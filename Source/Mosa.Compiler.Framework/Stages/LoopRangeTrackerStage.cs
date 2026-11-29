@@ -98,6 +98,10 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 		if (headerblock == null)
 			return;
 
+		// early exits (break/return) bypass the header/backedge checks, so only analyze loops with a single exit
+		if (!HasSingleExit(loop))
+			return;
+
 		var result = node.Result;
 		var x = node.Operand1;
 		var y = node.Operand2;
@@ -295,6 +299,35 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 		return signAnalysis;
 	}
 
+	/// <summary>
+	/// Computes the maximum value of the increment variable when the loop exits on
+	/// (variable condition constant), with the loop continuing while the condition is false.
+	/// </summary>
+	public static long ComputeMaxValue(ConditionCode condition, long constant, long step)
+	{
+		// the last value that stays in the loop is constant - 1 for '>=' and constant for '>'
+		var adj = condition == ConditionCode.GreaterOrEqual
+			|| condition == ConditionCode.UnsignedGreaterOrEqual ? -1 : 0;
+
+		return constant + step + adj;
+	}
+
+	private static bool HasSingleExit(Loop loop)
+	{
+		var exits = 0;
+
+		foreach (var block in loop.LoopBlocks)
+		{
+			foreach (var next in block.NextBlocks)
+			{
+				if (!loop.LoopBlocks.Contains(next))
+					exits++;
+			}
+		}
+
+		return exits == 1;
+	}
+
 	private static bool DetermineMaxOut(Operand incrementVariable, long step, Loop loop, out long max)
 	{
 		var determined = false;
@@ -357,10 +390,9 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 			if (!y.IsInt32 && (y.ConstantSigned64 >= short.MaxValue - 1 || y.ConstantSigned64 <= short.MinValue + 1))
 				continue;
 
-			var adj = condition == ConditionCode.GreaterOrEqual
-				|| condition == ConditionCode.UnsignedGreaterOrEqual ? 0 : 1;
-
-			var value = (y.IsInt32 ? y.ConstantSigned32 : y.ConstantSigned64) + step + adj;
+			// the loop continues while the comparison is false, so the last value that stays in the loop is
+			// y - 1 for '>=' and y for '>'; the exiting value can be one step beyond that
+			var value = ComputeMaxValue(condition, y.IsInt32 ? y.ConstantSigned32 : y.ConstantSigned64, step);
 
 			max = Math.Min(max, value);
 
