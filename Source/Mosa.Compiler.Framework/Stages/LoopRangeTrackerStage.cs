@@ -341,6 +341,10 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 			if (!(use.Block == loop.Header || (loop.Backedges.Count == 1 && loop.Backedges.Contains(use.Block))))
 				continue;
 
+			// a conditional branch must have exactly two successors
+			if (use.Block.NextBlocks.Count != 2)
+				continue;
+
 			var x = use.Operand1;
 			var y = use.Operand2;
 			var condition = use.ConditionCode;
@@ -413,6 +417,10 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 
 			// only analysis the header or backedge (if only one)
 			if (!(use.Block == loop.Header || (loop.Backedges.Count == 1 && loop.Backedges.Contains(use.Block))))
+				continue;
+
+			// a conditional branch must have exactly two successors
+			if (use.Block.NextBlocks.Count != 2)
 				continue;
 
 			var x = use.Operand1;
