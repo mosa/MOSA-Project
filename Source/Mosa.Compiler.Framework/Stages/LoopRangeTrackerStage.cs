@@ -109,9 +109,10 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 		var b1 = node.PhiBlocks[0];
 		var b2 = node.PhiBlocks[1];
 
+		// headerblock is the pre-header (the phi input from outside the loop); the other input is the back-edge value
 		if (!x.IsResolvedConstant || b1 != headerblock)
 		{
-			// swap
+			// swap so that x is the start value and y is the back-edge value
 			(x, y, b1, b2) = (y, x, b2, b1);
 		}
 
@@ -189,33 +190,22 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 
 					var start = startOperand.ConstantUnsigned64;
 
+					// unsigned increment: values run upward from start and are capped at end
 					result.BitValue.NarrowMin(start).NarrowMax((ulong)end);
 
-					Trace?.Log($"{result}");
-					Trace?.Log($"** Start = {start}");
-					Trace?.Log($"** End   = {end}");
-					Trace?.Log($"{result.BitValue}");
-
-					GlobalTrace?.Log($"Method: {Method}");
-					GlobalTrace?.Log($"  {result} range = {start} to {end}");
-
-					RangeDetermined.Increment();
+					LogRange(result, (long)start, end);
 				}
 				else
 				{
 					var start = startOperand.ConstantSigned64;
 
+					// end is clamped to start above, so this range is always ordered
+					if (start > end)
+						return;
+
 					result.BitValue.NarrowSignRange(start, end);
 
-					Trace?.Log($"{result}");
-					Trace?.Log($"** Start = {start}");
-					Trace?.Log($"** End   = {end}");
-					Trace?.Log($"{result.BitValue}");
-
-					GlobalTrace?.Log($"Method: {Method}");
-					GlobalTrace?.Log($"  {result} range = {start} to {end}");
-
-					RangeDetermined.Increment();
+					LogRange(result, start, end);
 				}
 			}
 		}
@@ -233,36 +223,41 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 
 					var start = startOperand.ConstantUnsigned64;
 
+					// unsigned decrement: values run downward from start and are floored at end
 					result.BitValue.NarrowMax(start).NarrowMin((ulong)end);
 
-					Trace?.Log($"{result}");
-					Trace?.Log($"** Start = {start}");
-					Trace?.Log($"** End   = {end}");
-					Trace?.Log($"{result.BitValue}");
-
-					GlobalTrace?.Log($"Method: {Method}");
-					GlobalTrace?.Log($"  {result} range = {start} to {end}");
-
-					RangeDetermined.Increment();
+					LogRange(result, (long)start, end);
 				}
 				else
 				{
 					var start = startOperand.ConstantSigned64;
 
-					result.BitValue.NarrowSignRange(start, end);
+					// end is clamped to start above, so this range is always ordered (end <= start)
+					if (end > start)
+						return;
 
-					Trace?.Log($"{result}");
-					Trace?.Log($"** Start = {start}");
-					Trace?.Log($"** End   = {end}");
-					Trace?.Log($"{result.BitValue}");
+					result.BitValue.NarrowSignRange(end, start);
 
-					GlobalTrace?.Log($"Method: {Method}");
-					GlobalTrace?.Log($"  {result} range = {start} to {end}");
-
-					RangeDetermined.Increment();
+					LogRange(result, end, start);
 				}
 			}
 		}
+	}
+
+	/// <summary>
+	/// Logs the determined range of a result and counts it.
+	/// </summary>
+	private void LogRange(Operand result, long start, long end)
+	{
+		Trace?.Log($"{result}");
+		Trace?.Log($"** Start = {start}");
+		Trace?.Log($"** End   = {end}");
+		Trace?.Log($"{result.BitValue}");
+
+		GlobalTrace?.Log($"Method: {Method}");
+		GlobalTrace?.Log($"  {result} range = {start} to {end}");
+
+		RangeDetermined.Increment();
 	}
 
 	private enum SignAnalysis
