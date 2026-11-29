@@ -1,6 +1,5 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
-using System.Diagnostics;
 using Mosa.Compiler.Framework.Analysis;
 
 namespace Mosa.Compiler.Framework.Stages;
@@ -163,20 +162,25 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 
 		var signed = signedAnalysis == SignAnalysis.Signed;
 
-		if (incrementValueOperand.IsNegative)
-		{
-			direction = !direction;
-		}
+		// effective per-iteration step (Sub subtracts the constant)
+		var step = (d.Instruction == IR.Sub32 || d.Instruction == IR.Sub64)
+			? -incrementValueOperand.ConstantSigned64
+			: incrementValueOperand.ConstantSigned64;
+
+		direction = step > 0;
 
 		var startOperand = x;
 
 		if (direction)
 		{
-			if (DetermineMaxOut(incrementVariableOperand, incrementValueOperand, loop, out var end))
+			if (DetermineMaxOut(incrementVariableOperand, step, loop, out var end))
 			{
+				// if the loop exits before the first increment, the variable only holds the start value
+				end = Math.Max(end, startOperand.ConstantSigned64);
+
 				if (!signed)
 				{
-					if (end < 0)
+					if (end < 0 || startOperand.ConstantSigned64 < 0)
 						return;
 
 					var start = startOperand.ConstantUnsigned64;
@@ -213,11 +217,14 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 		}
 		else
 		{
-			if (DetermineMinOut(incrementVariableOperand, incrementValueOperand, loop, out var end))
+			if (DetermineMinOut(incrementVariableOperand, step, loop, out var end))
 			{
+				// if the loop exits before the first decrement, the variable only holds the start value
+				end = Math.Min(end, startOperand.ConstantSigned64);
+
 				if (!signed)
 				{
-					if (end < 0)
+					if (end < 0 || startOperand.ConstantSigned64 < 0)
 						return;
 
 					var start = startOperand.ConstantUnsigned64;
@@ -288,16 +295,13 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 		return signAnalysis;
 	}
 
-	private static bool DetermineMaxOut(Operand incrementVariable, Operand incrementValue, Loop loop, out long max)
+	private static bool DetermineMaxOut(Operand incrementVariable, long step, Loop loop, out long max)
 	{
 		var determined = false;
 		max = long.MaxValue;
 
-		// limit to increament values that can not cause overflow
-		if (incrementValue.IsInt32 && (incrementValue.ConstantSigned32 >= short.MaxValue - 1 || incrementValue.ConstantSigned32 <= short.MinValue + 1))
-			return false;
-
-		if (!incrementValue.IsInt32 && (incrementValue.ConstantSigned64 >= short.MaxValue - 1 || incrementValue.ConstantSigned64 <= short.MinValue + 1))
+		// limit to increment values that can not cause overflow
+		if (step >= short.MaxValue - 1 || step <= short.MinValue + 1)
 			return false;
 
 		foreach (var use in incrementVariable.Uses)
@@ -331,7 +335,7 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 			// change form - on condition
 			if (!y.IsResolvedConstant)
 			{
-				(x, y, condition) = (y, x, condition.GetOpposite()); // swap
+				(x, y, condition) = (y, x, condition.GetReverse()); // swap operands
 			}
 
 			if (condition is not (
@@ -347,8 +351,6 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 			if (!y.IsResolvedConstant)
 				continue;
 
-			Debug.Assert(y.IsInt32 == incrementValue.IsInt32);
-
 			if (y.IsInt32 && (y.ConstantSigned32 >= short.MaxValue - 1 || y.ConstantSigned32 <= short.MinValue + 1))
 				continue;
 
@@ -358,9 +360,7 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 			var adj = condition == ConditionCode.GreaterOrEqual
 				|| condition == ConditionCode.UnsignedGreaterOrEqual ? 0 : 1;
 
-			var value = y.IsInt32
-				? y.ConstantSigned32 + incrementValue.ConstantSigned32 + adj
-				: y.ConstantSigned64 + incrementValue.ConstantSigned64 + adj;
+			var value = (y.IsInt32 ? y.ConstantSigned32 : y.ConstantSigned64) + step + adj;
 
 			max = Math.Min(max, value);
 
@@ -370,16 +370,13 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 		return determined;
 	}
 
-	private static bool DetermineMinOut(Operand incrementVariable, Operand incrementValue, Loop loop, out long min)
+	private static bool DetermineMinOut(Operand incrementVariable, long step, Loop loop, out long min)
 	{
 		var determined = false;
 		min = long.MinValue;
 
-		// limit to increament values that can not cause overflow
-		if (incrementValue.IsInt32 && (incrementValue.ConstantSigned32 >= short.MaxValue - 1 || incrementValue.ConstantSigned32 <= short.MinValue + 1))
-			return false;
-
-		if (!incrementValue.IsInt32 && (incrementValue.ConstantSigned64 >= short.MaxValue - 1 || incrementValue.ConstantSigned64 <= short.MinValue + 1))
+		// limit to increment values that can not cause overflow
+		if (step >= short.MaxValue - 1 || step <= short.MinValue + 1)
 			return false;
 
 		foreach (var use in incrementVariable.Uses)
@@ -413,7 +410,7 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 			// change form - on condition
 			if (!y.IsResolvedConstant)
 			{
-				(x, y, condition) = (y, x, condition.GetOpposite()); // swap
+				(x, y, condition) = (y, x, condition.GetReverse()); // swap operands
 			}
 
 			if (condition is not (
@@ -429,8 +426,6 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 			if (!y.IsResolvedConstant)
 				continue;
 
-			Debug.Assert(y.IsInt32 == incrementValue.IsInt32);
-
 			if (y.IsInt32 && (y.ConstantSigned32 >= short.MaxValue - 1 || y.ConstantSigned32 <= short.MinValue + 1))
 				continue;
 
@@ -440,9 +435,7 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 			var adj = condition == ConditionCode.LessOrEqual
 				|| condition == ConditionCode.UnsignedLessOrEqual ? 1 : 0;
 
-			var value = y.IsInt32
-				? y.ConstantSigned32 + incrementValue.ConstantSigned32 + adj
-				: y.ConstantSigned64 + incrementValue.ConstantSigned64 + adj;
+			var value = (y.IsInt32 ? y.ConstantSigned32 : y.ConstantSigned64) + step + adj;
 
 			min = Math.Max(min, value);
 
