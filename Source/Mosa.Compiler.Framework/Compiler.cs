@@ -220,9 +220,9 @@ public sealed class Compiler
 		pipeline.InsertBefore<CodeGenerationStage>(
 		[
 			new DeadBlockStage(),
+			new SafePointStage(),
 			new AdvancedBlockOrderingStage(),
 			new JumpOptimizationStage(),
-			new SafePointStage(),
 		]);
 
 		pipeline.InsertAfterLast<CodeGenerationStage>(
