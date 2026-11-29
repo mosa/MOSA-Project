@@ -182,31 +182,7 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 			{
 				// if the loop exits before the first increment, the variable only holds the start value
 				end = Math.Max(end, startOperand.ConstantSigned64);
-
-				if (!signed)
-				{
-					if (end < 0 || startOperand.ConstantSigned64 < 0)
-						return;
-
-					var start = startOperand.ConstantUnsigned64;
-
-					// unsigned increment: values run upward from start and are capped at end
-					result.BitValue.NarrowMin(start).NarrowMax((ulong)end);
-
-					LogRange(result, (long)start, end);
-				}
-				else
-				{
-					var start = startOperand.ConstantSigned64;
-
-					// end is clamped to start above, so this range is always ordered
-					if (start > end)
-						return;
-
-					result.BitValue.NarrowSignRange(start, end);
-
-					LogRange(result, start, end);
-				}
+				ApplyRange(result, startOperand, end, signed, upward: true);
 			}
 		}
 		else
@@ -215,32 +191,51 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 			{
 				// if the loop exits before the first decrement, the variable only holds the start value
 				end = Math.Min(end, startOperand.ConstantSigned64);
-
-				if (!signed)
-				{
-					if (end < 0 || startOperand.ConstantSigned64 < 0)
-						return;
-
-					var start = startOperand.ConstantUnsigned64;
-
-					// unsigned decrement: values run downward from start and are floored at end
-					result.BitValue.NarrowMax(start).NarrowMin((ulong)end);
-
-					LogRange(result, (long)start, end);
-				}
-				else
-				{
-					var start = startOperand.ConstantSigned64;
-
-					// end is clamped to start above, so this range is always ordered (end <= start)
-					if (end > start)
-						return;
-
-					result.BitValue.NarrowSignRange(end, start);
-
-					LogRange(result, end, start);
-				}
+				ApplyRange(result, startOperand, end, signed, upward: false);
 			}
+		}
+	}
+
+	/// <summary>
+	/// Narrows the result to the range between the start constant and the bound.
+	/// upward = true: values run from start up to end; false: from start down to end.
+	/// </summary>
+	private void ApplyRange(Operand result, Operand startOperand, long end, bool signed, bool upward)
+	{
+		if (!signed)
+		{
+			if (end < 0 || startOperand.ConstantSigned64 < 0)
+				return;
+
+			var start = startOperand.ConstantUnsigned64;
+
+			if (upward)
+			{
+				// unsigned increment: values run upward from start and are capped at end
+				result.BitValue.NarrowMin(start).NarrowMax((ulong)end);
+			}
+			else
+			{
+				// unsigned decrement: values run downward from start and are floored at end
+				result.BitValue.NarrowMax(start).NarrowMin((ulong)end);
+			}
+
+			LogRange(result, (long)start, end);
+		}
+		else
+		{
+			var start = startOperand.ConstantSigned64;
+
+			// end is clamped to start by the caller, so the range is always ordered
+			var low = upward ? start : end;
+			var high = upward ? end : start;
+
+			if (low > high)
+				return;
+
+			result.BitValue.NarrowSignRange(low, high);
+
+			LogRange(result, low, high);
 		}
 	}
 
