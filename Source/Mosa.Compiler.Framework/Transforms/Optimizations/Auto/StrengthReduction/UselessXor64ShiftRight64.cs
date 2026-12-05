@@ -23,16 +23,16 @@ public sealed class UselessXor64ShiftRight64 : BaseTransform
 		if (context.Operand1.Definitions[0].Instruction != IR.Xor64)
 			return false;
 
-		if (!IsConstant(context.Operand1.Definitions[0].Operand2))
+		if (!IsResolvedConstant(context.Operand1.Definitions[0].Operand2))
 			return false;
 
-		if (!IsConstant(context.Operand2))
+		if (!IsResolvedConstant(context.Operand2))
 			return false;
 
-		if (IsZero(context.Operand2))
+		if (!IsLessThan(To64(context.Operand2), 64))
 			return false;
 
-		if (!IsLessOrEqual(GetHighestSetBitPosition(To64(context.Operand1.Definitions[0].Operand2)), To64(context.Operand2)))
+		if (!IsZero(ShiftRight64(To64(context.Operand1.Definitions[0].Operand2), ToSigned32(context.Operand2))))
 			return false;
 
 		return true;
@@ -68,16 +68,16 @@ public sealed class UselessXor64ShiftRight64_v1 : BaseTransform
 		if (context.Operand1.Definitions[0].Instruction != IR.Xor64)
 			return false;
 
-		if (!IsConstant(context.Operand1.Definitions[0].Operand1))
+		if (!IsResolvedConstant(context.Operand1.Definitions[0].Operand1))
 			return false;
 
-		if (!IsConstant(context.Operand2))
+		if (!IsResolvedConstant(context.Operand2))
 			return false;
 
-		if (IsZero(context.Operand2))
+		if (!IsLessThan(To64(context.Operand2), 64))
 			return false;
 
-		if (!IsLessOrEqual(GetHighestSetBitPosition(To64(context.Operand1.Definitions[0].Operand1)), To64(context.Operand2)))
+		if (!IsZero(ShiftRight64(To64(context.Operand1.Definitions[0].Operand1), ToSigned32(context.Operand2))))
 			return false;
 
 		return true;

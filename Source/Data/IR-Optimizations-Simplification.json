@@ -275,7 +275,7 @@
 			"Type": "Simplification",
 			"Name": "Xor##",
 			"SubName": "Double",
-			"Expression": "IR.Xor## (IR.Or## x y) x",
+			"Expression": "IR.Xor## (IR.Xor## x y) x",
 			"Filter": "",
 			"Result": "(IR.Move## y)",
 			"Variations": "Yes"

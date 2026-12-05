@@ -20,7 +20,7 @@ public sealed class Xor32Double : BaseTransform
 		if (!context.Operand1.IsDefinedOnce)
 			return false;
 
-		if (context.Operand1.Definitions[0].Instruction != IR.Or32)
+		if (context.Operand1.Definitions[0].Instruction != IR.Xor32)
 			return false;
 
 		if (!AreSame(context.Operand1.Definitions[0].Operand1, context.Operand2))
@@ -55,7 +55,7 @@ public sealed class Xor32Double_v1 : BaseTransform
 		if (!context.Operand2.IsDefinedOnce)
 			return false;
 
-		if (context.Operand2.Definitions[0].Instruction != IR.Or32)
+		if (context.Operand2.Definitions[0].Instruction != IR.Xor32)
 			return false;
 
 		if (!AreSame(context.Operand1, context.Operand2.Definitions[0].Operand1))
@@ -90,7 +90,7 @@ public sealed class Xor32Double_v2 : BaseTransform
 		if (!context.Operand1.IsDefinedOnce)
 			return false;
 
-		if (context.Operand1.Definitions[0].Instruction != IR.Or32)
+		if (context.Operand1.Definitions[0].Instruction != IR.Xor32)
 			return false;
 
 		if (!AreSame(context.Operand1.Definitions[0].Operand2, context.Operand2))
@@ -125,7 +125,7 @@ public sealed class Xor32Double_v3 : BaseTransform
 		if (!context.Operand2.IsDefinedOnce)
 			return false;
 
-		if (context.Operand2.Definitions[0].Instruction != IR.Or32)
+		if (context.Operand2.Definitions[0].Instruction != IR.Xor32)
 			return false;
 
 		if (!AreSame(context.Operand1, context.Operand2.Definitions[0].Operand2))
