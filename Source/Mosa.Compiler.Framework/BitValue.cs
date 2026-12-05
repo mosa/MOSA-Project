@@ -225,7 +225,9 @@ public sealed class BitValue
 		}
 		else if (minValue < 0 && maxValue < 0)
 		{
-			return NarrowMin((ulong)maxValue).NarrowMax((ulong)minValue);
+			var min = Is32Bit ? unchecked((uint)minValue) : unchecked((ulong)minValue);
+			var max = Is32Bit ? unchecked((uint)maxValue) : unchecked((ulong)maxValue);
+			return NarrowMin(min).NarrowMax(max);
 		}
 
 		// unable to narrow

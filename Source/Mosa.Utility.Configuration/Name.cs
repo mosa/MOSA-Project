@@ -102,6 +102,7 @@ public static class Name
 	public const string Optimizations_ScanWindow = "Optimizations.ScanWindow";
 	public const string Optimizations_BitTracker = "Optimizations.BitTracker";
 	public const string Optimizations_LoopRangeTracker = "Optimizations.LoopRangeTracker";
+	public const string Optimizations_LoopStrengthReduction = "Optimizations.LoopStrengthReduction";
 	public const string Optimizations_Devirtualization = "Optimizations.Devirtualization";
 	public const string Optimizations_Inline = "Optimizations.Inline";
 	public const string Optimizations_Inline_Aggressive = "Optimizations.Inline.Aggressive";

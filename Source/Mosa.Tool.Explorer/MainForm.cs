@@ -45,6 +45,7 @@ public partial class MainForm : Form
 	private readonly BindingList<CounterEntry> MethodCounters = new BindingList<CounterEntry>();
 	private readonly MethodStore MethodStore = new MethodStore();
 	private readonly HashSet<string> DisabledTransformList = new HashSet<string>(StringComparer.Ordinal);
+	private readonly ToolStripMenuItem cbEnableLoopStrengthReduction = new ToolStripMenuItem("Enable Loop Strength Reduction") { CheckOnClick = true };
 
 	private MosaSettings MosaSettings = new MosaSettings();
 
@@ -67,6 +68,7 @@ public partial class MainForm : Form
 	public MainForm()
 	{
 		InitializeComponent();
+		optionsToolStripMenuItem.DropDownItems.Insert(optionsToolStripMenuItem.DropDownItems.IndexOf(cbEnableLoopRangeTracker) + 1, cbEnableLoopStrengthReduction);
 
 		//cbPlatform.SelectedIndex = 0;
 
@@ -1036,6 +1038,7 @@ public partial class MainForm : Form
 		cbEnableTwoPassOptimizations.Checked = state;
 		cbEnableBitTracker.Checked = state;
 		cbEnableLoopRangeTracker.Checked = state;
+		cbEnableLoopStrengthReduction.Checked = state;
 		cbLoopInvariantCodeMotion.Checked = state;
 		cbPlatformOptimizations.Checked = state;
 		cbEnableDevirtualization.Checked = state;
@@ -1141,6 +1144,7 @@ public partial class MainForm : Form
 		cbEnableValueNumbering.Checked = MosaSettings.ValueNumbering;
 		cbEnableBitTracker.Checked = MosaSettings.BitTracker;
 		cbEnableLoopRangeTracker.Checked = MosaSettings.LoopRangeTracker;
+		cbEnableLoopStrengthReduction.Checked = MosaSettings.LoopStrengthReduction;
 		cbEnableBinaryCodeGeneration.Checked = MosaSettings.EmitBinary;
 		cbEnableMethodScanner.Checked = MosaSettings.MethodScanner;
 		cbEnableMultithreading.Checked = MosaSettings.Multithreading;
@@ -1264,6 +1268,7 @@ public partial class MainForm : Form
 		MosaSettings.Devirtualization = cbEnableDevirtualization.Checked;
 		MosaSettings.BitTracker = cbEnableBitTracker.Checked;
 		MosaSettings.LoopRangeTracker = cbEnableLoopRangeTracker.Checked;
+		MosaSettings.LoopStrengthReduction = cbEnableLoopStrengthReduction.Checked;
 		MosaSettings.LoopInvariantCodeMotion = cbLoopInvariantCodeMotion.Checked;
 		MosaSettings.LongExpansion = cbEnableLongExpansion.Checked;
 		MosaSettings.TwoPassOptimization = cbEnableTwoPassOptimizations.Checked;

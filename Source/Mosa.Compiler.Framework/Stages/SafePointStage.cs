@@ -67,20 +67,24 @@ public class SafePointStage : BaseMethodCompilerStage
 
 	private void InsertSafePointsAtBackedges(List<Loop> loops)
 	{
-		var visited = new HashSet<BasicBlock>();
+		var visited = new HashSet<(BasicBlock Backedge, BasicBlock Header)>();
 
 		foreach (var loop in loops)
 		{
 			foreach (var backedge in loop.Backedges)
 			{
-				if (!visited.Add(backedge))
+				if (!visited.Add((backedge, loop.Header)))
 					continue;
 
-				backedge.ContextBeforeBranch.InsertAfter().SetInstruction(IR.SafePoint);
+				var safePointBlock = CreateNewBlockContext(-1);
+				safePointBlock.AppendInstruction(IR.SafePoint);
+				Architecture.InsertJumpInstruction(safePointBlock, loop.Header);
+
+				BasicBlocks.ReplaceBranchTargets(backedge, loop.Header, safePointBlock.Block);
 
 				SafePointsInsertedCount.Increment();
 
-				Trace?.Log($"SafePoint inserted at backedge: {backedge} -> {loop.Header}");
+				Trace?.Log($"SafePoint inserted at backedge: {backedge} -> {safePointBlock.Block} -> {loop.Header}");
 			}
 		}
 	}

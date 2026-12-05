@@ -185,6 +185,7 @@ public sealed class Compiler
 			mosaSettings.BasicOptimizations && mosaSettings.SSA && (mosaSettings.ValueNumbering || mosaSettings.LoopInvariantCodeMotion || mosaSettings.SparseConditionalConstantPropagation) ? new OptimizationStage(false) : null,
 			mosaSettings.BitTracker ? new BitTrackerStage() : null,
 			mosaSettings.LoopRangeTracker && mosaSettings.SSA ? new LoopRangeTrackerStage() : null,
+			mosaSettings.LoopStrengthReduction && mosaSettings.SSA ? new LoopStrengthReductionStage() : null,
 			mosaSettings.BasicOptimizations ? new OptimizationStage(mosaSettings.LongExpansion) : null,
 
 			mosaSettings.TwoPassOptimization && mosaSettings.ValueNumbering && mosaSettings.SSA ? new ValueNumberingStage() : null,
@@ -220,9 +221,9 @@ public sealed class Compiler
 		pipeline.InsertBefore<CodeGenerationStage>(
 		[
 			new DeadBlockStage(),
+			new SafePointStage(),
 			new AdvancedBlockOrderingStage(),
 			new JumpOptimizationStage(),
-			new SafePointStage(),
 		]);
 
 		pipeline.InsertAfterLast<CodeGenerationStage>(

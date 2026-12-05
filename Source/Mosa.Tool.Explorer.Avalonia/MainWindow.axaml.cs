@@ -127,6 +127,7 @@ public partial class MainWindow : Window
 		ValueNumbering.IsChecked = mosaSettings.ValueNumbering;
 		BitTracker.IsChecked = mosaSettings.BitTracker;
 		LoopRangeTracker.IsChecked = mosaSettings.LoopRangeTracker;
+		LoopStrengthReduction.IsChecked = mosaSettings.LoopStrengthReduction;
 		BinaryCodeGeneration.IsChecked = mosaSettings.EmitBinary;
 		MethodScanner.IsChecked = mosaSettings.MethodScanner;
 		MultiThreading.IsChecked = mosaSettings.Multithreading;
@@ -207,6 +208,7 @@ public partial class MainWindow : Window
 		TwoOptimizationPasses.IsChecked = state;
 		BitTracker.IsChecked = state;
 		LoopRangeTracker.IsChecked = state;
+		LoopStrengthReduction.IsChecked = state;
 		LoopInvariantCodeMotion.IsChecked = state;
 		PlatformOptimizations.IsChecked = state;
 		Devirtualization.IsChecked = state;
@@ -1027,6 +1029,7 @@ public partial class MainWindow : Window
 		mosaSettings.Devirtualization = Devirtualization.IsChecked;
 		mosaSettings.BitTracker = BitTracker.IsChecked;
 		mosaSettings.LoopRangeTracker = LoopRangeTracker.IsChecked;
+		mosaSettings.LoopStrengthReduction = LoopStrengthReduction.IsChecked;
 		mosaSettings.LoopInvariantCodeMotion = LoopInvariantCodeMotion.IsChecked;
 		mosaSettings.LongExpansion = LongExpansion.IsChecked;
 		mosaSettings.TwoPassOptimization = TwoOptimizationPasses.IsChecked;

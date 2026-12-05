@@ -212,6 +212,7 @@ Compiler Optimizations Settings
 	Optimizations.ScanWindow,Maximum instruction window for the optimizer to scan
     Optimizations.BitTracker,"If true, enables the bit tracker optimizations"
     Optimizations.LoopRangeTracker,"If true, sets a minimum and maximum value for a loop's counter according to its range"
+    Optimizations.LoopStrengthReduction,"Enables SSA loop strength reduction for simple induction variables; requires SSA"
     Optimizations.Devirtualization,"If true, transforms virtual methods calls into static method calls"
     Optimizations.Inline,"If true, small methods can be inlined"
     Optimizations.Inline.Aggressive,Methods to be aggressively inlined
