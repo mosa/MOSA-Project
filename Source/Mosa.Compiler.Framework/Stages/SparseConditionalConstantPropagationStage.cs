@@ -154,7 +154,7 @@ public class SparseConditionalConstantPropagationStage : BaseMethodCompilerStage
 			// unable to handle more than two branch blocks
 			// and if only one branch, then this block is dead as well
 			if (previous.NextBlocks.Count != 2)
-				return;
+				continue;
 
 			var otherBlock = previous.NextBlocks[0] == deadBlock ? previous.NextBlocks[1] : previous.NextBlocks[0];
 
