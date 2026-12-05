@@ -2359,15 +2359,19 @@ public class BitTracker_RemSigned32Tests
 		Assert.False(result.IsStable);
 	}
 
-	[Fact]
-	public void RemSigned32_RangedDivisorZero_DoesNotChangeResult()
+	[Theory]
+	[InlineData(50)]
+	[InlineData(-50)]
+	public void RemSigned32_RangedDivisorZero_DoesNotChangeResult(int dividend)
 	{
-		var result = new BitValue(true);
-		var value1 = new BitValue(true, 50u);
+		var result = new BitValue(true).NarrowMin(10).NarrowMax(100);
+		var expected = new BitValue(true).NarrowMin(10).NarrowMax(100);
+		var value1 = new BitValue(true, unchecked((uint)dividend));
 		var value2 = new BitValue(true).NarrowMin(0).NarrowMax(0);
 
 		BitTrackerOperations.RemSigned32(result, value1, value2);
 
+		Assert.True(result.IsSame(expected));
 		Assert.False(result.IsStable);
 	}
 
@@ -2425,15 +2429,19 @@ public class BitTracker_RemSigned64Tests
 		Assert.False(result.IsStable);
 	}
 
-	[Fact]
-	public void RemSigned64_RangedDivisorZero_DoesNotChangeResult()
+	[Theory]
+	[InlineData(99)]
+	[InlineData(-99)]
+	public void RemSigned64_RangedDivisorZero_DoesNotChangeResult(long dividend)
 	{
-		var result = new BitValue(false);
-		var value1 = new BitValue(false, 99UL);
+		var result = new BitValue(false).NarrowMin(10).NarrowMax(100);
+		var expected = new BitValue(false).NarrowMin(10).NarrowMax(100);
+		var value1 = new BitValue(false, unchecked((ulong)dividend));
 		var value2 = new BitValue(false).NarrowMin(0).NarrowMax(0);
 
 		BitTrackerOperations.RemSigned64(result, value1, value2);
 
+		Assert.True(result.IsSame(expected));
 		Assert.False(result.IsStable);
 	}
 }
@@ -2477,15 +2485,19 @@ public class BitTracker_DivSigned32Tests
 		Assert.False(result.IsStable);
 	}
 
-	[Fact]
-	public void DivSigned32_RangedDivisorZero_DoesNotChangeResult()
+	[Theory]
+	[InlineData(100)]
+	[InlineData(-100)]
+	public void DivSigned32_RangedDivisorZero_DoesNotChangeResult(int dividend)
 	{
-		var result = new BitValue(true);
-		var value1 = new BitValue(true, 100u);
+		var result = new BitValue(true).NarrowMin(10).NarrowMax(100);
+		var expected = new BitValue(true).NarrowMin(10).NarrowMax(100);
+		var value1 = new BitValue(true, unchecked((uint)dividend));
 		var value2 = new BitValue(true).NarrowMin(0).NarrowMax(0);
 
 		BitTrackerOperations.DivSigned32(result, value1, value2);
 
+		Assert.True(result.IsSame(expected));
 		Assert.False(result.IsStable);
 	}
 
@@ -2543,15 +2555,19 @@ public class BitTracker_DivSigned64Tests
 		Assert.False(result.IsStable);
 	}
 
-	[Fact]
-	public void DivSigned64_RangedDivisorZero_DoesNotChangeResult()
+	[Theory]
+	[InlineData(100)]
+	[InlineData(-100)]
+	public void DivSigned64_RangedDivisorZero_DoesNotChangeResult(long dividend)
 	{
-		var result = new BitValue(false);
-		var value1 = new BitValue(false, 100UL);
+		var result = new BitValue(false).NarrowMin(10).NarrowMax(100);
+		var expected = new BitValue(false).NarrowMin(10).NarrowMax(100);
+		var value1 = new BitValue(false, unchecked((ulong)dividend));
 		var value2 = new BitValue(false).NarrowMin(0).NarrowMax(0);
 
 		BitTrackerOperations.DivSigned64(result, value1, value2);
 
+		Assert.True(result.IsSame(expected));
 		Assert.False(result.IsStable);
 	}
 }
