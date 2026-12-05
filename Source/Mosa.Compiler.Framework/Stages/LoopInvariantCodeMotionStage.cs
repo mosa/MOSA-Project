@@ -77,7 +77,7 @@ public sealed class LoopInvariantCodeMotionStage : BaseMethodCompilerStage
 
 	private static void SortLoopsByBlockCount(List<Loop> loops)
 	{
-		loops.Sort((Loop p1, Loop p2) => p1.LoopBlocks.Count < p2.LoopBlocks.Count ? 0 : 1);
+		loops.Sort((Loop p1, Loop p2) => p1.LoopBlocks.Count.CompareTo(p2.LoopBlocks.Count));
 	}
 
 	private void FindLoopInvariantInstructions(List<Loop> loops)
@@ -118,6 +118,7 @@ public sealed class LoopInvariantCodeMotionStage : BaseMethodCompilerStage
 						|| node.Instruction.HasVariableOperands
 						|| !node.Instruction.IsFlowNext
 						|| node.Instruction.IgnoreDuringCodeGeneration
+						|| IsIntegerDivisionOrRemainder(node.Instruction)
 						|| node.Operand1.IsUnresolvedConstant
 						|| (node.OperandCount == 2 && node.Operand2.IsUnresolvedConstant)
 						|| (node.Instruction.IsMemoryRead && !(node.Instruction.IsParameterLoad && !ParamStoreSet.Contains(node.Operand1))))
@@ -145,6 +146,18 @@ public sealed class LoopInvariantCodeMotionStage : BaseMethodCompilerStage
 		}
 
 		return invariantsList;
+	}
+
+	private static bool IsIntegerDivisionOrRemainder(BaseInstruction instruction)
+	{
+		return instruction == IR.DivSigned32
+			|| instruction == IR.DivSigned64
+			|| instruction == IR.DivUnsigned32
+			|| instruction == IR.DivUnsigned64
+			|| instruction == IR.RemSigned32
+			|| instruction == IR.RemSigned64
+			|| instruction == IR.RemUnsigned32
+			|| instruction == IR.RemUnsigned64;
 	}
 
 	private static bool IsInvariant(Operand operand, Loop loop, HashSet<Node> invariants)
