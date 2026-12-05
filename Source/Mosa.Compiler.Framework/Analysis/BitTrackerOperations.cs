@@ -1382,8 +1382,10 @@ public static class BitTrackerOperations
 		{
 			var dividend = (long)value1.BitsSet;
 			var divisor = (long)value2.BitsSet;
-			var quotient = dividend == long.MinValue && divisor == -1 ? long.MinValue : dividend / divisor;
-			result.SetValue((ulong)quotient);
+			if (dividend == long.MinValue && divisor == -1)
+				return;
+
+			result.SetValue((ulong)(dividend / divisor));
 		}
 		else
 		{
@@ -1772,15 +1774,15 @@ public static class BitTrackerOperations
 	{
 		var minValue = (int)(uint)value.MinValue;
 		var maxValue = (int)(uint)value.MaxValue;
-		min = Math.Min(minValue, maxValue);
-		max = Math.Max(minValue, maxValue);
+		min = minValue <= maxValue ? minValue : int.MinValue;
+		max = minValue <= maxValue ? maxValue : int.MaxValue;
 	}
 
 	private static void GetSignedRange64(BitValue value, out long min, out long max)
 	{
 		var minValue = (long)value.MinValue;
 		var maxValue = (long)value.MaxValue;
-		min = Math.Min(minValue, maxValue);
-		max = Math.Max(minValue, maxValue);
+		min = minValue <= maxValue ? minValue : long.MinValue;
+		max = minValue <= maxValue ? maxValue : long.MaxValue;
 	}
 }

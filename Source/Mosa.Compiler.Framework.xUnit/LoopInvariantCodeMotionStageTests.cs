@@ -99,6 +99,76 @@ public class LoopInvariantCodeMotionStageTests
 		Assert.Empty(FindInvariants(loop));
 	}
 
+	[Fact]
+	public void InnerPreheaderRemainsInEnclosingLoopsAndConsumerIsNotHoisted()
+	{
+		var blocks = new BasicBlocks();
+		var entry = blocks.CreateBlock();
+		var grandHeader = blocks.CreateBlock();
+		var outerHeader = blocks.CreateBlock();
+		var innerHeader = blocks.CreateBlock();
+		var innerBody = blocks.CreateBlock();
+		var outerLatch = blocks.CreateBlock();
+		var grandLatch = blocks.CreateBlock();
+		var registers = new VirtualRegisters(true);
+		var induction = registers.Allocate32();
+		var next = registers.Allocate32();
+		var innerValue = registers.Allocate32();
+		var consumed = registers.Allocate32();
+		var one = Operand.CreateConstant32(1);
+
+		entry.AfterFirst.SetInstruction(IR.Jmp, grandHeader);
+		grandHeader.AfterFirst.SetInstruction(IR.Jmp, outerHeader);
+		var phi = outerHeader.AfterFirst;
+		phi.SetInstruction(IR.Phi32, induction, Operand.CreateConstant32(0), next);
+		phi.PhiBlocks = new List<BasicBlock> { grandHeader, outerLatch };
+		new Context(phi).AppendInstruction(IR.Jmp, innerHeader);
+		innerHeader.AfterFirst.SetInstruction(IR.Jmp, innerBody);
+		var producer = innerBody.AfterFirst;
+		producer.SetInstruction(IR.Add32, innerValue, induction, one);
+		var innerContext = new Context(producer);
+		innerContext.AppendInstruction(IR.Branch32, ConditionCode.Equal, null, induction, one, innerHeader);
+		innerContext.AppendInstruction(IR.Jmp, outerLatch);
+		var consumer = outerLatch.AfterFirst;
+		consumer.SetInstruction(IR.Add32, consumed, innerValue, one);
+		var outerContext = new Context(consumer);
+		outerContext.AppendInstruction(IR.Add32, next, induction, one);
+		outerContext.AppendInstruction(IR.Branch32, ConditionCode.Equal, null, induction, one, outerHeader);
+		outerContext.AppendInstruction(IR.Jmp, grandLatch);
+		grandLatch.AfterFirst.SetInstruction(IR.Jmp, grandHeader);
+
+		var inner = new Loop(innerHeader, innerBody);
+		inner.AddNode(innerHeader);
+		inner.AddNode(innerBody);
+		var outer = new Loop(outerHeader, outerLatch);
+		outer.AddNode(outerHeader);
+		outer.AddNode(innerHeader);
+		outer.AddNode(innerBody);
+		outer.AddNode(outerLatch);
+		var grand = new Loop(grandHeader, grandLatch);
+		grand.AddNode(grandHeader);
+		grand.AddNode(outerHeader);
+		grand.AddNode(innerHeader);
+		grand.AddNode(innerBody);
+		grand.AddNode(outerLatch);
+		grand.AddNode(grandLatch);
+
+		var stage = new LoopInvariantCodeMotionStage();
+		var property = typeof(BaseMethodCompilerStage).GetProperty("BasicBlocks", BindingFlags.Instance | BindingFlags.NonPublic);
+		property.SetValue(stage, blocks);
+		var method = typeof(LoopInvariantCodeMotionStage).GetMethod("FindLoopInvariantInstructions", BindingFlags.Instance | BindingFlags.NonPublic, null, new[] { typeof(List<Loop>) }, null);
+		method.Invoke(stage, new object[] { new List<Loop> { inner, outer, grand } });
+
+		var preheader = innerValue.Definitions[0].Block;
+		Assert.NotSame(innerBody, preheader);
+		Assert.Contains(preheader, outer.LoopBlocks);
+		Assert.Contains(preheader, grand.LoopBlocks);
+		Assert.DoesNotContain(preheader, inner.LoopBlocks);
+		Assert.Same(preheader, outerHeader.NextBlocks.Single());
+		Assert.Same(outerLatch, consumer.Block);
+		Assert.Same(innerValue, consumer.Operand1);
+	}
+
 	private static List<Node> FindInvariants(Loop loop)
 	{
 		var method = typeof(LoopInvariantCodeMotionStage).GetMethod("FindLoopInvariantInstructions", BindingFlags.Instance | BindingFlags.NonPublic, null, new[] { typeof(Loop) }, null);

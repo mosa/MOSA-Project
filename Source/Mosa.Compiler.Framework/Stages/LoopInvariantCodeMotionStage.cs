@@ -86,7 +86,7 @@ public sealed class LoopInvariantCodeMotionStage : BaseMethodCompilerStage
 		{
 			var invariants = FindLoopInvariantInstructions(loop);
 
-			MoveToPreHeader(invariants, loop);
+			MoveToPreHeader(invariants, loop, loops);
 		}
 	}
 
@@ -261,7 +261,7 @@ public sealed class LoopInvariantCodeMotionStage : BaseMethodCompilerStage
 		return landingpadBlock;
 	}
 
-	private void MoveToPreHeader(List<Node> nodes, Loop loop)
+	private void MoveToPreHeader(List<Node> nodes, Loop loop, List<Loop> loops)
 	{
 		if (nodes.Count == 0)
 			return;
@@ -269,7 +269,17 @@ public sealed class LoopInvariantCodeMotionStage : BaseMethodCompilerStage
 		if (loop.Header.PreviousBlocks.Count == 0)
 			return; // special case - a pre-header can not be made because the loop header is already the first block
 
+		var entryBlocks = loop.Header.PreviousBlocks.Where(block => !loop.Backedges.Contains(block)).ToArray();
 		var preheader = CreatePreHeader(loop);
+
+		foreach (var enclosingLoop in loops)
+		{
+			if (enclosingLoop != loop && enclosingLoop.LoopBlocks.Contains(loop.Header)
+				&& entryBlocks.Any(enclosingLoop.LoopBlocks.Contains))
+			{
+				enclosingLoop.AddNode(preheader);
+			}
+		}
 
 		var at = preheader.BeforeLast;
 
