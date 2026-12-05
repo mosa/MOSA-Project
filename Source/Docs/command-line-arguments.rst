@@ -59,6 +59,8 @@ Below are the command line arguments available:
     -bittracker-off,Optimizations.BitTracker,false
     -looprange,Optimizations.LoopRangeTracker,true
     -looprange-off,Optimizations.LoopRangeTracker,false
+    -loop-strength-reduction,Optimizations.LoopStrengthReduction,true
+    -loop-strength-reduction-off,Optimizations.LoopStrengthReduction,false
     -devirtualization,Optimizations.Devirtualization,true
     -devirtualization-off,Optimizations.Devirtualization,false
     -inline-level,Optimizations.Inline.Maximum,{value}

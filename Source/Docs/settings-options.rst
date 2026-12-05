@@ -212,6 +212,7 @@ Compiler Optimizations Settings
 	Optimizations.ScanWindow,Maximum instruction window for the optimizer to scan
     Optimizations.BitTracker,"If true, enables the bit tracker optimizations"
     Optimizations.LoopRangeTracker,"If true, sets a minimum and maximum value for a loop's counter according to its range"
+    Optimizations.LoopStrengthReduction,"Opt-in SSA loop strength reduction for constant-start and constant-step induction variables multiplied by constants; requires SSA"
     Optimizations.Devirtualization,"If true, transforms virtual methods calls into static method calls"
     Optimizations.Inline,"If true, small methods can be inlined"
     Optimizations.Inline.Aggressive,Methods to be aggressively inlined
@@ -227,6 +228,14 @@ Compiler Optimizations Settings
     Optimizations.SSA,"If true, transforms instructions to Single Static Assignment (SSA) form"
     Optimizations.TwoPass,"If true, some optimization stages are executed twice"
     Optimizations.ValueNumbering,"If true, enables the Value Numbering (VN) optimizations"
+
+Loop strength reduction is disabled by default, including in optimization presets.
+Enable it with ``-loop-strength-reduction`` and SSA (for example, ``-o7``).
+The initial implementation handles wrapping 32-bit and 64-bit multiplication by
+constants for constant-start, constant-step induction variables. It requires a
+single backedge and skips conditional multiplications, checked arithmetic, and
+loop shapes it cannot safely transform. It does not implement general scalar
+evolution or loop-invariant derivation.
 
 OS Settings
 -----------------------------

@@ -51,6 +51,8 @@ public static class CommandLineArguments
 			new Argument { Name = "-bittracker-off", Setting = Name.Optimizations_BitTracker, Value = "false"},
 			new Argument { Name = "-looprange", Setting = Name.Optimizations_LoopRangeTracker, Value = "true"},
 			new Argument { Name = "-looprange-off", Setting = Name.Optimizations_LoopRangeTracker, Value = "false"},
+			new Argument { Name = "-loop-strength-reduction", Setting = Name.Optimizations_LoopStrengthReduction, Value = "true"},
+			new Argument { Name = "-loop-strength-reduction-off", Setting = Name.Optimizations_LoopStrengthReduction, Value = "false"},
 			new Argument { Name = "-devirtualization", Setting = Name.Optimizations_Devirtualization, Value = "true"},
 			new Argument { Name = "-devirtualization-off", Setting = Name.Optimizations_Devirtualization, Value = "false"},
 			new Argument { Name = "-inline-level", Setting = Name.Optimizations_Inline_Maximum},

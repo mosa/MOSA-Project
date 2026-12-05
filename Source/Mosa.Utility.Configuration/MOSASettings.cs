@@ -688,6 +688,12 @@ public partial class MosaSettings
 		set => Settings.SetValue(Name.Optimizations_LoopRangeTracker, value);
 	}
 
+	public bool LoopStrengthReduction
+	{
+		get => Settings.GetValue(Name.Optimizations_LoopStrengthReduction, false);
+		set => Settings.SetValue(Name.Optimizations_LoopStrengthReduction, value);
+	}
+
 	public int OptimizationScanWindow
 	{
 		get => Settings.GetValue(Name.Optimizations_ScanWindow, Constant.Optimizations_ScanWindow);
@@ -880,6 +886,7 @@ public partial class MosaSettings
 		Devirtualization = true;
 		BitTracker = true;
 		LoopRangeTracker = true;
+		LoopStrengthReduction = false;
 		LoopInvariantCodeMotion = true;
 		LongExpansion = true;
 		TwoPassOptimization = true;
