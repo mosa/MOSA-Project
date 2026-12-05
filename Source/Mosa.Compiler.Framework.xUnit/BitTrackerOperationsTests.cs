@@ -822,6 +822,18 @@ public class BitTracker_ShiftLeft64Tests
 
 		Assert.Equal(0UL, result.BitsSet);
 	}
+
+	[Fact]
+	public void ShiftLeft64_WrapPreservesZeroInRange()
+	{
+		var result = new BitValue(false);
+		var value1 = new BitValue(false).NarrowMin(1).NarrowMax(2);
+		var value2 = new BitValue(false, 63UL);
+
+		BitTrackerOperations.ShiftLeft64(result, value1, value2);
+
+		Assert.Equal(0UL, result.MinValue);
+	}
 }
 
 public class BitTracker_ShiftRight32Tests
@@ -1541,6 +1553,18 @@ public class BitTracker_DivUnsignedTests
 	}
 
 	[Fact]
+	public void DivUnsigned32_ZeroDividedByZero_DoesNotChangeResult()
+	{
+		var result = new BitValue(true);
+		var value1 = new BitValue(true, 0u);
+		var value2 = new BitValue(true, 0u);
+
+		BitTrackerOperations.DivUnsigned32(result, value1, value2);
+
+		Assert.False(result.IsStable);
+	}
+
+	[Fact]
 	public void DivUnsigned32_PartialKnowledge_NarrowsRange()
 	{
 		var result = new BitValue(true);
@@ -1558,6 +1582,18 @@ public class BitTracker_DivUnsignedTests
 	{
 		var result = new BitValue(false);
 		var value1 = new BitValue(false, 50UL);
+		var value2 = new BitValue(false, 0UL);
+
+		BitTrackerOperations.DivUnsigned64(result, value1, value2);
+
+		Assert.False(result.IsStable);
+	}
+
+	[Fact]
+	public void DivUnsigned64_ZeroDividedByZero_DoesNotChangeResult()
+	{
+		var result = new BitValue(false);
+		var value1 = new BitValue(false, 0UL);
 		var value2 = new BitValue(false, 0UL);
 
 		BitTrackerOperations.DivUnsigned64(result, value1, value2);

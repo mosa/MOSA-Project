@@ -790,15 +790,19 @@ public static class BitTrackerOperations
 			return;
 		}
 
-		if (value1.AreLower32BitsKnown && value1.BitsSet32 == 0)
-		{
-			result.SetValue(0);
-		}
-		else if (value2.AreLower32BitsKnown && value2.BitsSet32 == 0)
+		if (value2.AreLower32BitsKnown && value2.BitsSet32 == 0)
 		{
 			return;
 		}
-		else if (value1.AreLower32BitsKnown && value2.AreLower32BitsKnown && !value2.IsZero)
+		else if (value2.IsZero)
+		{
+			return;
+		}
+		else if (value1.AreLower32BitsKnown && value1.BitsSet32 == 0)
+		{
+			result.SetValue(0);
+		}
+		else if (value1.AreLower32BitsKnown && value2.AreLower32BitsKnown)
 		{
 			var dividend = (long)(int)value1.BitsSet32;
 			var divisor = (long)(int)value2.BitsSet32;
@@ -824,15 +828,15 @@ public static class BitTrackerOperations
 			return;
 		}
 
-		if (value1.AreAll64BitsKnown && value1.BitsSet == 0)
-		{
-			result.SetValue(0);
-		}
-		else if (value2.AreAll64BitsKnown && value2.BitsSet == 0)
+		if ((value2.AreAll64BitsKnown && value2.BitsSet == 0) || value2.IsZero)
 		{
 			return;
 		}
-		else if (value1.AreAll64BitsKnown && value2.AreAll64BitsKnown && !value2.IsZero)
+		else if (value1.AreAll64BitsKnown && value1.BitsSet == 0)
+		{
+			result.SetValue(0);
+		}
+		else if (value1.AreAll64BitsKnown && value2.AreAll64BitsKnown)
 		{
 			result.SetValue((ulong)((long)value1.BitsSet % (long)value2.BitsSet));
 		}
@@ -862,8 +866,9 @@ public static class BitTrackerOperations
 		{
 			var shiftedMin = value1.MinValue << shift;
 			var shiftedMax = value1.MaxValue << shift;
-			var narrowMin = shiftedMin <= uint.MaxValue ? shiftedMin : 0;
-			var narrowMax = shiftedMax <= uint.MaxValue ? shiftedMax : uint.MaxValue;
+			var wraps = value1.MaxValue > (uint.MaxValue >> shift);
+			var narrowMin = wraps ? 0 : shiftedMin;
+			var narrowMax = wraps ? (ulong)uint.MaxValue : shiftedMax;
 
 			result
 				.NarrowMin(narrowMin)
@@ -898,8 +903,9 @@ public static class BitTrackerOperations
 		{
 			var shiftedMin = value1.MinValue << shift;
 			var shiftedMax = value1.MaxValue << shift;
-			var narrowMin = shiftedMin >= value1.MinValue ? shiftedMin : 0;
-			var narrowMax = shiftedMax >= value1.MaxValue ? shiftedMax : ulong.MaxValue;
+			var wraps = value1.MaxValue > (ulong.MaxValue >> shift);
+			var narrowMin = wraps ? 0 : shiftedMin;
+			var narrowMax = wraps ? ulong.MaxValue : shiftedMax;
 
 			result
 				.NarrowMin(narrowMin)
@@ -1271,17 +1277,17 @@ public static class BitTrackerOperations
 
 	public static void DivUnsigned32(BitValue result, BitValue value1, BitValue value2)
 	{
-		if (value1.AreLower32BitsKnown && value1.BitsSet32 == 0)
+		if ((value2.AreLower32BitsKnown && value2.BitsSet32 == 0) || value2.IsZero)
+		{
+			return;
+		}
+		else if (value1.AreLower32BitsKnown && value1.BitsSet32 == 0)
 		{
 			result.SetValue(0);
 		}
-		else if (value1.AreLower32BitsKnown && value2.AreLower32BitsKnown && value2.BitsSet32 != 0)
+		else if (value1.AreLower32BitsKnown && value2.AreLower32BitsKnown)
 		{
 			result.SetValue(value1.BitsSet32 / value2.BitsSet32);
-		}
-		else if (value2.AreLower32BitsKnown && value2.BitsSet32 == 0)
-		{
-			return;
 		}
 		else
 		{
@@ -1295,13 +1301,13 @@ public static class BitTrackerOperations
 
 	public static void DivUnsigned64(BitValue result, BitValue value1, BitValue value2)
 	{
-		if (value1.AreAll64BitsKnown && value1.BitsSet == 0)
-		{
-			result.SetValue(0);
-		}
-		else if (value2.AreAll64BitsKnown && value2.BitsSet == 0)
+		if ((value2.AreAll64BitsKnown && value2.BitsSet == 0) || value2.IsZero)
 		{
 			return;
+		}
+		else if (value1.AreAll64BitsKnown && value1.BitsSet == 0)
+		{
+			result.SetValue(0);
 		}
 		else if (value1.AreAll64BitsKnown && value2.AreAll64BitsKnown)
 		{
@@ -1330,20 +1336,20 @@ public static class BitTrackerOperations
 			return;
 		}
 
-		if (value1.AreLower32BitsKnown && value1.BitsSet32 == 0)
+		if ((value2.AreLower32BitsKnown && value2.BitsSet32 == 0) || value2.IsZero)
+		{
+			return;
+		}
+		else if (value1.AreLower32BitsKnown && value1.BitsSet32 == 0)
 		{
 			result.SetValue(0);
 		}
-		else if (value1.AreLower32BitsKnown && value2.AreLower32BitsKnown && !value2.IsZero)
+		else if (value1.AreLower32BitsKnown && value2.AreLower32BitsKnown)
 		{
 			var dividend = (long)(int)value1.BitsSet32;
 			var divisor = (long)(int)value2.BitsSet32;
 			var quotient = dividend / divisor;
 			result.SetValue((ulong)(int)quotient);
-		}
-		else if (value2.AreLower32BitsKnown && value2.BitsSet32 == 0)
-		{
-			return;
 		}
 		else
 		{
@@ -1364,17 +1370,20 @@ public static class BitTrackerOperations
 			return;
 		}
 
-		if (value1.AreAll64BitsKnown && value1.BitsSet == 0)
-		{
-			result.SetValue(0);
-		}
-		else if (value2.AreAll64BitsKnown && value2.BitsSet == 0)
+		if ((value2.AreAll64BitsKnown && value2.BitsSet == 0) || value2.IsZero)
 		{
 			return;
 		}
-		else if (value1.AreAll64BitsKnown && value2.AreAll64BitsKnown && !value2.IsZero)
+		else if (value1.AreAll64BitsKnown && value1.BitsSet == 0)
 		{
-			result.SetValue((ulong)((long)value1.BitsSet / (long)value2.BitsSet));
+			result.SetValue(0);
+		}
+		else if (value1.AreAll64BitsKnown && value2.AreAll64BitsKnown)
+		{
+			var dividend = (long)value1.BitsSet;
+			var divisor = (long)value2.BitsSet;
+			var quotient = dividend == long.MinValue && divisor == -1 ? long.MinValue : dividend / divisor;
+			result.SetValue((ulong)quotient);
 		}
 		else
 		{
