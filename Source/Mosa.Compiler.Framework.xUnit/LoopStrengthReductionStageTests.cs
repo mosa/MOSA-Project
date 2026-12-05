@@ -72,10 +72,139 @@ public class LoopStrengthReductionStageTests
 	}
 
 	[Fact]
+	public void MultipleBackedgesProduceIndependentUpdates()
+	{
+		var blocks = new BasicBlocks();
+		var preheader = blocks.CreateBlock();
+		var header = blocks.CreateBlock();
+		var first = blocks.CreateBlock();
+		var second = blocks.CreateBlock();
+		var registers = new VirtualRegisters(true);
+		preheader.NextBlocks.Add(header);
+		header.PreviousBlocks.AddRange(new[] { preheader, first, second });
+		header.NextBlocks.AddRange(new[] { first, second });
+		first.PreviousBlocks.Add(header);
+		second.PreviousBlocks.Add(header);
+		first.NextBlocks.Add(header);
+		second.NextBlocks.Add(header);
+		var loop = new Loop(header, first);
+		loop.AddBackEdge(second);
+		loop.AddNode(header);
+		loop.AddNode(first);
+		loop.AddNode(second);
+
+		var induction = registers.Allocate32();
+		var next1 = registers.Allocate32();
+		var next2 = registers.Allocate32();
+		var phi = header.AfterFirst;
+		phi.SetInstruction(IR.Phi32, induction, new List<Operand> { Operand.CreateConstant32(2), next1, next2 });
+		phi.PhiBlocks = new List<BasicBlock> { preheader, first, second };
+		first.AfterFirst.SetInstruction(IR.Add32, next1, induction, Operand.CreateConstant32(1));
+		second.AfterFirst.SetInstruction(IR.Sub32, next2, induction, Operand.CreateConstant32(2));
+		var context = new Context(phi);
+		context.AppendInstruction(IR.MulSigned32, registers.Allocate32(), induction, Operand.CreateConstant32(3));
+		var multiply = context.Node;
+
+		var method = typeof(LoopStrengthReductionStage).GetMethod("ProcessLoop", BindingFlags.NonPublic | BindingFlags.Static);
+		var count = (int)method.Invoke(null, new object[] { loop, registers, new SimpleFastDominance(blocks, preheader) });
+
+		Assert.Equal(1, count);
+		var derived = header.AfterFirst;
+		Assert.Equal(new[] { preheader, first, second }, derived.PhiBlocks);
+		Assert.Equal(6U, derived.Operand1.ConstantUnsigned32);
+		Assert.Equal(3U, derived.Operand2.Definitions[0].Operand2.ConstantUnsigned32);
+		Assert.Equal(unchecked((uint)-6), derived.GetOperand(2).Definitions[0].Operand2.ConstantUnsigned32);
+		Assert.Same(derived.Result, multiply.Operand1);
+	}
+
+	[Fact]
 	public void NonConstantStartIsNotReduced()
 	{
 		var fixture = new Fixture(true, 0, 1, 3);
 		fixture.Phi.Operand1 = fixture.Registers.Allocate32();
+		Assert.Equal(0, fixture.Reduce());
+		Assert.Equal(IR.MulSigned32, fixture.Multiply.Instruction);
+	}
+
+	[Fact]
+	public void InvariantStartIsMultipliedInPreheader()
+	{
+		var fixture = new Fixture(true, 0, 2, 3);
+		var start = fixture.Registers.Allocate32();
+		fixture.Preheader.AfterFirst.SetInstruction(IR.Move32, start, Operand.CreateConstant32(17));
+		fixture.Phi.Operand1 = start;
+
+		Assert.Equal(1, fixture.Reduce());
+		var derivedPhi = fixture.Header.AfterFirst;
+		var initial = derivedPhi.Operand1.Definitions[0];
+		Assert.Equal(IR.MulSigned32, initial.Instruction);
+		Assert.Same(fixture.Preheader, initial.Block);
+		Assert.Same(start, initial.Operand1);
+		Assert.Equal(3U, initial.Operand2.ConstantUnsigned32);
+		Assert.Equal(6U, derivedPhi.Operand2.Definitions[0].Operand2.ConstantUnsigned32);
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public void InvariantFactorIsMultipliedInPreheader(bool subtract)
+	{
+		var fixture = new Fixture(true, 4, 2, 3, subtract);
+		var factor = fixture.Registers.Allocate32();
+		fixture.Preheader.AfterFirst.SetInstruction(IR.Move32, factor, Operand.CreateConstant32(7));
+		fixture.Multiply.Operand2 = factor;
+
+		Assert.Equal(1, fixture.Reduce());
+		var derivedPhi = fixture.Header.AfterFirst;
+		var initial = derivedPhi.Operand1.Definitions[0];
+		var update = derivedPhi.Operand2.Definitions[0];
+		var delta = update.Operand2.Definitions[0];
+		Assert.Equal(IR.MulSigned32, initial.Instruction);
+		Assert.Equal(IR.MulSigned32, delta.Instruction);
+		Assert.Same(fixture.Preheader, initial.Block);
+		Assert.Same(fixture.Preheader, delta.Block);
+		Assert.Same(factor, initial.Operand2);
+		Assert.Same(factor, delta.Operand2);
+		Assert.Equal(subtract ? IR.Sub32 : IR.Add32, update.Instruction);
+	}
+
+	[Fact]
+	public void Invariant64BitStartAndFactorUseWrappingOperations()
+	{
+		var fixture = new Fixture(false, 0, long.MinValue, 3, subtract: true);
+		var start = fixture.Registers.Allocate64();
+		var factor = fixture.Registers.Allocate64();
+		var context = fixture.Preheader.AfterFirst;
+		context.SetInstruction(IR.Move64, start, Operand.CreateConstant64(long.MaxValue));
+		var next = new Context(context);
+		next.AppendInstruction(IR.Move64, factor, Operand.CreateConstant64(7));
+		fixture.Phi.Operand1 = start;
+		fixture.Multiply.Operand2 = factor;
+
+		Assert.Equal(1, fixture.Reduce());
+		var phi = fixture.Header.AfterFirst;
+		var initial = phi.Operand1.Definitions[0];
+		var update = phi.Operand2.Definitions[0];
+		var delta = update.Operand2.Definitions[0];
+		Assert.Equal(IR.Phi64, phi.Instruction);
+		Assert.Equal(IR.MulSigned64, initial.Instruction);
+		Assert.Same(start, initial.Operand1);
+		Assert.Same(factor, initial.Operand2);
+		Assert.Equal(IR.Sub64, update.Instruction);
+		Assert.Equal(IR.MulSigned64, delta.Instruction);
+		Assert.Equal(unchecked((ulong)long.MinValue), delta.Operand1.ConstantUnsigned64);
+		Assert.Same(factor, delta.Operand2);
+	}
+
+	[Fact]
+	public void LoopVariantFactorIsNotReduced()
+	{
+		var fixture = new Fixture(true, 0, 1, 3);
+		var factor = fixture.Registers.Allocate32();
+		var context = new Context(fixture.Multiply).InsertBefore();
+		context.SetInstruction(IR.Add32, factor, fixture.Phi.Result, Operand.CreateConstant32(1));
+		fixture.Multiply.Operand2 = factor;
+
 		Assert.Equal(0, fixture.Reduce());
 		Assert.Equal(IR.MulSigned32, fixture.Multiply.Instruction);
 	}
@@ -105,6 +234,119 @@ public class LoopStrengthReductionStageTests
 		Assert.Same(fixture.Multiply.Operand1, second.Operand1);
 		Assert.Same(fixture.Phi, fixture.Header.AfterFirst.Next);
 		Assert.Same(fixture.Header.AfterFirst.Operand2.Definitions[0], fixture.Backedge.BeforeLast);
+	}
+
+	[Theory]
+	[InlineData(false, false)]
+	[InlineData(false, true)]
+	[InlineData(true, false)]
+	public void AffineOffsetIsFoldedIntoRecurrence(bool subtract, bool reverse)
+	{
+		var fixture = new Fixture(true, 2, 1, 3);
+		var context = new Context(fixture.Multiply);
+		var product = fixture.Multiply.Result;
+		var offset = Operand.CreateConstant32(5);
+		context.AppendInstruction(subtract ? IR.Sub32 : IR.Add32, fixture.Registers.Allocate32(), reverse ? offset : product, reverse ? product : offset);
+		var affine = context.Node;
+
+		Assert.Equal(1, fixture.Reduce());
+		Assert.True(fixture.Multiply.IsNop);
+		Assert.Equal(IR.Move32, affine.Instruction);
+		Assert.Same(fixture.Header.AfterFirst.Result, affine.Operand1);
+		Assert.Equal(subtract ? 1U : 11U, fixture.Header.AfterFirst.Operand1.ConstantUnsigned32);
+		Assert.Equal(3U, fixture.Header.AfterFirst.Operand2.Definitions[0].Operand2.ConstantUnsigned32);
+	}
+
+	[Fact]
+	public void InvariantAffineOffsetIsComputedInPreheader()
+	{
+		var fixture = new Fixture(true, 2, 1, 3);
+		var offset = fixture.Registers.Allocate32();
+		fixture.Preheader.AfterFirst.SetInstruction(IR.Move32, offset, Operand.CreateConstant32(9));
+		var context = new Context(fixture.Multiply);
+		context.AppendInstruction(IR.Add32, fixture.Registers.Allocate32(), fixture.Multiply.Result, offset);
+		var affine = context.Node;
+
+		Assert.Equal(1, fixture.Reduce());
+		var initial = fixture.Header.AfterFirst.Operand1.Definitions[0];
+		Assert.Equal(IR.Add32, initial.Instruction);
+		Assert.Same(fixture.Preheader, initial.Block);
+		Assert.Equal(6U, initial.Operand1.ConstantUnsigned32);
+		Assert.Same(offset, initial.Operand2);
+		Assert.Equal(IR.Move32, affine.Instruction);
+	}
+
+	[Theory]
+	[InlineData(true, false)]
+	[InlineData(true, true)]
+	[InlineData(false, false)]
+	[InlineData(false, true)]
+	public void AffineRecurrenceWrapsAtOperandWidth(bool is32, bool subtract)
+	{
+		var start = is32 ? int.MaxValue : long.MaxValue;
+		var fixture = new Fixture(is32, start, 2, 3);
+		var offset = is32 ? Operand.CreateConstant32(17) : Operand.CreateConstant64(17);
+		var context = new Context(fixture.Multiply);
+		context.AppendInstruction(subtract ? (is32 ? IR.Sub32 : IR.Sub64) : (is32 ? IR.Add32 : IR.Add64),
+			is32 ? fixture.Registers.Allocate32() : fixture.Registers.Allocate64(), fixture.Multiply.Result, offset);
+
+		Assert.Equal(1, fixture.Reduce());
+		var phi = fixture.Header.AfterFirst;
+		var mask = is32 ? uint.MaxValue : ulong.MaxValue;
+		var induction = (ulong)start;
+		var derived = phi.Operand1.ConstantUnsigned64;
+		var delta = phi.Operand2.Definitions[0].Operand2.ConstantUnsigned64;
+		for (var iteration = 0; iteration < 20; iteration++)
+		{
+			var product = unchecked(induction * 3);
+			var expected = subtract ? unchecked(product - 17) : unchecked(product + 17);
+			Assert.Equal(expected & mask, derived);
+			induction = unchecked(induction + 2) & mask;
+			derived = unchecked(derived + delta) & mask;
+		}
+	}
+
+	[Fact]
+	public void LoopVariantOffsetKeepsOffsetInstruction()
+	{
+		var fixture = new Fixture(true, 2, 1, 3);
+		var context = new Context(fixture.Multiply);
+		context.AppendInstruction(IR.Add32, fixture.Registers.Allocate32(), fixture.Multiply.Result, fixture.Phi.Result);
+		var affine = context.Node;
+
+		Assert.Equal(1, fixture.Reduce());
+		Assert.Equal(IR.Move32, fixture.Multiply.Instruction);
+		Assert.Equal(IR.Add32, affine.Instruction);
+		Assert.Same(fixture.Multiply.Result, affine.Operand1);
+		Assert.Same(fixture.Phi.Result, affine.Operand2);
+	}
+
+	[Fact]
+	public void SharedProductKeepsOffsetInstruction()
+	{
+		var fixture = new Fixture(true, 2, 1, 3);
+		var context = new Context(fixture.Multiply);
+		context.AppendInstruction(IR.Add32, fixture.Registers.Allocate32(), fixture.Multiply.Result, Operand.CreateConstant32(5));
+		var affine = context.Node;
+		context.AppendInstruction(IR.Move32, fixture.Registers.Allocate32(), fixture.Multiply.Result);
+
+		Assert.Equal(1, fixture.Reduce());
+		Assert.Equal(IR.Move32, fixture.Multiply.Instruction);
+		Assert.Equal(IR.Add32, affine.Instruction);
+		Assert.Same(fixture.Multiply.Result, affine.Operand1);
+	}
+
+	[Fact]
+	public void ReverseSubtractionKeepsOffsetInstruction()
+	{
+		var fixture = new Fixture(true, 2, 1, 3);
+		var context = new Context(fixture.Multiply);
+		context.AppendInstruction(IR.Sub32, fixture.Registers.Allocate32(), Operand.CreateConstant32(5), fixture.Multiply.Result);
+		var affine = context.Node;
+
+		Assert.Equal(1, fixture.Reduce());
+		Assert.Equal(IR.Move32, fixture.Multiply.Instruction);
+		Assert.Equal(IR.Sub32, affine.Instruction);
 	}
 
 	[Fact]

@@ -5,7 +5,7 @@ using Mosa.Compiler.Framework.Analysis;
 namespace Mosa.Compiler.Framework.Stages;
 
 /// <summary>
-/// Replaces constant multiples of simple SSA induction variables with additive recurrences.
+/// Replaces loop-invariant multiples and affine expressions of simple SSA induction variables with additive recurrences.
 /// </summary>
 public sealed class LoopStrengthReductionStage : BaseMethodCompilerStage
 {
@@ -21,23 +21,31 @@ public sealed class LoopStrengthReductionStage : BaseMethodCompilerStage
 		if (!MethodCompiler.IsInSSAForm || HasProtectedRegions || BasicBlocks.HeadBlocks.Count != 1 || BasicBlocks.PrologueBlock == null)
 			return;
 
+		Transform.SetLog(CreateTraceLog(5));
+		Transform.TraceInstructions();
 		var dominance = new SimpleFastDominance(BasicBlocks, BasicBlocks.PrologueBlock);
 		var loops = LoopDetector.FindLoops(BasicBlocks, dominance);
 
 		foreach (var loop in loops)
 		{
-			Reduced.Increment(ProcessLoop(loop, MethodCompiler.VirtualRegisters, dominance));
+			Reduced.Increment(ProcessLoopCore(loop, MethodCompiler.VirtualRegisters, dominance, Transform));
 		}
 
 		if (MosaSettings.CheckMode)
 			CheckAllPhiInstructions();
 	}
 
-	private readonly record struct InductionVariable(Node Phi, bool Is32, Operand Start, Operand Step, bool Subtract);
+	private readonly record struct InductionStep(BasicBlock Backedge, Operand Step, bool Subtract);
+	private readonly record struct InductionVariable(Node Phi, bool Is32, Operand Start, List<InductionStep> Steps);
 
 	private static int ProcessLoop(Loop loop, VirtualRegisters registers, SimpleFastDominance dominance)
 	{
-		if (!TryGetLoopEdges(loop, out var preheader, out var backedge))
+		return ProcessLoopCore(loop, registers, dominance, null);
+	}
+
+	private static int ProcessLoopCore(Loop loop, VirtualRegisters registers, SimpleFastDominance dominance, Transform transform)
+	{
+		if (!TryGetPreheader(loop, out var preheader))
 			return 0;
 
 		var count = 0;
@@ -45,66 +53,78 @@ public sealed class LoopStrengthReductionStage : BaseMethodCompilerStage
 
 		foreach (var phi in phis)
 		{
-			if (TryGetInductionVariable(phi, loop, preheader, backedge, dominance, out var induction))
-				count += ReduceMultiplications(induction, loop, preheader, backedge, registers, dominance);
+			if (TryGetInductionVariable(phi, loop, preheader, dominance, out var induction))
+				count += ReduceMultiplications(induction, loop, preheader, registers, dominance, transform);
 		}
 
 		return count;
 	}
 
-	private static bool TryGetLoopEdges(Loop loop, out BasicBlock preheader, out BasicBlock backedge)
+	private static bool TryGetPreheader(Loop loop, out BasicBlock preheader)
 	{
 		preheader = null;
-		backedge = null;
-
-		if (loop.Backedges.Count != 1 || loop.Header.PreviousBlocks.Count != 2)
+		if (loop.Backedges.Count == 0 || loop.Header.PreviousBlocks.Count != loop.Backedges.Count + 1)
 			return false;
 
-		backedge = loop.Backedges[0];
-		if (backedge.NextBlocks.Count != 1 || backedge.NextBlocks[0] != loop.Header)
-			return false;
+		foreach (var backedge in loop.Backedges)
+		{
+			if (!loop.Header.PreviousBlocks.Contains(backedge) || backedge.NextBlocks.Count != 1 || backedge.NextBlocks[0] != loop.Header)
+				return false;
+		}
 
 		preheader = loop.Header.PreviousBlocks.Find(block => !loop.LoopBlocks.Contains(block));
-		return preheader != null && loop.Header.PreviousBlocks.Contains(backedge);
+		return preheader != null;
 	}
 
-	private static bool TryGetInductionVariable(Node phi, Loop loop, BasicBlock preheader, BasicBlock backedge, SimpleFastDominance dominance, out InductionVariable induction)
+	private static bool TryGetInductionVariable(Node phi, Loop loop, BasicBlock preheader, SimpleFastDominance dominance, out InductionVariable induction)
 	{
 		induction = default;
 		var is32 = phi.Instruction == IR.Phi32;
 
-		if ((!is32 && phi.Instruction != IR.Phi64) || phi.OperandCount != 2 || phi.PhiBlocks == null || phi.PhiBlocks.Count != 2)
+		if ((!is32 && phi.Instruction != IR.Phi64) || phi.OperandCount != loop.Header.PreviousBlocks.Count || phi.PhiBlocks == null || phi.PhiBlocks.Count != phi.OperandCount)
 			return false;
 
 		var startIndex = phi.PhiBlocks.IndexOf(preheader);
-		var backIndex = phi.PhiBlocks.IndexOf(backedge);
-
-		if (startIndex < 0 || backIndex < 0)
+		if (startIndex < 0)
 			return false;
 
 		var start = phi.GetOperand(startIndex);
-		var next = phi.GetOperand(backIndex);
+		if (!IsAvailableAtPreheader(start, loop, preheader, dominance))
+			return false;
 
-		if (!start.IsResolvedConstant || !next.IsVirtualRegister || !next.IsDefinedOnce)
+		var steps = new List<InductionStep>();
+		foreach (var backedge in loop.Backedges)
+		{
+			var backIndex = phi.PhiBlocks.IndexOf(backedge);
+			if (backIndex < 0 || !TryGetStep(phi, phi.GetOperand(backIndex), loop, backedge, dominance, is32, out var step))
+				return false;
+			steps.Add(step);
+		}
+
+		induction = new InductionVariable(phi, is32, start, steps);
+		return true;
+	}
+
+	private static bool TryGetStep(Node phi, Operand next, Loop loop, BasicBlock backedge, SimpleFastDominance dominance, bool is32, out InductionStep inductionStep)
+	{
+		inductionStep = default;
+		if (!next.IsVirtualRegister || !next.IsDefinedOnce)
 			return false;
 
 		var update = next.Definitions[0];
 		var add = update.Instruction == (is32 ? IR.Add32 : IR.Add64);
 		var subtract = update.Instruction == (is32 ? IR.Sub32 : IR.Sub64);
-
 		if ((!add && !subtract) || !ExecutesOnBackedge(update, loop, backedge, dominance))
 			return false;
 
 		var variable = update.Operand1;
 		var step = update.Operand2;
-
 		if (add && variable.IsResolvedConstant)
 			(variable, step) = (step, variable);
-
 		if (variable != phi.Result || !step.IsResolvedConstant)
 			return false;
 
-		induction = new InductionVariable(phi, is32, start, step, subtract);
+		inductionStep = new InductionStep(backedge, step, subtract);
 		return true;
 	}
 
@@ -113,72 +133,173 @@ public sealed class LoopStrengthReductionStage : BaseMethodCompilerStage
 		return loop.LoopBlocks.Contains(node.Block) && (node.Block == backedge || dominance.IsDominator(node.Block, backedge));
 	}
 
-	private static int ReduceMultiplications(InductionVariable induction, Loop loop, BasicBlock preheader, BasicBlock backedge, VirtualRegisters registers, SimpleFastDominance dominance)
+	private static int ReduceMultiplications(InductionVariable induction, Loop loop, BasicBlock preheader, VirtualRegisters registers, SimpleFastDominance dominance, Transform transform)
 	{
 		var count = 0;
-		var recurrences = new Dictionary<ulong, Operand>();
+		var recurrences = new Dictionary<(ulong Constant, Operand Variable), Operand>();
 		var uses = new List<Node>(induction.Phi.Result.Uses);
 
 		foreach (var multiply in uses)
 		{
-			if (!TryGetFactor(multiply, induction, loop, backedge, dominance, out var factor))
+			if (!TryGetFactor(multiply, induction, loop, preheader, dominance, out var factor))
 				continue;
 
-			if (!recurrences.TryGetValue(factor, out var derived))
+			var hasOffset = TryGetAffineOffset(multiply, induction, loop, preheader, dominance, out var affine, out var offset, out var subtractOffset);
+			transform?.TraceBefore(multiply, "LoopStrengthReduction");
+			Operand derived;
+			if (hasOffset)
 			{
-				derived = CreateRecurrence(induction, factor, preheader, backedge, registers);
-				recurrences.Add(factor, derived);
+				derived = CreateRecurrence(induction, factor, preheader, registers, offset, subtractOffset);
+				multiply.SetNop();
+				var result = affine.Result;
+				affine.SetInstruction(induction.Is32 ? IR.Move32 : IR.Move64, result, derived);
+				transform?.TraceAfter(affine);
 			}
+			else
+			{
+				var key = factor.IsResolvedConstant
+					? (induction.Is32 ? factor.ConstantUnsigned32 : factor.ConstantUnsigned64, (Operand)null)
+					: (0UL, factor);
+				if (!recurrences.TryGetValue(key, out derived))
+				{
+					derived = CreateRecurrence(induction, factor, preheader, registers, null, false);
+					recurrences.Add(key, derived);
+				}
 
-			var result = multiply.Result;
-			multiply.SetInstruction(induction.Is32 ? IR.Move32 : IR.Move64, result, derived);
+				var result = multiply.Result;
+				multiply.SetInstruction(induction.Is32 ? IR.Move32 : IR.Move64, result, derived);
+				transform?.TraceAfter(multiply);
+			}
 			count++;
 		}
 
 		return count;
 	}
 
-	private static bool TryGetFactor(Node multiply, InductionVariable induction, Loop loop, BasicBlock backedge, SimpleFastDominance dominance, out ulong factorValue)
+	private static bool TryGetFactor(Node multiply, InductionVariable induction, Loop loop, BasicBlock preheader, SimpleFastDominance dominance, out Operand factor)
 	{
-		factorValue = 0;
-		if (!ExecutesOnBackedge(multiply, loop, backedge, dominance))
-			return false;
+		factor = null;
+		foreach (var step in induction.Steps)
+		{
+			if (!ExecutesOnBackedge(multiply, loop, step.Backedge, dominance))
+				return false;
+		}
 
 		if (induction.Is32 ? multiply.Instruction != IR.MulSigned32 && multiply.Instruction != IR.MulUnsigned32
 			: multiply.Instruction != IR.MulSigned64 && multiply.Instruction != IR.MulUnsigned64)
 			return false;
 
-		var factor = multiply.Operand1 == induction.Phi.Result ? multiply.Operand2 : multiply.Operand1;
-		if (!factor.IsResolvedConstant)
+		factor = multiply.Operand1 == induction.Phi.Result ? multiply.Operand2 : multiply.Operand1;
+		if (!IsAvailableAtPreheader(factor, loop, preheader, dominance))
 			return false;
+		if (!factor.IsResolvedConstant)
+			return true;
 
-		factorValue = induction.Is32 ? factor.ConstantUnsigned32 : factor.ConstantUnsigned64;
+		var factorValue = induction.Is32 ? factor.ConstantUnsigned32 : factor.ConstantUnsigned64;
 		var mask = induction.Is32 ? uint.MaxValue : ulong.MaxValue;
 		return factorValue > 1 && factorValue != mask && (factorValue & (factorValue - 1)) != 0;
 	}
 
-	private static Operand CreateRecurrence(InductionVariable induction, ulong factor, BasicBlock preheader, BasicBlock backedge, VirtualRegisters registers)
+	private static bool TryGetAffineOffset(Node multiply, InductionVariable induction, Loop loop, BasicBlock preheader, SimpleFastDominance dominance, out Node affine, out Operand offset, out bool subtract)
 	{
-		var mask = induction.Is32 ? uint.MaxValue : ulong.MaxValue;
+		affine = null;
+		offset = null;
+		subtract = false;
+		if (!multiply.Result.IsUsedOnce)
+			return false;
 
-		// IR integer arithmetic wraps at the operand width, including for signed multiplication.
-		var initial = unchecked(induction.Start.ConstantUnsigned64 * factor) & mask;
-		var delta = unchecked(induction.Step.ConstantUnsigned64 * factor) & mask;
+		var use = multiply.Result.Uses[0];
+		var add = use.Instruction == (induction.Is32 ? IR.Add32 : IR.Add64);
+		subtract = use.Instruction == (induction.Is32 ? IR.Sub32 : IR.Sub64);
+		if (!add && !subtract)
+			return false;
+		if (subtract && use.Operand1 != multiply.Result)
+			return false;
 
-		if (induction.Subtract)
-			delta = unchecked(0UL - delta) & mask;
+		foreach (var step in induction.Steps)
+		{
+			if (!ExecutesOnBackedge(use, loop, step.Backedge, dominance))
+				return false;
+		}
 
+		offset = use.Operand1 == multiply.Result ? use.Operand2 : use.Operand1;
+		if (!IsAvailableAtPreheader(offset, loop, preheader, dominance))
+			return false;
+
+		affine = use;
+		return true;
+	}
+
+	private static bool IsAvailableAtPreheader(Operand operand, Loop loop, BasicBlock preheader, SimpleFastDominance dominance)
+	{
+		if (operand.IsResolvedConstant)
+			return true;
+		if (!operand.IsVirtualRegister || !operand.IsDefinedOnce)
+			return false;
+
+		var block = operand.Definitions[0].Block;
+		return !loop.LoopBlocks.Contains(block) && (block == preheader || dominance.IsDominator(block, preheader));
+	}
+
+	private static Operand CreateRecurrence(InductionVariable induction, Operand factor, BasicBlock preheader, VirtualRegisters registers, Operand offset, bool subtractOffset)
+	{
+		var initial = MultiplyInPreheader(induction.Start, factor, induction, preheader, registers);
+		if (offset != null)
+			initial = AddOffsetInPreheader(initial, offset, subtractOffset, induction, preheader, registers);
 		var derived = registers.Allocate(induction.Phi.Result);
-		var derivedNext = registers.Allocate(induction.Phi.Result);
-		var initialOperand = induction.Is32 ? Operand.CreateConstant32(initial) : Operand.CreateConstant64(initial);
-		var deltaOperand = induction.Is32 ? Operand.CreateConstant32(delta) : Operand.CreateConstant64(delta);
+		var operands = new List<Operand> { initial };
+		var blocks = new List<BasicBlock> { preheader };
+
+		foreach (var step in induction.Steps)
+		{
+			var delta = MultiplyInPreheader(step.Step, factor, induction, preheader, registers);
+			var subtract = step.Subtract;
+			if (subtract && delta.IsResolvedConstant)
+			{
+				var value = unchecked(0UL - delta.ConstantUnsigned64);
+				delta = induction.Is32 ? Operand.CreateConstant32(value) : Operand.CreateConstant64(value);
+				subtract = false;
+			}
+
+			var derivedNext = registers.Allocate(induction.Phi.Result);
+			var update = subtract ? (induction.Is32 ? IR.Sub32 : IR.Sub64) : (induction.Is32 ? IR.Add32 : IR.Add64);
+			step.Backedge.ContextBeforeBranch.AppendInstruction(update, derivedNext, derived, delta);
+			operands.Add(derivedNext);
+			blocks.Add(step.Backedge);
+		}
+
 		var derivedPhi = new Context(induction.Phi).InsertBefore();
-
-		derivedPhi.SetInstruction(induction.Is32 ? IR.Phi32 : IR.Phi64, derived, initialOperand, derivedNext);
-		derivedPhi.PhiBlocks = new List<BasicBlock> { preheader, backedge };
-		backedge.ContextBeforeBranch.AppendInstruction(induction.Is32 ? IR.Add32 : IR.Add64, derivedNext, derived, deltaOperand);
-
+		derivedPhi.SetInstruction(induction.Is32 ? IR.Phi32 : IR.Phi64, derived, operands);
+		derivedPhi.PhiBlocks = blocks;
 		return derived;
+	}
+
+	private static Operand MultiplyInPreheader(Operand left, Operand right, InductionVariable induction, BasicBlock preheader, VirtualRegisters registers)
+	{
+		if (left.IsResolvedConstant && right.IsResolvedConstant)
+		{
+			// Integer multiplication wraps at the operand width.
+			var value = unchecked(left.ConstantUnsigned64 * right.ConstantUnsigned64);
+			return induction.Is32 ? Operand.CreateConstant32(value) : Operand.CreateConstant64(value);
+		}
+
+		var result = registers.Allocate(induction.Phi.Result);
+		preheader.ContextBeforeBranch.AppendInstruction(induction.Is32 ? IR.MulSigned32 : IR.MulSigned64, result, left, right);
+		return result;
+	}
+
+	private static Operand AddOffsetInPreheader(Operand value, Operand offset, bool subtract, InductionVariable induction, BasicBlock preheader, VirtualRegisters registers)
+	{
+		if (value.IsResolvedConstant && offset.IsResolvedConstant)
+		{
+			var initial = subtract ? unchecked(value.ConstantUnsigned64 - offset.ConstantUnsigned64) : unchecked(value.ConstantUnsigned64 + offset.ConstantUnsigned64);
+			return induction.Is32 ? Operand.CreateConstant32(initial) : Operand.CreateConstant64(initial);
+		}
+
+		var result = registers.Allocate(induction.Phi.Result);
+		var instruction = subtract ? (induction.Is32 ? IR.Sub32 : IR.Sub64) : (induction.Is32 ? IR.Add32 : IR.Add64);
+		preheader.ContextBeforeBranch.AppendInstruction(instruction, result, value, offset);
+		return result;
 	}
 
 	private static List<Node> CollectPHIs(BasicBlock header)
