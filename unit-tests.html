@@ -161,6 +161,7 @@ All unit tests passed successfully!
 <li><p><code class="docutils literal notranslate"><span class="pre">-bisect-plan</span> <span class="pre">failure-inducing</span></code>: bisect to identify transforms that induce failing runs</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">-bisect-plan</span> <span class="pre">masking</span></code>: bisect to identify transforms whose removal induces failures</p></li>
 </ul>
+<p>Failure-inducing and masking analysis first verify that the failure/pass changes when all transforms are disabled. They then check individual transforms and, when enabled, every remaining pair. This catches interactions that cross the initial reduction partitions. Pairwise checking is quadratic in the number of unresolved transforms. Failure-inducing analysis can enable it with <code class="docutils literal notranslate"><span class="pre">-bisect-pairwise</span></code> (it is off by default); masking analysis always enables it. If the all-disabled configuration still fails, the session reports the result as inconclusive rather than attributing the failure to a transform.</p>
 <p>Observation scoping with <code class="docutils literal notranslate"><span class="pre">-filter</span></code>:</p>
 <ul class="simple">
 <li><p>when <code class="docutils literal notranslate"><span class="pre">-filter</span></code> is provided, observed transforms are limited to methods selected by that filter</p></li>
