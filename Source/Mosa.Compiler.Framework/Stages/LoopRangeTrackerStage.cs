@@ -133,8 +133,6 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 			|| d.Instruction == IR.Sub64))
 			return;
 
-		var direction = d.Instruction == IR.Add32 || d.Instruction == IR.Add64;
-
 		var incrementValueOperand = d.Operand2;
 		var incrementVariableOperand = d.Operand1;
 
@@ -157,7 +155,8 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 		if (!loop.LoopBlocks.Contains(d.Block))
 			return;
 
-		if (incrementValueOperand.ConstantSigned64 == 0)
+		var increment = incrementValueOperand.IsInt32 ? incrementValueOperand.ConstantSigned32 : incrementValueOperand.ConstantSigned64;
+		if (increment == 0 || increment == long.MinValue)
 			return;
 
 		var signedAnalysis = DetermineSignUsage(incrementVariableOperand);
@@ -168,21 +167,30 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 		var signed = signedAnalysis == SignAnalysis.Signed;
 
 		// effective per-iteration step (Sub subtracts the constant)
-		var step = (d.Instruction == IR.Sub32 || d.Instruction == IR.Sub64)
-			? -incrementValueOperand.ConstantSigned64
-			: incrementValueOperand.ConstantSigned64;
+		var step = (d.Instruction == IR.Sub32 || d.Instruction == IR.Sub64) ? -increment : increment;
+		if (step >= short.MaxValue - 1 || step <= short.MinValue + 1)
+			return;
 
-		direction = step > 0;
+		if (!signed && x.ConstantUnsigned64 > long.MaxValue)
+			return;
 
-		var startOperand = x;
+		var start = signed
+			? (x.IsInt32 ? x.ConstantSigned32 : x.ConstantSigned64)
+			: (long)x.ConstantUnsigned64;
+		var minimum = signed ? (result.IsInt32 ? int.MinValue : long.MinValue) : 0;
+		var maximum = signed ? (result.IsInt32 ? int.MaxValue : long.MaxValue) : (result.IsInt32 ? uint.MaxValue : long.MaxValue);
 
-		if (direction)
+		// A backedge test may execute the first step before checking the bound.
+		if ((step > 0 && start > maximum - step) || (step < 0 && start < minimum - step))
+			return;
+
+		if (step > 0)
 		{
 			if (DetermineMaxOut(incrementVariableOperand, step, loop, out var end))
 			{
 				// if the loop exits before the first increment, the variable only holds the start value
-				end = Math.Max(end, startOperand.ConstantSigned64);
-				ApplyRange(result, startOperand, end, signed, upward: true);
+				end = Math.Max(end, start);
+				ApplyRange(result, start, end, signed, upward: true);
 			}
 		}
 		else
@@ -190,8 +198,8 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 			if (DetermineMinOut(incrementVariableOperand, step, loop, out var end))
 			{
 				// if the loop exits before the first decrement, the variable only holds the start value
-				end = Math.Min(end, startOperand.ConstantSigned64);
-				ApplyRange(result, startOperand, end, signed, upward: false);
+				end = Math.Min(end, start);
+				ApplyRange(result, start, end, signed, upward: false);
 			}
 		}
 	}
@@ -200,32 +208,28 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 	/// Narrows the result to the range between the start constant and the bound.
 	/// upward = true: values run from start up to end; false: from start down to end.
 	/// </summary>
-	private void ApplyRange(Operand result, Operand startOperand, long end, bool signed, bool upward)
+	private void ApplyRange(Operand result, long start, long end, bool signed, bool upward)
 	{
 		if (!signed)
 		{
-			if (end < 0 || startOperand.ConstantSigned64 < 0)
+			if (end < 0)
 				return;
-
-			var start = startOperand.ConstantUnsigned64;
 
 			if (upward)
 			{
 				// unsigned increment: values run upward from start and are capped at end
-				result.BitValue.NarrowMin(start).NarrowMax((ulong)end);
+				result.BitValue.NarrowMin((ulong)start).NarrowMax((ulong)end);
 			}
 			else
 			{
 				// unsigned decrement: values run downward from start and are floored at end
-				result.BitValue.NarrowMax(start).NarrowMin((ulong)end);
+				result.BitValue.NarrowMax((ulong)start).NarrowMin((ulong)end);
 			}
 
-			LogRange(result, (long)start, end);
+			LogRange(result, start, end);
 		}
 		else
 		{
-			var start = startOperand.ConstantSigned64;
-
 			// end is clamped to start by the caller, so the range is always ordered
 			var low = upward ? start : end;
 			var high = upward ? end : start;
