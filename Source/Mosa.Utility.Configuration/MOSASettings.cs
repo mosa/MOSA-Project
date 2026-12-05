@@ -690,7 +690,7 @@ public partial class MosaSettings
 
 	public bool LoopStrengthReduction
 	{
-		get => Settings.GetValue(Name.Optimizations_LoopStrengthReduction, false);
+		get => Settings.GetValue(Name.Optimizations_LoopStrengthReduction, true);
 		set => Settings.SetValue(Name.Optimizations_LoopStrengthReduction, value);
 	}
 
@@ -886,7 +886,7 @@ public partial class MosaSettings
 		Devirtualization = true;
 		BitTracker = true;
 		LoopRangeTracker = true;
-		LoopStrengthReduction = false;
+		LoopStrengthReduction = true;
 		LoopInvariantCodeMotion = true;
 		LongExpansion = true;
 		TwoPassOptimization = true;

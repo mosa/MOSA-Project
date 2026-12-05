@@ -119,6 +119,7 @@ public sealed class LoopStrengthReductionStage : BaseMethodCompilerStage
 					var initialOperand = is32 ? Operand.CreateConstant32(initial) : Operand.CreateConstant64(initial);
 					var deltaOperand = is32 ? Operand.CreateConstant32(delta) : Operand.CreateConstant64(delta);
 					var derivedPhi = new Context(phi).InsertBefore();
+
 					derivedPhi.SetInstruction(is32 ? IR.Phi32 : IR.Phi64, derived, initialOperand, derivedNext);
 					derivedPhi.PhiBlocks = new List<BasicBlock> { preheader, backedge };
 					backedge.ContextBeforeBranch.AppendInstruction(is32 ? IR.Add32 : IR.Add64, derivedNext, derived, deltaOperand);
