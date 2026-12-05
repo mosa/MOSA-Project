@@ -92,55 +92,62 @@ public sealed class LoopInvariantCodeMotionStage : BaseMethodCompilerStage
 
 	private List<Node> FindLoopInvariantInstructions(Loop loop)
 	{
+		var loopBlocks = new HashSet<BasicBlock>(loop.LoopBlocks);
+		var candidates = new HashSet<Node>();
+		var worklist = new Queue<Node>();
 		var invariantsSet = new HashSet<Node>();
 		var invariantsList = new List<Node>();
 
-		var changed = true;
-
 		Trace?.Log($"Loop: {loop.Header}");
 
-		while (changed)
+		foreach (var block in loop.LoopBlocks)
 		{
-			changed = false;
-			foreach (var block in loop.LoopBlocks)
+			for (var node = block.AfterFirst; !node.IsBlockEndInstruction; node = node.Next)
 			{
-				for (var node = block.AfterFirst; !node.IsBlockEndInstruction; node = node.Next)
+				if (node.IsEmptyOrNop)
+					continue;
+
+				// note - similar code in ValueNumberingStage::CanAssignValueNumberToExpression()
+				if (node.ResultCount != 1
+					|| node.OperandCount is 0 or > 2
+					|| node.Instruction.IsMemoryWrite
+					|| node.Instruction.IsIOOperation
+					|| node.Instruction.HasUnspecifiedSideEffect
+					|| node.Instruction.HasVariableOperands
+					|| !node.Instruction.IsFlowNext
+					|| node.Instruction.IgnoreDuringCodeGeneration
+					|| IsIntegerDivisionOrRemainder(node.Instruction)
+					|| node.Operand1.IsUnresolvedConstant
+					|| (node.OperandCount == 2 && node.Operand2.IsUnresolvedConstant)
+					|| (node.Instruction.IsMemoryRead && !(node.Instruction.IsParameterLoad && !ParamStoreSet.Contains(node.Operand1))))
+					continue;
+
+				candidates.Add(node);
+				worklist.Enqueue(node);
+			}
+		}
+
+		var queued = new HashSet<Node>(candidates);
+		while (worklist.Count != 0)
+		{
+			var node = worklist.Dequeue();
+			queued.Remove(node);
+
+			if (!IsInvariant(node.Operand1, loopBlocks, invariantsSet)
+				|| (node.OperandCount == 2 && !IsInvariant(node.Operand2, loopBlocks, invariantsSet)))
+				continue;
+
+			candidates.Remove(node);
+			invariantsSet.Add(node);
+			invariantsList.Add(node);
+			Trace?.Log($"  {node}");
+
+			if (node.Result != null)
+			{
+				foreach (var use in node.Result.Uses)
 				{
-					if (node.IsEmptyOrNop)
-						continue;
-
-					// note - similar code in ValueNumberingStage::CanAssignValueNumberToExpression()
-					if (node.ResultCount != 1
-						|| node.OperandCount is 0 or > 2
-						|| node.Instruction.IsMemoryWrite
-						|| node.Instruction.IsIOOperation
-						|| node.Instruction.HasUnspecifiedSideEffect
-						|| node.Instruction.HasVariableOperands
-						|| !node.Instruction.IsFlowNext
-						|| node.Instruction.IgnoreDuringCodeGeneration
-						|| IsIntegerDivisionOrRemainder(node.Instruction)
-						|| node.Operand1.IsUnresolvedConstant
-						|| (node.OperandCount == 2 && node.Operand2.IsUnresolvedConstant)
-						|| (node.Instruction.IsMemoryRead && !(node.Instruction.IsParameterLoad && !ParamStoreSet.Contains(node.Operand1))))
-						continue;
-
-					if (invariantsSet.Contains(node))
-						continue;
-
-					// Check operand 1
-					if (!IsInvariant(node.Operand1, loop, invariantsSet))
-						continue;
-
-					// check operand 2
-					if (node.OperandCount == 2 && !IsInvariant(node.Operand2, loop, invariantsSet))
-						continue;
-
-					invariantsSet.Add(node);
-					invariantsList.Add(node);
-
-					Trace?.Log($"  {node}");
-
-					changed = true;
+					if (candidates.Contains(use) && queued.Add(use))
+						worklist.Enqueue(use);
 				}
 			}
 		}
@@ -160,7 +167,7 @@ public sealed class LoopInvariantCodeMotionStage : BaseMethodCompilerStage
 			|| instruction == IR.RemUnsigned64;
 	}
 
-	private static bool IsInvariant(Operand operand, Loop loop, HashSet<Node> invariants)
+	private static bool IsInvariant(Operand operand, HashSet<BasicBlock> loopBlocks, HashSet<Node> invariants)
 	{
 		// constant
 		if (operand.IsResolvedConstant)
@@ -175,7 +182,7 @@ public sealed class LoopInvariantCodeMotionStage : BaseMethodCompilerStage
 				return true;
 
 			// defined outside of the loop
-			if (!loop.LoopBlocks.Contains(def.Block))
+			if (!loopBlocks.Contains(def.Block))
 				return true;
 		}
 
