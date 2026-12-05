@@ -795,6 +795,18 @@ public class BitTracker_ShiftLeft32Tests
 		Assert.True(result.IsStable);
 		Assert.Equal(value1.BitsSet, result.BitsSet);
 	}
+
+	[Fact]
+	public void ShiftLeft32_WrapPreservesZeroInRange()
+	{
+		var result = new BitValue(true);
+		var value1 = new BitValue(true).NarrowMin(1).NarrowMax(2);
+		var value2 = new BitValue(true, 31);
+
+		BitTrackerOperations.ShiftLeft32(result, value1, value2);
+
+		Assert.Equal(0u, result.MinValue);
+	}
 }
 
 public class BitTracker_ShiftLeft64Tests
@@ -2348,6 +2360,18 @@ public class BitTracker_RemSigned32Tests
 	}
 
 	[Fact]
+	public void RemSigned32_RangedDivisorZero_DoesNotChangeResult()
+	{
+		var result = new BitValue(true);
+		var value1 = new BitValue(true, 50u);
+		var value2 = new BitValue(true).NarrowMin(0).NarrowMax(0);
+
+		BitTrackerOperations.RemSigned32(result, value1, value2);
+
+		Assert.False(result.IsStable);
+	}
+
+	[Fact]
 	public void RemSigned32_BothKnownNegativeDividend()
 	{
 		// -17 % 5 = -2 in C# signed semantics
@@ -2400,6 +2424,18 @@ public class BitTracker_RemSigned64Tests
 
 		Assert.False(result.IsStable);
 	}
+
+	[Fact]
+	public void RemSigned64_RangedDivisorZero_DoesNotChangeResult()
+	{
+		var result = new BitValue(false);
+		var value1 = new BitValue(false, 99UL);
+		var value2 = new BitValue(false).NarrowMin(0).NarrowMax(0);
+
+		BitTrackerOperations.RemSigned64(result, value1, value2);
+
+		Assert.False(result.IsStable);
+	}
 }
 
 public class BitTracker_DivSigned32Tests
@@ -2435,6 +2471,18 @@ public class BitTracker_DivSigned32Tests
 		var result = new BitValue(true);
 		var value1 = new BitValue(true, 100u);
 		var value2 = new BitValue(true, 0u);
+
+		BitTrackerOperations.DivSigned32(result, value1, value2);
+
+		Assert.False(result.IsStable);
+	}
+
+	[Fact]
+	public void DivSigned32_RangedDivisorZero_DoesNotChangeResult()
+	{
+		var result = new BitValue(true);
+		var value1 = new BitValue(true, 100u);
+		var value2 = new BitValue(true).NarrowMin(0).NarrowMax(0);
 
 		BitTrackerOperations.DivSigned32(result, value1, value2);
 
@@ -2489,6 +2537,18 @@ public class BitTracker_DivSigned64Tests
 		var result = new BitValue(false);
 		var value1 = new BitValue(false, 100UL);
 		var value2 = new BitValue(false, 0UL);
+
+		BitTrackerOperations.DivSigned64(result, value1, value2);
+
+		Assert.False(result.IsStable);
+	}
+
+	[Fact]
+	public void DivSigned64_RangedDivisorZero_DoesNotChangeResult()
+	{
+		var result = new BitValue(false);
+		var value1 = new BitValue(false, 100UL);
+		var value2 = new BitValue(false).NarrowMin(0).NarrowMax(0);
 
 		BitTrackerOperations.DivSigned64(result, value1, value2);
 
@@ -3084,6 +3144,32 @@ public class BitTracker_AddOverflowOut32Tests
 	}
 
 	[Fact]
+	public void AddOverflowOut32_RangeAlwaysPositiveOverflow()
+	{
+		var result = new BitValue(true);
+		var result2 = new BitValue(true);
+		var value1 = new BitValue(true).NarrowMin((ulong)(int.MaxValue - 1)).NarrowMax((ulong)int.MaxValue);
+		var value2 = new BitValue(true).NarrowMin(2).NarrowMax(3);
+
+		BitTrackerOperations.AddOverflowOut32(result, result2, value1, value2);
+
+		Assert.Equal(1u, result2.BitsSet32);
+	}
+
+	[Fact]
+	public void AddOverflowOut32_RangeAlwaysNegativeOverflow()
+	{
+		var result = new BitValue(true);
+		var result2 = new BitValue(true);
+		var value1 = new BitValue(true).NarrowMin(unchecked((uint)int.MinValue)).NarrowMax(unchecked((uint)(int.MinValue + 1)));
+		var value2 = new BitValue(true, unchecked((uint)-2));
+
+		BitTrackerOperations.AddOverflowOut32(result, result2, value1, value2);
+
+		Assert.Equal(1u, result2.BitsSet32);
+	}
+
+	[Fact]
 	public void AddOverflowOut32_FirstOperandZero_ResultNarrowsToSecond()
 	{
 		var result = new BitValue(true);
@@ -3143,6 +3229,32 @@ public class BitTracker_AddOverflowOut64Tests
 
 		Assert.Equal(0UL, result2.BitsSet);
 		Assert.True(result2.AreAll64BitsKnown);
+	}
+
+	[Fact]
+	public void AddOverflowOut64_RangeAlwaysPositiveOverflow()
+	{
+		var result = new BitValue(false);
+		var result2 = new BitValue(false);
+		var value1 = new BitValue(false).NarrowMin((ulong)(long.MaxValue - 1)).NarrowMax((ulong)long.MaxValue);
+		var value2 = new BitValue(false).NarrowMin(2).NarrowMax(3);
+
+		BitTrackerOperations.AddOverflowOut64(result, result2, value1, value2);
+
+		Assert.Equal(1UL, result2.BitsSet);
+	}
+
+	[Fact]
+	public void AddOverflowOut64_RangeAlwaysNegativeOverflow()
+	{
+		var result = new BitValue(false);
+		var result2 = new BitValue(false);
+		var value1 = new BitValue(false).NarrowMin(unchecked((ulong)long.MinValue)).NarrowMax(unchecked((ulong)(long.MinValue + 1)));
+		var value2 = new BitValue(false, unchecked((ulong)-2));
+
+		BitTrackerOperations.AddOverflowOut64(result, result2, value1, value2);
+
+		Assert.Equal(1UL, result2.BitsSet);
 	}
 
 	[Fact]
@@ -3419,6 +3531,32 @@ public class BitTracker_SubOverflowOut32Tests
 	}
 
 	[Fact]
+	public void SubOverflowOut32_RangeAlwaysPositiveOverflow()
+	{
+		var result = new BitValue(true);
+		var result2 = new BitValue(true);
+		var value1 = new BitValue(true).NarrowMin(1).NarrowMax(2);
+		var value2 = new BitValue(true).NarrowMin(unchecked((uint)int.MinValue)).NarrowMax(unchecked((uint)-2147483647));
+
+		BitTrackerOperations.SubOverflowOut32(result, result2, value1, value2);
+
+		Assert.Equal(1u, result2.BitsSet32);
+	}
+
+	[Fact]
+	public void SubOverflowOut32_RangeAlwaysNegativeOverflow()
+	{
+		var result = new BitValue(true);
+		var result2 = new BitValue(true);
+		var value1 = new BitValue(true).NarrowMin(unchecked((uint)int.MinValue)).NarrowMax(unchecked((uint)(int.MinValue + 1)));
+		var value2 = new BitValue(true).NarrowMin(2).NarrowMax((ulong)int.MaxValue);
+
+		BitTrackerOperations.SubOverflowOut32(result, result2, value1, value2);
+
+		Assert.Equal(1u, result2.BitsSet32);
+	}
+
+	[Fact]
 	public void SubOverflowOut32_EqualKnownValues_NoOverflow()
 	{
 		var result = new BitValue(true);
@@ -3479,6 +3617,32 @@ public class BitTracker_SubOverflowOut64Tests
 
 		Assert.Equal(0UL, result2.BitsSet);
 		Assert.True(result2.AreAll64BitsKnown);
+	}
+
+	[Fact]
+	public void SubOverflowOut64_RangeAlwaysPositiveOverflow()
+	{
+		var result = new BitValue(false);
+		var result2 = new BitValue(false);
+		var value1 = new BitValue(false).NarrowMin(1).NarrowMax(2);
+		var value2 = new BitValue(false).NarrowMin(unchecked((ulong)long.MinValue)).NarrowMax(unchecked((ulong)-9223372036854775807));
+
+		BitTrackerOperations.SubOverflowOut64(result, result2, value1, value2);
+
+		Assert.Equal(1UL, result2.BitsSet);
+	}
+
+	[Fact]
+	public void SubOverflowOut64_RangeAlwaysNegativeOverflow()
+	{
+		var result = new BitValue(false);
+		var result2 = new BitValue(false);
+		var value1 = new BitValue(false).NarrowMin(unchecked((ulong)long.MinValue)).NarrowMax(unchecked((ulong)(long.MinValue + 1)));
+		var value2 = new BitValue(false).NarrowMin(2).NarrowMax((ulong)long.MaxValue);
+
+		BitTrackerOperations.SubOverflowOut64(result, result2, value1, value2);
+
+		Assert.Equal(1UL, result2.BitsSet);
 	}
 
 	[Fact]

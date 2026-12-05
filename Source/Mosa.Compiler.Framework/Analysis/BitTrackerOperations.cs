@@ -1520,14 +1520,28 @@ public static class BitTrackerOperations
 		{
 			result2.SetValue(IntegerTwiddling.IsAddSignedOverflow((int)value1.BitsSet32, (int)value2.BitsSet32));
 		}
-		else if (!IntegerTwiddling.IsAddSignedOverflow((int)(uint)value1.MaxValue, (int)(uint)value2.MaxValue)
-			&& !IntegerTwiddling.IsAddSignedOverflow((int)(uint)value1.MinValue, (int)(uint)value2.MinValue))
-		{
-			result2.SetValue(0);
-		}
 		else
 		{
-			result2.NarrowToBoolean().SetStable(value1, value2);
+			GetSignedRange32(value1, out var value1Min, out var value1Max);
+			GetSignedRange32(value2, out var value2Min, out var value2Max);
+			var positiveOverflowAlways = value1Min > 0 && value2Min > 0
+				&& value1Min > int.MaxValue - value2Min;
+			var negativeOverflowAlways = value1Max < 0 && value2Max < 0
+				&& value1Max < int.MinValue - value2Max;
+
+			if (positiveOverflowAlways || negativeOverflowAlways)
+			{
+				result2.SetValue(1);
+			}
+			else if (!IntegerTwiddling.IsAddSignedOverflow(value1Max, value2Max)
+				&& !IntegerTwiddling.IsAddSignedOverflow(value1Min, value2Min))
+			{
+				result2.SetValue(0);
+			}
+			else
+			{
+				result2.NarrowToBoolean().SetStable(value1, value2);
+			}
 		}
 	}
 
@@ -1563,14 +1577,28 @@ public static class BitTrackerOperations
 		{
 			result2.SetValue(IntegerTwiddling.IsAddSignedOverflow((long)value1.BitsSet, (long)value2.BitsSet));
 		}
-		else if (!IntegerTwiddling.IsAddSignedOverflow((long)value1.MaxValue, (long)value2.MaxValue)
-			&& !IntegerTwiddling.IsAddSignedOverflow((long)value1.MinValue, (long)value2.MinValue))
-		{
-			result2.SetValue(0);
-		}
 		else
 		{
-			result2.NarrowToBoolean().SetStable(value1, value2);
+			GetSignedRange64(value1, out var value1Min, out var value1Max);
+			GetSignedRange64(value2, out var value2Min, out var value2Max);
+			var positiveOverflowAlways = value1Min > 0 && value2Min > 0
+				&& value1Min > long.MaxValue - value2Min;
+			var negativeOverflowAlways = value1Max < 0 && value2Max < 0
+				&& value1Max < long.MinValue - value2Max;
+
+			if (positiveOverflowAlways || negativeOverflowAlways)
+			{
+				result2.SetValue(1);
+			}
+			else if (!IntegerTwiddling.IsAddSignedOverflow(value1Max, value2Max)
+				&& !IntegerTwiddling.IsAddSignedOverflow(value1Min, value2Min))
+			{
+				result2.SetValue(0);
+			}
+			else
+			{
+				result2.NarrowToBoolean().SetStable(value1, value2);
+			}
 		}
 	}
 
@@ -1669,14 +1697,28 @@ public static class BitTrackerOperations
 		{
 			result2.SetValue(IntegerTwiddling.IsSubSignedOverflow((int)value1.BitsSet32, (int)value2.BitsSet32));
 		}
-		else if (!IntegerTwiddling.IsSubSignedOverflow((int)(uint)value1.MaxValue, (int)(uint)value2.MinValue)
-			&& !IntegerTwiddling.IsSubSignedOverflow((int)(uint)value1.MinValue, (int)(uint)value2.MaxValue))
-		{
-			result2.SetValue(0);
-		}
 		else
 		{
-			result2.NarrowToBoolean().SetStable(value1, value2);
+			GetSignedRange32(value1, out var value1Min, out var value1Max);
+			GetSignedRange32(value2, out var value2Min, out var value2Max);
+			var positiveOverflowAlways = value1Min > 0 && value2Max < 0
+				&& IntegerTwiddling.IsSubSignedOverflow(value1Min, value2Max);
+			var negativeOverflowAlways = value1Max < 0 && value2Min > 0
+				&& IntegerTwiddling.IsSubSignedOverflow(value1Max, value2Min);
+
+			if (positiveOverflowAlways || negativeOverflowAlways)
+			{
+				result2.SetValue(1);
+			}
+			else if (!IntegerTwiddling.IsSubSignedOverflow(value1Max, value2Min)
+				&& !IntegerTwiddling.IsSubSignedOverflow(value1Min, value2Max))
+			{
+				result2.SetValue(0);
+			}
+			else
+			{
+				result2.NarrowToBoolean().SetStable(value1, value2);
+			}
 		}
 	}
 
@@ -1701,14 +1743,44 @@ public static class BitTrackerOperations
 		{
 			result2.SetValue(IntegerTwiddling.IsSubSignedOverflow((long)value1.BitsSet, (long)value2.BitsSet));
 		}
-		else if (!IntegerTwiddling.IsSubSignedOverflow((long)value1.MaxValue, (long)value2.MinValue)
-			&& !IntegerTwiddling.IsSubSignedOverflow((long)value1.MinValue, (long)value2.MaxValue))
-		{
-			result2.SetValue(0);
-		}
 		else
 		{
-			result2.NarrowToBoolean().SetStable(value1, value2);
+			GetSignedRange64(value1, out var value1Min, out var value1Max);
+			GetSignedRange64(value2, out var value2Min, out var value2Max);
+			var positiveOverflowAlways = value1Min > 0 && value2Max < 0
+				&& IntegerTwiddling.IsSubSignedOverflow(value1Min, value2Max);
+			var negativeOverflowAlways = value1Max < 0 && value2Min > 0
+				&& IntegerTwiddling.IsSubSignedOverflow(value1Max, value2Min);
+
+			if (positiveOverflowAlways || negativeOverflowAlways)
+			{
+				result2.SetValue(1);
+			}
+			else if (!IntegerTwiddling.IsSubSignedOverflow(value1Max, value2Min)
+				&& !IntegerTwiddling.IsSubSignedOverflow(value1Min, value2Max))
+			{
+				result2.SetValue(0);
+			}
+			else
+			{
+				result2.NarrowToBoolean().SetStable(value1, value2);
+			}
 		}
+	}
+
+	private static void GetSignedRange32(BitValue value, out int min, out int max)
+	{
+		var minValue = (int)(uint)value.MinValue;
+		var maxValue = (int)(uint)value.MaxValue;
+		min = Math.Min(minValue, maxValue);
+		max = Math.Max(minValue, maxValue);
+	}
+
+	private static void GetSignedRange64(BitValue value, out long min, out long max)
+	{
+		var minValue = (long)value.MinValue;
+		var maxValue = (long)value.MaxValue;
+		min = Math.Min(minValue, maxValue);
+		max = Math.Max(minValue, maxValue);
 	}
 }
