@@ -382,6 +382,9 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 			if (!y.IsResolvedConstant)
 				continue;
 
+			if (condition.IsUnsigned() && (y.IsInt32 ? y.ConstantSigned32 < 0 : y.ConstantSigned64 < 0))
+				continue;
+
 			if (y.IsInt32 && (y.ConstantSigned32 >= short.MaxValue - 1 || y.ConstantSigned32 <= short.MinValue + 1))
 				continue;
 
@@ -458,6 +461,9 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 				continue;
 
 			if (!y.IsResolvedConstant)
+				continue;
+
+			if (condition.IsUnsigned() && (y.IsInt32 ? y.ConstantSigned32 < 0 : y.ConstantSigned64 < 0))
 				continue;
 
 			if (y.IsInt32 && (y.ConstantSigned32 >= short.MaxValue - 1 || y.ConstantSigned32 <= short.MinValue + 1))
