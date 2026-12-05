@@ -46,43 +46,51 @@ public sealed class LoopStrengthReductionStage : BaseMethodCompilerStage
 			return 0;
 
 		var count = 0;
-		var phis = CollectPhis(loop.Header);
+		var phis = CollectPHIs(loop.Header);
 
 		foreach (var phi in phis)
 		{
 			var is32 = phi.Instruction == IR.Phi32;
+
 			if ((!is32 && phi.Instruction != IR.Phi64) || phi.OperandCount != 2 || phi.PhiBlocks == null || phi.PhiBlocks.Count != 2)
 				continue;
 
 			var startIndex = phi.PhiBlocks.IndexOf(preheader);
 			var backIndex = phi.PhiBlocks.IndexOf(backedge);
+
 			if (startIndex < 0 || backIndex < 0)
 				continue;
 
 			var start = phi.GetOperand(startIndex);
 			var next = phi.GetOperand(backIndex);
+
 			if (!start.IsResolvedConstant || !next.IsVirtualRegister || !next.IsDefinedOnce)
 				continue;
 
 			var update = next.Definitions[0];
 			var add = update.Instruction == (is32 ? IR.Add32 : IR.Add64);
 			var subtract = update.Instruction == (is32 ? IR.Sub32 : IR.Sub64);
+
 			if ((!add && !subtract) || !loop.LoopBlocks.Contains(update.Block) || (update.Block != backedge && !dominance.IsDominator(update.Block, backedge)))
 				continue;
 
 			var variable = update.Operand1;
 			var step = update.Operand2;
+
 			if (add && variable.IsResolvedConstant)
 				(variable, step) = (step, variable);
+
 			if (variable != phi.Result || !step.IsResolvedConstant)
 				continue;
 
 			var recurrences = new Dictionary<ulong, Operand>();
 			var uses = new List<Node>(phi.Result.Uses);
+
 			foreach (var multiply in uses)
 			{
 				if (!loop.LoopBlocks.Contains(multiply.Block) || (multiply.Block != backedge && !dominance.IsDominator(multiply.Block, backedge)))
 					continue;
+
 				if (is32 ? multiply.Instruction != IR.MulSigned32 && multiply.Instruction != IR.MulUnsigned32
 					: multiply.Instruction != IR.MulSigned64 && multiply.Instruction != IR.MulUnsigned64)
 					continue;
@@ -93,6 +101,7 @@ public sealed class LoopStrengthReductionStage : BaseMethodCompilerStage
 
 				var factorValue = is32 ? factor.ConstantUnsigned32 : factor.ConstantUnsigned64;
 				var mask = is32 ? uint.MaxValue : ulong.MaxValue;
+
 				if (factorValue <= 1 || factorValue == mask || (factorValue & (factorValue - 1)) == 0)
 					continue;
 
@@ -101,6 +110,7 @@ public sealed class LoopStrengthReductionStage : BaseMethodCompilerStage
 					// IR integer arithmetic wraps at the operand width, including for signed multiplication.
 					var initial = unchecked(start.ConstantUnsigned64 * factorValue) & mask;
 					var delta = unchecked(step.ConstantUnsigned64 * factorValue) & mask;
+
 					if (subtract)
 						delta = unchecked(0UL - delta) & mask;
 
@@ -123,7 +133,7 @@ public sealed class LoopStrengthReductionStage : BaseMethodCompilerStage
 		return count;
 	}
 
-	private static List<Node> CollectPhis(BasicBlock header)
+	private static List<Node> CollectPHIs(BasicBlock header)
 	{
 		var phis = new List<Node>();
 		for (var node = header.AfterFirst; !node.IsBlockEndInstruction; node = node.Next)
