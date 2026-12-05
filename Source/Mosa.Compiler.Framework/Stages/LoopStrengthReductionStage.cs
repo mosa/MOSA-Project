@@ -25,14 +25,24 @@ public sealed class LoopStrengthReductionStage : BaseMethodCompilerStage
 		Transform.TraceInstructions();
 		var dominance = new SimpleFastDominance(BasicBlocks, BasicBlocks.PrologueBlock);
 		var loops = LoopDetector.FindLoops(BasicBlocks, dominance);
+		var reductions = 0;
 
 		foreach (var loop in loops)
 		{
-			Reduced.Increment(ProcessLoopCore(loop, MethodCompiler.VirtualRegisters, dominance, Transform));
+			reductions += ProcessLoopCore(loop, MethodCompiler.VirtualRegisters, dominance, Transform);
 		}
+
+		Reduced.Increment(reductions);
 
 		if (MosaSettings.CheckMode)
 			CheckAllPhiInstructions();
+
+		if (reductions != 0)
+		{
+			var trace = CreateTraceLog(TraceType.GlobalDebug, "Loop Strength Reduction", 7);
+			trace?.Log($"Method: {Method}");
+			trace?.Log($"  Reductions: {reductions}");
+		}
 	}
 
 	private readonly record struct InductionStep(BasicBlock Backedge, Operand Step, bool Subtract);
