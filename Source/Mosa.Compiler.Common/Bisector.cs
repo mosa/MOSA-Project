@@ -20,6 +20,7 @@ public sealed class Bisector<TItem>
 		SingleItemChecks,
 		PairwiseChecks,
 		Complete,
+		BaselineWithoutItems,
 	}
 
 	public enum BisectorResult
@@ -45,6 +46,7 @@ public sealed class Bisector<TItem>
 	private enum ExperimentKind
 	{
 		Baseline,
+		BaselineWithoutItems,
 		Reduction,
 		SingleItemCheck,
 		PairwiseCheck,
@@ -60,6 +62,7 @@ public sealed class Bisector<TItem>
 	private readonly List<TItem> allItems = new();
 	private readonly HashSet<TItem> confirmedBadItems;
 	private readonly HashSet<TItem> unresolvedItems;
+	private readonly HashSet<TItem> checkedSingleItems;
 	private readonly List<Pair> confirmedBadPairs = new();
 
 	private BisectorLevel currentLevel = BisectorLevel.Level1SingleItemSet;
@@ -72,6 +75,7 @@ public sealed class Bisector<TItem>
 	private int pairwiseIndex;
 	private int pairwiseTestsCompleted;
 	private bool foundBadItemInSingleItemChecks;
+	private bool emptyBaselineVerified;
 	private int iteration;
 
 	public Bisector(IEnumerable<TItem> items, IEqualityComparer<TItem> comparer = null, bool enablePairwise = true)
@@ -82,6 +86,7 @@ public sealed class Bisector<TItem>
 		this.enablePairwise = enablePairwise;
 		confirmedBadItems = new HashSet<TItem>(this.comparer);
 		unresolvedItems = new HashSet<TItem>(this.comparer);
+		checkedSingleItems = new HashSet<TItem>(this.comparer);
 
 		foreach (var item in items)
 		{
@@ -101,6 +106,8 @@ public sealed class Bisector<TItem>
 	}
 
 	public bool IsComplete => currentPhase == BisectorPhase.Complete;
+
+	public bool EmptyBaselineFailed { get; private set; }
 
 	public IReadOnlySet<TItem> ConfirmedBadItems => new HashSet<TItem>(confirmedBadItems, comparer);
 
@@ -122,6 +129,9 @@ public sealed class Bisector<TItem>
 			{
 				case BisectorPhase.Baseline:
 					return CreateAndTrackExperiment(ExperimentKind.Baseline, CreateDisabledSet(), null, default, default);
+
+				case BisectorPhase.BaselineWithoutItems:
+					return CreateAndTrackExperiment(ExperimentKind.BaselineWithoutItems, new HashSet<TItem>(allItems, comparer), null, default, default);
 
 				case BisectorPhase.Reduction:
 					if (reductionCandidates.Count <= SingleItemCheckThreshold)
@@ -181,6 +191,8 @@ public sealed class Bisector<TItem>
 	{
 		if (outstandingExperiment == null)
 			throw new InvalidOperationException("There is no outstanding experiment result to report.");
+		if (result != BisectorResult.Pass && result != BisectorResult.Fail)
+			throw new ArgumentOutOfRangeException(nameof(result));
 
 		iteration++;
 
@@ -191,6 +203,19 @@ public sealed class Bisector<TItem>
 		{
 			case ExperimentKind.Baseline:
 				ProcessBaselineResult(result);
+				return;
+
+			case ExperimentKind.BaselineWithoutItems:
+				if (result == BisectorResult.Fail)
+				{
+					EmptyBaselineFailed = true;
+					currentPhase = BisectorPhase.Complete;
+				}
+				else
+				{
+					emptyBaselineVerified = true;
+					StartReductionCycle();
+				}
 				return;
 
 			case ExperimentKind.Reduction:
@@ -228,7 +253,10 @@ public sealed class Bisector<TItem>
 			return;
 		}
 
-		StartReductionCycle();
+		if (emptyBaselineVerified)
+			StartReductionCycle();
+		else
+			currentPhase = BisectorPhase.BaselineWithoutItems;
 	}
 
 	private void ProcessReductionResult(OutstandingExperiment experiment, BisectorResult result)
@@ -264,6 +292,8 @@ public sealed class Bisector<TItem>
 
 	private void ProcessSingleItemResult(OutstandingExperiment experiment, BisectorResult result)
 	{
+		checkedSingleItems.Add(experiment.Item);
+
 		if (result == BisectorResult.Fail)
 		{
 			if (confirmedBadItems.Add(experiment.Item))
@@ -297,6 +327,7 @@ public sealed class Bisector<TItem>
 	private void StartReductionCycle()
 	{
 		currentLevel = BisectorLevel.Level1SingleItemSet;
+		checkedSingleItems.Clear();
 		reductionCandidates = GetOrderedActiveItems();
 		currentSuspects = new List<TItem>(reductionCandidates);
 
@@ -343,6 +374,15 @@ public sealed class Bisector<TItem>
 			return;
 		}
 
+		var activeItems = GetOrderedActiveItems();
+		var uncheckedItems = activeItems.Where(item => !checkedSingleItems.Contains(item)).ToList();
+		if (uncheckedItems.Count != 0)
+		{
+			BeginSingleItemChecks(uncheckedItems);
+			return;
+		}
+
+		currentSuspects = activeItems;
 		if (currentSuspects.Count < 2 || !enablePairwise)
 		{
 			currentPhase = BisectorPhase.Complete;

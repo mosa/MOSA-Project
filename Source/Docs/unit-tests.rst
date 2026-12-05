@@ -47,6 +47,8 @@ Supported plans:
 - ``-bisect-plan failure-inducing``: bisect to identify transforms that induce failing runs
 - ``-bisect-plan masking``: bisect to identify transforms whose removal induces failures
 
+Failure-inducing and masking analysis first verify that the failure/pass changes when all transforms are disabled. They then check individual transforms and, when enabled, every remaining pair. This catches interactions that cross the initial reduction partitions. Pairwise checking is quadratic in the number of unresolved transforms. Failure-inducing analysis can enable it with ``-bisect-pairwise`` (it is off by default); masking analysis always enables it. If the all-disabled configuration still fails, the session reports the result as inconclusive rather than attributing the failure to a transform.
+
 Observation scoping with ``-filter``:
 
 - when ``-filter`` is provided, observed transforms are limited to methods selected by that filter

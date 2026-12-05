@@ -333,7 +333,19 @@ public sealed partial class UnitTestBisectorSystem
 		for (var i = 0; i < state.Results.Count; i++)
 		{
 			var priorResult = state.Results[i];
-			bisector.GetNextDisabledItems();
+			if (priorResult == null || priorResult.DisabledTransforms == null)
+				throw new InvalidOperationException($"Bisector history is invalid at result {i + 1}: missing disabled-transform set. Reset the bisector state and run again.");
+
+			if (bisector.IsComplete)
+				throw new InvalidOperationException($"Bisector history is incompatible at result {i + 1}: replay completed before the saved result. Reset the bisector state and run again.");
+
+			var generatedDisabledItems = bisector.GetNextDisabledItems();
+			var savedDisabledItems = new HashSet<string>(priorResult.DisabledTransforms, StringComparer.Ordinal);
+			if (savedDisabledItems.Count != priorResult.DisabledTransforms.Count || !generatedDisabledItems.SetEquals(savedDisabledItems))
+			{
+				throw new InvalidOperationException($"Bisector history is incompatible at result {i + 1} ({priorResult.Transform}): saved disabled transforms do not match the replayed experiment. Reset the bisector state and run again.");
+			}
+
 			bisector.AcceptResult(MapOutcome(priorResult.Passed, invertOutcome));
 		}
 
@@ -357,6 +369,14 @@ public sealed partial class UnitTestBisectorSystem
 		OutputIterationHeader(sessionName, state);
 
 		var iterationResult = ExecuteIteration(state, stateFile, discoveredUnitTests);
+		if (hasCompilationFailure || hasRestartsExceeded)
+		{
+			SetLastExit(state, Constant.ExitKindFailure, 1);
+			SaveState(stateFile, state);
+			WriteFailureReviewFile(stateFile, state.Plan, state);
+			return 1;
+		}
+
 		var mappedResult = MapOutcome(iterationResult.Passed, invertOutcome);
 
 		state.Results.Add(new PlanResult
@@ -374,14 +394,6 @@ public sealed partial class UnitTestBisectorSystem
 		SaveState(stateFile, state);
 		WriteFailureReviewFile(stateFile, state.Plan, state);
 		OutputIterationStatus(state);
-
-		if (hasRestartsExceeded)
-		{
-			SetLastExit(state, Constant.ExitKindFailure, 1);
-			SaveState(stateFile, state);
-			WriteFailureReviewFile(stateFile, state.Plan, state);
-			return 1;
-		}
 
 		if (bisector.IsComplete)
 		{
@@ -483,6 +495,17 @@ public sealed partial class UnitTestBisectorSystem
 
 	private int ExecuteRandomComboPlan(string stateFile, BisectorState state, List<UnitTestInfo> discoveredUnitTests)
 	{
+		var maximumIterations = Math.Max(1, MosaSettings.BisectorIterations);
+		if (state.Completed || (state.BaselineCompleted && state.NextIndex >= maximumIterations))
+		{
+			state.Completed = true;
+			SetLastExit(state, Constant.ExitKindCompleted, 0);
+			SaveState(stateFile, state);
+			WriteFailureReviewFile(stateFile, PlanKind.Random, state);
+			OutputFinalReport(PlanKind.Random, state);
+			return 0;
+		}
+
 		if (!state.BaselineCompleted)
 		{
 			effectiveDisabledTransformNames = [];
@@ -514,7 +537,7 @@ public sealed partial class UnitTestBisectorSystem
 			}
 		}
 
-		var iterationsThisRun = MosaSettings.BisectorWorkerIteration ? 1 : Math.Max(1, MosaSettings.BisectorIterations);
+		var iterationsThisRun = MosaSettings.BisectorWorkerIteration ? 1 : maximumIterations - state.NextIndex;
 
 		for (var i = 0; i < iterationsThisRun; i++)
 		{
@@ -549,16 +572,19 @@ public sealed partial class UnitTestBisectorSystem
 			}
 		}
 
-		if (MosaSettings.BisectorWorkerIteration)
+		if (state.NextIndex >= maximumIterations)
 		{
-			SetLastExit(state, Constant.ExitKindContinue, Constant.WorkerContinueExitCode);
+			state.Completed = true;
+			SetLastExit(state, Constant.ExitKindCompleted, 0);
 			SaveState(stateFile, state);
-			return Constant.WorkerContinueExitCode;
+			WriteFailureReviewFile(stateFile, PlanKind.Random, state);
+			OutputFinalReport(PlanKind.Random, state);
+			return 0;
 		}
 
-		SetLastExit(state, Constant.ExitKindCompleted, 0);
+		SetLastExit(state, Constant.ExitKindContinue, Constant.WorkerContinueExitCode);
 		SaveState(stateFile, state);
-		return 0;
+		return MosaSettings.BisectorWorkerIteration ? Constant.WorkerContinueExitCode : 0;
 	}
 
 	#endregion Plan Execution

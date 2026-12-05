@@ -96,6 +96,8 @@ public class BisectorTests
 
 		session.GetNextDisabledItems();
 		session.AcceptResult(false);
+		session.GetNextDisabledItems();
+		session.AcceptResult(true);
 
 		var status = session.GetStatus();
 		Assert.Equal(Bisector<string>.BisectorPhase.SingleItemChecks, status.Phase);
@@ -147,6 +149,8 @@ public class BisectorTests
 		Assert.Equal(Bisector<string>.BisectorPhase.Baseline, session.GetStatus().Phase);
 
 		session.AcceptResult(false);
+		Assert.Equal(items, session.GetNextDisabledItems());
+		session.AcceptResult(true);
 
 		for (var i = 0; i < items.Count; i++)
 		{
@@ -186,6 +190,8 @@ public class BisectorTests
 
 		session.GetNextDisabledItems();
 		session.AcceptResult(false);
+		session.GetNextDisabledItems();
+		session.AcceptResult(true);
 
 		for (var i = 0; i < items.Count; i++)
 		{
@@ -227,7 +233,75 @@ public class BisectorTests
 		status = session.GetStatus();
 		Assert.Equal(1, status.Iteration);
 		Assert.False(status.HasOutstandingExperiment);
-		Assert.Equal(Bisector<string>.BisectorPhase.Reduction, status.Phase);
+		Assert.Equal(Bisector<string>.BisectorPhase.BaselineWithoutItems, status.Phase);
+		session.GetNextDisabledItems();
+		session.AcceptResult(true);
+		Assert.Equal(Bisector<string>.BisectorPhase.Reduction, session.GetStatus().Phase);
+	}
+
+	[Fact]
+	public void FailingEmptyBaselineIsInconclusive()
+	{
+		var items = new[] { "A", "B", "C" };
+		var session = new Bisector<string>(items);
+
+		session.GetNextDisabledItems();
+		session.AcceptResult(false);
+		Assert.True(session.GetNextDisabledItems().SetEquals(items));
+		session.AcceptResult(false);
+
+		Assert.True(session.IsComplete);
+		Assert.True(session.EmptyBaselineFailed);
+		Assert.Empty(session.ConfirmedBadItems);
+		Assert.Empty(session.ConfirmedBadPairs);
+		Assert.True(session.RemainingSuspectItems.SetEquals(items));
+	}
+
+	[Fact]
+	public void InvalidResultDoesNotConsumeExperiment()
+	{
+		var session = new Bisector<string>(new[] { "A" });
+		session.GetNextDisabledItems();
+
+		Assert.Throws<ArgumentOutOfRangeException>(() => session.AcceptResult((Bisector<string>.BisectorResult)42));
+		Assert.True(session.GetStatus().HasOutstandingExperiment);
+		Assert.Equal(0, session.GetStatus().Iteration);
+		session.AcceptResult(true);
+		Assert.True(session.IsComplete);
+	}
+
+	[Fact]
+	public void PairwiseInteractionAcrossReductionPartitionsIsDetected()
+	{
+		var items = new[] { "A", "B", "C", "D", "E", "F" };
+		var session = new Bisector<string>(items);
+
+		RunUntilComplete(session, disabled => disabled.Contains("B") || disabled.Contains("E"));
+
+		Assert.Empty(session.ConfirmedBadItems);
+		Assert.Equal(new[] { new Bisector<string>.Pair("B", "E") }, session.ConfirmedBadPairs);
+		Assert.True(session.RemainingSuspectItems.SetEquals(items));
+		Assert.Equal(15, session.GetStatus().PairwiseTestsCompleted);
+		Assert.Equal(0, session.GetStatus().PairwiseTestsRemaining);
+	}
+
+	[Fact]
+	public void UnresolvedInteractionsRemainSuspectsWhenPairwiseDisabled()
+	{
+		var items = new[] { "A", "B", "C", "D", "E", "F" };
+		var session = new Bisector<string>(items, enablePairwise: false);
+		var checkedSingles = new HashSet<string>();
+
+		RunUntilComplete(session, disabled =>
+		{
+			if (disabled.Count == items.Length - 1)
+				checkedSingles.Add(items.Single(item => !disabled.Contains(item)));
+			return disabled.Contains("B") || disabled.Contains("E");
+		});
+
+		Assert.True(checkedSingles.SetEquals(items));
+		Assert.True(session.RemainingSuspectItems.SetEquals(items));
+		Assert.Empty(session.ConfirmedBadPairs);
 	}
 
 	private static void RunUntilComplete(Bisector<string> session, Func<IReadOnlySet<string>, bool> passEvaluator)
