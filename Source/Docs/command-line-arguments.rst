@@ -48,7 +48,7 @@ Below are the command line arguments available:
     -long-expansion,Optimizations.LongExpansion,true
     -long-expansion-off,Optimizations.LongExpansion,false
     -two-pass,Optimizations.TwoPass,true
-    -two-pass-off,Optimizations.TwoPass,true
+    -two-pass-off,Optimizations.TwoPass,false
     -value-numbering,Optimizations.ValueNumbering,true
     -value-numbering-off,Optimizations.ValueNumbering,false
     -loop-invariant-code-motion,Optimizations.LoopInvariantCodeMotion,true
@@ -377,9 +377,9 @@ Below are the command line arguments available:
     -o8,Optimizations.Inline.Explicit,true
     -o8,Optimizations.LoopInvariantCodeMotion,true
     -o8,Optimizations.BitTracker,true
-    -o8,Optimizations.LoopRangeTracker,true
+    -o8,Optimizations.LoopRangeTracker,false
     -o8,Optimizations.LoopStrengthReduction,true
-    -o8,Optimizations.TwoPass,true
+    -o8,Optimizations.TwoPass,false
     -o8,Optimizations.Inline.Maximum,10
     -o8,Optimizations.ScanWindow,30
 	-o8,Optimizations.ReduceCodeSize,false
@@ -398,7 +398,7 @@ Below are the command line arguments available:
     -o9,Optimizations.LoopRangeTracker,true
     -o9,Optimizations.LoopStrengthReduction,true
     -o9,Optimizations.TwoPass,true
-    -o9,Optimizations.Inline.Maximum,15
+    -o9,Optimizations.Inline.Maximum,12
     -o9,Optimizations.ScanWindow,50
 	-o9,Optimizations.ReduceCodeSize,false
 
@@ -417,7 +417,7 @@ Below are the command line arguments available:
     -oNone,Optimizations.LoopStrengthReduction,false
     -oNone,Optimizations.TwoPass,false
     -oNone,Optimizations.Inline.Maximum,0
-    -oNone,Optimizations.ScanWindow,0
+    -oNone,Optimizations.ScanWindow,1
 	-oNone,Optimizations.ReduceCodeSize,false
 
     -oMax,Optimizations.Basic,true
@@ -434,7 +434,7 @@ Below are the command line arguments available:
     -oMax,Optimizations.LoopRangeTracker,true
     -oMax,Optimizations.LoopStrengthReduction,true
     -oMax,Optimizations.TwoPass,true
-    -oMax,Optimizations.Inline.Maximum,15
+    -oMax,Optimizations.Inline.Maximum,12
     -oMax,Optimizations.ScanWindow,50
 	-oMax,Optimizations.ReduceCodeSize,false
 
@@ -449,7 +449,7 @@ Below are the command line arguments available:
     -oSize,Optimizations.Inline.Explicit,true
     -oSize,Optimizations.LoopInvariantCodeMotion,true
     -oSize,Optimizations.BitTracker,true
-    -oSize,Optimizations.LoopRangeTracker,true
+    -oSize,Optimizations.LoopRangeTracker,false
     -oSize,Optimizations.LoopStrengthReduction,false
     -oSize,Optimizations.TwoPass,true
     -oSize,Optimizations.Inline.Maximum,3

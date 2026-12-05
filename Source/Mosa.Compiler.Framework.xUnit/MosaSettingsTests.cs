@@ -20,6 +20,17 @@ public class MosaSettingsTests
 		Assert.True(settings.LoopStrengthReduction);
 	}
 
+	[Fact]
+	public void TwoPassCanBeDisabledAndReenabled()
+	{
+		var settings = new MosaSettings();
+		Assert.True(settings.TwoPassOptimization);
+		settings.LoadArguments(new[] { "-two-pass-off" });
+		Assert.False(settings.TwoPassOptimization);
+		settings.LoadArguments(new[] { "-two-pass" });
+		Assert.True(settings.TwoPassOptimization);
+	}
+
 	[Theory]
 	[InlineData("-o0", false)]
 	[InlineData("-o1", false)]

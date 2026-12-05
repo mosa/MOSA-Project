@@ -40,7 +40,7 @@ public static class CommandLineArguments
 			new Argument { Name = "-long-expansion", Setting = Name.Optimizations_LongExpansion, Value = "true"},
 			new Argument { Name = "-long-expansion-off", Setting = Name.Optimizations_LongExpansion, Value = "false"},
 			new Argument { Name = "-two-pass", Setting = Name.Optimizations_TwoPass, Value = "true"},
-			new Argument { Name = "-two-pass-off", Setting = Name.Optimizations_TwoPass, Value = "true"},
+			new Argument { Name = "-two-pass-off", Setting = Name.Optimizations_TwoPass, Value = "false"},
 			new Argument { Name = "-value-numbering", Setting = Name.Optimizations_ValueNumbering, Value = "true"},
 			new Argument { Name = "-value-numbering-off", Setting = Name.Optimizations_ValueNumbering, Value = "false"},
 			new Argument { Name = "-loop-invariant-code-motion", Setting = Name.Optimizations_LoopInvariantCodeMotion, Value = "true"},
