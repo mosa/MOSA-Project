@@ -70,6 +70,11 @@
 					Header="Loop Range Tracker"
 				/>
 				<MenuItem
+					Name="LoopStrengthReduction"
+					ToggleType="CheckBox"
+					Header="Loop Strength Reduction"
+				/>
+				<MenuItem
 					Name="TwoOptimizationPasses"
 					ToggleType="CheckBox"
 					Header="Two Optimization Passes"
