@@ -48,7 +48,7 @@ Below are the command line arguments available:
     -long-expansion,Optimizations.LongExpansion,true
     -long-expansion-off,Optimizations.LongExpansion,false
     -two-pass,Optimizations.TwoPass,true
-    -two-pass-off,Optimizations.TwoPass,true
+    -two-pass-off,Optimizations.TwoPass,false
     -value-numbering,Optimizations.ValueNumbering,true
     -value-numbering-off,Optimizations.ValueNumbering,false
     -loop-invariant-code-motion,Optimizations.LoopInvariantCodeMotion,true
@@ -59,6 +59,8 @@ Below are the command line arguments available:
     -bittracker-off,Optimizations.BitTracker,false
     -looprange,Optimizations.LoopRangeTracker,true
     -looprange-off,Optimizations.LoopRangeTracker,false
+    -loop-strength-reduction,Optimizations.LoopStrengthReduction,true
+    -loop-strength-reduction-off,Optimizations.LoopStrengthReduction,false
     -devirtualization,Optimizations.Devirtualization,true
     -devirtualization-off,Optimizations.Devirtualization,false
     -inline-level,Optimizations.Inline.Maximum,{value}
@@ -232,6 +234,7 @@ Below are the command line arguments available:
     -o0,Optimizations.LoopInvariantCodeMotion,false
     -o0,Optimizations.BitTracker,false
     -o0,Optimizations.LoopRangeTracker,false
+    -o0,Optimizations.LoopStrengthReduction,false
     -o0,Optimizations.TwoPass,false
     -o0,Optimizations.Inline.Maximum,0
     -o0,Optimizations.ScanWindow,0
@@ -249,6 +252,7 @@ Below are the command line arguments available:
     -o1,Optimizations.LoopInvariantCodeMotion,false
     -o1,Optimizations.BitTracker,false
     -o1,Optimizations.LoopRangeTracker,false
+    -o1,Optimizations.LoopStrengthReduction,false
     -o1,Optimizations.TwoPass,false
     -o1,Optimizations.Inline.Maximum,0
     -o1,Optimizations.ScanWindow,30
@@ -266,6 +270,7 @@ Below are the command line arguments available:
     -o2,Optimizations.LoopInvariantCodeMotion,false
     -o2,Optimizations.BitTracker,false
     -o2,Optimizations.LoopRangeTracker,false
+    -o2,Optimizations.LoopStrengthReduction,false
     -o2,Optimizations.TwoPass,false
     -o2,Optimizations.Inline.Maximum,0
     -o2,Optimizations.ScanWindow,30
@@ -283,6 +288,7 @@ Below are the command line arguments available:
     -o3,Optimizations.LoopInvariantCodeMotion,false
     -o3,Optimizations.BitTracker,false
     -o3,Optimizations.LoopRangeTracker,false
+    -o3,Optimizations.LoopStrengthReduction,false
     -o3,Optimizations.TwoPass,false
     -o3,Optimizations.Inline.Maximum,0
     -o3,Optimizations.ScanWindow,30
@@ -300,6 +306,7 @@ Below are the command line arguments available:
     -o4,Optimizations.LoopInvariantCodeMotion,false
     -o4,Optimizations.BitTracker,false
     -o4,Optimizations.LoopRangeTracker,false
+    -o4,Optimizations.LoopStrengthReduction,false
     -o4,Optimizations.TwoPass,false
     -o4,Optimizations.Inline.Maximum,0
     -o4,Optimizations.ScanWindow,30
@@ -317,6 +324,7 @@ Below are the command line arguments available:
     -o5,Optimizations.LoopInvariantCodeMotion,false
     -o5,Optimizations.BitTracker,false
     -o5,Optimizations.LoopRangeTracker,false
+    -o5,Optimizations.LoopStrengthReduction,false
     -o5,Optimizations.TwoPass,false
     -o5,Optimizations.Inline.Maximum,0
     -o5,Optimizations.ScanWindow,30
@@ -334,6 +342,7 @@ Below are the command line arguments available:
     -o6,Optimizations.LoopInvariantCodeMotion,false
     -o6,Optimizations.BitTracker,false
     -o6,Optimizations.LoopRangeTracker,false
+    -o6,Optimizations.LoopStrengthReduction,false
     -o6,Optimizations.TwoPass,false
     -o6,Optimizations.Inline.Maximum,5
     -o6,Optimizations.ScanWindow,30
@@ -351,6 +360,7 @@ Below are the command line arguments available:
     -o7,Optimizations.LoopInvariantCodeMotion,true
     -o7,Optimizations.BitTracker,false
     -o7,Optimizations.LoopRangeTracker,false
+    -o7,Optimizations.LoopStrengthReduction,true
     -o7,Optimizations.TwoPass,false
     -o7,Optimizations.Inline.Maximum,10
     -o7,Optimizations.ScanWindow,30
@@ -367,8 +377,9 @@ Below are the command line arguments available:
     -o8,Optimizations.Inline.Explicit,true
     -o8,Optimizations.LoopInvariantCodeMotion,true
     -o8,Optimizations.BitTracker,true
-    -o8,Optimizations.LoopRangeTracker,true
-    -o8,Optimizations.TwoPass,true
+    -o8,Optimizations.LoopRangeTracker,false
+    -o8,Optimizations.LoopStrengthReduction,true
+    -o8,Optimizations.TwoPass,false
     -o8,Optimizations.Inline.Maximum,10
     -o8,Optimizations.ScanWindow,30
 	-o8,Optimizations.ReduceCodeSize,false
@@ -385,8 +396,9 @@ Below are the command line arguments available:
     -o9,Optimizations.LoopInvariantCodeMotion,true
     -o9,Optimizations.BitTracker,true
     -o9,Optimizations.LoopRangeTracker,true
+    -o9,Optimizations.LoopStrengthReduction,true
     -o9,Optimizations.TwoPass,true
-    -o9,Optimizations.Inline.Maximum,15
+    -o9,Optimizations.Inline.Maximum,12
     -o9,Optimizations.ScanWindow,50
 	-o9,Optimizations.ReduceCodeSize,false
 
@@ -402,9 +414,10 @@ Below are the command line arguments available:
     -oNone,Optimizations.LoopInvariantCodeMotion,false
     -oNone,Optimizations.BitTracker,false
     -oNone,Optimizations.LoopRangeTracker,false
+    -oNone,Optimizations.LoopStrengthReduction,false
     -oNone,Optimizations.TwoPass,false
     -oNone,Optimizations.Inline.Maximum,0
-    -oNone,Optimizations.ScanWindow,0
+    -oNone,Optimizations.ScanWindow,1
 	-oNone,Optimizations.ReduceCodeSize,false
 
     -oMax,Optimizations.Basic,true
@@ -419,8 +432,9 @@ Below are the command line arguments available:
     -oMax,Optimizations.LoopInvariantCodeMotion,true
     -oMax,Optimizations.BitTracker,true
     -oMax,Optimizations.LoopRangeTracker,true
+    -oMax,Optimizations.LoopStrengthReduction,true
     -oMax,Optimizations.TwoPass,true
-    -oMax,Optimizations.Inline.Maximum,15
+    -oMax,Optimizations.Inline.Maximum,12
     -oMax,Optimizations.ScanWindow,50
 	-oMax,Optimizations.ReduceCodeSize,false
 
@@ -435,7 +449,8 @@ Below are the command line arguments available:
     -oSize,Optimizations.Inline.Explicit,true
     -oSize,Optimizations.LoopInvariantCodeMotion,true
     -oSize,Optimizations.BitTracker,true
-    -oSize,Optimizations.LoopRangeTracker,true
+    -oSize,Optimizations.LoopRangeTracker,false
+    -oSize,Optimizations.LoopStrengthReduction,false
     -oSize,Optimizations.TwoPass,true
     -oSize,Optimizations.Inline.Maximum,3
     -oSize,Optimizations.ScanWindow,50
@@ -453,6 +468,7 @@ Below are the command line arguments available:
     -oFast,Optimizations.LoopInvariantCodeMotion,false
     -oFast,Optimizations.BitTracker,false
     -oFast,Optimizations.LoopRangeTracker,false
+    -oFast,Optimizations.LoopStrengthReduction,false
     -oFast,Optimizations.TwoPass,false
     -oFast,Optimizations.Inline.Maximum,0
     -oFast,Optimizations.ScanWindow,5
