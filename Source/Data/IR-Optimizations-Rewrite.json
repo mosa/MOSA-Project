@@ -119,7 +119,7 @@
 			"Name": "DivSigned32",
 			"SubName": "ToUnsignedDivide",
 			"Expression": "IR.DivSigned32 a c",
-			"Filter": "IsResolvedConstant(c) & IsLessThanZero(To32(c)) & !IsUnsignedMax32(To32(c))",
+			"Filter": "IsResolvedConstant(c) & IsGreaterOrEqual(To32(c),0x80000000) & !IsUnsignedMax32(To32(c)) & !IsEqual(To32(c),0x80000000) & IsLessThan(BitValueMax32(a),0x80000000)",
 			"Result": "(IR.Neg32 (IR.DivUnsigned32 a [Neg32(To32(c))]))",
 			"Priority": "50"
 		}

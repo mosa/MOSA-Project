@@ -29,8 +29,8 @@ public sealed class IMul64ByOne : BaseTransform
 	{
 		var result = context.Result;
 
-		var c1 = Operand.CreateConstant(1);
+		var t1 = context.Operand1;
 
-		context.SetInstruction(X64.Mov64, result, c1);
+		context.SetInstruction(X64.Mov64, result, t1);
 	}
 }

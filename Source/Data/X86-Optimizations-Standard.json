@@ -52,7 +52,7 @@
 			"SubName": "ByOne",
 			"Expression": "X86.IMul32 a 1",
 			"Filter": "!AreAnyStatusFlagsUsed(@, $Window)",
-			"Result": "(X86.Mov32 1)",
+			"Result": "(X86.Mov32 a)",
 			"Variations": "No",
 			"Log": "No"
 		},
@@ -120,7 +120,7 @@
 			"SubName": "ByMax",
 			"Expression": "X86.And32 a 0xFFFFFFFF",
 			"Filter": "!AreAnyStatusFlagsUsed(@, $Window)",
-			"Result": "(X86.Mov32 [To32(0xFFFFFFFF)])",
+			"Result": "(X86.Mov32 a)",
 			"Variations": "Yes",
 			"Log": "No"
 		},

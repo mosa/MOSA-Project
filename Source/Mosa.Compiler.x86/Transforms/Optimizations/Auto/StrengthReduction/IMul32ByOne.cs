@@ -29,8 +29,8 @@ public sealed class IMul32ByOne : BaseTransform
 	{
 		var result = context.Result;
 
-		var c1 = Operand.CreateConstant(1);
+		var t1 = context.Operand1;
 
-		context.SetInstruction(X86.Mov32, result, c1);
+		context.SetInstruction(X86.Mov32, result, t1);
 	}
 }

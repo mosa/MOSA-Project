@@ -32,9 +32,9 @@ public sealed class And32ByMax : BaseTransform
 	{
 		var result = context.Result;
 
-		var e1 = Operand.Constant32_FFFFFFFF;
+		var t1 = context.Operand1;
 
-		context.SetInstruction(X86.Mov32, result, e1);
+		context.SetInstruction(X86.Mov32, result, t1);
 	}
 }
 
@@ -64,8 +64,8 @@ public sealed class And32ByMax_v1 : BaseTransform
 	{
 		var result = context.Result;
 
-		var e1 = Operand.Constant32_FFFFFFFF;
+		var t1 = context.Operand2;
 
-		context.SetInstruction(X86.Mov32, result, e1);
+		context.SetInstruction(X86.Mov32, result, t1);
 	}
 }

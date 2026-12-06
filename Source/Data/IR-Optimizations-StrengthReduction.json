@@ -59,7 +59,7 @@
 			"SubName": "Zero",
 			"Expression": "IR.AddManagedPointer a 0",
 			"Filter": "",
-			"Result": "(IR.MoveManagedPointer [To32(0)])",
+			"Result": "(IR.MoveManagedPointer a)",
 			"Priority": "80",
 			"Variations": "Yes"
 		},

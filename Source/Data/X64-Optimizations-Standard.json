@@ -56,7 +56,7 @@
 			"SubName": "ByOne",
 			"Expression": "X64.IMul## a 1",
 			"Filter": "!AreAnyStatusFlagsUsed(@, $Window)",
-			"Result": "(X64.Mov## 1)",
+			"Result": "(X64.Mov## a)",
 			"Variations": "No",
 			"Log": "No"
 		},
@@ -120,11 +120,21 @@
 		},
 		{
 			"Type": "StrengthReduction",
-			"Name": "And##",
+			"Name": "And32",
 			"SubName": "ByMax",
-			"Expression": "X64.And## a 0xFFFFFFFF",
+			"Expression": "X64.And32 a 0xFFFFFFFF",
 			"Filter": "!AreAnyStatusFlagsUsed(@, $Window)",
-			"Result": "(X64.Mov## [To##(0xFFFFFFFF)])",
+			"Result": "(X64.Mov32 a)",
+			"Variations": "Yes",
+			"Log": "No"
+		},
+		{
+			"Type": "StrengthReduction",
+			"Name": "And64",
+			"SubName": "ByMax",
+			"Expression": "X64.And64 a 0xFFFFFFFFFFFFFFFF",
+			"Filter": "!AreAnyStatusFlagsUsed(@, $Window)",
+			"Result": "(X64.Mov64 a)",
 			"Variations": "Yes",
 			"Log": "No"
 		},

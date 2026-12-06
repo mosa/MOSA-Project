@@ -111,7 +111,7 @@
 			"SubName": "FromShiftedRight32",
 			"Expression": "IR.GetLow32 (IR.ShiftRight32 a 32)",
 			"Filter": "",
-			"Result": "(IR.Truncate64x32 a)"
+			"Result": "(IR.Move32 [To32(0)])"
 		},
 		{
 			"Type": "Simplification",

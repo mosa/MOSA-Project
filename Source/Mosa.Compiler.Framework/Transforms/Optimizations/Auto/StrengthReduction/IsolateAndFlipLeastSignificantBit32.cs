@@ -60,8 +60,8 @@ public sealed class IsolateAndFlipLeastSignificantBit32 : BaseTransform
 
 		var e1 = Operand.Constant32_1;
 
-		context.SetInstruction(IR.Not32, v1, t1);
-		context.AppendInstruction(IR.And32, result, v1, e1);
+		context.SetInstruction(IR.And32, v1, t1, e1);
+		context.AppendInstruction(IR.Add32, result, v1, e1);
 	}
 }
 
@@ -121,7 +121,7 @@ public sealed class IsolateAndFlipLeastSignificantBit32_v1 : BaseTransform
 
 		var e1 = Operand.Constant32_1;
 
-		context.SetInstruction(IR.Not32, v1, t1);
-		context.AppendInstruction(IR.And32, result, v1, e1);
+		context.SetInstruction(IR.And32, v1, t1, e1);
+		context.AppendInstruction(IR.Add32, result, v1, e1);
 	}
 }

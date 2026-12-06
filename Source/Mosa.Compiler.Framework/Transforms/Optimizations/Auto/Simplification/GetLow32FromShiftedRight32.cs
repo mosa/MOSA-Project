@@ -36,8 +36,8 @@ public sealed class GetLow32FromShiftedRight32 : BaseTransform
 	{
 		var result = context.Result;
 
-		var t1 = context.Operand1.Definitions[0].Operand1;
+		var e1 = Operand.Constant32_0;
 
-		context.SetInstruction(IR.Truncate64x32, result, t1);
+		context.SetInstruction(IR.Move32, result, e1);
 	}
 }

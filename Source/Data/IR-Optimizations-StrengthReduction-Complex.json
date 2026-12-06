@@ -53,24 +53,6 @@
 		},
 		{
 			"Type": "StrengthReduction",
-			"Name": "Compare32x##",
-			"SubName": "DivUnsignedRange",
-			"Expression": "IR.Compare32x## {==} (IR.DivUnsigned## a X) Y",
-			"Filter": "IsResolvedConstant(Y) & IsResolvedConstant(X) & !IsZero(X)",
-			"Result": "(IR.Compare32x## {< u} (IR.Sub## a [MulUnsigned##(To##(X),To##(Y))]) X)",
-			"Variations": "Yes"
-		},
-		{
-			"Type": "StrengthReduction",
-			"Name": "Compare64x##",
-			"SubName": "DivUnsignedRange",
-			"Expression": "IR.Compare64x## {==} (IR.DivUnsigned## a X) Y",
-			"Filter": "IsResolvedConstant(Y) & IsResolvedConstant(X) & !IsZero(X)",
-			"Result": "(IR.Compare64x## {< u} (IR.Sub## a [MulUnsigned##(To##(X),To##(Y))]) X)",
-			"Variations": "Yes"
-		},
-		{
-			"Type": "StrengthReduction",
 			"Name": "UselessAnd##",
 			"SubName": "ShiftRight##",
 			"Expression": "IR.ShiftRight## (IR.And## a X) N",
@@ -129,7 +111,7 @@
 			"SubName": "",
 			"Expression": "IR.Add32 (IR.ShiftRight32 (IR.ShiftLeft32 x 31) 31) 1",
 			"Filter": "",
-			"Result": "(IR.And32 (IR.Not32 x) [To32(1)])",
+			"Result": "(IR.Add32 (IR.And32 x [To32(1)]) [To32(1)])",
 			"Variations": "Yes"
 		},
 		{
