@@ -11,15 +11,23 @@ public class Discovery
 	public static Type CombinationType = Assembly.Load("Mosa.Utility.UnitTests").GetTypes().First(t => t.Name == "Combinations");
 	public static Type SeriesType = Assembly.Load("Mosa.Utility.UnitTests").GetTypes().First(t => t.Name == "Series2");
 
-	public static List<UnitTestInfo> DiscoverUnitTests(string filter = null)
+	public static List<UnitTestInfo> DiscoverUnitTests(string filter = null, bool includeFuzzy = false)
 	{
 		var unitTests = new List<UnitTestInfo>();
 
-		var assembly = typeof(MosaUnitTestAttribute).Assembly;
+		var assemblies = new List<Assembly> { typeof(MosaUnitTestAttribute).Assembly };
+		if (includeFuzzy)
+		{
+			var fuzzyAssemblyPath = Path.Combine(AppContext.BaseDirectory, "Mosa.UnitTests.Fuzzy.dll");
+			if (!File.Exists(fuzzyAssemblyPath))
+				throw new FileNotFoundException("Fuzzy tests are not built. Build Source/Mosa.UnitTests.Fuzzy/Mosa.UnitTests.Fuzzy.csproj before using -fuzzy.", fuzzyAssemblyPath);
 
-		var methods = assembly.GetTypes()
+			assemblies.Add(Assembly.LoadFrom(fuzzyAssemblyPath));
+		}
+
+		var methods = assemblies.SelectMany(assembly => assembly.GetTypes())
 			.SelectMany(t => t.GetMethods())
-			.Where(m => m.GetCustomAttributes(typeof(MosaUnitTestAttribute), false).Length > 0)
+			.Where(method => method.CustomAttributes.Any(attributeData => attributeData.AttributeType.FullName == typeof(MosaUnitTestAttribute).FullName))
 			.ToArray();
 
 		foreach (var method in methods)
@@ -29,7 +37,7 @@ public class Discovery
 			if (filter != null && !fullMethodName.Contains(filter))
 				continue;
 
-			foreach (var attribute in method.GetCustomAttributes<MosaUnitTestAttribute>())
+			foreach (var attribute in GetUnitTestAttributes(method))
 			{
 				foreach (var paramValues in GetParameters(attribute))
 				{
@@ -49,6 +57,34 @@ public class Discovery
 		}
 
 		return unitTests;
+	}
+
+	private static IEnumerable<MosaUnitTestAttribute> GetUnitTestAttributes(MethodInfo method)
+	{
+		foreach (var attributeData in method.CustomAttributes)
+		{
+			if (attributeData.AttributeType.FullName != typeof(MosaUnitTestAttribute).FullName)
+				continue;
+
+			var parameterTypes = attributeData.Constructor.GetParameters().Select(parameter => parameter.ParameterType).ToArray();
+			var constructor = typeof(MosaUnitTestAttribute).GetConstructor(parameterTypes);
+			if (constructor == null)
+				throw new InvalidOperationException($"No matching {nameof(MosaUnitTestAttribute)} constructor was found.");
+
+			var arguments = attributeData.ConstructorArguments.Select(argument => argument.Value).ToArray();
+			var attribute = (MosaUnitTestAttribute)constructor.Invoke(arguments);
+
+			foreach (var namedArgument in attributeData.NamedArguments)
+			{
+				var property = typeof(MosaUnitTestAttribute).GetProperty(namedArgument.MemberName);
+				if (property == null)
+					throw new InvalidOperationException($"No matching {nameof(MosaUnitTestAttribute)} property was found for '{namedArgument.MemberName}'.");
+
+				property.SetValue(attribute, namedArgument.TypedValue.Value);
+			}
+
+			yield return attribute;
+		}
 	}
 
 	private static List<object[]> GetParameters(MosaUnitTestAttribute unitTest)

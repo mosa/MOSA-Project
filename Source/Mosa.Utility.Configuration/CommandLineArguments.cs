@@ -196,6 +196,7 @@ public static class CommandLineArguments
 
 			// Unit Tests:
 			new Argument { Name = "-filter", Setting = Name.UnitTest_Filter, Value = null},
+			new Argument { Name = "-fuzzy", Setting = Name.UnitTest_Fuzzy, Value = "true"},
 			new Argument { Name = "-maxerrors", Setting = Name.UnitTest_MaxErrors},
 			new Argument { Name = "-fail-fast", Setting = Name.UnitTest_FailFast, Value = "true"},
 			new Argument { Name = "-bisect", Setting = Name.UnitTest_Bisector_Plan, Value = "disable-one"},

@@ -532,6 +532,12 @@ public partial class MosaSettings
 		set => Settings.SetValue(Name.UnitTest_Filter, value);
 	}
 
+	public bool UnitTestFuzzy
+	{
+		get => Settings.GetValue(Name.UnitTest_Fuzzy, false);
+		set => Settings.SetValue(Name.UnitTest_Fuzzy, value);
+	}
+
 	public string BisectorStage
 	{
 		get => Settings.GetValue(Name.UnitTest_Bisector_Stage, null);

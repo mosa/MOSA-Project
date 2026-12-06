@@ -23,7 +23,7 @@ public class UnitTestSystem
 
 			OutputStatus("Discovering Unit Tests...");
 
-			var discoveredUnitTests = UnitTestRunner.Discover(MosaSettings.UnitTestFilter);
+			var discoveredUnitTests = UnitTestRunner.Discover(MosaSettings.UnitTestFilter, MosaSettings.UnitTestFuzzy);
 
 			OutputStatus($"Found Tests: {discoveredUnitTests.Count} in {Stopwatch.ElapsedMilliseconds / 1000.0:F2} secs");
 			OutputStatus("Starting Unit Test Engine...");

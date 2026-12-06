@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<Import Project="../Mosa.BareMetal.targets" />
+
+	<PropertyGroup>
+		<NoWarn>$(NoWarn);CS0219;CS0168;CA1033</NoWarn>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<Compile Include="..\Mosa.UnitTests\MosaUnitTestAttribute.cs" Link="MosaUnitTestAttribute.cs" />
+		<ProjectReference Include="..\Mosa.Korlib\Mosa.Korlib.csproj" />
+	</ItemGroup>
+
+</Project>

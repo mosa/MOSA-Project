@@ -131,6 +131,7 @@ public static class Name
 	public const string UnitTest_Connection_MaxAttempts = "UnitTest.Connection.MaxAttempts";
 	public const string UnitTest_Connection_TimeOut = "UnitTest.Connection.TimeOut";
 	public const string UnitTest_Filter = "UnitTest.Filter";
+	public const string UnitTest_Fuzzy = "UnitTest.Fuzzy";
 	public const string UnitTest_MaxErrors = "UnitTest.MaxErrors";
 	public const string UnitTest_Bisector_Stage = "UnitTest.Bisector.Stage";
 	public const string UnitTest_Bisector_Masking = "UnitTest.Bisector.Masking";

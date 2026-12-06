@@ -73,7 +73,8 @@ All projects output to `../../bin` (relative to `Source/`) via `Directory.Build.
 | `Mosa.Tool.Explorer` + `.Avalonia` | IR/code explorer |
 | `Mosa.Tool.Debugger` | QEMU-based GDB debugger |
 | `Mosa.Utility.UnitTests` | Unit test runner utility |
-| `Mosa.UnitTests` | Bare-metal unit tests (run via `Mosa.Utility.UnitTests`) |
+| `Mosa.UnitTests` | Standard bare-metal unit tests (run via `Mosa.Utility.UnitTests`) |
+| `Mosa.UnitTests.Fuzzy` | Opt-in fuzzy bare-metal unit tests (`-fuzzy`) |
 | `Mosa.BareMetal.*` | Demo images: `CoolWorld`, `TestWorld`, `Starter` per platform |
 | `Mosa.Workspace.*` | Experimental/playground projects |
 
@@ -232,7 +233,7 @@ When adding new files to existing projects:
 4. Build with `dotnet build Source/Mosa.sln` to verify no compilation errors.
 5. If adding a new compiler transform, inherit from `BaseTransform` and register it in the appropriate stage.
 6. If adding new unit tests (xUnit), add them to `Mosa.Compiler.Common.xUnit` or `Mosa.Compiler.Framework.xUnit`.
-7. If adding new bare-metal test cases, add them to `Mosa.UnitTests` following the existing pattern with `[MosaUnitTest]` attributes.
+7. If adding new bare-metal test cases, add them to `Mosa.UnitTests` following the existing pattern with `[MosaUnitTest]` attributes. Put slow fuzzy tests in `Mosa.UnitTests.Fuzzy`, which is built and run separately with `-fuzzy`.
 8. If adding a new setting to `MosaSettings` or `CommandLineArguments`, also add the corresponding entry to `Docs/command-line-arguments.rst`.
 
 ---
