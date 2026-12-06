@@ -525,7 +525,7 @@
 			"SubName": "",
 			"Expression": "IR.Neg## a",
 			"Filter": "IsResolvedConstant(a)",
-			"Result": "(IR.Move32 [To32(a)])",
+			"Result": "(IR.Move## [Neg##(ToSigned##(a))])",
 			"Priority": "100"
 		}
 	]

@@ -26,7 +26,7 @@ public sealed class Neg32 : BaseTransform
 
 		var t1 = context.Operand1;
 
-		var e1 = Operand.CreateConstant(To32(t1));
+		var e1 = Operand.CreateConstant(Neg32(ToSigned32(t1)));
 
 		context.SetInstruction(IR.Move32, result, e1);
 	}

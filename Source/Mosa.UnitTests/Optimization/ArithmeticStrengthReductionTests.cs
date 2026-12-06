@@ -46,6 +46,42 @@ public static class ArithmeticStrengthReductionTests
 		return value / 8L;
 	}
 
+	[MosaUnitTest(1464716913)]
+	[MosaUnitTest(-1464716913)]
+	[MosaUnitTest(int.MinValue)]
+	[MosaUnitTest(int.MaxValue)]
+	public static int DivideSigned32ByNegativePowerOfTwo(int value)
+	{
+		return value / -134217728;
+	}
+
+	[MosaUnitTest(516998952)]
+	[MosaUnitTest(-516998952)]
+	[MosaUnitTest(int.MinValue)]
+	[MosaUnitTest(int.MaxValue)]
+	public static int DivideSigned32ByNegative16(int value)
+	{
+		return value / -16;
+	}
+
+	[MosaUnitTest(1464716913L)]
+	[MosaUnitTest(-1464716913L)]
+	[MosaUnitTest(long.MinValue)]
+	[MosaUnitTest(long.MaxValue)]
+	public static long DivideSigned64ByNegativePowerOfTwo(long value)
+	{
+		return value / -134217728L;
+	}
+
+	[MosaUnitTest(516998952L)]
+	[MosaUnitTest(-516998952L)]
+	[MosaUnitTest(long.MinValue)]
+	[MosaUnitTest(long.MaxValue)]
+	public static long DivideSigned64ByNegative16(long value)
+	{
+		return value / -16L;
+	}
+
 	[MosaUnitTest(Series = "I4")]
 	public static int CombineLeftShift32(int value)
 	{
