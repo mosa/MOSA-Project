@@ -317,11 +317,91 @@
 		},
 		{
 			"Type": "StrengthReduction",
+			"Name": "MulUnsigned##",
+			"SubName": "By3",
+			"Expression": "IR.MulUnsigned## x 3",
+			"Filter": "",
+			"Result": "(IR.Add## (IR.ShiftLeft## x 1) x)",
+			"Priority": "70",
+			"Variations": "Yes"
+		},
+		{
+			"Type": "StrengthReduction",
+			"Name": "MulUnsigned##",
+			"SubName": "By5",
+			"Expression": "IR.MulUnsigned## x 5",
+			"Filter": "",
+			"Result": "(IR.Add## (IR.ShiftLeft## x 2) x)",
+			"Priority": "70",
+			"Variations": "Yes"
+		},
+		{
+			"Type": "StrengthReduction",
+			"Name": "MulUnsigned##",
+			"SubName": "By7",
+			"Expression": "IR.MulUnsigned## x 7",
+			"Filter": "",
+			"Result": "(IR.Sub## (IR.ShiftLeft## x 3) x)",
+			"Priority": "70",
+			"Variations": "Yes"
+		},
+		{
+			"Type": "StrengthReduction",
+			"Name": "MulUnsigned##",
+			"SubName": "By9",
+			"Expression": "IR.MulUnsigned## x 9",
+			"Filter": "",
+			"Result": "(IR.Add## (IR.ShiftLeft## x 3) x)",
+			"Priority": "70",
+			"Variations": "Yes"
+		},
+		{
+			"Type": "StrengthReduction",
 			"Name": "MulSigned##",
 			"SubName": "ByPowerOfTwo",
 			"Expression": "IR.MulSigned## x c",
 			"Filter": "IsResolvedConstant(c) & IsPowerOfTwo##(c) & !IsZero(c) & !IsOne(c)",
 			"Result": "(IR.ShiftLeft## x [GetPowerOfTwo(To32(c))])",
+			"Variations": "Yes"
+		},
+		{
+			"Type": "StrengthReduction",
+			"Name": "MulSigned##",
+			"SubName": "By3",
+			"Expression": "IR.MulSigned## x 3",
+			"Filter": "",
+			"Result": "(IR.Add## (IR.ShiftLeft## x 1) x)",
+			"Priority": "70",
+			"Variations": "Yes"
+		},
+		{
+			"Type": "StrengthReduction",
+			"Name": "MulSigned##",
+			"SubName": "By5",
+			"Expression": "IR.MulSigned## x 5",
+			"Filter": "",
+			"Result": "(IR.Add## (IR.ShiftLeft## x 2) x)",
+			"Priority": "70",
+			"Variations": "Yes"
+		},
+		{
+			"Type": "StrengthReduction",
+			"Name": "MulSigned##",
+			"SubName": "By7",
+			"Expression": "IR.MulSigned## x 7",
+			"Filter": "",
+			"Result": "(IR.Sub## (IR.ShiftLeft## x 3) x)",
+			"Priority": "70",
+			"Variations": "Yes"
+		},
+		{
+			"Type": "StrengthReduction",
+			"Name": "MulSigned##",
+			"SubName": "By9",
+			"Expression": "IR.MulSigned## x 9",
+			"Filter": "",
+			"Result": "(IR.Add## (IR.ShiftLeft## x 3) x)",
+			"Priority": "70",
 			"Variations": "Yes"
 		},
 		{
@@ -372,6 +452,24 @@
 		},
 		{
 			"Type": "StrengthReduction",
+			"Name": "DivSigned32",
+			"SubName": "ByNegativePowerOfTwo",
+			"Expression": "IR.DivSigned32 a c",
+			"Filter": "IsNegativePowerOfTwo32(c) & !IsEqual(To32(c),0xFFFFFFFF)",
+			"Result": "(IR.Neg32 (IR.ArithShiftRight32 (IR.Add32 a (IR.And32 (IR.ArithShiftRight32 a 31) [Not32(To32(c))])) [GetPowerOfTwo(Sub32(To32(0),To32(c)))]))",
+			"Priority": "75"
+		},
+		{
+			"Type": "StrengthReduction",
+			"Name": "DivSigned64",
+			"SubName": "ByNegativePowerOfTwo",
+			"Expression": "IR.DivSigned64 a c",
+			"Filter": "IsNegativePowerOfTwo64(c) & !IsEqual(To64(c),0xFFFFFFFFFFFFFFFF)",
+			"Result": "(IR.Neg64 (IR.ArithShiftRight64 (IR.Add64 a (IR.And64 (IR.ArithShiftRight64 a 63) [Not64(To64(c))])) [GetPowerOfTwo(Sub64(To64(0),To64(c)))]))",
+			"Priority": "75"
+		},
+		{
+			"Type": "StrengthReduction",
 			"Name": "DivUnsigned##",
 			"SubName": "ByOne",
 			"Expression": "IR.DivUnsigned## a 1",
@@ -390,10 +488,64 @@
 		{
 			"Type": "StrengthReduction",
 			"Name": "RemUnsigned##",
+			"SubName": "ByOne",
+			"Expression": "IR.RemUnsigned## a 1",
+			"Filter": "",
+			"Result": "(IR.Move## [To##(0)])",
+			"Priority": "80"
+		},
+		{
+			"Type": "StrengthReduction",
+			"Name": "RemUnsigned##",
 			"SubName": "ByPowerOfTwo",
 			"Expression": "IR.RemUnsigned## x c",
 			"Filter": "IsResolvedConstant(c) & IsPowerOfTwo##(c) & !IsZero(c)",
 			"Result": "(IR.And## x [Sub##(ShiftLeft##(1,And##(GetPowerOfTwo(To32(c)),Sub##(##,1))),1)])"
+		},
+		{
+			"Type": "StrengthReduction",
+			"Name": "RemSigned##",
+			"SubName": "ByOne",
+			"Expression": "IR.RemSigned## a 1",
+			"Filter": "",
+			"Result": "(IR.Move## [To##(0)])",
+			"Priority": "80"
+		},
+		{
+			"Type": "StrengthReduction",
+			"Name": "RemSigned32",
+			"SubName": "ByPositivePowerOfTwo",
+			"Expression": "IR.RemSigned32 a c",
+			"Filter": "IsPowerOfTwo32(c) & !IsOne(c) & IsLessThan(To32(c),0x80000000)",
+			"Result": "(IR.Sub32 a (IR.MulSigned32 (IR.DivSigned32 a c) c))",
+			"Priority": "70"
+		},
+		{
+			"Type": "StrengthReduction",
+			"Name": "RemSigned64",
+			"SubName": "ByPositivePowerOfTwo",
+			"Expression": "IR.RemSigned64 a c",
+			"Filter": "IsPowerOfTwo64(c) & !IsOne(c) & IsLessThan(To64(c),0x8000000000000000)",
+			"Result": "(IR.Sub64 a (IR.MulSigned64 (IR.DivSigned64 a c) c))",
+			"Priority": "70"
+		},
+		{
+			"Type": "StrengthReduction",
+			"Name": "RemSigned32",
+			"SubName": "ByNegativePowerOfTwo",
+			"Expression": "IR.RemSigned32 a c",
+			"Filter": "IsNegativePowerOfTwo32(c) & !IsEqual(To32(c),0xFFFFFFFF)",
+			"Result": "(IR.Sub32 a (IR.MulSigned32 (IR.DivSigned32 a c) c))",
+			"Priority": "70"
+		},
+		{
+			"Type": "StrengthReduction",
+			"Name": "RemSigned64",
+			"SubName": "ByNegativePowerOfTwo",
+			"Expression": "IR.RemSigned64 a c",
+			"Filter": "IsNegativePowerOfTwo64(c) & !IsEqual(To64(c),0xFFFFFFFFFFFFFFFF)",
+			"Result": "(IR.Sub64 a (IR.MulSigned64 (IR.DivSigned64 a c) c))",
+			"Priority": "70"
 		},
 		{
 			"Type": "StrengthReduction",

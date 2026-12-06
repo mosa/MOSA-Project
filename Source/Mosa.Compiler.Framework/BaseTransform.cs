@@ -280,6 +280,18 @@ public abstract class BaseTransform : IComparable<BaseTransform>
 		return operand.IsResolvedConstant && BitTwiddling.IsPowerOfTwo(operand.ConstantUnsigned64);
 	}
 
+	protected static bool IsNegativePowerOfTwo32(Operand operand)
+	{
+		return operand.IsResolvedConstant && operand.IsInteger && (operand.ConstantUnsigned32 & 0x80000000) != 0
+			&& BitTwiddling.IsPowerOfTwo(unchecked(0u - operand.ConstantUnsigned32));
+	}
+
+	protected static bool IsNegativePowerOfTwo64(Operand operand)
+	{
+		return operand.IsResolvedConstant && operand.IsInteger && (operand.ConstantUnsigned64 & 0x8000000000000000) != 0
+			&& BitTwiddling.IsPowerOfTwo(unchecked(0ul - operand.ConstantUnsigned64));
+	}
+
 	protected static bool IsResolvedConstant(Operand operand)
 	{
 		return operand.IsResolvedConstant;
