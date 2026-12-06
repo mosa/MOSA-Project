@@ -191,6 +191,15 @@
 		{
 			"Type": "StrengthReduction",
 			"Name": "ShiftLeft##",
+			"SubName": "ZeroValue",
+			"Expression": "IR.ShiftLeft## 0 a",
+			"Filter": "",
+			"Result": "(IR.Move## [To##(0)])",
+			"Priority": "80"
+		},
+		{
+			"Type": "StrengthReduction",
+			"Name": "ShiftLeft##",
 			"SubName": "ByZero",
 			"Expression": "IR.ShiftLeft## a 0",
 			"Filter": "",
@@ -488,6 +497,15 @@
 		{
 			"Type": "StrengthReduction",
 			"Name": "RemUnsigned##",
+			"SubName": "ByZero",
+			"Expression": "IR.RemUnsigned## 0 b",
+			"Filter": "IsResolvedConstant(b) & !IsZero(b)",
+			"Result": "(IR.Move## [To##(0)])",
+			"Priority": "80"
+		},
+		{
+			"Type": "StrengthReduction",
+			"Name": "RemUnsigned##",
 			"SubName": "ByOne",
 			"Expression": "IR.RemUnsigned## a 1",
 			"Filter": "",
@@ -501,6 +519,15 @@
 			"Expression": "IR.RemUnsigned## x c",
 			"Filter": "IsResolvedConstant(c) & IsPowerOfTwo##(c) & !IsZero(c)",
 			"Result": "(IR.And## x [Sub##(ShiftLeft##(1,And##(GetPowerOfTwo(To32(c)),Sub##(##,1))),1)])"
+		},
+		{
+			"Type": "StrengthReduction",
+			"Name": "RemSigned##",
+			"SubName": "ByZero",
+			"Expression": "IR.RemSigned## 0 b",
+			"Filter": "IsResolvedConstant(b) & !IsZero(b)",
+			"Result": "(IR.Move## [To##(0)])",
+			"Priority": "80"
 		},
 		{
 			"Type": "StrengthReduction",

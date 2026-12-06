@@ -229,6 +229,51 @@
 		},
 		{
 			"Type": "Simplification",
+			"Name": "And##",
+			"SubName": "Complement",
+			"Expression": "IR.And## x (IR.Not## x)",
+			"Filter": "",
+			"Result": "(IR.Move## [To##(0)])",
+			"Variations": "Yes"
+		},
+		{
+			"Type": "Simplification",
+			"Name": "Or##",
+			"SubName": "Complement",
+			"Expression": "IR.Or## x (IR.Not## x)",
+			"Filter": "",
+			"Result": "(IR.Move## [To##(0xFFFFFFFFFFFFFFFF)])",
+			"Variations": "Yes"
+		},
+		{
+			"Type": "Simplification",
+			"Name": "Xor##",
+			"SubName": "Complement",
+			"Expression": "IR.Xor## x (IR.Not## x)",
+			"Filter": "",
+			"Result": "(IR.Move## [To##(0xFFFFFFFFFFFFFFFF)])",
+			"Variations": "Yes"
+		},
+		{
+			"Type": "Simplification",
+			"Name": "And##",
+			"SubName": "Absorption",
+			"Expression": "IR.And## x (IR.Or## x y)",
+			"Filter": "",
+			"Result": "(IR.Move## x)",
+			"Variations": "Yes"
+		},
+		{
+			"Type": "Simplification",
+			"Name": "Or##",
+			"SubName": "Absorption",
+			"Expression": "IR.Or## x (IR.And## x y)",
+			"Filter": "",
+			"Result": "(IR.Move## x)",
+			"Variations": "Yes"
+		},
+		{
+			"Type": "Simplification",
 			"Name": "MulSigned##",
 			"SubName": "ByNegative1",
 			"Expression": "IR.MulSigned## a -1",
@@ -279,6 +324,14 @@
 			"Filter": "",
 			"Result": "(IR.Move## y)",
 			"Variations": "Yes"
+		},
+		{
+			"Type": "Simplification",
+			"Name": "IfThenElse##",
+			"SubName": "SameResults",
+			"Expression": "IR.IfThenElse## condition x x",
+			"Filter": "",
+			"Result": "(IR.Move## x)"
 		},
 		{
 			"Type": "Simplification",

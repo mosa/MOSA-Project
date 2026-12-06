@@ -96,6 +96,46 @@
 		{
 			"Type": "Useless",
 			"Name": "SignExtend16x32",
+			"SubName": "FromSignExtend8x32",
+			"Expression": "IR.SignExtend16x32 (IR.SignExtend8x32 a)",
+			"Filter": "!IsConstant(a)",
+			"Result": "(IR.SignExtend8x32 a)",
+			"Priority": "85",
+			"Variations": "No"
+		},
+		{
+			"Type": "Useless",
+			"Name": "SignExtend16x64",
+			"SubName": "FromSignExtend8x64",
+			"Expression": "IR.SignExtend16x64 (IR.SignExtend8x64 a)",
+			"Filter": "!IsConstant(a)",
+			"Result": "(IR.SignExtend8x64 a)",
+			"Priority": "85",
+			"Variations": "No"
+		},
+		{
+			"Type": "Useless",
+			"Name": "SignExtend32x64",
+			"SubName": "FromSignExtend8x64",
+			"Expression": "IR.SignExtend32x64 (IR.SignExtend8x64 a)",
+			"Filter": "!IsConstant(a)",
+			"Result": "(IR.SignExtend8x64 a)",
+			"Priority": "85",
+			"Variations": "No"
+		},
+		{
+			"Type": "Useless",
+			"Name": "SignExtend32x64",
+			"SubName": "FromSignExtend16x64",
+			"Expression": "IR.SignExtend32x64 (IR.SignExtend16x64 a)",
+			"Filter": "!IsConstant(a)",
+			"Result": "(IR.SignExtend16x64 a)",
+			"Priority": "85",
+			"Variations": "No"
+		},
+		{
+			"Type": "Useless",
+			"Name": "SignExtend16x32",
 			"SubName": "Double",
 			"Expression": "IR.SignExtend16x32 (IR.SignExtend16x32 a)",
 			"Filter": "!IsConstant(a)",
