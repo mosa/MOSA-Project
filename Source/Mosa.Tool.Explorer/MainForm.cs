@@ -46,6 +46,7 @@ public partial class MainForm : Form
 	private readonly MethodStore MethodStore = new MethodStore();
 	private readonly HashSet<string> DisabledTransformList = new HashSet<string>(StringComparer.Ordinal);
 	private readonly ToolStripMenuItem cbEnableLoopStrengthReduction = new ToolStripMenuItem("Enable Loop Strength Reduction") { CheckOnClick = true };
+	private readonly ToolStripMenuItem cbIncludeFuzzyTests = new ToolStripMenuItem("Include Fuzzy Tests (open or refresh)") { CheckOnClick = true };
 
 	private MosaSettings MosaSettings = new MosaSettings();
 
@@ -69,6 +70,7 @@ public partial class MainForm : Form
 	{
 		InitializeComponent();
 		optionsToolStripMenuItem.DropDownItems.Insert(optionsToolStripMenuItem.DropDownItems.IndexOf(cbEnableLoopRangeTracker) + 1, cbEnableLoopStrengthReduction);
+		advanceToolStripMenuItem.DropDownItems.Add(cbIncludeFuzzyTests);
 
 		//cbPlatform.SelectedIndex = 0;
 
@@ -754,7 +756,8 @@ public partial class MainForm : Form
 
 			openFileDialog.FileName = filename;
 
-			UpdateSettings(filename);
+			if (!UpdateSettings(filename))
+				return;
 
 			LoadAssembly();
 
@@ -886,7 +889,8 @@ public partial class MainForm : Form
 	{
 		UpdateSettings();
 
-		UpdateSettings(openFileDialog.FileName);
+		if (!UpdateSettings(openFileDialog.FileName))
+			return;
 
 		LoadAssembly();
 	}
@@ -1152,6 +1156,7 @@ public partial class MainForm : Form
 		cbEnableCodeSizeReduction.Checked = MosaSettings.ReduceCodeSize;
 		cbEnableCheckMode.Checked = MosaSettings.CheckMode;
 		cbEnableStatistics.Checked = MosaSettings.Statistics;
+		cbIncludeFuzzyTests.Checked = MosaSettings.UnitTestFuzzy;
 
 		cbPlatform.SelectedIndex = MosaSettings.Platform.ToLowerInvariant() switch
 		{
@@ -1278,17 +1283,28 @@ public partial class MainForm : Form
 		MosaSettings.ReduceCodeSize = cbEnableCodeSizeReduction.Checked;
 		MosaSettings.CheckMode = cbEnableCheckMode.Checked;
 		MosaSettings.Statistics = cbEnableStatistics.Checked;
+		MosaSettings.UnitTestFuzzy = cbIncludeFuzzyTests.Checked;
 		MosaSettings.TraceLevel = 10;
 		//MosaSettings.InlineMaximum = 12;
 		//MosaSettings.InlineAggressiveMaximum = 24;
 		MosaSettings.MultibootVersion = "v2";
 	}
 
-	private void UpdateSettings(string filename)
+	private bool UpdateSettings(string filename)
 	{
+		var fuzzyAssembly = MosaSettings.UnitTestFuzzy ? FuzzyTestAssembly.Find(filename) : null;
+		if (MosaSettings.UnitTestFuzzy && fuzzyAssembly == null)
+		{
+			SetStatus(FuzzyTestAssembly.MissingMessage);
+			MessageBox.Show(this, FuzzyTestAssembly.MissingMessage, "MOSA Explorer", MessageBoxButtons.OK, MessageBoxIcon.Error);
+			return false;
+		}
+
 		// Source Files
 		MosaSettings.ClearSourceFiles();
 		MosaSettings.AddSourceFile(filename);
+		if (fuzzyAssembly != null && !string.Equals(Path.GetFullPath(filename), fuzzyAssembly, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+			MosaSettings.AddSourceFile(fuzzyAssembly);
 
 		// Search Paths
 		MosaSettings.ClearSearchPaths();
@@ -1297,6 +1313,7 @@ public partial class MainForm : Form
 		MosaSettings.ResolveFileAndPathSettings();
 		MosaSettings.AddStandardPlugs();
 		MosaSettings.ExpandSearchPaths();
+		return true;
 	}
 
 	private void UpdateTransformLabels()

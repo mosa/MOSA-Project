@@ -148,6 +148,7 @@
 					Click="DumpAllMethodStages_OnClick"
 				/>
 				<MenuItem Name="FullCheckMode" ToggleType="CheckBox" Header="Full Check Mode" />
+				<MenuItem Name="IncludeFuzzyTests" ToggleType="CheckBox" Header="Include Fuzzy Tests (open or refresh)" />
 			</MenuItem>
 		</Menu>
 

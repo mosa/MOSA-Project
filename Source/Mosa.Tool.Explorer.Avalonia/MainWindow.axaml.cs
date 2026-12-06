@@ -83,7 +83,8 @@ public partial class MainWindow : Window
 		var fileName = Path.GetFullPath(mosaSettings.SourceFiles[0]);
 
 		lastOpenedFile = fileName;
-		UpdateSettings(fileName);
+		if (!UpdateSettings(fileName))
+			return;
 		LoadAssembly();
 
 		if (mosaSettings.ExplorerStart)
@@ -134,6 +135,7 @@ public partial class MainWindow : Window
 		TreeFilter.Text = mosaSettings.ExplorerFilter;
 		CodeSizeReduction.IsChecked = mosaSettings.ReduceCodeSize;
 		FullCheckMode.IsChecked = mosaSettings.CheckMode;
+		IncludeFuzzyTests.IsChecked = mosaSettings.UnitTestFuzzy;
 
 		Platform.SelectedIndex = mosaSettings.Platform.ToLowerInvariant() switch
 		{
@@ -623,7 +625,8 @@ public partial class MainWindow : Window
 		InstructionsStage.SelectedIndex = -1;
 
 		UpdateSettings();
-		UpdateSettings(lastOpenedFile);
+		if (!UpdateSettings(lastOpenedFile))
+			return;
 		LoadAssembly();
 	}
 
@@ -1038,6 +1041,7 @@ public partial class MainWindow : Window
 		mosaSettings.InlineExplicit = InlineExplicit.IsChecked;
 		mosaSettings.ReduceCodeSize = CodeSizeReduction.IsChecked;
 		mosaSettings.CheckMode = FullCheckMode.IsChecked;
+		mosaSettings.UnitTestFuzzy = IncludeFuzzyTests.IsChecked;
 
 		mosaSettings.TraceLevel = 10;
 		//mosaSettings.InlineMaximum = 12;
@@ -1045,11 +1049,33 @@ public partial class MainWindow : Window
 		mosaSettings.MultibootVersion = "v2";
 	}
 
-	private void UpdateSettings(string path)
+	private bool UpdateSettings(string path)
 	{
+		var fuzzyAssembly = mosaSettings.UnitTestFuzzy ? FuzzyTestAssembly.Find(path) : null;
+		if (mosaSettings.UnitTestFuzzy && fuzzyAssembly == null)
+		{
+			SetStatus(FuzzyTestAssembly.MissingMessage);
+			new Window
+			{
+				Title = "MOSA Explorer",
+				SizeToContent = SizeToContent.WidthAndHeight,
+				MaxWidth = 600,
+				WindowStartupLocation = WindowStartupLocation.CenterOwner,
+				Content = new TextBlock
+				{
+					Text = FuzzyTestAssembly.MissingMessage,
+					TextWrapping = global::Avalonia.Media.TextWrapping.Wrap,
+					Margin = new global::Avalonia.Thickness(16)
+				}
+			}.Show(this);
+			return false;
+		}
+
 		// Source Files
 		mosaSettings.ClearSourceFiles();
 		mosaSettings.AddSourceFile(path);
+		if (fuzzyAssembly != null && !string.Equals(Path.GetFullPath(path), fuzzyAssembly, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+			mosaSettings.AddSourceFile(fuzzyAssembly);
 
 		// Search Paths
 		mosaSettings.ClearSearchPaths();
@@ -1058,6 +1084,7 @@ public partial class MainWindow : Window
 		mosaSettings.ResolveFileAndPathSettings();
 		mosaSettings.AddStandardPlugs();
 		mosaSettings.ExpandSearchPaths();
+		return true;
 	}
 
 	private void LoadAssembly()
