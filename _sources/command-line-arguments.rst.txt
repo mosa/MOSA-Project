@@ -198,6 +198,7 @@ Below are the command line arguments available:
 
 	Unit Tests:
 	-filter,UnitTest.Filter,{value}
+	-fuzzy,UnitTest.Fuzzy,true
 	-fail-fast,UnitTest.FailFast,true
 	-maxerrors,UnitTest.MaxErrors,{value}
 

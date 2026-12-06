@@ -222,7 +222,8 @@ sharing common code for other projects. They can also prove useful if you want t
 <section id="mosa-unittests">
 <h2>Mosa.UnitTests.*<a class="headerlink" href="#mosa-unittests" title="Link to this heading"></a></h2>
 <p>They host the bare metal unit tests, which are automatically triggered in pull requests and main repository commits, but
-can also <a class="reference internal" href="unit-tests.html"><span class="doc">be triggered manually</span></a>.</p>
+can also <a class="reference internal" href="unit-tests.html"><span class="doc">be triggered manually</span></a>. <code class="docutils literal notranslate"><span class="pre">Mosa.UnitTests.Fuzzy</span></code> contains the slower fuzzy tests and is
+excluded from default builds; build it separately and use the runner’s <code class="docutils literal notranslate"><span class="pre">-fuzzy</span></code> option to include those tests.</p>
 </section>
 <section id="mosa-workspace">
 <h2>Mosa.Workspace.*<a class="headerlink" href="#mosa-workspace" title="Link to this heading"></a></h2>
