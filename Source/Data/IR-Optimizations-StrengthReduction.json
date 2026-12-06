@@ -45,6 +45,15 @@
 		},
 		{
 			"Type": "StrengthReduction",
+			"Name": "Add##",
+			"SubName": "Same",
+			"Expression": "IR.Add## a a",
+			"Filter": "",
+			"Result": "(IR.ShiftLeft## a 1)",
+			"Priority": "80"
+		},
+		{
+			"Type": "StrengthReduction",
 			"Name": "And##",
 			"SubName": "Zero",
 			"Expression": "IR.And## a 0",
@@ -190,6 +199,30 @@
 		},
 		{
 			"Type": "StrengthReduction",
+			"Name": "ShiftLeft##",
+			"SubName": "CombineNested",
+			"Expression": "IR.ShiftLeft## (IR.ShiftLeft## a c1) c2",
+			"Filter": "IsResolvedConstant(c1) & IsResolvedConstant(c2) & IsLessThan(Add##(And##(To##(c1),Sub##(##,1)),And##(To##(c2),Sub##(##,1))),##)",
+			"Result": "(IR.ShiftLeft## a [Add##(And##(To##(c1),Sub##(##,1)),And##(To##(c2),Sub##(##,1)))])"
+		},
+		{
+			"Type": "StrengthReduction",
+			"Name": "ShiftRight##",
+			"SubName": "CombineNested",
+			"Expression": "IR.ShiftRight## (IR.ShiftRight## a c1) c2",
+			"Filter": "IsResolvedConstant(c1) & IsResolvedConstant(c2) & IsLessThan(Add##(And##(To##(c1),Sub##(##,1)),And##(To##(c2),Sub##(##,1))),##)",
+			"Result": "(IR.ShiftRight## a [Add##(And##(To##(c1),Sub##(##,1)),And##(To##(c2),Sub##(##,1)))])"
+		},
+		{
+			"Type": "StrengthReduction",
+			"Name": "ArithShiftRight##",
+			"SubName": "CombineNested",
+			"Expression": "IR.ArithShiftRight## (IR.ArithShiftRight## a c1) c2",
+			"Filter": "IsResolvedConstant(c1) & IsResolvedConstant(c2) & IsLessThan(Add##(And##(To##(c1),Sub##(##,1)),And##(To##(c2),Sub##(##,1))),##)",
+			"Result": "(IR.ArithShiftRight## a [Add##(And##(To##(c1),Sub##(##,1)),And##(To##(c2),Sub##(##,1)))])"
+		},
+		{
+			"Type": "StrengthReduction",
 			"Name": "Sub##",
 			"SubName": "ByZero",
 			"Expression": "IR.Sub## a 0",
@@ -318,6 +351,24 @@
 			"Filter": "",
 			"Result": "(IR.Move## a)",
 			"Priority": "80"
+		},
+		{
+			"Type": "StrengthReduction",
+			"Name": "DivSigned32",
+			"SubName": "ByPositivePowerOfTwo",
+			"Expression": "IR.DivSigned32 a c",
+			"Filter": "IsResolvedConstant(c) & IsPowerOfTwo32(c) & !IsOne(c) & IsLessThan(To32(c),0x80000000)",
+			"Result": "(IR.ArithShiftRight32 (IR.Add32 a (IR.And32 (IR.ArithShiftRight32 a 31) [Sub32(To32(c),1)])) [GetPowerOfTwo(To32(c))])",
+			"Priority": "70"
+		},
+		{
+			"Type": "StrengthReduction",
+			"Name": "DivSigned64",
+			"SubName": "ByPositivePowerOfTwo",
+			"Expression": "IR.DivSigned64 a c",
+			"Filter": "IsResolvedConstant(c) & IsPowerOfTwo64(c) & !IsOne(c) & IsLessThan(To64(c),0x8000000000000000)",
+			"Result": "(IR.ArithShiftRight64 (IR.Add64 a (IR.And64 (IR.ArithShiftRight64 a 63) [Sub64(To64(c),1)])) [GetPowerOfTwo(To64(c))])",
+			"Priority": "70"
 		},
 		{
 			"Type": "StrengthReduction",
