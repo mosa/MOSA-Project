@@ -136,9 +136,9 @@ public sealed class EnterSSAStage : BaseMethodCompilerStage
 
 	private void ComputeLiveIn()
 	{
-		var use = new Dictionary<BasicBlock, HashSet<Operand>>();
 		var def = new Dictionary<BasicBlock, HashSet<Operand>>();
-		var liveOut = new Dictionary<BasicBlock, HashSet<Operand>>();
+		var worklist = new Queue<BasicBlock>();
+		var queued = new HashSet<BasicBlock>();
 
 		foreach (var block in BasicBlocks)
 		{
@@ -174,44 +174,41 @@ public sealed class EnterSSAStage : BaseMethodCompilerStage
 				}
 			}
 
-			use.Add(block, useSet);
 			def.Add(block, defSet);
-			liveIn.Add(block, new HashSet<Operand>());
-			liveOut.Add(block, new HashSet<Operand>());
+			liveIn.Add(block, useSet);
 		}
 
-		var changed = true;
-
-		while (changed)
+		for (var i = BasicBlocks.Count - 1; i >= 0; i--)
 		{
-			changed = false;
+			var block = BasicBlocks[i];
+			worklist.Enqueue(block);
+			queued.Add(block);
+		}
 
-			for (var i = BasicBlocks.Count - 1; i >= 0; i--)
+		while (worklist.Count != 0)
+		{
+			var block = worklist.Dequeue();
+			queued.Remove(block);
+			var inSet = liveIn[block];
+			var defSet = def[block];
+			var changed = false;
+
+			foreach (var next in block.NextBlocks)
 			{
-				var block = BasicBlocks[i];
-
-				var outSet = new HashSet<Operand>();
-				foreach (var next in block.NextBlocks)
+				foreach (var operand in liveIn[next])
 				{
-					outSet.UnionWith(liveIn[next]);
+					if (!defSet.Contains(operand) && inSet.Add(operand))
+						changed = true;
 				}
+			}
 
-				var inSet = new HashSet<Operand>(use[block]);
-				var outMinusDef = new HashSet<Operand>(outSet);
-				outMinusDef.ExceptWith(def[block]);
-				inSet.UnionWith(outMinusDef);
+			if (!changed)
+				continue;
 
-				if (!liveOut[block].SetEquals(outSet))
-				{
-					liveOut[block] = outSet;
-					changed = true;
-				}
-
-				if (!liveIn[block].SetEquals(inSet))
-				{
-					liveIn[block] = inSet;
-					changed = true;
-				}
+			foreach (var previous in block.PreviousBlocks)
+			{
+				if (queued.Add(previous))
+					worklist.Enqueue(previous);
 			}
 		}
 	}
