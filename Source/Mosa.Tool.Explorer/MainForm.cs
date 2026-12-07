@@ -45,8 +45,6 @@ public partial class MainForm : Form
 	private readonly BindingList<CounterEntry> MethodCounters = new BindingList<CounterEntry>();
 	private readonly MethodStore MethodStore = new MethodStore();
 	private readonly HashSet<string> DisabledTransformList = new HashSet<string>(StringComparer.Ordinal);
-	private readonly ToolStripMenuItem cbEnableLoopStrengthReduction = new ToolStripMenuItem("Enable Loop Strength Reduction") { CheckOnClick = true };
-	private readonly ToolStripMenuItem cbIncludeFuzzyTests = new ToolStripMenuItem("Include Fuzzy Tests (open or refresh)") { CheckOnClick = true };
 
 	private MosaSettings MosaSettings = new MosaSettings();
 
@@ -69,8 +67,6 @@ public partial class MainForm : Form
 	public MainForm()
 	{
 		InitializeComponent();
-		optionsToolStripMenuItem.DropDownItems.Insert(optionsToolStripMenuItem.DropDownItems.IndexOf(cbEnableLoopRangeTracker) + 1, cbEnableLoopStrengthReduction);
-		advanceToolStripMenuItem.DropDownItems.Add(cbIncludeFuzzyTests);
 
 		//cbPlatform.SelectedIndex = 0;
 

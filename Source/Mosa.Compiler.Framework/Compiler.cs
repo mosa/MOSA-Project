@@ -493,7 +493,7 @@ public sealed class Compiler
 		var lockTimer = Stopwatch.StartNew();
 		lock (method)
 		{
-			LockMonitor.RecordLockWait(lockTimer, method, null, location: "Method");
+			LockMonitor.RecordLockWait(lockTimer, method, "Method", location: "Method");
 
 			CompileMethod(method, null, threadSlot);
 		}

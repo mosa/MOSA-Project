@@ -56,6 +56,7 @@
 			cbLoopInvariantCodeMotion = new ToolStripMenuItem();
 			cbEnableBitTracker = new ToolStripMenuItem();
 			cbEnableLoopRangeTracker = new ToolStripMenuItem();
+			cbEnableLoopStrengthReduction = new ToolStripMenuItem();
 			cbEnableTwoPassOptimizations = new ToolStripMenuItem();
 			cbPlatformOptimizations = new ToolStripMenuItem();
 			cbEnableBinaryCodeGeneration = new ToolStripMenuItem();
@@ -73,6 +74,7 @@
 			cbEnableMethodScanner = new ToolStripMenuItem();
 			cbEnableDebugDiagnostic = new ToolStripMenuItem();
 			cbDumpAllMethodStages = new ToolStripMenuItem();
+			cbIncludeFuzzyTests = new ToolStripMenuItem();
 			openFileDialog = new OpenFileDialog();
 			treeView = new TreeView();
 			splitContainer1 = new SplitContainer();
@@ -254,7 +256,7 @@
 			// 
 			// optionsToolStripMenuItem
 			// 
-			optionsToolStripMenuItem.DropDownItems.AddRange(new ToolStripItem[] { cbEnableAllOptimizations, cbDisableAllOptimizations, toolStripSeparator4, cbEnableSSA, cbEnableBasicOptimizations, cbEnableValueNumbering, cbEnableSparseConditionalConstantPropagation, cbEnableDevirtualization, cbEnableInline, cbInlineExplicit, cbEnableLongExpansion, cbLoopInvariantCodeMotion, cbEnableBitTracker, cbEnableLoopRangeTracker, cbEnableTwoPassOptimizations, cbPlatformOptimizations, cbEnableBinaryCodeGeneration, cbEnableCodeSizeReduction });
+			optionsToolStripMenuItem.DropDownItems.AddRange(new ToolStripItem[] { cbEnableAllOptimizations, cbDisableAllOptimizations, toolStripSeparator4, cbEnableSSA, cbEnableBasicOptimizations, cbEnableValueNumbering, cbEnableSparseConditionalConstantPropagation, cbEnableDevirtualization, cbEnableInline, cbInlineExplicit, cbEnableLongExpansion, cbLoopInvariantCodeMotion, cbEnableBitTracker, cbEnableLoopRangeTracker, cbEnableLoopStrengthReduction, cbEnableTwoPassOptimizations, cbPlatformOptimizations, cbEnableBinaryCodeGeneration, cbEnableCodeSizeReduction });
 			optionsToolStripMenuItem.Name = "optionsToolStripMenuItem";
 			optionsToolStripMenuItem.Size = new Size(93, 20);
 			optionsToolStripMenuItem.Text = "Optimizations";
@@ -377,6 +379,13 @@
 			cbEnableLoopRangeTracker.Size = new Size(293, 22);
 			cbEnableLoopRangeTracker.Text = "Enable Loop Range Tracker";
 			// 
+			// cbEnableLoopStrengthReduction
+			//
+			cbEnableLoopStrengthReduction.CheckOnClick = true;
+			cbEnableLoopStrengthReduction.Name = "cbEnableLoopStrengthReduction";
+			cbEnableLoopStrengthReduction.Size = new Size(293, 22);
+			cbEnableLoopStrengthReduction.Text = "Enable Loop Strength Reduction";
+			//
 			// cbEnableTwoPassOptimizations
 			// 
 			cbEnableTwoPassOptimizations.Checked = true;
@@ -466,7 +475,7 @@
 			// advanceToolStripMenuItem
 			// 
 			advanceToolStripMenuItem.CheckOnClick = true;
-			advanceToolStripMenuItem.DropDownItems.AddRange(new ToolStripItem[] { cbEnableMultithreading, cbEnableCheckMode, cbEnableStatistics, cbEnableMethodScanner, cbEnableDebugDiagnostic, cbDumpAllMethodStages });
+			advanceToolStripMenuItem.DropDownItems.AddRange(new ToolStripItem[] { cbEnableMultithreading, cbEnableCheckMode, cbEnableStatistics, cbEnableMethodScanner, cbEnableDebugDiagnostic, cbDumpAllMethodStages, cbIncludeFuzzyTests });
 			advanceToolStripMenuItem.Name = "advanceToolStripMenuItem";
 			advanceToolStripMenuItem.Size = new Size(65, 20);
 			advanceToolStripMenuItem.Text = "Advance";
@@ -520,6 +529,13 @@
 			cbDumpAllMethodStages.Text = "Dump All Method Stages";
 			cbDumpAllMethodStages.Click += DumpAllMethodStagesToolStripMenuItem_Click;
 			// 
+			// cbIncludeFuzzyTests
+			//
+			cbIncludeFuzzyTests.CheckOnClick = true;
+			cbIncludeFuzzyTests.Name = "cbIncludeFuzzyTests";
+			cbIncludeFuzzyTests.Size = new Size(206, 22);
+			cbIncludeFuzzyTests.Text = "Include Fuzzy Tests";
+			//
 			// openFileDialog
 			// 
 			openFileDialog.DefaultExt = "exe";
@@ -1507,6 +1523,8 @@
 		private Button button2;
 		private ToolStripMenuItem cbEnableCodeSizeReduction;
 		private ToolStripMenuItem cbEnableLoopRangeTracker;
+		private ToolStripMenuItem cbEnableLoopStrengthReduction;
+		private ToolStripMenuItem cbIncludeFuzzyTests;
 		private ToolStripMenuItem cbLineBetweenBlocks;
 		private ToolStripMenuItem cbEnableCheckMode;
 		private ToolStripMenuItem cbHideEmptyBlocks;
