@@ -90,7 +90,7 @@ public sealed class MethodData
 			var lockTimer = Stopwatch.StartNew();
 			lock (_lock)
 			{
-				Compiler.LockMonitor.RecordLockWait(lockTimer, _lock, this.ToString());
+				Compiler.LockMonitor.RecordLockWait(lockTimer, _lock, "MethodData");
 				return InlineMethodData.IsInlined;
 			}
 		}
@@ -159,7 +159,7 @@ public sealed class MethodData
 		var lockTimer = Stopwatch.StartNew();
 		lock (_lock)
 		{
-			Compiler.LockMonitor.RecordLockWait(lockTimer, _lock, this.ToString());
+			Compiler.LockMonitor.RecordLockWait(lockTimer, _lock, "MethodData");
 
 			InlineMethodData.AddReference(method);
 			return InlineMethodData;
@@ -171,7 +171,7 @@ public sealed class MethodData
 		var lockTimer = Stopwatch.StartNew();
 		lock (_lock)
 		{
-			Compiler.LockMonitor.RecordLockWait(lockTimer, _lock, this.ToString());
+			Compiler.LockMonitor.RecordLockWait(lockTimer, _lock, "MethodData");
 
 			var tmp = InlineMethodData;
 
@@ -186,7 +186,7 @@ public sealed class MethodData
 		var lockTimer = Stopwatch.StartNew();
 		lock (_lock)
 		{
-			Compiler.LockMonitor.RecordLockWait(lockTimer, _lock, this.ToString());
+			Compiler.LockMonitor.RecordLockWait(lockTimer, _lock, "MethodData");
 
 			return InlineMethodData;
 		}
