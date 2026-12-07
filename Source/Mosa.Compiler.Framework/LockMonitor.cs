@@ -36,6 +36,10 @@ public sealed class LockMonitor
 
 	public void RecordLockWait(Stopwatch lockTimer, object lockObject, string lockName = null, string type = null, string location = null)
 	{
+		// Lock bookkeeping takes a global lock and retains an entry per lock object; only pay for it when statistics are requested
+		if (!compiler.Statistics)
+			return;
+
 		var waitMs = lockTimer.ElapsedMilliseconds;
 
 		LockStats currentStat;
