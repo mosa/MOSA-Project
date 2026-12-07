@@ -27,7 +27,6 @@
 	<ItemGroup>
 		<ProjectReference Include="..\Mosa.Compiler.Framework\Mosa.Compiler.Framework.csproj" />
 		<ProjectReference Include="..\Mosa.Compiler.x64\Mosa.Compiler.x64.csproj" />
-		<ProjectReference Include="..\Mosa.Tool.Explorer.Common\Mosa.Tool.Explorer.Common.csproj" />
 	</ItemGroup>
 
 </Project>
