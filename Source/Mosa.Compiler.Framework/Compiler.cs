@@ -542,8 +542,17 @@ public sealed class Compiler
 				var result = ProcessQueue(0);
 
 				if (result == null)
-					return;
+					break;
 			}
+		}
+
+		if (MosaSettings.Diagnostic)
+		{
+			var seconds = CompileTime.Elapsed.TotalSeconds;
+			var totalMethods = MethodScheduler.TotalMethods;
+			var rate = seconds > 0 ? totalMethods / seconds : 0;
+
+			PostEvent(CompilerEvent.Diagnostic, $"[Compile Summary] Methods: {totalMethods} | Time: {seconds:F2}s | Rate: {rate:F1} methods/s");
 		}
 
 		PostEvent(CompilerEvent.CompilingMethodsCompleted);
