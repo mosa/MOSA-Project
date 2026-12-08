@@ -19,7 +19,8 @@ public partial class MosaSettings
 		public const int TimeOut = 5000; // in milliseconds
 
 		public const int MaxAttempts = 4;
-		public const int Port = 11110;
+		public const int SerialPortMinimum = 49152;
+		public const int SerialPortMaximumExclusive = 65000;
 
 		public const int EmulatorMaxRuntime = 20; // in seconds
 
@@ -910,7 +911,7 @@ public partial class MosaSettings
 
 		EmulatorSerial = "TCPServer";
 		EmulatorSerialHost = "127.0.0.1";
-		EmulatorSerialPort = Constant.Port;
+		EmulatorSerialPort = 0;
 		EmulatorSerialPipe = "MOSA";
 
 		MultibootVersion = Constant.MultibootVersion;
@@ -999,6 +1000,9 @@ public partial class MosaSettings
 	public void ResolveDefaults()
 	{
 		AdjustSettings();
+
+		if (EmulatorSerialPort == 0)
+			EmulatorSerialPort = (ushort)Random.Shared.Next(Constant.SerialPortMinimum, Constant.SerialPortMaximumExclusive);
 
 		if (string.IsNullOrWhiteSpace(TemporaryFolder) || TemporaryFolder == "%DEFAULT%")
 		{
