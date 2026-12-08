@@ -21,9 +21,9 @@ public class BaseLauncher
 		MosaSettings = new MosaSettings();
 		MosaSettings.LoadAppLocations();
 		MosaSettings.SetDefaultSettings();
-		MosaSettings.ResolveDefaults();
 		MosaSettings.Merge(mosaSettings);
 		MosaSettings.NormalizeSettings();
+		MosaSettings.ResolveDefaults();
 		MosaSettings.ResolveFileAndPathSettings();
 		MosaSettings.AddStandardPlugs();
 	}
