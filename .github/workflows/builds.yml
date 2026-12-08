@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Set net10.0
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "9.0.x"
       - name: View Build Version
@@ -29,13 +29,13 @@ jobs:
       - name: View Github Info
         run: echo repository=${{ github.repository }} event_name=${{ github.event_name }} ref=${{ github.ref }} head_ref=${{ github.head_ref }} base_ref=${{ github.base_ref }}
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           submodules: recursive
       - name: Setup MSBuild
-        uses: microsoft/setup-msbuild@v2
+        uses: microsoft/setup-msbuild@v3
       - name: Setup Nuget.exe
-        uses: nuget/setup-nuget@v2
+        uses: nuget/setup-nuget@v4
       - name: Restore nuget Packages
         run: dotnet restore Source/Mosa.sln
       - name: Build
@@ -45,7 +45,7 @@ jobs:
       - name: Cleanup
         run: cmd.exe /C "rmdir /s /q bin\reko bin\cs bin\de bin\es bin\fr bin\it bin\ja bin\ko bin\pl bin\pt-BR bin\ru bin\tr bin\zh-Hans bin\zh-Hant"
       - name: Store Build Artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: windows-build-artifact
           path: bin
@@ -63,7 +63,7 @@ jobs:
       - name: Create Package - Mosa.Templates
         run: dotnet pack Source\Mosa.Templates\Mosa.Templates.csproj -o bin\nupkg /p:Version=${{ env.BUILD_VERSION }}
       - name: Store Nuget Packages Artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: Nuget Packages
           path: bin\nupkg
@@ -91,7 +91,7 @@ jobs:
       id-token: write
     steps:
       - name: Set net10.0
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "9.0.x"
       - name: View Build Version
@@ -99,7 +99,7 @@ jobs:
       - name: View Github Info
         run: echo repository=${{ github.repository }} event_name=${{ github.event_name }} ref=${{ github.ref }} head_ref=${{ github.head_ref }} base_ref=${{ github.base_ref }}
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           submodules: recursive
       - name: Download Nuget Packages Artifact
@@ -131,7 +131,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Set net10.0
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "9.0.x"
       - name: View Build Version
@@ -139,7 +139,7 @@ jobs:
       - name: View Github Info
         run: echo repository=${{ github.repository }} event_name=${{ github.event_name }} ref=${{ github.ref }} head_ref=${{ github.head_ref }} base_ref=${{ github.base_ref }}
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           submodules: recursive
       - name: Restore nuget Packages
@@ -149,7 +149,7 @@ jobs:
       - name: Unit Test
         run: dotnet test Source/Mosa.Linux.sln
       - name: Store Build Artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: linux-build-artifact
           path: bin
@@ -161,7 +161,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Set net10.0
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "9.0.x"
       - name: View Build Version
@@ -169,7 +169,7 @@ jobs:
       - name: View Github Info
         run: echo repository=${{ github.repository }} event_name=${{ github.event_name }} ref=${{ github.ref }} head_ref=${{ github.head_ref }} base_ref=${{ github.base_ref }}
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           submodules: recursive
       - name: Restore nuget Packages
@@ -179,7 +179,7 @@ jobs:
       - name: Unit Test
         run: dotnet test Source/Mosa.Linux.sln
       - name: Store Build Artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: macos-build-artifact
           path: bin
@@ -196,7 +196,7 @@ jobs:
     needs: windows-build
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           submodules: recursive
       - name: Download Build Artifact
@@ -209,7 +209,7 @@ jobs:
       - name: Unit Test
         run: bin\Mosa.Utility.UnitTests.exe -check -o${{ matrix.optimization }} -diag -counters artifact\counters-windows-unittests-o${{ matrix.optimization }}.txt
       - name: Store Counter Artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: counters-windows-unittests-o${{ matrix.optimization }}
           path: artifact
@@ -226,11 +226,11 @@ jobs:
     needs: linux-build
     steps:
       - name: Set net10.0
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "9.0.x"
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           submodules: recursive
       - name: Download Build Artifact
@@ -247,7 +247,7 @@ jobs:
       - name: Perform Unit Testing
         run: dotnet bin/Mosa.Utility.UnitTests.dll -check -o${{ matrix.optimization }} -diag -counters artifact/counters-linux-unittests-o${{ matrix.optimization }}.txt
       - name: Store Counter Artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: counters-linux-unittests-o${{ matrix.optimization }}
           path: artifact
@@ -264,11 +264,11 @@ jobs:
     needs: macos-build
     steps:
       - name: Set net10.0
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "9.0.x"
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           submodules: recursive
       - name: Download Build Artifact
@@ -283,7 +283,7 @@ jobs:
       - name: Unit Test
         run: dotnet bin/Mosa.Utility.UnitTests.dll -check -o${{ matrix.optimization }} -diag -counters artifact/counters-macos-unittests-o${{ matrix.optimization }}.txt
       - name: Store Counter Artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: counters-macos-unittests-o${{ matrix.optimization }}
           path: artifact
@@ -300,7 +300,7 @@ jobs:
     needs: windows-build
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           submodules: recursive
       - name: Download Build Artifact
@@ -328,11 +328,11 @@ jobs:
     needs: linux-build
     steps:
       - name: Set net10.0
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "9.0.x"
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           submodules: recursive
       - name: Download Build Artifact
@@ -364,11 +364,11 @@ jobs:
     needs: macos-build
     steps:
       - name: Set net10.0
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "9.0.x"
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           submodules: recursive
       - name: Download Build Artifact
@@ -394,11 +394,11 @@ jobs:
     needs: linux-build
     steps:
       - name: Set net10.0
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "9.0.x"
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           submodules: recursive
       - name: Download Build Artifact
@@ -434,11 +434,11 @@ jobs:
     needs: linux-build
     steps:
       - name: Set net10.0
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "9.0.x"
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           submodules: recursive
       - name: Download Build Artifact
@@ -474,7 +474,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Merge Artifacts
-        uses: actions/upload-artifact/merge@v6
+        uses: actions/upload-artifact/merge@v7
         with:
           name: counters-unit-tests
           pattern: counters-*
