@@ -1,5 +1,6 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using Mosa.DeviceSystem.HardwareAbstraction;
 using Mosa.Runtime;
 
 namespace Mosa.DeviceDriver.PCI.VirtIO;
@@ -33,7 +34,7 @@ public class VirtIOQueue
 
 		// We need to allocate physical memory!
 		BufferSize = DescriptorSize + AvailableSize + UsedSize;
-		Buffer = GC.AllocateObject(BufferSize); // -Not a GC object
+		Buffer = HAL.AllocateMemory(BufferSize, 4096).Address;
 
 		Internal.MemorySet(Buffer, 0, BufferSize);
 

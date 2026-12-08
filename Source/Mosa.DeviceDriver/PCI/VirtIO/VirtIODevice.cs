@@ -118,8 +118,8 @@ public class VirtIODevice
 			}
 		}
 
-		buffer = GC.AllocateObject(512); // FIXME - Not a GC object
-		status = GC.AllocateObject(1); // FIXME
+		buffer = HAL.AllocateMemory(512, 16).Address;
+		status = HAL.AllocateMemory(1, 1).Address;
 
 		Internal.MemorySet(buffer, 0, 512);
 

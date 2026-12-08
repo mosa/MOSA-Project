@@ -29,7 +29,7 @@ public class HardwareAbstractionLayer : BaseHardwareAbstraction
 		// TODO
 	}
 
-	public override ConstrainedPointer AllocateVirtualMemory(uint size, uint alignment) => VirtualMemoryAllocator.AllocateMemory(size);
+	public override ConstrainedPointer AllocateVirtualMemory(uint size, uint alignment) => VirtualMemoryAllocator.AllocateMemory(size, alignment);
 
 	public override void DebugWrite(string message) => Debug.Write(message);
 
