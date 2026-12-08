@@ -31,30 +31,33 @@ public static class VirtualMemoryAllocator
 		Debug.WriteLine("VirtualMemoryAllocator:Setup() [Exit]");
 	}
 
-	public static ConstrainedPointer AllocateMemory(uint size)
+	public static ConstrainedPointer AllocateMemory(uint size, uint alignment = 1)
 	{
+		if (alignment == 0)
+			alignment = 1;
+
 		var heapStart = CurrentHeap.Address;
 		var heapSize = CurrentHeap.Size;
 		var heapUsed = CurrentHeap.Used;
 
 		var headerSize = 4u; // size of 32bit value
 
-		if (heapStart.IsNull || heapSize - heapUsed < size + headerSize)
+		// Heap start is page aligned, so aligning the offset aligns the address (alignment must be a power of 2, <= page size)
+		if (heapStart.IsNull || heapSize - heapUsed < size + headerSize + alignment)
 		{
 			CurrentHeap = AllocateHeap();
 			heapStart = CurrentHeap.Address;
 			heapUsed = 0;
 		}
 
-		var at = heapStart + heapUsed;
+		var offset = (heapUsed + headerSize + alignment - 1) & ~(alignment - 1);
+		var at = heapStart + offset;
 
-		at.Store32(0, size); // store size before allocation
-
-		at += headerSize;
+		(at - headerSize).Store32(0, size); // store size before allocation
 
 		Debug.WriteLine("+ Allocating Memory: size = ", size, " @ ", new Hex(at));
 
-		CurrentHeap.Used = heapUsed + size + headerSize;
+		CurrentHeap.Used = offset + size;
 
 		return new ConstrainedPointer(at, size);
 	}

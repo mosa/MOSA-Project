@@ -80,11 +80,11 @@ public class VirtIOGPU : BaseDeviceDriver, IGraphicsDevice
 
 		virtIODevice.Start();
 
-		resourceHeader = GC.AllocateObject(40); // FIXME - Not a GC object
-		backingHeader = GC.AllocateObject(48); // FIXME
-		linkHeader = GC.AllocateObject(48); // FIXME
-		transferHeader = GC.AllocateObject(56); // FIXME
-		flushHeader = GC.AllocateObject(48); // FIXME
+		resourceHeader = HAL.AllocateMemory(40, 8).Address;
+		backingHeader = HAL.AllocateMemory(48, 8).Address;
+		linkHeader = HAL.AllocateMemory(48, 8).Address;
+		transferHeader = HAL.AllocateMemory(56, 8).Address;
+		flushHeader = HAL.AllocateMemory(48, 8).Address;
 
 		Internal.MemorySet(resourceHeader, 0, 40);
 		Internal.MemorySet(backingHeader, 0, 48);
@@ -110,7 +110,7 @@ public class VirtIOGPU : BaseDeviceDriver, IGraphicsDevice
 
 		// Allocate framebuffer
 		var frameBufferSize = width * height * 4;
-		var frameBuffer = GC.AllocateObject(frameBufferSize); // -Not a GC object
+		var frameBuffer = HAL.AllocateMemory(frameBufferSize, 4096).Address;
 		FrameBuffer = new FrameBuffer32(new ConstrainedPointer(frameBuffer, frameBufferSize), width, height, (xx, yy) => (yy * width + xx) * 4);
 
 		// Attach it as backing storage to the resource
