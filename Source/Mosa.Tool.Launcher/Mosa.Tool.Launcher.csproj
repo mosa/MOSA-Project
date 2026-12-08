@@ -2,6 +2,7 @@
 
 	<PropertyGroup>
 		<OutputType>WinExe</OutputType>
+		<ServerGarbageCollection>true</ServerGarbageCollection>
 		<BuiltInComInteropSupport>true</BuiltInComInteropSupport>
 		<ApplicationManifest>app.manifest</ApplicationManifest>
 		<AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
@@ -14,12 +15,12 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<PackageReference Include="Avalonia.Desktop" Version="12.1.4" />
-		<PackageReference Include="Avalonia.Wayland" Version="12.1.4" />
-		<PackageReference Condition="'$(Configuration)' == 'Debug'" Include="Avalonia.Diagnostics" Version="11.3.15" />
-		<PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.4" />
-		<PackageReference Include="Avalonia.Themes.Simple" Version="12.1.4" />
-		<PackageReference Include="Tmds.DBus.Protocol" Version="0.94.1" />
+		<PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
+		<PackageReference Include="Avalonia.Wayland" Version="12.2.1" />
+		<PackageReference Condition="'$(Configuration)' == 'Debug'" Include="Avalonia.Diagnostics" Version="11.3.23" />
+		<PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
+		<PackageReference Include="Avalonia.Themes.Simple" Version="12.2.1" />
+		<PackageReference Include="Tmds.DBus.Protocol" Version="0.95.2" />
 	</ItemGroup>
 
 </Project>

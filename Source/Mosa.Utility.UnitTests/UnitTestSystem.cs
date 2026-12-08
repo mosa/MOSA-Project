@@ -43,7 +43,6 @@ public class UnitTestSystem
 			var elapse = Stopwatch.ElapsedMilliseconds;
 
 			OutputStatus($"Unit Testing: {(elapse - executeStart) / 1000.0:F2} secs");
-			OutputStatus($"Total: {elapse / 1000.0} secs");
 
 			unitTestEngine.Terminate();
 
