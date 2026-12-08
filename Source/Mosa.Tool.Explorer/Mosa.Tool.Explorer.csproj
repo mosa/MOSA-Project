@@ -36,7 +36,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<PackageReference Include="System.ComponentModel.Composition" Version="10.0.7" />
+		<PackageReference Include="System.ComponentModel.Composition" Version="11.0.0" />
 		<PackageReference Include="dnlib" Version="4.5.0" />
 	</ItemGroup>
 
