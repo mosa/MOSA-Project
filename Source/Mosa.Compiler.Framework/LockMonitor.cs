@@ -54,8 +54,6 @@ public sealed class LockMonitor
 					Name = lockName == null ? lockObject.ToString() : lockName,
 					Type = string.Empty // "[" + (type ?? lockObject.GetType().Name) + "]";
 				};
-
-				lockMonitorStats.Add(lockObject, lockStat);
 			}
 
 			lockStat.Count++;
@@ -63,6 +61,7 @@ public sealed class LockMonitor
 			if (waitMs > lockStat.PeakWaitMs)
 				lockStat.PeakWaitMs = waitMs;
 
+			lockMonitorStats[lockObject] = lockStat;
 			currentStat = lockStat;
 		}
 
@@ -74,20 +73,23 @@ public sealed class LockMonitor
 
 	public void GetLockContentionSummary(long waitThresholdMs)
 	{
-		var snapshot = lockMonitorStats
-			.Where(x => x.Value.TotalWaitMs > waitThresholdMs)
-			.OrderByDescending(x => x.Value.TotalWaitMs)
-			.ToList();
+		List<LockStats> snapshot;
+		lock (_lock)
+		{
+			snapshot = lockMonitorStats.Values
+				.Where(x => x.TotalWaitMs > waitThresholdMs)
+				.OrderByDescending(x => x.TotalWaitMs)
+				.ToList();
+		}
 
 		if (snapshot.Count == 0)
 			return;
 
 		compiler.PostEvent(CompilerEvent.Diagnostic, "Lock Contention Summary:");
 
-		foreach (var kvp in snapshot)
+		foreach (var stats in snapshot)
 		{
-			var stats = kvp.Value;
-			var lockName = kvp.Key;
+			var lockName = stats.Name;
 
 			var avgWaitMs = stats.Count > 0 ? stats.TotalWaitMs / (double)stats.Count : 0;
 

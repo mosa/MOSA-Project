@@ -102,7 +102,7 @@ public sealed class LoopStrengthReductionStage : BaseMethodCompilerStage
 		if (!IsAvailableAtPreheader(start, loop, preheader, dominance))
 			return false;
 
-		var steps = new List<InductionStep>();
+		var steps = new List<InductionStep>(loop.Backedges.Count);
 		foreach (var backedge in loop.Backedges)
 		{
 			var backIndex = phi.PhiBlocks.IndexOf(backedge);
