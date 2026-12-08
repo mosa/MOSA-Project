@@ -103,10 +103,10 @@ Emulator Settings
     Emulator.GDB,"If true, enables GDB integration within the emulator"
 	Emulator.MaxRuntime,Maximum run time of the virtual machine in seconds
     Emulator.Memory,Amount of memory to allocate for the virtual machine in MB
-    Emulator.Serial,"Serial emulation type: none, pipe, tcpserver, tcpclient"
-    Emulator.Serial.Host,Serial host name or IP address
-    Emulator.Serial.Port,Serial port
-    Emulator.Serial.Pipe,Serial pipe name
+	Emulator.Serial,"Serial emulation type: none, pipe, tcpserver, tcpclient"
+	Emulator.Serial.Host,Serial host name or IP address
+	Emulator.Serial.Port,"Serial port; 0 (the default) selects a random port from 49152 to 64999 when settings are resolved.
+	Emulator.Serial.Pipe,Serial pipe name
 	Emulator.Graphics,"Graphics device: std, cirrus, vbe, virtio, vmware"
     Emulator.Acceleration,"Enables CPU hardware acceleration on the emulator, if available"
 
