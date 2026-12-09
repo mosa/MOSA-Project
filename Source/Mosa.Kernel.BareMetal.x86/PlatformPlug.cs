@@ -93,6 +93,9 @@ public static class PlatformPlug
 		[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::MapVirtualAddressToPhysical")]
 		public static void MapVirtualAddressToPhysical(Pointer virtualAddress, Pointer physicalAddress, bool present = true) => PageTable.MapVirtualAddressToPhysical(virtualAddress, physicalAddress, present);
 
+		[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::SetGCPollPagePresent")]
+		public static bool SetGCPollPagePresent(bool present) => PageTable.SetGCPollPagePresent(present);
+
 		[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::GetPhysicalAddressFromVirtual")]
 		public static Pointer GetPhysicalAddressFromVirtual(Pointer virtualAddress) => PageTable.GetPhysicalAddressFromVirtual(virtualAddress);
 	}

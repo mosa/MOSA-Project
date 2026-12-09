@@ -28,9 +28,13 @@ public sealed class Invlpg : X86Instruction
 		{
 			opcodeEncoder.Append8Bits(0x0F);
 			opcodeEncoder.Append8Bits(0x01);
+			opcodeEncoder.Append2Bits(0b01);
+			opcodeEncoder.Append3Bits(0b111);
+			opcodeEncoder.Append3Bits(0b100);
 			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append3Bits(0b010);
+			opcodeEncoder.Append3Bits(0b100);
 			opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);
+			opcodeEncoder.Append8Bits(0x00);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 			return;
@@ -41,7 +45,7 @@ public sealed class Invlpg : X86Instruction
 			opcodeEncoder.Append8Bits(0x0F);
 			opcodeEncoder.Append8Bits(0x01);
 			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append3Bits(0b010);
+			opcodeEncoder.Append3Bits(0b111);
 			opcodeEncoder.Append3Bits(0b101);
 			opcodeEncoder.AppendInteger32(node.Operand1);
 

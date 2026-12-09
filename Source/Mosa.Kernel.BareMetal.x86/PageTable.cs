@@ -105,6 +105,36 @@ internal static class PageTable
 		PageTables.Store32((virtualAddress.ToUInt32() & 0xFFFFF000u) >> 10, (physicalAddress.ToUInt32() & 0xFFFFF000u) | (present ? Constant.Present : 0x0u) | Constant.ReadWrite | Constant.UserSupervisor);
 	}
 
+	public static bool SetGCPollPagePresent(bool present)
+	{
+		const uint addressMask = 0xFFFFF000u;
+		const uint global = 1u << 8;
+		const uint largePage = 1u << 7;
+		const uint pagingEnabled = 1u << 31;
+
+		if (PageDirectory.IsNull || PageTables.IsNull || (Native.GetCR0() & pagingEnabled) == 0)
+			return false;
+
+		var cr3 = Native.GetCR3();
+		if ((cr3 & addressMask) != PageDirectory.ToUInt32())
+			return false;
+
+		var directoryEntry = PageDirectory.Load32(0);
+		if ((directoryEntry & (Constant.Present | largePage)) != Constant.Present || (directoryEntry & addressMask) != PageTables.ToUInt32())
+			return false;
+
+		var offset = GC.GCPollPage.Address >> 10;
+		var entry = PageTables.Load32(offset);
+		if ((entry & addressMask) != GC.GCPollPage.Address || (entry & global) != 0)
+			return false;
+
+		PageTables.Store32(offset, present ? entry | Constant.Present : entry & ~Constant.Present);
+
+		// Reloading CR3 flushes non-global translations on this CPU only.
+		Native.SetCR3(cr3);
+		return true;
+	}
+
 	public static Pointer GetPhysicalAddressFromVirtual(Pointer virtualAddress)
 	{
 		var address = virtualAddress.ToUInt32();

@@ -953,11 +953,11 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[register]",
-					"Encoding": "[x86],opcode=0x0F,opcode2=0x01,mod=00,reg=010,rm=reg3:o1"
+					"Encoding": "[x86],opcode=0x0F,opcode2=0x01,mod=01,reg=111,rm=100,scale=00,index=100,base=reg3:o1,displacement=0x00"
 				},
 				{
 					"Condition": "[constant]",
-					"Encoding": "[x86],opcode=0x0F,opcode2=0x01,mod=00,reg=010,rm=101,immediate=int32:o1"
+					"Encoding": "[x86],opcode=0x0F,opcode2=0x01,mod=00,reg=111,rm=101,displacement=int32:o1"
 				}
 			]
 		},

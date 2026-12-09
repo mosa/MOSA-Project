@@ -45,6 +45,8 @@ public static class Platform
 		public static void MapVirtualAddressToPhysical(Pointer virtualAddress, Pointer physicalAddress, bool present = true)
 		{ }
 
+		public static bool SetGCPollPagePresent(bool present) => false;
+
 		public static Pointer GetPhysicalAddressFromVirtual(Pointer virtualAddress) => Pointer.Zero;
 	}
 

@@ -1268,12 +1268,8 @@
 			"ThreeTwoAddressConversion": "false",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[#register][register]",
-					"Encoding": "[x64-rex32],opcode=0x0F,opcode2=0x01,mod=00,reg=010,rm=reg3:o1,rex.r=0,rex.x=0,rex.b=reg4x:o1"
-				},
-				{
-					"Condition": "[#register][constant]",
-					"Encoding": "[x64],opcode=0x0F,opcode2=0x01,mod=00,reg=010,rm=101,immediate=int64:o1"
+					"Condition": "[register]",
+					"Encoding": "[x64-rex32],opcode=0x0F,opcode2=0x01,mod=01,reg=111,rm=100,scale=00,index=100,base=reg3:o1,displacement=0x00,rex.r=0,rex.x=0,rex.b=reg4x:o1"
 				}
 			]
 		},
