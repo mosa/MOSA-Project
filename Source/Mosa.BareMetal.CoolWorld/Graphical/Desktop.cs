@@ -84,7 +84,9 @@ public static class Desktop
 					+ ":" +
 					(time.Second < 10 ? "0" + time.Second : time.Second),
 					Display.DefaultFont, 10, 58, Color.LightSeaGreen
-				)
+				),
+				new(CpuInfo.FirmwareSummary, Display.DefaultFont, 10, 74, Color.White),
+				new(CpuInfo.OperatingSystemSummary, Display.DefaultFont, 10, 90, Color.White)
 			};
 
 			// Draw all labels

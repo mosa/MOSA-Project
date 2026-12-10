@@ -88,6 +88,14 @@ internal static class AcpiProcessorDiscovery
 				return;
 			}
 
+			var enabled = 0;
+			foreach (var processor in inventory.Processors)
+			{
+				if (processor.Enabled)
+					enabled++;
+			}
+			ProcessorInformation.SetFirmwareCounts(inventory.Processors.Length, enabled);
+
 			Debug.WriteLine("ACPI: discovered processor entries: ", (ulong)inventory.Processors.Length);
 			foreach (var processor in inventory.Processors)
 			{

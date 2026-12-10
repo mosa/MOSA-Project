@@ -15,6 +15,7 @@ public static class AppManager
 		new Mem(),
 		new Reboot(),
 		new Shell(),
+		new ShowCPU(),
 		new ShowDisks(),
 		new ShowFS(),
 		new ShowISA(),

@@ -25,6 +25,7 @@ public static class ConsoleMode
 		AppManager.Execute("ShowISA");
 		AppManager.Execute("ShowPCI");
 		AppManager.Execute("ShowDisks");
+		AppManager.Execute("ShowCPU");
 		AppManager.Execute("ShowFS");
 		AppManager.Execute("Shell");
 

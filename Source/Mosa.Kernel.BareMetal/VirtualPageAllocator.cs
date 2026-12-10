@@ -83,7 +83,11 @@ public static class VirtualPageAllocator
 		var start = PageFrameAllocator.ConvertToPageNumber(physicalStart);
 		var pages = size / Page.Size;
 
-		PageFrameAllocator.ReservePages(start, pages);
+		if (start < PageFrameAllocator.TotalPages)
+		{
+			var trackedPages = PageFrameAllocator.TotalPages - start;
+			PageFrameAllocator.ReservePages(start, pages < trackedPages ? pages : trackedPages);
+		}
 
 		if (virtualMap)
 		{

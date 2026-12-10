@@ -18,6 +18,8 @@ public static class Program
 	public static void EntryPoint()
 	{
 		Debug.WriteLine("Program::EntryPoint()");
+		Debug.WriteLine(CpuInfo.FirmwareSummary);
+		Debug.WriteLine(CpuInfo.OperatingSystemSummary);
 		Debug.WriteLine("##PASS##");
 
 		if (BootOptions.Contains("coolworldui") && BootOptions.GetValue("coolworldui") == "consolemode")
