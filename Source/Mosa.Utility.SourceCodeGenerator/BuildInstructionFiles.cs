@@ -620,6 +620,7 @@ public class BuildInstructionFiles : BuildBaseTemplate
 					case "edx": cond1 = ".IsPhysicalRegister"; cond2 = ".Register.RegisterCode == 2"; break;
 					case "ebx": cond1 = ".IsPhysicalRegister"; cond2 = ".Register.RegisterCode == 3"; break;
 					case "esp": cond1 = ".IsPhysicalRegister"; cond2 = ".Register.RegisterCode == 4"; break;
+					case "notesp": cond1 = ".IsPhysicalRegister"; cond2 = ".Register.RegisterCode != 4"; break;
 					case "ebp": cond1 = ".IsPhysicalRegister"; cond2 = ".Register.RegisterCode == 5"; break;
 					case "esi": cond1 = ".IsPhysicalRegister"; cond2 = ".Register.RegisterCode == 6"; break;
 					case "edi": cond1 = ".IsPhysicalRegister"; cond2 = ".Register.RegisterCode == 7"; break;

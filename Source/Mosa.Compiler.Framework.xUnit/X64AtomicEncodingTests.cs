@@ -53,6 +53,75 @@ public class X64AtomicEncodingTests
 		CheckExchange(X64.XChgLoad32, address, value, [0x87, 0x0B]);
 	}
 
+	[Theory]
+	[InlineData(false, 127, 0x44, new byte[] { 0x4C, 0x24, 0x7F })]
+	[InlineData(false, 128, 0x44, new byte[] { 0x8C, 0x24, 0x80, 0x00, 0x00, 0x00 })]
+	[InlineData(true, -128, 0x45, new byte[] { 0x4C, 0x24, 0x80 })]
+	[InlineData(true, -129, 0x45, new byte[] { 0x8C, 0x24, 0x7F, 0xFF, 0xFF, 0xFF })]
+	public void ExchangeEncodesStackLikeBaseDisplacements(bool extended, int displacement, byte rex, byte[] addressBytes)
+	{
+		var registers = new PhysicalRegisters(false);
+		var address = registers.Allocate64(extended ? CPURegister.R12 : CPURegister.RSP);
+		var offset = Operand.CreateConstant32(displacement);
+		CheckExchangeAddressForms(registers, address, offset, rex, addressBytes);
+	}
+
+	[Theory]
+	[InlineData(0, 0x47, new byte[] { 0x0C, 0x1A })]
+	[InlineData(1, 0x47, new byte[] { 0x4C, 0x25, 0x00 })]
+	[InlineData(2, 0x46, new byte[] { 0x0C, 0x24 })]
+	[InlineData(3, 0x46, new byte[] { 0x0C, 0x24 })]
+	[InlineData(4, 0x44, new byte[] { 0x4C, 0x1D, 0x00 })]
+	public void ExchangeEncodesRegisterIndexes(int testCase, byte rex, byte[] addressBytes)
+	{
+		var registers = new PhysicalRegisters(false);
+		var address = registers.Allocate64(testCase switch
+		{
+			0 => CPURegister.R10,
+			1 => CPURegister.R13,
+			2 => CPURegister.RSP,
+			3 => CPURegister.R12,
+			_ => CPURegister.RBP
+		});
+		var index = registers.Allocate64(testCase switch
+		{
+			0 => CPURegister.R11,
+			1 or 2 => CPURegister.R12,
+			3 => CPURegister.RSP,
+			_ => CPURegister.RBX
+		});
+		CheckExchangeAddressForms(registers, address, index, rex, addressBytes);
+	}
+
+	[Fact]
+	public void ExchangeRejectsTwoStackPointerRegisters()
+	{
+		var registers = new PhysicalRegisters(false);
+		var address = registers.Allocate64(CPURegister.RSP);
+		var value = registers.Allocate64(CPURegister.R9);
+		var node = new BasicBlocks().CreateBlock().AfterFirst;
+		foreach (var instruction in new[] { X64.XAddLoad32, X64.XAddLoad64, X64.XChgLoad32, X64.XChgLoad64 })
+		{
+			node.SetInstruction(instruction, value, address, address, value);
+			Assert.Throws<Mosa.Compiler.Common.Exceptions.CompilerException>(() => Check(node, []));
+		}
+	}
+
+	private static void CheckExchangeAddressForms(PhysicalRegisters registers, Operand address, Operand offset, byte rex, byte[] addressBytes)
+	{
+		var value32 = registers.Allocate32(CPURegister.R9);
+		var value64 = registers.Allocate64(CPURegister.R9);
+		var node = new BasicBlocks().CreateBlock().AfterFirst;
+		node.SetInstruction(X64.XAddLoad32, value32, address, offset, value32);
+		Check(node, [0xF0, rex, 0x0F, 0xC1, .. addressBytes]);
+		node.SetInstruction(X64.XAddLoad64, value64, address, offset, value64);
+		Check(node, [0xF0, (byte)(rex | 8), 0x0F, 0xC1, .. addressBytes]);
+		node.SetInstruction(X64.XChgLoad32, value32, address, offset, value32);
+		Check(node, [rex, 0x87, .. addressBytes]);
+		node.SetInstruction(X64.XChgLoad64, value64, address, offset, value64);
+		Check(node, [(byte)(rex | 8), 0x87, .. addressBytes]);
+	}
+
 	private static void CheckCompareExchange(BaseInstruction instruction, Operand accumulator, Operand address, Operand value, byte[] expected)
 	{
 		var node = new BasicBlocks().CreateBlock().AfterFirst;

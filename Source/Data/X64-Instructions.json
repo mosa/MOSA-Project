@@ -4669,16 +4669,24 @@
 					"Encoding": "[x64-rex32],mod=00,reg=reg3:r,rm=100,scale=00,index=100,base=100,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o1"
 				},
 				{
-					"Condition": "[ESP][constant_imm8][register]",
-					"Encoding": "[x64-rex32-common-load-esp+sbyte]"
+					"Condition": "[base4][constant_imm8][register]",
+					"Encoding": "[x64-rex32],mod=01,reg=reg3:r,rm=100,scale=00,index=100,base=100,displacement=int8:o2,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o1"
 				},
 				{
-					"Condition": "[ESP][constant][register]",
-					"Encoding": "[x64-rex32-common-load-esp+constant]"
+					"Condition": "[base4][constant][register]",
+					"Encoding": "[x64-rex32],mod=10,reg=reg3:r,rm=100,scale=00,index=100,base=100,displacement=int32:o2,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o1"
 				},
 				{
-					"Condition": "[register][register][register]",
-					"Encoding": "[x64-rex32-common-load-register+register]"
+					"Condition": "[notesp][ESP][register]",
+					"Encoding": "[x64-rex32],mod=00,reg=reg3:r,rm=100,scale=00,index=reg3:o1,base=100,rex.r=reg4x:r,rex.x=reg4x:o1,rex.b=0"
+				},
+				{
+					"Condition": "[base5][notesp][register]",
+					"Encoding": "[x64-rex32],mod=01,reg=reg3:r,rm=100,scale=00,index=reg3:o2,base=reg3:o1,displacement=0x00,rex.r=reg4x:r,rex.x=reg4x:o2,rex.b=reg4x:o1"
+				},
+				{
+					"Condition": "[register][notesp][register]",
+					"Encoding": "[x64-rex32],mod=00,reg=reg3:r,rm=100,scale=00,index=reg3:o2,base=reg3:o1,rex.r=reg4x:r,rex.x=reg4x:o2,rex.b=reg4x:o1"
 				},
 				{
 					"Condition": "[register][zero][register]",
@@ -4729,16 +4737,24 @@
 					"Encoding": "[x64-rex64],mod=00,reg=reg3:r,rm=100,scale=00,index=100,base=100,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o1"
 				},
 				{
-					"Condition": "[ESP][constant_imm8][register]",
-					"Encoding": "[x64-rex64-common-load-esp+sbyte]"
+					"Condition": "[base4][constant_imm8][register]",
+					"Encoding": "[x64-rex64],mod=01,reg=reg3:r,rm=100,scale=00,index=100,base=100,displacement=int8:o2,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o1"
 				},
 				{
-					"Condition": "[ESP][constant][register]",
-					"Encoding": "[x64-rex64-common-load-esp+constant]"
+					"Condition": "[base4][constant][register]",
+					"Encoding": "[x64-rex64],mod=10,reg=reg3:r,rm=100,scale=00,index=100,base=100,displacement=int32:o2,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o1"
 				},
 				{
-					"Condition": "[register][register][register]",
-					"Encoding": "[x64-rex64-common-load-register+register]"
+					"Condition": "[notesp][ESP][register]",
+					"Encoding": "[x64-rex64],mod=00,reg=reg3:r,rm=100,scale=00,index=reg3:o1,base=100,rex.r=reg4x:r,rex.x=reg4x:o1,rex.b=0"
+				},
+				{
+					"Condition": "[base5][notesp][register]",
+					"Encoding": "[x64-rex64],mod=01,reg=reg3:r,rm=100,scale=00,index=reg3:o2,base=reg3:o1,displacement=0x00,rex.r=reg4x:r,rex.x=reg4x:o2,rex.b=reg4x:o1"
+				},
+				{
+					"Condition": "[register][notesp][register]",
+					"Encoding": "[x64-rex64],mod=00,reg=reg3:r,rm=100,scale=00,index=reg3:o2,base=reg3:o1,rex.r=reg4x:r,rex.x=reg4x:o2,rex.b=reg4x:o1"
 				},
 				{
 					"Condition": "[register][zero][register]",
@@ -4829,16 +4845,24 @@
 					"Encoding": "[x64-rex32],mod=00,reg=reg3:r,rm=100,scale=00,index=100,base=100,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o1"
 				},
 				{
-					"Condition": "[ESP][constant_imm8][register]",
-					"Encoding": "[x64-rex32-common-load-esp+sbyte]"
+					"Condition": "[base4][constant_imm8][register]",
+					"Encoding": "[x64-rex32],mod=01,reg=reg3:r,rm=100,scale=00,index=100,base=100,displacement=int8:o2,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o1"
 				},
 				{
-					"Condition": "[ESP][constant][register]",
-					"Encoding": "[x64-common-load-esp+constant]"
+					"Condition": "[base4][constant][register]",
+					"Encoding": "[x64-rex32],mod=10,reg=reg3:r,rm=100,scale=00,index=100,base=100,displacement=int32:o2,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o1"
 				},
 				{
-					"Condition": "[register][register][register]",
-					"Encoding": "[x64-rex32-common-load-register+register]"
+					"Condition": "[notesp][ESP][register]",
+					"Encoding": "[x64-rex32],mod=00,reg=reg3:r,rm=100,scale=00,index=reg3:o1,base=100,rex.r=reg4x:r,rex.x=reg4x:o1,rex.b=0"
+				},
+				{
+					"Condition": "[base5][notesp][register]",
+					"Encoding": "[x64-rex32],mod=01,reg=reg3:r,rm=100,scale=00,index=reg3:o2,base=reg3:o1,displacement=0x00,rex.r=reg4x:r,rex.x=reg4x:o2,rex.b=reg4x:o1"
+				},
+				{
+					"Condition": "[register][notesp][register]",
+					"Encoding": "[x64-rex32],mod=00,reg=reg3:r,rm=100,scale=00,index=reg3:o2,base=reg3:o1,rex.r=reg4x:r,rex.x=reg4x:o2,rex.b=reg4x:o1"
 				},
 				{
 					"Condition": "[register][zero][register]",
@@ -4889,16 +4913,24 @@
 					"Encoding": "[x64-rex64],mod=00,reg=reg3:r,rm=100,scale=00,index=100,base=100,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o1"
 				},
 				{
-					"Condition": "[ESP][constant_imm8][register]",
-					"Encoding": "[x64-rex64-common-load-esp+sbyte]"
+					"Condition": "[base4][constant_imm8][register]",
+					"Encoding": "[x64-rex64],mod=01,reg=reg3:r,rm=100,scale=00,index=100,base=100,displacement=int8:o2,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o1"
 				},
 				{
-					"Condition": "[ESP][constant][register]",
-					"Encoding": "[x64-rex64-common-load-esp+constant]"
+					"Condition": "[base4][constant][register]",
+					"Encoding": "[x64-rex64],mod=10,reg=reg3:r,rm=100,scale=00,index=100,base=100,displacement=int32:o2,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o1"
 				},
 				{
-					"Condition": "[register][register][register]",
-					"Encoding": "[x64-rex64-common-load-register+register]"
+					"Condition": "[notesp][ESP][register]",
+					"Encoding": "[x64-rex64],mod=00,reg=reg3:r,rm=100,scale=00,index=reg3:o1,base=100,rex.r=reg4x:r,rex.x=reg4x:o1,rex.b=0"
+				},
+				{
+					"Condition": "[base5][notesp][register]",
+					"Encoding": "[x64-rex64],mod=01,reg=reg3:r,rm=100,scale=00,index=reg3:o2,base=reg3:o1,displacement=0x00,rex.r=reg4x:r,rex.x=reg4x:o2,rex.b=reg4x:o1"
+				},
+				{
+					"Condition": "[register][notesp][register]",
+					"Encoding": "[x64-rex64],mod=00,reg=reg3:r,rm=100,scale=00,index=reg3:o2,base=reg3:o1,rex.r=reg4x:r,rex.x=reg4x:o2,rex.b=reg4x:o1"
 				},
 				{
 					"Condition": "[register][zero][register]",
