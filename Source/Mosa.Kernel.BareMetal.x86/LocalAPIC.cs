@@ -12,6 +12,7 @@ public static class LocalAPIC
 	public const uint IA32_APIC_BASE_MSR_X2APIC = 1 << 10;
 	public const uint IA32_APIC_BASE_MSR_ENABLE = 0x800;
 
+	public const uint SpuriousVector = 0xFF;
 	public const uint EOI = 0xB0;
 	public const uint ICR_LOW = 0x300;
 	public const uint ICR_HIGH = 0x310;

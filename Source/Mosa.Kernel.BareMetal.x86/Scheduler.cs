@@ -1,7 +1,6 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Runtime.CompilerServices;
-using Mosa.Kernel.BareMetal.Intel;
 using Mosa.Runtime;
 using Mosa.Runtime.x86;
 
@@ -74,8 +73,6 @@ public static class Scheduler
 
 	public static void SwitchToThread(Thread thread)
 	{
-		PIC.SendEndOfInterrupt(IRQ.Clock);
-
 		Native.InterruptReturn((uint)thread.StackStatePointer.ToInt32());
 	}
 
