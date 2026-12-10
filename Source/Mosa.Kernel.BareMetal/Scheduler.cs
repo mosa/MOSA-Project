@@ -37,6 +37,8 @@ public static class Scheduler
 
 	public static uint ClockTicks => (uint)clockTicks;
 
+	internal static bool HasCurrentThread => Enabled && CurrentThread != null;
+
 	#endregion Public Members
 
 	#region Public API

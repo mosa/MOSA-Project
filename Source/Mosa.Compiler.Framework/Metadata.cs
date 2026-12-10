@@ -32,6 +32,7 @@ public struct Metadata
 	public const string GCStackData = "$GCStackData$";
 	public const string GCStackEntry = "$GCStackEntry$";
 	public const string StaticRootTable = "<$>StaticRootTable";
+	public const string GCPollSiteTable = "<$>GCPollSiteTable";
 
 	public const string MethodLookupTable = "<$>MethodLookupTable";
 	public const string MethodExceptionLookupTable = "<$>MethodExceptionLookupTable";

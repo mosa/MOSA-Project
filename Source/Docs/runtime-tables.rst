@@ -231,15 +231,27 @@ Table Definitions
 Reference-typed and managed-pointer static fields are stored in a pointer-sized ``$static$`` symbol; value-type statics are
 stored in the field symbol and contribute one root per reference word. Fields that are never accessed are omitted.
 
+.. csv-table::
+   :header: "GC Poll Site Table (<$>GCPollSiteTable)"
+   :widths: 200
+
+	Number of poll sites (native word)
+	Poll instruction addresses 1..N (native pointers)
+
 GC safe point polling
 ---------------------
 
-Every method that is not marked ``[NoSafePoint]`` (directly or on its declaring type) polls the GC page at its prologue and at each
-loop backedge. On x86/x64 the poll is ``test [0x1000], reg`` (``GCPoll``), a read of page 1; page 0 stays reserved for null references.
-Unmapping the page makes the poll fault (``#PF``, CR2 = 0x1000). The page-fault handler treats the fault as a stop request:
-if the interrupted context had interrupts enabled (EFLAGS.IF = 1) the thread parks; otherwise (interrupt handler or
-interrupts-disabled region) the 6-byte poll is skipped. Code on the fault path, the platform plugs and the collector itself must be
+Methods not marked ``[NoSafePoint]`` (directly or on their declaring type) have polls inserted at prologues and loop backedges
+on supported architectures. On x86/x64 the poll is ``test [0x1000], reg`` (``GCPoll``), a read of page 1; page 0 stays reserved
+for null references. The x86 handler recognizes a poll only while a stop is requested, for a supervisor non-present read fault
+at exactly 0x1000, and when the saved instruction address occurs in the poll site table. Other page faults follow normal handling.
+If the interrupted context had interrupts enabled (EFLAGS.IF = 1) the thread parks; otherwise the 6-byte poll is skipped and
+the context must not be considered stopped. Code on the fault path, the platform plugs and the collector itself must be
 ``[NoSafePoint]``. Methods that must not allocate managed memory can be marked ``[NoManagedAllocation]`` (marker only).
+
+The parked-thread count is not an all-mutator barrier: the coordinator, sleeping threads, interrupt-disabled regions and scheduler
+transitions have not yet been accounted for. Page-table changes invalidate only the local CPU's translation, and repeated-stop
+races still require scheduler integration. These mechanisms must not be used to authorize collection until those gaps are closed.
 
 The prologue also zero-initializes every reference word of non-parameter stack slots before the first safe point, so the stack
 map never exposes uninitialized stack garbage.

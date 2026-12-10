@@ -56,6 +56,32 @@ public class SafePointStageTests
 		Assert.Equal(1u << root.Register.Index, safePoint.Operand2.ConstantUnsigned32);
 	}
 
+	[Fact]
+	public void X86BackedgeSafepoint_RecordsPollInstructionOffset()
+	{
+		var blocks = new BasicBlocks();
+		var header = blocks.CreateBlock();
+		var backedge = blocks.CreateBlock();
+		backedge.AfterFirst.SetInstruction(IR.Jmp, header);
+		var loop = new Loop(header, backedge);
+		loop.AddNode(header);
+		loop.AddNode(backedge);
+
+		var stage = new SafePointStage();
+		SetStageProperty(stage, "BasicBlocks", blocks);
+		SetStageProperty(stage, "Architecture", new Mosa.Compiler.x86.Architecture());
+		InvokeStage(stage, "InsertSafePointsAtBackedges", new List<Loop> { loop });
+
+		var marker = backedge.AfterFirst.BranchTarget1.AfterFirst;
+		var poll = marker.Next;
+		Assert.Same(IR.SafePoint, marker.Instruction);
+		Assert.Same(Mosa.Compiler.x86.X86.GCPoll, poll.Instruction);
+		Assert.Equal(SafePointStage.GCPollPageAddress, poll.Operand2.ConstantUnsigned32);
+		poll.Offset = 123;
+		var getOffset = typeof(SafePointLayoutStage).GetMethod("GetNextCodeOffset", BindingFlags.Static | BindingFlags.NonPublic);
+		Assert.Equal(123, getOffset.Invoke(null, new object[] { marker }));
+	}
+
 	private static void SetStageProperty(SafePointStage stage, string name, object value)
 	{
 		var property = typeof(BaseMethodCompilerStage).GetProperty(name, BindingFlags.Instance | BindingFlags.NonPublic);

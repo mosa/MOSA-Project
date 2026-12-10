@@ -2229,11 +2229,9 @@ public static class IDT
 
 				var cr2 = Native.GetCR2();
 
-				if (GC.GCSafePoint.IsPollAddress(cr2))
+				if (GCPollFault.IsPollFault(cr2, stack.ErrorCode, stack.EIP))
 				{
-					// Parking requires interrupts to be enabled in the faulting context. Otherwise the poll
-					// was reached from an interrupt handler or an interrupts-disabled region: skip the poll
-					// instruction (test [disp32], reg = 6 bytes) and resume.
+					// Interrupt-disabled contexts cannot park; they must not be treated as stopped.
 					if ((stack.EFLAGS & 0x200) != 0)
 						GC.GCSafePoint.Park();
 					else

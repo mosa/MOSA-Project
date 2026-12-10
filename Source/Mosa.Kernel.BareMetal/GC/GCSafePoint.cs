@@ -18,13 +18,18 @@ namespace Mosa.Kernel.BareMetal.GC;
 [NoManagedAllocation]
 public static class GCSafePoint
 {
-	private static int stopRequested;
+	private const int Idle = 0;
+	private const int Protecting = 1;
+	private const int Stopping = 2;
+	private const int Restoring = 3;
+
+	private static int state;
 	private static int parkedCount;
 
 	/// <summary>
 	/// True while a collector has requested that all threads stop at their next safepoint.
 	/// </summary>
-	public static bool IsStopRequested => Interlocked.CompareExchange(ref stopRequested, 0, 0) != 0;
+	public static bool IsStopRequested => Interlocked.CompareExchange(ref state, Idle, Idle) != Idle;
 
 	/// <summary>
 	/// The number of threads currently parked at a safepoint.
@@ -37,35 +42,45 @@ public static class GCSafePoint
 	public static bool IsPollAddress(uint address) => address >= GCPollPage.Address && address < GCPollPage.Address + GCPollPage.Size;
 
 	/// <summary>
-	/// Requests that all threads stop at their next safepoint. Returns false if a stop is already in progress
-	/// or the platform cannot unmap the poll page.
+	/// Requests that all threads stop at their next safepoint. Returns false before the scheduler is running,
+	/// if a stop is already in progress, if parked threads are still draining, or if the poll page cannot be unmapped.
 	/// </summary>
 	public static bool RequestStop()
 	{
-		if (Interlocked.CompareExchange(ref stopRequested, 1, 0) != 0)
+		if (!Scheduler.HasCurrentThread || ParkedCount != 0 || Interlocked.CompareExchange(ref state, Protecting, Idle) != Idle)
 			return false;
 
 		if (!GCPollPage.Unmap())
 		{
-			Interlocked.CompareExchange(ref stopRequested, 0, 1);
+			Interlocked.CompareExchange(ref state, Idle, Protecting);
 			return false;
 		}
 
+		Interlocked.CompareExchange(ref state, Stopping, Protecting);
 		return true;
 	}
 
 	/// <summary>
-	/// Resumes all parked threads.
+	/// Restores the poll page before releasing parked threads. Returns false if restoration fails.
 	/// </summary>
-	public static void Release()
+	public static bool Release()
 	{
-		GCPollPage.Map();
+		if (Interlocked.CompareExchange(ref state, Restoring, Stopping) != Stopping)
+			return false;
 
-		Interlocked.CompareExchange(ref stopRequested, 0, 1);
+		if (!GCPollPage.Map())
+		{
+			Interlocked.CompareExchange(ref state, Stopping, Restoring);
+			return false;
+		}
+
+		Interlocked.CompareExchange(ref state, Idle, Restoring);
+		return true;
 	}
 
 	/// <summary>
-	/// Waits for <paramref name="count"/> threads to be parked.
+	/// Waits for <paramref name="count"/> threads to be parked. This count does not prove that all mutators
+	/// or the requesting thread have been accounted for and must not be used to authorize collection.
 	/// </summary>
 	public static void WaitForParked(int count)
 	{
