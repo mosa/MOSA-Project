@@ -2278,6 +2278,10 @@ public static class IDT
 				BareMetal.Scheduler.ClockInterrupt(stackStatePointer);
 				return;
 
+			case Scheduler.IRQ.Start:
+				BareMetal.Scheduler.ClockInterrupt(stackStatePointer);
+				return;
+
 			case Scheduler.IRQ.SystemCall:
 				BareMetal.Scheduler.SystemCall(stackStatePointer, new Pointer(stack.EAX));
 				break;

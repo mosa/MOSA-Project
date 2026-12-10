@@ -11,6 +11,7 @@ public static class Scheduler
 {
 	public static class IRQ
 	{
+		public const int Start = 251;
 		public const int SystemCall = 252;
 		public const int Clock = 0x20;
 		public const int ThreadYield = 253;
@@ -19,7 +20,7 @@ public static class Scheduler
 
 	public static void Start()
 	{
-		Native.Int(IRQ.Clock);
+		Native.Int(IRQ.Start);
 	}
 
 	[MethodImpl(MethodImplOptions.NoInlining)]

@@ -1,6 +1,5 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
-using Mosa.Kernel.BareMetal.Intel;
 using Mosa.Runtime;
 using Mosa.Runtime.x86;
 
@@ -126,12 +125,12 @@ public static class LocalAPIC
 		Pointer.Store32(reg, value);
 	}
 
-	public static void SendEndOfInterrupt(uint irq)
+	public static void SendEndOfInterrupt()
 	{
 		if (!IsInitialized)
 		{
-			PIC.SendEndOfInterrupt(irq);
-			return;
+			Debug.WriteLine("x86.LocalAPIC: cannot acknowledge interrupt before initialization");
+			Debug.Fatal();
 		}
 
 		WriteRegister(EOI, 0);
