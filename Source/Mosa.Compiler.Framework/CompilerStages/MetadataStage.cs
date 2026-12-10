@@ -160,13 +160,16 @@ public sealed class MetadataStage : BaseCompilerStage
 		// 3. Type Code & Attributes
 		writer.Write(((uint)type.TypeCode << 24) + (uint)type.TypeAttributes, NativePointerSize);
 
-		// 4. Size
+		// 4. Size (instance size; for array types, the size of one element)
 		var size =
 			type.HasOpenGenericParams
 			|| type.IsInterface
 			|| type.IsVoid
 			|| (!type.IsReferenceType && !type.IsValueType)
-			? 0 : TypeLayout.GetTypeLayoutSize(type);
+			? 0
+			: type.IsArray && type.ElementType != null
+				? TypeLayout.GetArrayElementSize(type)
+				: TypeLayout.GetTypeLayoutSize(type);
 
 		writer.Write(size, NativePointerSize);
 

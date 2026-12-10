@@ -192,7 +192,7 @@ public class SafePointStage : BaseMethodCompilerStage
 		} while (changed);
 
 		// Phase 3: Annotate each IR.SafePoint with register and type bitmaps encoded as two
-		// constant operands: Operand1 = registerBitmap, Operand2 = typeBitmap (1 = managed pointer).
+		// constant operands: Operand1 = registerBitmap, Operand2 = typeBitmap (1 = object reference, 0 = managed pointer).
 		// For each block, traverse backward from liveOut[B], maintaining two live bitmaps.
 		var liveTrace = Trace != null ? CreateTraceLog("LiveRegisters", 5) : null;
 
@@ -209,7 +209,7 @@ public class SafePointStage : BaseMethodCompilerStage
 				if (node.Instruction == IR.SafePoint)
 				{
 					var registerBitmap = liveObject | liveMPtr;
-					var typeBitmap = liveMPtr;
+					var typeBitmap = liveObject;
 
 					node.SetOperand(0, Operand.CreateConstant32(registerBitmap));
 					node.SetOperand(1, Operand.CreateConstant32(typeBitmap));

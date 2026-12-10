@@ -102,7 +102,7 @@ public static class Internal
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
 	public static Pointer Box8(Pointer methodTable, byte value)
 	{
-		var memory = AllocateObject(methodTable, 8);
+		var memory = AllocateObject(methodTable, 1);
 
 		memory.Store8(value);
 

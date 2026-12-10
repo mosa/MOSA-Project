@@ -52,7 +52,7 @@ public class SafePointStageTests
 		Assert.Contains(exit, backedge.NextBlocks);
 		InvokeStage(stage, "AnnotateSafePoints");
 		Assert.Equal(1u << root.Register.Index, safePoint.Operand1.ConstantUnsigned32);
-		Assert.Equal(0u, safePoint.Operand2.ConstantUnsigned32);
+		Assert.Equal(1u << root.Register.Index, safePoint.Operand2.ConstantUnsigned32);
 	}
 
 	private static void SetStageProperty(SafePointStage stage, string name, object value)

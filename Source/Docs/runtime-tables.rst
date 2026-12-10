@@ -41,7 +41,7 @@ Table Definitions
 	Pointer to Typeame
 	Pointer to Custom Attributes
 	Type Code & Attributes
-	Type Size
+	Type Size (array types: size of one element)
 	Pointer to Assembly
 	Pointer to Parent Type
 	Pointer to Declaring Type
@@ -194,18 +194,18 @@ Table Definitions
    :widths: 200
 
 	Number of Method GC Stack Entries
-	Pointer to Method GC Stack Entry 1..N
+	Method GC Stack Entry 1..N (stored inline, in order)
 
 .. csv-table::
    :header: "Method GC Stack Entry"
    :widths: 200
 
-	Stack Offset
+	Stack Offset (signed, relative to the stack frame register)
 	Type (1=Object/0=Managed Pointer)
-	Number of Live Ranges
+	Number of Live Ranges (currently always 1)
 	Live Ranges 1..N
-	. Address Offset
-	. Address Range
+	. Address Offset (method-relative)
+	. Address Range (length in bytes)
 
 .. csv-table::
    :header: "Method SafePoint Table"
@@ -216,4 +216,5 @@ Table Definitions
 	. Address Offset
 	. Address Range
 	. CPU Registers Bitmap (32 bit)
-	. Type Bitmap (32 bit)
+	. Type Bitmap (32 bit, 1=Object/0=Managed Pointer)
+	. Breakpoint Indicator
