@@ -16,6 +16,7 @@ internal static class PageTable
 	public static GDT GDTTable;
 
 	private static Pointer localApicMapping;
+	private static bool localApicMappingVerified;
 
 	#region Constants
 
@@ -81,6 +82,7 @@ internal static class PageTable
 		const uint reservedVirtualStart = 0xF0000000;
 
 		localApicMapping = Pointer.Zero;
+		localApicMappingVerified = false;
 		if (!ProcessorTopology.HasBootstrapApicId)
 		{
 			Debug.WriteLine("x86.PageTable: local APIC mapping unavailable: BSP not identified");
@@ -144,7 +146,9 @@ internal static class PageTable
 			var id = localApicMapping.Load32(0x20) >> 24;
 			if (id == ProcessorTopology.BootstrapApicId)
 			{
+				localApicMappingVerified = true;
 				Debug.WriteLine("x86.PageTable: uncached BSP local APIC mapping verified, ID: ", (ulong)id);
+				LocalAPIC.InspectBootstrap();
 			}
 			else
 			{
@@ -156,6 +160,33 @@ internal static class PageTable
 		}
 
 		Debug.WriteLine("x86.PageTable:Enable() [Exit]");
+	}
+
+	internal static bool TryGetVerifiedLocalApicMapping(out Pointer mapping)
+	{
+		const uint addressMask = 0xFFFFF000u;
+		const uint pagingEnabled = 1u << 31;
+		const uint largePage = 1u << 7;
+		const uint pageFlags = Constant.Present | Constant.ReadWrite | Constant.WriteThrough | Constant.CacheDisable;
+		const uint relevantFlags = pageFlags | Constant.UserSupervisor | largePage;
+
+		mapping = Pointer.Zero;
+		if (!localApicMappingVerified || localApicMapping.IsNull || (Native.GetCR0() & pagingEnabled) == 0 ||
+			(Native.GetCR3() & addressMask) != PageDirectory.ToUInt32())
+			return false;
+
+		var address = localApicMapping.ToUInt32();
+		var directoryEntry = PageDirectory.Load32((address >> 22) << 2);
+		var expectedTable = PageTables.ToUInt32() + ((address >> 22) * Page.Size);
+		if ((directoryEntry & (addressMask | Constant.Present | largePage)) != (expectedTable | Constant.Present))
+			return false;
+
+		var entry = PageTables.Load32(address >> 10);
+		if ((entry & (addressMask | relevantFlags)) != (address | pageFlags))
+			return false;
+
+		mapping = localApicMapping;
+		return true;
 	}
 
 	public static void MapVirtualAddressToPhysical(Pointer virtualAddress, Pointer physicalAddress, bool present = true)

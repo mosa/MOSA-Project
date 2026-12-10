@@ -29,6 +29,21 @@ public static class LocalAPIC
 
 	public static bool IsInitialized;
 
+	internal static void InspectBootstrap()
+	{
+		if (!PageTable.TryGetVerifiedLocalApicMapping(out var mapping))
+		{
+			Debug.WriteLine("x86.LocalAPIC: verified BSP mapping unavailable");
+			return;
+		}
+
+		Debug.WriteLine("x86.LocalAPIC: BSP version: ", new Hex(mapping.Load32(0x30)));
+		Debug.WriteLine("x86.LocalAPIC: BSP spurious vector register: ", new Hex(mapping.Load32(0xF0)));
+		Debug.WriteLine("x86.LocalAPIC: BSP LINT0: ", new Hex(mapping.Load32(0x350)));
+		Debug.WriteLine("x86.LocalAPIC: BSP LINT1: ", new Hex(mapping.Load32(0x360)));
+		Debug.WriteLine("x86.LocalAPIC: inspection only; firmware routing unchanged");
+	}
+
 	public static void Setup(Pointer ptr)
 	{
 		if (ptr.IsNull || !CheckAPIC() || !MSR.HasMSR())
