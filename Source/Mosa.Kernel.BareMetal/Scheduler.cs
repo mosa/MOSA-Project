@@ -88,9 +88,10 @@ public static class Scheduler
 
 		Interlocked.Increment(ref clockTicks);
 
-		// Save current stack state
 		var thread = GetCurrentThread();
-		SaveThreadState(thread, stackSate);
+
+		if (thread != null)
+			SaveThreadState(thread, stackSate);
 
 		ScheduleNextThread(thread);
 	}
@@ -248,6 +249,17 @@ public static class Scheduler
 
 	private static Thread GetNextThread(Thread currentThread)
 	{
+		if (currentThread == null)
+		{
+			for (var candidate = 1u; candidate < MaxThreads; candidate++)
+			{
+				if (Threads[candidate].Status == ThreadStatus.Running)
+					return Threads[candidate];
+			}
+
+			return Threads[0];
+		}
+
 		var currentIndex = currentThread.Index;
 
 		if (currentIndex == 0)

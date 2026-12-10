@@ -43,7 +43,13 @@ public static class PageFrameAllocator
 		AvailableMemory = BootMemoryMap.GetAvailableMemory();
 
 		TotalPages = (uint)((AvailableMemory.ToUInt64() + 0x100000) / Page.Size);
-		var bitMapCount = TotalPages / (Page.Size * 8);
+		var pagesPerBitMap = Page.Size * 8;
+		var bitMapCount = TotalPages / pagesPerBitMap;
+		if (TotalPages % pagesPerBitMap != 0)
+			bitMapCount++;
+
+		if (bitMapCount > Page.Size / (uint)Pointer.Size)
+			Debug.Fatal();
 
 		for (var i = 0u; i < bitMapCount; i++)
 		{

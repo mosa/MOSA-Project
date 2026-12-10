@@ -8,7 +8,7 @@ public struct MultibootV2MemoryMapEntry
 {
 	private readonly Pointer Pointer;
 
-	public Pointer BaseAddress => Pointer;
+	public Pointer BaseAddress => new(Pointer.Load64(0));
 
 	public ulong Length => Pointer.Load64(8);
 
