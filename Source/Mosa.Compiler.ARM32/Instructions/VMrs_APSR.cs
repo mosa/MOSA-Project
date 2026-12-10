@@ -33,9 +33,9 @@ public sealed class VMrs_APSR : ARM32Instruction
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
 		opcodeEncoder.Append4Bits(GetConditionCode(node.ConditionCode));
-		opcodeEncoder.Append4Bits(0b111011110001);
+		opcodeEncoder.Append12Bits(0b111011110001);
 		opcodeEncoder.Append4Bits(0b1111);
-		opcodeEncoder.Append4Bits(0b101000010000);
+		opcodeEncoder.Append12Bits(0b101000010000);
 
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 	}

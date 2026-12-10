@@ -126,7 +126,10 @@ public sealed class MovsdStore : X64Instruction
 			opcodeEncoder.Append2Bits(0b10);
 			opcodeEncoder.Append3Bits(node.Operand3.Register.RegisterCode);
 			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.AppendInteger8(node.Operand2);
+			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.AppendInteger32(node.Operand2);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 			return;
@@ -226,6 +229,9 @@ public sealed class MovsdStore : X64Instruction
 			opcodeEncoder.Append8Bits(0x11);
 			opcodeEncoder.Append2Bits(0b00);
 			opcodeEncoder.Append3Bits(node.Operand3.Register.RegisterCode);
+			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append3Bits(0b100);
 			opcodeEncoder.Append3Bits(0b101);
 			opcodeEncoder.AppendInteger32(node.Operand1);
 

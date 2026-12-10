@@ -66,7 +66,7 @@ public sealed class Adc32 : X64Instruction
 			opcodeEncoder.Append1Bit(0b0);
 			opcodeEncoder.Append8Bits(0x81);
 			opcodeEncoder.Append2Bits(0b11);
-			opcodeEncoder.Append3Bits(0b000);
+			opcodeEncoder.Append3Bits(0b010);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
 			opcodeEncoder.AppendInteger32(node.Operand2);
 
