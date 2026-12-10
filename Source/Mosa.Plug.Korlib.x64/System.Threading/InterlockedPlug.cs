@@ -44,6 +44,6 @@ public static class InterlockedPlug
 	[Plug("System.Threading.Interlocked::CompareExchange")]
 	internal static int CompareExchange(ref int location1, int value, int comparand)
 	{
-		return (int)Native.CmpXChgLoad64(location1, value, comparand);
+		return Native.CmpXChgLoad32(ref location1, value, comparand);
 	}
 }

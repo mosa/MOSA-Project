@@ -625,6 +625,8 @@ public class BuildInstructionFiles : BuildBaseTemplate
 					case "edi": cond1 = ".IsPhysicalRegister"; cond2 = ".Register.RegisterCode == 7"; break;
 					case "rsp": cond1 = ".IsPhysicalRegister"; cond2 = ".Register.RegisterCode == 4"; break;
 					case "rbp": cond1 = ".IsPhysicalRegister"; cond2 = ".Register.RegisterCode == 5"; break;
+					case "base4": cond1 = ".IsPhysicalRegister"; cond2 = ".Register.RegisterCode % 8 == 4"; break;
+					case "base5": cond1 = ".IsPhysicalRegister"; cond2 = ".Register.RegisterCode % 8 == 5"; break;
 					case "zero":
 					case "0": cond1 = ".IsConstantZero"; break;
 					case "one":

@@ -627,19 +627,29 @@
 			"Name": "CmpXChgLoad32",
 			"FamilyName": "X64",
 			"FlagsCleared": "",
-			"FlagsModified": "",
+			"FlagsModified": "ZCSOP",
 			"FlagsSet": "",
 			"FlagsUnchanged": "",
-			"FlagsUndefined": "ZCSOP",
+			"FlagsUndefined": "",
 			"FlagsUsed": "",
 			"MemoryRead": "true",
+			"MemoryWrite": "true",
+			"UnspecifiedSideEffect": "true",
 			"OperandCount": 4,
 			"ResultCount": 1,
 			"ThreeTwoAddressConversion": "false",
 			"OpcodeEncoding": [
 				{
+					"Condition": "[eax][base5][zero][register]",
+					"Encoding": "[x64-rex32],instruction-prefix=0xF0,opcode=0x0F,opcode2=0xB1,mod=01,reg=reg3:o4,rm=101,displacement=0x00,rex.r=reg4x:o4,rex.x=0,rex.b=reg4x:o2"
+				},
+				{
+					"Condition": "[eax][base4][zero][register]",
+					"Encoding": "[x64-rex32],instruction-prefix=0xF0,opcode=0x0F,opcode2=0xB1,mod=00,reg=reg3:o4,rm=100,scale=00,index=100,base=100,rex.r=reg4x:o4,rex.x=0,rex.b=reg4x:o2"
+				},
+				{
 					"Condition": "[eax][register][zero][register]",
-					"Encoding": "[x64-rex32],opcode=0x0F,opcode2=0xB1,mod=00,reg=reg3:o4,rm=reg3:o2,rex.r=reg4x:o4,rex.x=0,rex.b=reg4x:o2"
+					"Encoding": "[x64-rex32],instruction-prefix=0xF0,opcode=0x0F,opcode2=0xB1,mod=00,reg=reg3:o4,rm=reg3:o2,rex.r=reg4x:o4,rex.x=0,rex.b=reg4x:o2"
 				}
 			]
 		},
@@ -647,19 +657,29 @@
 			"Name": "CmpXChgLoad64",
 			"FamilyName": "X64",
 			"FlagsCleared": "",
-			"FlagsModified": "",
+			"FlagsModified": "ZCSOP",
 			"FlagsSet": "",
 			"FlagsUnchanged": "",
-			"FlagsUndefined": "ZCSOP",
+			"FlagsUndefined": "",
 			"FlagsUsed": "",
 			"MemoryRead": "true",
+			"MemoryWrite": "true",
+			"UnspecifiedSideEffect": "true",
 			"OperandCount": 4,
 			"ResultCount": 1,
 			"ThreeTwoAddressConversion": "false",
 			"OpcodeEncoding": [
 				{
+					"Condition": "[eax][base5][zero][register]",
+					"Encoding": "[x64-rex64],instruction-prefix=0xF0,opcode=0x0F,opcode2=0xB1,mod=01,reg=reg3:o4,rm=101,displacement=0x00,rex.r=reg4x:o4,rex.x=0,rex.b=reg4x:o2"
+				},
+				{
+					"Condition": "[eax][base4][zero][register]",
+					"Encoding": "[x64-rex64],instruction-prefix=0xF0,opcode=0x0F,opcode2=0xB1,mod=00,reg=reg3:o4,rm=100,scale=00,index=100,base=100,rex.r=reg4x:o4,rex.x=0,rex.b=reg4x:o2"
+				},
+				{
 					"Condition": "[eax][register][zero][register]",
-					"Encoding": "[x64-rex64],opcode=0x0F,opcode2=0xB1,mod=00,reg=reg3:o4,rm=reg3:o2,rex.r=reg4x:o4,rex.x=0,rex.b=reg4x:o2"
+					"Encoding": "[x64-rex64],instruction-prefix=0xF0,opcode=0x0F,opcode2=0xB1,mod=00,reg=reg3:o4,rm=reg3:o2,rex.r=reg4x:o4,rex.x=0,rex.b=reg4x:o2"
 				}
 			]
 		},
@@ -4633,18 +4653,20 @@
 			"FlagsUndefined": "",
 			"FlagsUsed": "",
 			"MemoryRead": "true",
+			"MemoryWrite": "true",
+			"UnspecifiedSideEffect": "true",
 			"OperandCount": 3,
 			"ResultCount": 1,
 			"ThreeTwoAddressConversion": "false",
-			"OpcodeEncodingAppend": "operand-prefix=0x0F,opcode=0xC1",
+			"OpcodeEncodingAppend": "instruction-prefix=0xF0,opcode=0x0F,opcode2=0xC1",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[EBP][zero][register]",
-					"Encoding": "[x64-rex32-common-load-ebp+zero]"
+					"Condition": "[base5][zero][register]",
+					"Encoding": "[x64-rex32],mod=01,reg=reg3:r,rm=101,displacement=0x00,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o1"
 				},
 				{
-					"Condition": "[ESP][zero][register]",
-					"Encoding": "[x64-rex32-common-load-esp+zero]"
+					"Condition": "[base4][zero][register]",
+					"Encoding": "[x64-rex32],mod=00,reg=reg3:r,rm=100,scale=00,index=100,base=100,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o1"
 				},
 				{
 					"Condition": "[ESP][constant_imm8][register]",
@@ -4691,18 +4713,20 @@
 			"FlagsUndefined": "",
 			"FlagsUsed": "",
 			"MemoryRead": "true",
+			"MemoryWrite": "true",
+			"UnspecifiedSideEffect": "true",
 			"OperandCount": 3,
 			"ResultCount": 1,
 			"ThreeTwoAddressConversion": "false",
-			"OpcodeEncodingAppend": "operand-prefix=0x0F,opcode=0xC1",
+			"OpcodeEncodingAppend": "instruction-prefix=0xF0,opcode=0x0F,opcode2=0xC1",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[EBP][zero][register]",
-					"Encoding": "[x64-rex64-common-load-ebp+zero]"
+					"Condition": "[base5][zero][register]",
+					"Encoding": "[x64-rex64],mod=01,reg=reg3:r,rm=101,displacement=0x00,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o1"
 				},
 				{
-					"Condition": "[ESP][zero][register]",
-					"Encoding": "[x64-rex64-common-load-esp+zero]"
+					"Condition": "[base4][zero][register]",
+					"Encoding": "[x64-rex64],mod=00,reg=reg3:r,rm=100,scale=00,index=100,base=100,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o1"
 				},
 				{
 					"Condition": "[ESP][constant_imm8][register]",
@@ -4789,18 +4813,20 @@
 			"FlagsUndefined": "",
 			"FlagsUsed": "",
 			"MemoryRead": "true",
+			"MemoryWrite": "true",
+			"UnspecifiedSideEffect": "true",
 			"OperandCount": 3,
 			"ResultCount": 1,
 			"ThreeTwoAddressConversion": "false",
 			"OpcodeEncodingAppend": "opcode=0x87",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[EBP][zero][register]",
-					"Encoding": "[x64-rex32-common-load-ebp+zero]"
+					"Condition": "[base5][zero][register]",
+					"Encoding": "[x64-rex32],mod=01,reg=reg3:r,rm=101,displacement=0x00,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o1"
 				},
 				{
-					"Condition": "[ESP][zero][register]",
-					"Encoding": "[x64-rex32-common-load-esp+zero]"
+					"Condition": "[base4][zero][register]",
+					"Encoding": "[x64-rex32],mod=00,reg=reg3:r,rm=100,scale=00,index=100,base=100,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o1"
 				},
 				{
 					"Condition": "[ESP][constant_imm8][register]",
@@ -4847,18 +4873,20 @@
 			"FlagsUndefined": "",
 			"FlagsUsed": "",
 			"MemoryRead": "true",
+			"MemoryWrite": "true",
+			"UnspecifiedSideEffect": "true",
 			"OperandCount": 3,
 			"ResultCount": 1,
 			"ThreeTwoAddressConversion": "false",
 			"OpcodeEncodingAppend": "opcode=0x87",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[EBP][zero][register]",
-					"Encoding": "[x64-rex64-common-load-ebp+zero]"
+					"Condition": "[base5][zero][register]",
+					"Encoding": "[x64-rex64],mod=01,reg=reg3:r,rm=101,displacement=0x00,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o1"
 				},
 				{
-					"Condition": "[ESP][zero][register]",
-					"Encoding": "[x64-rex64-common-load-esp+zero]"
+					"Condition": "[base4][zero][register]",
+					"Encoding": "[x64-rex64],mod=00,reg=reg3:r,rm=100,scale=00,index=100,base=100,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o1"
 				},
 				{
 					"Condition": "[ESP][constant_imm8][register]",

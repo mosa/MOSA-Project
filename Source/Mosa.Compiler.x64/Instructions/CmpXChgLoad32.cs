@@ -16,27 +16,21 @@ public sealed class CmpXChgLoad32 : X64Instruction
 	{
 	}
 
+	public override bool IsMemoryWrite => true;
+
 	public override bool IsMemoryRead => true;
 
-	public override bool IsZeroFlagUnchanged => true;
+	public override bool HasUnspecifiedSideEffect => true;
 
-	public override bool IsZeroFlagUndefined => true;
+	public override bool IsZeroFlagModified => true;
 
-	public override bool IsCarryFlagUnchanged => true;
+	public override bool IsCarryFlagModified => true;
 
-	public override bool IsCarryFlagUndefined => true;
+	public override bool IsSignFlagModified => true;
 
-	public override bool IsSignFlagUnchanged => true;
+	public override bool IsOverflowFlagModified => true;
 
-	public override bool IsSignFlagUndefined => true;
-
-	public override bool IsOverflowFlagUnchanged => true;
-
-	public override bool IsOverflowFlagUndefined => true;
-
-	public override bool IsParityFlagUnchanged => true;
-
-	public override bool IsParityFlagUndefined => true;
+	public override bool IsParityFlagModified => true;
 
 	public override void Emit(Node node, OpcodeEncoder opcodeEncoder)
 	{
@@ -44,8 +38,51 @@ public sealed class CmpXChgLoad32 : X64Instruction
 		System.Diagnostics.Debug.Assert(node.OperandCount == 4);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
+		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode == 0 && node.Operand2.IsPhysicalRegister && node.Operand2.Register.RegisterCode % 8 == 5 && node.Operand3.IsConstantZero && node.Operand4.IsPhysicalRegister)
+		{
+			opcodeEncoder.Append8Bits(0xF0);
+			opcodeEncoder.SuppressByte(0x40);
+			opcodeEncoder.Append4Bits(0b0100);
+			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append1Bit(node.Operand4.Register.RegisterCode >> 3);
+			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append1Bit(node.Operand2.Register.RegisterCode >> 3);
+			opcodeEncoder.Append8Bits(0x0F);
+			opcodeEncoder.Append8Bits(0xB1);
+			opcodeEncoder.Append2Bits(0b01);
+			opcodeEncoder.Append3Bits(node.Operand4.Register.RegisterCode);
+			opcodeEncoder.Append3Bits(0b101);
+			opcodeEncoder.Append8Bits(0x00);
+
+			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
+			return;
+		}
+
+		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode == 0 && node.Operand2.IsPhysicalRegister && node.Operand2.Register.RegisterCode % 8 == 4 && node.Operand3.IsConstantZero && node.Operand4.IsPhysicalRegister)
+		{
+			opcodeEncoder.Append8Bits(0xF0);
+			opcodeEncoder.SuppressByte(0x40);
+			opcodeEncoder.Append4Bits(0b0100);
+			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append1Bit(node.Operand4.Register.RegisterCode >> 3);
+			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append1Bit(node.Operand2.Register.RegisterCode >> 3);
+			opcodeEncoder.Append8Bits(0x0F);
+			opcodeEncoder.Append8Bits(0xB1);
+			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append3Bits(node.Operand4.Register.RegisterCode);
+			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.Append3Bits(0b100);
+
+			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
+			return;
+		}
+
 		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode == 0 && node.Operand2.IsPhysicalRegister && node.Operand3.IsConstantZero && node.Operand4.IsPhysicalRegister)
 		{
+			opcodeEncoder.Append8Bits(0xF0);
 			opcodeEncoder.SuppressByte(0x40);
 			opcodeEncoder.Append4Bits(0b0100);
 			opcodeEncoder.Append1Bit(0b0);

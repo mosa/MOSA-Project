@@ -16,7 +16,11 @@ public sealed class XAddLoad64 : X64Instruction
 	{
 	}
 
+	public override bool IsMemoryWrite => true;
+
 	public override bool IsMemoryRead => true;
+
+	public override bool HasUnspecifiedSideEffect => true;
 
 	public override bool IsZeroFlagModified => true;
 
@@ -34,15 +38,16 @@ public sealed class XAddLoad64 : X64Instruction
 		System.Diagnostics.Debug.Assert(node.OperandCount == 3);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
-		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode == 5 && node.Operand2.IsConstantZero && node.Operand3.IsPhysicalRegister)
+		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode % 8 == 5 && node.Operand2.IsConstantZero && node.Operand3.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append8Bits(0x0F);
+			opcodeEncoder.Append8Bits(0xF0);
 			opcodeEncoder.SuppressByte(0x40);
 			opcodeEncoder.Append4Bits(0b0100);
 			opcodeEncoder.Append1Bit(0b1);
 			opcodeEncoder.Append1Bit(node.Result.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
+			opcodeEncoder.Append8Bits(0x0F);
 			opcodeEncoder.Append8Bits(0xC1);
 			opcodeEncoder.Append2Bits(0b01);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
@@ -53,15 +58,16 @@ public sealed class XAddLoad64 : X64Instruction
 			return;
 		}
 
-		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode == 4 && node.Operand2.IsConstantZero && node.Operand3.IsPhysicalRegister)
+		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode % 8 == 4 && node.Operand2.IsConstantZero && node.Operand3.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append8Bits(0x0F);
+			opcodeEncoder.Append8Bits(0xF0);
 			opcodeEncoder.SuppressByte(0x40);
 			opcodeEncoder.Append4Bits(0b0100);
 			opcodeEncoder.Append1Bit(0b1);
 			opcodeEncoder.Append1Bit(node.Result.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
+			opcodeEncoder.Append8Bits(0x0F);
 			opcodeEncoder.Append8Bits(0xC1);
 			opcodeEncoder.Append2Bits(0b00);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
@@ -76,13 +82,14 @@ public sealed class XAddLoad64 : X64Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode == 4 && node.Operand2.IsResolvedConstant && node.Operand2.ConstantSigned32 >= -128 && node.Operand2.ConstantSigned32 <= 127 && node.Operand3.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append8Bits(0x0F);
+			opcodeEncoder.Append8Bits(0xF0);
 			opcodeEncoder.SuppressByte(0x40);
 			opcodeEncoder.Append4Bits(0b0100);
 			opcodeEncoder.Append1Bit(0b1);
 			opcodeEncoder.Append1Bit(node.Result.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(0b0);
 			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append8Bits(0x0F);
 			opcodeEncoder.Append8Bits(0xC1);
 			opcodeEncoder.Append2Bits(0b01);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
@@ -98,13 +105,14 @@ public sealed class XAddLoad64 : X64Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode == 4 && node.Operand2.IsConstant && node.Operand3.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append8Bits(0x0F);
+			opcodeEncoder.Append8Bits(0xF0);
 			opcodeEncoder.SuppressByte(0x40);
 			opcodeEncoder.Append4Bits(0b0100);
 			opcodeEncoder.Append1Bit(0b1);
 			opcodeEncoder.Append1Bit(node.Result.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(0b0);
 			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append8Bits(0x0F);
 			opcodeEncoder.Append8Bits(0xC1);
 			opcodeEncoder.Append2Bits(0b10);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
@@ -117,13 +125,14 @@ public sealed class XAddLoad64 : X64Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsPhysicalRegister && node.Operand3.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append8Bits(0x0F);
+			opcodeEncoder.Append8Bits(0xF0);
 			opcodeEncoder.SuppressByte(0x40);
 			opcodeEncoder.Append4Bits(0b0100);
 			opcodeEncoder.Append1Bit(0b1);
 			opcodeEncoder.Append1Bit(node.Result.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append8Bits(0x0F);
 			opcodeEncoder.Append8Bits(0xC1);
 			opcodeEncoder.Append2Bits(0b00);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
@@ -138,13 +147,14 @@ public sealed class XAddLoad64 : X64Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsConstantZero && node.Operand3.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append8Bits(0x0F);
+			opcodeEncoder.Append8Bits(0xF0);
 			opcodeEncoder.SuppressByte(0x40);
 			opcodeEncoder.Append4Bits(0b0100);
 			opcodeEncoder.Append1Bit(0b1);
 			opcodeEncoder.Append1Bit(node.Result.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(0b0);
 			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
+			opcodeEncoder.Append8Bits(0x0F);
 			opcodeEncoder.Append8Bits(0xC1);
 			opcodeEncoder.Append2Bits(0b00);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
@@ -156,13 +166,14 @@ public sealed class XAddLoad64 : X64Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsResolvedConstant && node.Operand2.ConstantSigned32 >= -128 && node.Operand2.ConstantSigned32 <= 127 && node.Operand3.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append8Bits(0x0F);
+			opcodeEncoder.Append8Bits(0xF0);
 			opcodeEncoder.SuppressByte(0x40);
 			opcodeEncoder.Append4Bits(0b0100);
 			opcodeEncoder.Append1Bit(0b1);
 			opcodeEncoder.Append1Bit(node.Result.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(0b0);
 			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
+			opcodeEncoder.Append8Bits(0x0F);
 			opcodeEncoder.Append8Bits(0xC1);
 			opcodeEncoder.Append2Bits(0b01);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
@@ -175,13 +186,14 @@ public sealed class XAddLoad64 : X64Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsConstant && node.Operand3.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append8Bits(0x0F);
+			opcodeEncoder.Append8Bits(0xF0);
 			opcodeEncoder.SuppressByte(0x40);
 			opcodeEncoder.Append4Bits(0b0100);
 			opcodeEncoder.Append1Bit(0b1);
 			opcodeEncoder.Append1Bit(node.Result.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(0b0);
 			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
+			opcodeEncoder.Append8Bits(0x0F);
 			opcodeEncoder.Append8Bits(0xC1);
 			opcodeEncoder.Append2Bits(0b10);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
@@ -194,13 +206,14 @@ public sealed class XAddLoad64 : X64Instruction
 
 		if (node.Operand1.IsConstant && node.Operand2.IsConstantZero && node.Operand3.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append8Bits(0x0F);
+			opcodeEncoder.Append8Bits(0xF0);
 			opcodeEncoder.SuppressByte(0x40);
 			opcodeEncoder.Append4Bits(0b0100);
 			opcodeEncoder.Append1Bit(0b1);
 			opcodeEncoder.Append1Bit(node.Result.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(0b0);
 			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append8Bits(0x0F);
 			opcodeEncoder.Append8Bits(0xC1);
 			opcodeEncoder.Append2Bits(0b00);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
@@ -213,13 +226,14 @@ public sealed class XAddLoad64 : X64Instruction
 
 		if (node.Operand1.IsConstant && node.Operand2.IsConstant)
 		{
-			opcodeEncoder.Append8Bits(0x0F);
+			opcodeEncoder.Append8Bits(0xF0);
 			opcodeEncoder.SuppressByte(0x40);
 			opcodeEncoder.Append4Bits(0b0100);
 			opcodeEncoder.Append1Bit(0b1);
 			opcodeEncoder.Append1Bit(node.Result.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(0b0);
 			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append8Bits(0x0F);
 			opcodeEncoder.Append8Bits(0xC1);
 			opcodeEncoder.Append2Bits(0b00);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
