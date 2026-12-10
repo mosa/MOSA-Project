@@ -53,7 +53,7 @@ public static class GCMemory
 
 		var heapUsed = CurrentHeap.Used;
 
-		if (CurrentHeap.Address.IsNull || CurrentHeap.Size - heapUsed < size)
+		if (heapUsed > CurrentHeap.Size || CurrentHeap.Address.IsNull || CurrentHeap.Size - heapUsed < size)
 		{
 			// The unused tail of the old heap is simply abandoned; Used already excludes it
 			CurrentHeap = AllocateHeap(size > DefaultHeapSize ? size : DefaultHeapSize);
@@ -88,6 +88,9 @@ public static class GCMemory
 		}
 
 		var heap = HeapList.GetHeapEntry(HeapList.Count);
+
+		if (minimumSize > uint.MaxValue - (Page.Size - 1))
+			Debug.Fatal();
 
 		var size = (minimumSize + Page.Size - 1) & ~(Page.Size - 1);
 

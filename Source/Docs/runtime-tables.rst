@@ -238,26 +238,3 @@ stored in the field symbol and contribute one root per reference word. Fields th
 	Number of poll sites (native word)
 	Poll instruction addresses 1..N (native pointers)
 
-GC safe point polling
----------------------
-
-Methods not marked ``[NoSafePoint]`` (directly or on their declaring type) have polls inserted at prologues and loop backedges
-on supported architectures. On x86/x64 the poll is ``test [0x1000], reg`` (``GCPoll``), a read of page 1; page 0 stays reserved
-for null references. The x86 handler recognizes a poll only while a stop is requested, for a supervisor non-present read fault
-at exactly 0x1000, and when the saved instruction address occurs in the poll site table. Other page faults follow normal handling.
-If the interrupted context had interrupts enabled (EFLAGS.IF = 1) the thread parks; otherwise the 6-byte poll is skipped and
-the context must not be considered stopped. Code on the fault path, the platform plugs and the collector itself must be
-``[NoSafePoint]``. Methods that must not allocate managed memory can be marked ``[NoManagedAllocation]`` (marker only).
-
-The scheduler exposes its thread slots and their lifecycle statuses for inspection. A parked thread retains the original x86
-poll-fault frame separately from the scheduler's nested interrupt frame; the poll context is valid only while the stop is active
-and the thread is parked. The request owner is identified as the coordinator and only that thread can release the stop.
-These observations are not an atomic snapshot, and identifying the coordinator does not capture its mutator roots.
-
-The parked-thread count is not an all-mutator barrier: the coordinator, sleeping threads, interrupt-disabled regions and scheduler
-transitions have not yet been accounted for. Page-table changes invalidate only the local CPU's translation, and repeated-stop
-races still require scheduler integration. These mechanisms must not be used to authorize collection until those gaps are closed.
-
-The prologue also zero-initializes every reference word of non-parameter stack slots before the first safe point, so the stack
-map never exposes uninitialized stack garbage.
-

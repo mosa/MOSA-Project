@@ -31,8 +31,15 @@ public static class GCObject
 
 	/// <summary>
 	/// Rounds a requested allocation size up to the heap's allocation granularity.
+	/// Throws <see cref="OverflowException"/> when the aligned size cannot be represented.
 	/// </summary>
-	public static uint AlignSize(uint size) => (size + (Alignment - 1)) & ~(Alignment - 1);
+	public static uint AlignSize(uint size)
+	{
+		if (size > uint.MaxValue - (Alignment - 1))
+			Internal.ThrowOverflowException();
+
+		return (size + (Alignment - 1)) & ~(Alignment - 1);
+	}
 
 	/// <summary>
 	/// Gets the address of the start of the heap block (the object header) for an object reference.
@@ -62,7 +69,11 @@ public static class GCObject
 	/// </summary>
 	public static uint GetHeapSize(Pointer obj, TypeDefinition type)
 	{
-		return AlignSize(HeaderSize + GetPayloadSize(obj, type));
+		var payloadSize = GetPayloadSize(obj, type);
+		if (payloadSize > uint.MaxValue - HeaderSize)
+			Internal.ThrowOverflowException();
+
+		return AlignSize(HeaderSize + payloadSize);
 	}
 
 	/// <summary>
@@ -78,15 +89,24 @@ public static class GCObject
 		switch (type.TypeCode)
 		{
 			case TypeCode.String:
-				return (uint)Pointer.Size + GetArrayLength(obj) * sizeof(char);
+				return GetArrayPayloadSize(GetArrayLength(obj), sizeof(char));
 
 			case TypeCode.SZArray:
 			case TypeCode.Array:
-				return (uint)Pointer.Size + GetArrayLength(obj) * GetElementSize(type);
+				return GetArrayPayloadSize(GetArrayLength(obj), GetElementSize(type));
 
 			default:
 				return type.Size;
 		}
+	}
+
+	private static uint GetArrayPayloadSize(uint length, uint elementSize)
+	{
+		var payloadSize = (ulong)Pointer.Size + (ulong)length * elementSize;
+		if (payloadSize > uint.MaxValue)
+			Internal.ThrowOverflowException();
+
+		return (uint)payloadSize;
 	}
 
 	private static uint GetArrayLength(Pointer obj)
