@@ -22,4 +22,25 @@ public static class ARM64
 	public static readonly BaseInstruction Asr32 = new Asr32();
 	public static readonly BaseInstruction Asr64 = new Asr64();
 	public static readonly BaseInstruction B = new B();
+	public static readonly BaseInstruction Sub32 = new Sub32();
+	public static readonly BaseInstruction Sub64 = new Sub64();
+	public static readonly BaseInstruction Sbc32 = new Sbc32();
+	public static readonly BaseInstruction Sbc64 = new Sbc64();
+	public static readonly BaseInstruction Orr32 = new Orr32();
+	public static readonly BaseInstruction Orr64 = new Orr64();
+	public static readonly BaseInstruction Eor32 = new Eor32();
+	public static readonly BaseInstruction Eor64 = new Eor64();
+	public static readonly BaseInstruction Bic32 = new Bic32();
+	public static readonly BaseInstruction Bic64 = new Bic64();
+	public static readonly BaseInstruction Mul32 = new Mul32();
+	public static readonly BaseInstruction Mul64 = new Mul64();
+	public static readonly BaseInstruction Mla32 = new Mla32();
+	public static readonly BaseInstruction Mla64 = new Mla64();
+	public static readonly BaseInstruction Dmb = new Dmb();
+	public static readonly BaseInstruction Dsb = new Dsb();
+	public static readonly BaseInstruction Isb = new Isb();
+	public static readonly BaseInstruction Sev = new Sev();
+	public static readonly BaseInstruction Wfe = new Wfe();
+	public static readonly BaseInstruction Wfi = new Wfi();
+	public static readonly BaseInstruction Yield = new Yield();
 }

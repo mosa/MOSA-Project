@@ -402,6 +402,11 @@ public class InlineStage : BaseMethodCompilerStage
 
 		map.Add(operand, mappedOperand);
 
+		// Shared operands (constants, labels, static fields) may be split concurrently by other
+		// threads, so never split or inspect their children here
+		if (ReferenceEquals(mappedOperand, operand))
+			return mappedOperand;
+
 		if (operand.IsParent)
 		{
 			Debug.Assert(operand.Low != null);
