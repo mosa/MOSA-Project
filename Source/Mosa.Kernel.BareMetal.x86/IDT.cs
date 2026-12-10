@@ -13,6 +13,7 @@ namespace Mosa.Kernel.BareMetal.x86;
 /// <summary>
 /// IDT
 /// </summary>
+[Mosa.Runtime.NoSafePoint]
 public static class IDT
 {
 	#region Private Members
@@ -2227,6 +2228,19 @@ public static class IDT
 				// Otherwise handle as Page Fault
 
 				var cr2 = Native.GetCR2();
+
+				if (GC.GCSafePoint.IsPollAddress(cr2))
+				{
+					// Parking requires interrupts to be enabled in the faulting context. Otherwise the poll
+					// was reached from an interrupt handler or an interrupts-disabled region: skip the poll
+					// instruction (test [disp32], reg = 6 bytes) and resume.
+					if ((stack.EFLAGS & 0x200) != 0)
+						GC.GCSafePoint.Park();
+					else
+						stack.Pointer.Store32(0x28, stack.EIP + 6);
+
+					break;
+				}
 
 				if (cr2 >> 5 < 0x1000)
 				{

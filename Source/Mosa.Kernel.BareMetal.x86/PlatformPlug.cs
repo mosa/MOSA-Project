@@ -76,6 +76,7 @@ public static class PlatformPlug
 		(ushort)(RTC.BCDToBinary(RTC.Century) * 100 + RTC.BCDToBinary(RTC.Year))
 	);
 
+	[NoSafePoint]
 	public static class PageTablePlug
 	{
 		[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::Setup")]
@@ -100,6 +101,7 @@ public static class PlatformPlug
 		public static Pointer GetPhysicalAddressFromVirtual(Pointer virtualAddress) => PageTable.GetPhysicalAddressFromVirtual(virtualAddress);
 	}
 
+	[NoSafePoint]
 	public static class InterruptPlug
 	{
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Setup")]
@@ -115,6 +117,7 @@ public static class PlatformPlug
 		public static void Disable() => Native.Cli();
 	}
 
+	[NoSafePoint]
 	public static class IOPlug
 	{
 		[Plug("Mosa.Kernel.BareMetal.Platform+IO::In8")]
@@ -136,6 +139,7 @@ public static class PlatformPlug
 		public static void Out32(ushort address, uint data) => Native.Out32(address, data);
 	}
 
+	[NoSafePoint]
 	public static class SchedulerPlug
 	{
 		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::Start")]
@@ -160,6 +164,7 @@ public static class PlatformPlug
 		public static void SetReturnObject(Pointer stackTop, Pointer ob) => Scheduler.SetReturnObject(stackTop, ob);
 	}
 
+	[NoSafePoint]
 	public static class SerialPlug
 	{
 		[Plug("Mosa.Kernel.BareMetal.Platform+Serial::Setup")]

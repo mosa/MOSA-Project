@@ -4,6 +4,7 @@ using Mosa.Runtime;
 
 namespace Mosa.Kernel.BareMetal.BootMemory;
 
+[NoSafePoint]
 public struct IDTStackEntry
 {
 	public readonly Pointer Pointer;

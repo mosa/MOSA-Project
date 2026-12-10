@@ -170,6 +170,7 @@ public static class X64
 	public static readonly BaseInstruction Subss = new Subss();
 	public static readonly BaseInstruction Test32 = new Test32();
 	public static readonly BaseInstruction Test64 = new Test64();
+	public static readonly BaseInstruction GCPoll = new GCPoll();
 	public static readonly BaseInstruction Ucomisd = new Ucomisd();
 	public static readonly BaseInstruction Ucomiss = new Ucomiss();
 	public static readonly BaseInstruction XAddLoad32 = new XAddLoad32();

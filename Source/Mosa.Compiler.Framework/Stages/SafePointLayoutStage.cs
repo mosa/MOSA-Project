@@ -86,8 +86,6 @@ public sealed class SafePointLayoutStage : BaseMethodCompilerStage
 
 	#region GC Stack Collection
 
-	private const int MaxValueTypeDepth = 16;
-
 	private sealed class StackSlot
 	{
 		public Operand Operand;
@@ -134,7 +132,7 @@ public sealed class SafePointLayoutStage : BaseMethodCompilerStage
 
 					if (!slots.TryGetValue(operand, out var slot))
 					{
-						var words = GetReferenceWords(operand);
+						var words = GCReferenceMap.GetReferenceWords(operand, TypeLayout);
 
 						if (words.Count == 0)
 							continue;
@@ -212,43 +210,6 @@ public sealed class SafePointLayoutStage : BaseMethodCompilerStage
 		return frame != null && frame.IsPhysicalRegister && frame.Register == Architecture.StackFrameRegister;
 	}
 
-	/// <summary>
-	/// Returns the byte offsets (relative to the start of the slot) of every GC reference held by the slot.
-	/// </summary>
-	private List<(int Offset, bool IsObject)> GetReferenceWords(Operand operand)
-	{
-		var words = new List<(int Offset, bool IsObject)>();
-
-		if (operand.IsObject)
-			words.Add((0, true));
-		else if (operand.IsManagedPointer)
-			words.Add((0, false));
-		else if (operand.IsValueType && operand.Type != null)
-			AddValueTypeReferences(operand.Type, 0, words, 0);
-
-		return words;
-	}
-
-	private void AddValueTypeReferences(MosaType type, int baseOffset, List<(int Offset, bool IsObject)> words, int depth)
-	{
-		if (depth > MaxValueTypeDepth || !type.IsUserValueType)
-			return;
-
-		foreach (var field in type.Fields)
-		{
-			if (field.IsStatic || field.FieldType == null)
-				continue;
-
-			var offset = baseOffset + (int)TypeLayout.GetFieldOffset(field);
-
-			if (field.FieldType.IsReferenceType)
-				words.Add((offset, true));
-			else if (field.FieldType.IsManagedPointer)
-				words.Add((offset, false));
-			else if (field.FieldType.IsUserValueType)
-				AddValueTypeReferences(field.FieldType, offset, words, depth + 1);
-		}
-	}
 
 	#endregion GC Stack Collection
 

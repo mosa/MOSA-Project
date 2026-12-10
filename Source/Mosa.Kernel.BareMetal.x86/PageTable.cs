@@ -8,6 +8,7 @@ namespace Mosa.Kernel.BareMetal.x86;
 /// <summary>
 /// Page Table
 /// </summary>
+[Mosa.Runtime.NoSafePoint]
 internal static class PageTable
 {
 	public static Pointer PageDirectory;

@@ -218,3 +218,29 @@ Table Definitions
 	. CPU Registers Bitmap (32 bit)
 	. Type Bitmap (32 bit, 1=Object/0=Managed Pointer)
 	. Breakpoint Indicator
+
+.. csv-table::
+   :header: "Static Root Table (<$>StaticRootTable)"
+   :widths: 200
+
+	Number of Roots
+	Root 1..N
+	. Address of the slot holding the reference (native pointer)
+	. Type (1=Object/0=Managed Pointer, native word)
+
+Reference-typed and managed-pointer static fields are stored in a pointer-sized ``$static$`` symbol; value-type statics are
+stored in the field symbol and contribute one root per reference word. Fields that are never accessed are omitted.
+
+GC safe point polling
+---------------------
+
+Every method that is not marked ``[NoSafePoint]`` (directly or on its declaring type) polls the GC page at its prologue and at each
+loop backedge. On x86/x64 the poll is ``test [0x1000], reg`` (``GCPoll``), a read of page 1; page 0 stays reserved for null references.
+Unmapping the page makes the poll fault (``#PF``, CR2 = 0x1000). The page-fault handler treats the fault as a stop request:
+if the interrupted context had interrupts enabled (EFLAGS.IF = 1) the thread parks; otherwise (interrupt handler or
+interrupts-disabled region) the 6-byte poll is skipped. Code on the fault path, the platform plugs and the collector itself must be
+``[NoSafePoint]``. Methods that must not allocate managed memory can be marked ``[NoManagedAllocation]`` (marker only).
+
+The prologue also zero-initializes every reference word of non-parameter stack slots before the first safe point, so the stack
+map never exposes uninitialized stack garbage.
+

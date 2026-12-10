@@ -7,6 +7,7 @@ using Mosa.Runtime.x86;
 
 namespace Mosa.Kernel.BareMetal.x86;
 
+[Mosa.Runtime.NoSafePoint]
 public static class Scheduler
 {
 	public static class IRQ

@@ -1,4 +1,4 @@
-// Copyright (c) MOSA Project. Licensed under the New BSD License.
+﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using Mosa.Compiler.Framework.Analysis;
 
@@ -9,6 +9,14 @@ namespace Mosa.Compiler.Framework.Stages;
 /// </summary>
 public class SafePointStage : BaseMethodCompilerStage
 {
+	/// <summary>
+	/// The address of the GC poll page (page 1; page 0 is reserved for null references).
+	/// Must match <c>Mosa.Kernel.BareMetal.GC.GCPollPage.Address</c>.
+	/// </summary>
+	public const uint GCPollPageAddress = 0x1000;
+
+	private const string NoSafePointAttributeName = "Mosa.Runtime.NoSafePointAttribute";
+
 	private readonly Counter SafePointsInsertedCount = new("SafePoint.Total");
 
 	private TraceLog Trace;
@@ -28,11 +36,16 @@ public class SafePointStage : BaseMethodCompilerStage
 		if (BasicBlocks.PrologueBlock == null)
 			return;
 
+		if (IsExcluded())
+			return;
+
 		Trace = CreateTraceLog(5);
 
 		InsertSafePointAtPrologue();
 
 		var loops = LoopDetector.FindLoops(BasicBlocks);
+
+		AddSelfLoops(loops);
 
 		if (Trace != null)
 		{
@@ -54,15 +67,81 @@ public class SafePointStage : BaseMethodCompilerStage
 		Trace = null;
 	}
 
+	private bool IsExcluded()
+	{
+		var method = MethodCompiler.Method;
+
+		if (method == null)
+			return false;
+
+		return method.FindCustomAttribute(NoSafePointAttributeName) != null
+			|| method.DeclaringType?.FindCustomAttribute(NoSafePointAttributeName) != null;
+	}
+
 	#region Insertion
 
 	private void InsertSafePointAtPrologue()
 	{
-		BasicBlocks.PrologueBlock.ContextBeforeBranch.InsertAfter().SetInstruction(IR.SafePoint);
+		var context = BasicBlocks.PrologueBlock.ContextBeforeBranch.InsertAfter();
+
+		ZeroReferenceSlots(context);
+
+		context.AppendInstruction(IR.SafePoint);
+		Architecture.InsertGCPollInstruction(context, MethodCompiler?.StackFrame, GCPollPageAddress);
 
 		SafePointsInsertedCount.Increment();
 
 		Trace?.Log($"SafePoint inserted at prologue: {BasicBlocks.PrologueBlock}");
+	}
+
+	// Slots that are address-taken or hold value types are live from first access to method end, so they must never
+	// contain stale stack garbage when the collector scans them.
+	private void ZeroReferenceSlots(Context context)
+	{
+		var zero = Is32BitPlatform ? Operand.Constant32_0 : Operand.Constant64_0;
+		var seen = new HashSet<Operand>();
+
+		foreach (var block in BasicBlocks)
+		{
+			for (var node = block.AfterFirst; !node.IsBlockEndInstruction; node = node.Next)
+			{
+				if (node.IsEmptyOrNop)
+					continue;
+
+				for (var i = 0; i < node.OperandCount; i++)
+				{
+					var operand = node.GetOperand(i);
+
+					if (operand == null || !operand.IsOnStack || !operand.IsResolved || operand.IsParameter)
+						continue;
+
+					if (!seen.Add(operand))
+						continue;
+
+					foreach (var (offset, _) in GCReferenceMap.GetReferenceWords(operand, TypeLayout))
+					{
+						Architecture.InsertStoreInstruction(context, MethodCompiler?.StackFrame, Operand.CreateConstant32((int)operand.Offset + offset), zero);
+					}
+				}
+			}
+		}
+	}
+
+	// The loop detector uses strict dominance, so a block that branches to itself is not reported as a loop
+	private void AddSelfLoops(List<Loop> loops)
+	{
+		foreach (var block in BasicBlocks)
+		{
+			if (!block.PreviousBlocks.Contains(block))
+				continue;
+
+			var loop = loops.Find(l => l.Header == block);
+
+			if (loop == null)
+				loops.Add(new Loop(block, block));
+			else if (!loop.Backedges.Contains(block))
+				loop.AddBackEdge(block);
+		}
 	}
 
 	private void InsertSafePointsAtBackedges(List<Loop> loops)
@@ -78,6 +157,7 @@ public class SafePointStage : BaseMethodCompilerStage
 
 				var safePointBlock = CreateNewBlockContext(-1);
 				safePointBlock.AppendInstruction(IR.SafePoint);
+				Architecture.InsertGCPollInstruction(safePointBlock, MethodCompiler?.StackFrame, GCPollPageAddress);
 				Architecture.InsertJumpInstruction(safePointBlock, loop.Header);
 
 				BasicBlocks.ReplaceBranchTargets(backedge, loop.Header, safePointBlock.Block);

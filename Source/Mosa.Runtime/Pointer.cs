@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 
 namespace Mosa.Runtime;
 
+[NoSafePoint]
 public readonly struct Pointer
 {
 	private readonly unsafe void* value;

@@ -10,6 +10,7 @@ using Mosa.Runtime;
 
 namespace Mosa.Kernel.BareMetal;
 
+[NoSafePoint]
 public static class Scheduler
 {
 	#region Private Members

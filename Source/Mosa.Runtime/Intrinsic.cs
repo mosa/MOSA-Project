@@ -37,6 +37,9 @@ public static unsafe class Intrinsic
 	public static extern object GetObjectFromAddress(Pointer address);
 
 	[MethodImpl(MethodImplOptions.InternalCall)]
+	public static extern Pointer GetStaticRootTable();
+
+	[MethodImpl(MethodImplOptions.InternalCall)]
 	public static extern Pointer GetStringType();
 
 	[MethodImpl(MethodImplOptions.InternalCall)]

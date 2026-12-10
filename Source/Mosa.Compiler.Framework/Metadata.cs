@@ -31,6 +31,7 @@ public struct Metadata
 	public const string SafePointTable = "$SafePointTable$";
 	public const string GCStackData = "$GCStackData$";
 	public const string GCStackEntry = "$GCStackEntry$";
+	public const string StaticRootTable = "<$>StaticRootTable";
 
 	public const string MethodLookupTable = "<$>MethodLookupTable";
 	public const string MethodExceptionLookupTable = "<$>MethodExceptionLookupTable";

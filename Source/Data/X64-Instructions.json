@@ -4564,6 +4564,27 @@
 			]
 		},
 		{
+			"Name": "GCPoll",
+			"FamilyName": "X64",
+			"FlagsCleared": "CO",
+			"FlagsModified": "ZSP",
+			"FlagsSet": "",
+			"FlagsUnchanged": "",
+			"FlagsUndefined": "",
+			"FlagsUsed": "",
+			"MemoryRead": "true",
+			"OperandCount": 2,
+			"ResultCount": 0,
+			"UnspecifiedSideEffect": "true",
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[#register][constant]",
+					"Encoding": "[x64-rex32],opcode=0x85,mod=00,reg=reg3:o1,rm=100,scale=00,index=100,base=101,displacement=int32:o2,rex.r=reg4x:o1,rex.x=0,rex.b=0"
+				}
+			]
+		},
+		{
 			"Name": "Ucomisd",
 			"FamilyName": "X64",
 			"FlagsCleared": "",

@@ -6,6 +6,7 @@ using Mosa.Runtime.x86;
 
 namespace Mosa.Plug.Korlib.System.Threading.x86;
 
+[Mosa.Runtime.NoSafePoint]
 public static class InterlockedPlug
 {
 	[Plug("System.Threading.Interlocked::CompareExchange")]

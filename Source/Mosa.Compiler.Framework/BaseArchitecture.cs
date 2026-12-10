@@ -196,6 +196,15 @@ public abstract class BaseArchitecture
 	public abstract void InsertJumpInstruction(Context context, BasicBlock destination);
 
 	/// <summary>
+	/// Inserts the instruction that polls the GC page, which faults when a collection is requesting a safepoint stop.
+	/// The instruction must not modify any register. Returns false if the architecture has no poll instruction.
+	/// </summary>
+	/// <param name="context">The context.</param>
+	/// <param name="register">A physical register operand that may be used as a (read-only) source.</param>
+	/// <param name="address">The address of the GC poll page.</param>
+	public virtual bool InsertGCPollInstruction(Context context, Operand register, uint address) => false;
+
+	/// <summary>
 	/// Determines whether [is instruction move] [the specified instruction].
 	/// </summary>
 	/// <param name="instruction">The instruction.</param>

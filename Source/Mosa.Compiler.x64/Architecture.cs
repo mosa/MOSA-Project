@@ -285,6 +285,12 @@ public sealed class Architecture : BaseArchitecture
 		context.AppendInstruction(X64.Jmp, destination);
 	}
 
+	public override bool InsertGCPollInstruction(Context context, Operand register, uint address)
+	{
+		context.AppendInstruction(X64.GCPoll, null, register, Operand.CreateConstant32(address));
+		return true;
+	}
+
 	/// <summary>
 	/// Determines whether [is instruction move] [the specified instruction].
 	/// </summary>

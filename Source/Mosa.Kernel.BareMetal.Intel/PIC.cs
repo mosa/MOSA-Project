@@ -5,6 +5,7 @@ namespace Mosa.Kernel.BareMetal.Intel;
 /// <summary>
 /// Programmable Interrupt Controller (PIC)
 /// </summary>
+[Mosa.Runtime.NoSafePoint]
 public static class PIC
 {
 	#region PIC Constants

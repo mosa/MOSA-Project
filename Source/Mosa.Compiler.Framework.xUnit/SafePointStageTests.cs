@@ -45,8 +45,9 @@ public class SafePointStageTests
 		Assert.Contains(split, header.PreviousBlocks);
 		var safePoint = split.AfterFirst;
 		Assert.Same(IR.SafePoint, safePoint.Instruction);
-		Assert.Same(Mosa.Compiler.x64.X64.Jmp, safePoint.Next.Instruction);
-		Assert.Same(header, safePoint.Next.BranchTarget1);
+		Assert.Same(Mosa.Compiler.x64.X64.GCPoll, safePoint.Next.Instruction);
+		Assert.Same(Mosa.Compiler.x64.X64.Jmp, safePoint.Next.Next.Instruction);
+		Assert.Same(header, safePoint.Next.Next.BranchTarget1);
 
 		Assert.Same(exit, exitBranch.BranchTarget1);
 		Assert.Contains(exit, backedge.NextBlocks);
