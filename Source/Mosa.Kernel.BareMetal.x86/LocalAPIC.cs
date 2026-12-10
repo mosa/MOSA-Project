@@ -9,10 +9,19 @@ namespace Mosa.Kernel.BareMetal.x86;
 public static class LocalAPIC
 {
 	public const uint IA32_APIC_BASE_MSR = 0x1B;
-	public const uint IA32_APIC_BASE_MSR_BSP = 0x100; // Processor is a BSP
+	public const uint IA32_APIC_BASE_MSR_X2APIC = 1 << 10;
 	public const uint IA32_APIC_BASE_MSR_ENABLE = 0x800;
 
 	public const uint EOI = 0xB0;
+	public const uint ICR_LOW = 0x300;
+	public const uint ICR_HIGH = 0x310;
+	public const uint ICR_DELIVERY_PENDING = 1 << 12;
+	public const uint IPI_DELIVERY_MODE_INIT = 5 << 8;
+	public const uint IPI_DELIVERY_MODE_STARTUP = 6 << 8;
+	public const uint IPI_LEVEL_ASSERT = 1 << 14;
+	public const uint IPI_TRIGGER_LEVEL = 1 << 15;
+
+	private const uint IpiDeliveryWaitLimit = 100000;
 
 	public const uint CPUID_FEAT_EDX_APIC = 1 << 9;
 
@@ -22,27 +31,31 @@ public static class LocalAPIC
 
 	public static void Setup(Pointer ptr)
 	{
-		Pointer = ptr;
-
-		if (!MSR.HasMSR())
+		if (ptr.IsNull || !CheckAPIC() || !MSR.HasMSR())
 			return;
+
+		var apicBase = MSR.GetMSR(IA32_APIC_BASE_MSR);
+		if (((uint)apicBase & IA32_APIC_BASE_MSR_X2APIC) != 0)
+			return;
+
+		Pointer = ptr;
 
 		// Hardware enable the Local APIC if it wasn't enabled
 		SetAPICBase(GetAPICBase());
 
-		// Set the Spurious Interrupt Vector Register bit 8 to start receiving interrupts
-		WriteRegister(0xF0, ReadRegister(0xF0) | IA32_APIC_BASE_MSR_BSP);
+		// Enable the local APIC and select a valid spurious interrupt vector.
+		WriteRegister(0xF0, (ReadRegister(0xF0) & 0xFFFFFF00) | 0x1FF);
 
 		IsInitialized = true;
 	}
 
 	public static void SetAPICBase(Pointer apic)
 	{
-		uint edx = 0;
-		var eax = (uint)(((uint)apic & 0xfffff0000) | IA32_APIC_BASE_MSR_ENABLE);
+		var current = MSR.GetMSR(IA32_APIC_BASE_MSR);
+		var eax = (uint)current;
+		var edx = (uint)(current >> 32);
 
-		/*if (PAE)
-			edx = (apic >> 32) & 0x0f;*/
+		eax = (eax & 0xFFF) | ((uint)apic & 0xFFFFF000) | IA32_APIC_BASE_MSR_ENABLE;
 
 		MSR.SetMSR(IA32_APIC_BASE_MSR, eax, edx);
 	}
@@ -50,15 +63,33 @@ public static class LocalAPIC
 	public static Pointer GetAPICBase()
 	{
 		var msr = MSR.GetMSR(IA32_APIC_BASE_MSR);
+		return (Pointer)((uint)msr & 0xFFFFF000);
+	}
 
-		var eax = (uint)msr;
-		var edx = (uint)(msr >> 32);
+	public static byte GetLocalApicId() => (byte)(ReadRegister(0x20) >> 24);
 
-		/*if (PAE)
-			return (eax & 0xfffff000) | ((edx & 0x0f) << 32);
-		else
-			*/
-		return (Pointer)(eax & 0xfffff000);
+	public static bool TrySendIpi(byte destinationApicId, uint command)
+	{
+		if (!IsInitialized || !WaitForIpiDelivery())
+			return false;
+
+		WriteRegister(ICR_HIGH, (uint)destinationApicId << 24);
+		WriteRegister(ICR_LOW, command);
+
+		return WaitForIpiDelivery();
+	}
+
+	private static bool WaitForIpiDelivery()
+	{
+		for (var attempt = 0u; attempt < IpiDeliveryWaitLimit; attempt++)
+		{
+			if ((ReadRegister(ICR_LOW) & ICR_DELIVERY_PENDING) == 0)
+				return true;
+
+			Native.Pause();
+		}
+
+		return false;
 	}
 
 	public static bool CheckAPIC()

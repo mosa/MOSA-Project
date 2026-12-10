@@ -42,7 +42,7 @@ public static class PageFrameAllocator
 
 		AvailableMemory = BootMemoryMap.GetAvailableMemory();
 
-		TotalPages = (uint)(AvailableMemory.ToUInt64() / Page.Size);
+		TotalPages = (uint)((AvailableMemory.ToUInt64() + 0x100000) / Page.Size);
 		var bitMapCount = TotalPages / (Page.Size * 8);
 
 		for (var i = 0u; i < bitMapCount; i++)
@@ -133,8 +133,11 @@ public static class PageFrameAllocator
 
 	public static void Release(Pointer page, uint count)
 	{
-		SetPageBitMapEntry((uint)page.ToInt64() / Page.Size, count, true);
-		UsedPages--;
+		if (count == 0 || count > UsedPages)
+			Debug.Fatal();
+
+		SetPageBitMapEntry(ConvertToPageNumber(page), count, true);
+		UsedPages -= count;
 	}
 
 	public static Pointer Allocate()
@@ -165,7 +168,11 @@ public static class PageFrameAllocator
 
 			//Debug.WriteLine(" > @ ", at);
 
-			if (at % alignment != 0)
+			if (at > MaximumAvailablePage || count - 1 > MaximumAvailablePage - at)
+			{
+				restartAt = MaximumAvailablePage + 1;
+			}
+			else if (at % alignment != 0)
 			{
 				// not aligned
 				// todo - skip to next aligned address rather then just increment
@@ -174,10 +181,13 @@ public static class PageFrameAllocator
 			else if (CheckFreePage32(at, count, out restartAt))
 			{
 				// found space!
+				if (UsedPages > TotalPages || count > TotalPages - UsedPages)
+					Debug.Fatal();
+
 				SetPageBitMapEntry(at, count, true);
 
 				SearchNextStartPage = restartAt;
-				UsedPages++;
+				UsedPages += count;
 
 				Debug.WriteLine(" > Return: ", new Hex(at));
 
@@ -228,7 +238,7 @@ public static class PageFrameAllocator
 
 	public static uint ConvertToPageNumber(Pointer page)
 	{
-		return (uint)page.ToUInt64() % Page.Size;
+		return (uint)(page.ToUInt64() / Page.Size);
 	}
 
 	#endregion Public API
@@ -237,6 +247,12 @@ public static class PageFrameAllocator
 
 	private static void SetPageBitMapEntry(uint start, uint count, bool set)
 	{
+		if (count == 0)
+			return;
+
+		if (start >= TotalPages || count > TotalPages - start)
+			Debug.Fatal();
+
 		var at = start;
 
 		// TODO: Acquire lock
