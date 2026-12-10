@@ -417,6 +417,36 @@
 			]
 		},
 		{
+			"Name": "CmpXChgLoad64",
+			"FamilyName": "X86",
+			"FlagsCleared": "",
+			"FlagsModified": "Z",
+			"FlagsSet": "",
+			"FlagsUnchanged": "CSOP",
+			"FlagsUndefined": "",
+			"FlagsUsed": "",
+			"MemoryRead": "true",
+			"MemoryWrite": "true",
+			"UnspecifiedSideEffect": "true",
+			"OperandCount": 5,
+			"ResultCount": 2,
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[EBP][eax][edx][ebx][ecx]",
+					"Encoding": "[x86],instruction-prefix=0xF0,opcode=0x0F,opcode2=0xC7,mod=01,reg=001,rm=101,displacement=0x00"
+				},
+				{
+					"Condition": "[ESP][eax][edx][ebx][ecx]",
+					"Encoding": "[x86],instruction-prefix=0xF0,opcode=0x0F,opcode2=0xC7,mod=00,reg=001,rm=100,scale=00,index=100,base=100"
+				},
+				{
+					"Condition": "[register][eax][edx][ebx][ecx]",
+					"Encoding": "[x86],instruction-prefix=0xF0,opcode=0x0F,opcode2=0xC7,mod=00,reg=001,rm=reg3:o1"
+				}
+			]
+		},
+		{
 			"Name": "CmpXChgLoad32",
 			"FamilyName": "X86",
 			"FlagsCleared": "",
@@ -3505,7 +3535,7 @@
 				},
 				{
 					"Condition": "[ESP][constant][register]",
-					"Encoding": "[x86-common-load-esp+constant]"
+					"Encoding": "[x86],mod=10,reg=reg3:r,rm=100,scale=00,index=100,base=100,displacement=int32:o2"
 				},
 				{
 					"Condition": "[register][register][register]",
@@ -3585,7 +3615,7 @@
 				},
 				{
 					"Condition": "[ESP][constant][register]",
-					"Encoding": "[x86-common-load-esp+constant]"
+					"Encoding": "[x86],mod=10,reg=reg3:r,rm=100,scale=00,index=100,base=100,displacement=int32:o2"
 				},
 				{
 					"Condition": "[register][register][register]",

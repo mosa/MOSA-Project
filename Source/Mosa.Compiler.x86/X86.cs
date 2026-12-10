@@ -26,6 +26,7 @@ public static class X86
 	public static readonly BaseInstruction Cdq32 = new Cdq32();
 	public static readonly BaseInstruction Cli = new Cli();
 	public static readonly BaseInstruction Cmp32 = new Cmp32();
+	public static readonly BaseInstruction CmpXChgLoad64 = new CmpXChgLoad64();
 	public static readonly BaseInstruction CmpXChgLoad32 = new CmpXChgLoad32();
 	public static readonly BaseInstruction Comisd = new Comisd();
 	public static readonly BaseInstruction Comiss = new Comiss();

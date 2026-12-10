@@ -36,9 +36,7 @@ public static class InterlockedPlug
 	[Plug("System.Threading.Interlocked::CompareExchange")]
 	public static IntPtr CompareExchange(ref IntPtr location1, IntPtr value, IntPtr comparand)
 	{
-		var address = location1.ToInt64();
-
-		return new IntPtr(CompareExchange(ref address, value.ToInt64(), comparand.ToInt64()));
+		return Native.CmpXChgLoad64(ref location1, value, comparand);
 	}
 
 	[Plug("System.Threading.Interlocked::CompareExchange")]

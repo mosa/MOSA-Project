@@ -30,15 +30,12 @@ public static class InterlockedPlug
 	[Plug("System.Threading.Interlocked::CompareExchange")]
 	public static IntPtr CompareExchange(ref IntPtr location1, IntPtr value, IntPtr comparand)
 	{
-		var address = location1.ToInt32();
-
-		return new IntPtr(CompareExchange(ref address, value.ToInt32(), comparand.ToInt32()));
+		return Native.CmpXChgLoad32(ref location1, value, comparand);
 	}
 
 	[Plug("System.Threading.Interlocked::CompareExchange")]
 	internal static long CompareExchange(ref long location1, long value, long comparand)
 	{
-		int location = (int)location1;
-		return Native.CmpXChgLoad32(location, (int)value, (int)comparand);
+		return Native.CmpXChgLoad64(ref location1, value, comparand);
 	}
 }
