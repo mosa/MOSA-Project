@@ -88,6 +88,7 @@ internal static class AcpiProcessorDiscovery
 				return;
 			}
 
+			ProcessorTopology.Initialize(inventory);
 			var enabled = 0;
 			foreach (var processor in inventory.Processors)
 			{
@@ -96,17 +97,22 @@ internal static class AcpiProcessorDiscovery
 			}
 			ProcessorInformation.SetFirmwareCounts(inventory.Processors.Length, enabled);
 
-			Debug.WriteLine("ACPI: discovered processor entries: ", (ulong)inventory.Processors.Length);
-			foreach (var processor in inventory.Processors)
+			if (ProcessorTopology.HasBootstrapApicId)
+				Debug.WriteLine("ACPI: bootstrap processor APIC ID: ", (ulong)ProcessorTopology.BootstrapApicId);
+			else
+				Debug.WriteLine("ACPI: bootstrap processor APIC ID unavailable or not enabled in MADT");
+
+			Debug.WriteLine("ACPI: discovered processor entries: ", (ulong)ProcessorTopology.Count);
+			for (var index = 0; index < ProcessorTopology.Count; index++)
 			{
 				Debug.Write("ACPI: processor APIC ID: ");
-				Debug.Write((ulong)processor.ApicId);
+				Debug.Write((ulong)ProcessorTopology.GetApicId(index));
 				Debug.Write(" enabled: ");
-				Debug.Write(processor.Enabled ? 1UL : 0UL);
+				Debug.Write(ProcessorTopology.IsEnabled(index) ? 1UL : 0UL);
 				Debug.Write(" online-capable: ");
-				Debug.Write(processor.OnlineCapable ? 1UL : 0UL);
+				Debug.Write(ProcessorTopology.IsOnlineCapable(index) ? 1UL : 0UL);
 				Debug.Write(" x2APIC: ");
-				Debug.Write(processor.IsX2Apic ? 1UL : 0UL);
+				Debug.Write(ProcessorTopology.IsX2Apic(index) ? 1UL : 0UL);
 				Debug.WriteLine();
 			}
 			return;

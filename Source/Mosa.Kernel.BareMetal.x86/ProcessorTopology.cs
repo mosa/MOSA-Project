@@ -1,0 +1,98 @@
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
+
+using Mosa.DeviceDriver.ACPI;
+using Mosa.Runtime;
+
+namespace Mosa.Kernel.BareMetal.x86;
+
+/// <summary>
+/// Firmware processor entries retained outside the managed heap for early x86 startup.
+/// </summary>
+internal static class ProcessorTopology
+{
+	private const uint EntrySize = 8;
+	private static Pointer entries;
+
+	public static int Count { get; private set; }
+
+	public static ulong LocalApicAddress { get; private set; }
+
+	public static bool HasBootstrapApicId { get; private set; }
+
+	public static uint BootstrapApicId { get; private set; }
+
+	public static void Initialize(MADTProcessorInventory inventory)
+	{
+		Count = inventory.Processors.Length;
+		LocalApicAddress = inventory.LocalApicAddress;
+		entries = Count == 0 ? Pointer.Zero : InitialGCMemory.AllocateMemory((uint)Count * EntrySize);
+
+		for (var index = 0; index < Count; index++)
+		{
+			var processor = inventory.Processors[index];
+			var entry = entries + (uint)index * EntrySize;
+			entry.Store32(0, processor.ApicId);
+			entry.Store32(4, (processor.Enabled ? 1u : 0u) | (processor.OnlineCapable ? 2u : 0u) | (processor.IsX2Apic ? 4u : 0u));
+		}
+
+		HasBootstrapApicId = false;
+		if (TryGetBootstrapApicId(out var bootstrapId))
+		{
+			for (var index = 0; index < Count; index++)
+			{
+				if (IsEnabled(index) && GetApicId(index) == bootstrapId)
+				{
+					BootstrapApicId = bootstrapId;
+					HasBootstrapApicId = true;
+					break;
+				}
+			}
+		}
+	}
+
+	public static uint GetApicId(int index) => GetEntry(index).Load32();
+
+	public static bool IsX2Apic(int index) => (GetEntry(index).Load32(4) & 4) != 0;
+
+	public static bool IsEnabled(int index) => (GetEntry(index).Load32(4) & 1) != 0;
+
+	public static bool IsOnlineCapable(int index) => (GetEntry(index).Load32(4) & 2) != 0;
+
+	private static Pointer GetEntry(int index)
+	{
+		if (index < 0 || index >= Count)
+			Debug.Fatal();
+
+		return entries + (uint)index * EntrySize;
+	}
+
+	private static bool TryGetBootstrapApicId(out uint id)
+	{
+		id = 0;
+		if (!LocalAPIC.CheckAPIC() || !MSR.HasMSR())
+		{
+			Debug.WriteLine("ACPI: xAPIC or MSR support unavailable");
+			return false;
+		}
+
+		var apicBase = MSR.GetMSR(LocalAPIC.IA32_APIC_BASE_MSR);
+		Debug.WriteLine("ACPI: IA32_APIC_BASE: ", new Hex(apicBase));
+		if ((apicBase & LocalAPIC.IA32_APIC_BASE_MSR_ENABLE) == 0 ||
+			(apicBase & LocalAPIC.IA32_APIC_BASE_MSR_X2APIC) != 0 ||
+			(apicBase >> 32) != 0)
+		{
+			Debug.WriteLine("ACPI: enabled 32-bit xAPIC MMIO unavailable");
+			return false;
+		}
+
+		var address = apicBase & 0xFFFFF000UL;
+		if (address == 0 || address != LocalApicAddress)
+		{
+			Debug.WriteLine("ACPI: MADT local APIC address differs from IA32_APIC_BASE");
+			return false;
+		}
+
+		id = new Pointer(address).Load32(0x20) >> 24;
+		return true;
+	}
+}

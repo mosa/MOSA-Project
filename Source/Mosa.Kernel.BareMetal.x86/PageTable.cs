@@ -15,6 +15,10 @@ internal static class PageTable
 	public static Pointer PageTables;
 	public static GDT GDTTable;
 
+	private static Pointer localApicMapping;
+
+	public static bool IsLocalApicMappingVerified { get; private set; }
+
 	#region Constants
 
 	private static class Constant
@@ -67,8 +71,48 @@ internal static class PageTable
 		MapIdentityPages(PageDirectory, 1);
 
 		MapIdentityPages(Pointer.Zero, IdentityPages);
+		MapLocalApic();
 
 		Debug.WriteLine("x86.PageTable:Initialize() [Exit]");
+	}
+
+	private static void MapLocalApic()
+	{
+		const uint patFeature = 1u << 16;
+		const uint ia32Pat = 0x277;
+		const uint reservedVirtualStart = 0xF0000000;
+
+		localApicMapping = Pointer.Zero;
+		IsLocalApicMappingVerified = false;
+		if (!ProcessorTopology.HasBootstrapApicId)
+		{
+			Debug.WriteLine("x86.PageTable: local APIC mapping unavailable: BSP not identified");
+			return;
+		}
+
+		var address = (uint)ProcessorTopology.LocalApicAddress;
+		if (address < reservedVirtualStart || address / Page.Size < PageFrameAllocator.TotalPages)
+		{
+			Debug.WriteLine("x86.PageTable: local APIC address conflicts with virtual or tracked physical memory");
+			return;
+		}
+
+		var offset = address >> 10;
+		if (PageTables.Load32(offset) != 0)
+		{
+			Debug.WriteLine("x86.PageTable: local APIC virtual address already mapped");
+			return;
+		}
+
+		// PCD=1, PWT=1 selects PAT entry 3; it must describe uncacheable memory.
+		if ((Native.CpuIdEDX(1, 0) & patFeature) != 0 && ((MSR.GetMSR(ia32Pat) >> 24) & 0xFF) != 0)
+		{
+			Debug.WriteLine("x86.PageTable: local APIC mapping requires an uncacheable PAT entry");
+			return;
+		}
+
+		PageTables.Store32(offset, address | Constant.Present | Constant.ReadWrite | Constant.WriteThrough | Constant.CacheDisable);
+		localApicMapping = new Pointer(address);
 	}
 
 	private static void MapIdentityPages(Pointer start, uint pages)
@@ -97,6 +141,23 @@ internal static class PageTable
 
 		// Set CR0 register on processor - turns on virtual memory
 		Native.SetCR0(Native.GetCR0() | 0x80000000);
+
+		if (!localApicMapping.IsNull)
+		{
+			var id = localApicMapping.Load32(0x20) >> 24;
+			if (id == ProcessorTopology.BootstrapApicId)
+			{
+				IsLocalApicMappingVerified = true;
+				Debug.WriteLine("x86.PageTable: uncached BSP local APIC mapping verified, ID: ", (ulong)id);
+			}
+			else
+			{
+				PageTables.Store32(localApicMapping.ToUInt32() >> 10, 0);
+				Native.SetCR3(PageDirectory.ToUInt32());
+				localApicMapping = Pointer.Zero;
+				Debug.WriteLine("x86.PageTable: local APIC mapping ID mismatch");
+			}
+		}
 
 		Debug.WriteLine("x86.PageTable:Enable() [Exit]");
 	}
