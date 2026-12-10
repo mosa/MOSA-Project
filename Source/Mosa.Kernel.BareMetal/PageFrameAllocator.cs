@@ -77,12 +77,18 @@ public static class PageFrameAllocator
 			var start = Alignment.AlignUp(entry.StartAddress.ToInt64(), Page.Size);
 			var end = Alignment.AlignDown(entry.EndAddress.ToInt64(), Page.Size);
 
-			var pages = (uint)(end - start) / Page.Size;
-
-			if (pages <= 0)
+			if (end <= start)
 				continue;
 
-			var startPage = (uint)(start / Page.Size);
+			var startPage64 = (ulong)start / Page.Size;
+			if (startPage64 >= TotalPages)
+				continue;
+
+			var startPage = (uint)startPage64;
+			var pages = (uint)Math.Min((ulong)(end - start) / Page.Size, TotalPages - startPage);
+			if (pages == 0)
+				continue;
+
 			var endPage = startPage + pages - 1;
 
 			MinimumAvailablePage = Math.Min(MinimumAvailablePage, startPage);
@@ -104,28 +110,21 @@ public static class PageFrameAllocator
 			var start = Alignment.AlignDown(entry.StartAddress.ToInt64(), Page.Size);
 			var end = Alignment.AlignUp(entry.EndAddress.ToInt64(), Page.Size);
 
-			var pages = (uint)(end - start) / Page.Size;
-
-			if (pages <= 0)
+			if (end <= start)
 				continue;
 
-			var startPage = (uint)(start / Page.Size);
-			var endPage = startPage + pages - 1;
+			var startPage64 = (ulong)start / Page.Size;
+			if (startPage64 >= TotalPages)
+				continue;
 
+			var startPage = (uint)startPage64;
+			var pages = (uint)Math.Min((ulong)(end - start) / Page.Size, TotalPages - startPage);
+			if (pages == 0)
+				continue;
+
+			var endPage = startPage + pages - 1;
 			MinimumReservedPage = Math.Min(MinimumReservedPage, startPage);
 			MaximumReservedPage = Math.Max(MaximumReservedPage, endPage);
-
-			if (MinimumAvailablePage >= startPage && MinimumAvailablePage <= endPage)
-				MinimumAvailablePage = endPage + 1;
-
-			if (MaximumAvailablePage >= startPage && MaximumAvailablePage <= endPage)
-				MaximumAvailablePage = startPage - 1;
-
-			if (startPage >= TotalPages)
-				continue;
-
-			if (endPage > TotalPages)
-				pages = TotalPages - startPage;
 
 			Debug.WriteLine(" > reserved: ", startPage, " - ", endPage);
 
@@ -139,10 +138,20 @@ public static class PageFrameAllocator
 
 	public static void Release(Pointer page, uint count)
 	{
-		if (count == 0 || count > UsedPages)
+		if (count == 0 || count > UsedPages || page.ToUInt64() % Page.Size != 0)
 			Debug.Fatal();
 
-		SetPageBitMapEntry(ConvertToPageNumber(page), count, true);
+		var start = ConvertToPageNumber(page);
+		if (start >= TotalPages || count > TotalPages - start)
+			Debug.Fatal();
+
+		for (var index = start; index < start + count; index++)
+		{
+			if (!IsPageAllocated(index))
+				Debug.Fatal();
+		}
+
+		SetPageBitMapEntry(start, count, true);
 		UsedPages -= count;
 	}
 
@@ -190,7 +199,7 @@ public static class PageFrameAllocator
 				if (UsedPages > TotalPages || count > TotalPages - UsedPages)
 					Debug.Fatal();
 
-				SetPageBitMapEntry(at, count, true);
+				SetPageBitMapEntry(at, count, false);
 
 				SearchNextStartPage = restartAt;
 				UsedPages += count;
@@ -271,7 +280,7 @@ public static class PageFrameAllocator
 
 			var bitmap = BitMapIndexTable.GetBitMapEntry(index);
 
-			if (at % 64 == 0 && count >= 64 && bitoffset < (4096 - 64))
+			if (at % 64 == 0 && count >= 64 && bitoffset <= (32768 - 64))
 			{
 				// 64 bit update
 				bitmap.Store64(offset, set ? ulong.MaxValue : 0);
@@ -279,7 +288,7 @@ public static class PageFrameAllocator
 				at += 64;
 				count -= 64;
 			}
-			else if (at % 32 == 0 && count >= 32 && bitoffset < (4096 - 32))
+			else if (at % 32 == 0 && count >= 32 && bitoffset <= (32768 - 32))
 			{
 				// 32 bit update
 				bitmap.Store32(offset, set ? uint.MaxValue : 0);
@@ -287,7 +296,7 @@ public static class PageFrameAllocator
 				at += 32;
 				count -= 32;
 			}
-			else if (at % 8 == 0 && count >= 8 && bitoffset < (4096 - 8))
+			else if (at % 8 == 0 && count >= 8 && bitoffset <= (32768 - 8))
 			{
 				// 8 bit update
 				bitmap.Store8(offset, set ? byte.MaxValue : (byte)0);
@@ -311,6 +320,15 @@ public static class PageFrameAllocator
 				count -= 1;
 			}
 		}
+	}
+
+	private static bool IsPageAllocated(uint page)
+	{
+		var index = page >> 15;
+		var bitoffset = page & 0x7FFF;
+		var bitmap = BitMapIndexTable.GetBitMapEntry(index);
+		var value = bitmap.Load8(bitoffset >> 3);
+		return (value & (1 << (int)(page & 0b111))) == 0;
 	}
 
 	private static bool CheckFreePage32(uint at, uint count, out uint next)
@@ -363,7 +381,11 @@ public static class PageFrameAllocator
 
 		// Reserve Boot Page Allocator
 		var region = Platform.GetBootReservedRegion();
-		SetPageBitMapEntry((uint)(region.Address.ToInt64() / Page.Size), ((uint)region.Size / Page.Size) + 1, false);
+		var startPage = (uint)(region.Address.ToUInt64() / Page.Size);
+		var pageCount = (uint)(region.Size / Page.Size);
+		if (startPage >= TotalPages || pageCount > TotalPages - startPage)
+			Debug.Fatal();
+		SetPageBitMapEntry(startPage, pageCount, false);
 
 		// Reserve first 24MB (wide enough to cover initial stack and kernel)
 		SetPageBitMapEntry(0, 24 * 1024 * 1024 / Page.Size, false);

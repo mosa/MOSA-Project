@@ -21,12 +21,24 @@ public static class BootPageAllocator
 		Debug.WriteLine("BootPageAllocator:Setup()");
 
 		var region = Platform.GetBootReservedRegion();
+		var start = region.Address.ToUInt64();
+
+		if (start % Page.Size != 0 || region.Size == 0 || region.Size % Page.Size != 0 || region.Size / Page.Size > uint.MaxValue)
+			Debug.Fatal();
+
+		var architecture = Platform.GetPlatformArchitecture();
+		var isX86Family = architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.X86 || architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.X64;
+		if ((isX86Family && !Multiboot.V2.IsAvailable) ||
+			(Multiboot.V2.IsAvailable && !Multiboot.V2.IsRangeAvailableToKernel(region.Address, region.Size)))
+			Debug.Fatal();
 
 		BootReserveStartPage = region.Address;
-		BootReserveSize = (uint)region.Size / Page.Size;
+		BootReserveSize = (uint)(region.Size / Page.Size);
 
 		UsedPages = 0;
 
+		Debug.WriteLine("Boot page arena starts at: ", new Hex(region.Address));
+		Debug.WriteLine("Boot page arena pages: ", BootReserveSize);
 		Debug.WriteLine("BootPageAllocator:Setup()");
 	}
 
@@ -37,17 +49,20 @@ public static class BootPageAllocator
 
 	public static Pointer AllocatePages(uint pages = 1)
 	{
-		// TODO: Acquire lock
+		if (pages == 0)
+			return Pointer.Zero;
+
+		if (UsedPages > BootReserveSize || pages > BootReserveSize - UsedPages)
+			Debug.Fatal();
 
 		var result = BootReserveStartPage + UsedPages * Page.Size;
-
 		UsedPages += pages;
 
-		Page.ClearPage(result);
+		for (var index = 0u; index < pages; index++)
+			Page.ClearPage(result + index * Page.Size);
 
-		Debug.WriteLine(" > Boot Page Allocated @ ", new Hex(result));
-
-		// TODO: Release lock
+		Debug.WriteLine(" > Boot Pages Allocated @ ", new Hex(result));
+		Debug.WriteLine(" > Page count: ", pages);
 
 		return result;
 	}

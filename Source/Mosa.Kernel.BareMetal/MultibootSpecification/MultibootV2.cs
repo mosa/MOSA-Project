@@ -60,6 +60,109 @@ public struct MultibootV2
 		Pointer = entry;
 	}
 
+	public readonly bool IsRangeAvailableToKernel(Pointer address, ulong size)
+	{
+		if (Pointer.IsNull || size == 0)
+			return false;
+
+		var start = address.ToUInt64();
+		if (size > ulong.MaxValue - start)
+			return false;
+		var end = start + size;
+
+		var totalSize = Pointer.Load32();
+		var informationStart = Pointer.ToUInt64();
+		if (totalSize < 16 || totalSize > 0x100000 || totalSize > ulong.MaxValue - informationStart)
+			return false;
+		if (RangesOverlap(start, end, informationStart, informationStart + totalSize))
+			return false;
+
+		if (!TryGetTag(6, out var map, out var mapSize) || mapSize < 8)
+			return false;
+
+		var entrySize = map.Load32();
+		if (entrySize < 24 || map.Load32(4) != 0 || (mapSize - 8) % entrySize != 0)
+			return false;
+
+		var foundAvailableRange = false;
+		for (var offset = 8u; offset < mapSize; offset += entrySize)
+		{
+			var entry = map + offset;
+			var entryStart = entry.Load64();
+			var entrySizeInBytes = entry.Load64(8);
+			if (entry.Load32(16) != 1 || start < entryStart || start - entryStart > entrySizeInBytes)
+				continue;
+
+			if (size <= entrySizeInBytes - (start - entryStart))
+			{
+				foundAvailableRange = true;
+				break;
+			}
+		}
+
+		return foundAvailableRange && !OverlapsBootModule(start, end) && !OverlapsFramebuffer(start, end);
+	}
+
+	private readonly bool OverlapsBootModule(ulong start, ulong end)
+	{
+		var totalSize = Pointer.Load32();
+		var offset = 8u;
+		var foundEndTag = false;
+		while (offset <= totalSize - 8)
+		{
+			var tag = Pointer + offset;
+			var type = tag.Load32();
+			var size = tag.Load32(4);
+			if (size < 8 || size > totalSize - offset)
+				return true;
+
+			if (type == 3)
+			{
+				if (size < 16)
+					return true;
+				var moduleStart = tag.Load32(8);
+				var moduleEnd = tag.Load32(12);
+				if (moduleEnd < moduleStart || RangesOverlap(start, end, moduleStart, moduleEnd))
+					return true;
+			}
+
+			if (type == 8 && size < 32)
+				return true;
+
+			if (type == 0)
+			{
+				if (size != 8)
+					return true;
+				foundEndTag = true;
+				break;
+			}
+			var alignedSize = (size + 7) & ~7u;
+			if (alignedSize > totalSize - offset)
+				return true;
+			offset += alignedSize;
+		}
+
+		return !foundEndTag;
+	}
+
+	private readonly bool OverlapsFramebuffer(ulong start, ulong end)
+	{
+		if (!TryGetTag(8, out var framebuffer, out var size) || size < 20)
+			return false;
+
+		var framebufferStart = framebuffer.Load64();
+		var framebufferSize = (ulong)framebuffer.Load32(8) * framebuffer.Load32(16);
+		if (framebufferSize > ulong.MaxValue - framebufferStart)
+			return true;
+
+		return RangesOverlap(start, end, framebufferStart, framebufferStart + framebufferSize);
+	}
+
+	private static bool RangesOverlap(ulong firstStart, ulong firstEnd, ulong secondStart, ulong secondEnd)
+	{
+		return firstStart < secondEnd && secondStart < firstEnd;
+	}
+
 	public readonly bool TryGetTag(uint type, out Pointer data, out uint dataSize)
 	{
 		data = Pointer.Zero;
