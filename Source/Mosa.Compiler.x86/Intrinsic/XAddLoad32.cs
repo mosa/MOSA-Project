@@ -19,7 +19,6 @@ internal static partial class IntrinsicMethods
 		var v1 = transform.VirtualRegisters.Allocate32();
 
 		context.SetInstruction(X86.Mov32, v1, value);
-		context.AppendInstruction(X86.Lock);
 		context.AppendInstruction(X86.XAddLoad32, v1, location, Operand.Constant32_0, v1);
 		context.AppendInstruction(X86.Mov32, result, v1);
 	}

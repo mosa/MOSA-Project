@@ -249,6 +249,11 @@ If the interrupted context had interrupts enabled (EFLAGS.IF = 1) the thread par
 the context must not be considered stopped. Code on the fault path, the platform plugs and the collector itself must be
 ``[NoSafePoint]``. Methods that must not allocate managed memory can be marked ``[NoManagedAllocation]`` (marker only).
 
+The scheduler exposes its thread slots and their lifecycle statuses for inspection. A parked thread retains the original x86
+poll-fault frame separately from the scheduler's nested interrupt frame; the poll context is valid only while the stop is active
+and the thread is parked. The request owner is identified as the coordinator and only that thread can release the stop.
+These observations are not an atomic snapshot, and identifying the coordinator does not capture its mutator roots.
+
 The parked-thread count is not an all-mutator barrier: the coordinator, sleeping threads, interrupt-disabled regions and scheduler
 transitions have not yet been accounted for. Page-table changes invalidate only the local CPU's translation, and repeated-stop
 races still require scheduler integration. These mechanisms must not be used to authorize collection until those gaps are closed.

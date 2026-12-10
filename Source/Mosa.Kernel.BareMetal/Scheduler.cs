@@ -37,11 +37,31 @@ public static class Scheduler
 
 	public static uint ClockTicks => (uint)clockTicks;
 
+	/// <summary>
+	/// Number of scheduler slots available to inspect with <see cref="TryGetThread"/>.
+	/// </summary>
+	public static uint ThreadSlotCount => MaxThreads;
+
 	internal static bool HasCurrentThread => Enabled && CurrentThread != null;
 
 	#endregion Public Members
 
 	#region Public API
+
+	/// <summary>
+	/// Gets an existing thread slot. Its status and GC fields are transient observations, not a stop-the-world snapshot.
+	/// </summary>
+	public static bool TryGetThread(uint index, out Thread thread)
+	{
+		if (Threads == null || index >= MaxThreads)
+		{
+			thread = null;
+			return false;
+		}
+
+		thread = Threads[index];
+		return thread != null;
+	}
 
 	public static void Start()
 	{

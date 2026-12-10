@@ -420,19 +420,29 @@
 			"Name": "CmpXChgLoad32",
 			"FamilyName": "X86",
 			"FlagsCleared": "",
-			"FlagsModified": "",
+			"FlagsModified": "ZCSOP",
 			"FlagsSet": "",
 			"FlagsUnchanged": "",
-			"FlagsUndefined": "ZCSOP",
+			"FlagsUndefined": "",
 			"FlagsUsed": "",
 			"MemoryRead": "true",
+			"MemoryWrite": "true",
+			"UnspecifiedSideEffect": "true",
 			"OperandCount": 4,
 			"ResultCount": 1,
 			"ThreeTwoAddressConversion": "false",
 			"OpcodeEncoding": [
 				{
+					"Condition": "[eax][EBP][zero][register]",
+					"Encoding": "[x86],opcode=0xF0,opcode2=0x0F,opcode3=0xB1,mod=01,reg=reg3:o4,rm=101,displacement=0x00"
+				},
+				{
+					"Condition": "[eax][ESP][zero][register]",
+					"Encoding": "[x86],opcode=0xF0,opcode2=0x0F,opcode3=0xB1,mod=00,reg=reg3:o4,rm=100,scale=00,index=100,base=100"
+				},
+				{
 					"Condition": "[eax][register][zero][register]",
-					"Encoding": "[x86],opcode=0x0F,opcode2=0xB1,mod=00,reg=reg3:o4,rm=reg3:o2"
+					"Encoding": "[x86],opcode=0xF0,opcode2=0x0F,opcode3=0xB1,mod=00,reg=reg3:o4,rm=reg3:o2"
 				}
 			]
 		},
@@ -3474,10 +3484,12 @@
 			"FlagsUndefined": "",
 			"FlagsUsed": "",
 			"MemoryRead": "true",
+			"MemoryWrite": "true",
+			"UnspecifiedSideEffect": "true",
 			"OperandCount": 3,
 			"ResultCount": 1,
 			"ThreeTwoAddressConversion": "false",
-			"OpcodeEncodingAppend": "operand-prefix=0x0F,opcode=0xC1",
+			"OpcodeEncodingAppend": "operand-prefix=0xF0,opcode=0x0F,opcode2=0xC1",
 			"OpcodeEncoding": [
 				{
 					"Condition": "[EBP][zero][register]",
@@ -3552,6 +3564,8 @@
 			"FlagsUndefined": "",
 			"FlagsUsed": "",
 			"MemoryRead": "true",
+			"MemoryWrite": "true",
+			"UnspecifiedSideEffect": "true",
 			"OperandCount": 3,
 			"ResultCount": 1,
 			"ThreeTwoAddressConversion": "false",

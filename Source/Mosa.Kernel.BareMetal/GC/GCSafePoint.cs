@@ -25,6 +25,7 @@ public static class GCSafePoint
 
 	private static int state;
 	private static int parkedCount;
+	private static Thread coordinator;
 
 	/// <summary>
 	/// True while a collector has requested that all threads stop at their next safepoint.
@@ -35,6 +36,11 @@ public static class GCSafePoint
 	/// The number of threads currently parked at a safepoint.
 	/// </summary>
 	public static int ParkedCount => Interlocked.CompareExchange(ref parkedCount, 0, 0);
+
+	/// <summary>
+	/// Identifies the current coordinator. Its own mutator context is not captured by this protocol.
+	/// </summary>
+	public static bool IsCoordinator(Thread thread) => thread != null && thread == coordinator;
 
 	/// <summary>
 	/// Determines whether a faulting address belongs to the GC poll page.
@@ -50,8 +56,11 @@ public static class GCSafePoint
 		if (!Scheduler.HasCurrentThread || ParkedCount != 0 || Interlocked.CompareExchange(ref state, Protecting, Idle) != Idle)
 			return false;
 
+		coordinator = Scheduler.GetCurrentThread();
+
 		if (!GCPollPage.Unmap())
 		{
+			coordinator = null;
 			Interlocked.CompareExchange(ref state, Idle, Protecting);
 			return false;
 		}
@@ -61,11 +70,13 @@ public static class GCSafePoint
 	}
 
 	/// <summary>
-	/// Restores the poll page before releasing parked threads. Returns false if restoration fails.
+	/// Restores the poll page before releasing parked threads. Only the coordinator can release a stop.
+	/// Returns false when no owned stop is active or restoration fails.
 	/// </summary>
 	public static bool Release()
 	{
-		if (Interlocked.CompareExchange(ref state, Restoring, Stopping) != Stopping)
+		if (Scheduler.GetCurrentThread() != coordinator || coordinator == null
+			|| Interlocked.CompareExchange(ref state, Restoring, Stopping) != Stopping)
 			return false;
 
 		if (!GCPollPage.Map())
@@ -74,6 +85,7 @@ public static class GCSafePoint
 			return false;
 		}
 
+		coordinator = null;
 		Interlocked.CompareExchange(ref state, Idle, Restoring);
 		return true;
 	}
@@ -92,14 +104,23 @@ public static class GCSafePoint
 	}
 
 	/// <summary>
-	/// Called from the page-fault handler when a thread faults on the poll page.
-	/// Interrupts are enabled while waiting so the scheduler can run other threads, including the collector.
+	/// Called with interrupts disabled from the page-fault handler. The original fault frame remains on the
+	/// thread's stack while nested scheduler interrupts use <see cref="Thread.StackStatePointer"/>.
+	/// Returns false when the thread or frame cannot be accounted for.
 	/// </summary>
-	public static void Park()
+	public static bool Park(Pointer faultContext, uint frameSize)
 	{
 		if (!IsStopRequested)
-			return; // the world was already released; the poll instruction is simply retried
+			return true;
 
+		var thread = Scheduler.GetCurrentThread();
+		if (thread == null || frameSize == 0 || faultContext.IsNull || faultContext < thread.StackBottom
+			|| faultContext >= thread.StackTop || faultContext + frameSize < faultContext
+			|| faultContext + frameSize > thread.StackTop || thread.IsGCParked)
+			return false;
+
+		thread.GCPollContext = faultContext;
+		Interlocked.CompareExchange(ref thread.GCParked, 1, 0);
 		Interlocked.Increment(ref parkedCount);
 
 		while (IsStopRequested)
@@ -108,6 +129,9 @@ public static class GCSafePoint
 			Platform.Scheduler.Yield();
 		}
 
+		Interlocked.CompareExchange(ref thread.GCParked, 0, 1);
+		thread.GCPollContext = Pointer.Zero;
 		Interlocked.Decrement(ref parkedCount);
+		return true;
 	}
 }

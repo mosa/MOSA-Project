@@ -2233,7 +2233,10 @@ public static class IDT
 				{
 					// Interrupt-disabled contexts cannot park; they must not be treated as stopped.
 					if ((stack.EFLAGS & 0x200) != 0)
-						GC.GCSafePoint.Park();
+					{
+						if (!GC.GCSafePoint.Park(stackStatePointer, 0x34))
+							Error(stack, "Invalid GC poll context");
+					}
 					else
 						stack.Pointer.Store32(0x28, stack.EIP + 6);
 
