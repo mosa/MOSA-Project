@@ -25,9 +25,9 @@ public static class LocalAPIC
 
 	public const uint CPUID_FEAT_EDX_APIC = 1 << 9;
 
-	public static Pointer Pointer;
+	public static Pointer Pointer { get; private set; }
 
-	public static bool IsInitialized;
+	public static bool IsInitialized { get; private set; }
 
 	internal static void InspectBootstrap()
 	{
@@ -44,24 +44,39 @@ public static class LocalAPIC
 		Debug.WriteLine("x86.LocalAPIC: inspection only; firmware routing unchanged");
 	}
 
+	// BSP only, with interrupts disabled; this does not validate firmware interrupt routing.
 	public static void Setup(Pointer ptr)
 	{
-		if (ptr.IsNull || !CheckAPIC() || !MSR.HasMSR())
+		IsInitialized = false;
+		Pointer = Pointer.Zero;
+
+		if (!PageTable.TryGetVerifiedLocalApicMapping(out var mapping) || ptr != mapping || !CheckAPIC() || !MSR.HasMSR())
+		{
+			Debug.WriteLine("x86.LocalAPIC: verified BSP mapping or APIC support unavailable");
 			return;
+		}
 
 		var apicBase = MSR.GetMSR(IA32_APIC_BASE_MSR);
-		if (((uint)apicBase & IA32_APIC_BASE_MSR_X2APIC) != 0)
+		const uint bsp = 1u << 8;
+		const ulong addressMask = 0xFFFFF000UL;
+		if ((apicBase & (IA32_APIC_BASE_MSR_ENABLE | IA32_APIC_BASE_MSR_X2APIC | bsp)) != (IA32_APIC_BASE_MSR_ENABLE | bsp) ||
+			(apicBase >> 32) != 0 || (apicBase & addressMask) != mapping.ToUInt32() ||
+			(mapping.Load32(0x20) >> 24) != ProcessorTopology.BootstrapApicId)
+		{
+			Debug.WriteLine("x86.LocalAPIC: BSP APIC mode, base or ID changed");
 			return;
+		}
 
-		Pointer = ptr;
+		var spurious = mapping.Load32(0xF0);
+		if ((spurious & 0x1FF) != (0x100 | SpuriousVector))
+		{
+			Debug.WriteLine("x86.LocalAPIC: firmware spurious vector or software enable is incompatible");
+			return;
+		}
 
-		// Hardware enable the Local APIC if it wasn't enabled
-		SetAPICBase(GetAPICBase());
-
-		// Enable the local APIC and select a valid spurious interrupt vector.
-		WriteRegister(0xF0, (ReadRegister(0xF0) & 0xFFFFFF00) | 0x1FF);
-
+		Pointer = mapping;
 		IsInitialized = true;
+		Debug.WriteLine("x86.LocalAPIC: attached to existing BSP configuration; firmware routing unchanged");
 	}
 
 	public static void SetAPICBase(Pointer apic)
