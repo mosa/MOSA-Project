@@ -47,7 +47,7 @@ internal class LabelPatch
 	public long Patch(Stream stream, int labelPosition)
 	{
 		// Compute relative branch offset
-		var relOffset = labelPosition - Position;
+		var relOffset = (long)labelPosition - Position;
 
 		switch (Type)
 		{
@@ -57,7 +57,14 @@ internal class LabelPatch
 			case LabelPatchType.Patch_32Bits: PatchValue(stream, Position, relOffset, 32, -4, 0); break;
 			case LabelPatchType.Patch_64Bits: PatchValue(stream, Position, relOffset, 64, -8, 0); break;
 			case LabelPatchType.Patch_24Bits_4x: PatchValue(stream, Position, relOffset, 24, -8, 4); break;
-			case LabelPatchType.Patch_26Bits_4x: PatchValue(stream, Position, relOffset, 26, -8, 4); break;
+			case LabelPatchType.Patch_26Bits_4x:
+				if ((relOffset & 3) != 0 || relOffset < -(1L << 27) || relOffset >= (1L << 27))
+					throw new ArgumentOutOfRangeException(nameof(labelPosition), "AArch64 branch displacement must be aligned and fit in a signed 26-bit word offset.");
+				stream.Position = Position;
+				var instruction = stream.Read32();
+				stream.Position = Position;
+				stream.Write32((instruction & unchecked((int)0xFC000000)) | ((int)(relOffset >> 2) & 0x03FFFFFF));
+				break;
 		}
 
 		return relOffset;

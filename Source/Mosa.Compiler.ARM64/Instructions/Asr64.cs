@@ -22,7 +22,7 @@ public sealed class Asr64 : ARM64Instruction
 		System.Diagnostics.Debug.Assert(node.OperandCount == 2);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
-		if (node.Operand1.IsPhysicalRegister && node.Operand2)
+		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsResolvedConstant && node.Operand2.ConstantUnsigned64 <= 63)
 		{
 			opcodeEncoder.Append1Bit(0b1);
 			opcodeEncoder.Append2Bits(0b00);

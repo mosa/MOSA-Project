@@ -476,7 +476,7 @@ public sealed class OpcodeEncoder
 	public void EmitRelative26x4(int label)
 	{
 		var offset = Emitter.EmitRelative(label, Position, BitPosition, LabelPatchType.Patch_26Bits_4x);
-		AppendInteger24((uint)offset);
+		AppendBits((uint)offset, 26);
 	}
 
 	public void EmitRelative32(int label)
