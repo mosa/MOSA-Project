@@ -17,8 +17,6 @@ internal static class PageTable
 
 	private static Pointer localApicMapping;
 
-	public static bool IsLocalApicMappingVerified { get; private set; }
-
 	#region Constants
 
 	private static class Constant
@@ -83,7 +81,6 @@ internal static class PageTable
 		const uint reservedVirtualStart = 0xF0000000;
 
 		localApicMapping = Pointer.Zero;
-		IsLocalApicMappingVerified = false;
 		if (!ProcessorTopology.HasBootstrapApicId)
 		{
 			Debug.WriteLine("x86.PageTable: local APIC mapping unavailable: BSP not identified");
@@ -147,7 +144,6 @@ internal static class PageTable
 			var id = localApicMapping.Load32(0x20) >> 24;
 			if (id == ProcessorTopology.BootstrapApicId)
 			{
-				IsLocalApicMappingVerified = true;
 				Debug.WriteLine("x86.PageTable: uncached BSP local APIC mapping verified, ID: ", (ulong)id);
 			}
 			else
@@ -164,7 +160,24 @@ internal static class PageTable
 
 	public static void MapVirtualAddressToPhysical(Pointer virtualAddress, Pointer physicalAddress, bool present = true)
 	{
-		PageTables.Store32((virtualAddress.ToUInt32() & 0xFFFFF000u) >> 10, (physicalAddress.ToUInt32() & 0xFFFFF000u) | (present ? Constant.Present : 0x0u) | Constant.ReadWrite | Constant.UserSupervisor);
+		const uint addressMask = 0xFFFFF000u;
+		var virtualPage = virtualAddress.ToUInt32() & addressMask;
+		var physicalPage = physicalAddress.ToUInt32() & addressMask;
+
+		if (!localApicMapping.IsNull)
+		{
+			var apicPage = localApicMapping.ToUInt32();
+			if (virtualPage == apicPage && physicalPage == apicPage && present)
+				return;
+
+			if (virtualPage == apicPage || (present && physicalPage == apicPage))
+			{
+				Debug.WriteLine("x86.PageTable: refusing conflicting local APIC mapping");
+				Debug.Fatal();
+			}
+		}
+
+		PageTables.Store32(virtualPage >> 10, physicalPage | (present ? Constant.Present : 0x0u) | Constant.ReadWrite | Constant.UserSupervisor);
 	}
 
 	public static bool SetGCPollPagePresent(bool present)
