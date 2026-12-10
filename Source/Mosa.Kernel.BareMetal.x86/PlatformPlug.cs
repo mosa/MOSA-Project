@@ -43,6 +43,8 @@ public static class PlatformPlug
 			SerialController.Setup(SerialController.COM1);
 		}
 
+		AcpiProcessorDiscovery.Discover();
+
 		Debug.WriteLine("x86.PlatformPlug:Initialize() [Exit]");
 	}
 

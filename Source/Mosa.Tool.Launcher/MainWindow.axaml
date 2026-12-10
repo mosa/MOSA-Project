@@ -81,7 +81,7 @@
 							<Label Margin="0,120, 0, 0">Memory:</Label>
 							<NumericUpDown FontSize="12" Name="MemVal" ParsingNumberStyle="None" Margin="105, 120, 0, 0" Width="195" BorderBrush="LightGray" HorizontalContentAlignment="Center" VerticalAlignment="Top" HorizontalAlignment="Left" Minimum="128" Value="128"></NumericUpDown>
 							<Label Margin="0,160, 0, 0">Cores:</Label>
-							<NumericUpDown FontSize="12" Name="CpuVal" ParsingNumberStyle="None" Margin="105, 160, 0, 0" Width="195" BorderBrush="LightGray" HorizontalContentAlignment="Center" VerticalAlignment="Top" HorizontalAlignment="Left" Minimum="1" Value="1" Maximum="4"></NumericUpDown>
+							<NumericUpDown FontSize="12" Name="CpuVal" ParsingNumberStyle="None" Margin="105, 160, 0, 0" Width="195" BorderBrush="LightGray" HorizontalContentAlignment="Center" VerticalAlignment="Top" HorizontalAlignment="Left" Minimum="1" Value="2" Maximum="4"></NumericUpDown>
 						</Grid>
 					</Border>
 

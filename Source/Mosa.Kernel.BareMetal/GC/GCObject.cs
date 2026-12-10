@@ -112,7 +112,11 @@ public static class GCObject
 	private static uint GetArrayLength(Pointer obj)
 	{
 		// Length is stored as a native-sized integer at the start of the payload (little endian)
-		return obj.Load32(0);
+		var length = obj.LoadPointer(0).ToUInt64();
+		if (length > uint.MaxValue)
+			Internal.ThrowOverflowException();
+
+		return (uint)length;
 	}
 
 	/// <summary>

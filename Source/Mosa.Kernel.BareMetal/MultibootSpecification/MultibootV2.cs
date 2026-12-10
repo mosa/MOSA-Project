@@ -60,6 +60,40 @@ public struct MultibootV2
 		Pointer = entry;
 	}
 
+	public readonly bool TryGetTag(uint type, out Pointer data, out uint dataSize)
+	{
+		data = Pointer.Zero;
+		dataSize = 0;
+		if (Pointer.IsNull)
+			return false;
+
+		var totalSize = Pointer.Load32();
+		var start = Pointer.ToUInt64();
+		var limit = Pointer.Size == 4 ? 0x100000000UL : ulong.MaxValue;
+		if (totalSize < 16 || totalSize > 0x100000 || start > limit || totalSize > limit - start)
+			return false;
+
+		for (var offset = 8u; offset <= totalSize - 8;)
+		{
+			var entry = Pointer + offset;
+			var entryType = entry.Load32();
+			var size = entry.Load32(4);
+			if (size < 8 || size > totalSize - offset)
+				return false;
+			if (entryType == type)
+			{
+				data = entry + 8;
+				dataSize = size - 8;
+				return true;
+			}
+			if (entryType == 0 || size > totalSize - offset - 7)
+				return false;
+			offset += (size + 7) & ~7u;
+		}
+
+		return false;
+	}
+
 	private readonly Pointer GetStructurePointer(int type)
 	{
 		for (var at = Pointer + 8; ;)
