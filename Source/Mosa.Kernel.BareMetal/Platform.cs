@@ -19,6 +19,9 @@ public static class Platform
 
 	public static AddressRange GetInitialGCMemoryPool() => new(0, 0);
 
+	public static void ReserveTrampolinePage()
+	{ }
+
 	public static PlatformArchitecture GetPlatformArchitecture() => PlatformArchitecture.None;
 
 	public static void ConsoleWrite(byte c)

@@ -26,6 +26,7 @@ public static class PlatformPlug
 		var eax = stackFrame.Load32(-4);
 		var ebx = stackFrame.LoadPointer(-16);
 
+		ProcessorTopology.SetBootstrapStackFrame(stackFrame);
 		Multiboot.Setup(ebx, eax);
 		Debug.WriteLine("x86.PlatformPlug:Setup() [Exit]");
 	}
@@ -51,6 +52,17 @@ public static class PlatformPlug
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetBootReservedRegion")]
 	public static AddressRange GetBootReservedRegion() => new AddressRange(BootReservedAddress, BootReservedSize);
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::ReserveTrampolinePage")]
+	public static void ReserveTrampolinePage()
+	{
+		var page = ProcessorTopology.TrampolinePage;
+		if (page.IsNull)
+			return;
+
+		Mosa.Kernel.BareMetal.BootMemory.BootMemoryMap.SetMemoryMap(page, Page.Size, Mosa.Kernel.BareMetal.BootMemory.BootMemoryType.Kernel);
+		Debug.WriteLine("x86: reserved trampoline candidate in boot memory map: ", new Hex(page));
+	}
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetInitialGCMemoryPool")]
 	public static AddressRange GetInitialGCMemoryPool() => new AddressRange(InitialGCMemoryPoolAddress, InitialGCMemoryPoolSize);

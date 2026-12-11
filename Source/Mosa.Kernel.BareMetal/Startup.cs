@@ -68,6 +68,7 @@ public static class Startup
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> Memory map...");
 		BootMemoryMap.Setup();
+		Platform.ReserveTrampolinePage();
 		BootMemoryMap.Dump();
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
