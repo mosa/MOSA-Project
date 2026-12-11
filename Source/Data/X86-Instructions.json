@@ -417,22 +417,62 @@
 			]
 		},
 		{
+			"Name": "CmpXChgLoad64",
+			"FamilyName": "X86",
+			"FlagsCleared": "",
+			"FlagsModified": "Z",
+			"FlagsSet": "",
+			"FlagsUnchanged": "CSOP",
+			"FlagsUndefined": "",
+			"FlagsUsed": "",
+			"MemoryRead": "true",
+			"MemoryWrite": "true",
+			"UnspecifiedSideEffect": "true",
+			"OperandCount": 5,
+			"ResultCount": 2,
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[EBP][eax][edx][ebx][ecx]",
+					"Encoding": "[x86],instruction-prefix=0xF0,opcode=0x0F,opcode2=0xC7,mod=01,reg=001,rm=101,displacement=0x00"
+				},
+				{
+					"Condition": "[ESP][eax][edx][ebx][ecx]",
+					"Encoding": "[x86],instruction-prefix=0xF0,opcode=0x0F,opcode2=0xC7,mod=00,reg=001,rm=100,scale=00,index=100,base=100"
+				},
+				{
+					"Condition": "[register][eax][edx][ebx][ecx]",
+					"Encoding": "[x86],instruction-prefix=0xF0,opcode=0x0F,opcode2=0xC7,mod=00,reg=001,rm=reg3:o1"
+				}
+			]
+		},
+		{
 			"Name": "CmpXChgLoad32",
 			"FamilyName": "X86",
 			"FlagsCleared": "",
-			"FlagsModified": "",
+			"FlagsModified": "ZCSOP",
 			"FlagsSet": "",
 			"FlagsUnchanged": "",
-			"FlagsUndefined": "ZCSOP",
+			"FlagsUndefined": "",
 			"FlagsUsed": "",
 			"MemoryRead": "true",
+			"MemoryWrite": "true",
+			"UnspecifiedSideEffect": "true",
 			"OperandCount": 4,
 			"ResultCount": 1,
 			"ThreeTwoAddressConversion": "false",
 			"OpcodeEncoding": [
 				{
+					"Condition": "[eax][EBP][zero][register]",
+					"Encoding": "[x86],opcode=0xF0,opcode2=0x0F,opcode3=0xB1,mod=01,reg=reg3:o4,rm=101,displacement=0x00"
+				},
+				{
+					"Condition": "[eax][ESP][zero][register]",
+					"Encoding": "[x86],opcode=0xF0,opcode2=0x0F,opcode3=0xB1,mod=00,reg=reg3:o4,rm=100,scale=00,index=100,base=100"
+				},
+				{
 					"Condition": "[eax][register][zero][register]",
-					"Encoding": "[x86],opcode=0x0F,opcode2=0xB1,mod=00,reg=reg3:o4,rm=reg3:o2"
+					"Encoding": "[x86],opcode=0xF0,opcode2=0x0F,opcode3=0xB1,mod=00,reg=reg3:o4,rm=reg3:o2"
 				}
 			]
 		},
@@ -953,11 +993,11 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[register]",
-					"Encoding": "[x86],opcode=0x0F,opcode2=0x01,mod=00,reg=111,rm=reg3:o1"
+					"Encoding": "[x86],opcode=0x0F,opcode2=0x01,mod=01,reg=111,rm=100,scale=00,index=100,base=reg3:o1,displacement=0x00"
 				},
 				{
 					"Condition": "[constant]",
-					"Encoding": "[x86],opcode=0x0F,opcode2=0x01,mod=00,reg=111,rm=101,immediate=int32:o1"
+					"Encoding": "[x86],opcode=0x0F,opcode2=0x01,mod=00,reg=111,rm=101,displacement=int32:o1"
 				}
 			]
 		},
@@ -3405,6 +3445,27 @@
 			]
 		},
 		{
+			"Name": "GCPoll",
+			"FamilyName": "X86",
+			"FlagsCleared": "CO",
+			"FlagsModified": "ZSP",
+			"FlagsSet": "",
+			"FlagsUnchanged": "",
+			"FlagsUndefined": "",
+			"FlagsUsed": "",
+			"MemoryRead": "true",
+			"OperandCount": 2,
+			"ResultCount": 0,
+			"UnspecifiedSideEffect": "true",
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[#register][constant]",
+					"Encoding": "[x86],opcode=0x85,mod=00,reg=reg3:o1,rm=101,displacement=int32:o2"
+				}
+			]
+		},
+		{
 			"Name": "Ucomisd",
 			"FamilyName": "X86",
 			"FlagsCleared": "",
@@ -3453,10 +3514,12 @@
 			"FlagsUndefined": "",
 			"FlagsUsed": "",
 			"MemoryRead": "true",
+			"MemoryWrite": "true",
+			"UnspecifiedSideEffect": "true",
 			"OperandCount": 3,
 			"ResultCount": 1,
 			"ThreeTwoAddressConversion": "false",
-			"OpcodeEncodingAppend": "operand-prefix=0x0F,opcode=0xC1",
+			"OpcodeEncodingAppend": "operand-prefix=0xF0,opcode=0x0F,opcode2=0xC1",
 			"OpcodeEncoding": [
 				{
 					"Condition": "[EBP][zero][register]",
@@ -3472,7 +3535,7 @@
 				},
 				{
 					"Condition": "[ESP][constant][register]",
-					"Encoding": "[x86-common-load-esp+constant]"
+					"Encoding": "[x86],mod=10,reg=reg3:r,rm=100,scale=00,index=100,base=100,displacement=int32:o2"
 				},
 				{
 					"Condition": "[register][register][register]",
@@ -3531,6 +3594,8 @@
 			"FlagsUndefined": "",
 			"FlagsUsed": "",
 			"MemoryRead": "true",
+			"MemoryWrite": "true",
+			"UnspecifiedSideEffect": "true",
 			"OperandCount": 3,
 			"ResultCount": 1,
 			"ThreeTwoAddressConversion": "false",
@@ -3550,7 +3615,7 @@
 				},
 				{
 					"Condition": "[ESP][constant][register]",
-					"Encoding": "[x86-common-load-esp+constant]"
+					"Encoding": "[x86],mod=10,reg=reg3:r,rm=100,scale=00,index=100,base=100,displacement=int32:o2"
 				},
 				{
 					"Condition": "[register][register][register]",
