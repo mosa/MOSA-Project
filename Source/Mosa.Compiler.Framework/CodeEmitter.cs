@@ -156,7 +156,7 @@ public sealed partial class CodeEmitter
 
 	#region Emit Methods
 
-	public void EmitLink(int position, Operand symbolOperand, int patchOffset, long referenceOffset, byte patchBitOffset, byte patchBitSize, byte patchValueShift)
+	public void EmitLink(int position, Operand symbolOperand, int patchOffset, long referenceOffset, byte patchBitOffset, byte patchBitSize, byte patchValueShift, byte patchContainerSize = 0)
 	{
 		position += patchOffset;
 
@@ -170,7 +170,8 @@ public sealed partial class CodeEmitter
 				referenceOffset,
 				patchBitOffset,
 				patchBitSize,
-				patchValueShift
+				patchValueShift,
+				patchContainerSize
 			);
 		}
 		else if (symbolOperand.IsStaticField)
@@ -183,7 +184,8 @@ public sealed partial class CodeEmitter
 				referenceOffset,
 				patchBitOffset,
 				patchBitSize,
-				patchValueShift
+				patchValueShift,
+				patchContainerSize
 			);
 		}
 	}
@@ -206,15 +208,19 @@ public sealed partial class CodeEmitter
 
 	public void EmitRelative24x4(Operand symbolOperand)
 	{
+		if (symbolOperand == null || !symbolOperand.IsLabel || symbolOperand.IsResolvedConstant || string.IsNullOrEmpty(symbolOperand.Name))
+			throw new ArgumentException("ARM32 branch target must be an unresolved label symbol.", nameof(symbolOperand));
+
 		Linker.Link(
-			LinkType.RelativeOffset,
+			LinkType.RelativeOffset24x4,
 			MethodName,
 			CodeStream.Position,
 			symbolOperand.Name,
-			-4,
-			8,
+			symbolOperand.ConstantSigned64,
+			0,
 			24,
-			4
+			2,
+			32
 		);
 	}
 

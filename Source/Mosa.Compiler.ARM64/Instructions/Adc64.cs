@@ -18,6 +18,8 @@ public sealed class Adc64 : ARM64Instruction
 
 	public override bool IsCommutative => true;
 
+	public override bool IsCarryFlagUsed => true;
+
 	public override void Emit(Node node, OpcodeEncoder opcodeEncoder)
 	{
 		System.Diagnostics.Debug.Assert(node.ResultCount == 1);

@@ -13,4 +13,5 @@ internal enum LabelPatchType
 	Patch_24Bits_4x,
 	Patch_26Bits,
 	Patch_26Bits_4x,
+	Patch_19Bits_4x,
 }

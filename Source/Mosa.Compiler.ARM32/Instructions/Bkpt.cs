@@ -12,18 +12,29 @@ namespace Mosa.Compiler.ARM32.Instructions;
 public sealed class Bkpt : ARM32Instruction
 {
 	internal Bkpt()
-		: base(1, 3)
+		: base(0, 1)
 	{
 	}
 
 	public override void Emit(Node node, OpcodeEncoder opcodeEncoder)
 	{
-		System.Diagnostics.Debug.Assert(node.ResultCount == 1);
-		System.Diagnostics.Debug.Assert(node.OperandCount == 3);
+		System.Diagnostics.Debug.Assert(node.ResultCount == 0);
+		System.Diagnostics.Debug.Assert(node.OperandCount == 1);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
-		opcodeEncoder.Append32Bits(0x00000000);
+		if (node.Operand1.IsResolvedConstant && node.Operand1.ConstantUnsigned64 <= 65535)
+		{
+			opcodeEncoder.Append4Bits(GetConditionCode(node.ConditionCode));
+			opcodeEncoder.Append4Bits(0b0001);
+			opcodeEncoder.Append4Bits(0b0010);
+			opcodeEncoder.Append12BitImmediate(node.Operand1, 4);
+			opcodeEncoder.Append4Bits(0b0111);
+			opcodeEncoder.Append4BitImmediate(node.Operand1);
 
-		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
+			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
+			return;
+		}
+
+		throw new Common.Exceptions.CompilerException($"Invalid Opcode: {node}");
 	}
 }

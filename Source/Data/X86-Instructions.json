@@ -4,11 +4,11 @@
 
 		"[x86-vex-3]=[vex.opcode]|[vex.R]|[vex.X]|[vex.B]|[vex.MapSelect]|[vex.WE]|[vex.vvvv]|[vex.L]|[vex.PP]|[vex.opcode2]|[mod]|[reg]|[rm],vex.opcode=0xC4,vex.R=1,vex.X=1,vex.B=1,vex.WE=0,vex.L=0,vex.PP=00",
 
-		"[x86-base-load-ebp+zero]=[x86],mod=01,reg=reg3:[dest],rm=101,immediate=0x00",
-		"[x86-base-load-ebp-register]=[x86],mod=01,reg=reg3:[dest],rm=100,scale=00,index=reg3:[membase],base=101,immediate=0x00",
+		"[x86-base-load-ebp+zero]=[x86],mod=01,reg=reg3:[dest],rm=101,displacement=0x00",
+		"[x86-base-load-ebp-register]=[x86],mod=01,reg=reg3:[dest],rm=100,scale=00,index=reg3:[membase],base=101,displacement=0x00",
 		"[x86-base-load-esp+zero]=[x86],mod=00,reg=reg3:[dest],rm=100,scale=00,index=100,base=100",
-		"[x86-base-load-esp+constant8]=[x86],mod=01,reg=reg3:[dest],rm=100,scale=00,index=100,base=100,immediate=int8:[offset]",
-		"[x86-base-load-esp+constant]=[x86],mod=10,reg=reg3:[dest],rm=100,immediate=int8:[offset]",
+		"[x86-base-load-esp+constant8]=[x86],mod=01,reg=reg3:[dest],rm=100,scale=00,index=100,base=100,displacement=int8:[offset]",
+		"[x86-base-load-esp+constant]=[x86],mod=10,reg=reg3:[dest],rm=100,scale=00,index=100,base=100,displacement=int32:[offset]",
 		"[x86-base-load-register+register]=[x86],mod=00,reg=reg3:[dest],rm=100,scale=00,index=reg3:[offset],base=reg3:[membase]",
 		"[x86-base-load-register+zero]=[x86],mod=00,reg=reg3:[dest],rm=reg3:[membase]",
 		"[x86-base-load-register+constant8]=[x86],mod=01,reg=reg3:[dest],rm=reg3:[membase],immediate=int8:[offset]",
@@ -32,7 +32,7 @@
 		"[x86-base-store-register-ebp-register]=[x86],mod=01,reg=reg3:[value],rm=100,scale=00,index=reg3:[membase],base=101,displacement=0x00",
 		"[x86-base-store-register-esp+zero]=[x86],mod=00,reg=reg3:[value],rm=100,scale=00,index=100,base=100",
 		"[x86-base-store-register-esp+constant8]=[x86],mod=01,reg=reg3:[value],rm=100,scale=00,index=100,base=100,displacement=int8:[offset]",
-		"[x86-base-store-register-esp+constant]=[x86],mod=10,reg=reg3:[value],rm=100,scale=00,index=100,base=100,immediate=int32:[offset]",
+		"[x86-base-store-register-esp+constant]=[x86],mod=10,reg=reg3:[value],rm=100,scale=00,index=100,base=100,displacement=int32:[offset]",
 		"[x86-base-store-register+register-register]=[x86],mod=00,reg=reg3:[value],rm=100,scale=00,index=reg3:[offset],base=reg3:[membase]",
 		"[x86-base-store-register+register+zero]=[x86],mod=00,reg=reg3:[value],rm=reg3:[membase]",
 		"[x86-base-store-register+register+constant8]=[x86],mod=01,reg=reg3:[value],rm=reg3:[membase],displacement=int8:[offset]",
@@ -51,10 +51,10 @@
 		"[x86-common-store-register-constant+zero]=[x86-base-store-register-constant+zero],opcode=[opcode-register],value=o3,membase=o1",
 
 		"[x86-base-store-constant-ebp+zero]=[x86],mod=01,reg=000,rm=101,displacement=0x00,immediate=int[size]:[value]",
-		"[x86-base-store-constant-ebp-register]=[x86],mod=01,reg=000,rm=100,scale=00,index=reg3:[membase],base=101,immediate=0x00,immediate=int[size]:[value]",
+		"[x86-base-store-constant-ebp-register]=[x86],mod=01,reg=000,rm=100,scale=00,index=reg3:[membase],base=101,displacement=0x00,immediate=int[size]:[value]",
 		"[x86-base-store-constant-esp+zero]=[x86],mod=00,reg=000,rm=100,scale=00,index=100,base=100,immediate=int[size]:[value]",
 		"[x86-base-store-constant-esp+constant8]=[x86],mod=01,reg=000,rm=100,scale=00,index=100,base=100,displacement=int8:[offset],immediate=int[size]:[value]",
-		"[x86-base-store-constant-esp+constant]=[x86],mod=10,reg=000,rm=100,displacement=int8:[offset],immediate=int32:[value]",
+		"[x86-base-store-constant-esp+constant]=[x86],mod=10,reg=000,rm=100,scale=00,index=100,base=100,displacement=int32:[offset],immediate=int32:[value]",
 		"[x86-base-store-constant-register+register]=[x86],mod=00,reg=000,rm=100,scale=00,index=reg3:[offset],base=reg3:[membase],immediate=int[size]:[value]",
 		"[x86-base-store-constant-register+zero]=[x86],mod=00,reg=000,rm=reg3:[membase],immediate=int[size]:[value]",
 		"[x86-base-store-constant-register+constant8]=[x86],mod=01,reg=000,rm=reg3:[membase],displacement=int8:[offset],immediate=int[size]:[value]",
@@ -268,11 +268,11 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[#register][register]",
-					"Encoding": "[x86],opcode=0x0F,opcode2=0xBA,mod=11,reg=reg3:r,rm=reg3:o2"
+					"Encoding": "[x86],opcode=0x0F,opcode2=0xB3,mod=11,reg=reg3:o2,rm=reg3:r"
 				},
 				{
 					"Condition": "[#register][constant]",
-					"Encoding": "[x86],opcode=0x0F,opcode2=0xB3,mod=11,reg=110,rm=reg3:r,immediate=int8:o2"
+					"Encoding": "[x86],opcode=0x0F,opcode2=0xBA,mod=11,reg=110,rm=reg3:r,immediate=int8:o2"
 				}
 			]
 		},
@@ -314,11 +314,11 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[#register][register]",
-					"Encoding": "[x86],opcode=0x0F,opcode2=0xBA,mod=11,reg=reg3:r,rm=reg3:o2"
+					"Encoding": "[x86],opcode=0x0F,opcode2=0xAB,mod=11,reg=reg3:o2,rm=reg3:r"
 				},
 				{
 					"Condition": "[#register][constant]",
-					"Encoding": "[x86],opcode=0x0F,opcode2=0xAB,mod=11,reg=011,rm=reg3:r,immediate=int8:o2"
+					"Encoding": "[x86],opcode=0x0F,opcode2=0xBA,mod=11,reg=101,rm=reg3:r,immediate=int8:o2"
 				}
 			]
 		},
@@ -417,62 +417,22 @@
 			]
 		},
 		{
-			"Name": "CmpXChgLoad64",
-			"FamilyName": "X86",
-			"FlagsCleared": "",
-			"FlagsModified": "Z",
-			"FlagsSet": "",
-			"FlagsUnchanged": "CSOP",
-			"FlagsUndefined": "",
-			"FlagsUsed": "",
-			"MemoryRead": "true",
-			"MemoryWrite": "true",
-			"UnspecifiedSideEffect": "true",
-			"OperandCount": 5,
-			"ResultCount": 2,
-			"ThreeTwoAddressConversion": "false",
-			"OpcodeEncoding": [
-				{
-					"Condition": "[EBP][eax][edx][ebx][ecx]",
-					"Encoding": "[x86],instruction-prefix=0xF0,opcode=0x0F,opcode2=0xC7,mod=01,reg=001,rm=101,displacement=0x00"
-				},
-				{
-					"Condition": "[ESP][eax][edx][ebx][ecx]",
-					"Encoding": "[x86],instruction-prefix=0xF0,opcode=0x0F,opcode2=0xC7,mod=00,reg=001,rm=100,scale=00,index=100,base=100"
-				},
-				{
-					"Condition": "[register][eax][edx][ebx][ecx]",
-					"Encoding": "[x86],instruction-prefix=0xF0,opcode=0x0F,opcode2=0xC7,mod=00,reg=001,rm=reg3:o1"
-				}
-			]
-		},
-		{
 			"Name": "CmpXChgLoad32",
 			"FamilyName": "X86",
 			"FlagsCleared": "",
-			"FlagsModified": "ZCSOP",
+			"FlagsModified": "",
 			"FlagsSet": "",
 			"FlagsUnchanged": "",
-			"FlagsUndefined": "",
+			"FlagsUndefined": "ZCSOP",
 			"FlagsUsed": "",
 			"MemoryRead": "true",
-			"MemoryWrite": "true",
-			"UnspecifiedSideEffect": "true",
 			"OperandCount": 4,
 			"ResultCount": 1,
 			"ThreeTwoAddressConversion": "false",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[eax][EBP][zero][register]",
-					"Encoding": "[x86],opcode=0xF0,opcode2=0x0F,opcode3=0xB1,mod=01,reg=reg3:o4,rm=101,displacement=0x00"
-				},
-				{
-					"Condition": "[eax][ESP][zero][register]",
-					"Encoding": "[x86],opcode=0xF0,opcode2=0x0F,opcode3=0xB1,mod=00,reg=reg3:o4,rm=100,scale=00,index=100,base=100"
-				},
-				{
 					"Condition": "[eax][register][zero][register]",
-					"Encoding": "[x86],opcode=0xF0,opcode2=0x0F,opcode3=0xB1,mod=00,reg=reg3:o4,rm=reg3:o2"
+					"Encoding": "[x86],opcode=0x0F,opcode2=0xB1,mod=00,reg=reg3:o4,rm=reg3:o2"
 				}
 			]
 		},
@@ -993,11 +953,11 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[register]",
-					"Encoding": "[x86],opcode=0x0F,opcode2=0x01,mod=01,reg=111,rm=100,scale=00,index=100,base=reg3:o1,displacement=0x00"
+					"Encoding": "[x86],opcode=0x0F,opcode2=0x01,mod=00,reg=111,rm=reg3:o1"
 				},
 				{
 					"Condition": "[constant]",
-					"Encoding": "[x86],opcode=0x0F,opcode2=0x01,mod=00,reg=111,rm=101,displacement=int32:o1"
+					"Encoding": "[x86],opcode=0x0F,opcode2=0x01,mod=00,reg=111,rm=101,immediate=int32:o1"
 				}
 			]
 		},
@@ -3445,27 +3405,6 @@
 			]
 		},
 		{
-			"Name": "GCPoll",
-			"FamilyName": "X86",
-			"FlagsCleared": "CO",
-			"FlagsModified": "ZSP",
-			"FlagsSet": "",
-			"FlagsUnchanged": "",
-			"FlagsUndefined": "",
-			"FlagsUsed": "",
-			"MemoryRead": "true",
-			"OperandCount": 2,
-			"ResultCount": 0,
-			"UnspecifiedSideEffect": "true",
-			"ThreeTwoAddressConversion": "false",
-			"OpcodeEncoding": [
-				{
-					"Condition": "[#register][constant]",
-					"Encoding": "[x86],opcode=0x85,mod=00,reg=reg3:o1,rm=101,displacement=int32:o2"
-				}
-			]
-		},
-		{
 			"Name": "Ucomisd",
 			"FamilyName": "X86",
 			"FlagsCleared": "",
@@ -3514,12 +3453,10 @@
 			"FlagsUndefined": "",
 			"FlagsUsed": "",
 			"MemoryRead": "true",
-			"MemoryWrite": "true",
-			"UnspecifiedSideEffect": "true",
 			"OperandCount": 3,
 			"ResultCount": 1,
 			"ThreeTwoAddressConversion": "false",
-			"OpcodeEncodingAppend": "operand-prefix=0xF0,opcode=0x0F,opcode2=0xC1",
+			"OpcodeEncodingAppend": "operand-prefix=0x0F,opcode=0xC1",
 			"OpcodeEncoding": [
 				{
 					"Condition": "[EBP][zero][register]",
@@ -3535,7 +3472,7 @@
 				},
 				{
 					"Condition": "[ESP][constant][register]",
-					"Encoding": "[x86],mod=10,reg=reg3:r,rm=100,scale=00,index=100,base=100,displacement=int32:o2"
+					"Encoding": "[x86-common-load-esp+constant]"
 				},
 				{
 					"Condition": "[register][register][register]",
@@ -3594,8 +3531,6 @@
 			"FlagsUndefined": "",
 			"FlagsUsed": "",
 			"MemoryRead": "true",
-			"MemoryWrite": "true",
-			"UnspecifiedSideEffect": "true",
 			"OperandCount": 3,
 			"ResultCount": 1,
 			"ThreeTwoAddressConversion": "false",
@@ -3615,7 +3550,7 @@
 				},
 				{
 					"Condition": "[ESP][constant][register]",
-					"Encoding": "[x86],mod=10,reg=reg3:r,rm=100,scale=00,index=100,base=100,displacement=int32:o2"
+					"Encoding": "[x86-common-load-esp+constant]"
 				},
 				{
 					"Condition": "[register][register][register]",

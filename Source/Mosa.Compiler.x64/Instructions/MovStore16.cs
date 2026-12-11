@@ -121,7 +121,10 @@ public sealed class MovStore16 : X64Instruction
 			opcodeEncoder.Append2Bits(0b10);
 			opcodeEncoder.Append3Bits(node.Operand3.Register.RegisterCode);
 			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.AppendInteger8(node.Operand2);
+			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.AppendInteger32(node.Operand2);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 			return;
@@ -216,6 +219,9 @@ public sealed class MovStore16 : X64Instruction
 			opcodeEncoder.Append8Bits(0x89);
 			opcodeEncoder.Append2Bits(0b00);
 			opcodeEncoder.Append3Bits(node.Operand3.Register.RegisterCode);
+			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append3Bits(0b100);
 			opcodeEncoder.Append3Bits(0b101);
 			opcodeEncoder.AppendInteger32(node.Operand1);
 
@@ -260,6 +266,7 @@ public sealed class MovStore16 : X64Instruction
 			opcodeEncoder.Append3Bits(node.Operand2.Register.RegisterCode);
 			opcodeEncoder.Append3Bits(0b101);
 			opcodeEncoder.Append8Bits(0x00);
+			opcodeEncoder.AppendInteger16(node.Operand3);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 			return;
@@ -323,7 +330,10 @@ public sealed class MovStore16 : X64Instruction
 			opcodeEncoder.Append2Bits(0b10);
 			opcodeEncoder.Append3Bits(0b000);
 			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.AppendInteger8(node.Operand2);
+			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.AppendInteger32(node.Operand2);
 			opcodeEncoder.AppendInteger32(node.Operand3);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
@@ -423,6 +433,9 @@ public sealed class MovStore16 : X64Instruction
 			opcodeEncoder.Append8Bits(0xC7);
 			opcodeEncoder.Append2Bits(0b00);
 			opcodeEncoder.Append3Bits(0b000);
+			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append3Bits(0b100);
 			opcodeEncoder.Append3Bits(0b101);
 			opcodeEncoder.AppendInteger32(node.Operand1);
 			opcodeEncoder.AppendInteger16(node.Operand3);
@@ -443,6 +456,9 @@ public sealed class MovStore16 : X64Instruction
 			opcodeEncoder.Append8Bits(0xC7);
 			opcodeEncoder.Append2Bits(0b00);
 			opcodeEncoder.Append3Bits(0b000);
+			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append3Bits(0b100);
 			opcodeEncoder.Append3Bits(0b101);
 			opcodeEncoder.AppendInteger32WithOffset(node.Operand1, node.Operand2);
 			opcodeEncoder.AppendInteger16(node.Operand3);

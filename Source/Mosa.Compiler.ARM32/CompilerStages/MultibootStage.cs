@@ -20,22 +20,18 @@ public sealed class MultibootStage : Framework.Platform.BaseMultibootStage
 		var initializeMethod = TypeSystem.GetMethod("Mosa.Runtime.StartUp", "Initialize");
 		var entryPoint = Operand.CreateLabel(initializeMethod, Architecture.Is32BitPlatform);
 
-		var lr = transform.PhysicalRegisters.Allocate64(CPURegister.LR);
-		var sp = transform.PhysicalRegisters.Allocate64(CPURegister.SP);
+		var lr = transform.PhysicalRegisters.Allocate32(CPURegister.LR);
+		var sp = transform.PhysicalRegisters.Allocate32(CPURegister.SP);
 
-		var d10 = transform.PhysicalRegisters.Allocate64(CPURegister.d10);
-		var d11 = transform.PhysicalRegisters.Allocate64(CPURegister.d11);
-
-		var stackLocation = Operand.CreateConstant32(MosaSettings.InitialStackLocation);
+		var stackLocation = MosaSettings.InitialStackLocation;
 
 		var prologueBlock = basicBlocks.CreatePrologueBlock();
 
 		var context = new Context(prologueBlock);
 
 		// Set stack location
-		//context.AppendInstruction(ARM32.Movwt, sp, stackLocation);
-		context.AppendInstruction(ARM32.Movw, sp, stackLocation);
-		context.AppendInstruction(ARM32.Movt, sp, sp, stackLocation);
+		context.AppendInstruction(ARM32.Movw, sp, Operand.CreateConstant32(stackLocation & 0xFFFF));
+		context.AppendInstruction(ARM32.Movt, sp, sp, Operand.CreateConstant32(stackLocation >> 16));
 
 		// Create stack sentinel
 		context.AppendInstruction(ARM32.Movw, lr, Operand.Constant32_0);

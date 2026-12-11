@@ -27,15 +27,9 @@ public sealed class Epilogue : BaseTransform
 		if (!transform.MethodCompiler.IsStackFrameRequired)
 			return;
 
-		var registerList = Operand.CreateConstant32((1 << (17 - transform.StackFrame.Register.Index)) | (1 << (17 - transform.Architecture.ProgramCounter.Index)));
+		var registerList = Operand.CreateConstant32((1u << (int)transform.StackFrame.Register.RegisterCode) | (1u << (int)transform.Architecture.ProgramCounter.RegisterCode));
 
-		context.Empty();
-
-		if (transform.MethodCompiler.StackSize != 0)
-		{
-			context.AppendInstruction(ARM32.Add, transform.StackPointer, transform.StackFrame, Operand.CreateConstant32(-transform.MethodCompiler.StackSize));
-		}
-
+		context.AppendInstruction(ARM32.Mov, transform.StackPointer, transform.StackFrame);
 		context.AppendInstruction(ARM32.Pop, null, registerList);
 	}
 }

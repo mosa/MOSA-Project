@@ -1,6 +1,7 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Diagnostics;
+using Mosa.Compiler.Common.Exceptions;
 
 namespace Mosa.Compiler.Framework;
 
@@ -85,7 +86,7 @@ public sealed class OpcodeEncoder
 
 	private void AppendBits(ulong value, int size)
 	{
-		if (BitCount == 0 && size == 8)
+		if (Size == 8 && BitCount == 0 && size == 8)
 		{
 			DataBits = value;
 			BitCount = size;
@@ -331,7 +332,7 @@ public sealed class OpcodeEncoder
 		}
 		else
 		{
-			Emitter.EmitLink(Emitter.CurrentPosition, operand, 0, offset.ConstantSigned32, 0, 32, 0);
+			Emitter.EmitLink(Emitter.CurrentPosition, operand, 0, operand.ConstantSigned64 + offset.ConstantSigned32, 0, 32, 0);
 
 			AppendInteger32(0);
 		}
@@ -349,7 +350,7 @@ public sealed class OpcodeEncoder
 		}
 		else
 		{
-			Emitter.EmitLink(Emitter.CurrentPosition, operand, 0, offset.ConstantSigned32, 0, 64, 0);
+			Emitter.EmitLink(Emitter.CurrentPosition, operand, 0, operand.ConstantSigned64 + offset.ConstantSigned64, 0, 64, 0);
 
 			AppendInteger64(0);
 		}
@@ -362,7 +363,7 @@ public sealed class OpcodeEncoder
 
 		if (operand.IsResolvedConstant)
 		{
-			AppendInteger64(operand.ConstantUnsigned32);
+			AppendInteger64(operand.ConstantUnsigned64);
 		}
 		else
 		{
@@ -389,13 +390,36 @@ public sealed class OpcodeEncoder
 	{
 		Debug.Assert(operand.IsConstant);
 
+		if (size == 0 || size > 64 || (Size == 32 && BitCount + size > Size))
+			throw new ArgumentOutOfRangeException(nameof(size), "Immediate field extends beyond the opcode word.");
+		if (shift >= 64)
+			throw new ArgumentOutOfRangeException(nameof(shift));
+
 		if (operand.IsResolvedConstant)
 		{
 			AppendBits((ulong)((operand.ConstantSigned64 + offset) >> shift), size);
 		}
 		else
 		{
-			Emitter.EmitLink(Emitter.CurrentPosition, operand, 0, offset, BitPosition, size, shift);
+			byte patchContainerSize = 0;
+			byte patchBitOffset = 0;
+
+			if (Size == 32)
+			{
+				patchContainerSize = 32;
+				patchBitOffset = (byte)(Size - BitCount - size);
+			}
+			else if (size <= 8 && BitCount + size <= 8)
+			{
+				patchContainerSize = 8;
+				patchBitOffset = (byte)(8 - BitCount - size);
+			}
+			else if (BitCount != 0)
+			{
+				throw new ArgumentOutOfRangeException(nameof(size), "Byte-aligned immediate relocations cannot start inside a partial byte.");
+			}
+
+			Emitter.EmitLink(Emitter.CurrentPosition, operand, 0, operand.ConstantSigned64 + offset, patchBitOffset, size, shift, patchContainerSize);
 
 			AppendBits(0, size);
 		}
@@ -441,6 +465,11 @@ public sealed class OpcodeEncoder
 		AppendNBitImmediate(operand, 8, shift, offset);
 	}
 
+	public void Append9BitImmediate(Operand operand, byte shift = 0, long offset = 0)
+	{
+		AppendNBitImmediate(operand, 9, shift, offset);
+	}
+
 	public void Append12BitImmediate(Operand operand, byte shift = 0, long offset = 0)
 	{
 		AppendNBitImmediate(operand, 12, shift, offset);
@@ -449,6 +478,121 @@ public sealed class OpcodeEncoder
 	public void Append16BitImmediate(Operand operand, byte shift = 0, long offset = 0)
 	{
 		AppendNBitImmediate(operand, 16, shift, offset);
+	}
+
+	public static bool IsLogicalImmediate32(uint value)
+	{
+		return TryEncodeLogicalImmediate(value, 32, out _, out _, out _);
+	}
+
+	public static bool IsLogicalImmediateNot32(uint value)
+	{
+		return TryEncodeLogicalImmediate(~(ulong)value & uint.MaxValue, 32, out _, out _, out _);
+	}
+
+	public static bool IsLogicalImmediate64(ulong value)
+	{
+		return TryEncodeLogicalImmediate(value, 64, out _, out _, out _);
+	}
+
+	public static bool IsLogicalImmediateNot64(ulong value)
+	{
+		return TryEncodeLogicalImmediate(~value, 64, out _, out _, out _);
+	}
+
+	public void AppendLogicalImmediate32(Operand operand)
+	{
+		AppendLogicalImmediate(operand, 32, false);
+	}
+
+	public void AppendLogicalImmediate64(Operand operand)
+	{
+		AppendLogicalImmediate(operand, 64, false);
+	}
+
+	public void AppendLogicalImmediateNot32(Operand operand)
+	{
+		AppendLogicalImmediate(operand, 32, true);
+	}
+
+	public void AppendLogicalImmediateNot64(Operand operand)
+	{
+		AppendLogicalImmediate(operand, 64, true);
+	}
+
+	private void AppendLogicalImmediate(Operand operand, int width, bool invert)
+	{
+		var widthMask = width == 64 ? ulong.MaxValue : uint.MaxValue;
+		var value = operand.ConstantUnsigned64 & widthMask;
+		if (invert)
+			value ^= widthMask;
+
+		if (!TryEncodeLogicalImmediate(value, width, out var n, out var immr, out var imms))
+			throw new CompilerException($"Invalid logical immediate: {operand}");
+
+		Append1Bit(n);
+		Append6Bits(immr);
+		Append6Bits(imms);
+	}
+
+	private static bool TryEncodeLogicalImmediate(ulong value, int width, out uint n, out uint immr, out uint imms)
+	{
+		var widthMask = width == 64 ? ulong.MaxValue : uint.MaxValue;
+		n = 0;
+		immr = 0;
+		imms = 0;
+
+		if (value == 0 || value == widthMask)
+			return false;
+
+		for (var elementSize = 2; elementSize <= width; elementSize <<= 1)
+		{
+			var elementMask = elementSize == 64 ? ulong.MaxValue : (1UL << elementSize) - 1;
+			var pattern = value & elementMask;
+			var repeated = pattern;
+			for (var position = elementSize; position < width; position += elementSize)
+				repeated |= pattern << position;
+			if (repeated != value)
+				continue;
+
+			for (var ones = 1; ones < elementSize; ones++)
+			{
+				var run = (1UL << ones) - 1;
+				for (var rotation = 0; rotation < elementSize; rotation++)
+				{
+					var rotated = ((run >> rotation) | (run << (elementSize - rotation))) & elementMask;
+					if (rotated != pattern)
+						continue;
+
+					n = width == 64 && elementSize == 64 ? 1u : 0u;
+					immr = (uint)rotation;
+					imms = (uint)((~(elementSize * 2 - 1) & 0x3F) | (ones - 1));
+					return true;
+				}
+			}
+		}
+
+		return false;
+	}
+
+	public void AppendLSLImmediateR32(Operand operand)
+	{
+		Append6Bits((uint)((32 - operand.ConstantUnsigned64) & 31));
+	}
+
+	public void AppendLSLImmediateS32(Operand operand)
+	{
+		Append6Bits((uint)(31 - operand.ConstantUnsigned64));
+	}
+
+	public void AppendLSLImmediateR64(Operand operand)
+	{
+		Append6Bits((uint)((64 - operand.ConstantUnsigned64) & 63));
+	}
+
+	public void AppendLSLImmediateS64(Operand operand)
+	{
+		Append6Bits((uint)(63 - operand.ConstantUnsigned64));
 	}
 
 	public void Append24BitImmediate(Operand operand, byte shift = 0, long offset = 0)
@@ -469,14 +613,23 @@ public sealed class OpcodeEncoder
 
 	public void EmitRelative24x4(int label)
 	{
-		var offset = Emitter.EmitRelative(label, Position, BitPosition, LabelPatchType.Patch_24Bits_4x);
-		AppendInteger24((uint)offset);
+		if (Size != 32 || BitCount != 8)
+			throw new InvalidOperationException("ARM32 branch relocation must follow the opcode byte of a 32-bit instruction.");
+
+		var offset = Emitter.EmitRelative(label, Emitter.CurrentPosition, BitPosition, LabelPatchType.Patch_24Bits_4x);
+		AppendBits((uint)offset, 24);
 	}
 
 	public void EmitRelative26x4(int label)
 	{
 		var offset = Emitter.EmitRelative(label, Position, BitPosition, LabelPatchType.Patch_26Bits_4x);
-		AppendInteger24((uint)offset);
+		AppendBits((uint)offset, 26);
+	}
+
+	public void EmitRelative19x4(int label)
+	{
+		var offset = Emitter.EmitRelative(label, Position - 1, BitPosition, LabelPatchType.Patch_19Bits_4x);
+		AppendBits((uint)offset, 19);
 	}
 
 	public void EmitRelative32(int label)
@@ -487,6 +640,9 @@ public sealed class OpcodeEncoder
 
 	public void EmitRelative24x4(Operand operand)
 	{
+		if (Size != 32 || BitCount != 8)
+			throw new InvalidOperationException("ARM32 branch relocation must follow the opcode byte of a 32-bit instruction.");
+
 		Emitter.EmitRelative24x4(operand);
 		Append24Bits(0);
 	}

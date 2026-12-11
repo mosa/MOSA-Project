@@ -24,7 +24,7 @@ public sealed class Invlpg : X64Instruction
 		System.Diagnostics.Debug.Assert(node.OperandCount == 1);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
-		if (node.Operand1.IsPhysicalRegister)
+		if (node.Operand2.IsPhysicalRegister)
 		{
 			opcodeEncoder.SuppressByte(0x40);
 			opcodeEncoder.Append4Bits(0b0100);
@@ -34,13 +34,25 @@ public sealed class Invlpg : X64Instruction
 			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
 			opcodeEncoder.Append8Bits(0x0F);
 			opcodeEncoder.Append8Bits(0x01);
-			opcodeEncoder.Append2Bits(0b01);
+			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append3Bits(0b111);
+			opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);
+
+			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
+			return;
+		}
+
+		if (node.Operand2.IsConstant)
+		{
+			opcodeEncoder.Append8Bits(0x0F);
+			opcodeEncoder.Append8Bits(0x01);
+			opcodeEncoder.Append2Bits(0b00);
 			opcodeEncoder.Append3Bits(0b111);
 			opcodeEncoder.Append3Bits(0b100);
 			opcodeEncoder.Append2Bits(0b00);
 			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);
-			opcodeEncoder.Append8Bits(0x00);
+			opcodeEncoder.Append3Bits(0b101);
+			opcodeEncoder.AppendInteger32(node.Operand1);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 			return;
