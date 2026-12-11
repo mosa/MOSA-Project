@@ -44,14 +44,14 @@ public sealed class Bts64 : X64Instruction
 			opcodeEncoder.SuppressByte(0x40);
 			opcodeEncoder.Append4Bits(0b0100);
 			opcodeEncoder.Append1Bit(0b1);
-			opcodeEncoder.Append1Bit(node.Result.Register.RegisterCode >> 3);
-			opcodeEncoder.Append1Bit(0b0);
 			opcodeEncoder.Append1Bit(node.Operand2.Register.RegisterCode >> 3);
+			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append1Bit(node.Result.Register.RegisterCode >> 3);
 			opcodeEncoder.Append8Bits(0x0F);
-			opcodeEncoder.Append8Bits(0xBA);
+			opcodeEncoder.Append8Bits(0xAB);
 			opcodeEncoder.Append2Bits(0b11);
-			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
 			opcodeEncoder.Append3Bits(node.Operand2.Register.RegisterCode);
+			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 			return;
@@ -62,13 +62,13 @@ public sealed class Bts64 : X64Instruction
 			opcodeEncoder.SuppressByte(0x40);
 			opcodeEncoder.Append4Bits(0b0100);
 			opcodeEncoder.Append1Bit(0b1);
+			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append1Bit(0b0);
 			opcodeEncoder.Append1Bit(node.Result.Register.RegisterCode >> 3);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
 			opcodeEncoder.Append8Bits(0x0F);
-			opcodeEncoder.Append8Bits(0xAB);
+			opcodeEncoder.Append8Bits(0xBA);
 			opcodeEncoder.Append2Bits(0b11);
-			opcodeEncoder.Append3Bits(0b011);
+			opcodeEncoder.Append3Bits(0b101);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
 			opcodeEncoder.AppendInteger8(node.Operand2);
 
