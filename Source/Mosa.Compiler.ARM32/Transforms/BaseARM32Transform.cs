@@ -58,7 +58,8 @@ namespace Mosa.Compiler.ARM32.Transforms
 		public static void TransformLoad(Transform transform, Context context, BaseInstruction loadInstruction, Operand result, Operand baseOperand, Operand offsetOperand)
 		{
 			baseOperand = MoveConstantToRegister(transform, context, baseOperand);
-			offsetOperand = LimitOffsetToRange(transform, context, offsetOperand, 12, out var upDirection);
+			var bits = loadInstruction == ARM32.Ldr16 || loadInstruction == ARM32.LdrS16 || loadInstruction == ARM32.LdrS8 ? 8 : 12;
+			offsetOperand = LimitOffsetToRange(transform, context, offsetOperand, bits, out var upDirection);
 
 			context.SetInstruction(loadInstruction, upDirection ? InstructionOption.UpDirection : InstructionOption.None, result, baseOperand, offsetOperand);
 		}
@@ -67,7 +68,8 @@ namespace Mosa.Compiler.ARM32.Transforms
 		{
 			sourceOperand = MoveConstantToRegister(transform, context, sourceOperand);
 			baseOperand = MoveConstantToRegister(transform, context, baseOperand);
-			offsetOperand = LimitOffsetToRange(transform, context, offsetOperand, 12, out var upDirection);
+			var bits = storeInstruction == ARM32.Str16 || storeInstruction == ARM32.StrS16 ? 8 : 12;
+			offsetOperand = LimitOffsetToRange(transform, context, offsetOperand, bits, out var upDirection);
 
 			context.SetInstruction(storeInstruction, upDirection ? InstructionOption.UpDirection : InstructionOption.None, null, baseOperand, offsetOperand, sourceOperand);
 		}
@@ -83,11 +85,9 @@ namespace Mosa.Compiler.ARM32.Transforms
 			}
 
 			baseOperand = MoveConstantToRegister(transform, context, baseOperand);
-			offsetOperand = LimitOffsetToRange(transform, context, offsetOperand, 8, out var upDirection);
+			ConformFloatingPointOffset(transform, context, ref baseOperand, ref offsetOperand);
 
-			ConformBaseOffsetToContant(transform, context, ref baseOperand, ref offsetOperand);
-
-			context.SetInstruction(loadInstruction, upDirection ? InstructionOption.UpDirection : InstructionOption.None, result, baseOperand, offsetOperand);
+			context.SetInstruction(loadInstruction, result, baseOperand, offsetOperand);
 		}
 
 		public static void TransformFloatingPointStore(Transform transform, Context context, BaseInstruction storeInstruction, Operand baseOperand, Operand offsetOperand, Operand sourceOperand)
@@ -102,11 +102,9 @@ namespace Mosa.Compiler.ARM32.Transforms
 
 			sourceOperand = MoveConstantToFloatRegister(transform, context, sourceOperand);
 			baseOperand = MoveConstantToRegister(transform, context, baseOperand);
-			offsetOperand = LimitOffsetToRange(transform, context, offsetOperand, 8, out var upDirection);
+			ConformFloatingPointOffset(transform, context, ref baseOperand, ref offsetOperand);
 
-			ConformBaseOffsetToContant(transform, context, ref baseOperand, ref offsetOperand);
-
-			context.SetInstruction(storeInstruction, upDirection ? InstructionOption.UpDirection : InstructionOption.None, null, baseOperand, offsetOperand, sourceOperand);
+			context.SetInstruction(storeInstruction, null, baseOperand, offsetOperand, sourceOperand);
 		}
 
 		public static Operand MoveConstantToRegister(Transform transform, Context context, Operand operand)
@@ -140,13 +138,13 @@ namespace Mosa.Compiler.ARM32.Transforms
 					return v1;
 				}
 
-				if (ARMHelper.CalculateRotatedImmediateValue(~operand.ConstantUnsigned32, out _, out _, out _))
+				if (ARMHelper.CalculateRotatedImmediateValue(~operand.ConstantUnsigned32, out immediate, out _, out _))
 				{
 					var constant = Operand.CreateConstant32(immediate);
 
 					var before = context.InsertBefore();
 					var v1 = transform.VirtualRegisters.Allocate32();
-					before.SetInstruction(ARM32.Mov, v1, constant);
+					before.SetInstruction(ARM32.Mvn, v1, constant);
 
 					return v1;
 				}
@@ -258,27 +256,15 @@ namespace Mosa.Compiler.ARM32.Transforms
 
 		private static Operand LimitOffsetToRange(Transform transform, Context context, Operand offsetOperand, int bits, out bool upDirection)
 		{
-			var mask = 1 << (bits + 1) - 1;
-
-			// bits == 4 then mask == 0xFFF
-
 			upDirection = true;
 
 			if (offsetOperand.IsResolvedConstant)
 			{
-				if (offsetOperand.ConstantUnsigned64 >= 0 && offsetOperand.ConstantSigned32 <= mask)
-				{
-					// Nothing
-				}
-				else if (offsetOperand.ConstantUnsigned64 < 0 && -offsetOperand.ConstantSigned32 <= mask)
-				{
-					offsetOperand = Operand.CreateConstant32(-offsetOperand.ConstantSigned32);
-				}
-				else
-				{
-					upDirection = false;
+				var isImmediate = ARMHelper.CalculateAddressOffset(offsetOperand.ConstantSigned32, bits, out var magnitude, out upDirection);
+				offsetOperand = Operand.CreateConstant32(magnitude);
+
+				if (!isImmediate)
 					offsetOperand = MoveConstantToRegister(transform, context, offsetOperand);
-				}
 			}
 			else if (offsetOperand.IsUnresolvedConstant)
 			{
@@ -288,17 +274,18 @@ namespace Mosa.Compiler.ARM32.Transforms
 			return offsetOperand;
 		}
 
-		private static void ConformBaseOffsetToContant(Transform transform, Context context, ref Operand baseOperand, ref Operand offsetOperand)
+		private static void ConformFloatingPointOffset(Transform transform, Context context, ref Operand baseOperand, ref Operand offsetOperand)
 		{
-			if (offsetOperand.IsVirtualRegister)
-			{
-				var before = context.InsertBefore();
-				var v1 = transform.VirtualRegisters.Allocate32();
-				before.SetInstruction(ARM32.Add, v1, baseOperand, offsetOperand);
+			if (ARMHelper.IsVfpOffset(offsetOperand))
+				return;
 
-				baseOperand = v1;
-				offsetOperand = Operand.Constant32_0;
-			}
+			offsetOperand = MoveConstantToRegister(transform, context, offsetOperand);
+			var before = context.InsertBefore();
+			var address = transform.VirtualRegisters.Allocate32();
+			before.SetInstruction(ARM32.Add, address, baseOperand, offsetOperand);
+
+			baseOperand = address;
+			offsetOperand = Operand.Constant32_0;
 		}
 
 		#endregion Helpers

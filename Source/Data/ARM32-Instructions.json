@@ -14,6 +14,21 @@
 	],
 	"Instructions": [
 		{
+			"Name": "Clz",
+			"FamilyName": "ARM32",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Count leading zeros",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[register]",
+					"Encoding": "conditional|000101101111|[rd]|11110001|[rm]",
+					"Append": "rd=reg4:r,rm=reg4:o1"
+				}
+			]
+		},
+		{
 			"Name": "Mrc",
 			"Commutative": "true",
 			"FamilyName": "ARM32",
@@ -925,11 +940,11 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[register][constant]",
-					"Encoding": "[arm-single-data-transfer-immediate],u=updir:status,rd=reg4:r,rn=reg4:o1,i=0,p=0,l=1,w=writeback:status,b=0,offset=imm12:o2"
+					"Encoding": "[arm-single-data-transfer-immediate],u=updir:status,rd=reg4:r,rn=reg4:o1,i=0,p=1,l=1,w=writeback:status,b=0,offset=imm12:o2"
 				},
 				{
 					"Condition": "[register][register]",
-					"Encoding": "[arm-single-data-transfer-shift-register],u=updir:status,rd=reg4:r,rn=reg4:o1,shiftamount=00000,shifttype=00,rm=reg4:o2,i=0,p=0,l=1,w=writeback:status,b=0"
+					"Encoding": "[arm-single-data-transfer-shift-register],u=updir:status,rd=reg4:r,rn=reg4:o1,shiftamount=00000,shifttype=00,rm=reg4:o2,i=1,p=1,l=1,w=writeback:status,b=0"
 				}
 			]
 		},
@@ -950,11 +965,11 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[register][constant]",
-					"Encoding": "[arm-single-data-transfer-immediate],rd=reg4:r,rn=reg4:o1,i=0,p=0,l=1,w=writeback:status,b=1,u=updir:status,offset=imm12:o2"
+					"Encoding": "[arm-single-data-transfer-immediate],rd=reg4:r,rn=reg4:o1,i=0,p=1,l=1,w=writeback:status,b=1,u=updir:status,offset=imm12:o2"
 				},
 				{
 					"Condition": "[register][register]",
-					"Encoding": "[arm-single-data-transfer-shift-register],rd=reg4:r,rn=reg4:o1,shiftamount=00000,shifttype=00,rm=reg4:o2,i=0,p=0,l=1,w=writeback:status,b=1,u=updir:status"
+					"Encoding": "[arm-single-data-transfer-shift-register],rd=reg4:r,rn=reg4:o1,shiftamount=00000,shifttype=00,rm=reg4:o2,i=1,p=1,l=1,w=writeback:status,b=1,u=updir:status"
 				}
 			]
 		},
@@ -975,11 +990,11 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[register][constant]",
-					"Encoding": "[arm-halfword-data-transfer-immediate],rd=reg4:r,rn=reg4:o1,i=1,p=0,l=1,w=writeback:status,b=0,offsethigh=imm4s4:o2,offsetlow=imm4:o2,u=updir:status,s=0,h=1"
+					"Encoding": "[arm-halfword-data-transfer-immediate],rd=reg4:r,rn=reg4:o1,i=1,p=1,l=1,w=writeback:status,b=0,offsethigh=imm4s4:o2,offsetlow=imm4:o2,u=updir:status,s=0,h=1"
 				},
 				{
 					"Condition": "[register][register]",
-					"Encoding": "[arm-halfword-data-transfer-register],rd=reg4:r,rn=reg4:o1,h=1,rm=reg4:o2,i=0,p=0,l=1,w=writeback:status,b=1,u=updir:status,s=0,h=1"
+					"Encoding": "[arm-halfword-data-transfer-register],rd=reg4:r,rn=reg4:o1,h=1,rm=reg4:o2,i=0,p=1,l=1,w=writeback:status,b=1,u=updir:status,s=0,h=1"
 				}
 			]
 		},
@@ -1000,11 +1015,11 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[register][constant]",
-					"Encoding": "[arm-halfword-data-transfer-immediate],rd=reg4:r,rn=reg4:o1,i=1,p=0,l=1,w=writeback:status,b=1,offsethigh=imm4s4:o2,offsetlow=imm4:o2,u=updir:status,s=1,h=1"
+					"Encoding": "[arm-halfword-data-transfer-immediate],rd=reg4:r,rn=reg4:o1,i=1,p=1,l=1,w=writeback:status,b=1,offsethigh=imm4s4:o2,offsetlow=imm4:o2,u=updir:status,s=1,h=1"
 				},
 				{
 					"Condition": "[register][register]",
-					"Encoding": "[arm-halfword-data-transfer-register],rd=reg4:r,rn=reg4:o1,h=1,rm=reg4:o2,i=0,p=0,l=1,w=writeback:status,b=0,u=updir:status,s=1,h=1"
+					"Encoding": "[arm-halfword-data-transfer-register],rd=reg4:r,rn=reg4:o1,h=1,rm=reg4:o2,i=0,p=1,l=1,w=writeback:status,b=0,u=updir:status,s=1,h=1"
 				}
 			]
 		},
@@ -1025,11 +1040,11 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[register][constant]",
-					"Encoding": "[arm-halfword-data-transfer-immediate],rd=reg4:r,rn=reg4:o1,i=1,p=0,l=1,w=writeback:status,b=1,offsethigh=imm4s4:o2,offsetlow=imm4:o2,u=updir:status,s=1,h=0"
+					"Encoding": "[arm-halfword-data-transfer-immediate],rd=reg4:r,rn=reg4:o1,i=1,p=1,l=1,w=writeback:status,b=1,offsethigh=imm4s4:o2,offsetlow=imm4:o2,u=updir:status,s=1,h=0"
 				},
 				{
 					"Condition": "[register][register]",
-					"Encoding": "[arm-halfword-data-transfer-register],rd=reg4:r,rn=reg4:o1,rm=reg4:o2,i=0,p=0,l=1,w=writeback:status,b=0,u=updir:status,s=1,h=0"
+					"Encoding": "[arm-halfword-data-transfer-register],rd=reg4:r,rn=reg4:o1,rm=reg4:o2,i=0,p=1,l=1,w=writeback:status,b=0,u=updir:status,s=1,h=0"
 				}
 			]
 		},
@@ -1050,11 +1065,11 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[register][constant][register]",
-					"Encoding": "[arm-single-data-transfer-immediate],rd=reg4:o3,rn=reg4:o1,i=0,p=0,l=0,w=writeback:status,b=0,u=updir:status,offset=imm12:o2"
+					"Encoding": "[arm-single-data-transfer-immediate],rd=reg4:o3,rn=reg4:o1,i=0,p=1,l=0,w=writeback:status,b=0,u=updir:status,offset=imm12:o2"
 				},
 				{
 					"Condition": "[register][register][register]",
-					"Encoding": "[arm-single-data-transfer-shift-register],rd=reg4:o3,rn=reg4:o1,i=0,p=0,l=0,w=writeback:status,b=0,u=updir:status,shiftamount=00000,shifttype=00,rm=reg4:o2"
+					"Encoding": "[arm-single-data-transfer-shift-register],rd=reg4:o3,rn=reg4:o1,i=1,p=1,l=0,w=writeback:status,b=0,u=updir:status,shiftamount=00000,shifttype=00,rm=reg4:o2"
 				}
 			]
 		},
@@ -1075,11 +1090,11 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[register][constant][register]",
-					"Encoding": "[arm-single-data-transfer-immediate],rd=reg4:o3,rn=reg4:o1,i=0,p=0,l=0,w=writeback:status,b=1,u=updir:status,offset=imm12:o2"
+					"Encoding": "[arm-single-data-transfer-immediate],rd=reg4:o3,rn=reg4:o1,i=0,p=1,l=0,w=writeback:status,b=1,u=updir:status,offset=imm12:o2"
 				},
 				{
 					"Condition": "[register][register][register]",
-					"Encoding": "[arm-single-data-transfer-shift-register],rd=reg4:o3,rn=reg4:o1,i=0,p=0,l=0,w=writeback:status,b=1,u=updir:status,shiftamount=00000,shifttype=00,rm=reg4:o2"
+					"Encoding": "[arm-single-data-transfer-shift-register],rd=reg4:o3,rn=reg4:o1,i=1,p=1,l=0,w=writeback:status,b=1,u=updir:status,shiftamount=00000,shifttype=00,rm=reg4:o2"
 				}
 			]
 		},
@@ -1100,11 +1115,11 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[register][constant][register]",
-					"Encoding": "[arm-halfword-data-transfer-immediate],rd=reg4:o3,rn=reg4:o1,i=1,p=0,l=0,w=writeback:status,b=0,offsethigh=imm4s4:o2,offsetlow=imm4:o2,u=updir:status,s=0,h=1"
+					"Encoding": "[arm-halfword-data-transfer-immediate],rd=reg4:o3,rn=reg4:o1,i=1,p=1,l=0,w=writeback:status,b=0,offsethigh=imm4s4:o2,offsetlow=imm4:o2,u=updir:status,s=0,h=1"
 				},
 				{
 					"Condition": "[register][register][register]",
-					"Encoding": "[arm-halfword-data-transfer-register],rd=reg4:o3,rn=reg4:o1,rm=reg4:o2,i=0,p=0,l=0,w=writeback:status,u=updir:status,s=0,h=1"
+					"Encoding": "[arm-halfword-data-transfer-register],rd=reg4:o3,rn=reg4:o1,rm=reg4:o2,i=0,p=1,l=0,w=writeback:status,u=updir:status,s=0,h=1"
 				}
 			]
 		},
@@ -1125,11 +1140,11 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[register][constant][register]",
-					"Encoding": "[arm-halfword-data-transfer-immediate],rd=reg4:o3,rn=reg4:o1,i=1,p=0,l=0,w=writeback:status,b=1,offsethigh=imm4s4:o2,offsetlow=imm4:o2,u=updir:status,s=1,h=1"
+					"Encoding": "[arm-halfword-data-transfer-immediate],rd=reg4:o3,rn=reg4:o1,i=1,p=1,l=0,w=writeback:status,b=0,offsethigh=imm4s4:o2,offsetlow=imm4:o2,u=updir:status,s=0,h=1"
 				},
 				{
 					"Condition": "[register][register][register]",
-					"Encoding": "[arm-halfword-data-transfer-register],rd=reg4:o3,rn=reg4:o1,rm=reg4:o2,i=0,p=0,l=0,w=writeback:status,b=0,u=updir:status,s=1,h=1,offset=imm12:o2"
+					"Encoding": "[arm-halfword-data-transfer-register],rd=reg4:o3,rn=reg4:o1,rm=reg4:o2,i=0,p=1,l=0,w=writeback:status,u=updir:status,s=0,h=1"
 				}
 			]
 		},
@@ -1150,11 +1165,11 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[register][constant][register]",
-					"Encoding": "[arm-halfword-data-transfer-immediate],rd=reg4:o3,rn=reg4:o1,i=1,p=0,l=0,w=writeback:status,b=1,offsethigh=imm4s4:o2,offsetlow=imm4:o2,u=updir:status,s=1,h=0"
+					"Encoding": "[arm-single-data-transfer-immediate],rd=reg4:o3,rn=reg4:o1,i=0,p=1,l=0,w=writeback:status,b=1,u=updir:status,offset=imm12:o2"
 				},
 				{
 					"Condition": "[register][register][register]",
-					"Encoding": "[arm-halfword-data-transfer-register],rd=reg4:o3,rn=reg4:o1,rm=reg4:o2,i=0,p=0,l=0,w=writeback:status,b=0,u=updir:status,s=1,h=0,offset=imm12:o2"
+					"Encoding": "[arm-single-data-transfer-shift-register],rd=reg4:o3,rn=reg4:o1,i=1,p=1,l=0,w=writeback:status,b=1,u=updir:status,shiftamount=00000,shifttype=00,rm=reg4:o2"
 				}
 			]
 		},
@@ -1725,11 +1740,18 @@
 			"OperandCount": 2,
 			"ResultCount": 1,
 			"Description": "Movt [load high portion]",
-			"OpcodeEncodingAppend": "s=0,opcode=1010,rd=reg4:r,rn=imm4s4:o2,immediate12=imm12:o2",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[register][constant]",
-					"Encoding": "[arm-data-processing-immediate]"
+					"Condition": "[sameasresult][resolvedstack]",
+					"Encoding": "[arm-data-processing-immediate],s=0,opcode=1010,rd=reg4:r,rn=imm4s28:o2,immediate12=imm12s16:o2"
+				},
+				{
+					"Condition": "[sameasresult][constant_imm16u]",
+					"Encoding": "[arm-data-processing-immediate],s=0,opcode=1010,rd=reg4:r,rn=imm4s12:o2,immediate12=imm12:o2"
+				},
+				{
+					"Condition": "[sameasresult][unresolvedsymbol]",
+					"Encoding": "[arm-data-processing-immediate],s=0,opcode=1010,rd=reg4:r,rn=imm4s28:o2,immediate12=imm12s16:o2"
 				}
 			]
 		},
@@ -1746,11 +1768,18 @@
 			"OperandCount": 1,
 			"ResultCount": 1,
 			"Description": "Movw [load low]",
-			"OpcodeEncodingAppend": "s=0,opcode=1101,rd=reg4:r,rn=imm4s4:o1,immediate12=imm12:o1",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[constant]",
-					"Encoding": "[arm-data-processing-immediate]"
+					"Condition": "[resolvedstack]",
+					"Encoding": "[arm-data-processing-immediate],s=0,opcode=1000,rd=reg4:r,rn=imm4s12:o1,immediate12=imm12:o1"
+				},
+				{
+					"Condition": "[constant_imm16u]",
+					"Encoding": "[arm-data-processing-immediate],s=0,opcode=1000,rd=reg4:r,rn=imm4s12:o1,immediate12=imm12:o1"
+				},
+				{
+					"Condition": "[unresolvedsymbol]",
+					"Encoding": "[arm-data-processing-immediate],s=0,opcode=1000,rd=reg4:r,rn=imm4s12:o1,immediate12=imm12:o1"
 				}
 			]
 		},
@@ -2174,7 +2203,7 @@
 		},
 		{
 			"Name": "VLdr",
-			"Commutative": "true",
+			"MemoryRead": "true",
 			"FamilyName": "ARM32",
 			"FlagsCleared": "",
 			"FlagsModified": "",
@@ -2188,15 +2217,15 @@
 			"OpcodeEncodingAppend": "",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[register][constant]",
+					"Condition": "[a32vfpload][vfpoffset]",
 					"Encoding": "conditional|1101|[U]|[D]|01|[Rn]|[Vd]|101|[sz]|[imm8]",
-					"Append": "U=0,D=0,Vd=reg4:r,Rn=reg4:o1,sz=fp:r,imm8=imm8:o2"
+					"Append": "U=vfpup:o2,D=0,Vd=reg4:r,Rn=reg4:o1,sz=fp:r,imm8=vfpimm8:o2"
 				}
 			]
 		},
 		{
 			"Name": "VStr",
-			"Commutative": "true",
+			"MemoryWrite": "true",
 			"FamilyName": "ARM32",
 			"FlagsCleared": "",
 			"FlagsModified": "",
@@ -2210,9 +2239,9 @@
 			"OpcodeEncodingAppend": "",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[register][constant][register]",
+					"Condition": "[a32vfpbase][vfpoffset][a32vfpdata]",
 					"Encoding": "conditional|1101|[U]|[D]|00|[Rn]|[Vd]|101|[sz]|[imm8]",
-					"Append": "U=0,D=0,Vd=reg4:o3,Rn=reg4:o1,sz=fp:o3,imm8=imm8:o2"
+					"Append": "U=vfpup:o2,D=0,Vd=reg4:o3,Rn=reg4:o1,sz=fp:o3,imm8=vfpimm8:o2"
 				}
 			]
 		}

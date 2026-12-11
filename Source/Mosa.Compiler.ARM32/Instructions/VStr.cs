@@ -16,7 +16,7 @@ public sealed class VStr : ARM32Instruction
 	{
 	}
 
-	public override bool IsCommutative => true;
+	public override bool IsMemoryWrite => true;
 
 	public override void Emit(Node node, OpcodeEncoder opcodeEncoder)
 	{
@@ -24,18 +24,18 @@ public sealed class VStr : ARM32Instruction
 		System.Diagnostics.Debug.Assert(node.OperandCount == 3);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
-		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsConstant && node.Operand3.IsPhysicalRegister)
+		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.IsInteger && !node.Operand1.IsFloatingPoint && node.Operand1.Register.RegisterCode < 15 && node.Operand2.IsResolvedConstant && ARMHelper.IsVfpOffset(node.Operand2) && node.Operand3.IsFloatingPointRegister && node.Operand3.Register.IsFloatingPoint && node.Operand3.Register.RegisterCode < 16)
 		{
 			opcodeEncoder.Append4Bits(GetConditionCode(node.ConditionCode));
 			opcodeEncoder.Append4Bits(0b1101);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append1Bit(node.Operand2.ConstantSigned32 >= 0 ? 1 : 0);
 			opcodeEncoder.Append1Bit(0b0);
 			opcodeEncoder.Append2Bits(0b00);
 			opcodeEncoder.Append4Bits(node.Operand1.Register.RegisterCode);
 			opcodeEncoder.Append4Bits(node.Operand3.Register.RegisterCode);
 			opcodeEncoder.Append3Bits(0b101);
 			opcodeEncoder.Append1Bit(node.Operand3.IsR4 ? 0 : 1);
-			opcodeEncoder.Append8BitImmediate(node.Operand2);
+			opcodeEncoder.Append8Bits(ARMHelper.GetVfpImmediate(node.Operand2));
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 			return;
