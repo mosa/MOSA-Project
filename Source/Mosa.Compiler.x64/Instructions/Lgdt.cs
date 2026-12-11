@@ -48,8 +48,11 @@ public sealed class Lgdt : X64Instruction
 			opcodeEncoder.Append8Bits(0x01);
 			opcodeEncoder.Append2Bits(0b00);
 			opcodeEncoder.Append3Bits(0b010);
+			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append3Bits(0b100);
 			opcodeEncoder.Append3Bits(0b101);
-			opcodeEncoder.AppendInteger64(node.Operand1);
+			opcodeEncoder.AppendInteger32(node.Operand1);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 			return;

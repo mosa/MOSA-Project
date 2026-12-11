@@ -634,9 +634,7 @@ public class BuildInstructionFiles : BuildBaseTemplate
 					case "constant_imm16": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantSigned32 >= " + short.MinValue; cond3 = ".ConstantSigned32 <= " + short.MaxValue; break;
 					case "constant_imm32": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantSigned32 >= " + int.MinValue; cond3 = ".ConstantSigned32 <= " + int.MaxValue; break;
 					case "constant_imm8u": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantUnsigned32 >= 0"; cond3 = ".ConstantUnsigned32 <= " + byte.MaxValue; break;
-					case "constant_imm12u": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantUnsigned64 <= 4095"; break;
-					case "constant_0to31": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantUnsigned64 <= 31"; break;
-					case "constant_0to63": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantUnsigned64 <= 63"; break;
+					case "constant_imm12u": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantUnsigned32 >= 0"; cond3 = ".ConstantUnsigned32 <= 4095"; break;
 					case "constant_imm16u": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantUnsigned32 >= 0"; cond3 = ".ConstantUnsigned32 <= " + ushort.MaxValue; break;
 					case "constant_imm24u": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantUnsigned32 >= 0"; cond3 = ".ConstantUnsigned32 <= 0xFFFFFF"; break;
 					case "constant_imm4u": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantUnsigned32 >= 0"; cond3 = ".ConstantUnsigned32 <= 15"; break;
