@@ -612,6 +612,7 @@ public class BuildInstructionFiles : BuildBaseTemplate
 					case "skip": continue;
 					case "ignore": continue;
 					case "register": cond1 = ".IsPhysicalRegister"; break;
+					case "sameasresult": cond1 = ".IsPhysicalRegister"; cond2 = ".Register == node.Result.Register"; break;
 					case "floatregister": cond1 = ".IsFloatingPointRegister"; break;
 					case "constant": cond1 = ".IsConstant"; break;
 					case "resolvedconstant": cond1 = ".IsResolvedConstant"; break;

@@ -86,7 +86,7 @@ public sealed class OpcodeEncoder
 
 	private void AppendBits(ulong value, int size)
 	{
-		if (BitCount == 0 && size == 8)
+		if (Size == 8 && BitCount == 0 && size == 8)
 		{
 			DataBits = value;
 			BitCount = size;
@@ -332,7 +332,7 @@ public sealed class OpcodeEncoder
 		}
 		else
 		{
-			Emitter.EmitLink(Emitter.CurrentPosition, operand, 0, offset.ConstantSigned32, 0, 32, 0);
+			Emitter.EmitLink(Emitter.CurrentPosition, operand, 0, operand.ConstantSigned64 + offset.ConstantSigned32, 0, 32, 0);
 
 			AppendInteger32(0);
 		}
@@ -350,7 +350,7 @@ public sealed class OpcodeEncoder
 		}
 		else
 		{
-			Emitter.EmitLink(Emitter.CurrentPosition, operand, 0, offset.ConstantSigned32, 0, 64, 0);
+			Emitter.EmitLink(Emitter.CurrentPosition, operand, 0, operand.ConstantSigned64 + offset.ConstantSigned64, 0, 64, 0);
 
 			AppendInteger64(0);
 		}
@@ -363,7 +363,7 @@ public sealed class OpcodeEncoder
 
 		if (operand.IsResolvedConstant)
 		{
-			AppendInteger64(operand.ConstantUnsigned32);
+			AppendInteger64(operand.ConstantUnsigned64);
 		}
 		else
 		{
@@ -390,6 +390,11 @@ public sealed class OpcodeEncoder
 	{
 		Debug.Assert(operand.IsConstant);
 
+		if (size == 0 || size > 64 || (Size == 32 && BitCount + size > Size))
+			throw new ArgumentOutOfRangeException(nameof(size), "Immediate field extends beyond the opcode word.");
+		if (shift >= 64)
+			throw new ArgumentOutOfRangeException(nameof(shift));
+
 		if (operand.IsResolvedConstant)
 		{
 			AppendBits((ulong)((operand.ConstantSigned64 + offset) >> shift), size);
@@ -401,9 +406,6 @@ public sealed class OpcodeEncoder
 
 			if (Size == 32)
 			{
-				if (BitCount + size > Size)
-					throw new ArgumentOutOfRangeException(nameof(size), "Immediate field extends beyond the opcode word.");
-
 				patchContainerSize = 32;
 				patchBitOffset = (byte)(Size - BitCount - size);
 			}
@@ -611,8 +613,11 @@ public sealed class OpcodeEncoder
 
 	public void EmitRelative24x4(int label)
 	{
-		var offset = Emitter.EmitRelative(label, Position, BitPosition, LabelPatchType.Patch_24Bits_4x);
-		AppendInteger24((uint)offset);
+		if (Size != 32 || BitCount != 8)
+			throw new InvalidOperationException("ARM32 branch relocation must follow the opcode byte of a 32-bit instruction.");
+
+		var offset = Emitter.EmitRelative(label, Emitter.CurrentPosition, BitPosition, LabelPatchType.Patch_24Bits_4x);
+		AppendBits((uint)offset, 24);
 	}
 
 	public void EmitRelative26x4(int label)
@@ -635,6 +640,9 @@ public sealed class OpcodeEncoder
 
 	public void EmitRelative24x4(Operand operand)
 	{
+		if (Size != 32 || BitCount != 8)
+			throw new InvalidOperationException("ARM32 branch relocation must follow the opcode byte of a 32-bit instruction.");
+
 		Emitter.EmitRelative24x4(operand);
 		Append24Bits(0);
 	}

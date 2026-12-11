@@ -250,12 +250,22 @@ public sealed class MosaLinker
 			Debug.Assert(linkRequest.ReferenceSymbol.VirtualAddress != 0);
 			Debug.Assert(linkRequest.PatchSymbol.VirtualAddress != 0);
 
-			value = linkRequest.ReferenceSymbol.VirtualAddress + (ulong)linkRequest.ReferenceOffset;
-
-			if (linkRequest.LinkType == LinkType.RelativeOffset)
+			if (linkRequest.LinkType == LinkType.RelativeOffset24x4)
 			{
-				// Change the absolute into a relative offset
-				value -= linkRequest.PatchSymbol.VirtualAddress + (ulong)linkRequest.PatchOffset;
+				var displacement = (Int128)linkRequest.ReferenceSymbol.VirtualAddress + linkRequest.ReferenceOffset
+					- linkRequest.PatchSymbol.VirtualAddress - linkRequest.PatchOffset - 8;
+				if ((displacement & 3) != 0 || displacement < -(1L << 25) || displacement >= (1L << 25))
+					throw new CompilerException("Linker: ARM32 branch displacement must be aligned and fit in a signed 24-bit word offset.");
+				value = unchecked((ulong)(long)displacement);
+			}
+			else
+			{
+				value = linkRequest.ReferenceSymbol.VirtualAddress + (ulong)linkRequest.ReferenceOffset;
+				if (linkRequest.LinkType == LinkType.RelativeOffset)
+				{
+					// Change the absolute into a relative offset
+					value -= linkRequest.PatchSymbol.VirtualAddress + (ulong)linkRequest.PatchOffset;
+				}
 			}
 		}
 

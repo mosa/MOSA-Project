@@ -6,6 +6,36 @@
 	],
 	"Instructions": [
 		{
+			"Name": "Clz32",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Count leading zeros in a 32-bit register",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[register]",
+					"Encoding": "01011010|11000000|000100|[rn]|[rd]",
+					"Append": "rd=reg5:r,rn=reg5:o1"
+				}
+			]
+		},
+		{
+			"Name": "Clz64",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Count leading zeros in a 64-bit register",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[register]",
+					"Encoding": "11011010|11000000|000100|[rn]|[rd]",
+					"Append": "rd=reg5:r,rn=reg5:o1"
+				}
+			]
+		},
+		{
 			"Name": "Nop",
 			"Commutative": "false",
 			"FamilyName": "ARM64",
@@ -56,7 +86,7 @@
 			"FlagsSet": "",
 			"FlagsUnchanged": "",
 			"FlagsUndefined": "",
-			"FlagsUsed": "",
+			"FlagsUsed": "C",
 			"OperandCount": 2,
 			"ResultCount": 1,
 			"Description": "Add with carry",
@@ -1158,7 +1188,23 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[register]",
-					"Encoding": "[sf]|10|11010110|00000|000011|[rn]|[rd]",
+					"Encoding": "[sf]|10|11010110|00000|000001|[rn]|[rd]|[sf]|00|100110|0|000000|001111|[rd]|[rd]",
+					"Append": "rn=reg5:o1"
+				}
+			]
+		},
+		{
+			"Name": "Sxtw64",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Sign-extend a 32-bit value to 64 bits",
+			"OpcodeEncodingAppend": "rd=reg5:r",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[register]",
+					"Encoding": "1|00|100110|1|000000|011111|[rn]|[rd]",
 					"Append": "rn=reg5:o1"
 				}
 			]
@@ -1753,20 +1799,20 @@
 			"Name": "Movt32",
 			"FamilyName": "ARM64",
 			"FlagsUnchanged": "NZCV",
-			"OperandCount": 1,
+			"OperandCount": 2,
 			"ResultCount": 1,
 			"Description": "Move a 16-bit immediate into bits 16-31 of a 32-bit register",
 			"OpcodeEncodingAppend": "sf=0,rd=reg5:r,hw=01",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[constant_imm16u]",
+					"Condition": "[sameasresult][constant_imm16u]",
 					"Encoding": "[sf]|11|100101|[hw]|[imm16]|[rd]",
-					"Append": "imm16=imm16:o1"
+					"Append": "imm16=imm16:o2"
 				},
 				{
-					"Condition": "[unresolvedconstant]",
+					"Condition": "[sameasresult][unresolvedconstant]",
 					"Encoding": "[sf]|11|100101|[hw]|[imm16]|[rd]",
-					"Append": "imm16=imm16s16:o1"
+					"Append": "imm16=imm16s16:o2"
 				}
 			]
 		},
@@ -1774,20 +1820,20 @@
 			"Name": "Movt64",
 			"FamilyName": "ARM64",
 			"FlagsUnchanged": "NZCV",
-			"OperandCount": 1,
+			"OperandCount": 2,
 			"ResultCount": 1,
 			"Description": "Move a 16-bit immediate into bits 16-31 of a 64-bit register",
 			"OpcodeEncodingAppend": "sf=1,rd=reg5:r,hw=01",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[constant_imm16u]",
+					"Condition": "[sameasresult][constant_imm16u]",
 					"Encoding": "[sf]|11|100101|[hw]|[imm16]|[rd]",
-					"Append": "imm16=imm16:o1"
+					"Append": "imm16=imm16:o2"
 				},
 				{
-					"Condition": "[unresolvedconstant]",
+					"Condition": "[sameasresult][unresolvedconstant]",
 					"Encoding": "[sf]|11|100101|[hw]|[imm16]|[rd]",
-					"Append": "imm16=imm16s16:o1"
+					"Append": "imm16=imm16s16:o2"
 				}
 			]
 		},
@@ -1795,20 +1841,20 @@
 			"Name": "Movt64Lsl32",
 			"FamilyName": "ARM64",
 			"FlagsUnchanged": "NZCV",
-			"OperandCount": 1,
+			"OperandCount": 2,
 			"ResultCount": 1,
 			"Description": "Move a 16-bit immediate into bits 32-47 of a 64-bit register, preserving other bits",
 			"OpcodeEncodingAppend": "sf=1,rd=reg5:r,hw=10",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[constant_imm16u]",
+					"Condition": "[sameasresult][constant_imm16u]",
 					"Encoding": "[sf]|11|100101|[hw]|[imm16]|[rd]",
-					"Append": "imm16=imm16:o1"
+					"Append": "imm16=imm16:o2"
 				},
 				{
-					"Condition": "[unresolvedconstant]",
+					"Condition": "[sameasresult][unresolvedconstant]",
 					"Encoding": "[sf]|11|100101|[hw]|[imm16]|[rd]",
-					"Append": "imm16=imm16s32:o1"
+					"Append": "imm16=imm16s32:o2"
 				}
 			]
 		},
@@ -1816,20 +1862,20 @@
 			"Name": "Movt64Lsl48",
 			"FamilyName": "ARM64",
 			"FlagsUnchanged": "NZCV",
-			"OperandCount": 1,
+			"OperandCount": 2,
 			"ResultCount": 1,
 			"Description": "Move a 16-bit immediate into bits 48-63 of a 64-bit register, preserving other bits",
 			"OpcodeEncodingAppend": "sf=1,rd=reg5:r,hw=11",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[constant_imm16u]",
+					"Condition": "[sameasresult][constant_imm16u]",
 					"Encoding": "[sf]|11|100101|[hw]|[imm16]|[rd]",
-					"Append": "imm16=imm16:o1"
+					"Append": "imm16=imm16:o2"
 				},
 				{
-					"Condition": "[unresolvedconstant]",
+					"Condition": "[sameasresult][unresolvedconstant]",
 					"Encoding": "[sf]|11|100101|[hw]|[imm16]|[rd]",
-					"Append": "imm16=imm16s48:o1"
+					"Append": "imm16=imm16s48:o2"
 				}
 			]
 		},

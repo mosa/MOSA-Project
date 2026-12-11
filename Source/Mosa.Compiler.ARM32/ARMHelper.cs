@@ -24,4 +24,15 @@ public static class ARMHelper
 		immediate = 0;
 		return false;
 	}
+
+	public static bool CalculateAddressOffset(int offset, int immediateBits, out uint magnitude, out bool upDirection)
+	{
+		if (immediateBits <= 0 || immediateBits > 31)
+			throw new ArgumentOutOfRangeException(nameof(immediateBits));
+
+		upDirection = offset >= 0;
+		magnitude = (uint)Math.Abs((long)offset);
+
+		return magnitude <= (1UL << immediateBits) - 1;
+	}
 }

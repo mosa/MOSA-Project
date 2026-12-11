@@ -22,4 +22,9 @@ public enum LinkType
 	/// The size of the object
 	/// </summary>
 	Size,
+
+	/// <summary>
+	/// An ARM32 PC-relative branch displacement, in bytes.
+	/// </summary>
+	RelativeOffset24x4,
 }

@@ -112,11 +112,14 @@ public sealed class LinkerSymbol
 
 	public void ApplyPatch(long offset, ulong value, int bitOffset, byte patchSize, byte shift, byte containerSize)
 	{
+		if (shift >= 64)
+			throw new ArgumentOutOfRangeException(nameof(shift));
+
 		value >>= shift;
 
 		if (containerSize != 0)
 		{
-			if (containerSize is not (8 or 16 or 32 or 64) || bitOffset < 0 || bitOffset + patchSize > containerSize)
+			if (containerSize is not (8 or 16 or 32 or 64) || patchSize == 0 || bitOffset < 0 || bitOffset > containerSize - patchSize)
 				throw new ArgumentOutOfRangeException(nameof(containerSize), "Invalid linker bit-field patch range.");
 
 			var containerBytes = containerSize / 8;
@@ -152,6 +155,7 @@ public sealed class LinkerSymbol
 			case 16: Stream.Write16((ushort)value); return;
 			case 32: Stream.Write32((uint)value); return;
 			case 64: Stream.Write64(value); return;
+			default: throw new ArgumentOutOfRangeException(nameof(patchSize), "Unsupported byte-aligned linker patch size.");
 		}
 	}
 

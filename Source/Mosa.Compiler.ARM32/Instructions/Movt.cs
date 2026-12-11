@@ -22,7 +22,7 @@ public sealed class Movt : ARM32Instruction
 		System.Diagnostics.Debug.Assert(node.OperandCount == 2);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
-		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsResolvedConstant && node.Operand2.ConstantUnsigned64 <= 65535)
+		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register == node.Result.Register && node.Operand2.IsResolvedConstant && node.Operand2.ConstantUnsigned64 <= 65535)
 		{
 			opcodeEncoder.Append4Bits(GetConditionCode(node.ConditionCode));
 			opcodeEncoder.Append2Bits(0b00);
@@ -37,7 +37,7 @@ public sealed class Movt : ARM32Instruction
 			return;
 		}
 
-		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsUnresolvedConstant)
+		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register == node.Result.Register && node.Operand2.IsUnresolvedConstant)
 		{
 			opcodeEncoder.Append4Bits(GetConditionCode(node.ConditionCode));
 			opcodeEncoder.Append2Bits(0b00);

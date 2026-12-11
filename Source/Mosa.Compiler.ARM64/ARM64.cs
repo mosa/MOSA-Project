@@ -12,6 +12,8 @@ namespace Mosa.Compiler.ARM64;
 /// </summary>
 public static class ARM64
 {
+	public static readonly BaseInstruction Clz32 = new Clz32();
+	public static readonly BaseInstruction Clz64 = new Clz64();
 	public static readonly BaseInstruction Nop = new Nop();
 	public static readonly BaseInstruction Adc32 = new Adc32();
 	public static readonly BaseInstruction Adc64 = new Adc64();
@@ -65,6 +67,7 @@ public static class ARM64
 	public static readonly BaseInstruction Rev16_32 = new Rev16_32();
 	public static readonly BaseInstruction Rev16_64 = new Rev16_64();
 	public static readonly BaseInstruction Revsh32 = new Revsh32();
+	public static readonly BaseInstruction Sxtw64 = new Sxtw64();
 	public static readonly BaseInstruction Sxtb32 = new Sxtb32();
 	public static readonly BaseInstruction Sxtb64 = new Sxtb64();
 	public static readonly BaseInstruction Sxth32 = new Sxth32();

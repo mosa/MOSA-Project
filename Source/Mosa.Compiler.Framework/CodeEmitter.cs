@@ -208,15 +208,19 @@ public sealed partial class CodeEmitter
 
 	public void EmitRelative24x4(Operand symbolOperand)
 	{
+		if (symbolOperand == null || !symbolOperand.IsLabel || symbolOperand.IsResolvedConstant || string.IsNullOrEmpty(symbolOperand.Name))
+			throw new ArgumentException("ARM32 branch target must be an unresolved label symbol.", nameof(symbolOperand));
+
 		Linker.Link(
-			LinkType.RelativeOffset,
+			LinkType.RelativeOffset24x4,
 			MethodName,
 			CodeStream.Position,
 			symbolOperand.Name,
-			-4,
-			8,
+			symbolOperand.ConstantSigned64,
+			0,
 			24,
-			4
+			2,
+			32
 		);
 	}
 

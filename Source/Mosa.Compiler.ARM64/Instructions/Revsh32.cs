@@ -30,8 +30,19 @@ public sealed class Revsh32 : ARM64Instruction
 			opcodeEncoder.Append4Bits(0b0000);
 			opcodeEncoder.Append1Bit(0b0);
 			opcodeEncoder.Append4Bits(0b0000);
-			opcodeEncoder.Append2Bits(0b11);
+			opcodeEncoder.Append2Bits(0b01);
 			opcodeEncoder.Append5Bits(node.Operand1.Register.RegisterCode);
+			opcodeEncoder.Append5Bits(node.Result.Register.RegisterCode);
+			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append4Bits(0b1001);
+			opcodeEncoder.Append2Bits(0b10);
+			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append4Bits(0b0000);
+			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append4Bits(0b0011);
+			opcodeEncoder.Append2Bits(0b11);
+			opcodeEncoder.Append5Bits(node.Result.Register.RegisterCode);
 			opcodeEncoder.Append5Bits(node.Result.Register.RegisterCode);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());

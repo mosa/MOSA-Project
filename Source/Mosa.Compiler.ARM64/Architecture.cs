@@ -217,34 +217,12 @@ public sealed class Architecture : BaseArchitecture
 	/// <exception cref="NotImplementCompilerException"></exception>
 	public override void InsertMoveInstruction(Context context, Operand destination, Operand source)
 	{
-		//var instruction = ARM64.Mov; // TODO
-
-		//if (destination.IsR4)
-		//{
-		//	instruction = ARM64.Mvf;
-		//}
-		//else if (destination.IsR8)
-		//{
-		//	instruction = ARM64.Mvf;
-		//}
-
-		//context.AppendInstruction(instruction, destination, source);
+		throw new NotImplementCompilerException("ARM64 register allocator moves are not implemented.");
 	}
 
 	public override void InsertStoreInstruction(Context context, Operand destination, Operand offset, Operand value)
 	{
-		//var instruction = ARM64.Str32; // TODO
-
-		//if (destination.IsR4)
-		//{
-		//	instruction = ARM64.Stf;
-		//}
-		//else if (destination.IsR8)
-		//{
-		//	instruction = ARM64.Stf;
-		//}
-
-		//context.AppendInstruction(instruction, null, destination, offset, value);
+		throw new NotImplementCompilerException("ARM64 register allocator spill stores are not implemented.");
 	}
 
 	/// <summary>
@@ -257,18 +235,7 @@ public sealed class Architecture : BaseArchitecture
 	/// <exception cref="NotImplementCompilerException"></exception>
 	public override void InsertLoadInstruction(Context context, Operand destination, Operand source, Operand offset)
 	{
-		//var instruction = ARM64.Ldr32; // TODO
-
-		//if (destination.IsR4)
-		//{
-		//	instruction = ARM64.Ldf;
-		//}
-		//else if (destination.IsR8)
-		//{
-		//	instruction = ARM64.Ldf;
-		//}
-
-		//context.AppendInstruction(instruction, destination, source, offset);
+		throw new NotImplementCompilerException("ARM64 register allocator spill loads are not implemented.");
 	}
 
 	/// <summary>

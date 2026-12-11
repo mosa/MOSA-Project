@@ -12,38 +12,38 @@ namespace Mosa.Compiler.ARM64.Instructions;
 public sealed class Movt64Lsl32 : ARM64Instruction
 {
 	internal Movt64Lsl32()
-		: base(1, 1)
+		: base(1, 2)
 	{
 	}
 
 	public override void Emit(Node node, OpcodeEncoder opcodeEncoder)
 	{
 		System.Diagnostics.Debug.Assert(node.ResultCount == 1);
-		System.Diagnostics.Debug.Assert(node.OperandCount == 1);
+		System.Diagnostics.Debug.Assert(node.OperandCount == 2);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
-		if (node.Operand1.IsResolvedConstant && node.Operand1.ConstantUnsigned64 <= 65535)
+		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register == node.Result.Register && node.Operand2.IsResolvedConstant && node.Operand2.ConstantUnsigned64 <= 65535)
 		{
 			opcodeEncoder.Append1Bit(0b1);
 			opcodeEncoder.Append2Bits(0b11);
 			opcodeEncoder.Append4Bits(0b1001);
 			opcodeEncoder.Append2Bits(0b01);
 			opcodeEncoder.Append2Bits(0b10);
-			opcodeEncoder.Append16BitImmediate(node.Operand1);
+			opcodeEncoder.Append16BitImmediate(node.Operand2);
 			opcodeEncoder.Append5Bits(node.Result.Register.RegisterCode);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 			return;
 		}
 
-		if (node.Operand1.IsUnresolvedConstant)
+		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register == node.Result.Register && node.Operand2.IsUnresolvedConstant)
 		{
 			opcodeEncoder.Append1Bit(0b1);
 			opcodeEncoder.Append2Bits(0b11);
 			opcodeEncoder.Append4Bits(0b1001);
 			opcodeEncoder.Append2Bits(0b01);
 			opcodeEncoder.Append2Bits(0b10);
-			opcodeEncoder.Append16BitImmediate(node.Operand1, 32);
+			opcodeEncoder.Append16BitImmediate(node.Operand2, 32);
 			opcodeEncoder.Append5Bits(node.Result.Register.RegisterCode);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
