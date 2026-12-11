@@ -25,6 +25,20 @@ public static class ARMHelper
 		return false;
 	}
 
+	public static bool IsVfpOffset(Mosa.Compiler.Framework.Operand operand)
+	{
+		if (!operand.IsResolvedConstant || (!operand.IsInteger && !operand.IsOnStack))
+			return false;
+
+		var offset = operand.IsInt32 ? operand.ConstantSigned32 : operand.ConstantSigned64;
+		return offset >= -1020 && offset <= 1020 && offset % 4 == 0;
+	}
+
+	public static byte GetVfpImmediate(Mosa.Compiler.Framework.Operand operand)
+	{
+		return (byte)(Math.Abs((long)operand.ConstantSigned32) >> 2);
+	}
+
 	public static bool CalculateAddressOffset(int offset, int immediateBits, out uint magnitude, out bool upDirection)
 	{
 		if (immediateBits <= 0 || immediateBits > 31)

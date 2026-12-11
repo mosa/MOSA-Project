@@ -205,7 +205,7 @@ public sealed class Architecture : BaseArchitecture
 
 	public override void InsertStoreInstruction(Context context, Operand destination, Operand offset, Operand value)
 	{
-		var instruction = destination.IsFloatingPoint ? ARM32.VStr : ARM32.Str32;
+		var instruction = value.IsFloatingPoint ? ARM32.VStr : ARM32.Str32;
 
 		context.AppendInstruction(instruction, null, destination, offset, value);
 	}

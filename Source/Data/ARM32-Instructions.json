@@ -2203,7 +2203,7 @@
 		},
 		{
 			"Name": "VLdr",
-			"Commutative": "true",
+			"MemoryRead": "true",
 			"FamilyName": "ARM32",
 			"FlagsCleared": "",
 			"FlagsModified": "",
@@ -2217,15 +2217,15 @@
 			"OpcodeEncodingAppend": "",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[register][constant]",
+					"Condition": "[a32vfpload][vfpoffset]",
 					"Encoding": "conditional|1101|[U]|[D]|01|[Rn]|[Vd]|101|[sz]|[imm8]",
-					"Append": "U=0,D=0,Vd=reg4:r,Rn=reg4:o1,sz=fp:r,imm8=imm8:o2"
+					"Append": "U=vfpup:o2,D=0,Vd=reg4:r,Rn=reg4:o1,sz=fp:r,imm8=vfpimm8:o2"
 				}
 			]
 		},
 		{
 			"Name": "VStr",
-			"Commutative": "true",
+			"MemoryWrite": "true",
 			"FamilyName": "ARM32",
 			"FlagsCleared": "",
 			"FlagsModified": "",
@@ -2239,9 +2239,9 @@
 			"OpcodeEncodingAppend": "",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[register][constant][register]",
+					"Condition": "[a32vfpbase][vfpoffset][a32vfpdata]",
 					"Encoding": "conditional|1101|[U]|[D]|00|[Rn]|[Vd]|101|[sz]|[imm8]",
-					"Append": "U=0,D=0,Vd=reg4:o3,Rn=reg4:o1,sz=fp:o3,imm8=imm8:o2"
+					"Append": "U=vfpup:o2,D=0,Vd=reg4:o3,Rn=reg4:o1,sz=fp:o3,imm8=vfpimm8:o2"
 				}
 			]
 		}

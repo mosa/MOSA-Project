@@ -24,7 +24,7 @@ public sealed class Ldrsh32 : ARM64Instruction
 		System.Diagnostics.Debug.Assert(node.OperandCount == 2);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
-		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsResolvedConstant && node.Operand2.ConstantUnsigned64 % 2 == 0 && node.Operand2.ConstantUnsigned64 <= 8190)
+		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsResolvedConstant && (node.Operand2.IsInteger || node.Operand2.IsOnStack) && node.Operand2.ConstantUnsigned64 % 2 == 0 && node.Operand2.ConstantUnsigned64 <= 8190)
 		{
 			opcodeEncoder.Append4Bits(0b0111);
 			opcodeEncoder.Append4Bits(0b1001);
@@ -54,7 +54,7 @@ public sealed class Ldrsh32 : ARM64Instruction
 			return;
 		}
 
-		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsResolvedConstant && node.Operand2.ConstantSigned64 >= -256 && node.Operand2.ConstantSigned64 <= 255)
+		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsResolvedConstant && (node.Operand2.IsInteger || node.Operand2.IsOnStack) && (node.Operand2.IsInt32 ? node.Operand2.ConstantSigned32 : node.Operand2.ConstantSigned64) is >= -256 and <= 255)
 		{
 			opcodeEncoder.Append4Bits(0b0111);
 			opcodeEncoder.Append4Bits(0b1000);

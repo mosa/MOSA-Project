@@ -24,7 +24,7 @@ public sealed class FLdr64 : ARM64Instruction
 		System.Diagnostics.Debug.Assert(node.OperandCount == 2);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
-		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.IsInteger && (node.Operand1.IsInt64 || node.Operand1.IsManagedPointer || node.Operand1.IsObject) && node.Result.IsFloatingPointRegister && node.Result.Register.IsFloatingPoint && node.Result.IsR8 && node.Operand2.IsResolvedConstant && node.Operand2.ConstantUnsigned64 % 8 == 0 && node.Operand2.ConstantUnsigned64 <= 32760)
+		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.IsInteger && (node.Operand1.IsInt64 || node.Operand1.IsManagedPointer || node.Operand1.IsObject) && node.Result.IsFloatingPointRegister && node.Result.Register.IsFloatingPoint && node.Result.IsR8 && node.Operand2.IsResolvedConstant && (node.Operand2.IsInteger || node.Operand2.IsOnStack) && node.Operand2.ConstantUnsigned64 % 8 == 0 && node.Operand2.ConstantUnsigned64 <= 32760)
 		{
 			opcodeEncoder.Append4Bits(0b1111);
 			opcodeEncoder.Append4Bits(0b1101);
@@ -54,7 +54,7 @@ public sealed class FLdr64 : ARM64Instruction
 			return;
 		}
 
-		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.IsInteger && (node.Operand1.IsInt64 || node.Operand1.IsManagedPointer || node.Operand1.IsObject) && node.Result.IsFloatingPointRegister && node.Result.Register.IsFloatingPoint && node.Result.IsR8 && node.Operand2.IsResolvedConstant && node.Operand2.ConstantSigned64 >= -256 && node.Operand2.ConstantSigned64 <= 255)
+		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.IsInteger && (node.Operand1.IsInt64 || node.Operand1.IsManagedPointer || node.Operand1.IsObject) && node.Result.IsFloatingPointRegister && node.Result.Register.IsFloatingPoint && node.Result.IsR8 && node.Operand2.IsResolvedConstant && (node.Operand2.IsInteger || node.Operand2.IsOnStack) && (node.Operand2.IsInt32 ? node.Operand2.ConstantSigned32 : node.Operand2.ConstantSigned64) is >= -256 and <= 255)
 		{
 			opcodeEncoder.Append4Bits(0b1111);
 			opcodeEncoder.Append4Bits(0b1100);

@@ -614,6 +614,9 @@ public class BuildInstructionFiles : BuildBaseTemplate
 					case "register": cond1 = ".IsPhysicalRegister"; break;
 					case "sameasresult": cond1 = ".IsPhysicalRegister"; cond2 = ".Register == node.Result.Register"; break;
 					case "floatregister": cond1 = ".IsFloatingPointRegister"; break;
+					case "a32vfpbase": cond1 = ".IsPhysicalRegister && node." + operand + ".Register.IsInteger && !node." + operand + ".IsFloatingPoint && node." + operand + ".Register.RegisterCode < 15"; break;
+					case "a32vfpdata": cond1 = ".IsFloatingPointRegister && node." + operand + ".Register.IsFloatingPoint && node." + operand + ".Register.RegisterCode < 16"; break;
+					case "a32vfpload": cond1 = ".IsPhysicalRegister && node." + operand + ".Register.IsInteger && !node." + operand + ".IsFloatingPoint && node." + operand + ".Register.RegisterCode < 15 && node.Result.IsFloatingPointRegister && node.Result.Register.IsFloatingPoint && node.Result.Register.RegisterCode < 16"; break;
 					case "gpr": cond1 = ".IsPhysicalRegister && node." + operand + ".Register.IsInteger && (node." + operand + ".IsInt64 || node." + operand + ".IsManagedPointer || node." + operand + ".IsObject)"; break;
 					case "gpr32nosp": cond1 = ".IsPhysicalRegister && node." + operand + ".Register.IsInteger && node." + operand + ".IsInt32 && node." + operand + ".Register.RegisterCode != 31"; break;
 					case "gpr64nosp": cond1 = ".IsPhysicalRegister && node." + operand + ".Register.IsInteger && node." + operand + ".IsInt64 && node." + operand + ".Register.RegisterCode != 31"; break;
@@ -652,7 +655,8 @@ public class BuildInstructionFiles : BuildBaseTemplate
 					case "one":
 					case "1": cond1 = ".IsConstantOne"; break;
 					case "constant_imm8": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantSigned32 >= " + sbyte.MinValue; cond3 = ".ConstantSigned32 <= " + sbyte.MaxValue; break;
-					case "constant_imm9": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantSigned64 >= -256"; cond3 = ".ConstantSigned64 <= 255"; break;
+					case "constant_imm9": cond1 = ".IsResolvedConstant && (node." + operand + ".IsInteger || node." + operand + ".IsOnStack) && (node." + operand + ".IsInt32 ? node." + operand + ".ConstantSigned32 : node." + operand + ".ConstantSigned64) is >= -256 and <= 255"; break;
+					case "vfpoffset": cond1 = ".IsResolvedConstant && ARMHelper.IsVfpOffset(node." + operand + ")"; break;
 					case "constant_pair32": cond1 = ".IsResolvedConstant && node." + operand + ".IsInteger && (node." + operand + ".IsInt32 ? node." + operand + ".ConstantSigned32 : node." + operand + ".ConstantSigned64) is >= -256 and <= 252 && node." + operand + ".ConstantUnsigned64 % 4 == 0"; break;
 					case "constant_pair64": cond1 = ".IsResolvedConstant && node." + operand + ".IsInteger && (node." + operand + ".IsInt32 ? node." + operand + ".ConstantSigned32 : node." + operand + ".ConstantSigned64) is >= -512 and <= 504 && node." + operand + ".ConstantUnsigned64 % 8 == 0"; break;
 					case "constant_imm12": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantSigned32 >= " + (short.MinValue >> 4); cond3 = ".ConstantSigned32 <= " + (short.MaxValue >> 4); break;
@@ -661,9 +665,9 @@ public class BuildInstructionFiles : BuildBaseTemplate
 					case "constant_imm8u": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantUnsigned32 >= 0"; cond3 = ".ConstantUnsigned32 <= " + byte.MaxValue; break;
 					case "constant_imm12u": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantUnsigned64 <= 4095"; break;
 					case "constant_imm12shift12": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantUnsigned64 % 4096 == 0"; cond3 = ".ConstantUnsigned64 <= 16773120"; break;
-					case "constant_imm12s1": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantUnsigned64 % 2 == 0"; cond3 = ".ConstantUnsigned64 <= 8190"; break;
-					case "constant_imm12s2": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantUnsigned64 % 4 == 0"; cond3 = ".ConstantUnsigned64 <= 16380"; break;
-					case "constant_imm12s3": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantUnsigned64 % 8 == 0"; cond3 = ".ConstantUnsigned64 <= 32760"; break;
+					case "constant_imm12s1": cond1 = ".IsResolvedConstant && (node." + operand + ".IsInteger || node." + operand + ".IsOnStack)"; cond2 = ".ConstantUnsigned64 % 2 == 0"; cond3 = ".ConstantUnsigned64 <= 8190"; break;
+					case "constant_imm12s2": cond1 = ".IsResolvedConstant && (node." + operand + ".IsInteger || node." + operand + ".IsOnStack)"; cond2 = ".ConstantUnsigned64 % 4 == 0"; cond3 = ".ConstantUnsigned64 <= 16380"; break;
+					case "constant_imm12s3": cond1 = ".IsResolvedConstant && (node." + operand + ".IsInteger || node." + operand + ".IsOnStack)"; cond2 = ".ConstantUnsigned64 % 8 == 0"; cond3 = ".ConstantUnsigned64 <= 32760"; break;
 					case "constant_0to31": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantUnsigned64 <= 31"; break;
 					case "constant_0to63": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantUnsigned64 <= 63"; break;
 					case "constant_imm16u": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantUnsigned64 <= " + ushort.MaxValue; break;
@@ -922,6 +926,8 @@ public class BuildInstructionFiles : BuildBaseTemplate
 			case "imm7s2": code = "Append7BitImmediate"; postparam = ", 2"; return;
 			case "imm7s3": code = "Append7BitImmediate"; postparam = ", 3"; return;
 			case "imm8": code = "Append8BitImmediate"; return;
+			case "vfpimm8": code = "Append8Bits(ARMHelper.GetVfpImmediate"; postcode = ")"; return;
+			case "vfpup": code = "Append1Bit"; postcode = ".ConstantSigned32 >= 0 ? 1 : 0"; return;
 			case "imm9": code = "Append9BitImmediate"; return;
 			case "imm12": code = "Append12BitImmediate"; return;
 			case "imm12s12": code = "Append12BitImmediate"; postparam = ", 12"; return;

@@ -54,7 +54,7 @@ public sealed class Str8 : ARM64Instruction
 			return;
 		}
 
-		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsResolvedConstant && node.Operand2.ConstantSigned64 >= -256 && node.Operand2.ConstantSigned64 <= 255 && node.Operand3.IsPhysicalRegister)
+		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsResolvedConstant && (node.Operand2.IsInteger || node.Operand2.IsOnStack) && (node.Operand2.IsInt32 ? node.Operand2.ConstantSigned32 : node.Operand2.ConstantSigned64) is >= -256 and <= 255 && node.Operand3.IsPhysicalRegister)
 		{
 			opcodeEncoder.Append4Bits(0b0011);
 			opcodeEncoder.Append4Bits(0b1000);

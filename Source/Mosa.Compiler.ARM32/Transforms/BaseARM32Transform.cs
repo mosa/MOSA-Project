@@ -85,11 +85,9 @@ namespace Mosa.Compiler.ARM32.Transforms
 			}
 
 			baseOperand = MoveConstantToRegister(transform, context, baseOperand);
-			offsetOperand = LimitOffsetToRange(transform, context, offsetOperand, 8, out var upDirection);
+			ConformFloatingPointOffset(transform, context, ref baseOperand, ref offsetOperand);
 
-			ConformBaseOffsetToContant(transform, context, ref baseOperand, ref offsetOperand);
-
-			context.SetInstruction(loadInstruction, upDirection ? InstructionOption.UpDirection : InstructionOption.None, result, baseOperand, offsetOperand);
+			context.SetInstruction(loadInstruction, result, baseOperand, offsetOperand);
 		}
 
 		public static void TransformFloatingPointStore(Transform transform, Context context, BaseInstruction storeInstruction, Operand baseOperand, Operand offsetOperand, Operand sourceOperand)
@@ -104,11 +102,9 @@ namespace Mosa.Compiler.ARM32.Transforms
 
 			sourceOperand = MoveConstantToFloatRegister(transform, context, sourceOperand);
 			baseOperand = MoveConstantToRegister(transform, context, baseOperand);
-			offsetOperand = LimitOffsetToRange(transform, context, offsetOperand, 8, out var upDirection);
+			ConformFloatingPointOffset(transform, context, ref baseOperand, ref offsetOperand);
 
-			ConformBaseOffsetToContant(transform, context, ref baseOperand, ref offsetOperand);
-
-			context.SetInstruction(storeInstruction, upDirection ? InstructionOption.UpDirection : InstructionOption.None, null, baseOperand, offsetOperand, sourceOperand);
+			context.SetInstruction(storeInstruction, null, baseOperand, offsetOperand, sourceOperand);
 		}
 
 		public static Operand MoveConstantToRegister(Transform transform, Context context, Operand operand)
@@ -278,17 +274,18 @@ namespace Mosa.Compiler.ARM32.Transforms
 			return offsetOperand;
 		}
 
-		private static void ConformBaseOffsetToContant(Transform transform, Context context, ref Operand baseOperand, ref Operand offsetOperand)
+		private static void ConformFloatingPointOffset(Transform transform, Context context, ref Operand baseOperand, ref Operand offsetOperand)
 		{
-			if (offsetOperand.IsVirtualRegister)
-			{
-				var before = context.InsertBefore();
-				var v1 = transform.VirtualRegisters.Allocate32();
-				before.SetInstruction(ARM32.Add, v1, baseOperand, offsetOperand);
+			if (ARMHelper.IsVfpOffset(offsetOperand))
+				return;
 
-				baseOperand = v1;
-				offsetOperand = Operand.Constant32_0;
-			}
+			offsetOperand = MoveConstantToRegister(transform, context, offsetOperand);
+			var before = context.InsertBefore();
+			var address = transform.VirtualRegisters.Allocate32();
+			before.SetInstruction(ARM32.Add, address, baseOperand, offsetOperand);
+
+			baseOperand = address;
+			offsetOperand = Operand.Constant32_0;
 		}
 
 		#endregion Helpers

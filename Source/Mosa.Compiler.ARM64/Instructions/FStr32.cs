@@ -24,7 +24,7 @@ public sealed class FStr32 : ARM64Instruction
 		System.Diagnostics.Debug.Assert(node.OperandCount == 3);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
-		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.IsInteger && (node.Operand1.IsInt64 || node.Operand1.IsManagedPointer || node.Operand1.IsObject) && node.Operand2.IsResolvedConstant && node.Operand2.ConstantUnsigned64 % 4 == 0 && node.Operand2.ConstantUnsigned64 <= 16380 && node.Operand3.IsFloatingPointRegister && node.Operand3.Register.IsFloatingPoint && node.Operand3.IsR4)
+		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.IsInteger && (node.Operand1.IsInt64 || node.Operand1.IsManagedPointer || node.Operand1.IsObject) && node.Operand2.IsResolvedConstant && (node.Operand2.IsInteger || node.Operand2.IsOnStack) && node.Operand2.ConstantUnsigned64 % 4 == 0 && node.Operand2.ConstantUnsigned64 <= 16380 && node.Operand3.IsFloatingPointRegister && node.Operand3.Register.IsFloatingPoint && node.Operand3.IsR4)
 		{
 			opcodeEncoder.Append4Bits(0b1011);
 			opcodeEncoder.Append4Bits(0b1101);
@@ -54,7 +54,7 @@ public sealed class FStr32 : ARM64Instruction
 			return;
 		}
 
-		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.IsInteger && (node.Operand1.IsInt64 || node.Operand1.IsManagedPointer || node.Operand1.IsObject) && node.Operand2.IsResolvedConstant && node.Operand2.ConstantSigned64 >= -256 && node.Operand2.ConstantSigned64 <= 255 && node.Operand3.IsFloatingPointRegister && node.Operand3.Register.IsFloatingPoint && node.Operand3.IsR4)
+		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.IsInteger && (node.Operand1.IsInt64 || node.Operand1.IsManagedPointer || node.Operand1.IsObject) && node.Operand2.IsResolvedConstant && (node.Operand2.IsInteger || node.Operand2.IsOnStack) && (node.Operand2.IsInt32 ? node.Operand2.ConstantSigned32 : node.Operand2.ConstantSigned64) is >= -256 and <= 255 && node.Operand3.IsFloatingPointRegister && node.Operand3.Register.IsFloatingPoint && node.Operand3.IsR4)
 		{
 			opcodeEncoder.Append4Bits(0b1011);
 			opcodeEncoder.Append4Bits(0b1100);
