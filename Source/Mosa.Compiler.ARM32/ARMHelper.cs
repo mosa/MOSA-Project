@@ -6,45 +6,22 @@ public static class ARMHelper
 {
 	public static bool CalculateRotatedImmediateValue(uint value, out uint immediate, out byte rotation4, out byte imm8)
 	{
-		if ((value & 0xFF) == value)
+		for (byte rotation = 0; rotation < 16; rotation++)
 		{
-			rotation4 = 0;
-			imm8 = (byte)value;
-			immediate = value;
-
-			return true;
-		}
-
-		int shift = 0;
-
-		if ((value & 0xFFFF) == 0)
-		{
-			shift = 16;
-			value >>= 16;
-		}
-
-		do
-		{
-			var r = (value & 0b1) << 31;
-			value >>= 1;
-			value |= r;
-
-			if ((value & 0xFF) == value && shift % 2 == 0)
+			var shift = rotation * 2;
+			var rotated = shift == 0 ? value : (value << shift) | (value >> (32 - shift));
+			if (rotated <= byte.MaxValue)
 			{
-				rotation4 = (byte)(shift / 2);
-				imm8 = (byte)value;
-				immediate = value | (uint)(rotation4 << 8);
-
+				rotation4 = rotation;
+				imm8 = (byte)rotated;
+				immediate = rotated | ((uint)rotation << 8);
 				return true;
 			}
-			shift++;
 		}
-		while (shift < 32);
 
 		rotation4 = 0;
 		imm8 = 0;
 		immediate = 0;
-
 		return false;
 	}
 }

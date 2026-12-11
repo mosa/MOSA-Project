@@ -107,11 +107,44 @@ public sealed class LinkerSymbol
 
 	public void ApplyPatch(long offset, ulong value, byte patchSize, byte shift)
 	{
-		Stream.Position = offset;
+		ApplyPatch(offset, value, 0, patchSize, shift, 0);
+	}
 
+	public void ApplyPatch(long offset, ulong value, int bitOffset, byte patchSize, byte shift, byte containerSize)
+	{
 		value >>= shift;
 
-		// Apply the patch
+		if (containerSize != 0)
+		{
+			if (containerSize is not (8 or 16 or 32 or 64) || bitOffset < 0 || bitOffset + patchSize > containerSize)
+				throw new ArgumentOutOfRangeException(nameof(containerSize), "Invalid linker bit-field patch range.");
+
+			var containerBytes = containerSize / 8;
+			ulong original = 0;
+			Stream.Position = offset;
+
+			for (var index = 0; index < containerBytes; index++)
+			{
+				var nextByte = Stream.ReadByte();
+				if (nextByte < 0)
+					throw new EndOfStreamException("Cannot read the linker patch container.");
+
+				original |= (ulong)nextByte << (index * 8);
+			}
+
+			var fieldMask = patchSize == 64 ? ulong.MaxValue : (1UL << patchSize) - 1;
+			var mask = fieldMask << bitOffset;
+			var patched = (original & ~mask) | ((value & fieldMask) << bitOffset);
+			Stream.Position = offset;
+
+			for (var index = 0; index < containerBytes; index++)
+				Stream.WriteByte((byte)(patched >> (index * 8)));
+
+			return;
+		}
+
+		Stream.Position = offset;
+
 		switch (patchSize)
 		{
 			case 8: Stream.WriteByte((byte)value); return;

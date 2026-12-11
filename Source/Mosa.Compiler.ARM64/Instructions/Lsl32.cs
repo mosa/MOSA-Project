@@ -22,6 +22,22 @@ public sealed class Lsl32 : ARM64Instruction
 		System.Diagnostics.Debug.Assert(node.OperandCount == 2);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
+		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsResolvedConstant && node.Operand2.ConstantUnsigned64 <= 31)
+		{
+			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append2Bits(0b10);
+			opcodeEncoder.Append4Bits(0b1001);
+			opcodeEncoder.Append2Bits(0b10);
+			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.AppendLSLImmediateR32(node.Operand2);
+			opcodeEncoder.AppendLSLImmediateS32(node.Operand2);
+			opcodeEncoder.Append5Bits(node.Operand1.Register.RegisterCode);
+			opcodeEncoder.Append5Bits(node.Result.Register.RegisterCode);
+
+			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
+			return;
+		}
+
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsPhysicalRegister)
 		{
 			opcodeEncoder.Append1Bit(0b0);

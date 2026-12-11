@@ -156,7 +156,7 @@ public sealed partial class CodeEmitter
 
 	#region Emit Methods
 
-	public void EmitLink(int position, Operand symbolOperand, int patchOffset, long referenceOffset, byte patchBitOffset, byte patchBitSize, byte patchValueShift)
+	public void EmitLink(int position, Operand symbolOperand, int patchOffset, long referenceOffset, byte patchBitOffset, byte patchBitSize, byte patchValueShift, byte patchContainerSize = 0)
 	{
 		position += patchOffset;
 
@@ -170,7 +170,8 @@ public sealed partial class CodeEmitter
 				referenceOffset,
 				patchBitOffset,
 				patchBitSize,
-				patchValueShift
+				patchValueShift,
+				patchContainerSize
 			);
 		}
 		else if (symbolOperand.IsStaticField)
@@ -183,7 +184,8 @@ public sealed partial class CodeEmitter
 				referenceOffset,
 				patchBitOffset,
 				patchBitSize,
-				patchValueShift
+				patchValueShift,
+				patchContainerSize
 			);
 		}
 	}

@@ -65,7 +65,12 @@ public sealed class MosaLinker
 
 	public void Link(LinkType linkType, LinkerSymbol patchSymbol, long patchOffset, LinkerSymbol referenceSymbol, long referenceOffset, byte patchBitOffset, byte patchBitSize, byte patchValueShift)
 	{
-		var linkRequest = new LinkRequest(linkType, patchSymbol, (int)patchOffset, patchBitOffset, patchBitSize, patchValueShift, referenceSymbol, referenceOffset);
+		Link(linkType, patchSymbol, patchOffset, referenceSymbol, referenceOffset, patchBitOffset, patchBitSize, patchValueShift, 0);
+	}
+
+	public void Link(LinkType linkType, LinkerSymbol patchSymbol, long patchOffset, LinkerSymbol referenceSymbol, long referenceOffset, byte patchBitOffset, byte patchBitSize, byte patchValueShift, byte patchContainerSize)
+	{
+		var linkRequest = new LinkRequest(linkType, patchSymbol, (int)patchOffset, patchBitOffset, patchBitSize, patchValueShift, referenceSymbol, referenceOffset, patchContainerSize);
 
 		patchSymbol.AddPatch(linkRequest);
 	}
@@ -79,10 +84,15 @@ public sealed class MosaLinker
 
 	public void Link(LinkType linkType, string patchSymbolName, long patchOffset, string referenceSymbolName, long referenceOffset, byte patchBitOffset, byte patchBitSize, byte patchValueShift)
 	{
+		Link(linkType, patchSymbolName, patchOffset, referenceSymbolName, referenceOffset, patchBitOffset, patchBitSize, patchValueShift, 0);
+	}
+
+	public void Link(LinkType linkType, string patchSymbolName, long patchOffset, string referenceSymbolName, long referenceOffset, byte patchBitOffset, byte patchBitSize, byte patchValueShift, byte patchContainerSize)
+	{
 		var referenceSymbol = GetSymbol(referenceSymbolName);
 		var patchSymbol = GetSymbol(patchSymbolName);
 
-		Link(linkType, patchSymbol, patchOffset, referenceSymbol, referenceOffset, patchBitOffset, patchBitSize, patchValueShift);
+		Link(linkType, patchSymbol, patchOffset, referenceSymbol, referenceOffset, patchBitOffset, patchBitSize, patchValueShift, patchContainerSize);
 	}
 
 	public void Link(LinkType linkType, PatchType patchType, string patchSymbolName, long patchOffset, string referenceSymbolName, long referenceOffset)
@@ -252,8 +262,10 @@ public sealed class MosaLinker
 		linkRequest.PatchSymbol.ApplyPatch(
 			linkRequest.PatchOffset,
 			value,
+			linkRequest.PatchBitOffset,
 			linkRequest.PatchBitSize,
-			linkRequest.PatchValueShift
+			linkRequest.PatchValueShift,
+			linkRequest.PatchContainerSize
 		);
 	}
 

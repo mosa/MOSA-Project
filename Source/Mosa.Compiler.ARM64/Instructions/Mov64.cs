@@ -7,7 +7,7 @@ using Mosa.Compiler.Framework;
 namespace Mosa.Compiler.ARM64.Instructions;
 
 /// <summary>
-/// Mov64 - Move a 64-bit register value
+/// Mov64 - Move a 64-bit value
 /// </summary>
 public sealed class Mov64 : ARM64Instruction
 {
@@ -33,6 +33,50 @@ public sealed class Mov64 : ARM64Instruction
 			opcodeEncoder.Append5Bits(node.Operand1.Register.RegisterCode);
 			opcodeEncoder.Append4Bits(0b0000);
 			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append4Bits(0b1111);
+			opcodeEncoder.Append1Bit(0b1);
+			opcodeEncoder.Append5Bits(node.Result.Register.RegisterCode);
+
+			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
+			return;
+		}
+
+		if (node.Operand1.IsConstantZero)
+		{
+			opcodeEncoder.Append1Bit(0b1);
+			opcodeEncoder.Append2Bits(0b10);
+			opcodeEncoder.Append4Bits(0b1001);
+			opcodeEncoder.Append2Bits(0b01);
+			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append8Bits(0b00000000);
+			opcodeEncoder.Append8Bits(0b00000000);
+			opcodeEncoder.Append5Bits(node.Result.Register.RegisterCode);
+
+			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
+			return;
+		}
+
+		if (node.Operand1.IsResolvedConstant && node.Operand1.ConstantUnsigned64 <= 65535)
+		{
+			opcodeEncoder.Append1Bit(0b1);
+			opcodeEncoder.Append2Bits(0b10);
+			opcodeEncoder.Append4Bits(0b1001);
+			opcodeEncoder.Append2Bits(0b01);
+			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append16BitImmediate(node.Operand1);
+			opcodeEncoder.Append5Bits(node.Result.Register.RegisterCode);
+
+			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
+			return;
+		}
+
+		if (node.Operand1.IsResolvedConstant)
+		{
+			opcodeEncoder.Append1Bit(0b1);
+			opcodeEncoder.Append2Bits(0b01);
+			opcodeEncoder.Append4Bits(0b1001);
+			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.AppendLogicalImmediate64(node.Operand1);
 			opcodeEncoder.Append4Bits(0b1111);
 			opcodeEncoder.Append1Bit(0b1);
 			opcodeEncoder.Append5Bits(node.Result.Register.RegisterCode);

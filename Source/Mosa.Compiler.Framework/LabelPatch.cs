@@ -65,6 +65,14 @@ internal class LabelPatch
 				stream.Position = Position;
 				stream.Write32((instruction & unchecked((int)0xFC000000)) | ((int)(relOffset >> 2) & 0x03FFFFFF));
 				break;
+			case LabelPatchType.Patch_19Bits_4x:
+				if ((relOffset & 3) != 0 || relOffset < -(1L << 20) || relOffset >= (1L << 20))
+					throw new ArgumentOutOfRangeException(nameof(labelPosition), "AArch64 conditional branch displacement must be aligned and fit in a signed 19-bit word offset.");
+				stream.Position = Position;
+				instruction = stream.Read32();
+				stream.Position = Position;
+				stream.Write32((instruction & unchecked((int)0xFF00001F)) | (((int)(relOffset >> 2) & 0x7FFFF) << 5));
+				break;
 		}
 
 		return relOffset;

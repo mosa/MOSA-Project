@@ -615,6 +615,7 @@ public class BuildInstructionFiles : BuildBaseTemplate
 					case "floatregister": cond1 = ".IsFloatingPointRegister"; break;
 					case "constant": cond1 = ".IsConstant"; break;
 					case "resolvedconstant": cond1 = ".IsResolvedConstant"; break;
+					case "unresolvedconstant": cond1 = ".IsUnresolvedConstant"; break;
 					case "eax": cond1 = ".IsPhysicalRegister"; cond2 = ".Register.RegisterCode == 0"; break;
 					case "ecx": cond1 = ".IsPhysicalRegister"; cond2 = ".Register.RegisterCode == 1"; break;
 					case "edx": cond1 = ".IsPhysicalRegister"; cond2 = ".Register.RegisterCode == 2"; break;
@@ -630,12 +631,19 @@ public class BuildInstructionFiles : BuildBaseTemplate
 					case "one":
 					case "1": cond1 = ".IsConstantOne"; break;
 					case "constant_imm8": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantSigned32 >= " + sbyte.MinValue; cond3 = ".ConstantSigned32 <= " + sbyte.MaxValue; break;
+					case "constant_imm9": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantSigned64 >= -256"; cond3 = ".ConstantSigned64 <= 255"; break;
 					case "constant_imm12": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantSigned32 >= " + (short.MinValue >> 4); cond3 = ".ConstantSigned32 <= " + (short.MaxValue >> 4); break;
 					case "constant_imm16": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantSigned32 >= " + short.MinValue; cond3 = ".ConstantSigned32 <= " + short.MaxValue; break;
 					case "constant_imm32": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantSigned32 >= " + int.MinValue; cond3 = ".ConstantSigned32 <= " + int.MaxValue; break;
 					case "constant_imm8u": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantUnsigned32 >= 0"; cond3 = ".ConstantUnsigned32 <= " + byte.MaxValue; break;
-					case "constant_imm12u": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantUnsigned32 >= 0"; cond3 = ".ConstantUnsigned32 <= 4095"; break;
-					case "constant_imm16u": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantUnsigned32 >= 0"; cond3 = ".ConstantUnsigned32 <= " + ushort.MaxValue; break;
+					case "constant_imm12u": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantUnsigned64 <= 4095"; break;
+					case "constant_imm12shift12": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantUnsigned64 % 4096 == 0"; cond3 = ".ConstantUnsigned64 <= 16773120"; break;
+					case "constant_imm12s1": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantUnsigned64 % 2 == 0"; cond3 = ".ConstantUnsigned64 <= 8190"; break;
+					case "constant_imm12s2": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantUnsigned64 % 4 == 0"; cond3 = ".ConstantUnsigned64 <= 16380"; break;
+					case "constant_imm12s3": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantUnsigned64 % 8 == 0"; cond3 = ".ConstantUnsigned64 <= 32760"; break;
+					case "constant_0to31": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantUnsigned64 <= 31"; break;
+					case "constant_0to63": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantUnsigned64 <= 63"; break;
+					case "constant_imm16u": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantUnsigned64 <= " + ushort.MaxValue; break;
 					case "constant_imm24u": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantUnsigned32 >= 0"; cond3 = ".ConstantUnsigned32 <= 0xFFFFFF"; break;
 					case "constant_imm4u": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantUnsigned32 >= 0"; cond3 = ".ConstantUnsigned32 <= 15"; break;
 					case "constant_imm32u": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantUnsigned32 >= 0"; cond3 = ".ConstantUnsigned32 <= " + uint.MaxValue; break;
@@ -889,8 +897,24 @@ public class BuildInstructionFiles : BuildBaseTemplate
 			case "imm6": code = "Append6BitImmediate"; return;
 			case "imm7": code = "Append7BitImmediate"; return;
 			case "imm8": code = "Append8BitImmediate"; return;
+			case "imm9": code = "Append9BitImmediate"; return;
 			case "imm12": code = "Append12BitImmediate"; return;
+			case "imm12s12": code = "Append12BitImmediate"; postparam = ", 12"; return;
+			case "imm12s1": code = "Append12BitImmediate"; postparam = ", 1"; return;
+			case "imm12s2": code = "Append12BitImmediate"; postparam = ", 2"; return;
+			case "imm12s3": code = "Append12BitImmediate"; postparam = ", 3"; return;
+			case "logicalimm32": code = "AppendLogicalImmediate32"; return;
+			case "logicalimm64": code = "AppendLogicalImmediate64"; return;
+			case "logicalimmnot32": code = "AppendLogicalImmediateNot32"; return;
+			case "logicalimmnot64": code = "AppendLogicalImmediateNot64"; return;
+			case "immr_lsl32": code = "AppendLSLImmediateR32"; return;
+			case "imms_lsl32": code = "AppendLSLImmediateS32"; return;
+			case "immr_lsl64": code = "AppendLSLImmediateR64"; return;
+			case "imms_lsl64": code = "AppendLSLImmediateS64"; return;
 			case "imm16": code = "Append16BitImmediate"; return;
+			case "imm16s16": code = "Append16BitImmediate"; postparam = ", 16"; return;
+			case "imm16s32": code = "Append16BitImmediate"; postparam = ", 32"; return;
+			case "imm16s48": code = "Append16BitImmediate"; postparam = ", 48"; return;
 			case "imm24": code = "Append24BitImmediate"; return;
 			case "imm32": code = "Append32BitImmediate"; return;
 			case "imm64": code = "Append64BitImmediate"; return;
@@ -912,7 +936,7 @@ public class BuildInstructionFiles : BuildBaseTemplate
 			case "imm32+": code = "AppendInteger32WithOffset"; return;
 
 			case "imm4s4": code = "Append4BitImmediate"; postparam = ", 4"; return;
-			case "imm4s12": code = "Appen4NBitImmediate"; postparam = ", 12"; return;
+			case "imm4s12": code = "Append4BitImmediate"; postparam = ", 12"; return;
 			case "imm4s28": code = "Append4BitImmediate"; postparam = ", 28"; return;
 			case "imm12s4": code = "Append12BitImmediate"; postparam = ", 4"; return;
 			case "imm12s16": code = "Append12BitImmediate"; postparam = ", 16"; return;
@@ -926,6 +950,7 @@ public class BuildInstructionFiles : BuildBaseTemplate
 			case "rel24x4": code = "EmitRelative24x4"; return;
 			case "rel26": code = "EmitRelative26"; return;
 			case "rel26x4": code = "EmitRelative26x4"; return;
+			case "rel19x4": code = "EmitRelative19x4"; return;
 			case "rel32": code = "EmitRelative32"; return;
 			case "rel64": code = "EmitRelative64"; return;
 

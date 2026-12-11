@@ -1725,11 +1725,14 @@
 			"OperandCount": 2,
 			"ResultCount": 1,
 			"Description": "Movt [load high portion]",
-			"OpcodeEncodingAppend": "s=0,opcode=1010,rd=reg4:r,rn=imm4s4:o2,immediate12=imm12:o2",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[register][constant]",
-					"Encoding": "[arm-data-processing-immediate]"
+					"Condition": "[register][constant_imm16u]",
+					"Encoding": "[arm-data-processing-immediate],s=0,opcode=1010,rd=reg4:r,rn=imm4s12:o2,immediate12=imm12:o2"
+				},
+				{
+					"Condition": "[register][unresolvedconstant]",
+					"Encoding": "[arm-data-processing-immediate],s=0,opcode=1010,rd=reg4:r,rn=imm4s28:o2,immediate12=imm12s16:o2"
 				}
 			]
 		},
@@ -1746,11 +1749,14 @@
 			"OperandCount": 1,
 			"ResultCount": 1,
 			"Description": "Movw [load low]",
-			"OpcodeEncodingAppend": "s=0,opcode=1101,rd=reg4:r,rn=imm4s4:o1,immediate12=imm12:o1",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[constant]",
-					"Encoding": "[arm-data-processing-immediate]"
+					"Condition": "[constant_imm16u]",
+					"Encoding": "[arm-data-processing-immediate],s=0,opcode=1000,rd=reg4:r,rn=imm4s12:o1,immediate12=imm12:o1"
+				},
+				{
+					"Condition": "[unresolvedconstant]",
+					"Encoding": "[arm-data-processing-immediate],s=0,opcode=1000,rd=reg4:r,rn=imm4s12:o1,immediate12=imm12:o1"
 				}
 			]
 		},

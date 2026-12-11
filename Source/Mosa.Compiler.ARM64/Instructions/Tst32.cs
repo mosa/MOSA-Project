@@ -49,6 +49,41 @@ public sealed class Tst32 : ARM64Instruction
 			return;
 		}
 
+		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsConstantZero)
+		{
+			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append2Bits(0b11);
+			opcodeEncoder.Append4Bits(0b0101);
+			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append4Bits(0b1111);
+			opcodeEncoder.Append1Bit(0b1);
+			opcodeEncoder.Append4Bits(0b0000);
+			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append5Bits(node.Operand1.Register.RegisterCode);
+			opcodeEncoder.Append4Bits(0b1111);
+			opcodeEncoder.Append1Bit(0b1);
+
+			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
+			return;
+		}
+
+		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsResolvedConstant)
+		{
+			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append2Bits(0b11);
+			opcodeEncoder.Append4Bits(0b1001);
+			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.AppendLogicalImmediate32(node.Operand2);
+			opcodeEncoder.Append5Bits(node.Operand1.Register.RegisterCode);
+			opcodeEncoder.Append4Bits(0b1111);
+			opcodeEncoder.Append1Bit(0b1);
+
+			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
+			return;
+		}
+
 		throw new Common.Exceptions.CompilerException($"Invalid Opcode: {node}");
 	}
 }

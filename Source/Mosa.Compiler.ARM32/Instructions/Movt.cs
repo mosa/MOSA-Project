@@ -22,16 +22,31 @@ public sealed class Movt : ARM32Instruction
 		System.Diagnostics.Debug.Assert(node.OperandCount == 2);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
-		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsConstant)
+		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsResolvedConstant && node.Operand2.ConstantUnsigned64 <= 65535)
 		{
 			opcodeEncoder.Append4Bits(GetConditionCode(node.ConditionCode));
 			opcodeEncoder.Append2Bits(0b00);
 			opcodeEncoder.Append1Bit(0b1);
 			opcodeEncoder.Append4Bits(0b1010);
 			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append4BitImmediate(node.Operand2, 4);
+			opcodeEncoder.Append4BitImmediate(node.Operand2, 12);
 			opcodeEncoder.Append4Bits(node.Result.Register.RegisterCode);
 			opcodeEncoder.Append12BitImmediate(node.Operand2);
+
+			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
+			return;
+		}
+
+		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsUnresolvedConstant)
+		{
+			opcodeEncoder.Append4Bits(GetConditionCode(node.ConditionCode));
+			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append1Bit(0b1);
+			opcodeEncoder.Append4Bits(0b1010);
+			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append4BitImmediate(node.Operand2, 28);
+			opcodeEncoder.Append4Bits(node.Result.Register.RegisterCode);
+			opcodeEncoder.Append12BitImmediate(node.Operand2, 16);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 			return;

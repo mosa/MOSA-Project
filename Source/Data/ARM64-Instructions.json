@@ -93,6 +93,11 @@
 					"Condition": "[register][constant_imm12u]",
 					"Encoding": "[sf]|[op]|[s]|100010|[shift]|[imm12]|[rn]|[rd]",
 					"Append": "shift=0,rn=reg5:o1,imm12=imm12:o2"
+				},
+				{
+					"Condition": "[register][constant_imm12shift12]",
+					"Encoding": "[sf]|[op]|[s]|100010|[shift]|[imm12]|[rn]|[rd]",
+					"Append": "shift=1,rn=reg5:o1,imm12=imm12s12:o2"
 				}
 			]
 		},
@@ -120,6 +125,11 @@
 					"Condition": "[register][constant_imm12u]",
 					"Encoding": "[sf]|[op]|[s]|100010|[shift]|[imm12]|[rn]|[rd]",
 					"Append": "shift=0,rn=reg5:o1,imm12=imm12:o2"
+				},
+				{
+					"Condition": "[register][constant_imm12shift12]",
+					"Encoding": "[sf]|[op]|[s]|100010|[shift]|[imm12]|[rn]|[rd]",
+					"Append": "shift=1,rn=reg5:o1,imm12=imm12s12:o2"
 				}
 			]
 		},
@@ -142,6 +152,16 @@
 					"Condition": "[register][register]",
 					"Encoding": "[sf]|[opc]|[opcode]|[shift]|[n]|[rm]|[imm6]|[rn]|[rd]",
 					"Append": "opcode=01010,shift=00,n=0,imm6=000000,rn=reg5:o1,rm=reg5:o2"
+				},
+				{
+					"Condition": "[register][zero]",
+					"Encoding": "[sf]|00|01010|00|0|11111|000000|[rn]|[rd]",
+					"Append": "rn=reg5:o1"
+				},
+				{
+					"Condition": "[register][resolvedconstant]",
+					"Encoding": "[sf]|00|100100|[logicalimm]|[rn]|[rd]",
+					"Append": "logicalimm=logicalimm64:o2,rn=reg5:o1"
 				}
 			]
 		},
@@ -164,6 +184,16 @@
 					"Condition": "[register][register]",
 					"Encoding": "[sf]|[opc]|[opcode]|[shift]|[n]|[rm]|[imm6]|[rn]|[rd]",
 					"Append": "opcode=01010,shift=00,n=0,imm6=000000,rn=reg5:o1,rm=reg5:o2"
+				},
+				{
+					"Condition": "[register][zero]",
+					"Encoding": "[sf]|00|01010|00|0|11111|000000|[rn]|[rd]",
+					"Append": "rn=reg5:o1"
+				},
+				{
+					"Condition": "[register][resolvedconstant]",
+					"Encoding": "[sf]|00|100100|[logicalimm]|[rn]|[rd]",
+					"Append": "logicalimm=logicalimm32:o2,rn=reg5:o1"
 				}
 			]
 		},
@@ -245,6 +275,458 @@
 			]
 		},
 		{
+			"Name": "Bl",
+			"FamilyName": "ARM64",
+			"FlowControl": "Call",
+			"OperandCount": 0,
+			"ResultCount": 0,
+			"Description": "Branch with link to a local block",
+			"OpcodeEncoding": [
+				{
+					"Condition": "",
+					"Encoding": "100101|[imm26]",
+					"Append": "imm26=rel26x4:label"
+				}
+			]
+		},
+		{
+			"Name": "BCond",
+			"FamilyName": "ARM64",
+			"FlowControl": "ConditionalBranch",
+			"FlagsUsed": "NZCV",
+			"OperandCount": 0,
+			"ResultCount": 0,
+			"Description": "Conditional branch to a local block",
+			"OpcodeEncoding": [
+				{
+					"Condition": "",
+					"Encoding": "0101|0100|[imm19]|0|conditional",
+					"Append": "imm19=rel19x4:label"
+				}
+			]
+		},
+		{
+			"Name": "Ldr8",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"MemoryRead": "true",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"Description": "Load an unsigned byte",
+			"OpcodeEncodingAppend": "rt=reg5:r",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[register][constant_imm12u]",
+					"Encoding": "0011|1001|01|[imm12]|[rn]|[rt]",
+					"Append": "rn=reg5:o1,imm12=imm12:o2"
+				},
+				{
+					"Condition": "[register][register]",
+					"Encoding": "00|111000|011|[rm]|011|0|10|[rn]|[rt]",
+					"Append": "rn=reg5:o1,rm=reg5:o2"
+				},
+				{
+					"Condition": "[register][constant_imm9]",
+					"Encoding": "0011|1000|010|[imm9]|00|[rn]|[rt]",
+					"Append": "rn=reg5:o1,imm9=imm9:o2"
+				}
+			]
+		},
+		{
+			"Name": "Ldr16",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"MemoryRead": "true",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"Description": "Load an unsigned halfword",
+			"OpcodeEncodingAppend": "rt=reg5:r",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[register][constant_imm12s1]",
+					"Encoding": "0111|1001|01|[imm12]|[rn]|[rt]",
+					"Append": "rn=reg5:o1,imm12=imm12s1:o2"
+				},
+				{
+					"Condition": "[register][register]",
+					"Encoding": "01|111000|011|[rm]|011|0|10|[rn]|[rt]",
+					"Append": "rn=reg5:o1,rm=reg5:o2"
+				},
+				{
+					"Condition": "[register][constant_imm9]",
+					"Encoding": "0111|1000|010|[imm9]|00|[rn]|[rt]",
+					"Append": "rn=reg5:o1,imm9=imm9:o2"
+				}
+			]
+		},
+		{
+			"Name": "Ldr32",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"MemoryRead": "true",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"Description": "Load a 32-bit word",
+			"OpcodeEncodingAppend": "rt=reg5:r",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[register][constant_imm12s2]",
+					"Encoding": "1011|1001|01|[imm12]|[rn]|[rt]",
+					"Append": "rn=reg5:o1,imm12=imm12s2:o2"
+				},
+				{
+					"Condition": "[register][register]",
+					"Encoding": "10|111000|011|[rm]|011|0|10|[rn]|[rt]",
+					"Append": "rn=reg5:o1,rm=reg5:o2"
+				},
+				{
+					"Condition": "[register][constant_imm9]",
+					"Encoding": "1011|1000|010|[imm9]|00|[rn]|[rt]",
+					"Append": "rn=reg5:o1,imm9=imm9:o2"
+				}
+			]
+		},
+		{
+			"Name": "Ldr64",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"MemoryRead": "true",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"Description": "Load a 64-bit doubleword",
+			"OpcodeEncodingAppend": "rt=reg5:r",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[register][constant_imm12s3]",
+					"Encoding": "1111|1001|01|[imm12]|[rn]|[rt]",
+					"Append": "rn=reg5:o1,imm12=imm12s3:o2"
+				},
+				{
+					"Condition": "[register][register]",
+					"Encoding": "11|111000|011|[rm]|011|0|10|[rn]|[rt]",
+					"Append": "rn=reg5:o1,rm=reg5:o2"
+				},
+				{
+					"Condition": "[register][constant_imm9]",
+					"Encoding": "1111|1000|010|[imm9]|00|[rn]|[rt]",
+					"Append": "rn=reg5:o1,imm9=imm9:o2"
+				}
+			]
+		},
+		{
+			"Name": "Ldrsb32",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"MemoryRead": "true",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"Description": "Load a signed byte and sign-extend to 32 bits",
+			"OpcodeEncodingAppend": "rt=reg5:r",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[register][constant_imm12u]",
+					"Encoding": "0011|1001|11|[imm12]|[rn]|[rt]",
+					"Append": "rn=reg5:o1,imm12=imm12:o2"
+				},
+				{
+					"Condition": "[register][register]",
+					"Encoding": "00|111000|101|[rm]|011|0|10|[rn]|[rt]",
+					"Append": "rn=reg5:o1,rm=reg5:o2"
+				},
+				{
+					"Condition": "[register][constant_imm9]",
+					"Encoding": "0011|1000|110|[imm9]|00|[rn]|[rt]",
+					"Append": "rn=reg5:o1,imm9=imm9:o2"
+				}
+			]
+		},
+		{
+			"Name": "Ldrsb64",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"MemoryRead": "true",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"Description": "Load a signed byte and sign-extend to 64 bits",
+			"OpcodeEncodingAppend": "rt=reg5:r",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[register][constant_imm12u]",
+					"Encoding": "0011|1001|10|[imm12]|[rn]|[rt]",
+					"Append": "rn=reg5:o1,imm12=imm12:o2"
+				},
+				{
+					"Condition": "[register][register]",
+					"Encoding": "00|111000|100|[rm]|011|0|10|[rn]|[rt]",
+					"Append": "rn=reg5:o1,rm=reg5:o2"
+				},
+				{
+					"Condition": "[register][constant_imm9]",
+					"Encoding": "0011|1000|100|[imm9]|00|[rn]|[rt]",
+					"Append": "rn=reg5:o1,imm9=imm9:o2"
+				}
+			]
+		},
+		{
+			"Name": "Ldrsh32",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"MemoryRead": "true",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"Description": "Load a signed halfword and sign-extend to 32 bits",
+			"OpcodeEncodingAppend": "rt=reg5:r",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[register][constant_imm12s1]",
+					"Encoding": "0111|1001|11|[imm12]|[rn]|[rt]",
+					"Append": "rn=reg5:o1,imm12=imm12s1:o2"
+				},
+				{
+					"Condition": "[register][register]",
+					"Encoding": "01|111000|101|[rm]|011|0|10|[rn]|[rt]",
+					"Append": "rn=reg5:o1,rm=reg5:o2"
+				},
+				{
+					"Condition": "[register][constant_imm9]",
+					"Encoding": "0111|1000|110|[imm9]|00|[rn]|[rt]",
+					"Append": "rn=reg5:o1,imm9=imm9:o2"
+				}
+			]
+		},
+		{
+			"Name": "Ldrsh64",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"MemoryRead": "true",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"Description": "Load a signed halfword and sign-extend to 64 bits",
+			"OpcodeEncodingAppend": "rt=reg5:r",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[register][constant_imm12s1]",
+					"Encoding": "0111|1001|10|[imm12]|[rn]|[rt]",
+					"Append": "rn=reg5:o1,imm12=imm12s1:o2"
+				},
+				{
+					"Condition": "[register][register]",
+					"Encoding": "01|111000|100|[rm]|011|0|10|[rn]|[rt]",
+					"Append": "rn=reg5:o1,rm=reg5:o2"
+				},
+				{
+					"Condition": "[register][constant_imm9]",
+					"Encoding": "0111|1000|100|[imm9]|00|[rn]|[rt]",
+					"Append": "rn=reg5:o1,imm9=imm9:o2"
+				}
+			]
+		},
+		{
+			"Name": "Ldrsw64",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"MemoryRead": "true",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"Description": "Load a signed word and sign-extend to 64 bits",
+			"OpcodeEncodingAppend": "rt=reg5:r",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[register][constant_imm12s2]",
+					"Encoding": "1011|1001|10|[imm12]|[rn]|[rt]",
+					"Append": "rn=reg5:o1,imm12=imm12s2:o2"
+				},
+				{
+					"Condition": "[register][register]",
+					"Encoding": "10|111000|101|[rm]|011|0|10|[rn]|[rt]",
+					"Append": "rn=reg5:o1,rm=reg5:o2"
+				},
+				{
+					"Condition": "[register][constant_imm9]",
+					"Encoding": "1011|1000|100|[imm9]|00|[rn]|[rt]",
+					"Append": "rn=reg5:o1,imm9=imm9:o2"
+				}
+			]
+		},
+		{
+			"Name": "Str8",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"MemoryWrite": "true",
+			"OperandCount": 3,
+			"ResultCount": 0,
+			"Description": "Store a byte",
+			"OpcodeEncodingAppend": "rt=reg5:o3",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[register][constant_imm12u][register]",
+					"Encoding": "0011|1001|00|[imm12]|[rn]|[rt]",
+					"Append": "rn=reg5:o1,imm12=imm12:o2"
+				},
+				{
+					"Condition": "[register][register][register]",
+					"Encoding": "00|111000|001|[rm]|011|0|10|[rn]|[rt]",
+					"Append": "rn=reg5:o1,rm=reg5:o2"
+				},
+				{
+					"Condition": "[register][constant_imm9][register]",
+					"Encoding": "0011|1000|000|[imm9]|00|[rn]|[rt]",
+					"Append": "rn=reg5:o1,imm9=imm9:o2"
+				}
+			]
+		},
+		{
+			"Name": "Str16",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"MemoryWrite": "true",
+			"OperandCount": 3,
+			"ResultCount": 0,
+			"Description": "Store a halfword",
+			"OpcodeEncodingAppend": "rt=reg5:o3",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[register][constant_imm12s1][register]",
+					"Encoding": "0111|1001|00|[imm12]|[rn]|[rt]",
+					"Append": "rn=reg5:o1,imm12=imm12s1:o2"
+				},
+				{
+					"Condition": "[register][register][register]",
+					"Encoding": "01|111000|001|[rm]|011|0|10|[rn]|[rt]",
+					"Append": "rn=reg5:o1,rm=reg5:o2"
+				},
+				{
+					"Condition": "[register][constant_imm9][register]",
+					"Encoding": "0111|1000|000|[imm9]|00|[rn]|[rt]",
+					"Append": "rn=reg5:o1,imm9=imm9:o2"
+				}
+			]
+		},
+		{
+			"Name": "Str32",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"MemoryWrite": "true",
+			"OperandCount": 3,
+			"ResultCount": 0,
+			"Description": "Store a 32-bit word",
+			"OpcodeEncodingAppend": "rt=reg5:o3",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[register][constant_imm12s2][register]",
+					"Encoding": "1011|1001|00|[imm12]|[rn]|[rt]",
+					"Append": "rn=reg5:o1,imm12=imm12s2:o2"
+				},
+				{
+					"Condition": "[register][register][register]",
+					"Encoding": "10|111000|001|[rm]|011|0|10|[rn]|[rt]",
+					"Append": "rn=reg5:o1,rm=reg5:o2"
+				},
+				{
+					"Condition": "[register][constant_imm9][register]",
+					"Encoding": "1011|1000|000|[imm9]|00|[rn]|[rt]",
+					"Append": "rn=reg5:o1,imm9=imm9:o2"
+				}
+			]
+		},
+		{
+			"Name": "Str64",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"MemoryWrite": "true",
+			"OperandCount": 3,
+			"ResultCount": 0,
+			"Description": "Store a 64-bit doubleword",
+			"OpcodeEncodingAppend": "rt=reg5:o3",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[register][constant_imm12s3][register]",
+					"Encoding": "1111|1001|00|[imm12]|[rn]|[rt]",
+					"Append": "rn=reg5:o1,imm12=imm12s3:o2"
+				},
+				{
+					"Condition": "[register][register][register]",
+					"Encoding": "11|111000|001|[rm]|011|0|10|[rn]|[rt]",
+					"Append": "rn=reg5:o1,rm=reg5:o2"
+				},
+				{
+					"Condition": "[register][constant_imm9][register]",
+					"Encoding": "1111|1000|000|[imm9]|00|[rn]|[rt]",
+					"Append": "rn=reg5:o1,imm9=imm9:o2"
+				}
+			]
+		},
+		{
+			"Name": "Br",
+			"FamilyName": "ARM64",
+			"FlowControl": "UnconditionalBranch",
+			"OperandCount": 1,
+			"ResultCount": 0,
+			"Description": "Branch to address in register",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[register]",
+					"Encoding": "0xD61F|000000|[rn]|00000",
+					"Append": "rn=reg5:o1"
+				}
+			]
+		},
+		{
+			"Name": "Blr",
+			"FamilyName": "ARM64",
+			"FlowControl": "Call",
+			"OperandCount": 1,
+			"ResultCount": 0,
+			"Description": "Call address in register",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[register]",
+					"Encoding": "0xD63F|000000|[rn]|00000",
+					"Append": "rn=reg5:o1"
+				}
+			]
+		},
+		{
+			"Name": "Ret",
+			"FamilyName": "ARM64",
+			"FlowControl": "Return",
+			"OperandCount": 0,
+			"ResultCount": 0,
+			"UnspecifiedSideEffect": "true",
+			"Description": "Return through the link register",
+			"OpcodeEncoding": [{ "Condition": "", "Encoding": "0xD65F03C0" }]
+		},
+		{
+			"Name": "Svc",
+			"FamilyName": "ARM64",
+			"OperandCount": 1,
+			"ResultCount": 0,
+			"UnspecifiedSideEffect": "true",
+			"Description": "Supervisor call",
+			"OpcodeEncodingAppend": "imm16=imm16:o1",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[constant_imm16u]",
+					"Encoding": "1101|0100|000|[imm16]|00001"
+				}
+			]
+		},
+		{
+			"Name": "Bkpt",
+			"FamilyName": "ARM64",
+			"OperandCount": 1,
+			"ResultCount": 0,
+			"UnspecifiedSideEffect": "true",
+			"Description": "Breakpoint instruction",
+			"OpcodeEncodingAppend": "imm16=imm16:o1",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[constant_imm16u]",
+					"Encoding": "1101|0100|001|[imm16]|00000"
+				}
+			]
+		},
+		{
 			"Name": "Sub32",
 			"FamilyName": "ARM64",
 			"OperandCount": 2,
@@ -261,6 +743,11 @@
 					"Condition": "[register][constant_imm12u]",
 					"Encoding": "[sf]|1|[s]|100010|0|[imm12]|[rn]|[rd]",
 					"Append": "rn=reg5:o1,imm12=imm12:o2"
+				},
+				{
+					"Condition": "[register][constant_imm12shift12]",
+					"Encoding": "[sf]|1|[s]|100010|1|[imm12]|[rn]|[rd]",
+					"Append": "rn=reg5:o1,imm12=imm12s12:o2"
 				}
 			]
 		},
@@ -281,6 +768,11 @@
 					"Condition": "[register][constant_imm12u]",
 					"Encoding": "[sf]|1|[s]|100010|0|[imm12]|[rn]|[rd]",
 					"Append": "rn=reg5:o1,imm12=imm12:o2"
+				},
+				{
+					"Condition": "[register][constant_imm12shift12]",
+					"Encoding": "[sf]|1|[s]|100010|1|[imm12]|[rn]|[rd]",
+					"Append": "rn=reg5:o1,imm12=imm12s12:o2"
 				}
 			]
 		},
@@ -329,6 +821,16 @@
 					"Condition": "[register][register]",
 					"Encoding": "0|01|01010|00|0|[rm]|000000|[rn]|[rd]",
 					"Append": "rd=reg5:r,rn=reg5:o1,rm=reg5:o2"
+				},
+				{
+					"Condition": "[register][zero]",
+					"Encoding": "0|01|01010|00|0|11111|000000|[rn]|[rd]",
+					"Append": "rd=reg5:r,rn=reg5:o1"
+				},
+				{
+					"Condition": "[register][resolvedconstant]",
+					"Encoding": "0|01|100100|[logicalimm]|[rn]|[rd]",
+					"Append": "rd=reg5:r,logicalimm=logicalimm32:o2,rn=reg5:o1"
 				}
 			]
 		},
@@ -345,6 +847,16 @@
 					"Condition": "[register][register]",
 					"Encoding": "1|01|01010|00|0|[rm]|000000|[rn]|[rd]",
 					"Append": "rd=reg5:r,rn=reg5:o1,rm=reg5:o2"
+				},
+				{
+					"Condition": "[register][zero]",
+					"Encoding": "1|01|01010|00|0|11111|000000|[rn]|[rd]",
+					"Append": "rd=reg5:r,rn=reg5:o1"
+				},
+				{
+					"Condition": "[register][resolvedconstant]",
+					"Encoding": "1|01|100100|[logicalimm]|[rn]|[rd]",
+					"Append": "rd=reg5:r,logicalimm=logicalimm64:o2,rn=reg5:o1"
 				}
 			]
 		},
@@ -361,6 +873,16 @@
 					"Condition": "[register][register]",
 					"Encoding": "0|10|01010|00|0|[rm]|000000|[rn]|[rd]",
 					"Append": "rd=reg5:r,rn=reg5:o1,rm=reg5:o2"
+				},
+				{
+					"Condition": "[register][zero]",
+					"Encoding": "0|10|01010|00|0|11111|000000|[rn]|[rd]",
+					"Append": "rd=reg5:r,rn=reg5:o1"
+				},
+				{
+					"Condition": "[register][resolvedconstant]",
+					"Encoding": "0|10|100100|[logicalimm]|[rn]|[rd]",
+					"Append": "rd=reg5:r,logicalimm=logicalimm32:o2,rn=reg5:o1"
 				}
 			]
 		},
@@ -377,6 +899,16 @@
 					"Condition": "[register][register]",
 					"Encoding": "1|10|01010|00|0|[rm]|000000|[rn]|[rd]",
 					"Append": "rd=reg5:r,rn=reg5:o1,rm=reg5:o2"
+				},
+				{
+					"Condition": "[register][zero]",
+					"Encoding": "1|10|01010|00|0|11111|000000|[rn]|[rd]",
+					"Append": "rd=reg5:r,rn=reg5:o1"
+				},
+				{
+					"Condition": "[register][resolvedconstant]",
+					"Encoding": "1|10|100100|[logicalimm]|[rn]|[rd]",
+					"Append": "rd=reg5:r,logicalimm=logicalimm64:o2,rn=reg5:o1"
 				}
 			]
 		},
@@ -392,6 +924,16 @@
 					"Condition": "[register][register]",
 					"Encoding": "0|00|01010|00|1|[rm]|000000|[rn]|[rd]",
 					"Append": "rd=reg5:r,rn=reg5:o1,rm=reg5:o2"
+				},
+				{
+					"Condition": "[register][zero]",
+					"Encoding": "0|00|01010|00|1|11111|000000|[rn]|[rd]",
+					"Append": "rd=reg5:r,rn=reg5:o1"
+				},
+				{
+					"Condition": "[register][resolvedconstant]",
+					"Encoding": "0|00|100100|[logicalimm]|[rn]|[rd]",
+					"Append": "rd=reg5:r,logicalimm=logicalimmnot32:o2,rn=reg5:o1"
 				}
 			]
 		},
@@ -407,6 +949,16 @@
 					"Condition": "[register][register]",
 					"Encoding": "1|00|01010|00|1|[rm]|000000|[rn]|[rd]",
 					"Append": "rd=reg5:r,rn=reg5:o1,rm=reg5:o2"
+				},
+				{
+					"Condition": "[register][zero]",
+					"Encoding": "1|00|01010|00|1|11111|000000|[rn]|[rd]",
+					"Append": "rd=reg5:r,rn=reg5:o1"
+				},
+				{
+					"Condition": "[register][resolvedconstant]",
+					"Encoding": "1|00|100100|[logicalimm]|[rn]|[rd]",
+					"Append": "rd=reg5:r,logicalimm=logicalimmnot64:o2,rn=reg5:o1"
 				}
 			]
 		},
@@ -473,6 +1025,70 @@
 			]
 		},
 		{
+			"Name": "Smull32",
+			"FamilyName": "ARM64",
+			"Commutative": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"Description": "Signed 32-bit multiply producing a 64-bit result",
+			"OpcodeEncodingAppend": "rd=reg5:r,ra=11111",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[register][register]",
+					"Encoding": "1001|1011|001|[rm]|0|[ra]|[rn]|[rd]",
+					"Append": "rn=reg5:o1,rm=reg5:o2"
+				}
+			]
+		},
+		{
+			"Name": "Umull32",
+			"FamilyName": "ARM64",
+			"Commutative": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"Description": "Unsigned 32-bit multiply producing a 64-bit result",
+			"OpcodeEncodingAppend": "rd=reg5:r,ra=11111",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[register][register]",
+					"Encoding": "1001|1011|101|[rm]|0|[ra]|[rn]|[rd]",
+					"Append": "rn=reg5:o1,rm=reg5:o2"
+				}
+			]
+		},
+		{
+			"Name": "Smaddl",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 3,
+			"ResultCount": 1,
+			"Description": "Signed 32-bit multiply and 64-bit accumulate",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[register][register][register]",
+					"Encoding": "1001|1011|001|[rm]|0|[ra]|[rn]|[rd]",
+					"Append": "rn=reg5:o1,rm=reg5:o2,ra=reg5:o3,rd=reg5:r"
+				}
+			]
+		},
+		{
+			"Name": "Umaddl",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 3,
+			"ResultCount": 1,
+			"Description": "Unsigned 32-bit multiply and 64-bit accumulate",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[register][register][register]",
+					"Encoding": "1001|1011|101|[rm]|0|[ra]|[rn]|[rd]",
+					"Append": "rn=reg5:o1,rm=reg5:o2,ra=reg5:o3,rd=reg5:r"
+				}
+			]
+		},
+		{
 			"Name": "Rev32",
 			"FamilyName": "ARM64",
 			"OperandCount": 1,
@@ -527,7 +1143,7 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[register]",
-					"Encoding": "[sf]|10|11010110|00000|000010|[rn]|[rd]",
+					"Encoding": "[sf]|10|11010110|00000|000001|[rn]|[rd]",
 					"Append": "rn=reg5:o1"
 				}
 			]
@@ -679,6 +1295,16 @@
 					"Condition": "[register]",
 					"Encoding": "[sf]|01|01010|00|1|[rm]|000000|11111|[rd]",
 					"Append": "rm=reg5:o1"
+				},
+				{
+					"Condition": "[constant_imm16u]",
+					"Encoding": "0|00|100101|00|[imm16]|[rd]",
+					"Append": "imm16=imm16:o1"
+				},
+				{
+					"Condition": "[resolvedconstant]",
+					"Encoding": "0|01|100100|[logicalimm]|11111|[rd]",
+					"Append": "logicalimm=logicalimmnot32:o1"
 				}
 			]
 		},
@@ -694,6 +1320,72 @@
 					"Condition": "[register]",
 					"Encoding": "[sf]|01|01010|00|1|[rm]|000000|11111|[rd]",
 					"Append": "rm=reg5:o1"
+				},
+				{
+					"Condition": "[constant_imm16u]",
+					"Encoding": "1|00|100101|00|[imm16]|[rd]",
+					"Append": "imm16=imm16:o1"
+				},
+				{
+					"Condition": "[resolvedconstant]",
+					"Encoding": "1|01|100100|[logicalimm]|11111|[rd]",
+					"Append": "logicalimm=logicalimmnot64:o1"
+				}
+			]
+		},
+		{
+			"Name": "Mvn32Lsl16",
+			"FamilyName": "ARM64",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"OpcodeEncodingAppend": "rd=reg5:r",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[constant_imm16u]",
+					"Encoding": "0|00|100101|01|[imm16]|[rd]",
+					"Append": "imm16=imm16:o1"
+				}
+			]
+		},
+		{
+			"Name": "Mvn64Lsl16",
+			"FamilyName": "ARM64",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"OpcodeEncodingAppend": "rd=reg5:r",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[constant_imm16u]",
+					"Encoding": "1|00|100101|01|[imm16]|[rd]",
+					"Append": "imm16=imm16:o1"
+				}
+			]
+		},
+		{
+			"Name": "Mvn64Lsl32",
+			"FamilyName": "ARM64",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"OpcodeEncodingAppend": "rd=reg5:r",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[constant_imm16u]",
+					"Encoding": "1|00|100101|10|[imm16]|[rd]",
+					"Append": "imm16=imm16:o1"
+				}
+			]
+		},
+		{
+			"Name": "Mvn64Lsl48",
+			"FamilyName": "ARM64",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"OpcodeEncodingAppend": "rd=reg5:r",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[constant_imm16u]",
+					"Encoding": "1|00|100101|11|[imm16]|[rd]",
+					"Append": "imm16=imm16:o1"
 				}
 			]
 		},
@@ -777,6 +1469,11 @@
 					"Condition": "[register][constant_imm12u]",
 					"Encoding": "[sf]|1|1|100010|0|[imm12]|[rn]|11111",
 					"Append": "rn=reg5:o1,imm12=imm12:o2"
+				},
+				{
+					"Condition": "[register][constant_imm12shift12]",
+					"Encoding": "[sf]|1|1|100010|1|[imm12]|[rn]|11111",
+					"Append": "rn=reg5:o1,imm12=imm12s12:o2"
 				}
 			]
 		},
@@ -798,6 +1495,11 @@
 					"Condition": "[register][constant_imm12u]",
 					"Encoding": "[sf]|1|1|100010|0|[imm12]|[rn]|11111",
 					"Append": "rn=reg5:o1,imm12=imm12:o2"
+				},
+				{
+					"Condition": "[register][constant_imm12shift12]",
+					"Encoding": "[sf]|1|1|100010|1|[imm12]|[rn]|11111",
+					"Append": "rn=reg5:o1,imm12=imm12s12:o2"
 				}
 			]
 		},
@@ -819,6 +1521,11 @@
 					"Condition": "[register][constant_imm12u]",
 					"Encoding": "[sf]|0|1|100010|0|[imm12]|[rn]|11111",
 					"Append": "rn=reg5:o1,imm12=imm12:o2"
+				},
+				{
+					"Condition": "[register][constant_imm12shift12]",
+					"Encoding": "[sf]|0|1|100010|1|[imm12]|[rn]|11111",
+					"Append": "rn=reg5:o1,imm12=imm12s12:o2"
 				}
 			]
 		},
@@ -840,6 +1547,11 @@
 					"Condition": "[register][constant_imm12u]",
 					"Encoding": "[sf]|0|1|100010|0|[imm12]|[rn]|11111",
 					"Append": "rn=reg5:o1,imm12=imm12:o2"
+				},
+				{
+					"Condition": "[register][constant_imm12shift12]",
+					"Encoding": "[sf]|0|1|100010|1|[imm12]|[rn]|11111",
+					"Append": "rn=reg5:o1,imm12=imm12s12:o2"
 				}
 			]
 		},
@@ -856,6 +1568,16 @@
 					"Condition": "[register][register]",
 					"Encoding": "[sf]|11|01010|00|0|[rm]|000000|[rn]|11111",
 					"Append": "rn=reg5:o1,rm=reg5:o2"
+				},
+				{
+					"Condition": "[register][zero]",
+					"Encoding": "[sf]|11|01010|00|0|11111|000000|[rn]|11111",
+					"Append": "rn=reg5:o1"
+				},
+				{
+					"Condition": "[register][resolvedconstant]",
+					"Encoding": "[sf]|11|100100|[logicalimm]|[rn]|11111",
+					"Append": "logicalimm=logicalimm32:o2,rn=reg5:o1"
 				}
 			]
 		},
@@ -872,6 +1594,16 @@
 					"Condition": "[register][register]",
 					"Encoding": "[sf]|11|01010|00|0|[rm]|000000|[rn]|11111",
 					"Append": "rn=reg5:o1,rm=reg5:o2"
+				},
+				{
+					"Condition": "[register][zero]",
+					"Encoding": "[sf]|11|01010|00|0|11111|000000|[rn]|11111",
+					"Append": "rn=reg5:o1"
+				},
+				{
+					"Condition": "[register][resolvedconstant]",
+					"Encoding": "[sf]|11|100100|[logicalimm]|[rn]|11111",
+					"Append": "logicalimm=logicalimm64:o2,rn=reg5:o1"
 				}
 			]
 		},
@@ -880,13 +1612,27 @@
 			"FamilyName": "ARM64",
 			"OperandCount": 1,
 			"ResultCount": 1,
-			"Description": "Move a 32-bit register value",
+			"Description": "Move a 32-bit value",
 			"OpcodeEncodingAppend": "sf=0,rd=reg5:r",
 			"OpcodeEncoding": [
 				{
 					"Condition": "[register]",
 					"Encoding": "[sf]|01|01010|00|0|[rm]|000000|11111|[rd]",
 					"Append": "rm=reg5:o1"
+				},
+				{
+					"Condition": "[zero]",
+					"Encoding": "0|10|100101|00|00000000|00000000|[rd]"
+				},
+				{
+					"Condition": "[constant_imm16u]",
+					"Encoding": "0|10|100101|00|[imm16]|[rd]",
+					"Append": "imm16=imm16:o1"
+				},
+				{
+					"Condition": "[resolvedconstant]",
+					"Encoding": "0|01|100100|[logicalimm]|11111|[rd]",
+					"Append": "logicalimm=logicalimm32:o1"
 				}
 			]
 		},
@@ -895,13 +1641,195 @@
 			"FamilyName": "ARM64",
 			"OperandCount": 1,
 			"ResultCount": 1,
-			"Description": "Move a 64-bit register value",
+			"Description": "Move a 64-bit value",
 			"OpcodeEncodingAppend": "sf=1,rd=reg5:r",
 			"OpcodeEncoding": [
 				{
 					"Condition": "[register]",
 					"Encoding": "[sf]|01|01010|00|0|[rm]|000000|11111|[rd]",
 					"Append": "rm=reg5:o1"
+				},
+				{
+					"Condition": "[zero]",
+					"Encoding": "1|10|100101|00|00000000|00000000|[rd]"
+				},
+				{
+					"Condition": "[constant_imm16u]",
+					"Encoding": "1|10|100101|00|[imm16]|[rd]",
+					"Append": "imm16=imm16:o1"
+				},
+				{
+					"Condition": "[resolvedconstant]",
+					"Encoding": "1|01|100100|[logicalimm]|11111|[rd]",
+					"Append": "logicalimm=logicalimm64:o1"
+				}
+			]
+		},
+		{
+			"Name": "Movw32",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Move a 16-bit immediate into a 32-bit register",
+			"OpcodeEncodingAppend": "sf=0,rd=reg5:r,hw=00",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[constant_imm16u]",
+					"Encoding": "[sf]|10|100101|[hw]|[imm16]|[rd]",
+					"Append": "imm16=imm16:o1"
+				},
+				{
+					"Condition": "[unresolvedconstant]",
+					"Encoding": "[sf]|10|100101|[hw]|[imm16]|[rd]",
+					"Append": "imm16=imm16:o1"
+				}
+			]
+		},
+		{
+			"Name": "Movw64",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Move a 16-bit immediate into a 64-bit register",
+			"OpcodeEncodingAppend": "sf=1,rd=reg5:r,hw=00",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[constant_imm16u]",
+					"Encoding": "[sf]|10|100101|[hw]|[imm16]|[rd]",
+					"Append": "imm16=imm16:o1"
+				},
+				{
+					"Condition": "[unresolvedconstant]",
+					"Encoding": "[sf]|10|100101|[hw]|[imm16]|[rd]",
+					"Append": "imm16=imm16:o1"
+				}
+			]
+		},
+		{
+			"Name": "Movw64Lsl32",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Move a 16-bit immediate into bits 32-47 of a 64-bit register",
+			"OpcodeEncodingAppend": "sf=1,rd=reg5:r,hw=10",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[constant_imm16u]",
+					"Encoding": "[sf]|10|100101|[hw]|[imm16]|[rd]",
+					"Append": "imm16=imm16:o1"
+				},
+				{
+					"Condition": "[unresolvedconstant]",
+					"Encoding": "[sf]|10|100101|[hw]|[imm16]|[rd]",
+					"Append": "imm16=imm16s32:o1"
+				}
+			]
+		},
+		{
+			"Name": "Movw64Lsl48",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Move a 16-bit immediate into bits 48-63 of a 64-bit register",
+			"OpcodeEncodingAppend": "sf=1,rd=reg5:r,hw=11",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[constant_imm16u]",
+					"Encoding": "[sf]|10|100101|[hw]|[imm16]|[rd]",
+					"Append": "imm16=imm16:o1"
+				},
+				{
+					"Condition": "[unresolvedconstant]",
+					"Encoding": "[sf]|10|100101|[hw]|[imm16]|[rd]",
+					"Append": "imm16=imm16s48:o1"
+				}
+			]
+		},
+		{
+			"Name": "Movt32",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Move a 16-bit immediate into bits 16-31 of a 32-bit register",
+			"OpcodeEncodingAppend": "sf=0,rd=reg5:r,hw=01",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[constant_imm16u]",
+					"Encoding": "[sf]|11|100101|[hw]|[imm16]|[rd]",
+					"Append": "imm16=imm16:o1"
+				},
+				{
+					"Condition": "[unresolvedconstant]",
+					"Encoding": "[sf]|11|100101|[hw]|[imm16]|[rd]",
+					"Append": "imm16=imm16s16:o1"
+				}
+			]
+		},
+		{
+			"Name": "Movt64",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Move a 16-bit immediate into bits 16-31 of a 64-bit register",
+			"OpcodeEncodingAppend": "sf=1,rd=reg5:r,hw=01",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[constant_imm16u]",
+					"Encoding": "[sf]|11|100101|[hw]|[imm16]|[rd]",
+					"Append": "imm16=imm16:o1"
+				},
+				{
+					"Condition": "[unresolvedconstant]",
+					"Encoding": "[sf]|11|100101|[hw]|[imm16]|[rd]",
+					"Append": "imm16=imm16s16:o1"
+				}
+			]
+		},
+		{
+			"Name": "Movt64Lsl32",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Move a 16-bit immediate into bits 32-47 of a 64-bit register, preserving other bits",
+			"OpcodeEncodingAppend": "sf=1,rd=reg5:r,hw=10",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[constant_imm16u]",
+					"Encoding": "[sf]|11|100101|[hw]|[imm16]|[rd]",
+					"Append": "imm16=imm16:o1"
+				},
+				{
+					"Condition": "[unresolvedconstant]",
+					"Encoding": "[sf]|11|100101|[hw]|[imm16]|[rd]",
+					"Append": "imm16=imm16s32:o1"
+				}
+			]
+		},
+		{
+			"Name": "Movt64Lsl48",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Move a 16-bit immediate into bits 48-63 of a 64-bit register, preserving other bits",
+			"OpcodeEncodingAppend": "sf=1,rd=reg5:r,hw=11",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[constant_imm16u]",
+					"Encoding": "[sf]|11|100101|[hw]|[imm16]|[rd]",
+					"Append": "imm16=imm16:o1"
+				},
+				{
+					"Condition": "[unresolvedconstant]",
+					"Encoding": "[sf]|11|100101|[hw]|[imm16]|[rd]",
+					"Append": "imm16=imm16s48:o1"
 				}
 			]
 		},
@@ -913,6 +1841,11 @@
 			"Description": "Variable 32-bit shift left",
 			"OpcodeEncodingAppend": "sf=0,rd=reg5:r",
 			"OpcodeEncoding": [
+				{
+					"Condition": "[register][constant_0to31]",
+					"Encoding": "[sf]|10|100110|0|[immr]|[imms]|[rn]|[rd]",
+					"Append": "rn=reg5:o1,immr=immr_lsl32:o2,imms=imms_lsl32:o2"
+				},
 				{
 					"Condition": "[register][register]",
 					"Encoding": "[sf]|00110|10110|[rm]|001000|[rn]|[rd]",
@@ -928,6 +1861,11 @@
 			"Description": "Variable 64-bit shift left",
 			"OpcodeEncodingAppend": "sf=1,rd=reg5:r",
 			"OpcodeEncoding": [
+				{
+					"Condition": "[register][constant_0to63]",
+					"Encoding": "[sf]|10|100110|1|[immr]|[imms]|[rn]|[rd]",
+					"Append": "rn=reg5:o1,immr=immr_lsl64:o2,imms=imms_lsl64:o2"
+				},
 				{
 					"Condition": "[register][register]",
 					"Encoding": "[sf]|00110|10110|[rm]|001000|[rn]|[rd]",

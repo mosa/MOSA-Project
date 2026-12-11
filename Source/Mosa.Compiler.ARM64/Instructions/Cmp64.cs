@@ -67,6 +67,23 @@ public sealed class Cmp64 : ARM64Instruction
 			return;
 		}
 
+		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsResolvedConstant && node.Operand2.ConstantUnsigned64 % 4096 == 0 && node.Operand2.ConstantUnsigned64 <= 16773120)
+		{
+			opcodeEncoder.Append1Bit(0b1);
+			opcodeEncoder.Append1Bit(0b1);
+			opcodeEncoder.Append1Bit(0b1);
+			opcodeEncoder.Append4Bits(0b1000);
+			opcodeEncoder.Append2Bits(0b10);
+			opcodeEncoder.Append1Bit(0b1);
+			opcodeEncoder.Append12BitImmediate(node.Operand2, 12);
+			opcodeEncoder.Append5Bits(node.Operand1.Register.RegisterCode);
+			opcodeEncoder.Append4Bits(0b1111);
+			opcodeEncoder.Append1Bit(0b1);
+
+			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
+			return;
+		}
+
 		throw new Common.Exceptions.CompilerException($"Invalid Opcode: {node}");
 	}
 }
