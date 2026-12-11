@@ -23,6 +23,8 @@ internal static class ProcessorTopology
 
 	public static Pointer TrampolinePage { get; private set; }
 
+	public static bool TrampolinePageMappingVerified { get; private set; }
+
 	public static bool HasBootstrapApicId { get; private set; }
 
 	public static uint BootstrapApicId { get; private set; }
@@ -30,6 +32,11 @@ internal static class ProcessorTopology
 	internal static void SetBootstrapStackFrame(Pointer stackFrame)
 	{
 		bootstrapStackFrame = stackFrame;
+	}
+
+	internal static void SetTrampolinePageMappingVerified(bool verified)
+	{
+		TrampolinePageMappingVerified = verified && !TrampolinePage.IsNull;
 	}
 
 	public static void Initialize(MADTProcessorInventory inventory)
@@ -48,6 +55,7 @@ internal static class ProcessorTopology
 
 		HasBootstrapApicId = false;
 		TrampolinePage = Pointer.Zero;
+		TrampolinePageMappingVerified = false;
 		if (TryGetBootstrapApicId(out var bootstrapId))
 		{
 			for (var index = 0; index < Count; index++)

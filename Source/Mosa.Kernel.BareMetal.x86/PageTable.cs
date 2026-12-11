@@ -70,9 +70,20 @@ internal static class PageTable
 		MapIdentityPages(PageDirectory, 1);
 
 		MapIdentityPages(Pointer.Zero, IdentityPages);
+		RestrictTrampolinePageToSupervisor();
 		MapLocalApic();
 
 		Debug.WriteLine("x86.PageTable:Initialize() [Exit]");
+	}
+
+	private static void RestrictTrampolinePageToSupervisor()
+	{
+		var page = ProcessorTopology.TrampolinePage.ToUInt32();
+		if (page == 0)
+			return;
+
+		var offset = page >> 10;
+		PageTables.Store32(offset, PageTables.Load32(offset) & ~Constant.UserSupervisor);
 	}
 
 	private static void MapLocalApic()
@@ -141,6 +152,8 @@ internal static class PageTable
 		// Set CR0 register on processor - turns on virtual memory
 		Native.SetCR0(Native.GetCR0() | 0x80000000);
 
+		VerifyTrampolinePageMapping();
+
 		if (!localApicMapping.IsNull)
 		{
 			var id = localApicMapping.Load32(0x20) >> 24;
@@ -160,6 +173,35 @@ internal static class PageTable
 		}
 
 		Debug.WriteLine("x86.PageTable:Enable() [Exit]");
+	}
+
+	private static void VerifyTrampolinePageMapping()
+	{
+		const uint addressMask = 0xFFFFF000u;
+		const uint pagingEnabled = 1u << 31;
+		const uint largePage = 1u << 7;
+		const uint cacheAttributeFlags = Constant.WriteThrough | Constant.CacheDisable | largePage;
+		const uint directoryPermissions = Constant.Present | Constant.ReadWrite;
+		const uint pagePermissions = directoryPermissions | Constant.UserSupervisor;
+
+		ProcessorTopology.SetTrampolinePageMappingVerified(false);
+		var page = ProcessorTopology.TrampolinePage.ToUInt32();
+		if (page == 0)
+			return;
+
+		var directoryEntry = PageDirectory.Load32((page >> 22) << 2);
+		var pageEntry = PageTables.Load32(page >> 10);
+		if ((Native.GetCR0() & pagingEnabled) == 0 ||
+			(Native.GetCR3() & addressMask) != PageDirectory.ToUInt32() ||
+			(directoryEntry & (addressMask | directoryPermissions | largePage)) != (PageTables.ToUInt32() + ((page >> 22) * Page.Size) | directoryPermissions) ||
+			(pageEntry & (addressMask | pagePermissions | cacheAttributeFlags)) != (page | Constant.Present | Constant.ReadWrite))
+		{
+			Debug.WriteLine("x86.PageTable: trampoline candidate identity mapping is not verified");
+			return;
+		}
+
+		ProcessorTopology.SetTrampolinePageMappingVerified(true);
+		Debug.WriteLine("x86.PageTable: trampoline candidate identity mapping verified, writable supervisor mapping: ", new Hex(ProcessorTopology.TrampolinePage));
 	}
 
 	internal static bool TryGetVerifiedLocalApicMapping(out Pointer mapping)
