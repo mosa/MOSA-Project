@@ -7,23 +7,36 @@ using Mosa.Compiler.Framework;
 namespace Mosa.Compiler.ARM32.Instructions;
 
 /// <summary>
-/// Mrs - Status register access
+/// Mrs - Move status register to ARM register
 /// </summary>
 public sealed class Mrs : ARM32Instruction
 {
 	internal Mrs()
-		: base(1, 3)
+		: base(1, 1)
 	{
 	}
 
 	public override void Emit(Node node, OpcodeEncoder opcodeEncoder)
 	{
 		System.Diagnostics.Debug.Assert(node.ResultCount == 1);
-		System.Diagnostics.Debug.Assert(node.OperandCount == 3);
+		System.Diagnostics.Debug.Assert(node.OperandCount == 1);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
-		opcodeEncoder.Append32Bits(0x00000000);
+		if (node.Operand1.IsResolvedConstant && node.Operand1.ConstantUnsigned32 >= 0 && node.Operand1.ConstantUnsigned32 <= 1)
+		{
+			opcodeEncoder.Append4Bits(GetConditionCode(node.ConditionCode));
+			opcodeEncoder.Append4Bits(0b0001);
+			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append1BitImmediate(node.Operand1);
+			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append4Bits(0b1111);
+			opcodeEncoder.Append4Bits(node.Result.Register.RegisterCode);
+			opcodeEncoder.Append12Bits(0b000000000000);
 
-		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
+			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
+			return;
+		}
+
+		throw new Common.Exceptions.CompilerException($"Invalid Opcode: {node}");
 	}
 }

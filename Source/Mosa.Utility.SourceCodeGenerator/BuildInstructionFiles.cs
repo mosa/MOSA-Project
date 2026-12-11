@@ -637,8 +637,10 @@ public class BuildInstructionFiles : BuildBaseTemplate
 					case "constant_imm16": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantSigned32 >= " + short.MinValue; cond3 = ".ConstantSigned32 <= " + short.MaxValue; break;
 					case "constant_imm32": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantSigned32 >= " + int.MinValue; cond3 = ".ConstantSigned32 <= " + int.MaxValue; break;
 					case "constant_imm8u": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantUnsigned32 >= 0"; cond3 = ".ConstantUnsigned32 <= " + byte.MaxValue; break;
-					case "constant_imm12u": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantUnsigned32 >= 0"; cond3 = ".ConstantUnsigned32 <= 4096"; break;
+					case "constant_imm12u": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantUnsigned32 >= 0"; cond3 = ".ConstantUnsigned32 <= 4095"; break;
 					case "constant_imm16u": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantUnsigned32 >= 0"; cond3 = ".ConstantUnsigned32 <= " + ushort.MaxValue; break;
+					case "constant_imm24u": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantUnsigned32 >= 0"; cond3 = ".ConstantUnsigned32 <= 0xFFFFFF"; break;
+					case "constant_imm4u": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantUnsigned32 >= 0"; cond3 = ".ConstantUnsigned32 <= 15"; break;
 					case "constant_imm32u": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantUnsigned32 >= 0"; cond3 = ".ConstantUnsigned32 <= " + uint.MaxValue; break;
 					case "constant_1to4": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantUnsigned32 >= 1"; cond3 = ".ConstantUnsigned32 <= 4"; break;
 					case "constant_1to8": cond1 = ".IsResolvedConstant"; cond2 = ".ConstantUnsigned32 >= 1"; cond3 = ".ConstantUnsigned32 <= 8"; break;
@@ -810,11 +812,13 @@ public class BuildInstructionFiles : BuildBaseTemplate
 						break;
 
 					case 12:
-						Lines.AppendLine($"opcodeEncoder.Append4Bits(0b{binary[..12]});");
+						Lines.AppendLine($"opcodeEncoder.Append12Bits(0b{binary[..12]});");
 						break;
 
 					case 13:
-						Lines.AppendLine($"opcodeEncoder.Append4Bits(0b{binary[..13]});");
+						Lines.AppendLine($"opcodeEncoder.Append8Bits(0b{binary[..8]});");
+						Lines.Append(tabs);
+						Lines.AppendLine($"opcodeEncoder.Append5Bits(0b{binary[8..]});");
 						break;
 
 					case 14:
@@ -890,6 +894,7 @@ public class BuildInstructionFiles : BuildBaseTemplate
 			case "imm8": code = "Append8BitImmediate"; return;
 			case "imm12": code = "Append12BitImmediate"; return;
 			case "imm16": code = "Append16BitImmediate"; return;
+			case "imm24": code = "Append24BitImmediate"; return;
 			case "imm32": code = "Append32BitImmediate"; return;
 			case "imm64": code = "Append64BitImmediate"; return;
 
@@ -912,6 +917,7 @@ public class BuildInstructionFiles : BuildBaseTemplate
 			case "imm4s4": code = "Append4BitImmediate"; postparam = ", 4"; return;
 			case "imm4s12": code = "Appen4NBitImmediate"; postparam = ", 12"; return;
 			case "imm4s28": code = "Append4BitImmediate"; postparam = ", 28"; return;
+			case "imm12s4": code = "Append12BitImmediate"; postparam = ", 4"; return;
 			case "imm12s16": code = "Append12BitImmediate"; postparam = ", 16"; return;
 
 			//case "imm4s4": code = "AppendNBitImmediate"; postparam = ", 4, 4"; return;

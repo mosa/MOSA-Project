@@ -7,7 +7,7 @@ using Mosa.Compiler.Framework;
 namespace Mosa.Compiler.ARM32.Instructions;
 
 /// <summary>
-/// Mcr - Move from coprocessor to processor register
+/// Mcr - Move from ARM register to coprocessor
 /// </summary>
 public sealed class Mcr : ARM32Instruction
 {
@@ -32,7 +32,7 @@ public sealed class Mcr : ARM32Instruction
 			opcodeEncoder.Append1Bit(0b0);
 			opcodeEncoder.Append4BitImmediate(node.Operand3);
 			opcodeEncoder.Append4Bits(node.Result.Register.RegisterCode);
-			opcodeEncoder.Append4Bits(node.Operand1.Register.RegisterCode);
+			opcodeEncoder.Append4BitImmediate(node.Operand1);
 			opcodeEncoder.Append3BitImmediate(node.Operand5);
 			opcodeEncoder.Append1Bit(0b1);
 			opcodeEncoder.Append4BitImmediate(node.Operand4);

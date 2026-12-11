@@ -22,7 +22,7 @@ public sealed class Nop : ARM32Instruction
 		System.Diagnostics.Debug.Assert(node.OperandCount == 0);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
-		opcodeEncoder.AppendShort(0xBF00);
+		opcodeEncoder.Append32Bits(0xE320F000);
 
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 	}

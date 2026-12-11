@@ -42,10 +42,10 @@ public sealed class Bts32 : X86Instruction
 		if (node.Operand2.IsPhysicalRegister)
 		{
 			opcodeEncoder.Append8Bits(0x0F);
-			opcodeEncoder.Append8Bits(0xBA);
+			opcodeEncoder.Append8Bits(0xAB);
 			opcodeEncoder.Append2Bits(0b11);
-			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
 			opcodeEncoder.Append3Bits(node.Operand2.Register.RegisterCode);
+			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 			return;
@@ -54,9 +54,9 @@ public sealed class Bts32 : X86Instruction
 		if (node.Operand2.IsConstant)
 		{
 			opcodeEncoder.Append8Bits(0x0F);
-			opcodeEncoder.Append8Bits(0xAB);
+			opcodeEncoder.Append8Bits(0xBA);
 			opcodeEncoder.Append2Bits(0b11);
-			opcodeEncoder.Append3Bits(0b011);
+			opcodeEncoder.Append3Bits(0b101);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
 			opcodeEncoder.AppendInteger8(node.Operand2);
 
