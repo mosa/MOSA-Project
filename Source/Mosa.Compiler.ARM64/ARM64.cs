@@ -12,6 +12,36 @@ namespace Mosa.Compiler.ARM64;
 /// </summary>
 public static class ARM64
 {
+	public static readonly BaseInstruction FAdd32 = new FAdd32();
+	public static readonly BaseInstruction FAdd64 = new FAdd64();
+	public static readonly BaseInstruction FSub32 = new FSub32();
+	public static readonly BaseInstruction FSub64 = new FSub64();
+	public static readonly BaseInstruction FMul32 = new FMul32();
+	public static readonly BaseInstruction FMul64 = new FMul64();
+	public static readonly BaseInstruction FDiv32 = new FDiv32();
+	public static readonly BaseInstruction FDiv64 = new FDiv64();
+	public static readonly BaseInstruction FMov32 = new FMov32();
+	public static readonly BaseInstruction FMov64 = new FMov64();
+	public static readonly BaseInstruction FMovImmediate32 = new FMovImmediate32();
+	public static readonly BaseInstruction FMovImmediate64 = new FMovImmediate64();
+	public static readonly BaseInstruction FMovToInt32 = new FMovToInt32();
+	public static readonly BaseInstruction FMovToInt64 = new FMovToInt64();
+	public static readonly BaseInstruction FMovFromInt32 = new FMovFromInt32();
+	public static readonly BaseInstruction FMovFromInt64 = new FMovFromInt64();
+	public static readonly BaseInstruction MrsFpcr = new MrsFpcr();
+	public static readonly BaseInstruction MrsFpsr = new MrsFpsr();
+	public static readonly BaseInstruction MsrFpcr = new MsrFpcr();
+	public static readonly BaseInstruction MsrFpsr = new MsrFpsr();
+	public static readonly BaseInstruction FCmp32 = new FCmp32();
+	public static readonly BaseInstruction FCmp64 = new FCmp64();
+	public static readonly BaseInstruction FLdr32 = new FLdr32();
+	public static readonly BaseInstruction FLdr64 = new FLdr64();
+	public static readonly BaseInstruction FStr32 = new FStr32();
+	public static readonly BaseInstruction FStr64 = new FStr64();
+	public static readonly BaseInstruction Ldp32 = new Ldp32();
+	public static readonly BaseInstruction Ldp64 = new Ldp64();
+	public static readonly BaseInstruction Stp32 = new Stp32();
+	public static readonly BaseInstruction Stp64 = new Stp64();
 	public static readonly BaseInstruction Clz32 = new Clz32();
 	public static readonly BaseInstruction Clz64 = new Clz64();
 	public static readonly BaseInstruction Nop = new Nop();

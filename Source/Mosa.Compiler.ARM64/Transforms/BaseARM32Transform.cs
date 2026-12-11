@@ -69,7 +69,9 @@ namespace Mosa.Compiler.ARM64.Transforms
 			{
 				var operand2 = context.Operand2;
 
-				operand1 = MoveConstantToRegister(transform, context, operand1);
+				operand1 = operand1.IsFloatingPoint
+					? MoveConstantToFloatRegister(transform, context, operand1)
+					: MoveConstantToRegister(transform, context, operand1);
 
 				operand2 = operand2.IsFloatingPoint
 					? MoveConstantToFloatRegisterOrImmediate(transform, context, operand2, allowImmediate)
@@ -105,7 +107,9 @@ namespace Mosa.Compiler.ARM64.Transforms
 		public static void TransformStore(Transform transform, Context context, BaseInstruction storeInstruction, Operand baseOperand, Operand offsetOperand, Operand sourceOperand)
 		{
 			baseOperand = MoveConstantToRegister(transform, context, baseOperand);
-			sourceOperand = MoveConstantToRegister(transform, context, sourceOperand);
+			sourceOperand = sourceOperand.IsFloatingPoint
+				? MoveConstantToFloatRegister(transform, context, sourceOperand)
+				: MoveConstantToRegister(transform, context, sourceOperand);
 			offsetOperand = MaterializeAddressOffset(transform, context, storeInstruction, offsetOperand);
 			context.SetInstruction(storeInstruction, null, baseOperand, offsetOperand, sourceOperand);
 		}
@@ -117,8 +121,8 @@ namespace Mosa.Compiler.ARM64.Transforms
 				var signed = offset.IsInt32 ? offset.ConstantSigned32 : offset.ConstantSigned64;
 				var scale = instruction == ARM64.Ldr8 || instruction == ARM64.Ldrsb32 || instruction == ARM64.Ldrsb64 || instruction == ARM64.Str8 ? 1
 					: instruction == ARM64.Ldr16 || instruction == ARM64.Ldrsh32 || instruction == ARM64.Ldrsh64 || instruction == ARM64.Str16 ? 2
-					: instruction == ARM64.Ldr32 || instruction == ARM64.Ldrsw64 || instruction == ARM64.Str32 ? 4
-					: instruction == ARM64.Ldr64 || instruction == ARM64.Str64 ? 8 : 0;
+					: instruction == ARM64.Ldr32 || instruction == ARM64.Ldrsw64 || instruction == ARM64.Str32 || instruction == ARM64.FLdr32 || instruction == ARM64.FStr32 ? 4
+					: instruction == ARM64.Ldr64 || instruction == ARM64.Str64 || instruction == ARM64.FLdr64 || instruction == ARM64.FStr64 ? 8 : 0;
 				var normalized = Operand.CreateConstant64(unchecked((ulong)signed));
 				if (scale != 0 && (signed >= -256 && signed <= 255 || signed >= 0 && signed % scale == 0 && signed / scale <= 4095))
 					return normalized;
@@ -195,48 +199,40 @@ namespace Mosa.Compiler.ARM64.Transforms
 			if (operand.IsVirtualRegister || operand.IsPhysicalRegister)
 				return operand;
 
-			throw new CompilerException($"ARM64 floating-point constant materialization is not implemented: {operand}");
+			if (!operand.IsResolvedConstant || !operand.IsFloatingPoint)
+				throw new CompilerException($"Cannot materialize floating-point operand {operand} at {context}");
+
+			var result = transform.VirtualRegisters.Allocate(operand);
+			var encodable = operand.IsR4
+				? FloatImmediate.TryEncode(operand.ConstantFloat, out var singleImmediate)
+				: FloatImmediate.TryEncode(operand.ConstantDouble, out singleImmediate);
+			if (encodable)
+			{
+				context.InsertBefore().SetInstruction(operand.IsR4 ? ARM64.FMovImmediate32 : ARM64.FMovImmediate64, result, Operand.CreateConstant32(singleImmediate));
+			}
+			else
+			{
+				var bits = operand.IsR4
+					? Operand.CreateConstant32(unchecked((uint)BitConverter.SingleToInt32Bits(operand.ConstantFloat)))
+					: Operand.CreateConstant64(unchecked((ulong)BitConverter.DoubleToInt64Bits(operand.ConstantDouble)));
+				var integer = MoveConstantToRegister(transform, context, bits);
+				context.InsertBefore().SetInstruction(operand.IsR4 ? ARM64.FMovFromInt32 : ARM64.FMovFromInt64, result, integer);
+			}
+
+			return result;
 		}
 
 		public static Operand ConvertFloatToImm(Transform transform, Operand operand)
 		{
-			if (operand.IsPhysicalRegister || operand.IsVirtualRegister || operand.IsUnresolvedConstant)
+			if (operand.IsPhysicalRegister || operand.IsVirtualRegister)
 				return operand;
 
-			if (operand.IsR4)
-			{
-				var value = operand.ConstantFloat;
+			if (operand.IsResolvedConstant && operand.IsR4 && FloatImmediate.TryEncode(operand.ConstantFloat, out var immediate32))
+				return Operand.CreateConstant32(immediate32);
+			if (operand.IsResolvedConstant && operand.IsR8 && FloatImmediate.TryEncode(operand.ConstantDouble, out var immediate64))
+				return Operand.CreateConstant32(immediate64);
 
-				switch (value)
-				{
-					case 0.0f: return Operand.Constant32_0b1000;
-					case 1.0f: return Operand.Constant32_0b1001;
-					case 2.0f: return Operand.Constant32_0b1010;
-					case 3.0f: return Operand.Constant32_0b1011;
-					case 4.0f: return Operand.Constant32_0b1100;
-					case 5.0f: return Operand.Constant32_0b1101;
-					case 0.5f: return Operand.Constant32_0b1110;
-					case 10.0f: return Operand.Constant32_0b1111;
-				}
-			}
-			else if (operand.IsR4)
-			{
-				var value = operand.ConstantDouble;
-
-				switch (value)
-				{
-					case 0.0d: return Operand.Constant32_0b1000;
-					case 1.0d: return Operand.Constant32_0b1001;
-					case 2.0d: return Operand.Constant32_0b1010;
-					case 3.0d: return Operand.Constant32_0b1011;
-					case 4.0d: return Operand.Constant32_0b1100;
-					case 5.0d: return Operand.Constant32_0b1101;
-					case 0.5d: return Operand.Constant32_0b1110;
-					case 10.0d: return Operand.Constant32_0b1111;
-				}
-			}
-
-			return null;
+			throw new CompilerException($"Floating-point operand is not an ARM64 modified immediate: {operand}");
 		}
 
 		#endregion Helpers

@@ -6,6 +6,372 @@
 	],
 	"Instructions": [
 		{
+			"Name": "FAdd32",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"Description": "Add single-precision floating-point values",
+			"OpcodeEncoding": [
+				{ "Condition": "[fp32result][fp32]", "Encoding": "00011110|00|1|[rm]|001010|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1,rm=reg5:o2" }
+			]
+		},
+		{
+			"Name": "FAdd64",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"Description": "Add double-precision floating-point values",
+			"OpcodeEncoding": [
+				{ "Condition": "[fp64result][fp64]", "Encoding": "00011110|01|1|[rm]|001010|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1,rm=reg5:o2" }
+			]
+		},
+		{
+			"Name": "FSub32",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"Description": "Subtract single-precision floating-point values",
+			"OpcodeEncoding": [
+				{ "Condition": "[fp32result][fp32]", "Encoding": "00011110|00|1|[rm]|001110|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1,rm=reg5:o2" }
+			]
+		},
+		{
+			"Name": "FSub64",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"Description": "Subtract double-precision floating-point values",
+			"OpcodeEncoding": [
+				{ "Condition": "[fp64result][fp64]", "Encoding": "00011110|01|1|[rm]|001110|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1,rm=reg5:o2" }
+			]
+		},
+		{
+			"Name": "FMul32",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"Description": "Multiply single-precision floating-point values",
+			"OpcodeEncoding": [
+				{ "Condition": "[fp32result][fp32]", "Encoding": "00011110|00|1|[rm]|000010|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1,rm=reg5:o2" }
+			]
+		},
+		{
+			"Name": "FMul64",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"Description": "Multiply double-precision floating-point values",
+			"OpcodeEncoding": [
+				{ "Condition": "[fp64result][fp64]", "Encoding": "00011110|01|1|[rm]|000010|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1,rm=reg5:o2" }
+			]
+		},
+		{
+			"Name": "FDiv32",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"Description": "Divide single-precision floating-point values",
+			"OpcodeEncoding": [
+				{ "Condition": "[fp32result][fp32]", "Encoding": "00011110|00|1|[rm]|000110|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1,rm=reg5:o2" }
+			]
+		},
+		{
+			"Name": "FDiv64",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"Description": "Divide double-precision floating-point values",
+			"OpcodeEncoding": [
+				{ "Condition": "[fp64result][fp64]", "Encoding": "00011110|01|1|[rm]|000110|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1,rm=reg5:o2" }
+			]
+		},
+		{
+			"Name": "FMov32",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Move a single-precision floating-point register",
+			"OpcodeEncoding": [
+				{ "Condition": "[fp32result]", "Encoding": "00011110|00|100000|010000|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1" }
+			]
+		},
+		{
+			"Name": "FMov64",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Move a double-precision floating-point register",
+			"OpcodeEncoding": [
+				{ "Condition": "[fp64result]", "Encoding": "00011110|01|100000|010000|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1" }
+			]
+		},
+		{
+			"Name": "FMovImmediate32",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Move an encoded floating-point immediate to a single-precision register",
+			"OpcodeEncoding": [
+				{ "Condition": "[imm8fp32result]", "Encoding": "00011110|00|1|[imm8]|10000000|[rd]", "Append": "rd=reg5:r,imm8=imm8:o1" }
+			]
+		},
+		{
+			"Name": "FMovImmediate64",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Move an encoded floating-point immediate to a double-precision register",
+			"OpcodeEncoding": [
+				{ "Condition": "[imm8fp64result]", "Encoding": "00011110|01|1|[imm8]|10000000|[rd]", "Append": "rd=reg5:r,imm8=imm8:o1" }
+			]
+		},
+		{
+			"Name": "FMovToInt32",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Copy single-precision bits to a 32-bit general register",
+			"OpcodeEncoding": [
+				{ "Condition": "[fp32intresult]", "Encoding": "00011110|00100110|000000|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1" }
+			]
+		},
+		{
+			"Name": "FMovToInt64",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Copy double-precision bits to a 64-bit general register",
+			"OpcodeEncoding": [
+				{ "Condition": "[fp64intresult]", "Encoding": "10011110|01100110|000000|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1" }
+			]
+		},
+		{
+			"Name": "FMovFromInt32",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Copy a 32-bit general register to a single-precision register",
+			"OpcodeEncoding": [
+				{ "Condition": "[int32fpresult]", "Encoding": "00011110|00100111|000000|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1" }
+			]
+		},
+		{
+			"Name": "FMovFromInt64",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Copy a 64-bit general register to a double-precision register",
+			"OpcodeEncoding": [
+				{ "Condition": "[int64fpresult]", "Encoding": "10011110|01100111|000000|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1" }
+			]
+		},
+		{
+			"Name": "MrsFpcr",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 0,
+			"ResultCount": 1,
+			"Description": "Read the floating-point control register",
+			"OpcodeEncoding": [
+				{ "Condition": "[resultgpr64nosp]", "Encoding": "0xD53B|0x44|000|[rt]", "Append": "rt=reg5:r" }
+			]
+		},
+		{
+			"Name": "MrsFpsr",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 0,
+			"ResultCount": 1,
+			"Description": "Read the floating-point status register",
+			"OpcodeEncoding": [
+				{ "Condition": "[resultgpr64nosp]", "Encoding": "0xD53B|0x44|001|[rt]", "Append": "rt=reg5:r" }
+			]
+		},
+		{
+			"Name": "MsrFpcr",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 0,
+			"Description": "Write the floating-point control register",
+			"OpcodeEncoding": [
+				{ "Condition": "[gpr64nosp]", "Encoding": "0xD51B|0x44|000|[rt]", "Append": "rt=reg5:o1" }
+			]
+		},
+		{
+			"Name": "MsrFpsr",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 0,
+			"Description": "Write the floating-point status register",
+			"OpcodeEncoding": [
+				{ "Condition": "[gpr64nosp]", "Encoding": "0xD51B|0x44|001|[rt]", "Append": "rt=reg5:o1" }
+			]
+		},
+		{
+			"Name": "FCmp32",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsModified": "NZCV",
+			"OperandCount": 2,
+			"ResultCount": 0,
+			"Description": "Quiet compare single-precision floating-point values",
+			"OpcodeEncoding": [
+				{ "Condition": "[fp32][fp32]", "Encoding": "00011110|00|1|[rm]|001000|[rn]|00000", "Append": "rn=reg5:o1,rm=reg5:o2" },
+				{ "Condition": "[fp32][zero]", "Encoding": "00011110|00|1|00000|001000|[rn]|01000", "Append": "rn=reg5:o1" }
+			]
+		},
+		{
+			"Name": "FCmp64",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsModified": "NZCV",
+			"OperandCount": 2,
+			"ResultCount": 0,
+			"Description": "Quiet compare double-precision floating-point values",
+			"OpcodeEncoding": [
+				{ "Condition": "[fp64][fp64]", "Encoding": "00011110|01|1|[rm]|001000|[rn]|00000", "Append": "rn=reg5:o1,rm=reg5:o2" },
+				{ "Condition": "[fp64][zero]", "Encoding": "00011110|01|1|00000|001000|[rn]|01000", "Append": "rn=reg5:o1" }
+			]
+		},
+		{
+			"Name": "FLdr32",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"MemoryRead": "true",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"Description": "Load a single-precision floating-point register",
+			"OpcodeEncodingAppend": "rt=reg5:r",
+			"OpcodeEncoding": [
+				{ "Condition": "[gprfp32result][constant_imm12s2]", "Encoding": "1011|1101|01|[imm12]|[rn]|[rt]", "Append": "rn=reg5:o1,imm12=imm12s2:o2" },
+				{ "Condition": "[gprfp32result][gpr64nosp]", "Encoding": "10|111100|011|[rm]|011|0|10|[rn]|[rt]", "Append": "rn=reg5:o1,rm=reg5:o2" },
+				{ "Condition": "[gprfp32result][constant_imm9]", "Encoding": "1011|1100|010|[imm9]|00|[rn]|[rt]", "Append": "rn=reg5:o1,imm9=imm9:o2" }
+			]
+		},
+		{
+			"Name": "FLdr64",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"MemoryRead": "true",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"Description": "Load a double-precision floating-point register",
+			"OpcodeEncodingAppend": "rt=reg5:r",
+			"OpcodeEncoding": [
+				{ "Condition": "[gprfp64result][constant_imm12s3]", "Encoding": "1111|1101|01|[imm12]|[rn]|[rt]", "Append": "rn=reg5:o1,imm12=imm12s3:o2" },
+				{ "Condition": "[gprfp64result][gpr64nosp]", "Encoding": "11|111100|011|[rm]|011|0|10|[rn]|[rt]", "Append": "rn=reg5:o1,rm=reg5:o2" },
+				{ "Condition": "[gprfp64result][constant_imm9]", "Encoding": "1111|1100|010|[imm9]|00|[rn]|[rt]", "Append": "rn=reg5:o1,imm9=imm9:o2" }
+			]
+		},
+		{
+			"Name": "FStr32",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"MemoryWrite": "true",
+			"OperandCount": 3,
+			"ResultCount": 0,
+			"Description": "Store a single-precision floating-point register",
+			"OpcodeEncodingAppend": "rt=reg5:o3",
+			"OpcodeEncoding": [
+				{ "Condition": "[gpr][constant_imm12s2][fp32]", "Encoding": "1011|1101|00|[imm12]|[rn]|[rt]", "Append": "rn=reg5:o1,imm12=imm12s2:o2" },
+				{ "Condition": "[gpr][gpr64nosp][fp32]", "Encoding": "10|111100|001|[rm]|011|0|10|[rn]|[rt]", "Append": "rn=reg5:o1,rm=reg5:o2" },
+				{ "Condition": "[gpr][constant_imm9][fp32]", "Encoding": "1011|1100|000|[imm9]|00|[rn]|[rt]", "Append": "rn=reg5:o1,imm9=imm9:o2" }
+			]
+		},
+		{
+			"Name": "FStr64",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"MemoryWrite": "true",
+			"OperandCount": 3,
+			"ResultCount": 0,
+			"Description": "Store a double-precision floating-point register",
+			"OpcodeEncodingAppend": "rt=reg5:o3",
+			"OpcodeEncoding": [
+				{ "Condition": "[gpr][constant_imm12s3][fp64]", "Encoding": "1111|1101|00|[imm12]|[rn]|[rt]", "Append": "rn=reg5:o1,imm12=imm12s3:o2" },
+				{ "Condition": "[gpr][gpr64nosp][fp64]", "Encoding": "11|111100|001|[rm]|011|0|10|[rn]|[rt]", "Append": "rn=reg5:o1,rm=reg5:o2" },
+				{ "Condition": "[gpr][constant_imm9][fp64]", "Encoding": "1111|1100|000|[imm9]|00|[rn]|[rt]", "Append": "rn=reg5:o1,imm9=imm9:o2" }
+			]
+		},
+		{
+			"Name": "Ldp32",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"MemoryRead": "true",
+			"OperandCount": 2,
+			"ResultCount": 2,
+			"Description": "Load a pair of 32-bit general registers with signed offset and no writeback",
+			"OpcodeEncoding": [
+				{ "Condition": "[gprpair32result][constant_pair32]", "Encoding": "0x29|01|[imm7]|[rt2]|[rn]|[rt]", "Append": "imm7=imm7s2:o2,rt2=reg5:r2,rn=reg5:o1,rt=reg5:r" }
+			]
+		},
+		{
+			"Name": "Ldp64",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"MemoryRead": "true",
+			"OperandCount": 2,
+			"ResultCount": 2,
+			"Description": "Load a pair of 64-bit general registers with signed offset and no writeback",
+			"OpcodeEncoding": [
+				{ "Condition": "[gprpair64result][constant_pair64]", "Encoding": "0xA9|01|[imm7]|[rt2]|[rn]|[rt]", "Append": "imm7=imm7s3:o2,rt2=reg5:r2,rn=reg5:o1,rt=reg5:r" }
+			]
+		},
+		{
+			"Name": "Stp32",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"MemoryWrite": "true",
+			"OperandCount": 4,
+			"ResultCount": 0,
+			"Description": "Store a pair of 32-bit general registers with signed offset and no writeback",
+			"OpcodeEncoding": [
+				{ "Condition": "[gpr][constant_pair32][gpr32nosp][gpr32nosp]", "Encoding": "0x29|00|[imm7]|[rt2]|[rn]|[rt]", "Append": "imm7=imm7s2:o2,rt2=reg5:o4,rn=reg5:o1,rt=reg5:o3" }
+			]
+		},
+		{
+			"Name": "Stp64",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"MemoryWrite": "true",
+			"OperandCount": 4,
+			"ResultCount": 0,
+			"Description": "Store a pair of 64-bit general registers with signed offset and no writeback",
+			"OpcodeEncoding": [
+				{ "Condition": "[gpr][constant_pair64][gpr64nosp][gpr64nosp]", "Encoding": "0xA9|00|[imm7]|[rt2]|[rn]|[rt]", "Append": "imm7=imm7s3:o2,rt2=reg5:o4,rn=reg5:o1,rt=reg5:o3" }
+			]
+		},
+		{
 			"Name": "Clz32",
 			"FamilyName": "ARM64",
 			"FlagsUnchanged": "NZCV",

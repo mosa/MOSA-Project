@@ -507,7 +507,7 @@ public sealed partial class Operand
 	{
 		switch (value)
 		{
-			case 0: return ConstantR4_0;
+			case 0: return BitConverter.SingleToInt32Bits(value) == 0 ? ConstantR4_0 : CreateConstantR4Internal(value);
 			case 1: return ConstantR4_1;
 			default: break;
 		}
@@ -535,7 +535,7 @@ public sealed partial class Operand
 	{
 		switch (value)
 		{
-			case 0: return ConstantR8_0;
+			case 0: return BitConverter.DoubleToInt64Bits(value) == 0 ? ConstantR8_0 : CreateConstantR8Internal(value);
 			case 1: return ConstantR8_1;
 			default: break;
 		}
