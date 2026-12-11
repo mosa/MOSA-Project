@@ -26,7 +26,7 @@ public sealed class Branch64 : BaseIRTransform
 		op1L = MoveConstantToRegister(transform, context, op1L);
 		op1H = MoveConstantToRegister(transform, context, op1H);
 		op2L = MoveConstantToRegister(transform, context, op2L);
-		op2H = MoveConstantToRegister(transform, context, op2L);
+		op2H = MoveConstantToRegister(transform, context, op2H);
 
 		var nextBlock = transform.Split(context);
 		var newBlocks = transform.CreateNewBlockContexts(2, context.Label);

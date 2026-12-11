@@ -22,7 +22,7 @@ public sealed class Bkpt : ARM32Instruction
 		System.Diagnostics.Debug.Assert(node.OperandCount == 1);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
-		if (node.Operand1.IsResolvedConstant && node.Operand1.ConstantUnsigned32 >= 0 && node.Operand1.ConstantUnsigned32 <= 65535)
+		if (node.Operand1.IsResolvedConstant && node.Operand1.ConstantUnsigned64 <= 65535)
 		{
 			opcodeEncoder.Append4Bits(GetConditionCode(node.ConditionCode));
 			opcodeEncoder.Append4Bits(0b0001);
