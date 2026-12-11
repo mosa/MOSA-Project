@@ -616,7 +616,9 @@ public class BuildInstructionFiles : BuildBaseTemplate
 					case "floatregister": cond1 = ".IsFloatingPointRegister"; break;
 					case "constant": cond1 = ".IsConstant"; break;
 					case "resolvedconstant": cond1 = ".IsResolvedConstant"; break;
+					case "resolvedstack": cond1 = ".IsOnStack"; cond2 = ".IsResolvedConstant"; break;
 					case "unresolvedconstant": cond1 = ".IsUnresolvedConstant"; break;
+					case "unresolvedsymbol": cond1 = ".IsUnresolvedConstant && (node." + operand + ".IsLabel || node." + operand + ".IsStaticField)"; break;
 					case "eax": cond1 = ".IsPhysicalRegister"; cond2 = ".Register.RegisterCode == 0"; break;
 					case "ecx": cond1 = ".IsPhysicalRegister"; cond2 = ".Register.RegisterCode == 1"; break;
 					case "edx": cond1 = ".IsPhysicalRegister"; cond2 = ".Register.RegisterCode == 2"; break;
