@@ -706,8 +706,7 @@ public sealed partial class Operand
 		}
 		else if (longOperand.IsResolvedConstant)
 		{
-			operand = CreateConstant32((uint)(longOperand.ConstantUnsigned64 >> 32) & uint.MaxValue);
-			operand.Parent = longOperand;
+			return CreateConstant32((uint)(longOperand.ConstantUnsigned64 >> 32));
 		}
 
 		Debug.Assert(operand != null);
@@ -766,8 +765,7 @@ public sealed partial class Operand
 		}
 		else if (longOperand.IsResolvedConstant)
 		{
-			operand = CreateConstant32((uint)longOperand.ConstantUnsigned64);
-			operand.Parent = longOperand;
+			return CreateConstant32((uint)longOperand.ConstantUnsigned64);
 		}
 
 		Debug.Assert(operand != null);

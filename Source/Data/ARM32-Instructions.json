@@ -2044,6 +2044,20 @@
 			]
 		},
 		{
+			"Name": "VConvertU32ToR8",
+			"FamilyName": "ARM32",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Convert unsigned integer to double",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[floatregister]",
+					"Encoding": "conditional|11101|0|11|1000|[Vd]|1011|0|1|0|0|[Vm]",
+					"Append": "Vd=reg4:r,Vm=reg4:o1"
+				}
+			]
+		},
+		{
 			"Name": "VMov2FP",
 			"Commutative": "true",
 			"FamilyName": "ARM32",

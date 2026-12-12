@@ -2,16 +2,16 @@
 
 using Mosa.Compiler.Framework;
 
-namespace Mosa.Compiler.ARM32.Transforms.FloatingTweaks;
+namespace Mosa.Compiler.ARM32.Transforms.FloatingPoint;
 
 /// <summary>
-/// ConvertR8ToI64
+/// ConvertR4ToI64
 /// </summary>
-public sealed class ConvertR8ToU64 : BaseTransform
+public sealed class ConvertR4ToU64 : BaseTransform
 {
-	public static readonly ConvertR8ToU64 Instance = new();
+	public static readonly ConvertR4ToU64 Instance = new();
 
-	private ConvertR8ToU64() : base(IR.ConvertR8ToU64, TransformType.Manual | TransformType.Transform)
+	private ConvertR4ToU64() : base(IR.ConvertR4ToU64, TransformType.Manual | TransformType.Transform)
 	{
 	}
 
@@ -29,7 +29,7 @@ public sealed class ConvertR8ToU64 : BaseTransform
 
 		var v1 = transform.VirtualRegisters.Allocate32();
 
-		context.SetInstruction(IR.ConvertR8ToI32, v1, operand1);
+		context.SetInstruction(IR.ConvertR4ToI32, v1, operand1);
 		context.AppendInstruction(IR.To64, result, Operand.Constant32_0, v1);
 	}
 }
