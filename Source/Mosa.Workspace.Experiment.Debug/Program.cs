@@ -1,4 +1,4 @@
-﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Diagnostics;
 using Mosa.Compiler.Framework;
@@ -99,11 +99,11 @@ internal static class Program
 	{
 		var start = Stopwatch.Elapsed.TotalSeconds;
 
-		MeasureCompileTime(Stopwatch, compiler, "Mosa.UnitTests.Fuzzy.Fuzz0009::FuzzMethod900");
-		MeasureCompileTime(Stopwatch, compiler, "Mosa.UnitTests.Fuzzy.Fuzz0009::FuzzMethod901");
-		MeasureCompileTime(Stopwatch, compiler, "Mosa.UnitTests.Fuzzy.Fuzz0009::FuzzMethod902");
-		MeasureCompileTime(Stopwatch, compiler, "Mosa.UnitTests.Fuzzy.Fuzz0009::FuzzMethod903");
-		MeasureCompileTime(Stopwatch, compiler, "Mosa.UnitTests.Fuzzy.Fuzz0009::FuzzMethod904");
+		MeasureCompileTime(Stopwatch, compiler, "Mosa.UnitTests.Fuzzy.Gen0.FuzzGen0_0009::FuzzGen0_Method0900");
+		MeasureCompileTime(Stopwatch, compiler, "Mosa.UnitTests.Fuzzy.Gen0.FuzzGen0_0009::FuzzGen0_Method0901");
+		MeasureCompileTime(Stopwatch, compiler, "Mosa.UnitTests.Fuzzy.Gen0.FuzzGen0_0009::FuzzGen0_Method0902");
+		MeasureCompileTime(Stopwatch, compiler, "Mosa.UnitTests.Fuzzy.Gen0.FuzzGen0_0009::FuzzGen0_Method0903");
+		MeasureCompileTime(Stopwatch, compiler, "Mosa.UnitTests.Fuzzy.Gen0.FuzzGen0_0009::FuzzGen0_Method0904");
 
 		OutputStatus($"Elapsed: {Stopwatch.Elapsed.TotalSeconds - start:F2} secs");
 	}
@@ -208,7 +208,7 @@ internal static class Program
 
 			foreach (var method in type.Methods)
 			{
-				if (!method.FullName.Contains("::FuzzMethod"))
+				if (!method.FullName.Contains("::FuzzGen0_Method"))
 					continue;
 
 				methods.Add(method);
