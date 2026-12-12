@@ -59,3 +59,7 @@ false
 
 /.plan/
 /session-state/files
+
+# QEMU repackaging output
+/Tools/qemu-reduced/
+/Tools/qemu-reduced.staging/
