@@ -86,4 +86,41 @@ public static class ConvFloatTests
 	{
 		return (uint)a;
 	}
+
+	[MosaUnitTest(0x00FFFFFFu)]
+	[MosaUnitTest(0x01000001u)]
+	[MosaUnitTest(0x80000000u)]
+	[MosaUnitTest(0x80000001u)]
+	[MosaUnitTest(0xFFFFFFFFu)]
+	public static float ConvU4R4(uint value)
+	{
+		return value;
+	}
+
+	[MosaUnitTest(0x7FFFFFFFu)]
+	[MosaUnitTest(0x80000000u)]
+	[MosaUnitTest(0xFFFFFFFFu)]
+	public static double ConvU4R8(uint value)
+	{
+		return value;
+	}
+
+	[MosaUnitTest(2147483648L)]
+	[MosaUnitTest(-2147483649L)]
+	[MosaUnitTest(long.MinValue)]
+	[MosaUnitTest(long.MaxValue)]
+	public static double ConvI8R8(long value)
+	{
+		return value;
+	}
+
+	[MosaUnitTest(9007199254740991UL)]
+	[MosaUnitTest(9007199254740992UL)]
+	[MosaUnitTest(9007199254740993UL)]
+	[MosaUnitTest(0x8000000000000000UL)]
+	[MosaUnitTest(ulong.MaxValue)]
+	public static double ConvU8R8(ulong value)
+	{
+		return value;
+	}
 }
