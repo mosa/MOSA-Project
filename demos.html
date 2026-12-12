@@ -138,6 +138,9 @@
 <p>It’s MOSA’s flagship demo. It can boot into either console mode (containing a shell with a few basic commands) or
 graphical mode (which makes use of the GPU and some other features offered by MOSA). You can boot into console mode by
 inserting the <code class="docutils literal notranslate"><span class="pre">-bootoptions</span> <span class="pre">coolworldui=consolemode</span></code> command line option when starting the MOSA launcher.</p>
+<p>Both modes show the number of firmware-enabled processors and the number currently online in MOSA. Firmware counts
+are unavailable where discovery is not supported. In console mode, use <code class="docutils literal notranslate"><span class="pre">ShowCPU</span></code> to display the counts again.
+A discovered processor is not necessarily online; multicore scheduling is not yet enabled.</p>
 <p>Console mode:</p>
 <img alt="_images/mosa-demo-coolworld-console.png" src="_images/mosa-demo-coolworld-console.png" />
 <p>Graphical mode:</p>

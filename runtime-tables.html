@@ -528,7 +528,7 @@
 </tr>
 <tr class="row-even"><td><p>Type Code &amp; Attributes</p></td>
 </tr>
-<tr class="row-odd"><td><p>Type Size</p></td>
+<tr class="row-odd"><td><p>Type Size (array types: size of one element)</p></td>
 </tr>
 <tr class="row-even"><td><p>Pointer to Assembly</p></td>
 </tr>
@@ -839,64 +839,20 @@
 </tr>
 </tbody>
 </table>
+<p>Reference-typed and managed-pointer static fields are stored in a pointer-sized <code class="docutils literal notranslate"><span class="pre">$static$</span></code> symbol; value-type statics are
+stored in the field symbol and contribute one root per reference word. Fields that are never accessed are omitted.</p>
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 100.0%" />
 </colgroup>
 <thead>
-<tr class="row-odd"><th class="head"><p>Method GC Stack Data</p></th>
+<tr class="row-odd"><th class="head"><p>GC Poll Site Table (&lt;$&gt;GCPollSiteTable)</p></th>
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p>Number of Method GC Stack Entries</p></td>
+<tr class="row-even"><td><p>Number of poll sites (native word)</p></td>
 </tr>
-<tr class="row-odd"><td><p>Pointer to Method GC Stack Entry 1..N</p></td>
-</tr>
-</tbody>
-</table>
-<table class="docutils align-default">
-<colgroup>
-<col style="width: 100.0%" />
-</colgroup>
-<thead>
-<tr class="row-odd"><th class="head"><p>Method GC Stack Entry</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p>Stack Offset</p></td>
-</tr>
-<tr class="row-odd"><td><p>Type (1=Object/0=Managed Pointer)</p></td>
-</tr>
-<tr class="row-even"><td><p>Number of Live Ranges</p></td>
-</tr>
-<tr class="row-odd"><td><p>Live Ranges 1..N</p></td>
-</tr>
-<tr class="row-even"><td><p>. Address Offset</p></td>
-</tr>
-<tr class="row-odd"><td><p>. Address Range</p></td>
-</tr>
-</tbody>
-</table>
-<table class="docutils align-default">
-<colgroup>
-<col style="width: 100.0%" />
-</colgroup>
-<thead>
-<tr class="row-odd"><th class="head"><p>Method SafePoint Table</p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p>Number of SafePoints</p></td>
-</tr>
-<tr class="row-odd"><td><p>SafePoint 1..N</p></td>
-</tr>
-<tr class="row-even"><td><p>. Address Offset</p></td>
-</tr>
-<tr class="row-odd"><td><p>. Address Range</p></td>
-</tr>
-<tr class="row-even"><td><p>. CPU Registers Bitmap (32 bit)</p></td>
-</tr>
-<tr class="row-odd"><td><p>. Type Bitmap (32 bit)</p></td>
+<tr class="row-odd"><td><p>Poll instruction addresses 1..N (native pointers)</p></td>
 </tr>
 </tbody>
 </table>

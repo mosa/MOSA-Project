@@ -133,12 +133,6 @@
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>dotnet<span class="w"> </span>bin/Mosa.Utility.UnitTests.dll<span class="w"> </span>-oMax<span class="w"> </span>-check
 </pre></div>
 </div>
-<p>The fuzzy unit tests are kept in a separate project and are excluded from normal builds and runs. To include them, build the fuzzy project and pass <code class="docutils literal notranslate"><span class="pre">-fuzzy</span></code> to the runner. The Windows <code class="docutils literal notranslate"><span class="pre">Tests\RunUnitTests-AllThreads.bat</span></code> script builds the fuzzy project and enables this option automatically:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>dotnet<span class="w"> </span>build<span class="w"> </span>Source/Mosa.UnitTests.Fuzzy/Mosa.UnitTests.Fuzzy.csproj
-dotnet<span class="w"> </span>bin/Mosa.Utility.UnitTests.dll<span class="w"> </span>-oMax<span class="w"> </span>-check<span class="w"> </span>-fuzzy
-</pre></div>
-</div>
-<p>To inspect fuzzy methods in either Explorer GUI, build the fuzzy project, select <strong>Advanced &gt; Include Fuzzy Tests</strong>, and open or refresh an assembly. Explorer looks for the fuzzy assembly alongside the opened assembly and then in its own output directory. The option adds the assembly for inspection; it does not run the tests. Opening the fuzzy assembly directly also works without the option.</p>
 <p>The unit tests take a few minutes to execute on a modern PC. The results will be automatically displayed on the screen. The last line shows the total number of tests and failed tests, and the total time. Similar to the following:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Total Elapsed: 95.3 secs
 
