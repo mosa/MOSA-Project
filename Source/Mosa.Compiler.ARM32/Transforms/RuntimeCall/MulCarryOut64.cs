@@ -24,6 +24,7 @@ public sealed class MulCarryOut64 : BaseTransform
 	public override void Transform(Context context, Transform transform)
 	{
 		var method = transform.GetMethod("Mosa.Runtime.Math.Multiplication", "Mul64Carry");
+		Debug.Assert(method != null, $"Cannot find method: Mul64Carry");
 
 		var operand1 = context.Operand1;
 		var operand2 = context.Operand2;
@@ -32,8 +33,6 @@ public sealed class MulCarryOut64 : BaseTransform
 
 		var v1 = transform.LocalStack.Allocate(result2);   // REVIEW
 		var v2 = transform.VirtualRegisters.Allocate32();
-
-		Debug.Assert(method != null, $"Cannot find method: Mul64Carry");
 
 		var symbol = Operand.CreateLabel(method, transform.Is32BitPlatform);
 

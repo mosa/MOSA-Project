@@ -15,7 +15,7 @@ namespace Mosa.Compiler.Framework.Transforms.CheckedConversion
 			return true;
 		}
 
-		public void CallCheckOverflow(Transform transform, Context context, string vmcall)
+		public void CallCheckedConversion(Transform transform, Context context, string vmcall)
 		{
 			var result = context.Result;
 			var source = context.Operand1;

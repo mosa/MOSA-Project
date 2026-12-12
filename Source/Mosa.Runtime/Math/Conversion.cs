@@ -229,4 +229,17 @@ internal static class Conversion
 		long result = unchecked((long)(shift <= 0 ? mantissa >> -shift : mantissa << shift));
 		return unchecked((ulong)(Sign == 0uL ? result : -result));
 	}
+
+	//[MethodImpl(MethodImplOptions.NoInlining)]
+	//public static double U64ToR8(ulong value)
+	//{
+	//	ulong shifted = value >> 1;
+	//	ulong lowBit = value & 1;
+
+	//	double result = (double)(long)shifted;
+	//	result += result;
+	//	result += (double)lowBit;
+
+	//	return result;
+	//}
 }
