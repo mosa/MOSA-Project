@@ -173,6 +173,7 @@ public sealed class Architecture : BaseArchitecture
 
 		pipeline.InsertAfterLast<PlatformIntrinsicStage>(
 		[
+			new AdvanceTransformStage(),
 			new IRTransformStage(),
 			mosaSettings.PlatformOptimizations ? new Stages.OptimizationStage() : null,
 			new PlatformTransformStage(),

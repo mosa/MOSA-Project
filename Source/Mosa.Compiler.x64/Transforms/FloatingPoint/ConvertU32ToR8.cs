@@ -1,8 +1,9 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using Mosa.Compiler.Framework;
+using Mosa.Compiler.x64.Transforms.BaseIR;
 
-namespace Mosa.Compiler.x86.Transforms.BaseIR;
+namespace Mosa.Compiler.x64.Transforms.FloatingPoint;
 
 /// <summary>
 /// ConvertU32ToR8

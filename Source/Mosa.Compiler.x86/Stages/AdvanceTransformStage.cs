@@ -1,6 +1,5 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
-using Mosa.Compiler.x86.Transforms.BaseIR;
 using Mosa.Compiler.x86.Transforms.FloatingPoint;
 
 namespace Mosa.Compiler.x86.Stages;
