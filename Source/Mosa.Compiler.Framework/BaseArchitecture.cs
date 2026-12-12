@@ -172,6 +172,15 @@ public abstract class BaseArchitecture
 	public abstract void InsertStoreInstruction(Context context, Operand destination, Operand offset, Operand value);
 
 	/// <summary>
+	/// Initializes a stack reference slot without changing live registers.
+	/// </summary>
+	public virtual void InsertZeroStackReference(Context context, Operand stackFrame, int offset)
+	{
+		var zero = NativePointerSize == 4 ? Operand.Constant32_0 : Operand.Constant64_0;
+		InsertStoreInstruction(context, stackFrame, Operand.CreateConstant32(offset), zero);
+	}
+
+	/// <summary>
 	/// Inserts the load instruction.
 	/// </summary>
 	/// <param name="context">The context.</param>

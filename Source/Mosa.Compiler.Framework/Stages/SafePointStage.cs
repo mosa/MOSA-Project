@@ -98,7 +98,6 @@ public class SafePointStage : BaseMethodCompilerStage
 	// contain stale stack garbage when the collector scans them.
 	private void ZeroReferenceSlots(Context context)
 	{
-		var zero = Is32BitPlatform ? Operand.Constant32_0 : Operand.Constant64_0;
 		var seen = new HashSet<Operand>();
 
 		foreach (var block in BasicBlocks)
@@ -120,7 +119,7 @@ public class SafePointStage : BaseMethodCompilerStage
 
 					foreach (var (offset, _) in GCReferenceMap.GetReferenceWords(operand, TypeLayout))
 					{
-						Architecture.InsertStoreInstruction(context, MethodCompiler?.StackFrame, Operand.CreateConstant32((int)operand.Offset + offset), zero);
+						Architecture.InsertZeroStackReference(context, MethodCompiler?.StackFrame, checked((int)operand.Offset + offset));
 					}
 				}
 			}

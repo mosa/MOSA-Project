@@ -210,6 +210,38 @@ public sealed class Architecture : BaseArchitecture
 		context.AppendInstruction(instruction, null, destination, offset, value);
 	}
 
+	public override void InsertZeroStackReference(Context context, Operand stackFrame, int offset)
+	{
+		if (stackFrame == null || !stackFrame.IsPhysicalRegister || stackFrame.Register != CPURegister.FP)
+			throw new CompilerException("ARM32 stack reference initialization requires the frame pointer.");
+
+		var registers = new PhysicalRegisters(true);
+		var zero = registers.Allocate32(CPURegister.R12);
+		var addressOffset = registers.Allocate32(CPURegister.LR);
+		var savedRegisters = Operand.CreateConstant32((1u << (int)CPURegister.R12.RegisterCode) | (1u << (int)CPURegister.LR.RegisterCode));
+		var isImmediate = ARMHelper.CalculateAddressOffset(offset, 12, out var magnitude, out var upDirection);
+
+		context.AppendInstruction(ARM32.Push, null, savedRegisters);
+		context.AppendInstruction(ARM32.Mov, zero, Operand.Constant32_0);
+
+		Operand encodedOffset;
+		if (isImmediate)
+		{
+			encodedOffset = Operand.CreateConstant32(magnitude);
+		}
+		else
+		{
+			context.AppendInstruction(ARM32.Movw, addressOffset, Operand.CreateConstant32(magnitude & 0xFFFF));
+			if ((magnitude >> 16) != 0)
+				context.AppendInstruction(ARM32.Movt, addressOffset, addressOffset, Operand.CreateConstant32(magnitude >> 16));
+			encodedOffset = addressOffset;
+		}
+
+		context.AppendInstruction(ARM32.Str32, null, stackFrame, encodedOffset, zero);
+		context.Options = upDirection ? InstructionOption.UpDirection : InstructionOption.None;
+		context.AppendInstruction(ARM32.Pop, null, savedRegisters);
+	}
+
 	/// <summary>
 	/// Inserts the load instruction.
 	/// </summary>
