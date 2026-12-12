@@ -29,6 +29,7 @@
 		<ProjectReference Include="..\Mosa.Compiler.ARM32\Mosa.Compiler.ARM32.csproj" />
 		<ProjectReference Include="..\Mosa.Compiler.x86\Mosa.Compiler.x86.csproj" />
 		<ProjectReference Include="..\Mosa.Compiler.x64\Mosa.Compiler.x64.csproj" />
+		<ProjectReference Include="..\Mosa.Utility.FuzzyGenerator\Mosa.Utility.FuzzyGenerator.csproj" />
 	</ItemGroup>
 
 </Project>

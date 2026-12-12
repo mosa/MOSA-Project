@@ -11,4 +11,9 @@
 		<ProjectReference Include="..\Mosa.Korlib\Mosa.Korlib.csproj" />
 	</ItemGroup>
 
+	<ItemGroup>
+	  <Folder Include="Gen1\" />
+	  <Folder Include="Gen2\" />
+	</ItemGroup>
+
 </Project>
