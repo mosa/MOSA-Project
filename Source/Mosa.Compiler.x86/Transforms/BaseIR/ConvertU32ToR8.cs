@@ -18,12 +18,19 @@ public sealed class ConvertU32ToR8 : BaseIRTransform
 	public override void Transform(Context context, Transform transform)
 	{
 		var result = context.Result;
-		var operand1 = context.Operand1;
+		var operand = context.Operand1;
 
-		//operand1 = MoveConstantToFloatRegister(transform, context, operand1);
+		var upper31 = transform.VirtualRegisters.Allocate32();
+		var lowBit = transform.VirtualRegisters.Allocate32();
+		var upper31R8 = transform.VirtualRegisters.AllocateR8();
+		var doubledUpper31 = transform.VirtualRegisters.AllocateR8();
+		var lowBitR8 = transform.VirtualRegisters.AllocateR8();
 
-		//context.SetInstruction(X86.Xorps, result, result, result);
-		//context.SetInstruction(X86.Movss, result, operand1);
-		context.SetInstruction(X86.Cvtsi2sd32, result, operand1);
+		context.SetInstruction(IR.ShiftRight32, upper31, operand, Operand.CreateConstant(1));
+		context.AppendInstruction(IR.And32, lowBit, operand, Operand.CreateConstant(1));
+		context.AppendInstruction(IR.ConvertI32ToR8, upper31R8, upper31);
+		context.AppendInstruction(IR.MulR8, doubledUpper31, upper31R8, Operand.CreateConstant(2.0));
+		context.AppendInstruction(IR.ConvertI32ToR8, lowBitR8, lowBit);
+		context.AppendInstruction(IR.AddR8, result, doubledUpper31, lowBitR8);
 	}
 }
