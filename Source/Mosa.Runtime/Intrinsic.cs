@@ -25,6 +25,9 @@ public static unsafe class Intrinsic
 	public static extern Pointer GetDelegateTargetAddress(Delegate d);
 
 	[MethodImpl(MethodImplOptions.InternalCall)]
+	public static extern Pointer GetGCPollSiteTable();
+
+	[MethodImpl(MethodImplOptions.InternalCall)]
 	public static extern Pointer GetMethodExceptionLookupTable();
 
 	[MethodImpl(MethodImplOptions.InternalCall)]
@@ -35,6 +38,9 @@ public static unsafe class Intrinsic
 
 	[MethodImpl(MethodImplOptions.InternalCall)]
 	public static extern object GetObjectFromAddress(Pointer address);
+
+	[MethodImpl(MethodImplOptions.InternalCall)]
+	public static extern Pointer GetStaticRootTable();
 
 	[MethodImpl(MethodImplOptions.InternalCall)]
 	public static extern Pointer GetStringType();

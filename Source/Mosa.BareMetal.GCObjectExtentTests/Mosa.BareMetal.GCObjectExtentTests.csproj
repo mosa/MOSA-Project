@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+		<AssemblyName>Mosa.BareMetal.GCObjectExtentTests</AssemblyName>
+		<MosaArchitecture Condition="'$(MosaArchitecture)' == ''">x86</MosaArchitecture>
+	</PropertyGroup>
+
+	<Import Project="..\Mosa.BareMetal.targets" />
+
+	<ItemGroup Condition="'$(MosaArchitecture)' == 'x86'">
+		<ProjectReference Include="..\Mosa.Kernel.BareMetal.x86\Mosa.Kernel.BareMetal.x86.csproj" />
+	</ItemGroup>
+
+	<ItemGroup Condition="'$(MosaArchitecture)' == 'x64'">
+		<ProjectReference Include="..\Mosa.Kernel.BareMetal.x64\Mosa.Kernel.BareMetal.x64.csproj" />
+	</ItemGroup>
+
+</Project>

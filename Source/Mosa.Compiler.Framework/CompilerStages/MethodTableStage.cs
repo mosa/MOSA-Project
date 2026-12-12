@@ -63,6 +63,32 @@ public class MethodTableStage : BaseCompilerStage
 
 		writer.SetPosition(0);
 		writer.Write(count);
+
+		EmitGCPollSiteTable();
+	}
+
+	private void EmitGCPollSiteTable()
+	{
+		var table = Linker.DefineSymbol(Metadata.GCPollSiteTable, SectionKind.ROData, TypeLayout.NativePointerAlignment, 0);
+		var writer = new BinaryWriter(table.Stream);
+		var count = 0u;
+		writer.Write(count, NativePointerSize);
+
+		foreach (var methodData in Compiler.CompilerData.MethodData)
+		{
+			if (!methodData.HasCode)
+				continue;
+
+			foreach (var site in methodData.SafePointEntries)
+			{
+				Linker.Link(LinkType.AbsoluteAddress, NativePatchType, table, writer.GetPosition(), methodData.Method.FullName, site.Offset);
+				writer.WriteZeroBytes(NativePointerSize);
+				count++;
+			}
+		}
+
+		writer.SetPosition(0);
+		writer.Write(count, NativePointerSize);
 	}
 
 	private MethodData GetTargetMethodData(MosaMethod method)

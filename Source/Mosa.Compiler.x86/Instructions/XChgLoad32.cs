@@ -16,7 +16,11 @@ public sealed class XChgLoad32 : X86Instruction
 	{
 	}
 
+	public override bool IsMemoryWrite => true;
+
 	public override bool IsMemoryRead => true;
+
+	public override bool HasUnspecifiedSideEffect => true;
 
 	public override void Emit(Node node, OpcodeEncoder opcodeEncoder)
 	{

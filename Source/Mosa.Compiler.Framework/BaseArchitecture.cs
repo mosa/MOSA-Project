@@ -172,6 +172,15 @@ public abstract class BaseArchitecture
 	public abstract void InsertStoreInstruction(Context context, Operand destination, Operand offset, Operand value);
 
 	/// <summary>
+	/// Initializes a stack reference slot without changing live registers.
+	/// </summary>
+	public virtual void InsertZeroStackReference(Context context, Operand stackFrame, int offset)
+	{
+		var zero = NativePointerSize == 4 ? Operand.Constant32_0 : Operand.Constant64_0;
+		InsertStoreInstruction(context, stackFrame, Operand.CreateConstant32(offset), zero);
+	}
+
+	/// <summary>
 	/// Inserts the load instruction.
 	/// </summary>
 	/// <param name="context">The context.</param>
@@ -194,6 +203,15 @@ public abstract class BaseArchitecture
 	/// <param name="context">The context.</param>
 	/// <param name="destination">The destination.</param>
 	public abstract void InsertJumpInstruction(Context context, BasicBlock destination);
+
+	/// <summary>
+	/// Inserts the instruction that polls the GC page, which faults when a collection is requesting a safepoint stop.
+	/// The instruction must not modify any register. Returns false if the architecture has no poll instruction.
+	/// </summary>
+	/// <param name="context">The context.</param>
+	/// <param name="register">A physical register operand that may be used as a (read-only) source.</param>
+	/// <param name="address">The address of the GC poll page.</param>
+	public virtual bool InsertGCPollInstruction(Context context, Operand register, uint address) => false;
 
 	/// <summary>
 	/// Determines whether [is instruction move] [the specified instruction].

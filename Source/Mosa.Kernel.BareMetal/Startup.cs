@@ -68,6 +68,7 @@ public static class Startup
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> Memory map...");
 		BootMemoryMap.Setup();
+		Platform.ReserveTrampolinePage();
 		BootMemoryMap.Dump();
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
@@ -233,6 +234,9 @@ public static class Startup
 	[Plug("Mosa.Runtime.GC::AllocateMemory")]
 	private static Pointer AllocateMemory(uint size)
 	{
+		// Every block is a multiple of the heap alignment so that GCObject.GetHeapSize matches the allocation
+		size = GC.GCObject.AlignSize(size);
+
 		return BootStatus.IsGCEnabled
 			? GCMemory.AllocateMemory(size)
 			: InitialGCMemory.AllocateMemory(size);

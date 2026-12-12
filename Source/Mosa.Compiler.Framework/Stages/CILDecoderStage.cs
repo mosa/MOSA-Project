@@ -4179,12 +4179,7 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 
 		var arrayType = (MosaType)instruction.Operand;
 
-		var underlyingType = MosaTypeLayout.GetUnderlyingType(arrayType.ElementType);
-		var elementType = MethodCompiler.GetElementType(underlyingType);
-
-		var elementSize = elementType == ElementType.ValueType
-			? TypeLayout.GetTypeLayoutSize(underlyingType)
-			: MethodCompiler.GetSize(elementType);
+		var elementSize = TypeLayout.GetArrayElementSize(arrayType);
 
 		var methodTable = GetMethodTablePointer(arrayType);
 		var size = Operand.CreateConstant32(elementSize);

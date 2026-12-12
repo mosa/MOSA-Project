@@ -97,12 +97,12 @@ Emulator Settings
    :header: "Settings", "Description"
    :widths: 50, 200
 
-    Emulator,"Type of emulator: qemu, vmware, bochs"
-    Emulator.Cores,Amount of cores to allocate for the virtual machine
-    Emulator.Display,"If true, shows the video display"
-    Emulator.GDB,"If true, enables GDB integration within the emulator"
+	Emulator,"Type of emulator: qemu, vmware, bochs"
+	Emulator.Cores,"Number of cores presented to the virtual machine (default: 2; use -cores 1 for a single-core run)"
+	Emulator.Display,"If true, shows the video display"
+	Emulator.GDB,"If true, enables GDB integration within the emulator"
 	Emulator.MaxRuntime,Maximum run time of the virtual machine in seconds
-    Emulator.Memory,Amount of memory to allocate for the virtual machine in MB
+	Emulator.Memory,Amount of memory to allocate for the virtual machine in MB
 	Emulator.Serial,"Serial emulation type: none, pipe, tcpserver, tcpclient"
 	Emulator.Serial.Host,Serial host name or IP address
 	Emulator.Serial.Port,"Serial port; 0 (the default) selects a random port from 49152 to 64999 when settings are resolved.

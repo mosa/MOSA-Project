@@ -33,6 +33,9 @@ public static class Internal
 	[MethodImpl(MethodImplOptions.NoInlining)]
 	public static Pointer AllocateObject(Pointer methodTable, uint classSize)
 	{
+		if (classSize > uint.MaxValue - (uint)ObjectHeaderSize)
+			ThrowOverflowException();
+
 		var hashvalue = Interlocked.Increment(ref objectSequence);
 
 		// An object has the following memory layout:
@@ -42,9 +45,9 @@ public static class Internal
 		// Object references point to the end of the header
 		// so accessing the header requires negative offsets from the object reference
 
-		var allocationSize = ObjectHeaderSize + classSize;
+		var allocationSize = (uint)ObjectHeaderSize + classSize;
 
-		var memory = GC.AllocateObject((uint)allocationSize);
+		var memory = GC.AllocateObject(allocationSize);
 
 		// Hash
 		memory.Store32(0, hashvalue);
@@ -75,7 +78,11 @@ public static class Internal
 		// Object references point to the end of the header
 		// so accessing the header requires negative offsets from the object reference
 
-		var memory = AllocateObject(methodTable, (uint)(Pointer.Size + elements * elementSize));
+		var payloadSize = (ulong)Pointer.Size + (ulong)elements * elementSize;
+		if (payloadSize > uint.MaxValue)
+			ThrowOverflowException();
+
+		var memory = AllocateObject(methodTable, (uint)payloadSize);
 
 		if (Pointer.Size == 4)
 		{
@@ -102,7 +109,7 @@ public static class Internal
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
 	public static Pointer Box8(Pointer methodTable, byte value)
 	{
-		var memory = AllocateObject(methodTable, 8);
+		var memory = AllocateObject(methodTable, 1);
 
 		memory.Store8(value);
 

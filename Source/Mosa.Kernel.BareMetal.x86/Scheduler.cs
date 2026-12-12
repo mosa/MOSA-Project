@@ -1,16 +1,17 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Runtime.CompilerServices;
-using Mosa.Kernel.BareMetal.Intel;
 using Mosa.Runtime;
 using Mosa.Runtime.x86;
 
 namespace Mosa.Kernel.BareMetal.x86;
 
+[Mosa.Runtime.NoSafePoint]
 public static class Scheduler
 {
 	public static class IRQ
 	{
+		public const int Start = 251;
 		public const int SystemCall = 252;
 		public const int Clock = 0x20;
 		public const int ThreadYield = 253;
@@ -19,7 +20,7 @@ public static class Scheduler
 
 	public static void Start()
 	{
-		Native.Int(IRQ.Clock);
+		Native.Int(IRQ.Start);
 	}
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
@@ -73,8 +74,6 @@ public static class Scheduler
 
 	public static void SwitchToThread(Thread thread)
 	{
-		PIC.SendEndOfInterrupt(IRQ.Clock);
-
 		Native.InterruptReturn((uint)thread.StackStatePointer.ToInt32());
 	}
 

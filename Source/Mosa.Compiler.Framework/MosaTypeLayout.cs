@@ -214,6 +214,20 @@ public class MosaTypeLayout
 	}
 
 	/// <summary>
+	/// Gets the size in bytes of one element of the specified array type, as stored in the array.
+	/// </summary>
+	public uint GetArrayElementSize(MosaType arrayType)
+	{
+		lock (_lock)
+		{
+			var underlyingType = GetUnderlyingType(arrayType.ElementType);
+			ResolveType(underlyingType);
+
+			return GetSize(underlyingType);
+		}
+	}
+
+	/// <summary>
 	/// Gets the size of the field.
 	/// </summary>
 	/// <param name="field">The field.</param>

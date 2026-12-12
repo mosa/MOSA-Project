@@ -1,6 +1,5 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
-using Mosa.Kernel.BareMetal.Intel;
 using Mosa.Runtime;
 using Mosa.Runtime.x86;
 
@@ -9,40 +8,84 @@ namespace Mosa.Kernel.BareMetal.x86;
 public static class LocalAPIC
 {
 	public const uint IA32_APIC_BASE_MSR = 0x1B;
-	public const uint IA32_APIC_BASE_MSR_BSP = 0x100; // Processor is a BSP
+	public const uint IA32_APIC_BASE_MSR_X2APIC = 1 << 10;
 	public const uint IA32_APIC_BASE_MSR_ENABLE = 0x800;
 
+	public const uint SpuriousVector = 0xFF;
 	public const uint EOI = 0xB0;
+	public const uint ICR_LOW = 0x300;
+	public const uint ICR_HIGH = 0x310;
+	public const uint ICR_DELIVERY_PENDING = 1 << 12;
+	public const uint IPI_DELIVERY_MODE_INIT = 5 << 8;
+	public const uint IPI_DELIVERY_MODE_STARTUP = 6 << 8;
+	public const uint IPI_LEVEL_ASSERT = 1 << 14;
+	public const uint IPI_TRIGGER_LEVEL = 1 << 15;
+
+	private const uint IpiDeliveryWaitLimit = 100000;
 
 	public const uint CPUID_FEAT_EDX_APIC = 1 << 9;
 
-	public static Pointer Pointer;
+	public static Pointer Pointer { get; private set; }
 
-	public static bool IsInitialized;
+	public static bool IsInitialized { get; private set; }
 
+	internal static void InspectBootstrap()
+	{
+		if (!PageTable.TryGetVerifiedLocalApicMapping(out var mapping))
+		{
+			Debug.WriteLine("x86.LocalAPIC: verified BSP mapping unavailable");
+			return;
+		}
+
+		Debug.WriteLine("x86.LocalAPIC: BSP version: ", new Hex(mapping.Load32(0x30)));
+		Debug.WriteLine("x86.LocalAPIC: BSP spurious vector register: ", new Hex(mapping.Load32(0xF0)));
+		Debug.WriteLine("x86.LocalAPIC: BSP LINT0: ", new Hex(mapping.Load32(0x350)));
+		Debug.WriteLine("x86.LocalAPIC: BSP LINT1: ", new Hex(mapping.Load32(0x360)));
+		Debug.WriteLine("x86.LocalAPIC: inspection only; firmware routing unchanged");
+	}
+
+	// BSP only, with interrupts disabled; this does not validate firmware interrupt routing.
 	public static void Setup(Pointer ptr)
 	{
-		Pointer = ptr;
+		IsInitialized = false;
+		Pointer = Pointer.Zero;
 
-		if (!MSR.HasMSR())
+		if (!PageTable.TryGetVerifiedLocalApicMapping(out var mapping) || ptr != mapping || !CheckAPIC() || !MSR.HasMSR())
+		{
+			Debug.WriteLine("x86.LocalAPIC: verified BSP mapping or APIC support unavailable");
 			return;
+		}
 
-		// Hardware enable the Local APIC if it wasn't enabled
-		SetAPICBase(GetAPICBase());
+		var apicBase = MSR.GetMSR(IA32_APIC_BASE_MSR);
+		const uint bsp = 1u << 8;
+		const ulong addressMask = 0xFFFFF000UL;
+		if ((apicBase & (IA32_APIC_BASE_MSR_ENABLE | IA32_APIC_BASE_MSR_X2APIC | bsp)) != (IA32_APIC_BASE_MSR_ENABLE | bsp) ||
+			(apicBase >> 32) != 0 || (apicBase & addressMask) != mapping.ToUInt32() ||
+			(mapping.Load32(0x20) >> 24) != ProcessorTopology.BootstrapApicId)
+		{
+			Debug.WriteLine("x86.LocalAPIC: BSP APIC mode, base or ID changed");
+			return;
+		}
 
-		// Set the Spurious Interrupt Vector Register bit 8 to start receiving interrupts
-		WriteRegister(0xF0, ReadRegister(0xF0) | IA32_APIC_BASE_MSR_BSP);
+		var spurious = mapping.Load32(0xF0);
+		if ((spurious & 0x1FF) != (0x100 | SpuriousVector))
+		{
+			Debug.WriteLine("x86.LocalAPIC: firmware spurious vector or software enable is incompatible");
+			return;
+		}
 
+		Pointer = mapping;
 		IsInitialized = true;
+		Debug.WriteLine("x86.LocalAPIC: attached to existing BSP configuration; firmware routing unchanged");
 	}
 
 	public static void SetAPICBase(Pointer apic)
 	{
-		uint edx = 0;
-		var eax = (uint)(((uint)apic & 0xfffff0000) | IA32_APIC_BASE_MSR_ENABLE);
+		var current = MSR.GetMSR(IA32_APIC_BASE_MSR);
+		var eax = (uint)current;
+		var edx = (uint)(current >> 32);
 
-		/*if (PAE)
-			edx = (apic >> 32) & 0x0f;*/
+		eax = (eax & 0xFFF) | ((uint)apic & 0xFFFFF000) | IA32_APIC_BASE_MSR_ENABLE;
 
 		MSR.SetMSR(IA32_APIC_BASE_MSR, eax, edx);
 	}
@@ -50,15 +93,33 @@ public static class LocalAPIC
 	public static Pointer GetAPICBase()
 	{
 		var msr = MSR.GetMSR(IA32_APIC_BASE_MSR);
+		return (Pointer)((uint)msr & 0xFFFFF000);
+	}
 
-		var eax = (uint)msr;
-		var edx = (uint)(msr >> 32);
+	public static byte GetLocalApicId() => (byte)(ReadRegister(0x20) >> 24);
 
-		/*if (PAE)
-			return (eax & 0xfffff000) | ((edx & 0x0f) << 32);
-		else
-			*/
-		return (Pointer)(eax & 0xfffff000);
+	public static bool TrySendIpi(byte destinationApicId, uint command)
+	{
+		if (!IsInitialized || !WaitForIpiDelivery())
+			return false;
+
+		WriteRegister(ICR_HIGH, (uint)destinationApicId << 24);
+		WriteRegister(ICR_LOW, command);
+
+		return WaitForIpiDelivery();
+	}
+
+	private static bool WaitForIpiDelivery()
+	{
+		for (var attempt = 0u; attempt < IpiDeliveryWaitLimit; attempt++)
+		{
+			if ((ReadRegister(ICR_LOW) & ICR_DELIVERY_PENDING) == 0)
+				return true;
+
+			Native.Pause();
+		}
+
+		return false;
 	}
 
 	public static bool CheckAPIC()
@@ -79,12 +140,12 @@ public static class LocalAPIC
 		Pointer.Store32(reg, value);
 	}
 
-	public static void SendEndOfInterrupt(uint irq)
+	public static void SendEndOfInterrupt()
 	{
 		if (!IsInitialized)
 		{
-			PIC.SendEndOfInterrupt(irq);
-			return;
+			Debug.WriteLine("x86.LocalAPIC: cannot acknowledge interrupt before initialization");
+			Debug.Fatal();
 		}
 
 		WriteRegister(EOI, 0);

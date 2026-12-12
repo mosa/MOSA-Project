@@ -19,6 +19,9 @@ public static class Platform
 
 	public static AddressRange GetInitialGCMemoryPool() => new(0, 0);
 
+	public static void ReserveTrampolinePage()
+	{ }
+
 	public static PlatformArchitecture GetPlatformArchitecture() => PlatformArchitecture.None;
 
 	public static void ConsoleWrite(byte c)
@@ -44,6 +47,8 @@ public static class Platform
 
 		public static void MapVirtualAddressToPhysical(Pointer virtualAddress, Pointer physicalAddress, bool present = true)
 		{ }
+
+		public static bool SetGCPollPagePresent(bool present) => false;
 
 		public static Pointer GetPhysicalAddressFromVirtual(Pointer virtualAddress) => Pointer.Zero;
 	}

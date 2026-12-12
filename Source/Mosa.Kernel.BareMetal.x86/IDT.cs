@@ -13,6 +13,7 @@ namespace Mosa.Kernel.BareMetal.x86;
 /// <summary>
 /// IDT
 /// </summary>
+[Mosa.Runtime.NoSafePoint]
 public static class IDT
 {
 	#region Private Members
@@ -2228,6 +2229,20 @@ public static class IDT
 
 				var cr2 = Native.GetCR2();
 
+				if (GCPollFault.IsPollFault(cr2, stack.ErrorCode, stack.EIP))
+				{
+					// Interrupt-disabled contexts cannot park; they must not be treated as stopped.
+					if ((stack.EFLAGS & 0x200) != 0)
+					{
+						if (!GC.GCSafePoint.Park(stackStatePointer, 0x34))
+							Error(stack, "Invalid GC poll context");
+					}
+					else
+						stack.Pointer.Store32(0x28, stack.EIP + 6);
+
+					break;
+				}
+
 				if (cr2 >> 5 < 0x1000)
 				{
 					Error(stack, "Null Pointer Exception");
@@ -2259,8 +2274,13 @@ public static class IDT
 
 			case Scheduler.IRQ.Clock:
 				Interrupt?.Invoke(stack.Interrupt, stack.ErrorCode);
+				PIC.SendEndOfInterrupt(stack.Interrupt);
 				BareMetal.Scheduler.ClockInterrupt(stackStatePointer);
-				break;
+				return;
+
+			case Scheduler.IRQ.Start:
+				BareMetal.Scheduler.ClockInterrupt(stackStatePointer);
+				return;
 
 			case Scheduler.IRQ.SystemCall:
 				BareMetal.Scheduler.SystemCall(stackStatePointer, new Pointer(stack.EAX));
@@ -2274,13 +2294,17 @@ public static class IDT
 				BareMetal.Scheduler.YieldCurrentThread(stackStatePointer);
 				break;
 
+			case LocalAPIC.SpuriousVector:
+				return;
+
 			default:
 				Interrupt?.Invoke(stack.Interrupt, stack.ErrorCode);
 				BareMetal.InterruptManager.ProcessInterrupt(stack.Interrupt, stack.ErrorCode);
 				break;
 		}
 
-		PIC.SendEndOfInterrupt(stack.Interrupt);    // LocalAPIC
+		if (stack.Interrupt is >= 0x20 and < 0x30)
+			PIC.SendEndOfInterrupt(stack.Interrupt);
 	}
 
 	private static unsafe void Error(IDTStackEntry stack, string message)

@@ -183,7 +183,7 @@ public static class UnitTestEngine
 
 			ResultReported = true;
 
-			Native.Int(255);
+			Native.Int(250); // 255 is the Local APIC spurious vector, which the IDT ignores
 		}
 	}
 

@@ -8,6 +8,14 @@ public struct GCHeapList
 {
 	private readonly Pointer Pointer;
 
+	// Address, Size and Used
+	private static uint EntrySize => (uint)Pointer.Size + sizeof(uint) * 2;
+
+	/// <summary>
+	/// The heap table occupies a single page.
+	/// </summary>
+	public static uint MaximumHeaps => (Page.Size - sizeof(uint)) / EntrySize;
+
 	public GCHeapList(Pointer entry) => Pointer = entry;
 
 	public uint Count
@@ -18,6 +26,6 @@ public struct GCHeapList
 
 	public GCHeap GetHeapEntry(uint index)
 	{
-		return new GCHeap(Pointer + sizeof(uint) + Pointer.Size * 2 * index);
+		return new GCHeap(Pointer + sizeof(uint) + EntrySize * index);
 	}
 }

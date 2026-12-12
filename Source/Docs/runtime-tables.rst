@@ -41,7 +41,7 @@ Table Definitions
 	Pointer to Typeame
 	Pointer to Custom Attributes
 	Type Code & Attributes
-	Type Size
+	Type Size (array types: size of one element)
 	Pointer to Assembly
 	Pointer to Parent Type
 	Pointer to Declaring Type
@@ -194,18 +194,18 @@ Table Definitions
    :widths: 200
 
 	Number of Method GC Stack Entries
-	Pointer to Method GC Stack Entry 1..N
+	Method GC Stack Entry 1..N (stored inline, in order)
 
 .. csv-table::
    :header: "Method GC Stack Entry"
    :widths: 200
 
-	Stack Offset
+	Stack Offset (signed, relative to the stack frame register)
 	Type (1=Object/0=Managed Pointer)
-	Number of Live Ranges
+	Number of Live Ranges (currently always 1)
 	Live Ranges 1..N
-	. Address Offset
-	. Address Range
+	. Address Offset (method-relative)
+	. Address Range (length in bytes)
 
 .. csv-table::
    :header: "Method SafePoint Table"
@@ -216,4 +216,25 @@ Table Definitions
 	. Address Offset
 	. Address Range
 	. CPU Registers Bitmap (32 bit)
-	. Type Bitmap (32 bit)
+	. Type Bitmap (32 bit, 1=Object/0=Managed Pointer)
+	. Breakpoint Indicator
+
+.. csv-table::
+   :header: "Static Root Table (<$>StaticRootTable)"
+   :widths: 200
+
+	Number of Roots
+	Root 1..N
+	. Address of the slot holding the reference (native pointer)
+	. Type (1=Object/0=Managed Pointer, native word)
+
+Reference-typed and managed-pointer static fields are stored in a pointer-sized ``$static$`` symbol; value-type statics are
+stored in the field symbol and contribute one root per reference word. Fields that are never accessed are omitted.
+
+.. csv-table::
+   :header: "GC Poll Site Table (<$>GCPollSiteTable)"
+   :widths: 200
+
+	Number of poll sites (native word)
+	Poll instruction addresses 1..N (native pointers)
+

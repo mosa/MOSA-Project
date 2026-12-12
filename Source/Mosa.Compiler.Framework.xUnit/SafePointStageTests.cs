@@ -45,14 +45,41 @@ public class SafePointStageTests
 		Assert.Contains(split, header.PreviousBlocks);
 		var safePoint = split.AfterFirst;
 		Assert.Same(IR.SafePoint, safePoint.Instruction);
-		Assert.Same(Mosa.Compiler.x64.X64.Jmp, safePoint.Next.Instruction);
-		Assert.Same(header, safePoint.Next.BranchTarget1);
+		Assert.Same(Mosa.Compiler.x64.X64.GCPoll, safePoint.Next.Instruction);
+		Assert.Same(Mosa.Compiler.x64.X64.Jmp, safePoint.Next.Next.Instruction);
+		Assert.Same(header, safePoint.Next.Next.BranchTarget1);
 
 		Assert.Same(exit, exitBranch.BranchTarget1);
 		Assert.Contains(exit, backedge.NextBlocks);
 		InvokeStage(stage, "AnnotateSafePoints");
 		Assert.Equal(1u << root.Register.Index, safePoint.Operand1.ConstantUnsigned32);
-		Assert.Equal(0u, safePoint.Operand2.ConstantUnsigned32);
+		Assert.Equal(1u << root.Register.Index, safePoint.Operand2.ConstantUnsigned32);
+	}
+
+	[Fact]
+	public void X86BackedgeSafepoint_RecordsPollInstructionOffset()
+	{
+		var blocks = new BasicBlocks();
+		var header = blocks.CreateBlock();
+		var backedge = blocks.CreateBlock();
+		backedge.AfterFirst.SetInstruction(IR.Jmp, header);
+		var loop = new Loop(header, backedge);
+		loop.AddNode(header);
+		loop.AddNode(backedge);
+
+		var stage = new SafePointStage();
+		SetStageProperty(stage, "BasicBlocks", blocks);
+		SetStageProperty(stage, "Architecture", new Mosa.Compiler.x86.Architecture());
+		InvokeStage(stage, "InsertSafePointsAtBackedges", new List<Loop> { loop });
+
+		var marker = backedge.AfterFirst.BranchTarget1.AfterFirst;
+		var poll = marker.Next;
+		Assert.Same(IR.SafePoint, marker.Instruction);
+		Assert.Same(Mosa.Compiler.x86.X86.GCPoll, poll.Instruction);
+		Assert.Equal(SafePointStage.GCPollPageAddress, poll.Operand2.ConstantUnsigned32);
+		poll.Offset = 123;
+		var getOffset = typeof(SafePointLayoutStage).GetMethod("GetNextCodeOffset", BindingFlags.Static | BindingFlags.NonPublic);
+		Assert.Equal(123, getOffset.Invoke(null, new object[] { marker }));
 	}
 
 	private static void SetStageProperty(SafePointStage stage, string name, object value)

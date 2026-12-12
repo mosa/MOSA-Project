@@ -6,6 +6,7 @@ using Mosa.Runtime.x64;
 
 namespace Mosa.Plug.Korlib.System.Threading.x64;
 
+[Mosa.Runtime.NoSafePoint]
 public static class InterlockedPlug
 {
 	[Plug("System.Threading.Interlocked::CompareExchange")]
@@ -35,14 +36,12 @@ public static class InterlockedPlug
 	[Plug("System.Threading.Interlocked::CompareExchange")]
 	public static IntPtr CompareExchange(ref IntPtr location1, IntPtr value, IntPtr comparand)
 	{
-		var address = location1.ToInt64();
-
-		return new IntPtr(CompareExchange(ref address, value.ToInt64(), comparand.ToInt64()));
+		return Native.CmpXChgLoad64(ref location1, value, comparand);
 	}
 
 	[Plug("System.Threading.Interlocked::CompareExchange")]
 	internal static int CompareExchange(ref int location1, int value, int comparand)
 	{
-		return (int)Native.CmpXChgLoad64(location1, value, comparand);
+		return Native.CmpXChgLoad32(ref location1, value, comparand);
 	}
 }

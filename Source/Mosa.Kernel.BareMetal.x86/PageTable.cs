@@ -8,11 +8,15 @@ namespace Mosa.Kernel.BareMetal.x86;
 /// <summary>
 /// Page Table
 /// </summary>
+[Mosa.Runtime.NoSafePoint]
 internal static class PageTable
 {
 	public static Pointer PageDirectory;
 	public static Pointer PageTables;
 	public static GDT GDTTable;
+
+	private static Pointer localApicMapping;
+	private static bool localApicMappingVerified;
 
 	#region Constants
 
@@ -66,8 +70,59 @@ internal static class PageTable
 		MapIdentityPages(PageDirectory, 1);
 
 		MapIdentityPages(Pointer.Zero, IdentityPages);
+		RestrictTrampolinePageToSupervisor();
+		MapLocalApic();
 
 		Debug.WriteLine("x86.PageTable:Initialize() [Exit]");
+	}
+
+	private static void RestrictTrampolinePageToSupervisor()
+	{
+		var page = ProcessorTopology.TrampolinePage.ToUInt32();
+		if (page == 0)
+			return;
+
+		var offset = page >> 10;
+		PageTables.Store32(offset, PageTables.Load32(offset) & ~Constant.UserSupervisor);
+	}
+
+	private static void MapLocalApic()
+	{
+		const uint patFeature = 1u << 16;
+		const uint ia32Pat = 0x277;
+		const uint reservedVirtualStart = 0xF0000000;
+
+		localApicMapping = Pointer.Zero;
+		localApicMappingVerified = false;
+		if (!ProcessorTopology.HasBootstrapApicId)
+		{
+			Debug.WriteLine("x86.PageTable: local APIC mapping unavailable: BSP not identified");
+			return;
+		}
+
+		var address = (uint)ProcessorTopology.LocalApicAddress;
+		if (address < reservedVirtualStart || address / Page.Size < PageFrameAllocator.TotalPages)
+		{
+			Debug.WriteLine("x86.PageTable: local APIC address conflicts with virtual or tracked physical memory");
+			return;
+		}
+
+		var offset = address >> 10;
+		if (PageTables.Load32(offset) != 0)
+		{
+			Debug.WriteLine("x86.PageTable: local APIC virtual address already mapped");
+			return;
+		}
+
+		// PCD=1, PWT=1 selects PAT entry 3; it must describe uncacheable memory.
+		if ((Native.CpuIdEDX(1, 0) & patFeature) != 0 && ((MSR.GetMSR(ia32Pat) >> 24) & 0xFF) != 0)
+		{
+			Debug.WriteLine("x86.PageTable: local APIC mapping requires an uncacheable PAT entry");
+			return;
+		}
+
+		PageTables.Store32(offset, address | Constant.Present | Constant.ReadWrite | Constant.WriteThrough | Constant.CacheDisable);
+		localApicMapping = new Pointer(address);
 	}
 
 	private static void MapIdentityPages(Pointer start, uint pages)
@@ -97,12 +152,135 @@ internal static class PageTable
 		// Set CR0 register on processor - turns on virtual memory
 		Native.SetCR0(Native.GetCR0() | 0x80000000);
 
+		VerifyTrampolinePageMapping();
+
+		if (!localApicMapping.IsNull)
+		{
+			var id = localApicMapping.Load32(0x20) >> 24;
+			if (id == ProcessorTopology.BootstrapApicId)
+			{
+				localApicMappingVerified = true;
+				Debug.WriteLine("x86.PageTable: uncached BSP local APIC mapping verified, ID: ", (ulong)id);
+				LocalAPIC.InspectBootstrap();
+			}
+			else
+			{
+				PageTables.Store32(localApicMapping.ToUInt32() >> 10, 0);
+				Native.SetCR3(PageDirectory.ToUInt32());
+				localApicMapping = Pointer.Zero;
+				Debug.WriteLine("x86.PageTable: local APIC mapping ID mismatch");
+			}
+		}
+
 		Debug.WriteLine("x86.PageTable:Enable() [Exit]");
+	}
+
+	private static void VerifyTrampolinePageMapping()
+	{
+		const uint addressMask = 0xFFFFF000u;
+		const uint pagingEnabled = 1u << 31;
+		const uint largePage = 1u << 7;
+		const uint cacheAttributeFlags = Constant.WriteThrough | Constant.CacheDisable | largePage;
+		const uint directoryPermissions = Constant.Present | Constant.ReadWrite;
+		const uint pagePermissions = directoryPermissions | Constant.UserSupervisor;
+
+		ProcessorTopology.SetTrampolinePageMappingVerified(false);
+		var page = ProcessorTopology.TrampolinePage.ToUInt32();
+		if (page == 0)
+			return;
+
+		var directoryEntry = PageDirectory.Load32((page >> 22) << 2);
+		var pageEntry = PageTables.Load32(page >> 10);
+		if ((Native.GetCR0() & pagingEnabled) == 0 ||
+			(Native.GetCR3() & addressMask) != PageDirectory.ToUInt32() ||
+			(directoryEntry & (addressMask | directoryPermissions | largePage)) != (PageTables.ToUInt32() + ((page >> 22) * Page.Size) | directoryPermissions) ||
+			(pageEntry & (addressMask | pagePermissions | cacheAttributeFlags)) != (page | Constant.Present | Constant.ReadWrite))
+		{
+			Debug.WriteLine("x86.PageTable: trampoline candidate identity mapping is not verified");
+			return;
+		}
+
+		ProcessorTopology.SetTrampolinePageMappingVerified(true);
+		Debug.WriteLine("x86.PageTable: trampoline candidate identity mapping verified, writable supervisor mapping: ", new Hex(ProcessorTopology.TrampolinePage));
+	}
+
+	internal static bool TryGetVerifiedLocalApicMapping(out Pointer mapping)
+	{
+		const uint addressMask = 0xFFFFF000u;
+		const uint pagingEnabled = 1u << 31;
+		const uint largePage = 1u << 7;
+		const uint pageFlags = Constant.Present | Constant.ReadWrite | Constant.WriteThrough | Constant.CacheDisable;
+		const uint relevantFlags = pageFlags | Constant.UserSupervisor | largePage;
+
+		mapping = Pointer.Zero;
+		if (!localApicMappingVerified || localApicMapping.IsNull || (Native.GetCR0() & pagingEnabled) == 0 ||
+			(Native.GetCR3() & addressMask) != PageDirectory.ToUInt32())
+			return false;
+
+		var address = localApicMapping.ToUInt32();
+		var directoryEntry = PageDirectory.Load32((address >> 22) << 2);
+		var expectedTable = PageTables.ToUInt32() + ((address >> 22) * Page.Size);
+		if ((directoryEntry & (addressMask | Constant.Present | largePage)) != (expectedTable | Constant.Present))
+			return false;
+
+		var entry = PageTables.Load32(address >> 10);
+		if ((entry & (addressMask | relevantFlags)) != (address | pageFlags))
+			return false;
+
+		mapping = localApicMapping;
+		return true;
 	}
 
 	public static void MapVirtualAddressToPhysical(Pointer virtualAddress, Pointer physicalAddress, bool present = true)
 	{
-		PageTables.Store32((virtualAddress.ToUInt32() & 0xFFFFF000u) >> 10, (physicalAddress.ToUInt32() & 0xFFFFF000u) | (present ? Constant.Present : 0x0u) | Constant.ReadWrite | Constant.UserSupervisor);
+		const uint addressMask = 0xFFFFF000u;
+		var virtualPage = virtualAddress.ToUInt32() & addressMask;
+		var physicalPage = physicalAddress.ToUInt32() & addressMask;
+
+		if (!localApicMapping.IsNull)
+		{
+			var apicPage = localApicMapping.ToUInt32();
+			if (virtualPage == apicPage && physicalPage == apicPage && present)
+				return;
+
+			if (virtualPage == apicPage || (present && physicalPage == apicPage))
+			{
+				Debug.WriteLine("x86.PageTable: refusing conflicting local APIC mapping");
+				Debug.Fatal();
+			}
+		}
+
+		PageTables.Store32(virtualPage >> 10, physicalPage | (present ? Constant.Present : 0x0u) | Constant.ReadWrite | Constant.UserSupervisor);
+	}
+
+	public static bool SetGCPollPagePresent(bool present)
+	{
+		const uint addressMask = 0xFFFFF000u;
+		const uint global = 1u << 8;
+		const uint largePage = 1u << 7;
+		const uint pagingEnabled = 1u << 31;
+
+		if (PageDirectory.IsNull || PageTables.IsNull || (Native.GetCR0() & pagingEnabled) == 0)
+			return false;
+
+		var cr3 = Native.GetCR3();
+		if ((cr3 & addressMask) != PageDirectory.ToUInt32())
+			return false;
+
+		var directoryEntry = PageDirectory.Load32(0);
+		if ((directoryEntry & (Constant.Present | largePage)) != Constant.Present || (directoryEntry & addressMask) != PageTables.ToUInt32())
+			return false;
+
+		var offset = GC.GCPollPage.Address >> 10;
+		var entry = PageTables.Load32(offset);
+		if ((entry & addressMask) != GC.GCPollPage.Address || (entry & global) != 0)
+			return false;
+
+		PageTables.Store32(offset, present ? entry | Constant.Present : entry & ~Constant.Present);
+
+		// Reloading CR3 flushes non-global translations on this CPU only.
+		Native.SetCR3(cr3);
+		return true;
 	}
 
 	public static Pointer GetPhysicalAddressFromVirtual(Pointer virtualAddress)

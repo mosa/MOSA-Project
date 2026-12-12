@@ -10,7 +10,8 @@ namespace Mosa.Kernel.BareMetal.x86;
 
 public static class PlatformPlug
 {
-	private const uint BootReservedAddress = 0x00007E00; // Size=Undefined
+	private const uint BootReservedAddress = 0x02FF0000; // 16 pages immediately before the initial GC pool
+	private const uint BootReservedSize = 16 * 4096;
 	private const uint InitialGCMemoryPoolAddress = 0x03000000;  // @ 48MB
 	private const uint InitialGCMemoryPoolSize = 16 * 1024 * 1024;  // [Size=16MB]
 
@@ -25,6 +26,7 @@ public static class PlatformPlug
 		var eax = stackFrame.Load32(-4);
 		var ebx = stackFrame.LoadPointer(-16);
 
+		ProcessorTopology.SetBootstrapStackFrame(stackFrame);
 		Multiboot.Setup(ebx, eax);
 		Debug.WriteLine("x86.PlatformPlug:Setup() [Exit]");
 	}
@@ -43,11 +45,24 @@ public static class PlatformPlug
 			SerialController.Setup(SerialController.COM1);
 		}
 
+		AcpiProcessorDiscovery.Discover();
+
 		Debug.WriteLine("x86.PlatformPlug:Initialize() [Exit]");
 	}
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetBootReservedRegion")]
-	public static AddressRange GetBootReservedRegion() => new AddressRange(BootReservedAddress, Page.Size);
+	public static AddressRange GetBootReservedRegion() => new AddressRange(BootReservedAddress, BootReservedSize);
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::ReserveTrampolinePage")]
+	public static void ReserveTrampolinePage()
+	{
+		var page = ProcessorTopology.TrampolinePage;
+		if (page.IsNull)
+			return;
+
+		Mosa.Kernel.BareMetal.BootMemory.BootMemoryMap.SetMemoryMap(page, Page.Size, Mosa.Kernel.BareMetal.BootMemory.BootMemoryType.Kernel);
+		Debug.WriteLine("x86: reserved trampoline candidate in boot memory map: ", new Hex(page));
+	}
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetInitialGCMemoryPool")]
 	public static AddressRange GetInitialGCMemoryPool() => new AddressRange(InitialGCMemoryPoolAddress, InitialGCMemoryPoolSize);
@@ -76,6 +91,7 @@ public static class PlatformPlug
 		(ushort)(RTC.BCDToBinary(RTC.Century) * 100 + RTC.BCDToBinary(RTC.Year))
 	);
 
+	[NoSafePoint]
 	public static class PageTablePlug
 	{
 		[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::Setup")]
@@ -93,10 +109,14 @@ public static class PlatformPlug
 		[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::MapVirtualAddressToPhysical")]
 		public static void MapVirtualAddressToPhysical(Pointer virtualAddress, Pointer physicalAddress, bool present = true) => PageTable.MapVirtualAddressToPhysical(virtualAddress, physicalAddress, present);
 
+		[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::SetGCPollPagePresent")]
+		public static bool SetGCPollPagePresent(bool present) => PageTable.SetGCPollPagePresent(present);
+
 		[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::GetPhysicalAddressFromVirtual")]
 		public static Pointer GetPhysicalAddressFromVirtual(Pointer virtualAddress) => PageTable.GetPhysicalAddressFromVirtual(virtualAddress);
 	}
 
+	[NoSafePoint]
 	public static class InterruptPlug
 	{
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Setup")]
@@ -112,6 +132,7 @@ public static class PlatformPlug
 		public static void Disable() => Native.Cli();
 	}
 
+	[NoSafePoint]
 	public static class IOPlug
 	{
 		[Plug("Mosa.Kernel.BareMetal.Platform+IO::In8")]
@@ -133,6 +154,7 @@ public static class PlatformPlug
 		public static void Out32(ushort address, uint data) => Native.Out32(address, data);
 	}
 
+	[NoSafePoint]
 	public static class SchedulerPlug
 	{
 		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::Start")]
@@ -157,6 +179,7 @@ public static class PlatformPlug
 		public static void SetReturnObject(Pointer stackTop, Pointer ob) => Scheduler.SetReturnObject(stackTop, ob);
 	}
 
+	[NoSafePoint]
 	public static class SerialPlug
 	{
 		[Plug("Mosa.Kernel.BareMetal.Platform+Serial::Setup")]

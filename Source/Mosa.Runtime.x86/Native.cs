@@ -1,5 +1,6 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -177,6 +178,12 @@ public static unsafe class Native
 
 	[DllImport("Mosa.Compiler.x86.Intrinsic::CmpXChgLoad32")]
 	public static extern int CmpXChgLoad32(ref int location, int value, int comparand);
+
+	[DllImport("Mosa.Compiler.x86.Intrinsic::CmpXChgLoad32")]
+	public static extern IntPtr CmpXChgLoad32(ref IntPtr location, IntPtr value, IntPtr comparand);
+
+	[DllImport("Mosa.Compiler.x86.Intrinsic::CmpXChgLoad64")]
+	public static extern long CmpXChgLoad64(ref long location, long value, long comparand);
 
 	[DllImport("Mosa.Compiler.x86.Intrinsic::CmpXChgLoad32")]
 	public static extern int CmpXChgLoad32(int location, int value, int comparand);

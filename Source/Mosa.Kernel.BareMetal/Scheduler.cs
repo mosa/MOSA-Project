@@ -10,6 +10,7 @@ using Mosa.Runtime;
 
 namespace Mosa.Kernel.BareMetal;
 
+[NoSafePoint]
 public static class Scheduler
 {
 	#region Private Members
@@ -36,9 +37,31 @@ public static class Scheduler
 
 	public static uint ClockTicks => (uint)clockTicks;
 
+	/// <summary>
+	/// Number of scheduler slots available to inspect with <see cref="TryGetThread"/>.
+	/// </summary>
+	public static uint ThreadSlotCount => MaxThreads;
+
+	internal static bool HasCurrentThread => Enabled && CurrentThread != null;
+
 	#endregion Public Members
 
 	#region Public API
+
+	/// <summary>
+	/// Gets an existing thread slot. Its status and GC fields are transient observations, not a stop-the-world snapshot.
+	/// </summary>
+	public static bool TryGetThread(uint index, out Thread thread)
+	{
+		if (Threads == null || index >= MaxThreads)
+		{
+			thread = null;
+			return false;
+		}
+
+		thread = Threads[index];
+		return thread != null;
+	}
 
 	public static void Start()
 	{
@@ -65,9 +88,10 @@ public static class Scheduler
 
 		Interlocked.Increment(ref clockTicks);
 
-		// Save current stack state
 		var thread = GetCurrentThread();
-		SaveThreadState(thread, stackSate);
+
+		if (thread != null)
+			SaveThreadState(thread, stackSate);
 
 		ScheduleNextThread(thread);
 	}
@@ -225,6 +249,17 @@ public static class Scheduler
 
 	private static Thread GetNextThread(Thread currentThread)
 	{
+		if (currentThread == null)
+		{
+			for (var candidate = 1u; candidate < MaxThreads; candidate++)
+			{
+				if (Threads[candidate].Status == ThreadStatus.Running)
+					return Threads[candidate];
+			}
+
+			return Threads[0];
+		}
+
 		var currentIndex = currentThread.Index;
 
 		if (currentIndex == 0)

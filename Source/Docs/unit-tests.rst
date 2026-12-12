@@ -12,15 +12,6 @@ On Linux, execute the following to run the unit tests:
 
 	dotnet bin/Mosa.Utility.UnitTests.dll -oMax -check
 
-The fuzzy unit tests are kept in a separate project and are excluded from normal builds and runs. To include them, build the fuzzy project and pass ``-fuzzy`` to the runner. The Windows ``Tests\RunUnitTests-AllThreads.bat`` script builds the fuzzy project and enables this option automatically:
-
-.. code-block:: bash
-
-	dotnet build Source/Mosa.UnitTests.Fuzzy/Mosa.UnitTests.Fuzzy.csproj
-	dotnet bin/Mosa.Utility.UnitTests.dll -oMax -check -fuzzy
-
-To inspect fuzzy methods in either Explorer GUI, build the fuzzy project, select **Advanced > Include Fuzzy Tests**, and open or refresh an assembly. Explorer looks for the fuzzy assembly alongside the opened assembly and then in its own output directory. The option adds the assembly for inspection; it does not run the tests. Opening the fuzzy assembly directly also works without the option.
-
 The unit tests take a few minutes to execute on a modern PC. The results will be automatically displayed on the screen. The last line shows the total number of tests and failed tests, and the total time. Similar to the following:
 
 .. code-block:: text

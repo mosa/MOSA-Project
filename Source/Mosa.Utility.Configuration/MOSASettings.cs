@@ -22,6 +22,7 @@ public partial class MosaSettings
 		public const int SerialPortMinimum = 49152;
 		public const int SerialPortMaximumExclusive = 65000;
 
+		public const int EmulatorCores = 2;
 		public const int EmulatorMaxRuntime = 20; // in seconds
 
 		public const string BisectorPlan = "disable-one";
@@ -134,7 +135,7 @@ public partial class MosaSettings
 
 	public int EmulatorCores
 	{
-		get => Settings.GetValue(Name.Emulator_Cores, 1);
+		get => Settings.GetValue(Name.Emulator_Cores, Constant.EmulatorCores);
 		set => Settings.SetValue(Name.Emulator_Cores, value);
 	}
 
@@ -903,7 +904,7 @@ public partial class MosaSettings
 		InlineExplicit = true;
 		Emulator = "qemu";
 		EmulatorDisplay = false;
-		EmulatorCores = 1;
+		EmulatorCores = Constant.EmulatorCores;
 
 		InlineMaximum = Constant.Optimizations_Inline_Maximum;
 		InlineAggressiveMaximum = Constant.Optimizations_Inline_AggressiveMaximum;

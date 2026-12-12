@@ -34,6 +34,14 @@ public static class VirtualPageAllocator
 
 	public static Pointer ReservePages(uint count = 1)
 	{
+		const ulong X86AddressLimit = 0xF0000000;
+		const ulong X64AddressLimit = 0x0000800000000000;
+		var addressLimit = Pointer.Size == 4 ? X86AddressLimit : X64AddressLimit;
+		var maximumPage = addressLimit / Page.Size;
+
+		if (count == 0 || NextAvailablePage > maximumPage || count > maximumPage - NextAvailablePage)
+			Debug.Fatal();
+
 		var available = new Pointer(NextAvailablePage * Page.Size);
 		NextAvailablePage += count;
 
@@ -69,13 +77,17 @@ public static class VirtualPageAllocator
 	public static Pointer MapPhysical(Pointer physicalStart, uint size, bool virtualMap = false)
 	{
 		// Must be page aligned
-		if (physicalStart.ToUInt64() % Page.Size != 0 || size % Page.Size != 0)
+		if (size == 0 || physicalStart.ToUInt64() % Page.Size != 0 || size % Page.Size != 0)
 			return Pointer.Zero;
 
 		var start = PageFrameAllocator.ConvertToPageNumber(physicalStart);
-		var pages = size % Page.Size;
+		var pages = size / Page.Size;
 
-		PageFrameAllocator.ReservePages(start, pages);
+		if (start < PageFrameAllocator.TotalPages)
+		{
+			var trackedPages = PageFrameAllocator.TotalPages - start;
+			PageFrameAllocator.ReservePages(start, pages < trackedPages ? pages : trackedPages);
+		}
 
 		if (virtualMap)
 		{
@@ -83,7 +95,7 @@ public static class VirtualPageAllocator
 
 			for (var offset = 0u; offset < size; offset += Page.Size)
 			{
-				PageTable.MapVirtualAddressToPhysical(physicalStart + offset, virtualStart + offset, true);
+				PageTable.MapVirtualAddressToPhysical(virtualStart + offset, physicalStart + offset, true);
 			}
 
 			return virtualStart;

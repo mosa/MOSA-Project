@@ -8,7 +8,8 @@ namespace Mosa.Kernel.BareMetal.ARM32;
 
 public static class PlatformPlug
 {
-	private const uint BootReservedAddress = 0x00007E00; // Size=Undefined
+	private const uint BootReservedAddress = 0x02FF0000; // 16 pages immediately before the initial GC pool
+	private const uint BootReservedSize = 16 * 4096;
 	private const uint InitialGCMemoryPoolAddress = 0x03000000;  // @ 48MB
 	private const uint InitialGCMemoryPoolSize = 16 * 1024 * 1024;  // [Size=16MB]
 
@@ -23,7 +24,7 @@ public static class PlatformPlug
 	}
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetBootReservedRegion")]
-	public static AddressRange GetBootReservedRegion() => new AddressRange(BootReservedAddress, Page.Size);
+	public static AddressRange GetBootReservedRegion() => new AddressRange(BootReservedAddress, BootReservedSize);
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetInitialGCMemoryPool")]
 	public static AddressRange GetInitialGCMemoryPool() => new AddressRange(InitialGCMemoryPoolAddress, InitialGCMemoryPoolSize);
