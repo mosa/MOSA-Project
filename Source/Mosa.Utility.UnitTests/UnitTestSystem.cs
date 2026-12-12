@@ -1,6 +1,9 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Diagnostics;
+using System.Reflection;
+using Mosa.Compiler.Framework;
+using Mosa.Compiler.Framework.Stages;
 using Mosa.Utility.Configuration;
 
 namespace Mosa.Utility.UnitTests;
@@ -19,20 +22,84 @@ public class UnitTestSystem
 		try
 		{
 			Stopwatch.Start();
-			MosaSettings.LoadArguments(args);
+			var arguments = args.ToList();
+			string stageAssembly = null;
+			string stageName = null;
+			var stageIndex = arguments.IndexOf("-ir-stage");
+			if (stageIndex >= 0)
+			{
+				if (stageIndex + 2 >= arguments.Count || arguments.LastIndexOf("-ir-stage") != stageIndex || arguments[stageIndex + 1].StartsWith('-') || arguments[stageIndex + 2].StartsWith('-'))
+				{
+					OutputStatus("ERROR: -ir-stage requires an assembly path and a stage type name.");
+					return 1;
+				}
+
+				stageAssembly = arguments[stageIndex + 1];
+				stageName = arguments[stageIndex + 2];
+				arguments.RemoveRange(stageIndex, 3);
+			}
+
+			MosaSettings.LoadArguments(arguments.ToArray());
 
 			OutputStatus("Discovering Unit Tests...");
 
 			var discoveredUnitTests = UnitTestRunner.Discover(MosaSettings.UnitTestFilter, MosaSettings.UnitTestFuzzy);
 
 			OutputStatus($"Found Tests: {discoveredUnitTests.Count} in {Stopwatch.ElapsedMilliseconds / 1000.0:F2} secs");
+			if (discoveredUnitTests.Count == 0)
+			{
+				OutputStatus("ERROR: No unit tests matched the requested filter.");
+				return 1;
+			}
+
+			Func<CompilerHooks> hooksFactory = null;
+			var directIrReplacements = 0;
+			if (stageAssembly != null)
+			{
+				var methods = discoveredUnitTests.Select(test => test.MethodInfo).Distinct().ToList();
+				if (methods.Count != 1)
+				{
+					OutputStatus("ERROR: -ir-stage requires a filter selecting exactly one test method.");
+					return 1;
+				}
+
+				var stageType = Assembly.LoadFrom(Path.GetFullPath(stageAssembly)).GetType(stageName, throwOnError: true);
+				if (!typeof(DirectIRTestStage).IsAssignableFrom(stageType) || stageType.IsAbstract || stageType.GetConstructor(Type.EmptyTypes) == null)
+				{
+					OutputStatus("ERROR: IR stage must be a non-abstract DirectIRTestStage with a public parameterless constructor.");
+					return 1;
+				}
+
+				var selected = methods[0];
+				var target = selected.DeclaringType.FullName + "::" + selected.Name + "("
+					+ string.Join(", ", selected.GetParameters().Select(parameter => parameter.ParameterType.FullName))
+					+ "):" + selected.ReturnType.FullName;
+				hooksFactory = () => new CompilerHooks
+				{
+					ExtendMethodCompilerPipeline = (pipeline, settings) =>
+					{
+						var stage = (DirectIRTestStage)Activator.CreateInstance(stageType);
+						stage.Configure(target, () => Interlocked.Increment(ref directIrReplacements));
+						pipeline.InsertAfterFirst<CILDecoderStage>(stage);
+					}
+				};
+				OutputStatus($"Direct IR stage: {stageName} for {target}.");
+			}
+
 			OutputStatus("Starting Unit Test Engine...");
 
-			var unitTestEngine = new UnitTestEngine(MosaSettings, OutputStatus);
+			var unitTestEngine = new UnitTestEngine(MosaSettings, OutputStatus, hooksFactory);
 
 			if (unitTestEngine.IsAborted)
 			{
 				OutputStatus("ERROR: Compilation aborted!");
+				return 1;
+			}
+
+			if (stageAssembly != null && Volatile.Read(ref directIrReplacements) == 0)
+			{
+				unitTestEngine.Terminate();
+				OutputStatus("ERROR: Direct IR test stage was not applied to the selected method.");
 				return 1;
 			}
 

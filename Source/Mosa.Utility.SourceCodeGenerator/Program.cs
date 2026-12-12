@@ -4,13 +4,34 @@ namespace Mosa.Utility.SourceCodeGenerator;
 
 public static class Program
 {
-	public static void Main()
+	public static int Main(string[] args)
 	{
+		if (args.Length != 0 && (args.Length != 2 || args[0] != "--architecture"))
+		{
+			Console.Error.WriteLine("Usage: Mosa.Utility.SourceCodeGenerator [--architecture IR|x86|x64|ARM32|ARM64]");
+			return 1;
+		}
+
+		var architecture = args.Length == 0 ? "all" : args[1].ToLowerInvariant();
+		if (architecture is not ("all" or "ir" or "x86" or "x64" or "arm32" or "arm64") || (args.Length != 0 && architecture == "all"))
+		{
+			Console.Error.WriteLine($"Unknown architecture: {args[1]}");
+			return 1;
+		}
+
 		var dataPath = @"../Source/Data";
 		var targetPath = @"../Source/";
 
-		// IR
+		if (architecture is "all" or "ir") GenerateIR(dataPath, targetPath);
+		if (architecture is "all" or "x86") GenerateX86(dataPath, targetPath);
+		if (architecture is "all" or "x64") GenerateX64(dataPath, targetPath);
+		if (architecture is "all" or "arm32") GenerateARM32(dataPath, targetPath);
+		if (architecture is "all" or "arm64") GenerateARM64(dataPath, targetPath);
+		return 0;
+	}
 
+	private static void GenerateIR(string dataPath, string targetPath)
+	{
 		new BuildInstructionList(
 			Path.Combine(dataPath, @"IR-Instructions.json"),
 			Path.Combine(targetPath, @"Mosa.Compiler.Framework/"),
@@ -130,9 +151,10 @@ public static class Program
 				"Mosa.Compiler.Framework.Transforms.Optimizations.Auto",
 			}
 		).Execute();
+	}
 
-		// X86
-
+	private static void GenerateX86(string dataPath, string targetPath)
+	{
 		new BuildInstructionList(
 			Path.Combine(dataPath, @"X86-Instructions.json"),
 			Path.Combine(targetPath, @"Mosa.Compiler.x86/"),
@@ -199,9 +221,10 @@ public static class Program
 		//		"Mosa.Compiler.x86.Transforms.BaseIR.Auto"
 		//	})
 		//	.Execute();
+	}
 
-		// X64
-
+	private static void GenerateX64(string dataPath, string targetPath)
+	{
 		new BuildInstructionList(
 			Path.Combine(dataPath, @"X64-Instructions.json"),
 			Path.Combine(targetPath, @"Mosa.Compiler.x64/"),
@@ -251,9 +274,10 @@ public static class Program
 				"Mosa.Compiler.x64.Transforms.Optimizations.Auto."
 			}
 		).Execute();
+	}
 
-		// ARM32
-
+	private static void GenerateARM32(string dataPath, string targetPath)
+	{
 		new BuildInstructionList(
 			Path.Combine(dataPath, @"ARM32-Instructions.json"),
 			Path.Combine(targetPath, @"Mosa.Compiler.ARM32/"),
@@ -268,9 +292,10 @@ public static class Program
 			"Mosa.Compiler.ARM32",
 			"ARM32Instruction")
 			.Execute();
+	}
 
-		// ARM64
-
+	private static void GenerateARM64(string dataPath, string targetPath)
+	{
 		new BuildInstructionList(
 			Path.Combine(dataPath, @"ARM64-Instructions.json"),
 			Path.Combine(targetPath, @"Mosa.Compiler.ARM64/"),
