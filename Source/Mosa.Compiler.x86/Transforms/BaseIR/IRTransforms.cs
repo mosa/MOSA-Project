@@ -126,8 +126,6 @@ public static class IRTransforms
 		Compare64x32.Instance,
 		Compare64x64.Instance,
 		Branch64.Instance,
-		ConvertI64ToR4.Instance,
-		ConvertI64ToR8.Instance,
 		IfThenElse64.Instance,
 		Load64.Instance,
 		LoadParam64.Instance,

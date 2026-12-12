@@ -1,6 +1,6 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
-using Mosa.Compiler.Framework.Transforms.Optimizations.Manual.Special;
+using Mosa.Compiler.x86.Transforms.FloatingPoint;
 
 namespace Mosa.Compiler.x86.Stages;
 
@@ -15,6 +15,8 @@ public sealed class AdvanceTransformStage : Framework.Stages.BaseTransformStage
 	public AdvanceTransformStage()
 		: base()
 	{
-		AddTranform(Deadcode.Instance);
+		//AddTranform(Deadcode.Instance);
+		AddTranform(ConvertU64ToR8.Instance);
+		AddTranform(ConvertI64ToR8.Instance);
 	}
 }
