@@ -15,6 +15,6 @@ public sealed class CheckedConversionU64ToI64 : BaseCheckedConversionTransform
 
 	public override void Transform(Context context, Transform transform)
 	{
-		CallCheckOverflow(transform, context, "U8ToI8");
+		CallCheckedConversion(transform, context, "U8ToI8");
 	}
 }

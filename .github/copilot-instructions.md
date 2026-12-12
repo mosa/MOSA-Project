@@ -24,7 +24,7 @@ These rules apply to all Copilot/AI-assisted code changes in this repository:
   - `Mosa.Compiler.x64/Instructions/`
   - `Mosa.Compiler.ARM32/Instructions/`
   - `Mosa.Compiler.ARM64/Instructions/`
-- **Do not modify `Mosa.UnitTests` code**: Unit tests in the `Mosa.UnitTests` namespace are intentionally written to exercise specific compiler code paths and transformations. Their logic may appear unconventional or inefficient — that is by design. Preserve all unit test code as-is.
+- **Preserve the intent of `Mosa.UnitTests`**: These tests are designed to exercise specific compiler code paths and transformations, so do not change or remove existing test logic, inputs, or expectations merely to make a compiler change pass. It is okay to add new tests or expand existing tests with additional cases, provided their existing coverage and intent are preserved.
 
 ---
 

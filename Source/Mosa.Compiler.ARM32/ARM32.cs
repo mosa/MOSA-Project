@@ -101,6 +101,7 @@ public static class ARM32
 	public static readonly BaseInstruction VMul = new VMul();
 	public static readonly BaseInstruction VDiv = new VDiv();
 	public static readonly BaseInstruction VMov = new VMov();
+	public static readonly BaseInstruction VConvertU32ToR8 = new VConvertU32ToR8();
 	public static readonly BaseInstruction VMov2FP = new VMov2FP();
 	public static readonly BaseInstruction VMov2U = new VMov2U();
 	public static readonly BaseInstruction VMov2S = new VMov2S();

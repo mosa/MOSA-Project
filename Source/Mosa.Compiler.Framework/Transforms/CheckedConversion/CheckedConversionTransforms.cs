@@ -9,7 +9,7 @@ public static class CheckedConversionTransforms
 {
 	public static readonly List<BaseTransform> List = new()
 	{
-		CheckedConversionI32ToI16.Instance,
+		ConvertU64ToR8.Instance,
 		CheckedConversionI32ToU16.Instance,
 		CheckedConversionI32ToU32.Instance,
 		CheckedConversionI32ToU64.Instance,

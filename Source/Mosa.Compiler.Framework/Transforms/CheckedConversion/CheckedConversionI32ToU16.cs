@@ -15,6 +15,6 @@ public sealed class CheckedConversionI32ToU16 : BaseCheckedConversionTransform
 
 	public override void Transform(Context context, Transform transform)
 	{
-		CallCheckOverflow(transform, context, "I4ToU2");
+		CallCheckedConversion(transform, context, "I4ToU2");
 	}
 }

@@ -38,8 +38,6 @@ public static class IRTransforms
 		ConvertR8ToI64.Instance,
 		ConvertI32ToR4.Instance,
 		ConvertI32ToR8.Instance,
-		ConvertU32ToR4.Instance,
-		ConvertU32ToR8.Instance,
 		// ConvertR4ToU64.Instance,
 		DivR4.Instance,
 		DivR8.Instance,

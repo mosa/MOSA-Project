@@ -2,7 +2,7 @@
 
 using Mosa.Compiler.Framework;
 
-namespace Mosa.Compiler.ARM32.Transforms.FloatingTweaks;
+namespace Mosa.Compiler.ARM32.Transforms.FloatingPoint;
 
 /// <summary>
 /// ConvertI64ToR4

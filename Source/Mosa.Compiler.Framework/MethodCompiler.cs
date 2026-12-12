@@ -681,6 +681,14 @@ public sealed class MethodCompiler
 	{
 		Debug.Assert(Is32BitPlatform);
 
+		// Constants can be shared across compiler threads, so do not cache their halves on the operand.
+		if (operand.IsResolvedConstant && !operand.IsOnStack && operand.IsInt64)
+		{
+			operandLow = Operand.CreateLow(operand);
+			operandHigh = Operand.CreateHigh(operand);
+			return;
+		}
+
 		if (operand.Low != null)
 		{
 			operandLow = operand.Low;
@@ -724,12 +732,6 @@ public sealed class MethodCompiler
 			{
 				operandLow = operand;
 				operandHigh = Operand.Constant32_0;
-				return;
-			}
-			else if (operand.IsInt64)
-			{
-				operandLow = Operand.CreateLow(operand);
-				operandHigh = Operand.CreateHigh(operand);
 				return;
 			}
 		}

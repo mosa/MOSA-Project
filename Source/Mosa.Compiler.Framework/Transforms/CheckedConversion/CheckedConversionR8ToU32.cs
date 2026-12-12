@@ -15,6 +15,6 @@ public sealed class CheckedConversionR8ToU32 : BaseCheckedConversionTransform
 
 	public override void Transform(Context context, Transform transform)
 	{
-		CallCheckOverflow(transform, context, "R8ToU4");
+		CallCheckedConversion(transform, context, "R8ToU4");
 	}
 }
