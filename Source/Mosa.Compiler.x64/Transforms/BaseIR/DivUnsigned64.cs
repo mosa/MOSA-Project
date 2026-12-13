@@ -25,6 +25,6 @@ public sealed class DivUnsigned64 : BaseIRTransform
 		var v2 = transform.VirtualRegisters.Allocate64();
 
 		context.SetInstruction(X64.Mov64, v1, Operand.Constant64_0);
-		context.AppendInstruction2(X64.Div64, result, v2, v1, operand1, operand2);
+		context.AppendInstruction2(X64.Div64, v2, result, v1, operand1, operand2);
 	}
 }
