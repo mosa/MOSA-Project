@@ -15,6 +15,9 @@ public static class LocalAPIC
 	public const uint EOI = 0xB0;
 	public const uint ICR_LOW = 0x300;
 	public const uint ICR_HIGH = 0x310;
+	public const uint LVT_LINT0 = 0x350;
+	public const uint LVT_LINT1 = 0x360;
+	public const uint LVT_MASK = 1 << 16;
 	public const uint ICR_DELIVERY_PENDING = 1 << 12;
 	public const uint IPI_DELIVERY_MODE_INIT = 5 << 8;
 	public const uint IPI_DELIVERY_MODE_STARTUP = 6 << 8;
@@ -71,6 +74,14 @@ public static class LocalAPIC
 		if ((spurious & 0x1FF) != (0x100 | SpuriousVector))
 		{
 			Debug.WriteLine("x86.LocalAPIC: firmware spurious vector or software enable is incompatible");
+			return;
+		}
+
+		var lint0 = mapping.Load32(LVT_LINT0);
+		var lint1 = mapping.Load32(LVT_LINT1);
+		if ((lint0 & LVT_MASK) == 0 || (lint1 & LVT_MASK) == 0)
+		{
+			Debug.WriteLine("x86.LocalAPIC: firmware LINT routing is incompatible with attachment; routing remains unchanged");
 			return;
 		}
 

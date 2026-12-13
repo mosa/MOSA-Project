@@ -53,6 +53,9 @@ public static class PlatformPlug
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetBootReservedRegion")]
 	public static AddressRange GetBootReservedRegion() => new AddressRange(BootReservedAddress, BootReservedSize);
 
+	[Plug("Mosa.Kernel.BareMetal.Platform::StartApplicationProcessors")]
+	public static void StartApplicationProcessors() => ApStartup.Start();
+
 	[Plug("Mosa.Kernel.BareMetal.Platform::ReserveTrampolinePage")]
 	public static void ReserveTrampolinePage()
 	{

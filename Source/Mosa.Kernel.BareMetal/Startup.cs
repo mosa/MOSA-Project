@@ -98,6 +98,12 @@ public static class Startup
 		Console.WriteLine(" [Completed]");
 
 		Console.ForegroundColor = ConsoleColor.LightGreen;
+		Console.Write("> Application processors...");
+		Platform.StartApplicationProcessors();
+		Console.ForegroundColor = ConsoleColor.DarkGray;
+		Console.WriteLine(" [Completed]");
+
+		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> Garbage collection...");
 		GCMemory.Setup();
 		Console.ForegroundColor = ConsoleColor.DarkGray;
