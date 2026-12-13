@@ -4,6 +4,8 @@ Unit tests
 
 The MOSA project has an extensive set of unit tests to help validate that the MOSA compiler is emitting correct binary code.
 
+The bare-metal test runner currently supports x86 only. An x64 test target and a 64-bit test invocation protocol are not yet available; use ``-x86`` or the default platform.
+
 On Windows, execute the script ``Tests\RunAllUnitTestsWithPause.bat`` to run the unit tests.
 
 On Linux, execute the following to run the unit tests:

@@ -134,6 +134,7 @@
   <section id="unit-tests">
 <h1>Unit tests<a class="headerlink" href="#unit-tests" title="Link to this heading"></a></h1>
 <p>The MOSA project has an extensive set of unit tests to help validate that the MOSA compiler is emitting correct binary code.</p>
+<p>The bare-metal test runner currently supports x86 only. An x64 test target and a 64-bit test invocation protocol are not yet available; use <code class="docutils literal notranslate"><span class="pre">-x86</span></code> or the default platform.</p>
 <p>On Windows, execute the script <code class="docutils literal notranslate"><span class="pre">Tests\RunAllUnitTestsWithPause.bat</span></code> to run the unit tests.</p>
 <p>On Linux, execute the following to run the unit tests:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>dotnet<span class="w"> </span>bin/Mosa.Utility.UnitTests.dll<span class="w"> </span>-oMax<span class="w"> </span>-check
