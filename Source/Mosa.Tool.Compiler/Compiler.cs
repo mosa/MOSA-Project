@@ -40,9 +40,24 @@ public class Compiler
 
 		try
 		{
+			var arguments = args.ToList();
+			string compileFilter = null;
+			var filterIndex = arguments.IndexOf("-compile-filter");
+			if (filterIndex >= 0)
+			{
+				if (filterIndex + 1 >= arguments.Count || string.IsNullOrWhiteSpace(arguments[filterIndex + 1]) || arguments[filterIndex + 1].StartsWith('-') || arguments.LastIndexOf("-compile-filter") != filterIndex)
+				{
+					OutputStatus("ERROR: -compile-filter requires one non-empty method or type name substring.");
+					return 1;
+				}
+
+				compileFilter = arguments[filterIndex + 1];
+				arguments.RemoveRange(filterIndex, 2);
+			}
+
 			MosaSettings.LoadAppLocations();
 			MosaSettings.SetDefaultSettings();
-			MosaSettings.LoadArguments(args);
+			MosaSettings.LoadArguments(arguments.ToArray());
 			MosaSettings.NormalizeSettings();
 			MosaSettings.ResolveDefaults();
 			SetRequiredSettings(MosaSettings);
@@ -60,7 +75,7 @@ public class Compiler
 
 			var compiler = new MosaCompiler(MosaSettings, CreateCompilerHooks(), new ClrModuleLoader(), new ClrTypeResolver());
 
-			if (string.IsNullOrEmpty(compiler.MosaSettings.OutputFile))
+			if (compileFilter == null && string.IsNullOrEmpty(compiler.MosaSettings.OutputFile))
 			{
 				OutputStatus("ERROR: No output file specified.");
 				return 1;
@@ -82,9 +97,47 @@ public class Compiler
 			ReportProcessAffinity();
 			OutputStatus($"Platform: {compiler.MosaSettings.Platform}");
 
-			compiler.Load();
+			try
+			{
+				compiler.Load();
 
-			compiler.Compile();
+				if (compileFilter == null)
+				{
+					compiler.Compile();
+				}
+				else
+				{
+					var methods = compiler.TypeSystem.AllTypes
+						.Where(type => !type.IsModule && !type.IsInterface && !type.HasOpenGenericParams && !type.IsPointer)
+						.SelectMany(type => type.Methods)
+						.Where(method => method.FullName.Contains(compileFilter, StringComparison.Ordinal)
+							&& (!method.IsAbstract || method.HasImplementation)
+							&& !method.HasOpenGenericParams && !method.IsCompilerGenerated)
+						.ToList();
+
+					if (methods.Count == 0)
+					{
+						OutputStatus($"ERROR: No compilable methods match '{compileFilter}'.");
+						return 1;
+					}
+
+					OutputStatus($"Compile-only mode: {methods.Count} method(s); no image is linked or executed.");
+					foreach (var method in methods)
+					{
+						OutputStatus($"Checking: {method.FullName}");
+						compiler.CompileSingleMethod(method);
+						if (!compiler.IsSuccess)
+							return 1;
+					}
+				}
+
+				if (!compiler.IsSuccess)
+					return 1;
+			}
+			finally
+			{
+				compiler.Dispose();
+			}
 		}
 		catch (Exception ex)
 		{

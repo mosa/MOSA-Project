@@ -87,6 +87,9 @@ public class UnitTestEngine : IDisposable
 		MosaSettings.Merge(mosaSettings);
 		MosaSettings.NormalizeSettings();
 		MosaSettings.ResolveDefaults();
+		if (MosaSettings.Platform != "x86")
+			throw new NotSupportedException($"Bare-metal unit-test execution is not available for {MosaSettings.Platform}; use x86 or a compile-only check.");
+
 		SetRequiredSettings();
 		MosaSettings.ResolveFileAndPathSettings();
 		MosaSettings.AddStandardPlugs();

@@ -26,6 +26,16 @@ These rules apply to all Copilot/AI-assisted code changes in this repository:
   - `Mosa.Compiler.ARM64/Instructions/`
 - **Preserve the intent of `Mosa.UnitTests`**: These tests are designed to exercise specific compiler code paths and transformations, so do not change or remove existing test logic, inputs, or expectations merely to make a compiler change pass. It is okay to add new tests or expand existing tests with additional cases, provided their existing coverage and intent are preserved.
 
+## Fast compiler validation
+
+From the repository root, use PowerShell and the .NET SDK; QEMU is required for execution:
+
+- `./Tests/Test-Harness-Tools/DeveloperValidation/QuickValidation.ps1` builds the necessary projects, compiles one x86 method and runs its tests in QEMU. Set `-CompileFilter 'Type::Method'`, `-TestFilter 'Type.Method'` and `-Optimization 0` through `9` as needed.
+- `./Tests/Test-Harness-Tools/DeveloperValidation/QuickValidation.ps1 -CompileOnly -Platforms x86,x64,ARM32` checks compilation only. It does not link, run code or compile dependencies as a test; use a bootable entry assembly for direct `-compile-filter` calls.
+- `./Tests/Test-Harness-Tools/DeveloperValidation/DirectIRValidation.ps1` verifies the x86 direct-IR test extension, including failures. See `Source/Docs/unit-tests.rst` for custom stages and `-OutputRoot` isolation.
+- Test filters restrict execution, not full-image compilation. Unmatched filters fail. The bare-metal test runner executes x86 only; x64 and ARM32 need boot/runtime work, so do not claim their compile checks are execution tests.
+- For generated code, run the source generator from `Source` with `--architecture x86` (or `IR`, `x64`, `ARM32`, `ARM64`) to limit changes to one target.
+
 ---
 
 ## Repository Layout
@@ -83,7 +93,7 @@ All projects output to `../../bin` (relative to `Source/`) via `Directory.Build.
 
 ### Prerequisites
 
-- **.NET 10 SDK** (preferred) or .NET 9 SDK – the project targets `net10.0` with `<RollForward>major</RollForward>` in `Directory.Build.props`. For local development, install the .NET 10 SDK. The CI installs the .NET 9 SDK and relies on roll-forward to reach net10.0.
+- **.NET 10 SDK or a later compatible SDK**: the projects target `net10.0`. Runtime `RollForward` does not enable the .NET 9 SDK to build a .NET 10 target.
 - On Windows: MSBuild + NuGet CLI (for packaging/nuspec operations)
 - On Linux/macOS: `dotnet` CLI only
 
@@ -161,7 +171,7 @@ Defined in `.github/workflows/builds.yml`. Key jobs:
 | `linux-x64-compile-test` / `linux-arm32-compile-test` | Linux | Compilation-only tests for x64 and ARM32 targets |
 | `windows-build-packaging` | Windows | Creates NuGet packages (only on push to `master`) |
 
-The CI uses `dotnet-version: "9.0.x"` with `RollForward=major` enabling net10.0.
+The workflow also installs SDK 9; building `net10.0` requires a compatible newer SDK to be available on the runner.
 
 ---
 
@@ -240,7 +250,7 @@ When adding new files to existing projects:
 - **bin/ directory**: All build outputs land in the repo-root `bin/` directory. This is intentional and gitignored.
 - **Tools/ directory**: Contains pre-built third-party tools (QEMU, NASM, 7-zip, etc.) used by the launcher at runtime — do not confuse with `Mosa.Tool.*` source projects.
 - **Nullable disabled**: The project deliberately disables nullable reference type checks (`<Nullable>disable</Nullable>`). Do not enable it per-file without a broader plan.
-- **net10.0 targeting**: The project targets `net10.0` with `<RollForward>major</RollForward>` in `Directory.Build.props`. For local development, the .NET 10 SDK is preferred. The CI installs the .NET 9 SDK and relies on roll-forward.
+- **net10.0 targeting**: Use a .NET SDK that supports `net10.0`; runtime roll-forward does not change SDK target support.
 
 ---
 

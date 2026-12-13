@@ -15,6 +15,9 @@ public static class LocalAPIC
 	public const uint EOI = 0xB0;
 	public const uint ICR_LOW = 0x300;
 	public const uint ICR_HIGH = 0x310;
+	public const uint LVT_LINT0 = 0x350;
+	public const uint LVT_LINT1 = 0x360;
+	public const uint LVT_MASK = 1 << 16;
 	public const uint ICR_DELIVERY_PENDING = 1 << 12;
 	public const uint IPI_DELIVERY_MODE_INIT = 5 << 8;
 	public const uint IPI_DELIVERY_MODE_STARTUP = 6 << 8;
@@ -25,9 +28,9 @@ public static class LocalAPIC
 
 	public const uint CPUID_FEAT_EDX_APIC = 1 << 9;
 
-	public static Pointer Pointer { get; private set; }
+	internal static Pointer Pointer { get; private set; }
 
-	public static bool IsInitialized { get; private set; }
+	internal static bool IsInitialized { get; private set; }
 
 	internal static void InspectBootstrap()
 	{
@@ -45,7 +48,7 @@ public static class LocalAPIC
 	}
 
 	// BSP only, with interrupts disabled; this does not validate firmware interrupt routing.
-	public static void Setup(Pointer ptr)
+	internal static void Setup(Pointer ptr)
 	{
 		IsInitialized = false;
 		Pointer = Pointer.Zero;
@@ -74,39 +77,54 @@ public static class LocalAPIC
 			return;
 		}
 
+		var lint0 = mapping.Load32(LVT_LINT0);
+		var lint1 = mapping.Load32(LVT_LINT1);
+		if ((lint0 & LVT_MASK) == 0 || (lint1 & LVT_MASK) == 0)
+		{
+			Debug.WriteLine("x86.LocalAPIC: firmware LINT routing is incompatible with attachment; routing remains unchanged");
+			return;
+		}
+
 		Pointer = mapping;
 		IsInitialized = true;
 		Debug.WriteLine("x86.LocalAPIC: attached to existing BSP configuration; firmware routing unchanged");
 	}
 
-	public static void SetAPICBase(Pointer apic)
+	internal static bool TrySendIpi(byte destinationApicId, uint command)
 	{
-		var current = MSR.GetMSR(IA32_APIC_BASE_MSR);
-		var eax = (uint)current;
-		var edx = (uint)(current >> 32);
-
-		eax = (eax & 0xFFF) | ((uint)apic & 0xFFFFF000) | IA32_APIC_BASE_MSR_ENABLE;
-
-		MSR.SetMSR(IA32_APIC_BASE_MSR, eax, edx);
-	}
-
-	public static Pointer GetAPICBase()
-	{
-		var msr = MSR.GetMSR(IA32_APIC_BASE_MSR);
-		return (Pointer)((uint)msr & 0xFFFFF000);
-	}
-
-	public static byte GetLocalApicId() => (byte)(ReadRegister(0x20) >> 24);
-
-	public static bool TrySendIpi(byte destinationApicId, uint command)
-	{
-		if (!IsInitialized || !WaitForIpiDelivery())
+		if (!IsInitialized || !IsEligibleDestination(destinationApicId) || !IsSupportedIpiCommand(command) || !WaitForIpiDelivery())
 			return false;
 
 		WriteRegister(ICR_HIGH, (uint)destinationApicId << 24);
 		WriteRegister(ICR_LOW, command);
 
 		return WaitForIpiDelivery();
+	}
+
+	private static bool IsEligibleDestination(byte destinationApicId)
+	{
+		if (destinationApicId == ProcessorTopology.BootstrapApicId)
+			return false;
+
+		for (var index = 0; index < ProcessorTopology.Count; index++)
+		{
+			if (ProcessorTopology.IsEnabled(index) && !ProcessorTopology.IsX2Apic(index) &&
+				ProcessorTopology.GetApicId(index) == destinationApicId)
+				return true;
+		}
+
+		return false;
+	}
+
+	private static bool IsSupportedIpiCommand(uint command)
+	{
+		if (command == (IPI_DELIVERY_MODE_INIT | IPI_LEVEL_ASSERT | IPI_TRIGGER_LEVEL) ||
+			command == IPI_DELIVERY_MODE_INIT)
+			return true;
+
+		var trampolinePage = ProcessorTopology.TrampolinePage;
+		return !trampolinePage.IsNull && ProcessorTopology.TrampolinePageMappingVerified &&
+			command == (IPI_DELIVERY_MODE_STARTUP | (trampolinePage.ToUInt32() >> 12));
 	}
 
 	private static bool WaitForIpiDelivery()
@@ -122,7 +140,7 @@ public static class LocalAPIC
 		return false;
 	}
 
-	public static bool CheckAPIC()
+	internal static bool CheckAPIC()
 	{
 		var eax = Native.CpuIdEAX(1, 0);
 		var edx = Native.CpuIdEDX(1, 0);
@@ -130,17 +148,17 @@ public static class LocalAPIC
 		return (edx & CPUID_FEAT_EDX_APIC) != 0;
 	}
 
-	public static uint ReadRegister(uint reg)
+	private static uint ReadRegister(uint reg)
 	{
 		return Pointer.Load32(reg);
 	}
 
-	public static void WriteRegister(uint reg, uint value)
+	private static void WriteRegister(uint reg, uint value)
 	{
 		Pointer.Store32(reg, value);
 	}
 
-	public static void SendEndOfInterrupt()
+	private static void SendEndOfInterrupt()
 	{
 		if (!IsInitialized)
 		{
