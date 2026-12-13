@@ -10,7 +10,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
 Set-Location $root
 
 if ([string]::IsNullOrWhiteSpace($CompileFilter) -or (!$CompileOnly -and [string]::IsNullOrWhiteSpace($TestFilter))) {

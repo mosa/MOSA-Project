@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 
-$repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
 $nasm = Join-Path $repositoryRoot 'Tools\nasm\nasm.exe'
 $qemu = Join-Path $repositoryRoot 'Tools\qemu\qemu-system-i386.exe'
 $outputDirectory = Join-Path ([IO.Path]::GetTempPath()) 'MOSA\X86TrampolineProbe'

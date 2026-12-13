@@ -30,9 +30,9 @@ These rules apply to all Copilot/AI-assisted code changes in this repository:
 
 From the repository root, use PowerShell and the .NET SDK; QEMU is required for execution:
 
-- `./Tests/DeveloperValidation/QuickValidation.ps1` builds the necessary projects, compiles one x86 method and runs its tests in QEMU. Set `-CompileFilter 'Type::Method'`, `-TestFilter 'Type.Method'` and `-Optimization 0` through `9` as needed.
-- `./Tests/DeveloperValidation/QuickValidation.ps1 -CompileOnly -Platforms x86,x64,ARM32` checks compilation only. It does not link, run code or compile dependencies as a test; use a bootable entry assembly for direct `-compile-filter` calls.
-- `./Tests/DeveloperValidation/DirectIRValidation.ps1` verifies the x86 direct-IR test extension, including failures. See `Source/Docs/unit-tests.rst` for custom stages and `-OutputRoot` isolation.
+- `./Tests/Test-Harness-Tools/DeveloperValidation/QuickValidation.ps1` builds the necessary projects, compiles one x86 method and runs its tests in QEMU. Set `-CompileFilter 'Type::Method'`, `-TestFilter 'Type.Method'` and `-Optimization 0` through `9` as needed.
+- `./Tests/Test-Harness-Tools/DeveloperValidation/QuickValidation.ps1 -CompileOnly -Platforms x86,x64,ARM32` checks compilation only. It does not link, run code or compile dependencies as a test; use a bootable entry assembly for direct `-compile-filter` calls.
+- `./Tests/Test-Harness-Tools/DeveloperValidation/DirectIRValidation.ps1` verifies the x86 direct-IR test extension, including failures. See `Source/Docs/unit-tests.rst` for custom stages and `-OutputRoot` isolation.
 - Test filters restrict execution, not full-image compilation. Unmatched filters fail. The bare-metal test runner executes x86 only; x64 and ARM32 need boot/runtime work, so do not claim their compile checks are execution tests.
 - For generated code, run the source generator from `Source` with `--architecture x86` (or `IR`, `x64`, `ARM32`, `ARM64`) to limit changes to one target.
 

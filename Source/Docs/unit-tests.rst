@@ -38,7 +38,7 @@ From the repository root, with the .NET SDK, PowerShell and QEMU installed, run:
 
 .. code-block:: powershell
 
-    ./Tests/DeveloperValidation/QuickValidation.ps1
+    ./Tests/Test-Harness-Tools/DeveloperValidation/QuickValidation.ps1
 
 By default this builds the required projects, checks ``CallOrderI4I4_2`` on x86 at optimization level 0, and executes its x86 tests in QEMU. Override ``-CompileFilter``, ``-TestFilter`` and ``-Optimization`` for another test. Method compilation uses MOSA names (``Type::Method``); unit-test discovery uses reflection names (``Type.Method``). Use ``-CompileOnly`` to omit QEMU execution. Output and errors are printed to the console and the script exits nonzero on failure.
 
@@ -46,13 +46,13 @@ Optionally include other architectures in the compile-only checks; execution rem
 
 .. code-block:: powershell
 
-    ./Tests/DeveloperValidation/QuickValidation.ps1 -Platforms x86,x64,ARM32
+    ./Tests/Test-Harness-Tools/DeveloperValidation/QuickValidation.ps1 -Platforms x86,x64,ARM32
 
 To isolate both .NET build artifacts and MOSA output from the shared ``bin`` and temporary folders:
 
 .. code-block:: powershell
 
-    ./Tests/DeveloperValidation/QuickValidation.ps1 -OutputRoot /absolute/path/to/validation
+    ./Tests/Test-Harness-Tools/DeveloperValidation/QuickValidation.ps1 -OutputRoot /absolute/path/to/validation
 
 The output root must be dedicated to the run; concurrent runs should use distinct roots. Builds can also specify absolute ``MosaOutputPath`` and ``MosaIntermediateRoot`` MSBuild properties directly. The latter is a root under which each project gets its own intermediate directory.
 
@@ -77,7 +77,7 @@ The stage runs only for that selected method and must report at least one replac
 
 ``QuickValidation.ps1`` also accepts ``-IRStageAssembly`` and ``-IRStageType`` together to inject a stage during its execution step; its compile-only checks do not use the stage.
 
-To check the extension point itself, run ``./Tests/DeveloperValidation/DirectIRValidation.ps1`` from the repository root. This builds a sample stage and checks successful execution, observable behavioral failures, and invalid stage and selection errors in x86 QEMU. Pass ``-Optimization`` to choose the optimization level.
+To check the extension point itself, run ``./Tests/Test-Harness-Tools/DeveloperValidation/DirectIRValidation.ps1`` from the repository root. This builds a sample stage and checks successful execution, observable behavioral failures, and invalid stage and selection errors in x86 QEMU. Pass ``-Optimization`` to choose the optimization level.
 
 Selective instruction generation
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

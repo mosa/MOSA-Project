@@ -1,5 +1,6 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System.Runtime.InteropServices;
 using Mosa.Runtime;
 using Mosa.Runtime.x86;
 
@@ -22,7 +23,8 @@ internal static class ApStartup
 	private static int attemptedCount;
 	private static bool startupAttempted;
 
-	private const string TrampolineHex = "fafc6631c08cc866c1e0046689c32e66a3ee002e668106ee00490000002ec706f20008006689d86605d00000002e66a3ea002e660f0116e8000f20c06683c8010f22c02e66ff2eee0066b810008ed88ec08ed0be3412cdab813e324d5041755f837e040175598b460ca9ff0f0000754f0f22d80f20c00d000000800f22c08b461c3d000000f07237c74618020000008b46083b46207528c74618030000008b66143b661076198b461c8b4020c1e8183b4608750bc7461804000000faf4ebfcc74618fffffffffaf4ebf59090909090900000000000000000ffff0000009acf00ffff00000092cf0017";
+	[DllImport("Mosa.Compiler.x86.Intrinsic::GetApTrampoline")]
+	private static extern Pointer GetApTrampoline();
 
 	public static void Start()
 	{
@@ -162,25 +164,10 @@ internal static class ApStartup
 
 	private static void CopyTrampoline(Pointer destination, Pointer handoff)
 	{
-		var length = TrampolineHex.Length / 2;
-		if (length > 512)
-			Debug.Fatal();
-
-		destination.Clear(512);
-		for (var index = 0; index < length; index++)
-			destination.Store8((uint)index, (byte)((HexValue(TrampolineHex[index * 2]) << 4) | HexValue(TrampolineHex[index * 2 + 1])));
+		var source = GetApTrampoline();
+		for (var index = 0u; index < 512; index++)
+			destination.Store8(index, source.Load8(index));
 
 		destination.Store32(HandoffPatchOffset, handoff.ToUInt32());
-	}
-
-	private static uint HexValue(char value)
-	{
-		if (value >= '0' && value <= '9')
-			return (uint)(value - '0');
-		if (value >= 'a' && value <= 'f')
-			return (uint)(value - 'a' + 10);
-		if (value >= 'A' && value <= 'F')
-			return (uint)(value - 'A' + 10);
-		return 0;
 	}
 }
