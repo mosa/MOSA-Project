@@ -23,6 +23,6 @@ public sealed class LoadZeroExtend8x32 : BaseIRTransform
 
 		transform.OrderLoadStoreOperands(context);
 
-		TransformLoad(transform, context, ARM32.Ldr8, context.Result, transform.StackFrame, context.Operand1);
+		TransformLoad(transform, context, ARM32.Ldr8, context.Result, context.Operand1, context.Operand2);
 	}
 }

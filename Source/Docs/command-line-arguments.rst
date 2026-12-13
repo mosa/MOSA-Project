@@ -141,6 +141,7 @@ The compiler CLI also accepts ``-compile-filter {value}`` for a compile-only met
     -image,Image.ImageFile,{value}
     -destination,Image.Folder,{value}
 
+    -bin,Image.Format,bin
     -vhd,Image.Format,vhd
     -img,Image.Format,img
     -vdi,Image.Format,vdi

@@ -17,6 +17,6 @@ public sealed class MoveObject : BaseIRTransform
 
 	public override void Transform(Context context, Transform transform)
 	{
-		context.ReplaceInstruction(ARM32.Mov);
+		Translate(transform, context, ARM32.Mov, true);
 	}
 }

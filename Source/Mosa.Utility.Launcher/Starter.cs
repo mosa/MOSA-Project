@@ -261,7 +261,7 @@ public class Starter : BaseLauncher
 				{
 					qemuApp = MosaSettings.QemuARM32App;
 					qemuUefi = MosaSettings.QemuEdk2ARM32;
-					sb.Append(" -M raspi1ap -cpu arm1176");
+					sb.Append(" -M raspi2b -cpu cortex-a7");
 					break;
 				}
 			case "arm64":

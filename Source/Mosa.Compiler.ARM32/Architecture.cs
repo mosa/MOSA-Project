@@ -161,6 +161,10 @@ public sealed class Architecture : BaseArchitecture
 			new RuntimeCallStage()
 		);
 
+		pipeline.InsertAfterFirst<StackLayoutStage>(
+			new Stages.StackOffsetFixupStage()
+		);
+
 		pipeline.InsertAfterLast<PlatformIntrinsicStage>(
 		[
 			new AdvanceTransformStage(),

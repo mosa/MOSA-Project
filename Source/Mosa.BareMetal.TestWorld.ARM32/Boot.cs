@@ -17,7 +17,15 @@ public static class Boot
 			&& CallOrderTests.CallOrderI4I4I4I4(1, 2, 3, 4)
 			&& CallOrderTests.CallOrderI8I8I8I8(1, 2, 3, 4);
 
-		Console.WriteLine(passed ? "##ARM32-TESTS-PASSED##" : "##ARM32-TESTS-FAILED##");
+		if (passed)
+		{
+			Console.WriteLine("##ARM32-TESTS-PASSED##");
+			Console.WriteLine("##PASS##");
+		}
+		else
+		{
+			Console.WriteLine("##ARM32-TESTS-FAILED##");
+		}
 
 		while (true)
 		{ }

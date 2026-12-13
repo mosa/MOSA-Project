@@ -23,7 +23,7 @@ public static class SerialController
 
 	public static void Setup()
 	{
-		UARTBase = new Pointer(0x20201000);
+		UARTBase = new Pointer(SystemBoard.BoardType == BoardType.RaspberryPi2 ? 0x3F201000 : 0x20201000);
 		UARTBase.Store32(ControlRegister, 0);
 		UARTBase.Store32(InterruptClearRegister, 0x7FF);
 		UARTBase.Store32(IntegerBaudRateRegister, 1);

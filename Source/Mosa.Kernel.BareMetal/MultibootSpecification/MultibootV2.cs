@@ -199,6 +199,9 @@ public struct MultibootV2
 
 	private readonly Pointer GetStructurePointer(int type)
 	{
+		if (Pointer.IsNull)
+			return Pointer.Zero;
+
 		for (var at = Pointer + 8; ;)
 		{
 			var entryType = at.Load32();

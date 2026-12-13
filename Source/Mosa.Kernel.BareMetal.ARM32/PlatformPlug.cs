@@ -19,6 +19,7 @@ public static class PlatformPlug
 	[Plug("Mosa.Kernel.BareMetal.Platform::Setup")]
 	public static void Setup(Pointer stackFrame)
 	{
+		Multiboot.Setup(Pointer.Zero, 0);
 		SystemBoard.Setup();
 		MMIO.Setup();
 		SerialController.Setup();
