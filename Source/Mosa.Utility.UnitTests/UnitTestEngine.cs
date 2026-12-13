@@ -215,9 +215,13 @@ public class UnitTestEngine : IDisposable
 
 				if (count == 1 && SendOneCount > 0)
 					SendOneCount--;
+
+				if (MosaSettings.Platform == "x64")
+					Monitor.Wait(Queue, 100);
 			}
 
-			Thread.Sleep(MosaSettings.Platform == "x64" ? 1 : 100);
+			if (MosaSettings.Platform != "x64")
+				Thread.Sleep(100);
 		}
 	}
 
@@ -673,6 +677,7 @@ public class UnitTestEngine : IDisposable
 			unittest.SerializedResult = data;
 
 			Active.Remove(id);
+			Monitor.PulseAll(Queue);
 
 			CompletedUnitTestCount++;
 

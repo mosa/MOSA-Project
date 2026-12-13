@@ -8,6 +8,8 @@ The x86 bare-metal runner is the supported test target. The x64 runner is experi
 
 On Windows, execute ``Tests\RunUnitTests-x86.bat`` or ``Tests\RunUnitTests-AllThreads-x86.bat`` for x86. ``Tests\RunUnitTests-AllThreads-x64.bat`` runs the experimental non-fuzzy x64 suite. The scripts use paths relative to the ``Tests`` directory.
 
+The x64 runner keeps one request in flight and wakes its sender when a response arrives, avoiding a timer-based delay between tests. The bounded wait still permits watchdog checks and crash recovery. Diagnostic rates include compilation and startup; compare count and timestamp differences to measure execution throughput.
+
 On Linux, execute the following to run the x86 unit tests:
 
 .. code-block:: bash
