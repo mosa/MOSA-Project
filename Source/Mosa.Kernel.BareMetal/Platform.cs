@@ -22,6 +22,9 @@ public static class Platform
 	public static void ReserveTrampolinePage()
 	{ }
 
+	public static void StartSecondaryProcessors()
+	{ }
+
 	public static PlatformArchitecture GetPlatformArchitecture() => PlatformArchitecture.None;
 
 	public static void ConsoleWrite(byte c)

@@ -162,6 +162,7 @@ internal static class PageTable
 				localApicMappingVerified = true;
 				Debug.WriteLine("x86.PageTable: uncached BSP local APIC mapping verified, ID: ", (ulong)id);
 				LocalAPIC.InspectBootstrap();
+				LocalAPIC.Setup(localApicMapping);
 			}
 			else
 			{

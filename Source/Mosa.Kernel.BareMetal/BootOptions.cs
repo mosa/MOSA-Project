@@ -13,6 +13,7 @@ public static class BootOptions
 	{
 		StaticOptions = Intrinsic.GetBootOptions();
 		RuntimeOptions = Multiboot.CommandLinePointer;
+		BootSettings.EnableExperimentalSecondaryProcessorStartup = IsValue("experimental-secondary-processor-start", "1");
 
 		var debug = GetValue("Debug.Option");
 
@@ -44,6 +45,62 @@ public static class BootOptions
 			return true;
 
 		return Contains(RuntimeOptions, value);
+	}
+
+	public static bool IsValue(string key, string value)
+	{
+		return IsValue(StaticOptions, key, value) || IsValue(RuntimeOptions, key, value);
+	}
+
+	private static bool IsValue(Pointer options, string key, string value)
+	{
+		if (options.IsNull)
+			return false;
+
+		var keyLength = key.Length;
+		var valueLength = value.Length;
+		var hasValue = false;
+		var matches = true;
+		var keyIndex = 0;
+		var valueIndex = 0;
+
+		for (var at = 0; ; at++)
+		{
+			var c = options.Load8(at);
+			if (c == 0 || c == ',')
+			{
+				if (hasValue && matches && keyIndex == keyLength && valueIndex == valueLength)
+					return true;
+
+				if (c == 0)
+					return false;
+
+				hasValue = false;
+				matches = true;
+				keyIndex = 0;
+				valueIndex = 0;
+				continue;
+			}
+
+			if (!hasValue && c == '=')
+			{
+				hasValue = true;
+				continue;
+			}
+
+			if (hasValue)
+			{
+				if (valueIndex >= valueLength || c != (byte)value[valueIndex])
+					matches = false;
+				valueIndex++;
+			}
+			else
+			{
+				if (keyIndex >= keyLength || c != (byte)key[keyIndex])
+					matches = false;
+				keyIndex++;
+			}
+		}
 	}
 
 	private static string GetValue(Pointer options, string key)

@@ -61,6 +61,8 @@ class, which holds useful information at runtime, like if the GC is enabled for 
 
     InitialGCMemory.Initialize();
 
+Secondary-processor startup on x86 is experimental and disabled by default. It can be requested with the kernel boot option ``experimental-secondary-processor-start=1`` (for example, ``-bootoptions "serialdebug,experimental-secondary-processor-start=1"``), but it should only be used in a controlled test environment: startup, timeout recovery, and hardware behavior are not production-ready.
+
 There are many allocators in the BareMetal kernel, each having their own specific purpose (we'll explain them in a bit).
 This one temporarily allows the use of ``Mosa.Runtime.GC.AllocateMemory()`` method before setting up the true GC
 allocator. To do this, it retrieves a platform-defined **memory pool**, which is nothing more than a memory region
