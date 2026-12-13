@@ -977,6 +977,12 @@ public partial class MosaSettings
 			case "arm64": Platform = "ARM64"; break;
 		}
 
+		if (Platform == "ARM32" && Emulator == "qemu")
+		{
+			EmulatorMemory = Math.Max(EmulatorMemory, 1024);
+			EmulatorCores = Math.Max(EmulatorCores, 4);
+		}
+
 		if (!Multithreading)
 			MaxThreads = 1;
 

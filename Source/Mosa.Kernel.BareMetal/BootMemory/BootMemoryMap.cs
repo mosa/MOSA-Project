@@ -68,7 +68,7 @@ public static class BootMemoryMap
 	{
 		Debug.WriteLine("BootMemoryMap::ImportMultibootV2MemoryMap()");
 
-		if (Multiboot.V2.MemoryMapEntrySize == 0)
+		if (!Multiboot.IsAvailable || Multiboot.V2.MemoryMapEntrySize == 0)
 			return;
 
 		AvailableMemory = new Pointer(Multiboot.V2.MemoryUpper * 1024);
