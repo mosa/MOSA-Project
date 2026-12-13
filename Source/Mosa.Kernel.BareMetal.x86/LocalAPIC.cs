@@ -90,34 +90,41 @@ public static class LocalAPIC
 		Debug.WriteLine("x86.LocalAPIC: attached to existing BSP configuration; firmware routing unchanged");
 	}
 
-	internal static void SetAPICBase(Pointer apic)
-	{
-		var current = MSR.GetMSR(IA32_APIC_BASE_MSR);
-		var eax = (uint)current;
-		var edx = (uint)(current >> 32);
-
-		eax = (eax & 0xFFF) | ((uint)apic & 0xFFFFF000) | IA32_APIC_BASE_MSR_ENABLE;
-
-		MSR.SetMSR(IA32_APIC_BASE_MSR, eax, edx);
-	}
-
-	internal static Pointer GetAPICBase()
-	{
-		var msr = MSR.GetMSR(IA32_APIC_BASE_MSR);
-		return (Pointer)((uint)msr & 0xFFFFF000);
-	}
-
-	internal static byte GetLocalApicId() => (byte)(ReadRegister(0x20) >> 24);
-
 	internal static bool TrySendIpi(byte destinationApicId, uint command)
 	{
-		if (!IsInitialized || !WaitForIpiDelivery())
+		if (!IsInitialized || !IsEligibleDestination(destinationApicId) || !IsSupportedIpiCommand(command) || !WaitForIpiDelivery())
 			return false;
 
 		WriteRegister(ICR_HIGH, (uint)destinationApicId << 24);
 		WriteRegister(ICR_LOW, command);
 
 		return WaitForIpiDelivery();
+	}
+
+	private static bool IsEligibleDestination(byte destinationApicId)
+	{
+		if (destinationApicId == ProcessorTopology.BootstrapApicId)
+			return false;
+
+		for (var index = 0; index < ProcessorTopology.Count; index++)
+		{
+			if (ProcessorTopology.IsEnabled(index) && !ProcessorTopology.IsX2Apic(index) &&
+				ProcessorTopology.GetApicId(index) == destinationApicId)
+				return true;
+		}
+
+		return false;
+	}
+
+	private static bool IsSupportedIpiCommand(uint command)
+	{
+		if (command == (IPI_DELIVERY_MODE_INIT | IPI_LEVEL_ASSERT | IPI_TRIGGER_LEVEL) ||
+			command == IPI_DELIVERY_MODE_INIT)
+			return true;
+
+		var trampolinePage = ProcessorTopology.TrampolinePage;
+		return !trampolinePage.IsNull && ProcessorTopology.TrampolinePageMappingVerified &&
+			command == (IPI_DELIVERY_MODE_STARTUP | (trampolinePage.ToUInt32() >> 12));
 	}
 
 	private static bool WaitForIpiDelivery()
@@ -141,17 +148,17 @@ public static class LocalAPIC
 		return (edx & CPUID_FEAT_EDX_APIC) != 0;
 	}
 
-	internal static uint ReadRegister(uint reg)
+	private static uint ReadRegister(uint reg)
 	{
 		return Pointer.Load32(reg);
 	}
 
-	internal static void WriteRegister(uint reg, uint value)
+	private static void WriteRegister(uint reg, uint value)
 	{
 		Pointer.Store32(reg, value);
 	}
 
-	internal static void SendEndOfInterrupt()
+	private static void SendEndOfInterrupt()
 	{
 		if (!IsInitialized)
 		{
