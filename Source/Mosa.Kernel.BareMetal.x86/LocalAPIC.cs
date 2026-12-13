@@ -25,9 +25,9 @@ public static class LocalAPIC
 
 	public const uint CPUID_FEAT_EDX_APIC = 1 << 9;
 
-	public static Pointer Pointer { get; private set; }
+	internal static Pointer Pointer { get; private set; }
 
-	public static bool IsInitialized { get; private set; }
+	internal static bool IsInitialized { get; private set; }
 
 	internal static void InspectBootstrap()
 	{
@@ -45,7 +45,7 @@ public static class LocalAPIC
 	}
 
 	// BSP only, with interrupts disabled; this does not validate firmware interrupt routing.
-	public static void Setup(Pointer ptr)
+	internal static void Setup(Pointer ptr)
 	{
 		IsInitialized = false;
 		Pointer = Pointer.Zero;
@@ -79,7 +79,7 @@ public static class LocalAPIC
 		Debug.WriteLine("x86.LocalAPIC: attached to existing BSP configuration; firmware routing unchanged");
 	}
 
-	public static void SetAPICBase(Pointer apic)
+	internal static void SetAPICBase(Pointer apic)
 	{
 		var current = MSR.GetMSR(IA32_APIC_BASE_MSR);
 		var eax = (uint)current;
@@ -90,15 +90,15 @@ public static class LocalAPIC
 		MSR.SetMSR(IA32_APIC_BASE_MSR, eax, edx);
 	}
 
-	public static Pointer GetAPICBase()
+	internal static Pointer GetAPICBase()
 	{
 		var msr = MSR.GetMSR(IA32_APIC_BASE_MSR);
 		return (Pointer)((uint)msr & 0xFFFFF000);
 	}
 
-	public static byte GetLocalApicId() => (byte)(ReadRegister(0x20) >> 24);
+	internal static byte GetLocalApicId() => (byte)(ReadRegister(0x20) >> 24);
 
-	public static bool TrySendIpi(byte destinationApicId, uint command)
+	internal static bool TrySendIpi(byte destinationApicId, uint command)
 	{
 		if (!IsInitialized || !WaitForIpiDelivery())
 			return false;
@@ -122,7 +122,7 @@ public static class LocalAPIC
 		return false;
 	}
 
-	public static bool CheckAPIC()
+	internal static bool CheckAPIC()
 	{
 		var eax = Native.CpuIdEAX(1, 0);
 		var edx = Native.CpuIdEDX(1, 0);
@@ -130,17 +130,17 @@ public static class LocalAPIC
 		return (edx & CPUID_FEAT_EDX_APIC) != 0;
 	}
 
-	public static uint ReadRegister(uint reg)
+	internal static uint ReadRegister(uint reg)
 	{
 		return Pointer.Load32(reg);
 	}
 
-	public static void WriteRegister(uint reg, uint value)
+	internal static void WriteRegister(uint reg, uint value)
 	{
 		Pointer.Store32(reg, value);
 	}
 
-	public static void SendEndOfInterrupt()
+	internal static void SendEndOfInterrupt()
 	{
 		if (!IsInitialized)
 		{
