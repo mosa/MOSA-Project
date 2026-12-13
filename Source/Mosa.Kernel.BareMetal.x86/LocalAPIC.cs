@@ -92,13 +92,42 @@ public static class LocalAPIC
 
 	internal static bool TrySendIpi(byte destinationApicId, uint command)
 	{
-		if (!IsInitialized || !IsEligibleDestination(destinationApicId) || !IsSupportedIpiCommand(command) || !WaitForIpiDelivery())
+		if (!IsInitialized)
+			return false;
+
+		if (!IsAttachmentValid())
+		{
+			Debug.WriteLine("x86.LocalAPIC: attachment changed; refusing IPI");
+			IsInitialized = false;
+			Pointer = Pointer.Zero;
+			return false;
+		}
+
+		if (!IsEligibleDestination(destinationApicId) || !IsSupportedIpiCommand(command) || !WaitForIpiDelivery())
 			return false;
 
 		WriteRegister(ICR_HIGH, (uint)destinationApicId << 24);
 		WriteRegister(ICR_LOW, command);
 
 		return WaitForIpiDelivery();
+	}
+
+	private static bool IsAttachmentValid()
+	{
+		if (!PageTable.TryGetVerifiedLocalApicMapping(out var mapping) || mapping != Pointer || !CheckAPIC() || !MSR.HasMSR())
+			return false;
+
+		var apicBase = MSR.GetMSR(IA32_APIC_BASE_MSR);
+		const uint bsp = 1u << 8;
+		const ulong addressMask = 0xFFFFF000UL;
+		if ((apicBase & (IA32_APIC_BASE_MSR_ENABLE | IA32_APIC_BASE_MSR_X2APIC | bsp)) != (IA32_APIC_BASE_MSR_ENABLE | bsp) ||
+			(apicBase >> 32) != 0 || (apicBase & addressMask) != mapping.ToUInt32() ||
+			(mapping.Load32(0x20) >> 24) != ProcessorTopology.BootstrapApicId)
+			return false;
+
+		return (mapping.Load32(0xF0) & 0x1FF) == (0x100 | SpuriousVector) &&
+			(mapping.Load32(LVT_LINT0) & LVT_MASK) != 0 &&
+			(mapping.Load32(LVT_LINT1) & LVT_MASK) != 0;
 	}
 
 	private static bool IsEligibleDestination(byte destinationApicId)
