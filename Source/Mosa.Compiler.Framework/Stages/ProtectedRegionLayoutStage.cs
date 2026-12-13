@@ -56,10 +56,10 @@ public sealed class ProtectedRegionLayoutStage : BaseMethodCompilerStage
 		var protectedRegionTableSymbol = Linker.DefineSymbol(Metadata.ProtectedRegionTable + Method.FullName, SectionKind.ROData, Architecture.NativeAlignment, 0);
 		var writer = new BinaryWriter(protectedRegionTableSymbol.Stream);
 
-		var sectioncount = 0;
+		var sectioncount = 0u;
 
 		// 1. Number of Regions (filled in later)
-		writer.Write((uint)0);
+		writer.Write(sectioncount, TypeLayout.NativePointerSize);
 
 		foreach (var region in MethodCompiler.ProtectedRegions)
 		{
@@ -101,7 +101,7 @@ public sealed class ProtectedRegionLayoutStage : BaseMethodCompilerStage
 
 		// 1. Number of Regions (now put the real number)
 		writer.SetPosition(0);
-		writer.Write(sectioncount);
+		writer.Write(sectioncount, TypeLayout.NativePointerSize);
 	}
 
 	private LinkerSymbol CreateProtectedRegionDefinition(string name, uint start, uint end, uint handler, ExceptionHandlerType handlerType, MosaType exceptionType)

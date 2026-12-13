@@ -31,6 +31,15 @@ The unit tests take a few minutes to execute on a modern PC. The results will be
 Developer guidance
 ------------------
 
+Compiler xUnit tests
+~~~~~~~~~~~~~~~~~~~~
+
+Platform-specific compiler tests live in ``Mosa.Compiler.x86.xUnit``,
+``Mosa.Compiler.x64.xUnit``, ``Mosa.Compiler.ARM32.xUnit``, and
+``Mosa.Compiler.ARM64.xUnit``. Platform-independent compiler and linker tests
+remain in ``Mosa.Compiler.Framework.xUnit``. The ARM64 extended multiply tests
+are skipped until the corresponding backend instructions are available.
+
 Quick validation
 ~~~~~~~~~~~~~~~~
 

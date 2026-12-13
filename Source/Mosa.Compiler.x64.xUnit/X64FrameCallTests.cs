@@ -1,10 +1,11 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Reflection;
+using Mosa.Compiler.Framework;
 using Mosa.Compiler.x64;
 using Xunit;
 
-namespace Mosa.Compiler.Framework.xUnit;
+namespace Mosa.Compiler.x64.xUnit;
 
 public class X64FrameCallTests
 {

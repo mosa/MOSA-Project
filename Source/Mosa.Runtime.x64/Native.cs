@@ -206,7 +206,7 @@ public static unsafe class Native
 	public static extern long GetIDTJumpLocation(uint irq);
 
 	[DllImport("Mosa.Compiler.x64.Intrinsic::FrameJump")]
-	public static extern void FrameJump(Pointer rip, Pointer rsp, Pointer rbp, int exceptionRegister);
+	public static extern void FrameJump(Pointer rip, Pointer rsp, Pointer rbp, Pointer exceptionRegister);
 
 	[DllImport("Mosa.Compiler.x64.Intrinsic::FrameCall")]
 	public static extern void FrameCall(ulong rip);
