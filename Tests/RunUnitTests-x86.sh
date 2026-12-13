@@ -1,1 +1,1 @@
-dotnet ../bin/Mosa.Utility.UnitTests.dll -x86 -oMax -check -diag -stats -output-asm -output-counters -output-map -output-hash
+dotnet ../bin/Mosa.Utility.UnitTests.dll -x86 -oMax -check -fuzzy -diag -stats -output-asm -output-counters -output-map -output-hash

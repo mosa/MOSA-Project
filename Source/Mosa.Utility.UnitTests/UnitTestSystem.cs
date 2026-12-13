@@ -20,6 +20,7 @@ public class UnitTestSystem
 		{
 			Stopwatch.Start();
 			MosaSettings.LoadArguments(args);
+			UnitTestRunner.ValidatePlatform(MosaSettings);
 
 			OutputStatus("Discovering Unit Tests...");
 

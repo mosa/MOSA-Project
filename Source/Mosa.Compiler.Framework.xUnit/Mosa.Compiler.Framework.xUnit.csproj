@@ -31,6 +31,7 @@
 		<ProjectReference Include="..\Mosa.Compiler.x64\Mosa.Compiler.x64.csproj" />
 		<ProjectReference Include="..\Mosa.Utility.BootImage\Mosa.Utility.BootImage.csproj" />
 		<ProjectReference Include="..\Mosa.Utility.FuzzyGenerator\Mosa.Utility.FuzzyGenerator.csproj" />
+		<ProjectReference Include="..\Mosa.Utility.UnitTests\Mosa.Utility.UnitTests.csproj" />
 	</ItemGroup>
 
 </Project>

@@ -87,6 +87,7 @@ public class UnitTestEngine : IDisposable
 		MosaSettings.Merge(mosaSettings);
 		MosaSettings.NormalizeSettings();
 		MosaSettings.ResolveDefaults();
+		UnitTestRunner.ValidatePlatform(MosaSettings);
 		SetRequiredSettings();
 		MosaSettings.ResolveFileAndPathSettings();
 		MosaSettings.AddStandardPlugs();
