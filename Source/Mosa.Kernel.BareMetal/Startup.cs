@@ -98,8 +98,8 @@ public static class Startup
 		Console.WriteLine(" [Completed]");
 
 		Console.ForegroundColor = ConsoleColor.LightGreen;
-		Console.Write("> Application processors...");
-		Platform.StartApplicationProcessors();
+		Console.Write("> Secondary processors...");
+		Platform.StartSecondaryProcessors();
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
 

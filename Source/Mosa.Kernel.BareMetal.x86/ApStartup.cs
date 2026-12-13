@@ -35,6 +35,12 @@ internal static class ApStartup
 		onlineCount = 0;
 		attemptedCount = 0;
 
+		if (!BootSettings.EnableExperimentalSecondaryProcessorStartup)
+		{
+			Debug.WriteLine("x86.AP: startup disabled; use experimental-secondary-processor-start=1 to opt in");
+			return;
+		}
+
 		if (!LocalAPIC.IsInitialized || !PageTable.TryGetVerifiedLocalApicMapping(out var apicMapping))
 		{
 			Debug.WriteLine("x86.AP: startup unavailable; verified local APIC attachment missing");
