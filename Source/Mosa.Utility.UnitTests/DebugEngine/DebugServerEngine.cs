@@ -16,6 +16,9 @@ public sealed class DebugServerEngine
 
 	private readonly byte[] Received = new byte[12];
 	private int ReceivedLen = 0;
+	private readonly bool synchronizeStartup;
+	private bool synchronized;
+	private static readonly byte[] ReadyMarker = [0, 0, 0, 0, 0x4D, 0x4F, 0x55, 0x4E, 0x49, 0x54, 0x36, 0x34];
 
 	private CallBack Dispatch;
 
@@ -25,6 +28,8 @@ public sealed class DebugServerEngine
 		set
 		{
 			stream = value;
+			ReceivedLen = 0;
+			synchronized = !synchronizeStartup;
 
 			if (IsConnected)
 			{
@@ -33,10 +38,19 @@ public sealed class DebugServerEngine
 		}
 	}
 
-	public DebugServerEngine()
+	public DebugServerEngine(bool synchronizeStartup = false)
 	{
-		stream = null;
-		ReceivedLen = 0;
+		this.synchronizeStartup = synchronizeStartup;
+		synchronized = !synchronizeStartup;
+	}
+
+	public void SendReadyRequest()
+	{
+		lock (this)
+		{
+			if (IsConnected)
+				stream.Write(new byte[5]);
+		}
 	}
 
 	public void Disconnect()
@@ -118,10 +132,24 @@ public sealed class DebugServerEngine
 
 	private void Push(byte b)
 	{
+		if (!synchronized && ReceivedLen == Received.Length)
+		{
+			Array.Copy(Received, 1, Received, 0, Received.Length - 1);
+			ReceivedLen--;
+		}
+
 		Received[ReceivedLen++] = b;
 
 		if (ReceivedLen == 12)
 		{
+			if (!synchronized)
+			{
+				if (!Received.AsSpan().SequenceEqual(ReadyMarker))
+					return;
+				synchronized = true;
+				SendReadyRequest();
+			}
+
 			var id = (Received[3] << 24) | (Received[2] << 16) | (Received[1] << 8) | Received[0];
 			var data = 0ul;
 

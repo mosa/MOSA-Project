@@ -221,7 +221,7 @@ public static unsafe class Native
 	public static extern void InterruptReturn(ulong esp);
 
 	[DllImport("Mosa.Compiler.x64.Intrinsic::AllocateStackSpace")]
-	public static extern uint AllocateStackSpace(ulong size);
+	public static extern ulong AllocateStackSpace(ulong size);
 
 	[DllImport("Mosa.Compiler.x64.Intrinsic::Remainder")]
 	public static extern float Remainder(float dividend, float divisor);

@@ -32,10 +32,16 @@ public static class UnitTestSerializer
 
 		foreach (var param in unitTest.Values)
 		{
+			var start = cmd.Count;
 			AddParameters(cmd, param);
+			if (pointerSize == 8 && cmd.Count - start == 1)
+				cmd.Add(0);
 		}
 
 		cmd[countIndex] = cmd.Count - countIndex - 1;
+
+		if (pointerSize == 8 && cmd.Count > byte.MaxValue / sizeof(int))
+			throw new NotSupportedException($"The x64 unit test message requires {cmd.Count * sizeof(int)} bytes; the protocol supports at most {byte.MaxValue} bytes.");
 
 		return cmd;
 	}
@@ -184,7 +190,7 @@ public static class UnitTestSerializer
 		else if (type.IsVoid)
 			return 0;
 
-		return 0;
+		throw new NotSupportedException($"Unit test return type '{type.TypeCode}' is not supported by the test protocol.");
 	}
 
 	private static void AddParameters(List<int> cmd, object parameter)

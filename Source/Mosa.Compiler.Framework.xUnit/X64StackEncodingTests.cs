@@ -54,6 +54,75 @@ public class X64StackEncodingTests
 		Assert.Equal(expected, Encode(node));
 	}
 
+	[Theory]
+	[InlineData(false, new byte[] { 0x66, 0x48, 0x0f, 0x7e, 0xc0 })]
+	[InlineData(true, new byte[] { 0x66, 0x4d, 0x0f, 0x7e, 0xc1 })]
+	public void MoveXmmToIntegerPlacesMandatoryPrefixBeforeRex(bool extended, byte[] expected)
+	{
+		var registers = new PhysicalRegisters(false);
+		var destination = registers.Allocate64(extended ? CPURegister.R9 : CPURegister.RAX);
+		var source = registers.AllocateR8(extended ? CPURegister.XMM8 : CPURegister.XMM0);
+		var node = new BasicBlocks().CreateBlock().AfterFirst;
+		node.SetInstruction(X64.Movdi64sd, destination, source);
+		Assert.Equal(expected, Encode(node));
+	}
+
+	[Fact]
+	public void Lea64EncodesSmallDisplacementsAndExtendedRegisters()
+	{
+		var registers = new PhysicalRegisters(false);
+		var node = new BasicBlocks().CreateBlock().AfterFirst;
+		var result = registers.Allocate64(CPURegister.R9);
+		var rax = registers.Allocate64(CPURegister.RAX);
+		var rsp = registers.Allocate64(CPURegister.RSP);
+		var r10 = registers.Allocate64(CPURegister.R10);
+
+		node.SetInstruction(X64.Lea64, result, rax, Operand.Constant64_0, Operand.Constant64_1, Operand.CreateConstant64(4));
+		Assert.Equal(new byte[] { 0x4c, 0x8d, 0x48, 0x04 }, Encode(node));
+		node.SetInstruction(X64.Lea64, result, rsp, Operand.Constant64_0, Operand.Constant64_1, Operand.CreateConstant64(8));
+		Assert.Equal(new byte[] { 0x4c, 0x8d, 0x4c, 0x24, 0x08 }, Encode(node));
+		node.SetInstruction(X64.Lea64, result, r10, rax, Operand.Constant64_1, Operand.Constant64_0);
+		Assert.Equal(new byte[] { 0x4d, 0x8d, 0x0c, 0x02 }, Encode(node));
+		node.SetInstruction(X64.Lea64, result, rax, r10, Operand.Constant64_1, Operand.Constant64_0);
+		Assert.Equal(new byte[] { 0x4e, 0x8d, 0x0c, 0x10 }, Encode(node));
+		var r12 = registers.Allocate64(CPURegister.R12);
+		var r13 = registers.Allocate64(CPURegister.R13);
+		node.SetInstruction(X64.Lea64, result, r12, Operand.Constant64_0, Operand.Constant64_1, Operand.CreateConstant64(8));
+		Assert.Equal(new byte[] { 0x4d, 0x8d, 0x4c, 0x24, 0x08 }, Encode(node));
+		node.SetInstruction(X64.Lea64, result, r13, Operand.Constant64_0, Operand.Constant64_1, Operand.Constant64_0);
+		Assert.Equal(new byte[] { 0x4d, 0x8d, 0x4d, 0x00 }, Encode(node));
+		node.SetInstruction(X64.Lea64, result, r13, r10, Operand.CreateConstant64(2), Operand.Constant64_0);
+		Assert.Equal(new byte[] { 0x4f, 0x8d, 0x4c, 0x55, 0x00 }, Encode(node));
+	}
+
+	[Fact]
+	public void Lea32EncodesSmallDisplacementsAndExtendedRegisters()
+	{
+		var registers = new PhysicalRegisters(false);
+		var node = new BasicBlocks().CreateBlock().AfterFirst;
+		var result = registers.Allocate32(CPURegister.R9);
+		var rax = registers.Allocate32(CPURegister.RAX);
+		var rsp = registers.Allocate32(CPURegister.RSP);
+		var r10 = registers.Allocate32(CPURegister.R10);
+
+		node.SetInstruction(X64.Lea32, result, rax, Operand.Constant32_0, Operand.Constant32_1, Operand.CreateConstant32(4));
+		Assert.Equal(new byte[] { 0x44, 0x8d, 0x48, 0x04 }, Encode(node));
+		node.SetInstruction(X64.Lea32, result, rsp, Operand.Constant32_0, Operand.Constant32_1, Operand.CreateConstant32(8));
+		Assert.Equal(new byte[] { 0x44, 0x8d, 0x4c, 0x24, 0x08 }, Encode(node));
+		node.SetInstruction(X64.Lea32, result, r10, rax, Operand.Constant32_1, Operand.Constant32_0);
+		Assert.Equal(new byte[] { 0x45, 0x8d, 0x0c, 0x02 }, Encode(node));
+		node.SetInstruction(X64.Lea32, result, rax, r10, Operand.Constant32_1, Operand.Constant32_0);
+		Assert.Equal(new byte[] { 0x46, 0x8d, 0x0c, 0x10 }, Encode(node));
+		var r12 = registers.Allocate32(CPURegister.R12);
+		var r13 = registers.Allocate32(CPURegister.R13);
+		node.SetInstruction(X64.Lea32, result, r12, Operand.Constant32_0, Operand.Constant32_1, Operand.CreateConstant32(8));
+		Assert.Equal(new byte[] { 0x45, 0x8d, 0x4c, 0x24, 0x08 }, Encode(node));
+		node.SetInstruction(X64.Lea32, result, r13, Operand.Constant32_0, Operand.Constant32_1, Operand.Constant32_0);
+		Assert.Equal(new byte[] { 0x45, 0x8d, 0x4d, 0x00 }, Encode(node));
+		node.SetInstruction(X64.Lea32, result, r13, r10, Operand.CreateConstant32(2), Operand.Constant32_0);
+		Assert.Equal(new byte[] { 0x47, 0x8d, 0x4c, 0x55, 0x00 }, Encode(node));
+	}
+
 	[Fact]
 	public void Move64RetainsTheEntireImmediate()
 	{

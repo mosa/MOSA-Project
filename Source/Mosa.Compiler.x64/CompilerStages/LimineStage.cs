@@ -21,13 +21,15 @@ public sealed class LimineStage : BaseCompilerStage
 		Linker.EntryPoint = Linker.GetSymbol(entryMethod.FullName);
 		MethodScanner.MethodInvoked(entryMethod, entryMethod);
 
-		managedEntry = TypeSystem.GetMethod("Mosa.Kernel.BareMetal.x64.LimineBoot", "Initialize");
+		var isUnitTest = string.Equals(Path.GetFileName(MosaSettings.SourceFiles[0]), "Mosa.UnitTests.BareMetal.x64.dll", StringComparison.OrdinalIgnoreCase);
+		var entryType = isUnitTest ? "Mosa.UnitTests.BareMetal.x64.Boot" : "Mosa.Kernel.BareMetal.x64.LimineBoot";
+		managedEntry = TypeSystem.GetMethod(entryType, "Initialize");
 		if (managedEntry == null)
-			throw new InvalidOperationException("The selected x64 kernel does not provide the Limine managed entry point.");
+			throw new InvalidOperationException($"The selected x64 kernel does not provide the Limine managed entry point {entryType}::Initialize.");
 		Compiler.GetMethodData(managedEntry).DoNotInline = true;
 		MethodScanner.MethodInvoked(managedEntry, entryMethod);
 
-		var request = Linker.DefineSymbol(FramebufferRequest, SectionKind.Data, 8, 96);
+		var request = Linker.DefineSymbol(FramebufferRequest, SectionKind.Data, 8, 144);
 		var writer = new BinaryWriter(request.Stream);
 		writer.Write(0xc7b1dd30df4c8b88UL);
 		writer.Write(0x0a82e883a194f07bUL);
@@ -39,6 +41,12 @@ public sealed class LimineStage : BaseCompilerStage
 		writer.Write(0x0a82e883a194f07bUL);
 		writer.Write(0x67cf3d9d378a806fUL);
 		writer.Write(0xe304acdfc50c3c62UL);
+		writer.Write(0UL);
+		writer.Write(0UL);
+		writer.Write(0xc7b1dd30df4c8b88UL);
+		writer.Write(0x0a82e883a194f07bUL);
+		writer.Write(0x48dcf1cb8ad2b852UL);
+		writer.Write(0x63984e959a98244bUL);
 		writer.Write(0UL);
 		writer.Write(0UL);
 	}
