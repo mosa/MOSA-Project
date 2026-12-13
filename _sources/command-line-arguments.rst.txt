@@ -9,6 +9,8 @@ The command line arguments serve as shortcuts to the common set of :doc:`setting
 
 Below are the command line arguments available:
 
+The compiler CLI also accepts ``-compile-filter {value}`` for a compile-only method check; see :doc:`unit-tests`. It does not produce a linked image.
+
 .. note:: ``{value}`` is the next argument
 
 .. csv-table::

@@ -178,6 +178,7 @@ class, which holds useful information at runtime, like if the GC is enabled for 
 <div class="highlight-csharp notranslate"><div class="highlight"><pre><span></span><span class="n">InitialGCMemory</span><span class="p">.</span><span class="n">Initialize</span><span class="p">();</span>
 </pre></div>
 </div>
+<p>Secondary-processor startup on x86 is experimental and disabled by default. It can be requested with the kernel boot option <code class="docutils literal notranslate"><span class="pre">experimental-secondary-processor-start=1</span></code> (for example, <code class="docutils literal notranslate"><span class="pre">-bootoptions</span> <span class="pre">&quot;serialdebug,experimental-secondary-processor-start=1&quot;</span></code>), but it should only be used in a controlled test environment: startup, timeout recovery, and hardware behavior are not production-ready.</p>
 <p>There are many allocators in the BareMetal kernel, each having their own specific purpose (we’ll explain them in a bit).
 This one temporarily allows the use of <code class="docutils literal notranslate"><span class="pre">Mosa.Runtime.GC.AllocateMemory()</span></code> method before setting up the true GC
 allocator. To do this, it retrieves a platform-defined <strong>memory pool</strong>, which is nothing more than a memory region
