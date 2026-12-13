@@ -47,11 +47,10 @@ public sealed class Mov64 : X64Instruction
 			opcodeEncoder.Append1Bit(0b0);
 			opcodeEncoder.Append1Bit(0b0);
 			opcodeEncoder.Append1Bit(node.Result.Register.RegisterCode >> 3);
-			opcodeEncoder.Append8Bits(0xC7);
-			opcodeEncoder.Append2Bits(0b11);
-			opcodeEncoder.Append3Bits(0b000);
+			opcodeEncoder.Append4Bits(0b1011);
+			opcodeEncoder.Append1Bit(0b1);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
-			opcodeEncoder.AppendInteger32(node.Operand1);
+			opcodeEncoder.AppendInteger64(node.Operand1);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 			return;

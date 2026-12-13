@@ -39,6 +39,7 @@ public sealed partial class UnitTestBisectorSystem
 
 			MosaSettings.LoadArguments(args);
 			MosaSettings.ResolveDefaults();
+			UnitTestRunner.ValidatePlatform(MosaSettings);
 			MosaSettings.ResolveFileAndPathSettings();
 			SetRequiredSettings();
 

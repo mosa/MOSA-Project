@@ -1123,7 +1123,8 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 		var linkerSymbol = Linker.DefineSymbol(symbolName, SectionKind.ROData, Architecture.NativeAlignment, (uint)(ObjectHeaderSize + Architecture.NativePointerSize + data.Length * 2));
 		var writer = new BinaryWriter(linkerSymbol.Stream);
 
-		Linker.Link(LinkType.AbsoluteAddress, PatchType.I32, linkerSymbol, Compiler.ObjectHeaderSize - Architecture.NativePointerSize, Metadata.TypeDefinition + "System.String", 0);
+		var patchType = Architecture.NativePointerSize == 4 ? PatchType.I32 : PatchType.I64;
+		Linker.Link(LinkType.AbsoluteAddress, patchType, linkerSymbol, Compiler.ObjectHeaderSize - Architecture.NativePointerSize, Metadata.TypeDefinition + "System.String", 0);
 
 		writer.WriteZeroBytes(Compiler.ObjectHeaderSize);
 		writer.Write(data.Length, Architecture.NativePointerSize);

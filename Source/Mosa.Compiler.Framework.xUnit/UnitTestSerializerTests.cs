@@ -1,0 +1,62 @@
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
+
+using System.Runtime.CompilerServices;
+using Mosa.Compiler.MosaTypeSystem;
+using Mosa.Utility.UnitTests;
+using Xunit;
+
+namespace Mosa.Compiler.Framework.xUnit;
+
+public class UnitTestSerializerTests
+{
+	[Fact]
+	public void X86MessagePreservesTheExistingLayout()
+	{
+		var unitTest = CreateUnitTest(0x87654321, 17, 0x1122334455667788L);
+
+		Assert.Equal(new[] { unchecked((int)0x87654321), 1, 3, 17, 0x55667788, 0x11223344 },
+			UnitTestSerializer.SerializeUnitTestMessage(unitTest));
+		Assert.Equal(UnitTestSerializer.SerializeUnitTestMessage(unitTest), UnitTestSerializer.SerializeUnitTestMessage(unitTest, 4));
+	}
+
+	[Fact]
+	public void X64MessageIncludesBothAddressWords()
+	{
+		var unitTest = CreateUnitTest(unchecked((long)0xFEDCBA9887654321UL), 17, 0x1122334455667788L);
+
+		Assert.Equal(new[] { unchecked((int)0x87654321), unchecked((int)0xFEDCBA98), 1, 3, 17, 0x55667788, 0x11223344 },
+			UnitTestSerializer.SerializeUnitTestMessage(unitTest, 8));
+	}
+
+	[Fact]
+	public void X64MessageWithNoArgumentsHasZeroWordCount()
+	{
+		var unitTest = CreateUnitTest(0x1234567887654321);
+
+		Assert.Equal(new[] { unchecked((int)0x87654321), 0x12345678, 1, 0 },
+			UnitTestSerializer.SerializeUnitTestMessage(unitTest, 8));
+	}
+
+	[Theory]
+	[InlineData(0)]
+	[InlineData(1)]
+	[InlineData(16)]
+	public void InvalidPointerSizeIsRejected(int pointerSize)
+	{
+		Assert.Throws<ArgumentOutOfRangeException>(() => UnitTestSerializer.SerializeUnitTestMessage(CreateUnitTest(0), pointerSize));
+	}
+
+	private static UnitTest CreateUnitTest(long address, params object[] values)
+	{
+		var returnType = (MosaType)RuntimeHelpers.GetUninitializedObject(typeof(MosaType));
+		typeof(MosaType).GetProperty(nameof(MosaType.TypeCode)).SetValue(returnType, MosaTypeCode.I4);
+		var method = (MosaMethod)RuntimeHelpers.GetUninitializedObject(typeof(MosaMethod));
+		typeof(MosaMethod).GetProperty(nameof(MosaMethod.Signature)).SetValue(method, new MosaMethodSignature(returnType, []));
+
+		return new UnitTest(new UnitTestInfo { Values = values }, new LinkerMethodInfo
+		{
+			MosaMethod = method,
+			MosaMethodAddress = new IntPtr(address)
+		});
+	}
+}

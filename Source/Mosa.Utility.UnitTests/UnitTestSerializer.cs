@@ -9,21 +9,33 @@ public static class UnitTestSerializer
 {
 	public static List<int> SerializeUnitTestMessage(UnitTest unitTest)
 	{
-		var address = unitTest.MosaMethodAddress.ToInt64();
+		return SerializeUnitTestMessage(unitTest, 4);
+	}
 
-		var cmd = new List<int>(4 + 4 + 4 + 4 + unitTest.MosaMethod.Signature.Parameters.Count)
+	public static List<int> SerializeUnitTestMessage(UnitTest unitTest, int pointerSize)
+	{
+		if (pointerSize != 4 && pointerSize != 8)
+			throw new ArgumentOutOfRangeException(nameof(pointerSize), pointerSize, "Pointer size must be 4 or 8 bytes.");
+
+		var address = unchecked((ulong)unitTest.MosaMethodAddress.ToInt64());
+		var cmd = new List<int>(pointerSize / 4 + 2 + unitTest.MosaMethod.Signature.Parameters.Count)
 		{
-			(int)address,
-			GetReturnResultType(unitTest.MosaMethod.Signature.ReturnType),
-			0
+			unchecked((int)address)
 		};
+
+		if (pointerSize == 8)
+			cmd.Add(unchecked((int)(address >> 32)));
+
+		cmd.Add(GetReturnResultType(unitTest.MosaMethod.Signature.ReturnType));
+		var countIndex = cmd.Count;
+		cmd.Add(0);
 
 		foreach (var param in unitTest.Values)
 		{
 			AddParameters(cmd, param);
 		}
 
-		cmd[2] = cmd.Count - 3;
+		cmd[countIndex] = cmd.Count - countIndex - 1;
 
 		return cmd;
 	}

@@ -1,6 +1,7 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Reflection;
+using Mosa.Compiler.Framework.Linker;
 using Mosa.Compiler.Framework.Linker.Elf;
 using Mosa.Utility.Configuration;
 
@@ -17,6 +18,8 @@ public abstract class BaseArchitecture
 	/// Gets the type of the elf machine.
 	/// </summary>
 	public abstract MachineType ElfMachineType { get; }
+
+	public virtual MachineType GetElfMachineType(LinkerFormatType format) => ElfMachineType;
 
 	/// <summary>
 	/// Gets the register set of the architecture.

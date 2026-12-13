@@ -25,6 +25,6 @@ public sealed class RemSigned32 : BaseIRTransform
 		var v2 = transform.VirtualRegisters.Allocate32();
 
 		context.SetInstruction(X64.Cdq32, v1, operand1);
-		context.AppendInstruction2(X64.IDiv32, v2, result, v1, operand1, operand2);
+		context.AppendInstruction2(X64.IDiv32, v2, result, operand1, v1, operand2);
 	}
 }

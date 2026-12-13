@@ -23,6 +23,6 @@ public sealed class LoadManagedPointer : BaseIRTransform
 
 		transform.OrderLoadStoreOperands(context);
 
-		context.SetInstruction(X64.MovLoad32, context.Result, context.Operand1, context.Operand2);
+		context.SetInstruction(X64.MovLoad64, context.Result, context.Operand1, context.Operand2);
 	}
 }

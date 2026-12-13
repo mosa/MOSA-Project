@@ -1,4 +1,4 @@
-﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Diagnostics;
 using System.Text;
@@ -55,6 +55,14 @@ public class Builder : BaseLauncher
 			{
 				OutputStatus($"ERROR: File {MosaSettings.SourceFiles[0]} does not exists");
 				return;
+			}
+
+			if (MosaSettings.ImageFirmware == "uefi")
+			{
+				if (MosaSettings.Platform != "x64")
+					throw new NotImplementCompilerException("UEFI Limine boot is currently supported only for x64.");
+				MosaSettings.LinkerFormat = "elf64";
+				MosaSettings.BaseAddress = 0xffffffff80000000;
 			}
 
 			if (!Compile())
@@ -154,7 +162,10 @@ public class Builder : BaseLauncher
 		var bootImageOptions = new BootImageOptions();
 
 		bootImageOptions.IncludeFiles.Add(new IncludeFile("limine.cfg", GetLimineCFG()));
-		bootImageOptions.IncludeFiles.Add(new IncludeFile("limine.sys", GetResource("limine", "limine.sys")));
+		if (MosaSettings.ImageFirmware == "uefi")
+			bootImageOptions.IncludeFiles.Add(new IncludeFile("EFI\\BOOT\\BOOTX64.EFI", GetResource("limine", "BOOTX64.EFI")));
+		else
+			bootImageOptions.IncludeFiles.Add(new IncludeFile("limine.sys", GetResource("limine", "limine.sys")));
 		bootImageOptions.IncludeFiles.Add(new IncludeFile(MosaSettings.OutputFile, "kernel.bin"));
 		bootImageOptions.IncludeFiles.Add(new IncludeFile("TEST.TXT", Encoding.ASCII.GetBytes("This is a test file.")));
 
@@ -171,12 +182,12 @@ public class Builder : BaseLauncher
 		}
 
 		bootImageOptions.VolumeLabel = MosaSettings.VolumeLabel;
-		bootImageOptions.BlockCount = (uint)MosaSettings.DiskBlocks;
+		bootImageOptions.BlockCount = MosaSettings.ImageFirmware == "uefi" && MosaSettings.DiskBlocks == 0 ? 131072u : (uint)MosaSettings.DiskBlocks;
 		bootImageOptions.DiskImageFileName = imageFile;
 		bootImageOptions.ImageFirmware = MosaSettings.ImageFirmware switch
 		{
 			"bios" => ImageFirmware.Bios,
-			//"uefi" => ImageFirmware.Uefi,
+			"uefi" => ImageFirmware.Uefi,
 			_ => throw new NotImplementCompilerException($"Unknown image firmware: {MosaSettings.ImageFirmware}")
 		};
 		bootImageOptions.ImageFormat = MosaSettings.ImageFormat switch
@@ -203,7 +214,7 @@ public class Builder : BaseLauncher
 		INTERFACE_RESOLUTION=640x480
 		INTERFACE_BRANDING=Managed Operating System Alliance
 		:{MosaSettings.OSName}
-		PROTOCOL=multiboot2
+		PROTOCOL={(MosaSettings.ImageFirmware == "uefi" ? "limine" : "multiboot2")}
 		KERNEL_PATH=boot:///kernel.bin
 		""");
 

@@ -24,7 +24,7 @@ public sealed class BranchManagedPointer : BaseIRTransform
 		var operand1 = context.Operand1;
 		var operand2 = context.Operand2;
 
-		context.SetInstruction(X64.Cmp32, null, operand1, operand2);
+		context.SetInstruction(X64.Cmp64, null, operand1, operand2);
 		context.AppendInstruction(X64.Branch, condition, target);
 	}
 }
