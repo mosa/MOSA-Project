@@ -34,11 +34,12 @@ foreach ($project in $projects) {
 $launcher = Join-Path $bin 'Mosa.Tool.Launcher.Console.dll'
 $image = Join-Path $bin 'Mosa.BareMetal.TestWorld.x86.dll'
 $cases = @(
-	@{ Name = 'single-core opt-in'; Cores = 1; Options = 'serialdebug,secondary-processors=1'; Expected = 'startup unavailable; trampoline page ownership is not verified' },
-	@{ Name = 'four-core opt-in'; Cores = 4; Options = 'serialdebug,secondary-processors=1'; Expected = 'startup unavailable; trampoline page ownership is not verified' },
-	@{ Name = 'legacy opt-in'; Cores = 2; Options = 'serialdebug,experimental-secondary-processor-start=1'; Expected = 'startup unavailable; trampoline page ownership is not verified' },
-	@{ Name = 'default-off'; Cores = 2; Options = 'serialdebug'; Expected = 'startup disabled;' },
-	@{ Name = 'non-opt-in value'; Cores = 2; Options = 'serialdebug,secondary-processors=0'; Expected = 'startup disabled;' }
+	@{ Name = 'single-core opt-in'; Cores = 1; Candidates = 0; Options = 'serialdebug,secondary-processors=1'; Expected = 'startup unavailable; trampoline page ownership is not verified' },
+	@{ Name = 'four-core opt-in'; Cores = 4; Candidates = 3; Options = 'serialdebug,secondary-processors=1'; Expected = 'startup unavailable; trampoline page ownership is not verified' },
+	@{ Name = 'eight-core opt-in'; Cores = 8; Candidates = 7; Options = 'serialdebug,secondary-processors=1'; Expected = 'startup unavailable; trampoline page ownership is not verified' },
+	@{ Name = 'legacy opt-in'; Cores = 2; Candidates = 1; Options = 'serialdebug,experimental-secondary-processor-start=1'; Expected = 'startup unavailable; trampoline page ownership is not verified' },
+	@{ Name = 'default-off'; Cores = 2; Candidates = 0; Options = 'serialdebug'; Expected = 'startup disabled;' },
+	@{ Name = 'non-opt-in value'; Cores = 2; Candidates = 0; Options = 'serialdebug,secondary-processors=0'; Expected = 'startup disabled;' }
 )
 
 foreach ($case in $cases) {
@@ -49,6 +50,26 @@ foreach ($case in $cases) {
 		$output -match 'x86\.AP: (starting APIC ID|parked APIC ID|startup IPI failed)') {
 		Write-Host $output
 		throw "Unexpected result for $($case.Name): exit code $exitCode."
+	}
+
+	$candidates = [regex]::Matches($output, 'x86\.AP: trampoline candidate for APIC ID: (\d+) page: ([0-9A-Fa-f]+)')
+	if ($candidates.Count -ne $case.Candidates) { throw "Unexpected candidate count for $($case.Name): $($candidates.Count)." }
+	$ids = @{}
+	$pages = @{}
+	foreach ($candidate in $candidates) {
+		$id = [uint32]$candidate.Groups[1].Value
+		$page = [Convert]::ToUInt32($candidate.Groups[2].Value, 16)
+		if ($id -eq 0 -or $id -ge $case.Cores -or $page -lt 0x10000 -or $page -ge 0xA0000 -or
+			($page -band 0xFFF) -ne 0 -or $ids.ContainsKey($id) -or $pages.ContainsKey($page)) {
+			throw "Duplicate or invalid candidate for $($case.Name): APIC ID $id, page $($candidate.Groups[2].Value)."
+		}
+		$ids[$id] = $true
+		$pages[$page] = $true
+		$hex = $page.ToString('X')
+		$entry = 'Start: 0x' + $page.ToString('X8') + ' Size: 0x00001000 Type: 2'
+		if (!$output.Contains($entry) -or !$output.Contains("trampoline candidate identity mapping verified, writable supervisor mapping: $hex")) {
+			throw "Candidate $hex for $($case.Name) was not reserved and mapped as expected."
+		}
 	}
 }
 

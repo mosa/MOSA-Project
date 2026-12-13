@@ -21,6 +21,13 @@ ORG 0x7C00
 	mov dl, [boot_drive]
 	int 0x13
 	jc disk_error
+	mov bx, 0x3000
+	mov ax, 0x0201
+	mov cx, 0x0005
+	xor dh, dh
+	mov dl, [boot_drive]
+	int 0x13
+	jc disk_error
 	cli
 	lgdt [gdt_descriptor]
 	mov eax, cr0

@@ -29,12 +29,14 @@ namespace Mosa.Kernel.BareMetal.x86
 	internal static class PageTable
 	{
 		internal static bool Valid;
+		internal static bool CandidateMappingValid;
 		internal static Pointer Mapping;
 		internal static bool TryGetVerifiedLocalApicMapping(out Pointer mapping)
 		{
 			mapping = Valid ? Mapping : Pointer.Zero;
 			return Valid;
 		}
+		internal static bool IsTrampolineCandidateMappingVerified(Pointer candidate) => CandidateMappingValid;
 	}
 
 	internal static class ProcessorTopology
@@ -42,11 +44,14 @@ namespace Mosa.Kernel.BareMetal.x86
 		internal static bool TrampolinePageOwnershipVerified;
 		internal static bool TrampolinePageMappingVerified;
 		internal static Pointer TrampolinePage;
+		internal static Pointer FirstCandidate;
+		internal static Pointer SecondCandidate;
 		internal static uint BootstrapApicId;
-		internal static int Count => 4;
+		internal static int Count => 5;
 		internal static bool IsEnabled(int index) => index != 2;
 		internal static bool IsX2Apic(int index) => index == 3;
 		internal static uint GetApicId(int index) => (uint)index;
+		internal static Pointer GetTrampolineCandidate(int index) => index == 1 ? FirstCandidate : index == 4 ? SecondCandidate : Pointer.Zero;
 	}
 }
 
@@ -79,11 +84,14 @@ namespace Mosa.Compiler.Framework.xUnit
 			Pointer.SimulatePendingIpiOnWrite = false;
 			PageTable.Mapping = Apic;
 			PageTable.Valid = true;
+			PageTable.CandidateMappingValid = true;
 			Native.HasApic = true;
 			MSR.Available = true;
 			MSR.Base = ApicBase | LocalAPIC.IA32_APIC_BASE_MSR_ENABLE | (1u << 8);
 			ProcessorTopology.BootstrapApicId = 0;
 			ProcessorTopology.TrampolinePage = new Pointer(0x9000);
+			ProcessorTopology.FirstCandidate = new Pointer(0x9000);
+			ProcessorTopology.SecondCandidate = new Pointer(0x8000);
 			ProcessorTopology.TrampolinePageMappingVerified = true;
 			ProcessorTopology.TrampolinePageOwnershipVerified = true;
 			Apic.Store32(0xF0, 0x1FF);
@@ -108,7 +116,7 @@ namespace Mosa.Compiler.Framework.xUnit
 		[InlineData(0, 0)]
 		[InlineData(2, 0)]
 		[InlineData(3, 0)]
-		[InlineData(4, 0)]
+		[InlineData(5, 0)]
 		[InlineData(1, 1)]
 		[InlineData(1, 2)]
 		public void InvalidDestinationOrCommandDoesNotWriteRegisters(byte id, int commandCase)
@@ -171,6 +179,42 @@ namespace Mosa.Compiler.Framework.xUnit
 		{
 			SetUp();
 			ProcessorTopology.TrampolinePageMappingVerified = false;
+			Assert.False(LocalAPIC.TrySendIpi(1, LocalAPIC.IPI_DELIVERY_MODE_STARTUP | 9));
+			Assert.Equal(0u, Apic.Load32(LocalAPIC.ICR_LOW));
+			Assert.Equal(0u, Apic.Load32(LocalAPIC.ICR_HIGH));
+		}
+
+		[Fact]
+		public void StartupVectorMustBelongToDestination()
+		{
+			SetUp();
+			Assert.False(LocalAPIC.TrySendIpi(4, LocalAPIC.IPI_DELIVERY_MODE_STARTUP | 9));
+			Assert.Equal(0u, Apic.Load32(LocalAPIC.ICR_LOW));
+			Assert.Equal(0u, Apic.Load32(LocalAPIC.ICR_HIGH));
+			Assert.True(LocalAPIC.TrySendIpi(4, LocalAPIC.IPI_DELIVERY_MODE_STARTUP | 8));
+			Assert.Equal(4u << 24, Apic.Load32(LocalAPIC.ICR_HIGH));
+			Assert.Equal(LocalAPIC.IPI_DELIVERY_MODE_STARTUP | 8u, Apic.Load32(LocalAPIC.ICR_LOW));
+		}
+
+		[Theory]
+		[InlineData(0u)]
+		[InlineData(0x9001u)]
+		[InlineData(0x100000u)]
+		public void MissingOrInvalidCandidateBlocksInit(uint candidate)
+		{
+			SetUp();
+			ProcessorTopology.FirstCandidate = new Pointer(candidate);
+			Assert.False(LocalAPIC.TrySendIpi(1, InitAssert));
+			Assert.Equal(0u, Apic.Load32(LocalAPIC.ICR_LOW));
+			Assert.Equal(0u, Apic.Load32(LocalAPIC.ICR_HIGH));
+		}
+
+		[Fact]
+		public void ChangedCandidateMappingBlocksInitAndStartup()
+		{
+			SetUp();
+			PageTable.CandidateMappingValid = false;
+			Assert.False(LocalAPIC.TrySendIpi(1, InitAssert));
 			Assert.False(LocalAPIC.TrySendIpi(1, LocalAPIC.IPI_DELIVERY_MODE_STARTUP | 9));
 			Assert.Equal(0u, Apic.Load32(LocalAPIC.ICR_LOW));
 			Assert.Equal(0u, Apic.Load32(LocalAPIC.ICR_HIGH));

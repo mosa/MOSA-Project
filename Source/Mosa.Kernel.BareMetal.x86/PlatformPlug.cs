@@ -57,15 +57,7 @@ public static class PlatformPlug
 	public static void StartSecondaryProcessors() => ApStartup.Start();
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::ReserveTrampolinePage")]
-	public static void ReserveTrampolinePage()
-	{
-		var page = ProcessorTopology.TrampolinePage;
-		if (page.IsNull)
-			return;
-
-		Mosa.Kernel.BareMetal.BootMemory.BootMemoryMap.SetMemoryMap(page, Page.Size, Mosa.Kernel.BareMetal.BootMemory.BootMemoryType.Kernel);
-		Debug.WriteLine("x86: reserved trampoline candidate in boot memory map: ", new Hex(page));
-	}
+	public static void ReserveTrampolinePage() => ProcessorTopology.ReserveTrampolineCandidates();
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetInitialGCMemoryPool")]
 	public static AddressRange GetInitialGCMemoryPool() => new AddressRange(InitialGCMemoryPoolAddress, InitialGCMemoryPoolSize);

@@ -10,7 +10,7 @@ namespace Mosa.Kernel.BareMetal.x86;
 /// </summary>
 internal static class ProcessorTopology
 {
-	private const uint EntrySize = 8;
+	private const uint EntrySize = 12;
 	private static Pointer entries;
 	private static Pointer bootstrapStackFrame;
 
@@ -87,6 +87,53 @@ internal static class ProcessorTopology
 	public static bool IsEnabled(int index) => (GetEntry(index).Load32(4) & 1) != 0;
 
 	public static bool IsOnlineCapable(int index) => (GetEntry(index).Load32(4) & 2) != 0;
+
+	internal static Pointer GetTrampolineCandidate(int index) => new Pointer(GetEntry(index).Load32(8));
+
+	internal static void ReserveTrampolineCandidates()
+	{
+		if (TrampolinePage.IsNull)
+			return;
+
+		if (!TrampolinePageSelector.HasReservationCapacity(BootMemory.BootMemoryMap.GetBootMemoryMapEntryCount(), BootMemory.BootMemoryMapEntry.EntrySize))
+		{
+			Debug.WriteLine("x86.AP: no boot memory map capacity for trampoline candidate");
+			TrampolinePage = Pointer.Zero;
+			return;
+		}
+
+		BootMemory.BootMemoryMap.SetMemoryMap(TrampolinePage, Page.Size, BootMemory.BootMemoryType.Kernel);
+		Debug.WriteLine("x86: reserved trampoline candidate in boot memory map: ", new Hex(TrampolinePage));
+
+		if (!BootSettings.EnableExperimentalSecondaryProcessorStartup)
+			return;
+
+		var nextPage = TrampolinePage;
+		var assigned = 0;
+		for (var index = 0; index < Count; index++)
+		{
+			if (!IsEnabled(index) || IsX2Apic(index) || GetApicId(index) == BootstrapApicId)
+				continue;
+
+			if (assigned != 0)
+			{
+				if (!TrampolinePageSelector.HasReservationCapacity(BootMemory.BootMemoryMap.GetBootMemoryMapEntryCount(), BootMemory.BootMemoryMapEntry.EntrySize) ||
+					!TrampolinePageSelector.TryFindBelow(Multiboot.V2, bootstrapStackFrame,
+						new Pointer(0x413).Load16(), new Pointer(0x40E).Load16(), nextPage.ToUInt32(), out nextPage))
+				{
+					Debug.WriteLine("x86.AP: no additional trampoline candidate available");
+					break;
+				}
+
+				BootMemory.BootMemoryMap.SetMemoryMap(nextPage, Page.Size, BootMemory.BootMemoryType.Kernel);
+				Debug.WriteLine("x86: reserved trampoline candidate in boot memory map: ", new Hex(nextPage));
+			}
+
+			GetEntry(index).Store32(8, nextPage.ToUInt32());
+			assigned++;
+			Debug.WriteLine("x86.AP: trampoline candidate for APIC ID: ", (ulong)GetApicId(index), " page: ", new Hex(nextPage));
+		}
+	}
 
 	private static Pointer GetEntry(int index)
 	{

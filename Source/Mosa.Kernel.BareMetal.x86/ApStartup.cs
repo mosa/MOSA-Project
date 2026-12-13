@@ -53,18 +53,10 @@ internal static class ApStartup
 			return;
 		}
 
-		var trampolinePage = ProcessorTopology.TrampolinePage;
 		var cr3 = PageTable.PageDirectory;
-		if (trampolinePage.IsNull || !ProcessorTopology.TrampolinePageMappingVerified || cr3.IsNull)
+		if (!ProcessorTopology.TrampolinePageMappingVerified || cr3.IsNull)
 		{
 			Debug.WriteLine("x86.AP: startup unavailable; trampoline or page directory not verified");
-			return;
-		}
-
-		var vector = trampolinePage.ToUInt32() >> 12;
-		if (trampolinePage.ToUInt32() + 512u < trampolinePage.ToUInt32() || vector == 0 || vector > 0xFF)
-		{
-			Debug.WriteLine("x86.AP: startup unavailable; invalid SIPI vector");
 			return;
 		}
 
@@ -77,17 +69,25 @@ internal static class ApStartup
 			if (apicId == ProcessorTopology.BootstrapApicId)
 				continue;
 
+			var trampolinePage = ProcessorTopology.GetTrampolineCandidate(index);
+			var address = trampolinePage.ToUInt32();
+			if (apicId > byte.MaxValue || address < 0x1000 || address > 0xFF000 || (address & 0xFFF) != 0 ||
+				!PageTable.IsTrampolineCandidateMappingVerified(trampolinePage))
+			{
+				Debug.WriteLine("x86.AP: no verified trampoline candidate for APIC ID: ", (ulong)apicId);
+				break;
+			}
+
 			attemptedCount++;
-			StartOneAp((byte)apicId, vector, cr3, apicMapping);
-			// Even a parked or late AP may still execute from the shared trampoline.
-			break;
+			if (!StartOneAp((byte)apicId, trampolinePage, cr3, apicMapping))
+				break;
 		}
 
 		Debug.WriteLine("x86.AP: attempted: ", (ulong)attemptedCount);
 		Debug.WriteLine("x86.AP: online (parked): ", (ulong)onlineCount);
 	}
 
-	private static void StartOneAp(byte apicId, uint vector, Pointer cr3, Pointer apicMapping)
+	private static bool StartOneAp(byte apicId, Pointer trampolinePage, Pointer cr3, Pointer apicMapping)
 	{
 		var handoff = AllocateAligned(HandoffSize, 16);
 		var stackLow = AllocateAligned(StackSize, 16);
@@ -95,10 +95,10 @@ internal static class ApStartup
 		if (handoff.IsNull || stackLow.IsNull || stackTop.ToUInt32() <= stackLow.ToUInt32())
 		{
 			Debug.WriteLine("x86.AP: allocation failed for APIC ID: ", (ulong)apicId);
-			return;
+			return false;
 		}
 
-		CopyTrampoline(ProcessorTopology.TrampolinePage, handoff);
+		CopyTrampoline(trampolinePage, handoff);
 
 		handoff.Clear(HandoffSize);
 		handoff.Store32(8, apicId);
@@ -108,15 +108,15 @@ internal static class ApStartup
 		handoff.Store32(24, StatusReady);
 		handoff.Store32(28, apicMapping.ToUInt32());
 		handoff.Store32(32, apicId);
-		handoff.Store32(36, ProcessorTopology.TrampolinePage.ToUInt32());
+		handoff.Store32(36, trampolinePage.ToUInt32());
 		handoff.Store32(4, HandoffVersion);
 		handoff.Store32(0, HandoffMagic);
 
 		Debug.WriteLine("x86.AP: starting APIC ID: ", (ulong)apicId);
-		if (!SendInit(apicId) || !SendStartup(apicId, vector))
+		if (!SendInit(apicId) || !SendStartup(apicId, trampolinePage.ToUInt32() >> 12))
 		{
 			Debug.WriteLine("x86.AP: startup IPI failed for APIC ID: ", (ulong)apicId);
-			return;
+			return false;
 		}
 
 		var status = handoff.Load32(24);
@@ -129,11 +129,12 @@ internal static class ApStartup
 		if (status != StatusOnline)
 		{
 			Debug.WriteLine("x86.AP: parked acknowledgement failed for APIC ID: ", (ulong)apicId, " status: ", new Hex(status));
-			return;
+			return false;
 		}
 
 		onlineCount++;
 		Debug.WriteLine("x86.AP: parked APIC ID: ", (ulong)apicId);
+		return true;
 	}
 
 	private static bool SendInit(byte apicId)

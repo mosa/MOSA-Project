@@ -11,7 +11,17 @@ internal static class TrampolinePageSelector
 	private const uint SearchStart = 0x10000;
 	private const uint SearchEnd = 0xA0000;
 
+	internal static bool HasReservationCapacity(uint count, uint entrySize)
+		=> entrySize != 0 && count < (PageSize - sizeof(uint)) / entrySize;
+
+	internal static bool IsProtectedMappingConflict(uint candidate, uint virtualPage, uint physicalPage, bool present)
+		=> candidate != 0 && (virtualPage == candidate || (present && physicalPage == candidate)) &&
+			!(present && virtualPage == candidate && physicalPage == candidate);
+
 	internal static bool TryFind(MultibootV2 multiboot, Pointer bootstrapStackFrame, ushort conventionalMemoryKiB, ushort ebdaSegment, out Pointer page)
+		=> TryFindBelow(multiboot, bootstrapStackFrame, conventionalMemoryKiB, ebdaSegment, SearchEnd, out page);
+
+	internal static bool TryFindBelow(MultibootV2 multiboot, Pointer bootstrapStackFrame, ushort conventionalMemoryKiB, ushort ebdaSegment, uint exclusiveUpperBound, out Pointer page)
 	{
 		page = Pointer.Zero;
 		if (bootstrapStackFrame.IsNull || !multiboot.TryGetTag(6, out var map, out var mapSize) || mapSize < 8)
@@ -26,6 +36,8 @@ internal static class TrampolinePageSelector
 			return false;
 		if (searchEnd > SearchEnd)
 			searchEnd = SearchEnd;
+		if (exclusiveUpperBound < searchEnd)
+			searchEnd = exclusiveUpperBound;
 
 		if (ebdaSegment != 0)
 		{

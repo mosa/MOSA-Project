@@ -109,7 +109,9 @@ public static class LocalAPIC
 			return false;
 		}
 
-		if (!IsEligibleDestination(destinationApicId) || !IsSupportedIpiCommand(command) || !WaitForIpiDelivery())
+		if (!TryGetDestinationCandidate(destinationApicId, out var candidate) ||
+			!ProcessorTopology.TrampolinePageMappingVerified || !PageTable.IsTrampolineCandidateMappingVerified(candidate) ||
+			!IsSupportedIpiCommand(command, candidate) || !WaitForIpiDelivery())
 			return false;
 
 		WriteRegister(ICR_HIGH, (uint)destinationApicId << 24);
@@ -136,8 +138,9 @@ public static class LocalAPIC
 			(mapping.Load32(LVT_LINT1) & LVT_MASK) != 0;
 	}
 
-	private static bool IsEligibleDestination(byte destinationApicId)
+	private static bool TryGetDestinationCandidate(byte destinationApicId, out Pointer candidate)
 	{
+		candidate = Pointer.Zero;
 		if (destinationApicId == ProcessorTopology.BootstrapApicId)
 			return false;
 
@@ -145,21 +148,21 @@ public static class LocalAPIC
 		{
 			if (ProcessorTopology.IsEnabled(index) && !ProcessorTopology.IsX2Apic(index) &&
 				ProcessorTopology.GetApicId(index) == destinationApicId)
-				return true;
+			{
+				candidate = ProcessorTopology.GetTrampolineCandidate(index);
+				var page = candidate.ToUInt32();
+				return page >= 0x1000 && page <= 0xFF000 && (page & 0xFFF) == 0;
+			}
 		}
 
 		return false;
 	}
 
-	private static bool IsSupportedIpiCommand(uint command)
+	private static bool IsSupportedIpiCommand(uint command, Pointer candidate)
 	{
-		if (command == (IPI_DELIVERY_MODE_INIT | IPI_LEVEL_ASSERT | IPI_TRIGGER_LEVEL) ||
-			command == IPI_DELIVERY_MODE_INIT)
-			return true;
-
-		var trampolinePage = ProcessorTopology.TrampolinePage;
-		return !trampolinePage.IsNull && ProcessorTopology.TrampolinePageMappingVerified &&
-			command == (IPI_DELIVERY_MODE_STARTUP | (trampolinePage.ToUInt32() >> 12));
+		return command == (IPI_DELIVERY_MODE_INIT | IPI_LEVEL_ASSERT | IPI_TRIGGER_LEVEL) ||
+			command == IPI_DELIVERY_MODE_INIT ||
+			command == (IPI_DELIVERY_MODE_STARTUP | (candidate.ToUInt32() >> 12));
 	}
 
 	private static bool WaitForIpiDelivery()

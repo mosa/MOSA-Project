@@ -86,12 +86,69 @@ namespace Mosa.Compiler.Framework.xUnit
 		private static bool Select(MultibootV2 info, out Pointer page, uint stack = 0x2FFF8, ushort memory = 639, ushort ebda = 0x9FC0)
 			=> TrampolinePageSelector.TryFind(info, new Pointer(stack), memory, ebda, out page);
 
+		[Theory]
+		[InlineData(0u, 13u, true)]
+		[InlineData(313u, 13u, true)]
+		[InlineData(314u, 13u, false)]
+		[InlineData(315u, 13u, false)]
+		[InlineData(0u, 0u, false)]
+		[InlineData(0u, 4093u, false)]
+		public void ReservationRequiresSpaceForACompleteEntry(uint count, uint entrySize, bool expected)
+		{
+			Assert.Equal(expected, TrampolinePageSelector.HasReservationCapacity(count, entrySize));
+		}
+
+		[Theory]
+		[InlineData(0x9E000u, 0x9E000u, 0x9E000u, true, false)]
+		[InlineData(0x9E000u, 0x9E000u, 0x9D000u, true, true)]
+		[InlineData(0x9E000u, 0x9E000u, 0x9E000u, false, true)]
+		[InlineData(0x9E000u, 0x9D000u, 0x9E000u, true, true)]
+		[InlineData(0x9E000u, 0x9D000u, 0x9E000u, false, false)]
+		[InlineData(0x9E000u, 0x9D000u, 0x9C000u, true, false)]
+		[InlineData(0u, 0u, 0u, true, false)]
+		public void ProtectsReservedIdentityMappings(uint candidate, uint virtualPage, uint physicalPage, bool present, bool conflict)
+		{
+			Assert.Equal(conflict, TrampolinePageSelector.IsProtectedMappingConflict(candidate, virtualPage, physicalPage, present));
+		}
+
 		[Fact]
 		public void SelectsHighestAvailablePageBelowEbda()
 		{
 			var info = CreateInfo((0, 0x9FC00, 1));
 			Assert.True(Select(info, out var page));
 			Assert.Equal(0x9E000UL, page.ToUInt64());
+		}
+
+		[Fact]
+		public void SelectsDistinctPagesBelowPreviousCandidate()
+		{
+			var info = CreateInfo((0, 0x9FC00, 1), (0x9D800, 1, 2));
+			Assert.True(Select(info, out var first));
+			Assert.Equal(0x9E000u, first.ToUInt32());
+			Assert.True(TrampolinePageSelector.TryFindBelow(info, new Pointer(0x2FFF8), 639, 0x9FC0, first.ToUInt32(), out var second));
+			Assert.Equal(0x9C000u, second.ToUInt32());
+			Assert.True(TrampolinePageSelector.TryFindBelow(info, new Pointer(0x2FFF8), 639, 0x9FC0, second.ToUInt32(), out var third));
+			Assert.Equal(0x9B000u, third.ToUInt32());
+		}
+
+		[Theory]
+		[InlineData(0u)]
+		[InlineData(0x10000u)]
+		[InlineData(0x30000u)]
+		[InlineData(0x30FFFu)]
+		public void ExclusiveUpperBoundDoesNotReturnOverlappingOrLowerStackPages(uint upperBound)
+		{
+			var info = CreateInfo((0, 0x9FC00, 1));
+			Assert.False(TrampolinePageSelector.TryFindBelow(info, new Pointer(0x2FFF8), 639, 0x9FC0, upperBound, out var page));
+			Assert.True(page.IsNull);
+		}
+
+		[Fact]
+		public void UnalignedUpperBoundExcludesPartiallyCoveredPage()
+		{
+			var info = CreateInfo((0, 0x9FC00, 1));
+			Assert.True(TrampolinePageSelector.TryFindBelow(info, new Pointer(0x2FFF8), 639, 0x9FC0, 0x9DFFF, out var page));
+			Assert.Equal(0x9C000u, page.ToUInt32());
 		}
 
 		[Theory]

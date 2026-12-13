@@ -17,6 +17,7 @@ internal static class PageTable
 
 	private static Pointer localApicMapping;
 	private static bool localApicMappingVerified;
+	private static bool trampolineMappingsProtected;
 
 	#region Constants
 
@@ -71,6 +72,7 @@ internal static class PageTable
 
 		MapIdentityPages(Pointer.Zero, IdentityPages);
 		RestrictTrampolinePageToSupervisor();
+		trampolineMappingsProtected = true;
 		MapLocalApic();
 
 		Debug.WriteLine("x86.PageTable:Initialize() [Exit]");
@@ -78,11 +80,17 @@ internal static class PageTable
 
 	private static void RestrictTrampolinePageToSupervisor()
 	{
-		var page = ProcessorTopology.TrampolinePage.ToUInt32();
-		if (page == 0)
+		RestrictTrampolineCandidate(ProcessorTopology.TrampolinePage);
+		for (var index = 0; index < ProcessorTopology.Count; index++)
+			RestrictTrampolineCandidate(ProcessorTopology.GetTrampolineCandidate(index));
+	}
+
+	private static void RestrictTrampolineCandidate(Pointer candidate)
+	{
+		if (candidate.IsNull)
 			return;
 
-		var offset = page >> 10;
+		var offset = candidate.ToUInt32() >> 10;
 		PageTables.Store32(offset, PageTables.Load32(offset) & ~Constant.UserSupervisor);
 	}
 
@@ -178,6 +186,32 @@ internal static class PageTable
 
 	private static void VerifyTrampolinePageMapping()
 	{
+		var verified = VerifyTrampolineCandidate(ProcessorTopology.TrampolinePage);
+		for (var index = 0; index < ProcessorTopology.Count; index++)
+		{
+			var candidate = ProcessorTopology.GetTrampolineCandidate(index);
+			if (!candidate.IsNull && candidate != ProcessorTopology.TrampolinePage && !VerifyTrampolineCandidate(candidate))
+				verified = false;
+		}
+
+		ProcessorTopology.SetTrampolinePageMappingVerified(verified);
+	}
+
+	private static bool VerifyTrampolineCandidate(Pointer candidate)
+	{
+		if (!IsTrampolineCandidateMappingVerified(candidate))
+		{
+			if (!candidate.IsNull)
+				Debug.WriteLine("x86.PageTable: trampoline candidate identity mapping is not verified: ", new Hex(candidate));
+			return false;
+		}
+
+		Debug.WriteLine("x86.PageTable: trampoline candidate identity mapping verified, writable supervisor mapping: ", new Hex(candidate));
+		return true;
+	}
+
+	internal static bool IsTrampolineCandidateMappingVerified(Pointer candidate)
+	{
 		const uint addressMask = 0xFFFFF000u;
 		const uint pagingEnabled = 1u << 31;
 		const uint largePage = 1u << 7;
@@ -185,24 +219,15 @@ internal static class PageTable
 		const uint directoryPermissions = Constant.Present | Constant.ReadWrite;
 		const uint pagePermissions = directoryPermissions | Constant.UserSupervisor;
 
-		ProcessorTopology.SetTrampolinePageMappingVerified(false);
-		var page = ProcessorTopology.TrampolinePage.ToUInt32();
-		if (page == 0)
-			return;
+		var page = candidate.ToUInt32();
+		if (page == 0 || (page & ~addressMask) != 0 || PageDirectory.IsNull || PageTables.IsNull ||
+			(Native.GetCR0() & pagingEnabled) == 0 || (Native.GetCR3() & addressMask) != PageDirectory.ToUInt32())
+			return false;
 
 		var directoryEntry = PageDirectory.Load32((page >> 22) << 2);
 		var pageEntry = PageTables.Load32(page >> 10);
-		if ((Native.GetCR0() & pagingEnabled) == 0 ||
-			(Native.GetCR3() & addressMask) != PageDirectory.ToUInt32() ||
-			(directoryEntry & (addressMask | directoryPermissions | largePage)) != (PageTables.ToUInt32() + ((page >> 22) * Page.Size) | directoryPermissions) ||
-			(pageEntry & (addressMask | pagePermissions | cacheAttributeFlags)) != (page | Constant.Present | Constant.ReadWrite))
-		{
-			Debug.WriteLine("x86.PageTable: trampoline candidate identity mapping is not verified");
-			return;
-		}
-
-		ProcessorTopology.SetTrampolinePageMappingVerified(true);
-		Debug.WriteLine("x86.PageTable: trampoline candidate identity mapping verified, writable supervisor mapping: ", new Hex(ProcessorTopology.TrampolinePage));
+		return (directoryEntry & (addressMask | directoryPermissions | largePage)) == (PageTables.ToUInt32() + ((page >> 22) * Page.Size) | directoryPermissions) &&
+			(pageEntry & (addressMask | pagePermissions | cacheAttributeFlags)) == (page | Constant.Present | Constant.ReadWrite);
 	}
 
 	internal static bool TryGetVerifiedLocalApicMapping(out Pointer mapping)
@@ -238,6 +263,16 @@ internal static class PageTable
 		var virtualPage = virtualAddress.ToUInt32() & addressMask;
 		var physicalPage = physicalAddress.ToUInt32() & addressMask;
 
+		if (trampolineMappingsProtected)
+		{
+			var isTrampolineIdentity = CheckTrampolineMapping(ProcessorTopology.TrampolinePage, virtualPage, physicalPage, present);
+			for (var index = 0; index < ProcessorTopology.Count; index++)
+				isTrampolineIdentity |= CheckTrampolineMapping(ProcessorTopology.GetTrampolineCandidate(index), virtualPage, physicalPage, present);
+
+			if (isTrampolineIdentity)
+				return;
+		}
+
 		if (!localApicMapping.IsNull)
 		{
 			var apicPage = localApicMapping.ToUInt32();
@@ -252,6 +287,18 @@ internal static class PageTable
 		}
 
 		PageTables.Store32(virtualPage >> 10, physicalPage | (present ? Constant.Present : 0x0u) | Constant.ReadWrite | Constant.UserSupervisor);
+	}
+
+	private static bool CheckTrampolineMapping(Pointer candidate, uint virtualPage, uint physicalPage, bool present)
+	{
+		var page = candidate.ToUInt32();
+		if (TrampolinePageSelector.IsProtectedMappingConflict(page, virtualPage, physicalPage, present))
+		{
+			Debug.WriteLine("x86.PageTable: refusing conflicting trampoline candidate mapping");
+			Debug.Fatal();
+		}
+
+		return page != 0 && present && virtualPage == page && physicalPage == page;
 	}
 
 	public static bool SetGCPollPagePresent(bool present)
