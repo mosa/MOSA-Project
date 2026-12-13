@@ -198,7 +198,8 @@ public class FatFileStream : Stream
 		if (!isDirty)
 			return;
 
-		fs.WriteCluster(currentCluster, data);
+		if (!fs.WriteCluster(currentCluster, data))
+			throw new System.InvalidOperationException("Unable to write FAT file cluster.");
 		SetLength(length);
 
 		isDirty = false;
@@ -496,7 +497,8 @@ public class FatFileStream : Stream
 
 		if (index == 0)
 		{
-			NextClusterExpand();
+			if (!NextClusterExpand())
+				throw new System.InvalidOperationException("Unable to allocate FAT file cluster.");
 		}
 
 		isDirty = true;

@@ -19,6 +19,6 @@ public sealed class LoadSignExtend32x64 : BaseIRTransform
 	{
 		transform.OrderLoadStoreOperands(context);
 
-		context.SetInstruction(X64.MovzxLoad32, context.Result, context.Operand1, context.Operand2);
+		context.SetInstruction(X64.MovsxLoad32, context.Result, context.Operand1, context.Operand2);
 	}
 }

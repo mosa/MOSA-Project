@@ -373,7 +373,7 @@ public sealed class ElfLinker
 
 		elfheader.Type = FileType.Executable;
 		elfheader.Machine = MachineType;
-		elfheader.EntryAddress = (uint)Linker.EntryPoint.VirtualAddress;
+		elfheader.EntryAddress = Linker.EntryPoint.VirtualAddress;
 		elfheader.CreateIdent(LinkerFormatType == LinkerFormatType.Elf32 ? IdentClass.Class32 : IdentClass.Class64, IdentData.Data2LSB);
 		elfheader.SectionHeaderNumber = (ushort)sections.Count;
 		elfheader.SectionHeaderStringIndex = sectionHeaderStringSection.Index;
@@ -403,7 +403,7 @@ public sealed class ElfLinker
 			var programHeader = new ProgramHeader
 			{
 				Alignment = SectionAlignment,
-				FileSize = Alignment.AlignUp(section.Size, SectionAlignment),
+				FileSize = section.SectionKind == SectionKind.BSS ? 0 : Alignment.AlignUp(section.Size, SectionAlignment),
 				MemorySize = Alignment.AlignUp(section.Size, SectionAlignment),
 				Offset = section.Offset,
 				VirtualAddress = section.Address,

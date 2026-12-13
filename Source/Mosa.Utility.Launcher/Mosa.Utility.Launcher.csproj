@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
 	<ItemGroup>
 		<ProjectReference Include="..\Mosa.Compiler.Framework\Mosa.Compiler.Framework.csproj" />
@@ -22,6 +22,9 @@
 		</EmbeddedResource>
 		<EmbeddedResource Include="..\..\Tools\limine\limine.sys">
 			<Link>Resources\limine\limine.sys</Link>
+		</EmbeddedResource>
+		<EmbeddedResource Include="..\..\Tools\limine\BOOTX64.EFI">
+			<Link>Resources\limine\BOOTX64.EFI</Link>
 		</EmbeddedResource>
 	</ItemGroup>
 

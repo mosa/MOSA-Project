@@ -3,6 +3,7 @@
 using Mosa.Compiler.Common.Exceptions;
 using Mosa.Compiler.Framework;
 using Mosa.Compiler.Framework.CompilerStages;
+using Mosa.Compiler.Framework.Linker;
 using Mosa.Compiler.Framework.Linker.Elf;
 using Mosa.Compiler.Framework.Stages;
 using Mosa.Compiler.x64.CompilerStages;
@@ -20,6 +21,9 @@ public sealed class Architecture : BaseArchitecture
 	/// Gets the type of the elf machine.
 	/// </summary>
 	public override MachineType ElfMachineType => MachineType.Intel386;
+
+	public override MachineType GetElfMachineType(LinkerFormatType format)
+		=> format == LinkerFormatType.Elf64 ? MachineType.x86_64 : ElfMachineType;
 
 	/// <summary>
 	/// Defines the register set of the target architecture.
@@ -149,7 +153,13 @@ public sealed class Architecture : BaseArchitecture
 	/// <param name="pipeline">The pipeline to extend.</param>
 	public override void ExtendCompilerPipeline(Pipeline<BaseCompilerStage> pipeline, MosaSettings mosaSettings)
 	{
-		if (!string.IsNullOrEmpty(mosaSettings.MultibootVersion))
+		if (mosaSettings.ImageFirmware == "uefi")
+		{
+			pipeline.InsertAfterFirst<TypeInitializerStage>(
+				new LimineStage()
+			);
+		}
+		else if (!string.IsNullOrEmpty(mosaSettings.MultibootVersion))
 		{
 			pipeline.InsertAfterFirst<TypeInitializerStage>(
 				new MultibootStage()

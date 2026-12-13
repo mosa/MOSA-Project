@@ -116,8 +116,10 @@ Mosa.UnitTests.*
 ****************
 
 They host the bare metal unit tests, which are automatically triggered in pull requests and main repository commits, but
-can also :doc:`be triggered manually<unit-tests>`. ``Mosa.UnitTests.Fuzzy`` contains the slower fuzzy tests and is
-excluded from default builds; build it separately and use the runner's ``-fuzzy`` option to include those tests.
+can also :doc:`be triggered manually<unit-tests>`. ``Mosa.UnitTests.Fuzzy`` contains the slower fuzzy tests. The Windows
+``Source\Compile-Debug.bat`` script builds it (also when invoked by ``Compile.bat``), but it is excluded from default
+solution builds; when building the solution directly, build ``Source\Mosa.UnitTests.Fuzzy\Mosa.UnitTests.Fuzzy.csproj``
+separately. Use the runner's ``-fuzzy`` option to include those tests.
 
 ****************
 Mosa.Workspace.*

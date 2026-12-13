@@ -5,7 +5,7 @@ using Mosa.Compiler.Framework;
 namespace Mosa.Compiler.x64.Transforms.BaseIR;
 
 /// <summary>
-/// Add32
+/// AddManagedPointer
 /// </summary>
 public sealed class AddManagedPointer : BaseIRTransform
 {
@@ -17,6 +17,6 @@ public sealed class AddManagedPointer : BaseIRTransform
 
 	public override void Transform(Context context, Transform transform)
 	{
-		context.ReplaceInstruction(X64.Add32);
+		context.ReplaceInstruction(X64.Add64);
 	}
 }

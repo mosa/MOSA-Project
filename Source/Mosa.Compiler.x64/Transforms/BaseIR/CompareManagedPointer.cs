@@ -24,7 +24,7 @@ public sealed class CompareManagedPointer : BaseIRTransform
 
 		var v1 = transform.VirtualRegisters.Allocate32();
 
-		context.SetInstruction(X64.Cmp32, null, operand1, operand2);
+		context.SetInstruction(X64.Cmp64, null, operand1, operand2);
 		context.AppendInstruction(X64.Setcc, condition, v1);
 		context.AppendInstruction(X64.Movzx8To32, result, v1);
 	}

@@ -128,8 +128,8 @@ public static class Generator
 
 				gpt.Write();
 
-				configuration.StartLBA = 3;
-				configuration.TotalBlocks = blockCount - configuration.StartLBA;
+				configuration.StartLBA = GuidPartitionTable.PartitionStartLba;
+				configuration.TotalBlocks = gpt.PartitionBlockCount;
 			}
 			else
 			{
@@ -165,7 +165,7 @@ public static class Generator
 				SerialID = [0x01, 0x02, 0x03, 0x04],
 				SectorsPerTrack = diskGeometry.SectorsPerTrack,
 				NumberOfHeads = diskGeometry.Heads,
-				HiddenSectors = diskGeometry.SectorsPerTrack,
+				HiddenSectors = options.ImageFirmware == ImageFirmware.Uefi ? configuration.StartLBA : diskGeometry.SectorsPerTrack,
 				OSBootCode = null
 			};
 
@@ -179,6 +179,8 @@ public static class Generator
 
 			fat.SetVolumeName(options.VolumeLabel);
 
+			var directories = new Dictionary<string, uint>(StringComparer.OrdinalIgnoreCase) { [""] = 0 };
+			var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 			foreach (var includeFile in options.IncludeFiles)
 			{
 				var fileAttributes = new FatFileAttributes();
@@ -187,8 +189,36 @@ public static class Generator
 				if (includeFile.Hidden) fileAttributes |= FatFileAttributes.Hidden;
 				if (includeFile.System) fileAttributes |= FatFileAttributes.System;
 
-				var newname = (Path.GetFileNameWithoutExtension(includeFile.Filename).PadRight(8).Substring(0, 8) + Path.GetExtension(includeFile.Filename).PadRight(4).Substring(1, 3)).ToUpperInvariant();
-				var location = fat.CreateFile(newname, fileAttributes);
+				var directory = 0u;
+				string newname;
+				if (options.ImageFirmware == ImageFirmware.Uefi)
+				{
+					var parts = includeFile.Filename.Split(['/', '\\'], StringSplitOptions.None);
+					if (parts.Length == 0 || parts.Any(string.IsNullOrEmpty))
+						throw new ArgumentException($"Invalid image path: {includeFile.Filename}");
+					var path = "";
+					for (var index = 0; index < parts.Length - 1; index++)
+					{
+						var parent = directory;
+						path = path.Length == 0 ? parts[index] : path + "/" + parts[index];
+						if (files.Contains(path))
+							throw new ArgumentException($"Image path is already a file: {path}");
+						if (!directories.TryGetValue(path, out directory))
+						{
+							directory = CreateDirectory(fat, parts[index], parent);
+							directories.Add(path, directory);
+						}
+					}
+					newname = ToShortName(parts[^1]);
+					path = path.Length == 0 ? parts[^1] : path + "/" + parts[^1];
+					if (directories.ContainsKey(path) || !files.Add(path))
+						throw new ArgumentException($"Duplicate image path: {path}");
+				}
+				else
+				{
+					newname = (Path.GetFileNameWithoutExtension(includeFile.Filename).PadRight(8).Substring(0, 8) + Path.GetExtension(includeFile.Filename).PadRight(4).Substring(1, 3)).ToUpperInvariant();
+				}
+				var location = fat.CreateFile(newname, fileAttributes, directory);
 
 				if (!location.IsValid)
 					throw new Exception("Unable to write file");
@@ -215,5 +245,48 @@ public static class Generator
 		// Not needed for UEFI
 		if (options.ImageFirmware == ImageFirmware.Bios)
 			Limine.Deploy(options.DiskImageFileName);
+	}
+
+	private static uint CreateDirectory(FatFileSystem fat, string name, uint parent)
+	{
+		var location = fat.CreateFile(ToShortName(name), FatFileAttributes.SubDirectory, parent);
+		if (!location.IsValid)
+			throw new IOException($"Unable to create directory {name}.");
+		var cluster = fat.AllocateFirstCluster(location.DirectorySector, location.DirectorySectorIndex);
+		if (cluster == 0)
+			throw new IOException($"Unable to allocate directory {name}.");
+
+		var data = new byte[fat.ClusterSizeInBytes];
+		WriteDotEntry(data, 0, ".", cluster);
+		WriteDotEntry(data, 32, "..", parent);
+		if (!fat.WriteCluster(cluster, data))
+			throw new IOException($"Unable to write directory {name}.");
+		return cluster;
+	}
+
+	private static void WriteDotEntry(byte[] data, int offset, string name, uint cluster)
+	{
+		for (var index = 0; index < 11; index++)
+			data[offset + index] = (byte)' ';
+		for (var index = 0; index < name.Length; index++)
+			data[offset + index] = (byte)name[index];
+		data[offset + 11] = (byte)FatFileAttributes.SubDirectory;
+		data[offset + 20] = (byte)(cluster >> 16);
+		data[offset + 21] = (byte)(cluster >> 24);
+		data[offset + 26] = (byte)cluster;
+		data[offset + 27] = (byte)(cluster >> 8);
+	}
+
+	private static string ToShortName(string name)
+	{
+		var parts = name.ToUpperInvariant().Split('.');
+		if (parts.Length > 2 || parts[0].Length is 0 or > 8 || (parts.Length == 2 && parts[1].Length is 0 or > 3))
+			throw new ArgumentException($"Image path component is not an 8.3 name: {name}");
+		foreach (var character in string.Concat(parts))
+		{
+			if (!(character is >= 'A' and <= 'Z' or >= '0' and <= '9' or '_' or '-' or '$' or '~'))
+				throw new ArgumentException($"Unsupported character in image path component: {name}");
+		}
+		return parts[0].PadRight(8) + (parts.Length == 2 ? parts[1] : "").PadRight(3);
 	}
 }

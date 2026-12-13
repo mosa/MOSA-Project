@@ -17,6 +17,6 @@ public sealed class StoreParamManagedPointer : BaseIRTransform
 
 	public override void Transform(Context context, Transform transform)
 	{
-		context.SetInstruction(X64.MovStore32, null, transform.StackFrame, context.Operand1, context.Operand2);
+		context.SetInstruction(X64.MovStore64, null, transform.StackFrame, context.Operand1, context.Operand2);
 	}
 }

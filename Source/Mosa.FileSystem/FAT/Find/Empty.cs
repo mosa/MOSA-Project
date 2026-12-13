@@ -25,7 +25,7 @@ internal class Empty : FatFileSystem.ICompare
 		if (first == FileNameAttribute.LastEntry)
 			return true;
 
-		if ((first == FileNameAttribute.Deleted) | (first == FileNameAttribute.Dot))
+		if (first == FileNameAttribute.Deleted)
 			return true;
 
 		return false;

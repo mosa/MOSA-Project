@@ -19,6 +19,6 @@ public sealed class StoreManagedPointer : BaseIRTransform
 	{
 		transform.OrderLoadStoreOperands(context);
 
-		context.SetInstruction(X64.MovStore32, null, context.Operand1, context.Operand2, context.Operand3);
+		context.SetInstruction(X64.MovStore64, null, context.Operand1, context.Operand2, context.Operand3);
 	}
 }

@@ -1,4 +1,4 @@
-﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Diagnostics;
 using Mosa.Compiler.Common;
@@ -45,7 +45,7 @@ public sealed class MosaLinker
 
 		LinkerFormatType = MosaSettings.LinkerFormat == "elf64" ? LinkerFormatType.Elf64 : LinkerFormatType.Elf32;
 
-		ElfLinker = new ElfLinker(this, LinkerFormatType, compiler.Architecture.ElfMachineType);
+		ElfLinker = new ElfLinker(this, LinkerFormatType, compiler.Architecture.GetElfMachineType(LinkerFormatType));
 
 		AddSection(new LinkerSection(SectionKind.Text));
 		AddSection(new LinkerSection(SectionKind.Data));
@@ -297,10 +297,12 @@ public sealed class MosaLinker
 			if (symbol.Size == 0)
 				continue;
 
+			var alignedAddress = Alignment.AlignUp(VirtualAddress + position, symbol.Alignment);
+			position = checked((uint)(alignedAddress - VirtualAddress));
 			symbol.SectionOffset = position;
 			symbol.VirtualAddress = VirtualAddress + position;
 
-			position += symbol.Size;
+			position = checked(position + symbol.Size);
 		}
 
 		return position;

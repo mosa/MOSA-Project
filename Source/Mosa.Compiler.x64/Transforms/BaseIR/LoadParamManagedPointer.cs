@@ -17,6 +17,6 @@ public sealed class LoadParamManagedPointer : BaseIRTransform
 
 	public override void Transform(Context context, Transform transform)
 	{
-		context.SetInstruction(X64.MovLoad32, context.Result, transform.StackFrame, context.Operand1);
+		context.SetInstruction(X64.MovLoad64, context.Result, transform.StackFrame, context.Operand1);
 	}
 }

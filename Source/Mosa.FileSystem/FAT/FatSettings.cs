@@ -40,7 +40,7 @@ public class FatSettings : GenericFileSystemSettings
 	/// <summary>
 	/// Hidden Sectors
 	/// </summary>
-	public ushort HiddenSectors { get; set; }
+	public uint HiddenSectors { get; set; }
 
 	/// <summary>
 	/// Initializes a new instance of the <see cref="FatSettings"/> class.
