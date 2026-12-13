@@ -1,0 +1,199 @@
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
+
+using Mosa.Kernel.BareMetal.x86;
+using Mosa.Runtime;
+using Mosa.Runtime.x86;
+using Xunit;
+
+namespace Mosa.Runtime.x86
+{
+	internal static class Native
+	{
+		internal static bool HasApic = true;
+		internal static uint CpuIdEAX(uint eax, uint ecx) => 0;
+		internal static uint CpuIdEDX(uint eax, uint ecx) => HasApic ? 1u << 9 : 0;
+		internal static void Pause() { }
+	}
+
+	internal static class MSR
+	{
+		internal static bool Available = true;
+		internal static ulong Base;
+		internal static bool HasMSR() => Available;
+		internal static ulong GetMSR(uint address) => Base;
+	}
+}
+
+namespace Mosa.Kernel.BareMetal.x86
+{
+	internal static class PageTable
+	{
+		internal static bool Valid;
+		internal static Pointer Mapping;
+		internal static bool TryGetVerifiedLocalApicMapping(out Pointer mapping)
+		{
+			mapping = Valid ? Mapping : Pointer.Zero;
+			return Valid;
+		}
+	}
+
+	internal static class ProcessorTopology
+	{
+		internal static bool TrampolinePageOwnershipVerified;
+		internal static bool TrampolinePageMappingVerified;
+		internal static Pointer TrampolinePage;
+		internal static uint BootstrapApicId;
+		internal static int Count => 4;
+		internal static bool IsEnabled(int index) => index != 2;
+		internal static bool IsX2Apic(int index) => index == 3;
+		internal static uint GetApicId(int index) => (uint)index;
+	}
+}
+
+namespace Mosa.Kernel.BareMetal
+{
+	internal readonly struct Hex
+	{
+		internal Hex(uint value) { }
+	}
+
+	internal static class Debug
+	{
+		internal static void WriteLine(string message) { }
+		internal static void WriteLine(string message, Hex value) { }
+		internal static void Fatal() => throw new InvalidOperationException("Fatal kernel error");
+	}
+}
+
+namespace Mosa.Compiler.Framework.xUnit
+{
+	public class LocalApicAttachmentTests
+	{
+		private const uint ApicBase = 0x10000;
+		private const uint InitAssert = LocalAPIC.IPI_DELIVERY_MODE_INIT | LocalAPIC.IPI_LEVEL_ASSERT | LocalAPIC.IPI_TRIGGER_LEVEL;
+		private static Pointer Apic => new(ApicBase);
+
+		private static void SetUp()
+		{
+			Pointer.Memory = new byte[0x12000];
+			Pointer.SimulatePendingIpiOnWrite = false;
+			PageTable.Mapping = Apic;
+			PageTable.Valid = true;
+			Native.HasApic = true;
+			MSR.Available = true;
+			MSR.Base = ApicBase | LocalAPIC.IA32_APIC_BASE_MSR_ENABLE | (1u << 8);
+			ProcessorTopology.BootstrapApicId = 0;
+			ProcessorTopology.TrampolinePage = new Pointer(0x9000);
+			ProcessorTopology.TrampolinePageMappingVerified = true;
+			ProcessorTopology.TrampolinePageOwnershipVerified = true;
+			Apic.Store32(0xF0, 0x1FF);
+			Apic.Store32(LocalAPIC.LVT_LINT0, LocalAPIC.LVT_MASK);
+			Apic.Store32(LocalAPIC.LVT_LINT1, LocalAPIC.LVT_MASK);
+			LocalAPIC.Setup(Apic);
+			Assert.True(LocalAPIC.IsInitialized);
+		}
+
+		[Fact]
+		public void ValidInitAndStartupWriteExpectedRegisters()
+		{
+			SetUp();
+			Assert.True(LocalAPIC.TrySendIpi(1, InitAssert));
+			Assert.Equal(1u << 24, Apic.Load32(LocalAPIC.ICR_HIGH));
+			Assert.Equal(InitAssert, Apic.Load32(LocalAPIC.ICR_LOW));
+			Assert.True(LocalAPIC.TrySendIpi(1, LocalAPIC.IPI_DELIVERY_MODE_STARTUP | 9));
+			Assert.Equal(LocalAPIC.IPI_DELIVERY_MODE_STARTUP | 9u, Apic.Load32(LocalAPIC.ICR_LOW));
+		}
+
+		[Theory]
+		[InlineData(0, 0)]
+		[InlineData(2, 0)]
+		[InlineData(3, 0)]
+		[InlineData(4, 0)]
+		[InlineData(1, 1)]
+		[InlineData(1, 2)]
+		public void InvalidDestinationOrCommandDoesNotWriteRegisters(byte id, int commandCase)
+		{
+			SetUp();
+			var command = commandCase == 1 ? 0u : commandCase == 2 ? LocalAPIC.IPI_DELIVERY_MODE_STARTUP | 8u : InitAssert;
+			Assert.False(LocalAPIC.TrySendIpi(id, command));
+			Assert.True(LocalAPIC.IsInitialized);
+			Assert.Equal(0u, Apic.Load32(LocalAPIC.ICR_LOW));
+			Assert.Equal(0u, Apic.Load32(LocalAPIC.ICR_HIGH));
+		}
+
+		[Theory]
+		[InlineData(0)]
+		[InlineData(1)]
+		[InlineData(2)]
+		[InlineData(3)]
+		[InlineData(4)]
+		[InlineData(5)]
+		[InlineData(6)]
+		[InlineData(7)]
+		[InlineData(8)]
+		[InlineData(9)]
+		public void ChangedAttachmentIsInvalidatedBeforeIpi(int change)
+		{
+			SetUp();
+			switch (change)
+			{
+				case 0: PageTable.Valid = false; break;
+				case 1: PageTable.Mapping = new Pointer(0x11000); break;
+				case 2: Native.HasApic = false; break;
+				case 3: MSR.Available = false; break;
+				case 4: MSR.Base |= LocalAPIC.IA32_APIC_BASE_MSR_X2APIC; break;
+				case 5: MSR.Base ^= 0x1000; break;
+				case 6: Apic.Store32(0x20, 1u << 24); break;
+				case 7: Apic.Store32(0xF0, 0xFF); break;
+				case 8: Apic.Store32(LocalAPIC.LVT_LINT0, 0); break;
+				case 9: Apic.Store32(LocalAPIC.LVT_LINT1, 0); break;
+			}
+			Assert.False(LocalAPIC.TrySendIpi(1, InitAssert));
+			Assert.False(LocalAPIC.IsInitialized);
+			Assert.True(LocalAPIC.Pointer.IsNull);
+			Assert.Equal(0u, Apic.Load32(LocalAPIC.ICR_LOW));
+			Assert.Equal(0u, Apic.Load32(LocalAPIC.ICR_HIGH));
+		}
+
+		[Fact]
+		public void UnverifiedOwnershipBlocksIpiWithoutInvalidatingAttachment()
+		{
+			SetUp();
+			ProcessorTopology.TrampolinePageOwnershipVerified = false;
+			Assert.False(LocalAPIC.TrySendIpi(1, InitAssert));
+			Assert.True(LocalAPIC.IsInitialized);
+			Assert.Equal(0u, Apic.Load32(LocalAPIC.ICR_LOW));
+			Assert.Equal(0u, Apic.Load32(LocalAPIC.ICR_HIGH));
+		}
+
+		[Fact]
+		public void StartupIpiRequiresVerifiedTrampolineMapping()
+		{
+			SetUp();
+			ProcessorTopology.TrampolinePageMappingVerified = false;
+			Assert.False(LocalAPIC.TrySendIpi(1, LocalAPIC.IPI_DELIVERY_MODE_STARTUP | 9));
+			Assert.Equal(0u, Apic.Load32(LocalAPIC.ICR_LOW));
+			Assert.Equal(0u, Apic.Load32(LocalAPIC.ICR_HIGH));
+		}
+
+		[Fact]
+		public void PendingDeliveryTimesOutWithoutNewCommand()
+		{
+			SetUp();
+			Apic.Store32(LocalAPIC.ICR_LOW, LocalAPIC.ICR_DELIVERY_PENDING);
+			Assert.False(LocalAPIC.TrySendIpi(1, InitAssert));
+			Assert.Equal(LocalAPIC.ICR_DELIVERY_PENDING, Apic.Load32(LocalAPIC.ICR_LOW));
+			Assert.Equal(0u, Apic.Load32(LocalAPIC.ICR_HIGH));
+		}
+
+		[Fact]
+		public void DeliveryTimeoutAfterWriteReportsFailure()
+		{
+			SetUp();
+			Pointer.SimulatePendingIpiOnWrite = true;
+			Assert.False(LocalAPIC.TrySendIpi(1, InitAssert));
+			Assert.Equal(1u << 24, Apic.Load32(LocalAPIC.ICR_HIGH));
+			Assert.Equal(InitAssert | LocalAPIC.ICR_DELIVERY_PENDING, Apic.Load32(LocalAPIC.ICR_LOW));
+		}
+	}
+}

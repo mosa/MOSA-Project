@@ -95,6 +95,12 @@ public static class LocalAPIC
 		if (!IsInitialized)
 			return false;
 
+		if (!ProcessorTopology.TrampolinePageOwnershipVerified)
+		{
+			Debug.WriteLine("x86.LocalAPIC: refusing startup IPI; trampoline page ownership is not verified");
+			return false;
+		}
+
 		if (!IsAttachmentValid())
 		{
 			Debug.WriteLine("x86.LocalAPIC: attachment changed; refusing IPI");

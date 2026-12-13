@@ -34,4 +34,10 @@
 		<ProjectReference Include="..\Mosa.Utility.UnitTests\Mosa.Utility.UnitTests.csproj" />
 	</ItemGroup>
 
+	<ItemGroup>
+		<Compile Include="..\Mosa.Kernel.BareMetal.x86\TrampolinePageSelector.cs" Link="TrampolinePageSelector.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.x86\LocalAPIC.cs" Link="LocalAPIC.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\MultibootSpecification\MultibootV2.cs" Link="MultibootV2.cs" />
+	</ItemGroup>
+
 </Project>

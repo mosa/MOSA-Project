@@ -37,7 +37,13 @@ internal static class ApStartup
 
 		if (!BootSettings.EnableExperimentalSecondaryProcessorStartup)
 		{
-			Debug.WriteLine("x86.AP: startup disabled; use experimental-secondary-processor-start=1 to opt in");
+			Debug.WriteLine("x86.AP: startup disabled; use secondary-processors=1 to opt in");
+			return;
+		}
+
+		if (!ProcessorTopology.TrampolinePageOwnershipVerified)
+		{
+			Debug.WriteLine("x86.AP: startup unavailable; trampoline page ownership is not verified");
 			return;
 		}
 
@@ -73,6 +79,8 @@ internal static class ApStartup
 
 			attemptedCount++;
 			StartOneAp((byte)apicId, vector, cr3, apicMapping);
+			// Even a parked or late AP may still execute from the shared trampoline.
+			break;
 		}
 
 		Debug.WriteLine("x86.AP: attempted: ", (ulong)attemptedCount);

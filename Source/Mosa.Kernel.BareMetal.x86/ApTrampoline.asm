@@ -37,8 +37,15 @@ protected_entry:
 	jne ap_failed
 
 	mov eax, [esi + 12]
+	test eax, eax
+	jz ap_failed
 	test eax, 0xFFF
 	jnz ap_failed
+	mov edx, [esi + 16]
+	test edx, edx
+	jz ap_failed
+	cmp dword [esi + 20], edx
+	jbe ap_failed
 	mov cr3, eax
 
 	mov eax, cr0
@@ -56,8 +63,6 @@ protected_entry:
 
 	mov dword [esi + 24], 3
 	mov esp, [esi + 20]
-	cmp esp, [esi + 16]
-	jbe ap_failed
 	mov eax, [esi + 28]
 	mov eax, [eax + 0x20]
 	shr eax, 24
