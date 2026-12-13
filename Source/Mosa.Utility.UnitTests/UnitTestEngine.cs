@@ -192,36 +192,22 @@ public class UnitTestEngine : IDisposable
 				if (Aborted)
 					return;
 
-				var count = Constant.MaxSendBatch;
-
-				count = Math.Min(count, Queue.Count);
+				var count = Math.Min(Constant.MaxSendBatch, Queue.Count);
 				count = Math.Min(count, Constant.MaxSentQueue - Active.Count);
 
 				if (count < Constant.MinSendBatch && SendOneCount == 0 && Queue.Count > Constant.MinSendBatch)
-				{
 					count = 0;
-				}
 
-				if (MosaSettings.Platform == "x64")
-				{
-					count = Queue.Count != 0 && Active.Count == 0 ? 1 : 0;
-				}
-				else if (count > 0 && SendOneCount > 0)
-				{
+				if (count > 0 && SendOneCount > 0)
 					count = Active.Count == 0 ? 1 : 0;
-				}
 
 				Send(count);
 
 				if (count == 1 && SendOneCount > 0)
 					SendOneCount--;
-
-				if (MosaSettings.Platform == "x64")
-					Monitor.Wait(Queue, 100);
 			}
 
-			if (MosaSettings.Platform != "x64")
-				Thread.Sleep(100);
+			Thread.Sleep(100);
 		}
 	}
 
@@ -661,23 +647,26 @@ public class UnitTestEngine : IDisposable
 		return;
 	}
 
-	private void MessageCallBack(int id, ulong data)
+	private void MessageCallBack(Stream source, int id, ulong data)
 	{
 		if (id == 0)
 		{
-			Ready = true;
+			if (source == DebugServerEngine.Stream)
+				Ready = true;
 			return;
 		}
 
 		lock (Queue)
 		{
+			if (source != DebugServerEngine.Stream)
+				return;
+
 			WatchDog.Restart();
 
 			var unittest = Active[id];
 			unittest.SerializedResult = data;
 
 			Active.Remove(id);
-			Monitor.PulseAll(Queue);
 
 			CompletedUnitTestCount++;
 

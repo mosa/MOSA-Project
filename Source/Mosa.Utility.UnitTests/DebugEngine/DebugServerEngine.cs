@@ -4,20 +4,27 @@ using System.IO.Pipes;
 
 namespace Mosa.Utility.UnitTests.DebugEngine;
 
-public delegate void CallBack(int id, ulong value);
+public delegate void CallBack(Stream source, int id, ulong value);
 
 public sealed class DebugServerEngine
 {
 	private Stream stream;
+	private readonly object transportLock = new();
 
 	private readonly List<byte> SendBuffer = new(2048);
 
-	private readonly byte[] ReceivedData = new byte[2000];
+	private sealed class ReceiveState(Stream source, bool synchronized)
+	{
+		public readonly Stream Source = source;
+		public readonly byte[] Data = new byte[2000];
+		public readonly byte[] Frame = new byte[12];
+		public int Length;
+		public bool Synchronized = synchronized;
+	}
 
-	private readonly byte[] Received = new byte[12];
-	private int ReceivedLen = 0;
 	private readonly bool synchronizeStartup;
-	private bool synchronized;
+	private readonly Queue<(byte[] Data, int LastId)> pendingBatches = new();
+	private int activeBatchLastId;
 	private static readonly byte[] ReadyMarker = [0, 0, 0, 0, 0x4D, 0x4F, 0x55, 0x4E, 0x49, 0x54, 0x36, 0x34];
 
 	private CallBack Dispatch;
@@ -27,13 +34,17 @@ public sealed class DebugServerEngine
 		get => stream;
 		set
 		{
-			stream = value;
-			ReceivedLen = 0;
-			synchronized = !synchronizeStartup;
-
-			if (IsConnected)
+			lock (transportLock)
 			{
-				stream.BeginRead(ReceivedData, 0, ReceivedData.Length, ReadAsyncCallback, null);
+				stream = value;
+				pendingBatches.Clear();
+				activeBatchLastId = 0;
+
+				if (IsConnected)
+				{
+					var state = new ReceiveState(stream, !synchronizeStartup);
+					stream.BeginRead(state.Data, 0, state.Data.Length, ReadAsyncCallback, state);
+				}
 			}
 		}
 	}
@@ -41,12 +52,11 @@ public sealed class DebugServerEngine
 	public DebugServerEngine(bool synchronizeStartup = false)
 	{
 		this.synchronizeStartup = synchronizeStartup;
-		synchronized = !synchronizeStartup;
 	}
 
 	public void SendReadyRequest()
 	{
-		lock (this)
+		lock (transportLock)
 		{
 			if (IsConnected)
 				stream.Write(new byte[5]);
@@ -55,16 +65,13 @@ public sealed class DebugServerEngine
 
 	public void Disconnect()
 	{
-		if (stream != null)
+		lock (transportLock)
 		{
-			try
-			{
-				stream.Close();
-			}
-			finally
-			{
-				stream = null;
-			}
+			var oldStream = stream;
+			stream = null;
+			pendingBatches.Clear();
+			activeBatchLastId = 0;
+			oldStream?.Close();
 		}
 	}
 
@@ -78,12 +85,19 @@ public sealed class DebugServerEngine
 		if (unittests.Count == 0)
 			return;
 
-		lock (this)
+		lock (transportLock)
 		{
 			if (!IsConnected)
 				return;
 
 			SendBuffer.Clear();
+
+			if (synchronizeStartup)
+			{
+				Send(0);
+				Send((byte)4);
+				Send(unittests.Count);
+			}
 
 			foreach (var unittest in unittests)
 			{
@@ -96,8 +110,27 @@ public sealed class DebugServerEngine
 				}
 			}
 
-			stream.Write(SendBuffer.ToArray());
+			if (synchronizeStartup)
+			{
+				pendingBatches.Enqueue((SendBuffer.ToArray(), unittests[^1].UnitTestID));
+				SendNextBatch();
+			}
+			else
+			{
+				stream.Write(SendBuffer.ToArray());
+			}
 		}
+	}
+
+	private void SendNextBatch()
+	{
+		// The x64 guest cannot receive while executing; the final response releases the next batch.
+		if (activeBatchLastId != 0 || pendingBatches.Count == 0 || !IsConnected)
+			return;
+
+		var batch = pendingBatches.Dequeue();
+		activeBatchLastId = batch.LastId;
+		stream.Write(batch.Data);
 	}
 
 	private void Send(byte b)
@@ -130,69 +163,93 @@ public sealed class DebugServerEngine
 		}
 	}
 
-	private void Push(byte b)
+	private void Push(ReceiveState state, byte b)
 	{
-		if (!synchronized && ReceivedLen == Received.Length)
+		if (!state.Synchronized && state.Length == state.Frame.Length)
 		{
-			Array.Copy(Received, 1, Received, 0, Received.Length - 1);
-			ReceivedLen--;
+			Array.Copy(state.Frame, 1, state.Frame, 0, state.Frame.Length - 1);
+			state.Length--;
 		}
 
-		Received[ReceivedLen++] = b;
+		state.Frame[state.Length++] = b;
 
-		if (ReceivedLen == 12)
+		if (state.Length == 12)
 		{
-			if (!synchronized)
+			if (!state.Synchronized)
 			{
-				if (!Received.AsSpan().SequenceEqual(ReadyMarker))
+				if (!state.Frame.AsSpan().SequenceEqual(ReadyMarker))
 					return;
-				synchronized = true;
-				SendReadyRequest();
+				state.Synchronized = true;
+				lock (transportLock)
+				{
+					if (state.Source != stream)
+						return;
+					SendReadyRequest();
+				}
 			}
 
-			var id = (Received[3] << 24) | (Received[2] << 16) | (Received[1] << 8) | Received[0];
+			var id = (state.Frame[3] << 24) | (state.Frame[2] << 16) | (state.Frame[1] << 8) | state.Frame[0];
 			var data = 0ul;
 
 			for (var i = 7; i >= 0; i--)
+				data = (data << 8) | state.Frame[i + 4];
+
+			state.Length = 0;
+
+			Dispatch.Invoke(state.Source, id, data);
+
+			if (synchronizeStartup && id != 0)
 			{
-				data = (data << 8) | Received[i + 4];
+				lock (transportLock)
+				{
+					if (state.Source == stream && id == activeBatchLastId)
+					{
+						activeBatchLastId = 0;
+						SendNextBatch();
+					}
+				}
 			}
-
-			ReceivedLen = 0;
-
-			Dispatch.Invoke(id, data);
 		}
 	}
 
 	private void ReadAsyncCallback(IAsyncResult ar)
 	{
+		var state = (ReceiveState)ar.AsyncState;
+		var readStream = state.Source;
 		try
 		{
-			if (stream == null)
+			var bytes = readStream.EndRead(ar);
+			if (readStream != stream)
 				return;
-
-			var bytes = stream.EndRead(ar);
 
 			if (bytes == 0)
 			{
-				stream = null;
+				ClearConnection(readStream);
 				return;
 			}
 
-			for (var i = 0; i < bytes; i++)
-			{
-				Push(ReceivedData[i]);
-			}
+			for (var i = 0; i < bytes && readStream == stream; i++)
+				Push(state, state.Data[i]);
 
-			stream.BeginRead(ReceivedData, 0, ReceivedData.Length, ReadAsyncCallback, null);
+			if (readStream == stream)
+				readStream.BeginRead(state.Data, 0, state.Data.Length, ReadAsyncCallback, state);
 		}
 		catch (IOException)
 		{
-			stream = null;
+			ClearConnection(readStream);
 		}
 		catch
 		{
 			// nothing for now
+		}
+	}
+
+	private void ClearConnection(Stream source)
+	{
+		lock (transportLock)
+		{
+			if (source == stream)
+				stream = null;
 		}
 	}
 }

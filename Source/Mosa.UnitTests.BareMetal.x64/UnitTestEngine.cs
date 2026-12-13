@@ -10,13 +10,15 @@ public static class UnitTestEngine
 {
 	private const ushort ComPort = 0x3F8;
 	private const int PayloadBufferSize = 256;
+	private const int BatchCapacity = 1000;
+	private const int BatchRecordSize = PayloadBufferSize + 8;
 	private const int StackAllocationSize = 512;
 	private const int PayloadHeaderSize = 16;
 	private const int MaxParameterWords = (byte.MaxValue - PayloadHeaderSize) / 4;
 	private const int MaxParameterSlots = MaxParameterWords / 2;
 
-	private static ulong stackBase;
-	private static ulong payloadBuffer;
+	private static byte[] batchBuffer;
+	private static int payloadOffset;
 	private static uint messageID;
 	private static int bytesReceived;
 	private static int expectedFrameLength;
@@ -33,10 +35,13 @@ public static class UnitTestEngine
 	[DoesNotReturn]
 	private static void PollLoop()
 	{
-		stackBase = Native.AllocateStackSpace(StackAllocationSize);
-		payloadBuffer = stackBase + PayloadBufferSize;
+		var stackBase = Native.AllocateStackSpace(StackAllocationSize);
+		batchBuffer = new byte[BatchCapacity * BatchRecordSize];
+		payloadOffset = 8;
 		var acknowledged = false;
 		var idlePolls = 0;
+		var batchCount = 0;
+		var receivedCount = 0;
 
 		while (true)
 		{
@@ -54,59 +59,80 @@ public static class UnitTestEngine
 			if (!ReceiveByte(Native.In8(ComPort)))
 				continue;
 
-			if (messageID == 0 && payloadLength == 0)
+			if (messageID == 0 && payloadLength == 0 && !acknowledged)
 			{
 				acknowledged = true;
 			}
-			else if (payloadLength < PayloadHeaderSize)
+			else if (messageID == 0 && payloadLength == 4 && batchCount == 0 && acknowledged)
 			{
-				HaltInvalidMessage();
+				batchCount = (int)Read32(payloadOffset);
+				if (batchCount <= 0 || batchCount > BatchCapacity)
+					HaltInvalidMessage();
+			}
+			else if (messageID != 0 && batchCount != 0 && payloadLength >= PayloadHeaderSize)
+			{
+				var record = receivedCount * BatchRecordSize;
+				Write32(record, messageID);
+				Write32(record + 4, (uint)payloadLength);
+				receivedCount++;
+
+				if (receivedCount == batchCount)
+				{
+					for (var batchIndex = 0; batchIndex < batchCount; batchIndex++)
+					{
+						var item = batchIndex * BatchRecordSize;
+						var id = Read32(item);
+						var length = Read32(item + 4);
+						var payload = item + 8;
+						var methodAddress = Read32(payload) | ((ulong)Read32(payload + 4) << 32);
+						var resultType = Read32(payload + 8);
+						var parameterWords = Read32(payload + 12);
+						var availableParameterWords = (length - PayloadHeaderSize) / 4;
+
+						if (methodAddress == 0 || (length - PayloadHeaderSize) % 4 != 0 || parameterWords > MaxParameterWords
+							|| (parameterWords & 1) != 0 || parameterWords != availableParameterWords || parameterWords / 2 > MaxParameterSlots)
+							HaltInvalidMessage();
+
+						for (var index = 0u; index < parameterWords; index += 2)
+						{
+							var slot = index / 2;
+							var low = Read32(payload + PayloadHeaderSize + (int)index * 4);
+							var high = Read32(payload + PayloadHeaderSize + ((int)index + 1) * 4);
+							Native.Set32(stackBase + slot * 8, low);
+							Native.Set32(stackBase + slot * 8 + 4, high);
+						}
+
+						ulong result;
+						switch (resultType)
+						{
+							case 0:
+								Native.FrameCall(methodAddress);
+								result = 0;
+								break;
+							case 1:
+							case 2:
+								result = Native.FrameCallRetU8(methodAddress);
+								break;
+							case 3:
+								result = Native.FrameCallRetR8(methodAddress);
+								break;
+							default:
+								HaltInvalidMessage();
+								continue;
+						}
+
+						SendResponse(id, result);
+					}
+
+					batchCount = 0;
+					receivedCount = 0;
+				}
+
+				payloadOffset = receivedCount * BatchRecordSize + 8;
 			}
 			else
 			{
-				var methodAddress = Read64(payloadBuffer);
-				var resultType = Native.Get32(payloadBuffer + 8);
-				var parameterWords = Native.Get32(payloadBuffer + 12);
-				var availableParameterWords = (uint)(payloadLength - PayloadHeaderSize) / 4;
-
-				if (methodAddress == 0 || parameterWords > MaxParameterWords || (parameterWords & 1) != 0
-					|| parameterWords != availableParameterWords || parameterWords / 2 > MaxParameterSlots)
-				{
-					HaltInvalidMessage();
-				}
-				else
-				{
-					for (var index = 0u; index < parameterWords; index += 2)
-					{
-						var slot = index / 2;
-						var low = Native.Get32(payloadBuffer + PayloadHeaderSize + index * 4);
-						var high = Native.Get32(payloadBuffer + PayloadHeaderSize + (index + 1) * 4);
-						Native.Set32(stackBase + slot * 8, low);
-						Native.Set32(stackBase + slot * 8 + 4, high);
-					}
-
-					ulong result;
-
-					switch (resultType)
-					{
-						case 0:
-							Native.FrameCall(methodAddress);
-							result = 0;
-							break;
-						case 1:
-						case 2:
-							result = Native.FrameCallRetU8(methodAddress);
-							break;
-						case 3:
-							result = Native.FrameCallRetR8(methodAddress);
-							break;
-						default:
-							HaltInvalidMessage();
-							continue;
-					}
-
-					SendResponse(messageID, result);
-				}
+				HaltInvalidMessage();
 			}
 
 			ResetMessage();
@@ -144,7 +170,7 @@ public static class UnitTestEngine
 		}
 		else
 		{
-			Native.Set8(payloadBuffer + (uint)(bytesReceived - 5), value);
+			batchBuffer[payloadOffset + bytesReceived - 5] = value;
 		}
 
 		bytesReceived++;
@@ -159,9 +185,18 @@ public static class UnitTestEngine
 		payloadLength = 0;
 	}
 
-	private static ulong Read64(ulong address)
+	private static uint Read32(int offset)
 	{
-		return Native.Get32(address) | ((ulong)Native.Get32(address + 4) << 32);
+		return (uint)(batchBuffer[offset] | (batchBuffer[offset + 1] << 8)
+			| (batchBuffer[offset + 2] << 16) | (batchBuffer[offset + 3] << 24));
+	}
+
+	private static void Write32(int offset, uint value)
+	{
+		batchBuffer[offset] = (byte)value;
+		batchBuffer[offset + 1] = (byte)(value >> 8);
+		batchBuffer[offset + 2] = (byte)(value >> 16);
+		batchBuffer[offset + 3] = (byte)(value >> 24);
 	}
 
 	private static void SendResponse(uint id, ulong result)
