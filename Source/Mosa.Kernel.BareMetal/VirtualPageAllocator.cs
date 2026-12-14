@@ -34,12 +34,18 @@ public static class VirtualPageAllocator
 
 	public static Pointer ReservePages(uint count = 1)
 	{
+		if (count == 0)
+			Debug.Fatal();
+
+		if (Platform.GetPlatformArchitecture() == Mosa.DeviceSystem.Misc.PlatformArchitecture.ARM32)
+			return PageFrameAllocator.Allocate(count);
+
 		const ulong X86AddressLimit = 0xF0000000;
 		const ulong X64AddressLimit = 0x0000800000000000;
 		var addressLimit = Pointer.Size == 4 ? X86AddressLimit : X64AddressLimit;
 		var maximumPage = addressLimit / Page.Size;
 
-		if (count == 0 || NextAvailablePage > maximumPage || count > maximumPage - NextAvailablePage)
+		if (NextAvailablePage > maximumPage || count > maximumPage - NextAvailablePage)
 			Debug.Fatal();
 
 		var available = new Pointer(NextAvailablePage * Page.Size);

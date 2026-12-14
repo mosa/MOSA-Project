@@ -102,6 +102,8 @@ public sealed class Architecture : BaseArchitecture
 	/// </summary>
 	public override PhysicalRegister ReturnFloatingPointRegister => CPURegister.d0;
 
+	public override PhysicalRegister FloatingPointScratchRegister => CPURegister.d7;
+
 	/// <summary>
 	/// Retrieves the exception register of the architecture.
 	/// </summary>
@@ -269,7 +271,29 @@ public sealed class Architecture : BaseArchitecture
 	/// <param name="source">The source.</param>
 	public override void InsertExchangeInstruction(Context context, Operand destination, Operand source)
 	{
-		// TODO
+		if (!destination.IsPhysicalRegister || !source.IsPhysicalRegister)
+			throw new CompilerException("Cannot exchange non-physical registers.");
+
+		if (destination.Register == source.Register)
+			return;
+
+		if (destination.IsFloatingPointRegister != source.IsFloatingPointRegister)
+			throw new CompilerException("Cannot exchange registers from different register classes.");
+
+		if (!destination.IsFloatingPointRegister)
+		{
+			context.AppendInstruction(ARM32.Eor, destination, destination, source);
+			context.AppendInstruction(ARM32.Eor, source, source, destination);
+			context.AppendInstruction(ARM32.Eor, destination, destination, source);
+			return;
+		}
+
+		var physicalRegisters = new PhysicalRegisters(true);
+		var destinationScratch = physicalRegisters.Allocate(destination, FloatingPointScratchRegister);
+		var sourceScratch = physicalRegisters.Allocate(source, FloatingPointScratchRegister);
+		context.AppendInstruction(ARM32.VMov, destinationScratch, destination);
+		context.AppendInstruction(ARM32.VMov, destination, source);
+		context.AppendInstruction(ARM32.VMov, source, sourceScratch);
 	}
 
 	/// <summary>

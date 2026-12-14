@@ -10,7 +10,7 @@ public static class BootMemoryMap
 
 	private static BootMemoryList List;
 
-	private static Pointer AvailableMemory;
+	private static Pointer PhysicalMemoryEnd;
 
 	#endregion Private Members
 
@@ -55,9 +55,9 @@ public static class BootMemoryMap
 		return List.GetBootMemoryMapEntry(index);
 	}
 
-	public static Pointer GetAvailableMemory()
+	public static Pointer GetPhysicalMemoryEnd()
 	{
-		return AvailableMemory;
+		return PhysicalMemoryEnd;
 	}
 
 	#endregion Public API
@@ -71,9 +71,9 @@ public static class BootMemoryMap
 		if (!Multiboot.IsAvailable || Multiboot.V2.MemoryMapEntrySize == 0)
 			return;
 
-		AvailableMemory = new Pointer(Multiboot.V2.MemoryUpper * 1024);
+		PhysicalMemoryEnd = new Pointer((long)((ulong)Multiboot.V2.MemoryUpper * 1024 + 0x100000));
 
-		Debug.WriteLine(" > Available Memory: ", AvailableMemory.ToInt64());
+		Debug.WriteLine(" > Available Memory: ", PhysicalMemoryEnd.ToInt64());
 
 		var entry = Multiboot.V2.MemoryMapStart;
 		for (var i = 0; i < Multiboot.V2.MemoryMapEntries; i++)
@@ -85,6 +85,13 @@ public static class BootMemoryMap
 
 	private static void ImportPlatformMemoryMap()
 	{
+		var availableMemoryRange = Platform.GetAvailableMemoryRange();
+		if (PhysicalMemoryEnd.IsNull && availableMemoryRange.Size != 0)
+		{
+			PhysicalMemoryEnd = availableMemoryRange.Address + availableMemoryRange.Size;
+			SetMemoryMap(availableMemoryRange, BootMemoryType.Available);
+		}
+
 		SetMemoryMap(Platform.GetBootReservedRegion(), BootMemoryType.Kernel);
 		SetMemoryMap(Platform.GetInitialGCMemoryPool(), BootMemoryType.Kernel);
 	}

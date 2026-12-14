@@ -21,19 +21,35 @@ public static class BootPageAllocator
 		Debug.WriteLine("BootPageAllocator:Setup()");
 
 		var region = Platform.GetBootReservedRegion();
-		var start = region.Address.ToUInt64();
-
-		if (start % Page.Size != 0 || region.Size == 0 || region.Size % Page.Size != 0 || region.Size / Page.Size > uint.MaxValue)
-			Debug.Fatal();
-
 		var architecture = Platform.GetPlatformArchitecture();
+		var start = region.Address.ToUInt64();
+		var pageSize = Page.Size;
+		var pageSizeMask = (ulong)pageSize - 1;
+		var size = region.Size;
+
+		if (architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.ARM32)
+		{
+			var size32 = (uint)size;
+			if ((start & pageSizeMask) != 0 || size == 0 || size > uint.MaxValue || (size32 & (pageSize - 1)) != 0)
+				Debug.Fatal();
+
+			BootReserveSize = size32 >> (int)Page.Shift;
+		}
+		else
+		{
+			var pageCount = size >> (int)Page.Shift;
+			if ((start & pageSizeMask) != 0 || size == 0 || (size & pageSizeMask) != 0 || pageCount > uint.MaxValue)
+				Debug.Fatal();
+
+			BootReserveSize = (uint)pageCount;
+		}
+
 		var isX86Family = architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.X86 || architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.X64;
 		if ((isX86Family && !Multiboot.V2.IsAvailable) ||
 			(Multiboot.V2.IsAvailable && !Multiboot.V2.IsRangeAvailableToKernel(region.Address, region.Size)))
 			Debug.Fatal();
 
 		BootReserveStartPage = region.Address;
-		BootReserveSize = (uint)(region.Size / Page.Size);
 
 		UsedPages = 0;
 

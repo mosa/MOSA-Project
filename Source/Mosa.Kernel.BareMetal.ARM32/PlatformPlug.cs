@@ -10,6 +10,7 @@ public static class PlatformPlug
 {
 	private const uint BootReservedAddress = 0x02FF0000; // 16 pages immediately before the initial GC pool
 	private const uint BootReservedSize = 16 * 4096;
+	private const uint PhysicalMemorySize = 1024 * 1024 * 1024;
 	private const uint InitialGCMemoryPoolAddress = 0x03000000;  // @ 48MB
 	private const uint InitialGCMemoryPoolSize = 16 * 1024 * 1024;  // [Size=16MB]
 
@@ -30,11 +31,15 @@ public static class PlatformPlug
 	{ }
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetBootReservedRegion")]
-	public static AddressRange GetBootReservedRegion() => new AddressRange(new Pointer(BootReservedAddress), BootReservedSize);
+	public static AddressRange GetBootReservedRegion() => new AddressRange(BootReservedAddress, BootReservedSize);
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetAvailableMemoryRange")]
+	public static AddressRange GetAvailableMemoryRange() => new AddressRange(0u, PhysicalMemorySize);
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetInitialGCMemoryPool")]
-	public static AddressRange GetInitialGCMemoryPool() => new AddressRange(new Pointer(InitialGCMemoryPoolAddress), InitialGCMemoryPoolSize);
+	public static AddressRange GetInitialGCMemoryPool() => new AddressRange(InitialGCMemoryPoolAddress, InitialGCMemoryPoolSize);
 
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetPlatformArchitecture")]
 	public static PlatformArchitecture GetPlatformArchitecture() => PlatformArchitecture.ARM32;
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::ConsoleWrite")]
@@ -48,8 +53,8 @@ public static class PlatformPlug
 		//[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::Setup")]
 		//public static void Setup() => ARM32.PageTable.Setup();
 
-		//[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::GetPageShift")]
-		//public static uint GetPageShift() => 12;
+		[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::GetPageShift")]
+		public static uint GetPageShift() => 12;
 
 		//[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::Initialize")]
 		//public static void Initialize() => ARM32.PageTable.Initialize();

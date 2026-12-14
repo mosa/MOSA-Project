@@ -224,6 +224,7 @@ public sealed class MoveResolver
 					break;
 
 				case ResolvedMoveType.Exchange:
+					// TODO: Ensure exchange resolution uses only register exchanges; the current resolver doesn't account for stack-frame changes.
 					architecture.InsertExchangeInstruction(context, move.Destination, move.Source);
 					break;
 

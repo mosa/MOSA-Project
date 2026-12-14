@@ -79,6 +79,7 @@ public abstract class BaseRegisterAllocator
 		StackPointerRegister = Architecture.StackPointerRegister;
 		ProgramCounter = Architecture.ProgramCounter;
 		LinkRegister = Architecture.LinkRegister;
+		var floatingPointScratchRegister = Architecture.FloatingPointScratchRegister;
 
 		// Setup extended physical registers
 		foreach (var physicalRegister in Architecture.RegisterSet)
@@ -86,7 +87,8 @@ public abstract class BaseRegisterAllocator
 			var reserved = physicalRegister == StackFrameRegister
 				|| physicalRegister == StackPointerRegister
 				|| (LinkRegister != null && physicalRegister == LinkRegister)
-				|| (ProgramCounter != null && physicalRegister == ProgramCounter);
+				|| (ProgramCounter != null && physicalRegister == ProgramCounter)
+				|| (floatingPointScratchRegister != null && physicalRegister == floatingPointScratchRegister);
 
 			Registers.Add(new Register(physicalRegister, reserved));
 			Tracks.Add(new RegisterTrack(physicalRegister, reserved));

@@ -17,11 +17,21 @@ public sealed class Store64 : BaseIRTransform
 
 	public override void Transform(Context context, Transform transform)
 	{
-		transform.SplitOperand(context.Operand1, out var baseLow, out var baseHigh);
-		transform.SplitOperand(context.Operand2, out var lowOffset, out var highOffset);
+		transform.SplitOperand(context.Operand1, out var address, out _);
+		transform.SplitOperand(context.Operand2, out var offset, out _);
 		transform.SplitOperand(context.Operand3, out var valueLow, out var valueHigh);
 
-		TransformStore(transform, context, ARM32.Str32, baseLow, lowOffset, valueLow);
-		TransformStore(transform, context.InsertAfter(), ARM32.Str32, baseLow, highOffset, valueHigh);
+		address = MoveConstantToRegister(transform, context, address);
+		offset = MoveConstantToRegisterOrImmediate(transform, context, offset);
+		valueLow = MoveConstantToRegister(transform, context, valueLow);
+		valueHigh = MoveConstantToRegister(transform, context, valueHigh);
+
+		var lowAddress = transform.VirtualRegisters.Allocate32();
+		var highAddress = transform.VirtualRegisters.Allocate32();
+
+		context.SetInstruction(ARM32.Add, lowAddress, address, offset);
+		context.AppendInstruction(ARM32.Str32, null, lowAddress, Operand.Constant32_0, valueLow);
+		context.AppendInstruction(ARM32.Add, highAddress, lowAddress, Operand.Constant32_4);
+		context.AppendInstruction(ARM32.Str32, null, highAddress, Operand.Constant32_0, valueHigh);
 	}
 }
