@@ -9,9 +9,11 @@ public static class BootOptions
 	private static Pointer StaticOptions;
 	private static Pointer RuntimeOptions;
 
+	public static void SetupStaticOptions() => StaticOptions = Intrinsic.GetBootOptions();
+
 	public static void Setup()
 	{
-		StaticOptions = Intrinsic.GetBootOptions();
+		SetupStaticOptions();
 		RuntimeOptions = Multiboot.CommandLinePointer;
 		BootSettings.EnableExperimentalSecondaryProcessorStartup = IsValue("experimental-secondary-processor-start", "1");
 

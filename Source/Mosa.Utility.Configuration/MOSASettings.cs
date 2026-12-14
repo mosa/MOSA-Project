@@ -995,13 +995,14 @@ public partial class MosaSettings
 		if (InlineAggressiveMaximum < 0)
 			InlineAggressiveMaximum = 0;
 
+		if (string.Equals(Platform, "x64", StringComparison.OrdinalIgnoreCase) && EmulatorMemory < 256)
+			EmulatorMemory = 256;
+
 		VolumeLabel ??= OSName;
 	}
 
 	public void ResolveDefaults()
 	{
-		AdjustSettings();
-
 		if (EmulatorSerialPort == 0)
 			EmulatorSerialPort = (ushort)Random.Shared.Next(Constant.SerialPortMinimum, Constant.SerialPortMaximumExclusive);
 
@@ -1034,6 +1035,8 @@ public partial class MosaSettings
 		{
 			Platform = "x86";
 		}
+
+		AdjustSettings();
 	}
 
 	public void ResolveFileAndPathSettings()

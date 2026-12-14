@@ -13,6 +13,11 @@ The assembly type count, method lookup counts, and protected region count each
 occupy a native-pointer-sized slot. Their following pointer entries begin at the
 next native-pointer-sized offset, including on 64-bit targets.
 
+The object header's lock/status word is always 32 bits, immediately before the
+native-sized type-definition pointer. Monitor operations must access only that
+32-bit word while retaining the full native address; a 64-bit atomic operation
+on x64 would also access the adjacent type-definition pointer.
+
 .. csv-table::
    :header: "Internal String Object"
    :widths: 200
