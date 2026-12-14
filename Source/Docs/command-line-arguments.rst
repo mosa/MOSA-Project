@@ -11,6 +11,8 @@ Below are the command line arguments available:
 
 The compiler CLI also accepts ``-compile-filter {value}`` for a compile-only method check; see :doc:`unit-tests`. It does not produce a linked image.
 
+For x64, emulator memory is at least 256 MiB; smaller ``-memory`` values are raised to that minimum. Other platforms retain their existing memory settings.
+
 .. note:: ``{value}`` is the next argument
 
 .. csv-table::

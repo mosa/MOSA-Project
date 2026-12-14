@@ -65,4 +65,39 @@ public class MosaSettingsTests
 		settings.LoadArguments(new[] { first, second });
 		Assert.Equal(enabled, settings.LoopStrengthReduction);
 	}
+
+	[Theory]
+	[InlineData("x64", 64, 256)]
+	[InlineData("X64", 128, 256)]
+	[InlineData("x64", 256, 256)]
+	[InlineData("x64", 512, 512)]
+	[InlineData("x86", 64, 64)]
+	[InlineData("ARM32", 128, 128)]
+	[InlineData("ARM64", 128, 128)]
+	public void EmulatorMemoryUsesX64Minimum(string platform, int requested, int expected)
+	{
+		var settings = new MosaSettings { Platform = platform, EmulatorMemory = requested };
+		Assert.Equal(requested, settings.EmulatorMemory);
+		settings.AdjustSettings();
+		Assert.Equal(expected, settings.EmulatorMemory);
+	}
+
+	[Fact]
+	public void EmulatorMemoryDefaultsToX64Minimum()
+	{
+		var settings = new MosaSettings { Platform = "x64" };
+		settings.AdjustSettings();
+		Assert.Equal(256, settings.EmulatorMemory);
+	}
+
+	[Fact]
+	public void X64CommandLineMemoryBelowMinimumIsRaised()
+	{
+		var settings = new MosaSettings();
+		settings.SetDefaultSettings();
+		settings.LoadArguments(new[] { "-x64", "-memory", "128" });
+		settings.NormalizeSettings();
+		settings.ResolveDefaults();
+		Assert.Equal(256, settings.EmulatorMemory);
+	}
 }
