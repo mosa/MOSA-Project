@@ -44,10 +44,18 @@ ORG 0x7200
 %endif
 %ifdef BAD_STACK
 	mov dword [0x6014], 0x5000
+%elifdef SMALL_STACK
+	mov dword [0x6014], 0x503C
+%elifdef UNALIGNED_STACK
+	mov dword [0x6014], 0x5FFF
 %else
 	mov dword [0x6014], 0x6000
 %endif
+%ifdef FAULT_APIC
+	mov dword [0x601C], 0xF0000000
+%else
 	mov dword [0x601C], 0xFEE00000
+%endif
 	ret
 
 times 512 - ($ - $$) db 0

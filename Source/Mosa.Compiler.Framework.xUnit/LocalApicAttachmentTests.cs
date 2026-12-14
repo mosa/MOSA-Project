@@ -12,6 +12,16 @@ namespace Mosa.Runtime.x86
 		internal static bool HasApic = true;
 		internal static uint CpuIdEAX(uint eax, uint ecx) => 0;
 		internal static uint CpuIdEDX(uint eax, uint ecx) => HasApic ? 1u << 9 : 0;
+		internal static byte SpeakerControl;
+		internal static bool TimerStuckHigh;
+		internal static bool TimerStuckLow;
+		internal static readonly List<(ushort Port, byte Value)> PortWrites = new();
+		internal static byte In8(ushort port) => port == 0x61 ? (byte)(SpeakerControl | ((TimerStuckHigh || (!TimerStuckLow && (SpeakerControl & 1) != 0)) ? 0x20 : 0)) : (byte)0;
+		internal static void Out8(ushort port, byte value)
+		{
+			PortWrites.Add((port, value));
+			if (port == 0x61) SpeakerControl = (byte)(value & ~0x20);
+		}
 		internal static void Pause() { }
 	}
 
@@ -26,6 +36,12 @@ namespace Mosa.Runtime.x86
 
 namespace Mosa.Kernel.BareMetal.x86
 {
+	internal static class ApStartup
+	{
+		internal const uint HandoffSize = 64;
+		internal const uint StackSize = 16384;
+	}
+
 	internal static class PageTable
 	{
 		internal static bool Valid;
@@ -86,6 +102,10 @@ namespace Mosa.Compiler.Framework.xUnit
 			PageTable.Valid = true;
 			PageTable.CandidateMappingValid = true;
 			Native.HasApic = true;
+			Native.SpeakerControl = 0;
+			Native.TimerStuckHigh = false;
+			Native.TimerStuckLow = false;
+			Native.PortWrites.Clear();
 			MSR.Available = true;
 			MSR.Base = ApicBase | LocalAPIC.IA32_APIC_BASE_MSR_ENABLE | (1u << 8);
 			ProcessorTopology.BootstrapApicId = 0;
@@ -110,6 +130,50 @@ namespace Mosa.Compiler.Framework.xUnit
 			Assert.Equal(InitAssert, Apic.Load32(LocalAPIC.ICR_LOW));
 			Assert.True(LocalAPIC.TrySendIpi(1, LocalAPIC.IPI_DELIVERY_MODE_STARTUP | 9));
 			Assert.Equal(LocalAPIC.IPI_DELIVERY_MODE_STARTUP | 9u, Apic.Load32(LocalAPIC.ICR_LOW));
+		}
+
+		[Fact]
+		public void PreservesExtIntAndNmiRoutingWhileSendingIpi()
+		{
+			SetUp();
+			Apic.Store32(LocalAPIC.LVT_LINT0, 0x8700);
+			Apic.Store32(LocalAPIC.LVT_LINT1, 0x8400);
+			LocalAPIC.Setup(Apic);
+			Assert.True(LocalAPIC.IsInitialized);
+			Apic.Store32(LocalAPIC.LVT_LINT0, 0xD700);
+			Assert.True(LocalAPIC.TrySendIpi(1, InitAssert));
+			Assert.Equal(0xD700u, Apic.Load32(LocalAPIC.LVT_LINT0));
+			Assert.Equal(0x8400u, Apic.Load32(LocalAPIC.LVT_LINT1));
+		}
+
+		[Theory]
+		[InlineData(0x8600u, 0x8400u)]
+		[InlineData(0x8701u, 0x8400u)]
+		[InlineData(0x8700u, 0x8500u)]
+		[InlineData(0x8700u, 0x8401u)]
+		public void RejectsUnsupportedUnmaskedLintRoutes(uint lint0, uint lint1)
+		{
+			SetUp();
+			Apic.Store32(LocalAPIC.LVT_LINT0, lint0);
+			Apic.Store32(LocalAPIC.LVT_LINT1, lint1);
+			LocalAPIC.Setup(Apic);
+			Assert.False(LocalAPIC.IsInitialized);
+			Assert.Equal(lint0, Apic.Load32(LocalAPIC.LVT_LINT0));
+			Assert.Equal(lint1, Apic.Load32(LocalAPIC.LVT_LINT1));
+		}
+
+		[Fact]
+		public void ChangedSupportedLintRouteInvalidatesAttachment()
+		{
+			SetUp();
+			Apic.Store32(LocalAPIC.LVT_LINT0, 0x8700);
+			Apic.Store32(LocalAPIC.LVT_LINT1, 0x8400);
+			LocalAPIC.Setup(Apic);
+			Assert.True(LocalAPIC.IsInitialized);
+			Apic.Store32(LocalAPIC.LVT_LINT0, LocalAPIC.LVT_MASK);
+			Assert.False(LocalAPIC.TrySendIpi(1, InitAssert));
+			Assert.False(LocalAPIC.IsInitialized);
+			Assert.Equal(0u, Apic.Load32(LocalAPIC.ICR_LOW));
 		}
 
 		[Theory]
@@ -238,6 +302,50 @@ namespace Mosa.Compiler.Framework.xUnit
 			Assert.False(LocalAPIC.TrySendIpi(1, InitAssert));
 			Assert.Equal(1u << 24, Apic.Load32(LocalAPIC.ICR_HIGH));
 			Assert.Equal(InitAssert | LocalAPIC.ICR_DELIVERY_PENDING, Apic.Load32(LocalAPIC.ICR_LOW));
+		}
+
+		[Fact]
+		public void StartupTimerProgramsChannelTwoAndRestoresGate()
+		{
+			SetUp();
+			Native.SpeakerControl = 0x10;
+			Assert.True(ApStartupTimer.Delay(ApStartupTimer.TenMilliseconds));
+			Assert.Equal(0x10, Native.SpeakerControl);
+			Assert.Equal(new (ushort, byte)[] { (0x43, 0xB0), (0x42, 0x9C), (0x42, 0x2E), (0x61, 0x11), (0x61, 0x30) }, Native.PortWrites);
+		}
+
+		[Theory]
+		[InlineData(1)]
+		[InlineData(2)]
+		[InlineData(3)]
+		public void BusySpeakerBlocksTimerAndIpi(byte control)
+		{
+			SetUp();
+			Native.SpeakerControl = control;
+			Assert.False(LocalAPIC.TrySendIpi(1, InitAssert));
+			Assert.Empty(Native.PortWrites);
+			Assert.Equal(0u, Apic.Load32(LocalAPIC.ICR_LOW));
+			Assert.Equal(0u, Apic.Load32(LocalAPIC.ICR_HIGH));
+		}
+
+		[Fact]
+		public void StuckHighTimerBlocksIpiBeforeWrite()
+		{
+			SetUp();
+			Native.TimerStuckHigh = true;
+			Assert.False(LocalAPIC.TrySendIpi(1, InitAssert));
+			Assert.Equal(0u, Apic.Load32(LocalAPIC.ICR_LOW));
+			Assert.Equal(0u, Apic.Load32(LocalAPIC.ICR_HIGH));
+			Assert.Equal(0, Native.SpeakerControl & 3);
+		}
+
+		[Fact]
+		public void StalledTimerStopsAndReportsFailure()
+		{
+			SetUp();
+			Native.TimerStuckLow = true;
+			Assert.False(ApStartupTimer.Delay(ApStartupTimer.TwoHundredMicroseconds));
+			Assert.Equal(0, Native.SpeakerControl & 3);
 		}
 	}
 }

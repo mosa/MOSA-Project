@@ -40,6 +40,7 @@ try {
 		@{ Cores = 4; LateFirst = $true; Expected = 'PASS' },
 		@{ Cores = 3; LateFirst = $true; Expected = 'MISSING' },
 		@{ Cores = 1; LateFirst = $true; Expected = 'FAIL' },
+		@{ Cores = 4; TestNmi = $true; Expected = 'PASS' },
 		@{ Cores = 4; PicTimer = $true; Expected = 'PASS' },
 		@{ Cores = 3; PicTimer = $true; Expected = 'MISSING' },
 		@{ Cores = 4; PicTimer = $true; MaskTimer = $true; Expected = 'IRQ' },
@@ -49,6 +50,7 @@ try {
 		$defines = @()
 		if ($case.Deferred) { $defines += '-DDEFER_ACK' }
 		if ($case.LateFirst) { $defines += '-DLATE_FIRST' }
+		if ($case.TestNmi) { $defines += '-DTEST_NMI' }
 		if ($case.PicTimer) { $defines += '-DPIC_TIMER' }
 		if ($case.MaskTimer) { $defines += '-DMASK_TIMER' }
 		if ($case.MaskDuringStart) { $defines += '-DMASK_DURING_START' }
@@ -81,7 +83,7 @@ try {
 		Stop-Process -Id $process.Id -Force
 		$process.WaitForExit()
 		$process = $null
-		Write-Host "Multi-processor probe: CPUs=$($case.Cores), deferred=$($case.Deferred), late=$($case.LateFirst), PIC=$($case.PicTimer), masked=$($case.MaskTimer), masked during start=$($case.MaskDuringStart): $result"
+		Write-Host "Multi-processor probe: CPUs=$($case.Cores), deferred=$($case.Deferred), late=$($case.LateFirst), NMI=$($case.TestNmi), PIC=$($case.PicTimer), masked=$($case.MaskTimer), masked during start=$($case.MaskDuringStart): $result"
 	}
 }
 finally {

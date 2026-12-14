@@ -1,6 +1,12 @@
 BITS 16
 ORG 0
 
+%define IDT_OFFSET 512
+%define IDT_ENTRIES 256
+%if IDT_OFFSET + IDT_ENTRIES * 8 > 4096
+	%error Private IDT exceeds the trampoline page
+%endif
+
 start:
 	cli
 	cld
@@ -44,8 +50,36 @@ protected_entry:
 	mov edx, [esi + 16]
 	test edx, edx
 	jz ap_failed
-	cmp dword [esi + 20], edx
+	mov ecx, [esi + 20]
+	test ecx, 3
+	jnz ap_failed
+	cmp ecx, edx
 	jbe ap_failed
+	sub ecx, edx
+	cmp ecx, 64
+	jb ap_failed
+	mov esp, [esi + 20]
+
+	; All vectors quarantine this processor; the IDT lives in its private trampoline page.
+	lea edi, [ebx + IDT_OFFSET]
+	lea edx, [ebx + ap_exception]
+	mov eax, edx
+	and eax, 0xFFFF
+	or eax, 0x00080000
+	and edx, 0xFFFF0000
+	or edx, 0x00008E00
+	mov ecx, IDT_ENTRIES
+.install_idt:
+	stosd
+	xchg eax, edx
+	stosd
+	xchg eax, edx
+	loop .install_idt
+	lea edx, [ebx + IDT_OFFSET]
+	mov [ebx + idt_descriptor + 2], edx
+	lidt [ebx + idt_descriptor]
+
+	mov eax, [esi + 12]
 	mov cr3, eax
 
 	mov eax, cr0
@@ -62,7 +96,6 @@ protected_entry:
 	jne ap_failed
 
 	mov dword [esi + 24], 3
-	mov esp, [esi + 20]
 	mov eax, [esi + 28]
 	mov eax, [eax + 0x20]
 	shr eax, 24
@@ -82,6 +115,13 @@ ap_failed:
 	hlt
 	jmp ap_failed
 
+ap_exception:
+	cli
+	mov dword [esi + 24], 0xFFFFFFFF
+.exception_halt:
+	hlt
+	jmp .exception_halt
+
 align 8
 gdt:
 	dq 0
@@ -93,6 +133,10 @@ gdt_end:
 
 gdt_descriptor:
 	dw gdt_end - gdt - 1
+	dd 0
+
+idt_descriptor:
+	dw IDT_ENTRIES * 8 - 1
 	dd 0
 
 far_jump:

@@ -183,6 +183,24 @@ ORG 0x1000
 	jne fail
 	cmp dword [0x5098], 4
 	jne fail
+%ifdef TEST_NMI
+	mov dword [ebp + 0x310], 0x01000000
+	mov dword [ebp + 0x300], 0x400
+	call wait_icr
+	jc fail
+	mov ecx, 100000000
+.wait_nmi:
+	cmp dword [0x5018], -1
+	je .nmi_received
+	pause
+	loop .wait_nmi
+	jmp fail
+.nmi_received:
+	cmp dword [0x5058], 4
+	jne fail
+	cmp dword [0x5098], 4
+	jne fail
+%endif
 %ifdef PIC_TIMER
 	call 0x3010
 	jc irq_failed

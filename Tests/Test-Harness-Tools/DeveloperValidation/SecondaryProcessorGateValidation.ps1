@@ -47,7 +47,8 @@ foreach ($case in $cases) {
 	$output = & dotnet $launcher $image -cores $case.Cores "-o$Optimization" -check -test -timeout 30 -bootoptions $case.Options @runtimeSettings 2>&1 | Out-String
 	$exitCode = $LASTEXITCODE
 	if ($exitCode -ne 0 -or !$output.Contains('Test Result: PASSED') -or !$output.Contains($case.Expected) -or
-		$output -match 'x86\.AP: (starting APIC ID|parked APIC ID|startup IPI failed)') {
+		!$output.Contains('x86.LocalAPIC: attached to existing BSP configuration; firmware routing unchanged') -or
+		$output -match 'x86\.AP: (starting APIC ID|parked APIC ID|startup IPI or delay failed)') {
 		Write-Host $output
 		throw "Unexpected result for $($case.Name): exit code $exitCode."
 	}

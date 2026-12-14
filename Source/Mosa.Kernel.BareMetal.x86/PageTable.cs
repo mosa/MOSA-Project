@@ -18,6 +18,7 @@ internal static class PageTable
 	private static Pointer localApicMapping;
 	private static bool localApicMappingVerified;
 	private static bool trampolineMappingsProtected;
+	private static bool startupMappingsProtected;
 
 	#region Constants
 
@@ -230,6 +231,18 @@ internal static class PageTable
 			(pageEntry & (addressMask | pagePermissions | cacheAttributeFlags)) == (page | Constant.Present | Constant.ReadWrite);
 	}
 
+	internal static bool IsStartupRangeIdentityMapped(Pointer start, uint size)
+	{
+		return !PageTables.IsNull &&
+			StartupMappingVerifier.IsSupportedPagingMode(Native.GetCR0(), Native.GetCR3(), Native.GetCR4(), PageDirectory.ToUInt32()) &&
+			StartupMappingVerifier.IsWritableIdentityRange(PageDirectory, PageTables, start.ToUInt32(), size);
+	}
+
+	internal static bool HasNoStartupAliases(Pointer trampoline, Pointer handoff, Pointer stack)
+		=> StartupMappingVerifier.HasNoStartupAliases(PageDirectory, PageTables, trampoline.ToUInt32(), handoff.ToUInt32(), stack.ToUInt32());
+
+	internal static void ProtectStartupMappings() => startupMappingsProtected = true;
+
 	internal static bool TryGetVerifiedLocalApicMapping(out Pointer mapping)
 	{
 		const uint addressMask = 0xFFFFF000u;
@@ -273,6 +286,20 @@ internal static class PageTable
 				return;
 		}
 
+		if (startupMappingsProtected)
+		{
+			var isStartupIdentity = CheckStartupMapping(PageDirectory, Page.Size, virtualPage, physicalPage, present);
+			isStartupIdentity |= CheckStartupMapping(PageTables, PageTableCount * Page.Size, virtualPage, physicalPage, present);
+			for (var index = 0; index < ProcessorTopology.Count; index++)
+			{
+				isStartupIdentity |= CheckStartupMapping(ProcessorTopology.GetStartupHandoff(index), ApStartup.HandoffSize, virtualPage, physicalPage, present);
+				isStartupIdentity |= CheckStartupMapping(ProcessorTopology.GetStartupStack(index), ApStartup.StackSize, virtualPage, physicalPage, present);
+			}
+
+			if (isStartupIdentity)
+				return;
+		}
+
 		if (!localApicMapping.IsNull)
 		{
 			var apicPage = localApicMapping.ToUInt32();
@@ -287,6 +314,23 @@ internal static class PageTable
 		}
 
 		PageTables.Store32(virtualPage >> 10, physicalPage | (present ? Constant.Present : 0x0u) | Constant.ReadWrite | Constant.UserSupervisor);
+	}
+
+	private static bool CheckStartupMapping(Pointer start, uint size, uint virtualPage, uint physicalPage, bool present)
+	{
+		if (start.IsNull)
+			return false;
+
+		var address = start.ToUInt32();
+		var virtualProtected = StartupMappingVerifier.ContainsPage(address, size, virtualPage);
+		var physicalProtected = present && StartupMappingVerifier.ContainsPage(address, size, physicalPage);
+		if ((virtualProtected || physicalProtected) && !(present && virtualPage == physicalPage))
+		{
+			Debug.WriteLine("x86.PageTable: refusing conflicting secondary-processor startup mapping");
+			Debug.Fatal();
+		}
+
+		return virtualProtected && present && virtualPage == physicalPage;
 	}
 
 	private static bool CheckTrampolineMapping(Pointer candidate, uint virtualPage, uint physicalPage, bool present)

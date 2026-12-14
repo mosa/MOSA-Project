@@ -18,19 +18,23 @@ public static class LocalAPIC
 	public const uint LVT_LINT0 = 0x350;
 	public const uint LVT_LINT1 = 0x360;
 	public const uint LVT_MASK = 1 << 16;
+	private const uint LvtDynamicBits = (1u << 12) | (1u << 14);
+	private const uint PicExtIntLint0 = 0x8700;
+	private const uint NmiLint1 = 0x8400;
 	public const uint ICR_DELIVERY_PENDING = 1 << 12;
 	public const uint IPI_DELIVERY_MODE_INIT = 5 << 8;
 	public const uint IPI_DELIVERY_MODE_STARTUP = 6 << 8;
 	public const uint IPI_LEVEL_ASSERT = 1 << 14;
 	public const uint IPI_TRIGGER_LEVEL = 1 << 15;
 
-	private const uint IpiDeliveryWaitLimit = 100000;
-
 	public const uint CPUID_FEAT_EDX_APIC = 1 << 9;
 
 	internal static Pointer Pointer { get; private set; }
 
 	internal static bool IsInitialized { get; private set; }
+
+	private static uint lint0Routing;
+	private static uint lint1Routing;
 
 	internal static void InspectBootstrap()
 	{
@@ -77,14 +81,17 @@ public static class LocalAPIC
 			return;
 		}
 
-		var lint0 = mapping.Load32(LVT_LINT0);
-		var lint1 = mapping.Load32(LVT_LINT1);
-		if ((lint0 & LVT_MASK) == 0 || (lint1 & LVT_MASK) == 0)
+		var lint0 = mapping.Load32(LVT_LINT0) & ~LvtDynamicBits;
+		var lint1 = mapping.Load32(LVT_LINT1) & ~LvtDynamicBits;
+		if (((lint0 & LVT_MASK) == 0 && lint0 != PicExtIntLint0) ||
+			((lint1 & LVT_MASK) == 0 && lint1 != NmiLint1))
 		{
 			Debug.WriteLine("x86.LocalAPIC: firmware LINT routing is incompatible with attachment; routing remains unchanged");
 			return;
 		}
 
+		lint0Routing = lint0;
+		lint1Routing = lint1;
 		Pointer = mapping;
 		IsInitialized = true;
 		Debug.WriteLine("x86.LocalAPIC: attached to existing BSP configuration; firmware routing unchanged");
@@ -134,8 +141,8 @@ public static class LocalAPIC
 			return false;
 
 		return (mapping.Load32(0xF0) & 0x1FF) == (0x100 | SpuriousVector) &&
-			(mapping.Load32(LVT_LINT0) & LVT_MASK) != 0 &&
-			(mapping.Load32(LVT_LINT1) & LVT_MASK) != 0;
+			(mapping.Load32(LVT_LINT0) & ~LvtDynamicBits) == lint0Routing &&
+			(mapping.Load32(LVT_LINT1) & ~LvtDynamicBits) == lint1Routing;
 	}
 
 	private static bool TryGetDestinationCandidate(byte destinationApicId, out Pointer candidate)
@@ -167,15 +174,30 @@ public static class LocalAPIC
 
 	private static bool WaitForIpiDelivery()
 	{
-		for (var attempt = 0u; attempt < IpiDeliveryWaitLimit; attempt++)
+		if (!ApStartupTimer.Start(ApStartupTimer.TenMilliseconds))
+		{
+			Debug.WriteLine("x86.LocalAPIC: IPI delivery timer unavailable");
+			return false;
+		}
+
+		var delivered = false;
+		for (var attempt = 0u; attempt < ApStartupTimer.PollLimit; attempt++)
 		{
 			if ((ReadRegister(ICR_LOW) & ICR_DELIVERY_PENDING) == 0)
-				return true;
+			{
+				delivered = true;
+				break;
+			}
+			if (ApStartupTimer.HasElapsed())
+				break;
 
 			Native.Pause();
 		}
 
-		return false;
+		ApStartupTimer.Stop();
+		if (!delivered)
+			Debug.WriteLine("x86.LocalAPIC: IPI delivery timed out or timer stalled");
+		return delivered;
 	}
 
 	internal static bool CheckAPIC()

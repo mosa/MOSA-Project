@@ -259,5 +259,84 @@ namespace Mosa.Compiler.Framework.xUnit
 			Assert.True(Select(info, out var page));
 			Assert.Equal(0x9C000UL, page.ToUInt64());
 		}
+
+		private static MultibootV2 CreateElfInfo(int entrySize, ulong address, ulong length, uint flags)
+		{
+			var info = CreateInfo((0, 0x9FC00, 1));
+			var tag = FirstEntry + EntrySize;
+			Write32(tag, 9);
+			Write32(tag + 4, (uint)(20 + entrySize));
+			Write32(tag + 8, 1);
+			Write32(tag + 12, (uint)entrySize);
+			var section = tag + 20;
+			Write32(section + 8, flags);
+			if (entrySize == 40)
+			{
+				Write32(section + 12, (uint)address);
+				Write32(section + 20, (uint)length);
+			}
+			else
+			{
+				Write64(section + 16, address);
+				Write64(section + 32, length);
+			}
+			var end = (tag + 20 + entrySize + 7) & ~7;
+			Write32(end + 4, 8);
+			Write32(Info, (uint)(end + 8 - Info));
+			return info;
+		}
+
+		[Theory]
+		[InlineData(40, 0x9E000UL, 0x1000UL, 2u, 0x9D000u)]
+		[InlineData(64, 0x9DFFFUL, 2UL, 2u, 0x9C000u)]
+		[InlineData(40, 0x9E000UL, 0x1000UL, 0u, 0x9E000u)]
+		[InlineData(64, 0x9E000UL, 0UL, 2u, 0x9E000u)]
+		[InlineData(64, 0x9F000UL, 1UL, 2u, 0x9E000u)]
+		public void ExcludesAllocatedElfSections(int entrySize, ulong address, ulong length, uint flags, uint expected)
+		{
+			var info = CreateElfInfo(entrySize, address, length, flags);
+			Assert.True(Select(info, out var page));
+			Assert.Equal(expected, page.ToUInt32());
+		}
+
+		[Theory]
+		[InlineData(0, 0u)]
+		[InlineData(1, 41u)]
+		[InlineData(2, 2u)]
+		[InlineData(3, 1u)]
+		[InlineData(4, 19u)]
+		public void RejectsMalformedElfSectionTags(int field, uint value)
+		{
+			var info = CreateElfInfo(40, 0x100000, 4096, 2);
+			var tag = FirstEntry + EntrySize;
+			var offset = field == 0 ? 8 : field == 1 ? 12 : field == 2 ? 8 : field == 3 ? 16 : 4;
+			Write32(tag + offset, value);
+			Assert.False(Select(info, out var page));
+			Assert.True(page.IsNull);
+		}
+
+		[Theory]
+		[InlineData(64, ulong.MaxValue - 1, 2UL)]
+		[InlineData(40, 0xFFFFFFFFUL, 2UL)]
+		public void RejectsOverflowingElfSectionRange(int entrySize, ulong address, ulong length)
+		{
+			var info = CreateElfInfo(entrySize, address, length, 2);
+			Assert.False(Select(info, out var page));
+			Assert.True(page.IsNull);
+		}
+
+		[Fact]
+		public void RejectsDuplicateElfSectionTags()
+		{
+			var info = CreateElfInfo(40, 0x100000, 4096, 2);
+			var first = FirstEntry + EntrySize;
+			var second = (first + 60 + 7) & ~7;
+			Array.Copy(Pointer.Memory, first, Pointer.Memory, second, 60);
+			var end = (second + 60 + 7) & ~7;
+			Write32(end + 4, 8);
+			Write32(Info, (uint)(end + 8 - Info));
+			Assert.False(Select(info, out var page));
+			Assert.True(page.IsNull);
+		}
 	}
 }

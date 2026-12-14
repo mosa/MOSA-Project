@@ -30,14 +30,20 @@ try {
 		@{ Name = 'kernel trampoline, wrong APIC ID'; Cores = 2; Kernel = $true; BadId = $true; Expected = 'PASS' },
 		@{ Name = 'kernel trampoline, invalid version'; Cores = 2; Kernel = $true; BadVersion = $true; Expected = 'PASS' },
 		@{ Name = 'kernel trampoline, invalid stack'; Cores = 2; Kernel = $true; BadStack = $true; Expected = 'PASS' },
+		@{ Name = 'kernel trampoline, short stack'; Cores = 2; Kernel = $true; SmallStack = $true; Expected = 'PASS' },
+		@{ Name = 'kernel trampoline, unaligned stack'; Cores = 2; Kernel = $true; UnalignedStack = $true; Expected = 'PASS' },
 		@{ Name = 'kernel trampoline, null stack base'; Cores = 2; Kernel = $true; NullStack = $true; Expected = 'PASS' },
 		@{ Name = 'kernel trampoline, null page directory'; Cores = 2; Kernel = $true; NullCr3 = $true; Expected = 'PASS' },
-		@{ Name = 'kernel trampoline, unaligned page directory'; Cores = 2; Kernel = $true; UnalignedCr3 = $true; Expected = 'PASS' }
+		@{ Name = 'kernel trampoline, unaligned page directory'; Cores = 2; Kernel = $true; UnalignedCr3 = $true; Expected = 'PASS' },
+		@{ Name = 'kernel trampoline, page fault'; Cores = 2; Kernel = $true; FaultApic = $true; Expected = 'PASS' }
 	)
 	foreach ($case in $cases) {
 		$defines = @()
 		if ($case.Kernel) { $defines += '-DKERNEL_TRAMPOLINE' }
-		if ($case.BadId -or $case.BadVersion -or $case.BadStack -or $case.NullStack -or $case.NullCr3 -or $case.UnalignedCr3) { $defines += '-DEXPECT_REJECT' }
+		if ($case.BadId -or $case.BadVersion -or $case.BadStack -or $case.SmallStack -or $case.UnalignedStack -or $case.NullStack -or $case.NullCr3 -or $case.UnalignedCr3 -or $case.FaultApic) { $defines += '-DEXPECT_REJECT' }
+		if ($case.SmallStack) { $defines += '-DSMALL_STACK' }
+		if ($case.UnalignedStack) { $defines += '-DUNALIGNED_STACK' }
+		if ($case.FaultApic) { $defines += '-DFAULT_APIC' }
 		if ($case.BadId) { $defines += '-DBAD_ID' }
 		if ($case.BadVersion) { $defines += '-DBAD_VERSION' }
 		if ($case.BadStack) { $defines += '-DBAD_STACK' }

@@ -10,7 +10,7 @@ namespace Mosa.Kernel.BareMetal.x86;
 /// </summary>
 internal static class ProcessorTopology
 {
-	private const uint EntrySize = 12;
+	private const uint EntrySize = 20;
 	private static Pointer entries;
 	private static Pointer bootstrapStackFrame;
 
@@ -89,6 +89,19 @@ internal static class ProcessorTopology
 	public static bool IsOnlineCapable(int index) => (GetEntry(index).Load32(4) & 2) != 0;
 
 	internal static Pointer GetTrampolineCandidate(int index) => new Pointer(GetEntry(index).Load32(8));
+
+	internal static Pointer GetStartupHandoff(int index) => new Pointer(GetEntry(index).Load32(12));
+
+	internal static Pointer GetStartupStack(int index) => new Pointer(GetEntry(index).Load32(16));
+
+	internal static void SetStartupResources(int index, Pointer handoff, Pointer stack)
+	{
+		var entry = GetEntry(index);
+		if (handoff.IsNull || stack.IsNull || entry.Load32(12) != 0 || entry.Load32(16) != 0)
+			Debug.Fatal();
+		entry.Store32(12, handoff.ToUInt32());
+		entry.Store32(16, stack.ToUInt32());
+	}
 
 	internal static void ReserveTrampolineCandidates()
 	{

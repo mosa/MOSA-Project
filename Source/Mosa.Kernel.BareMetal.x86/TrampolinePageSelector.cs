@@ -59,11 +59,40 @@ internal static class TrampolinePageSelector
 				continue;
 
 			var candidate = new Pointer(start);
-			if (!multiboot.IsRangeAvailableToKernel(candidate, PageSize))
+			if (!multiboot.IsRangeAvailableToKernel(candidate, PageSize) || OverlapsElfSections(multiboot, start, end))
 				continue;
 
 			page = candidate;
 			return true;
+		}
+
+		return false;
+	}
+
+	private static bool OverlapsElfSections(MultibootV2 multiboot, uint start, uint end)
+	{
+		if (!multiboot.TryGetTag(9, out var data, out var size))
+			return false;
+
+		if (size < 12)
+			return true;
+
+		var count = data.Load32();
+		var entrySize = data.Load32(4);
+		if (count == 0 || (entrySize != 40 && entrySize != 64) || count > (size - 12) / entrySize || data.Load32(8) >= count)
+			return true;
+
+		for (var index = 0u; index < count; index++)
+		{
+			var section = data + 12 + index * entrySize;
+			if ((section.Load32(8) & 2) == 0)
+				continue;
+
+			var address = entrySize == 40 ? section.Load32(12) : section.Load64(16);
+			var length = entrySize == 40 ? section.Load32(20) : section.Load64(32);
+			if (length > ulong.MaxValue - address || (entrySize == 40 && address + length > 0x100000000UL) ||
+				(length != 0 && address < end && start < address + length))
+				return true;
 		}
 
 		return false;
