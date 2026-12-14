@@ -46,6 +46,12 @@ Register Allocation Stage
 Platform-Specific Transformation Stages
 	Transforms the instructions in the stream into specific platform opcodes.
 
+Compiler-generated native entry stubs, such as Multiboot and Limine startup, set ``HasPlatformInstructions`` on their
+method compiler. They use the normal method pipeline, but stages that require IR or would alter preallocated startup
+code skip those methods. Code generation and metadata layout still run, and pipeline extensions must respect the flag
+when they cannot process allocated platform instructions. The compiler validates these stubs before running the pipeline;
+stub authors must provide complete control flow and preserve the intended block order.
+
 Intermediate Representations
 ----------------------------
 
