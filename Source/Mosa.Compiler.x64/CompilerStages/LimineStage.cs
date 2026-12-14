@@ -22,7 +22,8 @@ public sealed class LimineStage : BaseCompilerStage
 		MethodScanner.MethodInvoked(entryMethod, entryMethod);
 
 		var isUnitTest = string.Equals(Path.GetFileName(MosaSettings.SourceFiles[0]), "Mosa.UnitTests.BareMetal.x64.dll", StringComparison.OrdinalIgnoreCase);
-		var entryType = isUnitTest ? "Mosa.UnitTests.BareMetal.x64.Boot" : "Mosa.Kernel.BareMetal.x64.LimineBoot";
+		var isCoolWorld = string.Equals(Path.GetFileName(MosaSettings.SourceFiles[0]), "Mosa.BareMetal.CoolWorld.x64.dll", StringComparison.OrdinalIgnoreCase);
+		var entryType = isUnitTest ? "Mosa.UnitTests.BareMetal.x64.Boot" : isCoolWorld ? "Mosa.BareMetal.CoolWorld.x64.Boot" : "Mosa.Kernel.BareMetal.x64.LimineBoot";
 		managedEntry = TypeSystem.GetMethod(entryType, "Initialize");
 		if (managedEntry == null)
 			throw new InvalidOperationException($"The selected x64 kernel does not provide the Limine managed entry point {entryType}::Initialize.");
