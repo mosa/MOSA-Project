@@ -38,8 +38,6 @@ Invoke-Check 'stage exception' @('-filter', $filter, '-ir-stage', $assembly, 'Mo
 Invoke-Check 'invalid stage type' @('-filter', $filter, '-ir-stage', $assembly, 'Mosa.Tests.DirectIRValidation.NotAStage') $false 'IR stage must be a non-abstract DirectIRTestStage'
 Invoke-Check 'ambiguous selection' @('-filter', 'CallOrderTests.CallOrderI4I4', '-ir-stage', $assembly, 'Mosa.Tests.DirectIRValidation.SwapAddOperands') $false 'requires a filter selecting exactly one test method'
 Invoke-Check 'unmatched selection' @('-filter', 'NoSuchDirectIRValidationTest', '-ir-stage', $assembly, 'Mosa.Tests.DirectIRValidation.SwapAddOperands') $false 'No unit tests matched'
-foreach ($platform in @('x64', 'ARM32', 'ARM64')) {
-	Invoke-Check "unsupported $platform execution" @('-platform', $platform, '-filter', $filter) $false "Bare-metal unit-test execution is not available for $platform"
-}
+Invoke-Check 'unsupported ARM64 execution' @('-platform', 'ARM64', '-filter', $filter) $false "platform 'ARM64' is not supported."
 
 Write-Host 'Direct IR validation passed.'

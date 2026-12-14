@@ -11,6 +11,32 @@ namespace Mosa.Compiler.Framework.xUnit;
 public class UnitTestBatchTransportTests
 {
 	[Fact]
+	public async Task SynchronizedTransportSkipsBootOutputAndAcceptsFragmentedMarker()
+	{
+		using var listener = new TcpListener(IPAddress.Loopback, 0);
+		listener.Start();
+		using var client = new TcpClient();
+		await client.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port);
+		using var peer = await listener.AcceptTcpClientAsync();
+		using var peerStream = peer.GetStream();
+		var transport = new DebugServerEngine(true);
+		var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		transport.SetDispatch((_, id, _) => { if (id == 0) ready.TrySetResult(); });
+		transport.Stream = new DebugNetworkStream(client.Client, false);
+		try
+		{
+			await peerStream.WriteAsync(new byte[] { 0x4D, 0x4F, 0, 0, 0, 0, 0x4D, 0x4F });
+			await peerStream.WriteAsync(new byte[] { 0x55, 0x4E, 0x49, 0x54, 0x36, 0x34 });
+			Assert.Equal(new byte[5], await ReadBytes(peerStream, 5));
+			await ready.Task.WaitAsync(TimeSpan.FromSeconds(5));
+		}
+		finally
+		{
+			transport.Disconnect();
+		}
+	}
+
+	[Fact]
 	public async Task X64SendsNextBatchOnlyAfterLastResponse()
 	{
 		using var listener = new TcpListener(IPAddress.Loopback, 0);

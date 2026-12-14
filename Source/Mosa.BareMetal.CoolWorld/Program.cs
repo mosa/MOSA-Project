@@ -22,7 +22,7 @@ public static class Program
 		Debug.WriteLine(CpuInfo.OperatingSystemSummary);
 		Debug.WriteLine("##PASS##");
 
-		if (BootOptions.Contains("coolworldui") && BootOptions.GetValue("coolworldui") == "consolemode")
+		if (BootOptions.IsValue("coolworldui", "consolemode"))
 			ConsoleMode.Initialize();
 		else
 			Desktop.Start();

@@ -63,3 +63,4 @@ false
 # QEMU repackaging output
 /Tools/qemu-reduced/
 /Tools/qemu-reduced.staging/
+/artifacts

@@ -95,6 +95,8 @@ public class UnitTestEngine : IDisposable
 
 		if (MosaSettings.Platform == "x64")
 			OutputStatus("WARNING: The x64 test runner is experimental; runtime initialization, allocation, and exception handling are incomplete.");
+		else if (MosaSettings.Platform == "ARM32")
+			OutputStatus("WARNING: ARM32 selected-test execution is experimental; runtime and exception support are incomplete.");
 
 		Initialize();
 	}
@@ -112,6 +114,10 @@ public class UnitTestEngine : IDisposable
 		MosaSettings.LauncherStart = false;
 		MosaSettings.LauncherExit = true;
 		MosaSettings.TraceLevel = 0;
+		MosaSettings.NormalizeSettings();
+
+		if (MosaSettings.Platform == "ARM32")
+			MosaSettings.ImageFormat = "bin";
 
 		if (MosaSettings.Platform == "x64")
 		{
@@ -192,10 +198,10 @@ public class UnitTestEngine : IDisposable
 				if (Aborted)
 					return;
 
-				var count = Math.Min(Constant.MaxSendBatch, Queue.Count);
+				var count = Math.Min(MosaSettings.Platform == "ARM32" ? 1 : Constant.MaxSendBatch, Queue.Count);
 				count = Math.Min(count, Constant.MaxSentQueue - Active.Count);
 
-				if (count < Constant.MinSendBatch && SendOneCount == 0 && Queue.Count > Constant.MinSendBatch)
+				if (MosaSettings.Platform != "ARM32" && count < Constant.MinSendBatch && SendOneCount == 0 && Queue.Count > Constant.MinSendBatch)
 					count = 0;
 
 				if (count > 0 && SendOneCount > 0)
@@ -234,6 +240,9 @@ public class UnitTestEngine : IDisposable
 
 	public List<UnitTest> PrepareUnitTests(List<UnitTestInfo> discoveredUnitTests)
 	{
+		if (MosaSettings.Platform == "ARM32")
+			UnitTestRunner.ValidateArm32Selection(MosaSettings.UnitTestFilter, discoveredUnitTests);
+
 		var unitTests = new List<UnitTest>(discoveredUnitTests.Count);
 		var methods = new Dictionary<System.Reflection.MethodInfo, LinkerMethodInfo>();
 
@@ -407,7 +416,7 @@ public class UnitTestEngine : IDisposable
 	{
 		if (DebugServerEngine == null)
 		{
-			DebugServerEngine = new DebugServerEngine(MosaSettings.Platform == "x64");
+			DebugServerEngine = new DebugServerEngine(MosaSettings.Platform == "x64" || MosaSettings.Platform == "ARM32");
 			DebugServerEngine.SetDispatch(MessageCallBack);
 		}
 

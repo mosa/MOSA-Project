@@ -14,9 +14,27 @@ public static class UnitTestRunner
 		resolved.NormalizeSettings();
 		resolved.ResolveDefaults();
 
-		if (resolved.Platform != "x86" && resolved.Platform != "x64")
-			throw new NotSupportedException($"Bare-metal unit tests support x86 and x64 only; platform '{resolved.Platform}' is not supported.");
+		if (resolved.Platform != "x86" && resolved.Platform != "x64" && resolved.Platform != "ARM32")
+			throw new NotSupportedException($"Bare-metal unit tests support x86, x64, and ARM32 only; platform '{resolved.Platform}' is not supported.");
 	}
+
+	public static void ValidateArm32Selection(string filter, IEnumerable<UnitTestInfo> tests)
+	{
+		if (string.IsNullOrWhiteSpace(filter))
+			throw new NotSupportedException("ARM32 requires a test filter selecting supported methods.");
+
+		foreach (var test in tests)
+		{
+			var method = test.MethodInfo;
+			if (!method.IsStatic || method.ContainsGenericParameters || !IsArm32WordType(method.ReturnType)
+				|| method.GetParameters().Length > 4 || method.GetParameters().Any(parameter => !IsArm32WordType(parameter.ParameterType)))
+				throw new NotSupportedException($"ARM32 supports only static methods with 32-bit integer/boolean/char returns and up to four such parameters: {test.FullMethodName}");
+		}
+	}
+
+	private static bool IsArm32WordType(Type type) => type == typeof(bool) || type == typeof(char)
+		|| type == typeof(sbyte) || type == typeof(byte) || type == typeof(short) || type == typeof(ushort)
+		|| type == typeof(int) || type == typeof(uint);
 
 	public static List<UnitTestInfo> Discover(string filter = null, bool includeFuzzy = false)
 	{

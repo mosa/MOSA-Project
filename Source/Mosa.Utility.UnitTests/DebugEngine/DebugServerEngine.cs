@@ -124,7 +124,7 @@ public sealed class DebugServerEngine
 
 	private void SendNextBatch()
 	{
-		// The x64 guest cannot receive while executing; the final response releases the next batch.
+		// Polling guests cannot receive while executing; the final response releases the next batch.
 		if (activeBatchLastId != 0 || pendingBatches.Count == 0 || !IsConnected)
 			return;
 
