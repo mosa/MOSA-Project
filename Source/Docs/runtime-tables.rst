@@ -9,6 +9,10 @@ This diagram represents the internal runtime tables within the MOSA virtual mach
 Table Definitions
 -----------------
 
+The assembly type count, method lookup counts, and protected region count each
+occupy a native-pointer-sized slot. Their following pointer entries begin at the
+next native-pointer-sized offset, including on 64-bit targets.
+
 .. csv-table::
    :header: "Internal String Object"
    :widths: 200

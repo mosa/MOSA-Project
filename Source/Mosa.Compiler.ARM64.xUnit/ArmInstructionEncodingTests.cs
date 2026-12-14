@@ -1,0 +1,389 @@
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
+
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using Mosa.Compiler.Common.Exceptions;
+using Mosa.Compiler.Framework.Linker;
+using Mosa.Utility.Configuration;
+using Xunit;
+#if ARM32_TESTS
+using A32 = Mosa.Compiler.ARM32.ARM32;
+using A32Register = Mosa.Compiler.ARM32.CPURegister;
+#else
+using A64 = Mosa.Compiler.ARM64.ARM64;
+using A64Register = Mosa.Compiler.ARM64.CPURegister;
+using Arm64Transform = Mosa.Compiler.ARM64.Transforms.BaseARM32Transform;
+#endif
+
+#if ARM32_TESTS
+namespace Mosa.Compiler.ARM32.xUnit;
+#else
+namespace Mosa.Compiler.ARM64.xUnit;
+#endif
+
+public class ArmInstructionEncodingTests
+{
+	private static MosaLinker CreateLinker(ulong address)
+	{
+		var compiler = (Mosa.Compiler.Framework.Compiler)RuntimeHelpers.GetUninitializedObject(typeof(Mosa.Compiler.Framework.Compiler));
+		var settings = new MosaSettings();
+		settings.SetDefaultSettings();
+		settings.BaseAddress = address;
+		SetProperty(compiler, "MosaSettings", settings);
+#if ARM32_TESTS
+		SetProperty(compiler, "Architecture", new Mosa.Compiler.ARM32.Architecture());
+#else
+		SetProperty(compiler, "Architecture", new Mosa.Compiler.ARM64.Architecture());
+#endif
+		SetProperty(compiler, "LockMonitor", new LockMonitor(compiler));
+		return new MosaLinker(compiler);
+	}
+
+	private static void SetProperty(object instance, string name, object value)
+	{
+		instance.GetType().GetField($"<{name}>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(instance, value);
+	}
+
+	private static uint EmitWord(Node node)
+	{
+		var linker = CreateLinker(0x1000);
+		var code = linker.DefineSymbol("code", SectionKind.Text, 1, 0);
+		var encoder = new OpcodeEncoder(32);
+		_ = new CodeEmitter("code", linker, code.Stream, encoder);
+		node.Instruction.Emit(node, encoder);
+		return BitConverter.ToUInt32(((MemoryStream)code.Stream).ToArray());
+	}
+
+	[Fact]
+	public void Clz_EncodesBothArchitecturesAndWidths()
+	{
+		#if ARM32_TESTS
+		var arm32 = new PhysicalRegisters(true);
+		var a = new Node(A32.Clz, arm32.Allocate32(A32Register.R3), arm32.Allocate32(A32Register.R4)) { ConditionCode = ConditionCode.Always };
+		Assert.Equal(0xE16F3F14u, EmitWord(a));
+#else
+		var arm64 = new PhysicalRegisters(false);
+		var w = new Node(A64.Clz32, arm64.Allocate32(A64Register.R3), arm64.Allocate32(A64Register.R4));
+		var x = new Node(A64.Clz64, arm64.Allocate64(A64Register.R3), arm64.Allocate64(A64Register.R4));
+		Assert.Equal(0x5AC01083u, EmitWord(w));
+		Assert.Equal(0xDAC01083u, EmitWord(x));
+#endif
+	}
+
+#if !ARM32_TESTS
+	[Fact]
+	public void Arm64ReverseSignedHalfword_EmitsReverseThenSignExtend()
+	{
+		var linker = CreateLinker(0x1000);
+		var code = linker.DefineSymbol("code", SectionKind.Text, 1, 0);
+		var encoder = new OpcodeEncoder(32);
+		_ = new CodeEmitter("code", linker, code.Stream, encoder);
+		var registers = new PhysicalRegisters(false);
+		var result = registers.Allocate32(A64Register.R3);
+		var source = registers.Allocate32(A64Register.R4);
+		var node = new Node(A64.Revsh32, result, source);
+		node.Instruction.Emit(node, encoder);
+		var bytes = ((MemoryStream)code.Stream).ToArray();
+		Assert.Equal(8, bytes.Length);
+		Assert.Equal(0x5AC00483u, BitConverter.ToUInt32(bytes, 0));
+		Assert.Equal(0x13003C63u, BitConverter.ToUInt32(bytes, 4));
+		Assert.Equal(0x93407C83u, EmitWord(new Node(A64.Sxtw64, registers.Allocate64(A64Register.R3), source)));
+	}
+#endif
+
+#if ARM32_TESTS
+	[Fact]
+	public void Arm32MemoryAddresses_EncodeOffsetWithoutWriteback()
+	{
+		var registers = new PhysicalRegisters(true);
+		var r0 = registers.Allocate32(A32Register.R0);
+		var r1 = registers.Allocate32(A32Register.R1);
+		var r2 = registers.Allocate32(A32Register.R2);
+		var load = new Node(A32.Ldr32, r0, r1, Operand.CreateConstant32(12)) { ConditionCode = ConditionCode.Always, IsUpDirection = true };
+		var loadRegister = new Node(A32.Ldr32, r0, r1, r2) { ConditionCode = ConditionCode.Always, IsUpDirection = true };
+		var half = new Node(A32.Ldr16, r0, r1, Operand.CreateConstant32(254)) { ConditionCode = ConditionCode.Always, IsUpDirection = true };
+		var store = new Node(A32.Str32) { Operand1 = r1, Operand2 = r2, Operand3 = r0, ConditionCode = ConditionCode.Always, IsUpDirection = true };
+		var signedByte = new Node(A32.StrS8) { Operand1 = r1, Operand2 = Operand.CreateConstant32(12), Operand3 = r0, ConditionCode = ConditionCode.Always, IsUpDirection = true };
+		var signedHalf = new Node(A32.StrS16) { Operand1 = r1, Operand2 = Operand.CreateConstant32(254), Operand3 = r0, ConditionCode = ConditionCode.Always, IsUpDirection = true };
+		Assert.Equal(0xE591000Cu, EmitWord(load));
+		Assert.Equal(0xE7910002u, EmitWord(loadRegister));
+		Assert.Equal(0xE1D10FBEu, EmitWord(half));
+		Assert.Equal(0xE7810002u, EmitWord(store));
+		Assert.Equal(0xE5C1000Cu, EmitWord(signedByte));
+		Assert.Equal(0xE1C10FBEu, EmitWord(signedHalf));
+	}
+
+	[Fact]
+	public void Arm32Materialization_UsesMvnForComplementedImmediate()
+	{
+		var transform = new Transform();
+		SetProperty(transform, "VirtualRegisters", new VirtualRegisters(true));
+		var block = new BasicBlocks().CreateBlock();
+		block.AfterFirst.SetInstruction(IR.Nop);
+		var result = Mosa.Compiler.ARM32.Transforms.BaseARM32Transform.MoveConstantToRegister(transform, new Context(block.AfterFirst), Operand.CreateConstant32(0xFFFFFF00));
+		Assert.Same(A32.Mvn, block.AfterFirst.Instruction);
+		Assert.Same(result, block.AfterFirst.Result);
+		Assert.Equal(0xFFu, block.AfterFirst.Operand1.ConstantUnsigned32);
+		Assert.Same(IR.Nop, block.AfterFirst.Next.Instruction);
+	}
+
+	[Theory]
+	[InlineData(0)]
+	[InlineData(65535)]
+	[InlineData(65536)]
+	[InlineData(0x12345678)]
+	[InlineData(-8)]
+	[InlineData(-65537)]
+	[InlineData(-0x12345678)]
+	[InlineData(int.MinValue)]
+	[InlineData(int.MaxValue)]
+	public void Arm32Materialization_LateResolvedStackOffsetReconstructsValue(int offset)
+	{
+		var stack = new LocalStack(true);
+		var local = stack.Allocate32();
+		var transform = new Transform();
+		SetProperty(transform, "VirtualRegisters", new VirtualRegisters(true));
+		var block = new BasicBlocks().CreateBlock();
+		block.AfterFirst.SetInstruction(IR.Nop);
+		var result = Mosa.Compiler.ARM32.Transforms.BaseARM32Transform.MoveConstantToRegister(transform, new Context(block.AfterFirst), local);
+		var movw = block.AfterFirst;
+		var movt = movw.Next;
+		Assert.Same(A32.Movw, movw.Instruction);
+		Assert.Same(A32.Movt, movt.Instruction);
+		Assert.Same(result, movt.Operand1);
+		Assert.Same(local, movw.Operand1);
+		Assert.Same(local, movt.Operand2);
+		var register = new PhysicalRegisters(true).Allocate32(A32Register.R2);
+		Assert.Throws<CompilerException>(() => EmitWord(new Node(A32.Movw, register, local) { ConditionCode = ConditionCode.Always }));
+		Assert.Throws<CompilerException>(() => EmitWord(new Node(A32.Movt, register, register, local) { ConditionCode = ConditionCode.Always }));
+		local.Offset = offset;
+		SetProperty(local, "IsResolved", true);
+		var low = EmitWord(new Node(A32.Movw, register, local) { ConditionCode = ConditionCode.Always });
+		var high = EmitWord(new Node(A32.Movt, register, register, local) { ConditionCode = ConditionCode.Always });
+		var actual = ((low >> 4) & 0xF000) | (low & 0xFFF) | (((high >> 4) & 0xF000) | (high & 0xFFF)) << 16;
+		Assert.Equal(unchecked((uint)offset), actual);
+	}
+#endif
+
+#if !ARM32_TESTS
+	[Theory]
+	[InlineData(0UL)]
+	[InlineData(0x12345678UL)]
+	[InlineData(0xFEDCBA9876543210UL)]
+	[InlineData(ulong.MaxValue)]
+	public void Arm64Materialization_EmittedSequenceReconstructsConstant(ulong bits)
+	{
+		var transform = new Transform();
+		SetProperty(transform, "VirtualRegisters", new VirtualRegisters(false));
+		var block = new BasicBlocks().CreateBlock();
+		block.AfterFirst.SetInstruction(IR.Nop);
+		var result = Arm64Transform.MoveConstantToRegister(transform, new Context(block.AfterFirst), Operand.CreateConstant64(bits));
+		Assert.True(result.IsInt64);
+		var registers = new PhysicalRegisters(false);
+		var physical = registers.Allocate64(A64Register.R3);
+		ulong actual = 0;
+		for (var node = block.AfterFirst; node.Instruction != IR.Nop; node = node.Next)
+		{
+			Assert.Same(result, node.Result);
+			var immediate = node.OperandCount == 1 ? node.Operand1 : node.Operand2;
+			if (node.OperandCount == 2)
+				Assert.Same(result, node.Operand1);
+			var encoded = node.OperandCount == 1 ? new Node(node.Instruction, physical, immediate) : new Node(node.Instruction, physical, physical, immediate);
+			var word = EmitWord(encoded);
+			var shift = (int)((word >> 21) & 3) * 16;
+			var mask = 0xFFFFUL << shift;
+			actual = (actual & ~mask) | (((ulong)(word >> 5) & 0xFFFF) << shift);
+		}
+		Assert.Equal(bits, actual);
+	}
+
+	[Theory]
+	[InlineData(-256, true)]
+	[InlineData(255, true)]
+	[InlineData(256, true)]
+	[InlineData(257, false)]
+	[InlineData(16380, true)]
+	[InlineData(16384, false)]
+	public void Arm64LoadOffset_UsesImmediateOnlyForEncodableAddresses(int offset, bool immediate)
+	{
+		var transform = new Transform();
+		var virtuals = new VirtualRegisters(false);
+		SetProperty(transform, "VirtualRegisters", virtuals);
+		var result = virtuals.Allocate32();
+		var address = virtuals.Allocate64();
+		var block = new BasicBlocks().CreateBlock();
+		block.AfterFirst.SetInstruction(IR.Nop);
+		var context = new Context(block.AfterFirst);
+		Arm64Transform.TransformLoad(transform, context, A64.Ldr32, result, address, Operand.CreateConstant32(offset));
+		Assert.Equal(immediate, context.Operand2.IsResolvedConstant);
+		if (immediate)
+			Assert.Equal((long)offset, context.Operand2.ConstantSigned64);
+		else
+			Assert.True(context.Operand2.IsVirtualRegister);
+	}
+
+	[Fact]
+	public void Arm64LoadOffset_SignExtends32BitRegister()
+	{
+		var transform = new Transform();
+		var virtuals = new VirtualRegisters(false);
+		SetProperty(transform, "VirtualRegisters", virtuals);
+		var result = virtuals.Allocate32();
+		var address = virtuals.Allocate64();
+		var offset = virtuals.Allocate32();
+		var block = new BasicBlocks().CreateBlock();
+		block.AfterFirst.SetInstruction(IR.Nop);
+		var context = new Context(block.AfterFirst);
+		Arm64Transform.TransformLoad(transform, context, A64.Ldr32, result, address, offset);
+		Assert.Same(A64.Sxtw64, block.AfterFirst.Instruction);
+		Assert.Same(offset, block.AfterFirst.Operand1);
+		Assert.Same(block.AfterFirst.Result, context.Operand2);
+		Assert.True(context.Operand2.IsInt64);
+	}
+
+	[Fact]
+	public void Arm64Materialization_Uses32BitOperationsFor32BitValues()
+	{
+		var transform = new Transform();
+		SetProperty(transform, "VirtualRegisters", new VirtualRegisters(false));
+		var block = new BasicBlocks().CreateBlock();
+		block.AfterFirst.SetInstruction(IR.Nop);
+		var result = Arm64Transform.MoveConstantToRegister(transform, new Context(block.AfterFirst), Operand.CreateConstant32(0xFEDCBA98));
+		Assert.True(result.IsInt32);
+		Assert.Same(A64.Movw32, block.AfterFirst.Instruction);
+		Assert.Same(A64.Movt32, block.AfterFirst.Next.Instruction);
+		Assert.Same(result, block.AfterFirst.Next.Operand1);
+		Assert.Same(IR.Nop, block.AfterFirst.Next.Next.Instruction);
+	}
+
+	[Fact]
+	public void Arm64AllocatorOperations_FailInsteadOfDroppingInstructions()
+	{
+		var architecture = new Mosa.Compiler.ARM64.Architecture();
+		Assert.Throws<NotImplementCompilerException>(() => architecture.InsertMoveInstruction(null, null, null));
+		Assert.Throws<NotImplementCompilerException>(() => architecture.InsertLoadInstruction(null, null, null, null));
+		Assert.Throws<NotImplementCompilerException>(() => architecture.InsertStoreInstruction(null, null, null, null));
+	}
+#endif
+
+	[Fact]
+	public void MoveKeep_RejectsDifferentPhysicalRegisters()
+	{
+		#if ARM32_TESTS
+		var arm32 = new PhysicalRegisters(true);
+		var a = arm32.Allocate32(A32Register.R1);
+		var b = arm32.Allocate32(A32Register.R2);
+		Assert.Throws<CompilerException>(() => EmitWord(new Node(A32.Movt, a, b, Operand.CreateConstant32(1))));
+#else
+		var registers = new PhysicalRegisters(false);
+		var r1 = registers.Allocate64(A64Register.R1);
+		var r2 = registers.Allocate64(A64Register.R2);
+		Assert.Throws<CompilerException>(() => EmitWord(new Node(A64.Movt64, r1, r2, Operand.CreateConstant32(1))));
+#endif
+	}
+
+#if !ARM32_TESTS
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public void Arm64SymbolSequence_LinksAllFourLanesAndAddend(bool staticField)
+	{
+		const ulong address = 0x123456789ABC0000UL;
+		var linker = CreateLinker(address);
+		var target = linker.DefineSymbol("target", SectionKind.Text, 1, 4);
+		linker.SetFirst(target);
+		var code = linker.DefineSymbol("code", SectionKind.Text, 1, 0);
+		var encoder = new OpcodeEncoder(32);
+		_ = new CodeEmitter("code", linker, code.Stream, encoder);
+		var symbol = CreateSymbol(staticField, false);
+		symbol.Offset = 0x12345;
+		var transform = new Transform();
+		SetProperty(transform, "VirtualRegisters", new VirtualRegisters(false));
+		var block = new BasicBlocks().CreateBlock();
+		block.AfterFirst.SetInstruction(IR.Nop);
+		var result = Arm64Transform.MoveConstantToRegister(transform, new Context(block.AfterFirst), symbol);
+		Assert.Equal(symbol.Primitive, result.Primitive);
+		var physical = new PhysicalRegisters(false).Allocate(result, A64Register.R3);
+		var count = 0;
+		for (var node = block.AfterFirst; node.Instruction != IR.Nop; node = node.Next)
+		{
+			Assert.Same(result, node.Result);
+			var encoded = node.OperandCount == 1 ? new Node(node.Instruction, physical, node.Operand1) : new Node(node.Instruction, physical, physical, node.Operand2);
+			if (node.OperandCount == 2)
+				Assert.Same(result, node.Operand1);
+			encoded.Instruction.Emit(encoded, encoder);
+			count++;
+		}
+		Assert.Equal(4, count);
+		linker.FinalizeLayout();
+		var bytes = ((MemoryStream)code.Stream).ToArray();
+		ulong actual = 0;
+		for (var i = 0; i < 4; i++)
+			actual |= ((ulong)(BitConverter.ToUInt32(bytes, i * 4) >> 5) & 0xFFFF) << (16 * i);
+		Assert.Equal(address + 0x12345, actual);
+	}
+#else
+	[Fact]
+	public void ActualArm32Instructions_EncodeAndPatchBAndBl()
+	{
+		var linker = CreateLinker(0x1000);
+		var symbolTarget = linker.DefineSymbol("target", SectionKind.Text, 1, 4);
+		linker.SetFirst(symbolTarget);
+		var code = linker.DefineSymbol("code", SectionKind.Text, 1, 0);
+		var encoder = new OpcodeEncoder(32);
+		_ = new CodeEmitter("code", linker, code.Stream, encoder);
+		var symbol = Operand.CreateLabel("target", false);
+		var emitter = new CodeEmitter("code", linker, code.Stream, encoder);
+		var blocks = new BasicBlocks();
+		var target = blocks.CreateBlock();
+		var branch = new Node(A32.B, ConditionCode.NotEqual, target);
+		((Mosa.Compiler.ARM32.ARM32Instruction)branch.Instruction).Emit(branch, encoder);
+		symbol.Offset = 4;
+		var call = new Node(A32.Bl) { Operand1 = symbol };
+		((Mosa.Compiler.ARM32.ARM32Instruction)call.Instruction).Emit(call, encoder);
+		emitter.Label(target.Label);
+		emitter.ResolvePatches(null);
+		linker.FinalizeLayout();
+		var bytes = ((MemoryStream)code.Stream).ToArray();
+		Assert.Equal(0x1A000000u, BitConverter.ToUInt32(bytes, 0));
+		Assert.Equal(0xEBFFFFFDu, BitConverter.ToUInt32(bytes, 4));
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public void Arm32SymbolSequence_LinksSplitMovwMovtAndAddend(bool staticField)
+	{
+		const uint address = 0x12340000;
+		var linker = CreateLinker(address);
+		var target = linker.DefineSymbol("target", SectionKind.Text, 1, 4);
+		linker.SetFirst(target);
+		var code = linker.DefineSymbol("code", SectionKind.Text, 1, 0);
+		var encoder = new OpcodeEncoder(32);
+		_ = new CodeEmitter("code", linker, code.Stream, encoder);
+		var symbol = CreateSymbol(staticField, true);
+		symbol.Offset = 0xABCD;
+		var physical = new PhysicalRegisters(true).Allocate32(A32Register.R3);
+		var low = new Node(A32.Movw, physical, symbol) { ConditionCode = ConditionCode.Always };
+		var high = new Node(A32.Movt, physical, physical, symbol) { ConditionCode = ConditionCode.Always };
+		low.Instruction.Emit(low, encoder);
+		high.Instruction.Emit(high, encoder);
+		linker.FinalizeLayout();
+		var bytes = ((MemoryStream)code.Stream).ToArray();
+		var lowWord = BitConverter.ToUInt32(bytes, 0);
+		var highWord = BitConverter.ToUInt32(bytes, 4);
+		var lowBits = ((lowWord >> 4) & 0xF000) | (lowWord & 0xFFF);
+		var highBits = ((highWord >> 4) & 0xF000) | (highWord & 0xFFF);
+		Assert.Equal(address + 0xABCDu, lowBits | (highBits << 16));
+	}
+#endif
+
+	private static Operand CreateSymbol(bool staticField, bool is32)
+	{
+		if (!staticField)
+			return Operand.CreateLabel("target", is32);
+		var field = (Mosa.Compiler.MosaTypeSystem.MosaField)RuntimeHelpers.GetUninitializedObject(typeof(Mosa.Compiler.MosaTypeSystem.MosaField));
+		typeof(Mosa.Compiler.MosaTypeSystem.MosaUnit).GetProperty("FullName").SetValue(field, "target");
+		return Operand.CreateStaticField(is32 ? PrimitiveType.Int32 : PrimitiveType.ManagedPointer, field);
+	}
+}

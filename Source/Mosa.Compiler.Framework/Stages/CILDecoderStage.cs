@@ -5017,7 +5017,7 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 					var v1 = MethodCompiler.VirtualRegisters.Allocate64();
 					var result = MethodCompiler.VirtualRegisters.Allocate64();
 					context.AppendInstruction(IR.SignExtend32x64, v1, entry1.Operand);
-					context.AppendInstruction(IR.Sub64, result, v1, entry2.Operand);
+					context.AppendInstruction(IR.Sub64, result, entry2.Operand, v1);
 					PushStack(stack, new StackEntry(result));
 					return true;
 				}
@@ -5027,7 +5027,7 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 					var v1 = MethodCompiler.VirtualRegisters.Allocate64();
 					var result = MethodCompiler.VirtualRegisters.Allocate64();
 					context.AppendInstruction(IR.SignExtend32x64, v1, entry2.Operand);
-					context.AppendInstruction(IR.Sub64, result, entry1.Operand, v1);
+					context.AppendInstruction(IR.Sub64, result, v1, entry1.Operand);
 					PushStack(stack, new StackEntry(result));
 					return true;
 				}
@@ -5070,7 +5070,7 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 					var result = MethodCompiler.VirtualRegisters.AllocateManagedPointer();
 					var v1 = MethodCompiler.VirtualRegisters.Allocate64();
 					context.AppendInstruction(IR.SignExtend32x64, v1, entry1.Operand);
-					context.AppendInstruction(IR.Sub64, result, v1, entry2.Operand);
+					context.AppendInstruction(IR.Sub64, result, entry2.Operand, v1);
 					PushStack(stack, new StackEntry(result));
 					return true;
 				}
@@ -5080,7 +5080,7 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 					var result = MethodCompiler.VirtualRegisters.AllocateManagedPointer();
 					var v1 = MethodCompiler.VirtualRegisters.Allocate64();
 					context.AppendInstruction(IR.SignExtend32x64, v1, entry2.Operand);
-					context.AppendInstruction(IR.Sub64, result, entry1.Operand, v1);
+					context.AppendInstruction(IR.Sub64, result, v1, entry1.Operand);
 					PushStack(stack, new StackEntry(result));
 					return true;
 				}

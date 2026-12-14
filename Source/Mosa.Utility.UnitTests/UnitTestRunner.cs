@@ -14,8 +14,8 @@ public static class UnitTestRunner
 		resolved.NormalizeSettings();
 		resolved.ResolveDefaults();
 
-		if (resolved.Platform != "x86")
-			throw new NotSupportedException($"Bare-metal unit tests support x86 only; platform '{resolved.Platform}' is not supported. Use -x86.");
+		if (resolved.Platform != "x86" && resolved.Platform != "x64")
+			throw new NotSupportedException($"Bare-metal unit tests support x86 and x64 only; platform '{resolved.Platform}' is not supported.");
 	}
 
 	public static List<UnitTestInfo> Discover(string filter = null, bool includeFuzzy = false)

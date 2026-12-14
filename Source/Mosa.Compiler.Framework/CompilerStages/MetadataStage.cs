@@ -111,7 +111,7 @@ public sealed class MetadataStage : BaseCompilerStage
 
 		// 4. Number of Types
 		uint count = 0;
-		writer.WriteZeroBytes(4);
+		writer.WriteZeroBytes(NativePointerSize);
 
 		// 5. Pointers to Types
 		foreach (var type in module.Types.Values)

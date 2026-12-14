@@ -22,67 +22,102 @@ public sealed class Lea64 : X64Instruction
 		System.Diagnostics.Debug.Assert(node.OperandCount == 4);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
-		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode == 5 && node.Operand2.IsConstantZero && node.Operand3.IsResolvedConstant && node.Operand3.ConstantUnsigned32 >= 0 && node.Operand3.ConstantUnsigned32 <= 1 && node.Operand4.IsConstantZero)
+		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode % 8 == 5 && node.Operand2.IsConstantZero && node.Operand3.IsResolvedConstant && node.Operand3.ConstantUnsigned32 >= 0 && node.Operand3.ConstantUnsigned32 <= 1 && node.Operand4.IsConstantZero)
 		{
 			opcodeEncoder.SuppressByte(0x40);
 			opcodeEncoder.Append4Bits(0b0100);
 			opcodeEncoder.Append1Bit(0b1);
 			opcodeEncoder.Append1Bit(node.Result.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
 			opcodeEncoder.Append8Bits(0x8D);
 			opcodeEncoder.Append2Bits(0b01);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
-			opcodeEncoder.Append3Bits(0b101);
+			opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);
 			opcodeEncoder.Append8Bits(0x00);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 			return;
 		}
 
-		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode == 4 && node.Operand2.IsConstantZero && node.Operand3.IsResolvedConstant && node.Operand3.ConstantUnsigned32 >= 0 && node.Operand3.ConstantUnsigned32 <= 1 && node.Operand4.IsConstantZero)
+		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode % 8 == 4 && node.Operand2.IsConstantZero && node.Operand3.IsResolvedConstant && node.Operand3.ConstantUnsigned32 >= 0 && node.Operand3.ConstantUnsigned32 <= 1 && node.Operand4.IsConstantZero)
 		{
 			opcodeEncoder.SuppressByte(0x40);
 			opcodeEncoder.Append4Bits(0b0100);
 			opcodeEncoder.Append1Bit(0b1);
 			opcodeEncoder.Append1Bit(node.Result.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
 			opcodeEncoder.Append8Bits(0x8D);
 			opcodeEncoder.Append2Bits(0b00);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
 			opcodeEncoder.Append3Bits(0b100);
 			opcodeEncoder.Append2Bits(0b00);
 			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 			return;
 		}
 
-		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode == 4 && node.Operand2.IsConstantZero && node.Operand3.IsResolvedConstant && node.Operand3.ConstantUnsigned32 >= 0 && node.Operand3.ConstantUnsigned32 <= 1 && node.Operand4.IsResolvedConstant && node.Operand4.ConstantSigned32 >= -128 && node.Operand4.ConstantSigned32 <= 127)
-		{
-
-			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
-			return;
-		}
-
-		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode == 4 && node.Operand2.IsConstantZero && node.Operand3.IsResolvedConstant && node.Operand3.ConstantUnsigned32 >= 0 && node.Operand3.ConstantUnsigned32 <= 1 && node.Operand4.IsConstant)
+		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode % 8 == 4 && node.Operand2.IsConstantZero && node.Operand3.IsResolvedConstant && node.Operand3.ConstantUnsigned32 >= 0 && node.Operand3.ConstantUnsigned32 <= 1 && node.Operand4.IsResolvedConstant && node.Operand4.ConstantSigned32 >= -128 && node.Operand4.ConstantSigned32 <= 127)
 		{
 			opcodeEncoder.SuppressByte(0x40);
 			opcodeEncoder.Append4Bits(0b0100);
 			opcodeEncoder.Append1Bit(0b1);
 			opcodeEncoder.Append1Bit(node.Result.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
+			opcodeEncoder.Append8Bits(0x8D);
+			opcodeEncoder.Append2Bits(0b01);
+			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
+			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);
+			opcodeEncoder.AppendInteger8(node.Operand4);
+
+			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
+			return;
+		}
+
+		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode % 8 == 4 && node.Operand2.IsConstantZero && node.Operand3.IsResolvedConstant && node.Operand3.ConstantUnsigned32 >= 0 && node.Operand3.ConstantUnsigned32 <= 1 && node.Operand4.IsConstant)
+		{
+			opcodeEncoder.SuppressByte(0x40);
+			opcodeEncoder.Append4Bits(0b0100);
+			opcodeEncoder.Append1Bit(0b1);
+			opcodeEncoder.Append1Bit(node.Result.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
 			opcodeEncoder.Append8Bits(0x8D);
 			opcodeEncoder.Append2Bits(0b10);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
 			opcodeEncoder.Append3Bits(0b100);
 			opcodeEncoder.Append2Bits(0b00);
 			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);
 			opcodeEncoder.AppendInteger32(node.Operand4);
+
+			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
+			return;
+		}
+
+		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode % 8 == 5 && node.Operand2.IsPhysicalRegister && node.Operand3.IsResolvedConstant && node.Operand3.ConstantUnsigned32 >= 1 && node.Operand3.ConstantUnsigned32 <= 8 && node.Operand4.IsConstantZero)
+		{
+			opcodeEncoder.SuppressByte(0x40);
+			opcodeEncoder.Append4Bits(0b0100);
+			opcodeEncoder.Append1Bit(0b1);
+			opcodeEncoder.Append1Bit(node.Result.Register.RegisterCode >> 3);
+			opcodeEncoder.Append1Bit(node.Operand2.Register.RegisterCode >> 3);
+			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
+			opcodeEncoder.Append8Bits(0x8D);
+			opcodeEncoder.Append2Bits(0b01);
+			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
+			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.Append2BitScale(node.Operand3);
+			opcodeEncoder.Append3Bits(node.Operand2.Register.RegisterCode);
+			opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);
+			opcodeEncoder.Append8Bits(0x00);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 			return;
@@ -94,8 +129,8 @@ public sealed class Lea64 : X64Instruction
 			opcodeEncoder.Append4Bits(0b0100);
 			opcodeEncoder.Append1Bit(0b1);
 			opcodeEncoder.Append1Bit(node.Result.Register.RegisterCode >> 3);
+			opcodeEncoder.Append1Bit(node.Operand2.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
-			opcodeEncoder.Append1Bit(0b0);
 			opcodeEncoder.Append8Bits(0x8D);
 			opcodeEncoder.Append2Bits(0b00);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
@@ -127,6 +162,17 @@ public sealed class Lea64 : X64Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsConstantZero && node.Operand3.IsResolvedConstant && node.Operand3.ConstantUnsigned32 >= 0 && node.Operand3.ConstantUnsigned32 <= 1 && node.Operand4.IsResolvedConstant && node.Operand4.ConstantSigned32 >= -128 && node.Operand4.ConstantSigned32 <= 127)
 		{
+			opcodeEncoder.SuppressByte(0x40);
+			opcodeEncoder.Append4Bits(0b0100);
+			opcodeEncoder.Append1Bit(0b1);
+			opcodeEncoder.Append1Bit(node.Result.Register.RegisterCode >> 3);
+			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
+			opcodeEncoder.Append8Bits(0x8D);
+			opcodeEncoder.Append2Bits(0b01);
+			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
+			opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);
+			opcodeEncoder.AppendInteger8(node.Operand4);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 			return;
