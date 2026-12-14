@@ -20,8 +20,6 @@ public static class InitialGCMemory
 			Debug.Fatal();
 
 		End = new Pointer(startAddress + region.Size);
-		Internal.MemoryClear(region.Address, (uint)region.Size);
-
 		Available = region.Address;
 
 		BootStatus.IsGCEnabled = false;

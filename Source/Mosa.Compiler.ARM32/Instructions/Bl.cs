@@ -16,6 +16,10 @@ public sealed class Bl : ARM32Instruction
 	{
 	}
 
+	public override bool IsFlowNext => false;
+
+	public override bool IsCall => true;
+
 	public override void Emit(Node node, OpcodeEncoder opcodeEncoder)
 	{
 		System.Diagnostics.Debug.Assert(node.ResultCount == 0);

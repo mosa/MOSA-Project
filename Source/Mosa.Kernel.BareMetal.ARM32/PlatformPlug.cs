@@ -30,10 +30,10 @@ public static class PlatformPlug
 	{ }
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetBootReservedRegion")]
-	public static AddressRange GetBootReservedRegion() => new AddressRange(BootReservedAddress, BootReservedSize);
+	public static AddressRange GetBootReservedRegion() => new AddressRange(new Pointer(BootReservedAddress), BootReservedSize);
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetInitialGCMemoryPool")]
-	public static AddressRange GetInitialGCMemoryPool() => new AddressRange(InitialGCMemoryPoolAddress, InitialGCMemoryPoolSize);
+	public static AddressRange GetInitialGCMemoryPool() => new AddressRange(new Pointer(InitialGCMemoryPoolAddress), InitialGCMemoryPoolSize);
 
 	public static PlatformArchitecture GetPlatformArchitecture() => PlatformArchitecture.ARM32;
 

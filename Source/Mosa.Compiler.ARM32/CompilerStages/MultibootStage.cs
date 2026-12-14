@@ -26,26 +26,40 @@ public sealed class MultibootStage : Framework.Platform.BaseMultibootStage
 		var stackLocation = MosaSettings.InitialStackLocation;
 
 		var prologueBlock = basicBlocks.CreatePrologueBlock();
+		var secondaryCoreBlock = basicBlocks.CreateBlock();
+		var primaryCoreBlock = basicBlocks.CreateBlock();
 
 		var context = new Context(prologueBlock);
+		var coreId = transform.PhysicalRegisters.Allocate32(CPURegister.R0);
+
+		// Only the primary core may use the shared startup stack.
+		context.AppendInstruction(ARM32.Mrc, coreId, Operand.CreateConstant32(15), Operand.CreateConstant32(0), new List<Operand> { Operand.CreateConstant32(0), Operand.CreateConstant32(0), Operand.CreateConstant32(5) });
+		context.AppendInstruction(ARM32.Tst, null, coreId, Operand.CreateConstant32(3));
+		context.AppendInstruction(ARM32.B, ConditionCode.NotEqual, secondaryCoreBlock);
+		context.AppendInstruction(ARM32.B, ConditionCode.Always, primaryCoreBlock);
+
+		var secondaryCoreContext = new Context(secondaryCoreBlock);
+		secondaryCoreContext.AppendInstruction(ARM32.B, ConditionCode.Always, secondaryCoreBlock);
+
+		var primaryCoreContext = new Context(primaryCoreBlock);
 
 		// Set stack location
-		context.AppendInstruction(ARM32.Movw, sp, Operand.CreateConstant32(stackLocation & 0xFFFF));
-		context.AppendInstruction(ARM32.Movt, sp, sp, Operand.CreateConstant32(stackLocation >> 16));
+		primaryCoreContext.AppendInstruction(ARM32.Movw, sp, Operand.CreateConstant32(stackLocation & 0xFFFF));
+		primaryCoreContext.AppendInstruction(ARM32.Movt, sp, sp, Operand.CreateConstant32(stackLocation >> 16));
 
 		// Create stack sentinel
-		context.AppendInstruction(ARM32.Movw, lr, Operand.Constant32_0);
-		context.AppendInstruction(ARM32.Stm, null, sp, Operand.Constant32_0, lr);
-		context.AppendInstruction(ARM32.Stm, null, sp, Operand.Constant32_0, lr);
+		primaryCoreContext.AppendInstruction(ARM32.Movw, lr, Operand.Constant32_0);
+		primaryCoreContext.AppendInstruction(ARM32.Stm, null, sp, Operand.Constant32_0, lr);
+		primaryCoreContext.AppendInstruction(ARM32.Stm, null, sp, Operand.Constant32_0, lr);
 
 		//// Push registers onto the new stack
-		context.AppendInstruction(ARM32.Mov, lr, sp);
-		context.AppendInstruction(ARM32.Stm, null, sp, Operand.Constant32_0, Operand.Constant32_FFFF);
-		context.AppendInstruction(ARM32.Stm, null, sp, Operand.Constant32_0, sp);
+		primaryCoreContext.AppendInstruction(ARM32.Mov, lr, sp);
+		primaryCoreContext.AppendInstruction(ARM32.Stm, null, sp, Operand.Constant32_0, Operand.Constant32_FFFF);
+		primaryCoreContext.AppendInstruction(ARM32.Stm, null, sp, Operand.Constant32_0, sp);
 
 		// Call entry point
-		context.AppendInstruction(ARM32.Bl, null, entryPoint);
-		context.AppendInstruction(ARM32.Pop, null, Operand.Constant32_0);
+		primaryCoreContext.AppendInstruction(ARM32.Bl, null, entryPoint);
+		primaryCoreContext.AppendInstruction(ARM32.Pop, null, Operand.Constant32_0);
 
 		Compiler.CompileMethod(transform);
 	}

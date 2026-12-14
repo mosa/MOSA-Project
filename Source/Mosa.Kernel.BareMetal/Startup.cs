@@ -22,6 +22,7 @@ public static class Startup
 	{
 		Platform.Interrupt.Disable();
 		Platform.Setup(stackFrame);
+		InitialGCMemory.Initialize();
 		BootOptions.Setup();
 		Debug.Setup();
 		BootStatus.Initalize();
@@ -41,7 +42,6 @@ public static class Startup
 
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> Initial garbage collection...");
-		InitialGCMemory.Initialize();
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
 

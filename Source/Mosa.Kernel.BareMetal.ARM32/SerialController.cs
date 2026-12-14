@@ -34,19 +34,25 @@ public static class SerialController
 
 	public static void Write(byte data)
 	{
-		while ((UARTBase.Load32(FlagRegister) & TransmitFifoFull) != 0)
+		var uartBase = UARTBase;
+		while ((uartBase.Load32(FlagRegister) & TransmitFifoFull) != 0)
 		{ }
 
-		UARTBase.Store32(DataRegister, data);
+		uartBase.Store32(DataRegister, data);
 	}
 
 	public static byte Read()
 	{
-		while (!IsDataReady())
+		var uartBase = UARTBase;
+		while ((uartBase.Load32(FlagRegister) & ReceiveFifoEmpty) != 0)
 		{ }
 
-		return (byte)UARTBase.Load32(DataRegister);
+		return (byte)uartBase.Load32(DataRegister);
 	}
 
-	public static bool IsDataReady() => (UARTBase.Load32(FlagRegister) & ReceiveFifoEmpty) == 0;
+	public static bool IsDataReady()
+	{
+		var uartBase = UARTBase;
+		return (uartBase.Load32(FlagRegister) & ReceiveFifoEmpty) == 0;
+	}
 }
