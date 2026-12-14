@@ -46,7 +46,8 @@ public class MergeBlocks : BaseBlockTransform
 				if (next.IsEpilogue
 					|| next.IsPrologue
 					|| next.IsTryHeadBlock
-					|| next.IsHandlerHeadBlock)
+					|| next.IsHandlerHeadBlock
+					|| (!next.IsCompilerBlock && hasProtectedRegions))
 					continue;
 
 				if (next.HasPhiInstruction())

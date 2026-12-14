@@ -413,7 +413,7 @@ public readonly struct Pointer
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
 	public Pointer LoadPointer(int offset)
 	{
-		return Intrinsic.LoadPointer(this, offset);
+		return Intrinsic.LoadPointer(this, (long)offset);
 	}
 
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]

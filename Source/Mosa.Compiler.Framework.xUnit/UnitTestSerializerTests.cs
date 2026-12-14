@@ -24,7 +24,16 @@ public class UnitTestSerializerTests
 	{
 		var unitTest = CreateUnitTest(unchecked((long)0xFEDCBA9887654321UL), 17, 0x1122334455667788L);
 
-		Assert.Equal(new[] { unchecked((int)0x87654321), unchecked((int)0xFEDCBA98), 1, 3, 17, 0x55667788, 0x11223344 },
+		Assert.Equal(new[] { unchecked((int)0x87654321), unchecked((int)0xFEDCBA98), 1, 4, 17, 0, 0x55667788, 0x11223344 },
+			UnitTestSerializer.SerializeUnitTestMessage(unitTest, 8));
+	}
+
+	[Fact]
+	public void X64ArgumentsOccupyEightByteSlotsInOrder()
+	{
+		var unitTest = CreateUnitTest(0x1234, (sbyte)-2, 1.5f, -2.0, uint.MaxValue, ulong.MaxValue);
+
+		Assert.Equal(new[] { 0x1234, 0, 1, 10, -2, 0, 0x3fc00000, 0, 0, unchecked((int)0xc0000000), -1, 0, -1, -1 },
 			UnitTestSerializer.SerializeUnitTestMessage(unitTest, 8));
 	}
 
@@ -35,6 +44,25 @@ public class UnitTestSerializerTests
 
 		Assert.Equal(new[] { unchecked((int)0x87654321), 0x12345678, 1, 0 },
 			UnitTestSerializer.SerializeUnitTestMessage(unitTest, 8));
+	}
+
+	[Fact]
+	public void X64MessageRejectsArgumentsThatExceedTheByteLengthField()
+	{
+		var largest = CreateUnitTest(0x1234, Enumerable.Repeat<object>(1, 29).ToArray());
+		var oversized = CreateUnitTest(0x1234, Enumerable.Repeat<object>(1, 30).ToArray());
+
+		Assert.Equal(248, UnitTestSerializer.SerializeUnitTestMessage(largest, 8).Count * sizeof(int));
+		Assert.Throws<NotSupportedException>(() => UnitTestSerializer.SerializeUnitTestMessage(oversized, 8));
+	}
+
+	[Fact]
+	public void UnsupportedReturnTypeIsRejected()
+	{
+		var unitTest = CreateUnitTest(0x1234);
+		typeof(MosaType).GetProperty(nameof(MosaType.TypeCode)).SetValue(unitTest.MosaMethod.Signature.ReturnType, MosaTypeCode.Object);
+
+		Assert.Throws<NotSupportedException>(() => UnitTestSerializer.SerializeUnitTestMessage(unitTest, 8));
 	}
 
 	[Theory]

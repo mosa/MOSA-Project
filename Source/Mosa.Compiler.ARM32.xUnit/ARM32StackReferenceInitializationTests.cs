@@ -3,10 +3,11 @@
 using System.Runtime.CompilerServices;
 using Mosa.Compiler.ARM32;
 using Mosa.Compiler.Common.Exceptions;
+using Mosa.Compiler.Framework;
 using Mosa.Compiler.Framework.Linker;
 using Xunit;
 
-namespace Mosa.Compiler.Framework.xUnit;
+namespace Mosa.Compiler.ARM32.xUnit;
 
 public class ARM32StackReferenceInitializationTests
 {

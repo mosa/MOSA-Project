@@ -110,6 +110,9 @@ public static unsafe class Intrinsic
 	public static extern Pointer LoadPointer(Pointer address, uint offset);
 
 	[MethodImpl(MethodImplOptions.InternalCall)]
+	public static extern Pointer LoadPointer(Pointer address, long offset);
+
+	[MethodImpl(MethodImplOptions.InternalCall)]
 	public static extern float LoadR4(Pointer address);
 
 	[MethodImpl(MethodImplOptions.InternalCall)]

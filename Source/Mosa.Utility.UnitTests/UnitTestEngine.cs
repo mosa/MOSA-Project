@@ -93,6 +93,9 @@ public class UnitTestEngine : IDisposable
 		MosaSettings.AddStandardPlugs();
 		MosaSettings.ExpandSearchPaths();
 
+		if (MosaSettings.Platform == "x64")
+			OutputStatus("WARNING: The x64 test runner is experimental; runtime initialization, allocation, and exception handling are incomplete.");
+
 		Initialize();
 	}
 
@@ -103,12 +106,19 @@ public class UnitTestEngine : IDisposable
 		MosaSettings.PlugKernel = true;
 		MosaSettings.PlugKorlib = true;
 		MosaSettings.Emulator = "qemu";
-		MosaSettings.EmulatorMemory = 128;
+		MosaSettings.EmulatorMemory = MosaSettings.Platform == "x64" ? 512 : 128;
 		MosaSettings.EmulatorCores = 1;
 		MosaSettings.Launcher = true;
 		MosaSettings.LauncherStart = false;
 		MosaSettings.LauncherExit = true;
 		MosaSettings.TraceLevel = 0;
+
+		if (MosaSettings.Platform == "x64")
+		{
+			MosaSettings.ImageFirmware = "uefi";
+			if (MosaSettings.UnitTestFuzzy && MosaSettings.DiskBlocks == 0)
+				MosaSettings.DiskBlocks = 524288;
+		}
 
 		MosaSettings.AddSourceFile($"Mosa.UnitTests.BareMetal.{MosaSettings.Platform}.dll");
 		MosaSettings.AddSourceFile("Mosa.UnitTests.dll");
@@ -182,20 +192,14 @@ public class UnitTestEngine : IDisposable
 				if (Aborted)
 					return;
 
-				var count = Constant.MaxSendBatch;
-
-				count = Math.Min(count, Queue.Count);
+				var count = Math.Min(Constant.MaxSendBatch, Queue.Count);
 				count = Math.Min(count, Constant.MaxSentQueue - Active.Count);
 
 				if (count < Constant.MinSendBatch && SendOneCount == 0 && Queue.Count > Constant.MinSendBatch)
-				{
 					count = 0;
-				}
 
 				if (count > 0 && SendOneCount > 0)
-				{
 					count = Active.Count == 0 ? 1 : 0;
-				}
 
 				Send(count);
 
@@ -231,27 +235,30 @@ public class UnitTestEngine : IDisposable
 	public List<UnitTest> PrepareUnitTests(List<UnitTestInfo> discoveredUnitTests)
 	{
 		var unitTests = new List<UnitTest>(discoveredUnitTests.Count);
+		var methods = new Dictionary<System.Reflection.MethodInfo, LinkerMethodInfo>();
 
 		var id = 0;
 
 		foreach (var unitTestInfo in discoveredUnitTests)
 		{
-			LinkerMethodInfo linkerMethodInfo;
-
-			try
+			if (!methods.TryGetValue(unitTestInfo.MethodInfo, out var linkerMethodInfo))
 			{
-				linkerMethodInfo = UnitTests.Linker.GetMethodInfo(TypeSystem, Linker, unitTestInfo);
-			}
-			catch (Exception)
-			{
-				OutputStatus($"ERROR: Unable to resolve method: {unitTestInfo.FullMethodName}");
+				try
+				{
+					linkerMethodInfo = UnitTests.Linker.GetMethodInfo(TypeSystem, Linker, unitTestInfo);
+					methods.Add(unitTestInfo.MethodInfo, linkerMethodInfo);
+				}
+				catch (Exception)
+				{
+					OutputStatus($"ERROR: Unable to resolve method: {unitTestInfo.FullMethodName}");
 
-				throw;
+					throw;
+				}
 			}
 
 			var unitTest = new UnitTest(unitTestInfo, linkerMethodInfo);
 
-			unitTest.SerializedUnitTest = UnitTestSerializer.SerializeUnitTestMessage(unitTest);
+			unitTest.SerializedUnitTest = UnitTestSerializer.SerializeUnitTestMessage(unitTest, MosaSettings.Platform == "x64" ? 8 : 4);
 			unitTest.UnitTestID = ++id;
 
 			unitTests.Add(unitTest);
@@ -400,7 +407,7 @@ public class UnitTestEngine : IDisposable
 	{
 		if (DebugServerEngine == null)
 		{
-			DebugServerEngine = new DebugServerEngine();
+			DebugServerEngine = new DebugServerEngine(MosaSettings.Platform == "x64");
 			DebugServerEngine.SetDispatch(MessageCallBack);
 		}
 
@@ -471,7 +478,8 @@ public class UnitTestEngine : IDisposable
 
 	private bool WaitForReady()
 	{
-		var watchdog = new WatchDog(MosaSettings.ConnectionTimeOut);
+		var timeout = MosaSettings.Platform == "x64" ? Math.Max(MosaSettings.ConnectionTimeOut, 120000) : MosaSettings.ConnectionTimeOut;
+		var watchdog = new WatchDog(timeout);
 
 		while (!watchdog.IsTimedOut)
 		{
@@ -604,7 +612,12 @@ public class UnitTestEngine : IDisposable
 					{
 						entry.Value.Status = UnitTestStatus.FailedByCrash;
 						OutputStatus($"ERROR: {UnitTestSerializer.FormatUnitTestResult(entry.Value)}");
+						Errors++;
 					}
+
+					if (MosaSettings.UnitTestFailFast)
+						Queue.Clear();
+					CheckAbort();
 				}
 				else
 				{
@@ -616,7 +629,7 @@ public class UnitTestEngine : IDisposable
 
 				Active.Clear();
 
-				if (!Aborted)
+				if (!Aborted && Queue.Count != 0)
 				{
 					OutputStatus("Re-starting engine...");
 
@@ -634,16 +647,20 @@ public class UnitTestEngine : IDisposable
 		return;
 	}
 
-	private void MessageCallBack(int id, ulong data)
+	private void MessageCallBack(Stream source, int id, ulong data)
 	{
 		if (id == 0)
 		{
-			Ready = true;
+			if (source == DebugServerEngine.Stream)
+				Ready = true;
 			return;
 		}
 
 		lock (Queue)
 		{
+			if (source != DebugServerEngine.Stream)
+				return;
+
 			WatchDog.Restart();
 
 			var unittest = Active[id];

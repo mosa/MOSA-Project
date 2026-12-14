@@ -19,8 +19,8 @@ public class MethodTableStage : BaseCompilerStage
 		var writer = new BinaryWriter(methodLookupTable.Stream);
 
 		// 1. Number of methods
-		var count = 0;
-		writer.Write(0);
+		var count = 0u;
+		writer.Write(count, NativePointerSize);
 
 		foreach (var module in TypeSystem.Modules)
 		{
@@ -62,7 +62,7 @@ public class MethodTableStage : BaseCompilerStage
 		}
 
 		writer.SetPosition(0);
-		writer.Write(count);
+		writer.Write(count, NativePointerSize);
 
 		EmitGCPollSiteTable();
 	}

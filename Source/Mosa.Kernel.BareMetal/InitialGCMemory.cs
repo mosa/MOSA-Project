@@ -11,11 +11,16 @@ public static class InitialGCMemory
 
 	public static void Initialize()
 	{
+		Initialize(Platform.GetInitialGCMemoryPool());
+	}
+
+	public static void Initialize(AddressRange region)
+	{
 		Debug.WriteLine("InitialGCMemory:Setup()\n");
 
-		var region = Platform.GetInitialGCMemoryPool();
 		var startAddress = region.Address.ToUInt64();
 		var maximumAddress = Pointer.Size == 4 ? uint.MaxValue : ulong.MaxValue;
+
 		if (region.Size == 0 || region.Size > uint.MaxValue || startAddress > maximumAddress || region.Size > maximumAddress - startAddress)
 			Debug.Fatal();
 

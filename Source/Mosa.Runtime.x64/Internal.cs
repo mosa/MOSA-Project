@@ -45,7 +45,7 @@ public static unsafe class Internal
 					var previousFrame = Mosa.Runtime.Internal.GetPreviousStackFrame(stackFrame);
 					var newStack = previousFrame - stackSize;
 
-					Native.FrameJump(jumpTarget, newStack, previousFrame, exceptionObject.ToInt32());
+					Native.FrameJump(jumpTarget, newStack, previousFrame, exceptionObject);
 				}
 			}
 

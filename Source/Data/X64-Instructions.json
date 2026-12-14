@@ -793,7 +793,7 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "",
-					"Encoding": "[x64-rex64],opcode=0xF2,opcode2=0x0F,opcode3=0x2A,mod=11,reg=reg3:r,rm=reg3:o1,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o1"
+					"Encoding": "[x64-rex64],operand-prefix=0xF2,opcode=0x0F,opcode2=0x2A,mod=11,reg=reg3:r,rm=reg3:o1,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o1"
 				}
 			]
 		},
@@ -1373,24 +1373,28 @@
 			"OpcodeEncodingAppend": "opcode=0x8D",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[EBP][0][constant_0or1][zero]",
-					"Encoding": "[x64-rex32-common-load-ebp+zero]"
+					"Condition": "[base5][0][constant_0or1][zero]",
+					"Encoding": "[x64-rex32],mod=01,reg=reg3:r,rm=reg3:o1,displacement=0x00,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o1"
 				},
 				{
-					"Condition": "[ESP][0][constant_0or1][zero]",
-					"Encoding": "[x64-rex32-common-load-esp+zero]"
+					"Condition": "[base4][0][constant_0or1][zero]",
+					"Encoding": "[x64-rex32],mod=00,reg=reg3:r,rm=100,scale=00,index=100,base=reg3:o1,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o1"
 				},
 				{
-					"Condition": "[ESP][0][constant_0or1][constant_imm8]",
-					"Encoding": "[x64-rex32-base-load-esp+constant8],dest=r,offset=o4"
+					"Condition": "[base4][0][constant_0or1][constant_imm8]",
+					"Encoding": "[x64-rex32],mod=01,reg=reg3:r,rm=100,scale=00,index=100,base=reg3:o1,displacement=int8:o4,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o1"
 				},
 				{
-					"Condition": "[ESP][0][constant_0or1][constant]",
-					"Encoding": "[x64-rex32-base-load-esp+constant],dest=r,offset=o4"
+					"Condition": "[base4][0][constant_0or1][constant]",
+					"Encoding": "[x64-rex32],mod=10,reg=reg3:r,rm=100,scale=00,index=100,base=reg3:o1,displacement=int32:o4,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o1"
+				},
+				{
+					"Condition": "[base5][register][constant_1to8][zero]",
+					"Encoding": "[x64-rex32],mod=01,reg=reg3:r,rm=100,scale=imm2scale:o3,index=reg3:o2,base=reg3:o1,displacement=0x00,rex.r=reg4x:r,rex.x=reg4x:o2,rex.b=reg4x:o1"
 				},
 				{
 					"Condition": "[register][register][1][0]",
-					"Encoding": "[x64-rex32-common-load-register+register]"
+					"Encoding": "[x64-rex32],mod=00,reg=reg3:r,rm=100,scale=00,index=reg3:o2,base=reg3:o1,rex.r=reg4x:r,rex.x=reg4x:o2,rex.b=reg4x:o1"
 				},
 				{
 					"Condition": "[register][0][constant_0or1][zero]",
@@ -1398,7 +1402,7 @@
 				},
 				{
 					"Condition": "[register][0][constant_0or1][constant_imm8]",
-					"Encoding": "[x64-rex32-base-load-register+constant8],dest=r,membase=o1,offset=o4"
+					"Encoding": "[x64-rex32-base-load-register+sbyte],dest=r,membase=o1,offset=o4"
 				},
 				{
 					"Condition": "[register][0][constant_0or1][constant]",
@@ -1433,24 +1437,28 @@
 			"OpcodeEncodingAppend": "opcode=0x8D",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[EBP][0][constant_0or1][zero]",
-					"Encoding": "[x64-rex64-common-load-ebp+zero]"
+					"Condition": "[base5][0][constant_0or1][zero]",
+					"Encoding": "[x64-rex64],mod=01,reg=reg3:r,rm=reg3:o1,displacement=0x00,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o1"
 				},
 				{
-					"Condition": "[ESP][0][constant_0or1][zero]",
-					"Encoding": "[x64-rex64-common-load-esp+zero]"
+					"Condition": "[base4][0][constant_0or1][zero]",
+					"Encoding": "[x64-rex64],mod=00,reg=reg3:r,rm=100,scale=00,index=100,base=reg3:o1,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o1"
 				},
 				{
-					"Condition": "[ESP][0][constant_0or1][constant_imm8]",
-					"Encoding": "[x64-rex64-base-load-esp+constant8],dest=r,offset=o4"
+					"Condition": "[base4][0][constant_0or1][constant_imm8]",
+					"Encoding": "[x64-rex64],mod=01,reg=reg3:r,rm=100,scale=00,index=100,base=reg3:o1,displacement=int8:o4,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o1"
 				},
 				{
-					"Condition": "[ESP][0][constant_0or1][constant]",
-					"Encoding": "[x64-rex64-base-load-esp+constant],dest=r,offset=o4"
+					"Condition": "[base4][0][constant_0or1][constant]",
+					"Encoding": "[x64-rex64],mod=10,reg=reg3:r,rm=100,scale=00,index=100,base=reg3:o1,displacement=int32:o4,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o1"
+				},
+				{
+					"Condition": "[base5][register][constant_1to8][zero]",
+					"Encoding": "[x64-rex64],mod=01,reg=reg3:r,rm=100,scale=imm2scale:o3,index=reg3:o2,base=reg3:o1,displacement=0x00,rex.r=reg4x:r,rex.x=reg4x:o2,rex.b=reg4x:o1"
 				},
 				{
 					"Condition": "[register][register][1][0]",
-					"Encoding": "[x64-rex64-common-load-register+register]"
+					"Encoding": "[x64-rex64],mod=00,reg=reg3:r,rm=100,scale=00,index=reg3:o2,base=reg3:o1,rex.r=reg4x:r,rex.x=reg4x:o2,rex.b=reg4x:o1"
 				},
 				{
 					"Condition": "[register][0][constant_0or1][zero]",
@@ -1458,7 +1466,7 @@
 				},
 				{
 					"Condition": "[register][0][constant_0or1][constant_imm8]",
-					"Encoding": "[x64-rex64-base-load-register+constant8],dest=r,membase=o1,offset=o4"
+					"Encoding": "[x64-rex64-base-load-register+sbyte],dest=r,membase=o1,offset=o4"
 				},
 				{
 					"Condition": "[register][0][constant_0or1][constant]",
@@ -1877,7 +1885,7 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "",
-					"Encoding": "[x64-rex64],opcode=01100110,opcode2=00001111,opcode3=0x7E,mod=11,reg=reg3:o1,rm=reg3:r,rex.r=reg4x:o1,rex.x=0,rex.b=reg4x:r"
+					"Encoding": "[x64-rex64],operand-prefix=0x66,opcode=0x0F,opcode2=0x7E,mod=11,reg=reg3:o1,rm=reg3:r,rex.r=reg4x:o1,rex.x=0,rex.b=reg4x:r"
 				}
 			]
 		},

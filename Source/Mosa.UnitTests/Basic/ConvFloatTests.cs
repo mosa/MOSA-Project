@@ -105,8 +105,14 @@ public static class ConvFloatTests
 		return value;
 	}
 
+	[MosaUnitTest(0L)]
+	[MosaUnitTest(-1L)]
+	[MosaUnitTest((long)int.MaxValue)]
+	[MosaUnitTest((long)int.MinValue)]
 	[MosaUnitTest(2147483648L)]
 	[MosaUnitTest(-2147483649L)]
+	[MosaUnitTest(9007199254740993L)]
+	[MosaUnitTest(-9007199254740993L)]
 	[MosaUnitTest(long.MinValue)]
 	[MosaUnitTest(long.MaxValue)]
 	public static double ConvI8R8(long value)
