@@ -111,6 +111,8 @@ public sealed class Architecture : BaseArchitecture
 	/// </summary>
 	public override PhysicalRegister ReturnFloatingPointRegister => CPURegister.XMM0;
 
+	public override PhysicalRegister FloatingPointScratchRegister => null;
+
 	/// <summary>
 	/// Retrieves the exception register of the architecture.
 	/// </summary>

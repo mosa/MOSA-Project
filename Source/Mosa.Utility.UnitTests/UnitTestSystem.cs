@@ -41,6 +41,9 @@ public class UnitTestSystem
 
 			MosaSettings.LoadArguments(arguments.ToArray());
 
+			if (string.Equals(MosaSettings.Platform, "ARM32", StringComparison.OrdinalIgnoreCase))
+				UnitTestRunner.ValidateArm32Selection(MosaSettings.UnitTestFilter, []);
+
 			OutputStatus("Discovering Unit Tests...");
 
 			var discoveredUnitTests = UnitTestRunner.Discover(MosaSettings.UnitTestFilter, MosaSettings.UnitTestFuzzy);
@@ -51,6 +54,9 @@ public class UnitTestSystem
 				OutputStatus("ERROR: No unit tests matched the requested filter.");
 				return 1;
 			}
+
+			if (string.Equals(MosaSettings.Platform, "ARM32", StringComparison.OrdinalIgnoreCase))
+				UnitTestRunner.ValidateArm32Selection(MosaSettings.UnitTestFilter, discoveredUnitTests);
 
 			Func<CompilerHooks> hooksFactory = null;
 			var directIrReplacements = 0;

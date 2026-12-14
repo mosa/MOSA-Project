@@ -35,6 +35,9 @@ public class InlineEvaluationStage : BaseMethodCompilerStage
 
 	protected override void Run()
 	{
+		if (HasPlatformInstructions)
+			return;
+
 		var trace = CreateTraceLog(5);
 
 		MethodData.HasAddressOfInstruction = false;

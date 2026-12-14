@@ -18,7 +18,7 @@ public sealed class LoopStrengthReductionStage : BaseMethodCompilerStage
 
 	protected override void Run()
 	{
-		if (!MethodCompiler.IsInSSAForm || HasProtectedRegions || BasicBlocks.HeadBlocks.Count != 1 || BasicBlocks.PrologueBlock == null)
+		if (HasPlatformInstructions || !MethodCompiler.IsInSSAForm || HasProtectedRegions || BasicBlocks.HeadBlocks.Count != 1 || BasicBlocks.PrologueBlock == null)
 			return;
 
 		Transform.SetLog(CreateTraceLog(5));

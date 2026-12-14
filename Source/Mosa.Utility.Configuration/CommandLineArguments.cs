@@ -134,6 +134,7 @@ public static class CommandLineArguments
 			new Argument { Name = "-image", Setting = Name.Image_ImageFile},
 			new Argument { Name = "-destination", Setting = Name.Image_Folder},
 
+			new Argument { Name = "-bin", Setting = Name.Image_Format, Value = "bin"},
 			new Argument { Name = "-vhd", Setting = Name.Image_Format, Value = "vhd"},
 			new Argument { Name = "-img", Setting = Name.Image_Format, Value = "img"},
 			new Argument { Name = "-vdi", Setting = Name.Image_Format, Value = "vdi"},

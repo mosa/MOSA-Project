@@ -120,7 +120,7 @@ public class Builder : BaseLauncher
 
 	private void BuildImage()
 	{
-		if (string.IsNullOrWhiteSpace(MosaSettings.ImageFormat))
+		if (string.IsNullOrWhiteSpace(MosaSettings.ImageFormat) || MosaSettings.ImageFormat == "bin")
 			return;
 
 		OutputStatus($"Generating Image: {MosaSettings.ImageFormat}");

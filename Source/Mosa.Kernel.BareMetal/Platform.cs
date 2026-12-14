@@ -17,6 +17,8 @@ public static class Platform
 
 	public static AddressRange GetBootReservedRegion() => new(0, 0);
 
+	public static AddressRange GetAvailableMemoryRange() => new(0, 0);
+
 	public static AddressRange GetInitialGCMemoryPool() => new(0, 0);
 
 	public static void ReserveTrampolinePage()

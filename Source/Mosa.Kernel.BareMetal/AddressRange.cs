@@ -6,31 +6,39 @@ namespace Mosa.Kernel.BareMetal;
 
 public struct AddressRange
 {
-	public Pointer Address { get; }
+	private readonly Pointer address;
+	private readonly uint sizeLow;
+	private readonly uint sizeHigh;
 
-	public ulong Size { get; }
+	public Pointer Address => address;
+
+	public ulong Size => ((ulong)sizeHigh << 32) | sizeLow;
 
 	public AddressRange(Pointer address, uint size)
 	{
-		Address = address;
-		Size = size;
+		this.address = address;
+		sizeLow = size;
+		sizeHigh = 0;
 	}
 
 	public AddressRange(uint address, uint size)
 	{
-		Address = new Pointer(address);
-		Size = size;
+		this.address = new Pointer(address);
+		sizeLow = size;
+		sizeHigh = 0;
 	}
 
 	public AddressRange(ulong address, uint size)
 	{
-		Address = new Pointer((long)address);
-		Size = size;
+		this.address = new Pointer((long)address);
+		sizeLow = size;
+		sizeHigh = 0;
 	}
 
 	public AddressRange(ulong address, ulong size)
 	{
-		Address = new Pointer((long)address);
-		Size = size;
+		this.address = new Pointer((long)address);
+		sizeLow = (uint)size;
+		sizeHigh = (uint)(size >> 32);
 	}
 }

@@ -32,5 +32,5 @@ public struct BootMemoryMapEntry
 
 	public bool IsAvailable => Type == BootMemoryType.Available;
 
-	public static uint EntrySize => (uint)Pointer.Size + sizeof(ulong) + sizeof(byte);
+	public static uint EntrySize => (uint)Alignment.AlignUp(Pointer.Size + sizeof(ulong) + sizeof(byte), Pointer.Size);
 }

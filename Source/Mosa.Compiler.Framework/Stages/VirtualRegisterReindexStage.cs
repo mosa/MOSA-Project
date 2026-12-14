@@ -12,6 +12,9 @@ public sealed class VirtualRegisterReindexStage : BaseMethodCompilerStage
 {
 	protected override void Run()
 	{
+		if (HasPlatformInstructions)
+			return;
+
 		MethodCompiler.VirtualRegisters.RemoveUnused();
 		OrderVirtualRegisters();
 		OrderLocalStack();

@@ -9,10 +9,13 @@ public static class Multiboot
 {
 	public static MultibootV2 V2 { get; private set; }
 
-	public static Pointer CommandLinePointer => V2.CommandLine;
+	public static bool IsAvailable { get; private set; }
+
+	public static Pointer CommandLinePointer => IsAvailable ? V2.CommandLine : Pointer.Zero;
 
 	public static void Setup(Pointer location, uint magic)
 	{
-		V2 = new MultibootV2(magic == MultibootV2.Magic ? location : Pointer.Zero);
+		IsAvailable = magic == MultibootV2.Magic && !location.IsNull;
+		V2 = new MultibootV2(IsAvailable ? location : Pointer.Zero);
 	}
 }

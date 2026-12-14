@@ -10,40 +10,51 @@ public static class PlatformPlug
 {
 	private const uint BootReservedAddress = 0x02FF0000; // 16 pages immediately before the initial GC pool
 	private const uint BootReservedSize = 16 * 4096;
+	private const uint PhysicalMemorySize = 1024 * 1024 * 1024;
 	private const uint InitialGCMemoryPoolAddress = 0x03000000;  // @ 48MB
 	private const uint InitialGCMemoryPoolSize = 16 * 1024 * 1024;  // [Size=16MB]
 
 	public static void ForceInclude()
 	{ }
 
-	[Plug("Mosa.Kernel.BareMetal.Platform::Initialization")]
-	public static void Initialization()
+	[Plug("Mosa.Kernel.BareMetal.Platform::Setup")]
+	public static void Setup(Pointer stackFrame)
 	{
+		Multiboot.Setup(Pointer.Zero, 0);
 		SystemBoard.Setup();
 		MMIO.Setup();
+		SerialController.Setup();
 	}
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::Initialize")]
+	public static void Initialize()
+	{ }
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetBootReservedRegion")]
 	public static AddressRange GetBootReservedRegion() => new AddressRange(BootReservedAddress, BootReservedSize);
 
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetAvailableMemoryRange")]
+	public static AddressRange GetAvailableMemoryRange() => new AddressRange(0u, PhysicalMemorySize);
+
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetInitialGCMemoryPool")]
 	public static AddressRange GetInitialGCMemoryPool() => new AddressRange(InitialGCMemoryPoolAddress, InitialGCMemoryPoolSize);
 
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetPlatformArchitecture")]
 	public static PlatformArchitecture GetPlatformArchitecture() => PlatformArchitecture.ARM32;
 
-	//[Plug("Mosa.Kernel.BareMetal.Platform::ConsoleWrite")]
-	//public static void ConsoleWrite(byte c) => ARM32.VGAConsole.Write(c);
+	[Plug("Mosa.Kernel.BareMetal.Platform::ConsoleWrite")]
+	public static void ConsoleWrite(byte c) => SerialController.Write(c);
 
-	//[Plug("Mosa.Kernel.BareMetal.Platform::DebugWrite")]
-	//public static void DebugWrite(byte c) => ARM32.SerialDebug.Write(c);
+	[Plug("Mosa.Kernel.BareMetal.Platform::DebugWrite")]
+	public static void DebugWrite(byte c) => SerialController.Write(c);
 
 	public static class PageTablePlug
 	{
 		//[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::Setup")]
 		//public static void Setup() => ARM32.PageTable.Setup();
 
-		//[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::GetPageShift")]
-		//public static uint GetPageShift() => 12;
+		[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::GetPageShift")]
+		public static uint GetPageShift() => 12;
 
 		//[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::Initialize")]
 		//public static void Initialize() => ARM32.PageTable.Initialize();
@@ -114,12 +125,16 @@ public static class PlatformPlug
 
 	public static class SerialPlug
 	{
-		//public static void Setup(int serial) => ARM32.Serial.Setup((ushort)serial);
+		[Plug("Mosa.Kernel.BareMetal.Platform+Serial::Setup")]
+		public static void Setup(int serial) => SerialController.Setup();
 
-		//public static void Write(int serial, byte data) => ARM32.Serial.Write((ushort)serial, data);
+		[Plug("Mosa.Kernel.BareMetal.Platform+Serial::Write")]
+		public static void Write(int serial, byte data) => SerialController.Write(data);
 
-		//public static byte Read(int serial) => ARM32.Serial.Read((ushort)serial);
+		[Plug("Mosa.Kernel.BareMetal.Platform+Serial::Read")]
+		public static byte Read(int serial) => SerialController.Read();
 
-		//public static bool IsDataReady(int serial) => ARM32.Serial.IsDataReady((ushort)serial);
+		[Plug("Mosa.Kernel.BareMetal.Platform+Serial::IsDataReady")]
+		public static bool IsDataReady(int serial) => SerialController.IsDataReady();
 	}
 }

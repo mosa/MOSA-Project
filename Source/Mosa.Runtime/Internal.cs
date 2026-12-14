@@ -253,34 +253,16 @@ public static class Internal
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
 	public static void MemoryClear(Pointer dest, uint count)
 	{
-		//MemoryClear1(dest, count);
-		var mod = count % 4;
+		var mod = count & 3;
 
-		MemoryClear1(dest, mod);
-		MemoryClear4(dest + mod, count - mod);
-	}
-
-	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static void MemoryClear1(Pointer dest, uint count)
-	{
-		if (count == 0)
-			return;
-
-		for (var i = 0; i < count; i++)
+		for (var i = 0u; i < mod; i++)
 		{
-			dest.Store8(i, 0);
+			Intrinsic.Store8(dest, i, 0);
 		}
-	}
 
-	[MethodImpl(MethodImplOptions.NoInlining)]
-	public static void MemoryClear4(Pointer dest, uint count)
-	{
-		if (count == 0)
-			return;
-
-		for (var i = 0; i < count; i += 4)
+		for (var i = mod; i < count; i += 4)
 		{
-			dest.Store32(i, 0);
+			Intrinsic.Store32(dest, i, 0);
 		}
 	}
 

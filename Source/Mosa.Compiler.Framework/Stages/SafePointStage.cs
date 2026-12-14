@@ -30,7 +30,7 @@ public class SafePointStage : BaseMethodCompilerStage
 
 	protected override void Run()
 	{
-		if (MethodCompiler.IsMethodPlugged)
+		if (HasPlatformInstructions || MethodCompiler.IsMethodPlugged)
 			return;
 
 		if (BasicBlocks.PrologueBlock == null)

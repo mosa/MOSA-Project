@@ -33,6 +33,9 @@ public class InlineStage : BaseMethodCompilerStage
 
 	protected override void Run()
 	{
+		if (HasPlatformInstructions)
+			return;
+
 		var trace = CreateTraceLog("Inlined", 5);
 
 		if (cache == null || cache.Count != 0)

@@ -143,6 +143,7 @@ For x64, emulator memory is at least 256 MiB; smaller ``-memory`` values are rai
     -image,Image.ImageFile,{value}
     -destination,Image.Folder,{value}
 
+    -bin,Image.Format,bin
     -vhd,Image.Format,vhd
     -img,Image.Format,img
     -vdi,Image.Format,vdi

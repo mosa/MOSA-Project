@@ -52,6 +52,11 @@ public abstract class BaseArchitecture
 	public abstract PhysicalRegister ReturnFloatingPointRegister { get; }
 
 	/// <summary>
+	/// Gets the floating-point scratch register used by architecture-generated instruction sequences, if required.
+	/// </summary>
+	public abstract PhysicalRegister FloatingPointScratchRegister { get; }
+
+	/// <summary>
 	/// Retrieves the program counter register of the architecture.
 	/// </summary>
 	public abstract PhysicalRegister ProgramCounter { get; }
@@ -193,7 +198,7 @@ public abstract class BaseArchitecture
 	public abstract void InsertLoadInstruction(Context context, Operand destination, Operand source, Operand offset);
 
 	/// <summary>
-	/// Create platform exchange registers.
+	/// Insert an instruction sequence that exchanges two registers without modifying the stack frame.
 	/// </summary>
 	/// <param name="context">The context.</param>
 	/// <param name="destination">The destination.</param>

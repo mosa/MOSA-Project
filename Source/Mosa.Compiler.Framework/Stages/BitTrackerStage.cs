@@ -132,7 +132,7 @@ public sealed class BitTrackerStage : BaseMethodCompilerStage
 
 	protected override void Run()
 	{
-		if (HasProtectedRegions)
+		if (HasPlatformInstructions || HasProtectedRegions)
 			return;
 
 		// Method is empty - must be a plugged method

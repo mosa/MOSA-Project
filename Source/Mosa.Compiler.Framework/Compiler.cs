@@ -344,18 +344,54 @@ public sealed class Compiler
 		CompilerHooks.NotifyMethodCompiled?.Invoke(method);
 	}
 
+	/// <summary>
+	/// Compiles a method represented by the supplied transform.
+	/// </summary>
 	public void CompileMethod(Transform transform)
 	{
+		if (transform.MethodCompiler.HasPlatformInstructions)
+		{
+			if (!transform.Method.IsCompilerGenerated)
+				throw new CompilerException("Only compiler-generated methods can contain preallocated platform instructions.");
+
+			ValidatePlatformMethod(transform.BasicBlocks);
+		}
+
 		PostEvent(CompilerEvent.MethodCompileStart, transform.Method.FullName, transform.MethodCompiler.ThreadID);
 
-		var pipeline = GetMethodStagePipeline(transform.MethodCompiler.ThreadID);
-
-		transform.MethodCompiler.Pipeline = pipeline;
+		transform.MethodCompiler.Pipeline = GetMethodStagePipeline(transform.MethodCompiler.ThreadID);
 		transform.MethodCompiler.Compile();
 
 		PostEvent(CompilerEvent.MethodCompileEnd, transform.Method.FullName, transform.MethodCompiler.ThreadID);
 
 		CompilerHooks.NotifyMethodCompiled?.Invoke(transform.Method);
+	}
+
+	private static void ValidatePlatformMethod(BasicBlocks blocks)
+	{
+		foreach (var block in blocks)
+		{
+			for (var node = block.AfterFirst; !node.IsBlockEndInstruction; node = node.Next)
+			{
+				if (node.IsEmptyOrNop)
+					continue;
+
+				if (!node.Instruction.IsPlatformInstruction)
+					throw new CompilerException($"Expected a platform instruction: {node}");
+
+				for (var i = 0; i < node.ResultCount; i++)
+					ValidatePlatformOperand(node.GetResult(i), node);
+
+				for (var i = 0; i < node.OperandCount; i++)
+					ValidatePlatformOperand(node.GetOperand(i), node);
+			}
+		}
+	}
+
+	private static void ValidatePlatformOperand(Operand operand, Node node)
+	{
+		if (operand != null && (operand.IsVirtualRegister || operand.IsOnStack))
+			throw new CompilerException($"Platform instructions require allocated operands: {node}");
 	}
 
 	private Pipeline<BaseMethodCompilerStage> GetMethodStagePipeline(int threadSlot)

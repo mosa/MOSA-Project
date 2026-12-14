@@ -2,7 +2,7 @@
 
 using System;
 using Mosa.Kernel.BareMetal;
-using Mosa.UnitTests.Optimization;
+using Mosa.UnitTests.Basic;
 
 namespace Mosa.BareMetal.TestWorld.ARM32;
 
@@ -10,22 +10,26 @@ public static class Boot
 {
 	public static void Main()
 	{
-		Debug.WriteLine("Boot::Main()");
+		Console.WriteLine("MOSA ARM32 TestWorld");
 
-		Console.BackgroundColor = ConsoleColor.Blue;
-		Console.ForegroundColor = ConsoleColor.White;
-		Console.Clear();
-		Console.WriteLine("Mosa.BareMetal.TextWorld.ARM32");
-		Console.WriteLine();
+		var passed = CallOrderTests.CallOrderI4I4_2(1, 2) == 21
+			&& CallOrderTests.CallOrderI4I4I4(1, 2, 3)
+			&& CallOrderTests.CallOrderI4I4I4I4(1, 2, 3, 4)
+			&& CallOrderTests.CallOrderI8I8I8I8(1, 2, 3, 4);
 
-		Division.DivisionBy7(254u);
+		if (passed)
+		{
+			Console.WriteLine("##ARM32-TESTS-PASSED##");
+			Console.WriteLine("##PASS##");
+		}
+		else
+		{
+			Console.WriteLine("##ARM32-TESTS-FAILED##");
+		}
 
-		// Will never get here!
-		Debug.WriteLine("ERROR: Thread Start Failure");
-		Debug.Fatal();
+		while (true)
+		{ }
 	}
-
-	private static int counter = 0;
 
 	public static void ForceInclude()
 	{

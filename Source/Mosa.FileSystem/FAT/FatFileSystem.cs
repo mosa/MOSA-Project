@@ -1223,7 +1223,7 @@ public class FatFileSystem : GenericFileSystem
 
 		while (true)
 		{
-			uint next = GetClusterEntryValue(firstCluster);
+			uint next = GetClusterEntryValue(at);
 			SetClusterEntryValue(at, 0);
 
 			if (IsClusterLast(next))

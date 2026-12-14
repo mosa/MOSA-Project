@@ -20,7 +20,7 @@ public static class PageFrameAllocator
 
 	private static BitMapIndexTable BitMapIndexTable;
 
-	private static Pointer AvailableMemory;
+	private static Pointer PhysicalMemoryEnd;
 
 	private static uint MinimumAvailablePage;
 	private static uint MaximumAvailablePage;
@@ -40,9 +40,9 @@ public static class PageFrameAllocator
 		var bitMapIndexPage = BootPageAllocator.AllocatePage();
 		BitMapIndexTable = new BitMapIndexTable(bitMapIndexPage);
 
-		AvailableMemory = BootMemoryMap.GetAvailableMemory();
+		PhysicalMemoryEnd = BootMemoryMap.GetPhysicalMemoryEnd();
 
-		TotalPages = (uint)((AvailableMemory.ToUInt64() + 0x100000) / Page.Size);
+		TotalPages = (uint)(PhysicalMemoryEnd.ToUInt64() / Page.Size);
 		var pagesPerBitMap = Page.Size * 8;
 		var bitMapCount = TotalPages / pagesPerBitMap;
 		if (TotalPages % pagesPerBitMap != 0)

@@ -66,10 +66,13 @@ public static class BootOptions
 		var matches = true;
 		var keyIndex = 0;
 		var valueIndex = 0;
+		var at = 0;
 
-		for (var at = 0; ; at++)
+		while (true)
 		{
-			var c = options.Load8(at);
+			var c = Intrinsic.Load8(options, at);
+			at++;
+
 			if (c == 0 || c == ',')
 			{
 				if (hasValue && matches && keyIndex == keyLength && valueIndex == valueLength)
@@ -118,10 +121,12 @@ public static class BootOptions
 		var parsevalue = false;
 		var start = 0;
 		var len = 0;
+		var at = 0;
 
-		for (var at = 0; ; at++)
+		while (true)
 		{
-			var c = options.Load8(at);
+			var c = Intrinsic.Load8(options, at);
+			at++;
 
 			if (c == 0)
 				break;
@@ -158,11 +163,8 @@ public static class BootOptions
 			}
 		}
 
-		if (!parsematch)
+		if (!parsematch || parsekey || len == 0)
 			return null;
-
-		if (len == 0)
-			return string.Empty;
 
 		unsafe
 		{
@@ -175,10 +177,12 @@ public static class BootOptions
 		var valuelen = value.Length;
 
 		var index = 0;
+		var at = 0;
 
-		for (var at = 0; ; at++)
+		while (true)
 		{
-			var c = options.Load8(at);
+			var c = Intrinsic.Load8(options, at);
+			at++;
 
 			if (c == 0)
 				break;

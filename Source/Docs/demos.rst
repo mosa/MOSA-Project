@@ -14,6 +14,8 @@ It's MOSA's flagship demo. It can boot into either console mode (containing a sh
 graphical mode (which makes use of the GPU and some other features offered by MOSA). You can boot into console mode by
 inserting the ``-bootoptions coolworldui=consolemode`` command line option when starting the MOSA launcher.
 
+The experimental ARM32 console-mode scripts are ``Demos/Run-BareMetal.Console.CoolWorld.ARM32`` and ``Demos/Console/Run-BareMetal.Console.CoolWorld.ARM32``, with ``.bat`` and ``.sh`` variants. Both use the console launcher to show serial output. Build ``Mosa.Tool.Launcher.Console`` and ``Mosa.BareMetal.CoolWorld.ARM32`` first and install QEMU. The scripts use optimization level 0; the serial monitor stops after one hour without output. Optional launcher arguments can override the defaults, for example ``-timeout 120``. ARM32 currently lacks the keyboard and display support needed for an interactive shell, so reaching the shell prompt does not imply it can accept input.
+
 The x64 UEFI/Limine console is an early, single-threaded CoolWorld console rather than the full x86 kernel.
 With ``coolworldui=consolemode`` it uses a 32-bit RGB Limine framebuffer and a polled PS/2 keyboard (US layout,
 firmware-initialized controller with translated set-1 scan codes). Its commands are ``help``, ``clear``, ``echo TEXT``,

@@ -164,6 +164,11 @@ public abstract class BaseMethodCompilerStage
 	protected bool HasProtectedRegions => MethodCompiler.HasProtectedRegions;
 
 	/// <summary>
+	/// Gets whether this method already contains allocated platform instructions.
+	/// </summary>
+	protected bool HasPlatformInstructions => MethodCompiler.HasPlatformInstructions;
+
+	/// <summary>
 	/// Gets a value indicating whether this instance has code.
 	/// </summary>
 	protected bool HasCode => BasicBlocks.HeadBlocks.Count != 0;

@@ -269,6 +269,35 @@ public static class Debug
 
 	private static void WriteValue(ulong value, byte @base, int length)
 	{
+		if (@base == 16)
+		{
+			var remaining = value;
+			var digitCount = 0;
+			do
+			{
+				remaining >>= 4;
+				digitCount++;
+			} while (remaining != 0);
+
+			var digitLength = length >= 0 ? length : digitCount;
+			var low = (uint)value;
+			var high = (uint)(value >> 32);
+
+			for (var position = digitLength - 1; position >= 0; position--)
+			{
+				var digit = position >= 8
+					? (high >> ((position - 8) * 4)) & 0xF
+					: (low >> (position * 4)) & 0xF;
+
+				if (digit < 10)
+					Write((char)('0' + digit));
+				else
+					Write((char)('A' + digit - 10));
+			}
+
+			return;
+		}
+
 		int minlength = length >= 0 ? length : (int)GetValueLength(value, @base);
 
 		for (int i = minlength - 1; i >= 0; i--)

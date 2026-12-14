@@ -28,7 +28,7 @@ public sealed class LoopInvariantCodeMotionStage : BaseMethodCompilerStage
 
 	protected override void Run()
 	{
-		if (!MethodCompiler.IsInSSAForm)
+		if (HasPlatformInstructions || !MethodCompiler.IsInSSAForm)
 			return;
 
 		if (HasProtectedRegions)

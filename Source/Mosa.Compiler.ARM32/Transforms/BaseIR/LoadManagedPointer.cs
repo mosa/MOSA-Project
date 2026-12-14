@@ -23,6 +23,6 @@ public sealed class LoadManagedPointer : BaseIRTransform
 
 		transform.OrderLoadStoreOperands(context);
 
-		TransformLoad(transform, context, ARM32.Ldr32, context.Result, transform.StackFrame, context.Operand1);
+		TransformLoad(transform, context, ARM32.Ldr32, context.Result, context.Operand1, context.Operand2);
 	}
 }

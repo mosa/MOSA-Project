@@ -22,6 +22,7 @@ public static class Startup
 	{
 		Platform.Interrupt.Disable();
 		Platform.Setup(stackFrame);
+		InitialGCMemory.Initialize();
 		BootOptions.Setup();
 		Debug.Setup();
 		BootStatus.Initalize();
@@ -41,7 +42,6 @@ public static class Startup
 
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> Initial garbage collection...");
-		InitialGCMemory.Initialize();
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
 
@@ -140,6 +140,9 @@ public static class Startup
 		Console.WriteLine();
 		Console.WriteLine("Initializing services...");
 
+		var architecture = Platform.GetPlatformArchitecture();
+		var isX86Family = architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.X86 || architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.X64;
+
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> Service Manager...");
 		var serviceManager = new ServiceManager();
@@ -170,23 +173,31 @@ public static class Startup
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
 
-		Console.ForegroundColor = ConsoleColor.LightGreen;
-		Console.Write("> ISA Device Service...");
-		serviceManager.AddService(isaDeviceService);
-		Console.ForegroundColor = ConsoleColor.DarkGray;
-		Console.WriteLine(" [Completed]");
+		if (isX86Family)
+		{
+			Console.ForegroundColor = ConsoleColor.LightGreen;
+			Console.Write("> ISA Device Service...");
+			serviceManager.AddService(isaDeviceService);
+			Console.ForegroundColor = ConsoleColor.DarkGray;
+			Console.WriteLine(" [Completed]");
 
-		Console.ForegroundColor = ConsoleColor.LightGreen;
-		Console.Write("> PCI Device Service...");
-		serviceManager.AddService(pciDeviceService);
-		Console.ForegroundColor = ConsoleColor.DarkGray;
-		Console.WriteLine(" [Completed]");
+			Console.ForegroundColor = ConsoleColor.LightGreen;
+			Console.Write("> PCI Device Service...");
+			serviceManager.AddService(pciDeviceService);
+			Console.ForegroundColor = ConsoleColor.DarkGray;
+			Console.WriteLine(" [Completed]");
 
-		Console.ForegroundColor = ConsoleColor.LightGreen;
-		Console.Write("> PC Service...");
-		serviceManager.AddService(pcService);
-		Console.ForegroundColor = ConsoleColor.DarkGray;
-		Console.WriteLine(" [Completed]");
+			Console.ForegroundColor = ConsoleColor.LightGreen;
+			Console.Write("> PC Service...");
+			serviceManager.AddService(pcService);
+			Console.ForegroundColor = ConsoleColor.DarkGray;
+			Console.WriteLine(" [Completed]");
+		}
+		else
+		{
+			Console.ForegroundColor = ConsoleColor.DarkGray;
+			Console.WriteLine("Skipping PC-specific device services.");
+		}
 
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> Creating partition devices...");
@@ -206,21 +217,30 @@ public static class Startup
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> StandardKeyboard...");
 		{
-			var stdKeyboard = deviceService.GetFirstDevice<StandardKeyboard>().DeviceDriver as IKeyboardDevice;
+			var keyboardDevice = deviceService.GetFirstDevice<StandardKeyboard>();
+			var stdKeyboard = keyboardDevice?.DeviceDriver as IKeyboardDevice;
 			if (stdKeyboard == null)
 			{
-				Console.ForegroundColor = ConsoleColor.Red;
-				Console.WriteLine(" [FAIL]");
-				Console.WriteLine("No keyboard detected!");
+				if (isX86Family)
+				{
+					Console.ForegroundColor = ConsoleColor.Red;
+					Console.WriteLine(" [FAIL]");
+					Console.WriteLine("No keyboard detected!");
 
-				for (;;)
-					HAL.Yield();
+					for (;;)
+						HAL.Yield();
+				}
+
+				Console.ForegroundColor = ConsoleColor.DarkGray;
+				Console.WriteLine(" [Unavailable]");
 			}
-
-			Kernel.Keyboard = new Keyboard(stdKeyboard, new US());
+			else
+			{
+				Kernel.Keyboard = new Keyboard(stdKeyboard, new US());
+				Console.ForegroundColor = ConsoleColor.DarkGray;
+				Console.WriteLine(" [Completed]");
+			}
 		}
-		Console.ForegroundColor = ConsoleColor.DarkGray;
-		Console.WriteLine(" [Completed]");
 
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> Setting interrupt handler...");

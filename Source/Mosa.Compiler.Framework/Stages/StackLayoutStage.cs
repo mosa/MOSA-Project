@@ -9,6 +9,9 @@ public sealed class StackLayoutStage : BaseMethodCompilerStage
 {
 	protected override void Run()
 	{
+		if (HasPlatformInstructions)
+			return;
+
 		// Layout stack variables
 		var size = MethodCompiler.IsStackFrameRequired ? LayoutVariables(MethodCompiler.LocalStack, Architecture.OffsetOfFirstLocal) : 0;
 

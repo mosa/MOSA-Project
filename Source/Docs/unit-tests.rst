@@ -10,6 +10,21 @@ On Windows, execute ``Tests\RunUnitTests-x86.bat`` or ``Tests\RunUnitTests-AllTh
 
 Both runners use the same host batch queue and crash recovery: outstanding tests are requeued after a guest failure and retried individually to identify a crashing test. The x86 guest receives requests through its interrupt-driven queue. The experimental x64 guest has no interrupt-driven receiver; it first receives a bounded batch in full, then executes it. The host buffers further x64 batches until the last response from the current batch, avoiding UART overrun while tests run. Diagnostic rates include compilation and startup; compare count and timestamp differences to measure execution throughput.
 
+For ARM32, build ``Mosa.Tool.Launcher.Console`` and ``Mosa.BareMetal.TestWorld.ARM32``, then run ``Tests\RunUnitTests-ARM32.bat`` on Windows or ``bash Tests/RunUnitTests-ARM32.sh`` on Linux. These scripts require QEMU and execute four fixed call-order checks in ARM32 TestWorld at optimization level 0. They are smoke tests, not the host-driven unit-test suite or fuzzy tests, and return a nonzero exit code if the guest does not report success.
+
+Experimental ARM32 host-driven tests
+------------------------------------
+
+The ARM32 host runner boots a separate guest on QEMU's Raspberry Pi 2 model. Build ``Mosa.UnitTests.BareMetal.ARM32``, ``Mosa.Utility.UnitTests``, and ``Mosa.Plug.Korlib.ARM32`` first. Run ``Tests\RunSelectedUnitTests-ARM32.bat`` or ``bash Tests/RunSelectedUnitTests-ARM32.sh``; with no arguments these select ``Arm32RunnerTests``. To select a different method, pass runner options, for example:
+
+.. code-block:: text
+
+    dotnet bin/Mosa.Utility.UnitTests.dll -arm32 -filter CallOrderTests.CallOrderI4I4_2 -o1 -check
+
+A nonempty filter is required. The selected methods must be static and return a boolean, character, or integer of at most 32 bits, with at most four parameters of those same types. Unsupported signatures fail before image compilation; 64-bit and floating-point parameters or returns, void returns, and full-suite execution are not supported. The guest receives and executes one request at a time; the host computes expectations and reports mismatches as on x86. The synchronized serial handshake discards startup console output. Timeouts and crash recovery apply, but runtime and exception support remain experimental. Selected tests have been validated at ``-o0`` and ``-o1``; higher optimization levels are not validated. The separate TestWorld smoke scripts above remain available.
+
+Run ``Tests/Test-Harness-Tools/DeveloperValidation/ARM32UnitTestValidation.ps1`` in PowerShell to check zero-to-four-argument calls, a deliberately wrong guest result, unsupported signatures and unmatched filters. It also checks full ARM32 TestWorld image compilation at ``-o8`` without booting that image. It requires QEMU; ``-OutputRoot`` changes the dedicated runtime-output directory.
+
 On Linux, execute the following to run the x86 unit tests:
 
 .. code-block:: bash
@@ -45,7 +60,7 @@ are skipped until the corresponding backend instructions are available.
 Quick validation
 ~~~~~~~~~~~~~~~~
 
-The existing bare-metal runner supports x86 execution and computes expected results on the host. Other platforms are rejected explicitly; the cross-architecture checks below compile methods but do not execute them. A filter selects tests to execute, but the runner still compiles a complete bootable test image. An unmatched filter fails rather than reporting a successful empty run.
+The bare-metal runner computes expected results on the host. x86 is supported; x64 and selected ARM32 tests are experimental. The cross-architecture checks below compile methods but do not execute them. A filter selects tests to execute, but the runner still compiles a complete bootable test image. An unmatched filter fails rather than reporting a successful empty run.
 
 Building ``Mosa.Utility.UnitTests`` also builds ``Mosa.UnitTests`` so host discovery and the bare-metal test assembly stay in sync. If the runner reports that a discovered method is missing from the compiled test assemblies, rebuild these projects together rather than mixing binaries from different builds. The platform-specific bare-metal runner and plug assemblies must also be built before execution; the script below builds all required projects.
 
@@ -88,7 +103,7 @@ The runner can inject a test-defined IR rewriting stage after CIL decoding, befo
 
     dotnet bin/Mosa.Utility.UnitTests.dll -filter 'MyTests.MyMethod' -ir-stage path/to/Stages.dll MyNamespace.MyStage -o0 -check
 
-The stage runs only for that selected method and must report at least one replacement. The runner fails if the method is not compiled or the stage reports no replacements. The test author must ensure the replacement has the intended types and semantics and that host expected results are appropriate; this interface does not verify equivalence. Generated code is executed by the existing bare-metal runner, currently available for x86 only.
+The stage runs only for that selected method and must report at least one replacement. The runner fails if the method is not compiled or the stage reports no replacements. The test author must ensure the replacement has the intended types and semantics and that host expected results are appropriate; this interface does not verify equivalence. Generated code is executed by the bare-metal runner; ARM32 execution is subject to the selected-test restrictions above.
 
 ``QuickValidation.ps1`` also accepts ``-IRStageAssembly`` and ``-IRStageType`` together to inject a stage during its execution step; its compile-only checks do not use the stage.
 

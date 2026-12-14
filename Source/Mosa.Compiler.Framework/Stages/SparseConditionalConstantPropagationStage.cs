@@ -39,7 +39,7 @@ public class SparseConditionalConstantPropagationStage : BaseMethodCompilerStage
 
 	protected override void Run()
 	{
-		if (!HasCode)
+		if (HasPlatformInstructions || !HasCode)
 			return;
 
 		if (!MethodCompiler.IsInSSAForm)

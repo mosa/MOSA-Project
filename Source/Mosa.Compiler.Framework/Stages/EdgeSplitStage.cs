@@ -10,6 +10,9 @@ public class EdgeSplitStage : BaseMethodCompilerStage
 {
 	protected override void Run()
 	{
+		if (HasPlatformInstructions)
+			return;
+
 		var worklist = new List<Tuple<BasicBlock, BasicBlock>>();
 
 		foreach (var from in BasicBlocks)
