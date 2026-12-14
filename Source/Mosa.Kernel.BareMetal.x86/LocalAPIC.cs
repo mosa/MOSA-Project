@@ -18,19 +18,23 @@ public static class LocalAPIC
 	public const uint LVT_LINT0 = 0x350;
 	public const uint LVT_LINT1 = 0x360;
 	public const uint LVT_MASK = 1 << 16;
+	private const uint LvtDynamicBits = (1u << 12) | (1u << 14);
+	private const uint PicExtIntLint0 = 0x8700;
+	private const uint NmiLint1 = 0x8400;
 	public const uint ICR_DELIVERY_PENDING = 1 << 12;
 	public const uint IPI_DELIVERY_MODE_INIT = 5 << 8;
 	public const uint IPI_DELIVERY_MODE_STARTUP = 6 << 8;
 	public const uint IPI_LEVEL_ASSERT = 1 << 14;
 	public const uint IPI_TRIGGER_LEVEL = 1 << 15;
 
-	private const uint IpiDeliveryWaitLimit = 100000;
-
 	public const uint CPUID_FEAT_EDX_APIC = 1 << 9;
 
 	internal static Pointer Pointer { get; private set; }
 
 	internal static bool IsInitialized { get; private set; }
+
+	private static uint lint0Routing;
+	private static uint lint1Routing;
 
 	internal static void InspectBootstrap()
 	{
@@ -77,14 +81,17 @@ public static class LocalAPIC
 			return;
 		}
 
-		var lint0 = mapping.Load32(LVT_LINT0);
-		var lint1 = mapping.Load32(LVT_LINT1);
-		if ((lint0 & LVT_MASK) == 0 || (lint1 & LVT_MASK) == 0)
+		var lint0 = mapping.Load32(LVT_LINT0) & ~LvtDynamicBits;
+		var lint1 = mapping.Load32(LVT_LINT1) & ~LvtDynamicBits;
+		if (((lint0 & LVT_MASK) == 0 && lint0 != PicExtIntLint0) ||
+			((lint1 & LVT_MASK) == 0 && lint1 != NmiLint1))
 		{
 			Debug.WriteLine("x86.LocalAPIC: firmware LINT routing is incompatible with attachment; routing remains unchanged");
 			return;
 		}
 
+		lint0Routing = lint0;
+		lint1Routing = lint1;
 		Pointer = mapping;
 		IsInitialized = true;
 		Debug.WriteLine("x86.LocalAPIC: attached to existing BSP configuration; firmware routing unchanged");
@@ -92,7 +99,26 @@ public static class LocalAPIC
 
 	internal static bool TrySendIpi(byte destinationApicId, uint command)
 	{
-		if (!IsInitialized || !IsEligibleDestination(destinationApicId) || !IsSupportedIpiCommand(command) || !WaitForIpiDelivery())
+		if (!IsInitialized)
+			return false;
+
+		if (!ProcessorTopology.TrampolinePageOwnershipVerified)
+		{
+			Debug.WriteLine("x86.LocalAPIC: refusing startup IPI; trampoline page ownership is not verified");
+			return false;
+		}
+
+		if (!IsAttachmentValid())
+		{
+			Debug.WriteLine("x86.LocalAPIC: attachment changed; refusing IPI");
+			IsInitialized = false;
+			Pointer = Pointer.Zero;
+			return false;
+		}
+
+		if (!TryGetDestinationCandidate(destinationApicId, out var candidate) ||
+			!ProcessorTopology.TrampolinePageMappingVerified || !PageTable.IsTrampolineCandidateMappingVerified(candidate) ||
+			!IsSupportedIpiCommand(command, candidate) || !WaitForIpiDelivery())
 			return false;
 
 		WriteRegister(ICR_HIGH, (uint)destinationApicId << 24);
@@ -101,43 +127,77 @@ public static class LocalAPIC
 		return WaitForIpiDelivery();
 	}
 
-	private static bool IsEligibleDestination(byte destinationApicId)
+	private static bool IsAttachmentValid()
 	{
-		if (destinationApicId == ProcessorTopology.BootstrapApicId)
+		if (!PageTable.TryGetVerifiedLocalApicMapping(out var mapping) || mapping != Pointer || !CheckAPIC() || !MSR.HasMSR())
+			return false;
+
+		var apicBase = MSR.GetMSR(IA32_APIC_BASE_MSR);
+		const uint bsp = 1u << 8;
+		const ulong addressMask = 0xFFFFF000UL;
+		if ((apicBase & (IA32_APIC_BASE_MSR_ENABLE | IA32_APIC_BASE_MSR_X2APIC | bsp)) != (IA32_APIC_BASE_MSR_ENABLE | bsp) ||
+			(apicBase >> 32) != 0 || (apicBase & addressMask) != mapping.ToUInt32() ||
+			(mapping.Load32(0x20) >> 24) != ProcessorTopology.BootstrapApicId)
+			return false;
+
+		return (mapping.Load32(0xF0) & 0x1FF) == (0x100 | SpuriousVector) &&
+			(mapping.Load32(LVT_LINT0) & ~LvtDynamicBits) == lint0Routing &&
+			(mapping.Load32(LVT_LINT1) & ~LvtDynamicBits) == lint1Routing;
+	}
+
+	private static bool TryGetDestinationCandidate(byte destinationApicId, out Pointer candidate)
+	{
+		candidate = Pointer.Zero;
+		if (destinationApicId == byte.MaxValue || destinationApicId == ProcessorTopology.BootstrapApicId)
 			return false;
 
 		for (var index = 0; index < ProcessorTopology.Count; index++)
 		{
 			if (ProcessorTopology.IsEnabled(index) && !ProcessorTopology.IsX2Apic(index) &&
 				ProcessorTopology.GetApicId(index) == destinationApicId)
-				return true;
+			{
+				candidate = ProcessorTopology.GetTrampolineCandidate(index);
+				var page = candidate.ToUInt32();
+				return page >= 0x1000 && page <= 0xFF000 && (page & 0xFFF) == 0;
+			}
 		}
 
 		return false;
 	}
 
-	private static bool IsSupportedIpiCommand(uint command)
+	private static bool IsSupportedIpiCommand(uint command, Pointer candidate)
 	{
-		if (command == (IPI_DELIVERY_MODE_INIT | IPI_LEVEL_ASSERT | IPI_TRIGGER_LEVEL) ||
-			command == IPI_DELIVERY_MODE_INIT)
-			return true;
-
-		var trampolinePage = ProcessorTopology.TrampolinePage;
-		return !trampolinePage.IsNull && ProcessorTopology.TrampolinePageMappingVerified &&
-			command == (IPI_DELIVERY_MODE_STARTUP | (trampolinePage.ToUInt32() >> 12));
+		return command == (IPI_DELIVERY_MODE_INIT | IPI_LEVEL_ASSERT | IPI_TRIGGER_LEVEL) ||
+			command == IPI_DELIVERY_MODE_INIT ||
+			command == (IPI_DELIVERY_MODE_STARTUP | (candidate.ToUInt32() >> 12));
 	}
 
 	private static bool WaitForIpiDelivery()
 	{
-		for (var attempt = 0u; attempt < IpiDeliveryWaitLimit; attempt++)
+		if (!ApStartupTimer.Start(ApStartupTimer.TenMilliseconds))
+		{
+			Debug.WriteLine("x86.LocalAPIC: IPI delivery timer unavailable");
+			return false;
+		}
+
+		var delivered = false;
+		for (var attempt = 0u; attempt < ApStartupTimer.PollLimit; attempt++)
 		{
 			if ((ReadRegister(ICR_LOW) & ICR_DELIVERY_PENDING) == 0)
-				return true;
+			{
+				delivered = true;
+				break;
+			}
+			if (ApStartupTimer.HasElapsed())
+				break;
 
 			Native.Pause();
 		}
 
-		return false;
+		ApStartupTimer.Stop();
+		if (!delivered)
+			Debug.WriteLine("x86.LocalAPIC: IPI delivery timed out or timer stalled");
+		return delivered;
 	}
 
 	internal static bool CheckAPIC()
