@@ -21,10 +21,10 @@ public sealed class RemSigned64 : BaseIRTransform
 		var operand1 = context.Operand1;
 		var operand2 = context.Operand2;
 
-		var v1 = transform.VirtualRegisters.Allocate32();
-		var v2 = transform.VirtualRegisters.Allocate32();
+		var v1 = transform.VirtualRegisters.Allocate64();
+		var v2 = transform.VirtualRegisters.Allocate64();
 
-		context.SetInstruction(X64.Mov64, v1, Operand.Constant64_0);
-		context.AppendInstruction2(X64.Div64, result, v2, v1, operand1, operand2);
+		context.SetInstruction(X64.Cdq64, v1, operand1);
+		context.AppendInstruction2(X64.IDiv64, v2, result, operand1, v1, operand2);
 	}
 }

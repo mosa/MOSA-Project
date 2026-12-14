@@ -4,11 +4,13 @@ Unit tests
 
 The MOSA project has an extensive set of unit tests to help validate that the MOSA compiler is emitting correct binary code.
 
-The bare-metal test runner currently supports x86 only. An x64 test target and a 64-bit test invocation protocol are not yet available; use ``-x86`` or the default platform.
+The x86 bare-metal runner is the supported test target. The x64 runner is experimental: selected tests pass, but the complete suite still encounters guest crashes, and optimized x64 startup currently fails. Its all-threads script uses ``-o0`` and does not include fuzzy tests.
 
-On Windows, execute the script ``Tests\RunAllUnitTestsWithPause.bat`` to run the unit tests.
+On Windows, execute ``Tests\RunUnitTests-x86.bat`` or ``Tests\RunUnitTests-AllThreads-x86.bat`` for x86. ``Tests\RunUnitTests-AllThreads-x64.bat`` runs the experimental non-fuzzy x64 suite. The scripts use paths relative to the ``Tests`` directory.
 
-On Linux, execute the following to run the unit tests:
+Both runners use the same host batch queue and crash recovery: outstanding tests are requeued after a guest failure and retried individually to identify a crashing test. The x86 guest receives requests through its interrupt-driven queue. The experimental x64 guest has no interrupt-driven receiver; it first receives a bounded batch in full, then executes it. The host buffers further x64 batches until the last response from the current batch, avoiding UART overrun while tests run. Diagnostic rates include compilation and startup; compare count and timestamp differences to measure execution throughput.
+
+On Linux, execute the following to run the x86 unit tests:
 
 .. code-block:: bash
 
@@ -30,6 +32,15 @@ The unit tests take a few minutes to execute on a modern PC. The results will be
 
 Developer guidance
 ------------------
+
+Compiler xUnit tests
+~~~~~~~~~~~~~~~~~~~~
+
+Platform-specific compiler tests live in ``Mosa.Compiler.x86.xUnit``,
+``Mosa.Compiler.x64.xUnit``, ``Mosa.Compiler.ARM32.xUnit``, and
+``Mosa.Compiler.ARM64.xUnit``. Platform-independent compiler and linker tests
+remain in ``Mosa.Compiler.Framework.xUnit``. The ARM64 extended multiply tests
+are skipped until the corresponding backend instructions are available.
 
 Quick validation
 ~~~~~~~~~~~~~~~~

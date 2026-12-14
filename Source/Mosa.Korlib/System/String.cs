@@ -662,48 +662,33 @@ public sealed class String : IEnumerable, IEnumerable<char>, IEquatable<String>,
 		return result;
 	}
 
-	public unsafe string Substring(int startIndex)
+	public string Substring(int startIndex)
 	{
-		if (startIndex == 0)
-			return Empty;
-
-		// FIXME: Following line does not compile correctly
 		if (startIndex < 0 || startIndex > length)
-			throw new ArgumentOutOfRangeException("startIndex");
+			throw new ArgumentOutOfRangeException(nameof(startIndex));
 
-		if (startIndex < 0)
-			throw new ArgumentOutOfRangeException("startIndex");
-
-		if (startIndex > length)
-			throw new ArgumentOutOfRangeException("startIndex");
-
-		int newlen = length - startIndex;
-		string result = InternalAllocateString(newlen);
-
-		char* chars = result.first_char;
-
-		for (int index = 0; index < newlen; index++)
-			*chars++ = this[startIndex + index];
-
-		return result;
+		return Substring(startIndex, length - startIndex);
 	}
 
-	public unsafe string Substring(int startIndex, int length)
+	public string Substring(int startIndex, int length)
 	{
-		if (length < 0)
-			throw new ArgumentOutOfRangeException("length", "< 0");
-
 		if (startIndex < 0 || startIndex > this.length)
-			throw new ArgumentOutOfRangeException("startIndex");
+			throw new ArgumentOutOfRangeException(nameof(startIndex));
 
-		string result = InternalAllocateString(length);
+		if (length < 0 || length > this.length - startIndex)
+			throw new ArgumentOutOfRangeException(nameof(length));
 
-		char* chars = result.first_char;
+		if (length == 0)
+			return Empty;
 
-		for (int index = 0; index < length; index++)
-			*chars++ = this[startIndex + index];
+		if (startIndex == 0 && length == this.length)
+			return this;
 
-		return result;
+		var characters = new char[length];
+		for (var index = 0; index < length; index++)
+			characters[index] = this[startIndex + index];
+
+		return new string(characters);
 	}
 
 	public unsafe bool StartsWith(string value)
