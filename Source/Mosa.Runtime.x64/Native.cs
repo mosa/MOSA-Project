@@ -175,6 +175,9 @@ public static unsafe class Native
 	[DllImport("Mosa.Compiler.x64.Intrinsic::CmpXChgLoad32")]
 	public static extern int CmpXChgLoad32(ref int location, int value, int comparand);
 
+	[DllImport("Mosa.Compiler.x64.Intrinsic::CmpXChgLoad32")]
+	public static extern int CmpXChgLoad32(long location, int value, int comparand);
+
 	[DllImport("Mosa.Compiler.x64.Intrinsic::CmpXChgLoad64")]
 	public static extern long CmpXChgLoad64(ref long location, long value, long comparand);
 
@@ -186,6 +189,9 @@ public static unsafe class Native
 
 	[DllImport("Mosa.Compiler.x64.Intrinsic::XAddLoad32")]
 	public static extern long XAddLoad32(ref int location, int value);
+
+	[DllImport("Mosa.Compiler.x64.Intrinsic::XAddLoad32")]
+	public static extern int XAddLoad32(long location, int value);
 
 	[DllImport("Mosa.Compiler.x64.Intrinsic::XAddLoad64")]
 	public static extern long XAddLoad64(ref long location, long value);

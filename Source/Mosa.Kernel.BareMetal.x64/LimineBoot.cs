@@ -28,6 +28,7 @@ public static class LimineBoot
 		else
 		{
 			Write("MOSA X64 MANAGED BOOT OK\r\n");
+			Write("MOSA X64: APPLICATION STARTUP IS NOT IMPLEMENTED\r\n");
 		}
 		while (true)
 			Native.Hlt();
