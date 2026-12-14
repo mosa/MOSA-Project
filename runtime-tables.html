@@ -460,6 +460,9 @@
 }</p></object></div>
 <section id="table-definitions">
 <h2>Table Definitions<a class="headerlink" href="#table-definitions" title="Link to this heading"></a></h2>
+<p>The assembly type count, method lookup counts, and protected region count each
+occupy a native-pointer-sized slot. Their following pointer entries begin at the
+next native-pointer-sized offset, including on 64-bit targets.</p>
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 100.0%" />
