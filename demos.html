@@ -138,9 +138,24 @@
 <p>It’s MOSA’s flagship demo. It can boot into either console mode (containing a shell with a few basic commands) or
 graphical mode (which makes use of the GPU and some other features offered by MOSA). You can boot into console mode by
 inserting the <code class="docutils literal notranslate"><span class="pre">-bootoptions</span> <span class="pre">coolworldui=consolemode</span></code> command line option when starting the MOSA launcher.</p>
-<p>Both modes show the number of firmware-enabled processors and the number currently online in MOSA. Firmware counts
-are unavailable where discovery is not supported. In console mode, use <code class="docutils literal notranslate"><span class="pre">ShowCPU</span></code> to display the counts again.
-A discovered processor is not necessarily online; multicore scheduling is not yet enabled.</p>
+<p>The x64 UEFI/Limine console is an early, single-threaded CoolWorld console rather than the full x86 kernel.
+With <code class="docutils literal notranslate"><span class="pre">coolworldui=consolemode</span></code> it uses a 32-bit RGB Limine framebuffer and a polled PS/2 keyboard (US layout,
+firmware-initialized controller with translated set-1 scan codes). Its commands are <code class="docutils literal notranslate"><span class="pre">help</span></code>, <code class="docutils literal notranslate"><span class="pre">clear</span></code>, <code class="docutils literal notranslate"><span class="pre">echo</span> <span class="pre">TEXT</span></code>,
+and <code class="docutils literal notranslate"><span class="pre">quit</span></code>. Input supports backspace but not history or cursor movement, and is limited to 128 characters or one
+screen row, whichever is shorter. Console output is mirrored to COM1, but input is keyboard-only. <code class="docutils literal notranslate"><span class="pre">quit</span></code> halts
+rather than powering off the machine. The path uses the 64 MiB initial heap without full kernel garbage collection,
+and does not start the scheduler or device services. Disks, networking, the x86 shell
+applications and graphical mode are not yet available. Without the console-mode option, x64 displays an
+unsupported-mode message instead of starting the console. The x64 unit-test boot path remains separate.</p>
+<p>The full x86 modes show the number of firmware-enabled processors and the number currently online in MOSA. Firmware
+counts are unavailable where discovery is not supported. In x86 console mode, use <code class="docutils literal notranslate"><span class="pre">ShowCPU</span></code> to display the counts
+again. A discovered processor is not necessarily online; multicore scheduling is not yet enabled.</p>
+<p>The x64 console can be smoke-tested against an already-built console-mode image with Python and QEMU:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">python</span> <span class="n">Tests</span>\<span class="n">Test</span><span class="o">-</span><span class="n">Harness</span><span class="o">-</span><span class="n">Tools</span>\<span class="n">DeveloperValidation</span>\<span class="n">X64CoolWorldSmoke</span><span class="o">.</span><span class="n">py</span> <span class="o">&lt;</span><span class="n">qemu</span><span class="o">-</span><span class="n">system</span><span class="o">-</span><span class="n">x86_64</span><span class="o">&gt;</span> <span class="o">&lt;</span><span class="n">edk2</span><span class="o">-</span><span class="n">x86_64</span><span class="o">-</span><span class="n">code</span><span class="o">.</span><span class="n">fd</span><span class="o">&gt;</span> <span class="o">&lt;</span><span class="n">image</span><span class="o">&gt;</span> <span class="o">&lt;</span><span class="n">output</span><span class="o">-</span><span class="n">directory</span><span class="o">&gt;</span>
+</pre></div>
+</div>
+<p>The test sends PS/2 key events through QMP and checks command responses and framebuffer changes. The screenshots
+below show the full x86 demo, not the limited x64 console.</p>
 <p>Console mode:</p>
 <img alt="_images/mosa-demo-coolworld-console.png" src="_images/mosa-demo-coolworld-console.png" />
 <p>Graphical mode:</p>
