@@ -118,6 +118,11 @@ public sealed class MethodCompiler
 	public bool HasProtectedRegions { get; private set; }
 
 	/// <summary>
+	/// Gets or sets whether the method already contains allocated platform instructions.
+	/// </summary>
+	public bool HasPlatformInstructions { get; set; }
+
+	/// <summary>
 	/// The labels
 	/// </summary>
 	public Dictionary<int, int> Labels { get; set; }
@@ -143,9 +148,9 @@ public sealed class MethodCompiler
 	public bool IsExecutePipeline { get; set; }
 
 	/// <summary>
-	/// Gets or sets a value indicating whether this method requires CIL decoding .
+	/// Gets or sets a value indicating whether this method requires CIL decoding.
 	/// </summary>
-	public bool HasCILStream { get; set; }
+	public bool RequiresCILDecoding { get; set; }
 
 	/// <summary>
 	/// Gets or sets a value indicating whether this method is plugged.
@@ -289,7 +294,7 @@ public sealed class MethodCompiler
 		IsStopped = false;
 		IsExecutePipeline = true;
 		IsMethodInlined = false;
-		HasCILStream = !Method.IsCompilerGenerated;
+		RequiresCILDecoding = !Method.IsCompilerGenerated;
 		HasProtectedRegions = Method.ExceptionHandlers.Count != 0;
 
 		MethodData = Compiler.GetMethodData(Method);
@@ -519,7 +524,7 @@ public sealed class MethodCompiler
 		Compiler.MethodScanner.MethodInvoked(plugMethod, Method);
 
 		IsMethodPlugged = true;
-		HasCILStream = false;
+		RequiresCILDecoding = false;
 		IsExecutePipeline = false;
 		IsStackFrameRequired = false;
 
@@ -561,7 +566,7 @@ public sealed class MethodCompiler
 		if (!DelegatePatcher.Patch(this))
 			return;
 
-		HasCILStream = false;
+		RequiresCILDecoding = false;
 		IsExecutePipeline = true;
 
 		if (IsTraceable(5))
@@ -577,7 +582,7 @@ public sealed class MethodCompiler
 		if (!Method.IsExternal)
 			return;
 
-		HasCILStream = false;
+		RequiresCILDecoding = false;
 		IsExecutePipeline = false;
 		IsStackFrameRequired = false;
 		MethodData.IsMethodImplementationReplaced = false;
@@ -611,7 +616,7 @@ public sealed class MethodCompiler
 		if (!Method.IsInternal)
 			return;
 
-		HasCILStream = false;
+		RequiresCILDecoding = false;
 		IsExecutePipeline = false;
 		IsStackFrameRequired = false;
 
@@ -636,7 +641,7 @@ public sealed class MethodCompiler
 		if (stub == null)
 			return;
 
-		HasCILStream = false;
+		RequiresCILDecoding = false;
 		IsExecutePipeline = true;
 
 		var prologueBlock = BasicBlocks.CreatePrologueBlock();

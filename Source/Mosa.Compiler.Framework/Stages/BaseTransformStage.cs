@@ -77,6 +77,9 @@ public abstract class BaseTransformStage : BaseMethodCompilerStage
 
 	protected override void Run()
 	{
+		if (HasPlatformInstructions)
+			return;
+
 		SortByPriority();
 
 		Trace = CreateTraceLog(5);

@@ -23,7 +23,7 @@ The ARM32 host runner boots a separate guest on QEMU's Raspberry Pi 2 model. Bui
 
 A nonempty filter is required. The selected methods must be static and return a boolean, character, or integer of at most 32 bits, with at most four parameters of those same types. Unsupported signatures fail before image compilation; 64-bit and floating-point parameters or returns, void returns, and full-suite execution are not supported. The guest receives and executes one request at a time; the host computes expectations and reports mismatches as on x86. The synchronized serial handshake discards startup console output. Timeouts and crash recovery apply, but runtime and exception support remain experimental. Selected tests have been validated at ``-o0`` and ``-o1``; higher optimization levels are not validated. The separate TestWorld smoke scripts above remain available.
 
-Run ``Tests/Test-Harness-Tools/DeveloperValidation/ARM32UnitTestValidation.ps1`` in PowerShell to check zero-to-four-argument calls, a deliberately wrong guest result, unsupported signatures and unmatched filters. It requires QEMU; ``-OutputRoot`` changes the dedicated runtime-output directory.
+Run ``Tests/Test-Harness-Tools/DeveloperValidation/ARM32UnitTestValidation.ps1`` in PowerShell to check zero-to-four-argument calls, a deliberately wrong guest result, unsupported signatures and unmatched filters. It also checks full ARM32 TestWorld image compilation at ``-o8`` without booting that image. It requires QEMU; ``-OutputRoot`` changes the dedicated runtime-output directory.
 
 On Linux, execute the following to run the x86 unit tests:
 

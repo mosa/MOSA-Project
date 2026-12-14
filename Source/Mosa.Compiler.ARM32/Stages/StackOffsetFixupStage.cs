@@ -9,6 +9,9 @@ public sealed class StackOffsetFixupStage : BaseMethodCompilerStage
 {
 	protected override void Run()
 	{
+		if (HasPlatformInstructions)
+			return;
+
 		foreach (var block in BasicBlocks)
 		{
 			for (var node = block.First; !node.IsBlockEndInstruction; node = node.Next)

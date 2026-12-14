@@ -19,6 +19,9 @@ public sealed class JumpOptimizationStage : BaseMethodCompilerStage
 
 	protected override void Run()
 	{
+		if (HasPlatformInstructions)
+			return;
+
 		for (var f = 0; f < BasicBlocks.Count - 1; f++)
 		{
 			var from = BasicBlocks[f];

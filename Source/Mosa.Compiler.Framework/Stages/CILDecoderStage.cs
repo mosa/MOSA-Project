@@ -118,7 +118,7 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 
 	protected override void Run()
 	{
-		if (!MethodCompiler.HasCILStream)
+		if (HasPlatformInstructions || !MethodCompiler.RequiresCILDecoding)
 			return;
 
 		Trace = CreateTraceLog(9);

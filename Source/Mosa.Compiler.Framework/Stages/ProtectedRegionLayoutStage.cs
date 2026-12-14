@@ -32,7 +32,7 @@ public sealed class ProtectedRegionLayoutStage : BaseMethodCompilerStage
 
 	protected override void Run()
 	{
-		if (!MethodCompiler.HasCILStream)
+		if (!MethodCompiler.RequiresCILDecoding)
 			return;
 
 		if (MethodCompiler.IsMethodPlugged)

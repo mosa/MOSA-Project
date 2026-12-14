@@ -49,7 +49,7 @@ public sealed class ValueNumberingStage : BaseMethodCompilerStage
 
 	protected override void Run()
 	{
-		if (HasProtectedRegions)
+		if (HasPlatformInstructions || HasProtectedRegions)
 			return;
 
 		// Method is empty - must be a plugged method

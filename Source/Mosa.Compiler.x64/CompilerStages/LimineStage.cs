@@ -57,6 +57,7 @@ public sealed class LimineStage : BaseCompilerStage
 		var blocks = new BasicBlocks();
 		var methodCompiler = new MethodCompiler(Compiler, entryMethod, blocks, 0);
 		methodCompiler.MethodData.DoNotInline = true;
+		methodCompiler.HasPlatformInstructions = true;
 		var transform = new Transform();
 		transform.SetCompiler(Compiler);
 		transform.SetMethodCompiler(methodCompiler);
