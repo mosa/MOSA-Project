@@ -18,6 +18,10 @@ internal static class StartupMappingVerifier
 	internal static bool ContainsPage(uint start, uint size, uint page)
 		=> size != 0 && (ulong)page < (ulong)start + size && (ulong)page + PageSize > start;
 
+	internal static bool OverlapsFrames(uint start, uint size, uint frame, uint count)
+		=> start != 0 && size != 0 && count != 0 && (ulong)frame < (ulong)start + size &&
+			(ulong)start < (ulong)frame + (ulong)count * PageSize;
+
 	internal static bool HasNoStartupAliases(Pointer directory, Pointer tables, uint trampoline, uint handoff, uint stack)
 	{
 		var directoryAddress = directory.ToUInt64();

@@ -63,10 +63,11 @@ namespace Mosa.Kernel.BareMetal.x86
 		internal static Pointer FirstCandidate;
 		internal static Pointer SecondCandidate;
 		internal static uint BootstrapApicId;
+		internal static uint FirstApicId;
 		internal static int Count => 5;
 		internal static bool IsEnabled(int index) => index != 2;
 		internal static bool IsX2Apic(int index) => index == 3;
-		internal static uint GetApicId(int index) => (uint)index;
+		internal static uint GetApicId(int index) => index == 1 ? FirstApicId : (uint)index;
 		internal static Pointer GetTrampolineCandidate(int index) => index == 1 ? FirstCandidate : index == 4 ? SecondCandidate : Pointer.Zero;
 	}
 }
@@ -109,6 +110,7 @@ namespace Mosa.Compiler.Framework.xUnit
 			MSR.Available = true;
 			MSR.Base = ApicBase | LocalAPIC.IA32_APIC_BASE_MSR_ENABLE | (1u << 8);
 			ProcessorTopology.BootstrapApicId = 0;
+			ProcessorTopology.FirstApicId = 1;
 			ProcessorTopology.TrampolinePage = new Pointer(0x9000);
 			ProcessorTopology.FirstCandidate = new Pointer(0x9000);
 			ProcessorTopology.SecondCandidate = new Pointer(0x8000);
@@ -174,6 +176,18 @@ namespace Mosa.Compiler.Framework.xUnit
 			Assert.False(LocalAPIC.TrySendIpi(1, InitAssert));
 			Assert.False(LocalAPIC.IsInitialized);
 			Assert.Equal(0u, Apic.Load32(LocalAPIC.ICR_LOW));
+		}
+
+		[Theory]
+		[InlineData(254, true)]
+		[InlineData(255, false)]
+		public void PhysicalBroadcastDestinationIsNeverUsed(byte id, bool allowed)
+		{
+			SetUp();
+			ProcessorTopology.FirstApicId = id;
+			Assert.Equal(allowed, LocalAPIC.TrySendIpi(id, InitAssert));
+			Assert.Equal(allowed ? (uint)id << 24 : 0u, Apic.Load32(LocalAPIC.ICR_HIGH));
+			Assert.Equal(allowed ? InitAssert : 0u, Apic.Load32(LocalAPIC.ICR_LOW));
 		}
 
 		[Theory]

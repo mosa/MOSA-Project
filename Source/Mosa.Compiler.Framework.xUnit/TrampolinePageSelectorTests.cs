@@ -152,6 +152,21 @@ namespace Mosa.Compiler.Framework.xUnit
 		}
 
 		[Theory]
+		[InlineData(0x9CFF8u, 0x9E000u, 0x9D000u)]
+		[InlineData(0x9CFF9u, 0x9E000u, 0u)]
+		[InlineData(0x9CFFFu, 0x9E000u, 0u)]
+		[InlineData(0x9CFFFu, 0x9F000u, 0x9E000u)]
+		[InlineData(0x9D000u, 0x9F000u, 0x9E000u)]
+		[InlineData(0xFFFFFFFCu, 0x9F000u, 0u)]
+		public void ExcludesBothBootstrapSentinelWords(uint stack, uint upperBound, uint expected)
+		{
+			var info = CreateInfo((0, 0x9FC00, 1));
+			var found = TrampolinePageSelector.TryFindBelow(info, new Pointer(stack), 639, 0x9FC0, upperBound, out var page);
+			Assert.Equal(expected != 0, found);
+			Assert.Equal(expected, page.ToUInt32());
+		}
+
+		[Theory]
 		[InlineData(0, 639, 0x9FC0)]
 		[InlineData(0x9E000, 639, 0x9FC0)]
 		[InlineData(0x2FFF8, 64, 0x9FC0)]

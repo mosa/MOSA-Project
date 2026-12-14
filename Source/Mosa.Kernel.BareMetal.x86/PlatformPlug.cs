@@ -59,6 +59,9 @@ public static class PlatformPlug
 	[Plug("Mosa.Kernel.BareMetal.Platform::ReserveTrampolinePage")]
 	public static void ReserveTrampolinePage() => ProcessorTopology.ReserveTrampolineCandidates();
 
+	[Plug("Mosa.Kernel.BareMetal.Platform::IsPageFrameReleaseProtected")]
+	public static bool IsPageFrameReleaseProtected(Pointer address, uint count) => PageTable.IsStartupFrameReleaseProtected(address, count);
+
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetInitialGCMemoryPool")]
 	public static AddressRange GetInitialGCMemoryPool() => new AddressRange(InitialGCMemoryPoolAddress, InitialGCMemoryPoolSize);
 

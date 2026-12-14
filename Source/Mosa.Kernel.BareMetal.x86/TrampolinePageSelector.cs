@@ -49,7 +49,9 @@ internal static class TrampolinePageSelector
 		}
 
 		searchEnd &= ~(PageSize - 1);
-		var minimumAddress = ((bootstrapStackFrame.ToUInt64() / PageSize) + 1) * PageSize;
+		// The entry stub places two 32-bit sentinel words above the saved frame.
+		var lastSentinelByte = bootstrapStackFrame.ToUInt64() + 7;
+		var minimumAddress = (lastSentinelByte / PageSize + 1) * PageSize;
 		for (var end = searchEnd; end >= SearchStart + PageSize; end -= PageSize)
 		{
 			var start = end - PageSize;

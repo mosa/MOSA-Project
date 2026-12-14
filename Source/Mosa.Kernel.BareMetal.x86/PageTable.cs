@@ -243,6 +243,29 @@ internal static class PageTable
 
 	internal static void ProtectStartupMappings() => startupMappingsProtected = true;
 
+	internal static bool IsStartupFrameReleaseProtected(Pointer address, uint count)
+	{
+		var frame = address.ToUInt32();
+		if (StartupMappingVerifier.OverlapsFrames(ProcessorTopology.TrampolinePage.ToUInt32(), Page.Size, frame, count))
+			return true;
+
+		if (startupMappingsProtected &&
+			(StartupMappingVerifier.OverlapsFrames(PageDirectory.ToUInt32(), Page.Size, frame, count) ||
+			StartupMappingVerifier.OverlapsFrames(PageTables.ToUInt32(), PageTableCount * Page.Size, frame, count)))
+			return true;
+
+		for (var index = 0; index < ProcessorTopology.Count; index++)
+		{
+			if (StartupMappingVerifier.OverlapsFrames(ProcessorTopology.GetTrampolineCandidate(index).ToUInt32(), Page.Size, frame, count) ||
+				(startupMappingsProtected &&
+				(StartupMappingVerifier.OverlapsFrames(ProcessorTopology.GetStartupHandoff(index).ToUInt32(), ApStartup.HandoffSize, frame, count) ||
+				StartupMappingVerifier.OverlapsFrames(ProcessorTopology.GetStartupStack(index).ToUInt32(), ApStartup.StackSize, frame, count))))
+				return true;
+		}
+
+		return false;
+	}
+
 	internal static bool TryGetVerifiedLocalApicMapping(out Pointer mapping)
 	{
 		const uint addressMask = 0xFFFFF000u;

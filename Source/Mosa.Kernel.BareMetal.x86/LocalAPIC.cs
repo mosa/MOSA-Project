@@ -148,7 +148,7 @@ public static class LocalAPIC
 	private static bool TryGetDestinationCandidate(byte destinationApicId, out Pointer candidate)
 	{
 		candidate = Pointer.Zero;
-		if (destinationApicId == ProcessorTopology.BootstrapApicId)
+		if (destinationApicId == byte.MaxValue || destinationApicId == ProcessorTopology.BootstrapApicId)
 			return false;
 
 		for (var index = 0; index < ProcessorTopology.Count; index++)

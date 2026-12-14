@@ -51,6 +51,23 @@ public class StartupMappingVerifierTests
 	}
 
 	[Theory]
+	[InlineData(0x2003u, 4096u, 0x1000u, 1u, false)]
+	[InlineData(0x2003u, 4096u, 0x1000u, 2u, true)]
+	[InlineData(0x2003u, 4096u, 0x2000u, 1u, true)]
+	[InlineData(0x2003u, 4096u, 0x3000u, 1u, true)]
+	[InlineData(0x2003u, 4096u, 0x4000u, 1u, false)]
+	[InlineData(0x2000u, 4096u, 0x3000u, 1u, false)]
+	[InlineData(0u, 4096u, 0u, 1u, false)]
+	[InlineData(0x2000u, 0u, 0x2000u, 1u, false)]
+	[InlineData(0x2000u, 4096u, 0x2000u, 0u, false)]
+	[InlineData(0xFFFFFFFFu, 1u, 0xFFFFF000u, 1u, true)]
+	[InlineData(0xFFFFF000u, 4096u, 0x1000u, 0xFFFFFFFFu, true)]
+	public void FindsProtectedResourcesOverlappingFrameRelease(uint start, uint size, uint frame, uint count, bool expected)
+	{
+		Assert.Equal(expected, StartupMappingVerifier.OverlapsFrames(start, size, frame, count));
+	}
+
+	[Theory]
 	[InlineData(0x9000u)]
 	[InlineData(0xA000u)]
 	[InlineData(0xB000u)]

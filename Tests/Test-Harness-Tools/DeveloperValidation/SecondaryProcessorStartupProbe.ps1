@@ -84,6 +84,87 @@ if (!$result.Contains('x86.AP: online (parked): 7') -or !$result.Contains('Sched
 	throw 'Timer preemption was not verified after secondary-processor startup.'
 }
 
+$parkedPoint = 'Debug.WriteLine("x86.AP: parked APIC ID: ", (ulong)apicId);'
+$priorCheck = 'if (!CheckParkedProcessors(index))'
+if (!$startupSource.Contains($parkedPoint) -or !$startupSource.Contains($priorCheck)) {
+	throw 'The test-only parked-status substitutions no longer match the production source.'
+}
+$failedParked = $startupSource.Replace($parkedPoint, $parkedPoint + ' handoff.Store32(24, uint.MaxValue);')
+Build-Probe $topologySource $failedParked
+foreach ($cores in @(2, 4)) {
+	Write-Host "Checking reported parked failure with $cores CPUs"
+	$result = Run-Probe $cores $schedulerImage
+	if (!$result.Contains('parked APIC ID: 1') -or !$result.Contains('parked processor failed for APIC ID: 1') -or
+		!$result.Contains('x86.AP: attempted: 1') -or !$result.Contains('x86.AP: online (parked): 0') -or
+		$result.Contains('x86.AP: starting APIC ID: 2') -or !$result.Contains('Scheduler probe: both threads observed preemption')) {
+		Write-Host $result
+		throw "Reported parked failure was not contained with $cores CPUs."
+	}
+}
+
+$nmiProbe = @'
+Debug.WriteLine("x86.AP: parked APIC ID: ", (ulong)apicId);
+		apicMapping.Store32(0x310, (uint)apicId << 24);
+		apicMapping.Store32(0x300, 0x400);
+		if (!ApStartupTimer.Start(ApStartupTimer.FiftyMilliseconds)) Debug.Fatal();
+		for (var attempt = 0u; attempt < ApStartupTimer.PollLimit; attempt++)
+		{
+			if (ReadStatus(handoff) == uint.MaxValue || ApStartupTimer.HasElapsed()) break;
+			Native.Pause();
+		}
+		ApStartupTimer.Stop();
+		if (ReadStatus(handoff) != uint.MaxValue) Debug.Fatal();
+		Debug.WriteLine("parked NMI probe: failure observed");
+'@
+Build-Probe $topologySource ($startupSource.Replace($parkedPoint, $nmiProbe))
+Write-Host 'Checking parked NMI stops later startup'
+$result = Run-Probe 4 $schedulerImage
+if (!$result.Contains('parked NMI probe: failure observed') -or !$result.Contains('parked processor failed for APIC ID: 1') -or
+	!$result.Contains('x86.AP: attempted: 1') -or !$result.Contains('x86.AP: online (parked): 0') -or
+	$result.Contains('x86.AP: starting APIC ID: 2') -or !$result.Contains('Scheduler probe: both threads observed preemption')) {
+	Write-Host $result
+	throw 'Parked NMI failure did not stop subsequent startup.'
+}
+
+$lateParkedFailure = $startupSource.Replace($priorCheck, 'if (apicId == 2) ProcessorTopology.GetStartupHandoff(1).Store32(24, uint.MaxValue); ' + $priorCheck)
+Build-Probe $topologySource $lateParkedFailure
+Write-Host 'Checking parked failure immediately before the next IPI'
+$result = Run-Probe 4 $schedulerImage
+if (!$result.Contains('parked processor failed for APIC ID: 1') -or !$result.Contains('x86.AP: attempted: 2') -or
+	!$result.Contains('x86.AP: online (parked): 0') -or $result.Contains('x86.AP: starting APIC ID: 2') -or
+	!$result.Contains('Scheduler probe: both threads observed preemption')) {
+	Write-Host $result
+	throw 'A prior parked failure did not block the next IPI.'
+}
+
+$timerCheck = 'if (!ApStartupTimer.Delay(ApStartupTimer.TwoHundredMicroseconds))'
+$timerFailure = 'Debug.WriteLine("x86.AP: startup timer unavailable or stalled before IPI");'
+if (!$startupSource.Contains($timerCheck) -or !$startupSource.Contains($timerFailure)) {
+	throw 'The test-only timer substitutions no longer match the production source.'
+}
+$busyTimer = $startupSource.Replace($timerCheck, 'var testSpeaker = Native.In8(0x61); Native.Out8(0x61, (byte)(testSpeaker | 2)); ' + $timerCheck)
+$busyTimer = $busyTimer.Replace($timerFailure, 'var busySpeaker = Native.In8(0x61); Native.Out8(0x61, testSpeaker); if ((busySpeaker & 3) != ((testSpeaker | 2) & 3)) Debug.Fatal(); ' + $timerFailure)
+Build-Probe $topologySource $busyTimer
+Write-Host 'Checking busy startup timer stops before IPIs'
+$result = Run-Probe 4 $schedulerImage
+if (!$result.Contains('startup timer unavailable or stalled before IPI') -or
+	!$result.Contains('x86.AP: attempted: 0') -or !$result.Contains('x86.AP: online (parked): 0') -or
+	$result.Contains('x86.AP: starting APIC ID:') -or !$result.Contains('Scheduler probe: both threads observed preemption')) {
+	Write-Host $result
+	throw 'Busy startup timer did not block startup before an IPI.'
+}
+
+$broadcast = $topologySource.Replace($lookup, 'public static uint GetApicId(int index) => GetEntry(index).Load32() == 1 ? 255u : GetEntry(index).Load32();')
+Build-Probe $broadcast $startupSource
+Write-Host 'Checking broadcast APIC ID is rejected before startup'
+$result = Run-Probe 4 $schedulerImage
+if (!$result.Contains('unsupported xAPIC destination: 255') -or !$result.Contains('x86.AP: attempted: 0') -or
+	!$result.Contains('x86.AP: online (parked): 0') -or $result.Contains('x86.AP: starting APIC ID:') -or
+	!$result.Contains('Scheduler probe: both threads observed preemption')) {
+	Write-Host $result
+	throw 'Broadcast APIC destination did not stop startup before an IPI.'
+}
+
 $missing = $topologySource.Replace($lookup, 'public static uint GetApicId(int index) => GetEntry(index).Load32() == 1 ? 42u : GetEntry(index).Load32();')
 Build-Probe $missing $startupSource
 Write-Host 'Checking missing processor'
@@ -173,6 +254,33 @@ foreach ($case in @('handoff', 'stack', 'directory', 'tables', 'alias')) {
 	}
 }
 
+$releaseProbe = @'
+PageTable.ProtectStartupMappings();
+		var ordinary = PageFrameAllocator.Allocate();
+		PageFrameAllocator.Release(ordinary, 1);
+		Debug.WriteLine("release probe: ordinary release passed");
+		var probe = BootOptions.IsValue("release-probe", "handoff") ? handoff : BootOptions.IsValue("release-probe", "directory") || BootOptions.IsValue("release-probe", "spanning") ? cr3 : BootOptions.IsValue("release-probe", "tables") ? PageTable.PageTables : BootOptions.IsValue("release-probe", "trampoline") ? trampolinePage : stackLow;
+		var page = new Pointer(probe.ToUInt32() & 0xFFFFF000u);
+		if (BootOptions.IsValue("release-probe", "spanning"))
+			PageFrameAllocator.Release(page - Page.Size, 2);
+		else
+			PageFrameAllocator.Release(page, 1);
+		Debug.WriteLine("release probe: protected release accepted");
+'@
+Build-Probe $topologySource ($startupSource.Replace($guardPoint, $releaseProbe))
+foreach ($case in @('handoff', 'stack', 'directory', 'tables', 'trampoline', 'spanning')) {
+	Write-Host "Checking persistent frame release guard: $case"
+	$options = "serialdebug,secondary-processors=1,release-probe=$case"
+	$result = & dotnet $launcher $schedulerImage -cores 4 "-o$Optimization" -check -test -timeout 15 -bootoptions $options @runtimeSettings 2>&1 | Out-String
+	if (!$result.Contains('release probe: ordinary release passed') -or
+		!$result.Contains('PageFrameAllocator: refusing release of protected platform memory') -or
+		!$result.Contains('##KILL##') -or $result.Contains('release probe: protected release accepted') -or
+		$result.Contains('x86.AP: starting APIC ID:') -or $result.Contains('Test Result: PASSED')) {
+		Write-Host $result
+		throw "Persistent frame release guard failed: $case."
+	}
+}
+
 $afterLoop = 'Debug.WriteLine("x86.AP: attempted: ", (ulong)attemptedCount);'
 if (!$startupSource.Contains($afterLoop)) { throw 'The post-startup guard substitution no longer matches.' }
 $lateProbe = 'var probe = ProcessorTopology.GetStartupHandoff(1); Debug.WriteLine("mapping probe: after startup"); PageTable.MapVirtualAddressToPhysical(probe, probe, false); Debug.WriteLine("mapping probe: conflict accepted"); ' + $afterLoop
@@ -188,6 +296,22 @@ foreach ($case in @('parked', 'timeout')) {
 		$result.Contains('Test Result: PASSED')) {
 		Write-Host $result
 		throw "Persistent mapping guard did not survive $case."
+	}
+}
+
+$lateReleaseProbe = 'var probe = ProcessorTopology.GetStartupHandoff(1); Debug.WriteLine("release probe: after startup"); PageFrameAllocator.Release(new Pointer(probe.ToUInt32() & 0xFFFFF000u), 1); Debug.WriteLine("release probe: protected release accepted"); ' + $afterLoop
+foreach ($case in @('parked', 'timeout')) {
+	Write-Host "Checking frame release guard after $case"
+	$probeTopology = if ($case -eq 'timeout') { $missing } else { $topologySource }
+	Build-Probe $probeTopology ($startupSource.Replace($afterLoop, $lateReleaseProbe))
+	$result = & dotnet $launcher $schedulerImage -cores 4 "-o$Optimization" -check -test -timeout 15 -bootoptions 'serialdebug,secondary-processors=1' @runtimeSettings 2>&1 | Out-String
+	$expected = if ($case -eq 'timeout') { 'parked acknowledgement failed for APIC ID: 42 status: 0' } else { 'x86.AP: parked APIC ID: 3' }
+	if (!$result.Contains($expected) -or !$result.Contains('release probe: after startup') -or
+		!$result.Contains('PageFrameAllocator: refusing release of protected platform memory') -or
+		!$result.Contains('##KILL##') -or $result.Contains('release probe: protected release accepted') -or
+		$result.Contains('Test Result: PASSED')) {
+		Write-Host $result
+		throw "Frame release guard did not survive $case."
 	}
 }
 Write-Host 'Test-only secondary-processor startup probe passed; ownership remains unverified.'

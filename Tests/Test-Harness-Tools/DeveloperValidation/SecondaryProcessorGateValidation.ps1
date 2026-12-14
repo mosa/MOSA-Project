@@ -39,18 +39,25 @@ $cases = @(
 	@{ Name = 'eight-core opt-in'; Cores = 8; Candidates = 7; Options = 'serialdebug,secondary-processors=1'; Expected = 'startup unavailable; trampoline page ownership is not verified' },
 	@{ Name = 'legacy opt-in'; Cores = 2; Candidates = 1; Options = 'serialdebug,experimental-secondary-processor-start=1'; Expected = 'startup unavailable; trampoline page ownership is not verified' },
 	@{ Name = 'default-off'; Cores = 2; Candidates = 0; Options = 'serialdebug'; Expected = 'startup disabled;' },
-	@{ Name = 'non-opt-in value'; Cores = 2; Candidates = 0; Options = 'serialdebug,secondary-processors=0'; Expected = 'startup disabled;' }
+	@{ Name = 'non-opt-in value'; Cores = 2; Candidates = 0; Options = 'serialdebug,secondary-processors=0'; Expected = 'startup disabled;' },
+	@{ Name = 'sentinel across highest candidate'; Cores = 2; Candidates = 0; Options = 'serialdebug,secondary-processors=1'; Expected = 'startup unavailable; trampoline page ownership is not verified'; Stack = 0x9E004 }
 )
 
 foreach ($case in $cases) {
 	Write-Host "Checking $($case.Name)"
-	$output = & dotnet $launcher $image -cores $case.Cores "-o$Optimization" -check -test -timeout 30 -bootoptions $case.Options @runtimeSettings 2>&1 | Out-String
+	$extraSettings = @()
+	if ($case.ContainsKey('Stack')) { $extraSettings = @('-s', "Compiler.InitialStackAddress=$($case.Stack)") }
+	$output = & dotnet $launcher $image -cores $case.Cores "-o$Optimization" -check -test -timeout 30 -bootoptions $case.Options @runtimeSettings @extraSettings 2>&1 | Out-String
 	$exitCode = $LASTEXITCODE
 	if ($exitCode -ne 0 -or !$output.Contains('Test Result: PASSED') -or !$output.Contains($case.Expected) -or
 		!$output.Contains('x86.LocalAPIC: attached to existing BSP configuration; firmware routing unchanged') -or
 		$output -match 'x86\.AP: (starting APIC ID|parked APIC ID|startup IPI or delay failed)') {
 		Write-Host $output
 		throw "Unexpected result for $($case.Name): exit code $exitCode."
+	}
+	if ($case.ContainsKey('Stack') -and (!$output.Contains('Initial Stack @ 9DFFC') -or !$output.Contains('no verified low-memory trampoline candidate'))) {
+		Write-Host $output
+		throw "Sentinel-boundary boot did not use the expected stack or reject the overlapping candidate."
 	}
 
 	$candidates = [regex]::Matches($output, 'x86\.AP: trampoline candidate for APIC ID: (\d+) page: ([0-9A-Fa-f]+)')

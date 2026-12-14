@@ -69,22 +69,63 @@ internal static class ApStartup
 			if (apicId == ProcessorTopology.BootstrapApicId)
 				continue;
 
+			if (apicId >= byte.MaxValue)
+			{
+				Debug.WriteLine("x86.AP: unsupported xAPIC destination: ", (ulong)apicId);
+				break;
+			}
+
 			var trampolinePage = ProcessorTopology.GetTrampolineCandidate(index);
 			var address = trampolinePage.ToUInt32();
-			if (apicId > byte.MaxValue || address < 0x1000 || address > 0xFF000 || (address & 0xFFF) != 0 ||
+			if (address < 0x1000 || address > 0xFF000 || (address & 0xFFF) != 0 ||
 				!PageTable.IsTrampolineCandidateMappingVerified(trampolinePage))
 			{
 				Debug.WriteLine("x86.AP: no verified trampoline candidate for APIC ID: ", (ulong)apicId);
 				break;
 			}
 
+			if (!ApStartupTimer.Delay(ApStartupTimer.TwoHundredMicroseconds))
+			{
+				Debug.WriteLine("x86.AP: startup timer unavailable or stalled before IPI");
+				break;
+			}
+
 			attemptedCount++;
 			if (!StartOneAp(index, (byte)apicId, trampolinePage, cr3, apicMapping))
+			{
+				CheckParkedProcessors(index);
+				break;
+			}
+			if (!CheckParkedProcessors(index + 1))
 				break;
 		}
 
 		Debug.WriteLine("x86.AP: attempted: ", (ulong)attemptedCount);
 		Debug.WriteLine("x86.AP: online (parked): ", (ulong)onlineCount);
+	}
+
+	private static bool CheckParkedProcessors(int exclusiveIndex)
+	{
+		var allParked = true;
+		onlineCount = 0;
+		for (var index = 0; index < exclusiveIndex; index++)
+		{
+			var handoff = ProcessorTopology.GetStartupHandoff(index);
+			if (handoff.IsNull)
+				continue;
+
+			var status = ReadStatus(handoff);
+			if (status == StatusOnline)
+			{
+				onlineCount++;
+				continue;
+			}
+
+			Debug.WriteLine("x86.AP: parked processor failed for APIC ID: ", (ulong)ProcessorTopology.GetApicId(index), " status: ", new Hex(status));
+			allParked = false;
+		}
+
+		return allParked;
 	}
 
 	private static bool StartOneAp(int index, byte apicId, Pointer trampolinePage, Pointer cr3, Pointer apicMapping)
@@ -124,6 +165,9 @@ internal static class ApStartup
 		handoff.Store32(4, HandoffVersion);
 		handoff.Store32(0, HandoffMagic);
 		ReadStatus(handoff);
+
+		if (!CheckParkedProcessors(index))
+			return false;
 
 		Debug.WriteLine("x86.AP: starting APIC ID: ", (ulong)apicId);
 		if (!SendInit(apicId) || !SendStartup(apicId, trampolinePage.ToUInt32() >> 12))

@@ -79,6 +79,41 @@ protected_entry:
 	mov [ebx + idt_descriptor + 2], edx
 	lidt [ebx + idt_descriptor]
 
+	xor eax, eax
+	cpuid
+	cmp eax, 1
+	jb ap_failed
+	mov eax, 1
+	cpuid
+	mov eax, edx
+	and eax, (1 << 5) | (1 << 9)
+	cmp eax, (1 << 5) | (1 << 9)
+	jne ap_failed
+
+	; The APIC mapping uses PAT entry 3 (PCD=1, PWT=1), which must be uncacheable.
+	bt edx, 16
+	jnc .check_apic_base
+	mov ecx, 0x277
+	rdmsr
+	shr eax, 24
+	test al, al
+	jnz ap_failed
+.check_apic_base:
+	mov ecx, 0x1B
+	rdmsr
+	test edx, edx
+	jnz ap_failed
+	mov ecx, eax
+	and ecx, 0xC00
+	cmp ecx, 0x800
+	jne ap_failed
+	and eax, 0xFFFFF000
+	cmp eax, [esi + 28]
+	jne ap_failed
+
+	mov eax, cr4
+	test eax, 1 << 5
+	jnz ap_failed
 	mov eax, [esi + 12]
 	mov cr3, eax
 

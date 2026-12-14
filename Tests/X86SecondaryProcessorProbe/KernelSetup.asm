@@ -4,11 +4,17 @@ ORG 0x7200
 	cld
 	xor eax, eax
 	mov edi, 0x9000
-	mov ecx, 3072
+	mov ecx, 4096
 	rep stosd
 	mov dword [0x9000], 0xA003
 	mov dword [0x9FEC], 0xB003
+%ifndef FAULT_APIC
 	mov dword [0xB800], 0xFEE0001B
+%endif
+%ifdef BAD_APIC_BASE
+	mov dword [0x9F00], 0xC003
+	mov dword [0xC000], 0xFEE0001B
+%endif
 	mov edi, 0xA000
 	mov eax, 3
 	mov ecx, 1024
@@ -51,7 +57,7 @@ ORG 0x7200
 %else
 	mov dword [0x6014], 0x6000
 %endif
-%ifdef FAULT_APIC
+%ifdef BAD_APIC_BASE
 	mov dword [0x601C], 0xF0000000
 %else
 	mov dword [0x601C], 0xFEE00000
