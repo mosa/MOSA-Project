@@ -10,10 +10,7 @@ namespace Mosa.Kernel.BareMetal.x86;
 /// </summary>
 internal static class ProcessorTopology
 {
-	private const uint EntrySize = 8;
-	private const uint TrampolinePageSize = 4096;
-	private const uint TrampolineSearchStart = 0x10000;
-	private const uint TrampolineSearchEnd = 0xA0000;
+	private const uint EntrySize = 20;
 	private static Pointer entries;
 	private static Pointer bootstrapStackFrame;
 
@@ -24,6 +21,9 @@ internal static class ProcessorTopology
 	public static Pointer TrampolinePage { get; private set; }
 
 	public static bool TrampolinePageMappingVerified { get; private set; }
+
+	// The candidate scan does not yet prove ownership against all live kernel and bootloader ranges.
+	public static bool TrampolinePageOwnershipVerified => false;
 
 	public static bool HasBootstrapApicId { get; private set; }
 
@@ -88,6 +88,66 @@ internal static class ProcessorTopology
 
 	public static bool IsOnlineCapable(int index) => (GetEntry(index).Load32(4) & 2) != 0;
 
+	internal static Pointer GetTrampolineCandidate(int index) => new Pointer(GetEntry(index).Load32(8));
+
+	internal static Pointer GetStartupHandoff(int index) => new Pointer(GetEntry(index).Load32(12));
+
+	internal static Pointer GetStartupStack(int index) => new Pointer(GetEntry(index).Load32(16));
+
+	internal static void SetStartupResources(int index, Pointer handoff, Pointer stack)
+	{
+		var entry = GetEntry(index);
+		if (handoff.IsNull || stack.IsNull || entry.Load32(12) != 0 || entry.Load32(16) != 0)
+			Debug.Fatal();
+		entry.Store32(12, handoff.ToUInt32());
+		entry.Store32(16, stack.ToUInt32());
+	}
+
+	internal static void ReserveTrampolineCandidates()
+	{
+		if (TrampolinePage.IsNull)
+			return;
+
+		if (!TrampolinePageSelector.HasReservationCapacity(BootMemory.BootMemoryMap.GetBootMemoryMapEntryCount(), BootMemory.BootMemoryMapEntry.EntrySize))
+		{
+			Debug.WriteLine("x86.AP: no boot memory map capacity for trampoline candidate");
+			TrampolinePage = Pointer.Zero;
+			return;
+		}
+
+		BootMemory.BootMemoryMap.SetMemoryMap(TrampolinePage, Page.Size, BootMemory.BootMemoryType.Kernel);
+		Debug.WriteLine("x86: reserved trampoline candidate in boot memory map: ", new Hex(TrampolinePage));
+
+		if (!BootSettings.EnableExperimentalSecondaryProcessorStartup)
+			return;
+
+		var nextPage = TrampolinePage;
+		var assigned = 0;
+		for (var index = 0; index < Count; index++)
+		{
+			if (!IsEnabled(index) || IsX2Apic(index) || GetApicId(index) == BootstrapApicId)
+				continue;
+
+			if (assigned != 0)
+			{
+				if (!TrampolinePageSelector.HasReservationCapacity(BootMemory.BootMemoryMap.GetBootMemoryMapEntryCount(), BootMemory.BootMemoryMapEntry.EntrySize) ||
+					!TrampolinePageSelector.TryFindBelow(Multiboot.V2, bootstrapStackFrame,
+						new Pointer(0x413).Load16(), new Pointer(0x40E).Load16(), nextPage.ToUInt32(), out nextPage))
+				{
+					Debug.WriteLine("x86.AP: no additional trampoline candidate available");
+					break;
+				}
+
+				BootMemory.BootMemoryMap.SetMemoryMap(nextPage, Page.Size, BootMemory.BootMemoryType.Kernel);
+				Debug.WriteLine("x86: reserved trampoline candidate in boot memory map: ", new Hex(nextPage));
+			}
+
+			GetEntry(index).Store32(8, nextPage.ToUInt32());
+			assigned++;
+			Debug.WriteLine("x86.AP: trampoline candidate for APIC ID: ", (ulong)GetApicId(index), " page: ", new Hex(nextPage));
+		}
+	}
+
 	private static Pointer GetEntry(int index)
 	{
 		if (index < 0 || index >= Count)
@@ -98,73 +158,8 @@ internal static class ProcessorTopology
 
 	private static bool TryFindTrampolinePage(out Pointer page)
 	{
-		page = Pointer.Zero;
-		if (bootstrapStackFrame.IsNull || !Multiboot.V2.TryGetTag(6, out var map, out var mapSize) || mapSize < 8)
-			return false;
-
-		var entrySize = map.Load32();
-		if (entrySize < 24 || map.Load32(4) != 0 || (mapSize - 8) % entrySize != 0)
-			return false;
-
-		var searchEnd = new Pointer(0x413).Load16() * 1024u;
-		if (searchEnd < TrampolineSearchStart + TrampolinePageSize)
-			return false;
-		if (searchEnd > TrampolineSearchEnd)
-			searchEnd = TrampolineSearchEnd;
-
-		var ebdaSegment = new Pointer(0x40E).Load16();
-		if (ebdaSegment != 0)
-		{
-			var ebdaStart = (uint)ebdaSegment << 4;
-			if (ebdaStart < TrampolineSearchStart || ebdaStart > TrampolineSearchEnd)
-				return false;
-			if (ebdaStart < searchEnd)
-				searchEnd = ebdaStart;
-		}
-
-		searchEnd &= ~(TrampolinePageSize - 1);
-		var minimumAddress = ((bootstrapStackFrame.ToUInt64() / TrampolinePageSize) + 1) * TrampolinePageSize;
-		for (var end = searchEnd; end >= TrampolineSearchStart + TrampolinePageSize; end -= TrampolinePageSize)
-		{
-			var start = end - TrampolinePageSize;
-			if (start < minimumAddress)
-				break;
-			if (!IsUnambiguouslyAvailable(map, mapSize, entrySize, start, end))
-				continue;
-
-			var candidate = new Pointer(start);
-			if (!Multiboot.V2.IsRangeAvailableToKernel(candidate, TrampolinePageSize))
-				continue;
-
-			page = candidate;
-			return true;
-		}
-
-		return false;
-	}
-
-	private static bool IsUnambiguouslyAvailable(Pointer map, uint mapSize, uint entrySize, uint start, uint end)
-	{
-		var hasContainingAvailableEntry = false;
-		for (var offset = 8u; offset < mapSize; offset += entrySize)
-		{
-			var entry = map + offset;
-			var entryStart = entry.Load64();
-			var entryLength = entry.Load64(8);
-			if (entryLength == 0 || entryLength > ulong.MaxValue - entryStart)
-				return false;
-
-			var entryEnd = entryStart + entryLength;
-			if ((ulong)start >= entryEnd || entryStart >= end)
-				continue;
-
-			if (entry.Load32(16) != 1 || entryStart > start || entryEnd < end || hasContainingAvailableEntry)
-				return false;
-
-			hasContainingAvailableEntry = true;
-		}
-
-		return hasContainingAvailableEntry;
+		return TrampolinePageSelector.TryFind(Multiboot.V2, bootstrapStackFrame,
+			new Pointer(0x413).Load16(), new Pointer(0x40E).Load16(), out page);
 	}
 
 	private static bool TryGetBootstrapApicId(out uint id)

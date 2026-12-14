@@ -108,6 +108,7 @@ public struct MultibootV2
 		var totalSize = Pointer.Load32();
 		var offset = 8u;
 		var foundEndTag = false;
+		var foundElfSections = false;
 		while (offset <= totalSize - 8)
 		{
 			var tag = Pointer + offset;
@@ -128,6 +129,13 @@ public struct MultibootV2
 
 			if (type == 8 && size < 32)
 				return true;
+
+			if (type == 9)
+			{
+				if (foundElfSections)
+					return true;
+				foundElfSections = true;
+			}
 
 			if (type == 0)
 			{

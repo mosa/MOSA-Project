@@ -19,6 +19,13 @@ public class Starter : BaseLauncher
 
 	public Process Process { get; private set; }
 
+	private enum TestMonitorResult
+	{
+		Passed,
+		Failed,
+		ConnectionTimeout
+	}
+
 	private readonly object lockObject = new object();
 
 	public Starter(MosaSettings mosaSettings, CompilerHooks compilerHooks)
@@ -34,13 +41,10 @@ public class Starter : BaseLauncher
 
 		try
 		{
-			Process = LaunchVM();
-
 			if (MosaSettings.LauncherTest)
-			{
-				IsSuccessful = StartTestMonitor(Process, "##PASS##");
-				return IsSuccessful;
-			}
+				return LaunchTestWithRetry();
+
+			Process = LaunchVM();
 
 			if (MosaSettings.LauncherSerial)
 			{
@@ -73,7 +77,31 @@ public class Starter : BaseLauncher
 		return IsSuccessful;
 	}
 
-	private bool StartTestMonitor(Process process, string successText)
+	private bool LaunchTestWithRetry()
+	{
+		for (var attempt = 0; attempt < MosaSettings.MaxAttempts; attempt++)
+		{
+			Process = LaunchVM();
+			var result = StartTestMonitor(Process, "##PASS##");
+
+			if (result != TestMonitorResult.ConnectionTimeout)
+			{
+				IsSuccessful = result == TestMonitorResult.Passed;
+				return IsSuccessful;
+			}
+
+			if (attempt + 1 == MosaSettings.MaxAttempts)
+				break;
+
+			MosaSettings.EmulatorSerialPort++;
+			OutputStatus($"ERROR: Serial connection timed out; restarting VM ({attempt + 2}/{MosaSettings.MaxAttempts}).");
+		}
+
+		IsSuccessful = false;
+		return false;
+	}
+
+	private TestMonitorResult StartTestMonitor(Process process, string successText)
 	{
 		var success = false;
 		var kill = false;
@@ -109,14 +137,14 @@ public class Starter : BaseLauncher
 			OutputStatus("========================");
 
 			if (!client.Connect(MosaSettings.EmulatorSerialHost, MosaSettings.EmulatorSerialPort, 10000))
-				return false;
+				return TestMonitorResult.ConnectionTimeout;
 
 			watchDog.Restart();
 
 			while (!(success || watchDog.IsTimedOut || kill))
 			{
 				if (!client.IsConnected)
-					return false;
+					return TestMonitorResult.Failed;
 
 				Thread.Yield();
 			}
@@ -124,7 +152,16 @@ public class Starter : BaseLauncher
 		finally
 		{
 			client.Disconnect();
-			process.Kill(true);
+
+			try
+			{
+				if (!process.HasExited)
+					process.Kill(true);
+			}
+			catch (InvalidOperationException) when (process.HasExited)
+			{
+			}
+
 			process.WaitForExit();
 		}
 
@@ -138,7 +175,7 @@ public class Starter : BaseLauncher
 		if (MosaSettings.LauncherExit)
 			Environment.Exit(success ? 0 : 1);
 
-		return success;
+		return success ? TestMonitorResult.Passed : TestMonitorResult.Failed;
 	}
 
 	private bool StartSerialMonitor(Process process)

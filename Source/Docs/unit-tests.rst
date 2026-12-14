@@ -62,6 +62,8 @@ Quick validation
 
 The bare-metal runner computes expected results on the host. x86 is supported; x64 and selected ARM32 tests are experimental. The cross-architecture checks below compile methods but do not execute them. A filter selects tests to execute, but the runner still compiles a complete bootable test image. An unmatched filter fails rather than reporting a successful empty run.
 
+Building ``Mosa.Utility.UnitTests`` also builds ``Mosa.UnitTests`` so host discovery and the bare-metal test assembly stay in sync. If the runner reports that a discovered method is missing from the compiled test assemblies, rebuild these projects together rather than mixing binaries from different builds. The platform-specific bare-metal runner and plug assemblies must also be built before execution; the script below builds all required projects.
+
 From the repository root, with the .NET SDK, PowerShell and QEMU installed, run:
 
 .. code-block:: powershell

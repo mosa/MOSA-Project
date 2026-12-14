@@ -27,6 +27,8 @@ public static class Platform
 	public static void StartSecondaryProcessors()
 	{ }
 
+	public static bool IsPageFrameReleaseProtected(Pointer address, uint count) => false;
+
 	public static PlatformArchitecture GetPlatformArchitecture() => PlatformArchitecture.None;
 
 	public static void ConsoleWrite(byte c)

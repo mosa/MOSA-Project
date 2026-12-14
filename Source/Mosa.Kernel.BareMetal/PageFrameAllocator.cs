@@ -145,6 +145,12 @@ public static class PageFrameAllocator
 		if (start >= TotalPages || count > TotalPages - start)
 			Debug.Fatal();
 
+		if (Platform.IsPageFrameReleaseProtected(page, count))
+		{
+			Debug.WriteLine("PageFrameAllocator: refusing release of protected platform memory");
+			Debug.Fatal();
+		}
+
 		for (var index = start; index < start + count; index++)
 		{
 			if (!IsPageAllocated(index))
