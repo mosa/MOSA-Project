@@ -71,17 +71,17 @@ jobs:
   windows-build-packaging:
     name: Build Windows Packaging
     needs:
-      [
-        windows-build,
-        linux-build,
-        macos-build,
-        windows-unit-testing,
-        linux-unit-testing,
-        macos-unit-testing,
-        windows-demo-testing,
-        linux-demo-testing,
-        macos-demo-testing,
-      ]
+      - windows-build
+      - linux-build
+      - macos-build
+      - windows-unit-testing
+      - linux-unit-testing
+      - linux-x64-unit-testing
+      - linux-arm32-unit-testing
+      - macos-unit-testing
+      - windows-demo-testing
+      - linux-demo-testing
+      - macos-demo-testing
     runs-on: windows-latest
     timeout-minutes: 15
     if: github.event_name == 'push' && github.repository == 'mosa/MOSA-Project' && github.ref == 'refs/heads/master'
@@ -188,11 +188,11 @@ jobs:
   windows-unit-testing:
     strategy:
       matrix:
-        optimization: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+        optimizations: ["0,1,2", "3,4,5", "6,7", "8,9"]
       fail-fast: false
-    name: Windows - Unit Test -o${{ matrix.optimization }}
+    name: Windows - Unit Test -o${{ matrix.optimizations }}
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     needs: windows-build
     steps:
       - name: Checkout
@@ -207,22 +207,26 @@ jobs:
       - name: Make Artifact Folder
         run: mkdir artifact
       - name: Unit Test
-        run: bin\Mosa.Utility.UnitTests.exe -check -o${{ matrix.optimization }} -diag -counters artifact\counters-windows-unittests-o${{ matrix.optimization }}.txt
+        run: |
+          foreach ($optimization in "${{ matrix.optimizations }}".Split(',')) {
+            bin\Mosa.Utility.UnitTests.exe -check -o$optimization -diag -counters artifact\counters-windows-unittests-o${optimization}.txt
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
       - name: Store Counter Artifact
         uses: actions/upload-artifact@v7
         with:
-          name: counters-windows-unittests-o${{ matrix.optimization }}
+          name: counters-windows-unittests-${{ matrix.optimizations }}
           path: artifact
           retention-days: 2
 
   linux-unit-testing:
     strategy:
       matrix:
-        optimization: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+        optimizations: ["0,1,2", "3,4,5", "6,7", "8,9"]
       fail-fast: false
-    name: Linux - Unit Test -o${{ matrix.optimization }}
+    name: Linux - Unit Test -o${{ matrix.optimizations }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 90
     needs: linux-build
     steps:
       - name: Set net10.0
@@ -240,27 +244,115 @@ jobs:
           path: bin
       - name: Update Package Respository
         run: sudo apt-get -y -o Acquire::Check-Valid-Until=false update
-      - name: Install Qemu and Dependencies
-        run: sudo apt-get -y -o Acquire::Retries=5 install qemu-system-x86
+      - name: Install Qemu and UEFI Firmware
+        run: sudo apt-get -y -o Acquire::Retries=5 install qemu-system-x86 ovmf
       - name: Make Artifact Folder
         run: mkdir artifact
-      - name: Perform Unit Testing
-        run: dotnet bin/Mosa.Utility.UnitTests.dll -check -o${{ matrix.optimization }} -diag -counters artifact/counters-linux-unittests-o${{ matrix.optimization }}.txt
+      - name: Perform x86 Unit Testing
+        run: |
+          IFS=',' read -r -a optimizations <<< "${{ matrix.optimizations }}"
+          for optimization in "${optimizations[@]}"; do
+            dotnet bin/Mosa.Utility.UnitTests.dll -check -o"$optimization" -diag -counters "artifact/counters-linux-unittests-o${optimization}.txt"
+          done
       - name: Store Counter Artifact
         uses: actions/upload-artifact@v7
         with:
-          name: counters-linux-unittests-o${{ matrix.optimization }}
+          name: counters-linux-unittests-${{ matrix.optimizations }}
+          path: artifact
+          retention-days: 2
+
+  linux-x64-unit-testing:
+    strategy:
+      matrix:
+        optimizations: ["0,1,2", "3,4,5", "6,7", "8,9"]
+      fail-fast: false
+    name: Linux - x64 Unit Test -o${{ matrix.optimizations }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    needs: linux-build
+    steps:
+      - name: Set net10.0
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "9.0.x"
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Download Build Artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: linux-build-artifact
+          path: bin
+      - name: Update Package Repository
+        run: sudo apt-get -y -o Acquire::Check-Valid-Until=false update
+      - name: Install Qemu and UEFI Firmware
+        run: sudo apt-get -y -o Acquire::Retries=5 install qemu-system-x86 ovmf
+      - name: Make Artifact Folder
+        run: mkdir artifact
+      - name: x64 Unit Testing
+        run: |
+          IFS=',' read -r -a optimizations <<< "${{ matrix.optimizations }}"
+          for optimization in "${optimizations[@]}"; do
+            dotnet bin/Mosa.Utility.UnitTests.dll -x64 -check -o"$optimization" -diag -counters "artifact/counters-linux-x64-unittests-o${optimization}.txt"
+          done
+      - name: Store Counter Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: counters-linux-x64-unittests-${{ matrix.optimizations }}
+          path: artifact
+          retention-days: 2
+
+  linux-arm32-unit-testing:
+    strategy:
+      matrix:
+        optimizations: ["0,1"]
+      fail-fast: false
+    name: Linux - ARM32 Unit Test -o${{ matrix.optimizations }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    needs: linux-build
+    steps:
+      - name: Set net10.0
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "9.0.x"
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Download Build Artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: linux-build-artifact
+          path: bin
+      - name: Update Package Repository
+        run: sudo apt-get -y -o Acquire::Check-Valid-Until=false update
+      - name: Install Qemu
+        run: sudo apt-get -y -o Acquire::Retries=5 install qemu-system-arm
+      - name: Make Artifact Folder
+        run: mkdir artifact
+      - name: ARM32 Unit Testing
+        run: |
+          IFS=',' read -r -a optimizations <<< "${{ matrix.optimizations }}"
+          for optimization in "${optimizations[@]}"; do
+            dotnet bin/Mosa.Utility.UnitTests.dll -arm32 -filter Arm32RunnerTests -check -o"$optimization" -diag -counters "artifact/counters-linux-arm32-unittests-o${optimization}.txt"
+          done
+      - name: Store Counter Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: counters-linux-arm32-unittests-${{ matrix.optimizations }}
           path: artifact
           retention-days: 2
 
   macos-unit-testing:
     strategy:
       matrix:
-        optimization: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+        optimizations: ["0,1,2", "3,4,5", "6,7", "8,9"]
       fail-fast: false
-    name: MacOS - Unit Test -o${{ matrix.optimization }}
+    name: MacOS - Unit Test -o${{ matrix.optimizations }}
     runs-on: macos-26
-    timeout-minutes: 15
+    timeout-minutes: 45
     needs: macos-build
     steps:
       - name: Set net10.0
@@ -281,22 +373,26 @@ jobs:
       - name: Make Artifact Folder
         run: mkdir artifact
       - name: Unit Test
-        run: dotnet bin/Mosa.Utility.UnitTests.dll -check -o${{ matrix.optimization }} -diag -counters artifact/counters-macos-unittests-o${{ matrix.optimization }}.txt
+        run: |
+          IFS=',' read -r -a optimizations <<< "${{ matrix.optimizations }}"
+          for optimization in "${optimizations[@]}"; do
+            dotnet bin/Mosa.Utility.UnitTests.dll -check -o"$optimization" -diag -counters "artifact/counters-macos-unittests-o${optimization}.txt"
+          done
       - name: Store Counter Artifact
         uses: actions/upload-artifact@v7
         with:
-          name: counters-macos-unittests-o${{ matrix.optimization }}
+          name: counters-macos-unittests-${{ matrix.optimizations }}
           path: artifact
           retention-days: 2
 
   windows-demo-testing:
     strategy:
       matrix:
-        optimization: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+        optimizations: ["0,1,2", "3,4,5", "6,7", "8,9"]
       fail-fast: false
-    name: Windows - Demo Test -o${{ matrix.optimization }}
+    name: Windows - Demo Test -o${{ matrix.optimizations }}
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     needs: windows-build
     steps:
       - name: Checkout
@@ -308,23 +404,27 @@ jobs:
         with:
           name: windows-build-artifact
           path: bin
-      - name: Demo Test - BareMetal Starter
-        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.Starter.x86.dll -o${{ matrix.optimization }} -check -diag -test -output-counters
-      - name: Demo Test - BareMetal TestWorld
-        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.TestWorld.x86.dll -o${{ matrix.optimization }} -check -diag -test -output-counters
-      - name: Demo Test - BareMetal Console CoolWorld
-        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.CoolWorld.x86.dll -o${{ matrix.optimization }} -check -diag -test -output-counters -bootoptions coolworldui=consolemode,bootoptions=serialdebug
-      - name: Demo Test - BareMetal Graphical CoolWorld
-        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.CoolWorld.x86.dll -o${{ matrix.optimization }} -check -diag -test -output-counters -vmware-svga -include bin\Include
+      - name: Demo Tests
+        run: |
+          foreach ($optimization in "${{ matrix.optimizations }}".Split(',')) {
+            bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.Starter.x86.dll -o$optimization -check -diag -test -output-counters
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.TestWorld.x86.dll -o$optimization -check -diag -test -output-counters
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.CoolWorld.x86.dll -o$optimization -check -diag -test -output-counters -bootoptions coolworldui=consolemode,bootoptions=serialdebug
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.CoolWorld.x86.dll -o$optimization -check -diag -test -output-counters -vmware-svga -include bin\Include
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
 
   linux-demo-testing:
     strategy:
       matrix:
-        optimization: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+        optimizations: ["0,1,2", "3,4,5", "6,7", "8,9"]
       fail-fast: false
-    name: Linux - Demo Test -o${{ matrix.optimization }}
+    name: Linux - Demo Test -o${{ matrix.optimizations }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     needs: linux-build
     steps:
       - name: Set net10.0
@@ -344,23 +444,25 @@ jobs:
         run: sudo apt-get -y -o Acquire::Check-Valid-Until=false update
       - name: Install Qemu and Dependencies
         run: sudo apt-get -y -o Acquire::Retries=5 install qemu-system-x86
-      - name: Demo Test - BareMetal Starter
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Starter.x86.dll -o${{ matrix.optimization }} -check -diag -test -output-counters
-      - name: Demo Test - BareMetal TestWorld
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x86.dll -o${{ matrix.optimization }} -check -diag -test -output-counters
-      - name: Demo Test - BareMetal Console CoolWorld
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.CoolWorld.x86.dll -o${{ matrix.optimization }} -check -diag -test -output-counters -bootoptions coolworldui=consolemode,bootoptions=serialdebug
-      - name: Demo Test - BareMetal Graphical CoolWorld
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.CoolWorld.x86.dll -o${{ matrix.optimization }} -check -diag -test -output-counters -vmware-svga -include bin/Include
+      - name: Demo Tests
+        run: |
+          set -e
+          IFS=',' read -r -a optimizations <<< "${{ matrix.optimizations }}"
+          for optimization in "${optimizations[@]}"; do
+            dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Starter.x86.dll -o"$optimization" -check -diag -test -output-counters
+            dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x86.dll -o"$optimization" -check -diag -test -output-counters
+            dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.CoolWorld.x86.dll -o"$optimization" -check -diag -test -output-counters -bootoptions coolworldui=consolemode,bootoptions=serialdebug
+            dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.CoolWorld.x86.dll -o"$optimization" -check -diag -test -output-counters -vmware-svga -include bin/Include
+          done
 
   macos-demo-testing:
     strategy:
       matrix:
-        optimization: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+        optimizations: ["0,1,2", "3,4,5", "6,7", "8,9"]
       fail-fast: false
-    name: MacOS - Demo Test -o${{ matrix.optimization }}
+    name: MacOS - Demo Test -o${{ matrix.optimizations }}
     runs-on: macos-26
-    timeout-minutes: 15
+    timeout-minutes: 45
     needs: macos-build
     steps:
       - name: Set net10.0
@@ -378,14 +480,16 @@ jobs:
           path: bin
       - name: Install Qemu
         run: brew install qemu
-      - name: Demo Test - BareMetal Starter
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Starter.x86.dll -o${{ matrix.optimization }} -check -diag -test -output-counters
-      - name: Demo Test - BareMetal TestWorld
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x86.dll -o${{ matrix.optimization }} -check -diag -test -output-counters
-      - name: Demo Test - BareMetal Console CoolWorld
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.CoolWorld.x86.dll -o${{ matrix.optimization }} -check -diag -test -output-counters -bootoptions coolworldui=consolemode,bootoptions=serialdebug
-      - name: Demo Test - BareMetal Graphical CoolWorld
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.CoolWorld.x86.dll -o${{ matrix.optimization }} -check -diag -test -output-counters -vmware-svga -include bin/Include
+      - name: Demo Tests
+        run: |
+          set -e
+          IFS=',' read -r -a optimizations <<< "${{ matrix.optimizations }}"
+          for optimization in "${optimizations[@]}"; do
+            dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Starter.x86.dll -o"$optimization" -check -diag -test -output-counters
+            dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x86.dll -o"$optimization" -check -diag -test -output-counters
+            dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.CoolWorld.x86.dll -o"$optimization" -check -diag -test -output-counters -bootoptions coolworldui=consolemode,bootoptions=serialdebug
+            dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.CoolWorld.x86.dll -o"$optimization" -check -diag -test -output-counters -vmware-svga -include bin/Include
+          done
 
   linux-x64-compile-test:
     name: Linux - X64 Compile Tests
@@ -470,7 +574,7 @@ jobs:
   merge-artifacts:
     name: Merge Artifacts
     runs-on: ubuntu-latest
-    needs: [windows-unit-testing, linux-unit-testing, macos-unit-testing]
+    needs: [windows-unit-testing, linux-unit-testing, linux-x64-unit-testing, linux-arm32-unit-testing, macos-unit-testing]
     timeout-minutes: 15
     steps:
       - name: Merge Artifacts

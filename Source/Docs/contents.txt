@@ -28,6 +28,13 @@
    tool-debugger
 
 .. toctree::
+   :caption: Development
+   :hidden:
+   :maxdepth: 2
+
+   development
+
+.. toctree::
    :caption: Utilities
    :hidden:
    :maxdepth: 1

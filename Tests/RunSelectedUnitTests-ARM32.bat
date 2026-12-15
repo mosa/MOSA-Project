@@ -1,11 +1,6 @@
-@echo off
-setlocal
-pushd "%~dp0..\bin" || exit /b 1
+cd /d "%~dp0..\bin"
 if "%~1"=="" (
-  dotnet Mosa.Utility.UnitTests.dll -arm32 -filter Arm32RunnerTests -o0 -check
+  dotnet Mosa.Utility.UnitTests.dll -arm32 -filter Arm32RunnerTests -oMax -check
 ) else (
-  dotnet Mosa.Utility.UnitTests.dll -arm32 -o0 -check %*
+  dotnet Mosa.Utility.UnitTests.dll -arm32 -oMax -check %*
 )
-set "result=%errorlevel%"
-popd
-exit /b %result%

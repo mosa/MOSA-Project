@@ -1,4 +1,3 @@
-cd %~dp0
-cd ..\..\bin
-Mosa.Tool.Launcher -autostart -oMax -output-asm -output-debug -output-hash -include Include -vmware -vmdk Mosa.BareMetal.CoolWorld.x86.dll
+cd /d "%~dp0..\..\bin"
+Mosa.Tool.Launcher.Console.exe Mosa.BareMetal.CoolWorld.x86.dll -autostart -oMax -include Include -vmware -vmdk %*
 
