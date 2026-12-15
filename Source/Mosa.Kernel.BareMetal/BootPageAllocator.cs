@@ -77,8 +77,8 @@ public static class BootPageAllocator
 		for (var index = 0u; index < pages; index++)
 			Page.ClearPage(result + index * Page.Size);
 
-		Debug.WriteLine(" > Boot Pages Allocated @ ", new Hex(result));
-		Debug.WriteLine(" > Page count: ", pages);
+		//Debug.WriteLine(" > Boot Pages Allocated @ ", new Hex(result));
+		//Debug.WriteLine(" > Page count: ", pages);
 
 		return result;
 	}

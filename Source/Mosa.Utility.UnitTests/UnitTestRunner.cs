@@ -26,15 +26,15 @@ public static class UnitTestRunner
 		foreach (var test in tests)
 		{
 			var method = test.MethodInfo;
-			if (!method.IsStatic || method.ContainsGenericParameters || !IsArm32WordType(method.ReturnType)
-				|| method.GetParameters().Length > 4 || method.GetParameters().Any(parameter => !IsArm32WordType(parameter.ParameterType)))
-				throw new NotSupportedException($"ARM32 supports only static methods with 32-bit integer/boolean/char returns and up to four such parameters: {test.FullMethodName}");
+			if (!method.IsStatic || method.ContainsGenericParameters || (method.ReturnType != typeof(void) && !IsArm32IntegerType(method.ReturnType))
+				|| method.GetParameters().Length > 5 || method.GetParameters().Any(parameter => !IsArm32IntegerType(parameter.ParameterType)))
+				throw new NotSupportedException($"ARM32 supports only static methods with integer/boolean/char or void returns and up to five integer/boolean/char parameters: {test.FullMethodName}");
 		}
 	}
 
-	private static bool IsArm32WordType(Type type) => type == typeof(bool) || type == typeof(char)
+	private static bool IsArm32IntegerType(Type type) => type == typeof(bool) || type == typeof(char)
 		|| type == typeof(sbyte) || type == typeof(byte) || type == typeof(short) || type == typeof(ushort)
-		|| type == typeof(int) || type == typeof(uint);
+		|| type == typeof(int) || type == typeof(uint) || type == typeof(long) || type == typeof(ulong);
 
 	public static List<UnitTestInfo> Discover(string filter = null, bool includeFuzzy = false)
 	{

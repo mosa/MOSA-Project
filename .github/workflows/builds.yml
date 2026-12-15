@@ -75,10 +75,12 @@ jobs:
       - linux-build
       - macos-build
       - windows-unit-testing
+      - windows-x64-unit-testing
       - linux-unit-testing
       - linux-x64-unit-testing
       - linux-arm32-unit-testing
       - macos-unit-testing
+      - macos-x64-unit-testing
       - windows-demo-testing
       - linux-demo-testing
       - macos-demo-testing
@@ -188,7 +190,7 @@ jobs:
   windows-unit-testing:
     strategy:
       matrix:
-        optimizations: ["0,1,2", "3,4,5", "6,7", "8,9"]
+        optimizations: ["0,1,2,3,4", "5,6,7,8,9"]
       fail-fast: false
     name: Windows - Unit Test -o${{ matrix.optimizations }}
     runs-on: windows-latest
@@ -219,10 +221,44 @@ jobs:
           path: artifact
           retention-days: 2
 
+  windows-x64-unit-testing:
+    strategy:
+      matrix:
+        optimizations: ["0,1,2,3,4", "5,6,7,8,9"]
+      fail-fast: false
+    name: Windows - x64 Unit Test -o${{ matrix.optimizations }}
+    runs-on: windows-latest
+    timeout-minutes: 90
+    needs: windows-build
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Download Build Artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: windows-build-artifact
+          path: bin
+      - name: Make Artifact Folder
+        run: mkdir artifact
+      - name: x64 Unit Test
+        run: |
+          foreach ($optimization in "${{ matrix.optimizations }}".Split(',')) {
+            bin\Mosa.Utility.UnitTests.exe -x64 -check "-o$optimization" -diag -counters artifact\counters-windows-x64-unittests-o${optimization}.txt
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Store Counter Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: counters-windows-x64-unittests-${{ matrix.optimizations }}
+          path: artifact
+          retention-days: 2
+
   linux-unit-testing:
     strategy:
       matrix:
-        optimizations: ["0,1,2", "3,4,5", "6,7", "8,9"]
+        optimizations: ["0,1,2,3,4", "5,6,7,8,9"]
       fail-fast: false
     name: Linux - Unit Test -o${{ matrix.optimizations }}
     runs-on: ubuntu-latest
@@ -264,7 +300,7 @@ jobs:
   linux-x64-unit-testing:
     strategy:
       matrix:
-        optimizations: ["0,1,2", "3,4,5", "6,7", "8,9"]
+        optimizations: ["0,1,2,3,4", "5,6,7,8,9"]
       fail-fast: false
     name: Linux - x64 Unit Test -o${{ matrix.optimizations }}
     runs-on: ubuntu-latest
@@ -292,6 +328,7 @@ jobs:
         run: mkdir artifact
       - name: x64 Unit Testing
         run: |
+          set -e
           IFS=',' read -r -a optimizations <<< "${{ matrix.optimizations }}"
           for optimization in "${optimizations[@]}"; do
             dotnet bin/Mosa.Utility.UnitTests.dll -x64 -check -o"$optimization" -diag -counters "artifact/counters-linux-x64-unittests-o${optimization}.txt"
@@ -348,7 +385,7 @@ jobs:
   macos-unit-testing:
     strategy:
       matrix:
-        optimizations: ["0,1,2", "3,4,5", "6,7", "8,9"]
+        optimizations: ["0,1,2,3,4", "5,6,7,8,9"]
       fail-fast: false
     name: MacOS - Unit Test -o${{ matrix.optimizations }}
     runs-on: macos-26
@@ -385,10 +422,51 @@ jobs:
           path: artifact
           retention-days: 2
 
+  macos-x64-unit-testing:
+    strategy:
+      matrix:
+        optimizations: ["0,1,2,3,4", "5,6,7,8,9"]
+      fail-fast: false
+    name: MacOS - x64 Unit Test -o${{ matrix.optimizations }}
+    runs-on: macos-26
+    timeout-minutes: 90
+    needs: macos-build
+    steps:
+      - name: Set net10.0
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "9.0.x"
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Download Build Artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: macos-build-artifact
+          path: bin
+      - name: Install Qemu
+        run: brew install qemu
+      - name: Make Artifact Folder
+        run: mkdir artifact
+      - name: x64 Unit Test
+        run: |
+          set -e
+          IFS=',' read -r -a optimizations <<< "${{ matrix.optimizations }}"
+          for optimization in "${optimizations[@]}"; do
+            dotnet bin/Mosa.Utility.UnitTests.dll -x64 -check -o"$optimization" -diag -counters "artifact/counters-macos-x64-unittests-o${optimization}.txt"
+          done
+      - name: Store Counter Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: counters-macos-x64-unittests-${{ matrix.optimizations }}
+          path: artifact
+          retention-days: 2
+
   windows-demo-testing:
     strategy:
       matrix:
-        optimizations: ["0,1,2", "3,4,5", "6,7", "8,9"]
+        optimizations: ["0,1,2,3,4", "5,6,7,8,9"]
       fail-fast: false
     name: Windows - Demo Test -o${{ matrix.optimizations }}
     runs-on: windows-latest
@@ -420,7 +498,7 @@ jobs:
   linux-demo-testing:
     strategy:
       matrix:
-        optimizations: ["0,1,2", "3,4,5", "6,7", "8,9"]
+        optimizations: ["0,1,2,3,4", "5,6,7,8,9"]
       fail-fast: false
     name: Linux - Demo Test -o${{ matrix.optimizations }}
     runs-on: ubuntu-latest
@@ -458,7 +536,7 @@ jobs:
   macos-demo-testing:
     strategy:
       matrix:
-        optimizations: ["0,1,2", "3,4,5", "6,7", "8,9"]
+        optimizations: ["0,1,2,3,4", "5,6,7,8,9"]
       fail-fast: false
     name: MacOS - Demo Test -o${{ matrix.optimizations }}
     runs-on: macos-26

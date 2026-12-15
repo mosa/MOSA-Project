@@ -165,6 +165,7 @@ public class UnitTestEngine : IDisposable
 		catch (Exception e)
 		{
 			OutputStatus(e.ToString());
+			Aborted = true;
 		}
 	}
 
@@ -393,7 +394,7 @@ public class UnitTestEngine : IDisposable
 		{
 			var compilerHook = CreateCompilerHook();
 
-			Starter = new Starter(MosaSettings, compilerHook);
+			Starter = new Starter(MosaSettings, compilerHook) { CaptureStandardError = true };
 
 			MosaSettings = Starter.MosaSettings; // Switch to starter settings
 		}
@@ -407,7 +408,10 @@ public class UnitTestEngine : IDisposable
 		Process = Starter.Process;
 
 		if (Starter.Process.HasExited)
+		{
+			OutputStatus($"ERROR: Virtual machine exited during startup (exit code {Starter.Process.ExitCode}).");
 			return false;
+		}
 
 		return true;
 	}
@@ -423,9 +427,16 @@ public class UnitTestEngine : IDisposable
 		Thread.Sleep(50); // small delay to let emulator launch
 
 		var watchdog = new WatchDog(MosaSettings.ConnectionTimeOut);
+		string connectionError = null;
 
 		while (!watchdog.IsTimedOut)
 		{
+			if (Process != null && Process.HasExited)
+			{
+				OutputStatus($"ERROR: Virtual machine exited before the debug connection was established (exit code {Process.ExitCode}).");
+				return false;
+			}
+
 			try
 			{
 				Connect();
@@ -435,11 +446,22 @@ public class UnitTestEngine : IDisposable
 					return true;
 				}
 			}
-			catch
+			catch (SocketException e)
 			{
+				connectionError = e.Message;
+			}
+			catch (IOException e)
+			{
+				connectionError = e.Message;
 			}
 
-			Thread.Yield();
+			Thread.Sleep(10);
+		}
+
+		if (connectionError != null)
+		{
+			var endpoint = MosaSettings.EmulatorSerial == "pipe" ? MosaSettings.EmulatorSerialPipe : $"{MosaSettings.EmulatorSerialHost}:{MosaSettings.EmulatorSerialPort}";
+			OutputStatus($"ERROR: Debug connection to {endpoint} failed: {connectionError}");
 		}
 
 		return false;

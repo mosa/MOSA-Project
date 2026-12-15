@@ -42,9 +42,11 @@ if ($LASTEXITCODE -ne 0) { throw 'Optimized TestWorld full-image compilation fai
 
 Invoke-Check 'word arguments and results' @('-filter', 'Arm32RunnerTests') $true 'Passed:     23'
 Invoke-Check 'optimized word arguments and results' @('-filter', 'Arm32RunnerTests') $true 'Passed:     23' 1
+Invoke-Check 'wide integer and void calls' @('-filter', 'Arm32WideCallTests') $true 'Passed:     6'
+Invoke-Check 'optimized wide integer and void calls' @('-filter', 'Arm32WideCallTests') $true 'Passed:     6' 1
 Invoke-Check 'optimized indirect calls' @('-filter', 'Arm32IndirectCallTests') $true 'Passed:     2' 1
 Invoke-Check 'guest mismatch' @('-filter', 'Arm32RunnerTests.FourArguments', '-ir-stage', $stage, 'Mosa.Tests.DirectIRValidation.ReplaceAddWithSubtract', '-fail-fast') $false 'FAILED: Arm32RunnerTests::FourArguments'
-Invoke-Check 'unsupported signature' @('-filter', 'CallOrderTests.CallOrderI8I8I8I8') $false 'ARM32 supports only static methods'
+Invoke-Check 'unsupported signature' @('-filter', 'SingleTests.AddR4R4') $false 'ARM32 supports only static methods'
 Invoke-Check 'missing filter' @() $false 'ARM32 requires a test filter'
 Invoke-Check 'no matches' @('-filter', 'NoSuchArm32UnitTest') $false 'No unit tests matched'
 Write-Host 'ARM32 unit-test validation passed.'

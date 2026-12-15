@@ -19,6 +19,8 @@ public class Starter : BaseLauncher
 
 	public Process Process { get; private set; }
 
+	public bool CaptureStandardError { get; set; }
+
 	private enum TestMonitorResult
 	{
 		Passed,
@@ -54,7 +56,19 @@ public class Starter : BaseLauncher
 				return IsSuccessful;
 			}
 
+			if (CaptureStandardError)
+			{
+				Process.StartInfo.RedirectStandardError = true;
+				Process.ErrorDataReceived += (_, args) =>
+				{
+					if (!string.IsNullOrEmpty(args.Data))
+						OutputStatus($"VM: {args.Data}");
+				};
+			}
+
 			Process.Start();
+			if (CaptureStandardError)
+				Process.BeginErrorReadLine();
 
 			if (MosaSettings.LaunchDebugger)
 				LaunchDebugger();

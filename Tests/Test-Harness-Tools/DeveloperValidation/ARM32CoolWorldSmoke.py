@@ -40,7 +40,7 @@ def main():
                 raise RuntimeError(f"Shell prompt not reached; see {serial}")
             required = (
                 b" > available: 0 - 262143\n",
-                b" > Reserve Pages: 4096\n",
+                b"+ Allocated New Heap: size = 1000000 @ ",
                 b"GCMemory:Setup() [Exit]\n",
                 b"##PASS##\n",
                 b"\x1b[2J\x1b[1;1H> Probing for ISA devices...",

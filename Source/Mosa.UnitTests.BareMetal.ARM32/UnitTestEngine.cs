@@ -10,7 +10,13 @@ public static class UnitTestEngine
 	private static readonly byte[] payload = new byte[255];
 
 	[DllImport("Mosa.Compiler.ARM32.Intrinsic::UnitTestCall")]
-	private static extern uint Call(uint address, uint a, uint b, uint c, uint d);
+	private static extern uint Call32(uint address, uint a, uint b, uint c, uint d, uint e, uint f, uint g, uint h, uint i, uint j);
+
+	[DllImport("Mosa.Compiler.ARM32.Intrinsic::UnitTestCall")]
+	private static extern ulong Call64(uint address, uint a, uint b, uint c, uint d, uint e, uint f, uint g, uint h, uint i, uint j);
+
+	[DllImport("Mosa.Compiler.ARM32.Intrinsic::UnitTestCall")]
+	private static extern void CallVoid(uint address, uint a, uint b, uint c, uint d, uint e, uint f, uint g, uint h, uint i, uint j);
 
 	private static uint id;
 	private static int length;
@@ -67,20 +73,30 @@ public static class UnitTestEngine
 		Validate();
 		var result = Invoke();
 		Send32(id);
-		Send32(result);
-		Send32(0);
+		Send32((uint)result);
+		Send32((uint)(result >> 32));
 	}
 
 	private static void Validate()
 	{
-		if (id == 0 || length < 12 || length > 28 || (length - 12) % 4 != 0
-			|| Read32(0) == 0 || Read32(4) != 1 || Read32(8) != (uint)(length - 12) / 4)
+		if (id == 0 || length < 12 || length > 52 || (length - 12) % 4 != 0
+			|| Read32(0) == 0 || Read32(4) > 2 || Read32(8) != (uint)(length - 12) / 4)
 			Halt();
 	}
 
-	private static uint Invoke()
+	private static ulong Invoke()
 	{
-		return Call(Read32(0), Parameter(0), Parameter(1), Parameter(2), Parameter(3));
+		var address = Read32(0);
+		switch (Read32(4))
+		{
+			case 0:
+				CallVoid(address, Parameter(0), Parameter(1), Parameter(2), Parameter(3), Parameter(4), Parameter(5), Parameter(6), Parameter(7), Parameter(8), Parameter(9));
+				return 0;
+			case 2:
+				return Call64(address, Parameter(0), Parameter(1), Parameter(2), Parameter(3), Parameter(4), Parameter(5), Parameter(6), Parameter(7), Parameter(8), Parameter(9));
+			default:
+				return Call32(address, Parameter(0), Parameter(1), Parameter(2), Parameter(3), Parameter(4), Parameter(5), Parameter(6), Parameter(7), Parameter(8), Parameter(9));
+		}
 	}
 
 	private static uint Parameter(int index)

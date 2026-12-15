@@ -168,8 +168,8 @@ public static class PageFrameAllocator
 
 	public static Pointer Allocate(uint count, uint alignment = 1)
 	{
-		Debug.WriteLine("PageFrameAllocator::Allocate()");
-		Debug.WriteLine(" > Reserve Pages: ", count);
+		//Debug.WriteLine("PageFrameAllocator::Allocate()");
+		//Debug.WriteLine(" > Reserve Pages: ", count);
 
 		if (count == 0)
 			return Pointer.Zero;
@@ -210,7 +210,7 @@ public static class PageFrameAllocator
 				SearchNextStartPage = restartAt;
 				UsedPages += count;
 
-				Debug.WriteLine(" > Return: ", new Hex(at));
+				//Debug.WriteLine(" > Return: ", new Hex(at));
 
 				return new Pointer(at * Page.Size);
 			}

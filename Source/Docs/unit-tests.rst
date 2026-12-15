@@ -4,26 +4,28 @@ Unit tests
 
 The MOSA project has an extensive set of unit tests to help validate that the MOSA compiler is emitting correct binary code.
 
-The x86 bare-metal runner is the supported test target. The x64 runner is experimental: selected tests pass, but the complete suite still encounters guest crashes, and optimized x64 startup has not been validated. Its standard script uses ``-oMax`` and does not include fuzzy tests.
+The x86 bare-metal runner is the supported test target. The x64 runner is experimental; its full non-fuzzy suite is also run in CI across optimization levels 0 through 9. Its standard script uses ``-oMax`` and does not include fuzzy tests.
 
 Run ``Tests\RunUnitTests-x86.bat`` on Windows or ``Tests/RunUnitTests-x86.sh`` on Linux for x86. The standard runner uses all available threads. The experimental non-fuzzy x64 suite is available through ``Tests\RunUnitTests-x64.bat`` on Windows and ``Tests/RunUnitTests-x64.sh`` on Linux; it runs at ``-oMax``. These scripts resolve paths relative to their own location and accept additional runner arguments.
 
 The x86 and x64 runners use the same host batch queue and crash recovery: outstanding tests are requeued after a guest failure and retried individually to identify a crashing test. The x86 guest receives requests through its interrupt-driven queue. The experimental x64 guest has no interrupt-driven receiver; it first receives a bounded batch in full, then executes it. The host buffers further x64 batches until the last response from the current batch, avoiding UART overrun while tests run. Diagnostic rates include compilation and startup; compare count and timestamp differences to measure execution throughput.
 
-For ARM32, build ``Mosa.Tool.Launcher.Console`` and ``Mosa.BareMetal.TestWorld.ARM32``, then run ``Tests\RunUnitTests-ARM32.bat`` on Windows or ``bash Tests/RunUnitTests-ARM32.sh`` on Linux. These scripts require QEMU and execute four fixed call-order checks in ARM32 TestWorld at ``-oMax``. They are smoke tests, not the host-driven unit-test suite or fuzzy tests, and return a nonzero exit code if the guest does not report success.
-
 Experimental ARM32 host-driven tests
 ------------------------------------
 
-The ARM32 host runner boots a separate guest on QEMU's Raspberry Pi 2 model. Build ``Mosa.UnitTests.BareMetal.ARM32``, ``Mosa.Utility.UnitTests``, and ``Mosa.Plug.Korlib.ARM32`` first. Run ``Tests\RunSelectedUnitTests-ARM32.bat`` or ``bash Tests/RunSelectedUnitTests-ARM32.sh``; with no arguments these select ``Arm32RunnerTests`` at ``-oMax``. To select a different method, pass runner options, for example:
+The ARM32 host runner boots a separate guest on QEMU's Raspberry Pi 2 model. Build ``Mosa.UnitTests.BareMetal.ARM32``, ``Mosa.Utility.UnitTests``, and ``Mosa.Plug.Korlib.ARM32`` first. Run ``Tests\RunUnitTests-ARM32.bat`` or ``bash Tests/RunUnitTests-ARM32.sh``; these select ``Arm32RunnerTests`` at ``-oMax`` by default. Additional options can override the default filter or optimization level. The ``RunSelectedUnitTests-ARM32`` scripts offer the same behavior. To select a different method, pass runner options, for example:
 
 .. code-block:: text
 
     dotnet bin/Mosa.Utility.UnitTests.dll -arm32 -filter CallOrderTests.CallOrderI4I4_2 -o1 -check
 
-A nonempty filter is required. The selected methods must be static and return a boolean, character, or integer of at most 32 bits, with at most four parameters of those same types. Unsupported signatures fail before image compilation; 64-bit and floating-point parameters or returns, void returns, and full-suite execution are not supported. The guest receives and executes one request at a time; the host computes expectations and reports mismatches as on x86. The synchronized serial handshake discards startup console output. Timeouts and crash recovery apply, but runtime and exception support remain experimental. Selected tests have been validated at ``-o0`` and ``-o1``; the script default ``-oMax`` has not yet been validated. The separate TestWorld smoke scripts above remain available.
+A nonempty filter is required. The selected methods must be static and return void, a boolean, character, or integer of at most 64 bits, with at most five parameters of those integer types. Unsupported signatures fail before image compilation; floating-point parameters or returns and full-suite execution are not supported. The guest receives and executes one request at a time; the host computes expectations and reports mismatches as on x86. The synchronized serial handshake discards startup console output. Timeouts and crash recovery apply, but runtime and exception support remain experimental. The default ``Arm32RunnerTests`` have been validated at ``-o0``, ``-o1`` and ``-oMax``.
 
-Run ``Tests/Test-Harness-Tools/DeveloperValidation/ARM32UnitTestValidation.ps1`` in PowerShell to check zero-to-four-argument calls, a deliberately wrong guest result, unsupported signatures and unmatched filters. It also checks full ARM32 TestWorld image compilation at ``-o8`` without booting that image. It requires QEMU; ``-OutputRoot`` changes the dedicated runtime-output directory.
+If the runner cannot connect to QEMU, add ``-diag`` to the script arguments to show the QEMU command and serial endpoint. The runner reports an early emulator exit or the last connection error when available.
+
+For the separate TestWorld smoke checks, build ``Mosa.Tool.Launcher.Console`` and ``Mosa.BareMetal.TestWorld.ARM32``, then run ``Tests\RunTestWorldSmoke-ARM32.bat`` or ``bash Tests/RunTestWorldSmoke-ARM32.sh``. These execute four fixed call-order checks at ``-o0``, not the host-driven unit-test suite. TestWorld at ``-oMax`` currently fails to report completion.
+
+Run ``Tests/Test-Harness-Tools/DeveloperValidation/ARM32UnitTestValidation.ps1`` in PowerShell to check zero-to-five-argument integer calls, void results, a deliberately wrong guest result, unsupported signatures and unmatched filters. It also checks full ARM32 TestWorld image compilation at ``-o8`` without booting that image. It requires QEMU; ``-OutputRoot`` changes the dedicated runtime-output directory.
 
 On Linux, execute the following to run the x86 unit tests:
 
