@@ -16,6 +16,20 @@ public sealed class Ucomiss : X64Instruction
 	{
 	}
 
+	public override bool IsZeroFlagModified => true;
+
+	public override bool IsCarryFlagModified => true;
+
+	public override bool IsSignFlagCleared => true;
+
+	public override bool IsSignFlagModified => true;
+
+	public override bool IsOverflowFlagCleared => true;
+
+	public override bool IsOverflowFlagModified => true;
+
+	public override bool IsParityFlagModified => true;
+
 	public override void Emit(Node node, OpcodeEncoder opcodeEncoder)
 	{
 		System.Diagnostics.Debug.Assert(node.ResultCount == 0);

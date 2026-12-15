@@ -20,4 +20,11 @@
 		<ProjectReference Include="..\Mosa.Compiler.x86\Mosa.Compiler.x86.csproj" />
 	</ItemGroup>
 
+	<ItemGroup>
+		<Compile Include="..\Mosa.Kernel.BareMetal\ScreenConsole.cs" Link="Console\ScreenConsole.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\ScreenColor.cs" Link="Console\ScreenColor.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.Intel\VGAConsole.cs" Link="Console\VGAConsole.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.Intel\VGAColor.cs" Link="Console\VGAColor.cs" />
+	</ItemGroup>
+
 </Project>

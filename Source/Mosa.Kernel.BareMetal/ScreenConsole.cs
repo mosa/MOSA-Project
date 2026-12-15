@@ -14,16 +14,16 @@ public static class ScreenConsole
 	public static void GotoTop()
 	{
 		Write(Escape);
-		Write("[0;0H");
+		Write("[1;1H");
 	}
 
 	public static void Goto(uint row, uint col)
 	{
 		Write(Escape);
 		Write("[");
-		WriteValue(col);
+		WriteValue((ulong)row + 1);
 		Write(";");
-		WriteValue(row);
+		WriteValue((ulong)col + 1);
 		Write("H");
 	}
 
@@ -83,6 +83,7 @@ public static class ScreenConsole
 	{
 		Write(Escape);
 		Write("[2J");
+		GotoTop();
 	}
 
 	public static void SetForground(ScreenColor color)

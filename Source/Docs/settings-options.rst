@@ -33,6 +33,8 @@ Application Location Settings
 	AppLocation.VirtualBox, Location of the VirtualBox application
 	AppLocation.UnitTestBisector, Location of the unit test bisector application used by the bisector supervisor
 
+On Linux, x64 UEFI firmware discovery also recognizes the non-secure ``OVMF_CODE_4M.fd`` and ``OVMF_CODE.fd`` files installed by the ``ovmf`` package. Set ``AppLocation.QemuEDK2X64`` explicitly if the firmware is installed elsewhere.
+
 Compiler Settings
 -----------------
 

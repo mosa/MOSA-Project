@@ -24,14 +24,14 @@ public sealed class MovsdLoad : X64Instruction
 		System.Diagnostics.Debug.Assert(node.OperandCount == 2);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
-		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode == 5 && node.Operand2.IsConstantZero)
+		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode % 8 == 5 && node.Operand2.IsConstantZero)
 		{
 			opcodeEncoder.SuppressByte(0x40);
 			opcodeEncoder.Append4Bits(0b0100);
 			opcodeEncoder.Append1Bit(0b0);
 			opcodeEncoder.Append1Bit(node.Result.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
 			opcodeEncoder.Append8Bits(0xF2);
 			opcodeEncoder.Append8Bits(0x0F);
 			opcodeEncoder.Append8Bits(0x10);
@@ -44,14 +44,14 @@ public sealed class MovsdLoad : X64Instruction
 			return;
 		}
 
-		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode == 4 && node.Operand2.IsConstantZero)
+		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode % 8 == 4 && node.Operand2.IsConstantZero)
 		{
 			opcodeEncoder.SuppressByte(0x40);
 			opcodeEncoder.Append4Bits(0b0100);
 			opcodeEncoder.Append1Bit(0b0);
 			opcodeEncoder.Append1Bit(node.Result.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
 			opcodeEncoder.Append8Bits(0xF2);
 			opcodeEncoder.Append8Bits(0x0F);
 			opcodeEncoder.Append8Bits(0x10);
@@ -66,14 +66,14 @@ public sealed class MovsdLoad : X64Instruction
 			return;
 		}
 
-		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode == 4 && node.Operand2.IsResolvedConstant && node.Operand2.ConstantSigned32 >= -128 && node.Operand2.ConstantSigned32 <= 127)
+		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode % 8 == 4 && node.Operand2.IsResolvedConstant && node.Operand2.ConstantSigned32 >= -128 && node.Operand2.ConstantSigned32 <= 127)
 		{
 			opcodeEncoder.SuppressByte(0x40);
 			opcodeEncoder.Append4Bits(0b0100);
 			opcodeEncoder.Append1Bit(0b0);
 			opcodeEncoder.Append1Bit(node.Result.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
 			opcodeEncoder.Append8Bits(0xF2);
 			opcodeEncoder.Append8Bits(0x0F);
 			opcodeEncoder.Append8Bits(0x10);
@@ -89,14 +89,14 @@ public sealed class MovsdLoad : X64Instruction
 			return;
 		}
 
-		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode == 4 && node.Operand2.IsConstant)
+		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode % 8 == 4 && node.Operand2.IsConstant)
 		{
 			opcodeEncoder.SuppressByte(0x40);
 			opcodeEncoder.Append4Bits(0b0100);
 			opcodeEncoder.Append1Bit(0b0);
 			opcodeEncoder.Append1Bit(node.Result.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
 			opcodeEncoder.Append8Bits(0xF2);
 			opcodeEncoder.Append8Bits(0x0F);
 			opcodeEncoder.Append8Bits(0x10);
@@ -112,14 +112,14 @@ public sealed class MovsdLoad : X64Instruction
 			return;
 		}
 
-		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsPhysicalRegister)
+		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsPhysicalRegister && node.Operand2.Register.RegisterCode != 4)
 		{
 			opcodeEncoder.SuppressByte(0x40);
 			opcodeEncoder.Append4Bits(0b0100);
 			opcodeEncoder.Append1Bit(0b0);
 			opcodeEncoder.Append1Bit(node.Result.Register.RegisterCode >> 3);
+			opcodeEncoder.Append1Bit(node.Operand2.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
-			opcodeEncoder.Append1Bit(0b0);
 			opcodeEncoder.Append8Bits(0xF2);
 			opcodeEncoder.Append8Bits(0x0F);
 			opcodeEncoder.Append8Bits(0x10);

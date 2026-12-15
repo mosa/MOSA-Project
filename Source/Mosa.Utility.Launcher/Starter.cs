@@ -45,6 +45,8 @@ public class Starter : BaseLauncher
 				return LaunchTestWithRetry();
 
 			Process = LaunchVM();
+			if (Process == null)
+				return false;
 
 			if (MosaSettings.LauncherSerial)
 			{
@@ -82,6 +84,9 @@ public class Starter : BaseLauncher
 		for (var attempt = 0; attempt < MosaSettings.MaxAttempts; attempt++)
 		{
 			Process = LaunchVM();
+			if (Process == null)
+				return false;
+
 			var result = StartTestMonitor(Process, "##PASS##");
 
 			if (result != TestMonitorResult.ConnectionTimeout)
@@ -309,6 +314,13 @@ public class Starter : BaseLauncher
 					break;
 				}
 			default: throw new CompilerException($"Unknown platform: {MosaSettings.Platform}");
+		}
+
+		if (MosaSettings.ImageFirmware == "uefi" && (string.IsNullOrWhiteSpace(qemuUefi) || !File.Exists(qemuUefi)))
+		{
+			OutputStatus($"ERROR: QEMU UEFI firmware for {MosaSettings.Platform} was not found. Configure AppLocation.QemuEDK2{MosaSettings.Platform.ToUpperInvariant()} with a valid firmware file.");
+			IsSuccessful = false;
+			return null;
 		}
 
 		switch (MosaSettings.EmulatorGraphics)
@@ -558,9 +570,12 @@ public class Starter : BaseLauncher
 		if (!string.IsNullOrWhiteSpace(MosaSettings.VmwareWorkstationApp))
 			return CreateApplicationProcess(MosaSettings.VmwareWorkstationApp, args);
 
-		return !string.IsNullOrWhiteSpace(MosaSettings.VmwarePlayerApp)
-			? CreateApplicationProcess(MosaSettings.VmwarePlayerApp, args)
-			: null;
+		if (!string.IsNullOrWhiteSpace(MosaSettings.VmwarePlayerApp))
+			return CreateApplicationProcess(MosaSettings.VmwarePlayerApp, args);
+
+		OutputStatus("ERROR: VMware Workstation or Player executable was not found.");
+		IsSuccessful = false;
+		return null;
 	}
 
 	private Process LaunchVirtualBox()

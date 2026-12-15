@@ -26,7 +26,8 @@ public sealed class SubCarryOut32 : BaseIRTransform
 		operand2 = MoveConstantToRegisterOrImmediate(transform, context, operand2);
 
 		context.SetInstruction(ARM32.Sub, InstructionOption.SetFlags, result, operand1, operand2);
-		context.AppendInstruction(ARM32.Mov, ConditionCode.Carry, result2, Operand.Constant32_1);
-		context.AppendInstruction(ARM32.Mov, ConditionCode.NoCarry, result2, Operand.Constant32_0);
+		// ARM sets C when subtraction does not borrow; IR reports the borrow.
+		context.AppendInstruction(ARM32.Mov, ConditionCode.NoCarry, result2, Operand.Constant32_1);
+		context.AppendInstruction(ARM32.Mov, ConditionCode.Carry, result2, Operand.Constant32_0);
 	}
 }

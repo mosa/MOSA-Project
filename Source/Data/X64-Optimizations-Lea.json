@@ -75,11 +75,21 @@
 		},
 		{
 			"Type": "Lea",
-			"Name": "Lea##",
+			"Name": "Lea32",
 			"SubName": "Join",
-			"Expression": "X64.Lea## (X64.Lea## a b c d1) 0 1 d2",
+			"Expression": "X64.Lea32 (X64.Lea32 a b c d1) 0 1 d2",
 			"Filter": "IsResolvedConstant(d2) && IsResolvedConstant(d1)",
-			"Result": "(X64.Lea## a b c [Add##(To##(d1),To##(d2))])",
+			"Result": "(X64.Lea32 a b c [Add32(To32(d1),To32(d2))])",
+			"Variations": "No",
+			"Log": "No"
+		},
+		{
+			"Type": "Lea",
+			"Name": "Lea64",
+			"SubName": "Join",
+			"Expression": "X64.Lea64 (X64.Lea64 a b c d1) 0 1 d2",
+			"Filter": "IsResolvedConstant(d2) && IsResolvedConstant(d1) && !IsAddSignedOverflow32(ToSigned32(d1),ToSigned32(d2))",
+			"Result": "(X64.Lea64 a b c [SignExtend32x64(Add32(To32(d1),To32(d2)))])",
 			"Variations": "No",
 			"Log": "No"
 		}
