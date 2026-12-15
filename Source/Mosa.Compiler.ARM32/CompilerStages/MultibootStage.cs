@@ -43,6 +43,18 @@ public sealed class MultibootStage : Framework.Platform.BaseMultibootStage
 		secondaryCoreContext.AppendInstruction(ARM32.B, ConditionCode.Always, secondaryCoreBlock);
 
 		var primaryCoreContext = new Context(primaryCoreBlock);
+		var fpuMask = transform.PhysicalRegisters.Allocate32(CPURegister.R1);
+
+		// Enable CP10/CP11 and the VFP unit before executing floating-point instructions.
+		primaryCoreContext.AppendInstruction(ARM32.Mrc, coreId, Operand.CreateConstant32(15), Operand.Constant32_0, new List<Operand> { Operand.CreateConstant32(1), Operand.Constant32_0, Operand.CreateConstant32(2) });
+		primaryCoreContext.AppendInstruction(ARM32.Movw, fpuMask, Operand.Constant32_0);
+		primaryCoreContext.AppendInstruction(ARM32.Movt, fpuMask, fpuMask, Operand.CreateConstant32(0x00F0));
+		primaryCoreContext.AppendInstruction(ARM32.Orr, coreId, coreId, fpuMask);
+		primaryCoreContext.AppendInstruction(ARM32.Mcr, coreId, Operand.CreateConstant32(15), Operand.Constant32_0, new List<Operand> { Operand.CreateConstant32(1), Operand.Constant32_0, Operand.CreateConstant32(2) });
+		primaryCoreContext.AppendInstruction(ARM32.Isb);
+		primaryCoreContext.AppendInstruction(ARM32.Movw, coreId, Operand.Constant32_0);
+		primaryCoreContext.AppendInstruction(ARM32.Movt, coreId, coreId, Operand.CreateConstant32(0x4000));
+		primaryCoreContext.AppendInstruction(ARM32.Mcr, coreId, Operand.CreateConstant32(10), Operand.CreateConstant32(7), new List<Operand> { Operand.CreateConstant32(8), Operand.Constant32_0, Operand.Constant32_0 });
 
 		// Set stack location
 		primaryCoreContext.AppendInstruction(ARM32.Movw, sp, Operand.CreateConstant32(stackLocation & 0xFFFF));

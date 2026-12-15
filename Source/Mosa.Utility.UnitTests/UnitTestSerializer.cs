@@ -12,10 +12,12 @@ public static class UnitTestSerializer
 		return SerializeUnitTestMessage(unitTest, 4);
 	}
 
-	public static List<int> SerializeUnitTestMessage(UnitTest unitTest, int pointerSize)
+	public static List<int> SerializeUnitTestMessage(UnitTest unitTest, int pointerSize, bool arm32 = false)
 	{
 		if (pointerSize != 4 && pointerSize != 8)
 			throw new ArgumentOutOfRangeException(nameof(pointerSize), pointerSize, "Pointer size must be 4 or 8 bytes.");
+		if (arm32 && pointerSize != 4)
+			throw new ArgumentException("ARM32 requires a 4-byte pointer.", nameof(pointerSize));
 
 		var address = unchecked((ulong)unitTest.MosaMethodAddress.ToInt64());
 		var cmd = new List<int>(pointerSize / 4 + 2 + unitTest.MosaMethod.Signature.Parameters.Count)
@@ -26,7 +28,8 @@ public static class UnitTestSerializer
 		if (pointerSize == 8)
 			cmd.Add(unchecked((int)(address >> 32)));
 
-		cmd.Add(GetReturnResultType(unitTest.MosaMethod.Signature.ReturnType));
+		var returnType = unitTest.MosaMethod.Signature.ReturnType;
+		cmd.Add(arm32 && returnType.IsR4 ? 4 : GetReturnResultType(returnType));
 		var countIndex = cmd.Count;
 		cmd.Add(0);
 

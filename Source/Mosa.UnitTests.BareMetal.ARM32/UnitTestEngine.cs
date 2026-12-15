@@ -1,5 +1,6 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System;
 using System.Runtime.InteropServices;
 using Mosa.Kernel.BareMetal.ARM32;
 
@@ -14,6 +15,12 @@ public static class UnitTestEngine
 
 	[DllImport("Mosa.Compiler.ARM32.Intrinsic::UnitTestCall")]
 	private static extern ulong Call64(uint address, uint a, uint b, uint c, uint d, uint e, uint f, uint g, uint h, uint i, uint j);
+
+	[DllImport("Mosa.Compiler.ARM32.Intrinsic::UnitTestCall")]
+	private static extern float CallR4(uint address, uint a, uint b, uint c, uint d, uint e, uint f, uint g, uint h, uint i, uint j);
+
+	[DllImport("Mosa.Compiler.ARM32.Intrinsic::UnitTestCall")]
+	private static extern double CallR8(uint address, uint a, uint b, uint c, uint d, uint e, uint f, uint g, uint h, uint i, uint j);
 
 	[DllImport("Mosa.Compiler.ARM32.Intrinsic::UnitTestCall")]
 	private static extern void CallVoid(uint address, uint a, uint b, uint c, uint d, uint e, uint f, uint g, uint h, uint i, uint j);
@@ -80,7 +87,7 @@ public static class UnitTestEngine
 	private static void Validate()
 	{
 		if (id == 0 || length < 12 || length > 52 || (length - 12) % 4 != 0
-			|| Read32(0) == 0 || Read32(4) > 2 || Read32(8) != (uint)(length - 12) / 4)
+			|| Read32(0) == 0 || Read32(4) > 4 || Read32(8) != (uint)(length - 12) / 4)
 			Halt();
 	}
 
@@ -94,6 +101,10 @@ public static class UnitTestEngine
 				return 0;
 			case 2:
 				return Call64(address, Parameter(0), Parameter(1), Parameter(2), Parameter(3), Parameter(4), Parameter(5), Parameter(6), Parameter(7), Parameter(8), Parameter(9));
+			case 3:
+				return BitConverter.ToUInt64(BitConverter.GetBytes(CallR8(address, Parameter(0), Parameter(1), Parameter(2), Parameter(3), Parameter(4), Parameter(5), Parameter(6), Parameter(7), Parameter(8), Parameter(9))), 0);
+			case 4:
+				return BitConverter.ToUInt32(BitConverter.GetBytes(CallR4(address, Parameter(0), Parameter(1), Parameter(2), Parameter(3), Parameter(4), Parameter(5), Parameter(6), Parameter(7), Parameter(8), Parameter(9))), 0);
 			default:
 				return Call32(address, Parameter(0), Parameter(1), Parameter(2), Parameter(3), Parameter(4), Parameter(5), Parameter(6), Parameter(7), Parameter(8), Parameter(9));
 		}
