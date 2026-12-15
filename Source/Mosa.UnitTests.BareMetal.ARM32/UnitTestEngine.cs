@@ -1,6 +1,5 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
-using System;
 using System.Runtime.InteropServices;
 using Mosa.Kernel.BareMetal.ARM32;
 
@@ -8,6 +7,15 @@ namespace Mosa.UnitTests.BareMetal.ARM32;
 
 public static class UnitTestEngine
 {
+	[StructLayout(LayoutKind.Explicit)]
+	private struct FloatingPointBits
+	{
+		[FieldOffset(0)] public float Single;
+		[FieldOffset(0)] public double Double;
+		[FieldOffset(0)] public uint Low;
+		[FieldOffset(0)] public ulong Wide;
+	}
+
 	private static readonly byte[] payload = new byte[255];
 
 	[DllImport("Mosa.Compiler.ARM32.Intrinsic::UnitTestCall")]
@@ -102,9 +110,9 @@ public static class UnitTestEngine
 			case 2:
 				return Call64(address, Parameter(0), Parameter(1), Parameter(2), Parameter(3), Parameter(4), Parameter(5), Parameter(6), Parameter(7), Parameter(8), Parameter(9));
 			case 3:
-				return BitConverter.ToUInt64(BitConverter.GetBytes(CallR8(address, Parameter(0), Parameter(1), Parameter(2), Parameter(3), Parameter(4), Parameter(5), Parameter(6), Parameter(7), Parameter(8), Parameter(9))), 0);
+				return new FloatingPointBits { Double = CallR8(address, Parameter(0), Parameter(1), Parameter(2), Parameter(3), Parameter(4), Parameter(5), Parameter(6), Parameter(7), Parameter(8), Parameter(9)) }.Wide;
 			case 4:
-				return BitConverter.ToUInt32(BitConverter.GetBytes(CallR4(address, Parameter(0), Parameter(1), Parameter(2), Parameter(3), Parameter(4), Parameter(5), Parameter(6), Parameter(7), Parameter(8), Parameter(9))), 0);
+				return new FloatingPointBits { Single = CallR4(address, Parameter(0), Parameter(1), Parameter(2), Parameter(3), Parameter(4), Parameter(5), Parameter(6), Parameter(7), Parameter(8), Parameter(9)) }.Low;
 			default:
 				return Call32(address, Parameter(0), Parameter(1), Parameter(2), Parameter(3), Parameter(4), Parameter(5), Parameter(6), Parameter(7), Parameter(8), Parameter(9));
 		}
