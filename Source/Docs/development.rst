@@ -2,6 +2,23 @@
 Development
 ###########
 
+************
+Demo testing
+************
+
+The experimental CoolWorld consoles can be smoke-tested using Python and QEMU with already-built console-mode images:
+
+.. code-block:: text
+
+   python Tests/Test-Harness-Tools/DeveloperValidation/ARM32CoolWorldSmoke.py <qemu-system-arm> <image.bin> <output-directory>
+   python Tests/Test-Harness-Tools/DeveloperValidation/X64CoolWorldSmoke.py <qemu-system-x86_64> <edk2-x86_64-code.fd> <image> <output-directory>
+
+Build the ARM32 image with ``-arm32 -bin -autolaunch-off -bootoptions serialdebug,coolworldui=consolemode``. Build the x64 image with ``-bootoptions coolworldui=consolemode``. For compiler validation, build and test each image at both ``-o0`` and ``-oMax``. These smoke tests verify boot and console output; the x64 test also exercises keyboard commands and framebuffer updates. ARM32 keyboard input is not supported.
+
+The ARM32 test also checks memory initialization and that the clear-screen sequence moves the cursor home. Console cursor APIs use zero-based coordinates, while ANSI positions are one-based; omitted or zero ANSI position parameters select the first row or column.
+
+Host-side x64 compiler regressions can be run with ``dotnet test Source/Mosa.Compiler.x64.xUnit/Mosa.Compiler.x64.xUnit.csproj``.
+
 *************
 Unit Testing
 *************
