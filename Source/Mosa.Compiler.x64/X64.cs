@@ -190,4 +190,20 @@ public static class X64
 	public static readonly BaseInstruction WrMSR = new WrMSR();
 	public static readonly BaseInstruction Blsr32 = new Blsr32();
 	public static readonly BaseInstruction Blsr64 = new Blsr64();
+	public static readonly BaseInstruction AndN32 = new AndN32();
+	public static readonly BaseInstruction AndN64 = new AndN64();
+	public static readonly BaseInstruction Popcnt32 = new Popcnt32();
+	public static readonly BaseInstruction Popcnt64 = new Popcnt64();
+	public static readonly BaseInstruction Lzcnt32 = new Lzcnt32();
+	public static readonly BaseInstruction Lzcnt64 = new Lzcnt64();
+	public static readonly BaseInstruction Tzcnt32 = new Tzcnt32();
+	public static readonly BaseInstruction Tzcnt64 = new Tzcnt64();
+	public static readonly BaseInstruction RdSeed32 = new RdSeed32();
+	public static readonly BaseInstruction RdSeed64 = new RdSeed64();
+	public static readonly BaseInstruction Sarx32 = new Sarx32();
+	public static readonly BaseInstruction Sarx64 = new Sarx64();
+	public static readonly BaseInstruction Shlx32 = new Shlx32();
+	public static readonly BaseInstruction Shlx64 = new Shlx64();
+	public static readonly BaseInstruction Shrx32 = new Shrx32();
+	public static readonly BaseInstruction Shrx64 = new Shrx64();
 }

@@ -70,10 +70,10 @@ public static unsafe class Native
 	public static extern void Int(byte interrupt);
 
 	[DllImport("Mosa.Compiler.x64.Intrinsic::Blsr32")]
-	public static extern uint Blsr32(uint esp);
+	public static extern uint Blsr32(uint value);
 
 	[DllImport("Mosa.Compiler.x64.Intrinsic::Blsr64")]
-	public static extern uint Blsr64(uint esp);
+	public static extern ulong Blsr64(ulong value);
 
 	[DllImport("Mosa.Compiler.x64.Intrinsic::Sqrtsd")]
 	public static extern double Sqrtsd(double destination);
@@ -93,23 +93,53 @@ public static unsafe class Native
 	[DllImport("Mosa.Compiler.x64.Intrinsic::Roundss2Positive")]
 	public static extern float Roundss2Positive(float destination);
 
-	//[DllImport("Mosa.Compiler.x64.Intrinsic::Popcnt32")]
-	//public static extern uint Popcnt32(uint rsp);
+	[DllImport("Mosa.Compiler.x64.Intrinsic::Popcnt32")]
+	public static extern uint Popcnt32(uint value);
 
-	//[DllImport("Mosa.Compiler.x64.Intrinsic::Popcnt64")]
-	//public static extern uint Popcnt64(uint rsp);
+	[DllImport("Mosa.Compiler.x64.Intrinsic::Popcnt64")]
+	public static extern ulong Popcnt64(ulong value);
 
-	//[DllImport("Mosa.Compiler.x64.Intrinsic::Lzcnt32")]
-	//public static extern uint Lzcnt32(uint rsp);
+	[DllImport("Mosa.Compiler.x64.Intrinsic::Lzcnt32")]
+	public static extern uint Lzcnt32(uint value);
 
-	//[DllImport("Mosa.Compiler.x64.Intrinsic::Lzcnt64")]
-	//public static extern uint Lzcnt64(uint rsp);
+	[DllImport("Mosa.Compiler.x64.Intrinsic::Lzcnt64")]
+	public static extern ulong Lzcnt64(ulong value);
 
-	//[DllImport("Mosa.Compiler.x64.Intrinsic::Tzcnt32")]
-	//public static extern uint Tzcnt32(uint rsp);
+	[DllImport("Mosa.Compiler.x64.Intrinsic::Tzcnt32")]
+	public static extern uint Tzcnt32(uint value);
 
-	//[DllImport("Mosa.Compiler.x64.Intrinsic::Tzcnt64")]
-	//public static extern uint Tzcnt64(uint rsp);
+	[DllImport("Mosa.Compiler.x64.Intrinsic::Tzcnt64")]
+	public static extern ulong Tzcnt64(ulong value);
+
+	[DllImport("Mosa.Compiler.x64.Intrinsic::AndN32")]
+	public static extern uint AndN32(uint left, uint right);
+
+	[DllImport("Mosa.Compiler.x64.Intrinsic::AndN64")]
+	public static extern ulong AndN64(ulong left, ulong right);
+
+	[DllImport("Mosa.Compiler.x64.Intrinsic::Sarx32")]
+	public static extern uint Sarx32(uint value, uint count);
+
+	[DllImport("Mosa.Compiler.x64.Intrinsic::Sarx64")]
+	public static extern ulong Sarx64(ulong value, ulong count);
+
+	[DllImport("Mosa.Compiler.x64.Intrinsic::Shlx32")]
+	public static extern uint Shlx32(uint value, uint count);
+
+	[DllImport("Mosa.Compiler.x64.Intrinsic::Shlx64")]
+	public static extern ulong Shlx64(ulong value, ulong count);
+
+	[DllImport("Mosa.Compiler.x64.Intrinsic::Shrx32")]
+	public static extern uint Shrx32(uint value, uint count);
+
+	[DllImport("Mosa.Compiler.x64.Intrinsic::Shrx64")]
+	public static extern ulong Shrx64(ulong value, ulong count);
+
+	[DllImport("Mosa.Compiler.x64.Intrinsic::RdSeed32")]
+	public static extern bool RdSeed32(out uint value);
+
+	[DllImport("Mosa.Compiler.x64.Intrinsic::RdSeed64")]
+	public static extern bool RdSeed64(out ulong value);
 
 	#endregion Intrinsic Instructions
 
