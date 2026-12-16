@@ -110,7 +110,7 @@ Emulator Settings
 	Emulator.Serial.Port,"Serial port; 0 (the default) selects a random port from 49152 to 64999 when settings are resolved.
 	Emulator.Serial.Pipe,Serial pipe name
 	Emulator.Graphics,"Graphics device: std, cirrus, vbe, virtio, vmware"
-    Emulator.Acceleration,"Enables CPU hardware acceleration on the emulator, if available"
+	Emulator.Acceleration,"Enables CPU hardware acceleration on the emulator, if available"
 
 Explorer Settings
 -----------------

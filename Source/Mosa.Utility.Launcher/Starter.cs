@@ -337,12 +337,25 @@ public class Starter : BaseLauncher
 			return null;
 		}
 
-		switch (MosaSettings.EmulatorGraphics)
+		if (string.Equals(MosaSettings.Platform, "ARM32", StringComparison.OrdinalIgnoreCase))
 		{
-			case "virtio": sb.Append(" -device virtio-vga"); break;
-			case "vmware": sb.Append(" -vga vmware"); break;
-			case "cirrus": sb.Append(" -vga cirrus"); break;
-			case "std": sb.Append(" -vga std"); break;
+			var graphics = MosaSettings.Settings.GetValue(Name.Emulator_Graphics);
+			if (graphics is "virtio" or "vmware" or "cirrus" or "std")
+			{
+				OutputStatus($"ERROR: QEMU raspi2b does not support the requested VGA graphics device '{graphics}'.");
+				IsSuccessful = false;
+				return null;
+			}
+		}
+		else
+		{
+			switch (MosaSettings.EmulatorGraphics)
+			{
+				case "virtio": sb.Append(" -device virtio-vga"); break;
+				case "vmware": sb.Append(" -vga vmware"); break;
+				case "cirrus": sb.Append(" -vga cirrus"); break;
+				case "std": sb.Append(" -vga std"); break;
+			}
 		}
 
 		if (!MosaSettings.EmulatorDisplay || MosaSettings.LauncherTest)
