@@ -703,11 +703,12 @@ public class UnitTestEngine : IDisposable
 
 			CompletedUnitTestCount++;
 
-			if (MosaSettings.Diagnostic && Stopwatch.Elapsed.TotalSeconds >= 1)
+			if ((MosaSettings.Diagnostic || MosaSettings.Platform == "ARM32") && Stopwatch.Elapsed.TotalSeconds >= 1)
 			{
 				var elapsedSeconds = (int)Stopwatch.Elapsed.TotalSeconds;
+				var interval = MosaSettings.Diagnostic ? 1 : 10;
 
-				if (elapsedSeconds != LastProgressSecond)
+				if (elapsedSeconds >= interval && (LastProgressSecond < 0 || elapsedSeconds - LastProgressSecond >= interval))
 				{
 					LastProgressSecond = elapsedSeconds;
 

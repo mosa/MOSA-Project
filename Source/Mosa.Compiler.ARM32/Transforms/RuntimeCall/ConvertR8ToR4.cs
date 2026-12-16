@@ -7,7 +7,7 @@ namespace Mosa.Compiler.ARM32.Transforms.RuntimeCall;
 /// <summary>
 /// ConvertR8ToR4
 /// </summary>
-public sealed class ConvertR8ToR4 : BaseTransform
+public sealed class ConvertR8ToR4 : BaseARM32Transform
 {
 	public static readonly ConvertR8ToR4 Instance = new();
 
@@ -22,6 +22,7 @@ public sealed class ConvertR8ToR4 : BaseTransform
 
 	public override void Transform(Context context, Transform transform)
 	{
-		transform.ReplaceWithCall(context, "Mosa.Runtime.ARM32.Math.FloatingPoint", "DoubleToFloat");
+		var operand = MoveConstantToFloatRegister(transform, context, context.Operand1);
+		context.SetInstruction(ConvertFloatPrecision.Instance, context.Result, operand);
 	}
 }

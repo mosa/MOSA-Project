@@ -193,36 +193,10 @@ public static class Internal
 	[MethodImpl(MethodImplOptions.NoInlining)] // TODO: AggressiveInlining
 	public static void MemoryCopy(Pointer dest, Pointer src, uint count)
 	{
-		//MemoryCopy1(dest, src, count);
-		var mod = count % 4;
-
-		MemoryCopy1(dest, src, mod);
-		MemoryCopy4(dest + mod, src + mod, count - mod);
-	}
-
-	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static void MemoryCopy1(Pointer dest, Pointer src, uint count)
-	{
-		if (count == 0)
-			return;
-
 		for (var i = 0; i < count; i++)
 		{
 			var value = src.Load8(i);
 			dest.Store8(i, value);
-		}
-	}
-
-	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static void MemoryCopy4(Pointer dest, Pointer src, uint count)
-	{
-		if (count == 0)
-			return;
-
-		for (var i = 0; i < count; i += 4)
-		{
-			var value = src.Load32(i);
-			dest.Store32(i, value);
 		}
 	}
 

@@ -20,7 +20,7 @@ public sealed class CompareR4 : BaseIRTransform
 		MoveConstantRightForComparison(context);
 
 		var result = context.Result;
-		var condition = context.ConditionCode;
+		var condition = FloatingPointCondition(context.ConditionCode);
 		var operand1 = context.Operand1;
 		var operand2 = context.Operand2;
 

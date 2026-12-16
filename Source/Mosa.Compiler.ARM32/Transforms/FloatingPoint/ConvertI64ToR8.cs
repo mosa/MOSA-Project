@@ -23,17 +23,22 @@ public sealed class ConvertI64ToR8 : BaseTransform
 	public override void Transform(Context context, Transform transform)
 	{
 		var result = context.Result;
-		var operand1 = context.Operand1;
+		var operand = context.Operand1;
+		var low = transform.VirtualRegisters.Allocate32();
+		var high = transform.VirtualRegisters.Allocate32();
+		var lowR8 = transform.VirtualRegisters.AllocateR8();
+		var highR8 = transform.VirtualRegisters.AllocateR8();
+		var scale = transform.VirtualRegisters.AllocateR8();
+		var scaledHigh = transform.VirtualRegisters.AllocateR8();
+		var scaledHighTwice = transform.VirtualRegisters.AllocateR8();
 
-		transform.SplitOperand(operand1, out _, out _);
-
-		var v1 = transform.VirtualRegisters.Allocate32();
-		var v2 = transform.VirtualRegisters.AllocateR8();
-
-		var multiply = Operand.CreateConstant((double)uint.MaxValue);
-
-		context.SetInstruction(IR.GetHigh32, v1, operand1);
-		context.AppendInstruction(IR.ConvertI32ToR8, v2, v1);
-		context.AppendInstruction(IR.MulR8, result, v2, multiply);
+		context.SetInstruction(IR.GetLow32, low, operand);
+		context.AppendInstruction(IR.GetHigh32, high, operand);
+		context.AppendInstruction(IR.ConvertU32ToR8, lowR8, low);
+		context.AppendInstruction(IR.ConvertI32ToR8, highR8, high);
+		context.AppendInstruction(IR.ConvertU32ToR8, scale, Operand.CreateConstant32(65536));
+		context.AppendInstruction(IR.MulR8, scaledHigh, highR8, scale);
+		context.AppendInstruction(IR.MulR8, scaledHighTwice, scaledHigh, scale);
+		context.AppendInstruction(IR.AddR8, result, scaledHighTwice, lowR8);
 	}
 }

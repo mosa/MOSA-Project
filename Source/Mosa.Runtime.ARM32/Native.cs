@@ -20,5 +20,8 @@ public static class Native
 	[DllImport("Mosa.Compiler.ARM32.Intrinsic::Mrc")]
 	public static extern uint Mrc(uint op1, uint op2, uint op3, uint op4, uint op5);
 
+	[DllImport("Mosa.Compiler.ARM32.Intrinsic::FrameJump")]
+	public static extern void FrameJump(Pointer address, Pointer stack, Pointer frame, Pointer exceptionObject);
+
 	#endregion Intrinsic
 }

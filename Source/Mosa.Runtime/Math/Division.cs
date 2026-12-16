@@ -89,7 +89,7 @@ internal static class Division
 
 		DivUMod((uint)a, (uint)b, out uint quotient, out _);
 
-		return (int)(quotient ^ s_a - s_a);   // negate if s_a == -1
+		return (int)((quotient ^ s_a) - s_a);   // negate if s_a == -1
 	}
 
 	/* Divides signed 32-bit N by signed 32-bit D and returns the remainder. */

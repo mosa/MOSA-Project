@@ -22,14 +22,6 @@ public sealed class ConvertR8ToU64 : BaseTransform
 
 	public override void Transform(Context context, Transform transform)
 	{
-		var result = context.Result;
-		var operand1 = context.Operand1;
-
-		transform.SplitOperand(result, out _, out _);
-
-		var v1 = transform.VirtualRegisters.Allocate32();
-
-		context.SetInstruction(IR.ConvertR8ToI32, v1, operand1);
-		context.AppendInstruction(IR.To64, result, Operand.Constant32_0, v1);
+		transform.ReplaceWithCall(context, "Mosa.Runtime.ARM32.Math.FloatingPoint", "R8ToU64");
 	}
 }
