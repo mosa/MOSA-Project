@@ -1,0 +1,102 @@
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
+
+using System.Runtime.CompilerServices;
+using Mosa.Compiler.Framework;
+using Mosa.Compiler.Framework.Linker;
+using Mosa.Compiler.x64;
+using Xunit;
+
+namespace Mosa.Compiler.x64.xUnit;
+
+public class X64BitInstructionEncodingTests
+{
+	[Fact]
+	public void PopcntLzcntAndTzcntEncodeBothOperandWidths()
+	{
+		var registers = new PhysicalRegisters(false);
+		var source32 = registers.Allocate32(CPURegister.R9);
+		var result32 = registers.Allocate32(CPURegister.R10);
+		var source64 = registers.Allocate64(CPURegister.R9);
+		var result64 = registers.Allocate64(CPURegister.R10);
+
+		Assert.Equal(new byte[] { 0x45, 0xF3, 0x0F, 0xB8, 0xD1 }, Encode(X64.Popcnt32, result32, source32));
+		Assert.Equal(new byte[] { 0x4D, 0xF3, 0x0F, 0xB8, 0xD1 }, Encode(X64.Popcnt64, result64, source64));
+		Assert.Equal(new byte[] { 0x45, 0xF3, 0x0F, 0xBD, 0xD1 }, Encode(X64.Lzcnt32, result32, source32));
+		Assert.Equal(new byte[] { 0x4D, 0xF3, 0x0F, 0xBD, 0xD1 }, Encode(X64.Lzcnt64, result64, source64));
+		Assert.Equal(new byte[] { 0x45, 0xF3, 0x0F, 0xBC, 0xD1 }, Encode(X64.Tzcnt32, result32, source32));
+		Assert.Equal(new byte[] { 0x4D, 0xF3, 0x0F, 0xBC, 0xD1 }, Encode(X64.Tzcnt64, result64, source64));
+	}
+
+	[Fact]
+	public void AndNEncodesBothOperandWidths()
+	{
+		var registers = new PhysicalRegisters(false);
+		var first32 = registers.Allocate32(CPURegister.R11);
+		var second32 = registers.Allocate32(CPURegister.R9);
+		var result32 = registers.Allocate32(CPURegister.R10);
+		var first64 = registers.Allocate64(CPURegister.R11);
+		var second64 = registers.Allocate64(CPURegister.R9);
+		var result64 = registers.Allocate64(CPURegister.R10);
+
+		Assert.Equal(new byte[] { 0xC4, 0x42, 0x20, 0xF2, 0xD1 }, Encode(X64.AndN32, result32, first32, second32));
+		Assert.Equal(new byte[] { 0xC4, 0x42, 0xA0, 0xF2, 0xD1 }, Encode(X64.AndN64, result64, first64, second64));
+	}
+
+	[Fact]
+	public void Bmi2ShiftsEncodeWidthAndMandatoryPrefix()
+	{
+		var registers = new PhysicalRegisters(false);
+		var value32 = registers.Allocate32(CPURegister.R9);
+		var count32 = registers.Allocate32(CPURegister.R11);
+		var result32 = registers.Allocate32(CPURegister.R10);
+		var value64 = registers.Allocate64(CPURegister.R9);
+		var count64 = registers.Allocate64(CPURegister.R11);
+		var result64 = registers.Allocate64(CPURegister.R10);
+
+		Assert.Equal(new byte[] { 0xC4, 0x42, 0x22, 0xF7, 0xD1 }, Encode(X64.Sarx32, result32, value32, count32));
+		Assert.Equal(new byte[] { 0xC4, 0x42, 0xA2, 0xF7, 0xD1 }, Encode(X64.Sarx64, result64, value64, count64));
+		Assert.Equal(new byte[] { 0xC4, 0x42, 0x21, 0xF7, 0xD1 }, Encode(X64.Shlx32, result32, value32, count32));
+		Assert.Equal(new byte[] { 0xC4, 0x42, 0xA1, 0xF7, 0xD1 }, Encode(X64.Shlx64, result64, value64, count64));
+		Assert.Equal(new byte[] { 0xC4, 0x42, 0x23, 0xF7, 0xD1 }, Encode(X64.Shrx32, result32, value32, count32));
+		Assert.Equal(new byte[] { 0xC4, 0x42, 0xA3, 0xF7, 0xD1 }, Encode(X64.Shrx64, result64, value64, count64));
+	}
+
+	[Fact]
+	public void RdSeedEncodesRegisterDestinationsAtBothWidths()
+	{
+		var registers = new PhysicalRegisters(false);
+		var result32 = registers.Allocate32(CPURegister.R10);
+		var result64 = registers.Allocate64(CPURegister.R10);
+		var node = new BasicBlocks().CreateBlock().AfterFirst;
+
+		node.SetInstruction(X64.RdSeed32, result32);
+		Assert.Equal(new byte[] { 0x41, 0xF3, 0x0F, 0xC7, 0xFA }, Encode(node));
+
+		node.SetInstruction(X64.RdSeed64, result64);
+		Assert.Equal(new byte[] { 0x49, 0xF3, 0x0F, 0xC7, 0xFA }, Encode(node));
+	}
+
+	private static byte[] Encode(BaseInstruction instruction, Operand result, Operand operand1)
+	{
+		var node = new BasicBlocks().CreateBlock().AfterFirst;
+		node.SetInstruction(instruction, result, operand1);
+		return Encode(node);
+	}
+
+	private static byte[] Encode(BaseInstruction instruction, Operand result, Operand operand1, Operand operand2)
+	{
+		var node = new BasicBlocks().CreateBlock().AfterFirst;
+		node.SetInstruction(instruction, result, operand1, operand2);
+		return Encode(node);
+	}
+
+	private static byte[] Encode(Node node)
+	{
+		using var stream = new MemoryStream();
+		var encoder = new OpcodeEncoder(8);
+		var linker = (MosaLinker)RuntimeHelpers.GetUninitializedObject(typeof(MosaLinker));
+		_ = new CodeEmitter("test", linker, stream, encoder);
+		node.Instruction.Emit(node, encoder);
+		return stream.ToArray();
+	}
+}

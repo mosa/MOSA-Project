@@ -1,0 +1,53 @@
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
+
+using System.Runtime.CompilerServices;
+using Mosa.Compiler.Framework;
+using Mosa.Compiler.Framework.Linker;
+using Mosa.Compiler.x86;
+using Xunit;
+
+namespace Mosa.Compiler.x86.xUnit;
+
+public class X86Bmi2EncodingTests
+{
+	[Fact]
+	public void ShiftInstructionsEncodeTheirMandatoryPrefixes()
+	{
+		var registers = new PhysicalRegisters(true);
+		var destination = registers.Allocate32(CPURegister.EAX);
+		var value = registers.Allocate32(CPURegister.EBX);
+		var count = registers.Allocate32(CPURegister.ECX);
+
+		Assert.Equal(new byte[] { 0xC4, 0xE2, 0x72, 0xF7, 0xC3 }, Encode(X86.Sarx32, destination, value, count));
+		Assert.Equal(new byte[] { 0xC4, 0xE2, 0x71, 0xF7, 0xC3 }, Encode(X86.Shlx32, destination, value, count));
+		Assert.Equal(new byte[] { 0xC4, 0xE2, 0x73, 0xF7, 0xC3 }, Encode(X86.Shrx32, destination, value, count));
+	}
+
+	[Fact]
+	public void RdSeed32EncodesTheRegisterDestination()
+	{
+		var registers = new PhysicalRegisters(true);
+		var destination = registers.Allocate32(CPURegister.EAX);
+		var node = new BasicBlocks().CreateBlock().AfterFirst;
+		node.SetInstruction(X86.RdSeed32, destination);
+
+		Assert.Equal(new byte[] { 0xF3, 0x0F, 0xC7, 0xF8 }, Encode(node));
+	}
+
+	private static byte[] Encode(BaseInstruction instruction, Operand result, Operand operand1, Operand operand2)
+	{
+		var node = new BasicBlocks().CreateBlock().AfterFirst;
+		node.SetInstruction(instruction, result, operand1, operand2);
+		return Encode(node);
+	}
+
+	private static byte[] Encode(Node node)
+	{
+		using var stream = new MemoryStream();
+		var encoder = new OpcodeEncoder(8);
+		var linker = (MosaLinker)RuntimeHelpers.GetUninitializedObject(typeof(MosaLinker));
+		_ = new CodeEmitter("test", linker, stream, encoder);
+		node.Instruction.Emit(node, encoder);
+		return stream.ToArray();
+	}
+}
