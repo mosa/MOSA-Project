@@ -35,6 +35,48 @@ public class BmiOptimizationTests
 	}
 
 	[Theory]
+	[InlineData(false, false)]
+	[InlineData(false, true)]
+	[InlineData(true, false)]
+	[InlineData(true, true)]
+	public void BitExtractBuildsControlForBothWidths(bool wide, bool constant)
+	{
+		var registers = new VirtualRegisters(false);
+		var value = wide ? registers.Allocate64() : registers.Allocate32();
+		var shifted = wide ? registers.Allocate64() : registers.Allocate32();
+		var count = constant ? Operand.CreateConstant32(69) : registers.Allocate32();
+		var context = new Context(new BasicBlocks().CreateBlock().AfterFirst);
+		context.SetInstruction(wide ? X64.Shrx64 : X64.Shrx32, shifted, value, count);
+		context.AppendInstruction(wide ? X64.And64 : X64.And32, wide ? registers.Allocate64() : registers.Allocate32(), shifted, wide ? Operand.CreateConstant64(255) : Operand.CreateConstant32(255));
+		var and = new Context(context.Node);
+		context.AppendInstruction(X64.Ret);
+		var transform = new Transform();
+		typeof(Transform).GetProperty(nameof(Transform.Window)).SetValue(transform, 20);
+		typeof(Transform).GetProperty(nameof(Transform.VirtualRegisters)).SetValue(transform, registers);
+		BaseTransform rule = wide ? And64Shr64ToBextr64.Instance : And32Shr32ToBextr32.Instance;
+
+		Assert.True(rule.Match(and, transform));
+		rule.Transform(and, transform);
+		Assert.Same(wide ? X64.Bextr64 : X64.Bextr32, and.Instruction);
+		Assert.Same(value, and.Operand1);
+		var control = and.Operand2.Definitions[0];
+		if (constant)
+		{
+			Assert.Same(X64.Mov32, control.Instruction);
+			Assert.Equal(0x805u, control.Operand1.ConstantUnsigned32);
+		}
+		else
+		{
+			Assert.Same(X64.Or32, control.Instruction);
+			Assert.Equal(0x800u, control.Operand2.ConstantUnsigned32);
+			var start = control.Operand1.Definitions[0];
+			Assert.Same(X64.And32, start.Instruction);
+			Assert.Same(count, start.Operand1);
+			Assert.Equal(wide ? 63u : 31u, start.Operand2.ConstantUnsigned32);
+		}
+	}
+
+	[Theory]
 	[InlineData(0xFFul, 69u, 0x805u, true)]
 	[InlineData(ulong.MaxValue, 64u, 0x4000u, true)]
 	[InlineData(0ul, 3u, 0u, false)]

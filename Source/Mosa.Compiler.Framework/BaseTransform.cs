@@ -1,5 +1,6 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System.Numerics;
 using Mosa.Compiler.Common;
 using Mosa.Compiler.Common.Exceptions;
 
@@ -102,6 +103,34 @@ public abstract class BaseTransform : IComparable<BaseTransform>
 		}
 
 		return false;
+	}
+
+	protected static bool TryMatchBitFieldExtraction(Context context, BaseInstruction shiftInstruction, BaseInstruction alternateShiftInstruction, bool is32Bit, out Operand value, out Operand count, out int length)
+	{
+		value = null;
+		count = null;
+		length = 0;
+
+		var shifted = context.Operand1;
+		var maskOperand = context.Operand2;
+		if (shifted.IsResolvedConstant)
+			(shifted, maskOperand) = (maskOperand, shifted);
+
+		if (!maskOperand.IsResolvedConstant || !maskOperand.IsInteger || !shifted.IsVirtualRegister || !shifted.IsDefinedOnce)
+			return false;
+
+		var mask = is32Bit ? maskOperand.ConstantUnsigned32 : maskOperand.ConstantUnsigned64;
+		if (mask == 0 || (mask & unchecked(mask + 1)) != 0)
+			return false;
+
+		var shift = shifted.Definitions[0];
+		if (shift.Instruction != shiftInstruction && shift.Instruction != alternateShiftInstruction)
+			return false;
+
+		value = shift.Operand1;
+		count = shift.Operand2;
+		length = BitOperations.PopCount(mask);
+		return true;
 	}
 
 	protected static bool IsConstant(Operand operand)

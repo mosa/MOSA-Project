@@ -14,6 +14,8 @@ public static class ManualTransforms
 		Rewrite.Add32ToInc32.Instance,  // TODO: x64
 		Rewrite.Add32ToLea32.Instance,
 		Rewrite.Add64ToLea64.Instance,
+		Rewrite.And32Shr32ToBextr32.Instance,
+		Rewrite.And64Shr64ToBextr64.Instance,
 		Rewrite.Cmp32ToZero.Instance,   // TODO: x64
 		Rewrite.Cmp32ToTest32.Instance, // TODO: x64
 		Rewrite.Lea32ToInc32.Instance,
