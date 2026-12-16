@@ -199,7 +199,7 @@ public class UnitTestEngine : IDisposable
 				if (Aborted)
 					return;
 
-				var count = Math.Min(MosaSettings.Platform == "ARM32" ? 1 : Constant.MaxSendBatch, Queue.Count);
+				var count = Math.Min(Constant.MaxSendBatch, Queue.Count);
 				count = Math.Min(count, Constant.MaxSentQueue - Active.Count);
 
 				if (MosaSettings.Platform == "ARM32" && Active.Count != 0)
@@ -214,9 +214,13 @@ public class UnitTestEngine : IDisposable
 
 				if (count == 1 && SendOneCount > 0)
 					SendOneCount--;
+
+				if (MosaSettings.Platform == "ARM32" && !Aborted)
+					Monitor.Wait(Queue, 100);
 			}
 
-			Thread.Sleep(MosaSettings.Platform == "ARM32" ? 1 : 100);
+			if (MosaSettings.Platform != "ARM32")
+				Thread.Sleep(100);
 		}
 	}
 
@@ -295,6 +299,9 @@ public class UnitTestEngine : IDisposable
 				Queue.Enqueue(unitTest);
 				TotalUnitTestCount++;
 			}
+
+			if (MosaSettings.Platform == "ARM32")
+				Monitor.Pulse(Queue);
 		}
 	}
 
@@ -694,6 +701,10 @@ public class UnitTestEngine : IDisposable
 			if (source != DebugServerEngine.Stream)
 				return;
 
+			// Fail-fast cancels the rest of the batch, whose responses can still arrive.
+			if (MosaSettings.UnitTestFailFast && Errors != 0)
+				return;
+
 			WatchDog.Restart();
 
 			var unittest = Active[id];
@@ -745,6 +756,9 @@ public class UnitTestEngine : IDisposable
 
 				CheckAbort();
 			}
+
+			if (MosaSettings.Platform == "ARM32")
+				Monitor.Pulse(Queue);
 		}
 	}
 

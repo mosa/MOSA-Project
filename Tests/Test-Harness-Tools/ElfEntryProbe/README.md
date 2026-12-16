@@ -4,7 +4,7 @@ Build `Mosa.Tool.Launcher.Console`, `Mosa.BareMetal.TestWorld.x86`, and
 `Mosa.BareMetal.TestWorld.x64`, then run:
 
 ```powershell
-.\Tests\ElfEntryProbe\Run.ps1
+.\Tests\Test-Harness-Tools\ElfEntryProbe\Run.ps1
 ```
 
 The probe compiles x86 ELF32, legacy x64 ELF32, and higher-half x64 ELF64

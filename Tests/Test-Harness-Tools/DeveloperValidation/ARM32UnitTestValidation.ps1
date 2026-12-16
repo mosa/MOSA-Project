@@ -47,6 +47,8 @@ Invoke-Check 'optimized wide integer and void calls' @('-filter', 'Arm32WideCall
 Invoke-Check 'floating-point calls' @('-filter', 'Arm32FloatingCallTests') $true 'Passed:     12'
 Invoke-Check 'optimized floating-point calls' @('-filter', 'Arm32FloatingCallTests') $true 'Passed:     12' 1
 Invoke-Check 'optimized indirect calls' @('-filter', 'Arm32IndirectCallTests') $true 'Passed:     2' 1
+Invoke-Check 'multiple full batches' @('-filter', 'Int64Tests') $true 'All unit tests passed successfully!' 9
 Invoke-Check 'guest mismatch' @('-filter', 'Arm32RunnerTests.FourArguments', '-ir-stage', $stage, 'Mosa.Tests.DirectIRValidation.ReplaceAddWithSubtract', '-fail-fast') $false 'FAILED: Arm32RunnerTests::FourArguments'
+Invoke-Check 'batched fail-fast mismatch' @('-filter', 'Int32Tests.AddI4I4', '-ir-stage', $stage, 'Mosa.Tests.DirectIRValidation.ReplaceAddWithSubtract', '-fail-fast') $false 'Failures:   1'
 Invoke-Check 'no matches' @('-filter', 'NoSuchArm32UnitTest') $false 'No unit tests matched'
 Write-Host 'ARM32 unit-test validation passed.'

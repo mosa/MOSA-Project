@@ -13,8 +13,8 @@ On Windows, build the solution with a .NET 10 SDK or newer, then run:
 
 ```powershell
 dotnet build Source\Mosa.sln
-.\Tests\X64UefiBoot\Run.ps1
-.\Tests\X64UefiBoot\Run.ps1 -Optimization 1
+.\Tests\Test-Harness-Tools\X64UefiBoot\Run.ps1
+.\Tests\Test-Harness-Tools\X64UefiBoot\Run.ps1 -Optimization 1
 ```
 
 The test uses the repository's QEMU and EDK2 firmware, builds a fresh GPT

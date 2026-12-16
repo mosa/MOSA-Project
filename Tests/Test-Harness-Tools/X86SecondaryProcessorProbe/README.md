@@ -3,8 +3,8 @@
 From the repository root, run:
 
 ```powershell
-.\Tests\X86SecondaryProcessorProbe\Run.ps1
-.\Tests\X86SecondaryProcessorProbe\RunMulti.ps1
+.\Tests\Test-Harness-Tools\X86SecondaryProcessorProbe\Run.ps1
+.\Tests\Test-Harness-Tools\X86SecondaryProcessorProbe\RunMulti.ps1
 ```
 
 These disposable BIOS floppy probes boot QEMU TCG and send INIT and SIPI using PIT channel 2 to provide nominal 10 ms and 200 microsecond delays. `Run.ps1` exercises a small prototype and the preassembled kernel trampoline on APIC ID 1, with a disposable handoff and page tables. It checks acknowledgement after paging and APIC ID validation, and rejection of invalid handoff version, page-directory address, stack bounds, and APIC ID. One-CPU runs must not acknowledge.

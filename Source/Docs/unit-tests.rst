@@ -19,7 +19,7 @@ The ARM32 host runner boots a separate guest on QEMU's Raspberry Pi 2 model. Bui
 
     dotnet bin/Mosa.Utility.UnitTests.dll -arm32 -filter CallOrderTests.CallOrderI4I4_2 -o1 -check
 
-Methods must be static and return void or a scalar numeric, boolean or character value, with at most five scalar parameters. Unsupported signatures fail before image compilation. The guest receives and executes one request at a time; the host computes expectations and reports mismatches as on x86. The synchronized serial handshake discards startup console output. Timeouts and crash recovery apply, but runtime and exception support remain experimental.
+Methods must be static and return void or a scalar numeric, boolean or character value, with at most five scalar parameters. Unsupported signatures fail before image compilation. The guest buffers batches of up to 1,000 requests before executing them, avoiding a serial round trip per test and UART overrun during execution. The host waits for the final response before sending another batch and wakes the dispatcher on responses instead of polling a sleep timer. The host computes expectations and reports mismatches as on x86. The synchronized serial handshake discards startup console output. After a guest failure, outstanding tests are requeued and retried individually to identify the crashing test. Runtime and exception support remain experimental.
 
 If the runner cannot connect to QEMU, add ``-diag`` to the script arguments to show the QEMU command and serial endpoint. The runner also reports QEMU's standard error, an early emulator exit, or the last connection error when available.
 

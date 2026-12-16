@@ -6,7 +6,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$root = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
 $qemu = Join-Path $root 'Tools\qemu\qemu-system-x86_64.exe'
 $firmware = Join-Path $root 'Tools\qemu\share\edk2-x86_64-code.fd'
 $launcher = Join-Path $root 'bin\Mosa.Tool.Launcher.Console.dll'

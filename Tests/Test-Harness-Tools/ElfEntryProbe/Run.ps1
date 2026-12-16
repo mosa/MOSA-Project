@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 
-$repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
 $launcher = Join-Path $repositoryRoot 'bin\Mosa.Tool.Launcher.Console.dll'
 $outputDirectory = Join-Path ([IO.Path]::GetTempPath()) ("MOSA-ElfEntryProbe-" + [Guid]::NewGuid().ToString('N'))
 

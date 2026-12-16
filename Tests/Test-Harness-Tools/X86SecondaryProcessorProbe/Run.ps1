@@ -3,7 +3,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+$root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
 $nasm = Join-Path $root 'Tools\nasm\nasm.exe'
 $qemu = Join-Path $root 'Tools\qemu\qemu-system-i386.exe'
 if (!(Test-Path -LiteralPath $nasm) -or !(Test-Path -LiteralPath $qemu)) {

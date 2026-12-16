@@ -16,7 +16,13 @@ public static class UnitTestEngine
 		[FieldOffset(0)] public ulong Wide;
 	}
 
-	private static readonly byte[] payload = new byte[255];
+	// Must match the host UnitTestEngine's maximum send batch.
+	private const int BatchCapacity = 1000;
+	private const int PayloadSize = 52;
+	private static readonly byte[] payload = new byte[BatchCapacity * PayloadSize];
+	private static readonly uint[] batchIds = new uint[BatchCapacity];
+	private static readonly int[] batchLengths = new int[BatchCapacity];
+	private static int payloadOffset;
 
 	[DllImport("Mosa.Compiler.ARM32.Intrinsic::UnitTestCall")]
 	private static extern uint Call32(uint address, uint a, uint b, uint c, uint d, uint e, uint f, uint g, uint h, uint i, uint j);
@@ -45,11 +51,30 @@ public static class UnitTestEngine
 
 		while (true)
 		{
+			payloadOffset = 0;
 			ReceiveFrame(false);
-			if (id != 0 || length != 4 || Read32(0) != 1)
+			if (id != 0 || length != 4)
 				Halt();
-			ReceiveFrame(false);
-			Execute();
+			var count = Read32(0);
+			if (count == 0 || count > BatchCapacity)
+				Halt();
+
+			for (var index = 0; index < count; index++)
+			{
+				payloadOffset = index * PayloadSize;
+				ReceiveFrame(false);
+				Validate();
+				batchIds[index] = id;
+				batchLengths[index] = length;
+			}
+
+			for (var index = 0; index < count; index++)
+			{
+				payloadOffset = index * PayloadSize;
+				id = batchIds[index];
+				length = batchLengths[index];
+				Execute();
+			}
 		}
 	}
 
@@ -74,9 +99,13 @@ public static class UnitTestEngine
 			if (used < 4)
 				id |= (uint)value << (used * 8);
 			else if (used == 4)
+			{
 				length = value;
+				if (length > PayloadSize)
+					Halt();
+			}
 			else
-				payload[used - 5] = value;
+				payload[payloadOffset + used - 5] = value;
 			used++;
 			if (used == length + 5)
 				return;
@@ -129,7 +158,11 @@ public static class UnitTestEngine
 		while (true) { }
 	}
 
-	private static uint Read32(int offset) => (uint)(payload[offset] | payload[offset + 1] << 8 | payload[offset + 2] << 16 | payload[offset + 3] << 24);
+	private static uint Read32(int offset)
+	{
+		offset += payloadOffset;
+		return (uint)(payload[offset] | payload[offset + 1] << 8 | payload[offset + 2] << 16 | payload[offset + 3] << 24);
+	}
 
 	// Reuse the synchronized polling-guest handshake used by the x64 runner.
 	private static void SendReady()
