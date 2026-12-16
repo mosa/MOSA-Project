@@ -1,3 +1,3 @@
 cd /d "%~dp0..\bin"
-Mosa.Utility.UnitTests.exe -x64 -oMax -diag -stats -output-asm -output-counters -output-map -output-hash %*
+Mosa.Utility.UnitTests.exe -x64 -oMax -check -fuzzy -diag -stats -output-asm -output-counters -output-map -output-hash %*
 pause
