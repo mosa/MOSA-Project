@@ -22,7 +22,7 @@
     <link rel="index" title="Index" href="genindex.html" />
     <link rel="search" title="Search" href="search.html" />
     <link rel="next" title="Create core library" href="create-core-library.html" />
-    <link rel="prev" title="Debugger" href="tool-debugger.html" /> 
+    <link rel="prev" title="Development" href="development.html" /> 
 </head>
 
 <body class="wy-body-for-nav"> 
@@ -63,17 +63,14 @@
 <li class="toctree-l1"><a class="reference internal" href="tool-explorer.html">Explorer</a></li>
 <li class="toctree-l1"><a class="reference internal" href="tool-debugger.html">Debugger</a></li>
 </ul>
+<p class="caption" role="heading"><span class="caption-text">Development</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="development.html">Development</a></li>
+</ul>
 <p class="caption" role="heading"><span class="caption-text">Utilities</span></p>
 <ul class="current">
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Unit tests</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="#experimental-arm32-host-driven-tests">Experimental ARM32 host-driven tests</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#developer-guidance">Developer guidance</a><ul>
-<li class="toctree-l3"><a class="reference internal" href="#compiler-xunit-tests">Compiler xUnit tests</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#quick-validation">Quick validation</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#direct-ir-execution">Direct IR execution</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#selective-instruction-generation">Selective instruction generation</a></li>
-</ul>
-</li>
 <li class="toctree-l2"><a class="reference internal" href="#bisector">Bisector</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#supervisor">Supervisor</a></li>
 </ul>
@@ -136,18 +133,19 @@
   <section id="unit-tests">
 <h1>Unit tests<a class="headerlink" href="#unit-tests" title="Link to this heading"></a></h1>
 <p>The MOSA project has an extensive set of unit tests to help validate that the MOSA compiler is emitting correct binary code.</p>
-<p>The x86 bare-metal runner is the supported test target. The x64 runner is experimental: selected tests pass, but the complete suite still encounters guest crashes, and optimized x64 startup currently fails. Its all-threads script uses <code class="docutils literal notranslate"><span class="pre">-o0</span></code> and does not include fuzzy tests.</p>
-<p>On Windows, execute <code class="docutils literal notranslate"><span class="pre">Tests\RunUnitTests-x86.bat</span></code> or <code class="docutils literal notranslate"><span class="pre">Tests\RunUnitTests-AllThreads-x86.bat</span></code> for x86. <code class="docutils literal notranslate"><span class="pre">Tests\RunUnitTests-AllThreads-x64.bat</span></code> runs the experimental non-fuzzy x64 suite. The scripts use paths relative to the <code class="docutils literal notranslate"><span class="pre">Tests</span></code> directory.</p>
-<p>Both runners use the same host batch queue and crash recovery: outstanding tests are requeued after a guest failure and retried individually to identify a crashing test. The x86 guest receives requests through its interrupt-driven queue. The experimental x64 guest has no interrupt-driven receiver; it first receives a bounded batch in full, then executes it. The host buffers further x64 batches until the last response from the current batch, avoiding UART overrun while tests run. Diagnostic rates include compilation and startup; compare count and timestamp differences to measure execution throughput.</p>
-<p>For ARM32, build <code class="docutils literal notranslate"><span class="pre">Mosa.Tool.Launcher.Console</span></code> and <code class="docutils literal notranslate"><span class="pre">Mosa.BareMetal.TestWorld.ARM32</span></code>, then run <code class="docutils literal notranslate"><span class="pre">Tests\RunUnitTests-ARM32.bat</span></code> on Windows or <code class="docutils literal notranslate"><span class="pre">bash</span> <span class="pre">Tests/RunUnitTests-ARM32.sh</span></code> on Linux. These scripts require QEMU and execute four fixed call-order checks in ARM32 TestWorld at optimization level 0. They are smoke tests, not the host-driven unit-test suite or fuzzy tests, and return a nonzero exit code if the guest does not report success.</p>
+<p>The x86 bare-metal runner is the supported test target. The x64 runner is experimental; its full non-fuzzy suite is also run in CI across optimization levels 0 through 9. Its standard script uses <code class="docutils literal notranslate"><span class="pre">-oMax</span></code> and does not include fuzzy tests.</p>
+<p>Run <code class="docutils literal notranslate"><span class="pre">Tests\RunUnitTests-x86.bat</span></code> on Windows or <code class="docutils literal notranslate"><span class="pre">Tests/RunUnitTests-x86.sh</span></code> on Linux for x86. The standard runner uses all available threads. The experimental non-fuzzy x64 suite is available through <code class="docutils literal notranslate"><span class="pre">Tests\RunUnitTests-x64.bat</span></code> on Windows and <code class="docutils literal notranslate"><span class="pre">Tests/RunUnitTests-x64.sh</span></code> on Linux; it runs at <code class="docutils literal notranslate"><span class="pre">-oMax</span></code>. These scripts resolve paths relative to their own location and accept additional runner arguments.</p>
+<p>The x86 and x64 runners use the same host batch queue and crash recovery: outstanding tests are requeued after a guest failure and retried individually to identify a crashing test. The x86 guest receives requests through its interrupt-driven queue. The experimental x64 guest has no interrupt-driven receiver; it first receives a bounded batch in full, then executes it. The host buffers further x64 batches until the last response from the current batch, avoiding UART overrun while tests run. Diagnostic rates include compilation and startup; compare count and timestamp differences to measure execution throughput.</p>
 <section id="experimental-arm32-host-driven-tests">
 <h2>Experimental ARM32 host-driven tests<a class="headerlink" href="#experimental-arm32-host-driven-tests" title="Link to this heading"></a></h2>
-<p>The ARM32 host runner boots a separate guest on QEMU’s Raspberry Pi 2 model. Build <code class="docutils literal notranslate"><span class="pre">Mosa.UnitTests.BareMetal.ARM32</span></code>, <code class="docutils literal notranslate"><span class="pre">Mosa.Utility.UnitTests</span></code>, and <code class="docutils literal notranslate"><span class="pre">Mosa.Plug.Korlib.ARM32</span></code> first. Run <code class="docutils literal notranslate"><span class="pre">Tests\RunSelectedUnitTests-ARM32.bat</span></code> or <code class="docutils literal notranslate"><span class="pre">bash</span> <span class="pre">Tests/RunSelectedUnitTests-ARM32.sh</span></code>; with no arguments these select <code class="docutils literal notranslate"><span class="pre">Arm32RunnerTests</span></code>. To select a different method, pass runner options, for example:</p>
+<p>The ARM32 host runner boots a separate guest on QEMU’s Raspberry Pi 2 model. Build <code class="docutils literal notranslate"><span class="pre">Mosa.UnitTests.BareMetal.ARM32</span></code>, <code class="docutils literal notranslate"><span class="pre">Mosa.Utility.UnitTests</span></code>, and <code class="docutils literal notranslate"><span class="pre">Mosa.Plug.Korlib.ARM32</span></code> first. Run <code class="docutils literal notranslate"><span class="pre">Tests\RunUnitTests-ARM32.bat</span></code> or <code class="docutils literal notranslate"><span class="pre">bash</span> <span class="pre">Tests/RunUnitTests-ARM32.sh</span></code> to run the non-fuzzy suite at <code class="docutils literal notranslate"><span class="pre">-oMax</span></code>. The unfiltered suite has been run successfully at <code class="docutils literal notranslate"><span class="pre">-oMax</span></code>, with tests that throw during host expected-result discovery reported as skipped. ARM32 execution remains experimental. The <code class="docutils literal notranslate"><span class="pre">RunSelectedUnitTests-ARM32</span></code> scripts default to <code class="docutils literal notranslate"><span class="pre">Arm32RunnerTests</span></code>. To select a different method, pass runner options, for example:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>dotnet bin/Mosa.Utility.UnitTests.dll -arm32 -filter CallOrderTests.CallOrderI4I4_2 -o1 -check
 </pre></div>
 </div>
-<p>A nonempty filter is required. The selected methods must be static and return a boolean, character, or integer of at most 32 bits, with at most four parameters of those same types. Unsupported signatures fail before image compilation; 64-bit and floating-point parameters or returns, void returns, and full-suite execution are not supported. The guest receives and executes one request at a time; the host computes expectations and reports mismatches as on x86. The synchronized serial handshake discards startup console output. Timeouts and crash recovery apply, but runtime and exception support remain experimental. Selected tests have been validated at <code class="docutils literal notranslate"><span class="pre">-o0</span></code> and <code class="docutils literal notranslate"><span class="pre">-o1</span></code>; higher optimization levels are not validated. The separate TestWorld smoke scripts above remain available.</p>
-<p>Run <code class="docutils literal notranslate"><span class="pre">Tests/Test-Harness-Tools/DeveloperValidation/ARM32UnitTestValidation.ps1</span></code> in PowerShell to check zero-to-four-argument calls, a deliberately wrong guest result, unsupported signatures and unmatched filters. It also checks full ARM32 TestWorld image compilation at <code class="docutils literal notranslate"><span class="pre">-o8</span></code> without booting that image. It requires QEMU; <code class="docutils literal notranslate"><span class="pre">-OutputRoot</span></code> changes the dedicated runtime-output directory.</p>
+<p>Methods must be static and return void or a scalar numeric, boolean or character value, with at most five scalar parameters. Unsupported signatures fail before image compilation. The guest buffers batches of up to 1,000 requests before executing them, avoiding a serial round trip per test and UART overrun during execution. The host waits for the final response before sending another batch and wakes the dispatcher on responses instead of polling a sleep timer. The host computes expectations and reports mismatches as on x86. The synchronized serial handshake discards startup console output. After a guest failure, outstanding tests are requeued and retried individually to identify the crashing test. Runtime and exception support remain experimental.</p>
+<p>If the runner cannot connect to QEMU, add <code class="docutils literal notranslate"><span class="pre">-diag</span></code> to the script arguments to show the QEMU command and serial endpoint. The runner also reports QEMU’s standard error, an early emulator exit, or the last connection error when available.</p>
+<p>For the separate TestWorld smoke checks, build <code class="docutils literal notranslate"><span class="pre">Mosa.Tool.Launcher.Console</span></code> and <code class="docutils literal notranslate"><span class="pre">Mosa.BareMetal.TestWorld.ARM32</span></code>, then run <code class="docutils literal notranslate"><span class="pre">Tests\RunTestWorldSmoke-ARM32.bat</span></code> or <code class="docutils literal notranslate"><span class="pre">bash</span> <span class="pre">Tests/RunTestWorldSmoke-ARM32.sh</span></code>. These execute four fixed call-order checks at <code class="docutils literal notranslate"><span class="pre">-o0</span></code>, not the host-driven unit-test suite. TestWorld at <code class="docutils literal notranslate"><span class="pre">-oMax</span></code> currently fails to report completion.</p>
+<p>Run <code class="docutils literal notranslate"><span class="pre">Tests/Test-Harness-Tools/DeveloperValidation/ARM32UnitTestValidation.ps1</span></code> in PowerShell to check integer and floating-point calls, void results, a deliberately wrong guest result and unmatched filters. It also checks full ARM32 TestWorld image compilation at <code class="docutils literal notranslate"><span class="pre">-o8</span></code> without booting that image. It requires QEMU; <code class="docutils literal notranslate"><span class="pre">-OutputRoot</span></code> changes the dedicated runtime-output directory.</p>
 <p>On Linux, execute the following to run the x86 unit tests:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>dotnet<span class="w"> </span>bin/Mosa.Utility.UnitTests.dll<span class="w"> </span>-oMax<span class="w"> </span>-check
 </pre></div>
@@ -164,60 +162,6 @@ Unit Test Results:
 All unit tests passed successfully!
 </pre></div>
 </div>
-</section>
-<section id="developer-guidance">
-<h2>Developer guidance<a class="headerlink" href="#developer-guidance" title="Link to this heading"></a></h2>
-<section id="compiler-xunit-tests">
-<h3>Compiler xUnit tests<a class="headerlink" href="#compiler-xunit-tests" title="Link to this heading"></a></h3>
-<p>Platform-specific compiler tests live in <code class="docutils literal notranslate"><span class="pre">Mosa.Compiler.x86.xUnit</span></code>,
-<code class="docutils literal notranslate"><span class="pre">Mosa.Compiler.x64.xUnit</span></code>, <code class="docutils literal notranslate"><span class="pre">Mosa.Compiler.ARM32.xUnit</span></code>, and
-<code class="docutils literal notranslate"><span class="pre">Mosa.Compiler.ARM64.xUnit</span></code>. Platform-independent compiler and linker tests
-remain in <code class="docutils literal notranslate"><span class="pre">Mosa.Compiler.Framework.xUnit</span></code>. The ARM64 extended multiply tests
-are skipped until the corresponding backend instructions are available.</p>
-</section>
-<section id="quick-validation">
-<h3>Quick validation<a class="headerlink" href="#quick-validation" title="Link to this heading"></a></h3>
-<p>The bare-metal runner computes expected results on the host. x86 is supported; x64 and selected ARM32 tests are experimental. The cross-architecture checks below compile methods but do not execute them. A filter selects tests to execute, but the runner still compiles a complete bootable test image. An unmatched filter fails rather than reporting a successful empty run.</p>
-<p>Building <code class="docutils literal notranslate"><span class="pre">Mosa.Utility.UnitTests</span></code> also builds <code class="docutils literal notranslate"><span class="pre">Mosa.UnitTests</span></code> so host discovery and the bare-metal test assembly stay in sync. If the runner reports that a discovered method is missing from the compiled test assemblies, rebuild these projects together rather than mixing binaries from different builds. The platform-specific bare-metal runner and plug assemblies must also be built before execution; the script below builds all required projects.</p>
-<p>From the repository root, with the .NET SDK, PowerShell and QEMU installed, run:</p>
-<div class="highlight-powershell notranslate"><div class="highlight"><pre><span></span><span class="p">./</span><span class="n">Tests</span><span class="p">/</span><span class="nb">Test-Harness</span><span class="n">-Tools</span><span class="p">/</span><span class="n">DeveloperValidation</span><span class="p">/</span><span class="n">QuickValidation</span><span class="p">.</span><span class="n">ps1</span>
-</pre></div>
-</div>
-<p>By default this builds the required projects, checks <code class="docutils literal notranslate"><span class="pre">CallOrderI4I4_2</span></code> on x86 at optimization level 0, and executes its x86 tests in QEMU. Override <code class="docutils literal notranslate"><span class="pre">-CompileFilter</span></code>, <code class="docutils literal notranslate"><span class="pre">-TestFilter</span></code> and <code class="docutils literal notranslate"><span class="pre">-Optimization</span></code> for another test. Method compilation uses MOSA names (<code class="docutils literal notranslate"><span class="pre">Type::Method</span></code>); unit-test discovery uses reflection names (<code class="docutils literal notranslate"><span class="pre">Type.Method</span></code>). Use <code class="docutils literal notranslate"><span class="pre">-CompileOnly</span></code> to omit QEMU execution. Output and errors are printed to the console and the script exits nonzero on failure.</p>
-<p>Optionally include other architectures in the compile-only checks; execution remains x86:</p>
-<div class="highlight-powershell notranslate"><div class="highlight"><pre><span></span><span class="p">./</span><span class="n">Tests</span><span class="p">/</span><span class="nb">Test-Harness</span><span class="n">-Tools</span><span class="p">/</span><span class="n">DeveloperValidation</span><span class="p">/</span><span class="n">QuickValidation</span><span class="p">.</span><span class="n">ps1</span> <span class="n">-Platforms</span> <span class="n">x86</span><span class="p">,</span><span class="n">x64</span><span class="p">,</span><span class="n">ARM32</span>
-</pre></div>
-</div>
-<p>To isolate both .NET build artifacts and MOSA output from the shared <code class="docutils literal notranslate"><span class="pre">bin</span></code> and temporary folders:</p>
-<div class="highlight-powershell notranslate"><div class="highlight"><pre><span></span><span class="p">./</span><span class="n">Tests</span><span class="p">/</span><span class="nb">Test-Harness</span><span class="n">-Tools</span><span class="p">/</span><span class="n">DeveloperValidation</span><span class="p">/</span><span class="n">QuickValidation</span><span class="p">.</span><span class="n">ps1</span> <span class="n">-OutputRoot</span> <span class="p">/</span><span class="n">absolute</span><span class="p">/</span><span class="n">path</span><span class="p">/</span><span class="n">to</span><span class="p">/</span><span class="n">validation</span>
-</pre></div>
-</div>
-<p>The output root must be dedicated to the run; concurrent runs should use distinct roots. Builds can also specify absolute <code class="docutils literal notranslate"><span class="pre">MosaOutputPath</span></code> and <code class="docutils literal notranslate"><span class="pre">MosaIntermediateRoot</span></code> MSBuild properties directly. The latter is a root under which each project gets its own intermediate directory.</p>
-<p>For a compile-only check without the script, build <code class="docutils literal notranslate"><span class="pre">Mosa.Tool.Compiler</span></code> and a bootable entry assembly, then run:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>dotnet<span class="w"> </span>bin/Mosa.Tool.Compiler.dll<span class="w"> </span>bin/Mosa.BareMetal.TestWorld.ARM32.dll<span class="w"> </span>-arm32<span class="w"> </span>-o0<span class="w"> </span>-check<span class="w"> </span>-compile-filter<span class="w"> </span><span class="s1">'CallOrderTests::CallOrderI4I4_2'</span>
-</pre></div>
-</div>
-<p><code class="docutils literal notranslate"><span class="pre">-compile-filter</span></code> is a case-sensitive substring of the MOSA method’s full name, including its type. Matching compilable methods are compiled individually; no image is linked or executed, dependencies are not compiled as a test, and no output binary is produced. No matches or a compilation error return a nonzero exit code. This check is not a substitute for whole-image compilation or execution. The entry assembly must have a valid startup method and its runtime and plug assemblies must be available.</p>
-</section>
-<section id="direct-ir-execution">
-<h3>Direct IR execution<a class="headerlink" href="#direct-ir-execution" title="Link to this heading"></a></h3>
-<p>The runner can inject a test-defined IR rewriting stage after CIL decoding, before optimization and platform lowering. Build a separate assembly referencing <code class="docutils literal notranslate"><span class="pre">Mosa.Utility.UnitTests</span></code> and implement a public, parameterless subclass of <code class="docutils literal notranslate"><span class="pre">DirectIRTestStage</span></code>. Override <code class="docutils literal notranslate"><span class="pre">Rewrite</span></code> to modify <code class="docutils literal notranslate"><span class="pre">BasicBlocks</span></code> and return the number of replacements. Select exactly one unit-test method and provide the assembly and fully qualified stage name:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>dotnet<span class="w"> </span>bin/Mosa.Utility.UnitTests.dll<span class="w"> </span>-filter<span class="w"> </span><span class="s1">'MyTests.MyMethod'</span><span class="w"> </span>-ir-stage<span class="w"> </span>path/to/Stages.dll<span class="w"> </span>MyNamespace.MyStage<span class="w"> </span>-o0<span class="w"> </span>-check
-</pre></div>
-</div>
-<p>The stage runs only for that selected method and must report at least one replacement. The runner fails if the method is not compiled or the stage reports no replacements. The test author must ensure the replacement has the intended types and semantics and that host expected results are appropriate; this interface does not verify equivalence. Generated code is executed by the bare-metal runner; ARM32 execution is subject to the selected-test restrictions above.</p>
-<p><code class="docutils literal notranslate"><span class="pre">QuickValidation.ps1</span></code> also accepts <code class="docutils literal notranslate"><span class="pre">-IRStageAssembly</span></code> and <code class="docutils literal notranslate"><span class="pre">-IRStageType</span></code> together to inject a stage during its execution step; its compile-only checks do not use the stage.</p>
-<p>To check the extension point itself, run <code class="docutils literal notranslate"><span class="pre">./Tests/Test-Harness-Tools/DeveloperValidation/DirectIRValidation.ps1</span></code> from the repository root. This builds a sample stage and checks successful execution, observable behavioral failures, and invalid stage and selection errors in x86 QEMU. Pass <code class="docutils literal notranslate"><span class="pre">-Optimization</span></code> to choose the optimization level.</p>
-</section>
-<section id="selective-instruction-generation">
-<h3>Selective instruction generation<a class="headerlink" href="#selective-instruction-generation" title="Link to this heading"></a></h3>
-<p>Run the generator from <code class="docutils literal notranslate"><span class="pre">Source</span></code> with <code class="docutils literal notranslate"><span class="pre">--architecture</span> <span class="pre">IR</span></code>, <code class="docutils literal notranslate"><span class="pre">x86</span></code>, <code class="docutils literal notranslate"><span class="pre">x64</span></code>, <code class="docutils literal notranslate"><span class="pre">ARM32</span></code> or <code class="docutils literal notranslate"><span class="pre">ARM64</span></code> to update only that target’s generated files. For example:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>Source
-dotnet<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>Mosa.Utility.SourceCodeGenerator<span class="w"> </span>--<span class="w"> </span>--architecture<span class="w"> </span>ARM32
-</pre></div>
-</div>
-<p>Without the option it generates all targets, as before. Invalid arguments return a nonzero exit code.</p>
-</section>
 </section>
 <section id="bisector">
 <h2>Bisector<a class="headerlink" href="#bisector" title="Link to this heading"></a></h2>
@@ -274,7 +218,7 @@ dotnet<span class="w"> </span>bin/Mosa.Utility.UnitTestBisector.exe<span class="
            </div>
           </div>
           <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
-        <a href="tool-debugger.html" class="btn btn-neutral float-left" title="Debugger" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="development.html" class="btn btn-neutral float-left" title="Development" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
         <a href="create-core-library.html" class="btn btn-neutral float-right" title="Create core library" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
     </div>
 

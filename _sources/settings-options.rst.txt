@@ -33,6 +33,8 @@ Application Location Settings
 	AppLocation.VirtualBox, Location of the VirtualBox application
 	AppLocation.UnitTestBisector, Location of the unit test bisector application used by the bisector supervisor
 
+On Linux, x64 UEFI firmware discovery also recognizes the non-secure ``OVMF_CODE_4M.fd`` and ``OVMF_CODE.fd`` files installed by the ``ovmf`` package. Set ``AppLocation.QemuEDK2X64`` explicitly if the firmware is installed elsewhere.
+
 Compiler Settings
 -----------------
 
@@ -108,7 +110,7 @@ Emulator Settings
 	Emulator.Serial.Port,"Serial port; 0 (the default) selects a random port from 49152 to 64999 when settings are resolved.
 	Emulator.Serial.Pipe,Serial pipe name
 	Emulator.Graphics,"Graphics device: std, cirrus, vbe, virtio, vmware"
-    Emulator.Acceleration,"Enables CPU hardware acceleration on the emulator, if available"
+	Emulator.Acceleration,"Enables CPU hardware acceleration on the emulator, if available"
 
 Explorer Settings
 -----------------

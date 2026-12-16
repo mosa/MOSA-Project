@@ -1,0 +1,238 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="./">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Development &mdash; MOSA Project  documentation</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="_static/graphviz.css?v=4ae1632d" />
+      <link rel="stylesheet" type="text/css" href="_static/css/sphinx_prompt_css.css?v=b8d0e3b8" />
+
+  
+      <script src="_static/jquery.js?v=5d32c60e"></script>
+      <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Unit tests" href="unit-tests.html" />
+    <link rel="prev" title="Debugger" href="tool-debugger.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="index.html" class="icon icon-home">
+            MOSA Project
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Introduction</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="introduction.html">Introduction</a></li>
+<li class="toctree-l1"><a class="reference internal" href="faq.html">Frequently Asked Questions (FAQs)</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="getting-started.html">Getting started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="usb-flash-drive-installation.html">Installing onto a USB flash drive</a></li>
+<li class="toctree-l1"><a class="reference internal" href="demos.html">Demos</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="tool-compiler.html">Compiler</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tool-launcher.html">Launcher</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tool-launcher-console.html">Console launcher</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tool-explorer.html">Explorer</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tool-debugger.html">Debugger</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Development</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Development</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#demo-testing">Demo testing</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#unit-testing">Unit Testing</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#compiler-xunit-tests">Compiler xUnit tests</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#quick-validation">Quick validation</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#direct-ir-execution">Direct IR execution</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#selective-instruction-generation">Selective instruction generation</a></li>
+</ul>
+</li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Utilities</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="unit-tests.html">Unit tests</a></li>
+<li class="toctree-l1"><a class="reference internal" href="create-core-library.html">Create core library</a></li>
+<li class="toctree-l1"><a class="reference internal" href="source-code-generator.html">Source code generator</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Settings</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="optimization-options.html">Optimization options</a></li>
+<li class="toctree-l1"><a class="reference internal" href="settings-options.html">Settings options</a></li>
+<li class="toctree-l1"><a class="reference internal" href="command-line-arguments.html">Command Line Arguments</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Internals</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="project-structure.html">Project structure</a></li>
+<li class="toctree-l1"><a class="reference internal" href="a-dive-into-baremetal.html">A dive into the BareMetal kernel</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Compiler</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="compiler-design.html">Compiler design</a></li>
+<li class="toctree-l1"><a class="reference internal" href="compiler-optimizations.html">Compiler optimizations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="compiler-transformations.html">Compiler transformations</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Runtime</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="runtime-tables.html">MOSA runtime tables</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Contribute</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="get-involved.html">Get involved</a></li>
+<li class="toctree-l1"><a class="reference internal" href="authors.html">Authors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="license.html">License</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">MOSA Project</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Development</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="_sources/development.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="development">
+<h1>Development<a class="headerlink" href="#development" title="Link to this heading"></a></h1>
+<section id="demo-testing">
+<h2>Demo testing<a class="headerlink" href="#demo-testing" title="Link to this heading"></a></h2>
+<p>The experimental CoolWorld consoles can be smoke-tested using Python and QEMU with already-built console-mode images:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>python Tests/Test-Harness-Tools/DeveloperValidation/ARM32CoolWorldSmoke.py &lt;qemu-system-arm&gt; &lt;image.bin&gt; &lt;output-directory&gt;
+python Tests/Test-Harness-Tools/DeveloperValidation/X64CoolWorldSmoke.py &lt;qemu-system-x86_64&gt; &lt;edk2-x86_64-code.fd&gt; &lt;image&gt; &lt;output-directory&gt;
+</pre></div>
+</div>
+<p>Build the ARM32 image with <code class="docutils literal notranslate"><span class="pre">-arm32</span> <span class="pre">-bin</span> <span class="pre">-autolaunch-off</span> <span class="pre">-bootoptions</span> <span class="pre">serialdebug,coolworldui=consolemode</span></code>. Build the x64 image with <code class="docutils literal notranslate"><span class="pre">-bootoptions</span> <span class="pre">coolworldui=consolemode</span></code>. For compiler validation, build and test each image at both <code class="docutils literal notranslate"><span class="pre">-o0</span></code> and <code class="docutils literal notranslate"><span class="pre">-oMax</span></code>. These smoke tests verify boot and console output; the x64 test also exercises keyboard commands and framebuffer updates. ARM32 keyboard input is not supported.</p>
+<p>The ARM32 test also checks memory initialization and that the clear-screen sequence moves the cursor home. Console cursor APIs use zero-based coordinates, while ANSI positions are one-based; omitted or zero ANSI position parameters select the first row or column.</p>
+<p>Host-side x64 compiler regressions can be run with <code class="docutils literal notranslate"><span class="pre">dotnet</span> <span class="pre">test</span> <span class="pre">Source/Mosa.Compiler.x64.xUnit/Mosa.Compiler.x64.xUnit.csproj</span></code>.</p>
+</section>
+<section id="unit-testing">
+<h2>Unit Testing<a class="headerlink" href="#unit-testing" title="Link to this heading"></a></h2>
+<section id="compiler-xunit-tests">
+<h3>Compiler xUnit tests<a class="headerlink" href="#compiler-xunit-tests" title="Link to this heading"></a></h3>
+<p>Platform-specific compiler tests live in <code class="docutils literal notranslate"><span class="pre">Mosa.Compiler.x86.xUnit</span></code>,
+<code class="docutils literal notranslate"><span class="pre">Mosa.Compiler.x64.xUnit</span></code>, <code class="docutils literal notranslate"><span class="pre">Mosa.Compiler.ARM32.xUnit</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">Mosa.Compiler.ARM64.xUnit</span></code>. Platform-independent compiler and linker tests
+remain in <code class="docutils literal notranslate"><span class="pre">Mosa.Compiler.Framework.xUnit</span></code>. The ARM64 extended multiply tests
+are skipped until the corresponding backend instructions are available.</p>
+</section>
+<section id="quick-validation">
+<h3>Quick validation<a class="headerlink" href="#quick-validation" title="Link to this heading"></a></h3>
+<p>The bare-metal runner computes expected results on the host. x86 is supported; x64 and selected ARM32 tests are experimental. The cross-architecture checks below compile methods but do not execute them. A filter selects tests to execute, but the runner still compiles a complete bootable test image. An unmatched filter fails rather than reporting a successful empty run.</p>
+<p>Building <code class="docutils literal notranslate"><span class="pre">Mosa.Utility.UnitTests</span></code> also builds <code class="docutils literal notranslate"><span class="pre">Mosa.UnitTests</span></code> so host discovery and the bare-metal test assembly stay in sync. If the runner reports that a discovered method is missing from the compiled test assemblies, rebuild these projects together rather than mixing binaries from different builds. The platform-specific bare-metal runner and plug assemblies must also be built before execution; the script below builds all required projects.</p>
+<p>From the repository root, with the .NET SDK, PowerShell and QEMU installed, run:</p>
+<div class="highlight-powershell notranslate"><div class="highlight"><pre><span></span><span class="p">./</span><span class="n">Tests</span><span class="p">/</span><span class="nb">Test-Harness</span><span class="n">-Tools</span><span class="p">/</span><span class="n">DeveloperValidation</span><span class="p">/</span><span class="n">QuickValidation</span><span class="p">.</span><span class="n">ps1</span>
+</pre></div>
+</div>
+<p>By default this builds the required projects, checks <code class="docutils literal notranslate"><span class="pre">CallOrderI4I4_2</span></code> on x86 at optimization level 0, and executes its x86 tests in QEMU. Override <code class="docutils literal notranslate"><span class="pre">-CompileFilter</span></code>, <code class="docutils literal notranslate"><span class="pre">-TestFilter</span></code> and <code class="docutils literal notranslate"><span class="pre">-Optimization</span></code> for another test. Method compilation uses MOSA names (<code class="docutils literal notranslate"><span class="pre">Type::Method</span></code>); unit-test discovery uses reflection names (<code class="docutils literal notranslate"><span class="pre">Type.Method</span></code>). Use <code class="docutils literal notranslate"><span class="pre">-CompileOnly</span></code> to omit QEMU execution. Output and errors are printed to the console and the script exits nonzero on failure.</p>
+<p>Optionally include other architectures in the compile-only checks; execution remains x86:</p>
+<div class="highlight-powershell notranslate"><div class="highlight"><pre><span></span><span class="p">./</span><span class="n">Tests</span><span class="p">/</span><span class="nb">Test-Harness</span><span class="n">-Tools</span><span class="p">/</span><span class="n">DeveloperValidation</span><span class="p">/</span><span class="n">QuickValidation</span><span class="p">.</span><span class="n">ps1</span> <span class="n">-Platforms</span> <span class="n">x86</span><span class="p">,</span><span class="n">x64</span><span class="p">,</span><span class="n">ARM32</span>
+</pre></div>
+</div>
+<p>To isolate both .NET build artifacts and MOSA output from the shared <code class="docutils literal notranslate"><span class="pre">bin</span></code> and temporary folders:</p>
+<div class="highlight-powershell notranslate"><div class="highlight"><pre><span></span><span class="p">./</span><span class="n">Tests</span><span class="p">/</span><span class="nb">Test-Harness</span><span class="n">-Tools</span><span class="p">/</span><span class="n">DeveloperValidation</span><span class="p">/</span><span class="n">QuickValidation</span><span class="p">.</span><span class="n">ps1</span> <span class="n">-OutputRoot</span> <span class="p">/</span><span class="n">absolute</span><span class="p">/</span><span class="n">path</span><span class="p">/</span><span class="n">to</span><span class="p">/</span><span class="n">validation</span>
+</pre></div>
+</div>
+<p>The output root must be dedicated to the run; concurrent runs should use distinct roots. Builds can also specify absolute <code class="docutils literal notranslate"><span class="pre">MosaOutputPath</span></code> and <code class="docutils literal notranslate"><span class="pre">MosaIntermediateRoot</span></code> MSBuild properties directly. The latter is a root under which each project gets its own intermediate directory.</p>
+<p>For a compile-only check without the script, build <code class="docutils literal notranslate"><span class="pre">Mosa.Tool.Compiler</span></code> and a bootable entry assembly, then run:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>dotnet<span class="w"> </span>bin/Mosa.Tool.Compiler.dll<span class="w"> </span>bin/Mosa.BareMetal.TestWorld.ARM32.dll<span class="w"> </span>-arm32<span class="w"> </span>-o0<span class="w"> </span>-check<span class="w"> </span>-compile-filter<span class="w"> </span><span class="s1">'CallOrderTests::CallOrderI4I4_2'</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">-compile-filter</span></code> is a case-sensitive substring of the MOSA method’s full name, including its type. Matching compilable methods are compiled individually; no image is linked or executed, dependencies are not compiled as a test, and no output binary is produced. No matches or a compilation error return a nonzero exit code. This check is not a substitute for whole-image compilation or execution. The entry assembly must have a valid startup method and its runtime and plug assemblies must be available.</p>
+</section>
+<section id="direct-ir-execution">
+<h3>Direct IR execution<a class="headerlink" href="#direct-ir-execution" title="Link to this heading"></a></h3>
+<p>The runner can inject a test-defined IR rewriting stage after CIL decoding, before optimization and platform lowering. Build a separate assembly referencing <code class="docutils literal notranslate"><span class="pre">Mosa.Utility.UnitTests</span></code> and implement a public, parameterless subclass of <code class="docutils literal notranslate"><span class="pre">DirectIRTestStage</span></code>. Override <code class="docutils literal notranslate"><span class="pre">Rewrite</span></code> to modify <code class="docutils literal notranslate"><span class="pre">BasicBlocks</span></code> and return the number of replacements. Select exactly one unit-test method and provide the assembly and fully qualified stage name:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>dotnet<span class="w"> </span>bin/Mosa.Utility.UnitTests.dll<span class="w"> </span>-filter<span class="w"> </span><span class="s1">'MyTests.MyMethod'</span><span class="w"> </span>-ir-stage<span class="w"> </span>path/to/Stages.dll<span class="w"> </span>MyNamespace.MyStage<span class="w"> </span>-o0<span class="w"> </span>-check
+</pre></div>
+</div>
+<p>The stage runs only for that selected method and must report at least one replacement. The runner fails if the method is not compiled or the stage reports no replacements. The test author must ensure the replacement has the intended types and semantics and that host expected results are appropriate; this interface does not verify equivalence. Generated code is executed by the bare-metal runner; ARM32 execution is subject to the selected-test restrictions above.</p>
+<p><code class="docutils literal notranslate"><span class="pre">QuickValidation.ps1</span></code> also accepts <code class="docutils literal notranslate"><span class="pre">-IRStageAssembly</span></code> and <code class="docutils literal notranslate"><span class="pre">-IRStageType</span></code> together to inject a stage during its execution step; its compile-only checks do not use the stage.</p>
+<p>To check the extension point itself, run <code class="docutils literal notranslate"><span class="pre">./Tests/Test-Harness-Tools/DeveloperValidation/DirectIRValidation.ps1</span></code> from the repository root. This builds a sample stage and checks successful execution, observable behavioral failures, and invalid stage and selection errors in x86 QEMU. Pass <code class="docutils literal notranslate"><span class="pre">-Optimization</span></code> to choose the optimization level.</p>
+</section>
+</section>
+<section id="selective-instruction-generation">
+<h2>Selective instruction generation<a class="headerlink" href="#selective-instruction-generation" title="Link to this heading"></a></h2>
+<p>Run the generator from <code class="docutils literal notranslate"><span class="pre">Source</span></code> with <code class="docutils literal notranslate"><span class="pre">--architecture</span> <span class="pre">IR</span></code>, <code class="docutils literal notranslate"><span class="pre">x86</span></code>, <code class="docutils literal notranslate"><span class="pre">x64</span></code>, <code class="docutils literal notranslate"><span class="pre">ARM32</span></code> or <code class="docutils literal notranslate"><span class="pre">ARM64</span></code> to update only that target’s generated files. For example:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>Source
+dotnet<span class="w"> </span>run<span class="w"> </span>--project<span class="w"> </span>Mosa.Utility.SourceCodeGenerator<span class="w"> </span>--<span class="w"> </span>--architecture<span class="w"> </span>ARM32
+</pre></div>
+</div>
+<p>Without the option it generates all targets, as before. Invalid arguments return a nonzero exit code.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="tool-debugger.html" class="btn btn-neutral float-left" title="Debugger" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="unit-tests.html" class="btn btn-neutral float-right" title="Unit tests" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2008-2026, Mosa Project &amp; contributors.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

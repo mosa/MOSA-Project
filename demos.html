@@ -54,6 +54,7 @@
 <li class="toctree-l1"><a class="reference internal" href="getting-started.html">Getting started</a></li>
 <li class="toctree-l1"><a class="reference internal" href="usb-flash-drive-installation.html">Installing onto a USB flash drive</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Demos</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#running-a-demo">Running a demo</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#coolworld">CoolWorld</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#testworld">TestWorld</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#starter">Starter</a></li>
@@ -67,6 +68,10 @@
 <li class="toctree-l1"><a class="reference internal" href="tool-launcher-console.html">Console launcher</a></li>
 <li class="toctree-l1"><a class="reference internal" href="tool-explorer.html">Explorer</a></li>
 <li class="toctree-l1"><a class="reference internal" href="tool-debugger.html">Debugger</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Development</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="development.html">Development</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Utilities</span></p>
 <ul>
@@ -128,35 +133,21 @@
              
   <section id="demos">
 <h1>Demos<a class="headerlink" href="#demos" title="Link to this heading"></a></h1>
-<p>MOSA includes three demos applications to demonstrate various capabilities of the MOSA project.</p>
-<div class="admonition tip">
-<p class="admonition-title">Tip</p>
-<p>You can start any demo by launching its respective script in the Demos folder.</p>
-</div>
-<section id="coolworld">
-<h2>CoolWorld<a class="headerlink" href="#coolworld" title="Link to this heading"></a></h2>
-<p>It’s MOSA’s flagship demo. It can boot into either console mode (containing a shell with a few basic commands) or
-graphical mode (which makes use of the GPU and some other features offered by MOSA). You can boot into console mode by
-inserting the <code class="docutils literal notranslate"><span class="pre">-bootoptions</span> <span class="pre">coolworldui=consolemode</span></code> command line option when starting the MOSA launcher.</p>
-<p>The experimental ARM32 console-mode scripts are <code class="docutils literal notranslate"><span class="pre">Demos/Run-BareMetal.Console.CoolWorld.ARM32</span></code> and <code class="docutils literal notranslate"><span class="pre">Demos/Console/Run-BareMetal.Console.CoolWorld.ARM32</span></code>, with <code class="docutils literal notranslate"><span class="pre">.bat</span></code> and <code class="docutils literal notranslate"><span class="pre">.sh</span></code> variants. Both use the console launcher to show serial output. Build <code class="docutils literal notranslate"><span class="pre">Mosa.Tool.Launcher.Console</span></code> and <code class="docutils literal notranslate"><span class="pre">Mosa.BareMetal.CoolWorld.ARM32</span></code> first and install QEMU. The scripts use optimization level 0; the serial monitor stops after one hour without output. Optional launcher arguments can override the defaults, for example <code class="docutils literal notranslate"><span class="pre">-timeout</span> <span class="pre">120</span></code>. ARM32 currently lacks the keyboard and display support needed for an interactive shell, so reaching the shell prompt does not imply it can accept input.</p>
-<p>The x64 UEFI/Limine console is an early, single-threaded CoolWorld console rather than the full x86 kernel.
-With <code class="docutils literal notranslate"><span class="pre">coolworldui=consolemode</span></code> it uses a 32-bit RGB Limine framebuffer and a polled PS/2 keyboard (US layout,
-firmware-initialized controller with translated set-1 scan codes). Its commands are <code class="docutils literal notranslate"><span class="pre">help</span></code>, <code class="docutils literal notranslate"><span class="pre">clear</span></code>, <code class="docutils literal notranslate"><span class="pre">echo</span> <span class="pre">TEXT</span></code>,
-and <code class="docutils literal notranslate"><span class="pre">quit</span></code>. Input supports backspace but not history or cursor movement, and is limited to 128 characters or one
-screen row, whichever is shorter. Console output is mirrored to COM1, but input is keyboard-only. <code class="docutils literal notranslate"><span class="pre">quit</span></code> halts
-rather than powering off the machine. The path uses the 64 MiB initial heap without full kernel garbage collection,
-and does not start the scheduler or device services. Disks, networking, the x86 shell
-applications and graphical mode are not yet available. Without the console-mode option, x64 displays an
-unsupported-mode message instead of starting the console. The x64 unit-test boot path remains separate.</p>
-<p>The full x86 modes show the number of firmware-enabled processors and the number currently online in MOSA. Firmware
-counts are unavailable where discovery is not supported. In x86 console mode, use <code class="docutils literal notranslate"><span class="pre">ShowCPU</span></code> to display the counts
-again. A discovered processor is not necessarily online; multicore scheduling is not yet enabled.</p>
-<p>The x64 console can be smoke-tested against an already-built console-mode image with Python and QEMU:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">python</span> <span class="n">Tests</span>\<span class="n">Test</span><span class="o">-</span><span class="n">Harness</span><span class="o">-</span><span class="n">Tools</span>\<span class="n">DeveloperValidation</span>\<span class="n">X64CoolWorldSmoke</span><span class="o">.</span><span class="n">py</span> <span class="o">&lt;</span><span class="n">qemu</span><span class="o">-</span><span class="n">system</span><span class="o">-</span><span class="n">x86_64</span><span class="o">&gt;</span> <span class="o">&lt;</span><span class="n">edk2</span><span class="o">-</span><span class="n">x86_64</span><span class="o">-</span><span class="n">code</span><span class="o">.</span><span class="n">fd</span><span class="o">&gt;</span> <span class="o">&lt;</span><span class="n">image</span><span class="o">&gt;</span> <span class="o">&lt;</span><span class="n">output</span><span class="o">-</span><span class="n">directory</span><span class="o">&gt;</span>
+<p>MOSA includes three demo applications: CoolWorld, TestWorld, and Starter.</p>
+<section id="running-a-demo">
+<h2>Running a demo<a class="headerlink" href="#running-a-demo" title="Link to this heading"></a></h2>
+<p>Build MOSA first and install QEMU. Then choose a script in the <code class="docutils literal notranslate"><span class="pre">Demos</span></code> folder: use a <code class="docutils literal notranslate"><span class="pre">.bat</span></code> file on Windows or a <code class="docutils literal notranslate"><span class="pre">.sh</span></code> file on Linux. See <a class="reference internal" href="getting-started.html"><span class="doc">Getting started</span></a> for build instructions.</p>
+<p>For example, to start the x86 CoolWorld console from the repository root:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>Windows: Demos\Run-BareMetal.Console.CoolWorld.x86.bat
+Linux:   bash Demos/Run-BareMetal.Console.CoolWorld.x86.sh
 </pre></div>
 </div>
-<p>The test sends PS/2 key events through QMP and checks command responses and framebuffer changes. The screenshots
-below show the full x86 demo, not the limited x64 console.</p>
+</section>
+<section id="coolworld">
+<h2>CoolWorld<a class="headerlink" href="#coolworld" title="Link to this heading"></a></h2>
+<p>CoolWorld is MOSA’s flagship demo. The x86 version offers a console with a shell or a graphical desktop. Choose a <code class="docutils literal notranslate"><span class="pre">Console.CoolWorld.x86</span></code> or <code class="docutils literal notranslate"><span class="pre">Graphical.CoolWorld.x86</span></code> script to try either mode.</p>
+<p>Experimental console demos are also available for x64 and ARM32. The x64 console supports a few commands: <code class="docutils literal notranslate"><span class="pre">help</span></code>, <code class="docutils literal notranslate"><span class="pre">clear</span></code>, <code class="docutils literal notranslate"><span class="pre">echo</span></code>, and <code class="docutils literal notranslate"><span class="pre">quit</span></code>. ARM32 displays console output but does not yet support keyboard input.</p>
+<p>The screenshots below show the x86 demo.</p>
 <p>Console mode:</p>
 <img alt="_images/mosa-demo-coolworld-console.png" src="_images/mosa-demo-coolworld-console.png" />
 <p>Graphical mode:</p>
@@ -164,14 +155,12 @@ below show the full x86 demo, not the limited x64 console.</p>
 </section>
 <section id="testworld">
 <h2>TestWorld<a class="headerlink" href="#testworld" title="Link to this heading"></a></h2>
-<p>It’s primarily used for testing and debugging, and thus doesn’t serve any practical purpose other than finding bugs in
-the MOSA compiler for example.</p>
+<p>TestWorld demonstrates MOSA features and is mainly used for testing and debugging.</p>
 <img alt="_images/mosa-demo-testworld.png" src="_images/mosa-demo-testworld.png" />
 </section>
 <section id="starter">
 <h2>Starter<a class="headerlink" href="#starter" title="Link to this heading"></a></h2>
-<p>It’s used as a simple demo template project (just like the templates on NuGet), except it’s directly bundled within the
-MOSA solution.</p>
+<p>Starter is a small example project that you can use as a starting point for your own MOSA application.</p>
 <img alt="_images/mosa-demo-starter.png" src="_images/mosa-demo-starter.png" />
 </section>
 </section>
