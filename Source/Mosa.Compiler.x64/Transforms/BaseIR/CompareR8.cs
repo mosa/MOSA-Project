@@ -33,20 +33,24 @@ public sealed class CompareR8 : BaseIRTransform
 
 		if (condition == ConditionCode.Equal)
 		{
+			var v2 = transform.VirtualRegisters.Allocate32();
 			context.SetInstruction(instruction, null, operand1, operand2);
-			context.AppendInstruction(X64.Setcc, ConditionCode.NoParity, result);
-			context.AppendInstruction(X64.Mov32, v1, Operand.Constant32_0);
-			context.AppendInstruction(X64.CMov32, ConditionCode.NotEqual, result, result, v1);
-			context.AppendInstruction(X64.Movzx8To32, result, result);
+			context.AppendInstruction(X64.Setcc, ConditionCode.Equal, v1);
+			context.AppendInstruction(X64.Setcc, ConditionCode.NoParity, v2);
+			context.AppendInstruction(X64.Movzx8To32, v1, v1);
+			context.AppendInstruction(X64.Movzx8To32, v2, v2);
+			context.AppendInstruction(X64.And32, result, v1, v2);
 			return;
 		}
 		else if (condition == ConditionCode.NotEqual)
 		{
+			var v2 = transform.VirtualRegisters.Allocate32();
 			context.SetInstruction(instruction, null, operand1, operand2);
-			context.AppendInstruction(X64.Setcc, ConditionCode.Parity, result);
-			context.AppendInstruction(X64.Mov32, v1, Operand.CreateConstant32(1));
-			context.AppendInstruction(X64.CMov32, ConditionCode.NotEqual, result, result, v1);
-			context.AppendInstruction(X64.Movzx8To32, result, result);
+			context.AppendInstruction(X64.Setcc, ConditionCode.NotEqual, v1);
+			context.AppendInstruction(X64.Setcc, ConditionCode.Parity, v2);
+			context.AppendInstruction(X64.Movzx8To32, v1, v1);
+			context.AppendInstruction(X64.Movzx8To32, v2, v2);
+			context.AppendInstruction(X64.Or32, result, v1, v2);
 			return;
 		}
 		else if (condition is ConditionCode.Greater or ConditionCode.UnsignedGreater)
@@ -65,7 +69,7 @@ public sealed class CompareR8 : BaseIRTransform
 		}
 		else if (condition is ConditionCode.GreaterOrEqual or ConditionCode.UnsignedGreaterOrEqual)
 		{
-			context.SetInstruction(instruction, null, operand2, operand1);
+			context.SetInstruction(instruction, null, operand1, operand2);
 			context.AppendInstruction(X64.Setcc, ConditionCode.NoCarry, v1);
 			context.AppendInstruction(X64.Movzx8To32, result, v1);
 			return;
