@@ -40,7 +40,7 @@ jobs:
         run: dotnet restore Source/Mosa.sln
       - name: Build
         run: dotnet build Source/Mosa.sln /p:Version=${{ env.BUILD_VERSION }}
-      - name: Unit Test
+      - name: Unit Tests
         run: dotnet test Source/Mosa.sln
       - name: Cleanup
         run: cmd.exe /C "rmdir /s /q bin\reko bin\cs bin\de bin\es bin\fr bin\it bin\ja bin\ko bin\pl bin\pt-BR bin\ru bin\tr bin\zh-Hans bin\zh-Hant"
@@ -148,7 +148,7 @@ jobs:
         run: dotnet restore Source/Mosa.Linux.sln
       - name: Build
         run: dotnet build Source/Mosa.Linux.sln
-      - name: Unit Test
+      - name: Unit Tests
         run: dotnet test Source/Mosa.Linux.sln
       - name: Store Build Artifact
         uses: actions/upload-artifact@v7
@@ -178,7 +178,7 @@ jobs:
         run: dotnet restore Source/Mosa.Linux.sln
       - name: Build
         run: dotnet build Source/Mosa.Linux.sln
-      - name: Unit Test
+      - name: Unit Tests
         run: dotnet test Source/Mosa.Linux.sln
       - name: Store Build Artifact
         uses: actions/upload-artifact@v7
@@ -192,7 +192,7 @@ jobs:
       matrix:
         optimizations: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
       fail-fast: false
-    name: Windows - Unit Test -o${{ matrix.optimizations }}
+    name: Windows - x86 - Unit Tests -o${{ matrix.optimizations }}
     runs-on: windows-latest
     timeout-minutes: 45
     needs: windows-build
@@ -208,7 +208,7 @@ jobs:
           path: bin
       - name: Make Artifact Folder
         run: mkdir artifact
-      - name: Unit Test
+      - name: Unit Tests
         run: |
           foreach ($optimization in "${{ matrix.optimizations }}".Split(',')) {
             bin\Mosa.Utility.UnitTests.exe -check "-o$optimization" -diag -counters artifact\counters-windows-unittests-o${optimization}.txt
@@ -226,7 +226,7 @@ jobs:
       matrix:
         optimizations: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
       fail-fast: false
-    name: Windows - x64 Unit Test -o${{ matrix.optimizations }}
+    name: Windows - x64 - Unit Tests -o${{ matrix.optimizations }}
     runs-on: windows-latest
     timeout-minutes: 90
     needs: windows-build
@@ -242,7 +242,7 @@ jobs:
           path: bin
       - name: Make Artifact Folder
         run: mkdir artifact
-      - name: x64 Unit Test
+      - name: x64 Unit Tests
         run: |
           foreach ($optimization in "${{ matrix.optimizations }}".Split(',')) {
             bin\Mosa.Utility.UnitTests.exe -x64 -check "-o$optimization" -diag -counters artifact\counters-windows-x64-unittests-o${optimization}.txt
@@ -260,7 +260,7 @@ jobs:
       matrix:
         optimizations: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
       fail-fast: false
-    name: Linux - Unit Test -o${{ matrix.optimizations }}
+    name: Linux - x86 - Unit Tests -o${{ matrix.optimizations }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     needs: linux-build
@@ -284,7 +284,7 @@ jobs:
         run: sudo apt-get -y -o Acquire::Retries=5 install qemu-system-x86 ovmf
       - name: Make Artifact Folder
         run: mkdir artifact
-      - name: Perform x86 Unit Testing
+      - name: Perform x86 Unit Tests
         run: |
           IFS=',' read -r -a optimizations <<< "${{ matrix.optimizations }}"
           for optimization in "${optimizations[@]}"; do
@@ -302,7 +302,7 @@ jobs:
       matrix:
         optimizations: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
       fail-fast: false
-    name: Linux - x64 Unit Test -o${{ matrix.optimizations }}
+    name: Linux - x64 - Unit Tests -o${{ matrix.optimizations }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     needs: linux-build
@@ -326,7 +326,7 @@ jobs:
         run: sudo apt-get -y -o Acquire::Retries=5 install qemu-system-x86 ovmf
       - name: Make Artifact Folder
         run: mkdir artifact
-      - name: x64 Unit Testing
+      - name: x64 Unit Tests
         run: |
           set -e
           IFS=',' read -r -a optimizations <<< "${{ matrix.optimizations }}"
@@ -345,7 +345,7 @@ jobs:
       matrix:
         optimizations: ["0", "1"]
       fail-fast: false
-    name: Linux - ARM32 Unit Test -o${{ matrix.optimizations }}
+    name: Linux - Arm32 - Unit Tests -o${{ matrix.optimizations }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     needs: linux-build
@@ -369,7 +369,7 @@ jobs:
         run: sudo apt-get -y -o Acquire::Retries=5 install qemu-system-arm
       - name: Make Artifact Folder
         run: mkdir artifact
-      - name: ARM32 Unit Testing
+      - name: Arm32 Unit Tests
         run: |
           IFS=',' read -r -a optimizations <<< "${{ matrix.optimizations }}"
           for optimization in "${optimizations[@]}"; do
@@ -387,7 +387,7 @@ jobs:
       matrix:
         optimizations: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
       fail-fast: false
-    name: MacOS - Unit Test -o${{ matrix.optimizations }}
+    name: MacOS - x86 - Unit Tests -o${{ matrix.optimizations }}
     runs-on: macos-26
     timeout-minutes: 45
     needs: macos-build
@@ -409,7 +409,7 @@ jobs:
         run: brew install qemu
       - name: Make Artifact Folder
         run: mkdir artifact
-      - name: Unit Test
+      - name: Unit Tests
         run: |
           IFS=',' read -r -a optimizations <<< "${{ matrix.optimizations }}"
           for optimization in "${optimizations[@]}"; do
@@ -427,7 +427,7 @@ jobs:
       matrix:
         optimizations: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
       fail-fast: false
-    name: MacOS - x64 Unit Test -o${{ matrix.optimizations }}
+    name: MacOS - x64 - Unit Tests -o${{ matrix.optimizations }}
     runs-on: macos-26
     timeout-minutes: 90
     needs: macos-build
@@ -449,7 +449,7 @@ jobs:
         run: brew install qemu
       - name: Make Artifact Folder
         run: mkdir artifact
-      - name: x64 Unit Test
+      - name: x64 Unit Tests
         run: |
           set -e
           IFS=',' read -r -a optimizations <<< "${{ matrix.optimizations }}"
@@ -468,7 +468,7 @@ jobs:
       matrix:
         optimizations: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
       fail-fast: false
-    name: Windows - Demo Test -o${{ matrix.optimizations }}
+    name: Windows - Demo Tests -o${{ matrix.optimizations }}
     runs-on: windows-latest
     timeout-minutes: 45
     needs: windows-build
@@ -500,7 +500,7 @@ jobs:
       matrix:
         optimizations: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
       fail-fast: false
-    name: Linux - Demo Test -o${{ matrix.optimizations }}
+    name: Linux - Demo Tests -o${{ matrix.optimizations }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     needs: linux-build
@@ -538,7 +538,7 @@ jobs:
       matrix:
         optimizations: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
       fail-fast: false
-    name: MacOS - Demo Test -o${{ matrix.optimizations }}
+    name: MacOS - Demo Tests -o${{ matrix.optimizations }}
     runs-on: macos-26
     timeout-minutes: 45
     needs: macos-build
