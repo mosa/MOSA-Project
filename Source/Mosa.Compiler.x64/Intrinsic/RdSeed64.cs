@@ -9,6 +9,7 @@ internal static partial class IntrinsicMethods
 	[IntrinsicMethod("Mosa.Compiler.x64.Intrinsic::RdSeed64")]
 	private static void RdSeed64(Context context, Transform transform)
 	{
+		var result = context.Result;
 		var value = transform.VirtualRegisters.Allocate64();
 		var success = transform.VirtualRegisters.Allocate32();
 		var output = context.Operand1;
@@ -17,6 +18,6 @@ internal static partial class IntrinsicMethods
 		context.AppendInstruction(X64.RdSeed64, value);
 		context.AppendInstruction(X64.MovStore64, null, output, Operand.Constant32_0, value);
 		context.AppendInstruction(X64.Setcc, ConditionCode.Carry, success);
-		context.AppendInstruction(X64.Movzx8To32, context.Result, success);
+		context.AppendInstruction(X64.Movzx8To32, result, success);
 	}
 }

@@ -76,6 +76,19 @@ public class X64BitInstructionEncodingTests
 		Assert.Equal(new byte[] { 0x49, 0xF3, 0x0F, 0xC7, 0xFA }, Encode(node));
 	}
 
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public void BlsrEncodesDestinationInVexAndSourceInModRm(bool is64Bit)
+	{
+		var registers = new PhysicalRegisters(false);
+		var result = is64Bit ? registers.Allocate64(CPURegister.R10) : registers.Allocate32(CPURegister.R10);
+		var source = is64Bit ? registers.Allocate64(CPURegister.R9) : registers.Allocate32(CPURegister.R9);
+
+		Assert.Equal(new byte[] { 0xC4, 0xC2, is64Bit ? (byte)0xA8 : (byte)0x28, 0xF3, 0xC9 },
+			Encode(is64Bit ? X64.Blsr64 : X64.Blsr32, result, source));
+	}
+
 	private static byte[] Encode(BaseInstruction instruction, Operand result, Operand operand1)
 	{
 		var node = new BasicBlocks().CreateBlock().AfterFirst;
