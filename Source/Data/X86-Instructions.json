@@ -218,21 +218,20 @@
 		},
 		{
 			"Name": "AndN32",
-			"Commutative": "true",
 			"FamilyName": "X86",
-			"FlagsCleared": "OF",
-			"FlagsModified": "SF",
+			"FlagsCleared": "CO",
+			"FlagsModified": "ZSP",
 			"FlagsSet": "",
 			"FlagsUnchanged": "",
-			"FlagsUndefined": "AP",
+			"FlagsUndefined": "A",
 			"FlagsUsed": "",
 			"OperandCount": 2,
 			"ResultCount": 1,
 			"ThreeTwoAddressConversion": "false",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[#register]",
-					"Encoding": "[x86-vex-3],vex.MapSelect=00010,vex.opcode2=0xF2,vex.vvvv=reg4not:o1,mod=11,reg=reg3:o2,rm=reg3:r"
+					"Condition": "[#register][register]",
+					"Encoding": "[x86-vex-3],vex.MapSelect=00010,vex.opcode2=0xF2,vex.vvvv=reg4not:o1,mod=11,reg=reg3:r,rm=reg3:o2"
 				}
 			]
 		},
@@ -3822,10 +3821,10 @@
 			"Commutative": "true",
 			"FamilyName": "X86",
 			"FlagsCleared": "OSACP",
-			"FlagsModified": "",
+			"FlagsModified": "Z",
 			"FlagsSet": "",
 			"FlagsUnchanged": "",
-			"FlagsUndefined": "Z",
+			"FlagsUndefined": "",
 			"FlagsUsed": "",
 			"OperandCount": 1,
 			"ResultCount": 1,
@@ -3833,7 +3832,7 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[#register]",
-					"Encoding": "[x86],opcode=0xF3,opcode2=0x0F,opcode3=0xB8,mod=11,reg=reg3:o1,rm=reg3:r"
+					"Encoding": "[x86],opcode=0xF3,opcode2=0x0F,opcode3=0xB8,mod=11,reg=reg3:r,rm=reg3:o1"
 				}
 			]
 		},
@@ -3853,7 +3852,7 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[#register]",
-					"Encoding": "[x86],opcode=0xF3,opcode2=0x0F,opcode3=0xBD,mod=11,reg=reg3:o1,rm=reg3:r"
+					"Encoding": "[x86],opcode=0xF3,opcode2=0x0F,opcode3=0xBD,mod=11,reg=reg3:r,rm=reg3:o1"
 				}
 			]
 		},
@@ -3873,7 +3872,7 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[#register]",
-					"Encoding": "[x86],opcode=0xF3,opcode2=0x0F,opcode3=0xBC,mod=11,reg=reg3:o1,rm=reg3:r"
+					"Encoding": "[x86],opcode=0xF3,opcode2=0x0F,opcode3=0xBC,mod=11,reg=reg3:r,rm=reg3:o1"
 				}
 			]
 		},

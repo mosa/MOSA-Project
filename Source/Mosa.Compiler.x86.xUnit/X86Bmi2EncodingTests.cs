@@ -11,6 +11,34 @@ namespace Mosa.Compiler.x86.xUnit;
 public class X86Bmi2EncodingTests
 {
 	[Fact]
+	public void BitCountInstructionsEncodeTheirMandatoryPrefixes()
+	{
+		var registers = new PhysicalRegisters(true);
+		var destination = registers.Allocate32(CPURegister.EAX);
+		var source = registers.Allocate32(CPURegister.EBX);
+
+		Assert.Equal(new byte[] { 0xF3, 0x0F, 0xB8, 0xC3 }, Encode(X86.Popcnt32, destination, source));
+		Assert.Equal(new byte[] { 0xF3, 0x0F, 0xBD, 0xC3 }, Encode(X86.Lzcnt32, destination, source));
+		Assert.Equal(new byte[] { 0xF3, 0x0F, 0xBC, 0xC3 }, Encode(X86.Tzcnt32, destination, source));
+	}
+
+	[Fact]
+	public void AndNEncodesDestinationAndSourceOperands()
+	{
+		var registers = new PhysicalRegisters(true);
+		var destination = registers.Allocate32(CPURegister.EAX);
+		var left = registers.Allocate32(CPURegister.ECX);
+		var right = registers.Allocate32(CPURegister.EBX);
+		var node = new BasicBlocks().CreateBlock().AfterFirst;
+		node.SetInstruction(X86.AndN32, destination, left, right);
+
+		Assert.Equal(new byte[] { 0xC4, 0xE2, 0x70, 0xF2, 0xC3 }, Encode(node));
+		Assert.True(node.Instruction.IsZeroFlagModified);
+		Assert.True(node.Instruction.IsCarryFlagCleared);
+		Assert.True(node.Instruction.IsOverflowFlagCleared);
+	}
+
+	[Fact]
 	public void ShiftInstructionsEncodeTheirMandatoryPrefixes()
 	{
 		var registers = new PhysicalRegisters(true);
@@ -32,6 +60,13 @@ public class X86Bmi2EncodingTests
 		node.SetInstruction(X86.RdSeed32, destination);
 
 		Assert.Equal(new byte[] { 0xF3, 0x0F, 0xC7, 0xF8 }, Encode(node));
+	}
+
+	private static byte[] Encode(BaseInstruction instruction, Operand result, Operand operand1)
+	{
+		var node = new BasicBlocks().CreateBlock().AfterFirst;
+		node.SetInstruction(instruction, result, operand1);
+		return Encode(node);
 	}
 
 	private static byte[] Encode(BaseInstruction instruction, Operand result, Operand operand1, Operand operand2)

@@ -106,6 +106,21 @@ public static unsafe class Native
 	[DllImport("Mosa.Compiler.x86.Intrinsic::Tzcnt32")]
 	public static extern uint Tzcnt32(uint esp);
 
+	[DllImport("Mosa.Compiler.x86.Intrinsic::AndN32")]
+	public static extern uint AndN32(uint left, uint right);
+
+	[DllImport("Mosa.Compiler.x86.Intrinsic::Sarx32")]
+	public static extern uint Sarx32(uint value, uint count);
+
+	[DllImport("Mosa.Compiler.x86.Intrinsic::Shlx32")]
+	public static extern uint Shlx32(uint value, uint count);
+
+	[DllImport("Mosa.Compiler.x86.Intrinsic::Shrx32")]
+	public static extern uint Shrx32(uint value, uint count);
+
+	[DllImport("Mosa.Compiler.x86.Intrinsic::RdSeed32")]
+	public static extern bool RdSeed32(out uint value);
+
 	#endregion Intrinsic Instructions
 
 	#region Intrinsic Methods

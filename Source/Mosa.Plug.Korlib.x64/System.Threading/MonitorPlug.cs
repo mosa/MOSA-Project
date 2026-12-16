@@ -13,7 +13,7 @@ public static class MonitorPlug
 	[Plug("System.Threading.Monitor::Enter")]
 	internal static void Enter(Object obj)
 	{
-		var sync = Runtime.Internal.GetObjectLockAndStatus(obj);
+		var sync = Mosa.Runtime.Internal.GetObjectLockAndStatus(obj);
 
 		// The lock/status word is 32 bits even when object pointers are 64 bits.
 		while (Native.CmpXChgLoad32(sync.ToInt64(), 1, 0) != 0)
@@ -36,7 +36,7 @@ public static class MonitorPlug
 	[Plug("System.Threading.Monitor::Exit")]
 	internal static void Exit(Object obj)
 	{
-		var sync = Runtime.Internal.GetObjectLockAndStatus(obj);
+		var sync = Mosa.Runtime.Internal.GetObjectLockAndStatus(obj);
 
 		Native.XAddLoad32(sync.ToInt64(), -1);
 	}

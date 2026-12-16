@@ -16,7 +16,11 @@ public sealed class AndN32 : X86Instruction
 	{
 	}
 
-	public override bool IsCommutative => true;
+	public override bool IsZeroFlagModified => true;
+
+	public override bool IsCarryFlagCleared => true;
+
+	public override bool IsCarryFlagModified => true;
 
 	public override bool IsSignFlagModified => true;
 
@@ -24,9 +28,7 @@ public sealed class AndN32 : X86Instruction
 
 	public override bool IsOverflowFlagModified => true;
 
-	public override bool IsParityFlagUnchanged => true;
-
-	public override bool IsParityFlagUndefined => true;
+	public override bool IsParityFlagModified => true;
 
 	public override void Emit(Node node, OpcodeEncoder opcodeEncoder)
 	{
@@ -34,21 +36,27 @@ public sealed class AndN32 : X86Instruction
 		System.Diagnostics.Debug.Assert(node.OperandCount == 2);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
-		opcodeEncoder.Append8Bits(0xC4);
-		opcodeEncoder.Append1Bit(0b1);
-		opcodeEncoder.Append1Bit(0b1);
-		opcodeEncoder.Append1Bit(0b1);
-		opcodeEncoder.Append4Bits(0b0001);
-		opcodeEncoder.Append1Bit(0b0);
-		opcodeEncoder.Append1Bit(0b0);
-		opcodeEncoder.Append4BitsNot(node.Operand1.Register.RegisterCode);
-		opcodeEncoder.Append1Bit(0b0);
-		opcodeEncoder.Append2Bits(0b00);
-		opcodeEncoder.Append8Bits(0xF2);
-		opcodeEncoder.Append2Bits(0b11);
-		opcodeEncoder.Append3Bits(node.Operand2.Register.RegisterCode);
-		opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
+		if (node.Operand2.IsPhysicalRegister)
+		{
+			opcodeEncoder.Append8Bits(0xC4);
+			opcodeEncoder.Append1Bit(0b1);
+			opcodeEncoder.Append1Bit(0b1);
+			opcodeEncoder.Append1Bit(0b1);
+			opcodeEncoder.Append4Bits(0b0001);
+			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append4BitsNot(node.Operand1.Register.RegisterCode);
+			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append8Bits(0xF2);
+			opcodeEncoder.Append2Bits(0b11);
+			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
+			opcodeEncoder.Append3Bits(node.Operand2.Register.RegisterCode);
 
-		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
+			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
+			return;
+		}
+
+		throw new Common.Exceptions.CompilerException($"Invalid Opcode: {node}");
 	}
 }
