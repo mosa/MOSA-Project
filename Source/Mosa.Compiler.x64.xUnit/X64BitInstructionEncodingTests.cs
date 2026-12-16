@@ -89,6 +89,22 @@ public class X64BitInstructionEncodingTests
 			Encode(is64Bit ? X64.Blsr64 : X64.Blsr32, result, source));
 	}
 
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public void BlsiAndBextrEncodeExtendedRegisters(bool is64Bit)
+	{
+		var registers = new PhysicalRegisters(false);
+		var result = is64Bit ? registers.Allocate64(CPURegister.R10) : registers.Allocate32(CPURegister.R10);
+		var value = is64Bit ? registers.Allocate64(CPURegister.R9) : registers.Allocate32(CPURegister.R9);
+		var control = is64Bit ? registers.Allocate64(CPURegister.R11) : registers.Allocate32(CPURegister.R11);
+
+		Assert.Equal(new byte[] { 0xC4, 0xC2, is64Bit ? (byte)0xA8 : (byte)0x28, 0xF3, 0xD9 },
+			Encode(is64Bit ? X64.Blsi64 : X64.Blsi32, result, value));
+		Assert.Equal(new byte[] { 0xC4, 0x42, is64Bit ? (byte)0xA0 : (byte)0x20, 0xF7, 0xD1 },
+			Encode(is64Bit ? X64.Bextr64 : X64.Bextr32, result, value, control));
+	}
+
 	private static byte[] Encode(BaseInstruction instruction, Operand result, Operand operand1)
 	{
 		var node = new BasicBlocks().CreateBlock().AfterFirst;

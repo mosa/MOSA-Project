@@ -142,6 +142,8 @@ public static class X86
 	public static readonly BaseInstruction BochsDebug = new BochsDebug();
 	public static readonly BaseInstruction RdMSR = new RdMSR();
 	public static readonly BaseInstruction WrMSR = new WrMSR();
+	public static readonly BaseInstruction Blsi32 = new Blsi32();
+	public static readonly BaseInstruction Bextr32 = new Bextr32();
 	public static readonly BaseInstruction Blsr32 = new Blsr32();
 	public static readonly BaseInstruction Popcnt32 = new Popcnt32();
 	public static readonly BaseInstruction Lzcnt32 = new Lzcnt32();

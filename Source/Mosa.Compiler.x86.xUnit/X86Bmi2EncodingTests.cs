@@ -39,6 +39,29 @@ public class X86Bmi2EncodingTests
 	}
 
 	[Fact]
+	public void BlsrEncodesDestinationInVexAndSourceInModRm()
+	{
+		var registers = new PhysicalRegisters(true);
+		var destination = registers.Allocate32(CPURegister.EAX);
+		var source = registers.Allocate32(CPURegister.EBX);
+
+		Assert.Equal(new byte[] { 0xC4, 0xE2, 0x78, 0xF3, 0xCB }, Encode(X86.Blsr32, destination, source));
+		Assert.Equal(new byte[] { 0xC4, 0xE2, 0x60, 0xF3, 0xC8 }, Encode(X86.Blsr32, source, destination));
+	}
+
+	[Fact]
+	public void BlsiAndBextrEncodeDistinctRegisters()
+	{
+		var registers = new PhysicalRegisters(true);
+		var result = registers.Allocate32(CPURegister.EAX);
+		var value = registers.Allocate32(CPURegister.EBX);
+		var control = registers.Allocate32(CPURegister.ECX);
+
+		Assert.Equal(new byte[] { 0xC4, 0xE2, 0x78, 0xF3, 0xDB }, Encode(X86.Blsi32, result, value));
+		Assert.Equal(new byte[] { 0xC4, 0xE2, 0x70, 0xF7, 0xC3 }, Encode(X86.Bextr32, result, value, control));
+	}
+
+	[Fact]
 	public void ShiftInstructionsEncodeTheirMandatoryPrefixes()
 	{
 		var registers = new PhysicalRegisters(true);

@@ -3797,6 +3797,38 @@
 			]
 		},
 		{
+			"Name": "Blsi32",
+			"FamilyName": "X86",
+			"FlagsCleared": "O",
+			"FlagsModified": "ZCS",
+			"FlagsUndefined": "AP",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[#register]",
+					"Encoding": "[x86-vex-3],vex.MapSelect=00010,vex.opcode2=0xF3,vex.vvvv=reg4not:r,mod=11,reg=011,rm=reg3:o1"
+				}
+			]
+		},
+		{
+			"Name": "Bextr32",
+			"FamilyName": "X86",
+			"FlagsCleared": "CO",
+			"FlagsModified": "Z",
+			"FlagsUndefined": "SAP",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[#register][register]",
+					"Encoding": "[x86-vex-3],vex.MapSelect=00010,vex.opcode2=0xF7,vex.vvvv=reg4not:o2,mod=11,reg=reg3:r,rm=reg3:o1"
+				}
+			]
+		},
+		{
 			"Name": "Blsr32",
 			"Commutative": "true",
 			"FamilyName": "X86",
@@ -3812,7 +3844,7 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[#register]",
-					"Encoding": "[x86-vex-3],vex.MapSelect=00010,vex.opcode2=0xF3,vex.vvvv=reg4not:o1,mod=11,reg=001,rm=reg3:r"
+					"Encoding": "[x86-vex-3],vex.MapSelect=00010,vex.opcode2=0xF3,vex.vvvv=reg4not:r,mod=11,reg=001,rm=reg3:o1"
 				}
 			]
 		},

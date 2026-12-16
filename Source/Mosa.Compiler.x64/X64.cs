@@ -188,6 +188,10 @@ public static class X64
 	public static readonly BaseInstruction BochsDebug = new BochsDebug();
 	public static readonly BaseInstruction RdMSR = new RdMSR();
 	public static readonly BaseInstruction WrMSR = new WrMSR();
+	public static readonly BaseInstruction Blsi32 = new Blsi32();
+	public static readonly BaseInstruction Blsi64 = new Blsi64();
+	public static readonly BaseInstruction Bextr32 = new Bextr32();
+	public static readonly BaseInstruction Bextr64 = new Bextr64();
 	public static readonly BaseInstruction Blsr32 = new Blsr32();
 	public static readonly BaseInstruction Blsr64 = new Blsr64();
 	public static readonly BaseInstruction AndN32 = new AndN32();

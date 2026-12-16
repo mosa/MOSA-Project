@@ -17,6 +17,6 @@ public sealed class ArithShiftRight64 : BaseIRTransform
 
 	public override void Transform(Context context, Transform transform)
 	{
-		context.ReplaceInstruction(X64.Sar64);
+		context.ReplaceInstruction(context.Operand2.IsConstant ? X64.Sar64 : X64.Sarx64);
 	}
 }
