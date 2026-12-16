@@ -96,7 +96,7 @@ public class Builder : BaseLauncher
 	{
 		OutputStatus($"Output file: {MosaSettings.OutputFile}");
 		OutputStatus($"Available Cores: {Environment.ProcessorCount} | Max Threads: {MosaSettings.MaxThreads}");
-		OutputStatus($"Platform: {MosaSettings.Platform}");
+		OutputStatus($"Platform: {MosaSettings.Platform} | Optimization Level: {OptimizationLevel.GetDescription(MosaSettings)}");
 		OutputStatus($"Compiling: {MosaSettings.SourceFiles[0]}");
 
 		var compiler = new MosaCompiler(MosaSettings, CompilerHooks, new ClrModuleLoader(), new ClrTypeResolver());

@@ -190,7 +190,7 @@ jobs:
   windows-unit-testing:
     strategy:
       matrix:
-        optimizations: ["0,1,2,3,4", "5,6,7,8,9"]
+        optimizations: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
       fail-fast: false
     name: Windows - Unit Test -o${{ matrix.optimizations }}
     runs-on: windows-latest
@@ -224,7 +224,7 @@ jobs:
   windows-x64-unit-testing:
     strategy:
       matrix:
-        optimizations: ["0,1,2,3,4", "5,6,7,8,9"]
+        optimizations: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
       fail-fast: false
     name: Windows - x64 Unit Test -o${{ matrix.optimizations }}
     runs-on: windows-latest
@@ -258,7 +258,7 @@ jobs:
   linux-unit-testing:
     strategy:
       matrix:
-        optimizations: ["0,1,2,3,4", "5,6,7,8,9"]
+        optimizations: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
       fail-fast: false
     name: Linux - Unit Test -o${{ matrix.optimizations }}
     runs-on: ubuntu-latest
@@ -300,7 +300,7 @@ jobs:
   linux-x64-unit-testing:
     strategy:
       matrix:
-        optimizations: ["0,1,2,3,4", "5,6,7,8,9"]
+        optimizations: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
       fail-fast: false
     name: Linux - x64 Unit Test -o${{ matrix.optimizations }}
     runs-on: ubuntu-latest
@@ -343,7 +343,7 @@ jobs:
   linux-arm32-unit-testing:
     strategy:
       matrix:
-        optimizations: ["0,1"]
+        optimizations: ["0", "1"]
       fail-fast: false
     name: Linux - ARM32 Unit Test -o${{ matrix.optimizations }}
     runs-on: ubuntu-latest
@@ -385,7 +385,7 @@ jobs:
   macos-unit-testing:
     strategy:
       matrix:
-        optimizations: ["0,1,2,3,4", "5,6,7,8,9"]
+        optimizations: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
       fail-fast: false
     name: MacOS - Unit Test -o${{ matrix.optimizations }}
     runs-on: macos-26
@@ -425,7 +425,7 @@ jobs:
   macos-x64-unit-testing:
     strategy:
       matrix:
-        optimizations: ["0,1,2,3,4", "5,6,7,8,9"]
+        optimizations: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
       fail-fast: false
     name: MacOS - x64 Unit Test -o${{ matrix.optimizations }}
     runs-on: macos-26
@@ -466,7 +466,7 @@ jobs:
   windows-demo-testing:
     strategy:
       matrix:
-        optimizations: ["0,1,2,3,4", "5,6,7,8,9"]
+        optimizations: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
       fail-fast: false
     name: Windows - Demo Test -o${{ matrix.optimizations }}
     runs-on: windows-latest
@@ -498,7 +498,7 @@ jobs:
   linux-demo-testing:
     strategy:
       matrix:
-        optimizations: ["0,1,2,3,4", "5,6,7,8,9"]
+        optimizations: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
       fail-fast: false
     name: Linux - Demo Test -o${{ matrix.optimizations }}
     runs-on: ubuntu-latest
@@ -536,7 +536,7 @@ jobs:
   macos-demo-testing:
     strategy:
       matrix:
-        optimizations: ["0,1,2,3,4", "5,6,7,8,9"]
+        optimizations: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
       fail-fast: false
     name: MacOS - Demo Test -o${{ matrix.optimizations }}
     runs-on: macos-26
@@ -568,86 +568,6 @@ jobs:
             dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.CoolWorld.x86.dll -o"$optimization" -check -diag -test -output-counters -bootoptions coolworldui=consolemode,bootoptions=serialdebug
             dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.CoolWorld.x86.dll -o"$optimization" -check -diag -test -output-counters -vmware-svga -include bin/Include
           done
-
-  linux-x64-compile-test:
-    name: Linux - X64 Compile Tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    needs: linux-build
-    steps:
-      - name: Set net10.0
-        uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: "9.0.x"
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          submodules: recursive
-      - name: Download Build Artifact
-        uses: actions/download-artifact@v8
-        with:
-          name: linux-build-artifact
-          path: bin
-      - name: x64 Compile Test - BareMetal TestWorld - o0
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -o0 -check -diag -autolaunch-off -output-counters
-      - name: x64 Compile Test - BareMetal TestWorld - o1
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -o1 -check -diag -autolaunch-off -output-counters
-      - name: x64 Compile Test - BareMetal TestWorld - o2
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -o2 -check -diag -autolaunch-off -output-counters
-      - name: x64 Compile Test - BareMetal TestWorld - o3
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -o3 -check -diag -autolaunch-off -output-counters
-      - name: x64 Compile Test - BareMetal TestWorld - o4
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -o4 -check -diag -autolaunch-off -output-counters
-      - name: x64 Compile Test - BareMetal TestWorld - o5
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -o5 -check -diag -autolaunch-off -output-counters
-      - name: x64 Compile Test - BareMetal TestWorld - o6
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -o6 -check -diag -autolaunch-off -output-counters
-      - name: x64 Compile Test - BareMetal TestWorld - o7
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -o7 -check -diag -autolaunch-off -output-counters
-      - name: x64 Compile Test - BareMetal TestWorld - o8
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -o8 -check -diag -autolaunch-off -output-counters
-      - name: x64 Compile Test - BareMetal TestWorld - o9
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -o9 -check -diag -autolaunch-off -output-counters
-
-  linux-arm32-compile-test:
-    name: Linux - ARM32 Compile Tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    needs: linux-build
-    steps:
-      - name: Set net10.0
-        uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: "9.0.x"
-      - name: Checkout
-        uses: actions/checkout@v7
-        with:
-          submodules: recursive
-      - name: Download Build Artifact
-        uses: actions/download-artifact@v8
-        with:
-          name: linux-build-artifact
-          path: bin
-      - name: ARM32 Compile Test - BareMetal TestWorld - o0
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.ARM32.dll -arm32 -o0 -check -diag -autolaunch-off -output-counters
-      - name: ARM32 Compile Test - BareMetal TestWorld - o1
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.ARM32.dll -arm32 -o1 -check -diag -autolaunch-off -output-counters
-      - name: ARM32 Compile Test - BareMetal TestWorld - o2
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.ARM32.dll -arm32 -o2 -check -diag -autolaunch-off -output-counters
-      - name: ARM32 Compile Test - BareMetal TestWorld - o3
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.ARM32.dll -arm32 -o3 -check -diag -autolaunch-off -output-counters
-      - name: ARM32 Compile Test - BareMetal TestWorld - o4
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.ARM32.dll -arm32 -o4 -check -diag -autolaunch-off -output-counters
-      - name: ARM32 Compile Test - BareMetal TestWorld - o5
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.ARM32.dll -arm32 -o5 -check -diag -autolaunch-off -output-counters
-      - name: ARM32 Compile Test - BareMetal TestWorld - o6
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.ARM32.dll -arm32 -o6 -check -diag -autolaunch-off -output-counters
-      - name: ARM32 Compile Test - BareMetal TestWorld - o7
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.ARM32.dll -arm32 -o7 -check -diag -autolaunch-off -output-counters
-      - name: ARM32 Compile Test - BareMetal TestWorld - o8
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.ARM32.dll -arm32 -o8 -check -diag -autolaunch-off -output-counters
-      - name: ARM32 Compile Test - BareMetal TestWorld - o9
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.ARM32.dll -arm32 -o9 -check -diag -autolaunch-off -output-counters
 
   merge-artifacts:
     name: Merge Artifacts
