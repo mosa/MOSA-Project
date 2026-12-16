@@ -17,7 +17,7 @@ public sealed class Blsr32 : BaseTransform
 
 	public override bool Match(Context context, Transform transform)
 	{
-		return true;
+		return !context.Operand1.IsVirtualRegister;
 	}
 
 	public override void Transform(Context context, Transform transform)
