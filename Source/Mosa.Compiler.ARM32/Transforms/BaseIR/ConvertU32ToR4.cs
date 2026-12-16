@@ -17,9 +17,11 @@ public sealed class ConvertU32ToR4 : BaseIRTransform
 
 	public override void Transform(Context context, Transform transform)
 	{
+		var operand = MoveConstantToRegister(transform, context, context.Operand1);
+		var bits = transform.VirtualRegisters.AllocateR4();
 		var result = context.Result;
-		var operand1 = context.Operand1;
 
-		Translate(transform, context, ARM32.VMov2FP, false);
+		context.SetInstruction(ARM32.VMov2FP, bits, operand);
+		context.AppendInstruction(ConvertIntegerFloat.Unsigned, result, bits);
 	}
 }

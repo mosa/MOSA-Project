@@ -96,7 +96,7 @@ public class UnitTestEngine : IDisposable
 		if (MosaSettings.Platform == "x64")
 			OutputStatus("WARNING: The x64 test runner is experimental; runtime initialization, allocation, and exception handling are incomplete.");
 		else if (MosaSettings.Platform == "ARM32")
-			OutputStatus("WARNING: ARM32 selected-test execution is experimental; runtime and exception support are incomplete.");
+			OutputStatus("WARNING: The ARM32 test runner is experimental; runtime and exception support are incomplete.");
 
 		Initialize();
 	}
@@ -165,6 +165,7 @@ public class UnitTestEngine : IDisposable
 		catch (Exception e)
 		{
 			OutputStatus(e.ToString());
+			Aborted = true;
 		}
 	}
 
@@ -198,10 +199,12 @@ public class UnitTestEngine : IDisposable
 				if (Aborted)
 					return;
 
-				var count = Math.Min(MosaSettings.Platform == "ARM32" ? 1 : Constant.MaxSendBatch, Queue.Count);
+				var count = Math.Min(Constant.MaxSendBatch, Queue.Count);
 				count = Math.Min(count, Constant.MaxSentQueue - Active.Count);
 
-				if (MosaSettings.Platform != "ARM32" && count < Constant.MinSendBatch && SendOneCount == 0 && Queue.Count > Constant.MinSendBatch)
+				if (MosaSettings.Platform == "ARM32" && Active.Count != 0)
+					count = 0;
+				else if (MosaSettings.Platform != "ARM32" && count < Constant.MinSendBatch && SendOneCount == 0 && Queue.Count > Constant.MinSendBatch)
 					count = 0;
 
 				if (count > 0 && SendOneCount > 0)
@@ -211,9 +214,13 @@ public class UnitTestEngine : IDisposable
 
 				if (count == 1 && SendOneCount > 0)
 					SendOneCount--;
+
+				if (MosaSettings.Platform == "ARM32" && !Aborted)
+					Monitor.Wait(Queue, 100);
 			}
 
-			Thread.Sleep(100);
+			if (MosaSettings.Platform != "ARM32")
+				Thread.Sleep(100);
 		}
 	}
 
@@ -241,7 +248,7 @@ public class UnitTestEngine : IDisposable
 	public List<UnitTest> PrepareUnitTests(List<UnitTestInfo> discoveredUnitTests)
 	{
 		if (MosaSettings.Platform == "ARM32")
-			UnitTestRunner.ValidateArm32Selection(MosaSettings.UnitTestFilter, discoveredUnitTests);
+			UnitTestRunner.ValidateArm32Selection(discoveredUnitTests);
 
 		var unitTests = new List<UnitTest>(discoveredUnitTests.Count);
 		var methods = new Dictionary<System.Reflection.MethodInfo, LinkerMethodInfo>();
@@ -267,7 +274,7 @@ public class UnitTestEngine : IDisposable
 
 			var unitTest = new UnitTest(unitTestInfo, linkerMethodInfo);
 
-			unitTest.SerializedUnitTest = UnitTestSerializer.SerializeUnitTestMessage(unitTest, MosaSettings.Platform == "x64" ? 8 : 4);
+			unitTest.SerializedUnitTest = UnitTestSerializer.SerializeUnitTestMessage(unitTest, MosaSettings.Platform == "x64" ? 8 : 4, MosaSettings.Platform == "ARM32");
 			unitTest.UnitTestID = ++id;
 
 			unitTests.Add(unitTest);
@@ -292,6 +299,9 @@ public class UnitTestEngine : IDisposable
 				Queue.Enqueue(unitTest);
 				TotalUnitTestCount++;
 			}
+
+			if (MosaSettings.Platform == "ARM32")
+				Monitor.Pulse(Queue);
 		}
 	}
 
@@ -393,7 +403,7 @@ public class UnitTestEngine : IDisposable
 		{
 			var compilerHook = CreateCompilerHook();
 
-			Starter = new Starter(MosaSettings, compilerHook);
+			Starter = new Starter(MosaSettings, compilerHook) { CaptureStandardError = true };
 
 			MosaSettings = Starter.MosaSettings; // Switch to starter settings
 		}
@@ -407,7 +417,10 @@ public class UnitTestEngine : IDisposable
 		Process = Starter.Process;
 
 		if (Starter.Process.HasExited)
+		{
+			OutputStatus($"ERROR: Virtual machine exited during startup (exit code {Starter.Process.ExitCode}).");
 			return false;
+		}
 
 		return true;
 	}
@@ -423,9 +436,16 @@ public class UnitTestEngine : IDisposable
 		Thread.Sleep(50); // small delay to let emulator launch
 
 		var watchdog = new WatchDog(MosaSettings.ConnectionTimeOut);
+		string connectionError = null;
 
 		while (!watchdog.IsTimedOut)
 		{
+			if (Process != null && Process.HasExited)
+			{
+				OutputStatus($"ERROR: Virtual machine exited before the debug connection was established (exit code {Process.ExitCode}).");
+				return false;
+			}
+
 			try
 			{
 				Connect();
@@ -435,11 +455,22 @@ public class UnitTestEngine : IDisposable
 					return true;
 				}
 			}
-			catch
+			catch (SocketException e)
 			{
+				connectionError = e.Message;
+			}
+			catch (IOException e)
+			{
+				connectionError = e.Message;
 			}
 
-			Thread.Yield();
+			Thread.Sleep(10);
+		}
+
+		if (connectionError != null)
+		{
+			var endpoint = MosaSettings.EmulatorSerial == "pipe" ? MosaSettings.EmulatorSerialPipe : $"{MosaSettings.EmulatorSerialHost}:{MosaSettings.EmulatorSerialPort}";
+			OutputStatus($"ERROR: Debug connection to {endpoint} failed: {connectionError}");
 		}
 
 		return false;
@@ -670,6 +701,10 @@ public class UnitTestEngine : IDisposable
 			if (source != DebugServerEngine.Stream)
 				return;
 
+			// Fail-fast cancels the rest of the batch, whose responses can still arrive.
+			if (MosaSettings.UnitTestFailFast && Errors != 0)
+				return;
+
 			WatchDog.Restart();
 
 			var unittest = Active[id];
@@ -679,11 +714,12 @@ public class UnitTestEngine : IDisposable
 
 			CompletedUnitTestCount++;
 
-			if (MosaSettings.Diagnostic && Stopwatch.Elapsed.TotalSeconds >= 1)
+			if ((MosaSettings.Diagnostic || MosaSettings.Platform == "ARM32") && Stopwatch.Elapsed.TotalSeconds >= 1)
 			{
 				var elapsedSeconds = (int)Stopwatch.Elapsed.TotalSeconds;
+				var interval = MosaSettings.Diagnostic ? 1 : 10;
 
-				if (elapsedSeconds != LastProgressSecond)
+				if (elapsedSeconds >= interval && (LastProgressSecond < 0 || elapsedSeconds - LastProgressSecond >= interval))
 				{
 					LastProgressSecond = elapsedSeconds;
 
@@ -720,6 +756,9 @@ public class UnitTestEngine : IDisposable
 
 				CheckAbort();
 			}
+
+			if (MosaSettings.Platform == "ARM32")
+				Monitor.Pulse(Queue);
 		}
 	}
 

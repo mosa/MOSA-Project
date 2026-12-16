@@ -20,7 +20,7 @@ public sealed class CompareR4 : BaseIRTransform
 		MoveConstantRightForComparison(context);
 
 		var result = context.Result;
-		var condition = context.ConditionCode;
+		var condition = FloatingPointCondition(context.ConditionCode);
 		var operand1 = context.Operand1;
 		var operand2 = context.Operand2;
 
@@ -29,7 +29,7 @@ public sealed class CompareR4 : BaseIRTransform
 
 		context.SetInstruction(ARM32.VCmp, null, operand1, operand2);
 		context.AppendInstruction(ARM32.VMrs_APSR);
-		context.AppendInstruction(ARM32.Mov, condition, result, Operand.Constant32_0);
-		context.AppendInstruction(ARM32.Mov, condition.GetOpposite(), result, Operand.Constant32_1);
+		context.AppendInstruction(ARM32.Mov, condition, result, Operand.Constant32_1);
+		context.AppendInstruction(ARM32.Mov, condition.GetOpposite(), result, Operand.Constant32_0);
 	}
 }

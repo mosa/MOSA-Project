@@ -12,23 +12,24 @@
 		"[x64-cmov32]=[x64-rex32],operand-prefix=0x0F,opcode=[opcode-cmov],mod=11,reg=reg3:r,rm=reg3:o2,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o2",
 		"[x64-cmov64]=[x64-rex64],operand-prefix=0x0F,opcode=[opcode-cmov],mod=11,reg=reg3:r,rm=reg3:o2,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o2",
 
-		"[x64-rex32-base-load-ebp+zero]=[x64-rex32],mod=01,reg=reg3:[dest],rm=101,displacement=0x00,rex.r=reg4x:[dest],rex.x=0,rex.b=0",
-		"[x64-rex32-base-load-ebp+register]=[x64-rex32],mod=01,reg=reg3:[dest],rm=100,scale=00,index=reg3:[membase],base=101,displacement=0x00,rex.r=reg4x:[dest],rex.x=reg4x:[membase],rex.b=0",
-		"[x64-rex32-base-load-esp+zero]=[x64-rex32],mod=00,reg=reg3:[dest],rm=100,scale=00,index=100,base=100,rex.r=reg4x:[dest],rex.x=0,rex.b=0",
-		"[x64-rex32-base-load-esp+sbyte]=[x64-rex32],mod=01,reg=reg3:[dest],rm=100,scale=00,index=100,base=100,displacement=int8:[offset],rex.r=reg4x:[dest],rex.x=0,rex.b=0",
-		"[x64-rex32-base-load-esp+constant]=[x64-rex32],mod=10,reg=reg3:[dest],rm=100,scale=00,index=100,base=100,displacement=int32:[offset],rex.r=reg4x:[dest],rex.x=0,rex.b=0",
-		"[x64-rex32-base-load-register+register]=[x64-rex32],mod=00,reg=reg3:[dest],rm=100,scale=00,index=reg3:[offset],base=reg3:[membase],rex.r=reg4x:[dest],rex.x=reg4x:[membase],rex.b=0",
+		"[x64-rex32-base-load-ebp+zero]=[x64-rex32],mod=01,reg=reg3:[dest],rm=101,displacement=0x00,rex.r=reg4x:[dest],rex.x=0,rex.b=reg4x:[membase]",
+		"[x64-rex32-base-load-ebp+register]=[x64-rex32],mod=01,reg=reg3:[dest],rm=100,scale=00,index=reg3:[offset],base=101,displacement=0x00,rex.r=reg4x:[dest],rex.x=reg4x:[offset],rex.b=reg4x:[membase]",
+		"[x64-rex32-base-load-esp+zero]=[x64-rex32],mod=00,reg=reg3:[dest],rm=100,scale=00,index=100,base=100,rex.r=reg4x:[dest],rex.x=0,rex.b=reg4x:[membase]",
+		"[x64-rex32-base-load-esp+sbyte]=[x64-rex32],mod=01,reg=reg3:[dest],rm=100,scale=00,index=100,base=100,displacement=int8:[offset],rex.r=reg4x:[dest],rex.x=0,rex.b=reg4x:[membase]",
+		"[x64-rex32-base-load-esp+constant]=[x64-rex32],mod=10,reg=reg3:[dest],rm=100,scale=00,index=100,base=100,displacement=int32:[offset],rex.r=reg4x:[dest],rex.x=0,rex.b=reg4x:[membase]",
+		"[x64-rex32-base-load-register+register]=[x64-rex32],mod=00,reg=reg3:[dest],rm=100,scale=00,index=reg3:[offset],base=reg3:[membase],rex.r=reg4x:[dest],rex.x=reg4x:[offset],rex.b=reg4x:[membase]",
 		"[x64-rex32-base-load-register+zero]=[x64-rex32],mod=00,reg=reg3:[dest],rm=reg3:[membase],rex.r=reg4x:[dest],rex.x=0,rex.b=reg4x:[membase]",
 		"[x64-rex32-base-load-register+sbyte]=[x64-rex32],mod=01,reg=reg3:[dest],rm=reg3:[membase],immediate=int8:[offset],rex.r=reg4x:[dest],rex.x=0,rex.b=reg4x:[membase]",
 		"[x64-rex32-base-load-register+constant]=[x64-rex32],mod=10,reg=reg3:[dest],rm=reg3:[membase],immediate=int32:[offset],rex.r=reg4x:[dest],rex.x=0,rex.b=reg4x:[membase]",
 		"[x64-rex32-base-load-constant+zero]=[x64-rex32],mod=00,reg=reg3:[dest],rm=100,scale=00,index=100,base=101,displacement=int32:[membase],rex.r=reg4x:[dest],rex.x=0,rex.b=0",
 		"[x64-rex32-base-load-constant+constant]=[x64-rex32],mod=00,reg=reg3:[dest],rm=100,scale=00,index=100,base=101,displacement=imm32+:[membase]:[offset],rex.r=reg4x:[dest],rex.x=0,rex.b=0",
 
-		"[x64-rex32-common-load-ebp+zero]=[x64-rex32-base-load-ebp+zero],dest=r",
-		"[x64-rex32-common-load-ebp+register]=[x64-rex32-base-load-ebp+register],dest=r,membase=o2",
-		"[x64-rex32-common-load-esp+zero]=[x64-rex32-base-load-esp+zero],dest=r",
-		"[x64-rex32-common-load-esp+sbyte]=[x64-rex32-base-load-esp+sbyte],dest=r,offset=o2",
-		"[x64-rex32-common-load-esp+constant]=[x64-rex32-base-load-esp+constant],dest=r,offset=o2",
+		"[x64-rex32-common-load-ebp+zero]=[x64-rex32-base-load-ebp+zero],dest=r,membase=o1",
+		"[x64-rex32-common-load-ebp+register]=[x64-rex32-base-load-ebp+register],dest=r,membase=o1,offset=o2",
+		"[x64-rex32-common-load-esp+zero]=[x64-rex32-base-load-esp+zero],dest=r,membase=o1",
+		"[x64-rex32-common-load-esp+sbyte]=[x64-rex32-base-load-esp+sbyte],dest=r,membase=o1,offset=o2",
+		"[x64-rex32-common-load-esp+constant]=[x64-rex32-base-load-esp+constant],dest=r,membase=o1,offset=o2",
+		"[x64-rex32-common-load-register+esp]=[x64-rex32],mod=00,reg=reg3:r,rm=100,scale=00,index=reg3:o1,base=100,rex.r=reg4x:r,rex.x=reg4x:o1,rex.b=0",
 		"[x64-rex32-common-load-register+register]=[x64-rex32-base-load-register+register],dest=r,membase=o1,offset=o2",
 		"[x64-rex32-common-load-register+zero]=[x64-rex32-base-load-register+zero],dest=r,membase=o1",
 		"[x64-rex32-common-load-register+sbyte]=[x64-rex32-base-load-register+sbyte],dest=r,membase=o1,offset=o2",
@@ -82,23 +83,24 @@
 		"[x64-rex32-common-store-constant-constant+zero]=[x64-rex32-base-store-constant-constant+zero],opcode=[opcode-constant],value=o3,membase=o1",
 		"[x64-rex32-common-store-constant-constant+constant]=[x64-rex32-base-store-constant-constant+constant],opcode=[opcode-constant],value=o3,membase=o1,offset=o2",
 
-		"[x64-rex64-base-load-ebp+zero]=[x64-rex64],mod=01,reg=reg3:[dest],rm=101,displacement=0x00,rex.r=reg4x:[dest],rex.x=0,rex.b=0",
-		"[x64-rex64-base-load-ebp+register]=[x64-rex64],mod=01,reg=reg3:[dest],rm=100,scale=00,index=reg3:[membase],base=101,displacement=0x00,rex.r=reg4x:[dest],rex.x=reg4x:[membase],rex.b=0",
-		"[x64-rex64-base-load-esp+zero]=[x64-rex64],mod=00,reg=reg3:[dest],rm=100,scale=00,index=100,base=100,rex.r=reg4x:[dest],rex.x=0,rex.b=0",
-		"[x64-rex64-base-load-esp+sbyte]=[x64-rex64],mod=01,reg=reg3:[dest],rm=100,scale=00,index=100,base=100,displacement=int8:[offset],rex.r=reg4x:[dest],rex.x=0,rex.b=0",
-		"[x64-rex64-base-load-esp+constant]=[x64-rex64],mod=10,reg=reg3:[dest],rm=100,scale=00,index=100,base=100,displacement=int32:[offset],rex.r=reg4x:[dest],rex.x=0,rex.b=0",
-		"[x64-rex64-base-load-register+register]=[x64-rex64],mod=00,reg=reg3:[dest],rm=100,scale=00,index=reg3:[offset],base=reg3:[membase],rex.r=reg4x:[dest],rex.x=reg4x:[membase],rex.b=0",
+		"[x64-rex64-base-load-ebp+zero]=[x64-rex64],mod=01,reg=reg3:[dest],rm=101,displacement=0x00,rex.r=reg4x:[dest],rex.x=0,rex.b=reg4x:[membase]",
+		"[x64-rex64-base-load-ebp+register]=[x64-rex64],mod=01,reg=reg3:[dest],rm=100,scale=00,index=reg3:[offset],base=101,displacement=0x00,rex.r=reg4x:[dest],rex.x=reg4x:[offset],rex.b=reg4x:[membase]",
+		"[x64-rex64-base-load-esp+zero]=[x64-rex64],mod=00,reg=reg3:[dest],rm=100,scale=00,index=100,base=100,rex.r=reg4x:[dest],rex.x=0,rex.b=reg4x:[membase]",
+		"[x64-rex64-base-load-esp+sbyte]=[x64-rex64],mod=01,reg=reg3:[dest],rm=100,scale=00,index=100,base=100,displacement=int8:[offset],rex.r=reg4x:[dest],rex.x=0,rex.b=reg4x:[membase]",
+		"[x64-rex64-base-load-esp+constant]=[x64-rex64],mod=10,reg=reg3:[dest],rm=100,scale=00,index=100,base=100,displacement=int32:[offset],rex.r=reg4x:[dest],rex.x=0,rex.b=reg4x:[membase]",
+		"[x64-rex64-base-load-register+register]=[x64-rex64],mod=00,reg=reg3:[dest],rm=100,scale=00,index=reg3:[offset],base=reg3:[membase],rex.r=reg4x:[dest],rex.x=reg4x:[offset],rex.b=reg4x:[membase]",
 		"[x64-rex64-base-load-register+zero]=[x64-rex64],mod=00,reg=reg3:[dest],rm=reg3:[membase],rex.r=reg4x:[dest],rex.x=0,rex.b=reg4x:[membase]",
 		"[x64-rex64-base-load-register+sbyte]=[x64-rex64],mod=01,reg=reg3:[dest],rm=reg3:[membase],immediate=int8:[offset],rex.r=reg4x:[dest],rex.x=0,rex.b=reg4x:[membase]",
 		"[x64-rex64-base-load-register+constant]=[x64-rex64],mod=10,reg=reg3:[dest],rm=reg3:[membase],immediate=int32:[offset],rex.r=reg4x:[dest],rex.x=0,rex.b=reg4x:[membase]",
 		"[x64-rex64-base-load-constant+zero]=[x64-rex64],mod=00,reg=reg3:[dest],rm=100,scale=00,index=100,base=101,displacement=int32:[membase],rex.r=reg4x:[dest],rex.x=0,rex.b=0",
 		"[x64-rex64-base-load-constant+constant]=[x64-rex64],mod=00,reg=reg3:[dest],rm=100,scale=00,index=100,base=101,displacement=imm32+:[membase]:[offset],rex.r=reg4x:[dest],rex.x=0,rex.b=0",
 
-		"[x64-rex64-common-load-ebp+zero]=[x64-rex64-base-load-ebp+zero],dest=r",
-		"[x64-rex64-common-load-ebp+register]=[x64-rex64-base-load-ebp+register],dest=r,membase=o2",
-		"[x64-rex64-common-load-esp+zero]=[x64-rex64-base-load-esp+zero],dest=r",
-		"[x64-rex64-common-load-esp+sbyte]=[x64-rex64-base-load-esp+sbyte],dest=r,offset=o2",
-		"[x64-rex64-common-load-esp+constant]=[x64-rex64-base-load-esp+constant],dest=r,offset=o2",
+		"[x64-rex64-common-load-ebp+zero]=[x64-rex64-base-load-ebp+zero],dest=r,membase=o1",
+		"[x64-rex64-common-load-ebp+register]=[x64-rex64-base-load-ebp+register],dest=r,membase=o1,offset=o2",
+		"[x64-rex64-common-load-esp+zero]=[x64-rex64-base-load-esp+zero],dest=r,membase=o1",
+		"[x64-rex64-common-load-esp+sbyte]=[x64-rex64-base-load-esp+sbyte],dest=r,membase=o1,offset=o2",
+		"[x64-rex64-common-load-esp+constant]=[x64-rex64-base-load-esp+constant],dest=r,membase=o1,offset=o2",
+		"[x64-rex64-common-load-register+esp]=[x64-rex64],mod=00,reg=reg3:r,rm=100,scale=00,index=reg3:o1,base=100,rex.r=reg4x:r,rex.x=reg4x:o1,rex.b=0",
 		"[x64-rex64-common-load-register+register]=[x64-rex64-base-load-register+register],dest=r,membase=o1,offset=o2",
 		"[x64-rex64-common-load-register+zero]=[x64-rex64-base-load-register+zero],dest=r,membase=o1",
 		"[x64-rex64-common-load-register+sbyte]=[x64-rex64-base-load-register+sbyte],dest=r,membase=o1,offset=o2",
@@ -1730,23 +1732,23 @@
 			"OpcodeEncodingAppend": "opcode=0x0F,opcode2=0x29",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[EBP][zero]",
+					"Condition": "[base5][zero]",
 					"Encoding": "[x64-rex32-common-load-ebp+zero]"
 				},
 				{
-					"Condition": "[ESP][zero]",
+					"Condition": "[base4][zero]",
 					"Encoding": "[x64-rex32-common-load-esp+zero]"
 				},
 				{
-					"Condition": "[ESP][constant_imm8]",
+					"Condition": "[base4][constant_imm8]",
 					"Encoding": "[x64-rex32-common-load-esp+sbyte]"
 				},
 				{
-					"Condition": "[ESP][constant]",
+					"Condition": "[base4][constant]",
 					"Encoding": "[x64-rex32-common-load-esp+constant]"
 				},
 				{
-					"Condition": "[register][register]",
+					"Condition": "[register][notesp]",
 					"Encoding": "[x64-rex32-common-load-register+register]"
 				},
 				{
@@ -1905,28 +1907,32 @@
 			"OpcodeEncodingAppend": "opcode=0x8A",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[EBP][zero]",
+					"Condition": "[base5][zero]",
 					"Encoding": "[x64-rex32-common-load-ebp+zero]"
 				},
 
 				{
-					"Condition": "[EBP][register]",
+					"Condition": "[notesp][ESP]",
+					"Encoding": "[x64-rex32-common-load-register+esp]"
+				},
+				{
+					"Condition": "[base5][notesp]",
 					"Encoding": "[x64-rex32-common-load-ebp+register]"
 				},
 				{
-					"Condition": "[ESP][zero]",
+					"Condition": "[base4][zero]",
 					"Encoding": "[x64-rex32-common-load-esp+zero]"
 				},
 				{
-					"Condition": "[ESP][constant_imm8]",
+					"Condition": "[base4][constant_imm8]",
 					"Encoding": "[x64-rex32-common-load-esp+sbyte]"
 				},
 				{
-					"Condition": "[ESP][constant]",
+					"Condition": "[base4][constant]",
 					"Encoding": "[x64-rex32-common-load-esp+constant]"
 				},
 				{
-					"Condition": "[register][register]",
+					"Condition": "[register][notesp]",
 					"Encoding": "[x64-rex32-common-load-register+register]"
 				},
 				{
@@ -1967,12 +1973,16 @@
 			"OpcodeEncodingAppend": "operand-prefix=0x66,opcode=0x8B",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[EBP][zero]",
+					"Condition": "[base5][zero]",
 					"Encoding": "[x64-rex32-common-load-ebp+zero]"
 				},
 
 				{
-					"Condition": "[EBP][register]",
+					"Condition": "[notesp][ESP]",
+					"Encoding": "[x64-rex32-common-load-register+esp]"
+				},
+				{
+					"Condition": "[base5][notesp]",
 					"Encoding": "[x64-rex32-common-load-ebp+register]"
 				},
 				{
@@ -1980,15 +1990,15 @@
 					"Encoding": "[x64-common-load-esp+zero]"
 				},
 				{
-					"Condition": "[ESP][constant_imm8]",
+					"Condition": "[base4][constant_imm8]",
 					"Encoding": "[x64-rex32-common-load-esp+sbyte]"
 				},
 				{
-					"Condition": "[ESP][constant]",
+					"Condition": "[base4][constant]",
 					"Encoding": "[x64-rex32-common-load-esp+constant]"
 				},
 				{
-					"Condition": "[register][register]",
+					"Condition": "[register][notesp]",
 					"Encoding": "[x64-rex32-common-load-register+register]"
 				},
 				{
@@ -2029,28 +2039,32 @@
 			"OpcodeEncodingAppend": "opcode=0x8B",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[EBP][zero]",
+					"Condition": "[base5][zero]",
 					"Encoding": "[x64-rex32-common-load-ebp+zero]"
 				},
 
 				{
-					"Condition": "[EBP][register]",
+					"Condition": "[notesp][ESP]",
+					"Encoding": "[x64-rex32-common-load-register+esp]"
+				},
+				{
+					"Condition": "[base5][notesp]",
 					"Encoding": "[x64-rex32-common-load-ebp+register]"
 				},
 				{
-					"Condition": "[ESP][zero]",
+					"Condition": "[base4][zero]",
 					"Encoding": "[x64-rex32-common-load-esp+zero]"
 				},
 				{
-					"Condition": "[ESP][constant_imm8]",
+					"Condition": "[base4][constant_imm8]",
 					"Encoding": "[x64-rex32-common-load-esp+sbyte]"
 				},
 				{
-					"Condition": "[ESP][constant]",
+					"Condition": "[base4][constant]",
 					"Encoding": "[x64-rex32-common-load-esp+constant]"
 				},
 				{
-					"Condition": "[register][register]",
+					"Condition": "[register][notesp]",
 					"Encoding": "[x64-rex32-common-load-register+register]"
 				},
 				{
@@ -2091,28 +2105,32 @@
 			"OpcodeEncodingAppend": "opcode=0x8B",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[EBP][zero]",
+					"Condition": "[base5][zero]",
 					"Encoding": "[x64-rex64-common-load-ebp+zero]"
 				},
 
 				{
-					"Condition": "[EBP][register]",
+					"Condition": "[notesp][ESP]",
+					"Encoding": "[x64-rex64-common-load-register+esp]"
+				},
+				{
+					"Condition": "[base5][notesp]",
 					"Encoding": "[x64-rex64-common-load-ebp+register]"
 				},
 				{
-					"Condition": "[ESP][zero]",
+					"Condition": "[base4][zero]",
 					"Encoding": "[x64-rex64-common-load-esp+zero]"
 				},
 				{
-					"Condition": "[ESP][constant_imm8]",
+					"Condition": "[base4][constant_imm8]",
 					"Encoding": "[x64-rex64-common-load-esp+sbyte]"
 				},
 				{
-					"Condition": "[ESP][constant]",
+					"Condition": "[base4][constant]",
 					"Encoding": "[x64-rex64-common-load-esp+constant]"
 				},
 				{
-					"Condition": "[register][register]",
+					"Condition": "[register][notesp]",
 					"Encoding": "[x64-rex64-common-load-register+register]"
 				},
 				{
@@ -2172,23 +2190,23 @@
 			"OpcodeEncodingAppend": "opcode=0xF2,opcode2=0x0F,opcode3=0x10",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[EBP][zero]",
+					"Condition": "[base5][zero]",
 					"Encoding": "[x64-rex32-common-load-ebp+zero]"
 				},
 				{
-					"Condition": "[ESP][zero]",
+					"Condition": "[base4][zero]",
 					"Encoding": "[x64-rex32-common-load-esp+zero]"
 				},
 				{
-					"Condition": "[ESP][constant_imm8]",
+					"Condition": "[base4][constant_imm8]",
 					"Encoding": "[x64-rex32-common-load-esp+sbyte]"
 				},
 				{
-					"Condition": "[ESP][constant]",
+					"Condition": "[base4][constant]",
 					"Encoding": "[x64-rex32-common-load-esp+constant]"
 				},
 				{
-					"Condition": "[register][register]",
+					"Condition": "[register][notesp]",
 					"Encoding": "[x64-rex32-common-load-register+register]"
 				},
 				{
@@ -2306,23 +2324,23 @@
 			"OpcodeEncodingAppend": "opcode=0xF3,opcode2=0x0F,opcode3=0x10",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[EBP][zero]",
+					"Condition": "[base5][zero]",
 					"Encoding": "[x64-rex32-common-load-ebp+zero]"
 				},
 				{
-					"Condition": "[ESP][zero]",
+					"Condition": "[base4][zero]",
 					"Encoding": "[x64-rex32-common-load-esp+zero]"
 				},
 				{
-					"Condition": "[ESP][constant_imm8]",
+					"Condition": "[base4][constant_imm8]",
 					"Encoding": "[x64-rex32-common-load-esp+sbyte]"
 				},
 				{
-					"Condition": "[ESP][constant]",
+					"Condition": "[base4][constant]",
 					"Encoding": "[x64-rex32-common-load-esp+constant]"
 				},
 				{
-					"Condition": "[register][register]",
+					"Condition": "[register][notesp]",
 					"Encoding": "[x64-rex32-common-load-register+register]"
 				},
 				{
@@ -2742,29 +2760,32 @@
 			"OpcodeEncodingAppend": "opcode-register=0x89,opcode-constant=0xC7,size=32",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[EBP][zero][register]",
-					"Encoding": "[x64-rex64-common-store-register-ebp+zero]"
-				},
-
-				{
-					"Condition": "[EBP][register][register]",
-					"Encoding": "[x64-rex64-common-store-register-ebp+register]"
+					"Condition": "[base5][zero][register]",
+					"Encoding": "[x64-rex64],opcode=0x89,mod=01,reg=reg3:o3,rm=101,displacement=0x00,rex.r=reg4x:o3,rex.x=0,rex.b=reg4x:o1"
 				},
 				{
-					"Condition": "[ESP][zero][register]",
-					"Encoding": "[x64-rex64-common-store-register-esp+zero]"
+					"Condition": "[base4][zero][register]",
+					"Encoding": "[x64-rex64],opcode=0x89,mod=00,reg=reg3:o3,rm=100,scale=00,index=100,base=100,rex.r=reg4x:o3,rex.x=0,rex.b=reg4x:o1"
 				},
 				{
-					"Condition": "[ESP][constant_imm8][register]",
-					"Encoding": "[x64-rex64-common-store-register-esp+sbyte]"
+					"Condition": "[base4][constant_imm8][register]",
+					"Encoding": "[x64-rex64],opcode=0x89,mod=01,reg=reg3:o3,rm=100,scale=00,index=100,base=100,displacement=int8:o2,rex.r=reg4x:o3,rex.x=0,rex.b=reg4x:o1"
 				},
 				{
-					"Condition": "[ESP][constant][register]",
-					"Encoding": "[x64-rex64-common-store-register-esp+constant]"
+					"Condition": "[base4][constant][register]",
+					"Encoding": "[x64-rex64],opcode=0x89,mod=10,reg=reg3:o3,rm=100,scale=00,index=100,base=100,displacement=int32:o2,rex.r=reg4x:o3,rex.x=0,rex.b=reg4x:o1"
 				},
 				{
-					"Condition": "[register][register][register]",
-					"Encoding": "[x64-rex64-common-store-register-register+register]"
+					"Condition": "[notesp][ESP][register]",
+					"Encoding": "[x64-rex64],opcode=0x89,mod=00,reg=reg3:o3,rm=100,scale=00,index=reg3:o1,base=100,rex.r=reg4x:o3,rex.x=reg4x:o1,rex.b=0"
+				},
+				{
+					"Condition": "[base5][notesp][register]",
+					"Encoding": "[x64-rex64],opcode=0x89,mod=01,reg=reg3:o3,rm=100,scale=00,index=reg3:o2,base=reg3:o1,displacement=0x00,rex.r=reg4x:o3,rex.x=reg4x:o2,rex.b=reg4x:o1"
+				},
+				{
+					"Condition": "[register][notesp][register]",
+					"Encoding": "[x64-rex64],opcode=0x89,mod=00,reg=reg3:o3,rm=100,scale=00,index=reg3:o2,base=reg3:o1,rex.r=reg4x:o3,rex.x=reg4x:o2,rex.b=reg4x:o1"
 				},
 				{
 					"Condition": "[register][zero][register]",
@@ -2944,28 +2965,32 @@
 			"OpcodeEncodingAppend": "opcode=0x0F,opcode2=0xBE",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[EBP][zero]",
+					"Condition": "[base5][zero]",
 					"Encoding": "[x64-rex32-common-load-ebp+zero]"
 				},
 
 				{
-					"Condition": "[EBP][register]",
+					"Condition": "[notesp][ESP]",
+					"Encoding": "[x64-rex32-common-load-register+esp]"
+				},
+				{
+					"Condition": "[base5][notesp]",
 					"Encoding": "[x64-rex32-common-load-ebp+register]"
 				},
 				{
-					"Condition": "[ESP][zero]",
+					"Condition": "[base4][zero]",
 					"Encoding": "[x64-rex32-common-load-esp+zero]"
 				},
 				{
-					"Condition": "[ESP][constant_imm8]",
+					"Condition": "[base4][constant_imm8]",
 					"Encoding": "[x64-rex32-common-load-esp+sbyte]"
 				},
 				{
-					"Condition": "[ESP][constant]",
+					"Condition": "[base4][constant]",
 					"Encoding": "[x64-rex32-common-load-esp+constant]"
 				},
 				{
-					"Condition": "[register][register]",
+					"Condition": "[register][notesp]",
 					"Encoding": "[x64-rex32-common-load-register+register]"
 				},
 				{
@@ -3006,28 +3031,32 @@
 			"OpcodeEncodingAppend": "opcode=0x0F,opcode2=0xBF",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[EBP][zero]",
+					"Condition": "[base5][zero]",
 					"Encoding": "[x64-rex32-common-load-ebp+zero]"
 				},
 
 				{
-					"Condition": "[EBP][register]",
+					"Condition": "[notesp][ESP]",
+					"Encoding": "[x64-rex32-common-load-register+esp]"
+				},
+				{
+					"Condition": "[base5][notesp]",
 					"Encoding": "[x64-rex32-common-load-ebp+register]"
 				},
 				{
-					"Condition": "[ESP][zero]",
+					"Condition": "[base4][zero]",
 					"Encoding": "[x64-rex32-common-load-esp+zero]"
 				},
 				{
-					"Condition": "[ESP][constant_imm8]",
+					"Condition": "[base4][constant_imm8]",
 					"Encoding": "[x64-rex32-common-load-esp+sbyte]"
 				},
 				{
-					"Condition": "[ESP][constant]",
+					"Condition": "[base4][constant]",
 					"Encoding": "[x64-rex32-common-load-esp+constant]"
 				},
 				{
-					"Condition": "[register][register]",
+					"Condition": "[register][notesp]",
 					"Encoding": "[x64-rex32-common-load-register+register]"
 				},
 				{
@@ -3068,28 +3097,32 @@
 			"OpcodeEncodingAppend": "opcode=0x63",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[EBP][zero]",
+					"Condition": "[base5][zero]",
 					"Encoding": "[x64-rex64-common-load-ebp+zero]"
 				},
 
 				{
-					"Condition": "[EBP][register]",
+					"Condition": "[notesp][ESP]",
+					"Encoding": "[x64-rex64-common-load-register+esp]"
+				},
+				{
+					"Condition": "[base5][notesp]",
 					"Encoding": "[x64-rex64-common-load-ebp+register]"
 				},
 				{
-					"Condition": "[ESP][zero]",
+					"Condition": "[base4][zero]",
 					"Encoding": "[x64-rex64-common-load-esp+zero]"
 				},
 				{
-					"Condition": "[ESP][constant_imm8]",
+					"Condition": "[base4][constant_imm8]",
 					"Encoding": "[x64-rex64-common-load-esp+sbyte]"
 				},
 				{
-					"Condition": "[ESP][constant]",
+					"Condition": "[base4][constant]",
 					"Encoding": "[x64-rex64-common-load-esp+constant]"
 				},
 				{
-					"Condition": "[register][register]",
+					"Condition": "[register][notesp]",
 					"Encoding": "[x64-rex64-common-load-register+register]"
 				},
 				{
@@ -3149,23 +3182,23 @@
 			"OpcodeEncodingAppend": "opcode=0x0F,opcode2=0x10",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[EBP][zero]",
+					"Condition": "[base5][zero]",
 					"Encoding": "[x64-rex32-common-load-ebp+zero]"
 				},
 				{
-					"Condition": "[ESP][zero]",
+					"Condition": "[base4][zero]",
 					"Encoding": "[x64-rex32-common-load-esp+zero]"
 				},
 				{
-					"Condition": "[ESP][constant_imm8]",
+					"Condition": "[base4][constant_imm8]",
 					"Encoding": "[x64-rex32-common-load-esp+sbyte]"
 				},
 				{
-					"Condition": "[ESP][constant]",
+					"Condition": "[base4][constant]",
 					"Encoding": "[x64-rex32-common-load-esp+constant]"
 				},
 				{
-					"Condition": "[register][register]",
+					"Condition": "[register][notesp]",
 					"Encoding": "[x64-rex32-common-load-register+register]"
 				},
 				{
@@ -3359,28 +3392,32 @@
 			"OpcodeEncodingAppend": "opcode=0x0F,opcode2=0xB6",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[EBP][zero]",
+					"Condition": "[base5][zero]",
 					"Encoding": "[x64-rex32-common-load-ebp+zero]"
 				},
 
 				{
-					"Condition": "[EBP][register]",
+					"Condition": "[notesp][ESP]",
+					"Encoding": "[x64-rex32-common-load-register+esp]"
+				},
+				{
+					"Condition": "[base5][notesp]",
 					"Encoding": "[x64-rex32-common-load-ebp+register]"
 				},
 				{
-					"Condition": "[ESP][zero]",
+					"Condition": "[base4][zero]",
 					"Encoding": "[x64-rex32-common-load-esp+zero]"
 				},
 				{
-					"Condition": "[ESP][constant_imm8]",
+					"Condition": "[base4][constant_imm8]",
 					"Encoding": "[x64-rex32-common-load-esp+sbyte]"
 				},
 				{
-					"Condition": "[ESP][constant]",
+					"Condition": "[base4][constant]",
 					"Encoding": "[x64-rex32-common-load-esp+constant]"
 				},
 				{
-					"Condition": "[register][register]",
+					"Condition": "[register][notesp]",
 					"Encoding": "[x64-rex32-common-load-register+register]"
 				},
 				{
@@ -3421,28 +3458,32 @@
 			"OpcodeEncodingAppend": "opcode=0x0F,opcode2=0xB7",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[EBP][zero]",
+					"Condition": "[base5][zero]",
 					"Encoding": "[x64-rex32-common-load-ebp+zero]"
 				},
 
 				{
-					"Condition": "[EBP][register]",
+					"Condition": "[notesp][ESP]",
+					"Encoding": "[x64-rex32-common-load-register+esp]"
+				},
+				{
+					"Condition": "[base5][notesp]",
 					"Encoding": "[x64-rex32-common-load-ebp+register]"
 				},
 				{
-					"Condition": "[ESP][zero]",
+					"Condition": "[base4][zero]",
 					"Encoding": "[x64-rex32-common-load-esp+zero]"
 				},
 				{
-					"Condition": "[ESP][constant_imm8]",
+					"Condition": "[base4][constant_imm8]",
 					"Encoding": "[x64-rex32-common-load-esp+sbyte]"
 				},
 				{
-					"Condition": "[ESP][constant]",
+					"Condition": "[base4][constant]",
 					"Encoding": "[x64-rex32-common-load-esp+constant]"
 				},
 				{
-					"Condition": "[register][register]",
+					"Condition": "[register][notesp]",
 					"Encoding": "[x64-rex32-common-load-register+register]"
 				},
 				{
@@ -3483,28 +3524,32 @@
 			"OpcodeEncodingAppend": "opcode=0x8B",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[EBP][zero]",
+					"Condition": "[base5][zero]",
 					"Encoding": "[x64-rex32-common-load-ebp+zero]"
 				},
 
 				{
-					"Condition": "[EBP][register]",
+					"Condition": "[notesp][ESP]",
+					"Encoding": "[x64-rex32-common-load-register+esp]"
+				},
+				{
+					"Condition": "[base5][notesp]",
 					"Encoding": "[x64-rex32-common-load-ebp+register]"
 				},
 				{
-					"Condition": "[ESP][zero]",
+					"Condition": "[base4][zero]",
 					"Encoding": "[x64-rex32-common-load-esp+zero]"
 				},
 				{
-					"Condition": "[ESP][constant_imm8]",
+					"Condition": "[base4][constant_imm8]",
 					"Encoding": "[x64-rex32-common-load-esp+sbyte]"
 				},
 				{
-					"Condition": "[ESP][constant]",
+					"Condition": "[base4][constant]",
 					"Encoding": "[x64-rex32-common-load-esp+constant]"
 				},
 				{
-					"Condition": "[register][register]",
+					"Condition": "[register][notesp]",
 					"Encoding": "[x64-rex32-common-load-register+register]"
 				},
 				{
@@ -4145,7 +4190,7 @@
 				},
 				{
 					"Condition": "[#register][constant]",
-					"Encoding": "[x64-rex64],opcode=0xC1,mod=11,reg=111,rm=reg3:r,immediate=int8:o2,rex.r=reg4x:r,rex.x=0,rex.b=0"
+					"Encoding": "[x64-rex64],opcode=0xC1,mod=11,reg=111,rm=reg3:r,immediate=int8:o2,rex.r=0,rex.x=0,rex.b=reg4x:r"
 				}
 			]
 		},
@@ -4247,7 +4292,7 @@
 				},
 				{
 					"Condition": "[#register][constant]",
-					"Encoding": "[x64-rex64],opcode=0xC1,mod=11,reg=100,rm=reg3:r,immediate=int8:o2,rex.r=reg4x:r,rex.x=0,rex.b=0"
+					"Encoding": "[x64-rex64],opcode=0xC1,mod=11,reg=100,rm=reg3:r,immediate=int8:o2,rex.r=0,rex.x=0,rex.b=reg4x:r"
 				}
 			]
 		},
@@ -4312,15 +4357,15 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[#register][register]",
-					"Encoding": "[x64-rex64],opcode=0xD3,mod=11,reg=101,rm=reg3:r,rex.r=0,rex.x=0,rex.b=reg4x:r"
+					"Encoding": "[x64-rex32],opcode=0xD3,mod=11,reg=101,rm=reg3:r,rex.r=0,rex.x=0,rex.b=reg4x:r"
 				},
 				{
 					"Condition": "[#register][1]",
-					"Encoding": "[x64-rex64],opcode=0xD1,mod=11,reg=101,rm=reg3:r,rex.r=0,rex.x=0,rex.b=reg4x:r"
+					"Encoding": "[x64-rex32],opcode=0xD1,mod=11,reg=101,rm=reg3:r,rex.r=0,rex.x=0,rex.b=reg4x:r"
 				},
 				{
 					"Condition": "[#register][constant]",
-					"Encoding": "[x64-rex32],opcode=0xC1,mod=11,reg=101,rm=reg3:r,immediate=int8:o2,rex.r=reg4x:r,rex.x=0,rex.b=0"
+					"Encoding": "[x64-rex32],opcode=0xC1,mod=11,reg=101,rm=reg3:r,immediate=int8:o2,rex.r=0,rex.x=0,rex.b=reg4x:r"
 				}
 			]
 		},
@@ -4347,7 +4392,7 @@
 				},
 				{
 					"Condition": "[#register][constant]",
-					"Encoding": "[x64-rex64],opcode=0xC1,mod=11,reg=101,rm=reg3:r,immediate=int8:o2,rex.r=reg4x:r,rex.x=0,rex.b=0"
+					"Encoding": "[x64-rex64],opcode=0xC1,mod=11,reg=101,rm=reg3:r,immediate=int8:o2,rex.r=0,rex.x=0,rex.b=reg4x:r"
 				}
 			]
 		},
@@ -4615,10 +4660,10 @@
 		{
 			"Name": "Ucomisd",
 			"FamilyName": "X64",
-			"FlagsCleared": "",
-			"FlagsModified": "",
+			"FlagsCleared": "SO",
+			"FlagsModified": "ZCP",
 			"FlagsSet": "",
-			"FlagsUnchanged": "ZCSOP",
+			"FlagsUnchanged": "",
 			"FlagsUndefined": "",
 			"FlagsUsed": "",
 			"OperandCount": 2,
@@ -4634,10 +4679,10 @@
 		{
 			"Name": "Ucomiss",
 			"FamilyName": "X64",
-			"FlagsCleared": "",
-			"FlagsModified": "",
+			"FlagsCleared": "SO",
+			"FlagsModified": "ZCP",
 			"FlagsSet": "",
-			"FlagsUnchanged": "ZCSOP",
+			"FlagsUnchanged": "",
 			"FlagsUndefined": "",
 			"FlagsUsed": "",
 			"OperandCount": 2,

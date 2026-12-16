@@ -95,7 +95,7 @@ public class Compiler
 			OutputStatus($"Output file: {compiler.MosaSettings.OutputFile}");
 			OutputStatus($"Available Cores: {Environment.ProcessorCount} | Max Threads: {compiler.MosaSettings.MaxThreads}");
 			ReportProcessAffinity();
-			OutputStatus($"Platform: {compiler.MosaSettings.Platform}");
+			OutputStatus($"Platform: {compiler.MosaSettings.Platform} | Optimization Level: {OptimizationLevel.GetDescription(compiler.MosaSettings)}");
 
 			try
 			{

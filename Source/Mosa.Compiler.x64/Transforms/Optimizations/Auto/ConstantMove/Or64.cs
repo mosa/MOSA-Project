@@ -25,7 +25,7 @@ public sealed class Or64 : BaseTransform
 		if (context.Operand2.Definitions[0].Instruction != X64.Mov64)
 			return false;
 
-		if (!IsConstant(context.Operand2.Definitions[0].Operand1))
+		if (!IsConstantInSigned32BitRange(context.Operand2.Definitions[0].Operand1))
 			return false;
 
 		if (AreAnyStatusFlagsUsed(context, transform.Window))

@@ -109,6 +109,11 @@ public abstract class BaseTransform : IComparable<BaseTransform>
 		return operand.IsConstant;
 	}
 
+	protected static bool IsConstantInSigned32BitRange(Operand operand)
+	{
+		return operand.IsResolvedConstant && operand.ConstantSigned64 is >= int.MinValue and <= int.MaxValue;
+	}
+
 	protected static bool IsCPURegister(Operand operand)
 	{
 		return operand.IsPhysicalRegister;

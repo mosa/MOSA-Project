@@ -355,7 +355,9 @@ public static class AppLocations
 					"/usr/share/ovmf",
 					"/usr/share/OVMF",
 					"/opt/homebrew/share/qemu/"
-				]);
+				])
+				?? TryFind("OVMF_CODE_4M.fd", ["/usr/share/OVMF", "/usr/share/ovmf"])
+				?? TryFind("OVMF_CODE.fd", ["/usr/share/OVMF", "/usr/share/ovmf"]);
 	}
 
 	private static string FindQemuEDK2ARM32()

@@ -25,6 +25,9 @@ public sealed class Sub64ToLea64 : BaseTransform
 		if (!context.Operand2.IsResolvedConstant)
 			return false;
 
+		if (context.Operand2.ConstantSigned64 is < -(long)int.MaxValue or > -(long)int.MinValue)
+			return false;
+
 		if (context.Operand1.Register == CPURegister.RSP)
 			return false;
 

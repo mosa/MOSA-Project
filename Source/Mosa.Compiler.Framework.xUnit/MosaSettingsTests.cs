@@ -67,6 +67,66 @@ public class MosaSettingsTests
 	}
 
 	[Theory]
+	[InlineData("-o0", "-o0")]
+	[InlineData("-o1", "-o1")]
+	[InlineData("-o2", "-o2")]
+	[InlineData("-o3", "-o3")]
+	[InlineData("-o4", "-o4")]
+	[InlineData("-o5", "-o5")]
+	[InlineData("-o6", "-o6")]
+	[InlineData("-o7", "-o7")]
+	[InlineData("-o8", "-o8")]
+	[InlineData("-o9", "-o9")]
+	[InlineData("-oMax", "-o9")]
+	[InlineData("-oNone", "-oNone")]
+	[InlineData("-oSize", "-oSize")]
+	[InlineData("-oFast", "-oFast")]
+	public void OptimizationLevelIdentifiesPresets(string argument, string expected)
+	{
+		var settings = new MosaSettings();
+		settings.SetDefaultSettings();
+		settings.LoadArguments(new[] { argument });
+
+		Assert.Equal(expected, OptimizationLevel.GetDescription(settings));
+	}
+
+	[Theory]
+	[InlineData("-o7", "-bittracker", "-o8")]
+	[InlineData("-o7", "-two-pass", "Custom")]
+	[InlineData("-o7", "-loop-strength-reduction-off", "Custom")]
+	[InlineData("-o7", "-o3", "-o3")]
+	public void OptimizationLevelReflectsEffectiveOverrides(string first, string second, string expected)
+	{
+		var settings = new MosaSettings();
+		settings.SetDefaultSettings();
+		settings.LoadArguments(new[] { first, second });
+
+		Assert.Equal(expected, OptimizationLevel.GetDescription(settings));
+	}
+
+	[Fact]
+	public void OptimizationLevelIncludesAdditionalInlineSettings()
+	{
+		var settings = new MosaSettings();
+		settings.SetDefaultSettings();
+		settings.LoadArguments(new[] { "-o9" });
+		settings.InlineAggressiveMaximum++;
+		Assert.Equal("Custom", OptimizationLevel.GetDescription(settings));
+
+		settings.InlineAggressiveMaximum--;
+		settings.LoadArguments(new[] { "-inline-exclude", "Example" });
+		Assert.Equal("Custom", OptimizationLevel.GetDescription(settings));
+	}
+
+	[Fact]
+	public void DefaultOptimizationSettingsAreCustom()
+	{
+		var settings = new MosaSettings();
+		settings.SetDefaultSettings();
+		Assert.Equal("Custom", OptimizationLevel.GetDescription(settings));
+	}
+
+	[Theory]
 	[InlineData("x64", 64, 256)]
 	[InlineData("X64", 128, 256)]
 	[InlineData("x64", 256, 256)]

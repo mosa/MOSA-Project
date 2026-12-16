@@ -17,6 +17,10 @@ public sealed class ConvertR4ToI32 : BaseIRTransform
 
 	public override void Transform(Context context, Transform transform)
 	{
-		Translate(transform, context, ARM32.VMov2S, false);
+		var result = context.Result;
+		var operand = MoveConstantToFloatRegister(transform, context, context.Operand1);
+		var converted = transform.VirtualRegisters.AllocateR4();
+		context.SetInstruction(ConvertFloatInteger.ToSigned, converted, operand);
+		context.AppendInstruction(ARM32.VMov2S, result, converted);
 	}
 }

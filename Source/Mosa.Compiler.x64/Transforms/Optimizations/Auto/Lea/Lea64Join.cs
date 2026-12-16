@@ -37,6 +37,9 @@ public sealed class Lea64Join : BaseTransform
 		if (!IsResolvedConstant(context.Operand1.Definitions[0].Operand4))
 			return false;
 
+		if (IsAddSignedOverflow32(ToSigned32(context.Operand1.Definitions[0].Operand4), ToSigned32(context.Operand4)))
+			return false;
+
 		return true;
 	}
 
@@ -50,7 +53,7 @@ public sealed class Lea64Join : BaseTransform
 		var t4 = context.Operand1.Definitions[0].Operand4;
 		var t5 = context.Operand4;
 
-		var e1 = Operand.CreateConstant(Add64(To64(t4), To64(t5)));
+		var e1 = Operand.CreateConstant(SignExtend32x64(Add32(To32(t4), To32(t5))));
 
 		context.SetInstruction(X64.Lea64, result, t1, t2, t3, e1);
 	}

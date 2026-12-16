@@ -10,7 +10,7 @@ namespace Mosa.UnitTests.BareMetal.x86;
 public static class UnitTestEngine
 {
 	private const byte MaxBuffer = 255;
-	private const uint MaxParameters = 8; // max 32-bit parameters
+	private const uint MaxParameters = (MaxBuffer - 12) / 4;
 	private const uint QueueSize = 0x00100000;
 
 	private static Pointer Buffer;

@@ -27,4 +27,4 @@ The verification checks the complete image and the handoff patch instruction. If
 powershell -NoProfile -ExecutionPolicy Bypass -File Tests\Test-Harness-Tools\X86TrampolineProbe\VerifyLinkedImage.ps1 -Image "$env:TEMP\MOSA\Mosa.BareMetal.TestWorld.x86.bin" -Map "$env:TEMP\MOSA\Mosa.BareMetal.TestWorld.x86-map.txt"
 ```
 
-These image checks do not test actual AP startup. The separate `Tests\X86SecondaryProcessorProbe` exercises the kernel trampoline on a QEMU secondary processor in a disposable environment, not within a MOSA kernel boot.
+These image checks do not test actual AP startup. The separate `Tests\Test-Harness-Tools\X86SecondaryProcessorProbe` exercises the kernel trampoline on a QEMU secondary processor in a disposable environment, not within a MOSA kernel boot.

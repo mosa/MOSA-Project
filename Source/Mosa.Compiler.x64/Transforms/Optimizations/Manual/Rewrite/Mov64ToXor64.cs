@@ -17,7 +17,7 @@ public sealed class Mov64ToXor64 : BaseTransform
 		if (!context.Operand1.IsConstantZero)
 			return false;
 
-		if (AreAnyStatusFlagsUsed(context, transform.Window))
+		if (AreAnyStatusFlagsUsed(context.Node, transform.Window) != TriState.No)
 			return false;
 
 		return true;

@@ -19,6 +19,8 @@ public class Starter : BaseLauncher
 
 	public Process Process { get; private set; }
 
+	public bool CaptureStandardError { get; set; }
+
 	private enum TestMonitorResult
 	{
 		Passed,
@@ -45,6 +47,8 @@ public class Starter : BaseLauncher
 				return LaunchTestWithRetry();
 
 			Process = LaunchVM();
+			if (Process == null)
+				return false;
 
 			if (MosaSettings.LauncherSerial)
 			{
@@ -52,7 +56,19 @@ public class Starter : BaseLauncher
 				return IsSuccessful;
 			}
 
+			if (CaptureStandardError)
+			{
+				Process.StartInfo.RedirectStandardError = true;
+				Process.ErrorDataReceived += (_, args) =>
+				{
+					if (!string.IsNullOrEmpty(args.Data))
+						OutputStatus($"VM: {args.Data}");
+				};
+			}
+
 			Process.Start();
+			if (CaptureStandardError)
+				Process.BeginErrorReadLine();
 
 			if (MosaSettings.LaunchDebugger)
 				LaunchDebugger();
@@ -82,6 +98,9 @@ public class Starter : BaseLauncher
 		for (var attempt = 0; attempt < MosaSettings.MaxAttempts; attempt++)
 		{
 			Process = LaunchVM();
+			if (Process == null)
+				return false;
+
 			var result = StartTestMonitor(Process, "##PASS##");
 
 			if (result != TestMonitorResult.ConnectionTimeout)
@@ -311,12 +330,32 @@ public class Starter : BaseLauncher
 			default: throw new CompilerException($"Unknown platform: {MosaSettings.Platform}");
 		}
 
-		switch (MosaSettings.EmulatorGraphics)
+		if (MosaSettings.ImageFirmware == "uefi" && (string.IsNullOrWhiteSpace(qemuUefi) || !File.Exists(qemuUefi)))
 		{
-			case "virtio": sb.Append(" -device virtio-vga"); break;
-			case "vmware": sb.Append(" -vga vmware"); break;
-			case "cirrus": sb.Append(" -vga cirrus"); break;
-			case "std": sb.Append(" -vga std"); break;
+			OutputStatus($"ERROR: QEMU UEFI firmware for {MosaSettings.Platform} was not found. Configure AppLocation.QemuEDK2{MosaSettings.Platform.ToUpperInvariant()} with a valid firmware file.");
+			IsSuccessful = false;
+			return null;
+		}
+
+		if (string.Equals(MosaSettings.Platform, "ARM32", StringComparison.OrdinalIgnoreCase))
+		{
+			var graphics = MosaSettings.Settings.GetValue(Name.Emulator_Graphics);
+			if (graphics is "virtio" or "vmware" or "cirrus" or "std")
+			{
+				OutputStatus($"ERROR: QEMU raspi2b does not support the requested VGA graphics device '{graphics}'.");
+				IsSuccessful = false;
+				return null;
+			}
+		}
+		else
+		{
+			switch (MosaSettings.EmulatorGraphics)
+			{
+				case "virtio": sb.Append(" -device virtio-vga"); break;
+				case "vmware": sb.Append(" -vga vmware"); break;
+				case "cirrus": sb.Append(" -vga cirrus"); break;
+				case "std": sb.Append(" -vga std"); break;
+			}
 		}
 
 		if (!MosaSettings.EmulatorDisplay || MosaSettings.LauncherTest)
@@ -558,9 +597,12 @@ public class Starter : BaseLauncher
 		if (!string.IsNullOrWhiteSpace(MosaSettings.VmwareWorkstationApp))
 			return CreateApplicationProcess(MosaSettings.VmwareWorkstationApp, args);
 
-		return !string.IsNullOrWhiteSpace(MosaSettings.VmwarePlayerApp)
-			? CreateApplicationProcess(MosaSettings.VmwarePlayerApp, args)
-			: null;
+		if (!string.IsNullOrWhiteSpace(MosaSettings.VmwarePlayerApp))
+			return CreateApplicationProcess(MosaSettings.VmwarePlayerApp, args);
+
+		OutputStatus("ERROR: VMware Workstation or Player executable was not found.");
+		IsSuccessful = false;
+		return null;
 	}
 
 	private Process LaunchVirtualBox()

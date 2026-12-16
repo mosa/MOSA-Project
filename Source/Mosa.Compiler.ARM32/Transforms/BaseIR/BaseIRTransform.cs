@@ -21,7 +21,17 @@ public abstract class BaseIRTransform : BaseARM32Transform
 
 	#region Helpers
 
-	//
+	protected static ConditionCode FloatingPointCondition(ConditionCode condition)
+	{
+		return condition switch
+		{
+			ConditionCode.Less => ConditionCode.Signed,
+			ConditionCode.LessOrEqual => ConditionCode.UnsignedLessOrEqual,
+			ConditionCode.UnsignedLess => ConditionCode.Less,
+			ConditionCode.UnsignedLessOrEqual => ConditionCode.LessOrEqual,
+			_ => condition
+		};
+	}
 
 	#endregion Helpers
 }

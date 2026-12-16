@@ -18,23 +18,21 @@ public static class UnitTestRunner
 			throw new NotSupportedException($"Bare-metal unit tests support x86, x64, and ARM32 only; platform '{resolved.Platform}' is not supported.");
 	}
 
-	public static void ValidateArm32Selection(string filter, IEnumerable<UnitTestInfo> tests)
+	public static void ValidateArm32Selection(IEnumerable<UnitTestInfo> tests)
 	{
-		if (string.IsNullOrWhiteSpace(filter))
-			throw new NotSupportedException("ARM32 requires a test filter selecting supported methods.");
-
 		foreach (var test in tests)
 		{
 			var method = test.MethodInfo;
-			if (!method.IsStatic || method.ContainsGenericParameters || !IsArm32WordType(method.ReturnType)
-				|| method.GetParameters().Length > 4 || method.GetParameters().Any(parameter => !IsArm32WordType(parameter.ParameterType)))
-				throw new NotSupportedException($"ARM32 supports only static methods with 32-bit integer/boolean/char returns and up to four such parameters: {test.FullMethodName}");
+			if (!method.IsStatic || method.ContainsGenericParameters || (method.ReturnType != typeof(void) && !IsArm32ScalarType(method.ReturnType))
+				|| method.GetParameters().Length > 5 || method.GetParameters().Any(parameter => !IsArm32ScalarType(parameter.ParameterType)))
+				throw new NotSupportedException($"ARM32 supports only static methods with scalar or void returns and up to five scalar parameters: {test.FullMethodName}");
 		}
 	}
 
-	private static bool IsArm32WordType(Type type) => type == typeof(bool) || type == typeof(char)
+	private static bool IsArm32ScalarType(Type type) => type == typeof(bool) || type == typeof(char)
 		|| type == typeof(sbyte) || type == typeof(byte) || type == typeof(short) || type == typeof(ushort)
-		|| type == typeof(int) || type == typeof(uint);
+		|| type == typeof(int) || type == typeof(uint) || type == typeof(long) || type == typeof(ulong)
+		|| type == typeof(float) || type == typeof(double);
 
 	public static List<UnitTestInfo> Discover(string filter = null, bool includeFuzzy = false)
 	{

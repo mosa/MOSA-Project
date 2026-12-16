@@ -25,6 +25,9 @@ public sealed class Add64ToLea64 : BaseTransform
 		if (context.Operand2.IsPhysicalRegister)
 			return false;
 
+		if (context.Operand2.IsConstant && !IsConstantInSigned32BitRange(context.Operand2))
+			return false;
+
 		if (context.Operand1.Register == CPURegister.RSP)
 			return false;
 
