@@ -87,7 +87,7 @@ namespace Mosa.Kernel.BareMetal
 	}
 }
 
-namespace Mosa.Compiler.Framework.xUnit
+namespace Mosa.Kernel.BareMetal.xUnit
 {
 	public class LocalApicAttachmentTests
 	{

@@ -15,6 +15,14 @@ internal static class StartupMappingVerifier
 		=> directory != 0 && (directory & ~AddressMask) == 0 && (cr0 & 0x80000000u) != 0 &&
 			(cr4 & (1u << 5)) == 0 && (cr3 & AddressMask) == directory;
 
+	internal static bool IsTrampolineMappingVerified(Pointer directory, Pointer tables, uint page, uint cr0, uint cr3, uint cr4)
+	{
+		return page != 0 && (page & ~AddressMask) == 0 && directory.ToUInt64() <= uint.MaxValue &&
+			IsSupportedPagingMode(cr0, cr3, cr4, directory.ToUInt32()) &&
+			IsWritableIdentityRange(directory, tables, page, PageSize) &&
+			(tables.Load32(page >> 10) & 4) == 0;
+	}
+
 	internal static bool ContainsPage(uint start, uint size, uint page)
 		=> size != 0 && (ulong)page < (ulong)start + size && (ulong)page + PageSize > start;
 

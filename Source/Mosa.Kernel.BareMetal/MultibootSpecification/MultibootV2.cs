@@ -12,6 +12,25 @@ public struct MultibootV2
 
 	public readonly bool IsAvailable => !Pointer.IsNull;
 
+	public readonly bool IsLimineBootloader()
+	{
+		if (!TryGetTag(2, out var name, out var size) || size < 9 ||
+			name.Load8(0) != 'L' || name.Load8(1) != 'i' || name.Load8(2) != 'm' ||
+			name.Load8(3) != 'i' || name.Load8(4) != 'n' || name.Load8(5) != 'e' || name.Load8(6) != ' ')
+			return false;
+
+		for (var index = 7u; index < size; index++)
+		{
+			var character = name.Load8((int)index);
+			if (character == 0)
+				return index > 7;
+			if (character < 0x20 || character > 0x7E)
+				return false;
+		}
+
+		return false;
+	}
+
 	public Pointer CommandLine => GetEntryValuePointer(1, 12);
 
 	public Pointer BootloaderName => GetEntryValuePointer(2, 8);
