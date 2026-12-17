@@ -16,25 +16,15 @@ public sealed class Neg32 : X64Instruction
 	{
 	}
 
-	public override bool IsZeroFlagUnchanged => true;
+	public override bool IsZeroFlagModified => true;
 
-	public override bool IsZeroFlagUndefined => true;
+	public override bool IsCarryFlagModified => true;
 
-	public override bool IsCarryFlagUnchanged => true;
+	public override bool IsSignFlagModified => true;
 
-	public override bool IsCarryFlagUndefined => true;
+	public override bool IsOverflowFlagModified => true;
 
-	public override bool IsSignFlagUnchanged => true;
-
-	public override bool IsSignFlagUndefined => true;
-
-	public override bool IsOverflowFlagUnchanged => true;
-
-	public override bool IsOverflowFlagUndefined => true;
-
-	public override bool IsParityFlagUnchanged => true;
-
-	public override bool IsParityFlagUndefined => true;
+	public override bool IsParityFlagModified => true;
 
 	public override void Emit(Node node, OpcodeEncoder opcodeEncoder)
 	{

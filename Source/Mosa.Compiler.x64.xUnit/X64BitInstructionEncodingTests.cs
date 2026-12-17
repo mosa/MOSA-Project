@@ -76,6 +76,20 @@ public class X64BitInstructionEncodingTests
 		Assert.Equal(new byte[] { 0x49, 0xF3, 0x0F, 0xC7, 0xFA }, Encode(node));
 	}
 
+	[Fact]
+	public void NegationDefinesStatusFlagsAtBothWidths()
+	{
+		foreach (var instruction in new[] { X64.Neg32, X64.Neg64 })
+		{
+			Assert.True(instruction.IsCarryFlagModified);
+			Assert.True(instruction.IsZeroFlagModified);
+			Assert.True(instruction.IsSignFlagModified);
+			Assert.True(instruction.IsOverflowFlagModified);
+			Assert.True(instruction.IsParityFlagModified);
+			Assert.False(instruction.IsCarryFlagUndefined);
+		}
+	}
+
 	[Theory]
 	[InlineData(false)]
 	[InlineData(true)]

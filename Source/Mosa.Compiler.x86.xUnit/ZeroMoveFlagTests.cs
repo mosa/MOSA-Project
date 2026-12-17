@@ -39,6 +39,29 @@ public class ZeroMoveFlagTests
 		Assert.False(Mov32ToXor32.Instance.Match(move, new Transform()));
 	}
 
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public void DeadNegationIsPreservedWhenCarryIsUsed(bool carryUsed)
+	{
+		var registers = new VirtualRegisters(true);
+		var context = new Context(new BasicBlocks().CreateBlock().AfterFirst);
+		context.SetInstruction(X86.Neg32, registers.Allocate32(), registers.Allocate32());
+		var negation = new Context(context.Node);
+		if (carryUsed)
+			context.AppendInstruction(X86.Adc32, registers.Allocate32(), registers.Allocate32(), Operand.Constant32_0);
+		context.AppendInstruction(X86.Ret);
+		var transform = new Transform();
+		typeof(Transform).GetProperty(nameof(Transform.Window)).SetValue(transform, 10);
+
+		Assert.True(X86.Neg32.IsCarryFlagModified);
+		Assert.True(X86.Neg32.IsZeroFlagModified);
+		Assert.True(X86.Neg32.IsSignFlagModified);
+		Assert.True(X86.Neg32.IsOverflowFlagModified);
+		Assert.True(X86.Neg32.IsParityFlagModified);
+		Assert.Equal(!carryUsed, Transforms.Optimizations.Manual.Special.Deadcode.Instance.Match(negation, transform));
+	}
+
 	[Fact]
 	public void UnorderedFloatComparisonsDeclareTheirFlagEffects()
 	{

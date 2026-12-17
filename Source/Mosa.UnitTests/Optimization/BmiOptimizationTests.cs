@@ -33,6 +33,10 @@ public static class BmiOptimizationTests
 	[MosaUnitTest(-1L)]
 	[MosaUnitTest(long.MinValue)]
 	[MosaUnitTest(long.MaxValue)]
+	[MosaUnitTest(0x0000000100000000L)]
+	[MosaUnitTest(0x0000000100000001L)]
+	[MosaUnitTest(0x7FFFFFFF00000000L)]
+	[MosaUnitTest(0x7FFFFFFF00000002L)]
 	public static long IsolateLowest64(long value) => value & -value;
 
 	[MosaUnitTest(0L)]
