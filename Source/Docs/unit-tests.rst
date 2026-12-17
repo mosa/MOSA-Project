@@ -10,6 +10,8 @@ Run ``Tests\RunUnitTests-x86.bat`` on Windows or ``Tests/RunUnitTests-x86.sh`` o
 
 The x86 and x64 runners use the same host batch queue and crash recovery: outstanding tests are requeued after a guest failure and retried individually to identify a crashing test. The x86 guest receives requests through its interrupt-driven queue. The experimental x64 guest has no interrupt-driven receiver; it first receives a bounded batch in full, then executes it. The host buffers further x64 batches until the last response from the current batch, avoiding UART overrun while tests run. Diagnostic rates include compilation and startup; compare count and timestamp differences to measure execution throughput.
 
+The unit test engine starts QEMU under a small supervisor that terminates the VM when the runner exits, including on Ctrl-C or forced termination. The supervisor also exits when QEMU exits. If the supervisor itself is forcibly terminated independently, it cannot clean up its child. On Windows, run ``Tests\Test-Harness-Tools\DeveloperValidation\QemuCleanupValidation.ps1`` to verify forced-termination cleanup with QEMU installed.
+
 Experimental ARM32 host-driven tests
 ------------------------------------
 

@@ -57,6 +57,7 @@ public class UnitTestEngine : IDisposable
 	private readonly object _lock = new();
 
 	private volatile bool Aborted;
+	private volatile bool Stopping;
 	private volatile bool Ready;
 	private volatile int Errors;
 	private volatile int ConnectionErrors;
@@ -144,7 +145,8 @@ public class UnitTestEngine : IDisposable
 
 		ProcessThread = new Thread(ProcessQueueLaunch)
 		{
-			Name = "ProcessQueue"
+			Name = "ProcessQueue",
+			IsBackground = true
 		};
 
 		ProcessThread.Start();
@@ -167,11 +169,23 @@ public class UnitTestEngine : IDisposable
 			OutputStatus(e.ToString());
 			Aborted = true;
 		}
+		finally
+		{
+			try
+			{
+				KillVirtualMachine();
+			}
+			catch (Exception e)
+			{
+				OutputStatus($"ERROR: Unable to terminate QEMU: {e}");
+				Aborted = true;
+			}
+		}
 	}
 
 	public void Terminate()
 	{
-		(this as IDisposable).Dispose();
+		Dispose();
 	}
 
 	private void ProcessQueue()
@@ -180,9 +194,9 @@ public class UnitTestEngine : IDisposable
 			return;
 
 		Stopwatch.Start();
-		Aborted = !StartEngine();
+		Aborted = !StartEngine() && !Stopping;
 
-		while (!Aborted)
+		while (!Aborted && !Stopping)
 		{
 			lock (Queue)
 			{
@@ -196,7 +210,7 @@ public class UnitTestEngine : IDisposable
 					CheckEngine();
 				}
 
-				if (Aborted)
+				if (Aborted || Stopping)
 					return;
 
 				var count = Math.Min(Constant.MaxSendBatch, Queue.Count);
@@ -215,7 +229,7 @@ public class UnitTestEngine : IDisposable
 				if (count == 1 && SendOneCount > 0)
 					SendOneCount--;
 
-				if (MosaSettings.Platform == "ARM32" && !Aborted)
+				if (MosaSettings.Platform == "ARM32" && !Aborted && !Stopping)
 					Monitor.Wait(Queue, 100);
 			}
 
@@ -309,7 +323,7 @@ public class UnitTestEngine : IDisposable
 	{
 		while (true)
 		{
-			if (Aborted)
+			if (Aborted || Stopping)
 				return;
 
 			lock (Queue)
@@ -403,7 +417,11 @@ public class UnitTestEngine : IDisposable
 		{
 			var compilerHook = CreateCompilerHook();
 
-			Starter = new Starter(MosaSettings, compilerHook) { CaptureStandardError = true };
+			Starter = new Starter(MosaSettings, compilerHook)
+			{
+				CaptureStandardError = true,
+				ConfigureProcessStartInfo = QemuSupervisor.Configure
+			};
 
 			MosaSettings = Starter.MosaSettings; // Switch to starter settings
 		}
@@ -438,7 +456,7 @@ public class UnitTestEngine : IDisposable
 		var watchdog = new WatchDog(MosaSettings.ConnectionTimeOut);
 		string connectionError = null;
 
-		while (!watchdog.IsTimedOut)
+		while (!Stopping && !watchdog.IsTimedOut)
 		{
 			if (Process != null && Process.HasExited)
 			{
@@ -460,6 +478,10 @@ public class UnitTestEngine : IDisposable
 				connectionError = e.Message;
 			}
 			catch (IOException e)
+			{
+				connectionError = e.Message;
+			}
+			catch (TimeoutException e)
 			{
 				connectionError = e.Message;
 			}
@@ -492,8 +514,18 @@ public class UnitTestEngine : IDisposable
 			case "pipe":
 				{
 					var pipeStream = new NamedPipeClientStream(".", MosaSettings.EmulatorSerialPipe, PipeDirection.InOut);
-					pipeStream.Connect();
-					DebugServerEngine.Stream = pipeStream;
+					var connected = false;
+					try
+					{
+						pipeStream.Connect(100);
+						DebugServerEngine.Stream = pipeStream;
+						connected = true;
+					}
+					finally
+					{
+						if (!connected)
+							pipeStream.Dispose();
+					}
 					break;
 				}
 		}
@@ -504,15 +536,23 @@ public class UnitTestEngine : IDisposable
 		if (Process == null)
 			return;
 
-		DebugServerEngine.Disconnect();
+		DebugServerEngine?.Disconnect();
 
-		if (!Process.HasExited)
+		Process.StandardInput.Close();
+		if (!Process.WaitForExit(8000))
 		{
-			Process.Kill();
-			Process.WaitForExit(8000); // wait for up to 10 seconds
-			Thread.Sleep(250);
+			OutputStatus("ERROR: QEMU supervisor did not exit; terminating its process tree.");
+			try
+			{
+				Process.Kill(true);
+			}
+			catch (InvalidOperationException) when (Process.HasExited)
+			{
+			}
+			Process.WaitForExit();
 		}
 
+		Process.Dispose();
 		Process = null;
 	}
 
@@ -521,7 +561,7 @@ public class UnitTestEngine : IDisposable
 		var timeout = MosaSettings.Platform == "x64" ? Math.Max(MosaSettings.ConnectionTimeOut, 120000) : MosaSettings.ConnectionTimeOut;
 		var watchdog = new WatchDog(timeout);
 
-		while (!watchdog.IsTimedOut)
+		while (!Stopping && !watchdog.IsTimedOut)
 		{
 			if (Ready)
 			{
@@ -539,7 +579,7 @@ public class UnitTestEngine : IDisposable
 	{
 		lock (_lock)
 		{
-			for (var attempt = 0; attempt < MosaSettings.MaxAttempts; attempt++)
+			for (var attempt = 0; !Aborted && !Stopping && attempt < MosaSettings.MaxAttempts; attempt++)
 			{
 				OutputStatus("Starting Engine...");
 
@@ -770,12 +810,22 @@ public class UnitTestEngine : IDisposable
 		}
 	}
 
-	void IDisposable.Dispose()
+	public void Dispose()
 	{
-		if (Process?.HasExited == false)
-		{
-			Process.Kill();
-			Process = null;
-		}
+		Dispose(true);
+		GC.SuppressFinalize(this);
+	}
+
+	protected virtual void Dispose(bool disposing)
+	{
+		if (!disposing)
+			return;
+
+		Stopping = true;
+		lock (Queue)
+			Monitor.PulseAll(Queue);
+
+		if (ProcessThread != null && Thread.CurrentThread != ProcessThread)
+			ProcessThread.Join();
 	}
 }

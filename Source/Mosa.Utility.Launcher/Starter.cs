@@ -21,6 +21,8 @@ public class Starter : BaseLauncher
 
 	public bool CaptureStandardError { get; set; }
 
+	public Action<ProcessStartInfo> ConfigureProcessStartInfo { get; set; }
+
 	private enum TestMonitorResult
 	{
 		Passed,
@@ -49,6 +51,8 @@ public class Starter : BaseLauncher
 			Process = LaunchVM();
 			if (Process == null)
 				return false;
+
+			ConfigureProcessStartInfo?.Invoke(Process.StartInfo);
 
 			if (MosaSettings.LauncherSerial)
 			{
