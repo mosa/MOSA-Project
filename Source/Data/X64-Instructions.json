@@ -6,6 +6,9 @@
 		"[x64-rex64]=[x64-rex],rex.w=1",
 
 		"[x64-vex-3]=[vex.opcode]|[vex.R]|[vex.X]|[vex.B]|[vex.MapSelect]|[vex.WE]|[vex.vvvv]|[vex.L]|[vex.PP]|[vex.opcode2]|[mod]|[reg]|[rm],vex.opcode=0xC4,vex.PP=00",
+		"[x64-vex-3-pp66]=[vex.opcode]|[vex.R]|[vex.X]|[vex.B]|[vex.MapSelect]|[vex.WE]|[vex.vvvv]|[vex.L]|[vex.PP]|[vex.opcode2]|[mod]|[reg]|[rm],vex.opcode=0xC4,vex.PP=01",
+		"[x64-vex-3-ppf3]=[vex.opcode]|[vex.R]|[vex.X]|[vex.B]|[vex.MapSelect]|[vex.WE]|[vex.vvvv]|[vex.L]|[vex.PP]|[vex.opcode2]|[mod]|[reg]|[rm],vex.opcode=0xC4,vex.PP=10",
+		"[x64-vex-3-ppf2]=[vex.opcode]|[vex.R]|[vex.X]|[vex.B]|[vex.MapSelect]|[vex.WE]|[vex.vvvv]|[vex.L]|[vex.PP]|[vex.opcode2]|[mod]|[reg]|[rm],vex.opcode=0xC4,vex.PP=11",
 
 		"[x64-branch]=[x64],operand-prefix=0x0F,opcode=[opcode-branch],immediate=rel32:label",
 		"[x64-setbyteif]=[x64-rex64],operand-prefix=0x0F,opcode=[opcode-setbyteif],mod=11,reg=000,rm=reg3:r,rex.r=0,rex.x=0,rex.b=reg4x:r",
@@ -3658,10 +3661,10 @@
 			"Name": "Neg32",
 			"FamilyName": "X64",
 			"FlagsCleared": "",
-			"FlagsModified": "",
+			"FlagsModified": "ZCSOP",
 			"FlagsSet": "",
 			"FlagsUnchanged": "",
-			"FlagsUndefined": "ZCSOP",
+			"FlagsUndefined": "",
 			"FlagsUsed": "",
 			"OperandCount": 1,
 			"ResultCount": 1,
@@ -3677,10 +3680,10 @@
 			"Name": "Neg64",
 			"FamilyName": "X64",
 			"FlagsCleared": "",
-			"FlagsModified": "",
+			"FlagsModified": "ZCSOP",
 			"FlagsSet": "",
 			"FlagsUnchanged": "",
-			"FlagsUndefined": "ZCSOP",
+			"FlagsUndefined": "",
 			"FlagsUsed": "",
 			"OperandCount": 1,
 			"ResultCount": 1,
@@ -5195,6 +5198,50 @@
 			]
 		},
 		{
+			"Name": "Blsi32",
+			"FamilyName": "X86",
+			"FlagsCleared": "O",
+			"FlagsModified": "ZCS",
+			"FlagsUndefined": "AP",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [{ "Condition": "[#register]", "Encoding": "[x64-vex-3],vex.MapSelect=00010,vex.opcode2=0xF3,vex.vvvv=reg4not:r,mod=11,reg=011,rm=reg3:o1,vex.R=1,vex.X=1,vex.B=reg4xnot:o1,vex.WE=0,vex.L=0" }]
+		},
+		{
+			"Name": "Blsi64",
+			"FamilyName": "X86",
+			"FlagsCleared": "O",
+			"FlagsModified": "ZCS",
+			"FlagsUndefined": "AP",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [{ "Condition": "[#register]", "Encoding": "[x64-vex-3],vex.MapSelect=00010,vex.opcode2=0xF3,vex.vvvv=reg4not:r,mod=11,reg=011,rm=reg3:o1,vex.R=1,vex.X=1,vex.B=reg4xnot:o1,vex.WE=1,vex.L=0" }]
+		},
+		{
+			"Name": "Bextr32",
+			"FamilyName": "X86",
+			"FlagsCleared": "CO",
+			"FlagsModified": "Z",
+			"FlagsUndefined": "SAP",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [{ "Condition": "[#register][register]", "Encoding": "[x64-vex-3],vex.MapSelect=00010,vex.opcode2=0xF7,vex.vvvv=reg4not:o2,mod=11,reg=reg3:r,rm=reg3:o1,vex.R=reg4xnot:r,vex.X=1,vex.B=reg4xnot:o1,vex.WE=0,vex.L=0" }]
+		},
+		{
+			"Name": "Bextr64",
+			"FamilyName": "X86",
+			"FlagsCleared": "CO",
+			"FlagsModified": "Z",
+			"FlagsUndefined": "SAP",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [{ "Condition": "[#register][register]", "Encoding": "[x64-vex-3],vex.MapSelect=00010,vex.opcode2=0xF7,vex.vvvv=reg4not:o2,mod=11,reg=reg3:r,rm=reg3:o1,vex.R=reg4xnot:r,vex.X=1,vex.B=reg4xnot:o1,vex.WE=1,vex.L=0" }]
+		},
+		{
 			"Name": "Blsr32",
 			"Commutative": "true",
 			"FamilyName": "X86",
@@ -5210,7 +5257,7 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[#register]",
-					"Encoding": "[x86-vex-3],vex.MapSelect=00010,vex.opcode2=0xF3,vex.vvvv=reg4not:o1,mod=11,reg=001,rm=reg3:r,rm=reg3:r,vex.R=reg4xnot:r,vex.X=reg4xnot:r,vex.WE=0,vex.L=0"
+					"Encoding": "[x64-vex-3],vex.MapSelect=00010,vex.opcode2=0xF3,vex.vvvv=reg4not:r,mod=11,reg=001,rm=reg3:o1,vex.R=1,vex.X=1,vex.B=reg4xnot:o1,vex.WE=0,vex.L=0"
 				}
 			]
 		},
@@ -5230,7 +5277,317 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[#register]",
-					"Encoding": "[x86-vex-3],vex.MapSelect=00010,vex.opcode2=0xF3,vex.vvvv=reg4not:o1,mod=11,reg=001,rm=reg3:r,vex.R=reg4xnot:r,vex.X=reg4xnot:r,vex.B=reg4xnot:r,vex.WE=1,vex.L=0"
+					"Encoding": "[x64-vex-3],vex.MapSelect=00010,vex.opcode2=0xF3,vex.vvvv=reg4not:r,mod=11,reg=001,rm=reg3:o1,vex.R=1,vex.X=1,vex.B=reg4xnot:o1,vex.WE=1,vex.L=0"
+				}
+			]
+		},
+		{
+			"Name": "AndN32",
+			"FamilyName": "X64",
+			"FlagsCleared": "CO",
+			"FlagsModified": "ZSP",
+			"FlagsSet": "",
+			"FlagsUnchanged": "",
+			"FlagsUndefined": "A",
+			"FlagsUsed": "",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[#register][register]",
+					"Encoding": "[x64-vex-3],vex.MapSelect=00010,vex.opcode2=0xF2,vex.vvvv=reg4not:o1,mod=11,reg=reg3:r,rm=reg3:o2,vex.R=reg4xnot:r,vex.X=1,vex.B=reg4xnot:o2,vex.WE=0,vex.L=0"
+				}
+			]
+		},
+		{
+			"Name": "AndN64",
+			"FamilyName": "X64",
+			"FlagsCleared": "CO",
+			"FlagsModified": "ZSP",
+			"FlagsSet": "",
+			"FlagsUnchanged": "",
+			"FlagsUndefined": "A",
+			"FlagsUsed": "",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[#register][register]",
+					"Encoding": "[x64-vex-3],vex.MapSelect=00010,vex.opcode2=0xF2,vex.vvvv=reg4not:o1,mod=11,reg=reg3:r,rm=reg3:o2,vex.R=reg4xnot:r,vex.X=1,vex.B=reg4xnot:o2,vex.WE=1,vex.L=0"
+				}
+			]
+		},
+		{
+			"Name": "Popcnt32",
+			"Commutative": "true",
+			"FamilyName": "X64",
+			"FlagsCleared": "OSACP",
+			"FlagsModified": "",
+			"FlagsSet": "",
+			"FlagsUnchanged": "",
+			"FlagsUndefined": "Z",
+			"FlagsUsed": "",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[#register]",
+					"Encoding": "[x64-rex32],opcode=0xF3,opcode2=0x0F,opcode3=0xB8,mod=11,reg=reg3:r,rm=reg3:o1,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o1"
+				}
+			]
+		},
+		{
+			"Name": "Popcnt64",
+			"Commutative": "true",
+			"FamilyName": "X64",
+			"FlagsCleared": "OSACP",
+			"FlagsModified": "",
+			"FlagsSet": "",
+			"FlagsUnchanged": "",
+			"FlagsUndefined": "Z",
+			"FlagsUsed": "",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[#register]",
+					"Encoding": "[x64-rex64],opcode=0xF3,opcode2=0x0F,opcode3=0xB8,mod=11,reg=reg3:r,rm=reg3:o1,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o1"
+				}
+			]
+		},
+		{
+			"Name": "Lzcnt32",
+			"Commutative": "true",
+			"FamilyName": "X64",
+			"FlagsCleared": "",
+			"FlagsModified": "ZC",
+			"FlagsSet": "",
+			"FlagsUnchanged": "",
+			"FlagsUndefined": "OSAP",
+			"FlagsUsed": "",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[#register]",
+					"Encoding": "[x64-rex32],opcode=0xF3,opcode2=0x0F,opcode3=0xBD,mod=11,reg=reg3:r,rm=reg3:o1,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o1"
+				}
+			]
+		},
+		{
+			"Name": "Lzcnt64",
+			"Commutative": "true",
+			"FamilyName": "X64",
+			"FlagsCleared": "",
+			"FlagsModified": "ZC",
+			"FlagsSet": "",
+			"FlagsUnchanged": "",
+			"FlagsUndefined": "OSAP",
+			"FlagsUsed": "",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[#register]",
+					"Encoding": "[x64-rex64],opcode=0xF3,opcode2=0x0F,opcode3=0xBD,mod=11,reg=reg3:r,rm=reg3:o1,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o1"
+				}
+			]
+		},
+		{
+			"Name": "Tzcnt32",
+			"Commutative": "true",
+			"FamilyName": "X64",
+			"FlagsCleared": "",
+			"FlagsModified": "ZC",
+			"FlagsSet": "",
+			"FlagsUnchanged": "",
+			"FlagsUndefined": "OSAP",
+			"FlagsUsed": "",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[#register]",
+					"Encoding": "[x64-rex32],opcode=0xF3,opcode2=0x0F,opcode3=0xBC,mod=11,reg=reg3:r,rm=reg3:o1,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o1"
+				}
+			]
+		},
+		{
+			"Name": "Tzcnt64",
+			"Commutative": "true",
+			"FamilyName": "X64",
+			"FlagsCleared": "",
+			"FlagsModified": "ZC",
+			"FlagsSet": "",
+			"FlagsUnchanged": "",
+			"FlagsUndefined": "OSAP",
+			"FlagsUsed": "",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[#register]",
+					"Encoding": "[x64-rex64],opcode=0xF3,opcode2=0x0F,opcode3=0xBC,mod=11,reg=reg3:r,rm=reg3:o1,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o1"
+				}
+			]
+		},
+		{
+			"Name": "RdSeed32",
+			"FamilyName": "X64",
+			"FlagsCleared": "",
+			"FlagsModified": "C",
+			"FlagsSet": "",
+			"FlagsUnchanged": "",
+			"FlagsUndefined": "ZSOAP",
+			"FlagsUsed": "",
+			"OperandCount": 0,
+			"ResultCount": 1,
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[#register]",
+					"Encoding": "[x64-rex32],opcode=0xF3,opcode2=0x0F,opcode3=0xC7,mod=11,reg=111,rm=reg3:r,rex.r=0,rex.x=0,rex.b=reg4x:r"
+				}
+			]
+		},
+		{
+			"Name": "RdSeed64",
+			"FamilyName": "X64",
+			"FlagsCleared": "",
+			"FlagsModified": "C",
+			"FlagsSet": "",
+			"FlagsUnchanged": "",
+			"FlagsUndefined": "ZSOAP",
+			"FlagsUsed": "",
+			"OperandCount": 0,
+			"ResultCount": 1,
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[#register]",
+					"Encoding": "[x64-rex64],opcode=0xF3,opcode2=0x0F,opcode3=0xC7,mod=11,reg=111,rm=reg3:r,rex.r=0,rex.x=0,rex.b=reg4x:r"
+				}
+			]
+		},
+		{
+			"Name": "Sarx32",
+			"FamilyName": "X64",
+			"FlagsCleared": "",
+			"FlagsModified": "",
+			"FlagsSet": "",
+			"FlagsUnchanged": "ZCSOP",
+			"FlagsUndefined": "",
+			"FlagsUsed": "",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[#register][register]",
+					"Encoding": "[x64-vex-3-ppf3],vex.MapSelect=00010,vex.opcode2=0xF7,vex.vvvv=reg4not:o2,mod=11,reg=reg3:r,rm=reg3:o1,vex.R=reg4xnot:r,vex.X=1,vex.B=reg4xnot:o1,vex.WE=0,vex.L=0"
+				}
+			]
+		},
+		{
+			"Name": "Sarx64",
+			"FamilyName": "X64",
+			"FlagsCleared": "",
+			"FlagsModified": "",
+			"FlagsSet": "",
+			"FlagsUnchanged": "ZCSOP",
+			"FlagsUndefined": "",
+			"FlagsUsed": "",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[#register][register]",
+					"Encoding": "[x64-vex-3-ppf3],vex.MapSelect=00010,vex.opcode2=0xF7,vex.vvvv=reg4not:o2,mod=11,reg=reg3:r,rm=reg3:o1,vex.R=reg4xnot:r,vex.X=1,vex.B=reg4xnot:o1,vex.WE=1,vex.L=0"
+				}
+			]
+		},
+		{
+			"Name": "Shlx32",
+			"FamilyName": "X64",
+			"FlagsCleared": "",
+			"FlagsModified": "",
+			"FlagsSet": "",
+			"FlagsUnchanged": "ZCSOP",
+			"FlagsUndefined": "",
+			"FlagsUsed": "",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[#register][register]",
+					"Encoding": "[x64-vex-3-pp66],vex.MapSelect=00010,vex.opcode2=0xF7,vex.vvvv=reg4not:o2,mod=11,reg=reg3:r,rm=reg3:o1,vex.R=reg4xnot:r,vex.X=1,vex.B=reg4xnot:o1,vex.WE=0,vex.L=0"
+				}
+			]
+		},
+		{
+			"Name": "Shlx64",
+			"FamilyName": "X64",
+			"FlagsCleared": "",
+			"FlagsModified": "",
+			"FlagsSet": "",
+			"FlagsUnchanged": "ZCSOP",
+			"FlagsUndefined": "",
+			"FlagsUsed": "",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[#register][register]",
+					"Encoding": "[x64-vex-3-pp66],vex.MapSelect=00010,vex.opcode2=0xF7,vex.vvvv=reg4not:o2,mod=11,reg=reg3:r,rm=reg3:o1,vex.R=reg4xnot:r,vex.X=1,vex.B=reg4xnot:o1,vex.WE=1,vex.L=0"
+				}
+			]
+		},
+		{
+			"Name": "Shrx32",
+			"FamilyName": "X64",
+			"FlagsCleared": "",
+			"FlagsModified": "",
+			"FlagsSet": "",
+			"FlagsUnchanged": "ZCSOP",
+			"FlagsUndefined": "",
+			"FlagsUsed": "",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[#register][register]",
+					"Encoding": "[x64-vex-3-ppf2],vex.MapSelect=00010,vex.opcode2=0xF7,vex.vvvv=reg4not:o2,mod=11,reg=reg3:r,rm=reg3:o1,vex.R=reg4xnot:r,vex.X=1,vex.B=reg4xnot:o1,vex.WE=0,vex.L=0"
+				}
+			]
+		},
+		{
+			"Name": "Shrx64",
+			"FamilyName": "X64",
+			"FlagsCleared": "",
+			"FlagsModified": "",
+			"FlagsSet": "",
+			"FlagsUnchanged": "ZCSOP",
+			"FlagsUndefined": "",
+			"FlagsUsed": "",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[#register][register]",
+					"Encoding": "[x64-vex-3-ppf2],vex.MapSelect=00010,vex.opcode2=0xF7,vex.vvvv=reg4not:o2,mod=11,reg=reg3:r,rm=reg3:o1,vex.R=reg4xnot:r,vex.X=1,vex.B=reg4xnot:o1,vex.WE=1,vex.L=0"
 				}
 			]
 		}

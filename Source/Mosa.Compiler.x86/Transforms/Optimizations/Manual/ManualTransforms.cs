@@ -13,6 +13,7 @@ public static class ManualTransforms
 	{
 		Rewrite.Add32ToInc32.Instance,
 		Rewrite.Add32ToLea32.Instance,
+		Rewrite.And32Shr32ToBextr32.Instance,
 		Rewrite.Cmp32ToTest32.Instance,
 		Rewrite.Cmp32ToZero.Instance,
 		Rewrite.Lea32ToInc32.Instance,

@@ -17,6 +17,6 @@ public sealed class ShiftRight32 : BaseIRTransform
 
 	public override void Transform(Context context, Transform transform)
 	{
-		context.ReplaceInstruction(X86.Shr32);
+		context.ReplaceInstruction(context.Operand2.IsConstant ? X86.Shr32 : X86.Shrx32);
 	}
 }

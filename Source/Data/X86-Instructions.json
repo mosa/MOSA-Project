@@ -3,6 +3,9 @@
 		"[x86]=[instruction-prefix]|[address-prefix]|[operand-prefix]|[opcode]|[opcode2]|[opcode3]|[opcode4]|[mod]|[reg]|[rm]|[scale]|[index]|[base]|[displacement]|[immediate]",
 
 		"[x86-vex-3]=[vex.opcode]|[vex.R]|[vex.X]|[vex.B]|[vex.MapSelect]|[vex.WE]|[vex.vvvv]|[vex.L]|[vex.PP]|[vex.opcode2]|[mod]|[reg]|[rm],vex.opcode=0xC4,vex.R=1,vex.X=1,vex.B=1,vex.WE=0,vex.L=0,vex.PP=00",
+		"[x86-vex-3-pp66]=[vex.opcode]|[vex.R]|[vex.X]|[vex.B]|[vex.MapSelect]|[vex.WE]|[vex.vvvv]|[vex.L]|[vex.PP]|[vex.opcode2]|[mod]|[reg]|[rm],vex.opcode=0xC4,vex.R=1,vex.X=1,vex.B=1,vex.WE=0,vex.L=0,vex.PP=01",
+		"[x86-vex-3-ppf3]=[vex.opcode]|[vex.R]|[vex.X]|[vex.B]|[vex.MapSelect]|[vex.WE]|[vex.vvvv]|[vex.L]|[vex.PP]|[vex.opcode2]|[mod]|[reg]|[rm],vex.opcode=0xC4,vex.R=1,vex.X=1,vex.B=1,vex.WE=0,vex.L=0,vex.PP=10",
+		"[x86-vex-3-ppf2]=[vex.opcode]|[vex.R]|[vex.X]|[vex.B]|[vex.MapSelect]|[vex.WE]|[vex.vvvv]|[vex.L]|[vex.PP]|[vex.opcode2]|[mod]|[reg]|[rm],vex.opcode=0xC4,vex.R=1,vex.X=1,vex.B=1,vex.WE=0,vex.L=0,vex.PP=11",
 
 		"[x86-base-load-ebp+zero]=[x86],mod=01,reg=reg3:[dest],rm=101,displacement=0x00",
 		"[x86-base-load-ebp-register]=[x86],mod=01,reg=reg3:[dest],rm=100,scale=00,index=reg3:[membase],base=101,displacement=0x00",
@@ -215,21 +218,20 @@
 		},
 		{
 			"Name": "AndN32",
-			"Commutative": "true",
 			"FamilyName": "X86",
-			"FlagsCleared": "OF",
-			"FlagsModified": "SF",
+			"FlagsCleared": "CO",
+			"FlagsModified": "ZSP",
 			"FlagsSet": "",
 			"FlagsUnchanged": "",
-			"FlagsUndefined": "AP",
+			"FlagsUndefined": "A",
 			"FlagsUsed": "",
 			"OperandCount": 2,
 			"ResultCount": 1,
 			"ThreeTwoAddressConversion": "false",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[#register]",
-					"Encoding": "[x86-vex-3],vex.MapSelect=00010,vex.opcode2=0xF2,vex.vvvv=reg4not:o1,mod=11,reg=reg3:o2,rm=reg3:r"
+					"Condition": "[#register][register]",
+					"Encoding": "[x86-vex-3],vex.MapSelect=00010,vex.opcode2=0xF2,vex.vvvv=reg4not:o1,mod=11,reg=reg3:r,rm=reg3:o2"
 				}
 			]
 		},
@@ -2725,10 +2727,10 @@
 			"Name": "Neg32",
 			"FamilyName": "X86",
 			"FlagsCleared": "",
-			"FlagsModified": "",
+			"FlagsModified": "ZCSOP",
 			"FlagsSet": "",
 			"FlagsUnchanged": "",
-			"FlagsUndefined": "ZCSOP",
+			"FlagsUndefined": "",
 			"FlagsUsed": "",
 			"OperandCount": 1,
 			"ResultCount": 1,
@@ -3795,6 +3797,38 @@
 			]
 		},
 		{
+			"Name": "Blsi32",
+			"FamilyName": "X86",
+			"FlagsCleared": "O",
+			"FlagsModified": "ZCS",
+			"FlagsUndefined": "AP",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[#register]",
+					"Encoding": "[x86-vex-3],vex.MapSelect=00010,vex.opcode2=0xF3,vex.vvvv=reg4not:r,mod=11,reg=011,rm=reg3:o1"
+				}
+			]
+		},
+		{
+			"Name": "Bextr32",
+			"FamilyName": "X86",
+			"FlagsCleared": "CO",
+			"FlagsModified": "Z",
+			"FlagsUndefined": "SAP",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[#register][register]",
+					"Encoding": "[x86-vex-3],vex.MapSelect=00010,vex.opcode2=0xF7,vex.vvvv=reg4not:o2,mod=11,reg=reg3:r,rm=reg3:o1"
+				}
+			]
+		},
+		{
 			"Name": "Blsr32",
 			"Commutative": "true",
 			"FamilyName": "X86",
@@ -3810,7 +3844,7 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[#register]",
-					"Encoding": "[x86-vex-3],vex.MapSelect=00010,vex.opcode2=0xF3,vex.vvvv=reg4not:o1,mod=11,reg=001,rm=reg3:r"
+					"Encoding": "[x86-vex-3],vex.MapSelect=00010,vex.opcode2=0xF3,vex.vvvv=reg4not:r,mod=11,reg=001,rm=reg3:o1"
 				}
 			]
 		},
@@ -3819,10 +3853,10 @@
 			"Commutative": "true",
 			"FamilyName": "X86",
 			"FlagsCleared": "OSACP",
-			"FlagsModified": "",
+			"FlagsModified": "Z",
 			"FlagsSet": "",
 			"FlagsUnchanged": "",
-			"FlagsUndefined": "Z",
+			"FlagsUndefined": "",
 			"FlagsUsed": "",
 			"OperandCount": 1,
 			"ResultCount": 1,
@@ -3830,7 +3864,7 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[#register]",
-					"Encoding": "[x86],opcode=0xF3,opcode2=0x0F,opcode3=0xB8,mod=11,reg=reg3:o1,rm=reg3:r"
+					"Encoding": "[x86],opcode=0xF3,opcode2=0x0F,opcode3=0xB8,mod=11,reg=reg3:r,rm=reg3:o1"
 				}
 			]
 		},
@@ -3850,7 +3884,7 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[#register]",
-					"Encoding": "[x86],opcode=0xF3,opcode2=0x0F,opcode3=0xBD,mod=11,reg=reg3:o1,rm=reg3:r"
+					"Encoding": "[x86],opcode=0xF3,opcode2=0x0F,opcode3=0xBD,mod=11,reg=reg3:r,rm=reg3:o1"
 				}
 			]
 		},
@@ -3870,7 +3904,83 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[#register]",
-					"Encoding": "[x86],opcode=0xF3,opcode2=0x0F,opcode3=0xBC,mod=11,reg=reg3:o1,rm=reg3:r"
+					"Encoding": "[x86],opcode=0xF3,opcode2=0x0F,opcode3=0xBC,mod=11,reg=reg3:r,rm=reg3:o1"
+				}
+			]
+		},
+		{
+			"Name": "RdSeed32",
+			"FamilyName": "X86",
+			"FlagsCleared": "",
+			"FlagsModified": "C",
+			"FlagsSet": "",
+			"FlagsUnchanged": "",
+			"FlagsUndefined": "ZSOAP",
+			"FlagsUsed": "",
+			"OperandCount": 0,
+			"ResultCount": 1,
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [
+				{
+					"Condition": "",
+					"Encoding": "[x86],opcode=0xF3,opcode2=0x0F,opcode3=0xC7,mod=11,reg=111,rm=reg3:r"
+				}
+			]
+		},
+		{
+			"Name": "Sarx32",
+			"FamilyName": "X86",
+			"FlagsCleared": "",
+			"FlagsModified": "",
+			"FlagsSet": "",
+			"FlagsUnchanged": "ZCSOP",
+			"FlagsUndefined": "",
+			"FlagsUsed": "",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[#register][register]",
+					"Encoding": "[x86-vex-3-ppf3],vex.MapSelect=00010,vex.opcode2=0xF7,vex.vvvv=reg4not:o2,mod=11,reg=reg3:r,rm=reg3:o1"
+				}
+			]
+		},
+		{
+			"Name": "Shlx32",
+			"FamilyName": "X86",
+			"FlagsCleared": "",
+			"FlagsModified": "",
+			"FlagsSet": "",
+			"FlagsUnchanged": "ZCSOP",
+			"FlagsUndefined": "",
+			"FlagsUsed": "",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[#register][register]",
+					"Encoding": "[x86-vex-3-pp66],vex.MapSelect=00010,vex.opcode2=0xF7,vex.vvvv=reg4not:o2,mod=11,reg=reg3:r,rm=reg3:o1"
+				}
+			]
+		},
+		{
+			"Name": "Shrx32",
+			"FamilyName": "X86",
+			"FlagsCleared": "",
+			"FlagsModified": "",
+			"FlagsSet": "",
+			"FlagsUnchanged": "ZCSOP",
+			"FlagsUndefined": "",
+			"FlagsUsed": "",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[#register][register]",
+					"Encoding": "[x86-vex-3-ppf2],vex.MapSelect=00010,vex.opcode2=0xF7,vex.vvvv=reg4not:o2,mod=11,reg=reg3:r,rm=reg3:o1"
 				}
 			]
 		},

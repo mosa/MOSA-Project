@@ -11,8 +11,22 @@ public static class TweakTransforms
 {
 	public static readonly List<BaseTransform> List = new()
 	{
+		AndN32.Instance,
+		AndN64.Instance,
 		Blsr32.Instance,
 		Blsr64.Instance,
+		Lzcnt32.Instance,
+		Lzcnt64.Instance,
+		Popcnt32.Instance,
+		Popcnt64.Instance,
+		Sarx32.Instance,
+		Sarx64.Instance,
+		Shlx32.Instance,
+		Shlx64.Instance,
+		Shrx32.Instance,
+		Shrx64.Instance,
+		Tzcnt32.Instance,
+		Tzcnt64.Instance,
 		Cmp32.Instance,
 		Cmp64.Instance,
 		CMov32.Instance,
@@ -41,11 +55,5 @@ public static class TweakTransforms
 		Xor64Immediate.Instance,
 		Cmp64Immediate.Instance,
 		Test64Immediate.Instance,
-		//Popcnt32.Instance,
-		//Tzcnt32.Instance,
-		//Lzcnt32.Instance,
-		//Popcnt64.Instance,
-		//Tzcnt64.Instance,
-		//Lzcnt64.Instance,
 	};
 }

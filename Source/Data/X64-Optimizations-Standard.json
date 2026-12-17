@@ -94,9 +94,63 @@
 			"Name": "And##Add##",
 			"SubName": "ToBlsr##",
 			"Expression": "X64.And## x (X64.Add## x -1)",
-			"Filter": "IsVirtualRegister(x) && !IsCarryFlagUsed(@, $Window)",
+			"Filter": "IsVirtualRegister(x) && !AreAnyStatusFlagsUsed(@, $Window)",
 			"Result": "(X64.Blsr## x)",
 			"Variations": "Yes"
+		},
+		{
+			"Type": "Specific",
+			"Name": "And##Neg##",
+			"SubName": "ToBlsi##",
+			"Expression": "X64.And## x (X64.Neg## x)",
+			"Filter": "IsVirtualRegister(x) && !AreAnyStatusFlagsUsed(@, $Window)",
+			"Result": "(X64.Blsi## x)",
+			"Variations": "Yes"
+		},
+		{
+			"Type": "Specific",
+			"Name": "And##Sub##",
+			"SubName": "ToBlsr##",
+			"Expression": "X64.And## x (X64.Sub## x 1)",
+			"Filter": "IsVirtualRegister(x) && !AreAnyStatusFlagsUsed(@, $Window)",
+			"Result": "(X64.Blsr## x)",
+			"Variations": "Yes"
+		},
+		{
+			"Type": "Specific",
+			"Name": "And##Not##",
+			"SubName": "ToAndN##",
+			"Expression": "X64.And## (X64.Not## a) b",
+			"Filter": "IsVirtualRegister(a) && IsVirtualRegister(b) && !AreAnyStatusFlagsUsed(@, $Window)",
+			"Result": "(X64.AndN## a b)",
+			"Variations": "Yes"
+		},
+		{
+			"Type": "Specific",
+			"Name": "Shl##",
+			"SubName": "ToShlx##",
+			"Expression": "X64.Shl## a b",
+			"Filter": "IsVirtualRegister(a) && IsVirtualRegister(b) && !AreAnyStatusFlagsUsed(@, $Window)",
+			"Result": "(X64.Shlx## a b)",
+			"Variations": "No"
+		},
+		{
+			"Type": "Specific",
+			"Name": "Shr##",
+			"SubName": "ToShrx##",
+			"Expression": "X64.Shr## a b",
+			"Filter": "IsVirtualRegister(a) && IsVirtualRegister(b) && !AreAnyStatusFlagsUsed(@, $Window)",
+			"Result": "(X64.Shrx## a b)",
+			"Variations": "No"
+		},
+		{
+			"Type": "Specific",
+			"Name": "Sar##",
+			"SubName": "ToSarx##",
+			"Expression": "X64.Sar## a b",
+			"Filter": "IsVirtualRegister(a) && IsVirtualRegister(b) && !AreAnyStatusFlagsUsed(@, $Window)",
+			"Result": "(X64.Sarx## a b)",
+			"Variations": "No"
 		},
 		{
 			"Type": "Simplication",

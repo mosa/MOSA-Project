@@ -37,7 +37,7 @@ public sealed class And32Add32ToBlsr32 : BaseTransform
 		if (!IsVirtualRegister(context.Operand1))
 			return false;
 
-		if (IsCarryFlagUsed(context, transform.Window))
+		if (AreAnyStatusFlagsUsed(context, transform.Window))
 			return false;
 
 		return true;
@@ -84,7 +84,7 @@ public sealed class And32Add32ToBlsr32_v1 : BaseTransform
 		if (!IsVirtualRegister(context.Operand1.Definitions[0].Operand1))
 			return false;
 
-		if (IsCarryFlagUsed(context, transform.Window))
+		if (AreAnyStatusFlagsUsed(context, transform.Window))
 			return false;
 
 		return true;
@@ -131,7 +131,7 @@ public sealed class And32Add32ToBlsr32_v2 : BaseTransform
 		if (!IsVirtualRegister(context.Operand1))
 			return false;
 
-		if (IsCarryFlagUsed(context, transform.Window))
+		if (AreAnyStatusFlagsUsed(context, transform.Window))
 			return false;
 
 		return true;
@@ -178,7 +178,7 @@ public sealed class And32Add32ToBlsr32_v3 : BaseTransform
 		if (!IsVirtualRegister(context.Operand1.Definitions[0].Operand2))
 			return false;
 
-		if (IsCarryFlagUsed(context, transform.Window))
+		if (AreAnyStatusFlagsUsed(context, transform.Window))
 			return false;
 
 		return true;

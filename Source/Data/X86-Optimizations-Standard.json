@@ -90,9 +90,63 @@
 			"Name": "And32Add32",
 			"SubName": "ToBlsr32",
 			"Expression": "X86.And32 x (X86.Add32 x -1)",
-			"Filter": "IsVirtualRegister(x) && !IsCarryFlagUsed(@, $Window)",
+			"Filter": "IsVirtualRegister(x) && !AreAnyStatusFlagsUsed(@, $Window)",
 			"Result": "(X86.Blsr32 x)",
 			"Variations": "Yes"
+		},
+		{
+			"Type": "Specific",
+			"Name": "And32Neg32",
+			"SubName": "ToBlsi32",
+			"Expression": "X86.And32 x (X86.Neg32 x)",
+			"Filter": "IsVirtualRegister(x) && !AreAnyStatusFlagsUsed(@, $Window)",
+			"Result": "(X86.Blsi32 x)",
+			"Variations": "Yes"
+		},
+		{
+			"Type": "Specific",
+			"Name": "And32Sub32",
+			"SubName": "ToBlsr32",
+			"Expression": "X86.And32 x (X86.Sub32 x 1)",
+			"Filter": "IsVirtualRegister(x) && !AreAnyStatusFlagsUsed(@, $Window)",
+			"Result": "(X86.Blsr32 x)",
+			"Variations": "Yes"
+		},
+		{
+			"Type": "Specific",
+			"Name": "And32Not32",
+			"SubName": "ToAndN32",
+			"Expression": "X86.And32 (X86.Not32 a) b",
+			"Filter": "IsVirtualRegister(a) && IsVirtualRegister(b) && !AreAnyStatusFlagsUsed(@, $Window)",
+			"Result": "(X86.AndN32 a b)",
+			"Variations": "Yes"
+		},
+		{
+			"Type": "Specific",
+			"Name": "Shl32",
+			"SubName": "ToShlx32",
+			"Expression": "X86.Shl32 a b",
+			"Filter": "IsVirtualRegister(a) && IsVirtualRegister(b) && !AreAnyStatusFlagsUsed(@, $Window)",
+			"Result": "(X86.Shlx32 a b)",
+			"Variations": "No"
+		},
+		{
+			"Type": "Specific",
+			"Name": "Shr32",
+			"SubName": "ToShrx32",
+			"Expression": "X86.Shr32 a b",
+			"Filter": "IsVirtualRegister(a) && IsVirtualRegister(b) && !AreAnyStatusFlagsUsed(@, $Window)",
+			"Result": "(X86.Shrx32 a b)",
+			"Variations": "No"
+		},
+		{
+			"Type": "Specific",
+			"Name": "Sar32",
+			"SubName": "ToSarx32",
+			"Expression": "X86.Sar32 a b",
+			"Filter": "IsVirtualRegister(a) && IsVirtualRegister(b) && !AreAnyStatusFlagsUsed(@, $Window)",
+			"Result": "(X86.Sarx32 a b)",
+			"Variations": "No"
 		},
 		{
 			"Type": "Simplication",
