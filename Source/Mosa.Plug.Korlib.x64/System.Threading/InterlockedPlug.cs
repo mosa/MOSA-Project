@@ -21,6 +21,12 @@ public static class InterlockedPlug
 		return Native.XChgLoad64(ref location1, value);
 	}
 
+	[Plug("System.Threading.Interlocked::Exchange")]
+	internal static int Exchange(ref int location1, int value)
+	{
+		return unchecked((int)Native.XChgLoad32(ref location1, value));
+	}
+
 	[Plug("System.Threading.Interlocked::ExchangeAdd")]
 	internal static long ExchangeAdd(ref long location1, long value)
 	{
