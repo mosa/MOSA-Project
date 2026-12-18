@@ -34,10 +34,18 @@ public static class Platform
 	public static void ConsoleWrite(byte c)
 	{ }
 
+	public static bool IsDebugOutputAvailable() => false;
+
 	public static void DebugWrite(byte c)
 	{ }
 
 	public static Time GetTime() => default;
+
+	public static uint GetPerformanceCounterFrequency() => 0;
+
+	public static uint GetPerformanceCounterMask() => 0;
+
+	public static uint ReadPerformanceCounter() => 0;
 
 	public static class PageTable
 	{

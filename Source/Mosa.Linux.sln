@@ -260,6 +260,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Mosa.Compiler.ARM32.xUnit",
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Mosa.Compiler.ARM64.xUnit", "Mosa.Compiler.ARM64.xUnit\Mosa.Compiler.ARM64.xUnit.csproj", "{40BF95DB-C376-4080-B80A-3970B87B80FD}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Mosa.Kernel.BareMetal.Benchmark", "Mosa.Kernel.BareMetal.Benchmark\Mosa.Kernel.BareMetal.Benchmark.csproj", "{01A2A96F-9986-4CAD-9074-0850D63CC357}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -2017,6 +2019,30 @@ Global
 		{40BF95DB-C376-4080-B80A-3970B87B80FD}.Release|x64.Build.0 = Release|Any CPU
 		{40BF95DB-C376-4080-B80A-3970B87B80FD}.Release|x86.ActiveCfg = Release|Any CPU
 		{40BF95DB-C376-4080-B80A-3970B87B80FD}.Release|x86.Build.0 = Release|Any CPU
+		{01A2A96F-9986-4CAD-9074-0850D63CC357}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{01A2A96F-9986-4CAD-9074-0850D63CC357}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{01A2A96F-9986-4CAD-9074-0850D63CC357}.Debug|Mixed Platforms.ActiveCfg = Debug|Any CPU
+		{01A2A96F-9986-4CAD-9074-0850D63CC357}.Debug|Mixed Platforms.Build.0 = Debug|Any CPU
+		{01A2A96F-9986-4CAD-9074-0850D63CC357}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{01A2A96F-9986-4CAD-9074-0850D63CC357}.Debug|x64.Build.0 = Debug|Any CPU
+		{01A2A96F-9986-4CAD-9074-0850D63CC357}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{01A2A96F-9986-4CAD-9074-0850D63CC357}.Debug|x86.Build.0 = Debug|Any CPU
+		{01A2A96F-9986-4CAD-9074-0850D63CC357}.Description|Any CPU.ActiveCfg = Debug|Any CPU
+		{01A2A96F-9986-4CAD-9074-0850D63CC357}.Description|Any CPU.Build.0 = Debug|Any CPU
+		{01A2A96F-9986-4CAD-9074-0850D63CC357}.Description|Mixed Platforms.ActiveCfg = Debug|Any CPU
+		{01A2A96F-9986-4CAD-9074-0850D63CC357}.Description|Mixed Platforms.Build.0 = Debug|Any CPU
+		{01A2A96F-9986-4CAD-9074-0850D63CC357}.Description|x64.ActiveCfg = Debug|Any CPU
+		{01A2A96F-9986-4CAD-9074-0850D63CC357}.Description|x64.Build.0 = Debug|Any CPU
+		{01A2A96F-9986-4CAD-9074-0850D63CC357}.Description|x86.ActiveCfg = Debug|Any CPU
+		{01A2A96F-9986-4CAD-9074-0850D63CC357}.Description|x86.Build.0 = Debug|Any CPU
+		{01A2A96F-9986-4CAD-9074-0850D63CC357}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{01A2A96F-9986-4CAD-9074-0850D63CC357}.Release|Any CPU.Build.0 = Release|Any CPU
+		{01A2A96F-9986-4CAD-9074-0850D63CC357}.Release|Mixed Platforms.ActiveCfg = Release|Any CPU
+		{01A2A96F-9986-4CAD-9074-0850D63CC357}.Release|Mixed Platforms.Build.0 = Release|Any CPU
+		{01A2A96F-9986-4CAD-9074-0850D63CC357}.Release|x64.ActiveCfg = Release|Any CPU
+		{01A2A96F-9986-4CAD-9074-0850D63CC357}.Release|x64.Build.0 = Release|Any CPU
+		{01A2A96F-9986-4CAD-9074-0850D63CC357}.Release|x86.ActiveCfg = Release|Any CPU
+		{01A2A96F-9986-4CAD-9074-0850D63CC357}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

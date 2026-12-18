@@ -541,7 +541,7 @@ public class UnitTestEngine : IDisposable
 		{
 			for (var attempt = 0; attempt < MosaSettings.MaxAttempts; attempt++)
 			{
-				OutputStatus("Starting Engine...");
+				// OutputStatus("Starting Engine");
 
 				if (StartEngineEx())
 				{
@@ -568,7 +568,7 @@ public class UnitTestEngine : IDisposable
 
 		if (LaunchVirtualMachine())
 		{
-			OutputStatus("Virtual machine launched");
+			// OutputStatus("Virtual machine launched");
 		}
 		else
 		{
@@ -578,7 +578,7 @@ public class UnitTestEngine : IDisposable
 
 		if (ConnectToDebugEngine())
 		{
-			OutputStatus("Engine connected!");
+			OutputStatus("Connected!");
 		}
 		else
 		{
@@ -588,7 +588,7 @@ public class UnitTestEngine : IDisposable
 
 		if (WaitForReady())
 		{
-			OutputStatus("Engine ready!");
+			OutputStatus("Ready!");
 			WatchDog.Restart();
 		}
 		else

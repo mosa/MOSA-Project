@@ -9,6 +9,7 @@ using Mosa.DeviceSystem.HardwareAbstraction;
 using Mosa.DeviceSystem.Keyboard;
 using Mosa.DeviceSystem.Services;
 using Mosa.FileSystem.FAT;
+using Mosa.Kernel.BareMetal.Benchmark;
 using Mosa.Kernel.BareMetal.BootMemory;
 using Mosa.Runtime;
 using Mosa.Runtime.Plug;
@@ -248,6 +249,11 @@ public static class Startup
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
 
+		if (Debug.IsEnabled && Platform.IsDebugOutputAvailable())
+		{
+			BenchmarkBoot.Run(true, Platform.GetPerformanceCounterFrequency(), Platform.GetPerformanceCounterMask(), ReadPerformanceCounter, Debug.WriteLine);
+		}
+
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> Enabling interrupts...");
 		Platform.Interrupt.Enable();
@@ -256,6 +262,8 @@ public static class Startup
 
 		Debug.WriteLine("Startup.EntryPoint() [Exit]");
 	}
+
+	private static uint ReadPerformanceCounter() => Platform.ReadPerformanceCounter();
 
 	[Plug("Mosa.Runtime.GC::AllocateMemory")]
 	private static Pointer AllocateMemory(uint size)

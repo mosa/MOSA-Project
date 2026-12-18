@@ -38,6 +38,10 @@
 		<Compile Include="..\Mosa.Kernel.BareMetal.x86\ApStartupTimer.cs" Link="ApStartupTimer.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\MultibootSpecification\MultibootV2.cs" Link="MultibootV2.cs" />
 		<Compile Include="..\Mosa.Runtime.ARM32\Math\FloatingPoint.cs" Link="Arm32FloatingPoint.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.Benchmark\BenchmarkWorkloads.cs" Link="Benchmarks\BenchmarkWorkloads.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.Benchmark\BenchmarkRunner.cs" Link="Benchmarks\BenchmarkRunner.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.Benchmark\BenchmarkBoot.cs" Link="Benchmarks\BenchmarkBoot.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\ACPI\ACPISDTHeader.cs" Link="Benchmarks\ACPISDTHeader.cs" />
 	</ItemGroup>
 
 </Project>

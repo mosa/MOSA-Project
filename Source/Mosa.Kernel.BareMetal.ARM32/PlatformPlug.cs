@@ -45,6 +45,9 @@ public static class PlatformPlug
 	[Plug("Mosa.Kernel.BareMetal.Platform::ConsoleWrite")]
 	public static void ConsoleWrite(byte c) => SerialController.Write(c);
 
+	[Plug("Mosa.Kernel.BareMetal.Platform::IsDebugOutputAvailable")]
+	public static bool IsDebugOutputAvailable() => true;
+
 	[Plug("Mosa.Kernel.BareMetal.Platform::DebugWrite")]
 	public static void DebugWrite(byte c) => SerialController.Write(c);
 
