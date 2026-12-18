@@ -53,7 +53,7 @@ namespace Mosa.Kernel.BareMetal.MultibootSpecification
 	}
 }
 
-namespace Mosa.Compiler.Framework.xUnit
+namespace Mosa.Kernel.BareMetal.xUnit
 {
 	public class TrampolinePageSelectorTests
 	{
@@ -81,10 +81,43 @@ namespace Mosa.Compiler.Framework.xUnit
 			return new MultibootV2(new Pointer(Info));
 		}
 
+		private static MultibootV2 CreateBootloaderInfo(string name, bool terminate = true)
+		{
+			Pointer.Memory = new byte[Info + 4096];
+			var byteCount = name.Length + (terminate ? 1 : 0);
+			var tagSize = 8 + byteCount;
+			var endTag = Info + 8 + ((tagSize + 7) & ~7);
+			Write32(Info + 8, 2);
+			Write32(Info + 12, (uint)tagSize);
+			for (var index = 0; index < name.Length; index++)
+				Pointer.Memory[Info + 16 + index] = (byte)name[index];
+			Write32(endTag, 0);
+			Write32(endTag + 4, 8);
+			Write32(Info, (uint)(endTag + 8 - Info));
+			return new MultibootV2(new Pointer(Info));
+		}
+
 		private static void Write32(int at, uint value) => BinaryPrimitives.WriteUInt32LittleEndian(Pointer.Memory.AsSpan(at), value);
 		private static void Write64(int at, ulong value) => BinaryPrimitives.WriteUInt64LittleEndian(Pointer.Memory.AsSpan(at), value);
 		private static bool Select(MultibootV2 info, out Pointer page, uint stack = 0x2FFF8, ushort memory = 639, ushort ebda = 0x9FC0)
 			=> TrampolinePageSelector.TryFind(info, new Pointer(stack), memory, ebda, out page);
+
+		[Theory]
+		[InlineData("Limine 8.7.0", true)]
+		[InlineData("Limine test-build", true)]
+		[InlineData("Limine", false)]
+		[InlineData("limine 8.7.0", false)]
+		[InlineData("GRUB 2.06", false)]
+		public void RecognizesOnlyValidLimineBootloaderNames(string name, bool expected)
+		{
+			Assert.Equal(expected, CreateBootloaderInfo(name).IsLimineBootloader());
+		}
+
+		[Fact]
+		public void RejectsUnterminatedLimineBootloaderName()
+		{
+			Assert.False(CreateBootloaderInfo("Limine 8.7.0", terminate: false).IsLimineBootloader());
+		}
 
 		[Theory]
 		[InlineData(0u, 13u, true)]

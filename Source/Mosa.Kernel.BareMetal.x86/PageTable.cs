@@ -213,22 +213,8 @@ internal static class PageTable
 
 	internal static bool IsTrampolineCandidateMappingVerified(Pointer candidate)
 	{
-		const uint addressMask = 0xFFFFF000u;
-		const uint pagingEnabled = 1u << 31;
-		const uint largePage = 1u << 7;
-		const uint cacheAttributeFlags = Constant.WriteThrough | Constant.CacheDisable | largePage;
-		const uint directoryPermissions = Constant.Present | Constant.ReadWrite;
-		const uint pagePermissions = directoryPermissions | Constant.UserSupervisor;
-
-		var page = candidate.ToUInt32();
-		if (page == 0 || (page & ~addressMask) != 0 || PageDirectory.IsNull || PageTables.IsNull ||
-			(Native.GetCR0() & pagingEnabled) == 0 || (Native.GetCR3() & addressMask) != PageDirectory.ToUInt32())
-			return false;
-
-		var directoryEntry = PageDirectory.Load32((page >> 22) << 2);
-		var pageEntry = PageTables.Load32(page >> 10);
-		return (directoryEntry & (addressMask | directoryPermissions | largePage)) == (PageTables.ToUInt32() + ((page >> 22) * Page.Size) | directoryPermissions) &&
-			(pageEntry & (addressMask | pagePermissions | cacheAttributeFlags)) == (page | Constant.Present | Constant.ReadWrite);
+		return StartupMappingVerifier.IsTrampolineMappingVerified(PageDirectory, PageTables, candidate.ToUInt32(),
+			Native.GetCR0(), Native.GetCR3(), Native.GetCR4());
 	}
 
 	internal static bool IsStartupRangeIdentityMapped(Pointer start, uint size)

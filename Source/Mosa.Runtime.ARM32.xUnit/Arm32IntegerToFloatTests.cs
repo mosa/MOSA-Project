@@ -3,7 +3,7 @@
 using Mosa.Runtime.ARM32.Math;
 using Xunit;
 
-namespace Mosa.Compiler.Framework.xUnit;
+namespace Mosa.Runtime.ARM32.xUnit;
 
 public class Arm32IntegerToFloatTests
 {

@@ -3,10 +3,9 @@
 using System.Buffers.Binary;
 using Mosa.Compiler.Common;
 using Mosa.DeviceSystem.Disks;
-using Mosa.Utility.BootImage;
 using Xunit;
 
-namespace Mosa.Compiler.Framework.xUnit;
+namespace Mosa.Utility.BootImage.xUnit;
 
 public class GuidPartitionTableTests
 {
@@ -355,8 +354,11 @@ public class GuidPartitionTableTests
 		}
 
 		public bool CanWrite => true;
+
 		public bool FailWrites { get; set; }
+
 		public uint TotalBlocks { get; }
+
 		public uint BlockSize => 512;
 
 		public byte[] ReadBlock(uint block, uint count)
