@@ -13,11 +13,15 @@ internal static class QemuSupervisor
 		var qemuPath = startInfo.FileName;
 		var qemuArguments = startInfo.Arguments;
 		var assembly = typeof(QemuSupervisor).Assembly.Location;
-		var executable = Path.Combine(Path.GetDirectoryName(assembly), OperatingSystem.IsWindows() ? "Mosa.Utility.UnitTests.exe" : "Mosa.Utility.UnitTests");
+		var executable = Path.Combine(Path.GetDirectoryName(assembly), "Mosa.Utility.UnitTests.exe");
+		var useAppHost = OperatingSystem.IsWindows() && File.Exists(executable);
+		var currentProcess = Environment.ProcessPath;
+		var dotnetHost = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH")
+			?? (string.Equals(Path.GetFileNameWithoutExtension(currentProcess), "dotnet", StringComparison.OrdinalIgnoreCase) ? currentProcess : "dotnet");
 
-		startInfo.FileName = File.Exists(executable) ? executable : Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet";
+		startInfo.FileName = useAppHost ? executable : dotnetHost;
 		startInfo.Arguments = string.Empty;
-		if (!File.Exists(executable))
+		if (!useAppHost)
 			startInfo.ArgumentList.Add(assembly);
 		startInfo.ArgumentList.Add(Command);
 		startInfo.ArgumentList.Add(qemuPath);
