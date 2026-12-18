@@ -276,7 +276,7 @@ public class Starter : BaseLauncher
 
 	private Process LaunchQemu()
 	{
-		OutputStatus("Launching QEMU");
+		// OutputStatus("Launching QEMU");
 
 		string qemuApp, qemuUefi;
 

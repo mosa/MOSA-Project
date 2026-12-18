@@ -70,6 +70,9 @@ public static class PlatformPlug
 	[Plug("Mosa.Kernel.BareMetal.Platform::ConsoleWrite")]
 	public static void ConsoleWrite(byte c) => VGAConsole.Write(c);
 
+	[Plug("Mosa.Kernel.BareMetal.Platform::IsDebugOutputAvailable")]
+	public static bool IsDebugOutputAvailable() => BootSettings.EnableDebugOutput;
+
 	[Plug("Mosa.Kernel.BareMetal.Platform::DebugWrite")]
 	public static void DebugWrite(byte c)
 	{
@@ -78,6 +81,15 @@ public static class PlatformPlug
 			SerialController.Write(SerialController.COM1, c);
 		}
 	}
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetPerformanceCounterFrequency")]
+	public static uint GetPerformanceCounterFrequency() => FirmwarePerformanceTimer.IsAvailable ? FirmwarePerformanceTimer.Frequency : 0;
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetPerformanceCounterMask")]
+	public static uint GetPerformanceCounterMask() => FirmwarePerformanceTimer.CounterMask;
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::ReadPerformanceCounter")]
+	public static uint ReadPerformanceCounter() => FirmwarePerformanceTimer.ReadCounter();
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetTime")]
 	public static Time GetTime() => new(

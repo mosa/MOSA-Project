@@ -5,6 +5,7 @@
 	<ItemGroup>
 		<ProjectReference Include="..\Mosa.DeviceDriver\Mosa.DeviceDriver.csproj" />
 		<ProjectReference Include="..\Mosa.FileSystem\Mosa.FileSystem.csproj" />
+		<ProjectReference Include="..\Mosa.Kernel.BareMetal.Benchmark\Mosa.Kernel.BareMetal.Benchmark.csproj" />
 	</ItemGroup>
 
 	<ItemGroup>

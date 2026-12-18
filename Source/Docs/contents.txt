@@ -40,6 +40,7 @@
    :maxdepth: 1
 
    unit-tests
+   baremetal-benchmarks
    create-core-library
    source-code-generator
 

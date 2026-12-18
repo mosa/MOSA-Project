@@ -47,6 +47,9 @@ public static class PlatformPlug
 	[Plug("Mosa.Kernel.BareMetal.Platform::ConsoleWrite")]
 	public static void ConsoleWrite(byte c) => VGAConsole.Write(c);
 
+	[Plug("Mosa.Kernel.BareMetal.Platform::IsDebugOutputAvailable")]
+	public static bool IsDebugOutputAvailable() => BootSettings.EnableDebugOutput;
+
 	[Plug("Mosa.Kernel.BareMetal.Platform::DebugWrite")]
 	public static void DebugWrite(byte c)
 	{
