@@ -3,7 +3,7 @@
 using Mosa.Utility.UnitTests;
 using Xunit;
 
-namespace Mosa.Compiler.Framework.xUnit;
+namespace Mosa.Utility.UnitTests.xUnit;
 
 public class Arm32UnitTestSelectionTests
 {

@@ -2,6 +2,7 @@
 
 using System.Diagnostics;
 using System.IO.Pipes;
+using System.Net;
 using System.Net.Sockets;
 using Mosa.Compiler.Common;
 using Mosa.Compiler.Common.Exceptions;
@@ -27,6 +28,8 @@ public class UnitTestEngine : IDisposable
 		public const int MinSendBatch = 200;
 		public const int ConnectionDelay = 150;
 		public const int MaxConnectionErrors = 20;
+		public const int MinimumTestsPerWorker = 1000;
+		public const int MaxAutomaticWorkers = 8;
 	}
 
 	#endregion Constants
@@ -49,36 +52,55 @@ public class UnitTestEngine : IDisposable
 	protected Starter Starter;
 	protected Process Process;
 
-	private readonly OutputStatusDelegate OutputStatus;
+	private readonly OutputStatusDelegate RunOutputStatus;
+	private OutputStatusDelegate OutputStatus;
 	private readonly Func<CompilerHooks> CompilerHooksFactory;
 
 	private MosaSettings MosaSettings = new();
 
+	private sealed class RunState
+	{
+		public readonly Queue<UnitTest> Queue = new();
+		public readonly List<UnitTestEngine> Workers = new();
+		public readonly Stopwatch Stopwatch = new();
+		public volatile bool Aborted;
+		public volatile bool Stopping;
+		public int Errors;
+		public int ConnectionErrors;
+		public int Completed;
+		public int Total;
+		public int LastProgressSecond = -1;
+	}
+
+	private readonly RunState State = new();
 	private readonly object _lock = new();
-
-	private volatile bool Aborted;
-	private volatile bool Ready;
-	private volatile int Errors;
-	private volatile int ConnectionErrors;
-
-	private volatile int SendOneCount = 0;
-
-	private readonly Queue<UnitTest> Queue = new();
+	private readonly Queue<UnitTest> RetryQueue = new();
 	private readonly Dictionary<int, UnitTest> Active = new();
-
+	private int WorkerNumber;
+	private int WorkerCount = 1;
+	private bool IsWorker;
+	private bool Unavailable;
+	private volatile bool Ready;
+	private bool SendFailed;
+	private int SendOneCount;
+	private int WorkerCompleted;
+	private int DisposeReported;
 	private Thread ProcessThread;
-
+	private TcpListener WorkerListener;
 	private readonly Stopwatch Stopwatch = new();
 	private WatchDog WatchDog;
 
-	private int CompletedUnitTestCount;
-	private int TotalUnitTestCount;
-	private int LastProgressSecond = -1;
+	private Queue<UnitTest> Queue => State.Queue;
+	private bool Aborted { get => State.Aborted; set => State.Aborted = value; }
+	private bool Stopping { get => State.Stopping; set => State.Stopping = value; }
+	private int Errors { get => State.Errors; set => State.Errors = value; }
+	private int ConnectionErrors { get => State.ConnectionErrors; set => State.ConnectionErrors = value; }
 
 	#endregion Private Data Members
 
 	public UnitTestEngine(MosaSettings mosaSettings, OutputStatusDelegate outputStatus, Func<CompilerHooks> compilerHooksFactory = null)
 	{
+		RunOutputStatus = outputStatus;
 		OutputStatus = outputStatus;
 		CompilerHooksFactory = compilerHooksFactory;
 
@@ -93,12 +115,47 @@ public class UnitTestEngine : IDisposable
 		MosaSettings.AddStandardPlugs();
 		MosaSettings.ExpandSearchPaths();
 
+		WorkerCount = ResolveWorkerCount(MosaSettings.UnitTestWorkers);
+
 		if (MosaSettings.Platform == "x64")
 			OutputStatus("WARNING: The x64 test runner is experimental; runtime initialization, allocation, and exception handling are incomplete.");
 		else if (MosaSettings.Platform == "ARM32")
 			OutputStatus("WARNING: The ARM32 test runner is experimental; runtime and exception support are incomplete.");
 
 		Initialize();
+	}
+
+	private UnitTestEngine(UnitTestEngine owner, int workerNumber)
+	{
+		State = owner.State;
+		IsWorker = true;
+		WorkerNumber = workerNumber;
+		WorkerCount = owner.WorkerCount;
+		RunOutputStatus = owner.RunOutputStatus;
+		OutputStatus = message => RunOutputStatus($"[Worker {workerNumber}] {message}");
+		CompilerHooksFactory = owner.CompilerHooksFactory;
+		MosaSettings.Merge(owner.MosaSettings.Settings.Clone());
+	}
+
+	public static int ResolveWorkerCount(string value)
+	{
+		if (string.Equals(value, "auto", StringComparison.OrdinalIgnoreCase))
+			return GetAutomaticWorkerCount();
+		if (!int.TryParse(value, out var count) || count < 0 || count > Environment.ProcessorCount)
+			throw new ArgumentException($"Unit test workers must be '0', 'auto', or a number between 1 and {Environment.ProcessorCount}.");
+		return count == 0 ? GetAutomaticWorkerCount() : count;
+	}
+
+	private static int GetAutomaticWorkerCount()
+	{
+		return Math.Min(Environment.ProcessorCount, Constant.MaxAutomaticWorkers);
+	}
+
+	public static int ResolveWorkerCount(string value, int testCount)
+	{
+		var requestedWorkerCount = ResolveWorkerCount(value);
+		var workersForWorkload = Math.Max(1, testCount / Constant.MinimumTestsPerWorker);
+		return Math.Min(requestedWorkerCount, workersForWorkload);
 	}
 
 	private void SetRequiredSettings()
@@ -138,16 +195,59 @@ public class UnitTestEngine : IDisposable
 	{
 		CompilationFailure = null;
 		Aborted = !Compile();
+	}
 
-		if (Aborted)
-			return;
-
-		ProcessThread = new Thread(ProcessQueueLaunch)
+	private void StartWorkers()
+	{
+		var automaticWorkers = string.Equals(MosaSettings.UnitTestWorkers, "auto", StringComparison.OrdinalIgnoreCase)
+			|| (int.TryParse(MosaSettings.UnitTestWorkers, out var requestedWorkers) && requestedWorkers == 0);
+		var supportsParallelMode = MosaSettings.Platform == "x86" && MosaSettings.EmulatorSerial == "tcpserver"
+			&& !MosaSettings.EmulatorGDB && !MosaSettings.LauncherSerial && !MosaSettings.LauncherTest && !MosaSettings.LaunchDebugger && !MosaSettings.LaunchGDB;
+		var isLoopback = MosaSettings.EmulatorSerialHost == "127.0.0.1" || string.Equals(MosaSettings.EmulatorSerialHost, "localhost", StringComparison.OrdinalIgnoreCase);
+		if (WorkerCount > 1 && automaticWorkers && (!supportsParallelMode || !isLoopback))
 		{
-			Name = "ProcessQueue"
-		};
+			OutputStatus("Automatic worker selection: using one worker because parallel execution is not supported with the current settings.");
+			WorkerCount = 1;
+		}
 
-		ProcessThread.Start();
+		if (WorkerCount > 1 && !supportsParallelMode)
+			throw new NotSupportedException("Multiple unit test workers currently require x86, TCP server serial, and no debugger or launcher monitor.");
+		if (WorkerCount > 1 && !isLoopback)
+			throw new NotSupportedException("Multiple unit test workers require a loopback serial host.");
+
+		WorkerNumber = 1;
+		State.Workers.Add(this);
+		for (var index = 1; index < WorkerCount; index++)
+			State.Workers.Add(new UnitTestEngine(this, index + 1));
+
+		if (WorkerCount > 1)
+		{
+			RunOutputStatus($"Using {WorkerCount} QEMU workers.");
+			OutputStatus = message => RunOutputStatus($"[Worker {WorkerNumber}] {message}");
+		}
+
+		State.Stopwatch.Start();
+		var started = new List<Thread>();
+		try
+		{
+			foreach (var worker in State.Workers)
+			{
+				worker.ProcessThread = new Thread(worker.ProcessQueueLaunch)
+				{
+					Name = $"ProcessQueue-{worker.WorkerNumber}",
+					IsBackground = true
+				};
+				worker.ProcessThread.Start();
+				started.Add(worker.ProcessThread);
+			}
+		}
+		catch
+		{
+			Stopping = true;
+			foreach (var thread in started)
+				thread.Join();
+			throw;
+		}
 	}
 
 	private void ProcessQueueLaunch()
@@ -167,11 +267,23 @@ public class UnitTestEngine : IDisposable
 			OutputStatus(e.ToString());
 			Aborted = true;
 		}
+		finally
+		{
+			try
+			{
+				KillVirtualMachine();
+			}
+			catch (Exception e)
+			{
+				OutputStatus($"ERROR: Unable to terminate QEMU: {e}");
+				Aborted = true;
+			}
+		}
 	}
 
 	public void Terminate()
 	{
-		(this as IDisposable).Dispose();
+		Dispose();
 	}
 
 	private void ProcessQueue()
@@ -180,51 +292,49 @@ public class UnitTestEngine : IDisposable
 			return;
 
 		Stopwatch.Start();
-		Aborted = !StartEngine();
-
-		while (!Aborted)
+		if (!StartEngine())
 		{
+			if (!Stopping)
+				RetireWorker();
+			return;
+		}
+
+		while (!Aborted && !Stopping)
+		{
+			CheckEngine();
+
 			lock (Queue)
 			{
-				if (Queue.Count == 0 && Active.Count == 0)
-				{
-					WatchDog.Restart();
-				}
-
-				if (Queue.Count > 0 || Active.Count > 0)
-				{
-					CheckEngine();
-				}
-
-				if (Aborted)
+				if (Aborted || Stopping || Unavailable)
 					return;
 
-				var count = Math.Min(Constant.MaxSendBatch, Queue.Count);
-				count = Math.Min(count, Constant.MaxSentQueue - Active.Count);
+				if (Active.Count == 0)
+					WatchDog.Restart();
+
+				var source = RetryQueue.Count > 0 ? RetryQueue : Queue;
+				var limit = WorkerCount > 1 ? Constant.MaxSendBatch : Constant.MaxSentQueue;
+				var count = Math.Min(Constant.MaxSendBatch, source.Count);
+				count = Math.Min(count, limit - Active.Count);
 
 				if (MosaSettings.Platform == "ARM32" && Active.Count != 0)
 					count = 0;
-				else if (MosaSettings.Platform != "ARM32" && count < Constant.MinSendBatch && SendOneCount == 0 && Queue.Count > Constant.MinSendBatch)
+				else if (MosaSettings.Platform != "ARM32" && count < Constant.MinSendBatch && SendOneCount == 0 && source.Count > Constant.MinSendBatch)
 					count = 0;
 
-				if (count > 0 && SendOneCount > 0)
+				if (count > 0 && (SendOneCount > 0 || source == RetryQueue))
 					count = Active.Count == 0 ? 1 : 0;
 
-				Send(count);
+				Send(source, count);
 
 				if (count == 1 && SendOneCount > 0)
 					SendOneCount--;
 
-				if (MosaSettings.Platform == "ARM32" && !Aborted)
-					Monitor.Wait(Queue, 100);
+				Monitor.Wait(Queue, 100);
 			}
-
-			if (MosaSettings.Platform != "ARM32")
-				Thread.Sleep(100);
 		}
 	}
 
-	private void Send(int count)
+	private void Send(Queue<UnitTest> source, int count)
 	{
 		if (count <= 0)
 			return;
@@ -235,14 +345,22 @@ public class UnitTestEngine : IDisposable
 
 		for (int i = 0; i < count; ++i)
 		{
-			var message = Queue.Dequeue();
+			var message = source.Dequeue();
 
 			Active.Add(message.UnitTestID, message);
 
 			messages.Add(message);
 		}
 
-		DebugServerEngine.Send(messages);
+		try
+		{
+			DebugServerEngine.Send(messages);
+		}
+		catch (Exception e) when (e is IOException or SocketException or ObjectDisposedException)
+		{
+			OutputStatus($"ERROR: Sending unit tests failed: {e.Message}");
+			SendFailed = true;
+		}
 	}
 
 	public List<UnitTest> PrepareUnitTests(List<UnitTestInfo> discoveredUnitTests)
@@ -287,9 +405,9 @@ public class UnitTestEngine : IDisposable
 	{
 		lock (Queue)
 		{
-			CompletedUnitTestCount = 0;
-			TotalUnitTestCount = 0;
-			LastProgressSecond = -1;
+			State.Completed = 0;
+			State.Total = 0;
+			State.LastProgressSecond = -1;
 
 			foreach (var unitTest in unitTests)
 			{
@@ -297,28 +415,22 @@ public class UnitTestEngine : IDisposable
 					continue;
 
 				Queue.Enqueue(unitTest);
-				TotalUnitTestCount++;
+				State.Total++;
 			}
 
-			if (MosaSettings.Platform == "ARM32")
-				Monitor.Pulse(Queue);
+			Monitor.PulseAll(Queue);
 		}
+
+		WorkerCount = ResolveWorkerCount(MosaSettings.UnitTestWorkers, State.Total);
+		StartWorkers();
 	}
 
 	public void WaitUntilComplete()
 	{
-		while (true)
+		lock (Queue)
 		{
-			if (Aborted)
-				return;
-
-			lock (Queue)
-			{
-				if (Queue.Count == 0 && Active.Count == 0)
-					return;
-			}
-
-			Thread.Yield();
+			while (!Aborted && !Stopping && (Queue.Count != 0 || State.Workers.Any(worker => worker.Active.Count != 0 || worker.RetryQueue.Count != 0)))
+				Monitor.Wait(Queue, 100);
 		}
 	}
 
@@ -399,11 +511,29 @@ public class UnitTestEngine : IDisposable
 	{
 		Process = null;
 
+		if (WorkerCount > 1)
+		{
+			WorkerListener = new TcpListener(IPAddress.Loopback, 0);
+			WorkerListener.Start();
+			MosaSettings.EmulatorSerial = "tcpclient";
+			MosaSettings.EmulatorSerialHost = "127.0.0.1";
+			MosaSettings.EmulatorSerialPort = (ushort)((IPEndPoint)WorkerListener.LocalEndpoint).Port;
+		}
+
 		if (Starter == null)
 		{
 			var compilerHook = CreateCompilerHook();
 
-			Starter = new Starter(MosaSettings, compilerHook) { CaptureStandardError = true };
+			Starter = new Starter(MosaSettings, compilerHook)
+			{
+				CaptureStandardError = true,
+				ConfigureProcessStartInfo = startInfo =>
+				{
+					if (WorkerCount > 1)
+						startInfo.Arguments += " -snapshot";
+					QemuSupervisor.Configure(startInfo);
+				}
+			};
 
 			MosaSettings = Starter.MosaSettings; // Switch to starter settings
 		}
@@ -438,7 +568,7 @@ public class UnitTestEngine : IDisposable
 		var watchdog = new WatchDog(MosaSettings.ConnectionTimeOut);
 		string connectionError = null;
 
-		while (!watchdog.IsTimedOut)
+		while (!Stopping && !watchdog.IsTimedOut)
 		{
 			if (Process != null && Process.HasExited)
 			{
@@ -463,11 +593,15 @@ public class UnitTestEngine : IDisposable
 			{
 				connectionError = e.Message;
 			}
+			catch (TimeoutException e)
+			{
+				connectionError = e.Message;
+			}
 
 			Thread.Sleep(10);
 		}
 
-		if (connectionError != null)
+		if (connectionError != null && !Stopping)
 		{
 			var endpoint = MosaSettings.EmulatorSerial == "pipe" ? MosaSettings.EmulatorSerialPipe : $"{MosaSettings.EmulatorSerialHost}:{MosaSettings.EmulatorSerialPort}";
 			OutputStatus($"ERROR: Debug connection to {endpoint} failed: {connectionError}");
@@ -489,11 +623,33 @@ public class UnitTestEngine : IDisposable
 					break;
 				}
 
+			case "tcpclient" when WorkerCount > 1:
+				{
+					if (!WorkerListener.Pending())
+						break;
+					var client = WorkerListener.AcceptTcpClient();
+					client.NoDelay = true;
+					WorkerListener.Stop();
+					WorkerListener = null;
+					DebugServerEngine.Stream = new DebugNetworkStream(client.Client, true);
+					break;
+				}
+
 			case "pipe":
 				{
 					var pipeStream = new NamedPipeClientStream(".", MosaSettings.EmulatorSerialPipe, PipeDirection.InOut);
-					pipeStream.Connect();
-					DebugServerEngine.Stream = pipeStream;
+					var connected = false;
+					try
+					{
+						pipeStream.Connect(100);
+						DebugServerEngine.Stream = pipeStream;
+						connected = true;
+					}
+					finally
+					{
+						if (!connected)
+							pipeStream.Dispose();
+					}
 					break;
 				}
 		}
@@ -501,18 +657,28 @@ public class UnitTestEngine : IDisposable
 
 	private void KillVirtualMachine()
 	{
+		WorkerListener?.Stop();
+		WorkerListener = null;
 		if (Process == null)
 			return;
 
-		DebugServerEngine.Disconnect();
+		DebugServerEngine?.Disconnect();
 
-		if (!Process.HasExited)
+		Process.StandardInput.Close();
+		if (!Process.WaitForExit(8000))
 		{
-			Process.Kill();
-			Process.WaitForExit(8000); // wait for up to 10 seconds
-			Thread.Sleep(250);
+			OutputStatus("ERROR: QEMU supervisor did not exit; terminating its process tree.");
+			try
+			{
+				Process.Kill(true);
+			}
+			catch (InvalidOperationException) when (Process.HasExited)
+			{
+			}
+			Process.WaitForExit();
 		}
 
+		Process.Dispose();
 		Process = null;
 	}
 
@@ -521,7 +687,7 @@ public class UnitTestEngine : IDisposable
 		var timeout = MosaSettings.Platform == "x64" ? Math.Max(MosaSettings.ConnectionTimeOut, 120000) : MosaSettings.ConnectionTimeOut;
 		var watchdog = new WatchDog(timeout);
 
-		while (!watchdog.IsTimedOut)
+		while (!Aborted && !Stopping && !watchdog.IsTimedOut)
 		{
 			if (Ready)
 			{
@@ -529,7 +695,10 @@ public class UnitTestEngine : IDisposable
 				return true;
 			}
 
-			Thread.Yield();
+			if (Process == null || Process.HasExited || !DebugServerEngine.IsConnected)
+				return false;
+
+			Thread.Sleep(1);
 		}
 
 		return false;
@@ -539,7 +708,7 @@ public class UnitTestEngine : IDisposable
 	{
 		lock (_lock)
 		{
-			for (var attempt = 0; attempt < MosaSettings.MaxAttempts; attempt++)
+			for (var attempt = 0; !Aborted && !Stopping && attempt < MosaSettings.MaxAttempts; attempt++)
 			{
 				// OutputStatus("Starting Engine");
 
@@ -549,9 +718,12 @@ public class UnitTestEngine : IDisposable
 				}
 				else
 				{
+					if (Stopping)
+						return false;
 					OutputStatus("ERROR: Engine start failed!");
 
-					MosaSettings.EmulatorSerialPort++;
+					if (WorkerCount == 1)
+						MosaSettings.EmulatorSerialPort++;
 					KillVirtualMachine();
 				}
 
@@ -582,7 +754,8 @@ public class UnitTestEngine : IDisposable
 		}
 		else
 		{
-			OutputStatus("ERROR: Unable to connect");
+			if (!Stopping)
+				OutputStatus("ERROR: Unable to connect");
 			return false;
 		}
 
@@ -593,7 +766,8 @@ public class UnitTestEngine : IDisposable
 		}
 		else
 		{
-			OutputStatus("ERROR: No ready signal received");
+			if (!Stopping)
+				OutputStatus("ERROR: No ready signal received");
 			return false;
 		}
 
@@ -603,16 +777,21 @@ public class UnitTestEngine : IDisposable
 	private void CheckEngine()
 	{
 		var restart = false;
+		var sendFailed = SendFailed;
 
 		lock (_lock)
 		{
 			if (Aborted)
 				return;
 
-			// Has the process not started? If yes, start
-			if (Process == null)
+			if (sendFailed)
 			{
-				OutputStatus("ERROR: Proces not started");
+				SendFailed = false;
+				restart = true;
+			}
+			else if (Process == null)
+			{
+				OutputStatus("ERROR: Process not started");
 				restart = true;
 			}
 
@@ -630,61 +809,83 @@ public class UnitTestEngine : IDisposable
 				restart = true;
 			}
 
-			// Has process stop responding more than X milliseconds; if yes, restart
 			else if (WatchDog.IsTimedOut)
 			{
-				OutputStatus("ERROR: Timed out");
-				restart = true;
+				lock (Queue)
+				{
+					if (Active.Count != 0)
+					{
+						OutputStatus("ERROR: Timed out");
+						restart = true;
+					}
+				}
 			}
 
-			if (restart)
+			if (!restart)
+				return;
+
+			KillVirtualMachine();
+			lock (Queue)
 			{
-				KillVirtualMachine();
-
 				ConnectionErrors++;
-				CheckAbort();
-
 				SendOneCount = 5;
 
-				if (Active.Count == 1)
+				if (Active.Count == 1 && !sendFailed)
 				{
-					foreach (var entry in Active)
-					{
-						entry.Value.Status = UnitTestStatus.FailedByCrash;
-						OutputStatus($"ERROR: {UnitTestSerializer.FormatUnitTestResult(entry.Value)}");
-						Errors++;
-					}
-
+					var test = Active.Values.First();
+					test.Status = UnitTestStatus.FailedByCrash;
+					OutputStatus($"ERROR: {UnitTestSerializer.FormatUnitTestResult(test)}");
+					Errors++;
+					State.Completed++;
+					WorkerCompleted++;
+					Active.Clear();
 					if (MosaSettings.UnitTestFailFast)
-						Queue.Clear();
-					CheckAbort();
+						CancelOutstanding();
 				}
 				else
 				{
-					foreach (var test in Active)
-					{
-						Queue.Enqueue(test.Value);
-					}
+					foreach (var test in Active.Values)
+						RetryQueue.Enqueue(test);
+					Active.Clear();
 				}
 
-				Active.Clear();
+				CheckAbort();
+				Monitor.PulseAll(Queue);
+			}
 
-				if (!Aborted && Queue.Count != 0)
-				{
-					OutputStatus("Re-starting engine...");
-
+			if (!Aborted && !Stopping)
+			{
+				OutputStatus("Re-starting engine...");
+				if (WorkerCount == 1)
 					MosaSettings.EmulatorSerialPort++;
-
-					if (!StartEngine())
-					{
-						KillVirtualMachine();
-						Aborted = true;
-					}
-				}
+				if (!StartEngine() && !Stopping)
+					RetireWorker();
 			}
 		}
+	}
 
-		return;
+	private void RetireWorker()
+	{
+		lock (Queue)
+		{
+			Unavailable = true;
+			var replacement = State.Workers.FirstOrDefault(worker => !worker.Unavailable);
+			if (replacement == null)
+			{
+				OutputStatus("ERROR: No QEMU workers remain available; testing cannot continue.");
+				Aborted = true;
+			}
+			else
+			{
+				OutputStatus($"WARNING: QEMU restart attempts exhausted; remaining tests will continue on available workers. Outstanding tests transferred to worker {replacement.WorkerNumber}.");
+				foreach (var test in Active.Values)
+					replacement.RetryQueue.Enqueue(test);
+				Active.Clear();
+				while (RetryQueue.Count != 0)
+					replacement.RetryQueue.Enqueue(RetryQueue.Dequeue());
+			}
+			Monitor.PulseAll(Queue);
+		}
 	}
 
 	private void MessageCallBack(Stream source, int id, ulong data)
@@ -698,7 +899,7 @@ public class UnitTestEngine : IDisposable
 
 		lock (Queue)
 		{
-			if (source != DebugServerEngine.Stream)
+			if (source != DebugServerEngine.Stream || Aborted || Stopping || Unavailable)
 				return;
 
 			// Fail-fast cancels the rest of the batch, whose responses can still arrive.
@@ -712,21 +913,22 @@ public class UnitTestEngine : IDisposable
 
 			Active.Remove(id);
 
-			CompletedUnitTestCount++;
+			State.Completed++;
+			WorkerCompleted++;
 
-			if ((MosaSettings.Diagnostic || MosaSettings.Platform == "ARM32") && Stopwatch.Elapsed.TotalSeconds >= 1)
+			if ((MosaSettings.Diagnostic || MosaSettings.Platform == "ARM32") && State.Stopwatch.Elapsed.TotalSeconds >= 1)
 			{
-				var elapsedSeconds = (int)Stopwatch.Elapsed.TotalSeconds;
+				var elapsedSeconds = (int)State.Stopwatch.Elapsed.TotalSeconds;
 				var interval = MosaSettings.Diagnostic ? 1 : 10;
 
-				if (elapsedSeconds >= interval && (LastProgressSecond < 0 || elapsedSeconds - LastProgressSecond >= interval))
+				if (elapsedSeconds >= interval && (State.LastProgressSecond < 0 || elapsedSeconds - State.LastProgressSecond >= interval))
 				{
-					LastProgressSecond = elapsedSeconds;
+					State.LastProgressSecond = elapsedSeconds;
 
-					var percentage = TotalUnitTestCount > 0 ? (CompletedUnitTestCount * 100.0) / TotalUnitTestCount : 0;
-					var rate = CompletedUnitTestCount / Stopwatch.Elapsed.TotalSeconds;
+					var percentage = State.Total > 0 ? (State.Completed * 100.0) / State.Total : 0;
+					var rate = State.Completed / State.Stopwatch.Elapsed.TotalSeconds;
 
-					OutputStatus($"[Unit Tests] Count: {CompletedUnitTestCount} ({percentage:F1}%) | Elapsed: {elapsedSeconds} secs ({rate:F1}/s)");
+					OutputStatus($"[Unit Tests] Count: {State.Completed} ({percentage:F1}%) | Elapsed: {elapsedSeconds} secs ({rate:F1}/s)");
 				}
 			}
 
@@ -745,20 +947,24 @@ public class UnitTestEngine : IDisposable
 				Errors++;
 
 				if (MosaSettings.UnitTestFailFast)
-				{
-					Queue.Clear();
-					foreach (var active in Active.Values)
-					{
-						active.Status = UnitTestStatus.Skipped;
-					}
-					Active.Clear();
-				}
+					CancelOutstanding();
 
 				CheckAbort();
 			}
 
-			if (MosaSettings.Platform == "ARM32")
-				Monitor.Pulse(Queue);
+			Monitor.PulseAll(Queue);
+		}
+	}
+
+	private void CancelOutstanding()
+	{
+		Queue.Clear();
+		foreach (var worker in State.Workers)
+		{
+			worker.RetryQueue.Clear();
+			foreach (var active in worker.Active.Values)
+				active.Status = UnitTestStatus.Skipped;
+			worker.Active.Clear();
 		}
 	}
 
@@ -770,12 +976,35 @@ public class UnitTestEngine : IDisposable
 		}
 	}
 
-	void IDisposable.Dispose()
+	public void Dispose()
 	{
-		if (Process?.HasExited == false)
+		Dispose(true);
+		GC.SuppressFinalize(this);
+	}
+
+	protected virtual void Dispose(bool disposing)
+	{
+		if (!disposing)
+			return;
+
+		Stopping = true;
+		lock (Queue)
+			Monitor.PulseAll(Queue);
+
+		if (!IsWorker)
 		{
-			Process.Kill();
-			Process = null;
+			foreach (var worker in State.Workers)
+			{
+				if (worker.ProcessThread != null && Thread.CurrentThread != worker.ProcessThread)
+					worker.ProcessThread.Join();
+			}
+			WorkerListener?.Dispose();
+			WorkerListener = null;
+			if (WorkerCount > 1 && Interlocked.Exchange(ref DisposeReported, 1) == 0)
+			{
+				foreach (var worker in State.Workers)
+					RunOutputStatus($"[Worker {worker.WorkerNumber}] Completed: {worker.WorkerCompleted}");
+			}
 		}
 	}
 }

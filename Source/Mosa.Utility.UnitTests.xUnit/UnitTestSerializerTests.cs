@@ -5,7 +5,7 @@ using Mosa.Compiler.MosaTypeSystem;
 using Mosa.Utility.UnitTests;
 using Xunit;
 
-namespace Mosa.Compiler.Framework.xUnit;
+namespace Mosa.Utility.UnitTests.xUnit;
 
 public class UnitTestSerializerTests
 {

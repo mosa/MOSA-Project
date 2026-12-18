@@ -8,6 +8,12 @@ internal static class Program
 {
 	private static void Main(string[] args)
 	{
+		if (args.Length > 0 && args[0] == QemuSupervisor.Command)
+		{
+			Environment.ExitCode = QemuSupervisor.Run(args);
+			return;
+		}
+
 		RegisterPlatforms();
 
 		var unitTestSystem = new UnitTestSystem();

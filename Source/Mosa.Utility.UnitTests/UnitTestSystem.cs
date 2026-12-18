@@ -91,7 +91,7 @@ public class UnitTestSystem
 
 			OutputStatus("Starting Unit Test Engine...");
 
-			var unitTestEngine = new UnitTestEngine(MosaSettings, OutputStatus, hooksFactory);
+			using var unitTestEngine = new UnitTestEngine(MosaSettings, OutputStatus, hooksFactory);
 
 			if (unitTestEngine.IsAborted)
 			{
