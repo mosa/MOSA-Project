@@ -79,6 +79,7 @@ public class UnitTestEngine : IDisposable
 	private int WorkerNumber;
 	private int WorkerCount = 1;
 	private bool IsWorker;
+	private bool Unavailable;
 	private volatile bool Ready;
 	private bool SendFailed;
 	private int SendOneCount;
@@ -294,7 +295,7 @@ public class UnitTestEngine : IDisposable
 		if (!StartEngine())
 		{
 			if (!Stopping)
-				Aborted = true;
+				RetireWorker();
 			return;
 		}
 
@@ -304,7 +305,7 @@ public class UnitTestEngine : IDisposable
 
 			lock (Queue)
 			{
-				if (Aborted || Stopping)
+				if (Aborted || Stopping || Unavailable)
 					return;
 
 				if (Active.Count == 0)
@@ -686,7 +687,7 @@ public class UnitTestEngine : IDisposable
 		var timeout = MosaSettings.Platform == "x64" ? Math.Max(MosaSettings.ConnectionTimeOut, 120000) : MosaSettings.ConnectionTimeOut;
 		var watchdog = new WatchDog(timeout);
 
-		while (!Stopping && !watchdog.IsTimedOut)
+		while (!Aborted && !Stopping && !watchdog.IsTimedOut)
 		{
 			if (Ready)
 			{
@@ -694,7 +695,10 @@ public class UnitTestEngine : IDisposable
 				return true;
 			}
 
-			Thread.Yield();
+			if (Process == null || Process.HasExited || !DebugServerEngine.IsConnected)
+				return false;
+
+			Thread.Sleep(1);
 		}
 
 		return false;
@@ -832,6 +836,8 @@ public class UnitTestEngine : IDisposable
 					test.Status = UnitTestStatus.FailedByCrash;
 					OutputStatus($"ERROR: {UnitTestSerializer.FormatUnitTestResult(test)}");
 					Errors++;
+					State.Completed++;
+					WorkerCompleted++;
 					Active.Clear();
 					if (MosaSettings.UnitTestFailFast)
 						CancelOutstanding();
@@ -853,8 +859,32 @@ public class UnitTestEngine : IDisposable
 				if (WorkerCount == 1)
 					MosaSettings.EmulatorSerialPort++;
 				if (!StartEngine() && !Stopping)
-					Aborted = true;
+					RetireWorker();
 			}
+		}
+	}
+
+	private void RetireWorker()
+	{
+		lock (Queue)
+		{
+			Unavailable = true;
+			var replacement = State.Workers.FirstOrDefault(worker => !worker.Unavailable);
+			if (replacement == null)
+			{
+				OutputStatus("ERROR: No QEMU workers remain available; testing cannot continue.");
+				Aborted = true;
+			}
+			else
+			{
+				OutputStatus($"WARNING: QEMU restart attempts exhausted; remaining tests will continue on available workers. Outstanding tests transferred to worker {replacement.WorkerNumber}.");
+				foreach (var test in Active.Values)
+					replacement.RetryQueue.Enqueue(test);
+				Active.Clear();
+				while (RetryQueue.Count != 0)
+					replacement.RetryQueue.Enqueue(RetryQueue.Dequeue());
+			}
+			Monitor.PulseAll(Queue);
 		}
 	}
 
@@ -869,7 +899,7 @@ public class UnitTestEngine : IDisposable
 
 		lock (Queue)
 		{
-			if (source != DebugServerEngine.Stream || Aborted || Stopping)
+			if (source != DebugServerEngine.Stream || Aborted || Stopping || Unavailable)
 				return;
 
 			// Fail-fast cancels the rest of the batch, whose responses can still arrive.
