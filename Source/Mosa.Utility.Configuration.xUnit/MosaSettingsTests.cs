@@ -3,7 +3,7 @@
 using Mosa.Utility.Configuration;
 using Xunit;
 
-namespace Mosa.Compiler.Framework.xUnit;
+namespace Mosa.Utility.Configuration.xUnit;
 
 public class MosaSettingsTests
 {

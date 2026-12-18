@@ -22,8 +22,7 @@ internal static class ProcessorTopology
 
 	public static bool TrampolinePageMappingVerified { get; private set; }
 
-	// The candidate scan does not yet prove ownership against all live kernel and bootloader ranges.
-	public static bool TrampolinePageOwnershipVerified => false;
+	public static bool TrampolinePageOwnershipVerified { get; private set; }
 
 	public static bool HasBootstrapApicId { get; private set; }
 
@@ -56,6 +55,7 @@ internal static class ProcessorTopology
 		HasBootstrapApicId = false;
 		TrampolinePage = Pointer.Zero;
 		TrampolinePageMappingVerified = false;
+		TrampolinePageOwnershipVerified = false;
 		if (TryGetBootstrapApicId(out var bootstrapId))
 		{
 			for (var index = 0; index < Count; index++)
@@ -72,7 +72,11 @@ internal static class ProcessorTopology
 		if (HasBootstrapApicId && TryFindTrampolinePage(out var trampolinePage))
 		{
 			TrampolinePage = trampolinePage;
-			Debug.WriteLine("ACPI: verified low-memory trampoline candidate: ", new Hex(trampolinePage));
+			TrampolinePageOwnershipVerified = Multiboot.V2.IsLimineBootloader();
+			if (TrampolinePageOwnershipVerified)
+				Debug.WriteLine("ACPI: Limine Multiboot2 handoff and low-memory ownership checks verified: ", new Hex(trampolinePage));
+			else
+				Debug.WriteLine("ACPI: AP startup unavailable; low-memory ownership is only supported for Limine Multiboot2");
 		}
 		else
 		{

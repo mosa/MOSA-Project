@@ -4,7 +4,7 @@ using System.Globalization;
 using Mosa.Utility.FuzzyGenerator;
 using Xunit;
 
-namespace Mosa.Compiler.Framework.xUnit;
+namespace Mosa.Utility.FuzzyGenerator.xUnit;
 
 public class FuzzyGeneratorTests
 {

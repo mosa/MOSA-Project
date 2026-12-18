@@ -34,13 +34,13 @@ foreach ($project in $projects) {
 $launcher = Join-Path $bin 'Mosa.Tool.Launcher.Console.dll'
 $image = Join-Path $bin 'Mosa.BareMetal.TestWorld.x86.dll'
 $cases = @(
-	@{ Name = 'single-core opt-in'; Cores = 1; Candidates = 0; Options = 'serialdebug,secondary-processors=1'; Expected = 'startup unavailable; trampoline page ownership is not verified' },
-	@{ Name = 'four-core opt-in'; Cores = 4; Candidates = 3; Options = 'serialdebug,secondary-processors=1'; Expected = 'startup unavailable; trampoline page ownership is not verified' },
-	@{ Name = 'eight-core opt-in'; Cores = 8; Candidates = 7; Options = 'serialdebug,secondary-processors=1'; Expected = 'startup unavailable; trampoline page ownership is not verified' },
-	@{ Name = 'legacy opt-in'; Cores = 2; Candidates = 1; Options = 'serialdebug,experimental-secondary-processor-start=1'; Expected = 'startup unavailable; trampoline page ownership is not verified' },
-	@{ Name = 'default-off'; Cores = 2; Candidates = 0; Options = 'serialdebug'; Expected = 'startup disabled;' },
-	@{ Name = 'non-opt-in value'; Cores = 2; Candidates = 0; Options = 'serialdebug,secondary-processors=0'; Expected = 'startup disabled;' },
-	@{ Name = 'sentinel across highest candidate'; Cores = 2; Candidates = 0; Options = 'serialdebug,secondary-processors=1'; Expected = 'startup unavailable; trampoline page ownership is not verified'; Stack = 0x9E004 }
+	@{ Name = 'single-core opt-in'; Cores = 1; Candidates = 0; Online = 0; Options = 'serialdebug,secondary-processors=1'; Expected = 'x86.AP: online (parked): 0' },
+	@{ Name = 'four-core opt-in'; Cores = 4; Candidates = 3; Online = 3; Options = 'serialdebug,secondary-processors=1'; Expected = 'x86.AP: online (parked): 3' },
+	@{ Name = 'eight-core opt-in'; Cores = 8; Candidates = 7; Online = 7; Options = 'serialdebug,secondary-processors=1'; Expected = 'x86.AP: online (parked): 7' },
+	@{ Name = 'legacy opt-in'; Cores = 2; Candidates = 1; Online = 1; Options = 'serialdebug,experimental-secondary-processor-start=1'; Expected = 'x86.AP: online (parked): 1' },
+	@{ Name = 'default-off'; Cores = 2; Candidates = 0; Online = 0; Options = 'serialdebug'; Expected = 'startup disabled;' },
+	@{ Name = 'non-opt-in value'; Cores = 2; Candidates = 0; Online = 0; Options = 'serialdebug,secondary-processors=0'; Expected = 'startup disabled;' },
+	@{ Name = 'sentinel across highest candidate'; Cores = 2; Candidates = 0; Online = 0; Options = 'serialdebug,secondary-processors=1'; Expected = 'trampoline page ownership is not verified'; Stack = 0x9E004 }
 )
 
 foreach ($case in $cases) {
@@ -50,10 +50,21 @@ foreach ($case in $cases) {
 	$output = & dotnet $launcher $image -cores $case.Cores "-o$Optimization" -check -test -timeout 30 -bootoptions $case.Options @runtimeSettings @extraSettings 2>&1 | Out-String
 	$exitCode = $LASTEXITCODE
 	if ($exitCode -ne 0 -or !$output.Contains('Test Result: PASSED') -or !$output.Contains($case.Expected) -or
-		!$output.Contains('x86.LocalAPIC: attached to existing BSP configuration; firmware routing unchanged') -or
-		$output -match 'x86\.AP: (starting APIC ID|parked APIC ID|startup IPI or delay failed)') {
+		!$output.Contains('x86.LocalAPIC: attached to existing BSP configuration; firmware routing unchanged')) {
 		Write-Host $output
 		throw "Unexpected result for $($case.Name): exit code $exitCode."
+	}
+	if ($case.Online -gt 0) {
+		for ($id = 1; $id -le $case.Online; $id++) {
+			if (!$output.Contains("x86.AP: parked APIC ID: $id")) {
+				Write-Host $output
+				throw "APIC ID $id did not reach the parked state for $($case.Name)."
+			}
+		}
+	}
+	elseif ($output -match 'x86\.AP: (starting APIC ID|parked APIC ID|startup IPI or delay failed)') {
+		Write-Host $output
+		throw "An AP was unexpectedly started for $($case.Name)."
 	}
 	if ($case.ContainsKey('Stack') -and (!$output.Contains('Initial Stack @ 9DFFC') -or !$output.Contains('no verified low-memory trampoline candidate'))) {
 		Write-Host $output

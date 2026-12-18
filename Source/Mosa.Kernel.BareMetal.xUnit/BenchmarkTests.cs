@@ -3,7 +3,7 @@
 using Mosa.Kernel.BareMetal.Benchmark;
 using Xunit;
 
-namespace Mosa.Compiler.Framework.xUnit;
+namespace Mosa.Kernel.BareMetal.xUnit;
 
 public class BenchmarkTests
 {

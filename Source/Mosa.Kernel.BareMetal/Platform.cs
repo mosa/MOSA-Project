@@ -103,6 +103,10 @@ public static class Platform
 
 	public static class Scheduler
 	{
+		public static int GetProcessorSlotCount() => 1;
+
+		public static int GetProcessorIndex() => 0;
+
 		public static void Start()
 		{ }
 

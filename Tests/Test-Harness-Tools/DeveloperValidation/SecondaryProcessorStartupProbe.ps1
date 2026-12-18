@@ -7,7 +7,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
 Set-Location $root
 
-# The test kernel bypasses an unresolved safety gate. Never place it in normal build output.
+# This probe builds isolated kernels with injected AP failures. Never use normal build output.
 $output = Join-Path ([System.IO.Path]::GetFullPath($OutputRoot)) ('mosa-secondary-probe-' + [guid]::NewGuid().ToString('N'))
 $bin = Join-Path $output 'bin'
 $intermediate = Join-Path $output 'obj'
@@ -30,12 +30,10 @@ foreach ($project in $projects) {
 }
 
 $topologySource = Get-Content -Raw (Join-Path $root 'Source\Mosa.Kernel.BareMetal.x86\ProcessorTopology.cs')
-$gate = 'public static bool TrampolinePageOwnershipVerified => false;'
 $lookup = 'public static uint GetApicId(int index) => GetEntry(index).Load32();'
-if (!$topologySource.Contains($gate) -or !$topologySource.Contains($lookup)) {
-	throw 'The test-only topology substitutions no longer match the production source.'
+if (!$topologySource.Contains($lookup) -or !$topologySource.Contains('TrampolinePageOwnershipVerified = Multiboot.V2.IsLimineBootloader();')) {
+	throw 'The topology startup-ownership contract no longer matches the probe assumptions.'
 }
-$topologySource = $topologySource.Replace($gate, 'public static bool TrampolinePageOwnershipVerified => true;')
 $startupSource = Get-Content -Raw (Join-Path $root 'Source\Mosa.Kernel.BareMetal.x86\ApStartup.cs')
 $topologyFile = Join-Path $output 'ProcessorTopology.cs'
 $startupFile = Join-Path $output 'ApStartup.cs'
@@ -156,13 +154,14 @@ if (!$result.Contains('startup timer unavailable or stalled before IPI') -or
 
 $broadcast = $topologySource.Replace($lookup, 'public static uint GetApicId(int index) => GetEntry(index).Load32() == 1 ? 255u : GetEntry(index).Load32();')
 Build-Probe $broadcast $startupSource
-Write-Host 'Checking broadcast APIC ID is rejected before startup'
+Write-Host 'Checking unsupported broadcast APIC ID is skipped'
 $result = Run-Probe 4 $schedulerImage
-if (!$result.Contains('unsupported xAPIC destination: 255') -or !$result.Contains('x86.AP: attempted: 0') -or
-	!$result.Contains('x86.AP: online (parked): 0') -or $result.Contains('x86.AP: starting APIC ID:') -or
+if (!$result.Contains('unsupported xAPIC destination: 255') -or !$result.Contains('x86.AP: attempted: 2') -or
+	!$result.Contains('x86.AP: online (parked): 2') -or !$result.Contains('x86.AP: parked APIC ID: 2') -or
+	!$result.Contains('x86.AP: parked APIC ID: 3') -or $result.Contains('x86.AP: starting APIC ID: 255') -or
 	!$result.Contains('Scheduler probe: both threads observed preemption')) {
 	Write-Host $result
-	throw 'Broadcast APIC destination did not stop startup before an IPI.'
+	throw 'An unsupported broadcast APIC destination prevented later eligible processors from starting.'
 }
 
 $missing = $topologySource.Replace($lookup, 'public static uint GetApicId(int index) => GetEntry(index).Load32() == 1 ? 42u : GetEntry(index).Load32();')
@@ -314,4 +313,4 @@ foreach ($case in @('parked', 'timeout')) {
 		throw "Frame release guard did not survive $case."
 	}
 }
-Write-Host 'Test-only secondary-processor startup probe passed; ownership remains unverified.'
+Write-Host 'Test-only secondary-processor startup probe passed; APs remain parked and managed execution remains disabled.'

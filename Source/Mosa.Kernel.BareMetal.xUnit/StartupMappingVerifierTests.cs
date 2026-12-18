@@ -4,7 +4,7 @@ using Mosa.Kernel.BareMetal.x86;
 using Mosa.Runtime;
 using Xunit;
 
-namespace Mosa.Compiler.Framework.xUnit;
+namespace Mosa.Kernel.BareMetal.xUnit;
 
 public class StartupMappingVerifierTests
 {
@@ -102,6 +102,36 @@ public class StartupMappingVerifierTests
 		Map(0x400000);
 		Directory.Store32(4, entry);
 		Assert.False(StartupMappingVerifier.HasNoStartupAliases(Directory, Tables, 0x9000, 0xA010, 0xB010));
+	}
+
+	[Theory]
+	[InlineData(0x2003u, 0x9003u, 0x80000000u, 0x1000u, 0u, true)]
+	[InlineData(0x2027u, 0x9063u, 0x80000000u, 0x1018u, 0u, true)]
+	[InlineData(0x200Bu, 0x9003u, 0x80000000u, 0x1000u, 0u, false)]
+	[InlineData(0x2013u, 0x9003u, 0x80000000u, 0x1000u, 0u, false)]
+	[InlineData(0x2083u, 0x9003u, 0x80000000u, 0x1000u, 0u, false)]
+	[InlineData(0x2003u, 0x9007u, 0x80000000u, 0x1000u, 0u, false)]
+	[InlineData(0x2003u, 0x900Bu, 0x80000000u, 0x1000u, 0u, false)]
+	[InlineData(0x2003u, 0x9013u, 0x80000000u, 0x1000u, 0u, false)]
+	[InlineData(0x2003u, 0x9083u, 0x80000000u, 0x1000u, 0u, false)]
+	[InlineData(0x2003u, 0x9003u, 0u, 0x1000u, 0u, false)]
+	[InlineData(0x2003u, 0x9003u, 0x80000000u, 0x2000u, 0u, false)]
+	[InlineData(0x2003u, 0x9003u, 0x80000000u, 0x1000u, 0x20u, false)]
+	public void VerifiesTrampolineMappingAndPagingMode(uint directoryEntry, uint pageEntry, uint cr0, uint cr3, uint cr4, bool expected)
+	{
+		SetUp();
+		Directory.Store32(0, directoryEntry);
+		Tables.Store32(0x9000u >> 10, pageEntry);
+		Assert.Equal(expected, StartupMappingVerifier.IsTrampolineMappingVerified(Directory, Tables, 0x9000, cr0, cr3, cr4));
+	}
+
+	[Theory]
+	[InlineData(0u)]
+	[InlineData(0x9001u)]
+	public void RejectsInvalidTrampolinePage(uint page)
+	{
+		SetUp();
+		Assert.False(StartupMappingVerifier.IsTrampolineMappingVerified(Directory, Tables, page, 0x80000000u, 0x1000u, 0));
 	}
 
 	[Fact]

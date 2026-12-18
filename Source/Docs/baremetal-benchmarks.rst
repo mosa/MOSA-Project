@@ -117,10 +117,10 @@ timing for elapsed-time comparisons.
 Host verification
 -----------------
 
-The existing Framework xUnit project compiles the exact portable benchmark sources
-against host .NET, avoiding a Korlib/host framework reference conflict::
+The kernel xUnit project compiles the exact portable benchmark sources against
+host .NET, avoiding a Korlib/host framework reference conflict::
 
-   dotnet test Source\Mosa.Compiler.Framework.xUnit\Mosa.Compiler.Framework.xUnit.csproj --filter FullyQualifiedName~BenchmarkTests
+   dotnet test Source\Mosa.Kernel.BareMetal.xUnit\Mosa.Kernel.BareMetal.xUnit.csproj --filter FullyQualifiedName~BenchmarkTests
 
 These tests verify reference checksums, buffer reuse, boundary inputs, repeated
 sampling, calibration and timer wrap. They are correctness tests, not bare-metal

@@ -1,6 +1,8 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System;
 using System.Runtime.CompilerServices;
+using System.Threading;
 
 namespace Mosa.Kernel.BareMetal.Benchmark;
 
