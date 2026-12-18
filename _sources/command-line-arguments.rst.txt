@@ -206,6 +206,7 @@ For x64, emulator memory is at least 256 MiB; smaller ``-memory`` values are rai
 	-fuzzy,UnitTest.Fuzzy,true
 	-fail-fast,UnitTest.FailFast,true
 	-maxerrors,UnitTest.MaxErrors,{value}
+	-test-workers,UnitTest.Workers,{value}
 
 	Bisect:
 	-bisect,UnitTest.Bisector.Plan,disable-one

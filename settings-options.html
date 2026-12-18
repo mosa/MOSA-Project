@@ -258,7 +258,7 @@
 <td><p>If true, enables multithreading during compiling process</p></td>
 </tr>
 <tr class="row-odd"><td><p>Compiler.Multithreading.MaxThreads</p></td>
-<td><p>Maximum number of threads used by the compiler</p></td>
+<td><p>Maximum number of threads used by the compiler; defaults to the available logical processor count</p></td>
 </tr>
 <tr class="row-even"><td><p>Compiler.OutputFile</p></td>
 <td><p>Filename of the object file</p></td>
@@ -724,37 +724,40 @@
 <tr class="row-even"><td><p>UnitTest.FailFast</p></td>
 <td><p>If true, aborts unit test execution after the first failed unit test</p></td>
 </tr>
-<tr class="row-odd"><td><p>UnitTest.Bisector.Stage</p></td>
+<tr class="row-odd"><td><p>UnitTest.Workers</p></td>
+<td><p>Number of x86 QEMU workers, 0, or auto (default: 0; 0 and auto use available processors up to eight; at most one worker per 1,000 queued tests is used)</p></td>
+</tr>
+<tr class="row-even"><td><p>UnitTest.Bisector.Stage</p></td>
 <td><p>Specifies the transform stage name (short or full type name) used by the unit test bisector</p></td>
 </tr>
-<tr class="row-even"><td><p>UnitTest.Bisector.Masking</p></td>
+<tr class="row-odd"><td><p>UnitTest.Bisector.Masking</p></td>
 <td><p>If true, enables masking analysis mode in the unit test bisector</p></td>
 </tr>
-<tr class="row-odd"><td><p>UnitTest.Bisector.Pairwise</p></td>
+<tr class="row-even"><td><p>UnitTest.Bisector.Pairwise</p></td>
 <td><p>If true, enables pairwise bisector analysis mode</p></td>
 </tr>
-<tr class="row-even"><td><p>UnitTest.Bisector.DisabledTransformsFile</p></td>
+<tr class="row-odd"><td><p>UnitTest.Bisector.DisabledTransformsFile</p></td>
 <td><p>Path to a text file listing transform names to force-disable (one per line) during bisector runs</p></td>
 </tr>
-<tr class="row-odd"><td><p>UnitTest.Bisector.StateFile</p></td>
+<tr class="row-even"><td><p>UnitTest.Bisector.StateFile</p></td>
 <td><p>Path to the bisector state file used to resume interrupted runs</p></td>
 </tr>
-<tr class="row-even"><td><p>UnitTest.Bisector.Plan</p></td>
+<tr class="row-odd"><td><p>UnitTest.Bisector.Plan</p></td>
 <td><p>Bisector plan: disable-one, enable-one, random, failure-inducing, or masking</p></td>
 </tr>
-<tr class="row-odd"><td><p>UnitTest.Bisector.Order</p></td>
+<tr class="row-even"><td><p>UnitTest.Bisector.Order</p></td>
 <td><p>Iteration order for bisector plans: original, count, or random</p></td>
 </tr>
-<tr class="row-even"><td><p>UnitTest.Bisector.Iterations</p></td>
+<tr class="row-odd"><td><p>UnitTest.Bisector.Iterations</p></td>
 <td><p>Number of random iterations to execute per run</p></td>
 </tr>
-<tr class="row-odd"><td><p>UnitTest.Bisector.RandomSeed</p></td>
+<tr class="row-even"><td><p>UnitTest.Bisector.RandomSeed</p></td>
 <td><p>Optional random seed for deterministic random ordering/combinations (0 = auto)</p></td>
 </tr>
-<tr class="row-even"><td><p>UnitTest.Bisector.ResetState</p></td>
+<tr class="row-odd"><td><p>UnitTest.Bisector.ResetState</p></td>
 <td><p>If true, deletes existing state before starting</p></td>
 </tr>
-<tr class="row-odd"><td><p>UnitTest.Bisector.WorkerIteration</p></td>
+<tr class="row-even"><td><p>UnitTest.Bisector.WorkerIteration</p></td>
 <td><p>If true, executes only one bisector iteration per process run</p></td>
 </tr>
 </tbody>
