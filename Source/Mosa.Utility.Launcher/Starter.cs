@@ -396,7 +396,6 @@ public class Starter : BaseLauncher
 					sb.Append(MosaSettings.EmulatorSerialHost);
 					sb.Append(':');
 					sb.Append(MosaSettings.EmulatorSerialPort);
-					sb.Append(",client,nowait");
 					break;
 				}
 			default:

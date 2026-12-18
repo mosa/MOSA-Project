@@ -150,6 +150,8 @@ jobs:
         run: dotnet build Source/Mosa.Linux.sln
       - name: Unit Tests
         run: dotnet test Source/Mosa.Linux.sln
+      - name: Unit Test Runner Tests
+        run: dotnet test Source/Mosa.Utility.UnitTests.xUnit/Mosa.Utility.UnitTests.xUnit.csproj
       - name: Store Build Artifact
         uses: actions/upload-artifact@v7
         with:
@@ -180,6 +182,8 @@ jobs:
         run: dotnet build Source/Mosa.Linux.sln
       - name: Unit Tests
         run: dotnet test Source/Mosa.Linux.sln
+      - name: Unit Test Runner Tests
+        run: dotnet test Source/Mosa.Utility.UnitTests.xUnit/Mosa.Utility.UnitTests.xUnit.csproj
       - name: Store Build Artifact
         uses: actions/upload-artifact@v7
         with:

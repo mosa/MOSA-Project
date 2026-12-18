@@ -271,9 +271,10 @@ Unit Test Settings
 
 	UnitTest.Connection.MaxAttempts,Maximum number of restart attempts before aborting the unit tests
 	UnitTest.Connection.TimeOut,Maximum connection timeout in milliseconds before retrying
-    UnitTest.Filter,Specifies the default unit test filter name when the unit tests are launched
-    UnitTest.MaxErrors,Maximum number of errors before aborting the unit testing
+	UnitTest.Filter,Specifies the default unit test filter name when the unit tests are launched
+	UnitTest.MaxErrors,Maximum number of errors before aborting the unit testing
 	UnitTest.FailFast,"If true, aborts unit test execution after the first failed unit test"
+	UnitTest.Workers,"Number of x86 QEMU workers, 0, or auto (default: 0; 0 and auto use available processors up to eight; at most one worker per 1,000 queued tests is used)"
 	UnitTest.Bisector.Stage,Specifies the transform stage name (short or full type name) used by the unit test bisector
 	UnitTest.Bisector.Masking,"If true, enables masking analysis mode in the unit test bisector"
 	UnitTest.Bisector.Pairwise,"If true, enables pairwise bisector analysis mode"
