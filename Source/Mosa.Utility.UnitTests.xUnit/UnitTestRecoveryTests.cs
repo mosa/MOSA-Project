@@ -1,0 +1,124 @@
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
+
+using System.Collections;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using Mosa.Utility.Configuration;
+using Mosa.Utility.UnitTests;
+using Xunit;
+
+namespace Mosa.Utility.UnitTests.xUnit;
+
+public class UnitTestRecoveryTests
+{
+	[Fact]
+	public void RetiringWorkerTransfersOutstandingTestsWithoutAbortingHealthyWorkers()
+	{
+		var messages = new List<string>();
+		var failed = CreateWorker(messages);
+		var healthy = CreateWorker(messages);
+		var state = GetField(failed, "State");
+		SetField(healthy, "State", state);
+		var workers = (IList)GetField(state, "Workers");
+		workers.Add(failed);
+		workers.Add(healthy);
+		SetField(healthy, "WorkerNumber", 2);
+		var active = new UnitTest(new UnitTestInfo(), null) { UnitTestID = 1 };
+		var retry = new UnitTest(new UnitTestInfo(), null) { UnitTestID = 2 };
+		((Dictionary<int, UnitTest>)GetField(failed, "Active")).Add(1, active);
+		((Queue<UnitTest>)GetField(failed, "RetryQueue")).Enqueue(retry);
+
+		Retire(failed);
+
+		Assert.False(failed.IsAborted);
+		Assert.True((bool)GetField(failed, "Unavailable"));
+		Assert.Empty((Dictionary<int, UnitTest>)GetField(failed, "Active"));
+		Assert.Empty((Queue<UnitTest>)GetField(failed, "RetryQueue"));
+		Assert.Equal(new[] { active, retry }, ((Queue<UnitTest>)GetField(healthy, "RetryQueue")).ToArray());
+		Assert.All(new[] { active, retry }, test => Assert.Equal(UnitTestStatus.Pending, test.Status));
+		Assert.Contains(messages, message => message.Contains("Outstanding tests transferred to worker 2."));
+	}
+
+	[Fact]
+	public void ExhaustingEveryWorkerAbortsWithExplicitError()
+	{
+		var messages = new List<string>();
+		var worker = CreateWorker(messages);
+		((IList)GetField(GetField(worker, "State"), "Workers")).Add(worker);
+
+		Retire(worker);
+
+		Assert.True(worker.IsAborted);
+		Assert.Contains(messages, message => message.StartsWith("ERROR: No QEMU workers remain available;"));
+	}
+
+	[Theory]
+	[InlineData(1)]
+	[InlineData(2)]
+	public void CrashIsolatesSingleTestOrRetriesBatchAndContinuesOnHealthyWorker(int activeCount)
+	{
+		var messages = new List<string>();
+		var failed = CreateWorker(messages);
+		var healthy = CreateWorker(messages);
+		var state = GetField(failed, "State");
+		SetField(healthy, "State", state);
+		var workers = (IList)GetField(state, "Workers");
+		workers.Add(failed);
+		workers.Add(healthy);
+		var tests = Enumerable.Range(1, activeCount).Select(id => new UnitTest(
+			new UnitTestInfo { Values = [], Expected = 1 },
+			new LinkerMethodInfo { MethodTypeName = "CrashTests", MethodName = "Crash" }) { UnitTestID = id }).ToArray();
+		foreach (var test in tests)
+			((Dictionary<int, UnitTest>)GetField(failed, "Active")).Add(test.UnitTestID, test);
+		var settings = new MosaSettings();
+		settings.SetDefaultSettings();
+		settings.MaxAttempts = 0;
+		SetField(failed, "MosaSettings", settings);
+		SetField(failed, "_lock", new object());
+
+		typeof(UnitTestEngine).GetMethod("CheckEngine", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(failed, null);
+
+		Assert.False(failed.IsAborted);
+		Assert.Empty((Dictionary<int, UnitTest>)GetField(failed, "Active"));
+		Assert.Equal(1, (int)GetField(state, "ConnectionErrors"));
+		if (activeCount == 1)
+		{
+			Assert.Equal(UnitTestStatus.FailedByCrash, tests[0].Status);
+			Assert.Equal(1, (int)GetField(state, "Errors"));
+			Assert.Equal(1, (int)GetField(state, "Completed"));
+			Assert.Contains(messages, message => message.Contains("CRASHED: CrashTests::Crash"));
+		}
+		else
+		{
+			Assert.All(tests, test => Assert.Equal(UnitTestStatus.Pending, test.Status));
+			Assert.Equal(tests, ((Queue<UnitTest>)GetField(healthy, "RetryQueue")).ToArray());
+			Assert.Equal(0, (int)GetField(state, "Errors"));
+		}
+	}
+
+	private static UnitTestEngine CreateWorker(List<string> messages)
+	{
+		var worker = (UnitTestEngine)RuntimeHelpers.GetUninitializedObject(typeof(UnitTestEngine));
+		var stateType = typeof(UnitTestEngine).GetNestedType("RunState", BindingFlags.NonPublic);
+		SetField(worker, "State", Activator.CreateInstance(stateType, nonPublic: true));
+		SetField(worker, "Active", new Dictionary<int, UnitTest>());
+		SetField(worker, "RetryQueue", new Queue<UnitTest>());
+		SetField(worker, "OutputStatus", (OutputStatusDelegate)messages.Add);
+		return worker;
+	}
+
+	private static object GetField(object target, string name)
+	{
+		return target.GetType().GetField(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).GetValue(target);
+	}
+
+	private static void SetField(object target, string name, object value)
+	{
+		target.GetType().GetField(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).SetValue(target, value);
+	}
+
+	private static void Retire(UnitTestEngine worker)
+	{
+		typeof(UnitTestEngine).GetMethod("RetireWorker", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(worker, null);
+	}
+}

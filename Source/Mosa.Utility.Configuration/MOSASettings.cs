@@ -40,7 +40,7 @@ public partial class MosaSettings
 		public const int Optimizations_Inline_Maximum = 12;
 		public const int Optimizations_Inline_AggressiveMaximum = 24;
 
-		public const double MultithreadingProcessorMultiplier = 1.2;
+		public const double MultithreadingProcessorMultiplier = 1.0;
 	}
 
 	#endregion Constants
@@ -538,6 +538,12 @@ public partial class MosaSettings
 	{
 		get => Settings.GetValue(Name.UnitTest_Fuzzy, false);
 		set => Settings.SetValue(Name.UnitTest_Fuzzy, value);
+	}
+
+	public string UnitTestWorkers
+	{
+		get => Settings.GetValue(Name.UnitTest_Workers, "0");
+		set => Settings.SetValue(Name.UnitTest_Workers, value);
 	}
 
 	public string BisectorStage
