@@ -40,7 +40,7 @@ public partial class MosaSettings
 		public const int Optimizations_Inline_Maximum = 12;
 		public const int Optimizations_Inline_AggressiveMaximum = 24;
 
-		public const double MultithreadingProcessorMultiplier = 1.2;
+		public const double MultithreadingProcessorMultiplier = 1.0;
 	}
 
 	#endregion Constants

@@ -47,7 +47,7 @@ Compiler Settings
     Compiler.Binary,"If true, emits object file, otherwise no object file is created"
     Compiler.MethodScanner,"If true, enable the experimental method scanner"
     Compiler.Multithreading,"If true, enables multithreading during compiling process"
-    Compiler.Multithreading.MaxThreads,Maximum number of threads used by the compiler
+    Compiler.Multithreading.MaxThreads,"Maximum number of threads used by the compiler; defaults to the available logical processor count"
     Compiler.OutputFile,Filename of the object file
     Compiler.Platform,"Target platform: x86, x64, ARM32, ARM64"
     Compiler.SourceFiles,File name(s) of the source file(s)

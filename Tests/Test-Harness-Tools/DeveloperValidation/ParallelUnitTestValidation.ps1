@@ -27,6 +27,9 @@ try {
 			foreach ($worker in 1, 2) {
 				$match = [regex]::Match($output, "\[Worker $worker\] Completed:\s+(\d+)")
 				if (!$match.Success -or [int]$match.Groups[1].Value -eq 0) { Write-Host $output; throw "Worker $worker completed no tests." }
+				foreach ($message in @('Virtual machine launched', 'Engine connected!', 'Engine ready!')) {
+					if ($output -notmatch "\[Worker $worker\] $([regex]::Escape($message))") { Write-Host $output; throw "Worker $worker did not report '$message' with its label." }
+				}
 			}
 		}
 		Write-Host "$workers worker(s): $passed tests passed."

@@ -52,8 +52,8 @@ public class UnitTestEngine : IDisposable
 	protected Starter Starter;
 	protected Process Process;
 
-	private readonly OutputStatusDelegate OutputStatus;
-	private OutputStatusDelegate ProgressOutputStatus;
+	private readonly OutputStatusDelegate RunOutputStatus;
+	private OutputStatusDelegate OutputStatus;
 	private readonly Func<CompilerHooks> CompilerHooksFactory;
 
 	private MosaSettings MosaSettings = new();
@@ -99,6 +99,7 @@ public class UnitTestEngine : IDisposable
 
 	public UnitTestEngine(MosaSettings mosaSettings, OutputStatusDelegate outputStatus, Func<CompilerHooks> compilerHooksFactory = null)
 	{
+		RunOutputStatus = outputStatus;
 		OutputStatus = outputStatus;
 		CompilerHooksFactory = compilerHooksFactory;
 
@@ -129,8 +130,8 @@ public class UnitTestEngine : IDisposable
 		IsWorker = true;
 		WorkerNumber = workerNumber;
 		WorkerCount = owner.WorkerCount;
-		OutputStatus = message => owner.OutputStatus($"[Worker {workerNumber}] {message}");
-		ProgressOutputStatus = message => owner.OutputStatus($"[Worker {workerNumber}] {message}");
+		RunOutputStatus = owner.RunOutputStatus;
+		OutputStatus = message => RunOutputStatus($"[Worker {workerNumber}] {message}");
 		CompilerHooksFactory = owner.CompilerHooksFactory;
 		MosaSettings.Merge(owner.MosaSettings.Settings.Clone());
 	}
@@ -214,13 +215,15 @@ public class UnitTestEngine : IDisposable
 			throw new NotSupportedException("Multiple unit test workers require a loopback serial host.");
 
 		WorkerNumber = 1;
-		ProgressOutputStatus = WorkerCount > 1 ? message => OutputStatus($"[Worker {WorkerNumber}] {message}") : OutputStatus;
 		State.Workers.Add(this);
 		for (var index = 1; index < WorkerCount; index++)
 			State.Workers.Add(new UnitTestEngine(this, index + 1));
 
 		if (WorkerCount > 1)
-			OutputStatus($"Using {WorkerCount} QEMU workers.");
+		{
+			RunOutputStatus($"Using {WorkerCount} QEMU workers.");
+			OutputStatus = message => RunOutputStatus($"[Worker {WorkerNumber}] {message}");
+		}
 
 		State.Stopwatch.Start();
 		var started = new List<Thread>();
@@ -895,7 +898,7 @@ public class UnitTestEngine : IDisposable
 					var percentage = State.Total > 0 ? (State.Completed * 100.0) / State.Total : 0;
 					var rate = State.Completed / State.Stopwatch.Elapsed.TotalSeconds;
 
-					ProgressOutputStatus($"[Unit Tests] Count: {State.Completed} ({percentage:F1}%) | Elapsed: {elapsedSeconds} secs ({rate:F1}/s)");
+					OutputStatus($"[Unit Tests] Count: {State.Completed} ({percentage:F1}%) | Elapsed: {elapsedSeconds} secs ({rate:F1}/s)");
 				}
 			}
 
@@ -970,7 +973,7 @@ public class UnitTestEngine : IDisposable
 			if (WorkerCount > 1 && Interlocked.Exchange(ref DisposeReported, 1) == 0)
 			{
 				foreach (var worker in State.Workers)
-					OutputStatus($"[Worker {worker.WorkerNumber}] Completed: {worker.WorkerCompleted}");
+					RunOutputStatus($"[Worker {worker.WorkerNumber}] Completed: {worker.WorkerCompleted}");
 			}
 		}
 	}
