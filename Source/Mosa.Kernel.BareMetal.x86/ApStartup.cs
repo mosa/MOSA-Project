@@ -72,7 +72,7 @@ internal static class ApStartup
 			if (apicId >= byte.MaxValue)
 			{
 				Debug.WriteLine("x86.AP: unsupported xAPIC destination: ", (ulong)apicId);
-				break;
+				continue;
 			}
 
 			var trampolinePage = ProcessorTopology.GetTrampolineCandidate(index);

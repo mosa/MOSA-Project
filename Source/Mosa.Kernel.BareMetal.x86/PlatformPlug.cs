@@ -155,6 +155,27 @@ public static class PlatformPlug
 	[NoSafePoint]
 	public static class SchedulerPlug
 	{
+		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::GetProcessorSlotCount")]
+		public static int GetProcessorSlotCount() => ProcessorTopology.Count < 255 ? ProcessorTopology.Count + 1 : 256;
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::GetProcessorIndex")]
+		public static int GetProcessorIndex()
+		{
+			if (!ProcessorTopology.HasBootstrapApicId)
+				return 0;
+
+			var apicId = Native.CpuIdEBX(1, 0) >> 24;
+			if (apicId == ProcessorTopology.BootstrapApicId)
+				return 0;
+
+			for (var index = 0; index < ProcessorTopology.Count && index < 255; index++)
+			{
+				if (ProcessorTopology.IsEnabled(index) && !ProcessorTopology.IsX2Apic(index) && ProcessorTopology.GetApicId(index) == apicId)
+					return index + 1;
+			}
+			return -1;
+		}
+
 		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::Start")]
 		public static void Start() => Scheduler.Start();
 

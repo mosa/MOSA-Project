@@ -26,6 +26,8 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<Compile Include="..\Mosa.Kernel.BareMetal\SchedulerDispatch.cs" Link="SchedulerDispatch.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\Thread.cs" Link="Thread.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x86\TrampolinePageSelector.cs" Link="TrampolinePageSelector.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x86\StartupMappingVerifier.cs" Link="StartupMappingVerifier.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x86\LocalAPIC.cs" Link="LocalAPIC.cs" />

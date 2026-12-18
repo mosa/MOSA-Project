@@ -154,13 +154,14 @@ if (!$result.Contains('startup timer unavailable or stalled before IPI') -or
 
 $broadcast = $topologySource.Replace($lookup, 'public static uint GetApicId(int index) => GetEntry(index).Load32() == 1 ? 255u : GetEntry(index).Load32();')
 Build-Probe $broadcast $startupSource
-Write-Host 'Checking broadcast APIC ID is rejected before startup'
+Write-Host 'Checking unsupported broadcast APIC ID is skipped'
 $result = Run-Probe 4 $schedulerImage
-if (!$result.Contains('unsupported xAPIC destination: 255') -or !$result.Contains('x86.AP: attempted: 0') -or
-	!$result.Contains('x86.AP: online (parked): 0') -or $result.Contains('x86.AP: starting APIC ID:') -or
+if (!$result.Contains('unsupported xAPIC destination: 255') -or !$result.Contains('x86.AP: attempted: 2') -or
+	!$result.Contains('x86.AP: online (parked): 2') -or !$result.Contains('x86.AP: parked APIC ID: 2') -or
+	!$result.Contains('x86.AP: parked APIC ID: 3') -or $result.Contains('x86.AP: starting APIC ID: 255') -or
 	!$result.Contains('Scheduler probe: both threads observed preemption')) {
 	Write-Host $result
-	throw 'Broadcast APIC destination did not stop startup before an IPI.'
+	throw 'An unsupported broadcast APIC destination prevented later eligible processors from starting.'
 }
 
 $missing = $topologySource.Replace($lookup, 'public static uint GetApicId(int index) => GetEntry(index).Load32() == 1 ? 42u : GetEntry(index).Load32();')

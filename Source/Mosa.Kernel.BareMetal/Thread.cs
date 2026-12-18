@@ -12,7 +12,16 @@ public class Thread
 
 	public uint ID;
 
-	public ThreadStatus Status = ThreadStatus.Empty;
+	internal int ProcessorIndex = -1;
+	internal int CreationClaim;
+	private int status;
+
+	public ThreadStatus Status
+	{
+		get => (ThreadStatus)Interlocked.CompareExchange(ref status, 0, 0);
+		set => Interlocked.Exchange(ref status, (int)value);
+	}
+
 	public Pointer StackTop;
 	public Pointer StackBottom;
 	public Pointer StackStatePointer;

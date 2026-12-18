@@ -23,11 +23,13 @@ public static class Scheduler
 
 	private static bool Enabled;
 
-	private static Thread CurrentThread;
+	private static Thread[] CurrentThreads;
+	private static int[] StartedProcessors;
+	private static int processorSlotCount;
 
 	private static int clockTicks;
 
-	private static uint NextThreadID;
+	private static int NextThreadID;
 
 	private static uint DefaultStackSize => Page.Size * 8;
 
@@ -42,7 +44,9 @@ public static class Scheduler
 	/// </summary>
 	public static uint ThreadSlotCount => MaxThreads;
 
-	internal static bool HasCurrentThread => Enabled && CurrentThread != null;
+	private static bool IsCurrentProcessorStarted => Enabled && Interlocked.CompareExchange(ref StartedProcessors[GetProcessorIndex()], 0, 0) != 0;
+
+	internal static bool HasCurrentThread => IsCurrentProcessorStarted && GetCurrentThread() != null;
 
 	#endregion Public Members
 
@@ -67,8 +71,13 @@ public static class Scheduler
 	{
 		Debug.WriteLine("Scheduler:Start()");
 
+		var processor = GetProcessorIndex();
+		if (Interlocked.CompareExchange(ref StartedProcessors[processor], 1, 0) != 0)
+		{
+			Debug.WriteLine("Scheduler: processor already started");
+			Debug.Fatal();
+		}
 		SetCurrentThread(null);
-		NextThreadID = 1;
 		Enabled = true;
 
 		Platform.Scheduler.Start();
@@ -83,7 +92,7 @@ public static class Scheduler
 
 	public static void ClockInterrupt(Pointer stackSate)
 	{
-		if (!Enabled)
+		if (!IsCurrentProcessorStarted)
 			return;
 
 		Interlocked.Increment(ref clockTicks);
@@ -98,7 +107,7 @@ public static class Scheduler
 
 	public static void TerminateCurrentThread()
 	{
-		if (!Enabled)
+		if (!IsCurrentProcessorStarted)
 			return;
 
 		var thread = GetCurrentThread();
@@ -113,7 +122,7 @@ public static class Scheduler
 
 	public static void YieldCurrentThread(Pointer stackSate)
 	{
-		if (!Enabled)
+		if (!IsCurrentProcessorStarted)
 			return;
 
 		var thread = GetCurrentThread();
@@ -124,7 +133,7 @@ public static class Scheduler
 
 	public static void SystemCall(Pointer stackSate, Pointer data)
 	{
-		if (!Enabled)
+		if (!IsCurrentProcessorStarted)
 			return;
 
 		var thread = GetCurrentThread();
@@ -161,9 +170,17 @@ public static class Scheduler
 		Debug.WriteLine("Scheduler:Setup()");
 
 		Enabled = false;
+		processorSlotCount = Platform.Scheduler.GetProcessorSlotCount();
+		if (processorSlotCount < 1 || processorSlotCount > 256)
+		{
+			Debug.WriteLine("Scheduler: invalid processor slot count");
+			Debug.Fatal();
+		}
 		Threads = new Thread[MaxThreads];
-		CurrentThread = null;
+		CurrentThreads = new Thread[processorSlotCount];
+		StartedProcessors = new int[processorSlotCount];
 		clockTicks = 0;
+		NextThreadID = 0;
 
 		for (var i = 0u; i < MaxThreads; i++)
 		{
@@ -174,7 +191,12 @@ public static class Scheduler
 
 		var address = GetAddress(IdleThread);
 
-		CreateThread(address, 2, 0);
+		for (var processor = 0; processor < processorSlotCount; processor++)
+		{
+			Threads[processor].CreationClaim = 1;
+			Threads[processor].ProcessorIndex = processor;
+			CreateThread(address, 2, (uint)processor);
+		}
 
 		Debug.WriteLine("Scheduler:Setup() [Exit]");
 	}
@@ -202,7 +224,18 @@ public static class Scheduler
 
 	internal static Thread GetCurrentThread()
 	{
-		return CurrentThread;
+		return CurrentThreads == null ? null : CurrentThreads[GetProcessorIndex()];
+	}
+
+	private static int GetProcessorIndex()
+	{
+		var processor = Platform.Scheduler.GetProcessorIndex();
+		if (processor < 0 || processor >= processorSlotCount)
+		{
+			Debug.WriteLine("Scheduler: unknown processor");
+			Debug.Fatal();
+		}
+		return processor;
 	}
 
 	#endregion Internal API
@@ -249,39 +282,8 @@ public static class Scheduler
 
 	private static Thread GetNextThread(Thread currentThread)
 	{
-		if (currentThread == null)
-		{
-			for (var candidate = 1u; candidate < MaxThreads; candidate++)
-			{
-				if (Threads[candidate].Status == ThreadStatus.Running)
-					return Threads[candidate];
-			}
-
-			return Threads[0];
-		}
-
-		var currentIndex = currentThread.Index;
-
-		if (currentIndex == 0)
-			currentIndex = 1;
-
-		var index = currentIndex;
-
-		while (true)
-		{
-			index++;
-
-			if (index == MaxThreads)
-				index = 1;
-
-			var thread = Threads[index];
-
-			if (thread.Status == ThreadStatus.Running)
-				return thread;
-
-			if (currentIndex == index)
-				return null; // idle thread
-		}
+		var processor = GetProcessorIndex();
+		return SchedulerDispatch.Select(Threads, currentThread, processorSlotCount, processor, Threads[processor]);
 	}
 
 	private static Pointer GetAddress(ThreadStart d)
@@ -300,13 +302,14 @@ public static class Scheduler
 
 		var index = FindEmptyThreadSlot();
 
-		if (index == 0)
+		if (index == 0 || stackSize == 0 || stackSize > uint.MaxValue - (Page.Size - 1))
 		{
-			ResetTerminatedThreads();
-			index = FindEmptyThreadSlot();
+			Debug.WriteLine("Scheduler: thread slots exhausted or invalid stack size");
+			Debug.Fatal();
 		}
 
-		var thread = CreateThread(methodAddress, stackSize, index);
+		var pages = (stackSize + Page.Size - 1) / Page.Size;
+		var thread = CreateThread(methodAddress, pages, index);
 
 		Debug.WriteLine("Scheduler:CreateThread(Pointer,uint) [Exit]");
 
@@ -321,15 +324,20 @@ public static class Scheduler
 
 		var stack = VirtualPageAllocator.ReservePages(pages);
 		var stackTop = stack + (pages * Page.Size);
+		if (stack.IsNull || stackTop <= stack)
+		{
+			Debug.WriteLine("Scheduler: stack allocation failed");
+			Debug.Fatal();
+		}
 
 		var bottom = Platform.Scheduler.SetupThreadStack(stackTop, methodAddress, SignalThreadTerminationMethodAddress);
 
-		thread.Status = ThreadStatus.Running;
 		thread.StackBottom = stack;
 		thread.StackTop = stackTop;
 		thread.StackStatePointer = bottom;
 		thread.Ticks = 0;
-		thread.ID = NextThreadID++;
+		thread.ID = (uint)Interlocked.Increment(ref NextThreadID);
+		thread.Status = ThreadStatus.Running;
 
 		Debug.WriteLine("Scheduler:CreateThread(Pointer, uint, uint) [Exit]");
 
@@ -348,7 +356,7 @@ public static class Scheduler
 
 	private static void SetCurrentThread(Thread thread)
 	{
-		CurrentThread = thread;
+		CurrentThreads[GetProcessorIndex()] = thread;
 	}
 
 	private static void SwitchToThread(Thread thread)
@@ -364,30 +372,15 @@ public static class Scheduler
 	{
 		Debug.WriteLine("Scheduler:FindEmptyThreadSlot()");
 
-		for (var i = 0u; i < MaxThreads; i++)
+		for (var i = (uint)processorSlotCount; i < MaxThreads; i++)
 		{
-			if (Threads[i].Status == ThreadStatus.Empty)
+			if (Threads[i].Status == ThreadStatus.Empty && Interlocked.CompareExchange(ref Threads[i].CreationClaim, 1, 0) == 0)
 				return i;
 		}
 
 		Debug.WriteLine("Scheduler:FindEmptyThreadSlot() [Exit]");
 
 		return 0;
-	}
-
-	private static void ResetTerminatedThreads()
-	{
-		Debug.WriteLine("Scheduler:ResetTerminatedThreads()");
-
-		for (var i = 0u; i < MaxThreads; i++)
-		{
-			if (Threads[i].Status == ThreadStatus.Terminated)
-			{
-				Threads[i].Status = ThreadStatus.Empty;
-			}
-		}
-
-		Debug.WriteLine("Scheduler:ResetTerminatedThreads() [Exit]");
 	}
 
 	#endregion Private API
