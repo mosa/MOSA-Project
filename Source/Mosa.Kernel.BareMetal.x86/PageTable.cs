@@ -1,5 +1,6 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System.Threading;
 using Mosa.Runtime;
 using Mosa.Runtime.x86;
 
@@ -19,6 +20,7 @@ internal static class PageTable
 	private static bool localApicMappingVerified;
 	private static bool trampolineMappingsProtected;
 	private static bool startupMappingsProtected;
+	private static int mappingLock;
 
 	#region Constants
 
@@ -281,6 +283,9 @@ internal static class PageTable
 
 	public static void MapVirtualAddressToPhysical(Pointer virtualAddress, Pointer physicalAddress, bool present = true)
 	{
+		while (Interlocked.CompareExchange(ref mappingLock, 1, 0) != 0)
+		{
+		}
 		const uint addressMask = 0xFFFFF000u;
 		var virtualPage = virtualAddress.ToUInt32() & addressMask;
 		var physicalPage = physicalAddress.ToUInt32() & addressMask;
@@ -323,6 +328,7 @@ internal static class PageTable
 		}
 
 		PageTables.Store32(virtualPage >> 10, physicalPage | (present ? Constant.Present : 0x0u) | Constant.ReadWrite | Constant.UserSupervisor);
+		Interlocked.Exchange(ref mappingLock, 0);
 	}
 
 	private static bool CheckStartupMapping(Pointer start, uint size, uint virtualPage, uint physicalPage, bool present)
@@ -382,6 +388,22 @@ internal static class PageTable
 		// Reloading CR3 flushes non-global translations on this CPU only.
 		Native.SetCR3(cr3);
 		return true;
+	}
+
+	internal static void BroadcastTlbShootdown()
+	{
+		if (!LocalAPIC.IsInitialized)
+			return;
+
+		for (var index = 0; index < ProcessorTopology.Count; index++)
+		{
+			if (!ProcessorTopology.IsEnabled(index) || ProcessorTopology.IsX2Apic(index))
+				continue;
+
+			var apicId = ProcessorTopology.GetApicId(index);
+			if (apicId != ProcessorTopology.BootstrapApicId)
+				LocalAPIC.TrySendIpi((byte)apicId, 250);
+		}
 	}
 
 	public static Pointer GetPhysicalAddressFromVirtual(Pointer virtualAddress)

@@ -17,11 +17,23 @@ public static class GCPollPage
 	/// Restores access to the identity-mapped polling page on the current CPU.
 	/// Returns false when the platform or mapping is unsupported.
 	/// </summary>
-	public static bool Map() => Platform.PageTable.SetGCPollPagePresent(true);
+	public static bool Map()
+	{
+		var changed = Platform.PageTable.SetGCPollPagePresent(true);
+		if (changed)
+			Platform.PageTable.BroadcastTlbShootdown();
+		return changed;
+	}
 
 	/// <summary>
 	/// Makes the polling page inaccessible on the current CPU.
 	/// Returns false when the platform or mapping is unsupported.
 	/// </summary>
-	public static bool Unmap() => Platform.PageTable.SetGCPollPagePresent(false);
+	public static bool Unmap()
+	{
+		var changed = Platform.PageTable.SetGCPollPagePresent(false);
+		if (changed)
+			Platform.PageTable.BroadcastTlbShootdown();
+		return changed;
+	}
 }

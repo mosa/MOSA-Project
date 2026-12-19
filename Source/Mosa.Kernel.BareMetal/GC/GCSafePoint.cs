@@ -96,6 +96,9 @@ public static class GCSafePoint
 	/// </summary>
 	public static void WaitForParked(int count)
 	{
+		if (count < Scheduler.StartedProcessorCount)
+			count = Scheduler.StartedProcessorCount;
+
 		while (ParkedCount < count)
 		{
 			Platform.Interrupt.Enable();

@@ -1,6 +1,7 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System;
+using System.Threading;
 using Mosa.Kernel.BareMetal.BootMemory;
 using Mosa.Runtime;
 
@@ -28,6 +29,7 @@ public static class PageFrameAllocator
 	private static uint MaximumReservedPage;
 
 	private static uint SearchNextStartPage;
+	private static int allocatorLock;
 
 	#endregion Private Members
 
@@ -138,6 +140,7 @@ public static class PageFrameAllocator
 
 	public static void Release(Pointer page, uint count)
 	{
+		Lock();
 		if (count == 0 || count > UsedPages || page.ToUInt64() % Page.Size != 0)
 			Debug.Fatal();
 
@@ -159,6 +162,7 @@ public static class PageFrameAllocator
 
 		SetPageBitMapEntry(start, count, true);
 		UsedPages -= count;
+		Unlock();
 	}
 
 	public static Pointer Allocate()
@@ -177,7 +181,7 @@ public static class PageFrameAllocator
 		if (alignment == 0)
 			alignment = 1;
 
-		// TODO: Acquire lock
+		Lock();
 
 		var start = SearchNextStartPage;
 		var at = start;
@@ -212,7 +216,9 @@ public static class PageFrameAllocator
 
 				//Debug.WriteLine(" > Return: ", new Hex(at));
 
-				return new Pointer(at * Page.Size);
+				var result = new Pointer(at * Page.Size);
+				Unlock();
+				return result;
 			}
 			else
 			{
@@ -249,12 +255,28 @@ public static class PageFrameAllocator
 
 	public static void ReservePage(uint page)
 	{
+		Lock();
 		SetPageBitMapEntry(page, 1, false);
+		Unlock();
 	}
 
 	public static void ReservePages(uint pages, uint count)
 	{
+		Lock();
 		SetPageBitMapEntry(pages, count, false);
+		Unlock();
+	}
+
+	private static void Lock()
+	{
+		while (Interlocked.CompareExchange(ref allocatorLock, 1, 0) != 0)
+		{
+		}
+	}
+
+	private static void Unlock()
+	{
+		Interlocked.Exchange(ref allocatorLock, 0);
 	}
 
 	public static uint ConvertToPageNumber(Pointer page)

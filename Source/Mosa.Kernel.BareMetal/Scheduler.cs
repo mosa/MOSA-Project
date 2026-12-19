@@ -44,6 +44,22 @@ public static class Scheduler
 	/// </summary>
 	public static uint ThreadSlotCount => MaxThreads;
 
+	public static int StartedProcessorCount
+	{
+		get
+		{
+			var count = 0;
+			if (StartedProcessors == null)
+				return 0;
+			for (var processor = 0; processor < StartedProcessors.Length; processor++)
+			{
+				if (Interlocked.CompareExchange(ref StartedProcessors[processor], 0, 0) != 0)
+					count++;
+			}
+			return count;
+		}
+	}
+
 	private static bool IsCurrentProcessorStarted => Enabled && Interlocked.CompareExchange(ref StartedProcessors[GetProcessorIndex()], 0, 0) != 0;
 
 	internal static bool HasCurrentThread => IsCurrentProcessorStarted && GetCurrentThread() != null;
