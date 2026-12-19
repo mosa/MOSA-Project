@@ -89,6 +89,8 @@ namespace Mosa.Kernel.BareMetal
 
 namespace Mosa.Kernel.BareMetal.xUnit
 {
+	using PageTable = Mosa.Kernel.BareMetal.x86.PageTable;
+
 	public class LocalApicAttachmentTests
 	{
 		private const uint ApicBase = 0x10000;
@@ -187,6 +189,52 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			Assert.True(LocalAPIC.TrySendIpi(1, vector));
 			Assert.Equal(1u << 24, Apic.Load32(LocalAPIC.ICR_HIGH));
 			Assert.Equal(vector, Apic.Load32(LocalAPIC.ICR_LOW));
+		}
+
+		[Fact]
+		public void SecondaryAttachmentDoesNotReplaceBootstrapRouting()
+		{
+			SetUp();
+			MSR.Base &= ~(1u << 8);
+			Apic.Store32(0x20, 1u << 24);
+			Apic.Store32(LocalAPIC.LVT_LINT0, 0x8700);
+			Assert.True(LocalAPIC.IsSecondaryProcessorAttachmentValid());
+
+			MSR.Base |= 1u << 8;
+			Apic.Store32(0x20, 0);
+			Apic.Store32(LocalAPIC.LVT_LINT0, LocalAPIC.LVT_MASK);
+			Assert.True(LocalAPIC.TrySendIpi(1, InitAssert));
+		}
+
+		[Theory]
+		[InlineData(0)]
+		[InlineData(1)]
+		[InlineData(2)]
+		[InlineData(3)]
+		[InlineData(4)]
+		[InlineData(5)]
+		[InlineData(6)]
+		[InlineData(7)]
+		[InlineData(8)]
+		public void InvalidSecondaryAttachmentDoesNotInvalidateBootstrap(int change)
+		{
+			SetUp();
+			MSR.Base &= ~(1u << 8);
+			switch (change)
+			{
+				case 0: PageTable.Valid = false; break;
+				case 1: Native.HasApic = false; break;
+				case 2: MSR.Available = false; break;
+				case 3: MSR.Base |= LocalAPIC.IA32_APIC_BASE_MSR_X2APIC; break;
+				case 4: MSR.Base ^= 0x1000; break;
+				case 5: MSR.Base |= 1u << 8; break;
+				case 6: MSR.Base &= ~LocalAPIC.IA32_APIC_BASE_MSR_ENABLE; break;
+				case 7: MSR.Base |= 1UL << 32; break;
+				case 8: PageTable.Mapping = new Pointer(0x11000); break;
+			}
+			Assert.False(LocalAPIC.IsSecondaryProcessorAttachmentValid());
+			Assert.True(LocalAPIC.IsInitialized);
+			Assert.Equal(Apic, LocalAPIC.Pointer);
 		}
 
 		[Theory]

@@ -119,7 +119,6 @@ public static class Startup
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> Scheduler...");
 		Scheduler.Setup();
-		Platform.EnableManagedSecondaryProcessors();
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
 

@@ -109,6 +109,16 @@ internal static class ApStartup
 
 	public static void EnableManagedProcessors()
 	{
+		if (!BootSettings.EnableExperimentalSecondaryProcessorScheduling)
+			return;
+
+		if (!BootSettings.EnableExperimentalSecondaryProcessorStartup)
+		{
+			Debug.WriteLine("x86.AP: scheduler requires secondary-processors=1");
+			return;
+		}
+
+		Debug.WriteLine("x86.AP: experimental scheduler enabled; SMP coordination is incomplete");
 		var entry = Intrinsic.GetDelegateMethodAddress(new System.Threading.ThreadStart(EnterManagedMode));
 		if (entry.IsNull)
 			Debug.Fatal();
@@ -116,7 +126,7 @@ internal static class ApStartup
 		for (var index = 0; index < ProcessorTopology.Count; index++)
 		{
 			var handoff = ProcessorTopology.GetStartupHandoff(index);
-			if (!handoff.IsNull && ReadStatus(handoff) == StatusOnline)
+			if (!handoff.IsNull && ProcessorTopology.GetSchedulerSlot(index) > 0 && ReadStatus(handoff) == StatusOnline)
 				handoff.Store32(ManagedEntryOffset, entry.ToInt32());
 		}
 	}
@@ -124,7 +134,12 @@ internal static class ApStartup
 	private static void EnterManagedMode()
 	{
 		Debug.WriteLine("x86.AP: entering managed mode");
-		LocalAPIC.SetupProcessor();
+		if (!LocalAPIC.IsSecondaryProcessorAttachmentValid())
+		{
+			Debug.WriteLine("x86.AP: local APIC attachment unavailable");
+			return;
+		}
+
 		if (PageTable.TryGetVerifiedLocalApicMapping(out var apicMapping))
 		{
 			var apicId = apicMapping.Load32(0x20) >> 24;
@@ -137,7 +152,7 @@ internal static class ApStartup
 		}
 
 		IDT.SetupProcessor();
-		Scheduler.Start();
+		BareMetal.Scheduler.Start();
 	}
 
 	private static bool CheckParkedProcessors(int exclusiveIndex)
@@ -154,9 +169,11 @@ internal static class ApStartup
 			if (status == StatusOnline)
 			{
 				onlineCount++;
+				ProcessorTopology.SetSchedulerSlot(index, onlineCount);
 				continue;
 			}
 
+			ProcessorTopology.SetSchedulerSlot(index, 0);
 			Debug.WriteLine("x86.AP: parked processor failed for APIC ID: ", (ulong)ProcessorTopology.GetApicId(index), " status: ", new Hex(status));
 			allParked = false;
 		}

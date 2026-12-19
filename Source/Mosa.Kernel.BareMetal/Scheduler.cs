@@ -21,7 +21,7 @@ public static class Scheduler
 
 	private static Thread[] Threads;
 
-	private static bool Enabled;
+	private static int Enabled;
 
 	private static Thread[] CurrentThreads;
 	private static int[] StartedProcessors;
@@ -60,7 +60,7 @@ public static class Scheduler
 		}
 	}
 
-	private static bool IsCurrentProcessorStarted => Enabled && Interlocked.CompareExchange(ref StartedProcessors[GetProcessorIndex()], 0, 0) != 0;
+	private static bool IsCurrentProcessorStarted => Interlocked.CompareExchange(ref Enabled, 0, 0) != 0 && Interlocked.CompareExchange(ref StartedProcessors[GetProcessorIndex()], 0, 0) != 0;
 
 	internal static bool HasCurrentThread => IsCurrentProcessorStarted && GetCurrentThread() != null;
 
@@ -94,7 +94,17 @@ public static class Scheduler
 			Debug.Fatal();
 		}
 		SetCurrentThread(null);
-		Enabled = true;
+		if (processor == 0)
+		{
+			Platform.EnableManagedSecondaryProcessors();
+			Interlocked.Exchange(ref Enabled, 1);
+		}
+		else
+		{
+			while (Interlocked.CompareExchange(ref Enabled, 0, 0) == 0)
+			{
+			}
+		}
 
 		Platform.Scheduler.Start();
 
@@ -103,7 +113,22 @@ public static class Scheduler
 
 	public static uint CreateThread(ThreadStart thread)
 	{
-		return CreateThread(thread, DefaultStackSize).Index;
+		return CreateThread(thread, DefaultStackSize, -1).Index;
+	}
+
+	/// <summary>
+	/// Creates a thread bound to a scheduler slot. The caller must ensure that the processor starts scheduling;
+	/// otherwise the thread will not run. Threads cannot migrate after placement.
+	/// </summary>
+	public static uint CreateThreadOnProcessor(ThreadStart thread, int processorIndex)
+	{
+		if (processorIndex < 0 || processorIndex >= processorSlotCount)
+		{
+			Debug.WriteLine("Scheduler: invalid thread processor slot");
+			Debug.Fatal();
+		}
+
+		return CreateThread(thread, DefaultStackSize, processorIndex).Index;
 	}
 
 	public static void ClockInterrupt(Pointer stackSate)
@@ -185,7 +210,7 @@ public static class Scheduler
 	{
 		Debug.WriteLine("Scheduler:Setup()");
 
-		Enabled = false;
+		Enabled = 0;
 		processorSlotCount = Platform.Scheduler.GetProcessorSlotCount();
 		if (processorSlotCount < 1 || processorSlotCount > 256)
 		{
@@ -210,8 +235,7 @@ public static class Scheduler
 		for (var processor = 0; processor < processorSlotCount; processor++)
 		{
 			Threads[processor].CreationClaim = 1;
-			Threads[processor].ProcessorIndex = processor;
-			CreateThread(address, 2, (uint)processor);
+			CreateThread(address, 2, (uint)processor, processor);
 		}
 
 		Debug.WriteLine("Scheduler:Setup() [Exit]");
@@ -258,13 +282,13 @@ public static class Scheduler
 
 	#region Private API
 
-	private static Thread CreateThread(ThreadStart thread, uint stackSize)
+	private static Thread CreateThread(ThreadStart thread, uint stackSize, int processorIndex)
 	{
 		Debug.WriteLine("Scheduler:CreateThread()");
 
 		var address = GetAddress(thread);
 
-		var newthread = CreateThread(address, stackSize);
+		var newthread = CreateThread(address, stackSize, processorIndex);
 
 		Debug.WriteLine("Scheduler:CreateThread() [Exit]");
 
@@ -312,7 +336,7 @@ public static class Scheduler
 		return Intrinsic.GetDelegateTargetAddress(d);
 	}
 
-	private static Thread CreateThread(Pointer methodAddress, uint stackSize)
+	private static Thread CreateThread(Pointer methodAddress, uint stackSize, int processorIndex)
 	{
 		Debug.WriteLine("Scheduler:CreateThread(Pointer,uint)");
 
@@ -325,14 +349,14 @@ public static class Scheduler
 		}
 
 		var pages = (stackSize + Page.Size - 1) / Page.Size;
-		var thread = CreateThread(methodAddress, pages, index);
+		var thread = CreateThread(methodAddress, pages, index, processorIndex);
 
 		Debug.WriteLine("Scheduler:CreateThread(Pointer,uint) [Exit]");
 
 		return thread;
 	}
 
-	private static Thread CreateThread(Pointer methodAddress, uint pages, uint threadID)
+	private static Thread CreateThread(Pointer methodAddress, uint pages, uint threadID, int processorIndex)
 	{
 		Debug.WriteLine("Scheduler:CreateThread(Pointer, uint, uint)");
 
@@ -353,6 +377,7 @@ public static class Scheduler
 		thread.StackStatePointer = bottom;
 		thread.Ticks = 0;
 		thread.ID = (uint)Interlocked.Increment(ref NextThreadID);
+		thread.ProcessorIndex = processorIndex;
 		thread.Status = ThreadStatus.Running;
 
 		Debug.WriteLine("Scheduler:CreateThread(Pointer, uint, uint) [Exit]");

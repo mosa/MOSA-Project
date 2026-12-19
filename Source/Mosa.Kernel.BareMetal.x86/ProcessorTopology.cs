@@ -10,7 +10,7 @@ namespace Mosa.Kernel.BareMetal.x86;
 /// </summary>
 internal static class ProcessorTopology
 {
-	private const uint EntrySize = 20;
+	private const uint EntrySize = 24;
 	private static Pointer entries;
 	private static Pointer bootstrapStackFrame;
 
@@ -58,6 +58,7 @@ internal static class ProcessorTopology
 			var entry = entries + (uint)index * EntrySize;
 			entry.Store32(0, processor.ApicId);
 			entry.Store32(4, (processor.Enabled ? 1u : 0u) | (processor.OnlineCapable ? 2u : 0u) | (processor.IsX2Apic ? 4u : 0u));
+			entry.Store32(20, 0);
 		}
 
 		HasBootstrapApicId = false;
@@ -105,6 +106,10 @@ internal static class ProcessorTopology
 	internal static Pointer GetStartupHandoff(int index) => new Pointer(GetEntry(index).Load32(12));
 
 	internal static Pointer GetStartupStack(int index) => new Pointer(GetEntry(index).Load32(16));
+
+	internal static int GetSchedulerSlot(int index) => (int)GetEntry(index).Load32(20);
+
+	internal static void SetSchedulerSlot(int index, int slot) => GetEntry(index).Store32(20, (uint)slot);
 
 	internal static void SetStartupResources(int index, Pointer handoff, Pointer stack)
 	{

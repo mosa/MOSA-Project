@@ -8,4 +8,5 @@ public static class BootSettings
 	public static bool EnableMinimalBoot;
 	public static bool EnableDebugOutput;
 	public static bool EnableExperimentalSecondaryProcessorStartup;
+	public static bool EnableExperimentalSecondaryProcessorScheduling;
 }

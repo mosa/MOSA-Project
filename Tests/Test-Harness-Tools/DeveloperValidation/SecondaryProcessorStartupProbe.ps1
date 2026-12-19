@@ -153,15 +153,19 @@ if (!$result.Contains('startup timer unavailable or stalled before IPI') -or
 }
 
 $broadcast = $topologySource.Replace($lookup, 'public static uint GetApicId(int index) => GetEntry(index).Load32() == 1 ? 255u : GetEntry(index).Load32();')
-Build-Probe $broadcast $startupSource
+$slotPublication = 'ProcessorTopology.SetOnlineProcessorCount(onlineCount + 1);'
+if (!$startupSource.Contains($slotPublication)) { throw 'The scheduler-slot publication point no longer matches.' }
+$slotProbe = $slotPublication + ' if (ProcessorTopology.GetSchedulerSlot(1) != 0 || ProcessorTopology.GetSchedulerSlot(2) != 1 || ProcessorTopology.GetSchedulerSlot(3) != 2 || ProcessorTopology.OnlineProcessorCount != 3) Debug.Fatal(); Debug.WriteLine("scheduler slot probe: sparse inventory is compact");'
+Build-Probe $broadcast ($startupSource.Replace($slotPublication, $slotProbe))
 Write-Host 'Checking unsupported broadcast APIC ID is skipped'
 $result = Run-Probe 4 $schedulerImage
 if (!$result.Contains('unsupported xAPIC destination: 255') -or !$result.Contains('x86.AP: attempted: 2') -or
 	!$result.Contains('x86.AP: online (parked): 2') -or !$result.Contains('x86.AP: parked APIC ID: 2') -or
 	!$result.Contains('x86.AP: parked APIC ID: 3') -or $result.Contains('x86.AP: starting APIC ID: 255') -or
+	!$result.Contains('scheduler slot probe: sparse inventory is compact') -or
 	!$result.Contains('Scheduler probe: both threads observed preemption')) {
 	Write-Host $result
-	throw 'An unsupported broadcast APIC destination prevented later eligible processors from starting.'
+	throw 'An unsupported broadcast APIC destination prevented later eligible processors from starting or compact slot assignment failed.'
 }
 
 $missing = $topologySource.Replace($lookup, 'public static uint GetApicId(int index) => GetEntry(index).Load32() == 1 ? 42u : GetEntry(index).Load32();')
@@ -313,4 +317,4 @@ foreach ($case in @('parked', 'timeout')) {
 		throw "Frame release guard did not survive $case."
 	}
 }
-Write-Host 'Test-only secondary-processor startup probe passed; managed AP entry, scheduler, allocation stress and startup guards were exercised.'
+Write-Host 'Test-only secondary-processor startup probe passed; AP startup, BSP scheduler activity and startup guards were exercised. Cross-core scheduling was not verified.'

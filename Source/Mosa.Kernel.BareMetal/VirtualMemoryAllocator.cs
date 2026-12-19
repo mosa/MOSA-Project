@@ -66,6 +66,12 @@ public static class VirtualMemoryAllocator
 
 	private static MemoryHeap AllocateHeap()
 	{
+		if (HeapList.Count >= MemoryHeapList.MaximumHeaps)
+		{
+			Debug.WriteLine("VirtualMemoryAllocator: heap table exhausted");
+			Debug.Fatal();
+		}
+
 		var heap = HeapList.GetHeapEntry(HeapList.Count);
 
 		var size = DefaultHeapSize;
@@ -73,6 +79,7 @@ public static class VirtualMemoryAllocator
 		heap.Address = VirtualPageAllocator.ReservePages(DefaultHeapSize / Page.Size);
 		heap.Size = size;
 		heap.Used = 0;
+		HeapList.Count++;
 
 		Debug.WriteLine("+ Allocated New Heap: size = ", new Hex(size), " @ ", new Hex(heap.Address));
 

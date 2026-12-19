@@ -1,6 +1,7 @@
 param(
 	[ValidateRange(0, 9)][int]$Optimization = 2,
 	[ValidateSet(2, 4, 8)][int]$Cores = 2,
+	[switch]$ExperimentalScheduler,
 	[string]$OutputRoot = [System.IO.Path]::GetTempPath()
 )
 
@@ -24,18 +25,37 @@ foreach ($project in $projects) {
 	if ($LASTEXITCODE -ne 0) { throw "Build failed: $project" }
 }
 
+$bootOptions = 'serialdebug,secondary-processors=1'
+if ($ExperimentalScheduler) {
+	Write-Host 'Enabling the experimental AP scheduler; SMP coordination is incomplete.'
+	$bootOptions += ',experimental-secondary-scheduler=1'
+}
+
 $launcher = Join-Path $bin 'Mosa.Tool.Launcher.Console.dll'
 $image = Join-Path $bin 'MulticoreLockStress.dll'
 $result = & dotnet $launcher $image -cores $Cores "-o$Optimization" -check -test -timeout 45 `
-	-bootoptions 'serialdebug,secondary-processors=1' -s "DefaultFolder=$runtime" `
+	-bootoptions $bootOptions -s "DefaultFolder=$runtime" `
 	-s "TemporaryFolder=$runtime" -s "Image.Folder=$runtime" 2>&1 | Out-String
 $exitCode = $LASTEXITCODE
 Write-Host $result
+$expectedMask = (1 -shl $Cores) - 1
+$expectedCount = $Cores * 10000
+$expectedSum = ($Cores * ($Cores + 1) / 2) * 10000
 if ($exitCode -ne 0 -or !$result.Contains('Test Result: PASSED') -or
-	!$result.Contains('Multicore lock stress: count: 20000') -or
-	!$result.Contains('Multicore lock stress: sum: 30000') -or
-	!$result.Contains('Multicore lock stress: overlaps: 0') -or
-	!$result.Contains('Multicore lock stress: distinct processors verified')) {
+	!$result.Contains('Multicore lock stress: manual heap growth verified') -or
+	$result -notmatch "(?m)Multicore lock stress: processors: $Cores\r?$" -or
+	$result -notmatch "(?m)Multicore lock stress: processor mask: $expectedMask\r?$" -or
+	$result -notmatch "(?m)Multicore lock stress: count: $expectedCount\r?$" -or
+	$result -notmatch "(?m)Multicore lock stress: sum: $expectedSum\r?$" -or
+	$result -notmatch '(?m)Multicore lock stress: overlaps: 0\r?$' -or
+	!$result.Contains('Multicore lock stress: concurrent page faults verified') -or
+	!$result.Contains('Multicore lock stress: interrupt state verified') -or
+	!$result.Contains('Multicore lock stress: coordinated handoff completed') -or
+	!$result.Contains('Multicore lock stress: all processor slots verified')) {
 	throw "Multicore lock stress failed or timed out with $Cores CPUs (exit code $exitCode)."
 }
-Write-Host "Multicore lock stress passed with $Cores CPUs."
+if ($ExperimentalScheduler) {
+	Write-Host "Experimental AP scheduler lock stress passed with $Cores CPUs; general SMP safety remains unverified."
+} else {
+	Write-Host "Multicore lock stress passed with $Cores CPUs."
+}

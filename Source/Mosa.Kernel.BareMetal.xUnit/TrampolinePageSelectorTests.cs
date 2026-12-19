@@ -29,6 +29,10 @@ namespace Mosa.Runtime
 		internal uint Load32(int offset = 0) => BinaryPrimitives.ReadUInt32LittleEndian(Memory.AsSpan(checked((int)address + offset)));
 		internal uint Load32(uint offset) => Load32(checked((int)offset));
 		internal ulong Load64(int offset = 0) => BinaryPrimitives.ReadUInt64LittleEndian(Memory.AsSpan(checked((int)address + offset)));
+		internal Pointer LoadPointer() => new(Load32());
+		internal void StorePointer(Pointer value) => Store32(0, value.ToUInt32());
+		internal void Store32(uint value) => Store32(0, value);
+		internal void Store32(int offset, uint value) => Store32(checked((uint)offset), value);
 		internal void Store32(uint offset, uint value)
 		{
 			if (SimulatePendingIpiOnWrite && address == 0x10000 && offset == 0x300)
@@ -39,6 +43,10 @@ namespace Mosa.Runtime
 		public override int GetHashCode() => address.GetHashCode();
 		public static bool operator ==(Pointer left, Pointer right) => left.address == right.address;
 		public static bool operator !=(Pointer left, Pointer right) => left.address != right.address;
+		public static bool operator <(Pointer left, Pointer right) => left.address < right.address;
+		public static bool operator >(Pointer left, Pointer right) => left.address > right.address;
+		public static bool operator <=(Pointer left, Pointer right) => left.address <= right.address;
+		public static bool operator >=(Pointer left, Pointer right) => left.address >= right.address;
 		public static Pointer operator +(Pointer pointer, uint offset) => new(pointer.address + offset);
 		public static Pointer operator +(Pointer pointer, int offset) => new(pointer.address + (uint)offset);
 		public static Pointer operator +(Pointer pointer, long offset) => new(pointer.address + (ulong)offset);

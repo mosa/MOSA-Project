@@ -40,6 +40,7 @@ $cases = @(
 	@{ Name = 'legacy opt-in'; Cores = 2; Candidates = 1; Online = 1; Options = 'serialdebug,experimental-secondary-processor-start=1'; Expected = 'x86.AP: online (parked): 1' },
 	@{ Name = 'default-off'; Cores = 2; Candidates = 0; Online = 0; Options = 'serialdebug'; Expected = 'startup disabled;' },
 	@{ Name = 'non-opt-in value'; Cores = 2; Candidates = 0; Online = 0; Options = 'serialdebug,secondary-processors=0'; Expected = 'startup disabled;' },
+	@{ Name = 'scheduler without startup'; Cores = 2; Candidates = 0; Online = 0; Options = 'serialdebug,experimental-secondary-scheduler=1'; Expected = 'startup disabled;' },
 	@{ Name = 'sentinel across highest candidate'; Cores = 2; Candidates = 0; Online = 0; Options = 'serialdebug,secondary-processors=1'; Expected = 'trampoline page ownership is not verified'; Stack = 0x9E004 }
 )
 
@@ -53,6 +54,10 @@ foreach ($case in $cases) {
 		!$output.Contains('x86.LocalAPIC: attached to existing BSP configuration; firmware routing unchanged')) {
 		Write-Host $output
 		throw "Unexpected result for $($case.Name): exit code $exitCode."
+	}
+	if ($output.Contains('x86.AP: entering managed mode') -or $output.Contains('x86.AP: experimental scheduler enabled')) {
+		Write-Host $output
+		throw "An AP scheduler was unexpectedly enabled for $($case.Name)."
 	}
 	if ($case.Online -gt 0) {
 		for ($id = 1; $id -le $case.Online; $id++) {

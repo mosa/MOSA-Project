@@ -26,7 +26,10 @@ public static class Scheduler
 	[MethodImpl(MethodImplOptions.NoInlining)]
 	public static void Yield()
 	{
-		Native.Hlt();
+		if (PlatformPlug.SchedulerPlug.GetProcessorIndex() == 0)
+			Native.Hlt();
+		else
+			Native.Int(IRQ.ThreadYield);
 	}
 
 	[MethodImpl(MethodImplOptions.NoInlining)]

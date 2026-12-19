@@ -49,11 +49,13 @@ public static class GCSafePoint
 
 	/// <summary>
 	/// Requests that all threads stop at their next safepoint. Returns false before the scheduler is running,
-	/// if a stop is already in progress, if parked threads are still draining, or if the poll page cannot be unmapped.
+	/// when multiple scheduler slots exist, if a stop is already in progress, if parked threads are still draining,
+	/// or if the poll page cannot be unmapped. Multicore stop and TLB invalidation are not yet coordinated.
 	/// </summary>
 	public static bool RequestStop()
 	{
-		if (!Scheduler.HasCurrentThread || ParkedCount != 0 || Interlocked.CompareExchange(ref state, Protecting, Idle) != Idle)
+		if (!Scheduler.HasCurrentThread || Platform.Scheduler.GetProcessorSlotCount() != 1 || ParkedCount != 0 ||
+			Interlocked.CompareExchange(ref state, Protecting, Idle) != Idle)
 			return false;
 
 		coordinator = Scheduler.GetCurrentThread();

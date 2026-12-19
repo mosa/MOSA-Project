@@ -71,6 +71,21 @@ namespace Mosa.Kernel.BareMetal.xUnit
 		}
 
 		[Fact]
+		public void PreassignedThreadsRunOnlyOnTheirAssignedProcessor()
+		{
+			var threads = CreateThreads(4);
+			threads[2].ProcessorIndex = 1;
+			threads[3].ProcessorIndex = 0;
+			threads[2].Status = System.Threading.ThreadStatus.Running;
+			threads[3].Status = System.Threading.ThreadStatus.Running;
+
+			Assert.Same(threads[3], SchedulerDispatch.Select(threads, null, 2, 0, threads[0]));
+			Assert.Same(threads[2], SchedulerDispatch.Select(threads, null, 2, 1, threads[1]));
+			Assert.Equal(1, threads[2].ProcessorIndex);
+			Assert.Equal(0, threads[3].ProcessorIndex);
+		}
+
+		[Fact]
 		public void ConcurrentProcessorsClaimEachRunnableThreadOnlyOnce()
 		{
 			for (var round = 0; round < 100; round++)

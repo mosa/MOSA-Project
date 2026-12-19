@@ -51,20 +51,17 @@ public static class LocalAPIC
 		Debug.WriteLine("x86.LocalAPIC: inspection only; firmware routing unchanged");
 	}
 
-	// BSP only, with interrupts disabled; this does not validate firmware interrupt routing.
-	internal static void SetupProcessor()
+	internal static bool IsSecondaryProcessorAttachmentValid()
 	{
-		if (!PageTable.TryGetVerifiedLocalApicMapping(out var mapping) || !CheckAPIC() || !MSR.HasMSR())
-		{
-			IsInitialized = false;
-			Pointer = Pointer.Zero;
-			return;
-		}
+		if (!IsInitialized || !PageTable.TryGetVerifiedLocalApicMapping(out var mapping) ||
+			mapping != Pointer || !CheckAPIC() || !MSR.HasMSR())
+			return false;
 
-		lint0Routing = mapping.Load32(LVT_LINT0) & ~LvtDynamicBits;
-		lint1Routing = mapping.Load32(LVT_LINT1) & ~LvtDynamicBits;
-		Pointer = mapping;
-		IsInitialized = true;
+		var apicBase = MSR.GetMSR(IA32_APIC_BASE_MSR);
+		const uint bsp = 1u << 8;
+		const ulong addressMask = 0xFFFFF000UL;
+		return (apicBase & (IA32_APIC_BASE_MSR_ENABLE | IA32_APIC_BASE_MSR_X2APIC | bsp)) == IA32_APIC_BASE_MSR_ENABLE &&
+			(apicBase >> 32) == 0 && (apicBase & addressMask) == mapping.ToUInt32();
 	}
 
 	internal static void Setup(Pointer ptr)

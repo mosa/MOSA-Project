@@ -47,9 +47,6 @@ public static class VirtualPageAllocator
 		var addressLimit = Pointer.Size == 4 ? X86AddressLimit : X64AddressLimit;
 		var maximumPage = addressLimit / Page.Size;
 
-		if (NextAvailablePage > maximumPage || count > maximumPage - NextAvailablePage)
-			Debug.Fatal();
-
 		Lock();
 		if (NextAvailablePage > maximumPage || count > maximumPage - NextAvailablePage)
 		{

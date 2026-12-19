@@ -196,10 +196,13 @@ public static class PlatformPlug
 			if (apicId == ProcessorTopology.BootstrapApicId)
 				return 0;
 
-			for (var index = 0; index < ProcessorTopology.Count && index < 255; index++)
+			for (var index = 0; index < ProcessorTopology.Count; index++)
 			{
 				if (ProcessorTopology.IsEnabled(index) && !ProcessorTopology.IsX2Apic(index) && ProcessorTopology.GetApicId(index) == apicId)
-					return index + 1;
+				{
+					var slot = ProcessorTopology.GetSchedulerSlot(index);
+					return slot > 0 && slot < ProcessorTopology.OnlineProcessorCount ? slot : -1;
+				}
 			}
 			return -1;
 		}

@@ -153,6 +153,7 @@ internal static class PageTable
 		Debug.WriteLine("x86.PageTable:MapIdentityPages() [Exit]");
 	}
 
+	/// <exclude />
 	public static void Enable()
 	{
 		Debug.WriteLine("x86.PageTable:Enable()");
@@ -283,6 +284,7 @@ internal static class PageTable
 
 	public static void MapVirtualAddressToPhysical(Pointer virtualAddress, Pointer physicalAddress, bool present = true)
 	{
+		var interruptState = InterruptState.SaveAndDisable();
 		while (Interlocked.CompareExchange(ref mappingLock, 1, 0) != 0)
 		{
 		}
@@ -335,6 +337,7 @@ internal static class PageTable
 		finally
 		{
 			Interlocked.Exchange(ref mappingLock, 0);
+			InterruptState.Restore(interruptState);
 		}
 	}
 
