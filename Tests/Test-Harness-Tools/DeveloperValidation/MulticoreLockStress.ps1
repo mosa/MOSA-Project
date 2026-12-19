@@ -1,0 +1,41 @@
+param(
+	[ValidateRange(0, 9)][int]$Optimization = 2,
+	[ValidateSet(2, 4, 8)][int]$Cores = 2,
+	[string]$OutputRoot = [System.IO.Path]::GetTempPath()
+)
+
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
+$output = Join-Path ([System.IO.Path]::GetFullPath($OutputRoot)) ('mosa-lock-stress-' + [guid]::NewGuid().ToString('N'))
+$bin = Join-Path $output 'bin'
+$intermediate = Join-Path $output 'obj'
+$runtime = Join-Path $output 'runtime'
+New-Item -ItemType Directory -Force -Path $bin, $runtime | Out-Null
+Write-Host "Isolated test output: $output"
+$properties = @("-p:MosaOutputPath=$bin", "-p:MosaIntermediateRoot=$intermediate")
+$projects = @(
+	'Source\Mosa.Tool.Launcher.Console\Mosa.Tool.Launcher.Console.csproj',
+	'Source\Mosa.Plug.Korlib\Mosa.Plug.Korlib.csproj',
+	'Source\Mosa.Plug.Korlib.x86\Mosa.Plug.Korlib.x86.csproj',
+	'Tests\Test-Harness-Tools\DeveloperValidation\MulticoreLockStress\MulticoreLockStress.csproj'
+)
+foreach ($project in $projects) {
+	& dotnet build (Join-Path $root $project) -m:1 @properties --nologo -v quiet
+	if ($LASTEXITCODE -ne 0) { throw "Build failed: $project" }
+}
+
+$launcher = Join-Path $bin 'Mosa.Tool.Launcher.Console.dll'
+$image = Join-Path $bin 'MulticoreLockStress.dll'
+$result = & dotnet $launcher $image -cores $Cores "-o$Optimization" -check -test -timeout 45 `
+	-bootoptions 'serialdebug,secondary-processors=1' -s "DefaultFolder=$runtime" `
+	-s "TemporaryFolder=$runtime" -s "Image.Folder=$runtime" 2>&1 | Out-String
+$exitCode = $LASTEXITCODE
+Write-Host $result
+if ($exitCode -ne 0 -or !$result.Contains('Test Result: PASSED') -or
+	!$result.Contains('Multicore lock stress: count: 20000') -or
+	!$result.Contains('Multicore lock stress: sum: 30000') -or
+	!$result.Contains('Multicore lock stress: overlaps: 0') -or
+	!$result.Contains('Multicore lock stress: distinct processors verified')) {
+	throw "Multicore lock stress failed or timed out with $Cores CPUs (exit code $exitCode)."
+}
+Write-Host "Multicore lock stress passed with $Cores CPUs."

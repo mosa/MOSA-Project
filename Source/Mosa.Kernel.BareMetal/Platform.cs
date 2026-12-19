@@ -78,6 +78,8 @@ public static class Platform
 
 	public static class Interrupt
 	{
+		public static void BroadcastFixedVector(uint vector)
+		{ }
 		public static void Setup()
 		{ }
 

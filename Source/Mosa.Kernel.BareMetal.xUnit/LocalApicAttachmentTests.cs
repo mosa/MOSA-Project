@@ -178,13 +178,15 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			Assert.Equal(0u, Apic.Load32(LocalAPIC.ICR_LOW));
 		}
 
-		[Fact]
-		public void FixedTlbShootdownVectorIsAccepted()
+		[Theory]
+		[InlineData(249)]
+		[InlineData(250)]
+		public void FixedSmpVectorIsAccepted(uint vector)
 		{
 			SetUp();
-			Assert.True(LocalAPIC.TrySendIpi(1, 250));
+			Assert.True(LocalAPIC.TrySendIpi(1, vector));
 			Assert.Equal(1u << 24, Apic.Load32(LocalAPIC.ICR_HIGH));
-			Assert.Equal(250u, Apic.Load32(LocalAPIC.ICR_LOW));
+			Assert.Equal(vector, Apic.Load32(LocalAPIC.ICR_LOW));
 		}
 
 		[Theory]

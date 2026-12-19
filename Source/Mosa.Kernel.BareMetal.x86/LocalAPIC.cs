@@ -112,6 +112,22 @@ public static class LocalAPIC
 		Debug.WriteLine("x86.LocalAPIC: attached to existing BSP configuration; firmware routing unchanged");
 	}
 
+	internal static void BroadcastFixedVector(byte vector)
+	{
+		if (!IsInitialized)
+			return;
+
+		for (var index = 0; index < ProcessorTopology.Count; index++)
+		{
+			if (!ProcessorTopology.IsEnabled(index) || ProcessorTopology.IsX2Apic(index))
+				continue;
+
+			var apicId = ProcessorTopology.GetApicId(index);
+			if (apicId != ProcessorTopology.BootstrapApicId)
+				TrySendIpi((byte)apicId, vector);
+		}
+	}
+
 	internal static bool TrySendIpi(byte destinationApicId, uint command)
 	{
 		if (!IsInitialized)
@@ -184,6 +200,7 @@ public static class LocalAPIC
 	{
 		return command == (IPI_DELIVERY_MODE_INIT | IPI_LEVEL_ASSERT | IPI_TRIGGER_LEVEL) ||
 			command == IPI_DELIVERY_MODE_INIT ||
+			command == 249 ||
 			command == 250 ||
 			command == (IPI_DELIVERY_MODE_STARTUP | (candidate.ToUInt32() >> 12));
 	}

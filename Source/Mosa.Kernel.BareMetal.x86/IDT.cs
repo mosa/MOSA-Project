@@ -2291,6 +2291,12 @@ public static class IDT
 				BareMetal.Scheduler.ClockInterrupt(stackStatePointer);
 				return;
 
+			case 249:
+				if (!GC.GCSafePoint.Park(stackStatePointer, 0x34))
+					Error(stack, "Invalid GC stop context");
+				LocalAPIC.SendEndOfInterrupt();
+				return;
+
 			case 250:
 				Native.SetCR3(Native.GetCR3());
 				LocalAPIC.SendEndOfInterrupt();

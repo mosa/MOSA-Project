@@ -13,10 +13,12 @@ public static class Program
     private static int secondObserved;
     private static int completedWorkers;
     private static int passed;
+    private static int[] perProcessorWorkers;
 
     public static void Main()
     {
         Mosa.BareMetal.TestWorld.x86.Boot.ForceInclude();
+        perProcessorWorkers = new int[256];
         var first = Scheduler.CreateThread(FirstThread);
         var second = Scheduler.CreateThread(SecondThread);
         VerifyThread(first, 0);
@@ -46,7 +48,13 @@ public static class Program
 
     private static void FiniteWorker()
     {
-        Interlocked.Increment(ref completedWorkers);
+        var processor = Platform.Scheduler.GetProcessorIndex();
+        if (processor >= 0 && processor < perProcessorWorkers.Length)
+            Interlocked.Increment(ref perProcessorWorkers[processor]);
+
+        var allocated = GCMemory.AllocateMemory(64);
+        if (!allocated.IsNull)
+            Interlocked.Increment(ref completedWorkers);
     }
 
     private static void FirstThread()
@@ -80,8 +88,18 @@ public static class Program
             Interlocked.CompareExchange(ref completedWorkers, 0, 0) == 16 &&
             Interlocked.CompareExchange(ref passed, 1, 0) == 0)
         {
-            Debug.WriteLine("Scheduler probe: sixteen workers completed");
+            Debug.WriteLine("Scheduler probe: sixteen workers completed allocations");
             Debug.WriteLine("Scheduler probe: both threads observed preemption");
+
+            var processorsWithWorkers = 0;
+            for (var processor = 0; processor < perProcessorWorkers.Length; processor++)
+            {
+                if (Interlocked.CompareExchange(ref perProcessorWorkers[processor], 0, 0) != 0)
+                    processorsWithWorkers++;
+            }
+
+            Debug.WriteLine("Scheduler probe: processors with workers: ", (ulong)processorsWithWorkers);
+            Debug.WriteLine("Scheduler probe: online processor count: ", (ulong)Platform.GetProcessorCount());
             Debug.WriteLine("##PASS##");
         }
     }

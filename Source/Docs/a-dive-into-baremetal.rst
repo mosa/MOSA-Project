@@ -412,13 +412,14 @@ context.
 
 The parked thread records its fault frame, increments the parked-thread count and yields until the collection releases the
 world. The collector then restores the poll page and releases the stop. Poll-page map/remap operations broadcast fixed-vector
-TLB invalidation after the local PTE changes.
+TLB invalidation after the local PTE changes. A separate fixed-vector APIC stop IPI asks AP interrupt contexts to enter the
+same safepoint parking mechanism, while the local processor reloads its CR3 and continues its own coordinator work.
 
 This protocol has several strict boundaries:
 
 - It has no safe allocation, lock or managed-memory operation in the fault handler.
 - The collector must account for every started processor and thread that can execute managed code.
-- The current implementation cannot use the parked count alone to prove that all mutators and the collector are accounted for.
+- The parked count is not yet a complete proof that all mutators, idle stacks and the collector coordinator are accounted for.
 - Local CR3 reloads invalidate the current CPU; APIC TLB shootdowns are only as reliable as local routing and delivery.
 - Heap allocation is locked, but heap-list growth, object walking, collection and root discovery require a complete audited
   collection protocol before being called production-safe on multiple cores.

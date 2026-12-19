@@ -77,7 +77,7 @@ foreach ($cores in @(2, 4, 8)) {
 
 Write-Host 'Checking timer preemption after eight-CPU startup'
 $result = Run-Probe 8 $schedulerImage
-if (!$result.Contains('x86.AP: online (parked): 7') -or !$result.Contains('Scheduler probe: both threads observed preemption')) {
+if (!$result.Contains('x86.AP: online (parked): 7') -or !$result.Contains('Scheduler probe: sixteen workers completed allocations') -or !$result.Contains('Scheduler probe: both threads observed preemption')) {
 	Write-Host $result
 	throw 'Timer preemption was not verified after secondary-processor startup.'
 }
@@ -313,4 +313,4 @@ foreach ($case in @('parked', 'timeout')) {
 		throw "Frame release guard did not survive $case."
 	}
 }
-Write-Host 'Test-only secondary-processor startup probe passed; APs remain parked and managed execution remains disabled.'
+Write-Host 'Test-only secondary-processor startup probe passed; managed AP entry, scheduler, allocation stress and startup guards were exercised.'

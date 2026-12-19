@@ -141,6 +141,9 @@ public static class PlatformPlug
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Setup")]
 		public static void Setup() => IDT.Setup();
 
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::BroadcastFixedVector")]
+		public static void BroadcastFixedVector(uint vector) => LocalAPIC.BroadcastFixedVector((byte)vector);
+
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::SetHandler")]
 		public static void SetHandler(InterruptHandler handler) => IDT.SetInterruptHandler(handler);
 

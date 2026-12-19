@@ -66,6 +66,7 @@ public static class GCSafePoint
 		}
 
 		Interlocked.CompareExchange(ref state, Stopping, Protecting);
+		Platform.Interrupt.BroadcastFixedVector(249);
 		return true;
 	}
 
@@ -96,8 +97,11 @@ public static class GCSafePoint
 	/// </summary>
 	public static void WaitForParked(int count)
 	{
-		if (count < Scheduler.StartedProcessorCount)
-			count = Scheduler.StartedProcessorCount;
+		var mutators = Scheduler.StartedProcessorCount - 1;
+		if (mutators < 0)
+			mutators = 0;
+		if (count < mutators)
+			count = mutators;
 
 		while (ParkedCount < count)
 		{

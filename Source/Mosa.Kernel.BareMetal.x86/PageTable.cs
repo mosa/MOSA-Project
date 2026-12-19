@@ -286,49 +286,56 @@ internal static class PageTable
 		while (Interlocked.CompareExchange(ref mappingLock, 1, 0) != 0)
 		{
 		}
-		const uint addressMask = 0xFFFFF000u;
-		var virtualPage = virtualAddress.ToUInt32() & addressMask;
-		var physicalPage = physicalAddress.ToUInt32() & addressMask;
 
-		if (trampolineMappingsProtected)
+		try
 		{
-			var isTrampolineIdentity = CheckTrampolineMapping(ProcessorTopology.TrampolinePage, virtualPage, physicalPage, present);
-			for (var index = 0; index < ProcessorTopology.Count; index++)
-				isTrampolineIdentity |= CheckTrampolineMapping(ProcessorTopology.GetTrampolineCandidate(index), virtualPage, physicalPage, present);
+			const uint addressMask = 0xFFFFF000u;
+			var virtualPage = virtualAddress.ToUInt32() & addressMask;
+			var physicalPage = physicalAddress.ToUInt32() & addressMask;
 
-			if (isTrampolineIdentity)
-				return;
-		}
-
-		if (startupMappingsProtected)
-		{
-			var isStartupIdentity = CheckStartupMapping(PageDirectory, Page.Size, virtualPage, physicalPage, present);
-			isStartupIdentity |= CheckStartupMapping(PageTables, PageTableCount * Page.Size, virtualPage, physicalPage, present);
-			for (var index = 0; index < ProcessorTopology.Count; index++)
+			if (trampolineMappingsProtected)
 			{
-				isStartupIdentity |= CheckStartupMapping(ProcessorTopology.GetStartupHandoff(index), ApStartup.HandoffSize, virtualPage, physicalPage, present);
-				isStartupIdentity |= CheckStartupMapping(ProcessorTopology.GetStartupStack(index), ApStartup.StackSize, virtualPage, physicalPage, present);
+				var isTrampolineIdentity = CheckTrampolineMapping(ProcessorTopology.TrampolinePage, virtualPage, physicalPage, present);
+				for (var index = 0; index < ProcessorTopology.Count; index++)
+					isTrampolineIdentity |= CheckTrampolineMapping(ProcessorTopology.GetTrampolineCandidate(index), virtualPage, physicalPage, present);
+
+				if (isTrampolineIdentity)
+					return;
 			}
 
-			if (isStartupIdentity)
-				return;
-		}
-
-		if (!localApicMapping.IsNull)
-		{
-			var apicPage = localApicMapping.ToUInt32();
-			if (virtualPage == apicPage && physicalPage == apicPage && present)
-				return;
-
-			if (virtualPage == apicPage || (present && physicalPage == apicPage))
+			if (startupMappingsProtected)
 			{
-				Debug.WriteLine("x86.PageTable: refusing conflicting local APIC mapping");
-				Debug.Fatal();
-			}
-		}
+				var isStartupIdentity = CheckStartupMapping(PageDirectory, Page.Size, virtualPage, physicalPage, present);
+				isStartupIdentity |= CheckStartupMapping(PageTables, PageTableCount * Page.Size, virtualPage, physicalPage, present);
+				for (var index = 0; index < ProcessorTopology.Count; index++)
+				{
+					isStartupIdentity |= CheckStartupMapping(ProcessorTopology.GetStartupHandoff(index), ApStartup.HandoffSize, virtualPage, physicalPage, present);
+					isStartupIdentity |= CheckStartupMapping(ProcessorTopology.GetStartupStack(index), ApStartup.StackSize, virtualPage, physicalPage, present);
+				}
 
-		PageTables.Store32(virtualPage >> 10, physicalPage | (present ? Constant.Present : 0x0u) | Constant.ReadWrite | Constant.UserSupervisor);
-		Interlocked.Exchange(ref mappingLock, 0);
+				if (isStartupIdentity)
+					return;
+			}
+
+			if (!localApicMapping.IsNull)
+			{
+				var apicPage = localApicMapping.ToUInt32();
+				if (virtualPage == apicPage && physicalPage == apicPage && present)
+					return;
+
+				if (virtualPage == apicPage || (present && physicalPage == apicPage))
+				{
+					Debug.WriteLine("x86.PageTable: refusing conflicting local APIC mapping");
+					Debug.Fatal();
+				}
+			}
+
+			PageTables.Store32(virtualPage >> 10, physicalPage | (present ? Constant.Present : 0x0u) | Constant.ReadWrite | Constant.UserSupervisor);
+		}
+		finally
+		{
+			Interlocked.Exchange(ref mappingLock, 0);
+		}
 	}
 
 	private static bool CheckStartupMapping(Pointer start, uint size, uint virtualPage, uint physicalPage, bool present)
