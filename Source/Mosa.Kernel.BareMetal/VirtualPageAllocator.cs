@@ -1,5 +1,6 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System.Threading;
 using Mosa.Runtime;
 
 namespace Mosa.Kernel.BareMetal;
@@ -13,6 +14,7 @@ public static class VirtualPageAllocator
 	// Page pool consist of bitmap + # of entries + # of free entries
 
 	private static ulong NextAvailablePage;
+	private static int allocatorLock;
 
 	#endregion Private Members
 
@@ -48,8 +50,16 @@ public static class VirtualPageAllocator
 		if (NextAvailablePage > maximumPage || count > maximumPage - NextAvailablePage)
 			Debug.Fatal();
 
+		Lock();
+		if (NextAvailablePage > maximumPage || count > maximumPage - NextAvailablePage)
+		{
+			Unlock();
+			Debug.Fatal();
+		}
+
 		var available = new Pointer(NextAvailablePage * Page.Size);
 		NextAvailablePage += count;
+		Unlock();
 
 		return available;
 	}
@@ -57,6 +67,18 @@ public static class VirtualPageAllocator
 	public static void Release(Pointer virtualPage, uint count)
 	{
 		// TODO - Release pages of virtual memory
+	}
+
+	private static void Lock()
+	{
+		while (Interlocked.CompareExchange(ref allocatorLock, 1, 0) != 0)
+		{
+		}
+	}
+
+	private static void Unlock()
+	{
+		Interlocked.Exchange(ref allocatorLock, 0);
 	}
 
 	public static Pointer Allocate(Pointer virtualPage)

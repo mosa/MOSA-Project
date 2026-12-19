@@ -70,6 +70,15 @@ public static class IDT
 		Interrupt = handler;
 	}
 
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	internal static void SetupProcessor()
+	{
+		if (IDTTable.IsNull)
+			Debug.Fatal();
+		Native.Lidt(IDTTable.ToUInt32());
+		Native.Sti();
+	}
+
 	#endregion Public API
 
 	#region Private Methods
@@ -2280,6 +2289,11 @@ public static class IDT
 
 			case Scheduler.IRQ.Start:
 				BareMetal.Scheduler.ClockInterrupt(stackStatePointer);
+				return;
+
+			case 250:
+				Native.SetCR3(Native.GetCR3());
+				LocalAPIC.SendEndOfInterrupt();
 				return;
 
 			case Scheduler.IRQ.SystemCall:

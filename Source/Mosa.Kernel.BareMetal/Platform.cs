@@ -27,6 +27,11 @@ public static class Platform
 	public static void StartSecondaryProcessors()
 	{ }
 
+	public static void EnableManagedSecondaryProcessors()
+	{ }
+
+	public static int GetProcessorCount() => 1;
+
 	public static bool IsPageFrameReleaseProtected(Pointer address, uint count) => false;
 
 	public static PlatformArchitecture GetPlatformArchitecture() => PlatformArchitecture.None;
@@ -64,6 +69,9 @@ public static class Platform
 		{ }
 
 		public static bool SetGCPollPagePresent(bool present) => false;
+
+		public static void BroadcastTlbShootdown()
+		{ }
 
 		public static Pointer GetPhysicalAddressFromVirtual(Pointer virtualAddress) => Pointer.Zero;
 	}

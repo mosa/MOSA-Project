@@ -56,6 +56,12 @@ public static class PlatformPlug
 	[Plug("Mosa.Kernel.BareMetal.Platform::StartSecondaryProcessors")]
 	public static void StartSecondaryProcessors() => ApStartup.Start();
 
+	[Plug("Mosa.Kernel.BareMetal.Platform::EnableManagedSecondaryProcessors")]
+	public static void EnableManagedSecondaryProcessors() => ApStartup.EnableManagedProcessors();
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetProcessorCount")]
+	public static int GetProcessorCount() => ProcessorTopology.OnlineProcessorCount;
+
 	[Plug("Mosa.Kernel.BareMetal.Platform::ReserveTrampolinePage")]
 	public static void ReserveTrampolinePage() => ProcessorTopology.ReserveTrampolineCandidates();
 
@@ -122,6 +128,9 @@ public static class PlatformPlug
 		[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::SetGCPollPagePresent")]
 		public static bool SetGCPollPagePresent(bool present) => PageTable.SetGCPollPagePresent(present);
 
+		[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::BroadcastTlbShootdown")]
+		public static void BroadcastTlbShootdown() => PageTable.BroadcastTlbShootdown();
+
 		[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::GetPhysicalAddressFromVirtual")]
 		public static Pointer GetPhysicalAddressFromVirtual(Pointer virtualAddress) => PageTable.GetPhysicalAddressFromVirtual(virtualAddress);
 	}
@@ -168,7 +177,11 @@ public static class PlatformPlug
 	public static class SchedulerPlug
 	{
 		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::GetProcessorSlotCount")]
-		public static int GetProcessorSlotCount() => ProcessorTopology.Count < 255 ? ProcessorTopology.Count + 1 : 256;
+		public static int GetProcessorSlotCount()
+		{
+			var count = ProcessorTopology.OnlineProcessorCount;
+			return count > 0 && count < 256 ? count : 256;
+		}
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::GetProcessorIndex")]
 		public static int GetProcessorIndex()

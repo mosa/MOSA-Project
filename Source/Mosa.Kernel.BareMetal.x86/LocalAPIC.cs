@@ -52,6 +52,21 @@ public static class LocalAPIC
 	}
 
 	// BSP only, with interrupts disabled; this does not validate firmware interrupt routing.
+	internal static void SetupProcessor()
+	{
+		if (!PageTable.TryGetVerifiedLocalApicMapping(out var mapping) || !CheckAPIC() || !MSR.HasMSR())
+		{
+			IsInitialized = false;
+			Pointer = Pointer.Zero;
+			return;
+		}
+
+		lint0Routing = mapping.Load32(LVT_LINT0) & ~LvtDynamicBits;
+		lint1Routing = mapping.Load32(LVT_LINT1) & ~LvtDynamicBits;
+		Pointer = mapping;
+		IsInitialized = true;
+	}
+
 	internal static void Setup(Pointer ptr)
 	{
 		IsInitialized = false;
@@ -169,6 +184,7 @@ public static class LocalAPIC
 	{
 		return command == (IPI_DELIVERY_MODE_INIT | IPI_LEVEL_ASSERT | IPI_TRIGGER_LEVEL) ||
 			command == IPI_DELIVERY_MODE_INIT ||
+			command == 250 ||
 			command == (IPI_DELIVERY_MODE_STARTUP | (candidate.ToUInt32() >> 12));
 	}
 
@@ -218,7 +234,7 @@ public static class LocalAPIC
 		Pointer.Store32(reg, value);
 	}
 
-	private static void SendEndOfInterrupt()
+	internal static void SendEndOfInterrupt()
 	{
 		if (!IsInitialized)
 		{

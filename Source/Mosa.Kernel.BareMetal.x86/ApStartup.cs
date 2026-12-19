@@ -18,6 +18,8 @@ internal static class ApStartup
 	private const uint StatusIdentity = 2;
 	private const uint StatusPaging = 3;
 	private const uint StatusOnline = 4;
+	private const uint StatusManaged = 5;
+	private const uint ManagedEntryOffset = 40;
 
 	private static int onlineCount;
 	private static int attemptedCount;
@@ -102,6 +104,40 @@ internal static class ApStartup
 
 		Debug.WriteLine("x86.AP: attempted: ", (ulong)attemptedCount);
 		Debug.WriteLine("x86.AP: online (parked): ", (ulong)onlineCount);
+		ProcessorTopology.SetOnlineProcessorCount(onlineCount + 1);
+	}
+
+	public static void EnableManagedProcessors()
+	{
+		var entry = Intrinsic.GetDelegateMethodAddress(new System.Threading.ThreadStart(EnterManagedMode));
+		if (entry.IsNull)
+			Debug.Fatal();
+
+		for (var index = 0; index < ProcessorTopology.Count; index++)
+		{
+			var handoff = ProcessorTopology.GetStartupHandoff(index);
+			if (!handoff.IsNull && ReadStatus(handoff) == StatusOnline)
+				handoff.Store32(ManagedEntryOffset, entry.ToInt32());
+		}
+	}
+
+	private static void EnterManagedMode()
+	{
+		Debug.WriteLine("x86.AP: entering managed mode");
+		LocalAPIC.SetupProcessor();
+		if (PageTable.TryGetVerifiedLocalApicMapping(out var apicMapping))
+		{
+			var apicId = apicMapping.Load32(0x20) >> 24;
+			for (var index = 0; index < ProcessorTopology.Count; index++)
+			{
+				var handoff = ProcessorTopology.GetStartupHandoff(index);
+				if (!handoff.IsNull && ProcessorTopology.GetApicId(index) == apicId)
+					handoff.Store32(24, StatusManaged);
+			}
+		}
+
+		IDT.SetupProcessor();
+		Scheduler.Start();
 	}
 
 	private static bool CheckParkedProcessors(int exclusiveIndex)

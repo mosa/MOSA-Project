@@ -18,5 +18,5 @@ public class EnvironmentPlug
 	public static void Exit(int exitCode) => Debug.Fatal();
 
 	[Plug("System.Environment::GetProcessorCount")]
-	public static int GetProcessorCount() => 1;
+	public static int GetProcessorCount() => Platform.GetProcessorCount();
 }

@@ -51,13 +51,8 @@ protected_entry:
 	test edx, edx
 	jz ap_failed
 	mov ecx, [esi + 20]
-	test ecx, 3
-	jnz ap_failed
 	cmp ecx, edx
 	jbe ap_failed
-	sub ecx, edx
-	cmp ecx, 64
-	jb ap_failed
 	mov esp, [esi + 20]
 
 	; All vectors quarantine this processor; the IDT lives in its private trampoline page.
@@ -141,7 +136,14 @@ protected_entry:
 
 ap_park:
 	cli
-	hlt
+	mov eax, [esi + 40]
+	test eax, eax
+	jz ap_halt
+	mov esp, [esi + 20]
+	call eax
+	jmp ap_failed
+ap_halt:
+	pause
 	jmp ap_park
 
 ap_failed:

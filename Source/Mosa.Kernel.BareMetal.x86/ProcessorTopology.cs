@@ -16,6 +16,13 @@ internal static class ProcessorTopology
 
 	public static int Count { get; private set; }
 
+	public static int OnlineProcessorCount { get; private set; } = 1;
+
+	internal static void SetOnlineProcessorCount(int count)
+	{
+		OnlineProcessorCount = count > 0 ? count : 1;
+	}
+
 	public static ulong LocalApicAddress { get; private set; }
 
 	public static Pointer TrampolinePage { get; private set; }
@@ -41,6 +48,7 @@ internal static class ProcessorTopology
 	public static void Initialize(MADTProcessorInventory inventory)
 	{
 		Count = inventory.Processors.Length;
+		OnlineProcessorCount = 1;
 		LocalApicAddress = inventory.LocalApicAddress;
 		entries = Count == 0 ? Pointer.Zero : InitialGCMemory.AllocateMemory((uint)Count * EntrySize);
 
