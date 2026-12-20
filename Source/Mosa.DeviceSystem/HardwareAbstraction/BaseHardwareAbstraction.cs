@@ -22,6 +22,10 @@ public abstract class BaseHardwareAbstraction
 
 	public abstract void EnableInterrupts();
 
+	public abstract uint SaveAndDisableInterrupts();
+
+	public abstract void RestoreInterrupts(uint state);
+
 	public abstract void Sleep(uint milliseconds);
 
 	public abstract void ProcessInterrupt(byte irq);

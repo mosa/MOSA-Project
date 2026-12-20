@@ -1,6 +1,10 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Threading;
+using Mosa.DeviceDriver.ISA;
+using Mosa.DeviceSystem.Framework;
+using Mosa.DeviceSystem.HardwareAbstraction;
+using Mosa.DeviceSystem.Services;
 using Mosa.Kernel.BareMetal;
 using Mosa.Kernel.BareMetal.IPC;
 using Mosa.Runtime;
@@ -47,6 +51,18 @@ public static class Program
     private static int interruptQueueReady;
     private static int interruptQueuePublished;
     private static int interruptQueueVerified;
+    private static readonly KeyboardScanCodeQueue KeyboardQueue = new();
+    private static int keyboardQueueVerified;
+    private static DeviceService deviceService;
+    private static Device interruptTestDevice;
+    private static Device interruptDynamicDevice;
+    private static Device interruptTimerDevice;
+    private static int deviceTimerCalls;
+    private static int deviceDispatchCalls;
+    private static int deviceDispatchBadState;
+    private static int deviceDispatchStarted;
+    private static int deviceDispatchFinished;
+    private static int deviceDispatchVerified;
     private static Pointer[] manualBlocks;
     private static int manualBlocksAllocated;
     private static int manualBlocksVerified;
@@ -123,6 +139,14 @@ public static class Program
     {
         Mosa.BareMetal.TestWorld.x86.Boot.ForceInclude();
         VerifyHeapGrowth();
+        deviceService = Mosa.Kernel.BareMetal.Kernel.ServiceManager.GetFirstService<DeviceService>();
+        if (deviceService == null)
+            Debug.Fatal();
+        interruptTestDevice = new Device { DeviceDriver = new StressInterruptDriver(), Resources = new HardwareResources(new(), new(), 31) };
+        interruptDynamicDevice = new Device { DeviceDriver = new StressInterruptDriver(), Resources = new HardwareResources(new(), new(), 31) };
+        interruptTimerDevice = new Device { DeviceDriver = new StressTimerDriver(), Resources = new HardwareResources(new(), new(), 0) };
+        deviceService.AddInterruptHandler(interruptTestDevice);
+        deviceService.AddInterruptHandler(interruptTimerDevice);
         processorCount = Platform.Scheduler.GetProcessorSlotCount();
         if (processorCount < 2 || processorCount > MaximumProcessors)
         {
@@ -362,6 +386,8 @@ public static class Program
         VerifyServiceCalls(processor);
         VerifyServiceClosure(processor);
         VerifyInterruptQueue(processor);
+        VerifyKeyboardQueue(processor);
+        VerifyDeviceDispatch(processor);
 
         if (processor == 0)
         {
@@ -428,7 +454,9 @@ public static class Program
             Interlocked.CompareExchange(ref serviceClientsCompleted, 0, 0) != processorCount ||
             Interlocked.CompareExchange(ref serviceClosuresVerified, 0, 0) != processorCount ||
             Interlocked.CompareExchange(ref closedClientsCompleted, 0, 0) != processorCount * 2 ||
-            Interlocked.CompareExchange(ref interruptQueueVerified, 0, 0) != 1 || processorMask != expectedMask ||
+            Interlocked.CompareExchange(ref interruptQueueVerified, 0, 0) != 1 ||
+            Interlocked.CompareExchange(ref keyboardQueueVerified, 0, 0) != 1 ||
+            Interlocked.CompareExchange(ref deviceDispatchVerified, 0, 0) != 1 || processorMask != expectedMask ||
             count != expectedCount || sum != expectedSum || overlaps != 0)
         {
             Debug.WriteLine("##FAIL## multicore lock stress");
@@ -450,6 +478,8 @@ public static class Program
         Debug.WriteLine("Multicore lock stress: registered IPC services verified");
         Debug.WriteLine("Multicore lock stress: IPC service closure verified");
         Debug.WriteLine("Multicore lock stress: concurrent interrupt queue verified");
+        Debug.WriteLine("Multicore lock stress: keyboard queue verified");
+        Debug.WriteLine("Multicore lock stress: device dispatch verified");
         Debug.WriteLine("Multicore lock stress: extended register state verified");
         Debug.WriteLine("Multicore lock stress: same-core recursive monitors verified");
         Debug.WriteLine("Multicore lock stress: monitor ownership accounting verified");
@@ -457,6 +487,94 @@ public static class Program
         Debug.WriteLine("Multicore lock stress: coordinated handoff completed");
         Debug.WriteLine("Multicore lock stress: all processor slots verified");
         Debug.WriteLine("##PASS##");
+    }
+
+    private sealed class StressInterruptDriver : BaseDeviceDriver
+    {
+        public override void Initialize() { }
+        public override bool OnInterrupt()
+        {
+            var state = Platform.Interrupt.SaveAndDisable();
+            if ((state & 0x200) != 0)
+                Interlocked.Increment(ref deviceDispatchBadState);
+            Platform.Interrupt.Restore(state);
+            Interlocked.Increment(ref deviceDispatchCalls);
+            return true;
+        }
+    }
+
+    private sealed class StressTimerDriver : BaseDeviceDriver
+    {
+        public override void Initialize() { }
+        public override bool OnInterrupt()
+        {
+            var state = Platform.Interrupt.SaveAndDisable();
+            if ((state & 0x200) != 0)
+                Interlocked.Increment(ref deviceDispatchBadState);
+            Platform.Interrupt.Restore(state);
+            Interlocked.Increment(ref deviceTimerCalls);
+            return true;
+        }
+    }
+
+    private static void VerifyDeviceDispatch(int processor)
+    {
+        if (processor == 0)
+        {
+            Interlocked.Exchange(ref deviceDispatchStarted, 1);
+            for (var index = 0; index < 10000; index++)
+                deviceService.ProcessInterrupt(31);
+            while (Interlocked.CompareExchange(ref deviceDispatchFinished, 0, 0) == 0)
+                Platform.Scheduler.Yield();
+            deviceService.ReleaseInterruptHandler(interruptTestDevice);
+            deviceService.ReleaseInterruptHandler(interruptTimerDevice);
+            var calls = Interlocked.CompareExchange(ref deviceDispatchCalls, 0, 0);
+            deviceService.ProcessInterrupt(31);
+            if (calls < 10000 || Interlocked.CompareExchange(ref deviceDispatchCalls, 0, 0) != calls ||
+                Interlocked.CompareExchange(ref deviceTimerCalls, 0, 0) == 0 ||
+                Interlocked.CompareExchange(ref deviceDispatchBadState, 0, 0) != 0)
+                Debug.Fatal();
+            Interlocked.Exchange(ref deviceDispatchVerified, 1);
+        }
+        else if (processor == 1)
+        {
+            while (Interlocked.CompareExchange(ref deviceDispatchStarted, 0, 0) == 0)
+                Platform.Scheduler.Yield();
+            for (var index = 0; index < 128; index++)
+            {
+                deviceService.AddInterruptHandler(interruptDynamicDevice);
+                deviceService.ReleaseInterruptHandler(interruptDynamicDevice);
+            }
+            Interlocked.Exchange(ref deviceDispatchFinished, 1);
+        }
+    }
+
+    private static void VerifyKeyboardQueue(int processor)
+    {
+        const int samples = 20000;
+        if (processor == 0)
+        {
+            for (var index = 0; index < samples; index++)
+                while (!KeyboardQueue.TryEnqueue((byte)(index % 251)))
+                    Native.Pause();
+        }
+        else if (processor == 1)
+        {
+            for (var index = 0; index < samples; index++)
+            {
+                byte value;
+                while (!KeyboardQueue.TryDequeue(out value))
+                    Native.Pause();
+                if (value != (byte)(index % 251))
+                {
+                    Debug.WriteLine("##FAIL## keyboard queue order");
+                    Debug.Fatal();
+                }
+            }
+            if (KeyboardQueue.TryDequeue(out _))
+                Debug.Fatal();
+            Interlocked.Exchange(ref keyboardQueueVerified, 1);
+        }
     }
 
     private static void VerifyInterruptQueue(int processor)

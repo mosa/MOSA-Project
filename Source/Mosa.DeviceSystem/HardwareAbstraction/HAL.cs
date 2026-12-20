@@ -32,6 +32,10 @@ public static class HAL
 
 	public static void EnableAllInterrupts() => hardwareAbstraction.EnableInterrupts();
 
+	public static uint SaveAndDisableInterrupts() => hardwareAbstraction.SaveAndDisableInterrupts();
+
+	public static void RestoreInterrupts(uint state) => hardwareAbstraction.RestoreInterrupts(state);
+
 	public static void Sleep(uint milliseconds) => hardwareAbstraction.Sleep(milliseconds);
 
 	public static ConstrainedPointer AllocateMemory(uint size, uint alignment) => hardwareAbstraction.AllocateVirtualMemory(size, alignment);

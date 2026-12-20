@@ -1,0 +1,90 @@
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
+
+using Mosa.DeviceSystem.Framework;
+using Mosa.DeviceSystem.HardwareAbstraction;
+using Mosa.DeviceSystem.Services;
+using Xunit;
+
+namespace Mosa.Kernel.BareMetal.xUnit;
+
+public class InterruptDispatchTests
+{
+	private sealed class CallbackDriver(Action callback) : BaseDeviceDriver
+	{
+		public override void Initialize() { }
+		public override bool OnInterrupt()
+		{
+			callback();
+			return true;
+		}
+	}
+
+	[Theory]
+	[InlineData(0u)]
+	[InlineData(512u)]
+	public void DispatchRestoresInterruptStateAndPreservesRegistrationOrder(uint state)
+	{
+		var dispatch = new InterruptDispatch(16);
+		var calls = new List<int>();
+		var first = new Device { DeviceDriver = new CallbackDriver(() => { Assert.Equal(0u, HAL.InterruptState); calls.Add(1); }) };
+		var second = new Device { DeviceDriver = new CallbackDriver(() => calls.Add(2)) };
+		HAL.InterruptState = state;
+		dispatch.Add(1, first);
+		Assert.Equal(state, HAL.InterruptState);
+		dispatch.Add(1, second);
+		dispatch.Process(1);
+		dispatch.Process(1);
+		Assert.Equal(state, HAL.InterruptState);
+		Assert.Equal(new[] { 1, 2, 1, 2 }, calls);
+		dispatch.Remove(1, first);
+		Assert.Equal(state, HAL.InterruptState);
+		dispatch.Process(1);
+		Assert.Equal(new[] { 1, 2, 1, 2, 2 }, calls);
+	}
+
+	[Fact]
+	public void CallbackFailureRestoresStateAndReleasesLock()
+	{
+		var dispatch = new InterruptDispatch(16);
+		var device = new Device { DeviceDriver = new CallbackDriver(() => throw new InvalidOperationException()) };
+		HAL.InterruptState = 512;
+		dispatch.Add(1, device);
+		Assert.Throws<InvalidOperationException>(() => dispatch.Process(1));
+		Assert.Equal(512u, HAL.InterruptState);
+		dispatch.Remove(1, device);
+		dispatch.Process(1);
+		Assert.Equal(512u, HAL.InterruptState);
+	}
+
+	[Fact]
+	public void RemoveWaitsForInFlightCallbackAndPreventsFutureCallbacks()
+	{
+		var dispatch = new InterruptDispatch(16);
+		using var entered = new ManualResetEventSlim();
+		using var release = new ManualResetEventSlim();
+		using var attempted = new ManualResetEventSlim();
+		var calls = 0;
+		var device = new Device { DeviceDriver = new CallbackDriver(() =>
+		{
+			Interlocked.Increment(ref calls);
+			entered.Set();
+			Assert.True(release.Wait(TimeSpan.FromSeconds(10)));
+		}) };
+		dispatch.Add(1, device);
+		var processing = Task.Run(() => dispatch.Process(1));
+		Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
+		var removal = Task.Run(() => { attempted.Set(); dispatch.Remove(1, device); });
+		try
+		{
+			Assert.True(attempted.Wait(TimeSpan.FromSeconds(5)));
+			Assert.False(removal.Wait(TimeSpan.FromMilliseconds(100)));
+		}
+		finally
+		{
+			release.Set();
+		}
+		Assert.True(Task.WaitAll(new[] { processing, removal }, TimeSpan.FromSeconds(10)));
+		dispatch.Process(1);
+		Assert.Equal(1, calls);
+	}
+}

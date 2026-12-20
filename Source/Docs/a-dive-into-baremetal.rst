@@ -387,8 +387,14 @@ acknowledgment work.
 The interrupt queue is a bounded linked-slot queue for interrupt vectors. Its operations serialize across processors and
 coalesce an already-queued vector without allocating memory. In the current x86 path the registered handler runs directly
 in interrupt context before the vector is enqueued; there is no production queue consumer that defers device dispatch.
-``DeviceService.ProcessInterrupt`` holds its service lock while invoking drivers, so synchronizing the queue does not make
-interrupt dispatch or individual drivers generally SMP-safe.
+Device dispatch uses a dedicated lock, separate from the general device registry; x86 saves and disables local interrupts
+before acquiring it and restores their prior state afterward. Callbacks run synchronously under that lock, so removing a
+handler on another processor waits for in-flight dispatch. Callbacks must not block or wait for work on another processor,
+and must not change handler registrations during dispatch. Other architectures currently lack the interrupt-state support
+needed to make this lock IRQ-safe. The PS/2 keyboard still reads the hardware synchronously in the IRQ handler. Its bounded
+scan-code queue has one producer (serialized by device dispatch) and multiple serialized readers; the interrupt producer
+does not acquire the reader lock. Full queues drop the new scan code, increment ``DroppedScanCodeCount`` (modulo 2^32)
+and emit a debug message. Mouse coordination and general device-driver SMP safety remain unresolved.
 
 Scheduling and thread state
 ===========================

@@ -63,6 +63,8 @@ if ($exitCode -ne 0 -or !$result.Contains('Test Result: PASSED') -or
 	!$result.Contains('Multicore lock stress: registered IPC services verified') -or
 	!$result.Contains('Multicore lock stress: IPC service closure verified') -or
 	!$result.Contains('Multicore lock stress: concurrent interrupt queue verified') -or
+	!$result.Contains('Multicore lock stress: keyboard queue verified') -or
+	!$result.Contains('Multicore lock stress: device dispatch verified') -or
 	!$result.Contains('Multicore lock stress: extended register state verified') -or
 	!$result.Contains('Multicore lock stress: same-core recursive monitors verified') -or
 	!$result.Contains('Multicore lock stress: monitor ownership accounting verified') -or

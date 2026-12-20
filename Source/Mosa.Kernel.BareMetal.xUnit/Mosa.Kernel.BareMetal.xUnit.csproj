@@ -52,6 +52,9 @@
 		<Compile Include="..\Mosa.Kernel.BareMetal.Benchmark\BenchmarkRunner.cs" Link="Benchmarks\BenchmarkRunner.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.Benchmark\BenchmarkBoot.cs" Link="Benchmarks\BenchmarkBoot.cs" />
 		<Compile Include="..\Mosa.DeviceDriver\ACPI\ACPISDTHeader.cs" Link="Benchmarks\ACPISDTHeader.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\ISA\KeyboardScanCodeQueue.cs" Link="KeyboardScanCodeQueue.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\ISA\StandardKeyboard.cs" Link="StandardKeyboard.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Services\InterruptDispatch.cs" Link="InterruptDispatch.cs" />
 	</ItemGroup>
 
 </Project>

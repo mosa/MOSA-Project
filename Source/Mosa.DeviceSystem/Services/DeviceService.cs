@@ -21,21 +21,13 @@ public sealed class DeviceService : BaseService
 
 	private readonly List<Device> devices;
 
-	/// <summary>
-	/// The interrupt handlers
-	/// </summary>
-	private readonly List<Device>[] IRQDispatch;
-
+	private readonly InterruptDispatch irqDispatch = new(MaxInterrupts);
 	private readonly object sync = new object();
 
 	public DeviceService()
 	{
 		registry = new List<DeviceDriverRegistryEntry>();
 		devices = new List<Device>();
-		IRQDispatch = new List<Device>[MaxInterrupts];
-
-		for (var i = 0; i < MaxInterrupts; i++)
-			IRQDispatch[i] = new List<Device>();
 	}
 
 	#region Device Driver Registry
@@ -279,17 +271,7 @@ public sealed class DeviceService : BaseService
 
 	#region Interrupts
 
-	public void ProcessInterrupt(byte irq)
-	{
-		lock (sync)
-		{
-			foreach (var device in IRQDispatch[irq])
-			{
-				var deviceDriver = device.DeviceDriver;
-				deviceDriver.OnInterrupt();
-			}
-		}
-	}
+	public void ProcessInterrupt(byte irq) => irqDispatch.Process(irq);
 
 	public void AddInterruptHandler(Device device)
 	{
@@ -301,8 +283,7 @@ public sealed class DeviceService : BaseService
 			if (irq >= MaxInterrupts)
 				return;
 
-			lock (sync)
-				IRQDispatch[irq].Add(device);
+			irqDispatch.Add(irq, device);
 		}
 
 		HAL.DebugWriteLine("DeviceService::AddInterruptHandler() [Exit]");
@@ -317,8 +298,7 @@ public sealed class DeviceService : BaseService
 		if (irq >= MaxInterrupts)
 			return;
 
-		lock (sync)
-			IRQDispatch[irq].Remove(device);
+		irqDispatch.Remove(irq, device);
 	}
 
 	#endregion Interrupts
