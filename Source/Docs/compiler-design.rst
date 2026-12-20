@@ -40,11 +40,20 @@ Transformation Stages
 Optimization Stages
 	Transforms instructions with the intention to make the code execute faster.
 
+Move coalescing may propagate a virtual-register copy only when both source and destination have a
+single definition. Otherwise a later source assignment can change the saved value, for example in
+post-increment array indexing when SSA is disabled.
+
 Register Allocation Stage
 	Allocates the virtual registers in the instruction stream to platform-specific physical registers.
 
 Platform-Specific Transformation Stages
 	Transforms the instructions in the stream into specific platform opcodes.
+
+x64 instruction encodings are generated from ``Data/X64-Instructions.json``. For immediate arithmetic
+with an opcode extension in ModR/M.reg, REX.R must be zero; REX.B extends the destination in ModR/M.r/m
+to select R8-R15. This applies to both 32-bit and 64-bit operations. Change the encoding data rather than
+the generated instruction files, then run the source generator with ``--architecture x64`` from ``Source``.
 
 Compiler-generated native entry stubs, such as Multiboot and Limine startup, set ``HasPlatformInstructions`` on their
 method compiler. They use the normal method pipeline, but stages that require IR or would alter preallocated startup
