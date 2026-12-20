@@ -11,6 +11,7 @@ namespace Mosa.Runtime.x86;
 /// This does not prevent exceptions, non-maskable interrupts, explicit scheduling, or execution on other processors.
 /// The caller must not migrate or yield between saving and restoring the state.
 /// </remarks>
+#pragma warning disable CA1060 // Compiler intrinsics, not operating-system P/Invoke.
 [NoSafePoint]
 [NoManagedAllocation]
 public static class InterruptState

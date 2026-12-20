@@ -56,11 +56,15 @@ public class VirtIOQueue
 		DescriptorWrite16(1, VirtIOQueueDescriptor.Flags, VirtIOQueueDescriptorFlags.Write);
 
 		var usedIndex = UsedRingRead16(VirtIOQueueUsedRing.Index);
-		var availableIndex = AvailableRingRead16(VirtIOQueueAvailableRing.Index);
-		AvailableRingWrite16(VirtIOQueueAvailableRing.Rings + (uint)(availableIndex % Size) * 2, 0);
-		AvailableRingWrite16(VirtIOQueueAvailableRing.Index, (ushort)(availableIndex + 1));
-
+		SetHead(0);
 		return usedIndex;
+	}
+
+	public void SetHead(ushort head)
+	{
+		var availableIndex = AvailableRingRead16(VirtIOQueueAvailableRing.Index);
+		AvailableRingWrite16(VirtIOQueueAvailableRing.Rings + (uint)(availableIndex % Size) * 2, head);
+		AvailableRingWrite16(VirtIOQueueAvailableRing.Index, (ushort)(availableIndex + 1));
 	}
 
 	public void WaitForCompletion(ushort previousUsedIndex)
@@ -97,6 +101,11 @@ public class VirtIOQueue
 	public ushort UsedRingRead16(uint offset)
 	{
 		return Buffer.Load16(UsedOffset + offset);
+	}
+
+	public uint UsedRingRead32(uint offset)
+	{
+		return Buffer.Load32(UsedOffset + offset);
 	}
 
 	private static uint Align(uint value, uint alignment) => (value + alignment - 1) & ~(alignment - 1);

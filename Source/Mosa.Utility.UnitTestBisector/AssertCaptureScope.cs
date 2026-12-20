@@ -26,6 +26,7 @@ internal sealed class AssertCaptureScope : IDisposable
 	public void Dispose()
 	{
 		Trace.Listeners.Remove(listener);
+		listener.Dispose();
 
 		foreach (var (listener, assertUiEnabled) in defaultListeners)
 		{

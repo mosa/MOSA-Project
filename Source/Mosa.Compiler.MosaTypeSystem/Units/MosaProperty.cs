@@ -14,6 +14,7 @@ public class MosaProperty : MosaUnit, IEquatable<MosaProperty>
 
 	public string? GetterMethodName { get; private set; }
 
+#pragma warning disable CA1065 // Missing accessor metadata is a compiler error.
 	public MosaMethod? GetterMethod
 	{
 		get
@@ -38,6 +39,7 @@ public class MosaProperty : MosaUnit, IEquatable<MosaProperty>
 		}
 	}
 
+	#pragma warning restore CA1065
 	internal MosaProperty()
 	{
 	}

@@ -128,6 +128,12 @@ public static class CommandLineArguments
 			new Argument { Name = "-gdb", Setting = Name.Emulator_GDB, Value = "true"},
 			new Argument { Name = "-vmware-svga", Setting = Name.Emulator_Graphics, Value = "vmware"},
 			new Argument { Name = "-virtio-vga", Setting = Name.Emulator_Graphics, Value = "virtio"},
+			new Argument { Name = "-network", Setting = Name.Emulator_Network},
+			new Argument { Name = "-e1000", Setting = Name.Emulator_Network, Value = "e1000"},
+			new Argument { Name = "-e1000-82545em", Setting = Name.Emulator_Network, Value = "e1000-82545em"},
+			new Argument { Name = "-e1000e", Setting = Name.Emulator_Network, Value = "e1000e"},
+			new Argument { Name = "-virtio-net", Setting = Name.Emulator_Network, Value = "virtio-net"},
+			new Argument { Name = "-vmxnet3", Setting = Name.Emulator_Network, Value = "vmxnet3"},
 			new Argument { Name = "-acceleration", Setting = Name.Emulator_Acceleration, Value = "true"},
 
 			// Launcher - Image:

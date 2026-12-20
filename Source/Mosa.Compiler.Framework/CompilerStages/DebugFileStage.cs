@@ -6,6 +6,7 @@ namespace Mosa.Compiler.Framework.CompilerStages;
 /// An compilation stage, which generates a map file of the built binary file.
 /// </summary>
 /// <seealso cref="Mosa.Compiler.Framework.BaseCompilerStage" />
+#pragma warning disable CA1001 // The writer is disposed by the using statement in Finalization.
 public sealed class DebugFileStage : BaseCompilerStage
 {
 	#region Data Members

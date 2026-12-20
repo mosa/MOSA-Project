@@ -19,6 +19,8 @@ public static class UnitTestEngine
 
 	private static bool Enabled;
 	private static bool ReadySent;
+	private static bool StartupAcknowledged;
+	private static uint ReadyPolls;
 	private static uint UsedBuffer;
 
 	private static ushort ComPort;
@@ -46,8 +48,10 @@ public static class UnitTestEngine
 		Stack = PageFrameAllocator.Allocate(1);
 		Queue = PageFrameAllocator.Allocate(512);
 
-		Enabled = true;
 		ReadySent = false;
+		StartupAcknowledged = false;
+		ReadyPolls = 0;
+		UsedBuffer = 0;
 
 		Ready = false;
 		ResultReported = true;
@@ -61,6 +65,7 @@ public static class UnitTestEngine
 		QueueCurrent = Queue;
 
 		QueueNext.Store32(0);
+		Enabled = true;
 	}
 
 	private static void SendByte(byte b) => Serial.Write(ComPort, b);
@@ -96,10 +101,11 @@ public static class UnitTestEngine
 		if (!Enabled)
 			return;
 
-		if (!ReadySent)
+		if (!StartupAcknowledged && (!ReadySent || ++ReadyPolls >= 100))
 		{
-			SendResponse(0, 0ul);
+			SendResponse(0, 0x323354494E554F4Dul);
 			ReadySent = true;
+			ReadyPolls = 0;
 		}
 
 		ProcessQueue();
@@ -146,6 +152,12 @@ public static class UnitTestEngine
 	{
 		var id = Buffer.Load32(0);
 		var length = Buffer.Load8(4);
+
+		if (id == 0 && length == 0)
+		{
+			StartupAcknowledged = true;
+			return;
+		}
 
 		var start = Buffer + HeaderSize;
 		var end = start + length;

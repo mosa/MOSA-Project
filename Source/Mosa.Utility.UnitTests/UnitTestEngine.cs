@@ -69,7 +69,6 @@ public class UnitTestEngine : IDisposable
 		public int ConnectionErrors;
 		public int Completed;
 		public int Total;
-		public int LastProgressSecond = -1;
 	}
 
 	private readonly RunState State = new();
@@ -83,10 +82,9 @@ public class UnitTestEngine : IDisposable
 	private volatile bool Ready;
 	private bool SendFailed;
 	private int SendOneCount;
-	private int WorkerCompleted;
-	private int DisposeReported;
 	private Thread ProcessThread;
 	private TcpListener WorkerListener;
+	private QemuBootMonitor BootMonitor;
 	private readonly Stopwatch Stopwatch = new();
 	private WatchDog WatchDog;
 
@@ -222,7 +220,6 @@ public class UnitTestEngine : IDisposable
 
 		if (WorkerCount > 1)
 		{
-			RunOutputStatus($"Using {WorkerCount} QEMU workers.");
 			OutputStatus = message => RunOutputStatus($"[Worker {WorkerNumber}] {message}");
 		}
 
@@ -407,7 +404,6 @@ public class UnitTestEngine : IDisposable
 		{
 			State.Completed = 0;
 			State.Total = 0;
-			State.LastProgressSecond = -1;
 
 			foreach (var unitTest in unitTests)
 			{
@@ -510,6 +506,8 @@ public class UnitTestEngine : IDisposable
 	public bool LaunchVirtualMachine()
 	{
 		Process = null;
+		if (MosaSettings.Platform == "x86")
+			BootMonitor = new QemuBootMonitor();
 
 		if (WorkerCount > 1)
 		{
@@ -531,6 +529,7 @@ public class UnitTestEngine : IDisposable
 				{
 					if (WorkerCount > 1)
 						startInfo.Arguments += " -snapshot";
+					BootMonitor?.Configure(startInfo);
 					QemuSupervisor.Configure(startInfo);
 				}
 			};
@@ -559,7 +558,8 @@ public class UnitTestEngine : IDisposable
 	{
 		if (DebugServerEngine == null)
 		{
-			DebugServerEngine = new DebugServerEngine(MosaSettings.Platform == "x64" || MosaSettings.Platform == "ARM32");
+			DebugServerEngine = new DebugServerEngine(MosaSettings.Platform == "x64" || MosaSettings.Platform == "ARM32",
+				synchronizeX86Startup: MosaSettings.Platform == "x86");
 			DebugServerEngine.SetDispatch(MessageCallBack);
 		}
 
@@ -659,6 +659,8 @@ public class UnitTestEngine : IDisposable
 	{
 		WorkerListener?.Stop();
 		WorkerListener = null;
+		BootMonitor?.Dispose();
+		BootMonitor = null;
 		if (Process == null)
 			return;
 
@@ -682,10 +684,16 @@ public class UnitTestEngine : IDisposable
 		Process = null;
 	}
 
+	internal static int ResolveReadyTimeout(string platform, int connectionTimeout) => platform switch
+	{
+		"x86" => Math.Max(connectionTimeout, 60000),
+		"x64" => Math.Max(connectionTimeout, 120000),
+		_ => connectionTimeout
+	};
+
 	private bool WaitForReady()
 	{
-		var timeout = MosaSettings.Platform == "x64" ? Math.Max(MosaSettings.ConnectionTimeOut, 120000) : MosaSettings.ConnectionTimeOut;
-		var watchdog = new WatchDog(timeout);
+		var watchdog = new WatchDog(ResolveReadyTimeout(MosaSettings.Platform, MosaSettings.ConnectionTimeOut));
 
 		while (!Aborted && !Stopping && !watchdog.IsTimedOut)
 		{
@@ -748,29 +756,28 @@ public class UnitTestEngine : IDisposable
 			return false;
 		}
 
-		if (ConnectToDebugEngine())
-		{
-			OutputStatus("Connected!");
-		}
-		else
+		if (!ConnectToDebugEngine())
 		{
 			if (!Stopping)
 				OutputStatus("ERROR: Unable to connect");
 			return false;
 		}
 
-		if (WaitForReady())
-		{
-			OutputStatus("Ready!");
-			WatchDog.Restart();
-		}
-		else
+		if (!WaitForReady())
 		{
 			if (!Stopping)
+			{
 				OutputStatus("ERROR: No ready signal received");
+				OutputStatus($"ERROR: {DebugServerEngine.ReceiveDiagnostics}");
+				if (Process != null && Process.HasExited)
+					OutputStatus($"ERROR: Virtual machine exited while waiting for ready (exit code {Process.ExitCode}).");
+				else
+					BootMonitor?.Report(OutputStatus);
+			}
 			return false;
 		}
 
+		WatchDog.Restart();
 		return true;
 	}
 
@@ -837,7 +844,6 @@ public class UnitTestEngine : IDisposable
 					OutputStatus($"ERROR: {UnitTestSerializer.FormatUnitTestResult(test)}");
 					Errors++;
 					State.Completed++;
-					WorkerCompleted++;
 					Active.Clear();
 					if (MosaSettings.UnitTestFailFast)
 						CancelOutstanding();
@@ -914,23 +920,6 @@ public class UnitTestEngine : IDisposable
 			Active.Remove(id);
 
 			State.Completed++;
-			WorkerCompleted++;
-
-			if ((MosaSettings.Diagnostic || MosaSettings.Platform == "ARM32") && State.Stopwatch.Elapsed.TotalSeconds >= 1)
-			{
-				var elapsedSeconds = (int)State.Stopwatch.Elapsed.TotalSeconds;
-				var interval = MosaSettings.Diagnostic ? 1 : 10;
-
-				if (elapsedSeconds >= interval && (State.LastProgressSecond < 0 || elapsedSeconds - State.LastProgressSecond >= interval))
-				{
-					State.LastProgressSecond = elapsedSeconds;
-
-					var percentage = State.Total > 0 ? (State.Completed * 100.0) / State.Total : 0;
-					var rate = State.Completed / State.Stopwatch.Elapsed.TotalSeconds;
-
-					OutputStatus($"[Unit Tests] Count: {State.Completed} ({percentage:F1}%) | Elapsed: {elapsedSeconds} secs ({rate:F1}/s)");
-				}
-			}
 
 			UnitTestSerializer.ParseResultData(unittest, data);
 
@@ -1000,11 +989,9 @@ public class UnitTestEngine : IDisposable
 			}
 			WorkerListener?.Dispose();
 			WorkerListener = null;
-			if (WorkerCount > 1 && Interlocked.Exchange(ref DisposeReported, 1) == 0)
-			{
-				foreach (var worker in State.Workers)
-					RunOutputStatus($"[Worker {worker.WorkerNumber}] Completed: {worker.WorkerCompleted}");
-			}
 		}
+
+		BootMonitor?.Dispose();
+		BootMonitor = null;
 	}
 }

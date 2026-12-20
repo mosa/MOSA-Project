@@ -65,7 +65,7 @@ public abstract class BaseTransform : IComparable<BaseTransform>
 
 	#region Internals
 
-	int IComparable<BaseTransform>.CompareTo(BaseTransform other)
+	public int CompareTo(BaseTransform other)
 	{
 		return Priority.CompareTo(other.Priority);
 	}

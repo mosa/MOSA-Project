@@ -8,6 +8,7 @@ namespace Mosa.Runtime.x64;
 /// <summary>
 /// Provides stub methods for selected x64 native assembly instructions.
 /// </summary>
+#pragma warning disable CA1060 // Compiler intrinsics, not operating-system P/Invoke.
 public static unsafe class Native
 {
 	#region Intrinsic Instructions
