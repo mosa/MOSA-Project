@@ -21,13 +21,15 @@ public static class Scheduler
 
 	private static Thread[] Threads;
 
-	private static bool Enabled;
+	private static int Enabled;
 
 	private static Thread[] CurrentThreads;
+	private static Thread[] RetiringThreads;
 	private static int[] StartedProcessors;
 	private static int processorSlotCount;
 
 	private static int clockTicks;
+	private static int[] processorClockTicks;
 
 	private static int NextThreadID;
 
@@ -39,14 +41,80 @@ public static class Scheduler
 
 	public static uint ClockTicks => (uint)clockTicks;
 
+	public static uint GetProcessorClockTicks(int processor)
+	{
+		if (processorClockTicks == null || processor < 0 || processor >= processorSlotCount)
+		{
+			Debug.WriteLine("Scheduler: invalid processor tick query");
+			Debug.Fatal();
+		}
+		return (uint)Interlocked.CompareExchange(ref processorClockTicks[processor], 0, 0);
+	}
+
 	/// <summary>
 	/// Number of scheduler slots available to inspect with <see cref="TryGetThread"/>.
 	/// </summary>
 	public static uint ThreadSlotCount => MaxThreads;
 
-	private static bool IsCurrentProcessorStarted => Enabled && Interlocked.CompareExchange(ref StartedProcessors[GetProcessorIndex()], 0, 0) != 0;
+	public static int StartedProcessorCount
+	{
+		get
+		{
+			var count = 0;
+			if (StartedProcessors == null)
+				return 0;
+			for (var processor = 0; processor < StartedProcessors.Length; processor++)
+			{
+				if (Interlocked.CompareExchange(ref StartedProcessors[processor], 0, 0) != 0)
+					count++;
+			}
+			return count;
+		}
+	}
+
+	private static bool IsCurrentProcessorStarted => Interlocked.CompareExchange(ref Enabled, 0, 0) != 0 && Interlocked.CompareExchange(ref StartedProcessors[GetProcessorIndex()], 0, 0) != 0;
 
 	internal static bool HasCurrentThread => IsCurrentProcessorStarted && GetCurrentThread() != null;
+
+	public static uint CurrentMonitorOwner
+	{
+		get
+		{
+			if (StartedProcessors == null)
+				return MaxThreads + 1;
+			var thread = IsCurrentProcessorStarted ? GetCurrentThread() : null;
+			return thread == null ? (uint)(MaxThreads + 1 + GetProcessorIndex()) : thread.Index + 1;
+		}
+	}
+
+	public static void YieldForMonitor()
+	{
+		if (StartedProcessors != null && HasCurrentThread)
+			Platform.Scheduler.Yield();
+	}
+
+	public static void RecordMonitorAcquired(uint owner) => RecordMonitorOwnership(owner, true);
+
+	public static void RecordMonitorReleased(uint owner) => RecordMonitorOwnership(owner, false);
+
+	private static void RecordMonitorOwnership(uint owner, bool acquired)
+	{
+		if (owner == 0 || owner != CurrentMonitorOwner)
+		{
+			Debug.WriteLine("Scheduler: invalid monitor ownership accounting");
+			Debug.Fatal();
+		}
+		if (owner > MaxThreads)
+			return;
+
+		var thread = GetCurrentThread();
+		var count = acquired ? Interlocked.Increment(ref thread.ownedMonitorCount) : Interlocked.Decrement(ref thread.ownedMonitorCount);
+		if (count < 0)
+		{
+			Debug.WriteLine("Scheduler: monitor ownership count overflow or underflow");
+			Debug.Fatal();
+		}
+	}
 
 	#endregion Public Members
 
@@ -78,7 +146,18 @@ public static class Scheduler
 			Debug.Fatal();
 		}
 		SetCurrentThread(null);
-		Enabled = true;
+		if (processor == 0)
+		{
+			Platform.EnableManagedSecondaryProcessors();
+			Interlocked.Exchange(ref Enabled, 1);
+		}
+		else
+		{
+			while (Interlocked.CompareExchange(ref Enabled, 0, 0) == 0)
+			{
+				Platform.Interrupt.ServicePendingShootdown();
+			}
+		}
 
 		Platform.Scheduler.Start();
 
@@ -87,17 +166,53 @@ public static class Scheduler
 
 	public static uint CreateThread(ThreadStart thread)
 	{
-		return CreateThread(thread, DefaultStackSize).Index;
+		return CreateThread(thread, DefaultStackSize, -1).Index;
 	}
+
+	/// <summary>
+	/// Creates a thread bound to a scheduler slot. The caller must ensure that the processor starts scheduling;
+	/// otherwise the thread will not run. Threads cannot migrate after placement.
+	/// </summary>
+	public static uint CreateThreadOnProcessor(ThreadStart thread, int processorIndex)
+	{
+		if (processorIndex < 0 || processorIndex >= processorSlotCount)
+		{
+			Debug.WriteLine("Scheduler: invalid thread processor slot");
+			Debug.Fatal();
+		}
+
+		return CreateThread(thread, DefaultStackSize, processorIndex).Index;
+	}
+
+	/// <summary>Creates an x86 thread whose slot may be explicitly recycled after termination.</summary>
+	public static Thread CreateRecyclableThreadOnProcessor(ThreadStart thread, int processorIndex)
+	{
+		if (!Platform.Scheduler.SupportsMonitorOwnershipAccounting() || processorIndex < 0 || processorIndex >= processorSlotCount)
+		{
+			Debug.WriteLine("Scheduler: recyclable thread requires monitor accounting and a valid processor");
+			Debug.Fatal();
+		}
+		return CreateThread(thread, DefaultStackSize, processorIndex, true);
+	}
+
+	/// <summary>
+	/// Recycles an opt-in slot after verified termination and release of its monitors and requests.
+	/// After a successful call, no code may access the retired stack through old pointers.
+	/// </summary>
+	public static bool TryRecycleThread(Thread thread) => ThreadRetirement.TryRecycle(Threads, processorSlotCount, thread);
 
 	public static void ClockInterrupt(Pointer stackSate)
 	{
 		if (!IsCurrentProcessorStarted)
 			return;
 
-		Interlocked.Increment(ref clockTicks);
+		var processor = GetProcessorIndex();
+		Interlocked.Increment(ref processorClockTicks[processor]);
+		if (processor == 0)
+			Interlocked.Increment(ref clockTicks);
 
 		var thread = GetCurrentThread();
+		ObserveRetirement(thread, stackSate);
 
 		if (thread != null)
 			SaveThreadState(thread, stackSate);
@@ -105,12 +220,13 @@ public static class Scheduler
 		ScheduleNextThread(thread);
 	}
 
-	public static void TerminateCurrentThread()
+	public static void TerminateCurrentThread(Pointer stackState)
 	{
 		if (!IsCurrentProcessorStarted)
 			return;
 
 		var thread = GetCurrentThread();
+		ObserveRetirement(thread, stackState);
 
 		if (thread != null)
 		{
@@ -126,6 +242,7 @@ public static class Scheduler
 			return;
 
 		var thread = GetCurrentThread();
+		ObserveRetirement(thread, stackSate);
 
 		SaveThreadState(thread, stackSate);
 		ScheduleNextThread(thread);
@@ -137,28 +254,70 @@ public static class Scheduler
 			return;
 
 		var thread = GetCurrentThread();
-
+		ObserveRetirement(thread, stackSate);
 		SaveThreadState(thread, stackSate);
 
-		Sleep(thread);
+		var state = LockSystemCall(thread);
+		var request = thread.ActiveSystemCall;
+		if (request == null)
+		{
+			Debug.WriteLine("Scheduler: system call without a request");
+			Debug.Fatal();
+		}
+		var completed = request.Completed;
+		if (!completed)
+			Sleep(thread);
+		UnlockSystemCall(thread, state);
 
-		ScheduleNextThread(thread);
+		if (!completed)
+			ScheduleNextThread(thread);
 	}
 
-	public static void SetSystemCallReturn(uint threadID, object response)
+	/// <summary>
+	/// Completes a particular request, including one whose owner has not yet gone to sleep.
+	/// Returns false for a stale or already completed request.
+	/// </summary>
+	public static bool TryCompleteSystemCall(SystemCallRequest request, object response) => CompleteSystemCall(request, response, false);
+
+	/// <summary>Cancels a particular outstanding request and wakes its owner.</summary>
+	public static bool TryCancelSystemCall(SystemCallRequest request) => CompleteSystemCall(request, null, true);
+
+	private static bool CompleteSystemCall(SystemCallRequest request, object response, bool cancelled)
 	{
-		var thread = Threads[threadID];
-
-		if (thread.Status == ThreadStatus.Sleeping)
+		if (request == null)
+			return false;
+		var thread = request.Owner;
+		var state = LockSystemCall(thread);
+		try
 		{
-			Platform.Scheduler.SetReturnObject(thread.StackTop, Intrinsic.GetObjectAddress(response));
-
-			thread.Status = ThreadStatus.Running;
+			if (thread.ActiveSystemCall != request || request.Completed)
+				return false;
+			request.Response = response;
+			request.Cancelled = cancelled;
+			request.Completed = true;
+			if (thread.Status == ThreadStatus.Sleeping)
+				thread.Status = ThreadStatus.Running;
 		}
-		else
+		finally
 		{
-			Debug.WriteLine("WARNING: Thread not sleep");
+			UnlockSystemCall(thread, state);
 		}
+		request.ServiceQueue?.Complete(request);
+		return true;
+	}
+
+	private static uint LockSystemCall(Thread thread)
+	{
+		var state = Platform.Interrupt.SaveAndDisable();
+		while (Interlocked.CompareExchange(ref thread.SystemCallCompletionClaim, 1, 0) != 0)
+			Platform.Interrupt.ServicePendingShootdown();
+		return state;
+	}
+
+	private static void UnlockSystemCall(Thread thread, uint state)
+	{
+		Interlocked.Exchange(ref thread.SystemCallCompletionClaim, 0);
+		Platform.Interrupt.Restore(state);
 	}
 
 	#endregion Public API
@@ -169,7 +328,7 @@ public static class Scheduler
 	{
 		Debug.WriteLine("Scheduler:Setup()");
 
-		Enabled = false;
+		Enabled = 0;
 		processorSlotCount = Platform.Scheduler.GetProcessorSlotCount();
 		if (processorSlotCount < 1 || processorSlotCount > 256)
 		{
@@ -178,7 +337,9 @@ public static class Scheduler
 		}
 		Threads = new Thread[MaxThreads];
 		CurrentThreads = new Thread[processorSlotCount];
+		RetiringThreads = new Thread[processorSlotCount];
 		StartedProcessors = new int[processorSlotCount];
+		processorClockTicks = new int[processorSlotCount];
 		clockTicks = 0;
 		NextThreadID = 0;
 
@@ -194,8 +355,7 @@ public static class Scheduler
 		for (var processor = 0; processor < processorSlotCount; processor++)
 		{
 			Threads[processor].CreationClaim = 1;
-			Threads[processor].ProcessorIndex = processor;
-			CreateThread(address, 2, (uint)processor);
+			CreateThread(address, 2, (uint)processor, processor);
 		}
 
 		Debug.WriteLine("Scheduler:Setup() [Exit]");
@@ -207,10 +367,56 @@ public static class Scheduler
 		Platform.Scheduler.SignalTermination();
 	}
 
-	[MethodImpl(MethodImplOptions.NoInlining)]
-	internal static object SignalSystemCall()
+	/// <summary>Creates a request before it is published to a service.</summary>
+	public static SystemCallRequest BeginSystemCall()
 	{
-		return Platform.Scheduler.SignalSystemCall();
+		var thread = GetCurrentThread();
+		if (thread == null || !IsCurrentProcessorStarted)
+		{
+			Debug.WriteLine("Scheduler: system call without a running thread");
+			Debug.Fatal();
+		}
+		var request = new SystemCallRequest(thread);
+		var state = LockSystemCall(thread);
+		if (thread.ActiveSystemCall != null)
+		{
+			Debug.WriteLine("Scheduler: nested system call");
+			Debug.Fatal();
+		}
+		thread.ActiveSystemCall = request;
+		UnlockSystemCall(thread, state);
+		return request;
+	}
+
+	/// <summary>Waits for the current thread's request and consumes its response; cancellation returns null.</summary>
+	public static object WaitSystemCall(SystemCallRequest request)
+	{
+		TryWaitSystemCall(request, out var response);
+		return response;
+	}
+
+	/// <summary>Waits for and consumes a request; returns false if it was cancelled.</summary>
+	public static bool TryWaitSystemCall(SystemCallRequest request, out object response)
+	{
+		var thread = GetCurrentThread();
+		if (request == null || thread == null || request.Owner != thread || thread.ActiveSystemCall != request)
+		{
+			Debug.WriteLine("Scheduler: invalid system call request");
+			Debug.Fatal();
+		}
+		Platform.Scheduler.SignalSystemCall();
+		var state = LockSystemCall(thread);
+		if (!request.Completed)
+		{
+			Debug.WriteLine("Scheduler: resumed before system call completed");
+			Debug.Fatal();
+		}
+		response = request.Response;
+		var succeeded = !request.Cancelled;
+		request.Response = null;
+		thread.ActiveSystemCall = null;
+		UnlockSystemCall(thread, state);
+		return succeeded;
 	}
 
 	internal static void SendMessage(MessageQueue messageQueue, object data, bool async)
@@ -219,7 +425,11 @@ public static class Scheduler
 
 		var message = async ? new Message(data, thread) : new Message(data);
 
-		messageQueue.Add(message);
+		if (!messageQueue.TryAdd(message))
+		{
+			Debug.WriteLine("Scheduler: message sent to closed service");
+			Debug.Fatal();
+		}
 	}
 
 	internal static Thread GetCurrentThread()
@@ -242,13 +452,13 @@ public static class Scheduler
 
 	#region Private API
 
-	private static Thread CreateThread(ThreadStart thread, uint stackSize)
+	private static Thread CreateThread(ThreadStart thread, uint stackSize, int processorIndex, bool recyclable = false)
 	{
 		Debug.WriteLine("Scheduler:CreateThread()");
 
 		var address = GetAddress(thread);
 
-		var newthread = CreateThread(address, stackSize);
+		var newthread = CreateThread(address, stackSize, processorIndex, recyclable);
 
 		Debug.WriteLine("Scheduler:CreateThread() [Exit]");
 
@@ -260,14 +470,38 @@ public static class Scheduler
 	{
 		while (true)
 		{
-			Platform.Scheduler.Yield();
+			Platform.Scheduler.Idle();
 		}
 	}
 
 	private static void ScheduleNextThread(Thread currentThread)
 	{
 		var thread = GetNextThread(currentThread);
+		if (currentThread != null && currentThread.Status == ThreadStatus.Terminating)
+		{
+			var processor = GetProcessorIndex();
+			if (RetiringThreads[processor] != null || thread == currentThread)
+			{
+				Debug.WriteLine("Scheduler: invalid retirement transition");
+				Debug.Fatal();
+			}
+			RetiringThreads[processor] = currentThread;
+		}
 		SwitchToThread(thread);
+	}
+
+	private static void ObserveRetirement(Thread current, Pointer interruptFrame)
+	{
+		var processor = GetProcessorIndex();
+		var retiring = RetiringThreads[processor];
+		if (retiring == null)
+			return;
+		if (!ThreadRetirement.TryMarkTerminated(retiring, current, interruptFrame))
+		{
+			Debug.WriteLine("Scheduler: cannot verify retired stack switch");
+			Debug.Fatal();
+		}
+		RetiringThreads[processor] = null;
 	}
 
 	private static void TerminateThread(Thread thread)
@@ -296,11 +530,11 @@ public static class Scheduler
 		return Intrinsic.GetDelegateTargetAddress(d);
 	}
 
-	private static Thread CreateThread(Pointer methodAddress, uint stackSize)
+	private static Thread CreateThread(Pointer methodAddress, uint stackSize, int processorIndex, bool recyclable)
 	{
 		Debug.WriteLine("Scheduler:CreateThread(Pointer,uint)");
 
-		var index = FindEmptyThreadSlot();
+		var index = FindEmptyThreadSlot(recyclable);
 
 		if (index == 0 || stackSize == 0 || stackSize > uint.MaxValue - (Page.Size - 1))
 		{
@@ -309,21 +543,38 @@ public static class Scheduler
 		}
 
 		var pages = (stackSize + Page.Size - 1) / Page.Size;
-		var thread = CreateThread(methodAddress, pages, index);
+		var thread = CreateThread(methodAddress, pages, index, processorIndex);
 
 		Debug.WriteLine("Scheduler:CreateThread(Pointer,uint) [Exit]");
 
 		return thread;
 	}
 
-	private static Thread CreateThread(Pointer methodAddress, uint pages, uint threadID)
+	private static Thread CreateThread(Pointer methodAddress, uint pages, uint threadID, int processorIndex)
 	{
 		Debug.WriteLine("Scheduler:CreateThread(Pointer, uint, uint)");
 
 		var thread = Threads[threadID];
 
-		var stack = VirtualPageAllocator.ReservePages(pages);
-		var stackTop = stack + (pages * Page.Size);
+		var stack = thread.RecycledStackBottom;
+		var stackTop = thread.RecycledStackTop;
+		if (stack.IsNull)
+		{
+			stack = VirtualPageAllocator.ReservePages(pages);
+			stackTop = stack + (pages * Page.Size);
+		}
+		else
+		{
+			if (stackTop <= stack || stackTop.ToUInt64() - stack.ToUInt64() != pages * Page.Size)
+			{
+				Debug.WriteLine("Scheduler: invalid recycled stack reservation");
+				Debug.Fatal();
+			}
+			for (var page = 0u; page < pages; page++)
+				Page.ClearPage(stack + page * Page.Size);
+			thread.RecycledStackBottom = Pointer.Zero;
+			thread.RecycledStackTop = Pointer.Zero;
+		}
 		if (stack.IsNull || stackTop <= stack)
 		{
 			Debug.WriteLine("Scheduler: stack allocation failed");
@@ -337,6 +588,7 @@ public static class Scheduler
 		thread.StackStatePointer = bottom;
 		thread.Ticks = 0;
 		thread.ID = (uint)Interlocked.Increment(ref NextThreadID);
+		thread.ProcessorIndex = processorIndex;
 		thread.Status = ThreadStatus.Running;
 
 		Debug.WriteLine("Scheduler:CreateThread(Pointer, uint, uint) [Exit]");
@@ -368,14 +620,19 @@ public static class Scheduler
 		Platform.Scheduler.SwitchToThread(thread);
 	}
 
-	private static uint FindEmptyThreadSlot()
+	private static uint FindEmptyThreadSlot(bool recyclable)
 	{
 		Debug.WriteLine("Scheduler:FindEmptyThreadSlot()");
 
+		var kind = recyclable ? Thread.RecyclableSlot : Thread.LegacySlot;
 		for (var i = (uint)processorSlotCount; i < MaxThreads; i++)
 		{
-			if (Threads[i].Status == ThreadStatus.Empty && Interlocked.CompareExchange(ref Threads[i].CreationClaim, 1, 0) == 0)
-				return i;
+			var candidate = Threads[i];
+			if (candidate.Status != ThreadStatus.Empty || (candidate.SlotKind != 0 && candidate.SlotKind != kind) ||
+				Interlocked.CompareExchange(ref candidate.CreationClaim, 1, 0) != 0)
+				continue;
+			candidate.SlotKind = kind;
+			return i;
 		}
 
 		Debug.WriteLine("Scheduler:FindEmptyThreadSlot() [Exit]");

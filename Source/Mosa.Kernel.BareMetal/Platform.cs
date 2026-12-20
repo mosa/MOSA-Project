@@ -27,6 +27,11 @@ public static class Platform
 	public static void StartSecondaryProcessors()
 	{ }
 
+	public static void EnableManagedSecondaryProcessors()
+	{ }
+
+	public static int GetProcessorCount() => 1;
+
 	public static bool IsPageFrameReleaseProtected(Pointer address, uint count) => false;
 
 	public static PlatformArchitecture GetPlatformArchitecture() => PlatformArchitecture.None;
@@ -70,6 +75,8 @@ public static class Platform
 
 	public static class Interrupt
 	{
+		public static void BroadcastFixedVector(uint vector)
+		{ }
 		public static void Setup()
 		{ }
 
@@ -80,6 +87,14 @@ public static class Platform
 		{ }
 
 		public static void Disable()
+		{ }
+
+		public static uint SaveAndDisable() => 0;
+
+		public static void Restore(uint state)
+		{ }
+
+		public static void ServicePendingShootdown()
 		{ }
 	}
 
@@ -103,6 +118,8 @@ public static class Platform
 
 	public static class Scheduler
 	{
+		public static bool SupportsMonitorOwnershipAccounting() => false;
+
 		public static int GetProcessorSlotCount() => 1;
 
 		public static int GetProcessorIndex() => 0;
@@ -112,6 +129,8 @@ public static class Platform
 
 		public static void Yield()
 		{ }
+
+		public static void Idle() => Yield();
 
 		public static void SignalTermination()
 		{ }

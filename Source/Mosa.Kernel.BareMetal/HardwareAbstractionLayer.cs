@@ -22,6 +22,10 @@ public class HardwareAbstractionLayer : BaseHardwareAbstraction
 
 	public override void DisableInterrupts() => Platform.Interrupt.Disable();
 
+	public override uint SaveAndDisableInterrupts() => Platform.Interrupt.SaveAndDisable();
+
+	public override void RestoreInterrupts(uint state) => Platform.Interrupt.Restore(state);
+
 	public override void ProcessInterrupt(byte irq) => HAL.ProcessInterrupt(irq);
 
 	public override void Sleep(uint milliseconds)

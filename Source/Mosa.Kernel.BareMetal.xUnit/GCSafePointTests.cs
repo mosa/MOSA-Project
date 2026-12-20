@@ -1,0 +1,121 @@
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
+
+using Mosa.Kernel.BareMetal.GC;
+using Xunit;
+using KernelThread = Mosa.Kernel.BareMetal.Thread;
+
+namespace Mosa.Runtime
+{
+	[AttributeUsage(AttributeTargets.Class)]
+	internal sealed class NoManagedAllocationAttribute : Attribute;
+}
+
+namespace Mosa.Kernel.BareMetal
+{
+	internal static class Scheduler
+	{
+		internal static KernelThread Current;
+		internal static bool HasCurrentThread => Current != null;
+		internal static int StartedProcessorCount => Platform.Scheduler.SlotCount;
+		internal static KernelThread GetCurrentThread() => Current;
+		internal static bool TryCancelSystemCall(SystemCallRequest request) => false;
+	}
+
+	internal static class Platform
+	{
+		internal static Mosa.DeviceSystem.Misc.PlatformArchitecture GetPlatformArchitecture() => Mosa.DeviceSystem.Misc.PlatformArchitecture.X86;
+
+		internal static class Scheduler
+		{
+			internal static int SlotCount;
+			internal static int GetProcessorSlotCount() => SlotCount;
+			internal static void Yield() { }
+		}
+
+		internal static class PageTable
+		{
+			internal static bool Succeeds;
+			internal static int Changes;
+			internal static bool SetGCPollPagePresent(bool present)
+			{
+				Changes++;
+				return Succeeds;
+			}
+		}
+
+		internal static class Interrupt
+		{
+			internal static int Broadcasts;
+			[ThreadStatic] internal static uint State;
+			internal static Action ShootdownService;
+			internal static void BroadcastFixedVector(uint vector) => Broadcasts++;
+			internal static void Enable() { }
+			internal static void ServicePendingShootdown() => ShootdownService?.Invoke();
+			internal static uint SaveAndDisable()
+			{
+				var state = State;
+				State = 0;
+				return state;
+			}
+			internal static void Restore(uint state) => State = state;
+		}
+	}
+}
+
+namespace Mosa.Kernel.BareMetal.xUnit
+{
+	public class GCSafePointTests
+	{
+		private static void SetUp(int slots, bool mapped = true)
+		{
+			Scheduler.Current = new KernelThread(1);
+			Platform.Scheduler.SlotCount = slots;
+			Platform.PageTable.Succeeds = mapped;
+			Platform.PageTable.Changes = 0;
+			Platform.Interrupt.Broadcasts = 0;
+		}
+
+		[Theory]
+		[InlineData(0)]
+		[InlineData(2)]
+		[InlineData(8)]
+		public void RejectsUnsupportedSlotCountsBeforeChangingPollPage(int slots)
+		{
+			SetUp(slots);
+			Assert.False(GCSafePoint.RequestStop());
+			Assert.False(GCSafePoint.IsStopRequested);
+			Assert.Equal(0, Platform.PageTable.Changes);
+			Assert.Equal(0, Platform.Interrupt.Broadcasts);
+		}
+
+		[Fact]
+		public void SingleSlotCanStopAndRelease()
+		{
+			SetUp(1);
+			Assert.True(GCSafePoint.RequestStop());
+			try
+			{
+				Assert.True(GCSafePoint.IsStopRequested);
+				Assert.True(GCSafePoint.IsCoordinator(Scheduler.Current));
+				Assert.False(GCSafePoint.RequestStop());
+				Assert.Equal(1, Platform.PageTable.Changes);
+			}
+			finally
+			{
+				Assert.True(GCSafePoint.Release());
+			}
+			Assert.False(GCSafePoint.IsStopRequested);
+			Assert.Equal(2, Platform.PageTable.Changes);
+		}
+
+		[Fact]
+		public void FailedUnmapRestoresIdleState()
+		{
+			SetUp(1, false);
+			Assert.False(GCSafePoint.RequestStop());
+			Assert.False(GCSafePoint.IsStopRequested);
+			Assert.Equal(1, Platform.PageTable.Changes);
+			Assert.Equal(0, Platform.Interrupt.Broadcasts);
+		}
+	}
+}

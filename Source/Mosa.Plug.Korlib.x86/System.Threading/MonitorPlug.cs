@@ -1,42 +1,85 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System;
-using System.Runtime.CompilerServices;
 using Mosa.Runtime.Plug;
 using Mosa.Runtime.x86;
 
 namespace Mosa.Plug.Korlib.System.Threading.x86;
 
+[Mosa.Runtime.NoSafePoint]
 public static class MonitorPlug
 {
-	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	private const uint OwnerMask = 0x1FFF;
+	private const uint RecursionIncrement = OwnerMask + 1;
+
 	[Plug("System.Threading.Monitor::Enter")]
 	internal static void Enter(Object obj)
 	{
-		var sync = Mosa.Runtime.Internal.GetObjectLockAndStatus(obj);
+		if (obj == null)
+			throw new ArgumentNullException(nameof(obj));
 
-		while (Native.CmpXChgLoad32(sync.ToInt32(), 1, 0) != 0)
-		{ }
+		var owner = Mosa.Runtime.MonitorSupport.GetCurrentOwner();
+		if (owner == 0 || owner > OwnerMask)
+			throw new InvalidOperationException("Invalid monitor owner token.");
+
+		var sync = Mosa.Runtime.Internal.GetObjectLockAndStatus(obj).ToInt32();
+		while (true)
+		{
+			var state = (uint)Native.CmpXChgLoad32(sync, 0, 0);
+			uint next;
+			if (state == 0)
+				next = owner | RecursionIncrement;
+			else if ((state & OwnerMask) == owner)
+			{
+				if (state > uint.MaxValue - RecursionIncrement)
+					throw new InvalidOperationException("Monitor recursion limit exceeded.");
+				next = state + RecursionIncrement;
+			}
+			else
+			{
+				Mosa.Runtime.MonitorSupport.OnContention();
+				Native.Pause();
+				continue;
+			}
+			if ((uint)Native.CmpXChgLoad32(sync, (int)next, (int)state) == state)
+			{
+				if (state == 0)
+					Mosa.Runtime.MonitorSupport.OnAcquired(owner);
+				return;
+			}
+		}
 	}
 
-	[MethodImpl(MethodImplOptions.AggressiveInlining)]
 	[Plug("System.Threading.Monitor::ReliableEnter")]
 	internal static void ReliableEnter(Object obj, ref bool lockTaken)
 	{
-		var sync = Mosa.Runtime.Internal.GetObjectLockAndStatus(obj);
-
-		while (Native.CmpXChgLoad32(sync.ToInt32(), 1, 0) != 0)
-		{ }
-
+		if (lockTaken)
+			throw new ArgumentException("lockTaken must be false.", nameof(lockTaken));
+		Enter(obj);
 		lockTaken = true;
 	}
 
-	[MethodImpl(MethodImplOptions.AggressiveInlining)]
 	[Plug("System.Threading.Monitor::Exit")]
 	internal static void Exit(Object obj)
 	{
-		var sync = Mosa.Runtime.Internal.GetObjectLockAndStatus(obj);
+		if (obj == null)
+			throw new ArgumentNullException(nameof(obj));
 
-		Native.XAddLoad32(sync.ToInt32(), -1);
+		var owner = Mosa.Runtime.MonitorSupport.GetCurrentOwner();
+		var sync = Mosa.Runtime.Internal.GetObjectLockAndStatus(obj).ToInt32();
+		while (true)
+		{
+			var state = (uint)Native.CmpXChgLoad32(sync, 0, 0);
+			if (state == 0 || (state & OwnerMask) != owner)
+				throw new global::System.Threading.SynchronizationLockException();
+
+			var next = state < 2 * RecursionIncrement ? 0 : state - RecursionIncrement;
+			if ((uint)Native.CmpXChgLoad32(sync, (int)next, (int)state) == state)
+			{
+				if (next == 0)
+					Mosa.Runtime.MonitorSupport.OnReleased(owner);
+				return;
+			}
+		}
 	}
 }

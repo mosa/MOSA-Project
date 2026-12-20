@@ -5,6 +5,7 @@ using Mosa.Runtime.x86;
 
 namespace Mosa.Kernel.BareMetal.x86;
 
+[NoSafePoint]
 public static class LocalAPIC
 {
 	public const uint IA32_APIC_BASE_MSR = 0x1B;
@@ -35,6 +36,73 @@ public static class LocalAPIC
 
 	private static uint lint0Routing;
 	private static uint lint1Routing;
+	private static int schedulerTimerCount;
+
+	internal static void CalibrateSchedulerTimer()
+	{
+		System.Threading.Interlocked.Exchange(ref schedulerTimerCount, 0);
+		const uint timer = 0x320;
+		const uint initialCount = 0x380;
+		const uint currentCount = 0x390;
+		const uint divide = 0x3E0;
+		if (!IsInitialized || !IsAttachmentValid() || (ReadRegister(timer) & LVT_MASK) == 0)
+		{
+			Debug.WriteLine("x86.LocalAPIC: scheduler timer calibration unavailable");
+			Debug.Fatal();
+		}
+
+		var state = InterruptState.SaveAndDisable();
+		var savedTimer = ReadRegister(timer);
+		var savedDivide = ReadRegister(divide);
+		var savedCount = ReadRegister(initialCount);
+		uint elapsed;
+		try
+		{
+			WriteRegister(timer, LVT_MASK | InterruptVector.SchedulerTimer);
+			WriteRegister(divide, 3);
+			WriteRegister(initialCount, uint.MaxValue);
+			if (!ApStartupTimer.Delay(ApStartupTimer.TenMilliseconds))
+			{
+				Debug.WriteLine("x86.LocalAPIC: scheduler calibration reference timer failed");
+				Debug.Fatal();
+			}
+			elapsed = uint.MaxValue - ReadRegister(currentCount);
+		}
+		finally
+		{
+			WriteRegister(initialCount, 0);
+			WriteRegister(timer, savedTimer);
+			WriteRegister(divide, savedDivide);
+			WriteRegister(initialCount, savedCount);
+			InterruptState.Restore(state);
+		}
+		if (elapsed == 0 || elapsed > int.MaxValue)
+		{
+			Debug.WriteLine("x86.LocalAPIC: invalid scheduler timer calibration");
+			Debug.Fatal();
+		}
+		System.Threading.Interlocked.Exchange(ref schedulerTimerCount, (int)elapsed);
+	}
+
+	internal static void StartSchedulerTimer()
+	{
+		var count = System.Threading.Interlocked.CompareExchange(ref schedulerTimerCount, 0, 0);
+		if (count == 0 || !IsSecondaryProcessorAttachmentValid() || (ReadRegister(0x320) & LVT_MASK) == 0)
+		{
+			Debug.WriteLine("x86.LocalAPIC: AP scheduler timer unavailable or already owned");
+			Debug.Fatal();
+		}
+		var spurious = ReadRegister(0xF0);
+		if ((spurious & 0xFF) != SpuriousVector)
+		{
+			Debug.WriteLine("x86.LocalAPIC: incompatible AP spurious interrupt vector");
+			Debug.Fatal();
+		}
+		WriteRegister(0xF0, spurious | 0x100);
+		WriteRegister(0x3E0, 3);
+		WriteRegister(0x320, InterruptVector.SchedulerTimer | (1u << 17));
+		WriteRegister(0x380, (uint)count);
+	}
 
 	internal static void InspectBootstrap()
 	{
@@ -51,10 +119,23 @@ public static class LocalAPIC
 		Debug.WriteLine("x86.LocalAPIC: inspection only; firmware routing unchanged");
 	}
 
-	// BSP only, with interrupts disabled; this does not validate firmware interrupt routing.
+	internal static bool IsSecondaryProcessorAttachmentValid()
+	{
+		if (!IsInitialized || !PageTable.TryGetVerifiedLocalApicMapping(out var mapping) ||
+			mapping != Pointer || !CheckAPIC() || !MSR.HasMSR())
+			return false;
+
+		var apicBase = MSR.GetMSR(IA32_APIC_BASE_MSR);
+		const uint bsp = 1u << 8;
+		const ulong addressMask = 0xFFFFF000UL;
+		return (apicBase & (IA32_APIC_BASE_MSR_ENABLE | IA32_APIC_BASE_MSR_X2APIC | bsp)) == IA32_APIC_BASE_MSR_ENABLE &&
+			(apicBase >> 32) == 0 && (apicBase & addressMask) == mapping.ToUInt32();
+	}
+
 	internal static void Setup(Pointer ptr)
 	{
 		IsInitialized = false;
+		System.Threading.Interlocked.Exchange(ref schedulerTimerCount, 0);
 		Pointer = Pointer.Zero;
 
 		if (!PageTable.TryGetVerifiedLocalApicMapping(out var mapping) || ptr != mapping || !CheckAPIC() || !MSR.HasMSR())
@@ -95,6 +176,47 @@ public static class LocalAPIC
 		Pointer = mapping;
 		IsInitialized = true;
 		Debug.WriteLine("x86.LocalAPIC: attached to existing BSP configuration; firmware routing unchanged");
+	}
+
+	internal static void BroadcastFixedVector(byte vector)
+	{
+		if (!IsInitialized)
+			return;
+
+		for (var index = 0; index < ProcessorTopology.Count; index++)
+		{
+			if (!ProcessorTopology.IsEnabled(index) || ProcessorTopology.IsX2Apic(index))
+				continue;
+
+			var apicId = ProcessorTopology.GetApicId(index);
+			if (apicId != ProcessorTopology.BootstrapApicId)
+				TrySendIpi((byte)apicId, vector);
+		}
+	}
+
+	internal static bool TrySendShootdown(byte destinationApicId)
+	{
+		if (!IsInitialized || destinationApicId == byte.MaxValue ||
+			(!IsAttachmentValid() && !IsSecondaryProcessorAttachmentValid()) ||
+			(ReadRegister(0xF0) & 0x1FF) != (0x100 | SpuriousVector))
+			return false;
+
+		if (!WaitForShootdownDelivery())
+			return false;
+		WriteRegister(ICR_HIGH, (uint)destinationApicId << 24);
+		WriteRegister(ICR_LOW, InterruptVector.TlbShootdown);
+		return WaitForShootdownDelivery();
+	}
+
+	private static bool WaitForShootdownDelivery()
+	{
+		for (var attempt = 0u; attempt < ApStartupTimer.PollLimit; attempt++)
+		{
+			if ((ReadRegister(ICR_LOW) & ICR_DELIVERY_PENDING) == 0)
+				return true;
+			Native.Pause();
+		}
+		return false;
 	}
 
 	internal static bool TrySendIpi(byte destinationApicId, uint command)
@@ -169,6 +291,8 @@ public static class LocalAPIC
 	{
 		return command == (IPI_DELIVERY_MODE_INIT | IPI_LEVEL_ASSERT | IPI_TRIGGER_LEVEL) ||
 			command == IPI_DELIVERY_MODE_INIT ||
+			command == InterruptVector.GcStop ||
+			command == InterruptVector.TlbShootdown ||
 			command == (IPI_DELIVERY_MODE_STARTUP | (candidate.ToUInt32() >> 12));
 	}
 
@@ -218,7 +342,7 @@ public static class LocalAPIC
 		Pointer.Store32(reg, value);
 	}
 
-	private static void SendEndOfInterrupt()
+	internal static void SendEndOfInterrupt()
 	{
 		if (!IsInitialized)
 		{

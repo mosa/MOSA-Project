@@ -18,6 +18,8 @@ internal static class ApStartup
 	private const uint StatusIdentity = 2;
 	private const uint StatusPaging = 3;
 	private const uint StatusOnline = 4;
+	private const uint StatusManaged = 5;
+	private const uint ManagedEntryOffset = 40;
 
 	private static int onlineCount;
 	private static int attemptedCount;
@@ -102,6 +104,92 @@ internal static class ApStartup
 
 		Debug.WriteLine("x86.AP: attempted: ", (ulong)attemptedCount);
 		Debug.WriteLine("x86.AP: online (parked): ", (ulong)onlineCount);
+		ProcessorTopology.SetOnlineProcessorCount(onlineCount + 1);
+	}
+
+	public static void EnableManagedProcessors()
+	{
+		if (!BootSettings.EnableExperimentalSecondaryProcessorScheduling)
+			return;
+
+		if (!BootSettings.EnableExperimentalSecondaryProcessorStartup)
+		{
+			Debug.WriteLine("x86.AP: scheduler requires secondary-processors=1");
+			return;
+		}
+
+		var processors = ProcessorTopology.OnlineProcessorCount;
+		if (processors == 1)
+			return;
+
+		LocalAPIC.CalibrateSchedulerTimer();
+		TlbShootdown.Initialize(processors);
+		Debug.WriteLine("x86.AP: experimental scheduler enabled; SMP coordination is incomplete");
+		var entry = Intrinsic.GetDelegateMethodAddress(new System.Threading.ThreadStart(EnterManagedMode));
+		if (entry.IsNull)
+			Debug.Fatal();
+
+		for (var index = 0; index < ProcessorTopology.Count; index++)
+		{
+			if (ProcessorTopology.GetSchedulerSlot(index) == 0)
+				continue;
+
+			var handoff = ProcessorTopology.GetStartupHandoff(index);
+			if (handoff.IsNull || ReadStatus(handoff) != StatusOnline)
+			{
+				Debug.WriteLine("x86.AP: processor left the parked startup state");
+				Debug.Fatal();
+			}
+			handoff.Store32(ManagedEntryOffset, entry.ToInt32());
+		}
+
+		for (var attempt = 0u; BareMetal.Scheduler.StartedProcessorCount != processors; attempt++)
+		{
+			if (attempt >= ApStartupTimer.PollLimit)
+			{
+				Debug.WriteLine("x86.AP: managed scheduler startup timed out");
+				Debug.Fatal();
+			}
+			Native.Pause();
+		}
+	}
+
+	private static void EnterManagedMode()
+	{
+		Native.SetCR3(Native.GetCR3());
+		SSE.Setup();
+		var state = TlbShootdown.Enter();
+		try
+		{
+			Native.SetCR3(Native.GetCR3());
+			Debug.WriteLine("x86.AP: entering managed mode");
+			if (!LocalAPIC.IsSecondaryProcessorAttachmentValid())
+			{
+				Debug.WriteLine("x86.AP: local APIC attachment unavailable");
+				Debug.Fatal();
+			}
+
+			if (PageTable.TryGetVerifiedLocalApicMapping(out var apicMapping))
+			{
+				var apicId = apicMapping.Load32(0x20) >> 24;
+				for (var index = 0; index < ProcessorTopology.Count; index++)
+				{
+					var handoff = ProcessorTopology.GetStartupHandoff(index);
+					if (!handoff.IsNull && ProcessorTopology.GetApicId(index) == apicId)
+						handoff.Store32(24, StatusManaged);
+				}
+			}
+
+			IDT.SetupProcessor();
+			Native.Cli();
+			LocalAPIC.StartSchedulerTimer();
+			TlbShootdown.RegisterProcessor();
+		}
+		finally
+		{
+			TlbShootdown.Exit(state);
+		}
+		BareMetal.Scheduler.Start();
 	}
 
 	private static bool CheckParkedProcessors(int exclusiveIndex)
@@ -118,9 +206,11 @@ internal static class ApStartup
 			if (status == StatusOnline)
 			{
 				onlineCount++;
+				ProcessorTopology.SetSchedulerSlot(index, onlineCount);
 				continue;
 			}
 
+			ProcessorTopology.SetSchedulerSlot(index, 0);
 			Debug.WriteLine("x86.AP: parked processor failed for APIC ID: ", (ulong)ProcessorTopology.GetApicId(index), " status: ", new Hex(status));
 			allParked = false;
 		}

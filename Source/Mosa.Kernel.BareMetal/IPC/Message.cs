@@ -2,15 +2,18 @@
 
 namespace Mosa.Kernel.BareMetal.IPC;
 
-internal class Message
+/// <summary>A service request and the token used to complete its synchronous call.</summary>
+public sealed class Message
 {
 	public readonly object Data;
-	public readonly uint Sequence;
-	public readonly Thread Thread;
+	internal readonly uint Sequence;
+	internal readonly Thread Thread;
+	public readonly SystemCallRequest Request;
 
-	public Message(object requestData, Thread thread = null)
+	internal Message(object requestData, Thread thread = null, SystemCallRequest request = null)
 	{
 		Data = requestData;
+		Request = request;
 
 		if (thread != null)
 		{

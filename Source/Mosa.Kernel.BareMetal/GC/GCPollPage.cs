@@ -14,14 +14,20 @@ public static class GCPollPage
 	public const uint Size = 0x1000;
 
 	/// <summary>
-	/// Restores access to the identity-mapped polling page on the current CPU.
+	/// Restores access to the identity-mapped polling page.
 	/// Returns false when the platform or mapping is unsupported.
 	/// </summary>
-	public static bool Map() => Platform.PageTable.SetGCPollPagePresent(true);
+	public static bool Map()
+	{
+		return Platform.PageTable.SetGCPollPagePresent(true);
+	}
 
 	/// <summary>
-	/// Makes the polling page inaccessible on the current CPU.
+	/// Makes the polling page inaccessible.
 	/// Returns false when the platform or mapping is unsupported.
 	/// </summary>
-	public static bool Unmap() => Platform.PageTable.SetGCPollPagePresent(false);
+	public static bool Unmap()
+	{
+		return Platform.PageTable.SetGCPollPagePresent(false);
+	}
 }

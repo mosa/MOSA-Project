@@ -77,9 +77,59 @@ foreach ($cores in @(2, 4, 8)) {
 
 Write-Host 'Checking timer preemption after eight-CPU startup'
 $result = Run-Probe 8 $schedulerImage
-if (!$result.Contains('x86.AP: online (parked): 7') -or !$result.Contains('Scheduler probe: both threads observed preemption')) {
+if (!$result.Contains('x86.AP: online (parked): 7') -or !$result.Contains('Scheduler probe: sixteen workers completed allocations') -or !$result.Contains('Scheduler probe: both threads observed preemption') -or !$result.Contains('Scheduler probe: processor slots: 1')) {
 	Write-Host $result
-	throw 'Timer preemption was not verified after secondary-processor startup.'
+	throw 'Parked-only startup did not preserve single-processor scheduling and timer preemption.'
+}
+
+$releasePoint = 'handoff.Store32(ManagedEntryOffset, entry.ToInt32());'
+$statusCheck = 'if (handoff.IsNull || ReadStatus(handoff) != StatusOnline)'
+$waitLimit = 'if (attempt >= ApStartupTimer.PollLimit)'
+if (!$startupSource.Contains($releasePoint) -or !$startupSource.Contains($statusCheck) -or !$startupSource.Contains($waitLimit)) {
+	throw 'The managed-start failure substitutions no longer match the production source.'
+}
+foreach ($case in @('invalid-status', 'unresponsive')) {
+	Write-Host "Checking managed scheduler startup failure: $case"
+	$probeStartup = if ($case -eq 'invalid-status') {
+		$startupSource.Replace($statusCheck, 'if (index == 1 && !handoff.IsNull) handoff.Store32(24, uint.MaxValue); ' + $statusCheck)
+	} else {
+		$startupSource.Replace($releasePoint, 'if (index != 1) ' + $releasePoint).Replace($waitLimit, 'if (attempt >= 100000u)')
+	}
+	Build-Probe $topologySource $probeStartup
+	$result = & dotnet $launcher $schedulerImage -cores 2 "-o$Optimization" -check -test -timeout 15 -bootoptions 'serialdebug,secondary-processors=1,experimental-secondary-scheduler=1' @runtimeSettings 2>&1 | Out-String
+	$expected = if ($case -eq 'invalid-status') { 'x86.AP: processor left the parked startup state' } else { 'x86.AP: managed scheduler startup timed out' }
+	if (!$result.Contains($expected) -or !$result.Contains('##KILL##') -or $result.Contains('##PASS##') -or $result.Contains('Test Result: PASSED')) {
+		Write-Host $result
+		throw "Managed scheduler startup failure was not contained: $case."
+	}
+}
+
+$managedWait = @'
+		for (var attempt = 0u; BareMetal.Scheduler.StartedProcessorCount != processors; attempt++)
+		{
+			if (attempt >= ApStartupTimer.PollLimit)
+			{
+				Debug.WriteLine("x86.AP: managed scheduler startup timed out");
+				Debug.Fatal();
+			}
+			Native.Pause();
+		}
+'@
+if (!$startupSource.Contains($managedWait)) { throw 'The managed-start completion point no longer matches.' }
+$shootdownProbe = @'
+		var probePage = BareMetal.VirtualPageAllocator.ReservePage();
+		var probeFrame = BareMetal.PageFrameAllocator.Allocate();
+		if (probeFrame.IsNull) Debug.Fatal();
+		PageTable.MapVirtualAddressToPhysical(probePage, probeFrame);
+		Debug.WriteLine("managed startup probe: shootdown acknowledged before dispatch");
+'@
+Build-Probe $topologySource ($startupSource.Replace($managedWait, $managedWait + "`n" + $shootdownProbe))
+Write-Host 'Checking shootdown while AP waits for scheduler enablement'
+$result = & dotnet $launcher $schedulerImage -cores 2 "-o$Optimization" -check -test -timeout 30 -bootoptions 'serialdebug,secondary-processors=1,experimental-secondary-scheduler=1' @runtimeSettings 2>&1 | Out-String
+if ($LASTEXITCODE -ne 0 -or !$result.Contains('managed startup probe: shootdown acknowledged before dispatch') -or
+	!$result.Contains('Scheduler probe: both threads observed preemption') -or !$result.Contains('Test Result: PASSED')) {
+	Write-Host $result
+	throw 'A shootdown did not complete while the AP was waiting for scheduler enablement.'
 }
 
 $parkedPoint = 'Debug.WriteLine("x86.AP: parked APIC ID: ", (ulong)apicId);'
@@ -153,15 +203,19 @@ if (!$result.Contains('startup timer unavailable or stalled before IPI') -or
 }
 
 $broadcast = $topologySource.Replace($lookup, 'public static uint GetApicId(int index) => GetEntry(index).Load32() == 1 ? 255u : GetEntry(index).Load32();')
-Build-Probe $broadcast $startupSource
+$slotPublication = 'ProcessorTopology.SetOnlineProcessorCount(onlineCount + 1);'
+if (!$startupSource.Contains($slotPublication)) { throw 'The scheduler-slot publication point no longer matches.' }
+$slotProbe = $slotPublication + ' if (ProcessorTopology.GetSchedulerSlot(1) != 0 || ProcessorTopology.GetSchedulerSlot(2) != 1 || ProcessorTopology.GetSchedulerSlot(3) != 2 || ProcessorTopology.OnlineProcessorCount != 3) Debug.Fatal(); Debug.WriteLine("scheduler slot probe: sparse inventory is compact");'
+Build-Probe $broadcast ($startupSource.Replace($slotPublication, $slotProbe))
 Write-Host 'Checking unsupported broadcast APIC ID is skipped'
 $result = Run-Probe 4 $schedulerImage
 if (!$result.Contains('unsupported xAPIC destination: 255') -or !$result.Contains('x86.AP: attempted: 2') -or
 	!$result.Contains('x86.AP: online (parked): 2') -or !$result.Contains('x86.AP: parked APIC ID: 2') -or
 	!$result.Contains('x86.AP: parked APIC ID: 3') -or $result.Contains('x86.AP: starting APIC ID: 255') -or
+	!$result.Contains('scheduler slot probe: sparse inventory is compact') -or
 	!$result.Contains('Scheduler probe: both threads observed preemption')) {
 	Write-Host $result
-	throw 'An unsupported broadcast APIC destination prevented later eligible processors from starting.'
+	throw 'An unsupported broadcast APIC destination prevented later eligible processors from starting or compact slot assignment failed.'
 }
 
 $missing = $topologySource.Replace($lookup, 'public static uint GetApicId(int index) => GetEntry(index).Load32() == 1 ? 42u : GetEntry(index).Load32();')
@@ -282,6 +336,15 @@ foreach ($case in @('handoff', 'stack', 'directory', 'tables', 'trampoline', 'sp
 
 $afterLoop = 'Debug.WriteLine("x86.AP: attempted: ", (ulong)attemptedCount);'
 if (!$startupSource.Contains($afterLoop)) { throw 'The post-startup guard substitution no longer matches.' }
+$exhaustionProbe = 'Debug.WriteLine("frame exhaustion probe: starting"); PageFrameAllocator.Allocate(uint.MaxValue); Debug.WriteLine("frame exhaustion probe: returned"); ' + $afterLoop
+Build-Probe $topologySource ($startupSource.Replace($afterLoop, $exhaustionProbe))
+Write-Host 'Checking impossible frame allocation fails explicitly'
+$result = & dotnet $launcher $schedulerImage -cores 2 "-o$Optimization" -check -test -timeout 15 -bootoptions 'serialdebug,secondary-processors=1' @runtimeSettings 2>&1 | Out-String
+if (!$result.Contains('frame exhaustion probe: starting') -or !$result.Contains('PageFrameAllocator: no suitable physical frames') -or
+	!$result.Contains('##KILL##') -or $result.Contains('frame exhaustion probe: returned') -or $result.Contains('Test Result: PASSED')) {
+	Write-Host $result
+	throw 'Impossible frame allocation did not fail explicitly.'
+}
 $lateProbe = 'var probe = ProcessorTopology.GetStartupHandoff(1); Debug.WriteLine("mapping probe: after startup"); PageTable.MapVirtualAddressToPhysical(probe, probe, false); Debug.WriteLine("mapping probe: conflict accepted"); ' + $afterLoop
 foreach ($case in @('parked', 'timeout')) {
 	Write-Host "Checking mapping guard after $case"
@@ -313,4 +376,4 @@ foreach ($case in @('parked', 'timeout')) {
 		throw "Frame release guard did not survive $case."
 	}
 }
-Write-Host 'Test-only secondary-processor startup probe passed; APs remain parked and managed execution remains disabled.'
+Write-Host 'Test-only secondary-processor startup probe passed; AP startup, BSP scheduler activity and startup guards were exercised. Cross-core scheduling was not verified.'

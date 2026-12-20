@@ -20,11 +20,15 @@ public static class Scheduler
 
 	public static void Start()
 	{
+		Native.Cli();
 		Native.Int(IRQ.Start);
 	}
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	public static void Yield()
+	public static void Yield() => Native.Int(IRQ.ThreadYield);
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	public static void Idle()
 	{
 		Native.Hlt();
 	}
@@ -39,8 +43,7 @@ public static class Scheduler
 	public static object SignalSystemCall()
 	{
 		Native.Int(IRQ.SystemCall);
-
-		return Native.GetEAX();
+		return null;
 	}
 
 	public static Pointer SetupThreadStack(Pointer stackTop, Pointer methodAddress, Pointer termAddress)
@@ -67,9 +70,16 @@ public static class Scheduler
 		stackTop.Store32(-56, 0);     // ESI
 		stackTop.Store32(-60, 0);     // EDI
 
+		var frame = stackTop - 60;
+		var extendedState = new Pointer((frame.ToUInt32() - 528) & 0xFFFFFFF0u);
+		for (var offset = 0u; offset < 512; offset += 4)
+			extendedState.Store32(offset, 0);
+		extendedState.Store16(0, 0x037F);
+		extendedState.Store32(24, 0x1F80);
+
 		Debug.WriteLine("x86.Scheduler:SetupThreadStack() [Exit]");
 
-		return stackTop - 60;
+		return frame;
 	}
 
 	public static void SwitchToThread(Thread thread)

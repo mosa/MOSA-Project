@@ -53,6 +53,8 @@ public static class X86
 	public static readonly BaseInstruction In32 = new In32();
 	public static readonly BaseInstruction Inc32 = new Inc32();
 	public static readonly BaseInstruction Int = new Int();
+	public static readonly BaseInstruction Fxsave = new Fxsave();
+	public static readonly BaseInstruction Fxrstor = new Fxrstor();
 	public static readonly BaseInstruction Invlpg = new Invlpg();
 	public static readonly BaseInstruction IRetd = new IRetd();
 	public static readonly BaseInstruction Jmp = new Jmp();

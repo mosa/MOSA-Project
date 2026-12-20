@@ -7,9 +7,19 @@ using Xunit;
 
 namespace Mosa.Runtime.x86
 {
+	internal static class InterruptState
+	{
+		internal static uint SaveAndDisable() => Mosa.Kernel.BareMetal.Platform.Interrupt.SaveAndDisable();
+		internal static void Restore(uint state) => Mosa.Kernel.BareMetal.Platform.Interrupt.Restore(state);
+	}
+
 	internal static class Native
 	{
 		internal static bool HasApic = true;
+		[ThreadStatic] internal static int Processor;
+		internal static readonly int[] Flushes = new int[2];
+		internal static uint GetCR3() => 0x1000;
+		internal static void SetCR3(uint value) => System.Threading.Interlocked.Increment(ref Flushes[Processor]);
 		internal static uint CpuIdEAX(uint eax, uint ecx) => 0;
 		internal static uint CpuIdEDX(uint eax, uint ecx) => HasApic ? 1u << 9 : 0;
 		internal static byte SpeakerControl;
@@ -68,7 +78,16 @@ namespace Mosa.Kernel.BareMetal.x86
 		internal static bool IsEnabled(int index) => index != 2;
 		internal static bool IsX2Apic(int index) => index == 3;
 		internal static uint GetApicId(int index) => index == 1 ? FirstApicId : (uint)index;
+		internal static int GetSchedulerSlot(int index) => index == 1 ? 1 : 0;
 		internal static Pointer GetTrampolineCandidate(int index) => index == 1 ? FirstCandidate : index == 4 ? SecondCandidate : Pointer.Zero;
+	}
+
+	internal static class PlatformPlug
+	{
+		internal static class SchedulerPlug
+		{
+			internal static int GetProcessorIndex() => Native.Processor;
+		}
 	}
 }
 
@@ -89,6 +108,8 @@ namespace Mosa.Kernel.BareMetal
 
 namespace Mosa.Kernel.BareMetal.xUnit
 {
+	using PageTable = Mosa.Kernel.BareMetal.x86.PageTable;
+
 	public class LocalApicAttachmentTests
 	{
 		private const uint ApicBase = 0x10000;
@@ -121,6 +142,85 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			Apic.Store32(LocalAPIC.LVT_LINT1, LocalAPIC.LVT_MASK);
 			LocalAPIC.Setup(Apic);
 			Assert.True(LocalAPIC.IsInitialized);
+		}
+
+		[Theory]
+		[InlineData(0u)]
+		[InlineData(0x200u)]
+		public void TimerCalibrationRestoresBootstrapRegistersAndInterrupts(uint state)
+		{
+			SetUp();
+			Apic.Store32(0x320, LocalAPIC.LVT_MASK | 0x40);
+			Apic.Store32(0x3E0, 11);
+			Apic.Store32(0x380, 123);
+			Apic.Store32(0x390, uint.MaxValue - 256);
+			Mosa.Kernel.BareMetal.Platform.Interrupt.State = state;
+			LocalAPIC.CalibrateSchedulerTimer();
+			Assert.Equal(LocalAPIC.LVT_MASK | 0x40, Apic.Load32(0x320));
+			Assert.Equal(11u, Apic.Load32(0x3E0));
+			Assert.Equal(123u, Apic.Load32(0x380));
+			Assert.Equal(state, Mosa.Kernel.BareMetal.Platform.Interrupt.State);
+		}
+
+		[Fact]
+		public void FailedCalibrationRestoresRegistersAndCannotStartTimer()
+		{
+			SetUp();
+			Apic.Store32(0x320, LocalAPIC.LVT_MASK | 0x40);
+			Apic.Store32(0x3E0, 11);
+			Apic.Store32(0x380, 123);
+			Native.TimerStuckHigh = true;
+			Mosa.Kernel.BareMetal.Platform.Interrupt.State = 0x200;
+			Assert.Throws<InvalidOperationException>(LocalAPIC.CalibrateSchedulerTimer);
+			Assert.Equal(LocalAPIC.LVT_MASK | 0x40, Apic.Load32(0x320));
+			Assert.Equal(11u, Apic.Load32(0x3E0));
+			Assert.Equal(123u, Apic.Load32(0x380));
+			Assert.Equal(0x200u, Mosa.Kernel.BareMetal.Platform.Interrupt.State);
+			MSR.Base &= ~(1ul << 8);
+			Assert.Throws<InvalidOperationException>(LocalAPIC.StartSchedulerTimer);
+		}
+
+		[Theory]
+		[InlineData(0xFFu)]
+		[InlineData(0x1FFu)]
+		public void ApTimerEnablesSoftwareApicAndUsesCalibratedCount(uint spurious)
+		{
+			SetUp();
+			Apic.Store32(0x320, LocalAPIC.LVT_MASK);
+			Apic.Store32(0x390, uint.MaxValue - 256);
+			LocalAPIC.CalibrateSchedulerTimer();
+			MSR.Base &= ~(1ul << 8);
+			Apic.Store32(0xF0, spurious);
+			LocalAPIC.StartSchedulerTimer();
+			Assert.Equal(0x1FFu, Apic.Load32(0xF0));
+			Assert.Equal(3u, Apic.Load32(0x3E0));
+			Assert.Equal((1u << 17) | InterruptVector.SchedulerTimer, Apic.Load32(0x320));
+			Assert.Equal(256u, Apic.Load32(0x380));
+		}
+
+		[Fact]
+		public void FirmwareOwnedTimerIsNotOverwritten()
+		{
+			SetUp();
+			Apic.Store32(0x320, 0x40);
+			Apic.Store32(0x380, 123);
+			Assert.Throws<InvalidOperationException>(LocalAPIC.CalibrateSchedulerTimer);
+			Assert.Equal(0x40u, Apic.Load32(0x320));
+			Assert.Equal(123u, Apic.Load32(0x380));
+		}
+
+		[Fact]
+		public void ApTimerRejectsBootstrapProcessorAndAlreadyArmedTimer()
+		{
+			SetUp();
+			Apic.Store32(0x320, LocalAPIC.LVT_MASK);
+			Apic.Store32(0x390, uint.MaxValue - 256);
+			LocalAPIC.CalibrateSchedulerTimer();
+			Assert.Throws<InvalidOperationException>(LocalAPIC.StartSchedulerTimer);
+			MSR.Base &= ~(1ul << 8);
+			LocalAPIC.StartSchedulerTimer();
+			Assert.Throws<InvalidOperationException>(LocalAPIC.StartSchedulerTimer);
+			Assert.Equal(256u, Apic.Load32(0x380));
 		}
 
 		[Fact]
@@ -176,6 +276,156 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			Assert.False(LocalAPIC.TrySendIpi(1, InitAssert));
 			Assert.False(LocalAPIC.IsInitialized);
 			Assert.Equal(0u, Apic.Load32(LocalAPIC.ICR_LOW));
+		}
+
+		[Theory]
+		[InlineData(InterruptVector.GcStop)]
+		[InlineData(InterruptVector.TlbShootdown)]
+		public void FixedSmpVectorIsAccepted(uint vector)
+		{
+			SetUp();
+			Assert.True(LocalAPIC.TrySendIpi(1, vector));
+			Assert.Equal(1u << 24, Apic.Load32(LocalAPIC.ICR_HIGH));
+			Assert.Equal(vector, Apic.Load32(LocalAPIC.ICR_LOW));
+		}
+
+		[Fact]
+		public void UnitTestSignalIsNotAnSmpIpi()
+		{
+			SetUp();
+			Assert.NotEqual(InterruptVector.UnitTestSignal, InterruptVector.TlbShootdown);
+			Assert.NotEqual(InterruptVector.UnitTestSignal, InterruptVector.GcStop);
+			Assert.False(LocalAPIC.TrySendIpi(1, InterruptVector.UnitTestSignal));
+			Assert.Equal(0u, Apic.Load32(LocalAPIC.ICR_LOW));
+		}
+
+		[Fact]
+		public void ShootdownUsesLocalApicOnBothBootstrapAndSecondaryProcessors()
+		{
+			SetUp();
+			ProcessorTopology.TrampolinePageOwnershipVerified = false;
+			Assert.True(LocalAPIC.TrySendShootdown(1));
+			Assert.Equal(1u << 24, Apic.Load32(LocalAPIC.ICR_HIGH));
+			Assert.Equal(InterruptVector.TlbShootdown, Apic.Load32(LocalAPIC.ICR_LOW));
+
+			MSR.Base &= ~(1u << 8);
+			Apic.Store32(0x20, 1u << 24);
+			Assert.True(LocalAPIC.TrySendShootdown(0));
+			Assert.Equal(0u, Apic.Load32(LocalAPIC.ICR_HIGH));
+			Assert.False(LocalAPIC.TrySendShootdown(byte.MaxValue));
+		}
+
+		[Fact]
+		public void ShootdownReportsIpiDeliveryFailure()
+		{
+			SetUp();
+			Pointer.SimulatePendingIpiOnWrite = true;
+			try
+			{
+				Assert.False(LocalAPIC.TrySendShootdown(1));
+				Assert.NotEqual(0u, Apic.Load32(LocalAPIC.ICR_LOW) & LocalAPIC.ICR_DELIVERY_PENDING);
+			}
+			finally
+			{
+				Pointer.SimulatePendingIpiOnWrite = false;
+			}
+		}
+
+		[Fact]
+		public async System.Threading.Tasks.Task ShootdownWaitsForEachNewGenerationAndFailsWhenProcessorDoesNotRespond()
+		{
+			SetUp();
+			var apicMemory = Pointer.Memory;
+			Native.Processor = 0;
+			Native.Flushes[0] = 0;
+			Native.Flushes[1] = 0;
+			TlbShootdown.Initialize(2);
+			var initialState = TlbShootdown.Enter();
+			try { TlbShootdown.Invalidate(); }
+			finally { TlbShootdown.Exit(initialState); }
+			Assert.Equal(0u, Apic.Load32(LocalAPIC.ICR_LOW));
+			Assert.Equal(0, Native.Flushes[1]);
+			using var registered = new System.Threading.ManualResetEventSlim();
+			using var stop = new System.Threading.ManualResetEventSlim();
+			var worker = System.Threading.Tasks.Task.Run(() =>
+			{
+				Native.Processor = 1;
+				var state = TlbShootdown.Enter();
+				try { TlbShootdown.RegisterProcessor(); }
+				finally { TlbShootdown.Exit(state); }
+				registered.Set();
+				while (!stop.IsSet)
+					TlbShootdown.ServicePending();
+			});
+			try
+			{
+				Assert.True(registered.Wait(TimeSpan.FromSeconds(10)));
+				for (var round = 0; round < 4; round++)
+				{
+					var before = System.Threading.Volatile.Read(ref Native.Flushes[1]);
+					var state = TlbShootdown.Enter();
+					try { TlbShootdown.Invalidate(); }
+					finally { TlbShootdown.Exit(state); }
+					Assert.Equal(before + 1, System.Threading.Volatile.Read(ref Native.Flushes[1]));
+				}
+			}
+			finally
+			{
+				stop.Set();
+				await worker.WaitAsync(TimeSpan.FromSeconds(10));
+			}
+
+			Pointer.Memory = apicMemory;
+			Native.Processor = 0;
+			var timeoutState = TlbShootdown.Enter();
+			try { Assert.Throws<InvalidOperationException>(TlbShootdown.Invalidate); }
+			finally { TlbShootdown.Exit(timeoutState); }
+		}
+
+		[Fact]
+		public void SecondaryAttachmentDoesNotReplaceBootstrapRouting()
+		{
+			SetUp();
+			MSR.Base &= ~(1u << 8);
+			Apic.Store32(0x20, 1u << 24);
+			Apic.Store32(LocalAPIC.LVT_LINT0, 0x8700);
+			Assert.True(LocalAPIC.IsSecondaryProcessorAttachmentValid());
+
+			MSR.Base |= 1u << 8;
+			Apic.Store32(0x20, 0);
+			Apic.Store32(LocalAPIC.LVT_LINT0, LocalAPIC.LVT_MASK);
+			Assert.True(LocalAPIC.TrySendIpi(1, InitAssert));
+		}
+
+		[Theory]
+		[InlineData(0)]
+		[InlineData(1)]
+		[InlineData(2)]
+		[InlineData(3)]
+		[InlineData(4)]
+		[InlineData(5)]
+		[InlineData(6)]
+		[InlineData(7)]
+		[InlineData(8)]
+		public void InvalidSecondaryAttachmentDoesNotInvalidateBootstrap(int change)
+		{
+			SetUp();
+			MSR.Base &= ~(1u << 8);
+			switch (change)
+			{
+				case 0: PageTable.Valid = false; break;
+				case 1: Native.HasApic = false; break;
+				case 2: MSR.Available = false; break;
+				case 3: MSR.Base |= LocalAPIC.IA32_APIC_BASE_MSR_X2APIC; break;
+				case 4: MSR.Base ^= 0x1000; break;
+				case 5: MSR.Base |= 1u << 8; break;
+				case 6: MSR.Base &= ~LocalAPIC.IA32_APIC_BASE_MSR_ENABLE; break;
+				case 7: MSR.Base |= 1UL << 32; break;
+				case 8: PageTable.Mapping = new Pointer(0x11000); break;
+			}
+			Assert.False(LocalAPIC.IsSecondaryProcessorAttachmentValid());
+			Assert.True(LocalAPIC.IsInitialized);
+			Assert.Equal(Apic, LocalAPIC.Pointer);
 		}
 
 		[Theory]

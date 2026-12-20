@@ -49,35 +49,44 @@ public static class GCMemory
 
 	public static Pointer AllocateMemory(uint size)
 	{
-		Lock();
-
-		var heapUsed = CurrentHeap.Used;
-
-		if (heapUsed > CurrentHeap.Size || CurrentHeap.Address.IsNull || CurrentHeap.Size - heapUsed < size)
+		var state = Lock();
+		try
 		{
-			// The unused tail of the old heap is simply abandoned; Used already excludes it
-			CurrentHeap = AllocateHeap(size > DefaultHeapSize ? size : DefaultHeapSize);
-			heapUsed = 0;
+			var heapUsed = CurrentHeap.Used;
+
+			if (heapUsed > CurrentHeap.Size || CurrentHeap.Address.IsNull || CurrentHeap.Size - heapUsed < size)
+			{
+				// The unused tail of the old heap is simply abandoned; Used already excludes it
+				CurrentHeap = AllocateHeap(size > DefaultHeapSize ? size : DefaultHeapSize);
+				heapUsed = 0;
+			}
+
+			var at = CurrentHeap.Address + heapUsed;
+			// Fault in shared heap pages before another CPU can allocate from them.
+			at.Clear(size);
+			CurrentHeap.Used = heapUsed + size;
+			return at;
 		}
-
-		var at = CurrentHeap.Address + heapUsed;
-		CurrentHeap.Used = heapUsed + size;
-
-		Unlock();
-
-		return at;
+		finally
+		{
+			Unlock(state);
+		}
 	}
 
-	private static void Lock()
+	private static uint Lock()
 	{
+		var state = Platform.Interrupt.SaveAndDisable();
 		while (Interlocked.CompareExchange(ref allocatorLock, 1, 0) != 0)
 		{
+			Platform.Interrupt.ServicePendingShootdown();
 		}
+		return state;
 	}
 
-	private static void Unlock()
+	private static void Unlock(uint state)
 	{
-		Interlocked.CompareExchange(ref allocatorLock, 0, 1);
+		Interlocked.Exchange(ref allocatorLock, 0);
+		Platform.Interrupt.Restore(state);
 	}
 
 	private static GCHeap AllocateHeap(uint minimumSize)

@@ -1,9 +1,12 @@
-﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
+﻿
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System.Threading;
 using Mosa.Runtime;
 
 namespace Mosa.Kernel.BareMetal;
 
+[NoSafePoint]
 public static class VirtualPageAllocator
 {
 	#region Private Members
@@ -13,6 +16,7 @@ public static class VirtualPageAllocator
 	// Page pool consist of bitmap + # of entries + # of free entries
 
 	private static ulong NextAvailablePage;
+	private static int allocatorLock;
 
 	#endregion Private Members
 
@@ -45,18 +49,42 @@ public static class VirtualPageAllocator
 		var addressLimit = Pointer.Size == 4 ? X86AddressLimit : X64AddressLimit;
 		var maximumPage = addressLimit / Page.Size;
 
-		if (NextAvailablePage > maximumPage || count > maximumPage - NextAvailablePage)
-			Debug.Fatal();
+		var state = Lock();
+		try
+		{
+			if (NextAvailablePage > maximumPage || count > maximumPage - NextAvailablePage)
+				Debug.Fatal();
 
-		var available = new Pointer(NextAvailablePage * Page.Size);
-		NextAvailablePage += count;
-
-		return available;
+			var available = new Pointer(NextAvailablePage * Page.Size);
+			NextAvailablePage += count;
+			return available;
+		}
+		finally
+		{
+			Unlock(state);
+		}
 	}
 
 	public static void Release(Pointer virtualPage, uint count)
 	{
-		// TODO - Release pages of virtual memory
+		Debug.WriteLine("VirtualPageAllocator: releasing reservations is not supported");
+		Debug.Fatal();
+	}
+
+	private static uint Lock()
+	{
+		var state = Platform.Interrupt.SaveAndDisable();
+		while (Interlocked.CompareExchange(ref allocatorLock, 1, 0) != 0)
+		{
+			Platform.Interrupt.ServicePendingShootdown();
+		}
+		return state;
+	}
+
+	private static void Unlock(uint state)
+	{
+		Interlocked.Exchange(ref allocatorLock, 0);
+		Platform.Interrupt.Restore(state);
 	}
 
 	public static Pointer Allocate(Pointer virtualPage)

@@ -1,5 +1,6 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System.Threading;
 using Mosa.Runtime;
 using Mosa.Runtime.x86;
 
@@ -19,6 +20,8 @@ internal static class PageTable
 	private static bool localApicMappingVerified;
 	private static bool trampolineMappingsProtected;
 	private static bool startupMappingsProtected;
+	private static int mappingLock;
+	private static Pointer faultScratchPage;
 
 	#region Constants
 
@@ -151,6 +154,7 @@ internal static class PageTable
 		Debug.WriteLine("x86.PageTable:MapIdentityPages() [Exit]");
 	}
 
+	/// <exclude />
 	public static void Enable()
 	{
 		Debug.WriteLine("x86.PageTable:Enable()");
@@ -281,48 +285,66 @@ internal static class PageTable
 
 	public static void MapVirtualAddressToPhysical(Pointer virtualAddress, Pointer physicalAddress, bool present = true)
 	{
-		const uint addressMask = 0xFFFFF000u;
-		var virtualPage = virtualAddress.ToUInt32() & addressMask;
-		var physicalPage = physicalAddress.ToUInt32() & addressMask;
-
-		if (trampolineMappingsProtected)
+		var interruptState = TlbShootdown.Enter();
+		var modified = false;
+		while (Interlocked.CompareExchange(ref mappingLock, 1, 0) != 0)
 		{
-			var isTrampolineIdentity = CheckTrampolineMapping(ProcessorTopology.TrampolinePage, virtualPage, physicalPage, present);
-			for (var index = 0; index < ProcessorTopology.Count; index++)
-				isTrampolineIdentity |= CheckTrampolineMapping(ProcessorTopology.GetTrampolineCandidate(index), virtualPage, physicalPage, present);
-
-			if (isTrampolineIdentity)
-				return;
+			TlbShootdown.ServicePending();
 		}
 
-		if (startupMappingsProtected)
+		try
 		{
-			var isStartupIdentity = CheckStartupMapping(PageDirectory, Page.Size, virtualPage, physicalPage, present);
-			isStartupIdentity |= CheckStartupMapping(PageTables, PageTableCount * Page.Size, virtualPage, physicalPage, present);
-			for (var index = 0; index < ProcessorTopology.Count; index++)
+			const uint addressMask = 0xFFFFF000u;
+			var virtualPage = virtualAddress.ToUInt32() & addressMask;
+			var physicalPage = physicalAddress.ToUInt32() & addressMask;
+
+			if (trampolineMappingsProtected)
 			{
-				isStartupIdentity |= CheckStartupMapping(ProcessorTopology.GetStartupHandoff(index), ApStartup.HandoffSize, virtualPage, physicalPage, present);
-				isStartupIdentity |= CheckStartupMapping(ProcessorTopology.GetStartupStack(index), ApStartup.StackSize, virtualPage, physicalPage, present);
+				var isTrampolineIdentity = CheckTrampolineMapping(ProcessorTopology.TrampolinePage, virtualPage, physicalPage, present);
+				for (var index = 0; index < ProcessorTopology.Count; index++)
+					isTrampolineIdentity |= CheckTrampolineMapping(ProcessorTopology.GetTrampolineCandidate(index), virtualPage, physicalPage, present);
+
+				if (isTrampolineIdentity)
+					return;
 			}
 
-			if (isStartupIdentity)
-				return;
-		}
-
-		if (!localApicMapping.IsNull)
-		{
-			var apicPage = localApicMapping.ToUInt32();
-			if (virtualPage == apicPage && physicalPage == apicPage && present)
-				return;
-
-			if (virtualPage == apicPage || (present && physicalPage == apicPage))
+			if (startupMappingsProtected)
 			{
-				Debug.WriteLine("x86.PageTable: refusing conflicting local APIC mapping");
-				Debug.Fatal();
-			}
-		}
+				var isStartupIdentity = CheckStartupMapping(PageDirectory, Page.Size, virtualPage, physicalPage, present);
+				isStartupIdentity |= CheckStartupMapping(PageTables, PageTableCount * Page.Size, virtualPage, physicalPage, present);
+				for (var index = 0; index < ProcessorTopology.Count; index++)
+				{
+					isStartupIdentity |= CheckStartupMapping(ProcessorTopology.GetStartupHandoff(index), ApStartup.HandoffSize, virtualPage, physicalPage, present);
+					isStartupIdentity |= CheckStartupMapping(ProcessorTopology.GetStartupStack(index), ApStartup.StackSize, virtualPage, physicalPage, present);
+				}
 
-		PageTables.Store32(virtualPage >> 10, physicalPage | (present ? Constant.Present : 0x0u) | Constant.ReadWrite | Constant.UserSupervisor);
+				if (isStartupIdentity)
+					return;
+			}
+
+			if (!localApicMapping.IsNull)
+			{
+				var apicPage = localApicMapping.ToUInt32();
+				if (virtualPage == apicPage && physicalPage == apicPage && present)
+					return;
+
+				if (virtualPage == apicPage || (present && physicalPage == apicPage))
+				{
+					Debug.WriteLine("x86.PageTable: refusing conflicting local APIC mapping");
+					Debug.Fatal();
+				}
+			}
+
+			PageTables.Store32(virtualPage >> 10, physicalPage | (present ? Constant.Present : 0x0u) | Constant.ReadWrite | Constant.UserSupervisor);
+			modified = true;
+		}
+		finally
+		{
+			Interlocked.Exchange(ref mappingLock, 0);
+			if (modified && (Native.GetCR0() & 0x80000000u) != 0)
+				TlbShootdown.Invalidate();
+			TlbShootdown.Exit(interruptState);
+		}
 	}
 
 	private static bool CheckStartupMapping(Pointer start, uint size, uint virtualPage, uint physicalPage, bool present)
@@ -372,23 +394,76 @@ internal static class PageTable
 		if ((directoryEntry & (Constant.Present | largePage)) != Constant.Present || (directoryEntry & addressMask) != PageTables.ToUInt32())
 			return false;
 
-		var offset = GC.GCPollPage.Address >> 10;
-		var entry = PageTables.Load32(offset);
-		if ((entry & addressMask) != GC.GCPollPage.Address || (entry & global) != 0)
-			return false;
+		var state = TlbShootdown.Enter();
+		var modified = false;
+		while (Interlocked.CompareExchange(ref mappingLock, 1, 0) != 0)
+			TlbShootdown.ServicePending();
+		try
+		{
+			var offset = GC.GCPollPage.Address >> 10;
+			var entry = PageTables.Load32(offset);
+			if ((entry & addressMask) != GC.GCPollPage.Address || (entry & global) != 0)
+				return false;
 
-		PageTables.Store32(offset, present ? entry | Constant.Present : entry & ~Constant.Present);
+			PageTables.Store32(offset, present ? entry | Constant.Present : entry & ~Constant.Present);
+			modified = true;
+			return true;
+		}
+		finally
+		{
+			Interlocked.Exchange(ref mappingLock, 0);
+			if (modified)
+				TlbShootdown.Invalidate();
+			TlbShootdown.Exit(state);
+		}
+	}
 
-		// Reloading CR3 flushes non-global translations on this CPU only.
-		Native.SetCR3(cr3);
-		return true;
+	internal static Pointer ResolvePageFault(Pointer virtualAddress)
+	{
+		var state = InterruptState.SaveAndDisable();
+		while (Interlocked.CompareExchange(ref mappingLock, 1, 0) != 0)
+		{
+			TlbShootdown.ServicePending();
+		}
+		try
+		{
+			const uint addressMask = 0xFFFFF000u;
+			var page = virtualAddress.ToUInt32() & addressMask;
+			var entry = PageTables.Load32(page >> 10);
+			if ((entry & Constant.Present) != 0)
+			{
+				Native.SetCR3(Native.GetCR3());
+				return new Pointer(entry & addressMask);
+			}
+
+			if (faultScratchPage.IsNull)
+				faultScratchPage = VirtualPageAllocator.ReservePage();
+
+			var physical = PageFrameAllocator.Allocate();
+			if (physical.IsNull)
+				return Pointer.Zero;
+
+			var scratchOffset = faultScratchPage.ToUInt32() >> 10;
+			PageTables.Store32(scratchOffset, physical.ToUInt32() | Constant.Present | Constant.ReadWrite);
+			Native.SetCR3(Native.GetCR3());
+			Page.ClearPage(faultScratchPage);
+			PageTables.Store32(scratchOffset, 0);
+			// Publish only after initialization; a second CPU may already be waiting on this fault.
+			PageTables.Store32(page >> 10, physical.ToUInt32() | Constant.Present | Constant.ReadWrite | Constant.UserSupervisor);
+			Native.SetCR3(Native.GetCR3());
+			return physical;
+		}
+		finally
+		{
+			Interlocked.Exchange(ref mappingLock, 0);
+			InterruptState.Restore(state);
+		}
 	}
 
 	public static Pointer GetPhysicalAddressFromVirtual(Pointer virtualAddress)
 	{
 		var address = virtualAddress.ToUInt32();
-		var offset = ((address & 0xFFFFF000u) >> 10) + (address & 0xFFFu);
-
-		return PageTables.LoadPointer(offset);
+		var entry = PageTables.Load32((address & 0xFFFFF000u) >> 10);
+		return (entry & Constant.Present) == 0 ? Pointer.Zero : new Pointer((entry & 0xFFFFF000u) | (address & 0xFFFu));
 	}
 }

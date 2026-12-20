@@ -28,15 +28,33 @@
 	<ItemGroup>
 		<Compile Include="..\Mosa.Kernel.BareMetal\SchedulerDispatch.cs" Link="SchedulerDispatch.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\Thread.cs" Link="Thread.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\ThreadRetirement.cs" Link="ThreadRetirement.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\SystemCallRequest.cs" Link="SystemCallRequest.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\IPC\Message.cs" Link="IPC\Message.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\IPC\MessageQueue.cs" Link="IPC\MessageQueue.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\IPC\ServiceIdentification.cs" Link="IPC\ServiceIdentification.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\IPC\ServiceQueueRegistry.cs" Link="IPC\ServiceQueueRegistry.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\IPC\ServiceEndpoint.cs" Link="IPC\ServiceEndpoint.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\VirtualPageAllocator.cs" Link="VirtualPageAllocator.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\InterruptQueue.cs" Link="InterruptQueue.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\VirtualMemory\MemoryHeap.cs" Link="VirtualMemory\MemoryHeap.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\VirtualMemory\MemoryHeapList.cs" Link="VirtualMemory\MemoryHeapList.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\GC\GCSafePoint.cs" Link="GC\GCSafePoint.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\GC\GCPollPage.cs" Link="GC\GCPollPage.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x86\TrampolinePageSelector.cs" Link="TrampolinePageSelector.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x86\StartupMappingVerifier.cs" Link="StartupMappingVerifier.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.x86\InterruptVector.cs" Link="InterruptVector.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x86\LocalAPIC.cs" Link="LocalAPIC.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.x86\TlbShootdown.cs" Link="TlbShootdown.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x86\ApStartupTimer.cs" Link="ApStartupTimer.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\MultibootSpecification\MultibootV2.cs" Link="MultibootV2.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.Benchmark\BenchmarkWorkloads.cs" Link="Benchmarks\BenchmarkWorkloads.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.Benchmark\BenchmarkRunner.cs" Link="Benchmarks\BenchmarkRunner.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.Benchmark\BenchmarkBoot.cs" Link="Benchmarks\BenchmarkBoot.cs" />
 		<Compile Include="..\Mosa.DeviceDriver\ACPI\ACPISDTHeader.cs" Link="Benchmarks\ACPISDTHeader.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\ISA\KeyboardScanCodeQueue.cs" Link="KeyboardScanCodeQueue.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\ISA\StandardKeyboard.cs" Link="StandardKeyboard.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Services\InterruptDispatch.cs" Link="InterruptDispatch.cs" />
 	</ItemGroup>
 
 </Project>

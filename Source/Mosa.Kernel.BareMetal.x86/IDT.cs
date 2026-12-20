@@ -70,6 +70,15 @@ public static class IDT
 		Interrupt = handler;
 	}
 
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	internal static void SetupProcessor()
+	{
+		if (IDTTable.IsNull)
+			Debug.Fatal();
+		Native.Lidt(IDTTable.ToUInt32());
+		Native.Sti();
+	}
+
 	#endregion Public API
 
 	#region Private Methods
@@ -2254,7 +2263,13 @@ public static class IDT
 					break;
 				}
 
-				var physicalpage = VirtualPageAllocator.Allocate(new Pointer(cr2));
+				if ((stack.ErrorCode & 9) != 0)
+				{
+					Error(stack, "Page Protection or Reserved Bit Violation");
+					break;
+				}
+
+				var physicalpage = PageTable.ResolvePageFault(new Pointer(cr2));
 
 				if (physicalpage.IsNull)
 				{
@@ -2282,12 +2297,28 @@ public static class IDT
 				BareMetal.Scheduler.ClockInterrupt(stackStatePointer);
 				return;
 
+			case InterruptVector.SchedulerTimer:
+				LocalAPIC.SendEndOfInterrupt();
+				BareMetal.Scheduler.ClockInterrupt(stackStatePointer);
+				return;
+
+			case InterruptVector.GcStop:
+				if (!GC.GCSafePoint.Park(stackStatePointer, 0x34))
+					Error(stack, "Invalid GC stop context");
+				LocalAPIC.SendEndOfInterrupt();
+				return;
+
+			case InterruptVector.TlbShootdown:
+				TlbShootdown.ServicePending();
+				LocalAPIC.SendEndOfInterrupt();
+				return;
+
 			case Scheduler.IRQ.SystemCall:
 				BareMetal.Scheduler.SystemCall(stackStatePointer, new Pointer(stack.EAX));
 				break;
 
 			case Scheduler.IRQ.ThreadTermination:
-				BareMetal.Scheduler.TerminateCurrentThread();
+				BareMetal.Scheduler.TerminateCurrentThread(stackStatePointer);
 				break;
 
 			case Scheduler.IRQ.ThreadYield:

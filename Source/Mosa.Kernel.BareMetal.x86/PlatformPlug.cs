@@ -18,6 +18,30 @@ public static class PlatformPlug
 	public static void ForceInclude()
 	{ }
 
+	[NoSafePoint]
+	[Plug("Mosa.Runtime.MonitorSupport::GetCurrentOwner")]
+	public static uint GetMonitorOwner() => BareMetal.Scheduler.CurrentMonitorOwner;
+
+	[NoSafePoint]
+	[Plug("Mosa.Runtime.MonitorSupport::OnAcquired")]
+	public static void MonitorAcquired(uint owner) => BareMetal.Scheduler.RecordMonitorAcquired(owner);
+
+	[NoSafePoint]
+	[Plug("Mosa.Runtime.MonitorSupport::OnReleased")]
+	public static void MonitorReleased(uint owner) => BareMetal.Scheduler.RecordMonitorReleased(owner);
+
+	[NoSafePoint]
+	[Plug("Mosa.Runtime.MonitorSupport::OnContention")]
+	public static void YieldForMonitor()
+	{
+		var state = InterruptState.SaveAndDisable();
+		if ((state & 0x200) == 0)
+			TlbShootdown.ServicePending();
+		InterruptState.Restore(state);
+		if ((state & 0x200) != 0)
+			BareMetal.Scheduler.YieldForMonitor();
+	}
+
 	[Plug("Mosa.Kernel.BareMetal.Platform::Setup")]
 	public static void Setup(Pointer stackFrame)
 	{
@@ -56,6 +80,12 @@ public static class PlatformPlug
 	[Plug("Mosa.Kernel.BareMetal.Platform::StartSecondaryProcessors")]
 	public static void StartSecondaryProcessors() => ApStartup.Start();
 
+	[Plug("Mosa.Kernel.BareMetal.Platform::EnableManagedSecondaryProcessors")]
+	public static void EnableManagedSecondaryProcessors() => ApStartup.EnableManagedProcessors();
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetProcessorCount")]
+	public static int GetProcessorCount() => ProcessorTopology.OnlineProcessorCount;
+
 	[Plug("Mosa.Kernel.BareMetal.Platform::ReserveTrampolinePage")]
 	public static void ReserveTrampolinePage() => ProcessorTopology.ReserveTrampolineCandidates();
 
@@ -65,6 +95,7 @@ public static class PlatformPlug
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetInitialGCMemoryPool")]
 	public static AddressRange GetInitialGCMemoryPool() => new AddressRange(InitialGCMemoryPoolAddress, InitialGCMemoryPoolSize);
 
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetPlatformArchitecture")]
 	public static PlatformArchitecture GetPlatformArchitecture() => PlatformArchitecture.X86;
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::ConsoleWrite")]
@@ -132,6 +163,9 @@ public static class PlatformPlug
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Setup")]
 		public static void Setup() => IDT.Setup();
 
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::BroadcastFixedVector")]
+		public static void BroadcastFixedVector(uint vector) => LocalAPIC.BroadcastFixedVector((byte)vector);
+
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::SetHandler")]
 		public static void SetHandler(InterruptHandler handler) => IDT.SetInterruptHandler(handler);
 
@@ -140,6 +174,15 @@ public static class PlatformPlug
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Disable")]
 		public static void Disable() => Native.Cli();
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::SaveAndDisable")]
+		public static uint SaveAndDisable() => InterruptState.SaveAndDisable();
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Restore")]
+		public static void Restore(uint state) => InterruptState.Restore(state);
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::ServicePendingShootdown")]
+		public static void ServicePendingShootdown() => TlbShootdown.ServicePending();
 	}
 
 	[NoSafePoint]
@@ -168,7 +211,17 @@ public static class PlatformPlug
 	public static class SchedulerPlug
 	{
 		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::GetProcessorSlotCount")]
-		public static int GetProcessorSlotCount() => ProcessorTopology.Count < 255 ? ProcessorTopology.Count + 1 : 256;
+		public static int GetProcessorSlotCount()
+		{
+			if (!BootSettings.EnableExperimentalSecondaryProcessorScheduling || !BootSettings.EnableExperimentalSecondaryProcessorStartup)
+				return 1;
+
+			var count = ProcessorTopology.OnlineProcessorCount;
+			return count > 0 && count < 256 ? count : 256;
+		}
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::SupportsMonitorOwnershipAccounting")]
+		public static bool SupportsMonitorOwnershipAccounting() => true;
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::GetProcessorIndex")]
 		public static int GetProcessorIndex()
@@ -180,10 +233,13 @@ public static class PlatformPlug
 			if (apicId == ProcessorTopology.BootstrapApicId)
 				return 0;
 
-			for (var index = 0; index < ProcessorTopology.Count && index < 255; index++)
+			for (var index = 0; index < ProcessorTopology.Count; index++)
 			{
 				if (ProcessorTopology.IsEnabled(index) && !ProcessorTopology.IsX2Apic(index) && ProcessorTopology.GetApicId(index) == apicId)
-					return index + 1;
+				{
+					var slot = ProcessorTopology.GetSchedulerSlot(index);
+					return slot > 0 && slot < ProcessorTopology.OnlineProcessorCount ? slot : -1;
+				}
 			}
 			return -1;
 		}
@@ -193,6 +249,9 @@ public static class PlatformPlug
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::Yield")]
 		public static void Yield() => Scheduler.Yield();
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::Idle")]
+		public static void Idle() => Scheduler.Idle();
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::SignalTermination")]
 		public static void SignalTermination() => Scheduler.SignalTermination();

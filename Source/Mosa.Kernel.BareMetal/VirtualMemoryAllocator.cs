@@ -1,16 +1,20 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System.Threading;
 using Mosa.DeviceSystem.Misc;
 using Mosa.Kernel.BareMetal.VirtualMemory;
+using Mosa.Runtime;
 
 namespace Mosa.Kernel.BareMetal;
 
+[NoSafePoint]
 public static class VirtualMemoryAllocator
 {
 	private const uint DefaultHeapSize = 0x1000000u; // 16MB
 
 	private static MemoryHeapList HeapList;
 	private static MemoryHeap CurrentHeap;
+	private static int allocatorLock;
 
 	#region Public API
 
@@ -26,7 +30,7 @@ public static class VirtualMemoryAllocator
 			Count = 0
 		};
 
-		CurrentHeap = AllocateHeap();
+		CurrentHeap = AllocateHeap(DefaultHeapSize);
 
 		Debug.WriteLine("VirtualMemoryAllocator:Setup() [Exit]");
 	}
@@ -36,43 +40,69 @@ public static class VirtualMemoryAllocator
 		if (alignment == 0)
 			alignment = 1;
 
-		var heapStart = CurrentHeap.Address;
-		var heapSize = CurrentHeap.Size;
-		var heapUsed = CurrentHeap.Used;
-
-		var headerSize = 4u; // size of 32bit value
-
-		// Heap start is page aligned, so aligning the offset aligns the address (alignment must be a power of 2, <= page size)
-		if (heapStart.IsNull || heapSize - heapUsed < size + headerSize + alignment)
+		const uint headerSize = sizeof(uint);
+		if (alignment > Page.Size || (alignment & (alignment - 1)) != 0 ||
+			size > uint.MaxValue - headerSize - (alignment - 1))
 		{
-			CurrentHeap = AllocateHeap();
-			heapStart = CurrentHeap.Address;
-			heapUsed = 0;
+			Debug.WriteLine("VirtualMemoryAllocator: invalid size or alignment");
+			Debug.Fatal();
 		}
 
-		var offset = (heapUsed + headerSize + alignment - 1) & ~(alignment - 1);
-		var at = heapStart + offset;
+		var requiredSize = size + headerSize + alignment - 1;
+		var state = Platform.Interrupt.SaveAndDisable();
+		while (Interlocked.CompareExchange(ref allocatorLock, 1, 0) != 0)
+		{
+			Platform.Interrupt.ServicePendingShootdown();
+		}
+		try
+		{
+			var heapUsed = CurrentHeap.Used;
+			if (CurrentHeap.Address.IsNull || heapUsed > CurrentHeap.Size || CurrentHeap.Size - heapUsed < requiredSize)
+			{
+				CurrentHeap = AllocateHeap(requiredSize);
+				heapUsed = 0;
+			}
 
-		(at - headerSize).Store32(0, size); // store size before allocation
+			var offset = (heapUsed + headerSize + alignment - 1) & ~(alignment - 1);
+			var at = CurrentHeap.Address + offset;
+			// Initialize backing pages before another CPU allocates from the same heap.
+			at.Clear(size);
+			(at - headerSize).Store32(0, size);
+			CurrentHeap.Used = offset + size;
 
-		Debug.WriteLine("+ Allocating Memory: size = ", size, " @ ", new Hex(at));
-
-		CurrentHeap.Used = offset + size;
-
-		return new ConstrainedPointer(at, size);
+			Debug.WriteLine("+ Allocating Memory: size = ", size, " @ ", new Hex(at));
+			return new ConstrainedPointer(at, size);
+		}
+		finally
+		{
+			Interlocked.Exchange(ref allocatorLock, 0);
+			Platform.Interrupt.Restore(state);
+		}
 	}
 
 	#endregion Public API
 
-	private static MemoryHeap AllocateHeap()
+	private static MemoryHeap AllocateHeap(uint minimumSize)
 	{
+		if (HeapList.Count >= MemoryHeapList.MaximumHeaps)
+		{
+			Debug.WriteLine("VirtualMemoryAllocator: heap table exhausted");
+			Debug.Fatal();
+		}
+
+		if (minimumSize > uint.MaxValue - (Page.Size - 1))
+		{
+			Debug.WriteLine("VirtualMemoryAllocator: heap size overflow");
+			Debug.Fatal();
+		}
+
 		var heap = HeapList.GetHeapEntry(HeapList.Count);
+		var size = minimumSize > DefaultHeapSize ? (minimumSize + Page.Size - 1) & ~(Page.Size - 1) : DefaultHeapSize;
 
-		var size = DefaultHeapSize;
-
-		heap.Address = VirtualPageAllocator.ReservePages(DefaultHeapSize / Page.Size);
+		heap.Address = VirtualPageAllocator.ReservePages(size / Page.Size);
 		heap.Size = size;
 		heap.Used = 0;
+		HeapList.Count++;
 
 		Debug.WriteLine("+ Allocated New Heap: size = ", new Hex(size), " @ ", new Hex(heap.Address));
 

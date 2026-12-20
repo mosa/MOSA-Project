@@ -17,6 +17,7 @@ public static class BootOptions
 		RuntimeOptions = Multiboot.CommandLinePointer;
 		BootSettings.EnableExperimentalSecondaryProcessorStartup = IsValue("secondary-processors", "1") ||
 			IsValue("experimental-secondary-processor-start", "1");
+		BootSettings.EnableExperimentalSecondaryProcessorScheduling = IsValue("experimental-secondary-scheduler", "1");
 
 		var debug = GetValue("Debug.Option");
 

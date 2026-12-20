@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+	</PropertyGroup>
+	<Import Project="..\..\..\..\Source\Mosa.BareMetal.targets" />
+	<ItemGroup>
+		<ProjectReference Include="..\..\..\..\Source\Mosa.BareMetal.TestWorld.x86\Mosa.BareMetal.TestWorld.x86.csproj" />
+		<Compile Include="..\..\..\..\Source\Mosa.DeviceDriver\ISA\KeyboardScanCodeQueue.cs" Link="KeyboardScanCodeQueue.cs" />
+	</ItemGroup>
+</Project>

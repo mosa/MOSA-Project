@@ -2,6 +2,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using Mosa.Kernel.BareMetal;
+using Mosa.Kernel.BareMetal.x86;
 using Mosa.Runtime;
 using Mosa.Runtime.x86;
 
@@ -183,7 +184,7 @@ public static class UnitTestEngine
 
 			ResultReported = true;
 
-			Native.Int(250); // 255 is the Local APIC spurious vector, which the IDT ignores
+			Native.Int(InterruptVector.UnitTestSignal);
 		}
 	}
 
