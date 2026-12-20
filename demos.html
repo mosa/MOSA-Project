@@ -56,6 +56,7 @@
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Demos</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="#running-a-demo">Running a demo</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#coolworld">CoolWorld</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#nova">Nova</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#testworld">TestWorld</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#starter">Starter</a></li>
 </ul>
@@ -68,10 +69,6 @@
 <li class="toctree-l1"><a class="reference internal" href="tool-launcher-console.html">Console launcher</a></li>
 <li class="toctree-l1"><a class="reference internal" href="tool-explorer.html">Explorer</a></li>
 <li class="toctree-l1"><a class="reference internal" href="tool-debugger.html">Debugger</a></li>
-</ul>
-<p class="caption" role="heading"><span class="caption-text">Development</span></p>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="development.html">Development</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Utilities</span></p>
 <ul>
@@ -101,6 +98,10 @@
 <p class="caption" role="heading"><span class="caption-text">Runtime</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="runtime-tables.html">MOSA runtime tables</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Development</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="development.html">Development</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Contribute</span></p>
 <ul>
@@ -135,7 +136,7 @@
              
   <section id="demos">
 <h1>Demos<a class="headerlink" href="#demos" title="Link to this heading"></a></h1>
-<p>MOSA includes three demo applications: CoolWorld, TestWorld, and Starter.</p>
+<p>MOSA includes four demo applications: CoolWorld, Nova, TestWorld, and Starter.</p>
 <section id="running-a-demo">
 <h2>Running a demo<a class="headerlink" href="#running-a-demo" title="Link to this heading"></a></h2>
 <p>Build MOSA first and install QEMU. Then choose a script in the <code class="docutils literal notranslate"><span class="pre">Demos</span></code> folder: use a <code class="docutils literal notranslate"><span class="pre">.bat</span></code> file on Windows or a <code class="docutils literal notranslate"><span class="pre">.sh</span></code> file on Linux. See <a class="reference internal" href="getting-started.html"><span class="doc">Getting started</span></a> for build instructions.</p>
@@ -154,6 +155,11 @@ Linux:   bash Demos/Run-BareMetal.Console.CoolWorld.x86.sh
 <img alt="_images/mosa-demo-coolworld-console.png" src="_images/mosa-demo-coolworld-console.png" />
 <p>Graphical mode:</p>
 <img alt="_images/mosa-demo-coolworld-graphical.png" src="_images/mosa-demo-coolworld-graphical.png" />
+</section>
+<section id="nova">
+<h2>Nova<a class="headerlink" href="#nova" title="Link to this heading"></a></h2>
+<p>Nova is a starting point based on CoolWorld’s console. Run a <code class="docutils literal notranslate"><span class="pre">Console.Nova</span></code> script for x86, x64, or ARM32. Console mode can also be selected with the boot option <code class="docutils literal notranslate"><span class="pre">novaui=consolemode</span></code>. Like CoolWorld, Nova’s x64 console uses its own small Limine shell, while ARM32 currently provides output without keyboard input.</p>
+<p>The <code class="docutils literal notranslate"><span class="pre">Graphical.Nova.x86</span></code> scripts display the default background at 1280x720 using VMware SVGA; the image preserves its aspect ratio with black side bars. This is a static background, not yet an interactive desktop. The original artwork is <code class="docutils literal notranslate"><span class="pre">Source/Mosa.BareMetal.Nova/Assets/Designer.png</span></code>. The bare-metal renderer uses the preconverted, uncompressed 24-bit <code class="docutils literal notranslate"><span class="pre">NOVA.BMP</span></code> alongside it; replace both when changing the artwork. The build copies the bitmap into <code class="docutils literal notranslate"><span class="pre">bin/NovaAssets</span></code>, and the script includes it in the disk image. Graphical mode is not yet available on x64 or ARM32; ARM32 selects console mode automatically.</p>
 </section>
 <section id="testworld">
 <h2>TestWorld<a class="headerlink" href="#testworld" title="Link to this heading"></a></h2>

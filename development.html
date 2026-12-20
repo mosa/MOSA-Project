@@ -21,8 +21,8 @@
     <script src="_static/js/theme.js"></script>
     <link rel="index" title="Index" href="genindex.html" />
     <link rel="search" title="Search" href="search.html" />
-    <link rel="next" title="Unit tests" href="unit-tests.html" />
-    <link rel="prev" title="Debugger" href="tool-debugger.html" /> 
+    <link rel="next" title="Get involved" href="get-involved.html" />
+    <link rel="prev" title="MOSA runtime tables" href="runtime-tables.html" /> 
 </head>
 
 <body class="wy-body-for-nav"> 
@@ -63,20 +63,6 @@
 <li class="toctree-l1"><a class="reference internal" href="tool-explorer.html">Explorer</a></li>
 <li class="toctree-l1"><a class="reference internal" href="tool-debugger.html">Debugger</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Development</span></p>
-<ul class="current">
-<li class="toctree-l1 current"><a class="current reference internal" href="#">Development</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="#demo-testing">Demo testing</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#unit-testing">Unit Testing</a><ul>
-<li class="toctree-l3"><a class="reference internal" href="#compiler-xunit-tests">Compiler xUnit tests</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#quick-validation">Quick validation</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#direct-ir-execution">Direct IR execution</a></li>
-</ul>
-</li>
-<li class="toctree-l2"><a class="reference internal" href="#selective-instruction-generation">Selective instruction generation</a></li>
-</ul>
-</li>
-</ul>
 <p class="caption" role="heading"><span class="caption-text">Utilities</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="unit-tests.html">Unit tests</a></li>
@@ -105,6 +91,20 @@
 <p class="caption" role="heading"><span class="caption-text">Runtime</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="runtime-tables.html">MOSA runtime tables</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Development</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Development</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#demo-testing">Demo testing</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#unit-testing">Unit Testing</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#compiler-xunit-tests">Compiler xUnit tests</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#quick-validation">Quick validation</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#direct-ir-execution">Direct IR execution</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#selective-instruction-generation">Selective instruction generation</a></li>
+</ul>
+</li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Contribute</span></p>
 <ul>
@@ -146,13 +146,24 @@
 python Tests/Test-Harness-Tools/DeveloperValidation/X64CoolWorldSmoke.py &lt;qemu-system-x86_64&gt; &lt;edk2-x86_64-code.fd&gt; &lt;image&gt; &lt;output-directory&gt;
 </pre></div>
 </div>
-<p>Build the ARM32 image with <code class="docutils literal notranslate"><span class="pre">-arm32</span> <span class="pre">-bin</span> <span class="pre">-autolaunch-off</span> <span class="pre">-bootoptions</span> <span class="pre">serialdebug,coolworldui=consolemode</span></code>. Build the x64 image with <code class="docutils literal notranslate"><span class="pre">-bootoptions</span> <span class="pre">coolworldui=consolemode</span></code>. For compiler validation, build and test each image at both <code class="docutils literal notranslate"><span class="pre">-o0</span></code> and <code class="docutils literal notranslate"><span class="pre">-oMax</span></code>. These smoke tests verify boot and console output; the x64 test also exercises keyboard commands and framebuffer updates. ARM32 keyboard input is not supported.</p>
+<p>Build the ARM32 image with <code class="docutils literal notranslate"><span class="pre">-arm32</span> <span class="pre">-bin</span> <span class="pre">-autolaunch-off</span> <span class="pre">-bootoptions</span> <span class="pre">serialdebug</span></code>. ARM32 CoolWorld selects the serial console automatically because its graphical desktop and keyboard input are not supported. Build the x64 image with <code class="docutils literal notranslate"><span class="pre">-bootoptions</span> <span class="pre">coolworldui=consolemode</span></code>. For compiler validation, build and test each image at both <code class="docutils literal notranslate"><span class="pre">-o0</span></code> and <code class="docutils literal notranslate"><span class="pre">-oMax</span></code>. These smoke tests verify boot and console output; the x64 test also exercises keyboard commands and framebuffer updates.</p>
 <p>The ARM32 test also checks memory initialization and that the clear-screen sequence moves the cursor home. Console cursor APIs use zero-based coordinates, while ANSI positions are one-based; omitted or zero ANSI position parameters select the first row or column.</p>
 <p>To check the x86 graphical desktop, build a CoolWorld x86 disk image with <code class="docutils literal notranslate"><span class="pre">-autolaunch-off</span> <span class="pre">-vmware-svga</span> <span class="pre">-include</span> <span class="pre">Include</span></code> from the output directory, then run:</p>
 <div class="highlight-text notranslate"><div class="highlight"><pre><span></span>python Tests/Test-Harness-Tools/DeveloperValidation/X86CoolWorldGraphicsSmoke.py &lt;qemu-system-i386&gt; &lt;image.img&gt;
 </pre></div>
 </div>
 <p>The test boots QEMU with VMware SVGA and checks the rendered 1280x720 framebuffer. It does not test desktop input.</p>
+<p>For Nova’s x86 background, build a disk image with <code class="docutils literal notranslate"><span class="pre">-autolaunch-off</span> <span class="pre">-vmware-svga</span> <span class="pre">-include</span> <span class="pre">NovaAssets</span> <span class="pre">-bootoptions</span> <span class="pre">serialdebug</span></code> from the output directory, then run:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>python Tests/Test-Harness-Tools/DeveloperValidation/X86NovaBackgroundSmoke.py &lt;qemu-system-i386&gt; &lt;image.img&gt; &lt;bin/NovaAssets/NOVA.BMP&gt;
+</pre></div>
+</div>
+<p>The test compares every framebuffer pixel with the packaged bitmap. To test missing-image handling, build without <code class="docutils literal notranslate"><span class="pre">-include</span> <span class="pre">NovaAssets</span></code> and append <code class="docutils literal notranslate"><span class="pre">--expect-missing</span></code> to the test command.</p>
+<p>To verify that startup does not depend on the input DLL filename, build the solution and run
+<code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">Tests/Test-Harness-Tools/DeveloperValidation/RenamedEntryBoot.py</span></code>. It compiles renamed CoolWorld
+and Nova assemblies, checks their entry symbols, and boots x86, x64 UEFI, and ARM32 images in QEMU.
+It accepts <code class="docutils literal notranslate"><span class="pre">--optimization</span> <span class="pre">0</span></code> through <code class="docutils literal notranslate"><span class="pre">9</span></code>, plus <code class="docutils literal notranslate"><span class="pre">--bin-dir</span></code>, <code class="docutils literal notranslate"><span class="pre">--qemu-dir</span></code>, <code class="docutils literal notranslate"><span class="pre">--firmware</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">--timeout</span></code> overrides. The x86 and ARM32 checks exercise normal runtime startup; the x64 check exercises
+Limine startup. Temporary images and logs are removed when the test finishes.</p>
 <p>Host-side x64 compiler regressions can be run with <code class="docutils literal notranslate"><span class="pre">dotnet</span> <span class="pre">test</span> <span class="pre">Source/Mosa.Compiler.x64.xUnit/Mosa.Compiler.x64.xUnit.csproj</span></code>.</p>
 </section>
 <section id="unit-testing">
@@ -215,8 +226,8 @@ dotnet<span class="w"> </span>run<span class="w"> </span>--project<span class="w
            </div>
           </div>
           <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
-        <a href="tool-debugger.html" class="btn btn-neutral float-left" title="Debugger" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
-        <a href="unit-tests.html" class="btn btn-neutral float-right" title="Unit tests" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+        <a href="runtime-tables.html" class="btn btn-neutral float-left" title="MOSA runtime tables" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="get-involved.html" class="btn btn-neutral float-right" title="Get involved" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
     </div>
 
   <hr/>

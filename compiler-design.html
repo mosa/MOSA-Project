@@ -63,10 +63,6 @@
 <li class="toctree-l1"><a class="reference internal" href="tool-explorer.html">Explorer</a></li>
 <li class="toctree-l1"><a class="reference internal" href="tool-debugger.html">Debugger</a></li>
 </ul>
-<p class="caption" role="heading"><span class="caption-text">Development</span></p>
-<ul>
-<li class="toctree-l1"><a class="reference internal" href="development.html">Development</a></li>
-</ul>
 <p class="caption" role="heading"><span class="caption-text">Utilities</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="unit-tests.html">Unit tests</a></li>
@@ -101,6 +97,10 @@
 <p class="caption" role="heading"><span class="caption-text">Runtime</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="runtime-tables.html">MOSA runtime tables</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Development</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="development.html">Development</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Contribute</span></p>
 <ul>
@@ -174,6 +174,16 @@ method compiler. They use the normal method pipeline, but stages that require IR
 code skip those methods. Code generation and metadata layout still run, and pipeline extensions must respect the flag
 when they cannot process allocated platform instructions. The compiler validates these stubs before running the pipeline;
 stub authors must provide complete control flow and preserve the intended block order.</p>
+<p>The normal x86 and x64 Multiboot and ARM32 startup paths initialize the runtime and invoke the managed
+assembly entry point through <code class="docutils literal notranslate"><span class="pre">Mosa.Runtime.StartUp.StartApplication</span></code>. This selection uses assembly
+metadata rather than the input filename; these paths do not call <code class="docutils literal notranslate"><span class="pre">LimineInitialize</span></code>.</p>
+<p>For x64 UEFI, the type containing the managed assembly entry point can declare a single non-generic
+<code class="docutils literal notranslate"><span class="pre">static</span> <span class="pre">void</span> <span class="pre">LimineInitialize(ulong</span> <span class="pre">request)</span></code> method. The Limine stub passes it the address of the
+request block. The method is responsible for initializing the runtime and starting the application;
+it is not called by ordinary managed startup. If the entry-point type has no such method, the compiler
+uses <code class="docutils literal notranslate"><span class="pre">Mosa.Kernel.BareMetal.x64.LimineBoot.Initialize</span></code>, the minimal diagnostic boot path, which halts
+without starting the application. An invalid or overloaded <code class="docutils literal notranslate"><span class="pre">LimineInitialize</span></code> is a compilation error.
+This selection does not depend on the input assembly filename.</p>
 </section>
 <section id="intermediate-representations">
 <h2>Intermediate Representations<a class="headerlink" href="#intermediate-representations" title="Link to this heading"></a></h2>
