@@ -37,13 +37,13 @@ For the experimental Nova compositor, build an x86 image with ``-autolaunch-off 
 
 .. code-block:: text
 
-   python Tests/Test-Harness-Tools/DeveloperValidation/X86NovaWindowsSmoke.py <qemu-system-i386> <image.img>
+   python Diagnostics/Test-Harness-Tools/DeveloperValidation/X86NovaWindowsSmoke.py <qemu-system-i386> <image.img>
 
 The smoke test checks taskbar presentation, terminal output and scrollback, opening and closing an overlapping window, and resizing, minimizing, maximizing and restoring the terminal with the mouse; it does not validate all desktop features. To test VirtIO, build with ``-virtio-vga`` and ``-bootoptions serialdebug,novaui=windows,windowsdisplay=virtio``, then append ``--virtio`` to the smoke test. The device adapter copies all damaged software regions before issuing updates and supports either clipped partial updates or a full-frame transfer. Its caller must select a device that accepts opaque ARGB pixel values. Nova selects the full-frame fallback for VirtIO until its non-origin source offset is corrected; other devices must opt into partial updates only after their update semantics are verified. For wallpaper coverage, include ``NovaAssets``, add ``wallpaper=nova`` to the boot options, and append ``--wallpaper <bin/NovaAssets/NOVA.BMP>`` to the test command. A host-side synthetic console benchmark can be run with:
 
 .. code-block:: text
 
-   dotnet run -c Release --project Tests/WindowsConsoleBenchmark/WindowsConsoleBenchmark.csproj
+   dotnet run -c Release --project Diagnostics/WindowsConsoleBenchmark/WindowsConsoleBenchmark.csproj
 
 The experimental ``Mosa.Windows.WindowManager`` groups a client and title-bar surface for focus, hit testing, movement, resizing and lifecycle operations. Draw into those surfaces and invalidate their changed regions through the compositor; use the manager rather than manipulating the paired windows' geometry, visibility or stacking independently. ``WindowTitleBar`` can draw a cached-glyph title and hit-test close, minimize and maximize controls; callers apply the resulting action and invalidate changed decorations. The manager and compositor require serialized access.
 

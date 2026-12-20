@@ -427,7 +427,7 @@
 				},
 				{
 					"Condition": "[#register][constant]",
-					"Encoding": "[x64-rex32],opcode=0x0F,opcode2=0xBA,mod=11,reg=100,rm=reg3:r,immediate=int8:o2,rex.r=reg4x:r,rex.x=0,rex.b=0"
+					"Encoding": "[x64-rex32],opcode=0x0F,opcode2=0xBA,mod=11,reg=100,rm=reg3:r,immediate=int8:o2,rex.r=0,rex.x=0,rex.b=reg4x:r"
 				}
 			]
 		},
@@ -450,7 +450,7 @@
 				},
 				{
 					"Condition": "[#register][constant]",
-					"Encoding": "[x64-rex64],opcode=0x0F,opcode2=0xBA,mod=11,reg=100,rm=reg3:r,immediate=int8:o2,rex.r=reg4x:r,rex.x=0,rex.b=0"
+					"Encoding": "[x64-rex64],opcode=0x0F,opcode2=0xBA,mod=11,reg=100,rm=reg3:r,immediate=int8:o2,rex.r=0,rex.x=0,rex.b=reg4x:r"
 				}
 			]
 		},
@@ -4443,12 +4443,12 @@
 			"ThreeTwoAddressConversion": "true",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[#register][register]",
+					"Condition": "[#register][#ignore][register]",
 					"Encoding": "[x64-rex32],opcode=0x0F,opcode2=0xAD,mod=11,reg=reg3:o2,rm=reg3:r,rex.r=reg4x:o2,rex.x=0,rex.b=reg4x:r"
 				},
 				{
-					"Condition": "[#register][constant]",
-					"Encoding": "[x64-rex32],opcode=0x0F,opcode2=0xAC,mod=11,reg=100,rm=reg3:r,immediate=int8:o2,rex.r=reg4x:r,rex.x=0,rex.b=0"
+					"Condition": "[#register][#ignore][constant]",
+					"Encoding": "[x64-rex32],opcode=0x0F,opcode2=0xAC,mod=11,reg=reg3:o2,rm=reg3:r,immediate=int8:o3,rex.r=reg4x:o2,rex.x=0,rex.b=reg4x:r"
 				}
 			]
 		},
@@ -4466,12 +4466,12 @@
 			"ThreeTwoAddressConversion": "true",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[#register][register]",
+					"Condition": "[#register][#ignore][register]",
 					"Encoding": "[x64-rex64],opcode=0x0F,opcode2=0xAD,mod=11,reg=reg3:o2,rm=reg3:r,rex.r=reg4x:o2,rex.x=0,rex.b=reg4x:r"
 				},
 				{
-					"Condition": "[#register][constant]",
-					"Encoding": "[x64-rex64],opcode=0x0F,opcode2=0xAC,mod=11,reg=100,rm=reg3:r,immediate=int8:o2,rex.r=reg4x:r,rex.x=0,rex.b=0"
+					"Condition": "[#register][#ignore][constant]",
+					"Encoding": "[x64-rex64],opcode=0x0F,opcode2=0xAC,mod=11,reg=reg3:o2,rm=reg3:r,immediate=int8:o3,rex.r=reg4x:o2,rex.x=0,rex.b=reg4x:r"
 				}
 			]
 		},
@@ -4642,7 +4642,7 @@
 				},
 				{
 					"Condition": "[#register][constant]",
-					"Encoding": "[x64-rex32],opcode=0xF7,mod=11,reg=000,rm=reg3:o1,immediate=int32:o2,rex.r=reg4x:r,rex.x=0,rex.b=0"
+					"Encoding": "[x64-rex32],opcode=0xF7,mod=11,reg=000,rm=reg3:o1,immediate=int32:o2,rex.r=0,rex.x=0,rex.b=reg4x:o1"
 				}
 			]
 		},
@@ -4665,7 +4665,7 @@
 				},
 				{
 					"Condition": "[#register][constant]",
-					"Encoding": "[x64-rex64],opcode=0xF7,mod=11,reg=000,rm=reg3:o1,immediate=int32:o2,rex.r=reg4x:o1,rex.x=0,rex.b=0"
+					"Encoding": "[x64-rex64],opcode=0xF7,mod=11,reg=000,rm=reg3:o1,immediate=int32:o2,rex.r=0,rex.x=0,rex.b=reg4x:o1"
 				}
 			]
 		},

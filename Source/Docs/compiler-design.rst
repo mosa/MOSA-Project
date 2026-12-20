@@ -50,9 +50,10 @@ Register Allocation Stage
 Platform-Specific Transformation Stages
 	Transforms the instructions in the stream into specific platform opcodes.
 
-x64 instruction encodings are generated from ``Data/X64-Instructions.json``. For immediate arithmetic
-with an opcode extension in ModR/M.reg, REX.R must be zero; REX.B extends the destination in ModR/M.r/m
-to select R8-R15. This applies to both 32-bit and 64-bit operations. Change the encoding data rather than
+x64 instruction encodings are generated from ``Data/X64-Instructions.json``. For instructions with an
+opcode extension in ModR/M.reg (such as immediate arithmetic, TEST and BT), REX.R must be zero and REX.B
+extends the ModR/M.r/m operand to select R8-R15. For SHRD/SHLD, ModR/M.reg contains the source register,
+so REX.R extends that register while REX.B extends the destination. Change the encoding data rather than
 the generated instruction files, then run the source generator with ``--architecture x64`` from ``Source``.
 
 Compiler-generated native entry stubs, such as Multiboot and Limine startup, set ``HasPlatformInstructions`` on their

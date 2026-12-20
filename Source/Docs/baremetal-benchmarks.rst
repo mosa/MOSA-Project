@@ -53,7 +53,7 @@ continues its normal boot. This also applies to other images using the shared
 bare-metal kernel. Without debug output enabled, no benchmark runs. For an
 automated comparison, run from the repository root with PowerShell::
 
-   .\Tests\RunBenchmarks.ps1 -Optimization 0,1,2,3,4,5,6,7,89 -Boots 1
+   .\Diagnostics\RunBenchmarks.ps1 -Optimization 0,1,2,3,4,5,6,7,8,9 -Boots 1
 
 The script builds an isolated benchmark image, boots QEMU three times per level,
 checks all 25 samples in each boot, and writes raw serial logs, ``samples.csv``
