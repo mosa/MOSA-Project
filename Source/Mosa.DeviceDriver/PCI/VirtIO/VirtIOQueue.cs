@@ -18,6 +18,8 @@ public class VirtIOQueue
 
 	public uint UsedSize { get; }
 
+	public uint UsedOffset { get; }
+
 	public Pointer Buffer { get; }
 
 	public uint BufferSize { get; }
@@ -30,10 +32,11 @@ public class VirtIOQueue
 
 		DescriptorSize = (uint)(16 * size);
 		AvailableSize = (uint)(6 + 2 * size);
+		UsedOffset = (DescriptorSize + AvailableSize + 3u) & ~3u;
 		UsedSize = (uint)(6 + 8 * size);
 
 		// We need to allocate physical memory!
-		BufferSize = DescriptorSize + AvailableSize + UsedSize;
+		BufferSize = UsedOffset + UsedSize;
 		Buffer = HAL.AllocateMemory(BufferSize, 4096).Address;
 
 		Internal.MemorySet(Buffer, 0, BufferSize);
@@ -62,7 +65,7 @@ public class VirtIOQueue
 
 		index = 0;
 
-		Internal.MemorySet(Buffer + AvailableSize, 0, UsedSize);
+		Internal.MemorySet(Buffer + UsedOffset, 0, UsedSize);
 	}
 
 	public void DescriptorWrite16(uint descriptor, uint offset, ushort value)
@@ -92,6 +95,11 @@ public class VirtIOQueue
 
 	public ushort UsedRingRead16(uint offset)
 	{
-		return Buffer.Load16(AvailableSize + offset);
+		return Buffer.Load16(UsedOffset + offset);
+	}
+
+	public uint UsedRingRead32(uint offset)
+	{
+		return Buffer.Load32(UsedOffset + offset);
 	}
 }

@@ -235,6 +235,16 @@ public partial class MainWindow : Window
 			_ => CntCmb.SelectedIndex
 		};
 
+		NetworkCmb.SelectedIndex = MosaSettings.EmulatorNetwork.ToLowerInvariant() switch
+		{
+			"e1000" => 1,
+			"e1000-82545em" => 2,
+			"e1000e" => 3,
+			"virtio-net" => 4,
+			"vmxnet3" => 5,
+			_ => 0
+		};
+
 		FsCmb.SelectedIndex = MosaSettings.FileSystem.ToUpperInvariant() switch
 		{
 			"FAT12" => 0,
@@ -349,6 +359,16 @@ public partial class MainWindow : Window
 			2 => "TCPServer",
 			3 => "TCPClient",
 			_ => MosaSettings.EmulatorSerial
+		};
+
+		MosaSettings.EmulatorNetwork = NetworkCmb.SelectedIndex switch
+		{
+			1 => "e1000",
+			2 => "e1000-82545em",
+			3 => "e1000e",
+			4 => "virtio-net",
+			5 => "vmxnet3",
+			_ => "none"
 		};
 
 		MosaSettings.FileSystem = FsCmb.SelectedIndex switch

@@ -65,8 +65,7 @@ public class VirtIOGPU : BaseDeviceDriver, IGraphicsDevice
 		virtIODevice = new VirtIODevice(Device);
 		virtIODevice.StartInitialize();
 
-		var deviceFeatures = (uint)VirtIOFeatures.Version1;
-		if ((virtIODevice.DeviceFeatures & VirtIOFeatures.InOrder) != 0) deviceFeatures |= VirtIOFeatures.InOrder;
+		var deviceFeatures = 1ul << VirtIOFeatures.Version1;
 
 		virtIODevice.SelectFeatures(deviceFeatures);
 		virtIODevice.EndInitialize();

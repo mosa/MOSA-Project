@@ -141,12 +141,18 @@ public class VirtIODevice
 		DeviceFeatures = devBar.Read32(devOff + VirtIOPCICommonConfiguration.DeviceFeature);
 	}
 
-	public void SelectFeatures(uint features)
+	public void SelectFeatures(ulong features)
 	{
 		if (Initialized)
 			return;
 
-		devBar.Write32(devOff + VirtIOPCICommonConfiguration.DeviceFeatureSelect, features);
+		for (var select = 0u; select < 2; select++)
+		{
+			devBar.Write32(devOff + VirtIOPCICommonConfiguration.DeviceFeatureSelect, select);
+			var accepted = (uint)((features >> (int)(select * 32)) & devBar.Read32(devOff + VirtIOPCICommonConfiguration.DeviceFeature));
+			devBar.Write32(devOff + VirtIOPCICommonConfiguration.DriverFeatureSelect, select);
+			devBar.Write32(devOff + VirtIOPCICommonConfiguration.DriverFeature, accepted);
+		}
 	}
 
 	public void EndInitialize()
@@ -154,7 +160,7 @@ public class VirtIODevice
 		if (Initialized)
 			return;
 
-		var featuresOk = (byte)(devBar.Read8(devOff + 20) | VirtIOFlags.FeaturesOk);
+		var featuresOk = (byte)(devBar.Read8(devOff + VirtIOPCICommonConfiguration.DeviceStatus) | VirtIOFlags.FeaturesOk);
 
 		devBar.Write8(devOff + VirtIOPCICommonConfiguration.DeviceStatus, featuresOk);
 
@@ -185,7 +191,7 @@ public class VirtIODevice
 
 			devBar.Write64(devOff + VirtIOPCICommonConfiguration.QueueDesc, queueBufferAddress);
 			devBar.Write64(devOff + VirtIOPCICommonConfiguration.QueueDriver, queueBufferAddress + queue.DescriptorSize);
-			devBar.Write64(devOff + VirtIOPCICommonConfiguration.QueueDevice, queueBufferAddress + queue.AvailableSize);
+			devBar.Write64(devOff + VirtIOPCICommonConfiguration.QueueDevice, queueBufferAddress + queue.UsedOffset);
 			devBar.Write16(devOff + VirtIOPCICommonConfiguration.QueueEnable, 1);
 
 			VirtQueues[i] = queue;
@@ -207,9 +213,10 @@ public class VirtIODevice
 		devBar.Write16(devOff + VirtIOPCICommonConfiguration.QueueSelect, queue);
 
 		var queueNotifyOff = devBar.Read16(devOff + VirtIOPCICommonConfiguration.QueueNotifyOff);
-		var offset = (byte)(notifyCapabilityOffset + queueNotifyOff * notifyOffMultiplier);
+		var offset = notifyCapabilityOffset + (uint)(queueNotifyOff * notifyOffMultiplier);
 
-		notifyCapabilityBar.Write16(notifyCapabilityOffset + offset, queue);
+		if (offset + 2 <= notifyCapabilityBar.Size)
+			notifyCapabilityBar.Write16(offset, queue);
 	}
 
 	public void SendHeader(ushort queue, Pointer header, uint headerLength)
