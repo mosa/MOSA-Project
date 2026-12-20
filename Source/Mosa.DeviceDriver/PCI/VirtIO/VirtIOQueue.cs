@@ -1,12 +1,13 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System;
 using Mosa.DeviceSystem.HardwareAbstraction;
 using Mosa.Runtime;
 
 namespace Mosa.DeviceDriver.PCI.VirtIO;
 
 /// <summary>
-/// Generic VirtIO virtqueue implementation.
+/// Generic VirtIO split virtqueue implementation.
 /// </summary>
 public class VirtIOQueue
 {
@@ -16,53 +17,56 @@ public class VirtIOQueue
 
 	public uint AvailableSize { get; }
 
+	public uint UsedOffset { get; }
+
 	public uint UsedSize { get; }
 
 	public Pointer Buffer { get; }
 
 	public uint BufferSize { get; }
 
-	private ushort index;
-
 	public VirtIOQueue(ushort size)
 	{
+		if (size == 0)
+			throw new ArgumentOutOfRangeException(nameof(size));
+
 		Size = size;
-
-		DescriptorSize = (uint)(16 * size);
-		AvailableSize = (uint)(6 + 2 * size);
-		UsedSize = (uint)(6 + 8 * size);
-
-		// We need to allocate physical memory!
-		BufferSize = DescriptorSize + AvailableSize + UsedSize;
-		Buffer = HAL.AllocateMemory(BufferSize, 4096).Address;
+		DescriptorSize = 16u * size;
+		AvailableSize = 6u + 2u * size;
+		UsedOffset = Align(DescriptorSize + AvailableSize, 4);
+		UsedSize = 6u + 8u * size;
+		BufferSize = UsedOffset + UsedSize;
+		Buffer = HAL.AllocateDmaMemory(BufferSize, 4096).Address;
 
 		Internal.MemorySet(Buffer, 0, BufferSize);
-
-		for (uint i = 0; i < size - 1; i++)
-			DescriptorWrite16(i, VirtIOQueueDescriptor.NextDescIdx, (ushort)(i + 1));
-		DescriptorWrite16((uint)(size - 1), VirtIOQueueDescriptor.NextDescIdx, 0xFFFF); // Last entry in the list, point it to an invalid value
-
-		index = 0;
 	}
 
-	public ushort NextDescriptor()
+	public ushort Submit(Pointer request, uint requestLength, Pointer response, uint responseLength)
 	{
-		return index++;
-	}
+		if (Size < 2)
+			throw new InvalidOperationException("VirtIO request queue needs at least two descriptors");
 
-	public void SetHead(ushort head)
-	{
+		DescriptorWrite64(0, VirtIOQueueDescriptor.Phys, request.ToUInt64());
+		DescriptorWrite32(0, VirtIOQueueDescriptor.Len, requestLength);
+		DescriptorWrite16(0, VirtIOQueueDescriptor.Flags, VirtIOQueueDescriptorFlags.HasNext);
+		DescriptorWrite16(0, VirtIOQueueDescriptor.NextDescIdx, 1);
+
+		DescriptorWrite64(1, VirtIOQueueDescriptor.Phys, response.ToUInt64());
+		DescriptorWrite32(1, VirtIOQueueDescriptor.Len, responseLength);
+		DescriptorWrite16(1, VirtIOQueueDescriptor.Flags, VirtIOQueueDescriptorFlags.Write);
+
+		var usedIndex = UsedRingRead16(VirtIOQueueUsedRing.Index);
 		var availableIndex = AvailableRingRead16(VirtIOQueueAvailableRing.Index);
-
-		if (availableIndex == ushort.MaxValue)
-			availableIndex = 0;
-
-		AvailableRingWrite16((uint)(VirtIOQueueAvailableRing.Rings + availableIndex % Size), head);
+		AvailableRingWrite16(VirtIOQueueAvailableRing.Rings + (uint)(availableIndex % Size) * 2, 0);
 		AvailableRingWrite16(VirtIOQueueAvailableRing.Index, (ushort)(availableIndex + 1));
 
-		index = 0;
+		return usedIndex;
+	}
 
-		Internal.MemorySet(Buffer + AvailableSize, 0, UsedSize);
+	public void WaitForCompletion(ushort previousUsedIndex)
+	{
+		while (UsedRingRead16(VirtIOQueueUsedRing.Index) == previousUsedIndex)
+			HAL.Yield();
 	}
 
 	public void DescriptorWrite16(uint descriptor, uint offset, ushort value)
@@ -92,6 +96,8 @@ public class VirtIOQueue
 
 	public ushort UsedRingRead16(uint offset)
 	{
-		return Buffer.Load16(AvailableSize + offset);
+		return Buffer.Load16(UsedOffset + offset);
 	}
+
+	private static uint Align(uint value, uint alignment) => (value + alignment - 1) & ~(alignment - 1);
 }
