@@ -35,7 +35,7 @@ public sealed class Shrd32 : X64Instruction
 		System.Diagnostics.Debug.Assert(node.Result.Register == node.Operand1.Register);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
-		if (node.Operand2.IsPhysicalRegister)
+		if (node.Operand3.IsPhysicalRegister)
 		{
 			opcodeEncoder.SuppressByte(0x40);
 			opcodeEncoder.Append4Bits(0b0100);
@@ -53,20 +53,20 @@ public sealed class Shrd32 : X64Instruction
 			return;
 		}
 
-		if (node.Operand2.IsConstant)
+		if (node.Operand3.IsConstant)
 		{
 			opcodeEncoder.SuppressByte(0x40);
 			opcodeEncoder.Append4Bits(0b0100);
 			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append1Bit(node.Operand2.Register.RegisterCode >> 3);
+			opcodeEncoder.Append1Bit(0b0);
 			opcodeEncoder.Append1Bit(node.Result.Register.RegisterCode >> 3);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
 			opcodeEncoder.Append8Bits(0x0F);
 			opcodeEncoder.Append8Bits(0xAC);
 			opcodeEncoder.Append2Bits(0b11);
-			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.Append3Bits(node.Operand2.Register.RegisterCode);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
-			opcodeEncoder.AppendInteger8(node.Operand2);
+			opcodeEncoder.AppendInteger8(node.Operand3);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 			return;

@@ -13,7 +13,7 @@ $projects = @(
 	'Source\Mosa.Plug.Korlib.ARM32\Mosa.Plug.Korlib.ARM32.csproj',
 	'Source\Mosa.Tool.Launcher.Console\Mosa.Tool.Launcher.Console.csproj',
 	'Source\Mosa.BareMetal.TestWorld.ARM32\Mosa.BareMetal.TestWorld.ARM32.csproj',
-	'Tests\Test-Harness-Tools\DeveloperValidation\DirectIRValidation\DirectIRValidation.csproj'
+	'Diagnostics\DeveloperValidation\DirectIRValidation\DirectIRValidation.csproj'
 )
 foreach ($project in $projects) {
 	& dotnet build (Join-Path $root $project) --nologo -v quiet

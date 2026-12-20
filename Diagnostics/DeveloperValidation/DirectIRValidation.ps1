@@ -10,7 +10,7 @@ $projects = @(
 	'Source\Mosa.UnitTests.BareMetal.x86\Mosa.UnitTests.BareMetal.x86.csproj',
 	'Source\Mosa.Plug.Korlib\Mosa.Plug.Korlib.csproj',
 	'Source\Mosa.Plug.Korlib.x86\Mosa.Plug.Korlib.x86.csproj',
-	'Tests\Test-Harness-Tools\DeveloperValidation\DirectIRValidation\DirectIRValidation.csproj'
+	'Diagnostics\DeveloperValidation\DirectIRValidation\DirectIRValidation.csproj'
 )
 foreach ($project in $projects) {
 	& dotnet build (Join-Path $root $project) --nologo -v quiet

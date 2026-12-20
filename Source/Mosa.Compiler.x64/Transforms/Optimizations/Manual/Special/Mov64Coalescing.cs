@@ -23,6 +23,9 @@ public sealed class Mov64Coalescing : BaseTransform
 		if (!context.Result.IsDefinedOnce)
 			return false;
 
+		if (!context.Operand1.IsDefinedOnce)
+			return false;
+
 		return true;
 	}
 
