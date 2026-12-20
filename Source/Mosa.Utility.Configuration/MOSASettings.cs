@@ -151,6 +151,12 @@ public partial class MosaSettings
 		set => Settings.SetValue(Name.Emulator_Graphics, value);
 	}
 
+	public string EmulatorNetwork
+	{
+		get => Settings.GetValue(Name.Emulator_Network, "none");
+		set => Settings.SetValue(Name.Emulator_Network, value);
+	}
+
 	public string EmulatorSerialHost
 	{
 		get => Settings.GetValue(Name.Emulator_Serial_Host, "localhost");

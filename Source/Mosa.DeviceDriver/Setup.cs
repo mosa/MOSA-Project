@@ -130,6 +130,46 @@ public static class Setup
 
 		new PCIDeviceDriverRegistryEntry
 		{
+			Name = "IntelEthernetController82545EM",
+			Platform = PlatformArchitecture.X86AndX64,
+			VendorID = 0x8086,
+			DeviceID = 0x100F,
+			PCIFields = PCIField.VendorID | PCIField.DeviceID,
+			Factory = () => new PCI.Intel.IntelEthernetController82545EM()
+		},
+
+		new PCIDeviceDriverRegistryEntry
+		{
+			Name = "IntelEthernetController82574L",
+			Platform = PlatformArchitecture.X86AndX64,
+			VendorID = 0x8086,
+			DeviceID = 0x10D3,
+			PCIFields = PCIField.VendorID | PCIField.DeviceID,
+			Factory = () => new PCI.Intel.IntelEthernetController82574L()
+		},
+
+		new PCIDeviceDriverRegistryEntry
+		{
+			Name = "VMwareVMXNET3",
+			Platform = PlatformArchitecture.X86AndX64,
+			VendorID = 0x15AD,
+			DeviceID = 0x07B0,
+			PCIFields = PCIField.VendorID | PCIField.DeviceID,
+			Factory = () => new PCI.VMware.VMwareVMXNET3()
+		},
+
+		new PCIDeviceDriverRegistryEntry
+		{
+			Name = "VirtIONet",
+			Platform = PlatformArchitecture.X86AndX64,
+			VendorID = 0x1AF4,
+			DeviceID = 0x1041,
+			PCIFields = PCIField.VendorID | PCIField.DeviceID,
+			Factory = () => new PCI.VirtIO.Devices.VirtIONet()
+		},
+
+		new PCIDeviceDriverRegistryEntry
+		{
 			Name = "Intel4SeriesChipsetPCIExpressRootPort",
 			Platform = PlatformArchitecture.X86AndX64,
 			VendorID = 0x8086,

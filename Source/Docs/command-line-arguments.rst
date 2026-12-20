@@ -139,8 +139,14 @@ The latter requires the former and enables incomplete experimental AP scheduling
     -memory,Emulator.Memory,{value}
     -cores,Emulator.Cores,{value}
     -gdb,Emulator.GDB,true
-    -vmware-svga,Emulator.Graphics,vmware
+	-vmware-svga,Emulator.Graphics,vmware
 	-virtio-vga,Emulator.Graphics,virtio
+	-network,Emulator.Network,{value}
+	-e1000,Emulator.Network,e1000
+	-e1000-82545em,Emulator.Network,e1000-82545em
+	-e1000e,Emulator.Network,e1000e
+	-virtio-net,Emulator.Network,virtio-net
+	-vmxnet3,Emulator.Network,vmxnet3
 	-acceleration,Emulator.Acceleration,true
 
     Launcher - Image:

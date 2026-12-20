@@ -59,6 +59,7 @@ public static class Name
 	public const string Emulator_GDB = "Emulator.GDB";
 	public const string Emulator_MaxRuntime = "Emulator.MaxRuntime";
 	public const string Emulator_Memory = "Emulator.Memory";
+	public const string Emulator_Network = "Emulator.Network";
 	public const string Emulator_Serial = "Emulator.Serial";
 	public const string Emulator_Serial_Host = "Emulator.Serial.Host";
 	public const string Emulator_Serial_Pipe = "Emulator.Serial.Pipe";
