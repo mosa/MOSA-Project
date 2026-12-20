@@ -21,7 +21,7 @@
     <script src="_static/js/theme.js"></script>
     <link rel="index" title="Index" href="genindex.html" />
     <link rel="search" title="Search" href="search.html" />
-    <link rel="next" title="Compiler design" href="compiler-design.html" />
+    <link rel="next" title="BareMetal memory and paging" href="baremetal-memory-map.html" />
     <link rel="prev" title="Project structure" href="project-structure.html" /> 
 </head>
 
@@ -90,8 +90,17 @@
 <li class="toctree-l2"><a class="reference internal" href="#startup-initialize">Startup.Initialize()</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#startup-entrypoint">Startup.EntryPoint()</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#any-questions">Any questions?</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#kernel-architecture-and-ownership-boundaries">Kernel architecture and ownership boundaries</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#memory-and-address-lifecycle">Memory and address lifecycle</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#interrupt-and-exception-flow">Interrupt and exception flow</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#scheduling-and-thread-state">Scheduling and thread state</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#garbage-collection-and-safepoints">Garbage collection and safepoints</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#services-and-the-hal">Services and the HAL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#multicore-startup-and-runtime-boundary">Multicore startup and runtime boundary</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#debugging-and-validation-workflow">Debugging and validation workflow</a></li>
 </ul>
 </li>
+<li class="toctree-l1"><a class="reference internal" href="baremetal-memory-map.html">BareMetal memory and paging</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Compiler</span></p>
 <ul>
@@ -143,6 +152,10 @@ kernel implementations (which was really x86 and a bit of x64) into 1, and inste
 via <strong>plugs</strong>.</p>
 <p>At the end of this document, you’ll hopefully understand better how the BareMetal kernel works internally. Let’s get
 started!</p>
+<p>The guide follows the kernel’s own lifecycle. It begins with the first C# entry from the runtime, moves through
+architecture setup and the boot-memory allocators, and finishes with devices, services, scheduling, garbage collection,
+and secondary processors. The details below describe the implementation that exists today, including its experimental
+boundaries, rather than a promise of a complete general-purpose operating system.</p>
 </section>
 <section id="what-is-it">
 <h2>What is it?<a class="headerlink" href="#what-is-it" title="Link to this heading"></a></h2>
@@ -183,16 +196,16 @@ class, which holds useful information at runtime, like if the GC is enabled for 
 <div class="highlight-csharp notranslate"><div class="highlight"><pre><span></span><span class="n">InitialGCMemory</span><span class="p">.</span><span class="n">Initialize</span><span class="p">();</span>
 </pre></div>
 </div>
-<p>Secondary-processor startup on x86 is experimental and disabled by default. Use <code class="docutils literal notranslate"><span class="pre">secondary-processors=1</span></code> to request it (for example, <code class="docutils literal notranslate"><span class="pre">-bootoptions</span> <span class="pre">&quot;serialdebug,secondary-processors=1&quot;</span></code>); the earlier <code class="docutils literal notranslate"><span class="pre">experimental-secondary-processor-start=1</span></code> option remains supported. Startup is limited to a validated Limine-named Multiboot2 handoff with candidate ownership and mapping checks; other bootloader identities fail closed. Under this scoped opt-in, QEMU boots start and park secondary processors. The startup path is not production-ready and does not enable managed scheduling on secondary processors.</p>
+<p>Secondary-processor startup on x86 is experimental and disabled by default. Use <code class="docutils literal notranslate"><span class="pre">secondary-processors=1</span></code> to request it (for example, <code class="docutils literal notranslate"><span class="pre">-bootoptions</span> <span class="pre">&quot;serialdebug,secondary-processors=1&quot;</span></code>); the earlier <code class="docutils literal notranslate"><span class="pre">experimental-secondary-processor-start=1</span></code> option remains supported. Startup is limited to a validated Limine-named Multiboot2 handoff with candidate ownership and mapping checks; other bootloader identities fail closed. This option starts and parks APs only. The separate <code class="docutils literal notranslate"><span class="pre">experimental-secondary-scheduler=1</span></code> option also requires AP startup and enables experimental scheduling when the BSP starts its scheduler. The scheduler, device coordination and multicore GC remain experimental and are not production-ready.</p>
 <p>When startup is requested, the kernel selects distinct low-memory candidates for enabled non-boot xAPIC processors, reserves them in the boot memory map, and checks their initial supervisor identity mappings. Selection stays above the bootstrap frame and both stack sentinel words placed above it by the x86 entry stub, including if they cross a page boundary. If a Multiboot ELF section tag is present, selection excludes ranges overlapping its allocated section addresses and rejects malformed section records. These addresses need not establish the loaded image’s complete physical bounds, and the tag may be absent, so this is not an ownership proof. Selection may stop if there are insufficient suitable pages or boot-map entries; if the first page cannot be reserved, no candidate is retained. After page-table initialization, ordinary mapping operations reject attempts to unmap or remap a candidate or create a present alias; repeated identity mappings preserve its supervisor permissions. The gated startup path is wired to use each processor’s own candidate and to stop after a failed attempt; the IPI helper checks the destination’s vector and mapping. Both the startup loop and the IPI helper reject xAPIC destination <code class="docutils literal notranslate"><span class="pre">0xFF</span></code>, which denotes a physical broadcast rather than a single processor. The reservations do not enable startup in the normal kernel.</p>
-<p>Limine-scoped opt-in QEMU boots reached parked acknowledgements for one, three and seven secondary processors on two-, four- and eight-CPU TestWorld boots, respectively. In a separate test-only build, substituting an absent APIC ID caused an acknowledgement failure and stopped further attempts. Unsupported physical xAPIC destination IDs are skipped without sending IPIs to them, allowing later valid processors to start. TestWorld passed afterward. These experiments do not validate arbitrary bootloader ownership, physical hardware, late-start recovery, or managed multicore execution.</p>
+<p>Limine-scoped opt-in QEMU boots reached parked acknowledgements for one, three and seven secondary processors on two-, four- and eight-CPU TestWorld boots, respectively. With both startup and experimental scheduler options enabled, the lock stress probe ran workers on distinct processor slots in two-, four- and eight-CPU QEMU configurations. It primes translations on all cores, remaps and unmaps from each core, poisons old frames, and verifies new mappings and frame release after acknowledgement; it also exercises simultaneous initiators with interrupts disabled. The separate GC-stop IPI does not establish a multicore stop. In a separate test-only build, substituting an absent APIC ID caused an acknowledgement failure and stopped further attempts. Unsupported physical xAPIC destination IDs are skipped without sending IPIs to them, allowing later valid processors to start. These experiments do not validate arbitrary bootloader ownership, physical hardware, IOAPIC routing, long-running GC stress, or late-start recovery.</p>
 <p>Before copying the trampoline or sending an IPI, the gated path verifies the current page directory and each page of the page tables, handoff and private stack are present, writable identity mappings with default page-table cache attributes. It scans present page mappings for existing aliases of the trampoline, handoff, stack, page directory and page tables, rejecting unsupported page-directory entries. It records the handoff and stack in the processor inventory and protects their pages, the page directory and page-table pages against ordinary unmapping, remapping and new aliases. The frame allocator also rejects releases overlapping trampoline candidates or registered startup resources, including the directory and tables. These protections remain after acknowledgement or timeout; repeated identity mappings preserve existing entries. The scan is a point-in-time check and the guards do not prevent raw page-table writes, prove initial ownership or allocator concurrency, or verify MTRRs. The handoff is published before startup with a locked x86 compare-exchange on its aligned status field. The boot processor polls the same field with locked reads, while the assembly trampoline writes its acknowledgement before parking. This provides ordering for the tested x86 handoff but does not establish ownership or complete lifetime of its memory.</p>
 <p>After entering protected mode and validating the handoff’s stack bounds, the trampoline installs a private stack and a 256-entry IDT within its own page before enabling paging. It checks the secondary’s CPUID for MSR and local-APIC support, requires an enabled xAPIC with the handoff’s physical base, and, when PAT is supported, requires the APIC mapping’s PAT entry 3 to be uncacheable. It rejects PAE mode before loading the non-PAE page directory. An isolated QEMU test rejects a mismatched APIC base even when a usable APIC alias is mapped there. These checks do not establish all processor, paging or MTRR requirements. All IDT vectors mark the handoff as failed and halt that processor; the handler is containment, not recovery. The boot processor checks acknowledged handoffs after each startup and again before sending the next IPI; a reported failure stops further attempts and is excluded from the observed parked count. These are point-in-time checks, not continuous monitoring after startup. An isolated QEMU probe exercises a page fault and an NMI delivered after parking. Real-mode and early protected-mode execution before IDT installation are not protected, and stack and page-table lifetime must still be established.</p>
 <p>The gated startup path uses PIT channel 2 for nominal 10 ms INIT and 200 microsecond SIPI delays, 10 ms IPI delivery waits and a two-interval nominal 100 ms acknowledgement deadline. Before each startup attempt it requires a complete 200 microsecond timer interval, rejecting a busy or stalled timer before allocating resources or sending an IPI. A separate bounded poll count detects a stalled timer and may stop early; any later failure stops startup without reusing the attempted processor’s resources. The timer refuses to start while the speaker or its channel gate is enabled. It reprograms channel 2 and does not restore its previous mode or count, so exclusive early-boot use must be established before startup is enabled. Preflight cannot prevent later timer failure or prove physical hardware timing.</p>
 <p>The boot processor’s local APIC attachment preserves firmware settings and accepts masked LINT entries or the observed QEMU ExtINT/NMI routing; unsupported unmasked settings are rejected. The attachment rechecks the captured routing before an IPI, but this is not a general firmware interrupt-routing guarantee.</p>
 <p>Before enabling the trampoline, the supported boot path must establish that its complete page is exclusively available to the kernel and remains reserved while any secondary processor could use it. In addition to an unambiguous available firmware map entry and the existing BDA/EBDA and Multiboot exclusions, that requires verified bounds for the loaded kernel image, boot processor stack, bootloader and firmware data, and all allocator-owned memory. The page must remain identity-mapped with the required permissions and memory type; the ordinary mapping guard alone does not establish that lifetime. A timeout does not prove a processor has stopped: the trampoline, handoff and private stack must not be reused until access is demonstrably impossible. These requirements are not yet established by the current candidate scanner.</p>
 <p>The PowerShell script <code class="docutils literal notranslate"><span class="pre">Tests/Test-Harness-Tools/DeveloperValidation/SecondaryProcessorGateValidation.ps1</span></code> builds and boots x86 TestWorld in QEMU to check default-off and Limine-scoped opt-in startup, including parked acknowledgements and distinct candidate reservations and mappings with up to eight virtual CPUs. It also verifies that a configured bootstrap stack whose sentinel words cross the highest candidate page causes that page to be rejected. <code class="docutils literal notranslate"><span class="pre">Tests/Test-Harness-Tools/DeveloperValidation/PitTimerValidation.ps1</span></code> boots a separate test image that measures the production timer helper’s 10 ms, 200 microsecond and 50 ms intervals against PIT channel 0, checks a busy-channel rejection, and then runs TestWorld. Pass <code class="docutils literal notranslate"><span class="pre">-OutputRoot</span></code> to either script to isolate its build and runtime artifacts. Host-side tests in <code class="docutils literal notranslate"><span class="pre">Mosa.Kernel.BareMetal.xUnit</span></code> exercise the candidate selector, Multiboot parser and APIC attachment logic with synthetic memory and registers. Those tests do not prove complete ownership, actual firmware routing, hardware IPI delivery or processor startup.</p>
-<p><code class="docutils literal notranslate"><span class="pre">Tests/Test-Harness-Tools/DeveloperValidation/SecondaryProcessorStartupProbe.ps1</span></code> reproduces the QEMU-only startup and missing-processor experiments. It builds test-only kernel variants while retaining the production Limine-scoped ownership gate in a uniquely named isolated output directory, never in the normal build output. Separate test-only builds inject a parked failure status or send an NMI to a parked secondary, and check that a busy startup timer, invalid stack or page-table mapping, or an existing stack alias prevents an IPI; modified test state is restored before the rest of the boot where applicable. The NMI test uses test-only raw APIC writes and waits for the trampoline’s failure status before checking that later startup stops. Further test-only boots check identity-map retries, deliberate conflicting mappings, and protected frame releases, including after a parked acknowledgement or timeout. The release probes also verify that an unrelated allocated frame can still be released. It also checks that two busy threads on the boot processor observe one another’s progress through timer preemption after an eight-CPU startup and after failure paths. It does not run managed code on the parked secondary processors. Its results do not justify enabling managed execution on APs or expanding the supported bootloader/hardware contract. The script accepts <code class="docutils literal notranslate"><span class="pre">-Optimization</span></code> and <code class="docutils literal notranslate"><span class="pre">-OutputRoot</span></code>; it reports the directory containing its artifacts.</p>
+<p><code class="docutils literal notranslate"><span class="pre">Tests/Test-Harness-Tools/DeveloperValidation/SecondaryProcessorStartupProbe.ps1</span></code> reproduces the QEMU-only startup and missing-processor experiments. It builds test-only kernel variants while retaining the production Limine-scoped ownership gate in a uniquely named isolated output directory, never in the normal build output. Separate test-only builds inject a parked failure status or send an NMI to a parked secondary, and check that a busy startup timer, invalid stack or page-table mapping, or an existing stack alias prevents an IPI; modified test state is restored before the rest of the boot where applicable. The NMI test uses test-only raw APIC writes and waits for the trampoline’s failure status before checking that later startup stops. Further test-only boots check identity-map retries, deliberate conflicting mappings, and protected frame releases, including after a parked acknowledgement or timeout. The release probes also verify that an unrelated allocated frame can still be released. It also checks that two busy threads on the boot processor observe one another’s progress through timer preemption after an eight-CPU startup and after failure paths. This probe checks parked startup and BSP scheduling, not AP scheduling. Test-only injected-failure variants do not claim to validate all physical hardware or the complete GC and interrupt contracts. The script accepts <code class="docutils literal notranslate"><span class="pre">-Optimization</span></code> and <code class="docutils literal notranslate"><span class="pre">-OutputRoot</span></code>; it reports the directory containing its artifacts.</p>
 <p>The separate <code class="docutils literal notranslate"><span class="pre">Tests/Test-Harness-Tools/X86SecondaryProcessorProbe/Run.ps1</span></code> starts the preassembled kernel trampoline on a QEMU secondary processor with a disposable handoff and identity-mapped page tables, including an intentional page fault. It also assembles disposable test-only trampoline variants to simulate an absent APIC feature, non-uncacheable PAT entry, x2APIC mode, and PAE mode on the secondary; these are injected register results, not tests of those hardware configurations. <code class="docutils literal notranslate"><span class="pre">RunMulti.ps1</span></code> uses distinct trampoline pages and handoffs to start three secondaries in four-CPU QEMU, checks missing-processor cases, holds one secondary until another has acknowledged, and sends an NMI to a parked secondary while checking the others remain parked. Its isolated PIC test also observes timer interrupts during INIT/SIPI without changing the boot processor’s local APIC SVR or LINT registers. These are not MOSA kernel boots and do not establish the ownership, kernel interrupt routing, early-transition NMI safety, or resource-lifetime prerequisites above.</p>
 <p>There are many allocators in the BareMetal kernel, each having their own specific purpose (we’ll explain them in a bit).
 This one temporarily allows the use of <code class="docutils literal notranslate"><span class="pre">Mosa.Runtime.GC.AllocateMemory()</span></code> method before setting up the true GC
@@ -262,8 +275,9 @@ can be freed whenever desired.</p>
 <p>We’re <strong>finally</strong> done with allocators. Here, we set up the <code class="docutils literal notranslate"><span class="pre">Scheduler</span></code>, which time-slices runnable threads.
 Current-thread and started state are processor-local. Each processor slot has a private idle thread and stack,
 allocated before scheduling begins; non-x86 platforms default to a single slot. The x86 hooks identify the BSP as
-slot zero and map supported firmware xAPIC entries to additional slots. These are storage slots, not a count of
-processors executing managed code.</p>
+slot zero and assign compact slots to acknowledged parked xAPIC processors. Only slot zero is exposed to the scheduler
+unless both AP startup and experimental AP scheduling are enabled. Unassigned processors do not receive a managed-entry
+address. The reported online processor count includes parked APs and is not a count of processors executing managed code.</p>
 <p>Dispatch scans user slots in bounded round-robin order, falling back to the calling processor’s idle thread.
 An atomic first-dispatch claim pins a thread to one processor for its lifetime. This deliberately avoids migration:
 another processor cannot resume its saved stack while the original processor is still switching away from it.
@@ -271,11 +285,13 @@ Thread creation atomically reserves a non-idle slot, initializes the stack/conte
 publishes runnable status. Stack sizes are expressed in bytes and rounded up to pages. Slots and stacks are not
 recycled until safe reclamation exists; exhaustion is reported as a fatal error rather than overwriting an idle thread.
 The interrupt dispatch path does not allocate or hold locks across a context switch.</p>
-<p>Managed execution remains BSP-only. Private scheduler state and dispatch claims do not establish allocator,
-interrupt, GC or TLB-shootdown safety. Secondary processors still park in the assembly trampoline, and processor-count
-reporting remains one. Host tests in <code class="docutils literal notranslate"><span class="pre">Mosa.Kernel.BareMetal.xUnit</span></code> exercise concurrent dispatch claims;
-the QEMU scheduler probe checks exact stack sizes, unique IDs, sixteen returning workers and two preempted BSP threads
-on one-, four- and eight-CPU boots.</p>
+<p>With both experimental x86 boot options enabled, the BSP publishes AP managed-entry addresses when its scheduler starts.
+Each AP initializes its scheduler state and enters dispatch. AP idle threads poll for work via scheduler interrupts; AP
+running threads do not yet receive a local timer preemption source. AP wakeup, shared allocator, mapping, device, interrupt
+and GC coordination require further work before multicore execution can be relied on.</p>
+<p>Host tests in <code class="docutils literal notranslate"><span class="pre">Mosa.Kernel.BareMetal.xUnit</span></code> exercise concurrent dispatch claims, and the QEMU scheduler probe checks
+stack sizes, unique IDs, sixteen returning workers and two preempted BSP threads. The separate lock stress test requires
+workers on distinct processor slots when the experimental AP scheduler is enabled.</p>
 <div class="highlight-csharp notranslate"><div class="highlight"><pre><span></span><span class="kt">var</span><span class="w"> </span><span class="n">hardware</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">HardwareAbstractionLayer</span><span class="p">();</span>
 <span class="kt">var</span><span class="w"> </span><span class="n">deviceService</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">new</span><span class="w"> </span><span class="n">DeviceService</span><span class="p">();</span>
 
@@ -376,6 +392,272 @@ MOSA, this limitation eventually ought to be surpassed, but for now, it is what 
 </section>
 <section id="any-questions">
 <h2>Any questions?<a class="headerlink" href="#any-questions" title="Link to this heading"></a></h2>
+</section>
+<section id="kernel-architecture-and-ownership-boundaries">
+<h2>Kernel architecture and ownership boundaries<a class="headerlink" href="#kernel-architecture-and-ownership-boundaries" title="Link to this heading"></a></h2>
+<p>BareMetal is a two-layer design. <code class="docutils literal notranslate"><span class="pre">Mosa.Kernel.BareMetal</span></code> contains architecture-neutral kernel policy and data
+structures; <code class="docutils literal notranslate"><span class="pre">Mosa.Kernel.BareMetal.x86</span></code>, <code class="docutils literal notranslate"><span class="pre">x64</span></code>, <code class="docutils literal notranslate"><span class="pre">ARM32</span></code>, and <code class="docutils literal notranslate"><span class="pre">ARM64</span></code> provide architecture-specific implementations.
+The neutral project should not know which CPU registers or page-table format an architecture uses. Platform-specific code
+is exposed through the static <code class="docutils literal notranslate"><span class="pre">Platform</span></code> facade and installed with <code class="docutils literal notranslate"><span class="pre">[Plug]</span></code> attributes.</p>
+<p>A plug replaces a call in one assembly with an implementation in a platform assembly. This lets the runtime call
+<code class="docutils literal notranslate"><span class="pre">Platform.PageTable.MapVirtualAddressToPhysical</span></code> while the x86 project supplies <code class="docutils literal notranslate"><span class="pre">PageTable.MapVirtualAddressToPhysical</span></code>.
+The facade also deliberately provides conservative defaults for features that are not implemented. Those defaults make
+a missing platform integration explicit instead of silently assuming hardware behavior.</p>
+<p>The important ownership objects are:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">BootPageAllocator</span></code>: a bounded boot-only arena for page-sized tables and kernel setup structures.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">BootMemoryMap</span></code>: the merged firmware and platform memory map used by later page-frame setup.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">PageFrameAllocator</span></code>: tracks available physical 4 KiB pages with bitmaps.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">VirtualPageAllocator</span></code>: assigns kernel virtual addresses and maps them to physical pages.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">InitialGCMemory</span></code>: short-lived allocation for objects needed before the managed heap exists.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">GCMemory</span></code>: bump-style managed heap allocation backed by virtual and physical pages.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">VirtualMemoryAllocator</span></code>: kernel/manual allocation with a separate heap and size header.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">Scheduler</span></code>: processor-local thread dispatch and shared thread-slot state.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">GCSafePoint</span></code>: cooperative stop-the-world coordination for compiler safepoints.</p></li>
+</ul>
+</section>
+<section id="memory-and-address-lifecycle">
+<h2>Memory and address lifecycle<a class="headerlink" href="#memory-and-address-lifecycle" title="Link to this heading"></a></h2>
+<p>Startup must establish memory ownership before it gives addresses to later subsystems. The boot-page allocator first
+claims its fixed, aligned platform arena. The memory map merges Multiboot or platform ranges with kernel-owned regions.
+The physical allocator reserves unavailable entries, marks available ranges, and then reserves kernel/boot data that must
+never be returned to the page pool.</p>
+<p>Virtual allocation in the neutral allocator is monotonic. It starts at a platform-specific address region and advances
+by whole pages. Reservations use a spinlock with saved interrupt state; the interrupt-state hooks are implemented on x86,
+while their default implementations do not provide protection on other platforms. The virtual allocator is therefore a
+reservation mechanism, not yet a general virtual-memory manager. Virtual-page release is still incomplete. <code class="docutils literal notranslate"><span class="pre">MapPhysical</span></code>
+is deliberately strict: the caller must provide aligned input, and identity mapping reserves tracked physical pages unless
+an existing physical region is already in use.</p>
+<p>A normal managed allocation passes through <code class="docutils literal notranslate"><span class="pre">GCMemory.AllocateMemory</span></code>. The caller size-aligns the object; the allocator
+uses <code class="docutils literal notranslate"><span class="pre">Interlocked</span></code> protection around the active heap and heap-table updates, saving and restoring interrupt state through
+the platform hooks (implemented on x86). If the remaining active heap is too small, the allocator creates a page-aligned
+heap of at least 16 MiB, or larger for oversized requests. The allocation is cleared while the heap lock is held, so shared
+heap pages are faulted in before another CPU allocates from them. This is a bump allocator, not a compacting collector:
+abandoned tail space remains in the old heap.</p>
+<p>Manual kernel allocation uses <code class="docutils literal notranslate"><span class="pre">VirtualMemoryAllocator.AllocateMemory</span></code> and stores a 32-bit size immediately before each
+allocation for later heap maintenance. Its heap updates and initialization use a spinlock with saved platform interrupt
+state, implemented on x86. Alignment must be a power of two no greater than a page (zero selects one-byte alignment).
+Oversized requests receive a sufficiently large page-aligned heap. It does not implement free/reuse in the current design;
+callers should therefore treat its allocated memory as long-lived unless a future reclamation implementation is added.</p>
+</section>
+<section id="interrupt-and-exception-flow">
+<h2>Interrupt and exception flow<a class="headerlink" href="#interrupt-and-exception-flow" title="Link to this heading"></a></h2>
+<p>The x86 interrupt path starts at <code class="docutils literal notranslate"><span class="pre">IDT.Setup</span></code>. The kernel constructs 256 IDT entries and an interrupt handler dispatch
+method. Platform exceptions are decoded separately, while hardware IRQs are forwarded to <code class="docutils literal notranslate"><span class="pre">InterruptManager</span></code> and
+<code class="docutils literal notranslate"><span class="pre">InterruptQueue</span></code>.</p>
+<p><code class="docutils literal notranslate"><span class="pre">InterruptManager</span></code> first initializes the queue and the architecture’s interrupt controller. It later receives a handler,
+which is <code class="docutils literal notranslate"><span class="pre">Startup.ProcessInterrupt</span></code> during normal bare-metal startup. That function translates x86 interrupt vectors
+into HAL IRQ numbers and calls <code class="docutils literal notranslate"><span class="pre">HAL.ProcessInterrupt</span></code>. The HAL delegates to <code class="docutils literal notranslate"><span class="pre">DeviceService.ProcessInterrupt</span></code>.</p>
+<p>For software interrupts, the HAL and scheduler distinguish fixed vectors from device vectors. Clock interrupts are
+acknowledged by the interrupt controller before scheduling runs, because a context switch may not return to the original
+interrupt frame. The yield, termination and system-call vectors use separate software entries. On x86, vectors 248 and
+249 are reserved for TLB shootdown and GC stop IPIs; vector 250 is the unit-test runner’s software signal and reaches the
+registered interrupt handler. Vector 255 is reserved for local-APIC spurious interrupts and performs no PIC or local-APIC
+acknowledgment work.</p>
+<p>The interrupt queue is a bounded linked-slot queue for interrupt vectors. Its operations serialize across processors and
+coalesce an already-queued vector without allocating memory. In the current x86 path the registered handler runs directly
+in interrupt context before the vector is enqueued; there is no production queue consumer that defers device dispatch.
+Device dispatch uses a dedicated lock, separate from the general device registry; x86 saves and disables local interrupts
+before acquiring it and restores their prior state afterward. Callbacks run synchronously under that lock, so removing a
+handler on another processor waits for in-flight dispatch. Callbacks must not block or wait for work on another processor,
+and must not change handler registrations during dispatch. Other architectures currently lack the interrupt-state support
+needed to make this lock IRQ-safe. The PS/2 keyboard still reads the hardware synchronously in the IRQ handler. Its bounded
+scan-code queue has one producer (serialized by device dispatch) and multiple serialized readers; the interrupt producer
+does not acquire the reader lock. Full queues drop the new scan code, increment <code class="docutils literal notranslate"><span class="pre">DroppedScanCodeCount</span></code> (modulo 2^32)
+and emit a debug message. Mouse coordination and general device-driver SMP safety remain unresolved.</p>
+</section>
+<section id="scheduling-and-thread-state">
+<h2>Scheduling and thread state<a class="headerlink" href="#scheduling-and-thread-state" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">Scheduler.Setup</span></code> creates a processor slot array and one idle thread per processor slot. It then creates the idle threads
+and leaves user thread slots empty. On x86, the slot count is one unless AP scheduling is enabled; otherwise it comes from
+the parked x86 processor count. The BSP is always slot zero; each supported AP receives a subsequent slot. At scheduler
+start the BSP publishes AP entry points and waits for every announced AP to join the scheduler before enabling dispatch;
+APs service pending TLB shootdowns while waiting with interrupts disabled for that enable signal. A failed or stalled AP
+startup invokes the fatal path instead of silently leaving threads assigned to an unavailable processor.</p>
+<p>A thread has status, ID, stack top/bottom, saved interrupt stack state, tick count, sticky processor owner and GC parking
+fields. Status transitions are atomic. <code class="docutils literal notranslate"><span class="pre">FindEmptyThreadSlot</span></code> claims a slot with an atomic compare-exchange before any
+stack allocation. <code class="docutils literal notranslate"><span class="pre">CreateThread</span></code> rounds the requested stack size to pages, reserves the virtual pages and initializes a
+saved x86 interrupt frame. The runnable status is published only after the stack frame exists.</p>
+<p><code class="docutils literal notranslate"><span class="pre">SchedulerDispatch.Select</span></code> scans a bounded range in round-robin order. It refuses to select a thread already owned by
+another processor and uses sticky processor ownership instead of work stealing or stack migration. Sleeping, terminating,
+terminated, and empty threads are skipped. A processor that has no runnable user thread returns its private idle thread.
+<code class="docutils literal notranslate"><span class="pre">CreateThreadOnProcessor</span></code> assigns a scheduler slot before publishing a runnable thread. The caller must ensure that the
+selected processor starts scheduling, or the thread will not run. The ordinary <code class="docutils literal notranslate"><span class="pre">CreateThread</span></code> leaves placement to the
+first processor to claim the thread; neither form supports migration.</p>
+<p>Clock interrupts save the current stack state and select the next thread. Yield and system-call entry do the same for their
+own platform interrupt. Synchronous IPC publishes a request token before enqueueing; a service must complete that token with
+<code class="docutils literal notranslate"><span class="pre">TryCompleteSystemCall</span></code>. Completion and the sleep transition serialize, so an early response is retained, and duplicate or
+stale tokens cannot complete a later request. <code class="docutils literal notranslate"><span class="pre">SystemCall.TryRegisterService</span></code> atomically registers an ID and returns an endpoint
+with non-blocking <code class="docutils literal notranslate"><span class="pre">TryReceive</span></code>. <code class="docutils literal notranslate"><span class="pre">TryClose</span></code> unregisters that exact endpoint and cancels outstanding requests, including those
+already delivered; a successful completion racing closure wins, while late completions fail. A new endpoint may register the same
+ID. <code class="docutils literal notranslate"><span class="pre">TrySend</span></code> returns false for an absent or closed service, including a request cancelled by closure; a successful null response
+still returns true. The compatibility <code class="docutils literal notranslate"><span class="pre">Send</span></code> returns null in either case. Services must arrange polling and explicitly close
+on shutdown; blocking receive, deadlines and automatic recovery from service failure are not implemented.
+The former slot-based <code class="docutils literal notranslate"><span class="pre">SetSystemCallReturn</span></code> and uncorrelated <code class="docutils literal notranslate"><span class="pre">SignalSystemCall</span></code> APIs have been removed. Callers must publish
+the token from <code class="docutils literal notranslate"><span class="pre">BeginSystemCall</span></code> and wait for that same token with <code class="docutils literal notranslate"><span class="pre">TryWaitSystemCall</span></code> or <code class="docutils literal notranslate"><span class="pre">WaitSystemCall</span></code>; a responder uses
+<code class="docutils literal notranslate"><span class="pre">TryCompleteSystemCall</span></code> or <code class="docutils literal notranslate"><span class="pre">TryCancelSystemCall</span></code>. On x86 a yield requests a software scheduler interrupt; idle processors halt
+until timer interrupts wake them.
+Termination first marks the thread as terminating. A later scheduler interrupt on that processor marks it terminated only after
+verifying that the interrupt frame is on a different thread’s stack. On x86, each thread also tracks the number of distinct
+monitors it owns; recursive entries count once, and a thread that exits holding a monitor retains that count. The count is a
+transient observation during execution, but is stable after termination. On x86, <code class="docutils literal notranslate"><span class="pre">CreateRecyclableThreadOnProcessor</span></code> opts
+into a separate slot category and returns an object identity. <code class="docutils literal notranslate"><span class="pre">TryRecycleThread</span></code> can replace that identity after termination
+only when no monitors, active system call or GC park remain. The retired object remains distinct from its successor, repeated
+recycling fails, and recyclable slots are never assigned to the slot-returning thread creation API. All threads use request-token
+IPC. A successful recycle invalidates all pointers into the old stack: callers must ensure no code accesses that storage
+through old pointers. The stack reservation is kept with the available slot and cleared before reuse; it
+is not returned to the page or frame allocators. Each recycle allocates a new managed thread object, so it does not provide
+unbounded execution without managed reclamation; multicore GC remains unsupported. Legacy thread slots and stacks remain
+allocated for the lifetime of the kernel. Thread status and pointer fields are transient observations, not a stop-the-world
+snapshot.</p>
+<p>The x86 <code class="docutils literal notranslate"><span class="pre">InterruptState</span></code> helper can save and disable local maskable interrupts and restore the saved enable state in
+nesting order. It does not prevent exceptions, NMIs, explicit yields, or execution on other processors. The x86 mapping and
+allocator locks use it to prevent timer preemption while held. Interrupt-disabled waiters on these locks and on x86 monitors
+also service pending shootdowns, so an owner does not wait on a masked IPI while holding a lock they need. The
+platform-neutral interrupt state hooks are currently implemented only on x86. The x86 monitor tracks ownership and recursion
+and yields on contention when interrupts are enabled, and x86 scheduler frames preserve x87 and SSE state. These mechanisms
+do not establish that all kernel and device paths are safe under preemption.</p>
+</section>
+<section id="garbage-collection-and-safepoints">
+<h2>Garbage collection and safepoints<a class="headerlink" href="#garbage-collection-and-safepoints" title="Link to this heading"></a></h2>
+<p>BareMetal installs a cooperative safepoint mechanism for managed execution. The GC poll page is a reserved virtual page.
+When a collection requests a stop, <code class="docutils literal notranslate"><span class="pre">GCSafePoint.RequestStop</span></code> makes that page inaccessible and changes the safepoint state
+from idle to stopping. It rejects the request before changing the page if more than one scheduler slot exists, because the
+current protocol cannot guarantee a cross-core stop. A compiler-inserted poll fault enters <code class="docutils literal notranslate"><span class="pre">GCSafePoint.Park</span></code> on a thread
+that already has an interrupt context.</p>
+<p>The parked thread records its fault frame, increments the parked-thread count and yields until the collection releases the
+world. The collector then restores the poll page and releases the stop. On x86, poll-page updates and ordinary page mappings
+serialize changes and wait for registered processors to acknowledge a non-global TLB flush. APs join under the same gate
+only after installing their IDT and enabling their local APIC; parked APs flush before joining. A request can originate on
+any registered processor, and contending requesters service pending invalidations while waiting. Delivery failure or a
+bounded acknowledgement timeout invokes the kernel’s fatal path rather than reporting success. This is not recovery: the
+fatal path does not stop every processor, and a processor that holds interrupts disabled for too long or waits on a lock held
+by the initiator can cause a timeout. Allocator, page-fault and monitor spin waits service pending shootdowns, but arbitrary
+interrupt-disabled code is not guaranteed to do so. Raw page-table writes, global mappings and other architectures are
+outside this guarantee. A separate GC-stop IPI does not establish a multicore stop. The current ranges and dynamic mapping
+lifecycle are described in <a class="reference internal" href="baremetal-memory-map.html"><span class="doc">BareMetal memory and paging</span></a>.</p>
+<p>This protocol has several strict boundaries:</p>
+<ul class="simple">
+<li><p>It has no safe allocation, lock or managed-memory operation in the fault handler.</p></li>
+<li><p>The collector must account for every started processor and thread that can execute managed code.</p></li>
+<li><p>The parked count is not yet a complete proof that all mutators, idle stacks and the collector coordinator are accounted for.</p></li>
+<li><p>Acknowledged x86 TLB invalidation does not establish that all mutators have stopped or that their roots were captured.</p></li>
+<li><p>Heap allocation is locked, but heap-list growth, object walking, collection and root discovery require a complete audited
+collection protocol before being called production-safe on multiple cores.</p></li>
+</ul>
+<p>The GC is not yet a full concurrent or production stop-the-world collector. It is a foundation for protecting safepoints,
+heap allocations and page polling while a separate collection implementation is developed.</p>
+</section>
+<section id="services-and-the-hal">
+<h2>Services and the HAL<a class="headerlink" href="#services-and-the-hal" title="Link to this heading"></a></h2>
+<p>The HAL exposes virtual-memory, physical-memory, I/O, debug, interrupt and yielding operations to device-framework code.
+It is also the stable bridge used when a driver should not depend directly on an architecture-specific kernel project.
+<code class="docutils literal notranslate"><span class="pre">HardwareAbstractionLayer.GetPhysicalMemory</span></code> maps requested device-memory ranges through the virtual-page allocator;
+callers must use page-aligned addresses and sizes. The interrupt queue serializes producers and consumers with local interrupts
+masked and coalesces duplicate pending vectors; waiters service pending TLB shootdowns. This does not make device drivers or
+interrupt routing generally multicore-safe.</p>
+<p>The <code class="docutils literal notranslate"><span class="pre">ServiceManager</span></code> owns long-lived background facilities. <code class="docutils literal notranslate"><span class="pre">DeviceService</span></code> discovers and initializes registered drivers.
+<code class="docutils literal notranslate"><span class="pre">DiskDeviceService</span></code> and <code class="docutils literal notranslate"><span class="pre">PartitionService</span></code> connect disks to partitions. <code class="docutils literal notranslate"><span class="pre">ISADeviceService</span></code> and
+<code class="docutils literal notranslate"><span class="pre">PCIDeviceService</span></code> provide bus-specific discovery. <code class="docutils literal notranslate"><span class="pre">PCService</span></code> owns PC power management. Services are stored centrally
+and queried through their registry interfaces, so kernel startup and application code can retrieve devices by interface
+rather than depending on a concrete device implementation.</p>
+<p>After partition discovery, MOSA registers FAT partitions with <code class="docutils literal notranslate"><span class="pre">FileManager</span></code>. The keyboard is then selected through
+<code class="docutils literal notranslate"><span class="pre">DeviceService</span></code> and wrapped in the korlib-facing <code class="docutils literal notranslate"><span class="pre">Keyboard</span></code> service. Failure to find a keyboard is currently fatal on
+supported x86-family PCs; ARM and non-PC platforms may omit this boot requirement.</p>
+</section>
+<section id="multicore-startup-and-runtime-boundary">
+<h2>Multicore startup and runtime boundary<a class="headerlink" href="#multicore-startup-and-runtime-boundary" title="Link to this heading"></a></h2>
+<p>x86 processor discovery begins before paging in <code class="docutils literal notranslate"><span class="pre">AcpiProcessorDiscovery</span></code>. It reads the Multiboot2 RSDP and MADT processor
+entries, identifies an enabled xAPIC BSP and stores firmware flags outside the managed heap. Unsupported x2APIC entries,
+high physical addresses and inconsistent local-APIC bases remain excluded from startup.</p>
+<p>At boot memory setup, <code class="docutils literal notranslate"><span class="pre">ProcessorTopology</span></code> selects and reserves low-memory trampoline candidates only under a verified
+Limine-owned Multiboot2 handoff. Each candidate receives a private handoff and stack. The trampoline enters protected mode,
+validates paging and stack bounds, installs private exception state and then acknowledges a parked state to the BSP.
+The BSP starts processors sequentially and stops after a failed acknowledgement or IPI timeout.</p>
+<p>APs remain parked after initialization unless experimental AP scheduling is separately enabled. When the BSP starts its
+scheduler, it publishes a managed-entry address to each acknowledged AP with a scheduler slot. Each AP validates its local
+APIC attachment, loads the kernel IDT and initializes the kernel scheduler’s per-processor state before dispatching.
+x86 interrupt entry preserves x87, MMX, XMM and MXCSR state in a 16-byte aligned FXSAVE area below the existing general-purpose
+frame. Normal return and scheduler dispatch restore it with FXRSTOR. New threads receive an empty x87 stack, zero XMM state
+and default floating-point control registers. IRETD restores the saved interrupt flags without an intervening STI window.
+AVX/XSAVE state is not supported. Each AP enables its own SSE/FXSAVE support before installing the kernel IDT.
+Parked acknowledgements alone do not establish multicore scheduling, and startup failures are not recovered automatically.</p>
+<p>The x64 runtime also exposes FXSAVE64 and FXRSTOR64 intrinsics using a 16-byte aligned 512-byte area. Their 64-bit image
+includes XMM0-XMM15 and full-width x87 instruction and data pointers; it does not include AVX/XSAVE-managed state. These
+intrinsics do not by themselves add extended-state preservation to the x64 interrupt or scheduler paths.</p>
+<p>x86 monitors encode a stable scheduler thread-slot owner and recursion count in the object lock word. Contending managed
+threads yield when interrupts are enabled, allowing a same-core owner to resume. Interrupt-disabled callers and pre-scheduler
+callers still spin; they must not wait for an owner that cannot run. Exit by a different thread is rejected. This does not
+implement monitor Wait/Pulse, timed acquisition, fairness or cancellation.</p>
+<p>Before releasing managed APs, the BSP calibrates a divide-by-16 local APIC timer against a bounded 10-ms PIT interval.
+Firmware-owned unmasked timers are rejected. Each AP arms its own periodic timer on vector 247 before first dispatch.
+The timer acknowledges its local APIC interrupt before scheduling, and wakes HLT-based idle threads. The BSP retains PIC
+timer scheduling; global clock ticks remain BSP-based. The calibration assumes a common local APIC timer rate and is not
+a heterogeneous-hardware guarantee. Timer wakeups bound idle dispatch latency; a dedicated immediate-wakeup IPI is not provided.</p>
+<p>The experimental boundary is intentionally small:</p>
+<ul class="simple">
+<li><p>Startup is opt-in and Limine/Multiboot2 x86-specific.</p></li>
+<li><p>QEMU evidence does not establish firmware ownership or timing on arbitrary physical machines.</p></li>
+<li><p>IOAPIC routing and interrupt affinity are separate work.</p></li>
+<li><p>Device IRQs still follow the existing BSP/PIC-oriented path unless explicitly reworked.</p></li>
+<li><p>GC, device-service, and mapping stress remain required before production SMP guarantees.</p></li>
+<li><p>Late AP failures and raw PTE writes cannot be recovered by the startup protection logic.</p></li>
+</ul>
+<p>The startup loop stops after several detected failures, but the reported online count reflects parked acknowledgements,
+not confirmed managed scheduling. A timed-out AP may still be executing, so this is not a general recovery guarantee.</p>
+</section>
+<section id="debugging-and-validation-workflow">
+<h2>Debugging and validation workflow<a class="headerlink" href="#debugging-and-validation-workflow" title="Link to this heading"></a></h2>
+<p>Host xUnit tests cover allocation-policy decisions, scheduler dispatch ownership, trampoline selection, startup PTE
+verification, and local-APIC register behavior. They use synthetic memory or host threads when a real CPU and firmware are
+not required. They are fast and repeatable, but they do not prove hardware delivery or memory ordering.</p>
+<p>QEMU scripts provide the guest-level evidence. Use the gate validation script for Limine startup and candidate ownership,
+and the startup probe for timeout, missing-processor, mapping, NMI, protected-frame and APIC-destination cases:</p>
+<div class="highlight-powershell notranslate"><div class="highlight"><pre><span></span><span class="n">powershell</span> <span class="n">-NoProfile</span> <span class="n">-ExecutionPolicy</span> <span class="n">Bypass</span> <span class="o">-File</span> <span class="n">Tests</span><span class="p">/</span><span class="nb">Test-Harness</span><span class="n">-Tools</span><span class="p">/</span><span class="n">DeveloperValidation</span><span class="p">/</span><span class="n">SecondaryProcessorGateValidation</span><span class="p">.</span><span class="n">ps1</span> <span class="n">-Optimization</span> <span class="n">2</span>
+<span class="n">powershell</span> <span class="n">-NoProfile</span> <span class="n">-ExecutionPolicy</span> <span class="n">Bypass</span> <span class="o">-File</span> <span class="n">Tests</span><span class="p">/</span><span class="nb">Test-Harness</span><span class="n">-Tools</span><span class="p">/</span><span class="n">DeveloperValidation</span><span class="p">/</span><span class="n">SecondaryProcessorStartupProbe</span><span class="p">.</span><span class="n">ps1</span> <span class="n">-Optimization</span> <span class="n">2</span>
+</pre></div>
+</div>
+<p>The opt-in <code class="docutils literal notranslate"><span class="pre">MulticoreLockStress.ps1</span></code> test places one worker on every processor slot and verifies a distinct processor
+mask while the workers use the same C# <code class="docutils literal notranslate"><span class="pre">lock</span></code>. Workers on slots zero and one perform a coordinated handoff; the handoff
+does not prove the second worker actually spun, since it may be delayed after announcing its intention. Each worker makes
+10,000 protected updates. For N processors the required count is N * 10,000, the weighted sum is N * (N + 1) / 2 * 10,000,
+and overlapping critical-section entries must be zero. Each worker also checks nested x86 interrupt-state save and restore,
+allocates and releases two distinct physical frames, reserves two distinct virtual pages, faults in 16 private virtual pages,
+and checks that reservation, allocation, release, and mapping preserve both enabled and disabled interrupt state. Workers
+also rendezvous before first writes to 16 shared pages and verify all CPU words, unaligned physical-address translations,
+and exactly one new physical frame per page. The x86 fault resolver serializes allocation and initializes new frames through a private scratch mapping before publishing
+the shared PTE; an already-present page is reused rather than allocated and cleared again. Each worker
+also allocates 64 retained managed arrays, verifies their zero initialization, distinct identities and byte patterns, and
+checks allocation with interrupts enabled and disabled. This checks allocation, not multicore garbage collection. Each worker
+also allocates 16 manual blocks at varying alignments and checks zero initialization, non-overlap, size headers, byte patterns,
+and interrupt state. The startup heap-growth check includes a request larger than the default 16 MiB heap. Each processor
+concurrently creates eight pinned threads; the test checks that they all run and terminate with distinct slots, IDs, and
+non-overlapping stacks. It checks cross-core wakeups with distinct object and null system-call responses. It also performs
+50 cooperative handoffs with a second thread pinned to each processor. Both threads install distinct x87/XMM register patterns
+and floating-point control words, checking their preservation across ordinary interrupts and every cooperative handoff.
+A separate per-CPU test yields while holding a recursive monitor, verifies that
+a same-core contender lets its owner run, rejects non-owner Exit, and checks interrupt-disabled acquisition. Eight additional
+handoffs per CPU spin without yielding and require hardware timer preemption, with at least eight observed local ticks;
+both threads also verify their distinct raw floating-point/SIMD state across these timer-only switches.
+The runner requires N to equal the requested QEMU CPU count; its
+timeout fails the run if any worker cannot finish. Without experimental AP scheduling the test cannot pass.</p>
+<div class="highlight-powershell notranslate"><div class="highlight"><pre><span></span><span class="n">powershell</span> <span class="n">-NoProfile</span> <span class="n">-ExecutionPolicy</span> <span class="n">Bypass</span> <span class="o">-File</span> <span class="n">Tests</span><span class="p">/</span><span class="nb">Test-Harness</span><span class="n">-Tools</span><span class="p">/</span><span class="n">DeveloperValidation</span><span class="p">/</span><span class="n">MulticoreLockStress</span><span class="p">.</span><span class="n">ps1</span> <span class="n">-Cores</span> <span class="n">2</span> <span class="n">-Optimization</span> <span class="n">2</span>
+</pre></div>
+</div>
+<p>For investigation only, <code class="docutils literal notranslate"><span class="pre">-ExperimentalScheduler</span></code> passes both boot options to the normal x86 kernel. Experimental
+scheduling uses AP-local timer preemption and timer-driven idle wakeups. The mapping test covers acknowledged x86 TLB
+invalidation, but these runs do not establish general device or GC safety. Its output must not be interpreted as production SMP acceptance.</p>
+<div class="highlight-powershell notranslate"><div class="highlight"><pre><span></span><span class="n">powershell</span> <span class="n">-NoProfile</span> <span class="n">-ExecutionPolicy</span> <span class="n">Bypass</span> <span class="o">-File</span> <span class="n">Tests</span><span class="p">/</span><span class="nb">Test-Harness</span><span class="n">-Tools</span><span class="p">/</span><span class="n">DeveloperValidation</span><span class="p">/</span><span class="n">MulticoreLockStress</span><span class="p">.</span><span class="n">ps1</span> <span class="n">-Cores</span> <span class="n">2</span> <span class="n">-Optimization</span> <span class="n">2</span> <span class="n">-ExperimentalScheduler</span>
+</pre></div>
+</div>
+<p>For a direct kernel boot, build <code class="docutils literal notranslate"><span class="pre">Mosa.BareMetal.TestWorld.x86</span></code> and run the launcher with <code class="docutils literal notranslate"><span class="pre">-cores</span></code> and the secondary
+processor boot option:</p>
+<div class="highlight-powershell notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="n">bin</span><span class="p">/</span><span class="n">Mosa</span><span class="p">.</span><span class="n">Tool</span><span class="p">.</span><span class="n">Launcher</span><span class="p">.</span><span class="n">Console</span><span class="p">.</span><span class="n">dll</span> <span class="n">bin</span><span class="p">/</span><span class="n">Mosa</span><span class="p">.</span><span class="n">BareMetal</span><span class="p">.</span><span class="n">TestWorld</span><span class="p">.</span><span class="n">x86</span><span class="p">.</span><span class="n">dll</span> <span class="n">-cores</span> <span class="n">4</span> <span class="n">-o2</span> <span class="n">-check</span> <span class="n">-test</span> <span class="n">-timeout</span> <span class="n">30</span> <span class="n">-bootoptions</span> <span class="s2">"serialdebug,secondary-processors=1"</span>
+</pre></div>
+</div>
+<p>The serial log should show MADT discovery, reserved candidates, sequential INIT/SIPI startup, parked acknowledgements and
+TestWorld completion. This command does not enable the separate AP scheduler option. A missing log line is meaningful:
+startup may have declined the configuration, or a later validation check may have stopped before IPI delivery.</p>
 <p>And we’re done! We hope you now understand how the <strong>BareMetal</strong> kernel works better. If you have any questions
 regarding the content of this document, or even any other question, don’t hesitate to join our
 <a class="reference external" href="https://discord.gg/tRNMn3npsv">Discord</a> server! We’ll happily answer your questions :D</p>
@@ -387,7 +669,7 @@ regarding the content of this document, or even any other question, don’t hesi
           </div>
           <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
         <a href="project-structure.html" class="btn btn-neutral float-left" title="Project structure" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
-        <a href="compiler-design.html" class="btn btn-neutral float-right" title="Compiler design" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+        <a href="baremetal-memory-map.html" class="btn btn-neutral float-right" title="BareMetal memory and paging" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
     </div>
 
   <hr/>

@@ -1,0 +1,298 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="./">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BareMetal memory and paging &mdash; MOSA Project  documentation</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="_static/graphviz.css?v=4ae1632d" />
+      <link rel="stylesheet" type="text/css" href="_static/css/sphinx_prompt_css.css?v=b8d0e3b8" />
+
+  
+      <script src="_static/jquery.js?v=5d32c60e"></script>
+      <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Compiler design" href="compiler-design.html" />
+    <link rel="prev" title="A dive into the BareMetal kernel" href="a-dive-into-baremetal.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="index.html" class="icon icon-home">
+            MOSA Project
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Introduction</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="introduction.html">Introduction</a></li>
+<li class="toctree-l1"><a class="reference internal" href="faq.html">Frequently Asked Questions (FAQs)</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="getting-started.html">Getting started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="usb-flash-drive-installation.html">Installing onto a USB flash drive</a></li>
+<li class="toctree-l1"><a class="reference internal" href="demos.html">Demos</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="tool-compiler.html">Compiler</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tool-launcher.html">Launcher</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tool-launcher-console.html">Console launcher</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tool-explorer.html">Explorer</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tool-debugger.html">Debugger</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Development</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="development.html">Development</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Utilities</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="unit-tests.html">Unit tests</a></li>
+<li class="toctree-l1"><a class="reference internal" href="baremetal-benchmarks.html">Bare-metal compiler benchmarks</a></li>
+<li class="toctree-l1"><a class="reference internal" href="create-core-library.html">Create core library</a></li>
+<li class="toctree-l1"><a class="reference internal" href="source-code-generator.html">Source code generator</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Settings</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="optimization-options.html">Optimization options</a></li>
+<li class="toctree-l1"><a class="reference internal" href="settings-options.html">Settings options</a></li>
+<li class="toctree-l1"><a class="reference internal" href="command-line-arguments.html">Command Line Arguments</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Internals</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="project-structure.html">Project structure</a></li>
+<li class="toctree-l1"><a class="reference internal" href="a-dive-into-baremetal.html">A dive into the BareMetal kernel</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">BareMetal memory and paging</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#boot-time-physical-inventory">Boot-time physical inventory</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#initial-x86-virtual-map">Initial x86 virtual map</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#how-the-map-changes">How the map changes</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#inspecting-a-running-configuration">Inspecting a running configuration</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#other-architectures">Other architectures</a></li>
+</ul>
+</li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Compiler</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="compiler-design.html">Compiler design</a></li>
+<li class="toctree-l1"><a class="reference internal" href="compiler-optimizations.html">Compiler optimizations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="compiler-transformations.html">Compiler transformations</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Runtime</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="runtime-tables.html">MOSA runtime tables</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Contribute</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="get-involved.html">Get involved</a></li>
+<li class="toctree-l1"><a class="reference internal" href="authors.html">Authors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="license.html">License</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">MOSA Project</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">BareMetal memory and paging</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="_sources/baremetal-memory-map.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="baremetal-memory-and-paging">
+<h1>BareMetal memory and paging<a class="headerlink" href="#baremetal-memory-and-paging" title="Link to this heading"></a></h1>
+<p>This describes the current BareMetal implementation, primarily <strong>x86</strong>, not a promised ABI or a fixed map of every
+machine. Addresses below are hexadecimal, ranges are half-open (the end is excluded), and pages are 4 KiB. Physical
+RAM, firmware reservations, the loaded kernel and device addresses depend on the bootloader and machine. A virtual
+address and a physical address are distinct even when an identity mapping makes their numeric values equal.</p>
+<section id="boot-time-physical-inventory">
+<h2>Boot-time physical inventory<a class="headerlink" href="#boot-time-physical-inventory" title="Link to this heading"></a></h2>
+<p>On x86, the Multiboot2 memory map supplies available and reserved ranges. <code class="docutils literal notranslate"><span class="pre">BootMemoryMap</span></code> also records the
+platform’s boot arena, initial object pool and any reserved AP trampoline pages. Its physical-memory end is derived from
+Multiboot’s upper-memory value; the frame allocator tracks pages only below that end. This is an implementation limit,
+not a claim that every address below it is RAM. Available regions are rounded inward to complete pages; reserved regions
+are rounded outward and override available regions. The allocator also reserves the first 24 MiB. The kernel currently
+assumes this covers its initial stack and image; it does not derive complete image bounds from the loaded sections.</p>
+<p>The x86 platform currently specifies these physical ranges:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Range</p></th>
+<th class="head"><p>Size</p></th>
+<th class="head"><p>Purpose</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">[0x00000000,</span> <span class="pre">0x01800000)</span></code></p></td>
+<td><p>24 MiB</p></td>
+<td><p>Reserved by the frame allocator.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">[0x02FF0000,</span> <span class="pre">0x03000000)</span></code></p></td>
+<td><p>64 KiB</p></td>
+<td><p>Boot-page arena: metadata pages and bitmaps.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">[0x03000000,</span> <span class="pre">0x04000000)</span></code></p></td>
+<td><p>16 MiB</p></td>
+<td><p>Initial object-allocation pool.</p></td>
+</tr>
+<tr class="row-odd"><td><p>Firmware-reported ranges</p></td>
+<td><p>Machine-dependent</p></td>
+<td><p>Available RAM and reserved firmware regions.</p></td>
+</tr>
+<tr class="row-even"><td><p>AP trampoline candidates</p></td>
+<td><p>One page per AP</p></td>
+<td><p>Selected below 1 MiB and reserved when available.</p></td>
+</tr>
+<tr class="row-odd"><td><p>Local APIC</p></td>
+<td><p>Firmware-dependent</p></td>
+<td><p>MMIO page, if the mapping is validated.</p></td>
+</tr>
+</tbody>
+</table>
+<p>The boot arena must be page-aligned and acceptable to the Multiboot handoff; exhaustion is fatal. The initial object
+pool is a separate bounded bump allocator. The frame allocator uses boot-arena pages for its bitmap and index; allocating,
+reserving and releasing frames changes that bitmap. Releasing a frame does <strong>not</strong> by itself unmap virtual aliases, so a
+caller must remove mappings and complete required TLB invalidations before reuse. Startup page tables, registered AP
+stacks, handoffs and trampoline pages are protected against ordinary frame release and conflicting mappings.</p>
+</section>
+<section id="initial-x86-virtual-map">
+<h2>Initial x86 virtual map<a class="headerlink" href="#initial-x86-virtual-map" title="Link to this heading"></a></h2>
+<p>The kernel allocates one page directory and 1,024 page-table pages, initializes the page directory, and enables non-PAE
+paging. It initially identity-maps the first 128 MiB, plus the page-directory and page-table pages wherever those were
+allocated. The low identity mapping is not a statement that all addresses there are usable RAM. The local APIC page is
+identity-mapped separately, with cache-disable and write-through attributes, only after validation. The page containing
+<code class="docutils literal notranslate"><span class="pre">0x1000</span></code> is the GC polling page; it starts identity-mapped and may be made non-present by the safepoint protocol.
+Trampoline candidates are made supervisor-only. Other initial identity entries use the ordinary writable/user flags.</p>
+<p>The following summarizes intended use, not a fully reserved virtual-address ownership map:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Virtual range</p></th>
+<th class="head"><p>Current behavior</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">[0,</span> <span class="pre">0x08000000)</span></code></p></td>
+<td><p>Initially identity-mapped, including the boot arena and initial pool.</p></td>
+</tr>
+<tr class="row-odd"><td><p>Page tables and directory</p></td>
+<td><p>Identity-mapped at dynamically allocated physical addresses.</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">[0x40000000,</span> <span class="pre">0xF0000000)</span></code></p></td>
+<td><p>Monotonic virtual-page reservation arena; initially mostly unmapped.</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">[0xF0000000,</span> <span class="pre">0x100000000)</span></code></p></td>
+<td><p>Excluded from the ordinary reservation arena; may contain validated APIC MMIO.</p></td>
+</tr>
+</tbody>
+</table>
+<p>The normal page-fault handler treats faults below <code class="docutils literal notranslate"><span class="pre">0x20000</span></code> as null-pointer errors and rejects faults at or above
+<code class="docutils literal notranslate"><span class="pre">0xF0000000</span></code>. It separately recognizes the GC polling fault. Protection violations and reserved-bit faults are not
+handled as demand allocation. These are fault-handler boundaries, not claims that every address within the remaining
+range has been reserved by an allocator.</p>
+</section>
+<section id="how-the-map-changes">
+<h2>How the map changes<a class="headerlink" href="#how-the-map-changes" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">VirtualPageAllocator.ReservePages</span></code> advances a shared cursor starting at 1 GiB. Reserving address space alone does
+not allocate frames or install mappings. <code class="docutils literal notranslate"><span class="pre">Release</span></code> takes a fatal path because reservation release is unsupported;
+reservations are not recycled, unmapped, or freed by it.</p></li>
+<li><p>The managed heap and manual kernel heap reserve virtual extents on demand, initially in 16 MiB chunks; larger requests
+can require larger extents. They initialize allocations before publishing their use. Their physical backing is populated
+as pages are touched; an allocation is not necessarily physically contiguous.</p></li>
+<li><p>On an x86 non-present fault, the kernel serializes page-table changes, allocates a frame, zeroes it through a temporary
+scratch mapping, and only then publishes the faulting page. A second fault on an already published page reloads its local
+translations and uses the existing frame. The fault handler currently accepts eligible addresses beyond just explicitly
+reserved extents, so it is not an address-space access-control policy.</p></li>
+<li><p>Explicit mapping can replace or remove a page-table entry. On experimental x86 SMP, ordinary mapping changes and GC
+poll-page updates flush the initiating CPU and wait for acknowledgments from registered managed CPUs. Parked APs flush
+before joining. The current bounded failure path is fatal and does not provide whole-system recovery. This mechanism
+covers non-global translations through these APIs, not arbitrary page-table writes or multicore garbage collection.</p></li>
+<li><p>The frame allocator uses a fatal path when no suitable contiguous extent is available; it does not recover the allocation
+or stop other CPUs. Exhaustion is not a supported multicore recovery mechanism.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">MapPhysical</span></code> reserves tracked physical frames and either maps them at their physical address or allocates a virtual
+extent and maps them there. Device and firmware mappings and cache attributes must still be handled correctly by the
+caller and platform; ordinary mapping alone is not a general MMIO cache-policy manager.</p></li>
+</ul>
+</section>
+<section id="inspecting-a-running-configuration">
+<h2>Inspecting a running configuration<a class="headerlink" href="#inspecting-a-running-configuration" title="Link to this heading"></a></h2>
+<p>Enable <code class="docutils literal notranslate"><span class="pre">serialdebug</span></code> to see the imported boot-memory entries, initial frame/page-table addresses, AP candidates and
+relevant startup diagnostics. These values are snapshots: the frame bitmap, virtual reservation cursor, page-table
+entries, heap extents and translations can change after boot. <code class="docutils literal notranslate"><span class="pre">PageTable.GetPhysicalAddressFromVirtual</span></code> on x86 reads
+an individual present PTE; it is not a synchronized whole-system snapshot and zero is also used to represent no mapping.</p>
+</section>
+<section id="other-architectures">
+<h2>Other architectures<a class="headerlink" href="#other-architectures" title="Link to this heading"></a></h2>
+<p>ARM32 currently supplies a platform fallback describing 1 GiB of physical memory and reserves physical pages directly
+for its virtual-page allocator; the page-table hooks are not wired into the common path. The x64 platform also does not
+currently wire those common page-table hooks. Do not apply the x86 dynamic-paging or acknowledged-shootdown guarantees to
+either platform. See <a class="reference internal" href="a-dive-into-baremetal.html"><span class="doc">A dive into the BareMetal kernel</span></a> for startup, SMP opt-ins, scheduler and garbage-collection limitations.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="a-dive-into-baremetal.html" class="btn btn-neutral float-left" title="A dive into the BareMetal kernel" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="compiler-design.html" class="btn btn-neutral float-right" title="Compiler design" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2008-2026, Mosa Project &amp; contributors.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

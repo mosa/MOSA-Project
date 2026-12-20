@@ -94,6 +94,7 @@
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="project-structure.html">Project structure</a></li>
 <li class="toctree-l1"><a class="reference internal" href="a-dive-into-baremetal.html">A dive into the BareMetal kernel</a></li>
+<li class="toctree-l1"><a class="reference internal" href="baremetal-memory-map.html">BareMetal memory and paging</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Compiler</span></p>
 <ul>
@@ -147,6 +148,11 @@ python Tests/Test-Harness-Tools/DeveloperValidation/X64CoolWorldSmoke.py &lt;qem
 </div>
 <p>Build the ARM32 image with <code class="docutils literal notranslate"><span class="pre">-arm32</span> <span class="pre">-bin</span> <span class="pre">-autolaunch-off</span> <span class="pre">-bootoptions</span> <span class="pre">serialdebug,coolworldui=consolemode</span></code>. Build the x64 image with <code class="docutils literal notranslate"><span class="pre">-bootoptions</span> <span class="pre">coolworldui=consolemode</span></code>. For compiler validation, build and test each image at both <code class="docutils literal notranslate"><span class="pre">-o0</span></code> and <code class="docutils literal notranslate"><span class="pre">-oMax</span></code>. These smoke tests verify boot and console output; the x64 test also exercises keyboard commands and framebuffer updates. ARM32 keyboard input is not supported.</p>
 <p>The ARM32 test also checks memory initialization and that the clear-screen sequence moves the cursor home. Console cursor APIs use zero-based coordinates, while ANSI positions are one-based; omitted or zero ANSI position parameters select the first row or column.</p>
+<p>To check the x86 graphical desktop, build a CoolWorld x86 disk image with <code class="docutils literal notranslate"><span class="pre">-autolaunch-off</span> <span class="pre">-vmware-svga</span> <span class="pre">-include</span> <span class="pre">Include</span></code> from the output directory, then run:</p>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>python Tests/Test-Harness-Tools/DeveloperValidation/X86CoolWorldGraphicsSmoke.py &lt;qemu-system-i386&gt; &lt;image.img&gt;
+</pre></div>
+</div>
+<p>The test boots QEMU with VMware SVGA and checks the rendered 1280x720 framebuffer. It does not test desktop input.</p>
 <p>Host-side x64 compiler regressions can be run with <code class="docutils literal notranslate"><span class="pre">dotnet</span> <span class="pre">test</span> <span class="pre">Source/Mosa.Compiler.x64.xUnit/Mosa.Compiler.x64.xUnit.csproj</span></code>.</p>
 </section>
 <section id="unit-testing">
