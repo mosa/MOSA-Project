@@ -43,8 +43,7 @@ public static class Scheduler
 	public static object SignalSystemCall()
 	{
 		Native.Int(IRQ.SystemCall);
-
-		return Native.GetEAX();
+		return null;
 	}
 
 	public static Pointer SetupThreadStack(Pointer stackTop, Pointer methodAddress, Pointer termAddress)

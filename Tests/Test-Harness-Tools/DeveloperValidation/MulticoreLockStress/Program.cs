@@ -15,7 +15,18 @@ public static class Program
     private const uint PagesPerProcessor = 16;
     private const int ObjectsPerProcessor = 64;
     private const int ManualBlocksPerProcessor = 16;
+    private const int ThreadsPerProcessor = 8;
 
+    private static uint[] createdThreadSlots;
+    private static int creatorsReady;
+    private static int creatorsFinished;
+    private static int createdThreadsRan;
+    private static int threadCreationVerified;
+    private static uint[] syscallSlots;
+    private static object[] syscallResponses;
+    private static int[] syscallPhase;
+    private static int syscallsCreated;
+    private static int syscallsCompleted;
     private static Pointer[] manualBlocks;
     private static int manualBlocksAllocated;
     private static int manualBlocksVerified;
@@ -123,6 +134,12 @@ public static class Program
         reservedPages = new Pointer[processorCount * 2];
         managedObjects = new byte[processorCount * ObjectsPerProcessor][];
         manualBlocks = new Pointer[processorCount * ManualBlocksPerProcessor];
+        createdThreadSlots = new uint[processorCount * ThreadsPerProcessor];
+        syscallSlots = new uint[processorCount];
+        syscallResponses = new object[processorCount];
+        syscallPhase = new int[processorCount];
+        for (var processor = 0; processor < processorCount; processor++)
+            syscallResponses[processor] = new object();
         peerReady = new int[processorCount];
         peerRan = new int[processorCount];
         peerSlots = new uint[processorCount];
@@ -299,6 +316,8 @@ public static class Program
                 break;
         }
         Interlocked.Increment(ref schedulingVerified);
+        VerifyConcurrentThreadCreation(processor);
+        VerifyCrossCoreSystemCall(processor);
 
         if (processor == 0)
         {
@@ -356,7 +375,9 @@ public static class Program
             Interlocked.CompareExchange(ref extendedStatesVerified, 0, 0) != processorCount ||
             Interlocked.CompareExchange(ref monitorsVerified, 0, 0) != processorCount ||
             Interlocked.CompareExchange(ref preemptionVerified, 0, 0) != processorCount ||
-            Interlocked.CompareExchange(ref schedulingVerified, 0, 0) != processorCount || processorMask != expectedMask ||
+            Interlocked.CompareExchange(ref schedulingVerified, 0, 0) != processorCount ||
+            Interlocked.CompareExchange(ref threadCreationVerified, 0, 0) != processorCount ||
+            Interlocked.CompareExchange(ref syscallsCompleted, 0, 0) != processorCount || processorMask != expectedMask ||
             count != expectedCount || sum != expectedSum || overlaps != 0)
         {
             Debug.WriteLine("##FAIL## multicore lock stress");
@@ -372,12 +393,103 @@ public static class Program
         Debug.WriteLine("Multicore lock stress: manual blocks verified");
         Debug.WriteLine("Multicore lock stress: interrupt state verified");
         Debug.WriteLine("Multicore lock stress: per-processor yield and termination verified");
+        Debug.WriteLine("Multicore lock stress: concurrent thread creation verified");
+        Debug.WriteLine("Multicore lock stress: cross-core syscall return verified");
         Debug.WriteLine("Multicore lock stress: extended register state verified");
         Debug.WriteLine("Multicore lock stress: same-core recursive monitors verified");
         Debug.WriteLine("Multicore lock stress: per-processor timer preemption verified");
         Debug.WriteLine("Multicore lock stress: coordinated handoff completed");
         Debug.WriteLine("Multicore lock stress: all processor slots verified");
         Debug.WriteLine("##PASS##");
+    }
+
+    private static void VerifyConcurrentThreadCreation(int processor)
+    {
+        Interlocked.Increment(ref creatorsReady);
+        while (Interlocked.CompareExchange(ref creatorsReady, 0, 0) != processorCount)
+            Native.Pause();
+
+        var first = processor * ThreadsPerProcessor;
+        for (var index = 0; index < ThreadsPerProcessor; index++)
+            createdThreadSlots[first + index] = Scheduler.CreateThreadOnProcessor(CreatedThread, processor);
+
+        Interlocked.Increment(ref creatorsFinished);
+        while (Interlocked.CompareExchange(ref creatorsFinished, 0, 0) != processorCount ||
+            Interlocked.CompareExchange(ref createdThreadsRan, 0, 0) != createdThreadSlots.Length)
+            Platform.Scheduler.Yield();
+
+        for (var index = first; index < first + ThreadsPerProcessor; index++)
+        {
+            if (!Scheduler.TryGetThread(createdThreadSlots[index], out var thread) ||
+                thread.StackTop.ToUInt32() - thread.StackBottom.ToUInt32() != Page.Size * 8)
+            {
+                Debug.WriteLine("##FAIL## created thread stack");
+                Debug.Fatal();
+            }
+            while (thread.Status != ThreadStatus.Terminating)
+                Platform.Scheduler.Yield();
+            for (var other = 0; other < createdThreadSlots.Length; other++)
+            {
+                if (index == other)
+                    continue;
+                if (!Scheduler.TryGetThread(createdThreadSlots[other], out var peer) ||
+                    thread.Index == peer.Index || thread.ID == peer.ID ||
+                    (thread.StackBottom < peer.StackTop && peer.StackBottom < thread.StackTop))
+                {
+                    Debug.WriteLine("##FAIL## duplicate thread slot, identity or stack");
+                    Debug.Fatal();
+                }
+            }
+        }
+        Interlocked.Increment(ref threadCreationVerified);
+    }
+
+    private static void CreatedThread()
+    {
+        Interlocked.Increment(ref createdThreadsRan);
+    }
+
+    private static void VerifyCrossCoreSystemCall(int processor)
+    {
+        syscallSlots[processor] = Scheduler.CreateThreadOnProcessor(SystemCallSleeper, processor);
+        Interlocked.Increment(ref syscallsCreated);
+        while (Interlocked.CompareExchange(ref syscallsCreated, 0, 0) != processorCount)
+            Platform.Scheduler.Yield();
+
+        var target = (processor + 1) % processorCount;
+        if (!Scheduler.TryGetThread(syscallSlots[target], out var thread))
+        {
+            Debug.WriteLine("##FAIL## missing syscall sleeper");
+            Debug.Fatal();
+        }
+        while (thread.Status != ThreadStatus.Sleeping)
+            Platform.Scheduler.Yield();
+        Scheduler.SetSystemCallReturn(syscallSlots[target], syscallResponses[target]);
+        while (Interlocked.CompareExchange(ref syscallPhase[target], 0, 0) != 1)
+            Platform.Scheduler.Yield();
+        while (thread.Status != ThreadStatus.Sleeping)
+            Platform.Scheduler.Yield();
+        Scheduler.SetSystemCallReturn(syscallSlots[target], null);
+        while (Interlocked.CompareExchange(ref syscallsCompleted, 0, 0) != processorCount)
+            Platform.Scheduler.Yield();
+    }
+
+    private static void SystemCallSleeper()
+    {
+        var processor = Platform.Scheduler.GetProcessorIndex();
+        var response = Scheduler.SignalSystemCall();
+        if (response != syscallResponses[processor])
+        {
+            Debug.WriteLine("##FAIL## cross-core syscall return");
+            Debug.Fatal();
+        }
+        Interlocked.Exchange(ref syscallPhase[processor], 1);
+        if (Scheduler.SignalSystemCall() != null)
+        {
+            Debug.WriteLine("##FAIL## stale syscall return");
+            Debug.Fatal();
+        }
+        Interlocked.Increment(ref syscallsCompleted);
     }
 
     private static void VerifyShootdowns(int processor)

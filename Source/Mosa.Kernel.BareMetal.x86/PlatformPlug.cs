@@ -204,6 +204,9 @@ public static class PlatformPlug
 		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::GetProcessorSlotCount")]
 		public static int GetProcessorSlotCount()
 		{
+			if (!BootSettings.EnableExperimentalSecondaryProcessorScheduling || !BootSettings.EnableExperimentalSecondaryProcessorStartup)
+				return 1;
+
 			var count = ProcessorTopology.OnlineProcessorCount;
 			return count > 0 && count < 256 ? count : 256;
 		}

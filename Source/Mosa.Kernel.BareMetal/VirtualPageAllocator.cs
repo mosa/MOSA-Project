@@ -1,4 +1,5 @@
-﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
+﻿
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Threading;
 using Mosa.Runtime;
@@ -66,7 +67,8 @@ public static class VirtualPageAllocator
 
 	public static void Release(Pointer virtualPage, uint count)
 	{
-		// TODO - Release pages of virtual memory
+		Debug.WriteLine("VirtualPageAllocator: releasing reservations is not supported");
+		Debug.Fatal();
 	}
 
 	private static uint Lock()

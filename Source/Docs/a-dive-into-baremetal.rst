@@ -176,8 +176,9 @@ can be freed whenever desired.
 We're **finally** done with allocators. Here, we set up the ``Scheduler``, which time-slices runnable threads.
 Current-thread and started state are processor-local. Each processor slot has a private idle thread and stack,
 allocated before scheduling begins; non-x86 platforms default to a single slot. The x86 hooks identify the BSP as
-slot zero and assign compact slots to acknowledged parked xAPIC processors. Unassigned processors do not receive a
-managed-entry address. These are storage slots, not a count of processors executing managed code.
+slot zero and assign compact slots to acknowledged parked xAPIC processors. Only slot zero is exposed to the scheduler
+unless both AP startup and experimental AP scheduling are enabled. Unassigned processors do not receive a managed-entry
+address. The reported online processor count includes parked APs and is not a count of processors executing managed code.
 
 Dispatch scans user slots in bounded round-robin order, falling back to the calling processor's idle thread.
 An atomic first-dispatch claim pins a thread to one processor for its lifetime. This deliberately avoids migration:
@@ -391,9 +392,10 @@ Scheduling and thread state
 ===========================
 
 ``Scheduler.Setup`` creates a processor slot array and one idle thread per processor slot. It then creates the idle threads
-and leaves user thread slots empty. On x86, the slot count comes from the online x86 processor count. The BSP is always
-slot zero; each supported AP receives a subsequent slot. At scheduler start the BSP publishes AP entry points and waits for
-every announced AP to join the scheduler before enabling dispatch; APs wait for that enable signal. A failed or stalled AP
+and leaves user thread slots empty. On x86, the slot count is one unless AP scheduling is enabled; otherwise it comes from
+the parked x86 processor count. The BSP is always slot zero; each supported AP receives a subsequent slot. At scheduler
+start the BSP publishes AP entry points and waits for every announced AP to join the scheduler before enabling dispatch;
+APs service pending TLB shootdowns while waiting with interrupts disabled for that enable signal. A failed or stalled AP
 startup invokes the fatal path instead of silently leaving threads assigned to an unavailable processor.
 
 A thread has status, ID, stack top/bottom, saved interrupt stack state, tick count, sticky processor owner and GC parking
@@ -409,9 +411,11 @@ selected processor starts scheduling, or the thread will not run. The ordinary `
 first processor to claim the thread; neither form supports migration.
 
 Clock interrupts save the current stack state and select the next thread. Yield and system-call entry do the same for their
-own platform interrupt. On x86 a yield requests a software scheduler interrupt; idle processors halt until timer interrupts
-wake them. Termination marks a thread as terminating while stack reclamation remains a future operation. Thread status and
-pointer fields are transient observations, not a stop-the-world snapshot.
+own platform interrupt. A system-call response is stored as a managed thread reference before the sleeper becomes runnable;
+completion calls serialize, and the resumed thread consumes and clears its response. This slot-based handoff does not yet
+provide request identities or a complete IPC protocol. On x86 a yield requests a software scheduler interrupt; idle processors
+halt until timer interrupts wake them. Termination marks a thread as terminating while stack reclamation remains a future
+operation. Thread status and pointer fields are transient observations, not a stop-the-world snapshot.
 
 The x86 ``InterruptState`` helper can save and disable local maskable interrupts and restore the saved enable state in
 nesting order. It does not prevent exceptions, NMIs, explicit yields, or execution on other processors. The x86 mapping and
@@ -548,10 +552,12 @@ the shared PTE; an already-present page is reused rather than allocated and clea
 also allocates 64 retained managed arrays, verifies their zero initialization, distinct identities and byte patterns, and
 checks allocation with interrupts enabled and disabled. This checks allocation, not multicore garbage collection. Each worker
 also allocates 16 manual blocks at varying alignments and checks zero initialization, non-overlap, size headers, byte patterns,
-and interrupt state. The startup heap-growth check includes a request larger than the default 16 MiB heap. It then performs
-50 cooperative handoffs with a second thread pinned to its processor and verifies that thread terminates. Both threads
-install distinct x87/XMM register patterns and floating-point control words, checking their preservation across ordinary
-interrupts and every cooperative handoff. A separate per-CPU test yields while holding a recursive monitor, verifies that
+and interrupt state. The startup heap-growth check includes a request larger than the default 16 MiB heap. Each processor
+concurrently creates eight pinned threads; the test checks that they all run and terminate with distinct slots, IDs, and
+non-overlapping stacks. It checks cross-core wakeups with distinct object and null system-call responses. It also performs
+50 cooperative handoffs with a second thread pinned to each processor. Both threads install distinct x87/XMM register patterns
+and floating-point control words, checking their preservation across ordinary interrupts and every cooperative handoff.
+A separate per-CPU test yields while holding a recursive monitor, verifies that
 a same-core contender lets its owner run, rejects non-owner Exit, and checks interrupt-disabled acquisition. Eight additional
 handoffs per CPU spin without yielding and require hardware timer preemption, with at least eight observed local ticks;
 both threads also verify their distinct raw floating-point/SIMD state across these timer-only switches.

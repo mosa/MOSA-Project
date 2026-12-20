@@ -248,12 +248,13 @@ public static class PageFrameAllocator
 
 			if (restartAt > MaximumAvailablePage || restartAt > TotalPages)
 			{
-				// warp around to the start of the bitmap
+				// Wrap around to the start of the bitmap.
 				restartAt = MinimumAvailablePage;
 
 				if (wrap)
 				{
-					Debug.Kill();
+					Debug.WriteLine("PageFrameAllocator: no suitable physical frames");
+					Debug.Fatal();
 				}
 
 				wrap = true;

@@ -114,5 +114,19 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			Assert.Throws<InvalidOperationException>(() => VirtualPageAllocator.ReservePage());
 			Assert.Equal(state, Platform.Interrupt.State);
 		}
+
+		[Theory]
+		[InlineData(0u)]
+		[InlineData(0x200u)]
+		public void UnsupportedReleaseFailsWithoutReusingReservation(uint state)
+		{
+			VirtualPageAllocator.Setup();
+			Platform.Interrupt.State = state;
+			var page = VirtualPageAllocator.ReservePage();
+
+			Assert.Throws<InvalidOperationException>(() => VirtualPageAllocator.Release(page, 1));
+			Assert.Equal(state, Platform.Interrupt.State);
+			Assert.Equal(0x40001000UL, VirtualPageAllocator.ReservePage().ToUInt64());
+		}
 	}
 }

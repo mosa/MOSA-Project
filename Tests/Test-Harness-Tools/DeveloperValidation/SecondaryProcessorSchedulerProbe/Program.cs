@@ -100,6 +100,7 @@ public static class Program
 
             Debug.WriteLine("Scheduler probe: processors with workers: ", (ulong)processorsWithWorkers);
             Debug.WriteLine("Scheduler probe: online processor count: ", (ulong)Platform.GetProcessorCount());
+            Debug.WriteLine("Scheduler probe: processor slots: ", (ulong)Platform.Scheduler.GetProcessorSlotCount());
             Debug.WriteLine("##PASS##");
         }
     }

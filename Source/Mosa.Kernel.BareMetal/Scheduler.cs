@@ -131,6 +131,7 @@ public static class Scheduler
 		{
 			while (Interlocked.CompareExchange(ref Enabled, 0, 0) == 0)
 			{
+				Platform.Interrupt.ServicePendingShootdown();
 			}
 		}
 
@@ -217,19 +218,38 @@ public static class Scheduler
 		ScheduleNextThread(thread);
 	}
 
+	/// <summary>
+	/// Completes a sleeping thread's current system call. The caller must match the response to the correct request;
+	/// thread slots alone do not distinguish successive calls.
+	/// </summary>
 	public static void SetSystemCallReturn(uint threadID, object response)
 	{
-		var thread = Threads[threadID];
-
-		if (thread.Status == ThreadStatus.Sleeping)
+		if (Threads == null || threadID >= MaxThreads)
 		{
-			Platform.Scheduler.SetReturnObject(thread.StackTop, Intrinsic.GetObjectAddress(response));
-
-			thread.Status = ThreadStatus.Running;
+			Debug.WriteLine("Scheduler: invalid system call thread slot");
+			Debug.Fatal();
 		}
-		else
+
+		var thread = Threads[threadID];
+		var state = Platform.Interrupt.SaveAndDisable();
+		while (Interlocked.CompareExchange(ref thread.SystemCallCompletionClaim, 1, 0) != 0)
+			Platform.Interrupt.ServicePendingShootdown();
+		try
 		{
-			Debug.WriteLine("WARNING: Thread not sleep");
+			if (thread.Status == ThreadStatus.Sleeping)
+			{
+				thread.SystemCallResponse = response;
+				thread.Status = ThreadStatus.Running;
+			}
+			else
+			{
+				Debug.WriteLine("WARNING: Thread not sleep");
+			}
+		}
+		finally
+		{
+			Interlocked.Exchange(ref thread.SystemCallCompletionClaim, 0);
+			Platform.Interrupt.Restore(state);
 		}
 	}
 
@@ -279,10 +299,22 @@ public static class Scheduler
 		Platform.Scheduler.SignalTermination();
 	}
 
+	/// <summary>
+	/// Suspends the current thread until its system call is completed and returns the supplied response.
+	/// </summary>
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	internal static object SignalSystemCall()
+	public static object SignalSystemCall()
 	{
-		return Platform.Scheduler.SignalSystemCall();
+		var thread = GetCurrentThread();
+		if (thread == null || !IsCurrentProcessorStarted)
+		{
+			Debug.WriteLine("Scheduler: system call without a running thread");
+			Debug.Fatal();
+		}
+		Platform.Scheduler.SignalSystemCall();
+		var response = thread.SystemCallResponse;
+		thread.SystemCallResponse = null;
+		return response;
 	}
 
 	internal static void SendMessage(MessageQueue messageQueue, object data, bool async)

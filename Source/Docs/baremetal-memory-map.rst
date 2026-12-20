@@ -85,7 +85,8 @@ How the map changes
 ===================
 
 * ``VirtualPageAllocator.ReservePages`` advances a shared cursor starting at 1 GiB. Reserving address space alone does
-  not allocate frames or install mappings. ``Release`` is currently unimplemented, so reservations are not recycled.
+  not allocate frames or install mappings. ``Release`` takes a fatal path because reservation release is unsupported;
+  reservations are not recycled, unmapped, or freed by it.
 * The managed heap and manual kernel heap reserve virtual extents on demand, initially in 16 MiB chunks; larger requests
   can require larger extents. They initialize allocations before publishing their use. Their physical backing is populated
   as pages are touched; an allocation is not necessarily physically contiguous.
@@ -97,6 +98,8 @@ How the map changes
   poll-page updates flush the initiating CPU and wait for acknowledgments from registered managed CPUs. Parked APs flush
   before joining. The current bounded failure path is fatal and does not provide whole-system recovery. This mechanism
   covers non-global translations through these APIs, not arbitrary page-table writes or multicore garbage collection.
+* The frame allocator uses a fatal path when no suitable contiguous extent is available; it does not recover the allocation
+  or stop other CPUs. Exhaustion is not a supported multicore recovery mechanism.
 * ``MapPhysical`` reserves tracked physical frames and either maps them at their physical address or allocates a virtual
   extent and maps them there. Device and firmware mappings and cache attributes must still be handled correctly by the
   caller and platform; ordinary mapping alone is not a general MMIO cache-policy manager.
