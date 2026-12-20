@@ -16,6 +16,8 @@ public static class Program
 		BootSettings.EnableDebugOutput = true;
 	}
 
+	public static void ShowDesktopStartup() => WindowsDesktop.ShowStartup();
+
 	public static void EntryPoint()
 	{
 		Debug.WriteLine("Program::EntryPoint()");

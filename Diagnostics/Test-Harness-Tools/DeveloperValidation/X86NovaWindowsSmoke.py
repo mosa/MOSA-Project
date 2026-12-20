@@ -107,14 +107,66 @@ with tempfile.TemporaryDirectory(prefix="mosa-nova-windows-") as temporary:
                     time.sleep(0.2)
                 before = pixels
                 if wallpaper is not None:
-                    source = int.from_bytes(wallpaper[10:14], "little") + (719 - 80) * 1280 * 3 + 1278 * 3
-                    expected = bytes((wallpaper[source + 2], wallpaper[source + 1], wallpaper[source]))
-                    point = (100 * 640 + 639) * 3
-                    if pixels[point:point + 3] != expected:
-                        raise RuntimeError("The cached wallpaper pixel does not match NOVA.BMP")
-                    point = (440 * 640 + 639) * 3
-                    if pixels[point:point + 3] != b"\0\0\0":
-                        raise RuntimeError("The wallpaper was not letterboxed")
+                    for x, y in ((639, 100), (639, 440), (20, 24), (24, 24)):
+                        source_x = 160 + x * 960 // 640
+                        source_y = y * 720 // 480
+                        source = int.from_bytes(wallpaper[10:14], "little") + (719 - source_y) * 1280 * 3 + source_x * 3
+                        expected = bytes((wallpaper[source + 2], wallpaper[source + 1], wallpaper[source]))
+                        if (x, y) == (24, 24):
+                            expected = bytes(channel + (background * 31 + 127) // 255
+                                             for channel, background in zip((42, 72, 121), expected))
+                        point = (y * 640 + x) * 3
+                        if pixels[point:point + 3] != expected:
+                            raise RuntimeError("The screen-filling wallpaper pixel does not match NOVA.BMP")
+
+                font_file = Path(__file__).resolve().parents[3] / "Source" / "Mosa.DeviceSystem" / "Fonts" / "ASC16Font.cs"
+                font_data = re.search(r"private readonly byte\[\] buffer = \{([^}]+)\}", font_file.read_text()).group(1)
+                glyphs = [int(value) for value in re.findall(r"\d+", font_data)]
+
+                def has_text(image, text, x, y):
+                    for index, character in enumerate(text):
+                        for row in range(16):
+                            bits = glyphs[ord(character) * 16 + row]
+                            for column in range(8):
+                                point = ((y + row) * 640 + x + index * 8 + column) * 3
+                                drawn = image[point:point + 3] != bytes((16, 24, 32))
+                                if drawn != bool(bits & (0x80 >> column)):
+                                    return False
+                    return True
+
+                def type_command(command):
+                    for character in command:
+                        key = "spc" if character == " " else character
+                        request({"execute": "send-key", "arguments": {"keys": [{"type": "qcode", "data": key}]}})
+                        time.sleep(0.08)
+                    request({"execute": "send-key", "arguments": {"keys": [{"type": "qcode", "data": "ret"}]}})
+                    time.sleep(0.3)
+
+                def check_report(command, heading, x=20, y=44):
+                    type_command("clear")
+                    type_command(command)
+                    deadline = time.monotonic() + 15
+                    while not has_text(capture(), heading, x, y + 16):
+                        if time.monotonic() >= deadline:
+                            image = capture()
+                            lines = []
+                            for line in range(24):
+                                text = ""
+                                for column in range(50):
+                                    text += next((chr(character) for character in range(32, 127)
+                                                 if has_text(image, chr(character), x + column * 8, y + line * 16)), "?")
+                                lines.append(text)
+                            raise RuntimeError(command + " did not render its diagnostic report in the selected terminal:\n" + "\n".join(lines)
+                                               + "\n" + serial.read_text(errors="replace")[-2000:])
+                        time.sleep(0.2)
+
+                for command, heading in (("showcpu", "> Probing for CPUs..."), ("showisa", "> Probing for ISA devices..."),
+                                         ("showpci", "> Probing for PCI devices..."), ("showdisks", "> Probing for disk controllers..."),
+                                         ("showfs", "> Finding partitions...")):
+                    check_report(command, heading)
+                if not has_text(capture(), "Reading File: This is a test file.", 20, 124):
+                    raise RuntimeError("ShowFS did not read and display the packaged test file")
+                type_command("clear")
                 for key in ("h", "e", "l", "p", "ret"):
                     request({"execute": "send-key", "arguments": {"keys": [{"type": "qcode", "data": key}]}})
                     time.sleep(0.15)
@@ -380,6 +432,10 @@ with tempfile.TemporaryDirectory(prefix="mosa-nova-windows-") as temporary:
                 for key in ("e", "c", "h", "o", "spc", "o", "n", "e", "ret"):
                     request({"execute": "send-key", "arguments": {"keys": [{"type": "qcode", "data": key}]}})
                     time.sleep(0.15)
+                for command, heading in (("showisa", "> Probing for ISA devices..."), ("showpci", "> Probing for PCI devices..."),
+                                         ("showdisks", "> Probing for disk controllers..."), ("showfs", "> Finding partitions..."),
+                                         ("showcpu", "> Probing for CPUs...")):
+                    check_report(command, heading, 36, 56)
                 time.sleep(1)
                 first_terminal = capture()
                 if pixel(first_terminal, 155, 470) != bytes((48, 82, 138)):

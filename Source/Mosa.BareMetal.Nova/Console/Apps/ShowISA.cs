@@ -11,20 +11,22 @@ public class ShowISA : IApp
 
 	public string Description => "Shows information about ISA devices.";
 
-	public void Execute()
+	public void Execute() => Execute(new ReportOutput());
+
+	public void Execute(ReportOutput output)
 	{
-		System.Console.Write("> Probing for ISA devices...");
+		output.Write("> Probing for ISA devices...");
 
 		var isaDevices = ConsoleMode.DeviceService.GetAllDevices(DeviceBusType.ISA);
-		System.Console.WriteLine("[Completed: " + isaDevices.Count + " found]");
+		output.WriteLine("[Completed: " + isaDevices.Count + " found]");
 
 		foreach (var device in isaDevices)
 		{
-			System.Console.Write("  ");
-			ConsoleMode.Bullet(ConsoleColor.Yellow);
-			System.Console.Write(" ");
-			ConsoleMode.InBrackets(device.Name, ConsoleColor.White, ConsoleColor.Green);
-			System.Console.WriteLine();
+			output.Write("  ");
+			output.Bullet(ConsoleColor.Yellow);
+			output.Write(" ");
+			output.InBrackets(device.Name, ConsoleColor.White, ConsoleColor.Green);
+			output.WriteLine();
 		}
 	}
 }

@@ -424,18 +424,37 @@ public class WindowsCompositorTests
 		var controls = WindowControls.Minimize | WindowControls.Maximize;
 		WindowTitleBar.Draw(window, glyphs, "a very long title", controls);
 		Assert.Equal(0u, window.TitleBar.Client.GetPixel(0, 0));
-		Assert.Equal(0xFF384050u, window.TitleBar.Client.GetPixel(2, 0));
+		Assert.Equal(0u, window.TitleBar.Client.GetPixel(3, 0));
+		Assert.Equal(0xE0313846u, window.TitleBar.Client.GetPixel(4, 0));
 		Assert.Equal(0xFFFFFFFFu, window.TitleBar.Client.GetPixel(4, 2));
-		Assert.Equal(0xFF384050u, window.TitleBar.Client.GetPixel(24, 2));
+		Assert.Equal(0xE0313846u, window.TitleBar.Client.GetPixel(24, 2));
 		Assert.Equal(0xFFFFFFFFu, window.TitleBar.Client.GetPixel(30, 2));
 		manager.Focus(window);
 		WindowTitleBar.Draw(window, glyphs, "title", controls);
-		Assert.Equal(0xFF30528Au, window.TitleBar.Client.GetPixel(2, 0));
+		Assert.Equal(0xE02A4879u, window.TitleBar.Client.GetPixel(4, 0));
 		Assert.Equal(WindowTitleHit.None, WindowTitleBar.HitTest(window, controls, 0, 0));
+		Assert.Equal(WindowTitleHit.None, WindowTitleBar.HitTest(window, controls, 3, 0));
+		Assert.Equal(WindowTitleHit.Title, WindowTitleBar.HitTest(window, controls, 4, 0));
 		Assert.Equal(WindowTitleHit.Title, WindowTitleBar.HitTest(window, controls, 4, 2));
 		Assert.Equal(WindowTitleHit.Minimize, WindowTitleBar.HitTest(window, controls, 24, 2));
 		Assert.Equal(WindowTitleHit.Maximize, WindowTitleBar.HitTest(window, controls, 44, 2));
 		Assert.Equal(WindowTitleHit.None, WindowTitleBar.HitTest(window, controls, 64, 2));
+	}
+
+	[Fact]
+	public void TranslucentTitleBarBlendsWithDesktopBackground()
+	{
+		var display = new FakeDisplay();
+		var compositor = new Compositor(display);
+		compositor.Background.Fill(0, 0, 6, 4, 0xFFFFFFFF);
+		var manager = new WindowManager(compositor);
+		var window = manager.Create("window", 0, 0, 32, 2, 20);
+		manager.Focus(window);
+		WindowTitleBar.Draw(window, new GlyphCache(new SolidGlyphs()), "", WindowControls.None);
+		compositor.Render();
+		Assert.Equal(0xFFFFFFFFu, display.Frame.GetPixel(0, 0));
+		Assert.Equal(0xFF496798u, display.Frame.GetPixel(4, 0));
+		Assert.False(window.TitleBar.Client.IsOpaque);
 	}
 
 	[Fact]

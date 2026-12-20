@@ -11,33 +11,35 @@ public class ShowDisks : IApp
 
 	public string Description => "Shows information about disk controllers and disks.";
 
-	public void Execute()
+	public void Execute() => Execute(new ReportOutput());
+
+	public void Execute(ReportOutput output)
 	{
-		System.Console.Write("> Probing for disk controllers...");
+		output.Write("> Probing for disk controllers...");
 		var diskControllers = ConsoleMode.DeviceService.GetDevices<IDiskControllerDevice>();
-		System.Console.WriteLine("[Completed: " + diskControllers.Count + " found]");
+		output.WriteLine("[Completed: " + diskControllers.Count + " found]");
 
 		foreach (var device in diskControllers)
 		{
-			System.Console.Write("  ");
-			ConsoleMode.Bullet(ConsoleColor.Yellow);
-			System.Console.Write(" ");
-			ConsoleMode.InBrackets(device.Name, ConsoleColor.White, ConsoleColor.Green);
-			System.Console.WriteLine();
+			output.Write("  ");
+			output.Bullet(ConsoleColor.Yellow);
+			output.Write(" ");
+			output.InBrackets(device.Name, ConsoleColor.White, ConsoleColor.Green);
+			output.WriteLine();
 		}
 
-		System.Console.Write("> Probing for disks...");
+		output.Write("> Probing for disks...");
 		var disks = ConsoleMode.DeviceService.GetDevices<IDiskDevice>();
-		System.Console.WriteLine("[Completed: " + disks.Count + " found]");
+		output.WriteLine("[Completed: " + disks.Count + " found]");
 
 		foreach (var disk in disks)
 		{
-			System.Console.Write("  ");
-			ConsoleMode.Bullet(ConsoleColor.Yellow);
-			System.Console.Write(" ");
-			ConsoleMode.InBrackets(disk.Name, ConsoleColor.White, ConsoleColor.Green);
-			System.Console.Write(" " + (disk.DeviceDriver as IDiskDevice).TotalBlocks + " blocks");
-			System.Console.WriteLine();
+			output.Write("  ");
+			output.Bullet(ConsoleColor.Yellow);
+			output.Write(" ");
+			output.InBrackets(disk.Name, ConsoleColor.White, ConsoleColor.Green);
+			output.Write(" " + (disk.DeviceDriver as IDiskDevice).TotalBlocks + " blocks");
+			output.WriteLine();
 		}
 	}
 }

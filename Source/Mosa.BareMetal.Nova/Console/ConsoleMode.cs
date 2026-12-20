@@ -9,13 +9,12 @@ namespace Mosa.BareMetal.Nova.Console;
 
 public static class ConsoleMode
 {
-	public static DeviceService DeviceService { get; private set; }
+	public static DeviceService DeviceService => Kernel.BareMetal.Kernel.ServiceManager.GetFirstService<DeviceService>()
+		?? throw new InvalidOperationException("Nova device service is unavailable.");
 
 	public static void Initialize()
 	{
 		Debug.WriteLine("ConsoleMode::Initialize()");
-
-		DeviceService = Kernel.BareMetal.Kernel.ServiceManager.GetFirstService<DeviceService>();
 
 		System.Console.BackgroundColor = ConsoleColor.Black;
 		System.Console.ForegroundColor = ConsoleColor.White;

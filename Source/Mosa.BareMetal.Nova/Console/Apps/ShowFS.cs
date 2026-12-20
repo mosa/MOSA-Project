@@ -12,52 +12,60 @@ public class ShowFS : IApp
 
 	public string Description => "Shows information about partitions and file systems.";
 
-	public void Execute()
+	public void Execute() => Execute(new ReportOutput());
+
+	public void Execute(ReportOutput output)
 	{
-		System.Console.Write("> Finding partitions...");
+		output.Write("> Finding partitions...");
 		var partitions = ConsoleMode.DeviceService.GetDevices<IPartitionDevice>();
-		System.Console.WriteLine("[Completed: " + partitions.Count + " found]");
+		output.WriteLine("[Completed: " + partitions.Count + " found]");
 
 		foreach (var partition in partitions)
 		{
-			System.Console.Write("  ");
-			ConsoleMode.Bullet(ConsoleColor.Yellow);
-			System.Console.Write(" ");
-			ConsoleMode.InBrackets(partition.Name, ConsoleColor.White, ConsoleColor.Green);
-			System.Console.Write(" " + (partition.DeviceDriver as IPartitionDevice).BlockCount + " blocks");
-			System.Console.WriteLine();
+			output.Write("  ");
+			output.Bullet(ConsoleColor.Yellow);
+			output.Write(" ");
+			output.InBrackets(partition.Name, ConsoleColor.White, ConsoleColor.Green);
+			output.Write(" " + (partition.DeviceDriver as IPartitionDevice).BlockCount + " blocks");
+			output.WriteLine();
 		}
 
-		System.Console.Write("> Finding file systems...");
+		output.Write("> Finding file systems...");
 
 		foreach (var partition in partitions)
 		{
 			var fat = new FatFileSystem(partition.DeviceDriver as IPartitionDevice);
 			if (!fat.IsValid) continue;
 
-			System.Console.WriteLine("Found a FAT file system!");
+			output.WriteLine("Found a FAT file system!");
 
 			var location = fat.FindEntry("TEST.TXT");
 			if (!location.IsValid) continue;
 
-			System.Console.Write("Found test file!");
+			output.Write("Found test file!");
 
 			var testStream = new FatFileStream(fat, location);
-
-			System.Console.WriteLine(" - Length: " + (uint)testStream.Length + " bytes");
-			System.Console.Write("Reading File: ");
-
-			for (; ; )
+			try
 			{
-				var i = testStream.ReadByte();
+				output.WriteLine(" - Length: " + (uint)testStream.Length + " bytes");
+				output.Write("Reading File: ");
 
-				if (i < 0)
-					break;
+				for (; ; )
+				{
+					var i = testStream.ReadByte();
 
-				System.Console.Write((char)i);
+					if (i < 0)
+						break;
+
+					output.Write((char)i);
+				}
+
+				output.WriteLine();
 			}
-
-			System.Console.WriteLine();
+			finally
+			{
+				testStream.Dispose();
+			}
 		}
 	}
 }

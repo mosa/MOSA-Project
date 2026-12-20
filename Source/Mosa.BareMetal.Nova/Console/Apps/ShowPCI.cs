@@ -12,23 +12,25 @@ public class ShowPCI : IApp
 
 	public string Description => "Shows information about PCI devices.";
 
-	public void Execute()
+	public void Execute() => Execute(new ReportOutput());
+
+	public void Execute(ReportOutput output)
 	{
-		System.Console.Write("> Probing for PCI devices...");
+		output.Write("> Probing for PCI devices...");
 		var devices = ConsoleMode.DeviceService.GetAllDevices(DeviceBusType.PCI);
-		System.Console.WriteLine("[Completed: " + devices.Count + " found]");
+		output.WriteLine("[Completed: " + devices.Count + " found]");
 
 		foreach (var device in devices)
 		{
-			System.Console.Write("  ");
-			ConsoleMode.Bullet(ConsoleColor.Yellow);
-			System.Console.Write(" ");
+			output.Write("  ");
+			output.Bullet(ConsoleColor.Yellow);
+			output.Write(" ");
 
 			var pciDevice = (PCIDeviceConfiguration)device.Configuration;
 			var name = device.DeviceDriverRegistryEntry == null ? "UnknownPCIDevice" : device.Name;
 
-			ConsoleMode.InBrackets(pciDevice.Name + ": " + name + " " + pciDevice.VendorID.ToString("x") + ":" + pciDevice.DeviceID.ToString("x") + " " + pciDevice.SubSystemID.ToString("x") + ":" + pciDevice.SubSystemVendorID.ToString("x") + " (" + pciDevice.ClassCode.ToString("x") + ":" + pciDevice.SubClassCode.ToString("x") + ":" + pciDevice.ProgIF.ToString("x") + ":" + pciDevice.RevisionID.ToString("x") + ")", ConsoleColor.White, ConsoleColor.Green);
-			System.Console.WriteLine();
+			output.InBrackets(pciDevice.Name + ": " + name + " " + pciDevice.VendorID.ToString("x") + ":" + pciDevice.DeviceID.ToString("x") + " " + pciDevice.SubSystemID.ToString("x") + ":" + pciDevice.SubSystemVendorID.ToString("x") + " (" + pciDevice.ClassCode.ToString("x") + ":" + pciDevice.SubClassCode.ToString("x") + ":" + pciDevice.ProgIF.ToString("x") + ":" + pciDevice.RevisionID.ToString("x") + ")", ConsoleColor.White, ConsoleColor.Green);
+			output.WriteLine();
 		}
 	}
 }

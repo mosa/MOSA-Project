@@ -36,17 +36,17 @@ public static class WindowTitleBar
 		if (title == null)
 			throw new ArgumentNullException(nameof(title));
 		var surface = window.TitleBar.Client;
-		surface.Fill(0, 0, surface.Width, surface.Height, window.Client.IsFocused ? 0xFF30528A : 0xFF384050);
+		// Colors are premultiplied for 224/255 opacity.
+		surface.Fill(0, 0, surface.Width, surface.Height, window.Client.IsFocused ? 0xE02A4879 : 0xE0313846);
 		window.TitleBar.IgnoreTransparentPixels = true;
-		if (surface.Width >= 6 && surface.Height >= 3)
-		{
-			surface.SetPixel(0, 0, 0);
-			surface.SetPixel(1, 0, 0);
-			surface.SetPixel(0, 1, 0);
-			surface.SetPixel(surface.Width - 1, 0, 0);
-			surface.SetPixel(surface.Width - 2, 0, 0);
-			surface.SetPixel(surface.Width - 1, 1, 0);
-		}
+		var radius = Math.Min(4, Math.Min(surface.Width / 2, surface.Height - 1));
+		for (var y = 0; y < radius; y++)
+			for (var x = 0; x < radius; x++)
+				if ((radius - x) * (radius - x) + (radius - y) * (radius - y) > radius * radius)
+				{
+					surface.SetPixel(x, y, 0);
+					surface.SetPixel(surface.Width - 1 - x, y, 0);
+				}
 		var right = surface.Width;
 		DrawButton(surface, glyphs, controls, WindowControls.Close, "X", ref right);
 		DrawButton(surface, glyphs, controls, WindowControls.Maximize, "+", ref right);

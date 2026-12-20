@@ -13,6 +13,7 @@ public static class Boot
 
 		if (BootOptions.IsValue("novaui", "windows"))
 		{
+			Program.ShowDesktopStartup();
 			Scheduler.CreateThread(Program.EntryPoint);
 			Scheduler.Start();
 			Debug.WriteLine("Nova Windows scheduler stopped unexpectedly.");

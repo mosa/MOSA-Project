@@ -19,6 +19,31 @@ internal static class WindowsDesktop
 {
 	private static bool floodStarted;
 	private static bool readStarted;
+	private static Surface startupPanel;
+	private static GlyphCache startupGlyphs;
+	private static Rectangle[] startupDamage;
+
+	public static void ShowStartup()
+	{
+		if (MultibootDisplay.TryCreate(out var display))
+			ShowProgress(display, "Starting desktop...", 0);
+		else
+			Debug.WriteLine("Nova Windows: early startup framebuffer unavailable.");
+	}
+
+	private static void ShowProgress(IDisplay display, string message, int step)
+	{
+		startupPanel ??= new Surface(320, 80, 320);
+		startupGlyphs ??= new GlyphCache(new Font());
+		startupDamage ??= new[] { new Rectangle(0, 0, 320, 80) };
+		startupPanel.Fill(0, 0, 320, 80, 0xFF101820);
+		DrawText(startupPanel, startupGlyphs, 16, 8, "MOSA Nova", 0xFFFFFFFF);
+		DrawText(startupPanel, startupGlyphs, 16, 32, message, 0xFFFFFFFF);
+		startupPanel.Fill(16, 60, 288, 8, 0xFF384050);
+		startupPanel.Fill(16, 60, 72 * (step + 1), 8, 0xFF55FF55);
+		display.Present(startupPanel, startupDamage, 1);
+		Debug.WriteLine("Nova Windows startup: " + message);
+	}
 
 	private sealed class Font : IGlyphSource
 	{
@@ -67,20 +92,24 @@ internal static class WindowsDesktop
 			return;
 		}
 
+		ShowProgress(display, "Loading wallpaper...", 1);
 		var compositor = new Compositor(display);
 		if (BootOptions.IsValue("wallpaper", "nova"))
 		{
 			var data = File.ReadAllBytes("NOVA.BMP");
 			if (!NovaBitmap.TryCreate(data, out var bitmap, out _))
 			{
+				ShowProgress(display, "Wallpaper unavailable!", 1);
 				HAL.Abort("Nova Windows requires a valid NOVA.BMP wallpaper.");
 				return;
 			}
+			ShowProgress(display, "Drawing wallpaper...", 2);
 			bitmap.DrawTo(compositor.Background);
 		}
 		else
 			Backgrounds.FillLinear(compositor.Background, 0xFF001838, 0xFF004868, true);
 
+		ShowProgress(display, "Creating windows...", 3);
 		var manager = new WindowManager(compositor);
 		var glyphs = new GlyphCache(new Font());
 		var columns = Math.Min(80, (display.Width - 48) / 8);
@@ -185,7 +214,7 @@ internal static class WindowsDesktop
 					if (command == "clear")
 						session.Clear();
 					else if (command == "help")
-						Write(session, "Commands: help, clear, console, bench, flood, read, echo TEXT\n");
+						Write(session, "Commands: help, clear, console, bench, flood, read, echo TEXT\n" + Console.AppManager.ReportCommands + "\n");
 					else if (command == "read")
 					{
 						if (readStarted)
@@ -227,7 +256,7 @@ internal static class WindowsDesktop
 						Write(session, command.Substring(5));
 						Write(session, "\n");
 					}
-					else if (command.Length != 0)
+					else if (command.Length != 0 && !Console.AppManager.ExecuteReport(command, text => Write(session, text)))
 						Write(session, "Unknown command\n");
 					length = 0;
 					if (prompt)

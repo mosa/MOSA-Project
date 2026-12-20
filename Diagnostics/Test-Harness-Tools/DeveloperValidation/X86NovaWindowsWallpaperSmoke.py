@@ -44,7 +44,7 @@ with tempfile.TemporaryDirectory(prefix="mosa-nova-wallpaper-") as temporary:
                 output = serial.read_bytes() if serial.exists() else b""
                 if b"##KILL##" in output or b"*** HAL Abort ***" in output:
                     raise RuntimeError("Nova failed: " + output.decode(errors="replace"))
-                if b"Nova Windows desktop started." in output:
+                if b"Nova Windows startup: Starting desktop..." in output:
                     break
                 if process.poll() is not None:
                     raise RuntimeError("QEMU exited early: " + process.stderr.read().decode(errors="replace"))
@@ -66,7 +66,17 @@ with tempfile.TemporaryDirectory(prefix="mosa-nova-wallpaper-") as temporary:
                             return
 
                 request({"execute": "qmp_capabilities"})
-                deadline = time.monotonic() + 30
+                request({"execute": "screendump", "arguments": {"filename": str(screen)}})
+                parts = screen.read_bytes().split(b"\n", 3)
+                if len(parts) != 4 or parts[:3] != [b"P6", b"1280 720", b"255"]:
+                    raise RuntimeError("Unexpected startup framebuffer capture")
+                progress = parts[3]
+                point = (64 * 1280 + 20) * 3
+                if progress[point:point + 3] != bytes((85, 255, 85)):
+                    raise RuntimeError("Nova did not present a visible startup progress bar")
+                if b"Nova Windows desktop started." in serial.read_bytes():
+                    raise RuntimeError("Startup progress was not captured before the desktop was ready")
+                deadline = time.monotonic() + 120
                 while True:
                     request({"execute": "screendump", "arguments": {"filename": str(screen)}})
                     parts = screen.read_bytes().split(b"\n", 3)
@@ -87,7 +97,12 @@ with tempfile.TemporaryDirectory(prefix="mosa-nova-wallpaper-") as temporary:
                     if time.monotonic() >= deadline:
                         raise RuntimeError(f"Wallpaper pixel mismatch at ({x}, {y}): {actual!r} != {expected!r}")
                     time.sleep(0.2)
-                print("PASS: Nova 1280x720 desktop presents the packaged wallpaper")
+                output = serial.read_bytes()
+                stages = [output.find(b"Nova Windows startup: " + stage) for stage in
+                          (b"Starting desktop...", b"Loading wallpaper...", b"Drawing wallpaper...", b"Creating windows...")]
+                if any(position < 0 for position in stages) or stages != sorted(stages):
+                    raise RuntimeError("Nova did not report the startup stages in order")
+                print("PASS: Nova presents visible startup progress before its 1280x720 wallpaper desktop")
         finally:
             if process.poll() is None:
                 process.terminate()

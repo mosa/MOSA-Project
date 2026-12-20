@@ -24,6 +24,25 @@ public static class AppManager
 		new Time()
 	};
 
+	public const string ReportCommands = "ShowCPU, ShowISA, ShowPCI, ShowDisks, ShowFS";
+
+	public static bool ExecuteReport(string name, System.Action<string> write)
+	{
+		if (write == null)
+			throw new System.ArgumentNullException(nameof(write));
+		var output = new ReportOutput(write);
+		switch (name.ToLower())
+		{
+			case "showcpu": new ShowCPU().Execute(output); break;
+			case "showisa": new ShowISA().Execute(output); break;
+			case "showpci": new ShowPCI().Execute(output); break;
+			case "showdisks": new ShowDisks().Execute(output); break;
+			case "showfs": new ShowFS().Execute(output); break;
+			default: return false;
+		}
+		return true;
+	}
+
 	public static bool Execute(string name)
 	{
 		foreach (var app in Applications)

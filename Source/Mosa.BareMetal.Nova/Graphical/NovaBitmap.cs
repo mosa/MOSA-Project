@@ -50,21 +50,18 @@ internal sealed class NovaBitmap
 	{
 		if (surface == null)
 			throw new ArgumentNullException(nameof(surface));
-		var width = surface.Width;
-		var height = (int)((long)width * Height / Width);
-		if (height > surface.Height)
-		{
-			height = surface.Height;
-			width = (int)((long)height * Width / Height);
-		}
-		width = Math.Max(1, width);
-		height = Math.Max(1, height);
-		var left = (surface.Width - width) / 2;
-		var top = (surface.Height - height) / 2;
-		surface.Fill(0, 0, surface.Width, surface.Height, 0xFF000000);
-		for (var y = 0; y < height; y++)
-			for (var x = 0; x < width; x++)
-				surface.SetPixel(left + x, top + y, GetPixel((int)((long)x * Width / width), (int)((long)y * Height / height)));
+		var sourceWidth = Width;
+		var sourceHeight = Height;
+		if ((long)surface.Width * Height < (long)surface.Height * Width)
+			sourceWidth = Math.Max(1, (int)((long)Height * surface.Width / surface.Height));
+		else
+			sourceHeight = Math.Max(1, (int)((long)Width * surface.Height / surface.Width));
+		var left = (Width - sourceWidth) / 2;
+		var top = (Height - sourceHeight) / 2;
+		for (var y = 0; y < surface.Height; y++)
+			for (var x = 0; x < surface.Width; x++)
+				surface.SetPixel(x, y, GetPixel(left + (int)((long)x * sourceWidth / surface.Width),
+					top + (int)((long)y * sourceHeight / surface.Height)));
 	}
 
 	private static int Read32(byte[] data, int offset) =>

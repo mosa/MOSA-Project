@@ -231,10 +231,10 @@ internal sealed class AdditionalTerminals
 			if (command == "clear")
 				terminal.Session.Clear();
 			else if (command == "help")
-				Write(terminal, "Commands: help, clear, echo TEXT\n");
+				Write(terminal, "Commands: help, clear, echo TEXT\n" + Console.AppManager.ReportCommands + "\n");
 			else if (command.Length >= 5 && command.Substring(0, 5) == "echo ")
 				Write(terminal, command.Substring(5) + "\n");
-			else if (command.Length != 0)
+			else if (command.Length != 0 && !Console.AppManager.ExecuteReport(command, text => Write(terminal, text)))
 				Write(terminal, "Unknown command\n");
 			terminal.Length = 0;
 			Write(terminal, "> ");
