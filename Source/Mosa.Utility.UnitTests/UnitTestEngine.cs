@@ -87,6 +87,7 @@ public class UnitTestEngine : IDisposable
 	private int DisposeReported;
 	private Thread ProcessThread;
 	private TcpListener WorkerListener;
+	private QemuBootMonitor BootMonitor;
 	private readonly Stopwatch Stopwatch = new();
 	private WatchDog WatchDog;
 
@@ -510,6 +511,8 @@ public class UnitTestEngine : IDisposable
 	public bool LaunchVirtualMachine()
 	{
 		Process = null;
+		if (MosaSettings.Platform == "x86")
+			BootMonitor = new QemuBootMonitor();
 
 		if (WorkerCount > 1)
 		{
@@ -531,6 +534,7 @@ public class UnitTestEngine : IDisposable
 				{
 					if (WorkerCount > 1)
 						startInfo.Arguments += " -snapshot";
+					BootMonitor?.Configure(startInfo);
 					QemuSupervisor.Configure(startInfo);
 				}
 			};
@@ -660,6 +664,8 @@ public class UnitTestEngine : IDisposable
 	{
 		WorkerListener?.Stop();
 		WorkerListener = null;
+		BootMonitor?.Dispose();
+		BootMonitor = null;
 		if (Process == null)
 			return;
 
@@ -683,10 +689,16 @@ public class UnitTestEngine : IDisposable
 		Process = null;
 	}
 
+	internal static int ResolveReadyTimeout(string platform, int connectionTimeout) => platform switch
+	{
+		"x86" => Math.Max(connectionTimeout, 60000),
+		"x64" => Math.Max(connectionTimeout, 120000),
+		_ => connectionTimeout
+	};
+
 	private bool WaitForReady()
 	{
-		var timeout = MosaSettings.Platform == "x64" ? Math.Max(MosaSettings.ConnectionTimeOut, 120000) : MosaSettings.ConnectionTimeOut;
-		var watchdog = new WatchDog(timeout);
+		var watchdog = new WatchDog(ResolveReadyTimeout(MosaSettings.Platform, MosaSettings.ConnectionTimeOut));
 
 		while (!Aborted && !Stopping && !watchdog.IsTimedOut)
 		{
@@ -773,6 +785,8 @@ public class UnitTestEngine : IDisposable
 				OutputStatus($"ERROR: {DebugServerEngine.ReceiveDiagnostics}");
 				if (Process != null && Process.HasExited)
 					OutputStatus($"ERROR: Virtual machine exited while waiting for ready (exit code {Process.ExitCode}).");
+				else
+					BootMonitor?.Report(OutputStatus);
 			}
 			return false;
 		}
@@ -1012,5 +1026,8 @@ public class UnitTestEngine : IDisposable
 					RunOutputStatus($"[Worker {worker.WorkerNumber}] Completed: {worker.WorkerCompleted}");
 			}
 		}
+
+		BootMonitor?.Dispose();
+		BootMonitor = null;
 	}
 }
