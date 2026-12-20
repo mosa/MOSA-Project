@@ -501,7 +501,7 @@ public sealed class MethodScheduler
 
 	#region Subscription
 
-	private Action? _onEnqueued;
+	private Action _onEnqueued;
 
 	public IDisposable Subscribe(Action onEnqueued)
 	{

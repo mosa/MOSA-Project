@@ -52,12 +52,21 @@ public class ClrModuleLoader : IModuleLoader
 
 	public void Dispose()
 	{
-		foreach (var module in Modules)
-		{
-			module.Dispose();
-		}
+		Dispose(true);
+		GC.SuppressFinalize(this);
+	}
 
-		Modules.Clear();
+	protected virtual void Dispose(bool disposing)
+	{
+		if (disposing)
+		{
+			foreach (var module in Modules)
+			{
+				module.Dispose();
+			}
+
+			Modules.Clear();
+		}
 	}
 
 	private void LoadDependencies(ModuleDefMD module)

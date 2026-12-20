@@ -33,7 +33,7 @@ public abstract class BaseBlockTransform : IComparable<BaseBlockTransform>
 
 	#region Internals
 
-	int IComparable<BaseBlockTransform>.CompareTo(BaseBlockTransform other)
+	public int CompareTo(BaseBlockTransform other)
 	{
 		return Priority.CompareTo(other.Priority);
 	}

@@ -152,7 +152,7 @@ internal class Program
 				fatFileStream.Position = 0;
 
 				var buffer = new byte[fatFileStream.Length];
-				fatFileStream.Read(buffer, 0, (int)fatFileStream.Length);
+				fatFileStream.ReadExactly(buffer);
 
 				Console.WriteLine(System.Text.Encoding.UTF8.GetString(buffer));
 			}

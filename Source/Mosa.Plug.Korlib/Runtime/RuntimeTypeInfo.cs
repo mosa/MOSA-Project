@@ -28,7 +28,9 @@ public sealed unsafe class RuntimeTypeInfo : TypeInfo
 
 	public override Type BaseType => IsInterface ? null : baseType;
 
+#pragma warning disable CA1065 // Reflection metadata is not implemented for this property yet.
 	public override bool ContainsGenericParameters => throw new NotImplementedException();
+#pragma warning restore CA1065
 
 	public override IEnumerable<CustomAttributeData> CustomAttributes
 	{
@@ -54,7 +56,9 @@ public sealed unsafe class RuntimeTypeInfo : TypeInfo
 		}
 	}
 
+	#pragma warning disable CA1065 // Reflection metadata is not implemented for this property yet.
 	public override MethodBase DeclaringMethod => throw new NotImplementedException();
+#pragma warning restore CA1065
 
 	public override Type DeclaringType { get; }
 

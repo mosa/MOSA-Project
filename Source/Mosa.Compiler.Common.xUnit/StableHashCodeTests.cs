@@ -130,7 +130,7 @@ public class StableHashCodeTests
 	public void Add_String_Null()
 	{
 		var hash = new StableHashCode();
-		hash.Add((string?)null);
+		hash.Add((string)null);
 
 		Assert.NotEqual(0, hash.ToHashCode());
 	}
@@ -172,7 +172,7 @@ public class StableHashCodeTests
 	public void Add_Generic_NullValue()
 	{
 		var hash = new StableHashCode();
-		hash.Add<string?>(null);
+		hash.Add<string>(null);
 
 		var expectedHash = new StableHashCode();
 		expectedHash.Add(0u);
@@ -193,7 +193,7 @@ public class StableHashCodeTests
 	public void Add_Generic_WithComparer_Null()
 	{
 		var hash = new StableHashCode();
-		hash.Add<string?>(null, StringComparer.OrdinalIgnoreCase);
+		hash.Add<string>(null, StringComparer.OrdinalIgnoreCase);
 
 		var expectedHash = new StableHashCode();
 		expectedHash.Add(0u);
@@ -445,7 +445,7 @@ public class StableHashCodeTests
 	[Fact]
 	public void Combine_WithNulls()
 	{
-		var result = StableHashCode.Combine<string?, string?>(null, null);
+		var result = StableHashCode.Combine<string, string>(null, null);
 		Assert.NotEqual(0, result);
 	}
 

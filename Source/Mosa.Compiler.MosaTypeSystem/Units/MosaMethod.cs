@@ -203,6 +203,7 @@ public class MosaMethodFullNameComparer : IEqualityComparer<MosaMethod>
 		return x?.FullName?.Equals(y?.FullName) == true;
 	}
 
+	#pragma warning disable CA1065 // An unnamed method violates this comparer's required invariant.
 	public int GetHashCode(MosaMethod obj)
 	{
 		if (obj.FullName == null)
@@ -210,4 +211,5 @@ public class MosaMethodFullNameComparer : IEqualityComparer<MosaMethod>
 
 		return obj.FullName.GetHashCode();
 	}
+#pragma warning restore CA1065
 }

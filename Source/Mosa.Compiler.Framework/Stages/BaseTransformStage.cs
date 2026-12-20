@@ -144,7 +144,7 @@ public abstract class BaseTransformStage : BaseMethodCompilerStage
 		SortedByPriority = true;
 	}
 
-	protected virtual void Setup()
+	protected new virtual void Setup()
 	{
 	}
 
