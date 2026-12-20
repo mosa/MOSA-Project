@@ -10,7 +10,7 @@ namespace Mosa.Compiler.Framework.Instructions;
 public sealed class CheckArrayBounds : BaseIRInstruction
 {
 	public CheckArrayBounds()
-		: base(0, 2)
+		: base(2, 0)
 	{
 	}
 }

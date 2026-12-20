@@ -33,7 +33,7 @@ public sealed class MosaField : MosaUnit, IEquatable<MosaField>
 
 	public bool Equals(MosaField? other)
 	{
-		return SignatureComparer.Equals(FieldType, other?.FieldType);
+		return ReferenceEquals(this, other);
 	}
 
 	public class Mutator : MosaUnit.MutatorBase

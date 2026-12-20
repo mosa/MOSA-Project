@@ -10,7 +10,7 @@ namespace Mosa.Compiler.Framework.Instructions;
 public sealed class Unbox : BaseIRInstruction
 {
 	public Unbox()
-		: base(2, 1)
+		: base(1, 1)
 	{
 	}
 

@@ -576,7 +576,7 @@ public abstract class BaseMethodCompilerStage
 
 	public bool FullCheck(bool full = true)
 	{
-		return CheckVirtualRegisters(full) || CheckAllPhiInstructions() || CheckAllInstructions();
+		return CheckVirtualRegisters(full) && CheckAllPhiInstructions() && CheckAllInstructions();
 	}
 
 	protected bool CheckVirtualRegisters(bool full)

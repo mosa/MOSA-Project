@@ -21,7 +21,7 @@ public class RemoveUnreachableBlocks : BaseBlockTransform
 
 		foreach (var block in basicBlocks)
 		{
-			if (block.IsHeadBlock || block.IsHandlerHeadBlock || block.IsTryHeadBlock)
+			if (block.IsHeadBlock || block.IsHandlerHeadBlock || block.IsTryHeadBlock || (hasProtectedRegions && !block.IsCompilerBlock))
 			{
 				bitmap.Add(block);
 				stack.Push(block);
