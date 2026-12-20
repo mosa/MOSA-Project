@@ -299,6 +299,24 @@ with tempfile.TemporaryDirectory(prefix="mosa-nova-windows-") as temporary:
                             (point, pixel(image, *point)) for point in ((115, 385), (5, 385), (20, 470))
                         ]))
                     time.sleep(0.2)
+                before_overlay_input = top_rows(capture())
+                for key in ("c", "l", "e", "a", "r", "ret"):
+                    request({"execute": "send-key", "arguments": {"keys": [{"type": "qcode", "data": key}]}})
+                    time.sleep(0.15)
+                if top_rows(capture()) != before_overlay_input:
+                    raise RuntimeError("Start menu allowed keyboard input to reach the terminal")
+                request({"execute": "send-key", "arguments": {"keys": [{"type": "qcode", "data": "esc"}]}})
+                deadline = time.monotonic() + 10
+                while pixel(capture(), 115, 385) == bytes((51, 67, 92)):
+                    if time.monotonic() >= deadline:
+                        raise RuntimeError("Escape did not close the start menu")
+                    time.sleep(0.2)
+                click()
+                deadline = time.monotonic() + 10
+                while pixel(capture(), 115, 385) != bytes((51, 67, 92)):
+                    if time.monotonic() >= deadline:
+                        raise RuntimeError("Start menu did not reopen")
+                    time.sleep(0.2)
                 move(0, -40)
                 click()
                 deadline = time.monotonic() + 10

@@ -157,7 +157,12 @@ internal static class WindowsDesktop
 			var key = readStarting || Kernel.BareMetal.Kernel.Keyboard == null
 				? null : Kernel.BareMetal.Kernel.Keyboard.GetKeyPressed(false, true);
 			var activity = key != null;
-			if (key != null && active == client)
+			if (key != null && menu.Visible)
+			{
+				if (key.Character == (char)27)
+					menu.SetVisible(false);
+			}
+			else if (key != null && active == client)
 			{
 				if (key.KeyType == KeyType.PageUp)
 					session.ScrollBy(rows - 1);
