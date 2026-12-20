@@ -2,7 +2,6 @@
 
 using System.Diagnostics;
 using dnlib.DotNet;
-using Mosa.Compiler.Common.Exceptions;
 
 namespace Mosa.Compiler.MosaTypeSystem.CLR.Utils;
 
@@ -29,12 +28,13 @@ public readonly struct ScopedToken : IEquatable<ScopedToken>
 		return obj is ScopedToken token && Equals(token);
 	}
 
+	public static bool operator ==(ScopedToken left, ScopedToken right) => left.Equals(right);
+
+	public static bool operator !=(ScopedToken left, ScopedToken right) => !left.Equals(right);
+
 	public override int GetHashCode()
 	{
-		if (Module == null)
-			throw new InvalidOperationCompilerException("Module is null!");
-
-		return Module.GetHashCode() * 7 + (int)Token.Raw;
+		return (Module?.GetHashCode() ?? 0) * 7 + (int)Token.Raw;
 	}
 
 	public override string ToString()

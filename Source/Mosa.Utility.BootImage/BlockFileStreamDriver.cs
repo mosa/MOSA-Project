@@ -53,7 +53,16 @@ public class BlockFileStreamDriver : BaseDeviceDriver, IDiskDevice, IDisposable
 	/// </summary>
 	public void Dispose()
 	{
-		diskFile.Close();
+		Dispose(true);
+		GC.SuppressFinalize(this);
+	}
+
+	protected virtual void Dispose(bool disposing)
+	{
+		if (disposing)
+		{
+			diskFile.Dispose();
+		}
 	}
 
 	/// <summary>
@@ -83,7 +92,8 @@ public class BlockFileStreamDriver : BaseDeviceDriver, IDiskDevice, IDisposable
 	public byte[] ReadBlock(uint block, uint count)
 	{
 		var data = new byte[count * 512];
-		ReadBlock(block, count, data);
+		if (!ReadBlock(block, count, data))
+			throw new EndOfStreamException("The disk image does not contain the requested blocks.");
 		return data;
 	}
 
@@ -97,8 +107,8 @@ public class BlockFileStreamDriver : BaseDeviceDriver, IDiskDevice, IDisposable
 	public bool ReadBlock(uint block, uint count, byte[] data)
 	{
 		diskFile.Seek((block + BlockOffset) * 512, SeekOrigin.Begin);
-		diskFile.Read(data, 0, (int)(count * 512));
-		return true;
+		var length = checked((int)(count * 512L));
+		return diskFile.ReadAtLeast(data.AsSpan(0, length), length, throwOnEndOfStream: false) == length;
 	}
 
 	/// <summary>

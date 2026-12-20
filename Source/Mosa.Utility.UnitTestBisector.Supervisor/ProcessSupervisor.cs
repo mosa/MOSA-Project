@@ -253,6 +253,9 @@ internal sealed partial class ProcessSupervisor
 
 	private static void TryEnableAllProcessors(Process process)
 	{
+		if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
+			return;
+
 		try
 		{
 			var maxBits = IntPtr.Size * 8;

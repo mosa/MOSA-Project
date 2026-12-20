@@ -7,6 +7,7 @@ namespace Mosa.Runtime.ARM32;
 /// <summary>
 /// Provides stub methods for selected ARM32 native assembly instructions.
 /// </summary>
+#pragma warning disable CA1060 // Compiler intrinsics, not operating-system P/Invoke.
 public static class Native
 {
 	#region Intrinsic

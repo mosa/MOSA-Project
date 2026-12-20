@@ -15,6 +15,7 @@ public class TypeSystem
 
 	private MosaModule corLib;
 
+	#pragma warning disable CA1065 // Missing compiler metadata is an error, including when accessed through properties.
 	[NotNull]
 	public MosaModule CorLib
 	{
@@ -61,6 +62,7 @@ public class TypeSystem
 		}
 	}
 
+	#pragma warning restore CA1065
 	public IList<MosaModule> Modules { get; }
 
 	[NotNull]

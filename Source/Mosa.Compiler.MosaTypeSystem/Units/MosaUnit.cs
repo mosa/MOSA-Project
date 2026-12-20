@@ -63,6 +63,7 @@ public abstract class MosaUnit
 		return null;
 	}
 
+#pragma warning disable CA1063 // Mutators finalize their changes on Dispose rather than own disposable resources.
 	public abstract class MutatorBase : IDisposable
 	{
 		private readonly MosaUnit unit;

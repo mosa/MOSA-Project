@@ -23,11 +23,18 @@ public sealed class DebugServerEngine
 	}
 
 	private readonly bool synchronizeStartup;
+	private readonly bool synchronizeX86Startup;
+	private readonly byte[] readyMarker;
 	private readonly Queue<(byte[] Data, int LastId)> pendingBatches = new();
 	private int activeBatchLastId;
+	private long receivedBytes;
+	private string receiveError;
 	private static readonly byte[] ReadyMarker = [0, 0, 0, 0, 0x4D, 0x4F, 0x55, 0x4E, 0x49, 0x54, 0x36, 0x34];
+	private static readonly byte[] X86ReadyMarker = [0, 0, 0, 0, 0x4D, 0x4F, 0x55, 0x4E, 0x49, 0x54, 0x33, 0x32];
 
 	private CallBack Dispatch;
+
+	public string ReceiveDiagnostics => $"Received serial bytes: {Interlocked.Read(ref receivedBytes)}; receive error: {receiveError ?? "none"}.";
 
 	public Stream Stream
 	{
@@ -39,19 +46,23 @@ public sealed class DebugServerEngine
 				stream = value;
 				pendingBatches.Clear();
 				activeBatchLastId = 0;
+				Interlocked.Exchange(ref receivedBytes, 0);
+				receiveError = null;
 
 				if (IsConnected)
 				{
-					var state = new ReceiveState(stream, !synchronizeStartup);
+					var state = new ReceiveState(stream, !synchronizeStartup && !synchronizeX86Startup);
 					stream.BeginRead(state.Data, 0, state.Data.Length, ReadAsyncCallback, state);
 				}
 			}
 		}
 	}
 
-	public DebugServerEngine(bool synchronizeStartup = false)
+	public DebugServerEngine(bool synchronizeStartup = false, bool synchronizeX86Startup = false)
 	{
 		this.synchronizeStartup = synchronizeStartup;
+		this.synchronizeX86Startup = synchronizeX86Startup;
+		readyMarker = synchronizeX86Startup ? X86ReadyMarker : ReadyMarker;
 	}
 
 	public void SendReadyRequest()
@@ -175,11 +186,16 @@ public sealed class DebugServerEngine
 
 		if (state.Length == 12)
 		{
-			if (!state.Synchronized)
+			var firstReadyMarker = !state.Synchronized;
+			if (firstReadyMarker)
 			{
-				if (!state.Frame.AsSpan().SequenceEqual(ReadyMarker))
+				if (!state.Frame.AsSpan().SequenceEqual(readyMarker))
 					return;
 				state.Synchronized = true;
+			}
+
+			if (firstReadyMarker || (synchronizeX86Startup && state.Frame.AsSpan().SequenceEqual(readyMarker)))
+			{
 				lock (transportLock)
 				{
 					if (state.Source != stream)
@@ -224,9 +240,11 @@ public sealed class DebugServerEngine
 
 			if (bytes == 0)
 			{
-				ClearConnection(readStream);
+				ClearConnection(readStream, "Serial stream closed by the guest.");
 				return;
 			}
+
+			Interlocked.Add(ref receivedBytes, bytes);
 
 			for (var i = 0; i < bytes && readStream == stream; i++)
 				Push(state, state.Data[i]);
@@ -234,22 +252,25 @@ public sealed class DebugServerEngine
 			if (readStream == stream)
 				readStream.BeginRead(state.Data, 0, state.Data.Length, ReadAsyncCallback, state);
 		}
-		catch (IOException)
+		catch (IOException ex)
 		{
-			ClearConnection(readStream);
+			ClearConnection(readStream, ex.Message);
 		}
-		catch
+		catch (ObjectDisposedException ex)
 		{
-			// nothing for now
+			ClearConnection(readStream, ex.Message);
 		}
 	}
 
-	private void ClearConnection(Stream source)
+	private void ClearConnection(Stream source, string error)
 	{
 		lock (transportLock)
 		{
 			if (source == stream)
+			{
+				receiveError = error;
 				stream = null;
+			}
 		}
 	}
 }
