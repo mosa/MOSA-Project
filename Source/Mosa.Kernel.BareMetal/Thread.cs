@@ -15,7 +15,7 @@ public class Thread
 	internal int ProcessorIndex = -1;
 	internal int CreationClaim;
 	internal int SystemCallCompletionClaim = 0;
-	internal object SystemCallResponse;
+	internal SystemCallRequest ActiveSystemCall = null;
 	private int status;
 
 	public ThreadStatus Status

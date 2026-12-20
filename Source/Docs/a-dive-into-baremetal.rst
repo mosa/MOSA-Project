@@ -384,9 +384,11 @@ interrupt frame. The yield, termination and system-call vectors use separate sof
 registered interrupt handler. Vector 255 is reserved for local-APIC spurious interrupts and performs no PIC or local-APIC
 acknowledgment work.
 
-The interrupt queue is a bounded linked-slot ring for IRQ numbers. It deduplicates consecutive and already-queued entries,
-and interrupt execution services the queue without allocating memory. This separates an interrupt controller callback from
-the potentially larger device-service dispatch work, but the queue itself is not a complete concurrent device framework.
+The interrupt queue is a bounded linked-slot queue for interrupt vectors. Its operations serialize across processors and
+coalesce an already-queued vector without allocating memory. In the current x86 path the registered handler runs directly
+in interrupt context before the vector is enqueued; there is no production queue consumer that defers device dispatch.
+``DeviceService.ProcessInterrupt`` holds its service lock while invoking drivers, so synchronizing the queue does not make
+interrupt dispatch or individual drivers generally SMP-safe.
 
 Scheduling and thread state
 ===========================
@@ -411,11 +413,18 @@ selected processor starts scheduling, or the thread will not run. The ordinary `
 first processor to claim the thread; neither form supports migration.
 
 Clock interrupts save the current stack state and select the next thread. Yield and system-call entry do the same for their
-own platform interrupt. A system-call response is stored as a managed thread reference before the sleeper becomes runnable;
-completion calls serialize, and the resumed thread consumes and clears its response. This slot-based handoff does not yet
-provide request identities or a complete IPC protocol. On x86 a yield requests a software scheduler interrupt; idle processors
-halt until timer interrupts wake them. Termination marks a thread as terminating while stack reclamation remains a future
-operation. Thread status and pointer fields are transient observations, not a stop-the-world snapshot.
+own platform interrupt. Synchronous IPC publishes a request token before enqueueing; a service must complete that token with
+``TryCompleteSystemCall``. Completion and the sleep transition serialize, so an early response is retained, and duplicate or
+stale tokens cannot complete a later request. ``SystemCall.TryRegisterService`` atomically registers an ID for the kernel lifetime;
+its endpoint offers non-blocking ``TryReceive``, and a service completes each message's request token. Services must arrange their
+own polling or scheduling; deregistration, blocking receive, cancellation and service failure recovery are not implemented.
+``TrySend`` distinguishes an unregistered service from a null response; the compatibility ``Send`` returns null for either.
+The older slot-based
+``SetSystemCallReturn`` remains available for compatibility with ``SignalSystemCall`` but cannot distinguish successive calls and
+rejects token-based IPC requests. On x86 a yield requests a software scheduler interrupt; idle processors halt until timer interrupts wake them.
+Termination first marks the thread as terminating. A later scheduler interrupt on that processor marks it terminated only after
+verifying that the interrupt frame is on a different thread's stack. This observation does not yet reclaim the stack or slot.
+Thread status and pointer fields are transient observations, not a stop-the-world snapshot.
 
 The x86 ``InterruptState`` helper can save and disable local maskable interrupts and restore the saved enable state in
 nesting order. It does not prevent exceptions, NMIs, explicit yields, or execution on other processors. The x86 mapping and
@@ -464,7 +473,9 @@ Services and the HAL
 The HAL exposes virtual-memory, physical-memory, I/O, debug, interrupt and yielding operations to device-framework code.
 It is also the stable bridge used when a driver should not depend directly on an architecture-specific kernel project.
 ``HardwareAbstractionLayer.GetPhysicalMemory`` maps requested device-memory ranges through the virtual-page allocator;
-callers must use page-aligned addresses and sizes.
+callers must use page-aligned addresses and sizes. The interrupt queue serializes producers and consumers with local interrupts
+masked and coalesces duplicate pending vectors; waiters service pending TLB shootdowns. This does not make device drivers or
+interrupt routing generally multicore-safe.
 
 The ``ServiceManager`` owns long-lived background facilities. ``DeviceService`` discovers and initializes registered drivers.
 ``DiskDeviceService`` and ``PartitionService`` connect disks to partitions. ``ISADeviceService`` and

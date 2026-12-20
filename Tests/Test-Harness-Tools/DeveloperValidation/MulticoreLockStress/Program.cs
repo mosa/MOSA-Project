@@ -2,6 +2,7 @@
 
 using System.Threading;
 using Mosa.Kernel.BareMetal;
+using Mosa.Kernel.BareMetal.IPC;
 using Mosa.Runtime;
 using Mosa.Runtime.x86;
 
@@ -24,9 +25,16 @@ public static class Program
     private static int threadCreationVerified;
     private static uint[] syscallSlots;
     private static object[] syscallResponses;
+    private static SystemCallRequest[] syscallRequests;
     private static int[] syscallPhase;
     private static int syscallsCreated;
     private static int syscallsCompleted;
+    private static ServiceEndpoint[] serviceEndpoints;
+    private static int serviceClientsCompleted;
+    private static int servicesVerified;
+    private static int interruptQueueReady;
+    private static int interruptQueuePublished;
+    private static int interruptQueueVerified;
     private static Pointer[] manualBlocks;
     private static int manualBlocksAllocated;
     private static int manualBlocksVerified;
@@ -137,9 +145,19 @@ public static class Program
         createdThreadSlots = new uint[processorCount * ThreadsPerProcessor];
         syscallSlots = new uint[processorCount];
         syscallResponses = new object[processorCount];
+        syscallRequests = new SystemCallRequest[processorCount];
         syscallPhase = new int[processorCount];
+        serviceEndpoints = new ServiceEndpoint[processorCount];
         for (var processor = 0; processor < processorCount; processor++)
+        {
             syscallResponses[processor] = new object();
+            if (!SystemCall.TryRegisterService(ServiceId(processor), out serviceEndpoints[processor]) ||
+                SystemCall.TryRegisterService(ServiceId(processor), out _))
+            {
+                Debug.WriteLine("##FAIL## service registration");
+                Debug.Fatal();
+            }
+        }
         peerReady = new int[processorCount];
         peerRan = new int[processorCount];
         peerSlots = new uint[processorCount];
@@ -312,12 +330,14 @@ public static class Program
                 Debug.WriteLine("##FAIL## missing scheduler peer");
                 Debug.Fatal();
             }
-            if (peer.Status == ThreadStatus.Terminating)
+            if (peer.Status == ThreadStatus.Terminated)
                 break;
         }
         Interlocked.Increment(ref schedulingVerified);
         VerifyConcurrentThreadCreation(processor);
         VerifyCrossCoreSystemCall(processor);
+        VerifyServiceCalls(processor);
+        VerifyInterruptQueue(processor);
 
         if (processor == 0)
         {
@@ -377,7 +397,10 @@ public static class Program
             Interlocked.CompareExchange(ref preemptionVerified, 0, 0) != processorCount ||
             Interlocked.CompareExchange(ref schedulingVerified, 0, 0) != processorCount ||
             Interlocked.CompareExchange(ref threadCreationVerified, 0, 0) != processorCount ||
-            Interlocked.CompareExchange(ref syscallsCompleted, 0, 0) != processorCount || processorMask != expectedMask ||
+            Interlocked.CompareExchange(ref syscallsCompleted, 0, 0) != processorCount ||
+            Interlocked.CompareExchange(ref servicesVerified, 0, 0) != processorCount ||
+            Interlocked.CompareExchange(ref serviceClientsCompleted, 0, 0) != processorCount ||
+            Interlocked.CompareExchange(ref interruptQueueVerified, 0, 0) != 1 || processorMask != expectedMask ||
             count != expectedCount || sum != expectedSum || overlaps != 0)
         {
             Debug.WriteLine("##FAIL## multicore lock stress");
@@ -395,12 +418,64 @@ public static class Program
         Debug.WriteLine("Multicore lock stress: per-processor yield and termination verified");
         Debug.WriteLine("Multicore lock stress: concurrent thread creation verified");
         Debug.WriteLine("Multicore lock stress: cross-core syscall return verified");
+        Debug.WriteLine("Multicore lock stress: registered IPC services verified");
+        Debug.WriteLine("Multicore lock stress: concurrent interrupt queue verified");
         Debug.WriteLine("Multicore lock stress: extended register state verified");
         Debug.WriteLine("Multicore lock stress: same-core recursive monitors verified");
         Debug.WriteLine("Multicore lock stress: per-processor timer preemption verified");
         Debug.WriteLine("Multicore lock stress: coordinated handoff completed");
         Debug.WriteLine("Multicore lock stress: all processor slots verified");
         Debug.WriteLine("##PASS##");
+    }
+
+    private static void VerifyInterruptQueue(int processor)
+    {
+        const int baseIrq = 4096;
+        const int perProcessor = 32;
+        Interlocked.Increment(ref interruptQueueReady);
+        while (Interlocked.CompareExchange(ref interruptQueueReady, 0, 0) != processorCount)
+            Native.Pause();
+        for (var index = 0; index < perProcessor; index++)
+        {
+            var irq = (uint)(baseIrq + processor * perProcessor + index);
+            InterruptQueue.Enqueue(irq);
+            InterruptQueue.Enqueue(irq);
+        }
+        Interlocked.Increment(ref interruptQueuePublished);
+        while (Interlocked.CompareExchange(ref interruptQueuePublished, 0, 0) != processorCount)
+            Native.Pause();
+        if (processor != 0)
+            return;
+
+        var seen = new bool[processorCount * perProcessor];
+        var received = 0;
+        int entry;
+        while ((entry = InterruptQueue.Dequeue()) != -1)
+        {
+            if (entry < baseIrq || entry >= baseIrq + seen.Length)
+                continue;
+            var index = entry - baseIrq;
+            if (seen[index])
+            {
+                Debug.WriteLine("##FAIL## duplicate interrupt queue entry");
+                Debug.Fatal();
+            }
+            seen[index] = true;
+            received++;
+        }
+        if (received != seen.Length)
+        {
+            Debug.WriteLine("##FAIL## missing interrupt queue entry");
+            Debug.Fatal();
+        }
+        InterruptQueue.Enqueue(baseIrq);
+        InterruptQueue.Enqueue(baseIrq + 1);
+        if (InterruptQueue.Dequeue() != baseIrq)
+            Debug.Fatal();
+        InterruptQueue.Enqueue(baseIrq);
+        if (InterruptQueue.Dequeue() != baseIrq + 1 || InterruptQueue.Dequeue() != baseIrq)
+            Debug.Fatal();
+        Interlocked.Exchange(ref interruptQueueVerified, 1);
     }
 
     private static void VerifyConcurrentThreadCreation(int processor)
@@ -426,7 +501,7 @@ public static class Program
                 Debug.WriteLine("##FAIL## created thread stack");
                 Debug.Fatal();
             }
-            while (thread.Status != ThreadStatus.Terminating)
+            while (thread.Status != ThreadStatus.Terminated)
                 Platform.Scheduler.Yield();
             for (var other = 0; other < createdThreadSlots.Length; other++)
             {
@@ -462,14 +537,42 @@ public static class Program
             Debug.WriteLine("##FAIL## missing syscall sleeper");
             Debug.Fatal();
         }
+        while (Interlocked.CompareExchange(ref syscallPhase[target], 0, 0) != 1)
+            Platform.Scheduler.Yield();
+        var first = syscallRequests[target];
+        if (!Scheduler.TryCompleteSystemCall(first, syscallResponses[target]) ||
+            Scheduler.TryCompleteSystemCall(first, null))
+        {
+            Debug.WriteLine("##FAIL## early or duplicate syscall completion");
+            Debug.Fatal();
+        }
+        Interlocked.Exchange(ref syscallPhase[target], 2);
+        while (Interlocked.CompareExchange(ref syscallPhase[target], 0, 0) != 3)
+            Platform.Scheduler.Yield();
+        if (Scheduler.TryCompleteSystemCall(first, syscallResponses[target]))
+        {
+            Debug.WriteLine("##FAIL## stale syscall completion");
+            Debug.Fatal();
+        }
         while (thread.Status != ThreadStatus.Sleeping)
             Platform.Scheduler.Yield();
         Scheduler.SetSystemCallReturn(syscallSlots[target], syscallResponses[target]);
-        while (Interlocked.CompareExchange(ref syscallPhase[target], 0, 0) != 1)
+        if (thread.Status != ThreadStatus.Sleeping)
+        {
+            Debug.WriteLine("##FAIL## legacy completion accepted for correlated request");
+            Debug.Fatal();
+        }
+        var second = syscallRequests[target];
+        if (!Scheduler.TryCompleteSystemCall(second, null) || Scheduler.TryCompleteSystemCall(second, null))
+        {
+            Debug.WriteLine("##FAIL## sleeping syscall completion");
+            Debug.Fatal();
+        }
+        while (Interlocked.CompareExchange(ref syscallPhase[target], 0, 0) != 4)
             Platform.Scheduler.Yield();
         while (thread.Status != ThreadStatus.Sleeping)
             Platform.Scheduler.Yield();
-        Scheduler.SetSystemCallReturn(syscallSlots[target], null);
+        Scheduler.SetSystemCallReturn(syscallSlots[target], syscallResponses[target]);
         while (Interlocked.CompareExchange(ref syscallsCompleted, 0, 0) != processorCount)
             Platform.Scheduler.Yield();
     }
@@ -477,19 +580,70 @@ public static class Program
     private static void SystemCallSleeper()
     {
         var processor = Platform.Scheduler.GetProcessorIndex();
-        var response = Scheduler.SignalSystemCall();
-        if (response != syscallResponses[processor])
+        var first = Scheduler.BeginSystemCall();
+        syscallRequests[processor] = first;
+        Interlocked.Exchange(ref syscallPhase[processor], 1);
+        while (Interlocked.CompareExchange(ref syscallPhase[processor], 0, 0) != 2)
+            Platform.Scheduler.Yield();
+        if (Scheduler.WaitSystemCall(first) != syscallResponses[processor])
         {
             Debug.WriteLine("##FAIL## cross-core syscall return");
             Debug.Fatal();
         }
-        Interlocked.Exchange(ref syscallPhase[processor], 1);
-        if (Scheduler.SignalSystemCall() != null)
+        var second = Scheduler.BeginSystemCall();
+        syscallRequests[processor] = second;
+        Interlocked.Exchange(ref syscallPhase[processor], 3);
+        if (Scheduler.WaitSystemCall(second) != null)
         {
             Debug.WriteLine("##FAIL## stale syscall return");
             Debug.Fatal();
         }
+        Interlocked.Exchange(ref syscallPhase[processor], 4);
+        if (Scheduler.SignalSystemCall() != syscallResponses[processor])
+        {
+            Debug.WriteLine("##FAIL## legacy syscall return");
+            Debug.Fatal();
+        }
         Interlocked.Increment(ref syscallsCompleted);
+    }
+
+    private static ServiceIdentification ServiceId(int processor) => new((uint)(0x100 + processor), 1, 0);
+
+    private static void VerifyServiceCalls(int processor)
+    {
+        Scheduler.CreateThreadOnProcessor(ServiceClient, processor);
+        var target = (processor + 1) % processorCount;
+        var endpoint = serviceEndpoints[target];
+        for (var round = 0; round < 2; round++)
+        {
+            Message message;
+            while (!endpoint.TryReceive(out message))
+                Platform.Scheduler.Yield();
+            if (message.Data != syscallResponses[target] || message.Request == null ||
+                !Scheduler.TryCompleteSystemCall(message.Request, round == 0 ? syscallResponses[target] : null) ||
+                Scheduler.TryCompleteSystemCall(message.Request, null))
+            {
+                Debug.WriteLine("##FAIL## IPC request or completion");
+                Debug.Fatal();
+            }
+        }
+        Interlocked.Increment(ref servicesVerified);
+        while (Interlocked.CompareExchange(ref serviceClientsCompleted, 0, 0) != processorCount)
+            Platform.Scheduler.Yield();
+    }
+
+    private static void ServiceClient()
+    {
+        var processor = Platform.Scheduler.GetProcessorIndex();
+        var id = ServiceId(processor);
+        if (SystemCall.TrySend(new ServiceIdentification(0xFFFF, 1, 0), null, out _) ||
+            SystemCall.Send(id, syscallResponses[processor]) != syscallResponses[processor] ||
+            !SystemCall.TrySend(id, syscallResponses[processor], out var response) || response != null)
+        {
+            Debug.WriteLine("##FAIL## IPC service response");
+            Debug.Fatal();
+        }
+        Interlocked.Increment(ref serviceClientsCompleted);
     }
 
     private static void VerifyShootdowns(int processor)

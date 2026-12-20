@@ -24,6 +24,7 @@ public static class Scheduler
 	private static int Enabled;
 
 	private static Thread[] CurrentThreads;
+	private static Thread[] RetiringThreads;
 	private static int[] StartedProcessors;
 	private static int processorSlotCount;
 
@@ -171,6 +172,7 @@ public static class Scheduler
 			Interlocked.Increment(ref clockTicks);
 
 		var thread = GetCurrentThread();
+		ObserveRetirement(thread, stackSate);
 
 		if (thread != null)
 			SaveThreadState(thread, stackSate);
@@ -178,12 +180,13 @@ public static class Scheduler
 		ScheduleNextThread(thread);
 	}
 
-	public static void TerminateCurrentThread()
+	public static void TerminateCurrentThread(Pointer stackState)
 	{
 		if (!IsCurrentProcessorStarted)
 			return;
 
 		var thread = GetCurrentThread();
+		ObserveRetirement(thread, stackState);
 
 		if (thread != null)
 		{
@@ -199,6 +202,7 @@ public static class Scheduler
 			return;
 
 		var thread = GetCurrentThread();
+		ObserveRetirement(thread, stackSate);
 
 		SaveThreadState(thread, stackSate);
 		ScheduleNextThread(thread);
@@ -210,12 +214,23 @@ public static class Scheduler
 			return;
 
 		var thread = GetCurrentThread();
-
+		ObserveRetirement(thread, stackSate);
 		SaveThreadState(thread, stackSate);
 
-		Sleep(thread);
+		var state = LockSystemCall(thread);
+		var request = thread.ActiveSystemCall;
+		if (request == null)
+		{
+			Debug.WriteLine("Scheduler: system call without a request");
+			Debug.Fatal();
+		}
+		var completed = request.Completed;
+		if (!completed)
+			Sleep(thread);
+		UnlockSystemCall(thread, state);
 
-		ScheduleNextThread(thread);
+		if (!completed)
+			ScheduleNextThread(thread);
 	}
 
 	/// <summary>
@@ -231,26 +246,63 @@ public static class Scheduler
 		}
 
 		var thread = Threads[threadID];
-		var state = Platform.Interrupt.SaveAndDisable();
-		while (Interlocked.CompareExchange(ref thread.SystemCallCompletionClaim, 1, 0) != 0)
-			Platform.Interrupt.ServicePendingShootdown();
+		var state = LockSystemCall(thread);
 		try
 		{
-			if (thread.Status == ThreadStatus.Sleeping)
+			var request = thread.ActiveSystemCall;
+			if (request == null || !request.Legacy || request.Completed || thread.Status != ThreadStatus.Sleeping)
 			{
-				thread.SystemCallResponse = response;
-				thread.Status = ThreadStatus.Running;
+				Debug.WriteLine("WARNING: no sleeping legacy system call");
+				return;
 			}
-			else
-			{
-				Debug.WriteLine("WARNING: Thread not sleep");
-			}
+			request.Response = response;
+			request.Completed = true;
+			thread.Status = ThreadStatus.Running;
 		}
 		finally
 		{
-			Interlocked.Exchange(ref thread.SystemCallCompletionClaim, 0);
-			Platform.Interrupt.Restore(state);
+			UnlockSystemCall(thread, state);
 		}
+	}
+
+	/// <summary>
+	/// Completes a particular request, including one whose owner has not yet gone to sleep.
+	/// Returns false for a stale or already completed request.
+	/// </summary>
+	public static bool TryCompleteSystemCall(SystemCallRequest request, object response)
+	{
+		if (request == null)
+			return false;
+		var thread = request.Owner;
+		var state = LockSystemCall(thread);
+		try
+		{
+			if (thread.ActiveSystemCall != request || request.Completed)
+				return false;
+			request.Response = response;
+			request.Completed = true;
+			if (thread.Status == ThreadStatus.Sleeping)
+				thread.Status = ThreadStatus.Running;
+			return true;
+		}
+		finally
+		{
+			UnlockSystemCall(thread, state);
+		}
+	}
+
+	private static uint LockSystemCall(Thread thread)
+	{
+		var state = Platform.Interrupt.SaveAndDisable();
+		while (Interlocked.CompareExchange(ref thread.SystemCallCompletionClaim, 1, 0) != 0)
+			Platform.Interrupt.ServicePendingShootdown();
+		return state;
+	}
+
+	private static void UnlockSystemCall(Thread thread, uint state)
+	{
+		Interlocked.Exchange(ref thread.SystemCallCompletionClaim, 0);
+		Platform.Interrupt.Restore(state);
 	}
 
 	#endregion Public API
@@ -270,6 +322,7 @@ public static class Scheduler
 		}
 		Threads = new Thread[MaxThreads];
 		CurrentThreads = new Thread[processorSlotCount];
+		RetiringThreads = new Thread[processorSlotCount];
 		StartedProcessors = new int[processorSlotCount];
 		processorClockTicks = new int[processorSlotCount];
 		clockTicks = 0;
@@ -303,7 +356,12 @@ public static class Scheduler
 	/// Suspends the current thread until its system call is completed and returns the supplied response.
 	/// </summary>
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	public static object SignalSystemCall()
+	public static object SignalSystemCall() => WaitSystemCall(BeginSystemCall(true));
+
+	/// <summary>Creates a request before it is published to a service.</summary>
+	public static SystemCallRequest BeginSystemCall() => BeginSystemCall(false);
+
+	private static SystemCallRequest BeginSystemCall(bool legacy)
 	{
 		var thread = GetCurrentThread();
 		if (thread == null || !IsCurrentProcessorStarted)
@@ -311,9 +369,38 @@ public static class Scheduler
 			Debug.WriteLine("Scheduler: system call without a running thread");
 			Debug.Fatal();
 		}
+		var request = new SystemCallRequest(thread, legacy);
+		var state = LockSystemCall(thread);
+		if (thread.ActiveSystemCall != null)
+		{
+			Debug.WriteLine("Scheduler: nested system call");
+			Debug.Fatal();
+		}
+		thread.ActiveSystemCall = request;
+		UnlockSystemCall(thread, state);
+		return request;
+	}
+
+	/// <summary>Waits for the current thread's request and consumes its response.</summary>
+	public static object WaitSystemCall(SystemCallRequest request)
+	{
+		var thread = GetCurrentThread();
+		if (request == null || thread == null || request.Owner != thread || thread.ActiveSystemCall != request)
+		{
+			Debug.WriteLine("Scheduler: invalid system call request");
+			Debug.Fatal();
+		}
 		Platform.Scheduler.SignalSystemCall();
-		var response = thread.SystemCallResponse;
-		thread.SystemCallResponse = null;
+		var state = LockSystemCall(thread);
+		if (!request.Completed)
+		{
+			Debug.WriteLine("Scheduler: resumed before system call completed");
+			Debug.Fatal();
+		}
+		var response = request.Response;
+		request.Response = null;
+		thread.ActiveSystemCall = null;
+		UnlockSystemCall(thread, state);
 		return response;
 	}
 
@@ -371,7 +458,31 @@ public static class Scheduler
 	private static void ScheduleNextThread(Thread currentThread)
 	{
 		var thread = GetNextThread(currentThread);
+		if (currentThread != null && currentThread.Status == ThreadStatus.Terminating)
+		{
+			var processor = GetProcessorIndex();
+			if (RetiringThreads[processor] != null || thread == currentThread)
+			{
+				Debug.WriteLine("Scheduler: invalid retirement transition");
+				Debug.Fatal();
+			}
+			RetiringThreads[processor] = currentThread;
+		}
 		SwitchToThread(thread);
+	}
+
+	private static void ObserveRetirement(Thread current, Pointer interruptFrame)
+	{
+		var processor = GetProcessorIndex();
+		var retiring = RetiringThreads[processor];
+		if (retiring == null)
+			return;
+		if (!ThreadRetirement.TryMarkTerminated(retiring, current, interruptFrame))
+		{
+			Debug.WriteLine("Scheduler: cannot verify retired stack switch");
+			Debug.Fatal();
+		}
+		RetiringThreads[processor] = null;
 	}
 
 	private static void TerminateThread(Thread thread)

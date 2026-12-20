@@ -11,6 +11,7 @@ internal class MessageQueue
 	public ServiceIdentification ServiceID { get; private set; }
 
 	private readonly Queue<Message> Queue = new();
+	private readonly object sync = new();
 
 	public MessageQueue(string name, ServiceIdentification serviceID)
 	{
@@ -20,7 +21,7 @@ internal class MessageQueue
 
 	public void Add(Message message)
 	{
-		lock (this)
+		lock (sync)
 		{
 			Queue.Enqueue(message);
 		}
@@ -28,7 +29,7 @@ internal class MessageQueue
 
 	public Message Pop()
 	{
-		lock (this)
+		lock (sync)
 		{
 			if (Queue.Count == 0)
 				return null;

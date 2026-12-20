@@ -2318,7 +2318,7 @@ public static class IDT
 				break;
 
 			case Scheduler.IRQ.ThreadTermination:
-				BareMetal.Scheduler.TerminateCurrentThread();
+				BareMetal.Scheduler.TerminateCurrentThread(stackStatePointer);
 				break;
 
 			case Scheduler.IRQ.ThreadYield:

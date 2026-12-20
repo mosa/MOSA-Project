@@ -28,7 +28,15 @@
 	<ItemGroup>
 		<Compile Include="..\Mosa.Kernel.BareMetal\SchedulerDispatch.cs" Link="SchedulerDispatch.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\Thread.cs" Link="Thread.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\ThreadRetirement.cs" Link="ThreadRetirement.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\SystemCallRequest.cs" Link="SystemCallRequest.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\IPC\Message.cs" Link="IPC\Message.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\IPC\MessageQueue.cs" Link="IPC\MessageQueue.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\IPC\ServiceIdentification.cs" Link="IPC\ServiceIdentification.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\IPC\ServiceQueueRegistry.cs" Link="IPC\ServiceQueueRegistry.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\IPC\ServiceEndpoint.cs" Link="IPC\ServiceEndpoint.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\VirtualPageAllocator.cs" Link="VirtualPageAllocator.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\InterruptQueue.cs" Link="InterruptQueue.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\VirtualMemory\MemoryHeap.cs" Link="VirtualMemory\MemoryHeap.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\VirtualMemory\MemoryHeapList.cs" Link="VirtualMemory\MemoryHeapList.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\GC\GCSafePoint.cs" Link="GC\GCSafePoint.cs" />
