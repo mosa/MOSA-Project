@@ -10,7 +10,7 @@ namespace Mosa.Compiler.Framework.Instructions;
 public sealed class MemorySet : BaseIRInstruction
 {
 	public MemorySet()
-		: base(3, 1)
+		: base(3, 0)
 	{
 	}
 }

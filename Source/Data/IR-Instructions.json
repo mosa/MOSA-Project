@@ -225,32 +225,32 @@
 		{
 			"Name": "Branch32",
 			"FamilyName": "IR",
-			"ResultCount": 2,
-			"OperandCount": 0,
+			"ResultCount": 0,
+			"OperandCount": 2,
 			"FlowControl": "ConditionalBranch",
 			"Branch": "true"
 		},
 		{
 			"Name": "Branch64",
 			"FamilyName": "IR",
-			"ResultCount": 2,
-			"OperandCount": 0,
+			"ResultCount": 0,
+			"OperandCount": 2,
 			"FlowControl": "ConditionalBranch",
 			"Branch": "true"
 		},
 		{
 			"Name": "BranchObject",
 			"FamilyName": "IR",
-			"ResultCount": 2,
-			"OperandCount": 0,
+			"ResultCount": 0,
+			"OperandCount": 2,
 			"FlowControl": "ConditionalBranch",
 			"Branch": "true"
 		},
 		{
 			"Name": "BranchManagedPointer",
 			"FamilyName": "IR",
-			"ResultCount": 2,
-			"OperandCount": 0,
+			"ResultCount": 0,
+			"OperandCount": 2,
 			"FlowControl": "ConditionalBranch",
 			"Branch": "true"
 		},
@@ -833,7 +833,7 @@
 		{
 			"Name": "MemorySet",
 			"FamilyName": "IR",
-			"ResultCount": 1,
+			"ResultCount": 0,
 			"OperandCount": 3
 		},
 		{
@@ -1065,7 +1065,7 @@
 			"Name": "NewArray",
 			"FamilyName": "IR",
 			"ResultCount": 1,
-			"OperandCount": 2,
+			"OperandCount": 3,
 			"MemoryWrite": "true"
 		},
 		{
@@ -1462,7 +1462,7 @@
 			"Name": "Switch",
 			"FamilyName": "IR",
 			"ResultCount": 0,
-			"OperandCount": 0,
+			"OperandCount": 1,
 			"FlowControl": "Switch"
 		},
 		{
@@ -1540,7 +1540,7 @@
 			"Name": "Box",
 			"FamilyName": "IR",
 			"ResultCount": 1,
-			"OperandCount": 2,
+			"OperandCount": 3,
 			"MemoryRead": "true",
 			"MemoryWrite": "true"
 		},
@@ -1580,7 +1580,7 @@
 			"Name": "Unbox",
 			"FamilyName": "IR",
 			"ResultCount": 1,
-			"OperandCount": 2,
+			"OperandCount": 1,
 			"MemoryRead": "true",
 			"MemoryWrite": "true"
 		},
@@ -1684,8 +1684,8 @@
 		{
 			"Name": "CheckArrayBounds",
 			"FamilyName": "IR",
-			"ResultCount": 2,
-			"OperandCount": 0
+			"ResultCount": 0,
+			"OperandCount": 2
 		},
 		{
 			"Name": "CheckThrowOverflow",
