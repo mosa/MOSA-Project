@@ -47,4 +47,62 @@ public class WindowsScreenConsoleTests
 			Platform.ConsoleOutput = null;
 		}
 	}
+
+	[Fact]
+	public void BootCaptureReplaysBytesAndStopsAtHandoff()
+	{
+		var platform = new List<byte>();
+		var captured = new RecordingOutput();
+		var live = new RecordingOutput();
+		Platform.ConsoleOutput = platform.Add;
+		try
+		{
+			ScreenConsole.SetOutput(null);
+			ScreenConsole.StartBootCapture(32);
+			ScreenConsole.Write("boot ");
+			ScreenConsole.Write('1');
+			ScreenConsole.SetOutput(live);
+			ScreenConsole.Write(" ok");
+			ScreenConsole.ReplayBootCapture(captured);
+			ScreenConsole.Write(" later");
+			Assert.Equal("boot 1 ok", captured.Text.ToString());
+			Assert.Equal(" ok later", live.Text.ToString());
+			Assert.Equal("boot 1", System.Text.Encoding.ASCII.GetString(platform.ToArray()));
+			ScreenConsole.ReplayBootCapture(captured);
+			Assert.Equal("boot 1 ok", captured.Text.ToString());
+		}
+		finally
+		{
+			ScreenConsole.ReplayBootCapture(new RecordingOutput());
+			ScreenConsole.SetOutput(null);
+			Platform.ConsoleOutput = null;
+		}
+	}
+
+	[Fact]
+	public void BootCaptureReportsTruncation()
+	{
+		var captured = new RecordingOutput();
+		try
+		{
+			ScreenConsole.SetOutput(null);
+			ScreenConsole.StartBootCapture(3);
+			ScreenConsole.Write("abcdef");
+			ScreenConsole.ReplayBootCapture(captured);
+			Assert.Equal("abc\n[Boot console capture truncated.]\n", captured.Text.ToString());
+		}
+		finally
+		{
+			ScreenConsole.ReplayBootCapture(new RecordingOutput());
+			ScreenConsole.SetOutput(null);
+		}
+	}
+
+	private sealed class RecordingOutput : IScreenConsoleOutput
+	{
+		public System.Text.StringBuilder Text { get; } = new();
+
+		public void Write(byte value) => Text.Append((char)value);
+		public void Write(string text) => Text.Append(text);
+	}
 }

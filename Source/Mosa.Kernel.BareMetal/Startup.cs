@@ -28,6 +28,9 @@ public static class Startup
 		Debug.Setup();
 		BootStatus.Initalize();
 
+		if (BootOptions.IsValue("novaui", "windows"))
+			ScreenConsole.StartBootCapture(32768);
+
 		Debug.WriteLine("Startup.Initialize()");
 		Debug.WriteLine(" > Initial Stack @ ", new Hex(stackFrame));
 

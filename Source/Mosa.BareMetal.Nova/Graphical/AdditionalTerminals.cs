@@ -1,0 +1,280 @@
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
+
+using System;
+using Mosa.DeviceSystem.Keyboard;
+using Mosa.Kernel.BareMetal;
+using Mosa.Windows;
+
+namespace Mosa.BareMetal.Nova.Graphical;
+
+/// <summary>Desktop-owned independent shell windows and the retained boot console.</summary>
+internal sealed class AdditionalTerminals
+{
+	private const WindowControls Controls = WindowControls.Close | WindowControls.Minimize;
+	private readonly WindowManager manager;
+	private readonly Compositor compositor;
+	private readonly Taskbar taskbar;
+	private readonly GlyphCache glyphs;
+	private readonly Terminal[] terminals;
+	private readonly int columns;
+	private readonly int rows;
+	private readonly int displayWidth;
+	private readonly Terminal boot;
+	private Terminal active;
+	private Terminal dragging;
+	private int dragX;
+	private int dragY;
+
+	private sealed class Terminal
+	{
+		public ManagedWindow Window;
+		public ConsoleSession Session;
+		public ConsoleSnapshot Snapshot;
+		public ConsoleRenderer Renderer;
+		public readonly char[] Input = new char[128];
+		public int Length;
+		public bool IsBoot;
+	}
+
+	public AdditionalTerminals(WindowManager manager, Compositor compositor, Taskbar taskbar, GlyphCache glyphs,
+		int displayWidth, int columns, int rows)
+	{
+		this.manager = manager;
+		this.compositor = compositor;
+		this.taskbar = taskbar;
+		this.glyphs = glyphs;
+		this.columns = columns;
+		this.rows = rows;
+		this.displayWidth = displayWidth;
+		// Reserve space for the main terminal and About taskbar entries.
+		terminals = new Terminal[Math.Max(1, Math.Min(8, (displayWidth - 64 - 88 - 80) / 88))];
+		boot = CreateTerminal(true, 36, 40);
+		ScreenConsole.ReplayBootCapture(new WindowsConsoleOutput(boot.Session));
+		manager.SetVisible(boot.Window, false);
+	}
+
+	public bool HasFocus => active != null;
+
+	public bool OpenBoot()
+	{
+		if (boot.Window.Client.IsMinimized)
+			manager.Restore(boot.Window);
+		if (!boot.Window.Client.Visible)
+		{
+			if (!HasRoom())
+				return false;
+			manager.SetVisible(boot.Window, true);
+			taskbar.Add(boot.Window, "Boot", 88);
+		}
+		Focus(boot);
+		return true;
+	}
+
+	public bool OpenTerminal()
+	{
+		if (!HasRoom())
+			return false;
+		for (var i = 0; i < terminals.Length; i++)
+		{
+			if (terminals[i] != null)
+				continue;
+			var offset = 36 + i * 24;
+			var terminal = CreateTerminal(false, Math.Min(offset, displayWidth - columns * 8), offset);
+			terminals[i] = terminal;
+			taskbar.Add(terminal.Window, "Terminal", 88);
+			Write(terminal, "MOSA Nova terminal\nType help for commands.\n> ");
+			Focus(terminal);
+			return true;
+		}
+		return false;
+	}
+
+	private bool HasRoom()
+	{
+		var used = boot.Window.Client.Visible || boot.Window.Client.IsMinimized ? 1 : 0;
+		foreach (var terminal in terminals)
+			if (terminal != null)
+				used++;
+		return used < terminals.Length;
+	}
+
+	private Terminal CreateTerminal(bool isBoot, int x, int y)
+	{
+		var terminal = new Terminal
+		{
+			Window = manager.Create(isBoot ? "Boot Console" : "Terminal", x, y, columns * 8, rows * 16, 20, true),
+			Session = new ConsoleSession(columns, rows, 1024, 0xFFFFFFFF, 0xFF101820),
+			Snapshot = new ConsoleSnapshot(columns, rows),
+			Renderer = new ConsoleRenderer(columns, rows, glyphs),
+			IsBoot = isBoot
+		};
+		DrawTitle(terminal);
+		return terminal;
+	}
+
+	public void Defocus()
+	{
+		active = null;
+		RedrawTitles();
+	}
+
+	private void Focus(Terminal terminal)
+	{
+		active = terminal;
+		manager.Focus(terminal.Window);
+		RedrawTitles();
+		taskbar.Redraw();
+	}
+
+	private void RedrawTitles()
+	{
+		DrawTitle(boot);
+		foreach (var terminal in terminals)
+			if (terminal != null)
+				DrawTitle(terminal);
+	}
+
+	private void DrawTitle(Terminal terminal)
+	{
+		WindowTitleBar.Draw(terminal.Window, glyphs, terminal.IsBoot ? "Boot Console" : "Nova Terminal", Controls);
+		var title = terminal.Window.TitleBar;
+		compositor.InvalidateClient(title, new Rectangle(0, 0, title.Client.Width, title.Client.Height));
+	}
+
+	public bool MouseDown(int x, int y, ManagedWindow taskbarTarget)
+	{
+		Terminal target = null;
+		if (taskbarTarget != null)
+			target = Find(taskbarTarget);
+		else if (manager.TryHitTest(x, y, out var hit, out _, out _, out _))
+			target = Find(hit);
+		if (target == null)
+			return false;
+		if (target.Window.Client.IsMinimized)
+			manager.Restore(target.Window);
+		Focus(target);
+		var title = target.Window.TitleBar;
+		if (compositor.HitTest(x, y) != title)
+			return true;
+		switch (WindowTitleBar.HitTest(target.Window, Controls, x - title.X, y - title.Y))
+		{
+			case WindowTitleHit.Close:
+				Close(target);
+				break;
+			case WindowTitleHit.Minimize:
+				manager.Minimize(target.Window);
+				active = null;
+				taskbar.Redraw();
+				break;
+			case WindowTitleHit.Title:
+				dragging = target;
+				dragX = x - title.X;
+				dragY = y - title.Y;
+				break;
+		}
+		return true;
+	}
+
+	public void MouseMove(int x, int y, bool down)
+	{
+		if (!down)
+			dragging = null;
+		else if (dragging != null)
+			manager.Move(dragging.Window, x - dragX, y - dragY);
+	}
+
+	private Terminal Find(ManagedWindow window)
+	{
+		if (boot.Window == window)
+			return boot;
+		foreach (var terminal in terminals)
+			if (terminal != null && terminal.Window == window)
+				return terminal;
+		return null;
+	}
+
+	private void Close(Terminal terminal)
+	{
+		active = null;
+		dragging = null;
+		taskbar.Remove(terminal.Window);
+		if (terminal.IsBoot)
+			manager.SetVisible(terminal.Window, false);
+		else
+		{
+			manager.Close(terminal.Window);
+			for (var i = 0; i < terminals.Length; i++)
+				if (terminals[i] == terminal)
+					terminals[i] = null;
+		}
+		taskbar.Redraw();
+	}
+
+	public void KeyPressed(Key key)
+	{
+		if (active == null)
+			return;
+		var terminal = active;
+		if (key.KeyType == KeyType.PageUp)
+			terminal.Session.ScrollBy(rows - 1);
+		else if (key.KeyType == KeyType.PageDown)
+			terminal.Session.ScrollBy(1 - rows);
+		var c = key.Character;
+		if (terminal.IsBoot)
+			return;
+		if (c >= ' ' || c == '\n' || c == '\b')
+			terminal.Session.SetScrollback(0);
+		if (c == '\n')
+		{
+			Write(terminal, "\n");
+			var command = new string(terminal.Input, 0, terminal.Length);
+			if (command == "clear")
+				terminal.Session.Clear();
+			else if (command == "help")
+				Write(terminal, "Commands: help, clear, echo TEXT\n");
+			else if (command.Length >= 5 && command.Substring(0, 5) == "echo ")
+				Write(terminal, command.Substring(5) + "\n");
+			else if (command.Length != 0)
+				Write(terminal, "Unknown command\n");
+			terminal.Length = 0;
+			Write(terminal, "> ");
+		}
+		else if (c == '\b' && terminal.Length > 0)
+		{
+			terminal.Length--;
+			Write(terminal, "\b \b");
+		}
+		else if (c >= ' ' && terminal.Length < terminal.Input.Length)
+		{
+			terminal.Input[terminal.Length++] = c;
+			if (!terminal.Session.Write(c))
+				Debug.WriteLine("Nova Windows: terminal input rejected.");
+		}
+	}
+
+	private static void Write(Terminal terminal, string text)
+	{
+		if (!terminal.Session.Write(text))
+			Debug.WriteLine("Nova Windows: terminal output rejected.");
+	}
+
+	public void Render(bool cursorVisible)
+	{
+		Render(boot, cursorVisible);
+		foreach (var terminal in terminals)
+			if (terminal != null)
+				Render(terminal, cursorVisible);
+	}
+
+	private void Render(Terminal terminal, bool cursorVisible)
+	{
+		var client = terminal.Window.Client;
+		if (!client.Visible || compositor.IsFullyOccluded(client))
+			return;
+		terminal.Session.Capture(terminal.Snapshot);
+		var changed = terminal.Renderer.Render(terminal.Snapshot, client.Client,
+			!terminal.IsBoot && active == terminal && cursorVisible);
+		if (!changed.IsEmpty)
+			compositor.InvalidateClient(client, changed);
+	}
+}

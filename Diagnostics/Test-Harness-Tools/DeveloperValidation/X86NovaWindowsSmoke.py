@@ -231,7 +231,7 @@ with tempfile.TemporaryDirectory(prefix="mosa-nova-windows-") as temporary:
                                 visible_before_minimize = pixels
                                 move(100, -100)
                                 move(100, -100)
-                                move(60, -6)
+                                move(40, -6)
                                 click(0.6)
                                 deadline_minimize = time.monotonic() + 15
                                 while pixel(capture(), 590, 350) == bytes((16, 24, 32)):
@@ -248,7 +248,7 @@ with tempfile.TemporaryDirectory(prefix="mosa-nova-windows-") as temporary:
                         if time.monotonic() >= deadline:
                             raise RuntimeError("Timed out waiting for concurrent console output: " + output[-5000:].decode(errors="replace"))
                         time.sleep(0.2)
-                    move(-470, 436)
+                    move(-450, 436)
                     click()
                     deadline_restore = time.monotonic() + 10
                     while True:
@@ -317,14 +317,14 @@ with tempfile.TemporaryDirectory(prefix="mosa-nova-windows-") as temporary:
                     if time.monotonic() >= deadline:
                         raise RuntimeError("Start menu did not reopen")
                     time.sleep(0.2)
-                move(0, -40)
+                move(0, -88)
                 click()
                 deadline = time.monotonic() + 10
                 while pixel(capture(), 65, 115) != bytes((24, 40, 60)):
                     if time.monotonic() >= deadline:
                         raise RuntimeError("About window did not open")
                     time.sleep(0.2)
-                move(286, -332)
+                move(286, -284)
                 click()
                 deadline = time.monotonic() + 10
                 while pixel(capture(), 65, 115) == bytes((24, 40, 60)):
@@ -342,7 +342,7 @@ with tempfile.TemporaryDirectory(prefix="mosa-nova-windows-") as temporary:
                     if time.monotonic() >= deadline:
                         raise RuntimeError("Terminal did not resize")
                     time.sleep(0.2)
-                move(-15, -312)
+                move(-35, -312)
                 click()
                 deadline = time.monotonic() + 10
                 while pixel(capture(), 590, 350) != bytes((16, 24, 32)):
@@ -372,10 +372,86 @@ with tempfile.TemporaryDirectory(prefix="mosa-nova-windows-") as temporary:
                     if time.monotonic() >= deadline:
                         raise RuntimeError("Taskbar did not restore the terminal")
                     time.sleep(0.2)
+                # Open two separate terminals, type into each, then restore and close them.
+                move(-50, 0)
+                click()
+                move(0, -110)
+                click()
+                for key in ("e", "c", "h", "o", "spc", "o", "n", "e", "ret"):
+                    request({"execute": "send-key", "arguments": {"keys": [{"type": "qcode", "data": key}]}})
+                    time.sleep(0.15)
+                time.sleep(1)
+                first_terminal = capture()
+                if pixel(first_terminal, 155, 470) != bytes((48, 82, 138)):
+                    raise RuntimeError("First additional terminal did not open and focus")
+                first_content = b"".join(first_terminal[(y * 640 + 50) * 3:(y * 640 + 300) * 3] for y in range(90, 120))
+                move(0, 110)
+                click()
+                move(0, -110)
+                click()
+                for key in ("e", "c", "h", "o", "spc", "t", "w", "o", "ret"):
+                    request({"execute": "send-key", "arguments": {"keys": [{"type": "qcode", "data": key}]}})
+                    time.sleep(0.15)
+                if pixel(capture(), 243, 470) != bytes((48, 82, 138)):
+                    raise RuntimeError("Second additional terminal did not open and focus")
+                move(160, 110)
+                click()
+                time.sleep(1)
+                restored = capture()
+                restored_content = b"".join(restored[(y * 640 + 50) * 3:(y * 640 + 300) * 3] for y in range(90, 120))
+                if restored_content != first_content:
+                    raise RuntimeError("First terminal did not retain its independent session")
+                move(438, -424)
+                click()
+                if pixel(capture(), 243, 470) != bytes((32, 40, 64)):
+                    raise RuntimeError("Closing the first additional terminal did not remove its taskbar entry")
+                move(-438, 424)
+                click()
+                move(450, -400)
+                click()
+                if pixel(capture(), 155, 470) != bytes((32, 40, 64)):
+                    raise RuntimeError("Closing the second additional terminal did not remove its taskbar entry")
+                # The boot window replays actual initialization output and survives closing.
+                move(-610, 400)
+                click()
+                move(0, -58)
+                click()
+                time.sleep(1)
+                boot = capture()
+                if pixel(boot, 155, 470) != bytes((48, 82, 138)):
+                    raise RuntimeError("Boot console did not open and focus")
+                if not any(bytes((85, 255, 85)) in boot[(y * 640 + 36) * 3:(y * 640 + 628) * 3]
+                           for y in range(60, 420)):
+                    raise RuntimeError("Boot console did not display captured startup output")
+                move(598, -360)
+                click()
+                move(-598, 418)
+                click()
+                move(0, -58)
+                click()
+                time.sleep(1)
+                reopened_boot = capture()
+                if pixel(reopened_boot, 155, 470) != bytes((48, 82, 138)):
+                    raise RuntimeError("Boot console did not reopen")
+                if not any(bytes((85, 255, 85)) in reopened_boot[(y * 640 + 36) * 3:(y * 640 + 628) * 3]
+                           for y in range(60, 420)):
+                    raise RuntimeError("Boot console did not retain its history after closing")
+                move(598, -360)
+                click()
+                move(-96, -18)
+                click()
+                if pixel(capture(), 500, 300) == bytes((16, 24, 32)):
+                    raise RuntimeError("Main terminal did not close")
+                move(-502, 436)
+                click()
+                move(0, -40)
+                click()
+                if pixel(capture(), 500, 300) != bytes((16, 24, 32)):
+                    raise RuntimeError("Main terminal did not reopen")
                 output = serial.read_bytes()
                 if b"##KILL##" in output or b"*** HAL Abort ***" in output or process.poll() is not None:
                     raise RuntimeError("Nova failed during desktop interaction: " + output.decode(errors="replace"))
-                print("PASS: Nova Windows presents, navigates scrollback and manages terminal windows")
+                print("PASS: Nova Windows presents, navigates scrollback and manages independent terminals and boot history")
         finally:
             if process.poll() is None:
                 process.terminate()

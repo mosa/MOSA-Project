@@ -97,9 +97,12 @@ internal static class WindowsDesktop
 		var taskbar = new Taskbar(compositor, glyphs, 0, display.Height - 24, display.Width, 24);
 		taskbar.Add(terminalWindow, "Terminal", 88);
 		taskbar.Add(aboutWindow, "About", 80, false);
-		var menu = new StartMenu(compositor, glyphs, "Nova", 0, display.Height - 100, 120, 76);
-		menu.Add("Terminal");
+		var terminals = new AdditionalTerminals(manager, compositor, taskbar, glyphs, display.Width, columns, rows);
+		var menu = new StartMenu(compositor, glyphs, "Nova", 0, display.Height - 148, 144, 124);
+		menu.Add("New terminal");
 		menu.Add("About");
+		menu.Add("Boot console");
+		menu.Add("Main terminal");
 		menu.Redraw();
 		var cursor = new Window("Cursor", 0, 0, 8, 16, WindowLayer.Cursor);
 		for (var y = 0; y < 12; y++)
@@ -162,6 +165,8 @@ internal static class WindowsDesktop
 				if (key.Character == (char)27)
 					menu.SetVisible(false);
 			}
+			else if (key != null && terminals.HasFocus)
+				terminals.KeyPressed(key);
 			else if (key != null && active == client)
 			{
 				if (key.KeyType == KeyType.PageUp)
@@ -260,21 +265,48 @@ internal static class WindowsDesktop
 						menu.SetVisible(false);
 						if (selected == 1)
 						{
+							terminals.Defocus();
 							manager.SetVisible(aboutWindow, true);
 							taskbar.SetEntryVisible(aboutWindow, true);
 							active = about;
 						}
-						else if (selected == 0)
+						else if (selected == 0 || selected == 2)
 						{
+							var opened = selected == 0 ? terminals.OpenTerminal() : terminals.OpenBoot();
+							if (opened)
+								active = null;
+							else
+							{
+								terminals.Defocus();
+								manager.SetVisible(terminalWindow, true);
+								taskbar.SetEntryVisible(terminalWindow, true);
+								RestoreTerminal(manager, terminalWindow);
+								active = client;
+								Write(session, "\nCannot open another window: taskbar is full.\n> ");
+							}
+						}
+						else if (selected == 3)
+						{
+							terminals.Defocus();
+							manager.SetVisible(terminalWindow, true);
+							taskbar.SetEntryVisible(terminalWindow, true);
 							RestoreTerminal(manager, terminalWindow);
 							active = client;
 						}
 						Focus(manager, compositor, glyphs, terminalWindow, aboutWindow, taskbar, active);
 					}
+					else if (terminals.MouseDown(x, y, taskbarTarget))
+					{
+						if (menu.Visible)
+							menu.SetVisible(false);
+						active = null;
+						Focus(manager, compositor, glyphs, terminalWindow, aboutWindow, taskbar, null);
+					}
 					else
 					{
 						if (menu.Visible)
 							menu.SetVisible(false);
+						terminals.Defocus();
 						if (taskbarTarget == terminalWindow)
 						{
 							RestoreTerminal(manager, terminalWindow);
@@ -291,15 +323,16 @@ internal static class WindowsDesktop
 						if (hit != null)
 						{
 							var titleHit = hit == title
-								? WindowTitleBar.HitTest(terminalWindow, WindowControls.Minimize | WindowControls.Maximize, x - title.X, y - title.Y)
+								? WindowTitleBar.HitTest(terminalWindow, WindowControls.Close | WindowControls.Minimize | WindowControls.Maximize, x - title.X, y - title.Y)
 								: hit == aboutTitle
 									? WindowTitleBar.HitTest(aboutWindow, WindowControls.Close, x - aboutTitle.X, y - aboutTitle.Y)
 									: WindowTitleHit.None;
 							if (titleHit == WindowTitleHit.Close)
 							{
-								manager.SetVisible(aboutWindow, false);
-								taskbar.SetEntryVisible(aboutWindow, false);
-								active = client.Visible ? client : null;
+								var closing = hit == title ? terminalWindow : aboutWindow;
+								manager.SetVisible(closing, false);
+								taskbar.SetEntryVisible(closing, false);
+								active = closing == terminalWindow ? (about.Visible ? about : null) : (client.Visible ? client : null);
 							}
 							else if (titleHit == WindowTitleHit.Maximize)
 							{
@@ -345,6 +378,7 @@ internal static class WindowsDesktop
 						}
 					}
 				}
+				terminals.MouseMove(x, y, down);
 				if (!down)
 				{
 					dragTitle = null;
@@ -387,10 +421,11 @@ internal static class WindowsDesktop
 				if (client.Visible && !compositor.IsFullyOccluded(client))
 				{
 					session.Capture(snapshot);
-					var changed = renderer.Render(snapshot, client.Client, cursorVisible);
+					var changed = renderer.Render(snapshot, client.Client, active == client && cursorVisible);
 					if (!changed.IsEmpty)
 						compositor.InvalidateClient(client, changed);
 				}
+				terminals.Render(cursorVisible);
 				compositor.Render();
 				firstFrame = false;
 				lastFrame = now;
@@ -609,7 +644,7 @@ internal static class WindowsDesktop
 		var terminalActive = active == client;
 		if (active != null)
 			manager.Focus(terminalActive ? terminalWindow : aboutWindow);
-		WindowTitleBar.Draw(terminalWindow, glyphs, "Nova Terminal", WindowControls.Minimize | WindowControls.Maximize);
+		WindowTitleBar.Draw(terminalWindow, glyphs, "Nova Terminal", WindowControls.Close | WindowControls.Minimize | WindowControls.Maximize);
 		WindowTitleBar.Draw(aboutWindow, glyphs, "About Nova", WindowControls.Close);
 		taskbar.Redraw();
 		compositor.InvalidateClient(title, new Rectangle(0, 0, title.Client.Width, title.Client.Height));

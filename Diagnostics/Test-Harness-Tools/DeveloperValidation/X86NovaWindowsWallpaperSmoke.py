@@ -1,0 +1,98 @@
+# Copyright (c) MOSA Project. Licensed under the New BSD License.
+
+"""Verify Nova's 1280x720 graphical-launcher wallpaper in QEMU.
+
+Usage: python X86NovaWindowsWallpaperSmoke.py QEMU IMAGE NOVA.BMP
+Build IMAGE with -video -video-width 1280 -video-height 720 -include NovaAssets
+-bootoptions serialdebug,novaui=windows,wallpaper=nova.
+"""
+
+import json
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+
+
+if len(sys.argv) != 4:
+    raise SystemExit(__doc__)
+qemu, image, bitmap = (Path(arg).resolve(strict=True) for arg in sys.argv[1:])
+bmp = bitmap.read_bytes()
+if len(bmp) < 54 or bmp[:2] != b"BM":
+    raise RuntimeError("Invalid Nova bitmap")
+offset = int.from_bytes(bmp[10:14], "little")
+if len(bmp) < offset + 1280 * 720 * 3:
+    raise RuntimeError("Truncated Nova bitmap")
+
+with tempfile.TemporaryDirectory(prefix="mosa-nova-wallpaper-") as temporary:
+    directory = Path(temporary)
+    screen = directory / "screen.ppm"
+    serial = directory / "serial.log"
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        port = listener.getsockname()[1]
+    command = [str(qemu), "-L", str(qemu.parent), "-cpu", "qemu32,+sse4.1,abm,bmi1,bmi2,popcnt",
+               "-m", "256", "-vga", "std", "-drive", "file=" + str(image) + ",format=raw",
+               "-snapshot", "-display", "none", "-serial", "file:" + str(serial),
+               "-qmp", f"tcp:127.0.0.1:{port},server=on,wait=off", "-no-reboot", "-no-shutdown"]
+    with subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE) as process:
+        try:
+            deadline = time.monotonic() + 120
+            while time.monotonic() < deadline:
+                output = serial.read_bytes() if serial.exists() else b""
+                if b"##KILL##" in output or b"*** HAL Abort ***" in output:
+                    raise RuntimeError("Nova failed: " + output.decode(errors="replace"))
+                if b"Nova Windows desktop started." in output:
+                    break
+                if process.poll() is not None:
+                    raise RuntimeError("QEMU exited early: " + process.stderr.read().decode(errors="replace"))
+                time.sleep(0.1)
+            else:
+                raise RuntimeError("Timed out waiting for Nova: " + output.decode(errors="replace"))
+            with socket.create_connection(("127.0.0.1", port), timeout=10) as connection:
+                connection.settimeout(10)
+                stream = connection.makefile("rwb", buffering=0)
+                json.loads(stream.readline())
+
+                def request(message):
+                    stream.write((json.dumps(message) + "\n").encode())
+                    while True:
+                        reply = json.loads(stream.readline())
+                        if "error" in reply:
+                            raise RuntimeError(str(reply["error"]))
+                        if "return" in reply:
+                            return
+
+                request({"execute": "qmp_capabilities"})
+                deadline = time.monotonic() + 30
+                while True:
+                    request({"execute": "screendump", "arguments": {"filename": str(screen)}})
+                    parts = screen.read_bytes().split(b"\n", 3)
+                    if len(parts) != 4 or parts[:3] != [b"P6", b"1280 720", b"255"]:
+                        raise RuntimeError("Unexpected framebuffer capture")
+                    pixels = parts[3]
+                    points = ((900, 20), (1000, 100), (1200, 350), (1000, 650))
+                    matches = True
+                    for x, y in points:
+                        source = offset + ((719 - y) * 1280 + x) * 3
+                        expected = bytes((bmp[source + 2], bmp[source + 1], bmp[source]))
+                        actual = pixels[(y * 1280 + x) * 3:(y * 1280 + x) * 3 + 3]
+                        if actual != expected:
+                            matches = False
+                            break
+                    if matches:
+                        break
+                    if time.monotonic() >= deadline:
+                        raise RuntimeError(f"Wallpaper pixel mismatch at ({x}, {y}): {actual!r} != {expected!r}")
+                    time.sleep(0.2)
+                print("PASS: Nova 1280x720 desktop presents the packaged wallpaper")
+        finally:
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
