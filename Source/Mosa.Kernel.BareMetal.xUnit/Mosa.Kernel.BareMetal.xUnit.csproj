@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
 		<OutputType>Exe</OutputType>
@@ -26,6 +26,22 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<Compile Include="..\Mosa.Windows\*.cs" Link="Windows\%(Filename)%(Extension)" />
+		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\NovaBitmap.cs" Link="Windows\NovaBitmap.cs" />
+		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\GraphicsDeviceDisplay.cs" Link="Windows\GraphicsDeviceDisplay.cs" />
+		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\WindowsConsoleOutput.cs" Link="Windows\WindowsConsoleOutput.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\IScreenConsoleOutput.cs" Link="Windows\IScreenConsoleOutput.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\IScreenConsoleInput.cs" Link="Windows\IScreenConsoleInput.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\ScreenConsole.cs" Link="Windows\ScreenConsole.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\ScreenColor.cs" Link="Windows\ScreenColor.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Graphics\IGraphicsDevice.cs" Link="Windows\IGraphicsDevice.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Keyboard\IKeyboard.cs" Link="Keyboard\IKeyboard.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Keyboard\IScanCodeMap.cs" Link="Keyboard\IScanCodeMap.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Keyboard\Key.cs" Link="Keyboard\Key.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Keyboard\KeyEvent.cs" Link="Keyboard\KeyEvent.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Keyboard\Keyboard.cs" Link="Keyboard\Keyboard.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Keyboard\KeyType.cs" Link="Keyboard\KeyType.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\ScanCodeMap\US.cs" Link="Keyboard\US.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\SchedulerDispatch.cs" Link="SchedulerDispatch.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\Thread.cs" Link="Thread.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\ThreadRetirement.cs" Link="ThreadRetirement.cs" />
@@ -54,6 +70,9 @@
 		<Compile Include="..\Mosa.DeviceDriver\ACPI\ACPISDTHeader.cs" Link="Benchmarks\ACPISDTHeader.cs" />
 		<Compile Include="..\Mosa.DeviceDriver\ISA\KeyboardScanCodeQueue.cs" Link="KeyboardScanCodeQueue.cs" />
 		<Compile Include="..\Mosa.DeviceDriver\ISA\StandardKeyboard.cs" Link="StandardKeyboard.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\ISA\StandardMouse.cs" Link="StandardMouse.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Mouse\IMouseDevice.cs" Link="Mouse\IMouseDevice.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Mouse\MouseState.cs" Link="Mouse\MouseState.cs" />
 		<Compile Include="..\Mosa.DeviceSystem\Services\InterruptDispatch.cs" Link="InterruptDispatch.cs" />
 	</ItemGroup>
 

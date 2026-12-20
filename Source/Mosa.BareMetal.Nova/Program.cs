@@ -25,6 +25,8 @@ public static class Program
 
 		if (Platform.GetPlatformArchitecture() == PlatformArchitecture.ARM32 || BootOptions.IsValue("novaui", "consolemode"))
 			ConsoleMode.Initialize();
+		else if (BootOptions.IsValue("novaui", "windows"))
+			WindowsDesktop.Start();
 		else
 			Desktop.Start();
 	}

@@ -1,4 +1,4 @@
-﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System;
 using Mosa.Runtime.Plug;
@@ -58,6 +58,10 @@ public static class ConsolePlug
 	[Plug("System.Console::ReadLine")]
 	public static string ReadLine()
 	{
+		var input = ScreenConsole.Input;
+		if (input != null)
+			return input.ReadLine();
+
 		var length = 0;
 		var buffer = new char[1024];
 

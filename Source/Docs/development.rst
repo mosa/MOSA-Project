@@ -33,6 +33,36 @@ For Nova's x86 background, build a disk image with ``-autolaunch-off -vmware-svg
 
 The test compares every framebuffer pixel with the packaged bitmap. To test missing-image handling, build without ``-include NovaAssets`` and append ``--expect-missing`` to the test command.
 
+For the experimental Nova compositor, build an x86 image with ``-autolaunch-off -video -video-width 640 -video-height 480 -bootoptions serialdebug,novaui=windows``, then run:
+
+.. code-block:: text
+
+   python Tests/Test-Harness-Tools/DeveloperValidation/X86NovaWindowsSmoke.py <qemu-system-i386> <image.img>
+
+The smoke test checks taskbar presentation, terminal output and scrollback, opening and closing an overlapping window, and resizing, minimizing, maximizing and restoring the terminal with the mouse; it does not validate all desktop features. To test VirtIO, build with ``-virtio-vga`` and ``-bootoptions serialdebug,novaui=windows,windowsdisplay=virtio``, then append ``--virtio`` to the smoke test. The adapter copies damaged software regions but requests a full-frame device transfer until the VirtIO driver's non-origin source offset is corrected. For wallpaper coverage, include ``NovaAssets``, add ``wallpaper=nova`` to the boot options, and append ``--wallpaper <bin/NovaAssets/NOVA.BMP>`` to the test command. A host-side synthetic console benchmark can be run with:
+
+.. code-block:: text
+
+   dotnet run -c Release --project Tests/WindowsConsoleBenchmark/WindowsConsoleBenchmark.csproj
+
+The experimental ``Mosa.Windows.WindowManager`` groups a client and title-bar surface for focus, hit testing, movement, resizing and lifecycle operations. Draw into those surfaces and invalidate their changed regions through the compositor; use the manager rather than manipulating the paired windows' geometry, visibility or stacking independently. ``WindowTitleBar`` can draw a cached-glyph title and hit-test close, minimize and maximize controls; callers apply the resulting action and invalidate changed decorations. The manager and compositor require serialized access.
+
+``Taskbar`` and ``StartMenu`` provide reusable overlay surfaces and local-coordinate hit testing. The shell registers window indicators, updates their visibility and redraws after focus or menu changes; it owns the actions and must remove indicators when closing their windows. The taskbar and menu do not perform application input dispatch.
+
+After the x86 Windows desktop starts, ``ScreenConsole`` and supported ``System.Console`` output are routed to its terminal. The ``console`` shell command exercises this path. Early boot and console mode retain the platform console. Output is byte-oriented as before; individual strings are batched, but callers must serialize multi-call escape sequences and avoid console writes from interrupt handlers. Sink installation and replacement require a synchronized handoff with console writers.
+
+The desktop event loop owns keyboard input. A scheduled worker can call ``System.Console.ReadLine`` to request a line from the focused terminal; the worker sleeps until Enter is pressed. The one-shot ``read`` shell command demonstrates this path, including backspace. Lines are limited to 1,024 characters, and a second concurrent reader is rejected. Calling it from the desktop event loop is also rejected because that would prevent keyboard dispatch. The input provider must be installed or replaced only with a synchronized handoff while no readers are active. The QEMU smoke test exercises the line reader and checks its returned value.
+
+The x86 desktop's ``bench`` command performs native 100-, 1,000-, 10,000- and 100,000-line bursts, followed by a 100-scroll comparison. With ``serialdebug`` enabled it reports the platform counter frequency, processing, rasterization and composition/presentation ticks, frames, glyphs, copied pixels, damage rectangles, framebuffer bytes and device-transfer bytes. The smoke test can run it with ``--benchmark`` and verifies one presentation per burst and identical final scroll pixels. Framebuffer bytes count dirty software pixels written; VirtIO's device-transfer bytes also include its full-frame transfer. The benchmark intentionally runs synchronously and makes the desktop unresponsive until it finishes. Timing is platform-counter dependent and includes virtualization overhead under QEMU; compare results only on equivalent setups.
+
+The opt-in x86 desktop starts the kernel scheduler and runs its event loop on a scheduled thread. Its one-shot ``flood`` command starts a second thread that writes 100,000 lines to the terminal, yielding periodically; ``--concurrency`` runs this demonstration in the smoke test and checks that terminal pixels change before the writer finishes. This is a cooperative stress test, not a throughput or multicore guarantee. Ordinary scheduler thread slots are not recycled, so the command can be run only once per boot.
+
+One x86 QEMU sample at ``-o9`` with a 640x480 Multiboot framebuffer and a 3,579,545 Hz counter processed 100,000 lines in 32,088,875 ticks. Its final rasterization took 112,559 ticks, composition and presentation took 318,831 ticks, and one frame rasterized 1,702 glyphs and wrote 871,424 framebuffer bytes. The 100-scroll comparison took 4,826,817 ticks incrementally versus 10,278,594 ticks with full redraws, with identical final pixels. These are single emulated measurements, not hardware guarantees.
+
+It reports one sample per burst size and compares 100 incremental scrolls with full redraws, checking that the final pixels agree. It does not measure native MOSA execution or framebuffer presentation; repeat and warm up measurements before drawing performance conclusions.
+
+A display backend implements ``Mosa.Windows.IDisplay``. The compositor calls ``Present`` once per damaged frame with its completed opaque ARGB backbuffer and a batch of clipped rectangles. The surface and rectangle array are borrowed: the backend must complete all reads before returning and must not modify or retain either object. The backend handles its own pixel-format conversion, hardware transfers and synchronization; scanout can still tear. This contract permits a VirtIO backend to batch transfers without exposing device details to the compositor.
+
 To verify that startup does not depend on the input DLL filename, build the solution and run
 ``python Tests/Test-Harness-Tools/DeveloperValidation/RenamedEntryBoot.py``. It compiles renamed CoolWorld
 and Nova assemblies, checks their entry symbols, and boots x86, x64 UEFI, and ARM32 images in QEMU.

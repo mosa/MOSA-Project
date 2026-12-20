@@ -11,6 +11,15 @@ public static class Boot
 		Debug.WriteLine("Boot::Main()");
 		Debug.WriteLine("MOSA x86 Kernel");
 
+		if (BootOptions.IsValue("novaui", "windows"))
+		{
+			Scheduler.CreateThread(Program.EntryPoint);
+			Scheduler.Start();
+			Debug.WriteLine("Nova Windows scheduler stopped unexpectedly.");
+			Debug.Fatal();
+			return;
+		}
+
 		Program.EntryPoint();
 	}
 
