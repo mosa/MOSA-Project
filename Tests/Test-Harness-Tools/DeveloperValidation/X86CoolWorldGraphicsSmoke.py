@@ -2,8 +2,8 @@
 
 """Verify a built x86 graphical CoolWorld disk image renders its desktop in QEMU.
 
-Usage: python X86CoolWorldGraphicsSmoke.py QEMU IMAGE
-Build IMAGE with the graphical demo's -vmware-svga -include Include options.
+Usage: python X86CoolWorldGraphicsSmoke.py QEMU IMAGE [--virtio]
+Build IMAGE with -img -include Include and the selected graphics option.
 """
 
 import json
@@ -15,10 +15,12 @@ import tempfile
 import time
 
 
-if len(sys.argv) != 3:
+if len(sys.argv) not in (3, 4) or (len(sys.argv) == 4 and sys.argv[3] != "--virtio"):
     raise SystemExit(__doc__)
 
-qemu, image = (pathlib.Path(arg).resolve(strict=True) for arg in sys.argv[1:])
+use_virtio = len(sys.argv) == 4
+qemu, image = (pathlib.Path(arg).resolve(strict=True) for arg in sys.argv[1:3])
+graphics_args = ["-device", "virtio-vga"] if use_virtio else ["-vga", "vmware"]
 with tempfile.TemporaryDirectory(prefix="mosa-coolworld-graphics-") as temporary:
     directory = pathlib.Path(temporary)
     screen = directory / "screen.ppm"
@@ -28,7 +30,7 @@ with tempfile.TemporaryDirectory(prefix="mosa-coolworld-graphics-") as temporary
         port = listener.getsockname()[1]
 
     args = [str(qemu), "-L", str(qemu.parent), "-cpu", "qemu32,+sse4.1,abm,bmi1,bmi2,popcnt",
-            "-smp", "2", "-m", "128", "-vga", "vmware", "-drive", "file=" + str(image) + ",format=raw",
+            "-smp", "2", "-m", "128"] + graphics_args + ["-drive", "file=" + str(image) + ",format=raw",
             "-snapshot", "-display", "none", "-serial", "file:" + str(serial),
             "-qmp", f"tcp:127.0.0.1:{port},server=on,wait=off", "-no-reboot", "-no-shutdown"]
     process = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
@@ -79,7 +81,8 @@ with tempfile.TemporaryDirectory(prefix="mosa-coolworld-graphics-") as temporary
                     if (len(pixels) == 1280 * 720 * 3 and pixels.count(b"\x4b\x00\x82") > 500000
                             and pixels.count(b"\xff\xff\xff") > 10000
                             and pixels.count(b"\x00\x00\xff") > 1000):
-                        print("x86 CoolWorld graphical desktop rendered successfully")
+                        graphics = "VirtIO VGA" if use_virtio else "VMware SVGA"
+                        print(f"x86 CoolWorld graphical desktop rendered successfully ({graphics})")
                         break
                 time.sleep(1)
             else:

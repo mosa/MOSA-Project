@@ -1,5 +1,6 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System;
 using Mosa.DeviceSystem.Framework;
 using Mosa.DeviceSystem.HardwareAbstraction;
 using Mosa.DeviceSystem.Network;
@@ -32,9 +33,17 @@ public class VirtIONet : BaseDeviceDriver, INetworkDevice
 		virtIODevice = new VirtIODevice(Device);
 		virtIODevice.StartInitialize();
 
-		var deviceFeatures = 1ul << VirtIOFeatures.Version1;
-		var macFeature = 1ul << 5;
-		virtIODevice.SelectFeatures(deviceFeatures | macFeature);
+		const uint macFeature = 1u << 5;
+		const uint version1Feature = 1u;
+		var supportedFeaturesLow = virtIODevice.ReadDeviceFeatures(0);
+		var supportedFeaturesHigh = virtIODevice.ReadDeviceFeatures(1);
+		if ((supportedFeaturesLow & macFeature) == 0)
+			throw new InvalidOperationException("VirtIO network device does not support the required MAC feature");
+		if ((supportedFeaturesHigh & version1Feature) == 0)
+			throw new InvalidOperationException("VirtIO network device does not support the required VERSION_1 feature");
+
+		virtIODevice.SelectFeatures(0, macFeature);
+		virtIODevice.SelectFeatures(1, version1Feature);
 		virtIODevice.EndInitialize();
 
 		if (!virtIODevice.Initialized)
@@ -50,8 +59,8 @@ public class VirtIONet : BaseDeviceDriver, INetworkDevice
 		virtIODevice.Start();
 		InitializeReceiveQueue();
 
-		transmitHeader = HAL.AllocateMemory(10, 8).Address;
-		transmitBuffer = HAL.AllocateMemory(PacketSize, 16).Address;
+		transmitHeader = HAL.AllocateDmaMemory(10, 8).Address;
+		transmitBuffer = HAL.AllocateDmaMemory(PacketSize, 16).Address;
 		Internal.MemorySet(transmitHeader, 0, 10);
 		Internal.MemorySet(transmitBuffer, 0, PacketSize);
 		transmitDescriptor = 0;
@@ -68,7 +77,7 @@ public class VirtIONet : BaseDeviceDriver, INetworkDevice
 
 	public bool SendPacket(byte[] packet, uint offset, uint length)
 	{
-		if (packet == null || length == 0 || length > PacketSize || offset + length > packet.Length)
+		if (packet == null || length == 0 || length > PacketSize || offset > packet.Length || length > packet.Length - offset)
 			return false;
 
 		var queue = virtIODevice.VirtQueues[TransmitQueue];
@@ -111,12 +120,21 @@ public class VirtIONet : BaseDeviceDriver, INetworkDevice
 
 		if (descriptor >= receiveBuffers.Length)
 			return 0;
-		if (length > packet.Length)
-			length = (uint)packet.Length;
 
 		var buffer = receiveBuffers[descriptor];
+		if (length < 10 || length > PacketSize)
+		{
+			queue.DescriptorWrite32(descriptor, VirtIOQueueDescriptor.Len, PacketSize);
+			queue.SetHead(descriptor);
+			virtIODevice.NotifyQueue(ReceiveQueue);
+			return 0;
+		}
+
+		length -= 10;
+		if (length > packet.Length)
+			length = (uint)packet.Length;
 		for (var i = 0u; i < length; i++)
-			packet[i] = buffer.Load8(i);
+			packet[i] = buffer.Load8(i + 10);
 
 		queue.DescriptorWrite64(descriptor, VirtIOQueueDescriptor.Phys, buffer.ToUInt64());
 		queue.DescriptorWrite32(descriptor, VirtIOQueueDescriptor.Len, PacketSize);
@@ -134,7 +152,7 @@ public class VirtIONet : BaseDeviceDriver, INetworkDevice
 
 		for (ushort i = 0; i < count; i++)
 		{
-			receiveBuffers[i] = HAL.AllocateMemory(PacketSize, 16).Address;
+			receiveBuffers[i] = HAL.AllocateDmaMemory(PacketSize, 16).Address;
 			Internal.MemorySet(receiveBuffers[i], 0, PacketSize);
 
 			queue.DescriptorWrite64(i, VirtIOQueueDescriptor.Phys, receiveBuffers[i].ToUInt64());

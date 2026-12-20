@@ -32,6 +32,8 @@ public abstract class BaseHardwareAbstraction
 
 	public abstract ConstrainedPointer AllocateVirtualMemory(uint size, uint alignment);
 
+	public abstract ConstrainedPointer AllocateDmaMemory(uint size, uint alignment);
+
 	public abstract void DebugWrite(string message);
 
 	public abstract void DebugWriteLine(string message);

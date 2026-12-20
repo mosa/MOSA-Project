@@ -40,6 +40,8 @@ public static class HAL
 
 	public static ConstrainedPointer AllocateMemory(uint size, uint alignment) => hardwareAbstraction.AllocateVirtualMemory(size, alignment);
 
+	public static ConstrainedPointer AllocateDmaMemory(uint size, uint alignment) => hardwareAbstraction.AllocateDmaMemory(size, alignment);
+
 	public static void DebugWrite(string message) => hardwareAbstraction.DebugWrite(message);
 
 	public static void DebugWriteLine(string message) => hardwareAbstraction.DebugWriteLine(message);

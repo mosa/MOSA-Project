@@ -169,8 +169,8 @@ public class IntelEthernetController82540EM : BaseDeviceDriver, INetworkDevice
 
 	private void InitializeDescriptors()
 	{
-		receiveDescriptors = HAL.AllocateMemory(RingSize * 16, 16).Address;
-		transmitDescriptors = HAL.AllocateMemory(RingSize * 16, 16).Address;
+		receiveDescriptors = HAL.AllocateDmaMemory(RingSize * 16, 16).Address;
+		transmitDescriptors = HAL.AllocateDmaMemory(RingSize * 16, 16).Address;
 		receiveBuffers = new Pointer[RingSize];
 		transmitBuffers = new Pointer[RingSize];
 
@@ -179,8 +179,8 @@ public class IntelEthernetController82540EM : BaseDeviceDriver, INetworkDevice
 
 		for (uint i = 0; i < RingSize; i++)
 		{
-			receiveBuffers[i] = HAL.AllocateMemory(BufferSize, 16).Address;
-			transmitBuffers[i] = HAL.AllocateMemory(BufferSize, 16).Address;
+			receiveBuffers[i] = HAL.AllocateDmaMemory(BufferSize, 16).Address;
+			transmitBuffers[i] = HAL.AllocateDmaMemory(BufferSize, 16).Address;
 			Internal.MemorySet(receiveBuffers[i], 0, BufferSize);
 			Internal.MemorySet(transmitBuffers[i], 0, BufferSize);
 

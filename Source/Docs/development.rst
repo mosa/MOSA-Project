@@ -17,13 +17,13 @@ Build the ARM32 image with ``-arm32 -bin -autolaunch-off -bootoptions serialdebu
 
 The ARM32 test also checks memory initialization and that the clear-screen sequence moves the cursor home. Console cursor APIs use zero-based coordinates, while ANSI positions are one-based; omitted or zero ANSI position parameters select the first row or column.
 
-To check the x86 graphical desktop, build a CoolWorld x86 disk image with ``-autolaunch-off -vmware-svga -include Include`` from the output directory, then run:
+To check the x86 graphical desktop, build a CoolWorld x86 disk image with ``-autolaunch-off -img -vmware-svga -include Include`` from the output directory, then run:
 
 .. code-block:: text
 
    python Tests/Test-Harness-Tools/DeveloperValidation/X86CoolWorldGraphicsSmoke.py <qemu-system-i386> <image.img>
 
-The test boots QEMU with VMware SVGA and checks the rendered 1280x720 framebuffer. It does not test desktop input.
+The test boots QEMU with VMware SVGA and checks the rendered 1280x720 framebuffer. To exercise the VirtIO GPU driver instead, build with ``-autolaunch-off -img -virtio-vga -include Include`` and append ``--virtio`` to the smoke-test command. The test does not cover desktop input.
 
 For Nova's x86 background, build a disk image with ``-autolaunch-off -vmware-svga -include NovaAssets -bootoptions serialdebug`` from the output directory, then run:
 

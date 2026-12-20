@@ -264,12 +264,12 @@ public class VMwareVMXNET3 : BaseDeviceDriver, INetworkDevice
 
 	private void AllocateQueues()
 	{
-		shared = HAL.AllocateMemory(SharedSize, 8).Address;
-		queueDescriptors = HAL.AllocateMemory(QueueDescriptorSize * 2, 128).Address;
-		txDescriptors = HAL.AllocateMemory(QueueSize * DescriptorSize, 512).Address;
-		txCompletions = HAL.AllocateMemory(QueueSize * DescriptorSize, 512).Address;
-		rxDescriptors = HAL.AllocateMemory(QueueSize * DescriptorSize, 512).Address;
-		rxCompletions = HAL.AllocateMemory(QueueSize * DescriptorSize, 512).Address;
+		shared = HAL.AllocateDmaMemory(SharedSize, 8).Address;
+		queueDescriptors = HAL.AllocateDmaMemory(QueueDescriptorSize * 2, 128).Address;
+		txDescriptors = HAL.AllocateDmaMemory(QueueSize * DescriptorSize, 512).Address;
+		txCompletions = HAL.AllocateDmaMemory(QueueSize * DescriptorSize, 512).Address;
+		rxDescriptors = HAL.AllocateDmaMemory(QueueSize * DescriptorSize, 512).Address;
+		rxCompletions = HAL.AllocateDmaMemory(QueueSize * DescriptorSize, 512).Address;
 
 		receiveBuffers = new Pointer[QueueSize];
 		transmitBuffers = new Pointer[QueueSize];
@@ -284,13 +284,13 @@ public class VMwareVMXNET3 : BaseDeviceDriver, INetworkDevice
 
 		for (uint i = 0; i < QueueSize; i++)
 		{
-			transmitBuffers[i] = HAL.AllocateMemory(PacketBufferSize, 16).Address;
+			transmitBuffers[i] = HAL.AllocateDmaMemory(PacketBufferSize, 16).Address;
 			Internal.MemorySet(transmitBuffers[i], 0, PacketBufferSize);
 		}
 
 		for (uint i = 0; i < QueueSize - 1; i++)
 		{
-			receiveBuffers[i] = HAL.AllocateMemory(PacketBufferSize, 16).Address;
+			receiveBuffers[i] = HAL.AllocateDmaMemory(PacketBufferSize, 16).Address;
 			Internal.MemorySet(receiveBuffers[i], 0, PacketBufferSize);
 			WriteReceiveDescriptor(i, receiveBuffers[i], 1);
 		}

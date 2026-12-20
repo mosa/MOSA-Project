@@ -1,5 +1,6 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System;
 using Mosa.DeviceSystem.HardwareAbstraction;
 using Mosa.DeviceSystem.Misc;
 using Mosa.Runtime;
@@ -34,6 +35,29 @@ public class HardwareAbstractionLayer : BaseHardwareAbstraction
 	}
 
 	public override ConstrainedPointer AllocateVirtualMemory(uint size, uint alignment) => VirtualMemoryAllocator.AllocateMemory(size, alignment);
+
+	public override ConstrainedPointer AllocateDmaMemory(uint size, uint alignment)
+	{
+		if (size == 0 || (alignment > Page.Size && alignment % Page.Size != 0))
+			throw new ArgumentOutOfRangeException(nameof(size));
+
+		var pageCount64 = ((ulong)size + Page.Size - 1) / Page.Size;
+		if (pageCount64 > uint.MaxValue / Page.Size)
+			throw new ArgumentOutOfRangeException(nameof(size));
+
+		var pageCount = (uint)pageCount64;
+		var pageAlignment = alignment <= Page.Size ? 1 : alignment / Page.Size;
+		var physicalAddress = PageFrameAllocator.Allocate(pageCount, pageAlignment);
+		if (physicalAddress.IsNull)
+			throw new InvalidOperationException("Unable to allocate contiguous DMA memory");
+
+		var mappedAddress = VirtualPageAllocator.MapPhysical(physicalAddress, pageCount * Page.Size);
+		if (mappedAddress.IsNull)
+			throw new InvalidOperationException("Unable to map contiguous DMA memory");
+
+		Internal.MemorySet(mappedAddress, 0, pageCount * Page.Size);
+		return new ConstrainedPointer(mappedAddress, size);
+	}
 
 	public override void DebugWrite(string message) => Debug.Write(message);
 
