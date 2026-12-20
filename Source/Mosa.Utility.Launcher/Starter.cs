@@ -265,14 +265,43 @@ public class Starter : BaseLauncher
 		return success;
 	}
 
-	public Process LaunchVM() => MosaSettings.Emulator switch
+	public Process LaunchVM()
 	{
-		"qemu" => LaunchQemu(),
-		"bochs" => LaunchBochs(),
-		"vmware" => LaunchVMware(),
-		"virtualbox" => LaunchVirtualBox(),
-		_ => throw new InvalidOperationCompilerException()
-	};
+		if (!IsNetworkConfigurationSupported())
+		{
+			OutputStatus($"ERROR: Network adapter '{MosaSettings.EmulatorNetwork}' is not supported by {MosaSettings.Emulator} on {MosaSettings.Platform}.");
+			IsSuccessful = false;
+			return null;
+		}
+
+		return MosaSettings.Emulator switch
+		{
+			"qemu" => LaunchQemu(),
+			"bochs" => LaunchBochs(),
+			"vmware" => LaunchVMware(),
+			"virtualbox" => LaunchVirtualBox(),
+			_ => throw new InvalidOperationCompilerException()
+		};
+	}
+
+	private bool IsNetworkConfigurationSupported()
+	{
+		var network = MosaSettings.EmulatorNetwork.ToLowerInvariant();
+		if (network == "none")
+			return true;
+
+		if (MosaSettings.Platform.Equals("ARM32", StringComparison.OrdinalIgnoreCase)
+			|| MosaSettings.Platform.Equals("ARM64", StringComparison.OrdinalIgnoreCase))
+			return false;
+
+		return MosaSettings.Emulator.ToLowerInvariant() switch
+		{
+			"qemu" => network is "e1000" or "e1000-82545em" or "e1000e" or "virtio-net" or "vmxnet3",
+			"vmware" => network is "e1000" or "e1000-82545em" or "e1000e" or "vmxnet3",
+			"virtualbox" => network is "e1000" or "e1000-82545em" or "virtio-net",
+			_ => false
+		};
+	}
 
 	private Process LaunchQemu()
 	{
@@ -334,6 +363,9 @@ public class Starter : BaseLauncher
 			default: throw new CompilerException($"Unknown platform: {MosaSettings.Platform}");
 		}
 
+		if (MosaSettings.EmulatorNetwork.Equals("e1000e", StringComparison.OrdinalIgnoreCase))
+			sb.Append(" -machine q35");
+
 		if (MosaSettings.ImageFirmware == "uefi" && (string.IsNullOrWhiteSpace(qemuUefi) || !File.Exists(qemuUefi)))
 		{
 			OutputStatus($"ERROR: QEMU UEFI firmware for {MosaSettings.Platform} was not found. Configure AppLocation.QemuEDK2{MosaSettings.Platform.ToUpperInvariant()} with a valid firmware file.");
@@ -366,6 +398,19 @@ public class Starter : BaseLauncher
 			sb.Append(" -display none");
 		else
 			sb.Append(RuntimeInformation.IsOSPlatform(OSPlatform.OSX) ? " -display cocoa" : " -display sdl");
+
+		if (!MosaSettings.Platform.Equals("ARM32", StringComparison.OrdinalIgnoreCase)
+			&& !MosaSettings.Platform.Equals("ARM64", StringComparison.OrdinalIgnoreCase))
+		{
+			switch (MosaSettings.EmulatorNetwork.ToLowerInvariant())
+			{
+				case "e1000": sb.Append(" -nic user,model=e1000"); break;
+				case "e1000-82545em": sb.Append(" -nic user,model=e1000-82545em"); break;
+				case "e1000e": sb.Append(" -nic user,model=e1000e"); break;
+				case "virtio-net": sb.Append(" -nic user,model=virtio-net-pci"); break;
+				case "vmxnet3": sb.Append(" -nic user,model=vmxnet3"); break;
+			}
+		}
 
 		var serial = MosaSettings.EmulatorSerial;
 
@@ -572,6 +617,26 @@ public class Starter : BaseLauncher
 
 		sb.AppendLine("floppy0.present = \"FALSE\"");
 
+		if (MosaSettings.EmulatorNetwork.Equals("vmxnet3", StringComparison.OrdinalIgnoreCase))
+		{
+			sb.AppendLine("ethernet0.present = \"TRUE\"");
+			sb.AppendLine("ethernet0.virtualDev = \"vmxnet3\"");
+			sb.AppendLine("ethernet0.connectionType = \"nat\"");
+		}
+		else if (MosaSettings.EmulatorNetwork.Equals("e1000e", StringComparison.OrdinalIgnoreCase))
+		{
+			sb.AppendLine("ethernet0.present = \"TRUE\"");
+			sb.AppendLine("ethernet0.virtualDev = \"e1000e\"");
+			sb.AppendLine("ethernet0.connectionType = \"nat\"");
+		}
+		else if (MosaSettings.EmulatorNetwork.Equals("e1000", StringComparison.OrdinalIgnoreCase)
+			|| MosaSettings.EmulatorNetwork.Equals("e1000-82545em", StringComparison.OrdinalIgnoreCase))
+		{
+			sb.AppendLine("ethernet0.present = \"TRUE\"");
+			sb.AppendLine("ethernet0.virtualDev = \"e1000\"");
+			sb.AppendLine("ethernet0.connectionType = \"nat\"");
+		}
+
 		// COM1
 		if (!string.IsNullOrEmpty(MosaSettings.EmulatorSerial) && MosaSettings.EmulatorSerial == "pipe")
 		{
@@ -628,6 +693,13 @@ public class Starter : BaseLauncher
 
 		LaunchApplication(MosaSettings.VirtualBoxApp, $"createvm --name {MosaSettings.OSName} --ostype Other --register").WaitForExit();
 		LaunchApplication(MosaSettings.VirtualBoxApp, $"modifyvm {MosaSettings.OSName} --memory {MosaSettings.EmulatorMemory} --cpus {MosaSettings.EmulatorCores} --graphicscontroller vmsvga").WaitForExit();
+
+		if (MosaSettings.EmulatorNetwork.Equals("e1000", StringComparison.OrdinalIgnoreCase))
+			LaunchApplication(MosaSettings.VirtualBoxApp, $"modifyvm {MosaSettings.OSName} --nic1 nat --nictype1 82540EM").WaitForExit();
+		else if (MosaSettings.EmulatorNetwork.Equals("e1000-82545em", StringComparison.OrdinalIgnoreCase))
+			LaunchApplication(MosaSettings.VirtualBoxApp, $"modifyvm {MosaSettings.OSName} --nic1 nat --nictype1 82545EM").WaitForExit();
+		else if (MosaSettings.EmulatorNetwork.Equals("virtio-net", StringComparison.OrdinalIgnoreCase))
+			LaunchApplication(MosaSettings.VirtualBoxApp, $"modifyvm {MosaSettings.OSName} --nic1 nat --nictype1 virtio").WaitForExit();
 		LaunchApplication(MosaSettings.VirtualBoxApp, $"storagectl {MosaSettings.OSName} --name Controller --add ide --controller PIIX4").WaitForExit();
 		LaunchApplication(MosaSettings.VirtualBoxApp, $"storageattach {MosaSettings.OSName} --storagectl Controller --port 0 --device 0 --type hdd --medium \"{MosaSettings.ImageFile}\"").WaitForExit();
 

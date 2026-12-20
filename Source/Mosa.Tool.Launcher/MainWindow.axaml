@@ -82,6 +82,15 @@
 							<NumericUpDown FontSize="12" Name="MemVal" ParsingNumberStyle="None" Margin="105, 120, 0, 0" Width="195" BorderBrush="LightGray" HorizontalContentAlignment="Center" VerticalAlignment="Top" HorizontalAlignment="Left" Minimum="128" Value="128"></NumericUpDown>
 							<Label Margin="0,160, 0, 0">Cores:</Label>
 							<NumericUpDown FontSize="12" Name="CpuVal" ParsingNumberStyle="None" Margin="105, 160, 0, 0" Width="195" BorderBrush="LightGray" HorizontalContentAlignment="Center" VerticalAlignment="Top" HorizontalAlignment="Left" Minimum="1" Value="2" Maximum="4"></NumericUpDown>
+							<Label Margin="0,200, 0, 0">Network:</Label>
+							<ComboBox FontSize="12" SelectedIndex="0" HorizontalContentAlignment="Center" Name="NetworkCmb" Margin="105,200, 0, 0" Width="195" BorderBrush="LightGray">
+								<Label>None</Label>
+								<Label>Intel E1000 (82540EM)</Label>
+								<Label>Intel E1000 (82545EM)</Label>
+								<Label>Intel E1000E (82574L)</Label>
+								<Label>VirtIO-Net</Label>
+								<Label>VMware VMXNET3</Label>
+							</ComboBox>
 						</Grid>
 					</Border>
 

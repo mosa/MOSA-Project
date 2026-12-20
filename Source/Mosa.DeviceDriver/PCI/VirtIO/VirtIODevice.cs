@@ -123,7 +123,7 @@ public class VirtIODevice
 		if (Initialized)
 			return;
 
-		var featuresOk = (byte)(devBar.Read8(devOff + 20) | VirtIOFlags.FeaturesOk);
+		var featuresOk = (byte)(devBar.Read8(devOff + VirtIOPCICommonConfiguration.DeviceStatus) | VirtIOFlags.FeaturesOk);
 
 		devBar.Write8(devOff + VirtIOPCICommonConfiguration.DeviceStatus, featuresOk);
 
@@ -173,7 +173,8 @@ public class VirtIODevice
 		devBar.Write16(devOff + VirtIOPCICommonConfiguration.QueueSelect, queue);
 		var queueNotifyOff = devBar.Read16(devOff + VirtIOPCICommonConfiguration.QueueNotifyOff);
 		var offset = notifyCapabilityOffset + (uint)queueNotifyOff * notifyOffMultiplier;
-		notifyCapabilityBar.Write16(offset, queue);
+		if (offset + 2 <= notifyCapabilityBar.Size)
+			notifyCapabilityBar.Write16(offset, queue);
 	}
 
 	public uint SendRequest(ushort queue, Pointer request, uint requestLength)
