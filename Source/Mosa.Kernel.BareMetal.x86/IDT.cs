@@ -2309,7 +2309,7 @@ public static class IDT
 				return;
 
 			case InterruptVector.TlbShootdown:
-				Native.SetCR3(Native.GetCR3());
+				TlbShootdown.ServicePending();
 				LocalAPIC.SendEndOfInterrupt();
 				return;
 

@@ -118,7 +118,12 @@ internal static class ApStartup
 			return;
 		}
 
+		var processors = ProcessorTopology.OnlineProcessorCount;
+		if (processors == 1)
+			return;
+
 		LocalAPIC.CalibrateSchedulerTimer();
+		TlbShootdown.Initialize(processors);
 		Debug.WriteLine("x86.AP: experimental scheduler enabled; SMP coordination is incomplete");
 		var entry = Intrinsic.GetDelegateMethodAddress(new System.Threading.ThreadStart(EnterManagedMode));
 		if (entry.IsNull)
@@ -126,34 +131,64 @@ internal static class ApStartup
 
 		for (var index = 0; index < ProcessorTopology.Count; index++)
 		{
+			if (ProcessorTopology.GetSchedulerSlot(index) == 0)
+				continue;
+
 			var handoff = ProcessorTopology.GetStartupHandoff(index);
-			if (!handoff.IsNull && ProcessorTopology.GetSchedulerSlot(index) > 0 && ReadStatus(handoff) == StatusOnline)
-				handoff.Store32(ManagedEntryOffset, entry.ToInt32());
+			if (handoff.IsNull || ReadStatus(handoff) != StatusOnline)
+			{
+				Debug.WriteLine("x86.AP: processor left the parked startup state");
+				Debug.Fatal();
+			}
+			handoff.Store32(ManagedEntryOffset, entry.ToInt32());
+		}
+
+		for (var attempt = 0u; BareMetal.Scheduler.StartedProcessorCount != processors; attempt++)
+		{
+			if (attempt >= ApStartupTimer.PollLimit)
+			{
+				Debug.WriteLine("x86.AP: managed scheduler startup timed out");
+				Debug.Fatal();
+			}
+			Native.Pause();
 		}
 	}
 
 	private static void EnterManagedMode()
 	{
+		Native.SetCR3(Native.GetCR3());
 		SSE.Setup();
-		Debug.WriteLine("x86.AP: entering managed mode");
-		if (!LocalAPIC.IsSecondaryProcessorAttachmentValid())
+		var state = TlbShootdown.Enter();
+		try
 		{
-			Debug.WriteLine("x86.AP: local APIC attachment unavailable");
-			return;
-		}
-
-		if (PageTable.TryGetVerifiedLocalApicMapping(out var apicMapping))
-		{
-			var apicId = apicMapping.Load32(0x20) >> 24;
-			for (var index = 0; index < ProcessorTopology.Count; index++)
+			Native.SetCR3(Native.GetCR3());
+			Debug.WriteLine("x86.AP: entering managed mode");
+			if (!LocalAPIC.IsSecondaryProcessorAttachmentValid())
 			{
-				var handoff = ProcessorTopology.GetStartupHandoff(index);
-				if (!handoff.IsNull && ProcessorTopology.GetApicId(index) == apicId)
-					handoff.Store32(24, StatusManaged);
+				Debug.WriteLine("x86.AP: local APIC attachment unavailable");
+				Debug.Fatal();
 			}
-		}
 
-		IDT.SetupProcessor();
+			if (PageTable.TryGetVerifiedLocalApicMapping(out var apicMapping))
+			{
+				var apicId = apicMapping.Load32(0x20) >> 24;
+				for (var index = 0; index < ProcessorTopology.Count; index++)
+				{
+					var handoff = ProcessorTopology.GetStartupHandoff(index);
+					if (!handoff.IsNull && ProcessorTopology.GetApicId(index) == apicId)
+						handoff.Store32(24, StatusManaged);
+				}
+			}
+
+			IDT.SetupProcessor();
+			Native.Cli();
+			LocalAPIC.StartSchedulerTimer();
+			TlbShootdown.RegisterProcessor();
+		}
+		finally
+		{
+			TlbShootdown.Exit(state);
+		}
 		BareMetal.Scheduler.Start();
 	}
 

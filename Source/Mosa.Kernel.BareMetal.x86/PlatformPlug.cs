@@ -27,6 +27,8 @@ public static class PlatformPlug
 	public static void YieldForMonitor()
 	{
 		var state = InterruptState.SaveAndDisable();
+		if ((state & 0x200) == 0)
+			TlbShootdown.ServicePending();
 		InterruptState.Restore(state);
 		if ((state & 0x200) != 0)
 			BareMetal.Scheduler.YieldForMonitor();
@@ -142,9 +144,6 @@ public static class PlatformPlug
 		[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::SetGCPollPagePresent")]
 		public static bool SetGCPollPagePresent(bool present) => PageTable.SetGCPollPagePresent(present);
 
-		[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::BroadcastTlbShootdown")]
-		public static void BroadcastTlbShootdown() => PageTable.BroadcastTlbShootdown();
-
 		[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::GetPhysicalAddressFromVirtual")]
 		public static Pointer GetPhysicalAddressFromVirtual(Pointer virtualAddress) => PageTable.GetPhysicalAddressFromVirtual(virtualAddress);
 	}
@@ -172,6 +171,9 @@ public static class PlatformPlug
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Restore")]
 		public static void Restore(uint state) => InterruptState.Restore(state);
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::ServicePendingShootdown")]
+		public static void ServicePendingShootdown() => TlbShootdown.ServicePending();
 	}
 
 	[NoSafePoint]

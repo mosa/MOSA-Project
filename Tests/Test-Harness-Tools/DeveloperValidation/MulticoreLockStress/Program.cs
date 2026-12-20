@@ -27,6 +27,24 @@ public static class Program
     private static Pointer sharedFaultPages;
     private static int[] sharedFaultReady;
     private static int[] sharedFaultWritten;
+    private static Pointer shootdownPage;
+    private static Pointer[] shootdownFrames;
+    private static Pointer[] shootdownAliases;
+    private static Pointer[] shootdownPrivatePages;
+    private static int shootdownPrepared;
+    private static int shootdownPrimed;
+    private static int shootdownPublished;
+    private static int shootdownChecked;
+    private static int unmapPrepared;
+    private static int unmapPrimed;
+    private static int unmapPublished;
+    private static int unmapChecked;
+    private static int unmapRestored;
+    private static int shootdownConcurrentReady;
+    private static int shootdownConcurrentDone;
+    private static int shootdownMonitorHeld;
+    private static int shootdownMonitorAttempting;
+    private static int shootdownMonitorDone;
     private static int sharedFaultBaselineReady;
     private static uint sharedFaultBaselineFrames;
     private static int sharedFaultsVerified;
@@ -82,6 +100,25 @@ public static class Program
         sharedFaultPages = VirtualPageAllocator.ReservePages(PagesPerProcessor);
         sharedFaultReady = new int[(int)PagesPerProcessor];
         sharedFaultWritten = new int[(int)PagesPerProcessor];
+        shootdownPage = VirtualPageAllocator.ReservePage();
+        shootdownFrames = new Pointer[2];
+        shootdownAliases = new Pointer[2];
+        for (var index = 0; index < 2; index++)
+        {
+            shootdownFrames[index] = PageFrameAllocator.Allocate();
+            if (shootdownFrames[index].IsNull)
+                Debug.Fatal();
+            shootdownAliases[index] = VirtualPageAllocator.ReservePage();
+            PageTable.MapVirtualAddressToPhysical(shootdownAliases[index], shootdownFrames[index]);
+        }
+        shootdownAliases[0].Store32(0, 0x12345678);
+        PageTable.MapVirtualAddressToPhysical(shootdownPage, shootdownFrames[0]);
+        shootdownPrivatePages = new Pointer[processorCount];
+        for (var index = 0; index < processorCount; index++)
+        {
+            shootdownPrivatePages[index] = VirtualPageAllocator.ReservePage();
+            PageTable.MapVirtualAddressToPhysical(shootdownPrivatePages[index], shootdownFrames[0]);
+        }
         physicalPages = new Pointer[processorCount * 2];
         reservedPages = new Pointer[processorCount * 2];
         managedObjects = new byte[processorCount * ObjectsPerProcessor][];
@@ -179,6 +216,11 @@ public static class Program
             Debug.WriteLine("##FAIL## invalid worker processor");
             Debug.Fatal();
         }
+        if (Scheduler.StartedProcessorCount != processorCount)
+        {
+            Debug.WriteLine("##FAIL## scheduler dispatched before all processors joined");
+            Debug.Fatal();
+        }
 
         var bit = 1 << processor;
         while (true)
@@ -204,6 +246,7 @@ public static class Program
             Debug.Fatal();
         }
         Interlocked.Increment(ref interruptStateVerified);
+        VerifyShootdowns(processor);
         VerifyPhysicalFrames(processor);
         VerifyVirtualReservations(processor);
         VerifyManagedObjects(processor);
@@ -320,6 +363,7 @@ public static class Program
             Debug.Fatal();
         }
 
+        Debug.WriteLine("Multicore lock stress: acknowledged TLB shootdowns verified");
         Debug.WriteLine("Multicore lock stress: concurrent page faults verified");
         Debug.WriteLine("Multicore lock stress: shared page faults verified");
         Debug.WriteLine("Multicore lock stress: physical frame allocation verified");
@@ -334,6 +378,153 @@ public static class Program
         Debug.WriteLine("Multicore lock stress: coordinated handoff completed");
         Debug.WriteLine("Multicore lock stress: all processor slots verified");
         Debug.WriteLine("##PASS##");
+    }
+
+    private static void VerifyShootdowns(int processor)
+    {
+        for (var round = 1; round <= processorCount * 4; round++)
+        {
+            var owner = (round - 1) % processorCount;
+            var next = round & 1;
+            var expected = 0x12340000u + (uint)round;
+            if (processor == owner)
+            {
+                shootdownAliases[next].Store32(0, expected);
+                Interlocked.Exchange(ref shootdownPrepared, round);
+            }
+            while (Interlocked.CompareExchange(ref shootdownPrepared, 0, 0) < round)
+                Native.Pause();
+
+            var primed = shootdownPage.Load32();
+            if (primed == expected)
+            {
+                Debug.WriteLine("##FAIL## shootdown page was not primed with the old frame");
+                Debug.Fatal();
+            }
+            Interlocked.Increment(ref shootdownPrimed);
+            while (Interlocked.CompareExchange(ref shootdownPrimed, 0, 0) < round * processorCount)
+                Native.Pause();
+
+            if (processor == owner)
+            {
+                PageTable.MapVirtualAddressToPhysical(shootdownPage, shootdownFrames[next]);
+                shootdownAliases[next ^ 1].Store32(0, 0xDEADBEEF);
+                Interlocked.Exchange(ref shootdownPublished, round);
+            }
+            while (Interlocked.CompareExchange(ref shootdownPublished, 0, 0) < round)
+                Native.Pause();
+            if (shootdownPage.Load32() != expected)
+            {
+                Debug.WriteLine("##FAIL## stale translation after acknowledged shootdown");
+                Debug.Fatal();
+            }
+            Interlocked.Increment(ref shootdownChecked);
+            while (Interlocked.CompareExchange(ref shootdownChecked, 0, 0) < round * processorCount)
+                Native.Pause();
+        }
+
+        for (var round = 1; round <= processorCount; round++)
+        {
+            var owner = round - 1;
+            if (processor == owner)
+            {
+                shootdownAliases[0].Store32(0, 0xCAFEBABE);
+                Interlocked.Exchange(ref unmapPrepared, round);
+            }
+            while (Interlocked.CompareExchange(ref unmapPrepared, 0, 0) < round)
+                Native.Pause();
+            if (shootdownPage.Load32() != 0xCAFEBABE)
+            {
+                Debug.WriteLine("##FAIL## unmap translation was not primed");
+                Debug.Fatal();
+            }
+            Interlocked.Increment(ref unmapPrimed);
+            while (Interlocked.CompareExchange(ref unmapPrimed, 0, 0) < round * processorCount)
+                Native.Pause();
+            if (processor == owner)
+            {
+                PageTable.MapVirtualAddressToPhysical(shootdownPage, shootdownFrames[0], false);
+                shootdownAliases[0].Store32(0, 0xDEADBEEF);
+                Interlocked.Exchange(ref unmapPublished, round);
+            }
+            while (Interlocked.CompareExchange(ref unmapPublished, 0, 0) < round)
+                Native.Pause();
+            if (shootdownPage.Load32() != 0)
+            {
+                Debug.WriteLine("##FAIL## stale translation after acknowledged unmap");
+                Debug.Fatal();
+            }
+            Interlocked.Increment(ref unmapChecked);
+            while (Interlocked.CompareExchange(ref unmapChecked, 0, 0) < round * processorCount)
+                Native.Pause();
+            if (processor == owner)
+            {
+                var faultFrame = PageTable.GetPhysicalAddressFromVirtual(shootdownPage);
+                if (faultFrame.IsNull || faultFrame == shootdownFrames[0] || faultFrame == shootdownFrames[1])
+                    Debug.Fatal();
+                PageTable.MapVirtualAddressToPhysical(shootdownPage, shootdownFrames[0]);
+                PageFrameAllocator.Release(faultFrame, 1);
+                Interlocked.Exchange(ref unmapRestored, round);
+            }
+            while (Interlocked.CompareExchange(ref unmapRestored, 0, 0) < round)
+                Native.Pause();
+        }
+
+        if (processor == 0)
+        {
+            shootdownAliases[0].Store32(0, 0x13572468);
+            shootdownAliases[1].Store32(0, 0x24681357);
+        }
+        Interlocked.Increment(ref shootdownConcurrentReady);
+        while (Interlocked.CompareExchange(ref shootdownConcurrentReady, 0, 0) < processorCount)
+            Native.Pause();
+        var interruptState = InterruptState.SaveAndDisable();
+        for (var round = 0; round < 16; round++)
+        {
+            var next = round & 1;
+            PageTable.MapVirtualAddressToPhysical(shootdownPrivatePages[processor], shootdownFrames[next]);
+            var expected = next == 0 ? 0x13572468u : 0x24681357u;
+            if (shootdownPrivatePages[processor].Load32() != expected)
+            {
+                Debug.WriteLine("##FAIL## concurrent shootdown mapping");
+                Debug.Fatal();
+            }
+        }
+        InterruptState.Restore(interruptState);
+        Interlocked.Increment(ref shootdownConcurrentDone);
+        while (Interlocked.CompareExchange(ref shootdownConcurrentDone, 0, 0) < processorCount)
+            Native.Pause();
+
+        if (processor == 0)
+        {
+            lock (Gate)
+            {
+                Interlocked.Exchange(ref shootdownMonitorHeld, 1);
+                while (Interlocked.CompareExchange(ref shootdownMonitorAttempting, 0, 0) == 0)
+                    Native.Pause();
+                PageTable.MapVirtualAddressToPhysical(shootdownPrivatePages[0], shootdownFrames[1]);
+            }
+        }
+        else if (processor == 1)
+        {
+            while (Interlocked.CompareExchange(ref shootdownMonitorHeld, 0, 0) == 0)
+                Native.Pause();
+            var state = InterruptState.SaveAndDisable();
+            Interlocked.Exchange(ref shootdownMonitorAttempting, 1);
+            lock (Gate)
+            {
+                var after = InterruptState.SaveAndDisable();
+                if ((after & 0x200) != 0)
+                {
+                    Debug.WriteLine("##FAIL## monitor contention enabled interrupts");
+                    Debug.Fatal();
+                }
+            }
+            InterruptState.Restore(state);
+            Interlocked.Exchange(ref shootdownMonitorDone, 1);
+        }
+        while (Interlocked.CompareExchange(ref shootdownMonitorDone, 0, 0) == 0)
+            Native.Pause();
     }
 
     private static void Peer()

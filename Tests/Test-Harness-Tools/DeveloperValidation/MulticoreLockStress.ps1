@@ -48,6 +48,7 @@ if ($exitCode -ne 0 -or !$result.Contains('Test Result: PASSED') -or
 	$result -notmatch "(?m)Multicore lock stress: count: $expectedCount\r?$" -or
 	$result -notmatch "(?m)Multicore lock stress: sum: $expectedSum\r?$" -or
 	$result -notmatch '(?m)Multicore lock stress: overlaps: 0\r?$' -or
+	!$result.Contains('Multicore lock stress: acknowledged TLB shootdowns verified') -or
 	!$result.Contains('Multicore lock stress: concurrent page faults verified') -or
 	!$result.Contains('Multicore lock stress: shared page faults verified') -or
 	!$result.Contains('Multicore lock stress: physical frame allocation verified') -or

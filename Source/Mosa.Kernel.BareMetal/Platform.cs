@@ -70,9 +70,6 @@ public static class Platform
 
 		public static bool SetGCPollPagePresent(bool present) => false;
 
-		public static void BroadcastTlbShootdown()
-		{ }
-
 		public static Pointer GetPhysicalAddressFromVirtual(Pointer virtualAddress) => Pointer.Zero;
 	}
 
@@ -95,6 +92,9 @@ public static class Platform
 		public static uint SaveAndDisable() => 0;
 
 		public static void Restore(uint state)
+		{ }
+
+		public static void ServicePendingShootdown()
 		{ }
 	}
 

@@ -66,11 +66,11 @@ class, which holds useful information at runtime, like if the GC is enabled for 
 
     InitialGCMemory.Initialize();
 
-Secondary-processor startup on x86 is experimental and disabled by default. Use ``secondary-processors=1`` to request it (for example, ``-bootoptions "serialdebug,secondary-processors=1"``); the earlier ``experimental-secondary-processor-start=1`` option remains supported. Startup is limited to a validated Limine-named Multiboot2 handoff with candidate ownership and mapping checks; other bootloader identities fail closed. This option starts and parks APs only. The separate ``experimental-secondary-scheduler=1`` option also requires AP startup and enables experimental scheduling when the BSP starts its scheduler. This is not production-ready: AP timer preemption, wakeup, interrupt-safe allocators, TLB shootdown and GC coordination remain incomplete.
+Secondary-processor startup on x86 is experimental and disabled by default. Use ``secondary-processors=1`` to request it (for example, ``-bootoptions "serialdebug,secondary-processors=1"``); the earlier ``experimental-secondary-processor-start=1`` option remains supported. Startup is limited to a validated Limine-named Multiboot2 handoff with candidate ownership and mapping checks; other bootloader identities fail closed. This option starts and parks APs only. The separate ``experimental-secondary-scheduler=1`` option also requires AP startup and enables experimental scheduling when the BSP starts its scheduler. The scheduler, device coordination and multicore GC remain experimental and are not production-ready.
 
 When startup is requested, the kernel selects distinct low-memory candidates for enabled non-boot xAPIC processors, reserves them in the boot memory map, and checks their initial supervisor identity mappings. Selection stays above the bootstrap frame and both stack sentinel words placed above it by the x86 entry stub, including if they cross a page boundary. If a Multiboot ELF section tag is present, selection excludes ranges overlapping its allocated section addresses and rejects malformed section records. These addresses need not establish the loaded image's complete physical bounds, and the tag may be absent, so this is not an ownership proof. Selection may stop if there are insufficient suitable pages or boot-map entries; if the first page cannot be reserved, no candidate is retained. After page-table initialization, ordinary mapping operations reject attempts to unmap or remap a candidate or create a present alias; repeated identity mappings preserve its supervisor permissions. The gated startup path is wired to use each processor's own candidate and to stop after a failed attempt; the IPI helper checks the destination's vector and mapping. Both the startup loop and the IPI helper reject xAPIC destination ``0xFF``, which denotes a physical broadcast rather than a single processor. The reservations do not enable startup in the normal kernel.
 
-Limine-scoped opt-in QEMU boots reached parked acknowledgements for one, three and seven secondary processors on two-, four- and eight-CPU TestWorld boots, respectively. With both startup and experimental scheduler options enabled, the lock stress probe ran two workers on distinct processor slots in two-, four- and eight-CPU QEMU configurations. APIC TLB and GC-stop vectors are attempted, but delivery and remote completion are not established by these boots. In a separate test-only build, substituting an absent APIC ID caused an acknowledgement failure and stopped further attempts. Unsupported physical xAPIC destination IDs are skipped without sending IPIs to them, allowing later valid processors to start. These experiments do not validate arbitrary bootloader ownership, physical hardware, IOAPIC routing, long-running GC stress, or late-start recovery.
+Limine-scoped opt-in QEMU boots reached parked acknowledgements for one, three and seven secondary processors on two-, four- and eight-CPU TestWorld boots, respectively. With both startup and experimental scheduler options enabled, the lock stress probe ran workers on distinct processor slots in two-, four- and eight-CPU QEMU configurations. It primes translations on all cores, remaps and unmaps from each core, poisons old frames, and verifies new mappings and frame release after acknowledgement; it also exercises simultaneous initiators with interrupts disabled. The separate GC-stop IPI does not establish a multicore stop. In a separate test-only build, substituting an absent APIC ID caused an acknowledgement failure and stopped further attempts. Unsupported physical xAPIC destination IDs are skipped without sending IPIs to them, allowing later valid processors to start. These experiments do not validate arbitrary bootloader ownership, physical hardware, IOAPIC routing, long-running GC stress, or late-start recovery.
 
 Before copying the trampoline or sending an IPI, the gated path verifies the current page directory and each page of the page tables, handoff and private stack are present, writable identity mappings with default page-table cache attributes. It scans present page mappings for existing aliases of the trampoline, handoff, stack, page directory and page tables, rejecting unsupported page-directory entries. It records the handoff and stack in the processor inventory and protects their pages, the page directory and page-table pages against ordinary unmapping, remapping and new aliases. The frame allocator also rejects releases overlapping trampoline candidates or registered startup resources, including the directory and tables. These protections remain after acknowledgement or timeout; repeated identity mappings preserve existing entries. The scan is a point-in-time check and the guards do not prevent raw page-table writes, prove initial ownership or allocator concurrency, or verify MTRRs. The handoff is published before startup with a locked x86 compare-exchange on its aligned status field. The boot processor polls the same field with locked reads, while the assembly trampoline writes its acknowledgement before parking. This provides ordering for the tested x86 handoff but does not establish ownership or complete lifetime of its memory.
 
@@ -392,8 +392,9 @@ Scheduling and thread state
 
 ``Scheduler.Setup`` creates a processor slot array and one idle thread per processor slot. It then creates the idle threads
 and leaves user thread slots empty. On x86, the slot count comes from the online x86 processor count. The BSP is always
-slot zero; each supported AP receives a subsequent slot. At scheduler start the BSP publishes AP entry points before enabling
-scheduling; APs wait for that enable signal, so a BSP timer interrupt cannot run a worker before AP release.
+slot zero; each supported AP receives a subsequent slot. At scheduler start the BSP publishes AP entry points and waits for
+every announced AP to join the scheduler before enabling dispatch; APs wait for that enable signal. A failed or stalled AP
+startup invokes the fatal path instead of silently leaving threads assigned to an unavailable processor.
 
 A thread has status, ID, stack top/bottom, saved interrupt stack state, tick count, sticky processor owner and GC parking
 fields. Status transitions are atomic. ``FindEmptyThreadSlot`` claims a slot with an atomic compare-exchange before any
@@ -408,17 +409,17 @@ selected processor starts scheduling, or the thread will not run. The ordinary `
 first processor to claim the thread; neither form supports migration.
 
 Clock interrupts save the current stack state and select the next thread. Yield and system-call entry do the same for their
-own platform interrupt. On x86 a yield requests a software scheduler interrupt; the separate idle path halts the BSP and
-polls the scheduler on APs until a wakeup mechanism exists. Termination marks a thread as terminating while stack reclamation
-remains a future operation. Thread status and pointer fields are transient observations, not a stop-the-world snapshot.
+own platform interrupt. On x86 a yield requests a software scheduler interrupt; idle processors halt until timer interrupts
+wake them. Termination marks a thread as terminating while stack reclamation remains a future operation. Thread status and
+pointer fields are transient observations, not a stop-the-world snapshot.
 
 The x86 ``InterruptState`` helper can save and disable local maskable interrupts and restore the saved enable state in
-nesting order. It does not prevent exceptions, NMIs, explicit yields, or execution on other processors. The x86 mapping lock
-and physical-page allocator use it to prevent timer preemption while their locks are held. The platform-neutral interrupt
-state hooks are currently implemented only on x86; other architectures retain their previous behavior. Other allocator locks
-and page-fault re-entry still require an audit before AP timer preemption. The x86 managed monitor spins rather than blocking,
-so preempting an owner and scheduling a waiter on the same core can deadlock. The current scheduler frame also does not save
-floating-point/SIMD state; these issues must be addressed before treating timer-driven scheduling as general-purpose.
+nesting order. It does not prevent exceptions, NMIs, explicit yields, or execution on other processors. The x86 mapping and
+allocator locks use it to prevent timer preemption while held. Interrupt-disabled waiters on these locks and on x86 monitors
+also service pending shootdowns, so an owner does not wait on a masked IPI while holding a lock they need. The
+platform-neutral interrupt state hooks are currently implemented only on x86. The x86 monitor tracks ownership and recursion
+and yields on contention when interrupts are enabled, and x86 scheduler frames preserve x87 and SSE state. These mechanisms
+do not establish that all kernel and device paths are safe under preemption.
 
 Garbage collection and safepoints
 =================================
@@ -430,17 +431,23 @@ current protocol cannot guarantee a cross-core stop. A compiler-inserted poll fa
 that already has an interrupt context.
 
 The parked thread records its fault frame, increments the parked-thread count and yields until the collection releases the
-world. The collector then restores the poll page and releases the stop. Poll-page map/remap operations attempt fixed-vector
-TLB invalidation after the local PTE changes. A separate fixed-vector APIC stop IPI attempts to park AP interrupt contexts.
-The current implementation does not acknowledge remote completion or reliably propagate delivery failures, so neither
-operation establishes a multicore stop or TLB shootdown guarantee.
+world. The collector then restores the poll page and releases the stop. On x86, poll-page updates and ordinary page mappings
+serialize changes and wait for registered processors to acknowledge a non-global TLB flush. APs join under the same gate
+only after installing their IDT and enabling their local APIC; parked APs flush before joining. A request can originate on
+any registered processor, and contending requesters service pending invalidations while waiting. Delivery failure or a
+bounded acknowledgement timeout invokes the kernel's fatal path rather than reporting success. This is not recovery: the
+fatal path does not stop every processor, and a processor that holds interrupts disabled for too long or waits on a lock held
+by the initiator can cause a timeout. Allocator, page-fault and monitor spin waits service pending shootdowns, but arbitrary
+interrupt-disabled code is not guaranteed to do so. Raw page-table writes, global mappings and other architectures are
+outside this guarantee. A separate GC-stop IPI does not establish a multicore stop. The current ranges and dynamic mapping
+lifecycle are described in :doc:`baremetal-memory-map`.
 
 This protocol has several strict boundaries:
 
 - It has no safe allocation, lock or managed-memory operation in the fault handler.
 - The collector must account for every started processor and thread that can execute managed code.
 - The parked count is not yet a complete proof that all mutators, idle stacks and the collector coordinator are accounted for.
-- Local CR3 reloads invalidate the current CPU; APIC TLB shootdowns are only as reliable as local routing and delivery.
+- Acknowledged x86 TLB invalidation does not establish that all mutators have stopped or that their roots were captured.
 - Heap allocation is locked, but heap-list growth, object walking, collection and root discovery require a complete audited
   collection protocol before being called production-safe on multiple cores.
 
@@ -556,8 +563,8 @@ timeout fails the run if any worker cannot finish. Without experimental AP sched
     powershell -NoProfile -ExecutionPolicy Bypass -File Tests/Test-Harness-Tools/DeveloperValidation/MulticoreLockStress.ps1 -Cores 2 -Optimization 2
 
 For investigation only, ``-ExperimentalScheduler`` passes both boot options to the normal x86 kernel. Experimental
-scheduling now uses AP-local timer preemption and timer-driven idle wakeups. These runs do not establish general device,
-GC or TLB safety. Its output must not be interpreted as production SMP acceptance.
+scheduling uses AP-local timer preemption and timer-driven idle wakeups. The mapping test covers acknowledged x86 TLB
+invalidation, but these runs do not establish general device or GC safety. Its output must not be interpreted as production SMP acceptance.
 
 .. code-block:: powershell
 

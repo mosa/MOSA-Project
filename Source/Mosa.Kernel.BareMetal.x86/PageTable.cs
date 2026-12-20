@@ -285,9 +285,11 @@ internal static class PageTable
 
 	public static void MapVirtualAddressToPhysical(Pointer virtualAddress, Pointer physicalAddress, bool present = true)
 	{
-		var interruptState = InterruptState.SaveAndDisable();
+		var interruptState = TlbShootdown.Enter();
+		var modified = false;
 		while (Interlocked.CompareExchange(ref mappingLock, 1, 0) != 0)
 		{
+			TlbShootdown.ServicePending();
 		}
 
 		try
@@ -334,11 +336,14 @@ internal static class PageTable
 			}
 
 			PageTables.Store32(virtualPage >> 10, physicalPage | (present ? Constant.Present : 0x0u) | Constant.ReadWrite | Constant.UserSupervisor);
+			modified = true;
 		}
 		finally
 		{
 			Interlocked.Exchange(ref mappingLock, 0);
-			InterruptState.Restore(interruptState);
+			if (modified && (Native.GetCR0() & 0x80000000u) != 0)
+				TlbShootdown.Invalidate();
+			TlbShootdown.Exit(interruptState);
 		}
 	}
 
@@ -389,31 +394,27 @@ internal static class PageTable
 		if ((directoryEntry & (Constant.Present | largePage)) != Constant.Present || (directoryEntry & addressMask) != PageTables.ToUInt32())
 			return false;
 
-		var offset = GC.GCPollPage.Address >> 10;
-		var entry = PageTables.Load32(offset);
-		if ((entry & addressMask) != GC.GCPollPage.Address || (entry & global) != 0)
-			return false;
-
-		PageTables.Store32(offset, present ? entry | Constant.Present : entry & ~Constant.Present);
-
-		// Reloading CR3 flushes non-global translations on this CPU only.
-		Native.SetCR3(cr3);
-		return true;
-	}
-
-	internal static void BroadcastTlbShootdown()
-	{
-		if (!LocalAPIC.IsInitialized)
-			return;
-
-		for (var index = 0; index < ProcessorTopology.Count; index++)
+		var state = TlbShootdown.Enter();
+		var modified = false;
+		while (Interlocked.CompareExchange(ref mappingLock, 1, 0) != 0)
+			TlbShootdown.ServicePending();
+		try
 		{
-			if (!ProcessorTopology.IsEnabled(index) || ProcessorTopology.IsX2Apic(index))
-				continue;
+			var offset = GC.GCPollPage.Address >> 10;
+			var entry = PageTables.Load32(offset);
+			if ((entry & addressMask) != GC.GCPollPage.Address || (entry & global) != 0)
+				return false;
 
-			var apicId = ProcessorTopology.GetApicId(index);
-			if (apicId != ProcessorTopology.BootstrapApicId)
-				LocalAPIC.TrySendIpi((byte)apicId, InterruptVector.TlbShootdown);
+			PageTables.Store32(offset, present ? entry | Constant.Present : entry & ~Constant.Present);
+			modified = true;
+			return true;
+		}
+		finally
+		{
+			Interlocked.Exchange(ref mappingLock, 0);
+			if (modified)
+				TlbShootdown.Invalidate();
+			TlbShootdown.Exit(state);
 		}
 	}
 
@@ -422,6 +423,7 @@ internal static class PageTable
 		var state = InterruptState.SaveAndDisable();
 		while (Interlocked.CompareExchange(ref mappingLock, 1, 0) != 0)
 		{
+			TlbShootdown.ServicePending();
 		}
 		try
 		{

@@ -37,6 +37,7 @@
 		<Compile Include="..\Mosa.Kernel.BareMetal.x86\StartupMappingVerifier.cs" Link="StartupMappingVerifier.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x86\InterruptVector.cs" Link="InterruptVector.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x86\LocalAPIC.cs" Link="LocalAPIC.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.x86\TlbShootdown.cs" Link="TlbShootdown.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x86\ApStartupTimer.cs" Link="ApStartupTimer.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\MultibootSpecification\MultibootV2.cs" Link="MultibootV2.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.Benchmark\BenchmarkWorkloads.cs" Link="Benchmarks\BenchmarkWorkloads.cs" />

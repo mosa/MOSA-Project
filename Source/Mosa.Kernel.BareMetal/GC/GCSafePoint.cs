@@ -12,7 +12,7 @@ namespace Mosa.Kernel.BareMetal.GC;
 /// </summary>
 /// <remarks>
 /// Everything in this class runs inside the page-fault handler and must never poll, allocate managed memory or take locks.
-/// Unmapping/mapping the page only affects the current CPU's translations until multi-processor TLB shootdown exists.
+/// Multicore collection remains unsupported even where the platform acknowledges TLB invalidations.
 /// </remarks>
 [NoSafePoint]
 [NoManagedAllocation]
@@ -50,7 +50,7 @@ public static class GCSafePoint
 	/// <summary>
 	/// Requests that all threads stop at their next safepoint. Returns false before the scheduler is running,
 	/// when multiple scheduler slots exist, if a stop is already in progress, if parked threads are still draining,
-	/// or if the poll page cannot be unmapped. Multicore stop and TLB invalidation are not yet coordinated.
+	/// or if the poll page cannot be unmapped. Multicore stop and root capture are not yet coordinated.
 	/// </summary>
 	public static bool RequestStop()
 	{

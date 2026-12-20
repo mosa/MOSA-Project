@@ -40,15 +40,16 @@ namespace Mosa.Kernel.BareMetal
 				Changes++;
 				return Succeeds;
 			}
-			internal static void BroadcastTlbShootdown() { }
 		}
 
 		internal static class Interrupt
 		{
 			internal static int Broadcasts;
 			[ThreadStatic] internal static uint State;
+			internal static Action ShootdownService;
 			internal static void BroadcastFixedVector(uint vector) => Broadcasts++;
 			internal static void Enable() { }
+			internal static void ServicePendingShootdown() => ShootdownService?.Invoke();
 			internal static uint SaveAndDisable()
 			{
 				var state = State;

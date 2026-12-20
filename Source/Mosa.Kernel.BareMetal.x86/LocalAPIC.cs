@@ -194,6 +194,31 @@ public static class LocalAPIC
 		}
 	}
 
+	internal static bool TrySendShootdown(byte destinationApicId)
+	{
+		if (!IsInitialized || destinationApicId == byte.MaxValue ||
+			(!IsAttachmentValid() && !IsSecondaryProcessorAttachmentValid()) ||
+			(ReadRegister(0xF0) & 0x1FF) != (0x100 | SpuriousVector))
+			return false;
+
+		if (!WaitForShootdownDelivery())
+			return false;
+		WriteRegister(ICR_HIGH, (uint)destinationApicId << 24);
+		WriteRegister(ICR_LOW, InterruptVector.TlbShootdown);
+		return WaitForShootdownDelivery();
+	}
+
+	private static bool WaitForShootdownDelivery()
+	{
+		for (var attempt = 0u; attempt < ApStartupTimer.PollLimit; attempt++)
+		{
+			if ((ReadRegister(ICR_LOW) & ICR_DELIVERY_PENDING) == 0)
+				return true;
+			Native.Pause();
+		}
+		return false;
+	}
+
 	internal static bool TrySendIpi(byte destinationApicId, uint command)
 	{
 		if (!IsInitialized)

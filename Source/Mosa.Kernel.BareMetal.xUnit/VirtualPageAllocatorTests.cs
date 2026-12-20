@@ -55,6 +55,48 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			}
 		}
 
+		[Fact]
+		public async Task ContendedReservationServicesShootdownsWithoutEnablingInterrupts()
+		{
+			VirtualPageAllocator.Setup();
+			var field = typeof(VirtualPageAllocator).GetField("allocatorLock", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+			Assert.NotNull(field);
+			using var serviced = new ManualResetEventSlim();
+			var stateDuringService = uint.MaxValue;
+			Platform.Interrupt.ShootdownService = () =>
+			{
+				stateDuringService = Platform.Interrupt.State;
+				serviced.Set();
+			};
+			field.SetValue(null, 1);
+			var worker = Task.Run(() =>
+			{
+				Platform.Interrupt.State = 0x200;
+				var page = VirtualPageAllocator.ReservePage();
+				return (page.ToUInt64(), Platform.Interrupt.State);
+			});
+			try
+			{
+				Assert.True(serviced.Wait(TimeSpan.FromSeconds(10)));
+				Assert.Equal(0u, stateDuringService);
+			}
+			finally
+			{
+				field.SetValue(null, 0);
+				try
+				{
+					await worker.WaitAsync(TimeSpan.FromSeconds(10));
+				}
+				finally
+				{
+					Platform.Interrupt.ShootdownService = null;
+				}
+			}
+			var result = await worker;
+			Assert.Equal(0x40000000UL, result.Item1);
+			Assert.Equal(0x200u, result.Item2);
+		}
+
 		[Theory]
 		[InlineData(0u)]
 		[InlineData(0x200u)]

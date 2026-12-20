@@ -22,7 +22,8 @@ internal static partial class IntrinsicMethods
 		var address = context.Operand1;
 		var register = transform.PhysicalRegisters.Allocate64(CPURegister.RAX);
 
-		context.SetInstruction(X64.Mov64, register, address);
+		context.SetInstruction(IR.KillAll);
+		context.AppendInstruction(X64.Mov64, register, address);
 		context.AppendInstruction(X64.Fxrstor, null, register);
 	}
 }

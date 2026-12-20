@@ -62,6 +62,8 @@ public class ExtendedStateEncodingTests
 		Assert.Same(X64.Mov64, context.Node.Previous.Instruction);
 		Assert.Same(context.Node.Previous.Result, context.Operand1);
 		Assert.Same(address, context.Node.Previous.Operand1);
+		if (restore)
+			Assert.Same(IR.KillAll, context.Node.Previous.Previous.Instruction);
 	}
 
 	private static byte[] Emit(BaseInstruction instruction, Operand operand)

@@ -74,6 +74,7 @@ public static class VirtualPageAllocator
 		var state = Platform.Interrupt.SaveAndDisable();
 		while (Interlocked.CompareExchange(ref allocatorLock, 1, 0) != 0)
 		{
+			Platform.Interrupt.ServicePendingShootdown();
 		}
 		return state;
 	}

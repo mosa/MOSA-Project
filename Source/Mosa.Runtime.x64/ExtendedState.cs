@@ -17,6 +17,7 @@ public static class ExtendedState
 
 	/// <summary>
 	/// Restores a valid 64-bit FXSAVE image from a readable, 16-byte aligned 512-byte area.
+	/// Subsequent managed code may use and modify the restored floating-point registers.
 	/// </summary>
 	[DllImport("Mosa.Compiler.x64.Intrinsic::Fxrstor")]
 	public static extern void Restore(ulong address);

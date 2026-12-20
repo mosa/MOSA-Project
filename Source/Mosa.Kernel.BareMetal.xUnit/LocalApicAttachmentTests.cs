@@ -16,6 +16,10 @@ namespace Mosa.Runtime.x86
 	internal static class Native
 	{
 		internal static bool HasApic = true;
+		[ThreadStatic] internal static int Processor;
+		internal static readonly int[] Flushes = new int[2];
+		internal static uint GetCR3() => 0x1000;
+		internal static void SetCR3(uint value) => System.Threading.Interlocked.Increment(ref Flushes[Processor]);
 		internal static uint CpuIdEAX(uint eax, uint ecx) => 0;
 		internal static uint CpuIdEDX(uint eax, uint ecx) => HasApic ? 1u << 9 : 0;
 		internal static byte SpeakerControl;
@@ -74,7 +78,16 @@ namespace Mosa.Kernel.BareMetal.x86
 		internal static bool IsEnabled(int index) => index != 2;
 		internal static bool IsX2Apic(int index) => index == 3;
 		internal static uint GetApicId(int index) => index == 1 ? FirstApicId : (uint)index;
+		internal static int GetSchedulerSlot(int index) => index == 1 ? 1 : 0;
 		internal static Pointer GetTrampolineCandidate(int index) => index == 1 ? FirstCandidate : index == 4 ? SecondCandidate : Pointer.Zero;
+	}
+
+	internal static class PlatformPlug
+	{
+		internal static class SchedulerPlug
+		{
+			internal static int GetProcessorIndex() => Native.Processor;
+		}
 	}
 }
 
@@ -284,6 +297,89 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			Assert.NotEqual(InterruptVector.UnitTestSignal, InterruptVector.GcStop);
 			Assert.False(LocalAPIC.TrySendIpi(1, InterruptVector.UnitTestSignal));
 			Assert.Equal(0u, Apic.Load32(LocalAPIC.ICR_LOW));
+		}
+
+		[Fact]
+		public void ShootdownUsesLocalApicOnBothBootstrapAndSecondaryProcessors()
+		{
+			SetUp();
+			ProcessorTopology.TrampolinePageOwnershipVerified = false;
+			Assert.True(LocalAPIC.TrySendShootdown(1));
+			Assert.Equal(1u << 24, Apic.Load32(LocalAPIC.ICR_HIGH));
+			Assert.Equal(InterruptVector.TlbShootdown, Apic.Load32(LocalAPIC.ICR_LOW));
+
+			MSR.Base &= ~(1u << 8);
+			Apic.Store32(0x20, 1u << 24);
+			Assert.True(LocalAPIC.TrySendShootdown(0));
+			Assert.Equal(0u, Apic.Load32(LocalAPIC.ICR_HIGH));
+			Assert.False(LocalAPIC.TrySendShootdown(byte.MaxValue));
+		}
+
+		[Fact]
+		public void ShootdownReportsIpiDeliveryFailure()
+		{
+			SetUp();
+			Pointer.SimulatePendingIpiOnWrite = true;
+			try
+			{
+				Assert.False(LocalAPIC.TrySendShootdown(1));
+				Assert.NotEqual(0u, Apic.Load32(LocalAPIC.ICR_LOW) & LocalAPIC.ICR_DELIVERY_PENDING);
+			}
+			finally
+			{
+				Pointer.SimulatePendingIpiOnWrite = false;
+			}
+		}
+
+		[Fact]
+		public async System.Threading.Tasks.Task ShootdownWaitsForEachNewGenerationAndFailsWhenProcessorDoesNotRespond()
+		{
+			SetUp();
+			var apicMemory = Pointer.Memory;
+			Native.Processor = 0;
+			Native.Flushes[0] = 0;
+			Native.Flushes[1] = 0;
+			TlbShootdown.Initialize(2);
+			var initialState = TlbShootdown.Enter();
+			try { TlbShootdown.Invalidate(); }
+			finally { TlbShootdown.Exit(initialState); }
+			Assert.Equal(0u, Apic.Load32(LocalAPIC.ICR_LOW));
+			Assert.Equal(0, Native.Flushes[1]);
+			using var registered = new System.Threading.ManualResetEventSlim();
+			using var stop = new System.Threading.ManualResetEventSlim();
+			var worker = System.Threading.Tasks.Task.Run(() =>
+			{
+				Native.Processor = 1;
+				var state = TlbShootdown.Enter();
+				try { TlbShootdown.RegisterProcessor(); }
+				finally { TlbShootdown.Exit(state); }
+				registered.Set();
+				while (!stop.IsSet)
+					TlbShootdown.ServicePending();
+			});
+			try
+			{
+				Assert.True(registered.Wait(TimeSpan.FromSeconds(10)));
+				for (var round = 0; round < 4; round++)
+				{
+					var before = System.Threading.Volatile.Read(ref Native.Flushes[1]);
+					var state = TlbShootdown.Enter();
+					try { TlbShootdown.Invalidate(); }
+					finally { TlbShootdown.Exit(state); }
+					Assert.Equal(before + 1, System.Threading.Volatile.Read(ref Native.Flushes[1]));
+				}
+			}
+			finally
+			{
+				stop.Set();
+				await worker.WaitAsync(TimeSpan.FromSeconds(10));
+			}
+
+			Pointer.Memory = apicMemory;
+			Native.Processor = 0;
+			var timeoutState = TlbShootdown.Enter();
+			try { Assert.Throws<InvalidOperationException>(TlbShootdown.Invalidate); }
+			finally { TlbShootdown.Exit(timeoutState); }
 		}
 
 		[Fact]

@@ -21,8 +21,6 @@ public static class Scheduler
 	public static void Start()
 	{
 		Native.Cli();
-		if (PlatformPlug.SchedulerPlug.GetProcessorIndex() != 0)
-			LocalAPIC.StartSchedulerTimer();
 		Native.Int(IRQ.Start);
 	}
 
