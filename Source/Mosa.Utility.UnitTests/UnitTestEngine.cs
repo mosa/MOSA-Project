@@ -559,7 +559,8 @@ public class UnitTestEngine : IDisposable
 	{
 		if (DebugServerEngine == null)
 		{
-			DebugServerEngine = new DebugServerEngine(MosaSettings.Platform == "x64" || MosaSettings.Platform == "ARM32");
+			DebugServerEngine = new DebugServerEngine(MosaSettings.Platform == "x64" || MosaSettings.Platform == "ARM32",
+				synchronizeX86Startup: MosaSettings.Platform == "x86");
 			DebugServerEngine.SetDispatch(MessageCallBack);
 		}
 
@@ -767,7 +768,12 @@ public class UnitTestEngine : IDisposable
 		else
 		{
 			if (!Stopping)
+			{
 				OutputStatus("ERROR: No ready signal received");
+				OutputStatus($"ERROR: {DebugServerEngine.ReceiveDiagnostics}");
+				if (Process != null && Process.HasExited)
+					OutputStatus($"ERROR: Virtual machine exited while waiting for ready (exit code {Process.ExitCode}).");
+			}
 			return false;
 		}
 

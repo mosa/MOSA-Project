@@ -10,6 +10,8 @@ Run ``Tests\RunUnitTests-x86.bat`` on Windows or ``Tests/RunUnitTests-x86.sh`` o
 
 The x86 and x64 runners use the same host batch queue and crash recovery: outstanding tests are requeued after a guest failure and retried individually to identify a crashing test. The x86 guest receives requests through its interrupt-driven queue. The experimental x64 guest has no interrupt-driven receiver; it first receives a bounded batch in full, then executes it. The host buffers further x64 batches until the last response from the current batch, avoiding UART overrun while tests run. Diagnostic rates include VM startup; compare count and timestamp differences to measure execution throughput.
 
+The x86 startup handshake scans for a distinct ready marker, discarding preceding serial bytes rather than assuming response alignment. The guest repeats this marker until the host acknowledges it; acknowledgment frames are not queued as tests. Rebuild both ``Mosa.Utility.UnitTests`` and ``Mosa.UnitTests.BareMetal.x86`` together when updating this protocol. A ready timeout reports the received serial byte count and any receive error, distinguishing a silent guest from a disconnected transport. A successful serial connection alone does not prove that the guest booted.
+
 Parallel x86 workers
 --------------------
 
