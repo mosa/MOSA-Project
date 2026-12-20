@@ -10,7 +10,7 @@ namespace Mosa.Compiler.Framework.Instructions;
 public sealed class Neg64 : BaseIRInstruction
 {
 	public Neg64()
-		: base(2, 1)
+		: base(1, 1)
 	{
 	}
 

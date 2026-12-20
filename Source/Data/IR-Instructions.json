@@ -1051,14 +1051,14 @@
 			"Name": "Neg32",
 			"FamilyName": "IR",
 			"ResultCount": 1,
-			"OperandCount": 2,
+			"OperandCount": 1,
 			"Commutative": "true"
 		},
 		{
 			"Name": "Neg64",
 			"FamilyName": "IR",
 			"ResultCount": 1,
-			"OperandCount": 2,
+			"OperandCount": 1,
 			"Commutative": "true"
 		},
 		{
