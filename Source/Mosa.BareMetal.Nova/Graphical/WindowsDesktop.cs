@@ -1,0 +1,623 @@
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
+
+using System;
+using System.IO;
+using Mosa.DeviceSystem.Fonts;
+using Mosa.DeviceSystem.Framework;
+using Mosa.DeviceSystem.Graphics;
+using Mosa.DeviceSystem.HardwareAbstraction;
+using Mosa.DeviceSystem.Keyboard;
+using Mosa.DeviceSystem.Mouse;
+using Mosa.DeviceSystem.Services;
+using Mosa.Kernel.BareMetal;
+using Mosa.Windows;
+
+namespace Mosa.BareMetal.Nova.Graphical;
+
+/// <summary>Opt-in x86 framebuffer demonstration of the Windows compositor.</summary>
+internal static class WindowsDesktop
+{
+	private static bool floodStarted;
+	private static bool readStarted;
+
+	private sealed class Font : IGlyphSource
+	{
+		private readonly ASC16Font font = new ASC16Font();
+
+		public byte GetRow(char character, int row) => font.GetRow(character, row);
+	}
+
+	public static void Start()
+	{
+		var forceVirtio = BootOptions.IsValue("windowsdisplay", "virtio");
+		var automatic = BootOptions.IsValue("windowsdisplay", "auto");
+		if (BootOptions.Contains("windowsdisplay=") && !forceVirtio && !automatic
+			&& !BootOptions.IsValue("windowsdisplay", "multiboot"))
+		{
+			HAL.Abort("Nova Windows: unsupported windowsdisplay option.");
+			return;
+		}
+		var graphics = forceVirtio || automatic ? FindVirtioDisplay() : null;
+		IDisplay display;
+		if (graphics != null)
+		{
+			// VirtIO currently needs a full-frame transfer for non-origin damage.
+			display = new GraphicsDeviceDisplay(graphics, 640, 480, requiresFullFrameTransfer: true);
+			Debug.WriteLine("Nova Windows display: VirtIO GPU.");
+		}
+		else if (forceVirtio)
+		{
+			HAL.Abort("Nova Windows requires an online VirtIO GPU for windowsdisplay=virtio.");
+			return;
+		}
+		else if (MultibootDisplay.TryCreate(out var multibootDisplay))
+		{
+			display = multibootDisplay;
+			Debug.WriteLine("Nova Windows display: Multiboot framebuffer.");
+		}
+		else
+		{
+			Debug.WriteLine("Nova Windows requires a supported Multiboot RGB framebuffer; compile with -video.");
+			HAL.Abort("Nova Windows framebuffer unavailable.");
+			return;
+		}
+		if (display.Width < 320 || display.Height < 240)
+		{
+			HAL.Abort("Nova Windows requires a framebuffer of at least 320x240.");
+			return;
+		}
+
+		var compositor = new Compositor(display);
+		if (BootOptions.IsValue("wallpaper", "nova"))
+		{
+			var data = File.ReadAllBytes("NOVA.BMP");
+			if (!NovaBitmap.TryCreate(data, out var bitmap, out _))
+			{
+				HAL.Abort("Nova Windows requires a valid NOVA.BMP wallpaper.");
+				return;
+			}
+			bitmap.DrawTo(compositor.Background);
+		}
+		else
+			Backgrounds.FillLinear(compositor.Background, 0xFF001838, 0xFF004868, true);
+
+		var manager = new WindowManager(compositor);
+		var glyphs = new GlyphCache(new Font());
+		var columns = Math.Min(80, (display.Width - 48) / 8);
+		var rows = Math.Min(24, (display.Height - 100) / 16);
+		var terminalWindow = manager.Create("Terminal", 20, 24, columns * 8, rows * 16, 20, true);
+		var aboutWindow = manager.Create("About Nova", 60, 88, Math.Min(256, display.Width - 80), 64, 20, true);
+		var client = terminalWindow.Client;
+		var title = terminalWindow.TitleBar;
+		var about = aboutWindow.Client;
+		var aboutTitle = aboutWindow.TitleBar;
+		about.Client.Fill(0, 0, about.Client.Width, about.Client.Height, 0xFF18283C);
+		DrawText(about.Client, glyphs, 8, 8, "MOSA Nova", 0xFFFFFFFF);
+		DrawText(about.Client, glyphs, 8, 28, "Software desktop", 0xFFFFFFFF);
+		var taskbar = new Taskbar(compositor, glyphs, 0, display.Height - 24, display.Width, 24);
+		taskbar.Add(terminalWindow, "Terminal", 88);
+		taskbar.Add(aboutWindow, "About", 80, false);
+		var menu = new StartMenu(compositor, glyphs, "Nova", 0, display.Height - 100, 120, 76);
+		menu.Add("Terminal");
+		menu.Add("About");
+		menu.Redraw();
+		var cursor = new Window("Cursor", 0, 0, 8, 16, WindowLayer.Cursor);
+		for (var y = 0; y < 12; y++)
+			for (var x = 0; x <= y / 2 && x < 8; x++)
+				cursor.Client.SetPixel(x, y, 0xFFFFFFFF);
+		manager.SetVisible(aboutWindow, false);
+		compositor.Add(cursor);
+		var active = client;
+		Focus(manager, compositor, glyphs, terminalWindow, aboutWindow, taskbar, active);
+
+		var session = new ConsoleSession(columns, rows, 1024, 0xFFFFFFFF, 0xFF101820);
+		var snapshot = new ConsoleSnapshot(columns, rows);
+		var renderer = new ConsoleRenderer(columns, rows, glyphs);
+		ScreenConsole.SetOutput(new WindowsConsoleOutput(session));
+		var consoleInput = new WindowsConsoleInput(session);
+		ScreenConsole.SetInput(consoleInput);
+		Write(session, "MOSA Nova graphical terminal\nType help for commands.\n> ");
+		var input = new char[128];
+		var length = 0;
+		var service = Kernel.BareMetal.Kernel.ServiceManager.GetFirstService<DeviceService>();
+		var device = service == null ? null : service.GetFirstDevice<IMouseDevice>();
+		var mouse = device == null ? null : device.DeviceDriver as IMouseDevice;
+		if (mouse != null)
+			mouse.SetScreenResolution((uint)display.Width, (uint)display.Height);
+		else
+			Debug.WriteLine("Nova Windows: mouse unavailable.");
+		var lastMouseX = 0;
+		var lastMouseY = 0;
+		var held = false;
+		Window dragTitle = null;
+		Window dragClient = null;
+		var resizing = false;
+		var dragX = 0;
+		var dragY = 0;
+		var maximized = false;
+		var restoreX = 0;
+		var restoreY = 0;
+		var restoreColumns = 0;
+		var restoreRows = 0;
+		var frequency = Platform.GetPerformanceCounterFrequency();
+		var counterMask = Platform.GetPerformanceCounterMask();
+		var blinkInterval = frequency / 2;
+		var frameInterval = frequency / 60;
+		var lastBlink = Platform.ReadPerformanceCounter();
+		var lastFrame = lastBlink;
+		var firstFrame = true;
+		var cursorVisible = true;
+		var readStarting = false;
+		Debug.WriteLine("Nova Windows desktop started.");
+
+		for (;;)
+		{
+			if (readStarting && consoleInput.HasReader)
+				readStarting = false;
+			var key = readStarting || Kernel.BareMetal.Kernel.Keyboard == null
+				? null : Kernel.BareMetal.Kernel.Keyboard.GetKeyPressed(false, true);
+			var activity = key != null;
+			if (key != null && menu.Visible)
+			{
+				if (key.Character == (char)27)
+					menu.SetVisible(false);
+			}
+			else if (key != null && active == client)
+			{
+				if (key.KeyType == KeyType.PageUp)
+					session.ScrollBy(rows - 1);
+				else if (key.KeyType == KeyType.PageDown)
+					session.ScrollBy(1 - rows);
+				var c = key.Character;
+				if (c >= ' ' || c == '\n' || c == '\b')
+					session.SetScrollback(0);
+				var consumed = consoleInput.Accept(c);
+				if (!consumed && c == '\n')
+				{
+					Write(session, "\n");
+					var command = new string(input, 0, length);
+					var prompt = true;
+					if (command == "clear")
+						session.Clear();
+					else if (command == "help")
+						Write(session, "Commands: help, clear, console, bench, flood, read, echo TEXT\n");
+					else if (command == "read")
+					{
+						if (readStarted)
+							Write(session, "Read demonstration already started.\n");
+						else
+						{
+							readStarted = true;
+							prompt = false;
+							readStarting = true;
+							Scheduler.CreateThread(ReadInput);
+						}
+					}
+					else if (command == "flood")
+					{
+						if (floodStarted)
+							Write(session, "Flood demonstration already started.\n");
+						else
+						{
+							floodStarted = true;
+							Scheduler.CreateThread(FloodOutput);
+							Write(session, "Concurrent output started.\n");
+						}
+					}
+					else if (command == "bench")
+					{
+						if (Benchmark(session, snapshot, renderer, compositor, client, display, glyphs, counterMask))
+							Write(session, "Benchmark complete; results on serial debug.\n");
+						else
+							Write(session, "Benchmark failed; see serial debug.\n");
+					}
+					else if (command == "console")
+					{
+						ScreenConsole.SetForground(ScreenColor.BrightGreen);
+						System.Console.WriteLine("Screen console output");
+						ScreenConsole.SetForground(ScreenColor.White);
+					}
+					else if (command.Length >= 5 && command.Substring(0, 5) == "echo ")
+					{
+						Write(session, command.Substring(5));
+						Write(session, "\n");
+					}
+					else if (command.Length != 0)
+						Write(session, "Unknown command\n");
+					length = 0;
+					if (prompt)
+						Write(session, "> ");
+				}
+				else if (!consumed && c == '\b' && length > 0)
+				{
+					length--;
+					Write(session, "\b \b");
+				}
+				else if (!consumed && c >= ' ' && length < input.Length)
+				{
+					input[length++] = c;
+					if (!session.Write(c))
+						Debug.WriteLine("Nova Windows: unsupported terminal control sequence.");
+				}
+			}
+
+			if (mouse != null)
+			{
+				var x = (int)Math.Min(mouse.X, (uint)(display.Width - 1));
+				var y = (int)Math.Min(mouse.Y, (uint)(display.Height - 1));
+				var down = mouse.State == MouseState.Left;
+				activity |= down != held || x != lastMouseX || y != lastMouseY;
+				if (down && !held)
+				{
+					var hit = compositor.HitTest(x, y);
+					var managedHit = manager.TryHitTest(x, y, out var target, out _, out _, out _);
+					var taskbarTarget = hit == taskbar.SurfaceWindow ? taskbar.HitWindow(x - taskbar.SurfaceWindow.X, y - taskbar.SurfaceWindow.Y) : null;
+					if (hit == taskbar.SurfaceWindow && taskbar.IsStartButton(x - taskbar.SurfaceWindow.X, y - taskbar.SurfaceWindow.Y))
+						menu.SetVisible(!menu.Visible);
+					else if (hit == menu.SurfaceWindow)
+					{
+						var selected = menu.HitTest(x - menu.SurfaceWindow.X, y - menu.SurfaceWindow.Y);
+						menu.SetVisible(false);
+						if (selected == 1)
+						{
+							manager.SetVisible(aboutWindow, true);
+							taskbar.SetEntryVisible(aboutWindow, true);
+							active = about;
+						}
+						else if (selected == 0)
+						{
+							RestoreTerminal(manager, terminalWindow);
+							active = client;
+						}
+						Focus(manager, compositor, glyphs, terminalWindow, aboutWindow, taskbar, active);
+					}
+					else
+					{
+						if (menu.Visible)
+							menu.SetVisible(false);
+						if (taskbarTarget == terminalWindow)
+						{
+							RestoreTerminal(manager, terminalWindow);
+							active = client;
+						}
+						else if (taskbarTarget == aboutWindow)
+							active = about;
+						else if (managedHit && target == terminalWindow)
+							active = client;
+						else if (managedHit && target == aboutWindow)
+							active = about;
+						else
+							hit = null;
+						if (hit != null)
+						{
+							var titleHit = hit == title
+								? WindowTitleBar.HitTest(terminalWindow, WindowControls.Minimize | WindowControls.Maximize, x - title.X, y - title.Y)
+								: hit == aboutTitle
+									? WindowTitleBar.HitTest(aboutWindow, WindowControls.Close, x - aboutTitle.X, y - aboutTitle.Y)
+									: WindowTitleHit.None;
+							if (titleHit == WindowTitleHit.Close)
+							{
+								manager.SetVisible(aboutWindow, false);
+								taskbar.SetEntryVisible(aboutWindow, false);
+								active = client.Visible ? client : null;
+							}
+							else if (titleHit == WindowTitleHit.Maximize)
+							{
+								if (!maximized)
+								{
+									restoreX = title.X;
+									restoreY = title.Y;
+									restoreColumns = columns;
+									restoreRows = rows;
+									SetTerminalSize(manager, glyphs, session, terminalWindow,
+										display.Width / 8, (display.Height - 44) / 16,
+										ref columns, ref rows, ref snapshot, ref renderer);
+									manager.Move(terminalWindow, 0, 0);
+									maximized = true;
+								}
+								else
+								{
+									SetTerminalSize(manager, glyphs, session, terminalWindow,
+										restoreColumns, restoreRows, ref columns, ref rows, ref snapshot, ref renderer);
+									manager.Move(terminalWindow, restoreX, restoreY);
+									maximized = false;
+								}
+							}
+							else if (titleHit == WindowTitleHit.Minimize)
+							{
+								manager.Minimize(terminalWindow);
+								active = about.Visible ? about : null;
+							}
+							else if (titleHit == WindowTitleHit.Title)
+							{
+								if (hit != title || !maximized)
+								{
+									dragTitle = hit;
+									dragClient = active;
+									dragX = x - hit.X;
+									dragY = y - hit.Y;
+								}
+							}
+							else if (!maximized && hit == client && x >= client.X + client.Client.Width - 12
+								&& y >= client.Y + client.Client.Height - 12)
+								resizing = true;
+							Focus(manager, compositor, glyphs, terminalWindow, aboutWindow, taskbar, active);
+						}
+					}
+				}
+				if (!down)
+				{
+					dragTitle = null;
+					resizing = false;
+				}
+				if (dragTitle != null && (x != lastMouseX || y != lastMouseY))
+				{
+					manager.Move(dragClient == client ? terminalWindow : aboutWindow, x - dragX, y - dragY);
+				}
+				if (resizing && (x != lastMouseX || y != lastMouseY))
+				{
+					var newColumns = Math.Max(10, Math.Min(display.Width / 8, (x - client.X + 1) / 8));
+					var newRows = Math.Max(3, Math.Min((display.Height - 24) / 16, (y - client.Y + 1) / 16));
+					if (newColumns != columns || newRows != rows)
+					{
+						SetTerminalSize(manager, glyphs, session, terminalWindow, newColumns, newRows,
+							ref columns, ref rows, ref snapshot, ref renderer);
+						Focus(manager, compositor, glyphs, terminalWindow, aboutWindow, taskbar, active);
+					}
+				}
+				if (x != lastMouseX || y != lastMouseY)
+					compositor.Move(cursor, x, y);
+				held = down;
+				lastMouseX = x;
+				lastMouseY = y;
+			}
+
+			var now = Platform.ReadPerformanceCounter();
+			if (blinkInterval != 0 && blinkInterval <= counterMask)
+			{
+				if (((now - lastBlink) & counterMask) >= blinkInterval)
+				{
+					cursorVisible = !cursorVisible;
+					lastBlink = now;
+				}
+			}
+			if (firstFrame || frameInterval == 0 || frameInterval > counterMask
+				|| ((now - lastFrame) & counterMask) >= frameInterval)
+			{
+				if (client.Visible && !compositor.IsFullyOccluded(client))
+				{
+					session.Capture(snapshot);
+					var changed = renderer.Render(snapshot, client.Client, cursorVisible);
+					if (!changed.IsEmpty)
+						compositor.InvalidateClient(client, changed);
+				}
+				compositor.Render();
+				firstFrame = false;
+				lastFrame = now;
+			}
+			HAL.Yield();
+			if (!activity)
+				Platform.Scheduler.Idle();
+		}
+	}
+
+	private static IGraphicsDevice FindVirtioDisplay()
+	{
+		var service = Kernel.BareMetal.Kernel.ServiceManager.GetFirstService<DeviceService>();
+		if (service == null)
+			return null;
+		foreach (var candidate in service.GetDevices<IGraphicsDevice>(DeviceStatus.Online))
+			if (candidate.Name == "VIRTIO_GPU")
+				return candidate.DeviceDriver as IGraphicsDevice;
+		return null;
+	}
+
+	private static void SetTerminalSize(WindowManager manager, GlyphCache glyphs, ConsoleSession session,
+		ManagedWindow window, int newColumns, int newRows, ref int columns, ref int rows,
+		ref ConsoleSnapshot snapshot, ref ConsoleRenderer renderer)
+	{
+		session.Resize(newColumns, newRows, 1024);
+		manager.Resize(window, newColumns * 8, newRows * 16);
+		columns = newColumns;
+		rows = newRows;
+		snapshot = new ConsoleSnapshot(columns, rows);
+		renderer = new ConsoleRenderer(columns, rows, glyphs);
+	}
+
+	private static void RestoreTerminal(WindowManager manager, ManagedWindow window)
+	{
+		if (!window.Client.IsMinimized)
+			return;
+		manager.Restore(window);
+	}
+
+	private static void Write(ConsoleSession session, string text)
+	{
+		if (!session.Write(text))
+			Debug.WriteLine("Nova Windows: unsupported terminal control sequence.");
+	}
+
+	private static void FloodOutput()
+	{
+		Debug.WriteLine("Nova Windows concurrent output started.");
+		ScreenConsole.Write("\x1b[96m");
+		for (var i = 0; i < 100000; i++)
+		{
+			ScreenConsole.Write((i & 1) == 0 ? "Concurrent output A\n" : "Concurrent output B\n");
+			if ((i & 255) == 255)
+				HAL.Yield();
+			if ((i + 1) % 10000 == 0)
+				Debug.WriteLine("Nova Windows concurrent output lines: ", (ulong)(i + 1));
+		}
+		ScreenConsole.Write("Concurrent output complete.\n");
+		ScreenConsole.Write("\x1b[37m");
+		Debug.WriteLine("Nova Windows concurrent output completed.");
+	}
+
+	private static void ReadInput()
+	{
+		ScreenConsole.Write("Enter a line: ");
+		var line = System.Console.ReadLine();
+		ScreenConsole.Write("Read: ");
+		ScreenConsole.WriteLine(line);
+		ScreenConsole.Write("> ");
+		Debug.WriteLine("Nova Windows line input: ", line);
+	}
+
+	private static bool Benchmark(ConsoleSession session, ConsoleSnapshot snapshot, ConsoleRenderer renderer,
+		Compositor compositor, Window client, IDisplay display, GlyphCache glyphs, ulong counterMask)
+	{
+		Debug.WriteLine("Nova Windows benchmark counter frequency: ", Platform.GetPerformanceCounterFrequency());
+		var counts = new[] { 100, 1000, 10000, 100000 };
+		foreach (var count in counts)
+		{
+			session.Clear();
+			var glyphCount = renderer.GlyphsRasterized;
+			var copied = renderer.PixelsCopied;
+			var frames = compositor.FramesPresented;
+			var regions = compositor.RegionsPresented;
+			var pixels = compositor.PixelsPresented;
+			var graphicsDisplay = display as GraphicsDeviceDisplay;
+			var transferred = graphicsDisplay == null ? 0UL : graphicsDisplay.PixelsTransferred;
+			var start = Platform.ReadPerformanceCounter();
+			var lastSample = start;
+			ulong processTicks = 0;
+			for (var i = 0; i < count; i++)
+			{
+				if (!session.WriteBytes("0123456789 native benchmark line\n"))
+					Debug.WriteLine("Nova Windows: benchmark text rejected.");
+				if ((i & 255) == 255)
+				{
+					var sample = Platform.ReadPerformanceCounter();
+					processTicks += (sample - lastSample) & counterMask;
+					lastSample = sample;
+				}
+			}
+			var processed = Platform.ReadPerformanceCounter();
+			processTicks += (processed - lastSample) & counterMask;
+			session.Capture(snapshot);
+			var changed = renderer.Render(snapshot, client.Client, false);
+			var rasterized = Platform.ReadPerformanceCounter();
+			if (!changed.IsEmpty)
+				compositor.InvalidateClient(client, changed);
+			compositor.Render();
+			var presented = Platform.ReadPerformanceCounter();
+			var frameCount = compositor.FramesPresented - frames;
+			var pixelCount = compositor.PixelsPresented - pixels;
+			Debug.Write("Nova Windows benchmark lines=");
+			Debug.Write((ulong)count);
+			Debug.Write(" process_ticks=");
+			Debug.Write(processTicks);
+			Debug.Write(" raster_ticks=");
+			Debug.Write((rasterized - processed) & counterMask);
+			Debug.Write(" compose_present_ticks=");
+			Debug.Write((presented - rasterized) & counterMask);
+			Debug.Write(" frames=");
+			Debug.Write(frameCount);
+			Debug.Write(" glyphs=");
+			Debug.Write(renderer.GlyphsRasterized - glyphCount);
+			Debug.Write(" copied_pixels=");
+			Debug.Write(renderer.PixelsCopied - copied);
+			Debug.Write(" dirty_regions=");
+			Debug.Write(compositor.RegionsPresented - regions);
+			Debug.Write(" framebuffer_bytes=");
+			Debug.Write(pixelCount * 4);
+			Debug.Write(" device_transfer_bytes=");
+			Debug.Write((graphicsDisplay == null ? pixelCount : graphicsDisplay.PixelsTransferred - transferred) * 4);
+			Debug.WriteLine();
+		}
+		return BenchmarkScrolling(snapshot.Columns, snapshot.VisibleRows, glyphs, counterMask);
+	}
+
+	private static bool BenchmarkScrolling(int columns, int rows, GlyphCache glyphs, ulong counterMask)
+	{
+		var incrementalSession = new ConsoleSession(columns, rows, 1024, 0xFFFFFFFF, 0xFF101820);
+		var fullSession = new ConsoleSession(columns, rows, 1024, 0xFFFFFFFF, 0xFF101820);
+		var incrementalSnapshot = new ConsoleSnapshot(columns, rows);
+		var fullSnapshot = new ConsoleSnapshot(columns, rows);
+		var incrementalRenderer = new ConsoleRenderer(columns, rows, glyphs);
+		var fullRenderer = new ConsoleRenderer(columns, rows, glyphs);
+		var incrementalSurface = new Surface(columns * 8, rows * 16, columns * 8);
+		var fullSurface = new Surface(columns * 8, rows * 16, columns * 8);
+		for (var i = 0; i < rows; i++)
+		{
+			if (!incrementalSession.WriteBytes("native scroll line\n") || !fullSession.WriteBytes("native scroll line\n"))
+			{
+				Debug.WriteLine("Nova Windows: benchmark text rejected.");
+				return false;
+			}
+		}
+		incrementalSession.Capture(incrementalSnapshot);
+		fullSession.Capture(fullSnapshot);
+		incrementalRenderer.Render(incrementalSnapshot, incrementalSurface, false);
+		fullRenderer.Render(fullSnapshot, fullSurface, false);
+		var incrementalGlyphs = incrementalRenderer.GlyphsRasterized;
+		var fullGlyphs = fullRenderer.GlyphsRasterized;
+		var incrementalTicks = RunScrollBenchmark(incrementalSession, incrementalSnapshot, incrementalRenderer,
+			incrementalSurface, false, counterMask);
+		var fullTicks = RunScrollBenchmark(fullSession, fullSnapshot, fullRenderer, fullSurface, true, counterMask);
+		var match = true;
+		for (var y = 0; y < incrementalSurface.Height && match; y++)
+			for (var x = 0; x < incrementalSurface.Width; x++)
+				if (incrementalSurface.GetPixel(x, y) != fullSurface.GetPixel(x, y))
+				{
+					match = false;
+					break;
+				}
+		Debug.Write("Nova Windows benchmark scrolls=100 incremental_ticks=");
+		Debug.Write(incrementalTicks);
+		Debug.Write(" full_ticks=");
+		Debug.Write(fullTicks);
+		Debug.Write(" incremental_glyphs=");
+		Debug.Write(incrementalRenderer.GlyphsRasterized - incrementalGlyphs);
+		Debug.Write(" full_glyphs=");
+		Debug.Write(fullRenderer.GlyphsRasterized - fullGlyphs);
+		Debug.Write(" copied_pixels=");
+		Debug.Write(incrementalRenderer.PixelsCopied);
+		Debug.Write(" pixel_match=");
+		Debug.Write(match ? 1UL : 0UL);
+		Debug.WriteLine();
+		return match;
+	}
+
+	private static ulong RunScrollBenchmark(ConsoleSession session, ConsoleSnapshot snapshot, ConsoleRenderer renderer,
+		Surface target, bool fullRedraw, ulong counterMask)
+	{
+		var previous = Platform.ReadPerformanceCounter();
+		ulong ticks = 0;
+		for (var i = 0; i < 100; i++)
+		{
+			if (!session.WriteBytes("native scroll line\n"))
+				Debug.WriteLine("Nova Windows: benchmark text rejected.");
+			session.Capture(snapshot);
+			if (fullRedraw)
+				renderer.Invalidate();
+			renderer.Render(snapshot, target, false);
+			var sample = Platform.ReadPerformanceCounter();
+			ticks += (sample - previous) & counterMask;
+			previous = sample;
+		}
+		return ticks;
+	}
+
+	private static void Focus(WindowManager manager, Compositor compositor, GlyphCache glyphs,
+		ManagedWindow terminalWindow, ManagedWindow aboutWindow, Taskbar taskbar, Window active)
+	{
+		var title = terminalWindow.TitleBar;
+		var client = terminalWindow.Client;
+		var aboutTitle = aboutWindow.TitleBar;
+		var terminalActive = active == client;
+		if (active != null)
+			manager.Focus(terminalActive ? terminalWindow : aboutWindow);
+		WindowTitleBar.Draw(terminalWindow, glyphs, "Nova Terminal", WindowControls.Minimize | WindowControls.Maximize);
+		WindowTitleBar.Draw(aboutWindow, glyphs, "About Nova", WindowControls.Close);
+		taskbar.Redraw();
+		compositor.InvalidateClient(title, new Rectangle(0, 0, title.Client.Width, title.Client.Height));
+		compositor.InvalidateClient(aboutTitle, new Rectangle(0, 0, aboutTitle.Client.Width, aboutTitle.Client.Height));
+	}
+
+	private static void DrawText(Surface surface, GlyphCache glyphs, int x, int y, string text, uint color)
+	{
+		BitmapText.Draw(surface, glyphs, text, x, y, color, new Rectangle(0, 0, surface.Width, surface.Height));
+	}
+}

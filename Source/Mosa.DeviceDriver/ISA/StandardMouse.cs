@@ -36,6 +36,7 @@ public class StandardMouse : BaseDeviceDriver, IMouseDevice
 
 	private uint screenWidth, screenHeight;
 	private PhaseType phase;
+	private byte packetFlags;
 
 	public uint X { get; set; }
 
@@ -67,6 +68,7 @@ public class StandardMouse : BaseDeviceDriver, IMouseDevice
 		WriteRegister(SetDefaults);
 		WriteRegister(EnableDataReporting);
 		WriteRegister(SetSampleRate, 200);
+		phase = PhaseType.HandleState;
 	}
 
 	public override void Probe() => Device.Status = DeviceStatus.Available;
@@ -90,6 +92,7 @@ public class StandardMouse : BaseDeviceDriver, IMouseDevice
 					if ((b & (1 << 3)) != 1 << 3)
 						return true;
 
+					packetFlags = b;
 					State = (b & 0x07) switch
 					{
 						0x01 => MouseState.Left,
@@ -104,7 +107,7 @@ public class StandardMouse : BaseDeviceDriver, IMouseDevice
 				}
 			case PhaseType.HandleXCoordinate:
 				{
-					var xOffset = b > 127 ? -(255 - b) : b;
+					var xOffset = (packetFlags & 0x40) != 0 ? 0 : (packetFlags & 0x10) != 0 ? b - 256 : b;
 					X = (uint)Math.Clamp(X + xOffset, 0, screenWidth);
 
 					phase = PhaseType.HandleYCoordinate;
@@ -112,7 +115,7 @@ public class StandardMouse : BaseDeviceDriver, IMouseDevice
 				}
 			case PhaseType.HandleYCoordinate:
 				{
-					var yOffset = b > 127 ? -(255 - b) : b;
+					var yOffset = (packetFlags & 0x80) != 0 ? 0 : (packetFlags & 0x20) != 0 ? b - 256 : b;
 					Y = (uint)Math.Clamp(Y - yOffset, 0, screenHeight);
 
 					phase = PhaseType.HandleState;
@@ -145,13 +148,8 @@ public class StandardMouse : BaseDeviceDriver, IMouseDevice
 
 	private void WriteRegister(byte cmd, byte value)
 	{
-		WaitReady(WaitType.Write);
-		command.Write8(cmd);
-		WaitReady(WaitType.Write);
-		data.Write8(value);
-		WaitReady(WaitType.Write);
-
-		ReadRegister();
+		WriteRegister(cmd);
+		WriteRegister(value);
 	}
 
 	private byte ReadRegister()

@@ -39,13 +39,17 @@ namespace Mosa.DeviceSystem.HardwareAbstraction
 {
 	public sealed class HardwareResources
 	{
-		public IOPortReadWrite GetIOPortReadWrite(byte index, ushort offset) => new();
+		public IOPortReadWrite GetIOPortReadWrite(byte index, ushort offset) => new(index);
 		public IOPortRead GetIOPortRead(byte index, ushort offset) => new();
 	}
 
 	public sealed class IOPortReadWrite
 	{
-		public byte Read8() => HAL.ReadData();
+		private readonly byte index;
+
+		public IOPortReadWrite(byte index) => this.index = index;
+		public byte Read8() => index == 1 ? (byte)1 : HAL.ReadData();
+		public void Write8(byte value) => HAL.Writes.Add((index, value));
 	}
 
 	public sealed class IOPortRead
@@ -57,6 +61,7 @@ namespace Mosa.DeviceSystem.HardwareAbstraction
 	{
 		public static readonly Queue<byte> Data = new();
 		public static readonly List<string> Messages = new();
+		public static readonly List<(byte Index, byte Value)> Writes = new();
 		public static Action OnYield;
 		public static int Reads;
 		[ThreadStatic] public static uint InterruptState;
@@ -139,6 +144,49 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			for (var index = 0; index < 255; index++)
 				Assert.Equal((byte)index, keyboard.GetScanCode());
 			Assert.Equal(0, keyboard.GetScanCode());
+		}
+
+		[Fact]
+		public void MouseAcceptsPacketsAfterInitializationConsumesAcknowledgements()
+		{
+			HAL.Data.Clear();
+			HAL.Writes.Clear();
+			HAL.Data.Enqueue(0);
+			HAL.Data.Enqueue(0xFA);
+			HAL.Data.Enqueue(0xFA);
+			HAL.Data.Enqueue(0xFA);
+			HAL.Data.Enqueue(0xFA);
+			var mouse = new StandardMouse { Device = new Device() };
+			mouse.Initialize();
+			Assert.Equal(new (byte, byte)[] { (1, 0xD4), (0, 0xF3), (1, 0xD4), (0, 200) }, HAL.Writes.TakeLast(4));
+			mouse.SetScreenResolution(640, 480);
+			HAL.Data.Enqueue(0x09);
+			HAL.Data.Enqueue(10);
+			HAL.Data.Enqueue(5);
+			mouse.OnInterrupt();
+			mouse.OnInterrupt();
+			mouse.OnInterrupt();
+			Assert.Equal(330u, mouse.X);
+			Assert.Equal(235u, mouse.Y);
+			Assert.Equal(Mosa.DeviceSystem.Mouse.MouseState.Left, mouse.State);
+
+			HAL.Data.Enqueue(0x38);
+			HAL.Data.Enqueue(0xFF);
+			HAL.Data.Enqueue(0x38);
+			mouse.OnInterrupt();
+			mouse.OnInterrupt();
+			mouse.OnInterrupt();
+			Assert.Equal(329u, mouse.X);
+			Assert.Equal(435u, mouse.Y);
+
+			HAL.Data.Enqueue(0x08);
+			HAL.Data.Enqueue(200);
+			HAL.Data.Enqueue(0);
+			mouse.OnInterrupt();
+			mouse.OnInterrupt();
+			mouse.OnInterrupt();
+			Assert.Equal(529u, mouse.X);
+			Assert.Empty(HAL.Data);
 		}
 	}
 }

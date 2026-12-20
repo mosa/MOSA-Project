@@ -4,12 +4,30 @@ namespace Mosa.Kernel.BareMetal;
 
 public static class ScreenConsole
 {
+	private static IScreenConsoleOutput output;
+	private static IScreenConsoleInput input;
+
 	public const byte Escape = 0x1b;
 	public const byte Newline = 0x0A;
 	public const byte Formfeed = 0x0C;
 	public const byte Backspace = 0x08;
 
 	#region Public API
+
+	/// <summary>
+	/// Selects a post-boot output sink, or restores platform output when null.
+	/// Callers must synchronize sink publication, lifetime and handoff with console writers.
+	/// The sink may be called concurrently and must not write back to ScreenConsole.
+	/// </summary>
+	public static void SetOutput(IScreenConsoleOutput value) => output = value;
+
+	/// <summary>
+	/// Selects a post-boot input provider, or restores platform keyboard input when null.
+	/// Callers must synchronize publication, lifetime and handoff with console readers.
+	/// </summary>
+	public static void SetInput(IScreenConsoleInput value) => input = value;
+
+	internal static IScreenConsoleInput Input => input;
 
 	public static void GotoTop()
 	{
@@ -29,7 +47,11 @@ public static class ScreenConsole
 
 	public static void Write(byte c)
 	{
-		Platform.ConsoleWrite(c);
+		var sink = output;
+		if (sink == null)
+			Platform.ConsoleWrite(c);
+		else
+			sink.Write(c);
 	}
 
 	public static void Write(char c)
@@ -39,9 +61,15 @@ public static class ScreenConsole
 
 	public static void Write(string s)
 	{
+		var sink = output;
+		if (sink != null)
+		{
+			sink.Write(s);
+			return;
+		}
 		foreach (var c in s)
 		{
-			Write((byte)c);
+			Platform.ConsoleWrite((byte)c);
 		}
 	}
 

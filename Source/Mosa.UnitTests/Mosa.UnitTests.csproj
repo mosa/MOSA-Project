@@ -9,6 +9,7 @@
 	
 	<ItemGroup>
 	  <ProjectReference Include="..\Mosa.Korlib\Mosa.Korlib.csproj" />
+	  <ProjectReference Include="..\Mosa.Windows\Mosa.Windows.csproj" />
 	</ItemGroup>
 
 	<ItemGroup>

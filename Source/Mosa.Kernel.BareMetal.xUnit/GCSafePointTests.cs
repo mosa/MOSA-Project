@@ -23,6 +23,8 @@ namespace Mosa.Kernel.BareMetal
 
 	internal static class Platform
 	{
+		internal static Action<byte> ConsoleOutput;
+		internal static void ConsoleWrite(byte value) => ConsoleOutput?.Invoke(value);
 		internal static Mosa.DeviceSystem.Misc.PlatformArchitecture GetPlatformArchitecture() => Mosa.DeviceSystem.Misc.PlatformArchitecture.X86;
 
 		internal static class Scheduler

@@ -50,7 +50,10 @@ public class Keyboard : IKeyboard
 		RightShift = false;
 	}
 
-	public Key GetKeyPressed(bool blocking = false)
+	public Key GetKeyPressed(bool blocking = false) => GetKeyPressed(blocking, false);
+
+	/// <summary>Optionally returns navigation keys as well as regular character keys.</summary>
+	public Key GetKeyPressed(bool blocking, bool includeNavigationKeys)
 	{
 		var scanCode = keyboardDevice.GetScanCode(blocking);
 		if (scanCode == 0)
@@ -60,6 +63,7 @@ public class Keyboard : IKeyboard
 		switch (keyEvent.KeyType)
 		{
 			case KeyType.RegularKey when keyEvent.KeyPress == KeyEvent.KeyPressType.Make:
+			case >= KeyType.Home and <= KeyType.Delete when includeNavigationKeys && keyEvent.KeyPress == KeyEvent.KeyPressType.Make:
 				{
 					var key = new Key
 					{
