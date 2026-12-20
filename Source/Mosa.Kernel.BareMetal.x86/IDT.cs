@@ -2263,7 +2263,13 @@ public static class IDT
 					break;
 				}
 
-				var physicalpage = VirtualPageAllocator.Allocate(new Pointer(cr2));
+				if ((stack.ErrorCode & 9) != 0)
+				{
+					Error(stack, "Page Protection or Reserved Bit Violation");
+					break;
+				}
+
+				var physicalpage = PageTable.ResolvePageFault(new Pointer(cr2));
 
 				if (physicalpage.IsNull)
 				{
@@ -2291,13 +2297,18 @@ public static class IDT
 				BareMetal.Scheduler.ClockInterrupt(stackStatePointer);
 				return;
 
-			case 249:
+			case InterruptVector.SchedulerTimer:
+				LocalAPIC.SendEndOfInterrupt();
+				BareMetal.Scheduler.ClockInterrupt(stackStatePointer);
+				return;
+
+			case InterruptVector.GcStop:
 				if (!GC.GCSafePoint.Park(stackStatePointer, 0x34))
 					Error(stack, "Invalid GC stop context");
 				LocalAPIC.SendEndOfInterrupt();
 				return;
 
-			case 250:
+			case InterruptVector.TlbShootdown:
 				Native.SetCR3(Native.GetCR3());
 				LocalAPIC.SendEndOfInterrupt();
 				return;

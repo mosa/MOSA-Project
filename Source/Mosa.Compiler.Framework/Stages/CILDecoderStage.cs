@@ -1120,15 +1120,22 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 	private string EmitString(string data, uint token)
 	{
 		var symbolName = $"$ldstr${Method.Module.Name}${token}";
-		var linkerSymbol = Linker.DefineSymbol(symbolName, SectionKind.ROData, Architecture.NativeAlignment, (uint)(ObjectHeaderSize + Architecture.NativePointerSize + data.Length * 2));
-		var writer = new BinaryWriter(linkerSymbol.Stream);
+		var linkerSymbol = Linker.GetSymbol(symbolName);
+		lock (linkerSymbol)
+		{
+			if (linkerSymbol.Size != 0)
+				return symbolName;
 
-		var patchType = Architecture.NativePointerSize == 4 ? PatchType.I32 : PatchType.I64;
-		Linker.Link(LinkType.AbsoluteAddress, patchType, linkerSymbol, Compiler.ObjectHeaderSize - Architecture.NativePointerSize, Metadata.TypeDefinition + "System.String", 0);
+			linkerSymbol = Linker.DefineSymbol(symbolName, SectionKind.ROData, Architecture.NativeAlignment, (uint)(ObjectHeaderSize + Architecture.NativePointerSize + data.Length * 2));
+			var writer = new BinaryWriter(linkerSymbol.Stream);
 
-		writer.WriteZeroBytes(Compiler.ObjectHeaderSize);
-		writer.Write(data.Length, Architecture.NativePointerSize);
-		writer.Write(Encoding.Unicode.GetBytes(data));
+			var patchType = Architecture.NativePointerSize == 4 ? PatchType.I32 : PatchType.I64;
+			Linker.Link(LinkType.AbsoluteAddress, patchType, linkerSymbol, Compiler.ObjectHeaderSize - Architecture.NativePointerSize, Metadata.TypeDefinition + "System.String", 0);
+
+			writer.WriteZeroBytes(Compiler.ObjectHeaderSize);
+			writer.Write(data.Length, Architecture.NativePointerSize);
+			writer.Write(Encoding.Unicode.GetBytes(data));
+		}
 		return symbolName;
 	}
 

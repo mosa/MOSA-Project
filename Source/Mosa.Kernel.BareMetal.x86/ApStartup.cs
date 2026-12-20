@@ -118,6 +118,7 @@ internal static class ApStartup
 			return;
 		}
 
+		LocalAPIC.CalibrateSchedulerTimer();
 		Debug.WriteLine("x86.AP: experimental scheduler enabled; SMP coordination is incomplete");
 		var entry = Intrinsic.GetDelegateMethodAddress(new System.Threading.ThreadStart(EnterManagedMode));
 		if (entry.IsNull)
@@ -133,6 +134,7 @@ internal static class ApStartup
 
 	private static void EnterManagedMode()
 	{
+		SSE.Setup();
 		Debug.WriteLine("x86.AP: entering managed mode");
 		if (!LocalAPIC.IsSecondaryProcessorAttachmentValid())
 		{

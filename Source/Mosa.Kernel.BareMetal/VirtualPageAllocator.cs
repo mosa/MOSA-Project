@@ -5,6 +5,7 @@ using Mosa.Runtime;
 
 namespace Mosa.Kernel.BareMetal;
 
+[NoSafePoint]
 public static class VirtualPageAllocator
 {
 	#region Private Members
@@ -47,18 +48,20 @@ public static class VirtualPageAllocator
 		var addressLimit = Pointer.Size == 4 ? X86AddressLimit : X64AddressLimit;
 		var maximumPage = addressLimit / Page.Size;
 
-		Lock();
-		if (NextAvailablePage > maximumPage || count > maximumPage - NextAvailablePage)
+		var state = Lock();
+		try
 		{
-			Unlock();
-			Debug.Fatal();
+			if (NextAvailablePage > maximumPage || count > maximumPage - NextAvailablePage)
+				Debug.Fatal();
+
+			var available = new Pointer(NextAvailablePage * Page.Size);
+			NextAvailablePage += count;
+			return available;
 		}
-
-		var available = new Pointer(NextAvailablePage * Page.Size);
-		NextAvailablePage += count;
-		Unlock();
-
-		return available;
+		finally
+		{
+			Unlock(state);
+		}
 	}
 
 	public static void Release(Pointer virtualPage, uint count)
@@ -66,16 +69,19 @@ public static class VirtualPageAllocator
 		// TODO - Release pages of virtual memory
 	}
 
-	private static void Lock()
+	private static uint Lock()
 	{
+		var state = Platform.Interrupt.SaveAndDisable();
 		while (Interlocked.CompareExchange(ref allocatorLock, 1, 0) != 0)
 		{
 		}
+		return state;
 	}
 
-	private static void Unlock()
+	private static void Unlock(uint state)
 	{
 		Interlocked.Exchange(ref allocatorLock, 0);
+		Platform.Interrupt.Restore(state);
 	}
 
 	public static Pointer Allocate(Pointer virtualPage)

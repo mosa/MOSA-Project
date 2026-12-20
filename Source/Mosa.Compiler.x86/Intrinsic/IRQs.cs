@@ -52,6 +52,7 @@ internal static partial class IntrinsicMethods
 		var interrupt = Operand.CreateLabel(method, transform.Is32BitPlatform);
 
 		var esp = transform.PhysicalRegisters.Allocate32(CPURegister.ESP);
+		var eax = transform.PhysicalRegisters.Allocate32(CPURegister.EAX);
 
 		context.SetInstruction(X86.Cli);
 		if (irq <= 7 || irq >= 16 | irq == 9) // For IRQ 8, 10, 11, 12, 13, 14 the cpu will automatically pushed the error code
@@ -60,12 +61,19 @@ internal static partial class IntrinsicMethods
 		}
 		context.AppendInstruction(X86.Push32, null, Operand.CreateConstant32(irq));
 		context.AppendInstruction(X86.Pushad);
-		context.AppendInstruction(X86.Push32, null, esp);
+		context.AppendInstruction(X86.Mov32, eax, esp);
+		// Keep the existing frame offsets; extended state lives below it at a 16-byte aligned address.
+		context.AppendInstruction(X86.Sub32, esp, esp, Operand.CreateConstant32(528));
+		context.AppendInstruction(X86.And32, esp, esp, Operand.CreateConstant32(0xFFFFFFF0u));
+		context.AppendInstruction(X86.Fxsave, null, esp);
+		context.AppendInstruction(X86.MovStore32, null, esp, Operand.CreateConstant32(512), eax);
+		context.AppendInstruction(X86.Push32, null, eax);
 		context.AppendInstruction(X86.Call, null, interrupt);
-		context.AppendInstruction(X86.Pop32, esp);
+		context.AppendInstruction(X86.Add32, esp, esp, Operand.Constant32_4);
+		context.AppendInstruction(X86.Fxrstor, null, esp);
+		context.AppendInstruction(X86.MovLoad32, esp, esp, Operand.CreateConstant32(512));
 		context.AppendInstruction(X86.Popad);
 		context.AppendInstruction(X86.Add32, esp, esp, Operand.Constant32_8);
-		context.AppendInstruction(X86.Sti);
 		context.AppendInstruction(X86.IRetd);
 	}
 

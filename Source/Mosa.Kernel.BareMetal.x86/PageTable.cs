@@ -21,6 +21,7 @@ internal static class PageTable
 	private static bool trampolineMappingsProtected;
 	private static bool startupMappingsProtected;
 	private static int mappingLock;
+	private static Pointer faultScratchPage;
 
 	#region Constants
 
@@ -412,15 +413,55 @@ internal static class PageTable
 
 			var apicId = ProcessorTopology.GetApicId(index);
 			if (apicId != ProcessorTopology.BootstrapApicId)
-				LocalAPIC.TrySendIpi((byte)apicId, 250);
+				LocalAPIC.TrySendIpi((byte)apicId, InterruptVector.TlbShootdown);
+		}
+	}
+
+	internal static Pointer ResolvePageFault(Pointer virtualAddress)
+	{
+		var state = InterruptState.SaveAndDisable();
+		while (Interlocked.CompareExchange(ref mappingLock, 1, 0) != 0)
+		{
+		}
+		try
+		{
+			const uint addressMask = 0xFFFFF000u;
+			var page = virtualAddress.ToUInt32() & addressMask;
+			var entry = PageTables.Load32(page >> 10);
+			if ((entry & Constant.Present) != 0)
+			{
+				Native.SetCR3(Native.GetCR3());
+				return new Pointer(entry & addressMask);
+			}
+
+			if (faultScratchPage.IsNull)
+				faultScratchPage = VirtualPageAllocator.ReservePage();
+
+			var physical = PageFrameAllocator.Allocate();
+			if (physical.IsNull)
+				return Pointer.Zero;
+
+			var scratchOffset = faultScratchPage.ToUInt32() >> 10;
+			PageTables.Store32(scratchOffset, physical.ToUInt32() | Constant.Present | Constant.ReadWrite);
+			Native.SetCR3(Native.GetCR3());
+			Page.ClearPage(faultScratchPage);
+			PageTables.Store32(scratchOffset, 0);
+			// Publish only after initialization; a second CPU may already be waiting on this fault.
+			PageTables.Store32(page >> 10, physical.ToUInt32() | Constant.Present | Constant.ReadWrite | Constant.UserSupervisor);
+			Native.SetCR3(Native.GetCR3());
+			return physical;
+		}
+		finally
+		{
+			Interlocked.Exchange(ref mappingLock, 0);
+			InterruptState.Restore(state);
 		}
 	}
 
 	public static Pointer GetPhysicalAddressFromVirtual(Pointer virtualAddress)
 	{
 		var address = virtualAddress.ToUInt32();
-		var offset = ((address & 0xFFFFF000u) >> 10) + (address & 0xFFFu);
-
-		return PageTables.LoadPointer(offset);
+		var entry = PageTables.Load32((address & 0xFFFFF000u) >> 10);
+		return (entry & Constant.Present) == 0 ? Pointer.Zero : new Pointer((entry & 0xFFFFF000u) | (address & 0xFFFu));
 	}
 }

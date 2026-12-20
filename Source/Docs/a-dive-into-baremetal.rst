@@ -346,18 +346,24 @@ The physical allocator reserves unavailable entries, marks available ranges, and
 never be returned to the page pool.
 
 Virtual allocation in the neutral allocator is monotonic. It starts at a platform-specific address region and advances
-by whole pages. The virtual allocator is therefore a reservation mechanism, not yet a general virtual-memory manager.
-Virtual-page release is still incomplete. ``MapPhysical`` is deliberately strict: the caller must provide aligned input,
-and identity mapping reserves tracked physical pages unless an existing physical region is already in use.
+by whole pages. Reservations use a spinlock with saved interrupt state; the interrupt-state hooks are implemented on x86,
+while their default implementations do not provide protection on other platforms. The virtual allocator is therefore a
+reservation mechanism, not yet a general virtual-memory manager. Virtual-page release is still incomplete. ``MapPhysical``
+is deliberately strict: the caller must provide aligned input, and identity mapping reserves tracked physical pages unless
+an existing physical region is already in use.
 
-A normal managed allocation passes through ``GCMemory.AllocateMemory``. The method size-aligns the object and then uses
-``Interlocked`` protection around the active heap and heap-table updates. If the remaining active heap is too small, the
-allocator creates a larger 16 MiB-aligned virtual heap. This is a bump allocator, not a compacting collector: abandoned
-tail space remains in the old heap.
+A normal managed allocation passes through ``GCMemory.AllocateMemory``. The caller size-aligns the object; the allocator
+uses ``Interlocked`` protection around the active heap and heap-table updates, saving and restoring interrupt state through
+the platform hooks (implemented on x86). If the remaining active heap is too small, the allocator creates a page-aligned
+heap of at least 16 MiB, or larger for oversized requests. The allocation is cleared while the heap lock is held, so shared
+heap pages are faulted in before another CPU allocates from them. This is a bump allocator, not a compacting collector:
+abandoned tail space remains in the old heap.
 
 Manual kernel allocation uses ``VirtualMemoryAllocator.AllocateMemory`` and stores a 32-bit size immediately before each
-allocation for later heap maintenance. It also aligns addresses but does not implement free/reuse in the current design.
-Callers should therefore treat its allocated memory as long-lived unless a future reclamation implementation is added.
+allocation for later heap maintenance. Its heap updates and initialization use a spinlock with saved platform interrupt
+state, implemented on x86. Alignment must be a power of two no greater than a page (zero selects one-byte alignment).
+Oversized requests receive a sufficiently large page-aligned heap. It does not implement free/reuse in the current design;
+callers should therefore treat its allocated memory as long-lived unless a future reclamation implementation is added.
 
 Interrupt and exception flow
 ============================
@@ -372,8 +378,10 @@ into HAL IRQ numbers and calls ``HAL.ProcessInterrupt``. The HAL delegates to ``
 
 For software interrupts, the HAL and scheduler distinguish fixed vectors from device vectors. Clock interrupts are
 acknowledged by the interrupt controller before scheduling runs, because a context switch may not return to the original
-interrupt frame. The yield, termination and system-call vectors use separate software entries. Vector 255 is reserved
-for local-APIC spurious interrupts and performs no PIC or local-APIC acknowledgment work.
+interrupt frame. The yield, termination and system-call vectors use separate software entries. On x86, vectors 248 and
+249 are reserved for TLB shootdown and GC stop IPIs; vector 250 is the unit-test runner's software signal and reaches the
+registered interrupt handler. Vector 255 is reserved for local-APIC spurious interrupts and performs no PIC or local-APIC
+acknowledgment work.
 
 The interrupt queue is a bounded linked-slot ring for IRQ numbers. It deduplicates consecutive and already-queued entries,
 and interrupt execution services the queue without allocating memory. This separates an interrupt controller callback from
@@ -400,14 +408,17 @@ selected processor starts scheduling, or the thread will not run. The ordinary `
 first processor to claim the thread; neither form supports migration.
 
 Clock interrupts save the current stack state and select the next thread. Yield and system-call entry do the same for their
-own platform interrupt. Termination marks a thread as terminating while stack reclamation remains a future operation.
-Thread status and pointer fields are intentionally observable only as transient scheduler state, not as a stop-the-world
-snapshot.
+own platform interrupt. On x86 a yield requests a software scheduler interrupt; the separate idle path halts the BSP and
+polls the scheduler on APs until a wakeup mechanism exists. Termination marks a thread as terminating while stack reclamation
+remains a future operation. Thread status and pointer fields are transient observations, not a stop-the-world snapshot.
 
 The x86 ``InterruptState`` helper can save and disable local maskable interrupts and restore the saved enable state in
 nesting order. It does not prevent exceptions, NMIs, explicit yields, or execution on other processors. The x86 mapping lock
-uses it to prevent timer preemption while that lock is held; allocator locks and page-fault re-entry still require an audit
-before AP timer preemption.
+and physical-page allocator use it to prevent timer preemption while their locks are held. The platform-neutral interrupt
+state hooks are currently implemented only on x86; other architectures retain their previous behavior. Other allocator locks
+and page-fault re-entry still require an audit before AP timer preemption. The x86 managed monitor spins rather than blocking,
+so preempting an owner and scheduling a waiter on the same core can deadlock. The current scheduler frame also does not save
+floating-point/SIMD state; these issues must be addressed before treating timer-driven scheduling as general-purpose.
 
 Garbage collection and safepoints
 =================================
@@ -469,7 +480,26 @@ The BSP starts processors sequentially and stops after a failed acknowledgement 
 APs remain parked after initialization unless experimental AP scheduling is separately enabled. When the BSP starts its
 scheduler, it publishes a managed-entry address to each acknowledged AP with a scheduler slot. Each AP validates its local
 APIC attachment, loads the kernel IDT and initializes the kernel scheduler's per-processor state before dispatching.
+x86 interrupt entry preserves x87, MMX, XMM and MXCSR state in a 16-byte aligned FXSAVE area below the existing general-purpose
+frame. Normal return and scheduler dispatch restore it with FXRSTOR. New threads receive an empty x87 stack, zero XMM state
+and default floating-point control registers. IRETD restores the saved interrupt flags without an intervening STI window.
+AVX/XSAVE state is not supported. Each AP enables its own SSE/FXSAVE support before installing the kernel IDT.
 Parked acknowledgements alone do not establish multicore scheduling, and startup failures are not recovered automatically.
+
+The x64 runtime also exposes FXSAVE64 and FXRSTOR64 intrinsics using a 16-byte aligned 512-byte area. Their 64-bit image
+includes XMM0-XMM15 and full-width x87 instruction and data pointers; it does not include AVX/XSAVE-managed state. These
+intrinsics do not by themselves add extended-state preservation to the x64 interrupt or scheduler paths.
+
+x86 monitors encode a stable scheduler thread-slot owner and recursion count in the object lock word. Contending managed
+threads yield when interrupts are enabled, allowing a same-core owner to resume. Interrupt-disabled callers and pre-scheduler
+callers still spin; they must not wait for an owner that cannot run. Exit by a different thread is rejected. This does not
+implement monitor Wait/Pulse, timed acquisition, fairness or cancellation.
+
+Before releasing managed APs, the BSP calibrates a divide-by-16 local APIC timer against a bounded 10-ms PIT interval.
+Firmware-owned unmasked timers are rejected. Each AP arms its own periodic timer on vector 247 before first dispatch.
+The timer acknowledges its local APIC interrupt before scheduling, and wakes HLT-based idle threads. The BSP retains PIC
+timer scheduling; global clock ticks remain BSP-based. The calibration assumes a common local APIC timer rate and is not
+a heterogeneous-hardware guarantee. Timer wakeups bound idle dispatch latency; a dedicated immediate-wakeup IPI is not provided.
 
 The experimental boundary is intentionally small:
 
@@ -503,16 +533,30 @@ mask while the workers use the same C# ``lock``. Workers on slots zero and one p
 does not prove the second worker actually spun, since it may be delayed after announcing its intention. Each worker makes
 10,000 protected updates. For N processors the required count is N * 10,000, the weighted sum is N * (N + 1) / 2 * 10,000,
 and overlapping critical-section entries must be zero. Each worker also checks nested x86 interrupt-state save and restore,
-faults in 16 private virtual pages, and checks that mapping preserves both enabled and disabled interrupt state. After all
-writes it verifies the page contents. The runner requires N to equal the requested QEMU CPU count; its timeout fails the run
-if any worker cannot finish. Without experimental AP scheduling the test cannot pass.
+allocates and releases two distinct physical frames, reserves two distinct virtual pages, faults in 16 private virtual pages,
+and checks that reservation, allocation, release, and mapping preserve both enabled and disabled interrupt state. Workers
+also rendezvous before first writes to 16 shared pages and verify all CPU words, unaligned physical-address translations,
+and exactly one new physical frame per page. The x86 fault resolver serializes allocation and initializes new frames through a private scratch mapping before publishing
+the shared PTE; an already-present page is reused rather than allocated and cleared again. Each worker
+also allocates 64 retained managed arrays, verifies their zero initialization, distinct identities and byte patterns, and
+checks allocation with interrupts enabled and disabled. This checks allocation, not multicore garbage collection. Each worker
+also allocates 16 manual blocks at varying alignments and checks zero initialization, non-overlap, size headers, byte patterns,
+and interrupt state. The startup heap-growth check includes a request larger than the default 16 MiB heap. It then performs
+50 cooperative handoffs with a second thread pinned to its processor and verifies that thread terminates. Both threads
+install distinct x87/XMM register patterns and floating-point control words, checking their preservation across ordinary
+interrupts and every cooperative handoff. A separate per-CPU test yields while holding a recursive monitor, verifies that
+a same-core contender lets its owner run, rejects non-owner Exit, and checks interrupt-disabled acquisition. Eight additional
+handoffs per CPU spin without yielding and require hardware timer preemption, with at least eight observed local ticks;
+both threads also verify their distinct raw floating-point/SIMD state across these timer-only switches.
+The runner requires N to equal the requested QEMU CPU count; its
+timeout fails the run if any worker cannot finish. Without experimental AP scheduling the test cannot pass.
 
 .. code-block:: powershell
 
     powershell -NoProfile -ExecutionPolicy Bypass -File Tests/Test-Harness-Tools/DeveloperValidation/MulticoreLockStress.ps1 -Cores 2 -Optimization 2
 
 For investigation only, ``-ExperimentalScheduler`` passes both boot options to the normal x86 kernel. Experimental
-scheduling does not implement AP timer preemption or a wakeup protocol, and these runs do not establish allocator, interrupt,
+scheduling now uses AP-local timer preemption and timer-driven idle wakeups. These runs do not establish general device,
 GC or TLB safety. Its output must not be interpreted as production SMP acceptance.
 
 .. code-block:: powershell

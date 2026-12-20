@@ -7,6 +7,12 @@ using Xunit;
 
 namespace Mosa.Runtime.x86
 {
+	internal static class InterruptState
+	{
+		internal static uint SaveAndDisable() => Mosa.Kernel.BareMetal.Platform.Interrupt.SaveAndDisable();
+		internal static void Restore(uint state) => Mosa.Kernel.BareMetal.Platform.Interrupt.Restore(state);
+	}
+
 	internal static class Native
 	{
 		internal static bool HasApic = true;
@@ -125,6 +131,85 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			Assert.True(LocalAPIC.IsInitialized);
 		}
 
+		[Theory]
+		[InlineData(0u)]
+		[InlineData(0x200u)]
+		public void TimerCalibrationRestoresBootstrapRegistersAndInterrupts(uint state)
+		{
+			SetUp();
+			Apic.Store32(0x320, LocalAPIC.LVT_MASK | 0x40);
+			Apic.Store32(0x3E0, 11);
+			Apic.Store32(0x380, 123);
+			Apic.Store32(0x390, uint.MaxValue - 256);
+			Mosa.Kernel.BareMetal.Platform.Interrupt.State = state;
+			LocalAPIC.CalibrateSchedulerTimer();
+			Assert.Equal(LocalAPIC.LVT_MASK | 0x40, Apic.Load32(0x320));
+			Assert.Equal(11u, Apic.Load32(0x3E0));
+			Assert.Equal(123u, Apic.Load32(0x380));
+			Assert.Equal(state, Mosa.Kernel.BareMetal.Platform.Interrupt.State);
+		}
+
+		[Fact]
+		public void FailedCalibrationRestoresRegistersAndCannotStartTimer()
+		{
+			SetUp();
+			Apic.Store32(0x320, LocalAPIC.LVT_MASK | 0x40);
+			Apic.Store32(0x3E0, 11);
+			Apic.Store32(0x380, 123);
+			Native.TimerStuckHigh = true;
+			Mosa.Kernel.BareMetal.Platform.Interrupt.State = 0x200;
+			Assert.Throws<InvalidOperationException>(LocalAPIC.CalibrateSchedulerTimer);
+			Assert.Equal(LocalAPIC.LVT_MASK | 0x40, Apic.Load32(0x320));
+			Assert.Equal(11u, Apic.Load32(0x3E0));
+			Assert.Equal(123u, Apic.Load32(0x380));
+			Assert.Equal(0x200u, Mosa.Kernel.BareMetal.Platform.Interrupt.State);
+			MSR.Base &= ~(1ul << 8);
+			Assert.Throws<InvalidOperationException>(LocalAPIC.StartSchedulerTimer);
+		}
+
+		[Theory]
+		[InlineData(0xFFu)]
+		[InlineData(0x1FFu)]
+		public void ApTimerEnablesSoftwareApicAndUsesCalibratedCount(uint spurious)
+		{
+			SetUp();
+			Apic.Store32(0x320, LocalAPIC.LVT_MASK);
+			Apic.Store32(0x390, uint.MaxValue - 256);
+			LocalAPIC.CalibrateSchedulerTimer();
+			MSR.Base &= ~(1ul << 8);
+			Apic.Store32(0xF0, spurious);
+			LocalAPIC.StartSchedulerTimer();
+			Assert.Equal(0x1FFu, Apic.Load32(0xF0));
+			Assert.Equal(3u, Apic.Load32(0x3E0));
+			Assert.Equal((1u << 17) | InterruptVector.SchedulerTimer, Apic.Load32(0x320));
+			Assert.Equal(256u, Apic.Load32(0x380));
+		}
+
+		[Fact]
+		public void FirmwareOwnedTimerIsNotOverwritten()
+		{
+			SetUp();
+			Apic.Store32(0x320, 0x40);
+			Apic.Store32(0x380, 123);
+			Assert.Throws<InvalidOperationException>(LocalAPIC.CalibrateSchedulerTimer);
+			Assert.Equal(0x40u, Apic.Load32(0x320));
+			Assert.Equal(123u, Apic.Load32(0x380));
+		}
+
+		[Fact]
+		public void ApTimerRejectsBootstrapProcessorAndAlreadyArmedTimer()
+		{
+			SetUp();
+			Apic.Store32(0x320, LocalAPIC.LVT_MASK);
+			Apic.Store32(0x390, uint.MaxValue - 256);
+			LocalAPIC.CalibrateSchedulerTimer();
+			Assert.Throws<InvalidOperationException>(LocalAPIC.StartSchedulerTimer);
+			MSR.Base &= ~(1ul << 8);
+			LocalAPIC.StartSchedulerTimer();
+			Assert.Throws<InvalidOperationException>(LocalAPIC.StartSchedulerTimer);
+			Assert.Equal(256u, Apic.Load32(0x380));
+		}
+
 		[Fact]
 		public void ValidInitAndStartupWriteExpectedRegisters()
 		{
@@ -181,14 +266,24 @@ namespace Mosa.Kernel.BareMetal.xUnit
 		}
 
 		[Theory]
-		[InlineData(249)]
-		[InlineData(250)]
+		[InlineData(InterruptVector.GcStop)]
+		[InlineData(InterruptVector.TlbShootdown)]
 		public void FixedSmpVectorIsAccepted(uint vector)
 		{
 			SetUp();
 			Assert.True(LocalAPIC.TrySendIpi(1, vector));
 			Assert.Equal(1u << 24, Apic.Load32(LocalAPIC.ICR_HIGH));
 			Assert.Equal(vector, Apic.Load32(LocalAPIC.ICR_LOW));
+		}
+
+		[Fact]
+		public void UnitTestSignalIsNotAnSmpIpi()
+		{
+			SetUp();
+			Assert.NotEqual(InterruptVector.UnitTestSignal, InterruptVector.TlbShootdown);
+			Assert.NotEqual(InterruptVector.UnitTestSignal, InterruptVector.GcStop);
+			Assert.False(LocalAPIC.TrySendIpi(1, InterruptVector.UnitTestSignal));
+			Assert.Equal(0u, Apic.Load32(LocalAPIC.ICR_LOW));
 		}
 
 		[Fact]

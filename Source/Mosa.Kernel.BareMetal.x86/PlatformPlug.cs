@@ -18,6 +18,20 @@ public static class PlatformPlug
 	public static void ForceInclude()
 	{ }
 
+	[NoSafePoint]
+	[Plug("Mosa.Runtime.MonitorSupport::GetCurrentOwner")]
+	public static uint GetMonitorOwner() => BareMetal.Scheduler.CurrentMonitorOwner;
+
+	[NoSafePoint]
+	[Plug("Mosa.Runtime.MonitorSupport::OnContention")]
+	public static void YieldForMonitor()
+	{
+		var state = InterruptState.SaveAndDisable();
+		InterruptState.Restore(state);
+		if ((state & 0x200) != 0)
+			BareMetal.Scheduler.YieldForMonitor();
+	}
+
 	[Plug("Mosa.Kernel.BareMetal.Platform::Setup")]
 	public static void Setup(Pointer stackFrame)
 	{
@@ -152,6 +166,12 @@ public static class PlatformPlug
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Disable")]
 		public static void Disable() => Native.Cli();
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::SaveAndDisable")]
+		public static uint SaveAndDisable() => InterruptState.SaveAndDisable();
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Restore")]
+		public static void Restore(uint state) => InterruptState.Restore(state);
 	}
 
 	[NoSafePoint]
@@ -212,6 +232,9 @@ public static class PlatformPlug
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::Yield")]
 		public static void Yield() => Scheduler.Yield();
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::Idle")]
+		public static void Idle() => Scheduler.Idle();
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::SignalTermination")]
 		public static void SignalTermination() => Scheduler.SignalTermination();

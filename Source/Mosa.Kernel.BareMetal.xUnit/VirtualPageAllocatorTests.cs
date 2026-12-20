@@ -55,15 +55,22 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			}
 		}
 
-		[Fact]
-		public void FailedReservationDoesNotConsumePagesOrLeaveLockHeld()
+		[Theory]
+		[InlineData(0u)]
+		[InlineData(0x200u)]
+		public void ReservationsAndFailuresRestoreInterruptState(uint state)
 		{
 			VirtualPageAllocator.Setup();
+			Platform.Interrupt.State = state;
 			Assert.Throws<InvalidOperationException>(() => VirtualPageAllocator.ReservePages(0));
+			Assert.Equal(state, Platform.Interrupt.State);
 			Assert.Throws<InvalidOperationException>(() => VirtualPageAllocator.ReservePages(0xB0001));
+			Assert.Equal(state, Platform.Interrupt.State);
 			Assert.Equal(0x40000000UL, VirtualPageAllocator.ReservePage().ToUInt64());
+			Assert.Equal(state, Platform.Interrupt.State);
 			Assert.Equal(0x40001000UL, VirtualPageAllocator.ReservePages(0xAFFFF).ToUInt64());
 			Assert.Throws<InvalidOperationException>(() => VirtualPageAllocator.ReservePage());
+			Assert.Equal(state, Platform.Interrupt.State);
 		}
 	}
 }

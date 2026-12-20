@@ -10,13 +10,51 @@ namespace Mosa.Tests.MulticoreLockStress;
 public static class Program
 {
     private const int Iterations = 10000;
+    private const int SwitchRounds = 50;
     private const int MaximumProcessors = 8;
     private const uint PagesPerProcessor = 16;
+    private const int ObjectsPerProcessor = 64;
+    private const int ManualBlocksPerProcessor = 16;
 
+    private static Pointer[] manualBlocks;
+    private static int manualBlocksAllocated;
+    private static int manualBlocksVerified;
+    private static byte[][] managedObjects;
+    private static int objectsAllocated;
+    private static int objectsVerified;
     private static readonly object Gate = new();
     private static Pointer faultPages;
+    private static Pointer sharedFaultPages;
+    private static int[] sharedFaultReady;
+    private static int[] sharedFaultWritten;
+    private static int sharedFaultBaselineReady;
+    private static uint sharedFaultBaselineFrames;
+    private static int sharedFaultsVerified;
     private static int faultPagesWritten;
     private static int faultPagesVerified;
+    private static Pointer[] physicalPages;
+    private static int framesAllocated;
+    private static int framesChecked;
+    private static int framesVerified;
+    private static Pointer[] reservedPages;
+    private static int reservationsAllocated;
+    private static int reservationsVerified;
+    private static int[] peerReady;
+    private static int[] peerRan;
+    private static uint[] peerSlots;
+    private static Pointer[] extendedStates;
+    private static int extendedStatesVerified;
+    private static object[] monitorGates;
+    private static int[] monitorReady;
+    private static int[] monitorAttempted;
+    private static int[] monitorReleased;
+    private static int[] monitorCompleted;
+    private static int monitorsVerified;
+    private static int[] preemptionReady;
+    private static int[] preemptionPeer;
+    private static int[] preemptionAcknowledged;
+    private static int preemptionVerified;
+    private static int schedulingVerified;
     private static int processorCount;
     private static int processorMask;
     private static int ready;
@@ -41,8 +79,47 @@ public static class Program
             Debug.Fatal();
         }
         faultPages = VirtualPageAllocator.ReservePages((uint)processorCount * PagesPerProcessor);
+        sharedFaultPages = VirtualPageAllocator.ReservePages(PagesPerProcessor);
+        sharedFaultReady = new int[(int)PagesPerProcessor];
+        sharedFaultWritten = new int[(int)PagesPerProcessor];
+        physicalPages = new Pointer[processorCount * 2];
+        reservedPages = new Pointer[processorCount * 2];
+        managedObjects = new byte[processorCount * ObjectsPerProcessor][];
+        manualBlocks = new Pointer[processorCount * ManualBlocksPerProcessor];
+        peerReady = new int[processorCount];
+        peerRan = new int[processorCount];
+        peerSlots = new uint[processorCount];
+        monitorGates = new object[processorCount];
+        monitorReady = new int[processorCount];
+        monitorAttempted = new int[processorCount];
+        monitorReleased = new int[processorCount];
+        monitorCompleted = new int[processorCount];
+        preemptionReady = new int[processorCount];
+        preemptionPeer = new int[processorCount];
+        preemptionAcknowledged = new int[processorCount];
+        for (var processor = 0; processor < processorCount; processor++)
+            monitorGates[processor] = new object();
+        extendedStates = new Pointer[processorCount * 2];
+        for (var index = 0; index < extendedStates.Length; index++)
+        {
+            var state = VirtualMemoryAllocator.AllocateMemory(1536, 16).Address;
+            state.Store16(0, (ushort)(0x037F | ((index % 4) << 10)));
+            state.Store8(4, 0xFF);
+            state.Store32(24, (uint)(0x1F80 | ((index % 4) << 13)));
+            for (var register = 0u; register < 8; register++)
+            {
+                state.Store32(32 + register * 16, (uint)(index * 16) + register);
+                state.Store32(36 + register * 16, 0x80000000);
+                state.Store16(40 + register * 16, 0x3FFF);
+            }
+            for (var offset = 160u; offset < 288; offset++)
+                state.Store8(offset, (byte)(offset + (uint)index * 7));
+            extendedStates[index] = state;
+        }
         for (var processor = 0; processor < processorCount; processor++)
             Scheduler.CreateThreadOnProcessor(Worker, processor);
+        for (var processor = 0; processor < processorCount; processor++)
+            peerSlots[processor] = Scheduler.CreateThreadOnProcessor(Peer, processor);
         Scheduler.Start();
         Debug.WriteLine("##FAIL## scheduler returned");
         Debug.Fatal();
@@ -73,6 +150,22 @@ public static class Program
             third.Address.Load32(size - 4) != 0x66666666)
         {
             Debug.WriteLine("##FAIL## manual heap growth");
+            Debug.Fatal();
+        }
+        const uint largeSize = 0x1100000;
+        var large = VirtualMemoryAllocator.AllocateMemory(largeSize, Page.Size);
+        if (large.Address.ToUInt32() % Page.Size != 0 || large.Address.Load32(-4) != largeSize ||
+            large.Address.ToUInt32() <= thirdAddress || large.Address.ToUInt32() - thirdAddress < size + 4)
+        {
+            Debug.WriteLine("##FAIL## oversized manual heap");
+            Debug.Fatal();
+        }
+        large.Address.Store32(0, 0x77777777);
+        large.Address.Store32(largeSize - 4, 0x88888888);
+        if (large.Address.Load32(0) != 0x77777777 || large.Address.Load32(largeSize - 4) != 0x88888888 ||
+            third.Address.Load32(size - 4) != 0x66666666)
+        {
+            Debug.WriteLine("##FAIL## oversized manual heap contents");
             Debug.Fatal();
         }
         Debug.WriteLine("Multicore lock stress: manual heap growth verified");
@@ -111,7 +204,58 @@ public static class Program
             Debug.Fatal();
         }
         Interlocked.Increment(ref interruptStateVerified);
+        VerifyPhysicalFrames(processor);
+        VerifyVirtualReservations(processor);
+        VerifyManagedObjects(processor);
+        VerifyManualBlocks(processor);
         VerifyFaultPages(processor);
+        VerifySharedFaultPages(processor);
+        var ticksBefore = Scheduler.GetProcessorClockTicks(processor);
+        var preemptionState = extendedStates[processor];
+        ExtendedState.Save((preemptionState + 1024).ToUInt32());
+        for (var round = 1; round <= 8; round++)
+        {
+            ExtendedState.Restore(preemptionState.ToUInt32());
+            Interlocked.Exchange(ref preemptionReady[processor], round);
+            while (Interlocked.CompareExchange(ref preemptionPeer[processor], 0, 0) < round)
+                Native.Pause();
+            ExtendedState.Save((preemptionState + 512).ToUInt32());
+            VerifyCapturedExtendedState(processor);
+            Interlocked.Exchange(ref preemptionAcknowledged[processor], round);
+        }
+        ExtendedState.Restore((preemptionState + 1024).ToUInt32());
+        if (Scheduler.GetProcessorClockTicks(processor) - ticksBefore < 8)
+        {
+            Debug.WriteLine("##FAIL## missing processor timer ticks");
+            Debug.Fatal();
+        }
+        Interlocked.Increment(ref preemptionVerified);
+        VerifyMonitorOwner(processor);
+        var savedValue = processor * 1000 + 17;
+        for (var round = 1; round <= SwitchRounds; round++)
+        {
+            Interlocked.Exchange(ref peerReady[processor], round);
+            VerifyExtendedState(processor);
+            while (Interlocked.CompareExchange(ref peerRan[processor], 0, 0) != round)
+                Platform.Scheduler.Yield();
+            if (savedValue != processor * 1000 + 17)
+            {
+                Debug.WriteLine("##FAIL## scheduler corrupted worker state");
+                Debug.Fatal();
+            }
+        }
+        while (true)
+        {
+            Platform.Scheduler.Yield();
+            if (!Scheduler.TryGetThread(peerSlots[processor], out var peer))
+            {
+                Debug.WriteLine("##FAIL## missing scheduler peer");
+                Debug.Fatal();
+            }
+            if (peer.Status == ThreadStatus.Terminating)
+                break;
+        }
+        Interlocked.Increment(ref schedulingVerified);
 
         if (processor == 0)
         {
@@ -160,7 +304,16 @@ public static class Program
         Debug.WriteLine("Multicore lock stress: overlaps: ", (ulong)overlaps);
         if (Interlocked.CompareExchange(ref handoffComplete, 0, 0) != 1 ||
             Interlocked.CompareExchange(ref interruptStateVerified, 0, 0) != processorCount ||
-            Interlocked.CompareExchange(ref faultPagesVerified, 0, 0) != processorCount || processorMask != expectedMask ||
+            Interlocked.CompareExchange(ref faultPagesVerified, 0, 0) != processorCount ||
+            Interlocked.CompareExchange(ref sharedFaultsVerified, 0, 0) != processorCount ||
+            Interlocked.CompareExchange(ref framesVerified, 0, 0) != processorCount ||
+            Interlocked.CompareExchange(ref reservationsVerified, 0, 0) != processorCount ||
+            Interlocked.CompareExchange(ref objectsVerified, 0, 0) != processorCount ||
+            Interlocked.CompareExchange(ref manualBlocksVerified, 0, 0) != processorCount ||
+            Interlocked.CompareExchange(ref extendedStatesVerified, 0, 0) != processorCount ||
+            Interlocked.CompareExchange(ref monitorsVerified, 0, 0) != processorCount ||
+            Interlocked.CompareExchange(ref preemptionVerified, 0, 0) != processorCount ||
+            Interlocked.CompareExchange(ref schedulingVerified, 0, 0) != processorCount || processorMask != expectedMask ||
             count != expectedCount || sum != expectedSum || overlaps != 0)
         {
             Debug.WriteLine("##FAIL## multicore lock stress");
@@ -168,10 +321,487 @@ public static class Program
         }
 
         Debug.WriteLine("Multicore lock stress: concurrent page faults verified");
+        Debug.WriteLine("Multicore lock stress: shared page faults verified");
+        Debug.WriteLine("Multicore lock stress: physical frame allocation verified");
+        Debug.WriteLine("Multicore lock stress: virtual reservations verified");
+        Debug.WriteLine("Multicore lock stress: managed objects verified");
+        Debug.WriteLine("Multicore lock stress: manual blocks verified");
         Debug.WriteLine("Multicore lock stress: interrupt state verified");
+        Debug.WriteLine("Multicore lock stress: per-processor yield and termination verified");
+        Debug.WriteLine("Multicore lock stress: extended register state verified");
+        Debug.WriteLine("Multicore lock stress: same-core recursive monitors verified");
+        Debug.WriteLine("Multicore lock stress: per-processor timer preemption verified");
         Debug.WriteLine("Multicore lock stress: coordinated handoff completed");
         Debug.WriteLine("Multicore lock stress: all processor slots verified");
         Debug.WriteLine("##PASS##");
+    }
+
+    private static void Peer()
+    {
+        var processor = Platform.Scheduler.GetProcessorIndex();
+        if (processor < 0 || processor >= processorCount)
+        {
+            Debug.WriteLine("##FAIL## invalid peer processor");
+            Debug.Fatal();
+        }
+        var preemptionState = extendedStates[processor + processorCount];
+        ExtendedState.Save((preemptionState + 1024).ToUInt32());
+        for (var round = 1; round <= 8; round++)
+        {
+            while (Interlocked.CompareExchange(ref preemptionReady[processor], 0, 0) < round)
+                Platform.Scheduler.Yield();
+            ExtendedState.Restore(preemptionState.ToUInt32());
+            Interlocked.Exchange(ref preemptionPeer[processor], round);
+            while (Interlocked.CompareExchange(ref preemptionAcknowledged[processor], 0, 0) < round)
+                Native.Pause();
+            ExtendedState.Save((preemptionState + 512).ToUInt32());
+            VerifyCapturedExtendedState(processor + processorCount);
+        }
+        ExtendedState.Restore((preemptionState + 1024).ToUInt32());
+        while (Interlocked.CompareExchange(ref monitorReady[processor], 0, 0) == 0)
+            Platform.Scheduler.Yield();
+        var rejected = false;
+        try
+        {
+            Monitor.Exit(monitorGates[processor]);
+        }
+        catch (SynchronizationLockException)
+        {
+            rejected = true;
+        }
+        if (!rejected)
+        {
+            Debug.WriteLine("##FAIL## monitor accepted wrong owner");
+            Debug.Fatal();
+        }
+        Interlocked.Exchange(ref monitorAttempted[processor], 1);
+        lock (monitorGates[processor])
+        {
+            if (Interlocked.CompareExchange(ref monitorReleased[processor], 0, 0) != 1)
+            {
+                Debug.WriteLine("##FAIL## monitor released prematurely");
+                Debug.Fatal();
+            }
+            Interlocked.Exchange(ref monitorCompleted[processor], 1);
+        }
+        var savedValue = processor * 1000 + 23;
+        for (var round = 1; round <= SwitchRounds; round++)
+        {
+            while (Interlocked.CompareExchange(ref peerReady[processor], 0, 0) != round)
+                Platform.Scheduler.Yield();
+            if (savedValue != processor * 1000 + 23)
+            {
+                Debug.WriteLine("##FAIL## scheduler corrupted peer state");
+                Debug.Fatal();
+            }
+            Interlocked.Exchange(ref peerRan[processor], round);
+            VerifyExtendedState(processor + processorCount);
+        }
+        Interlocked.Increment(ref extendedStatesVerified);
+    }
+
+    private static void VerifyMonitorOwner(int processor)
+    {
+        lock (monitorGates[processor])
+        {
+            lock (monitorGates[processor])
+            {
+                Interlocked.Exchange(ref monitorReady[processor], 1);
+                while (Interlocked.CompareExchange(ref monitorAttempted[processor], 0, 0) == 0)
+                    Platform.Scheduler.Yield();
+                Platform.Scheduler.Yield();
+            }
+            Platform.Scheduler.Yield();
+            if (Interlocked.CompareExchange(ref monitorCompleted[processor], 0, 0) != 0)
+            {
+                Debug.WriteLine("##FAIL## recursive monitor released early");
+                Debug.Fatal();
+            }
+            Interlocked.Exchange(ref monitorReleased[processor], 1);
+        }
+        while (Interlocked.CompareExchange(ref monitorCompleted[processor], 0, 0) == 0)
+            Platform.Scheduler.Yield();
+        var state = InterruptState.SaveAndDisable();
+        lock (monitorGates[processor])
+        {
+            lock (monitorGates[processor])
+            {
+            }
+        }
+        var after = InterruptState.SaveAndDisable();
+        InterruptState.Restore(state);
+        if ((after & 0x200) != 0)
+        {
+            Debug.WriteLine("##FAIL## monitor enabled interrupts");
+            Debug.Fatal();
+        }
+        Interlocked.Increment(ref monitorsVerified);
+    }
+
+    private static void VerifyExtendedState(int index)
+    {
+        var expected = extendedStates[index];
+        var observed = expected + 512;
+        var original = expected + 1024;
+        ExtendedState.Save(original.ToUInt32());
+        ExtendedState.Restore(expected.ToUInt32());
+        Native.Int(Mosa.Kernel.BareMetal.x86.InterruptVector.UnitTestSignal);
+        Platform.Scheduler.Yield();
+        ExtendedState.Save(observed.ToUInt32());
+        ExtendedState.Restore(original.ToUInt32());
+        VerifyCapturedExtendedState(index);
+    }
+
+    private static void VerifyCapturedExtendedState(int index)
+    {
+        var expected = extendedStates[index];
+        var observed = expected + 512;
+        if (observed.Load16(0) != expected.Load16(0) || observed.Load16(2) != 0 ||
+            observed.Load8(4) != 0xFF || observed.Load32(24) != expected.Load32(24))
+        {
+            Debug.WriteLine("Extended state index: ", (ulong)index);
+            Debug.WriteLine("Expected control: ", (ulong)expected.Load16(0));
+            Debug.WriteLine("Observed control: ", (ulong)observed.Load16(0));
+            Debug.WriteLine("Observed status: ", (ulong)observed.Load16(2));
+            Debug.WriteLine("Observed tag: ", (ulong)observed.Load8(4));
+            Debug.WriteLine("Expected MXCSR: ", (ulong)expected.Load32(24));
+            Debug.WriteLine("Observed MXCSR: ", (ulong)observed.Load32(24));
+            Debug.WriteLine("##FAIL## extended control state");
+            Debug.Fatal();
+        }
+        for (var register = 0u; register < 8; register++)
+        {
+            for (var offset = 0u; offset < 10; offset++)
+            {
+                var address = 32 + register * 16 + offset;
+                if (observed.Load8(address) != expected.Load8(address))
+                {
+                    Debug.WriteLine("##FAIL## x87 register state");
+                    Debug.Fatal();
+                }
+            }
+        }
+        for (var offset = 160u; offset < 288; offset++)
+        {
+            if (observed.Load8(offset) != expected.Load8(offset))
+            {
+                Debug.WriteLine("##FAIL## XMM register state");
+                Debug.Fatal();
+            }
+        }
+    }
+
+    private static void VerifyPhysicalFrames(int processor)
+    {
+        if (!AllocatePhysicalFrames(processor))
+        {
+            Debug.WriteLine("##FAIL## physical frame allocation interrupt state");
+            Debug.Fatal();
+        }
+        Interlocked.Increment(ref framesAllocated);
+        while (Interlocked.CompareExchange(ref framesAllocated, 0, 0) != processorCount)
+        {
+        }
+        for (var index = processor * 2; index < processor * 2 + 2; index++)
+        {
+            var address = physicalPages[index].ToUInt32();
+            if (address == 0 || address % Page.Size != 0)
+            {
+                Debug.WriteLine("##FAIL## invalid physical frame");
+                Debug.Fatal();
+            }
+            for (var other = 0; other < physicalPages.Length; other++)
+            {
+                if (other != index && physicalPages[other] == physicalPages[index])
+                {
+                    Debug.WriteLine("##FAIL## duplicate physical frame");
+                    Debug.Fatal();
+                }
+            }
+        }
+        Interlocked.Increment(ref framesChecked);
+        while (Interlocked.CompareExchange(ref framesChecked, 0, 0) != processorCount)
+        {
+        }
+        if (!ReleasePhysicalFrames(processor))
+        {
+            Debug.WriteLine("##FAIL## physical frame release interrupt state");
+            Debug.Fatal();
+        }
+        Interlocked.Increment(ref framesVerified);
+    }
+
+    [NoSafePoint]
+    private static bool AllocatePhysicalFrames(int processor)
+    {
+        const uint interruptFlag = 0x200;
+        var original = InterruptState.SaveAndDisable();
+        InterruptState.Restore(original);
+        physicalPages[processor * 2] = PageFrameAllocator.Allocate();
+        var enabled = InterruptState.SaveAndDisable();
+        physicalPages[processor * 2 + 1] = PageFrameAllocator.Allocate();
+        var disabled = InterruptState.SaveAndDisable();
+        InterruptState.Restore(disabled);
+        InterruptState.Restore(original);
+        return (original & interruptFlag) != 0 && (enabled & interruptFlag) != 0 && (disabled & interruptFlag) == 0;
+    }
+
+    [NoSafePoint]
+    private static bool ReleasePhysicalFrames(int processor)
+    {
+        const uint interruptFlag = 0x200;
+        var original = InterruptState.SaveAndDisable();
+        InterruptState.Restore(original);
+        PageFrameAllocator.Release(physicalPages[processor * 2], 1);
+        var enabled = InterruptState.SaveAndDisable();
+        PageFrameAllocator.Release(physicalPages[processor * 2 + 1], 1);
+        var disabled = InterruptState.SaveAndDisable();
+        InterruptState.Restore(disabled);
+        InterruptState.Restore(original);
+        return (original & interruptFlag) != 0 && (enabled & interruptFlag) != 0 && (disabled & interruptFlag) == 0;
+    }
+
+    private static void VerifyManualBlocks(int processor)
+    {
+        for (var index = 0; index < ManualBlocksPerProcessor; index++)
+        {
+            if (!AllocateManualBlock(processor, index))
+            {
+                Debug.WriteLine("##FAIL## manual allocation interrupt state");
+                Debug.Fatal();
+            }
+        }
+        Interlocked.Increment(ref manualBlocksAllocated);
+        while (Interlocked.CompareExchange(ref manualBlocksAllocated, 0, 0) != processorCount)
+        {
+        }
+        for (var index = 0; index < ManualBlocksPerProcessor; index++)
+        {
+            var slot = processor * ManualBlocksPerProcessor + index;
+            var block = manualBlocks[slot];
+            var size = (uint)(4096 + index);
+            var alignment = 1u << (index % 13);
+            var start = block.ToUInt32();
+            if (start == 0 || start % alignment != 0 || block.Load32(-4) != size)
+            {
+                Debug.WriteLine("##FAIL## manual block metadata");
+                Debug.Fatal();
+            }
+            for (var other = 0; other < manualBlocks.Length; other++)
+            {
+                var otherStart = manualBlocks[other].ToUInt32();
+                var otherSize = (uint)(4096 + other % ManualBlocksPerProcessor);
+                if (other != slot && start - 4 < otherStart + otherSize && otherStart - 4 < start + size)
+                {
+                    Debug.WriteLine("##FAIL## overlapping manual blocks");
+                    Debug.Fatal();
+                }
+            }
+            for (var offset = 0u; offset < size; offset++)
+            {
+                if (block.Load8(offset) != (byte)(((uint)processor * 31 + (uint)index + offset) & 0xFF))
+                {
+                    Debug.WriteLine("##FAIL## manual block contents");
+                    Debug.Fatal();
+                }
+            }
+        }
+        Interlocked.Increment(ref manualBlocksVerified);
+    }
+
+    [NoSafePoint]
+    private static bool AllocateManualBlock(int processor, int index)
+    {
+        const uint interruptFlag = 0x200;
+        var original = InterruptState.SaveAndDisable();
+        if ((index & 1) == 0)
+            InterruptState.Restore(original);
+        var size = (uint)(4096 + index);
+        var block = VirtualMemoryAllocator.AllocateMemory(size, 1u << (index % 13)).Address;
+        var after = InterruptState.SaveAndDisable();
+        InterruptState.Restore(original);
+        for (var offset = 0u; offset < size; offset++)
+        {
+            if (block.Load8(offset) != 0)
+            {
+                Debug.WriteLine("##FAIL## manual block initialization");
+                Debug.Fatal();
+            }
+            block.Store8(offset, (byte)(((uint)processor * 31 + (uint)index + offset) & 0xFF));
+        }
+        manualBlocks[processor * ManualBlocksPerProcessor + index] = block;
+        return (original & interruptFlag) != 0 &&
+            ((after & interruptFlag) != 0) == ((index & 1) == 0);
+    }
+
+    private static void VerifyManagedObjects(int processor)
+    {
+        for (var index = 0; index < ObjectsPerProcessor; index++)
+        {
+            if (!AllocateManagedObject(processor, index))
+            {
+                Debug.WriteLine("##FAIL## managed allocation interrupt state");
+                Debug.Fatal();
+            }
+        }
+        Interlocked.Increment(ref objectsAllocated);
+        while (Interlocked.CompareExchange(ref objectsAllocated, 0, 0) != processorCount)
+        {
+        }
+        for (var index = 0; index < ObjectsPerProcessor; index++)
+        {
+            var slot = processor * ObjectsPerProcessor + index;
+            var data = managedObjects[slot];
+            if (data == null || data.Length != 4096 + index)
+            {
+                Debug.WriteLine("##FAIL## managed object length");
+                Debug.Fatal();
+            }
+            for (var other = 0; other < managedObjects.Length; other++)
+            {
+                if (other != slot && data == managedObjects[other])
+                {
+                    Debug.WriteLine("##FAIL## duplicate managed object");
+                    Debug.Fatal();
+                }
+            }
+            for (var offset = 0; offset < data.Length; offset++)
+            {
+                if (data[offset] != (byte)((processor * 31 + index + offset) & 0xFF))
+                {
+                    Debug.WriteLine("##FAIL## managed object contents");
+                    Debug.Fatal();
+                }
+            }
+        }
+        Interlocked.Increment(ref objectsVerified);
+    }
+
+    [NoSafePoint]
+    private static bool AllocateManagedObject(int processor, int index)
+    {
+        const uint interruptFlag = 0x200;
+        var original = InterruptState.SaveAndDisable();
+        if ((index & 1) == 0)
+            InterruptState.Restore(original);
+        var data = new byte[4096 + index];
+        var after = InterruptState.SaveAndDisable();
+        InterruptState.Restore(original);
+        for (var offset = 0; offset < data.Length; offset++)
+        {
+            if (data[offset] != 0)
+            {
+                Debug.WriteLine("##FAIL## managed object initialization");
+                Debug.Fatal();
+            }
+            data[offset] = (byte)((processor * 31 + index + offset) & 0xFF);
+        }
+        managedObjects[processor * ObjectsPerProcessor + index] = data;
+        return (original & interruptFlag) != 0 &&
+            ((after & interruptFlag) != 0) == ((index & 1) == 0);
+    }
+
+    private static void VerifyVirtualReservations(int processor)
+    {
+        if (!ReserveVirtualPages(processor))
+        {
+            Debug.WriteLine("##FAIL## virtual reservation interrupt state");
+            Debug.Fatal();
+        }
+        Interlocked.Increment(ref reservationsAllocated);
+        while (Interlocked.CompareExchange(ref reservationsAllocated, 0, 0) != processorCount)
+        {
+        }
+        for (var index = processor * 2; index < processor * 2 + 2; index++)
+        {
+            var address = reservedPages[index].ToUInt32();
+            if (address == 0 || address % Page.Size != 0)
+            {
+                Debug.WriteLine("##FAIL## invalid virtual reservation");
+                Debug.Fatal();
+            }
+            for (var other = 0; other < reservedPages.Length; other++)
+            {
+                if (other != index && reservedPages[other] == reservedPages[index])
+                {
+                    Debug.WriteLine("##FAIL## duplicate virtual reservation");
+                    Debug.Fatal();
+                }
+            }
+        }
+        Interlocked.Increment(ref reservationsVerified);
+    }
+
+    [NoSafePoint]
+    private static bool ReserveVirtualPages(int processor)
+    {
+        const uint interruptFlag = 0x200;
+        var original = InterruptState.SaveAndDisable();
+        InterruptState.Restore(original);
+        reservedPages[processor * 2] = VirtualPageAllocator.ReservePage();
+        var enabled = InterruptState.SaveAndDisable();
+        reservedPages[processor * 2 + 1] = VirtualPageAllocator.ReservePage();
+        var disabled = InterruptState.SaveAndDisable();
+        InterruptState.Restore(disabled);
+        InterruptState.Restore(original);
+        return (original & interruptFlag) != 0 && (enabled & interruptFlag) != 0 && (disabled & interruptFlag) == 0;
+    }
+
+    private static void VerifySharedFaultPages(int processor)
+    {
+        for (var index = 0; index < (int)PagesPerProcessor; index++)
+        {
+            var page = sharedFaultPages + (uint)index * Page.Size;
+            if (index == 0 && !Platform.PageTable.GetPhysicalAddressFromVirtual(page).IsNull)
+            {
+                Debug.WriteLine("##FAIL## shared page already mapped");
+                Debug.Fatal();
+            }
+            Interlocked.Increment(ref sharedFaultReady[index]);
+            while (Interlocked.CompareExchange(ref sharedFaultReady[index], 0, 0) != processorCount)
+            {
+            }
+            if (index == 0)
+            {
+                if (processor == 0)
+                {
+                    sharedFaultBaselineFrames = PageFrameAllocator.UsedPages;
+                    Interlocked.Exchange(ref sharedFaultBaselineReady, 1);
+                }
+                while (Interlocked.CompareExchange(ref sharedFaultBaselineReady, 0, 0) != 1)
+                {
+                }
+            }
+            page.Store32((uint)processor * 4, (uint)((processor + 1) * 1000 + index));
+            Interlocked.Increment(ref sharedFaultWritten[index]);
+            while (Interlocked.CompareExchange(ref sharedFaultWritten[index], 0, 0) != processorCount)
+            {
+            }
+            var physical = Platform.PageTable.GetPhysicalAddressFromVirtual(page);
+            if (physical.IsNull || physical.ToUInt32() % Page.Size != 0 ||
+                Platform.PageTable.GetPhysicalAddressFromVirtual(page + 127) != physical + 127)
+            {
+                Debug.WriteLine("##FAIL## shared page translation");
+                Debug.Fatal();
+            }
+            for (var other = 0; other < processorCount; other++)
+            {
+                if (page.Load32((uint)other * 4) != (uint)((other + 1) * 1000 + index))
+                {
+                    Debug.WriteLine("##FAIL## shared page contents");
+                    Debug.Fatal();
+                }
+            }
+        }
+        if (PageFrameAllocator.UsedPages != sharedFaultBaselineFrames + PagesPerProcessor)
+        {
+            Debug.WriteLine("##FAIL## shared page leaked physical frames");
+            Debug.Fatal();
+        }
+        Interlocked.Increment(ref sharedFaultsVerified);
+        while (Interlocked.CompareExchange(ref sharedFaultsVerified, 0, 0) != processorCount)
+        {
+        }
     }
 
     private static void VerifyFaultPages(int processor)

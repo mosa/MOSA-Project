@@ -49,7 +49,16 @@ if ($exitCode -ne 0 -or !$result.Contains('Test Result: PASSED') -or
 	$result -notmatch "(?m)Multicore lock stress: sum: $expectedSum\r?$" -or
 	$result -notmatch '(?m)Multicore lock stress: overlaps: 0\r?$' -or
 	!$result.Contains('Multicore lock stress: concurrent page faults verified') -or
+	!$result.Contains('Multicore lock stress: shared page faults verified') -or
+	!$result.Contains('Multicore lock stress: physical frame allocation verified') -or
+	!$result.Contains('Multicore lock stress: virtual reservations verified') -or
+	!$result.Contains('Multicore lock stress: managed objects verified') -or
+	!$result.Contains('Multicore lock stress: manual blocks verified') -or
 	!$result.Contains('Multicore lock stress: interrupt state verified') -or
+	!$result.Contains('Multicore lock stress: per-processor yield and termination verified') -or
+	!$result.Contains('Multicore lock stress: extended register state verified') -or
+	!$result.Contains('Multicore lock stress: same-core recursive monitors verified') -or
+	!$result.Contains('Multicore lock stress: per-processor timer preemption verified') -or
 	!$result.Contains('Multicore lock stress: coordinated handoff completed') -or
 	!$result.Contains('Multicore lock stress: all processor slots verified')) {
 	throw "Multicore lock stress failed or timed out with $Cores CPUs (exit code $exitCode)."

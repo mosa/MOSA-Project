@@ -35,6 +35,7 @@
 		<Compile Include="..\Mosa.Kernel.BareMetal\GC\GCPollPage.cs" Link="GC\GCPollPage.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x86\TrampolinePageSelector.cs" Link="TrampolinePageSelector.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x86\StartupMappingVerifier.cs" Link="StartupMappingVerifier.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.x86\InterruptVector.cs" Link="InterruptVector.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x86\LocalAPIC.cs" Link="LocalAPIC.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x86\ApStartupTimer.cs" Link="ApStartupTimer.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\MultibootSpecification\MultibootV2.cs" Link="MultibootV2.cs" />

@@ -91,6 +91,11 @@ public static class Platform
 
 		public static void Disable()
 		{ }
+
+		public static uint SaveAndDisable() => 0;
+
+		public static void Restore(uint state)
+		{ }
 	}
 
 	public static class IO
@@ -122,6 +127,8 @@ public static class Platform
 
 		public static void Yield()
 		{ }
+
+		public static void Idle() => Yield();
 
 		public static void SignalTermination()
 		{ }

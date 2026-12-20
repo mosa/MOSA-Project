@@ -7,6 +7,7 @@ using Mosa.Runtime;
 
 namespace Mosa.Kernel.BareMetal;
 
+[NoSafePoint]
 public static class PageFrameAllocator
 {
 	#region Public Members
@@ -140,7 +141,19 @@ public static class PageFrameAllocator
 
 	public static void Release(Pointer page, uint count)
 	{
-		Lock();
+		var state = Lock();
+		try
+		{
+			ReleaseLocked(page, count);
+		}
+		finally
+		{
+			Unlock(state);
+		}
+	}
+
+	private static void ReleaseLocked(Pointer page, uint count)
+	{
 		if (count == 0 || count > UsedPages || page.ToUInt64() % Page.Size != 0)
 			Debug.Fatal();
 
@@ -162,7 +175,6 @@ public static class PageFrameAllocator
 
 		SetPageBitMapEntry(start, count, true);
 		UsedPages -= count;
-		Unlock();
 	}
 
 	public static Pointer Allocate()
@@ -181,8 +193,19 @@ public static class PageFrameAllocator
 		if (alignment == 0)
 			alignment = 1;
 
-		Lock();
+		var state = Lock();
+		try
+		{
+			return AllocateLocked(count, alignment);
+		}
+		finally
+		{
+			Unlock(state);
+		}
+	}
 
+	private static Pointer AllocateLocked(uint count, uint alignment)
+	{
 		var start = SearchNextStartPage;
 		var at = start;
 		var wrap = false;
@@ -216,9 +239,7 @@ public static class PageFrameAllocator
 
 				//Debug.WriteLine(" > Return: ", new Hex(at));
 
-				var result = new Pointer(at * Page.Size);
-				Unlock();
-				return result;
+				return new Pointer(at * Page.Size);
 			}
 			else
 			{
@@ -255,28 +276,35 @@ public static class PageFrameAllocator
 
 	public static void ReservePage(uint page)
 	{
-		Lock();
-		SetPageBitMapEntry(page, 1, false);
-		Unlock();
+		ReservePages(page, 1);
 	}
 
 	public static void ReservePages(uint pages, uint count)
 	{
-		Lock();
-		SetPageBitMapEntry(pages, count, false);
-		Unlock();
-	}
-
-	private static void Lock()
-	{
-		while (Interlocked.CompareExchange(ref allocatorLock, 1, 0) != 0)
+		var state = Lock();
+		try
 		{
+			SetPageBitMapEntry(pages, count, false);
+		}
+		finally
+		{
+			Unlock(state);
 		}
 	}
 
-	private static void Unlock()
+	private static uint Lock()
+	{
+		var state = Platform.Interrupt.SaveAndDisable();
+		while (Interlocked.CompareExchange(ref allocatorLock, 1, 0) != 0)
+		{
+		}
+		return state;
+	}
+
+	private static void Unlock(uint state)
 	{
 		Interlocked.Exchange(ref allocatorLock, 0);
+		Platform.Interrupt.Restore(state);
 	}
 
 	public static uint ConvertToPageNumber(Pointer page)

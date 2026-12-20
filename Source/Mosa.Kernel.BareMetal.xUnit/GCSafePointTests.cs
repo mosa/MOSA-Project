@@ -46,8 +46,16 @@ namespace Mosa.Kernel.BareMetal
 		internal static class Interrupt
 		{
 			internal static int Broadcasts;
+			[ThreadStatic] internal static uint State;
 			internal static void BroadcastFixedVector(uint vector) => Broadcasts++;
 			internal static void Enable() { }
+			internal static uint SaveAndDisable()
+			{
+				var state = State;
+				State = 0;
+				return state;
+			}
+			internal static void Restore(uint state) => State = state;
 		}
 	}
 }

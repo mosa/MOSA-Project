@@ -980,6 +980,44 @@
 			]
 		},
 		{
+			"Name": "Fxsave",
+			"FamilyName": "X86",
+			"FlagsUnchanged": "ZCSOP",
+			"OperandCount": 1,
+			"ResultCount": 0,
+			"UnspecifiedSideEffect": "true",
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[register]",
+					"Encoding": "[x86],opcode=0x0F,opcode2=0xAE,mod=01,reg=000,rm=100,scale=00,index=100,base=reg3:o1,displacement=0x00"
+				},
+				{
+					"Condition": "[constant]",
+					"Encoding": "[x86],opcode=0x0F,opcode2=0xAE,mod=00,reg=000,rm=101,displacement=int32:o1"
+				}
+			]
+		},
+		{
+			"Name": "Fxrstor",
+			"FamilyName": "X86",
+			"FlagsUnchanged": "ZCSOP",
+			"OperandCount": 1,
+			"ResultCount": 0,
+			"UnspecifiedSideEffect": "true",
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[register]",
+					"Encoding": "[x86],opcode=0x0F,opcode2=0xAE,mod=01,reg=001,rm=100,scale=00,index=100,base=reg3:o1,displacement=0x00"
+				},
+				{
+					"Condition": "[constant]",
+					"Encoding": "[x86],opcode=0x0F,opcode2=0xAE,mod=00,reg=001,rm=101,displacement=int32:o1"
+				}
+			]
+		},
+		{
 			"Name": "Invlpg",
 			"FamilyName": "X86",
 			"FlagsCleared": "",

@@ -41,6 +41,6 @@ public static class PageTable
 	/// <returns></returns>
 	public static Pointer GetPhysicalAddressFromVirtual(Pointer virtualAddress)
 	{
-		return Pointer.Zero;
+		return Platform.PageTable.GetPhysicalAddressFromVirtual(virtualAddress);
 	}
 }

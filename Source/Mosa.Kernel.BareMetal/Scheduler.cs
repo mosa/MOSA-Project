@@ -28,6 +28,7 @@ public static class Scheduler
 	private static int processorSlotCount;
 
 	private static int clockTicks;
+	private static int[] processorClockTicks;
 
 	private static int NextThreadID;
 
@@ -38,6 +39,16 @@ public static class Scheduler
 	#region Public Members
 
 	public static uint ClockTicks => (uint)clockTicks;
+
+	public static uint GetProcessorClockTicks(int processor)
+	{
+		if (processorClockTicks == null || processor < 0 || processor >= processorSlotCount)
+		{
+			Debug.WriteLine("Scheduler: invalid processor tick query");
+			Debug.Fatal();
+		}
+		return (uint)Interlocked.CompareExchange(ref processorClockTicks[processor], 0, 0);
+	}
 
 	/// <summary>
 	/// Number of scheduler slots available to inspect with <see cref="TryGetThread"/>.
@@ -63,6 +74,23 @@ public static class Scheduler
 	private static bool IsCurrentProcessorStarted => Interlocked.CompareExchange(ref Enabled, 0, 0) != 0 && Interlocked.CompareExchange(ref StartedProcessors[GetProcessorIndex()], 0, 0) != 0;
 
 	internal static bool HasCurrentThread => IsCurrentProcessorStarted && GetCurrentThread() != null;
+
+	public static uint CurrentMonitorOwner
+	{
+		get
+		{
+			if (StartedProcessors == null)
+				return MaxThreads + 1;
+			var thread = IsCurrentProcessorStarted ? GetCurrentThread() : null;
+			return thread == null ? (uint)(MaxThreads + 1 + GetProcessorIndex()) : thread.Index + 1;
+		}
+	}
+
+	public static void YieldForMonitor()
+	{
+		if (StartedProcessors != null && HasCurrentThread)
+			Platform.Scheduler.Yield();
+	}
 
 	#endregion Public Members
 
@@ -136,7 +164,10 @@ public static class Scheduler
 		if (!IsCurrentProcessorStarted)
 			return;
 
-		Interlocked.Increment(ref clockTicks);
+		var processor = GetProcessorIndex();
+		Interlocked.Increment(ref processorClockTicks[processor]);
+		if (processor == 0)
+			Interlocked.Increment(ref clockTicks);
 
 		var thread = GetCurrentThread();
 
@@ -220,6 +251,7 @@ public static class Scheduler
 		Threads = new Thread[MaxThreads];
 		CurrentThreads = new Thread[processorSlotCount];
 		StartedProcessors = new int[processorSlotCount];
+		processorClockTicks = new int[processorSlotCount];
 		clockTicks = 0;
 		NextThreadID = 0;
 
@@ -300,7 +332,7 @@ public static class Scheduler
 	{
 		while (true)
 		{
-			Platform.Scheduler.Yield();
+			Platform.Scheduler.Idle();
 		}
 	}
 
