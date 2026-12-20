@@ -151,7 +151,8 @@ with tempfile.TemporaryDirectory(prefix="mosa-nova-windows-") as temporary:
                         if match is None:
                             raise RuntimeError(f"Missing native benchmark metrics for {count} lines")
                         values = [int(value) for value in match.groups()]
-                        if values[3] != 1 or values[4] > 1920 or values[6] == 0 or values[7] == 0:
+                        expected_transfer = 640 * 480 * 4 if use_virtio else values[7]
+                        if values[3] != 1 or values[4] > 1920 or values[6] == 0 or values[7] == 0 or values[8] != expected_transfer:
                             raise RuntimeError(f"Unexpected native benchmark metrics for {count} lines: {values}")
                         print(match.group().decode())
                     frequency = re.search(rb"Nova Windows benchmark counter frequency: (\d+)", output)
@@ -176,12 +177,8 @@ with tempfile.TemporaryDirectory(prefix="mosa-nova-windows-") as temporary:
 
                 for key in ("r", "e", "a", "d", "ret"):
                     request({"execute": "send-key", "arguments": {"keys": [{"type": "qcode", "data": key}]}})
-                    time.sleep(0.15)
-                deadline = time.monotonic() + 10
-                while b"Nova Windows line input waiting." not in serial.read_bytes():
-                    if time.monotonic() >= deadline:
-                        raise RuntimeError("Graphical line reader did not start")
-                    time.sleep(0.1)
+                    if key != "ret":
+                        time.sleep(0.15)
                 for key in ("h", "i", "x", "backspace", "ret"):
                     request({"execute": "send-key", "arguments": {"keys": [{"type": "qcode", "data": key}]}})
                     time.sleep(0.15)
@@ -190,6 +187,29 @@ with tempfile.TemporaryDirectory(prefix="mosa-nova-windows-") as temporary:
                     if time.monotonic() >= deadline:
                         raise RuntimeError("Graphical line input did not return the edited line: " + serial.read_text(errors="replace")[-5000:])
                     time.sleep(0.1)
+                if b"Nova Windows line input waiting." not in serial.read_bytes():
+                    raise RuntimeError("Graphical line input completed without a reader")
+
+                def move(dx, dy):
+                    request({"execute": "input-send-event", "arguments": {"events": [
+                        {"type": "rel", "data": {"axis": "x", "value": dx}},
+                        {"type": "rel", "data": {"axis": "y", "value": dy}},
+                    ]}})
+                    time.sleep(0.4)
+
+                def button(down, delay=0.25):
+                    request({"execute": "input-send-event", "arguments": {"events": [
+                        {"type": "btn", "data": {"button": "left", "down": down}}
+                    ]}})
+                    time.sleep(delay)
+
+                def click(delay=0.25):
+                    button(True, delay)
+                    button(False, delay)
+
+                def pixel(image, x, y):
+                    offset = (y * 640 + x) * 3
+                    return image[offset:offset + 3]
 
                 if concurrency:
                     for key in ("f", "l", "o", "o", "d", "ret"):
@@ -197,21 +217,53 @@ with tempfile.TemporaryDirectory(prefix="mosa-nova-windows-") as temporary:
                         time.sleep(0.15)
                     deadline = time.monotonic() + 45
                     rendered_during_output = False
+                    minimized_during_output = False
+                    visible_before_minimize = None
                     while True:
                         output = serial.read_bytes()
-                        if b"##KILL##" in output or process.poll() is not None:
+                        if b"##KILL##" in output or b"*** HAL Abort ***" in output or process.poll() is not None:
                             raise RuntimeError("Nova concurrent output failed: " + output.decode(errors="replace"))
-                        if b"Nova Windows concurrent output started." in output and b"Nova Windows concurrent output completed." not in output:
+                        if not minimized_during_output and b"Nova Windows concurrent output started." in output and b"Nova Windows concurrent output completed." not in output:
                             pixels = capture()
                             rendered_during_output |= any(bytes((85, 255, 255)) in pixels[(y * 640 + 20) * 3:(y * 640 + 500) * 3]
                                                           for y in range(44, 428))
+                            if rendered_during_output:
+                                visible_before_minimize = pixels
+                                move(100, -100)
+                                move(100, -100)
+                                move(60, -6)
+                                click(0.6)
+                                deadline_minimize = time.monotonic() + 15
+                                while pixel(capture(), 590, 350) == bytes((16, 24, 32)):
+                                    if time.monotonic() >= deadline_minimize:
+                                        raise RuntimeError("Terminal did not minimize during output: " + serial.read_text(errors="replace")[-5000:])
+                                    time.sleep(0.1)
+                                if b"Nova Windows concurrent output completed." in serial.read_bytes():
+                                    raise RuntimeError("Concurrent writer completed before terminal minimization")
+                                minimized_during_output = True
                         if b"Nova Windows concurrent output completed." in output:
-                            if b"Nova Windows concurrent output lines: 100000" not in output or not rendered_during_output:
-                                raise RuntimeError(f"The terminal did not render while concurrent output was flowing: progress={b'Nova Windows concurrent output lines: 100000' in output}, rendered={rendered_during_output}")
+                            if b"Nova Windows concurrent output lines: 100000" not in output or not minimized_during_output:
+                                raise RuntimeError("Concurrent output did not complete while the terminal was minimized")
                             break
                         if time.monotonic() >= deadline:
                             raise RuntimeError("Timed out waiting for concurrent console output: " + output[-5000:].decode(errors="replace"))
                         time.sleep(0.2)
+                    move(-470, 436)
+                    click()
+                    deadline_restore = time.monotonic() + 10
+                    while True:
+                        pixels = capture()
+                        changed = any(pixels[(y * 640 + 20) * 3:(y * 640 + 250) * 3]
+                                      != visible_before_minimize[(y * 640 + 20) * 3:(y * 640 + 250) * 3]
+                                      for y in range(396, 412))
+                        if pixel(pixels, 590, 350) == bytes((16, 24, 32)) and any(
+                                bytes((85, 255, 255)) in pixels[(y * 640 + 20) * 3:(y * 640 + 500) * 3]
+                                for y in range(44, 428)) and changed:
+                            break
+                        if time.monotonic() >= deadline_restore:
+                            raise RuntimeError("Restored terminal did not show output accumulated while minimized")
+                        time.sleep(0.2)
+                    move(210, -230)
 
                 for _ in range(15):
                     for key in ("h", "e", "l", "p", "ret"):
@@ -236,27 +288,6 @@ with tempfile.TemporaryDirectory(prefix="mosa-nova-windows-") as temporary:
                     if time.monotonic() >= deadline:
                         raise RuntimeError("Page Down did not return to the latest console output")
                     time.sleep(0.2)
-
-                def move(dx, dy):
-                    request({"execute": "input-send-event", "arguments": {"events": [
-                        {"type": "rel", "data": {"axis": "x", "value": dx}},
-                        {"type": "rel", "data": {"axis": "y", "value": dy}},
-                    ]}})
-                    time.sleep(0.4)
-
-                def button(down):
-                    request({"execute": "input-send-event", "arguments": {"events": [
-                        {"type": "btn", "data": {"button": "left", "down": down}}
-                    ]}})
-                    time.sleep(0.25)
-
-                def click():
-                    button(True)
-                    button(False)
-
-                def pixel(image, x, y):
-                    offset = (y * 640 + x) * 3
-                    return image[offset:offset + 3]
 
                 move(-300, 230)
                 click()

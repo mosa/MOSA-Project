@@ -21,6 +21,15 @@ internal sealed class WindowsConsoleInput : IScreenConsoleInput
 		desktopOwner = Scheduler.CurrentMonitorOwner;
 	}
 
+	public bool HasReader
+	{
+		get
+		{
+			lock (sync)
+				return request != null;
+		}
+	}
+
 	public string ReadLine()
 	{
 		if (Scheduler.CurrentMonitorOwner == desktopOwner)

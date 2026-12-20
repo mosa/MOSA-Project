@@ -41,7 +41,8 @@ internal static class WindowsDesktop
 		IDisplay display;
 		if (graphics != null)
 		{
-			display = new GraphicsDeviceDisplay(graphics, 640, 480);
+			// VirtIO currently needs a full-frame transfer for non-origin damage.
+			display = new GraphicsDeviceDisplay(graphics, 640, 480, requiresFullFrameTransfer: true);
 			Debug.WriteLine("Nova Windows display: VirtIO GPU.");
 		}
 		else if (forceVirtio)
@@ -146,11 +147,15 @@ internal static class WindowsDesktop
 		var lastFrame = lastBlink;
 		var firstFrame = true;
 		var cursorVisible = true;
+		var readStarting = false;
 		Debug.WriteLine("Nova Windows desktop started.");
 
 		for (;;)
 		{
-			var key = Kernel.BareMetal.Kernel.Keyboard == null ? null : Kernel.BareMetal.Kernel.Keyboard.GetKeyPressed(false, true);
+			if (readStarting && consoleInput.HasReader)
+				readStarting = false;
+			var key = readStarting || Kernel.BareMetal.Kernel.Keyboard == null
+				? null : Kernel.BareMetal.Kernel.Keyboard.GetKeyPressed(false, true);
 			var activity = key != null;
 			if (key != null && active == client)
 			{
@@ -179,6 +184,7 @@ internal static class WindowsDesktop
 						{
 							readStarted = true;
 							prompt = false;
+							readStarting = true;
 							Scheduler.CreateThread(ReadInput);
 						}
 					}
@@ -438,6 +444,7 @@ internal static class WindowsDesktop
 			if ((i + 1) % 10000 == 0)
 				Debug.WriteLine("Nova Windows concurrent output lines: ", (ulong)(i + 1));
 		}
+		ScreenConsole.Write("Concurrent output complete.\n");
 		ScreenConsole.Write("\x1b[37m");
 		Debug.WriteLine("Nova Windows concurrent output completed.");
 	}
@@ -465,6 +472,8 @@ internal static class WindowsDesktop
 			var frames = compositor.FramesPresented;
 			var regions = compositor.RegionsPresented;
 			var pixels = compositor.PixelsPresented;
+			var graphicsDisplay = display as GraphicsDeviceDisplay;
+			var transferred = graphicsDisplay == null ? 0UL : graphicsDisplay.PixelsTransferred;
 			var start = Platform.ReadPerformanceCounter();
 			var lastSample = start;
 			ulong processTicks = 0;
@@ -509,7 +518,7 @@ internal static class WindowsDesktop
 			Debug.Write(" framebuffer_bytes=");
 			Debug.Write(pixelCount * 4);
 			Debug.Write(" device_transfer_bytes=");
-			Debug.Write(display is GraphicsDeviceDisplay ? frameCount * (uint)display.Width * (uint)display.Height * 4 : pixelCount * 4);
+			Debug.Write((graphicsDisplay == null ? pixelCount : graphicsDisplay.PixelsTransferred - transferred) * 4);
 			Debug.WriteLine();
 		}
 		return BenchmarkScrolling(snapshot.Columns, snapshot.VisibleRows, glyphs, counterMask);
