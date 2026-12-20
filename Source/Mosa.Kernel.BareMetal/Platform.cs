@@ -118,6 +118,8 @@ public static class Platform
 
 	public static class Scheduler
 	{
+		public static bool SupportsMonitorOwnershipAccounting() => false;
+
 		public static int GetProcessorSlotCount() => 1;
 
 		public static int GetProcessorIndex() => 0;

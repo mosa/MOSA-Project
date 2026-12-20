@@ -1,5 +1,7 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using Mosa.Kernel.BareMetal.IPC;
+
 namespace Mosa.Kernel.BareMetal;
 
 /// <summary>
@@ -8,13 +10,13 @@ namespace Mosa.Kernel.BareMetal;
 public sealed class SystemCallRequest
 {
 	internal readonly Thread Owner;
-	internal readonly bool Legacy;
 	internal bool Completed = false;
+	internal bool Cancelled = false;
 	internal object Response = null;
+	internal MessageQueue ServiceQueue;
 
-	internal SystemCallRequest(Thread owner, bool legacy)
+	internal SystemCallRequest(Thread owner)
 	{
 		Owner = owner;
-		Legacy = legacy;
 	}
 }

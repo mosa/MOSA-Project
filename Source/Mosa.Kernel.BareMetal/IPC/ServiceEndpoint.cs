@@ -12,10 +12,20 @@ public sealed class ServiceEndpoint
 		this.queue = queue;
 	}
 
-	/// <summary>Removes the next request, or returns false when the queue is empty.</summary>
+	/// <summary>Removes the next request, or returns false when the queue is empty or closed.</summary>
 	public bool TryReceive(out Message message)
 	{
 		message = queue.Pop();
 		return message != null;
+	}
+
+	/// <summary>Closes this registration and cancels outstanding requests; returns false if already closed.</summary>
+	public bool TryClose()
+	{
+		if (!ServiceQueueRegistry.TryUnregister(queue, out var requests))
+			return false;
+		foreach (var request in requests)
+			Scheduler.TryCancelSystemCall(request);
+		return true;
 	}
 }

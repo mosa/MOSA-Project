@@ -8,14 +8,23 @@ namespace Mosa.Kernel.BareMetal;
 [NoSafePoint]
 public class Thread
 {
+	internal const int LegacySlot = 1;
+	internal const int RecyclableSlot = 2;
+
 	public readonly uint Index;
 
 	public uint ID;
 
 	internal int ProcessorIndex = -1;
 	internal int CreationClaim;
+	internal int RecyclingClaim;
+	internal int RetirementVerified;
+	internal int SlotKind;
 	internal int SystemCallCompletionClaim = 0;
 	internal SystemCallRequest ActiveSystemCall = null;
+	internal int ownedMonitorCount;
+	internal Pointer RecycledStackBottom;
+	internal Pointer RecycledStackTop;
 	private int status;
 
 	public ThreadStatus Status
@@ -23,6 +32,9 @@ public class Thread
 		get => (ThreadStatus)Interlocked.CompareExchange(ref status, 0, 0);
 		set => Interlocked.Exchange(ref status, (int)value);
 	}
+
+	/// <summary>Number of distinct monitors owned by this thread, observed atomically.</summary>
+	public int OwnedMonitorCount => Interlocked.CompareExchange(ref ownedMonitorCount, 0, 0);
 
 	public Pointer StackTop;
 	public Pointer StackBottom;

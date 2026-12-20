@@ -22,6 +22,24 @@ internal static class ServiceQueueRegistry
 		}
 	}
 
+	public static bool TryUnregister(MessageQueue queue, out SystemCallRequest[] requests)
+	{
+		lock (Queues)
+		{
+			for (var index = 0; index < Queues.Count; index++)
+			{
+				if (Queues[index] == queue)
+				{
+					Queues.RemoveAt(index);
+					requests = queue.Close();
+					return true;
+				}
+			}
+			requests = null;
+			return false;
+		}
+	}
+
 	public static MessageQueue Find(ServiceIdentification serviceID)
 	{
 		lock (Queues)

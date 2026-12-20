@@ -415,16 +415,29 @@ first processor to claim the thread; neither form supports migration.
 Clock interrupts save the current stack state and select the next thread. Yield and system-call entry do the same for their
 own platform interrupt. Synchronous IPC publishes a request token before enqueueing; a service must complete that token with
 ``TryCompleteSystemCall``. Completion and the sleep transition serialize, so an early response is retained, and duplicate or
-stale tokens cannot complete a later request. ``SystemCall.TryRegisterService`` atomically registers an ID for the kernel lifetime;
-its endpoint offers non-blocking ``TryReceive``, and a service completes each message's request token. Services must arrange their
-own polling or scheduling; deregistration, blocking receive, cancellation and service failure recovery are not implemented.
-``TrySend`` distinguishes an unregistered service from a null response; the compatibility ``Send`` returns null for either.
-The older slot-based
-``SetSystemCallReturn`` remains available for compatibility with ``SignalSystemCall`` but cannot distinguish successive calls and
-rejects token-based IPC requests. On x86 a yield requests a software scheduler interrupt; idle processors halt until timer interrupts wake them.
+stale tokens cannot complete a later request. ``SystemCall.TryRegisterService`` atomically registers an ID and returns an endpoint
+with non-blocking ``TryReceive``. ``TryClose`` unregisters that exact endpoint and cancels outstanding requests, including those
+already delivered; a successful completion racing closure wins, while late completions fail. A new endpoint may register the same
+ID. ``TrySend`` returns false for an absent or closed service, including a request cancelled by closure; a successful null response
+still returns true. The compatibility ``Send`` returns null in either case. Services must arrange polling and explicitly close
+on shutdown; blocking receive, deadlines and automatic recovery from service failure are not implemented.
+The former slot-based ``SetSystemCallReturn`` and uncorrelated ``SignalSystemCall`` APIs have been removed. Callers must publish
+the token from ``BeginSystemCall`` and wait for that same token with ``TryWaitSystemCall`` or ``WaitSystemCall``; a responder uses
+``TryCompleteSystemCall`` or ``TryCancelSystemCall``. On x86 a yield requests a software scheduler interrupt; idle processors halt
+until timer interrupts wake them.
 Termination first marks the thread as terminating. A later scheduler interrupt on that processor marks it terminated only after
-verifying that the interrupt frame is on a different thread's stack. This observation does not yet reclaim the stack or slot.
-Thread status and pointer fields are transient observations, not a stop-the-world snapshot.
+verifying that the interrupt frame is on a different thread's stack. On x86, each thread also tracks the number of distinct
+monitors it owns; recursive entries count once, and a thread that exits holding a monitor retains that count. The count is a
+transient observation during execution, but is stable after termination. On x86, ``CreateRecyclableThreadOnProcessor`` opts
+into a separate slot category and returns an object identity. ``TryRecycleThread`` can replace that identity after termination
+only when no monitors, active system call or GC park remain. The retired object remains distinct from its successor, repeated
+recycling fails, and recyclable slots are never assigned to the slot-returning thread creation API. All threads use request-token
+IPC. A successful recycle invalidates all pointers into the old stack: callers must ensure no code accesses that storage
+through old pointers. The stack reservation is kept with the available slot and cleared before reuse; it
+is not returned to the page or frame allocators. Each recycle allocates a new managed thread object, so it does not provide
+unbounded execution without managed reclamation; multicore GC remains unsupported. Legacy thread slots and stacks remain
+allocated for the lifetime of the kernel. Thread status and pointer fields are transient observations, not a stop-the-world
+snapshot.
 
 The x86 ``InterruptState`` helper can save and disable local maskable interrupts and restore the saved enable state in
 nesting order. It does not prevent exceptions, NMIs, explicit yields, or execution on other processors. The x86 mapping and

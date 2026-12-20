@@ -58,11 +58,14 @@ if ($exitCode -ne 0 -or !$result.Contains('Test Result: PASSED') -or
 	!$result.Contains('Multicore lock stress: interrupt state verified') -or
 	!$result.Contains('Multicore lock stress: per-processor yield and termination verified') -or
 	!$result.Contains('Multicore lock stress: concurrent thread creation verified') -or
+	!$result.Contains('Multicore lock stress: recyclable thread identities verified') -or
 	!$result.Contains('Multicore lock stress: cross-core syscall return verified') -or
 	!$result.Contains('Multicore lock stress: registered IPC services verified') -or
+	!$result.Contains('Multicore lock stress: IPC service closure verified') -or
 	!$result.Contains('Multicore lock stress: concurrent interrupt queue verified') -or
 	!$result.Contains('Multicore lock stress: extended register state verified') -or
 	!$result.Contains('Multicore lock stress: same-core recursive monitors verified') -or
+	!$result.Contains('Multicore lock stress: monitor ownership accounting verified') -or
 	!$result.Contains('Multicore lock stress: per-processor timer preemption verified') -or
 	!$result.Contains('Multicore lock stress: coordinated handoff completed') -or
 	!$result.Contains('Multicore lock stress: all processor slots verified')) {

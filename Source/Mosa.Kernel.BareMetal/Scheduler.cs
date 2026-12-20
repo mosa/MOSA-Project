@@ -93,6 +93,29 @@ public static class Scheduler
 			Platform.Scheduler.Yield();
 	}
 
+	public static void RecordMonitorAcquired(uint owner) => RecordMonitorOwnership(owner, true);
+
+	public static void RecordMonitorReleased(uint owner) => RecordMonitorOwnership(owner, false);
+
+	private static void RecordMonitorOwnership(uint owner, bool acquired)
+	{
+		if (owner == 0 || owner != CurrentMonitorOwner)
+		{
+			Debug.WriteLine("Scheduler: invalid monitor ownership accounting");
+			Debug.Fatal();
+		}
+		if (owner > MaxThreads)
+			return;
+
+		var thread = GetCurrentThread();
+		var count = acquired ? Interlocked.Increment(ref thread.ownedMonitorCount) : Interlocked.Decrement(ref thread.ownedMonitorCount);
+		if (count < 0)
+		{
+			Debug.WriteLine("Scheduler: monitor ownership count overflow or underflow");
+			Debug.Fatal();
+		}
+	}
+
 	#endregion Public Members
 
 	#region Public API
@@ -160,6 +183,23 @@ public static class Scheduler
 
 		return CreateThread(thread, DefaultStackSize, processorIndex).Index;
 	}
+
+	/// <summary>Creates an x86 thread whose slot may be explicitly recycled after termination.</summary>
+	public static Thread CreateRecyclableThreadOnProcessor(ThreadStart thread, int processorIndex)
+	{
+		if (!Platform.Scheduler.SupportsMonitorOwnershipAccounting() || processorIndex < 0 || processorIndex >= processorSlotCount)
+		{
+			Debug.WriteLine("Scheduler: recyclable thread requires monitor accounting and a valid processor");
+			Debug.Fatal();
+		}
+		return CreateThread(thread, DefaultStackSize, processorIndex, true);
+	}
+
+	/// <summary>
+	/// Recycles an opt-in slot after verified termination and release of its monitors and requests.
+	/// After a successful call, no code may access the retired stack through old pointers.
+	/// </summary>
+	public static bool TryRecycleThread(Thread thread) => ThreadRetirement.TryRecycle(Threads, processorSlotCount, thread);
 
 	public static void ClockInterrupt(Pointer stackSate)
 	{
@@ -234,42 +274,15 @@ public static class Scheduler
 	}
 
 	/// <summary>
-	/// Completes a sleeping thread's current system call. The caller must match the response to the correct request;
-	/// thread slots alone do not distinguish successive calls.
-	/// </summary>
-	public static void SetSystemCallReturn(uint threadID, object response)
-	{
-		if (Threads == null || threadID >= MaxThreads)
-		{
-			Debug.WriteLine("Scheduler: invalid system call thread slot");
-			Debug.Fatal();
-		}
-
-		var thread = Threads[threadID];
-		var state = LockSystemCall(thread);
-		try
-		{
-			var request = thread.ActiveSystemCall;
-			if (request == null || !request.Legacy || request.Completed || thread.Status != ThreadStatus.Sleeping)
-			{
-				Debug.WriteLine("WARNING: no sleeping legacy system call");
-				return;
-			}
-			request.Response = response;
-			request.Completed = true;
-			thread.Status = ThreadStatus.Running;
-		}
-		finally
-		{
-			UnlockSystemCall(thread, state);
-		}
-	}
-
-	/// <summary>
 	/// Completes a particular request, including one whose owner has not yet gone to sleep.
 	/// Returns false for a stale or already completed request.
 	/// </summary>
-	public static bool TryCompleteSystemCall(SystemCallRequest request, object response)
+	public static bool TryCompleteSystemCall(SystemCallRequest request, object response) => CompleteSystemCall(request, response, false);
+
+	/// <summary>Cancels a particular outstanding request and wakes its owner.</summary>
+	public static bool TryCancelSystemCall(SystemCallRequest request) => CompleteSystemCall(request, null, true);
+
+	private static bool CompleteSystemCall(SystemCallRequest request, object response, bool cancelled)
 	{
 		if (request == null)
 			return false;
@@ -280,15 +293,17 @@ public static class Scheduler
 			if (thread.ActiveSystemCall != request || request.Completed)
 				return false;
 			request.Response = response;
+			request.Cancelled = cancelled;
 			request.Completed = true;
 			if (thread.Status == ThreadStatus.Sleeping)
 				thread.Status = ThreadStatus.Running;
-			return true;
 		}
 		finally
 		{
 			UnlockSystemCall(thread, state);
 		}
+		request.ServiceQueue?.Complete(request);
+		return true;
 	}
 
 	private static uint LockSystemCall(Thread thread)
@@ -352,16 +367,8 @@ public static class Scheduler
 		Platform.Scheduler.SignalTermination();
 	}
 
-	/// <summary>
-	/// Suspends the current thread until its system call is completed and returns the supplied response.
-	/// </summary>
-	[MethodImpl(MethodImplOptions.NoInlining)]
-	public static object SignalSystemCall() => WaitSystemCall(BeginSystemCall(true));
-
 	/// <summary>Creates a request before it is published to a service.</summary>
-	public static SystemCallRequest BeginSystemCall() => BeginSystemCall(false);
-
-	private static SystemCallRequest BeginSystemCall(bool legacy)
+	public static SystemCallRequest BeginSystemCall()
 	{
 		var thread = GetCurrentThread();
 		if (thread == null || !IsCurrentProcessorStarted)
@@ -369,7 +376,7 @@ public static class Scheduler
 			Debug.WriteLine("Scheduler: system call without a running thread");
 			Debug.Fatal();
 		}
-		var request = new SystemCallRequest(thread, legacy);
+		var request = new SystemCallRequest(thread);
 		var state = LockSystemCall(thread);
 		if (thread.ActiveSystemCall != null)
 		{
@@ -381,8 +388,15 @@ public static class Scheduler
 		return request;
 	}
 
-	/// <summary>Waits for the current thread's request and consumes its response.</summary>
+	/// <summary>Waits for the current thread's request and consumes its response; cancellation returns null.</summary>
 	public static object WaitSystemCall(SystemCallRequest request)
+	{
+		TryWaitSystemCall(request, out var response);
+		return response;
+	}
+
+	/// <summary>Waits for and consumes a request; returns false if it was cancelled.</summary>
+	public static bool TryWaitSystemCall(SystemCallRequest request, out object response)
 	{
 		var thread = GetCurrentThread();
 		if (request == null || thread == null || request.Owner != thread || thread.ActiveSystemCall != request)
@@ -397,11 +411,12 @@ public static class Scheduler
 			Debug.WriteLine("Scheduler: resumed before system call completed");
 			Debug.Fatal();
 		}
-		var response = request.Response;
+		response = request.Response;
+		var succeeded = !request.Cancelled;
 		request.Response = null;
 		thread.ActiveSystemCall = null;
 		UnlockSystemCall(thread, state);
-		return response;
+		return succeeded;
 	}
 
 	internal static void SendMessage(MessageQueue messageQueue, object data, bool async)
@@ -410,7 +425,11 @@ public static class Scheduler
 
 		var message = async ? new Message(data, thread) : new Message(data);
 
-		messageQueue.Add(message);
+		if (!messageQueue.TryAdd(message))
+		{
+			Debug.WriteLine("Scheduler: message sent to closed service");
+			Debug.Fatal();
+		}
 	}
 
 	internal static Thread GetCurrentThread()
@@ -433,13 +452,13 @@ public static class Scheduler
 
 	#region Private API
 
-	private static Thread CreateThread(ThreadStart thread, uint stackSize, int processorIndex)
+	private static Thread CreateThread(ThreadStart thread, uint stackSize, int processorIndex, bool recyclable = false)
 	{
 		Debug.WriteLine("Scheduler:CreateThread()");
 
 		var address = GetAddress(thread);
 
-		var newthread = CreateThread(address, stackSize, processorIndex);
+		var newthread = CreateThread(address, stackSize, processorIndex, recyclable);
 
 		Debug.WriteLine("Scheduler:CreateThread() [Exit]");
 
@@ -511,11 +530,11 @@ public static class Scheduler
 		return Intrinsic.GetDelegateTargetAddress(d);
 	}
 
-	private static Thread CreateThread(Pointer methodAddress, uint stackSize, int processorIndex)
+	private static Thread CreateThread(Pointer methodAddress, uint stackSize, int processorIndex, bool recyclable)
 	{
 		Debug.WriteLine("Scheduler:CreateThread(Pointer,uint)");
 
-		var index = FindEmptyThreadSlot();
+		var index = FindEmptyThreadSlot(recyclable);
 
 		if (index == 0 || stackSize == 0 || stackSize > uint.MaxValue - (Page.Size - 1))
 		{
@@ -537,8 +556,25 @@ public static class Scheduler
 
 		var thread = Threads[threadID];
 
-		var stack = VirtualPageAllocator.ReservePages(pages);
-		var stackTop = stack + (pages * Page.Size);
+		var stack = thread.RecycledStackBottom;
+		var stackTop = thread.RecycledStackTop;
+		if (stack.IsNull)
+		{
+			stack = VirtualPageAllocator.ReservePages(pages);
+			stackTop = stack + (pages * Page.Size);
+		}
+		else
+		{
+			if (stackTop <= stack || stackTop.ToUInt64() - stack.ToUInt64() != pages * Page.Size)
+			{
+				Debug.WriteLine("Scheduler: invalid recycled stack reservation");
+				Debug.Fatal();
+			}
+			for (var page = 0u; page < pages; page++)
+				Page.ClearPage(stack + page * Page.Size);
+			thread.RecycledStackBottom = Pointer.Zero;
+			thread.RecycledStackTop = Pointer.Zero;
+		}
 		if (stack.IsNull || stackTop <= stack)
 		{
 			Debug.WriteLine("Scheduler: stack allocation failed");
@@ -584,14 +620,19 @@ public static class Scheduler
 		Platform.Scheduler.SwitchToThread(thread);
 	}
 
-	private static uint FindEmptyThreadSlot()
+	private static uint FindEmptyThreadSlot(bool recyclable)
 	{
 		Debug.WriteLine("Scheduler:FindEmptyThreadSlot()");
 
+		var kind = recyclable ? Thread.RecyclableSlot : Thread.LegacySlot;
 		for (var i = (uint)processorSlotCount; i < MaxThreads; i++)
 		{
-			if (Threads[i].Status == ThreadStatus.Empty && Interlocked.CompareExchange(ref Threads[i].CreationClaim, 1, 0) == 0)
-				return i;
+			var candidate = Threads[i];
+			if (candidate.Status != ThreadStatus.Empty || (candidate.SlotKind != 0 && candidate.SlotKind != kind) ||
+				Interlocked.CompareExchange(ref candidate.CreationClaim, 1, 0) != 0)
+				continue;
+			candidate.SlotKind = kind;
+			return i;
 		}
 
 		Debug.WriteLine("Scheduler:FindEmptyThreadSlot() [Exit]");

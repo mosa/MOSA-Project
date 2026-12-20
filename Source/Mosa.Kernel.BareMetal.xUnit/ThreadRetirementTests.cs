@@ -54,10 +54,74 @@ public class ThreadRetirementTests
 		Assert.Equal(ThreadStatus.Running, retiring.Status);
 	}
 
+	[Fact]
+	public void RecycleReplacesIdentityWithoutChangingRetiredThread()
+	{
+		var retired = MakeThread(1, 0x1000, 0x2000, ThreadStatus.Terminated);
+		retired.SlotKind = KernelThread.RecyclableSlot;
+		retired.ID = 42;
+		var threads = new[] { new KernelThread(0), retired };
+
+		Assert.True(ThreadRetirement.TryRecycle(threads, 1, retired));
+		Assert.NotSame(retired, threads[1]);
+		Assert.Equal(ThreadStatus.Empty, threads[1].Status);
+		Assert.Equal(KernelThread.RecyclableSlot, threads[1].SlotKind);
+		Assert.Equal(0, threads[1].CreationClaim);
+		Assert.Equal(retired.StackBottom, threads[1].RecycledStackBottom);
+		Assert.Equal(retired.StackTop, threads[1].RecycledStackTop);
+		Assert.Equal(42u, retired.ID);
+		Assert.Equal(new Pointer(0x1000u), retired.StackBottom);
+		Assert.False(ThreadRetirement.TryRecycle(threads, 1, retired));
+	}
+
+	[Fact]
+	public void RecycleRejectsIneligibleThreads()
+	{
+		var retired = MakeThread(1, 0x1000, 0x2000, ThreadStatus.Terminated);
+		var threads = new[] { new KernelThread(0), retired };
+		Assert.False(ThreadRetirement.TryRecycle(threads, 1, retired));
+		retired.SlotKind = KernelThread.RecyclableSlot;
+		Assert.False(ThreadRetirement.TryRecycle(threads, 2, retired));
+		retired.RetirementVerified = 0;
+		Assert.False(ThreadRetirement.TryRecycle(threads, 1, retired));
+		retired.RetirementVerified = 1;
+		retired.Status = ThreadStatus.Terminating;
+		Assert.False(ThreadRetirement.TryRecycle(threads, 1, retired));
+		retired.Status = ThreadStatus.Terminated;
+		retired.ownedMonitorCount = 1;
+		Assert.False(ThreadRetirement.TryRecycle(threads, 1, retired));
+		retired.ownedMonitorCount = 0;
+		retired.ActiveSystemCall = new SystemCallRequest(retired);
+		Assert.False(ThreadRetirement.TryRecycle(threads, 1, retired));
+		retired.ActiveSystemCall = null;
+		retired.GCParked = 1;
+		Assert.False(ThreadRetirement.TryRecycle(threads, 1, retired));
+		Assert.Same(retired, threads[1]);
+	}
+
+	[Fact]
+	public void ConcurrentRecycleHasExactlyOneWinner()
+	{
+		for (var round = 0; round < 100; round++)
+		{
+			var retired = MakeThread(1, 0x1000, 0x2000, ThreadStatus.Terminated);
+			retired.SlotKind = KernelThread.RecyclableSlot;
+			var threads = new[] { new KernelThread(0), retired };
+			var successes = 0;
+			Parallel.For(0, 16, _ =>
+			{
+				if (ThreadRetirement.TryRecycle(threads, 1, retired))
+					Interlocked.Increment(ref successes);
+			});
+			Assert.Equal(1, successes);
+		}
+	}
+
 	private static KernelThread MakeThread(uint index, uint bottom, uint top, ThreadStatus status) => new(index)
 	{
 		StackBottom = new Pointer(bottom),
 		StackTop = new Pointer(top),
-		Status = status
+		Status = status,
+		RetirementVerified = status == ThreadStatus.Terminated ? 1 : 0
 	};
 }

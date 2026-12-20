@@ -42,7 +42,11 @@ public static class MonitorPlug
 				continue;
 			}
 			if ((uint)Native.CmpXChgLoad32(sync, (int)next, (int)state) == state)
+			{
+				if (state == 0)
+					Mosa.Runtime.MonitorSupport.OnAcquired(owner);
 				return;
+			}
 		}
 	}
 
@@ -71,7 +75,11 @@ public static class MonitorPlug
 
 			var next = state < 2 * RecursionIncrement ? 0 : state - RecursionIncrement;
 			if ((uint)Native.CmpXChgLoad32(sync, (int)next, (int)state) == state)
+			{
+				if (next == 0)
+					Mosa.Runtime.MonitorSupport.OnReleased(owner);
 				return;
+			}
 		}
 	}
 }

@@ -18,6 +18,7 @@ namespace Mosa.Kernel.BareMetal
 		internal static bool HasCurrentThread => Current != null;
 		internal static int StartedProcessorCount => Platform.Scheduler.SlotCount;
 		internal static KernelThread GetCurrentThread() => Current;
+		internal static bool TryCancelSystemCall(SystemCallRequest request) => false;
 	}
 
 	internal static class Platform

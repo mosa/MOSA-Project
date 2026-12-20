@@ -23,6 +23,14 @@ public static class PlatformPlug
 	public static uint GetMonitorOwner() => BareMetal.Scheduler.CurrentMonitorOwner;
 
 	[NoSafePoint]
+	[Plug("Mosa.Runtime.MonitorSupport::OnAcquired")]
+	public static void MonitorAcquired(uint owner) => BareMetal.Scheduler.RecordMonitorAcquired(owner);
+
+	[NoSafePoint]
+	[Plug("Mosa.Runtime.MonitorSupport::OnReleased")]
+	public static void MonitorReleased(uint owner) => BareMetal.Scheduler.RecordMonitorReleased(owner);
+
+	[NoSafePoint]
 	[Plug("Mosa.Runtime.MonitorSupport::OnContention")]
 	public static void YieldForMonitor()
 	{
@@ -210,6 +218,9 @@ public static class PlatformPlug
 			var count = ProcessorTopology.OnlineProcessorCount;
 			return count > 0 && count < 256 ? count : 256;
 		}
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::SupportsMonitorOwnershipAccounting")]
+		public static bool SupportsMonitorOwnershipAccounting() => true;
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::GetProcessorIndex")]
 		public static int GetProcessorIndex()

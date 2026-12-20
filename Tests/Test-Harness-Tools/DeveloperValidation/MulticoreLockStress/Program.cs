@@ -23,6 +23,14 @@ public static class Program
     private static int creatorsFinished;
     private static int createdThreadsRan;
     private static int threadCreationVerified;
+    private static int recyclableThreadsRan;
+    private static int recycleTurn;
+    private static int recyclingVerified;
+    private static int recyclablePublished;
+    private static int recyclableChecked;
+    private static int recyclableReaped;
+    private static Mosa.Kernel.BareMetal.Thread[] recyclableThreads;
+    private static SystemCallRequest[] recyclableRequests;
     private static uint[] syscallSlots;
     private static object[] syscallResponses;
     private static SystemCallRequest[] syscallRequests;
@@ -32,6 +40,10 @@ public static class Program
     private static ServiceEndpoint[] serviceEndpoints;
     private static int serviceClientsCompleted;
     private static int servicesVerified;
+    private static uint[] closingClientSlots;
+    private static int closingClientsCreated;
+    private static int closedClientsCompleted;
+    private static int serviceClosuresVerified;
     private static int interruptQueueReady;
     private static int interruptQueuePublished;
     private static int interruptQueueVerified;
@@ -79,6 +91,8 @@ public static class Program
     private static int[] peerReady;
     private static int[] peerRan;
     private static uint[] peerSlots;
+    private static uint[] workerSlots;
+    private static object[] abandonedMonitorGates;
     private static Pointer[] extendedStates;
     private static int extendedStatesVerified;
     private static object[] monitorGates;
@@ -143,11 +157,14 @@ public static class Program
         managedObjects = new byte[processorCount * ObjectsPerProcessor][];
         manualBlocks = new Pointer[processorCount * ManualBlocksPerProcessor];
         createdThreadSlots = new uint[processorCount * ThreadsPerProcessor];
+        recyclableThreads = new Mosa.Kernel.BareMetal.Thread[processorCount];
+        recyclableRequests = new SystemCallRequest[processorCount];
         syscallSlots = new uint[processorCount];
         syscallResponses = new object[processorCount];
         syscallRequests = new SystemCallRequest[processorCount];
         syscallPhase = new int[processorCount];
         serviceEndpoints = new ServiceEndpoint[processorCount];
+        closingClientSlots = new uint[processorCount * 2];
         for (var processor = 0; processor < processorCount; processor++)
         {
             syscallResponses[processor] = new object();
@@ -161,6 +178,8 @@ public static class Program
         peerReady = new int[processorCount];
         peerRan = new int[processorCount];
         peerSlots = new uint[processorCount];
+        workerSlots = new uint[processorCount];
+        abandonedMonitorGates = new object[processorCount];
         monitorGates = new object[processorCount];
         monitorReady = new int[processorCount];
         monitorAttempted = new int[processorCount];
@@ -170,7 +189,10 @@ public static class Program
         preemptionPeer = new int[processorCount];
         preemptionAcknowledged = new int[processorCount];
         for (var processor = 0; processor < processorCount; processor++)
+        {
             monitorGates[processor] = new object();
+            abandonedMonitorGates[processor] = new object();
+        }
         extendedStates = new Pointer[processorCount * 2];
         for (var index = 0; index < extendedStates.Length; index++)
         {
@@ -189,7 +211,7 @@ public static class Program
             extendedStates[index] = state;
         }
         for (var processor = 0; processor < processorCount; processor++)
-            Scheduler.CreateThreadOnProcessor(Worker, processor);
+            workerSlots[processor] = Scheduler.CreateThreadOnProcessor(Worker, processor);
         for (var processor = 0; processor < processorCount; processor++)
             peerSlots[processor] = Scheduler.CreateThreadOnProcessor(Peer, processor);
         Scheduler.Start();
@@ -335,8 +357,10 @@ public static class Program
         }
         Interlocked.Increment(ref schedulingVerified);
         VerifyConcurrentThreadCreation(processor);
+        VerifyRecyclableThreads(processor);
         VerifyCrossCoreSystemCall(processor);
         VerifyServiceCalls(processor);
+        VerifyServiceClosure(processor);
         VerifyInterruptQueue(processor);
 
         if (processor == 0)
@@ -397,9 +421,13 @@ public static class Program
             Interlocked.CompareExchange(ref preemptionVerified, 0, 0) != processorCount ||
             Interlocked.CompareExchange(ref schedulingVerified, 0, 0) != processorCount ||
             Interlocked.CompareExchange(ref threadCreationVerified, 0, 0) != processorCount ||
+            Interlocked.CompareExchange(ref recyclingVerified, 0, 0) != processorCount ||
+            Interlocked.CompareExchange(ref recyclableThreadsRan, 0, 0) != processorCount * 8 ||
             Interlocked.CompareExchange(ref syscallsCompleted, 0, 0) != processorCount ||
             Interlocked.CompareExchange(ref servicesVerified, 0, 0) != processorCount ||
             Interlocked.CompareExchange(ref serviceClientsCompleted, 0, 0) != processorCount ||
+            Interlocked.CompareExchange(ref serviceClosuresVerified, 0, 0) != processorCount ||
+            Interlocked.CompareExchange(ref closedClientsCompleted, 0, 0) != processorCount * 2 ||
             Interlocked.CompareExchange(ref interruptQueueVerified, 0, 0) != 1 || processorMask != expectedMask ||
             count != expectedCount || sum != expectedSum || overlaps != 0)
         {
@@ -417,11 +445,14 @@ public static class Program
         Debug.WriteLine("Multicore lock stress: interrupt state verified");
         Debug.WriteLine("Multicore lock stress: per-processor yield and termination verified");
         Debug.WriteLine("Multicore lock stress: concurrent thread creation verified");
+        Debug.WriteLine("Multicore lock stress: recyclable thread identities verified");
         Debug.WriteLine("Multicore lock stress: cross-core syscall return verified");
         Debug.WriteLine("Multicore lock stress: registered IPC services verified");
+        Debug.WriteLine("Multicore lock stress: IPC service closure verified");
         Debug.WriteLine("Multicore lock stress: concurrent interrupt queue verified");
         Debug.WriteLine("Multicore lock stress: extended register state verified");
         Debug.WriteLine("Multicore lock stress: same-core recursive monitors verified");
+        Debug.WriteLine("Multicore lock stress: monitor ownership accounting verified");
         Debug.WriteLine("Multicore lock stress: per-processor timer preemption verified");
         Debug.WriteLine("Multicore lock stress: coordinated handoff completed");
         Debug.WriteLine("Multicore lock stress: all processor slots verified");
@@ -524,6 +555,106 @@ public static class Program
         Interlocked.Increment(ref createdThreadsRan);
     }
 
+    private static void VerifyRecyclableThreads(int processor)
+    {
+        while (Interlocked.CompareExchange(ref threadCreationVerified, 0, 0) != processorCount ||
+            Interlocked.CompareExchange(ref recycleTurn, 0, 0) != processor)
+            Platform.Scheduler.Yield();
+
+        Mosa.Kernel.BareMetal.Thread previous = null;
+        SystemCallRequest previousRequest = null;
+        for (var round = 0; round < 4; round++)
+        {
+            var thread = Scheduler.CreateRecyclableThreadOnProcessor(RecyclableThread, processor);
+            if (previous != null && (thread.Index != previous.Index || thread == previous || thread.ID == previous.ID ||
+                thread.StackBottom != previous.StackBottom || previous.Status != ThreadStatus.Terminated ||
+                Scheduler.TryRecycleThread(previous) || Scheduler.TryCompleteSystemCall(previousRequest, null)))
+            {
+                Debug.WriteLine("##FAIL## recyclable thread identity");
+                Debug.Fatal();
+            }
+            if (previous != null)
+            {
+                for (var page = 0u; page < 8; page++)
+                {
+                    if (thread.StackBottom.Load32(page * Page.Size) != 0)
+                    {
+                        Debug.WriteLine("##FAIL## recycled stack not cleared");
+                        Debug.Fatal();
+                    }
+                }
+            }
+            while (thread.Status != ThreadStatus.Terminated)
+                Platform.Scheduler.Yield();
+            for (var page = 0u; page < 8; page++)
+                thread.StackBottom.Store32(page * Page.Size, 0xC0FFEE00u + page);
+            if (!Scheduler.TryRecycleThread(thread) || Scheduler.TryRecycleThread(thread))
+            {
+                Debug.WriteLine("##FAIL## recycle terminated thread");
+                Debug.Fatal();
+            }
+            previous = thread;
+            previousRequest = recyclableRequests[processor];
+        }
+        var legacy = Scheduler.CreateThreadOnProcessor(RecyclableThread, processor);
+        if (legacy == previous.Index)
+        {
+            Debug.WriteLine("##FAIL## recyclable slot reused for legacy thread");
+            Debug.Fatal();
+        }
+        if (!Scheduler.TryGetThread(legacy, out var legacyThread))
+            Debug.Fatal();
+        while (legacyThread.Status != ThreadStatus.Terminated)
+            Platform.Scheduler.Yield();
+        if (Scheduler.TryRecycleThread(legacyThread))
+            Debug.Fatal();
+        Interlocked.Increment(ref recycleTurn);
+        while (Interlocked.CompareExchange(ref recycleTurn, 0, 0) != processorCount)
+            Platform.Scheduler.Yield();
+
+        for (var round = 1; round <= 3; round++)
+        {
+            var thread = Scheduler.CreateRecyclableThreadOnProcessor(RecyclableThread, processor);
+            recyclableThreads[processor] = thread;
+            Interlocked.Increment(ref recyclablePublished);
+            while (Interlocked.CompareExchange(ref recyclablePublished, 0, 0) < round * processorCount)
+                Platform.Scheduler.Yield();
+            for (var other = 0; other < processorCount; other++)
+            {
+                var peer = recyclableThreads[other];
+                if (other != processor && (thread == peer || thread.Index == peer.Index || thread.ID == peer.ID ||
+                    (thread.StackBottom < peer.StackTop && peer.StackBottom < thread.StackTop)))
+                {
+                    Debug.WriteLine("##FAIL## concurrent recyclable thread identity");
+                    Debug.Fatal();
+                }
+            }
+            Interlocked.Increment(ref recyclableChecked);
+            while (Interlocked.CompareExchange(ref recyclableChecked, 0, 0) < round * processorCount ||
+                thread.Status != ThreadStatus.Terminated)
+                Platform.Scheduler.Yield();
+            if (!Scheduler.TryRecycleThread(thread))
+                Debug.Fatal();
+            Interlocked.Increment(ref recyclableReaped);
+            while (Interlocked.CompareExchange(ref recyclableReaped, 0, 0) < round * processorCount)
+                Platform.Scheduler.Yield();
+        }
+        Interlocked.Increment(ref recyclingVerified);
+    }
+
+    private static void RecyclableThread()
+    {
+        var processor = Platform.Scheduler.GetProcessorIndex();
+        var request = Scheduler.BeginSystemCall();
+        recyclableRequests[processor] = request;
+        if (!Scheduler.TryCompleteSystemCall(request, Gate) || Scheduler.WaitSystemCall(request) != Gate)
+        {
+            Debug.WriteLine("##FAIL## recyclable thread request");
+            Debug.Fatal();
+        }
+        Interlocked.Increment(ref recyclableThreadsRan);
+    }
+
     private static void VerifyCrossCoreSystemCall(int processor)
     {
         syscallSlots[processor] = Scheduler.CreateThreadOnProcessor(SystemCallSleeper, processor);
@@ -556,10 +687,9 @@ public static class Program
         }
         while (thread.Status != ThreadStatus.Sleeping)
             Platform.Scheduler.Yield();
-        Scheduler.SetSystemCallReturn(syscallSlots[target], syscallResponses[target]);
-        if (thread.Status != ThreadStatus.Sleeping)
+        if (Scheduler.TryCompleteSystemCall(first, syscallResponses[target]) || thread.Status != ThreadStatus.Sleeping)
         {
-            Debug.WriteLine("##FAIL## legacy completion accepted for correlated request");
+            Debug.WriteLine("##FAIL## stale request woke a later call");
             Debug.Fatal();
         }
         var second = syscallRequests[target];
@@ -572,7 +702,13 @@ public static class Program
             Platform.Scheduler.Yield();
         while (thread.Status != ThreadStatus.Sleeping)
             Platform.Scheduler.Yield();
-        Scheduler.SetSystemCallReturn(syscallSlots[target], syscallResponses[target]);
+        var third = syscallRequests[target];
+        if (Scheduler.TryCompleteSystemCall(second, syscallResponses[target]) ||
+            !Scheduler.TryCompleteSystemCall(third, syscallResponses[target]))
+        {
+            Debug.WriteLine("##FAIL## subsequent syscall token");
+            Debug.Fatal();
+        }
         while (Interlocked.CompareExchange(ref syscallsCompleted, 0, 0) != processorCount)
             Platform.Scheduler.Yield();
     }
@@ -598,10 +734,12 @@ public static class Program
             Debug.WriteLine("##FAIL## stale syscall return");
             Debug.Fatal();
         }
+        var third = Scheduler.BeginSystemCall();
+        syscallRequests[processor] = third;
         Interlocked.Exchange(ref syscallPhase[processor], 4);
-        if (Scheduler.SignalSystemCall() != syscallResponses[processor])
+        if (Scheduler.WaitSystemCall(third) != syscallResponses[processor])
         {
-            Debug.WriteLine("##FAIL## legacy syscall return");
+            Debug.WriteLine("##FAIL## subsequent syscall return");
             Debug.Fatal();
         }
         Interlocked.Increment(ref syscallsCompleted);
@@ -644,6 +782,50 @@ public static class Program
             Debug.Fatal();
         }
         Interlocked.Increment(ref serviceClientsCompleted);
+    }
+
+    private static void VerifyServiceClosure(int processor)
+    {
+        var first = processor * 2;
+        closingClientSlots[first] = Scheduler.CreateThreadOnProcessor(ClosingServiceClient, processor);
+        closingClientSlots[first + 1] = Scheduler.CreateThreadOnProcessor(ClosingServiceClient, processor);
+        Interlocked.Increment(ref closingClientsCreated);
+        while (Interlocked.CompareExchange(ref closingClientsCreated, 0, 0) != processorCount)
+            Platform.Scheduler.Yield();
+
+        var target = (processor + 1) % processorCount;
+        var endpoint = serviceEndpoints[target];
+        Message delivered;
+        while (!endpoint.TryReceive(out delivered))
+            Platform.Scheduler.Yield();
+        if (!Scheduler.TryGetThread(closingClientSlots[target * 2], out var firstClient))
+            Debug.Fatal();
+        if (!Scheduler.TryGetThread(closingClientSlots[target * 2 + 1], out var secondClient))
+            Debug.Fatal();
+        while (firstClient.Status != ThreadStatus.Sleeping || secondClient.Status != ThreadStatus.Sleeping)
+            Platform.Scheduler.Yield();
+        if (!endpoint.TryClose() || endpoint.TryClose() || endpoint.TryReceive(out _) ||
+            Scheduler.TryCompleteSystemCall(delivered.Request, null) ||
+            !SystemCall.TryRegisterService(ServiceId(target), out var replacement) || endpoint.TryClose() ||
+            !replacement.TryClose())
+        {
+            Debug.WriteLine("##FAIL## service closure or replacement");
+            Debug.Fatal();
+        }
+        Interlocked.Increment(ref serviceClosuresVerified);
+        while (Interlocked.CompareExchange(ref closedClientsCompleted, 0, 0) != processorCount * 2)
+            Platform.Scheduler.Yield();
+    }
+
+    private static void ClosingServiceClient()
+    {
+        var processor = Platform.Scheduler.GetProcessorIndex();
+        if (SystemCall.TrySend(ServiceId(processor), null, out var response) || response != null)
+        {
+            Debug.WriteLine("##FAIL## service closure did not cancel caller");
+            Debug.Fatal();
+        }
+        Interlocked.Increment(ref closedClientsCompleted);
     }
 
     private static void VerifyShootdowns(int processor)
@@ -859,10 +1041,27 @@ public static class Program
 
     private static void VerifyMonitorOwner(int processor)
     {
+        if (!Scheduler.TryGetThread(workerSlots[processor], out var worker) || worker.OwnedMonitorCount != 0)
+        {
+            Debug.WriteLine("##FAIL## initial monitor ownership count");
+            Debug.Fatal();
+        }
+        var secondGate = new object();
         lock (monitorGates[processor])
         {
+            if (worker.OwnedMonitorCount != 1)
+                Debug.Fatal();
             lock (monitorGates[processor])
             {
+                if (worker.OwnedMonitorCount != 1)
+                    Debug.Fatal();
+                lock (secondGate)
+                {
+                    if (worker.OwnedMonitorCount != 2)
+                        Debug.Fatal();
+                }
+                if (worker.OwnedMonitorCount != 1)
+                    Debug.Fatal();
                 Interlocked.Exchange(ref monitorReady[processor], 1);
                 while (Interlocked.CompareExchange(ref monitorAttempted[processor], 0, 0) == 0)
                     Platform.Scheduler.Yield();
@@ -876,8 +1075,18 @@ public static class Program
             }
             Interlocked.Exchange(ref monitorReleased[processor], 1);
         }
+        if (worker.OwnedMonitorCount != 0)
+            Debug.Fatal();
         while (Interlocked.CompareExchange(ref monitorCompleted[processor], 0, 0) == 0)
             Platform.Scheduler.Yield();
+        var abandoned = Scheduler.CreateRecyclableThreadOnProcessor(AbandonMonitor, processor);
+        while (abandoned.Status != ThreadStatus.Terminated)
+            Platform.Scheduler.Yield();
+        if (abandoned.OwnedMonitorCount != 1 || Scheduler.TryRecycleThread(abandoned))
+        {
+            Debug.WriteLine("##FAIL## retired thread monitor ownership");
+            Debug.Fatal();
+        }
         var state = InterruptState.SaveAndDisable();
         lock (monitorGates[processor])
         {
@@ -892,7 +1101,15 @@ public static class Program
             Debug.WriteLine("##FAIL## monitor enabled interrupts");
             Debug.Fatal();
         }
+        if (worker.OwnedMonitorCount != 0)
+            Debug.Fatal();
         Interlocked.Increment(ref monitorsVerified);
+    }
+
+    private static void AbandonMonitor()
+    {
+        var processor = Platform.Scheduler.GetProcessorIndex();
+        Monitor.Enter(abandonedMonitorGates[processor]);
     }
 
     private static void VerifyExtendedState(int index)
