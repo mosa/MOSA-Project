@@ -10,8 +10,8 @@ The experimental CoolWorld consoles can be smoke-tested using Python and QEMU wi
 
 .. code-block:: text
 
-   python Tests/Test-Harness-Tools/DeveloperValidation/ARM32CoolWorldSmoke.py <qemu-system-arm> <image.bin> <output-directory>
-   python Tests/Test-Harness-Tools/DeveloperValidation/X64CoolWorldSmoke.py <qemu-system-x86_64> <edk2-x86_64-code.fd> <image> <output-directory>
+   python Diagnostics/DeveloperValidation/ARM32CoolWorldSmoke.py <qemu-system-arm> <image.bin> <output-directory>
+   python Diagnostics/DeveloperValidation/X64CoolWorldSmoke.py <qemu-system-x86_64> <edk2-x86_64-code.fd> <image> <output-directory>
 
 Build the ARM32 image with ``-arm32 -bin -autolaunch-off -bootoptions serialdebug``. ARM32 CoolWorld selects the serial console automatically because its graphical desktop and keyboard input are not supported. Build the x64 image with ``-bootoptions coolworldui=consolemode``. For compiler validation, build and test each image at both ``-o0`` and ``-oMax``. These smoke tests verify boot and console output; the x64 test also exercises keyboard commands and framebuffer updates.
 
@@ -21,7 +21,7 @@ To check the x86 graphical desktop, build a CoolWorld x86 disk image with ``-aut
 
 .. code-block:: text
 
-   python Tests/Test-Harness-Tools/DeveloperValidation/X86CoolWorldGraphicsSmoke.py <qemu-system-i386> <image.img>
+   python Diagnostics/DeveloperValidation/X86CoolWorldGraphicsSmoke.py <qemu-system-i386> <image.img>
 
 The test boots QEMU with VMware SVGA and checks the rendered 1280x720 framebuffer. To exercise the VirtIO GPU driver instead, build with ``-autolaunch-off -img -virtio-vga -include Include`` and append ``--virtio`` to the smoke-test command. The test does not cover desktop input.
 
@@ -29,7 +29,7 @@ For Nova's x86 background, build a disk image with ``-autolaunch-off -vmware-svg
 
 .. code-block:: text
 
-   python Tests/Test-Harness-Tools/DeveloperValidation/X86NovaBackgroundSmoke.py <qemu-system-i386> <image.img> <bin/NovaAssets/NOVA.BMP>
+   python Diagnostics/DeveloperValidation/X86NovaBackgroundSmoke.py <qemu-system-i386> <image.img> <bin/NovaAssets/NOVA.BMP>
 
 The test compares every framebuffer pixel with the packaged bitmap. To test missing-image handling, build without ``-include NovaAssets`` and append ``--expect-missing`` to the test command.
 
@@ -64,7 +64,7 @@ It reports one sample per burst size and compares 100 incremental scrolls with f
 A display backend implements ``Mosa.Windows.IDisplay``. The compositor calls ``Present`` once per damaged frame with its completed opaque ARGB backbuffer and a batch of clipped rectangles. The surface and rectangle array are borrowed: the backend must complete all reads before returning and must not modify or retain either object. The backend handles its own pixel-format conversion, hardware transfers and synchronization; scanout can still tear. This contract permits a VirtIO backend to batch transfers without exposing device details to the compositor.
 
 To verify that startup does not depend on the input DLL filename, build the solution and run
-``python Tests/Test-Harness-Tools/DeveloperValidation/RenamedEntryBoot.py``. It compiles renamed CoolWorld
+``python Diagnostics/DeveloperValidation/RenamedEntryBoot.py``. It compiles renamed CoolWorld
 and Nova assemblies, checks their entry symbols, and boots x86, x64 UEFI, and ARM32 images in QEMU.
 It accepts ``--optimization 0`` through ``9``, plus ``--bin-dir``, ``--qemu-dir``, ``--firmware``, and
 ``--timeout`` overrides. The x86 and ARM32 checks exercise normal runtime startup; the x64 check exercises
@@ -96,7 +96,7 @@ From the repository root, with the .NET SDK, PowerShell and QEMU installed, run:
 
 .. code-block:: powershell
 
-	./Tests/Test-Harness-Tools/DeveloperValidation/QuickValidation.ps1
+	./Diagnostics/DeveloperValidation/QuickValidation.ps1
 
 By default this builds the required projects, checks ``CallOrderI4I4_2`` on x86 at optimization level 0, and executes its x86 tests in QEMU. Override ``-CompileFilter``, ``-TestFilter`` and ``-Optimization`` for another test. Method compilation uses MOSA names (``Type::Method``); unit-test discovery uses reflection names (``Type.Method``). Use ``-CompileOnly`` to omit QEMU execution. Output and errors are printed to the console and the script exits nonzero on failure.
 
@@ -104,13 +104,13 @@ Optionally include other architectures in the compile-only checks; execution rem
 
 .. code-block:: powershell
 
-	./Tests/Test-Harness-Tools/DeveloperValidation/QuickValidation.ps1 -Platforms x86,x64,ARM32
+	./Diagnostics/DeveloperValidation/QuickValidation.ps1 -Platforms x86,x64,ARM32
 
 To isolate both .NET build artifacts and MOSA output from the shared ``bin`` and temporary folders:
 
 .. code-block:: powershell
 
-	./Tests/Test-Harness-Tools/DeveloperValidation/QuickValidation.ps1 -OutputRoot /absolute/path/to/validation
+	./Diagnostics/DeveloperValidation/QuickValidation.ps1 -OutputRoot /absolute/path/to/validation
 
 The output root must be dedicated to the run; concurrent runs should use distinct roots. Builds can also specify absolute ``MosaOutputPath`` and ``MosaIntermediateRoot`` MSBuild properties directly. The latter is a root under which each project gets its own intermediate directory.
 
@@ -135,7 +135,7 @@ The stage runs only for that selected method and must report at least one replac
 
 ``QuickValidation.ps1`` also accepts ``-IRStageAssembly`` and ``-IRStageType`` together to inject a stage during its execution step; its compile-only checks do not use the stage.
 
-To check the extension point itself, run ``./Tests/Test-Harness-Tools/DeveloperValidation/DirectIRValidation.ps1`` from the repository root. This builds a sample stage and checks successful execution, observable behavioral failures, and invalid stage and selection errors in x86 QEMU. Pass ``-Optimization`` to choose the optimization level.
+To check the extension point itself, run ``./Diagnostics/DeveloperValidation/DirectIRValidation.ps1`` from the repository root. This builds a sample stage and checks successful execution, observable behavioral failures, and invalid stage and selection errors in x86 QEMU. Pass ``-Optimization`` to choose the optimization level.
 
 *********************************
 Selective instruction generation

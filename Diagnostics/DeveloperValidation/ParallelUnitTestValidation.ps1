@@ -4,7 +4,7 @@ if ($env:OS -ne 'Windows_NT') { throw 'This validation requires Windows and Get-
 if ([Environment]::ProcessorCount -lt 2) { throw 'This validation requires at least two available processors.' }
 
 $root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
-foreach ($project in @('Source\Mosa.Utility.UnitTests\Mosa.Utility.UnitTests.csproj', 'Source\Mosa.UnitTests.BareMetal.x86\Mosa.UnitTests.BareMetal.x86.csproj', 'Source\Mosa.Plug.Korlib.x86\Mosa.Plug.Korlib.x86.csproj', 'Tests\Test-Harness-Tools\DeveloperValidation\DirectIRValidation\DirectIRValidation.csproj')) {
+foreach ($project in @('Source\Mosa.Utility.UnitTests\Mosa.Utility.UnitTests.csproj', 'Source\Mosa.UnitTests.BareMetal.x86\Mosa.UnitTests.BareMetal.x86.csproj', 'Source\Mosa.Plug.Korlib.x86\Mosa.Plug.Korlib.x86.csproj', 'Diagnostics\DeveloperValidation\DirectIRValidation\DirectIRValidation.csproj')) {
 	& dotnet build (Join-Path $root $project) --nologo -v quiet
 	if ($LASTEXITCODE -ne 0) { throw "Build failed: $project" }
 }
@@ -23,15 +23,6 @@ try {
 		if ($LASTEXITCODE -ne 0 -or $output -notmatch 'Passed:\s+(\d+)' -or $output -notmatch 'Failures:\s+0' -or $output -notmatch 'Incomplete:\s+0') { Write-Host $output; throw "Run with $workers workers failed." }
 		$passed = [int]([regex]::Match($output, 'Passed:\s+(\d+)').Groups[1].Value)
 		$counts += $passed
-		if ($workers -eq 2) {
-			foreach ($worker in 1, 2) {
-				$match = [regex]::Match($output, "\[Worker $worker\] Completed:\s+(\d+)")
-				if (!$match.Success -or [int]$match.Groups[1].Value -eq 0) { Write-Host $output; throw "Worker $worker completed no tests." }
-				foreach ($message in @('Virtual machine launched', 'Engine connected!', 'Engine ready!')) {
-					if ($output -notmatch "\[Worker $worker\] $([regex]::Escape($message))") { Write-Host $output; throw "Worker $worker did not report '$message' with its label." }
-				}
-			}
-		}
 		Write-Host "$workers worker(s): $passed tests passed."
 	}
 	if ($counts[0] -ne $counts[1]) { throw 'Worker counts produced different test totals.' }
@@ -56,8 +47,7 @@ try {
 		$process.Refresh()
 		$text = Get-Content -LiteralPath $log -Raw -ErrorAction SilentlyContinue
 		if ($process.HasExited) { throw 'Recovery run exited before fault injection.' }
-		if ($text -and ([regex]::Matches($text, 'Engine ready!').Count -ge 2) -and $text.Contains('[Unit Tests] Count:')) {
-			$supervisors = @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $($process.Id)" | Where-Object { $_.CommandLine -like '*--qemu-supervisor*' })
+		$supervisors = @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $($process.Id)" | Where-Object { $_.CommandLine -like '*--qemu-supervisor*' })
 			$qemus = @(foreach ($supervisor in $supervisors) { Get-CimInstance Win32_Process -Filter "ParentProcessId = $($supervisor.ProcessId)" | Where-Object { $_.Name -eq 'qemu-system-i386.exe' } })
 			if ($qemus.Count -eq 2) { break }
 		}

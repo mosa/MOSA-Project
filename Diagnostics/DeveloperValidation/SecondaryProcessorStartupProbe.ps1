@@ -22,7 +22,7 @@ $projects = @(
 	'Source\Mosa.Plug.Korlib\Mosa.Plug.Korlib.csproj',
 	'Source\Mosa.Plug.Korlib.x86\Mosa.Plug.Korlib.x86.csproj',
 	'Source\Mosa.BareMetal.TestWorld.x86\Mosa.BareMetal.TestWorld.x86.csproj',
-	'Tests\Test-Harness-Tools\DeveloperValidation\SecondaryProcessorSchedulerProbe\SecondaryProcessorSchedulerProbe.csproj'
+	'Diagnostics\DeveloperValidation\SecondaryProcessorSchedulerProbe\SecondaryProcessorSchedulerProbe.csproj'
 )
 foreach ($project in $projects) {
 	& dotnet build (Join-Path $root $project) -m:1 @buildProperties --nologo -v quiet

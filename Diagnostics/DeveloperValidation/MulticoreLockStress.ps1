@@ -18,7 +18,7 @@ $projects = @(
 	'Source\Mosa.Tool.Launcher.Console\Mosa.Tool.Launcher.Console.csproj',
 	'Source\Mosa.Plug.Korlib\Mosa.Plug.Korlib.csproj',
 	'Source\Mosa.Plug.Korlib.x86\Mosa.Plug.Korlib.x86.csproj',
-	'Tests\Test-Harness-Tools\DeveloperValidation\MulticoreLockStress\MulticoreLockStress.csproj'
+	'Diagnostics\DeveloperValidation\MulticoreLockStress\MulticoreLockStress.csproj'
 )
 foreach ($project in $projects) {
 	& dotnet build (Join-Path $root $project) -m:1 @properties --nologo -v quiet
