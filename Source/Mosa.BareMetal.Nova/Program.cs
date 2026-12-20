@@ -1,0 +1,31 @@
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
+
+using Mosa.BareMetal.Nova.Console;
+using Mosa.BareMetal.Nova.Graphical;
+using Mosa.DeviceSystem.Misc;
+using Mosa.Kernel.BareMetal;
+using Mosa.Runtime.Plug;
+
+namespace Mosa.BareMetal.Nova;
+
+public static class Program
+{
+	[Plug("Mosa.Runtime.StartUp::BootOptions")]
+	public static void SetBootOptions()
+	{
+		BootSettings.EnableDebugOutput = true;
+	}
+
+	public static void EntryPoint()
+	{
+		Debug.WriteLine("Program::EntryPoint()");
+		Debug.WriteLine(CpuInfo.FirmwareSummary);
+		Debug.WriteLine(CpuInfo.OperatingSystemSummary);
+		Debug.WriteLine("##PASS##");
+
+		if (Platform.GetPlatformArchitecture() == PlatformArchitecture.ARM32 || BootOptions.IsValue("novaui", "consolemode"))
+			ConsoleMode.Initialize();
+		else
+			Desktop.Start();
+	}
+}

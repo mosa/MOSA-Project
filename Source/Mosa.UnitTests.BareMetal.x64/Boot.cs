@@ -13,6 +13,9 @@ public static class Boot
 	public static void Main() => Initialize(0);
 
 	[DoesNotReturn]
+	public static void LimineInitialize(ulong request) => Initialize(request);
+
+	[DoesNotReturn]
 	public static void Initialize(ulong request)
 	{
 		SSE.Setup();

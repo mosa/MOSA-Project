@@ -21,12 +21,8 @@ public sealed class LimineStage : BaseCompilerStage
 		Linker.EntryPoint = Linker.GetSymbol(entryMethod.FullName);
 		MethodScanner.MethodInvoked(entryMethod, entryMethod);
 
-		var isUnitTest = string.Equals(Path.GetFileName(MosaSettings.SourceFiles[0]), "Mosa.UnitTests.BareMetal.x64.dll", StringComparison.OrdinalIgnoreCase);
-		var isCoolWorld = string.Equals(Path.GetFileName(MosaSettings.SourceFiles[0]), "Mosa.BareMetal.CoolWorld.x64.dll", StringComparison.OrdinalIgnoreCase);
-		var entryType = isUnitTest ? "Mosa.UnitTests.BareMetal.x64.Boot" : isCoolWorld ? "Mosa.BareMetal.CoolWorld.x64.Boot" : "Mosa.Kernel.BareMetal.x64.LimineBoot";
-		managedEntry = TypeSystem.GetMethod(entryType, "Initialize");
-		if (managedEntry == null)
-			throw new InvalidOperationException($"The selected x64 kernel does not provide the Limine managed entry point {entryType}::Initialize.");
+		managedEntry = SelectManagedEntry(TypeSystem.EntryPoint, TypeSystem.GetMethod("Mosa.Kernel.BareMetal.x64.LimineBoot", "Initialize"));
+
 		Compiler.GetMethodData(managedEntry).DoNotInline = true;
 		MethodScanner.MethodInvoked(managedEntry, entryMethod);
 
@@ -50,6 +46,36 @@ public sealed class LimineStage : BaseCompilerStage
 		writer.Write(0x63984e959a98244bUL);
 		writer.Write(0UL);
 		writer.Write(0UL);
+	}
+
+	private static MosaMethod SelectManagedEntry(MosaMethod applicationEntry, MosaMethod fallback)
+	{
+		var entryType = applicationEntry?.DeclaringType
+			?? throw new InvalidOperationException("The x64 Limine image must have a managed application entry point.");
+		MosaMethod selected = null;
+
+		foreach (var method in entryType.Methods)
+		{
+			if (method.Name != "LimineInitialize")
+				continue;
+
+			if (selected != null)
+				throw new InvalidOperationException($"{entryType.FullName} must not declare multiple LimineInitialize methods.");
+
+			selected = method;
+		}
+
+		if (selected == null)
+			return fallback ?? throw new InvalidOperationException("The x64 Limine fallback entry point is missing.");
+
+		var signature = selected.Signature;
+		if (!selected.IsStatic || selected.IsAbstract || selected.IsExternal || selected.IsInternal || selected.HasOpenGenericParams || entryType.HasOpenGenericParams
+			|| signature?.ReturnType?.IsVoid != true || signature.Parameters.Count != 1 || signature.Parameters[0].ParameterType?.IsU8 != true)
+		{
+			throw new InvalidOperationException($"{entryType.FullName}::LimineInitialize must be a non-generic managed static method with signature void LimineInitialize(ulong request).");
+		}
+
+		return selected;
 	}
 
 	protected override void Finalization()

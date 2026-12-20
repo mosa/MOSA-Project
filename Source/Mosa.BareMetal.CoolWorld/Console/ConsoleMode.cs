@@ -30,12 +30,19 @@ public static class ConsoleMode
 		AppManager.Execute("Shell");
 
 		System.Console.WriteLine("User has decided to exit out of shell.");
-		System.Console.WriteLine("Shutting down...");
 
 		var pcService = Kernel.BareMetal.Kernel.ServiceManager.GetFirstService<PCService>();
-		var success = pcService.Shutdown();
+		if (pcService == null)
+		{
+			System.Console.WriteLine("Shutdown is not supported on this platform.");
+		}
+		else
+		{
+			System.Console.WriteLine("Shutting down...");
+			var success = pcService.Shutdown();
 
-		if (!success) System.Console.WriteLine("Error while trying to shut down.");
+			if (!success) System.Console.WriteLine("Error while trying to shut down.");
+		}
 
 		for (; ; ) HAL.Yield();
 	}

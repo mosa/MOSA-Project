@@ -13,7 +13,7 @@ The experimental CoolWorld consoles can be smoke-tested using Python and QEMU wi
    python Tests/Test-Harness-Tools/DeveloperValidation/ARM32CoolWorldSmoke.py <qemu-system-arm> <image.bin> <output-directory>
    python Tests/Test-Harness-Tools/DeveloperValidation/X64CoolWorldSmoke.py <qemu-system-x86_64> <edk2-x86_64-code.fd> <image> <output-directory>
 
-Build the ARM32 image with ``-arm32 -bin -autolaunch-off -bootoptions serialdebug,coolworldui=consolemode``. Build the x64 image with ``-bootoptions coolworldui=consolemode``. For compiler validation, build and test each image at both ``-o0`` and ``-oMax``. These smoke tests verify boot and console output; the x64 test also exercises keyboard commands and framebuffer updates. ARM32 keyboard input is not supported.
+Build the ARM32 image with ``-arm32 -bin -autolaunch-off -bootoptions serialdebug``. ARM32 CoolWorld selects the serial console automatically because its graphical desktop and keyboard input are not supported. Build the x64 image with ``-bootoptions coolworldui=consolemode``. For compiler validation, build and test each image at both ``-o0`` and ``-oMax``. These smoke tests verify boot and console output; the x64 test also exercises keyboard commands and framebuffer updates.
 
 The ARM32 test also checks memory initialization and that the clear-screen sequence moves the cursor home. Console cursor APIs use zero-based coordinates, while ANSI positions are one-based; omitted or zero ANSI position parameters select the first row or column.
 
@@ -24,6 +24,21 @@ To check the x86 graphical desktop, build a CoolWorld x86 disk image with ``-aut
    python Tests/Test-Harness-Tools/DeveloperValidation/X86CoolWorldGraphicsSmoke.py <qemu-system-i386> <image.img>
 
 The test boots QEMU with VMware SVGA and checks the rendered 1280x720 framebuffer. It does not test desktop input.
+
+For Nova's x86 background, build a disk image with ``-autolaunch-off -vmware-svga -include NovaAssets -bootoptions serialdebug`` from the output directory, then run:
+
+.. code-block:: text
+
+   python Tests/Test-Harness-Tools/DeveloperValidation/X86NovaBackgroundSmoke.py <qemu-system-i386> <image.img> <bin/NovaAssets/NOVA.BMP>
+
+The test compares every framebuffer pixel with the packaged bitmap. To test missing-image handling, build without ``-include NovaAssets`` and append ``--expect-missing`` to the test command.
+
+To verify that startup does not depend on the input DLL filename, build the solution and run
+``python Tests/Test-Harness-Tools/DeveloperValidation/RenamedEntryBoot.py``. It compiles renamed CoolWorld
+and Nova assemblies, checks their entry symbols, and boots x86, x64 UEFI, and ARM32 images in QEMU.
+It accepts ``--optimization 0`` through ``9``, plus ``--bin-dir``, ``--qemu-dir``, ``--firmware``, and
+``--timeout`` overrides. The x86 and ARM32 checks exercise normal runtime startup; the x64 check exercises
+Limine startup. Temporary images and logs are removed when the test finishes.
 
 Host-side x64 compiler regressions can be run with ``dotnet test Source/Mosa.Compiler.x64.xUnit/Mosa.Compiler.x64.xUnit.csproj``.
 

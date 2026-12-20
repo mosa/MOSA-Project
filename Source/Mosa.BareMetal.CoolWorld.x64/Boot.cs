@@ -10,6 +10,8 @@ public static class Boot
 {
 	public static void Main() => Initialize(0);
 
+	public static void LimineInitialize(ulong request) => Initialize(request);
+
 	public static void Initialize(ulong request)
 	{
 		Native.Out8(0x3f9, 0);

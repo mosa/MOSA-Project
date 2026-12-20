@@ -2,6 +2,7 @@
 
 using Mosa.BareMetal.CoolWorld.Console;
 using Mosa.BareMetal.CoolWorld.Graphical;
+using Mosa.DeviceSystem.Misc;
 using Mosa.Kernel.BareMetal;
 using Mosa.Runtime.Plug;
 
@@ -22,7 +23,7 @@ public static class Program
 		Debug.WriteLine(CpuInfo.OperatingSystemSummary);
 		Debug.WriteLine("##PASS##");
 
-		if (BootOptions.IsValue("coolworldui", "consolemode"))
+		if (Platform.GetPlatformArchitecture() == PlatformArchitecture.ARM32 || BootOptions.IsValue("coolworldui", "consolemode"))
 			ConsoleMode.Initialize();
 		else
 			Desktop.Start();

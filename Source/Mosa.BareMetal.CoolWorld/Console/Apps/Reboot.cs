@@ -13,9 +13,14 @@ public class Reboot : IApp
 
 	public void Execute()
 	{
-		System.Console.WriteLine("Rebooting...");
-
 		var pc = Kernel.BareMetal.Kernel.ServiceManager.GetFirstService<PCService>();
+		if (pc == null)
+		{
+			System.Console.WriteLine("Reboot is not supported on this platform.");
+			return;
+		}
+
+		System.Console.WriteLine("Rebooting...");
 		var success = pc.Reset();
 
 		if (!success) System.Console.WriteLine("Error while trying to reboot.");

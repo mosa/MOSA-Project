@@ -2,7 +2,7 @@
 Demos
 #####
 
-MOSA includes three demo applications: CoolWorld, TestWorld, and Starter.
+MOSA includes four demo applications: CoolWorld, Nova, TestWorld, and Starter.
 
 Running a demo
 ==============
@@ -32,6 +32,13 @@ Console mode:
 Graphical mode:
 
 .. image:: images/mosa-demo-coolworld-graphical.png
+
+Nova
+====
+
+Nova is a starting point based on CoolWorld's console. Run a ``Console.Nova`` script for x86, x64, or ARM32. Console mode can also be selected with the boot option ``novaui=consolemode``. Like CoolWorld, Nova's x64 console uses its own small Limine shell, while ARM32 currently provides output without keyboard input.
+
+The ``Graphical.Nova.x86`` scripts display the default background at 1280x720 using VMware SVGA; the image preserves its aspect ratio with black side bars. This is a static background, not yet an interactive desktop. The original artwork is ``Source/Mosa.BareMetal.Nova/Assets/Designer.png``. The bare-metal renderer uses the preconverted, uncompressed 24-bit ``NOVA.BMP`` alongside it; replace both when changing the artwork. The build copies the bitmap into ``bin/NovaAssets``, and the script includes it in the disk image. Graphical mode is not yet available on x64 or ARM32; ARM32 selects console mode automatically.
 
 TestWorld
 =========

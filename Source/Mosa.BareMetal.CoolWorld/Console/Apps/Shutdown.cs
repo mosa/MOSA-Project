@@ -13,9 +13,14 @@ public class Shutdown : IApp
 
 	public void Execute()
 	{
-		System.Console.WriteLine("Shutting down...");
-
 		var pc = Kernel.BareMetal.Kernel.ServiceManager.GetFirstService<PCService>();
+		if (pc == null)
+		{
+			System.Console.WriteLine("Shutdown is not supported on this platform.");
+			return;
+		}
+
+		System.Console.WriteLine("Shutting down...");
 		pc.Shutdown();
 
 		for (; ; ) HAL.Yield();

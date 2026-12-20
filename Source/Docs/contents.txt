@@ -28,13 +28,6 @@
    tool-debugger
 
 .. toctree::
-   :caption: Development
-   :hidden:
-   :maxdepth: 2
-
-   development
-
-.. toctree::
    :caption: Utilities
    :hidden:
    :maxdepth: 1
@@ -43,7 +36,7 @@
    baremetal-benchmarks
    create-core-library
    source-code-generator
-
+   
 .. toctree::
    :caption: Settings
    :hidden:
@@ -77,7 +70,13 @@
    :maxdepth: 1
 
    runtime-tables
+   
+.. toctree::
+   :caption: Development
+   :hidden:
+   :maxdepth: 2
 
+   development
 .. toctree::
    :caption: Contribute
    :hidden:
