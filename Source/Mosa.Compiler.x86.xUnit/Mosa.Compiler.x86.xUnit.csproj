@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
 		<OutputType>Exe</OutputType>
@@ -22,6 +22,8 @@
 
 	<ItemGroup>
 		<Compile Include="..\Mosa.Kernel.BareMetal\ScreenConsole.cs" Link="Console\ScreenConsole.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\IScreenConsoleInput.cs" Link="Console\IScreenConsoleInput.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\IScreenConsoleOutput.cs" Link="Console\IScreenConsoleOutput.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\ScreenColor.cs" Link="Console\ScreenColor.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.Intel\VGAConsole.cs" Link="Console\VGAConsole.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.Intel\VGAColor.cs" Link="Console\VGAColor.cs" />
