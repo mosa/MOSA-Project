@@ -10,14 +10,14 @@ public sealed class Compositor
 	private const int MaximumWindows = 64;
 	private const int MaximumDamage = 32;
 	private readonly IDisplay display;
-	private readonly Surface backbuffer;
+	private Surface backbuffer;
 	private readonly Window[] windows = new Window[MaximumWindows];
 	private readonly Rectangle[] damage = new Rectangle[MaximumDamage];
 	private int windowCount;
 	private int damageCount;
 
 	/// <summary>Background pixels must be opaque.</summary>
-	public Surface Background { get; }
+	public Surface Background { get; private set; }
 	public Window FocusedWindow { get; private set; }
 	public ulong FramesPresented { get; private set; }
 	public ulong RegionsPresented { get; private set; }
@@ -27,8 +27,15 @@ public sealed class Compositor
 	public Compositor(IDisplay display)
 	{
 		this.display = display ?? throw new ArgumentNullException(nameof(display));
+		ResizeDisplay();
+	}
+
+	/// <summary>Rebuilds screen surfaces without losing windows, stacking or focus.</summary>
+	public void ResizeDisplay()
+	{
 		if (display.Width <= 0 || display.Height <= 0)
 			throw new ArgumentOutOfRangeException(nameof(display));
+		damageCount = 0;
 		Background = new Surface(display.Width, display.Height, display.Width);
 		Background.Fill(0, 0, display.Width, display.Height, 0xFF000000);
 		backbuffer = new Surface(display.Width, display.Height, display.Width);

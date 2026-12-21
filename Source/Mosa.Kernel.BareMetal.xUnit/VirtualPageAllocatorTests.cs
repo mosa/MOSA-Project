@@ -19,6 +19,7 @@ namespace Mosa.Kernel.BareMetal
 	internal static class PageFrameAllocator
 	{
 		internal static uint TotalPages => 0;
+		internal static uint UsedPages => 0;
 		internal static Pointer Allocate(uint count = 1) => throw new NotSupportedException();
 		internal static uint ConvertToPageNumber(Pointer page) => throw new NotSupportedException();
 		internal static void ReservePages(uint start, uint count) => throw new NotSupportedException();

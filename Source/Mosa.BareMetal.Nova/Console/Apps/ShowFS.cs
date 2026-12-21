@@ -16,9 +16,8 @@ public class ShowFS : IApp
 
 	public void Execute(ReportOutput output)
 	{
-		output.Write("> Finding partitions...");
 		var partitions = ConsoleMode.DeviceService.GetDevices<IPartitionDevice>();
-		output.WriteLine("[Completed: " + partitions.Count + " found]");
+		output.WriteLine("Partitions (" + partitions.Count + "):");
 
 		foreach (var partition in partitions)
 		{
@@ -30,14 +29,14 @@ public class ShowFS : IApp
 			output.WriteLine();
 		}
 
-		output.Write("> Finding file systems...");
+		output.WriteLine("File systems:");
 
 		foreach (var partition in partitions)
 		{
 			var fat = new FatFileSystem(partition.DeviceDriver as IPartitionDevice);
 			if (!fat.IsValid) continue;
 
-			output.WriteLine("Found a FAT file system!");
+			output.WriteLine("  FAT: " + partition.Name);
 
 			var location = fat.FindEntry("TEST.TXT");
 			if (!location.IsValid) continue;

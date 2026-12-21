@@ -50,8 +50,8 @@ public class WindowsCompositorTests
 
 	private sealed class DamageDisplay : IDisplay
 	{
-		public int Width => 100;
-		public int Height => 100;
+		public int Width { get; set; } = 100;
+		public int Height { get; set; } = 100;
 		public int Count;
 		public Rectangle Region;
 
@@ -60,6 +60,33 @@ public class WindowsCompositorTests
 			Count = count;
 			Region = regions[0];
 		}
+	}
+
+	[Fact]
+	public void DisplayResizeReplacesDamageAndPreservesFocusedWindow()
+	{
+		var display = new DamageDisplay();
+		var compositor = new Compositor(display);
+		var manager = new WindowManager(compositor);
+		var window = manager.Create("tool", 70, 60, 20, 24, 26, true);
+		manager.Focus(window);
+		display.Width = 64;
+		display.Height = 80;
+		compositor.ResizeDisplay();
+		manager.ConstrainToDesktop(window, 64, 60);
+		compositor.Render();
+		Assert.Equal(64, compositor.Background.Width);
+		Assert.Equal(80, compositor.Background.Height);
+		Assert.Equal(1, display.Count);
+		Assert.Equal(new Rectangle(0, 0, 64, 80), display.Region);
+		Assert.Equal(44, window.TitleBar.X);
+		Assert.Equal(10, window.TitleBar.Y);
+		Assert.Same(window.Client, compositor.FocusedWindow);
+		Assert.Same(window.Client, compositor.HitTest(52, 50));
+		display.Width = 180;
+		compositor.ResizeDisplay();
+		compositor.Render();
+		Assert.Equal(new Rectangle(0, 0, 180, 80), display.Region);
 	}
 
 	[Fact]
@@ -316,17 +343,51 @@ public class WindowsCompositorTests
 		Assert.True(taskbar.IsStartButton(4, 4));
 		Assert.Same(first, taskbar.HitWindow(65, 1));
 		Assert.Null(taskbar.HitWindow(153, 1));
-		Assert.Equal(0xFF30528Au, display.Frame.GetPixel(65, 0));
+		Assert.Equal(0xFF58DEFFu, display.Frame.GetPixel(108, 19));
 		taskbar.SetEntryVisible(second, true);
 		manager.Focus(second);
 		taskbar.Redraw();
 		compositor.Render();
-		Assert.Equal(0xFF202840u, display.Frame.GetPixel(65, 0));
-		Assert.Equal(0xFF30528Au, display.Frame.GetPixel(153, 0));
+		Assert.Equal(0xFF829BC2u, display.Frame.GetPixel(108, 19));
+		Assert.Equal(0xFF58DEFFu, display.Frame.GetPixel(192, 19));
 		Assert.Same(second, taskbar.HitWindow(153, 1));
+		compositor.Resize(taskbar.SurfaceWindow, 144, 24);
+		taskbar.Redraw();
+		compositor.Render();
+		Assert.Same(first, taskbar.HitWindow(103, 10));
+		Assert.Same(second, taskbar.HitWindow(104, 10));
+		Assert.Equal(0xFF58DEFFu, display.Frame.GetPixel(124, 19));
 		taskbar.Remove(first);
 		Assert.Same(second, taskbar.HitWindow(65, 1));
 		Assert.Null(taskbar.HitWindow(65, 24));
+	}
+
+	[Fact]
+	public void TaskbarPinsLaunchersAtRightAndCompressesWithoutOverlap()
+	{
+		var display = new WideDisplay();
+		var compositor = new Compositor(display);
+		var manager = new WindowManager(compositor);
+		var terminal = manager.Create("terminal", 0, 0, 2, 2, 1);
+		var tasks = manager.Create("tasks", 0, 0, 2, 2, 1);
+		var files = manager.Create("files", 0, 0, 2, 2, 1);
+		manager.SetVisible(tasks, false);
+		manager.SetVisible(files, false);
+		var taskbar = new Taskbar(compositor, new GlyphCache(new SolidGlyphs()), 0, 0, 240, 24);
+		taskbar.Add(terminal, "term", 40);
+		taskbar.Add(tasks, "tasks", 48, pinned: true);
+		taskbar.Add(files, "files", 48, pinned: true);
+		taskbar.Redraw();
+		Assert.Same(terminal, taskbar.HitWindow(64, 10));
+		Assert.Null(taskbar.HitWindow(120, 10));
+		Assert.Same(tasks, taskbar.HitWindow(144, 10));
+		Assert.Same(files, taskbar.HitWindow(192, 10));
+		compositor.Resize(taskbar.SurfaceWindow, 160, 24);
+		taskbar.Redraw();
+		Assert.Same(terminal, taskbar.HitWindow(95, 10));
+		Assert.Same(tasks, taskbar.HitWindow(96, 10));
+		Assert.Same(files, taskbar.HitWindow(128, 10));
+		Assert.Null(taskbar.HitWindow(160, 10));
 	}
 
 	[Fact]

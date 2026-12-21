@@ -15,10 +15,8 @@ public class ShowISA : IApp
 
 	public void Execute(ReportOutput output)
 	{
-		output.Write("> Probing for ISA devices...");
-
 		var isaDevices = ConsoleMode.DeviceService.GetAllDevices(DeviceBusType.ISA);
-		output.WriteLine("[Completed: " + isaDevices.Count + " found]");
+		output.WriteLine("ISA devices (" + isaDevices.Count + "):");
 
 		foreach (var device in isaDevices)
 		{

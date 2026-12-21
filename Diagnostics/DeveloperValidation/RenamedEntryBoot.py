@@ -1,6 +1,6 @@
 # Copyright (c) MOSA Project. Licensed under the New BSD License.
 
-"""Compile renamed CoolWorld and Nova assemblies and verify their boot entries in QEMU."""
+"""Compile renamed Nova assemblies and verify their boot entries in QEMU."""
 
 import argparse
 import os
@@ -11,7 +11,7 @@ import tempfile
 import time
 
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def executable(directory, name):
@@ -61,7 +61,7 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix="mosa-renamed-entry-") as temporary:
         work = Path(temporary)
-        for app in ("CoolWorld", "Nova"):
+        for app in ("Nova",):
             for platform in ("x86", "x64", "ARM32"):
                 print(f"Checking {app} {platform} with a renamed assembly...", flush=True)
                 source = (bin_dir / f"Mosa.BareMetal.{app}.{platform}.dll").resolve(strict=True)

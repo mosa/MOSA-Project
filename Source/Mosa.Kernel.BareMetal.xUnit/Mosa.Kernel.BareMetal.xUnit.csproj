@@ -2,6 +2,7 @@
 
 	<PropertyGroup>
 		<OutputType>Exe</OutputType>
+		<DefineConstants>$(DefineConstants);EXPLORER_TESTS</DefineConstants>
 	</PropertyGroup>
 
 	<ItemGroup>
@@ -30,6 +31,11 @@
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\NovaBitmap.cs" Link="Windows\NovaBitmap.cs" />
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\GraphicsDeviceDisplay.cs" Link="Windows\GraphicsDeviceDisplay.cs" />
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\WindowsConsoleOutput.cs" Link="Windows\WindowsConsoleOutput.cs" />
+		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\TaskManagerApp.cs" Link="Windows\TaskManagerApp.cs" />
+		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\FileExplorerApp.cs" Link="Windows\FileExplorerApp.cs" />
+		<Compile Include="..\Mosa.FileSystem\**\*.cs" Exclude="..\Mosa.FileSystem\obj\**;..\Mosa.FileSystem\bin\**;..\Mosa.FileSystem\FAT\FatFileSystemDevice.cs" Link="FileSystem\%(RecursiveDir)%(Filename)%(Extension)" />
+		<Compile Include="..\Mosa.DeviceSystem\Disks\IPartitionDevice.cs" Link="FileSystem\IPartitionDevice.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Misc\DataBlock.cs" Link="FileSystem\DataBlock.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\IScreenConsoleOutput.cs" Link="Windows\IScreenConsoleOutput.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\IScreenConsoleInput.cs" Link="Windows\IScreenConsoleInput.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\ScreenConsole.cs" Link="Windows\ScreenConsole.cs" />
@@ -44,6 +50,7 @@
 		<Compile Include="..\Mosa.DeviceDriver\ScanCodeMap\US.cs" Link="Keyboard\US.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\SchedulerDispatch.cs" Link="SchedulerDispatch.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\Thread.cs" Link="Thread.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\ThreadSnapshot.cs" Link="ThreadSnapshot.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\ThreadRetirement.cs" Link="ThreadRetirement.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\SystemCallRequest.cs" Link="SystemCallRequest.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\IPC\Message.cs" Link="IPC\Message.cs" />

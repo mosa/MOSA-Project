@@ -193,4 +193,12 @@ public class VirtIODevice
 
 		return responseBuffer.Load32();
 	}
+
+	/// <summary>Read a field from the most recent synchronous response.</summary>
+	public uint ReadResponse32(uint offset)
+	{
+		if (offset > 508 || (offset & 3) != 0)
+			throw new ArgumentOutOfRangeException(nameof(offset));
+		return responseBuffer.Load32(offset);
+	}
 }

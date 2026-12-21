@@ -498,16 +498,16 @@ jobs:
             bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.TestWorld.x86.dll "-o$optimization" -check -diag -test -output-counters
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-      - name: CoolWorld Console Demo Tests
+      - name: Nova Console Demo Tests
         run: |
           foreach ($optimization in "${{ matrix.optimizations }}".Split(',')) {
-            bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.CoolWorld.x86.dll "-o$optimization" -check -diag -test -output-counters -bootoptions coolworldui=consolemode,bootoptions=serialdebug
+            bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.Nova.x86.dll "-o$optimization" -check -diag -test -output-counters -bootoptions novaui=consolemode,serialdebug
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-      - name: CoolWorld VMware SVGA Demo Tests
+      - name: Nova VMware SVGA Demo Tests
         run: |
           foreach ($optimization in "${{ matrix.optimizations }}".Split(',')) {
-            bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.CoolWorld.x86.dll "-o$optimization" -check -diag -test -output-counters -vmware-svga -include bin\Include
+            bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.Nova.x86.dll "-o$optimization" -check -diag -test -output-counters -vmware-svga -include bin\NovaAssets
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
@@ -552,19 +552,19 @@ jobs:
           for optimization in "${optimizations[@]}"; do
             dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x86.dll -o"$optimization" -check -diag -test -output-counters
           done
-      - name: CoolWorld Console Demo Tests
+      - name: Nova Console Demo Tests
         run: |
           set -e
           IFS=',' read -r -a optimizations <<< "${{ matrix.optimizations }}"
           for optimization in "${optimizations[@]}"; do
-            dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.CoolWorld.x86.dll -o"$optimization" -check -diag -test -output-counters -bootoptions coolworldui=consolemode,bootoptions=serialdebug
+            dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x86.dll -o"$optimization" -check -diag -test -output-counters -bootoptions novaui=consolemode,serialdebug
           done
-      - name: CoolWorld VMware SVGA Demo Tests
+      - name: Nova VMware SVGA Demo Tests
         run: |
           set -e
           IFS=',' read -r -a optimizations <<< "${{ matrix.optimizations }}"
           for optimization in "${optimizations[@]}"; do
-            dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.CoolWorld.x86.dll -o"$optimization" -check -diag -test -output-counters -vmware-svga -include bin/Include
+            dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x86.dll -o"$optimization" -check -diag -test -output-counters -vmware-svga -include bin/NovaAssets
           done
 
   macos-demo-testing:
@@ -606,19 +606,19 @@ jobs:
           for optimization in "${optimizations[@]}"; do
             dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x86.dll -o"$optimization" -check -diag -test -output-counters
           done
-      - name: CoolWorld Console Demo Tests
+      - name: Nova Console Demo Tests
         run: |
           set -e
           IFS=',' read -r -a optimizations <<< "${{ matrix.optimizations }}"
           for optimization in "${optimizations[@]}"; do
-            dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.CoolWorld.x86.dll -o"$optimization" -check -diag -test -output-counters -bootoptions coolworldui=consolemode,bootoptions=serialdebug
+            dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x86.dll -o"$optimization" -check -diag -test -output-counters -bootoptions novaui=consolemode,serialdebug
           done
-      - name: CoolWorld VMware SVGA Demo Tests
+      - name: Nova VMware SVGA Demo Tests
         run: |
           set -e
           IFS=',' read -r -a optimizations <<< "${{ matrix.optimizations }}"
           for optimization in "${optimizations[@]}"; do
-            dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.CoolWorld.x86.dll -o"$optimization" -check -diag -test -output-counters -vmware-svga -include bin/Include
+            dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x86.dll -o"$optimization" -check -diag -test -output-counters -vmware-svga -include bin/NovaAssets
           done
 
   merge-artifacts:

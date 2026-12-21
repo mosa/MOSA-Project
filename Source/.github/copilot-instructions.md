@@ -58,7 +58,7 @@ From the repository root, use PowerShell and the .NET SDK; QEMU is required for 
 │   ├── Mosa.Tool.*      # Developer tools (Launcher GUI, Explorer, Debugger, Compiler CLI)
 │   ├── Mosa.Utility.*   # Shared utility libraries
 │   ├── Mosa.UnitTests*  # Bare-metal unit test suites
-│   ├── Mosa.BareMetal.* # Demo OS images (CoolWorld, TestWorld, Starter, etc.)
+│   ├── Mosa.BareMetal.* # Demo OS images (Nova, TestWorld, Starter, etc.)
 │   └── Docs/            # reStructuredText documentation (Sphinx)
 ├── Tests/               # Test runner scripts
 ├── Tools/               # External tools (QEMU, 7-Zip, NASM, etc.) used at runtime
@@ -84,7 +84,7 @@ All projects output to `../../bin` (relative to `Source/`) via `Directory.Build.
 | `Mosa.Tool.Debugger` | QEMU-based GDB debugger |
 | `Mosa.Utility.UnitTests` | Unit test runner utility |
 | `Mosa.UnitTests` | Bare-metal unit tests (run via `Mosa.Utility.UnitTests`) |
-| `Mosa.BareMetal.*` | Demo images: `CoolWorld`, `TestWorld`, `Starter` per platform |
+| `Mosa.BareMetal.*` | Demo images: `Nova`, `TestWorld`, `Starter` per platform |
 | `Mosa.Workspace.*` | Experimental/playground projects |
 
 ---

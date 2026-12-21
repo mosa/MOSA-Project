@@ -15,9 +15,8 @@ public class ShowDisks : IApp
 
 	public void Execute(ReportOutput output)
 	{
-		output.Write("> Probing for disk controllers...");
 		var diskControllers = ConsoleMode.DeviceService.GetDevices<IDiskControllerDevice>();
-		output.WriteLine("[Completed: " + diskControllers.Count + " found]");
+		output.WriteLine("Disk controllers (" + diskControllers.Count + "):");
 
 		foreach (var device in diskControllers)
 		{
@@ -28,9 +27,8 @@ public class ShowDisks : IApp
 			output.WriteLine();
 		}
 
-		output.Write("> Probing for disks...");
 		var disks = ConsoleMode.DeviceService.GetDevices<IDiskDevice>();
-		output.WriteLine("[Completed: " + disks.Count + " found]");
+		output.WriteLine("Disks (" + disks.Count + "):");
 
 		foreach (var disk in disks)
 		{

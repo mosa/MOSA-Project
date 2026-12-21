@@ -111,7 +111,7 @@ internal struct FileNameAttribute
 /// <summary>
 /// Fat File System
 /// </summary>
-public class FatFileSystem : GenericFileSystem
+public partial class FatFileSystem : GenericFileSystem
 {
 	/// <summary>
 	/// The end of cluster mark

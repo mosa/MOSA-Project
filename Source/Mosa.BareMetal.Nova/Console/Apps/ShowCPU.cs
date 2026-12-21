@@ -15,7 +15,7 @@ public class ShowCPU : IApp
 
 	public void Execute(ReportOutput output)
 	{
-		output.WriteLine("> Probing for CPUs...");
+		output.WriteLine("CPUs:");
 		output.Write("  ");
 		output.Bullet(ConsoleColor.Yellow);
 		output.Write(" ");

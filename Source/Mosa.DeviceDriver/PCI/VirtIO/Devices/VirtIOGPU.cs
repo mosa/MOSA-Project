@@ -12,8 +12,12 @@ namespace Mosa.DeviceDriver.PCI.VirtIO.Devices;
 /// <summary>
 /// A framebuffer-only implementation of the VirtIO GPU device.
 /// </summary>
-public class VirtIOGPU : BaseDeviceDriver, IGraphicsDevice
+public class VirtIOGPU : BaseDeviceDriver, IGraphicsDevice, IResizableGraphicsDevice
 {
+	private const uint ResizeMaxWidth = 1920;
+	private const uint ResizeMaxHeight = 1080;
+	private const uint ResizeCapacity = ResizeMaxWidth * ResizeMaxHeight * 4;
+
 	private static class Features
 	{
 		public const uint InOrder = 1u << (VirtIOFeatures.InOrder & 31);
@@ -22,7 +26,10 @@ public class VirtIOGPU : BaseDeviceDriver, IGraphicsDevice
 
 	private static class Configuration
 	{
+		public const byte EventsRead = 0;
+		public const byte EventsClear = 4;
 		public const byte NumScanOuts = 8;
+		public const uint DisplayEvent = 1;
 	}
 
 	private static class Queues
@@ -32,13 +39,15 @@ public class VirtIOGPU : BaseDeviceDriver, IGraphicsDevice
 
 	private static class Commands
 	{
+		public const uint GetDisplayInfo = 0x0100;
 		public const uint ResourceCreate2D = 0x0101;
+		public const uint ResourceUnref = 0x0102;
 		public const uint SetScanout = 0x0103;
 		public const uint ResourceFlush = 0x0104;
 		public const uint TransferToHost2D = 0x0105;
 		public const uint ResourceAttachBacking = 0x0106;
 		public const uint ResponseOkNoData = 0x1100;
-		public const uint ResourceId = 1;
+		public const uint ResponseOkDisplayInfo = 0x1101;
 		public const uint FormatB8G8R8A8Unorm = 1;
 	}
 
@@ -54,6 +63,9 @@ public class VirtIOGPU : BaseDeviceDriver, IGraphicsDevice
 	private Pointer scanoutHeader;
 	private Pointer transferHeader;
 	private Pointer flushHeader;
+	private Pointer frameBufferMemory;
+	private uint frameBufferCapacity;
+	private uint resourceId;
 
 	public FrameBuffer32 FrameBuffer { get; private set; }
 
@@ -98,17 +110,26 @@ public class VirtIOGPU : BaseDeviceDriver, IGraphicsDevice
 			throw new ArgumentOutOfRangeException(nameof(width), "Invalid VirtIO GPU framebuffer dimensions");
 
 		var frameBufferSize = width * height * 4;
-		var frameBufferMemory = HAL.AllocateDmaMemory(frameBufferSize, 4096).Address;
+		if (frameBufferSize > frameBufferCapacity)
+		{
+			// DMA memory cannot currently be freed. Reserve the bounded resize capacity once.
+			var capacity = FrameBuffer == null ? frameBufferSize : Math.Max(frameBufferSize, ResizeCapacity);
+			var memory = HAL.AllocateDmaMemory(capacity, 4096).Address;
+			frameBufferMemory = memory;
+			frameBufferCapacity = capacity;
+		}
+		var previousResourceId = resourceId;
+		var nextResourceId = resourceId == 1 ? 2u : 1u;
 
 		InitializeRequest(resourceHeader, 40, Commands.ResourceCreate2D);
-		resourceHeader.Store32(24, Commands.ResourceId);
+		resourceHeader.Store32(24, nextResourceId);
 		resourceHeader.Store32(28, Commands.FormatB8G8R8A8Unorm);
 		resourceHeader.Store32(32, width);
 		resourceHeader.Store32(36, height);
 		SendCommand(resourceHeader, 40);
 
 		InitializeRequest(backingHeader, 48, Commands.ResourceAttachBacking);
-		backingHeader.Store32(24, Commands.ResourceId);
+		backingHeader.Store32(24, nextResourceId);
 		backingHeader.Store32(28, 1);
 		backingHeader.Store64(32, frameBufferMemory.ToUInt64());
 		backingHeader.Store32(40, frameBufferSize);
@@ -118,10 +139,40 @@ public class VirtIOGPU : BaseDeviceDriver, IGraphicsDevice
 		scanoutHeader.Store32(32, width);
 		scanoutHeader.Store32(36, height);
 		scanoutHeader.Store32(40, 0);
-		scanoutHeader.Store32(44, Commands.ResourceId);
+		scanoutHeader.Store32(44, nextResourceId);
 		SendCommand(scanoutHeader, 48);
 
+		resourceId = nextResourceId;
 		FrameBuffer = new FrameBuffer32(new ConstrainedPointer(frameBufferMemory, frameBufferSize), width, height, (x, y) => (y * width + x) * 4);
+		if (previousResourceId != 0)
+		{
+			InitializeRequest(resourceHeader, 32, Commands.ResourceUnref);
+			resourceHeader.Store32(24, previousResourceId);
+			SendCommand(resourceHeader, 32);
+		}
+	}
+
+	public bool TryResize()
+	{
+		var config = virtIODevice.DeviceConfigurationPointer;
+		var offset = virtIODevice.DeviceConfigurationOffset;
+		if ((config.Read32(offset + Configuration.EventsRead) & Configuration.DisplayEvent) == 0)
+			return false;
+
+		// Clear first so a concurrent host change remains pending for the next poll.
+		config.Write32(offset + Configuration.EventsClear, Configuration.DisplayEvent);
+		InitializeRequest(resourceHeader, ControlHeader.Size, Commands.GetDisplayInfo);
+		if (virtIODevice.SendRequest(Queues.Control, resourceHeader, ControlHeader.Size) != Commands.ResponseOkDisplayInfo)
+			return false;
+		var width = virtIODevice.ReadResponse32(32);
+		var height = virtIODevice.ReadResponse32(36);
+		var enabled = virtIODevice.ReadResponse32(40);
+		if (enabled == 0 || width < 320 || height < 240 || width > ResizeMaxWidth || height > ResizeMaxHeight
+			|| (FrameBuffer != null && width == FrameBuffer.Width && height == FrameBuffer.Height))
+			return false;
+
+		SetMode(width, height);
+		return true;
 	}
 
 	public void Disable()
@@ -148,7 +199,7 @@ public class VirtIOGPU : BaseDeviceDriver, IGraphicsDevice
 		transferHeader.Store32(28, y);
 		transferHeader.Store32(32, width);
 		transferHeader.Store32(36, height);
-		transferHeader.Store32(48, Commands.ResourceId);
+		transferHeader.Store32(48, resourceId);
 		SendCommand(transferHeader, 56);
 
 		InitializeRequest(flushHeader, 48, Commands.ResourceFlush);
@@ -156,7 +207,7 @@ public class VirtIOGPU : BaseDeviceDriver, IGraphicsDevice
 		flushHeader.Store32(28, y);
 		flushHeader.Store32(32, width);
 		flushHeader.Store32(36, height);
-		flushHeader.Store32(40, Commands.ResourceId);
+		flushHeader.Store32(40, resourceId);
 		SendCommand(flushHeader, 48);
 	}
 
