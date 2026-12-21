@@ -1,0 +1,64 @@
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
+
+using System;
+using System.Threading;
+using Mosa.Runtime;
+
+namespace Mosa.Kernel.BareMetal;
+
+/// <summary>A point-in-time observation of one active scheduler slot.</summary>
+public readonly struct ThreadSnapshot
+{
+	public uint Index { get; }
+	public uint ID { get; }
+	public int ProcessorIndex { get; }
+	public ThreadStatus Status { get; }
+	public uint Ticks { get; }
+
+	internal ThreadSnapshot(Thread thread, ThreadStatus status)
+	{
+		Index = thread.Index;
+		ID = thread.ID;
+		ProcessorIndex = Interlocked.CompareExchange(ref thread.ProcessorIndex, 0, 0);
+		Status = status;
+		Ticks = thread.Ticks;
+	}
+}
+
+[NoSafePoint]
+internal static class ThreadSnapshots
+{
+	internal static int Capture(Thread[] threads, ThreadSnapshot[] destination, int startIndex)
+	{
+		if (destination == null)
+			throw new ArgumentNullException(nameof(destination));
+		if (startIndex < 0)
+			throw new ArgumentOutOfRangeException(nameof(startIndex));
+		if (threads == null)
+			return 0;
+
+		var count = 0;
+		for (var index = 0; index < threads.Length; index++)
+		{
+			// Recycling replaces the object rather than reinitializing it. Holding this reference
+			// therefore keeps the identity and processor assignment from different generations apart.
+			var thread = threads[index];
+			if (thread == null)
+				continue;
+			var status = thread.Status;
+			if (status != ThreadStatus.Running && status != ThreadStatus.Sleeping && status != ThreadStatus.Terminating)
+				continue;
+			if (count >= startIndex && count - startIndex < destination.Length)
+				destination[count - startIndex] = new ThreadSnapshot(thread, status);
+			count++;
+		}
+		return count;
+	}
+}
+
+[NoSafePoint]
+internal static class SchedulerStatistics
+{
+	internal static bool IsIdle(Thread thread, int processorSlotCount) => thread != null &&
+		(thread.Index < processorSlotCount || Interlocked.CompareExchange(ref thread.IdleWait, 0, 0) != 0);
+}

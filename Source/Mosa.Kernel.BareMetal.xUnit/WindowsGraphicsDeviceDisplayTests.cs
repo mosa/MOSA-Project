@@ -56,6 +56,52 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			public void SetCursor(bool visible, uint x, uint y) => throw new NotSupportedException();
 		}
 
+		private sealed class ResizableDevice : IGraphicsDevice, IResizableGraphicsDevice
+		{
+			private readonly Device inner = new Device();
+			public FrameBuffer32 FrameBuffer => inner.FrameBuffer;
+			public bool Pending { get; set; }
+			public void SetMode(uint width, uint height) => inner.SetMode(width, height);
+			public bool TryResize()
+			{
+				if (!Pending) return false;
+				Pending = false;
+				SetMode(6, 5);
+				return true;
+			}
+			public void Update(uint x, uint y, uint width, uint height) => inner.Update(x, y, width, height);
+			public void Disable() => inner.Disable();
+			public void Enable() => inner.Enable();
+			public void CopyRectangle(uint x, uint y, uint newX, uint newY, uint width, uint height) => inner.CopyRectangle(x, y, newX, newY, width, height);
+			public bool SupportsHardwareCursor() => false;
+			public void DefineCursor(FrameBuffer32 image) => throw new NotSupportedException();
+			public void SetCursor(bool visible, uint x, uint y) => throw new NotSupportedException();
+		}
+
+		[Fact]
+		public void ResizeReplacesFramebufferAndUpdatesDimensions()
+		{
+			var device = new ResizableDevice();
+			var display = new GraphicsDeviceDisplay(device, 4, 3, true);
+			Assert.False(display.TryResize());
+			device.Pending = true;
+			Assert.True(display.TryResize());
+			Assert.Equal((6, 5), (display.Width, display.Height));
+			var surface = new Surface(6, 5, 6);
+			surface.Fill(0, 0, 6, 5, 0xFF123456);
+			display.Present(surface, new[] { new Rectangle(5, 4, 1, 1) }, 1);
+			Assert.Equal(0xFF123456u, device.FrameBuffer.GetPixel(5, 4));
+			Assert.False(display.TryResize());
+		}
+
+		[Fact]
+		public void NonResizableDeviceIgnoresResizePolling()
+		{
+			var display = new GraphicsDeviceDisplay(new Device(), 4, 3, true);
+			Assert.False(display.TryResize());
+			Assert.Equal((4, 3), (display.Width, display.Height));
+		}
+
 		[Fact]
 		public void CopiesClippedDamageBeforeOneFullTransfer()
 		{

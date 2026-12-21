@@ -20,6 +20,7 @@ public sealed class Taskbar
 		public string Label;
 		public int Width;
 		public bool Visible;
+		public bool Pinned;
 	}
 
 	public Window SurfaceWindow { get; }
@@ -32,7 +33,7 @@ public sealed class Taskbar
 		compositor.Add(SurfaceWindow);
 	}
 
-	public void Add(ManagedWindow window, string label, int width, bool visible = true)
+	public void Add(ManagedWindow window, string label, int width, bool visible = true, bool pinned = false)
 	{
 		if (window == null)
 			throw new ArgumentNullException(nameof(window));
@@ -51,7 +52,7 @@ public sealed class Taskbar
 		}
 		if (total > int.MaxValue)
 			throw new ArgumentOutOfRangeException(nameof(width));
-		entries[count++] = new Entry { Window = window, Label = label, Width = width, Visible = visible };
+		entries[count++] = new Entry { Window = window, Label = label, Width = width, Visible = visible, Pinned = pinned };
 	}
 
 	public void SetEntryVisible(ManagedWindow window, bool visible) => entries[IndexOf(window)].Visible = visible;
@@ -73,42 +74,97 @@ public sealed class Taskbar
 		var surface = SurfaceWindow.Client;
 		if (x < 0 || x >= surface.Width || y < 0 || y >= surface.Height)
 			return null;
+		var limit = EntryLimit();
 		var left = FirstEntry;
+		var pinnedLeft = PinnedStart(limit);
 		for (var i = 0; i < count; i++)
 		{
 			if (!entries[i].Visible)
 				continue;
-			var right = left + entries[i].Width;
-			if (x >= left && x < right)
+			var width = Math.Min(limit, entries[i].Width);
+			var start = entries[i].Pinned ? pinnedLeft : left;
+			if (x >= start && x < start + width)
 				return entries[i].Window;
-			left = right;
+			if (entries[i].Pinned)
+				pinnedLeft += width;
+			else
+				left += width;
 		}
 		return null;
+	}
+
+	private int PinnedStart(int limit)
+	{
+		var left = SurfaceWindow.Client.Width;
+		for (var i = 0; i < count; i++)
+			if (entries[i].Visible && entries[i].Pinned)
+				left -= Math.Min(limit, entries[i].Width);
+		return left;
+	}
+
+	private int EntryLimit()
+	{
+		var visible = 0;
+		var total = FirstEntry;
+		for (var i = 0; i < count; i++)
+			if (entries[i].Visible)
+			{
+				visible++;
+				total += entries[i].Width;
+			}
+		var width = SurfaceWindow.Client.Width;
+		return total <= width || visible == 0 ? int.MaxValue : Math.Max(1, (width - FirstEntry) / visible);
+	}
+
+	private static void Chip(Surface surface, int left, int width, uint color)
+	{
+		for (var y = 4; y < surface.Height - 4; y++)
+		{
+			var edge = Math.Min(y - 4, surface.Height - 5 - y);
+			var inset = edge == 0 ? 4 : edge == 1 ? 2 : edge < 4 ? 1 : 0;
+			surface.Fill(left + inset, y, width - inset * 2, 1, color);
+		}
 	}
 
 	/// <summary>Rebuilds the cached taskbar and invalidates it for composition.</summary>
 	public void Redraw()
 	{
 		var surface = SurfaceWindow.Client;
-		surface.Fill(0, 0, surface.Width, surface.Height, 0xFF202840);
-		BitmapText.Draw(surface, glyphs, "Start", 4, 4, 0xFFFFFFFF, new Rectangle(0, 0, StartWidth, surface.Height));
+		var middle = surface.Height / 2;
+		var bounds = new Rectangle(0, 0, surface.Width, surface.Height);
+		surface.Fill(0, 0, surface.Width, surface.Height, 0xFF111A2D);
+		surface.Fill(0, 0, surface.Width, 1, 0xFF41516C);
+		Chip(surface, 4, 56, 0xFF334577);
+		for (var i = 0; i < 3; i++)
+			surface.Fill(9, middle - 6 + i * 5, 10, 3, i == 0 ? 0xFFFFFFFF : i == 1 ? 0xFF57DFFF : 0xFFB297FF);
+		BitmapText.Draw(surface, glyphs, "Nova", 23, middle - 8, 0xFFFFFFFF, bounds);
+		var limit = EntryLimit();
 		var left = FirstEntry;
+		var pinnedLeft = PinnedStart(limit);
 		for (var i = 0; i < count; i++)
 		{
 			var entry = entries[i];
 			if (!entry.Visible)
 				continue;
-			if (left < surface.Width)
-			{
-				if (entry.Window.Client.IsFocused)
-					surface.Fill(left, 0, entry.Width, surface.Height, 0xFF30528A);
-				if ((long)left + 8 <= int.MaxValue)
-					BitmapText.Draw(surface, glyphs, entry.Label, left + 8, 4, 0xFFFFFFFF,
-						new Rectangle(left, 0, entry.Width, surface.Height));
-			}
-			left += entry.Width;
+			var width = Math.Min(limit, entry.Width);
+			var start = entry.Pinned ? pinnedLeft : left;
+			if (entry.Pinned)
+				pinnedLeft += width;
+			else
+				left += width;
+			if (start >= surface.Width)
+				continue;
+			var focused = entry.Window.Client.IsFocused;
+			var minimized = entry.Window.Client.IsMinimized;
+			Chip(surface, start + 2, width - 4, focused ? 0xFF30528A : 0xFF202E46);
+			var padding = width < 32 ? 4 : 9;
+			BitmapText.Draw(surface, glyphs, entry.Label, start + padding, middle - 8,
+				minimized ? 0xFF91A3BF : 0xFFF5F9FF, new Rectangle(start, 0, width - 2, surface.Height));
+			var line = Math.Min(width - 6, focused ? 28 : 8);
+			if (entry.Window.Client.Visible && !minimized && line > 0)
+				surface.Fill(start + (width - line) / 2, surface.Height - 5, line, 2, focused ? 0xFF58DEFF : 0xFF829BC2);
 		}
-		compositor.InvalidateClient(SurfaceWindow, new Rectangle(0, 0, surface.Width, surface.Height));
+		compositor.InvalidateClient(SurfaceWindow, bounds);
 	}
 
 	private int IndexOf(ManagedWindow window)

@@ -17,6 +17,7 @@ public sealed class ConsoleSnapshot : IConsoleView
 	public int CursorColumn { get; private set; }
 	public int CursorRow { get; private set; }
 	public int Scrollback { get; private set; }
+	public int MaxScrollback { get; private set; }
 	public ulong ViewSequence { get; private set; }
 	public ulong Revision { get; private set; }
 
@@ -46,6 +47,7 @@ public sealed class ConsoleSnapshot : IConsoleView
 		CursorColumn = buffer.CursorColumn;
 		CursorRow = buffer.CursorRow;
 		Scrollback = buffer.Scrollback;
+		MaxScrollback = Math.Max(0, buffer.RowCount - VisibleRows);
 		ViewSequence = buffer.ViewSequence;
 		Source = buffer;
 		SourceRevision = buffer.Revision;

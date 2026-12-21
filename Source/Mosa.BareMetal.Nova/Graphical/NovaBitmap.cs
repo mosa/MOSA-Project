@@ -58,10 +58,15 @@ internal sealed class NovaBitmap
 			sourceHeight = Math.Max(1, (int)((long)Width * surface.Height / surface.Width));
 		var left = (Width - sourceWidth) / 2;
 		var top = (Height - sourceHeight) / 2;
+		var sourceColumns = new int[surface.Width];
+		for (var x = 0; x < surface.Width; x++)
+			sourceColumns[x] = left + (int)((long)x * sourceWidth / surface.Width);
 		for (var y = 0; y < surface.Height; y++)
+		{
+			var sourceY = top + (int)((long)y * sourceHeight / surface.Height);
 			for (var x = 0; x < surface.Width; x++)
-				surface.SetPixel(x, y, GetPixel(left + (int)((long)x * sourceWidth / surface.Width),
-					top + (int)((long)y * sourceHeight / surface.Height)));
+				surface.SetPixel(x, y, GetPixel(sourceColumns[x], sourceY));
+		}
 	}
 
 	private static int Read32(byte[] data, int offset) =>

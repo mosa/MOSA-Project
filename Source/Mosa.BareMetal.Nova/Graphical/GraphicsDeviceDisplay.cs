@@ -15,11 +15,11 @@ namespace Mosa.BareMetal.Nova.Graphical;
 internal sealed class GraphicsDeviceDisplay : IDisplay
 {
 	private readonly IGraphicsDevice device;
-	private readonly FrameBuffer32 framebuffer;
+	private FrameBuffer32 framebuffer;
 	private readonly bool requiresFullFrameTransfer;
 
-	public int Width { get; }
-	public int Height { get; }
+	public int Width { get; private set; }
+	public int Height { get; private set; }
 	public ulong PixelsTransferred { get; private set; }
 
 	public GraphicsDeviceDisplay(IGraphicsDevice device, int width, int height, bool requiresFullFrameTransfer)
@@ -34,6 +34,21 @@ internal sealed class GraphicsDeviceDisplay : IDisplay
 			throw new InvalidOperationException("The graphics device did not provide the requested framebuffer.");
 		Width = width;
 		Height = height;
+	}
+
+	/// <summary>Apply a pending host mode change. The caller must rebuild and repaint the desktop on success.</summary>
+	public bool TryResize()
+	{
+		if (device is not IResizableGraphicsDevice resizable || !resizable.TryResize())
+			return false;
+
+		var next = device.FrameBuffer;
+		if (next == null || next.Width == 0 || next.Height == 0 || next.Width > int.MaxValue || next.Height > int.MaxValue)
+			throw new InvalidOperationException("The graphics device returned an invalid framebuffer.");
+		framebuffer = next;
+		Width = (int)next.Width;
+		Height = (int)next.Height;
+		return true;
 	}
 
 	public void Present(Surface surface, Rectangle[] regions, int count)

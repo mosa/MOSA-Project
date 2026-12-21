@@ -17,12 +17,20 @@ namespace Mosa.Kernel.BareMetal
 		internal static KernelThread Current;
 		internal static bool HasCurrentThread => Current != null;
 		internal static int StartedProcessorCount => Platform.Scheduler.SlotCount;
+		internal static uint ThreadSlotCount => 4096;
+		internal static int ProcessorSlotCount => 0;
+		internal static int CaptureActiveThreads(ThreadSnapshot[] buffer, int startIndex = 0) => 0;
+		internal static uint GetProcessorClockTicks(int processor) => 0;
+		internal static uint GetProcessorIdleClockTicks(int processor) => 0;
 		internal static KernelThread GetCurrentThread() => Current;
 		internal static bool TryCancelSystemCall(SystemCallRequest request) => false;
 	}
 
 	internal static class Platform
 	{
+		internal static uint GetPerformanceCounterFrequency() => 0;
+		internal static uint GetPerformanceCounterMask() => uint.MaxValue;
+		internal static uint ReadPerformanceCounter() => 0;
 		internal static Action<byte> ConsoleOutput;
 		internal static void ConsoleWrite(byte value) => ConsoleOutput?.Invoke(value);
 		internal static Mosa.DeviceSystem.Misc.PlatformArchitecture GetPlatformArchitecture() => Mosa.DeviceSystem.Misc.PlatformArchitecture.X86;

@@ -94,6 +94,7 @@ public static class WindowTitleBar
 
 	private static void DrawText(Surface surface, GlyphCache glyphs, string text, int x, int right)
 	{
-		BitmapText.Draw(surface, glyphs, text, x, 2, 0xFFFFFFFF, new Rectangle(0, 0, right, surface.Height));
+		BitmapText.Draw(surface, glyphs, text, x, Math.Max(0, (surface.Height - 16) / 2), 0xFFFFFFFF,
+			new Rectangle(0, 0, right, surface.Height));
 	}
 }

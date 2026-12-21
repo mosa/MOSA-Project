@@ -16,9 +16,8 @@ public class ShowPCI : IApp
 
 	public void Execute(ReportOutput output)
 	{
-		output.Write("> Probing for PCI devices...");
 		var devices = ConsoleMode.DeviceService.GetAllDevices(DeviceBusType.PCI);
-		output.WriteLine("[Completed: " + devices.Count + " found]");
+		output.WriteLine("PCI devices (" + devices.Count + "):");
 
 		foreach (var device in devices)
 		{

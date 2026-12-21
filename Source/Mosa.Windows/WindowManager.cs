@@ -86,6 +86,16 @@ public sealed class WindowManager
 		compositor.Move(window.Client, x, y + window.TitleBar.Client.Height);
 	}
 
+	public void ConstrainToDesktop(ManagedWindow window, int width, int height)
+	{
+		Check(window);
+		var title = window.TitleBar;
+		var x = Math.Max(0, Math.Min(title.X, width - title.Client.Width));
+		var y = Math.Max(0, Math.Min(title.Y, height - title.Client.Height - window.Client.Client.Height));
+		if (x != title.X || y != title.Y)
+			Move(window, x, y);
+	}
+
 	public void Resize(ManagedWindow window, int width, int height)
 	{
 		Check(window);

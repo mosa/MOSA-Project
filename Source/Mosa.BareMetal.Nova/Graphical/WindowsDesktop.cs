@@ -17,8 +17,9 @@ namespace Mosa.BareMetal.Nova.Graphical;
 /// <summary>Opt-in x86 framebuffer demonstration of the Windows compositor.</summary>
 internal static class WindowsDesktop
 {
-	private static bool floodStarted;
-	private static bool readStarted;
+	internal const int TitleHeight = 26;
+	private const int DockHeight = 32;
+	private const int MenuHeight = 164;
 	private static Surface startupPanel;
 	private static GlyphCache startupGlyphs;
 	private static Rectangle[] startupDamage;
@@ -67,7 +68,9 @@ internal static class WindowsDesktop
 		if (graphics != null)
 		{
 			// VirtIO currently needs a full-frame transfer for non-origin damage.
-			display = new GraphicsDeviceDisplay(graphics, 640, 480, requiresFullFrameTransfer: true);
+			var hasBootMode = MultibootDisplay.TryCreate(out var bootMode);
+			display = new GraphicsDeviceDisplay(graphics, hasBootMode ? bootMode.Width : 640,
+				hasBootMode ? bootMode.Height : 480, requiresFullFrameTransfer: true);
 			Debug.WriteLine("Nova Windows display: VirtIO GPU.");
 		}
 		else if (forceVirtio)
@@ -94,10 +97,11 @@ internal static class WindowsDesktop
 
 		ShowProgress(display, "Loading wallpaper...", 1);
 		var compositor = new Compositor(display);
+		NovaBitmap bitmap = null;
 		if (BootOptions.IsValue("wallpaper", "nova"))
 		{
 			var data = File.ReadAllBytes("NOVA.BMP");
-			if (!NovaBitmap.TryCreate(data, out var bitmap, out _))
+			if (!NovaBitmap.TryCreate(data, out bitmap, out _))
 			{
 				ShowProgress(display, "Wallpaper unavailable!", 1);
 				HAL.Abort("Nova Windows requires a valid NOVA.BMP wallpaper.");
@@ -112,22 +116,23 @@ internal static class WindowsDesktop
 		ShowProgress(display, "Creating windows...", 3);
 		var manager = new WindowManager(compositor);
 		var glyphs = new GlyphCache(new Font());
-		var columns = Math.Min(80, (display.Width - 48) / 8);
+		var columns = Math.Min(80, (display.Width - 48 - ConsoleScrollbar.Width) / 8);
 		var rows = Math.Min(24, (display.Height - 100) / 16);
-		var terminalWindow = manager.Create("Terminal", 20, 24, columns * 8, rows * 16, 20, true);
-		var aboutWindow = manager.Create("About Nova", 60, 88, Math.Min(256, display.Width - 80), 64, 20, true);
+		var terminalWindow = manager.Create("Terminal", 20, 18, columns * 8 + ConsoleScrollbar.Width, rows * 16, TitleHeight, true);
+		var aboutWindow = manager.Create("About Nova", 60, 82, Math.Min(256, display.Width - 80), 64, TitleHeight, true);
 		var client = terminalWindow.Client;
 		var title = terminalWindow.TitleBar;
 		var about = aboutWindow.Client;
 		var aboutTitle = aboutWindow.TitleBar;
-		about.Client.Fill(0, 0, about.Client.Width, about.Client.Height, 0xFF18283C);
-		DrawText(about.Client, glyphs, 8, 8, "MOSA Nova", 0xFFFFFFFF);
-		DrawText(about.Client, glyphs, 8, 28, "Software desktop", 0xFFFFFFFF);
-		var taskbar = new Taskbar(compositor, glyphs, 0, display.Height - 24, display.Width, 24);
+		DrawAbout(about, glyphs);
+		var taskbar = new Taskbar(compositor, glyphs, 0, display.Height - DockHeight, display.Width, DockHeight);
 		taskbar.Add(terminalWindow, "Terminal", 88);
 		taskbar.Add(aboutWindow, "About", 80, false);
 		var terminals = new AdditionalTerminals(manager, compositor, taskbar, glyphs, display.Width, columns, rows);
-		var menu = new StartMenu(compositor, glyphs, "Nova", 0, display.Height - 148, 144, 124);
+		var tools = new DesktopTools(manager, compositor, glyphs, taskbar);
+		var menu = new StartMenu(compositor, glyphs, "Nova", 0, display.Height - DockHeight - MenuHeight, 164, MenuHeight);
+		menu.Add("Task Manager");
+		menu.Add("File Explorer");
 		menu.Add("New terminal");
 		menu.Add("About");
 		menu.Add("Boot console");
@@ -145,6 +150,7 @@ internal static class WindowsDesktop
 		var session = new ConsoleSession(columns, rows, 1024, 0xFFFFFFFF, 0xFF101820);
 		var snapshot = new ConsoleSnapshot(columns, rows);
 		var renderer = new ConsoleRenderer(columns, rows, glyphs);
+		var scrollbar = new ConsoleScrollbar();
 		ScreenConsole.SetOutput(new WindowsConsoleOutput(session));
 		var consoleInput = new WindowsConsoleInput(session);
 		ScreenConsole.SetInput(consoleInput);
@@ -164,6 +170,7 @@ internal static class WindowsDesktop
 		Window dragTitle = null;
 		Window dragClient = null;
 		var resizing = false;
+		var resizingAbout = false;
 		var dragX = 0;
 		var dragY = 0;
 		var maximized = false;
@@ -177,16 +184,14 @@ internal static class WindowsDesktop
 		var frameInterval = frequency / 60;
 		var lastBlink = Platform.ReadPerformanceCounter();
 		var lastFrame = lastBlink;
+		var lastSample = lastBlink;
 		var firstFrame = true;
 		var cursorVisible = true;
-		var readStarting = false;
 		Debug.WriteLine("Nova Windows desktop started.");
 
 		for (;;)
 		{
-			if (readStarting && consoleInput.HasReader)
-				readStarting = false;
-			var key = readStarting || Kernel.BareMetal.Kernel.Keyboard == null
+			var key = Kernel.BareMetal.Kernel.Keyboard == null
 				? null : Kernel.BareMetal.Kernel.Keyboard.GetKeyPressed(false, true);
 			var activity = key != null;
 			if (key != null && menu.Visible)
@@ -194,6 +199,8 @@ internal static class WindowsDesktop
 				if (key.Character == (char)27)
 					menu.SetVisible(false);
 			}
+			else if (key != null && tools.HasFocus)
+				tools.KeyPressed(key);
 			else if (key != null && terminals.HasFocus)
 				terminals.KeyPressed(key);
 			else if (key != null && active == client)
@@ -210,40 +217,19 @@ internal static class WindowsDesktop
 				{
 					Write(session, "\n");
 					var command = new string(input, 0, length);
-					var prompt = true;
 					if (command == "clear")
 						session.Clear();
 					else if (command == "help")
-						Write(session, "Commands: help, clear, console, bench, flood, read, echo TEXT\n" + Console.AppManager.ReportCommands + "\n");
-					else if (command == "read")
-					{
-						if (readStarted)
-							Write(session, "Read demonstration already started.\n");
-						else
-						{
-							readStarted = true;
-							prompt = false;
-							readStarting = true;
-							Scheduler.CreateThread(ReadInput);
-						}
-					}
-					else if (command == "flood")
-					{
-						if (floodStarted)
-							Write(session, "Flood demonstration already started.\n");
-						else
-						{
-							floodStarted = true;
-							Scheduler.CreateThread(FloodOutput);
-							Write(session, "Concurrent output started.\n");
-						}
-					}
+						Write(session, "Commands: help, clear, console, bench\n" + Console.AppManager.ReportCommands + "\n");
 					else if (command == "bench")
 					{
-						if (Benchmark(session, snapshot, renderer, compositor, client, display, glyphs, counterMask))
-							Write(session, "Benchmark complete; results on serial debug.\n");
-						else
-							Write(session, "Benchmark failed; see serial debug.\n");
+						Write(session, "Running terminal benchmark; please wait...\n");
+						session.Capture(snapshot);
+						var progress = renderer.Render(snapshot, client.Client, false);
+						if (!progress.IsEmpty)
+							compositor.InvalidateClient(client, progress);
+						compositor.Render();
+						Benchmark(session, snapshot, compositor, client, display, glyphs, counterMask);
 					}
 					else if (command == "console")
 					{
@@ -251,16 +237,10 @@ internal static class WindowsDesktop
 						System.Console.WriteLine("Screen console output");
 						ScreenConsole.SetForground(ScreenColor.White);
 					}
-					else if (command.Length >= 5 && command.Substring(0, 5) == "echo ")
-					{
-						Write(session, command.Substring(5));
-						Write(session, "\n");
-					}
 					else if (command.Length != 0 && !Console.AppManager.ExecuteReport(command, text => Write(session, text)))
 						Write(session, "Unknown command\n");
 					length = 0;
-					if (prompt)
-						Write(session, "> ");
+					Write(session, "> ");
 				}
 				else if (!consumed && c == '\b' && length > 0)
 				{
@@ -292,16 +272,22 @@ internal static class WindowsDesktop
 					{
 						var selected = menu.HitTest(x - menu.SurfaceWindow.X, y - menu.SurfaceWindow.Y);
 						menu.SetVisible(false);
-						if (selected == 1)
+						if (selected == 0 || selected == 1)
+						{
+							tools.Open(selected == 1);
+							terminals.Defocus();
+							active = null;
+						}
+						else if (selected == 3)
 						{
 							terminals.Defocus();
 							manager.SetVisible(aboutWindow, true);
 							taskbar.SetEntryVisible(aboutWindow, true);
 							active = about;
 						}
-						else if (selected == 0 || selected == 2)
+						else if (selected == 2 || selected == 4)
 						{
-							var opened = selected == 0 ? terminals.OpenTerminal() : terminals.OpenBoot();
+							var opened = selected == 2 ? terminals.OpenTerminal() : terminals.OpenBoot();
 							if (opened)
 								active = null;
 							else
@@ -314,7 +300,7 @@ internal static class WindowsDesktop
 								Write(session, "\nCannot open another window: taskbar is full.\n> ");
 							}
 						}
-						else if (selected == 3)
+						else if (selected == 5)
 						{
 							terminals.Defocus();
 							manager.SetVisible(terminalWindow, true);
@@ -323,6 +309,13 @@ internal static class WindowsDesktop
 							active = client;
 						}
 						Focus(manager, compositor, glyphs, terminalWindow, aboutWindow, taskbar, active);
+					}
+					else if (tools.MouseDown(taskbarTarget ?? target, hit, x, y))
+					{
+						menu.SetVisible(false);
+						terminals.Defocus();
+						active = null;
+						Focus(manager, compositor, glyphs, terminalWindow, aboutWindow, taskbar, null);
 					}
 					else if (terminals.MouseDown(x, y, taskbarTarget))
 					{
@@ -372,7 +365,7 @@ internal static class WindowsDesktop
 									restoreColumns = columns;
 									restoreRows = rows;
 									SetTerminalSize(manager, glyphs, session, terminalWindow,
-										display.Width / 8, (display.Height - 44) / 16,
+										(display.Width - ConsoleScrollbar.Width) / 8, (display.Height - TitleHeight - DockHeight) / 16,
 										ref columns, ref rows, ref snapshot, ref renderer);
 									manager.Move(terminalWindow, 0, 0);
 									maximized = true;
@@ -400,18 +393,45 @@ internal static class WindowsDesktop
 									dragY = y - hit.Y;
 								}
 							}
-							else if (!maximized && hit == client && x >= client.X + client.Client.Width - 12
-								&& y >= client.Y + client.Client.Height - 12)
+							else if (!maximized && hit == client && WindowSizing.Hit(client, x, y))
+							{
+								manager.ConstrainToDesktop(terminalWindow, display.Width, taskbar.SurfaceWindow.Y);
 								resizing = true;
+							}
+							else if (hit == about && WindowSizing.Hit(about, x, y))
+							{
+								manager.ConstrainToDesktop(aboutWindow, display.Width, taskbar.SurfaceWindow.Y);
+								resizingAbout = true;
+							}
+							else if (hit == client)
+								scrollbar.MouseDown(session, snapshot, client.Client, x - client.X, y - client.Y);
 							Focus(manager, compositor, glyphs, terminalWindow, aboutWindow, taskbar, active);
 						}
 					}
+					tools.RedrawTitles();
 				}
-				terminals.MouseMove(x, y, down);
+				if (!down || x != lastMouseX || y != lastMouseY)
+				{
+					tools.MouseMove(x, y, down);
+					terminals.MouseMove(x, y, down);
+					scrollbar.MouseMove(session, snapshot, client.Client, y - client.Y, down);
+				}
 				if (!down)
 				{
 					dragTitle = null;
 					resizing = false;
+					resizingAbout = false;
+				}
+				if (resizingAbout && (x != lastMouseX || y != lastMouseY))
+				{
+					var width = WindowSizing.Width(about, x, display.Width, 192);
+					var height = WindowSizing.Height(about, y, taskbar.SurfaceWindow.Y, 64);
+					if (width != about.Client.Width || height != about.Client.Height)
+					{
+						manager.Resize(aboutWindow, width, height);
+						DrawAbout(about, glyphs);
+						Focus(manager, compositor, glyphs, terminalWindow, aboutWindow, taskbar, active);
+					}
 				}
 				if (dragTitle != null && (x != lastMouseX || y != lastMouseY))
 				{
@@ -419,8 +439,8 @@ internal static class WindowsDesktop
 				}
 				if (resizing && (x != lastMouseX || y != lastMouseY))
 				{
-					var newColumns = Math.Max(10, Math.Min(display.Width / 8, (x - client.X + 1) / 8));
-					var newRows = Math.Max(3, Math.Min((display.Height - 24) / 16, (y - client.Y + 1) / 16));
+					var newColumns = (WindowSizing.Width(client, x, display.Width, 96) - ConsoleScrollbar.Width) / 8;
+					var newRows = WindowSizing.Height(client, y, taskbar.SurfaceWindow.Y, 48) / 16;
 					if (newColumns != columns || newRows != rows)
 					{
 						SetTerminalSize(manager, glyphs, session, terminalWindow, newColumns, newRows,
@@ -436,6 +456,56 @@ internal static class WindowsDesktop
 			}
 
 			var now = Platform.ReadPerformanceCounter();
+			if (frequency != 0 && ((now - lastSample) & counterMask) >= frequency)
+			{
+				lastSample = now;
+				if (display is GraphicsDeviceDisplay gpu && gpu.TryResize())
+				{
+					dragTitle = null;
+					resizing = false;
+					resizingAbout = false;
+					var workHeight = display.Height - DockHeight;
+					compositor.ResizeDisplay();
+					if (bitmap != null)
+						bitmap.DrawTo(compositor.Background);
+					else
+						Backgrounds.FillLinear(compositor.Background, 0xFF001838, 0xFF004868, true);
+					compositor.Resize(taskbar.SurfaceWindow, display.Width, DockHeight);
+					compositor.Move(taskbar.SurfaceWindow, 0, workHeight);
+					compositor.Move(menu.SurfaceWindow, 0, workHeight - MenuHeight);
+					var maxColumns = (display.Width - ConsoleScrollbar.Width) / 8;
+					var maxRows = (workHeight - TitleHeight) / 16;
+					if (maximized || columns > maxColumns || rows > maxRows)
+						SetTerminalSize(manager, glyphs, session, terminalWindow,
+							maximized ? maxColumns : Math.Min(columns, maxColumns), maximized ? maxRows : Math.Min(rows, maxRows),
+							ref columns, ref rows, ref snapshot, ref renderer);
+					if (maximized)
+					{
+						restoreColumns = Math.Min(restoreColumns, maxColumns);
+						restoreRows = Math.Min(restoreRows, maxRows);
+						restoreX = Math.Max(0, Math.Min(restoreX, display.Width - restoreColumns * 8 - ConsoleScrollbar.Width));
+						restoreY = Math.Max(0, Math.Min(restoreY, workHeight - TitleHeight - restoreRows * 16));
+					}
+					manager.ConstrainToDesktop(terminalWindow, display.Width, workHeight);
+					if (about.Client.Width > display.Width || about.Client.Height > workHeight - TitleHeight)
+					{
+						manager.Resize(aboutWindow, Math.Min(about.Client.Width, display.Width), Math.Min(about.Client.Height, workHeight - TitleHeight));
+						DrawAbout(about, glyphs);
+					}
+					manager.ConstrainToDesktop(aboutWindow, display.Width, workHeight);
+					terminals.ResizeDesktop(display.Width, display.Height);
+					tools.Resize();
+					Focus(manager, compositor, glyphs, terminalWindow, aboutWindow, taskbar, null);
+					if (mouse != null)
+						mouse.SetScreenResolution((uint)display.Width, (uint)display.Height);
+					lastMouseX = Math.Min(lastMouseX, display.Width - 1);
+					lastMouseY = Math.Min(lastMouseY, display.Height - 1);
+					compositor.Move(cursor, lastMouseX, lastMouseY);
+					firstFrame = true;
+					Debug.WriteLine("Nova Windows resized: " + display.Width + "x" + display.Height);
+				}
+				tools.RefreshTasks();
+			}
 			if (blinkInterval != 0 && blinkInterval <= counterMask)
 			{
 				if (((now - lastBlink) & counterMask) >= blinkInterval)
@@ -453,6 +523,11 @@ internal static class WindowsDesktop
 					var changed = renderer.Render(snapshot, client.Client, active == client && cursorVisible);
 					if (!changed.IsEmpty)
 						compositor.InvalidateClient(client, changed);
+					var scrollDamage = scrollbar.Draw(snapshot, client.Client);
+					if (!maximized)
+						WindowSizing.Draw(client.Client);
+					if (!scrollDamage.IsEmpty)
+						compositor.InvalidateClient(client, scrollDamage);
 				}
 				terminals.Render(cursorVisible);
 				compositor.Render();
@@ -461,8 +536,16 @@ internal static class WindowsDesktop
 			}
 			HAL.Yield();
 			if (!activity)
-				Platform.Scheduler.Idle();
+				Scheduler.IdleForStatistics();
 		}
+	}
+
+	private static void DrawAbout(Window about, GlyphCache glyphs)
+	{
+		about.Client.Fill(0, 0, about.Client.Width, about.Client.Height, 0xFF18283C);
+		DrawText(about.Client, glyphs, 8, 8, "MOSA Nova", 0xFFFFFFFF);
+		DrawText(about.Client, glyphs, 8, 28, "Software desktop", 0xFFFFFFFF);
+		WindowSizing.Draw(about.Client);
 	}
 
 	private static IGraphicsDevice FindVirtioDisplay()
@@ -481,7 +564,7 @@ internal static class WindowsDesktop
 		ref ConsoleSnapshot snapshot, ref ConsoleRenderer renderer)
 	{
 		session.Resize(newColumns, newRows, 1024);
-		manager.Resize(window, newColumns * 8, newRows * 16);
+		manager.Resize(window, newColumns * 8 + ConsoleScrollbar.Width, newRows * 16);
 		columns = newColumns;
 		rows = newRows;
 		snapshot = new ConsoleSnapshot(columns, rows);
@@ -501,40 +584,22 @@ internal static class WindowsDesktop
 			Debug.WriteLine("Nova Windows: unsupported terminal control sequence.");
 	}
 
-	private static void FloodOutput()
-	{
-		Debug.WriteLine("Nova Windows concurrent output started.");
-		ScreenConsole.Write("\x1b[96m");
-		for (var i = 0; i < 100000; i++)
-		{
-			ScreenConsole.Write((i & 1) == 0 ? "Concurrent output A\n" : "Concurrent output B\n");
-			if ((i & 255) == 255)
-				HAL.Yield();
-			if ((i + 1) % 10000 == 0)
-				Debug.WriteLine("Nova Windows concurrent output lines: ", (ulong)(i + 1));
-		}
-		ScreenConsole.Write("Concurrent output complete.\n");
-		ScreenConsole.Write("\x1b[37m");
-		Debug.WriteLine("Nova Windows concurrent output completed.");
-	}
-
-	private static void ReadInput()
-	{
-		ScreenConsole.Write("Enter a line: ");
-		var line = System.Console.ReadLine();
-		ScreenConsole.Write("Read: ");
-		ScreenConsole.WriteLine(line);
-		ScreenConsole.Write("> ");
-		Debug.WriteLine("Nova Windows line input: ", line);
-	}
-
-	private static bool Benchmark(ConsoleSession session, ConsoleSnapshot snapshot, ConsoleRenderer renderer,
+	private static void Benchmark(ConsoleSession output, ConsoleSnapshot dimensions,
 		Compositor compositor, Window client, IDisplay display, GlyphCache glyphs, ulong counterMask)
 	{
-		Debug.WriteLine("Nova Windows benchmark counter frequency: ", Platform.GetPerformanceCounterFrequency());
+		var session = new ConsoleSession(dimensions.Columns, dimensions.VisibleRows, 1024, 0xFFFFFFFF, 0xFF101820);
+		var snapshot = new ConsoleSnapshot(dimensions.Columns, dimensions.VisibleRows);
+		var renderer = new ConsoleRenderer(dimensions.Columns, dimensions.VisibleRows, glyphs);
+		var target = new Surface(client.Client.Width, client.Client.Height, client.Client.Width);
+		var frequency = Platform.GetPerformanceCounterFrequency();
+		Debug.WriteLine("Nova Windows benchmark counter frequency: ", frequency);
 		var counts = new[] { 100, 1000, 10000, 100000 };
-		foreach (var count in counts)
+		var processing = new ulong[counts.Length];
+		var raster = new ulong[counts.Length];
+		var presentation = new ulong[counts.Length];
+		for (var run = 0; run < counts.Length; run++)
 		{
+			var count = counts[run];
 			session.Clear();
 			var glyphCount = renderer.GlyphsRasterized;
 			var copied = renderer.PixelsCopied;
@@ -560,12 +625,15 @@ internal static class WindowsDesktop
 			var processed = Platform.ReadPerformanceCounter();
 			processTicks += (processed - lastSample) & counterMask;
 			session.Capture(snapshot);
-			var changed = renderer.Render(snapshot, client.Client, false);
+			var changed = renderer.Render(snapshot, target, false);
 			var rasterized = Platform.ReadPerformanceCounter();
 			if (!changed.IsEmpty)
 				compositor.InvalidateClient(client, changed);
 			compositor.Render();
 			var presented = Platform.ReadPerformanceCounter();
+			processing[run] = processTicks;
+			raster[run] = (rasterized - processed) & counterMask;
+			presentation[run] = (presented - rasterized) & counterMask;
 			var frameCount = compositor.FramesPresented - frames;
 			var pixelCount = compositor.PixelsPresented - pixels;
 			Debug.Write("Nova Windows benchmark lines=");
@@ -590,11 +658,26 @@ internal static class WindowsDesktop
 			Debug.Write((graphicsDisplay == null ? pixelCount : graphicsDisplay.PixelsTransferred - transferred) * 4);
 			Debug.WriteLine();
 		}
-		return BenchmarkScrolling(snapshot.Columns, snapshot.VisibleRows, glyphs, counterMask);
+		var match = BenchmarkScrolling(snapshot.Columns, snapshot.VisibleRows, glyphs, counterMask,
+			out var incrementalTicks, out var fullTicks);
+		Write(output, "Terminal benchmark results\n");
+		Write(output, "Time in counter ticks (" + frequency + " ticks/sec).\n");
+		Write(output, "Text processing benchmark\n");
+		Write(output, "Lines: write / draw / display ticks\n");
+		for (var run = 0; run < counts.Length; run++)
+			Write(output, counts[run] + ": " + processing[run] + " / " + raster[run] + " / " + presentation[run] + "\n");
+		Write(output, "Scrolling benchmark (100 scrolls)\n");
+		Write(output, "Incremental / full redraw ticks:\n");
+		Write(output, incrementalTicks + " / " + fullTicks + " ticks\n");
+		Write(output, match ? "Scroll image comparison: PASS\n" : "Scroll image comparison: FAILED\n");
+		Write(output, "Lower times are better. See serial for details.\n");
 	}
 
-	private static bool BenchmarkScrolling(int columns, int rows, GlyphCache glyphs, ulong counterMask)
+	private static bool BenchmarkScrolling(int columns, int rows, GlyphCache glyphs, ulong counterMask,
+		out ulong incrementalTicks, out ulong fullTicks)
 	{
+		incrementalTicks = 0;
+		fullTicks = 0;
 		var incrementalSession = new ConsoleSession(columns, rows, 1024, 0xFFFFFFFF, 0xFF101820);
 		var fullSession = new ConsoleSession(columns, rows, 1024, 0xFFFFFFFF, 0xFF101820);
 		var incrementalSnapshot = new ConsoleSnapshot(columns, rows);
@@ -617,9 +700,9 @@ internal static class WindowsDesktop
 		fullRenderer.Render(fullSnapshot, fullSurface, false);
 		var incrementalGlyphs = incrementalRenderer.GlyphsRasterized;
 		var fullGlyphs = fullRenderer.GlyphsRasterized;
-		var incrementalTicks = RunScrollBenchmark(incrementalSession, incrementalSnapshot, incrementalRenderer,
+		incrementalTicks = RunScrollBenchmark(incrementalSession, incrementalSnapshot, incrementalRenderer,
 			incrementalSurface, false, counterMask);
-		var fullTicks = RunScrollBenchmark(fullSession, fullSnapshot, fullRenderer, fullSurface, true, counterMask);
+		fullTicks = RunScrollBenchmark(fullSession, fullSnapshot, fullRenderer, fullSurface, true, counterMask);
 		var match = true;
 		for (var y = 0; y < incrementalSurface.Height && match; y++)
 			for (var x = 0; x < incrementalSurface.Width; x++)

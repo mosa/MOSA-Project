@@ -30,6 +30,7 @@ public static class Scheduler
 
 	private static int clockTicks;
 	private static int[] processorClockTicks;
+	private static int[] processorIdleClockTicks;
 
 	private static int NextThreadID;
 
@@ -49,6 +50,34 @@ public static class Scheduler
 			Debug.Fatal();
 		}
 		return (uint)Interlocked.CompareExchange(ref processorClockTicks[processor], 0, 0);
+	}
+
+	/// <summary>Number of processor slots available for clock and idle tick queries.</summary>
+	public static int ProcessorSlotCount => processorSlotCount;
+
+	/// <summary>Timer interrupts observed while the processor ran its idle thread or an explicitly marked idle wait.</summary>
+	public static uint GetProcessorIdleClockTicks(int processor)
+	{
+		if (processorIdleClockTicks == null || processor < 0 || processor >= processorSlotCount)
+		{
+			Debug.WriteLine("Scheduler: invalid processor idle tick query");
+			Debug.Fatal();
+		}
+		return (uint)Interlocked.CompareExchange(ref processorIdleClockTicks[processor], 0, 0);
+	}
+
+	/// <summary>Halts the current processor and counts timer interrupts during the wait as idle.</summary>
+	public static void IdleForStatistics()
+	{
+		var thread = GetCurrentThread();
+		if (thread == null)
+		{
+			Platform.Scheduler.Idle();
+			return;
+		}
+		Interlocked.Exchange(ref thread.IdleWait, 1);
+		Platform.Scheduler.Idle();
+		Interlocked.Exchange(ref thread.IdleWait, 0);
 	}
 
 	/// <summary>
@@ -119,6 +148,14 @@ public static class Scheduler
 	#endregion Public Members
 
 	#region Public API
+
+	/// <summary>
+	/// Copies active thread observations into a caller-owned buffer, beginning at the given active-thread ordinal.
+	/// Returns the total observed count, which may exceed the buffer length. Entries are ordered by slot.
+	/// Threads can change while scanning; this is not a stop-the-world or globally atomic snapshot.
+	/// Only the first min(buffer.Length, max(0, count - startIndex)) entries are valid.
+	/// </summary>
+	public static int CaptureActiveThreads(ThreadSnapshot[] buffer, int startIndex = 0) => ThreadSnapshots.Capture(Threads, buffer, startIndex);
 
 	/// <summary>
 	/// Gets an existing thread slot. Its status and GC fields are transient observations, not a stop-the-world snapshot.
@@ -212,6 +249,8 @@ public static class Scheduler
 			Interlocked.Increment(ref clockTicks);
 
 		var thread = GetCurrentThread();
+		if (SchedulerStatistics.IsIdle(thread, processorSlotCount))
+			Interlocked.Increment(ref processorIdleClockTicks[processor]);
 		ObserveRetirement(thread, stackSate);
 
 		if (thread != null)
@@ -340,6 +379,7 @@ public static class Scheduler
 		RetiringThreads = new Thread[processorSlotCount];
 		StartedProcessors = new int[processorSlotCount];
 		processorClockTicks = new int[processorSlotCount];
+		processorIdleClockTicks = new int[processorSlotCount];
 		clockTicks = 0;
 		NextThreadID = 0;
 

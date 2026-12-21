@@ -23,6 +23,7 @@ public class Thread
 	internal int SystemCallCompletionClaim = 0;
 	internal SystemCallRequest ActiveSystemCall = null;
 	internal int ownedMonitorCount;
+	internal int IdleWait;
 	internal Pointer RecycledStackBottom;
 	internal Pointer RecycledStackTop;
 	private int status;

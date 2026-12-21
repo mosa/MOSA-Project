@@ -27,3 +27,11 @@ public interface IGraphicsDevice
 
 	void SetCursor(bool visible, uint x, uint y);
 }
+
+/// <summary>A graphics device that can apply host-requested display mode changes.</summary>
+/// <remarks>Calls must be serialized with mode changes and presentation.</remarks>
+public interface IResizableGraphicsDevice
+{
+	/// <summary>Applies a pending supported mode and replaces FrameBuffer; returns true only when the mode changed.</summary>
+	bool TryResize();
+}

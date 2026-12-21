@@ -6,24 +6,7 @@ Development
 Demo testing
 ************
 
-The experimental CoolWorld consoles can be smoke-tested using Python and QEMU with already-built console-mode images:
-
-.. code-block:: text
-
-   python Diagnostics/DeveloperValidation/ARM32CoolWorldSmoke.py <qemu-system-arm> <image.bin> <output-directory>
-   python Diagnostics/DeveloperValidation/X64CoolWorldSmoke.py <qemu-system-x86_64> <edk2-x86_64-code.fd> <image> <output-directory>
-
-Build the ARM32 image with ``-arm32 -bin -autolaunch-off -bootoptions serialdebug``. ARM32 CoolWorld selects the serial console automatically because its graphical desktop and keyboard input are not supported. Build the x64 image with ``-bootoptions coolworldui=consolemode``. For compiler validation, build and test each image at both ``-o0`` and ``-oMax``. These smoke tests verify boot and console output; the x64 test also exercises keyboard commands and framebuffer updates.
-
-The ARM32 test also checks memory initialization and that the clear-screen sequence moves the cursor home. Console cursor APIs use zero-based coordinates, while ANSI positions are one-based; omitted or zero ANSI position parameters select the first row or column.
-
-To check the x86 graphical desktop, build a CoolWorld x86 disk image with ``-autolaunch-off -img -vmware-svga -include Include`` from the output directory, then run:
-
-.. code-block:: text
-
-   python Diagnostics/DeveloperValidation/X86CoolWorldGraphicsSmoke.py <qemu-system-i386> <image.img>
-
-The test boots QEMU with VMware SVGA and checks the rendered 1280x720 framebuffer. To exercise the VirtIO GPU driver instead, build with ``-autolaunch-off -img -virtio-vga -include Include`` and append ``--virtio`` to the smoke-test command. The test does not cover desktop input.
+Nova's renamed-entry validation below boots its x86, x64 and ARM32 console images in QEMU. For compiler validation, run it with both ``--optimization 0`` and ``--optimization 9``.
 
 For Nova's x86 background, build a disk image with ``-autolaunch-off -vmware-svga -include NovaAssets -bootoptions serialdebug`` from the output directory, then run:
 
@@ -51,11 +34,9 @@ The experimental ``Mosa.Windows.WindowManager`` groups a client and title-bar su
 
 After the x86 Windows desktop starts, ``ScreenConsole`` and supported ``System.Console`` output are routed to its terminal. The ``console`` shell command exercises this path. Early boot and console mode retain the platform console. Output is byte-oriented as before; individual strings are batched, but callers must serialize multi-call escape sequences and avoid console writes from interrupt handlers. Sink installation and replacement require a synchronized handoff with console writers.
 
-The desktop event loop owns keyboard input. A scheduled worker can call ``System.Console.ReadLine`` to request a line from the focused terminal; the worker sleeps until Enter is pressed. The one-shot ``read`` shell command demonstrates this path, including backspace. After starting its reader, the shell defers keyboard consumption until the request is registered so queued keystrokes are not mistaken for shell commands. Lines are limited to 1,024 characters, and a second concurrent reader is rejected. Calling it from the desktop event loop is also rejected because that would prevent keyboard dispatch. The input provider must be installed or replaced only with a synchronized handoff while no readers are active. The QEMU smoke test exercises the line reader and checks its returned value.
+The desktop event loop owns keyboard input. A scheduled worker can call ``System.Console.ReadLine`` to request a line from the focused terminal; the worker sleeps until Enter is pressed. Lines are limited to 1,024 characters, and a second concurrent reader is rejected. Calling it from the desktop event loop is also rejected because that would prevent keyboard dispatch. The input provider must be installed or replaced only with a synchronized handoff while no readers are active.
 
-The x86 desktop's ``bench`` command performs native 100-, 1,000-, 10,000- and 100,000-line bursts, followed by a 100-scroll comparison. With ``serialdebug`` enabled it reports the platform counter frequency, processing, rasterization and composition/presentation ticks, frames, glyphs, copied pixels, damage rectangles, framebuffer bytes and device-transfer bytes. The smoke test can run it with ``--benchmark`` and verifies one presentation per burst and identical final scroll pixels. Framebuffer bytes count dirty software pixels written; VirtIO's device-transfer bytes also include its full-frame transfer. The benchmark intentionally runs synchronously and makes the desktop unresponsive until it finishes. Timing is platform-counter dependent and includes virtualization overhead under QEMU; compare results only on equivalent setups.
-
-The opt-in x86 desktop starts the kernel scheduler and runs its event loop on a scheduled thread. Its one-shot ``flood`` command starts a second thread that writes 100,000 lines to the terminal, yielding periodically; ``--concurrency`` checks that the terminal renders while the writer is active, then minimizes it, waits for the writer to finish and checks the updated pixels after restoration. This is a cooperative stress test, not a throughput or multicore guarantee. Ordinary scheduler thread slots are not recycled, so the command can be run only once per boot.
+The x86 desktop's ``bench`` command performs native 100-, 1,000-, 10,000- and 100,000-line bursts, followed by a 100-scroll comparison. Synthetic text is processed and drawn off-screen; the visible terminal retains its running message until results are ready. Labeled text-processing and scrolling results are appended without clearing the terminal or its history. Presentation timings measure repainting the visible progress frame over the same damaged area. It displays the processing, drawing and presentation times in counter ticks, the counter frequency, scroll timings and image-comparison result in the terminal. With ``serialdebug`` enabled it also reports frames, glyphs, copied pixels, damage rectangles, framebuffer bytes and device-transfer bytes. The smoke test can run it with ``--benchmark`` and verifies one presentation per burst, matching terminal values and identical final scroll pixels. Framebuffer bytes count dirty software pixels written; VirtIO's device-transfer bytes also include its full-frame transfer. The benchmark intentionally runs synchronously and makes the desktop unresponsive until it finishes. Timing is platform-counter dependent and includes virtualization overhead under QEMU; compare results only on equivalent setups.
 
 One x86 QEMU sample at ``-o9`` with a 640x480 Multiboot framebuffer and a 3,579,545 Hz counter processed 100,000 lines in 32,088,875 ticks. Its final rasterization took 112,559 ticks, composition and presentation took 318,831 ticks, and one frame rasterized 1,702 glyphs and wrote 871,424 framebuffer bytes. The 100-scroll comparison took 4,826,817 ticks incrementally versus 10,278,594 ticks with full redraws, with identical final pixels. These are single emulated measurements, not hardware guarantees.
 
@@ -64,8 +45,8 @@ It reports one sample per burst size and compares 100 incremental scrolls with f
 A display backend implements ``Mosa.Windows.IDisplay``. The compositor calls ``Present`` once per damaged frame with its completed opaque ARGB backbuffer and a batch of clipped rectangles. The surface and rectangle array are borrowed: the backend must complete all reads before returning and must not modify or retain either object. The backend handles its own pixel-format conversion, hardware transfers and synchronization; scanout can still tear. This contract permits a VirtIO backend to batch transfers without exposing device details to the compositor.
 
 To verify that startup does not depend on the input DLL filename, build the solution and run
-``python Diagnostics/DeveloperValidation/RenamedEntryBoot.py``. It compiles renamed CoolWorld
-and Nova assemblies, checks their entry symbols, and boots x86, x64 UEFI, and ARM32 images in QEMU.
+``python Diagnostics/DeveloperValidation/RenamedEntryBoot.py``. It compiles renamed Nova
+assemblies, checks their entry symbols, and boots x86, x64 UEFI, and ARM32 images in QEMU.
 It accepts ``--optimization 0`` through ``9``, plus ``--bin-dir``, ``--qemu-dir``, ``--firmware``, and
 ``--timeout`` overrides. The x86 and ARM32 checks exercise normal runtime startup; the x64 check exercises
 Limine startup. Temporary images and logs are removed when the test finishes.

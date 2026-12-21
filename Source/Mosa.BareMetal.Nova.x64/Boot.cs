@@ -108,19 +108,13 @@ public static class Boot
 			}
 
 			if (Matches(buffer, length, "help"))
-				LimineConsole.Write("Commands: help, clear, echo TEXT, quit\n");
+				LimineConsole.Write("Commands: help, clear, quit\n");
 			else if (Matches(buffer, length, "clear"))
 				LimineConsole.Clear();
 			else if (Matches(buffer, length, "quit"))
 			{
 				LimineConsole.Write("MOSA X64 SHELL STOPPED\n");
 				Halt("");
-			}
-			else if (MatchesPrefix(buffer, length, "echo "))
-			{
-				for (var i = 5; i < length; i++)
-					LimineConsole.Write(buffer[i]);
-				LimineConsole.Write('\n');
 			}
 			else if (length != 0)
 				LimineConsole.Write("Unknown command. Type help.\n");
