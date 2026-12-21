@@ -593,14 +593,29 @@ internal static class WindowsDesktop
 		var target = new Surface(client.Client.Width, client.Client.Height, client.Client.Width);
 		var frequency = Platform.GetPerformanceCounterFrequency();
 		Debug.WriteLine("Nova Windows benchmark counter frequency: ", frequency);
-		var counts = new[] { 100, 1000, 10000, 100000 };
-		var processing = new ulong[counts.Length];
-		var raster = new ulong[counts.Length];
-		var presentation = new ulong[counts.Length];
-		for (var run = 0; run < counts.Length; run++)
+		if (frequency == 0)
 		{
-			var count = counts[run];
+			Write(output, "Benchmark unavailable: performance counter has no frequency.\n");
+			return;
+		}
+		var counts = new[] { 100, 1000, 10000, 100000 };
+		var results = new[]
+		{
+			new BenchmarkResult("Text write: 100 lines"),
+			new BenchmarkResult("Text write: 1000 lines"),
+			new BenchmarkResult("Text write: 10000 lines"),
+			new BenchmarkResult("Text write: 100000 lines"),
+			new BenchmarkResult("Off-screen text draw: one frame"),
+			new BenchmarkResult("Progress-frame display: one frame"),
+			new BenchmarkResult("Incremental scroll: 100 lines"),
+			new BenchmarkResult("Full redraw scroll: 100 lines")
+		};
+		for (var run = 0; run < counts.Length * 3; run++)
+		{
+			var test = run / 3;
+			var count = counts[test];
 			session.Clear();
+			renderer.Invalidate();
 			var glyphCount = renderer.GlyphsRasterized;
 			var copied = renderer.PixelsCopied;
 			var frames = compositor.FramesPresented;
@@ -631,9 +646,12 @@ internal static class WindowsDesktop
 				compositor.InvalidateClient(client, changed);
 			compositor.Render();
 			var presented = Platform.ReadPerformanceCounter();
-			processing[run] = processTicks;
-			raster[run] = (rasterized - processed) & counterMask;
-			presentation[run] = (presented - rasterized) & counterMask;
+			results[test].Add(processTicks);
+			if (test == counts.Length - 1)
+			{
+				results[4].Add((rasterized - processed) & counterMask);
+				results[5].Add((presented - rasterized) & counterMask);
+			}
 			var frameCount = compositor.FramesPresented - frames;
 			var pixelCount = compositor.PixelsPresented - pixels;
 			Debug.Write("Nova Windows benchmark lines=");
@@ -658,19 +676,27 @@ internal static class WindowsDesktop
 			Debug.Write((graphicsDisplay == null ? pixelCount : graphicsDisplay.PixelsTransferred - transferred) * 4);
 			Debug.WriteLine();
 		}
-		var match = BenchmarkScrolling(snapshot.Columns, snapshot.VisibleRows, glyphs, counterMask,
-			out var incrementalTicks, out var fullTicks);
-		Write(output, "Terminal benchmark results\n");
-		Write(output, "Time in counter ticks (" + frequency + " ticks/sec).\n");
-		Write(output, "Text processing benchmark\n");
-		Write(output, "Lines: write / draw / display ticks\n");
-		for (var run = 0; run < counts.Length; run++)
-			Write(output, counts[run] + ": " + processing[run] + " / " + raster[run] + " / " + presentation[run] + "\n");
-		Write(output, "Scrolling benchmark (100 scrolls)\n");
-		Write(output, "Incremental / full redraw ticks:\n");
-		Write(output, incrementalTicks + " / " + fullTicks + " ticks\n");
+		var match = true;
+		for (var run = 0; run < 3; run++)
+		{
+			var same = BenchmarkScrolling(snapshot.Columns, snapshot.VisibleRows, glyphs, counterMask,
+				out var incrementalTicks, out var fullTicks);
+			match &= same;
+			results[6].Add(incrementalTicks);
+			results[7].Add(fullTicks);
+		}
+		Write(output, "Terminal benchmarks: 3 runs per named test\n");
+		Write(output, "Best = fastest; Avg = mean; Worst = slowest.\n");
+		for (var test = 0; test < results.Length; test++)
+		{
+			var result = results[test];
+			Write(output, result.Name + "\n" + result.Summary(frequency) + "\n");
+			Debug.WriteLine("Nova Windows benchmark summary test=" + test + " samples=" + result.Samples
+				+ " best_ticks=" + result.Best + " average_ticks=" + result.Average + " worst_ticks=" + result.Worst);
+		}
 		Write(output, match ? "Scroll image comparison: PASS\n" : "Scroll image comparison: FAILED\n");
-		Write(output, "Lower times are better. See serial for details.\n");
+		Write(output, "Times in milliseconds; lower is better.\n");
+		Debug.WriteLine("Nova Windows benchmark complete");
 	}
 
 	private static bool BenchmarkScrolling(int columns, int rows, GlyphCache glyphs, ulong counterMask,

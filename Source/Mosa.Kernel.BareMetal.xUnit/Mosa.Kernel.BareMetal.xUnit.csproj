@@ -32,6 +32,7 @@
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\GraphicsDeviceDisplay.cs" Link="Windows\GraphicsDeviceDisplay.cs" />
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\WindowsConsoleOutput.cs" Link="Windows\WindowsConsoleOutput.cs" />
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\TaskManagerApp.cs" Link="Windows\TaskManagerApp.cs" />
+		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\BenchmarkResult.cs" Link="Windows\BenchmarkResult.cs" />
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\FileExplorerApp.cs" Link="Windows\FileExplorerApp.cs" />
 		<Compile Include="..\Mosa.FileSystem\**\*.cs" Exclude="..\Mosa.FileSystem\obj\**;..\Mosa.FileSystem\bin\**;..\Mosa.FileSystem\FAT\FatFileSystemDevice.cs" Link="FileSystem\%(RecursiveDir)%(Filename)%(Extension)" />
 		<Compile Include="..\Mosa.DeviceSystem\Disks\IPartitionDevice.cs" Link="FileSystem\IPartitionDevice.cs" />
