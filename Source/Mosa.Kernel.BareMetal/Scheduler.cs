@@ -27,6 +27,8 @@ public static class Scheduler
 	private static Thread[] RetiringThreads;
 	private static int[] StartedProcessors;
 	private static int processorSlotCount;
+	private static int parallelForClaim;
+	private static ParallelForWork activeParallelForWork;
 
 	private static int clockTicks;
 	private static int[] processorClockTicks;
@@ -204,6 +206,53 @@ public static class Scheduler
 	public static uint CreateThread(ThreadStart thread)
 	{
 		return CreateThread(thread, DefaultStackSize, -1).Index;
+	}
+
+	/// <summary>
+	/// Runs an index range across the available processors and waits for every iteration to finish.
+	/// Worker threads are pinned to secondary processor slots; the calling processor also runs iterations.
+	/// </summary>
+	public static void ParallelFor(int startIndex, int endIndex, Action<int> action)
+	{
+		if (action == null)
+			throw new ArgumentNullException(nameof(action));
+		if (endIndex < startIndex)
+			throw new ArgumentOutOfRangeException(nameof(endIndex));
+		if (startIndex == endIndex)
+			return;
+
+		if (!IsCurrentProcessorStarted || processorSlotCount < 2)
+		{
+			for (var index = startIndex; index < endIndex; index++)
+				action(index);
+			return;
+		}
+
+		var workerCount = (int)Math.Min(processorSlotCount - 1L, (long)endIndex - startIndex - 1);
+		if (workerCount == 0)
+		{
+			action(startIndex);
+			return;
+		}
+
+		if (Interlocked.CompareExchange(ref parallelForClaim, 1, 0) != 0)
+		{
+			for (var index = startIndex; index < endIndex; index++)
+				action(index);
+			return;
+		}
+
+		var work = new ParallelForWork(startIndex, endIndex, action);
+		activeParallelForWork = work;
+		for (var processor = 1; processor <= workerCount; processor++)
+			CreateThreadOnProcessor(ParallelWorker, processor);
+
+		work.Run();
+		while (work.CompletedWorkers != workerCount)
+			Platform.Scheduler.Yield();
+
+		activeParallelForWork = null;
+		Interlocked.Exchange(ref parallelForClaim, 0);
 	}
 
 	/// <summary>
@@ -658,6 +707,55 @@ public static class Scheduler
 		SetCurrentThread(thread);
 
 		Platform.Scheduler.SwitchToThread(thread);
+	}
+
+	private static void ParallelWorker()
+	{
+		var work = activeParallelForWork;
+		if (work == null)
+		{
+			Debug.WriteLine("Scheduler: parallel worker has no active job");
+			Debug.Fatal();
+		}
+		work.RunWorker();
+	}
+
+	private sealed class ParallelForWork
+	{
+		private readonly int endIndex;
+		private readonly Action<int> action;
+		private int nextIndex;
+		private int completedWorkers;
+
+		internal int CompletedWorkers => Interlocked.CompareExchange(ref completedWorkers, 0, 0);
+
+		internal ParallelForWork(int startIndex, int endIndex, Action<int> action)
+		{
+			this.endIndex = endIndex;
+			this.action = action;
+			nextIndex = startIndex;
+		}
+
+		internal void RunWorker()
+		{
+			Run();
+			Interlocked.Increment(ref completedWorkers);
+		}
+
+		internal void Run()
+		{
+			while (true)
+			{
+				var index = Interlocked.CompareExchange(ref nextIndex, 0, 0);
+				if (index >= endIndex)
+					return;
+
+				if (Interlocked.CompareExchange(ref nextIndex, index + 1, index) != index)
+					continue;
+
+				action(index);
+			}
+		}
 	}
 
 	private static uint FindEmptyThreadSlot(bool recyclable)

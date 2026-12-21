@@ -2,9 +2,10 @@
 
 """Verify Nova's 1280x720 graphical-launcher wallpaper in QEMU.
 
-Usage: python X86NovaWindowsWallpaperSmoke.py QEMU IMAGE NOVA.BMP
+Usage: python X86NovaWindowsWallpaperSmoke.py QEMU IMAGE NOVA.BMP [--smp-cores COUNT] [--virtio]
 Build IMAGE with -video -video-width 1280 -video-height 720 -include NovaAssets
--bootoptions serialdebug,novaui=windows,wallpaper=nova.
+-bootoptions serialdebug,novaui=windows,wallpaper=nova. For SMP, include both
+secondary-processors=1 and experimental-secondary-scheduler=1 in the boot options.
 """
 
 import json
@@ -16,9 +17,22 @@ import tempfile
 import time
 
 
-if len(sys.argv) != 4:
+if len(sys.argv) < 4:
     raise SystemExit(__doc__)
-qemu, image, bitmap = (Path(arg).resolve(strict=True) for arg in sys.argv[1:])
+qemu, image, bitmap = (Path(arg).resolve(strict=True) for arg in sys.argv[1:4])
+options = sys.argv[4:]
+smp_cores = 1
+use_virtio = False
+while options:
+    option = options.pop(0)
+    if option == "--smp-cores" and options:
+        smp_cores = int(options.pop(0))
+        if smp_cores < 1:
+            raise SystemExit("--smp-cores must be at least 1")
+    elif option == "--virtio":
+        use_virtio = True
+    else:
+        raise SystemExit(__doc__)
 bmp = bitmap.read_bytes()
 if len(bmp) < 54 or bmp[:2] != b"BM":
     raise RuntimeError("Invalid Nova bitmap")
@@ -33,8 +47,9 @@ with tempfile.TemporaryDirectory(prefix="mosa-nova-wallpaper-") as temporary:
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]
+    graphics = ["-device", "virtio-vga"] if use_virtio else ["-vga", "std"]
     command = [str(qemu), "-L", str(qemu.parent), "-cpu", "qemu32,+sse4.1,abm,bmi1,bmi2,popcnt",
-               "-m", "256", "-vga", "std", "-drive", "file=" + str(image) + ",format=raw",
+               "-m", "256", "-smp", f"cores={smp_cores}", *graphics, "-drive", "file=" + str(image) + ",format=raw",
                "-snapshot", "-display", "none", "-serial", "file:" + str(serial),
                "-qmp", f"tcp:127.0.0.1:{port},server=on,wait=off", "-no-reboot", "-no-shutdown"]
     with subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE) as process:
@@ -95,9 +110,15 @@ with tempfile.TemporaryDirectory(prefix="mosa-nova-wallpaper-") as temporary:
                     if matches:
                         break
                     if time.monotonic() >= deadline:
-                        raise RuntimeError(f"Wallpaper pixel mismatch at ({x}, {y}): {actual!r} != {expected!r}")
+                        output = serial.read_bytes().decode(errors="replace")
+                        raise RuntimeError(f"Wallpaper pixel mismatch at ({x}, {y}): {actual!r} != {expected!r}\n{output[-6000:]}")
                     time.sleep(0.2)
                 output = serial.read_bytes()
+                if smp_cores > 1:
+                    expected_online = f"x86.AP: online (parked): {smp_cores - 1}".encode()
+                    expected_os_count = f"OS CPUs: {smp_cores} online".encode()
+                    if expected_online not in output or expected_os_count not in output or b"x86.AP: experimental scheduler enabled" not in output:
+                        raise RuntimeError("Nova did not start every requested scheduler processor")
                 stages = [output.find(b"Nova Windows startup: " + stage) for stage in
                           (b"Starting desktop...", b"Loading wallpaper...", b"Drawing wallpaper...", b"Creating windows...")]
                 if any(position < 0 for position in stages) or stages != sorted(stages):
