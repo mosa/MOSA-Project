@@ -33,6 +33,7 @@ public class TaskManagerTests
 		threads[0].ID = 10;
 		threads[1].Status = ThreadStatus.Terminated;
 		threads[2].ID = 12;
+		threads[2].Name = "Test worker";
 		threads[2].ProcessorIndex = 1;
 		threads[2].Ticks = 99;
 		threads[2].Status = ThreadStatus.Sleeping;
@@ -41,6 +42,7 @@ public class TaskManagerTests
 		Assert.Equal(3, ThreadSnapshots.Capture(threads, page, 1));
 		Assert.Equal(2u, page[0].Index);
 		Assert.Equal(12u, page[0].ID);
+		Assert.Equal("Test worker", page[0].Name);
 		Assert.Equal(1, page[0].ProcessorIndex);
 		Assert.Equal(ThreadStatus.Sleeping, page[0].Status);
 		Assert.Equal(99u, page[0].Ticks);
@@ -62,6 +64,9 @@ public class TaskManagerTests
 		Assert.False(metrics.CpuAvailable);
 		Assert.Equal(-1, metrics.CpuHistory[0]);
 		Assert.Equal(25, metrics.MemoryPercent);
+		Assert.Equal(100u, metrics.TotalPages);
+		Assert.Equal(25u, metrics.UsedPages);
+		Assert.Equal(75u, metrics.FreePages);
 		ticks[0] = 7; idle[0] = 3;
 		ticks[1] = 110; idle[1] = 55;
 		metrics.AddSample(ticks, idle, 2, 150, 100);
@@ -72,6 +77,22 @@ public class TaskManagerTests
 		Assert.False(metrics.CpuAvailable);
 		Assert.False(metrics.MemoryAvailable);
 		Assert.Equal(-1, metrics.MemoryHistory[2]);
+	}
+
+	[Theory]
+	[InlineData(false, "Total 4 MiB  Used 2 MiB  Free 2 MiB")]
+	[InlineData(true, "Total 4 Used 2 Free 2 MiB")]
+	public void MemorySummaryShowsTotalUsedAndFree(bool compact, string expected)
+	{
+		Assert.Equal(expected, TaskManagerApp.FormatMemory(1024, 512, 512, compact));
+	}
+
+	[Fact]
+	public void ThreadNameDisplayUsesNameOrUnnamedFallback()
+	{
+		Assert.Equal("Nova Desktop", TaskManagerApp.FormatThreadName("Nova Desktop"));
+		Assert.Equal("Unnamed", TaskManagerApp.FormatThreadName(null));
+		Assert.Equal("Unnamed", TaskManagerApp.FormatThreadName(string.Empty));
 	}
 
 	[Fact]
@@ -103,7 +124,8 @@ public class TaskManagerTests
 		Assert.Equal(69, metrics.MemoryHistory[59]);
 		var app = new TaskManagerApp();
 		var surface = new Surface(288, 150, 288);
-		app.Render(surface, new GlyphCache(new EmptyGlyphs()));
+		app.Render(surface, new GlyphCache(new SolidGlyphs()));
+		Assert.Equal(0xFFFFFFFFu, surface.GetPixel(8, 56));
 		app.Click(287, 149);
 		app.Render(surface, new GlyphCache(new EmptyGlyphs()));
 		Assert.Equal(0xFF26394Du, surface.GetPixel(0, 149));
@@ -112,5 +134,10 @@ public class TaskManagerTests
 	private sealed class EmptyGlyphs : IGlyphSource
 	{
 		public byte GetRow(char character, int row) => 0;
+	}
+
+	private sealed class SolidGlyphs : IGlyphSource
+	{
+		public byte GetRow(char character, int row) => 0xFF;
 	}
 }

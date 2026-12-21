@@ -13,6 +13,8 @@ public class Thread
 
 	public readonly uint Index;
 
+	public string Name { get; set; }
+
 	public uint ID;
 
 	internal int ProcessorIndex = -1;

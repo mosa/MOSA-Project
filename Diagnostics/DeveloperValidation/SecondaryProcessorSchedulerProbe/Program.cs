@@ -98,9 +98,16 @@ public static class Program
                     processorsWithWorkers++;
             }
 
+            var processorCount = Platform.GetProcessorCount();
+            var processorSlots = Platform.Scheduler.GetProcessorSlotCount();
             Debug.WriteLine("Scheduler probe: processors with workers: ", (ulong)processorsWithWorkers);
-            Debug.WriteLine("Scheduler probe: online processor count: ", (ulong)Platform.GetProcessorCount());
-            Debug.WriteLine("Scheduler probe: processor slots: ", (ulong)Platform.Scheduler.GetProcessorSlotCount());
+            Debug.WriteLine("Scheduler probe: online processor count: ", (ulong)processorCount);
+            Debug.WriteLine("Scheduler probe: processor slots: ", (ulong)processorSlots);
+            if (processorSlots > 1 && (processorsWithWorkers != processorCount || processorSlots != processorCount))
+            {
+                Debug.WriteLine("Scheduler probe: ordinary threads were not distributed across all online processors");
+                Debug.Fatal();
+            }
             Debug.WriteLine("##PASS##");
         }
     }
