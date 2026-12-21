@@ -197,7 +197,7 @@ with tempfile.TemporaryDirectory(prefix="mosa-nova-windows-") as temporary:
                         saw_running |= any(has_text(image, "Running terminal benchmark; please wait...", 20, 44 + row * 16)
                                            for row in range(23))
                         output = serial.read_bytes()
-                        if b"Nova Windows benchmark scrolls=100 " in output and b"\n" in output.split(b"Nova Windows benchmark scrolls=100 ", 1)[1]:
+                        if b"Nova Windows benchmark complete" in output:
                             if not saw_running:
                                 raise RuntimeError("Benchmark running message was not displayed")
                             break
@@ -206,26 +206,43 @@ with tempfile.TemporaryDirectory(prefix="mosa-nova-windows-") as temporary:
                         if time.monotonic() >= deadline:
                             raise RuntimeError("Timed out waiting for the native benchmark")
                         time.sleep(0.2)
-                    terminal_lines = []
-                    for count in (100, 1000, 10000, 100000):
-                        match = re.search(rb"Nova Windows benchmark lines=" + str(count).encode()
-                                          + rb" process_ticks=(\d+) raster_ticks=(\d+) compose_present_ticks=(\d+) frames=(\d+) glyphs=(\d+) copied_pixels=(\d+) dirty_regions=(\d+) framebuffer_bytes=(\d+) device_transfer_bytes=(\d+)", output)
-                        if match is None:
-                            raise RuntimeError(f"Missing native benchmark metrics for {count} lines")
-                        values = [int(value) for value in match.groups()]
-                        expected_transfer = 640 * 480 * 4 if use_virtio else values[7]
-                        if values[3] != 1 or values[4] > 1920 or values[6] == 0 or values[7] == 0 or values[8] != expected_transfer:
-                            raise RuntimeError(f"Unexpected native benchmark metrics for {count} lines: {values}")
-                        terminal_lines.append(f"{count}: {values[0]} / {values[1]} / {values[2]}")
-                        print(match.group().decode())
+                    measurements = [[] for _ in range(8)]
+                    for test, count in enumerate((100, 1000, 10000, 100000)):
+                        matches = re.findall(rb"Nova Windows benchmark lines=" + str(count).encode()
+                                             + rb" process_ticks=(\d+) raster_ticks=(\d+) compose_present_ticks=(\d+) frames=(\d+) glyphs=(\d+) copied_pixels=(\d+) dirty_regions=(\d+) framebuffer_bytes=(\d+) device_transfer_bytes=(\d+)", output)
+                        if len(matches) != 3:
+                            raise RuntimeError(f"Expected three native benchmark samples for {count} lines")
+                        for match in matches:
+                            values = [int(value) for value in match]
+                            expected_transfer = 640 * 480 * 4 if use_virtio else values[7]
+                            if values[3] != 1 or values[4] > 1920 or values[6] == 0 or values[7] == 0 or values[8] != expected_transfer:
+                                raise RuntimeError(f"Unexpected native benchmark metrics for {count} lines: {values}")
+                            measurements[test].append(values[0])
+                            if test == 3:
+                                measurements[4].append(values[1])
+                                measurements[5].append(values[2])
                     frequency = re.search(rb"Nova Windows benchmark counter frequency: (\d+)", output)
-                    scroll = re.search(rb"Nova Windows benchmark scrolls=100 incremental_ticks=(\d+) full_ticks=(\d+) incremental_glyphs=(\d+) full_glyphs=(\d+) copied_pixels=(\d+) pixel_match=(\d+)", output)
-                    if frequency is None or scroll is None or int(scroll.group(6)) != 1:
+                    scrolls = re.findall(rb"Nova Windows benchmark scrolls=100 incremental_ticks=(\d+) full_ticks=(\d+) incremental_glyphs=(\d+) full_glyphs=(\d+) copied_pixels=(\d+) pixel_match=(\d+)", output)
+                    if frequency is None or len(scrolls) != 3 or any(int(scroll[5]) != 1 for scroll in scrolls):
                         raise RuntimeError("The native scrolling comparison failed")
-                    expected = ["Terminal benchmark results", f"Time in counter ticks ({int(frequency.group(1))} ticks/sec).",
-                                "Text processing benchmark", "Lines: write / draw / display ticks", *terminal_lines,
-                                "Scrolling benchmark (100 scrolls)", "Incremental / full redraw ticks:",
-                                f"{int(scroll.group(1))} / {int(scroll.group(2))} ticks", "Scroll image comparison: PASS"]
+                    measurements[6] = [int(scroll[0]) for scroll in scrolls]
+                    measurements[7] = [int(scroll[1]) for scroll in scrolls]
+                    names = ["Text write: 100 lines", "Text write: 1000 lines", "Text write: 10000 lines",
+                             "Text write: 100000 lines", "Off-screen text draw: one frame", "Progress-frame display: one frame",
+                             "Incremental scroll: 100 lines", "Full redraw scroll: 100 lines"]
+                    expected = ["Terminal benchmarks: 3 runs per named test", "Best = fastest; Avg = mean; Worst = slowest."]
+                    def milliseconds(ticks):
+                        microseconds = ticks * 1000000 // int(frequency.group(1))
+                        return f"{microseconds // 1000}.{microseconds % 1000:03d}"
+                    for test, values in enumerate(measurements):
+                        summary = re.search(rb"Nova Windows benchmark summary test=" + str(test).encode()
+                                            + rb" samples=(\d+) best_ticks=(\d+) average_ticks=(\d+) worst_ticks=(\d+)", output)
+                        stats = (3, min(values), sum(values) // 3, max(values))
+                        if summary is None or tuple(map(int, summary.groups())) != stats:
+                            raise RuntimeError(f"Incorrect best/average/worst for {names[test]}")
+                        expected.extend([names[test], f"  Best {milliseconds(stats[1])}  Avg {milliseconds(stats[2])}  Worst {milliseconds(stats[3])} ms"])
+                        print(summary.group().decode())
+                    expected.extend(["Scroll image comparison: PASS", "Times in milliseconds; lower is better."])
                     deadline = time.monotonic() + 10
                     while True:
                         image = capture()
@@ -238,7 +255,6 @@ with tempfile.TemporaryDirectory(prefix="mosa-nova-windows-") as temporary:
                             raise RuntimeError("Benchmark results did not match serial measurements in the terminal")
                         time.sleep(0.2)
                     print(frequency.group().decode())
-                    print(scroll.group().decode())
 
                 for key in ("c", "o", "n", "s", "o", "l", "e", "ret"):
                     request({"execute": "send-key", "arguments": {"keys": [{"type": "qcode", "data": key}]}})
@@ -573,6 +589,65 @@ with tempfile.TemporaryDirectory(prefix="mosa-nova-windows-") as temporary:
                 button(False)
                 if not has_text(capture(), "Up", 84, 106, bytes((48, 72, 96))):
                     raise RuntimeError("File Explorer lost its state during resize")
+                # Enable real scheduler workers and observe their effect in Task Manager.
+                move(-142, 38)
+                click()
+                if not has_text(capture(), "Stress Test Manager", 88, 120):
+                    raise RuntimeError("Stress shortcut did not open the manager")
+                move(-380, -314)
+                click()
+                time.sleep(3)
+                stress_image = capture()
+                if not all(has_text(stress_image, "On", 576, 202 + index * 28, bytes((48, 94, 72))) for index in range(4)):
+                    raise RuntimeError("All on did not enable every stress worker")
+                request({"execute": "send-key", "arguments": {"keys": [{"type": "qcode", "data": "1"}]}})
+                deadline = time.monotonic() + 15
+                while True:
+                    stress_image = capture()
+                    if (has_text(stress_image, "Off", 576, 202, bytes((38, 57, 77)))
+                            and has_text(stress_image, "On", 576, 230, bytes((48, 94, 72)))):
+                        break
+                    if time.monotonic() >= deadline:
+                        raise RuntimeError("Individual worker toggle affected the wrong workers: " + serial.read_text(errors="replace")[-1600:])
+                    time.sleep(0.3)
+                move(450, 314)
+                click(0.75)
+                time.sleep(4)
+                loaded = capture()
+                if not has_text(loaded, "Active threads: 6", 56, 174):
+                    lines = ["".join(next((chr(c) for c in range(32, 127) if has_text(loaded, chr(c), 56 + col * 8, 174 + row * 16)), "?")
+                                     for col in range(55)) for row in range(8)]
+                    raise RuntimeError("Task Manager did not show four stress threads:\n" + "\n".join(lines)
+                                       + serial.read_text(errors="replace")[-1600:])
+                def cpu_percent(image):
+                    return next((value for value in range(101) if has_text(image, f"CPU {value}%", 56, 82)), None)
+                loaded_cpu = cpu_percent(loaded)
+                if loaded_cpu is None or loaded_cpu < 30:
+                    raise RuntimeError(f"Stress did not produce measurable CPU load: {loaded_cpu}")
+                move(-70, 0)
+                click(0.75)
+                request({"execute": "send-key", "arguments": {"keys": [{"type": "qcode", "data": "o"}]}})
+                time.sleep(2)
+                paused = capture()
+                if not all(has_text(paused, "Off", 576, 202 + index * 28, bytes((38, 57, 77))) for index in range(4)):
+                    raise RuntimeError("All off did not pause every worker")
+                time.sleep(2)
+                later = capture()
+                for row in range(4):
+                    if any(paused[y * 1920 + 336 * 3:y * 1920 + 420 * 3] != later[y * 1920 + 336 * 3:y * 1920 + 420 * 3]
+                           for y in range(200 + row * 28, 216 + row * 28)):
+                        raise RuntimeError("Paused worker continued completing batches")
+                request({"execute": "send-key", "arguments": {"keys": [{"type": "qcode", "data": "a"}]}})
+                time.sleep(1)
+                move(142, -371)
+                click(0.75)
+                move(-72, 371)
+                click(0.75)
+                time.sleep(4)
+                stopped_cpu = cpu_percent(capture())
+                if stopped_cpu is None or stopped_cpu >= loaded_cpu - 15:
+                    raise RuntimeError(f"Closing Stress Manager did not reduce CPU load: {loaded_cpu} -> {stopped_cpu}")
+                print(f"Stress workers visible in Tasks; CPU {loaded_cpu}% -> {stopped_cpu}% after close")
                 output = serial.read_bytes()
                 if b"##KILL##" in output or b"*** HAL Abort ***" in output or process.poll() is not None:
                     raise RuntimeError("Nova failed during desktop interaction: " + output.decode(errors="replace"))

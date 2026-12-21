@@ -15,6 +15,8 @@ internal sealed class DesktopTools
 	private readonly Taskbar taskbar;
 	private readonly ManagedWindow tasks;
 	private readonly ManagedWindow files;
+	private readonly ManagedWindow stress;
+	private readonly StressTestApp stressApp = new StressTestApp();
 	private TaskManagerApp taskApp;
 	private FileExplorerApp fileApp;
 	private ManagedWindow dragging;
@@ -28,6 +30,7 @@ internal sealed class DesktopTools
 		this.compositor = compositor;
 		this.glyphs = glyphs;
 		this.taskbar = taskbar;
+		stress = Create("Stress Test Manager", "Stress", 104);
 		tasks = Create("Task Manager", "Tasks", 48);
 		files = Create("File Explorer", "Files", 76);
 	}
@@ -43,14 +46,16 @@ internal sealed class DesktopTools
 
 	private int ClientWidth => Math.Min(560, compositor.Background.Width - 32);
 	private int ClientHeight => Math.Min(336, taskbar.SurfaceWindow.Y - WindowsDesktop.TitleHeight - 32);
-	public bool HasFocus => tasks.Client.IsFocused || files.Client.IsFocused;
+	public bool HasFocus => tasks.Client.IsFocused || files.Client.IsFocused || stress.Client.IsFocused;
 
-	public void Open(bool explorer)
+	public void Open(bool explorer) => Open(explorer ? files : tasks);
+
+	private void Open(ManagedWindow window)
 	{
-		var window = explorer ? files : tasks;
+		var explorer = window == files;
 		if (explorer)
 			fileApp ??= new FileExplorerApp();
-		else
+		else if (window == tasks)
 			taskApp ??= new TaskManagerApp();
 		if (window.Client.IsMinimized)
 			manager.Restore(window);
@@ -65,6 +70,8 @@ internal sealed class DesktopTools
 	{
 		if (tasks.Client.Visible && !compositor.IsFullyOccluded(tasks.Client))
 			Render(tasks);
+		if (stress.Client.Visible && !compositor.IsFullyOccluded(stress.Client))
+			Render(stress);
 	}
 
 	private void Render(ManagedWindow window)
@@ -72,6 +79,8 @@ internal sealed class DesktopTools
 		var surface = window.Client.Client;
 		if (window == files)
 			fileApp.Render(surface, glyphs);
+		else if (window == stress)
+			stressApp.Render(surface, glyphs);
 		else
 			taskApp.Render(surface, glyphs);
 		WindowSizing.Draw(surface);
@@ -82,6 +91,7 @@ internal sealed class DesktopTools
 	{
 		DrawTitle(tasks);
 		DrawTitle(files);
+		DrawTitle(stress);
 	}
 
 	private void DrawTitle(ManagedWindow window)
@@ -99,6 +109,7 @@ internal sealed class DesktopTools
 		resizing = null;
 		Resize(tasks);
 		Resize(files);
+		Resize(stress);
 	}
 
 	private void Resize(ManagedWindow window)
@@ -125,15 +136,20 @@ internal sealed class DesktopTools
 			fileApp.KeyPressed(key);
 			Render(files);
 		}
+		else if (stress.Client.IsFocused)
+		{
+			stressApp.KeyPressed(key);
+			Render(stress);
+		}
 	}
 
 	public bool MouseDown(ManagedWindow window, Window hit, int x, int y)
 	{
-		if (window != tasks && window != files)
+		if (window != tasks && window != files && window != stress)
 			return false;
 		if (hit == taskbar.SurfaceWindow)
 		{
-			Open(window == files);
+			Open(window);
 			return true;
 		}
 		manager.Focus(window);
@@ -149,6 +165,8 @@ internal sealed class DesktopTools
 			}
 			if (window == files)
 				fileApp.Click(localX, localY);
+			else if (window == stress)
+				stressApp.Click(localX, localY);
 			else
 				taskApp.Click(localX, localY);
 			Render(window);
@@ -160,6 +178,8 @@ internal sealed class DesktopTools
 				manager.SetVisible(window, false);
 				if (window == files)
 					fileApp = null;
+				else if (window == stress)
+					StressTestApp.SetAll(false);
 				else
 					taskApp = null;
 				break;
