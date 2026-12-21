@@ -18,6 +18,7 @@ internal sealed class DesktopTools
 	private TaskManagerApp taskApp;
 	private FileExplorerApp fileApp;
 	private ManagedWindow dragging;
+	private ManagedWindow resizing;
 	private int dragX;
 	private int dragY;
 
@@ -73,6 +74,7 @@ internal sealed class DesktopTools
 			fileApp.Render(surface, glyphs);
 		else
 			taskApp.Render(surface, glyphs);
+		WindowSizing.Draw(surface);
 		compositor.InvalidateClient(window.Client, new Rectangle(0, 0, surface.Width, surface.Height));
 	}
 
@@ -94,14 +96,17 @@ internal sealed class DesktopTools
 	public void Resize()
 	{
 		dragging = null;
+		resizing = null;
 		Resize(tasks);
 		Resize(files);
 	}
 
 	private void Resize(ManagedWindow window)
 	{
-		if (window.Client.Client.Width != ClientWidth || window.Client.Client.Height != ClientHeight)
-			manager.Resize(window, ClientWidth, ClientHeight);
+		var width = Math.Min(window.Client.Client.Width, compositor.Background.Width);
+		var height = Math.Min(window.Client.Client.Height, taskbar.SurfaceWindow.Y - WindowsDesktop.TitleHeight);
+		if (window.Client.Client.Width != width || window.Client.Client.Height != height)
+			manager.Resize(window, width, height);
 		manager.ConstrainToDesktop(window, compositor.Background.Width, taskbar.SurfaceWindow.Y);
 		if (window.Client.Visible)
 			Render(window);
@@ -136,6 +141,12 @@ internal sealed class DesktopTools
 		var localY = y - hit.Y;
 		if (hit == window.Client)
 		{
+			if (WindowSizing.Hit(window.Client, x, y))
+			{
+				manager.ConstrainToDesktop(window, compositor.Background.Width, taskbar.SurfaceWindow.Y);
+				resizing = window;
+				return true;
+			}
 			if (window == files)
 				fileApp.Click(localX, localY);
 			else
@@ -167,7 +178,22 @@ internal sealed class DesktopTools
 	public void MouseMove(int x, int y, bool down)
 	{
 		if (!down)
+		{
 			dragging = null;
+			resizing = null;
+		}
+		else if (resizing != null)
+		{
+			var client = resizing.Client;
+			var width = WindowSizing.Width(client, x, compositor.Background.Width, 400);
+			var height = WindowSizing.Height(client, y, taskbar.SurfaceWindow.Y, 200);
+			if (width != client.Client.Width || height != client.Client.Height)
+			{
+				manager.Resize(resizing, width, height);
+				Render(resizing);
+				DrawTitle(resizing);
+			}
+		}
 		else if (dragging != null)
 		{
 			manager.Move(dragging, x - dragX, y - dragY);

@@ -22,6 +22,7 @@ internal sealed class AdditionalTerminals
 	private readonly Terminal boot;
 	private Terminal active;
 	private Terminal dragging;
+	private Terminal resizing;
 	private int dragX;
 	private int dragY;
 
@@ -55,6 +56,7 @@ internal sealed class AdditionalTerminals
 	public void ResizeDesktop(int width, int height)
 	{
 		dragging = null;
+		resizing = null;
 		displayWidth = width;
 		columns = Math.Min(80, (width - 48 - ConsoleScrollbar.Width) / 8);
 		rows = Math.Min(24, (height - 100) / 16);
@@ -66,15 +68,20 @@ internal sealed class AdditionalTerminals
 
 	private void Fit(Terminal terminal)
 	{
-		if (terminal.Snapshot.Columns != columns || terminal.Snapshot.VisibleRows != rows)
-		{
-			terminal.Session.Resize(columns, rows, 1024);
-			manager.Resize(terminal.Window, columns * 8 + ConsoleScrollbar.Width, rows * 16);
-			terminal.Snapshot = new ConsoleSnapshot(columns, rows);
-			terminal.Renderer = new ConsoleRenderer(columns, rows, glyphs);
-			DrawTitle(terminal);
-		}
+		SetSize(terminal, Math.Min(terminal.Snapshot.Columns, (displayWidth - ConsoleScrollbar.Width) / 8),
+			Math.Min(terminal.Snapshot.VisibleRows, (taskbar.SurfaceWindow.Y - WindowsDesktop.TitleHeight) / 16));
 		manager.ConstrainToDesktop(terminal.Window, displayWidth, taskbar.SurfaceWindow.Y);
+	}
+
+	private void SetSize(Terminal terminal, int newColumns, int newRows)
+	{
+		if (terminal.Snapshot.Columns == newColumns && terminal.Snapshot.VisibleRows == newRows)
+			return;
+		terminal.Session.Resize(newColumns, newRows, 1024);
+		manager.Resize(terminal.Window, newColumns * 8 + ConsoleScrollbar.Width, newRows * 16);
+		terminal.Snapshot = new ConsoleSnapshot(newColumns, newRows);
+		terminal.Renderer = new ConsoleRenderer(newColumns, newRows, glyphs);
+		DrawTitle(terminal);
 	}
 
 	public bool HasFocus => active != null;
@@ -183,7 +190,15 @@ internal sealed class AdditionalTerminals
 		{
 			var client = target.Window.Client;
 			if (compositor.HitTest(x, y) == client)
-				target.Scrollbar.MouseDown(target.Session, target.Snapshot, client.Client, x - client.X, y - client.Y);
+			{
+				if (WindowSizing.Hit(client, x, y))
+				{
+					manager.ConstrainToDesktop(target.Window, displayWidth, taskbar.SurfaceWindow.Y);
+					resizing = target;
+				}
+				else
+					target.Scrollbar.MouseDown(target.Session, target.Snapshot, client.Client, x - client.X, y - client.Y);
+			}
 			return true;
 		}
 		switch (WindowTitleBar.HitTest(target.Window, Controls, x - title.X, y - title.Y))
@@ -208,10 +223,22 @@ internal sealed class AdditionalTerminals
 	public void MouseMove(int x, int y, bool down)
 	{
 		if (!down)
+		{
 			dragging = null;
+			resizing = null;
+		}
+		else if (resizing != null)
+		{
+			var client = resizing.Window.Client;
+			SetSize(resizing, (WindowSizing.Width(client, x, displayWidth, 96) - ConsoleScrollbar.Width) / 8,
+				WindowSizing.Height(client, y, taskbar.SurfaceWindow.Y, 48) / 16);
+		}
 		else if (dragging != null)
+		{
 			manager.Move(dragging.Window, x - dragX, y - dragY);
-		if (active != null)
+			manager.ConstrainToDesktop(dragging.Window, displayWidth, taskbar.SurfaceWindow.Y);
+		}
+		if (active != null && resizing == null)
 			active.Scrollbar.MouseMove(active.Session, active.Snapshot, active.Window.Client.Client,
 				y - active.Window.Client.Y, down);
 	}
@@ -230,6 +257,7 @@ internal sealed class AdditionalTerminals
 	{
 		active = null;
 		dragging = null;
+		resizing = null;
 		taskbar.Remove(terminal.Window);
 		if (terminal.IsBoot)
 			manager.SetVisible(terminal.Window, false);
@@ -249,9 +277,9 @@ internal sealed class AdditionalTerminals
 			return;
 		var terminal = active;
 		if (key.KeyType == KeyType.PageUp)
-			terminal.Session.ScrollBy(rows - 1);
+			terminal.Session.ScrollBy(terminal.Snapshot.VisibleRows - 1);
 		else if (key.KeyType == KeyType.PageDown)
-			terminal.Session.ScrollBy(1 - rows);
+			terminal.Session.ScrollBy(1 - terminal.Snapshot.VisibleRows);
 		var c = key.Character;
 		if (terminal.IsBoot)
 			return;
@@ -308,6 +336,7 @@ internal sealed class AdditionalTerminals
 		if (!changed.IsEmpty)
 			compositor.InvalidateClient(client, changed);
 		var scrollDamage = terminal.Scrollbar.Draw(terminal.Snapshot, client.Client);
+		WindowSizing.Draw(client.Client);
 		if (!scrollDamage.IsEmpty)
 			compositor.InvalidateClient(client, scrollDamage);
 	}

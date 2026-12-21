@@ -124,9 +124,7 @@ internal static class WindowsDesktop
 		var title = terminalWindow.TitleBar;
 		var about = aboutWindow.Client;
 		var aboutTitle = aboutWindow.TitleBar;
-		about.Client.Fill(0, 0, about.Client.Width, about.Client.Height, 0xFF18283C);
-		DrawText(about.Client, glyphs, 8, 8, "MOSA Nova", 0xFFFFFFFF);
-		DrawText(about.Client, glyphs, 8, 28, "Software desktop", 0xFFFFFFFF);
+		DrawAbout(about, glyphs);
 		var taskbar = new Taskbar(compositor, glyphs, 0, display.Height - DockHeight, display.Width, DockHeight);
 		taskbar.Add(terminalWindow, "Terminal", 88);
 		taskbar.Add(aboutWindow, "About", 80, false);
@@ -172,6 +170,7 @@ internal static class WindowsDesktop
 		Window dragTitle = null;
 		Window dragClient = null;
 		var resizing = false;
+		var resizingAbout = false;
 		var dragX = 0;
 		var dragY = 0;
 		var maximized = false;
@@ -230,7 +229,7 @@ internal static class WindowsDesktop
 						if (!progress.IsEmpty)
 							compositor.InvalidateClient(client, progress);
 						compositor.Render();
-						Benchmark(session, snapshot, renderer, compositor, client, display, glyphs, counterMask);
+						Benchmark(session, snapshot, compositor, client, display, glyphs, counterMask);
 					}
 					else if (command == "console")
 					{
@@ -394,9 +393,16 @@ internal static class WindowsDesktop
 									dragY = y - hit.Y;
 								}
 							}
-							else if (!maximized && hit == client && x >= client.X + client.Client.Width - 12
-								&& y >= client.Y + client.Client.Height - 12)
+							else if (!maximized && hit == client && WindowSizing.Hit(client, x, y))
+							{
+								manager.ConstrainToDesktop(terminalWindow, display.Width, taskbar.SurfaceWindow.Y);
 								resizing = true;
+							}
+							else if (hit == about && WindowSizing.Hit(about, x, y))
+							{
+								manager.ConstrainToDesktop(aboutWindow, display.Width, taskbar.SurfaceWindow.Y);
+								resizingAbout = true;
+							}
 							else if (hit == client)
 								scrollbar.MouseDown(session, snapshot, client.Client, x - client.X, y - client.Y);
 							Focus(manager, compositor, glyphs, terminalWindow, aboutWindow, taskbar, active);
@@ -414,6 +420,18 @@ internal static class WindowsDesktop
 				{
 					dragTitle = null;
 					resizing = false;
+					resizingAbout = false;
+				}
+				if (resizingAbout && (x != lastMouseX || y != lastMouseY))
+				{
+					var width = WindowSizing.Width(about, x, display.Width, 192);
+					var height = WindowSizing.Height(about, y, taskbar.SurfaceWindow.Y, 64);
+					if (width != about.Client.Width || height != about.Client.Height)
+					{
+						manager.Resize(aboutWindow, width, height);
+						DrawAbout(about, glyphs);
+						Focus(manager, compositor, glyphs, terminalWindow, aboutWindow, taskbar, active);
+					}
 				}
 				if (dragTitle != null && (x != lastMouseX || y != lastMouseY))
 				{
@@ -421,9 +439,8 @@ internal static class WindowsDesktop
 				}
 				if (resizing && (x != lastMouseX || y != lastMouseY))
 				{
-					var newColumns = Math.Max(10, Math.Min((display.Width - ConsoleScrollbar.Width) / 8,
-						(x - client.X + 1 - ConsoleScrollbar.Width) / 8));
-					var newRows = Math.Max(3, Math.Min((display.Height - TitleHeight - DockHeight) / 16, (y - client.Y + 1) / 16));
+					var newColumns = (WindowSizing.Width(client, x, display.Width, 96) - ConsoleScrollbar.Width) / 8;
+					var newRows = WindowSizing.Height(client, y, taskbar.SurfaceWindow.Y, 48) / 16;
 					if (newColumns != columns || newRows != rows)
 					{
 						SetTerminalSize(manager, glyphs, session, terminalWindow, newColumns, newRows,
@@ -446,6 +463,7 @@ internal static class WindowsDesktop
 				{
 					dragTitle = null;
 					resizing = false;
+					resizingAbout = false;
 					var workHeight = display.Height - DockHeight;
 					compositor.ResizeDisplay();
 					if (bitmap != null)
@@ -469,6 +487,11 @@ internal static class WindowsDesktop
 						restoreY = Math.Max(0, Math.Min(restoreY, workHeight - TitleHeight - restoreRows * 16));
 					}
 					manager.ConstrainToDesktop(terminalWindow, display.Width, workHeight);
+					if (about.Client.Width > display.Width || about.Client.Height > workHeight - TitleHeight)
+					{
+						manager.Resize(aboutWindow, Math.Min(about.Client.Width, display.Width), Math.Min(about.Client.Height, workHeight - TitleHeight));
+						DrawAbout(about, glyphs);
+					}
 					manager.ConstrainToDesktop(aboutWindow, display.Width, workHeight);
 					terminals.ResizeDesktop(display.Width, display.Height);
 					tools.Resize();
@@ -501,6 +524,8 @@ internal static class WindowsDesktop
 					if (!changed.IsEmpty)
 						compositor.InvalidateClient(client, changed);
 					var scrollDamage = scrollbar.Draw(snapshot, client.Client);
+					if (!maximized)
+						WindowSizing.Draw(client.Client);
 					if (!scrollDamage.IsEmpty)
 						compositor.InvalidateClient(client, scrollDamage);
 				}
@@ -513,6 +538,14 @@ internal static class WindowsDesktop
 			if (!activity)
 				Scheduler.IdleForStatistics();
 		}
+	}
+
+	private static void DrawAbout(Window about, GlyphCache glyphs)
+	{
+		about.Client.Fill(0, 0, about.Client.Width, about.Client.Height, 0xFF18283C);
+		DrawText(about.Client, glyphs, 8, 8, "MOSA Nova", 0xFFFFFFFF);
+		DrawText(about.Client, glyphs, 8, 28, "Software desktop", 0xFFFFFFFF);
+		WindowSizing.Draw(about.Client);
 	}
 
 	private static IGraphicsDevice FindVirtioDisplay()
@@ -551,9 +584,13 @@ internal static class WindowsDesktop
 			Debug.WriteLine("Nova Windows: unsupported terminal control sequence.");
 	}
 
-	private static void Benchmark(ConsoleSession session, ConsoleSnapshot snapshot, ConsoleRenderer renderer,
+	private static void Benchmark(ConsoleSession output, ConsoleSnapshot dimensions,
 		Compositor compositor, Window client, IDisplay display, GlyphCache glyphs, ulong counterMask)
 	{
+		var session = new ConsoleSession(dimensions.Columns, dimensions.VisibleRows, 1024, 0xFFFFFFFF, 0xFF101820);
+		var snapshot = new ConsoleSnapshot(dimensions.Columns, dimensions.VisibleRows);
+		var renderer = new ConsoleRenderer(dimensions.Columns, dimensions.VisibleRows, glyphs);
+		var target = new Surface(client.Client.Width, client.Client.Height, client.Client.Width);
 		var frequency = Platform.GetPerformanceCounterFrequency();
 		Debug.WriteLine("Nova Windows benchmark counter frequency: ", frequency);
 		var counts = new[] { 100, 1000, 10000, 100000 };
@@ -588,7 +625,7 @@ internal static class WindowsDesktop
 			var processed = Platform.ReadPerformanceCounter();
 			processTicks += (processed - lastSample) & counterMask;
 			session.Capture(snapshot);
-			var changed = renderer.Render(snapshot, client.Client, false);
+			var changed = renderer.Render(snapshot, target, false);
 			var rasterized = Platform.ReadPerformanceCounter();
 			if (!changed.IsEmpty)
 				compositor.InvalidateClient(client, changed);
@@ -623,16 +660,17 @@ internal static class WindowsDesktop
 		}
 		var match = BenchmarkScrolling(snapshot.Columns, snapshot.VisibleRows, glyphs, counterMask,
 			out var incrementalTicks, out var fullTicks);
-		session.Clear();
-		Write(session, "Terminal benchmark results\n");
-		Write(session, "Time in counter ticks (" + frequency + " ticks/sec).\n");
-		Write(session, "Lines: write / draw / display ticks\n");
+		Write(output, "Terminal benchmark results\n");
+		Write(output, "Time in counter ticks (" + frequency + " ticks/sec).\n");
+		Write(output, "Text processing benchmark\n");
+		Write(output, "Lines: write / draw / display ticks\n");
 		for (var run = 0; run < counts.Length; run++)
-			Write(session, counts[run] + ": " + processing[run] + " / " + raster[run] + " / " + presentation[run] + "\n");
-		Write(session, "100 scrolls: incremental / full redraw\n");
-		Write(session, incrementalTicks + " / " + fullTicks + " ticks\n");
-		Write(session, match ? "Scroll image comparison: PASS\n" : "Scroll image comparison: FAILED\n");
-		Write(session, "Lower times are better. See serial for details.\n");
+			Write(output, counts[run] + ": " + processing[run] + " / " + raster[run] + " / " + presentation[run] + "\n");
+		Write(output, "Scrolling benchmark (100 scrolls)\n");
+		Write(output, "Incremental / full redraw ticks:\n");
+		Write(output, incrementalTicks + " / " + fullTicks + " ticks\n");
+		Write(output, match ? "Scroll image comparison: PASS\n" : "Scroll image comparison: FAILED\n");
+		Write(output, "Lower times are better. See serial for details.\n");
 	}
 
 	private static bool BenchmarkScrolling(int columns, int rows, GlyphCache glyphs, ulong counterMask,

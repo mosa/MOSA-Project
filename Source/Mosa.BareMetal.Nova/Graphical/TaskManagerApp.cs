@@ -29,7 +29,9 @@ internal sealed class TaskManagerApp
 		SampleIfDue();
 		var count = Scheduler.CaptureActiveThreads(threads);
 		var graphHeight = height >= 220 ? 48 : 24;
-		var headerY = 36 + graphHeight;
+		var memoryY = 32 + graphHeight;
+		var countY = memoryY + 20;
+		var headerY = countY + 16;
 		var rowY = headerY + 16;
 		var rows = Math.Max(1, (height - 24 - rowY) / 16);
 		lastPage = count == 0 ? 0 : (count - 1) / rows;
@@ -38,27 +40,39 @@ internal sealed class TaskManagerApp
 		var mid = width / 2;
 		Draw(surface, glyphs, 8, 8, "CPU " + (metrics.CpuAvailable ? metrics.CpuPercent + "%" : "--"), 0xFFFFFFFF);
 		var ram = metrics.MemoryAvailable ? metrics.MemoryPercent + "%" : "--";
-		if (metrics.MemoryAvailable && width >= 440)
-			ram += " " + ((ulong)metrics.UsedPages * Page.Size / (1024 * 1024)) + "/" + ((ulong)metrics.TotalPages * Page.Size / (1024 * 1024)) + " MiB";
 		Draw(surface, glyphs, mid + 4, 8, "RAM alloc " + ram, 0xFFFFFFFF);
+		var memory = metrics.MemoryAvailable
+			? ((ulong)metrics.UsedPages * Page.Size / (1024 * 1024)) + "/" + ((ulong)metrics.TotalPages * Page.Size / (1024 * 1024)) + " MiB used/total"
+			: "Memory unavailable";
+		Draw(surface, glyphs, mid + 4, memoryY, memory, 0xFFFFFFFF);
 		Graph(surface, 8, 28, Math.Max(0, mid - 12), graphHeight, metrics.CpuHistory, metrics.HistoryCount, 0xFF55DDAA);
 		Graph(surface, mid + 4, 28, Math.Max(0, width - mid - 12), graphHeight, metrics.MemoryHistory, metrics.HistoryCount, 0xFF55AAFF);
-		Draw(surface, glyphs, 8, headerY, "Threads " + count + "  Slot ID CPU State Ticks", 0xFF80C8FF);
+		Draw(surface, glyphs, 8, countY, "Active threads: " + count, 0xFF80C8FF);
+		DrawThreadRow(surface, glyphs, headerY, "Slot", "Thread ID", "Core", "State", "Ticks", 0xFF80C8FF);
 		var start = page * rows;
 		var end = Math.Min(count, start + rows);
 		for (var index = start; index < end; index++)
 		{
 			var thread = threads[index];
 			var cpu = thread.ProcessorIndex < 0 ? "-" : thread.ProcessorIndex.ToString();
-			Draw(surface, glyphs, 8, rowY + (index - start) * 16,
-				thread.Index + "  " + thread.ID + "  " + cpu + "  " + StatusName(thread.Status) + "  " + thread.Ticks,
-				0xFFFFFFFF);
+			DrawThreadRow(surface, glyphs, rowY + (index - start) * 16,
+				thread.Index.ToString(), thread.ID.ToString(), cpu, StatusName(thread.Status), thread.Ticks.ToString(), 0xFFFFFFFF);
 		}
 		var footer = Math.Max(0, height - 20);
 		surface.Fill(0, footer, width, 20, 0xFF26394D);
 		Draw(surface, glyphs, 8, footer + 2, "< Prev", page > 0 ? 0xFFFFFFFF : 0xFF8290A0);
 		Draw(surface, glyphs, Math.Max(72, width / 2 - 32), footer + 2, (page + 1) + "/" + (lastPage + 1), 0xFFFFFFFF);
 		Draw(surface, glyphs, Math.Max(0, width - 56), footer + 2, "Next >", page < lastPage ? 0xFFFFFFFF : 0xFF8290A0);
+	}
+
+	private static void DrawThreadRow(Surface surface, GlyphCache glyphs, int y,
+		string slot, string id, string core, string state, string ticks, uint color)
+	{
+		Draw(surface, glyphs, 8, y, slot, color);
+		Draw(surface, glyphs, 64, y, id, color);
+		Draw(surface, glyphs, 152, y, core, color);
+		Draw(surface, glyphs, 200, y, state, color);
+		Draw(surface, glyphs, 296, y, ticks, color);
 	}
 
 	private void SampleIfDue()

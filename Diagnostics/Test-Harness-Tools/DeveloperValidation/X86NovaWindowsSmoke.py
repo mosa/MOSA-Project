@@ -189,9 +189,17 @@ with tempfile.TemporaryDirectory(prefix="mosa-nova-windows-") as temporary:
                         request({"execute": "send-key", "arguments": {"keys": [{"type": "qcode", "data": key}]}})
                         time.sleep(0.15)
                     deadline = time.monotonic() + 180
+                    saw_running = False
                     while True:
+                        image = capture()
+                        if any(has_text(image, "0123456789 native benchmark line", 20, 44 + row * 16) for row in range(23)):
+                            raise RuntimeError("Synthetic benchmark text was displayed")
+                        saw_running |= any(has_text(image, "Running terminal benchmark; please wait...", 20, 44 + row * 16)
+                                           for row in range(23))
                         output = serial.read_bytes()
                         if b"Nova Windows benchmark scrolls=100 " in output and b"\n" in output.split(b"Nova Windows benchmark scrolls=100 ", 1)[1]:
+                            if not saw_running:
+                                raise RuntimeError("Benchmark running message was not displayed")
                             break
                         if b"##KILL##" in output or b"*** HAL Abort ***" in output or process.poll() is not None:
                             raise RuntimeError("Nova benchmark failed: " + output.decode(errors="replace"))
@@ -215,13 +223,16 @@ with tempfile.TemporaryDirectory(prefix="mosa-nova-windows-") as temporary:
                     if frequency is None or scroll is None or int(scroll.group(6)) != 1:
                         raise RuntimeError("The native scrolling comparison failed")
                     expected = ["Terminal benchmark results", f"Time in counter ticks ({int(frequency.group(1))} ticks/sec).",
-                                "Lines: write / draw / display ticks", *terminal_lines,
-                                "100 scrolls: incremental / full redraw",
+                                "Text processing benchmark", "Lines: write / draw / display ticks", *terminal_lines,
+                                "Scrolling benchmark (100 scrolls)", "Incremental / full redraw ticks:",
                                 f"{int(scroll.group(1))} / {int(scroll.group(2))} ticks", "Scroll image comparison: PASS"]
                     deadline = time.monotonic() + 10
                     while True:
                         image = capture()
-                        if all(has_text(image, line, 20, 44 + row * 16) for row, line in enumerate(expected)):
+                        if any(all(has_text(image, line, 20, 44 + (start + row) * 16) for row, line in enumerate(expected))
+                               for start in range(24 - len(expected) + 1)):
+                            if not any(has_text(image, "> bench", 20, 44 + row * 16) for row in range(23)):
+                                raise RuntimeError("Benchmark cleared previous terminal output")
                             break
                         if time.monotonic() >= deadline:
                             raise RuntimeError("Benchmark results did not match serial measurements in the terminal")
@@ -342,6 +353,16 @@ with tempfile.TemporaryDirectory(prefix="mosa-nova-windows-") as temporary:
                     if time.monotonic() >= deadline:
                         raise RuntimeError("About window did not open")
                     time.sleep(0.2)
+                move(295, -211)
+                button(True)
+                move(0, 48)
+                button(False)
+                if pixel(capture(), 65, 190) != bytes((24, 40, 60)):
+                    raise RuntimeError("About window did not grow")
+                button(True)
+                move(0, -48)
+                button(False)
+                move(-295, 211)
                 move(286, -284)
                 click()
                 deadline = time.monotonic() + 10
@@ -403,6 +424,16 @@ with tempfile.TemporaryDirectory(prefix="mosa-nova-windows-") as temporary:
                                          ("showthreads", "Active threads:"), ("showcpu", "CPUs:")):
                     check_report(command, heading, 36, 56)
                 time.sleep(1)
+                move(607, 63)
+                button(True)
+                move(-80, -48)
+                button(False)
+                if pixel(capture(), 600, 400) == bytes((16, 24, 32)):
+                    raise RuntimeError("Additional terminal did not shrink")
+                button(True)
+                move(80, 48)
+                button(False)
+                move(-607, -63)
                 first_terminal = capture()
                 if pixel(first_terminal, 158, 470) != bytes((48, 82, 138)):
                     raise RuntimeError("First additional terminal did not open and focus")
@@ -476,13 +507,31 @@ with tempfile.TemporaryDirectory(prefix="mosa-nova-windows-") as temporary:
                 time.sleep(3)
                 tasks = capture()
                 if not (has_text(tasks, "CPU", 56, 82) and has_text(tasks, "RAM", 332, 82)
-                        and has_text(tasks, "Threads", 56, 158)):
+                        and has_text(tasks, "Active threads:", 56, 174)
+                        and has_text(tasks, "Slot", 56, 190)
+                        and has_text(tasks, "Thread ID", 112, 190)
+                        and has_text(tasks, "Core", 200, 190)
+                        and has_text(tasks, "State", 248, 190)
+                        and has_text(tasks, "Ticks", 344, 190)
+                        and any(has_text(tasks, "MiB used/total", 332 + column * 8, 154) for column in range(14))):
                     raise RuntimeError("Missing Task Manager measurements or thread list: " + serial.read_text(errors="replace")[-800:])
                 if has_text(tasks, "CPU --", 56, 82) or has_text(tasks, "RAM --", 332, 82):
                     raise RuntimeError("Task Manager did not sample CPU and memory")
                 for color in (bytes((85, 221, 170)), bytes((85, 170, 255))):
                     if not any(color in tasks[y * 1920:(y + 1) * 1920] for y in range(102, 150)):
                         raise RuntimeError("Missing utilization history: " + repr(color))
+                move(72, -64)
+                button(True)
+                move(-80, -48)
+                button(False)
+                if pixel(capture(), 580, 380) == bytes((16, 24, 32)):
+                    raise RuntimeError("Task Manager did not shrink")
+                button(True)
+                move(80, 48)
+                button(False)
+                if not has_text(capture(), "Thread ID", 112, 190):
+                    raise RuntimeError("Task Manager did not redraw aligned columns after resize")
+                move(-72, 64)
                 move(48, -409)
                 click()
                 if has_text(capture(), "CPU", 56, 82):
@@ -513,6 +562,17 @@ with tempfile.TemporaryDirectory(prefix="mosa-nova-windows-") as temporary:
                 click()
                 if not has_text(capture(), "Up", 84, 106, bytes((48, 72, 96))):
                     raise RuntimeError("Explorer shortcut did not reopen the closed app")
+                move(28, -38)
+                button(True)
+                move(-80, -48)
+                button(False)
+                if pixel(capture(), 610, 410) == bytes((16, 32, 48)):
+                    raise RuntimeError("File Explorer did not shrink")
+                button(True)
+                move(80, 48)
+                button(False)
+                if not has_text(capture(), "Up", 84, 106, bytes((48, 72, 96))):
+                    raise RuntimeError("File Explorer lost its state during resize")
                 output = serial.read_bytes()
                 if b"##KILL##" in output or b"*** HAL Abort ***" in output or process.poll() is not None:
                     raise RuntimeError("Nova failed during desktop interaction: " + output.decode(errors="replace"))
