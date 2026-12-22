@@ -1,0 +1,224 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="./">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Experimental IPv4 networking &mdash; MOSA Project  documentation</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="_static/graphviz.css?v=4ae1632d" />
+      <link rel="stylesheet" type="text/css" href="_static/css/sphinx_prompt_css.css?v=b8d0e3b8" />
+
+  
+      <script src="_static/jquery.js?v=5d32c60e"></script>
+      <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Compiler design" href="compiler-design.html" />
+    <link rel="prev" title="BareMetal memory and paging" href="baremetal-memory-map.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="index.html" class="icon icon-home">
+            MOSA Project
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Introduction</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="introduction.html">Introduction</a></li>
+<li class="toctree-l1"><a class="reference internal" href="faq.html">Frequently Asked Questions (FAQs)</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="getting-started.html">Getting started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="usb-flash-drive-installation.html">Installing onto a USB flash drive</a></li>
+<li class="toctree-l1"><a class="reference internal" href="demos.html">Demos</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="tool-compiler.html">Compiler</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tool-launcher.html">Launcher</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tool-launcher-console.html">Console launcher</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tool-explorer.html">Explorer</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tool-debugger.html">Debugger</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Utilities</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="unit-tests.html">Unit tests</a></li>
+<li class="toctree-l1"><a class="reference internal" href="baremetal-benchmarks.html">Bare-metal compiler benchmarks</a></li>
+<li class="toctree-l1"><a class="reference internal" href="create-core-library.html">Create core library</a></li>
+<li class="toctree-l1"><a class="reference internal" href="source-code-generator.html">Source code generator</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Settings</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="optimization-options.html">Optimization options</a></li>
+<li class="toctree-l1"><a class="reference internal" href="settings-options.html">Settings options</a></li>
+<li class="toctree-l1"><a class="reference internal" href="command-line-arguments.html">Command Line Arguments</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Internals</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="project-structure.html">Project structure</a></li>
+<li class="toctree-l1"><a class="reference internal" href="a-dive-into-baremetal.html">A dive into the BareMetal kernel</a></li>
+<li class="toctree-l1"><a class="reference internal" href="baremetal-memory-map.html">BareMetal memory and paging</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Experimental IPv4 networking</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#qemu-diagnostic">QEMU diagnostic</a></li>
+</ul>
+</li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Compiler</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="compiler-design.html">Compiler design</a></li>
+<li class="toctree-l1"><a class="reference internal" href="compiler-optimizations.html">Compiler optimizations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="compiler-transformations.html">Compiler transformations</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Runtime</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="runtime-tables.html">MOSA runtime tables</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Development</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="development.html">Development</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Contribute</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="get-involved.html">Get involved</a></li>
+<li class="toctree-l1"><a class="reference internal" href="authors.html">Authors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="license.html">License</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">MOSA Project</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Experimental IPv4 networking</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="_sources/network.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="experimental-ipv4-networking">
+<h1>Experimental IPv4 networking<a class="headerlink" href="#experimental-ipv4-networking" title="Link to this heading"></a></h1>
+<p><code class="docutils literal notranslate"><span class="pre">Mosa.Network</span></code> contains an experimental, single-owner Ethernet, ARP, IPv4,
+ICMP echo, UDP, DHCPv4 and DNS A-query core. It does not implement TCP or IPv6.
+The separate <code class="docutils literal notranslate"><span class="pre">Mosa.Network.API</span></code> project supplies an opaque address type and
+configuration snapshots. Neither project yet provides a production networking
+service or public blocking socket API: callers must serialize all access, drive
+receive polling and timers, and manage configuration. DHCP is not started
+automatically during an ordinary Nova boot; static boot settings are currently
+used only by the opt-in diagnostic below.</p>
+<p>The default stack allocates 32 packet buffers of 2048 bytes each, with 64 bytes
+of initial headroom. The pool exposes capacity, free, in-use, high-water and
+exhaustion counts. Sixteen UDP binding slots are preallocated, each supporting
+up to sixteen queued datagrams; bind and unbind do not allocate, and stale
+binding handles are rejected. The network core exposes layer packet and byte
+counters and separate malformed, checksum, fragment, expired, no-route,
+pool-exhaustion, pending, UDP-queue and device-transmit drop counters. Sent
+counters represent device-accepted transmissions, not queued packets; IP and
+higher-layer byte counts exclude Ethernet padding.</p>
+<p>The stack expects a monotonic millisecond clock from its owner. <code class="docutils literal notranslate"><span class="pre">Tick</span></code> must be
+called even when no frames arrive. DHCP and DNS replies are dispatched during
+<code class="docutils literal notranslate"><span class="pre">Poll</span></code>, and their deadlines use the stack’s fixed-capacity timer list; timer
+capacity exhaustion is reported explicitly by the clients. A future scheduled
+service needs a reusable allocation-free timed wait that can be signaled from an
+interrupt or another CPU without lost wakeups, as well as a bounded command
+queue for application threads. Protocol
+state must remain owned by the stack thread.</p>
+<section id="qemu-diagnostic">
+<h2>QEMU diagnostic<a class="headerlink" href="#qemu-diagnostic" title="Link to this heading"></a></h2>
+<p>Nova’s <code class="docutils literal notranslate"><span class="pre">network-probe=1</span></code> boot option is an opt-in diagnostic, not the normal
+network service. It obtains a DHCP lease, pings the gateway, resolves
+<code class="docutils literal notranslate"><span class="pre">example.com</span></code>, and sends echo datagrams, including an eight-packet burst, to
+gateway port 23001. A UDP echo server must be listening on that port on the
+host. Output is written to the serial debug log. With QEMU user networking,
+host-to-guest ICMP echo is not available; a TAP configuration is needed to test
+inbound ping from the host.</p>
+<p>Build the Nova x86 image with <code class="docutils literal notranslate"><span class="pre">-bootoptions</span> <span class="pre">serialdebug,network-probe=1</span></code>, then
+run the reproducible diagnostic with Python, QEMU, and the raw image:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">python</span> <span class="n">Diagnostics</span>\<span class="n">Test</span><span class="o">-</span><span class="n">Harness</span><span class="o">-</span><span class="n">Tools</span>\<span class="n">DeveloperValidation</span>\<span class="n">X86NovaNetworkSmoke</span><span class="o">.</span><span class="n">py</span> <span class="n">QEMU</span> <span class="n">IMAGE</span> <span class="n">both</span>
+</pre></div>
+</div>
+<p>The harness starts the host echo server, checks all probe results, and tests
+both e1000 and modern VirtIO-Net. Use <code class="docutils literal notranslate"><span class="pre">e1000</span></code> or <code class="docutils literal notranslate"><span class="pre">virtio</span></code> instead of
+<code class="docutils literal notranslate"><span class="pre">both</span></code> to test one adapter. It requires host UDP port 23001 and working DNS.</p>
+<p>For static-only diagnostic configuration, add the following comma-separated
+boot settings to the image and pass <code class="docutils literal notranslate"><span class="pre">--static</span></code> to the harness:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">network</span><span class="o">-</span><span class="n">dhcp</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span><span class="n">network</span><span class="o">-</span><span class="n">ip</span><span class="o">=</span><span class="mf">10.0.2.15</span><span class="p">,</span><span class="n">network</span><span class="o">-</span><span class="n">mask</span><span class="o">=</span><span class="mf">255.255.255.0</span><span class="p">,</span><span class="n">network</span><span class="o">-</span><span class="n">gateway</span><span class="o">=</span><span class="mf">10.0.2.2</span><span class="p">,</span><span class="n">network</span><span class="o">-</span><span class="n">dns</span><span class="o">=</span><span class="mf">10.0.2.3</span>
+</pre></div>
+</div>
+<p>With <code class="docutils literal notranslate"><span class="pre">network-dhcp=1</span></code> or no <code class="docutils literal notranslate"><span class="pre">network-dhcp</span></code> setting, the same address options
+provide fallback if DHCP acquisition fails. The IP and mask are required when
+any static setting is present; gateway and DNS may be omitted, though this
+particular diagnostic needs both. Invalid settings are reported on the serial
+log. These settings are not yet wired to ordinary Nova startup.</p>
+<p>The launcher uses QEMU’s modern-only VirtIO PCI device for <code class="docutils literal notranslate"><span class="pre">virtio-net</span></code>;
+legacy/transitional VirtIO-Net is not supported by this driver.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="baremetal-memory-map.html" class="btn btn-neutral float-left" title="BareMetal memory and paging" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="compiler-design.html" class="btn btn-neutral float-right" title="Compiler design" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2008-2026, Mosa Project &amp; contributors.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>
