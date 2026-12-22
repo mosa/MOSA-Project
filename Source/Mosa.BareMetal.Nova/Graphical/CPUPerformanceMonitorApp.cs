@@ -11,7 +11,7 @@ internal sealed class CPUPerformanceMonitorApp
 {
 	private const uint Background = 0xFF1B1B1B;
 	private const uint Grid = 0xFF343434;
-	private const uint Fill = 0x60105060;
+	private const uint AreaColor = 0xFF152F34;
 	private const uint Trace = 0xFF16B9E6;
 	private readonly TaskManagerMetrics metrics;
 
@@ -37,7 +37,7 @@ internal sealed class CPUPerformanceMonitorApp
 		var graphHeight = graphBottom - graphY;
 		Draw(surface, glyphs, graphX, 28, "% Utilization", 0xFFE0E0E0);
 		Draw(surface, glyphs, Math.Max(graphX, width - 44), 28, "100%", 0xFFE0E0E0);
-		Graph(surface, graphX, graphY, graphWidth, graphHeight, metrics.CpuHistory, metrics.HistoryCount);
+		Graph(surface, graphX, graphY, graphWidth, graphHeight, metrics.CpuHistory, metrics.HistoryCount, metrics.SampleCount);
 
 		var detailsY = graphBottom + 3;
 		Draw(surface, glyphs, graphX, detailsY, "60 seconds", 0xFFE0E0E0);
@@ -49,7 +49,7 @@ internal sealed class CPUPerformanceMonitorApp
 		Draw(surface, glyphs, width / 2, infoY + 16, Scheduler.ProcessorSlotCount.ToString(), 0xFFFFFFFF);
 	}
 
-	internal static void Graph(Surface surface, int x, int y, int width, int height, int[] history, int count)
+	internal static void Graph(Surface surface, int x, int y, int width, int height, int[] history, int count, uint sampleCount = 0)
 	{
 		surface.Fill(x, y, width, height, Background);
 		if (width <= 0 || height <= 0)
@@ -75,16 +75,20 @@ internal sealed class CPUPerformanceMonitorApp
 			hasPrevious = true;
 		}
 
-		for (var division = 0; division <= 4; division++)
+		for (var division = 0; division <= 10; division++)
 		{
-			var gridY = y + division * (height - 1) / 4;
+			var gridY = y + division * (height - 1) / 10;
 			DrawLine(surface, x, gridY, x + width - 1, gridY, Grid);
 		}
-		for (var division = 0; division <= 6; division++)
+		const int gridSamples = 4;
+		var phase = (gridSamples - (int)(sampleCount % gridSamples)) % gridSamples;
+		for (var sample = phase; sample < TaskManagerMetrics.Capacity; sample += gridSamples)
 		{
-			var gridX = x + division * (width - 1) / 6;
+			var gridX = x + sample * (width - 1) / (TaskManagerMetrics.Capacity - 1);
 			DrawLine(surface, gridX, y, gridX, y + height - 1, Grid);
 		}
+		DrawLine(surface, x, y, x, y + height - 1, Grid);
+		DrawLine(surface, x + width - 1, y, x + width - 1, y + height - 1, Grid);
 
 		previousX = 0;
 		previousY = 0;
@@ -117,7 +121,7 @@ internal sealed class CPUPerformanceMonitorApp
 		{
 			var y = x0 == x1 ? Math.Min(y0, y1) : y0 + (y1 - y0) * (x - x0) / (x1 - x0);
 			var top = Math.Min(bottom, y);
-			surface.BlendFill(x, top, 1, bottom - top + 1, Fill);
+			surface.Fill(x, top, 1, bottom - top + 1, AreaColor);
 		}
 	}
 

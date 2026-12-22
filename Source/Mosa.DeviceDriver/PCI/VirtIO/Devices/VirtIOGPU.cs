@@ -14,10 +14,6 @@ namespace Mosa.DeviceDriver.PCI.VirtIO.Devices;
 /// </summary>
 public class VirtIOGPU : BaseDeviceDriver, IGraphicsDevice, IResizableGraphicsDevice
 {
-	private const uint ResizeMaxWidth = 1920;
-	private const uint ResizeMaxHeight = 1080;
-	private const uint ResizeCapacity = ResizeMaxWidth * ResizeMaxHeight * 4;
-
 	private static class Features
 	{
 		public const uint InOrder = 1u << (VirtIOFeatures.InOrder & 31);
@@ -66,6 +62,9 @@ public class VirtIOGPU : BaseDeviceDriver, IGraphicsDevice, IResizableGraphicsDe
 	private Pointer frameBufferMemory;
 	private uint frameBufferCapacity;
 	private uint resourceId;
+	private uint rejectedWidth;
+	private uint rejectedHeight;
+	private bool hasRejectedSize;
 
 	public FrameBuffer32 FrameBuffer { get; private set; }
 
@@ -113,7 +112,7 @@ public class VirtIOGPU : BaseDeviceDriver, IGraphicsDevice, IResizableGraphicsDe
 		if (frameBufferSize > frameBufferCapacity)
 		{
 			// DMA memory cannot currently be freed. Reserve the bounded resize capacity once.
-			var capacity = FrameBuffer == null ? frameBufferSize : Math.Max(frameBufferSize, ResizeCapacity);
+			var capacity = FrameBuffer == null ? frameBufferSize : Math.Max(frameBufferSize, VirtIOGPUResizeLimits.Capacity);
 			var memory = HAL.AllocateDmaMemory(capacity, 4096).Address;
 			frameBufferMemory = memory;
 			frameBufferCapacity = capacity;
@@ -165,8 +164,19 @@ public class VirtIOGPU : BaseDeviceDriver, IGraphicsDevice, IResizableGraphicsDe
 		var width = virtIODevice.ReadResponse32(32);
 		var height = virtIODevice.ReadResponse32(36);
 		var enabled = virtIODevice.ReadResponse32(40);
-		if (enabled == 0 || width < 320 || height < 240 || width > ResizeMaxWidth || height > ResizeMaxHeight
-			|| (FrameBuffer != null && width == FrameBuffer.Width && height == FrameBuffer.Height))
+		if (enabled == 0)
+			return false;
+		if (!VirtIOGPUResizeLimits.Supports(width, height))
+		{
+			if (!hasRejectedSize || width != rejectedWidth || height != rejectedHeight)
+				HAL.DebugWriteLine("VirtIO GPU: unsupported display size " + width + "x" + height);
+			rejectedWidth = width;
+			rejectedHeight = height;
+			hasRejectedSize = true;
+			return false;
+		}
+		hasRejectedSize = false;
+		if (FrameBuffer != null && width == FrameBuffer.Width && height == FrameBuffer.Height)
 			return false;
 
 		SetMode(width, height);

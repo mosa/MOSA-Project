@@ -191,6 +191,7 @@ internal sealed class TaskManagerMetrics
 	internal readonly int[] CpuHistory = new int[Capacity];
 	internal readonly int[] MemoryHistory = new int[Capacity];
 	internal int HistoryCount { get; private set; }
+	internal uint SampleCount { get; private set; }
 	internal int CpuPercent { get; private set; }
 	internal int MemoryPercent { get; private set; }
 	internal bool CpuAvailable { get; private set; }
@@ -252,5 +253,6 @@ internal sealed class TaskManagerMetrics
 			HistoryCount++;
 		CpuHistory[HistoryCount - 1] = CpuAvailable ? CpuPercent : -1;
 		MemoryHistory[HistoryCount - 1] = MemoryAvailable ? MemoryPercent : -1;
+		SampleCount = unchecked(SampleCount + 1);
 	}
 }
