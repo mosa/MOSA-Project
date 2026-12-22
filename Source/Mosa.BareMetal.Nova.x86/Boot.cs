@@ -11,12 +11,14 @@ public static class Boot
 		Debug.WriteLine("Boot::Main()");
 		Debug.WriteLine("MOSA x86 Kernel");
 
-		if (BootOptions.IsValue("novaui", "windows"))
+		var windows = BootOptions.IsValue("novaui", "windows");
+		if (windows || BootOptions.IsValue("network-probe", "1"))
 		{
-			Program.ShowDesktopStartup();
-			Scheduler.CreateThread(Program.EntryPoint, "Nova Desktop");
+			if (windows)
+				Program.ShowDesktopStartup();
+			Scheduler.CreateThread(Program.EntryPoint, windows ? "Nova Desktop" : "Nova Startup");
 			Scheduler.Start();
-			Debug.WriteLine("Nova Windows scheduler stopped unexpectedly.");
+			Debug.WriteLine("Nova scheduler stopped unexpectedly.");
 			Debug.Fatal();
 			return;
 		}
