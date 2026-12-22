@@ -27,7 +27,13 @@ banding.  Horizontal fills cache column samples, including the four repeating
 ordered-dither rows, to avoid resampling every screen pixel.
 ``RadialGradient`` uses the same stops for ellipses.  ``Canvas``
 can also fill paths with linear or radial gradients in surface coordinates;
-linear path fills support the same optional ordered dithering.  An
+linear path fills support the same optional ordered dithering.  Raster bands
+end at the next edge endpoint or intersection.  Intersection checks pair only
+edges active at the band start: no other edge can intersect before that next
+endpoint.  This avoids a full path-edge pair scan for every band of the 28
+wallpaper glow layers, while preserving fixed-point coverage, fill rules and
+dithering.  The active-edge index buffer is owned by each canvas and reused
+without per-fill allocation, including disjoint parallel wallpaper bands.  An
 opt-in adaptive cubic path operation accepts a tolerance in path units; callers
 must account for subsequent canvas scaling.  ``Blur.Box`` performs a separable,
 bounded box blur on a caller-selected in-bounds region; repeated passes
@@ -148,3 +154,25 @@ Or append a width and height to render a single size.  Compare the results
 against the Nova reference before treating the procedural image as a visual
 replacement.  High-resolution performance and native display integration
 still require validation on the target hardware.
+
+Wallpaper regression validation
+------------------------------
+
+Run the linked-source host wallpaper, coverage and gradient tests with::
+
+   dotnet test Source/Mosa.Kernel.BareMetal.xUnit --filter "FullyQualifiedName~WindowsWallpaperTests|FullyQualifiedName~WindowsCanvasTests|FullyQualifiedName~WindowsLinearGradientTests"
+
+The desktop regression checks the unchanged 640-by-480 native sample
+(``4281087389`` at ``(320, 365)``), opacity and every visible pixel against a
+parallel render with padded stride.  Coverage golden tests include fractional
+self-intersections with inactive contours and both fill rules.
+
+Host timings do not replace native execution.  From the repository root,
+validate the original x86 unoptimized desktop test using the existing CLI::
+
+   dotnet build Source/Mosa.Utility.UnitTests/Mosa.Utility.UnitTests.csproj
+   dotnet build Source/Mosa.UnitTests.BareMetal.x86/Mosa.UnitTests.BareMetal.x86.csproj
+   dotnet bin/Mosa.Utility.UnitTests.dll -filter WindowsWallpaperTests.RenderDesktopSize -o0 -check
+
+Keep the native watchdog, test inputs and expected pixel unchanged.  A timeout
+must be fixed in rendering, not hidden by extending the runner timeout.

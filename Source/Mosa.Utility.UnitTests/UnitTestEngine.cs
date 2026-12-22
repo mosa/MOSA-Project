@@ -912,9 +912,16 @@ public class UnitTestEngine : IDisposable
 			if (MosaSettings.UnitTestFailFast && Errors != 0)
 				return;
 
+			if (!Active.TryGetValue(id, out var unittest))
+			{
+				OutputStatus($"ERROR: Unexpected unit test response ID {id} (0x{id:X8}); restarting the connection. {DebugServerEngine.ReceiveDiagnostics}");
+				DebugServerEngine.Disconnect();
+				Monitor.PulseAll(Queue);
+				return;
+			}
+
 			WatchDog.Restart();
 
-			var unittest = Active[id];
 			unittest.SerializedResult = data;
 
 			Active.Remove(id);

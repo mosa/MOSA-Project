@@ -49,6 +49,7 @@ public sealed class Canvas
 	private readonly State[] states;
 	private readonly int[] coverage;
 	private readonly Crossing[] crossings;
+	private readonly int[] activeEdges;
 	private int stateIndex;
 	private Edge[] edges;
 	private int edgeCount;
@@ -77,6 +78,7 @@ public sealed class Canvas
 		states = new State[stateCapacity];
 		coverage = new int[surface.Width];
 		crossings = new Crossing[pathCapacity];
+		activeEdges = new int[pathCapacity];
 		edges = new Edge[pathCapacity];
 		states[0] = new State
 		{
@@ -329,16 +331,20 @@ public sealed class Canvas
 	private int FindNextBandEnd(int start, int rowEnd)
 	{
 		var next = rowEnd;
+		var activeCount = 0;
 		for (var i = 0; i < edgeCount; i++)
 		{
 			var edge = edges[i];
 			if (edge.MinY > start && edge.MinY < next) next = edge.MinY;
 			if (edge.MaxY > start && edge.MaxY < next) next = edge.MaxY;
+			if (edge.MinY <= start && edge.MaxY > start)
+				activeEdges[activeCount++] = i;
 		}
-		for (var i = 0; i < edgeCount; i++)
-			for (var j = i + 1; j < edgeCount; j++)
+		// No edge starts or ends inside this band, so only active edges can intersect.
+		for (var i = 0; i < activeCount; i++)
+			for (var j = i + 1; j < activeCount; j++)
 			{
-				var crossingY = FindEdgeIntersectionY(edges[i], edges[j], start, next);
+				var crossingY = FindEdgeIntersectionY(edges[activeEdges[i]], edges[activeEdges[j]], start, next);
 				if (crossingY > start && crossingY < next)
 					next = crossingY;
 			}

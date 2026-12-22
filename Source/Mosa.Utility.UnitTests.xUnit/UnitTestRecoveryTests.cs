@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using Mosa.Utility.Configuration;
 using Mosa.Utility.UnitTests;
+using Mosa.Utility.UnitTests.DebugEngine;
 using Xunit;
 
 namespace Mosa.Utility.UnitTests.xUnit;
@@ -94,6 +95,79 @@ public class UnitTestRecoveryTests
 			Assert.Equal(tests, ((Queue<UnitTest>)GetField(healthy, "RetryQueue")).ToArray());
 			Assert.Equal(0, (int)GetField(state, "Errors"));
 		}
+	}
+
+	[Theory]
+	[InlineData(1244814107)]
+	[InlineData(2)]
+	public void UnexpectedResponseDisconnectsWithoutCompletingOutstandingTests(int responseId)
+	{
+		var messages = new List<string>();
+		var worker = CreateWorker(messages);
+		var transport = new DebugServerEngine();
+		using var source = new MemoryStream();
+		transport.Stream = source;
+		SetField(worker, "DebugServerEngine", transport);
+		SetField(worker, "MosaSettings", new MosaSettings());
+		var active = new UnitTest(new UnitTestInfo(), null) { UnitTestID = 1 };
+		((Dictionary<int, UnitTest>)GetField(worker, "Active")).Add(1, active);
+
+		typeof(UnitTestEngine).GetMethod("MessageCallBack", BindingFlags.Instance | BindingFlags.NonPublic)
+			.Invoke(worker, [source, responseId, 42ul]);
+
+		Assert.Null(transport.Stream);
+		Assert.Same(active, ((Dictionary<int, UnitTest>)GetField(worker, "Active"))[1]);
+		Assert.Equal(UnitTestStatus.Pending, active.Status);
+		var state = GetField(worker, "State");
+		Assert.Equal(0, (int)GetField(state, "Completed"));
+		Assert.Equal(0, (int)GetField(state, "Errors"));
+		Assert.Contains(messages, message => message.StartsWith($"ERROR: Unexpected unit test response ID {responseId} "));
+	}
+
+	[Fact]
+	public void DuplicateResponseDoesNotCountCompletedTestAgain()
+	{
+		var messages = new List<string>();
+		var worker = CreateWorker(messages);
+		var transport = new DebugServerEngine();
+		using var source = new MemoryStream();
+		transport.Stream = source;
+		SetField(worker, "DebugServerEngine", transport);
+		SetField(worker, "MosaSettings", new MosaSettings());
+		var state = GetField(worker, "State");
+		SetField(state, "Completed", 1);
+
+		typeof(UnitTestEngine).GetMethod("MessageCallBack", BindingFlags.Instance | BindingFlags.NonPublic)
+			.Invoke(worker, [source, 1, 42ul]);
+
+		Assert.Null(transport.Stream);
+		Assert.Empty((Dictionary<int, UnitTest>)GetField(worker, "Active"));
+		Assert.Equal(1, (int)GetField(state, "Completed"));
+		Assert.Equal(0, (int)GetField(state, "Errors"));
+		Assert.Contains(messages, message => message.StartsWith("ERROR: Unexpected unit test response ID 1 "));
+	}
+
+	[Fact]
+	public void ResponseFromPreviousConnectionLeavesCurrentConnectionAndTestsUntouched()
+	{
+		var messages = new List<string>();
+		var worker = CreateWorker(messages);
+		var transport = new DebugServerEngine();
+		using var source = new MemoryStream();
+		using var previousSource = new MemoryStream();
+		transport.Stream = source;
+		SetField(worker, "DebugServerEngine", transport);
+		var active = new UnitTest(new UnitTestInfo(), null) { UnitTestID = 1 };
+		((Dictionary<int, UnitTest>)GetField(worker, "Active")).Add(1, active);
+
+		typeof(UnitTestEngine).GetMethod("MessageCallBack", BindingFlags.Instance | BindingFlags.NonPublic)
+			.Invoke(worker, [previousSource, 1, 42ul]);
+
+		Assert.Same(source, transport.Stream);
+		Assert.Same(active, ((Dictionary<int, UnitTest>)GetField(worker, "Active"))[1]);
+		Assert.Equal(UnitTestStatus.Pending, active.Status);
+		Assert.Equal(0, (int)GetField(GetField(worker, "State"), "Completed"));
+		Assert.Empty(messages);
 	}
 
 	private static UnitTestEngine CreateWorker(List<string> messages)

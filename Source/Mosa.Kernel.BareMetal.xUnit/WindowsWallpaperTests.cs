@@ -268,6 +268,22 @@ public class WindowsWallpaperTests
 	}
 
 	[Fact]
+	public void BundledFontDesktopRenderPreservesNativeSampleAndParallelPixels()
+	{
+		var surface = new Surface(640, 480, 640);
+		var parallel = new Surface(640, 480, 643);
+		MosaWallpaperRenderer.Render(surface);
+		MosaWallpaperRenderer.Render(parallel, null,
+			(start, end, action) => System.Threading.Tasks.Parallel.For(start, end, action));
+		Assert.Equal(4281087389u, surface.GetPixel(320, 365));
+		Assert.True(surface.IsOpaque);
+		Assert.True(parallel.IsOpaque);
+		for (var y = 0; y < surface.Height; y++)
+			for (var x = 0; x < surface.Width; x++)
+				Assert.Equal(surface.GetPixel(x, y), parallel.GetPixel(x, y));
+	}
+
+	[Fact]
 	public void BundledFontRendererUsesOpaqueBackground()
 	{
 		var surface = new Surface(320, 240, 324);
