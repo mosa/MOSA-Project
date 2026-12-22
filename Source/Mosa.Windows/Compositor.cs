@@ -151,7 +151,7 @@ public sealed class Compositor
 			if (window.Visible && window.AcceptsInput && window.Layer != WindowLayer.Cursor && x >= window.X && y >= window.Y
 				&& (long)x < (long)window.X + window.Client.Width && (long)y < (long)window.Y + window.Client.Height)
 			{
-				if (!window.IgnoreTransparentPixels || (window.Client.GetPixel(x - window.X, y - window.Y) >> 24) != 0)
+				if (!window.IgnoreTransparentPixels || (window.Client.GetPixel(x - window.X, y - window.Y) >> 24) >= 128)
 					return window;
 			}
 		}
