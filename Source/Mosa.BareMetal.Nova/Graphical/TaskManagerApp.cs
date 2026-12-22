@@ -29,11 +29,12 @@ internal sealed class TaskManagerApp
 		SampleIfDue();
 		var count = Scheduler.CaptureActiveThreads(threads);
 		var graphHeight = height >= 220 ? 48 : 24;
-		var countY = 32 + graphHeight;
-		var memoryY = countY + 20;
-		var headerY = memoryY + 16;
+		var memoryY = 28 + graphHeight + 4;
+		var headerY = memoryY + 20;
 		var rowY = headerY + 16;
-		var rows = Math.Max(1, (height - 24 - rowY) / 16);
+		var footerY = Math.Max(0, height - 20);
+		var summaryGap = height >= 220 ? 16 : 0;
+		var rows = Math.Max(1, (footerY - rowY - 16 - summaryGap) / 16);
 		lastPage = count == 0 ? 0 : (count - 1) / rows;
 		page = Math.Min(page, lastPage);
 		surface.Fill(0, 0, width, height, 0xFF101820);
@@ -46,8 +47,7 @@ internal sealed class TaskManagerApp
 			: "Memory unavailable";
 		Graph(surface, 8, 28, Math.Max(0, mid - 12), graphHeight, metrics.CpuHistory, metrics.HistoryCount, 0xFF55DDAA);
 		Graph(surface, mid + 4, 28, Math.Max(0, width - mid - 12), graphHeight, metrics.MemoryHistory, metrics.HistoryCount, 0xFF55AAFF);
-		Draw(surface, glyphs, 8, countY, "Active threads: " + count, 0xFFFFFFFF);
-		Draw(surface, glyphs, 8, memoryY, memory, 0xFFFFFFFF);
+		Draw(surface, glyphs, mid + 4, memoryY, memory, 0xFFFFFFFF);
 		DrawThreadRow(surface, glyphs, headerY, "Slot", "Thread ID", "Core", "State", "Ticks", "Name", 0xFF80C8FF);
 		var start = page * rows;
 		var end = Math.Min(count, start + rows);
@@ -58,7 +58,9 @@ internal sealed class TaskManagerApp
 			DrawThreadRow(surface, glyphs, rowY + (index - start) * 16,
 				thread.Index.ToString(), thread.ID.ToString(), cpu, StatusName(thread.Status), thread.Ticks.ToString(), FormatThreadName(thread.Name), 0xFFFFFFFF);
 		}
-		var footer = Math.Max(0, height - 20);
+		var summaryY = rowY + (end - start) * 16 + summaryGap;
+		Draw(surface, glyphs, 8, summaryY, FormatThreadSummary(count, Scheduler.ProcessorSlotCount), 0xFFFFFFFF);
+		var footer = footerY;
 		surface.Fill(0, footer, width, 20, 0xFF26394D);
 		Draw(surface, glyphs, 8, footer + 2, "< Prev", page > 0 ? 0xFFFFFFFF : 0xFF8290A0);
 		Draw(surface, glyphs, Math.Max(72, width / 2 - 32), footer + 2, (page + 1) + "/" + (lastPage + 1), 0xFFFFFFFF);
@@ -67,14 +69,17 @@ internal sealed class TaskManagerApp
 
 	internal static string FormatThreadName(string name) => string.IsNullOrEmpty(name) ? "Unnamed" : name;
 
+	internal static string FormatThreadSummary(int threadCount, int coreCount) =>
+		"Active threads: " + threadCount + "  Total cores: " + coreCount;
+
 	internal static string FormatMemory(uint totalPages, uint usedPages, uint freePages, bool compact)
 	{
 		var total = (ulong)totalPages * Page.Size / (1024 * 1024);
 		var used = (ulong)usedPages * Page.Size / (1024 * 1024);
 		var free = (ulong)freePages * Page.Size / (1024 * 1024);
 		return compact
-			? "Total " + total + " Used " + used + " Free " + free + " MiB"
-			: "Total " + total + " MiB  Used " + used + " MiB  Free " + free + " MiB";
+			? "T: " + total + "Mb U: " + used + "Mb F: " + free + "Mb"
+			: "Total: " + total + "Mb Used: " + used + "Mb Free: " + free + "Mb";
 	}
 
 	private static void DrawThreadRow(Surface surface, GlyphCache glyphs, int y,

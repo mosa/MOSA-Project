@@ -63,4 +63,10 @@ internal static class SchedulerStatistics
 {
 	internal static bool IsIdle(Thread thread, int processorSlotCount) => thread != null &&
 		(thread.Index < processorSlotCount || Interlocked.CompareExchange(ref thread.IdleWait, 0, 0) != 0);
+
+	internal static void RecordDispatch(Thread thread, int processorSlotCount)
+	{
+		if (thread != null && !IsIdle(thread, processorSlotCount))
+			thread.Ticks++;
+	}
 }

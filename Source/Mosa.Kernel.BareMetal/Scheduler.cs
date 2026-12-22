@@ -728,7 +728,7 @@ public static class Scheduler
 
 	private static void SwitchToThread(Thread thread)
 	{
-		thread.Ticks++;
+		SchedulerStatistics.RecordDispatch(thread, processorSlotCount);
 
 		SetCurrentThread(thread);
 

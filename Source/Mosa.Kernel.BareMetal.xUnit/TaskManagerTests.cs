@@ -26,6 +26,24 @@ public class TaskManagerTests
 	}
 
 	[Fact]
+	public void IdleDispatchesDoNotIncreaseThreadTicks()
+	{
+		var schedulerIdle = new KernelThread(0);
+		var idleWait = new KernelThread(2);
+		var active = new KernelThread(3);
+		idleWait.IdleWait = 1;
+
+		SchedulerStatistics.RecordDispatch(schedulerIdle, 2);
+		SchedulerStatistics.RecordDispatch(idleWait, 2);
+		SchedulerStatistics.RecordDispatch(active, 2);
+		SchedulerStatistics.RecordDispatch(active, 2);
+
+		Assert.Equal(0u, schedulerIdle.Ticks);
+		Assert.Equal(0u, idleWait.Ticks);
+		Assert.Equal(2u, active.Ticks);
+	}
+
+	[Fact]
 	public void SnapshotsIncludeOnlyActiveSlotsAndSupportBoundedPages()
 	{
 		var threads = new[] { new KernelThread(0), new KernelThread(1), new KernelThread(2), new KernelThread(3), new KernelThread(4) };
@@ -80,8 +98,8 @@ public class TaskManagerTests
 	}
 
 	[Theory]
-	[InlineData(false, "Total 4 MiB  Used 2 MiB  Free 2 MiB")]
-	[InlineData(true, "Total 4 Used 2 Free 2 MiB")]
+	[InlineData(false, "Total: 4Mb Used: 2Mb Free: 2Mb")]
+	[InlineData(true, "T: 4Mb U: 2Mb F: 2Mb")]
 	public void MemorySummaryShowsTotalUsedAndFree(bool compact, string expected)
 	{
 		Assert.Equal(expected, TaskManagerApp.FormatMemory(1024, 512, 512, compact));
@@ -93,6 +111,12 @@ public class TaskManagerTests
 		Assert.Equal("Nova Desktop", TaskManagerApp.FormatThreadName("Nova Desktop"));
 		Assert.Equal("Unnamed", TaskManagerApp.FormatThreadName(null));
 		Assert.Equal("Unnamed", TaskManagerApp.FormatThreadName(string.Empty));
+	}
+
+	[Fact]
+	public void ThreadSummaryIncludesActiveCountAndTotalCores()
+	{
+		Assert.Equal("Active threads: 7  Total cores: 4", TaskManagerApp.FormatThreadSummary(7, 4));
 	}
 
 	[Fact]
@@ -125,7 +149,7 @@ public class TaskManagerTests
 		var app = new TaskManagerApp();
 		var surface = new Surface(288, 150, 288);
 		app.Render(surface, new GlyphCache(new SolidGlyphs()));
-		Assert.Equal(0xFFFFFFFFu, surface.GetPixel(8, 56));
+		Assert.Equal(0xFFFFFFFFu, surface.GetPixel(148, 56));
 		app.Click(287, 149);
 		app.Render(surface, new GlyphCache(new EmptyGlyphs()));
 		Assert.Equal(0xFF26394Du, surface.GetPixel(0, 149));
