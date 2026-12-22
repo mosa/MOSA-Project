@@ -36,17 +36,27 @@ public static class WindowTitleBar
 		if (title == null)
 			throw new ArgumentNullException(nameof(title));
 		var surface = window.TitleBar.Client;
-		// Colors are premultiplied for 224/255 opacity.
-		surface.Fill(0, 0, surface.Width, surface.Height, window.Client.IsFocused ? 0xE02A4879 : 0xE0313846);
+		var color = window.Client.IsFocused ? 0xE02A4879u : 0xE0313846u;
+		surface.Fill(0, 0, surface.Width, surface.Height, 0);
 		window.TitleBar.IgnoreTransparentPixels = true;
 		var radius = Math.Min(4, Math.Min(surface.Width / 2, surface.Height - 1));
-		for (var y = 0; y < radius; y++)
-			for (var x = 0; x < radius; x++)
-				if ((radius - x) * (radius - x) + (radius - y) * (radius - y) > radius * radius)
-				{
-					surface.SetPixel(x, y, 0);
-					surface.SetPixel(surface.Width - 1 - x, y, 0);
-				}
+		var path = window.TitlePath;
+		path.Clear();
+		if (radius == 0)
+			path.Rect(0, 0, surface.Width, surface.Height);
+		else
+		{
+			var k = radius * 0.55228475f;
+			path.MoveTo(0, radius);
+			path.CubicTo(0, radius - k, radius - k, 0, radius, 0);
+			path.LineTo(surface.Width - radius, 0);
+			path.CubicTo(surface.Width - radius + k, 0, surface.Width, radius - k, surface.Width, radius);
+			path.LineTo(surface.Width, surface.Height);
+			path.LineTo(0, surface.Height);
+			path.Close();
+		}
+		window.TitleCanvas.ResetDamage();
+		window.TitleCanvas.FillPath(path, new Mosa.Windows.Graphics.Paint(color));
 		var right = surface.Width;
 		DrawButton(surface, glyphs, controls, WindowControls.Close, "X", ref right);
 		DrawButton(surface, glyphs, controls, WindowControls.Maximize, "+", ref right);
@@ -60,7 +70,7 @@ public static class WindowTitleBar
 			throw new ArgumentNullException(nameof(window));
 		var surface = window.TitleBar.Client;
 		if (x < 0 || y < 0 || x >= surface.Width || y >= surface.Height
-			|| (surface.GetPixel(x, y) >> 24) == 0)
+			|| (surface.GetPixel(x, y) >> 24) < 128)
 			return WindowTitleHit.None;
 		var right = surface.Width;
 		if (HitButton(controls, WindowControls.Close, x, ref right))

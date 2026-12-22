@@ -485,7 +485,8 @@ public class WindowsCompositorTests
 		var controls = WindowControls.Minimize | WindowControls.Maximize;
 		WindowTitleBar.Draw(window, glyphs, "a very long title", controls);
 		Assert.Equal(0u, window.TitleBar.Client.GetPixel(0, 0));
-		Assert.Equal(0u, window.TitleBar.Client.GetPixel(3, 0));
+		var antialiasedCorner = window.TitleBar.Client.GetPixel(3, 0);
+		Assert.InRange(antialiasedCorner >> 24, 1u, 0xDFu);
 		Assert.Equal(0xE0313846u, window.TitleBar.Client.GetPixel(4, 0));
 		Assert.Equal(0xFFFFFFFFu, window.TitleBar.Client.GetPixel(4, 2));
 		Assert.Equal(0xE0313846u, window.TitleBar.Client.GetPixel(24, 2));
@@ -494,7 +495,7 @@ public class WindowsCompositorTests
 		WindowTitleBar.Draw(window, glyphs, "title", controls);
 		Assert.Equal(0xE02A4879u, window.TitleBar.Client.GetPixel(4, 0));
 		Assert.Equal(WindowTitleHit.None, WindowTitleBar.HitTest(window, controls, 0, 0));
-		Assert.Equal(WindowTitleHit.None, WindowTitleBar.HitTest(window, controls, 3, 0));
+		Assert.Equal(WindowTitleHit.Title, WindowTitleBar.HitTest(window, controls, 3, 0));
 		Assert.Equal(WindowTitleHit.Title, WindowTitleBar.HitTest(window, controls, 4, 0));
 		Assert.Equal(WindowTitleHit.Title, WindowTitleBar.HitTest(window, controls, 4, 2));
 		Assert.Equal(WindowTitleHit.Minimize, WindowTitleBar.HitTest(window, controls, 24, 2));
@@ -528,7 +529,22 @@ public class WindowsCompositorTests
 		var window = manager.Create("top", 0, 0, 6, 1, 3);
 		WindowTitleBar.Draw(window, new GlyphCache(new SolidGlyphs()), "", WindowControls.None);
 		Assert.Same(underneath, compositor.HitTest(0, 0));
+		Assert.NotEqual(0u, window.TitleBar.Client.GetPixel(2, 0));
 		Assert.Same(window.TitleBar, compositor.HitTest(2, 0));
+	}
+
+	[Fact]
+	public void ResizingManagedWindowRebindsTitleBarCanvas()
+	{
+		var manager = new WindowManager(new Compositor(new WideDisplay()));
+		var window = manager.Create("window", 0, 0, 6, 1, 3);
+		var glyphs = new GlyphCache(new SolidGlyphs());
+		WindowTitleBar.Draw(window, glyphs, "", WindowControls.None);
+
+		manager.Resize(window, 8, 1);
+		WindowTitleBar.Draw(window, glyphs, "", WindowControls.None);
+
+		Assert.Equal(0xE0313846u, window.TitleBar.Client.GetPixel(7, 2));
 	}
 
 	[Fact]

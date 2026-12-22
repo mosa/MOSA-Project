@@ -106,12 +106,14 @@ public sealed class WindowManager
 			throw new ArgumentOutOfRangeException();
 		var title = new Surface(width, window.TitleBar.Client.Height, width);
 		var client = new Surface(width, height, width);
+		var titleCanvas = new Mosa.Windows.Graphics.Canvas(title, 64);
 		title.Blit(window.TitleBar.Client, 0, 0, 0, 0, window.TitleBar.Client.Width, window.TitleBar.Client.Height);
 		client.Blit(window.Client.Client, 0, 0, 0, 0, window.Client.Client.Width, window.Client.Client.Height);
 		if (window.Shadow != null)
 			compositor.ResizeShadow(window.Shadow, width, (int)shadowHeight);
 		compositor.ReplaceClient(window.TitleBar, title);
 		compositor.ReplaceClient(window.Client, client);
+		window.TitleCanvas = titleCanvas;
 	}
 
 	public void SetVisible(ManagedWindow window, bool visible)

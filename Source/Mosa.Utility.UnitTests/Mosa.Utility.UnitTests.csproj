@@ -11,6 +11,7 @@
 	<ItemGroup>
 		<Compile Include="..\Mosa.UnitTests\**\*.cs" Exclude="..\Mosa.UnitTests\bin\**\*;..\Mosa.UnitTests\obj\**\*" Link="Tests\%(RecursiveDir)%(Filename)%(Extension)" />
 		<Compile Include="..\Mosa.Windows\*.cs" Link="Windows\%(Filename)%(Extension)" />
+		<Compile Include="..\Mosa.Windows\Graphics\*.cs" Link="Windows\Graphics\%(Filename)%(Extension)" />
 	</ItemGroup>
 
 	<ItemGroup>
