@@ -50,6 +50,9 @@
 		<Compile Include="..\Mosa.DeviceSystem\Keyboard\KeyType.cs" Link="Keyboard\KeyType.cs" />
 		<Compile Include="..\Mosa.DeviceDriver\ScanCodeMap\US.cs" Link="Keyboard\US.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\SchedulerDispatch.cs" Link="SchedulerDispatch.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\ParallelForWork.cs" Link="ParallelForWork.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\Korlib\EnvironmentPlug.cs" Link="EnvironmentPlug.cs" />
+		<Compile Include="..\Mosa.Runtime\Plug\PlugAttribute.cs" Link="PlugAttribute.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\Thread.cs" Link="Thread.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\ThreadSnapshot.cs" Link="ThreadSnapshot.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\ThreadRetirement.cs" Link="ThreadRetirement.cs" />

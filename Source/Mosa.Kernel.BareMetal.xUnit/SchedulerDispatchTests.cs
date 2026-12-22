@@ -25,26 +25,65 @@ namespace Mosa.Kernel.BareMetal.xUnit
 		}
 
 		[Fact]
-		public void GeneralThreadPlacementCyclesAcrossProcessorSlots()
+		public void LeastLoadedPlacementReservesLoadsAndBspLosesTies()
 		{
-			var nextProcessor = 0;
-			var processors = Enumerable.Range(0, 7)
-				.Select(_ => SchedulerDispatch.ClaimNextProcessor(ref nextProcessor, 3))
+			var runnableCounts = new int[4];
+			var processors = Enumerable.Range(0, 9)
+				.Select(_ => SchedulerDispatch.SelectLeastLoadedAndReserve(runnableCounts))
 				.ToArray();
 
-			Assert.Equal(new[] { 0, 1, 2, 0, 1, 2, 0 }, processors);
+			Assert.Equal(new[] { 1, 2, 3, 0, 1, 2, 3, 0, 1 }, processors);
+			Assert.Equal(new[] { 2, 3, 2, 2 }, runnableCounts);
 		}
 
 		[Fact]
-		public void ConcurrentGeneralThreadPlacementRemainsBalanced()
+		public void LeastLoadedPlacementChoosesLowerLoadBeforeBspTieBreak()
 		{
-			var nextProcessor = 0;
-			var processors = new int[32];
-			Parallel.For(0, processors.Length, index =>
-				processors[index] = SchedulerDispatch.ClaimNextProcessor(ref nextProcessor, 4));
+			var runnableCounts = new[] { 3, 1, 1, 2 };
 
-			for (var processor = 0; processor < 4; processor++)
-				Assert.Equal(8, processors.Count(candidate => candidate == processor));
+			Assert.Equal(1, SchedulerDispatch.SelectLeastLoadedAndReserve(runnableCounts));
+			Assert.Equal(2, SchedulerDispatch.SelectLeastLoadedAndReserve(runnableCounts));
+			Assert.Equal(1, SchedulerDispatch.SelectLeastLoadedAndReserve(runnableCounts));
+		}
+
+		[Fact]
+		public void ConcurrentLeastLoadedPlacementRemainsBalanced()
+		{
+			var runnableCounts = new int[4];
+			Parallel.For(0, 32, _ => SchedulerDispatch.SelectLeastLoadedAndReserve(runnableCounts));
+
+			Assert.Equal(new[] { 8, 8, 8, 8 }, runnableCounts);
+		}
+
+		[Fact]
+		public void RunnableCountsTrackCreationSleepWakeAndTerminationTransitions()
+		{
+			var runnableCounts = new int[2];
+			var thread = new KernelThread(2) { ProcessorIndex = 1 };
+
+			SchedulerDispatch.SetRunnableStatus(thread, runnableCounts, System.Threading.ThreadStatus.Running, true);
+			Assert.Equal(new[] { 0, 1 }, runnableCounts);
+			SchedulerDispatch.SetRunnableStatus(thread, runnableCounts, System.Threading.ThreadStatus.Running, true);
+			Assert.Equal(new[] { 0, 1 }, runnableCounts);
+
+			SchedulerDispatch.SetRunnableStatus(thread, runnableCounts, System.Threading.ThreadStatus.Sleeping, true);
+			Assert.Equal(new[] { 0, 0 }, runnableCounts);
+			SchedulerDispatch.SetRunnableStatus(thread, runnableCounts, System.Threading.ThreadStatus.Running, true);
+			Assert.Equal(new[] { 0, 1 }, runnableCounts);
+			SchedulerDispatch.SetRunnableStatus(thread, runnableCounts, System.Threading.ThreadStatus.Terminating, true);
+			SchedulerDispatch.SetRunnableStatus(thread, runnableCounts, System.Threading.ThreadStatus.Terminated, true);
+			Assert.Equal(new[] { 0, 0 }, runnableCounts);
+		}
+
+		[Fact]
+		public void IdleThreadsAreExcludedFromRunnableCounts()
+		{
+			var runnableCounts = new int[2];
+			var idleThread = new KernelThread(0) { ProcessorIndex = 0 };
+
+			SchedulerDispatch.SetRunnableStatus(idleThread, runnableCounts, System.Threading.ThreadStatus.Running, false);
+
+			Assert.Equal(new[] { 0, 0 }, runnableCounts);
 		}
 
 		[Fact]

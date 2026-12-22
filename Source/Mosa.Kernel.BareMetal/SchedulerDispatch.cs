@@ -8,15 +8,54 @@ namespace Mosa.Kernel.BareMetal;
 [NoSafePoint]
 internal static class SchedulerDispatch
 {
-	internal static int ClaimNextProcessor(ref int nextProcessorIndex, int processorCount)
+	private static int runnableCountLock;
+
+	internal static int SelectLeastLoadedAndReserve(int[] runnableCounts)
 	{
-		while (true)
+		AcquireRunnableCountLock();
+		var processor = runnableCounts.Length > 1 ? 1 : 0;
+		var leastLoaded = runnableCounts[processor];
+		for (var index = processor + 1; index < runnableCounts.Length; index++)
 		{
-			var processor = Interlocked.CompareExchange(ref nextProcessorIndex, 0, 0);
-			var nextProcessor = processor + 1 == processorCount ? 0 : processor + 1;
-			if (Interlocked.CompareExchange(ref nextProcessorIndex, nextProcessor, processor) == processor)
-				return processor;
+			if (runnableCounts[index] >= leastLoaded)
+				continue;
+			processor = index;
+			leastLoaded = runnableCounts[index];
 		}
+		if (processor != 0 && runnableCounts[0] < leastLoaded)
+		{
+			processor = 0;
+			leastLoaded = runnableCounts[0];
+		}
+		runnableCounts[processor] = leastLoaded + 1;
+		ReleaseRunnableCountLock();
+		return processor;
+	}
+
+	internal static void SetRunnableStatus(Thread thread, int[] runnableCounts, ThreadStatus status, bool isUserThread)
+	{
+		AcquireRunnableCountLock();
+		var previousStatus = thread.Status;
+		if (isUserThread && previousStatus != status)
+		{
+			if (previousStatus == ThreadStatus.Running)
+				runnableCounts[thread.ProcessorIndex]--;
+			if (status == ThreadStatus.Running)
+				runnableCounts[thread.ProcessorIndex]++;
+		}
+		thread.Status = status;
+		ReleaseRunnableCountLock();
+	}
+
+	private static void AcquireRunnableCountLock()
+	{
+		while (Interlocked.CompareExchange(ref runnableCountLock, 1, 0) != 0)
+			Platform.Interrupt.ServicePendingShootdown();
+	}
+
+	private static void ReleaseRunnableCountLock()
+	{
+		Interlocked.Exchange(ref runnableCountLock, 0);
 	}
 
 	internal static Thread Select(Thread[] threads, Thread current, int firstUserSlot, int processorIndex, Thread idle)

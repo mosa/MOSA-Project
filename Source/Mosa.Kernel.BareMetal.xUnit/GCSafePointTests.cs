@@ -92,6 +92,16 @@ namespace Mosa.Kernel.BareMetal.xUnit
 
 		[Theory]
 		[InlineData(0)]
+		[InlineData(1)]
+		[InlineData(8)]
+		public void EnvironmentProcessorCountMatchesStartedSchedulerProcessors(int slots)
+		{
+			SetUp(slots);
+			Assert.Equal(Scheduler.StartedProcessorCount, Korlib.EnvironmentPlug.GetProcessorCount());
+		}
+
+		[Theory]
+		[InlineData(0)]
 		[InlineData(2)]
 		[InlineData(8)]
 		public void RejectsUnsupportedSlotCountsBeforeChangingPollPage(int slots)

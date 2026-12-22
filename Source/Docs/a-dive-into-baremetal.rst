@@ -178,15 +178,16 @@ Current-thread and started state are processor-local. Each processor slot has a 
 allocated before scheduling begins; non-x86 platforms default to a single slot. The x86 hooks identify the BSP as
 slot zero and assign compact slots to acknowledged parked xAPIC processors. Only slot zero is exposed to the scheduler
 unless both AP startup and experimental AP scheduling are enabled. Unassigned processors do not receive a managed-entry
-address. The reported online processor count includes parked APs and is not a count of processors executing managed code.
+address. The platform online processor count includes parked APs; ``Environment.ProcessorCount`` instead reports scheduler
+slots that have started (zero before scheduler startup).
 
 Dispatch scans user slots in bounded round-robin order, falling back to the calling processor's idle thread.
-An atomic first-dispatch claim pins a thread to one processor for its lifetime. This deliberately avoids migration:
-another processor cannot resume its saved stack while the original processor is still switching away from it.
-Thread creation atomically reserves a non-idle slot, initializes the stack/context and unique ID, then atomically
-publishes runnable status. Stack sizes are expressed in bytes and rounded up to pages. Slots and stacks are not
-recycled until safe reclamation exists; exhaustion is reported as a fatal error rather than overwriting an idle thread.
-The interrupt dispatch path does not allocate or hold locks across a context switch.
+A thread is pinned to one processor for its lifetime. This deliberately avoids migration: another processor cannot
+resume its saved stack while the original processor is still switching away from it. Thread creation atomically reserves
+a non-idle slot, initializes the stack/context and unique ID, then publishes runnable status. Stack sizes are expressed
+in bytes and rounded up to pages. Legacy slots and stacks are not recycled; opt-in recyclable threads can be reclaimed
+after verified termination and release of their resources. Exhaustion is reported as a fatal error rather than overwriting
+an idle thread. The interrupt dispatch path does not allocate or hold locks across a context switch.
 
 With both experimental x86 boot options enabled, the BSP publishes AP managed-entry addresses when its scheduler starts.
 Each AP initializes its scheduler state and enters dispatch. AP idle threads poll for work via scheduler interrupts; AP
@@ -415,8 +416,14 @@ saved x86 interrupt frame. The runnable status is published only after the stack
 another processor and uses sticky processor ownership instead of work stealing or stack migration. Sleeping, terminating,
 terminated, and empty threads are skipped. A processor that has no runnable user thread returns its private idle thread.
 ``CreateThreadOnProcessor`` assigns a scheduler slot before publishing a runnable thread. The caller must ensure that the
-selected processor starts scheduling, or the thread will not run. The ordinary ``CreateThread`` leaves placement to the
-first processor to claim the thread; neither form supports migration.
+selected processor starts scheduling, or the thread will not run. Ordinary ``CreateThread`` chooses a least-loaded slot,
+with secondary slots preferred over the BSP on ties; neither form supports migration.
+
+``Scheduler.ParallelFor`` lazily creates a pinned worker per slot, including the BSP so a secondary caller can use it.
+Workers sleep via scheduler requests when idle and are reused. The caller participates; nested or concurrent calls run
+serially. An action failure stops further work assignment, waits for workers, and is rethrown on the caller. Wakeup IPIs,
+thread migration, core parking, and populated SMT or core-efficiency topology are not implemented. x86 processor entries
+reserve package, core, sibling and core-type fields as unknown; unknown topology must not imply shared physical cores.
 
 Clock interrupts save the current stack state and select the next thread. Yield and system-call entry do the same for their
 own platform interrupt. Synchronous IPC publishes a request token before enqueueing; a service must complete that token with
