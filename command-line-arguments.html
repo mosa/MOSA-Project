@@ -139,9 +139,9 @@ For example, to set the <code class="docutils literal notranslate"><span class="
 <p>Below are the command line arguments available:</p>
 <p>The compiler CLI also accepts <code class="docutils literal notranslate"><span class="pre">-compile-filter</span> <span class="pre">{value}</span></code> for a compile-only method check; see <a class="reference internal" href="unit-tests.html"><span class="doc">Unit tests</span></a>. It does not produce a linked image.</p>
 <p>For x64, emulator memory is at least 256 MiB; smaller <code class="docutils literal notranslate"><span class="pre">-memory</span></code> values are raised to that minimum. Other platforms retain their existing memory settings.</p>
-<p>The x86 BareMetal boot options <code class="docutils literal notranslate"><span class="pre">secondary-processors=1</span></code> and <code class="docutils literal notranslate"><span class="pre">experimental-secondary-scheduler=1</span></code> are separate opt-ins.
-The latter requires the former and enables incomplete experimental AP scheduling; it is not production-safe. See
-<a class="reference internal" href="a-dive-into-baremetal.html"><span class="doc">A dive into the BareMetal kernel</span></a> for prerequisites, limitations and validation.</p>
+<p>On x86 BareMetal, secondary processors are enabled by default when supported. Use
+<code class="docutils literal notranslate"><span class="pre">-bootoptions</span> <span class="pre">&quot;secondary-processors=0&quot;</span></code> to disable them. See <a class="reference internal" href="a-dive-into-baremetal.html"><span class="doc">A dive into the BareMetal kernel</span></a>
+for startup prerequisites, limitations and validation.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p><code class="docutils literal notranslate"><span class="pre">{value}</span></code> is the next argument</p>

@@ -66,7 +66,7 @@ class, which holds useful information at runtime, like if the GC is enabled for 
 
     InitialGCMemory.Initialize();
 
-Secondary-processor startup on x86 is experimental and disabled by default. Use ``secondary-processors=1`` to request it (for example, ``-bootoptions "serialdebug,secondary-processors=1"``); the earlier ``experimental-secondary-processor-start=1`` option remains supported. Startup is limited to a validated Limine-named Multiboot2 handoff with candidate ownership and mapping checks; other bootloader identities fail closed. This option starts and parks APs only. The separate ``experimental-secondary-scheduler=1`` option also requires AP startup and enables experimental scheduling when the BSP starts its scheduler. The scheduler, device coordination and multicore GC remain experimental and are not production-ready.
+Secondary-processor startup and scheduling on x86 are enabled by default. Use ``secondary-processors=0`` to disable SMP (for example, ``-bootoptions "serialdebug,secondary-processors=0"``). Startup remains limited to a validated Limine-named Multiboot2 handoff with candidate ownership and mapping checks; other bootloader identities fail closed. APs initially park and enter managed scheduling when the BSP starts its scheduler. Device coordination and multicore GC still have the limitations described below.
 
 When startup is requested, the kernel selects distinct low-memory candidates for enabled non-boot xAPIC processors, reserves them in the boot memory map, and checks their initial supervisor identity mappings. Selection stays above the bootstrap frame and both stack sentinel words placed above it by the x86 entry stub, including if they cross a page boundary. If a Multiboot ELF section tag is present, selection excludes ranges overlapping its allocated section addresses and rejects malformed section records. These addresses need not establish the loaded image's complete physical bounds, and the tag may be absent, so this is not an ownership proof. Selection may stop if there are insufficient suitable pages or boot-map entries; if the first page cannot be reserved, no candidate is retained. After page-table initialization, ordinary mapping operations reject attempts to unmap or remap a candidate or create a present alias; repeated identity mappings preserve its supervisor permissions. The gated startup path is wired to use each processor's own candidate and to stop after a failed attempt; the IPI helper checks the destination's vector and mapping. Both the startup loop and the IPI helper reject xAPIC destination ``0xFF``, which denotes a physical broadcast rather than a single processor. The reservations do not enable startup in the normal kernel.
 
@@ -518,8 +518,8 @@ Limine-owned Multiboot2 handoff. Each candidate receives a private handoff and s
 validates paging and stack bounds, installs private exception state and then acknowledges a parked state to the BSP.
 The BSP starts processors sequentially and stops after a failed acknowledgement or IPI timeout.
 
-APs remain parked after initialization unless experimental AP scheduling is separately enabled. When the BSP starts its
-scheduler, it publishes a managed-entry address to each acknowledged AP with a scheduler slot. Each AP validates its local
+APs remain parked after initialization until the BSP starts its scheduler. The BSP then publishes a managed-entry address
+to each acknowledged AP with a scheduler slot. Each AP validates its local
 APIC attachment, loads the kernel IDT and initializes the kernel scheduler's per-processor state before dispatching.
 x86 interrupt entry preserves x87, MMX, XMM and MXCSR state in a 16-byte aligned FXSAVE area below the existing general-purpose
 frame. Normal return and scheduler dispatch restore it with FXRSTOR. New threads receive an empty x87 stack, zero XMM state
@@ -542,9 +542,9 @@ The timer acknowledges its local APIC interrupt before scheduling, and wakes HLT
 timer scheduling; global clock ticks remain BSP-based. The calibration assumes a common local APIC timer rate and is not
 a heterogeneous-hardware guarantee. Timer wakeups bound idle dispatch latency; a dedicated immediate-wakeup IPI is not provided.
 
-The experimental boundary is intentionally small:
+Current limitations include:
 
-- Startup is opt-in and Limine/Multiboot2 x86-specific.
+- Startup is enabled by default but restricted to the verified Limine/Multiboot2 x86 path; ``secondary-processors=0`` disables it.
 - QEMU evidence does not establish firmware ownership or timing on arbitrary physical machines.
 - IOAPIC routing and interrupt affinity are separate work.
 - Device IRQs still follow the existing BSP/PIC-oriented path unless explicitly reworked.
