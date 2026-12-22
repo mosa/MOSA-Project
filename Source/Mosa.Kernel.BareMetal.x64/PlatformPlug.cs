@@ -10,43 +10,50 @@ namespace Mosa.Kernel.BareMetal.x64;
 
 public static class PlatformPlug
 {
-	private const uint BootReservedAddress = 0x02FF0000; // 16 pages immediately before the initial GC pool
-	private const uint BootReservedSize = 16 * 4096;
-	private const uint InitialGCMemoryPoolAddress = 0x03000000;  // @ 48MB
-	private const uint InitialGCMemoryPoolSize = 16 * 1024 * 1024;  // [Size=16MB]
-
 	public static void ForceInclude()
 	{ }
 
-	[Plug("Mosa.Kernel.BareMetal.Platform::Initialization")]
-	public static void Initialization(Pointer stackFrame)
+	[Plug("Mosa.Kernel.BareMetal.Platform::Setup")]
+	public static void Setup(Pointer stackFrame)
+	{ }
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::Initialize")]
+	public static void Initialize()
 	{
-		var rax = stackFrame.Load32(-8);
-		var rbx = stackFrame.LoadPointer(-32);
-
-		Multiboot.Setup(rbx, rax);
-
 		SSE.Setup();
 		PIC.Setup();
 		RTC.Setup();
-
-		if (BootSettings.EnableDebugOutput)
-		{
-			SerialController.Setup(SerialController.COM1);
-		}
+		SerialController.Setup(SerialController.COM1);
 	}
 
+	[Plug("Mosa.Kernel.BareMetal.Platform::ImportMemoryMap")]
+	public static void ImportMemoryMap() => LimineBoot.ImportMemoryMap();
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::StartSecondaryProcessors")]
+	public static void StartSecondaryProcessors() => LimineSecondaryProcessors.Inspect();
+
+	[NoSafePoint]
+	[Plug("Mosa.Kernel.BareMetal.Platform::IsPageFrameReleaseProtected")]
+	public static bool IsPageFrameReleaseProtected(Pointer page, uint count) =>
+		LimineBoot.IsBootloaderMemoryReleaseProtected(page, count) || LimineSecondaryProcessors.IsQuarantineRangeProtected(page.ToUInt64(), (ulong)count * Page.Size);
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::IsBootMemoryRangeAvailable")]
+	public static bool IsBootMemoryRangeAvailable(Pointer address, ulong size) => LimineBoot.IsBootMemoryRangeAvailable(address, size);
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetVirtualAddressFromPhysical")]
+	public static Pointer GetVirtualAddressFromPhysical(Pointer address) => LimineBoot.GetVirtualAddressFromPhysical(address);
+
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetBootReservedRegion")]
-	public static AddressRange GetBootReservedRegion() => new AddressRange(BootReservedAddress, BootReservedSize);
+	public static AddressRange GetBootReservedRegion() => new(LimineBoot.BootReserveAddress, 16 * 1024 * 1024);
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetInitialGCMemoryPool")]
-	public static AddressRange GetInitialGCMemoryPool() => new AddressRange(InitialGCMemoryPoolAddress, InitialGCMemoryPoolSize);
+	public static AddressRange GetInitialGCMemoryPool() => new(LimineBoot.InitialHeapAddress, 64 * 1024 * 1024);
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetPlatformArchitecture")]
 	public static PlatformArchitecture GetPlatformArchitecture() => PlatformArchitecture.X64;
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::ConsoleWrite")]
-	public static void ConsoleWrite(byte c) => VGAConsole.Write(c);
+	public static void ConsoleWrite(byte c) => LimineBoot.WriteConsole(c);
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::IsDebugOutputAvailable")]
 	public static bool IsDebugOutputAvailable() => BootSettings.EnableDebugOutput;
@@ -70,38 +77,50 @@ public static class PlatformPlug
 
 	public static class PageTablePlug
 	{
-		//[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::Setup")]
-		//public static void Setup() => x64.PageTable.Setup();
+		[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::Setup")]
+		public static void Setup() => PageTable.Setup();
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::GetPageShift")]
 		public static uint GetPageShift() => 12;
 
-		//[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::Initialize")]
-		//public static void Initialize() => x64.PageTable.Initialize();
+		[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::Initialize")]
+		public static void Initialize() => PageTable.Initialize();
 
-		//[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::Enable")]
-		//public static void Enable() => x64.PageTable.Enable();
+		[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::Enable")]
+		public static void Enable() => PageTable.Enable();
 
-		//[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::MapVirtualAddressToPhysical")]
-		//public static void MapVirtualAddressToPhysical(Pointer virtualAddress, Pointer physicalAddress, bool present = true) => x64.PageTable.MapVirtualAddressToPhysical(virtualAddress, physicalAddress, present);
+		[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::MapVirtualAddressToPhysical")]
+		public static void MapVirtualAddressToPhysical(Pointer virtualAddress, Pointer physicalAddress, bool present = true) => PageTable.MapVirtualAddressToPhysical(virtualAddress, physicalAddress, present);
 
-		//[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::GetPhysicalAddressFromVirtual")]
-		//public static Pointer GetPhysicalAddressFromVirtual(Pointer virtualAddress) => x64.PageTable.GetPhysicalAddressFromVirtual(virtualAddress);
+		[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::GetPhysicalAddressFromVirtual")]
+		public static Pointer GetPhysicalAddressFromVirtual(Pointer virtualAddress) => PageTable.GetPhysicalAddressFromVirtual(virtualAddress);
 	}
 
 	public static class InterruptPlug
 	{
-		//[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Setup")]
-		//public static void Setup() => IDT.Setup();
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Setup")]
+		public static void Setup() => IDT.Setup();
 
-		//[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::SetHandler")]
-		//public static void SetHandler(InterruptHandler handler) => IDT.SetInterruptHandler(handler);
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::SetHandler")]
+		public static void SetHandler(InterruptHandler handler) => IDT.SetInterruptHandler(handler);
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Enable")]
 		public static void Enable() => Native.Sti();
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Disable")]
 		public static void Disable() => Native.Cli();
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::SaveAndDisable")]
+		public static uint SaveAndDisable() => (uint)Native.SaveAndDisableInterrupts();
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Restore")]
+		public static void Restore(uint state)
+		{
+			if ((state & 0x200) != 0)
+				Native.Sti();
+			else
+				Native.Cli();
+		}
 	}
 
 	public static class IOPlugPlug
@@ -143,14 +162,19 @@ public static class PlatformPlug
 		//public static Pointer SetupThreadStack(Pointer stackTop, Pointer methodAddress, Pointer termAddress) => x64.Scheduler.SetupThreadStack(stackTop, methodAddress, termAddress);
 	}
 
+	[NoSafePoint]
 	public static class SerialPlug
 	{
+		[Plug("Mosa.Kernel.BareMetal.Platform+Serial::Setup")]
 		public static void Setup(int serial) => SerialController.Setup((ushort)serial);
 
+		[Plug("Mosa.Kernel.BareMetal.Platform+Serial::Write")]
 		public static void Write(int serial, byte data) => SerialController.Write((ushort)serial, data);
 
+		[Plug("Mosa.Kernel.BareMetal.Platform+Serial::Read")]
 		public static byte Read(int serial) => SerialController.Read((ushort)serial);
 
+		[Plug("Mosa.Kernel.BareMetal.Platform+Serial::IsDataReady")]
 		public static bool IsDataReady(int serial) => SerialController.IsDataReady((ushort)serial);
 	}
 }

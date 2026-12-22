@@ -20,7 +20,10 @@ public sealed class Prologue : BaseTransform
 	public override void Transform(Context context, Transform transform)
 	{
 		if (!transform.MethodCompiler.IsStackFrameRequired)
+		{
+			context.Empty();
 			return;
+		}
 
 		context.SetInstruction(X64.Push64, null, transform.StackFrame);
 		context.AppendInstruction(X64.Mov64, transform.StackFrame, transform.StackPointer);

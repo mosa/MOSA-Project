@@ -24,8 +24,11 @@ public static class InitialGCMemory
 		if (region.Size == 0 || region.Size > uint.MaxValue || startAddress > maximumAddress || region.Size > maximumAddress - startAddress)
 			Debug.Fatal();
 
-		End = new Pointer(startAddress + region.Size);
-		Available = region.Address;
+		Available = Platform.GetVirtualAddressFromPhysical(region.Address);
+		var virtualStart = Available.ToUInt64();
+		if (region.Size > maximumAddress - virtualStart)
+			Debug.Fatal();
+		End = new Pointer(virtualStart + region.Size);
 
 		BootStatus.IsGCEnabled = false;
 

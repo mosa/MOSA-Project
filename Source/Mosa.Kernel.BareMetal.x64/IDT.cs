@@ -1,0 +1,298 @@
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
+
+using System;
+using System.Runtime.CompilerServices;
+using System.Threading;
+using Mosa.Kernel.BareMetal.BootMemory;
+using Mosa.Kernel.BareMetal.Intel;
+using Mosa.Runtime;
+using Mosa.Runtime.x64;
+
+namespace Mosa.Kernel.BareMetal.x64;
+
+[Mosa.Runtime.NoSafePoint]
+public static partial class IDT
+{
+	private const uint EntryCount = 256;
+	private const uint EntrySize = 16;
+	private const uint InterruptFrameVectorOffset = 15 * 8;
+	private const uint InterruptFrameErrorOffset = InterruptFrameVectorOffset + 8;
+	private const byte UnitTestVector = 250;
+	private const byte SpuriousVector = 255;
+	private const byte InterruptGate = 0x8E;
+
+	private static Pointer IDTTable;
+	private static Pointer IDTR;
+	private static ushort CodeSelector;
+	private static InterruptHandler Interrupt;
+
+	public static void Setup()
+	{
+		Debug.WriteLine("x64.IDT:Setup()");
+
+		Interrupt = null;
+		IDTTable = BootPageAllocator.AllocatePage();
+		IDTR = BootPageAllocator.AllocatePage();
+		CodeSelector = (ushort)Native.GetCS();
+		Page.ClearPage(IDTTable);
+		Page.ClearPage(IDTR);
+
+		SetExceptionHandlers();
+		Set(32, GetAddress(new Action(IRQ32)));
+		Set(33, GetAddress(new Action(IRQ33)));
+		Set(34, GetAddress(new Action(IRQ34)));
+		Set(35, GetAddress(new Action(IRQ35)));
+		Set(36, GetAddress(new Action(IRQ36)));
+		Set(37, GetAddress(new Action(IRQ37)));
+		Set(38, GetAddress(new Action(IRQ38)));
+		Set(39, GetAddress(new Action(IRQ39)));
+		Set(40, GetAddress(new Action(IRQ40)));
+		Set(41, GetAddress(new Action(IRQ41)));
+		Set(42, GetAddress(new Action(IRQ42)));
+		Set(43, GetAddress(new Action(IRQ43)));
+		Set(44, GetAddress(new Action(IRQ44)));
+		Set(45, GetAddress(new Action(IRQ45)));
+		Set(46, GetAddress(new Action(IRQ46)));
+		Set(47, GetAddress(new Action(IRQ47)));
+		Set(48, GetAddress(new Action(IRQ48)));
+		SetExtendedHandlers();
+
+		IDTR.Store16(0, (ushort)(EntryCount * EntrySize - 1));
+		IDTR.Store64(2, IDTTable.ToUInt64());
+		Native.Lidt(IDTR.ToUInt64());
+
+		Debug.WriteLine("x64.IDT:Setup() [Exit]");
+	}
+
+	internal static bool SetupProcessor()
+	{
+		if (IDTR.IsNull || CodeSelector != (ushort)Native.GetCS())
+			return false;
+		Native.Lidt(IDTR.ToUInt64());
+		return true;
+	}
+
+	public static void SetInterruptHandler(InterruptHandler handler)
+	{
+		Interrupt = handler;
+	}
+
+	private static uint TestInterruptVector;
+	private static uint TestInterruptError;
+	private static int TestInterruptCount;
+
+	public static bool TestInterrupt()
+	{
+		var state = Platform.Interrupt.SaveAndDisable();
+		var disabledState = Platform.Interrupt.SaveAndDisable();
+		var previousHandler = Interrupt;
+		var emptyQueue = InterruptQueue.GetLength() == 0;
+		TestInterruptCount = 0;
+		Interrupt = TestInterruptHandler;
+		Native.Int(32);
+		var firstReceived = TestInterruptCount == 1 && TestInterruptVector == 32 && TestInterruptError == 0 && InterruptQueue.GetLength() == 0;
+		Native.Int(47);
+		var secondReceived = TestInterruptCount == 2 && TestInterruptVector == 47 && TestInterruptError == 0 && InterruptQueue.GetLength() == 1;
+		Native.Int(UnitTestVector);
+		var thirdReceived = TestInterruptCount == 3 && TestInterruptVector == UnitTestVector && TestInterruptError == 0 && InterruptQueue.GetLength() == 2;
+		Native.Int(SpuriousVector);
+		var spuriousIgnored = TestInterruptCount == 3 && InterruptQueue.GetLength() == 2;
+		var queueContents = emptyQueue && InterruptQueue.Dequeue() == 47 && InterruptQueue.Dequeue() == UnitTestVector && InterruptQueue.Dequeue() == -1;
+		Interrupt = previousHandler;
+		Platform.Interrupt.Restore(disabledState);
+		var restoredDisabledState = Platform.Interrupt.SaveAndDisable();
+		Platform.Interrupt.Restore(state);
+		var restoredState = Platform.Interrupt.SaveAndDisable();
+		Platform.Interrupt.Restore(restoredState);
+		return queueContents && firstReceived && secondReceived && thirdReceived && spuriousIgnored && (state & 0x200) != 0 &&
+			(disabledState & 0x200) == 0 && (restoredDisabledState & 0x200) == 0 &&
+			(restoredState & 0x200) != 0;
+	}
+
+	public static bool TestHardwareInterrupt()
+	{
+		var state = Platform.Interrupt.SaveAndDisable();
+		var previousHandler = Interrupt;
+		var masterMask = Native.In8(0x21);
+		var slaveMask = Native.In8(0xA1);
+		Native.Out8(0x21, 0xFE);
+		Native.Out8(0xA1, 0xFF);
+		TestInterruptCount = 0;
+		Interrupt = TestInterruptHandler;
+		Native.Sti();
+
+		for (var iteration = 0; iteration < 10000000 && Interlocked.CompareExchange(ref TestInterruptCount, 0, 0) < 2; iteration++)
+			Native.Pause();
+
+		Native.Cli();
+		var received = TestInterruptCount >= 2 && TestInterruptVector == 32 && TestInterruptError == 0;
+		Native.Out8(0x21, masterMask);
+		Native.Out8(0xA1, slaveMask);
+		Interrupt = previousHandler;
+		Platform.Interrupt.Restore(state);
+		return received;
+	}
+
+	private static void TestInterruptHandler(uint vector, uint errorCode)
+	{
+		TestInterruptVector = vector;
+		TestInterruptError = errorCode;
+		Interlocked.Increment(ref TestInterruptCount);
+	}
+
+	private static Pointer GetAddress(Action handler) => Intrinsic.GetDelegateMethodAddress(handler);
+
+	private static void Set(uint vector, Pointer address)
+	{
+		var entry = IDTTable + vector * EntrySize;
+		var offset = address.ToUInt64();
+
+		entry.Store16(0, (ushort)offset);
+		entry.Store16(2, CodeSelector);
+		entry.Store8(4, 0);
+		entry.Store8(5, InterruptGate);
+		entry.Store16(6, (ushort)(offset >> 16));
+		entry.Store32(8, (uint)(offset >> 32));
+		entry.Store32(12, 0);
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private static void ProcessInterrupt(Pointer stackStatePointer)
+	{
+		var vector = stackStatePointer.Load64(InterruptFrameVectorOffset);
+		var errorCode = stackStatePointer.Load64(InterruptFrameErrorOffset);
+
+		if (vector == SpuriousVector)
+			return;
+
+		if (vector == UnitTestVector)
+		{
+			Interrupt?.Invoke((uint)vector, (uint)errorCode);
+			InterruptManager.ProcessInterrupt((uint)vector, (uint)errorCode);
+			return;
+		}
+
+		if (vector < 32 || vector >= 48)
+		{
+			Debug.WriteLine("x64.IDT: unexpected interrupt vector ", new Hex(vector), " error ", new Hex(errorCode));
+			Debug.Fatal();
+		}
+
+		Interrupt?.Invoke((uint)vector, (uint)errorCode);
+		if (vector != 32)
+			InterruptManager.ProcessInterrupt((uint)vector, (uint)errorCode);
+		PIC.SendEndOfInterrupt((uint)vector);
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private static void IRQ32()
+	{
+		Intrinsic.SuppressStackFrame();
+		Native.IRQ32();
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private static void IRQ33()
+	{
+		Intrinsic.SuppressStackFrame();
+		Native.IRQ33();
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private static void IRQ34()
+	{
+		Intrinsic.SuppressStackFrame();
+		Native.IRQ34();
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private static void IRQ35()
+	{
+		Intrinsic.SuppressStackFrame();
+		Native.IRQ35();
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private static void IRQ36()
+	{
+		Intrinsic.SuppressStackFrame();
+		Native.IRQ36();
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private static void IRQ37()
+	{
+		Intrinsic.SuppressStackFrame();
+		Native.IRQ37();
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private static void IRQ38()
+	{
+		Intrinsic.SuppressStackFrame();
+		Native.IRQ38();
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private static void IRQ39()
+	{
+		Intrinsic.SuppressStackFrame();
+		Native.IRQ39();
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private static void IRQ40()
+	{
+		Intrinsic.SuppressStackFrame();
+		Native.IRQ40();
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private static void IRQ41()
+	{
+		Intrinsic.SuppressStackFrame();
+		Native.IRQ41();
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private static void IRQ42()
+	{
+		Intrinsic.SuppressStackFrame();
+		Native.IRQ42();
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private static void IRQ43()
+	{
+		Intrinsic.SuppressStackFrame();
+		Native.IRQ43();
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private static void IRQ44()
+	{
+		Intrinsic.SuppressStackFrame();
+		Native.IRQ44();
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private static void IRQ45()
+	{
+		Intrinsic.SuppressStackFrame();
+		Native.IRQ45();
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private static void IRQ46()
+	{
+		Intrinsic.SuppressStackFrame();
+		Native.IRQ46();
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private static void IRQ47()
+	{
+		Intrinsic.SuppressStackFrame();
+		Native.IRQ47();
+	}
+}

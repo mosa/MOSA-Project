@@ -17,6 +17,8 @@ public readonly struct MADTProcessor
 {
 	public uint ApicId { get; }
 
+	public uint ProcessorUid { get; }
+
 	public bool IsX2Apic { get; }
 
 	public bool Enabled { get; }
@@ -24,8 +26,14 @@ public readonly struct MADTProcessor
 	public bool OnlineCapable { get; }
 
 	public MADTProcessor(uint apicId, bool isX2Apic, uint flags)
+		: this(apicId, isX2Apic, flags, 0)
+	{
+	}
+
+	public MADTProcessor(uint apicId, bool isX2Apic, uint flags, uint processorUid)
 	{
 		ApicId = apicId;
+		ProcessorUid = processorUid;
 		IsX2Apic = isX2Apic;
 		Enabled = (flags & 1) != 0;
 		OnlineCapable = (flags & 2) != 0;
@@ -93,6 +101,7 @@ public sealed class MADTProcessorInventory
 					return MADTParseError.InvalidEntry;
 
 				var id = isX2Apic ? Read32(table, offset + 4) : table[offset + 3];
+				var uid = isX2Apic ? Read32(table, offset + 12) : table[offset + 2];
 				var flags = Read32(table, offset + (isX2Apic ? 8 : 4));
 				for (var index = 0; index < count; index++)
 				{
@@ -100,7 +109,7 @@ public sealed class MADTProcessorInventory
 						return MADTParseError.DuplicateProcessorId;
 				}
 
-				processors[count++] = new MADTProcessor(id, isX2Apic, flags);
+				processors[count++] = new MADTProcessor(id, isX2Apic, flags, uid);
 			}
 			else if (type == 5)
 			{

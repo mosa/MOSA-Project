@@ -90,12 +90,27 @@ public static class VirtualPageAllocator
 	public static Pointer Allocate(Pointer virtualPage)
 	{
 		var physicalPage = PageFrameAllocator.Allocate();
+		if (physicalPage.IsNull)
+		{
+			Debug.WriteLine("VirtualPageAllocator: unable to allocate a physical page");
+			Debug.Fatal();
+		}
 
 		Map(virtualPage, physicalPage);
 
 		Page.ClearPage(virtualPage);
 
 		return physicalPage;
+	}
+
+	public static void AllocatePages(Pointer virtualStart, uint count)
+	{
+		var virtualPage = virtualStart;
+		for (var page = 0u; page < count; page++)
+		{
+			Allocate(virtualPage);
+			virtualPage += Page.Size;
+		}
 	}
 
 	public static void Map(Pointer virtualPage, Pointer physicalPage)

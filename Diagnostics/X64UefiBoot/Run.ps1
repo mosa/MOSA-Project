@@ -2,15 +2,46 @@ param(
 	[ValidateRange(0, 9)]
 	[int] $Optimization = 0,
 	[ValidateRange(10, 300)]
-	[int] $TimeoutSeconds = 60
+	[int] $TimeoutSeconds = 60,
+	[ValidateRange(1, 16)]
+	[int] $Processors = 1,
+	[switch] $IntelMtrrProbe,
+	[switch] $SecondaryProcessors,
+	[switch] $DisableSecondaryProcessors,
+	[switch] $ApQuarantine,
+	[switch] $ApManagedProbe,
+	[switch] $ApInterruptProbe,
+	[switch] $ApMtrrProbe,
+	[switch] $ApMtrrFailureProbe,
+	[switch] $ApManagedFailureProbe,
+	[switch] $ApIdentityFailureProbe,
+	[switch] $ApTimeoutProbe,
+	[switch] $ApPrerequisiteProbe,
+	[switch] $ApExceptionProbe,
+	[switch] $PageFaultProbe,
+	[switch] $UnexpectedVectorProbe,
+	[switch] $ProtectedMappingProbe,
+	[switch] $NonCanonicalMappingProbe,
+	[switch] $ProtectedFrameProbe
 )
 
 $ErrorActionPreference = 'Stop'
-$root = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
+$smpRequested = $SecondaryProcessors -and !$DisableSecondaryProcessors
+if (@($PageFaultProbe, $UnexpectedVectorProbe, $ProtectedMappingProbe, $NonCanonicalMappingProbe, $ProtectedFrameProbe, $ApIdentityFailureProbe, $ApTimeoutProbe, $ApPrerequisiteProbe, $ApExceptionProbe, $ApManagedFailureProbe, $ApMtrrFailureProbe).Where({ $_ }).Count -gt 1) { throw 'Select only one fatal fault probe per boot.' }
+if (($ProtectedMappingProbe -or $NonCanonicalMappingProbe -or $ProtectedFrameProbe -or ($ApQuarantine -and !$ApPrerequisiteProbe)) -and !$smpRequested) { throw 'The selected probe requires an enabled SecondaryProcessors request.' }
+if (($ApIdentityFailureProbe -or $ApTimeoutProbe -or $ApExceptionProbe -or $ApManagedProbe) -and (!$ApQuarantine -or $Processors -lt 2)) { throw 'AP probes require ApQuarantine and at least two processors.' }
+if ($ApManagedProbe -and ($ApIdentityFailureProbe -or $ApTimeoutProbe -or $ApPrerequisiteProbe -or $ApExceptionProbe -or $PageFaultProbe -or $UnexpectedVectorProbe -or $ProtectedMappingProbe -or $NonCanonicalMappingProbe -or $ProtectedFrameProbe)) { throw 'Run the managed AP probe separately from other fatal probes.' }
+if (($ApManagedFailureProbe -or $ApInterruptProbe -or $ApMtrrProbe) -and !$ApManagedProbe) { throw 'Managed AP failure, interrupt and MTRR probes require ApManagedProbe.' }
+if ($ApMtrrProbe -and !$IntelMtrrProbe) { throw 'The AP MTRR probe requires IntelMtrrProbe.' }
+if ($ApMtrrFailureProbe -and !$ApMtrrProbe) { throw 'The AP MTRR failure probe requires ApMtrrProbe.' }
+if ($ApManagedFailureProbe -and ($ApInterruptProbe -or $ApMtrrProbe)) { throw 'Run managed AP failure and interrupt or MTRR probes separately.' }
+if ($ApPrerequisiteProbe -and (!$ApQuarantine -or $smpRequested)) { throw 'The prerequisite probe requires ApQuarantine without an enabled SMP request.' }
+$root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $qemu = Join-Path $root 'Tools\qemu\qemu-system-x86_64.exe'
 $firmware = Join-Path $root 'Tools\qemu\share\edk2-x86_64-code.fd'
 $launcher = Join-Path $root 'bin\Mosa.Tool.Launcher.Console.dll'
 $kernel = Join-Path $root 'bin\Mosa.BareMetal.TestWorld.x64.dll'
+$trampolineFile = Join-Path $root 'Source\Mosa.Kernel.BareMetal.x64\LimineApTrampoline.bin'
 $work = Join-Path ([System.IO.Path]::GetTempPath()) ("mosa-x64-uefi-" + [Guid]::NewGuid().ToString('N'))
 $image = Join-Path $work 'disk.img'
 $binary = Join-Path $work 'kernel.bin'
@@ -22,9 +53,27 @@ $client = $null
 foreach ($file in @($qemu, $firmware, $launcher, $kernel)) {
 	if (!(Test-Path -LiteralPath $file)) { throw "Required file not found: $file" }
 }
+if ($ApQuarantine -and !(Test-Path -LiteralPath $trampolineFile)) { throw "Required file not found: $trampolineFile" }
 New-Item -ItemType Directory -Path $work | Out-Null
 try {
-	& dotnet $launcher $kernel '-x64' "-o$Optimization" '-check' '-uefi' '-autolaunch-off' '-o' $binary '-image' $image
+	$bootOptions = 'x64-interrupt-test=1'
+	if ($SecondaryProcessors) { $bootOptions += ',secondary-processors=1' }
+	if ($DisableSecondaryProcessors) { $bootOptions += ',secondary-processors=0' }
+	if ($ApQuarantine) { $bootOptions += ',x64-ap-quarantine=1' }
+	if ($ApManagedProbe) { $bootOptions += ',x64-ap-managed-test=1' }
+	if ($ApInterruptProbe) { $bootOptions += ',x64-ap-interrupt-test=1' }
+	if ($ApMtrrProbe) { $bootOptions += ',x64-ap-mtrr-test=1' }
+	if ($ApMtrrFailureProbe) { $bootOptions += ',x64-ap-mtrr-failure-test=1' }
+	if ($ApManagedFailureProbe) { $bootOptions += ',x64-ap-managed-failure-test=1' }
+	if ($ApIdentityFailureProbe) { $bootOptions += ',x64-ap-identity-failure-test=1' }
+	if ($ApTimeoutProbe) { $bootOptions += ',x64-ap-timeout-test=1' }
+	if ($ApExceptionProbe) { $bootOptions += ',x64-ap-exception-test=1' }
+	if ($PageFaultProbe) { $bootOptions += ',x64-page-fault-test=1' }
+	if ($UnexpectedVectorProbe) { $bootOptions += ',x64-unexpected-vector-test=1' }
+	if ($ProtectedMappingProbe) { $bootOptions += ',x64-protected-mapping-test=1' }
+	if ($NonCanonicalMappingProbe) { $bootOptions += ',x64-noncanonical-mapping-test=1' }
+	if ($ProtectedFrameProbe) { $bootOptions += ',x64-protected-frame-test=1' }
+	& dotnet $launcher $kernel '-x64' "-o$Optimization" '-check' '-uefi' '-autolaunch-off' '-bootoptions' $bootOptions '-o' $binary '-image' $image
 	if ($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $image)) { throw 'Image compilation failed.' }
 
 	$elf = [IO.File]::ReadAllBytes($binary)
@@ -37,8 +86,18 @@ try {
 	$phcount = [BitConverter]::ToUInt16($elf, 56)
 	if ($phsize -lt 56 -or $phoff + $phsize * $phcount -gt $elf.Length) { throw 'Invalid ELF program headers.' }
 	$magic = @('c7b1dd30df4c8b88', '0a82e883a194f07b', '9d5827dcd881dd75', 'a3148604f6fab11b', '0', '0',
-		'c7b1dd30df4c8b88', '0a82e883a194f07b', '67cf3d9d378a806f', 'e304acdfc50c3c62', '0', '0')
+		'c7b1dd30df4c8b88', '0a82e883a194f07b', '67cf3d9d378a806f', 'e304acdfc50c3c62', '0', '0',
+		'c7b1dd30df4c8b88', '0a82e883a194f07b', '48dcf1cb8ad2b852', '63984e959a98244b', '0', '0',
+		'c7b1dd30df4c8b88', '0a82e883a194f07b', 'c5e77b6b397e7b43', '27637845accdcf3c', '0', '0')
+	if ($smpRequested) {
+		$magic += @('c7b1dd30df4c8b88', '0a82e883a194f07b', '95a67b819a1b857e', 'a0b61b723b6a73e0', '0', '0', '0')
+	} else {
+		$magic += @('0', '0', '0', '0', '0', '0', '0')
+	}
 	$found = 0
+	$trampolineMatches = 0
+	$trampoline = if ($ApQuarantine) { [IO.File]::ReadAllBytes($trampolineFile) } else { @() }
+	if ($ApQuarantine -and $trampoline.Length -ne 160) { throw 'Unexpected AP trampoline size.' }
 	$entryOffset = -1
 	$requestAddress = [UInt64]0
 	for ($i = 0; $i -lt $phcount; $i++) {
@@ -52,8 +111,20 @@ try {
 		if (($flags -band 1) -and $entry -ge $address -and $entry - $address -lt $fileSize) {
 			$entryOffset = [int]($fileOffset + ($entry - $address))
 		}
+		if ($ApQuarantine -and ($flags -band 1)) {
+			$firstPage = (4096 - ($address -band 4095)) -band 4095
+			for ($j = [UInt64]$firstPage; $j + $trampoline.Length -le $fileSize; $j += 4096) {
+				$at = [int]($fileOffset + $j)
+				if ($elf[$at] -ne $trampoline[0] -or $elf[$at + 1] -ne $trampoline[1]) { continue }
+				$matches = $true
+				for ($k = 2; $k -lt $trampoline.Length; $k++) {
+					if ($elf[$at + $k] -ne $trampoline[$k]) { $matches = $false; break }
+				}
+				if ($matches) { $trampolineMatches++ }
+			}
+		}
 		if (($flags -band 2) -eq 0) { continue }
-		for ($j = [UInt64]0; $j + 96 -le $fileSize; $j++) {
+		for ($j = [UInt64]0; $j + 8 * $magic.Length -le $fileSize; $j++) {
 			if ((($address + $j) -band 7) -ne 0) { continue }
 			$at = [int]($fileOffset + $j)
 			if ([BitConverter]::ToUInt64($elf, $at) -ne [Convert]::ToUInt64($magic[0], 16)) { continue }
@@ -65,6 +136,7 @@ try {
 		}
 	}
 	if ($found -ne 1 -or $entryOffset -lt 0 -or $entryOffset + 11 -gt $elf.Length) { throw 'Limine requests or executable entry missing from ELF load segments.' }
+	if ($ApQuarantine -and $trampolineMatches -ne 1) { throw 'Expected exactly one page-aligned AP trampoline in an executable ELF segment.' }
 	if ($elf[$entryOffset] -ne 0x48 -or $elf[$entryOffset + 1] -ne 0xb8 -or
 		[BitConverter]::ToUInt64($elf, $entryOffset + 2) -ne $requestAddress -or $elf[$entryOffset + 10] -ne 0x50) {
 		throw 'The entry trampoline does not pass the full-width request address.'
@@ -74,11 +146,72 @@ try {
 	$listener.Start()
 	$port = $listener.LocalEndpoint.Port
 	$listener.Stop()
-	$arguments = "-machine q35 -m 256 -display none -no-reboot -monitor tcp:127.0.0.1:$port,server,nowait -serial file:serial.txt -drive if=pflash,format=raw,readonly=on,file=`"$firmware`" -drive format=raw,file=disk.img"
-	$process = Start-Process -FilePath $qemu -WorkingDirectory $work -ArgumentList $arguments -PassThru
+	$cpu = if ($IntelMtrrProbe) { 'max,vendor=GenuineIntel' } else { 'max' }
+	$arguments = "-machine q35 -cpu $cpu -smp $Processors -m 256 -display none -no-reboot -monitor tcp:127.0.0.1:$port,server,nowait -serial file:serial.txt -drive if=pflash,format=raw,readonly=on,file=`"$firmware`" -drive format=raw,file=disk.img"
+	$process = Start-Process -FilePath $qemu -WorkingDirectory $work -ArgumentList $arguments -PassThru -WindowStyle Hidden
 	$deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
-	$marker = 'MOSA X64 MANAGED BOOT OK'
+	$framebufferMarker = 'MOSA X64 MANAGED BOOT OK'
+	$startupMarker = 'Mosa.BareMetal.TextWorld.x64'
+	$interruptMarker = 'MOSA X64 INTERRUPT PROBE OK'
+	$hardwareInterruptMarker = 'MOSA X64 HARDWARE IRQ PROBE OK'
+	$apicMsrMarker = 'MOSA X64 APIC MSR PROBE OK'
+	$directMappingMarker = 'MOSA X64 DIRECT MAPPING PROBE OK'
+	$apicMappingPattern = 'MOSA X64 APIC MAPPING (CANDIDATE|UNAVAILABLE)'
+	$apicAliasPattern = '(?m)^MOSA X64 APIC ALIASES: 2 CONFLICTS: 2\r?$'
+	$mtrrPattern = if ($IntelMtrrProbe) { '(?m)^MOSA X64 APIC BSP MTRR TYPE: 0\r?$' } else { '(?m)^MOSA X64 APIC BSP MTRR (TYPE: [01456]|UNAVAILABLE)\r?$' }
+	$cpuPattern = "(?m)^MOSA X64 ACPI ENABLED CPUS: $Processors\r?$"
+	$parkedPattern = "(?m)^MOSA X64 LIMINE PARKED CPUS: $($Processors - 1)\r?$"
+	$quarantinePattern = "(?m)^MOSA X64 QUARANTINED CPUS: $($Processors - 1)\r?$"
+	$managedPattern = "(?m)^MOSA X64 MANAGED AP PROBES: $($Processors - 1)\r?$"
+	$apInterruptPattern = "(?m)^MOSA X64 AP INTERRUPT PROBES: $($Processors - 1)\r?$"
+	$apMtrrPattern = "(?m)^MOSA X64 AP MTRR PROBES: $($Processors - 1)\r?$"
+	$frameProtectionMarker = 'MOSA X64 LIMINE FRAME PROTECTION OK'
+	$faultStart = 'MOSA X64 PAGE FAULT PROBE START'
+	$faultPattern = '(?m)^x64\.IDT: unexpected interrupt vector E error 0\r?$'
+	if ($UnexpectedVectorProbe) {
+		$faultStart = 'MOSA X64 UNEXPECTED VECTOR PROBE START'
+		$faultPattern = '(?m)^x64\.IDT: unexpected interrupt vector C8 error 0\r?$'
+	}
+	if ($ProtectedMappingProbe) {
+		$faultStart = 'MOSA X64 PROTECTED MAPPING PROBE START'
+		$faultPattern = '(?m)^x64\.PageTable: refusing to change or alias Limine memory while secondary processors are parked\r?$'
+	}
+	if ($ProtectedFrameProbe) {
+		$faultStart = 'MOSA X64 PROTECTED FRAME PROBE START'
+		$faultPattern = '(?m)^PageFrameAllocator: refusing release of protected platform memory\r?$'
+	}
+	if ($NonCanonicalMappingProbe) {
+		$faultStart = 'MOSA X64 NONCANONICAL MAPPING PROBE START'
+		$faultPattern = '(?m)^x64\.PageTable: refusing non-canonical virtual address\r?$'
+	}
+	if ($ApIdentityFailureProbe) {
+		$faultStart = 'x64.AP: quarantine identity failure probe'
+		$faultPattern = '(?m)^x64\.AP: quarantine acknowledgement failed for APIC ID: 1\r?$'
+	}
+	if ($ApTimeoutProbe) {
+		$faultStart = 'x64.AP: quarantine timeout probe'
+		$faultPattern = '(?m)^x64\.AP: quarantine acknowledgement timed out for APIC ID: 1\r?$'
+	}
+	if ($ApPrerequisiteProbe) {
+		$faultStart = 'x64.AP: quarantine requires an enabled Limine SMP request'
+		$faultPattern = 'x64\.AP: quarantine requires an enabled Limine SMP request'
+	}
+	if ($ApExceptionProbe) {
+		$faultStart = 'x64.AP: quarantine acknowledged before exception: 1'
+		$faultPattern = '(?m)^x64\.AP: quarantined processor failed for APIC ID: 1\r?$'
+	}
+	if ($ApManagedFailureProbe) {
+		$faultStart = 'x64.AP: managed identity failure probe'
+		$faultPattern = '(?m)^x64\.AP: managed probe failed for APIC ID: 1\r?$'
+	}
+	if ($ApMtrrFailureProbe) {
+		$faultStart = 'x64.AP: MTRR comparison failure probe'
+		$faultPattern = '(?m)^x64\.AP: managed probe failed for APIC ID: 1\r?$'
+	}
+	$expectFatal = $PageFaultProbe -or $UnexpectedVectorProbe -or $ProtectedMappingProbe -or $NonCanonicalMappingProbe -or $ProtectedFrameProbe -or $ApIdentityFailureProbe -or $ApTimeoutProbe -or $ApPrerequisiteProbe -or $ApExceptionProbe -or $ApManagedFailureProbe -or $ApMtrrFailureProbe
 	$output = ''
+	$probesComplete = $false
+	$faultComplete = $false
 	while ([DateTime]::UtcNow -lt $deadline) {
 		if ($process.HasExited) { throw "QEMU exited early with code $($process.ExitCode). Serial output: $output" }
 		if (Test-Path -LiteralPath $serial) {
@@ -87,12 +220,19 @@ try {
 				$reader = [IO.StreamReader]::new($stream)
 				try { $output = $reader.ReadToEnd() } finally { $reader.Dispose() }
 			} finally { $stream.Dispose() }
-			if ($output -match 'MOSA X64 MANAGED BOOT OK\r?\n') { break }
-			if ($output -match 'MOSA X64 ERROR:') { throw "Managed boot failed: $output" }
+			if ($output -match 'MOSA X64 ERROR:') { throw "Kernel startup failed: $output" }
+			if ($IntelMtrrProbe -and $output -match '(?m)^MOSA X64 APIC BSP MTRR (TYPE: [1456]|UNAVAILABLE)\r?$') { throw "Unexpected Intel QEMU MTRR result: $output" }
+			$faultComplete = $output.Contains($faultStart) -and ($output -match $faultPattern) -and $output.Contains('***Fatal***')
+			if ($output.Contains('***Fatal***') -and (!$expectFatal -or !$faultComplete)) { throw "Unexpected fatal error: $output" }
+			$probesComplete = $output.Contains($startupMarker) -and $output.Contains($interruptMarker) -and $output.Contains($hardwareInterruptMarker) -and $output.Contains($apicMsrMarker) -and $output.Contains($directMappingMarker) -and ($output -match $apicMappingPattern) -and ($output -match $apicAliasPattern) -and ($output -match $mtrrPattern) -and ($output -match $cpuPattern) -and (!$smpRequested -or (($output -match $parkedPattern) -and $output.Contains($frameProtectionMarker))) -and (!$ApQuarantine -or ($output -match $quarantinePattern)) -and (!$ApManagedProbe -or ($output -match $managedPattern)) -and (!$ApInterruptProbe -or ($output -match $apInterruptPattern)) -and (!$ApMtrrProbe -or ($output -match $apMtrrPattern))
+			if ($ApIdentityFailureProbe -or $ApTimeoutProbe -or $ApPrerequisiteProbe -or $ApExceptionProbe -or $ApManagedFailureProbe -or $ApMtrrFailureProbe) { $probesComplete = $output.Contains($framebufferMarker) -and $faultComplete }
+			if (($ApExceptionProbe -or $ApManagedFailureProbe -or $ApMtrrFailureProbe) -and $output.Contains('x64.AP: releasing APIC ID: 2')) { throw "A later AP was released after the failure: $output" }
+			if (!$smpRequested -and $output.Contains('MOSA X64 LIMINE PARKED CPUS:')) { throw "Unexpected Limine SMP inventory: $output" }
+			if ($probesComplete -and (!$expectFatal -or $faultComplete)) { break }
 		}
 		Start-Sleep -Milliseconds 200
 	}
-	if ($output -notmatch 'MOSA X64 MANAGED BOOT OK\r?\n') { throw "Timed out waiting for managed boot. Serial output: $output" }
+	if (!$probesComplete -or ($expectFatal -and !$faultComplete)) { throw "Timed out waiting for kernel startup and interrupt probes. Serial output: $output" }
 
 	$client = [Net.Sockets.TcpClient]::new('127.0.0.1', $port)
 	$stream = $client.GetStream()
@@ -104,8 +244,17 @@ try {
 	}
 	if (!(Test-Path -LiteralPath $screen)) { throw 'Timed out waiting for framebuffer screenshot.' }
 	# QEMU writes the screenshot asynchronously; wait for its complete PPM payload.
+	$header = $null
+	$readError = $null
 	do {
-		$bytes = [IO.File]::ReadAllBytes($screen)
+		try {
+			$bytes = [IO.File]::ReadAllBytes($screen)
+			$readError = $null
+		} catch [IO.IOException] {
+			$readError = $_
+			Start-Sleep -Milliseconds 100
+			continue
+		}
 		$prefix = [Text.Encoding]::ASCII.GetString($bytes, 0, [Math]::Min($bytes.Length, 100))
 		$header = [regex]::Match($prefix, '^P6\s+(\d+)\s+(\d+)\s+255\n')
 		if ($header.Success) {
@@ -116,7 +265,8 @@ try {
 		}
 		Start-Sleep -Milliseconds 100
 	} while ([DateTime]::UtcNow -lt $deadline)
-	if (!$header.Success -or $bytes.Length -ne $size -or $width -lt 304 -or $height -lt 30) { throw 'Invalid or incomplete framebuffer screenshot.' }
+	if ($readError) { throw "Unable to read framebuffer screenshot: $readError" }
+	if (!$header -or !$header.Success -or $bytes.Length -ne $size -or $width -lt 304 -or $height -lt 30) { throw 'Invalid or incomplete framebuffer screenshot.' }
 
 	$rows = @(
 		'#...# .###. .###. .###. ..... #...# ..##. ...#. ..... #...# .###. #...# .###. .###. ##### ####. ..... ####. .###. .###. ##### ..... .###. #...#',
@@ -129,8 +279,8 @@ try {
 	)
 	for ($y = 0; $y -lt 7; $y++) {
 		$glyphs = $rows[$y].Split(' ')
-		if ($glyphs.Length -ne $marker.Length) { throw 'Invalid expected glyph data.' }
-		for ($c = 0; $c -lt $marker.Length; $c++) {
+		if ($glyphs.Length -ne $framebufferMarker.Length) { throw 'Invalid expected glyph data.' }
+		for ($c = 0; $c -lt $framebufferMarker.Length; $c++) {
 			for ($x = 0; $x -lt 6; $x++) {
 				$expected = if ($x -lt 5 -and $glyphs[$c][$x] -eq '#') { 255 } else { 0 }
 				for ($dy = 0; $dy -lt 2; $dy++) {
@@ -144,7 +294,21 @@ try {
 			}
 		}
 	}
-	Write-Host "PASS: x64 UEFI Limine managed serial and framebuffer marker (-o$Optimization)."
+	if ($output -match $apicMappingPattern) { Write-Host $Matches[0] }
+	if ($output -match $apicAliasPattern) { Write-Host $Matches[0] }
+	if ($output -match $mtrrPattern) { Write-Host $Matches[0] }
+	if ($smpRequested -and $output -match $parkedPattern) { Write-Host $Matches[0] }
+	if ($ApQuarantine -and $output -match $quarantinePattern) { Write-Host $Matches[0] }
+	if ($ApManagedProbe -and $output -match $managedPattern) { Write-Host $Matches[0] }
+	if ($ApInterruptProbe -and $output -match $apInterruptPattern) { Write-Host $Matches[0] }
+	if ($ApMtrrProbe -and $output -match $apMtrrPattern) { Write-Host $Matches[0] }
+	if ($ApIdentityFailureProbe -or $ApTimeoutProbe -or $ApPrerequisiteProbe -or $ApExceptionProbe -or $ApManagedFailureProbe -or $ApMtrrFailureProbe) {
+		Write-Host "PASS: x64 AP failure probe produced the expected fatal diagnostic and framebuffer marker (-o$Optimization)."
+	} elseif ($expectFatal) {
+		Write-Host "PASS: x64 UEFI startup, IRQ probes, expected fatal diagnostic and framebuffer marker (-o$Optimization)."
+	} else {
+		Write-Host "PASS: x64 UEFI startup, software and hardware IRQ probes, and framebuffer marker (-o$Optimization)."
+	}
 }
 finally {
 	if ($client) { $client.Close() }

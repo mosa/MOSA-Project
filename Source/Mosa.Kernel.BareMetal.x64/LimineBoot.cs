@@ -1,12 +1,270 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using Mosa.Kernel.BareMetal;
+using Mosa.Kernel.BareMetal.BootMemory;
+using Mosa.Kernel.BareMetal.Intel;
+using Mosa.Runtime;
 using Mosa.Runtime.x64;
 
 namespace Mosa.Kernel.BareMetal.x64;
 
 public static class LimineBoot
 {
+	private const ulong BootReserveSize = 16 * 1024 * 1024;
+	private const ulong InitialHeapSize = 64 * 1024 * 1024;
+	private const ulong MinimumPhysicalAddress = 24 * 1024 * 1024;
+	private static ulong memoryMapResponse;
+	private static ulong directMapOffset;
+	private static ulong rsdpResponse;
+	private static ulong smpResponse;
+	private static bool smpRequested;
+	private static ulong bootReserveAddress;
+	private static ulong initialHeapAddress;
+
+	internal static ulong BootReserveAddress => bootReserveAddress;
+	internal static ulong BootReservedSize => BootReserveSize;
+	internal static ulong InitialHeapAddress => initialHeapAddress;
+	internal static ulong DirectMapOffset => directMapOffset;
+	internal static bool SmpRequested => smpRequested;
+
 	public static void Initialize(ulong request)
+	{
+		InitializeSerial();
+		Write("MOSA X64 LIMINE ENTRY\r\n");
+		Native.Cli();
+		BootSettings.EnableDebugOutput = true;
+
+		if (!InitializeRequest(request))
+		{
+			Write("MOSA X64 ERROR: INVALID LIMINE MEMORY MAP OR HHDM\r\n");
+			Halt();
+		}
+
+		if (!DrawMessage(Read64(request + 40)))
+		{
+			Write("MOSA X64 ERROR: UNSUPPORTED FRAMEBUFFER\r\n");
+			Halt();
+		}
+
+		Write("MOSA X64 MANAGED BOOT OK\r\n");
+		StartUp.Initialize(new Pointer(request));
+		Write("MOSA X64 ERROR: KERNEL STARTUP RETURNED\r\n");
+		Halt();
+	}
+
+	internal static bool IsBootMemoryRangeAvailable(Pointer address, ulong size)
+	{
+		if (size == 0 || address.ToUInt64() > ulong.MaxValue - size || memoryMapResponse == 0)
+			return false;
+
+		var end = address.ToUInt64() + size;
+		var count = Read64(memoryMapResponse + 8);
+		var entries = Read64(memoryMapResponse + 16);
+		if (entries == 0)
+			return false;
+
+		for (var index = 0UL; index < count; index++)
+		{
+			var entry = Read64(entries + index * 8);
+			if (entry == 0 || Read64(entry + 16) != 0)
+				continue;
+			var start = Read64(entry);
+			var length = Read64(entry + 8);
+			if (length <= ulong.MaxValue - start && address.ToUInt64() >= start && end <= start + length)
+				return true;
+		}
+		return false;
+	}
+
+	internal static Pointer GetVirtualAddressFromPhysical(Pointer address)
+	{
+		var physical = address.ToUInt64();
+		return physical > ulong.MaxValue - directMapOffset ? Pointer.Zero : new Pointer(physical + directMapOffset);
+	}
+
+	[NoSafePoint]
+	internal static bool IsBootloaderMemoryReleaseProtected(Pointer page, uint pageCount)
+		=> IsBootloaderRangeProtected(page.ToUInt64(), (ulong)pageCount * Page.Size);
+
+	[NoSafePoint]
+	internal static bool IsBootloaderRangeProtected(ulong start, ulong size)
+	{
+		if (memoryMapResponse == 0 || size == 0 || start > ulong.MaxValue - size)
+			return true;
+
+		var count = Read64(memoryMapResponse + 8);
+		var entries = Read64(memoryMapResponse + 16);
+		if (entries == 0)
+			return true;
+		for (var index = 0UL; index < count; index++)
+		{
+			var entry = Read64(entries + index * 8);
+			if (entry == 0)
+				return true;
+			if (Read64(entry + 16) != 5)
+				continue;
+			var regionStart = Read64(entry);
+			var regionSize = Read64(entry + 8);
+			if (BootloaderMemoryRange.OverlapsOrInvalid(start, size, regionStart, regionSize))
+				return true;
+		}
+		return false;
+	}
+
+	internal static bool TryGetRsdpAddress(out ulong address)
+	{
+		address = 0;
+		if (rsdpResponse == 0)
+			return false;
+
+		var virtualAddress = Read64(rsdpResponse + 8);
+		if (virtualAddress < directMapOffset)
+			return false;
+
+		address = virtualAddress - directMapOffset;
+		return address != 0;
+	}
+
+	internal static bool TryGetSmpResponse(out Pointer pointer)
+	{
+		return TryGetBootloaderRange(smpResponse, 32, out pointer);
+	}
+
+	internal static bool TryGetBootloaderRange(ulong virtualAddress, uint size, out Pointer pointer)
+	{
+		pointer = Pointer.Zero;
+		if (virtualAddress < directMapOffset)
+			return false;
+		var address = virtualAddress - directMapOffset;
+		if (!TryGetFirmwareRange(address, size, out var mapped) || mapped.ToUInt64() != virtualAddress)
+			return false;
+
+		var count = Read64(memoryMapResponse + 8);
+		var entries = Read64(memoryMapResponse + 16);
+		for (var index = 0UL; index < count; index++)
+		{
+			var entry = Read64(entries + index * 8);
+			if (entry == 0 || Read64(entry + 16) != 5)
+				continue;
+			var start = Read64(entry);
+			var length = Read64(entry + 8);
+			if (address >= start && address - start <= length && size <= length - (address - start))
+			{
+				pointer = mapped;
+				return true;
+			}
+		}
+		return false;
+	}
+
+	internal static bool TryGetFirmwareRange(ulong address, uint size, out Pointer pointer)
+	{
+		pointer = Pointer.Zero;
+		if (memoryMapResponse == 0 || address == 0 || size == 0 || address > 0x000FFFFFFFFFFFFFUL - size)
+			return false;
+
+		var count = Read64(memoryMapResponse + 8);
+		var entries = Read64(memoryMapResponse + 16);
+		var found = false;
+		for (var index = 0UL; index < count; index++)
+		{
+			var entry = Read64(entries + index * 8);
+			if (entry == 0)
+				return false;
+			var type = Read64(entry + 16);
+			if (type != 0 && type != 2 && type != 3 && type != 5)
+				continue;
+			var start = Read64(entry);
+			var length = Read64(entry + 8);
+			if (address >= start && address - start <= length && size <= length - (address - start))
+			{
+				found = true;
+				break;
+			}
+		}
+		if (!found)
+			return false;
+
+		var last = (address + size - 1) & ~0xFFFUL;
+		for (var page = address & ~0xFFFUL; ; page += 0x1000)
+		{
+			var virtualPage = GetVirtualAddressFromPhysical(new Pointer(page));
+			if (virtualPage.IsNull || !PageTable.TryGetPhysicalAddressFromVirtual(virtualPage, out var mapped) || mapped.ToUInt64() != page)
+				return false;
+			if (page == last)
+				break;
+		}
+		pointer = GetVirtualAddressFromPhysical(new Pointer(address));
+		return !pointer.IsNull;
+	}
+
+	internal static void ImportMemoryMap()
+	{
+		if (memoryMapResponse == 0)
+			Debug.Fatal();
+
+		var count = Read64(memoryMapResponse + 8);
+		var entries = Read64(memoryMapResponse + 16);
+		for (var index = 0UL; index < count; index++)
+		{
+			var entry = Read64(entries + index * 8);
+			if (entry == 0)
+				Debug.Fatal();
+			var start = Read64(entry);
+			var length = Read64(entry + 8);
+			if (length == 0 || length > ulong.MaxValue - start)
+				continue;
+			var isAvailable = Read64(entry + 16) == 0;
+			var type = isAvailable ? BootMemoryType.Available : BootMemoryType.Reserved;
+			BootMemoryMap.SetMemoryMap(new Pointer(start), length, type);
+			if (isAvailable)
+				BootMemoryMap.SetPhysicalMemoryEnd(new Pointer(start + length));
+		}
+	}
+
+	private static bool InitializeRequest(ulong request)
+	{
+		if (request == 0)
+			return false;
+		memoryMapResponse = Read64(request + 88);
+		var directMapResponse = Read64(request + 136);
+		rsdpResponse = Read64(request + 184);
+		smpRequested = Read64(request + 192) == 0xc7b1dd30df4c8b88UL && Read64(request + 200) == 0x0a82e883a194f07bUL &&
+			Read64(request + 208) == 0x95a67b819a1b857eUL && Read64(request + 216) == 0xa0b61b723b6a73e0UL;
+		smpResponse = Read64(request + 232);
+		if (memoryMapResponse == 0 || directMapResponse == 0)
+			return false;
+		directMapOffset = Read64(directMapResponse + 8);
+		var count = Read64(memoryMapResponse + 8);
+		var entries = Read64(memoryMapResponse + 16);
+		if (directMapOffset == 0 || count == 0 || count > 4096 || entries == 0)
+			return false;
+
+		for (var index = 0UL; index < count; index++)
+		{
+			var entry = Read64(entries + index * 8);
+			if (entry == 0 || Read64(entry + 16) != 0)
+				continue;
+			var start = Read64(entry);
+			var length = Read64(entry + 8);
+			if (length > ulong.MaxValue - start)
+				continue;
+			var candidate = start < MinimumPhysicalAddress ? MinimumPhysicalAddress : start;
+			candidate = (candidate + 0xFFF) & ~0xFFFUL;
+			var required = BootReserveSize + InitialHeapSize;
+			if (candidate <= ulong.MaxValue - required && candidate + required <= start + length &&
+				candidate + required <= ulong.MaxValue - directMapOffset)
+			{
+				bootReserveAddress = candidate;
+				initialHeapAddress = candidate + BootReserveSize;
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	private static void InitializeSerial()
 	{
 		Native.Out8(0x3f9, 0);
 		Native.Out8(0x3fb, 0x80);
@@ -15,25 +273,15 @@ public static class LimineBoot
 		Native.Out8(0x3fb, 3);
 		Native.Out8(0x3fa, 0xc7);
 		Native.Out8(0x3fc, 3);
-		var response = Read64(request + 40);
-		var memoryMap = Read64(request + 88);
-		if (memoryMap == 0 || Read64(memoryMap + 8) == 0 || Read64(memoryMap + 16) == 0)
-		{
-			Write("MOSA X64 ERROR: NO MEMORY MAP\r\n");
-		}
-		else if (!DrawMessage(response))
-		{
-			Write("MOSA X64 ERROR: UNSUPPORTED FRAMEBUFFER\r\n");
-		}
-		else
-		{
-			Write("MOSA X64 MANAGED BOOT OK\r\n");
-			Write("MOSA X64: APPLICATION STARTUP IS NOT IMPLEMENTED\r\n");
-		}
+	}
+
+	private static void Halt()
+	{
 		while (true)
 			Native.Hlt();
 	}
 
+	[NoSafePoint]
 	private static ulong Read64(ulong address)
 	{
 		return Native.Get32(address) | ((ulong)Native.Get32(address + 4) << 32);
@@ -139,6 +387,8 @@ public static class LimineBoot
 			_ => 0
 		};
 	}
+
+	internal static void WriteConsole(byte value) => Put(value);
 
 	private static void Write(string text)
 	{

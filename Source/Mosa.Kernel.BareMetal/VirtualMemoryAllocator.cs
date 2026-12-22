@@ -100,6 +100,8 @@ public static class VirtualMemoryAllocator
 		var size = minimumSize > DefaultHeapSize ? (minimumSize + Page.Size - 1) & ~(Page.Size - 1) : DefaultHeapSize;
 
 		heap.Address = VirtualPageAllocator.ReservePages(size / Page.Size);
+		if (Platform.GetPlatformArchitecture() == PlatformArchitecture.X64)
+			VirtualPageAllocator.AllocatePages(heap.Address, size / Page.Size);
 		heap.Size = size;
 		heap.Used = 0;
 		HeapList.Count++;

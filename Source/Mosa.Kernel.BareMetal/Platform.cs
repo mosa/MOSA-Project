@@ -21,6 +21,13 @@ public static class Platform
 
 	public static AddressRange GetInitialGCMemoryPool() => new(0, 0);
 
+	public static bool IsBootMemoryRangeAvailable(Pointer address, ulong size) => false;
+
+	public static Pointer GetVirtualAddressFromPhysical(Pointer address) => address;
+
+	public static void ImportMemoryMap()
+	{ }
+
 	public static void ReserveTrampolinePage()
 	{ }
 

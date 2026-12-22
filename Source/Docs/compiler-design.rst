@@ -70,8 +70,9 @@ For x64 UEFI, the type containing the managed assembly entry point can declare a
 ``static void LimineInitialize(ulong request)`` method. The Limine stub passes it the address of the
 request block. The method is responsible for initializing the runtime and starting the application;
 it is not called by ordinary managed startup. If the entry-point type has no such method, the compiler
-uses ``Mosa.Kernel.BareMetal.x64.LimineBoot.Initialize``, the minimal diagnostic boot path, which halts
-without starting the application. An invalid or overloaded ``LimineInitialize`` is a compilation error.
+uses ``Mosa.Kernel.BareMetal.x64.LimineBoot.Initialize``, which initializes Limine memory state and
+enters ``Mosa.Runtime.StartUp.Initialize`` to run normal kernel startup and the application entry point.
+An invalid or overloaded ``LimineInitialize`` is a compilation error.
 This selection does not depend on the input assembly filename.
 
 Intermediate Representations

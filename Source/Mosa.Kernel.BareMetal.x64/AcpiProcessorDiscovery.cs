@@ -1,0 +1,141 @@
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
+
+using Mosa.DeviceDriver.ACPI;
+using Mosa.Runtime;
+using Mosa.Runtime.x64;
+
+namespace Mosa.Kernel.BareMetal.x64;
+
+internal static class AcpiProcessorDiscovery
+{
+	private const uint MaximumTableSize = 0x100000;
+	private const uint HeaderSize = 36;
+	private const uint RsdtSignature = 0x54445352;
+	private const uint XsdtSignature = 0x54445358;
+	private const uint MadtSignature = 0x43495041;
+
+	internal static MADTProcessorInventory Inventory { get; private set; }
+
+	internal static void Discover()
+	{
+		Inventory = null;
+		if (!TryGetRoot(out var rootAddress, out var useXsdt) ||
+			!TryReadTable(rootAddress, useXsdt ? XsdtSignature : RsdtSignature, out var root))
+		{
+			Debug.WriteLine("x64.ACPI: valid RSDP or root table unavailable");
+			return;
+		}
+
+		var width = useXsdt ? 8 : 4;
+		if ((root.Length - HeaderSize) % width != 0)
+		{
+			Debug.WriteLine("x64.ACPI: invalid root table entries");
+			return;
+		}
+
+		for (var offset = (int)HeaderSize; offset < root.Length; offset += width)
+		{
+			var address = (ulong)Read32(root, offset);
+			if (useXsdt)
+				address |= (ulong)Read32(root, offset + 4) << 32;
+			if (!LimineBoot.TryGetFirmwareRange(address, HeaderSize, out var header) || header.Load32() != MadtSignature)
+				continue;
+
+			if (!TryReadTable(address, MadtSignature, out var madt))
+			{
+				Debug.WriteLine("x64.ACPI: invalid MADT");
+				return;
+			}
+			var error = MADTProcessorInventory.Parse(madt, out var inventory);
+			if (error != MADTParseError.None)
+			{
+				Debug.WriteLine("x64.ACPI: MADT processor parse error ", (ulong)error);
+				return;
+			}
+
+			if (!LocalAPIC.TryInspectBootstrap(out var apicAddress, out _) || inventory.LocalApicAddress != apicAddress)
+			{
+				Debug.WriteLine("x64.ACPI: local APIC address or mode mismatch");
+				return;
+			}
+			var bootstrapId = (uint)(Native.CpuIdRBX(1, 0) >> 24) & 0xFF;
+			var enabled = 0;
+			var bootstrapFound = false;
+			foreach (var processor in inventory.Processors)
+			{
+				if (!processor.Enabled)
+					continue;
+				enabled++;
+				bootstrapFound |= processor.ApicId == bootstrapId;
+			}
+			if (!bootstrapFound)
+			{
+				Debug.WriteLine("x64.ACPI: enabled bootstrap processor not found in MADT");
+				return;
+			}
+
+			Inventory = inventory;
+			ProcessorInformation.SetFirmwareCounts(inventory.Processors.Length, enabled);
+			Debug.WriteLine("x64.ACPI: enabled firmware processors: ", (ulong)enabled);
+			return;
+		}
+		Debug.WriteLine("x64.ACPI: MADT unavailable");
+	}
+
+	private static bool TryGetRoot(out ulong address, out bool useXsdt)
+	{
+		address = 0;
+		useXsdt = false;
+		if (!LimineBoot.TryGetRsdpAddress(out var physical) ||
+			!LimineBoot.TryGetFirmwareRange(physical, 20, out var rsdp) ||
+			rsdp.Load32() != 0x20445352 || rsdp.Load32(4) != 0x20525450 || !ChecksumValid(rsdp, 20))
+			return false;
+
+		if (rsdp.Load8(15) >= 2)
+		{
+			if (!LimineBoot.TryGetFirmwareRange(physical, 36, out rsdp))
+				return false;
+			var length = rsdp.Load32(20);
+			if (length < 36 || length > MaximumTableSize ||
+				!LimineBoot.TryGetFirmwareRange(physical, length, out rsdp) || !ChecksumValid(rsdp, length))
+				return false;
+			address = rsdp.Load64(24);
+			if (address != 0)
+			{
+				useXsdt = true;
+				return true;
+			}
+		}
+		address = rsdp.Load32(16);
+		return address != 0;
+	}
+
+	private static bool TryReadTable(ulong address, uint signature, out byte[] table)
+	{
+		table = null;
+		if (!LimineBoot.TryGetFirmwareRange(address, HeaderSize, out var source))
+			return false;
+		var length = source.Load32(4);
+		if (source.Load32() != signature || length < HeaderSize || length > MaximumTableSize ||
+			!LimineBoot.TryGetFirmwareRange(address, length, out source) || !ChecksumValid(source, length))
+			return false;
+
+		table = new byte[length];
+		for (var offset = 0u; offset < length; offset++)
+			table[offset] = source.Load8(offset);
+		return true;
+	}
+
+	private static bool ChecksumValid(Pointer address, uint length)
+	{
+		var sum = 0u;
+		for (var offset = 0u; offset < length; offset++)
+			sum += address.Load8(offset);
+		return (sum & 0xFF) == 0;
+	}
+
+	private static uint Read32(byte[] data, int offset)
+	{
+		return (uint)data[offset] | ((uint)data[offset + 1] << 8) | ((uint)data[offset + 2] << 16) | ((uint)data[offset + 3] << 24);
+	}
+}

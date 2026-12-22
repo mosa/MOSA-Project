@@ -1,0 +1,360 @@
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
+
+using Mosa.Runtime;
+using Mosa.Runtime.x64;
+
+namespace Mosa.Kernel.BareMetal.x64;
+
+[Mosa.Runtime.NoSafePoint]
+internal static class PageTable
+{
+	private const ulong Present = 1;
+	private const ulong ReadWrite = 2;
+	private const ulong LargePage = 1UL << 7;
+	private const ulong PhysicalAddressMask = 0x000FFFFFFFFFF000UL;
+	private static ulong rootPhysicalAddress;
+
+	public static void Setup()
+	{
+		rootPhysicalAddress = Native.GetCR3() & PhysicalAddressMask;
+		if (rootPhysicalAddress == 0 || LimineBoot.GetVirtualAddressFromPhysical(new Pointer(rootPhysicalAddress)).IsNull)
+		{
+			Debug.WriteLine("x64.PageTable: Limine page-table root is unavailable");
+			Debug.Fatal();
+		}
+	}
+
+	public static void Initialize()
+	{
+		// Retain Limine's higher-half kernel and direct-map mappings.
+	}
+
+	public static void Enable()
+	{
+		AcpiProcessorDiscovery.Discover();
+	}
+
+	public static void MapVirtualAddressToPhysical(Pointer virtualAddress, Pointer physicalAddress, bool present = true)
+	{
+		if (rootPhysicalAddress == 0)
+			Debug.Fatal();
+		var address = virtualAddress.ToUInt64();
+		var fiveLevelPaging = (Native.GetCR4() & (1UL << 12)) != 0;
+		if (!PageMappingVerifier.IsCanonical(address, fiveLevelPaging))
+		{
+			Debug.WriteLine("x64.PageTable: refusing non-canonical virtual address");
+			Debug.Fatal();
+		}
+		if (!CanChangeBootloaderMapping(virtualAddress, physicalAddress, present))
+		{
+			Debug.WriteLine("x64.PageTable: refusing to change or alias Limine memory while secondary processors are parked");
+			Debug.Fatal();
+		}
+
+		var levels = fiveLevelPaging ? 5 : 4;
+		var tablePhysical = rootPhysicalAddress;
+
+		for (var level = levels; level > 1; level--)
+		{
+			var table = LimineBoot.GetVirtualAddressFromPhysical(new Pointer(tablePhysical));
+			var entryPointer = table + (((address >> (12 + 9 * (level - 1))) & 0x1FF) * 8);
+			var entry = entryPointer.Load64();
+
+			if ((entry & Present) == 0)
+			{
+				var nextTable = AllocateTable();
+				entryPointer.Store64(nextTable | Present | ReadWrite);
+				entry = nextTable | Present | ReadWrite;
+			}
+			else if ((entry & LargePage) != 0)
+			{
+				var nextTable = SplitLargePage(entry, level);
+				entry = PageMappingVerifier.SplitParentEntry(nextTable, entry);
+				entryPointer.Store64(entry);
+			}
+
+			tablePhysical = entry & PhysicalAddressMask;
+		}
+
+		var leafTable = LimineBoot.GetVirtualAddressFromPhysical(new Pointer(tablePhysical));
+		var leafPointer = leafTable + (((address >> 12) & 0x1FF) * 8);
+		leafPointer.Store64(present ? (physicalAddress.ToUInt64() & PhysicalAddressMask) | Present | ReadWrite : 0);
+		Native.Invlpg(address);
+	}
+
+	internal static bool CanChangeBootloaderMapping(Pointer virtualAddress, Pointer physicalAddress, bool present)
+	{
+		if (!PageMappingVerifier.IsCanonical(virtualAddress.ToUInt64(), (Native.GetCR4() & (1UL << 12)) != 0))
+			return false;
+		if (!LimineBoot.SmpRequested)
+			return true;
+
+		var target = physicalAddress.ToUInt64() & ~0xFFFUL;
+		if (present && (LimineBoot.IsBootloaderMemoryReleaseProtected(new Pointer(target), 1) ||
+			LimineSecondaryProcessors.IsQuarantineRangeProtected(target, Page.Size)))
+			return false;
+		if (!TryGetLeaf(virtualAddress.ToUInt64(), out var entry, out var level))
+			return true;
+		var size = 1UL << (12 + 9 * (level - 1));
+		var physicalBase = (entry & PhysicalAddressMask) & ~(size - 1);
+		return !LimineBoot.IsBootloaderRangeProtected(physicalBase, size) &&
+			!LimineSecondaryProcessors.IsQuarantineRangeProtected(physicalBase, size);
+	}
+
+	public static Pointer GetPhysicalAddressFromVirtual(Pointer virtualAddress)
+	{
+		return TryGetPhysicalAddressFromVirtual(virtualAddress, out var physical) ? physical : Pointer.Zero;
+	}
+
+	internal static bool TryGetPhysicalAddressFromVirtual(Pointer virtualAddress, out Pointer physical)
+	{
+		physical = Pointer.Zero;
+		var address = virtualAddress.ToUInt64();
+		if (!TryGetLeaf(address, out var entry, out var level))
+			return false;
+
+		var pageSize = 1UL << (12 + 9 * (level - 1));
+		physical = new Pointer(((entry & PhysicalAddressMask) & ~(pageSize - 1)) | (address & (pageSize - 1)));
+		return true;
+	}
+
+	internal static bool TryGetUncachedDirectMapping(ulong physicalAddress, ulong pat, out Pointer mapping)
+	{
+		mapping = Pointer.Zero;
+		if ((physicalAddress & 0xFFF) != 0)
+			return false;
+
+		var candidate = LimineBoot.GetVirtualAddressFromPhysical(new Pointer(physicalAddress));
+		var address = candidate.ToUInt64();
+		if (candidate.IsNull || (address & 0xFFF) != 0 || !TryGetLeaf(address, out var entry, out var level) ||
+			!PageMappingVerifier.IsUncachedLeaf(entry, level, address, physicalAddress, pat))
+			return false;
+
+		mapping = candidate;
+		return true;
+	}
+
+	internal static bool TryAuditCacheAliases(ulong physicalAddress, ulong pat, out uint aliases, out uint conflicts)
+	{
+		aliases = 0;
+		conflicts = 0;
+		if (rootPhysicalAddress == 0 || (physicalAddress & 0xFFFUL) != 0 || physicalAddress > PhysicalAddressMask ||
+			(Native.GetCR3() & PhysicalAddressMask) != rootPhysicalAddress)
+			return false;
+
+		var remainingTables = 32768u;
+		var levels = (Native.GetCR4() & (1UL << 12)) != 0 ? 5 : 4;
+		return AuditCacheAliases(rootPhysicalAddress, levels, physicalAddress, pat, ref remainingTables, ref aliases, ref conflicts);
+	}
+
+	private static bool AuditCacheAliases(ulong tablePhysical, int level, ulong physicalAddress, ulong pat,
+		ref uint remainingTables, ref uint aliases, ref uint conflicts)
+	{
+		if (remainingTables == 0 || !LimineBoot.TryGetFirmwareRange(tablePhysical, Page.Size, out var table))
+			return false;
+		remainingTables--;
+		for (var index = 0u; index < 512; index++)
+		{
+			var entry = table.Load64(index * 8);
+			if ((entry & Present) == 0)
+				continue;
+			var large = level > 1 && (entry & LargePage) != 0;
+			if (large && level > 3)
+				return false;
+			if (level == 1 || large)
+			{
+				if (!PageMappingVerifier.TryClassifyPhysicalLeaf(entry, level, physicalAddress, pat, out var alias, out var uncached))
+					return false;
+				if (alias)
+				{
+					aliases++;
+					if (!uncached)
+						conflicts++;
+				}
+			}
+			else if (!AuditCacheAliases(entry & PhysicalAddressMask, level - 1, physicalAddress, pat,
+				ref remainingTables, ref aliases, ref conflicts))
+				return false;
+		}
+		return true;
+	}
+
+	internal static bool TestCacheAliasAudit()
+	{
+		var physical = PageFrameAllocator.Allocate(5);
+		if (physical.IsNull)
+			return false;
+
+		var baseAddress = physical.ToUInt64();
+		var tables = LimineBoot.GetVirtualAddressFromPhysical(physical);
+		for (var index = 0u; index < 5; index++)
+			Page.ClearPage(tables + index * Page.Size);
+
+		var pml5 = tables;
+		var pml4 = tables + Page.Size;
+		var pdpt = tables + 2 * Page.Size;
+		var directory = tables + 3 * Page.Size;
+		var leaf = tables + 4 * Page.Size;
+		pml5.Store64(0, (baseAddress + Page.Size) | 3UL);
+		pml4.Store64(0, (baseAddress + 2 * Page.Size) | 3UL);
+		pdpt.Store64(0, (baseAddress + 3 * Page.Size) | 3UL);
+		directory.Store64(0, (baseAddress + 4 * Page.Size) | 3UL);
+		directory.Store64(8, 0x200000UL | 0x83UL);
+		leaf.Store64(0, 0x200000UL | 3UL);
+		leaf.Store64(8, 0x200000UL | 0x1BUL);
+
+		const ulong target = 0x200000UL;
+		const ulong pat = 0x0606060606060606UL & ~(0xFFUL << 24);
+		var budget = 32u;
+		var aliases = 0u;
+		var conflicts = 0u;
+		var valid = AuditCacheAliases(baseAddress + Page.Size, 4, target, pat, ref budget, ref aliases, ref conflicts) &&
+			aliases == 3 && conflicts == 2;
+		pml5.Store64(8, (baseAddress + Page.Size) | 3UL);
+		budget = 32;
+		aliases = 0;
+		conflicts = 0;
+		valid &= AuditCacheAliases(baseAddress, 5, target, pat, ref budget, ref aliases, ref conflicts) &&
+			aliases == 6 && conflicts == 4;
+		budget = 1;
+		aliases = 0;
+		conflicts = 0;
+		valid &= !AuditCacheAliases(baseAddress, 5, target, pat, ref budget, ref aliases, ref conflicts);
+		directory.Store64(8, 0UL);
+		leaf.Store64(0, 0UL);
+		budget = 32;
+		aliases = 0;
+		conflicts = 0;
+		valid &= AuditCacheAliases(baseAddress + Page.Size, 4, target, pat, ref budget, ref aliases, ref conflicts) &&
+			aliases == 1 && conflicts == 0;
+		budget = 32;
+		aliases = 0;
+		conflicts = 0;
+		valid &= AuditCacheAliases(baseAddress + Page.Size, 4, target + Page.Size, pat, ref budget, ref aliases, ref conflicts) &&
+			aliases == 0 && conflicts == 0;
+		pml4.Store64(0, 3UL);
+		budget = 32;
+		valid &= !AuditCacheAliases(baseAddress + Page.Size, 4, target, pat, ref budget, ref aliases, ref conflicts);
+		pml4.Store64(0, 0x83UL);
+		budget = 32;
+		valid &= !AuditCacheAliases(baseAddress + Page.Size, 4, target, pat, ref budget, ref aliases, ref conflicts);
+		PageFrameAllocator.Release(physical, 5);
+		return valid;
+	}
+
+	internal static bool TestLargePageSplitting()
+	{
+		const ulong physicalBase = 0x40000000UL;
+		const ulong flags = (1UL << 63) | (5UL << 59) | (1UL << 54) | 0x17FUL;
+		for (var level = 2; level <= 3; level++)
+		{
+			for (var pat = 0; pat <= 1; pat++)
+			{
+				var entry = physicalBase | flags | LargePage | (pat != 0 ? 1UL << 12 : 0);
+				var expectedFlags = flags | (level == 3 ? LargePage : 0) |
+					(pat != 0 ? 1UL << (level == 3 ? 12 : 7) : 0);
+				var childSize = level == 3 ? 0x200000UL : 0x1000UL;
+				var table = SplitLargePage(entry, level);
+				var tableVirtual = LimineBoot.GetVirtualAddressFromPhysical(new Pointer(table));
+				var valid = true;
+				for (var index = 0UL; index < 512; index++)
+					valid &= (tableVirtual + index * 8).Load64() == ((physicalBase + index * childSize) | expectedFlags);
+				PageFrameAllocator.Release(new Pointer(table), 1);
+				if (!valid)
+					return false;
+			}
+		}
+		return true;
+	}
+
+	internal static bool IsWritableRange(Pointer virtualAddress, uint size)
+	{
+		var address = virtualAddress.ToUInt64();
+		if (size == 0 || address > ulong.MaxValue - (size - 1))
+			return false;
+
+		var last = (address + size - 1) & ~0xFFFUL;
+		for (var page = address & ~0xFFFUL; ; page += 0x1000)
+		{
+			if (!TryGetLeaf(page, out _, out _, out var writable, out _) || !writable)
+				return false;
+			if (page == last)
+				return true;
+		}
+	}
+
+	internal static bool IsExecutableAddress(Pointer virtualAddress)
+		=> TryGetLeaf(virtualAddress.ToUInt64(), out _, out _, out _, out var executable) && executable;
+
+	private static bool TryGetLeaf(ulong address, out ulong entry, out int leafLevel)
+		=> TryGetLeaf(address, out entry, out leafLevel, out _, out _);
+
+	private static bool TryGetLeaf(ulong address, out ulong entry, out int leafLevel, out bool writable, out bool executable)
+	{
+		entry = 0;
+		leafLevel = 0;
+		writable = true;
+		executable = true;
+		if (rootPhysicalAddress == 0)
+			return false;
+
+		var fiveLevelPaging = (Native.GetCR4() & (1UL << 12)) != 0;
+		if (!PageMappingVerifier.IsCanonical(address, fiveLevelPaging))
+			return false;
+
+		var levels = fiveLevelPaging ? 5 : 4;
+		var tablePhysical = rootPhysicalAddress;
+		for (var level = levels; level > 0; level--)
+		{
+			var table = LimineBoot.GetVirtualAddressFromPhysical(new Pointer(tablePhysical));
+			if (table.IsNull)
+				return false;
+			entry = (table + (((address >> (12 + 9 * (level - 1))) & 0x1FF) * 8)).Load64();
+			if ((entry & Present) == 0)
+				return false;
+			writable &= PageMappingVerifier.AllowsWrite(entry);
+			executable &= PageMappingVerifier.AllowsExecute(entry);
+
+			var large = level > 1 && (entry & LargePage) != 0;
+			if (large && level > 3)
+				return false;
+			if (level == 1 || large)
+			{
+				leafLevel = level;
+				return true;
+			}
+			tablePhysical = entry & PhysicalAddressMask;
+		}
+		return false;
+	}
+
+	private static ulong AllocateTable()
+	{
+		var page = PageFrameAllocator.Allocate();
+		if (page.IsNull)
+		{
+			Debug.WriteLine("x64.PageTable: unable to allocate a page-table page");
+			Debug.Fatal();
+		}
+
+		var mapped = LimineBoot.GetVirtualAddressFromPhysical(page);
+		Page.ClearPage(mapped);
+		return page.ToUInt64();
+	}
+
+	private static ulong SplitLargePage(ulong entry, int level)
+	{
+		if (level is not (2 or 3))
+		{
+			Debug.WriteLine("x64.PageTable: unsupported large page level");
+			Debug.Fatal();
+		}
+
+		var table = AllocateTable();
+		var tableVirtual = LimineBoot.GetVirtualAddressFromPhysical(new Pointer(table));
+		for (var index = 0UL; index < 512; index++)
+			(tableVirtual + index * 8).Store64(PageMappingVerifier.SplitChildEntry(entry, level, index));
+
+		return table;
+	}
+}

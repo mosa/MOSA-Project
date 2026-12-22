@@ -45,7 +45,7 @@ public static class BootPageAllocator
 		}
 
 		var isX86Family = architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.X86 || architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.X64;
-		if ((isX86Family && !Multiboot.V2.IsAvailable) ||
+		if ((isX86Family && !Platform.IsBootMemoryRangeAvailable(region.Address, region.Size)) ||
 			(Multiboot.V2.IsAvailable && !Multiboot.V2.IsRangeAvailableToKernel(region.Address, region.Size)))
 			Debug.Fatal();
 
@@ -71,7 +71,8 @@ public static class BootPageAllocator
 		if (UsedPages > BootReserveSize || pages > BootReserveSize - UsedPages)
 			Debug.Fatal();
 
-		var result = BootReserveStartPage + UsedPages * Page.Size;
+		var physicalAddress = BootReserveStartPage + UsedPages * Page.Size;
+		var result = Platform.GetVirtualAddressFromPhysical(physicalAddress);
 		UsedPages += pages;
 
 		for (var index = 0u; index < pages; index++)

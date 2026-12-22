@@ -1,0 +1,51 @@
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
+
+using Mosa.Kernel.BareMetal.x64;
+using Xunit;
+
+namespace Mosa.Kernel.BareMetal.xUnit;
+
+public class X64MtrrVerifierTests
+{
+	[Theory]
+	[InlineData(0xFEC00000UL, true)]
+	[InlineData(0xFEDFFFFFUL, true)]
+	[InlineData(0xFEBFFFFFUL, false)]
+	[InlineData(0xFEE00000UL, false)]
+	public void MatchesVariableRangeBoundaries(ulong address, bool expected)
+	{
+		Assert.True(MtrrVerifier.TryMatchVariableRange(0xFEC00006UL, 0xFFFFFE00800UL, 44, address, out var matches, out var type));
+		Assert.Equal(expected, matches);
+		Assert.Equal(6, type);
+	}
+
+	[Fact]
+	public void IgnoresDisabledRangesButRejectsMalformedEnabledRanges()
+	{
+		Assert.True(MtrrVerifier.TryMatchVariableRange(ulong.MaxValue, 0, 36, 0xFEE00000, out var matches, out _));
+		Assert.False(matches);
+		Assert.False(MtrrVerifier.TryMatchVariableRange(0xFEC00002, 0xFFFE00800, 36, 0, out _, out _));
+		Assert.False(MtrrVerifier.TryMatchVariableRange(0xFED00006, 0xFFFE00800, 36, 0, out _, out _));
+		Assert.False(MtrrVerifier.TryMatchVariableRange(0xFEC00006, 0xFFFD00800, 36, 0, out _, out _));
+		Assert.False(MtrrVerifier.TryMatchVariableRange(0xFEC00106, 0xFFFE00800, 36, 0, out _, out _));
+		Assert.False(MtrrVerifier.TryMatchVariableRange(0xFEC00006, 0xFFFE00A00, 36, 0, out _, out _));
+		Assert.False(MtrrVerifier.TryMatchVariableRange(0, 0, 31, 0, out _, out _));
+		Assert.False(MtrrVerifier.TryMatchVariableRange(0, 0, 53, 0, out _, out _));
+		Assert.False(MtrrVerifier.TryMatchVariableRange(0, 0, 36, 1UL << 36, out _, out _));
+	}
+
+	[Theory]
+	[InlineData(0U, 6, true, 6)]
+	[InlineData(1U << 1, 6, true, 1)]
+	[InlineData(1U << 5, 6, true, 5)]
+	[InlineData((1U << 4) | (1U << 6), 6, true, 4)]
+	[InlineData((1U << 1) | (1U << 5) | 1U, 6, true, 0)]
+	[InlineData((1U << 1) | (1U << 6), 6, false, 0)]
+	[InlineData(1U << 2, 6, false, 0)]
+	[InlineData(0U, 2, false, 0)]
+	public void ResolvesMatchingRangeTypes(uint matches, byte defaultType, bool valid, byte expected)
+	{
+		Assert.Equal(valid, MtrrVerifier.TryResolveTypes(matches, defaultType, out var type));
+		Assert.Equal(expected, type);
+	}
+}
