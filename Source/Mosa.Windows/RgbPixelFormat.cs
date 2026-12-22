@@ -38,9 +38,11 @@ public readonly struct RgbPixelFormat
 
 	public uint Convert(uint argb)
 	{
+		if (redBits == 8 && greenBits == 8 && blueBits == 8 && redShift == 16 && greenShift == 8 && blueShift == 0)
+			return argb & 0x00FFFFFF;
 		return Scale((argb >> 16) & 255, redBits) << redShift
 			| Scale((argb >> 8) & 255, greenBits) << greenShift
-			| Scale(argb & 255, blueBits) << blueShift;
+		| Scale(argb & 255, blueBits) << blueShift;
 	}
 
 	private static uint Mask(int shift, int bits)
@@ -52,5 +54,5 @@ public readonly struct RgbPixelFormat
 
 	private static bool IsValidChannel(int shift, int bits) => bits > 0 && bits <= 8 && shift >= 0 && shift <= 32 - bits;
 
-	private static uint Scale(uint value, int bits) => (value * ((1u << bits) - 1) + 127) / 255;
+	private static uint Scale(uint value, int bits) => bits == 8 ? value : (value * ((1u << bits) - 1) + 127) / 255;
 }
