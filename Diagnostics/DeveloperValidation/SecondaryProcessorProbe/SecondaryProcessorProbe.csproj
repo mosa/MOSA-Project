@@ -1,17 +1,19 @@
 <Project Sdk="Microsoft.NET.Sdk">
-	<Import Project="..\..\..\..\Source\Mosa.BareMetal.targets" />
+	<Import Project="..\..\..\Source\Mosa.BareMetal.targets" />
 	<PropertyGroup>
+		<TargetFramework>net10.0</TargetFramework>
+		<LangVersion>14.0</LangVersion>
 		<AssemblyName>Mosa.Kernel.BareMetal.x86</AssemblyName>
 		<EnableDefaultCompileItems>false</EnableDefaultCompileItems>
-		<ProbeScheduler Condition="'$(ProbeScheduler)' == ''">..\..\..\..\Source\Mosa.Kernel.BareMetal.x86\Scheduler.cs</ProbeScheduler>
+		<ProbeScheduler Condition="'$(ProbeScheduler)' == ''">..\..\..\Source\Mosa.Kernel.BareMetal.x86\Scheduler.cs</ProbeScheduler>
 	</PropertyGroup>
 	<ItemGroup>
-		<Compile Include="..\..\..\..\Source\Mosa.Kernel.BareMetal.x86\**\*.cs" Exclude="..\..\..\..\Source\Mosa.Kernel.BareMetal.x86\obj\**;..\..\..\..\Source\Mosa.Kernel.BareMetal.x86\ProcessorTopology.cs;..\..\..\..\Source\Mosa.Kernel.BareMetal.x86\ApStartup.cs;..\..\..\..\Source\Mosa.Kernel.BareMetal.x86\Scheduler.cs" />
+		<Compile Include="..\..\..\Source\Mosa.Kernel.BareMetal.x86\**\*.cs" Exclude="..\..\..\Source\Mosa.Kernel.BareMetal.x86\obj\**;..\..\..\Source\Mosa.Kernel.BareMetal.x86\ProcessorTopology.cs;..\..\..\Source\Mosa.Kernel.BareMetal.x86\ApStartup.cs;..\..\..\Source\Mosa.Kernel.BareMetal.x86\Scheduler.cs" />
 		<Compile Include="$(ProbeTopology)" />
 		<Compile Include="$(ProbeStartup)" />
 		<Compile Include="$(ProbeScheduler)" />
-		<ProjectReference Include="..\..\..\..\Source\Mosa.Kernel.BareMetal.Intel\Mosa.Kernel.BareMetal.Intel.csproj" />
-		<ProjectReference Include="..\..\..\..\Source\Mosa.Kernel.BareMetal\Mosa.Kernel.BareMetal.csproj" />
-		<ProjectReference Include="..\..\..\..\Source\Mosa.Runtime.x86\Mosa.Runtime.x86.csproj" />
+		<ProjectReference Include="..\..\..\Source\Mosa.Kernel.BareMetal.Intel\Mosa.Kernel.BareMetal.Intel.csproj" />
+		<ProjectReference Include="..\..\..\Source\Mosa.Kernel.BareMetal\Mosa.Kernel.BareMetal.csproj" />
+		<ProjectReference Include="..\..\..\Source\Mosa.Runtime.x86\Mosa.Runtime.x86.csproj" />
 	</ItemGroup>
 </Project>

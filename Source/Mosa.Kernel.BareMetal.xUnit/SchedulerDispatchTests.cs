@@ -25,6 +25,29 @@ namespace Mosa.Kernel.BareMetal.xUnit
 		}
 
 		[Fact]
+		public void GeneralThreadPlacementCyclesAcrossProcessorSlots()
+		{
+			var nextProcessor = 0;
+			var processors = Enumerable.Range(0, 7)
+				.Select(_ => SchedulerDispatch.ClaimNextProcessor(ref nextProcessor, 3))
+				.ToArray();
+
+			Assert.Equal(new[] { 0, 1, 2, 0, 1, 2, 0 }, processors);
+		}
+
+		[Fact]
+		public void ConcurrentGeneralThreadPlacementRemainsBalanced()
+		{
+			var nextProcessor = 0;
+			var processors = new int[32];
+			Parallel.For(0, processors.Length, index =>
+				processors[index] = SchedulerDispatch.ClaimNextProcessor(ref nextProcessor, 4));
+
+			for (var processor = 0; processor < 4; processor++)
+				Assert.Equal(8, processors.Count(candidate => candidate == processor));
+		}
+
+		[Fact]
 		public void IdleFallbackIsNeverNullAndDoesNotSkipFirstUser()
 		{
 			var threads = CreateThreads(4);

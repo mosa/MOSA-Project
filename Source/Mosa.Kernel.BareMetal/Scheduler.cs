@@ -27,6 +27,9 @@ public static class Scheduler
 	private static Thread[] RetiringThreads;
 	private static int[] StartedProcessors;
 	private static int processorSlotCount;
+	private static int nextProcessorAssignment;
+	private static int parallelForClaim;
+	private static ParallelForWork activeParallelForWork;
 
 	private static int clockTicks;
 	private static int[] processorClockTicks;
@@ -201,9 +204,66 @@ public static class Scheduler
 		Debug.WriteLine("Scheduler:Start() [Exit]");
 	}
 
+	/// <summary>Creates a thread assigned round-robin to the available scheduler processor slots.</summary>
+	/// <remarks>Thread stacks remain bound to their assigned processor and do not migrate.</remarks>
 	public static uint CreateThread(ThreadStart thread)
 	{
-		return CreateThread(thread, DefaultStackSize, -1).Index;
+		var processor = SchedulerDispatch.ClaimNextProcessor(ref nextProcessorAssignment, processorSlotCount);
+		return CreateThread(thread, DefaultStackSize, processor).Index;
+	}
+
+	/// <summary>Creates a named thread assigned round-robin to the available scheduler processor slots.</summary>
+	public static uint CreateThread(ThreadStart thread, string name)
+	{
+		var processor = SchedulerDispatch.ClaimNextProcessor(ref nextProcessorAssignment, processorSlotCount);
+		return CreateThread(thread, DefaultStackSize, processor, false, name).Index;
+	}
+
+	/// <summary>
+	/// Runs an index range across the available processors and waits for every iteration to finish.
+	/// Worker threads are pinned to secondary processor slots; the calling processor also runs iterations.
+	/// </summary>
+	public static void ParallelFor(int startIndex, int endIndex, Action<int> action)
+	{
+		if (action == null)
+			throw new ArgumentNullException(nameof(action));
+		if (endIndex < startIndex)
+			throw new ArgumentOutOfRangeException(nameof(endIndex));
+		if (startIndex == endIndex)
+			return;
+
+		if (!IsCurrentProcessorStarted || processorSlotCount < 2)
+		{
+			for (var index = startIndex; index < endIndex; index++)
+				action(index);
+			return;
+		}
+
+		var workerCount = (int)Math.Min(processorSlotCount - 1L, (long)endIndex - startIndex - 1);
+		if (workerCount == 0)
+		{
+			action(startIndex);
+			return;
+		}
+
+		if (Interlocked.CompareExchange(ref parallelForClaim, 1, 0) != 0)
+		{
+			for (var index = startIndex; index < endIndex; index++)
+				action(index);
+			return;
+		}
+
+		var work = new ParallelForWork(startIndex, endIndex, action);
+		activeParallelForWork = work;
+		for (var processor = 1; processor <= workerCount; processor++)
+			CreateThreadOnProcessor(ParallelWorker, processor, "Parallel worker");
+
+		work.Run();
+		while (work.CompletedWorkers != workerCount)
+			Platform.Scheduler.Yield();
+
+		activeParallelForWork = null;
+		Interlocked.Exchange(ref parallelForClaim, 0);
 	}
 
 	/// <summary>
@@ -212,24 +272,36 @@ public static class Scheduler
 	/// </summary>
 	public static uint CreateThreadOnProcessor(ThreadStart thread, int processorIndex)
 	{
+		return CreateThreadOnProcessor(thread, processorIndex, null);
+	}
+
+	/// <summary>Creates a named thread bound to a scheduler slot.</summary>
+	public static uint CreateThreadOnProcessor(ThreadStart thread, int processorIndex, string name)
+	{
 		if (processorIndex < 0 || processorIndex >= processorSlotCount)
 		{
 			Debug.WriteLine("Scheduler: invalid thread processor slot");
 			Debug.Fatal();
 		}
 
-		return CreateThread(thread, DefaultStackSize, processorIndex).Index;
+		return CreateThread(thread, DefaultStackSize, processorIndex, false, name).Index;
 	}
 
 	/// <summary>Creates an x86 thread whose slot may be explicitly recycled after termination.</summary>
 	public static Thread CreateRecyclableThreadOnProcessor(ThreadStart thread, int processorIndex)
+	{
+		return CreateRecyclableThreadOnProcessor(thread, processorIndex, null);
+	}
+
+	/// <summary>Creates a named x86 thread whose slot may be explicitly recycled after termination.</summary>
+	public static Thread CreateRecyclableThreadOnProcessor(ThreadStart thread, int processorIndex, string name)
 	{
 		if (!Platform.Scheduler.SupportsMonitorOwnershipAccounting() || processorIndex < 0 || processorIndex >= processorSlotCount)
 		{
 			Debug.WriteLine("Scheduler: recyclable thread requires monitor accounting and a valid processor");
 			Debug.Fatal();
 		}
-		return CreateThread(thread, DefaultStackSize, processorIndex, true);
+		return CreateThread(thread, DefaultStackSize, processorIndex, true, name);
 	}
 
 	/// <summary>
@@ -381,6 +453,7 @@ public static class Scheduler
 		processorClockTicks = new int[processorSlotCount];
 		processorIdleClockTicks = new int[processorSlotCount];
 		clockTicks = 0;
+		nextProcessorAssignment = 0;
 		NextThreadID = 0;
 
 		for (var i = 0u; i < MaxThreads; i++)
@@ -396,6 +469,7 @@ public static class Scheduler
 		{
 			Threads[processor].CreationClaim = 1;
 			CreateThread(address, 2, (uint)processor, processor);
+			Threads[processor].Name = "Idle";
 		}
 
 		Debug.WriteLine("Scheduler:Setup() [Exit]");
@@ -492,13 +566,13 @@ public static class Scheduler
 
 	#region Private API
 
-	private static Thread CreateThread(ThreadStart thread, uint stackSize, int processorIndex, bool recyclable = false)
+	private static Thread CreateThread(ThreadStart thread, uint stackSize, int processorIndex, bool recyclable = false, string name = null)
 	{
 		Debug.WriteLine("Scheduler:CreateThread()");
 
 		var address = GetAddress(thread);
 
-		var newthread = CreateThread(address, stackSize, processorIndex, recyclable);
+		var newthread = CreateThread(address, stackSize, processorIndex, recyclable, name);
 
 		Debug.WriteLine("Scheduler:CreateThread() [Exit]");
 
@@ -570,7 +644,7 @@ public static class Scheduler
 		return Intrinsic.GetDelegateTargetAddress(d);
 	}
 
-	private static Thread CreateThread(Pointer methodAddress, uint stackSize, int processorIndex, bool recyclable)
+	private static Thread CreateThread(Pointer methodAddress, uint stackSize, int processorIndex, bool recyclable, string name)
 	{
 		Debug.WriteLine("Scheduler:CreateThread(Pointer,uint)");
 
@@ -583,14 +657,14 @@ public static class Scheduler
 		}
 
 		var pages = (stackSize + Page.Size - 1) / Page.Size;
-		var thread = CreateThread(methodAddress, pages, index, processorIndex);
+		var thread = CreateThread(methodAddress, pages, index, processorIndex, name);
 
 		Debug.WriteLine("Scheduler:CreateThread(Pointer,uint) [Exit]");
 
 		return thread;
 	}
 
-	private static Thread CreateThread(Pointer methodAddress, uint pages, uint threadID, int processorIndex)
+	private static Thread CreateThread(Pointer methodAddress, uint pages, uint threadID, int processorIndex, string name = null)
 	{
 		Debug.WriteLine("Scheduler:CreateThread(Pointer, uint, uint)");
 
@@ -628,6 +702,7 @@ public static class Scheduler
 		thread.StackStatePointer = bottom;
 		thread.Ticks = 0;
 		thread.ID = (uint)Interlocked.Increment(ref NextThreadID);
+		thread.Name = name;
 		thread.ProcessorIndex = processorIndex;
 		thread.Status = ThreadStatus.Running;
 
@@ -653,11 +728,60 @@ public static class Scheduler
 
 	private static void SwitchToThread(Thread thread)
 	{
-		thread.Ticks++;
+		SchedulerStatistics.RecordDispatch(thread, processorSlotCount);
 
 		SetCurrentThread(thread);
 
 		Platform.Scheduler.SwitchToThread(thread);
+	}
+
+	private static void ParallelWorker()
+	{
+		var work = activeParallelForWork;
+		if (work == null)
+		{
+			Debug.WriteLine("Scheduler: parallel worker has no active job");
+			Debug.Fatal();
+		}
+		work.RunWorker();
+	}
+
+	private sealed class ParallelForWork
+	{
+		private readonly int endIndex;
+		private readonly Action<int> action;
+		private int nextIndex;
+		private int completedWorkers;
+
+		internal int CompletedWorkers => Interlocked.CompareExchange(ref completedWorkers, 0, 0);
+
+		internal ParallelForWork(int startIndex, int endIndex, Action<int> action)
+		{
+			this.endIndex = endIndex;
+			this.action = action;
+			nextIndex = startIndex;
+		}
+
+		internal void RunWorker()
+		{
+			Run();
+			Interlocked.Increment(ref completedWorkers);
+		}
+
+		internal void Run()
+		{
+			while (true)
+			{
+				var index = Interlocked.CompareExchange(ref nextIndex, 0, 0);
+				if (index >= endIndex)
+					return;
+
+				if (Interlocked.CompareExchange(ref nextIndex, index + 1, index) != index)
+					continue;
+
+				action(index);
+			}
+		}
 	}
 
 	private static uint FindEmptyThreadSlot(bool recyclable)

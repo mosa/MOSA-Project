@@ -4,7 +4,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 Set-Location $root
 
 # This probe builds isolated kernels with injected AP failures. Never use normal build output.
@@ -80,6 +80,17 @@ $result = Run-Probe 8 $schedulerImage
 if (!$result.Contains('x86.AP: online (parked): 7') -or !$result.Contains('Scheduler probe: sixteen workers completed allocations') -or !$result.Contains('Scheduler probe: both threads observed preemption') -or !$result.Contains('Scheduler probe: processor slots: 1')) {
 	Write-Host $result
 	throw 'Parked-only startup did not preserve single-processor scheduling and timer preemption.'
+}
+
+Write-Host 'Checking general thread distribution across eight scheduler processors'
+$result = & dotnet $launcher $schedulerImage -cores 8 "-o$Optimization" -check -test -timeout 45 -bootoptions 'serialdebug,secondary-processors=1,experimental-secondary-scheduler=1' @runtimeSettings 2>&1 | Out-String
+if ($LASTEXITCODE -ne 0 -or !$result.Contains('x86.AP: online (parked): 7') -or
+	!$result.Contains('Scheduler probe: sixteen workers completed allocations') -or
+	!$result.Contains('Scheduler probe: processors with workers: 8') -or
+	!$result.Contains('Scheduler probe: online processor count: 8') -or
+	!$result.Contains('Scheduler probe: processor slots: 8') -or !$result.Contains('Test Result: PASSED')) {
+	Write-Host $result
+	throw 'Ordinary scheduler threads were not distributed across all eight processors.'
 }
 
 $releasePoint = 'handoff.Store32(ManagedEntryOffset, entry.ToInt32());'
@@ -376,4 +387,4 @@ foreach ($case in @('parked', 'timeout')) {
 		throw "Frame release guard did not survive $case."
 	}
 }
-Write-Host 'Test-only secondary-processor startup probe passed; AP startup, BSP scheduler activity and startup guards were exercised. Cross-core scheduling was not verified.'
+Write-Host 'Test-only secondary-processor startup probe passed; AP startup, BSP scheduler activity, startup guards and eight-processor general thread distribution were verified.'

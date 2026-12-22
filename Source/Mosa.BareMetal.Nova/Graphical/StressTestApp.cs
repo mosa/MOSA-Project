@@ -92,7 +92,7 @@ internal sealed class StressTestApp
 		if (enabled && !worker.Created)
 		{
 			worker.Memory = new uint[65536];
-			worker.Slot = Scheduler.CreateThread(entryPoints[index]);
+			worker.Slot = Scheduler.CreateThread(entryPoints[index], names[index]);
 			worker.Created = true;
 		}
 		Interlocked.Exchange(ref worker.Enabled, enabled ? 1 : 0);
