@@ -148,7 +148,7 @@ public static class BootOptions
 				parsematch = parsematch && (len == keylen);
 				parsekey = false;
 				parsevalue = true;
-				start = at + 1;
+				start = at;
 				len = 0;
 			}
 			else if (parsekey)

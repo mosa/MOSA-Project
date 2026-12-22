@@ -25,6 +25,9 @@ public static class Program
 		Debug.WriteLine(CpuInfo.OperatingSystemSummary);
 		Debug.WriteLine("##PASS##");
 
+		if (BootOptions.IsValue("network-probe", "1"))
+			NetworkProbe.Run();
+
 		if (Platform.GetPlatformArchitecture() == PlatformArchitecture.ARM32 || BootOptions.IsValue("novaui", "consolemode"))
 			ConsoleMode.Initialize();
 		else if (BootOptions.IsValue("novaui", "windows"))
