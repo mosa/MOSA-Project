@@ -26,10 +26,11 @@ public static class Scheduler
 	private static Thread[] CurrentThreads;
 	private static Thread[] RetiringThreads;
 	private static int[] StartedProcessors;
+	private static int[] runnableThreadCounts;
 	private static int processorSlotCount;
-	private static int nextProcessorAssignment;
 	private static int parallelForClaim;
 	private static ParallelForWork activeParallelForWork;
+	private static ParallelWorkerSlot[] parallelWorkers;
 
 	private static int clockTicks;
 	private static int[] processorClockTicks;
@@ -204,24 +205,24 @@ public static class Scheduler
 		Debug.WriteLine("Scheduler:Start() [Exit]");
 	}
 
-	/// <summary>Creates a thread assigned round-robin to the available scheduler processor slots.</summary>
-	/// <remarks>Thread stacks remain bound to their assigned processor and do not migrate.</remarks>
+	/// <summary>Creates a thread on the least-loaded scheduler processor slot.</summary>
+	/// <remarks>Equal loads prefer secondary slots; threads remain bound to their assigned processor and do not migrate.</remarks>
 	public static uint CreateThread(ThreadStart thread)
 	{
-		var processor = SchedulerDispatch.ClaimNextProcessor(ref nextProcessorAssignment, processorSlotCount);
-		return CreateThread(thread, DefaultStackSize, processor).Index;
+		return CreateThread(thread, DefaultStackSize, -1).Index;
 	}
 
-	/// <summary>Creates a named thread assigned round-robin to the available scheduler processor slots.</summary>
+	/// <summary>Creates a named thread on the least-loaded scheduler processor slot.</summary>
+	/// <remarks>Equal loads prefer secondary slots; threads remain bound to their assigned processor and do not migrate.</remarks>
 	public static uint CreateThread(ThreadStart thread, string name)
 	{
-		var processor = SchedulerDispatch.ClaimNextProcessor(ref nextProcessorAssignment, processorSlotCount);
-		return CreateThread(thread, DefaultStackSize, processor, false, name).Index;
+		return CreateThread(thread, DefaultStackSize, -1, false, name).Index;
 	}
 
 	/// <summary>
-	/// Runs an index range across the available processors and waits for every iteration to finish.
-	/// Worker threads are pinned to secondary processor slots; the calling processor also runs iterations.
+	/// Runs an index range across available processors using persistent workers and the caller.
+	/// On an action exception, stops assigning work, waits for workers, and rethrows the first exception on the caller.
+	/// The pool remains available for subsequent calls. Concurrent or nested calls execute serially.
 	/// </summary>
 	public static void ParallelFor(int startIndex, int endIndex, Action<int> action)
 	{
@@ -253,17 +254,32 @@ public static class Scheduler
 			return;
 		}
 
-		var work = new ParallelForWork(startIndex, endIndex, action);
-		activeParallelForWork = work;
-		for (var processor = 1; processor <= workerCount; processor++)
-			CreateThreadOnProcessor(ParallelWorker, processor, "Parallel worker");
+		try
+		{
+			EnsureParallelWorkers();
+			var work = new ParallelForWork(startIndex, endIndex, action);
+			activeParallelForWork = work;
+			var caller = GetProcessorIndex();
+			var assigned = 0;
+			for (var processor = 0; processor < processorSlotCount && assigned < workerCount; processor++)
+			{
+				if (processor == caller)
+					continue;
+				QueueParallelWork(parallelWorkers[processor], work);
+				assigned++;
+			}
 
-		work.Run();
-		while (work.CompletedWorkers != workerCount)
-			Platform.Scheduler.Yield();
-
-		activeParallelForWork = null;
-		Interlocked.Exchange(ref parallelForClaim, 0);
+			work.Run();
+			while (work.CompletedWorkers != workerCount)
+				Platform.Scheduler.Yield();
+			if (work.Error != null)
+				throw work.Error;
+		}
+		finally
+		{
+			activeParallelForWork = null;
+			Interlocked.Exchange(ref parallelForClaim, 0);
+		}
 	}
 
 	/// <summary>
@@ -407,7 +423,7 @@ public static class Scheduler
 			request.Cancelled = cancelled;
 			request.Completed = true;
 			if (thread.Status == ThreadStatus.Sleeping)
-				thread.Status = ThreadStatus.Running;
+				SetThreadStatus(thread, ThreadStatus.Running);
 		}
 		finally
 		{
@@ -450,10 +466,10 @@ public static class Scheduler
 		CurrentThreads = new Thread[processorSlotCount];
 		RetiringThreads = new Thread[processorSlotCount];
 		StartedProcessors = new int[processorSlotCount];
+		runnableThreadCounts = new int[processorSlotCount];
 		processorClockTicks = new int[processorSlotCount];
 		processorIdleClockTicks = new int[processorSlotCount];
 		clockTicks = 0;
-		nextProcessorAssignment = 0;
 		NextThreadID = 0;
 
 		for (var i = 0u; i < MaxThreads; i++)
@@ -562,6 +578,32 @@ public static class Scheduler
 		return processor;
 	}
 
+	private static int ReserveLeastLoadedProcessor()
+	{
+		var interruptState = Platform.Interrupt.SaveAndDisable();
+		try
+		{
+			return SchedulerDispatch.SelectLeastLoadedAndReserve(runnableThreadCounts);
+		}
+		finally
+		{
+			Platform.Interrupt.Restore(interruptState);
+		}
+	}
+
+	private static void SetThreadStatus(Thread thread, ThreadStatus status)
+	{
+		var interruptState = Platform.Interrupt.SaveAndDisable();
+		try
+		{
+			SchedulerDispatch.SetRunnableStatus(thread, runnableThreadCounts, status, thread.Index >= processorSlotCount);
+		}
+		finally
+		{
+			Platform.Interrupt.Restore(interruptState);
+		}
+	}
+
 	#endregion Internal API
 
 	#region Private API
@@ -622,7 +664,7 @@ public static class Scheduler
 	{
 		if (thread.Status == ThreadStatus.Running || thread.Status == ThreadStatus.Sleeping)
 		{
-			thread.Status = ThreadStatus.Terminating;
+			SetThreadStatus(thread, ThreadStatus.Terminating);
 
 			// TODO: release stack memory
 		}
@@ -703,8 +745,20 @@ public static class Scheduler
 		thread.Ticks = 0;
 		thread.ID = (uint)Interlocked.Increment(ref NextThreadID);
 		thread.Name = name;
-		thread.ProcessorIndex = processorIndex;
-		thread.Status = ThreadStatus.Running;
+		if (threadID >= processorSlotCount && processorIndex < 0)
+		{
+			processorIndex = ReserveLeastLoadedProcessor();
+			thread.ProcessorIndex = processorIndex;
+			thread.Status = ThreadStatus.Running;
+		}
+		else
+		{
+			thread.ProcessorIndex = processorIndex;
+			if (threadID >= processorSlotCount)
+				SetThreadStatus(thread, ThreadStatus.Running);
+			else
+				thread.Status = ThreadStatus.Running;
+		}
 
 		Debug.WriteLine("Scheduler:CreateThread(Pointer, uint, uint) [Exit]");
 
@@ -718,7 +772,7 @@ public static class Scheduler
 
 	private static void Sleep(Thread thread)
 	{
-		thread.Status = ThreadStatus.Sleeping;
+		SetThreadStatus(thread, ThreadStatus.Sleeping);
 	}
 
 	private static void SetCurrentThread(Thread thread)
@@ -735,52 +789,65 @@ public static class Scheduler
 		Platform.Scheduler.SwitchToThread(thread);
 	}
 
-	private static void ParallelWorker()
+	private sealed class ParallelWorkerSlot
 	{
-		var work = activeParallelForWork;
-		if (work == null)
-		{
-			Debug.WriteLine("Scheduler: parallel worker has no active job");
-			Debug.Fatal();
-		}
-		work.RunWorker();
+		internal Thread Thread;
+		internal ParallelForWork Pending;
 	}
 
-	private sealed class ParallelForWork
+	private static void EnsureParallelWorkers()
 	{
-		private readonly int endIndex;
-		private readonly Action<int> action;
-		private int nextIndex;
-		private int completedWorkers;
+		if (parallelWorkers != null)
+			return;
+		var workers = new ParallelWorkerSlot[processorSlotCount];
+		for (var processor = 0; processor < workers.Length; processor++)
+			workers[processor] = new ParallelWorkerSlot();
+		parallelWorkers = workers;
+		for (var processor = 0; processor < workers.Length; processor++)
+			workers[processor].Thread = CreateThread(ParallelWorker, DefaultStackSize, processor, false, "Parallel worker");
+	}
 
-		internal int CompletedWorkers => Interlocked.CompareExchange(ref completedWorkers, 0, 0);
-
-		internal ParallelForWork(int startIndex, int endIndex, Action<int> action)
+	private static void QueueParallelWork(ParallelWorkerSlot worker, ParallelForWork work)
+	{
+		var thread = worker.Thread;
+		var state = LockSystemCall(thread);
+		worker.Pending = work;
+		var request = thread.ActiveSystemCall;
+		if (request != null && !request.Completed)
 		{
-			this.endIndex = endIndex;
-			this.action = action;
-			nextIndex = startIndex;
+			request.Completed = true;
+			if (thread.Status == ThreadStatus.Sleeping)
+				SetThreadStatus(thread, ThreadStatus.Running);
 		}
+		UnlockSystemCall(thread, state);
+	}
 
-		internal void RunWorker()
+	private static void ParallelWorker()
+	{
+		var worker = parallelWorkers[GetProcessorIndex()];
+		var thread = GetCurrentThread();
+		var request = new SystemCallRequest(thread);
+		while (true)
 		{
-			Run();
-			Interlocked.Increment(ref completedWorkers);
-		}
-
-		internal void Run()
-		{
-			while (true)
+			var state = LockSystemCall(thread);
+			var work = worker.Pending;
+			worker.Pending = null;
+			if (work == null)
 			{
-				var index = Interlocked.CompareExchange(ref nextIndex, 0, 0);
-				if (index >= endIndex)
-					return;
-
-				if (Interlocked.CompareExchange(ref nextIndex, index + 1, index) != index)
-					continue;
-
-				action(index);
+				request.Completed = false;
+				thread.ActiveSystemCall = request;
 			}
+			UnlockSystemCall(thread, state);
+			if (work != null)
+			{
+				work.RunWorker();
+				continue;
+			}
+
+			Platform.Scheduler.SignalSystemCall();
+			state = LockSystemCall(thread);
+			thread.ActiveSystemCall = null;
+			UnlockSystemCall(thread, state);
 		}
 	}
 

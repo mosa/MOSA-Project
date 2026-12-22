@@ -77,7 +77,7 @@ foreach ($cores in @(2, 4, 8)) {
 
 Write-Host 'Checking timer preemption after eight-CPU startup'
 $result = Run-Probe 8 $schedulerImage
-if (!$result.Contains('x86.AP: online (parked): 7') -or !$result.Contains('Scheduler probe: sixteen workers completed allocations') -or !$result.Contains('Scheduler probe: both threads observed preemption') -or !$result.Contains('Scheduler probe: processor slots: 1')) {
+if (!$result.Contains('x86.AP: online (parked): 7') -or !$result.Contains('Scheduler probe: sixteen workers completed allocations') -or !$result.Contains('Scheduler probe: both threads observed preemption') -or !$result.Contains('Scheduler probe: processor slots: 1') -or !$result.Contains('Scheduler probe: environment processor count: 1')) {
 	Write-Host $result
 	throw 'Parked-only startup did not preserve single-processor scheduling and timer preemption.'
 }
@@ -88,6 +88,8 @@ if ($LASTEXITCODE -ne 0 -or !$result.Contains('x86.AP: online (parked): 7') -or
 	!$result.Contains('Scheduler probe: sixteen workers completed allocations') -or
 	!$result.Contains('Scheduler probe: processors with workers: 8') -or
 	!$result.Contains('Scheduler probe: online processor count: 8') -or
+	!$result.Contains('Scheduler probe: environment processor count: 8') -or
+	!$result.Contains('Scheduler probe: persistent parallel pool passed') -or
 	!$result.Contains('Scheduler probe: processor slots: 8') -or !$result.Contains('Test Result: PASSED')) {
 	Write-Host $result
 	throw 'Ordinary scheduler threads were not distributed across all eight processors.'

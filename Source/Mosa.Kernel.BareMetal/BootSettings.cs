@@ -7,6 +7,5 @@ public static class BootSettings
 	public static bool EnableVirtualMemory;
 	public static bool EnableMinimalBoot;
 	public static bool EnableDebugOutput;
-	public static bool EnableExperimentalSecondaryProcessorStartup;
-	public static bool EnableExperimentalSecondaryProcessorScheduling;
+	public static bool EnableSecondaryProcessors;
 }
