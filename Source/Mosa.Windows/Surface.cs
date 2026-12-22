@@ -58,9 +58,15 @@ public sealed class Surface
 			else if ((color >> 24) != 255)
 				IsOpaque = false;
 		}
-		for (var row = top; row < bottom; row++)
-			for (var column = left; column < right; column++)
-				pixels[(int)row * Stride + (int)column] = color;
+		var firstColumn = (int)left;
+		var columnCount = (int)(right - left);
+		for (var row = (int)top; row < bottom; row++)
+		{
+			var index = row * Stride + firstColumn;
+			var end = index + columnCount;
+			while (index < end)
+				pixels[index++] = color;
+		}
 	}
 
 	/// <summary>Composites a clipped premultiplied color over the surface.</summary>
@@ -78,12 +84,18 @@ public sealed class Surface
 		var top = Math.Max(0L, y);
 		var right = Math.Min((long)Width, (long)x + width);
 		var bottom = Math.Min((long)Height, (long)y + height);
-		for (var row = top; row < bottom; row++)
-			for (var column = left; column < right; column++)
+		var firstColumn = (int)left;
+		var columnCount = (int)(right - left);
+		for (var row = (int)top; row < bottom; row++)
+		{
+			var index = row * Stride + firstColumn;
+			var end = index + columnCount;
+			while (index < end)
 			{
-				var index = (int)row * Stride + (int)column;
 				pixels[index] = Blend(color, pixels[index], 255 - alpha);
+				index++;
 			}
+		}
 	}
 
 	/// <summary>Composites a clipped source rectangle using premultiplied source-over alpha.</summary>
@@ -100,11 +112,19 @@ public sealed class Surface
 		var top = Math.Max(0L, Math.Max(-(long)sourceY, -(long)destinationY));
 		var right = Math.Min((long)width, Math.Min((long)source.Width - sourceX, (long)Width - destinationX));
 		var bottom = Math.Min((long)height, Math.Min((long)source.Height - sourceY, (long)Height - destinationY));
+		var columnCount = (int)(right - left);
 		for (var row = top; row < bottom; row++)
 		{
 			var sourceIndex = (int)(sourceY + row) * source.Stride + (int)(sourceX + left);
 			var destinationIndex = (int)(destinationY + row) * Stride + (int)(destinationX + left);
-			for (var column = left; column < right; column++)
+			var end = sourceIndex + columnCount;
+			if (source.IsOpaque)
+			{
+				while (sourceIndex < end)
+					pixels[destinationIndex++] = source.pixels[sourceIndex++];
+				continue;
+			}
+			while (sourceIndex < end)
 			{
 				var foreground = source.pixels[sourceIndex++];
 				var alpha = foreground >> 24;
@@ -115,6 +135,29 @@ public sealed class Surface
 				destinationIndex++;
 			}
 		}
+	}
+
+	internal void BlendPixelCoverage(int x, int y, uint color, int coverage)
+	{
+		if (coverage <= 0)
+			return;
+		if (coverage >= 255)
+		{
+			BlendFill(x, y, 1, 1, color);
+			return;
+		}
+		var alpha = (color >> 24) * (uint)coverage;
+		var red = ((color >> 16) & 255) * (uint)coverage;
+		var green = ((color >> 8) & 255) * (uint)coverage;
+		var blue = (color & 255) * (uint)coverage;
+		var source = ((alpha + 127) / 255 << 24) | ((red + 127) / 255 << 16)
+			| ((green + 127) / 255 << 8) | ((blue + 127) / 255);
+		var index = y * Stride + x;
+		var sourceAlpha = source >> 24;
+		if (sourceAlpha == 255)
+			pixels[index] = source;
+		else if (sourceAlpha != 0)
+			pixels[index] = Blend(source, pixels[index], 255 - sourceAlpha);
 	}
 
 	private static uint Blend(uint foreground, uint background, uint inverseAlpha)

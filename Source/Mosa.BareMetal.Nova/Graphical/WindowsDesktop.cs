@@ -23,6 +23,7 @@ internal static class WindowsDesktop
 	private static Surface startupPanel;
 	private static GlyphCache startupGlyphs;
 	private static Rectangle[] startupDamage;
+	private static ulong graphicsBenchmarkSink;
 
 	public static void ShowStartup()
 	{
@@ -695,8 +696,103 @@ internal static class WindowsDesktop
 				+ " best_ticks=" + result.Best + " average_ticks=" + result.Average + " worst_ticks=" + result.Worst);
 		}
 		Write(output, match ? "Scroll image comparison: PASS\n" : "Scroll image comparison: FAILED\n");
+		BenchmarkGraphics(output, frequency, counterMask);
 		Write(output, "Times in milliseconds; lower is better.\n");
 		Debug.WriteLine("Nova Windows benchmark complete");
+	}
+
+	private static void BenchmarkGraphics(ConsoleSession output, ulong frequency, ulong counterMask)
+	{
+		const int samples = 3;
+		const int vertexOperations = 250000;
+		const int fillIterations = 12;
+		const int conversionOperations = 100000;
+		var floatMath = new BenchmarkResult("Vertex math: float");
+		var fixedMath = new BenchmarkResult("Vertex math: fixed 24.8");
+		var rowFill = new BenchmarkResult("Surface.Fill: row spans");
+		var scalarFill = new BenchmarkResult("Surface.Fill: scalar baseline");
+		var scalarBlend = new BenchmarkResult("Surface.BlendFill: scalar source-over");
+		var directRgb = new BenchmarkResult("RGB888 present: direct");
+		var scaledRgb = new BenchmarkResult("RGB888 present: per-channel scaling");
+		var optimizedSurface = new Surface(320, 200, 320);
+		var scalarSurface = new Surface(320, 200, 320);
+		var blendSurface = new Surface(320, 1, 320);
+		var rgbFormat = new RgbPixelFormat(16, 8, 8, 8, 0, 8);
+
+		for (var sample = 0; sample < samples; sample++)
+		{
+			var x = 0.5f;
+			var y = 0.75f;
+			var start = Platform.ReadPerformanceCounter();
+			for (var i = 0; i < vertexOperations; i++)
+			{
+				var coordinate = i & 255;
+				x = (3f * x + 2f * y + coordinate) * 0.125f;
+				y = (3f * y - x + 0.5f) * 0.25f;
+			}
+			floatMath.Add((Platform.ReadPerformanceCounter() - start) & counterMask);
+			graphicsBenchmarkSink ^= (uint)(x * 256f) ^ (uint)(y * 256f);
+
+			var fixedX = 128;
+			var fixedY = 192;
+			start = Platform.ReadPerformanceCounter();
+			for (var i = 0; i < vertexOperations; i++)
+			{
+				var coordinate = (i & 255) * 256;
+				fixedX = (3 * fixedX + 2 * fixedY + coordinate) / 8;
+				fixedY = (3 * fixedY - fixedX + 128) / 4;
+			}
+			fixedMath.Add((Platform.ReadPerformanceCounter() - start) & counterMask);
+			graphicsBenchmarkSink ^= (uint)fixedX ^ (uint)fixedY;
+
+			start = Platform.ReadPerformanceCounter();
+			for (var iteration = 0; iteration < fillIterations; iteration++)
+				optimizedSurface.Fill(0, 0, optimizedSurface.Width, optimizedSurface.Height, 0xFF234567);
+			rowFill.Add((Platform.ReadPerformanceCounter() - start) & counterMask);
+
+			start = Platform.ReadPerformanceCounter();
+			for (var iteration = 0; iteration < fillIterations; iteration++)
+				for (var row = 0; row < scalarSurface.Height; row++)
+					for (var column = 0; column < scalarSurface.Width; column++)
+						scalarSurface.SetPixel(column, row, 0xFF234567);
+			scalarFill.Add((Platform.ReadPerformanceCounter() - start) & counterMask);
+
+			blendSurface.Fill(0, 0, blendSurface.Width, blendSurface.Height, 0xFF102030);
+			start = Platform.ReadPerformanceCounter();
+			for (var iteration = 0; iteration < fillIterations * 8; iteration++)
+				blendSurface.BlendFill(0, 0, blendSurface.Width, blendSurface.Height, 0x80203040);
+			scalarBlend.Add((Platform.ReadPerformanceCounter() - start) & counterMask);
+
+			uint checksum = 0;
+			start = Platform.ReadPerformanceCounter();
+			for (var i = 0; i < conversionOperations; i++)
+				checksum ^= rgbFormat.Convert((uint)i * 2654435761u);
+			directRgb.Add((Platform.ReadPerformanceCounter() - start) & counterMask);
+			graphicsBenchmarkSink ^= checksum;
+
+			checksum = 0;
+			start = Platform.ReadPerformanceCounter();
+			for (var i = 0; i < conversionOperations; i++)
+			{
+				var pixel = (uint)i * 2654435761u;
+				checksum ^= (((((pixel >> 16) & 255) * 255 + 127) / 255) << 16)
+					| (((((pixel >> 8) & 255) * 255 + 127) / 255) << 8)
+					| (((pixel & 255) * 255 + 127) / 255);
+			}
+			scaledRgb.Add((Platform.ReadPerformanceCounter() - start) & counterMask);
+			graphicsBenchmarkSink ^= checksum;
+		}
+
+		Write(output, "Graphics microbenchmarks: 3 runs per operation\n");
+		Write(output, floatMath.Name + ": " + floatMath.Summary(frequency) + "\n");
+		Write(output, fixedMath.Name + ": " + fixedMath.Summary(frequency) + "\n");
+		Write(output, rowFill.Name + ": " + rowFill.Summary(frequency) + "\n");
+		Write(output, scalarFill.Name + ": " + scalarFill.Summary(frequency) + "\n");
+		Write(output, scalarBlend.Name + ": " + scalarBlend.Summary(frequency) + "\n");
+		Write(output, directRgb.Name + ": " + directRgb.Summary(frequency) + "\n");
+		Write(output, scaledRgb.Name + ": " + scaledRgb.Summary(frequency) + "\n");
+		Write(output, "SSE2 blend timing unavailable: MOSA has no packed integer-vector API.\n");
+		Debug.WriteLine("Nova Windows graphics benchmark sink=" + graphicsBenchmarkSink);
 	}
 
 	private static bool BenchmarkScrolling(int columns, int rows, GlyphCache glyphs, ulong counterMask,
