@@ -29,26 +29,26 @@ internal sealed class TaskManagerApp
 		SampleIfDue();
 		var count = Scheduler.CaptureActiveThreads(threads);
 		var graphHeight = height >= 220 ? 48 : 24;
-		var memoryY = 32 + graphHeight;
-		var countY = memoryY + 20;
-		var headerY = countY + 16;
+		var memoryY = 28 + graphHeight + 4;
+		var headerY = memoryY + 20;
 		var rowY = headerY + 16;
-		var rows = Math.Max(1, (height - 24 - rowY) / 16);
+		var footerY = Math.Max(0, height - 20);
+		var summaryGap = height >= 220 ? 16 : 0;
+		var rows = Math.Max(1, (footerY - rowY - 16 - summaryGap) / 16);
 		lastPage = count == 0 ? 0 : (count - 1) / rows;
 		page = Math.Min(page, lastPage);
 		surface.Fill(0, 0, width, height, 0xFF101820);
 		var mid = width / 2;
 		Draw(surface, glyphs, 8, 8, "CPU " + (metrics.CpuAvailable ? metrics.CpuPercent + "%" : "--"), 0xFFFFFFFF);
-		var ram = metrics.MemoryAvailable ? metrics.MemoryPercent + "%" : "--";
-		Draw(surface, glyphs, mid + 4, 8, "RAM alloc " + ram, 0xFFFFFFFF);
+		var memoryPercent = metrics.MemoryAvailable ? metrics.MemoryPercent + "%" : "--";
+		Draw(surface, glyphs, mid + 4, 8, "Memory " + memoryPercent, 0xFFFFFFFF);
 		var memory = metrics.MemoryAvailable
-			? ((ulong)metrics.UsedPages * Page.Size / (1024 * 1024)) + "/" + ((ulong)metrics.TotalPages * Page.Size / (1024 * 1024)) + " MiB used/total"
+			? FormatMemory(metrics.TotalPages, metrics.UsedPages, metrics.FreePages, width < 440)
 			: "Memory unavailable";
-		Draw(surface, glyphs, mid + 4, memoryY, memory, 0xFFFFFFFF);
 		Graph(surface, 8, 28, Math.Max(0, mid - 12), graphHeight, metrics.CpuHistory, metrics.HistoryCount, 0xFF55DDAA);
 		Graph(surface, mid + 4, 28, Math.Max(0, width - mid - 12), graphHeight, metrics.MemoryHistory, metrics.HistoryCount, 0xFF55AAFF);
-		Draw(surface, glyphs, 8, countY, "Active threads: " + count, 0xFF80C8FF);
-		DrawThreadRow(surface, glyphs, headerY, "Slot", "Thread ID", "Core", "State", "Ticks", 0xFF80C8FF);
+		Draw(surface, glyphs, mid + 4, memoryY, memory, 0xFFFFFFFF);
+		DrawThreadRow(surface, glyphs, headerY, "Slot", "Thread ID", "Core", "State", "Ticks", "Name", 0xFF80C8FF);
 		var start = page * rows;
 		var end = Math.Min(count, start + rows);
 		for (var index = start; index < end; index++)
@@ -56,23 +56,41 @@ internal sealed class TaskManagerApp
 			var thread = threads[index];
 			var cpu = thread.ProcessorIndex < 0 ? "-" : thread.ProcessorIndex.ToString();
 			DrawThreadRow(surface, glyphs, rowY + (index - start) * 16,
-				thread.Index.ToString(), thread.ID.ToString(), cpu, StatusName(thread.Status), thread.Ticks.ToString(), 0xFFFFFFFF);
+				thread.Index.ToString(), thread.ID.ToString(), cpu, StatusName(thread.Status), thread.Ticks.ToString(), FormatThreadName(thread.Name), 0xFFFFFFFF);
 		}
-		var footer = Math.Max(0, height - 20);
+		var summaryY = rowY + (end - start) * 16 + summaryGap;
+		Draw(surface, glyphs, 8, summaryY, FormatThreadSummary(count, Scheduler.ProcessorSlotCount), 0xFFFFFFFF);
+		var footer = footerY;
 		surface.Fill(0, footer, width, 20, 0xFF26394D);
 		Draw(surface, glyphs, 8, footer + 2, "< Prev", page > 0 ? 0xFFFFFFFF : 0xFF8290A0);
 		Draw(surface, glyphs, Math.Max(72, width / 2 - 32), footer + 2, (page + 1) + "/" + (lastPage + 1), 0xFFFFFFFF);
 		Draw(surface, glyphs, Math.Max(0, width - 56), footer + 2, "Next >", page < lastPage ? 0xFFFFFFFF : 0xFF8290A0);
 	}
 
+	internal static string FormatThreadName(string name) => string.IsNullOrEmpty(name) ? "Unnamed" : name;
+
+	internal static string FormatThreadSummary(int threadCount, int coreCount) =>
+		"Active threads: " + threadCount + "  Total cores: " + coreCount;
+
+	internal static string FormatMemory(uint totalPages, uint usedPages, uint freePages, bool compact)
+	{
+		var total = (ulong)totalPages * Page.Size / (1024 * 1024);
+		var used = (ulong)usedPages * Page.Size / (1024 * 1024);
+		var free = (ulong)freePages * Page.Size / (1024 * 1024);
+		return compact
+			? "T: " + total + "Mb U: " + used + "Mb F: " + free + "Mb"
+			: "Total: " + total + "Mb Used: " + used + "Mb Free: " + free + "Mb";
+	}
+
 	private static void DrawThreadRow(Surface surface, GlyphCache glyphs, int y,
-		string slot, string id, string core, string state, string ticks, uint color)
+		string slot, string id, string core, string state, string ticks, string name, uint color)
 	{
 		Draw(surface, glyphs, 8, y, slot, color);
 		Draw(surface, glyphs, 64, y, id, color);
 		Draw(surface, glyphs, 152, y, core, color);
 		Draw(surface, glyphs, 200, y, state, color);
 		Draw(surface, glyphs, 296, y, ticks, color);
+		Draw(surface, glyphs, 344, y, name, color);
 	}
 
 	private void SampleIfDue()
@@ -169,6 +187,7 @@ internal sealed class TaskManagerMetrics
 	internal bool MemoryAvailable { get; private set; }
 	internal uint UsedPages { get; private set; }
 	internal uint TotalPages { get; private set; }
+	internal uint FreePages => TotalPages - UsedPages;
 
 	internal void AddSample(uint[] ticks, uint[] idle, int processors, uint usedPages, uint totalPages)
 	{

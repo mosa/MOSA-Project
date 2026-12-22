@@ -26,6 +26,24 @@ public class TaskManagerTests
 	}
 
 	[Fact]
+	public void IdleDispatchesDoNotIncreaseThreadTicks()
+	{
+		var schedulerIdle = new KernelThread(0);
+		var idleWait = new KernelThread(2);
+		var active = new KernelThread(3);
+		idleWait.IdleWait = 1;
+
+		SchedulerStatistics.RecordDispatch(schedulerIdle, 2);
+		SchedulerStatistics.RecordDispatch(idleWait, 2);
+		SchedulerStatistics.RecordDispatch(active, 2);
+		SchedulerStatistics.RecordDispatch(active, 2);
+
+		Assert.Equal(0u, schedulerIdle.Ticks);
+		Assert.Equal(0u, idleWait.Ticks);
+		Assert.Equal(2u, active.Ticks);
+	}
+
+	[Fact]
 	public void SnapshotsIncludeOnlyActiveSlotsAndSupportBoundedPages()
 	{
 		var threads = new[] { new KernelThread(0), new KernelThread(1), new KernelThread(2), new KernelThread(3), new KernelThread(4) };
@@ -33,6 +51,7 @@ public class TaskManagerTests
 		threads[0].ID = 10;
 		threads[1].Status = ThreadStatus.Terminated;
 		threads[2].ID = 12;
+		threads[2].Name = "Test worker";
 		threads[2].ProcessorIndex = 1;
 		threads[2].Ticks = 99;
 		threads[2].Status = ThreadStatus.Sleeping;
@@ -41,6 +60,7 @@ public class TaskManagerTests
 		Assert.Equal(3, ThreadSnapshots.Capture(threads, page, 1));
 		Assert.Equal(2u, page[0].Index);
 		Assert.Equal(12u, page[0].ID);
+		Assert.Equal("Test worker", page[0].Name);
 		Assert.Equal(1, page[0].ProcessorIndex);
 		Assert.Equal(ThreadStatus.Sleeping, page[0].Status);
 		Assert.Equal(99u, page[0].Ticks);
@@ -62,6 +82,9 @@ public class TaskManagerTests
 		Assert.False(metrics.CpuAvailable);
 		Assert.Equal(-1, metrics.CpuHistory[0]);
 		Assert.Equal(25, metrics.MemoryPercent);
+		Assert.Equal(100u, metrics.TotalPages);
+		Assert.Equal(25u, metrics.UsedPages);
+		Assert.Equal(75u, metrics.FreePages);
 		ticks[0] = 7; idle[0] = 3;
 		ticks[1] = 110; idle[1] = 55;
 		metrics.AddSample(ticks, idle, 2, 150, 100);
@@ -72,6 +95,28 @@ public class TaskManagerTests
 		Assert.False(metrics.CpuAvailable);
 		Assert.False(metrics.MemoryAvailable);
 		Assert.Equal(-1, metrics.MemoryHistory[2]);
+	}
+
+	[Theory]
+	[InlineData(false, "Total: 4Mb Used: 2Mb Free: 2Mb")]
+	[InlineData(true, "T: 4Mb U: 2Mb F: 2Mb")]
+	public void MemorySummaryShowsTotalUsedAndFree(bool compact, string expected)
+	{
+		Assert.Equal(expected, TaskManagerApp.FormatMemory(1024, 512, 512, compact));
+	}
+
+	[Fact]
+	public void ThreadNameDisplayUsesNameOrUnnamedFallback()
+	{
+		Assert.Equal("Nova Desktop", TaskManagerApp.FormatThreadName("Nova Desktop"));
+		Assert.Equal("Unnamed", TaskManagerApp.FormatThreadName(null));
+		Assert.Equal("Unnamed", TaskManagerApp.FormatThreadName(string.Empty));
+	}
+
+	[Fact]
+	public void ThreadSummaryIncludesActiveCountAndTotalCores()
+	{
+		Assert.Equal("Active threads: 7  Total cores: 4", TaskManagerApp.FormatThreadSummary(7, 4));
 	}
 
 	[Fact]
@@ -103,7 +148,8 @@ public class TaskManagerTests
 		Assert.Equal(69, metrics.MemoryHistory[59]);
 		var app = new TaskManagerApp();
 		var surface = new Surface(288, 150, 288);
-		app.Render(surface, new GlyphCache(new EmptyGlyphs()));
+		app.Render(surface, new GlyphCache(new SolidGlyphs()));
+		Assert.Equal(0xFFFFFFFFu, surface.GetPixel(148, 56));
 		app.Click(287, 149);
 		app.Render(surface, new GlyphCache(new EmptyGlyphs()));
 		Assert.Equal(0xFF26394Du, surface.GetPixel(0, 149));
@@ -112,5 +158,10 @@ public class TaskManagerTests
 	private sealed class EmptyGlyphs : IGlyphSource
 	{
 		public byte GetRow(char character, int row) => 0;
+	}
+
+	private sealed class SolidGlyphs : IGlyphSource
+	{
+		public byte GetRow(char character, int row) => 0xFF;
 	}
 }

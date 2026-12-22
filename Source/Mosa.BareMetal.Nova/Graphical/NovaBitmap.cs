@@ -1,6 +1,7 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System;
+using Mosa.Kernel.BareMetal;
 using Mosa.Windows;
 
 namespace Mosa.BareMetal.Nova.Graphical;
@@ -61,12 +62,12 @@ internal sealed class NovaBitmap
 		var sourceColumns = new int[surface.Width];
 		for (var x = 0; x < surface.Width; x++)
 			sourceColumns[x] = left + (int)((long)x * sourceWidth / surface.Width);
-		for (var y = 0; y < surface.Height; y++)
+		Scheduler.ParallelFor(0, surface.Height, y =>
 		{
 			var sourceY = top + (int)((long)y * sourceHeight / surface.Height);
 			for (var x = 0; x < surface.Width; x++)
 				surface.SetPixel(x, y, GetPixel(sourceColumns[x], sourceY));
-		}
+		});
 	}
 
 	private static int Read32(byte[] data, int offset) =>

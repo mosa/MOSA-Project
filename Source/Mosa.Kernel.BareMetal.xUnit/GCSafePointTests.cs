@@ -19,6 +19,11 @@ namespace Mosa.Kernel.BareMetal
 		internal static int StartedProcessorCount => Platform.Scheduler.SlotCount;
 		internal static uint ThreadSlotCount => 4096;
 		internal static int ProcessorSlotCount => 0;
+		internal static void ParallelFor(int startIndex, int endIndex, Action<int> action)
+		{
+			for (var index = startIndex; index < endIndex; index++)
+				action(index);
+		}
 		internal static int CaptureActiveThreads(ThreadSnapshot[] buffer, int startIndex = 0) => 0;
 		internal static uint GetProcessorClockTicks(int processor) => 0;
 		internal static uint GetProcessorIdleClockTicks(int processor) => 0;
