@@ -19,7 +19,7 @@ internal static class WindowsDesktop
 {
 	internal const int TitleHeight = 26;
 	private const int DockHeight = 32;
-	private const int MenuHeight = 164;
+	private const int MenuHeight = 188;
 	private static Surface startupPanel;
 	private static GlyphCache startupGlyphs;
 	private static Rectangle[] startupDamage;
@@ -141,8 +141,9 @@ internal static class WindowsDesktop
 		taskbar.Add(aboutWindow, "About", 80, false);
 		var terminals = new AdditionalTerminals(manager, compositor, taskbar, glyphs, display.Width, columns, rows);
 		var tools = new DesktopTools(manager, compositor, glyphs, taskbar);
-		var menu = new StartMenu(compositor, glyphs, "Nova", 0, display.Height - DockHeight - MenuHeight, 164, MenuHeight);
+		var menu = new StartMenu(compositor, glyphs, "Nova", 0, display.Height - DockHeight - MenuHeight, 220, MenuHeight);
 		menu.Add("Task Manager");
+		menu.Add("CPU Performance Monitor");
 		menu.Add("File Explorer");
 		menu.Add("New terminal");
 		menu.Add("About");
@@ -330,22 +331,25 @@ internal static class WindowsDesktop
 					{
 						var selected = menu.HitTest(x - menu.SurfaceWindow.X, y - menu.SurfaceWindow.Y);
 						menu.SetVisible(false);
-						if (selected == 0 || selected == 1)
+						if (selected >= 0 && selected <= 2)
 						{
-							tools.Open(selected == 1);
+							if (selected == 1)
+								tools.OpenPerformanceMonitor();
+							else
+								tools.Open(selected == 2);
 							terminals.Defocus();
 							active = null;
 						}
-						else if (selected == 3)
+						else if (selected == 4)
 						{
 							terminals.Defocus();
 							manager.SetVisible(aboutWindow, true);
 							taskbar.SetEntryVisible(aboutWindow, true);
 							active = about;
 						}
-						else if (selected == 2 || selected == 4)
+						else if (selected == 3 || selected == 5)
 						{
-							var opened = selected == 2 ? terminals.OpenTerminal() : terminals.OpenBoot();
+							var opened = selected == 3 ? terminals.OpenTerminal() : terminals.OpenBoot();
 							if (opened)
 								active = null;
 							else
@@ -358,7 +362,7 @@ internal static class WindowsDesktop
 								Write(session, "\nCannot open another window: taskbar is full.\n> ");
 							}
 						}
-						else if (selected == 5)
+						else if (selected == 6)
 						{
 							terminals.Defocus();
 							manager.SetVisible(terminalWindow, true);

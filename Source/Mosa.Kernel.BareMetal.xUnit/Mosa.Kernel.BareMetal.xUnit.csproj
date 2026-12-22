@@ -36,6 +36,7 @@
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\GraphicsDeviceDisplay.cs" Link="Windows\GraphicsDeviceDisplay.cs" />
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\WindowsConsoleOutput.cs" Link="Windows\WindowsConsoleOutput.cs" />
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\TaskManagerApp.cs" Link="Windows\TaskManagerApp.cs" />
+		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\CPUPerformanceMonitorApp.cs" Link="Windows\CPUPerformanceMonitorApp.cs" />
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\DesktopStartupLayout.cs" Link="Windows\DesktopStartupLayout.cs" />
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\WallpaperPresentation.cs" Link="Windows\WallpaperPresentation.cs" />
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\BenchmarkResult.cs" Link="Windows\BenchmarkResult.cs" />
