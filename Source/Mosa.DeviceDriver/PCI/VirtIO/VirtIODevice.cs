@@ -54,6 +54,8 @@ public class VirtIODevice
 				continue;
 
 			var configType = pciController.ReadConfig8(configuration, (byte)(capability.Offset + 3));
+			if (configType != VirtIOConfigurationCapabilities.Common && configType != VirtIOConfigurationCapabilities.Notify && configType != VirtIOConfigurationCapabilities.Device)
+				continue;
 			var bar = pciController.ReadConfig8(configuration, (byte)(capability.Offset + 4));
 			var offset = pciController.ReadConfig32(configuration, (byte)(capability.Offset + 8));
 

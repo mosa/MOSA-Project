@@ -40,6 +40,7 @@ public class IntelEthernetController82540EM : BaseDeviceDriver, INetworkDevice
 	private Pointer[] transmitBuffers;
 	private uint receiveIndex;
 	private uint transmitIndex;
+	private bool discardingReceive;
 	private byte[] macAddress;
 
 	public byte[] MACAddress => macAddress;
@@ -58,14 +59,14 @@ public class IntelEthernetController82540EM : BaseDeviceDriver, INetworkDevice
 
 		if (configuration.BaseAddresses[0] == null
 			|| configuration.BaseAddresses[0].Region != AddressType.Memory
-			|| configuration.BaseAddresses[0].Size < 0x4000)
+			|| configuration.BaseAddresses[0].Size < 0x5408)
 		{
 			Device.Status = DeviceStatus.Error;
 			return;
 		}
 
 		registers = Device.Resources.GetMemory(0);
-		if (registers.Size < 0x4000)
+		if (registers.Size < 0x5408)
 		{
 			Device.Status = DeviceStatus.Error;
 			return;
@@ -79,7 +80,7 @@ public class IntelEthernetController82540EM : BaseDeviceDriver, INetworkDevice
 
 	public override void Start()
 	{
-		registers.Write32(Rctl, 0x00008002);
+		registers.Write32(Rctl, 0x04008002);
 		registers.Write32(Tctl, 0x000401FA);
 		registers.Write32(Tipg, 0x0060200A);
 		registers.Write32(Ctrl, registers.Read32(Ctrl) | 0x00000042);
@@ -89,25 +90,24 @@ public class IntelEthernetController82540EM : BaseDeviceDriver, INetworkDevice
 	public override void Stop()
 	{
 		registers.Write32(Rctl, registers.Read32(Rctl) & ~2u);
-		registers.Write32(Tctl, registers.Read32(Tctl) & ~1u);
+		registers.Write32(Tctl, registers.Read32(Tctl) & ~2u);
 		Device.Status = DeviceStatus.Offline;
 	}
 
 	public override bool OnInterrupt()
 	{
-		registers.Read32(Icr);
-		return true;
+		return registers.Read32(Icr) != 0;
 	}
 
 	public bool SendPacket(byte[] packet) => SendPacket(packet, 0, (uint)(packet?.Length ?? 0));
 
 	public bool SendPacket(byte[] packet, uint offset, uint length)
 	{
-		if (packet == null || offset + length > packet.Length || length == 0 || length > BufferSize)
+		if (packet == null || offset > packet.Length || length > packet.Length - offset || length == 0 || length > BufferSize)
 			return false;
 
 		var descriptorOffset = transmitIndex * 16;
-		if (transmitDescriptors.Load8(descriptorOffset + 11) == 0x0F)
+		if ((transmitDescriptors.Load8(descriptorOffset + 12) & 1) == 0)
 			return false;
 
 		var buffer = transmitBuffers[transmitIndex];
@@ -117,9 +117,8 @@ public class IntelEthernetController82540EM : BaseDeviceDriver, INetworkDevice
 		var address = buffer.ToUInt64();
 		transmitDescriptors.Store64(descriptorOffset, address);
 		transmitDescriptors.Store16(descriptorOffset + 8, (ushort)length);
-		transmitDescriptors.Store8(descriptorOffset + 9, 0);
-		transmitDescriptors.Store8(descriptorOffset + 10, 0x0B);
-		transmitDescriptors.Store8(descriptorOffset + 11, 0);
+		transmitDescriptors.Store8(descriptorOffset + 10, 0);
+		transmitDescriptors.Store8(descriptorOffset + 11, 0x0B);
 		transmitDescriptors.Store16(descriptorOffset + 12, 0);
 		transmitDescriptors.Store16(descriptorOffset + 14, 0);
 
@@ -139,17 +138,21 @@ public class IntelEthernetController82540EM : BaseDeviceDriver, INetworkDevice
 			return 0;
 
 		var length = receiveDescriptors.Load16(descriptorOffset + 8);
-		if (length > packet.Length)
-			length = (ushort)packet.Length;
-
-		var buffer = receiveBuffers[receiveIndex];
-		for (var i = 0; i < length; i++)
-			packet[i] = buffer.Load8((uint)i);
+		var endOfPacket = (status & 2) != 0;
+		var valid = !discardingReceive && endOfPacket && receiveDescriptors.Load8(descriptorOffset + 13) == 0
+			&& length != 0 && length <= BufferSize && length <= packet.Length;
+		discardingReceive = !endOfPacket;
+		if (valid)
+		{
+			var buffer = receiveBuffers[receiveIndex];
+			for (var i = 0; i < length; i++)
+				packet[i] = buffer.Load8((uint)i);
+		}
 
 		receiveDescriptors.Store8(descriptorOffset + 12, 0);
-		receiveIndex = (receiveIndex + 1) % RingSize;
 		registers.Write32(RdTail, receiveIndex);
-		return length;
+		receiveIndex = (receiveIndex + 1) % RingSize;
+		return valid ? length : -1;
 	}
 
 	private void InitializeMACAddress()
@@ -186,10 +189,12 @@ public class IntelEthernetController82540EM : BaseDeviceDriver, INetworkDevice
 
 			var receiveAddress = receiveBuffers[i].ToUInt64();
 			receiveDescriptors.Store64(i * 16, receiveAddress);
+			transmitDescriptors.Store8(i * 16 + 12, 1);
 		}
 
 		receiveIndex = 0;
 		transmitIndex = 0;
+		discardingReceive = false;
 
 		var receiveAddressLow = (uint)receiveDescriptors.ToUInt64();
 		var receiveAddressHigh = (uint)(receiveDescriptors.ToUInt64() >> 32);

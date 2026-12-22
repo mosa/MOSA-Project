@@ -54,6 +54,7 @@
    project-structure
    a-dive-into-baremetal
    baremetal-memory-map
+   network
 
 .. toctree::
    :caption: Compiler

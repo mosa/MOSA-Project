@@ -16,12 +16,13 @@ public class VirtIONet : BaseDeviceDriver, INetworkDevice
 	private const ushort ReceiveQueue = 0;
 	private const ushort TransmitQueue = 1;
 	private const uint PacketSize = 2048;
+	private const uint HeaderSize = 12;
 
 	private VirtIODevice virtIODevice;
 	private Pointer[] receiveBuffers;
-	private Pointer transmitHeader;
-	private Pointer transmitBuffer;
-	private ushort transmitDescriptor;
+	private Pointer[] transmitBuffers;
+	private bool[] transmitInFlight;
+	private ushort usedTransmitIndex;
 	private ushort usedReceiveIndex;
 	private byte[] macAddress;
 
@@ -46,24 +47,14 @@ public class VirtIONet : BaseDeviceDriver, INetworkDevice
 		virtIODevice.SelectFeatures(1, version1Feature);
 		virtIODevice.EndInitialize();
 
-		if (!virtIODevice.Initialized)
-		{
-			Device.Status = DeviceStatus.Error;
-			return;
-		}
-
 		macAddress = new byte[6];
 		for (var i = 0; i < 6; i++)
 			macAddress[i] = virtIODevice.DeviceConfigurationPointer.Read8(virtIODevice.DeviceConfigurationOffset + (uint)i);
 
+		InitializeTransmitQueue();
 		virtIODevice.Start();
 		InitializeReceiveQueue();
-
-		transmitHeader = HAL.AllocateDmaMemory(10, 8).Address;
-		transmitBuffer = HAL.AllocateDmaMemory(PacketSize, 16).Address;
-		Internal.MemorySet(transmitHeader, 0, 10);
-		Internal.MemorySet(transmitBuffer, 0, PacketSize);
-		transmitDescriptor = 0;
+		usedTransmitIndex = 0;
 		usedReceiveIndex = 0;
 	}
 
@@ -81,25 +72,37 @@ public class VirtIONet : BaseDeviceDriver, INetworkDevice
 			return false;
 
 		var queue = virtIODevice.VirtQueues[TransmitQueue];
-		var descriptor = (ushort)((transmitDescriptor * 2) % queue.Size);
-		var nextDescriptor = (ushort)((descriptor + 1) % queue.Size);
+		var completedIndex = queue.UsedRingRead16(VirtIOQueueUsedRing.Index);
+		while (usedTransmitIndex != completedIndex)
+		{
+			var completed = queue.UsedRingRead32((uint)(4 + (usedTransmitIndex % queue.Size) * 8));
+			usedTransmitIndex++;
+			if (completed >= transmitInFlight.Length || !transmitInFlight[completed])
+			{
+				HAL.DebugWriteLine("VirtIO network device returned an invalid transmit descriptor");
+				Device.Status = DeviceStatus.Error;
+				return false;
+			}
+			transmitInFlight[completed] = false;
+		}
+		ushort descriptor = 0;
+		while (descriptor < transmitInFlight.Length && transmitInFlight[descriptor])
+			descriptor++;
+		if (descriptor == transmitInFlight.Length || Device.Status == DeviceStatus.Error)
+			return false;
 
+		var buffer = transmitBuffers[descriptor];
 		for (var i = 0u; i < length; i++)
-			transmitBuffer.Store8(i, packet[offset + i]);
+			buffer.Store8(HeaderSize + i, packet[offset + i]);
 
-		queue.DescriptorWrite64(descriptor, VirtIOQueueDescriptor.Phys, transmitHeader.ToUInt64());
-		queue.DescriptorWrite32(descriptor, VirtIOQueueDescriptor.Len, 10);
-		queue.DescriptorWrite16(descriptor, VirtIOQueueDescriptor.Flags, VirtIOQueueDescriptorFlags.HasNext);
-		queue.DescriptorWrite16(descriptor, VirtIOQueueDescriptor.NextDescIdx, nextDescriptor);
+		queue.DescriptorWrite64(descriptor, VirtIOQueueDescriptor.Phys, buffer.ToUInt64());
+		queue.DescriptorWrite32(descriptor, VirtIOQueueDescriptor.Len, HeaderSize + length);
+		queue.DescriptorWrite16(descriptor, VirtIOQueueDescriptor.Flags, 0);
+		queue.DescriptorWrite16(descriptor, VirtIOQueueDescriptor.NextDescIdx, 0);
 
-		queue.DescriptorWrite64(nextDescriptor, VirtIOQueueDescriptor.Phys, transmitBuffer.ToUInt64());
-		queue.DescriptorWrite32(nextDescriptor, VirtIOQueueDescriptor.Len, length);
-		queue.DescriptorWrite16(nextDescriptor, VirtIOQueueDescriptor.Flags, 0);
-		queue.DescriptorWrite16(nextDescriptor, VirtIOQueueDescriptor.NextDescIdx, 0xFFFF);
-
+		transmitInFlight[descriptor] = true;
 		queue.SetHead(descriptor);
 		virtIODevice.NotifyQueue(TransmitQueue);
-		transmitDescriptor = (ushort)((transmitDescriptor + 1) % (queue.Size / 2));
 		return true;
 	}
 
@@ -114,34 +117,42 @@ public class VirtIONet : BaseDeviceDriver, INetworkDevice
 			return 0;
 
 		var ringIndex = usedReceiveIndex % queue.Size;
-		var descriptor = (ushort)queue.UsedRingRead32((uint)(4 + ringIndex * 8));
+		var descriptorId = queue.UsedRingRead32((uint)(4 + ringIndex * 8));
 		var length = queue.UsedRingRead32((uint)(8 + ringIndex * 8));
 		usedReceiveIndex++;
 
-		if (descriptor >= receiveBuffers.Length)
-			return 0;
+		if (descriptorId >= receiveBuffers.Length)
+			return -1;
 
+		var descriptor = (ushort)descriptorId;
 		var buffer = receiveBuffers[descriptor];
-		if (length < 10 || length > PacketSize)
+		var valid = length > HeaderSize && length <= PacketSize && length - HeaderSize <= packet.Length;
+		if (valid)
 		{
-			queue.DescriptorWrite32(descriptor, VirtIOQueueDescriptor.Len, PacketSize);
-			queue.SetHead(descriptor);
-			virtIODevice.NotifyQueue(ReceiveQueue);
-			return 0;
+			length -= HeaderSize;
+			for (var i = 0u; i < length; i++)
+				packet[i] = buffer.Load8(i + HeaderSize);
 		}
-
-		length -= 10;
-		if (length > packet.Length)
-			length = (uint)packet.Length;
-		for (var i = 0u; i < length; i++)
-			packet[i] = buffer.Load8(i + 10);
 
 		queue.DescriptorWrite64(descriptor, VirtIOQueueDescriptor.Phys, buffer.ToUInt64());
 		queue.DescriptorWrite32(descriptor, VirtIOQueueDescriptor.Len, PacketSize);
 		queue.DescriptorWrite16(descriptor, VirtIOQueueDescriptor.Flags, VirtIOQueueDescriptorFlags.Write);
 		queue.SetHead(descriptor);
 		virtIODevice.NotifyQueue(ReceiveQueue);
-		return (int)length;
+		return valid ? (int)length : -1;
+	}
+
+	private void InitializeTransmitQueue()
+	{
+		var queue = virtIODevice.VirtQueues[TransmitQueue];
+		var count = queue.Size < 16 ? queue.Size : (ushort)16;
+		transmitBuffers = new Pointer[count];
+		transmitInFlight = new bool[count];
+		for (var i = 0; i < count; i++)
+		{
+			transmitBuffers[i] = HAL.AllocateDmaMemory(HeaderSize + PacketSize, 16).Address;
+			Internal.MemorySet(transmitBuffers[i], 0, HeaderSize + PacketSize);
+		}
 	}
 
 	private void InitializeReceiveQueue()
