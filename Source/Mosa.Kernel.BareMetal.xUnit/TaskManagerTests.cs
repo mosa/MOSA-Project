@@ -114,9 +114,32 @@ public class TaskManagerTests
 	}
 
 	[Fact]
-	public void ThreadSummaryIncludesActiveCountAndTotalCores()
+	public void ThreadSummaryIncludesNonIdleCountAndTotalCores()
 	{
-		Assert.Equal("Active threads: 7  Total cores: 4", TaskManagerApp.FormatThreadSummary(7, 4));
+		Assert.Equal("Core: 4 Thread: 7", TaskManagerApp.FormatThreadSummary(7, 4, 200));
+		Assert.Equal("Core:4 Thread:10", TaskManagerApp.FormatThreadSummary(10, 4, 136));
+		Assert.Equal("C:256 T:4096", TaskManagerApp.FormatThreadSummary(4096, 256, 136));
+	}
+
+	[Fact]
+	public void SchedulerIdleSlotsAreFilteredWithoutDroppingWaitingWorkers()
+	{
+		var idle = new KernelThread(0) { Name = "Idle" };
+		var worker = new KernelThread(2) { Name = "Idle", IdleWait = 1 };
+		var otherIdle = new KernelThread(1) { Name = "Renamed" };
+		var other = new KernelThread(3) { Name = "Worker" };
+		var snapshots = new[]
+		{
+			new ThreadSnapshot(idle, ThreadStatus.Running),
+			new ThreadSnapshot(worker, ThreadStatus.Sleeping),
+			new ThreadSnapshot(otherIdle, ThreadStatus.Running),
+			new ThreadSnapshot(other, ThreadStatus.Running)
+		};
+
+		Assert.Equal(2, TaskManagerApp.FilterIdleThreads(snapshots, snapshots.Length, 2));
+		Assert.Equal(2u, snapshots[0].Index);
+		Assert.Equal(3u, snapshots[1].Index);
+		Assert.Equal(0, TaskManagerApp.FilterIdleThreads(snapshots, 0, 2));
 	}
 
 	[Fact]
@@ -149,10 +172,16 @@ public class TaskManagerTests
 		var app = new TaskManagerApp();
 		var surface = new Surface(288, 150, 288);
 		app.Render(surface, new GlyphCache(new SolidGlyphs()));
+		Assert.Equal(0xFFFFFFFFu, surface.GetPixel(8, 56));
 		Assert.Equal(0xFFFFFFFFu, surface.GetPixel(148, 56));
 		app.Click(287, 149);
 		app.Render(surface, new GlyphCache(new EmptyGlyphs()));
 		Assert.Equal(0xFF26394Du, surface.GetPixel(0, 149));
+
+		var compact = new Surface(288, 84, 288);
+		app.Render(compact, new GlyphCache(new SolidGlyphs()));
+		Assert.Equal(0xFFFFFFFFu, compact.GetPixel(8, 48));
+		Assert.Equal(0xFF26394Du, compact.GetPixel(0, 64));
 	}
 
 	private sealed class EmptyGlyphs : IGlyphSource

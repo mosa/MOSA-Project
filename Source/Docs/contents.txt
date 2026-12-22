@@ -55,6 +55,7 @@
    a-dive-into-baremetal
    baremetal-memory-map
    network
+   software-graphics
 
 .. toctree::
    :caption: Compiler

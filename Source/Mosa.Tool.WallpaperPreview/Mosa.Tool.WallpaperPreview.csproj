@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+	</PropertyGroup>
+	<ItemGroup>
+		<Compile Include="..\Mosa.Windows\Surface.cs" Link="Graphics\Surface.cs" />
+		<Compile Include="..\Mosa.Windows\Rectangle.cs" Link="Graphics\Rectangle.cs" />
+		<Compile Include="..\Mosa.Windows\MosaWallpaperRenderer.cs" Link="Graphics\MosaWallpaperRenderer.cs" />
+		<Compile Include="..\Mosa.Windows\InterWallpaperFont.cs" Link="Graphics\InterWallpaperFont.cs" />
+		<Compile Include="..\Mosa.Windows\Graphics\*.cs" Link="Graphics\%(Filename)%(Extension)" />
+		<None Include="..\Mosa.Windows\InterWallpaperFont.OFL.txt" Link="InterWallpaperFont.OFL.txt" CopyToOutputDirectory="PreserveNewest" />
+	</ItemGroup>
+</Project>

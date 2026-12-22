@@ -61,12 +61,14 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			private readonly Device inner = new Device();
 			public FrameBuffer32 FrameBuffer => inner.FrameBuffer;
 			public bool Pending { get; set; }
+			public uint NextWidth { get; set; } = 6;
+			public uint NextHeight { get; set; } = 5;
 			public void SetMode(uint width, uint height) => inner.SetMode(width, height);
 			public bool TryResize()
 			{
 				if (!Pending) return false;
 				Pending = false;
-				SetMode(6, 5);
+				SetMode(NextWidth, NextHeight);
 				return true;
 			}
 			public void Update(uint x, uint y, uint width, uint height) => inner.Update(x, y, width, height);
@@ -92,6 +94,15 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			display.Present(surface, new[] { new Rectangle(5, 4, 1, 1) }, 1);
 			Assert.Equal(0xFF123456u, device.FrameBuffer.GetPixel(5, 4));
 			Assert.False(display.TryResize());
+			foreach (var size in new[] { (8u, 7u), (4u, 3u), (6u, 5u) })
+			{
+				device.NextWidth = size.Item1;
+				device.NextHeight = size.Item2;
+				device.Pending = true;
+				Assert.True(display.TryResize());
+				Assert.Equal(((int)size.Item1, (int)size.Item2), (display.Width, display.Height));
+				Assert.False(display.TryResize());
+			}
 		}
 
 		[Fact]

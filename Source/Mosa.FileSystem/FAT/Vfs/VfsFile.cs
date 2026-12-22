@@ -1,5 +1,6 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System;
 using System.IO;
 using Mosa.FileSystem.FAT.Vfs;
 using Mosa.FileSystem.VFS;
@@ -14,17 +15,17 @@ public class VfsFile : NodeBase
 	/// <summary>
 	///
 	/// </summary>
-	protected uint fileCluster;
+	internal uint fileCluster;
 
 	/// <summary>
 	///
 	/// </summary>
-	protected uint directorySector;
+	internal uint directorySector;
 
 	/// <summary>
 	///
 	/// </summary>
-	protected uint directoryIndex;
+	internal uint directoryIndex;
 
 	/// <summary>
 	/// Initializes a new instance of the <see cref="VfsFile"/> class.
@@ -60,8 +61,7 @@ public class VfsFile : NodeBase
 	/// </remarks>
 	public override IVfsNode Create(string name, VfsNodeType type, object settings)
 	{
-		// TODO
-		throw new System.NotSupportedException("file write not supported");
+		throw new NotSupportedException("A file cannot contain a child entry.");
 	}
 
 	/// <summary>
@@ -84,11 +84,15 @@ public class VfsFile : NodeBase
 	/// <returns></returns>
 	public override object Open(FileAccess access, FileShare sharing)
 	{
-		if (access == FileAccess.Read)
-			return new FatFileStream((FileSystem as VfsFileSystem).Fat, fileCluster, directorySector, directoryIndex);
+		var fat = (FileSystem as VfsFileSystem).Fat;
+		if (access == FileAccess.Read || access == FileAccess.Write || access == FileAccess.ReadWrite)
+		{
+			if (access != FileAccess.Read && fat.IsReadOnly)
+				throw new NotSupportedException("The FAT file system is read-only.");
+			return new FatFileStream(fat, fileCluster, directorySector, directoryIndex);
+		}
 
-		// TODO
-		throw new System.NotSupportedException("file write not supported");
+		throw new NotSupportedException("Unsupported file access mode.");
 	}
 
 	/// <summary>
@@ -104,6 +108,6 @@ public class VfsFile : NodeBase
 	/// <exception cref="System.NotSupportedException">The object does not support removal this way. There's most likely an object specific API to remove this IVfsNode.</exception>
 	public override void Delete(IVfsNode child, DirectoryEntry dentry)
 	{
-		throw new System.ArgumentException(); // Delete() method doesn't make sense here
+		throw new ArgumentException("Delete() must be called on the containing directory.");
 	}
 }

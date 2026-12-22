@@ -156,14 +156,12 @@ public class VirtIOGPU : BaseDeviceDriver, IGraphicsDevice, IResizableGraphicsDe
 	{
 		var config = virtIODevice.DeviceConfigurationPointer;
 		var offset = virtIODevice.DeviceConfigurationOffset;
-		if ((config.Read32(offset + Configuration.EventsRead) & Configuration.DisplayEvent) == 0)
-			return false;
-
-		// Clear first so a concurrent host change remains pending for the next poll.
-		config.Write32(offset + Configuration.EventsClear, Configuration.DisplayEvent);
+		// Poll display information even if a frontend's subsequent event notification was lost.
+		if ((config.Read32(offset + Configuration.EventsRead) & Configuration.DisplayEvent) != 0)
+			config.Write32(offset + Configuration.EventsClear, Configuration.DisplayEvent);
 		InitializeRequest(resourceHeader, ControlHeader.Size, Commands.GetDisplayInfo);
 		if (virtIODevice.SendRequest(Queues.Control, resourceHeader, ControlHeader.Size) != Commands.ResponseOkDisplayInfo)
-			return false;
+			throw new InvalidOperationException("VirtIO GPU display information request failed.");
 		var width = virtIODevice.ReadResponse32(32);
 		var height = virtIODevice.ReadResponse32(36);
 		var enabled = virtIODevice.ReadResponse32(40);

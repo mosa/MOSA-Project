@@ -59,7 +59,7 @@ public class DirectoryNode : NodeBase
 	/// <returns></returns>
 	public override object Open(FileAccess access, FileShare sharing)
 	{
-		// FIXME: return something like: new System.IO.DirectoryInfo(VirtualFileSystem.GetPath(this));
+		// FIXME: return something like: new DirectoryInfo(VirtualFileSystem.GetPath(this));
 		//throw new NotImplementedException();
 		return null;
 	}

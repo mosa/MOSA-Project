@@ -1,6 +1,7 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System;
+using System.Collections.Generic;
 using Mosa.DeviceSystem.Disks;
 using Mosa.DeviceSystem.Misc;
 using Mosa.FileSystem.FAT.Vfs;
@@ -146,7 +147,7 @@ public partial class FatFileSystem : GenericFileSystem
 	/// <summary>
 	/// The reserved sectors
 	/// </summary>
-	private byte reservedSectors;
+	private uint reservedSectors;
 
 	/// <summary>
 	/// The NBR fats
@@ -211,21 +212,6 @@ public partial class FatFileSystem : GenericFileSystem
 	private uint fatEntries;
 
 	/// <summary>
-	/// ICompare
-	/// </summary>
-	public interface ICompare
-	{
-		/// <summary>
-		/// Compares the specified data.
-		/// </summary>
-		/// <param name="data">The data.</param>
-		/// <param name="offset">The offset.</param>
-		/// <param name="type">The type.</param>
-		/// <returns></returns>
-		bool Compare(byte[] data, uint offset, FatType type);
-	}
-
-	/// <summary>
 	/// Gets the type of the FAT.
 	/// </summary>
 	/// <value>The type of the FAT.</value>
@@ -262,7 +248,7 @@ public partial class FatFileSystem : GenericFileSystem
 	/// <value>
 	/// 	<c>true</c> if this instance is read only; otherwise, <c>false</c>.
 	/// </value>
-	public bool IsReadOnly => true;
+	public bool IsReadOnly => !partition.CanWrite;
 
 	/// <summary>
 	/// Gets the cluster size in bytes.
@@ -332,10 +318,15 @@ public partial class FatFileSystem : GenericFileSystem
 		if (extendedBootSignature != 0x29 && extendedBootSignature != 0x28 && extendedBootSignature32 != 0x29)
 			return false;
 
-		VolumeLabel = bootSector.GetString(BootSector.VolumeLabel, 8).TrimEnd();
 		bytesPerSector = bootSector.GetUShort(BootSector.BytesPerSector);
+		if (bytesPerSector != 512)
+			return false;
+
 		sectorsPerCluster = bootSector.GetByte(BootSector.SectorsPerCluster);
-		reservedSectors = bootSector.GetByte(BootSector.ReservedSectors);
+		if (sectorsPerCluster == 0 || (sectorsPerCluster & (sectorsPerCluster - 1)) != 0)
+			return false;
+
+		reservedSectors = bootSector.GetUShort(BootSector.ReservedSectors);
 		nbrFats = bootSector.GetByte(BootSector.FatAllocationTables);
 		rootEntries = bootSector.GetUShort(BootSector.MaxRootDirEntries);
 		rootCluster32 = bootSector.GetUInt32(BootSector.FAT32_ClusterNumberOfRoot);
@@ -347,23 +338,29 @@ public partial class FatFileSystem : GenericFileSystem
 		sectorsPerFat = sectorsPerFat16 != 0 ? sectorsPerFat16 : sectorsPerFat32;
 		uint fatSectors = 0;
 
-		try
-		{
-			fatSectors = nbrFats * sectorsPerFat;
-			ClusterSizeInBytes = sectorsPerCluster * BlockSize;
-			rootDirSectors = (rootEntries * 32 + (bytesPerSector - 1)) / bytesPerSector;
-			firstDataSector = reservedSectors + nbrFats * sectorsPerFat + rootDirSectors;
-			totalSectors = totalSectors16 != 0 ? totalSectors16 : totalSectors32;
-			dataSectors = totalSectors - (reservedSectors + nbrFats * sectorsPerFat + rootDirSectors);
-			totalClusters = dataSectors / sectorsPerCluster;
-			entriesPerSector = bytesPerSector / 32;
-			firstRootDirectorySector = reservedSectors + fatSectors;
-			dataAreaStart = firstRootDirectorySector + rootDirSectors;
-		}
-		catch
-		{
+		if (reservedSectors == 0 || nbrFats is 0 or > 2)
 			return false;
-		}
+
+		fatSectors = nbrFats * sectorsPerFat;
+		if (fatSectors < sectorsPerFat)
+			return false;
+
+		ClusterSizeInBytes = sectorsPerCluster * BlockSize;
+		rootDirSectors = (rootEntries * 32 + (bytesPerSector - 1)) / bytesPerSector;
+		totalSectors = totalSectors16 != 0 ? totalSectors16 : totalSectors32;
+		if (totalSectors == 0 || totalSectors > partition.BlockCount)
+			return false;
+
+		ulong firstDataSectorLong = (ulong)reservedSectors + fatSectors + rootDirSectors;
+		if (firstDataSectorLong >= totalSectors)
+			return false;
+
+		firstDataSector = (uint)firstDataSectorLong;
+		dataSectors = totalSectors - firstDataSector;
+		totalClusters = dataSectors / sectorsPerCluster;
+		entriesPerSector = bytesPerSector / 32;
+		firstRootDirectorySector = reservedSectors + fatSectors;
+		dataAreaStart = firstDataSector;
 
 		// Some basic checks
 		if (nbrFats is 0 or > 2 || totalSectors == 0 || sectorsPerFat == 0)
@@ -393,8 +390,8 @@ public partial class FatFileSystem : GenericFileSystem
 			fatEntries = sectorsPerFat * BlockSize / 2;
 		}
 		else
-		{ //  if (type == FatType.FAT32) {
-			reservedClusterMark = 0xFFF0;
+		{
+			reservedClusterMark = 0x0FFFFFF0;
 			endOfClusterMark = 0x0FFFFFF8;
 			badClusterMark = 0x0FFFFFF7;
 			fatMask = 0x0FFFFFFF;
@@ -402,8 +399,18 @@ public partial class FatFileSystem : GenericFileSystem
 		}
 
 		// More basic checks
-		if (FATType == FatType.FAT32 && rootCluster32 == 0)
-			return false;
+		if (FATType == FatType.FAT32)
+		{
+			if (rootCluster32 < 2 || rootEntries != 0)
+				return false;
+			VolumeLabel = bootSector.GetString(BootSector.FAT32_VolumeLabel, 11).TrimEnd();
+		}
+		else
+		{
+			if (rootEntries == 0)
+				return false;
+			VolumeLabel = bootSector.GetString(BootSector.VolumeLabel, 11).TrimEnd();
+		}
 
 		SerialNumber = bootSector.GetBytes(FATType != FatType.FAT32 ? BootSector.IDSerialNumber : BootSector.FAT32_IDSerialNumber, 4);
 
@@ -453,7 +460,11 @@ public partial class FatFileSystem : GenericFileSystem
 
 		uint sectorsPerFat = (val1 + (val2 - 1)) / val2;
 
-		firstRootDirectorySector = reservedSectors + sectorsPerFat;
+		firstRootDirectorySector = reservedSectors + (nbrFats * sectorsPerFat);
+		firstDataSector = reservedSectors + (nbrFats * sectorsPerFat) + rootDirSectors;
+		dataAreaStart = firstDataSector;
+		dataSectors = totalSectors - firstDataSector;
+		totalClusters = dataSectors / sectorsPerCluster;
 
 		var bootSector = new DataBlock(512);
 
@@ -461,7 +472,7 @@ public partial class FatFileSystem : GenericFileSystem
 		bootSector.SetString(BootSector.EOMName, "MOSA    ");
 		bootSector.SetUShort(BootSector.BytesPerSector, (ushort)bytesPerSector);
 		bootSector.SetByte(BootSector.SectorsPerCluster, sectorsPerCluster);
-		bootSector.SetUShort(BootSector.ReservedSectors, reservedSectors);
+		bootSector.SetUShort(BootSector.ReservedSectors, (ushort)reservedSectors);
 		bootSector.SetByte(BootSector.FatAllocationTables, nbrFats);
 		bootSector.SetUShort(BootSector.MaxRootDirEntries, (ushort)rootEntries);
 		bootSector.SetUShort(BootSector.BootSectorSignature, 0xAA55);
@@ -639,12 +650,16 @@ public partial class FatFileSystem : GenericFileSystem
 			partition.WriteBlock(reservedSectors + sectorsPerFat, 1, firstFat.Data);
 
 		// Create Empty Root Directory
-		if (FATType != FatType.FAT32)
+		if (FATType == FatType.FAT32)
+		{
+			uint rootSector = dataAreaStart;
+			for (uint i = 0; i < sectorsPerCluster; i++)
+				partition.WriteBlock(rootSector + i, 1, emptyFat.Data);
+		}
+		else
 		{
 			for (uint i = 0; i < rootDirSectors; i++)
-			{
 				partition.WriteBlock(firstRootDirectorySector + i, 1, emptyFat.Data);
-			}
 		}
 
 		return ReadBootSector();
@@ -718,6 +733,8 @@ public partial class FatFileSystem : GenericFileSystem
 	/// <returns></returns>
 	public uint GetSectorByCluster(uint cluster)
 	{
+		if (cluster < 2 || cluster - 2 >= totalClusters)
+			throw new InvalidOperationException("FAT cluster is outside the data area.");
 		return dataAreaStart + (cluster - 2) * sectorsPerCluster;
 	}
 
@@ -815,7 +832,8 @@ public partial class FatFileSystem : GenericFileSystem
 				}
 			default:
 				{
-					fat.SetUInt32(sectorOffset, nextcluster);
+					uint existing = fat.GetUInt32(sectorOffset);
+					fat.SetUInt32(sectorOffset, (existing & 0xF0000000u) | (nextcluster & fatMask));
 					break;
 				}
 		}
@@ -882,66 +900,30 @@ public partial class FatFileSystem : GenericFileSystem
 	/// <returns></returns>
 	internal static string ExtractFileName(byte[] directory, uint index)
 	{
-		// rewrite to use string
-		var entry = new DataBlock(directory);
-
-		var name = new char[12];
+		var baseName = new char[8];
+		var extension = new char[3];
 
 		for (uint i = 0; i < 8; i++)
-			name[i] = (char)entry.GetByte(index + i + Entry.DOSName);
-
-		int len = 8;
-
-		for (int i = 7; i > 0; i--)
-		{
-			if (name[i] == ' ')
-			{
-				len--;
-			}
-			else
-			{
-				break;
-			}
-		}
-
-		// special case where real character is same as the delete
-		if (len >= 1 && name[0] == (char)FileNameAttribute.Escape)
-			name[0] = (char)FileNameAttribute.Deleted;
-
-		name[len] = '.';
-
-		len++;
-
+			baseName[i] = (char)directory[index + i + Entry.DOSName];
 		for (uint i = 0; i < 3; i++)
-			name[len + i] = (char)entry.GetByte(index + i + Entry.DOSExtension);
+			extension[i] = (char)directory[index + i + Entry.DOSExtension];
 
-		len += 3;
+		if (baseName[0] == (char)FileNameAttribute.Escape)
+			baseName[0] = (char)FileNameAttribute.Deleted;
 
-		int spaces = 0;
-		for (int i = len - 1; i >= 0; i--)
-		{
-			if (name[i] != ' ')
-			{
-				break;
-			}
-			else
-			{
-				spaces++;
-			}
-		}
+		var baseLength = 8;
+		while (baseLength > 0 && baseName[baseLength - 1] == ' ')
+			baseLength--;
 
-		if (spaces == 3)
-			spaces = 4;
+		var extensionLength = 3;
+		while (extensionLength > 0 && extension[extensionLength - 1] == ' ')
+			extensionLength--;
 
-		len -= spaces;
+		var name = new string(baseName, 0, baseLength);
+		if (extensionLength != 0)
+			name += '.' + new string(extension, 0, extensionLength);
 
-		// FIXME
-		string str = string.Empty;
-
-		for (uint i = 0; i < len; i++)
-			str += name[i];
-
-		return str;
+		return name;
 	}
 
 	/// <summary>
@@ -993,22 +975,62 @@ public partial class FatFileSystem : GenericFileSystem
 
 	public FatFileLocation FindEntry(string name)
 	{
-		return FindEntry(new Find.WithName(name), 0);
+		return FindEntryByName(name, 0);
 	}
 
-	/// <summary>
-	/// Finds the entry.
-	/// </summary>
-	/// <param name="compare">The compare.</param>
-	/// <param name="startCluster">The start cluster.</param>
-	/// <returns></returns>
-	internal FatFileLocation FindEntry(FatFileSystem.ICompare compare, uint startCluster)
+	internal FatFileLocation FindEntryByName(string name, uint startCluster)
+	{
+		return FindEntry(startCluster, (data, offset) =>
+		{
+			byte first = data[(int)(offset + Entry.DOSName)];
+			if (first == (byte)FileNameAttribute.LastEntry || first == (byte)FileNameAttribute.Deleted
+				|| first == (byte)FileNameAttribute.Dot || first == (byte)FileNameAttribute.Escape)
+				return false;
+			string entryName = ExtractFileName(data, offset);
+			return string.Equals(entryName.ToUpper(), name.ToUpper());
+		});
+	}
+
+	internal FatFileLocation FindEntryByCluster(uint cluster, uint startCluster)
+	{
+		return FindEntry(startCluster, (data, offset) =>
+		{
+			byte first = data[(int)(offset + Entry.DOSName)];
+			if (first == 0x00 || first == 0xE5 || first == 0x2E || first == 0x05)
+				return false;
+			return GetClusterEntry(data, offset / Entry.EntrySize, FATType) == cluster;
+		});
+	}
+
+	internal FatFileLocation FindEmptyEntry(uint startCluster)
+	{
+		return FindEntry(startCluster, (data, offset) =>
+		{
+			byte first = data[(int)(offset + Entry.DOSName)];
+			return first == 0x00 || first == 0xE5;
+		});
+	}
+
+	internal FatFileLocation FindVolumeEntry(uint startCluster)
+	{
+		return FindEntry(startCluster, (data, offset) =>
+		{
+			byte first = data[(int)(offset + Entry.DOSName)];
+			if (first == 0x00 || first == 0xE5 || first == 0x2E || first == 0x05)
+				return false;
+			var attributes = (FatFileAttributes)data[(int)(offset + Entry.FileAttributes)];
+			return (attributes & FatFileAttributes.VolumeLabel) != 0;
+		});
+	}
+
+	private FatFileLocation FindEntry(uint startCluster, Func<byte[], uint, bool> match)
 	{
 		var fixedRoot = startCluster == 0 && FATType != FatType.FAT32;
 		var cluster = startCluster == 0 ? rootCluster32 : startCluster;
 		var sector = fixedRoot ? firstRootDirectorySector : GetSectorByCluster(cluster);
 		var sectorCount = fixedRoot ? rootDirSectors : sectorsPerCluster;
 
+		var visited = new List<uint>();
 		while (true)
 		{
 			for (var offset = 0u; offset < sectorCount; offset++)
@@ -1016,7 +1038,7 @@ public partial class FatFileSystem : GenericFileSystem
 				var directory = new DataBlock(partition.ReadBlock(sector + offset, 1));
 				for (uint index = 0; index < entriesPerSector; index++)
 				{
-					if (compare.Compare(directory.Data, index * 32, FATType))
+					if (match(directory.Data, index * 32))
 					{
 						var attribute = (FatFileAttributes)directory.GetByte(index * Entry.EntrySize + Entry.FileAttributes);
 						return new FatFileLocation(GetClusterEntry(directory.Data, index, FATType), sector + offset, index, (attribute & FatFileAttributes.SubDirectory) != 0);
@@ -1032,6 +1054,9 @@ public partial class FatFileSystem : GenericFileSystem
 			var nextCluster = GetClusterEntryValue(cluster);
 			if (IsClusterLast(nextCluster) || IsClusterBad(nextCluster) || IsClusterFree(nextCluster) || IsClusterReserved(nextCluster))
 				return new FatFileLocation();
+			if (nextCluster >= endOfClusterMark || nextCluster < 2 || nextCluster - 2 >= totalClusters || visited.Contains(nextCluster))
+				return new FatFileLocation();
+			visited.Add(nextCluster);
 			cluster = nextCluster;
 			sector = GetSectorByCluster(cluster);
 		}
@@ -1071,8 +1096,14 @@ public partial class FatFileSystem : GenericFileSystem
 
 		if (size == 0)
 		{
+			entry.SetUShort(Entry.EAIndex + directorySectorIndex * Entry.EntrySize, 0);
+			partition.WriteBlock(directorySector, 1, entry.Data);
 			FreeClusterChain(firstCluster);
+			return;
 		}
+
+		uint requiredClusters = (uint)(((ulong)size + ClusterSizeInBytes - 1) / ClusterSizeInBytes);
+		ResizeClusterChain(firstCluster, directorySector, directorySectorIndex, requiredClusters);
 	}
 
 	/// <summary>
@@ -1095,7 +1126,12 @@ public partial class FatFileSystem : GenericFileSystem
 	/// <returns></returns>
 	public FatFileLocation CreateFile(string filename, FatFileAttributes fileAttributes, uint directoryCluster)
 	{
-		var location = FindEntry(new Find.WithName(filename), directoryCluster);
+		if (string.IsNullOrEmpty(filename))
+			return new FatFileLocation();
+
+		if (!IsShortFileName(filename))
+			filename = GetShortFileName(filename);
+		var location = FindEntryByName(filename, directoryCluster);
 
 		if (location.IsValid)
 		{
@@ -1105,6 +1141,7 @@ public partial class FatFileSystem : GenericFileSystem
 			// Truncate the file length and reset the start cluster
 			entry.SetUInt32(Entry.FileSize + location.DirectorySectorIndex * Entry.EntrySize, 0);
 			entry.SetUInt32(Entry.FirstCluster + location.DirectorySectorIndex * Entry.EntrySize, 0);
+			entry.SetUShort(Entry.EAIndex + location.DirectorySectorIndex * Entry.EntrySize, 0);
 
 			partition.WriteBlock(location.DirectorySector, 1, entry.Data);
 
@@ -1116,7 +1153,7 @@ public partial class FatFileSystem : GenericFileSystem
 		}
 
 		// Find an empty location in the directory
-		location = FindEntry(new Find.Empty(), directoryCluster);
+		location = FindEmptyEntry(directoryCluster);
 
 		if (!location.IsValid)
 		{
@@ -1129,12 +1166,9 @@ public partial class FatFileSystem : GenericFileSystem
 
 		var directory = new DataBlock(partition.ReadBlock(location.DirectorySector, 1));
 
-		if (filename.Length > 11)
-			filename = filename.Substring(0, 11);
-
 		// Create Entry
 		directory.SetString(Entry.DOSName + location.DirectorySectorIndex * Entry.EntrySize, "            ", 11);
-		directory.SetString(Entry.DOSName + location.DirectorySectorIndex * Entry.EntrySize, filename);
+		SetShortFileName(directory, location.DirectorySectorIndex * Entry.EntrySize, filename);
 		directory.SetByte(Entry.FileAttributes + location.DirectorySectorIndex * Entry.EntrySize, (byte)fileAttributes);
 		directory.SetByte(Entry.Reserved + location.DirectorySectorIndex * Entry.EntrySize, 0);
 		directory.SetByte(Entry.CreationTimeFine + location.DirectorySectorIndex * Entry.EntrySize, 0);
@@ -1144,11 +1178,191 @@ public partial class FatFileSystem : GenericFileSystem
 		directory.SetUShort(Entry.LastModifiedTime + location.DirectorySectorIndex * Entry.EntrySize, 0);
 		directory.SetUShort(Entry.LastModifiedDate + location.DirectorySectorIndex * Entry.EntrySize, 0);
 		directory.SetUShort(Entry.FirstCluster + location.DirectorySectorIndex * Entry.EntrySize, 0);
+		directory.SetUShort(Entry.EAIndex + location.DirectorySectorIndex * Entry.EntrySize, 0);
 		directory.SetUInt32(Entry.FileSize + location.DirectorySectorIndex * Entry.EntrySize, 0);
 
 		partition.WriteBlock(location.DirectorySector, 1, directory.Data);
 
 		return location;
+	}
+
+	public FatFileLocation CreateDirectory(string name, uint directoryCluster)
+	{
+		if (string.IsNullOrEmpty(name))
+			return new FatFileLocation();
+
+		if (!IsShortFileName(name))
+			name = GetShortFileName(name);
+		var existing = FindEntryByName(name, directoryCluster);
+		if (existing.IsValid)
+			return existing;
+
+		var location = FindEmptyEntry(directoryCluster);
+		if (!location.IsValid)
+			return location;
+
+		uint cluster = AllocateCluster();
+		if (cluster == 0)
+			return new FatFileLocation();
+
+		var directory = new DataBlock(partition.ReadBlock(location.DirectorySector, 1));
+		directory.SetString(Entry.DOSName + location.DirectorySectorIndex * Entry.EntrySize, "            ", 11);
+		SetShortFileName(directory, location.DirectorySectorIndex * Entry.EntrySize, name);
+		directory.SetByte(Entry.FileAttributes + location.DirectorySectorIndex * Entry.EntrySize, (byte)FatFileAttributes.SubDirectory);
+		directory.SetByte(Entry.Reserved + location.DirectorySectorIndex * Entry.EntrySize, 0);
+		directory.SetByte(Entry.CreationTimeFine + location.DirectorySectorIndex * Entry.EntrySize, 0);
+		directory.SetUShort(Entry.CreationTime + location.DirectorySectorIndex * Entry.EntrySize, 0);
+		directory.SetUShort(Entry.CreationDate + location.DirectorySectorIndex * Entry.EntrySize, 0);
+		directory.SetUShort(Entry.LastAccessDate + location.DirectorySectorIndex * Entry.EntrySize, 0);
+		directory.SetUShort(Entry.LastModifiedTime + location.DirectorySectorIndex * Entry.EntrySize, 0);
+		directory.SetUShort(Entry.LastModifiedDate + location.DirectorySectorIndex * Entry.EntrySize, 0);
+		directory.SetUShort(Entry.FirstCluster + location.DirectorySectorIndex * Entry.EntrySize, (ushort)cluster);
+		if (FATType == FatType.FAT32)
+			directory.SetUShort(Entry.EAIndex + location.DirectorySectorIndex * Entry.EntrySize, (ushort)(cluster >> 16));
+		directory.SetUInt32(Entry.FileSize + location.DirectorySectorIndex * Entry.EntrySize, 0);
+		partition.WriteBlock(location.DirectorySector, 1, directory.Data);
+
+		var sector = GetSectorByCluster(cluster);
+		var empty = new byte[bytesPerSector];
+		for (var offset = 0u; offset < sectorsPerCluster; offset++)
+			partition.WriteBlock(sector + offset, 1, empty);
+
+		var entries = new DataBlock(empty);
+		entries.SetString(Entry.DOSName, ".          ", 11);
+		entries.SetByte(Entry.FileAttributes, (byte)FatFileAttributes.SubDirectory);
+		entries.SetUShort(Entry.FirstCluster, (ushort)cluster);
+		if (FATType == FatType.FAT32)
+			entries.SetUShort(Entry.EAIndex, (ushort)(cluster >> 16));
+
+		entries.SetString(Entry.DOSName + Entry.EntrySize, "..         ", 11);
+		entries.SetByte(Entry.FileAttributes + Entry.EntrySize, (byte)FatFileAttributes.SubDirectory);
+		entries.SetUShort(Entry.FirstCluster + Entry.EntrySize, (ushort)(directoryCluster == 0 ? (FATType == FatType.FAT32 ? rootCluster32 : 0) : directoryCluster));
+		if (FATType == FatType.FAT32)
+		{
+			uint parentCluster = directoryCluster == 0 ? rootCluster32 : directoryCluster;
+			entries.SetUShort(Entry.EAIndex + Entry.EntrySize, (ushort)(parentCluster >> 16));
+		}
+		partition.WriteBlock(sector, 1, entries.Data);
+
+		location.FirstCluster = cluster;
+		location.IsDirectory = true;
+		return location;
+	}
+
+	private void ResizeClusterChain(uint firstCluster, uint directorySector, uint directorySectorIndex, uint requiredClusters)
+	{
+		if (requiredClusters == 0)
+		{
+			UpdateLength(0, firstCluster, directorySector, directorySectorIndex);
+			return;
+		}
+
+		uint at = firstCluster;
+		if (at == 0)
+		{
+			at = AllocateFirstCluster(directorySector, directorySectorIndex);
+			if (at == 0)
+				throw new InvalidOperationException("Unable to allocate first FAT cluster.");
+		}
+
+		var visited = new List<uint>();
+		for (uint count = 1; count < requiredClusters; count++)
+		{
+			if (at < 2 || at - 2 >= totalClusters || visited.Contains(at))
+				throw new InvalidOperationException("Invalid FAT cluster chain.");
+			visited.Add(at);
+
+			uint next = GetClusterEntryValue(at);
+			if (IsClusterLast(next) || IsClusterFree(next) || IsClusterBad(next) || IsClusterReserved(next))
+			{
+				uint allocated = AddCluster(at);
+				if (allocated == 0)
+					throw new InvalidOperationException("Unable to extend FAT cluster chain.");
+				at = allocated;
+			}
+			else
+			{
+				at = next;
+			}
+		}
+
+		if (at < 2 || at - 2 >= totalClusters)
+			throw new InvalidOperationException("Invalid FAT cluster chain.");
+
+		uint extra = GetClusterEntryValue(at);
+		SetClusterEntryValue(at, 0xFFFFFFFF);
+		if (!IsClusterLast(extra) && !IsClusterFree(extra) && extra >= 2)
+			FreeClusterChain(extra);
+	}
+
+	private static bool IsShortFileName(string name)
+	{
+		if (name == null || name.Length != 11)
+			return false;
+		for (var i = 0; i < 11; i++)
+		{
+			char c = name[i];
+			if (!IsValidFatCharacter(c))
+				return false;
+		}
+		return true;
+	}
+
+	private static string GetShortFileName(string name)
+	{
+		name = name.Trim().ToUpper();
+		var dot = name.LastIndexOf('.');
+		var baseName = dot >= 0 ? name.Substring(0, dot) : name;
+		var extension = dot >= 0 ? name.Substring(dot + 1) : string.Empty;
+		baseName = baseName.TrimEnd();
+		if (baseName.Length == 0)
+			baseName = "FILE";
+
+		baseName = ReplaceCharacter(baseName, ' ', '_');
+		extension = ReplaceCharacter(extension, ' ', '_');
+
+		if (baseName.Length > 8)
+			baseName = baseName.Substring(0, 8);
+		else
+			baseName = PadRight(baseName, 8);
+
+		if (extension.Length > 3)
+			extension = extension.Substring(0, 3);
+		else
+			extension = PadRight(extension, 3);
+
+		var chars = baseName + extension;
+		var result = new char[11];
+		for (var i = 0; i < 11; i++)
+		{
+			char c = chars[i];
+			result[i] = IsValidFatCharacter(c) ? c : '_';
+		}
+		return new string(result);
+	}
+
+	private static string ReplaceCharacter(string value, char from, char to)
+	{
+		var characters = new char[value.Length];
+		for (var i = 0; i < value.Length; i++)
+			characters[i] = value[i] == from ? to : value[i];
+		return new string(characters);
+	}
+
+	private static string PadRight(string value, int width)
+	{
+		if (value.Length >= width)
+			return value;
+		var characters = new char[width];
+		for (var i = 0; i < width; i++)
+			characters[i] = i < value.Length ? value[i] : ' ';
+		return new string(characters);
+	}
+
+	private static void SetShortFileName(DataBlock directory, uint offset, string name)
+	{
+		for (var i = 0; i < 11; i++)
+			directory.SetByte(Entry.DOSName + offset + (uint)i, (byte)name[i]);
 	}
 
 	/// <summary>
@@ -1177,11 +1391,11 @@ public partial class FatFileSystem : GenericFileSystem
 		if (VolumeLabel.Length > 8)
 			VolumeLabel = VolumeLabel.Substring(0, 8);
 
-		var location = FindEntry(new Find.Volume(), 0);
+		var location = FindVolumeEntry(0);
 
 		if (!location.IsValid)
 		{
-			location = FindEntry(new Find.Empty(), 0);
+			location = FindEmptyEntry(0);
 
 			if (!location.IsValid)
 				return; // TODO: something went wrong
@@ -1219,21 +1433,22 @@ public partial class FatFileSystem : GenericFileSystem
 		if (firstCluster == 0)
 			return true;
 
+		var visited = new List<uint>();
 		uint at = firstCluster;
 
-		while (true)
+		while (at >= 2 && at - 2 < totalClusters && !visited.Contains(at))
 		{
+			visited.Add(at);
 			uint next = GetClusterEntryValue(at);
 			SetClusterEntryValue(at, 0);
 
-			if (IsClusterLast(next))
+			if (IsClusterLast(next) || IsClusterFree(next) || IsClusterBad(next) || IsClusterReserved(next))
 				return true;
-
-			if (IsClusterFree(next) || IsClusterBad(next) || IsClusterReserved(next))
-				return false;
 
 			at = next;
 		}
+
+		return false;
 	}
 
 	/// <summary>

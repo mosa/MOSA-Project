@@ -160,6 +160,59 @@ public class GuidPartitionTableTests
 	}
 
 	[Theory]
+	[InlineData(7000)]
+	[InlineData(2 * 1024 * 1024 + 37)]
+	public void GeneratedImagePreservesPresizedRootFile(int length)
+	{
+		var path = Path.Combine(Path.GetTempPath(), $"mosa-root-file-{Guid.NewGuid():N}.img");
+		var payload = Enumerable.Range(0, length).Select(index => (byte)(index * 37)).ToArray();
+		try
+		{
+			var options = new BootImageOptions
+			{
+				DiskImageFileName = path,
+				BlockCount = 65536,
+				ImageFirmware = ImageFirmware.Uefi,
+				FileSystem = Mosa.Utility.BootImage.FileSystem.FAT16
+			};
+			options.IncludeFiles.Add(new IncludeFile("KERNEL.BIN", payload));
+			Generator.Create(options);
+			using var file = File.OpenRead(path);
+			var boot = ReadSector(file, 2048);
+			var reserved = BinaryPrimitives.ReadUInt16LittleEndian(boot.AsSpan(14));
+			var fatSize = BinaryPrimitives.ReadUInt16LittleEndian(boot.AsSpan(22));
+			var rootEntries = BinaryPrimitives.ReadUInt16LittleEndian(boot.AsSpan(17));
+			var rootSector = 2048 + reserved + boot[16] * fatSize;
+			var dataSector = rootSector + (rootEntries * 32 + 511) / 512;
+			var root = ReadSector(file, rootSector);
+			var cluster = FindEntryCluster(root, "KERNEL  BIN", false);
+			var entryOffsetInRoot = Enumerable.Range(0, root.Length / 32)
+				.Select(index => index * 32)
+				.Single(offset => System.Text.Encoding.ASCII.GetString(root, offset, 11) == "KERNEL  BIN");
+			Assert.Equal((uint)length, Read32(root, entryOffsetInRoot + 28));
+			var data = new List<byte>();
+			var visited = new HashSet<uint>();
+			while (data.Count < payload.Length)
+			{
+				Assert.True(visited.Add(cluster), "Cluster chain must not cycle.");
+				for (var sector = 0; sector < boot[13]; sector++)
+					data.AddRange(ReadSector(file, dataSector + (cluster - 2) * boot[13] + sector));
+				var entryOffset = cluster * 2;
+				var fatSector = ReadSector(file, 2048 + reserved + entryOffset / 512);
+				cluster = BinaryPrimitives.ReadUInt16LittleEndian(fatSector.AsSpan((int)(entryOffset % 512)));
+				if (data.Count < payload.Length)
+					Assert.InRange(cluster, 2u, 0xffefu);
+			}
+			Assert.InRange(cluster, 0xfff8u, 0xffffu);
+			Assert.Equal(payload, data.Take(payload.Length).ToArray());
+		}
+		finally
+		{
+			File.Delete(path);
+		}
+	}
+
+	[Theory]
 	[InlineData(Mosa.Utility.BootImage.FileSystem.FAT16, 65536)]
 	[InlineData(Mosa.Utility.BootImage.FileSystem.FAT32, 150000)]
 	public void GeneratedImageContainsEfiFallbackFile(Mosa.Utility.BootImage.FileSystem fileSystem, uint blocks)
@@ -231,7 +284,16 @@ public class GuidPartitionTableTests
 			return (uint)(BinaryPrimitives.ReadUInt16LittleEndian(directory.AsSpan(offset + 26))
 				| (BinaryPrimitives.ReadUInt16LittleEndian(directory.AsSpan(offset + 20)) << 16));
 		}
-		throw new Xunit.Sdk.XunitException($"Missing FAT entry: {name}");
+		var names = new List<string>();
+		for (var offset = 0; offset < directory.Length; offset += 32)
+		{
+			if (directory[offset] == 0x00)
+				break;
+			if (directory[offset] == 0xe5)
+				continue;
+			names.Add(System.Text.Encoding.ASCII.GetString(directory, offset, 11));
+		}
+		throw new Xunit.Sdk.XunitException($"Missing FAT entry: {name}; found: {string.Join(", ", names)}");
 	}
 
 	[Theory]

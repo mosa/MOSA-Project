@@ -46,7 +46,8 @@ public partial class FatFileSystem
 					if (first == 0)
 						return result.ToArray();
 					var attributes = (FatFileAttributes)buffer[at + Entry.FileAttributes];
-					if (first == FileNameAttribute.Deleted || (attributes & FatFileAttributes.VolumeLabel) != 0)
+					if (first == FileNameAttribute.Deleted || attributes == FatFileAttributes.LongFileName
+						|| (attributes & FatFileAttributes.VolumeLabel) != 0)
 						continue;
 					var name = ExtractFileName(buffer, at);
 					if (name == "." || name == "..")

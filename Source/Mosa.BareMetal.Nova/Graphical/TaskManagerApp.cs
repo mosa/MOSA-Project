@@ -22,19 +22,21 @@ internal sealed class TaskManagerApp
 	private bool sampled;
 	private uint lastSampleTime;
 
+	internal int? CpuPercent => metrics.CpuAvailable ? metrics.CpuPercent : null;
+
 	public void Render(Surface surface, GlyphCache glyphs)
 	{
 		width = surface.Width;
 		height = surface.Height;
 		SampleIfDue();
-		var count = Scheduler.CaptureActiveThreads(threads);
-		var graphHeight = height >= 220 ? 48 : 24;
+		var coreCount = Scheduler.ProcessorSlotCount;
+		var count = FilterIdleThreads(threads, Scheduler.CaptureActiveThreads(threads), coreCount);
+		var graphHeight = Math.Min(height >= 220 ? 48 : 24, Math.Max(0, height - 68));
 		var memoryY = 28 + graphHeight + 4;
 		var headerY = memoryY + 20;
 		var rowY = headerY + 16;
 		var footerY = Math.Max(0, height - 20);
-		var summaryGap = height >= 220 ? 16 : 0;
-		var rows = Math.Max(1, (footerY - rowY - 16 - summaryGap) / 16);
+		var rows = Math.Max(1, (footerY - rowY) / 16);
 		lastPage = count == 0 ? 0 : (count - 1) / rows;
 		page = Math.Min(page, lastPage);
 		surface.Fill(0, 0, width, height, 0xFF101820);
@@ -47,6 +49,8 @@ internal sealed class TaskManagerApp
 			: "Memory unavailable";
 		Graph(surface, 8, 28, Math.Max(0, mid - 12), graphHeight, metrics.CpuHistory, metrics.HistoryCount, 0xFF55DDAA);
 		Graph(surface, mid + 4, 28, Math.Max(0, width - mid - 12), graphHeight, metrics.MemoryHistory, metrics.HistoryCount, 0xFF55AAFF);
+		BitmapText.Draw(surface, glyphs, FormatThreadSummary(count, coreCount, mid - 8), 8, memoryY, 0xFFFFFFFF,
+			new Rectangle(0, 0, mid, surface.Height));
 		Draw(surface, glyphs, mid + 4, memoryY, memory, 0xFFFFFFFF);
 		DrawThreadRow(surface, glyphs, headerY, "Slot", "Thread ID", "Core", "State", "Ticks", "Name", 0xFF80C8FF);
 		var start = page * rows;
@@ -58,8 +62,6 @@ internal sealed class TaskManagerApp
 			DrawThreadRow(surface, glyphs, rowY + (index - start) * 16,
 				thread.Index.ToString(), thread.ID.ToString(), cpu, StatusName(thread.Status), thread.Ticks.ToString(), FormatThreadName(thread.Name), 0xFFFFFFFF);
 		}
-		var summaryY = rowY + (end - start) * 16 + summaryGap;
-		Draw(surface, glyphs, 8, summaryY, FormatThreadSummary(count, Scheduler.ProcessorSlotCount), 0xFFFFFFFF);
 		var footer = footerY;
 		surface.Fill(0, footer, width, 20, 0xFF26394D);
 		Draw(surface, glyphs, 8, footer + 2, "< Prev", page > 0 ? 0xFFFFFFFF : 0xFF8290A0);
@@ -69,8 +71,23 @@ internal sealed class TaskManagerApp
 
 	internal static string FormatThreadName(string name) => string.IsNullOrEmpty(name) ? "Unnamed" : name;
 
-	internal static string FormatThreadSummary(int threadCount, int coreCount) =>
-		"Active threads: " + threadCount + "  Total cores: " + coreCount;
+	internal static int FilterIdleThreads(ThreadSnapshot[] snapshots, int count, int coreCount)
+	{
+		var visible = 0;
+		for (var index = 0; index < count; index++)
+			if (snapshots[index].Index >= (uint)coreCount)
+				snapshots[visible++] = snapshots[index];
+		return visible;
+	}
+
+	internal static string FormatThreadSummary(int threadCount, int coreCount, int availableWidth)
+	{
+		var text = "Core: " + coreCount + " Thread: " + threadCount;
+		if (text.Length * 8 <= availableWidth)
+			return text;
+		text = "Core:" + coreCount + " Thread:" + threadCount;
+		return text.Length * 8 <= availableWidth ? text : "C:" + coreCount + " T:" + threadCount;
+	}
 
 	internal static string FormatMemory(uint totalPages, uint usedPages, uint freePages, bool compact)
 	{
@@ -93,7 +110,7 @@ internal sealed class TaskManagerApp
 		Draw(surface, glyphs, 344, y, name, color);
 	}
 
-	private void SampleIfDue()
+	internal void SampleIfDue()
 	{
 		var frequency = Platform.GetPerformanceCounterFrequency();
 		var now = Platform.ReadPerformanceCounter();

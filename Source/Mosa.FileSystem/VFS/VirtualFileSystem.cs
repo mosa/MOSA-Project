@@ -1,5 +1,8 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System;
+using System.IO;
+
 namespace Mosa.FileSystem.VFS;
 
 /// <summary>
@@ -85,7 +88,7 @@ public sealed class VirtualFileSystem : IFileSystem, IFileSystemService
 	/// require additional settings, which are specified in a settings object passed as the third
 	/// parameter.
 	/// </remarks>
-	public static object Create(string path, VfsNodeType type, object settings, System.IO.FileAccess access, System.IO.FileShare share)
+	public static object Create(string path, VfsNodeType type, object settings, FileAccess access, FileShare share)
 	{
 		// Retrieve the parent directory
 		DirectoryEntry parent = PathResolver.Resolve(RootDirectoryEntry, ref path, PathResolutionFlags.RetrieveParent);
@@ -142,12 +145,12 @@ public sealed class VirtualFileSystem : IFileSystem, IFileSystemService
 		DirectoryEntry parent = PathResolver.Resolve(RootDirectoryEntry, ref target, PathResolutionFlags.RetrieveParent);
 
 		if (parent == null)
-			throw new System.ArgumentException();
+			throw new ArgumentException();
 
 		var root = FileSystemFactory.CreateFileSystem(source);
 
 		if (root == null)
-			throw new System.ArgumentException();
+			throw new ArgumentException();
 
 		var path = new PathSplitter(target);
 		DirectoryEntry.Allocate(parent, path.Last, root.Root);
@@ -160,7 +163,7 @@ public sealed class VirtualFileSystem : IFileSystem, IFileSystemService
 	/// <param name="access"></param>
 	/// <param name="share"></param>
 	/// <returns></returns>
-	public static object Open(string path, System.IO.FileAccess access, System.IO.FileShare share)
+	public static object Open(string path, FileAccess access, FileShare share)
 	{
 		var entry = PathResolver.Resolve(RootDirectoryEntry, ref path);
 
@@ -184,9 +187,9 @@ public sealed class VirtualFileSystem : IFileSystem, IFileSystemService
 		// FIXME: Perform access checks on the DirectoryEntry/IVfsNode.
 		AccessMode modeFlags = access switch
 		{
-			System.IO.FileAccess.Read => AccessMode.Read,
-			System.IO.FileAccess.Write => AccessMode.Write,
-			System.IO.FileAccess.ReadWrite => AccessMode.Read | AccessMode.Write,
+			FileAccess.Read => AccessMode.Read,
+			FileAccess.Write => AccessMode.Write,
+			FileAccess.ReadWrite => AccessMode.Read | AccessMode.Write,
 			_ => AccessMode.Exists
 		};
 
@@ -203,7 +206,7 @@ public sealed class VirtualFileSystem : IFileSystem, IFileSystemService
 	public static void Rename(string old, string newname)
 	{
 		// FIXME:
-		throw new System.NotImplementedException();
+		throw new NotImplementedException();
 	}
 
 	// <summary>
@@ -211,9 +214,9 @@ public sealed class VirtualFileSystem : IFileSystem, IFileSystemService
 	// </summary>
 	// <param name="path">The path to resolve.</param>
 	// <returns>The absolute path, which is actually represented by the given path.</returns>
-	// <exception cref="System.IO.FileNotFoundException">A component of the path or a symbolic link in the path do not name an existing file system entry.</exception>
-	// <exception cref="System.IO.PathTooLongException">The path represented by the given path is too long or symbolic links produced infinite recursion.</exception>
-	// <exception cref="System.IO.IOException">An I/O exception occurred while resolving the path.</exception>
+	// <exception cref="FileNotFoundException">A component of the path or a symbolic link in the path do not name an existing file system entry.</exception>
+	// <exception cref="PathTooLongException">The path represented by the given path is too long or symbolic links produced infinite recursion.</exception>
+	// <exception cref="IOException">An I/O exception occurred while resolving the path.</exception>
 	// <exception cref="System.Security.SecurityException">A fragment of the path could not be traversed due to a denied search permission.</exception>
 	//public static String ResolvePath(String path)
 	//{
@@ -256,7 +259,7 @@ public sealed class VirtualFileSystem : IFileSystem, IFileSystemService
 	public static void Unmount(string path)
 	{
 		// FIXME:
-		throw new System.NotImplementedException();
+		throw new NotImplementedException();
 	}
 
 	#endregion Static Methods
@@ -282,7 +285,7 @@ public sealed class VirtualFileSystem : IFileSystem, IFileSystemService
 	bool IFileSystemService.Format(GenericFileSystemSettings settings)
 	{
 		// We do not support formatting.
-		throw new System.NotSupportedException();
+		throw new NotSupportedException();
 	}
 
 	#endregion IFileSystemService Members

@@ -22,7 +22,18 @@ For the experimental Nova compositor, build an x86 image with ``-autolaunch-off 
 
    python Diagnostics/Test-Harness-Tools/DeveloperValidation/X86NovaWindowsSmoke.py <qemu-system-i386> <image.img>
 
-The smoke test checks taskbar presentation, terminal output and scrollback, opening and closing an overlapping window, and resizing, minimizing, maximizing and restoring the terminal with the mouse; it does not validate all desktop features. To test VirtIO, build with ``-virtio-vga`` and ``-bootoptions serialdebug,novaui=windows,windowsdisplay=virtio``, then append ``--virtio`` to the smoke test. The device adapter copies all damaged software regions before issuing updates and supports either clipped partial updates or a full-frame transfer. Its caller must select a device that accepts opaque ARGB pixel values. Nova selects the full-frame fallback for VirtIO until its non-origin source offset is corrected; other devices must opt into partial updates only after their update semantics are verified. For wallpaper coverage, include ``NovaAssets``, add ``wallpaper=nova`` to the boot options, and append ``--wallpaper <bin/NovaAssets/NOVA.BMP>`` to the test command. A host-side synthetic console benchmark can be run with:
+The smoke test checks taskbar presentation, terminal output and scrollback, opening and closing an overlapping window, and resizing, minimizing, maximizing and restoring the terminal with the mouse; it does not validate all desktop features. To test VirtIO, build with ``-virtio-vga`` and ``-bootoptions serialdebug,novaui=windows,windowsdisplay=virtio``, then append ``--virtio`` to the smoke test. The device adapter copies all damaged software regions before issuing updates and supports either clipped partial updates or a full-frame transfer. Its caller must select a device that accepts opaque ARGB pixel values. Nova selects the full-frame fallback for VirtIO until its non-origin source offset is corrected; other devices must opt into partial updates only after their update semantics are verified. For wallpaper coverage, include ``NovaAssets``, add ``wallpaper=nova`` to the boot options, and append ``--wallpaper <bin/NovaAssets/NOVA.BMP>`` to the test command.
+
+To compare the procedural wallpaper's x86 framebuffer to the host preview, build a 640x480 image with ``-autolaunch-off -video -video-width 640 -video-height 480 -bootoptions serialdebug,novaui=windows,windowsdisplay=multiboot,wallpaper=mosa,wallpaper-only=1`` and run:
+
+.. code-block:: text
+
+   dotnet run --project Source/Mosa.Tool.WallpaperPreview -- <preview-directory> 640 480
+   python Diagnostics/Test-Harness-Tools/DeveloperValidation/X86NovaWallpaperSmoke.py <qemu-system-i386> <image.img> <preview-directory>/mosa-640x480.png
+
+The smoke test compares all framebuffer channels, allowing a small tolerance for platform-dependent rounding. It does not evaluate visual similarity to the artwork.
+
+A host-side synthetic console benchmark can be run with:
 
 .. code-block:: text
 

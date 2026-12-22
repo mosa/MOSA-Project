@@ -47,6 +47,7 @@ internal sealed class DesktopTools
 	private int ClientWidth => Math.Min(560, compositor.Background.Width - 32);
 	private int ClientHeight => Math.Min(336, taskbar.SurfaceWindow.Y - WindowsDesktop.TitleHeight - 32);
 	public bool HasFocus => tasks.Client.IsFocused || files.Client.IsFocused || stress.Client.IsFocused;
+	internal ManagedWindow TaskWindow => tasks;
 
 	public void Open(bool explorer) => Open(explorer ? files : tasks);
 
@@ -68,6 +69,11 @@ internal sealed class DesktopTools
 
 	public void RefreshTasks()
 	{
+		if (taskApp != null)
+		{
+			taskApp.SampleIfDue();
+			taskbar.SetCpuUsage(taskApp.CpuPercent);
+		}
 		if (tasks.Client.Visible && !compositor.IsFullyOccluded(tasks.Client))
 			Render(tasks);
 		if (stress.Client.Visible && !compositor.IsFullyOccluded(stress.Client))

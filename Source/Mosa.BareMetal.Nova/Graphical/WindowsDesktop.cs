@@ -99,6 +99,7 @@ internal static class WindowsDesktop
 		ShowProgress(display, "Loading wallpaper...", 1);
 		var compositor = new Compositor(display);
 		NovaBitmap bitmap = null;
+		var proceduralWallpaper = BootOptions.IsValue("wallpaper", "mosa");
 		if (BootOptions.IsValue("wallpaper", "nova"))
 		{
 			var data = File.ReadAllBytes("NOVA.BMP");
@@ -114,6 +115,14 @@ internal static class WindowsDesktop
 		else
 			Backgrounds.FillLinear(compositor.Background, 0xFF001838, 0xFF004868, true);
 
+		if (BootOptions.IsValue("wallpaper-only", "1"))
+		{
+			if (proceduralWallpaper)
+				MosaWallpaperRenderer.Render(compositor.Background);
+			ShowWallpaper(display, compositor, bitmap, proceduralWallpaper);
+			return;
+		}
+
 		ShowProgress(display, "Creating windows...", 3);
 		var manager = new WindowManager(compositor);
 		var glyphs = new GlyphCache(new Font());
@@ -127,6 +136,7 @@ internal static class WindowsDesktop
 		var aboutTitle = aboutWindow.TitleBar;
 		DrawAbout(about, glyphs);
 		var taskbar = new Taskbar(compositor, glyphs, 0, display.Height - DockHeight, display.Width, DockHeight);
+		taskbar.SetCpuUsage(null);
 		taskbar.Add(terminalWindow, "Terminal", 88);
 		taskbar.Add(aboutWindow, "About", 80, false);
 		var terminals = new AdditionalTerminals(manager, compositor, taskbar, glyphs, display.Width, columns, rows);
@@ -139,13 +149,22 @@ internal static class WindowsDesktop
 		menu.Add("Boot console");
 		menu.Add("Main terminal");
 		menu.Redraw();
-		var cursor = new Window("Cursor", 0, 0, 8, 16, WindowLayer.Cursor);
-		for (var y = 0; y < 12; y++)
-			for (var x = 0; x <= y / 2 && x < 8; x++)
-				cursor.Client.SetPixel(x, y, 0xFFFFFFFF);
+		var pointer = MousePointer.CreateArrow();
+		var cursor = new Window("Cursor", 0, 0, pointer.Width, pointer.Height, WindowLayer.Cursor);
+		cursor.Client.Blit(pointer, 0, 0, 0, 0, pointer.Width, pointer.Height);
 		manager.SetVisible(aboutWindow, false);
+		manager.Minimize(terminalWindow);
 		compositor.Add(cursor);
-		var active = client;
+		Window active = null;
+		ManagedWindow wallpaperWindow = null;
+		if (proceduralWallpaper)
+		{
+			wallpaperWindow = manager.Create("Generating background", 0, 0, Math.Min(320, display.Width - 16), 48, TitleHeight);
+			DrawWallpaperProgress(wallpaperWindow, glyphs, 0);
+		}
+		ArrangeInitialWindows(manager, tools.TaskWindow, wallpaperWindow, display.Width, taskbar.SurfaceWindow.Y);
+		tools.Open(false);
+		tools.RedrawTitles();
 		Focus(manager, compositor, glyphs, terminalWindow, aboutWindow, taskbar, active);
 
 		var session = new ConsoleSession(columns, rows, 1024, 0xFFFFFFFF, 0xFF101820);
@@ -188,10 +207,48 @@ internal static class WindowsDesktop
 		var lastSample = lastBlink;
 		var firstFrame = true;
 		var cursorVisible = true;
+		var wallpaperWorkerStarted = false;
+		var wallpaperNeeded = proceduralWallpaper;
+		var showWallpaperStages = true;
+		var displayedProgress = 0;
 		Debug.WriteLine("Nova Windows desktop started.");
 
 		for (;;)
 		{
+			if (wallpaperWorkerStarted)
+			{
+				var completed = WallpaperWorker.TakeUpdate(out var finished);
+				if (completed != null)
+				{
+					if (completed.Width == display.Width && completed.Height == display.Height && !wallpaperNeeded)
+					{
+						if (finished || showWallpaperStages)
+						{
+							compositor.Background.Blit(completed, 0, 0, 0, 0, completed.Width, completed.Height);
+							compositor.Invalidate(new Rectangle(0, 0, completed.Width, completed.Height));
+						}
+						if (finished)
+						{
+							manager.SetVisible(wallpaperWindow, false);
+							Debug.WriteLine("Nova Windows procedural wallpaper ready.");
+						}
+						else
+							Debug.WriteLine("Nova Windows wallpaper stage presented: " + WallpaperWorker.Progress);
+					}
+					else
+						wallpaperNeeded = true;
+					WallpaperWorker.ReleaseUpdate(finished);
+				}
+				if (wallpaperNeeded && WallpaperWorker.Request(display.Width, display.Height, showWallpaperStages))
+					wallpaperNeeded = false;
+				var progress = wallpaperNeeded ? 0 : WallpaperWorker.Progress;
+				if (wallpaperWindow.Client.Visible && progress != displayedProgress)
+				{
+					DrawWallpaperProgress(wallpaperWindow, glyphs, progress);
+					compositor.InvalidateClient(wallpaperWindow.Client, new Rectangle(0, 0, wallpaperWindow.Client.Client.Width, wallpaperWindow.Client.Client.Height));
+					displayedProgress = progress;
+				}
+			}
 			var key = Kernel.BareMetal.Kernel.Keyboard == null
 				? null : Kernel.BareMetal.Kernel.Keyboard.GetKeyPressed(false, true);
 			var activity = key != null;
@@ -466,9 +523,16 @@ internal static class WindowsDesktop
 					resizing = false;
 					resizingAbout = false;
 					var workHeight = display.Height - DockHeight;
+					var previousWallpaper = compositor.Background;
 					compositor.ResizeDisplay();
 					if (bitmap != null)
 						bitmap.DrawTo(compositor.Background);
+					else if (proceduralWallpaper)
+					{
+						WallpaperPresentation.Scale(previousWallpaper, compositor.Background);
+						wallpaperNeeded = true;
+						showWallpaperStages = false;
+					}
 					else
 						Backgrounds.FillLinear(compositor.Background, 0xFF001838, 0xFF004868, true);
 					compositor.Resize(taskbar.SurfaceWindow, display.Width, DockHeight);
@@ -496,6 +560,15 @@ internal static class WindowsDesktop
 					manager.ConstrainToDesktop(aboutWindow, display.Width, workHeight);
 					terminals.ResizeDesktop(display.Width, display.Height);
 					tools.Resize();
+					if (proceduralWallpaper)
+					{
+						ArrangeInitialWindows(manager, tools.TaskWindow, wallpaperWindow, display.Width, workHeight);
+						DrawWallpaperProgress(wallpaperWindow, glyphs, 0);
+						displayedProgress = 0;
+						manager.SetVisible(wallpaperWindow, true);
+						tools.RefreshTasks();
+						tools.RedrawTitles();
+					}
 					Focus(manager, compositor, glyphs, terminalWindow, aboutWindow, taskbar, null);
 					if (mouse != null)
 						mouse.SetScreenResolution((uint)display.Width, (uint)display.Height);
@@ -532,12 +605,79 @@ internal static class WindowsDesktop
 				}
 				terminals.Render(cursorVisible);
 				compositor.Render();
+				if (firstFrame && proceduralWallpaper && !wallpaperWorkerStarted)
+				{
+					Debug.WriteLine("Nova Windows first frame presented; starting wallpaper renderer.");
+					WallpaperWorker.Start();
+					wallpaperWorkerStarted = true;
+				}
 				firstFrame = false;
 				lastFrame = now;
 			}
 			HAL.Yield();
 			if (!activity)
 				Scheduler.IdleForStatistics();
+		}
+	}
+
+	private static void ArrangeInitialWindows(WindowManager manager, ManagedWindow tasks, ManagedWindow progress, int width, int workHeight)
+	{
+		DesktopStartupLayout.Arrange(width, workHeight, TitleHeight, tasks.Client.Client.Width, tasks.Client.Client.Height,
+			progress != null, out var taskBounds, out var progressBounds);
+		var taskHeight = taskBounds.Height - TitleHeight;
+		if (taskBounds.Width != tasks.Client.Client.Width || taskHeight != tasks.Client.Client.Height)
+			manager.Resize(tasks, taskBounds.Width, taskHeight);
+		manager.Move(tasks, taskBounds.X, taskBounds.Y);
+		if (progress == null)
+			return;
+		if (progress.Client.Client.Width != progressBounds.Width)
+			manager.Resize(progress, progressBounds.Width, DesktopStartupLayout.ProgressHeight);
+		manager.Move(progress, progressBounds.X, progressBounds.Y);
+		Debug.WriteLine("Nova initial windows: tasks=" + taskBounds.X + "," + taskBounds.Y + "," + taskBounds.Width + "," + taskBounds.Height
+			+ " wallpaper=" + progressBounds.X + "," + progressBounds.Y + "," + progressBounds.Width + "," + progressBounds.Height);
+	}
+
+	private static void DrawWallpaperProgress(ManagedWindow progress, GlyphCache glyphs, int completed)
+	{
+		WindowTitleBar.Draw(progress, glyphs, "Generating background", WindowControls.None);
+		var surface = progress.Client.Client;
+		surface.Fill(0, 0, surface.Width, surface.Height, 0xFF101820);
+		DrawText(surface, glyphs, 8, 4, completed < 10 ? "Preparing wallpaper..." : "Generating wallpaper...", 0xFFFFFFFF);
+		var barWidth = surface.Width - 56;
+		surface.Fill(8, 28, barWidth, 12, 0xFF26394D);
+		surface.Fill(10, 30, (barWidth - 4) * completed / MosaWallpaperRenderer.ProgressSteps, 8, 0xFF35D06F);
+		var percent = completed * 100 / MosaWallpaperRenderer.ProgressSteps;
+		DrawText(surface, glyphs, surface.Width - 40, 26, percent + "%", 0xFFFFFFFF);
+	}
+
+	private static void ShowWallpaper(IDisplay display, Compositor compositor, NovaBitmap bitmap, bool proceduralWallpaper)
+	{
+		compositor.Render();
+		Debug.WriteLine("Nova wallpaper-only display started.");
+		var frequency = Platform.GetPerformanceCounterFrequency();
+		var counterMask = Platform.GetPerformanceCounterMask();
+		var lastSample = Platform.ReadPerformanceCounter();
+		for (;;)
+		{
+			var now = Platform.ReadPerformanceCounter();
+			if (frequency != 0 && ((now - lastSample) & counterMask) >= frequency)
+			{
+				lastSample = now;
+				if (display is GraphicsDeviceDisplay gpu && gpu.TryResize())
+				{
+					compositor.ResizeDisplay();
+					if (bitmap != null)
+						bitmap.DrawTo(compositor.Background);
+					else if (proceduralWallpaper)
+						MosaWallpaperRenderer.Render(compositor.Background);
+					else
+						Backgrounds.FillLinear(compositor.Background, 0xFF001838, 0xFF004868, true);
+					compositor.Render();
+					Debug.WriteLine("Nova wallpaper-only resized: " + display.Width + "x" + display.Height);
+				}
+			}
+			HAL.Yield();
+			Scheduler.IdleForStatistics();
 		}
 	}
 

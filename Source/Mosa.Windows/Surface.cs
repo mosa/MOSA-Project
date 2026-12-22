@@ -162,11 +162,7 @@ public sealed class Surface
 
 	private static uint Blend(uint foreground, uint background, uint inverseAlpha)
 	{
-		var a = (foreground >> 24) + ((background >> 24) * inverseAlpha + 127) / 255;
-		var r = ((foreground >> 16) & 255) + (((background >> 16) & 255) * inverseAlpha + 127) / 255;
-		var g = ((foreground >> 8) & 255) + (((background >> 8) & 255) * inverseAlpha + 127) / 255;
-		var b = (foreground & 255) + ((background & 255) * inverseAlpha + 127) / 255;
-		return (a << 24) | (r << 16) | (g << 8) | b;
+		return Graphics.Color32.OverWithInverse(foreground, background, inverseAlpha);
 	}
 
 	/// <summary>Copies an entirely in-bounds rectangle, including overlapping copies.</summary>
