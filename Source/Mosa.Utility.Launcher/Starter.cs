@@ -407,7 +407,7 @@ public class Starter : BaseLauncher
 				case "e1000": sb.Append(" -nic user,model=e1000"); break;
 				case "e1000-82545em": sb.Append(" -nic user,model=e1000-82545em"); break;
 				case "e1000e": sb.Append(" -nic user,model=e1000e"); break;
-				case "virtio-net": sb.Append(" -nic user,model=virtio-net-pci"); break;
+				case "virtio-net": sb.Append(" -netdev user,id=mosa-net -device virtio-net-pci,netdev=mosa-net,disable-legacy=on"); break;
 				case "vmxnet3": sb.Append(" -nic user,model=vmxnet3"); break;
 			}
 		}

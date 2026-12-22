@@ -4,6 +4,7 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\Mosa.Kernel.BareMetal\Mosa.Kernel.BareMetal.csproj" />
+		<ProjectReference Include="..\Mosa.Network\Mosa.Network.csproj" />
 		<ProjectReference Include="..\Mosa.Windows\Mosa.Windows.csproj" />
 	</ItemGroup>
 
