@@ -37,9 +37,9 @@ internal static class ApStartup
 		onlineCount = 0;
 		attemptedCount = 0;
 
-		if (!BootSettings.EnableExperimentalSecondaryProcessorStartup)
+		if (!BootSettings.EnableSecondaryProcessors)
 		{
-			Debug.WriteLine("x86.AP: startup disabled; use secondary-processors=1 to opt in");
+			Debug.WriteLine("x86.AP: startup disabled by secondary-processors=0");
 			return;
 		}
 
@@ -109,14 +109,8 @@ internal static class ApStartup
 
 	public static void EnableManagedProcessors()
 	{
-		if (!BootSettings.EnableExperimentalSecondaryProcessorScheduling)
+		if (!BootSettings.EnableSecondaryProcessors)
 			return;
-
-		if (!BootSettings.EnableExperimentalSecondaryProcessorStartup)
-		{
-			Debug.WriteLine("x86.AP: scheduler requires secondary-processors=1");
-			return;
-		}
 
 		var processors = ProcessorTopology.OnlineProcessorCount;
 		if (processors == 1)
@@ -124,7 +118,7 @@ internal static class ApStartup
 
 		LocalAPIC.CalibrateSchedulerTimer();
 		TlbShootdown.Initialize(processors);
-		Debug.WriteLine("x86.AP: experimental scheduler enabled; SMP coordination is incomplete");
+		Debug.WriteLine("x86.AP: secondary scheduler enabled");
 		var entry = Intrinsic.GetDelegateMethodAddress(new System.Threading.ThreadStart(EnterManagedMode));
 		if (entry.IsNull)
 			Debug.Fatal();

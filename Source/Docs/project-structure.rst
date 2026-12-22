@@ -9,7 +9,9 @@ MOSA has, and explain what they're for.
 Mosa.BareMetal.*
 ****************
 
-They're the demo projects using the **Mosa.Kernel.BareMetal** kernel.
+These are bare-metal applications and test images using the **Mosa.Kernel.BareMetal**
+kernel. Nova is the demo with launch scripts; TestWorld and Starter source projects
+remain available without their former demo launch scripts. See :doc:`demos`.
 
 ***************
 Mosa.Compiler.*

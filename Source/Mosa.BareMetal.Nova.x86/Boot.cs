@@ -21,6 +21,15 @@ public static class Boot
 			return;
 		}
 
+		if (BootOptions.IsValue("novaui", "consolemode") && BootSettings.EnableSecondaryProcessors)
+		{
+			Scheduler.CreateThread(Program.EntryPoint, "Nova Console");
+			Scheduler.Start();
+			Debug.WriteLine("Nova Console scheduler stopped unexpectedly.");
+			Debug.Fatal();
+			return;
+		}
+
 		Program.EntryPoint();
 	}
 

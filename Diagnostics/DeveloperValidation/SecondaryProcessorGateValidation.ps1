@@ -4,7 +4,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 Set-Location $root
 
 $buildProperties = @()
@@ -34,14 +34,12 @@ foreach ($project in $projects) {
 $launcher = Join-Path $bin 'Mosa.Tool.Launcher.Console.dll'
 $image = Join-Path $bin 'Mosa.BareMetal.TestWorld.x86.dll'
 $cases = @(
-	@{ Name = 'single-core opt-in'; Cores = 1; Candidates = 0; Online = 0; Options = 'serialdebug,secondary-processors=1'; Expected = 'x86.AP: online (parked): 0' },
-	@{ Name = 'four-core opt-in'; Cores = 4; Candidates = 3; Online = 3; Options = 'serialdebug,secondary-processors=1'; Expected = 'x86.AP: online (parked): 3' },
-	@{ Name = 'eight-core opt-in'; Cores = 8; Candidates = 7; Online = 7; Options = 'serialdebug,secondary-processors=1'; Expected = 'x86.AP: online (parked): 7' },
-	@{ Name = 'legacy opt-in'; Cores = 2; Candidates = 1; Online = 1; Options = 'serialdebug,experimental-secondary-processor-start=1'; Expected = 'x86.AP: online (parked): 1' },
-	@{ Name = 'default-off'; Cores = 2; Candidates = 0; Online = 0; Options = 'serialdebug'; Expected = 'startup disabled;' },
-	@{ Name = 'non-opt-in value'; Cores = 2; Candidates = 0; Online = 0; Options = 'serialdebug,secondary-processors=0'; Expected = 'startup disabled;' },
-	@{ Name = 'scheduler without startup'; Cores = 2; Candidates = 0; Online = 0; Options = 'serialdebug,experimental-secondary-scheduler=1'; Expected = 'startup disabled;' },
-	@{ Name = 'sentinel across highest candidate'; Cores = 2; Candidates = 0; Online = 0; Options = 'serialdebug,secondary-processors=1'; Expected = 'trampoline page ownership is not verified'; Stack = 0x9E004 }
+	@{ Name = 'single-core default'; Cores = 1; Candidates = 0; Online = 0; Options = 'serialdebug'; Expected = 'x86.AP: online (parked): 0' },
+	@{ Name = 'four-core default'; Cores = 4; Candidates = 3; Online = 3; Options = 'serialdebug'; Expected = 'x86.AP: online (parked): 3' },
+	@{ Name = 'eight-core default'; Cores = 8; Candidates = 7; Online = 7; Options = 'serialdebug'; Expected = 'x86.AP: online (parked): 7' },
+	@{ Name = 'explicitly enabled'; Cores = 2; Candidates = 1; Online = 1; Options = 'serialdebug,secondary-processors=1'; Expected = 'x86.AP: online (parked): 1' },
+	@{ Name = 'explicitly disabled'; Cores = 4; Candidates = 0; Online = 0; Options = 'serialdebug,secondary-processors=0'; Expected = 'startup disabled by secondary-processors=0' },
+	@{ Name = 'sentinel across highest candidate'; Cores = 2; Candidates = 0; Online = 0; Options = 'serialdebug'; Expected = 'trampoline page ownership is not verified'; Stack = 0x9E004 }
 )
 
 foreach ($case in $cases) {
@@ -55,9 +53,9 @@ foreach ($case in $cases) {
 		Write-Host $output
 		throw "Unexpected result for $($case.Name): exit code $exitCode."
 	}
-	if ($output.Contains('x86.AP: entering managed mode') -or $output.Contains('x86.AP: experimental scheduler enabled')) {
+	if (($case.Online -gt 0) -ne $output.Contains('x86.AP: secondary scheduler enabled')) {
 		Write-Host $output
-		throw "An AP scheduler was unexpectedly enabled for $($case.Name)."
+		throw "Unexpected AP scheduler state for $($case.Name)."
 	}
 	if ($case.Online -gt 0) {
 		for ($id = 1; $id -le $case.Online; $id++) {
