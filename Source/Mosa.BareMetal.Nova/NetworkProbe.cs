@@ -12,6 +12,18 @@ namespace Mosa.BareMetal.Nova;
 /// <summary>Opt-in QEMU diagnostic; it does not expose the stack to other threads.</summary>
 public static class NetworkProbe
 {
+	public static void Start()
+	{
+		if (Scheduler.StartedProcessorCount == 0)
+		{
+			Run();
+			return;
+		}
+
+		Scheduler.CreateThreadOnProcessor(Run, 0, "Nova network probe");
+		Debug.WriteLine("NETWORK-PROBE: started on scheduler processor 0");
+	}
+
 	public static void Run()
 	{
 		var service = Kernel.BareMetal.Kernel.ServiceManager.GetFirstService<DeviceService>();
