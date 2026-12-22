@@ -4,8 +4,8 @@
 
 Usage: python X86NovaWindowsWallpaperSmoke.py QEMU IMAGE NOVA.BMP [--smp-cores COUNT] [--virtio]
 Build IMAGE with -video -video-width 1280 -video-height 720 -include NovaAssets
--bootoptions serialdebug,novaui=windows,wallpaper=nova. For SMP, include both
-secondary-processors=1 and experimental-secondary-scheduler=1 in the boot options.
+-bootoptions serialdebug,novaui=windows,wallpaper=nova. SMP is enabled by default;
+use secondary-processors=0 to disable it.
 """
 
 import json
@@ -117,7 +117,7 @@ with tempfile.TemporaryDirectory(prefix="mosa-nova-wallpaper-") as temporary:
                 if smp_cores > 1:
                     expected_online = f"x86.AP: online (parked): {smp_cores - 1}".encode()
                     expected_os_count = f"OS CPUs: {smp_cores} online".encode()
-                    if expected_online not in output or expected_os_count not in output or b"x86.AP: experimental scheduler enabled" not in output:
+                    if expected_online not in output or expected_os_count not in output or b"x86.AP: secondary scheduler enabled" not in output:
                         raise RuntimeError("Nova did not start every requested scheduler processor")
                 stages = [output.find(b"Nova Windows startup: " + stage) for stage in
                           (b"Starting desktop...", b"Loading wallpaper...", b"Drawing wallpaper...", b"Creating windows...")]

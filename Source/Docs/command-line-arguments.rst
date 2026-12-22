@@ -13,9 +13,9 @@ The compiler CLI also accepts ``-compile-filter {value}`` for a compile-only met
 
 For x64, emulator memory is at least 256 MiB; smaller ``-memory`` values are raised to that minimum. Other platforms retain their existing memory settings.
 
-The x86 BareMetal boot options ``secondary-processors=1`` and ``experimental-secondary-scheduler=1`` are separate opt-ins.
-The latter requires the former and enables incomplete experimental AP scheduling; it is not production-safe. See
-:doc:`a-dive-into-baremetal` for prerequisites, limitations and validation.
+On x86 BareMetal, secondary processors are enabled by default when supported. Use
+``-bootoptions "secondary-processors=0"`` to disable them. See :doc:`a-dive-into-baremetal`
+for startup prerequisites, limitations and validation.
 
 .. note:: ``{value}`` is the next argument
 

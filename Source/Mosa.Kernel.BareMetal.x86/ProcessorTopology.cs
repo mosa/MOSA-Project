@@ -149,7 +149,7 @@ internal static class ProcessorTopology
 		BootMemory.BootMemoryMap.SetMemoryMap(TrampolinePage, Page.Size, BootMemory.BootMemoryType.Kernel);
 		Debug.WriteLine("x86: reserved trampoline candidate in boot memory map: ", new Hex(TrampolinePage));
 
-		if (!BootSettings.EnableExperimentalSecondaryProcessorStartup)
+		if (!BootSettings.EnableSecondaryProcessors)
 			return;
 
 		var nextPage = TrampolinePage;
