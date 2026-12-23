@@ -18,10 +18,11 @@ public class GuidPartitionTable
 	private const uint PrimaryEntriesLba = 2;
 
 	public const uint PartitionStartLba = 2048;
+	public const uint BackupBlockCount = PartitionEntryBlocks + 1;
 
 	private readonly IDiskDevice diskDevice;
 
-	public uint PartitionBlockCount => diskDevice.TotalBlocks - PartitionEntryBlocks - 1 - PartitionStartLba;
+	public uint PartitionBlockCount => diskDevice.TotalBlocks - BackupBlockCount - PartitionStartLba;
 
 	public GuidPartitionTable(IDiskDevice diskDevice)
 	{
