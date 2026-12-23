@@ -49,6 +49,7 @@ public sealed class Canvas
 	private readonly State[] states;
 	private readonly int[] coverage;
 	private readonly Crossing[] crossings;
+	private readonly int[] activeEdges;
 	private int stateIndex;
 	private Edge[] edges;
 	private int edgeCount;
@@ -77,6 +78,7 @@ public sealed class Canvas
 		states = new State[stateCapacity];
 		coverage = new int[surface.Width];
 		crossings = new Crossing[pathCapacity];
+		activeEdges = new int[pathCapacity];
 		edges = new Edge[pathCapacity];
 		states[0] = new State
 		{
@@ -158,12 +160,40 @@ public sealed class Canvas
 
 	public void FillPath(Path path, Paint paint, FillRule fillRule = FillRule.NonZero)
 	{
+		FillPathCore(path, paint.Color, null, null, 0, 0, 0, 0, fillRule, false);
+	}
+
+	/// <summary>Fills a path with a gradient specified in surface coordinates.</summary>
+	public void FillPath(Path path, LinearGradient gradient, int startX, int startY, int endX, int endY, FillRule fillRule = FillRule.NonZero, bool dither = false)
+	{
+		if (gradient == null)
+			throw new ArgumentNullException(nameof(gradient));
+		var dx = (double)endX - startX;
+		var dy = (double)endY - startY;
+		var lengthSquared = dx * dx + dy * dy;
+		if (lengthSquared == 0)
+			throw new ArgumentException("Gradient endpoints must differ.");
+		var stepX = dx * 65536 / lengthSquared;
+		var stepY = dy * 65536 / lengthSquared;
+		FillPathCore(path, 0, gradient, null, startX, startY, stepX, stepY, fillRule, dither);
+	}
+
+	/// <summary>Fills a path with an elliptical gradient in surface coordinates.</summary>
+	public void FillPath(Path path, RadialGradient gradient, int centerX, int centerY, int radiusX, int radiusY, FillRule fillRule = FillRule.NonZero)
+	{
+		if (gradient == null) throw new ArgumentNullException(nameof(gradient));
+		if (radiusX <= 0 || radiusY <= 0) throw new ArgumentOutOfRangeException();
+		FillPathCore(path, 0, null, gradient, centerX, centerY,
+			1.0 / ((double)radiusX * radiusX), 1.0 / ((double)radiusY * radiusY), fillRule, false);
+	}
+
+	private void FillPathCore(Path path, uint color, LinearGradient gradient, RadialGradient radial, int startX, int startY, double stepX, double stepY, FillRule fillRule, bool dither)
+	{
 		if (path == null)
 			throw new ArgumentNullException(nameof(path));
 		if (fillRule != FillRule.NonZero && fillRule != FillRule.EvenOdd)
 			throw new ArgumentOutOfRangeException(nameof(fillRule));
-		var color = paint.Color;
-		if ((color >> 24) == 0 || path.SegmentCount == 0)
+		if ((gradient == null && radial == null && (color >> 24) == 0) || path.SegmentCount == 0)
 			return;
 		var state = states[stateIndex];
 		if (state.ClipRight <= state.ClipLeft || state.ClipBottom <= state.ClipTop)
@@ -210,10 +240,13 @@ public sealed class Canvas
 			}
 
 			var xPosition = state.ClipLeft;
+			var gradientPosition = ((double)xPosition - startX) * stepX + ((double)row - startY) * stepY;
+			var radialY = (double)row - startY;
+			var radialDistanceY = radialY * radialY * stepY;
 			while (xPosition < state.ClipRight)
 			{
 				var amount = coverage[xPosition];
-				if (amount >= FullCoverage)
+				if (gradient == null && radial == null && amount >= FullCoverage)
 				{
 					var start = xPosition++;
 					while (xPosition < state.ClipRight && coverage[xPosition] >= FullCoverage)
@@ -228,12 +261,28 @@ public sealed class Canvas
 					var alphaCoverage = (amount * 255 + FullCoverage / 2) / FullCoverage;
 					if (alphaCoverage > 0)
 					{
-						surface.BlendPixelCoverage(xPosition, row, color, alphaCoverage);
-						if (xPosition < rowMinX) rowMinX = xPosition;
-						if (xPosition + 1 > rowMaxX) rowMaxX = xPosition + 1;
+						var pixelColor = color;
+						if (gradient != null)
+						{
+							var position = gradientPosition <= 0 ? 0
+								: gradientPosition >= 65536 ? 65536 : (int)(gradientPosition + 0.5);
+							pixelColor = dither ? gradient.SampleDithered(position, xPosition, row) : gradient.Sample(position);
+						}
+						else if (radial != null)
+						{
+							var radialX = (double)xPosition - startX;
+							pixelColor = radial.SampleSquared(radialDistanceY + radialX * radialX * stepX);
+						}
+						if ((pixelColor >> 24) != 0)
+						{
+							surface.BlendPixelCoverage(xPosition, row, pixelColor, alphaCoverage);
+							if (xPosition < rowMinX) rowMinX = xPosition;
+							if (xPosition + 1 > rowMaxX) rowMaxX = xPosition + 1;
+						}
 					}
 				}
 				xPosition++;
+				gradientPosition += stepX;
 			}
 			if (rowMaxX > rowMinX)
 			{
@@ -282,16 +331,20 @@ public sealed class Canvas
 	private int FindNextBandEnd(int start, int rowEnd)
 	{
 		var next = rowEnd;
+		var activeCount = 0;
 		for (var i = 0; i < edgeCount; i++)
 		{
 			var edge = edges[i];
 			if (edge.MinY > start && edge.MinY < next) next = edge.MinY;
 			if (edge.MaxY > start && edge.MaxY < next) next = edge.MaxY;
+			if (edge.MinY <= start && edge.MaxY > start)
+				activeEdges[activeCount++] = i;
 		}
-		for (var i = 0; i < edgeCount; i++)
-			for (var j = i + 1; j < edgeCount; j++)
+		// No edge starts or ends inside this band, so only active edges can intersect.
+		for (var i = 0; i < activeCount; i++)
+			for (var j = i + 1; j < activeCount; j++)
 			{
-				var crossingY = FindEdgeIntersectionY(edges[i], edges[j], start, next);
+				var crossingY = FindEdgeIntersectionY(edges[activeEdges[i]], edges[activeEdges[j]], start, next);
 				if (crossingY > start && crossingY < next)
 					next = crossingY;
 			}

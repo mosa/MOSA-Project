@@ -1,10 +1,13 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Collections;
+using System.Net;
+using System.Net.Sockets;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Mosa.Utility.Configuration;
 using Mosa.Utility.UnitTests;
+using Mosa.Utility.UnitTests.DebugEngine;
 using Xunit;
 
 namespace Mosa.Utility.UnitTests.xUnit;
@@ -94,6 +97,164 @@ public class UnitTestRecoveryTests
 			Assert.Equal(tests, ((Queue<UnitTest>)GetField(healthy, "RetryQueue")).ToArray());
 			Assert.Equal(0, (int)GetField(state, "Errors"));
 		}
+	}
+
+	[Theory]
+	[InlineData(1244814107)]
+	[InlineData(2)]
+	public void UnexpectedResponseDisconnectsWithoutCompletingOutstandingTests(int responseId)
+	{
+		var messages = new List<string>();
+		var worker = CreateWorker(messages);
+		var transport = new DebugServerEngine();
+		using var source = new MemoryStream();
+		transport.Stream = source;
+		SetField(worker, "DebugServerEngine", transport);
+		SetField(worker, "MosaSettings", new MosaSettings());
+		var active = new UnitTest(new UnitTestInfo(), null) { UnitTestID = 1 };
+		((Dictionary<int, UnitTest>)GetField(worker, "Active")).Add(1, active);
+
+		typeof(UnitTestEngine).GetMethod("MessageCallBack", BindingFlags.Instance | BindingFlags.NonPublic)
+			.Invoke(worker, [source, responseId, 42ul]);
+
+		Assert.Null(transport.Stream);
+		Assert.Same(active, ((Dictionary<int, UnitTest>)GetField(worker, "Active"))[1]);
+		Assert.Equal(UnitTestStatus.Pending, active.Status);
+		var state = GetField(worker, "State");
+		Assert.Equal(0, (int)GetField(state, "Completed"));
+		Assert.Equal(0, (int)GetField(state, "Errors"));
+		Assert.Contains(messages, message => message.StartsWith($"ERROR: Unexpected unit test response ID {responseId} "));
+	}
+
+	[Theory]
+	[InlineData(1244814107)]
+	[InlineData(2)]
+	public async Task UnexpectedX64ResponseDisconnectsAsyncReceiverAndDiscardsUnsentBatch(int responseId)
+	{
+		var messages = new List<string>();
+		var worker = CreateWorker(messages);
+		var transport = new DebugServerEngine(synchronizeStartup: true);
+		SetField(worker, "DebugServerEngine", transport);
+		SetField(worker, "MosaSettings", new MosaSettings());
+		var callback = typeof(UnitTestEngine).GetMethod("MessageCallBack", BindingFlags.Instance | BindingFlags.NonPublic)
+			.CreateDelegate<CallBack>(worker);
+		var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		transport.SetDispatch((source, id, data) =>
+		{
+			callback(source, id, data);
+			if (id != 0)
+				disconnected.TrySetResult();
+		});
+		var tests = new[] { 1, responseId }.Select(id => new UnitTest(new UnitTestInfo(), new LinkerMethodInfo())
+		{
+			UnitTestID = id,
+			SerializedUnitTest = [0x11223344]
+		}).ToArray();
+		((Dictionary<int, UnitTest>)GetField(worker, "Active")).Add(1, tests[0]);
+
+		using var listener = new TcpListener(IPAddress.Loopback, 0);
+		listener.Start();
+		using var client = new TcpClient();
+		await client.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port);
+		using var peer = await listener.AcceptTcpClientAsync();
+		using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+		transport.Stream = new DebugNetworkStream(client.Client, true);
+		try
+		{
+			var stream = peer.GetStream();
+			await stream.WriteAsync(new byte[] { 0, 0, 0, 0, 0x4D, 0x4F, 0x55, 0x4E, 0x49, 0x54, 0x36, 0x34 }, timeout.Token);
+			var acknowledgment = new byte[5];
+			await stream.ReadExactlyAsync(acknowledgment, timeout.Token);
+			Assert.Equal(new byte[5], acknowledgment);
+			transport.Send([tests[0]]);
+			transport.Send([tests[1]]);
+			await stream.ReadExactlyAsync(new byte[18], timeout.Token);
+
+			using var frame = new MemoryStream();
+			using var writer = new BinaryWriter(frame);
+			writer.Write(responseId);
+			writer.Write(42ul);
+			var bytes = frame.ToArray();
+			await stream.WriteAsync(bytes.AsMemory(0, 3), timeout.Token);
+			await stream.WriteAsync(bytes.AsMemory(3), timeout.Token);
+			await disconnected.Task.WaitAsync(timeout.Token);
+
+			Assert.Null(transport.Stream);
+			Assert.Equal(0, await stream.ReadAsync(new byte[18], timeout.Token));
+			Assert.Same(tests[0], ((Dictionary<int, UnitTest>)GetField(worker, "Active"))[1]);
+			Assert.Equal(UnitTestStatus.Pending, tests[0].Status);
+			var state = GetField(worker, "State");
+			Assert.Equal(0, (int)GetField(state, "Completed"));
+			Assert.Equal(0, (int)GetField(state, "Errors"));
+			Assert.Contains(messages, message => message.Contains($"Unexpected unit test response ID {responseId} (0x{responseId:X8})"));
+			Assert.Contains(messages, message => message.Contains("Received serial bytes: 24;"));
+		}
+		finally
+		{
+			transport.Disconnect();
+		}
+	}
+
+	[Fact]
+	public void DuplicateResponseDoesNotCountCompletedTestAgain()
+	{
+		var messages = new List<string>();
+		var worker = CreateWorker(messages);
+		var transport = new DebugServerEngine();
+		using var source = new MemoryStream();
+		transport.Stream = source;
+		SetField(worker, "DebugServerEngine", transport);
+		SetField(worker, "MosaSettings", new MosaSettings());
+		var state = GetField(worker, "State");
+		SetField(state, "Completed", 1);
+
+		typeof(UnitTestEngine).GetMethod("MessageCallBack", BindingFlags.Instance | BindingFlags.NonPublic)
+			.Invoke(worker, [source, 1, 42ul]);
+
+		Assert.Null(transport.Stream);
+		Assert.Empty((Dictionary<int, UnitTest>)GetField(worker, "Active"));
+		Assert.Equal(1, (int)GetField(state, "Completed"));
+		Assert.Equal(0, (int)GetField(state, "Errors"));
+		Assert.Contains(messages, message => message.StartsWith("ERROR: Unexpected unit test response ID 1 "));
+	}
+
+	[Fact]
+	public void ResponseFromPreviousConnectionLeavesCurrentConnectionAndTestsUntouched()
+	{
+		var messages = new List<string>();
+		var worker = CreateWorker(messages);
+		var transport = new DebugServerEngine();
+		using var source = new MemoryStream();
+		using var previousSource = new MemoryStream();
+		transport.Stream = source;
+		SetField(worker, "DebugServerEngine", transport);
+		var active = new UnitTest(new UnitTestInfo(), null) { UnitTestID = 1 };
+		((Dictionary<int, UnitTest>)GetField(worker, "Active")).Add(1, active);
+
+		typeof(UnitTestEngine).GetMethod("MessageCallBack", BindingFlags.Instance | BindingFlags.NonPublic)
+			.Invoke(worker, [previousSource, 1, 42ul]);
+
+		Assert.Same(source, transport.Stream);
+		Assert.Same(active, ((Dictionary<int, UnitTest>)GetField(worker, "Active"))[1]);
+		Assert.Equal(UnitTestStatus.Pending, active.Status);
+		Assert.Equal(0, (int)GetField(GetField(worker, "State"), "Completed"));
+		Assert.Empty(messages);
+	}
+
+	[Fact]
+	public void ActiveTimeoutUsesLongestRequestedTimeoutAndReturnsToDefaultAfterCompletion()
+	{
+		var slow = Assert.Single(Discovery.DiscoverUnitTests("WindowsWallpaperTests.RenderDesktopSize"));
+		Assert.Equal(180000, slow.UnitTestAttribute.TimeoutMilliseconds);
+		var regular = Assert.Single(Discovery.DiscoverUnitTests("WindowsWallpaperTests.RenderSample"));
+		var tests = new[] { new UnitTest(regular, null), new UnitTest(slow, null) };
+		var resolve = typeof(UnitTestEngine).GetMethod("ResolveActiveTimeout", BindingFlags.Static | BindingFlags.NonPublic);
+
+		Assert.Equal(180000, resolve.Invoke(null, [15000, tests]));
+		Assert.Equal(200000, resolve.Invoke(null, [200000, tests]));
+		Assert.Equal(15000, resolve.Invoke(null, [15000, tests.Take(1)]));
+		Assert.Equal(15000, resolve.Invoke(null, [15000, Array.Empty<UnitTest>()]));
+		Assert.Throws<ArgumentOutOfRangeException>(() => slow.UnitTestAttribute.TimeoutMilliseconds = -1);
 	}
 
 	private static UnitTestEngine CreateWorker(List<string> messages)

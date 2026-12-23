@@ -14,10 +14,6 @@ namespace Mosa.DeviceDriver.PCI.VirtIO.Devices;
 /// </summary>
 public class VirtIOGPU : BaseDeviceDriver, IGraphicsDevice, IResizableGraphicsDevice
 {
-	private const uint ResizeMaxWidth = 1920;
-	private const uint ResizeMaxHeight = 1080;
-	private const uint ResizeCapacity = ResizeMaxWidth * ResizeMaxHeight * 4;
-
 	private static class Features
 	{
 		public const uint InOrder = 1u << (VirtIOFeatures.InOrder & 31);
@@ -66,8 +62,15 @@ public class VirtIOGPU : BaseDeviceDriver, IGraphicsDevice, IResizableGraphicsDe
 	private Pointer frameBufferMemory;
 	private uint frameBufferCapacity;
 	private uint resourceId;
+	private uint scanoutResourceId;
+	private uint rejectedWidth;
+	private uint rejectedHeight;
+	private bool hasRejectedSize;
 
 	public FrameBuffer32 FrameBuffer { get; private set; }
+
+	/// <summary>Reports infrequent display warnings to an optional desktop status console.</summary>
+	public Action<string> StatusMessage { get; set; }
 
 	public override void Initialize()
 	{
@@ -113,13 +116,14 @@ public class VirtIOGPU : BaseDeviceDriver, IGraphicsDevice, IResizableGraphicsDe
 		if (frameBufferSize > frameBufferCapacity)
 		{
 			// DMA memory cannot currently be freed. Reserve the bounded resize capacity once.
-			var capacity = FrameBuffer == null ? frameBufferSize : Math.Max(frameBufferSize, ResizeCapacity);
+			var capacity = FrameBuffer == null ? frameBufferSize : Math.Max(frameBufferSize, VirtIOGPUResizeLimits.Capacity);
 			var memory = HAL.AllocateDmaMemory(capacity, 4096).Address;
 			frameBufferMemory = memory;
 			frameBufferCapacity = capacity;
 		}
-		var previousResourceId = resourceId;
-		var nextResourceId = resourceId == 1 ? 2u : 1u;
+		if (resourceId != 0 && resourceId != scanoutResourceId)
+			ReleaseResource(resourceId);
+		var nextResourceId = scanoutResourceId == 1 ? 2u : 1u;
 
 		InitializeRequest(resourceHeader, 40, Commands.ResourceCreate2D);
 		resourceHeader.Store32(24, nextResourceId);
@@ -135,40 +139,40 @@ public class VirtIOGPU : BaseDeviceDriver, IGraphicsDevice, IResizableGraphicsDe
 		backingHeader.Store32(40, frameBufferSize);
 		SendCommand(backingHeader, 48);
 
-		InitializeRequest(scanoutHeader, 48, Commands.SetScanout);
-		scanoutHeader.Store32(32, width);
-		scanoutHeader.Store32(36, height);
-		scanoutHeader.Store32(40, 0);
-		scanoutHeader.Store32(44, nextResourceId);
-		SendCommand(scanoutHeader, 48);
-
 		resourceId = nextResourceId;
 		FrameBuffer = new FrameBuffer32(new ConstrainedPointer(frameBufferMemory, frameBufferSize), width, height, (x, y) => (y * width + x) * 4);
-		if (previousResourceId != 0)
-		{
-			InitializeRequest(resourceHeader, 32, Commands.ResourceUnref);
-			resourceHeader.Store32(24, previousResourceId);
-			SendCommand(resourceHeader, 32);
-		}
 	}
 
 	public bool TryResize()
 	{
 		var config = virtIODevice.DeviceConfigurationPointer;
 		var offset = virtIODevice.DeviceConfigurationOffset;
-		if ((config.Read32(offset + Configuration.EventsRead) & Configuration.DisplayEvent) == 0)
-			return false;
-
-		// Clear first so a concurrent host change remains pending for the next poll.
-		config.Write32(offset + Configuration.EventsClear, Configuration.DisplayEvent);
+		// Poll display information even if a frontend's subsequent event notification was lost.
+		if ((config.Read32(offset + Configuration.EventsRead) & Configuration.DisplayEvent) != 0)
+			config.Write32(offset + Configuration.EventsClear, Configuration.DisplayEvent);
 		InitializeRequest(resourceHeader, ControlHeader.Size, Commands.GetDisplayInfo);
 		if (virtIODevice.SendRequest(Queues.Control, resourceHeader, ControlHeader.Size) != Commands.ResponseOkDisplayInfo)
-			return false;
+			throw new InvalidOperationException("VirtIO GPU display information request failed.");
 		var width = virtIODevice.ReadResponse32(32);
 		var height = virtIODevice.ReadResponse32(36);
 		var enabled = virtIODevice.ReadResponse32(40);
-		if (enabled == 0 || width < 320 || height < 240 || width > ResizeMaxWidth || height > ResizeMaxHeight
-			|| (FrameBuffer != null && width == FrameBuffer.Width && height == FrameBuffer.Height))
+		if (enabled == 0)
+			return false;
+		if (!VirtIOGPUResizeLimits.Supports(width, height))
+		{
+			if (!hasRejectedSize || width != rejectedWidth || height != rejectedHeight)
+			{
+				var message = "VirtIO GPU: unsupported display size " + width + "x" + height;
+				HAL.DebugWriteLine(message);
+				StatusMessage?.Invoke("Warning: " + message);
+			}
+			rejectedWidth = width;
+			rejectedHeight = height;
+			hasRejectedSize = true;
+			return false;
+		}
+		hasRejectedSize = false;
+		if (FrameBuffer != null && width == FrameBuffer.Width && height == FrameBuffer.Height)
 			return false;
 
 		SetMode(width, height);
@@ -194,6 +198,17 @@ public class VirtIOGPU : BaseDeviceDriver, IGraphicsDevice, IResizableGraphicsDe
 		if (width == 0 || height == 0)
 			return;
 
+		var previousResourceId = scanoutResourceId;
+		var switchScanout = resourceId != scanoutResourceId;
+		if (switchScanout)
+		{
+			// Keep the old scanout visible until the replacement's pixels are on the host.
+			x = 0;
+			y = 0;
+			width = FrameBuffer.Width;
+			height = FrameBuffer.Height;
+		}
+
 		InitializeRequest(transferHeader, 56, Commands.TransferToHost2D);
 		transferHeader.Store32(24, x);
 		transferHeader.Store32(28, y);
@@ -202,6 +217,17 @@ public class VirtIOGPU : BaseDeviceDriver, IGraphicsDevice, IResizableGraphicsDe
 		transferHeader.Store32(48, resourceId);
 		SendCommand(transferHeader, 56);
 
+		if (switchScanout)
+		{
+			InitializeRequest(scanoutHeader, 48, Commands.SetScanout);
+			scanoutHeader.Store32(32, width);
+			scanoutHeader.Store32(36, height);
+			scanoutHeader.Store32(40, 0);
+			scanoutHeader.Store32(44, resourceId);
+			SendCommand(scanoutHeader, 48);
+			scanoutResourceId = resourceId;
+		}
+
 		InitializeRequest(flushHeader, 48, Commands.ResourceFlush);
 		flushHeader.Store32(24, x);
 		flushHeader.Store32(28, y);
@@ -209,6 +235,15 @@ public class VirtIOGPU : BaseDeviceDriver, IGraphicsDevice, IResizableGraphicsDe
 		flushHeader.Store32(36, height);
 		flushHeader.Store32(40, resourceId);
 		SendCommand(flushHeader, 48);
+		if (switchScanout && previousResourceId != 0)
+			ReleaseResource(previousResourceId);
+	}
+
+	private void ReleaseResource(uint id)
+	{
+		InitializeRequest(resourceHeader, 32, Commands.ResourceUnref);
+		resourceHeader.Store32(24, id);
+		SendCommand(resourceHeader, 32);
 	}
 
 	public void CopyRectangle(uint x, uint y, uint newX, uint newY, uint width, uint height)

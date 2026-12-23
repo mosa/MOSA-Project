@@ -45,6 +45,9 @@ internal sealed class GraphicsDeviceDisplay : IDisplay
 		var next = device.FrameBuffer;
 		if (next == null || next.Width == 0 || next.Height == 0 || next.Width > int.MaxValue || next.Height > int.MaxValue)
 			throw new InvalidOperationException("The graphics device returned an invalid framebuffer.");
+		if (next.Width == (uint)Width && next.Height == (uint)Height)
+			return false;
+
 		framebuffer = next;
 		Width = (int)next.Width;
 		Height = (int)next.Height;

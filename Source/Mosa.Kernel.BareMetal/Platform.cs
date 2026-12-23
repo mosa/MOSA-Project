@@ -53,6 +53,13 @@ public static class Platform
 
 	public static Time GetTime() => default;
 
+	/// <summary>Gets tenths of a second since the early-kernel boot clock was initialized.</summary>
+	public static bool TryGetUptime(out ulong tenths)
+	{
+		tenths = 0;
+		return false;
+	}
+
 	public static uint GetPerformanceCounterFrequency() => 0;
 
 	public static uint GetPerformanceCounterMask() => 0;

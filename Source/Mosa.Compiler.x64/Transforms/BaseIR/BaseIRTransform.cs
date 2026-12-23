@@ -21,7 +21,18 @@ namespace Mosa.Compiler.x64.Transforms.BaseIR
 
 		#region Helpers
 
-		//
+		protected static void ExtendInteger(Context context, Transform transform, BaseInstruction instruction)
+		{
+			var operand = context.Operand1;
+			if (operand.IsConstant)
+			{
+				var register = transform.VirtualRegisters.Allocate32();
+				context.InsertBefore().SetInstruction(X64.Mov32, register, operand);
+				operand = register;
+			}
+
+			context.SetInstruction(instruction, context.Result, operand);
+		}
 
 		#endregion Helpers
 	}

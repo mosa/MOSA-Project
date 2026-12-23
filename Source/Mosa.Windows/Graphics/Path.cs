@@ -85,6 +85,70 @@ public sealed class Path
 		}
 	}
 
+	/// <summary>Flattens a cubic curve to the given tolerance in path-coordinate units.</summary>
+	/// <remarks>Account for subsequent canvas scaling when choosing the tolerance.</remarks>
+	public void CubicTo(float control1X, float control1Y, float control2X, float control2Y, float x, float y, float tolerance)
+	{
+		EnsureCurrent();
+		if (float.IsNaN(tolerance) || tolerance < 1f / 256f || tolerance > 262143f)
+			throw new ArgumentOutOfRangeException(nameof(tolerance));
+		var x1 = ToFixed(control1X) / 256.0;
+		var y1 = ToFixed(control1Y) / 256.0;
+		var x2 = ToFixed(control2X) / 256.0;
+		var y2 = ToFixed(control2Y) / 256.0;
+		var x3 = ToFixed(x) / 256.0;
+		var y3 = ToFixed(y) / 256.0;
+		var x0 = currentX / 256.0;
+		var y0 = currentY / 256.0;
+		var remaining = segments.Length - segmentCount;
+		FlattenCubic(x0, y0, x1, y1, x2, y2, x3, y3, tolerance * (double)tolerance, 0, false, ref remaining);
+		OpenContourIfNeeded();
+		FlattenCubic(x0, y0, x1, y1, x2, y2, x3, y3, tolerance * (double)tolerance, 0, true, ref remaining);
+	}
+
+	private void FlattenCubic(double x0, double y0, double x1, double y1, double x2, double y2, double x3, double y3,
+		double toleranceSquared, int depth, bool emit, ref int remaining)
+	{
+		if (DistanceSquared(x1, y1, x0, y0, x3, y3) <= toleranceSquared
+			&& DistanceSquared(x2, y2, x0, y0, x3, y3) <= toleranceSquared)
+		{
+			if (emit)
+				AddLine(ToFixed((float)x3), ToFixed((float)y3));
+			else if (--remaining < 0)
+				throw new InvalidOperationException("Path capacity exceeded.");
+			return;
+		}
+		if (depth == 20)
+			throw new InvalidOperationException("Curve subdivision limit exceeded.");
+		var x01 = (x0 + x1) * 0.5;
+		var y01 = (y0 + y1) * 0.5;
+		var x12 = (x1 + x2) * 0.5;
+		var y12 = (y1 + y2) * 0.5;
+		var x23 = (x2 + x3) * 0.5;
+		var y23 = (y2 + y3) * 0.5;
+		var x012 = (x01 + x12) * 0.5;
+		var y012 = (y01 + y12) * 0.5;
+		var x123 = (x12 + x23) * 0.5;
+		var y123 = (y12 + y23) * 0.5;
+		var middleX = (x012 + x123) * 0.5;
+		var middleY = (y012 + y123) * 0.5;
+		FlattenCubic(x0, y0, x01, y01, x012, y012, middleX, middleY, toleranceSquared, depth + 1, emit, ref remaining);
+		FlattenCubic(middleX, middleY, x123, y123, x23, y23, x3, y3, toleranceSquared, depth + 1, emit, ref remaining);
+	}
+
+	private static double DistanceSquared(double x, double y, double x0, double y0, double x1, double y1)
+	{
+		var dx = x1 - x0;
+		var dy = y1 - y0;
+		var length = dx * dx + dy * dy;
+		var position = length == 0 ? 0 : ((x - x0) * dx + (y - y0) * dy) / length;
+		if (position < 0) position = 0;
+		if (position > 1) position = 1;
+		dx = x - (x0 + position * dx);
+		dy = y - (y0 + position * dy);
+		return dx * dx + dy * dy;
+	}
+
 	public void QuadTo(float controlX, float controlY, float x, float y)
 	{
 		EnsureCurrent();

@@ -4,6 +4,7 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\Mosa.Korlib\Mosa.Korlib.csproj" />
+		<None Update="InterWallpaperFont.OFL.txt" CopyToOutputDirectory="PreserveNewest" />
 	</ItemGroup>
 
 </Project>

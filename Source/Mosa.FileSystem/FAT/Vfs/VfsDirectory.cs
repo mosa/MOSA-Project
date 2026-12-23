@@ -1,5 +1,6 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System;
 using System.IO;
 using Mosa.FileSystem.FAT.Vfs;
 using Mosa.FileSystem.VFS;
@@ -46,7 +47,27 @@ public class VfsDirectory : DirectoryNode
 	/// </remarks>
 	public override IVfsNode Create(string name, VfsNodeType type, object settings)
 	{
-		return null;
+		var fat = (FileSystem as VfsFileSystem).Fat;
+		if (fat.IsReadOnly)
+			throw new NotSupportedException("The FAT file system is read-only.");
+
+		if (type == VfsNodeType.File)
+		{
+			var location = fat.CreateFile(name, FatFileAttributes.Archive, directoryCluster);
+			if (!location.IsValid)
+				return null;
+			return new VfsFile(FileSystem, location.FirstCluster, location.DirectorySector, location.DirectorySectorIndex);
+		}
+
+		if (type == VfsNodeType.Directory)
+		{
+			var location = fat.CreateDirectory(name, directoryCluster);
+			if (!location.IsValid)
+				return null;
+			return new VfsDirectory(FileSystem, location.FirstCluster);
+		}
+
+		throw new NotSupportedException("Unsupported FAT VFS node type.");
 	}
 
 	/// <summary>
@@ -55,7 +76,7 @@ public class VfsDirectory : DirectoryNode
 	/// <returns></returns>
 	public override IVfsNode Lookup(string name)
 	{
-		var location = (FileSystem as VfsFileSystem).Fat.FindEntry(new Find.WithName(name), directoryCluster);
+		var location = (FileSystem as VfsFileSystem).Fat.FindEntryByName(name, directoryCluster);
 
 		if (!location.IsValid)
 			return null;
@@ -77,8 +98,8 @@ public class VfsDirectory : DirectoryNode
 	/// <remarks>
 	/// This method is central to the entire VFS. It allows for interaction with file system entries in a way not possible
 	/// with classical operating systems. The result of this function is heavily dependent on the item represented by the node, e.g.
-	/// for a classic file (stream of bytes) the result of this method call would be a System.IO.Stream. For a device the result would
-	/// be the driver object, for a directory it would be a System.IO.DirectoryInfo object, for kernel objects the respective object such
+	/// for a classic file (stream of bytes) the result of this method call would be a Stream. For a device the result would
+	/// be the driver object, for a directory it would be a DirectoryInfo object, for kernel objects the respective object such
 	/// as System.Threading.EventWaitHandle, System.Threading.Mutex, System.Threading.Thread, System.Diagnostics.Process etc. Note: The object
 	/// retrieved can be closed by the respective methods on the returned object. There's no close functionality on the IVfsNode itself.
 	/// </remarks>
@@ -100,15 +121,29 @@ public class VfsDirectory : DirectoryNode
 	/// <exception cref="System.NotSupportedException">The object does not support removal this way. There's most likely an object specific API to remove this IVfsNode.</exception>
 	public override void Delete(IVfsNode child, DirectoryEntry dentry)
 	{
-		var fs = FileSystem as FatFileSystem;
+		var fs = (FileSystem as VfsFileSystem).Fat;
+		if (fs.IsReadOnly)
+			throw new NotSupportedException("The FAT file system is read-only.");
 
-		uint targetCluster = (child as VfsDirectory).directoryCluster;
+		if (child is VfsFile file)
+		{
+			fs.Delete(file.fileCluster, file.directorySector, file.directoryIndex);
+			return;
+		}
 
-		var location = fs.FindEntry(new Find.ByCluster(targetCluster), directoryCluster);
+		if (child is VfsDirectory directory)
+		{
+			var entries = fs.ReadDirectory(directory.directoryCluster, 0, 1, out _);
+			if (entries.Length != 0)
+				throw new InvalidOperationException("Unable to delete a non-empty directory.");
 
-		if (!location.IsValid)
-			throw new System.ArgumentException(); //throw new IOException ("Unable to delete directory because it is not empty");
+			var location = fs.FindEntryByCluster(directory.directoryCluster, directoryCluster);
+			if (!location.IsValid)
+				throw new ArgumentException("Directory entry was not found.");
+			fs.Delete(directory.directoryCluster, location.DirectorySector, location.DirectorySectorIndex);
+			return;
+		}
 
-		fs.Delete(targetCluster, location.DirectorySector, location.DirectorySectorIndex);
+		throw new ArgumentException("Unsupported FAT VFS child.");
 	}
 }

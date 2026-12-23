@@ -134,6 +134,8 @@ public static class Startup
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
 
+		ShowStartupScreen();
+
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> Registering device drivers...");
 		deviceService.RegisterDeviceDriver(Setup.GetDeviceDriverRegistryEntries());
@@ -265,6 +267,10 @@ public static class Startup
 
 		Debug.WriteLine("Startup.EntryPoint() [Exit]");
 	}
+
+	// Applications may plug this hook once managed allocation and framebuffer access are available.
+	public static void ShowStartupScreen()
+	{ }
 
 	private static uint ReadPerformanceCounter() => Platform.ReadPerformanceCounter();
 

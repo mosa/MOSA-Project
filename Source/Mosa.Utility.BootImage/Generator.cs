@@ -224,6 +224,8 @@ public static class Generator
 					throw new Exception("Unable to write file");
 
 				var fatFileStream = new FatFileStream(fat, location);
+				// The complete length is known; avoid extending directory metadata for every byte.
+				fatFileStream.SetLength(includeFile.Content.Length);
 				fatFileStream.Write(includeFile.Content, 0, includeFile.Content.Length);
 				fatFileStream.Flush();
 			}

@@ -22,13 +22,13 @@ public sealed class Cvtsi2sd32 : X64Instruction
 		System.Diagnostics.Debug.Assert(node.OperandCount == 1);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
+		opcodeEncoder.Append8Bits(0xF2);
 		opcodeEncoder.SuppressByte(0x40);
 		opcodeEncoder.Append4Bits(0b0100);
 		opcodeEncoder.Append1Bit(0b0);
 		opcodeEncoder.Append1Bit(node.Result.Register.RegisterCode >> 3);
 		opcodeEncoder.Append1Bit(0b0);
 		opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
-		opcodeEncoder.Append8Bits(0xF2);
 		opcodeEncoder.Append8Bits(0x0F);
 		opcodeEncoder.Append8Bits(0x2A);
 		opcodeEncoder.Append2Bits(0b11);

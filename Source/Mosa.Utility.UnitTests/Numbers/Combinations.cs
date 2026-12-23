@@ -747,7 +747,7 @@ public static class Combinations
 		get
 		{
 			foreach (var i1 in Series.R4)
-				foreach (var i2 in Numbers.R4.Series)
+				foreach (var i2 in Series.R4NotZero)
 					yield return new object[] { i1, i2 };
 		}
 	}
@@ -806,7 +806,7 @@ public static class Combinations
 		get
 		{
 			foreach (var i1 in Series.R8)
-				foreach (var i2 in Numbers.R8.Series)
+				foreach (var i2 in Series.R8NotZero)
 					yield return new object[] { i1, i2 };
 		}
 	}

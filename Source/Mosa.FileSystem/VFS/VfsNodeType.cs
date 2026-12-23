@@ -13,7 +13,7 @@ public enum VfsNodeType
 	Unknown,
 
 	/// <summary>
-	/// Represents a classic file (represented by a System.IO.Stream or derived class.
+	/// Represents a classic file (represented by a Stream or derived class.
 	/// </summary>
 	File,
 

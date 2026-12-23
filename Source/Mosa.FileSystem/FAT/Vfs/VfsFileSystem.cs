@@ -55,7 +55,7 @@ public class VfsFileSystem : IFileSystemService, IFileSystem
 	/// </remarks>
 	public bool Mount()
 	{
-		return true;
+		return Fat != null && Fat.IsValid;
 	}
 
 	/// <summary>

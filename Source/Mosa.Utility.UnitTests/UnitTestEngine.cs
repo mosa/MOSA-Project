@@ -820,7 +820,7 @@ public class UnitTestEngine : IDisposable
 			{
 				lock (Queue)
 				{
-					if (Active.Count != 0)
+					if (Active.Count != 0 && WatchDog.IsTimedOutAfter(ResolveActiveTimeout(MosaSettings.TimeOut, Active.Values)))
 					{
 						OutputStatus("ERROR: Timed out");
 						restart = true;
@@ -894,6 +894,14 @@ public class UnitTestEngine : IDisposable
 		}
 	}
 
+	private static int ResolveActiveTimeout(int defaultTimeout, IEnumerable<UnitTest> activeTests)
+	{
+		var timeout = defaultTimeout;
+		foreach (var test in activeTests)
+			timeout = Math.Max(timeout, test.UnitTestAttribute?.TimeoutMilliseconds ?? 0);
+		return timeout;
+	}
+
 	private void MessageCallBack(Stream source, int id, ulong data)
 	{
 		if (id == 0)
@@ -912,9 +920,16 @@ public class UnitTestEngine : IDisposable
 			if (MosaSettings.UnitTestFailFast && Errors != 0)
 				return;
 
+			if (!Active.TryGetValue(id, out var unittest))
+			{
+				OutputStatus($"ERROR: Unexpected unit test response ID {id} (0x{id:X8}); restarting the connection. {DebugServerEngine.ReceiveDiagnostics}");
+				DebugServerEngine.Disconnect();
+				Monitor.PulseAll(Queue);
+				return;
+			}
+
 			WatchDog.Restart();
 
-			var unittest = Active[id];
 			unittest.SerializedResult = data;
 
 			Active.Remove(id);

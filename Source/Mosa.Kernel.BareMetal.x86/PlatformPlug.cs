@@ -116,6 +116,9 @@ public static class PlatformPlug
 		}
 	}
 
+	[Plug("Mosa.Kernel.BareMetal.Platform::TryGetUptime")]
+	public static bool TryGetUptime(out ulong tenths) => BootClock.TryRead(out tenths);
+
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetPerformanceCounterFrequency")]
 	public static uint GetPerformanceCounterFrequency() => FirmwarePerformanceTimer.IsAvailable ? FirmwarePerformanceTimer.Frequency : 0;
 

@@ -25,8 +25,10 @@ public class X64IndexedLoadEncodingTests
 		var registers = new PhysicalRegisters(false);
 		var result32 = registers.Allocate32(Register(destination));
 		var result64 = registers.Allocate64(Register(destination));
+		var resultFloat = registers.AllocateR8(FloatRegister(destination));
 		var baseRegister = registers.Allocate64(Register(address));
 		var indexRegister = registers.Allocate64(Register(index));
+		Check(X64.MovapsLoad, resultFloat, baseRegister, indexRegister, false, [0x0F, 0x28], destination, address, index);
 		Check(X64.MovzxLoad8, result32, baseRegister, indexRegister, false, [0x0F, 0xB6], destination, address, index);
 		Check(X64.MovzxLoad16, result32, baseRegister, indexRegister, false, [0x0F, 0xB7], destination, address, index);
 		Check(X64.MovzxLoad32, result64, baseRegister, indexRegister, false, [0x8B], destination, address, index);
@@ -51,14 +53,32 @@ public class X64IndexedLoadEncodingTests
 		var registers = new PhysicalRegisters(false);
 		var result32 = registers.Allocate32(CPURegister.R9);
 		var result64 = registers.Allocate64(CPURegister.R9);
+		var resultFloat = registers.AllocateR8(CPURegister.XMM9);
 		var address = registers.Allocate64(Register(addressCode));
 		var offset = Operand.CreateConstant32(displacement);
+		Check(X64.MovapsLoad, resultFloat, address, offset, false, [0x0F, 0x28], 9, addressCode, 0, displacement);
 		Check(X64.MovzxLoad8, result32, address, offset, false, [0x0F, 0xB6], 9, addressCode, 0, displacement);
 		Check(X64.MovzxLoad16, result32, address, offset, false, [0x0F, 0xB7], 9, addressCode, 0, displacement);
 		Check(X64.MovLoad32, result32, address, offset, false, [0x8B], 9, addressCode, 0, displacement);
 		Check(X64.MovsxLoad32, result64, address, offset, true, [0x63], 9, addressCode, 0, displacement);
 		Check(X64.MovLoad64, result64, address, offset, true, [0x8B], 9, addressCode, 0, displacement);
 	}
+
+	[Fact]
+	public void MovapsLoadIsAnIndependentMemoryRead()
+	{
+		Assert.True(X64.MovapsLoad.IsMemoryRead);
+		Assert.False(X64.MovapsLoad.IsMemoryWrite);
+	}
+
+	private static PhysicalRegister FloatRegister(int code) => code switch
+	{
+		0 => CPURegister.XMM0,
+		7 => CPURegister.XMM7,
+		8 => CPURegister.XMM8,
+		15 => CPURegister.XMM15,
+		_ => throw new ArgumentOutOfRangeException(nameof(code))
+	};
 
 	private static PhysicalRegister Register(int code) => code switch
 	{

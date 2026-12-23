@@ -14,10 +14,13 @@ internal sealed class DesktopTools
 	private readonly GlyphCache glyphs;
 	private readonly Taskbar taskbar;
 	private readonly ManagedWindow tasks;
+	private readonly ManagedWindow performance;
 	private readonly ManagedWindow files;
 	private readonly ManagedWindow stress;
+	private readonly TaskManagerMetrics metrics = new TaskManagerMetrics();
 	private readonly StressTestApp stressApp = new StressTestApp();
 	private TaskManagerApp taskApp;
+	private CPUPerformanceMonitorApp performanceApp;
 	private FileExplorerApp fileApp;
 	private ManagedWindow dragging;
 	private ManagedWindow resizing;
@@ -32,23 +35,27 @@ internal sealed class DesktopTools
 		this.taskbar = taskbar;
 		stress = Create("Stress Test Manager", "Stress", 104);
 		tasks = Create("Task Manager", "Tasks", 48);
+		performance = Create("CPU Performance Monitor", "CPU Perf", 132, 88);
 		files = Create("File Explorer", "Files", 76);
+		taskbar.Redraw();
 	}
 
-	private ManagedWindow Create(string title, string label, int offset)
+	private ManagedWindow Create(string title, string label, int offset, int taskbarWidth = 64)
 	{
 		var window = manager.Create(title, offset, offset, ClientWidth, ClientHeight, WindowsDesktop.TitleHeight, true);
 		manager.SetVisible(window, false);
 		manager.ConstrainToDesktop(window, compositor.Background.Width, taskbar.SurfaceWindow.Y);
-		taskbar.Add(window, label, 64, pinned: true);
+		taskbar.Add(window, label, taskbarWidth, visible: true, pinned: true);
 		return window;
 	}
 
 	private int ClientWidth => Math.Min(560, compositor.Background.Width - 32);
 	private int ClientHeight => Math.Min(336, taskbar.SurfaceWindow.Y - WindowsDesktop.TitleHeight - 32);
-	public bool HasFocus => tasks.Client.IsFocused || files.Client.IsFocused || stress.Client.IsFocused;
+	public bool HasFocus => tasks.Client.IsFocused || performance.Client.IsFocused || files.Client.IsFocused || stress.Client.IsFocused;
+	internal ManagedWindow TaskWindow => tasks;
 
 	public void Open(bool explorer) => Open(explorer ? files : tasks);
+	public void OpenPerformanceMonitor() => Open(performance);
 
 	private void Open(ManagedWindow window)
 	{
@@ -56,7 +63,10 @@ internal sealed class DesktopTools
 		if (explorer)
 			fileApp ??= new FileExplorerApp();
 		else if (window == tasks)
-			taskApp ??= new TaskManagerApp();
+			taskApp ??= new TaskManagerApp(metrics);
+		else if (window == performance)
+			performanceApp ??= new CPUPerformanceMonitorApp(metrics);
+		metrics.SampleIfDue();
 		if (window.Client.IsMinimized)
 			manager.Restore(window);
 		else
@@ -68,8 +78,12 @@ internal sealed class DesktopTools
 
 	public void RefreshTasks()
 	{
+		metrics.SampleIfDue();
+		taskbar.SetCpuUsage(metrics.CpuAvailable ? metrics.CpuPercent : null);
 		if (tasks.Client.Visible && !compositor.IsFullyOccluded(tasks.Client))
 			Render(tasks);
+		if (performance.Client.Visible && !compositor.IsFullyOccluded(performance.Client))
+			Render(performance);
 		if (stress.Client.Visible && !compositor.IsFullyOccluded(stress.Client))
 			Render(stress);
 	}
@@ -79,6 +93,8 @@ internal sealed class DesktopTools
 		var surface = window.Client.Client;
 		if (window == files)
 			fileApp.Render(surface, glyphs);
+		else if (window == performance)
+			performanceApp.Render(surface, glyphs);
 		else if (window == stress)
 			stressApp.Render(surface, glyphs);
 		else
@@ -90,6 +106,7 @@ internal sealed class DesktopTools
 	public void RedrawTitles()
 	{
 		DrawTitle(tasks);
+		DrawTitle(performance);
 		DrawTitle(files);
 		DrawTitle(stress);
 	}
@@ -108,6 +125,7 @@ internal sealed class DesktopTools
 		dragging = null;
 		resizing = null;
 		Resize(tasks);
+		Resize(performance);
 		Resize(files);
 		Resize(stress);
 	}
@@ -145,7 +163,7 @@ internal sealed class DesktopTools
 
 	public bool MouseDown(ManagedWindow window, Window hit, int x, int y)
 	{
-		if (window != tasks && window != files && window != stress)
+		if (window != tasks && window != performance && window != files && window != stress)
 			return false;
 		if (hit == taskbar.SurfaceWindow)
 		{
@@ -167,7 +185,7 @@ internal sealed class DesktopTools
 				fileApp.Click(localX, localY);
 			else if (window == stress)
 				stressApp.Click(localX, localY);
-			else
+			else if (window == tasks)
 				taskApp.Click(localX, localY);
 			Render(window);
 			return true;
@@ -180,6 +198,8 @@ internal sealed class DesktopTools
 					fileApp = null;
 				else if (window == stress)
 					StressTestApp.SetAll(false);
+				else if (window == performance)
+					performanceApp = null;
 				else
 					taskApp = null;
 				break;

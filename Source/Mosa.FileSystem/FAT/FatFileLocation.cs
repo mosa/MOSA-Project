@@ -30,7 +30,7 @@ public class FatFileLocation
 	/// <summary>
 	///
 	/// </summary>
-	public bool IsDirectory { get; private set; }
+	public bool IsDirectory { get; internal set; }
 
 	/// <summary>
 	/// Initializes a new instance of the <see cref="FatFileLocation"/> class.

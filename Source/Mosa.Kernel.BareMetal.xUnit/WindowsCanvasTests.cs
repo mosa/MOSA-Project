@@ -102,6 +102,25 @@ public class WindowsCanvasTests
 		Assert.Equal(new Rectangle(0, 0, 6, 6), evenOddCanvas.Damage);
 	}
 
+	[Theory]
+	[InlineData(FillRule.NonZero)]
+	[InlineData(FillRule.EvenOdd)]
+	public void FractionalIntersectionAndInactiveContourPreserveCoverage(FillRule fillRule)
+	{
+		var surface = new Surface(2, 3, 5);
+		var canvas = new Canvas(surface, 16);
+		var path = new Path(16);
+		path.MoveTo(0, 0.25f);
+		path.LineTo(2, 1.25f);
+		path.LineTo(0, 1.25f);
+		path.LineTo(2, 0.25f);
+		path.Close();
+		path.Rect(0, 2, 2, 1);
+		canvas.FillPath(path, new Paint(0xFFFFFFFF), fillRule);
+		AssertGolden("fractional intersection and inactive contour", "5050/3030/FFFF", surface);
+		Assert.Equal(new Rectangle(0, 0, 2, 3), canvas.Damage);
+	}
+
 	[Fact]
 	public void FillRulesDistinguishNestedContours()
 	{

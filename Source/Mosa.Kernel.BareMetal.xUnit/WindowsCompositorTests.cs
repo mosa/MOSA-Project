@@ -391,6 +391,42 @@ public class WindowsCompositorTests
 	}
 
 	[Fact]
+	public void TaskbarStatusReservesSpaceAndDoesNotInterceptWindowTargets()
+	{
+		var display = new WideDisplay();
+		var compositor = new Compositor(display);
+		var manager = new WindowManager(compositor);
+		var terminal = manager.Create("terminal", 0, 0, 2, 2, 1);
+		var tasks = manager.Create("tasks", 0, 0, 2, 2, 1);
+		var files = manager.Create("files", 0, 0, 2, 2, 1);
+		var taskbar = new Taskbar(compositor, new GlyphCache(new SolidGlyphs()), 0, 0, 240, 24);
+		taskbar.Add(terminal, "term", 40);
+		taskbar.Add(tasks, "tasks", 48, pinned: true);
+		taskbar.Add(files, "files", 48, pinned: true);
+		taskbar.SetStatus("CPU 42%");
+		Assert.Equal(0xFFF5F9FFu, taskbar.SurfaceWindow.Client.GetPixel(172, 4));
+		Assert.Same(terminal, taskbar.HitWindow(64, 10));
+		Assert.Same(tasks, taskbar.HitWindow(100, 10));
+		Assert.Same(files, taskbar.HitWindow(134, 10));
+		Assert.Null(taskbar.HitWindow(168, 10));
+		compositor.Resize(taskbar.SurfaceWindow, 160, 24);
+		taskbar.Redraw();
+		Assert.Same(terminal, taskbar.HitWindow(64, 10));
+		Assert.Same(tasks, taskbar.HitWindow(72, 10));
+		Assert.Same(files, taskbar.HitWindow(80, 10));
+		Assert.Null(taskbar.HitWindow(88, 10));
+		compositor.Resize(taskbar.SurfaceWindow, 100, 24);
+		taskbar.Redraw();
+		Assert.Same(terminal, taskbar.HitWindow(64, 10));
+		Assert.Same(tasks, taskbar.HitWindow(65, 10));
+		Assert.Same(files, taskbar.HitWindow(66, 10));
+		Assert.Null(taskbar.HitWindow(67, 10));
+		compositor.Resize(taskbar.SurfaceWindow, 160, 24);
+		taskbar.SetStatus(null);
+		Assert.Same(files, taskbar.HitWindow(128, 10));
+	}
+
+	[Fact]
 	public void BitmapTextClipsGlyphsToSurfaceAndRequestedRectangle()
 	{
 		var surface = new Surface(8, 8, 10);

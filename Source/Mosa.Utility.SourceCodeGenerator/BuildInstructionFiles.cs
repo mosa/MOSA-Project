@@ -556,7 +556,38 @@ public class BuildInstructionFiles : BuildBaseTemplate
 			rawEncoding = rawEncoding + "," + append2.Trim();
 		}
 
-		return ReduceEncoding(rawEncoding);
+		var encoding = ReduceEncoding(rawEncoding);
+		return Namespace == "Mosa.Compiler.x64" ? OrderX64Prefixes(encoding) : encoding;
+	}
+
+	private static string OrderX64Prefixes(string encoding)
+	{
+		var steps = encoding.Split('|').ToList();
+		var rex = steps.IndexOf("supress8:0x40");
+		if (rex < 0)
+			return encoding;
+
+		// REX follows legacy prefixes and precedes the 0F opcode escape.
+		if (rex > 0 && steps[rex - 1] is "0x0F" or "00001111" or "0b00001111")
+		{
+			var escape = steps[rex - 1];
+			steps.RemoveAt(rex - 1);
+			rex--;
+			steps.Insert(rex + 6, escape);
+		}
+
+		var opcode = rex + 6;
+		if (opcode < steps.Count && steps[opcode] is
+			"0x66" or "01100110" or "0b01100110" or
+			"0xF2" or "11110010" or "0b11110010" or
+			"0xF3" or "11110011" or "0b11110011")
+		{
+			var prefix = steps[opcode];
+			steps.RemoveAt(opcode);
+			steps.Insert(rex, prefix);
+		}
+
+		return string.Join('|', steps);
 	}
 
 	private string DecodeCondition(string condition)
