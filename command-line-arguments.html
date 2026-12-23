@@ -140,8 +140,28 @@ For example, to set the <code class="docutils literal notranslate"><span class="
 <p>The compiler CLI also accepts <code class="docutils literal notranslate"><span class="pre">-compile-filter</span> <span class="pre">{value}</span></code> for a compile-only method check; see <a class="reference internal" href="unit-tests.html"><span class="doc">Unit tests</span></a>. It does not produce a linked image.</p>
 <p>For x64, emulator memory is at least 256 MiB; smaller <code class="docutils literal notranslate"><span class="pre">-memory</span></code> values are raised to that minimum. Other platforms retain their existing memory settings.</p>
 <p>On x86 BareMetal, secondary processors are enabled by default when supported. Use
-<code class="docutils literal notranslate"><span class="pre">-bootoptions</span> <span class="pre">&quot;secondary-processors=0&quot;</span></code> to disable them. See <a class="reference internal" href="a-dive-into-baremetal.html"><span class="doc">A dive into the BareMetal kernel</span></a>
-for startup prerequisites, limitations and validation.</p>
+<code class="docutils literal notranslate"><span class="pre">-bootoptions</span> <span class="pre">&quot;secondary-processors=0&quot;</span></code> to disable them. On the standard x64 Limine entry,
+<code class="docutils literal notranslate"><span class="pre">secondary-processors=1</span></code> must be embedded in the image to request bootloader-started parked
+processors. The experimental <code class="docutils literal notranslate"><span class="pre">x64-ap-quarantine=1</span></code> additionally releases them to a native
+identity-checking trampoline that permanently halts them. With <code class="docutils literal notranslate"><span class="pre">x64-ap-managed-test=1</span></code>, each
+AP briefly calls a nonallocating managed identity probe and returns to the trampoline. The alternative
+<code class="docutils literal notranslate"><span class="pre">x64-ap-parallel-test=1</span></code> coordinates a bounded, nonallocating shared-counter probe across the BSP and
+APs before they return to quarantine; it requires the managed quarantine probe and does not enable
+scheduler work. The additional <code class="docutils literal notranslate"><span class="pre">x64-ap-interrupt-test=1</span></code> exercises SSE setup and a software interrupt on each AP before restoring
+its containment IDT. <code class="docutils literal notranslate"><span class="pre">x64-ap-mtrr-test=1</span></code> compares each AP’s xAPIC base, PAT and APIC-page MTRR
+type with the BSP on supported Intel CPUs. These point-in-time tests do not enable general managed AP
+execution, APIC delivery or scheduling. Each AP switches to a protected private stack; quarantine still requires the SMP
+request and retains bootloader memory, original stacks and GDT. Limine’s IDT is undefined at AP entry,
+leaving an NMI/fault window before the trampoline installs
+its containment IDT; this experiment is not validated for physical hardware. The disable option takes
+precedence, and the x64 request is rejected for custom Limine entry points. The x64 Limine compiler rejects
+<code class="docutils literal notranslate"><span class="pre">experimental-secondary-scheduler=1</span></code> because the feature is not implemented. The separate
+<code class="docutils literal notranslate"><span class="pre">x64-scheduler-test=1</span></code> option enables an isolated single-processor TestWorld diagnostic only;
+it does not enable SMP scheduling or establish general GC safety. The separately gated
+<code class="docutils literal notranslate"><span class="pre">x64-apic-register-test=1</span></code> runs a read-only BSP APIC register probe only when the Intel
+memory-type audit succeeds, one firmware processor is enabled, and no Limine SMP request exists.
+It does not attach or configure the APIC. See the x64 UEFI diagnostic README and
+<a class="reference internal" href="a-dive-into-baremetal.html"><span class="doc">A dive into the BareMetal kernel</span></a> for prerequisites, limitations and validation.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p><code class="docutils literal notranslate"><span class="pre">{value}</span></code> is the next argument</p>

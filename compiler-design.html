@@ -192,8 +192,9 @@ metadata rather than the input filename; these paths do not call <code class="do
 <code class="docutils literal notranslate"><span class="pre">static</span> <span class="pre">void</span> <span class="pre">LimineInitialize(ulong</span> <span class="pre">request)</span></code> method. The Limine stub passes it the address of the
 request block. The method is responsible for initializing the runtime and starting the application;
 it is not called by ordinary managed startup. If the entry-point type has no such method, the compiler
-uses <code class="docutils literal notranslate"><span class="pre">Mosa.Kernel.BareMetal.x64.LimineBoot.Initialize</span></code>, the minimal diagnostic boot path, which halts
-without starting the application. An invalid or overloaded <code class="docutils literal notranslate"><span class="pre">LimineInitialize</span></code> is a compilation error.
+uses <code class="docutils literal notranslate"><span class="pre">Mosa.Kernel.BareMetal.x64.LimineBoot.Initialize</span></code>, which initializes Limine memory state and
+enters <code class="docutils literal notranslate"><span class="pre">Mosa.Runtime.StartUp.Initialize</span></code> to run normal kernel startup and the application entry point.
+An invalid or overloaded <code class="docutils literal notranslate"><span class="pre">LimineInitialize</span></code> is a compilation error.
 This selection does not depend on the input assembly filename.</p>
 </section>
 <section id="intermediate-representations">

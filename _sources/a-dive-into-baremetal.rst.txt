@@ -363,7 +363,7 @@ abandoned tail space remains in the old heap.
 
 Manual kernel allocation uses ``VirtualMemoryAllocator.AllocateMemory`` and stores a 32-bit size immediately before each
 allocation for later heap maintenance. Its heap updates and initialization use a spinlock with saved platform interrupt
-state, implemented on x86. Alignment must be a power of two no greater than a page (zero selects one-byte alignment).
+state, implemented on x86 and x64. Alignment must be a power of two no greater than a page (zero selects one-byte alignment).
 Oversized requests receive a sufficiently large page-aligned heap. It does not implement free/reuse in the current design;
 callers should therefore treat its allocated memory as long-lived unless a future reclamation implementation is added.
 
@@ -373,6 +373,49 @@ Interrupt and exception flow
 The x86 interrupt path starts at ``IDT.Setup``. The kernel constructs 256 IDT entries and an interrupt handler dispatch
 method. Platform exceptions are decoded separately, while hardware IRQs are forwarded to ``InterruptManager`` and
 ``InterruptQueue``.
+
+The x64 path installs a 256-entry, 16-byte IDT with a distinct compiler-generated stub for every vector. The stubs
+normalize hardware error-code frames, preserve general-purpose and FXSAVE-managed state, and use ``IRETQ`` to return.
+Exceptions are fatal; PIC interrupts (vectors 32-47) are dispatched through the registered handler and acknowledged,
+and vectors 33-47 are also queued. Vector 250 reaches the registered unit-test handler and interrupt queue without a PIC
+acknowledgment. Vector 255 is reserved for local-APIC spurious interrupts and returns without an acknowledgment. Other
+vectors are reported as fatal, so x64 local-APIC/IPI dispatch is not implemented yet. An opt-in single-processor scheduler test
+uses vectors 251-254 and dispatches the PIC timer after its EOI; this does not enable SMP scheduling or establish general GC safety.
+TestWorld's opt-in UEFI probe checks software vectors 32, 47, 250 and 255, interrupt-state restoration, and two QEMU PIT IRQ0 deliveries including acknowledgment.
+It also checks the APIC base MSR and full-width PAT MSR against the bundled QEMU/EDK2 configuration, without configuring APIC.
+The Limine RSDP response is used to validate and inventory firmware MADT processor entries; the enabled count is exposed separately
+from running processors. A read-only probe checks an existing APIC direct mapping's translation and PAT type without accessing
+APIC MMIO. A bounded read-only walk of all present page-table leaves counts aliases and non-UC PAT types; bundled QEMU/EDK2
+reports two aliases and two PAT conflicts, not necessarily different effective memory types. A separate read-only BSP MTRR
+snapshot supports validated Intel variable ranges; the diagnostic's ``-IntelMtrrProbe`` expects type UC in bundled QEMU.
+The optional AP MTRR probe compares each quarantined AP's xAPIC base, PAT and APIC-page MTRR type with the BSP; an injected
+mismatch checks that subsequent APs are not released. A BSP-only audit proves the currently observed aliases UC only when the
+Intel MTRR is UC, all PAT entries are valid, and at least one alias exists; other combinations remain inconclusive. The snapshots
+do not prevent subsequent changes or establish APIC attachment. A separately gated single-BSP register probe holds the mapping lock,
+requires a proven UC audit and no Limine SMP request, and reads APIC ID, version and spurious vector through the existing direct mapping.
+It rechecks its BSP state after the reads but cannot exclude external firmware changes; it does not attach or configure APIC. The bundled
+QEMU/EDK2 spurious register is ``0x10F``, not the ``0x1FF`` required by x86's existing attachment. Mapping updates are serialized and
+virtual reservations skip present leaves, but there is no remote TLB shootdown or protection against raw page-table writes.
+The diagnostic can check QEMU firmware CPU entries with ``-Processors``. When
+``-SecondaryProcessors`` is also specified, the image includes a Limine SMP request and Limine starts and parks APs before kernel
+entry. MOSA validates the response against the MADT and reports its parked count; this is Limine's report, not independent AP
+acknowledgement. MOSA protects bootloader-reclaimable frames and mappings while the request is active, including large pages that
+contain them. An additional experimental ``-ApQuarantine`` option releases APs sequentially to a native identity-checking trampoline,
+which acknowledges and permanently halts each AP. The further ``-ApManagedProbe`` option briefly calls a nonallocating managed
+identity check on each AP and verifies return to native parking; it does not enable general managed execution. The separate
+``-ApParallelProbe`` waits until every released AP enters a managed barrier, then the BSP and APs update a shared atomic counter;
+the exact total and return-to-quarantine acknowledgements are checked. An injected readiness failure stops later releases. The probe
+permits overlapping AP execution but does not prove simultaneous increments, allocation, GC, hardware interrupts, or AP scheduling.
+It can be combined with ``-ApInterruptProbe`` so APs execute the software interrupt after the entry barrier and restore their own IDTRs.
+With ``-ApInterruptProbe``, each AP also enables SSE, checks its selector, loads the shared kernel IDT, executes software vector 255,
+and restores its containment IDT. This is not a hardware IRQ or APIC/IPI test. A containment handler reports later exceptions;
+the BSP checks prior acknowledgements before releasing each AP and once after startup, not continuously. A QEMU probe delivers a
+software breakpoint after acknowledgement and verifies the next AP is not released. APs switch to private protected stacks;
+Limine's original stacks, GDT and reclaimable memory remain retained. The IDT is undefined until the trampoline installs its
+containment IDT, so early faults or NMIs are not contained. It does not schedule APs.
+Separate fatal probes exercise the identity check and the actual frame and mapping guards.
+The request is absent by default. Separate fatal-fault runs check a supervisor null-page read (vector 14, error 0) and unexpected vector 200. These probes do not validate physical
+hardware or exception recovery. The checked-in x64 extended stubs remain required.
 
 ``InterruptManager`` first initializes the queue and the architecture's interrupt controller. It later receives a handler,
 which is ``Startup.ProcessInterrupt`` during normal bare-metal startup. That function translates x86 interrupt vectors
@@ -391,7 +434,7 @@ in interrupt context before the vector is enqueued; there is no production queue
 Device dispatch uses a dedicated lock, separate from the general device registry; x86 saves and disables local interrupts
 before acquiring it and restores their prior state afterward. Callbacks run synchronously under that lock, so removing a
 handler on another processor waits for in-flight dispatch. Callbacks must not block or wait for work on another processor,
-and must not change handler registrations during dispatch. Other architectures currently lack the interrupt-state support
+and must not change handler registrations during dispatch. ARM32 and ARM64 currently lack the interrupt-state support
 needed to make this lock IRQ-safe. The PS/2 keyboard still reads the hardware synchronously in the IRQ handler. Its bounded
 scan-code queue has one producer (serialized by device dispatch) and multiple serialized readers; the interrupt producer
 does not acquire the reader lock. Full queues drop the new scan code, increment ``DroppedScanCodeCount`` (modulo 2^32)
@@ -621,7 +664,7 @@ processor boot option:
     dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x86.dll -cores 4 -o2 -check -test -timeout 30 -bootoptions "serialdebug,secondary-processors=1"
 
 The serial log should show MADT discovery, reserved candidates, sequential INIT/SIPI startup, parked acknowledgements and
-TestWorld completion. This command does not enable the separate AP scheduler option. A missing log line is meaningful:
+TestWorld completion. AP scheduling begins when the BSP starts the scheduler. A missing log line is meaningful:
 startup may have declined the configuration, or a later validation check may have stopped before IPI delivery.
 
 And we're done! We hope you now understand how the **BareMetal** kernel works better. If you have any questions
