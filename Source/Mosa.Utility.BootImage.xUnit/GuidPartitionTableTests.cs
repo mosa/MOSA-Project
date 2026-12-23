@@ -96,7 +96,26 @@ public class GuidPartitionTableTests
 	}
 
 	[Fact]
-	public void Fat32ImagesDoNotShrinkBelowMinimumPartitionSize()
+	public void BiosImageRejectsCollidingShortNames()
+	{
+		var path = Path.Combine(Path.GetTempPath(), $"mosa-fat-collision-{Guid.NewGuid():N}.img");
+		try
+		{
+			var options = new BootImageOptions { DiskImageFileName = path, ImageFirmware = ImageFirmware.Bios };
+			options.IncludeFiles.Add(new IncludeFile("ABCDEFGH1.TXT", [1]));
+			options.IncludeFiles.Add(new IncludeFile("ABCDEFGH2.TXT", [2]));
+			Assert.Throws<ArgumentException>(() => Generator.Create(options));
+		}
+		finally
+		{
+			File.Delete(path);
+		}
+	}
+
+	[Theory]
+	[InlineData(ImageFirmware.Bios, 68648)]
+	[InlineData(ImageFirmware.Uefi, 68681)]
+	public void Fat32ImagesDoNotShrinkBelowMinimumPartitionSize(ImageFirmware firmware, int blocks)
 	{
 		var path = Path.Combine(Path.GetTempPath(), $"mosa-fat32-minimum-{Guid.NewGuid():N}.img");
 		try
@@ -105,12 +124,15 @@ public class GuidPartitionTableTests
 			{
 				DiskImageFileName = path,
 				BlockCount = 8192,
-				ImageFirmware = ImageFirmware.Bios,
+				ImageFirmware = firmware,
 				FileSystem = Mosa.Utility.BootImage.FileSystem.FAT32
 			});
 
 			using var file = File.OpenRead(path);
-			Assert.Equal(512 * 68648L, file.Length);
+			Assert.Equal(512L * blocks, file.Length);
+			var boot = ReadSector(file, 2048);
+			Assert.Equal(2048U, Read32(boot, 28));
+			Assert.Equal(66600U, Read32(boot, 32));
 		}
 		finally
 		{

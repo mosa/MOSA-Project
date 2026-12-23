@@ -82,22 +82,6 @@ public partial class FatFileSystem
 
 	private uint ReadDirectoryNextCluster(uint cluster)
 	{
-		var at = FATType == FatType.FAT12 ? cluster + cluster / 2 : cluster * (FATType == FatType.FAT16 ? 2u : 4u);
-		var width = FATType == FatType.FAT32 ? 4u : 2u;
-		if ((ulong)at + width > (ulong)sectorsPerFat * bytesPerSector)
-			throw new InvalidOperationException("Cluster outside FAT table.");
-		var buffer = new byte[512];
-		ReadDirectoryBlock(reservedSectors + at / bytesPerSector, buffer);
-		var position = at % bytesPerSector;
-		uint value = 0;
-		for (var i = 0u; i < width; i++)
-		{
-			if (position + i == bytesPerSector)
-				ReadDirectoryBlock(reservedSectors + at / bytesPerSector + 1, buffer);
-			value |= (uint)buffer[(position + i) % bytesPerSector] << (int)(i * 8);
-		}
-		if (FATType == FatType.FAT12)
-			return (cluster % 2 == 0 ? value : value >> 4) & 0xFFF;
-		return FATType == FatType.FAT32 ? value & 0x0FFFFFFF : value;
+		return GetClusterEntryValue(cluster);
 	}
 }

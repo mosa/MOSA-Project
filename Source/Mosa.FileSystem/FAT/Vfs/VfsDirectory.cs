@@ -127,7 +127,8 @@ public class VfsDirectory : DirectoryNode
 
 		if (child is VfsFile file)
 		{
-			fs.Delete(file.fileCluster, file.directorySector, file.directoryIndex);
+			var cluster = fs.GetFileFirstCluster(file.directorySector, file.directoryIndex);
+			fs.Delete(cluster, file.directorySector, file.directoryIndex);
 			return;
 		}
 
