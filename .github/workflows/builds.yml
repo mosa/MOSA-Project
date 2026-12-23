@@ -653,7 +653,7 @@ jobs:
   merge-artifacts:
     name: Merge Artifacts
     runs-on: ubuntu-latest
-    needs: [windows-unit-testing, linux-unit-testing, linux-x64-unit-testing, linux-arm32-unit-testing, macos-unit-testing]
+    needs: [windows-unit-testing, linux-unit-testing, linux-x64-unit-testing, linux-arm32-unit-testing, linux-arm64-host-testing, macos-unit-testing]
     timeout-minutes: 15
     steps:
       - name: Merge Artifacts
