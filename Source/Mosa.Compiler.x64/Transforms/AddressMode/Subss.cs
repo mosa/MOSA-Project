@@ -17,6 +17,6 @@ public sealed class Subss : BaseAddressModeTransform
 
 	public override void Transform(Context context, Transform transform)
 	{
-		AddressModeConversion(context, X64.Mov32);
+		AddressModeConversion(context, X64.Movss);
 	}
 }
