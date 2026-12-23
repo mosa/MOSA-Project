@@ -19,12 +19,17 @@ public static class HAL
 
 	private static BaseHardwareAbstraction hardwareAbstraction;
 	private static HandleInterrupt handleInterrupt;
+	private static HandleInterrupt topHalfInterruptHandler;
 
 	public static void Set(BaseHardwareAbstraction abstraction) => hardwareAbstraction = abstraction;
 
 	public static void SetInterruptHandler(HandleInterrupt method) => handleInterrupt = method;
 
+	public static void SetInterruptTopHalfHandler(HandleInterrupt method) => topHalfInterruptHandler = method;
+
 	public static void ProcessInterrupt(byte irq) => handleInterrupt?.Invoke(irq);
+
+	public static void ProcessInterruptTopHalf(byte irq) => topHalfInterruptHandler?.Invoke(irq);
 
 	public static ConstrainedPointer GetPhysicalMemory(Pointer address, uint size) => hardwareAbstraction.GetPhysicalMemory(address, size);
 

@@ -31,5 +31,10 @@ public abstract class BaseDeviceDriver
 	public virtual void Stop()
 	{ }
 
+	/// <summary>Services or captures device state in the fast hardware interrupt context.</summary>
 	public virtual bool OnInterrupt() => false;
+
+	/// <summary>Processes work deferred from <see cref="OnInterrupt"/> in scheduler context.</summary>
+	public virtual void OnDeferredInterrupt()
+	{ }
 }

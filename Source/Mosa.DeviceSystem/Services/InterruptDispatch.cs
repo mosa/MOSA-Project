@@ -1,6 +1,5 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
-using System.Collections.Generic;
 using Mosa.DeviceSystem.Framework;
 using Mosa.DeviceSystem.HardwareAbstraction;
 
@@ -8,30 +7,56 @@ namespace Mosa.DeviceSystem.Services;
 
 internal sealed class InterruptDispatch
 {
-	private readonly List<Device>[] handlers;
+	private readonly Device[][] handlers;
 	private readonly object sync = new();
 
 	internal InterruptDispatch(int interruptCount)
 	{
-		handlers = new List<Device>[interruptCount];
+		handlers = new Device[interruptCount][];
 		for (var index = 0; index < handlers.Length; index++)
-			handlers[index] = new List<Device>();
+			handlers[index] = System.Array.Empty<Device>();
 	}
 
-	internal void Process(byte irq)
+	internal void Process(byte irq) => Process(irq, true);
+
+	internal void ProcessTopHalf(byte irq)
 	{
 		var state = HAL.SaveAndDisableInterrupts();
 		try
 		{
-			lock (sync)
-			{
-				foreach (var device in handlers[irq])
-					device.DeviceDriver.OnInterrupt();
-			}
+			var devices = handlers[irq];
+			for (var index = 0; index < devices.Length; index++)
+				devices[index].DeviceDriver.OnInterrupt();
 		}
 		finally
 		{
 			HAL.RestoreInterrupts(state);
+		}
+	}
+
+	internal void ProcessDeferred(byte irq)
+	{
+		var devices = handlers[irq];
+		for (var index = 0; index < devices.Length; index++)
+			devices[index].DeviceDriver.OnDeferredInterrupt();
+	}
+
+	private void Process(byte irq, bool disableInterrupts)
+	{
+		var state = disableInterrupts ? HAL.SaveAndDisableInterrupts() : 0;
+		try
+		{
+			lock (sync)
+			{
+				var devices = handlers[irq];
+				for (var index = 0; index < devices.Length; index++)
+					devices[index].DeviceDriver.OnInterrupt();
+			}
+		}
+		finally
+		{
+			if (disableInterrupts)
+				HAL.RestoreInterrupts(state);
 		}
 	}
 
@@ -41,7 +66,14 @@ internal sealed class InterruptDispatch
 		try
 		{
 			lock (sync)
-				handlers[irq].Add(device);
+			{
+				var devices = handlers[irq];
+				var updated = new Device[devices.Length + 1];
+				for (var index = 0; index < devices.Length; index++)
+					updated[index] = devices[index];
+				updated[devices.Length] = device;
+				handlers[irq] = updated;
+			}
 		}
 		finally
 		{
@@ -56,14 +88,19 @@ internal sealed class InterruptDispatch
 		{
 			lock (sync)
 			{
-				var list = handlers[irq];
-				for (var index = 0; index < list.Count; index++)
+				var devices = handlers[irq];
+				for (var index = 0; index < devices.Length; index++)
 				{
-					if (ReferenceEquals(list[index], device))
-					{
-						list.RemoveAt(index);
-						break;
-					}
+					if (!ReferenceEquals(devices[index], device))
+						continue;
+
+					var updated = new Device[devices.Length - 1];
+					var targetIndex = 0;
+					for (var sourceIndex = 0; sourceIndex < devices.Length; sourceIndex++)
+						if (sourceIndex != index)
+							updated[targetIndex++] = devices[sourceIndex];
+					handlers[irq] = updated;
+					break;
 				}
 			}
 		}

@@ -15,20 +15,20 @@ public static class InterruptQueue
 	private static int last;
 	private static int length;
 	private static int queueLock;
+	private static System.Action wakeWorker;
+	private static System.Action sleepWorker;
 
 	public static void Setup()
 	{
 		Debug.WriteLine("InterruptQueue:Setup()");
 
-		slots = new int[8196];
-		first = -1;
-		last = -1;
+		slots = new int[MaxIRQs];
+		first = 0;
+		last = 0;
 		length = 0;
-
-		for (var i = 0; i < MaxIRQs; i++)
-		{
-			slots[i] = -1;
-		}
+		queueLock = 0;
+		wakeWorker = null;
+		sleepWorker = null;
 
 		Debug.WriteLine("InterruptQueue:Setup() [Exit]");
 	}
@@ -57,18 +57,18 @@ public static class InterruptQueue
 		var state = Lock();
 		try
 		{
-			if (last == -1)
+			if (length == slots.Length)
 			{
-				first = (int)irq;
-				last = (int)irq;
-				length = 1;
+				Debug.WriteLine("InterruptQueue: queue capacity exceeded");
+				Debug.Fatal();
 			}
-			else if (last != irq && slots[irq] == -1)
-			{
-				slots[last] = (int)irq;
-				last = (int)irq;
-				length++;
-			}
+
+			var wasEmpty = length == 0;
+			slots[last] = (int)irq;
+			last = (last + 1) % slots.Length;
+			length++;
+			if (wasEmpty)
+				wakeWorker?.Invoke();
 		}
 		finally
 		{
@@ -76,26 +76,53 @@ public static class InterruptQueue
 		}
 	}
 
+	internal static void SetWorker(System.Action wake, System.Action sleep)
+	{
+		wakeWorker = wake;
+		sleepWorker = sleep;
+	}
+
 	public static int Dequeue()
 	{
 		var state = Lock();
 		try
 		{
-			if (first == -1)
-				return -1;
-
-			var ret = first;
-			first = slots[ret];
-			slots[ret] = -1;
-			if (first == -1)
-				last = -1;
-			length--;
-			return ret;
+			return DequeueLocked();
 		}
 		finally
 		{
 			Unlock(state);
 		}
+	}
+
+	internal static int DequeueOrSleepWorker()
+	{
+		var state = Lock();
+		try
+		{
+			if (length == 0)
+			{
+				sleepWorker?.Invoke();
+				return -1;
+			}
+
+			return DequeueLocked();
+		}
+		finally
+		{
+			Unlock(state);
+		}
+	}
+
+	private static int DequeueLocked()
+	{
+		if (length == 0)
+			return -1;
+
+		var ret = slots[first];
+		first = (first + 1) % slots.Length;
+		length--;
+		return ret;
 	}
 
 	private static uint Lock()

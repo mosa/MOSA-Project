@@ -12,27 +12,15 @@ public static class Boot
 		Debug.WriteLine("MOSA x86 Kernel");
 
 		var windows = BootOptions.IsValue("novaui", "windows");
-		if (windows || BootOptions.IsValue("network-probe", "1"))
-		{
-			if (windows)
-				Program.ShowDesktopStartup();
-			Scheduler.CreateThread(Program.EntryPoint, windows ? "Nova Desktop" : "Nova Startup");
-			Scheduler.Start();
-			Debug.WriteLine("Nova scheduler stopped unexpectedly.");
-			Debug.Fatal();
-			return;
-		}
+		var consoleMode = BootOptions.IsValue("novaui", "consolemode");
+		if (windows)
+			Program.ShowDesktopStartup();
 
-		if (BootOptions.IsValue("novaui", "consolemode") && BootSettings.EnableSecondaryProcessors)
-		{
-			Scheduler.CreateThread(Program.EntryPoint, "Nova Console");
-			Scheduler.Start();
-			Debug.WriteLine("Nova Console scheduler stopped unexpectedly.");
-			Debug.Fatal();
-			return;
-		}
-
-		Program.EntryPoint();
+		var threadName = windows ? "Nova Desktop" : consoleMode ? "Nova Console" : "Nova Startup";
+		Scheduler.CreateThread(Program.EntryPoint, threadName);
+		Scheduler.Start();
+		Debug.WriteLine("Nova scheduler stopped unexpectedly.");
+		Debug.Fatal();
 	}
 
 	public static void ForceInclude()

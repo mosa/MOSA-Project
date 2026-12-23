@@ -10,6 +10,14 @@ public static class Program
 {
 	public static void Main()
 	{
+		Scheduler.CreateThread(EntryPoint, "MOSA Starter");
+		Scheduler.Start();
+		Debug.WriteLine("MOSA Starter scheduler stopped unexpectedly.");
+		Debug.Fatal();
+	}
+
+	private static void EntryPoint()
+	{
 		Debug.WriteLine("##PASS##");
 
 		Console.BackgroundColor = ConsoleColor.Black;
