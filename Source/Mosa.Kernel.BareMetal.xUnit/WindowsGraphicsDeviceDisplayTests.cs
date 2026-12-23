@@ -104,6 +104,13 @@ namespace Mosa.Kernel.BareMetal.xUnit
 				Assert.Equal(((int)size.Item1, (int)size.Item2), (display.Width, display.Height));
 				Assert.False(display.TryResize());
 			}
+
+			var startupDevice = new ResizableDevice { Pending = true };
+			var startupDisplay = new GraphicsDeviceDisplay(startupDevice, 4, 3, true);
+			Assert.Equal((6, 5), (startupDisplay.Width, startupDisplay.Height));
+			Assert.False(startupDisplay.TryResize());
+			var compositor = new Compositor(startupDisplay);
+			Assert.Equal((6, 5), (compositor.Background.Width, compositor.Background.Height));
 		}
 
 		[Fact]

@@ -49,10 +49,10 @@ public class MemoryPerformanceMonitorTests
 	public void FormatsUnavailableAndSignedPageChanges()
 	{
 		Assert.Equal("--", MemoryPerformanceMonitorApp.FormatDelta(long.MinValue));
-		Assert.Equal("+8 KiB", MemoryPerformanceMonitorApp.FormatDelta(2));
-		Assert.Equal("-4 KiB", MemoryPerformanceMonitorApp.FormatDelta(-1));
-		Assert.Equal("0 KiB", MemoryPerformanceMonitorApp.FormatDelta(0));
-		Assert.Equal("12 KiB", MemoryPerformanceMonitorApp.FormatPages(3));
+		Assert.Equal("+8 KB", MemoryPerformanceMonitorApp.FormatDelta(2));
+		Assert.Equal("-4 KB", MemoryPerformanceMonitorApp.FormatDelta(-1));
+		Assert.Equal("0 KB", MemoryPerformanceMonitorApp.FormatDelta(0));
+		Assert.Equal("12 KB", MemoryPerformanceMonitorApp.FormatPages(3));
 	}
 
 	[Fact]
@@ -73,8 +73,8 @@ public class MemoryPerformanceMonitorTests
 		var surface = new Surface(288, 336, 288);
 		new MemoryPerformanceMonitorApp(metrics).Render(surface, new GlyphCache(new RangeGlyphs()));
 
-		Assert.Equal(0xFFE0E0E0u, surface.GetPixel(220, 203));
-		Assert.Equal(0xFFE0E0E0u, surface.GetPixel(221, 265));
+		Assert.Equal(0xFFE0E0E0u, surface.GetPixel(228, 203));
+		Assert.Equal(0xFFE0E0E0u, surface.GetPixel(229, 265));
 	}
 
 	[Theory]

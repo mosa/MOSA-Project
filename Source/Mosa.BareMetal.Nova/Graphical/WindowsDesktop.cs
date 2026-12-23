@@ -6,6 +6,7 @@ using Mosa.DeviceSystem.Fonts;
 using Mosa.DeviceSystem.Framework;
 using Mosa.DeviceSystem.Graphics;
 using Mosa.DeviceSystem.HardwareAbstraction;
+using Mosa.DeviceSystem.Misc;
 using Mosa.DeviceSystem.Keyboard;
 using Mosa.DeviceSystem.Mouse;
 using Mosa.DeviceSystem.Services;
@@ -83,7 +84,8 @@ internal static class WindowsDesktop
 	public static void Start()
 	{
 		var forceVirtio = BootOptions.IsValue("windowsdisplay", "virtio");
-		var automatic = BootOptions.IsValue("windowsdisplay", "auto");
+		var automatic = BootOptions.IsValue("windowsdisplay", "auto")
+			|| Platform.GetPlatformArchitecture() == PlatformArchitecture.X86 && !BootOptions.Contains("windowsdisplay=");
 		if (BootOptions.Contains("windowsdisplay=") && !forceVirtio && !automatic
 			&& !BootOptions.IsValue("windowsdisplay", "multiboot"))
 		{
@@ -134,7 +136,8 @@ internal static class WindowsDesktop
 		ShowProgress(display, "Loading wallpaper...", 1);
 		var compositor = new Compositor(display);
 		NovaBitmap bitmap = null;
-		var proceduralWallpaper = BootOptions.IsValue("wallpaper", "mosa");
+		var proceduralWallpaper = BootOptions.IsValue("wallpaper", "mosa")
+			|| Platform.GetPlatformArchitecture() == PlatformArchitecture.X86 && !BootOptions.Contains("wallpaper=");
 		if (BootOptions.IsValue("wallpaper", "nova"))
 		{
 			var data = File.ReadAllBytes("NOVA.BMP");

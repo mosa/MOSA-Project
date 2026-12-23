@@ -56,7 +56,7 @@ internal sealed class MemoryPerformanceMonitorApp
 		var free = metrics.MemoryAvailable ? FormatPages(metrics.FreePages) : "--";
 		var delta = metrics.HistoryCount == 0 ? long.MinValue : metrics.MemoryDeltaHistory[metrics.HistoryCount - 1];
 		Draw(surface, glyphs, 12, detailY + 16, "Used " + used + "  Free " + free, 0xFFFFFFFF);
-		Draw(surface, glyphs, 12, detailY + 32, "Delta " + FormatDelta(delta) + "  Scale +/-" + FormatPages(scale), 0xFFFFFFFF);
+		Draw(surface, glyphs, 12, detailY + 32, "Delta " + FormatDelta(delta), 0xFFFFFFFF);
 	}
 
 	internal static uint DeltaScale(long[] history, int count)
@@ -110,10 +110,10 @@ internal sealed class MemoryPerformanceMonitorApp
 		return (tenths / 10) + "." + (tenths % 10) + (gib ? " GB" : " MB");
 	}
 
-	internal static string FormatPages(uint pages) => ((ulong)pages * Page.Size / 1024) + " KiB";
+	internal static string FormatPages(uint pages) => ((ulong)pages * Page.Size / 1024) + " KB";
 
 	internal static string FormatDelta(long pages) => pages == long.MinValue ? "--"
-		: (pages > 0 ? "+" : pages < 0 ? "-" : "") + ((ulong)Math.Abs(pages) * Page.Size / 1024) + " KiB";
+		: (pages > 0 ? "+" : pages < 0 ? "-" : "") + ((ulong)Math.Abs(pages) * Page.Size / 1024) + " KB";
 
 	private static void Draw(Surface surface, GlyphCache glyphs, int x, int y, string text, uint color) =>
 		BitmapText.Draw(surface, glyphs, text, x, y, color, new Rectangle(0, 0, surface.Width, surface.Height));

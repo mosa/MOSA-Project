@@ -4,7 +4,7 @@
 
 Usage: python X86NovaWallpaperSmoke.py QEMU IMAGE PREVIEW.png
 Build IMAGE at the preview resolution with boot options
-serialdebug,novaui=windows,windowsdisplay=multiboot,wallpaper=mosa,wallpaper-only=1.
+serialdebug,ui=gui,windowsdisplay=multiboot,wallpaper=mosa,wallpaper-only=1.
 Generate PREVIEW.png with Mosa.Tool.WallpaperPreview at the same resolution.
 """
 

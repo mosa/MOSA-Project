@@ -4,7 +4,7 @@
 
 Usage: python X86NovaWindowsWallpaperSmoke.py QEMU IMAGE NOVA.BMP [--smp-cores COUNT] [--virtio]
 Build IMAGE with -video -video-width 1280 -video-height 720 -include NovaAssets
--bootoptions serialdebug,novaui=windows,wallpaper=nova. SMP is enabled by default;
+-bootoptions serialdebug,ui=gui,wallpaper=nova. SMP is enabled by default;
 use secondary-processors=0 to disable it.
 """
 
