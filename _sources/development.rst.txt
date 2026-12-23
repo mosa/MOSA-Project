@@ -12,7 +12,7 @@ After a visible Nova desktop change, refresh the shared introduction and demo sc
 
    python Diagnostics/DeveloperValidation/CaptureNovaDesktop.py
 
-The script compiles a fresh x86 image, boots QEMU headlessly and captures the 1280x720 VirtIO desktop with the packaged wallpaper to ``Source/Docs/images/nova-desktop.png``. It waits until Task Manager shows a CPU percentage, failing on timeout rather than saving an unavailable reading. It uses the bundled Windows QEMU or ``qemu-system-i386`` on PATH; use ``--qemu <path>`` to select another executable. Review the resulting image before committing it. This is a manual refresh, not an automatic check for visual changes.
+The script compiles a fresh x86 image, boots QEMU headlessly and captures the 1280x720 VirtIO desktop with the packaged wallpaper to ``Source/Docs/images/nova-desktop.png``. It waits until CPU Performance Monitor shows a CPU percentage, failing on timeout rather than saving an unavailable reading. It uses the bundled Windows QEMU or ``qemu-system-i386`` on PATH; use ``--qemu <path>`` to select another executable. Review the resulting image before committing it. This is a manual refresh, not an automatic check for visual changes.
 
 Nova's renamed-entry validation below boots its x86, x64 and ARM32 console images in QEMU. For compiler validation, run it with both ``--optimization 0`` and ``--optimization 9``.
 
