@@ -14,6 +14,15 @@ namespace Mosa.Kernel.BareMetal.xUnit;
 
 public class FileExplorerTests
 {
+	[Fact]
+	public void DetectsFat32FromBootFieldsWhenClusterCountIsSmall()
+	{
+		var disk = new Disk(32, 65000);
+		var fat = new FatFileSystem(disk);
+		Assert.True(fat.IsValid);
+		Assert.Equal(FatType.FAT32, fat.FATType);
+	}
+
 	[Theory]
 	[InlineData(12)]
 	[InlineData(16)]
@@ -146,9 +155,14 @@ public class FileExplorerTests
 		public uint Cluster(uint cluster) => 1 + fatSectors + (type == 32 ? 0u : 2u) + cluster - 2;
 
 		public Disk(int type)
+			: this(type, type == 12 ? 100u : type == 16 ? 5000u : 70000u)
+		{
+		}
+
+		public Disk(int type, uint blockCount)
 		{
 			this.type = type;
-			BlockCount = type == 12 ? 100u : type == 16 ? 5000u : 70000u;
+			BlockCount = blockCount;
 			fatSectors = type == 12 ? 1u : type == 16 ? 20u : 600u;
 			var boot = Block(0);
 			Set16(boot, 11, 512);

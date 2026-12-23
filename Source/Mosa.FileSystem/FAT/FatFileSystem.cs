@@ -366,7 +366,9 @@ public partial class FatFileSystem : GenericFileSystem
 		if (nbrFats is 0 or > 2 || totalSectors == 0 || sectorsPerFat == 0)
 			return false;
 
-		if (totalClusters < 4085)
+		if (sectorsPerFat16 == 0 && rootEntries == 0 && rootCluster32 >= 2)
+			FATType = FatType.FAT32;
+		else if (totalClusters < 4085)
 			FATType = FatType.FAT12;
 		else if (totalClusters < 65525)
 			FATType = FatType.FAT16;
