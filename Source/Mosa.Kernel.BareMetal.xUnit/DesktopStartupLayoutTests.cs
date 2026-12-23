@@ -15,6 +15,51 @@ public class DesktopStartupLayoutTests
 	[InlineData(1920, 1080)]
 	[InlineData(1920, 240)]
 	[InlineData(320, 1080)]
+	public void ThreeMonitorsAndProgressFitInTheirCorners(int width, int height)
+	{
+		const int titleHeight = 26;
+		var workHeight = height - 32;
+		DesktopStartupLayout.ArrangeMonitors(width, workHeight, titleHeight, true,
+			out var threads, out var memory, out var cpu, out var progress);
+
+		Assert.Equal(8, threads.Y);
+		Assert.Equal(width - 8, threads.X + threads.Width + 4);
+		Assert.Equal(8, memory.X);
+		Assert.Equal(workHeight - 8, memory.Y + memory.Height + 4);
+		Assert.Equal(width - 8, cpu.X + cpu.Width + 4);
+		Assert.Equal(workHeight - 8, cpu.Y + cpu.Height + 4);
+		Assert.True(threads.Width > 0 && threads.Height > titleHeight);
+		Assert.True(memory.Width > 0 && memory.Height > titleHeight);
+		Assert.True(cpu.Width > 0 && cpu.Height > titleHeight);
+		var windows = new[] { threads, memory, cpu };
+		for (var index = 0; index < windows.Length; index++)
+		{
+			var window = windows[index];
+			var shadow = new Rectangle(window.X, window.Y, window.Width + 4, window.Height + 4);
+			Assert.True(shadow.Intersect(progress).IsEmpty);
+			for (var other = index + 1; other < windows.Length; other++)
+				Assert.True(shadow.Intersect(windows[other]).IsEmpty);
+		}
+		Assert.True(progress.X >= 0 && progress.Y >= 0);
+		Assert.True(progress.X + progress.Width <= width);
+		Assert.True(progress.Y + progress.Height <= workHeight);
+	}
+
+	[Fact]
+	public void ThreeMonitorsDoNotRequireWallpaperProgress()
+	{
+		DesktopStartupLayout.ArrangeMonitors(1280, 688, 26, false,
+			out _, out _, out _, out var progress);
+		Assert.True(progress.IsEmpty);
+	}
+
+	[Theory]
+	[InlineData(320, 240)]
+	[InlineData(640, 480)]
+	[InlineData(1280, 720)]
+	[InlineData(1920, 1080)]
+	[InlineData(1920, 240)]
+	[InlineData(320, 1080)]
 	public void StartupWindowsFitWithoutOverlappingIncludingMonitorShadow(int width, int height)
 	{
 		const int titleHeight = 26;

@@ -9,6 +9,21 @@ internal static class DesktopStartupLayout
 {
 	internal const int ProgressHeight = 48;
 
+	internal static void ArrangeMonitors(int width, int workHeight, int titleHeight, bool showProgress,
+		out Rectangle threads, out Rectangle memory, out Rectangle cpu, out Rectangle progress)
+	{
+		const int margin = 8;
+		const int shadow = 4;
+		var monitorWidth = Math.Min(560, (width - margin * 3 - shadow * 2) / 2);
+		var monitorHeight = Math.Min(336 + titleHeight, (workHeight - margin * 3 - shadow * 2) / 2);
+		var right = width - margin - shadow - monitorWidth;
+		var bottom = workHeight - margin - shadow - monitorHeight;
+		threads = new Rectangle(right, margin, monitorWidth, monitorHeight);
+		memory = new Rectangle(margin, bottom, monitorWidth, monitorHeight);
+		cpu = new Rectangle(right, bottom, monitorWidth, monitorHeight);
+		progress = showProgress ? new Rectangle(margin, margin, Math.Min(320, monitorWidth), ProgressHeight + titleHeight) : default;
+	}
+
 	internal static void Arrange(int width, int workHeight, int titleHeight, int taskWidth, int taskHeight,
 		bool showProgress, out Rectangle tasks, out Rectangle progress)
 	{
