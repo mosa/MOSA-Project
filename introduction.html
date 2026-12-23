@@ -47,7 +47,10 @@
               <p class="caption" role="heading"><span class="caption-text">Introduction</span></p>
 <ul class="current">
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Introduction</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="#current-status">Current Status</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#what-you-can-explore">What you can explore</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#current-status">Current Status</a></li>
+</ul>
+</li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="faq.html">Frequently Asked Questions (FAQs)</a></li>
@@ -85,6 +88,7 @@
 <li class="toctree-l1"><a class="reference internal" href="a-dive-into-baremetal.html">A dive into the BareMetal kernel</a></li>
 <li class="toctree-l1"><a class="reference internal" href="baremetal-memory-map.html">BareMetal memory and paging</a></li>
 <li class="toctree-l1"><a class="reference internal" href="network.html">Experimental IPv4 networking</a></li>
+<li class="toctree-l1"><a class="reference internal" href="software-graphics.html">Software graphics architecture</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Compiler</span></p>
 <ul>
@@ -135,16 +139,33 @@
 <p><a class="reference external" href="https://github.com/mosa/MOSA-Project/actions"><img alt="github-build" src="https://github.com/mosa/MOSA-Project/workflows/Builds/badge.svg?branch=master" /></a> <a class="reference external" href="https://github.com/mosa/MOSA-Project/issues"><img alt="issues" src="https://img.shields.io/github/issues/mosa/MOSA-Project.svg" /></a> <a class="reference external" href="https://github.com/mosa/MOSA-Project/network"><img alt="forks" src="https://img.shields.io/github/forks/mosa/MOSA-Project.svg" /></a> <a class="reference external" href="https://github.com/mosa/MOSA-Project/stargazers"><img alt="stars" src="https://img.shields.io/github/stars/mosa/MOSA-Project.svg" /></a></p>
 <section id="introduction">
 <h1>Introduction<a class="headerlink" href="#introduction" title="Link to this heading"></a></h1>
-<p>MOSA is an open source software project that natively executes .NET applications within a virtual hypervisor or on bare metal hardware!</p>
-<p>The MOSA project consists of:</p>
+<p>MOSA is an open-source project for building systems in .NET that run natively
+on bare metal or inside a virtual machine. It brings a compiler, runtime,
+kernel and device drivers together so you can explore how managed code can
+power an operating system without a conventional host OS.</p>
+<figure class="align-center" id="id1">
+<img alt="Nova's graphical desktop running in QEMU, with the taskbar and Task Manager visible" src="_images/nova-desktop.png" />
+<figcaption>
+<p><span class="caption-text">Nova’s experimental x86 desktop running on MOSA in QEMU.</span><a class="headerlink" href="#id1" title="Link to this image"></a></p>
+</figcaption>
+</figure>
+<section id="what-you-can-explore">
+<h2>What you can explore<a class="headerlink" href="#what-you-can-explore" title="Link to this heading"></a></h2>
 <ul class="simple">
-<li><p>Compiler - a high quality, multi-threaded, cross-platform, optimizing .NET compiler</p></li>
-<li><p>Kernel - a small kernel operating system</p></li>
-<li><p>Device Drivers Framework - a modular, device drivers framework and device drivers</p></li>
-<li><p>Debugger - QEMU-based debugger</p></li>
+<li><p><strong>Native compilation:</strong> MOSA compiles .NET intermediate language into machine
+code, with optimizations and support for multiple target architectures.</p></li>
+<li><p><strong>A managed operating system:</strong> the kernel, runtime, device framework and
+drivers provide the foundation for bootable applications.</p></li>
+<li><p><strong>Nova:</strong> try a console or an experimental graphical desktop with windows,
+terminals, a task manager and a file explorer.</p></li>
+<li><p><strong>Developer tools:</strong> launch images in QEMU, inspect compiler output and debug
+running code.</p></li>
 </ul>
+<p>Start with <a class="reference internal" href="getting-started.html"><span class="doc">Getting started</span></a> to build MOSA and launch Nova, or visit
+<a class="reference internal" href="demos.html"><span class="doc">Demos</span></a> to learn what the desktop can do. MOSA is a work in progress,
+not a production operating system.</p>
 <section id="current-status">
-<h2>Current Status<a class="headerlink" href="#current-status" title="Link to this heading"></a></h2>
+<h3>Current Status<a class="headerlink" href="#current-status" title="Link to this heading"></a></h3>
 <p>The target platforms are:</p>
 <ul class="simple">
 <li><p>32-bit x86</p></li>
@@ -174,6 +195,7 @@
 <li><p>Greedy Register Allocation</p></li>
 </ul>
 <p>For an exhaustive list, see <a class="reference internal" href="compiler-optimizations.html"><span class="doc">Compiler optimizations</span></a> which also gives a description of each of these optimizations.</p>
+</section>
 </section>
 </section>
 

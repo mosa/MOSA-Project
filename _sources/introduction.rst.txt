@@ -5,14 +5,32 @@
 Introduction
 ############
 
-MOSA is an open source software project that natively executes .NET applications within a virtual hypervisor or on bare metal hardware!
+MOSA is an open-source project for building systems in .NET that run natively
+on bare metal or inside a virtual machine. It brings a compiler, runtime,
+kernel and device drivers together so you can explore how managed code can
+power an operating system without a conventional host OS.
 
-The MOSA project consists of:
+.. figure:: images/nova-desktop.png
+   :alt: Nova's graphical desktop running in QEMU, with the taskbar and Task Manager visible
+   :align: center
 
-- Compiler - a high quality, multi-threaded, cross-platform, optimizing .NET compiler
-- Kernel - a small kernel operating system
-- Device Drivers Framework - a modular, device drivers framework and device drivers
-- Debugger - QEMU-based debugger
+   Nova's experimental x86 desktop running on MOSA in QEMU.
+
+What you can explore
+********************
+
+* **Native compilation:** MOSA compiles .NET intermediate language into machine
+  code, with optimizations and support for multiple target architectures.
+* **A managed operating system:** the kernel, runtime, device framework and
+  drivers provide the foundation for bootable applications.
+* **Nova:** try a console or an experimental graphical desktop with windows,
+  terminals, a task manager and a file explorer.
+* **Developer tools:** launch images in QEMU, inspect compiler output and debug
+  running code.
+
+Start with :doc:`getting-started` to build MOSA and launch Nova, or visit
+:doc:`demos` to learn what the desktop can do. MOSA is a work in progress,
+not a production operating system.
 
 **************
 Current Status

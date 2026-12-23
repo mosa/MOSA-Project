@@ -1,0 +1,340 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="./">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Software graphics architecture &mdash; MOSA Project  documentation</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="_static/graphviz.css?v=4ae1632d" />
+      <link rel="stylesheet" type="text/css" href="_static/css/sphinx_prompt_css.css?v=b8d0e3b8" />
+
+  
+      <script src="_static/jquery.js?v=5d32c60e"></script>
+      <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Compiler design" href="compiler-design.html" />
+    <link rel="prev" title="Experimental IPv4 networking" href="network.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="index.html" class="icon icon-home">
+            MOSA Project
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Introduction</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="introduction.html">Introduction</a></li>
+<li class="toctree-l1"><a class="reference internal" href="faq.html">Frequently Asked Questions (FAQs)</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="getting-started.html">Getting started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="usb-flash-drive-installation.html">Installing onto a USB flash drive</a></li>
+<li class="toctree-l1"><a class="reference internal" href="demos.html">Demos</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="tool-compiler.html">Compiler</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tool-launcher.html">Launcher</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tool-launcher-console.html">Console launcher</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tool-explorer.html">Explorer</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tool-debugger.html">Debugger</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Utilities</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="unit-tests.html">Unit tests</a></li>
+<li class="toctree-l1"><a class="reference internal" href="baremetal-benchmarks.html">Bare-metal compiler benchmarks</a></li>
+<li class="toctree-l1"><a class="reference internal" href="create-core-library.html">Create core library</a></li>
+<li class="toctree-l1"><a class="reference internal" href="source-code-generator.html">Source code generator</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Settings</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="optimization-options.html">Optimization options</a></li>
+<li class="toctree-l1"><a class="reference internal" href="settings-options.html">Settings options</a></li>
+<li class="toctree-l1"><a class="reference internal" href="command-line-arguments.html">Command Line Arguments</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Internals</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="project-structure.html">Project structure</a></li>
+<li class="toctree-l1"><a class="reference internal" href="a-dive-into-baremetal.html">A dive into the BareMetal kernel</a></li>
+<li class="toctree-l1"><a class="reference internal" href="baremetal-memory-map.html">BareMetal memory and paging</a></li>
+<li class="toctree-l1"><a class="reference internal" href="network.html">Experimental IPv4 networking</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Software graphics architecture</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#status-and-scope">Status and scope</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#existing-components">Existing components</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#extension-design">Extension design</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#generating-fonts-and-previews">Generating fonts and previews</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#wallpaper-regression-validation">Wallpaper regression validation</a></li>
+</ul>
+</li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Compiler</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="compiler-design.html">Compiler design</a></li>
+<li class="toctree-l1"><a class="reference internal" href="compiler-optimizations.html">Compiler optimizations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="compiler-transformations.html">Compiler transformations</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Runtime</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="runtime-tables.html">MOSA runtime tables</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Development</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="development.html">Development</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Contribute</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="get-involved.html">Get involved</a></li>
+<li class="toctree-l1"><a class="reference internal" href="authors.html">Authors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="license.html">License</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">MOSA Project</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Software graphics architecture</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="_sources/software-graphics.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="software-graphics-architecture">
+<h1>Software graphics architecture<a class="headerlink" href="#software-graphics-architecture" title="Link to this heading"></a></h1>
+<section id="status-and-scope">
+<h2>Status and scope<a class="headerlink" href="#status-and-scope" title="Link to this heading"></a></h2>
+<p>MOSA’s existing software graphics live in <code class="docutils literal notranslate"><span class="pre">Mosa.Windows</span></code>.  This document
+describes the software graphics components and their current limitations.
+CoolWorld has been retired; Nova is the supported desktop integration target.
+The reference image is <code class="docutils literal notranslate"><span class="pre">Mosa.BareMetal.Nova/Assets/Designer.png</span></code>.</p>
+</section>
+<section id="existing-components">
+<h2>Existing components<a class="headerlink" href="#existing-components" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">Surface</span></code> owns a managed, strided, premultiplied-ARGB buffer.  It clips
+fills and composites, and supports overlapping copies.  <code class="docutils literal notranslate"><span class="pre">Canvas</span></code> fills
+clipped paths using coverage antialiasing; <code class="docutils literal notranslate"><span class="pre">Path</span></code> provides polygons and
+fixed-step Bezier curves.  <code class="docutils literal notranslate"><span class="pre">Backgrounds</span></code> provides simple linear and radial
+fills.  <code class="docutils literal notranslate"><span class="pre">BitmapText</span></code> and <code class="docutils literal notranslate"><span class="pre">GlyphCache</span></code> use fixed-size monochrome glyphs;
+<code class="docutils literal notranslate"><span class="pre">Mosa.DeviceSystem.Fonts</span></code> also provides simple bitmap fonts.  These are not
+proportional antialiased fonts.  <code class="docutils literal notranslate"><span class="pre">Color32</span></code> provides premultiplication,
+source-over, opacity, interpolation, additive and modulation operations.
+<code class="docutils literal notranslate"><span class="pre">LinearGradient</span></code> provides strictly ordered, premultiplied multi-stop colors,
+16.16-position sampling and clipped source-over rectangular fills along
+arbitrary directions; its optional ordered dithering reduces quantization
+banding.  Horizontal fills cache column samples, including the four repeating
+ordered-dither rows, to avoid resampling every screen pixel.
+<code class="docutils literal notranslate"><span class="pre">RadialGradient</span></code> uses the same stops for ellipses.  <code class="docutils literal notranslate"><span class="pre">Canvas</span></code>
+can also fill paths with linear or radial gradients in surface coordinates;
+linear path fills support the same optional ordered dithering.  Raster bands
+end at the next edge endpoint or intersection.  Intersection checks pair only
+edges active at the band start: no other edge can intersect before that next
+endpoint.  This avoids a full path-edge pair scan for every band of the 28
+wallpaper glow layers, while preserving fixed-point coverage, fill rules and
+dithering.  The active-edge index buffer is owned by each canvas and reused
+without per-fill allocation, including disjoint parallel wallpaper bands.  An
+opt-in adaptive cubic path operation accepts a tolerance in path units; callers
+must account for subsequent canvas scaling.  <code class="docutils literal notranslate"><span class="pre">Blur.Box</span></code> performs a separable,
+bounded box blur on a caller-selected in-bounds region; repeated passes
+approximate a Gaussian.  <code class="docutils literal notranslate"><span class="pre">Blur.Gaussian</span></code> applies a truncated, fixed-point
+Gaussian kernel in two passes with a maximum radius of 128 pixels; it uses an
+approximate exponential and region-edge extension.  <code class="docutils literal notranslate"><span class="pre">Lighting.Radial</span></code> draws a bounded elliptical
+highlight using source-over or clamped additive compositing.
+<code class="docutils literal notranslate"><span class="pre">Lighting.DropShadow</span></code> blurs a selected alpha-mask rectangle with transparent
+padding and composites the result using a caller-supplied premultiplied color.
+<code class="docutils literal notranslate"><span class="pre">Lighting.EdgeGlow</span></code> uses the same bounded blur while suppressing the glow
+inside the original mask.</p>
+<p><code class="docutils literal notranslate"><span class="pre">RasterFont</span></code> provides immutable grayscale glyph masks, Unicode scalar
+lookup with a required fallback, baseline metrics, kerning, letter spacing,
+measurement and clipped premultiplied text drawing.  One instance represents
+one raster size and weight; it does not scale masks or parse font files.
+The bundled Inter glyph subset uses sizes 18, 32, 56, 96 and 160 with regular
+and bold weights.  Its SIL license is in <code class="docutils literal notranslate"><span class="pre">Mosa.Windows/InterWallpaperFont.OFL.txt</span></code>.</p>
+<p>The Nova desktop owns its compositor background surface and presents it
+through <code class="docutils literal notranslate"><span class="pre">IDisplay</span></code>.  The Multiboot implementation honors framebuffer pitch
+and channel layout; the device implementation uses the device’s framebuffer
+addressing and update interface.  The VMware driver supplies a pitched
+addressing function, while VirtIO uses its own device buffer.  The graphics
+engine must not take ownership of either device’s memory or bypass their
+presentation protocols.  The compositor repaints windows and the cursor over
+its cached background, and recreates the desktop after a mode change.
+<code class="docutils literal notranslate"><span class="pre">MousePointer</span></code> provides a transparent, antialiased arrow with a white fill,
+dark outline and a top-left hotspot; Nova caches it on the cursor layer.</p>
+<p><code class="docutils literal notranslate"><span class="pre">Mosa.Windows</span></code> is compiled against Korlib through <code class="docutils literal notranslate"><span class="pre">Mosa.BareMetal.targets</span></code>.
+Host .NET APIs cannot be assumed to work in native code merely because they
+exist in TinyCoreLib or in a desktop .NET installation.  Host tests link the
+same source into <code class="docutils literal notranslate"><span class="pre">Mosa.Kernel.BareMetal.xUnit</span></code>; native validation must also
+compile and execute the relevant paths with MOSA.</p>
+</section>
+<section id="extension-design">
+<h2>Extension design<a class="headerlink" href="#extension-design" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p>Core: extend <code class="docutils literal notranslate"><span class="pre">Surface</span></code>, <code class="docutils literal notranslate"><span class="pre">Canvas</span></code>, <code class="docutils literal notranslate"><span class="pre">Path</span></code> and related graphics types;
+retain premultiplied ARGB throughout and account for stride and clipping.
+Add reusable gradient paints, adaptive path flattening and bounded effects
+rather than embedding those algorithms in wallpaper code.  Preserve existing
+solid-paint and compositor behavior.</p></li>
+<li><p>Fonts: use a host-only converter to produce licensed glyph masks and
+explicit metrics/kerning tables.  Native code consumes those tables without
+a runtime TrueType parser.  Keep resource sizes, font license notices, glyph
+fallback and supported scripts explicit.  Separate font conversion from the
+bare-metal dependency graph.</p></li>
+<li><p>Wallpaper: use the core and font APIs with normalized layout and
+aspect-preserving branding.  Nova presents its desktop over a temporary
+gradient, then renders the procedural wallpaper on a worker-owned surface.
+On initial startup the worker pauses after the base gradient, each lighting
+operation and each of the first three waves so the compositor can safely
+present intermediate stages.  All
+parallel bands have joined before each handoff; the worker resumes only
+after the compositor releases the surface.  On resize the existing image is
+stretched to the new size until a completed replacement is ready; stale
+results are discarded and the latest requested size is regenerated.
+A status window
+shows the percentage of completed preparation and rendering stages, not an
+estimate of elapsed or remaining time.  The worker allocates its own surface
+and uses scheduler workers to render disjoint wave bands; each layer is
+completed before the next begins.  Task Manager starts in the lower-right
+corner and the main terminal starts minimized.  The graphical taskbar CPU
+meter uses native-size, anti-aliased 14-pixel Inter percentage glyphs with a
+contrast shadow, rather than enlarged bitmap digits.  Its licensed numeric
+subset is generated by the same host font converter; no font parser is
+needed at runtime.  The separate wallpaper-only
+demonstration renders synchronously.  Preserve the optional bitmap wallpaper
+unless an explicit option selects the generated one.</p></li>
+<li><p>Preview: use the same software-rendering source on the host and isolate file
+encoding in a host-only tool.  Compare output at the requested sizes with an
+actual supplied reference; do not substitute a bitmap for native drawing.</p></li>
+</ul>
+</section>
+<section id="generating-fonts-and-previews">
+<h2>Generating fonts and previews<a class="headerlink" href="#generating-fonts-and-previews" title="Link to this heading"></a></h2>
+<p>The host-only converter requires Python and the dependencies in
+<code class="docutils literal notranslate"><span class="pre">Diagnostics/FontConverter/requirements.txt</span></code>.  Supply a licensed font,
+its license and an explicit character subset; the tool emits C# plus a copy
+of the license and refuses to overwrite existing files.  For example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">python</span> <span class="n">Diagnostics</span><span class="o">/</span><span class="n">FontConverter</span><span class="o">/</span><span class="n">convert</span><span class="o">.</span><span class="n">py</span> <span class="o">--</span><span class="n">font</span> <span class="n">Inter</span><span class="o">.</span><span class="n">ttf</span> <span class="o">--</span><span class="n">license</span> <span class="n">OFL</span><span class="o">.</span><span class="n">txt</span> <span class="o">--</span><span class="n">output</span> <span class="n">InterFont</span><span class="o">.</span><span class="n">cs</span> <span class="o">--</span><span class="n">license</span><span class="o">-</span><span class="n">output</span> <span class="n">InterFont</span><span class="o">.</span><span class="n">OFL</span><span class="o">.</span><span class="n">txt</span> <span class="o">--</span><span class="n">family</span> <span class="n">Inter</span> <span class="o">--</span><span class="n">class</span><span class="o">-</span><span class="n">name</span> <span class="n">InterFont</span> <span class="o">--</span><span class="n">sizes</span> <span class="mi">18</span><span class="p">,</span><span class="mi">32</span><span class="p">,</span><span class="mi">56</span><span class="p">,</span><span class="mi">96</span><span class="p">,</span><span class="mi">160</span> <span class="o">--</span><span class="n">weights</span> <span class="n">Regular</span><span class="p">,</span><span class="n">Bold</span> <span class="o">--</span><span class="n">characters</span> <span class="s2">"? MOSAProjectOPERATINGYS"</span>
+</pre></div>
+</div>
+<p>The bundled subset was generated from the Google Fonts Inter variable font;
+its source is <a class="reference external" href="https://github.com/google/fonts/tree/main/ofl/inter">https://github.com/google/fonts/tree/main/ofl/inter</a>.  Inter is
+licensed under the SIL Open Font License 1.1; the font license and copyright
+notice accompany the generated glyph data.  Only use fonts whose open-source
+licenses permit the intended conversion and redistribution.  Kerning is
+measured for each requested glyph pair.  Unlisted characters use <code class="docutils literal notranslate"><span class="pre">?</span></code>.
+The converter emits a separate factory per size and weight to limit native
+stack usage when loading a subset.</p>
+<p>The background uses a saturated navy-to-violet horizontal base with localized
+additive blue illumination above center-right, blue at the left wave origin,
+and violet near the right edge.  Dark central negative space and lower blue
+illumination follow sampled reference colors rather than a broad pale glow.
+The glowing wave paths run continuously from the left edge to the right edge.
+The cyan and blue paths share the central crossing; a lower purple sweep rises
+to the right while the accent converges into the main upper-right boundary.
+Translucent strokes and localized crossing illumination preserve their layering.</p>
+<p>The branding uses filled diamond top faces with background-visible gaps;
+face height, stacking pitch and gap width follow the reference proportions.
+The subtitle and both decorative lines sit directly beneath the title text,
+not the diamonds; the row spans the title’s left and right edges.  The title’s
+original top margin is halved using its glyph bearing, and the diamonds,
+subtitle and decorative lines move upward by the same amount so their relative
+spacing is preserved.</p>
+<p>The preview links the same graphics source as the native renderer; PNG
+encoding is host-only.  Generate the three standard resolutions with:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="n">run</span> <span class="o">--</span><span class="n">project</span> <span class="n">Source</span><span class="o">/</span><span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">WallpaperPreview</span> <span class="o">--</span> <span class="o">&lt;</span><span class="n">output</span><span class="o">-</span><span class="n">directory</span><span class="o">&gt;</span>
+</pre></div>
+</div>
+<p>Or append a width and height to render a single size.  Compare the results
+against the Nova reference before treating the procedural image as a visual
+replacement.  High-resolution performance and native display integration
+still require validation on the target hardware.</p>
+</section>
+<section id="wallpaper-regression-validation">
+<h2>Wallpaper regression validation<a class="headerlink" href="#wallpaper-regression-validation" title="Link to this heading"></a></h2>
+<p>Run the linked-source host wallpaper, coverage and gradient tests with:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="n">test</span> <span class="n">Source</span><span class="o">/</span><span class="n">Mosa</span><span class="o">.</span><span class="n">Kernel</span><span class="o">.</span><span class="n">BareMetal</span><span class="o">.</span><span class="n">xUnit</span> <span class="o">--</span><span class="nb">filter</span> <span class="s2">"FullyQualifiedName~WindowsWallpaperTests|FullyQualifiedName~WindowsCanvasTests|FullyQualifiedName~WindowsLinearGradientTests"</span>
+</pre></div>
+</div>
+<p>The desktop regression checks the unchanged 640-by-480 native sample
+(<code class="docutils literal notranslate"><span class="pre">4281087389</span></code> at <code class="docutils literal notranslate"><span class="pre">(320,</span> <span class="pre">365)</span></code>), opacity and every visible pixel against a
+parallel render with padded stride.  Coverage golden tests include fractional
+self-intersections with inactive contours and both fill rules.</p>
+<p>Host timings do not replace native execution.  From the repository root,
+validate the original x86 unoptimized desktop test using the existing CLI:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="n">build</span> <span class="n">Source</span><span class="o">/</span><span class="n">Mosa</span><span class="o">.</span><span class="n">Utility</span><span class="o">.</span><span class="n">UnitTests</span><span class="o">/</span><span class="n">Mosa</span><span class="o">.</span><span class="n">Utility</span><span class="o">.</span><span class="n">UnitTests</span><span class="o">.</span><span class="n">csproj</span>
+<span class="n">dotnet</span> <span class="n">build</span> <span class="n">Source</span><span class="o">/</span><span class="n">Mosa</span><span class="o">.</span><span class="n">UnitTests</span><span class="o">.</span><span class="n">BareMetal</span><span class="o">.</span><span class="n">x86</span><span class="o">/</span><span class="n">Mosa</span><span class="o">.</span><span class="n">UnitTests</span><span class="o">.</span><span class="n">BareMetal</span><span class="o">.</span><span class="n">x86</span><span class="o">.</span><span class="n">csproj</span>
+<span class="n">dotnet</span> <span class="nb">bin</span><span class="o">/</span><span class="n">Mosa</span><span class="o">.</span><span class="n">Utility</span><span class="o">.</span><span class="n">UnitTests</span><span class="o">.</span><span class="n">dll</span> <span class="o">-</span><span class="nb">filter</span> <span class="n">WindowsWallpaperTests</span><span class="o">.</span><span class="n">RenderDesktopSize</span> <span class="o">-</span><span class="n">o0</span> <span class="o">-</span><span class="n">check</span>
+</pre></div>
+</div>
+<p>Keep the native watchdog, test inputs and expected pixel unchanged.  A timeout
+must be fixed in rendering, not hidden by extending the runner timeout.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="network.html" class="btn btn-neutral float-left" title="Experimental IPv4 networking" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="compiler-design.html" class="btn btn-neutral float-right" title="Compiler design" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2008-2026, Mosa Project &amp; contributors.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>
