@@ -49,8 +49,11 @@ public class IntelEthernetController82540EM : BaseDeviceDriver, INetworkDevice
 	private int deferredInterruptPending;
 	private bool discardingReceive;
 	private byte[] macAddress;
+	private readonly NetworkDeviceCounters counters = new NetworkDeviceCounters();
 
 	public byte[] MACAddress => macAddress;
+
+	public NetworkDeviceStatistics GetStatistics() => counters.GetSnapshot();
 
 	public override void Initialize()
 	{
@@ -129,13 +132,19 @@ public class IntelEthernetController82540EM : BaseDeviceDriver, INetworkDevice
 	public bool SendPacket(byte[] packet, uint offset, uint length)
 	{
 		if (packet == null || offset > packet.Length || length > packet.Length - offset || length == 0 || length > BufferSize)
+		{
+			counters.RecordTransmitRejected();
 			return false;
+		}
 
 		lock (DriverLock)
 		{
 			ProcessTransmitCompletions();
 			if (transmitInFlight[transmitIndex])
+			{
+				counters.RecordTransmitRejected();
 				return false;
+			}
 
 			var descriptorOffset = transmitIndex * 16;
 			var buffer = transmitBuffers[transmitIndex];
@@ -153,6 +162,7 @@ public class IntelEthernetController82540EM : BaseDeviceDriver, INetworkDevice
 			transmitInFlight[transmitIndex] = true;
 			transmitIndex = (transmitIndex + 1) % RingSize;
 			registers.Write32(TdTail, transmitIndex);
+			counters.RecordTransmit(length);
 			return true;
 		}
 	}
@@ -182,6 +192,10 @@ public class IntelEthernetController82540EM : BaseDeviceDriver, INetworkDevice
 		receiveDescriptors.Store8(descriptorOffset + 12, 0);
 		registers.Write32(RdTail, receiveIndex);
 		receiveIndex = (receiveIndex + 1) % RingSize;
+		if (valid)
+			counters.RecordReceive(length);
+		else
+			counters.RecordReceiveError();
 		return valid ? length : -1;
 	}
 

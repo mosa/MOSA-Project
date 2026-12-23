@@ -33,6 +33,17 @@
 		<Compile Include="..\Mosa.Network\*.cs" Link="Network\%(Filename)%(Extension)" />
 		<Compile Include="..\Mosa.Network.API\*.cs" Link="NetworkAPI\%(Filename)%(Extension)" />
 		<Compile Include="..\Mosa.DeviceSystem\Network\INetworkDevice.cs" Link="Network\INetworkDevice.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Network\NetworkDeviceStatistics.cs" Link="Network\NetworkDeviceStatistics.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Framework\DeviceBusType.cs" Link="PCI\DeviceBusType.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Framework\DeviceDriverRegistryEntry.cs" Link="PCI\DeviceDriverRegistryEntry.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Framework\ISA\ISADeviceDriverRegistryEntry.cs" Link="PCI\ISADeviceDriverRegistryEntry.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Framework\PCI\PCIField.cs" Link="PCI\PCIField.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Framework\PCI\PCIDeviceDriverRegistryEntry.cs" Link="PCI\PCIDeviceDriverRegistryEntry.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\PCI\Realtek\RTL8168Descriptors.cs" Link="Network\RTL8168Descriptors.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\PCI\Realtek\RTL8168Revision.cs" Link="Network\RTL8168Revision.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\PCI\Realtek\RTL8168Resources.cs" Link="Network\RTL8168Resources.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\PCI\Realtek\RTL8168Mdio.cs" Link="Network\RTL8168Mdio.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\PCI\Intel\IntelTCOWatchdogController.cs" Link="Watchdog\IntelTCOWatchdogController.cs" />
 		<Compile Include="..\Mosa.DeviceDriver\PCI\VirtIO\Devices\VirtIOGPUResizeLimits.cs" Link="Graphics\VirtIOGPUResizeLimits.cs" />
 		<Compile Include="..\Mosa.Windows\*.cs" Link="Windows\%(Filename)%(Extension)" />
 		<Compile Include="..\Mosa.Windows\Graphics\*.cs" Link="Windows\Graphics\%(Filename)%(Extension)" />
@@ -53,6 +64,7 @@
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\AdditionalTerminals.cs" Link="Windows\AdditionalTerminals.cs" />
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\WindowSizing.cs" Link="Windows\WindowSizing.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\BootClockMath.cs" Link="BootClockMath.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\HardwareDelay.cs" Link="HardwareDelay.cs" />
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\BenchmarkResult.cs" Link="Windows\BenchmarkResult.cs" />
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\FileExplorerApp.cs" Link="Windows\FileExplorerApp.cs" />
 		<Compile Include="..\Mosa.FileSystem\**\*.cs" Exclude="..\Mosa.FileSystem\obj\**;..\Mosa.FileSystem\bin\**;..\Mosa.FileSystem\FAT\FatFileSystemDevice.cs" Link="FileSystem\%(RecursiveDir)%(Filename)%(Extension)" />

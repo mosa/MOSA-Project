@@ -17,6 +17,7 @@ public class DhcpClientTests
 		public int SentLength;
 		public int IncomingLength;
 		public int Count;
+		public NetworkDeviceStatistics GetStatistics() => default;
 		public bool SendPacket(byte[] packet) => SendPacket(packet, 0, (uint)packet.Length);
 		public bool SendPacket(byte[] packet, uint offset, uint length)
 		{
