@@ -35,6 +35,15 @@ dotnet build Source\Mosa.sln
 .\Diagnostics\X64UefiBoot\Run.ps1 -Optimization 9 -Processors 4 -SecondaryProcessors -ApQuarantine -ApManagedProbe -ApInterruptProbe
 .\Diagnostics\X64UefiBoot\Run.ps1 -Optimization 9 -Processors 4 -SecondaryProcessors -ApQuarantine -ApManagedProbe -IntelMtrrProbe -ApMtrrProbe
 .\Diagnostics\X64UefiBoot\Run.ps1 -Processors 4 -SecondaryProcessors -ApQuarantine -ApManagedProbe -IntelMtrrProbe -ApMtrrProbe -ApMtrrFailureProbe
+.\Diagnostics\X64UefiBoot\Run.ps1 -Optimization 9 -Processors 4 -SecondaryProcessors -ApQuarantine -ApManagedProbe -IntelMtrrProbe -ApMtrrProbe -ApApicRegisterProbe
+.\Diagnostics\X64UefiBoot\Run.ps1 -Processors 4 -SecondaryProcessors -ApQuarantine -ApManagedProbe -IntelMtrrProbe -ApMtrrProbe -ApApicRegisterProbe -ApApicRegisterFailureProbe
+.\Diagnostics\X64UefiBoot\Run.ps1 -Optimization 9 -Processors 8 -SecondaryProcessors -ApQuarantine -ApManagedProbe -IntelMtrrProbe -ApMtrrProbe -ApApicRegisterProbe -ApIpiProbe
+.\Diagnostics\X64UefiBoot\Run.ps1 -Optimization 9 -Processors 4 -SecondaryProcessors -ApQuarantine -ApManagedProbe -IntelMtrrProbe -ApMtrrProbe -ApApicRegisterProbe -ApIpiProbe -ApTlbProbe
+.\Diagnostics\X64UefiBoot\Run.ps1 -Processors 4 -SecondaryProcessors -ApQuarantine -ApManagedProbe -IntelMtrrProbe -ApMtrrProbe -ApApicRegisterProbe -ApIpiProbe -ApTlbProbe -ApTlbFailureProbe
+.\Diagnostics\X64UefiBoot\Run.ps1 -Processors 4 -SecondaryProcessors -ApQuarantine -ApManagedProbe -IntelMtrrProbe -ApMtrrProbe -ApApicRegisterProbe -ApIpiProbe -ApIpiFailureProbe
+.\Diagnostics\X64UefiBoot\Run.ps1 -Processors 4 -SecondaryProcessors -ApQuarantine -ApManagedProbe -IntelMtrrProbe -ApMtrrProbe -ApApicRegisterProbe -ApIpiProbe -ApIpiLateProbe
+.\Diagnostics\X64UefiBoot\Run.ps1 -Processors 4 -SecondaryProcessors -ApQuarantine -ApManagedProbe -IntelMtrrProbe -ApMtrrProbe -ApApicRegisterProbe -ApIpiProbe -ApIpiPreflightFailureProbe
+.\Diagnostics\X64UefiBoot\Run.ps1 -Processors 4 -SecondaryProcessors -ApQuarantine -ApManagedProbe -IntelMtrrProbe -ApMtrrProbe -ApApicRegisterProbe -ApIpiProbe -ApIpiCleanupFailureProbe
 .\Diagnostics\X64UefiBoot\Run.ps1 -Processors 4 -SecondaryProcessors -ApQuarantine -ApManagedProbe -ApManagedFailureProbe
 .\Diagnostics\X64UefiBoot\Run.ps1 -Processors 2 -SecondaryProcessors -ApQuarantine -ApIdentityFailureProbe
 .\Diagnostics\X64UefiBoot\Run.ps1 -Processors 2 -SecondaryProcessors -ApQuarantine -ApTimeoutProbe
@@ -141,6 +150,45 @@ With `-SecondaryProcessors -ApQuarantine -ApManagedProbe -IntelMtrrProbe -ApMtrr
 each released AP compares its xAPIC base, PAT and APIC-page MTRR type with the BSP
 before returning to quarantine. `-ApMtrrFailureProbe` changes the expected PAT in
 memory, not the hardware register, and checks that a mismatch stops later AP releases.
+The additional `-ApApicRegisterProbe` checks each AP's local ID and version registers
+through the existing direct mapping, one AP at a time. It records SVR, TPR, PPR, ICR,
+timer and LINT routing registers after verifying the supported LVT count. The BSP holds the mapping lock
+and audits effective UC aliases before releasing each AP and again after its return;
+the AP checks its page-table root, paging mode, APIC base, PAT and MTRR around the
+read and invalidates its local mapping translation before access. `-ApApicRegisterFailureProbe`
+injects an incorrect expected ID and checks that later APs are not released. These
+read-only snapshots do not protect against raw page
+table writes or firmware changes and do not establish persistent mapping safety, APIC
+attachment, IPI delivery or scheduling.
+
+The separate `-ApIpiProbe` requires that AP register probe and temporarily enables
+one quiescent AP's local APIC at a time. It requires masked LVTs and empty pending
+and in-service registers, sends two vector 247 IPIs with an EOI and acknowledgement
+for each, restores the AP's SVR and containment IDT, and rechecks the APIC and mapping
+state before proceeding. On sender failure, the BSP stops with the mapping lock held;
+the AP retains the shared IDT and waits with interrupts enabled rather than returning
+while an IPI might arrive late. If cleanup verification fails, the AP instead halts with
+interrupts disabled and the shared IDT retained. `-ApIpiCleanupFailureProbe` injects this
+case after two acknowledgements and checks the BSP stops without releasing later APs.
+`-ApIpiPreflightFailureProbe` injects an unmasked timer
+LVT into the inspected value, without modifying hardware, and verifies rejection before
+any IPI send or later AP release. `-ApIpiFailureProbe` stops after the first acknowledged
+IPI and verifies a fatal diagnostic and that no later AP is released. `-ApIpiLateProbe`
+keeps AP interrupts disabled until the sender's shortened acknowledgement wait expires,
+then enables them and requires an acknowledgement and an active AP handoff before the
+BSP stops. It simulates delayed interrupt acceptance, not delayed APIC bus delivery or
+an interrupt arriving after the BSP halts. These QEMU-only tests do not establish
+recoverable timeouts, general interrupt routing, AP scheduling, TLB shootdown, GC
+coordination, or physical hardware safety. The AP wait is intentionally unbounded on
+sender failure.
+
+`-ApTlbProbe` additionally primes a private virtual address on each AP, remaps it to a
+second retained frame under the mapping lock, and checks that the IPI handler invalidates
+the AP's translation and reads the new value. `-ApTlbFailureProbe` changes the replacement
+frame's value and verifies detection before another AP is released. The frames remain allocated,
+including on failure. This sequential test does not prove a stale translation remained cached or test
+unmapping, concurrent initiators, frame reuse, or production TLB shootdown.
+
 The BSP-only effective-UC audit combines the snapshots conservatively: it reports
 proven only when the Intel MTRR is UC, every PAT entry is valid and at least one
 alias was found. Other combinations are inconclusive; unsupported inspections are

@@ -73,6 +73,10 @@ public static class Boot
 					Console.WriteLine("MOSA X64 AP INTERRUPT PROBES: " + Mosa.Kernel.BareMetal.x64.LimineSecondaryProcessors.ManagedProbeCount);
 				if (BootOptions.IsValue("x64-ap-mtrr-test", "1"))
 					Console.WriteLine("MOSA X64 AP MTRR PROBES: " + Mosa.Kernel.BareMetal.x64.LimineSecondaryProcessors.ManagedProbeCount);
+				if (BootOptions.IsValue("x64-ap-apic-register-test", "1"))
+					Console.WriteLine("MOSA X64 AP APIC REGISTER PROBES: " + Mosa.Kernel.BareMetal.x64.LimineSecondaryProcessors.ManagedProbeCount);
+				if (BootOptions.IsValue("x64-ap-ipi-test", "1"))
+					Console.WriteLine("MOSA X64 AP IPI PROBES: " + Mosa.Kernel.BareMetal.x64.LimineSecondaryProcessors.ManagedProbeCount);
 				if (!Mosa.Kernel.BareMetal.x64.LimineSecondaryProcessors.TestBootloaderFrameProtection())
 				{
 					Console.WriteLine("MOSA X64 ERROR: Limine frame protection failed");
