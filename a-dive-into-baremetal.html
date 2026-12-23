@@ -381,17 +381,18 @@ FAT (File Allocation Table).</p>
 keyboard is detected, the system will <strong>halt</strong>. This is because, currently, MOSA is practically useless for anything
 other than for user interaction (it doesn’t have any network stack, for example). This restriction is bound to
 be removed in the future however.</p>
-<div class="highlight-csharp notranslate"><div class="highlight"><pre><span></span><span class="n">InterruptManager</span><span class="p">.</span><span class="n">SetHandler</span><span class="p">(</span><span class="n">ProcessInterrupt</span><span class="p">);</span>
+<div class="highlight-csharp notranslate"><div class="highlight"><pre><span></span><span class="n">InterruptManager</span><span class="p">.</span><span class="n">SetDeferredHandler</span><span class="p">(</span><span class="n">ProcessInterrupt</span><span class="p">);</span><span class="w">  </span><span class="c1">// x86</span>
 <span class="n">Platform</span><span class="p">.</span><span class="n">Interrupt</span><span class="p">.</span><span class="n">Enable</span><span class="p">();</span>
 </pre></div>
 </div>
-<p>Finally, we arrive at the last bit of initialization code. And fortunately for us, it’s not very complicated: it sets
-the CPU’s interrupt handler to one defined in the same <code class="docutils literal notranslate"><span class="pre">Startup</span></code> class (whose sole purpose is to redirect the
-interrupts to the <strong>HAL</strong> if they’re coming from a device), and enable interrupts (on x86 for example, this would
-execute the <code class="docutils literal notranslate"><span class="pre">sti</span></code> instruction).</p>
-<p><strong>Note</strong>: A limitation of this <code class="docutils literal notranslate"><span class="pre">ProcessInterrupt()</span></code> method is it’s <strong>x86 specific</strong>. This is because it checks if the
-interrupt is within a specific range of interrupts, which is specific to x86. With the ever growing support for ARM in
-MOSA, this limitation eventually ought to be surpassed, but for now, it is what it is.</p>
+<p>On x86, the device driver’s fast <code class="docutils literal notranslate"><span class="pre">OnInterrupt()</span></code> callback runs in the hardware interrupt handler before the PIC EOI, so it
+can acknowledge the device and capture any transient state. Every IRQ vector is then added to a preallocated FIFO and
+processed by a scheduler worker through the optional <code class="docutils literal notranslate"><span class="pre">OnDeferredInterrupt()</span></code> callback. The queue preserves arrival order
+and allocates no GC memory while enqueueing or waking the worker. Both callbacks should use preallocated storage for
+high-rate IRQs; the fast callback must remain bounded and must not perform lengthy processing. Other architectures continue
+to use their existing direct handler path until adapted.</p>
+<p><strong>Note</strong>: <code class="docutils literal notranslate"><span class="pre">ProcessInterrupt()</span></code> maps the x86 PIC vector range to device IRQ numbers. The vector mapping remains
+architecture-specific; the deferred queue is only enabled on x86 at this stage.</p>
 </section>
 <section id="any-questions">
 <h2>Any questions?<a class="headerlink" href="#any-questions" title="Link to this heading"></a></h2>

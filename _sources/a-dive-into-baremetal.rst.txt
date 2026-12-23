@@ -299,17 +299,18 @@ be removed in the future however.
 
 .. code-block:: csharp
 
-    InterruptManager.SetHandler(ProcessInterrupt);
+    InterruptManager.SetDeferredHandler(ProcessInterrupt);  // x86
     Platform.Interrupt.Enable();
 
-Finally, we arrive at the last bit of initialization code. And fortunately for us, it's not very complicated: it sets
-the CPU's interrupt handler to one defined in the same ``Startup`` class (whose sole purpose is to redirect the
-interrupts to the **HAL** if they're coming from a device), and enable interrupts (on x86 for example, this would
-execute the ``sti`` instruction).
+On x86, the device driver's fast ``OnInterrupt()`` callback runs in the hardware interrupt handler before the PIC EOI, so it
+can acknowledge the device and capture any transient state. Every IRQ vector is then added to a preallocated FIFO and
+processed by a scheduler worker through the optional ``OnDeferredInterrupt()`` callback. The queue preserves arrival order
+and allocates no GC memory while enqueueing or waking the worker. Both callbacks should use preallocated storage for
+high-rate IRQs; the fast callback must remain bounded and must not perform lengthy processing. Other architectures continue
+to use their existing direct handler path until adapted.
 
-**Note**: A limitation of this ``ProcessInterrupt()`` method is it's **x86 specific**. This is because it checks if the
-interrupt is within a specific range of interrupts, which is specific to x86. With the ever growing support for ARM in
-MOSA, this limitation eventually ought to be surpassed, but for now, it is what it is.
+**Note**: ``ProcessInterrupt()`` maps the x86 PIC vector range to device IRQ numbers. The vector mapping remains
+architecture-specific; the deferred queue is only enabled on x86 at this stage.
 
 Any questions?
 ==============
