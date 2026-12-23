@@ -64,6 +64,10 @@ public sealed class NetworkStack
 	public PacketPool Pool { get; }
 	public TimerList Timers { get; } = new TimerList(16);
 	public NetworkStatistics Statistics { get; } = new NetworkStatistics();
+
+	/// <summary>Observes valid ARP frames during <see cref="Poll"/> on the stack's owner thread.</summary>
+	public Action<ArpMessage> ArpObserver { get; set; }
+
 	public PingState PingStatus { get; private set; }
 	public ulong PingRoundTripMilliseconds { get; private set; }
 	internal MacAddress LocalMac => localMac;
@@ -166,6 +170,7 @@ public sealed class NetworkStack
 			Statistics.MalformedDrops++;
 			return true;
 		}
+		ArpObserver?.Invoke(message);
 		if (address == 0 || message.TargetProtocol != address)
 			return true;
 		if (message.SenderProtocol != 0)
