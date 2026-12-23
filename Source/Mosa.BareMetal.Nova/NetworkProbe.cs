@@ -1,5 +1,6 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using Mosa.BareMetal.Nova.Graphical;
 using Mosa.DeviceSystem.Framework;
 using Mosa.DeviceSystem.Network;
 using Mosa.DeviceSystem.Services;
@@ -62,6 +63,7 @@ public static class NetworkProbe
 		staticConfiguration.DnsServer.TryGetIPv4(out var staticDns);
 		Debug.WriteLine("NETWORK-PROBE: device ", device.Name);
 		var stack = new NetworkStack((INetworkDevice)device.DeviceDriver);
+		stack.ArpObserver = LogArp;
 		var dhcp = new DhcpClient(stack, staticAddress, staticMask, staticGateway, staticDns);
 		var dns = new DnsResolver(stack, 53000);
 		var udp = stack.BindUdp(53001, 16);
@@ -77,6 +79,7 @@ public static class NetworkProbe
 		ulong now = 0;
 		var stage = 0;
 		var echoed = 0;
+		Debug.WriteLine("NETWORK-PROBE: starting DHCP");
 		dhcp.Start(0x356A19C2, now, mode != "0");
 		while (now < 45000)
 		{
@@ -94,12 +97,14 @@ public static class NetworkProbe
 			}
 			if (stage == 0 && (dhcp.State == DhcpState.Bound || (dhcp.State == DhcpState.Fallback && configuration.IsConfigured)))
 			{
+				Debug.Write("NETWORK-PROBE: ");
+				Debug.WriteLine(dhcp.State == DhcpState.Bound ? "DHCP lease acquired" : "static fallback configured");
+				WriteIPv4("NETWORK-PROBE: address ", dhcp.Address);
+				WriteIPv4("NETWORK-PROBE: subnet mask ", dhcp.Mask);
+				WriteIPv4("NETWORK-PROBE: gateway ", dhcp.Gateway);
+				WriteIPv4("NETWORK-PROBE: DNS server ", dhcp.Dns);
 				if (dhcp.State == DhcpState.Bound)
-					Debug.WriteLine("NETWORK-PROBE: DHCP address ", (ulong)dhcp.Address);
-				else
-					Debug.WriteLine("NETWORK-PROBE: static address ", (ulong)dhcp.Address);
-				Debug.WriteLine("NETWORK-PROBE: gateway ", (ulong)dhcp.Gateway);
-				Debug.WriteLine("NETWORK-PROBE: DNS server ", (ulong)dhcp.Dns);
+					WindowsDesktop.ReportNetworkConfiguration(dhcp.Address, dhcp.Gateway, dhcp.Dns);
 				if (!configuration.IsConfigured || !stack.BeginPing(configuration.Gateway, 0x4D4F, 1, now, 5000))
 				{
 					Debug.WriteLine("NETWORK-PROBE: ping send failed");
@@ -192,5 +197,30 @@ public static class NetworkProbe
 		Debug.WriteLine("NETWORK-PROBE: done");
 		for (;;)
 			Platform.Scheduler.Idle();
+	}
+
+	private static void LogArp(ArpMessage message)
+	{
+		Debug.Write("NETWORK-ARP: ");
+		Debug.WriteLine(message.Operation == Arp.Request ? "request" : "reply");
+		WriteIPv4("  sender IP ", message.SenderProtocol);
+		Debug.Write("  sender MAC ");
+		Debug.WriteLine(new Hex(message.SenderHardware.Value));
+		WriteIPv4("  target IP ", message.TargetProtocol);
+		Debug.Write("  target MAC ");
+		Debug.WriteLine(new Hex(message.TargetHardware.Value));
+	}
+
+	private static void WriteIPv4(string label, uint address)
+	{
+		Debug.Write(label);
+		Debug.Write((ulong)((address >> 24) & 0xFF));
+		Debug.Write((byte)'.');
+		Debug.Write((ulong)((address >> 16) & 0xFF));
+		Debug.Write((byte)'.');
+		Debug.Write((ulong)((address >> 8) & 0xFF));
+		Debug.Write((byte)'.');
+		Debug.Write((ulong)(address & 0xFF));
+		Debug.WriteLine();
 	}
 }

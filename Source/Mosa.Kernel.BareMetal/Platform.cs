@@ -25,6 +25,8 @@ public static class Platform
 
 	public static Pointer GetVirtualAddressFromPhysical(Pointer address) => address;
 
+	public static Pointer GetBootFramebufferResponse() => Pointer.Zero;
+
 	public static void ImportMemoryMap()
 	{ }
 
