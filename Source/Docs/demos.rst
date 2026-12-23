@@ -34,12 +34,6 @@ To try the x64 graphical desktop in QEMU, run::
 
 The Windows SMP script requests four processors and enables the procedural wallpaper. The Linux script defaults to one processor. These scripts use UEFI, 512 MiB of guest memory and the Limine boot framebuffer. The supported x64 desktop and SMP path are validated in QEMU but have not been validated on physical hardware. The x64 ACPI PM performance counter is available when supported by firmware. The framebuffer has a fixed boot-time resolution. The existing x64 console scripts remain the default console path.
 
-To exercise the x64 multicore desktop in Windows QEMU, build the solution and run::
-
-   python Diagnostics\DeveloperValidation\X64NovaDesktopSmoke.py --processors 4 --optimization 0
-
-The test checks scheduler work, periodic interrupts and concurrent page remaps on each processor, as well as desktop input and rendering. Add ``--disable-secondary-processors`` to check that the desktop starts without secondary processors even when QEMU provides multiple CPUs. The x64 Nova Limine path requests SMP by default; the smoke test asks QEMU for the requested processor count. SMP currently requires compatible Intel xAPIC and ACPI timer emulation; multicore GC stop and physical hardware are not validated.
-
 .. figure:: images/nova-desktop.png
    :alt: Nova's graphical desktop running in QEMU, showing the wallpaper and taskbar
    :align: center

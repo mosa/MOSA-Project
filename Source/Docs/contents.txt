@@ -33,7 +33,6 @@
    :maxdepth: 1
 
    unit-tests
-   hardware-testing
    baremetal-benchmarks
    create-core-library
    source-code-generator
