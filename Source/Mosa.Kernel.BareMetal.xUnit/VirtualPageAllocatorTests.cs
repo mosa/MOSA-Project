@@ -3,11 +3,6 @@
 using Mosa.Runtime;
 using Xunit;
 
-namespace Mosa.DeviceSystem.Misc
-{
-	internal enum PlatformArchitecture { X86, ARM32 }
-}
-
 namespace Mosa.Kernel.BareMetal
 {
 	internal static class Page
