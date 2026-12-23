@@ -39,10 +39,8 @@ internal sealed class CPUPerformanceMonitorApp
 		Draw(surface, glyphs, graphX, detailsY, "60 seconds", 0xFFE0E0E0);
 		Draw(surface, glyphs, Math.Max(graphX, width - 20), detailsY, "0", 0xFFE0E0E0);
 		var infoY = Math.Max(detailsY + 16, height - 52);
-		Draw(surface, glyphs, graphX, infoY, "Utilization", 0xFFE0E0E0);
-		Draw(surface, glyphs, width / 2, infoY, "Logical processors", 0xFFE0E0E0);
-		Draw(surface, glyphs, graphX, infoY + 16, metrics.CpuAvailable ? metrics.CpuPercent + "%" : "--", 0xFFFFFFFF);
-		Draw(surface, glyphs, width / 2, infoY + 16, Scheduler.ProcessorSlotCount.ToString(), 0xFFFFFFFF);
+		Draw(surface, glyphs, graphX, infoY, "Utilization " + (metrics.CpuAvailable ? metrics.CpuPercent + "%" : "--"), 0xFFFFFFFF);
+		Draw(surface, glyphs, width / 2, infoY, "Logical processors " + Scheduler.ProcessorSlotCount, 0xFFFFFFFF);
 	}
 
 	internal static void Graph(Surface surface, int x, int y, int width, int height, int[] history, int count, uint sampleCount = 0)

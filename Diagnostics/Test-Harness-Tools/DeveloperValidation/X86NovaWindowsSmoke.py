@@ -163,7 +163,7 @@ with tempfile.TemporaryDirectory(prefix="mosa-nova-windows-") as temporary:
                 check_report("flood", "Unknown command")
                 for command, heading in (("showthreads", "Active threads:"), ("showcpu", "CPUs:"),
                                          ("showisa", "ISA devices ("), ("showpci", "PCI devices ("),
-                                         ("showdisks", "Disk controllers ("), ("showfs", "Partitions (")):
+                                         ("showservice", "Services ("), ("showdisks", "Disk controllers ("), ("showfs", "Partitions (")):
                     check_report(command, heading)
                 if not any(has_text(capture(), "Reading File: This is a test file.", 20, 44 + row * 16) for row in range(24)):
                     raise RuntimeError("ShowFS did not read and display the packaged test file")
@@ -437,7 +437,7 @@ with tempfile.TemporaryDirectory(prefix="mosa-nova-windows-") as temporary:
                     time.sleep(0.15)
                 for command, heading in (("echo test", "Unknown command"), ("showisa", "ISA devices ("), ("showpci", "PCI devices ("),
                                          ("showdisks", "Disk controllers ("), ("showfs", "Partitions ("),
-                                         ("showthreads", "Active threads:"), ("showcpu", "CPUs:")):
+                                         ("showthreads", "Active threads:"), ("showcpu", "CPUs:"), ("showservice", "Services (")):
                     check_report(command, heading, 36, 56)
                 time.sleep(1)
                 move(607, 63)

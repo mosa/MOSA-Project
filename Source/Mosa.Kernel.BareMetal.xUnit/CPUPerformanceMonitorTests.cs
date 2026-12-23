@@ -121,8 +121,9 @@ public class CPUPerformanceMonitorTests
 
 		Assert.Equal(0xFFE0E0E0u, surface.GetPixel(12, 6));
 		Assert.Equal(0xFF1B1B1Bu, surface.GetPixel(400, 10));
-		Assert.Equal(0xFFE0E0E0u, surface.GetPixel(280, 284));
-		Assert.Equal(0xFFFFFFFFu, surface.GetPixel(280, 300));
+		Assert.Equal(0xFFFFFFFFu, surface.GetPixel(280, 284));
+		Assert.Equal(0xFFFFFFFFu, surface.GetPixel(432, 284));
+		Assert.Equal(0xFF1B1B1Bu, surface.GetPixel(280, 300));
 	}
 
 	private sealed class EmptyGlyphs : IGlyphSource
