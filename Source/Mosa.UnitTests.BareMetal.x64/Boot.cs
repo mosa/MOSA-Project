@@ -3,6 +3,7 @@
 using System.Diagnostics.CodeAnalysis;
 using Mosa.Kernel.BareMetal;
 using Mosa.Kernel.BareMetal.x64;
+using Mosa.Runtime;
 using Mosa.Runtime.x64;
 
 namespace Mosa.UnitTests.BareMetal.x64;
@@ -19,15 +20,17 @@ public static class Boot
 	public static void Initialize(ulong request)
 	{
 		SSE.Setup();
-		InitializeHeap(request);
+		var idtPages = InitializeHeap(request);
 		Mosa.Runtime.StartUp.InitializeAssembly();
 		Mosa.Runtime.StartUp.InitializeRuntimeMetadata();
+		IDT.Setup(new Pointer(idtPages), new Pointer(idtPages + 4096));
 		UnitTestEngine.Run();
 	}
 
-	private static void InitializeHeap(ulong request)
+	private static ulong InitializeHeap(ulong request)
 	{
 		const ulong heapSize = 64 * 1024 * 1024;
+		const ulong idtSize = 8192;
 		var memoryMap = Read64(request + 88);
 		var directMap = Read64(request + 136);
 		if (memoryMap == 0 || directMap == 0)
@@ -48,14 +51,15 @@ public static class Boot
 			var address = Read64(entry);
 			var length = Read64(entry + 8);
 			var virtualAddress = address + offset;
-			if (length < heapSize || virtualAddress < offset || virtualAddress + heapSize < virtualAddress)
+			if (length < heapSize + idtSize || virtualAddress < offset || virtualAddress + heapSize + idtSize < virtualAddress || (virtualAddress & 4095) != 0)
 				continue;
 
-			InitialGCMemory.Initialize(new AddressRange(virtualAddress, heapSize));
-			return;
+			InitialGCMemory.Initialize(new AddressRange(virtualAddress + idtSize, heapSize));
+			return virtualAddress;
 		}
 
 		Halt();
+		return 0;
 	}
 
 	private static ulong Read64(ulong address) => Native.Get32(address) | ((ulong)Native.Get32(address + 4) << 32);

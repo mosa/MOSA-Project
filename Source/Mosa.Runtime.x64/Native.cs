@@ -442,6 +442,12 @@ public static unsafe class Native
 	[DllImport("Mosa.Compiler.x64.Intrinsic::SaveAndDisableInterrupts")]
 	public static extern ulong SaveAndDisableInterrupts();
 
+	[DllImport("Mosa.Compiler.x64.Intrinsic::DivideByZeroFault")]
+	public static extern void DivideByZeroFault();
+
+	[DllImport("Mosa.Compiler.x64.Intrinsic::DivideOverflowFault")]
+	public static extern void DivideOverflowFault();
+
 	[DllImport("Mosa.Compiler.x64.Intrinsic::FrameJump")]
 	public static extern void FrameJump(Pointer rip, Pointer rsp, Pointer rbp, Pointer exceptionRegister);
 
