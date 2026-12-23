@@ -9,7 +9,7 @@ namespace Mosa.Kernel.BareMetal.xUnit;
 
 public class InterruptDispatchTests
 {
-	private sealed class CallbackDriver(Action callback) : BaseDeviceDriver
+	private sealed class CallbackDriver(Action callback, Action deferredCallback = null) : BaseDeviceDriver
 	{
 		public override void Initialize() { }
 		public override bool OnInterrupt()
@@ -17,6 +17,7 @@ public class InterruptDispatchTests
 			callback();
 			return true;
 		}
+		public override void OnDeferredInterrupt() => deferredCallback?.Invoke();
 	}
 
 	[Theory]
@@ -43,16 +44,23 @@ public class InterruptDispatchTests
 	}
 
 	[Fact]
-	public void DeferredDispatchPreservesEnabledInterruptState()
+	public void TopHalfRunsWithInterruptsDisabledAndDeferredCallbackRunsEnabled()
 	{
 		var dispatch = new InterruptDispatch(16);
-		var observedState = uint.MaxValue;
-		var device = new Device { DeviceDriver = new CallbackDriver(() => observedState = HAL.InterruptState) };
+		var calls = new List<string>();
+		var device = new Device
+		{
+			DeviceDriver = new CallbackDriver(
+				() => { Assert.Equal(0u, HAL.InterruptState); calls.Add("top"); },
+				() => { Assert.Equal(0x200u, HAL.InterruptState); calls.Add("deferred"); })
+		};
 		HAL.InterruptState = 0x200;
 		dispatch.Add(1, device);
+		dispatch.ProcessTopHalf(1);
+		Assert.Equal(0x200u, HAL.InterruptState);
 		dispatch.ProcessDeferred(1);
 
-		Assert.Equal(0x200u, observedState);
+		Assert.Equal(new[] { "top", "deferred" }, calls);
 		Assert.Equal(0x200u, HAL.InterruptState);
 	}
 

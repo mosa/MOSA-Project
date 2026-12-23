@@ -302,12 +302,12 @@ be removed in the future however.
     InterruptManager.SetDeferredHandler(ProcessInterrupt);  // x86
     Platform.Interrupt.Enable();
 
-On x86, device IRQ vectors are queued into a preallocated kernel queue and dispatched by a scheduler worker, rather than
-calling device drivers in the hardware interrupt handler. The queue preserves repeated occurrences and allocates no GC
-memory while enqueueing or waking the worker. That guarantee does not extend to the worker callback: drivers handling
-high-rate IRQs should also avoid GC allocation and use preallocated buffers. The queue transports IRQ vectors only; it does
-not capture device payloads in the hardware handler. Other architectures continue to use their existing direct handler
-path until adapted.
+On x86, the device driver's fast ``OnInterrupt()`` callback runs in the hardware interrupt handler before the PIC EOI, so it
+can acknowledge the device and capture any transient state. Every IRQ vector is then added to a preallocated FIFO and
+processed by a scheduler worker through the optional ``OnDeferredInterrupt()`` callback. The queue preserves arrival order
+and allocates no GC memory while enqueueing or waking the worker. Both callbacks should use preallocated storage for
+high-rate IRQs; the fast callback must remain bounded and must not perform lengthy processing. Other architectures continue
+to use their existing direct handler path until adapted.
 
 **Note**: ``ProcessInterrupt()`` maps the x86 PIC vector range to device IRQ numbers. The vector mapping remains
 architecture-specific; the deferred queue is only enabled on x86 at this stage.

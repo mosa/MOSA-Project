@@ -141,6 +141,7 @@ public static class Startup
 		var deviceService = new DeviceService();
 		HAL.Set(hardware);
 		HAL.SetInterruptHandler(isX86 ? deviceService.ProcessDeferredInterrupt : deviceService.ProcessInterrupt);
+		HAL.SetInterruptTopHalfHandler(deviceService.ProcessInterruptTopHalf);
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
 
@@ -261,9 +262,14 @@ public static class Startup
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> Setting interrupt handler...");
 		if (isX86)
+		{
+			InterruptManager.SetHandler(ProcessInterruptTopHalf);
 			InterruptManager.SetDeferredHandler(ProcessInterrupt);
+		}
 		else
+		{
 			InterruptManager.SetHandler(ProcessInterrupt);
+		}
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
 
@@ -298,11 +304,15 @@ public static class Startup
 			: InitialGCMemory.AllocateMemory(size);
 	}
 
+	private static void ProcessInterruptTopHalf(uint interrupt, uint errorCode)
+	{
+		if (interrupt is >= 0x20 and < 0x30) // FIXME: X86 specific
+			HAL.ProcessInterruptTopHalf((byte)(interrupt - 0x20));
+	}
+
 	private static void ProcessInterrupt(uint interrupt, uint errorCode)
 	{
 		if (interrupt is >= 0x20 and < 0x30) // FIXME: X86 specific
-		{
 			HAL.ProcessInterrupt((byte)(interrupt - 0x20));
-		}
 	}
 }

@@ -21,10 +21,30 @@ public class InterruptQueueTests
 		Assert.Equal(2, InterruptQueue.Dequeue());
 		Assert.Equal(3, InterruptQueue.Dequeue());
 		Assert.Equal(1, InterruptQueue.Dequeue());
-		Assert.Equal(2, InterruptQueue.Dequeue());
 		Assert.Equal(1, InterruptQueue.Dequeue());
+		Assert.Equal(2, InterruptQueue.Dequeue());
 		Assert.Equal(-1, InterruptQueue.Dequeue());
 		Assert.Equal(0, InterruptQueue.GetLength());
+	}
+
+	[Fact]
+	public void QueueWrapsWithoutReorderingAndRejectsOverflow()
+	{
+		InterruptQueue.Setup();
+		for (var index = 0; index < 8196; index++)
+			InterruptQueue.Enqueue((uint)index);
+		for (var index = 0; index < 4096; index++)
+			Assert.Equal(index, InterruptQueue.Dequeue());
+		for (var index = 4096; index < 8192; index++)
+			InterruptQueue.Enqueue((uint)index);
+
+		Assert.Equal(8196, InterruptQueue.GetLength());
+		Assert.Throws<InvalidOperationException>(() => InterruptQueue.Enqueue(0));
+		for (var index = 4096; index < 8196; index++)
+			Assert.Equal(index, InterruptQueue.Dequeue());
+		for (var index = 4096; index < 8192; index++)
+			Assert.Equal(index, InterruptQueue.Dequeue());
+		Assert.Equal(-1, InterruptQueue.Dequeue());
 	}
 
 	[Fact]

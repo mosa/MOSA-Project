@@ -11,7 +11,6 @@ public static class InterruptQueue
 	private const int MaxIRQs = 8196;
 
 	private static int[] slots;
-	private static int[] pendingCounts;
 	private static int first;
 	private static int last;
 	private static int length;
@@ -24,18 +23,12 @@ public static class InterruptQueue
 		Debug.WriteLine("InterruptQueue:Setup()");
 
 		slots = new int[MaxIRQs];
-		pendingCounts = new int[MaxIRQs];
-		first = -1;
-		last = -1;
+		first = 0;
+		last = 0;
 		length = 0;
 		queueLock = 0;
 		wakeWorker = null;
 		sleepWorker = null;
-
-		for (var i = 0; i < MaxIRQs; i++)
-		{
-			slots[i] = -1;
-		}
 
 		Debug.WriteLine("InterruptQueue:Setup() [Exit]");
 	}
@@ -64,28 +57,18 @@ public static class InterruptQueue
 		var state = Lock();
 		try
 		{
-			if (pendingCounts[irq] == int.MaxValue || length == int.MaxValue)
+			if (length == slots.Length)
 			{
-				Debug.WriteLine("InterruptQueue: pending interrupt count overflow");
+				Debug.WriteLine("InterruptQueue: queue capacity exceeded");
 				Debug.Fatal();
 			}
 
-			if (pendingCounts[irq] == 0)
-			{
-				if (last == -1)
-					first = (int)irq;
-				else
-					slots[last] = (int)irq;
-				last = (int)irq;
-				pendingCounts[irq] = 1;
-				wakeWorker?.Invoke();
-			}
-			else
-			{
-				pendingCounts[irq]++;
-			}
-
+			var wasEmpty = length == 0;
+			slots[last] = (int)irq;
+			last = (last + 1) % slots.Length;
 			length++;
+			if (wasEmpty)
+				wakeWorker?.Invoke();
 		}
 		finally
 		{
@@ -117,7 +100,7 @@ public static class InterruptQueue
 		var state = Lock();
 		try
 		{
-			if (first == -1)
+			if (length == 0)
 			{
 				sleepWorker?.Invoke();
 				return -1;
@@ -133,25 +116,11 @@ public static class InterruptQueue
 
 	private static int DequeueLocked()
 	{
-		if (first == -1)
+		if (length == 0)
 			return -1;
 
-		var ret = first;
-		first = slots[ret];
-		slots[ret] = -1;
-		if (first == -1)
-			last = -1;
-
-		pendingCounts[ret]--;
-		if (pendingCounts[ret] != 0)
-		{
-			if (last == -1)
-				first = (int)ret;
-			else
-				slots[last] = (int)ret;
-			last = (int)ret;
-		}
-
+		var ret = slots[first];
+		first = (first + 1) % slots.Length;
 		length--;
 		return ret;
 	}
