@@ -3,7 +3,7 @@
 """Exercise the opt-in Nova network probe under QEMU user networking.
 
 Usage: python X86NovaNetworkSmoke.py QEMU IMAGE [e1000|virtio|both] [--static]
-Build IMAGE with -bootoptions serialdebug,network-probe=1,novaui=consolemode.
+Build IMAGE with -bootoptions serialdebug,network-probe=1,ui=console.
 For --static, additionally set network-dhcp=0,network-ip=10.0.2.15,
 network-mask=255.255.255.0,network-gateway=10.0.2.2,network-dns=10.0.2.3.
 The host UDP port 23001 must be available; an echo server is started here.

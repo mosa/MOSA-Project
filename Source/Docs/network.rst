@@ -46,7 +46,7 @@ echo is not available; a TAP configuration is needed to test inbound ping from
 the host.
 
 Build the Nova x86 image with
-``-bootoptions serialdebug,network-probe=1,novaui=consolemode``, then run the
+``-bootoptions serialdebug,network-probe=1,ui=console``, then run the
 reproducible diagnostic with Python, QEMU, and the raw image::
 
     python Diagnostics\Test-Harness-Tools\DeveloperValidation\X86NovaNetworkSmoke.py QEMU IMAGE both

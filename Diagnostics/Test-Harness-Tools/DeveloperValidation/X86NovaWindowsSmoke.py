@@ -4,7 +4,7 @@
 
 Usage: python X86NovaWindowsSmoke.py QEMU IMAGE [--virtio] [--wallpaper NOVA.BMP] [--expect-error MESSAGE] [--benchmark]
 Build IMAGE with -video -video-width 640 -video-height 480
--bootoptions serialdebug,novaui=windows.
+-bootoptions serialdebug,ui=gui.
 """
 
 import json

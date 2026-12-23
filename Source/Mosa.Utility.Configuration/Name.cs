@@ -56,6 +56,8 @@ public static class Name
 	public const string Emulator = "Emulator";
 	public const string Emulator_Cores = "Emulator.Cores";
 	public const string Emulator_Display = "Emulator.Display";
+	public const string Emulator_FullScreen = "Emulator.FullScreen";
+	public const string Emulator_HostScreen = "Emulator.HostScreen";
 	public const string Emulator_GDB = "Emulator.GDB";
 	public const string Emulator_MaxRuntime = "Emulator.MaxRuntime";
 	public const string Emulator_Memory = "Emulator.Memory";
@@ -122,6 +124,7 @@ public static class Name
 
 	public const string OS_Name = "OS.Name";
 	public const string OS_BootOptions = "OS.BootOptions";
+	public const string OS_UserInterface = "OS.UserInterface";
 
 	public const string BootLoaderTimeout = "BootLoader.Timeout";
 

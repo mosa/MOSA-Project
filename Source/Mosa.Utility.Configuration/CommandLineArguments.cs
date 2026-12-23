@@ -123,6 +123,10 @@ public static class CommandLineArguments
 
 			new Argument { Name = "-display", Setting = Name.Emulator_Display, Value = "on"},
 			new Argument { Name = "-display-off", Setting = Name.Emulator_Display, Value = "off"},
+			new Argument { Name = "-fullscreen", Setting = Name.Emulator_FullScreen, Value = "true"},
+			new Argument { Name = "-fullscreen-off", Setting = Name.Emulator_FullScreen, Value = "false"},
+			new Argument { Name = "-host-screen", Setting = Name.Emulator_HostScreen, Value = "true"},
+			new Argument { Name = "-host-screen-off", Setting = Name.Emulator_HostScreen, Value = "false"},
 			new Argument { Name = "-memory", Setting = Name.Emulator_Memory},
 			new Argument { Name = "-cores", Setting = Name.Emulator_Cores},
 			new Argument { Name = "-gdb", Setting = Name.Emulator_GDB, Value = "true"},
@@ -163,6 +167,8 @@ public static class CommandLineArguments
 
 			new Argument { Name = "-osname", Setting = Name.OS_Name},
 			new Argument { Name = "-bootoptions", Setting = Name.OS_BootOptions},
+			new Argument { Name = "-gui", Setting = Name.OS_UserInterface, Value = "gui"},
+			new Argument { Name = "-console", Setting = Name.OS_UserInterface, Value = "console"},
 			new Argument { Name = "-bootloader-timeout", Setting = Name.BootLoaderTimeout},
 
 			// Launcher - Boot:
