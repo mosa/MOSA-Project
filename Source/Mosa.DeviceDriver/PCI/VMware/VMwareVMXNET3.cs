@@ -1,5 +1,6 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System.Threading;
 using Mosa.DeviceSystem.Framework;
 using Mosa.DeviceSystem.HardwareAbstraction;
 using Mosa.DeviceSystem.Misc;
@@ -10,7 +11,7 @@ using Mosa.Runtime;
 namespace Mosa.DeviceDriver.PCI.VMware;
 
 /// <summary>
-/// VMware VMXNET3 PCI Ethernet controller using one polling transmit and receive queue.
+/// VMware VMXNET3 PCI Ethernet controller using deferred transmit completion and a polling receive queue.
 /// </summary>
 public class VMwareVMXNET3 : BaseDeviceDriver, INetworkDevice
 {
@@ -70,6 +71,7 @@ public class VMwareVMXNET3 : BaseDeviceDriver, INetworkDevice
 	private uint rxCompletionGeneration;
 	private bool initialized;
 	private bool started;
+	private int deferredInterruptPending;
 
 	public byte[] MACAddress => macAddress;
 
@@ -158,7 +160,20 @@ public class VMwareVMXNET3 : BaseDeviceDriver, INetworkDevice
 		if (events != 0)
 			deviceRegisters.Write32(RegisterEventCause, events);
 
-		return cause != 0 || events != 0;
+		if (cause == 0 && events == 0)
+			return false;
+
+		Interlocked.Exchange(ref deferredInterruptPending, 1);
+		return true;
+	}
+
+	public override void OnDeferredInterrupt()
+	{
+		if (Interlocked.Exchange(ref deferredInterruptPending, 0) == 0)
+			return;
+
+		lock (DriverLock)
+			ProcessTransmitCompletions();
 	}
 
 	public bool SendPacket(byte[] packet) => SendPacket(packet, 0, (uint)(packet?.Length ?? 0));
@@ -168,31 +183,34 @@ public class VMwareVMXNET3 : BaseDeviceDriver, INetworkDevice
 		if (!started || packet == null || length == 0 || length > PacketBufferSize || offset > packet.Length || length > packet.Length - offset)
 			return false;
 
-		ProcessTransmitCompletions();
-		if (txInFlightCount >= QueueSize - 1)
-			return false;
-
-		var descriptor = txProducer;
-		var descriptorOffset = descriptor * DescriptorSize;
-		var buffer = transmitBuffers[descriptor];
-		for (var i = 0u; i < length; i++)
-			buffer.Store8(i, packet[offset + i]);
-
-		txDescriptors.Store64(descriptorOffset, buffer.ToUInt64());
-		txDescriptors.Store32(descriptorOffset + 8, length | (txProducerGeneration << 14));
-		txDescriptors.Store32(descriptorOffset + 12, (1u << 12) | (1u << 13));
-
-		transmitInFlight[descriptor] = true;
-		txInFlightCount++;
-		txProducer++;
-		if (txProducer == QueueSize)
+		lock (DriverLock)
 		{
-			txProducer = 0;
-			txProducerGeneration ^= 1;
-		}
+			ProcessTransmitCompletions();
+			if (txInFlightCount >= QueueSize - 1)
+				return false;
 
-		passThroughRegisters.Write32(RegisterTxProducer, txProducer);
-		return true;
+			var descriptor = txProducer;
+			var descriptorOffset = descriptor * DescriptorSize;
+			var buffer = transmitBuffers[descriptor];
+			for (var i = 0u; i < length; i++)
+				buffer.Store8(i, packet[offset + i]);
+
+			txDescriptors.Store64(descriptorOffset, buffer.ToUInt64());
+			txDescriptors.Store32(descriptorOffset + 8, length | (txProducerGeneration << 14));
+			txDescriptors.Store32(descriptorOffset + 12, (1u << 12) | (1u << 13));
+
+			transmitInFlight[descriptor] = true;
+			txInFlightCount++;
+			txProducer++;
+			if (txProducer == QueueSize)
+			{
+				txProducer = 0;
+				txProducerGeneration ^= 1;
+			}
+
+			passThroughRegisters.Write32(RegisterTxProducer, txProducer);
+			return true;
+		}
 	}
 
 	public int ReceivePacket(byte[] packet)
