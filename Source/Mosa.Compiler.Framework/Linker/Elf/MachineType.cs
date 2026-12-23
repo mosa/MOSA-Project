@@ -23,6 +23,11 @@ public enum MachineType : ushort
 	ARM = 40,
 
 	/// <summary>
+	/// AArch64 processor architecture
+	/// </summary>
+	AArch64 = 183,
+
+	/// <summary>
 	/// ESP32
 	/// </summary>
 	ESP32 = 999,    // FIXME
