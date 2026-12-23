@@ -73,6 +73,12 @@ public sealed class Node
 	public int Offset { get; set; }
 
 	/// <summary>
+	/// Gets stack slots referenced by the original instruction before platform operand legalization.
+	/// Safepoint discovery uses these to preserve GC metadata when an encoder requires a different operand form.
+	/// </summary>
+	public List<Operand> StackSlots { get; } = new();
+
+	/// <summary>
 	/// Gets the basic block of this instruction
 	/// </summary>
 	public BasicBlock Block
@@ -526,6 +532,7 @@ public sealed class Node
 	public void Empty()
 	{
 		ClearOperands();
+		StackSlots.Clear();
 
 		ConditionCode = ConditionCode.Undefined;
 		Options = InstructionOption.None;
@@ -1001,6 +1008,15 @@ public sealed class Node
 				SetOperand(i, replacement);
 			}
 		}
+	}
+
+	public void RetainStackSlot(Operand operand)
+	{
+		if (operand == null || !operand.IsOnStack)
+			return;
+
+		if (!StackSlots.Contains(operand))
+			StackSlots.Add(operand);
 	}
 
 	public void ReplaceResult(Operand target, Operand replacement)

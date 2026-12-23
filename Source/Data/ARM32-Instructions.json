@@ -868,59 +868,79 @@
 			"Name": "Dmb",
 			"Commutative": "false",
 			"FamilyName": "ARM32",
-			"FlagsCleared": "",
-			"FlagsModified": "",
-			"FlagsSet": "",
-			"FlagsUnchanged": "",
-			"FlagsUndefined": "",
-			"FlagsUsed": "",
-			"OperandCount": 3,
-			"ResultCount": 1,
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 0,
+			"ResultCount": 0,
+			"UnspecifiedSideEffect": "true",
 			"Description": "Data Memory Barrier",
-			"OpcodeEncoding": [
-				{
-					"Condition": "",
-					"Encoding": "0xF57FF05F"
-				}
-			]
+			"OpcodeEncoding": [{ "Condition": "", "Encoding": "0xF57FF05F" }]
 		},
 		{
 			"Name": "Dsb",
 			"Commutative": "false",
 			"FamilyName": "ARM32",
-			"FlagsCleared": "",
-			"FlagsModified": "",
-			"FlagsSet": "",
-			"FlagsUnchanged": "",
-			"FlagsUndefined": "",
-			"FlagsUsed": "",
-			"OperandCount": 3,
-			"ResultCount": 1,
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 0,
+			"ResultCount": 0,
+			"UnspecifiedSideEffect": "true",
 			"Description": "Data Synchronization Barrier",
-			"OpcodeEncoding": [
-				{
-					"Condition": "",
-					"Encoding": "0xF57FF04F"
-				}
-			]
+			"OpcodeEncoding": [{ "Condition": "", "Encoding": "0xF57FF04F" }]
 		},
 		{
 			"Name": "Isb",
 			"Commutative": "false",
 			"FamilyName": "ARM32",
-			"FlagsCleared": "",
-			"FlagsModified": "",
-			"FlagsSet": "",
-			"FlagsUnchanged": "",
-			"FlagsUndefined": "",
-			"FlagsUsed": "",
-			"OperandCount": 3,
-			"ResultCount": 1,
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 0,
+			"ResultCount": 0,
+			"UnspecifiedSideEffect": "true",
 			"Description": "Instruction Synchronization Barrier",
+			"OpcodeEncoding": [{ "Condition": "", "Encoding": "0xF57FF06F" }]
+		},
+		{
+			"Name": "Clrex",
+			"FamilyName": "ARM32",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 0,
+			"ResultCount": 0,
+			"UnspecifiedSideEffect": "true",
+			"Description": "Clear exclusive reservation",
+			"OpcodeEncoding": [{ "Condition": "", "Encoding": "0xF57FF01F" }]
+		},
+		{
+			"Name": "Ldrex",
+			"FamilyName": "ARM32",
+			"FlagsUnchanged": "NZCV",
+			"MemoryRead": "true",
+			"UnspecifiedSideEffect": "true",
+			"RequiresRegisterOperands": "true",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Load exclusive word",
 			"OpcodeEncoding": [
 				{
-					"Condition": "",
-					"Encoding": "0xF57FF06F"
+					"Condition": "[register]",
+					"Encoding": "conditional|00011001|[rn]|[rd]|1111|1001|1111",
+					"Append": "rn=reg4:o1,rd=reg4:r"
+				}
+			]
+		},
+		{
+			"Name": "Strex",
+			"FamilyName": "ARM32",
+			"FlagsUnchanged": "NZCV",
+			"MemoryWrite": "true",
+			"UnspecifiedSideEffect": "true",
+			"EarlyClobberResult": "true",
+			"RequiresRegisterOperands": "true",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"Description": "Store exclusive word and return status",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[register][register]",
+					"Encoding": "conditional|00011000|[rn]|[rd]|1111|1001|[rt]",
+					"Append": "rn=reg4:o1,rd=reg4:r,rt=reg4:o2"
 				}
 			]
 		},
@@ -1526,21 +1546,12 @@
 			"Name": "Sev",
 			"Commutative": "false",
 			"FamilyName": "ARM32",
-			"FlagsCleared": "",
-			"FlagsModified": "",
-			"FlagsSet": "",
-			"FlagsUnchanged": "",
-			"FlagsUndefined": "",
-			"FlagsUsed": "",
-			"OperandCount": 3,
-			"ResultCount": 1,
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 0,
+			"ResultCount": 0,
+			"UnspecifiedSideEffect": "true",
 			"Description": "Send Event",
-			"OpcodeEncoding": [
-				{
-					"Condition": "",
-					"Encoding": "0xE320F004"
-				}
-			]
+			"OpcodeEncoding": [{ "Condition": "", "Encoding": "0xE320F004" }]
 		},
 		{
 			"Name": "Svc",
@@ -1672,61 +1683,34 @@
 			"Name": "Wfe",
 			"Commutative": "false",
 			"FamilyName": "ARM32",
-			"FlagsCleared": "",
-			"FlagsModified": "",
-			"FlagsSet": "",
-			"FlagsUnchanged": "",
-			"FlagsUndefined": "",
-			"FlagsUsed": "",
-			"OperandCount": 3,
-			"ResultCount": 1,
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 0,
+			"ResultCount": 0,
+			"UnspecifiedSideEffect": "true",
 			"Description": "Wait for Event",
-			"OpcodeEncoding": [
-				{
-					"Condition": "",
-					"Encoding": "0xE320F002"
-				}
-			]
+			"OpcodeEncoding": [{ "Condition": "", "Encoding": "0xE320F002" }]
 		},
 		{
 			"Name": "Wfi",
 			"Commutative": "false",
 			"FamilyName": "ARM32",
-			"FlagsCleared": "",
-			"FlagsModified": "",
-			"FlagsSet": "",
-			"FlagsUnchanged": "",
-			"FlagsUndefined": "",
-			"FlagsUsed": "",
-			"OperandCount": 3,
-			"ResultCount": 1,
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 0,
+			"ResultCount": 0,
+			"UnspecifiedSideEffect": "true",
 			"Description": "Wait for Interrupt",
-			"OpcodeEncoding": [
-				{
-					"Condition": "",
-					"Encoding": "0xE320F003"
-				}
-			]
+			"OpcodeEncoding": [{ "Condition": "", "Encoding": "0xE320F003" }]
 		},
 		{
 			"Name": "Yield",
 			"Commutative": "false",
 			"FamilyName": "ARM32",
-			"FlagsCleared": "",
-			"FlagsModified": "",
-			"FlagsSet": "",
-			"FlagsUnchanged": "",
-			"FlagsUndefined": "",
-			"FlagsUsed": "",
-			"OperandCount": 3,
-			"ResultCount": 1,
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 0,
+			"ResultCount": 0,
+			"UnspecifiedSideEffect": "true",
 			"Description": "Yield",
-			"OpcodeEncoding": [
-				{
-					"Condition": "",
-					"Encoding": "0xE320F001"
-				}
-			]
+			"OpcodeEncoding": [{ "Condition": "", "Encoding": "0xE320F001" }]
 		},
 		{
 			"Name": "Movt",

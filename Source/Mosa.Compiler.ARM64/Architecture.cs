@@ -108,6 +108,8 @@ public sealed class Architecture : BaseArchitecture
 	/// <value>This property always returns 8.</value>
 	public override uint NativePointerSize => 8;
 
+	public override uint StackAlignment => 16;
+
 	/// <summary>
 	/// Retrieves the register set of the ARM64 platform.
 	/// </summary>
@@ -141,6 +143,8 @@ public sealed class Architecture : BaseArchitecture
 	public override PhysicalRegister ReturnFloatingPointRegister => CPURegister.d0;
 
 	public override PhysicalRegister FloatingPointScratchRegister => CPURegister.d31;
+
+	public override PhysicalRegister IntegerScratchRegister => CPURegister.R16;
 
 	/// <summary>
 	/// Retrieves the exception register of the architecture.
@@ -194,6 +198,14 @@ public sealed class Architecture : BaseArchitecture
 			new RuntimeCallStage()
 		);
 
+		pipeline.InsertAfterFirst<StackLayoutStage>(
+			new StackFrameAlignmentStage()
+		);
+
+		pipeline.InsertAfterFirst<StackFrameAlignmentStage>(
+			new StackOffsetFixupStage()
+		);
+
 		pipeline.InsertAfterLast<PlatformIntrinsicStage>(
 		[
 			new IRTransformStage(),
@@ -221,12 +233,53 @@ public sealed class Architecture : BaseArchitecture
 	/// <exception cref="NotImplementCompilerException"></exception>
 	public override void InsertMoveInstruction(Context context, Operand destination, Operand source)
 	{
-		throw new NotImplementCompilerException("ARM64 register allocator moves are not implemented.");
+		BaseInstruction instruction;
+
+		if (destination.IsR4)
+			instruction = ARM64.FMov32;
+		else if (destination.IsR8)
+			instruction = ARM64.FMov64;
+		else
+			instruction = destination.IsInt32 ? ARM64.Mov32 : ARM64.Mov64;
+
+		context.AppendInstruction(instruction, destination, source);
 	}
 
 	public override void InsertStoreInstruction(Context context, Operand destination, Operand offset, Operand value)
 	{
-		throw new NotImplementCompilerException("ARM64 register allocator spill stores are not implemented.");
+		BaseInstruction instruction;
+
+		if (value.IsR4)
+			instruction = ARM64.FStr32;
+		else if (value.IsR8)
+			instruction = ARM64.FStr64;
+		else
+			instruction = value.IsInt32 ? ARM64.Str32 : ARM64.Str64;
+
+		context.AppendInstruction(instruction, null, destination, offset, value);
+	}
+
+	public override void InsertZeroStackReference(Context context, Operand stackFrame, int offset)
+	{
+		if (stackFrame == null || !stackFrame.IsPhysicalRegister || stackFrame.Register != StackFrameRegister && stackFrame.Register != StackPointerRegister)
+			throw new CompilerException($"ARM64 zero-reference store requires an FP or SP base: {context}");
+
+		var registers = new PhysicalRegisters(false);
+		var zero = registers.Allocate64(CPURegister.ZERO);
+		if (offset is >= -256 and <= 255 || offset >= 0 && offset % 8 == 0 && offset <= 32760)
+		{
+			context.AppendInstruction(ARM64.Str64, null, stackFrame, Operand.CreateConstant64(offset), zero);
+			return;
+		}
+
+		var scratch = registers.Allocate64(IntegerScratchRegister);
+		var bits = unchecked((ulong)(long)offset);
+		context.AppendInstruction(ARM64.Movw64, scratch, Operand.CreateConstant32((uint)(bits & 0xFFFF)));
+		context.AppendInstruction(ARM64.Movt64, scratch, scratch, Operand.CreateConstant32((uint)((bits >> 16) & 0xFFFF)));
+		context.AppendInstruction(ARM64.Movt64Lsl32, scratch, scratch, Operand.CreateConstant32((uint)((bits >> 32) & 0xFFFF)));
+		context.AppendInstruction(ARM64.Movt64Lsl48, scratch, scratch, Operand.CreateConstant32((uint)(bits >> 48)));
+		context.AppendInstruction(ARM64.AddExtended64, scratch, stackFrame, scratch);
+		context.AppendInstruction(ARM64.Str64, null, scratch, Operand.Constant64_0, zero);
 	}
 
 	/// <summary>
@@ -239,7 +292,16 @@ public sealed class Architecture : BaseArchitecture
 	/// <exception cref="NotImplementCompilerException"></exception>
 	public override void InsertLoadInstruction(Context context, Operand destination, Operand source, Operand offset)
 	{
-		throw new NotImplementCompilerException("ARM64 register allocator spill loads are not implemented.");
+		BaseInstruction instruction;
+
+		if (destination.IsR4)
+			instruction = ARM64.FLdr32;
+		else if (destination.IsR8)
+			instruction = ARM64.FLdr64;
+		else
+			instruction = destination.IsInt32 ? ARM64.Ldr32 : ARM64.Ldr64;
+
+		context.AppendInstruction(instruction, destination, source, offset);
 	}
 
 	/// <summary>
@@ -285,8 +347,7 @@ public sealed class Architecture : BaseArchitecture
 	/// <param name="destination">The destination.</param>
 	public override void InsertJumpInstruction(Context context, BasicBlock destination)
 	{
-		//context.AppendInstruction(ARM64.B, destination);
-		context.ConditionCode = ConditionCode.Always;
+		context.AppendInstruction(ARM64.B, destination);
 	}
 
 	/// <summary>
@@ -296,8 +357,10 @@ public sealed class Architecture : BaseArchitecture
 	/// <returns></returns>
 	public override bool IsInstructionMove(BaseInstruction instruction)
 	{
-		//return instruction == ARM64.Mov || instruction == ARM64.Mvf; // TODO
-		return false;
+		return instruction == ARM64.Mov32
+			|| instruction == ARM64.Mov64
+			|| instruction == ARM64.FMov32
+			|| instruction == ARM64.FMov64;
 	}
 
 	/// <summary>
@@ -309,9 +372,18 @@ public sealed class Architecture : BaseArchitecture
 	///   <c>true</c> if [is parameter store] [the specified context]; otherwise, <c>false</c>.</returns>
 	public override bool IsParameterStore(Node node, out Operand operand)
 	{
-		// TODO
 		operand = null;
-		return false;
+
+		if (node.ResultCount != 0
+			|| node.OperandCount != 3
+			|| !node.Instruction.IsMemoryWrite
+			|| !node.Operand1.IsPhysicalRegister
+			|| node.Operand1.Register != CPURegister.FP
+			|| !node.Operand2.IsParameter)
+			return false;
+
+		operand = node.Operand2;
+		return true;
 	}
 
 	/// <summary>
@@ -322,28 +394,28 @@ public sealed class Architecture : BaseArchitecture
 	///   <c>true</c> if [is parameter load] [the specified context]; otherwise, <c>false</c>.</returns>
 	public override bool IsParameterLoad(Node node, out Operand operand)
 	{
-		// TODO
 		operand = null;
 
 		if (node.ResultCount != 1
 			|| node.OperandCount != 2
 			|| !node.Instruction.IsMemoryRead
 			|| !node.Operand1.IsPhysicalRegister
-			|| node.Operand1.Register != CPURegister.FP)
+			|| node.Operand1.Register != CPURegister.FP
+			|| !node.Operand2.IsParameter)
 			return false;
 
-		// TODO
-		return false;
+		operand = node.Operand2;
+		return true;
 	}
 
 	public override bool IsConstantIntegerLoad(Node node, out Operand operand)
 	{
 		operand = null;
 
-		//if (node.Instruction != ARM64.Mov64)
-		return false;
+		if ((node.Instruction != ARM64.Mov32 && node.Instruction != ARM64.Mov64) || !node.Operand1.IsResolvedConstant)
+			return false;
 
-		//operand = node.Operand1;
-		//return true;
+		operand = node.Operand1;
+		return true;
 	}
 }

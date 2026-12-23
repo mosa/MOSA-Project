@@ -23,7 +23,8 @@ public sealed class Move32 : BaseNonSA
 		//if (IsWithinHandler(transform, context.Result))
 		//	return false;
 
-		if (FindNextUsed(context.Node.Next, context.Result, context.Operand1, transform.Window) == null)
+		var use = FindNextUsed(context.Node.Next, context.Result, context.Operand1, transform.Window);
+		if (use == null || context.Operand1.IsConstant && use.Instruction.RequiresRegisterOperands)
 			return false;
 
 		return true;

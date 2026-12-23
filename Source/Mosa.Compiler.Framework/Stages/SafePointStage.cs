@@ -122,6 +122,15 @@ public class SafePointStage : BaseMethodCompilerStage
 						Architecture.InsertZeroStackReference(context, MethodCompiler?.StackFrame, checked((int)operand.Offset + offset));
 					}
 				}
+
+				foreach (var operand in node.StackSlots)
+				{
+					if (!operand.IsResolved || operand.IsParameter || !seen.Add(operand))
+						continue;
+
+					foreach (var (offset, _) in GCReferenceMap.GetReferenceWords(operand, TypeLayout))
+						Architecture.InsertZeroStackReference(context, MethodCompiler?.StackFrame, checked((int)operand.Offset + offset));
+				}
 			}
 		}
 	}
