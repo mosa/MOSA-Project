@@ -1,9 +1,19 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System;
 using System.Threading;
 using Mosa.Runtime;
 
 namespace Mosa.Kernel.BareMetal;
+
+/// <summary>Relative scheduler priority. All runnable threads continue to receive processor time.</summary>
+/// <remarks>Higher priorities receive longer timer-driven turns; explicit yields and waits end a turn early.</remarks>
+public enum SchedulerPriority
+{
+	Low,
+	Medium,
+	High
+}
 
 [NoSafePoint]
 public class Thread
@@ -28,7 +38,31 @@ public class Thread
 	internal int IdleWait;
 	internal Pointer RecycledStackBottom;
 	internal Pointer RecycledStackTop;
+	internal int RemainingQuantum;
+	private int priorityValue = 5;
 	private int status;
+
+	/// <summary>Relative scheduling priority; changes take effect at the next scheduling quantum.</summary>
+	/// <exception cref="ArgumentOutOfRangeException">The value is not a supported priority.</exception>
+	public SchedulerPriority Priority
+	{
+		get
+		{
+			var value = PriorityValue;
+			return value <= 3 ? SchedulerPriority.Low : value >= 7 ? SchedulerPriority.High : SchedulerPriority.Medium;
+		}
+		set => Interlocked.Exchange(ref priorityValue, GetPriorityValue(value));
+	}
+
+	internal int PriorityValue => Interlocked.CompareExchange(ref priorityValue, 0, 0);
+
+	internal static int GetPriorityValue(SchedulerPriority priority) => priority switch
+	{
+		SchedulerPriority.Low => 3,
+		SchedulerPriority.Medium => 5,
+		SchedulerPriority.High => 7,
+		_ => throw new ArgumentOutOfRangeException(nameof(priority))
+	};
 
 	public ThreadStatus Status
 	{

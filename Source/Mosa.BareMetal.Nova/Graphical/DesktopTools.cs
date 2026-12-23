@@ -18,8 +18,10 @@ internal sealed class DesktopTools
 	private readonly ManagedWindow monitor;
 	private readonly ManagedWindow files;
 	private readonly ManagedWindow stress;
+	private readonly ManagedWindow mandelbrot;
 	private readonly TaskManagerMetrics metrics = new TaskManagerMetrics();
 	private readonly StressTestApp stressApp = new StressTestApp();
+	private readonly MandelbrotApp mandelbrotApp = new MandelbrotApp();
 	private CPUPerformanceMonitorApp performanceApp;
 	private MemoryPerformanceMonitorApp memoryApp;
 	private TaskMonitorApp monitorApp;
@@ -36,17 +38,23 @@ internal sealed class DesktopTools
 		this.compositor = compositor;
 		this.glyphs = glyphs;
 		this.taskbar = taskbar;
-		stress = Create("Stress Test Manager", "Stress", 104);
+		stress = Create("Stress Test Manager", "Stress", 104, clientHeight: Math.Min(400, taskbar.SurfaceWindow.Y - WindowsDesktop.TitleHeight - 32));
 		monitor = Create("Threads Monitor", "Threads", 188, 72, centerLabel: true);
 		performance = Create("CPU Performance Monitor", "CPU", 132, centerLabel: true);
 		memory = Create("Memory Monitor", "Memory", 160, centerLabel: true);
 		files = Create("File Explorer", "Files", 76);
+		var imageWidth = Math.Min(400, compositor.Background.Width - 32);
+		var imageHeight = Math.Min(imageWidth + 56, taskbar.SurfaceWindow.Y - WindowsDesktop.TitleHeight - 16);
+		mandelbrot = manager.Create("Mandelbrot", 48, 48, imageWidth, imageHeight, WindowsDesktop.TitleHeight);
+		manager.SetVisible(mandelbrot, false);
+		manager.ConstrainToDesktop(mandelbrot, compositor.Background.Width, taskbar.SurfaceWindow.Y);
+		taskbar.Add(mandelbrot, "Mandelbrot", 88, visible: false);
 		taskbar.Redraw();
 	}
 
-	private ManagedWindow Create(string title, string label, int offset, int taskbarWidth = 64, bool centerLabel = false)
+	private ManagedWindow Create(string title, string label, int offset, int taskbarWidth = 64, bool centerLabel = false, int clientHeight = 0)
 	{
-		var window = manager.Create(title, offset, offset, ClientWidth, ClientHeight, WindowsDesktop.TitleHeight, true);
+		var window = manager.Create(title, offset, offset, ClientWidth, clientHeight == 0 ? ClientHeight : clientHeight, WindowsDesktop.TitleHeight, true);
 		manager.SetVisible(window, false);
 		manager.ConstrainToDesktop(window, compositor.Background.Width, taskbar.SurfaceWindow.Y);
 		taskbar.Add(window, label, taskbarWidth, visible: true, pinned: true, centerLabel: centerLabel);
@@ -55,7 +63,8 @@ internal sealed class DesktopTools
 
 	private int ClientWidth => Math.Min(560, compositor.Background.Width - 32);
 	private int ClientHeight => Math.Min(336, taskbar.SurfaceWindow.Y - WindowsDesktop.TitleHeight - 32);
-	public bool HasFocus => performance.Client.IsFocused || memory.Client.IsFocused || monitor.Client.IsFocused || files.Client.IsFocused || stress.Client.IsFocused;
+	public bool HasFocus => performance.Client.IsFocused || memory.Client.IsFocused || monitor.Client.IsFocused || files.Client.IsFocused || stress.Client.IsFocused
+		|| mandelbrot.Client.IsFocused;
 	internal ManagedWindow PerformanceWindow => performance;
 	internal ManagedWindow MemoryWindow => memory;
 	internal ManagedWindow ThreadsWindow => monitor;
@@ -64,6 +73,13 @@ internal sealed class DesktopTools
 	public void OpenPerformanceMonitor() => Open(performance);
 	public void OpenMemoryMonitor() => Open(memory);
 	public void OpenThreadsMonitor() => Open(monitor);
+	public void OpenStressTest() => Open(stress);
+
+	public void OpenMandelbrot()
+	{
+		mandelbrotApp.Open();
+		Open(mandelbrot);
+	}
 
 	private void Open(ManagedWindow window)
 	{
@@ -86,7 +102,11 @@ internal sealed class DesktopTools
 		Render(window);
 	}
 
-	internal void UpdateStressCycle() => stressApp.Update();
+	internal void UpdateStressCycle()
+	{
+		stressApp.Update();
+		mandelbrotApp.Update();
+	}
 
 	public void RefreshTasks()
 	{
@@ -100,6 +120,8 @@ internal sealed class DesktopTools
 			Render(monitor);
 		if (stress.Client.Visible && !compositor.IsFullyOccluded(stress.Client))
 			Render(stress);
+		if (mandelbrot.Client.Visible && !compositor.IsFullyOccluded(mandelbrot.Client))
+			Render(mandelbrot);
 	}
 
 	private void Render(ManagedWindow window)
@@ -115,6 +137,8 @@ internal sealed class DesktopTools
 			monitorApp.Render(surface, glyphs);
 		else if (window == stress)
 			stressApp.Render(surface, glyphs);
+		else if (window == mandelbrot)
+			mandelbrotApp.Render(surface, glyphs);
 		WindowSizing.Draw(surface);
 		compositor.InvalidateClient(window.Client, new Rectangle(0, 0, surface.Width, surface.Height));
 	}
@@ -126,6 +150,7 @@ internal sealed class DesktopTools
 		DrawTitle(monitor);
 		DrawTitle(files);
 		DrawTitle(stress);
+		DrawTitle(mandelbrot);
 	}
 
 	private void DrawTitle(ManagedWindow window)
@@ -146,6 +171,7 @@ internal sealed class DesktopTools
 		Resize(monitor);
 		Resize(files);
 		Resize(stress);
+		Resize(mandelbrot);
 	}
 
 	private void Resize(ManagedWindow window)
@@ -181,7 +207,8 @@ internal sealed class DesktopTools
 
 	public bool MouseDown(ManagedWindow window, Window hit, int x, int y)
 	{
-		if (window != performance && window != memory && window != monitor && window != files && window != stress)
+		if (window != performance && window != memory && window != monitor && window != files && window != stress
+			&& window != mandelbrot)
 			return false;
 		if (hit == taskbar.SurfaceWindow)
 		{
@@ -206,6 +233,8 @@ internal sealed class DesktopTools
 				stressApp.Click(localX, localY);
 			else if (window == monitor)
 				monitorApp.Click(localX, localY);
+			else if (window == mandelbrot)
+				mandelbrotApp.Click(localX, localY, window.Client.Client.Width, window.Client.Client.Height);
 			Render(window);
 			return true;
 		}
@@ -213,6 +242,11 @@ internal sealed class DesktopTools
 		{
 			case WindowTitleHit.Close:
 				manager.SetVisible(window, false);
+				if (window == mandelbrot)
+				{
+					mandelbrotApp.Close();
+					taskbar.SetEntryVisible(window, false);
+				}
 				if (window == files)
 					fileApp = null;
 				else if (window == stress)
@@ -240,6 +274,7 @@ internal sealed class DesktopTools
 
 	internal ResizeEdges HitResize(Window hit, int x, int y) =>
 		hit == performance.Client || hit == memory.Client || hit == monitor.Client || hit == files.Client || hit == stress.Client
+		|| hit == mandelbrot.Client
 			? WindowSizing.Hit(hit, x, y) : ResizeEdges.None;
 
 	public void MouseMove(int x, int y, bool down)
@@ -252,8 +287,9 @@ internal sealed class DesktopTools
 		else if (resizing != null)
 		{
 			var client = resizing.Client;
-			var width = (resizeEdges & ResizeEdges.Right) != 0 ? WindowSizing.Width(client, x, compositor.Background.Width, 400) : client.Client.Width;
-			var height = (resizeEdges & ResizeEdges.Bottom) != 0 ? WindowSizing.Height(client, y, taskbar.SurfaceWindow.Y, 200) : client.Client.Height;
+			var imageWindow = resizing == mandelbrot;
+			var width = (resizeEdges & ResizeEdges.Right) != 0 ? WindowSizing.Width(client, x, compositor.Background.Width, imageWindow ? 160 : 400) : client.Client.Width;
+			var height = (resizeEdges & ResizeEdges.Bottom) != 0 ? WindowSizing.Height(client, y, taskbar.SurfaceWindow.Y, imageWindow ? 160 : 200) : client.Client.Height;
 			if (width != client.Client.Width || height != client.Client.Height)
 			{
 				manager.Resize(resizing, width, height);

@@ -29,6 +29,8 @@ namespace Mosa.Kernel.BareMetal
 		internal static uint GetProcessorIdleClockTicks(int processor) => 0;
 		internal static KernelThread GetCurrentThread() => Current;
 		internal static uint CreateThread(System.Threading.ThreadStart start, string name) => 1;
+		internal static uint CreateThread(System.Threading.ThreadStart start, string name, SchedulerPriority priority) => 1;
+		internal static uint CreateThreadOnProcessor(System.Threading.ThreadStart start, int processor, string name, SchedulerPriority priority) => 1;
 		internal static bool TryGetThread(uint slot, out KernelThread thread) { thread = null; return false; }
 		internal static void IdleForStatistics() { }
 		internal static bool TryCancelSystemCall(SystemCallRequest request) => false;
@@ -39,6 +41,7 @@ namespace Mosa.Kernel.BareMetal
 		internal static uint GetPerformanceCounterFrequency() => 0;
 		internal static uint GetPerformanceCounterMask() => uint.MaxValue;
 		internal static uint ReadPerformanceCounter() => 0;
+		internal static bool TryGetUptime(out ulong tenths) { tenths = 0; return false; }
 		internal static Action<byte> ConsoleOutput;
 		internal static void ConsoleWrite(byte value) => ConsoleOutput?.Invoke(value);
 		internal static Mosa.DeviceSystem.Misc.PlatformArchitecture GetPlatformArchitecture() => Mosa.DeviceSystem.Misc.PlatformArchitecture.X86;
@@ -47,6 +50,7 @@ namespace Mosa.Kernel.BareMetal
 		{
 			internal static int SlotCount;
 			internal static int GetProcessorSlotCount() => SlotCount;
+			internal static int GetProcessorIndex() => 0;
 			internal static void Yield() { }
 		}
 

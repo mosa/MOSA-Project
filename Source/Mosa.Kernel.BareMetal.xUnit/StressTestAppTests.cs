@@ -40,6 +40,81 @@ public class StressTestAppTests
 		Assert.False(app.RandomCycleEnabled);
 	}
 
+	[Fact]
+	public void MandelbrotRowsProduceBoundedIterationsAndExpectedSetPoints()
+	{
+		var size = StressTestApp.MandelbrotSize;
+		var buffer = new uint[size * size];
+		for (var row = 0; row < size; row++)
+			StressTestApp.GenerateMandelbrotRow(buffer, row);
+
+		Assert.Equal(StressTestApp.MandelbrotIterations, (int)buffer[128 * size + 128]);
+		Assert.Equal(StressTestApp.MandelbrotIterations, (int)buffer[128 * size]);
+		Assert.True(buffer[0] < StressTestApp.MandelbrotIterations);
+		Assert.True(buffer[128 * size + 224] < StressTestApp.MandelbrotIterations);
+		Assert.All(buffer, value => Assert.InRange(value, 1u, (uint)StressTestApp.MandelbrotIterations));
+		Assert.Equal(buffer[(64 * size)..(65 * size)], buffer[(192 * size)..(193 * size)]);
+	}
+
+	[Fact]
+	public void MandelbrotPreviewsShowOnlyCompletedRows()
+	{
+		var values = new uint[StressTestApp.MandelbrotSize * StressTestApp.MandelbrotSize];
+		values[0] = 2;
+		values[2 * StressTestApp.MandelbrotSize] = 3;
+		var surface = new Surface(96, 96, 96);
+		StressTestApp.DrawMandelbrot(surface, values, 1, 0, 0);
+		Assert.Equal(0xFF2020FFu, surface.GetPixel(0, 0));
+		Assert.Equal(0xFF000000u, surface.GetPixel(0, 1));
+		StressTestApp.DrawMandelbrot(surface, values, 3, 0, 0);
+		Assert.Equal(0xFF3030FFu, surface.GetPixel(0, 1));
+	}
+
+	[Fact]
+	public void StressTestNoLongerOpensImageWindows()
+	{
+		var app = new StressTestApp();
+		app.Render(new Surface(288, 400, 288), new GlyphCache(new EmptyGlyphs()));
+		Assert.False(app.Click(168, 4));
+		Assert.False(app.Click(247, 27));
+		Assert.False(app.Click(248, 4));
+		Assert.False(app.Click(168, 28));
+	}
+
+	[Fact]
+	public void MandelbrotImageScalesToWindowAndClipsAtSurfaceEdge()
+	{
+		var values = new uint[StressTestApp.MandelbrotSize * StressTestApp.MandelbrotSize];
+		values[0] = 2;
+		values[128 * StressTestApp.MandelbrotSize + 128] = 3;
+		var surface = new Surface(150, 150, 150);
+		StressTestApp.DrawMandelbrot(surface, values, 256, 10, 10, 256);
+		Assert.Equal(0xFF2020FFu, surface.GetPixel(10, 10));
+		Assert.Equal(0xFF3030FFu, surface.GetPixel(138, 138));
+		StressTestApp.DrawMandelbrot(surface, values, 0, 10, 10, 256);
+		Assert.Equal(0xFF000000u, surface.GetPixel(10, 10));
+	}
+
+	[Theory]
+	[InlineData(-1, "--")]
+	[InlineData(0, "0.0s")]
+	[InlineData(1234, "123.4s")]
+	public void FormatsMandelbrotUptime(int tenths, string expected)
+	{
+		Assert.Equal(expected, StressTestApp.FormatUptime(tenths));
+	}
+
+	[Fact]
+	public void FifthWorkerCanDisableRandomCycling()
+	{
+		var app = new StressTestApp();
+		app.KeyPressed(new Key { Character = 'r' });
+		app.KeyPressed(new Key { Character = 'a' });
+		app.KeyPressed(new Key { Character = '5' });
+		Assert.False(app.RandomCycleEnabled);
+		app.Stop();
+	}
+
 	private sealed class EmptyGlyphs : IGlyphSource
 	{
 		public byte GetRow(char character, int row) => 0;
