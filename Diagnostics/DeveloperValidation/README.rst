@@ -1,0 +1,198 @@
+Developer validation
+=====================
+
+This guide covers internal validation scripts. Run commands from the repository
+root unless noted. Most scripts require PowerShell or Python, the .NET SDK, and
+QEMU. Use a dedicated ``-OutputRoot`` for concurrent or isolated runs. A QEMU
+pass establishes only the behavior exercised by that test configuration; it
+does not establish physical-hardware safety or general correctness.
+
+Compiler and unit-test checks
+-----------------------------
+
+``QuickValidation.ps1`` builds the required projects, compiles one x86 method,
+and runs its tests in QEMU. By default it checks ``CallOrderI4I4_2`` at
+optimization level 0:
+
+.. code-block:: powershell
+
+   ./Diagnostics/DeveloperValidation/QuickValidation.ps1
+
+Use ``-CompileFilter 'Type::Method'``, ``-TestFilter 'Type.Method'`` and
+``-Optimization 0`` through ``9`` to select another method and level. Use
+``-CompileOnly`` to skip QEMU execution; ``-Platforms x86,x64,ARM32`` adds
+compile-only targets while execution remains x86. These cross-architecture
+checks compile methods but do not execute them. A filter selects execution
+tests, not full-image compilation, and an unmatched filter fails. Use a unique
+output root to isolate .NET and MOSA artifacts:
+
+.. code-block:: powershell
+
+   ./Diagnostics/DeveloperValidation/QuickValidation.ps1 -OutputRoot C:\mosa-validation
+
+For a direct compile-only method check, build ``Mosa.Tool.Compiler`` and a
+bootable entry assembly, then run the CLI with ``-compile-filter``. For example::
+
+   dotnet bin/Mosa.Tool.Compiler.dll bin/Mosa.BareMetal.TestWorld.ARM32.dll -arm32 -o0 -check -compile-filter 'CallOrderTests::CallOrderI4I4_2'
+
+This compiles matching methods individually; it does not link an image, compile
+dependencies as a test, or execute code. The entry assembly must have a valid
+startup method and its runtime and plug assemblies must be available.
+
+``DirectIRValidation.ps1`` builds a sample test stage and checks successful
+execution, observable behavioral failures, and invalid stage and selection
+errors in x86 QEMU. The runner can also inject a test-defined
+``DirectIRTestStage`` after CIL decoding; select exactly one unit-test method
+with ``-ir-stage``. A stage must report at least one replacement, and the test
+author must ensure that the rewritten instructions have the intended types and
+semantics. ``QuickValidation.ps1`` accepts ``-IRStageAssembly`` and
+``-IRStageType`` together for its execution step; compile-only checks do not use
+the stage.
+
+The validation scripts ``IDEValidation.ps1``,
+``ParallelUnitTestValidation.ps1``, ``QemuCleanupValidation.ps1`` and
+``ARM32UnitTestValidation.ps1`` exercise disposable QEMU images. The IDE check
+covers all four IDE positions, persistence and bounds, sparse-disk access across
+the 28- and 32-bit LBA boundaries, and modern VirtIO block reads, writes,
+multi-request transfers and read-only handling. It creates its own images and
+does not accept an existing disk. The other scripts check parallel-run result
+parity and crash recovery, QEMU child-process cleanup, and selected ARM32
+host-driven cases plus full-image compilation. ARM32 execution remains
+experimental.
+
+Nova and desktop checks
+-----------------------
+
+* ``CaptureNovaDesktop.py`` manually refreshes the shared 1280x720 x86 desktop
+  screenshot in ``Source/Docs/images/nova-desktop.png``. Review the image
+  before committing it; this is not an automatic visual regression test. Run
+  ``python Diagnostics/DeveloperValidation/CaptureNovaDesktop.py`` from the
+  repository root; the script uses bundled Windows QEMU or ``qemu-system-i386``
+  on PATH and accepts ``--qemu`` to select another executable.
+* ``RenamedEntryBoot.py`` boots renamed x86, x64 UEFI, and ARM32 Nova assemblies
+  and checks their entry symbols. The x64 check exercises Limine startup.
+* ``X64NovaDesktopSmoke.py`` checks x64 UEFI desktop rendering and input. With
+  ``--processors 4`` it additionally requires per-processor scheduler work,
+  timer preemption, and concurrent page-remapping checks. It uses repository
+  Windows QEMU and firmware; it does not establish general SMP, GC, or physical
+  hardware safety.
+* ``X86NovaDesktopSmoke.py`` checks the current x86 desktop layout, keyboard
+  input, disk reporting, and packaged FAT test-file contents. It can check
+  Multiboot or VirtIO graphics. ``X86NovaBackgroundSmoke.py`` compares the
+  framebuffer against the packaged bitmap. The older
+  ``Test-Harness-Tools/DeveloperValidation/X86NovaWindowsSmoke.py`` assumes an
+  older desktop layout and needs updating before it can validate the current
+  layout.
+* ``Test-Harness-Tools/DeveloperValidation/X86NovaWallpaperSmoke.py`` compares
+  the procedural wallpaper framebuffer with the host preview, allowing a
+  small channel tolerance for rounding. It does not assess visual similarity.
+  Build a 640x480 wallpaper-only x86 image with the boot options used by the
+  preview, then run the script with the QEMU executable, image, and generated
+  preview PNG.
+* ``WindowsConsoleBenchmark`` is a host-side synthetic console benchmark.
+  ``X86NovaDesktopSmoke.py --benchmark`` also verifies the desktop benchmark's
+  presentation count, terminal values, and final scroll pixels.
+
+For the x64 desktop, representative Windows QEMU runs are::
+
+   python Diagnostics/DeveloperValidation/X64NovaDesktopSmoke.py --optimization 0
+   python Diagnostics/DeveloperValidation/X64NovaDesktopSmoke.py --processors 4 --optimization 0
+   python Diagnostics/DeveloperValidation/X64NovaDesktopSmoke.py --optimization 9
+
+For an x86 desktop image, pass the image to
+``X86NovaDesktopSmoke.py``; use ``--virtio`` for a VirtIO graphics image. The
+background check takes the QEMU executable, image, and ``NOVA.BMP`` path.
+
+Use a dedicated output directory when scripts build or boot images. These
+smokes cover selected behavior only; they do not establish full desktop
+correctness, general SMP or physical-hardware safety.
+
+Wallpaper regression validation
+-------------------------------
+
+Run the linked-source host wallpaper, coverage, and gradient tests with::
+
+   dotnet test Source/Mosa.Kernel.BareMetal.xUnit --filter "FullyQualifiedName~WindowsWallpaperTests|FullyQualifiedName~WindowsCanvasTests|FullyQualifiedName~WindowsLinearGradientTests"
+
+The desktop regression checks the 640-by-480 native sample (``4281087389`` at
+``(320, 365)``), opacity, and every visible pixel against a parallel render
+with padded stride. Coverage golden tests include fractional self-intersections
+with inactive contours and both fill rules.
+
+Host timings do not replace native execution. To validate the original x86
+unoptimized desktop test, build the runner and x86 test assembly together, then
+run::
+
+   dotnet build Source/Mosa.Utility.UnitTests/Mosa.Utility.UnitTests.csproj
+   dotnet build Source/Mosa.UnitTests.BareMetal.x86/Mosa.UnitTests.BareMetal.x86.csproj
+   dotnet bin/Mosa.Utility.UnitTests.dll -filter WindowsWallpaperTests.RenderDesktopSize -o0 -check
+
+Keep the native watchdog, test inputs, and expected pixel unchanged. Fix a
+rendering timeout in rendering rather than hiding it by extending the runner
+timeout.
+
+Networking and benchmark checks
+-------------------------------
+
+``Test-Harness-Tools/DeveloperValidation/X86NovaNetworkSmoke.py`` checks the
+opt-in x86 Nova network probe with e1000 and modern VirtIO-Net. It starts a host
+UDP echo server on port 23001 and requires working DNS. The probe exercises
+DHCP or static configuration, gateway ping, DNS, and UDP echo; QEMU user
+networking does not support host-to-guest ICMP echo. These settings are not
+wired to ordinary Nova startup. The VirtIO-Net driver requires QEMU's modern
+VirtIO PCI device; legacy/transitional devices are unsupported.
+
+``RunBenchmarks.ps1`` builds an isolated benchmark image, boots QEMU three
+times per requested optimization level, and checks 25 samples per boot. It
+writes serial logs, ``samples.csv`` and ``summary.csv`` under the gitignored
+``artifacts/benchmarks`` directory. Use ``-OutputRoot`` to isolate another run
+and ``-QemuPath`` if automatic QEMU discovery fails. ``-Boots 1`` is a quick
+correctness smoke run; optimization levels 0 through 9 are accepted. It does
+not overwrite the normal TestWorld binary in ``bin``. Measurements are
+emulated timings, not native hardware performance results.
+
+Secondary-processor experiments
+-------------------------------
+
+The startup and scheduler scripts are experiments, not production SMP
+acceptance tests. Host xUnit tests exercise candidate selection, Multiboot
+parsing, APIC attachment, allocation-policy decisions, scheduler dispatch
+ownership, trampoline selection, startup PTE verification, and register
+behavior using synthetic memory or host threads. They do not prove complete
+physical-memory ownership, firmware routing, hardware IPI delivery, processor
+startup, or memory ordering.
+
+``SecondaryProcessorGateValidation.ps1`` boots x86 TestWorld in QEMU to check
+default-off and Limine-scoped opt-in startup, parked acknowledgements, candidate
+reservations and mappings, and rejection when bootstrap-stack sentinel words
+cross the highest candidate page. ``PitTimerValidation.ps1`` compares the PM
+timer helper's 10 ms, 200 microsecond, and 50 ms intervals with PIT channel 0,
+checks invalid intervals, and then boots TestWorld.
+
+``SecondaryProcessorStartupProbe.ps1`` builds isolated test-only kernel
+variants to exercise startup failures, missing processors, invalid stacks and
+mappings, NMI handling, identity-map retries, conflicting mappings, protected
+frame releases, and boot-processor scheduling after an eight-CPU startup. Some
+variants inject failure state or perform raw APIC writes; they do not validate
+all physical hardware or the complete GC and interrupt contracts.
+
+``MulticoreLockStress.ps1`` checks selected locking, interrupt-state,
+allocation, mapping, thread, wakeup, monitor, and floating-point/SIMD behavior
+on QEMU processors. Its worker count must match the requested QEMU CPU count.
+``-ExperimentalScheduler`` enables test-only scheduler behavior. These runs do
+not establish general device or GC safety and must not be interpreted as
+production SMP acceptance. The direct x86 TestWorld boot uses the launcher with
+``-cores`` and ``secondary-processors=1``; the serial log should show MADT
+discovery, reserved candidates, sequential INIT/SIPI startup, parked
+acknowledgements, and TestWorld completion. A missing log line may indicate
+startup declined the configuration or validation stopped before IPI delivery.
+
+``Diagnostics/X86SecondaryProcessorProbe`` runs preassembled test trampolines
+on QEMU secondary processors with disposable handoffs and page tables. Injected
+register values model unsupported features; they are not tests of those actual
+hardware configurations. These are not MOSA kernel boots and do not establish
+the kernel's ownership, interrupt-routing, NMI-safety, or resource-lifetime
+requirements.
+
+See ``../X64UefiBoot/README.rst`` for x64 UEFI diagnostic boot options and
+probe limitations.

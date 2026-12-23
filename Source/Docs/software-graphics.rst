@@ -120,26 +120,8 @@ Extension design
   encoding in a host-only tool.  Compare output at the requested sizes with an
   actual supplied reference; do not substitute a bitmap for native drawing.
 
-Generating fonts and previews
------------------------------
-
-The host-only converter requires Python and the dependencies in
-``Diagnostics/FontConverter/requirements.txt``.  Supply a licensed font,
-its license and an explicit character subset; the tool emits a C# factory,
-separate binary subsets and a copy of the license.  It refuses to overwrite
-existing files.  For example::
-
-   python Diagnostics/FontConverter/convert.py --font Inter.ttf --license OFL.txt --output InterFont.cs --binary-output FontData --license-output InterFont.OFL.txt --family Inter --class-name InterFont --sizes 18,32,56,96,160 --weights Regular,Bold --characters "? MOSAProjectOPERATINGYS"
-
-The bundled subset was generated from the Google Fonts Inter variable font;
-its source is https://github.com/google/fonts/tree/main/ofl/inter.  Inter is
-licensed under the SIL Open Font License 1.1; the font license and copyright
-notice accompany the generated glyph data.  Only use fonts whose open-source
-licenses permit the intended conversion and redistribution.  Kerning is
-measured for each requested glyph pair.  Unlisted characters use ``?``.
-The build converts each binary subset to managed static data in its intermediate
-directory; at runtime the selected subset is copied and decoded without a font
-parser or direct access to native memory.  The same data is used by host previews.
+Procedural wallpaper and previews
+---------------------------------
 
 The background uses a saturated navy-to-violet horizontal base with localized
 additive blue illumination above center-right, blue at the left wave origin,
@@ -167,25 +149,3 @@ Or append a width and height to render a single size.  Compare the results
 against the Nova reference before treating the procedural image as a visual
 replacement.  High-resolution performance and native display integration
 still require validation on the target hardware.
-
-Wallpaper regression validation
-------------------------------
-
-Run the linked-source host wallpaper, coverage and gradient tests with::
-
-   dotnet test Source/Mosa.Kernel.BareMetal.xUnit --filter "FullyQualifiedName~WindowsWallpaperTests|FullyQualifiedName~WindowsCanvasTests|FullyQualifiedName~WindowsLinearGradientTests"
-
-The desktop regression checks the unchanged 640-by-480 native sample
-(``4281087389`` at ``(320, 365)``), opacity and every visible pixel against a
-parallel render with padded stride.  Coverage golden tests include fractional
-self-intersections with inactive contours and both fill rules.
-
-Host timings do not replace native execution.  From the repository root,
-validate the original x86 unoptimized desktop test using the existing CLI::
-
-   dotnet build Source/Mosa.Utility.UnitTests/Mosa.Utility.UnitTests.csproj
-   dotnet build Source/Mosa.UnitTests.BareMetal.x86/Mosa.UnitTests.BareMetal.x86.csproj
-   dotnet bin/Mosa.Utility.UnitTests.dll -filter WindowsWallpaperTests.RenderDesktopSize -o0 -check
-
-Keep the native watchdog, test inputs and expected pixel unchanged.  A timeout
-must be fixed in rendering, not hidden by extending the runner timeout.
