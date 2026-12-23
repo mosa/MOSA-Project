@@ -89,7 +89,8 @@ public class VfsFile : NodeBase
 		{
 			if (access != FileAccess.Read && fat.IsReadOnly)
 				throw new NotSupportedException("The FAT file system is read-only.");
-			return new FatFileStream(fat, fileCluster, directorySector, directoryIndex);
+			fileCluster = fat.GetFileFirstCluster(directorySector, directoryIndex);
+			return new FatFileStream(fat, fileCluster, directorySector, directoryIndex, access);
 		}
 
 		throw new NotSupportedException("Unsupported file access mode.");
