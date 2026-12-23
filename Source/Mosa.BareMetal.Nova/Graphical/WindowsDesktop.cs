@@ -176,6 +176,7 @@ internal static class WindowsDesktop
 		startupTraceDisplay = startupTrace ? display : null;
 		var manager = new WindowManager(compositor);
 		var glyphs = new GlyphCache(new Font());
+		compositor.Add(DesktopArchitectureLabel.Create(Platform.GetPlatformArchitecture()));
 		var columns = Math.Min(80, (display.Width - 48 - ConsoleScrollbar.Width) / 8);
 		var rows = Math.Min(24, (display.Height - 100) / 16);
 		if (startupTrace) ShowProgress(display, "Creating terminal...", 3);

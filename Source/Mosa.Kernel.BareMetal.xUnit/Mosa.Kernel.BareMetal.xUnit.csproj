@@ -47,6 +47,7 @@
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\StressTestApp.cs" Link="Windows\StressTestApp.cs" />
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\MandelbrotApp.cs" Link="Windows\MandelbrotApp.cs" />
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\DesktopStartupLayout.cs" Link="Windows\DesktopStartupLayout.cs" />
+		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\DesktopArchitectureLabel.cs" Link="Windows\DesktopArchitectureLabel.cs" />
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\WallpaperPresentation.cs" Link="Windows\WallpaperPresentation.cs" />
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\SystemConsoleLog.cs" Link="Windows\SystemConsoleLog.cs" />
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\AdditionalTerminals.cs" Link="Windows\AdditionalTerminals.cs" />
@@ -57,6 +58,7 @@
 		<Compile Include="..\Mosa.FileSystem\**\*.cs" Exclude="..\Mosa.FileSystem\obj\**;..\Mosa.FileSystem\bin\**;..\Mosa.FileSystem\FAT\FatFileSystemDevice.cs" Link="FileSystem\%(RecursiveDir)%(Filename)%(Extension)" />
 		<Compile Include="..\Mosa.DeviceSystem\Disks\IPartitionDevice.cs" Link="FileSystem\IPartitionDevice.cs" />
 		<Compile Include="..\Mosa.DeviceSystem\Misc\DataBlock.cs" Link="FileSystem\DataBlock.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Misc\PlatformArchitecture.cs" Link="PlatformArchitecture.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\IScreenConsoleOutput.cs" Link="Windows\IScreenConsoleOutput.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\IScreenConsoleInput.cs" Link="Windows\IScreenConsoleInput.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\ScreenConsole.cs" Link="Windows\ScreenConsole.cs" />

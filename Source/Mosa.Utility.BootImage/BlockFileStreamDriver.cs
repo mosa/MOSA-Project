@@ -14,6 +14,8 @@ public class BlockFileStreamDriver : BaseDeviceDriver, IDiskDevice, IDisposable
 {
 	public string Filename { get; }
 
+	private readonly object sync = new();
+
 	/// <summary>
 	/// The disk file
 	/// </summary>
@@ -61,7 +63,8 @@ public class BlockFileStreamDriver : BaseDeviceDriver, IDiskDevice, IDisposable
 	{
 		if (disposing)
 		{
-			diskFile.Dispose();
+			lock (sync)
+				diskFile.Dispose();
 		}
 	}
 
@@ -75,7 +78,10 @@ public class BlockFileStreamDriver : BaseDeviceDriver, IDiskDevice, IDisposable
 	/// Gets the total blocks.
 	/// </summary>
 	/// <value>The total blocks.</value>
-	public uint TotalBlocks => (uint)(diskFile.Length / 512);
+	public uint TotalBlocks
+	{
+		get { lock (sync) return (uint)(diskFile.Length / 512); }
+	}
 
 	/// <summary>
 	/// Gets the size of the block.
@@ -106,9 +112,12 @@ public class BlockFileStreamDriver : BaseDeviceDriver, IDiskDevice, IDisposable
 	/// <returns></returns>
 	public bool ReadBlock(uint block, uint count, byte[] data)
 	{
-		diskFile.Seek((block + BlockOffset) * 512, SeekOrigin.Begin);
-		var length = checked((int)(count * 512L));
-		return diskFile.ReadAtLeast(data.AsSpan(0, length), length, throwOnEndOfStream: false) == length;
+		lock (sync)
+		{
+			diskFile.Seek((block + BlockOffset) * 512, SeekOrigin.Begin);
+			var length = checked((int)(count * 512L));
+			return diskFile.ReadAtLeast(data.AsSpan(0, length), length, throwOnEndOfStream: false) == length;
+		}
 	}
 
 	/// <summary>
@@ -120,8 +129,11 @@ public class BlockFileStreamDriver : BaseDeviceDriver, IDiskDevice, IDisposable
 	/// <returns></returns>
 	public bool WriteBlock(uint block, uint count, byte[] data)
 	{
-		diskFile.Seek((block + BlockOffset) * 512, SeekOrigin.Begin);
-		diskFile.Write(data, 0, (int)(count * 512));
-		return true;
+		lock (sync)
+		{
+			diskFile.Seek((block + BlockOffset) * 512, SeekOrigin.Begin);
+			diskFile.Write(data, 0, (int)(count * 512));
+			return true;
+		}
 	}
 }

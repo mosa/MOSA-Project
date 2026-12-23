@@ -501,7 +501,7 @@
 			"SubName": "",
 			"Expression": "IR.SignExtend32x64 (IR.Truncate64x32 x)",
 			"Filter": "",
-			"Result": "(IR.SignExtend32x64 x)",
+			"Result": "(IR.SignExtend32x64 (IR.GetLow32 x))",
 			"Variations": "No"
 		},
 		{

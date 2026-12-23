@@ -24,7 +24,7 @@ The script compiles a fresh x86 image, boots QEMU headlessly and captures the 12
 
 Nova's renamed-entry validation below boots its x86, x64 and ARM32 console images in QEMU. It also checks x64 framebuffer output and exercises keyboard input, backspace, help, unknown commands and quit. For compiler validation, run it with both ``--optimization 0`` and ``--optimization 9``.
 
-On Windows, the experimental x64 desktop has a separate QEMU smoke test, run after building the solution::
+On Windows, the x64 desktop has a separate QEMU smoke test, run after building the solution::
 
    python Diagnostics/DeveloperValidation/X64NovaDesktopSmoke.py --optimization 0
    python Diagnostics/DeveloperValidation/X64NovaDesktopSmoke.py --processors 4 --optimization 0
