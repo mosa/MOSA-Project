@@ -7,6 +7,19 @@ internal static class MtrrVerifier
 {
 	internal static bool IsMemoryType(byte type) => type == 0 || type == 1 || type == 4 || type == 5 || type == 6;
 
+	internal static bool AreAliasesDefinitelyUncached(byte mtrrType, ulong pat, uint aliases, uint patConflicts)
+	{
+		if (mtrrType != 0 || aliases == 0 || patConflicts > aliases)
+			return false;
+		for (var index = 0; index < 8; index++)
+		{
+			var type = (byte)(pat >> (index * 8));
+			if (!IsMemoryType(type) && type != 7)
+				return false;
+		}
+		return true;
+	}
+
 	internal static bool TryMatchVariableRange(ulong baseMsr, ulong maskMsr, int physicalBits, ulong address, out bool matches, out byte type)
 	{
 		matches = false;

@@ -51,6 +51,9 @@ namespace Mosa.Kernel.BareMetal
 		{
 			internal static bool Succeeds;
 			internal static int Changes;
+			internal static Func<ulong, uint, ulong, ulong> FindVirtualPage;
+			internal static ulong FindAvailableVirtualPage(ulong startPage, uint count, ulong maximumPage) =>
+				FindVirtualPage == null ? startPage : FindVirtualPage(startPage, count, maximumPage);
 			internal static bool SetGCPollPagePresent(bool present)
 			{
 				Changes++;

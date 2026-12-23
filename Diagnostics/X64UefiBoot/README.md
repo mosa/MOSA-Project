@@ -22,10 +22,16 @@ dotnet build Source\Mosa.sln
 .\Diagnostics\X64UefiBoot\Run.ps1
 .\Diagnostics\X64UefiBoot\Run.ps1 -Optimization 1
 .\Diagnostics\X64UefiBoot\Run.ps1 -Optimization 9
+.\Diagnostics\X64UefiBoot\Run.ps1 -IntelMtrrProbe -ApicRegisterProbe
+.\Diagnostics\X64UefiBoot\Run.ps1 -ApicRegisterFailureProbe
+.\Diagnostics\X64UefiBoot\Run.ps1 -ApicRegisterFailureProbe -IntelMtrrProbe -SecondaryProcessors -Processors 2
 .\Diagnostics\X64UefiBoot\Run.ps1 -Optimization 9 -Processors 4
 .\Diagnostics\X64UefiBoot\Run.ps1 -Optimization 9 -Processors 4 -SecondaryProcessors
 .\Diagnostics\X64UefiBoot\Run.ps1 -Optimization 9 -Processors 4 -SecondaryProcessors -ApQuarantine
 .\Diagnostics\X64UefiBoot\Run.ps1 -Optimization 9 -Processors 4 -SecondaryProcessors -ApQuarantine -ApManagedProbe
+.\Diagnostics\X64UefiBoot\Run.ps1 -Optimization 9 -Processors 8 -SecondaryProcessors -ApQuarantine -ApManagedProbe -ApParallelProbe
+.\Diagnostics\X64UefiBoot\Run.ps1 -Optimization 9 -Processors 8 -SecondaryProcessors -ApQuarantine -ApManagedProbe -ApParallelProbe -ApInterruptProbe
+.\Diagnostics\X64UefiBoot\Run.ps1 -Processors 4 -SecondaryProcessors -ApQuarantine -ApManagedProbe -ApParallelProbe -ApParallelFailureProbe
 .\Diagnostics\X64UefiBoot\Run.ps1 -Optimization 9 -Processors 4 -SecondaryProcessors -ApQuarantine -ApManagedProbe -ApInterruptProbe
 .\Diagnostics\X64UefiBoot\Run.ps1 -Optimization 9 -Processors 4 -SecondaryProcessors -ApQuarantine -ApManagedProbe -IntelMtrrProbe -ApMtrrProbe
 .\Diagnostics\X64UefiBoot\Run.ps1 -Processors 4 -SecondaryProcessors -ApQuarantine -ApManagedProbe -IntelMtrrProbe -ApMtrrProbe -ApMtrrFailureProbe
@@ -39,6 +45,9 @@ dotnet build Source\Mosa.sln
 .\Diagnostics\X64UefiBoot\Run.ps1 -Processors 4 -SecondaryProcessors -NonCanonicalMappingProbe
 .\Diagnostics\X64UefiBoot\Run.ps1 -Processors 4 -SecondaryProcessors -ProtectedFrameProbe
 .\Diagnostics\X64UefiBoot\Run.ps1 -PageFaultProbe
+.\Diagnostics\X64UefiBoot\Run.ps1 -InterruptReturnProbe
+.\Diagnostics\X64UefiBoot\Run.ps1 -SchedulerProbe -Optimization 9
+.\Diagnostics\X64UefiBoot\Run.ps1 -SchedulerProbe -MemoryMB 2048
 .\Diagnostics\X64UefiBoot\Run.ps1 -UnexpectedVectorProbe
 ```
 
@@ -77,8 +86,20 @@ its stack pointer before acknowledgement, then permanently halts with interrupts
 disabled. The original Limine parked count is not an execution count. The additional
 `-ApManagedProbe` calls a nonallocating managed method on each AP to report its
 hardware APIC ID. The method returns to the native trampoline and the BSP requires
-a separate returned-and-parked acknowledgement before continuing. With the further
-`-ApInterruptProbe` switch, each AP also enables SSE, checks its code selector,
+a separate returned-and-parked acknowledgement before continuing. The separate
+`-ApParallelProbe` starts each managed AP at a bounded shared barrier; after every
+AP reports readiness, the BSP releases the barrier and all participants increment a
+shared atomic counter. Each AP also claims a unique slot from the validated Limine
+APIC ID inventory, with the BSP in slot zero. These slots identify candidates only;
+they do not mark processors online or enable scheduling. The BSP verifies the exact
+counter total, slot claims and each AP's return to quarantine before startup continues.
+`-ApParallelFailureProbe` injects a readiness failure on the first AP and verifies later
+APs are not released. This test permits
+concurrent execution but does not prove that the emulator ran the increments in
+parallel, and it does not exercise allocation, GC or scheduling on APs. When combined
+with `-ApInterruptProbe`, APs perform the software interrupt after the common entry
+barrier and restore their own containment IDTRs. The separate `-ApInterruptProbe`
+can also be run without the parallel probe. In either mode, each AP enables SSE, checks its code selector,
 loads the shared kernel IDT, invokes software vector 255, and restores its private
 containment IDT before reporting success. This is not a hardware IRQ, APIC, IPI,
 or interrupt-routing test; while the shared IDT is loaded, faults use its normal
@@ -120,13 +141,33 @@ With `-SecondaryProcessors -ApQuarantine -ApManagedProbe -IntelMtrrProbe -ApMtrr
 each released AP compares its xAPIC base, PAT and APIC-page MTRR type with the BSP
 before returning to quarantine. `-ApMtrrFailureProbe` changes the expected PAT in
 memory, not the hardware register, and checks that a mismatch stops later AP releases.
-These snapshots do not combine MTRR and PAT types, account for all other
-memory-type controls, or prevent later page-table or MTRR
-changes. They do not establish APIC attachment, access APIC MMIO, create a mapping, change firmware
-routing, or configure the APIC.
+The BSP-only effective-UC audit combines the snapshots conservatively: it reports
+proven only when the Intel MTRR is UC, every PAT entry is valid and at least one
+alias was found. Other combinations are inconclusive; unsupported inspections are
+unavailable. The result is a point-in-time classification, not a mapping-lifetime
+or cross-CPU coherency guarantee. It does not account for all other memory-type
+controls, establish APIC attachment, create a mapping, change firmware routing, or
+configure the APIC. Separately, `-IntelMtrrProbe -ApicRegisterProbe` requires a
+single processor and no Limine SMP request. It repeats the BSP audit under the
+mapping lock and reads the existing direct mapping's APIC ID, version and spurious
+vector registers, then rechecks the BSP APIC base, PAT, MTRR type and page-table
+root. The bundled QEMU/EDK2 image reports SVR `0x10F`; it is not the vector `0xFF`
+that the existing x86 attachment requires, and the probe does not change it. This
+one-shot read does not prove lifetime, exclude external firmware changes, write
+APIC registers, attach the APIC, or enable IPIs. `-ApicRegisterFailureProbe`
+checks rejection when the default QEMU CPU cannot provide the Intel MTRR snapshot,
+or when an SMP request is enabled; it requires a deliberate fatal halt.
 `-PageFaultProbe` additionally induces a fatal supervisor read of an unmapped
 null page and verifies vector 14 and error code 0. `-UnexpectedVectorProbe`
-checks fatal reporting of vector 200.
+checks fatal reporting of vector 200. `-InterruptReturnProbe` returns to a private
+stack with interrupts disabled and checks MXCSR restoration. `-SchedulerProbe`
+opts into an isolated single-processor scheduler test: the PIC timer preempts one
+worker, both workers yield, immediate and blocked system calls complete, and a
+third thread is created after scheduler startup. A map/unmap probe checks that
+interrupt states are preserved and that reservations skip an existing mapping;
+two workers return and retire, and their MXCSR values survive context switches. It rejects SMP and AP-probe options. These tests
+intentionally halt after reporting success; they do not establish general GC or
+scheduler safety, full register preservation, or multicore scheduling.
 Each fatal probe runs in a separate, deliberately halted boot. The probes do not
 validate physical hardware, exception recovery, general managed AP execution, or SMP
 scheduling. The script removes its temporary image and terminates only its own QEMU process. Use `-TimeoutSeconds`

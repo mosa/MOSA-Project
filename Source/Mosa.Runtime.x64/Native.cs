@@ -198,6 +198,9 @@ public static unsafe class Native
 	[DllImport("Mosa.Compiler.x64.Intrinsic::GetCS")]
 	public static extern ulong GetCS();
 
+	[DllImport("Mosa.Compiler.x64.Intrinsic::GetSS")]
+	public static extern ulong GetSS();
+
 	[DllImport("Mosa.Compiler.x64.Intrinsic::SetFS")]
 	public static extern void SetFS(ulong value);
 

@@ -116,6 +116,45 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			Assert.Equal(state, Platform.Interrupt.State);
 		}
 
+		[Fact]
+		public void UsesPlatformSelectedRangeForSubsequentReservations()
+		{
+			VirtualPageAllocator.Setup();
+			Platform.PageTable.FindVirtualPage = (start, count, maximum) => start + 2;
+			try
+			{
+				Assert.Equal(0x40002000UL, VirtualPageAllocator.ReservePage().ToUInt64());
+				Platform.PageTable.FindVirtualPage = null;
+				Assert.Equal(0x40003000UL, VirtualPageAllocator.ReservePage().ToUInt64());
+			}
+			finally
+			{
+				Platform.PageTable.FindVirtualPage = null;
+			}
+		}
+
+		[Theory]
+		[InlineData(false, 0u)]
+		[InlineData(true, 0x200u)]
+		public void RejectsInvalidPlatformRangeWithoutConsumingReservation(bool belowStart, uint state)
+		{
+			VirtualPageAllocator.Setup();
+			Platform.Interrupt.State = state;
+			Platform.PageTable.FindVirtualPage = (start, count, maximum) => belowStart ? start - 1 : maximum;
+			try
+			{
+				Assert.Throws<InvalidOperationException>(() => VirtualPageAllocator.ReservePage());
+				Assert.Equal(state, Platform.Interrupt.State);
+				Platform.PageTable.FindVirtualPage = null;
+				Assert.Equal(0x40000000UL, VirtualPageAllocator.ReservePage().ToUInt64());
+				Assert.Equal(state, Platform.Interrupt.State);
+			}
+			finally
+			{
+				Platform.PageTable.FindVirtualPage = null;
+			}
+		}
+
 		[Theory]
 		[InlineData(0u)]
 		[InlineData(0x200u)]

@@ -22,6 +22,18 @@ public class X64PageMappingVerifierTests
 	}
 
 	[Theory]
+	[InlineData(0UL, 1, 1UL)]
+	[InlineData(511UL, 2, 512UL)]
+	[InlineData(512UL, 2, 1024UL)]
+	[InlineData(262143UL, 3, 262144UL)]
+	[InlineData(262144UL, 3, 524288UL)]
+	[InlineData(0x7FFFFFFFFUL, 3, 0x800000000UL)]
+	public void SkipsToEndOfMappedLeaf(ulong page, int level, ulong expected)
+	{
+		Assert.Equal(expected, PageMappingVerifier.NextPageAfterLeaf(page, level));
+	}
+
+	[Theory]
 	[InlineData(0UL, false)]
 	[InlineData(1UL, false)]
 	[InlineData(2UL, false)]

@@ -25,12 +25,14 @@ public static partial class IDT
 	private static Pointer IDTR;
 	private static ushort CodeSelector;
 	private static InterruptHandler Interrupt;
+	private static bool schedulerTest;
 
 	public static void Setup()
 	{
 		Debug.WriteLine("x64.IDT:Setup()");
 
 		Interrupt = null;
+		schedulerTest = BootOptions.IsValue("x64-scheduler-test", "1");
 		IDTTable = BootPageAllocator.AllocatePage();
 		IDTR = BootPageAllocator.AllocatePage();
 		CodeSelector = (ushort)Native.GetCS();
@@ -172,6 +174,30 @@ public static partial class IDT
 			return;
 		}
 
+		if (schedulerTest)
+		{
+			if (vector == Scheduler.StartVector)
+			{
+				BareMetal.Scheduler.ClockInterrupt(stackStatePointer);
+				return;
+			}
+			if (vector == Scheduler.YieldVector)
+			{
+				BareMetal.Scheduler.YieldCurrentThread(stackStatePointer);
+				return;
+			}
+			if (vector == Scheduler.TerminationVector)
+			{
+				BareMetal.Scheduler.TerminateCurrentThread(stackStatePointer);
+				return;
+			}
+			if (vector == Scheduler.SystemCallVector)
+			{
+				BareMetal.Scheduler.SystemCall(stackStatePointer, new Pointer(stackStatePointer.Load64(112)));
+				return;
+			}
+		}
+
 		if (vector < 32 || vector >= 48)
 		{
 			Debug.WriteLine("x64.IDT: unexpected interrupt vector ", new Hex(vector), " error ", new Hex(errorCode));
@@ -182,6 +208,8 @@ public static partial class IDT
 		if (vector != 32)
 			InterruptManager.ProcessInterrupt((uint)vector, (uint)errorCode);
 		PIC.SendEndOfInterrupt((uint)vector);
+		if (schedulerTest && vector == 32)
+			BareMetal.Scheduler.ClockInterrupt(stackStatePointer);
 	}
 
 	[MethodImpl(MethodImplOptions.NoInlining)]

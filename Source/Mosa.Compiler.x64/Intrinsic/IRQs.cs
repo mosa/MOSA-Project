@@ -57,9 +57,15 @@ internal static partial class IntrinsicMethods
 		context.AppendInstruction(X64.Push64, null, rax);
 		context.AppendInstruction(X64.Call, null, interrupt);
 		context.AppendInstruction(X64.Pop64, rsp);
+		AppendInterruptRestore(context, transform);
+	}
 
+	private static void AppendInterruptRestore(Context context, Transform transform)
+	{
+		var rsp = transform.PhysicalRegisters.Allocate64(CPURegister.RSP);
+		var rax = transform.PhysicalRegisters.Allocate64(CPURegister.RAX);
 		context.AppendInstruction(X64.Mov64, rax, rsp);
-		context.AppendInstruction(X64.And64, rax, rax, stackMask);
+		context.AppendInstruction(X64.And64, rax, rax, Operand.CreateConstant64(0xFFFFFFFFFFFFFFF0UL));
 		context.AppendInstruction(X64.Sub64, rax, rax, Operand.CreateConstant64(512));
 		context.AppendInstruction(X64.Fxrstor, null, rax);
 

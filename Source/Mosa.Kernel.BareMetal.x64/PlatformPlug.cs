@@ -89,6 +89,9 @@ public static class PlatformPlug
 		[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::Enable")]
 		public static void Enable() => PageTable.Enable();
 
+		[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::FindAvailableVirtualPage")]
+		public static ulong FindAvailableVirtualPage(ulong startPage, uint count, ulong maximumPage) => PageTable.FindAvailableVirtualPage(startPage, count, maximumPage);
+
 		[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::MapVirtualAddressToPhysical")]
 		public static void MapVirtualAddressToPhysical(Pointer virtualAddress, Pointer physicalAddress, bool present = true) => PageTable.MapVirtualAddressToPhysical(virtualAddress, physicalAddress, present);
 
@@ -144,22 +147,29 @@ public static class PlatformPlug
 		public static void Out32(ushort address, uint data) => Native.Out32(address, data);
 	}
 
+	[NoSafePoint]
 	public static class SchedulerPlug
 	{
-		//[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::Start")]
-		//public static void Start() => x64.Scheduler.Start();
+		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::Start")]
+		public static void Start() => Scheduler.Start();
 
-		//[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::Yield")]
-		//public static void Yield() => x64.Scheduler.Yield();
+		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::Yield")]
+		public static void Yield() => Scheduler.Yield();
 
-		//[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::SignalTermination")]
-		//public static void SignalTermination() => x64.Scheduler.SignalTermination();
+		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::Idle")]
+		public static void Idle() => Scheduler.Idle();
 
-		//[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::SwitchToThread")]
-		//public static void SwitchToThread(Thread thread) => x64.Scheduler.SwitchToThread(thread);
+		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::SignalTermination")]
+		public static void SignalTermination() => Scheduler.SignalTermination();
 
-		//[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::SetupThreadStack")]
-		//public static Pointer SetupThreadStack(Pointer stackTop, Pointer methodAddress, Pointer termAddress) => x64.Scheduler.SetupThreadStack(stackTop, methodAddress, termAddress);
+		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::SignalSystemCall")]
+		public static object SignalSystemCall() => Scheduler.SignalSystemCall();
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::SwitchToThread")]
+		public static void SwitchToThread(Thread thread) => Scheduler.SwitchToThread(thread);
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::SetupThreadStack")]
+		public static Pointer SetupThreadStack(Pointer stackTop, Pointer methodAddress, Pointer termAddress) => Scheduler.SetupThreadStack(stackTop, methodAddress, termAddress);
 	}
 
 	[NoSafePoint]

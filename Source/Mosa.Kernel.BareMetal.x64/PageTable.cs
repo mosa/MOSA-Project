@@ -1,5 +1,6 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System.Threading;
 using Mosa.Runtime;
 using Mosa.Runtime.x64;
 
@@ -12,7 +13,9 @@ internal static class PageTable
 	private const ulong ReadWrite = 2;
 	private const ulong LargePage = 1UL << 7;
 	private const ulong PhysicalAddressMask = 0x000FFFFFFFFFF000UL;
+	private const int MappingLockPollLimit = 10000000;
 	private static ulong rootPhysicalAddress;
+	private static int mappingLock;
 
 	public static void Setup()
 	{
@@ -34,7 +37,154 @@ internal static class PageTable
 		AcpiProcessorDiscovery.Discover();
 	}
 
+	public static ulong FindAvailableVirtualPage(ulong startPage, uint count, ulong maximumPage)
+	{
+		var state = LockMappings();
+		try
+		{
+			if (rootPhysicalAddress == 0 || (Native.GetCR3() & PhysicalAddressMask) != rootPhysicalAddress ||
+				count == 0 || maximumPage > 0x800000000UL)
+			{
+				Debug.WriteLine("x64.PageTable: invalid virtual reservation scan");
+				Debug.Fatal();
+			}
+
+			var candidate = startPage;
+			while (candidate <= maximumPage && count <= maximumPage - candidate)
+			{
+				var found = true;
+				for (var offset = 0u; offset < count; offset++)
+				{
+					var page = candidate + offset;
+					if (!IsMappedPage(page, out var level))
+						continue;
+					candidate = PageMappingVerifier.NextPageAfterLeaf(page, level);
+					found = false;
+					break;
+				}
+				if (found)
+					return candidate;
+			}
+			return maximumPage;
+		}
+		finally
+		{
+			UnlockMappings(state);
+		}
+	}
+
+	private static bool IsMappedPage(ulong page, out int leafLevel)
+	{
+		var address = page * Page.Size;
+		var levels = (Native.GetCR4() & (1UL << 12)) != 0 ? 5 : 4;
+		var tablePhysical = rootPhysicalAddress;
+		leafLevel = 0;
+		for (var level = levels; level > 0; level--)
+		{
+			if (!LimineBoot.TryGetFirmwareRange(tablePhysical, Page.Size, out var table))
+			{
+				Debug.WriteLine("x64.PageTable: reservation scan encountered an inaccessible table");
+				Debug.Fatal();
+			}
+			var entry = table.Load64((int)(((address >> (12 + 9 * (level - 1))) & 0x1FF) * 8));
+			if ((entry & Present) == 0)
+				return false;
+			var large = level > 1 && (entry & LargePage) != 0;
+			if (large && (level > 3 || !PageMappingVerifier.TryClassifyPhysicalLeaf(entry, level, 0, 0, out _, out _)))
+			{
+				Debug.WriteLine("x64.PageTable: reservation scan encountered an invalid large page");
+				Debug.Fatal();
+			}
+			if (level == 1 || large)
+			{
+				leafLevel = level;
+				return true;
+			}
+			tablePhysical = entry & PhysicalAddressMask;
+		}
+		Debug.WriteLine("x64.PageTable: reservation scan did not reach a leaf");
+		Debug.Fatal();
+		return true;
+	}
+
 	public static void MapVirtualAddressToPhysical(Pointer virtualAddress, Pointer physicalAddress, bool present = true)
+	{
+		var state = LockMappings();
+		try
+		{
+			MapLocked(virtualAddress, physicalAddress, present);
+		}
+		finally
+		{
+			UnlockMappings(state);
+		}
+	}
+
+	private static uint LockMappings()
+	{
+		var state = Platform.Interrupt.SaveAndDisable();
+		for (var attempt = 0; Interlocked.CompareExchange(ref mappingLock, 1, 0) != 0; attempt++)
+		{
+			if (attempt == MappingLockPollLimit)
+			{
+				Debug.WriteLine("x64.PageTable: mapping lock timed out");
+				Debug.Fatal();
+			}
+			Native.Pause();
+		}
+		return state;
+	}
+
+	private static void UnlockMappings(uint state)
+	{
+		Interlocked.Exchange(ref mappingLock, 0);
+		Platform.Interrupt.Restore(state);
+	}
+
+	internal static bool TryReadBootstrapApicRegisters(out uint id, out uint version, out uint spurious)
+	{
+		id = 0;
+		version = 0;
+		spurious = 0;
+		var state = LockMappings();
+		try
+		{
+			if (!BootOptions.IsValue("x64-apic-register-test", "1") || LimineSecondaryProcessors.IsRequested ||
+				!ProcessorInformation.IsAvailable || ProcessorInformation.FirmwareEnabled != 1)
+			{
+				Debug.WriteLine("x64.LocalAPIC: register probe requires one processor and no SMP request");
+				return false;
+			}
+			if (!LocalAPIC.TryInspectBootstrap(out var physical, out var pat) ||
+				!LocalAPIC.TryInspectMtrr(out var memoryType) ||
+				!TryAuditCacheAliases(physical, pat, out var aliases, out var conflicts) ||
+				!MtrrVerifier.AreAliasesDefinitelyUncached(memoryType, pat, aliases, conflicts))
+			{
+				Debug.WriteLine("x64.LocalAPIC: register probe cannot prove uncached aliases");
+				return false;
+			}
+
+			var mapping = LimineBoot.GetVirtualAddressFromPhysical(new Pointer(physical));
+			if (mapping.IsNull || !TryGetPhysicalAddressFromVirtual(mapping, out var mapped) || mapped.ToUInt64() != physical)
+			{
+				Debug.WriteLine("x64.LocalAPIC: register probe direct mapping unavailable");
+				return false;
+			}
+
+			id = mapping.Load32(0x20);
+			version = mapping.Load32(0x30);
+			spurious = mapping.Load32(0xF0);
+			return LocalAPIC.TryInspectBootstrap(out var afterPhysical, out var afterPat) &&
+				afterPhysical == physical && afterPat == pat && LocalAPIC.TryInspectMtrr(out var afterType) &&
+				afterType == memoryType && (Native.GetCR3() & PhysicalAddressMask) == rootPhysicalAddress;
+		}
+		finally
+		{
+			UnlockMappings(state);
+		}
+	}
+
+	private static void MapLocked(Pointer virtualAddress, Pointer physicalAddress, bool present)
 	{
 		if (rootPhysicalAddress == 0)
 			Debug.Fatal();

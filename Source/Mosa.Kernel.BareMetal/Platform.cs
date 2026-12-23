@@ -72,6 +72,8 @@ public static class Platform
 		public static void Enable()
 		{ }
 
+		public static ulong FindAvailableVirtualPage(ulong startPage, uint count, ulong maximumPage) => startPage;
+
 		public static void MapVirtualAddressToPhysical(Pointer virtualAddress, Pointer physicalAddress, bool present = true)
 		{ }
 

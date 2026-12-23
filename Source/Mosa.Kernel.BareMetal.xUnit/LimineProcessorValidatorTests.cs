@@ -51,4 +51,48 @@ public class LimineProcessorValidatorTests
 	{
 		Assert.False(LimineProcessorValidator.TryAdd(Processors, new bool[1], 7, 22, 0));
 	}
+
+	[Fact]
+	public void AssignsBspFirstAndSparseApicIdsDistinctSlots()
+	{
+		uint[] ids = [7, 254, 0, 3];
+		Assert.True(LimineProcessorValidator.TryBuildSlotMap(ids, 0, out var slots));
+		Assert.Equal(0, LimineProcessorValidator.GetSlot(slots, 0));
+		Assert.Equal(1, LimineProcessorValidator.GetSlot(slots, 7));
+		Assert.Equal(2, LimineProcessorValidator.GetSlot(slots, 254));
+		Assert.Equal(3, LimineProcessorValidator.GetSlot(slots, 3));
+		Assert.Equal(-1, LimineProcessorValidator.GetSlot(slots, 8));
+		Assert.Equal(-1, LimineProcessorValidator.GetSlot(slots, 255));
+		Assert.Equal(-1, LimineProcessorValidator.GetSlot(null, 0));
+		Assert.Equal(new uint[] { 7, 254, 0, 3 }, ids);
+	}
+
+	[Fact]
+	public void AcceptsMaximumSupportedInventory()
+	{
+		var ids = Enumerable.Range(0, 255).Select(id => (uint)id).ToArray();
+		Assert.True(LimineProcessorValidator.TryBuildSlotMap(ids, 254, out var slots));
+		Assert.Equal(0, LimineProcessorValidator.GetSlot(slots, 254));
+		for (var id = 0u; id < 254; id++)
+			Assert.Equal((int)id + 1, LimineProcessorValidator.GetSlot(slots, id));
+	}
+
+	[Fact]
+	public void RejectsInvalidSlotInventoriesWithoutPublishingPartialMaps()
+	{
+		Assert.False(LimineProcessorValidator.TryBuildSlotMap(null, 0, out var slots));
+		Assert.Null(slots);
+		Assert.False(LimineProcessorValidator.TryBuildSlotMap([], 0, out slots));
+		Assert.Null(slots);
+		Assert.False(LimineProcessorValidator.TryBuildSlotMap([0, 7, 7], 0, out slots));
+		Assert.Null(slots);
+		Assert.False(LimineProcessorValidator.TryBuildSlotMap([1, 2], 0, out slots));
+		Assert.Null(slots);
+		Assert.False(LimineProcessorValidator.TryBuildSlotMap([0, 255], 0, out slots));
+		Assert.Null(slots);
+		Assert.False(LimineProcessorValidator.TryBuildSlotMap([0], 255, out slots));
+		Assert.Null(slots);
+		Assert.False(LimineProcessorValidator.TryBuildSlotMap(new uint[256], 0, out slots));
+		Assert.Null(slots);
+	}
 }

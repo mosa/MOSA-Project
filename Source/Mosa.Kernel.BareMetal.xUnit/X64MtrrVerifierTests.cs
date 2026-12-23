@@ -48,4 +48,18 @@ public class X64MtrrVerifierTests
 		Assert.Equal(valid, MtrrVerifier.TryResolveTypes(matches, defaultType, out var type));
 		Assert.Equal(expected, type);
 	}
+
+	[Theory]
+	[InlineData(0, 0x0000010500070406UL, 2U, 2U, true)]
+	[InlineData(0, 0x0000010500070406UL, 2U, 0U, true)]
+	[InlineData(6, 0x0000010500070406UL, 2U, 0U, false)]
+	[InlineData(0, 0x0000010500070406UL, 0U, 0U, false)]
+	[InlineData(0, 0x0000010500070406UL, 1U, 2U, false)]
+	[InlineData(0, 0x0000010500020406UL, 2U, 2U, false)]
+	[InlineData(0, 0x8000010500070406UL, 2U, 2U, false)]
+	[InlineData(7, 0x0000010500070406UL, 2U, 2U, false)]
+	public void ProvesUncachedAliasesOnlyForConservativeValidSnapshots(byte mtrrType, ulong pat, uint aliases, uint conflicts, bool expected)
+	{
+		Assert.Equal(expected, MtrrVerifier.AreAliasesDefinitelyUncached(mtrrType, pat, aliases, conflicts));
+	}
 }

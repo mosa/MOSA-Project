@@ -2,6 +2,7 @@
 
 using System;
 using System.Runtime.InteropServices;
+using System.Threading;
 using Mosa.Runtime;
 using Mosa.Runtime.x64;
 
@@ -10,6 +11,7 @@ namespace Mosa.Kernel.BareMetal.x64;
 public static class LimineSecondaryProcessors
 {
 	private const uint PollLimit = 20000000;
+	private const int ParallelIterations = 4096;
 	private const uint HandoffSize = 64;
 	private const uint StackSize = 4 * 4096;
 	private static ulong trampolinePhysical;
@@ -23,9 +25,24 @@ public static class LimineSecondaryProcessors
 	private static ulong managedMtrrPat;
 	private static byte managedMtrrType;
 	private static ulong managedContainmentIdtr;
+	private static bool managedParallelProbe;
+	private static bool parallelInjectFailure;
+	private static int[] processorSlots;
+	private static int[] parallelSlotClaims;
+	private static int[] parallelReady;
+	private static int[] parallelCompleted;
+	private static ulong[] parallelContainmentIdtrs;
+	private static int parallelGate;
+	private static int parallelEntered;
+	private static int parallelParticipants;
+	private static int parallelCounter;
+	private static int parallelFailure;
 
-	[DllImport("Mosa.Compiler.x64.Intrinsic::GetLimineApTrampoline")]
-	private static extern Pointer GetLimineApTrampoline();
+	private static class NativeMethods
+	{
+		[DllImport("Mosa.Compiler.x64.Intrinsic::GetLimineApTrampoline")]
+		internal static extern Pointer GetLimineApTrampoline();
+	}
 
 	public static bool IsRequested => LimineBoot.SmpRequested;
 
@@ -36,6 +53,8 @@ public static class LimineSecondaryProcessors
 	public static int QuarantinedCount { get; private set; }
 
 	public static int ManagedProbeCount { get; private set; }
+
+	public static int ParallelProbeCount { get; private set; }
 
 	[NoSafePoint]
 	internal static bool IsQuarantineRangeProtected(ulong start, ulong size)
@@ -90,7 +109,8 @@ public static class LimineSecondaryProcessors
 
 	public static void TestProtectedMappingFailure()
 	{
-		if (!IsAvailable || !LimineBoot.TryGetSmpResponse(out var response))
+		var response = Pointer.Zero;
+		if (!IsAvailable || !LimineBoot.TryGetSmpResponse(out response))
 		{
 			Debug.WriteLine("x64.AP: protected mapping probe requires a validated Limine response");
 			Debug.Fatal();
@@ -100,7 +120,8 @@ public static class LimineSecondaryProcessors
 
 	public static void TestNonCanonicalMappingFailure()
 	{
-		if (!IsAvailable || !LimineBoot.TryGetSmpResponse(out var response))
+		var response = Pointer.Zero;
+		if (!IsAvailable || !LimineBoot.TryGetSmpResponse(out response))
 		{
 			Debug.WriteLine("x64.AP: non-canonical mapping probe requires a validated Limine response");
 			Debug.Fatal();
@@ -112,7 +133,8 @@ public static class LimineSecondaryProcessors
 
 	public static void TestProtectedFrameFailure()
 	{
-		if (!IsAvailable || !LimineBoot.TryGetSmpResponse(out var response))
+		var response = Pointer.Zero;
+		if (!IsAvailable || !LimineBoot.TryGetSmpResponse(out response))
 		{
 			Debug.WriteLine("x64.AP: protected frame probe requires a validated Limine response");
 			Debug.Fatal();
@@ -127,8 +149,13 @@ public static class LimineSecondaryProcessors
 		ParkedCount = 0;
 		QuarantinedCount = 0;
 		ManagedProbeCount = 0;
+		ParallelProbeCount = 0;
+		managedParallelProbe = false;
+		processorSlots = null;
 		var quarantineRequested = BootOptions.IsValue("x64-ap-quarantine", "1");
 		var managedRequested = BootOptions.IsValue("x64-ap-managed-test", "1");
+		var parallelRequested = BootOptions.IsValue("x64-ap-parallel-test", "1");
+		var parallelFailureRequested = BootOptions.IsValue("x64-ap-parallel-failure-test", "1");
 		var managedFailureRequested = BootOptions.IsValue("x64-ap-managed-failure-test", "1");
 		var interruptRequested = BootOptions.IsValue("x64-ap-interrupt-test", "1");
 		var mtrrRequested = BootOptions.IsValue("x64-ap-mtrr-test", "1");
@@ -136,8 +163,9 @@ public static class LimineSecondaryProcessors
 		var debugWasEnabled = Debug.IsEnabled;
 		if (quarantineRequested || managedRequested || managedFailureRequested || interruptRequested || mtrrRequested)
 			Debug.Enable();
-		if ((managedRequested && !quarantineRequested) || ((managedFailureRequested || interruptRequested || mtrrRequested) && !managedRequested) ||
-			(mtrrFailureRequested && !mtrrRequested))
+		if ((managedRequested && !quarantineRequested) || ((managedFailureRequested || interruptRequested || mtrrRequested || parallelRequested) && !managedRequested) ||
+			(mtrrFailureRequested && !mtrrRequested) || (parallelFailureRequested && !parallelRequested) ||
+			(parallelRequested && (managedFailureRequested || mtrrRequested)))
 		{
 			Debug.Enable();
 			Debug.WriteLine("x64.AP: managed probe requires quarantine and enabled managed test");
@@ -174,6 +202,7 @@ public static class LimineSecondaryProcessors
 		}
 
 		var ids = new bool[255];
+		var processorIds = new uint[(int)cpuCount];
 		var foundBsp = false;
 		for (var index = 0u; index < cpuCount; index++)
 		{
@@ -192,6 +221,7 @@ public static class LimineSecondaryProcessors
 				if (quarantineRequested) Debug.Fatal();
 				return;
 			}
+			processorIds[index] = id;
 			if (id == bspId)
 				foundBsp = true;
 		}
@@ -202,6 +232,23 @@ public static class LimineSecondaryProcessors
 			return;
 		}
 
+		if (!LimineProcessorValidator.TryBuildSlotMap(processorIds, bspId, out var slotMap))
+		{
+			Debug.WriteLine("x64.AP: invalid processor slot map");
+			if (quarantineRequested) Debug.Fatal();
+			return;
+		}
+		processorSlots = slotMap;
+		for (var index = 0; index < processorIds.Length; index++)
+		{
+			var slot = LimineProcessorValidator.GetSlot(processorSlots, processorIds[index]);
+			if (slot < 0 || slot >= processorIds.Length || (processorIds[index] == bspId) != (slot == 0))
+			{
+				Debug.WriteLine("x64.AP: processor slot map verification failed for APIC ID: ", (ulong)processorIds[index]);
+				if (quarantineRequested) Debug.Fatal();
+				return;
+			}
+		}
 		ParkedCount = (int)cpuCount - 1;
 		IsAvailable = true;
 		Debug.WriteLine("x64.AP: Limine parked secondary processors: ", (ulong)ParkedCount);
@@ -217,8 +264,9 @@ public static class LimineSecondaryProcessors
 
 	private static void Quarantine(Pointer cpus, ulong count, uint bspId)
 	{
-		var entry = GetLimineApTrampoline();
-		if (entry.IsNull || !PageTable.TryGetPhysicalAddressFromVirtual(entry, out var entryPhysical) ||
+		var entry = NativeMethods.GetLimineApTrampoline();
+		var entryPhysical = Pointer.Zero;
+		if (entry.IsNull || !PageTable.TryGetPhysicalAddressFromVirtual(entry, out entryPhysical) ||
 			!PageTable.IsExecutableAddress(entry) || !PageTable.IsExecutableAddress(entry + 159))
 		{
 			Debug.WriteLine("x64.AP: quarantine trampoline executable mapping unavailable");
@@ -258,6 +306,26 @@ public static class LimineSecondaryProcessors
 		var testTimeout = BootOptions.IsValue("x64-ap-timeout-test", "1");
 		var testException = BootOptions.IsValue("x64-ap-exception-test", "1");
 		var testManaged = BootOptions.IsValue("x64-ap-managed-test", "1");
+		managedParallelProbe = BootOptions.IsValue("x64-ap-parallel-test", "1");
+		parallelInjectFailure = BootOptions.IsValue("x64-ap-parallel-failure-test", "1");
+		if (managedParallelProbe)
+		{
+			if (count < 2)
+			{
+				Debug.WriteLine("x64.AP: parallel probe requires a secondary processor");
+				Debug.Fatal();
+			}
+			parallelSlotClaims = new int[(int)count];
+			parallelSlotClaims[0] = 1;
+			parallelReady = new int[255];
+			parallelCompleted = new int[255];
+			parallelContainmentIdtrs = new ulong[255];
+			parallelGate = 0;
+			parallelEntered = 0;
+			parallelParticipants = (int)count;
+			parallelCounter = 0;
+			parallelFailure = 0;
+		}
 		managedProbeInjectFailure = BootOptions.IsValue("x64-ap-managed-failure-test", "1");
 		managedInterruptProbe = BootOptions.IsValue("x64-ap-interrupt-test", "1");
 		managedMtrrProbe = BootOptions.IsValue("x64-ap-mtrr-test", "1");
@@ -278,7 +346,7 @@ public static class LimineSecondaryProcessors
 			Debug.WriteLine("x64.AP: incompatible quarantine probes requested");
 			Debug.Fatal();
 		}
-		var managedEntry = testManaged ? Intrinsic.GetDelegateMethodAddress(new Action(ManagedProbe)) : Pointer.Zero;
+		var managedEntry = testManaged ? Intrinsic.GetDelegateMethodAddress(managedParallelProbe ? new Action(ParallelManagedProbe) : new Action(ManagedProbe)) : Pointer.Zero;
 		if (testManaged && (managedEntry.IsNull || !PageTable.IsExecutableAddress(managedEntry)))
 		{
 			Debug.WriteLine("x64.AP: managed probe entry is not executable");
@@ -316,6 +384,8 @@ public static class LimineSecondaryProcessors
 			handoff.Store64(48, managedEntry.ToUInt64());
 			managedProbeId = 0;
 			managedContainmentIdtr = handoff.ToUInt64();
+			if (managedParallelProbe)
+				parallelContainmentIdtrs[id] = handoff.ToUInt64();
 			info.Store64(24, handoff.ToUInt64());
 			Debug.WriteLine("x64.AP: releasing APIC ID: ", (ulong)id);
 			if (!testTimeout && Native.CmpXChgLoad64((info + 16).ToInt64(), entry.ToInt64(), 0) != 0)
@@ -344,7 +414,23 @@ public static class LimineSecondaryProcessors
 				Debug.Fatal();
 			}
 			QuarantinedCount++;
-			if (testManaged)
+			if (managedParallelProbe)
+			{
+				for (var attempt = 0u; attempt < PollLimit && Interlocked.CompareExchange(ref parallelReady[id], 0, 0) == 0 &&
+					Interlocked.CompareExchange(ref parallelFailure, 0, 0) == 0; attempt++)
+					Native.Pause();
+				if (Interlocked.CompareExchange(ref parallelReady[id], 0, 0) != 1 ||
+					Interlocked.CompareExchange(ref parallelFailure, 0, 0) != 0 ||
+					Native.CmpXChgLoad32((handoff + 16).ToInt64(), 0, 0) != 1)
+				{
+					Debug.WriteLine("x64.AP: parallel managed readiness failed for APIC ID: ", (ulong)id);
+					Debug.WriteLine("x64.AP: mapped slot: ", (ulong)(uint)LimineProcessorValidator.GetSlot(processorSlots, id));
+					Debug.WriteLine("x64.AP: parallel failure: ", (ulong)(uint)Interlocked.CompareExchange(ref parallelFailure, 0, 0));
+					Debug.WriteLine("x64.AP: handoff status: ", (ulong)(uint)Native.CmpXChgLoad32((handoff + 16).ToInt64(), 0, 0));
+					Debug.Fatal();
+				}
+			}
+			else if (testManaged)
 			{
 				for (var attempt = 0u; attempt < PollLimit && status == 1; attempt++)
 				{
@@ -375,8 +461,123 @@ public static class LimineSecondaryProcessors
 				}
 			}
 		}
+		if (managedParallelProbe)
+			FinishParallelProbe(cpus, handoffs, count, bspId);
 		CheckQuarantined(cpus, handoffs, count, bspId);
 		Debug.WriteLine("x64.AP: independently acknowledged quarantined processors: ", (ulong)QuarantinedCount);
+	}
+
+	private static void FinishParallelProbe(Pointer cpus, Pointer handoffs, ulong count, uint bspId)
+	{
+		Interlocked.Exchange(ref parallelGate, 1);
+		if (!EnterParallelPhase())
+		{
+			Debug.WriteLine("x64.AP: parallel managed barrier failed");
+			Debug.Fatal();
+		}
+		for (var iteration = 0; iteration < ParallelIterations; iteration++)
+			Interlocked.Increment(ref parallelCounter);
+
+		for (var index = 0u; index < count; index++)
+		{
+			var info = new Pointer(cpus.Load64(index * 8));
+			var id = info.Load32(4);
+			if (id == bspId)
+				continue;
+			var handoff = handoffs + index * HandoffSize;
+			var status = 1;
+			for (var attempt = 0u; attempt < PollLimit && status == 1; attempt++)
+			{
+				status = Native.CmpXChgLoad32((handoff + 16).ToInt64(), 0, 0);
+				Native.Pause();
+			}
+			if (status != 2 || Interlocked.CompareExchange(ref parallelCompleted[id], 0, 0) != 1)
+			{
+				Debug.WriteLine("x64.AP: parallel managed completion failed for APIC ID: ", (ulong)id);
+				Debug.Fatal();
+			}
+			ParallelProbeCount++;
+			ManagedProbeCount++;
+		}
+		if (Interlocked.CompareExchange(ref parallelFailure, 0, 0) != 0 ||
+			Interlocked.CompareExchange(ref parallelCounter, 0, 0) != (int)count * ParallelIterations)
+		{
+			Debug.WriteLine("x64.AP: parallel managed atomic count mismatch");
+			Debug.Fatal();
+		}
+		for (var slot = 0; slot < parallelSlotClaims.Length; slot++)
+		{
+			if (Interlocked.CompareExchange(ref parallelSlotClaims[slot], 0, 0) != 1)
+			{
+				Debug.WriteLine("x64.AP: parallel processor slot was not claimed");
+				Debug.Fatal();
+			}
+		}
+	}
+
+	[NoSafePoint]
+	private static void ParallelManagedProbe()
+	{
+		var id = (uint)(Native.CpuIdRBX(1, 0) >> 24) & 0xFF;
+		if (id >= 255)
+		{
+			Interlocked.Exchange(ref parallelFailure, 1);
+			return;
+		}
+		if (parallelInjectFailure)
+		{
+			Interlocked.Exchange(ref parallelFailure, 1);
+			Interlocked.Exchange(ref parallelReady[id], 1);
+			return;
+		}
+		var slot = LimineProcessorValidator.GetSlot(processorSlots, id);
+		if (slot <= 0 || slot >= parallelParticipants || Interlocked.CompareExchange(ref parallelSlotClaims[slot], 1, 0) != 0)
+		{
+			Interlocked.Exchange(ref parallelFailure, 1);
+			return;
+		}
+		if (Interlocked.CompareExchange(ref parallelReady[id], 1, 0) != 0)
+		{
+			Interlocked.Exchange(ref parallelFailure, 1);
+			return;
+		}
+		var released = false;
+		for (var attempt = 0u; attempt < PollLimit * 20 && !released; attempt++)
+		{
+			released = Interlocked.CompareExchange(ref parallelGate, 0, 0) != 0;
+			Native.Pause();
+		}
+		if (!released)
+		{
+			Interlocked.Exchange(ref parallelFailure, 1);
+			return;
+		}
+		if (!EnterParallelPhase())
+			return;
+		if (managedInterruptProbe && !TryManagedInterruptProbe(parallelContainmentIdtrs[id]))
+		{
+			Interlocked.Exchange(ref parallelFailure, 1);
+			return;
+		}
+		for (var iteration = 0; iteration < ParallelIterations; iteration++)
+			Interlocked.Increment(ref parallelCounter);
+		Interlocked.Exchange(ref parallelCompleted[id], 1);
+	}
+
+	[NoSafePoint]
+	private static bool EnterParallelPhase()
+	{
+		Interlocked.Increment(ref parallelEntered);
+		for (var attempt = 0u; attempt < PollLimit * 20; attempt++)
+		{
+			if (Interlocked.CompareExchange(ref parallelEntered, 0, 0) == parallelParticipants)
+				return true;
+			if (Interlocked.CompareExchange(ref parallelFailure, 0, 0) != 0)
+				return false;
+			Native.Pause();
+		}
+		Interlocked.Exchange(ref parallelFailure, 1);
+		return false;
 	}
 
 	[NoSafePoint]
@@ -388,26 +589,28 @@ public static class LimineSecondaryProcessors
 			Native.CmpXChgLoad32(ref managedProbeId, -1, 0);
 			return;
 		}
-		if (managedInterruptProbe)
+		if (managedInterruptProbe && !TryManagedInterruptProbe(managedContainmentIdtr))
 		{
-			const ulong requiredFeatures = (1UL << 24) | (1UL << 25) | (1UL << 26);
-			if ((Native.CpuIdRDX(1, 0) & requiredFeatures) != requiredFeatures)
-			{
-				Native.CmpXChgLoad32(ref managedProbeId, -1, 0);
-				return;
-			}
-			SSE.Setup();
-			if (!IDT.SetupProcessor())
-			{
-				Native.CmpXChgLoad32(ref managedProbeId, -1, 0);
-				return;
-			}
-			Native.Int(255);
-			Native.Lidt(managedContainmentIdtr);
+			Native.CmpXChgLoad32(ref managedProbeId, -1, 0);
+			return;
 		}
 		if (managedProbeInjectFailure)
 			id ^= 1;
 		Native.CmpXChgLoad32(ref managedProbeId, id + 1, 0);
+	}
+
+	[NoSafePoint]
+	private static bool TryManagedInterruptProbe(ulong containmentIdtr)
+	{
+		const ulong requiredFeatures = (1UL << 24) | (1UL << 25) | (1UL << 26);
+		if ((Native.CpuIdRDX(1, 0) & requiredFeatures) != requiredFeatures || containmentIdtr == 0)
+			return false;
+		SSE.Setup();
+		if (!IDT.SetupProcessor())
+			return false;
+		Native.Int(255);
+		Native.Lidt(containmentIdtr);
+		return true;
 	}
 
 	private static void CheckQuarantined(Pointer cpus, Pointer handoffs, ulong count, uint bspId)
@@ -419,7 +622,7 @@ public static class LimineSecondaryProcessors
 			if (id == bspId)
 				continue;
 			var handoff = handoffs + index * HandoffSize;
-			var expectedStatus = handoff.Load64(48) == 0 ? 1 : 2;
+			var expectedStatus = handoff.Load64(48) == 0 || (managedParallelProbe && Interlocked.CompareExchange(ref parallelGate, 0, 0) == 0) ? 1 : 2;
 			if (Native.CmpXChgLoad32((handoff + 16).ToInt64(), 0, 0) != expectedStatus)
 			{
 				Debug.WriteLine("x64.AP: quarantined processor failed for APIC ID: ", (ulong)id);

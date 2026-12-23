@@ -52,11 +52,15 @@ public static class VirtualPageAllocator
 		var state = Lock();
 		try
 		{
-			if (NextAvailablePage > maximumPage || count > maximumPage - NextAvailablePage)
+			var availablePage = Platform.PageTable.FindAvailableVirtualPage(NextAvailablePage, count, maximumPage);
+			if (availablePage < NextAvailablePage || availablePage > maximumPage || count > maximumPage - availablePage)
+			{
+				Debug.WriteLine("VirtualPageAllocator: no suitable virtual address range");
 				Debug.Fatal();
+			}
 
-			var available = new Pointer(NextAvailablePage * Page.Size);
-			NextAvailablePage += count;
+			var available = new Pointer(availablePage * Page.Size);
+			NextAvailablePage = availablePage + count;
 			return available;
 		}
 		finally

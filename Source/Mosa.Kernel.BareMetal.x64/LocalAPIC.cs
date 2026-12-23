@@ -113,6 +113,27 @@ public static class LocalAPIC
 			PageTable.TryAuditCacheAliases(physicalAddress, pat, out aliases, out conflicts);
 	}
 
+	public static bool TryAuditEffectiveUncachedAliases(out bool allUncached)
+	{
+		allUncached = false;
+		if (!TryInspectBootstrap(out var physicalAddress, out var pat) ||
+			!TryInspectMtrr(physicalAddress, out var memoryType) ||
+			!PageTable.TryAuditCacheAliases(physicalAddress, pat, out var aliases, out var conflicts))
+			return false;
+		allUncached = MtrrVerifier.AreAliasesDefinitelyUncached(memoryType, pat, aliases, conflicts);
+		return true;
+	}
+
+	public static bool TestBootstrapRegisters()
+	{
+		if (!PageTable.TryReadBootstrapApicRegisters(out var id, out var version, out var spurious))
+			return false;
+		Debug.WriteLine("x64.LocalAPIC: BSP ID ", new Hex(id), " version ", new Hex(version));
+		Debug.WriteLine("x64.LocalAPIC: BSP spurious register ", new Hex(spurious));
+		return (id >> 24) == ((uint)(Native.CpuIdRBX(1, 0) >> 24) & 0xFF) &&
+			(version & 0xFF) != 0 && (version & 0xFF) != 0xFF;
+	}
+
 	public static bool HasUncachedDirectMapping()
 	{
 		if (!TryInspectBootstrap(out var physicalAddress, out var pat) ||

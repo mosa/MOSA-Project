@@ -18,8 +18,10 @@ On x86 BareMetal, secondary processors are enabled by default when supported. Us
 ``secondary-processors=1`` must be embedded in the image to request bootloader-started parked
 processors. The experimental ``x64-ap-quarantine=1`` additionally releases them to a native
 identity-checking trampoline that permanently halts them. With ``x64-ap-managed-test=1``, each
-AP briefly calls a nonallocating managed identity probe and returns to the trampoline. The additional
-``x64-ap-interrupt-test=1`` exercises SSE setup and a software interrupt on each AP before restoring
+AP briefly calls a nonallocating managed identity probe and returns to the trampoline. The alternative
+``x64-ap-parallel-test=1`` coordinates a bounded, nonallocating shared-counter probe across the BSP and
+APs before they return to quarantine; it requires the managed quarantine probe and does not enable
+scheduler work. The additional ``x64-ap-interrupt-test=1`` exercises SSE setup and a software interrupt on each AP before restoring
 its containment IDT. ``x64-ap-mtrr-test=1`` compares each AP's xAPIC base, PAT and APIC-page MTRR
 type with the BSP on supported Intel CPUs. These point-in-time tests do not enable general managed AP
 execution, APIC delivery or scheduling. Each AP switches to a protected private stack; quarantine still requires the SMP
@@ -27,7 +29,12 @@ request and retains bootloader memory, original stacks and GDT. Limine's IDT is 
 leaving an NMI/fault window before the trampoline installs
 its containment IDT; this experiment is not validated for physical hardware. The disable option takes
 precedence, and the x64 request is rejected for custom Limine entry points. The x64 Limine compiler rejects
-``experimental-secondary-scheduler=1`` because the feature is not implemented. See
+``experimental-secondary-scheduler=1`` because the feature is not implemented. The separate
+``x64-scheduler-test=1`` option enables an isolated single-processor TestWorld diagnostic only;
+it does not enable SMP scheduling or establish general GC safety. The separately gated
+``x64-apic-register-test=1`` runs a read-only BSP APIC register probe only when the Intel
+memory-type audit succeeds, one firmware processor is enabled, and no Limine SMP request exists.
+It does not attach or configure the APIC. See the x64 UEFI diagnostic README and
 :doc:`a-dive-into-baremetal` for prerequisites, limitations and validation.
 
 .. note:: ``{value}`` is the next argument

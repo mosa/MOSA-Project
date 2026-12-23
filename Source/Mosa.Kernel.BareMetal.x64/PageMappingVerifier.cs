@@ -18,6 +18,12 @@ internal static class PageMappingVerifier
 
 	internal static bool AllowsExecute(ulong entry) => (entry & ((1UL << 63) | 1UL)) == 1UL;
 
+	internal static ulong NextPageAfterLeaf(ulong page, int level)
+	{
+		var shift = 9 * (level - 1);
+		return ((page >> shift) + 1) << shift;
+	}
+
 	internal static ulong SplitParentEntry(ulong tablePhysical, ulong entry)
 	{
 		return tablePhysical | 3UL | (entry & 4UL);

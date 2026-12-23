@@ -5,11 +5,17 @@ param(
 	[int] $TimeoutSeconds = 60,
 	[ValidateRange(1, 16)]
 	[int] $Processors = 1,
+	[ValidateRange(256, 4096)]
+	[int] $MemoryMB = 256,
 	[switch] $IntelMtrrProbe,
+	[switch] $ApicRegisterProbe,
+	[switch] $ApicRegisterFailureProbe,
 	[switch] $SecondaryProcessors,
 	[switch] $DisableSecondaryProcessors,
 	[switch] $ApQuarantine,
 	[switch] $ApManagedProbe,
+	[switch] $ApParallelProbe,
+	[switch] $ApParallelFailureProbe,
 	[switch] $ApInterruptProbe,
 	[switch] $ApMtrrProbe,
 	[switch] $ApMtrrFailureProbe,
@@ -19,6 +25,8 @@ param(
 	[switch] $ApPrerequisiteProbe,
 	[switch] $ApExceptionProbe,
 	[switch] $PageFaultProbe,
+	[switch] $InterruptReturnProbe,
+	[switch] $SchedulerProbe,
 	[switch] $UnexpectedVectorProbe,
 	[switch] $ProtectedMappingProbe,
 	[switch] $NonCanonicalMappingProbe,
@@ -27,13 +35,18 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $smpRequested = $SecondaryProcessors -and !$DisableSecondaryProcessors
-if (@($PageFaultProbe, $UnexpectedVectorProbe, $ProtectedMappingProbe, $NonCanonicalMappingProbe, $ProtectedFrameProbe, $ApIdentityFailureProbe, $ApTimeoutProbe, $ApPrerequisiteProbe, $ApExceptionProbe, $ApManagedFailureProbe, $ApMtrrFailureProbe).Where({ $_ }).Count -gt 1) { throw 'Select only one fatal fault probe per boot.' }
+if (@($PageFaultProbe, $InterruptReturnProbe, $SchedulerProbe, $ApicRegisterFailureProbe, $UnexpectedVectorProbe, $ProtectedMappingProbe, $NonCanonicalMappingProbe, $ProtectedFrameProbe, $ApIdentityFailureProbe, $ApTimeoutProbe, $ApPrerequisiteProbe, $ApExceptionProbe, $ApManagedFailureProbe, $ApMtrrFailureProbe, $ApParallelFailureProbe).Where({ $_ }).Count -gt 1) { throw 'Select only one fatal fault probe per boot.' }
+if ($SchedulerProbe -and ($Processors -ne 1 -or $SecondaryProcessors -or $ApQuarantine -or $ApManagedProbe)) { throw 'The scheduler probe requires one processor and no SMP or AP probes.' }
 if (($ProtectedMappingProbe -or $NonCanonicalMappingProbe -or $ProtectedFrameProbe -or ($ApQuarantine -and !$ApPrerequisiteProbe)) -and !$smpRequested) { throw 'The selected probe requires an enabled SecondaryProcessors request.' }
 if (($ApIdentityFailureProbe -or $ApTimeoutProbe -or $ApExceptionProbe -or $ApManagedProbe) -and (!$ApQuarantine -or $Processors -lt 2)) { throw 'AP probes require ApQuarantine and at least two processors.' }
-if ($ApManagedProbe -and ($ApIdentityFailureProbe -or $ApTimeoutProbe -or $ApPrerequisiteProbe -or $ApExceptionProbe -or $PageFaultProbe -or $UnexpectedVectorProbe -or $ProtectedMappingProbe -or $NonCanonicalMappingProbe -or $ProtectedFrameProbe)) { throw 'Run the managed AP probe separately from other fatal probes.' }
-if (($ApManagedFailureProbe -or $ApInterruptProbe -or $ApMtrrProbe) -and !$ApManagedProbe) { throw 'Managed AP failure, interrupt and MTRR probes require ApManagedProbe.' }
+if ($ApManagedProbe -and ($ApIdentityFailureProbe -or $ApTimeoutProbe -or $ApPrerequisiteProbe -or $ApExceptionProbe -or $PageFaultProbe -or $InterruptReturnProbe -or $UnexpectedVectorProbe -or $ProtectedMappingProbe -or $NonCanonicalMappingProbe -or $ProtectedFrameProbe)) { throw 'Run the managed AP probe separately from other fatal probes.' }
+if (($ApManagedFailureProbe -or $ApInterruptProbe -or $ApMtrrProbe -or $ApParallelProbe) -and !$ApManagedProbe) { throw 'Managed AP failure, interrupt, MTRR and parallel probes require ApManagedProbe.' }
+if ($ApParallelProbe -and ($ApManagedFailureProbe -or $ApMtrrProbe)) { throw 'Run the parallel AP probe separately from managed identity-failure and MTRR probes.' }
+if ($ApParallelFailureProbe -and (!$ApParallelProbe -or $Processors -lt 3)) { throw 'The parallel AP failure probe requires ApParallelProbe and at least three processors.' }
 if ($ApMtrrProbe -and !$IntelMtrrProbe) { throw 'The AP MTRR probe requires IntelMtrrProbe.' }
 if ($ApMtrrFailureProbe -and !$ApMtrrProbe) { throw 'The AP MTRR failure probe requires ApMtrrProbe.' }
+if ($ApicRegisterProbe -and (!$IntelMtrrProbe -or $Processors -ne 1 -or $SecondaryProcessors -or $ApQuarantine -or $ApicRegisterFailureProbe)) { throw 'The APIC register probe requires IntelMtrrProbe, one processor and no SMP request.' }
+if ($ApicRegisterFailureProbe -and ($ApQuarantine -or (!$smpRequested -and ($IntelMtrrProbe -or $Processors -ne 1)) -or ($smpRequested -and $Processors -lt 2))) { throw 'The APIC register failure probe requires either one default CPU or an SMP request with at least two CPUs.' }
 if ($ApManagedFailureProbe -and ($ApInterruptProbe -or $ApMtrrProbe)) { throw 'Run managed AP failure and interrupt or MTRR probes separately.' }
 if ($ApPrerequisiteProbe -and (!$ApQuarantine -or $smpRequested)) { throw 'The prerequisite probe requires ApQuarantine without an enabled SMP request.' }
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -57,10 +70,14 @@ if ($ApQuarantine -and !(Test-Path -LiteralPath $trampolineFile)) { throw "Requi
 New-Item -ItemType Directory -Path $work | Out-Null
 try {
 	$bootOptions = 'x64-interrupt-test=1'
+	if ($ApicRegisterProbe -or $ApicRegisterFailureProbe) { $bootOptions += ',x64-apic-register-test=1' }
+	if ($ApicRegisterFailureProbe) { $bootOptions += ',x64-apic-register-failure-test=1' }
 	if ($SecondaryProcessors) { $bootOptions += ',secondary-processors=1' }
 	if ($DisableSecondaryProcessors) { $bootOptions += ',secondary-processors=0' }
 	if ($ApQuarantine) { $bootOptions += ',x64-ap-quarantine=1' }
 	if ($ApManagedProbe) { $bootOptions += ',x64-ap-managed-test=1' }
+	if ($ApParallelProbe) { $bootOptions += ',x64-ap-parallel-test=1' }
+	if ($ApParallelFailureProbe) { $bootOptions += ',x64-ap-parallel-failure-test=1' }
 	if ($ApInterruptProbe) { $bootOptions += ',x64-ap-interrupt-test=1' }
 	if ($ApMtrrProbe) { $bootOptions += ',x64-ap-mtrr-test=1' }
 	if ($ApMtrrFailureProbe) { $bootOptions += ',x64-ap-mtrr-failure-test=1' }
@@ -69,6 +86,8 @@ try {
 	if ($ApTimeoutProbe) { $bootOptions += ',x64-ap-timeout-test=1' }
 	if ($ApExceptionProbe) { $bootOptions += ',x64-ap-exception-test=1' }
 	if ($PageFaultProbe) { $bootOptions += ',x64-page-fault-test=1' }
+	if ($InterruptReturnProbe) { $bootOptions += ',x64-interrupt-return-test=1' }
+	if ($SchedulerProbe) { $bootOptions += ',x64-scheduler-test=1' }
 	if ($UnexpectedVectorProbe) { $bootOptions += ',x64-unexpected-vector-test=1' }
 	if ($ProtectedMappingProbe) { $bootOptions += ',x64-protected-mapping-test=1' }
 	if ($NonCanonicalMappingProbe) { $bootOptions += ',x64-noncanonical-mapping-test=1' }
@@ -147,7 +166,7 @@ try {
 	$port = $listener.LocalEndpoint.Port
 	$listener.Stop()
 	$cpu = if ($IntelMtrrProbe) { 'max,vendor=GenuineIntel' } else { 'max' }
-	$arguments = "-machine q35 -cpu $cpu -smp $Processors -m 256 -display none -no-reboot -monitor tcp:127.0.0.1:$port,server,nowait -serial file:serial.txt -drive if=pflash,format=raw,readonly=on,file=`"$firmware`" -drive format=raw,file=disk.img"
+	$arguments = "-machine q35 -cpu $cpu -smp $Processors -m $MemoryMB -display none -no-reboot -monitor tcp:127.0.0.1:$port,server,nowait -serial file:serial.txt -drive if=pflash,format=raw,readonly=on,file=`"$firmware`" -drive format=raw,file=disk.img"
 	$process = Start-Process -FilePath $qemu -WorkingDirectory $work -ArgumentList $arguments -PassThru -WindowStyle Hidden
 	$deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
 	$framebufferMarker = 'MOSA X64 MANAGED BOOT OK'
@@ -159,15 +178,29 @@ try {
 	$apicMappingPattern = 'MOSA X64 APIC MAPPING (CANDIDATE|UNAVAILABLE)'
 	$apicAliasPattern = '(?m)^MOSA X64 APIC ALIASES: 2 CONFLICTS: 2\r?$'
 	$mtrrPattern = if ($IntelMtrrProbe) { '(?m)^MOSA X64 APIC BSP MTRR TYPE: 0\r?$' } else { '(?m)^MOSA X64 APIC BSP MTRR (TYPE: [01456]|UNAVAILABLE)\r?$' }
+	$effectivePattern = if ($IntelMtrrProbe) { '(?m)^MOSA X64 APIC BSP EFFECTIVE UC AUDIT PROVEN\r?$' } else { '(?m)^MOSA X64 APIC BSP EFFECTIVE UC AUDIT (PROVEN|INCONCLUSIVE|UNAVAILABLE)\r?$' }
 	$cpuPattern = "(?m)^MOSA X64 ACPI ENABLED CPUS: $Processors\r?$"
 	$parkedPattern = "(?m)^MOSA X64 LIMINE PARKED CPUS: $($Processors - 1)\r?$"
 	$quarantinePattern = "(?m)^MOSA X64 QUARANTINED CPUS: $($Processors - 1)\r?$"
 	$managedPattern = "(?m)^MOSA X64 MANAGED AP PROBES: $($Processors - 1)\r?$"
+	$apParallelPattern = "(?m)^MOSA X64 PARALLEL AP PROBES: $($Processors - 1)\r?$"
 	$apInterruptPattern = "(?m)^MOSA X64 AP INTERRUPT PROBES: $($Processors - 1)\r?$"
 	$apMtrrPattern = "(?m)^MOSA X64 AP MTRR PROBES: $($Processors - 1)\r?$"
 	$frameProtectionMarker = 'MOSA X64 LIMINE FRAME PROTECTION OK'
 	$faultStart = 'MOSA X64 PAGE FAULT PROBE START'
 	$faultPattern = '(?m)^x64\.IDT: unexpected interrupt vector E error 0\r?$'
+	if ($InterruptReturnProbe) {
+		$faultStart = 'MOSA X64 INTERRUPT RETURN PROBE START'
+		$faultPattern = '(?m)^MOSA X64 INTERRUPT RETURN PROBE OK\r?$'
+	}
+	if ($SchedulerProbe) {
+		$faultStart = 'MOSA X64 SCHEDULER PROBE START'
+		$faultPattern = '(?m)^MOSA X64 SCHEDULER PROBE OK\r?$'
+	}
+	if ($ApicRegisterFailureProbe) {
+		$faultStart = if ($smpRequested) { 'x64.LocalAPIC: register probe requires one processor and no SMP request' } else { 'x64.LocalAPIC: register probe cannot prove uncached aliases' }
+		$faultPattern = '(?m)^MOSA X64 APIC REGISTER PROBE REJECTED\r?$'
+	}
 	if ($UnexpectedVectorProbe) {
 		$faultStart = 'MOSA X64 UNEXPECTED VECTOR PROBE START'
 		$faultPattern = '(?m)^x64\.IDT: unexpected interrupt vector C8 error 0\r?$'
@@ -204,11 +237,15 @@ try {
 		$faultStart = 'x64.AP: managed identity failure probe'
 		$faultPattern = '(?m)^x64\.AP: managed probe failed for APIC ID: 1\r?$'
 	}
+	if ($ApParallelFailureProbe) {
+		$faultStart = 'x64.AP: releasing APIC ID: 1'
+		$faultPattern = '(?m)^x64\.AP: parallel managed readiness failed for APIC ID: 1\r?$'
+	}
 	if ($ApMtrrFailureProbe) {
 		$faultStart = 'x64.AP: MTRR comparison failure probe'
 		$faultPattern = '(?m)^x64\.AP: managed probe failed for APIC ID: 1\r?$'
 	}
-	$expectFatal = $PageFaultProbe -or $UnexpectedVectorProbe -or $ProtectedMappingProbe -or $NonCanonicalMappingProbe -or $ProtectedFrameProbe -or $ApIdentityFailureProbe -or $ApTimeoutProbe -or $ApPrerequisiteProbe -or $ApExceptionProbe -or $ApManagedFailureProbe -or $ApMtrrFailureProbe
+	$expectFatal = $PageFaultProbe -or $InterruptReturnProbe -or $SchedulerProbe -or $ApicRegisterFailureProbe -or $UnexpectedVectorProbe -or $ProtectedMappingProbe -or $NonCanonicalMappingProbe -or $ProtectedFrameProbe -or $ApIdentityFailureProbe -or $ApTimeoutProbe -or $ApPrerequisiteProbe -or $ApExceptionProbe -or $ApManagedFailureProbe -or $ApMtrrFailureProbe -or $ApParallelFailureProbe
 	$output = ''
 	$probesComplete = $false
 	$faultComplete = $false
@@ -222,11 +259,13 @@ try {
 			} finally { $stream.Dispose() }
 			if ($output -match 'MOSA X64 ERROR:') { throw "Kernel startup failed: $output" }
 			if ($IntelMtrrProbe -and $output -match '(?m)^MOSA X64 APIC BSP MTRR (TYPE: [1456]|UNAVAILABLE)\r?$') { throw "Unexpected Intel QEMU MTRR result: $output" }
+			if ($IntelMtrrProbe -and $output -match '(?m)^MOSA X64 APIC BSP EFFECTIVE UC AUDIT (INCONCLUSIVE|UNAVAILABLE)\r?$') { throw "Unexpected Intel QEMU effective UC audit: $output" }
+			if ($ApicRegisterProbe -and $output.Contains('MOSA X64 APIC REGISTER PROBE OK') -and $output -notmatch '(?m)^x64\.LocalAPIC: BSP spurious register 10F\r?$') { throw "Unexpected QEMU firmware spurious register: $output" }
 			$faultComplete = $output.Contains($faultStart) -and ($output -match $faultPattern) -and $output.Contains('***Fatal***')
 			if ($output.Contains('***Fatal***') -and (!$expectFatal -or !$faultComplete)) { throw "Unexpected fatal error: $output" }
-			$probesComplete = $output.Contains($startupMarker) -and $output.Contains($interruptMarker) -and $output.Contains($hardwareInterruptMarker) -and $output.Contains($apicMsrMarker) -and $output.Contains($directMappingMarker) -and ($output -match $apicMappingPattern) -and ($output -match $apicAliasPattern) -and ($output -match $mtrrPattern) -and ($output -match $cpuPattern) -and (!$smpRequested -or (($output -match $parkedPattern) -and $output.Contains($frameProtectionMarker))) -and (!$ApQuarantine -or ($output -match $quarantinePattern)) -and (!$ApManagedProbe -or ($output -match $managedPattern)) -and (!$ApInterruptProbe -or ($output -match $apInterruptPattern)) -and (!$ApMtrrProbe -or ($output -match $apMtrrPattern))
-			if ($ApIdentityFailureProbe -or $ApTimeoutProbe -or $ApPrerequisiteProbe -or $ApExceptionProbe -or $ApManagedFailureProbe -or $ApMtrrFailureProbe) { $probesComplete = $output.Contains($framebufferMarker) -and $faultComplete }
-			if (($ApExceptionProbe -or $ApManagedFailureProbe -or $ApMtrrFailureProbe) -and $output.Contains('x64.AP: releasing APIC ID: 2')) { throw "A later AP was released after the failure: $output" }
+			$probesComplete = $output.Contains($startupMarker) -and $output.Contains($interruptMarker) -and $output.Contains($hardwareInterruptMarker) -and $output.Contains($apicMsrMarker) -and $output.Contains($directMappingMarker) -and ($output -match $apicMappingPattern) -and ($output -match $apicAliasPattern) -and ($output -match $mtrrPattern) -and ($output -match $effectivePattern) -and ($output -match $cpuPattern) -and (!$ApicRegisterProbe -or $output.Contains('MOSA X64 APIC REGISTER PROBE OK')) -and (!$smpRequested -or (($output -match $parkedPattern) -and $output.Contains($frameProtectionMarker))) -and (!$ApQuarantine -or ($output -match $quarantinePattern)) -and (!$ApManagedProbe -or ($output -match $managedPattern)) -and (!$ApParallelProbe -or ($output -match $apParallelPattern)) -and (!$ApInterruptProbe -or ($output -match $apInterruptPattern)) -and (!$ApMtrrProbe -or ($output -match $apMtrrPattern))
+			if ($ApIdentityFailureProbe -or $ApTimeoutProbe -or $ApPrerequisiteProbe -or $ApExceptionProbe -or $ApManagedFailureProbe -or $ApMtrrFailureProbe -or $ApParallelFailureProbe) { $probesComplete = $output.Contains($framebufferMarker) -and $faultComplete }
+			if (($ApExceptionProbe -or $ApManagedFailureProbe -or $ApMtrrFailureProbe -or $ApParallelFailureProbe) -and $output.Contains('x64.AP: releasing APIC ID: 2')) { throw "A later AP was released after the failure: $output" }
 			if (!$smpRequested -and $output.Contains('MOSA X64 LIMINE PARKED CPUS:')) { throw "Unexpected Limine SMP inventory: $output" }
 			if ($probesComplete -and (!$expectFatal -or $faultComplete)) { break }
 		}
@@ -297,12 +336,14 @@ try {
 	if ($output -match $apicMappingPattern) { Write-Host $Matches[0] }
 	if ($output -match $apicAliasPattern) { Write-Host $Matches[0] }
 	if ($output -match $mtrrPattern) { Write-Host $Matches[0] }
+	if ($output -match $effectivePattern) { Write-Host $Matches[0] }
 	if ($smpRequested -and $output -match $parkedPattern) { Write-Host $Matches[0] }
 	if ($ApQuarantine -and $output -match $quarantinePattern) { Write-Host $Matches[0] }
 	if ($ApManagedProbe -and $output -match $managedPattern) { Write-Host $Matches[0] }
+	if ($ApParallelProbe -and $output -match $apParallelPattern) { Write-Host $Matches[0] }
 	if ($ApInterruptProbe -and $output -match $apInterruptPattern) { Write-Host $Matches[0] }
 	if ($ApMtrrProbe -and $output -match $apMtrrPattern) { Write-Host $Matches[0] }
-	if ($ApIdentityFailureProbe -or $ApTimeoutProbe -or $ApPrerequisiteProbe -or $ApExceptionProbe -or $ApManagedFailureProbe -or $ApMtrrFailureProbe) {
+	if ($ApIdentityFailureProbe -or $ApTimeoutProbe -or $ApPrerequisiteProbe -or $ApExceptionProbe -or $ApManagedFailureProbe -or $ApMtrrFailureProbe -or $ApParallelFailureProbe) {
 		Write-Host "PASS: x64 AP failure probe produced the expected fatal diagnostic and framebuffer marker (-o$Optimization)."
 	} elseif ($expectFatal) {
 		Write-Host "PASS: x64 UEFI startup, IRQ probes, expected fatal diagnostic and framebuffer marker (-o$Optimization)."
