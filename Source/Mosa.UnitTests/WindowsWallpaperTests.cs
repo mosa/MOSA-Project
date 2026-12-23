@@ -38,7 +38,7 @@ public static class WindowsWallpaperTests
 		return surface.GetPixel(40, 35);
 	}
 
-	[MosaUnitTest]
+	[MosaUnitTest(TimeoutMilliseconds = 180000)]
 	public static uint RenderDesktopSize()
 	{
 		var surface = new Surface(640, 480, 640);

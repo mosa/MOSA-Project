@@ -820,7 +820,7 @@ public class UnitTestEngine : IDisposable
 			{
 				lock (Queue)
 				{
-					if (Active.Count != 0)
+					if (Active.Count != 0 && WatchDog.IsTimedOutAfter(ResolveActiveTimeout(MosaSettings.TimeOut, Active.Values)))
 					{
 						OutputStatus("ERROR: Timed out");
 						restart = true;
@@ -892,6 +892,14 @@ public class UnitTestEngine : IDisposable
 			}
 			Monitor.PulseAll(Queue);
 		}
+	}
+
+	private static int ResolveActiveTimeout(int defaultTimeout, IEnumerable<UnitTest> activeTests)
+	{
+		var timeout = defaultTimeout;
+		foreach (var test in activeTests)
+			timeout = Math.Max(timeout, test.UnitTestAttribute?.TimeoutMilliseconds ?? 0);
+		return timeout;
 	}
 
 	private void MessageCallBack(Stream source, int id, ulong data)

@@ -241,6 +241,22 @@ public class UnitTestRecoveryTests
 		Assert.Empty(messages);
 	}
 
+	[Fact]
+	public void ActiveTimeoutUsesLongestRequestedTimeoutAndReturnsToDefaultAfterCompletion()
+	{
+		var slow = Assert.Single(Discovery.DiscoverUnitTests("WindowsWallpaperTests.RenderDesktopSize"));
+		Assert.Equal(180000, slow.UnitTestAttribute.TimeoutMilliseconds);
+		var regular = Assert.Single(Discovery.DiscoverUnitTests("WindowsWallpaperTests.RenderSample"));
+		var tests = new[] { new UnitTest(regular, null), new UnitTest(slow, null) };
+		var resolve = typeof(UnitTestEngine).GetMethod("ResolveActiveTimeout", BindingFlags.Static | BindingFlags.NonPublic);
+
+		Assert.Equal(180000, resolve.Invoke(null, [15000, tests]));
+		Assert.Equal(200000, resolve.Invoke(null, [200000, tests]));
+		Assert.Equal(15000, resolve.Invoke(null, [15000, tests.Take(1)]));
+		Assert.Equal(15000, resolve.Invoke(null, [15000, Array.Empty<UnitTest>()]));
+		Assert.Throws<ArgumentOutOfRangeException>(() => slow.UnitTestAttribute.TimeoutMilliseconds = -1);
+	}
+
 	private static UnitTestEngine CreateWorker(List<string> messages)
 	{
 		var worker = (UnitTestEngine)RuntimeHelpers.GetUninitializedObject(typeof(UnitTestEngine));

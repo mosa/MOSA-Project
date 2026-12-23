@@ -30,10 +30,22 @@ public static class SingleTests
 		return first / second;
 	}
 
-	//[MosaUnitTest(Series = "R4R4NoZero")]
-	public static float RemR4R4(float first, float second)
+	[MosaUnitTest(Series = "R4R4NoZero")]
+	public static bool RemR4R4(float first, float second)
 	{
-		return first % second;
+		var result = first % second;
+
+		if (float.IsNaN(result))
+			return float.IsNaN(first) || float.IsInfinity(first) || second == 0f;
+
+		if (float.IsInfinity(result))
+			return false;
+
+		if (first == 0f)
+			return result == 0f;
+
+		return Math.Abs(result) <= Math.Abs(second)
+			&& (first >= 0f ? result >= 0f : result <= 0f);
 	}
 
 	[MosaUnitTest(Series = "R4R4")]

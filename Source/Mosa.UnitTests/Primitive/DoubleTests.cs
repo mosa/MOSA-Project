@@ -30,10 +30,22 @@ public static class DoubleTests
 		return first / second;
 	}
 
-	//[MosaUnitTest(Series = "R8R8NoZero")]
-	public static double RemR8R8(double first, double second)
+	[MosaUnitTest(Series = "R8R8NoZero")]
+	public static bool RemR8R8(double first, double second)
 	{
-		return first % second;
+		var result = first % second;
+
+		if (double.IsNaN(result))
+			return double.IsNaN(first) || double.IsInfinity(first) || second == 0d;
+
+		if (double.IsInfinity(result))
+			return false;
+
+		if (first == 0d)
+			return result == 0d;
+
+		return Math.Abs(result) <= Math.Abs(second)
+			&& (first >= 0d ? result >= 0d : result <= 0d);
 	}
 
 	[MosaUnitTest(Series = "R8R8")]

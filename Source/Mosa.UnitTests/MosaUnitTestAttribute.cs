@@ -7,7 +7,15 @@ namespace Mosa.UnitTests;
 [AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
 public class MosaUnitTestAttribute : Attribute
 {
+	private int timeoutMilliseconds;
+
 	public String Series { get; set; }
+
+	public int TimeoutMilliseconds
+	{
+		get => timeoutMilliseconds;
+		set => timeoutMilliseconds = value >= 0 ? value : throw new ArgumentOutOfRangeException(nameof(value));
+	}
 
 	public object Param1 { get; }
 

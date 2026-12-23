@@ -10,7 +10,9 @@ namespace Mosa.Compiler.Common
 
 		public long TimeOutMilliseconds = 0;
 
-		public bool IsTimedOut => watch.ElapsedMilliseconds > TimeOutMilliseconds;
+		public bool IsTimedOut => IsTimedOutAfter(TimeOutMilliseconds);
+
+		public bool IsTimedOutAfter(long milliseconds) => watch.ElapsedMilliseconds > milliseconds;
 
 		public WatchDog(long timeOutMilliseconds)
 		{
