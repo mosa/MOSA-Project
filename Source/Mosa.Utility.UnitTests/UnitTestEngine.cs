@@ -823,9 +823,13 @@ public class UnitTestEngine : IDisposable
 					if (Active.Count != 0 && WatchDog.IsTimedOutAfter(ResolveActiveTimeout(MosaSettings.TimeOut, Active.Values)))
 					{
 						OutputStatus("ERROR: Timed out");
+						if (MosaSettings.Diagnostic)
+							OutputStatus($"Diagnostic: {Active.Count} outstanding tests; first: {UnitTestSerializer.FormatUnitTestResult(Active.Values.First())}. {DebugServerEngine.ReceiveDiagnostics}");
 						restart = true;
 					}
 				}
+				if (restart && MosaSettings.Diagnostic)
+					BootMonitor?.Report(OutputStatus);
 			}
 
 			if (!restart)

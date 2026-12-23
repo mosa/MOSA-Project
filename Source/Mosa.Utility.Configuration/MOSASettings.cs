@@ -121,6 +121,18 @@ public partial class MosaSettings
 		set => Settings.SetValue(Name.Emulator_Display, value);
 	}
 
+	public bool EmulatorHostScreen
+	{
+		get => Settings.GetValue(Name.Emulator_HostScreen, false);
+		set => Settings.SetValue(Name.Emulator_HostScreen, value);
+	}
+
+	public bool EmulatorFullScreen
+	{
+		get => Settings.GetValue(Name.Emulator_FullScreen, false);
+		set => Settings.SetValue(Name.Emulator_FullScreen, value);
+	}
+
 	public bool EmulatorGDB
 	{
 		get => Settings.GetValue(Name.Emulator_GDB, false);
@@ -828,8 +840,22 @@ public partial class MosaSettings
 
 	public string OSBootOptions
 	{
-		get => Settings.GetValue(Name.OS_BootOptions, null);
+		get
+		{
+			var options = Settings.GetValue(Name.OS_BootOptions, null);
+			var mode = OSUserInterface;
+			if (string.IsNullOrEmpty(mode) || (options ?? string.Empty).Split(',').Any(option => option.StartsWith("ui=", StringComparison.Ordinal)))
+				return options;
+
+			return string.IsNullOrEmpty(options) ? "ui=" + mode : options.TrimEnd(',') + ",ui=" + mode;
+		}
 		set => Settings.SetValue(Name.OS_BootOptions, value);
+	}
+
+	public string OSUserInterface
+	{
+		get => Settings.GetValue(Name.OS_UserInterface, null);
+		set => Settings.SetValue(Name.OS_UserInterface, value);
 	}
 
 	public int BootLoaderTimeout
@@ -1021,6 +1047,9 @@ public partial class MosaSettings
 
 	public void ResolveDefaults()
 	{
+		if (!string.IsNullOrEmpty(OSUserInterface) && OSUserInterface != "gui" && OSUserInterface != "console")
+			throw new InvalidOperationException("OS.UserInterface must be gui or console.");
+
 		if (EmulatorSerialPort == 0)
 			EmulatorSerialPort = (ushort)Random.Shared.Next(Constant.SerialPortMinimum, Constant.SerialPortMaximumExclusive);
 

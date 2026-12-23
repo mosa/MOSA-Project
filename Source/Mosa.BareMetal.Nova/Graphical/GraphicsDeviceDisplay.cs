@@ -34,6 +34,8 @@ internal sealed class GraphicsDeviceDisplay : IDisplay
 			throw new InvalidOperationException("The graphics device did not provide the requested framebuffer.");
 		Width = width;
 		Height = height;
+		// Resolve the host size before desktop surfaces or wallpaper requests are created.
+		TryResize();
 	}
 
 	/// <summary>Apply a pending host mode change. The caller must rebuild and repaint the desktop on success.</summary>

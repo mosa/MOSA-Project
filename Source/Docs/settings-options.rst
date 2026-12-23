@@ -102,12 +102,15 @@ Emulator Settings
 	Emulator,"Type of emulator: qemu, vmware, bochs"
 	Emulator.Cores,"Number of cores presented to the virtual machine (default: 2; use -cores 1 for a single-core run)"
 	Emulator.Display,"If true, shows the video display"
+	Emulator.FullScreen,"If true, open QEMU full-screen when gui mode is selected (default: false; use -fullscreen)"
+	Emulator.HostScreen,"If true, set QEMU VirtIO's initial size to the Windows primary display size (default: false; use -host-screen)"
 	Emulator.GDB,"If true, enables GDB integration within the emulator"
 	Emulator.MaxRuntime,Maximum run time of the virtual machine in seconds
 	Emulator.Memory,Amount of memory to allocate for the virtual machine in MB
+	Emulator.Network,"Virtual network adapter: none, e1000, e1000-82545em, e1000e, virtio-net, or vmxnet3; availability depends on the emulator (default: none)"
 	Emulator.Serial,"Serial emulation type: none, pipe, tcpserver, tcpclient"
 	Emulator.Serial.Host,Serial host name or IP address
-	Emulator.Serial.Port,"Serial port; 0 (the default) selects a random port from 49152 to 64999 when settings are resolved.
+	Emulator.Serial.Port,"Serial port; 0 (the default) selects a random port from 49152 to 64999 when settings are resolved."
 	Emulator.Serial.Pipe,Serial pipe name
 	Emulator.Graphics,"Graphics device: std, cirrus, vbe, virtio, vmware"
 	Emulator.Acceleration,"Enables CPU hardware acceleration on the emulator, if available"
@@ -140,14 +143,15 @@ Image Settings
    :header: "Settings", "Description"
    :widths: 50, 200
 
+    Image.Destination,Reserved setting; not currently used
     Image.FileSystem,"File system of the primary partition in the image file: fat12, fat16, fat32"
     Image.FileSystem.RootInclude,Include files from the specified directory into the final image
     Image.Folder,Destination directory of the image file
     Image.Format,"Format of the virtual image file: bin, img, vhd, vdi, vmdk"
     Image.ImageFile,File name of the image file
     Image.Firmware,"Firmware to build the target image for: bios, uefi"
-    Image.DiskBlocks,Number of blocks in the image, or 0 for automatically determining it (not implemented)
-    Image.VolumeLabel,Volume label of the whole image (not implemented)
+    Image.DiskBlocks,"Number of blocks in the image, or 0 for the default size"
+    Image.VolumeLabel,Volume label of the image
 
 Import Settings
 ---------------
@@ -238,8 +242,9 @@ OS Settings
    :header: "Settings", "Description"
    :widths: 50, 200
 
-    OS.Name,Name of the operating system
+	OS.Name,Name of the operating system
 	OS.BootOptions,Specifies a boot string to pass to the operating system
+	OS.UserInterface,"Optional gui or console selection; adds ui=gui or ui=console to boot options unless an explicit ui option is present"
 
 Bootloader Settings
 -----------------------------
@@ -272,6 +277,7 @@ Unit Test Settings
 	UnitTest.Connection.MaxAttempts,Maximum number of restart attempts before aborting the unit tests
 	UnitTest.Connection.TimeOut,Maximum connection timeout in milliseconds before retrying
 	UnitTest.Filter,Specifies the default unit test filter name when the unit tests are launched
+	UnitTest.Fuzzy,"If true, includes the separate fuzzy test assembly (default: false; use -fuzzy)"
 	UnitTest.MaxErrors,Maximum number of errors before aborting the unit testing
 	UnitTest.FailFast,"If true, aborts unit test execution after the first failed unit test"
 	UnitTest.Workers,"Number of x86 QEMU workers, 0, or auto (default: 0; 0 and auto use available processors up to eight; at most one worker per 1,000 queued tests is used)"
@@ -286,6 +292,8 @@ Unit Test Settings
 	UnitTest.Bisector.RandomSeed,Optional random seed for deterministic random ordering/combinations (0 = auto)
 	UnitTest.Bisector.ResetState,"If true, deletes existing state before starting"
 	UnitTest.Bisector.WorkerIteration,"If true, executes only one bisector iteration per process run"
+	UnitTest.Bisector.Supervisor.MaxRestarts,"Maximum retries after abnormal worker exits; 0 allows unlimited retries (default: 5)"
+	UnitTest.Bisector.Supervisor.WorkingDirectory,Accepted by -bisect-working-dir but not currently used
 
 Compiler X86 Settings
 ---------------------
@@ -294,4 +302,5 @@ Compiler X86 Settings
    :header: "Settings", "Description"
    :widths: 50, 200
 
-    X86.InterruptMethodName,Name of the method that handles interrupts
+    X86.InterruptMethodName,Name of the method that handles x86 interrupts
+    X64.InterruptMethodName,Name of the method that handles x64 interrupts

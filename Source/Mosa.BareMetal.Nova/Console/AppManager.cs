@@ -20,12 +20,13 @@ public static class AppManager
 		new ShowFS(),
 		new ShowISA(),
 		new ShowPCI(),
+		new ShowService(),
 		new ShowThreads(),
 		new Shutdown(),
 		new Time()
 	};
 
-	public const string ReportCommands = "ShowCPU, ShowISA, ShowPCI, ShowDisks, ShowFS, ShowThreads";
+	public const string ReportCommands = "ShowCPU, ShowISA, ShowPCI, ShowDisks, ShowFS, ShowService, ShowThreads";
 
 	public static bool ExecuteReport(string name, System.Action<string> write)
 	{
@@ -39,6 +40,7 @@ public static class AppManager
 			case "showpci": new ShowPCI().Execute(output); break;
 			case "showdisks": new ShowDisks().Execute(output); break;
 			case "showfs": new ShowFS().Execute(output); break;
+			case "showservice": new ShowService().Execute(output); break;
 			case "showthreads": new ShowThreads().Execute(output); break;
 			default: return false;
 		}

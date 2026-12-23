@@ -29,7 +29,7 @@ def main():
         image, binary, serial, screen = (work / name for name in ("disk.img", "kernel.bin", "serial.log", "screen.ppm"))
         command = ["dotnet", str(bin_dir / "Mosa.Tool.Launcher.Console.dll"), str(bin_dir / "Mosa.BareMetal.Nova.x64.dll"),
                    "-x64", "-uefi", f"-o{args.optimization}", "-check", "-autolaunch-off",
-                   "-bootoptions", "serialdebug,novaui=windows,experimental-x64-nova=1", "-o", str(binary), "-image", str(image),
+                   "-bootoptions", "serialdebug,ui=gui,experimental-x64-nova=1", "-o", str(binary), "-image", str(image),
                    "-s", f"DefaultFolder={work}", "-s", f"TemporaryFolder={work}", "-s", f"Image.Folder={work}"]
         subprocess.run(command, cwd=ROOT, check=True, timeout=300)
         with socket.socket() as listener:
