@@ -179,7 +179,12 @@ allocated before scheduling begins; non-x86 platforms default to a single slot. 
 slot zero and assign compact slots to acknowledged parked xAPIC processors. Only slot zero is exposed to the scheduler
 unless both AP startup and experimental AP scheduling are enabled. Unassigned processors do not receive a managed-entry
 address. The platform online processor count includes parked APs; ``Environment.ProcessorCount`` instead reports scheduler
-slots that have started (zero before scheduler startup).
+slots that have started (zero before scheduler startup). On x64, ``Platform.GetProcessorCount`` reports configured
+scheduler slots before startup, including the BSP and acknowledged parked APs; ``ProcessorInformation.TopologySlotCount``
+exposes the initialized slot inventory. The x64 topology decoder prefers CPUID leaves ``0x1F`` and ``0x0B`` and retains
+per-slot APIC ID, package/core/sibling identifiers, placement rank, core type, and private L1/L2 sizes when reported.
+Unknown topology is represented as one distinct core per slot rather than guessed from APIC IDs. Core type and placement
+rank are diagnostic only; scheduling remains pinned and does not yet use topology for placement.
 
 Dispatch scans user slots in bounded round-robin order, falling back to the calling processor's idle thread.
 A thread is pinned to one processor for its lifetime. This deliberately avoids migration: another processor cannot
@@ -380,10 +385,9 @@ normalize hardware error-code frames, preserve general-purpose and FXSAVE-manage
 Exceptions are fatal; PIC interrupts (vectors 32-47) are dispatched through the registered handler and acknowledged,
 and vectors 33-47 are also queued. Vector 250 reaches the registered unit-test handler and interrupt queue without a PIC
 acknowledgment. Vector 255 is reserved for local-APIC spurious interrupts and returns without an acknowledgment. The
-experimental x64 Nova SMP path uses vector 247 for secondary local-APIC scheduler timers and vector 248 for acknowledged
+supported x64 Nova SMP path uses vector 247 for secondary local-APIC scheduler timers and vector 248 for acknowledged
 TLB shootdowns, matching x86. Scheduler vectors 251-254 dispatch thread operations; the BSP dispatches the existing IRQ0
-clock after its PIC EOI. AP timer calibration uses the ACPI I/O PM timer. The x64 SMP path remains opt-in and does not
-establish multicore GC safety.
+clock after its PIC EOI. AP timer calibration uses the ACPI I/O PM timer. Multicore GC safety is not supported.
 TestWorld's opt-in UEFI probe checks software vectors 32, 47, 250 and 255, interrupt-state restoration, and two QEMU PIT IRQ0 deliveries including acknowledgment.
 It also checks the APIC base MSR and full-width PAT MSR against the bundled QEMU/EDK2 configuration, without configuring APIC.
 The Limine RSDP response is used to validate and inventory firmware MADT processor entries; the enabled count is exposed separately
@@ -478,8 +482,8 @@ with secondary slots preferred over the BSP on ties; neither form supports migra
 ``Scheduler.ParallelFor`` lazily creates a pinned worker per slot, including the BSP so a secondary caller can use it.
 Workers sleep via scheduler requests when idle and are reused. The caller participates; nested or concurrent calls run
 serially. An action failure stops further work assignment, waits for workers, and is rethrown on the caller. Wakeup IPIs,
-thread migration, core parking, and populated SMT or core-efficiency topology are not implemented. x86 processor entries
-reserve package, core, sibling and core-type fields as unknown; unknown topology must not imply shared physical cores.
+thread migration, and core parking are not implemented. x86 processor entries reserve package, core, sibling and core-type
+fields as unknown; unknown topology must not imply shared physical cores.
 
 Clock interrupts save the current stack state and select the next thread. Yield and system-call entry do the same for their
 own platform interrupt. Synchronous IPC publishes a request token before enqueueing; a service must complete that token with

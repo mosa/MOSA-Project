@@ -27,4 +27,9 @@ public enum LinkType
 	/// An ARM32 PC-relative branch displacement, in bytes.
 	/// </summary>
 	RelativeOffset24x4,
+
+	/// <summary>
+	/// An AArch64 PC-relative branch displacement, in bytes.
+	/// </summary>
+	RelativeOffset26x4,
 }

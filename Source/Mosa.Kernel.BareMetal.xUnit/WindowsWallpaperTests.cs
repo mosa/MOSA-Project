@@ -279,16 +279,14 @@ public class WindowsWallpaperTests
 		Assert.Equal(((int)(height * 0.187f + 0.5f) - 1 + 1) / 2, titleY);
 		var subtitleY = lineY - 1;
 		var titleRight = (int)(left + logoSize + gap) + title.Measure("MOSA") + title.Measure(" Project");
-		var subtitleLeft = visibleLeft + (titleRight - visibleLeft - subtitle.Measure("OPERATING SYSTEM", 1)) / 2;
+		var subtitleLeft = (int)left + (titleRight - (int)left - MosaWallpaperRenderer.MeasureSubtitle(subtitle, subtitle, 1)) / 2;
+		var novaLeft = subtitleLeft + subtitle.Measure("WELCOME TO ", 1) + 1;
+		var afterLeft = novaLeft + subtitle.Measure("NOVA", 1) + 1;
 		Assert.Equal(0xFFFFFFFFu, surface.GetPixel(visibleLeft, titleY));
 		Assert.Equal(0xFFDCEAFFu, surface.GetPixel(subtitleLeft + 4, subtitleY));
-		Assert.NotEqual(surface.GetPixel(visibleLeft - 1, lineY), surface.GetPixel(visibleLeft, lineY));
-		for (var x = (int)(left + logoSize + gap / 2f); x < visibleLeft; x++)
-		{
-			var green = (int)((surface.GetPixel(x, lineY) >> 8) & 255);
-			var adjacentGreen = (int)((surface.GetPixel(x, lineY + 2) >> 8) & 255);
-			Assert.InRange(System.Math.Abs(green - adjacentGreen), 0, 2);
-		}
+		Assert.Equal(0xFFFFFFFFu, surface.GetPixel(novaLeft + 4, subtitleY));
+		Assert.Equal(0xFFDCEAFFu, surface.GetPixel(afterLeft + 4, subtitleY));
+		Assert.NotEqual(surface.GetPixel((int)left - 1, lineY), surface.GetPixel((int)left, lineY));
 		var lineGreen = (surface.GetPixel(titleRight - 1, lineY) >> 8) & 255;
 		var backgroundGreen = (surface.GetPixel(titleRight - 1, lineY + 2) >> 8) & 255;
 		Assert.True(lineGreen > backgroundGreen + 20);
@@ -330,6 +328,20 @@ public class WindowsWallpaperTests
 				foreach (var character in "MOSA ProjectOPERATING SYSTEM")
 					Assert.Equal((int)character, font.GetGlyph(character).CodePoint);
 				Assert.True(font.Measure("MOSA Project") > 0);
+			}
+	}
+
+	[Fact]
+	public void BundledSubtitleFontsContainEveryWelcomeCharacter()
+	{
+		foreach (var size in new[] { 6, 8, 12, 18, 32, 56, 96 })
+			foreach (var weight in new[] { 400, 700 })
+			{
+				var font = InterSubtitleFont.Create(size, weight);
+				Assert.Equal(size, font.PixelSize);
+				Assert.Equal(weight, font.Weight);
+				foreach (var character in "WELCOME TO NOVA OPERATING SYSTEM")
+					Assert.Equal((int)character, font.GetGlyph(character).CodePoint);
 			}
 	}
 
