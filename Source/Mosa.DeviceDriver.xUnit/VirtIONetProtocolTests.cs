@@ -30,6 +30,19 @@ public sealed class VirtIONetProtocolTests
 	}
 
 	[Fact]
+	public void InitializeDoesNotNegotiateOfferedMergeableReceiveBuffers()
+	{
+		var fixture = new Fixture();
+		fixture.Transport.OfferedFeatures[0] |= 1u << 15;
+
+		fixture.Protocol.Initialize();
+
+		Assert.Equal(1u << (int)VirtIONetProtocol.MacFeature, fixture.Transport.DriverFeatures[0]);
+		Assert.Equal(1u, fixture.Transport.DriverFeatures[1]);
+		fixture.Dispose();
+	}
+
+	[Fact]
 	public void InitializeRejectsMissingMacBeforeCreatingQueues()
 	{
 		var fixture = new Fixture();
@@ -104,6 +117,24 @@ public sealed class VirtIONetProtocolTests
 	}
 
 	[Fact]
+	public void ReceivePacketAcceptsLegacyQemuZeroBufferCount()
+	{
+		var fixture = new Fixture();
+		fixture.Initialize();
+		var output = new byte[2];
+		fixture.ReceiveMemory.Write16(10, 0);
+		fixture.ReceiveMemory.Write8(VirtIONetProtocol.HeaderSize, 0xA1);
+		fixture.ReceiveMemory.Write8(VirtIONetProtocol.HeaderSize + 1, 0xB2);
+		fixture.CompleteReceive(VirtIONetProtocol.HeaderSize + 2);
+
+		Assert.Equal(2, fixture.Protocol.ReceivePacket(output));
+		Assert.Equal(0xA1, output[0]);
+		Assert.Equal(0xB2, output[1]);
+		Assert.True(fixture.Device.IsActive);
+		fixture.Dispose();
+	}
+
+	[Fact]
 	public void ReceiveRejectsInvalidUsedLengthBeforeDestinationValidation()
 	{
 		var fixture = new Fixture();
@@ -125,9 +156,12 @@ public sealed class VirtIONetProtocolTests
 		Assert.Equal(0, fixture.Protocol.ReceivePacket(new byte[8]));
 		fixture.ReceiveMemory.Write16(10, 2);
 		fixture.CompleteReceive(VirtIONetProtocol.HeaderSize);
+		var availableIndex = fixture.Device.Queues[0].Queue.AvailableIndex;
 
 		Assert.Throws<InvalidOperationException>(() => fixture.Protocol.ReceivePacket(new byte[8]));
 		Assert.False(fixture.Device.IsActive);
+		Assert.Equal(availableIndex, fixture.Device.Queues[0].Queue.AvailableIndex);
+		Assert.All(fixture.Allocations, allocation => Assert.False(allocation.Disposed));
 		fixture.Dispose();
 	}
 

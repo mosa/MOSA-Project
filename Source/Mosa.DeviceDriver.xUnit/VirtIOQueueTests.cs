@@ -268,6 +268,25 @@ public sealed class VirtIOQueueTests
 	}
 
 	[Fact]
+	public void MultipleCompletionAdvanceIsRejectedWithoutReleasingDescriptors()
+	{
+		var allocator = new FakeVirtIOMemoryAllocator();
+		var queue = CreateDisposableQueue(8, allocator, new FakeVirtIOMemoryOrdering());
+		var buffer = new FakeVirtIOMemory(16, 0x1000);
+		Assert.True(queue.TrySubmit(new[] { new VirtIOQueueBuffer(buffer, 0, 16, true) }, out _));
+		var used = allocator.Allocations[2];
+		used.Write16(2, 2);
+
+		Assert.Throws<InvalidOperationException>(() => queue.TryComplete(out _));
+		Assert.Equal(7, queue.FreeDescriptorCount);
+		Assert.Equal(0, queue.LastUsedIndex);
+		Assert.True(queue.IsFailed);
+		queue.MarkQuiesced();
+		queue.Reset();
+		queue.Dispose();
+	}
+
+	[Fact]
 	public void ExcessiveUsedLengthIsRejected()
 	{
 		var allocator = new FakeVirtIOMemoryAllocator();

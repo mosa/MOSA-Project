@@ -151,7 +151,11 @@ public sealed class VirtIONetProtocol : IVirtIONetDeviceProtocol
 					return 0;
 				receivePending = false;
 				var numBuffers = receiveMemory.Read16(10);
-				if (numBuffers != 1)
+				// Older QEMU versions leave num_buffers zero when mergeable RX is
+				// not negotiated. This driver posts one descriptor for the complete
+				// packet, so zero is equivalent to one only in this non-mergeable mode.
+				// Explicit multi-buffer counts remain invalid and quarantine the device.
+				if (numBuffers > 1)
 					throw new InvalidOperationException("VirtIO network packet used an unsupported number of receive buffers");
 				if (completion.Length < HeaderSize || completion.Length > ReceiveBufferSize)
 					throw new InvalidOperationException("VirtIO network completion has an invalid used length");
