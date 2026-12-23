@@ -76,6 +76,10 @@
 		<Compile Include="..\Mosa.Kernel.BareMetal\VirtualMemory\MemoryHeapList.cs" Link="VirtualMemory\MemoryHeapList.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\GC\GCSafePoint.cs" Link="GC\GCSafePoint.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\GC\GCPollPage.cs" Link="GC\GCPollPage.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.x64\PageMappingVerifier.cs" Link="x64\PageMappingVerifier.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.x64\MtrrVerifier.cs" Link="x64\MtrrVerifier.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.x64\LimineProcessorValidator.cs" Link="x64\LimineProcessorValidator.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.x64\BootloaderMemoryRange.cs" Link="x64\BootloaderMemoryRange.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x86\TrampolinePageSelector.cs" Link="TrampolinePageSelector.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x86\StartupMappingVerifier.cs" Link="StartupMappingVerifier.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x86\InterruptVector.cs" Link="InterruptVector.cs" />
@@ -87,6 +91,7 @@
 		<Compile Include="..\Mosa.Kernel.BareMetal.Benchmark\BenchmarkRunner.cs" Link="Benchmarks\BenchmarkRunner.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.Benchmark\BenchmarkBoot.cs" Link="Benchmarks\BenchmarkBoot.cs" />
 		<Compile Include="..\Mosa.DeviceDriver\ACPI\ACPISDTHeader.cs" Link="Benchmarks\ACPISDTHeader.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\ACPI\MADTProcessorInventory.cs" Link="ACPI\MADTProcessorInventory.cs" />
 		<Compile Include="..\Mosa.DeviceDriver\ISA\KeyboardScanCodeQueue.cs" Link="KeyboardScanCodeQueue.cs" />
 		<Compile Include="..\Mosa.DeviceDriver\ISA\StandardKeyboard.cs" Link="StandardKeyboard.cs" />
 		<Compile Include="..\Mosa.DeviceDriver\ISA\StandardMouse.cs" Link="StandardMouse.cs" />

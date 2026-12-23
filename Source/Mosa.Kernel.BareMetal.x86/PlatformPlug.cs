@@ -77,6 +77,9 @@ public static class PlatformPlug
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetBootReservedRegion")]
 	public static AddressRange GetBootReservedRegion() => new AddressRange(BootReservedAddress, BootReservedSize);
 
+	[Plug("Mosa.Kernel.BareMetal.Platform::IsBootMemoryRangeAvailable")]
+	public static bool IsBootMemoryRangeAvailable(Pointer address, ulong size) => Multiboot.V2.IsAvailable && Multiboot.V2.IsRangeAvailableToKernel(address, size);
+
 	[Plug("Mosa.Kernel.BareMetal.Platform::StartSecondaryProcessors")]
 	public static void StartSecondaryProcessors() => ApStartup.Start();
 

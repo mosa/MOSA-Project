@@ -94,6 +94,60 @@ public class X64Store64EncodingTests
 		}
 	}
 
+	[Theory]
+	[MemberData(nameof(IndexedCases))]
+	public void ImmediateStoresEncodeEveryBaseAndIndex(int addressCode, int indexCode)
+	{
+		var registers = new PhysicalRegisters(false);
+		var node = new BasicBlocks().CreateBlock().AfterFirst;
+		node.SetInstruction(X64.MovStore64, null, registers.Allocate64(Registers[addressCode]),
+			registers.Allocate64(Registers[indexCode]), Operand.CreateConstant64(-123));
+		if (addressCode == 4 && indexCode == 4)
+		{
+			Assert.Throws<CompilerException>(() => Encode(node));
+			return;
+		}
+
+		var baseCode = indexCode == 4 ? indexCode : addressCode;
+		var actualIndexCode = indexCode == 4 ? addressCode : indexCode;
+		var needsDisplacement = (baseCode & 7) == 5;
+		var expected = new List<byte>
+		{
+			(byte)(0x48 | ((actualIndexCode >> 3) << 1) | (baseCode >> 3)),
+			0xC7, (byte)(needsDisplacement ? 0x44 : 0x04),
+			(byte)(((actualIndexCode & 7) << 3) | (baseCode & 7))
+		};
+		if (needsDisplacement)
+			expected.Add(0);
+		expected.AddRange(BitConverter.GetBytes(-123));
+		Assert.Equal(expected.ToArray(), Encode(node));
+	}
+
+	[Theory]
+	[MemberData(nameof(DisplacementCases))]
+	public void ImmediateStoresEncodeEveryBaseAndDisplacement(int addressCode, int displacement)
+	{
+		var registers = new PhysicalRegisters(false);
+		var node = new BasicBlocks().CreateBlock().AfterFirst;
+		node.SetInstruction(X64.MovStore64, null, registers.Allocate64(Registers[addressCode]),
+			Operand.CreateConstant32(displacement), Operand.CreateConstant64(-123));
+		var size = displacement == 0 && (addressCode & 7) != 5 ? 0 : displacement is >= -128 and <= 127 ? 1 : 4;
+		var sib = (addressCode & 7) == 4;
+		var expected = new List<byte>
+		{
+			(byte)(0x48 | (addressCode >> 3)), 0xC7,
+			(byte)((size == 0 ? 0 : size == 1 ? 0x40 : 0x80) | (sib ? 4 : addressCode & 7))
+		};
+		if (sib)
+			expected.Add((byte)(0x20 | (addressCode & 7)));
+		if (size == 1)
+			expected.Add(unchecked((byte)displacement));
+		else if (size == 4)
+			expected.AddRange(BitConverter.GetBytes(displacement));
+		expected.AddRange(BitConverter.GetBytes(-123));
+		Assert.Equal(expected.ToArray(), Encode(node));
+	}
+
 	private static byte[] Encode(Node node)
 	{
 		using var stream = new MemoryStream();

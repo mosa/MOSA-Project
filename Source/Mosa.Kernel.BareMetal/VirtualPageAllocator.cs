@@ -52,11 +52,15 @@ public static class VirtualPageAllocator
 		var state = Lock();
 		try
 		{
-			if (NextAvailablePage > maximumPage || count > maximumPage - NextAvailablePage)
+			var availablePage = Platform.PageTable.FindAvailableVirtualPage(NextAvailablePage, count, maximumPage);
+			if (availablePage < NextAvailablePage || availablePage > maximumPage || count > maximumPage - availablePage)
+			{
+				Debug.WriteLine("VirtualPageAllocator: no suitable virtual address range");
 				Debug.Fatal();
+			}
 
-			var available = new Pointer(NextAvailablePage * Page.Size);
-			NextAvailablePage += count;
+			var available = new Pointer(availablePage * Page.Size);
+			NextAvailablePage = availablePage + count;
 			return available;
 		}
 		finally
@@ -90,12 +94,27 @@ public static class VirtualPageAllocator
 	public static Pointer Allocate(Pointer virtualPage)
 	{
 		var physicalPage = PageFrameAllocator.Allocate();
+		if (physicalPage.IsNull)
+		{
+			Debug.WriteLine("VirtualPageAllocator: unable to allocate a physical page");
+			Debug.Fatal();
+		}
 
 		Map(virtualPage, physicalPage);
 
 		Page.ClearPage(virtualPage);
 
 		return physicalPage;
+	}
+
+	public static void AllocatePages(Pointer virtualStart, uint count)
+	{
+		var virtualPage = virtualStart;
+		for (var page = 0u; page < count; page++)
+		{
+			Allocate(virtualPage);
+			virtualPage += Page.Size;
+		}
 	}
 
 	public static void Map(Pointer virtualPage, Pointer physicalPage)

@@ -6,7 +6,7 @@ using KernelThread = Mosa.Kernel.BareMetal.Thread;
 
 namespace Mosa.Runtime
 {
-	[AttributeUsage(AttributeTargets.Class)]
+	[AttributeUsage(AttributeTargets.Method | AttributeTargets.Constructor | AttributeTargets.Class | AttributeTargets.Struct)]
 	internal sealed class NoSafePointAttribute : Attribute;
 }
 

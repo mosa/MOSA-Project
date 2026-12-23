@@ -8,9 +8,9 @@ namespace Mosa.BareMetal.Nova.x64;
 
 public static class Boot
 {
-	public static void Main() => Initialize(0);
+	public static void Main() => Program.EntryPoint();
 
-	public static void LimineInitialize(ulong request) => Initialize(request);
+	public static void LimineInitialize(ulong request) => Mosa.Runtime.StartUp.Initialize(new Mosa.Runtime.Pointer(request));
 
 	public static void Initialize(ulong request)
 	{

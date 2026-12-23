@@ -718,6 +718,9 @@ public static class Scheduler
 		{
 			stack = VirtualPageAllocator.ReservePages(pages);
 			stackTop = stack + (pages * Page.Size);
+			if (Platform.GetPlatformArchitecture() == Mosa.DeviceSystem.Misc.PlatformArchitecture.X64 &&
+				BootOptions.IsValue("x64-scheduler-test", "1"))
+				VirtualPageAllocator.AllocatePages(stack, pages);
 		}
 		else
 		{

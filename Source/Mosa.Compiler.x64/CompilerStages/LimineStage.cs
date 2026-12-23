@@ -21,12 +21,20 @@ public sealed class LimineStage : BaseCompilerStage
 		Linker.EntryPoint = Linker.GetSymbol(entryMethod.FullName);
 		MethodScanner.MethodInvoked(entryMethod, entryMethod);
 
-		managedEntry = SelectManagedEntry(TypeSystem.EntryPoint, TypeSystem.GetMethod("Mosa.Kernel.BareMetal.x64.LimineBoot", "Initialize"));
+		var fallbackEntry = TypeSystem.GetMethod("Mosa.Kernel.BareMetal.x64.LimineBoot", "Initialize");
+		managedEntry = SelectManagedEntry(TypeSystem.EntryPoint, fallbackEntry);
+		var options = MosaSettings.OSBootOptions?.Split(',') ?? Array.Empty<string>();
+		var smp = !Array.Exists(options, option => option == "secondary-processors=0") &&
+			Array.Exists(options, option => option == "secondary-processors=1" || option == "experimental-secondary-processor-start=1");
+		if (Array.Exists(options, option => option == "experimental-secondary-scheduler=1"))
+			throw new InvalidOperationException("The experimental secondary scheduler is not implemented for x64.");
+		if (smp && managedEntry != fallbackEntry)
+			throw new InvalidOperationException("x64 secondary-processors requires the standard Limine kernel entry point.");
 
 		Compiler.GetMethodData(managedEntry).DoNotInline = true;
 		MethodScanner.MethodInvoked(managedEntry, entryMethod);
 
-		var request = Linker.DefineSymbol(FramebufferRequest, SectionKind.Data, 8, 144);
+		var request = Linker.DefineSymbol(FramebufferRequest, SectionKind.Data, 8, 248);
 		var writer = new BinaryWriter(request.Stream);
 		writer.Write(0xc7b1dd30df4c8b88UL);
 		writer.Write(0x0a82e883a194f07bUL);
@@ -44,6 +52,19 @@ public sealed class LimineStage : BaseCompilerStage
 		writer.Write(0x0a82e883a194f07bUL);
 		writer.Write(0x48dcf1cb8ad2b852UL);
 		writer.Write(0x63984e959a98244bUL);
+		writer.Write(0UL);
+		writer.Write(0UL);
+		writer.Write(0xc7b1dd30df4c8b88UL);
+		writer.Write(0x0a82e883a194f07bUL);
+		writer.Write(0xc5e77b6b397e7b43UL);
+		writer.Write(0x27637845accdcf3cUL);
+		writer.Write(0UL);
+		writer.Write(0UL);
+		writer.Write(smp ? 0xc7b1dd30df4c8b88UL : 0UL);
+		writer.Write(smp ? 0x0a82e883a194f07bUL : 0UL);
+		writer.Write(smp ? 0x95a67b819a1b857eUL : 0UL);
+		writer.Write(smp ? 0xa0b61b723b6a73e0UL : 0UL);
+		writer.Write(0UL);
 		writer.Write(0UL);
 		writer.Write(0UL);
 	}

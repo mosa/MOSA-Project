@@ -173,6 +173,9 @@ public static class BootOptions
 
 	private static bool Contains(Pointer options, string value)
 	{
+		if (options.IsNull)
+			return false;
+
 		var valuelen = value.Length;
 
 		var index = 0;

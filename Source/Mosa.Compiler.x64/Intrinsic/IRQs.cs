@@ -9,56 +9,74 @@ namespace Mosa.Compiler.x64.Intrinsic;
 /// </summary>
 internal static partial class IntrinsicMethods
 {
-	private static readonly string DefaultInterruptMethodName = "Mosa.Kernel.BareMetal.X64.IDT::ProcessInterrupt";
+	private static readonly string DefaultInterruptMethodName = "Mosa.Kernel.BareMetal.x64.IDT::ProcessInterrupt";
+	private static readonly X64Instruction InterruptReturn64 = new InterruptReturn64Instruction();
+	private static readonly PhysicalRegister[] InterruptRegisters =
+	{
+		CPURegister.RAX, CPURegister.RCX, CPURegister.RDX, CPURegister.RBX,
+		CPURegister.RBP, CPURegister.RSI, CPURegister.RDI,
+		CPURegister.R8, CPURegister.R9, CPURegister.R10, CPURegister.R11,
+		CPURegister.R12, CPURegister.R13, CPURegister.R14, CPURegister.R15
+	};
 
 	private static void InsertIRQ(int irq, Context context, Transform transform)
 	{
 		var interruptMethodName = transform.Compiler.MosaSettings.Settings.GetValue("X64.InterruptMethodName", DefaultInterruptMethodName);
 
 		if (string.IsNullOrEmpty(interruptMethodName))
-		{
 			interruptMethodName = DefaultInterruptMethodName;
-		}
 
 		var ar = interruptMethodName.Split(new string[] { "::" }, System.StringSplitOptions.None);
-
 		if (ar.Length != 2)
-			return;
+			throw new Mosa.Compiler.Common.Exceptions.CompilerException($"Invalid x64 interrupt handler: {interruptMethodName}");
 
-		var typeFullname = ar[0];
-		var methodName = ar[1];
-
-		var type = transform.TypeSystem.GetType(typeFullname);
-
-		if (type == null)
-			return;
-
-		var method = type.FindMethodByName(methodName);
-
+		var type = transform.TypeSystem.GetType(ar[0]);
+		var method = type?.FindMethodByName(ar[1]);
 		if (method == null)
-			return;
+			throw new Mosa.Compiler.Common.Exceptions.CompilerException($"x64 interrupt handler not found: {interruptMethodName}");
 
 		transform.MethodScanner.MethodInvoked(method, transform.Method);
-
 		var interrupt = Operand.CreateLabel(method, transform.Is32BitPlatform);
-
 		var rsp = transform.PhysicalRegisters.Allocate64(CPURegister.RSP);
+		var rax = transform.PhysicalRegisters.Allocate64(CPURegister.RAX);
+		var stackMask = Operand.CreateConstant64(0xFFFFFFFFFFFFFFF0UL);
+		var vector = Operand.CreateConstant64((ulong)irq);
 
 		context.SetInstruction(X64.Cli);
-		if (irq <= 7 || irq >= 16 | irq == 9) // For IRQ 8, 10, 11, 12, 13, 14 the cpu will automatically pushed the error code
-		{
+		if (!HasCpuErrorCode(irq))
 			context.AppendInstruction(X64.Push64, null, Operand.Constant64_0);
-		}
-		context.AppendInstruction(X64.Push64, null, Operand.CreateConstant64(irq));
-		context.AppendInstruction(X64.Pushad);
-		context.AppendInstruction(X64.Push64, null, rsp);
+		context.AppendInstruction(X64.Push64, null, vector);
+
+		foreach (var register in InterruptRegisters)
+			context.AppendInstruction(X64.Push64, null, transform.PhysicalRegisters.Allocate64(register));
+
+		context.AppendInstruction(X64.Mov64, rax, rsp);
+		context.AppendInstruction(X64.And64, rsp, rsp, stackMask);
+		context.AppendInstruction(X64.Sub64, rsp, rsp, Operand.CreateConstant64(512));
+		context.AppendInstruction(X64.Fxsave, null, rsp);
+		context.AppendInstruction(X64.Push64, null, rax);
 		context.AppendInstruction(X64.Call, null, interrupt);
 		context.AppendInstruction(X64.Pop64, rsp);
-		context.AppendInstruction(X64.Popad);
-		context.AppendInstruction(X64.Add64, rsp, rsp, Operand.Constant64_8);
-		context.AppendInstruction(X64.Sti);
-		context.AppendInstruction(X64.IRetd);
+		AppendInterruptRestore(context, transform);
 	}
+
+	private static void AppendInterruptRestore(Context context, Transform transform)
+	{
+		var rsp = transform.PhysicalRegisters.Allocate64(CPURegister.RSP);
+		var rax = transform.PhysicalRegisters.Allocate64(CPURegister.RAX);
+		context.AppendInstruction(X64.Mov64, rax, rsp);
+		context.AppendInstruction(X64.And64, rax, rax, Operand.CreateConstant64(0xFFFFFFFFFFFFFFF0UL));
+		context.AppendInstruction(X64.Sub64, rax, rax, Operand.CreateConstant64(512));
+		context.AppendInstruction(X64.Fxrstor, null, rax);
+
+		for (var index = InterruptRegisters.Length - 1; index >= 0; index--)
+			context.AppendInstruction(X64.Pop64, transform.PhysicalRegisters.Allocate64(InterruptRegisters[index]));
+
+		context.AppendInstruction(X64.Add64, rsp, rsp, Operand.CreateConstant64(16));
+		context.AppendInstruction(InterruptReturn64);
+	}
+
+	private static bool HasCpuErrorCode(int vector) => vector is 8 or 10 or 11 or 12 or 13 or 14 or 17 or 21 or 29 or 30;
 
 	[IntrinsicMethod("Mosa.Compiler.x64.Intrinsic::IRQ0")]
 	private static void IRQ0(Context context, Transform transform)

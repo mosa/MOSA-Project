@@ -1,13 +1,19 @@
 # x64 UEFI managed boot
 
-This is a minimal x64 boot milestone, not the normal MOSA kernel startup.
-The managed Limine entry validates the memory-map and framebuffer responses,
-displays `MOSA X64 MANAGED BOOT OK` on the framebuffer and COM1, and halts.
-It retains Limine's mappings, stack, and bootloader memory; it does not start
-the normal allocator, paging setup, interrupts, scheduler, drivers, or TestWorld
-application. The UEFI path currently supports x64 only, uses Limine's native
-protocol, and uses higher-half ELF64 at `0xffffffff80000000`. The BIOS path
-remains Multiboot2; the x86 BIOS path is unchanged.
+The x64 UEFI Limine entry now runs the shared MOSA startup pipeline, including
+memory allocators, page-table setup, interrupt-manager initialization, device
+driver registration, services, and the application's managed entry point. It
+imports Limine's memory map and uses the HHDM to access physical pages while
+preserving Limine's higher-half kernel mappings. An x64 IDT handles processor
+exceptions and legacy PIC vectors; x64 local APIC, scheduler and SMP support
+remain incomplete. The diagnostic enables TestWorld probes for software
+interrupts 32, 47, 250 and spurious vector 255, saved interrupt-state restoration,
+two hardware PIC timer interrupts, read-only APIC base and PAT MSR checks, and
+ACPI firmware processor counts. It waits for these probes and the managed entry
+banner on COM1. The QEMU test uses `-cpu max` because current x64 code generation emits BMI2 shift
+instructions. The UEFI path uses Limine's native protocol and higher-half ELF64 at
+`0xffffffff80000000`. The BIOS path remains Multiboot2; the x86 BIOS path is
+unchanged.
 
 On Windows, build the solution with a .NET 10 SDK or newer, then run:
 
@@ -15,20 +21,163 @@ On Windows, build the solution with a .NET 10 SDK or newer, then run:
 dotnet build Source\Mosa.sln
 .\Diagnostics\X64UefiBoot\Run.ps1
 .\Diagnostics\X64UefiBoot\Run.ps1 -Optimization 1
+.\Diagnostics\X64UefiBoot\Run.ps1 -Optimization 9
+.\Diagnostics\X64UefiBoot\Run.ps1 -IntelMtrrProbe -ApicRegisterProbe
+.\Diagnostics\X64UefiBoot\Run.ps1 -ApicRegisterFailureProbe
+.\Diagnostics\X64UefiBoot\Run.ps1 -ApicRegisterFailureProbe -IntelMtrrProbe -SecondaryProcessors -Processors 2
+.\Diagnostics\X64UefiBoot\Run.ps1 -Optimization 9 -Processors 4
+.\Diagnostics\X64UefiBoot\Run.ps1 -Optimization 9 -Processors 4 -SecondaryProcessors
+.\Diagnostics\X64UefiBoot\Run.ps1 -Optimization 9 -Processors 4 -SecondaryProcessors -ApQuarantine
+.\Diagnostics\X64UefiBoot\Run.ps1 -Optimization 9 -Processors 4 -SecondaryProcessors -ApQuarantine -ApManagedProbe
+.\Diagnostics\X64UefiBoot\Run.ps1 -Optimization 9 -Processors 8 -SecondaryProcessors -ApQuarantine -ApManagedProbe -ApParallelProbe
+.\Diagnostics\X64UefiBoot\Run.ps1 -Optimization 9 -Processors 8 -SecondaryProcessors -ApQuarantine -ApManagedProbe -ApParallelProbe -ApInterruptProbe
+.\Diagnostics\X64UefiBoot\Run.ps1 -Processors 4 -SecondaryProcessors -ApQuarantine -ApManagedProbe -ApParallelProbe -ApParallelFailureProbe
+.\Diagnostics\X64UefiBoot\Run.ps1 -Optimization 9 -Processors 4 -SecondaryProcessors -ApQuarantine -ApManagedProbe -ApInterruptProbe
+.\Diagnostics\X64UefiBoot\Run.ps1 -Optimization 9 -Processors 4 -SecondaryProcessors -ApQuarantine -ApManagedProbe -IntelMtrrProbe -ApMtrrProbe
+.\Diagnostics\X64UefiBoot\Run.ps1 -Processors 4 -SecondaryProcessors -ApQuarantine -ApManagedProbe -IntelMtrrProbe -ApMtrrProbe -ApMtrrFailureProbe
+.\Diagnostics\X64UefiBoot\Run.ps1 -Processors 4 -SecondaryProcessors -ApQuarantine -ApManagedProbe -ApManagedFailureProbe
+.\Diagnostics\X64UefiBoot\Run.ps1 -Processors 2 -SecondaryProcessors -ApQuarantine -ApIdentityFailureProbe
+.\Diagnostics\X64UefiBoot\Run.ps1 -Processors 2 -SecondaryProcessors -ApQuarantine -ApTimeoutProbe
+.\Diagnostics\X64UefiBoot\Run.ps1 -Processors 4 -SecondaryProcessors -ApQuarantine -ApExceptionProbe
+.\Diagnostics\X64UefiBoot\Run.ps1 -ApQuarantine -ApPrerequisiteProbe
+.\Diagnostics\X64UefiBoot\Run.ps1 -Processors 4 -SecondaryProcessors -DisableSecondaryProcessors
+.\Diagnostics\X64UefiBoot\Run.ps1 -Processors 4 -SecondaryProcessors -ProtectedMappingProbe
+.\Diagnostics\X64UefiBoot\Run.ps1 -Processors 4 -SecondaryProcessors -NonCanonicalMappingProbe
+.\Diagnostics\X64UefiBoot\Run.ps1 -Processors 4 -SecondaryProcessors -ProtectedFrameProbe
+.\Diagnostics\X64UefiBoot\Run.ps1 -PageFaultProbe
+.\Diagnostics\X64UefiBoot\Run.ps1 -InterruptReturnProbe
+.\Diagnostics\X64UefiBoot\Run.ps1 -SchedulerProbe -Optimization 9
+.\Diagnostics\X64UefiBoot\Run.ps1 -SchedulerProbe -MemoryMB 2048
+.\Diagnostics\X64UefiBoot\Run.ps1 -UnexpectedVectorProbe
 ```
 
 The test uses the repository's QEMU and EDK2 firmware, builds a fresh GPT
-disk image, checks the ELF entry and aligned writable Limine requests, and
-runs QEMU with a bounded timeout. It requires the exact serial marker and
-compares every scaled pixel of the framebuffer message independently. It
-removes its temporary image and terminates only its own QEMU process.
-Use `-TimeoutSeconds` to adjust the boot timeout.
+disk image, checks the ELF entry and aligned writable Limine requests, verifies
+the exact page-aligned AP trampoline in executable ELF when quarantine is enabled,
+and runs QEMU with a hidden console and bounded timeout. It requires the startup and
+interrupt-probe serial markers and compares every scaled pixel of the framebuffer
+message independently. The software probe requires an initially empty interrupt queue and
+checks and removes its queued vectors 47 and 250. The hardware IRQ probe relies
+on QEMU's running PIT, masks other PIC IRQs temporarily and restores the original
+masks. The MSR probe checks the expected APIC base and the full 64-bit PAT value
+for the bundled QEMU/EDK2 configuration. The processor probe checks the validated
+ACPI MADT enabled count against `-Processors`. By default the image does not
+request Limine SMP, so this is discovery only. `-SecondaryProcessors` embeds
+`secondary-processors=1` and asks Limine to start and park secondaries before
+kernel entry. `-DisableSecondaryProcessors` embeds `secondary-processors=0`;
+when both switches are supplied, the diagnostic checks that no SMP request is
+emitted. The probe checks Limine's aligned, writable processor records, APIC IDs
+and ACPI processor UIDs against the MADT, as well as the expected parked count.
+Write permission is verified at every page-table level. This count is reported
+by Limine, not an independent AP acknowledgement. The kernel protects bootloader-reclaimable frames from release
+and rejects changes or new aliases of their mappings while SMP is requested,
+including splits of large pages containing those frames. Non-canonical virtual
+addresses are rejected before page-table mutation, including aliases that would
+otherwise select protected entries. This guard is conservative and can reject
+otherwise unrelated mappings sharing a large page. The probe checks protection,
+non-canonical aliases and a normal frame release. `-ProtectedMappingProbe`,
+`-NonCanonicalMappingProbe` and `-ProtectedFrameProbe` run separate fatal tests
+that exercise the actual mapping and frame-release guards. Without another option,
+MOSA does not release those processors. `-ApQuarantine` additionally releases APs
+one at a time to an experimental native trampoline, verifies each AP's hardware
+APIC ID independently, and requires an acknowledgement before proceeding. Each AP
+switches to its own aligned 16 KiB stack in the protected boot arena and reports
+its stack pointer before acknowledgement, then permanently halts with interrupts
+disabled. The original Limine parked count is not an execution count. The additional
+`-ApManagedProbe` calls a nonallocating managed method on each AP to report its
+hardware APIC ID. The method returns to the native trampoline and the BSP requires
+a separate returned-and-parked acknowledgement before continuing. The separate
+`-ApParallelProbe` starts each managed AP at a bounded shared barrier; after every
+AP reports readiness, the BSP releases the barrier and all participants increment a
+shared atomic counter. Each AP also claims a unique slot from the validated Limine
+APIC ID inventory, with the BSP in slot zero. These slots identify candidates only;
+they do not mark processors online or enable scheduling. The BSP verifies the exact
+counter total, slot claims and each AP's return to quarantine before startup continues.
+`-ApParallelFailureProbe` injects a readiness failure on the first AP and verifies later
+APs are not released. This test permits
+concurrent execution but does not prove that the emulator ran the increments in
+parallel, and it does not exercise allocation, GC or scheduling on APs. When combined
+with `-ApInterruptProbe`, APs perform the software interrupt after the common entry
+barrier and restore their own containment IDTRs. The separate `-ApInterruptProbe`
+can also be run without the parallel probe. In either mode, each AP enables SSE, checks its code selector,
+loads the shared kernel IDT, invokes software vector 255, and restores its private
+containment IDT before reporting success. This is not a hardware IRQ, APIC, IPI,
+or interrupt-routing test; while the shared IDT is loaded, faults use its normal
+fatal handler. These narrowly scoped probes do not run scheduler work or establish
+safe concurrent GC. `-ApManagedFailureProbe` injects an incorrect managed identity
+and checks that later APs are not released.
+`-ApIdentityFailureProbe` intentionally changes the expected ID and requires the
+BSP to report a fatal acknowledgement failure before normal startup completes.
+`-ApTimeoutProbe` withholds the entry and checks a shortened bounded wait and fatal
+timeout; it does not simulate a late AP or validate the production wait duration.
+`-ApPrerequisiteProbe` checks that quarantine fails if the SMP request is absent
+or disabled. `-ApExceptionProbe` triggers a software breakpoint on the first AP
+after acknowledgement and checks that its containment handler reports failure
+and the BSP does not release the next AP. The BSP checks previously acknowledged
+APs before each release and once at the end; it does not continuously monitor
+later failures. The handoff still retains the bootloader's GDT, original stacks
+and reclaimable memory. The trampoline installs a containment IDT, but Limine leaves the IDT
+undefined at AP entry: an NMI or fault before the IDT is loaded is not contained.
+The breakpoint probe is not an NMI test or proof of arbitrary fault containment. The wait uses a
+bounded instruction loop rather than a calibrated timeout. This experiment is not
+a physical-hardware or recoverable SMP implementation.
+
+A separate probe exercises
+direct-map translation and invalid PAT and address rejection using the current
+page-table root. It also checks all entries produced by splitting synthetic
+large-page descriptors in private temporary tables; those tables are not installed.
+Neither probe accesses MMIO.
+The APIC mapping probe reports whether an existing direct mapping selects a PAT
+entry with the uncacheable type. A bounded read-only page-table walk also counts
+all present aliases of the APIC physical page and those whose leaf PAT type is not
+UC. The bundled QEMU/EDK2 image must report two aliases and two PAT conflicts;
+this alone does not determine the effective memory type or whether another alias
+is safe. Private, uninstalled synthetic tables test 4- and 5-level walks, shared
+subtrees, large leaves, conflicting PAT types and the walk budget. A separate
+read-only BSP MTRR snapshot reports the configured MTRR type for the APIC page on
+supported Intel CPUs; unsupported or ambiguous layouts are reported as unavailable.
+`-IntelMtrrProbe` selects an Intel-vendor QEMU CPU and requires type 0 (UC).
+With `-SecondaryProcessors -ApQuarantine -ApManagedProbe -IntelMtrrProbe -ApMtrrProbe`,
+each released AP compares its xAPIC base, PAT and APIC-page MTRR type with the BSP
+before returning to quarantine. `-ApMtrrFailureProbe` changes the expected PAT in
+memory, not the hardware register, and checks that a mismatch stops later AP releases.
+The BSP-only effective-UC audit combines the snapshots conservatively: it reports
+proven only when the Intel MTRR is UC, every PAT entry is valid and at least one
+alias was found. Other combinations are inconclusive; unsupported inspections are
+unavailable. The result is a point-in-time classification, not a mapping-lifetime
+or cross-CPU coherency guarantee. It does not account for all other memory-type
+controls, establish APIC attachment, create a mapping, change firmware routing, or
+configure the APIC. Separately, `-IntelMtrrProbe -ApicRegisterProbe` requires a
+single processor and no Limine SMP request. It repeats the BSP audit under the
+mapping lock and reads the existing direct mapping's APIC ID, version and spurious
+vector registers, then rechecks the BSP APIC base, PAT, MTRR type and page-table
+root. The bundled QEMU/EDK2 image reports SVR `0x10F`; it is not the vector `0xFF`
+that the existing x86 attachment requires, and the probe does not change it. This
+one-shot read does not prove lifetime, exclude external firmware changes, write
+APIC registers, attach the APIC, or enable IPIs. `-ApicRegisterFailureProbe`
+checks rejection when the default QEMU CPU cannot provide the Intel MTRR snapshot,
+or when an SMP request is enabled; it requires a deliberate fatal halt.
+`-PageFaultProbe` additionally induces a fatal supervisor read of an unmapped
+null page and verifies vector 14 and error code 0. `-UnexpectedVectorProbe`
+checks fatal reporting of vector 200. `-InterruptReturnProbe` returns to a private
+stack with interrupts disabled and checks MXCSR restoration. `-SchedulerProbe`
+opts into an isolated single-processor scheduler test: the PIC timer preempts one
+worker, both workers yield, immediate and blocked system calls complete, and a
+third thread is created after scheduler startup. A map/unmap probe checks that
+interrupt states are preserved and that reservations skip an existing mapping;
+two workers return and retire, and their MXCSR values survive context switches. It rejects SMP and AP-probe options. These tests
+intentionally halt after reporting success; they do not establish general GC or
+scheduler safety, full register preservation, or multicore scheduling.
+Each fatal probe runs in a separate, deliberately halted boot. The probes do not
+validate physical hardware, exception recovery, general managed AP execution, or SMP
+scheduling. The script removes its temporary image and terminates only its own QEMU process. Use `-TimeoutSeconds`
+to adjust the boot timeout.
 
 To create and inspect an image manually from the repository root:
 
 ```powershell
 dotnet bin\Mosa.Tool.Launcher.Console.dll bin\Mosa.BareMetal.TestWorld.x64.dll -x64 -o0 -check -uefi -autolaunch-off -o kernel.bin -image disk.img
-Tools\qemu\qemu-system-x86_64.exe -machine q35 -m 256 -no-reboot -serial stdio -drive if=pflash,format=raw,readonly=on,file=Tools\qemu\share\edk2-x86_64-code.fd -drive format=raw,file=disk.img
+Tools\qemu\qemu-system-x86_64.exe -machine q35 -cpu max -m 256 -no-reboot -serial stdio -drive if=pflash,format=raw,readonly=on,file=Tools\qemu\share\edk2-x86_64-code.fd -drive format=raw,file=disk.img
 ```
 
 The launcher creates a GPT image containing a FAT EFI System Partition,

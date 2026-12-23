@@ -1,6 +1,7 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Threading;
+using Mosa.DeviceSystem.Misc;
 using Mosa.Kernel.BareMetal.GC;
 using Mosa.Runtime;
 
@@ -104,6 +105,8 @@ public static class GCMemory
 		var size = (minimumSize + Page.Size - 1) & ~(Page.Size - 1);
 
 		heap.Address = VirtualPageAllocator.ReservePages(size / Page.Size);
+		if (Platform.GetPlatformArchitecture() == PlatformArchitecture.X64)
+			VirtualPageAllocator.AllocatePages(heap.Address, size / Page.Size);
 		heap.Size = size;
 		heap.Used = 0;
 

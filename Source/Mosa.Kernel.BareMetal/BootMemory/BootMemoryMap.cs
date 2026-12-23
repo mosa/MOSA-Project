@@ -27,6 +27,7 @@ public static class BootMemoryMap
 		};
 
 		ImportMultibootV2MemoryMap();
+		Platform.ImportMemoryMap();
 		ImportPlatformMemoryMap();
 	}
 
@@ -58,6 +59,12 @@ public static class BootMemoryMap
 	public static Pointer GetPhysicalMemoryEnd()
 	{
 		return PhysicalMemoryEnd;
+	}
+
+	public static void SetPhysicalMemoryEnd(Pointer address)
+	{
+		if (address > PhysicalMemoryEnd)
+			PhysicalMemoryEnd = address;
 	}
 
 	#endregion Public API

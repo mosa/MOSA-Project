@@ -4,6 +4,7 @@ using System;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using Mosa.Kernel.BareMetal;
+using Mosa.Runtime;
 using Mosa.UnitTests.Optimization;
 
 namespace Mosa.BareMetal.TestWorld.x64;
@@ -20,6 +21,206 @@ public static class Boot
 		Console.WriteLine("Mosa.BareMetal.TextWorld.x64");
 		Console.WriteLine();
 
+		BootOptions.SetupStaticOptions();
+		if (BootOptions.IsValue("x64-interrupt-test", "1"))
+		{
+			if (!Mosa.Kernel.BareMetal.x64.IDT.TestInterrupt())
+			{
+				Console.WriteLine("MOSA X64 ERROR: interrupt probe failed");
+				Debug.Fatal();
+			}
+			Console.WriteLine("MOSA X64 INTERRUPT PROBE OK");
+
+			if (!Mosa.Kernel.BareMetal.x64.IDT.TestHardwareInterrupt())
+			{
+				Console.WriteLine("MOSA X64 ERROR: hardware interrupt probe failed");
+				Debug.Fatal();
+			}
+			Console.WriteLine("MOSA X64 HARDWARE IRQ PROBE OK");
+
+			if (!Mosa.Kernel.BareMetal.x64.LocalAPIC.TryInspectBootstrap(out var apicBase, out var pat) ||
+				apicBase != 0xFEE00000UL || pat != 0x0000010500070406UL)
+			{
+				BootSettings.EnableDebugOutput = true;
+				Debug.Enable();
+				Debug.WriteLine("x64 APIC base: ", new Hex(apicBase));
+				Debug.WriteLine("x64 PAT: ", new Hex(pat));
+				Console.WriteLine("MOSA X64 ERROR: APIC MSR probe failed");
+				Debug.Fatal();
+			}
+			Console.WriteLine("MOSA X64 APIC MSR PROBE OK");
+			if (!ProcessorInformation.IsAvailable)
+			{
+				Console.WriteLine("MOSA X64 ERROR: ACPI processor inventory unavailable");
+				Debug.Fatal();
+			}
+			Console.WriteLine("MOSA X64 ACPI ENABLED CPUS: " + ProcessorInformation.FirmwareEnabled);
+			if (BootSettings.EnableSecondaryProcessors && Mosa.Kernel.BareMetal.x64.LimineSecondaryProcessors.IsRequested)
+			{
+				if (!Mosa.Kernel.BareMetal.x64.LimineSecondaryProcessors.IsAvailable)
+				{
+					Console.WriteLine("MOSA X64 ERROR: Limine parked processor inventory unavailable");
+					Debug.Fatal();
+				}
+				Console.WriteLine("MOSA X64 LIMINE PARKED CPUS: " + Mosa.Kernel.BareMetal.x64.LimineSecondaryProcessors.ParkedCount);
+				if (BootOptions.IsValue("x64-ap-quarantine", "1"))
+					Console.WriteLine("MOSA X64 QUARANTINED CPUS: " + Mosa.Kernel.BareMetal.x64.LimineSecondaryProcessors.QuarantinedCount);
+				if (BootOptions.IsValue("x64-ap-managed-test", "1"))
+					Console.WriteLine("MOSA X64 MANAGED AP PROBES: " + Mosa.Kernel.BareMetal.x64.LimineSecondaryProcessors.ManagedProbeCount);
+				if (BootOptions.IsValue("x64-ap-parallel-test", "1"))
+					Console.WriteLine("MOSA X64 PARALLEL AP PROBES: " + Mosa.Kernel.BareMetal.x64.LimineSecondaryProcessors.ParallelProbeCount);
+				if (BootOptions.IsValue("x64-ap-interrupt-test", "1"))
+					Console.WriteLine("MOSA X64 AP INTERRUPT PROBES: " + Mosa.Kernel.BareMetal.x64.LimineSecondaryProcessors.ManagedProbeCount);
+				if (BootOptions.IsValue("x64-ap-mtrr-test", "1"))
+					Console.WriteLine("MOSA X64 AP MTRR PROBES: " + Mosa.Kernel.BareMetal.x64.LimineSecondaryProcessors.ManagedProbeCount);
+				if (!Mosa.Kernel.BareMetal.x64.LimineSecondaryProcessors.TestBootloaderFrameProtection())
+				{
+					Console.WriteLine("MOSA X64 ERROR: Limine frame protection failed");
+					Debug.Fatal();
+				}
+				Console.WriteLine("MOSA X64 LIMINE FRAME PROTECTION OK");
+			}
+
+			if (!Mosa.Kernel.BareMetal.x64.LocalAPIC.TestDirectMapping())
+			{
+				Console.WriteLine("MOSA X64 ERROR: direct mapping verification failed");
+				Debug.Fatal();
+			}
+			Console.WriteLine("MOSA X64 DIRECT MAPPING PROBE OK");
+			if (Mosa.Kernel.BareMetal.x64.LocalAPIC.HasUncachedDirectMapping())
+				Console.WriteLine("MOSA X64 APIC MAPPING CANDIDATE");
+			else
+				Console.WriteLine("MOSA X64 APIC MAPPING UNAVAILABLE");
+			if (!Mosa.Kernel.BareMetal.x64.LocalAPIC.TryAuditCacheAliases(out var aliases, out var conflicts))
+			{
+				Console.WriteLine("MOSA X64 ERROR: APIC cache alias audit incomplete");
+				Debug.Fatal();
+			}
+			Console.WriteLine("MOSA X64 APIC ALIASES: " + aliases + " CONFLICTS: " + conflicts);
+			var debugOutput = BootSettings.EnableDebugOutput;
+			var debugEnabled = Debug.IsEnabled;
+			BootSettings.EnableDebugOutput = true;
+			Debug.Enable();
+			if (Mosa.Kernel.BareMetal.x64.LocalAPIC.TryInspectMtrr(out var memoryType))
+				Console.WriteLine("MOSA X64 APIC BSP MTRR TYPE: " + memoryType);
+			else
+				Console.WriteLine("MOSA X64 APIC BSP MTRR UNAVAILABLE");
+			if (!Mosa.Kernel.BareMetal.x64.LocalAPIC.TryAuditEffectiveUncachedAliases(out var allUncached))
+				Console.WriteLine("MOSA X64 APIC BSP EFFECTIVE UC AUDIT UNAVAILABLE");
+			else if (allUncached)
+				Console.WriteLine("MOSA X64 APIC BSP EFFECTIVE UC AUDIT PROVEN");
+			else
+				Console.WriteLine("MOSA X64 APIC BSP EFFECTIVE UC AUDIT INCONCLUSIVE");
+			Debug.IsEnabled = debugEnabled;
+			BootSettings.EnableDebugOutput = debugOutput;
+		}
+
+		if (BootOptions.IsValue("x64-apic-register-test", "1"))
+		{
+			var debugOutput = BootSettings.EnableDebugOutput;
+			var debugEnabled = Debug.IsEnabled;
+			BootSettings.EnableDebugOutput = true;
+			Debug.Enable();
+			var registerProbePassed = Mosa.Kernel.BareMetal.x64.LocalAPIC.TestBootstrapRegisters();
+			if (BootOptions.IsValue("x64-apic-register-failure-test", "1"))
+			{
+				if (registerProbePassed)
+					Console.WriteLine("MOSA X64 ERROR: unsafe APIC register probe was accepted");
+				else
+					Console.WriteLine("MOSA X64 APIC REGISTER PROBE REJECTED");
+				Debug.Fatal();
+			}
+			if (!registerProbePassed)
+			{
+				Console.WriteLine("MOSA X64 ERROR: APIC register probe unavailable or failed");
+				Debug.Fatal();
+			}
+			Debug.IsEnabled = debugEnabled;
+			BootSettings.EnableDebugOutput = debugOutput;
+			Console.WriteLine("MOSA X64 APIC REGISTER PROBE OK");
+		}
+
+		if (BootOptions.IsValue("x64-protected-mapping-test", "1"))
+		{
+			BootSettings.EnableDebugOutput = true;
+			Debug.Enable();
+			Console.WriteLine("MOSA X64 PROTECTED MAPPING PROBE START");
+			Mosa.Kernel.BareMetal.x64.LimineSecondaryProcessors.TestProtectedMappingFailure();
+			Console.WriteLine("MOSA X64 ERROR: protected mapping change returned");
+			Debug.Fatal();
+		}
+
+		if (BootOptions.IsValue("x64-noncanonical-mapping-test", "1"))
+		{
+			BootSettings.EnableDebugOutput = true;
+			Debug.Enable();
+			Console.WriteLine("MOSA X64 NONCANONICAL MAPPING PROBE START");
+			Mosa.Kernel.BareMetal.x64.LimineSecondaryProcessors.TestNonCanonicalMappingFailure();
+			Console.WriteLine("MOSA X64 ERROR: non-canonical mapping change returned");
+			Debug.Fatal();
+		}
+
+		if (BootOptions.IsValue("x64-protected-frame-test", "1"))
+		{
+			BootSettings.EnableDebugOutput = true;
+			Debug.Enable();
+			Console.WriteLine("MOSA X64 PROTECTED FRAME PROBE START");
+			Mosa.Kernel.BareMetal.x64.LimineSecondaryProcessors.TestProtectedFrameFailure();
+			Console.WriteLine("MOSA X64 ERROR: protected frame release returned");
+			Debug.Fatal();
+		}
+
+		if (BootOptions.IsValue("x64-scheduler-test", "1"))
+		{
+			BootSettings.EnableDebugOutput = true;
+			Debug.Enable();
+			firstWorkerState = BootPageAllocator.AllocatePage();
+			secondWorkerState = BootPageAllocator.AllocatePage();
+			thirdWorkerState = BootPageAllocator.AllocatePage();
+			Mosa.Runtime.x64.ExtendedState.Save(firstWorkerState.ToUInt64());
+			Mosa.Runtime.x64.ExtendedState.Save(secondWorkerState.ToUInt64());
+			firstWorkerState.Store32(24, 0x3F80);
+			secondWorkerState.Store32(24, 0x5F80);
+			schedulerResponse = new object();
+			firstSchedulerThread = Scheduler.CreateThread(SchedulerFirstWorker);
+			Scheduler.CreateThread(SchedulerSecondWorker);
+			Mosa.Runtime.x64.Native.Out8(0x21, (byte)(Mosa.Runtime.x64.Native.In8(0x21) & 0xFE));
+			Console.WriteLine("MOSA X64 SCHEDULER PROBE START");
+			Scheduler.Start();
+			Console.WriteLine("MOSA X64 ERROR: scheduler start returned");
+			Debug.Fatal();
+		}
+
+		if (BootOptions.IsValue("x64-interrupt-return-test", "1"))
+		{
+			BootSettings.EnableDebugOutput = true;
+			Debug.Enable();
+			TestInterruptReturn();
+			Console.WriteLine("MOSA X64 ERROR: interrupt return returned");
+			Debug.Fatal();
+		}
+
+		if (BootOptions.IsValue("x64-page-fault-test", "1"))
+		{
+			BootSettings.EnableDebugOutput = true;
+			Debug.Enable();
+			Console.WriteLine("MOSA X64 PAGE FAULT PROBE START");
+			var value = Intrinsic.Load8(Pointer.Zero);
+			Console.WriteLine("MOSA X64 ERROR: page fault did not occur");
+			Debug.WriteLine("Unexpected null-page value: ", (ulong)value);
+			Debug.Fatal();
+		}
+
+		if (BootOptions.IsValue("x64-unexpected-vector-test", "1"))
+		{
+			BootSettings.EnableDebugOutput = true;
+			Debug.Enable();
+			Console.WriteLine("MOSA X64 UNEXPECTED VECTOR PROBE START");
+			Mosa.Runtime.x64.Native.Int(200);
+			Console.WriteLine("MOSA X64 ERROR: unexpected vector returned");
+			Debug.Fatal();
+		}
+
 		Division.DivisionBy7(254u);
 
 		//InterruptManager.SetHandler(ProcessInterrupt);
@@ -30,6 +231,173 @@ public static class Boot
 		//Debug.WriteLine("ERROR: Thread Start Failure");
 
 		Debug.WriteLine("ERROR: Done!");
+		Debug.Fatal();
+	}
+
+	private static uint firstSchedulerThread;
+	private static uint thirdSchedulerThread;
+	private static int firstWorkerRunning;
+	private static int secondWorkerRunning;
+	private static int firstWorkerResumed;
+	private static int thirdWorkerRan;
+	private static int schedulerRequestPublished;
+	private static Pointer firstWorkerState;
+	private static Pointer secondWorkerState;
+	private static Pointer thirdWorkerState;
+	private static SystemCallRequest schedulerRequest;
+	private static object schedulerResponse;
+
+	private static void SchedulerFirstWorker()
+	{
+		Mosa.Runtime.x64.ExtendedState.Restore(firstWorkerState.ToUInt64());
+		Interlocked.Exchange(ref firstWorkerRunning, 1);
+		while (Interlocked.CompareExchange(ref secondWorkerRunning, 0, 0) == 0)
+		{
+		}
+		CheckSchedulerState(firstWorkerState, 0x3F80);
+		Platform.Scheduler.Yield();
+		CheckSchedulerState(firstWorkerState, 0x3F80);
+		TestSchedulerMapping();
+		thirdSchedulerThread = Scheduler.CreateThread(SchedulerThirdWorker);
+		var completed = Scheduler.BeginSystemCall();
+		if (!Scheduler.TryCompleteSystemCall(completed, schedulerResponse) ||
+			Scheduler.WaitSystemCall(completed) != schedulerResponse)
+		{
+			Console.WriteLine("MOSA X64 ERROR: immediate system call failed");
+			Debug.Fatal();
+		}
+		schedulerRequest = Scheduler.BeginSystemCall();
+		Interlocked.Exchange(ref schedulerRequestPublished, 1);
+		if (Scheduler.WaitSystemCall(schedulerRequest) != schedulerResponse)
+		{
+			Console.WriteLine("MOSA X64 ERROR: blocked system call failed");
+			Debug.Fatal();
+		}
+		CheckSchedulerState(firstWorkerState, 0x3F80);
+		Interlocked.Exchange(ref firstWorkerResumed, 1);
+	}
+
+	private static void SchedulerSecondWorker()
+	{
+		if (Interlocked.CompareExchange(ref firstWorkerRunning, 0, 0) == 0 || Scheduler.ClockTicks < 2)
+		{
+			Console.WriteLine("MOSA X64 ERROR: scheduler did not preempt first worker");
+			Debug.Fatal();
+		}
+		Mosa.Runtime.x64.ExtendedState.Restore(secondWorkerState.ToUInt64());
+		Interlocked.Exchange(ref secondWorkerRunning, 1);
+		while (Interlocked.CompareExchange(ref schedulerRequestPublished, 0, 0) == 0 ||
+			!Scheduler.TryGetThread(firstSchedulerThread, out var waiting) || waiting.Status != ThreadStatus.Sleeping)
+			Platform.Scheduler.Yield();
+		if (!Scheduler.TryCompleteSystemCall(schedulerRequest, schedulerResponse) ||
+			Scheduler.TryCompleteSystemCall(schedulerRequest, schedulerResponse))
+		{
+			Console.WriteLine("MOSA X64 ERROR: system call completion failed");
+			Debug.Fatal();
+		}
+		while (Interlocked.CompareExchange(ref firstWorkerResumed, 0, 0) == 0 ||
+			Interlocked.CompareExchange(ref thirdWorkerRan, 0, 0) == 0 ||
+			!Scheduler.TryGetThread(firstSchedulerThread, out var first) || first.Status != ThreadStatus.Terminated ||
+			!Scheduler.TryGetThread(thirdSchedulerThread, out var third) || third.Status != ThreadStatus.Terminated)
+		{
+			Platform.Scheduler.Yield();
+			CheckSchedulerState(secondWorkerState, 0x5F80);
+		}
+		Console.WriteLine("MOSA X64 SCHEDULER PROBE OK");
+		Debug.Fatal();
+	}
+
+	private static void SchedulerThirdWorker()
+	{
+		CheckSchedulerState(thirdWorkerState, 0x1F80);
+		Interlocked.Exchange(ref thirdWorkerRan, 1);
+	}
+
+	private static void TestSchedulerMapping()
+	{
+		var physical = PageFrameAllocator.Allocate();
+		var address = VirtualPageAllocator.ReservePage();
+		if (physical.IsNull || address.IsNull)
+		{
+			Console.WriteLine("MOSA X64 ERROR: scheduler mapping allocation failed");
+			Debug.Fatal();
+		}
+		var blocked = address + Page.Size;
+		var blockedPage = blocked.ToUInt64() / Page.Size;
+		if (Platform.PageTable.FindAvailableVirtualPage(blockedPage, 1, blockedPage + 1) != blockedPage)
+		{
+			Console.WriteLine("MOSA X64 ERROR: scheduler mapping probe range is occupied");
+			Debug.Fatal();
+		}
+		PageTable.MapVirtualAddressToPhysical(address, physical);
+		PageTable.MapVirtualAddressToPhysical(blocked, physical);
+		address.Store32(0, 0x12345678);
+		var occupied = Platform.PageTable.FindAvailableVirtualPage(blockedPage, 1, blockedPage + 1);
+		var crossing = Platform.PageTable.FindAvailableVirtualPage(blockedPage - 1, 2, blockedPage + 1);
+		var next = VirtualPageAllocator.ReservePage();
+		var enabledState = Platform.Interrupt.SaveAndDisable();
+		var valid = (enabledState & 0x200) != 0 && occupied == blockedPage + 1 && crossing == blockedPage + 1 &&
+			next > blocked && address.Load32() == 0x12345678 &&
+			blocked.Load32() == 0x12345678 && PageTable.GetPhysicalAddressFromVirtual(address) == physical &&
+			PageTable.GetPhysicalAddressFromVirtual(blocked) == physical;
+		PageTable.MapVirtualAddressToPhysical(address, Pointer.Zero, false);
+		PageTable.MapVirtualAddressToPhysical(blocked, Pointer.Zero, false);
+		var disabledState = Platform.Interrupt.SaveAndDisable();
+		valid &= (disabledState & 0x200) == 0 && PageTable.GetPhysicalAddressFromVirtual(address).IsNull &&
+			PageTable.GetPhysicalAddressFromVirtual(blocked).IsNull;
+		PageFrameAllocator.Release(physical, 1);
+		Platform.Interrupt.Restore(enabledState);
+		if (!valid)
+		{
+			Console.WriteLine("MOSA X64 ERROR: scheduler mapping state mismatch");
+			Debug.Fatal();
+		}
+	}
+
+	private static void CheckSchedulerState(Pointer state, uint expectedMxcsr)
+	{
+		Mosa.Runtime.x64.ExtendedState.Save(state.ToUInt64());
+		if (state.Load32(24) != expectedMxcsr)
+		{
+			Console.WriteLine("MOSA X64 ERROR: scheduler extended state mismatch");
+			Debug.Fatal();
+		}
+	}
+
+	private static Pointer interruptReturnStack;
+	private static Pointer interruptReturnState;
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private static void TestInterruptReturn()
+	{
+		interruptReturnStack = BootPageAllocator.AllocatePages(4);
+		interruptReturnState = BootPageAllocator.AllocatePage();
+		var top = interruptReturnStack + 4 * Page.Size;
+		var frame = top - 256;
+		var extended = new Pointer((frame.ToUInt64() & ~15UL) - 512);
+		extended.Store16(0, 0x037F);
+		extended.Store32(24, 0x3F80);
+		frame.Store64(136, Intrinsic.GetDelegateMethodAddress(new Action(InterruptReturnTarget)).ToUInt64());
+		frame.Store64(144, Mosa.Runtime.x64.Native.GetCS());
+		frame.Store64(152, 2UL);
+		frame.Store64(160, (top - 8).ToUInt64());
+		frame.Store64(168, Mosa.Runtime.x64.Native.GetSS());
+		Console.WriteLine("MOSA X64 INTERRUPT RETURN PROBE START");
+		Mosa.Runtime.x64.Native.InterruptReturn(frame.ToUInt64());
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private static void InterruptReturnTarget()
+	{
+		var stackFrame = Intrinsic.GetStackFrame();
+		Mosa.Runtime.x64.ExtendedState.Save(interruptReturnState.ToUInt64());
+		if ((Platform.Interrupt.SaveAndDisable() & 0x200) != 0 || stackFrame < interruptReturnStack ||
+			stackFrame >= interruptReturnStack + 4 * Page.Size || interruptReturnState.Load32(24) != 0x3F80)
+		{
+			Console.WriteLine("MOSA X64 ERROR: interrupt return state mismatch");
+			Debug.Fatal();
+		}
+		Console.WriteLine("MOSA X64 INTERRUPT RETURN PROBE OK");
 		Debug.Fatal();
 	}
 

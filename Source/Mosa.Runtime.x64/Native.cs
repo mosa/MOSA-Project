@@ -1,6 +1,7 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Mosa.Runtime.x64;
@@ -197,6 +198,9 @@ public static unsafe class Native
 	[DllImport("Mosa.Compiler.x64.Intrinsic::GetCS")]
 	public static extern ulong GetCS();
 
+	[DllImport("Mosa.Compiler.x64.Intrinsic::GetSS")]
+	public static extern ulong GetSS();
+
 	[DllImport("Mosa.Compiler.x64.Intrinsic::SetFS")]
 	public static extern void SetFS(ulong value);
 
@@ -239,8 +243,204 @@ public static unsafe class Native
 	[DllImport("Mosa.Compiler.x64.Intrinsic::XChgLoad64")]
 	public static extern long XChgLoad64(long location, long value);
 
-	[DllImport("Mosa.Compiler.x64.Intrinsic::GetIDTJumpLocation")]
-	public static extern long GetIDTJumpLocation(uint irq);
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ0")]
+	public static extern void IRQ0();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ1")]
+	public static extern void IRQ1();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ2")]
+	public static extern void IRQ2();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ3")]
+	public static extern void IRQ3();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ4")]
+	public static extern void IRQ4();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ5")]
+	public static extern void IRQ5();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ6")]
+	public static extern void IRQ6();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ7")]
+	public static extern void IRQ7();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ8")]
+	public static extern void IRQ8();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ9")]
+	public static extern void IRQ9();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ10")]
+	public static extern void IRQ10();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ11")]
+	public static extern void IRQ11();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ12")]
+	public static extern void IRQ12();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ13")]
+	public static extern void IRQ13();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ14")]
+	public static extern void IRQ14();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ15")]
+	public static extern void IRQ15();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ16")]
+	public static extern void IRQ16();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ17")]
+	public static extern void IRQ17();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ18")]
+	public static extern void IRQ18();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ19")]
+	public static extern void IRQ19();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ20")]
+	public static extern void IRQ20();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ21")]
+	public static extern void IRQ21();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ22")]
+	public static extern void IRQ22();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ23")]
+	public static extern void IRQ23();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ24")]
+	public static extern void IRQ24();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ25")]
+	public static extern void IRQ25();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ26")]
+	public static extern void IRQ26();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ27")]
+	public static extern void IRQ27();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ28")]
+	public static extern void IRQ28();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ29")]
+	public static extern void IRQ29();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ30")]
+	public static extern void IRQ30();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ31")]
+	public static extern void IRQ31();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ32")]
+	public static extern void IRQ32();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ33")]
+	public static extern void IRQ33();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ34")]
+	public static extern void IRQ34();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ35")]
+	public static extern void IRQ35();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ36")]
+	public static extern void IRQ36();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ37")]
+	public static extern void IRQ37();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ38")]
+	public static extern void IRQ38();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ39")]
+	public static extern void IRQ39();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ40")]
+	public static extern void IRQ40();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ41")]
+	public static extern void IRQ41();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ42")]
+	public static extern void IRQ42();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ43")]
+	public static extern void IRQ43();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ44")]
+	public static extern void IRQ44();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ45")]
+	public static extern void IRQ45();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ46")]
+	public static extern void IRQ46();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ47")]
+	public static extern void IRQ47();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ48")]
+	public static extern void IRQ48();
+
+	[DllImport("Mosa.Compiler.x64.Intrinsic::SaveAndDisableInterrupts")]
+	public static extern ulong SaveAndDisableInterrupts();
 
 	[DllImport("Mosa.Compiler.x64.Intrinsic::FrameJump")]
 	public static extern void FrameJump(Pointer rip, Pointer rsp, Pointer rbp, Pointer exceptionRegister);
