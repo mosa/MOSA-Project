@@ -35,7 +35,7 @@ internal sealed class DesktopTools
 		this.taskbar = taskbar;
 		stress = Create("Stress Test Manager", "Stress", 104);
 		tasks = Create("Task Manager", "Tasks", 48);
-		performance = Create("CPU Performance Monitor", "CPU Perf", 132, 88);
+		performance = Create("CPU Performance Monitor", "CPU", 132, 88);
 		files = Create("File Explorer", "Files", 76);
 		taskbar.Redraw();
 	}
