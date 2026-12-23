@@ -85,7 +85,21 @@ public static class BootMemoryMap
 		var entry = Multiboot.V2.MemoryMapStart;
 		for (var i = 0; i < Multiboot.V2.MemoryMapEntries; i++)
 		{
-			SetMemoryMap(entry.BaseAddress, entry.Length, entry.Type == 1 ? BootMemoryType.Available : BootMemoryType.Reserved);
+			var start = entry.BaseAddress64;
+			var length = entry.Length;
+			if (Pointer.Size == 4)
+			{
+				var limit = PhysicalMemoryEnd.ToUInt64();
+				if (start >= limit)
+				{
+					entry = entry.GetNext();
+					continue;
+				}
+				if (length > limit - start)
+					length = limit - start;
+			}
+
+			SetMemoryMap(new Pointer(start), length, entry.Type == 1 ? BootMemoryType.Available : BootMemoryType.Reserved);
 			entry = entry.GetNext();
 		}
 	}

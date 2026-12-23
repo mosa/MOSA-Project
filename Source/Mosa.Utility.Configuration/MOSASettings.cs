@@ -49,6 +49,12 @@ public partial class MosaSettings
 
 	#region Properties
 
+	public bool X86LegacySupport
+	{
+		get => Settings.GetValue(Name.Compiler_x86_LegacySupport, false);
+		set => Settings.SetValue(Name.Compiler_x86_LegacySupport, value);
+	}
+
 	public string AsmFile
 	{
 		get => Settings.GetValue(Name.CompilerDebug_AsmFile, null);

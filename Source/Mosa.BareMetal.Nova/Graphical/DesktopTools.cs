@@ -91,14 +91,20 @@ internal sealed class DesktopTools
 		else if (window == memory)
 			memoryApp ??= new MemoryPerformanceMonitorApp(metrics);
 		else if (window == monitor)
+		{
+			WindowsDesktop.TraceStartup("Allocating thread monitor...");
 			monitorApp ??= new TaskMonitorApp(metrics);
+		}
+		WindowsDesktop.TraceStartup("Sampling metrics...");
 		metrics.SampleIfDue();
+		WindowsDesktop.TraceStartup("Showing thread window...");
 		if (window.Client.IsMinimized)
 			manager.Restore(window);
 		else
 			manager.SetVisible(window, true);
 		taskbar.SetEntryVisible(window, true);
 		manager.Focus(window);
+		WindowsDesktop.TraceStartup("Rendering thread monitor...");
 		Render(window);
 	}
 
