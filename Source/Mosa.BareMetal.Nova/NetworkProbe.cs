@@ -1,5 +1,6 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using Mosa.BareMetal.Nova.Graphical;
 using Mosa.DeviceSystem.Framework;
 using Mosa.DeviceSystem.Network;
 using Mosa.DeviceSystem.Services;
@@ -95,7 +96,10 @@ public static class NetworkProbe
 			if (stage == 0 && (dhcp.State == DhcpState.Bound || (dhcp.State == DhcpState.Fallback && configuration.IsConfigured)))
 			{
 				if (dhcp.State == DhcpState.Bound)
+				{
 					Debug.WriteLine("NETWORK-PROBE: DHCP address ", (ulong)dhcp.Address);
+					WindowsDesktop.ReportNetworkConfiguration(dhcp.Address, dhcp.Gateway, dhcp.Dns);
+				}
 				else
 					Debug.WriteLine("NETWORK-PROBE: static address ", (ulong)dhcp.Address);
 				Debug.WriteLine("NETWORK-PROBE: gateway ", (ulong)dhcp.Gateway);
