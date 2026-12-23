@@ -1,8 +1,11 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using Mosa.Compiler.Framework;
 using Mosa.Compiler.x86.Transforms.Optimizations.Auto.Specific;
 using Mosa.Compiler.x86.Transforms.Optimizations.Manual.Rewrite;
+using Mosa.Utility.Configuration;
 using Xunit;
 
 namespace Mosa.Compiler.x86.xUnit;
@@ -109,13 +112,19 @@ public class BmiOptimizationTests
 	}
 
 	[Theory]
-	[InlineData(0, false)]
-	[InlineData(0, true)]
-	[InlineData(1, false)]
-	[InlineData(1, true)]
-	[InlineData(2, false)]
-	[InlineData(2, true)]
-	public void IrShiftUsesBmiOnlyForVariableCount(int kind, bool constant)
+	[InlineData(0, false, false)]
+	[InlineData(0, true, false)]
+	[InlineData(1, false, false)]
+	[InlineData(1, true, false)]
+	[InlineData(2, false, false)]
+	[InlineData(2, true, false)]
+	[InlineData(0, false, true)]
+	[InlineData(0, true, true)]
+	[InlineData(1, false, true)]
+	[InlineData(1, true, true)]
+	[InlineData(2, false, true)]
+	[InlineData(2, true, true)]
+	public void IrShiftUsesBmiOnlyForVariableCount(int kind, bool constant, bool legacy)
 	{
 		var registers = new VirtualRegisters(true);
 		var context = new Context(new BasicBlocks().CreateBlock().AfterFirst);
@@ -123,9 +132,14 @@ public class BmiOptimizationTests
 		var normal = new[] { X86.Shl32, X86.Shr32, X86.Sar32 }[kind];
 		var bmi = new[] { X86.Shlx32, X86.Shrx32, X86.Sarx32 }[kind];
 		var rule = new BaseTransform[] { Transforms.BaseIR.ShiftLeft32.Instance, Transforms.BaseIR.ShiftRight32.Instance, Transforms.BaseIR.ArithShiftRight32.Instance }[kind];
+		var compiler = (Framework.Compiler)RuntimeHelpers.GetUninitializedObject(typeof(Framework.Compiler));
+		var settings = new MosaSettings { X86LegacySupport = legacy };
+		typeof(Framework.Compiler).GetField("<MosaSettings>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(compiler, settings);
+		var transform = NewTransform(registers);
+		typeof(Transform).GetProperty(nameof(Transform.Compiler)).SetValue(transform, compiler);
 		context.SetInstruction(ir, registers.Allocate32(), registers.Allocate32(), constant ? Operand.Constant32_1 : registers.Allocate32());
-		rule.Transform(context, NewTransform(registers));
-		Assert.Same(constant ? normal : bmi, context.Instruction);
+		rule.Transform(context, transform);
+		Assert.Same(constant || legacy ? normal : bmi, context.Instruction);
 	}
 
 	[Fact]
