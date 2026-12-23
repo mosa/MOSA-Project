@@ -197,7 +197,7 @@ jobs:
           compression-level: 9
 
   linux-arm64-host-testing:
-    name: Linux ARM64 Build and Unit Tests
+    name: Linux ARM64 Build
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     steps:
@@ -376,9 +376,9 @@ jobs:
   linux-arm32-unit-testing:
     strategy:
       matrix:
-        optimizations: ["0", "1"]
+        optimizations: ["0", "9"]
       fail-fast: false
-    name: Linux - Arm32 - Unit Tests -o${{ matrix.optimizations }}
+    name: Linux - ARM32 - Unit Tests -o${{ matrix.optimizations }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     needs: linux-build
@@ -402,7 +402,7 @@ jobs:
         run: sudo apt-get -y -o Acquire::Retries=5 install qemu-system-arm
       - name: Make Artifact Folder
         run: mkdir artifact
-      - name: Arm32 Unit Tests
+      - name: ARM32 Unit Tests
         run: |
           IFS=',' read -r -a optimizations <<< "${{ matrix.optimizations }}"
           for optimization in "${optimizations[@]}"; do
