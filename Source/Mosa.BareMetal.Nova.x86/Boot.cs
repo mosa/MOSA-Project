@@ -11,13 +11,13 @@ public static class Boot
 		Debug.WriteLine("Boot::Main()");
 		Debug.WriteLine("MOSA x86 Kernel");
 
-		var windows = BootOptions.IsValue("novaui", "windows");
-		var consoleMode = BootOptions.IsValue("novaui", "consolemode");
+		var windows = Program.UseWindowsDesktop();
+		var consoleMode = Program.UseConsole();
 		if (windows)
 			Program.ShowDesktopStartup();
 
 		var threadName = windows ? "Nova Desktop" : consoleMode ? "Nova Console" : "Nova Startup";
-		Scheduler.CreateThread(Program.EntryPoint, threadName);
+		Scheduler.CreateThread(Program.EntryPoint, threadName, windows ? SchedulerPriority.High : SchedulerPriority.Medium);
 		Scheduler.Start();
 		Debug.WriteLine("Nova scheduler stopped unexpectedly.");
 		Debug.Fatal();

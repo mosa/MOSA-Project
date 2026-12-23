@@ -33,6 +33,11 @@ internal sealed class SystemConsoleLog
 			+ " (width " + Difference(oldWidth, width) + ", height " + Difference(oldHeight, height) + ")";
 	}
 
+	internal static string FormatIPv4(uint address)
+	{
+		return (address >> 24) + "." + ((address >> 16) & 255) + "." + ((address >> 8) & 255) + "." + (address & 255);
+	}
+
 	private static string Difference(int previous, int current)
 	{
 		var difference = (long)current - previous;

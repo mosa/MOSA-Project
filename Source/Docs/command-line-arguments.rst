@@ -40,15 +40,14 @@ request and retains bootloader memory, original stacks and GDT. Limine's IDT is 
 leaving an NMI/fault window before the trampoline installs
 its containment IDT; this experiment is not validated for physical hardware. The disable option takes
 precedence. The separate ``x64-scheduler-test=1`` option enables an isolated single-processor
-TestWorld diagnostic only. For Nova, ``experimental-x64-nova=1,novaui=windows`` selects the
-experimental x64 UEFI desktop. Add ``secondary-processors=1,experimental-secondary-scheduler=1``
-to opt into its experimental multicore scheduler; request multiple QEMU processors as well.
-The x64 SMP path requires an Intel xAPIC configuration whose memory types can be audited, a working
-ACPI I/O PM timer, and compatible Limine/ACPI processor records; it fails closed otherwise. AP local
-APIC timers provide periodic scheduling, calibrated against the PM timer. The BSP retains its existing
-IRQ0 clock path. Multicore GC stop is not supported, and QEMU results do not establish physical-hardware
-safety. Other custom Limine entry points remain unsupported unless they explicitly opt into this path.
-See :doc:`demos` for launch scripts and limitations. The separately gated
+TestWorld diagnostic only. For Nova, ``experimental-x64-nova=1,ui=gui`` selects the
+experimental x64 UEFI desktop. The x64 SMP path requires an Intel xAPIC configuration whose memory
+types can be audited, a working ACPI I/O PM timer, and compatible Limine/ACPI processor records;
+it fails closed otherwise. AP local APIC timers provide periodic scheduling, calibrated against the
+PM timer. The BSP retains its existing IRQ0 clock path. Multicore GC stop is not supported, and QEMU
+results do not establish physical-hardware safety. Other custom Limine entry points remain unsupported
+unless they explicitly opt into this path. See :doc:`demos` for launch scripts and limitations.
+The separately gated
 ``x64-apic-register-test=1`` runs a read-only BSP APIC register probe only when the Intel
 memory-type audit succeeds, one firmware processor is enabled, and no Limine SMP request exists.
 It does not attach or configure the APIC. See the x64 UEFI diagnostic README and
@@ -173,6 +172,10 @@ It does not attach or configure the APIC. See the x64 UEFI diagnostic README and
 
     -display,Emulator.Display,on
     -display-off,Emulator.Display,off
+    -fullscreen,Emulator.FullScreen,true
+    -fullscreen-off,Emulator.FullScreen,false
+    -host-screen,Emulator.HostScreen,true
+    -host-screen-off,Emulator.HostScreen,false
     -memory,Emulator.Memory,{value}
     -cores,Emulator.Cores,{value}
     -gdb,Emulator.GDB,true
@@ -211,6 +214,8 @@ It does not attach or configure the APIC. See the x64 UEFI diagnostic README and
 
     -osname,OS.Name,{value}
     -bootoptions,OS.BootOptions,{value}
+    -gui,OS.UserInterface,gui
+    -console,OS.UserInterface,console
     -bootloader-timeout,BootLoader.Timeout,{value}
 
     Launcher - Boot:

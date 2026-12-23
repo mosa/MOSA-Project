@@ -8,22 +8,29 @@ using Mosa.Windows;
 
 namespace Mosa.BareMetal.Nova.Graphical;
 
-/// <summary>Four reusable, cooperatively paused scheduler workers; closing the app stops their work.</summary>
+/// <summary>Reusable, cooperatively paused scheduler workers; closing the app stops their work.</summary>
 internal sealed class StressTestApp
 {
+	internal const int MandelbrotSize = 256;
+	internal const int MandelbrotIterations = 96;
+
 	private sealed class Worker
 	{
 		internal int Enabled;
 		internal int Batches;
 		internal int Checksum;
+		internal int RowsCompleted;
+		internal int TimingVersion;
+		internal int StartTenths = -1;
+		internal int EndTenths = -1;
 		internal uint Slot;
 		internal bool Created;
 		internal uint[] Memory;
 	}
 
-	private static readonly Worker[] workers = { new Worker(), new Worker(), new Worker(), new Worker() };
-	private static readonly string[] names = { "Integer mixing", "Prime search", "Memory sweep", "Buffer checksum" };
-	private static readonly ThreadStart[] entryPoints = { RunInteger, RunPrimes, RunMemory, RunChecksum };
+	private static readonly Worker[] workers = { new Worker(), new Worker(), new Worker(), new Worker(), new Worker() };
+	private static readonly string[] names = { "Integer mixing", "Prime search", "Memory sweep", "Buffer checksum", "Mandelbrot" };
+	private static readonly ThreadStart[] entryPoints = { RunInteger, RunPrimes, RunMemory, RunChecksum, RunMandelbrotWorker };
 	private readonly StressRandomCycle cycle = new StressRandomCycle(workers.Length);
 	private int width;
 	private int height;
@@ -55,16 +62,15 @@ internal sealed class StressTestApp
 			var enabled = Read(ref worker.Enabled) != 0;
 			Button(surface, glyphs, Math.Max(344, width - 72), y - 2, 64, enabled ? "On" : "Off", enabled);
 		}
-		Draw(surface, glyphs, 8, 208, "1-4: toggle worker  A: all on  O: all off", 0xFF80C8FF);
-		Draw(surface, glyphs, 8, 228, "R: random per-worker cycling (1-5 sec).", 0xFFFFFFFF);
-		Draw(surface, glyphs, 8, 248, "Off pauses work; close turns all off.", 0xFFFFFFFF);
-		Draw(surface, glyphs, 8, 268, "Watch CPU, thread IDs and time in Threads.", 0xFFFFFFFF);
+		Draw(surface, glyphs, 8, 240, "Mandelbrot last run", 0xFF80C8FF);
+		DrawMandelbrotTiming(surface, glyphs, workers[4], 8, 260);
+		Draw(surface, glyphs, 8, 328, "1-5: toggle  A: all  O: off  R: random", 0xFF80C8FF);
 	}
 
-	public void Click(int x, int y)
+	public bool Click(int x, int y)
 	{
 		if (x < 0 || y < 0 || x >= width || y >= height)
-			return;
+			return false;
 		if (y >= 32 && y < 56)
 		{
 			if (x >= 8 && x < 80) SetAll(true);
@@ -75,6 +81,7 @@ internal sealed class StressTestApp
 			if (x >= Math.Max(344, width - 72) && x < Math.Max(344, width - 72) + 64
 				&& y >= 86 + index * 28 && y < 110 + index * 28)
 				SetManually(index, Read(ref workers[index].Enabled) == 0);
+		return false;
 	}
 
 	public void KeyPressed(Key key)
@@ -82,7 +89,7 @@ internal sealed class StressTestApp
 		if (key == null) return;
 		var character = key.Character;
 		if (character >= 'A' && character <= 'Z') character = (char)(character + ('a' - 'A'));
-		if (character >= '1' && character <= '4')
+		if (character >= '1' && character <= '5')
 			SetManually(character - '1', Read(ref workers[character - '1'].Enabled) == 0);
 		else if (character == 'a') SetAll(true);
 		else if (character == 'o') SetAll(false);
@@ -157,6 +164,87 @@ internal sealed class StressTestApp
 	private static void RunPrimes() => Run(1);
 	private static void RunMemory() => Run(2);
 	private static void RunChecksum() => Run(3);
+	private static void RunMandelbrotWorker() => RunMandelbrot(4);
+
+	private static void DrawMandelbrotTiming(Surface surface, GlyphCache glyphs, Worker worker, int x, int y)
+	{
+		var version = Read(ref worker.TimingVersion);
+		var start = Read(ref worker.StartTenths);
+		var end = Read(ref worker.EndTenths);
+		if ((version & 1) != 0 || version != Read(ref worker.TimingVersion))
+			start = end = -1;
+		Draw(surface, glyphs, x, y, "Start " + FormatUptime(start), 0xFFFFFFFF);
+		Draw(surface, glyphs, x, y + 20, "End   " + FormatUptime(end), 0xFFFFFFFF);
+		Draw(surface, glyphs, x, y + 40, "Last run", 0xFFE0E0E0);
+	}
+
+	internal static void DrawMandelbrot(Surface surface, uint[] values, int completedRows, int x, int y, int size = 96)
+	{
+		for (var row = 0; row < size && y + row < surface.Height; row++)
+		{
+			var sourceRow = row * MandelbrotSize / size;
+			for (var column = 0; column < size && x + column < surface.Width; column++)
+			{
+				var value = values != null && sourceRow < completedRows ? values[sourceRow * MandelbrotSize + column * MandelbrotSize / size] : 0;
+				var shade = value == 0 || value >= MandelbrotIterations ? 0u : Math.Min(255u, value * 16);
+				surface.SetPixel(x + column, y + row, 0xFF000000 | (shade << 16) | (shade << 8) | (shade == 0 ? 0u : 255u));
+			}
+		}
+	}
+
+	internal static string FormatUptime(int tenths) => tenths < 0 ? "--" : (tenths / 10) + "." + (tenths % 10) + "s";
+
+	private static int GetUptimeTenths() => Platform.TryGetUptime(out var tenths) && tenths <= int.MaxValue ? (int)tenths : -1;
+
+	private static void RunMandelbrot(int index)
+	{
+		var worker = workers[index];
+		for (;;)
+		{
+			if (Read(ref worker.Enabled) == 0)
+			{
+				Scheduler.IdleForStatistics();
+				continue;
+			}
+			var started = GetUptimeTenths();
+			Interlocked.Exchange(ref worker.RowsCompleted, 0);
+			var row = 0;
+			for (; row < MandelbrotSize && Read(ref worker.Enabled) != 0; row++)
+			{
+				GenerateMandelbrotRow(worker.Memory, row);
+				Interlocked.Exchange(ref worker.RowsCompleted, row + 1);
+			}
+			if (row != MandelbrotSize)
+				continue;
+			var finished = GetUptimeTenths();
+			Interlocked.Increment(ref worker.TimingVersion);
+			Interlocked.Exchange(ref worker.StartTenths, started);
+			Interlocked.Exchange(ref worker.EndTenths, finished);
+			Interlocked.Increment(ref worker.TimingVersion);
+			Interlocked.Increment(ref worker.Batches);
+		}
+	}
+
+	internal static void GenerateMandelbrotRow(uint[] buffer, int row) => GenerateMandelbrotRow(buffer, row, -2.0, -1.5, 3.0);
+
+	internal static void GenerateMandelbrotRow(uint[] buffer, int row, double originReal, double originImaginary, double span)
+	{
+		var imaginary = originImaginary + span * row / MandelbrotSize;
+		for (var column = 0; column < MandelbrotSize; column++)
+		{
+			var real = originReal + span * column / MandelbrotSize;
+			double x = 0, y = 0;
+			var iteration = 0;
+			while (iteration < MandelbrotIterations && x * x + y * y <= 4.0)
+			{
+				var nextX = x * x - y * y + real;
+				y = 2.0 * x * y + imaginary;
+				x = nextX;
+				iteration++;
+			}
+			buffer[row * MandelbrotSize + column] = (uint)iteration;
+		}
+	}
 
 	private static void Run(int index)
 	{

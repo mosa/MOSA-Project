@@ -28,7 +28,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="mosa-x64-nova-") as temporary:
         work = Path(temporary)
         image, binary, serial, screen = (work / name for name in ("disk.img", "kernel.bin", "serial.log", "screen.ppm"))
-        options = "serialdebug,novaui=windows,experimental-x64-nova=1"
+        options = "serialdebug,ui=gui,experimental-x64-nova=1"
         if args.processors > 1:
             options += ",secondary-processors=1,experimental-secondary-scheduler=1,x64-smp-test=1"
         command = ["dotnet", str(bin_dir / "Mosa.Tool.Launcher.Console.dll"), str(bin_dir / "Mosa.BareMetal.Nova.x64.dll"),

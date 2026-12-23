@@ -28,7 +28,7 @@ public static class Startup
 		Debug.Setup();
 		BootStatus.Initalize();
 
-		if (BootOptions.IsValue("novaui", "windows"))
+		if (BootOptions.IsValue("ui", "gui"))
 			ScreenConsole.StartBootCapture(32768);
 
 		Debug.WriteLine("Startup.Initialize()");

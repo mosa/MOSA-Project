@@ -64,6 +64,15 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			Assert.Equal(expected, SystemConsoleLog.ResizeMessage(1280, 720, width, height));
 		}
 
+		[Theory]
+		[InlineData(0x0A00020Fu, "10.0.2.15")]
+		[InlineData(0xC0A80101u, "192.168.1.1")]
+		[InlineData(0xFFFFFFFFu, "255.255.255.255")]
+		public void IPv4AddressUsesDottedDecimal(uint address, string expected)
+		{
+			Assert.Equal(expected, SystemConsoleLog.FormatIPv4(address));
+		}
+
 		[Fact]
 		public void HistoryIsBoundedAndKeepsNewestMessages()
 		{

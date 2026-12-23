@@ -23,10 +23,19 @@ public static class Boot
 	public static void Main()
 	{
 		IDT.SetInterruptHandler(VerifySignal);
+		var interruptState = Platform.Interrupt.SaveAndDisable();
+		var queuedBefore = InterruptQueue.GetLength();
 		Native.Int(InterruptVector.UnitTestSignal);
+		var queuedAfter = InterruptQueue.GetLength();
+		Platform.Interrupt.Restore(interruptState);
 		if (Interlocked.CompareExchange(ref signalReceived, 0, 0) == 0)
 		{
 			Debug.WriteLine("Unit test software interrupt was not dispatched");
+			Debug.Fatal();
+		}
+		if (queuedAfter != queuedBefore)
+		{
+			Debug.WriteLine("Unit test software interrupt was queued as a hardware interrupt");
 			Debug.Fatal();
 		}
 

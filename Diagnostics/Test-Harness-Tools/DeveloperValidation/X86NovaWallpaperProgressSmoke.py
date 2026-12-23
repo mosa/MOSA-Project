@@ -3,7 +3,7 @@
 """Measure native async wallpaper presentation with four-core, hidden QEMU.
 
 Build IMAGE with -video -video-width 1280 -video-height 720 and boot options
-serialdebug,novaui=windows,windowsdisplay=virtio,wallpaper=mosa; pass --virtio.
+serialdebug,ui=gui,windowsdisplay=virtio,wallpaper=mosa; pass --virtio.
 --baseline permits completion-only presentation; --reference compares the final
 unobstructed background with a matching PPM image, not host CPU results.
 """

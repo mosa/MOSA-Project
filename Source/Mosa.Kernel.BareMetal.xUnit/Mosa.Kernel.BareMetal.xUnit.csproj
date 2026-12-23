@@ -4,8 +4,10 @@
 		<OutputType>Exe</OutputType>
 		<DefineConstants>$(DefineConstants);EXPLORER_TESTS</DefineConstants>
 	</PropertyGroup>
+	<Import Project="..\Mosa.Windows\FontResources.targets" />
 
 	<ItemGroup>
+		<MosaFontResource Include="..\Mosa.Windows\FontData\*.bin" />
 		<PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
 		<PackageReference Include="xunit" Version="2.9.3" />
 		<PackageReference Include="xunit.analyzers" Version="2.4.0">
@@ -42,6 +44,7 @@
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\TaskMonitorApp.cs" Link="Windows\TaskMonitorApp.cs" />
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\StressRandomCycle.cs" Link="Windows\StressRandomCycle.cs" />
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\StressTestApp.cs" Link="Windows\StressTestApp.cs" />
+		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\MandelbrotApp.cs" Link="Windows\MandelbrotApp.cs" />
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\DesktopStartupLayout.cs" Link="Windows\DesktopStartupLayout.cs" />
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\WallpaperPresentation.cs" Link="Windows\WallpaperPresentation.cs" />
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\SystemConsoleLog.cs" Link="Windows\SystemConsoleLog.cs" />

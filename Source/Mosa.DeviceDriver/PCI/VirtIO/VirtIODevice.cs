@@ -22,6 +22,9 @@ public class VirtIODevice
 	private readonly ConstrainedPointer notifyCapabilityBar;
 	private readonly uint notifyCapabilityOffset;
 	private readonly uint notifyOffMultiplier;
+	private ConstrainedPointer isrCapabilityBar;
+	private uint isrCapabilityOffset;
+	private bool isrCapabilityFound;
 	private readonly Pointer responseBuffer;
 
 	public bool Initialized { get; private set; }
@@ -54,7 +57,8 @@ public class VirtIODevice
 				continue;
 
 			var configType = pciController.ReadConfig8(configuration, (byte)(capability.Offset + 3));
-			if (configType != VirtIOConfigurationCapabilities.Common && configType != VirtIOConfigurationCapabilities.Notify && configType != VirtIOConfigurationCapabilities.Device)
+			if (configType != VirtIOConfigurationCapabilities.Common && configType != VirtIOConfigurationCapabilities.Notify
+				&& configType != VirtIOConfigurationCapabilities.ISR && configType != VirtIOConfigurationCapabilities.Device)
 				continue;
 			var bar = pciController.ReadConfig8(configuration, (byte)(capability.Offset + 4));
 			var offset = pciController.ReadConfig32(configuration, (byte)(capability.Offset + 8));
@@ -79,6 +83,13 @@ public class VirtIODevice
 					notifyOffMultiplier = pciController.ReadConfig32(configuration, (byte)(capability.Offset + 16));
 					notifyFound = true;
 					break;
+				case VirtIOConfigurationCapabilities.ISR:
+					if (offset >= pciBar.Size)
+						throw new InvalidOperationException($"[{devName}] invalid VirtIO ISR capability offset");
+					isrCapabilityBar = HAL.GetPhysicalMemory(pciBar.Address, pciBar.Size);
+					isrCapabilityOffset = offset;
+					isrCapabilityFound = true;
+					break;
 				case VirtIOConfigurationCapabilities.Device:
 					DeviceConfigurationPointer = HAL.GetPhysicalMemory(pciBar.Address, pciBar.Size);
 					DeviceConfigurationOffset = offset;
@@ -92,6 +103,8 @@ public class VirtIODevice
 
 		responseBuffer = HAL.AllocateDmaMemory(512, 16).Address;
 	}
+
+	public byte ReadInterruptStatus() => isrCapabilityFound ? isrCapabilityBar.Read8(isrCapabilityOffset) : (byte)0;
 
 	public void StartInitialize()
 	{

@@ -12,7 +12,11 @@ internal enum TaskMonitorSort
 {
 	Cpu,
 	Name,
-	ThreadId
+	ThreadId,
+	Time,
+	State,
+	Core,
+	Priority
 }
 
 /// <summary>Lists non-idle scheduler threads with per-sample CPU usage and total running time.</summary>
@@ -21,23 +25,17 @@ internal sealed class TaskMonitorApp
 	private const uint Background = 0xFF1B1B1B;
 	private const uint Grid = 0xFF343434;
 	private const uint Accent = 0xFF16B9E6;
-	private const int SortBarY = 24;
-	private const int HeaderY = 50;
-	private const int RowY = 70;
+	private const int HeaderY = 6;
+	private const int RowY = 26;
 	private const int RowHeight = 16;
 	private const int FooterHeight = 20;
 	private const int IdColumn = 12;
-	private const int CpuColumn = 92;
-	private const int TimeColumn = 148;
-	private const int StateColumn = 220;
-	private const int CoreColumn = 312;
-	private const int NameColumn = 352;
-	private const int CpuButtonX = 84;
-	private const int CpuButtonWidth = 56;
-	private const int NameButtonX = 144;
-	private const int NameButtonWidth = 48;
-	private const int IdButtonX = 196;
-	private const int IdButtonWidth = 80;
+	private const int CpuColumn = 52;
+	private const int TimeColumn = 108;
+	private const int StateColumn = 180;
+	private const int CoreColumn = 272;
+	private const int PriorityColumn = 312;
+	private const int NameColumn = 384;
 
 	private readonly TaskManagerMetrics metrics;
 	private readonly ThreadSnapshot[] capture;
@@ -76,6 +74,7 @@ internal sealed class TaskMonitorApp
 	internal int Count => count;
 	internal ThreadSnapshot GetRow(int index) => rows[index];
 
+	internal static string FormatThreadId(uint id) => id <= 9999 ? id.ToString() : "####";
 	internal static string FormatThreadName(string name) => string.IsNullOrEmpty(name) ? "Unnamed" : name;
 
 	internal static int FilterIdleThreads(ThreadSnapshot[] snapshots, int count, int coreCount)
@@ -103,17 +102,29 @@ internal sealed class TaskMonitorApp
 		}
 
 		surface.Fill(0, 0, width, height, Background);
-		Draw(surface, glyphs, 12, 4, "Threads Monitor", 0xFFFFFFFF);
-		var summary = count + (count == 1 ? " thread" : " threads");
-		Draw(surface, glyphs, Math.Max(12, width - summary.Length * 8 - 12), 4, summary, 0xFFFFFFFF);
-
-		Draw(surface, glyphs, 12, SortBarY + 1, "Sort:", 0xFFE0E0E0);
-		SortButton(surface, glyphs, CpuButtonX, CpuButtonWidth, "CPU %", TaskMonitorSort.Cpu);
-		SortButton(surface, glyphs, NameButtonX, NameButtonWidth, "Name", TaskMonitorSort.Name);
-		SortButton(surface, glyphs, IdButtonX, IdButtonWidth, "Thread ID", TaskMonitorSort.ThreadId);
-
-		DrawRow(surface, glyphs, HeaderY, "Thread ID", "CPU %", "Time (s)", "State", "Core", "Name", 0xFF80C8FF);
+		DrawRow(surface, glyphs, HeaderY, "ID", "CPU %", "Time (s)", "State", "Core", "Priority", "Name", 0xFF80C8FF);
 		surface.Fill(0, HeaderY + 17, width, 1, Grid);
+		var selectedX = Sort switch
+		{
+			TaskMonitorSort.ThreadId => IdColumn,
+			TaskMonitorSort.Cpu => CpuColumn,
+			TaskMonitorSort.Time => TimeColumn,
+			TaskMonitorSort.State => StateColumn,
+			TaskMonitorSort.Core => CoreColumn,
+			TaskMonitorSort.Priority => PriorityColumn,
+			_ => NameColumn
+		};
+		var selectedWidth = Sort switch
+		{
+			TaskMonitorSort.ThreadId => 16,
+			TaskMonitorSort.Cpu => 40,
+			TaskMonitorSort.Time => 64,
+			TaskMonitorSort.State => 40,
+			TaskMonitorSort.Core => 32,
+			TaskMonitorSort.Priority => 64,
+			_ => 32
+		};
+		surface.Fill(selectedX, HeaderY + 17, selectedWidth, 1, Accent);
 
 		var footerY = Math.Max(0, height - FooterHeight);
 		var visibleRows = Math.Max(1, (footerY - RowY) / RowHeight);
@@ -126,14 +137,24 @@ internal sealed class TaskMonitorApp
 			var thread = rows[index];
 			var time = metrics.TryGetRunTenths(thread.RunTicks, thread.ProcessorIndex, out var tenths) ? FormatTenths(tenths) : "--";
 			DrawRow(surface, glyphs, RowY + (index - start) * RowHeight,
-				thread.ID.ToString(), FormatCpu(cpuTenths[index]), time, StatusName(thread.Status),
-				thread.ProcessorIndex < 0 ? "-" : thread.ProcessorIndex.ToString(), FormatThreadName(thread.Name), 0xFFFFFFFF);
+				FormatThreadId(thread.ID), FormatCpu(cpuTenths[index]), time, StatusName(thread.Status),
+				thread.ProcessorIndex < 0 ? "-" : thread.ProcessorIndex.ToString(), PriorityName(thread.Priority), FormatThreadName(thread.Name), 0xFFFFFFFF);
 		}
 
 		surface.Fill(0, footerY, width, FooterHeight, 0xFF2A2A2A);
-		Draw(surface, glyphs, 8, footerY + 2, "< Prev", page > 0 ? 0xFFFFFFFF : 0xFF808080);
-		Draw(surface, glyphs, Math.Max(72, width / 2 - 32), footerY + 2, (page + 1) + "/" + (lastPage + 1), 0xFFFFFFFF);
-		Draw(surface, glyphs, Math.Max(0, width - 56), footerY + 2, "Next >", page < lastPage ? 0xFFFFFFFF : 0xFF808080);
+		var pages = (page + 1) + "/" + (lastPage + 1);
+		var summary = pages + "  " + count + (count == 1 ? " thread" : " threads");
+		if (width >= 112)
+		{
+			Draw(surface, glyphs, 8, footerY + 2, "< Prev", page > 0 ? 0xFFFFFFFF : 0xFF808080);
+			Draw(surface, glyphs, width - 56, footerY + 2, "Next >", page < lastPage ? 0xFFFFFFFF : 0xFF808080);
+			if (summary.Length * 8 > width - 128)
+				summary = pages;
+			if (summary.Length * 8 <= width - 112)
+				Draw(surface, glyphs, (width - summary.Length * 8) / 2, footerY + 2, summary, 0xFFFFFFFF);
+		}
+		else if (pages.Length * 8 <= width)
+			Draw(surface, glyphs, (width - pages.Length * 8) / 2, footerY + 2, pages, 0xFFFFFFFF);
 	}
 
 	private void Capture()
@@ -217,10 +238,23 @@ internal sealed class TaskMonitorApp
 		var result = Sort switch
 		{
 			TaskMonitorSort.Cpu => cpuB.CompareTo(cpuA),
+			TaskMonitorSort.Time => CompareRunTime(a, b),
+			TaskMonitorSort.State => CompareNames(StatusName(a.Status), StatusName(b.Status)),
+			TaskMonitorSort.Core => a.ProcessorIndex.CompareTo(b.ProcessorIndex),
+			TaskMonitorSort.Priority => ((int)b.Priority).CompareTo((int)a.Priority),
 			TaskMonitorSort.Name => CompareNames(FormatThreadName(a.Name), FormatThreadName(b.Name)),
 			_ => 0
 		};
 		return result != 0 ? result : a.ID.CompareTo(b.ID);
+	}
+
+	private int CompareRunTime(ThreadSnapshot a, ThreadSnapshot b)
+	{
+		var availableA = metrics.TryGetRunTenths(a.RunTicks, a.ProcessorIndex, out var timeA);
+		var availableB = metrics.TryGetRunTenths(b.RunTicks, b.ProcessorIndex, out var timeB);
+		if (availableA != availableB)
+			return availableA ? -1 : 1;
+		return availableA ? timeB.CompareTo(timeA) : 0;
 	}
 
 	internal static int CompareNames(string a, string b)
@@ -248,28 +282,27 @@ internal sealed class TaskMonitorApp
 			return;
 		if (y >= Math.Max(0, height - FooterHeight))
 		{
-			if (x < 64 && page > 0)
+			if (width >= 112 && x < 56 && page > 0)
 				page--;
-			else if (x >= width - 64 && page < lastPage)
+			else if (width >= 112 && x >= width - 56 && page < lastPage)
 				page++;
-		}
-		else if (y >= SortBarY && y < SortBarY + 18)
-		{
-			if (x >= CpuButtonX && x < CpuButtonX + CpuButtonWidth)
-				SetSort(TaskMonitorSort.Cpu);
-			else if (x >= NameButtonX && x < NameButtonX + NameButtonWidth)
-				SetSort(TaskMonitorSort.Name);
-			else if (x >= IdButtonX && x < IdButtonX + IdButtonWidth)
-				SetSort(TaskMonitorSort.ThreadId);
 		}
 		else if (y >= HeaderY && y < HeaderY + RowHeight)
 		{
-			if (x >= IdColumn && x < CpuColumn)
-				SetSort(TaskMonitorSort.ThreadId);
-			else if (x >= CpuColumn && x < TimeColumn)
-				SetSort(TaskMonitorSort.Cpu);
-			else if (x >= NameColumn)
+			if (x >= NameColumn)
 				SetSort(TaskMonitorSort.Name);
+			else if (x >= PriorityColumn)
+				SetSort(TaskMonitorSort.Priority);
+			else if (x >= CoreColumn)
+				SetSort(TaskMonitorSort.Core);
+			else if (x >= StateColumn)
+				SetSort(TaskMonitorSort.State);
+			else if (x >= TimeColumn)
+				SetSort(TaskMonitorSort.Time);
+			else if (x >= CpuColumn)
+				SetSort(TaskMonitorSort.Cpu);
+			else if (x >= IdColumn)
+				SetSort(TaskMonitorSort.ThreadId);
 		}
 	}
 
@@ -300,25 +333,25 @@ internal sealed class TaskMonitorApp
 		}
 	}
 
-	private void SortButton(Surface surface, GlyphCache glyphs, int x, int buttonWidth, string label, TaskMonitorSort sort)
-	{
-		var selected = Sort == sort;
-		surface.Fill(x, SortBarY, buttonWidth, 18, selected ? 0xFF1F4F66 : 0xFF2A2A2A);
-		if (selected)
-			surface.Fill(x, SortBarY + 16, buttonWidth, 2, Accent);
-		Draw(surface, glyphs, x + (buttonWidth - label.Length * 8) / 2, SortBarY + 1, label, selected ? 0xFFFFFFFF : 0xFFC0C0C0);
-	}
-
 	private static void DrawRow(Surface surface, GlyphCache glyphs, int y,
-		string id, string cpu, string time, string state, string core, string name, uint color)
+		string id, string cpu, string time, string state, string core, string priority, string name, uint color)
 	{
 		Draw(surface, glyphs, IdColumn, y, id, color);
 		Draw(surface, glyphs, CpuColumn, y, cpu, color);
 		Draw(surface, glyphs, TimeColumn, y, time, color);
 		Draw(surface, glyphs, StateColumn, y, state, color);
 		Draw(surface, glyphs, CoreColumn, y, core, color);
+		Draw(surface, glyphs, PriorityColumn, y, priority, color);
 		Draw(surface, glyphs, NameColumn, y, name, color);
 	}
+
+	internal static string PriorityName(SchedulerPriority priority) => priority switch
+	{
+		SchedulerPriority.Low => "Low",
+		SchedulerPriority.Medium => "Med",
+		SchedulerPriority.High => "High",
+		_ => "?"
+	};
 
 	private static string StatusName(ThreadStatus status) => status switch
 	{

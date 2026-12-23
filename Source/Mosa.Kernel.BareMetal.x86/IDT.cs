@@ -2313,6 +2313,10 @@ public static class IDT
 				LocalAPIC.SendEndOfInterrupt();
 				return;
 
+			case InterruptVector.UnitTestSignal:
+				Interrupt?.Invoke(stack.Interrupt, stack.ErrorCode);
+				return;
+
 			case Scheduler.IRQ.SystemCall:
 				BareMetal.Scheduler.SystemCall(stackStatePointer, new Pointer(stack.EAX));
 				break;

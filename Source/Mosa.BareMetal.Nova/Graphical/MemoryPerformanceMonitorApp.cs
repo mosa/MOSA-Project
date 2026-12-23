@@ -24,27 +24,39 @@ internal sealed class MemoryPerformanceMonitorApp
 		var width = surface.Width;
 		var height = surface.Height;
 		surface.Fill(0, 0, width, height, Background);
-		Draw(surface, glyphs, 12, 6, "Memory", 0xFFFFFFFF);
-		var total = metrics.MemoryAvailable ? FormatPages(metrics.TotalPages) : "--";
-		Draw(surface, glyphs, Math.Max(12, width - total.Length * 8 - 12), 6, total, 0xFFFFFFFF);
-		Draw(surface, glyphs, 12, 28, "Physical memory usage", 0xFFE0E0E0);
+		var total = metrics.MemoryAvailable ? FormatCapacity(metrics.TotalPages) : "--";
+		var totalX = Math.Max(12, width - total.Length * 8 - 12);
+		BitmapText.Draw(surface, glyphs, "Physical memory usage", 12, 6, 0xFFE0E0E0,
+			new Rectangle(0, 0, Math.Max(0, totalX - 8), height));
+		Draw(surface, glyphs, totalX, 6, total, 0xFFFFFFFF);
 		var graphWidth = Math.Max(0, width - 24);
-		var usageHeight = Math.Max(0, (height - 125) * 2 / 3);
-		CPUPerformanceMonitorApp.Graph(surface, 12, 48, graphWidth, usageHeight, metrics.MemoryHistory, metrics.HistoryCount, metrics.SampleCount);
-		var deltaLabelY = 48 + usageHeight + 4;
+		var usageHeight = Math.Max(0, (height - 103) * 2 / 3);
+		CPUPerformanceMonitorApp.Graph(surface, 12, 26, graphWidth, usageHeight, metrics.MemoryHistory, metrics.HistoryCount, metrics.SampleCount);
+		var deltaLabelY = 26 + usageHeight + 4;
 		Draw(surface, glyphs, 12, deltaLabelY, "Memory change per sample (+/-)", 0xFFE0E0E0);
 		var deltaY = deltaLabelY + 18;
 		var deltaHeight = Math.Max(0, height - deltaY - 55);
 		var scale = DeltaScale(metrics.MemoryDeltaHistory, metrics.HistoryCount);
-		DeltaGraph(surface, 12, deltaY, graphWidth, deltaHeight, metrics.MemoryDeltaHistory, metrics.HistoryCount, scale);
+		var upperBound = "+" + FormatPages(scale);
+		var lowerBound = "-" + FormatPages(scale);
+		var labelWidth = Math.Max(upperBound.Length, lowerBound.Length) * 8;
+		var showBounds = deltaHeight >= 32 && graphWidth >= labelWidth + 88;
+		var deltaGraphWidth = showBounds ? graphWidth - labelWidth - 8 : graphWidth;
+		DeltaGraph(surface, 12, deltaY, deltaGraphWidth, deltaHeight, metrics.MemoryDeltaHistory, metrics.HistoryCount, scale);
+		if (showBounds)
+		{
+			var labelX = 12 + deltaGraphWidth + 8;
+			Draw(surface, glyphs, labelX, deltaY, upperBound, 0xFFE0E0E0);
+			Draw(surface, glyphs, labelX, deltaY + deltaHeight - 16, lowerBound, 0xFFE0E0E0);
+		}
 		var detailY = deltaY + deltaHeight + 3;
 		Draw(surface, glyphs, 12, detailY, "60 samples", 0xFFE0E0E0);
-		Draw(surface, glyphs, Math.Max(12, width - 20), detailY, "0", 0xFFE0E0E0);
+		Draw(surface, glyphs, Math.Max(12, 12 + deltaGraphWidth - 8), detailY, "0", 0xFFE0E0E0);
 		var used = metrics.MemoryAvailable ? FormatPages(metrics.UsedPages) : "--";
 		var free = metrics.MemoryAvailable ? FormatPages(metrics.FreePages) : "--";
 		var delta = metrics.HistoryCount == 0 ? long.MinValue : metrics.MemoryDeltaHistory[metrics.HistoryCount - 1];
 		Draw(surface, glyphs, 12, detailY + 16, "Used " + used + "  Free " + free, 0xFFFFFFFF);
-		Draw(surface, glyphs, 12, detailY + 32, "Delta " + FormatDelta(delta) + "  Scale +/-" + FormatPages(scale), 0xFFFFFFFF);
+		Draw(surface, glyphs, 12, detailY + 32, "Delta " + FormatDelta(delta), 0xFFFFFFFF);
 	}
 
 	internal static uint DeltaScale(long[] history, int count)
@@ -89,10 +101,19 @@ internal sealed class MemoryPerformanceMonitorApp
 		}
 	}
 
-	internal static string FormatPages(uint pages) => ((ulong)pages * Page.Size / 1024) + " KiB";
+	internal static string FormatCapacity(uint pages)
+	{
+		var bytes = (ulong)pages * Page.Size;
+		var gib = bytes >= 1024UL * 1024 * 1024;
+		var unit = gib ? 1024UL * 1024 * 1024 : 1024UL * 1024;
+		var tenths = bytes * 10 / unit;
+		return (tenths / 10) + "." + (tenths % 10) + (gib ? " GB" : " MB");
+	}
+
+	internal static string FormatPages(uint pages) => ((ulong)pages * Page.Size / 1024) + " KB";
 
 	internal static string FormatDelta(long pages) => pages == long.MinValue ? "--"
-		: (pages > 0 ? "+" : pages < 0 ? "-" : "") + ((ulong)Math.Abs(pages) * Page.Size / 1024) + " KiB";
+		: (pages > 0 ? "+" : pages < 0 ? "-" : "") + ((ulong)Math.Abs(pages) * Page.Size / 1024) + " KB";
 
 	private static void Draw(Surface surface, GlyphCache glyphs, int x, int y, string text, uint color) =>
 		BitmapText.Draw(surface, glyphs, text, x, y, color, new Rectangle(0, 0, surface.Width, surface.Height));

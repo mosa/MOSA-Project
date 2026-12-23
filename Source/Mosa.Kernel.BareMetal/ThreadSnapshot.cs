@@ -14,6 +14,7 @@ public readonly struct ThreadSnapshot
 	public string Name { get; }
 	public int ProcessorIndex { get; }
 	public ThreadStatus Status { get; }
+	public SchedulerPriority Priority { get; }
 	public uint Ticks { get; }
 	public uint RunTicks { get; }
 
@@ -24,6 +25,7 @@ public readonly struct ThreadSnapshot
 		Name = thread.Name;
 		ProcessorIndex = Interlocked.CompareExchange(ref thread.ProcessorIndex, 0, 0);
 		Status = status;
+		Priority = thread.Priority;
 		Ticks = thread.Ticks;
 		RunTicks = thread.RunTicks;
 	}

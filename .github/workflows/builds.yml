@@ -23,7 +23,7 @@ jobs:
       - name: Set net10.0
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: "9.0.x"
+          dotnet-version: "10.0.x"
       - name: View Build Version
         run: echo ${{ env.BUILD_VERSION }}
       - name: View Github Info
@@ -95,7 +95,7 @@ jobs:
       - name: Set net10.0
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: "9.0.x"
+          dotnet-version: "10.0.x"
       - name: View Build Version
         run: echo ${{ env.BUILD_VERSION }}
       - name: View Github Info
@@ -135,7 +135,7 @@ jobs:
       - name: Set net10.0
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: "9.0.x"
+          dotnet-version: "10.0.x"
       - name: View Build Version
         run: echo ${{ env.BUILD_VERSION }}
       - name: View Github Info
@@ -167,7 +167,7 @@ jobs:
       - name: Set net10.0
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: "9.0.x"
+          dotnet-version: "10.0.x"
       - name: View Build Version
         run: echo ${{ env.BUILD_VERSION }}
       - name: View Github Info
@@ -272,7 +272,7 @@ jobs:
       - name: Set net10.0
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: "9.0.x"
+          dotnet-version: "10.0.x"
       - name: Checkout
         uses: actions/checkout@v7
         with:
@@ -314,7 +314,7 @@ jobs:
       - name: Set net10.0
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: "9.0.x"
+          dotnet-version: "10.0.x"
       - name: Checkout
         uses: actions/checkout@v7
         with:
@@ -357,7 +357,7 @@ jobs:
       - name: Set net10.0
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: "9.0.x"
+          dotnet-version: "10.0.x"
       - name: Checkout
         uses: actions/checkout@v7
         with:
@@ -399,7 +399,7 @@ jobs:
       - name: Set net10.0
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: "9.0.x"
+          dotnet-version: "10.0.x"
       - name: Checkout
         uses: actions/checkout@v7
         with:
@@ -439,7 +439,7 @@ jobs:
       - name: Set net10.0
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: "9.0.x"
+          dotnet-version: "10.0.x"
       - name: Checkout
         uses: actions/checkout@v7
         with:
@@ -501,7 +501,7 @@ jobs:
       - name: Nova Console Demo Tests
         run: |
           foreach ($optimization in "${{ matrix.optimizations }}".Split(',')) {
-            bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.Nova.x86.dll "-o$optimization" -check -diag -test -output-counters -bootoptions novaui=consolemode,serialdebug
+            bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.Nova.x86.dll "-o$optimization" -check -diag -test -output-counters -bootoptions ui=console,serialdebug
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
       - name: Nova VMware SVGA Demo Tests
@@ -524,7 +524,7 @@ jobs:
       - name: Set net10.0
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: "9.0.x"
+          dotnet-version: "10.0.x"
       - name: Checkout
         uses: actions/checkout@v7
         with:
@@ -557,7 +557,7 @@ jobs:
           set -e
           IFS=',' read -r -a optimizations <<< "${{ matrix.optimizations }}"
           for optimization in "${optimizations[@]}"; do
-            dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x86.dll -o"$optimization" -check -diag -test -output-counters -bootoptions novaui=consolemode,serialdebug
+            dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x86.dll -o"$optimization" -check -diag -test -output-counters -bootoptions ui=console,serialdebug
           done
       - name: Nova VMware SVGA Demo Tests
         run: |
@@ -580,7 +580,7 @@ jobs:
       - name: Set net10.0
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: "9.0.x"
+          dotnet-version: "10.0.x"
       - name: Checkout
         uses: actions/checkout@v7
         with:
@@ -611,7 +611,7 @@ jobs:
           set -e
           IFS=',' read -r -a optimizations <<< "${{ matrix.optimizations }}"
           for optimization in "${optimizations[@]}"; do
-            dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x86.dll -o"$optimization" -check -diag -test -output-counters -bootoptions novaui=consolemode,serialdebug
+            dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x86.dll -o"$optimization" -check -diag -test -output-counters -bootoptions ui=console,serialdebug
           done
       - name: Nova VMware SVGA Demo Tests
         run: |

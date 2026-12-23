@@ -2,7 +2,9 @@
 	<PropertyGroup>
 		<OutputType>Exe</OutputType>
 	</PropertyGroup>
+	<Import Project="..\Mosa.Windows\FontResources.targets" />
 	<ItemGroup>
+		<MosaFontResource Include="..\Mosa.Windows\FontData\InterWallpaperFont_*.bin" />
 		<Compile Include="..\Mosa.Windows\Surface.cs" Link="Graphics\Surface.cs" />
 		<Compile Include="..\Mosa.Windows\Rectangle.cs" Link="Graphics\Rectangle.cs" />
 		<Compile Include="..\Mosa.Windows\MosaWallpaperRenderer.cs" Link="Graphics\MosaWallpaperRenderer.cs" />

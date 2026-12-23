@@ -35,15 +35,19 @@ QEMU diagnostic
 Nova's ``network-probe=1`` boot option is an opt-in diagnostic, not the normal
 network service. On x86 it runs as a dedicated scheduler thread while Nova
 continues starting the desktop; the protocol stack remains private to that
-thread. It obtains a DHCP lease, pings the gateway, resolves ``example.com``,
-and sends echo datagrams, including an eight-packet burst, to gateway port
-23001. A UDP echo server must be listening on that port on the host. Output is
-written to the serial debug log. With QEMU user networking, host-to-guest ICMP
+thread. It passively logs validated ARP requests and replies, starts DHCP, and
+reports the acquired address, subnet mask, gateway, and DNS server. It then
+pings the gateway, resolves ``example.com``, and sends echo datagrams, including
+an eight-packet burst, to gateway port 23001. A UDP echo server must be
+listening on that port on the host. Output is written to the serial debug log;
+ARP observation and protocol processing run in the network thread, not in the
+hardware interrupt handler. With QEMU user networking, host-to-guest ICMP
 echo is not available; a TAP configuration is needed to test inbound ping from
 the host.
 
-Build the Nova x86 image with ``-bootoptions serialdebug,network-probe=1``, then
-run the reproducible diagnostic with Python, QEMU, and the raw image::
+Build the Nova x86 image with
+``-bootoptions serialdebug,network-probe=1,ui=console``, then run the
+reproducible diagnostic with Python, QEMU, and the raw image::
 
     python Diagnostics\Test-Harness-Tools\DeveloperValidation\X86NovaNetworkSmoke.py QEMU IMAGE both
 

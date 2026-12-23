@@ -73,7 +73,7 @@ def main():
         command = ["dotnet", str(launcher), str(nova), "-path", str(bin_dir), "-x86", "-o9", "-check",
                    "-autolaunch-off", "-cores", "4", "-virtio-vga", "-video", "-video-width", str(WIDTH),
                    "-video-height", str(HEIGHT), "-include", str(assets), "-bootoptions",
-                   "serialdebug,novaui=windows,windowsdisplay=virtio,wallpaper=nova", "-o", str(binary),
+                   "serialdebug,ui=gui,windowsdisplay=virtio,wallpaper=nova", "-o", str(binary),
                    "-image", str(image), "-s", f"DefaultFolder={work}", "-s", f"TemporaryFolder={work}",
                    "-s", f"Image.Folder={work}"]
         subprocess.run(command, cwd=ROOT, check=True, timeout=600)

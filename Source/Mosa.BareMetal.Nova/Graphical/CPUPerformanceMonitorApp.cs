@@ -26,27 +26,21 @@ internal sealed class CPUPerformanceMonitorApp
 		var height = surface.Height;
 		surface.Fill(0, 0, width, height, Background);
 
-		Draw(surface, glyphs, 12, 6, "CPU", 0xFFFFFFFF);
-		var processorLabel = Scheduler.ProcessorSlotCount + " logical processors";
-		Draw(surface, glyphs, Math.Max(12, width - processorLabel.Length * 8 - 12), 10, processorLabel, 0xFFFFFFFF);
-
 		const int graphX = 12;
-		const int graphY = 48;
+		const int graphY = 26;
 		var graphWidth = Math.Max(0, width - graphX * 2);
 		var graphBottom = Math.Max(graphY, height - 76);
 		var graphHeight = graphBottom - graphY;
-		Draw(surface, glyphs, graphX, 28, "% Utilization", 0xFFE0E0E0);
-		Draw(surface, glyphs, Math.Max(graphX, width - 44), 28, "100%", 0xFFE0E0E0);
+		Draw(surface, glyphs, graphX, 6, "% Utilization", 0xFFE0E0E0);
+		Draw(surface, glyphs, Math.Max(graphX, width - 44), 6, "100%", 0xFFE0E0E0);
 		Graph(surface, graphX, graphY, graphWidth, graphHeight, metrics.CpuHistory, metrics.HistoryCount, metrics.SampleCount);
 
 		var detailsY = graphBottom + 3;
 		Draw(surface, glyphs, graphX, detailsY, "60 seconds", 0xFFE0E0E0);
 		Draw(surface, glyphs, Math.Max(graphX, width - 20), detailsY, "0", 0xFFE0E0E0);
 		var infoY = Math.Max(detailsY + 16, height - 52);
-		Draw(surface, glyphs, graphX, infoY, "Utilization", 0xFFE0E0E0);
-		Draw(surface, glyphs, width / 2, infoY, "Logical processors", 0xFFE0E0E0);
-		Draw(surface, glyphs, graphX, infoY + 16, metrics.CpuAvailable ? metrics.CpuPercent + "%" : "--", 0xFFFFFFFF);
-		Draw(surface, glyphs, width / 2, infoY + 16, Scheduler.ProcessorSlotCount.ToString(), 0xFFFFFFFF);
+		Draw(surface, glyphs, graphX, infoY, "Utilization " + (metrics.CpuAvailable ? metrics.CpuPercent + "%" : "--"), 0xFFFFFFFF);
+		Draw(surface, glyphs, width / 2, infoY, "Logical processors " + Scheduler.ProcessorSlotCount, 0xFFFFFFFF);
 	}
 
 	internal static void Graph(Surface surface, int x, int y, int width, int height, int[] history, int count, uint sampleCount = 0)

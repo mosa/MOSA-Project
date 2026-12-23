@@ -2,6 +2,7 @@
 
 using Mosa.BareMetal.Nova.Console;
 using Mosa.BareMetal.Nova.Graphical;
+using Mosa.DeviceSystem.HardwareAbstraction;
 using Mosa.DeviceSystem.Misc;
 using Mosa.Kernel.BareMetal;
 using Mosa.Runtime.Plug;
@@ -19,8 +20,18 @@ public static class Program
 	[Plug("Mosa.Kernel.BareMetal.Startup::ShowStartupScreen")]
 	public static void ShowLaunchingScreen()
 	{
-		if (Platform.GetPlatformArchitecture() == PlatformArchitecture.X86 && BootOptions.IsValue("novaui", "windows"))
+		if (Platform.GetPlatformArchitecture() == PlatformArchitecture.X86 && UseWindowsDesktop())
 			WindowsDesktop.ShowLaunching();
+	}
+
+	public static bool UseWindowsDesktop() => BootOptions.IsValue("ui", "gui");
+
+	public static bool UseConsole() => !UseWindowsDesktop();
+
+	public static bool IsValidUserInterface()
+	{
+		var mode = BootOptions.GetValue("ui");
+		return mode == null || mode == "gui" || mode == "console";
 	}
 
 	public static void ShowDesktopStartup() => WindowsDesktop.ShowStartup();
@@ -32,14 +43,17 @@ public static class Program
 		Debug.WriteLine(CpuInfo.OperatingSystemSummary);
 		Debug.WriteLine("##PASS##");
 
+		if (!IsValidUserInterface())
+			HAL.Abort("Unsupported UI mode; use ui=gui or ui=console.");
+
 		if (BootOptions.IsValue("network-probe", "1"))
 			NetworkProbe.Start();
 
-		if (Platform.GetPlatformArchitecture() == PlatformArchitecture.ARM32 || BootOptions.IsValue("novaui", "consolemode"))
+		if (UseConsole())
 			ConsoleMode.Initialize();
-		else if (BootOptions.IsValue("novaui", "windows"))
-			WindowsDesktop.Start();
+		else if (Platform.GetPlatformArchitecture() == PlatformArchitecture.ARM32)
+			HAL.Abort("GUI mode is not supported on ARM32.");
 		else
-			Desktop.Start();
+			WindowsDesktop.Start();
 	}
 }
