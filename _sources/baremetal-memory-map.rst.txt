@@ -116,6 +116,10 @@ Other architectures
 ===================
 
 ARM32 currently supplies a platform fallback describing 1 GiB of physical memory and reserves physical pages directly
-for its virtual-page allocator; the page-table hooks are not wired into the common path. The x64 platform also does not
-currently wire those common page-table hooks. Do not apply the x86 dynamic-paging or acknowledged-shootdown guarantees to
-either platform. See :doc:`a-dive-into-baremetal` for startup, SMP opt-ins, scheduler and garbage-collection limitations.
+for its virtual-page allocator; the page-table hooks are not wired into the common path.
+
+The x64 platform uses Limine's page tables and supports explicit page mappings. With the experimental x64 SMP scheduler,
+changes through its mapping API invalidate the affected page on registered processors and wait for acknowledgments;
+this also invalidates global translations. A joining processor flushes its translations before registering. This does not
+cover arbitrary page-table writes or establish general SMP or physical-hardware safety. See :doc:`a-dive-into-baremetal`
+for startup and scheduler limitations.

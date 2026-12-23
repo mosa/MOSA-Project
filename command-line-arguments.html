@@ -140,12 +140,13 @@ For example, to set the <code class="docutils literal notranslate"><span class="
 <p>Below are the command line arguments available:</p>
 <p>The compiler CLI also accepts <code class="docutils literal notranslate"><span class="pre">-compile-filter</span> <span class="pre">{value}</span></code> for a compile-only method check; see <a class="reference internal" href="unit-tests.html"><span class="doc">Unit tests</span></a>. It does not produce a linked image.</p>
 <p>For x64, emulator memory is at least 256 MiB; smaller <code class="docutils literal notranslate"><span class="pre">-memory</span></code> values are raised to that minimum. Other platforms retain their existing memory settings.</p>
-<p>On x86 BareMetal, secondary processors are enabled by default when supported. Use
-<code class="docutils literal notranslate"><span class="pre">-bootoptions</span> <span class="pre">&quot;secondary-processors=0&quot;</span></code> to disable them. On the standard x64 Limine entry,
-<code class="docutils literal notranslate"><span class="pre">secondary-processors=1</span></code> must be embedded in the image to request bootloader-started parked
-processors. The experimental <code class="docutils literal notranslate"><span class="pre">x64-ap-quarantine=1</span></code> additionally releases them to a native
-identity-checking trampoline that permanently halts them. With <code class="docutils literal notranslate"><span class="pre">x64-ap-managed-test=1</span></code>, each
-AP briefly calls a nonallocating managed identity probe and returns to the trampoline. The alternative
+<p>On x86 BareMetal and supported x64 Limine boots, secondary processors are enabled by default.
+Use <code class="docutils literal notranslate"><span class="pre">-bootoptions</span> <span class="pre">&quot;secondary-processors=0&quot;</span></code> to disable them. The standard x64 kernel entry
+requests Limine SMP by default; the Nova managed entry does so when selected with
+<code class="docutils literal notranslate"><span class="pre">experimental-x64-nova=1</span></code>. The diagnostic <code class="docutils literal notranslate"><span class="pre">x64-ap-inventory-test=1</span></code> inspects the Limine
+processor inventory without releasing APs. The experimental <code class="docutils literal notranslate"><span class="pre">x64-ap-quarantine=1</span></code> instead releases
+APs to a native identity-checking trampoline that permanently halts them. With <code class="docutils literal notranslate"><span class="pre">x64-ap-managed-test=1</span></code>,
+each AP briefly calls a nonallocating managed identity probe and returns to the trampoline. The alternative
 <code class="docutils literal notranslate"><span class="pre">x64-ap-parallel-test=1</span></code> coordinates a bounded, nonallocating shared-counter probe across the BSP and
 APs before they return to quarantine; it requires the managed quarantine probe and does not enable
 scheduler work. The additional <code class="docutils literal notranslate"><span class="pre">x64-ap-interrupt-test=1</span></code> exercises SSE setup and a software interrupt on each AP before restoring
@@ -161,18 +162,20 @@ then checks delayed acceptance before fatal termination. <code class="docutils l
 checks a remapped private address after an IPI-triggered AP-local invalidation. The fatal
 <code class="docutils literal notranslate"><span class="pre">x64-ap-tlb-failure-test=1</span></code> requires that test and at least two APs; it supplies a mismatched
 replacement value and checks that no later AP is released. Neither test establishes a production
-shootdown or frame-reuse safety. These experiments do not enable
-general managed AP execution or SMP scheduling. Each AP switches to a protected private stack; quarantine still requires the SMP
-request and retains bootloader memory, original stacks and GDT. Limine’s IDT is undefined at AP entry,
-leaving an NMI/fault window before the trampoline installs
-its containment IDT; this experiment is not validated for physical hardware. The disable option takes
-precedence, and the x64 request is rejected for custom Limine entry points. The x64 Limine compiler rejects
-<code class="docutils literal notranslate"><span class="pre">experimental-secondary-scheduler=1</span></code> because the feature is not implemented. The separate
-<code class="docutils literal notranslate"><span class="pre">x64-scheduler-test=1</span></code> option enables an isolated single-processor TestWorld diagnostic only;
-it does not enable SMP scheduling or establish general GC safety. For Nova only,
-<code class="docutils literal notranslate"><span class="pre">experimental-x64-nova=1,ui=gui</span></code> opts into the single-processor x64 UEFI desktop;
-it does not establish general scheduler or GC safety and cannot be combined with a Limine SMP
-request. See <a class="reference internal" href="demos.html"><span class="doc">Demos</span></a> for launch scripts and limitations. The separately gated
+shootdown or frame-reuse safety. These probes remain isolated diagnostics; the normal x64 startup
+path brings APs into managed startup and enables scheduler work when the scheduler starts. Each AP
+switches to a protected private stack; quarantine retains bootloader memory, original stacks and GDT.
+Limine’s IDT is undefined at AP entry, leaving an NMI/fault window before the quarantine trampoline
+installs its containment IDT; this experiment is not validated for physical hardware. The disable
+option takes precedence. The separate <code class="docutils literal notranslate"><span class="pre">x64-scheduler-test=1</span></code> option enables the TestWorld scheduler
+diagnostic. For Nova, <code class="docutils literal notranslate"><span class="pre">experimental-x64-nova=1,ui=gui</span></code> selects the experimental x64 UEFI
+desktop and its multicore scheduler; request multiple QEMU processors to exercise SMP.
+The x64 SMP path requires an Intel xAPIC configuration whose memory types can be audited, a working
+ACPI I/O PM timer, and compatible Limine/ACPI processor records; it fails closed otherwise. AP local
+APIC timers provide periodic scheduling, calibrated against the PM timer. The BSP retains its existing
+IRQ0 clock path. Multicore GC stop is not supported, and QEMU results do not establish physical-hardware
+safety. Other custom Limine entry points remain unsupported unless they explicitly opt into this path.
+See <a class="reference internal" href="demos.html"><span class="doc">Demos</span></a> for launch scripts and limitations. The separately gated
 <code class="docutils literal notranslate"><span class="pre">x64-apic-register-test=1</span></code> runs a read-only BSP APIC register probe only when the Intel
 memory-type audit succeeds, one firmware processor is enabled, and no Limine SMP request exists.
 It does not attach or configure the APIC. See the x64 UEFI diagnostic README and
