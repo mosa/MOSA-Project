@@ -28,11 +28,11 @@ public sealed class In8 : BaseTransform
 		var result = context.Result;
 		var operand1 = context.Operand1;
 
-		var rax = transform.PhysicalRegisters.Allocate64(CPURegister.RAX);
+		var rax = transform.PhysicalRegisters.Allocate32(CPURegister.RAX);
 		var rdx = transform.PhysicalRegisters.Allocate32(CPURegister.RDX);
 
-		context.SetInstruction(X64.Mov64, rdx, operand1);
+		context.SetInstruction(X64.Mov32, rdx, operand1);
 		context.AppendInstruction(X64.In8, rax, rdx);
-		context.AppendInstruction(X64.Mov64, result, rax);
+		context.AppendInstruction(X64.Movzx8To32, result, rax);
 	}
 }
