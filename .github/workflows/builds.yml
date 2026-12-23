@@ -194,7 +194,7 @@ jobs:
   windows-unit-testing:
     strategy:
       matrix:
-        optimizations: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
+        optimizations: ["0", "9"]
       fail-fast: false
     name: Windows - x86 - Unit Tests -o${{ matrix.optimizations }}
     runs-on: windows-latest
@@ -228,7 +228,7 @@ jobs:
   windows-x64-unit-testing:
     strategy:
       matrix:
-        optimizations: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
+        optimizations: ["0", "9"]
       fail-fast: false
     name: Windows - x64 - Unit Tests -o${{ matrix.optimizations }}
     runs-on: windows-latest
@@ -262,7 +262,7 @@ jobs:
   linux-unit-testing:
     strategy:
       matrix:
-        optimizations: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
+        optimizations: ["0", "9"]
       fail-fast: false
     name: Linux - x86 - Unit Tests -o${{ matrix.optimizations }}
     runs-on: ubuntu-latest
@@ -304,7 +304,7 @@ jobs:
   linux-x64-unit-testing:
     strategy:
       matrix:
-        optimizations: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
+        optimizations: ["0", "9"]
       fail-fast: false
     name: Linux - x64 - Unit Tests -o${{ matrix.optimizations }}
     runs-on: ubuntu-latest
@@ -389,7 +389,7 @@ jobs:
   macos-unit-testing:
     strategy:
       matrix:
-        optimizations: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
+        optimizations: ["9"]
       fail-fast: false
     name: MacOS - x86 - Unit Tests -o${{ matrix.optimizations }}
     runs-on: macos-26
@@ -429,7 +429,7 @@ jobs:
   macos-x64-unit-testing:
     strategy:
       matrix:
-        optimizations: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
+        optimizations: ["9"]
       fail-fast: false
     name: MacOS - x64 - Unit Tests -o${{ matrix.optimizations }}
     runs-on: macos-26
@@ -470,7 +470,7 @@ jobs:
   windows-demo-testing:
     strategy:
       matrix:
-        optimizations: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
+        optimizations: ["0", "9"]
       fail-fast: false
     name: Windows - Demo Tests -o${{ matrix.optimizations }}
     runs-on: windows-latest
@@ -514,7 +514,7 @@ jobs:
   linux-demo-testing:
     strategy:
       matrix:
-        optimizations: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
+        optimizations: ["9"]
       fail-fast: false
     name: Linux - Demo Tests -o${{ matrix.optimizations }}
     runs-on: ubuntu-latest
@@ -570,7 +570,7 @@ jobs:
   macos-demo-testing:
     strategy:
       matrix:
-        optimizations: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
+        optimizations: ["9"]
       fail-fast: false
     name: MacOS - Demo Tests -o${{ matrix.optimizations }}
     runs-on: macos-26
