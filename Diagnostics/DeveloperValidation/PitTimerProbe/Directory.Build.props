@@ -1,6 +1,7 @@
 <Project>
-	<Import Project="..\..\..\..\Source\Directory.Build.props" />
+	<Import Project="..\..\..\Source\Directory.Build.props" />
 	<PropertyGroup>
-		<CodeAnalysisRuleSet>$(MSBuildThisFileDirectory)..\..\..\..\Source\Common.ruleset</CodeAnalysisRuleSet>
+		<OutputPath Condition="'$(MosaOutputPath)' == ''">$(MSBuildThisFileDirectory)..\..\..\bin</OutputPath>
+		<CodeAnalysisRuleSet>$(MSBuildThisFileDirectory)..\..\..\Source\Common.ruleset</CodeAnalysisRuleSet>
 	</PropertyGroup>
 </Project>

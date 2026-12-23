@@ -22,16 +22,9 @@ namespace Mosa.Runtime.x86
 		internal static void SetCR3(uint value) => System.Threading.Interlocked.Increment(ref Flushes[Processor]);
 		internal static uint CpuIdEAX(uint eax, uint ecx) => 0;
 		internal static uint CpuIdEDX(uint eax, uint ecx) => HasApic ? 1u << 9 : 0;
-		internal static byte SpeakerControl;
-		internal static bool TimerStuckHigh;
-		internal static bool TimerStuckLow;
-		internal static readonly List<(ushort Port, byte Value)> PortWrites = new();
-		internal static byte In8(ushort port) => port == 0x61 ? (byte)(SpeakerControl | ((TimerStuckHigh || (!TimerStuckLow && (SpeakerControl & 1) != 0)) ? 0x20 : 0)) : (byte)0;
-		internal static void Out8(ushort port, byte value)
-		{
-			PortWrites.Add((port, value));
-			if (port == 0x61) SpeakerControl = (byte)(value & ~0x20);
-		}
+		internal static int Counter;
+		internal static int CounterStep;
+		internal static uint In32(ushort port) => unchecked((uint)System.Threading.Interlocked.Add(ref Counter, CounterStep));
 		internal static void Pause() { }
 	}
 
@@ -124,10 +117,9 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			PageTable.Valid = true;
 			PageTable.CandidateMappingValid = true;
 			Native.HasApic = true;
-			Native.SpeakerControl = 0;
-			Native.TimerStuckHigh = false;
-			Native.TimerStuckLow = false;
-			Native.PortWrites.Clear();
+			Native.Counter = 0;
+			Native.CounterStep = 5000;
+			FirmwarePerformanceTimer.Configure(0x408, false);
 			MSR.Available = true;
 			MSR.Base = ApicBase | LocalAPIC.IA32_APIC_BASE_MSR_ENABLE | (1u << 8);
 			ProcessorTopology.BootstrapApicId = 0;
@@ -169,7 +161,7 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			Apic.Store32(0x320, LocalAPIC.LVT_MASK | 0x40);
 			Apic.Store32(0x3E0, 11);
 			Apic.Store32(0x380, 123);
-			Native.TimerStuckHigh = true;
+			FirmwarePerformanceTimer.Configure(0, false);
 			Mosa.Kernel.BareMetal.Platform.Interrupt.State = 0x200;
 			Assert.Throws<InvalidOperationException>(LocalAPIC.CalibrateSchedulerTimer);
 			Assert.Equal(LocalAPIC.LVT_MASK | 0x40, Apic.Load32(0x320));
@@ -569,48 +561,56 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			Assert.Equal(InitAssert | LocalAPIC.ICR_DELIVERY_PENDING, Apic.Load32(LocalAPIC.ICR_LOW));
 		}
 
-		[Fact]
-		public void StartupTimerProgramsChannelTwoAndRestoresGate()
-		{
-			SetUp();
-			Native.SpeakerControl = 0x10;
-			Assert.True(ApStartupTimer.Delay(ApStartupTimer.TenMilliseconds));
-			Assert.Equal(0x10, Native.SpeakerControl);
-			Assert.Equal(new (ushort, byte)[] { (0x43, 0xB0), (0x42, 0x9C), (0x42, 0x2E), (0x61, 0x11), (0x61, 0x30) }, Native.PortWrites);
-		}
-
 		[Theory]
-		[InlineData(1)]
-		[InlineData(2)]
-		[InlineData(3)]
-		public void BusySpeakerBlocksTimerAndIpi(byte control)
+		[InlineData(false)]
+		[InlineData(true)]
+		public void StartupTimerUsesCounterAndHandlesRollover(bool is32Bit)
 		{
 			SetUp();
-			Native.SpeakerControl = control;
+			FirmwarePerformanceTimer.Configure(0x408, is32Bit);
+			Native.Counter = is32Bit ? unchecked((int)0xFFFFFF00) : 0xFFFF00;
+			Native.CounterStep = 128;
+			Assert.True(ApStartupTimer.Delay(ApStartupTimer.TwoHundredMicroseconds));
+			Assert.True(is32Bit ? Native.Counter >= 0 : Native.Counter > 0xFFFFFF);
+		}
+
+		[Fact]
+		public void IndependentIntervalsDoNotOverwriteEachOther()
+		{
+			SetUp();
+			Native.CounterStep = 100;
+			var first = new ApStartupTimer();
+			var second = new ApStartupTimer();
+			Assert.True(first.Start(400));
+			Assert.True(second.Start(500));
+			Assert.False(first.HasElapsed());
+			Assert.False(second.HasElapsed());
+			Assert.True(first.HasElapsed());
+			Assert.False(second.HasElapsed());
+			first.Stop();
+			Assert.False(first.HasElapsed());
+			Assert.True(second.HasElapsed());
+		}
+
+		[Fact]
+		public void MissingTimerBlocksIpiBeforeWrite()
+		{
+			SetUp();
+			FirmwarePerformanceTimer.Configure(0, false);
 			Assert.False(LocalAPIC.TrySendIpi(1, InitAssert));
-			Assert.Empty(Native.PortWrites);
 			Assert.Equal(0u, Apic.Load32(LocalAPIC.ICR_LOW));
 			Assert.Equal(0u, Apic.Load32(LocalAPIC.ICR_HIGH));
 		}
 
 		[Fact]
-		public void StuckHighTimerBlocksIpiBeforeWrite()
+		public void InvalidOrStalledTimerReportsFailure()
 		{
 			SetUp();
-			Native.TimerStuckHigh = true;
-			Assert.False(LocalAPIC.TrySendIpi(1, InitAssert));
-			Assert.Equal(0u, Apic.Load32(LocalAPIC.ICR_LOW));
-			Assert.Equal(0u, Apic.Load32(LocalAPIC.ICR_HIGH));
-			Assert.Equal(0, Native.SpeakerControl & 3);
-		}
-
-		[Fact]
-		public void StalledTimerStopsAndReportsFailure()
-		{
-			SetUp();
-			Native.TimerStuckLow = true;
+			var timer = new ApStartupTimer();
+			Assert.False(timer.Start(0));
+			Assert.False(timer.Start(0x800000));
+			Native.CounterStep = 0;
 			Assert.False(ApStartupTimer.Delay(ApStartupTimer.TwoHundredMicroseconds));
-			Assert.Equal(0, Native.SpeakerControl & 3);
 		}
 	}
 }

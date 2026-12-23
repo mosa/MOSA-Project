@@ -6,7 +6,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $output = Join-Path ([System.IO.Path]::GetFullPath($OutputRoot)) ('mosa-lock-stress-' + [guid]::NewGuid().ToString('N'))
 $bin = Join-Path $output 'bin'
 $intermediate = Join-Path $output 'obj'
