@@ -45,7 +45,10 @@ public static class Boot
 		Mosa.Runtime.StartUp.InitializeRuntimeMetadata();
 		BootOptions.SetupStaticOptions();
 
-		if (!BootOptions.IsValue("novaui", "consolemode"))
+		if (!Program.IsValidUserInterface())
+			Halt("MOSA X64 ERROR: UNSUPPORTED UI MODE\r\n");
+
+		if (!Program.UseConsole())
 		{
 			Halt("MOSA X64: DESKTOP NOT IMPLEMENTED\r\n");
 		}

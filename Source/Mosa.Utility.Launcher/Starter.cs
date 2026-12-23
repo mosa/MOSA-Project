@@ -23,6 +23,8 @@ public class Starter : BaseLauncher
 
 	public Action<ProcessStartInfo> ConfigureProcessStartInfo { get; set; }
 
+	private (int Width, int Height)? hostScreenSize;
+
 	private enum TestMonitorResult
 	{
 		Passed,
@@ -267,6 +269,9 @@ public class Starter : BaseLauncher
 
 	public Process LaunchVM()
 	{
+		if ((MosaSettings.EmulatorHostScreen || MosaSettings.EmulatorFullScreen) && MosaSettings.Emulator != "qemu")
+			throw new InvalidOperationException("-host-screen and -fullscreen are supported only with QEMU.");
+
 		if (!IsNetworkConfigurationSupported())
 		{
 			OutputStatus($"ERROR: Network adapter '{MosaSettings.EmulatorNetwork}' is not supported by {MosaSettings.Emulator} on {MosaSettings.Platform}.");
@@ -306,6 +311,17 @@ public class Starter : BaseLauncher
 	private Process LaunchQemu()
 	{
 		// OutputStatus("Launching QEMU");
+
+		hostScreenSize = null;
+		if (MosaSettings.EmulatorHostScreen)
+		{
+			if (!OperatingSystem.IsWindows())
+				throw new PlatformNotSupportedException("-host-screen currently requires Windows.");
+			if (!MosaSettings.EmulatorDisplay || MosaSettings.LauncherTest || MosaSettings.EmulatorGraphics != "virtio")
+				throw new InvalidOperationException("-host-screen requires a graphical QEMU VirtIO display.");
+			hostScreenSize = WindowsHostDisplay.GetScreenSize();
+			OutputStatus($"QEMU primary display size: {hostScreenSize.Value.Width}x{hostScreenSize.Value.Height}.");
+		}
 
 		string qemuApp, qemuUefi;
 
@@ -387,7 +403,11 @@ public class Starter : BaseLauncher
 		{
 			switch (MosaSettings.EmulatorGraphics)
 			{
-				case "virtio": sb.Append(" -device virtio-vga"); break;
+				case "virtio":
+					sb.Append(" -device virtio-vga");
+					if (hostScreenSize.HasValue)
+						sb.Append($",xres={hostScreenSize.Value.Width},yres={hostScreenSize.Value.Height}");
+					break;
 				case "vmware": sb.Append(" -vga vmware"); break;
 				case "cirrus": sb.Append(" -vga cirrus"); break;
 				case "std": sb.Append(" -vga std"); break;
@@ -397,7 +417,12 @@ public class Starter : BaseLauncher
 		if (!MosaSettings.EmulatorDisplay || MosaSettings.LauncherTest)
 			sb.Append(" -display none");
 		else
+		{
 			sb.Append(RuntimeInformation.IsOSPlatform(OSPlatform.OSX) ? " -display cocoa" : " -display sdl");
+			var guiMode = (MosaSettings.OSBootOptions ?? string.Empty).Split(',').Any(option => option == "ui=gui");
+			if (MosaSettings.EmulatorFullScreen && guiMode)
+				sb.Append(" -full-screen");
+		}
 
 		if (!MosaSettings.Platform.Equals("ARM32", StringComparison.OrdinalIgnoreCase)
 			&& !MosaSettings.Platform.Equals("ARM64", StringComparison.OrdinalIgnoreCase))
