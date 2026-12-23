@@ -29,6 +29,39 @@ protect internal and other valuable drives before testing. TestWorld initializes
 device and disk services, and this experimental workflow has not been validated
 on arbitrary physical hardware. Back up important data first.
 
+Intel iTCO watchdog
+-------------------
+
+The Intel ICH10 LPC watchdog is registered for LPC device IDs ``8086:3A14``,
+``3A16``, ``3A18`` and ``3A1A``. It derives TCO and SMI I/O ports from PMBASE at
+PCI offset ``0x40`` (mask ``0xFF80``; TCO offset ``0x60``) and requires the ACPI
+space enable bit at offset ``0x44``. It also maps ICH10's RCBA-based General
+Control and Status register by mapping the containing, page-aligned physical page
+before applying the GCS offset. Registration leaves the bridge's PCI command
+register unchanged and does **not** start or modify the countdown timer.
+
+Arming is an explicit operation through ``IntelTCOWatchdog.StartWatchdog`` with
+an accepted timeout of 3–614 seconds. The caller must periodically call
+``FeedWatchdog`` and check every operation's result. The driver refuses to arm if
+PMBASE is zero, ACPI or RCBA is disabled, if the SMI_EN ``TCO_EN`` bit (bit 13 at
+PMBASE + ``0x30``) is set, or if the TCO halt control is locked. ``TCO_EN`` enables
+TCO event delivery through SMI, which can allow an SMI handler to clear the
+watchdog; this driver leaves that firmware setting unchanged. An explicit start
+clears the prior timeout and second-timeout status bits, but preserves the boot
+status bit. Starting clears ICH10's GCS ``NO_REBOOT`` bit only when required and
+restores its previous state after a successful stop. NMI_NOW is masked from TCO1_CNT writes. Readback failures
+and unsupported LPC IDs fail closed. Do not arm the watchdog in routine test
+images: a missed feed may reset the machine if chipset and firmware reset routing
+allow it. The ACPI power service stops owned, unlocked watchdogs before shutdown
+and attempts that stop before reset. An already-running firmware timer that this
+driver did not arm, or a locked timer that cannot be stopped, prevents ACPI
+shutdown; a direct reset is still allowed to proceed.
+
+No physical ICH10 watchdog was available for validation. Passing fake-register
+tests does not establish that a real chipset resets successfully, nor validate
+timing, routing, firmware settings, or system-specific locking. Confirm behavior
+and the recovery procedure on sacrificial hardware before enabling it.
+
 Build and collect
 -----------------
 

@@ -27,8 +27,11 @@ public class VirtIONet : BaseDeviceDriver, INetworkDevice
 	private ushort usedReceiveIndex;
 	private int deferredInterruptPending;
 	private byte[] macAddress;
+	private readonly NetworkDeviceCounters counters = new NetworkDeviceCounters();
 
 	public byte[] MACAddress => macAddress;
+
+	public NetworkDeviceStatistics GetStatistics() => counters.GetSnapshot();
 
 	public override void Initialize()
 	{
@@ -89,19 +92,28 @@ public class VirtIONet : BaseDeviceDriver, INetworkDevice
 	public bool SendPacket(byte[] packet, uint offset, uint length)
 	{
 		if (packet == null || length == 0 || length > PacketSize || offset > packet.Length || length > packet.Length - offset)
+		{
+			counters.RecordTransmitRejected();
 			return false;
+		}
 
 		lock (DriverLock)
 		{
 			if (!ProcessTransmitCompletions())
+			{
+				counters.RecordTransmitRejected();
 				return false;
+			}
 
 			var queue = virtIODevice.VirtQueues[TransmitQueue];
 			ushort descriptor = 0;
 			while (descriptor < transmitInFlight.Length && transmitInFlight[descriptor])
 				descriptor++;
 			if (descriptor == transmitInFlight.Length || Device.Status == DeviceStatus.Error)
+			{
+				counters.RecordTransmitRejected();
 				return false;
+			}
 
 			var buffer = transmitBuffers[descriptor];
 			for (var i = 0u; i < length; i++)
@@ -115,6 +127,7 @@ public class VirtIONet : BaseDeviceDriver, INetworkDevice
 			transmitInFlight[descriptor] = true;
 			queue.SetHead(descriptor);
 			virtIODevice.NotifyQueue(TransmitQueue);
+			counters.RecordTransmit(length);
 			return true;
 		}
 	}
@@ -135,7 +148,10 @@ public class VirtIONet : BaseDeviceDriver, INetworkDevice
 		usedReceiveIndex++;
 
 		if (descriptorId >= receiveBuffers.Length)
+		{
+			counters.RecordReceiveError();
 			return -1;
+		}
 
 		var descriptor = (ushort)descriptorId;
 		var buffer = receiveBuffers[descriptor];
@@ -152,6 +168,10 @@ public class VirtIONet : BaseDeviceDriver, INetworkDevice
 		queue.DescriptorWrite16(descriptor, VirtIOQueueDescriptor.Flags, VirtIOQueueDescriptorFlags.Write);
 		queue.SetHead(descriptor);
 		virtIODevice.NotifyQueue(ReceiveQueue);
+		if (valid)
+			counters.RecordReceive(length);
+		else
+			counters.RecordReceiveError();
 		return valid ? (int)length : -1;
 	}
 

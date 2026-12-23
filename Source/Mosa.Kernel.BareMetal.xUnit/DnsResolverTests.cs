@@ -14,6 +14,7 @@ public class DnsResolverTests
 		public readonly byte[] Incoming = new byte[2048];
 		public int IncomingLength;
 		public int Sends;
+		public NetworkDeviceStatistics GetStatistics() => default;
 		public bool SendPacket(byte[] packet) => SendPacket(packet, 0, (uint)packet.Length);
 		public bool SendPacket(byte[] packet, uint offset, uint length) { Sends++; return true; }
 		public int ReceivePacket(byte[] packet)

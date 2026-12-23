@@ -9,6 +9,8 @@ public interface INetworkDevice
 {
 	byte[] MACAddress { get; }
 
+	NetworkDeviceStatistics GetStatistics();
+
 	bool SendPacket(byte[] packet);
 
 	bool SendPacket(byte[] packet, uint offset, uint length);
