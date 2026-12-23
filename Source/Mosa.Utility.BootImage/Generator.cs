@@ -35,6 +35,12 @@ public static class Generator
 			}
 		}
 
+		if (options.FileSystem == FileSystem.FAT32)
+		{
+			const uint Fat32MinimumBlockCount = 68648;
+			blockCount = Math.Max(blockCount, Fat32MinimumBlockCount);
+		}
+
 		var diskGeometry = new DiskGeometry();
 		diskGeometry.GuessGeometry(blockCount);
 

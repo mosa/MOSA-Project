@@ -89,6 +89,36 @@ public class GuidPartitionTableTests
 	}
 
 	[Fact]
+	public void BootImageOptionsDefaultToFat32()
+	{
+		var options = new BootImageOptions();
+		Assert.Equal(Mosa.Utility.BootImage.FileSystem.FAT32, options.FileSystem);
+	}
+
+	[Fact]
+	public void Fat32ImagesDoNotShrinkBelowMinimumPartitionSize()
+	{
+		var path = Path.Combine(Path.GetTempPath(), $"mosa-fat32-minimum-{Guid.NewGuid():N}.img");
+		try
+		{
+			Generator.Create(new BootImageOptions
+			{
+				DiskImageFileName = path,
+				BlockCount = 8192,
+				ImageFirmware = ImageFirmware.Bios,
+				FileSystem = Mosa.Utility.BootImage.FileSystem.FAT32
+			});
+
+			using var file = File.OpenRead(path);
+			Assert.Equal(512 * 68648L, file.Length);
+		}
+		finally
+		{
+			File.Delete(path);
+		}
+	}
+
+	[Fact]
 	public void GeneratedUefiFat32HasValidBootAndFsInfoSectors()
 	{
 		var path = Path.Combine(Path.GetTempPath(), $"mosa-gpt-fat32-{Guid.NewGuid():N}.img");

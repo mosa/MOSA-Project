@@ -27,9 +27,10 @@ Nova's renamed-entry validation below boots its x86, x64 and ARM32 console image
 On Windows, the experimental x64 desktop has a separate QEMU smoke test, run after building the solution::
 
    python Diagnostics/DeveloperValidation/X64NovaDesktopSmoke.py --optimization 0
+   python Diagnostics/DeveloperValidation/X64NovaDesktopSmoke.py --processors 4 --optimization 0
    python Diagnostics/DeveloperValidation/X64NovaDesktopSmoke.py --optimization 9
 
-It compiles a fresh UEFI image, requires the Limine framebuffer and first-frame markers, restores the main terminal using the mouse, and checks its rendered ``help`` output and ``showpci`` report heading after keyboard input. This checks only a small portion of the desktop and does not establish scheduler, GC, SMP or physical-hardware safety. It uses the repository's Windows QEMU and firmware; ``--timeout`` adjusts the guest timeout and ``--screen`` saves the final screenshot.
+It compiles a fresh UEFI image, requires the Limine framebuffer and first-frame markers, restores the main terminal using the mouse, and checks its rendered ``help`` output and ``showpci`` report heading after keyboard input. With multiple processors it also requires per-processor scheduler work, timer preemption and concurrent page-remapping checks. These tests cover only selected behavior and do not establish general SMP, GC or physical-hardware safety. The script uses the repository's Windows QEMU and firmware; ``--timeout`` adjusts the guest timeout and ``--screen`` saves the final screenshot.
 
 For Nova's x86 background, build a disk image with ``-autolaunch-off -vmware-svga -include NovaAssets -bootoptions serialdebug`` from the output directory, then run:
 

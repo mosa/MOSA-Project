@@ -238,6 +238,13 @@ public static class Boot
 			Debug.Fatal();
 		}
 
+		if (BootOptions.IsValue("x64-ap-startup-test", "1"))
+		{
+			Console.WriteLine("MOSA X64 AP STARTUP PROBE OK");
+			while (true)
+				Mosa.Runtime.x64.Native.Hlt();
+		}
+
 		Division.DivisionBy7(254u);
 
 		//InterruptManager.SetHandler(ProcessInterrupt);

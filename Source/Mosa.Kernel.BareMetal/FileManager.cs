@@ -30,7 +30,14 @@ public static class FileManager
 		var stream = new FatFileStream(fat, entry);
 		var bytes = new byte[stream.Length];
 
-		stream.Read(bytes, 0, bytes.Length);
+		var offset = 0;
+		while (offset < bytes.Length)
+		{
+			var count = stream.Read(bytes, offset, bytes.Length - offset);
+			if (count == 0)
+				throw new System.InvalidOperationException("Unexpected end of file while reading file contents.");
+			offset += count;
+		}
 
 		return bytes;
 	}

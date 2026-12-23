@@ -2,6 +2,7 @@
 
 	<PropertyGroup>
 		<OutputType>Exe</OutputType>
+		<NoWarn>$(NoWarn);CA1060</NoWarn>
 	</PropertyGroup>
 
 	<Import Project="../Mosa.BareMetal.targets" />

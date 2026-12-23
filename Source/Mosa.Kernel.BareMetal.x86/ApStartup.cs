@@ -6,6 +6,7 @@ using Mosa.Runtime.x86;
 
 namespace Mosa.Kernel.BareMetal.x86;
 
+#pragma warning disable CA1060 // The MOSA compiler recognizes this intrinsic declaration by its import name.
 internal static class ApStartup
 {
 	internal const uint HandoffSize = 64;
@@ -263,7 +264,8 @@ internal static class ApStartup
 		var status = ReadStatus(handoff);
 		for (var interval = 0u; interval < AcknowledgementIntervals && status != StatusOnline && status != uint.MaxValue; interval++)
 		{
-			if (!ApStartupTimer.Start(ApStartupTimer.FiftyMilliseconds))
+			var timer = new ApStartupTimer();
+			if (!timer.Start(ApStartupTimer.FiftyMilliseconds))
 			{
 				Debug.WriteLine("x86.AP: acknowledgement timer unavailable");
 				return false;
@@ -275,14 +277,14 @@ internal static class ApStartup
 				status = ReadStatus(handoff);
 				if (status == StatusOnline || status == uint.MaxValue)
 					break;
-				if (ApStartupTimer.HasElapsed())
+				if (timer.HasElapsed())
 				{
 					elapsed = true;
 					break;
 				}
 				Native.Pause();
 			}
-			ApStartupTimer.Stop();
+			timer.Stop();
 			if (!elapsed && status != StatusOnline && status != uint.MaxValue)
 			{
 				Debug.WriteLine("x86.AP: acknowledgement timer stalled");

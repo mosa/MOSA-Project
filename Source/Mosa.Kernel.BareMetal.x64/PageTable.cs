@@ -16,6 +16,7 @@ internal static class PageTable
 	private const int MappingLockPollLimit = 10000000;
 	private static ulong rootPhysicalAddress;
 	private static int mappingLock;
+	private static long protectedApicPhysical;
 
 	public static void Setup()
 	{
@@ -120,11 +121,12 @@ internal static class PageTable
 		}
 	}
 
-	private static uint LockMappings()
+	internal static uint LockMappings()
 	{
 		var state = Platform.Interrupt.SaveAndDisable();
 		for (var attempt = 0; Interlocked.CompareExchange(ref mappingLock, 1, 0) != 0; attempt++)
 		{
+			TlbShootdown.ServicePending();
 			if (attempt == MappingLockPollLimit)
 			{
 				Debug.WriteLine("x64.PageTable: mapping lock timed out");
@@ -135,24 +137,53 @@ internal static class PageTable
 		return state;
 	}
 
-	private static void UnlockMappings(uint state)
+	internal static void UnlockMappings(uint state)
 	{
 		Interlocked.Exchange(ref mappingLock, 0);
 		Platform.Interrupt.Restore(state);
 	}
 
 	internal static bool TryBeginSecondaryApicProbe(ulong physical, ulong pat, byte memoryType, out Pointer mapping, out uint state, out ulong root, out ulong pagingMode)
+		=> TryBeginApicMapping(physical, pat, memoryType, BootOptions.IsValue("x64-ap-apic-register-test", "1"), out mapping, out state, out root, out pagingMode);
+
+	internal static bool TryBeginSmpApic(ulong physical, ulong pat, byte memoryType, out Pointer mapping, out uint state, out ulong root, out ulong pagingMode)
+		=> TryBeginApicMapping(physical, pat, memoryType, BootSettings.EnableSecondaryProcessors && LimineSecondaryProcessors.IsRequested, out mapping, out state, out root, out pagingMode);
+
+	private static bool TryBeginApicMapping(ulong physical, ulong pat, byte memoryType, bool requested, out Pointer mapping, out uint state, out ulong root, out ulong pagingMode)
 	{
 		mapping = Pointer.Zero;
 		root = 0;
 		pagingMode = 0;
 		state = LockMappings();
-		if (!BootOptions.IsValue("x64-ap-apic-register-test", "1") || !LimineSecondaryProcessors.IsAvailable ||
+		if (!requested || !LimineSecondaryProcessors.IsAvailable ||
 			!SecondaryApicProbeMappingValid(physical, pat, memoryType, out mapping))
 		{
 			UnlockMappings(state);
 			return false;
 		}
+		var retained = Interlocked.CompareExchange(ref protectedApicPhysical, (long)physical, 0);
+		if (retained != 0 && (ulong)retained != physical)
+		{
+			Debug.WriteLine("x64.LocalAPIC: audited mapping changed after protection");
+			UnlockMappings(state);
+			return false;
+		}
+		var identity = new Pointer(physical);
+		if (CanChangeBootloaderMapping(mapping, Pointer.Zero, false) ||
+			CanChangeBootloaderMapping(Pointer.Zero, identity, true) ||
+			(TryGetPhysicalAddressFromVirtual(identity, out var identityPhysical) && identityPhysical == identity &&
+			 CanChangeBootloaderMapping(identity, Pointer.Zero, false)) ||
+			!IsApicRangeProtected(physical, Page.Size) ||
+			!IsApicRangeProtected(physical - Page.Size, 2 * Page.Size) ||
+			IsApicRangeProtected(physical - Page.Size, Page.Size) ||
+			!PlatformPlug.IsPageFrameReleaseProtected(identity, 1))
+		{
+			Debug.WriteLine("x64.LocalAPIC: mapping protection verification failed");
+			UnlockMappings(state);
+			return false;
+		}
+		if (retained == 0)
+			Debug.WriteLine("x64.LocalAPIC: audited mapping protected from remaps and release");
 		root = rootPhysicalAddress;
 		pagingMode = Native.GetCR4() & (1UL << 12);
 		return true;
@@ -190,6 +221,10 @@ internal static class PageTable
 		mapping = candidate;
 		return true;
 	}
+
+	internal static bool IsSmpApicMappingValid(ulong physical, ulong pat, byte memoryType, Pointer mapping)
+		=> IsApicRangeProtected(physical, Page.Size) &&
+			SecondaryApicProbeMappingValid(physical, pat, memoryType, out var current) && current == mapping;
 
 	internal static bool TryReadBootstrapApicRegisters(out uint id, out uint version, out uint spurious)
 	{
@@ -247,7 +282,7 @@ internal static class PageTable
 		}
 		if (!CanChangeBootloaderMapping(virtualAddress, physicalAddress, present))
 		{
-			Debug.WriteLine("x64.PageTable: refusing to change or alias Limine memory while secondary processors are parked");
+			Debug.WriteLine("x64.PageTable: refusing to change or alias protected memory");
 			Debug.Fatal();
 		}
 
@@ -279,26 +314,33 @@ internal static class PageTable
 		var leafTable = LimineBoot.GetVirtualAddressFromPhysical(new Pointer(tablePhysical));
 		var leafPointer = leafTable + (((address >> 12) & 0x1FF) * 8);
 		leafPointer.Store64(present ? (physicalAddress.ToUInt64() & PhysicalAddressMask) | Present | ReadWrite : 0);
-		Native.Invlpg(address);
+		TlbShootdown.Invalidate(address);
+	}
+
+	internal static bool IsApicRangeProtected(ulong start, ulong size)
+	{
+		var physical = (ulong)Interlocked.CompareExchange(ref protectedApicPhysical, 0, 0);
+		return physical != 0 && BootloaderMemoryRange.OverlapsOrInvalid(start, size, physical, Page.Size);
 	}
 
 	internal static bool CanChangeBootloaderMapping(Pointer virtualAddress, Pointer physicalAddress, bool present)
 	{
 		if (!PageMappingVerifier.IsCanonical(virtualAddress.ToUInt64(), (Native.GetCR4() & (1UL << 12)) != 0))
 			return false;
-		if (!LimineBoot.SmpRequested)
+		if (!LimineBoot.SmpRequested && Interlocked.CompareExchange(ref protectedApicPhysical, 0, 0) == 0)
 			return true;
-
 		var target = physicalAddress.ToUInt64() & ~0xFFFUL;
-		if (present && (LimineBoot.IsBootloaderMemoryReleaseProtected(new Pointer(target), 1) ||
-			LimineSecondaryProcessors.IsQuarantineRangeProtected(target, Page.Size)))
+		if (present && (IsApicRangeProtected(target, Page.Size) || (LimineBoot.SmpRequested &&
+			(LimineBoot.IsBootloaderMemoryReleaseProtected(new Pointer(target), 1) ||
+			 LimineSecondaryProcessors.IsQuarantineRangeProtected(target, Page.Size)))))
 			return false;
 		if (!TryGetLeaf(virtualAddress.ToUInt64(), out var entry, out var level))
 			return true;
 		var size = 1UL << (12 + 9 * (level - 1));
 		var physicalBase = (entry & PhysicalAddressMask) & ~(size - 1);
-		return !LimineBoot.IsBootloaderRangeProtected(physicalBase, size) &&
-			!LimineSecondaryProcessors.IsQuarantineRangeProtected(physicalBase, size);
+		return !IsApicRangeProtected(physicalBase, size) && (!LimineBoot.SmpRequested ||
+			(!LimineBoot.IsBootloaderRangeProtected(physicalBase, size) &&
+			 !LimineSecondaryProcessors.IsQuarantineRangeProtected(physicalBase, size)));
 	}
 
 	public static Pointer GetPhysicalAddressFromVirtual(Pointer virtualAddress)

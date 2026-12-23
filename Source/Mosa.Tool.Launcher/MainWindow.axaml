@@ -150,9 +150,7 @@
 					<Border Name="ImgBox" Margin="0,328, 0, 0" BorderBrush="LightGray" BorderThickness="1" CornerRadius="3" Padding="4" VerticalAlignment="Top" HorizontalAlignment="Left" Height="180" Width="777">
 						<Grid Margin="0,4,0,4">
 							<Label>File System:</Label>
-							<ComboBox FontSize="12" SelectedIndex="1" HorizontalContentAlignment="Center" Name="FsCmb" Margin="85,0, 0, 0" Width="146" BorderBrush="LightGray">
-								<Label>FAT12</Label>
-								<Label>FAT16</Label>
+							<ComboBox FontSize="12" SelectedIndex="0" HorizontalContentAlignment="Center" Name="FsCmb" Margin="85,0, 0, 0" Width="146" BorderBrush="LightGray">
 								<Label>FAT32</Label>
 							</ComboBox>
 							<Label Margin="0,40, 0, 0">Boot Format:</Label>

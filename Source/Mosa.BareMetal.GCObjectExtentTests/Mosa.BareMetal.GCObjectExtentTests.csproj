@@ -4,6 +4,7 @@
 		<OutputType>Exe</OutputType>
 		<AssemblyName>Mosa.BareMetal.GCObjectExtentTests</AssemblyName>
 		<MosaArchitecture Condition="'$(MosaArchitecture)' == ''">x86</MosaArchitecture>
+		<NoWarn>$(NoWarn);CS0649</NoWarn>
 	</PropertyGroup>
 
 	<Import Project="..\Mosa.BareMetal.targets" />

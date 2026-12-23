@@ -13,6 +13,7 @@ internal class MessageQueue
 	public readonly Thread Thread;
 
 	private readonly Queue<Message> Queue = new();
+	private readonly object sync = new();
 
 	public MessageQueue(string name, ServiceIdentification serviceIdentification, Thread thread)
 	{
@@ -23,7 +24,7 @@ internal class MessageQueue
 
 	public void Add(Message message)
 	{
-		lock (this)
+		lock (sync)
 		{
 			Queue.Enqueue(message);
 		}
