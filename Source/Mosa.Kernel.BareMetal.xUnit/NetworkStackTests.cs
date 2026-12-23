@@ -20,6 +20,7 @@ public class NetworkStackTests
 		public int ReportedLength = int.MinValue;
 		public bool AcceptSend = true;
 
+		public NetworkDeviceStatistics GetStatistics() => default;
 		public bool SendPacket(byte[] packet) => SendPacket(packet, 0, (uint)packet.Length);
 		public bool SendPacket(byte[] packet, uint offset, uint length)
 		{

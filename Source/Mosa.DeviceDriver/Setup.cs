@@ -200,6 +200,58 @@ public static class Setup
 
 		new PCIDeviceDriverRegistryEntry
 		{
+			Name = "IntelTCOWatchdog",
+			Platform = PlatformArchitecture.X86AndX64,
+			VendorID = 0x8086,
+			DeviceID = 0x3A14,
+			ClassCode = 0x06,
+			SubClassCode = 0x01,
+			PCIFields = PCIField.VendorID | PCIField.DeviceID | PCIField.ClassCode | PCIField.SubClassCode,
+			EnableDevice = false,
+			Factory = () => new PCI.Intel.IntelTCOWatchdog()
+		},
+
+		new PCIDeviceDriverRegistryEntry
+		{
+			Name = "IntelTCOWatchdog",
+			Platform = PlatformArchitecture.X86AndX64,
+			VendorID = 0x8086,
+			DeviceID = 0x3A16,
+			ClassCode = 0x06,
+			SubClassCode = 0x01,
+			PCIFields = PCIField.VendorID | PCIField.DeviceID | PCIField.ClassCode | PCIField.SubClassCode,
+			EnableDevice = false,
+			Factory = () => new PCI.Intel.IntelTCOWatchdog()
+		},
+
+		new PCIDeviceDriverRegistryEntry
+		{
+			Name = "IntelTCOWatchdog",
+			Platform = PlatformArchitecture.X86AndX64,
+			VendorID = 0x8086,
+			DeviceID = 0x3A18,
+			ClassCode = 0x06,
+			SubClassCode = 0x01,
+			PCIFields = PCIField.VendorID | PCIField.DeviceID | PCIField.ClassCode | PCIField.SubClassCode,
+			EnableDevice = false,
+			Factory = () => new PCI.Intel.IntelTCOWatchdog()
+		},
+
+		new PCIDeviceDriverRegistryEntry
+		{
+			Name = "IntelTCOWatchdog",
+			Platform = PlatformArchitecture.X86AndX64,
+			VendorID = 0x8086,
+			DeviceID = 0x3A1A,
+			ClassCode = 0x06,
+			SubClassCode = 0x01,
+			PCIFields = PCIField.VendorID | PCIField.DeviceID | PCIField.ClassCode | PCIField.SubClassCode,
+			EnableDevice = false,
+			Factory = () => new PCI.Intel.IntelTCOWatchdog()
+		},
+
+		new PCIDeviceDriverRegistryEntry
+		{
 			Name = "QEMUStandardVGA",
 			Platform = PlatformArchitecture.X86AndX64,
 			VendorID = 0x1234,
