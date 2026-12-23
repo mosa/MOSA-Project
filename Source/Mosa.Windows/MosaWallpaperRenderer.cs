@@ -10,6 +10,10 @@ namespace Mosa.Windows;
 public static class MosaWallpaperRenderer
 {
 	private static readonly int[] FontSizes = { 18, 32, 56, 96, 160 };
+	private static readonly int[] SubtitleSizes = { 6, 8, 12, 18, 32, 56, 96 };
+	private const string SubtitleBefore = "WELCOME TO ";
+	private const string SubtitleEmphasis = "NOVA";
+	private const string SubtitleAfter = " OPERATING SYSTEM";
 	private static readonly float[] GlowWidths = { 0.055f, 0.040f, 0.028f, 0.018f, 0.010f, 0.004f, 0.001f };
 	private static readonly byte[] GlowOpacities = { 8, 10, 14, 20, 32, 65, 200 };
 	private static readonly float[] CyanWave = { 0f, 0.498f, 0.166f, 0.498f, 0.333f, 0.75f, 0.5f, 0.826f, 0.63f, 0.86f, 0.77f, 0.43f, 1f, 0.373f };
@@ -39,14 +43,28 @@ public static class MosaWallpaperRenderer
 		progress?.Invoke(0);
 		var layoutHeight = Math.Min((double)surface.Height, surface.Width * 9.0 / 16.0);
 		var titleSize = SelectFontSize(layoutHeight * 0.095);
-		var subtitleSize = SelectFontSize(layoutHeight * 0.027);
 		var bold = InterWallpaperFont.Create(titleSize, 700);
 		progress?.Invoke(1);
 		var regular = InterWallpaperFont.Create(titleSize, 400);
 		progress?.Invoke(2);
-		var subtitle = InterWallpaperFont.Create(subtitleSize, 400);
+		var scale = Math.Min(surface.Width / 16f, surface.Height / 9f);
+		var available = scale * 1.4f + Math.Max(1, (int)(scale * 0.20f)) + bold.Measure("MOSA") + regular.Measure(" Project");
+		var spacing = Math.Max(1, (int)(scale * 0.025f));
+		var lineGap = Math.Max(2, (int)(scale * 0.15f));
+		RasterFont subtitle = null;
+		RasterFont subtitleBold = null;
+		for (var index = SubtitleSizes.Length - 1; index >= 0; index--)
+		{
+			var size = SubtitleSizes[index];
+			if (index > 0 && size > layoutHeight * 0.027 * 1.25)
+				continue;
+			subtitle = InterSubtitleFont.Create(size, 400);
+			subtitleBold = InterSubtitleFont.Create(size, 700);
+			if (index == 0 || MeasureSubtitle(subtitle, subtitleBold, spacing) + 2 * lineGap <= available)
+				break;
+		}
 		progress?.Invoke(3);
-		RenderCore(surface, bold, regular, subtitle, progress, parallelFor, bandCount);
+		RenderCore(surface, bold, regular, subtitle, subtitleBold, progress, parallelFor, bandCount);
 	}
 
 	private static int SelectFontSize(double desired)
@@ -88,11 +106,11 @@ public static class MosaWallpaperRenderer
 		progress?.Invoke(1);
 		progress?.Invoke(2);
 		progress?.Invoke(3);
-		RenderCore(surface, titleBold, titleRegular, subtitle, progress, parallelFor, 8);
+		RenderCore(surface, titleBold, titleRegular, subtitle, subtitle, progress, parallelFor, 8);
 	}
 
 	private static void RenderCore(Surface surface, RasterFont titleBold, RasterFont titleRegular, RasterFont subtitle,
-		Action<int> progress, Action<int, int, Action<int>> parallelFor, int bandCount)
+		RasterFont subtitleBold, Action<int> progress, Action<int, int, Action<int>> parallelFor, int bandCount)
 	{
 		var width = surface.Width;
 		var height = surface.Height;
@@ -123,7 +141,7 @@ public static class MosaWallpaperRenderer
 			}
 			previewBackup ??= new Surface(width, height, width);
 			previewBackup.Blit(surface, 0, 0, 0, 0, width, height);
-			DrawBranding(surface, canvas, path, titleBold, titleRegular, subtitle, scale);
+			DrawBranding(surface, canvas, path, titleBold, titleRegular, subtitle, subtitleBold, scale);
 			progress(step);
 			surface.Blit(previewBackup, 0, 0, 0, 0, width, height);
 		}
@@ -154,7 +172,7 @@ public static class MosaWallpaperRenderer
 				0, fadeStart, 0, height - 1, dither: true);
 		}
 
-		DrawBranding(surface, canvas, path, titleBold, titleRegular, subtitle, scale);
+		DrawBranding(surface, canvas, path, titleBold, titleRegular, subtitle, subtitleBold, scale);
 		progress?.Invoke(ProgressSteps);
 	}
 
@@ -199,7 +217,7 @@ public static class MosaWallpaperRenderer
 		}
 	}
 
-	private static void DrawBranding(Surface surface, Canvas canvas, GraphicsPath path, RasterFont bold, RasterFont regular, RasterFont subtitle, float scale)
+	private static void DrawBranding(Surface surface, Canvas canvas, GraphicsPath path, RasterFont bold, RasterFont regular, RasterFont subtitle, RasterFont subtitleBold, float scale)
 	{
 		var w = surface.Width;
 		var h = surface.Height;
@@ -257,19 +275,27 @@ public static class MosaWallpaperRenderer
 		bold.Draw(surface, "MOSA", textX, baseline, 0xFFFFFFFF, clip);
 		regular.Draw(surface, " Project", textX + boldWidth, baseline, 0xFFF0F7FF, clip);
 		var spacing = Math.Max(1, (int)(scale * 0.025f));
-		var subtitleWidth = subtitle.Measure("OPERATING SYSTEM", spacing);
+		var subtitleWidth = MeasureSubtitle(subtitle, subtitleBold, spacing);
 		var lineY = (int)(h * 0.265f) - upwardShift;
 		var subBaseline = lineY + subtitle.GetGlyph('O').BearingY / 2;
 		var titleRight = textX + boldWidth + regularWidth;
-		var lineLeft = textX + bold.GetGlyph('M').BearingX;
+		var lineLeft = (int)left;
 		var subtitleLeft = lineLeft + (titleRight - lineLeft - subtitleWidth) / 2;
-		subtitle.Draw(surface, "OPERATING SYSTEM", subtitleLeft, subBaseline, 0xFFDCEAFF, clip, TextAlignment.Left, spacing);
+		subtitle.Draw(surface, SubtitleBefore, subtitleLeft, subBaseline, 0xFFDCEAFF, clip, TextAlignment.Left, spacing);
+		var emphasisLeft = subtitleLeft + subtitle.Measure(SubtitleBefore, spacing) + spacing;
+		subtitleBold.Draw(surface, SubtitleEmphasis, emphasisLeft, subBaseline, 0xFFFFFFFF, clip, TextAlignment.Left, spacing);
+		var afterLeft = emphasisLeft + subtitleBold.Measure(SubtitleEmphasis, spacing) + spacing;
+		subtitle.Draw(surface, SubtitleAfter, afterLeft, subBaseline, 0xFFDCEAFF, clip, TextAlignment.Left, spacing);
 		var lineGap = Math.Max(2, (int)(scale * 0.15f));
 		var subtitleRight = subtitleLeft + subtitleWidth;
 		surface.BlendFill(lineLeft, lineY, Math.Max(0, subtitleLeft - lineGap - lineLeft), 1, 0x80607080);
 		var rightStart = subtitleRight + lineGap;
 		surface.BlendFill(rightStart, lineY, Math.Max(0, titleRight - rightStart), 1, 0x80607080);
 	}
+
+	internal static int MeasureSubtitle(RasterFont regular, RasterFont bold, int spacing) =>
+		regular.Measure(SubtitleBefore, spacing) + bold.Measure(SubtitleEmphasis, spacing)
+		+ regular.Measure(SubtitleAfter, spacing) + 2 * spacing;
 
 	private static void Diamond(GraphicsPath path, float left, float centerY, float width, float height)
 	{

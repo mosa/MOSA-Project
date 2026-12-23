@@ -1,6 +1,6 @@
 # Copyright (c) MOSA Project. Licensed under the New BSD License.
 
-"""Compile and interact with the experimental x64 Nova desktop in QEMU."""
+"""Compile and interact with the x64 Nova desktop in QEMU."""
 
 import argparse
 import json
@@ -29,7 +29,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="mosa-x64-nova-") as temporary:
         work = Path(temporary)
         image, binary, serial, screen = (work / name for name in ("disk.img", "kernel.bin", "serial.log", "screen.ppm"))
-        options = "serialdebug,ui=gui,experimental-x64-nova=1"
+        options = "serialdebug,ui=gui"
         if args.disable_secondary_processors:
             options += ",secondary-processors=1,experimental-secondary-scheduler=1,secondary-processors=0"
         elif args.processors > 1:

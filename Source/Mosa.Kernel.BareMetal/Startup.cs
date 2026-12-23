@@ -127,7 +127,7 @@ public static class Startup
 
 		var architecture = Platform.GetPlatformArchitecture();
 		var isX86 = architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.X86;
-		var deferredIrqs = isX86 || (architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.X64 && BootOptions.IsValue("experimental-x64-nova", "1"));
+		var deferredIrqs = isX86 || architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.X64;
 		if (deferredIrqs)
 		{
 			Console.ForegroundColor = ConsoleColor.LightGreen;
