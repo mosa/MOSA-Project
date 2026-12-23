@@ -97,28 +97,12 @@ public class TaskManagerTests
 		Assert.Equal(-1, metrics.MemoryHistory[2]);
 	}
 
-	[Theory]
-	[InlineData(false, "Total: 4Mb Used: 2Mb Free: 2Mb")]
-	[InlineData(true, "T: 4Mb U: 2Mb F: 2Mb")]
-	public void MemorySummaryShowsTotalUsedAndFree(bool compact, string expected)
-	{
-		Assert.Equal(expected, TaskManagerApp.FormatMemory(1024, 512, 512, compact));
-	}
-
 	[Fact]
 	public void ThreadNameDisplayUsesNameOrUnnamedFallback()
 	{
-		Assert.Equal("Nova Desktop", TaskManagerApp.FormatThreadName("Nova Desktop"));
-		Assert.Equal("Unnamed", TaskManagerApp.FormatThreadName(null));
-		Assert.Equal("Unnamed", TaskManagerApp.FormatThreadName(string.Empty));
-	}
-
-	[Fact]
-	public void ThreadSummaryIncludesNonIdleCountAndTotalCores()
-	{
-		Assert.Equal("Core: 4 Thread: 7", TaskManagerApp.FormatThreadSummary(7, 4, 200));
-		Assert.Equal("Core:4 Thread:10", TaskManagerApp.FormatThreadSummary(10, 4, 136));
-		Assert.Equal("C:256 T:4096", TaskManagerApp.FormatThreadSummary(4096, 256, 136));
+		Assert.Equal("Nova Desktop", TaskMonitorApp.FormatThreadName("Nova Desktop"));
+		Assert.Equal("Unnamed", TaskMonitorApp.FormatThreadName(null));
+		Assert.Equal("Unnamed", TaskMonitorApp.FormatThreadName(string.Empty));
 	}
 
 	[Fact]
@@ -136,27 +120,14 @@ public class TaskManagerTests
 			new ThreadSnapshot(other, ThreadStatus.Running)
 		};
 
-		Assert.Equal(2, TaskManagerApp.FilterIdleThreads(snapshots, snapshots.Length, 2));
+		Assert.Equal(2, TaskMonitorApp.FilterIdleThreads(snapshots, snapshots.Length, 2));
 		Assert.Equal(2u, snapshots[0].Index);
 		Assert.Equal(3u, snapshots[1].Index);
-		Assert.Equal(0, TaskManagerApp.FilterIdleThreads(snapshots, 0, 2));
+		Assert.Equal(0, TaskMonitorApp.FilterIdleThreads(snapshots, 0, 2));
 	}
 
 	[Fact]
-	public void GraphSpansWidthAndDrawsZeroBaseline()
-	{
-		var history = new int[60];
-		history[59] = 100;
-		var surface = new Surface(120, 10, 120);
-		TaskManagerApp.Graph(surface, 0, 0, 120, 10, history, 60, 0xFFFFFFFF);
-		Assert.Equal(0xFFFFFFFFu, surface.GetPixel(0, 9));
-		Assert.Equal(0xFF1F3040u, surface.GetPixel(0, 8));
-		Assert.Equal(0xFFFFFFFFu, surface.GetPixel(119, 0));
-		Assert.Equal(0xFFFFFFFFu, surface.GetPixel(117, 9));
-	}
-
-	[Fact]
-	public void UsageHistoryIsBoundedAndRenderingClipsAtMinimumSize()
+	public void UsageHistoryIsBounded()
 	{
 		var metrics = new TaskManagerMetrics();
 		var ticks = new uint[1];
@@ -169,28 +140,5 @@ public class TaskManagerTests
 		Assert.Equal(60, metrics.HistoryCount);
 		Assert.Equal(10, metrics.MemoryHistory[0]);
 		Assert.Equal(69, metrics.MemoryHistory[59]);
-		var app = new TaskManagerApp();
-		var surface = new Surface(288, 150, 288);
-		app.Render(surface, new GlyphCache(new SolidGlyphs()));
-		Assert.Equal(0xFFFFFFFFu, surface.GetPixel(8, 56));
-		Assert.Equal(0xFFFFFFFFu, surface.GetPixel(148, 56));
-		app.Click(287, 149);
-		app.Render(surface, new GlyphCache(new EmptyGlyphs()));
-		Assert.Equal(0xFF26394Du, surface.GetPixel(0, 149));
-
-		var compact = new Surface(288, 84, 288);
-		app.Render(compact, new GlyphCache(new SolidGlyphs()));
-		Assert.Equal(0xFFFFFFFFu, compact.GetPixel(8, 48));
-		Assert.Equal(0xFF26394Du, compact.GetPixel(0, 64));
-	}
-
-	private sealed class EmptyGlyphs : IGlyphSource
-	{
-		public byte GetRow(char character, int row) => 0;
-	}
-
-	private sealed class SolidGlyphs : IGlyphSource
-	{
-		public byte GetRow(char character, int row) => 0xFF;
 	}
 }

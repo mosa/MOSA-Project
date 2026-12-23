@@ -30,6 +30,7 @@ public sealed class Taskbar
 		public int Width;
 		public bool Visible;
 		public bool Pinned;
+		public bool CenterLabel;
 	}
 
 	public Window SurfaceWindow { get; }
@@ -42,7 +43,7 @@ public sealed class Taskbar
 		compositor.Add(SurfaceWindow);
 	}
 
-	public void Add(ManagedWindow window, string label, int width, bool visible = true, bool pinned = false)
+	public void Add(ManagedWindow window, string label, int width, bool visible = true, bool pinned = false, bool centerLabel = false)
 	{
 		if (window == null)
 			throw new ArgumentNullException(nameof(window));
@@ -61,7 +62,7 @@ public sealed class Taskbar
 		}
 		if (total > int.MaxValue)
 			throw new ArgumentOutOfRangeException(nameof(width));
-		entries[count++] = new Entry { Window = window, Label = label, Width = width, Visible = visible, Pinned = pinned };
+		entries[count++] = new Entry { Window = window, Label = label, Width = width, Visible = visible, Pinned = pinned, CenterLabel = centerLabel };
 	}
 
 	public void SetEntryVisible(ManagedWindow window, bool visible) => entries[IndexOf(window)].Visible = visible;
@@ -194,9 +195,7 @@ public sealed class Taskbar
 		surface.Fill(0, 0, surface.Width, surface.Height, 0xFF111A2D);
 		surface.Fill(0, 0, surface.Width, 1, 0xFF41516C);
 		Chip(surface, 4, 56, 0xFF334577);
-		for (var i = 0; i < 3; i++)
-			surface.Fill(9, middle - 6 + i * 5, 10, 3, i == 0 ? 0xFFFFFFFF : i == 1 ? 0xFF57DFFF : 0xFFB297FF);
-		BitmapText.Draw(surface, glyphs, "Nova", 23, middle - 8, 0xFFFFFFFF, bounds);
+		BitmapText.Draw(surface, glyphs, "Start", 12, middle - 8, 0xFFFFFFFF, bounds);
 		var limit = EntryLimit();
 		var left = FirstEntry;
 		var pinnedLeft = PinnedStart(limit);
@@ -217,6 +216,8 @@ public sealed class Taskbar
 			var minimized = entry.Window.Client.IsMinimized;
 			Chip(surface, start + 2, width - 4, focused ? 0xFF30528A : 0xFF202E46);
 			var padding = width < 32 ? 4 : 9;
+			if (entry.CenterLabel && entry.Label.Length <= Math.Max(0, width - 4) / 8)
+				padding = (width - entry.Label.Length * 8) / 2;
 			BitmapText.Draw(surface, glyphs, entry.Label, start + padding, middle - 8,
 				minimized ? 0xFF91A3BF : 0xFFF5F9FF, new Rectangle(start, 0, Math.Max(0, width - 2), surface.Height));
 			var line = Math.Min(width - 6, focused ? 28 : 8);

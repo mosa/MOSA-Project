@@ -13,17 +13,20 @@ internal sealed class DesktopTools
 	private readonly Compositor compositor;
 	private readonly GlyphCache glyphs;
 	private readonly Taskbar taskbar;
-	private readonly ManagedWindow tasks;
 	private readonly ManagedWindow performance;
+	private readonly ManagedWindow memory;
+	private readonly ManagedWindow monitor;
 	private readonly ManagedWindow files;
 	private readonly ManagedWindow stress;
 	private readonly TaskManagerMetrics metrics = new TaskManagerMetrics();
 	private readonly StressTestApp stressApp = new StressTestApp();
-	private TaskManagerApp taskApp;
 	private CPUPerformanceMonitorApp performanceApp;
+	private MemoryPerformanceMonitorApp memoryApp;
+	private TaskMonitorApp monitorApp;
 	private FileExplorerApp fileApp;
 	private ManagedWindow dragging;
 	private ManagedWindow resizing;
+	private ResizeEdges resizeEdges;
 	private int dragX;
 	private int dragY;
 
@@ -34,38 +37,43 @@ internal sealed class DesktopTools
 		this.glyphs = glyphs;
 		this.taskbar = taskbar;
 		stress = Create("Stress Test Manager", "Stress", 104);
-		tasks = Create("Task Manager", "Tasks", 48);
-		performance = Create("CPU Performance Monitor", "CPU", 132, 88);
+		monitor = Create("Threads Monitor", "Threads", 188, 72, centerLabel: true);
+		performance = Create("CPU Performance Monitor", "CPU", 132, centerLabel: true);
+		memory = Create("Memory Monitor", "Memory", 160, centerLabel: true);
 		files = Create("File Explorer", "Files", 76);
 		taskbar.Redraw();
 	}
 
-	private ManagedWindow Create(string title, string label, int offset, int taskbarWidth = 64)
+	private ManagedWindow Create(string title, string label, int offset, int taskbarWidth = 64, bool centerLabel = false)
 	{
 		var window = manager.Create(title, offset, offset, ClientWidth, ClientHeight, WindowsDesktop.TitleHeight, true);
 		manager.SetVisible(window, false);
 		manager.ConstrainToDesktop(window, compositor.Background.Width, taskbar.SurfaceWindow.Y);
-		taskbar.Add(window, label, taskbarWidth, visible: true, pinned: true);
+		taskbar.Add(window, label, taskbarWidth, visible: true, pinned: true, centerLabel: centerLabel);
 		return window;
 	}
 
 	private int ClientWidth => Math.Min(560, compositor.Background.Width - 32);
 	private int ClientHeight => Math.Min(336, taskbar.SurfaceWindow.Y - WindowsDesktop.TitleHeight - 32);
-	public bool HasFocus => tasks.Client.IsFocused || performance.Client.IsFocused || files.Client.IsFocused || stress.Client.IsFocused;
-	internal ManagedWindow TaskWindow => tasks;
+	public bool HasFocus => performance.Client.IsFocused || memory.Client.IsFocused || monitor.Client.IsFocused || files.Client.IsFocused || stress.Client.IsFocused;
+	internal ManagedWindow PerformanceWindow => performance;
 
-	public void Open(bool explorer) => Open(explorer ? files : tasks);
+	public void OpenFileExplorer() => Open(files);
 	public void OpenPerformanceMonitor() => Open(performance);
+	public void OpenMemoryMonitor() => Open(memory);
+	public void OpenThreadsMonitor() => Open(monitor);
 
 	private void Open(ManagedWindow window)
 	{
 		var explorer = window == files;
 		if (explorer)
 			fileApp ??= new FileExplorerApp();
-		else if (window == tasks)
-			taskApp ??= new TaskManagerApp(metrics);
 		else if (window == performance)
 			performanceApp ??= new CPUPerformanceMonitorApp(metrics);
+		else if (window == memory)
+			memoryApp ??= new MemoryPerformanceMonitorApp(metrics);
+		else if (window == monitor)
+			monitorApp ??= new TaskMonitorApp(metrics);
 		metrics.SampleIfDue();
 		if (window.Client.IsMinimized)
 			manager.Restore(window);
@@ -76,14 +84,18 @@ internal sealed class DesktopTools
 		Render(window);
 	}
 
+	internal void UpdateStressCycle() => stressApp.Update();
+
 	public void RefreshTasks()
 	{
 		metrics.SampleIfDue();
 		taskbar.SetCpuUsage(metrics.CpuAvailable ? metrics.CpuPercent : null);
-		if (tasks.Client.Visible && !compositor.IsFullyOccluded(tasks.Client))
-			Render(tasks);
 		if (performance.Client.Visible && !compositor.IsFullyOccluded(performance.Client))
 			Render(performance);
+		if (memory.Client.Visible && !compositor.IsFullyOccluded(memory.Client))
+			Render(memory);
+		if (monitor.Client.Visible && !compositor.IsFullyOccluded(monitor.Client))
+			Render(monitor);
 		if (stress.Client.Visible && !compositor.IsFullyOccluded(stress.Client))
 			Render(stress);
 	}
@@ -95,18 +107,21 @@ internal sealed class DesktopTools
 			fileApp.Render(surface, glyphs);
 		else if (window == performance)
 			performanceApp.Render(surface, glyphs);
+		else if (window == memory)
+			memoryApp.Render(surface, glyphs);
+		else if (window == monitor)
+			monitorApp.Render(surface, glyphs);
 		else if (window == stress)
 			stressApp.Render(surface, glyphs);
-		else
-			taskApp.Render(surface, glyphs);
 		WindowSizing.Draw(surface);
 		compositor.InvalidateClient(window.Client, new Rectangle(0, 0, surface.Width, surface.Height));
 	}
 
 	public void RedrawTitles()
 	{
-		DrawTitle(tasks);
 		DrawTitle(performance);
+		DrawTitle(memory);
+		DrawTitle(monitor);
 		DrawTitle(files);
 		DrawTitle(stress);
 	}
@@ -124,8 +139,9 @@ internal sealed class DesktopTools
 	{
 		dragging = null;
 		resizing = null;
-		Resize(tasks);
 		Resize(performance);
+		Resize(memory);
+		Resize(monitor);
 		Resize(files);
 		Resize(stress);
 	}
@@ -144,10 +160,10 @@ internal sealed class DesktopTools
 
 	public void KeyPressed(Key key)
 	{
-		if (tasks.Client.IsFocused)
+		if (monitor.Client.IsFocused)
 		{
-			taskApp.KeyPressed(key);
-			Render(tasks);
+			monitorApp.KeyPressed(key);
+			Render(monitor);
 		}
 		else if (files.Client.IsFocused)
 		{
@@ -163,7 +179,7 @@ internal sealed class DesktopTools
 
 	public bool MouseDown(ManagedWindow window, Window hit, int x, int y)
 	{
-		if (window != tasks && window != performance && window != files && window != stress)
+		if (window != performance && window != memory && window != monitor && window != files && window != stress)
 			return false;
 		if (hit == taskbar.SurfaceWindow)
 		{
@@ -175,7 +191,8 @@ internal sealed class DesktopTools
 		var localY = y - hit.Y;
 		if (hit == window.Client)
 		{
-			if (WindowSizing.Hit(window.Client, x, y))
+			resizeEdges = WindowSizing.Hit(window.Client, x, y);
+			if (resizeEdges != ResizeEdges.None)
 			{
 				manager.ConstrainToDesktop(window, compositor.Background.Width, taskbar.SurfaceWindow.Y);
 				resizing = window;
@@ -185,8 +202,8 @@ internal sealed class DesktopTools
 				fileApp.Click(localX, localY);
 			else if (window == stress)
 				stressApp.Click(localX, localY);
-			else if (window == tasks)
-				taskApp.Click(localX, localY);
+			else if (window == monitor)
+				monitorApp.Click(localX, localY);
 			Render(window);
 			return true;
 		}
@@ -197,11 +214,13 @@ internal sealed class DesktopTools
 				if (window == files)
 					fileApp = null;
 				else if (window == stress)
-					StressTestApp.SetAll(false);
+					stressApp.Stop();
 				else if (window == performance)
 					performanceApp = null;
-				else
-					taskApp = null;
+				else if (window == memory)
+					memoryApp = null;
+				else if (window == monitor)
+					monitorApp = null;
 				break;
 			case WindowTitleHit.Minimize:
 				manager.Minimize(window);
@@ -215,6 +234,12 @@ internal sealed class DesktopTools
 		return true;
 	}
 
+	internal ResizeEdges ResizeCursor => resizing != null ? resizeEdges : ResizeEdges.None;
+
+	internal ResizeEdges HitResize(Window hit, int x, int y) =>
+		hit == performance.Client || hit == memory.Client || hit == monitor.Client || hit == files.Client || hit == stress.Client
+			? WindowSizing.Hit(hit, x, y) : ResizeEdges.None;
+
 	public void MouseMove(int x, int y, bool down)
 	{
 		if (!down)
@@ -225,8 +250,8 @@ internal sealed class DesktopTools
 		else if (resizing != null)
 		{
 			var client = resizing.Client;
-			var width = WindowSizing.Width(client, x, compositor.Background.Width, 400);
-			var height = WindowSizing.Height(client, y, taskbar.SurfaceWindow.Y, 200);
+			var width = (resizeEdges & ResizeEdges.Right) != 0 ? WindowSizing.Width(client, x, compositor.Background.Width, 400) : client.Client.Width;
+			var height = (resizeEdges & ResizeEdges.Bottom) != 0 ? WindowSizing.Height(client, y, taskbar.SurfaceWindow.Y, 200) : client.Client.Height;
 			if (width != client.Client.Width || height != client.Client.Height)
 			{
 				manager.Resize(resizing, width, height);

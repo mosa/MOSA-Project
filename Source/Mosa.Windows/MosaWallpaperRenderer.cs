@@ -28,9 +28,14 @@ public static class MosaWallpaperRenderer
 
 	/// <summary>Renders with an optional synchronous parallel-for implementation.</summary>
 	/// <remarks>The parallel-for callback must complete every index before returning and propagate failures.</remarks>
-	public static void Render(Surface surface, Action<int> progress, Action<int, int, Action<int>> parallelFor)
+	public static void Render(Surface surface, Action<int> progress, Action<int, int, Action<int>> parallelFor) =>
+		Render(surface, progress, parallelFor, 8);
+
+	/// <summary>Renders using the requested maximum number of parallel image bands.</summary>
+	public static void Render(Surface surface, Action<int> progress, Action<int, int, Action<int>> parallelFor, int bandCount)
 	{
 		if (surface == null) throw new ArgumentNullException(nameof(surface));
+		if (bandCount < 1 || bandCount > 32) throw new ArgumentOutOfRangeException(nameof(bandCount));
 		progress?.Invoke(0);
 		var layoutHeight = Math.Min((double)surface.Height, surface.Width * 9.0 / 16.0);
 		var titleSize = SelectFontSize(layoutHeight * 0.095);
@@ -41,7 +46,7 @@ public static class MosaWallpaperRenderer
 		progress?.Invoke(2);
 		var subtitle = InterWallpaperFont.Create(subtitleSize, 400);
 		progress?.Invoke(3);
-		RenderCore(surface, bold, regular, subtitle, progress, parallelFor);
+		RenderCore(surface, bold, regular, subtitle, progress, parallelFor, bandCount);
 	}
 
 	private static int SelectFontSize(double desired)
@@ -83,11 +88,11 @@ public static class MosaWallpaperRenderer
 		progress?.Invoke(1);
 		progress?.Invoke(2);
 		progress?.Invoke(3);
-		RenderCore(surface, titleBold, titleRegular, subtitle, progress, parallelFor);
+		RenderCore(surface, titleBold, titleRegular, subtitle, progress, parallelFor, 8);
 	}
 
 	private static void RenderCore(Surface surface, RasterFont titleBold, RasterFont titleRegular, RasterFont subtitle,
-		Action<int> progress, Action<int, int, Action<int>> parallelFor)
+		Action<int> progress, Action<int, int, Action<int>> parallelFor, int bandCount)
 	{
 		var width = surface.Width;
 		var height = surface.Height;
@@ -104,14 +109,30 @@ public static class MosaWallpaperRenderer
 		Lighting.Radial(surface, (int)(width * 0.96f), (int)(height * 0.40f), Math.Max(1, (int)(width * 0.20f)), Math.Max(1, (int)(height * 0.18f)), 0xFF300064, additive: true);
 		progress?.Invoke(8);
 		Lighting.Radial(surface, (int)(width * 0.36f), (int)(height * 0.96f), Math.Max(1, (int)(width * 0.40f)), Math.Max(1, (int)(height * 0.36f)), 0xFF001D50, additive: true);
-		progress?.Invoke(9);
 		var canvas = new Canvas(surface, 512);
 		var path = new GraphicsPath(512);
+		Surface previewBackup = null;
+		void ReportWaveProgress(int step)
+		{
+			if (progress == null)
+				return;
+			if (step != 9 && step != 16 && step != 23 && step != 30)
+			{
+				progress(step);
+				return;
+			}
+			previewBackup ??= new Surface(width, height, width);
+			previewBackup.Blit(surface, 0, 0, 0, 0, width, height);
+			DrawBranding(surface, canvas, path, titleBold, titleRegular, subtitle, scale);
+			progress(step);
+			surface.Blit(previewBackup, 0, 0, 0, 0, width, height);
+		}
+		ReportWaveProgress(9);
 		var tolerance = 0.3f;
 		Canvas[] bands = null;
 		if (parallelFor != null)
 		{
-			bands = new Canvas[Math.Min(8, height)];
+			bands = new Canvas[Math.Min(bandCount, height)];
 			for (var index = 0; index < bands.Length; index++)
 			{
 				var top = height * index / bands.Length;
@@ -121,10 +142,10 @@ public static class MosaWallpaperRenderer
 			}
 		}
 
-		DrawGlowWave(canvas, bands, parallelFor, path, width, height, PurpleWave, 0xFF0876DF, 0xFFD52BFF, tolerance, progress, 9);
-		DrawGlowWave(canvas, bands, parallelFor, path, width, height, VioletWave, 0xFF0870DF, 0xFFAA38F8, tolerance, progress, 16);
-		DrawGlowWave(canvas, bands, parallelFor, path, width, height, BlueWave, 0xFF168BDD, 0xFFDE65FF, tolerance, progress, 23);
-		DrawGlowWave(canvas, bands, parallelFor, path, width, height, CyanWave, 0xFF60E8FF, 0xFFD57BFF, tolerance, progress, 30);
+		DrawGlowWave(canvas, bands, parallelFor, width, height, PurpleWave, 0xFF0876DF, 0xFFD52BFF, tolerance, ReportWaveProgress, 9);
+		DrawGlowWave(canvas, bands, parallelFor, width, height, VioletWave, 0xFF0870DF, 0xFFAA38F8, tolerance, ReportWaveProgress, 16);
+		DrawGlowWave(canvas, bands, parallelFor, width, height, BlueWave, 0xFF168BDD, 0xFFDE65FF, tolerance, ReportWaveProgress, 23);
+		DrawGlowWave(canvas, bands, parallelFor, width, height, CyanWave, 0xFF60E8FF, 0xFFD57BFF, tolerance, ReportWaveProgress, 30);
 		Lighting.Radial(surface, (int)(width * 0.5f), (int)(height * 0.826f), Math.Max(1, (int)(width * 0.035f)), Math.Max(1, (int)(height * 0.025f)), 0xB090B0B0, additive: true);
 		if (height > 1)
 		{
@@ -138,27 +159,42 @@ public static class MosaWallpaperRenderer
 	}
 
 	private static void DrawGlowWave(Canvas canvas, Canvas[] bands, Action<int, int, Action<int>> parallelFor,
-		GraphicsPath path, int width, int height, float[] points, uint start, uint end,
+		int width, int height, float[] points, uint start, uint end,
 		float tolerance, Action<int> progress, int completed)
 	{
+		var paths = new[] { new GraphicsPath(512), new GraphicsPath(512), new GraphicsPath(512), new GraphicsPath(512) };
+		var gradients = new LinearGradient[paths.Length];
 		for (var layer = 0; layer < GlowWidths.Length; layer++)
 		{
-			var halfWidth = Math.Max(0.25f, height * GlowWidths[layer]);
-			path.Clear();
-			path.MoveTo(points[0] * width, points[1] * height - halfWidth);
-			path.CubicTo(points[2] * width, points[3] * height - halfWidth, points[4] * width, points[5] * height - halfWidth, points[6] * width, points[7] * height - halfWidth, tolerance);
-			path.CubicTo(points[8] * width, points[9] * height - halfWidth, points[10] * width, points[11] * height - halfWidth, points[12] * width, points[13] * height - halfWidth, tolerance);
-			path.LineTo(points[12] * width, points[13] * height + halfWidth);
-			path.CubicTo(points[10] * width, points[11] * height + halfWidth, points[8] * width, points[9] * height + halfWidth, points[6] * width, points[7] * height + halfWidth, tolerance);
-			path.CubicTo(points[4] * width, points[5] * height + halfWidth, points[2] * width, points[3] * height + halfWidth, points[0] * width, points[1] * height + halfWidth, tolerance);
-			path.Close();
-			var first = Color32.Opacity(start, GlowOpacities[layer]);
-			var last = Color32.Opacity(end, GlowOpacities[layer]);
-			var gradient = Gradient(first, Color32.Interpolate(first, last, 32768), last);
+			var subdivisions = layer == GlowWidths.Length - 1 ? 1 : paths.Length;
+			for (var part = 0; part < subdivisions; part++)
+			{
+				var glowWidth = layer == GlowWidths.Length - 1 ? GlowWidths[layer]
+					: GlowWidths[layer] + (GlowWidths[layer + 1] - GlowWidths[layer]) * part / subdivisions;
+				var halfWidth = Math.Max(0.25f, height * glowWidth);
+				var path = paths[part];
+				path.Clear();
+				path.MoveTo(points[0] * width, points[1] * height - halfWidth);
+				path.CubicTo(points[2] * width, points[3] * height - halfWidth, points[4] * width, points[5] * height - halfWidth, points[6] * width, points[7] * height - halfWidth, tolerance);
+				path.CubicTo(points[8] * width, points[9] * height - halfWidth, points[10] * width, points[11] * height - halfWidth, points[12] * width, points[13] * height - halfWidth, tolerance);
+				path.LineTo(points[12] * width, points[13] * height + halfWidth);
+				path.CubicTo(points[10] * width, points[11] * height + halfWidth, points[8] * width, points[9] * height + halfWidth, points[6] * width, points[7] * height + halfWidth, tolerance);
+				path.CubicTo(points[4] * width, points[5] * height + halfWidth, points[2] * width, points[3] * height + halfWidth, points[0] * width, points[1] * height + halfWidth, tolerance);
+				path.Close();
+				var opacity = (byte)(GlowOpacities[layer] / subdivisions + (part < GlowOpacities[layer] % subdivisions ? 1 : 0));
+				var first = Color32.Opacity(start, opacity);
+				var last = Color32.Opacity(end, opacity);
+				gradients[part] = Gradient(first, Color32.Interpolate(first, last, 32768), last);
+			}
+			void RenderBand(Canvas target)
+			{
+				for (var part = 0; part < subdivisions; part++)
+					target.FillPath(paths[part], gradients[part], 0, 0, width, 0, dither: true);
+			}
 			if (parallelFor == null)
-				canvas.FillPath(path, gradient, 0, 0, width, 0, dither: true);
+				RenderBand(canvas);
 			else
-				parallelFor(0, bands.Length, index => bands[index].FillPath(path, gradient, 0, 0, width, 0, dither: true));
+				parallelFor(0, bands.Length, index => RenderBand(bands[index]));
 			progress?.Invoke(completed + layer + 1);
 		}
 	}

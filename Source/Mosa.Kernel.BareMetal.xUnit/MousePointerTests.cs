@@ -34,6 +34,33 @@ public class MousePointerTests
 	}
 
 	[Fact]
+	public void ResizePointersAreDistinctCenteredAndPremultiplied()
+	{
+		var horizontal = MousePointer.CreateResize(true, false);
+		var vertical = MousePointer.CreateResize(false, true);
+		var diagonal = MousePointer.CreateResize(true, true);
+		Assert.Throws<System.ArgumentException>(() => MousePointer.CreateResize(false, false));
+		Assert.NotEqual(0u, horizontal.GetPixel(8, 12));
+		Assert.NotEqual(0u, vertical.GetPixel(8, 12));
+		Assert.NotEqual(0u, diagonal.GetPixel(8, 12));
+		Assert.NotEqual(horizontal.GetPixel(1, 12), vertical.GetPixel(1, 12));
+		Assert.NotEqual(vertical.GetPixel(8, 5), diagonal.GetPixel(8, 5));
+		foreach (var image in new[] { horizontal, vertical, diagonal })
+		{
+			Assert.Equal(18, image.Width);
+			Assert.Equal(26, image.Height);
+			Assert.Equal(0u, image.GetPixel(0, 0));
+			for (var y = 0; y < image.Height; y++)
+				for (var x = 0; x < image.Width; x++)
+				{
+					var pixel = image.GetPixel(x, y);
+					var alpha = pixel >> 24;
+					Assert.True(((pixel >> 16) & 255) <= alpha && ((pixel >> 8) & 255) <= alpha && (pixel & 255) <= alpha);
+				}
+		}
+	}
+
+	[Fact]
 	public void MovingArrowRestoresBackgroundAndClipsAtScreenEdges()
 	{
 		var display = new TestDisplay();

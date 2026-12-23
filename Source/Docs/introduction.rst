@@ -11,7 +11,7 @@ kernel and device drivers together so you can explore how managed code can
 power an operating system without a conventional host OS.
 
 .. figure:: images/nova-desktop.png
-   :alt: Nova's graphical desktop running in QEMU, with the taskbar and Task Manager visible
+   :alt: Nova's graphical desktop running in QEMU, with its taskbar visible
    :align: center
 
    Nova's experimental x86 desktop running on MOSA in QEMU.

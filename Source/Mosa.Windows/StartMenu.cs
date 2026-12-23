@@ -8,7 +8,7 @@ namespace Mosa.Windows;
 public sealed class StartMenu
 {
 	private const int HeaderHeight = 20;
-	private const int ItemHeight = 24;
+	private readonly int itemHeight;
 	private readonly Compositor compositor;
 	private readonly GlyphCache glyphs;
 	private readonly string header;
@@ -18,11 +18,14 @@ public sealed class StartMenu
 	public Window SurfaceWindow { get; }
 	public bool Visible => SurfaceWindow.Visible;
 
-	public StartMenu(Compositor compositor, GlyphCache glyphs, string header, int x, int y, int width, int height)
+	public StartMenu(Compositor compositor, GlyphCache glyphs, string header, int x, int y, int width, int height, int itemHeight = 24)
 	{
 		this.compositor = compositor ?? throw new ArgumentNullException(nameof(compositor));
 		this.glyphs = glyphs ?? throw new ArgumentNullException(nameof(glyphs));
 		this.header = header ?? throw new ArgumentNullException(nameof(header));
+		if (itemHeight < 16)
+			throw new ArgumentOutOfRangeException(nameof(itemHeight));
+		this.itemHeight = itemHeight;
 		SurfaceWindow = new Window("Start", x, y, width, height, WindowLayer.Overlay);
 		compositor.Add(SurfaceWindow);
 		compositor.SetVisible(SurfaceWindow, false);
@@ -44,7 +47,7 @@ public sealed class StartMenu
 	{
 		if (!Visible || x < 0 || x >= SurfaceWindow.Client.Width || y < HeaderHeight || y >= SurfaceWindow.Client.Height)
 			return -1;
-		var index = (y - HeaderHeight) / ItemHeight;
+		var index = (y - HeaderHeight) / itemHeight;
 		return index < count ? index : -1;
 	}
 
@@ -55,11 +58,11 @@ public sealed class StartMenu
 		BitmapText.Draw(surface, glyphs, header, 4, 4, 0xFFFFFFFF, new Rectangle(0, 0, surface.Width, HeaderHeight));
 		for (var i = 0; i < count; i++)
 		{
-			var top = HeaderHeight + i * ItemHeight;
+			var top = HeaderHeight + i * itemHeight;
 			if (top >= surface.Height)
 				break;
-			BitmapText.Draw(surface, glyphs, entries[i], 4, top + 4, 0xFFFFFFFF,
-				new Rectangle(0, top, surface.Width, ItemHeight));
+			BitmapText.Draw(surface, glyphs, entries[i], 4, top + (itemHeight - 16) / 2, 0xFFFFFFFF,
+				new Rectangle(0, top, surface.Width, itemHeight));
 		}
 		compositor.InvalidateClient(SurfaceWindow, new Rectangle(0, 0, surface.Width, surface.Height));
 	}

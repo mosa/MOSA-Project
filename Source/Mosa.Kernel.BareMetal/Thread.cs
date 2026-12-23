@@ -45,6 +45,9 @@ public class Thread
 	public uint Sequence = 0;
 	public uint Ticks = 0;
 
+	/// <summary>Scheduler timer interrupts that arrived while this non-idle thread was running.</summary>
+	public uint RunTicks = 0;
+
 	internal int GCParked;
 	internal Pointer GCPollContext;
 

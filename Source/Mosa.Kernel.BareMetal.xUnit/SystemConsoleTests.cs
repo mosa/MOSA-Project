@@ -87,26 +87,62 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			var log = new SystemConsoleLog();
 			log.Write(12, "Desktop starting");
 			var terminals = new AdditionalTerminals(manager, compositor, taskbar, glyphs, 640, 60, 20, log);
-			Assert.True(terminals.OpenSystem());
-			var window = taskbar.HitWindow(65, 10);
+			Assert.True(taskbar.IsStartButton(59, 10));
+			var window = taskbar.HitWindow(64, 10);
 			Assert.NotNull(window);
 			Assert.Equal("System Console", window.Client.Title);
+			Assert.False(window.Client.Visible);
+			Assert.True(terminals.MouseDown(65, 458, window));
+			Assert.True(window.Client.Visible);
+			Assert.True(window.Client.IsFocused);
+			Assert.Null(taskbar.HitWindow(144, 10));
 			var before = Read(log.Session, 60, 20);
 			terminals.KeyPressed(new Key { Character = 'x' });
 			terminals.KeyPressed(new Key { Character = '\n' });
 			Assert.Equal(before, Read(log.Session, 60, 20));
 			manager.Minimize(window);
-			Assert.True(terminals.OpenSystem());
+			Assert.True(terminals.MouseDown(65, 458, window));
 			Assert.False(window.Client.IsMinimized);
 			Assert.True(terminals.MouseDown(window.TitleBar.X + window.TitleBar.Client.Width - 12, window.TitleBar.Y + 13, null));
 			Assert.False(window.Client.Visible);
+			Assert.Same(window, taskbar.HitWindow(65, 10));
 			log.Write(25, "While closed");
 			terminals.ResizeDesktop(600, 480);
-			Assert.True(terminals.OpenSystem());
+			Assert.True(terminals.MouseDown(65, 458, window));
+			Assert.True(window.Client.Visible);
 			Assert.Same(window, taskbar.HitWindow(65, 10));
+			Assert.True(terminals.OpenSystem());
+			Assert.Null(taskbar.HitWindow(144, 10));
 			Assert.Contains("Desktop starting", Read(log.Session, 60, 20));
 			Assert.Contains("While closed", Read(log.Session, 60, 20));
 			terminals.Render(false);
+		}
+
+		[Theory]
+		[InlineData(1, true, false)]
+		[InlineData(2, false, true)]
+		[InlineData(3, true, true)]
+		public void SystemConsoleResizesOnlySelectedEdges(int direction, bool changesWidth, bool changesHeight)
+		{
+			var compositor = new Compositor(new Display());
+			var manager = new WindowManager(compositor);
+			var taskbar = new Taskbar(compositor, new GlyphCache(new Glyphs()), 0, 448, 640, 32);
+			var terminals = new AdditionalTerminals(manager, compositor, taskbar, new GlyphCache(new Glyphs()), 640, 40, 12, new SystemConsoleLog());
+			Assert.True(terminals.OpenSystem());
+			var window = taskbar.HitWindow(65, 10);
+			var client = window.Client;
+			var width = client.Client.Width;
+			var height = client.Client.Height;
+			var x = client.X + ((direction & 1) != 0 ? width - 1 : width / 2);
+			var y = client.Y + ((direction & 2) != 0 ? height - 1 : height / 2);
+			Assert.Equal((ResizeEdges)direction, terminals.HitResize(client, x, y));
+			Assert.True(terminals.MouseDown(x, y, null));
+			Assert.Equal((ResizeEdges)direction, terminals.ResizeCursor);
+			terminals.MouseMove(x + 40, y + 32, true);
+			Assert.Equal(changesWidth, client.Client.Width > width);
+			Assert.Equal(changesHeight, client.Client.Height > height);
+			terminals.MouseMove(x + 40, y + 32, false);
+			Assert.Equal(ResizeEdges.None, terminals.ResizeCursor);
 		}
 
 		private static string Read(ConsoleSession session, int columns = 80, int rows = 24)

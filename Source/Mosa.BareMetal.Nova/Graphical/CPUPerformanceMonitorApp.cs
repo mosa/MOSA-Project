@@ -125,7 +125,7 @@ internal sealed class CPUPerformanceMonitorApp
 		}
 	}
 
-	private static void DrawLine(Surface surface, int x0, int y0, int x1, int y1, uint color)
+	internal static void DrawLine(Surface surface, int x0, int y0, int x1, int y1, uint color)
 	{
 		var dx = Math.Abs(x1 - x0);
 		var sx = x0 < x1 ? 1 : -1;

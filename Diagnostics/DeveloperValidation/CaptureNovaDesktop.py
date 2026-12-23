@@ -31,9 +31,9 @@ def encode_png(pixels):
 
 
 def cpu_percentage(pixels, glyphs):
-    # Task Manager starts at the lower right with a 560x336 client and a 26px title bar.
-    x, y = WIDTH - 12 - 560 + 8, HEIGHT - 32 - 12 - 336 + 8
-    background = bytes((16, 24, 32))
+    # CPU Performance Monitor starts at the lower right with a 560x336 client.
+    x, y = WIDTH - 12 - 560 + 12, HEIGHT - 32 - 12 - 336 + 300
+    background = bytes((27, 27, 27))
 
     def matches(text):
         for index, character in enumerate(text):
@@ -45,7 +45,7 @@ def cpu_percentage(pixels, glyphs):
                         return False
         return True
 
-    return next((value for value in range(101) if matches(f"CPU {value}%")), None)
+    return next((value for value in range(101) if matches(f"{value}%")), None)
 
 
 def main():

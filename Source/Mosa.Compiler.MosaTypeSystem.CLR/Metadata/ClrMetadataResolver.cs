@@ -361,10 +361,14 @@ internal class ClrMetadataResolver
 			using (var mosaParameter = metadata.Controller.MutateParameter(parameter))
 			{
 				mosaParameter.Name = param.Name;
-				mosaParameter.ParameterAttributes = (MosaParameterAttributes)param.ParamDef.Attributes;
 				mosaParameter.ParameterType = paramType;
 				mosaParameter.DeclaringMethod = method;
-				ResolveCustomAttributes(mosaParameter, param.ParamDef);
+
+				if (param.ParamDef != null)
+				{
+					mosaParameter.ParameterAttributes = (MosaParameterAttributes)param.ParamDef.Attributes;
+					ResolveCustomAttributes(mosaParameter, param.ParamDef);
+				}
 			}
 
 			pars.Add(parameter);

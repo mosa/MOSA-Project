@@ -15,7 +15,7 @@ public class DesktopStartupLayoutTests
 	[InlineData(1920, 1080)]
 	[InlineData(1920, 240)]
 	[InlineData(320, 1080)]
-	public void StartupWindowsFitWithoutOverlappingIncludingTaskShadow(int width, int height)
+	public void StartupWindowsFitWithoutOverlappingIncludingMonitorShadow(int width, int height)
 	{
 		const int titleHeight = 26;
 		var workHeight = height - 32;
@@ -38,7 +38,7 @@ public class DesktopStartupLayoutTests
 	}
 
 	[Fact]
-	public void WithoutProgressTaskManagerStillStartsInLowerRight()
+	public void WithoutProgressMonitorStillStartsInLowerRight()
 	{
 		DesktopStartupLayout.Arrange(640, 448, 26, 560, 336, false, out var tasks, out var progress);
 		Assert.True(progress.IsEmpty);

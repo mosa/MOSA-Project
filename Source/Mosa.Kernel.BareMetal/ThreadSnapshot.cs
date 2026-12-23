@@ -15,6 +15,7 @@ public readonly struct ThreadSnapshot
 	public int ProcessorIndex { get; }
 	public ThreadStatus Status { get; }
 	public uint Ticks { get; }
+	public uint RunTicks { get; }
 
 	internal ThreadSnapshot(Thread thread, ThreadStatus status)
 	{
@@ -24,6 +25,7 @@ public readonly struct ThreadSnapshot
 		ProcessorIndex = Interlocked.CompareExchange(ref thread.ProcessorIndex, 0, 0);
 		Status = status;
 		Ticks = thread.Ticks;
+		RunTicks = thread.RunTicks;
 	}
 }
 
@@ -63,6 +65,16 @@ internal static class SchedulerStatistics
 {
 	internal static bool IsIdle(Thread thread, int processorSlotCount) => thread != null &&
 		(thread.Index < processorSlotCount || Interlocked.CompareExchange(ref thread.IdleWait, 0, 0) != 0);
+
+	/// <summary>Credits a timer interrupt to the interrupted thread; returns true when it was idle.</summary>
+	internal static bool RecordClockTick(Thread thread, int processorSlotCount)
+	{
+		if (IsIdle(thread, processorSlotCount))
+			return true;
+		if (thread != null)
+			thread.RunTicks++;
+		return false;
+	}
 
 	internal static void RecordDispatch(Thread thread, int processorSlotCount)
 	{

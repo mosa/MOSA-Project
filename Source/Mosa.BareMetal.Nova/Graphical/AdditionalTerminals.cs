@@ -24,6 +24,7 @@ internal sealed class AdditionalTerminals
 	private Terminal active;
 	private Terminal dragging;
 	private Terminal resizing;
+	private ResizeEdges resizeEdges;
 	private int dragX;
 	private int dragY;
 
@@ -56,6 +57,7 @@ internal sealed class AdditionalTerminals
 		manager.SetVisible(boot.Window, false);
 		system = CreateTerminal(false, 48, 46, systemLog);
 		manager.SetVisible(system.Window, false);
+		taskbar.Add(system.Window, "System", 80);
 	}
 
 	public void ResizeDesktop(int width, int height)
@@ -102,10 +104,11 @@ internal sealed class AdditionalTerminals
 			manager.Restore(terminal.Window);
 		if (!terminal.Window.Client.Visible)
 		{
-			if (!HasRoom())
+			if (!terminal.IsSystem && !HasRoom())
 				return false;
 			manager.SetVisible(terminal.Window, true);
-			taskbar.Add(terminal.Window, label, 88);
+			if (!terminal.IsSystem)
+				taskbar.Add(terminal.Window, label, 88);
 		}
 		Focus(terminal);
 		return true;
@@ -133,8 +136,6 @@ internal sealed class AdditionalTerminals
 	private bool HasRoom()
 	{
 		var used = boot.Window.Client.Visible || boot.Window.Client.IsMinimized ? 1 : 0;
-		if (system.Window.Client.Visible || system.Window.Client.IsMinimized)
-			used++;
 		foreach (var terminal in terminals)
 			if (terminal != null)
 				used++;
@@ -198,6 +199,8 @@ internal sealed class AdditionalTerminals
 			target = Find(hit);
 		if (target == null)
 			return false;
+		if (taskbarTarget == system.Window)
+			return OpenSystem();
 		if (target.Window.Client.IsMinimized)
 			manager.Restore(target.Window);
 		Focus(target);
@@ -207,7 +210,8 @@ internal sealed class AdditionalTerminals
 			var client = target.Window.Client;
 			if (compositor.HitTest(x, y) == client)
 			{
-				if (WindowSizing.Hit(client, x, y))
+				resizeEdges = WindowSizing.Hit(client, x, y);
+				if (resizeEdges != ResizeEdges.None)
 				{
 					manager.ConstrainToDesktop(target.Window, displayWidth, taskbar.SurfaceWindow.Y);
 					resizing = target;
@@ -236,6 +240,18 @@ internal sealed class AdditionalTerminals
 		return true;
 	}
 
+	internal ResizeEdges ResizeCursor => resizing != null ? resizeEdges : ResizeEdges.None;
+
+	internal ResizeEdges HitResize(Window hit, int x, int y)
+	{
+		if (hit == boot.Window.Client || hit == system.Window.Client)
+			return WindowSizing.Hit(hit, x, y);
+		foreach (var terminal in terminals)
+			if (terminal != null && hit == terminal.Window.Client)
+				return WindowSizing.Hit(hit, x, y);
+		return ResizeEdges.None;
+	}
+
 	public void MouseMove(int x, int y, bool down)
 	{
 		if (!down)
@@ -246,8 +262,11 @@ internal sealed class AdditionalTerminals
 		else if (resizing != null)
 		{
 			var client = resizing.Window.Client;
-			SetSize(resizing, (WindowSizing.Width(client, x, displayWidth, 96) - ConsoleScrollbar.Width) / 8,
-				WindowSizing.Height(client, y, taskbar.SurfaceWindow.Y, 48) / 16);
+			var newColumns = (resizeEdges & ResizeEdges.Right) != 0
+				? (WindowSizing.Width(client, x, displayWidth, 96) - ConsoleScrollbar.Width) / 8 : resizing.Snapshot.Columns;
+			var newRows = (resizeEdges & ResizeEdges.Bottom) != 0
+				? WindowSizing.Height(client, y, taskbar.SurfaceWindow.Y, 48) / 16 : resizing.Snapshot.VisibleRows;
+			SetSize(resizing, newColumns, newRows);
 		}
 		else if (dragging != null)
 		{
@@ -276,7 +295,8 @@ internal sealed class AdditionalTerminals
 		active = null;
 		dragging = null;
 		resizing = null;
-		taskbar.Remove(terminal.Window);
+		if (!terminal.IsSystem)
+			taskbar.Remove(terminal.Window);
 		if (terminal.IsReadOnly)
 			manager.SetVisible(terminal.Window, false);
 		else

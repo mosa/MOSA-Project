@@ -89,6 +89,53 @@ public class WindowsWallpaperTests
 		Assert.NotEqual(first.GetPixel(0, 0), first.GetPixel(width / 2, height * 3 / 4));
 	}
 
+	[Fact]
+	public void ProgressiveFramesShowBrandingBeforeWavesAndPreserveFinalPixels()
+	{
+		var surface = new Surface(640, 360, 643);
+		var baseline = new Surface(640, 360, 640);
+		var font = Font();
+		MosaWallpaperRenderer.Render(baseline, font, font, font);
+		var snapshots = new Dictionary<int, uint>();
+		const int logoX = 284;
+		const int logoY = 37;
+		MosaWallpaperRenderer.Render(surface, font, font, font, step =>
+		{
+			if (step == 8 || step == 9 || step == 16 || step == 23 || step == 30 || step == 38)
+				snapshots.Add(step, surface.GetPixel(logoX, logoY));
+		});
+		Assert.NotEqual(snapshots[8], snapshots[9]);
+		Assert.Equal(snapshots[9], snapshots[16]);
+		Assert.Equal(snapshots[9], snapshots[23]);
+		Assert.Equal(snapshots[9], snapshots[30]);
+		Assert.Equal(snapshots[9], snapshots[38]);
+		for (var y = 0; y < surface.Height; y++)
+			for (var x = 0; x < surface.Width; x++)
+				Assert.Equal(baseline.GetPixel(x, y), surface.GetPixel(x, y));
+	}
+
+	[Fact]
+	public void WaveLayersUseOneParallelDispatchAndRequestedBands()
+	{
+		var surface = new Surface(320, 180, 320);
+		var baseline = new Surface(320, 180, 320);
+		MosaWallpaperRenderer.Render(baseline);
+		var calls = 0;
+		MosaWallpaperRenderer.Render(surface, null, (start, end, action) =>
+		{
+			Assert.Equal(0, start);
+			Assert.Equal(16, end);
+			calls++;
+			System.Threading.Tasks.Parallel.For(start, end, action);
+		}, 16);
+		Assert.Equal(28, calls);
+		for (var y = 0; y < surface.Height; y++)
+			for (var x = 0; x < surface.Width; x++)
+				Assert.Equal(baseline.GetPixel(x, y), surface.GetPixel(x, y));
+		Assert.Throws<ArgumentOutOfRangeException>(() => MosaWallpaperRenderer.Render(surface, null, null, 0));
+		Assert.Throws<ArgumentOutOfRangeException>(() => MosaWallpaperRenderer.Render(surface, null, null, 33));
+	}
+
 	[Theory]
 	[InlineData(0.02f, 0.02f, 2, 4, 44)]
 	[InlineData(0.30f, 0.10f, 1, 10, 53)]
@@ -155,6 +202,25 @@ public class WindowsWallpaperTests
 		Assert.True(peakGreen > outside + 70);
 		Assert.True(((crossing >> 8) & 255) > 160);
 		Assert.True((bottom & 255) < 110);
+	}
+
+	[Fact]
+	public void WaveOuterGlowTransitionsGraduallyBetweenAdjacentRows()
+	{
+		const int width = 1280;
+		const int height = 720;
+		var surface = new Surface(width, height, width);
+		var font = Font();
+		MosaWallpaperRenderer.Render(surface, font, font, font);
+		var x = width / 10;
+		var largestStep = 0;
+		for (var y = 330; y < 369; y++)
+		{
+			var current = (int)((surface.GetPixel(x, y) >> 8) & 255);
+			var next = (int)((surface.GetPixel(x, y + 1) >> 8) & 255);
+			largestStep = System.Math.Max(largestStep, System.Math.Abs(next - current));
+		}
+		Assert.True(largestStep <= 10, $"Largest adjacent green-channel step was {largestStep}.");
 	}
 
 	[Fact]
@@ -275,7 +341,7 @@ public class WindowsWallpaperTests
 		MosaWallpaperRenderer.Render(surface);
 		MosaWallpaperRenderer.Render(parallel, null,
 			(start, end, action) => System.Threading.Tasks.Parallel.For(start, end, action));
-		Assert.Equal(4281087389u, surface.GetPixel(320, 365));
+		Assert.Equal(4280891027u, surface.GetPixel(320, 365));
 		Assert.True(surface.IsOpaque);
 		Assert.True(parallel.IsOpaque);
 		for (var y = 0; y < surface.Height; y++)
