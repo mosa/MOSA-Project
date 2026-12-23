@@ -9,7 +9,7 @@ namespace Mosa.Kernel.BareMetal.x64;
 [NoSafePoint]
 internal static class ApIpiProbe
 {
-	internal const uint Vector = 247;
+	internal const uint Vector = InterruptVector.SchedulerTimer;
 	private const int PollLimit = 20000000;
 	private static Pointer mapping;
 	private static int targetId;
@@ -21,6 +21,9 @@ internal static class ApIpiProbe
 	private static bool delayInterrupts;
 	private static bool injectUnmaskedLvt;
 	private static bool injectCleanupFailure;
+	private static bool testTimer;
+	private static int timerArmed;
+	private static int timerReceived;
 	private static int releaseInterrupts;
 	private static int sent;
 	private static Pointer tlbAddress;
@@ -29,7 +32,7 @@ internal static class ApIpiProbe
 	internal const uint TlbNewValue = 0x24681357;
 
 	internal static bool Prepare(Pointer apicMapping, uint id, bool delayTargetInterrupts, bool injectPreflightFailure, bool injectCleanup,
-		Pointer probeAddress, Pointer replacement)
+		Pointer probeAddress, Pointer replacement, bool timerProbe)
 	{
 		if (apicMapping.IsNull || id >= 255 || Interlocked.CompareExchange(ref armed, 0, 0) != 0)
 			return false;
@@ -43,8 +46,11 @@ internal static class ApIpiProbe
 		delayInterrupts = delayTargetInterrupts;
 		injectUnmaskedLvt = injectPreflightFailure;
 		injectCleanupFailure = injectCleanup;
+		testTimer = timerProbe;
 		tlbAddress = probeAddress;
 		tlbReplacement = replacement;
+		Interlocked.Exchange(ref timerArmed, 0);
+		Interlocked.Exchange(ref timerReceived, 0);
 		Interlocked.Exchange(ref sent, 0);
 		Interlocked.Exchange(ref releaseInterrupts, 0);
 		Interlocked.Exchange(ref ready, 0);
@@ -60,14 +66,14 @@ internal static class ApIpiProbe
 		var apic = mapping;
 		var id = (uint)(Native.CpuIdRBX(1, 0) >> 24) & 0xFF;
 		if (Interlocked.CompareExchange(ref armed, 0, 0) != 1 || id != (uint)targetId ||
-			apic.IsNull || containmentIdtr == 0 || !IsQuiescent(apic))
+			apic.IsNull || containmentIdtr == 0 || !LocalAPIC.IsSecondaryProcessorQuiescent(apic))
 		{
 			Interlocked.Exchange(ref failed, 1);
 			return false;
 		}
 		if (injectUnmaskedLvt)
 		{
-			Interlocked.Exchange(ref failed, IsQuiescent(apic, true) ? 1 : 2);
+			Interlocked.Exchange(ref failed, LocalAPIC.IsSecondaryProcessorQuiescent(apic, true) ? 1 : 2);
 			return false;
 		}
 		const ulong requiredFeatures = (1UL << 24) | (1UL << 25) | (1UL << 26);
@@ -87,7 +93,7 @@ internal static class ApIpiProbe
 		if ((apic.Load32(0xF0) & 0x1FF) != 0x1FF)
 		{
 			apic.Store32(0xF0, originalSpurious);
-			if (apic.Load32(0xF0) != originalSpurious || !IsQuiescent(apic))
+			if (apic.Load32(0xF0) != originalSpurious || !LocalAPIC.IsSecondaryProcessorQuiescent(apic))
 				StopTarget();
 			Native.Lidt(containmentIdtr);
 			Interlocked.Exchange(ref failed, 1);
@@ -96,7 +102,7 @@ internal static class ApIpiProbe
 		if (!tlbAddress.IsNull && tlbAddress.Load32() != TlbOldValue)
 		{
 			apic.Store32(0xF0, originalSpurious);
-			if (apic.Load32(0xF0) != originalSpurious || !IsQuiescent(apic))
+			if (apic.Load32(0xF0) != originalSpurious || !LocalAPIC.IsSecondaryProcessorQuiescent(apic))
 				StopTarget();
 			Native.Lidt(containmentIdtr);
 			Interlocked.Exchange(ref failed, 1);
@@ -125,8 +131,10 @@ internal static class ApIpiProbe
 			StopTarget();
 		if (injectCleanupFailure)
 			StopTarget(3);
+		if (testTimer && !TestOneShotTimer(apic))
+			StopTarget();
 		apic.Store32(0xF0, originalSpurious);
-		if (apic.Load32(0xF0) != originalSpurious || !IsQuiescent(apic))
+		if (apic.Load32(0xF0) != originalSpurious || !LocalAPIC.IsSecondaryProcessorQuiescent(apic))
 			StopTarget();
 		Native.Lidt(containmentIdtr);
 		return true;
@@ -138,6 +146,38 @@ internal static class ApIpiProbe
 		Interlocked.Exchange(ref failed, failure);
 		while (true)
 			Native.Hlt();
+	}
+
+	private static bool TestOneShotTimer(Pointer apic)
+	{
+		var lvt = apic.Load32(0x320);
+		var divide = apic.Load32(0x3E0);
+		if ((lvt & (1u << 16)) == 0 || (lvt & (3u << 17)) != 0 || apic.Load32(0x380) != 0 || apic.Load32(0x390) != 0 ||
+			!LocalAPIC.TryCalibrateSchedulerTimer(apic, Vector, out var count))
+			return false;
+		Interlocked.Exchange(ref timerArmed, 1);
+		apic.Store32(0x3E0, 3);
+		apic.Store32(0x320, Vector);
+		var start = FirmwarePerformanceTimer.ReadCounter();
+		apic.Store32(0x380, count);
+		Native.Sti();
+		for (var attempt = 0; attempt < PollLimit && Interlocked.CompareExchange(ref timerReceived, 0, 0) == 0; attempt++)
+			Native.Pause();
+		Native.Cli();
+		var elapsed = (FirmwarePerformanceTimer.ReadCounter() - start) & FirmwarePerformanceTimer.CounterMask;
+		apic.Store32(0x380, 0);
+		apic.Store32(0x320, lvt | (1u << 16));
+		var complete = elapsed >= (FirmwarePerformanceTimer.Frequency * 8 / 1000) &&
+			Interlocked.CompareExchange(ref timerReceived, 0, 0) == 1 &&
+			Interlocked.CompareExchange(ref failed, 0, 0) == 0 &&
+			(apic.Load32(0x170) & (1u << (int)(Vector & 31))) == 0 &&
+			(apic.Load32(0x270) & (1u << (int)(Vector & 31))) == 0;
+		if (!complete)
+			return false;
+		Interlocked.Exchange(ref timerArmed, 0);
+		apic.Store32(0x3E0, divide);
+		apic.Store32(0x320, lvt);
+		return apic.Load32(0x320) == lvt && apic.Load32(0x3E0) == divide && apic.Load32(0x390) == 0;
 	}
 
 	internal static bool Send(bool injectFailure)
@@ -200,6 +240,13 @@ internal static class ApIpiProbe
 			Debug.WriteLine("x64.AP: unexpected IPI probe interrupt");
 			Debug.Fatal();
 		}
+		if (Interlocked.CompareExchange(ref timerArmed, 0, 0) != 0)
+		{
+			mapping.Store32(0xB0, 0);
+			if (Interlocked.Increment(ref timerReceived) != 1)
+				Interlocked.Exchange(ref failed, 1);
+			return;
+		}
 		if (!tlbAddress.IsNull)
 		{
 			Native.Invlpg(tlbAddress.ToUInt64());
@@ -223,6 +270,7 @@ internal static class ApIpiProbe
 	internal static bool Complete()
 	{
 		var valid = Interlocked.CompareExchange(ref received, 0, 0) == 2 &&
+			(!testTimer || Interlocked.CompareExchange(ref timerReceived, 0, 0) == 1) &&
 			Interlocked.CompareExchange(ref failed, 0, 0) == 0 && Interlocked.CompareExchange(ref finish, 0, 0) == 1;
 		if (valid)
 			Interlocked.Exchange(ref armed, 0);
@@ -240,23 +288,4 @@ internal static class ApIpiProbe
 		return false;
 	}
 
-	private static bool IsQuiescent(Pointer apic, bool injectUnmaskedTimer = false)
-	{
-		var version = apic.Load32(0x30);
-		if (!LimineProcessorValidator.IsIpiProbeHeaderQuiescent(version, apic.Load32(0xF0), apic.Load32(0x80), apic.Load32(0xA0)))
-			return false;
-		var cmci = ((version >> 16) & 0xFF) == 6 ? apic.Load32(0x2F0) : 1u << 16;
-		var timer = apic.Load32(0x320);
-		if (injectUnmaskedTimer)
-			timer &= ~(1u << 16);
-		if (!LimineProcessorValidator.AreIpiProbeLvtsMasked(timer, apic.Load32(0x330),
-			apic.Load32(0x340), apic.Load32(0x350), apic.Load32(0x360), apic.Load32(0x370), cmci))
-			return false;
-		for (var index = 0u; index < 8; index++)
-		{
-			if (apic.Load32(0x100 + index * 0x10) != 0 || apic.Load32(0x200 + index * 0x10) != 0)
-				return false;
-		}
-		return true;
 	}
-}

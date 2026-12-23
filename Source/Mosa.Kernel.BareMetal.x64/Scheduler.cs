@@ -14,13 +14,13 @@ internal static class Scheduler
 	internal const byte YieldVector = 253;
 	internal const byte TerminationVector = 254;
 
-	internal static bool IsEnabled => BootOptions.IsValue("x64-scheduler-test", "1") || BootOptions.IsValue("experimental-x64-nova", "1");
+	internal static bool IsEnabled => true;
 
 	internal static void Start()
 	{
-		if (!IsEnabled || LimineSecondaryProcessors.IsRequested)
+		if (LimineSecondaryProcessors.IsAvailable && LimineSecondaryProcessors.ParkedCount > 0 && !ApStartup.IsEnabled)
 		{
-			Debug.WriteLine("x64.Scheduler: requires an experimental single-processor mode without Limine SMP");
+			Debug.WriteLine("x64.Scheduler: secondary processor startup unavailable");
 			Debug.Fatal();
 		}
 		Native.Cli();

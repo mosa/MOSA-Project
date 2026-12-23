@@ -596,7 +596,7 @@ public static class Program
         if (processor != 0)
             return;
 
-        var seen = new bool[processorCount * perProcessor];
+        var seen = new byte[processorCount * perProcessor];
         var received = 0;
         int entry;
         while ((entry = InterruptQueue.Dequeue()) != -1)
@@ -604,15 +604,14 @@ public static class Program
             if (entry < baseIrq || entry >= baseIrq + seen.Length)
                 continue;
             var index = entry - baseIrq;
-            if (seen[index])
+            if (++seen[index] > 2)
             {
-                Debug.WriteLine("##FAIL## duplicate interrupt queue entry");
+                Debug.WriteLine("##FAIL## unexpected interrupt queue entry");
                 Debug.Fatal();
             }
-            seen[index] = true;
             received++;
         }
-        if (received != seen.Length)
+        if (received != seen.Length * 2)
         {
             Debug.WriteLine("##FAIL## missing interrupt queue entry");
             Debug.Fatal();

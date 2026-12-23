@@ -65,8 +65,6 @@ public sealed class DeviceService : BaseService
 
 	protected override void Initialize()
 	{
-		HAL.DebugWriteLine("DeviceService::Initialize()");
-
 		var drivers = GetDeviceDrivers(DeviceBusType.None);
 		foreach (var driver in drivers)
 		{
@@ -81,8 +79,6 @@ public sealed class DeviceService : BaseService
 
 			Initialize(entry, null, true, null, hardwareResources);
 		}
-
-		HAL.DebugWriteLine("DeviceService::Initialize() [Exit]");
 	}
 
 	public Device Initialize(DeviceDriverRegistryEntry deviceDriverRegistryEntry, Device parent, bool autoStart = true, BaseDeviceConfiguration configuration = null, HardwareResources resources = null, DeviceBusType fallbackBusType = DeviceBusType.None)
@@ -94,8 +90,6 @@ public sealed class DeviceService : BaseService
 
 	public Device Initialize(BaseDeviceDriver deviceDriver, Device parent, bool autoStart = true, BaseDeviceConfiguration configuration = null, HardwareResources resources = null, DeviceDriverRegistryEntry deviceDriverRegistryEntry = null, DeviceBusType fallbackBusType = DeviceBusType.None)
 	{
-		HAL.DebugWriteLine("DeviceService::Initialize(BaseDeviceDriver)");
-
 		var device = new Device
 		{
 			BusType = deviceDriverRegistryEntry?.BusType ?? fallbackBusType,
@@ -111,8 +105,6 @@ public sealed class DeviceService : BaseService
 		if (autoStart)
 			StartDevice(device);
 
-		HAL.DebugWriteLine("DeviceService::Initialize(BaseDeviceDriver) [Exit]");
-
 		return device;
 	}
 
@@ -122,8 +114,6 @@ public sealed class DeviceService : BaseService
 	/// <param name="device">The device.</param>
 	private void StartDevice(Device device)
 	{
-		HAL.DebugWriteLine("DeviceService::StartDevice()");
-
 		lock (sync)
 		{
 			devices.Add(device);
@@ -137,9 +127,6 @@ public sealed class DeviceService : BaseService
 		if (device.Status == DeviceStatus.Initializing)
 		{
 			device.DeviceDriver?.Initialize();
-
-			HAL.DebugWrite(" # Initialized: ");
-			HAL.DebugWriteLine(device.Name);
 
 			if (device.Status == DeviceStatus.Initializing)
 			{
@@ -155,8 +142,6 @@ public sealed class DeviceService : BaseService
 		}
 
 		ServiceManager.AddEvent(new ServiceEvent(ServiceEventType.Start, device));
-
-		HAL.DebugWriteLine("DeviceService::StartDevice():Exit");
 	}
 
 	#endregion Initialize Devices Drivers
@@ -279,8 +264,6 @@ public sealed class DeviceService : BaseService
 
 	public void AddInterruptHandler(Device device)
 	{
-		HAL.DebugWriteLine("DeviceService::AddInterruptHandler()");
-
 		if (device.Resources != null)
 		{
 			var irq = device.Resources.IRQ;
@@ -289,8 +272,6 @@ public sealed class DeviceService : BaseService
 
 			irqDispatch.Add(irq, device);
 		}
-
-		HAL.DebugWriteLine("DeviceService::AddInterruptHandler() [Exit]");
 	}
 
 	public void ReleaseInterruptHandler(Device device)

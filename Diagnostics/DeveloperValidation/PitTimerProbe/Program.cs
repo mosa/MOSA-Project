@@ -10,16 +10,15 @@ public static class Program
 {
     public static void Main()
     {
-        var initial = Native.In8(0x61);
-        if ((initial & 3) != 0)
-            Fail("PIT channel 2 busy");
+        if (!FirmwarePerformanceTimer.IsAvailable)
+            Fail("ACPI PM timer unavailable");
 
         Native.Out8(0x43, 0x34);
         Native.Out8(0x40, 0xFF);
         Native.Out8(0x40, 0xFF);
         var start = ReadChannelZero();
         if (!ApStartupTimer.Delay(ApStartupTimer.TenMilliseconds))
-            Fail("10ms PIT delay failed");
+            Fail("10ms PM timer delay failed");
 
         var elapsed = (start - ReadChannelZero()) & 0xFFFF;
         Debug.WriteLine("PIT probe: 10ms elapsed channel 0 ticks: ", (ulong)elapsed);
@@ -28,7 +27,7 @@ public static class Program
 
         start = ReadChannelZero();
         if (!ApStartupTimer.Delay(ApStartupTimer.TwoHundredMicroseconds))
-            Fail("200us PIT delay failed");
+            Fail("200us PM timer delay failed");
 
         elapsed = (start - ReadChannelZero()) & 0xFFFF;
         Debug.WriteLine("PIT probe: 200us elapsed channel 0 ticks: ", (ulong)elapsed);
@@ -36,8 +35,9 @@ public static class Program
             Fail("200us PIT interval outside bounds");
 
         start = ReadChannelZero();
-        if (!ApStartupTimer.Start(ApStartupTimer.FiftyMilliseconds))
-            Fail("50ms PIT delay failed to start");
+        var timer = new ApStartupTimer();
+        if (!timer.Start(ApStartupTimer.FiftyMilliseconds))
+            Fail("50ms PM timer delay failed to start");
 
         var previous = start;
         var total = 0u;
@@ -45,24 +45,21 @@ public static class Program
         for (var attempt = 0u; attempt < ApStartupTimer.PollLimit; attempt++)
         {
             var current = ReadChannelZero();
-            total += (uint)(previous >= current ? previous - current : previous + 65535 - current);
+            total += (uint)(previous >= current ? previous - current : previous + 65536 - current);
             previous = current;
-            if (ApStartupTimer.HasElapsed())
+            if (timer.HasElapsed())
             {
                 finished = true;
                 break;
             }
         }
-        ApStartupTimer.Stop();
+        timer.Stop();
         Debug.WriteLine("PIT probe: 50ms elapsed channel 0 ticks: ", (ulong)total);
         if (!finished || total < 59660 || total > 180000)
             Fail("50ms PIT interval outside bounds");
 
-        Native.Out8(0x61, (byte)(initial | 2));
-        var busyRejected = !ApStartupTimer.Delay(ApStartupTimer.TenMilliseconds);
-        Native.Out8(0x61, initial);
-        if (!busyRejected)
-            Fail("PIT busy check failed");
+        if (timer.Start(0) || timer.Start(FirmwarePerformanceTimer.CounterMask))
+            Fail("invalid PM timer interval accepted");
 
         Debug.WriteLine("PIT probe: checks passed");
         Mosa.BareMetal.TestWorld.x86.Boot.Main();

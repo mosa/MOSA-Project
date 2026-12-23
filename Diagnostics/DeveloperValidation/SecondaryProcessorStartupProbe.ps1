@@ -75,11 +75,11 @@ foreach ($cores in @(2, 4, 8)) {
 	}
 }
 
-Write-Host 'Checking timer preemption after eight-CPU startup'
-$result = Run-Probe 8 $schedulerImage
-if (!$result.Contains('x86.AP: online (parked): 7') -or !$result.Contains('Scheduler probe: sixteen workers completed allocations') -or !$result.Contains('Scheduler probe: both threads observed preemption') -or !$result.Contains('Scheduler probe: processor slots: 1') -or !$result.Contains('Scheduler probe: environment processor count: 1')) {
+Write-Host 'Checking timer preemption with secondary processors disabled'
+$result = & dotnet $launcher $schedulerImage -cores 8 "-o$Optimization" -check -test -timeout 30 -bootoptions 'serialdebug,secondary-processors=0' @runtimeSettings 2>&1 | Out-String
+if ($LASTEXITCODE -ne 0 -or !$result.Contains('Test Result: PASSED') -or !$result.Contains('startup disabled by secondary-processors=0') -or !$result.Contains('Scheduler probe: sixteen workers completed allocations') -or !$result.Contains('Scheduler probe: both threads observed preemption') -or !$result.Contains('Scheduler probe: processor slots: 1') -or !$result.Contains('Scheduler probe: environment processor count: 1')) {
 	Write-Host $result
-	throw 'Parked-only startup did not preserve single-processor scheduling and timer preemption.'
+	throw 'Disabling secondary processors did not preserve single-processor scheduling and timer preemption.'
 }
 
 Write-Host 'Checking general thread distribution across eight scheduler processors'
@@ -167,13 +167,14 @@ $nmiProbe = @'
 Debug.WriteLine("x86.AP: parked APIC ID: ", (ulong)apicId);
 		apicMapping.Store32(0x310, (uint)apicId << 24);
 		apicMapping.Store32(0x300, 0x400);
-		if (!ApStartupTimer.Start(ApStartupTimer.FiftyMilliseconds)) Debug.Fatal();
+		var nmiTimer = new ApStartupTimer();
+		if (!nmiTimer.Start(ApStartupTimer.FiftyMilliseconds)) Debug.Fatal();
 		for (var attempt = 0u; attempt < ApStartupTimer.PollLimit; attempt++)
 		{
-			if (ReadStatus(handoff) == uint.MaxValue || ApStartupTimer.HasElapsed()) break;
+			if (ReadStatus(handoff) == uint.MaxValue || nmiTimer.HasElapsed()) break;
 			Native.Pause();
 		}
-		ApStartupTimer.Stop();
+		nmiTimer.Stop();
 		if (ReadStatus(handoff) != uint.MaxValue) Debug.Fatal();
 		Debug.WriteLine("parked NMI probe: failure observed");
 '@
@@ -203,16 +204,15 @@ $timerFailure = 'Debug.WriteLine("x86.AP: startup timer unavailable or stalled b
 if (!$startupSource.Contains($timerCheck) -or !$startupSource.Contains($timerFailure)) {
 	throw 'The test-only timer substitutions no longer match the production source.'
 }
-$busyTimer = $startupSource.Replace($timerCheck, 'var testSpeaker = Native.In8(0x61); Native.Out8(0x61, (byte)(testSpeaker | 2)); ' + $timerCheck)
-$busyTimer = $busyTimer.Replace($timerFailure, 'var busySpeaker = Native.In8(0x61); Native.Out8(0x61, testSpeaker); if ((busySpeaker & 3) != ((testSpeaker | 2) & 3)) Debug.Fatal(); ' + $timerFailure)
-Build-Probe $topologySource $busyTimer
-Write-Host 'Checking busy startup timer stops before IPIs'
+$unavailableTimer = $startupSource.Replace($timerCheck, 'if (!ApStartupTimer.Delay(0))')
+Build-Probe $topologySource $unavailableTimer
+Write-Host 'Checking a failed startup timer stops before IPIs'
 $result = Run-Probe 4 $schedulerImage
 if (!$result.Contains('startup timer unavailable or stalled before IPI') -or
 	!$result.Contains('x86.AP: attempted: 0') -or !$result.Contains('x86.AP: online (parked): 0') -or
 	$result.Contains('x86.AP: starting APIC ID:') -or !$result.Contains('Scheduler probe: both threads observed preemption')) {
 	Write-Host $result
-	throw 'Busy startup timer did not block startup before an IPI.'
+	throw 'Failed startup timer did not block startup before an IPI.'
 }
 
 $broadcast = $topologySource.Replace($lookup, 'public static uint GetApicId(int index) => GetEntry(index).Load32() == 1 ? 255u : GetEntry(index).Load32();')

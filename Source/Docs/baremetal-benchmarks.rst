@@ -78,11 +78,11 @@ is not that level. QEMU must be installed/discoverable by the launcher. Boot wit
 one virtual CPU, fixed RAM and the same QEMU version, accelerator and host load.
 
 The suite runs before interrupts and the scheduler are started, then returns to
-normal boot. Validated firmware discovery locates the x86 ACPI FADT I/O performance
-timer, a free-running 3579545 Hz counter independent of interrupt delivery. A
+normal boot. Validated firmware discovery locates the x86 and x64 ACPI FADT I/O
+performance timer, a free-running 3579545 Hz counter independent of interrupt delivery. A
 bounded startup check rejects a timer that does not advance; an absent or unsupported
 timer emits ``BENCHMARKS,SKIP,performance timer unavailable`` and boot continues.
-No PIT interrupt counting, RTC or stub Stopwatch is used. x64 and ARM require a
+No PIT interrupt counting, RTC or stub Stopwatch is used. ARM requires a
 validated platform timer adapter before benchmarks can execute there. Experimental
 secondary processors and unrelated hardware or hypervisor activity can affect timing.
 

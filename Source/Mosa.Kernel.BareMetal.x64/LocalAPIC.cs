@@ -9,6 +9,101 @@ namespace Mosa.Kernel.BareMetal.x64;
 [NoSafePoint]
 public static class LocalAPIC
 {
+	internal static bool StartSchedulerTimer(Pointer mapping, uint count)
+	{
+		if (mapping.IsNull || count == 0 || !IsSecondaryProcessorQuiescent(mapping))
+			return false;
+		mapping.Store32(0xF0, mapping.Load32(0xF0) | 0x100);
+		if ((mapping.Load32(0xF0) & 0x1FF) != 0x1FF)
+			return false;
+		mapping.Store32(0x3E0, 3);
+		mapping.Store32(0x320, InterruptVector.SchedulerTimer | (1u << 17));
+		mapping.Store32(0x380, count);
+		return true;
+	}
+
+	internal static void SendEndOfInterrupt(Pointer mapping) => mapping.Store32(0xB0, 0);
+
+	internal static bool IsSecondaryProcessorQuiescent(Pointer apic, bool injectUnmaskedTimer = false)
+	{
+		var version = apic.Load32(0x30);
+		if (!LimineProcessorValidator.IsIpiProbeHeaderQuiescent(version, apic.Load32(0xF0), apic.Load32(0x80), apic.Load32(0xA0)))
+			return false;
+		var cmci = ((version >> 16) & 0xFF) == 6 ? apic.Load32(0x2F0) : 1u << 16;
+		var timer = apic.Load32(0x320);
+		if (injectUnmaskedTimer)
+			timer &= ~(1u << 16);
+		if (!LimineProcessorValidator.AreIpiProbeLvtsMasked(timer, apic.Load32(0x330),
+			apic.Load32(0x340), apic.Load32(0x350), apic.Load32(0x360), apic.Load32(0x370), cmci))
+			return false;
+		for (var index = 0u; index < 8; index++)
+		{
+			if (apic.Load32(0x100 + index * 0x10) != 0 || apic.Load32(0x200 + index * 0x10) != 0)
+				return false;
+		}
+		return true;
+	}
+
+	internal static bool TrySendShootdown(Pointer mapping, byte destinationApicId)
+	{
+		const uint pending = 1u << 12;
+		var apicBase = MsrNativeMethods.ReadMsr(0x1B);
+		if (mapping.IsNull || destinationApicId == byte.MaxValue || (apicBase & 0xC00UL) != 0x800UL ||
+			!PageTable.IsApicRangeProtected(apicBase & 0x000FFFFFFFFFF000UL, Page.Size) ||
+			(mapping.Load32(0xF0) & 0x100) == 0 ||
+			(mapping.Load32(0x20) >> 24) != ((Native.CpuIdRBX(1, 0) >> 24) & 0xFF))
+			return false;
+		for (var attempt = 0u; attempt < ApStartupTimer.PollLimit; attempt++)
+		{
+			if ((mapping.Load32(0x300) & pending) == 0)
+			{
+				mapping.Store32(0x310, (uint)destinationApicId << 24);
+				mapping.Store32(0x300, TlbShootdown.Vector);
+				for (var wait = 0u; wait < ApStartupTimer.PollLimit; wait++)
+				{
+					if ((mapping.Load32(0x300) & pending) == 0)
+						return true;
+					Native.Pause();
+				}
+				return false;
+			}
+			Native.Pause();
+		}
+		return false;
+	}
+
+	internal static bool TryCalibrateSchedulerTimer(Pointer mapping, uint vector, out uint count)
+	{
+		count = 0;
+		const uint timer = 0x320;
+		const uint initialCount = 0x380;
+		const uint currentCount = 0x390;
+		const uint divide = 0x3E0;
+		const uint masked = 1u << 16;
+		if (mapping.IsNull || !FirmwarePerformanceTimer.IsAvailable)
+			return false;
+
+		var savedTimer = mapping.Load32(timer);
+		var savedDivide = mapping.Load32(divide);
+		if ((savedTimer & masked) == 0 || (savedTimer & (3u << 17)) != 0 ||
+			mapping.Load32(initialCount) != 0 || mapping.Load32(currentCount) != 0)
+			return false;
+
+		mapping.Store32(timer, masked | vector);
+		mapping.Store32(divide, 3);
+		mapping.Store32(initialCount, uint.MaxValue);
+		var elapsed = ApStartupTimer.Delay(ApStartupTimer.TenMilliseconds);
+		var ticks = uint.MaxValue - mapping.Load32(currentCount);
+		mapping.Store32(initialCount, 0);
+		mapping.Store32(timer, savedTimer);
+		mapping.Store32(divide, savedDivide);
+		if (!elapsed || ticks == 0 || ticks > int.MaxValue || mapping.Load32(timer) != savedTimer ||
+			mapping.Load32(divide) != savedDivide || mapping.Load32(currentCount) != 0)
+			return false;
+		count = ticks;
+		return true;
+	}
+
 	public static bool TryInspectBootstrap(out ulong physicalAddress, out ulong pat)
 	{
 		physicalAddress = 0;
