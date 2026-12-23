@@ -83,6 +83,7 @@ jobs:
       - linux-unit-testing
       - linux-x64-unit-testing
       - linux-arm32-unit-testing
+      - linux-arm64-host-testing
       - macos-unit-testing
       - macos-x64-unit-testing
       - windows-demo-testing
@@ -194,6 +195,30 @@ jobs:
           name: macos-build-artifact
           path: bin
           compression-level: 9
+
+  linux-arm64-host-testing:
+    name: Linux - ARM64 Host - Build and Unit Tests
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - name: Set net10.0
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Verify ARM64 Host
+        run: test "$(uname -m)" = "aarch64"
+      - name: Restore NuGet Packages
+        run: dotnet restore Source/Mosa.Linux.sln
+      - name: Build
+        run: dotnet build Source/Mosa.Linux.sln --no-restore
+      - name: Unit Tests
+        run: dotnet test Source/Mosa.Linux.sln --no-build --no-restore
+      - name: Unit Test Runner Tests
+        run: dotnet test Source/Mosa.Utility.UnitTests.xUnit/Mosa.Utility.UnitTests.xUnit.csproj
 
   windows-unit-testing:
     strategy:
