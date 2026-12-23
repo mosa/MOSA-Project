@@ -30,7 +30,13 @@ On Windows, the x64 desktop has a separate QEMU smoke test, run after building t
    python Diagnostics/DeveloperValidation/X64NovaDesktopSmoke.py --processors 4 --optimization 0
    python Diagnostics/DeveloperValidation/X64NovaDesktopSmoke.py --optimization 9
 
-It compiles a fresh UEFI image, requires the Limine framebuffer and first-frame markers, restores the main terminal using the mouse, and checks its rendered ``help`` output and ``showpci`` report heading after keyboard input. With multiple processors it also requires per-processor scheduler work, timer preemption and concurrent page-remapping checks. These tests cover only selected behavior and do not establish general SMP, GC or physical-hardware safety. The script uses the repository's Windows QEMU and firmware; ``--timeout`` adjusts the guest timeout and ``--screen`` saves the final screenshot.
+It compiles a fresh UEFI image, requires the Limine framebuffer and first-frame markers, restores the main terminal using the mouse, and checks rendered ``help``, ``showpci`` and the packaged FAT test-file contents after keyboard input. With multiple processors it also requires per-processor scheduler work, timer preemption and concurrent page-remapping checks. These tests cover only selected behavior and do not establish general SMP, GC or physical-hardware safety. The script uses the repository's Windows QEMU and firmware; ``--timeout`` adjusts the guest timeout and ``--screen`` saves the final screenshot.
+
+For a current-layout x86 desktop check, build an image with ``-autolaunch-off -video -video-width 640 -video-height 480 -bootoptions serialdebug,ui=gui,windowsdisplay=multiboot`` and run::
+
+   python Diagnostics/DeveloperValidation/X86NovaDesktopSmoke.py <image.img>
+
+The check waits for the desktop and wallpaper, restores the terminal, and verifies keyboard input, disk reporting and the packaged FAT test-file contents. For VirtIO graphics, build with ``windowsdisplay=virtio`` instead and append ``--virtio``. It uses the repository's Windows QEMU; ``--timeout`` adjusts the guest timeout and ``--screen`` saves the last framebuffer capture.
 
 For Nova's x86 background, build a disk image with ``-autolaunch-off -vmware-svga -include NovaAssets -bootoptions serialdebug`` from the output directory, then run:
 
@@ -40,13 +46,13 @@ For Nova's x86 background, build a disk image with ``-autolaunch-off -vmware-svg
 
 The test compares every framebuffer pixel with the packaged bitmap. To test missing-image handling, build without ``-include NovaAssets`` and append ``--expect-missing`` to the test command.
 
-For the experimental Nova compositor, build an x86 image with ``-autolaunch-off -video -video-width 640 -video-height 480 -bootoptions serialdebug,ui=gui``, then run:
+The older layout-specific x86 compositor smoke test can be run on images built with ``-autolaunch-off -video -video-width 640 -video-height 480 -bootoptions serialdebug,ui=gui``:
 
 .. code-block:: text
 
    python Diagnostics/Test-Harness-Tools/DeveloperValidation/X86NovaWindowsSmoke.py <qemu-system-i386> <image.img>
 
-The smoke test checks taskbar presentation, terminal output and scrollback, opening and closing an overlapping window, and resizing, minimizing, maximizing and restoring the terminal with the mouse; it does not validate all desktop features. To test VirtIO, build with ``-virtio-vga`` and ``-bootoptions serialdebug,ui=gui,windowsdisplay=virtio``, then append ``--virtio`` to the smoke test. The device adapter copies all damaged software regions before issuing updates and supports either clipped partial updates or a full-frame transfer. Its caller must select a device that accepts opaque ARGB pixel values. Nova selects the full-frame fallback for VirtIO until its non-origin source offset is corrected; other devices must opt into partial updates only after their update semantics are verified. For wallpaper coverage, include ``NovaAssets``, add ``wallpaper=nova`` to the boot options, and append ``--wallpaper <bin/NovaAssets/NOVA.BMP>`` to the test command.
+This test assumes an older taskbar and window layout and needs updating for the current desktop; use the current-layout check above for basic validation. It attempts to check taskbar presentation, terminal output and scrollback, opening and closing an overlapping window, and resizing, minimizing, maximizing and restoring the terminal with the mouse; it does not validate all desktop features. To test VirtIO, build with ``-virtio-vga`` and ``-bootoptions serialdebug,ui=gui,windowsdisplay=virtio``, then append ``--virtio`` to the smoke test. The device adapter copies all damaged software regions before issuing updates and supports either clipped partial updates or a full-frame transfer. Its caller must select a device that accepts opaque ARGB pixel values. Nova selects the full-frame fallback for VirtIO until its non-origin source offset is corrected; other devices must opt into partial updates only after their update semantics are verified. For wallpaper coverage, include ``NovaAssets``, add ``wallpaper=nova`` to the boot options, and append ``--wallpaper <bin/NovaAssets/NOVA.BMP>`` to the test command.
 
 To compare the procedural wallpaper's x86 framebuffer to the host preview, build a 640x480 image with ``-autolaunch-off -video -video-width 640 -video-height 480 -bootoptions serialdebug,ui=gui,windowsdisplay=multiboot,wallpaper=mosa,wallpaper-only=1`` and run:
 

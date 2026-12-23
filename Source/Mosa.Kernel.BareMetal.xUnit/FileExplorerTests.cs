@@ -147,8 +147,8 @@ public class FileExplorerTests
 		private readonly uint fatSectors;
 		public int Writes;
 		public bool FailReads;
-		public uint StartBlock => 0;
-		public uint BlockCount { get; }
+		public ulong StartBlock => 0;
+		public ulong BlockCount { get; }
 		public uint BlockSize => 512;
 		public bool CanWrite => false;
 		public uint Root => type == 32 ? Cluster(2) : 1 + fatSectors;
@@ -172,14 +172,14 @@ public class FileExplorerTests
 			Set16(boot, 17, type == 32 ? 0u : 32u);
 			if (type == 32)
 			{
-				Set32(boot, 32, BlockCount);
+				Set32(boot, 32, blockCount);
 				Set32(boot, 36, fatSectors);
 				Set32(boot, 44, 2);
 				boot[66] = 0x29;
 			}
 			else
 			{
-				Set16(boot, 19, BlockCount);
+				Set16(boot, 19, blockCount);
 				Set16(boot, 22, fatSectors);
 				boot[38] = 0x29;
 			}
@@ -217,21 +217,21 @@ public class FileExplorerTests
 			}
 		}
 
-		public byte[] ReadBlock(uint block, uint count)
+		public byte[] ReadBlock(ulong block, uint count)
 		{
 			var result = new byte[count * 512];
 			if (!ReadBlock(block, count, result)) throw new InvalidOperationException();
 			return result;
 		}
 
-		public bool ReadBlock(uint block, uint count, byte[] data)
+		public bool ReadBlock(ulong block, uint count, byte[] data)
 		{
 			if (FailReads || block + count > BlockCount) return false;
-			for (var i = 0u; i < count; i++) Array.Copy(Block(block + i), 0, data, i * 512, 512);
+			for (var i = 0u; i < count; i++) Array.Copy(Block(checked((uint)(block + i))), 0, data, i * 512, 512);
 			return true;
 		}
 
-		public bool WriteBlock(uint block, uint count, byte[] data) { Writes++; return false; }
+		public bool WriteBlock(ulong block, uint count, byte[] data) { Writes++; return false; }
 		private static void Set16(byte[] block, int at, uint value) { block[at] = (byte)value; block[at + 1] = (byte)(value >> 8); }
 		private static void Set32(byte[] block, int at, uint value) { Set16(block, at, value); Set16(block, at + 2, value >> 16); }
 	}

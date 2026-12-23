@@ -947,8 +947,8 @@ public sealed class String : IEnumerable, IEnumerable<char>, IEquatable<String>,
 	private int LastIndexOfImpl(char value, int startIndex, int count)
 	{
 		for (int i = 0; i < count; i++)
-			if (this[startIndex + i] == value)
-				return startIndex + i;
+			if (this[startIndex - i] == value)
+				return startIndex - i;
 
 		return -1;
 	}

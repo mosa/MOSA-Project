@@ -170,6 +170,16 @@ public static class Setup
 
 		new PCIDeviceDriverRegistryEntry
 		{
+			Name = "VirtIOBlock",
+			Platform = PlatformArchitecture.X86AndX64,
+			VendorID = 0x1AF4,
+			DeviceID = 0x1042,
+			PCIFields = PCIField.VendorID | PCIField.DeviceID,
+			Factory = () => new PCI.VirtIO.Devices.VirtIOBlock()
+		},
+
+		new PCIDeviceDriverRegistryEntry
+		{
 			Name = "Intel4SeriesChipsetPCIExpressRootPort",
 			Platform = PlatformArchitecture.X86AndX64,
 			VendorID = 0x8086,

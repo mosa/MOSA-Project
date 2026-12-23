@@ -8,7 +8,7 @@ namespace Mosa.DeviceSystem.Disks;
 /// <summary>
 /// A device driver for physical disks. It implements the <see cref="IDiskDevice"/> interface.
 /// </summary>
-public class DiskDeviceDriver : BaseDeviceDriver, IDiskDevice
+public class DiskDeviceDriver : BaseDeviceDriver, IDiskDevice, IDiskIOStatistics
 {
 	public bool CanWrite => !readOnly;
 
@@ -21,6 +21,15 @@ public class DiskDeviceDriver : BaseDeviceDriver, IDiskDevice
 	private uint driveNbr;
 
 	private bool readOnly;
+
+	private readonly object statisticsLock = new object();
+	private DiskIOStatistics statistics;
+
+	public DiskIOStatistics GetIOStatistics()
+	{
+		lock (statisticsLock)
+			return statistics;
+	}
 
 	public override void Initialize()
 	{
@@ -72,17 +81,51 @@ public class DiskDeviceDriver : BaseDeviceDriver, IDiskDevice
 
 	public bool ReadBlock(ulong block, uint count, byte[] data)
 	{
-		if (diskController == null || data == null || block > TotalBlocks || count > TotalBlocks - block || (ulong)data.Length < (ulong)count * BlockSize)
-			return false;
-
-		return diskController.ReadBlock(driveNbr, block, count, data);
+		var blockSize = BlockSize;
+		var success = diskController != null && data != null && block <= TotalBlocks && count <= TotalBlocks - block && (ulong)data.Length >= (ulong)count * blockSize
+			&& diskController.ReadBlock(driveNbr, block, count, data);
+		RecordIO(false, success, count, blockSize);
+		return success;
 	}
 
 	public bool WriteBlock(ulong block, uint count, byte[] data)
 	{
-		if (readOnly || diskController == null || data == null || block > TotalBlocks || count > TotalBlocks - block || (ulong)data.Length < (ulong)count * BlockSize)
-			return false;
+		var blockSize = BlockSize;
+		var success = !readOnly && diskController != null && data != null && block <= TotalBlocks && count <= TotalBlocks - block && (ulong)data.Length >= (ulong)count * blockSize
+			&& diskController.WriteBlock(driveNbr, block, count, data);
+		RecordIO(true, success, count, blockSize);
+		return success;
+	}
 
-		return diskController.WriteBlock(driveNbr, block, count, data);
+	private void RecordIO(bool write, bool success, uint count, uint blockSize)
+	{
+		lock (statisticsLock)
+		{
+			unchecked
+			{
+				if (!success)
+				{
+					if (write)
+						statistics.FailedWrites++;
+					else
+						statistics.FailedReads++;
+				}
+				else if (count != 0)
+				{
+					if (write)
+					{
+						statistics.WriteOperations++;
+						statistics.WrittenBlocks += count;
+						statistics.WrittenBytes += (ulong)count * blockSize;
+					}
+					else
+					{
+						statistics.ReadOperations++;
+						statistics.ReadBlocks += count;
+						statistics.ReadBytes += (ulong)count * blockSize;
+					}
+				}
+			}
+		}
 	}
 }

@@ -31,6 +31,9 @@
 		<Compile Include="..\Mosa.DeviceSystem\Disks\PartitionDeviceDriver.cs">
 			<Link>DeviceSystem\Disks\PartitionDeviceDriver.cs</Link>
 		</Compile>
+		<Compile Include="..\Mosa.DeviceSystem\Disks\PartitionTable.cs">
+			<Link>DeviceSystem\Disks\PartitionTable.cs</Link>
+		</Compile>
 		<Compile Include="..\Mosa.DeviceSystem\Disks\PartitionType.cs">
 			<Link>DeviceSystem\Disks\PartitionType.cs</Link>
 		</Compile>
