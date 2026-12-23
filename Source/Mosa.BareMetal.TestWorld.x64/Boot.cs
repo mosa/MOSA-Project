@@ -38,6 +38,19 @@ public static class Boot
 			}
 			Console.WriteLine("MOSA X64 HARDWARE IRQ PROBE OK");
 
+			var interruptState = Platform.Interrupt.SaveAndDisable();
+			var previousAddress = Mosa.Runtime.x64.Native.In32(0xCF8);
+			Mosa.Runtime.x64.Native.Out32(0xCF8, 0x80000000);
+			var configurationAddress = Mosa.Runtime.x64.Native.In32(0xCF8);
+			Mosa.Runtime.x64.Native.Out32(0xCF8, previousAddress);
+			Platform.Interrupt.Restore(interruptState);
+			if (configurationAddress != 0x80000000)
+			{
+				Console.WriteLine("MOSA X64 ERROR: 32-bit port input probe failed");
+				Debug.Fatal();
+			}
+			Console.WriteLine("MOSA X64 32-BIT PORT INPUT PROBE OK");
+
 			if (!Mosa.Kernel.BareMetal.x64.LocalAPIC.TryInspectBootstrap(out var apicBase, out var pat) ||
 				apicBase != 0xFEE00000UL || pat != 0x0000010500070406UL)
 			{
