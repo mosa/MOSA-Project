@@ -380,10 +380,9 @@ normalize hardware error-code frames, preserve general-purpose and FXSAVE-manage
 Exceptions are fatal; PIC interrupts (vectors 32-47) are dispatched through the registered handler and acknowledged,
 and vectors 33-47 are also queued. Vector 250 reaches the registered unit-test handler and interrupt queue without a PIC
 acknowledgment. Vector 255 is reserved for local-APIC spurious interrupts and returns without an acknowledgment. The
-experimental x64 Nova SMP path uses vector 247 for secondary local-APIC scheduler timers and vector 248 for acknowledged
+supported x64 Nova SMP path uses vector 247 for secondary local-APIC scheduler timers and vector 248 for acknowledged
 TLB shootdowns, matching x86. Scheduler vectors 251-254 dispatch thread operations; the BSP dispatches the existing IRQ0
-clock after its PIC EOI. AP timer calibration uses the ACPI I/O PM timer. The x64 SMP path remains opt-in and does not
-establish multicore GC safety.
+clock after its PIC EOI. AP timer calibration uses the ACPI I/O PM timer. Multicore GC safety is not supported.
 TestWorld's opt-in UEFI probe checks software vectors 32, 47, 250 and 255, interrupt-state restoration, and two QEMU PIT IRQ0 deliveries including acknowledgment.
 It also checks the APIC base MSR and full-width PAT MSR against the bundled QEMU/EDK2 configuration, without configuring APIC.
 The Limine RSDP response is used to validate and inventory firmware MADT processor entries; the enabled count is exposed separately

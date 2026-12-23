@@ -22,7 +22,7 @@ public class DesktopStartupLayoutTests
 		DesktopStartupLayout.ArrangeMonitors(width, workHeight, titleHeight, true,
 			out var threads, out var memory, out var cpu, out var progress);
 
-		Assert.Equal(8, threads.Y);
+		Assert.Equal(DesktopArchitectureLabel.Top + DesktopArchitectureLabel.Height + 4, threads.Y);
 		Assert.Equal(width - 8, threads.X + threads.Width + 4);
 		Assert.Equal(8, memory.X);
 		Assert.Equal(workHeight - 8, memory.Y + memory.Height + 4);
@@ -40,9 +40,13 @@ public class DesktopStartupLayoutTests
 			for (var other = index + 1; other < windows.Length; other++)
 				Assert.True(shadow.Intersect(windows[other]).IsEmpty);
 		}
+		Assert.Equal(DesktopArchitectureLabel.Top + DesktopArchitectureLabel.Height + 4, progress.Y);
 		Assert.True(progress.X >= 0 && progress.Y >= 0);
 		Assert.True(progress.X + progress.Width <= width);
 		Assert.True(progress.Y + progress.Height <= workHeight);
+		var progressShadow = new Rectangle(progress.X, progress.Y, progress.Width + 4, progress.Height + 4);
+		foreach (var window in windows)
+			Assert.True(progressShadow.Intersect(window).IsEmpty);
 	}
 
 	[Fact]

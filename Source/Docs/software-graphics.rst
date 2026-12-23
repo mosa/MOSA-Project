@@ -50,8 +50,13 @@ inside the original mask.
 lookup with a required fallback, baseline metrics, kerning, letter spacing,
 measurement and clipped premultiplied text drawing.  One instance represents
 one raster size and weight; it does not scale masks or parse font files.
-The bundled Inter glyph subset uses sizes 18, 32, 56, 96 and 160 with regular
+The bundled Inter wallpaper glyph subset uses sizes 18, 32, 56, 96 and 160 with regular
 and bold weights.  Its SIL license is in ``Mosa.Windows/InterWallpaperFont.OFL.txt``.
+A separate 43-pixel Inter subset supplies the architecture label (32 points at
+96 DPI); its license is in ``Mosa.Windows/InterArchitectureFont.OFL.txt``.
+The wallpaper welcome subtitle uses regular and bold Inter subsets at sizes
+6, 8, 12, 18, 32, 56 and 96, with its license in
+``Mosa.Windows/InterSubtitleFont.OFL.txt``.
 The ``MOSA Code`` subset is derived from Microsoft's Cascadia Code variable
 font.  It includes printable ASCII at 14 and 16 pixels in regular and bold
 weights.  Its family name avoids Cascadia Code's reserved font name; the SIL

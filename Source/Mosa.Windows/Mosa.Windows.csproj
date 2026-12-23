@@ -7,6 +7,8 @@
 		<MosaFontResource Include="FontData\*.bin" />
 		<ProjectReference Include="..\Mosa.Korlib\Mosa.Korlib.csproj" />
 		<None Update="InterWallpaperFont.OFL.txt" CopyToOutputDirectory="PreserveNewest" />
+		<None Update="InterArchitectureFont.OFL.txt" CopyToOutputDirectory="PreserveNewest" />
+		<None Update="InterSubtitleFont.OFL.txt" CopyToOutputDirectory="PreserveNewest" />
 		<None Update="MosaCodeFont.OFL.txt" CopyToOutputDirectory="PreserveNewest" />
 	</ItemGroup>
 

@@ -5,8 +5,8 @@ memory allocators, page-table setup, interrupt-manager initialization, device
 driver registration, services, and the application's managed entry point. It
 imports Limine's memory map and uses the HHDM to access physical pages while
 preserving Limine's higher-half kernel mappings. An x64 IDT handles processor
-exceptions and legacy PIC vectors. Nova also has an experimental x64 SMP scheduler;
-these TestWorld probes run in BSP-only, inventory or quarantine mode instead. The diagnostic enables software
+exceptions and legacy PIC vectors. Nova's supported x64 SMP scheduler uses this startup
+path; the TestWorld probes run in BSP-only, inventory or quarantine mode instead. The diagnostic enables software
 interrupts 32, 47, 250 and spurious vector 255, saved interrupt-state restoration,
 two hardware PIC timer interrupts, 32-bit PCI configuration-address port input,
 read-only APIC base and PAT MSR checks, and ACPI firmware processor counts. It waits
