@@ -1,6 +1,7 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System;
+using System.Threading;
 using Mosa.DeviceSystem.Framework;
 using Mosa.DeviceSystem.HardwareAbstraction;
 using Mosa.DeviceSystem.Network;
@@ -24,6 +25,7 @@ public class VirtIONet : BaseDeviceDriver, INetworkDevice
 	private bool[] transmitInFlight;
 	private ushort usedTransmitIndex;
 	private ushort usedReceiveIndex;
+	private int deferredInterruptPending;
 	private byte[] macAddress;
 
 	public byte[] MACAddress => macAddress;
@@ -64,6 +66,24 @@ public class VirtIONet : BaseDeviceDriver, INetworkDevice
 
 	public override void Stop() => Device.Status = DeviceStatus.Offline;
 
+	public override bool OnInterrupt()
+	{
+		if (virtIODevice.ReadInterruptStatus() == 0)
+			return false;
+
+		Interlocked.Exchange(ref deferredInterruptPending, 1);
+		return true;
+	}
+
+	public override void OnDeferredInterrupt()
+	{
+		if (Interlocked.Exchange(ref deferredInterruptPending, 0) == 0)
+			return;
+
+		lock (DriverLock)
+			ProcessTransmitCompletions();
+	}
+
 	public bool SendPacket(byte[] packet) => SendPacket(packet, 0, (uint)(packet?.Length ?? 0));
 
 	public bool SendPacket(byte[] packet, uint offset, uint length)
@@ -71,39 +91,32 @@ public class VirtIONet : BaseDeviceDriver, INetworkDevice
 		if (packet == null || length == 0 || length > PacketSize || offset > packet.Length || length > packet.Length - offset)
 			return false;
 
-		var queue = virtIODevice.VirtQueues[TransmitQueue];
-		var completedIndex = queue.UsedRingRead16(VirtIOQueueUsedRing.Index);
-		while (usedTransmitIndex != completedIndex)
+		lock (DriverLock)
 		{
-			var completed = queue.UsedRingRead32((uint)(4 + (usedTransmitIndex % queue.Size) * 8));
-			usedTransmitIndex++;
-			if (completed >= transmitInFlight.Length || !transmitInFlight[completed])
-			{
-				HAL.DebugWriteLine("VirtIO network device returned an invalid transmit descriptor");
-				Device.Status = DeviceStatus.Error;
+			if (!ProcessTransmitCompletions())
 				return false;
-			}
-			transmitInFlight[completed] = false;
+
+			var queue = virtIODevice.VirtQueues[TransmitQueue];
+			ushort descriptor = 0;
+			while (descriptor < transmitInFlight.Length && transmitInFlight[descriptor])
+				descriptor++;
+			if (descriptor == transmitInFlight.Length || Device.Status == DeviceStatus.Error)
+				return false;
+
+			var buffer = transmitBuffers[descriptor];
+			for (var i = 0u; i < length; i++)
+				buffer.Store8(HeaderSize + i, packet[offset + i]);
+
+			queue.DescriptorWrite64(descriptor, VirtIOQueueDescriptor.Phys, buffer.ToUInt64());
+			queue.DescriptorWrite32(descriptor, VirtIOQueueDescriptor.Len, HeaderSize + length);
+			queue.DescriptorWrite16(descriptor, VirtIOQueueDescriptor.Flags, 0);
+			queue.DescriptorWrite16(descriptor, VirtIOQueueDescriptor.NextDescIdx, 0);
+
+			transmitInFlight[descriptor] = true;
+			queue.SetHead(descriptor);
+			virtIODevice.NotifyQueue(TransmitQueue);
+			return true;
 		}
-		ushort descriptor = 0;
-		while (descriptor < transmitInFlight.Length && transmitInFlight[descriptor])
-			descriptor++;
-		if (descriptor == transmitInFlight.Length || Device.Status == DeviceStatus.Error)
-			return false;
-
-		var buffer = transmitBuffers[descriptor];
-		for (var i = 0u; i < length; i++)
-			buffer.Store8(HeaderSize + i, packet[offset + i]);
-
-		queue.DescriptorWrite64(descriptor, VirtIOQueueDescriptor.Phys, buffer.ToUInt64());
-		queue.DescriptorWrite32(descriptor, VirtIOQueueDescriptor.Len, HeaderSize + length);
-		queue.DescriptorWrite16(descriptor, VirtIOQueueDescriptor.Flags, 0);
-		queue.DescriptorWrite16(descriptor, VirtIOQueueDescriptor.NextDescIdx, 0);
-
-		transmitInFlight[descriptor] = true;
-		queue.SetHead(descriptor);
-		virtIODevice.NotifyQueue(TransmitQueue);
-		return true;
 	}
 
 	public int ReceivePacket(byte[] packet)
@@ -140,6 +153,26 @@ public class VirtIONet : BaseDeviceDriver, INetworkDevice
 		queue.SetHead(descriptor);
 		virtIODevice.NotifyQueue(ReceiveQueue);
 		return valid ? (int)length : -1;
+	}
+
+	private bool ProcessTransmitCompletions()
+	{
+		var queue = virtIODevice.VirtQueues[TransmitQueue];
+		var completedIndex = queue.UsedRingRead16(VirtIOQueueUsedRing.Index);
+		while (usedTransmitIndex != completedIndex)
+		{
+			var completed = queue.UsedRingRead32((uint)(4 + (usedTransmitIndex % queue.Size) * 8));
+			usedTransmitIndex++;
+			if (completed >= transmitInFlight.Length || !transmitInFlight[completed])
+			{
+				HAL.DebugWriteLine("VirtIO network device returned an invalid transmit descriptor");
+				Device.Status = DeviceStatus.Error;
+				return false;
+			}
+			transmitInFlight[completed] = false;
+		}
+
+		return true;
 	}
 
 	private void InitializeTransmitQueue()

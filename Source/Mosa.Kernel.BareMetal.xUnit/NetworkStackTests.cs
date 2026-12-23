@@ -56,6 +56,29 @@ public class NetworkStackTests
 	}
 
 	[Fact]
+	public void ArpObserverSeesValidPacketsNotAddressedToThisHost()
+	{
+		var device = new FakeDevice();
+		var stack = new NetworkStack(device);
+		var observed = 0;
+		var observedMessage = default(ArpMessage);
+		stack.ArpObserver = message =>
+		{
+			observed++;
+			observedMessage = message;
+		};
+
+		QueueArp(device, Arp.Request, 0x0A00020F);
+		Assert.True(stack.Poll(1));
+
+		Assert.Equal(1, observed);
+		Assert.Equal(Arp.Request, observedMessage.Operation);
+		Assert.Equal(0x0A000202u, observedMessage.SenderProtocol);
+		Assert.Equal(0x0A00020Fu, observedMessage.TargetProtocol);
+		Assert.Equal(0, device.SendCount);
+	}
+
+	[Fact]
 	public void ArpRequestGetsReplyAndPendingPacketFlushes()
 	{
 		var device = new FakeDevice();
