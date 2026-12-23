@@ -245,13 +245,7 @@ public partial class MainWindow : Window
 			_ => 0
 		};
 
-		FsCmb.SelectedIndex = MosaSettings.FileSystem.ToUpperInvariant() switch
-		{
-			"FAT12" => 0,
-			"FAT16" => 1,
-			"FAT32" => 2,
-			_ => FsCmb.SelectedIndex
-		};
+		FsCmb.SelectedIndex = 0;
 
 		FmtCmb.SelectedIndex = MosaSettings.MultibootVersion.ToLowerInvariant() switch
 		{
@@ -373,9 +367,7 @@ public partial class MainWindow : Window
 
 		MosaSettings.FileSystem = FsCmb.SelectedIndex switch
 		{
-			0 => "FAT12",
-			1 => "FAT16",
-			2 => "FAT32",
+			0 => "FAT32",
 			_ => MosaSettings.FileSystem
 		};
 
