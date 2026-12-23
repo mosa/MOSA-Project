@@ -57,6 +57,8 @@ internal sealed class DesktopTools
 	private int ClientHeight => Math.Min(336, taskbar.SurfaceWindow.Y - WindowsDesktop.TitleHeight - 32);
 	public bool HasFocus => performance.Client.IsFocused || memory.Client.IsFocused || monitor.Client.IsFocused || files.Client.IsFocused || stress.Client.IsFocused;
 	internal ManagedWindow PerformanceWindow => performance;
+	internal ManagedWindow MemoryWindow => memory;
+	internal ManagedWindow ThreadsWindow => monitor;
 
 	public void OpenFileExplorer() => Open(files);
 	public void OpenPerformanceMonitor() => Open(performance);
