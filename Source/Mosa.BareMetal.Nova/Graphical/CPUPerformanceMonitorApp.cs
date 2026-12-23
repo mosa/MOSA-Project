@@ -14,10 +14,17 @@ internal sealed class CPUPerformanceMonitorApp
 	private const uint AreaColor = 0xFF152F34;
 	private const uint Trace = 0xFF16B9E6;
 	private readonly TaskManagerMetrics metrics;
+	private readonly string topologyDetails;
+	private readonly string cacheDetails;
 
 	internal CPUPerformanceMonitorApp(TaskManagerMetrics metrics)
 	{
 		this.metrics = metrics;
+		var processors = new ProcessorTopologyInfo[ProcessorInformation.TopologySlotCount];
+		for (var slot = 0; slot < processors.Length; slot++)
+			processors[slot] = ProcessorInformation.GetTopology(slot);
+		topologyDetails = FormatTopology(processors);
+		cacheDetails = FormatCaches(processors);
 	}
 
 	public void Render(Surface surface, GlyphCache glyphs)
@@ -29,7 +36,8 @@ internal sealed class CPUPerformanceMonitorApp
 		const int graphX = 12;
 		const int graphY = 26;
 		var graphWidth = Math.Max(0, width - graphX * 2);
-		var graphBottom = Math.Max(graphY, height - 76);
+		var showTopology = height >= 150;
+		var graphBottom = Math.Max(graphY, height - (showTopology ? 108 : 76));
 		var graphHeight = graphBottom - graphY;
 		Draw(surface, glyphs, graphX, 6, "% Utilization", 0xFFE0E0E0);
 		Draw(surface, glyphs, Math.Max(graphX, width - 44), 6, "100%", 0xFFE0E0E0);
@@ -38,9 +46,63 @@ internal sealed class CPUPerformanceMonitorApp
 		var detailsY = graphBottom + 3;
 		Draw(surface, glyphs, graphX, detailsY, "60 seconds", 0xFFE0E0E0);
 		Draw(surface, glyphs, Math.Max(graphX, width - 20), detailsY, "0", 0xFFE0E0E0);
-		var infoY = Math.Max(detailsY + 16, height - 52);
+		var infoY = detailsY + 16;
 		Draw(surface, glyphs, graphX, infoY, "Utilization " + (metrics.CpuAvailable ? metrics.CpuPercent + "%" : "--"), 0xFFFFFFFF);
 		Draw(surface, glyphs, width / 2, infoY, "Logical processors " + Scheduler.ProcessorSlotCount, 0xFFFFFFFF);
+		if (showTopology)
+		{
+			Draw(surface, glyphs, graphX, infoY + 16, topologyDetails, 0xFFFFFFFF);
+			Draw(surface, glyphs, graphX, infoY + 32, cacheDetails, 0xFFFFFFFF);
+		}
+	}
+
+	internal static string FormatTopology(ProcessorTopologyInfo[] processors)
+	{
+		if (processors.Length == 0)
+			return "Cores --  Max siblings --";
+		var cores = 0;
+		var maxSiblings = 0;
+		for (var slot = 0; slot < processors.Length; slot++)
+		{
+			var processor = processors[slot];
+			if (processor.PackageId == ProcessorTopologyInfo.UnknownId || processor.CoreId == ProcessorTopologyInfo.UnknownId)
+				return "Cores --  Max siblings --";
+			var siblings = 0;
+			var first = true;
+			for (var other = 0; other < processors.Length; other++)
+			{
+				if (processors[other].PackageId == processor.PackageId && processors[other].CoreId == processor.CoreId)
+				{
+					siblings++;
+					if (other < slot)
+						first = false;
+				}
+			}
+			if (first)
+				cores++;
+			maxSiblings = Math.Max(maxSiblings, siblings);
+		}
+		return "Cores " + cores + "  Max siblings " + maxSiblings;
+	}
+
+	internal static string FormatCaches(ProcessorTopologyInfo[] processors)
+	{
+		if (processors.Length == 0)
+			return "CPU 0 L1D -- L1I -- L2 --";
+		var cpu = processors[0];
+		return "CPU 0 L1D " + FormatCache(cpu.L1DataCacheBytes) + " L1I " + FormatCache(cpu.L1InstructionCacheBytes)
+			+ " L2 " + FormatCache(cpu.L2CacheBytes);
+	}
+
+	private static string FormatCache(ulong bytes)
+	{
+		if (bytes == ProcessorTopologyInfo.UnknownCacheSize)
+			return "--";
+		if (bytes != 0 && bytes % (1024UL * 1024) == 0)
+			return (bytes / (1024UL * 1024)) + "M";
+		if (bytes != 0 && bytes % 1024 == 0)
+			return (bytes / 1024) + "K";
+		return bytes + "B";
 	}
 
 	internal static void Graph(Surface surface, int x, int y, int width, int height, int[] history, int count, uint sampleCount = 0)
