@@ -125,12 +125,22 @@ public static class Startup
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
 
+		var isX86 = Platform.GetPlatformArchitecture() == Mosa.DeviceSystem.Misc.PlatformArchitecture.X86;
+		if (isX86)
+		{
+			Console.ForegroundColor = ConsoleColor.LightGreen;
+			Console.Write("> Deferred IRQ worker...");
+			InterruptManager.StartDeferredWorker();
+			Console.ForegroundColor = ConsoleColor.DarkGray;
+			Console.WriteLine(" [Completed]");
+		}
+
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> Hardware abstraction layer...");
 		var hardware = new HardwareAbstractionLayer();
 		var deviceService = new DeviceService();
 		HAL.Set(hardware);
-		HAL.SetInterruptHandler(deviceService.ProcessInterrupt);
+		HAL.SetInterruptHandler(isX86 ? deviceService.ProcessDeferredInterrupt : deviceService.ProcessInterrupt);
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
 
@@ -250,7 +260,10 @@ public static class Startup
 
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> Setting interrupt handler...");
-		InterruptManager.SetHandler(ProcessInterrupt);
+		if (isX86)
+			InterruptManager.SetDeferredHandler(ProcessInterrupt);
+		else
+			InterruptManager.SetHandler(ProcessInterrupt);
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
 

@@ -18,9 +18,13 @@ internal sealed class InterruptDispatch
 			handlers[index] = new List<Device>();
 	}
 
-	internal void Process(byte irq)
+	internal void Process(byte irq) => Process(irq, true);
+
+	internal void ProcessDeferred(byte irq) => Process(irq, false);
+
+	private void Process(byte irq, bool disableInterrupts)
 	{
-		var state = HAL.SaveAndDisableInterrupts();
+		var state = disableInterrupts ? HAL.SaveAndDisableInterrupts() : 0;
 		try
 		{
 			lock (sync)
@@ -31,7 +35,8 @@ internal sealed class InterruptDispatch
 		}
 		finally
 		{
-			HAL.RestoreInterrupts(state);
+			if (disableInterrupts)
+				HAL.RestoreInterrupts(state);
 		}
 	}
 

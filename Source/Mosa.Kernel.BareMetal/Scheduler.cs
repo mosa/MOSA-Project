@@ -591,6 +591,31 @@ public static class Scheduler
 		}
 	}
 
+	internal static void SleepCurrentThread()
+	{
+		var thread = GetCurrentThread();
+		if (thread == null || !IsCurrentProcessorStarted)
+		{
+			Debug.WriteLine("Scheduler: cannot sleep a thread outside the scheduler");
+			Debug.Fatal();
+		}
+
+		SetThreadStatus(thread, ThreadStatus.Sleeping);
+	}
+
+	internal static void WakeThread(uint threadIndex)
+	{
+		if (Threads == null || threadIndex >= Threads.Length)
+		{
+			Debug.WriteLine("Scheduler: invalid thread wake request");
+			Debug.Fatal();
+		}
+
+		var thread = Threads[threadIndex];
+		if (thread.Status == ThreadStatus.Sleeping)
+			SetThreadStatus(thread, ThreadStatus.Running);
+	}
+
 	private static void SetThreadStatus(Thread thread, ThreadStatus status)
 	{
 		var interruptState = Platform.Interrupt.SaveAndDisable();

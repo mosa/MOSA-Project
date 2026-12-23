@@ -7,7 +7,7 @@ namespace Mosa.Kernel.BareMetal.xUnit;
 public class InterruptQueueTests
 {
 	[Fact]
-	public void DequeuedInterruptCanBeQueuedAgainWhileOthersRemain()
+	public void RepeatedInterruptsRemainQueuedAlongsideOtherVectors()
 	{
 		InterruptQueue.Setup();
 		InterruptQueue.Enqueue(1);
@@ -17,30 +17,31 @@ public class InterruptQueueTests
 		InterruptQueue.Enqueue(1);
 		InterruptQueue.Enqueue(1);
 		InterruptQueue.Enqueue(2);
-		Assert.Equal(3, InterruptQueue.GetLength());
+		Assert.Equal(5, InterruptQueue.GetLength());
 		Assert.Equal(2, InterruptQueue.Dequeue());
 		Assert.Equal(3, InterruptQueue.Dequeue());
+		Assert.Equal(1, InterruptQueue.Dequeue());
+		Assert.Equal(2, InterruptQueue.Dequeue());
 		Assert.Equal(1, InterruptQueue.Dequeue());
 		Assert.Equal(-1, InterruptQueue.Dequeue());
 		Assert.Equal(0, InterruptQueue.GetLength());
 	}
 
 	[Fact]
-	public void ConcurrentProducersCoalesceWithoutLosingDistinctInterrupts()
+	public void ConcurrentProducersPreserveEveryInterruptOccurrence()
 	{
 		InterruptQueue.Setup();
 		Parallel.For(0, 8192, index => InterruptQueue.Enqueue((uint)(index % 2048)));
-		Assert.Equal(2048, InterruptQueue.GetLength());
-		var seen = new bool[2048];
-		for (var index = 0; index < seen.Length; index++)
+		Assert.Equal(8192, InterruptQueue.GetLength());
+		var seen = new int[2048];
+		for (var index = 0; index < 8192; index++)
 		{
 			var irq = InterruptQueue.Dequeue();
 			Assert.InRange(irq, 0, seen.Length - 1);
-			Assert.False(seen[irq]);
-			seen[irq] = true;
+			Interlocked.Increment(ref seen[irq]);
 		}
 		Assert.Equal(-1, InterruptQueue.Dequeue());
-		Assert.All(seen, Assert.True);
+		Assert.All(seen, count => Assert.Equal(4, count));
 	}
 
 	[Fact]
@@ -62,6 +63,22 @@ public class InterruptQueueTests
 		});
 		Assert.All(seen, count => Assert.Equal(1, count));
 		Assert.Equal(0, InterruptQueue.GetLength());
+	}
+
+	[Fact]
+	public void RepeatedQueueOperationsDoNotAllocateAfterSetup()
+	{
+		InterruptQueue.Setup();
+		var before = System.GC.GetAllocatedBytesForCurrentThread();
+		for (var index = 0; index < 256; index++)
+			InterruptQueue.Enqueue(1);
+		var allDequeued = true;
+		for (var index = 0; index < 256; index++)
+			allDequeued &= InterruptQueue.Dequeue() == 1;
+		var after = System.GC.GetAllocatedBytesForCurrentThread();
+
+		Assert.True(allDequeued);
+		Assert.Equal(0, after - before);
 	}
 
 	[Theory]

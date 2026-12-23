@@ -11,19 +11,26 @@ public static class InterruptQueue
 	private const int MaxIRQs = 8196;
 
 	private static int[] slots;
+	private static int[] pendingCounts;
 	private static int first;
 	private static int last;
 	private static int length;
 	private static int queueLock;
+	private static System.Action wakeWorker;
+	private static System.Action sleepWorker;
 
 	public static void Setup()
 	{
 		Debug.WriteLine("InterruptQueue:Setup()");
 
-		slots = new int[8196];
+		slots = new int[MaxIRQs];
+		pendingCounts = new int[MaxIRQs];
 		first = -1;
 		last = -1;
 		length = 0;
+		queueLock = 0;
+		wakeWorker = null;
+		sleepWorker = null;
 
 		for (var i = 0; i < MaxIRQs; i++)
 		{
@@ -57,18 +64,28 @@ public static class InterruptQueue
 		var state = Lock();
 		try
 		{
-			if (last == -1)
+			if (pendingCounts[irq] == int.MaxValue || length == int.MaxValue)
 			{
-				first = (int)irq;
-				last = (int)irq;
-				length = 1;
+				Debug.WriteLine("InterruptQueue: pending interrupt count overflow");
+				Debug.Fatal();
 			}
-			else if (last != irq && slots[irq] == -1)
+
+			if (pendingCounts[irq] == 0)
 			{
-				slots[last] = (int)irq;
+				if (last == -1)
+					first = (int)irq;
+				else
+					slots[last] = (int)irq;
 				last = (int)irq;
-				length++;
+				pendingCounts[irq] = 1;
+				wakeWorker?.Invoke();
 			}
+			else
+			{
+				pendingCounts[irq]++;
+			}
+
+			length++;
 		}
 		finally
 		{
@@ -76,26 +93,67 @@ public static class InterruptQueue
 		}
 	}
 
+	internal static void SetWorker(System.Action wake, System.Action sleep)
+	{
+		wakeWorker = wake;
+		sleepWorker = sleep;
+	}
+
 	public static int Dequeue()
 	{
 		var state = Lock();
 		try
 		{
-			if (first == -1)
-				return -1;
-
-			var ret = first;
-			first = slots[ret];
-			slots[ret] = -1;
-			if (first == -1)
-				last = -1;
-			length--;
-			return ret;
+			return DequeueLocked();
 		}
 		finally
 		{
 			Unlock(state);
 		}
+	}
+
+	internal static int DequeueOrSleepWorker()
+	{
+		var state = Lock();
+		try
+		{
+			if (first == -1)
+			{
+				sleepWorker?.Invoke();
+				return -1;
+			}
+
+			return DequeueLocked();
+		}
+		finally
+		{
+			Unlock(state);
+		}
+	}
+
+	private static int DequeueLocked()
+	{
+		if (first == -1)
+			return -1;
+
+		var ret = first;
+		first = slots[ret];
+		slots[ret] = -1;
+		if (first == -1)
+			last = -1;
+
+		pendingCounts[ret]--;
+		if (pendingCounts[ret] != 0)
+		{
+			if (last == -1)
+				first = (int)ret;
+			else
+				slots[last] = (int)ret;
+			last = (int)ret;
+		}
+
+		length--;
+		return ret;
 	}
 
 	private static uint Lock()

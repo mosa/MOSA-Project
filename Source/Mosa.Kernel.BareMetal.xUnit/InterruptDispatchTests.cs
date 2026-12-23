@@ -43,6 +43,20 @@ public class InterruptDispatchTests
 	}
 
 	[Fact]
+	public void DeferredDispatchPreservesEnabledInterruptState()
+	{
+		var dispatch = new InterruptDispatch(16);
+		var observedState = uint.MaxValue;
+		var device = new Device { DeviceDriver = new CallbackDriver(() => observedState = HAL.InterruptState) };
+		HAL.InterruptState = 0x200;
+		dispatch.Add(1, device);
+		dispatch.ProcessDeferred(1);
+
+		Assert.Equal(0x200u, observedState);
+		Assert.Equal(0x200u, HAL.InterruptState);
+	}
+
+	[Fact]
 	public void CallbackFailureRestoresStateAndReleasesLock()
 	{
 		var dispatch = new InterruptDispatch(16);
