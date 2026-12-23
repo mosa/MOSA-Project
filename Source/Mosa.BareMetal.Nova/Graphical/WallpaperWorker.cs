@@ -20,7 +20,7 @@ internal static class WallpaperWorker
 
 	internal static ulong? CreationTenths { get; private set; }
 
-	internal static void Start() => Scheduler.CreateThread(Run, "Wallpaper renderer");
+	internal static void Start() => Scheduler.CreateThread(Run, "Wallpaper renderer", SchedulerPriority.Low);
 
 	internal static bool Request(int width, int height, bool showStages)
 	{
@@ -60,11 +60,13 @@ internal static class WallpaperWorker
 			var timed = Platform.TryGetUptime(out var started);
 			surface = new Surface(requestedWidth, requestedHeight, requestedWidth);
 			var bands = System.Math.Max(8, System.Math.Min(16, Scheduler.ProcessorSlotCount) * 2);
-			MosaWallpaperRenderer.Render(surface, ReportProgress, Scheduler.ParallelFor, bands);
+			MosaWallpaperRenderer.Render(surface, ReportProgress, RenderBands, bands);
 			CreationTenths = Platform.TryGetUptime(out var finished) && timed && finished >= started ? finished - started : null;
 			Interlocked.Exchange(ref state, 2);
 		}
 	}
+
+	private static void RenderBands(int start, int end, System.Action<int> action) => Scheduler.ParallelFor(start, end, action, "Wallpaper");
 
 	private static void ReportProgress(int completed)
 	{

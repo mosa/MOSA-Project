@@ -189,9 +189,7 @@ public class WindowsCanvasTests
 		var path = new Path(64);
 		path.RoundedRect(2.25f, 3.5f, 20, 16, 4);
 		var paint = new Paint(0xE0804020);
-		canvas.FillPath(path, paint);
-		canvas.ResetDamage();
-		for (var i = 0; i < 8; i++)
+		for (var i = 0; i < 64; i++)
 		{
 			canvas.FillPath(path, paint);
 			canvas.ResetDamage();
