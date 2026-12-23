@@ -99,6 +99,7 @@
 </li>
 <li class="toctree-l1"><a class="reference internal" href="baremetal-memory-map.html">BareMetal memory and paging</a></li>
 <li class="toctree-l1"><a class="reference internal" href="network.html">Experimental IPv4 networking</a></li>
+<li class="toctree-l1"><a class="reference internal" href="virtio-block.html">VirtIO block storage</a></li>
 <li class="toctree-l1"><a class="reference internal" href="software-graphics.html">Software graphics architecture</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Compiler</span></p>
@@ -365,10 +366,19 @@ these devices in the system.</p>
 <span class="w">            </span><span class="n">FileManager</span><span class="p">.</span><span class="n">Register</span><span class="p">(</span><span class="k">new</span><span class="w"> </span><span class="n">FatFileSystem</span><span class="p">(</span><span class="n">partition</span><span class="p">.</span><span class="n">DeviceDriver</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="n">IPartitionDevice</span><span class="p">));</span>
 </pre></div>
 </div>
-<p>We haven’t finished talking about services, though. This part of the code here first <strong>initializes</strong> all partitions
-in <strong>all disks</strong>, then iterates over all the partitions to register them as FAT file systems, if they contain one.
-Indeed, the <code class="docutils literal notranslate"><span class="pre">FileManager.Register()</span></code> method will not actually register the file system if it doesn’t contain a valid
-FAT (File Allocation Table).</p>
+<p>We haven’t finished talking about services, though. This part of the code here first <strong>initializes</strong> discovered
+partitions on online disks, then registers them as FAT file systems if they contain a valid FAT (File Allocation Table).
+Discovery supports primary MBR partitions and the primary GPT on 512-byte-sector disks. A protective MBR selects GPT;
+its entry is never exposed as a filesystem, even if the GPT is invalid. GPT header and entry-array CRCs, locations,
+and partition bounds are checked before any GPT partitions are exposed. GPT discovery currently limits the table to
+4096 entries and 4 MiB and does not recover from the backup GPT; extended MBR partitions are not traversed. Partition
+addresses and lengths are 64-bit, but individual disk drivers and the FAT implementation can impose lower limits.</p>
+<p>Each discovered physical disk also exposes <code class="docutils literal notranslate"><span class="pre">IDiskIOStatistics</span></code> on its device driver. <code class="docutils literal notranslate"><span class="pre">GetIOStatistics()</span></code> returns a
+consistent snapshot of successful read and write request, block, and byte totals, plus failed request totals. Counts cover
+requests through the disk device, including partition and filesystem I/O, not direct controller calls. Failed requests may
+have partially transferred data; their blocks and bytes are not counted because controllers do not report partial completion.
+Successful zero-block requests are excluded, invalid requests that return false are failures, and counters wrap at 64 bits.
+Counters begin at zero when the disk driver is created and include discovery I/O; no monitoring display is provided yet.</p>
 <div class="highlight-csharp notranslate"><div class="highlight"><pre><span></span><span class="kt">var</span><span class="w"> </span><span class="n">stdKeyboard</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">deviceService</span><span class="p">.</span><span class="n">GetFirstDevice</span><span class="o">&lt;</span><span class="n">StandardKeyboard</span><span class="o">&gt;</span><span class="p">().</span><span class="n">DeviceDriver</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="n">IKeyboardDevice</span><span class="p">;</span>
 <span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">stdKeyboard</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="k">null</span><span class="p">)</span>
 <span class="p">{</span>
