@@ -66,6 +66,7 @@
 <p class="caption" role="heading"><span class="caption-text">Utilities</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="unit-tests.html">Unit tests</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hardware-testing.html">Hardware smoke testing</a></li>
 <li class="toctree-l1"><a class="reference internal" href="baremetal-benchmarks.html">Bare-metal compiler benchmarks</a></li>
 <li class="toctree-l1"><a class="reference internal" href="create-core-library.html">Create core library</a></li>
 <li class="toctree-l1"><a class="reference internal" href="source-code-generator.html">Source code generator</a></li>
@@ -140,6 +141,8 @@ For example, to set the <code class="docutils literal notranslate"><span class="
 <p>Below are the command line arguments available:</p>
 <p>The compiler CLI also accepts <code class="docutils literal notranslate"><span class="pre">-compile-filter</span> <span class="pre">{value}</span></code> for a compile-only method check; see <a class="reference internal" href="unit-tests.html"><span class="doc">Unit tests</span></a>. It does not produce a linked image.</p>
 <p>For x64, emulator memory is at least 256 MiB; smaller <code class="docutils literal notranslate"><span class="pre">-memory</span></code> values are raised to that minimum. Other platforms retain their existing memory settings.</p>
+<p>For x86, <code class="docutils literal notranslate"><span class="pre">-s</span> <span class="pre">Compiler.x86.LegacySupport=true</span></code> currently replaces BMI2 variable shifts with legacy shifts. This does not disable BMI1 or guarantee compatibility with older processors.</p>
+<p>For x86 hardware diagnostics, <code class="docutils literal notranslate"><span class="pre">-bootoptions</span> <span class="pre">&quot;early-pci=1&quot;</span></code> displays PCI device IDs before the physical page allocator starts. Press Space to advance each page and continue boot; this requires a PS/2 keyboard or firmware USB keyboard emulation.</p>
 <p>On x86 BareMetal and supported x64 Limine boots, secondary processors are enabled by default.
 Use <code class="docutils literal notranslate"><span class="pre">-bootoptions</span> <span class="pre">&quot;secondary-processors=0&quot;</span></code> to disable them. The standard x64 kernel entry
 and Nova managed entry request Limine SMP by default. The diagnostic <code class="docutils literal notranslate"><span class="pre">x64-ap-inventory-test=1</span></code> inspects the Limine

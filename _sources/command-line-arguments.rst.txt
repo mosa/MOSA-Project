@@ -13,6 +13,10 @@ The compiler CLI also accepts ``-compile-filter {value}`` for a compile-only met
 
 For x64, emulator memory is at least 256 MiB; smaller ``-memory`` values are raised to that minimum. Other platforms retain their existing memory settings.
 
+For x86, ``-s Compiler.x86.LegacySupport=true`` currently replaces BMI2 variable shifts with legacy shifts. This does not disable BMI1 or guarantee compatibility with older processors.
+
+For x86 hardware diagnostics, ``-bootoptions "early-pci=1"`` displays PCI device IDs before the physical page allocator starts. Press Space to advance each page and continue boot; this requires a PS/2 keyboard or firmware USB keyboard emulation.
+
 On x86 BareMetal and supported x64 Limine boots, secondary processors are enabled by default.
 Use ``-bootoptions "secondary-processors=0"`` to disable them. The standard x64 kernel entry
 and Nova managed entry request Limine SMP by default. The diagnostic ``x64-ap-inventory-test=1`` inspects the Limine
