@@ -17,6 +17,6 @@ public sealed class SignExtend8x32 : BaseIRTransform
 
 	public override void Transform(Context context, Transform transform)
 	{
-		context.ReplaceInstruction(X64.Movsx8To32);
+		ExtendInteger(context, transform, X64.Movsx8To32);
 	}
 }

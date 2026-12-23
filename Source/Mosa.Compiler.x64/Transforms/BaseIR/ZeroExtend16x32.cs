@@ -17,6 +17,6 @@ public sealed class ZeroExtend16x32 : BaseIRTransform
 
 	public override void Transform(Context context, Transform transform)
 	{
-		context.ReplaceInstruction(X64.Movzx16To32);
+		ExtendInteger(context, transform, X64.Movzx16To32);
 	}
 }

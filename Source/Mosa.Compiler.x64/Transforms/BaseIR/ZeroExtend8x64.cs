@@ -17,6 +17,6 @@ public sealed class ZeroExtend8x64 : BaseIRTransform
 
 	public override void Transform(Context context, Transform transform)
 	{
-		context.ReplaceInstruction(X64.Movzx8To64);
+		ExtendInteger(context, transform, X64.Movzx8To64);
 	}
 }
