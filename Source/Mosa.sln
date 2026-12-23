@@ -305,6 +305,7 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Mosa.Network.API", "Mosa.Network.API\Mosa.Network.API.csproj", "{F4E56A73-F163-4078-BABC-B67CABB676FE}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "xUnit", "xUnit", "{AE599B68-8FBC-4FA4-A998-B5070ED71ECF}"
+EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Mosa.DeviceDriver.xUnit", "Mosa.DeviceDriver.xUnit\Mosa.DeviceDriver.xUnit.csproj", "{C1B0ABA4-6FA2-4C4C-BF4D-803134413412}"
 EndProject
 Global
