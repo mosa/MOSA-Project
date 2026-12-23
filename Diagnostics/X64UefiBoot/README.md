@@ -5,8 +5,8 @@ memory allocators, page-table setup, interrupt-manager initialization, device
 driver registration, services, and the application's managed entry point. It
 imports Limine's memory map and uses the HHDM to access physical pages while
 preserving Limine's higher-half kernel mappings. An x64 IDT handles processor
-exceptions and legacy PIC vectors; x64 local APIC, scheduler and SMP support
-remain incomplete. The diagnostic enables TestWorld probes for software
+exceptions and legacy PIC vectors. Nova also has an experimental x64 SMP scheduler;
+these TestWorld probes run in BSP-only, inventory or quarantine mode instead. The diagnostic enables software
 interrupts 32, 47, 250 and spurious vector 255, saved interrupt-state restoration,
 two hardware PIC timer interrupts, 32-bit PCI configuration-address port input,
 read-only APIC base and PAT MSR checks, and ACPI firmware processor counts. It waits
@@ -27,6 +27,7 @@ dotnet build Source\Mosa.sln
 .\Diagnostics\X64UefiBoot\Run.ps1 -ApicRegisterFailureProbe -IntelMtrrProbe -SecondaryProcessors -Processors 2
 .\Diagnostics\X64UefiBoot\Run.ps1 -Optimization 9 -Processors 4
 .\Diagnostics\X64UefiBoot\Run.ps1 -Optimization 9 -Processors 4 -SecondaryProcessors
+.\Diagnostics\X64UefiBoot\Run.ps1 -Optimization 9 -Processors 4 -IntelMtrrProbe -DefaultSmpStartupProbe
 .\Diagnostics\X64UefiBoot\Run.ps1 -Optimization 9 -Processors 4 -SecondaryProcessors -ApQuarantine
 .\Diagnostics\X64UefiBoot\Run.ps1 -Optimization 9 -Processors 4 -SecondaryProcessors -ApQuarantine -ApManagedProbe
 .\Diagnostics\X64UefiBoot\Run.ps1 -Optimization 9 -Processors 8 -SecondaryProcessors -ApQuarantine -ApManagedProbe -ApParallelProbe
@@ -39,6 +40,7 @@ dotnet build Source\Mosa.sln
 .\Diagnostics\X64UefiBoot\Run.ps1 -Processors 4 -SecondaryProcessors -ApQuarantine -ApManagedProbe -IntelMtrrProbe -ApMtrrProbe -ApApicRegisterProbe -ApApicRegisterFailureProbe
 .\Diagnostics\X64UefiBoot\Run.ps1 -Optimization 9 -Processors 8 -SecondaryProcessors -ApQuarantine -ApManagedProbe -IntelMtrrProbe -ApMtrrProbe -ApApicRegisterProbe -ApIpiProbe
 .\Diagnostics\X64UefiBoot\Run.ps1 -Optimization 9 -Processors 4 -SecondaryProcessors -ApQuarantine -ApManagedProbe -IntelMtrrProbe -ApMtrrProbe -ApApicRegisterProbe -ApIpiProbe -ApTlbProbe
+.\Diagnostics\X64UefiBoot\Run.ps1 -Optimization 9 -Processors 4 -SecondaryProcessors -ApQuarantine -ApManagedProbe -IntelMtrrProbe -ApMtrrProbe -ApApicRegisterProbe -ApIpiProbe -ApTimerProbe
 .\Diagnostics\X64UefiBoot\Run.ps1 -Processors 4 -SecondaryProcessors -ApQuarantine -ApManagedProbe -IntelMtrrProbe -ApMtrrProbe -ApApicRegisterProbe -ApIpiProbe -ApTlbProbe -ApTlbFailureProbe
 .\Diagnostics\X64UefiBoot\Run.ps1 -Processors 4 -SecondaryProcessors -ApQuarantine -ApManagedProbe -IntelMtrrProbe -ApMtrrProbe -ApApicRegisterProbe -ApIpiProbe -ApIpiFailureProbe
 .\Diagnostics\X64UefiBoot\Run.ps1 -Processors 4 -SecondaryProcessors -ApQuarantine -ApManagedProbe -IntelMtrrProbe -ApMtrrProbe -ApApicRegisterProbe -ApIpiProbe -ApIpiLateProbe
@@ -65,15 +67,21 @@ disk image, checks the ELF entry and aligned writable Limine requests, verifies
 the exact page-aligned AP trampoline in executable ELF when quarantine is enabled,
 and runs QEMU with a hidden console and bounded timeout. It requires the startup and
 interrupt-probe serial markers and compares every scaled pixel of the framebuffer
-message independently. The software probe requires an initially empty interrupt queue and
+message independently. To test the Nova multicore scheduler, use
+`python Diagnostics\DeveloperValidation\X64NovaDesktopSmoke.py --processors 4 --optimization 0`.
+The software probe requires an initially empty interrupt queue and
 checks and removes its queued vectors 47 and 250. The hardware IRQ probe relies
 on QEMU's running PIT, masks other PIC IRQs temporarily and restores the original
 masks. The MSR probe checks the expected APIC base and the full 64-bit PAT value
 for the bundled QEMU/EDK2 configuration. The processor probe checks the validated
-ACPI MADT enabled count against `-Processors`. By default the image does not
-request Limine SMP, so this is discovery only. `-SecondaryProcessors` embeds
-`secondary-processors=1` and asks Limine to start and park secondaries before
-kernel entry. `-DisableSecondaryProcessors` embeds `secondary-processors=0`;
+ACPI MADT enabled count against `-Processors`. This diagnostic explicitly disables
+Limine SMP by default so its ordinary probes remain BSP-only. `-SecondaryProcessors`
+embeds `secondary-processors=1` and asks Limine to start and park secondaries before
+kernel entry; unless quarantine is requested, it also selects `x64-ap-inventory-test=1`
+so the diagnostic inspects the inventory without starting the scheduler on APs.
+`-DefaultSmpStartupProbe` instead omits SMP options and verifies AP startup through the
+standard kernel entry; it requires `-IntelMtrrProbe` and at least two processors.
+`-DisableSecondaryProcessors` embeds `secondary-processors=0`;
 when both switches are supplied, the diagnostic checks that no SMP request is
 emitted. The probe checks Limine's aligned, writable processor records, APIC IDs
 and ACPI processor UIDs against the MADT, as well as the expected parked count.
@@ -99,9 +107,12 @@ a separate returned-and-parked acknowledgement before continuing. The separate
 `-ApParallelProbe` starts each managed AP at a bounded shared barrier; after every
 AP reports readiness, the BSP releases the barrier and all participants increment a
 shared atomic counter. Each AP also claims a unique slot from the validated Limine
-APIC ID inventory, with the BSP in slot zero. These slots identify candidates only;
-they do not mark processors online or enable scheduling. The BSP verifies the exact
+APIC ID inventory, with the BSP in slot zero. Each participant publishes a distinct
+value, waits for all publications, and checks every slot. These slots identify candidates
+only; they do not mark processors online or enable scheduling. The BSP verifies the exact
 counter total, slot claims and each AP's return to quarantine before startup continues.
+The diagnostic requires the all-core visibility marker. This bounded atomic exchange does
+not establish cache coherency for every access pattern or processor lifetime.
 `-ApParallelFailureProbe` injects a readiness failure on the first AP and verifies later
 APs are not released. This test permits
 concurrent execution but does not prove that the emulator ran the increments in
@@ -155,11 +166,15 @@ through the existing direct mapping, one AP at a time. It records SVR, TPR, PPR,
 timer and LINT routing registers after verifying the supported LVT count. The BSP holds the mapping lock
 and audits effective UC aliases before releasing each AP and again after its return;
 the AP checks its page-table root, paging mode, APIC base, PAT and MTRR around the
-read and invalidates its local mapping translation before access. `-ApApicRegisterFailureProbe`
+read and invalidates its local mapping translation before access. After the first
+successful audit, the page-table and frame-release APIs retain protection of the APIC
+physical page: existing aliases cannot be remapped and new aliases cannot be created.
+The probe checks these guards before releasing an AP. This protection also blocks
+changes to a large-page leaf containing the APIC page. `-ApApicRegisterFailureProbe`
 injects an incorrect expected ID and checks that later APs are not released. These
-read-only snapshots do not protect against raw page
-table writes or firmware changes and do not establish persistent mapping safety, APIC
-attachment, IPI delivery or scheduling.
+guards do not prevent raw page-table writes, PAT or MTRR changes, or firmware changes;
+the snapshots alone do not establish persistent effective UC, APIC attachment, IPI
+delivery or scheduling.
 
 The separate `-ApIpiProbe` requires that AP register probe and temporarily enables
 one quiescent AP's local APIC at a time. It requires masked LVTs and empty pending
@@ -181,6 +196,14 @@ an interrupt arriving after the BSP halts. These QEMU-only tests do not establis
 recoverable timeouts, general interrupt routing, AP scheduling, TLB shootdown, GC
 coordination, or physical hardware safety. The AP wait is intentionally unbounded on
 sender failure.
+
+`-ApTimerProbe` additionally checks a one-shot local APIC timer on each AP after the
+IPI exchange. It requires a stopped masked timer and calibrates a roughly 10 ms count
+against the ACPI I/O PM timer; if that reference is unavailable or does not advance, the
+probe fails. It checks that one acknowledged interrupt took at least 8 ms and restores its
+divider and masked LVT before returning. The BSP verifies a completion marker for every AP while holding the
+existing mapping lock. A timeout or failed cleanup halts the target with the shared IDT
+and mapping retained. This does not test periodic preemption or scheduling.
 
 `-ApTlbProbe` additionally primes a private virtual address on each AP, remaps it to a
 second retained frame under the mapping lock, and checks that the IPI handler invalidates

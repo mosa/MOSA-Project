@@ -7,7 +7,7 @@ using Mosa.Compiler.Common;
 
 namespace Mosa.Utility.Launcher;
 
-public class SimpleTCP
+public class SimpleTCP : IDisposable
 {
 	public delegate void OnDataAvailableHandler();
 
@@ -156,20 +156,26 @@ public class SimpleTCP
 		return true;
 	}
 
-	public void Disconnect()
+	public void Dispose()
 	{
-		if (tcpClient != null)
-		{
-			tcpClient.Close();
-			tcpClient = null;
-		}
+		Dispose(true);
+		GC.SuppressFinalize(this);
+	}
 
-		if (tcpListener != null)
+	protected virtual void Dispose(bool disposing)
+	{
+		if (disposing)
 		{
-			tcpListener.Stop();
+			stream?.Dispose();
+			stream = null;
+			tcpClient?.Dispose();
+			tcpClient = null;
+			((IDisposable)tcpListener)?.Dispose();
 			tcpListener = null;
 		}
 	}
+
+	public void Disconnect() => Dispose(true);
 
 	public void Send(byte[] data) => stream.Write(data);
 

@@ -6,6 +6,7 @@
 		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 		<GenerateRuntimeConfigurationFiles>true</GenerateRuntimeConfigurationFiles>
 		<SelfContained>false</SelfContained>
+		<NoWarn>$(NoWarn);CS0168;CA1033</NoWarn>
 	</PropertyGroup>
 	<Import Project="..\Mosa.Windows\FontResources.targets" />
 

@@ -1,59 +1,50 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using Mosa.Runtime;
 using Mosa.Runtime.x86;
 
 namespace Mosa.Kernel.BareMetal.x86;
 
-internal static class ApStartupTimer
+[NoSafePoint]
+internal struct ApStartupTimer
 {
-	internal const ushort TenMilliseconds = 11932;
-	internal const ushort TwoHundredMicroseconds = 239;
-	internal const ushort FiftyMilliseconds = 59660;
+	internal const uint TenMilliseconds = (FirmwarePerformanceTimer.Frequency + 99) / 100;
+	internal const uint TwoHundredMicroseconds = (FirmwarePerformanceTimer.Frequency + 4999) / 5000;
+	internal const uint FiftyMilliseconds = (FirmwarePerformanceTimer.Frequency + 19) / 20;
 	internal const uint PollLimit = 10000000;
 
-	private const ushort SpeakerControl = 0x61;
-	private const ushort PitControl = 0x43;
-	private const ushort PitChannel2 = 0x42;
-	private const byte GateAndSpeaker = 3;
-	private const byte TimerOutput = 0x20;
+	private uint start;
+	private uint ticks;
+	private uint mask;
 
-	internal static bool Start(ushort ticks)
+	internal bool Start(uint interval)
 	{
-		if (ticks == 0 || (Native.In8(SpeakerControl) & GateAndSpeaker) != 0)
+		ticks = 0;
+		if (!FirmwarePerformanceTimer.IsAvailable || interval == 0 || interval > FirmwarePerformanceTimer.CounterMask / 2)
 			return false;
 
-		Native.Out8(PitControl, 0xB0);
-		Native.Out8(PitChannel2, (byte)ticks);
-		Native.Out8(PitChannel2, (byte)(ticks >> 8));
-		if ((Native.In8(SpeakerControl) & TimerOutput) != 0)
-			return false;
-
-		Native.Out8(SpeakerControl, (byte)((Native.In8(SpeakerControl) & ~GateAndSpeaker) | 1));
+		mask = FirmwarePerformanceTimer.CounterMask;
+		start = FirmwarePerformanceTimer.ReadCounter();
+		ticks = interval;
 		return true;
 	}
 
-	internal static bool HasElapsed() => (Native.In8(SpeakerControl) & TimerOutput) != 0;
+	internal bool HasElapsed() => ticks != 0 && ((FirmwarePerformanceTimer.ReadCounter() - start) & mask) >= ticks;
 
-	internal static void Stop() => Native.Out8(SpeakerControl, (byte)(Native.In8(SpeakerControl) & ~GateAndSpeaker));
+	internal void Stop() => ticks = 0;
 
-	internal static bool Delay(ushort ticks)
+	internal static bool Delay(uint interval)
 	{
-		if (!Start(ticks))
+		var timer = new ApStartupTimer();
+		if (!timer.Start(interval))
 			return false;
 
-		var elapsed = false;
 		for (var attempt = 0u; attempt < PollLimit; attempt++)
 		{
-			if (HasElapsed())
-			{
-				elapsed = true;
-				break;
-			}
-
+			if (timer.HasElapsed())
+				return true;
 			Native.Pause();
 		}
-
-		Stop();
-		return elapsed;
+		return false;
 	}
 }

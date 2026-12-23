@@ -3,6 +3,7 @@
 	<PropertyGroup>
 		<OutputType>Exe</OutputType>
 		<DefineConstants>$(DefineConstants);EXPLORER_TESTS</DefineConstants>
+		<NoWarn>$(NoWarn);xUnit1031</NoWarn>
 	</PropertyGroup>
 	<Import Project="..\Mosa.Windows\FontResources.targets" />
 
@@ -91,12 +92,15 @@
 		<Compile Include="..\Mosa.Kernel.BareMetal.x64\MtrrVerifier.cs" Link="x64\MtrrVerifier.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x64\LimineProcessorValidator.cs" Link="x64\LimineProcessorValidator.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x64\BootloaderMemoryRange.cs" Link="x64\BootloaderMemoryRange.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.x64\InterruptVector.cs" Link="x64\InterruptVector.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.x64\TlbShootdown.cs" Link="x64\TlbShootdown.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x86\TrampolinePageSelector.cs" Link="TrampolinePageSelector.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x86\StartupMappingVerifier.cs" Link="StartupMappingVerifier.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x86\InterruptVector.cs" Link="InterruptVector.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x86\LocalAPIC.cs" Link="LocalAPIC.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x86\TlbShootdown.cs" Link="TlbShootdown.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x86\ApStartupTimer.cs" Link="ApStartupTimer.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.x86\FirmwarePerformanceTimer.cs" Link="FirmwarePerformanceTimer.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\MultibootSpecification\MultibootV2.cs" Link="MultibootV2.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.Benchmark\BenchmarkWorkloads.cs" Link="Benchmarks\BenchmarkWorkloads.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.Benchmark\BenchmarkRunner.cs" Link="Benchmarks\BenchmarkRunner.cs" />

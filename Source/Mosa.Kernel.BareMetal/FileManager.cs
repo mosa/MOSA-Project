@@ -47,8 +47,14 @@ public static class FileManager
 		using var stream = new FatFileStream(fat, entry);
 		var bytes = new byte[stream.Length];
 
-		if (stream.Read(bytes, 0, bytes.Length) != bytes.Length)
-			throw new IOException("Unable to read the entire FAT file.");
+		var offset = 0;
+		while (offset < bytes.Length)
+		{
+			var count = stream.Read(bytes, offset, bytes.Length - offset);
+			if (count == 0)
+				throw new IOException("Unable to read the entire FAT file.");
+			offset += count;
+		}
 
 		return bytes;
 	}

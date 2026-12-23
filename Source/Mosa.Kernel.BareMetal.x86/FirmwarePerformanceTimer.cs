@@ -1,10 +1,12 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System;
+using Mosa.Runtime;
 using Mosa.Runtime.x86;
 
 namespace Mosa.Kernel.BareMetal.x86;
 
+[NoSafePoint]
 public static class FirmwarePerformanceTimer
 {
 	public const uint Frequency = 3579545;
