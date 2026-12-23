@@ -47,7 +47,7 @@ public class FatSettings : GenericFileSystemSettings
 	/// </summary>
 	public FatSettings()
 	{
-		FATType = FatType.FAT16;   // default
+		FATType = FatType.FAT32;   // default
 		SerialID = new byte[0];
 		FloppyMedia = false;
 		OSBootCode = null;

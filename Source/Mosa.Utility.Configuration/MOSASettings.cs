@@ -958,7 +958,7 @@ public partial class MosaSettings
 		ImageFirmware = "bios";
 		ImageFolder = TemporaryFolder;
 		ImageFormat = "img";
-		FileSystem = "fat16";
+		FileSystem = "fat32";
 		ImageFile = "%DEFAULT%";
 
 		OSName = "MOSA";

@@ -12,7 +12,7 @@ public class BootImageOptions
 	public ImageFirmware ImageFirmware = ImageFirmware.Bios;
 	public ImageFormat ImageFormat = ImageFormat.IMG;
 	public uint BlockCount = 0;
-	public FileSystem FileSystem = FileSystem.FAT12;
+	public FileSystem FileSystem = FileSystem.FAT32;
 	public List<IncludeFile> IncludeFiles = new List<IncludeFile>();
 	public string DiskImageFileName = null;
 }
