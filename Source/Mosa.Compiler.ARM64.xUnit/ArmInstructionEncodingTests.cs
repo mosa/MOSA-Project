@@ -256,13 +256,50 @@ public class ArmInstructionEncodingTests
 		Assert.Same(IR.Nop, block.AfterFirst.Next.Next.Instruction);
 	}
 
+#endif
+
+#if !ARM32_TESTS
 	[Fact]
-	public void Arm64AllocatorOperations_FailInsteadOfDroppingInstructions()
+	public void Arm64AllocatorOperations_EmitWidthAndClassCorrectInstructions()
 	{
 		var architecture = new Mosa.Compiler.ARM64.Architecture();
-		Assert.Throws<NotImplementCompilerException>(() => architecture.InsertMoveInstruction(null, null, null));
-		Assert.Throws<NotImplementCompilerException>(() => architecture.InsertLoadInstruction(null, null, null, null));
-		Assert.Throws<NotImplementCompilerException>(() => architecture.InsertStoreInstruction(null, null, null, null));
+		var registers = new PhysicalRegisters(false);
+		var frame = registers.Allocate64(A64Register.FP);
+		var destination32 = registers.Allocate32(A64Register.R0);
+		var source32 = registers.Allocate32(A64Register.R1);
+		var destination64 = registers.Allocate64(A64Register.R2);
+		var source64 = registers.Allocate64(A64Register.R3);
+		var destinationR4 = registers.AllocateR4(A64Register.d0);
+		var sourceR4 = registers.AllocateR4(A64Register.d1);
+		var destinationR8 = registers.AllocateR8(A64Register.d2);
+		var sourceR8 = registers.AllocateR8(A64Register.d3);
+		var block = new BasicBlocks().CreateBlock();
+		var target = new BasicBlocks().CreateBlock();
+		var context = new Context(block.AfterFirst);
+
+		architecture.InsertMoveInstruction(context, destination32, source32);
+		architecture.InsertMoveInstruction(context, destination64, source64);
+		architecture.InsertMoveInstruction(context, destinationR4, sourceR4);
+		architecture.InsertMoveInstruction(context, destinationR8, sourceR8);
+		architecture.InsertStoreInstruction(context, frame, Operand.CreateConstant64(-8), source64);
+		architecture.InsertLoadInstruction(context, destination32, frame, Operand.CreateConstant64(-8));
+		architecture.InsertJumpInstruction(context, target);
+
+		Assert.Equal(new BaseInstruction[] { A64.Mov32, A64.Mov64, A64.FMov32, A64.FMov64, A64.Str64, A64.Ldr32, A64.B },
+			EnumerateInstructions(block).ToArray());
+		Assert.Same(target, block.Last.Previous.BranchTarget1);
+		Assert.True(architecture.IsInstructionMove(A64.Mov32));
+		Assert.True(architecture.IsInstructionMove(A64.Mov64));
+		Assert.True(architecture.IsInstructionMove(A64.FMov32));
+		Assert.True(architecture.IsInstructionMove(A64.FMov64));
+		Assert.False(architecture.IsInstructionMove(A64.Movw32));
+	}
+
+	private static IEnumerable<BaseInstruction> EnumerateInstructions(BasicBlock block)
+	{
+		for (var node = block.AfterFirst; !node.IsBlockEndInstruction; node = node.Next)
+			if (!node.IsEmpty)
+				yield return node.Instruction;
 	}
 #endif
 

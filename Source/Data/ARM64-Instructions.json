@@ -530,6 +530,21 @@
 			]
 		},
 		{
+			"Name": "AddExtended64",
+			"FamilyName": "ARM64",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"Description": "Add a 64-bit extended register, permitting SP as base or destination",
+			"OpcodeEncodingAppend": "sf=1,op=0,rd=reg5:r",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[register][register]",
+					"Encoding": "[sf]|[op]|0|01011|00|1|[rm]|011|000|[rn]|[rd]",
+					"Append": "rn=reg5:o1,rm=reg5:o2,s=0"
+				}
+			]
+		},
+		{
 			"Name": "And64",
 			"Commutative": "true",
 			"FamilyName": "ARM64",
@@ -674,14 +689,14 @@
 			"Name": "Bl",
 			"FamilyName": "ARM64",
 			"FlowControl": "Call",
-			"OperandCount": 0,
+			"OperandCount": 1,
 			"ResultCount": 0,
-			"Description": "Branch with link to a local block",
+			"Description": "Branch with link to a method symbol",
 			"OpcodeEncoding": [
 				{
-					"Condition": "",
-					"Encoding": "100101|[imm26]",
-					"Append": "imm26=rel26x4:label"
+					"Condition": "[constant]",
+					"Encoding": "100101|rel26x4:o1",
+					"Append": ""
 				}
 			]
 		},
@@ -698,6 +713,23 @@
 					"Condition": "",
 					"Encoding": "0101|0100|[imm19]|0|conditional",
 					"Append": "imm19=rel19x4:label"
+				}
+			]
+		},
+		{
+			"Name": "CSet32",
+			"FamilyName": "ARM64",
+			"FlagsUsed": "NZCV",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 0,
+			"ResultCount": 1,
+			"Description": "Set a 32-bit register to one when the condition is true, otherwise zero",
+			"OpcodeEncodingAppend": "",
+			"OpcodeEncoding": [
+				{
+					"Condition": "",
+					"Encoding": "00011010|10011111|[cond]|0111111|[rd]",
+					"Append": "cond=conditionalnot,rd=reg5:r"
 				}
 			]
 		},
@@ -752,6 +784,90 @@
 					"Condition": "[register][constant_imm9]",
 					"Encoding": "0111|1000|010|[imm9]|00|[rn]|[rt]",
 					"Append": "rn=reg5:o1,imm9=imm9:o2"
+				}
+			]
+		},
+		{
+			"Name": "Clrex",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 0,
+			"ResultCount": 0,
+			"UnspecifiedSideEffect": "true",
+			"Description": "Clear exclusive reservation",
+			"OpcodeEncoding": [{ "Condition": "", "Encoding": "0xD5033F5F" }]
+		},
+		{
+			"Name": "Ldxr32",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"MemoryRead": "true",
+			"UnspecifiedSideEffect": "true",
+			"RequiresRegisterOperands": "true",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Load exclusive 32-bit word",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[register]",
+					"Encoding": "10|00100001|01111101|1111|[rn]|[rt]",
+					"Append": "rn=reg5:o1,rt=reg5:r"
+				}
+			]
+		},
+		{
+			"Name": "Ldxr64",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"MemoryRead": "true",
+			"UnspecifiedSideEffect": "true",
+			"RequiresRegisterOperands": "true",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Load exclusive 64-bit doubleword",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[register]",
+					"Encoding": "11|00100001|01111101|1111|[rn]|[rt]",
+					"Append": "rn=reg5:o1,rt=reg5:r"
+				}
+			]
+		},
+		{
+			"Name": "Stxr32",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"MemoryWrite": "true",
+			"UnspecifiedSideEffect": "true",
+			"EarlyClobberResult": "true",
+			"RequiresRegisterOperands": "true",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"Description": "Store exclusive 32-bit word and return status",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[register][register]",
+					"Encoding": "10|00100000|0|[rs]|011111|[rn]|[rt]",
+					"Append": "rs=reg5:r,rn=reg5:o1,rt=reg5:o2"
+				}
+			]
+		},
+		{
+			"Name": "Stxr64",
+			"FamilyName": "ARM64",
+			"FlagsUnchanged": "NZCV",
+			"MemoryWrite": "true",
+			"UnspecifiedSideEffect": "true",
+			"EarlyClobberResult": "true",
+			"RequiresRegisterOperands": "true",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"Description": "Store exclusive 64-bit doubleword and return status",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[register][register]",
+					"Encoding": "11|00100000|0|[rs]|011111|[rn]|[rt]",
+					"Append": "rs=reg5:r,rn=reg5:o1,rt=reg5:o2"
 				}
 			]
 		},
@@ -1169,6 +1285,21 @@
 					"Condition": "[register][constant_imm12shift12]",
 					"Encoding": "[sf]|1|[s]|100010|1|[imm12]|[rn]|[rd]",
 					"Append": "rn=reg5:o1,imm12=imm12s12:o2"
+				}
+			]
+		},
+		{
+			"Name": "SubExtended64",
+			"FamilyName": "ARM64",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"Description": "Subtract a 64-bit extended register, permitting SP as base or destination",
+			"OpcodeEncodingAppend": "sf=1,rd=reg5:r",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[register][register]",
+					"Encoding": "[sf]|1|0|01011|00|1|[rm]|011|000|[rn]|[rd]",
+					"Append": "rn=reg5:o1,rm=reg5:o2"
 				}
 			]
 		},

@@ -1,5 +1,6 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System;
 using System.Runtime.InteropServices;
 
 namespace Mosa.Runtime.ARM32;
@@ -23,6 +24,21 @@ public static class Native
 
 	[DllImport("Mosa.Compiler.ARM32.Intrinsic::FrameJump")]
 	public static extern void FrameJump(Pointer address, Pointer stack, Pointer frame, Pointer exceptionObject);
+
+	[DllImport("Mosa.Compiler.ARM32.Intrinsic::AtomicCompareExchange32")]
+	public static extern int AtomicCompareExchange32(ref int location, int value, int comparand);
+
+	[DllImport("Mosa.Compiler.ARM32.Intrinsic::AtomicCompareExchange32")]
+	public static extern int AtomicCompareExchange32(int address, int value, int comparand);
+
+	[DllImport("Mosa.Compiler.ARM32.Intrinsic::AtomicCompareExchange32")]
+	public static extern IntPtr AtomicCompareExchange32(ref IntPtr location, IntPtr value, IntPtr comparand);
+
+	[DllImport("Mosa.Compiler.ARM32.Intrinsic::Dmb")]
+	public static extern void Dmb();
+
+	[DllImport("Mosa.Compiler.ARM32.Intrinsic::Yield")]
+	public static extern void Yield();
 
 	#endregion Intrinsic
 }

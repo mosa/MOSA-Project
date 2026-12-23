@@ -57,6 +57,11 @@ public abstract class BaseArchitecture
 	public abstract PhysicalRegister FloatingPointScratchRegister { get; }
 
 	/// <summary>
+	/// Gets the integer scratch register reserved for architecture-generated fixups, if required.
+	/// </summary>
+	public virtual PhysicalRegister IntegerScratchRegister => null;
+
+	/// <summary>
 	/// Retrieves the program counter register of the architecture.
 	/// </summary>
 	public abstract PhysicalRegister ProgramCounter { get; }
@@ -85,6 +90,11 @@ public abstract class BaseArchitecture
 	/// Gets the native alignment of the architecture in bytes.
 	/// </summary>
 	public uint NativeAlignment => NativePointerSize;
+
+	/// <summary>
+	/// Gets the required stack-pointer alignment at call boundaries.
+	/// </summary>
+	public virtual uint StackAlignment => NativePointerSize;
 
 	/// <summary>
 	/// Gets the native size of architecture in bytes.

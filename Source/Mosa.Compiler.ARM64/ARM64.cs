@@ -49,6 +49,7 @@ public static class ARM64
 	public static readonly BaseInstruction Adc64 = new Adc64();
 	public static readonly BaseInstruction Add32 = new Add32();
 	public static readonly BaseInstruction Add64 = new Add64();
+	public static readonly BaseInstruction AddExtended64 = new AddExtended64();
 	public static readonly BaseInstruction And64 = new And64();
 	public static readonly BaseInstruction And32 = new And32();
 	public static readonly BaseInstruction Asr32 = new Asr32();
@@ -56,8 +57,14 @@ public static class ARM64
 	public static readonly BaseInstruction B = new B();
 	public static readonly BaseInstruction Bl = new Bl();
 	public static readonly BaseInstruction BCond = new BCond();
+	public static readonly BaseInstruction CSet32 = new CSet32();
 	public static readonly BaseInstruction Ldr8 = new Ldr8();
 	public static readonly BaseInstruction Ldr16 = new Ldr16();
+	public static readonly BaseInstruction Clrex = new Clrex();
+	public static readonly BaseInstruction Ldxr32 = new Ldxr32();
+	public static readonly BaseInstruction Ldxr64 = new Ldxr64();
+	public static readonly BaseInstruction Stxr32 = new Stxr32();
+	public static readonly BaseInstruction Stxr64 = new Stxr64();
 	public static readonly BaseInstruction Ldr32 = new Ldr32();
 	public static readonly BaseInstruction Ldr64 = new Ldr64();
 	public static readonly BaseInstruction Ldrsb32 = new Ldrsb32();
@@ -76,6 +83,7 @@ public static class ARM64
 	public static readonly BaseInstruction Bkpt = new Bkpt();
 	public static readonly BaseInstruction Sub32 = new Sub32();
 	public static readonly BaseInstruction Sub64 = new Sub64();
+	public static readonly BaseInstruction SubExtended64 = new SubExtended64();
 	public static readonly BaseInstruction Sbc32 = new Sbc32();
 	public static readonly BaseInstruction Sbc64 = new Sbc64();
 	public static readonly BaseInstruction Orr32 = new Orr32();

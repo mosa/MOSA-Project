@@ -7,12 +7,12 @@ using Mosa.Compiler.Framework;
 namespace Mosa.Compiler.ARM64.Instructions;
 
 /// <summary>
-/// Bl - Branch with link to a local block
+/// Bl - Branch with link to a method symbol
 /// </summary>
 public sealed class Bl : ARM64Instruction
 {
 	internal Bl()
-		: base(0, 0)
+		: base(0, 1)
 	{
 	}
 
@@ -23,13 +23,19 @@ public sealed class Bl : ARM64Instruction
 	public override void Emit(Node node, OpcodeEncoder opcodeEncoder)
 	{
 		System.Diagnostics.Debug.Assert(node.ResultCount == 0);
-		System.Diagnostics.Debug.Assert(node.OperandCount == 0);
+		System.Diagnostics.Debug.Assert(node.OperandCount == 1);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
-		opcodeEncoder.Append4Bits(0b1001);
-		opcodeEncoder.Append2Bits(0b01);
-		opcodeEncoder.EmitRelative26x4(node.BranchTarget1.Label);
+		if (node.Operand1.IsConstant)
+		{
+			opcodeEncoder.Append4Bits(0b1001);
+			opcodeEncoder.Append2Bits(0b01);
+			opcodeEncoder.EmitRelative26x4(node.Operand1);
 
-		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
+			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
+			return;
+		}
+
+		throw new Common.Exceptions.CompilerException($"Invalid Opcode: {node}");
 	}
 }
