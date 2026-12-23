@@ -682,6 +682,7 @@ public partial class MainForm : Form
 		try
 		{
 			VMProcess.Start();
+			starter.PositionQemuWindow(VMProcess);
 
 			Thread.Sleep(50); // wait a bit for the process to start
 

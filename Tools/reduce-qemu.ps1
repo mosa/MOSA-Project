@@ -57,8 +57,8 @@ try
 	{
 		$downloadDirectory = Join-Path ([IO.Path]::GetTempPath()) 'MOSA'
 		$null = [IO.Directory]::CreateDirectory($downloadDirectory)
-		$Installer = Join-Path $downloadDirectory 'qemu-w64-setup-20261211.exe'
-		& curl.exe --fail --location --retry 3 'https://qemu.weilnetz.de/w64/qemu-w64-setup-20261211.exe' --output $Installer
+		$Installer = Join-Path $downloadDirectory 'qemu-w64-setup-20261218.exe'
+		& curl.exe --fail --location --retry 3 'https://qemu.weilnetz.de/w64/qemu-w64-setup-20261218.exe' --output $Installer
 		if ($LASTEXITCODE -ne 0)
 		{
 			throw "QEMU installer download failed (exit code $LASTEXITCODE)."
