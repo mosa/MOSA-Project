@@ -41,7 +41,7 @@ internal class Program
 
 		mbr.Partitions[0].Bootable = true;
 		mbr.Partitions[0].StartLBA = 17;
-		mbr.Partitions[0].TotalBlocks = ramDiskDevice.TotalBlocks - 17;
+		mbr.Partitions[0].TotalBlocks = checked((uint)(ramDiskDevice.TotalBlocks - 17));
 		mbr.Partitions[0].PartitionType = PartitionType.FAT12;
 		mbr.Write();
 

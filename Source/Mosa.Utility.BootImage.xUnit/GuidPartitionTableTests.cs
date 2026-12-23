@@ -25,12 +25,28 @@ public class GuidPartitionTableTests
 		Assert.NotEqual(Guid.Empty, new Guid(primaryEntries.AsSpan(16, 16)));
 		Assert.Equal(2048UL, Read64(primaryEntries, 32));
 		Assert.Equal(8158UL, Read64(primaryEntries, 40));
-		Assert.Equal(6111U, gpt.PartitionBlockCount);
+		Assert.Equal(6111UL, gpt.PartitionBlockCount);
 		Assert.All(primaryEntries[128..], value => Assert.Equal(0, value));
 
 		CheckHeader(primary, 1, 8191, 2, primaryEntries);
 		CheckHeader(backup, 8191, 1, 8159, backupEntries);
 		Assert.Equal(primary[56..72], backup[56..72]);
+	}
+
+	[Fact]
+	public void WritesGptMetadataAtLbasAbove32Bits()
+	{
+		var totalBlocks = (1UL << 32) + 8192;
+		var disk = new SparseMemoryDisk(totalBlocks);
+		var gpt = new GuidPartitionTable(disk);
+
+		gpt.Write();
+
+		var backupLba = totalBlocks - 1;
+		var backupHeader = disk.ReadBlock(backupLba, 1);
+		Assert.Equal(backupLba, Read64(backupHeader, 24));
+		Assert.Equal(backupLba - 33, Read64(backupHeader, 48));
+		Assert.Equal(totalBlocks - 2081, gpt.PartitionBlockCount);
 	}
 
 	[Fact]
@@ -481,6 +497,54 @@ public class GuidPartitionTableTests
 		return ~crc;
 	}
 
+	private sealed class SparseMemoryDisk(ulong totalBlocks) : IDiskDevice
+	{
+		private readonly Dictionary<ulong, byte[]> blocks = new();
+
+		public bool CanWrite => true;
+
+		public ulong TotalBlocks { get; } = totalBlocks;
+
+		public uint BlockSize => 512;
+
+		public byte[] ReadBlock(ulong block, uint count)
+		{
+			var buffer = new byte[checked((int)((ulong)count * BlockSize))];
+			if (!ReadBlock(block, count, buffer))
+				throw new IOException("Read failed.");
+			return buffer;
+		}
+
+		public bool ReadBlock(ulong block, uint count, byte[] buffer)
+		{
+			var length = (ulong)count * BlockSize;
+			if (block > TotalBlocks || count > TotalBlocks - block || buffer == null || length > (ulong)buffer.Length)
+				return false;
+
+			for (var index = 0U; index < count; index++)
+				if (blocks.TryGetValue(block + index, out var sector))
+					Array.Copy(sector, 0, buffer, checked((int)(index * BlockSize)), (int)BlockSize);
+
+			return true;
+		}
+
+		public bool WriteBlock(ulong block, uint count, byte[] buffer)
+		{
+			var length = (ulong)count * BlockSize;
+			if (block > TotalBlocks || count > TotalBlocks - block || buffer == null || length > (ulong)buffer.Length)
+				return false;
+
+			for (var index = 0U; index < count; index++)
+			{
+				var sector = new byte[BlockSize];
+				Array.Copy(buffer, checked((int)(index * BlockSize)), sector, 0, (int)BlockSize);
+				blocks[block + index] = sector;
+			}
+
+			return true;
+		}
+	}
+
 	private sealed class MemoryDisk : IDiskDevice
 	{
 		private readonly byte[] data;
@@ -488,35 +552,48 @@ public class GuidPartitionTableTests
 		public MemoryDisk(uint totalBlocks)
 		{
 			TotalBlocks = totalBlocks;
-			data = new byte[totalBlocks * BlockSize];
+			data = new byte[checked((int)((ulong)totalBlocks * BlockSize))];
 		}
 
 		public bool CanWrite => true;
 
 		public bool FailWrites { get; set; }
 
-		public uint TotalBlocks { get; }
+		public ulong TotalBlocks { get; }
 
 		public uint BlockSize => 512;
 
-		public byte[] ReadBlock(uint block, uint count)
+		public byte[] ReadBlock(ulong block, uint count)
 		{
-			var buffer = new byte[count * BlockSize];
-			ReadBlock(block, count, buffer);
+			var buffer = new byte[checked((int)((ulong)count * BlockSize))];
+			if (!ReadBlock(block, count, buffer))
+				throw new IOException("Read failed.");
 			return buffer;
 		}
 
-		public bool ReadBlock(uint block, uint count, byte[] buffer)
+		public bool ReadBlock(ulong block, uint count, byte[] buffer)
 		{
-			Array.Copy(data, block * BlockSize, buffer, 0, count * BlockSize);
+			if (block > TotalBlocks || count > TotalBlocks - block || buffer == null)
+				return false;
+
+			var length = checked((int)((ulong)count * BlockSize));
+			if (buffer.Length < length)
+				return false;
+
+			var offset = checked((int)(block * BlockSize));
+			Array.Copy(data, offset, buffer, 0, length);
 			return true;
 		}
 
-		public bool WriteBlock(uint block, uint count, byte[] buffer)
+		public bool WriteBlock(ulong block, uint count, byte[] buffer)
 		{
-			if (FailWrites)
+			if (FailWrites || buffer == null || block > TotalBlocks || count > TotalBlocks - block)
 				return false;
-			Array.Copy(buffer, 0, data, block * BlockSize, count * BlockSize);
+			var offset = checked((int)(block * BlockSize));
+			var length = checked((int)((ulong)count * BlockSize));
+			if (buffer.Length < length)
+				return false;
+			Array.Copy(buffer, 0, data, offset, length);
 			return true;
 		}
 	}
