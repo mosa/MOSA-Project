@@ -8,9 +8,24 @@ namespace Mosa.BareMetal.Nova.x64;
 
 public static class Boot
 {
-	public static void Main() => Program.EntryPoint();
+	public static void Main()
+	{
+		Mosa.Kernel.BareMetal.Scheduler.CreateThread(Program.EntryPoint, "Nova Desktop");
+		Native.Cli();
+		Native.Out8(0x21, (byte)(Native.In8(0x21) & 0xF8));
+		Native.Out8(0xA1, (byte)(Native.In8(0xA1) & 0xEF));
+		Mosa.Kernel.BareMetal.Scheduler.Start();
+		Debug.Fatal();
+	}
 
-	public static void LimineInitialize(ulong request) => Mosa.Runtime.StartUp.Initialize(new Mosa.Runtime.Pointer(request));
+	public static void LimineInitialize(ulong request)
+	{
+		BootOptions.SetupStaticOptions();
+		if (BootOptions.IsValue("experimental-x64-nova", "1"))
+			LimineBoot.Initialize(request);
+		else
+			Initialize(request);
+	}
 
 	public static void Initialize(ulong request)
 	{

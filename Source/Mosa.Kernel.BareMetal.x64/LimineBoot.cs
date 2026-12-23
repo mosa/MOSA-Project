@@ -14,6 +14,7 @@ public static class LimineBoot
 	private const ulong InitialHeapSize = 64 * 1024 * 1024;
 	private const ulong MinimumPhysicalAddress = 24 * 1024 * 1024;
 	private static ulong memoryMapResponse;
+	private static ulong framebufferResponse;
 	private static ulong directMapOffset;
 	private static ulong rsdpResponse;
 	private static ulong smpResponse;
@@ -25,6 +26,7 @@ public static class LimineBoot
 	internal static ulong BootReservedSize => BootReserveSize;
 	internal static ulong InitialHeapAddress => initialHeapAddress;
 	internal static ulong DirectMapOffset => directMapOffset;
+	internal static Pointer FramebufferResponse => new(framebufferResponse);
 	internal static bool SmpRequested => smpRequested;
 
 	public static void Initialize(ulong request)
@@ -40,7 +42,8 @@ public static class LimineBoot
 			Halt();
 		}
 
-		if (!DrawMessage(Read64(request + 40)))
+		framebufferResponse = Read64(request + 40);
+		if (!DrawMessage(framebufferResponse))
 		{
 			Write("MOSA X64 ERROR: UNSUPPORTED FRAMEBUFFER\r\n");
 			Halt();
