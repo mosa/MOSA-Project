@@ -33,6 +33,8 @@ internal static class AcpiProcessorDiscovery
 			return;
 		}
 
+		DiscoverPerformanceTimer(root, width);
+
 		for (var offset = (int)HeaderSize; offset < root.Length; offset += width)
 		{
 			var address = (ulong)Read32(root, offset);
@@ -80,6 +82,32 @@ internal static class AcpiProcessorDiscovery
 			return;
 		}
 		Debug.WriteLine("x64.ACPI: MADT unavailable");
+	}
+
+	private static void DiscoverPerformanceTimer(byte[] root, int width)
+	{
+		const uint fadtSignature = 0x50434146;
+		for (var offset = (int)HeaderSize; offset < root.Length; offset += width)
+		{
+			var address = (ulong)Read32(root, offset);
+			if (width == 8)
+				address |= (ulong)Read32(root, offset + 4) << 32;
+			if (!LimineBoot.TryGetFirmwareRange(address, HeaderSize, out var header) || header.Load32() != fadtSignature)
+				continue;
+			if (!TryReadTable(address, fadtSignature, out var table) || table.Length < 116 ||
+				!LimineBoot.TryGetFirmwareRange(address, 116, out var fadtPointer))
+				break;
+
+			var fadt = new FADT(fadtPointer);
+			if (fadt.PMTimerLength == 4 && fadt.PMTimerBlock != 0 && fadt.PMTimerBlock <= ushort.MaxValue - 3)
+			{
+				FirmwarePerformanceTimer.Configure((ushort)fadt.PMTimerBlock, (fadt.Flags & (1u << 8)) != 0);
+				Debug.WriteLine("x64.ACPI: performance timer I/O port: ", new Hex(fadt.PMTimerBlock));
+				return;
+			}
+			break;
+		}
+		Debug.WriteLine("x64.ACPI: I/O performance timer unavailable");
 	}
 
 	private static bool TryGetRoot(out ulong address, out bool useXsdt)

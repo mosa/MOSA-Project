@@ -18,9 +18,9 @@ internal static class Scheduler
 
 	internal static void Start()
 	{
-		if (!IsEnabled || LimineSecondaryProcessors.IsRequested)
+		if (!IsEnabled || (LimineSecondaryProcessors.IsRequested && !ApStartup.IsEnabled))
 		{
-			Debug.WriteLine("x64.Scheduler: requires an experimental single-processor mode without Limine SMP");
+			Debug.WriteLine("x64.Scheduler: experimental scheduler or secondary processor startup unavailable");
 			Debug.Fatal();
 		}
 		Native.Cli();

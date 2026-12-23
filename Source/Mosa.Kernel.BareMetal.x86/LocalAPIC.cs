@@ -298,7 +298,8 @@ public static class LocalAPIC
 
 	private static bool WaitForIpiDelivery()
 	{
-		if (!ApStartupTimer.Start(ApStartupTimer.TenMilliseconds))
+		var timer = new ApStartupTimer();
+		if (!timer.Start(ApStartupTimer.TenMilliseconds))
 		{
 			Debug.WriteLine("x86.LocalAPIC: IPI delivery timer unavailable");
 			return false;
@@ -312,13 +313,13 @@ public static class LocalAPIC
 				delivered = true;
 				break;
 			}
-			if (ApStartupTimer.HasElapsed())
+			if (timer.HasElapsed())
 				break;
 
 			Native.Pause();
 		}
 
-		ApStartupTimer.Stop();
+		timer.Stop();
 		if (!delivered)
 			Debug.WriteLine("x86.LocalAPIC: IPI delivery timed out or timer stalled");
 		return delivered;

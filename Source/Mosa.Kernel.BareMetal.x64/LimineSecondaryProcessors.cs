@@ -36,11 +36,13 @@ public static class LimineSecondaryProcessors
 	private static bool parallelInjectFailure;
 	private static int[] processorSlots;
 	private static int[] parallelSlotClaims;
+	private static int[] parallelPublishedValues;
 	private static int[] parallelReady;
 	private static int[] parallelCompleted;
 	private static ulong[] parallelContainmentIdtrs;
 	private static int parallelGate;
 	private static int parallelEntered;
+	private static int parallelPublished;
 	private static int parallelParticipants;
 	private static int parallelCounter;
 	private static int parallelFailure;
@@ -62,6 +64,13 @@ public static class LimineSecondaryProcessors
 	public static int ManagedProbeCount { get; private set; }
 
 	public static int ParallelProbeCount { get; private set; }
+
+	internal static void ProtectStartupResources(ulong physical, Pointer stack)
+	{
+		trampolinePhysical = physical;
+		firstQuarantineStack = stack;
+		quarantineProtected = true;
+	}
 
 	[NoSafePoint]
 	internal static bool IsQuarantineRangeProtected(ulong start, ulong size)
@@ -176,10 +185,13 @@ public static class LimineSecondaryProcessors
 		var ipiCleanupRequested = BootOptions.IsValue("x64-ap-ipi-cleanup-failure-test", "1");
 		var tlbRequested = BootOptions.IsValue("x64-ap-tlb-test", "1");
 		var tlbFailureRequested = BootOptions.IsValue("x64-ap-tlb-failure-test", "1");
+		var timerRequested = BootOptions.IsValue("x64-ap-timer-test", "1");
+		var schedulerRequested = BootOptions.IsValue("experimental-secondary-scheduler", "1");
 		var debugWasEnabled = Debug.IsEnabled;
-		if (quarantineRequested || managedRequested || managedFailureRequested || interruptRequested || mtrrRequested)
+		if (quarantineRequested || managedRequested || managedFailureRequested || interruptRequested || mtrrRequested || schedulerRequested)
 			Debug.Enable();
-		if ((managedRequested && !quarantineRequested) || ((managedFailureRequested || interruptRequested || mtrrRequested || parallelRequested) && !managedRequested) ||
+		if ((schedulerRequested && (quarantineRequested || !IsRequested || !BootSettings.EnableSecondaryProcessors)) ||
+			(managedRequested && !quarantineRequested) || ((managedFailureRequested || interruptRequested || mtrrRequested || parallelRequested) && !managedRequested) ||
 			(mtrrFailureRequested && !mtrrRequested) || (apicRegisterRequested && (!mtrrRequested || mtrrFailureRequested || managedFailureRequested)) ||
 			(apicFailureRequested && !apicRegisterRequested) || (parallelFailureRequested && !parallelRequested) ||
 			(ipiRequested && (!apicRegisterRequested || apicFailureRequested)) ||
@@ -188,6 +200,7 @@ public static class LimineSecondaryProcessors
 			(ipiLateRequested && (ipiPreflightRequested || ipiCleanupRequested)) || (ipiPreflightRequested && ipiCleanupRequested) ||
 			(tlbRequested && (!ipiRequested || ipiFailureRequested || ipiLateRequested || ipiPreflightRequested || ipiCleanupRequested)) ||
 			(tlbFailureRequested && !tlbRequested) ||
+			(timerRequested && (!ipiRequested || ipiFailureRequested || ipiLateRequested || ipiPreflightRequested || ipiCleanupRequested || tlbFailureRequested)) ||
 			(parallelRequested && (managedFailureRequested || mtrrRequested)))
 		{
 			Debug.Enable();
@@ -208,7 +221,7 @@ public static class LimineSecondaryProcessors
 		if (inventory == null || !LimineBoot.TryGetSmpResponse(out var response) || response.Load64() != 0 || response.Load32(8) != 0)
 		{
 			Debug.WriteLine("x64.AP: Limine xAPIC response or validated ACPI inventory unavailable");
-			if (quarantineRequested) Debug.Fatal();
+			if (quarantineRequested || schedulerRequested) Debug.Fatal();
 			return;
 		}
 
@@ -220,7 +233,7 @@ public static class LimineSecondaryProcessors
 			!LimineBoot.TryGetBootloaderRange(cpuArray, (uint)cpuCount * 8, out var cpus))
 		{
 			Debug.WriteLine("x64.AP: invalid Limine processor array or BSP ID");
-			if (quarantineRequested) Debug.Fatal();
+			if (quarantineRequested || schedulerRequested) Debug.Fatal();
 			return;
 		}
 		if (apicRegisterRequested && cpuCount < 2)
@@ -244,14 +257,14 @@ public static class LimineSecondaryProcessors
 				!PageTable.IsWritableRange(info, 32))
 			{
 				Debug.WriteLine("x64.AP: inaccessible, read-only or unaligned Limine processor record");
-				if (quarantineRequested) Debug.Fatal();
+				if (quarantineRequested || schedulerRequested) Debug.Fatal();
 				return;
 			}
 			var id = info.Load32(4);
 			if (!LimineProcessorValidator.TryAdd(inventory.Processors, ids, id, info.Load32(), info.Load64(16)))
 			{
 				Debug.WriteLine("x64.AP: invalid, released, duplicate or unrecognized processor record");
-				if (quarantineRequested) Debug.Fatal();
+				if (quarantineRequested || schedulerRequested) Debug.Fatal();
 				return;
 			}
 			processorIds[index] = id;
@@ -261,14 +274,14 @@ public static class LimineSecondaryProcessors
 		if (!foundBsp)
 		{
 			Debug.WriteLine("x64.AP: Limine processor array has no BSP");
-			if (quarantineRequested) Debug.Fatal();
+			if (quarantineRequested || schedulerRequested) Debug.Fatal();
 			return;
 		}
 
 		if (!LimineProcessorValidator.TryBuildSlotMap(processorIds, bspId, out var slotMap))
 		{
 			Debug.WriteLine("x64.AP: invalid processor slot map");
-			if (quarantineRequested) Debug.Fatal();
+			if (quarantineRequested || schedulerRequested) Debug.Fatal();
 			return;
 		}
 		processorSlots = slotMap;
@@ -278,14 +291,20 @@ public static class LimineSecondaryProcessors
 			if (slot < 0 || slot >= processorIds.Length || (processorIds[index] == bspId) != (slot == 0))
 			{
 				Debug.WriteLine("x64.AP: processor slot map verification failed for APIC ID: ", (ulong)processorIds[index]);
-				if (quarantineRequested) Debug.Fatal();
+				if (quarantineRequested || schedulerRequested) Debug.Fatal();
 				return;
 			}
 		}
 		ParkedCount = (int)cpuCount - 1;
 		IsAvailable = true;
 		Debug.WriteLine("x64.AP: Limine parked secondary processors: ", (ulong)ParkedCount);
-		if (quarantineRequested)
+		if (schedulerRequested)
+		{
+			ApStartup.Start(cpus, cpuCount, bspId, processorSlots);
+			if (!debugWasEnabled)
+				Debug.Disable();
+		}
+		else if (quarantineRequested)
 		{
 			Quarantine(cpus, cpuCount, bspId);
 			if (!debugWasEnabled)
@@ -350,11 +369,13 @@ public static class LimineSecondaryProcessors
 			}
 			parallelSlotClaims = new int[(int)count];
 			parallelSlotClaims[0] = 1;
+			parallelPublishedValues = new int[(int)count];
 			parallelReady = new int[255];
 			parallelCompleted = new int[255];
 			parallelContainmentIdtrs = new ulong[255];
 			parallelGate = 0;
 			parallelEntered = 0;
+			parallelPublished = 0;
 			parallelParticipants = (int)count;
 			parallelCounter = 0;
 			parallelFailure = 0;
@@ -371,6 +392,7 @@ public static class LimineSecondaryProcessors
 		var injectCleanupFailure = BootOptions.IsValue("x64-ap-ipi-cleanup-failure-test", "1");
 		var testTlb = BootOptions.IsValue("x64-ap-tlb-test", "1");
 		var injectTlbFailure = BootOptions.IsValue("x64-ap-tlb-failure-test", "1");
+		var testTimer = BootOptions.IsValue("x64-ap-timer-test", "1");
 		var tlbAddress = Pointer.Zero;
 		var tlbOldFrame = Pointer.Zero;
 		var tlbNewFrame = Pointer.Zero;
@@ -466,7 +488,7 @@ public static class LimineSecondaryProcessors
 				managedApicMapping = mapping;
 				managedApicRoot = root;
 				managedApicPagingMode = pagingMode;
-				if (managedIpiProbe && !ApIpiProbe.Prepare(mapping, id, delayIpi, injectPreflightFailure, injectCleanupFailure, tlbAddress, tlbNewFrame))
+				if (managedIpiProbe && !ApIpiProbe.Prepare(mapping, id, delayIpi, injectPreflightFailure, injectCleanupFailure, tlbAddress, tlbNewFrame, testTimer))
 				{
 					Debug.WriteLine("x64.AP: IPI sender preparation failed");
 					Debug.Fatal();
@@ -587,6 +609,8 @@ public static class LimineSecondaryProcessors
 				}
 				if (testTlb)
 					Debug.WriteLine("x64.AP: TLB remap and IPI invalidation verified for ID: ", (ulong)id);
+				if (testTimer)
+					Debug.WriteLine("x64.AP: one-shot timer verified for ID: ", (ulong)id);
 				ManagedProbeCount++;
 			}
 			if (testException)
@@ -614,9 +638,9 @@ public static class LimineSecondaryProcessors
 	private static void FinishParallelProbe(Pointer cpus, Pointer handoffs, ulong count, uint bspId)
 	{
 		Interlocked.Exchange(ref parallelGate, 1);
-		if (!EnterParallelPhase())
+		if (!EnterParallelPhase() || !VerifyParallelVisibility(0))
 		{
-			Debug.WriteLine("x64.AP: parallel managed barrier failed");
+			Debug.WriteLine("x64.AP: parallel managed barrier or visibility failed");
 			Debug.Fatal();
 		}
 		for (var iteration = 0; iteration < ParallelIterations; iteration++)
@@ -657,6 +681,7 @@ public static class LimineSecondaryProcessors
 				Debug.Fatal();
 			}
 		}
+		Debug.WriteLine("x64.AP: parallel all-core visibility verified");
 	}
 
 	[NoSafePoint]
@@ -703,6 +728,8 @@ public static class LimineSecondaryProcessors
 			Interlocked.Exchange(ref parallelFailure, 1);
 			return;
 		}
+		if (!VerifyParallelVisibility(slot))
+			return;
 		for (var iteration = 0; iteration < ParallelIterations; iteration++)
 			Interlocked.Increment(ref parallelCounter);
 		Interlocked.Exchange(ref parallelCompleted[id], 1);
@@ -718,6 +745,33 @@ public static class LimineSecondaryProcessors
 				return true;
 			if (Interlocked.CompareExchange(ref parallelFailure, 0, 0) != 0)
 				return false;
+			Native.Pause();
+		}
+		Interlocked.Exchange(ref parallelFailure, 1);
+		return false;
+	}
+
+	[NoSafePoint]
+	private static bool VerifyParallelVisibility(int slot)
+	{
+		Interlocked.Exchange(ref parallelPublishedValues[slot], 0x41000000 + slot);
+		Interlocked.Increment(ref parallelPublished);
+		for (var attempt = 0u; attempt < PollLimit * 20; attempt++)
+		{
+			if (Interlocked.CompareExchange(ref parallelFailure, 0, 0) != 0)
+				return false;
+			if (Interlocked.CompareExchange(ref parallelPublished, 0, 0) == parallelParticipants)
+			{
+				for (var index = 0; index < parallelParticipants; index++)
+				{
+					if (Interlocked.CompareExchange(ref parallelPublishedValues[index], 0, 0) != 0x41000000 + index)
+					{
+						Interlocked.Exchange(ref parallelFailure, 1);
+						return false;
+					}
+				}
+				return true;
+			}
 			Native.Pause();
 		}
 		Interlocked.Exchange(ref parallelFailure, 1);

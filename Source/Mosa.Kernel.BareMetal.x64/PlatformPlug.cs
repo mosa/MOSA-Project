@@ -59,10 +59,17 @@ public static class PlatformPlug
 	[Plug("Mosa.Kernel.BareMetal.Platform::StartSecondaryProcessors")]
 	public static void StartSecondaryProcessors() => LimineSecondaryProcessors.Inspect();
 
+	[Plug("Mosa.Kernel.BareMetal.Platform::EnableManagedSecondaryProcessors")]
+	public static void EnableManagedSecondaryProcessors() => ApStartup.EnableManagedProcessors();
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetProcessorCount")]
+	public static int GetProcessorCount() => ApStartup.ProcessorCount;
+
 	[NoSafePoint]
 	[Plug("Mosa.Kernel.BareMetal.Platform::IsPageFrameReleaseProtected")]
 	public static bool IsPageFrameReleaseProtected(Pointer page, uint count) =>
-		LimineBoot.IsBootloaderMemoryReleaseProtected(page, count) || LimineSecondaryProcessors.IsQuarantineRangeProtected(page.ToUInt64(), (ulong)count * Page.Size);
+		LimineBoot.IsBootloaderMemoryReleaseProtected(page, count) || LimineSecondaryProcessors.IsQuarantineRangeProtected(page.ToUInt64(), (ulong)count * Page.Size) ||
+		PageTable.IsApicRangeProtected(page.ToUInt64(), (ulong)count * Page.Size);
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::IsBootMemoryRangeAvailable")]
 	public static bool IsBootMemoryRangeAvailable(Pointer address, ulong size) => LimineBoot.IsBootMemoryRangeAvailable(address, size);
@@ -91,6 +98,15 @@ public static class PlatformPlug
 		if (BootSettings.EnableDebugOutput)
 			Serial.Write(SerialController.COM1, c);
 	}
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetPerformanceCounterFrequency")]
+	public static uint GetPerformanceCounterFrequency() => FirmwarePerformanceTimer.IsAvailable ? FirmwarePerformanceTimer.Frequency : 0;
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetPerformanceCounterMask")]
+	public static uint GetPerformanceCounterMask() => FirmwarePerformanceTimer.CounterMask;
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::ReadPerformanceCounter")]
+	public static uint ReadPerformanceCounter() => FirmwarePerformanceTimer.IsAvailable ? FirmwarePerformanceTimer.ReadCounter() : 0;
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetTime")]
 	public static Time GetTime() => new(
@@ -151,6 +167,9 @@ public static class PlatformPlug
 			else
 				Native.Cli();
 		}
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::ServicePendingShootdown")]
+		public static void ServicePendingShootdown() => TlbShootdown.ServicePending();
 	}
 
 	public static class IOPlugPlug
@@ -177,6 +196,15 @@ public static class PlatformPlug
 	[NoSafePoint]
 	public static class SchedulerPlug
 	{
+		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::GetProcessorSlotCount")]
+		public static int GetProcessorSlotCount() => ApStartup.ProcessorCount;
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::GetProcessorIndex")]
+		public static int GetProcessorIndex() => ApStartup.GetProcessorIndex();
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::SupportsMonitorOwnershipAccounting")]
+		public static bool SupportsMonitorOwnershipAccounting() => true;
+
 		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::Start")]
 		public static void Start() => Scheduler.Start();
 

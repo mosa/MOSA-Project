@@ -11,6 +11,8 @@ public static class Boot
 	public static void Main()
 	{
 		Mosa.Kernel.BareMetal.Scheduler.CreateThread(Program.EntryPoint, "Nova Desktop");
+		if (BootOptions.IsValue("x64-smp-test", "1"))
+			SmpValidation.Setup();
 		Native.Cli();
 		Native.Out8(0x21, (byte)(Native.In8(0x21) & 0xF8));
 		Native.Out8(0xA1, (byte)(Native.In8(0xA1) & 0xEF));

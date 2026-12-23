@@ -39,13 +39,16 @@ general managed AP execution or SMP scheduling. Each AP switches to a protected 
 request and retains bootloader memory, original stacks and GDT. Limine's IDT is undefined at AP entry,
 leaving an NMI/fault window before the trampoline installs
 its containment IDT; this experiment is not validated for physical hardware. The disable option takes
-precedence, and the x64 request is rejected for custom Limine entry points. The x64 Limine compiler rejects
-``experimental-secondary-scheduler=1`` because the feature is not implemented. The separate
-``x64-scheduler-test=1`` option enables an isolated single-processor TestWorld diagnostic only;
-it does not enable SMP scheduling or establish general GC safety. For Nova only,
-``experimental-x64-nova=1,novaui=windows`` opts into the single-processor x64 UEFI desktop;
-it does not establish general scheduler or GC safety and cannot be combined with a Limine SMP
-request. See :doc:`demos` for launch scripts and limitations. The separately gated
+precedence. The separate ``x64-scheduler-test=1`` option enables an isolated single-processor
+TestWorld diagnostic only. For Nova, ``experimental-x64-nova=1,novaui=windows`` selects the
+experimental x64 UEFI desktop. Add ``secondary-processors=1,experimental-secondary-scheduler=1``
+to opt into its experimental multicore scheduler; request multiple QEMU processors as well.
+The x64 SMP path requires an Intel xAPIC configuration whose memory types can be audited, a working
+ACPI I/O PM timer, and compatible Limine/ACPI processor records; it fails closed otherwise. AP local
+APIC timers provide periodic scheduling, calibrated against the PM timer. The BSP retains its existing
+IRQ0 clock path. Multicore GC stop is not supported, and QEMU results do not establish physical-hardware
+safety. Other custom Limine entry points remain unsupported unless they explicitly opt into this path.
+See :doc:`demos` for launch scripts and limitations. The separately gated
 ``x64-apic-register-test=1`` runs a read-only BSP APIC register probe only when the Intel
 memory-type audit succeeds, one firmware processor is enabled, and no Limine SMP request exists.
 It does not attach or configure the APIC. See the x64 UEFI diagnostic README and

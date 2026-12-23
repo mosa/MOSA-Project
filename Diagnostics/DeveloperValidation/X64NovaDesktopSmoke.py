@@ -18,6 +18,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--optimization", type=int, choices=range(10), default=0)
     parser.add_argument("--timeout", type=float, default=120)
+    parser.add_argument("--processors", type=int, choices=range(1, 17), default=1)
     parser.add_argument("--screen", type=Path)
     args = parser.parse_args()
     bin_dir = ROOT / "bin"
@@ -27,15 +28,21 @@ def main():
     with tempfile.TemporaryDirectory(prefix="mosa-x64-nova-") as temporary:
         work = Path(temporary)
         image, binary, serial, screen = (work / name for name in ("disk.img", "kernel.bin", "serial.log", "screen.ppm"))
+        options = "serialdebug,novaui=windows,experimental-x64-nova=1"
+        if args.processors > 1:
+            options += ",secondary-processors=1,experimental-secondary-scheduler=1,x64-smp-test=1"
         command = ["dotnet", str(bin_dir / "Mosa.Tool.Launcher.Console.dll"), str(bin_dir / "Mosa.BareMetal.Nova.x64.dll"),
                    "-x64", "-uefi", f"-o{args.optimization}", "-check", "-autolaunch-off",
-                   "-bootoptions", "serialdebug,novaui=windows,experimental-x64-nova=1", "-o", str(binary), "-image", str(image),
+                   "-bootoptions", options, "-o", str(binary), "-image", str(image),
                    "-s", f"DefaultFolder={work}", "-s", f"TemporaryFolder={work}", "-s", f"Image.Folder={work}"]
         subprocess.run(command, cwd=ROOT, check=True, timeout=300)
         with socket.socket() as listener:
             listener.bind(("127.0.0.1", 0))
             port = listener.getsockname()[1]
-        guest = [str(qemu), "-cpu", "qemu64,+sse4.1,abm,bmi1,bmi2,popcnt", "-smp", "cores=1", "-m", "512", "-drive",
+        cpu = "qemu64,+sse4.1,abm,bmi1,bmi2,popcnt"
+        if args.processors > 1:
+            cpu += ",vendor=GenuineIntel"
+        guest = [str(qemu), "-cpu", cpu, "-smp", f"cores={args.processors}", "-m", "512", "-drive",
                  "if=pflash,format=raw,readonly=on,file=" + str(firmware), "-drive", "format=raw,file=" + str(image),
                  "-snapshot", "-display", "none", "-serial", "file:" + str(serial),
                  "-qmp", f"tcp:127.0.0.1:{port},server=on,wait=off", "-no-reboot"]
@@ -55,6 +62,14 @@ def main():
                     if time.monotonic() >= deadline:
                         raise RuntimeError("Desktop did not start: " + output().decode(errors="replace"))
                     time.sleep(0.1)
+                if args.processors > 1:
+                    marker = f"x64.SMP: scheduler, timers and shootdowns verified: {args.processors}".encode()
+                    while marker not in output():
+                        if time.monotonic() >= deadline:
+                            raise RuntimeError("Multicore validation did not complete: " + output().decode(errors="replace"))
+                        time.sleep(0.1)
+                    if b"x64.AP: secondary scheduler enabled" not in output():
+                        raise RuntimeError("Secondary scheduler did not start: " + output().decode(errors="replace"))
                 with socket.create_connection(("127.0.0.1", port), timeout=10) as connection:
                     connection.settimeout(10)
                     stream = connection.makefile("rwb", buffering=0)

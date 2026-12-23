@@ -17,7 +17,7 @@ public static partial class IDT
 	private const uint EntrySize = 16;
 	private const uint InterruptFrameVectorOffset = 15 * 8;
 	private const uint InterruptFrameErrorOffset = InterruptFrameVectorOffset + 8;
-	private const byte UnitTestVector = 250;
+	private const byte UnitTestVector = InterruptVector.UnitTestSignal;
 	private const byte SpuriousVector = 255;
 	private const byte InterruptGate = 0x8E;
 
@@ -169,7 +169,19 @@ public static partial class IDT
 
 		if (vector == ApIpiProbe.Vector)
 		{
-			ApIpiProbe.HandleInterrupt();
+			if (ApStartup.IsEnabled)
+			{
+				ApStartup.SendEndOfInterrupt();
+				BareMetal.Scheduler.ClockInterrupt(stackStatePointer);
+			}
+			else
+				ApIpiProbe.HandleInterrupt();
+			return;
+		}
+
+		if (vector == TlbShootdown.Vector)
+		{
+			TlbShootdown.HandleInterrupt();
 			return;
 		}
 
