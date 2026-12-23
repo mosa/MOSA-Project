@@ -141,6 +141,56 @@ internal static class PageTable
 		Platform.Interrupt.Restore(state);
 	}
 
+	internal static bool TryBeginSecondaryApicProbe(ulong physical, ulong pat, byte memoryType, out Pointer mapping, out uint state, out ulong root, out ulong pagingMode)
+	{
+		mapping = Pointer.Zero;
+		root = 0;
+		pagingMode = 0;
+		state = LockMappings();
+		if (!BootOptions.IsValue("x64-ap-apic-register-test", "1") || !LimineSecondaryProcessors.IsAvailable ||
+			!SecondaryApicProbeMappingValid(physical, pat, memoryType, out mapping))
+		{
+			UnlockMappings(state);
+			return false;
+		}
+		root = rootPhysicalAddress;
+		pagingMode = Native.GetCR4() & (1UL << 12);
+		return true;
+	}
+
+	internal static bool FinishSecondaryApicProbe(ulong physical, ulong pat, byte memoryType, Pointer mapping, uint state)
+	{
+		var valid = SecondaryApicProbeMappingValid(physical, pat, memoryType, out var current) && current == mapping;
+		UnlockMappings(state);
+		return valid;
+	}
+
+	internal static void RemapSecondaryTlbProbe(Pointer address, Pointer physical)
+	{
+		if (!BootOptions.IsValue("x64-ap-tlb-test", "1") || Interlocked.CompareExchange(ref mappingLock, 0, 0) != 1 ||
+			address.IsNull || physical.IsNull || (address.ToUInt64() & 0xFFF) != 0 || (physical.ToUInt64() & 0xFFF) != 0)
+		{
+			Debug.WriteLine("x64.PageTable: invalid secondary TLB probe remap");
+			Debug.Fatal();
+		}
+		MapLocked(address, physical, true);
+	}
+
+	private static bool SecondaryApicProbeMappingValid(ulong physical, ulong pat, byte memoryType, out Pointer mapping)
+	{
+		mapping = Pointer.Zero;
+		if (!LocalAPIC.TryInspectBootstrap(out var actualPhysical, out var actualPat) ||
+			actualPhysical != physical || actualPat != pat || !LocalAPIC.TryInspectMtrr(out var actualType) ||
+			actualType != memoryType || !TryAuditCacheAliases(physical, pat, out var aliases, out var conflicts) ||
+			!MtrrVerifier.AreAliasesDefinitelyUncached(memoryType, pat, aliases, conflicts))
+			return false;
+		var candidate = LimineBoot.GetVirtualAddressFromPhysical(new Pointer(physical));
+		if (candidate.IsNull || !TryGetPhysicalAddressFromVirtual(candidate, out var actual) || actual.ToUInt64() != physical)
+			return false;
+		mapping = candidate;
+		return true;
+	}
+
 	internal static bool TryReadBootstrapApicRegisters(out uint id, out uint version, out uint spurious)
 	{
 		id = 0;

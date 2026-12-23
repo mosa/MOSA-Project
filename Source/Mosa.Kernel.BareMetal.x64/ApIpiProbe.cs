@@ -1,0 +1,262 @@
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
+
+using System.Threading;
+using Mosa.Runtime;
+using Mosa.Runtime.x64;
+
+namespace Mosa.Kernel.BareMetal.x64;
+
+[NoSafePoint]
+internal static class ApIpiProbe
+{
+	internal const uint Vector = 247;
+	private const int PollLimit = 20000000;
+	private static Pointer mapping;
+	private static int targetId;
+	private static int armed;
+	private static int ready;
+	private static int received;
+	private static int finish;
+	private static int failed;
+	private static bool delayInterrupts;
+	private static bool injectUnmaskedLvt;
+	private static bool injectCleanupFailure;
+	private static int releaseInterrupts;
+	private static int sent;
+	private static Pointer tlbAddress;
+	private static Pointer tlbReplacement;
+	internal const uint TlbOldValue = 0x13572468;
+	internal const uint TlbNewValue = 0x24681357;
+
+	internal static bool Prepare(Pointer apicMapping, uint id, bool delayTargetInterrupts, bool injectPreflightFailure, bool injectCleanup,
+		Pointer probeAddress, Pointer replacement)
+	{
+		if (apicMapping.IsNull || id >= 255 || Interlocked.CompareExchange(ref armed, 0, 0) != 0)
+			return false;
+		var bspId = (uint)(Native.CpuIdRBX(1, 0) >> 24) & 0xFF;
+		Native.Invlpg(apicMapping.ToUInt64());
+		if (id == bspId || apicMapping.Load32(0x20) >> 24 != bspId ||
+			(apicMapping.Load32(0xF0) & 0x100) == 0 || (apicMapping.Load32(0x300) & (1u << 12)) != 0)
+			return false;
+		mapping = apicMapping;
+		targetId = (int)id;
+		delayInterrupts = delayTargetInterrupts;
+		injectUnmaskedLvt = injectPreflightFailure;
+		injectCleanupFailure = injectCleanup;
+		tlbAddress = probeAddress;
+		tlbReplacement = replacement;
+		Interlocked.Exchange(ref sent, 0);
+		Interlocked.Exchange(ref releaseInterrupts, 0);
+		Interlocked.Exchange(ref ready, 0);
+		Interlocked.Exchange(ref received, 0);
+		Interlocked.Exchange(ref finish, 0);
+		Interlocked.Exchange(ref failed, 0);
+		Interlocked.Exchange(ref armed, 1);
+		return true;
+	}
+
+	internal static bool RunTarget(ulong containmentIdtr)
+	{
+		var apic = mapping;
+		var id = (uint)(Native.CpuIdRBX(1, 0) >> 24) & 0xFF;
+		if (Interlocked.CompareExchange(ref armed, 0, 0) != 1 || id != (uint)targetId ||
+			apic.IsNull || containmentIdtr == 0 || !IsQuiescent(apic))
+		{
+			Interlocked.Exchange(ref failed, 1);
+			return false;
+		}
+		if (injectUnmaskedLvt)
+		{
+			Interlocked.Exchange(ref failed, IsQuiescent(apic, true) ? 1 : 2);
+			return false;
+		}
+		const ulong requiredFeatures = (1UL << 24) | (1UL << 25) | (1UL << 26);
+		if ((Native.CpuIdRDX(1, 0) & requiredFeatures) != requiredFeatures)
+		{
+			Interlocked.Exchange(ref failed, 1);
+			return false;
+		}
+		SSE.Setup();
+		if (!IDT.SetupProcessor())
+		{
+			Interlocked.Exchange(ref failed, 1);
+			return false;
+		}
+		var originalSpurious = apic.Load32(0xF0);
+		apic.Store32(0xF0, originalSpurious | 0x100);
+		if ((apic.Load32(0xF0) & 0x1FF) != 0x1FF)
+		{
+			apic.Store32(0xF0, originalSpurious);
+			if (apic.Load32(0xF0) != originalSpurious || !IsQuiescent(apic))
+				StopTarget();
+			Native.Lidt(containmentIdtr);
+			Interlocked.Exchange(ref failed, 1);
+			return false;
+		}
+		if (!tlbAddress.IsNull && tlbAddress.Load32() != TlbOldValue)
+		{
+			apic.Store32(0xF0, originalSpurious);
+			if (apic.Load32(0xF0) != originalSpurious || !IsQuiescent(apic))
+				StopTarget();
+			Native.Lidt(containmentIdtr);
+			Interlocked.Exchange(ref failed, 1);
+			return false;
+		}
+		if (!delayInterrupts)
+			Native.Sti();
+		Interlocked.Exchange(ref ready, 1);
+		if (delayInterrupts)
+		{
+			while (Interlocked.CompareExchange(ref releaseInterrupts, 0, 0) == 0)
+				Native.Pause();
+			Native.Sti();
+		}
+		// Only the sender can release the target, after every IPI is acknowledged.
+		// If the sender fails, retain the shared IDT and mapping for a late delivery.
+		while (Interlocked.CompareExchange(ref finish, 0, 0) == 0)
+			Native.Pause();
+		Native.Cli();
+		var completed = Interlocked.CompareExchange(ref finish, 0, 0) == 1 &&
+			Interlocked.CompareExchange(ref received, 0, 0) == 2 &&
+			Interlocked.CompareExchange(ref failed, 0, 0) == 0 &&
+			(apic.Load32(0x170) & (1u << (int)(Vector & 31))) == 0 &&
+			(apic.Load32(0x270) & (1u << (int)(Vector & 31))) == 0;
+		if (!completed)
+			StopTarget();
+		if (injectCleanupFailure)
+			StopTarget(3);
+		apic.Store32(0xF0, originalSpurious);
+		if (apic.Load32(0xF0) != originalSpurious || !IsQuiescent(apic))
+			StopTarget();
+		Native.Lidt(containmentIdtr);
+		return true;
+	}
+
+	private static void StopTarget(int failure = 1)
+	{
+		Native.Cli();
+		Interlocked.Exchange(ref failed, failure);
+		while (true)
+			Native.Hlt();
+	}
+
+	internal static bool Send(bool injectFailure)
+	{
+		for (var attempt = 0; attempt < PollLimit; attempt++)
+		{
+			if (Interlocked.CompareExchange(ref failed, 0, 0) != 0)
+				return false;
+			if (Interlocked.CompareExchange(ref ready, 0, 0) == 1)
+				break;
+			Native.Pause();
+		}
+		if (Interlocked.CompareExchange(ref ready, 0, 0) != 1)
+			return false;
+		if (!tlbAddress.IsNull)
+			PageTable.RemapSecondaryTlbProbe(tlbAddress, tlbReplacement);
+		for (var expected = 1; expected <= 2; expected++)
+		{
+			if (!WaitForDelivery())
+				return false;
+			mapping.Store32(0x310, (uint)targetId << 24);
+			Interlocked.Increment(ref sent);
+			mapping.Store32(0x300, Vector);
+			if (!WaitForDelivery())
+				return false;
+			var limit = delayInterrupts ? 10000 : PollLimit;
+			for (var attempt = 0; attempt < limit && Interlocked.CompareExchange(ref received, 0, 0) < expected; attempt++)
+			{
+				if (Interlocked.CompareExchange(ref failed, 0, 0) != 0)
+					return false;
+				Native.Pause();
+			}
+			if (delayInterrupts && expected == 1 && Interlocked.CompareExchange(ref received, 0, 0) == 0)
+			{
+				Debug.WriteLine("x64.AP: IPI acknowledgement timed out before delayed delivery");
+				Interlocked.Exchange(ref releaseInterrupts, 1);
+				for (var attempt = 0; attempt < PollLimit && Interlocked.CompareExchange(ref received, 0, 0) == 0; attempt++)
+					Native.Pause();
+				if (Interlocked.CompareExchange(ref received, 0, 0) == 1 && Interlocked.CompareExchange(ref failed, 0, 0) == 0)
+					Debug.WriteLine("x64.AP: delayed IPI acknowledged after timeout");
+				return false;
+			}
+			if (Interlocked.CompareExchange(ref received, 0, 0) != expected || Interlocked.CompareExchange(ref failed, 0, 0) != 0)
+				return false;
+			if (injectFailure && expected == 1)
+			{
+				Debug.WriteLine("x64.AP: IPI first acknowledgement observed");
+				return false;
+			}
+		}
+		Interlocked.Exchange(ref finish, 1);
+		return true;
+	}
+
+	internal static void HandleInterrupt()
+	{
+		var id = (uint)(Native.CpuIdRBX(1, 0) >> 24) & 0xFF;
+		if (Interlocked.CompareExchange(ref armed, 0, 0) != 1 || id != (uint)targetId || mapping.IsNull)
+		{
+			Debug.WriteLine("x64.AP: unexpected IPI probe interrupt");
+			Debug.Fatal();
+		}
+		if (!tlbAddress.IsNull)
+		{
+			Native.Invlpg(tlbAddress.ToUInt64());
+			if (tlbAddress.Load32() != TlbNewValue)
+				Interlocked.Exchange(ref failed, 4);
+		}
+		mapping.Store32(0xB0, 0);
+		if (Interlocked.Increment(ref received) > 2)
+			Interlocked.Exchange(ref failed, 1);
+	}
+
+	internal static bool PreflightFailureObserved() => Interlocked.CompareExchange(ref failed, 0, 0) == 2 &&
+		Interlocked.CompareExchange(ref ready, 0, 0) == 0 && Interlocked.CompareExchange(ref sent, 0, 0) == 0;
+
+	internal static bool CleanupFailureObserved() => Interlocked.CompareExchange(ref failed, 0, 0) == 3 &&
+		Interlocked.CompareExchange(ref received, 0, 0) == 2 && Interlocked.CompareExchange(ref finish, 0, 0) == 1;
+
+	internal static bool TlbFailureObserved() => Interlocked.CompareExchange(ref failed, 0, 0) == 4 &&
+		Interlocked.CompareExchange(ref received, 0, 0) == 1 && Interlocked.CompareExchange(ref sent, 0, 0) == 1;
+
+	internal static bool Complete()
+	{
+		var valid = Interlocked.CompareExchange(ref received, 0, 0) == 2 &&
+			Interlocked.CompareExchange(ref failed, 0, 0) == 0 && Interlocked.CompareExchange(ref finish, 0, 0) == 1;
+		if (valid)
+			Interlocked.Exchange(ref armed, 0);
+		return valid;
+	}
+
+	private static bool WaitForDelivery()
+	{
+		for (var attempt = 0; attempt < PollLimit; attempt++)
+		{
+			if ((mapping.Load32(0x300) & (1u << 12)) == 0)
+				return true;
+			Native.Pause();
+		}
+		return false;
+	}
+
+	private static bool IsQuiescent(Pointer apic, bool injectUnmaskedTimer = false)
+	{
+		var version = apic.Load32(0x30);
+		if (!LimineProcessorValidator.IsIpiProbeHeaderQuiescent(version, apic.Load32(0xF0), apic.Load32(0x80), apic.Load32(0xA0)))
+			return false;
+		var cmci = ((version >> 16) & 0xFF) == 6 ? apic.Load32(0x2F0) : 1u << 16;
+		var timer = apic.Load32(0x320);
+		if (injectUnmaskedTimer)
+			timer &= ~(1u << 16);
+		if (!LimineProcessorValidator.AreIpiProbeLvtsMasked(timer, apic.Load32(0x330),
+			apic.Load32(0x340), apic.Load32(0x350), apic.Load32(0x360), apic.Load32(0x370), cmci))
+			return false;
+		for (var index = 0u; index < 8; index++)
+		{
+			if (apic.Load32(0x100 + index * 0x10) != 0 || apic.Load32(0x200 + index * 0x10) != 0)
+				return false;
+		}
+		return true;
+	}
+}

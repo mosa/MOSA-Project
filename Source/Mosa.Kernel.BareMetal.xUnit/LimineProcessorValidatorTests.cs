@@ -77,6 +77,55 @@ public class LimineProcessorValidatorTests
 			Assert.Equal((int)id + 1, LimineProcessorValidator.GetSlot(slots, id));
 	}
 
+	[Theory]
+	[InlineData(1u, 0x01000000u, 0x00050014u, true)]
+	[InlineData(254u, 0xFE000000u, 0x00000010u, true)]
+	[InlineData(1u, 0x02000000u, 0x00050014u, false)]
+	[InlineData(255u, 0xFF000000u, 0x00050014u, false)]
+	[InlineData(1u, 0x01000000u, 0u, false)]
+	[InlineData(1u, 0x01000000u, 0x000000FFu, false)]
+	public void ValidatesApicRegisterIdentityAndVersion(uint expectedId, uint idRegister, uint versionRegister, bool expected)
+	{
+		Assert.Equal(expected, LimineProcessorValidator.MatchesApicRegisters(expectedId, idRegister, versionRegister));
+	}
+
+	[Theory]
+	[InlineData(0x00030014u, false)]
+	[InlineData(0x00040014u, true)]
+	[InlineData(0x00050014u, true)]
+	public void RequiresLint1LvtBeforeReadingRoutingState(uint versionRegister, bool expected)
+	{
+		Assert.Equal(expected, LimineProcessorValidator.SupportsRoutingSnapshot(versionRegister));
+	}
+
+	[Theory]
+	[InlineData(0x00050014u, 0xFFu, 0u, 0u, true)]
+	[InlineData(0x00060014u, 0xFFu, 0u, 0u, true)]
+	[InlineData(0x00040014u, 0xFFu, 0u, 0u, false)]
+	[InlineData(0x00070014u, 0xFFu, 0u, 0u, false)]
+	[InlineData(0x00050014u, 0x1FFu, 0u, 0u, false)]
+	[InlineData(0x00050014u, 0xFEu, 0u, 0u, false)]
+	[InlineData(0x00050014u, 0xFFu, 1u, 0u, false)]
+	[InlineData(0x00050014u, 0xFFu, 0u, 0x10u, false)]
+	public void IpiProbeRequiresDisabledApicAndZeroPriorities(uint version, uint spurious, uint tpr, uint ppr, bool expected)
+	{
+		Assert.Equal(expected, LimineProcessorValidator.IsIpiProbeHeaderQuiescent(version, spurious, tpr, ppr));
+	}
+
+	[Fact]
+	public void IpiProbeRequiresEverySupportedLvtMasked()
+	{
+		const uint masked = 1u << 16;
+		var lvts = Enumerable.Repeat(masked, 7).ToArray();
+		Assert.True(LimineProcessorValidator.AreIpiProbeLvtsMasked(lvts[0], lvts[1], lvts[2], lvts[3], lvts[4], lvts[5], lvts[6]));
+		for (var index = 0; index < lvts.Length; index++)
+		{
+			lvts[index] = 0;
+			Assert.False(LimineProcessorValidator.AreIpiProbeLvtsMasked(lvts[0], lvts[1], lvts[2], lvts[3], lvts[4], lvts[5], lvts[6]));
+			lvts[index] = masked;
+		}
+	}
+
 	[Fact]
 	public void RejectsInvalidSlotInventoriesWithoutPublishingPartialMaps()
 	{
