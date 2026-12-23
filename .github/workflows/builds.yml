@@ -197,7 +197,7 @@ jobs:
           compression-level: 9
 
   linux-arm64-host-testing:
-    name: Linux - ARM64 Host - Build and Unit Tests
+    name: Linux ARM64 Build and Unit Tests
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 45
     steps:
