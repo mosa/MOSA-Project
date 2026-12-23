@@ -17,8 +17,6 @@ internal static partial class IntrinsicMethods
 		var result = context.Result;
 
 		context.SetInstruction(X64.In8, v1, context.Operand1);
-		context.AppendInstruction(X64.Movzx8To64, result, v1);
-
-		//context.SetInstruction(X64.In8, result, context.Operand1);
+		context.AppendInstruction(X64.Movzx8To32, result, v1);
 	}
 }

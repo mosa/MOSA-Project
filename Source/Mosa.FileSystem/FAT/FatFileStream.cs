@@ -6,8 +6,13 @@ using System.IO;
 namespace Mosa.FileSystem.FAT;
 
 /// <summary>
-///
+/// A buffered stream over a FAT file. Dispose or flush the stream to persist buffered writes.
 /// </summary>
+/// <remarks>
+/// Extending a file initializes the new bytes to zero before publishing its new length.
+/// Concurrent access to the same file or stream requires external coordination; file sharing is not enforced.
+/// Device failures are reported but FAT updates are not transactional; an interrupted update can require filesystem repair.
+/// </remarks>
 public class FatFileStream : Stream
 {
 	/// <summary>
@@ -79,6 +84,7 @@ public class FatFileStream : Stream
 	///
 	/// </summary>
 	protected FatFileSystem fs;
+	private bool disposed;
 
 	/// <summary>
 	/// Initializes a new instance of the <see cref="FatFileStream"/> class.
@@ -98,24 +104,27 @@ public class FatFileStream : Stream
 	/// <param name="directorySector">The directory sector.</param>
 	/// <param name="directorySectorIndex">Index of the directory sector.</param>
 	public FatFileStream(FatFileSystem fs, uint startCluster, uint directorySector, uint directorySectorIndex)
+		: this(fs, startCluster, directorySector, directorySectorIndex, fs.IsReadOnly ? FileAccess.Read : FileAccess.ReadWrite)
 	{
+	}
+
+	public FatFileStream(FatFileSystem fs, uint startCluster, uint directorySector, uint directorySectorIndex, FileAccess access)
+	{
+		if (access != FileAccess.Read && access != FileAccess.Write && access != FileAccess.ReadWrite)
+			throw new ArgumentOutOfRangeException(nameof(access));
+		if (fs.IsReadOnly && access != FileAccess.Read)
+			throw new NotSupportedException("The FAT file system is read-only.");
 		this.fs = fs;
 		clusterSize = fs.ClusterSizeInBytes;
 		data = new byte[clusterSize];
 		this.startCluster = startCluster;
 		this.directorySector = directorySector;
 		this.directorySectorIndex = directorySectorIndex;
-		position = 0;
-		canRead = true;
-		canWrite = true;
-		isDirty = false;
-
-		nthCluster = UInt32.MaxValue; // Not positioned yet
-
+		canRead = access != FileAccess.Write;
+		canWrite = access != FileAccess.Read;
+		nthCluster = uint.MaxValue;
 		lengthOnDisk = fs.GetFileSize(directorySector, directorySectorIndex);
 		length = lengthOnDisk;
-
-		currentCluster = 0;
 	}
 
 	/// <summary>
@@ -124,7 +133,7 @@ public class FatFileStream : Stream
 	/// <value></value>
 	/// <returns>true if the stream supports reading; otherwise, false.
 	/// </returns>
-	public override bool CanRead => canRead;
+	public override bool CanRead => !disposed && canRead;
 
 	/// <summary>
 	/// When overridden in a derived class, gets a value indicating whether the current stream supports seeking.
@@ -132,7 +141,7 @@ public class FatFileStream : Stream
 	/// <value></value>
 	/// <returns>true if the stream supports seeking; otherwise, false.
 	/// </returns>
-	public override bool CanSeek => true;
+	public override bool CanSeek => !disposed;
 
 	/// <summary>
 	/// When overridden in a derived class, gets a value indicating whether the current stream supports writing.
@@ -140,7 +149,7 @@ public class FatFileStream : Stream
 	/// <value></value>
 	/// <returns>true if the stream supports writing; otherwise, false.
 	/// </returns>
-	public override bool CanWrite => canWrite;
+	public override bool CanWrite => !disposed && canWrite;
 
 	/// <summary>
 	/// Gets a value that determines whether the current stream can time out.
@@ -196,13 +205,23 @@ public class FatFileStream : Stream
 	/// </exception>
 	public override void Flush()
 	{
+		if (disposed)
+			throw new ObjectDisposedException(nameof(FatFileStream));
 		if (!isDirty)
 			return;
-
-		if (currentCluster != 0 && !fs.WriteCluster(currentCluster, data))
-			throw new InvalidOperationException("Unable to write FAT file cluster.");
-
+		if (currentCluster == 0 || !fs.WriteCluster(currentCluster, data))
+			throw new IOException("Unable to write FAT file cluster.");
 		isDirty = false;
+	}
+
+	protected override void Dispose(bool disposing)
+	{
+		if (disposing && !disposed)
+		{
+			Flush();
+			disposed = true;
+		}
+		base.Dispose(disposing);
 	}
 
 	/// <summary>
@@ -238,6 +257,8 @@ public class FatFileStream : Stream
 			throw new ArgumentNullException(nameof(buffer));
 		if (offset < 0 || count < 0 || offset > buffer.Length - count)
 			throw new ArgumentOutOfRangeException();
+		if (disposed)
+			throw new ObjectDisposedException(nameof(FatFileStream));
 		if (!CanRead)
 			throw new NotSupportedException();
 		if (position >= length)
@@ -246,8 +267,12 @@ public class FatFileStream : Stream
 		int read = 0;
 		while (read < count && position < length)
 		{
-			buffer[offset + read] = (byte)ReadByte();
-			read++;
+			LoadCluster((uint)(position / clusterSize));
+			var index = (int)(position % clusterSize);
+			var amount = (int)Math.Min(Math.Min((long)count - read, length - position), clusterSize - index);
+			Array.Copy(data, index, buffer, offset + read, amount);
+			position += amount;
+			read += amount;
 		}
 
 		return read;
@@ -267,19 +292,14 @@ public class FatFileStream : Stream
 	/// </exception>
 	public override int ReadByte()
 	{
+		if (disposed)
+			throw new ObjectDisposedException(nameof(FatFileStream));
+		if (!CanRead)
+			throw new NotSupportedException();
 		if (position >= length)
 			return -1;
-
-		uint index = (uint)(position % clusterSize);
-		position++;
-
-		if (index == 0)
-		{
-			if (!NextCluster())
-				return -1;
-		}
-
-		return data[index];
+		LoadCluster((uint)(position / clusterSize));
+		return data[(uint)(position++ % clusterSize)];
 	}
 
 	/// <summary>
@@ -301,50 +321,23 @@ public class FatFileStream : Stream
 	/// </exception>
 	public override long Seek(long offset, SeekOrigin origin)
 	{
-		if (!CanSeek)
-			throw new NotSupportedException();
+		if (disposed)
+			throw new ObjectDisposedException(nameof(FatFileStream));
 
-		long newposition = origin switch
+		long basis = origin switch
 		{
-			SeekOrigin.Begin => offset,
-			SeekOrigin.Current => position + offset,
-			SeekOrigin.End => length + offset,
+			SeekOrigin.Begin => 0,
+			SeekOrigin.Current => position,
+			SeekOrigin.End => length,
 			_ => throw new ArgumentException("Invalid seek origin.", nameof(origin))
 		};
+		if (offset > 0 && basis > long.MaxValue - offset)
+			throw new IOException("Seek position is too large.");
+		long newposition = basis + offset;
 
 		if (newposition < 0)
 			throw new InvalidOperationException("Cannot seek before the beginning of the stream.");
 
-		// find cluster number of new position
-		uint newNthCluster = (uint)(newposition / clusterSize);
-		uint currentNthCluster = (uint)(position / clusterSize);
-		int diff = (int)(newNthCluster - currentNthCluster);
-
-		if (newposition > length)
-		{
-			position = newposition;
-			return position;
-		}
-
-		uint newCluster = 0;
-
-		if (newNthCluster == currentNthCluster)
-		{
-			newCluster = currentCluster;
-		}
-		else if (newNthCluster > currentNthCluster)
-		{
-			newCluster = fs.FindNthCluster(currentCluster, (uint)diff);
-			currentNthCluster = currentNthCluster + (uint)diff;
-		}
-		else if (newNthCluster < currentNthCluster)
-		{
-			newCluster = fs.FindNthCluster(startCluster, newNthCluster);
-			currentNthCluster = newNthCluster;
-		}
-
-		if (newCluster != 0)
-			ReadCluster(newCluster);
 		position = newposition;
 		return position;
 	}
@@ -434,8 +427,27 @@ public class FatFileStream : Stream
 
 		Flush();
 
+		if (!fs.ReadCluster(cluster, data))
+		{
+			currentCluster = 0;
+			nthCluster = uint.MaxValue;
+			throw new IOException("Unable to read FAT file cluster.");
+		}
 		currentCluster = cluster;
-		fs.ReadCluster(cluster, data);
+	}
+
+	private void LoadCluster(uint index, bool volumeLocked = false)
+	{
+		if (currentCluster != 0 && nthCluster == index)
+			return;
+		var advance = currentCluster != 0 && nthCluster != uint.MaxValue && index > nthCluster;
+		var start = advance ? currentCluster : startCluster;
+		var count = advance ? index - nthCluster : index;
+		var cluster = volumeLocked ? fs.FindNthClusterCore(start, count) : fs.FindNthCluster(start, count);
+		if (cluster == 0)
+			throw new IOException("FAT file cluster chain is shorter than its length.");
+		ReadCluster(cluster);
+		nthCluster = index;
 	}
 
 	/// <summary>
@@ -453,23 +465,70 @@ public class FatFileStream : Stream
 	/// </exception>
 	public override void SetLength(long value)
 	{
+		lock (fs.SyncRoot)
+			SetLengthCore(value);
+	}
+
+	private void SetLengthCore(long value)
+	{
 		if (value < 0)
 			throw new ArgumentOutOfRangeException(nameof(value));
 		if (value > uint.MaxValue)
 			throw new ArgumentOutOfRangeException(nameof(value));
+		if (disposed)
+			throw new ObjectDisposedException(nameof(FatFileStream));
 		if (!CanWrite)
 			throw new NotSupportedException();
 
+		Flush();
 		if (value != 0 && startCluster == 0)
 		{
-			startCluster = fs.AllocateFirstCluster(directorySector, directorySectorIndex);
+			startCluster = fs.AllocateFirstClusterCore(directorySector, directorySectorIndex);
 			if (startCluster == 0)
 				throw new InvalidOperationException("Unable to allocate first FAT cluster.");
 		}
 
-		fs.UpdateLength((uint)value, startCluster, directorySector, directorySectorIndex);
+		var oldLength = length;
+		if (value > oldLength)
+		{
+			fs.EnsureFileClusters(startCluster, directorySector, directorySectorIndex, (uint)value);
+			for (var at = oldLength; at < value;)
+			{
+				LoadCluster((uint)(at / clusterSize), true);
+				var index = (int)(at % clusterSize);
+				var amount = (int)Math.Min(value - at, clusterSize - index);
+				Array.Clear(data, index, amount);
+				isDirty = true;
+				at += amount;
+			}
+			Flush();
+		}
+
+		var updated = false;
+		try
+		{
+			fs.UpdateLengthCore((uint)value, startCluster, directorySector, directorySectorIndex);
+			updated = true;
+		}
+		finally
+		{
+			currentCluster = 0;
+			nthCluster = uint.MaxValue;
+			if (!updated)
+			{
+				length = fs.GetFileSizeCore(directorySector, directorySectorIndex);
+				startCluster = fs.GetFileFirstClusterCore(directorySector, directorySectorIndex);
+				lengthOnDisk = length;
+				if (position > length)
+					position = length;
+			}
+		}
+		if (value == 0)
+			startCluster = 0;
 		length = value;
 		lengthOnDisk = value;
+		if (position > value)
+			position = value;
 	}
 
 	/// <summary>
@@ -498,17 +557,34 @@ public class FatFileStream : Stream
 	/// </exception>
 	public override void Write(byte[] buffer, int offset, int count)
 	{
-		if (count == 0 || buffer.Length == 0)
+		if (buffer == null)
+			throw new ArgumentNullException(nameof(buffer));
+		if (offset < 0 || count < 0 || offset > buffer.Length - count)
+			throw new ArgumentOutOfRangeException();
+		if (disposed)
+			throw new ObjectDisposedException(nameof(FatFileStream));
+		if (!CanWrite)
+			throw new NotSupportedException();
+		if (count == 0)
 			return;
-
-		if (buffer.Length - offset < count)
+		if (position > (long)uint.MaxValue - count)
+			throw new IOException("FAT file is too large.");
+		var writePosition = position;
+		if (position + count > length)
 		{
-			count = buffer.Length - offset;
+			SetLength(position + count);
+			position = writePosition;
 		}
-
-		for (int i = 0; i < count; i++)
+		var written = 0;
+		while (written < count)
 		{
-			WriteByte(buffer[offset + i]);
+			LoadCluster((uint)(position / clusterSize));
+			var index = (int)(position % clusterSize);
+			var amount = (int)Math.Min(count - written, clusterSize - index);
+			Array.Copy(buffer, offset + written, data, index, amount);
+			isDirty = true;
+			position += amount;
+			written += amount;
 		}
 	}
 
@@ -527,29 +603,6 @@ public class FatFileStream : Stream
 	/// </exception>
 	public override void WriteByte(byte value)
 	{
-		if (!CanWrite)
-			throw new NotSupportedException();
-		if (position >= uint.MaxValue)
-			throw new InvalidOperationException("FAT file is too large.");
-
-		if (position >= length)
-			SetLength(position + 1);
-
-		uint index = (uint)(position % clusterSize);
-
-		if (index == 0)
-		{
-			if (!NextClusterExpand())
-				throw new InvalidOperationException("Unable to allocate FAT file cluster.");
-		}
-
-		isDirty = true;
-		data[index] = value;
-		position++;
-
-		if (position > length)
-		{
-			length = position;
-		}
+		Write(new[] { value }, 0, 1);
 	}
 }
