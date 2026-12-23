@@ -10,6 +10,7 @@ namespace Mosa.FileSystem.FAT;
 /// </summary>
 /// <remarks>
 /// Extending a file initializes the new bytes to zero before publishing its new length.
+/// Concurrent access to the same file or stream requires external coordination; file sharing is not enforced.
 /// Device failures are reported but FAT updates are not transactional; an interrupted update can require filesystem repair.
 /// </remarks>
 public class FatFileStream : Stream
@@ -435,15 +436,14 @@ public class FatFileStream : Stream
 		currentCluster = cluster;
 	}
 
-	private void LoadCluster(uint index)
+	private void LoadCluster(uint index, bool volumeLocked = false)
 	{
 		if (currentCluster != 0 && nthCluster == index)
 			return;
-		uint cluster;
-		if (currentCluster != 0 && nthCluster != uint.MaxValue && index > nthCluster)
-			cluster = fs.FindNthCluster(currentCluster, index - nthCluster);
-		else
-			cluster = fs.FindNthCluster(startCluster, index);
+		var advance = currentCluster != 0 && nthCluster != uint.MaxValue && index > nthCluster;
+		var start = advance ? currentCluster : startCluster;
+		var count = advance ? index - nthCluster : index;
+		var cluster = volumeLocked ? fs.FindNthClusterCore(start, count) : fs.FindNthCluster(start, count);
 		if (cluster == 0)
 			throw new IOException("FAT file cluster chain is shorter than its length.");
 		ReadCluster(cluster);
@@ -465,6 +465,12 @@ public class FatFileStream : Stream
 	/// </exception>
 	public override void SetLength(long value)
 	{
+		lock (fs.SyncRoot)
+			SetLengthCore(value);
+	}
+
+	private void SetLengthCore(long value)
+	{
 		if (value < 0)
 			throw new ArgumentOutOfRangeException(nameof(value));
 		if (value > uint.MaxValue)
@@ -477,7 +483,7 @@ public class FatFileStream : Stream
 		Flush();
 		if (value != 0 && startCluster == 0)
 		{
-			startCluster = fs.AllocateFirstCluster(directorySector, directorySectorIndex);
+			startCluster = fs.AllocateFirstClusterCore(directorySector, directorySectorIndex);
 			if (startCluster == 0)
 				throw new InvalidOperationException("Unable to allocate first FAT cluster.");
 		}
@@ -488,7 +494,7 @@ public class FatFileStream : Stream
 			fs.EnsureFileClusters(startCluster, directorySector, directorySectorIndex, (uint)value);
 			for (var at = oldLength; at < value;)
 			{
-				LoadCluster((uint)(at / clusterSize));
+				LoadCluster((uint)(at / clusterSize), true);
 				var index = (int)(at % clusterSize);
 				var amount = (int)Math.Min(value - at, clusterSize - index);
 				Array.Clear(data, index, amount);
@@ -501,7 +507,7 @@ public class FatFileStream : Stream
 		var updated = false;
 		try
 		{
-			fs.UpdateLength((uint)value, startCluster, directorySector, directorySectorIndex);
+			fs.UpdateLengthCore((uint)value, startCluster, directorySector, directorySectorIndex);
 			updated = true;
 		}
 		finally
@@ -510,8 +516,8 @@ public class FatFileStream : Stream
 			nthCluster = uint.MaxValue;
 			if (!updated)
 			{
-				length = fs.GetFileSize(directorySector, directorySectorIndex);
-				startCluster = fs.GetFileFirstCluster(directorySector, directorySectorIndex);
+				length = fs.GetFileSizeCore(directorySector, directorySectorIndex);
+				startCluster = fs.GetFileFirstClusterCore(directorySector, directorySectorIndex);
 				lengthOnDisk = length;
 				if (position > length)
 					position = length;

@@ -296,6 +296,71 @@ public class FatFileSystemTests
 		Assert.Equal(0, BinaryPrimitives.ReadUInt16LittleEndian(table.AsSpan(3)) & 0x0fff);
 	}
 
+	[Theory]
+	[InlineData(FatType.FAT12, 8192u)]
+	[InlineData(FatType.FAT16, 65536u)]
+	[InlineData(FatType.FAT32, 70000u)]
+	public void ConcurrentDistinctFilesPreserveDirectoryAndClusterOwnership(FatType type, uint blocks)
+	{
+		var disk = new MemoryPartition(blocks);
+		var first = Format(disk, type);
+		var second = new FatFileSystem(disk);
+		const int files = 48;
+		var locations = new FatFileLocation[files];
+		Parallel.For(0, files, index =>
+		{
+			var fat = index % 2 == 0 ? first : second;
+			var location = fat.CreateFile($"F{index}.BIN", FatFileAttributes.Archive);
+			Assert.True(location.IsValid);
+			using var stream = new FatFileStream(fat, location);
+			var data = Enumerable.Repeat((byte)(index + 1), checked((int)fat.ClusterSizeInBytes * 3)).ToArray();
+			stream.Write(data, 0, data.Length);
+			locations[index] = location;
+		});
+
+		Assert.Equal(files, first.ReadDirectory(0, 0, 100, out _).Length);
+		var clusters = new HashSet<uint>();
+		for (var index = 0; index < files; index++)
+		{
+			var location = first.FindEntry($"F{index}.BIN");
+			Assert.True(location.IsValid);
+			using var stream = new FatFileStream(first, location);
+			var data = new byte[checked((int)first.ClusterSizeInBytes * 3)];
+			Assert.Equal(data.Length, stream.Read(data, 0, data.Length));
+			Assert.All(data, value => Assert.Equal((byte)(index + 1), value));
+			for (var clusterIndex = 0u; clusterIndex < 3; clusterIndex++)
+				Assert.True(clusters.Add(first.FindNthCluster(location.FirstCluster, clusterIndex)));
+			locations[index] = location;
+		}
+
+		Parallel.For(0, files / 2, index =>
+		{
+			var location = locations[index];
+			(index % 2 == 0 ? first : second).Delete(location.FirstCluster, location.DirectorySector, location.DirectorySectorIndex);
+		});
+		Parallel.For(0, files / 2, index =>
+		{
+			var fat = index % 2 == 0 ? first : second;
+			var location = fat.CreateFile($"N{index}.BIN", FatFileAttributes.Archive);
+			using var stream = new FatFileStream(fat, location);
+			stream.SetLength(fat.ClusterSizeInBytes * 3);
+		});
+		clusters.Clear();
+		for (var index = 0; index < files; index++)
+		{
+			var name = index < files / 2 ? $"N{index}.BIN" : $"F{index}.BIN";
+			var location = first.FindEntry(name);
+			Assert.True(location.IsValid);
+			for (var clusterIndex = 0u; clusterIndex < 3; clusterIndex++)
+				Assert.True(clusters.Add(first.FindNthCluster(location.FirstCluster, clusterIndex)));
+		}
+		var boot = disk.ReadBlock(0, 1);
+		var reserved = BinaryPrimitives.ReadUInt16LittleEndian(boot.AsSpan(14));
+		var fatSize16 = BinaryPrimitives.ReadUInt16LittleEndian(boot.AsSpan(22));
+		var fatSize = fatSize16 != 0 ? fatSize16 : BinaryPrimitives.ReadUInt32LittleEndian(boot.AsSpan(36));
+		Assert.Equal(disk.ReadBlock(reserved, fatSize), disk.ReadBlock(reserved + fatSize, fatSize));
+	}
+
 	private static FatSettings Settings(FatType type) => new() { FATType = type, VolumeLabel = "TEST" };
 
 	private static FatFileSystem Format(MemoryPartition disk, FatType type)
@@ -309,6 +374,7 @@ public class FatFileSystemTests
 	private sealed class MemoryPartition : IPartitionDevice
 	{
 		private readonly Dictionary<uint, byte[]> blocks = new();
+		private readonly object sync = new();
 		public MemoryPartition(uint count) => BlockCount = count;
 		public uint StartBlock => 0;
 		public uint BlockCount { get; }
@@ -328,27 +394,33 @@ public class FatFileSystemTests
 
 		public bool ReadBlock(uint block, uint count, byte[] data)
 		{
-			if (FailReads || (ulong)block + count > BlockCount)
-				return false;
-			for (uint index = 0; index < count; index++)
-				if (blocks.TryGetValue(block + index, out var source))
-					Array.Copy(source, 0, data, index * BlockSize, BlockSize);
-				else
-					Array.Clear(data, (int)(index * BlockSize), (int)BlockSize);
-			return true;
+			lock (sync)
+			{
+				if (FailReads || (ulong)block + count > BlockCount)
+					return false;
+				for (uint index = 0; index < count; index++)
+					if (blocks.TryGetValue(block + index, out var source))
+						Array.Copy(source, 0, data, index * BlockSize, BlockSize);
+					else
+						Array.Clear(data, (int)(index * BlockSize), (int)BlockSize);
+				return true;
+			}
 		}
 
 		public bool WriteBlock(uint block, uint count, byte[] data)
 		{
-			if (FailWrites || (ulong)block + count > BlockCount || (FailWriteBlock.HasValue && FailWriteBlock.Value >= block && (ulong)FailWriteBlock.Value < (ulong)block + count))
-				return false;
-			for (uint index = 0; index < count; index++)
+			lock (sync)
 			{
-				var target = new byte[BlockSize];
-				Array.Copy(data, index * BlockSize, target, 0, BlockSize);
-				blocks[block + index] = target;
+				if (FailWrites || (ulong)block + count > BlockCount || (FailWriteBlock.HasValue && FailWriteBlock.Value >= block && (ulong)FailWriteBlock.Value < (ulong)block + count))
+					return false;
+				for (uint index = 0; index < count; index++)
+				{
+					var target = new byte[BlockSize];
+					Array.Copy(data, index * BlockSize, target, 0, BlockSize);
+					blocks[block + index] = target;
+				}
+				return true;
 			}
-			return true;
 		}
 	}
 }

@@ -40,6 +40,9 @@ Mosa.FileSystem
 ***************
 
 It implements the FAT32 file system used by MOSA boot images. FAT12 and FAT16 remain available to the library for compatibility.
+Concurrent access to different files protects FAT allocation and directory updates when using the same partition object
+on a platform with working monitor locks. Callers must coordinate access to the same file, and close streams before formatting.
+ARM32 bare-metal monitor locks are not yet implemented, so this protection is not available there.
 
 *********************
 Mosa.Kernel.BareMetal

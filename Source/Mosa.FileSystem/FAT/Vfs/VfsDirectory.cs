@@ -125,26 +125,29 @@ public class VfsDirectory : DirectoryNode
 		if (fs.IsReadOnly)
 			throw new NotSupportedException("The FAT file system is read-only.");
 
-		if (child is VfsFile file)
+		lock (fs.SyncRoot)
 		{
-			var cluster = fs.GetFileFirstCluster(file.directorySector, file.directoryIndex);
-			fs.Delete(cluster, file.directorySector, file.directoryIndex);
-			return;
+			if (child is VfsFile file)
+			{
+				var cluster = fs.GetFileFirstClusterCore(file.directorySector, file.directoryIndex);
+				fs.DeleteCore(cluster, file.directorySector, file.directoryIndex);
+				return;
+			}
+
+			if (child is VfsDirectory directory)
+			{
+				var entries = fs.ReadDirectoryCore(directory.directoryCluster, 0, 1, out _);
+				if (entries.Length != 0)
+					throw new InvalidOperationException("Unable to delete a non-empty directory.");
+
+				var location = fs.FindEntryByClusterCore(directory.directoryCluster, directoryCluster);
+				if (!location.IsValid)
+					throw new ArgumentException("Directory entry was not found.");
+				fs.DeleteCore(directory.directoryCluster, location.DirectorySector, location.DirectorySectorIndex);
+				return;
+			}
+
+			throw new ArgumentException("Unsupported FAT VFS child.");
 		}
-
-		if (child is VfsDirectory directory)
-		{
-			var entries = fs.ReadDirectory(directory.directoryCluster, 0, 1, out _);
-			if (entries.Length != 0)
-				throw new InvalidOperationException("Unable to delete a non-empty directory.");
-
-			var location = fs.FindEntryByCluster(directory.directoryCluster, directoryCluster);
-			if (!location.IsValid)
-				throw new ArgumentException("Directory entry was not found.");
-			fs.Delete(directory.directoryCluster, location.DirectorySector, location.DirectorySectorIndex);
-			return;
-		}
-
-		throw new ArgumentException("Unsupported FAT VFS child.");
 	}
 }

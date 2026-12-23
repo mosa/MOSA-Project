@@ -13,6 +13,12 @@ public partial class FatFileSystem
 	/// Deleted entries, long-name records, labels, and dot entries are excluded. Never writes to disk.</summary>
 	public FatDirectoryEntry[] ReadDirectory(uint startCluster, int skip, int count, out bool hasMore)
 	{
+		lock (SyncRoot)
+			return ReadDirectoryCore(startCluster, skip, count, out hasMore);
+	}
+
+	internal FatDirectoryEntry[] ReadDirectoryCore(uint startCluster, int skip, int count, out bool hasMore)
+	{
 		if (skip < 0 || count < 1 || count > 256)
 			throw new ArgumentOutOfRangeException();
 		if (!IsValid || bytesPerSector != 512 || sectorsPerCluster == 0 || totalSectors > partition.BlockCount)

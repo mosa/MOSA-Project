@@ -9,21 +9,36 @@ namespace Mosa.Kernel.BareMetal;
 
 public static class FileManager
 {
+	private static readonly object registryLock = new();
 	private static List<FatFileSystem> fileSystems;
+	private static int currentDrive;
 
-	public static int CurrentDrive { get; set; }
+	public static int CurrentDrive
+	{
+		get { lock (registryLock) return currentDrive; }
+		set { lock (registryLock) currentDrive = value; }
+	}
 
 	public static void Register(FatFileSystem fat)
 	{
-		fileSystems ??= new List<FatFileSystem>();
+		lock (registryLock)
+		{
+			fileSystems ??= new List<FatFileSystem>();
 
-		if (fat.IsValid)
-			fileSystems.Add(fat);
+			if (fat.IsValid)
+				fileSystems.Add(fat);
+		}
+	}
+
+	private static FatFileSystem GetCurrentFileSystem()
+	{
+		lock (registryLock)
+			return fileSystems[currentDrive];
 	}
 
 	public static byte[] ReadAllBytes(string path)
 	{
-		var fat = fileSystems[CurrentDrive];
+		var fat = GetCurrentFileSystem();
 		var entry = fat.FindEntry(path.ToUpper());
 
 		if (!entry.IsValid)
@@ -40,7 +55,7 @@ public static class FileManager
 
 	public static void WriteAllBytes(string path, byte[] bytes)
 	{
-		var fat = fileSystems[CurrentDrive];
+		var fat = GetCurrentFileSystem();
 
 		if (fat.IsReadOnly)
 			throw new NotSupportedException("The FAT file system is read-only.");
@@ -74,11 +89,11 @@ public static class FileManager
 		WriteAllBytes(path, list.ToArray());
 	}
 
-	public static bool Exists(string path) => fileSystems[CurrentDrive].FindEntry(path.ToUpper()).IsValid;
+	public static bool Exists(string path) => GetCurrentFileSystem().FindEntry(path.ToUpper()).IsValid;
 
 	public static void Create(string path)
 	{
-		var fat = fileSystems[CurrentDrive];
+		var fat = GetCurrentFileSystem();
 
 		if (fat.IsReadOnly)
 			return;

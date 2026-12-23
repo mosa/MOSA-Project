@@ -47,6 +47,30 @@ public class GuidPartitionTableTests
 	}
 
 	[Fact]
+	public void ConcurrentBlockFileAccessKeepsBlocksSeparate()
+	{
+		var path = Path.Combine(Path.GetTempPath(), $"mosa-blocks-{Guid.NewGuid():N}.img");
+		try
+		{
+			using var disk = new BlockFileStreamDriver(path);
+			Parallel.For(0, 64, index =>
+			{
+				var data = Enumerable.Repeat((byte)(index + 1), 512).ToArray();
+				Assert.True(disk.WriteBlock((uint)index, 1, data));
+			});
+			Parallel.For(0, 64, index =>
+			{
+				var data = disk.ReadBlock((uint)index, 1);
+				Assert.All(data, value => Assert.Equal((byte)(index + 1), value));
+			});
+		}
+		finally
+		{
+			File.Delete(path);
+		}
+	}
+
+	[Fact]
 	public void GeneratedUefiPartitionDoesNotOverlapBackupGpt()
 	{
 		var path = Path.Combine(Path.GetTempPath(), $"mosa-gpt-{Guid.NewGuid():N}.img");

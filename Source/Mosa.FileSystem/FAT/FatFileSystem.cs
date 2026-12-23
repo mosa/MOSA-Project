@@ -113,6 +113,12 @@ internal struct FileNameAttribute
 /// <summary>
 /// Fat File System
 /// </summary>
+/// <remarks>
+/// Metadata operations are serialized for instances sharing the same partition object, provided the platform monitor works.
+/// Do not access the same volume through different partition objects or raw block I/O concurrently.
+/// Close streams and discard other filesystem instances before formatting. Concurrent access to the same file or stream
+/// and deletion of a directory while it is in use require external coordination.
+/// </remarks>
 public partial class FatFileSystem : GenericFileSystem
 {
 	/// <summary>
@@ -225,7 +231,8 @@ public partial class FatFileSystem : GenericFileSystem
 	public FatFileSystem(IPartitionDevice partition)
 		: base(partition)
 	{
-		ReadBootSector();
+		lock (SyncRoot)
+			ReadBootSector();
 	}
 
 	/// <summary>
@@ -250,6 +257,8 @@ public partial class FatFileSystem : GenericFileSystem
 	/// 	<c>true</c> if this instance is read only; otherwise, <c>false</c>.
 	/// </value>
 	public bool IsReadOnly => !partition.CanWrite;
+
+	internal object SyncRoot => partition;
 
 	/// <summary>
 	/// Gets the cluster size in bytes.
@@ -447,6 +456,12 @@ public partial class FatFileSystem : GenericFileSystem
 	/// <param name="fatSettings">The fat settings.</param>
 	/// <returns></returns>
 	public bool Format(FatSettings fatSettings)
+	{
+		lock (SyncRoot)
+			return FormatCore(fatSettings);
+	}
+
+	private bool FormatCore(FatSettings fatSettings)
 	{
 		if (!partition.CanWrite)
 			return false;
@@ -1022,6 +1037,12 @@ public partial class FatFileSystem : GenericFileSystem
 
 	internal FatFileLocation FindEntryByName(string name, uint startCluster)
 	{
+		lock (SyncRoot)
+			return FindEntryByNameCore(name, startCluster);
+	}
+
+	private FatFileLocation FindEntryByNameCore(string name, uint startCluster)
+	{
 		if (string.IsNullOrEmpty(name))
 			return new FatFileLocation();
 		var shortName = IsShortFileName(name) ? name.ToUpper() : GetShortFileName(name);
@@ -1040,6 +1061,12 @@ public partial class FatFileSystem : GenericFileSystem
 	}
 
 	internal FatFileLocation FindEntryByCluster(uint cluster, uint startCluster)
+	{
+		lock (SyncRoot)
+			return FindEntryByClusterCore(cluster, startCluster);
+	}
+
+	internal FatFileLocation FindEntryByClusterCore(uint cluster, uint startCluster)
 	{
 		return FindEntry(startCluster, (data, offset) =>
 		{
@@ -1156,11 +1183,23 @@ public partial class FatFileSystem : GenericFileSystem
 	/// <returns></returns>
 	public uint GetFileSize(uint directoryBlock, uint index)
 	{
+		lock (SyncRoot)
+			return GetFileSizeCore(directoryBlock, index);
+	}
+
+	internal uint GetFileSizeCore(uint directoryBlock, uint index)
+	{
 		var directory = new DataBlock(ReadBlockChecked(directoryBlock, 1));
 		return directory.GetUInt32(index * Entry.EntrySize + Entry.FileSize);
 	}
 
 	internal uint GetFileFirstCluster(uint directoryBlock, uint index)
+	{
+		lock (SyncRoot)
+			return GetFileFirstClusterCore(directoryBlock, index);
+	}
+
+	internal uint GetFileFirstClusterCore(uint directoryBlock, uint index)
 	{
 		var directory = ReadBlockChecked(directoryBlock, 1);
 		return GetClusterEntry(directory, index, FATType);
@@ -1180,6 +1219,12 @@ public partial class FatFileSystem : GenericFileSystem
 	/// <param name="directorySector">The directory sector.</param>
 	/// <param name="directorySectorIndex">Index of the directory sector.</param>
 	public void UpdateLength(uint size, uint firstCluster, uint directorySector, uint directorySectorIndex)
+	{
+		lock (SyncRoot)
+			UpdateLengthCore(size, firstCluster, directorySector, directorySectorIndex);
+	}
+
+	internal void UpdateLengthCore(uint size, uint firstCluster, uint directorySector, uint directorySectorIndex)
 	{
 		var entry = new DataBlock(ReadBlockChecked(directorySector, 1));
 		var oldSize = entry.GetUInt32(Entry.FileSize + directorySectorIndex * Entry.EntrySize);
@@ -1222,12 +1267,18 @@ public partial class FatFileSystem : GenericFileSystem
 	/// <remarks>An existing file with the same short name is truncated; an existing directory causes an exception.</remarks>
 	public FatFileLocation CreateFile(string filename, FatFileAttributes fileAttributes, uint directoryCluster)
 	{
+		lock (SyncRoot)
+			return CreateFileCore(filename, fileAttributes, directoryCluster);
+	}
+
+	private FatFileLocation CreateFileCore(string filename, FatFileAttributes fileAttributes, uint directoryCluster)
+	{
 		if (string.IsNullOrEmpty(filename))
 			return new FatFileLocation();
 
 		if (!IsShortFileName(filename))
 			filename = GetShortFileName(filename);
-		var location = FindEntryByName(filename, directoryCluster);
+		var location = FindEntryByNameCore(filename, directoryCluster);
 
 		if (location.IsValid)
 		{
@@ -1275,18 +1326,26 @@ public partial class FatFileSystem : GenericFileSystem
 		directory.SetUInt32(Entry.FileSize + location.DirectorySectorIndex * Entry.EntrySize, 0);
 
 		WriteBlockChecked(location.DirectorySector, 1, directory.Data);
+		location.FirstCluster = 0;
+		location.IsDirectory = false;
 
 		return location;
 	}
 
 	public FatFileLocation CreateDirectory(string name, uint directoryCluster)
 	{
+		lock (SyncRoot)
+			return CreateDirectoryCore(name, directoryCluster);
+	}
+
+	private FatFileLocation CreateDirectoryCore(string name, uint directoryCluster)
+	{
 		if (string.IsNullOrEmpty(name))
 			return new FatFileLocation();
 
 		if (!IsShortFileName(name))
 			name = GetShortFileName(name);
-		var existing = FindEntryByName(name, directoryCluster);
+		var existing = FindEntryByNameCore(name, directoryCluster);
 		if (existing.IsValid)
 		{
 			if (!existing.IsDirectory)
@@ -1366,14 +1425,14 @@ public partial class FatFileSystem : GenericFileSystem
 	{
 		if (requiredClusters == 0)
 		{
-			UpdateLength(0, firstCluster, directorySector, directorySectorIndex);
+			UpdateLengthCore(0, firstCluster, directorySector, directorySectorIndex);
 			return;
 		}
 
 		uint at = firstCluster;
 		if (at == 0)
 		{
-			at = AllocateFirstCluster(directorySector, directorySectorIndex);
+			at = AllocateFirstClusterCore(directorySector, directorySectorIndex);
 			if (at == 0)
 				throw new InvalidOperationException("Unable to allocate first FAT cluster.");
 		}
@@ -1390,7 +1449,7 @@ public partial class FatFileSystem : GenericFileSystem
 			uint next = GetClusterEntryValue(at);
 			if (IsClusterLast(next))
 			{
-				uint allocated = AddCluster(at);
+				uint allocated = AddClusterCore(at);
 				if (allocated == 0)
 				{
 					if (addedHead != 0 && (!SetClusterEntryValue(addedAfter, 0xFFFFFFFF) || !FreeClusterChain(addedHead)))
@@ -1502,6 +1561,12 @@ public partial class FatFileSystem : GenericFileSystem
 	/// <param name="directorySectorIndex">Index of the directory sector.</param>
 	public void Delete(uint targetCluster, uint directorySector, uint directorySectorIndex)
 	{
+		lock (SyncRoot)
+			DeleteCore(targetCluster, directorySector, directorySectorIndex);
+	}
+
+	internal void DeleteCore(uint targetCluster, uint directorySector, uint directorySectorIndex)
+	{
 		var entry = new DataBlock(ReadBlockChecked(directorySector, 1));
 
 		entry.SetByte(Entry.DOSName + directorySectorIndex * Entry.EntrySize, (byte)FileNameAttribute.Deleted);
@@ -1517,6 +1582,12 @@ public partial class FatFileSystem : GenericFileSystem
 	/// </summary>
 	/// <param name="volumeName">Name of the volume.</param>
 	public void SetVolumeName(string volumeName)
+	{
+		lock (SyncRoot)
+			SetVolumeNameCore(volumeName);
+	}
+
+	private void SetVolumeNameCore(string volumeName)
 	{
 		if (VolumeLabel.Length > 8)
 			VolumeLabel = VolumeLabel.Substring(0, 8);
@@ -1589,6 +1660,12 @@ public partial class FatFileSystem : GenericFileSystem
 	/// <param name="count">The count.</param>
 	/// <returns></returns>
 	public uint FindNthCluster(uint start, uint count)
+	{
+		lock (SyncRoot)
+			return FindNthClusterCore(start, count);
+	}
+
+	internal uint FindNthClusterCore(uint start, uint count)
 	{
 		if (start == 0)
 			return 0;
@@ -1664,6 +1741,12 @@ public partial class FatFileSystem : GenericFileSystem
 	/// <returns></returns>
 	public uint AllocateFirstCluster(uint directorySector, uint directorySectorIndex)
 	{
+		lock (SyncRoot)
+			return AllocateFirstClusterCore(directorySector, directorySectorIndex);
+	}
+
+	internal uint AllocateFirstClusterCore(uint directorySector, uint directorySectorIndex)
+	{
 		uint newCluster = AllocateCluster();
 
 		if (newCluster == 0)
@@ -1694,6 +1777,12 @@ public partial class FatFileSystem : GenericFileSystem
 	/// <param name="lastCluster">The last cluster.</param>
 	/// <returns></returns>
 	public uint AddCluster(uint lastCluster)
+	{
+		lock (SyncRoot)
+			return AddClusterCore(lastCluster);
+	}
+
+	private uint AddClusterCore(uint lastCluster)
 	{
 		uint newCluster = AllocateCluster();
 
