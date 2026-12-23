@@ -17,6 +17,6 @@ public sealed class ShiftLeft32 : BaseIRTransform
 
 	public override void Transform(Context context, Transform transform)
 	{
-		context.ReplaceInstruction(context.Operand2.IsConstant ? X86.Shl32 : X86.Shlx32);
+		context.ReplaceInstruction(context.Operand2.IsConstant || transform.Compiler.MosaSettings.X86LegacySupport ? X86.Shl32 : X86.Shlx32);
 	}
 }

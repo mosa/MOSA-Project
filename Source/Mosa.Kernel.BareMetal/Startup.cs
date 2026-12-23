@@ -77,6 +77,9 @@ public static class Startup
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
 
+		if (Platform.GetPlatformArchitecture() == Mosa.DeviceSystem.Misc.PlatformArchitecture.X86 && BootOptions.IsValue("early-pci", "1"))
+			EarlyPciDiagnostic.Run();
+
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> Physical page allocator...");
 		PageFrameAllocator.Setup();
