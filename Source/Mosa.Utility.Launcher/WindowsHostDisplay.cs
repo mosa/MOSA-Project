@@ -7,14 +7,42 @@ namespace Mosa.Utility.Launcher;
 
 internal static class WindowsHostDisplay
 {
-	internal static (int Width, int Height) GetScreenSize()
+	internal static (int Width, int Height) GetScreenSize(bool fullScreen)
 	{
-		var output = RunPowerShell("Add-Type -AssemblyName System.Windows.Forms; $screen = [System.Windows.Forms.Screen]::PrimaryScreen; if ($null -eq $screen) { throw 'No primary display is available.' }; Write-Output ($screen.Bounds.Width.ToString() + ',' + $screen.Bounds.Height.ToString())");
+		var area = fullScreen ? "Bounds" : "WorkingArea";
+		var output = RunPowerShell($"Add-Type -AssemblyName System.Windows.Forms; $screen = [System.Windows.Forms.Screen]::PrimaryScreen; if ($null -eq $screen) {{ throw 'No primary display is available.' }}; Write-Output ($screen.{area}.Width.ToString() + ',' + $screen.{area}.Height.ToString())");
 		var dimensions = output.Trim().Split(',');
 		if (dimensions.Length != 2 || !int.TryParse(dimensions[0], NumberStyles.None, CultureInfo.InvariantCulture, out var width)
 			|| !int.TryParse(dimensions[1], NumberStyles.None, CultureInfo.InvariantCulture, out var height) || width <= 0 || height <= 0)
 			throw new InvalidOperationException("Unable to determine the primary display size: " + output);
 		return (width, height);
+	}
+
+	internal static void PositionWindow(Process process, int width, int height)
+	{
+		RunPowerShell($$"""
+			Add-Type -AssemblyName System.Windows.Forms
+			Add-Type -AssemblyName UIAutomationClient
+			Add-Type -AssemblyName UIAutomationTypes
+			$screen = [System.Windows.Forms.Screen]::PrimaryScreen
+			if ($null -eq $screen) { throw 'No primary display is available.' }
+			$process = Get-Process -Id {{process.Id}}
+			$deadline = [DateTime]::UtcNow.AddSeconds(15)
+			do {
+				$process.Refresh()
+				if ($process.HasExited) { throw 'QEMU exited before creating its window.' }
+				if ($process.MainWindowHandle -ne [IntPtr]::Zero) { break }
+				Start-Sleep -Milliseconds 100
+			} while ([DateTime]::UtcNow -lt $deadline)
+			if ($process.MainWindowHandle -eq [IntPtr]::Zero) { throw 'Timed out waiting for the QEMU window.' }
+			$window = [System.Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle)
+			$pattern = $window.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern)
+			if (-not $pattern.Current.CanMove) { throw 'The QEMU window cannot be moved.' }
+			$area = $screen.WorkingArea
+			$x = $area.Left + [Math]::Max(0, ($area.Width - {{width}}) / 2)
+			$y = $area.Top + [Math]::Max(0, ($area.Height - {{height}}) / 2)
+			$pattern.Move($x, $y)
+			""");
 	}
 
 	private static string RunPowerShell(string script)

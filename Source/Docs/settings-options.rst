@@ -103,7 +103,7 @@ Emulator Settings
 	Emulator.Cores,"Number of cores presented to the virtual machine (default: 2; use -cores 1 for a single-core run)"
 	Emulator.Display,"If true, shows the video display"
 	Emulator.FullScreen,"If true, open QEMU full-screen when gui mode is selected (default: false; use -fullscreen)"
-	Emulator.HostScreen,"If true, set QEMU VirtIO's initial size to the Windows primary display size (default: false; use -host-screen)"
+	Emulator.HostScreen,"If true, use the Windows primary display size in full-screen or open a window sized to 80% of its work area (default: false; use -host-screen)"
 	Emulator.GDB,"If true, enables GDB integration within the emulator"
 	Emulator.MaxRuntime,Maximum run time of the virtual machine in seconds
 	Emulator.Memory,Amount of memory to allocate for the virtual machine in MB
