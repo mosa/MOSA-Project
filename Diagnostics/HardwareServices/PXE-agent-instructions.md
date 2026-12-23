@@ -1,0 +1,134 @@
+# Physical PXE boot: agent instructions
+
+This is an agent-facing lab runbook. Preserve an active boot or test session: do
+not stop, restart, replace, or change the files served by running services unless
+the user explicitly authorizes the switch. Build and test changes in a separate
+output and staging directory. Background processes attached to a Copilot session
+may terminate when that session ends; check their status rather than assuming
+they persist.
+
+## Safety and configuration
+
+- Use only the user's target and trusted lab network. ProxyDHCP and TFTP are
+  unauthenticated. The existing DHCP server continues to provide IP leases.
+- The target MAC is stored in `HKCU\Software\Mosa\DebugDeviceMAC`. The user
+  asked that the MAC be displayed when a Wake-on-LAN packet is sent. Sending a
+  packet does not confirm the machine woke up.
+- The Home Assistant power webhook URL is stored in
+  `HKCU\Software\Mosa\DebugHAPowerURL`. Its webhook component is a secret:
+  **never print, log, hardcode, commit, or pass the URL in command arguments**.
+  Do not dump registry values or include it in diagnostics, exceptions, or
+  screenshots. Read it only in memory when the user requests a power operation.
+- The configured Home Assistant automation accepts a JSON `action` of `on`,
+  `off`, or `cycle` and the configured device name. `off` removes power; `cycle`
+  switches it off, waits five seconds, then on. Do not perform power operations
+  or wake the machine without the user's direction. A successful webhook
+  request does not prove that the PC booted. Power and availability sensor reads
+  require a separate Home Assistant token; do not assume one is configured.
+
+## Quick start for the next session
+
+1. Check `git status --short`, identify existing work and check listeners with
+   `Get-NetUDPEndpoint -LocalPort 67,69,4011 -ErrorAction SilentlyContinue`.
+   Do not replace active services or staging files without permission.
+2. If a new build is needed, run `dotnet build Source\Mosa.Tool.HardwareServices\Mosa.Tool.HardwareServices.csproj`.
+   Use `bin\Mosa.Tool.HardwareServices.dll` for the commands below. Building
+   does not update a running process; do not overwrite a build in use.
+3. Check that the selected staging root contains `undionly.kpxe`, `memdisk`,
+   `nova.img` and `boot.ipxe`. The last root was
+   `C:\Users\phil\AppData\Local\Microsoft\VisualStudio\CopilotCli\session-state\files\optiplex-pxe`;
+   session files may disappear. If missing, locate or rebuild the image and
+   obtain the boot components before starting services; do not assume they exist.
+4. After confirming the host IPv4 address and MAC, launch these in **separate**
+   attached PowerShell sessions, substituting the current address, MAC and root:
+
+   ```powershell
+   dotnet bin\Mosa.Tool.HardwareServices.dll tftp 192.168.86.4 69 C:\path\to\pxe-root
+   dotnet bin\Mosa.Tool.HardwareServices.dll proxydhcp 192.168.86.4 67 192.168.86.4 18:03:73:4B:8E:1F undionly.kpxe BOOTX64.EFI boot.ipxe
+   dotnet bin\Mosa.Tool.HardwareServices.dll proxydhcp 192.168.86.4 4011 192.168.86.4 18:03:73:4B:8E:1F undionly.kpxe BOOTX64.EFI boot.ipxe
+   ```
+
+   `BOOTX64.EFI` was a placeholder, not a staged or tested UEFI boot file.
+   Confirm all three listeners and use Windows curl to retrieve `boot.ipxe`
+   before asking the user to start BIOS PXE. Monitor the TFTP session for
+   negotiated sizes, retries, transfer completion and elapsed time.
+5. The user expects a USB-to-serial adapter in the next session. Once connected,
+   identify its COM port, check the target connector and null-modem wiring, then
+   start `dotnet bin\Mosa.Tool.HardwareServices.dll serial COM3 127.0.0.1 4000`
+   with the actual COM port. Connect the intended raw TCP client **before**
+   starting the target; the bridge is 115200 baud, 8N1, no flow control, serves
+   one client and exits on disconnect. Keep serial debugging off unless needed.
+   The x86 unit-test engine uses COM1 for a binary request/result protocol, not
+   just textual logs. Establish the matching host runner and image before
+   claiming that captured serial output constitutes a test result.
+
+## Known working BIOS path
+
+1. Check running UDP listeners and their owners before starting anything; do not
+   kill processes owned by another user or service. The previous lab setup used
+   the host address `192.168.86.4`, TFTP UDP 69, and ProxyDHCP UDP 67 and 4011.
+   Addresses and interfaces can change; verify them before use.
+2. Provide `undionly.kpxe`, `memdisk`, an actual bootable MOSA disk image, and
+   `boot.ipxe` in a dedicated read-only TFTP root. The previously used root was
+   the session artifact directory `optiplex-pxe`; it is not a permanent source
+   location. The successfully booted image was Nova, not a unit-test image.
+3. Run `Mosa.Tool.HardwareServices` TFTP and both ProxyDHCP listeners in
+   separate attached sessions. Pass the configured target MAC to ProxyDHCP, and
+   set its optional iPXE filename to `boot.ipxe` so an iPXE client receives the
+   script rather than repeatedly chainloading the BIOS binary. See
+   `Source\Docs\hardware-services.rst` and the tool's `--help` for syntax.
+4. The observed BIOS boot script was:
+
+   ```ipxe
+   #!ipxe
+   kernel memdisk harddisk raw
+   initrd nova.img
+   boot
+   ```
+
+5. If requested, send Wake-on-LAN with `dotnet <path-to-Mosa.Tool.HardwareServices.dll> wake`.
+   Without a MAC argument this reads the registry and sends directed broadcasts
+   on active IPv4 networks with default gateways. The user can then initiate PXE.
+6. Follow the TFTP progress and ask the user to confirm the target screen. The
+   previous physical run downloaded the image and reached the Nova shell. This
+   establishes one BIOS boot, not UEFI support or broad hardware compatibility.
+   A UEFI filename was configured previously but no UEFI binary was staged.
+
+## Transfer acceleration and gzip
+
+- The updated TFTP server negotiates `blksize`, `windowsize`, and `tsize`.
+  The server caps requested block size at 32 KiB and window size at 16; the
+  client must request an option for it to be used. Large datagrams can fragment
+  and large windows can overflow buffers. A running process continues using its
+  original build until it is deliberately restarted.
+- Upstream iPXE's TFTP client requests `blksize` and `tsize`; the inspected
+  upstream implementation does not request RFC 7440 `windowsize`. Do not claim
+  a window speedup for iPXE without verifying the actual client build. In an
+  isolated QEMU test, its bundled iPXE negotiated 1,432-byte blocks with the
+  updated server, transferred Nova, and booted it after the keyboard prompt.
+  On 2026-12-23 the user also reported a successful physical PXE test with the
+  updated TFTP server on port 69. The negotiated size and elapsed time were not
+  recorded; do not infer them or claim a measured speedup.
+- Windows `curl.exe` can test an isolated TFTP server with
+  `curl.exe --tftp-blksize 8192 tftp://127.0.0.1:17690/nova.img -o <output>`.
+  Substitute the actual test address, port, filename, and a separate output
+  path. Compare the downloaded file with the source, for example with
+  `Get-FileHash`, and check the server log for the negotiated block size. This
+  curl test downloaded the full Nova image with 8,192-byte blocks and a matching
+  SHA-256 hash. It used window size 1; it does not validate window negotiation.
+- A compressed image is **not yet a verified boot path**. iPXE `imgextract`
+  requires a build with `IMAGE_GZIP` and `IMAGE_ARCHIVE_CMD`. A QEMU-bundled
+  iPXE test reported `imgextract: command not found`. The existing physical
+  chainloader has not been verified to contain these features. Prepare a
+  separate gzip-capable iPXE binary and isolated staging root, then verify
+  extraction and a full QEMU boot before any physical deployment. Do not change
+  the live script or image while it is in use.
+
+## Unit-test continuation
+
+The successful physical run used Nova and did not execute MOSA unit tests. Do
+not report unit-test success based on that boot. Build a suitable bootable
+unit-test image and establish its test-result transport and completion signal
+before attempting the physical workflow; confirm results from that target. The
+normal x86 QEMU validation workflow is documented in
+`Diagnostics\DeveloperValidation` and `Source\Docs\unit-tests.rst`.

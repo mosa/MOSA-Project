@@ -2,9 +2,10 @@ Hardware lab services
 =====================
 
 These experimental C# tools provide a read-only TFTP server, a target-specific
-ProxyDHCP service, a serial-to-TCP bridge and local network control of a Shelly
-switch. They are separate commands: no network service or power operation starts
-automatically. They have not yet been verified against the physical hardware.
+ProxyDHCP service, a serial-to-TCP bridge, Wake-on-LAN and local network control
+of a Shelly switch. They are separate commands: no network service or power
+operation starts automatically. A BIOS PXE boot of Nova has been observed on
+one physical PC; other hardware and boot modes may behave differently.
 The reusable service implementations are in ``Mosa.Utility.HardwareServices``;
 ``Mosa.Tool.HardwareServices`` provides the command-line interface.
 
@@ -15,8 +16,8 @@ Build from the repository root with the .NET 10 SDK or a compatible later SDK::
 
 Keep these services on an isolated, trusted lab network. TFTP and DHCP are not
 authenticated or encrypted. A network boot program must be provided separately;
-a raw MOSA disk image is not itself a PXE boot program. Network boot support
-on the target and the boot program's ability to load MOSA remain to be tested.
+a raw MOSA disk image is not itself a PXE boot program. Confirm the boot program
+and firmware are compatible with the intended MOSA image and target.
 The services do not write to physical disks.
 
 Network boot
@@ -43,8 +44,8 @@ per-transfer UDP ports may need firewall rules or elevated privileges.
 UDP 69 is TFTP, UDP 67 provides ProxyDHCP, and UDP 4011 handles minimal PXE
 boot-server (BINL) requests. The latter returns the configured boot file for a
 matching client, and supports the generic PXE boot item at layer zero. It is not
-a full Windows Deployment Services implementation. Actual firmware interoperability
-has not yet been verified.
+a full Windows Deployment Services implementation. Firmware interoperability
+varies by device and boot mode.
 
 To chainload iPXE without a boot loop, add a final optional iPXE script filename
 (e.g. ``boot.ipxe``) to both ``proxydhcp`` commands. The server sends this file
@@ -54,13 +55,21 @@ referenced files separately in the TFTP directory. Without this option, existing
 boot-file selection is unchanged.
 
 The TFTP directory is read-only and must not contain links or junctions. Only
-Windows and Linux are currently supported. Octet-mode reads use 512-byte blocks,
-including when a client requests a larger block size; no TFTP option is
-negotiated. For ongoing transfers, the server logs acknowledged bytes, blocks,
-and percentage after the first block and every 1,024 blocks, and totals on
-completion. An estimated time remaining is based on the rate since the previous
-progress update; it is unavailable at the first update and can vary as speed
-changes. A byte percentage of 100% can precede the final acknowledgment.
+Windows and Linux are currently supported. For octet-mode reads, the server
+negotiates requested ``blksize``, ``windowsize`` and ``tsize`` options. It
+accepts block sizes from 8 to 65,464 bytes, capped at 32,768 bytes, and window
+sizes from 1 to 65,535 blocks, capped at 16. A read request's ``tsize`` must be
+zero; the response reports the file size. Unsupported options are ignored.
+Without negotiation, transfers use 512-byte blocks and one block per window.
+Large blocks can cause IP fragmentation; large windows can overflow receiver or
+network buffers. Use smaller values if transfers lose packets. These options
+only take effect when the client requests them.
+
+For ongoing transfers, the server logs acknowledged bytes, blocks, and percentage
+after the first acknowledged window and each 1,024-block milestone, and totals
+on completion. An estimated time remaining is based on the rate since the
+previous progress update; it is unavailable at the first update and can vary
+as speed changes. A byte percentage of 100% can precede the final acknowledgment.
 ProxyDHCP supports BIOS and x64 UEFI PXE clients only; it does not provision boot
 files or guarantee compatibility with a particular firmware. Stop each service
 with Ctrl+C.
@@ -85,6 +94,37 @@ to restore power after an outage if automatic boot is required.
 The initial client does not support Shelly authentication. An HTTP 401 is
 reported as an error; do not disable authentication on a shared or untrusted
 network. Use an isolated lab network while testing.
+
+Wake-on-LAN
+-----------
+
+Wake-on-LAN is optional and is never sent automatically. Enable it in the target
+PC's firmware and network adapter, and ensure the adapter has standby power.
+Use the target's wired Ethernet MAC address::
+
+    dotnet bin\Mosa.Tool.HardwareServices.dll wake
+
+The target MAC is read from the ``DebugDeviceMAC`` value under
+``HKCU\Software\Mosa`` on Windows. Alternatively, pass it explicitly to avoid
+the registry dependency::
+
+    dotnet bin\Mosa.Tool.HardwareServices.dll wake 02:00:00:00:00:01
+
+Without an explicit destination, this sends a magic packet to the directed
+broadcast address of each active IPv4 network with a default gateway, binding to
+that network's local address. UDP port 9 is used. This avoids relying on the
+limited broadcast address, which can be routed unpredictably on multihomed hosts.
+For a specific network, supply a destination address, port and optional local
+source address, in that order, after the optional MAC::
+
+    dotnet bin\Mosa.Tool.HardwareServices.dll wake 02:00:00:00:00:01 192.0.2.255 9 192.0.2.1
+
+Replace the addresses with those for your network. The command displays the
+target MAC after sending. Routers and firewalls may block broadcasts, and
+hardware support varies by sleep or shutdown state. Wake-on-LAN cannot power a
+PC whose external power is disconnected. Sending a packet does not confirm the
+PC received it or started. Magic packets are not authenticated; use a trusted
+network.
 
 Serial bridge
 -------------
