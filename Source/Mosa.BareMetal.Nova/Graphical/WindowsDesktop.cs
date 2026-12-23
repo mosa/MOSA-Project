@@ -66,6 +66,13 @@ internal static class WindowsDesktop
 		Debug.WriteLine(systemLog.Write(available ? tenths : null, message));
 	}
 
+	internal static void ReportNetworkConfiguration(uint address, uint gateway, uint dns)
+	{
+		ReportStatus("DHCP address: " + SystemConsoleLog.FormatIPv4(address));
+		ReportStatus("Gateway: " + (gateway == 0 ? "unavailable" : SystemConsoleLog.FormatIPv4(gateway)));
+		ReportStatus("DNS server: " + (dns == 0 ? "unavailable" : SystemConsoleLog.FormatIPv4(dns)));
+	}
+
 	private sealed class Font : IGlyphSource
 	{
 		private readonly ASC16Font font = new ASC16Font();
