@@ -1,5 +1,6 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System;
 using System.Collections.Generic;
 using Mosa.DeviceSystem.Framework;
 using Mosa.DeviceSystem.HardwareAbstraction;
@@ -78,31 +79,20 @@ public class PCIDeviceConfiguration : BaseDeviceConfiguration
 		ClassCode = Controller.ReadConfig8(this, PCIConfigurationHeader.ClassCode);
 		ProgIF = Controller.ReadConfig8(this, PCIConfigurationHeader.ProgrammingInterface);
 		SubClassCode = Controller.ReadConfig8(this, PCIConfigurationHeader.SubClassCode);
-		SubSystemVendorID = Controller.ReadConfig16(this, PCIConfigurationHeader.SubSystemVendorID);
-		SubSystemID = Controller.ReadConfig16(this, PCIConfigurationHeader.SubSystemID);
+		var headerType = (PCIHeaderType)(Controller.ReadConfig8(this, PCIConfigurationHeader.HeaderType) & PCIConfigurationHeader.HeaderTypeLayoutMask);
+		if (headerType == PCIHeaderType.CardBusBridge)
+		{
+			SubSystemVendorID = Controller.ReadConfig16(this, PCICardBusConfigurationHeader.SubSystemVendorID);
+			SubSystemID = Controller.ReadConfig16(this, PCICardBusConfigurationHeader.SubSystemID);
+		}
+		else if (headerType == PCIHeaderType.Endpoint)
+		{
+			SubSystemVendorID = Controller.ReadConfig16(this, PCIConfigurationHeader.SubSystemVendorID);
+			SubSystemID = Controller.ReadConfig16(this, PCIConfigurationHeader.SubSystemID);
+		}
 		IRQ = Controller.ReadConfig8(this, PCIConfigurationHeader.InterruptLineRegister);
 
-		for (byte i = 0; i < 6; i++)
-		{
-			var bar = (byte)(PCIConfigurationHeader.BaseAddressRegisterBase + i * 4);
-			var address = Controller.ReadConfig32(this, bar);
-
-			if (address == 0)
-				continue;
-
-			HAL.DisableAllInterrupts();
-
-			Controller.WriteConfig32(this, bar, 0xFFFFFFFF);
-			var mask = Controller.ReadConfig32(this, bar);
-			Controller.WriteConfig32(this, bar, address);
-
-			HAL.EnableAllInterrupts();
-
-			if (address % 2 == 1)
-				BaseAddresses[i] = new BaseAddress(AddressType.PortIO, new Pointer(address & 0x0000FFF8), (~(mask & 0xFFF8) + 1) & 0xFFFF, false);
-			else
-				BaseAddresses[i] = new BaseAddress(AddressType.Memory, new Pointer(address & 0xFFFFFFF0), ~(mask & 0xFFFFFFF0) + 1, (address & 0x08) == 1);
-		}
+		InitializeBaseAddresses(headerType);
 
 		// FIXME: Special case for generic VGA
 		if (ClassCode == 0x03 && SubClassCode == 0x00 && ProgIF == 0x00)
@@ -115,22 +105,168 @@ public class PCIDeviceConfiguration : BaseDeviceConfiguration
 			return;
 
 		var capabilities = new List<PCICapability>();
-		var ptr = Controller.ReadConfig8(this, PCIConfigurationHeader.CapabilitiesPointer);
-
-		while (ptr != 0)
+		var visited = new bool[PCICapabilityList.ConfigurationSpaceSize / PCICapabilityList.PointerAlignment];
+		var capabilityPointer = headerType == PCIHeaderType.CardBusBridge ? PCICardBusConfigurationHeader.CapabilitiesPointer : (byte)PCIConfigurationHeader.CapabilitiesPointer;
+		var minimumCapabilityOffset = headerType == PCIHeaderType.CardBusBridge ? PCICardBusConfigurationHeader.FirstCapabilityOffset : PCICapabilityList.FirstStandardCapabilityOffset;
+		var ptr = Controller.ReadConfig8(this, capabilityPointer);
+		for (var count = 0; count < PCICapabilityList.MaximumTraversalCount && ptr != 0; count++)
 		{
-			var capability = Controller.ReadConfig8(this, ptr);
+			if ((ptr & (PCICapabilityList.PointerAlignment - 1)) != 0 || ptr < minimumCapabilityOffset || ptr > PCICapabilityList.LastCapabilityOffset)
+				throw new InvalidOperationException("PCI capability pointer is not aligned or lies outside conventional configuration space");
+			if (visited[ptr / PCICapabilityList.PointerAlignment])
+				throw new InvalidOperationException("PCI capability list contains a cycle");
+			visited[ptr / PCICapabilityList.PointerAlignment] = true;
+			var capability = Controller.ReadConfig8(this, (byte)(ptr + PCICapabilityList.EntryIdentifierOffset));
 			capabilities.Add(new PCICapability(capability, ptr));
-
-			ptr = Controller.ReadConfig8(this, (byte)(ptr + 1));
+			ptr = Controller.ReadConfig8(this, (byte)(ptr + PCICapabilityList.NextPointerOffset));
 		}
+		if (ptr != 0)
+			throw new InvalidOperationException("PCI capability list exceeds the traversal bound");
 
 		Capabilities = capabilities.ToArray();
+	}
+
+	private void InitializeBaseAddresses(PCIHeaderType headerType)
+	{
+		int barCount;
+		switch (headerType)
+		{
+			case PCIHeaderType.Endpoint: barCount = 6; break;
+			case PCIHeaderType.PciToPciBridge: barCount = 2; break;
+			case PCIHeaderType.CardBusBridge: barCount = 1; break;
+			default: throw new InvalidOperationException("Unsupported PCI header type");
+		}
+		var addresses = new uint[barCount];
+		var masks = new uint[barCount];
+		for (var index = 0; index < barCount; index++)
+			addresses[index] = Controller.ReadConfig32(this, (byte)(PCIConfigurationHeader.BaseAddressRegisterBase + index * 4));
+		var interruptState = HAL.SaveAndDisableInterrupts();
+		ushort command = 0;
+		var commandRead = false;
+		Exception firstError = null;
+		try
+		{
+			command = Controller.ReadConfig16(this, PCIConfigurationHeader.CommandRegister);
+			commandRead = true;
+			var addressDecodingCommands = (ushort)(PCICommand.IOSpaceEnable | PCICommand.MemorySpaceEnable | PCICommand.BusMasterFunctionEnable);
+			Controller.WriteConfig16(this, PCIConfigurationHeader.CommandRegister, (ushort)(command & ~addressDecodingCommands));
+			for (var index = 0; index < barCount; index++)
+				Controller.WriteConfig32(this, (byte)(PCIConfigurationHeader.BaseAddressRegisterBase + index * 4), uint.MaxValue);
+			for (var index = 0; index < barCount; index++)
+				masks[index] = Controller.ReadConfig32(this, (byte)(PCIConfigurationHeader.BaseAddressRegisterBase + index * 4));
+		}
+		catch (Exception exception)
+		{
+			firstError = exception;
+		}
+
+		for (var index = 0; index < barCount; index++)
+		{
+			try
+			{
+				Controller.WriteConfig32(this, (byte)(PCIConfigurationHeader.BaseAddressRegisterBase + index * 4), addresses[index]);
+			}
+			catch (Exception exception)
+			{
+				if (firstError == null)
+					firstError = exception;
+			}
+		}
+		if (commandRead)
+		{
+			try
+			{
+				Controller.WriteConfig16(this, PCIConfigurationHeader.CommandRegister, command);
+			}
+			catch (Exception exception)
+			{
+				if (firstError == null)
+					firstError = exception;
+			}
+		}
+		try
+		{
+			HAL.RestoreInterrupts(interruptState);
+		}
+		catch (Exception exception)
+		{
+			if (firstError == null)
+				firstError = exception;
+		}
+		if (firstError != null)
+			throw firstError;
+
+		for (var index = 0; index < barCount; index++)
+		{
+			var address = addresses[index];
+			if (address == 0 && masks[index] == 0)
+				continue;
+			if (address == uint.MaxValue || masks[index] == uint.MaxValue)
+				throw new InvalidOperationException("PCI BAR value or sizing mask is invalid");
+			if ((address & PCIBaseAddressRegister.AddressSpaceMask) == PCIBaseAddressRegister.IOAddressSpace)
+			{
+				var size = GetBarSize(masks[index] & PCIBaseAddressRegister.IOAddressMask, uint.MaxValue);
+				var baseAddress = (ulong)(address & PCIBaseAddressRegister.IOAddressMask);
+				ValidateBarRange(baseAddress, size, uint.MaxValue);
+				BaseAddresses[index] = new BaseAddress(AddressType.PortIO, baseAddress, size, false, false);
+				continue;
+			}
+
+			var prefetchable = (address & PCIBaseAddressRegister.PrefetchableMask) != 0;
+			var type = (address & PCIBaseAddressRegister.MemoryTypeMask) >> 1;
+			if (type == (PCIBaseAddressRegister.MemoryType32 >> 1) || type == (PCIBaseAddressRegister.MemoryTypeBelow1MiB >> 1))
+			{
+				var size = GetBarSize(masks[index] & PCIBaseAddressRegister.MemoryAddressMask, uint.MaxValue);
+				var baseAddress = (ulong)(address & PCIBaseAddressRegister.MemoryAddressMask);
+				ValidateBarRange(baseAddress, size, uint.MaxValue);
+				BaseAddresses[index] = new BaseAddress(AddressType.Memory, baseAddress, size, prefetchable, false);
+				continue;
+			}
+			if (type != (PCIBaseAddressRegister.MemoryType64 >> 1))
+				throw new InvalidOperationException("Reserved PCI memory BAR type");
+			if (index + 1 >= barCount)
+				throw new InvalidOperationException("A 64-bit PCI BAR requires an upper BAR");
+			var address64 = (address & PCIBaseAddressRegister.MemoryAddressMask) | (ulong)addresses[index + 1] << 32;
+			var size64 = Get64BitBarSize(masks[index], masks[index + 1]);
+			ValidateBarRange(address64, size64, ulong.MaxValue);
+			BaseAddresses[index] = new BaseAddress(AddressType.Memory, address64, size64, prefetchable, true);
+			BaseAddresses[index + 1] = new BaseAddress(AddressType.Memory, (ulong)addresses[index + 1] << 32, 0, prefetchable, true, true);
+			index++;
+		}
+	}
+
+	private static ulong Get64BitBarSize(uint lowMask, uint upperMask)
+	{
+		if (lowMask == uint.MaxValue)
+			throw new InvalidOperationException("PCI BAR sizing mask is invalid");
+		var sizeMask = (lowMask & PCIBaseAddressRegister.MemoryAddressMask) | (ulong)upperMask << 32;
+		if (sizeMask == 0 || sizeMask == ulong.MaxValue)
+			throw new InvalidOperationException("PCI BAR sizing mask is invalid");
+		var size = sizeMask & (~sizeMask + 1);
+		if ((sizeMask | (size - 1)) != ulong.MaxValue)
+			throw new InvalidOperationException("PCI BAR sizing mask is not contiguous");
+		return size;
+	}
+
+	private static ulong GetBarSize(ulong mask, ulong widthMask)
+	{
+		if (mask == 0)
+			throw new InvalidOperationException("PCI BAR sizing mask is invalid");
+		var size = mask & (~mask + 1);
+		if ((mask | (size - 1)) != widthMask)
+			throw new InvalidOperationException("PCI BAR sizing mask is not contiguous");
+		return size;
+	}
+
+	private static void ValidateBarRange(ulong address, ulong size, ulong widthMask)
+	{
+		if (address > widthMask || size - 1 > widthMask - address)
+			throw new InvalidOperationException("PCI BAR address range overflows");
 	}
 
 	public void EnableDevice()
 		=> CommandRegister = (ushort)(CommandRegister | PCICommand.IOSpaceEnable | PCICommand.BusMasterFunctionEnable | PCICommand.MemorySpaceEnable);
 
 	public void DisableDevice()
-		=> CommandRegister = (ushort)(CommandRegister & ~PCICommand.IOSpaceEnable & ~PCICommand.BusMasterFunctionEnable & PCICommand.MemorySpaceEnable);
+		=> CommandRegister = (ushort)(CommandRegister & ~(PCICommand.IOSpaceEnable | PCICommand.BusMasterFunctionEnable | PCICommand.MemorySpaceEnable));
 }

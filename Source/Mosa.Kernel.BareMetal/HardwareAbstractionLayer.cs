@@ -59,6 +59,39 @@ public class HardwareAbstractionLayer : BaseHardwareAbstraction
 		return new ConstrainedPointer(mappedAddress, size);
 	}
 
+	public override DmaBuffer AllocateDmaBuffer(uint size, uint alignment)
+	{
+		if (PlatformArchitecture != PlatformArchitecture.X86)
+			throw new NotSupportedException("Owned DMA allocation currently requires the x86 identity-mapped platform");
+		return DeviceMemoryOwner.Allocate(size, alignment);
+	}
+
+	public override void MemoryBarrier()
+	{
+		if ((PlatformArchitecture & PlatformArchitecture.X86AndX64) == 0)
+			throw new NotSupportedException("Memory barriers are not supported by this platform");
+		Platform.Interrupt.MemoryBarrier();
+	}
+
+	public override void SynchronizeDma(DmaBuffer buffer, DmaDirection direction)
+	{
+		if (buffer == null)
+			throw new ArgumentNullException(nameof(buffer));
+		if (buffer.IsDisposed)
+			throw new ObjectDisposedException(nameof(buffer));
+		if (direction != DmaDirection.ToDevice && direction != DmaDirection.FromDevice && direction != DmaDirection.Bidirectional)
+			throw new ArgumentOutOfRangeException(nameof(direction));
+		if (PlatformArchitecture != PlatformArchitecture.X86)
+			throw new NotSupportedException("DMA synchronization currently requires the cache-coherent x86 platform");
+		// x86 DMA is cache coherent. A full compiler/CPU barrier orders descriptor
+		// and payload accesses before publication and before consuming completion.
+		MemoryBarrier();
+	}
+
+	public override Action GetProcessorPause() => PauseProcessor;
+
+	private static void PauseProcessor() => Platform.Pause();
+
 	public override void DebugWrite(string message) => Debug.Write(message);
 
 	public override void DebugWriteLine(string message) => Debug.WriteLine(message);

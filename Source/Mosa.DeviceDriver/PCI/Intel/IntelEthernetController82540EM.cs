@@ -66,6 +66,7 @@ public class IntelEthernetController82540EM : BaseDeviceDriver, INetworkDevice
 
 		if (configuration.BaseAddresses[0] == null
 			|| configuration.BaseAddresses[0].Region != AddressType.Memory
+			|| !configuration.BaseAddresses[0].IsLegacyRepresentable
 			|| configuration.BaseAddresses[0].Size < 0x5408)
 		{
 			Device.Status = DeviceStatus.Error;

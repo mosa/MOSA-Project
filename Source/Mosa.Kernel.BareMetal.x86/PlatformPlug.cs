@@ -95,6 +95,12 @@ public static class PlatformPlug
 	[Plug("Mosa.Kernel.BareMetal.Platform::IsPageFrameReleaseProtected")]
 	public static bool IsPageFrameReleaseProtected(Pointer address, uint count) => PageTable.IsStartupFrameReleaseProtected(address, count);
 
+	[Plug("Mosa.Kernel.BareMetal.Platform::IsDirectMapRangeWritable")]
+	public static bool IsDirectMapRangeWritable(Pointer address, uint size) => PageTable.IsWritableIdentityRange(address, size);
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::Pause")]
+	public static void Pause() => Native.Pause();
+
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetInitialGCMemoryPool")]
 	public static AddressRange GetInitialGCMemoryPool() => new AddressRange(InitialGCMemoryPoolAddress, InitialGCMemoryPoolSize);
 
@@ -189,6 +195,13 @@ public static class PlatformPlug
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::ServicePendingShootdown")]
 		public static void ServicePendingShootdown() => TlbShootdown.ServicePending();
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::MemoryBarrier")]
+		public static void MemoryBarrier()
+		{
+			var barrier = 0;
+			System.Threading.Interlocked.Exchange(ref barrier, 0);
+		}
 	}
 
 	[NoSafePoint]

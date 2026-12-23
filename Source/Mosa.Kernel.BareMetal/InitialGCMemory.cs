@@ -8,6 +8,7 @@ public static class InitialGCMemory
 {
 	private static Pointer Available;
 	private static Pointer End;
+	private static IInitialGCMemoryProvider provider;
 
 	public static void Initialize()
 	{
@@ -35,8 +36,23 @@ public static class InitialGCMemory
 		Debug.WriteLine("InitialGCMemory:Setup() [Exit]\n");
 	}
 
+	/// <summary>
+	/// Installs an optional shared-arena provider. The provider must be fully
+	/// initialized before publication and must not call back into InitialGCMemory.
+	/// </summary>
+	public static void SetProvider(IInitialGCMemoryProvider value)
+	{
+		provider = value;
+		if (value != null)
+			BootStatus.IsGCEnabled = false;
+	}
+
 	public static Pointer AllocateMemory(uint size)
 	{
+		var currentProvider = provider;
+		if (currentProvider != null)
+			return currentProvider.AllocateManaged(size);
+
 		//Debug.WriteLine("+ Initial Allocation Object: size = ", size, " @ ", new Hex(Available));
 
 		var available = Available;

@@ -564,6 +564,7 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 					&& opcode != CILOpCode.Br_s
 					&& opcode != CILOpCode.Ret
 					&& opcode != CILOpCode.Throw
+					&& opcode != CILOpCode.Rethrow
 					&& opcode != CILOpCode.Brfalse
 					&& opcode != CILOpCode.Brfalse_s
 					&& opcode != CILOpCode.Brtrue
@@ -831,7 +832,7 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 			case CILOpCode.Rem: return RemOperand(context, stack);
 			case CILOpCode.Rem_un: return RemUnsigned(context, stack);
 			case CILOpCode.Ret: return Ret(context, stack);
-			case CILOpCode.Rethrow: return Rethrow(context, stack);
+			case CILOpCode.Rethrow: return Rethrow(context, label);
 			case CILOpCode.Shl: return Shl(context, stack, instruction);
 			case CILOpCode.Shr: return Shr(context, stack, instruction);
 			case CILOpCode.Shr_un: return ShrU(context, stack, instruction);
@@ -4547,11 +4548,35 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 		return true;
 	}
 
-	private bool Rethrow(Context context, Stack<StackEntry> stack)
+	private bool Rethrow(Context context, int label)
 	{
-		var entry = PopStack(stack);
+		MosaExceptionHandler handler = null;
+		var handlerSpan = int.MaxValue;
 
-		context.AppendInstruction(IR.Rethrow, entry.Operand);
+		foreach (var candidate in Method.ExceptionHandlers)
+		{
+			if (candidate.ExceptionHandlerType != ExceptionHandlerType.Exception
+				&& candidate.ExceptionHandlerType != ExceptionHandlerType.Filter)
+				continue;
+
+			if (!candidate.IsLabelWithinHandler(label))
+				continue;
+
+			var span = candidate.HandlerEnd - candidate.HandlerStart;
+			if (span >= handlerSpan)
+				continue;
+
+			handler = candidate;
+			handlerSpan = span;
+		}
+
+		if (handler == null
+			|| !ExceptionStackEntries.TryGetValue(BasicBlocks.GetByLabel(handler.HandlerStart), out var exception))
+			throw new CompilerException("Rethrow requires an active exception handler");
+
+		// ECMA-335 rethrow does not pop the evaluation stack. Use the exception
+		// captured at handler entry because a bare catch commonly pops it first.
+		context.AppendInstruction(IR.Throw, null, exception.Operand);
 
 		return true;
 	}

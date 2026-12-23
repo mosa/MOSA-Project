@@ -233,6 +233,14 @@ internal static class PageTable
 			StartupMappingVerifier.IsWritableIdentityRange(PageDirectory, PageTables, start.ToUInt32(), size);
 	}
 
+	internal static bool IsWritableIdentityRange(Pointer start, uint size)
+	{
+		if (PageTables.IsNull || start.ToUInt64() > uint.MaxValue || size == 0 || start.ToUInt64() + size > 0x100000000UL)
+			return false;
+		return StartupMappingVerifier.IsSupportedPagingMode(Native.GetCR0(), Native.GetCR3(), Native.GetCR4(), PageDirectory.ToUInt32()) &&
+			StartupMappingVerifier.IsWritableIdentityRange(PageDirectory, PageTables, start.ToUInt32(), size);
+	}
+
 	internal static bool HasNoStartupAliases(Pointer trampoline, Pointer handoff, Pointer stack)
 		=> StartupMappingVerifier.HasNoStartupAliases(PageDirectory, PageTables, trampoline.ToUInt32(), handoff.ToUInt32(), stack.ToUInt32());
 

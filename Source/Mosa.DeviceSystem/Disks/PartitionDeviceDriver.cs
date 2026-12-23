@@ -1,5 +1,6 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System;
 using Mosa.DeviceSystem.Framework;
 
 namespace Mosa.DeviceSystem.Disks;
@@ -46,15 +47,35 @@ public class PartitionDeviceDriver : BaseDeviceDriver, IPartitionDevice
 		Device.Name = StartBlock == 0 ? $"{Device.Parent.Name}/Raw" : $"{Device.Parent.Name}/Partition{(configuration.Index + 1)}";
 	}
 
-	public override void Probe() => Device.Status = DeviceStatus.Available;
+	public override void Probe() => Device.Status = diskDevice != null && BlockCount != 0 ? DeviceStatus.Available : DeviceStatus.NotFound;
 
 	public override void Start() => Device.Status = DeviceStatus.Online;
 
 	public override bool OnInterrupt() => true;
 
-	public byte[] ReadBlock(uint block, uint count) => diskDevice.ReadBlock(block + StartBlock, count);
+	public byte[] ReadBlock(uint block, uint count)
+	{
+		ValidateRange(block, count);
+		return diskDevice.ReadBlock(checked(block + StartBlock), count);
+	}
 
-	public bool ReadBlock(uint block, uint count, byte[] data) => diskDevice.ReadBlock(block + StartBlock, count, data);
+	public bool ReadBlock(uint block, uint count, byte[] data)
+	{
+		ValidateRange(block, count);
+		return diskDevice.ReadBlock(checked(block + StartBlock), count, data);
+	}
 
-	public bool WriteBlock(uint block, uint count, byte[] data) => diskDevice.WriteBlock(block + StartBlock, count, data);
+	public bool WriteBlock(uint block, uint count, byte[] data)
+	{
+		ValidateRange(block, count);
+		return CanWrite && diskDevice.WriteBlock(checked(block + StartBlock), count, data);
+	}
+
+	private void ValidateRange(uint block, uint count)
+	{
+		if (count == 0)
+			throw new ArgumentOutOfRangeException(nameof(count));
+		if (block >= BlockCount || count > BlockCount - block)
+			throw new ArgumentOutOfRangeException(nameof(block));
+	}
 }

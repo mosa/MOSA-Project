@@ -38,8 +38,10 @@ public class ISADeviceService : BaseService
 			if (entry.BaseAddress != 0x00)
 				memoryRegions.Add(new AddressRegion(new Pointer(entry.BaseAddress), entry.AddressRange));
 
-			var hardwareResources = new HardwareResources(ioPortRegions, memoryRegions, entry.IRQ);
-			deviceService.Initialize(entry, null, true, null, hardwareResources, DeviceBusType.ISA);
+			var hardwareResources = entry.HasIRQ
+				? new HardwareResources(ioPortRegions, memoryRegions, entry.IRQ)
+				: new HardwareResources(ioPortRegions, memoryRegions, (InterruptDescriptor?)null);
+			deviceService.Initialize(entry, null, entry.AutoStart, null, hardwareResources, DeviceBusType.ISA);
 		}
 
 		HAL.DebugWriteLine("ISADeviceService::Initialize() [Exit]");

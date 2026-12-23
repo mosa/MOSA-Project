@@ -2,6 +2,7 @@
 
 using System;
 using Mosa.DeviceDriver;
+using Mosa.DeviceDriver.VirtIO;
 using Mosa.DeviceDriver.ISA;
 using Mosa.DeviceDriver.ScanCodeMap;
 using Mosa.DeviceSystem.Disks;
@@ -149,17 +150,23 @@ public static class Startup
 
 		ShowStartupScreen();
 
+		var isX86Family = architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.X86 || architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.X64;
+
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> Registering device drivers...");
-		deviceService.RegisterDeviceDriver(Setup.GetDeviceDriverRegistryEntries());
+		if (architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.X86)
+		{
+			var wait = new VirtIOIterationWait(hardware.GetProcessorPause());
+			deviceService.RegisterDeviceDriver(Setup.GetAlternatePciDeviceDriverRegistryEntries(hardware, wait));
+		}
+		else
+			deviceService.RegisterDeviceDriver(Setup.GetDeviceDriverRegistryEntries());
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
 
 		Console.ForegroundColor = ConsoleColor.Yellow;
 		Console.WriteLine();
 		Console.WriteLine("Initializing services...");
-
-		var isX86Family = architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.X86 || architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.X64;
 
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> Service Manager...");

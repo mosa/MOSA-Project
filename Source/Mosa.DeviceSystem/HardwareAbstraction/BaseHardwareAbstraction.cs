@@ -1,5 +1,6 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System;
 using System.Diagnostics.CodeAnalysis;
 using Mosa.DeviceSystem.Misc;
 using Mosa.Runtime;
@@ -33,6 +34,27 @@ public abstract class BaseHardwareAbstraction
 	public abstract ConstrainedPointer AllocateVirtualMemory(uint size, uint alignment);
 
 	public abstract ConstrainedPointer AllocateDmaMemory(uint size, uint alignment);
+
+	public virtual DeviceMemoryRegion MapDeviceMemory(ulong physicalAddress, ulong size, DeviceMemoryAttributes attributes)
+		=> throw new NotSupportedException("Device-memory mapping is not supported by this platform");
+
+	public virtual DmaBuffer AllocateDmaBuffer(uint size, uint alignment)
+		=> throw new NotSupportedException("DMA allocation with a device address is not supported by this platform");
+
+	public virtual void MemoryBarrier() => throw new NotSupportedException("Memory barriers are not supported by this platform");
+
+	public virtual void SynchronizeDma(DmaBuffer buffer, DmaDirection direction)
+		=> throw new NotSupportedException("DMA synchronization is not supported by this platform");
+
+	public virtual bool TryGetTimestamp(out ulong timestamp, out ulong frequency)
+	{
+		timestamp = 0;
+		frequency = 0;
+		return false;
+	}
+
+	public virtual Action GetProcessorPause()
+		=> throw new NotSupportedException("Processor pause is not supported by this platform");
 
 	public abstract void DebugWrite(string message);
 

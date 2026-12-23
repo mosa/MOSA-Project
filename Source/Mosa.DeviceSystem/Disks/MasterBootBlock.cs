@@ -1,5 +1,6 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System;
 using Mosa.DeviceSystem.Misc;
 
 namespace Mosa.DeviceSystem.Disks;
@@ -99,6 +100,8 @@ public class MasterBootBlock
 			return false;  // Only going to work with 512 sector sizes and disks more than 2 blocks
 
 		data = diskDevice.ReadBlock(0, 1);
+		if (data == null || data.Length < 512)
+			throw new InvalidOperationException("Unable to read the master boot record");
 		DataBlock = new DataBlock(data);
 
 		if (DataBlock.GetUShort(MBR.MBRSignature) != MBRConstant.MBRSignature)

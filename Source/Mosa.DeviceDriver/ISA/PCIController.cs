@@ -4,6 +4,8 @@ using Mosa.DeviceSystem.Framework;
 using Mosa.DeviceSystem.HardwareAbstraction;
 using Mosa.DeviceSystem.PCI;
 
+using System;
+
 namespace Mosa.DeviceDriver.ISA;
 
 /// <summary>
@@ -15,6 +17,7 @@ public sealed class PCIController : BaseDeviceDriver, IPCIController
 	private const uint BaseValue = 0x80000000;
 
 	private IOPortReadWrite configAddress, configData;
+	private readonly object configSync = new object();
 
 	public override void Initialize()
 	{
@@ -26,10 +29,13 @@ public sealed class PCIController : BaseDeviceDriver, IPCIController
 
 	public override void Probe()
 	{
-		configAddress.Write32(BaseValue);
-		var found = configAddress.Read32() == BaseValue;
+		lock (configSync)
+		{
+			configAddress.Write32(BaseValue);
+			var found = configAddress.Read32() == BaseValue;
 
-		Device.Status = found ? DeviceStatus.Available : DeviceStatus.NotFound;
+			Device.Status = found ? DeviceStatus.Available : DeviceStatus.NotFound;
+		}
 	}
 
 	public override void Start()
@@ -42,49 +48,88 @@ public sealed class PCIController : BaseDeviceDriver, IPCIController
 
 	private static uint GetIndex(byte bus, byte slot, byte function, byte register)
 	{
+		ValidateRegister(register, 1);
 		return BaseValue
-			   | (uint)((bus & 0xFF) << 16)
-			   | (uint)((slot & 0x0F) << 11)
+			   | (uint)(bus << 16)
+			   | (uint)((slot & 0x1F) << 11)
 			   | (uint)((function & 0x07) << 8)
 			   | (uint)(register & 0xFC);
 	}
+
+	private static void ValidateRegister(byte register, uint width)
+	{
+		if (width > 256u - register)
+			throw new ArgumentOutOfRangeException(nameof(register));
+	}
+
+	private IOPortReadWrite GetDataPort(byte register) => new IOPortReadWrite((ushort)(configData.Address + (register & 3)));
 
 	#region IPCIController
 
 	public uint ReadConfig32(PCIDeviceConfiguration configuration, byte register)
 	{
-		configAddress.Write32(GetIndex(configuration.Bus, configuration.Slot, configuration.Function, register));
-		return configData.Read32();
+		ValidateRegister(register, 4);
+		if ((register & 3) != 0)
+			throw new ArgumentException("PCI configuration read is not aligned", nameof(register));
+		lock (configSync)
+		{
+			configAddress.Write32(GetIndex(configuration.Bus, configuration.Slot, configuration.Function, register));
+			return configData.Read32();
+		}
 	}
 
 	public ushort ReadConfig16(PCIDeviceConfiguration configuration, byte register)
 	{
-		configAddress.Write32(GetIndex(configuration.Bus, configuration.Slot, configuration.Function, register));
-		return (ushort)((configData.Read32() >> (register % 4 * 8)) & 0xFFFF);
+		ValidateRegister(register, 2);
+		if ((register & 1) != 0)
+			throw new ArgumentException("PCI configuration read is not aligned", nameof(register));
+		lock (configSync)
+		{
+			configAddress.Write32(GetIndex(configuration.Bus, configuration.Slot, configuration.Function, register));
+			return GetDataPort(register).Read16();
+		}
 	}
 
 	public byte ReadConfig8(PCIDeviceConfiguration configuration, byte register)
 	{
-		configAddress.Write32(GetIndex(configuration.Bus, configuration.Slot, configuration.Function, register));
-		return (byte)((configData.Read32() >> (register % 4 * 8)) & 0xFF);
+		lock (configSync)
+		{
+			configAddress.Write32(GetIndex(configuration.Bus, configuration.Slot, configuration.Function, register));
+			return GetDataPort(register).Read8();
+		}
 	}
 
 	public void WriteConfig32(PCIDeviceConfiguration configuration, byte register, uint value)
 	{
-		configAddress.Write32(GetIndex(configuration.Bus, configuration.Slot, configuration.Function, register));
-		configData.Write32(value);
+		ValidateRegister(register, 4);
+		if ((register & 3) != 0)
+			throw new ArgumentException("PCI configuration write is not aligned", nameof(register));
+		lock (configSync)
+		{
+			configAddress.Write32(GetIndex(configuration.Bus, configuration.Slot, configuration.Function, register));
+			configData.Write32(value);
+		}
 	}
 
 	public void WriteConfig16(PCIDeviceConfiguration configuration, byte register, ushort value)
 	{
-		configAddress.Write32(GetIndex(configuration.Bus, configuration.Slot, configuration.Function, register));
-		configData.Write16(value);
+		ValidateRegister(register, 2);
+		if ((register & 1) != 0)
+			throw new ArgumentException("PCI configuration write is not aligned", nameof(register));
+		lock (configSync)
+		{
+			configAddress.Write32(GetIndex(configuration.Bus, configuration.Slot, configuration.Function, register));
+			GetDataPort(register).Write16(value);
+		}
 	}
 
 	public void WriteConfig8(PCIDeviceConfiguration configuration, byte register, byte value)
 	{
-		configAddress.Write32(GetIndex(configuration.Bus, configuration.Slot, configuration.Function, register));
-		configData.Write8(value);
+		lock (configSync)
+		{
+			configAddress.Write32(GetIndex(configuration.Bus, configuration.Slot, configuration.Function, register));
+			GetDataPort(register).Write8(value);
+		}
 	}
 
 	#endregion IPCIController

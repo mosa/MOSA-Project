@@ -47,6 +47,16 @@ public static class HAL
 
 	public static ConstrainedPointer AllocateDmaMemory(uint size, uint alignment) => hardwareAbstraction.AllocateDmaMemory(size, alignment);
 
+	public static DeviceMemoryRegion MapDeviceMemory(ulong physicalAddress, ulong size, DeviceMemoryAttributes attributes) => hardwareAbstraction.MapDeviceMemory(physicalAddress, size, attributes);
+
+	public static DmaBuffer AllocateDmaBuffer(uint size, uint alignment) => hardwareAbstraction.AllocateDmaBuffer(size, alignment);
+
+	public static void MemoryBarrier() => hardwareAbstraction.MemoryBarrier();
+
+	public static void SynchronizeDma(DmaBuffer buffer, DmaDirection direction) => hardwareAbstraction.SynchronizeDma(buffer, direction);
+
+	public static bool TryGetTimestamp(out ulong timestamp, out ulong frequency) => hardwareAbstraction.TryGetTimestamp(out timestamp, out frequency);
+
 	public static void DebugWrite(string message) => hardwareAbstraction.DebugWrite(message);
 
 	public static void DebugWriteLine(string message) => hardwareAbstraction.DebugWriteLine(message);

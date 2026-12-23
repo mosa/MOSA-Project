@@ -2,6 +2,7 @@
 
 using Mosa.DeviceSystem.Disks;
 using Mosa.DeviceSystem.Framework;
+using Mosa.DeviceSystem.HardwareAbstraction;
 
 namespace Mosa.DeviceSystem.Services;
 
@@ -19,22 +20,34 @@ public class PartitionService : BaseService
 
 	public void CreatePartitionDevices()
 	{
-		// FIXME: Do not create multiple partition devices if this method executed more than once
-
 		var disks = deviceService.GetDevices<IDiskDevice>(DeviceStatus.Online);
 
 		// Find all online disk devices
 		foreach (var device in disks)
 		{
-			var diskDevice = device.DeviceDriver as IDiskDevice;
+			if (device.DeviceDriver is not IDiskDevice diskDevice)
+				continue;
 
-			var mbr = new MasterBootBlock(diskDevice);
+			MasterBootBlock mbr;
+			try
+			{
+				mbr = new MasterBootBlock(diskDevice);
+			}
+			catch (System.Exception exception)
+			{
+				HAL.DebugWriteLine("Unable to read partition table: " + exception.Message);
+				continue;
+			}
 			if (!mbr.Valid)
-				return;
+				continue;
 
 			for (var i = 0U; i < MasterBootBlock.MaxPartitions; i++)
 			{
 				if (mbr.Partitions[i].PartitionType == PartitionType.Empty)
+					continue;
+				if (mbr.Partitions[i].TotalBlocks == 0 || mbr.Partitions[i].StartLBA > diskDevice.TotalBlocks || mbr.Partitions[i].TotalBlocks > diskDevice.TotalBlocks - mbr.Partitions[i].StartLBA)
+					continue;
+				if (deviceService.CheckExists(device, mbr.Partitions[i].StartLBA))
 					continue;
 
 				var configuration = new DiskPartitionConfiguration
@@ -42,7 +55,7 @@ public class PartitionService : BaseService
 					Index = i,
 					StartLBA = mbr.Partitions[i].StartLBA,
 					TotalBlocks = mbr.Partitions[i].TotalBlocks,
-					ReadOnly = false,
+					ReadOnly = !diskDevice.CanWrite,
 				};
 
 				deviceService.Initialize(new PartitionDeviceDriver(), device, true, configuration, null, null);

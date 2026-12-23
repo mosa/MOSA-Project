@@ -87,8 +87,8 @@ public class VMwareVMXNET3 : BaseDeviceDriver, INetworkDevice
 
 		var passThroughBar = configuration.BaseAddresses[0];
 		var deviceBar = configuration.BaseAddresses[1];
-		if (passThroughBar == null || passThroughBar.Region != AddressType.Memory || passThroughBar.Size < 4096
-			|| deviceBar == null || deviceBar.Region != AddressType.Memory || deviceBar.Size < 4096)
+		if (passThroughBar == null || passThroughBar.Region != AddressType.Memory || passThroughBar.Size < 4096 || !passThroughBar.IsLegacyRepresentable
+			|| deviceBar == null || deviceBar.Region != AddressType.Memory || deviceBar.Size < 4096 || !deviceBar.IsLegacyRepresentable)
 		{
 			Device.Status = DeviceStatus.Error;
 			return;

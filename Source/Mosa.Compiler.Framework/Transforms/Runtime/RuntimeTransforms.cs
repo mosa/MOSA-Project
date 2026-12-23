@@ -14,7 +14,6 @@ public static class RuntimeTransforms
 		IsInstanceOfInterfaceType.Instance,
 		IsInstanceOfType.Instance,
 		GetVirtualFunctionPtr.Instance,
-		Rethrow.Instance,
 		Box.Instance,
 		Box32.Instance,
 		Box64.Instance,
