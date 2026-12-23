@@ -53,4 +53,23 @@ internal static class LimineProcessorValidator
 
 	[Mosa.Runtime.NoSafePoint]
 	internal static int GetSlot(int[] slots, uint apicId) => slots == null || apicId >= slots.Length ? -1 : slots[apicId];
+
+	[Mosa.Runtime.NoSafePoint]
+	internal static bool MatchesApicRegisters(uint expectedId, uint idRegister, uint versionRegister)
+		=> expectedId < 255 && idRegister >> 24 == expectedId && (versionRegister & 0xFF) != 0 && (versionRegister & 0xFF) != 0xFF;
+
+	[Mosa.Runtime.NoSafePoint]
+	internal static bool SupportsRoutingSnapshot(uint versionRegister) => ((versionRegister >> 16) & 0xFF) >= 4;
+
+	[Mosa.Runtime.NoSafePoint]
+	internal static bool IsIpiProbeHeaderQuiescent(uint version, uint spurious, uint taskPriority, uint processorPriority)
+	{
+		var maxLvt = (version >> 16) & 0xFF;
+		return maxLvt is >= 5 and <= 6 && (spurious & 0x1FF) == 0xFF &&
+			(taskPriority & 0xFF) == 0 && (processorPriority & 0xFF) == 0;
+	}
+
+	[Mosa.Runtime.NoSafePoint]
+	internal static bool AreIpiProbeLvtsMasked(uint timer, uint thermal, uint performance, uint lint0, uint lint1, uint error, uint cmci)
+		=> (timer & thermal & performance & lint0 & lint1 & error & cmci & (1u << 16)) != 0;
 }

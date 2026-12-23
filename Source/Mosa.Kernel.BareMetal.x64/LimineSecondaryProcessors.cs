@@ -24,6 +24,13 @@ public static class LimineSecondaryProcessors
 	private static ulong managedMtrrAddress;
 	private static ulong managedMtrrPat;
 	private static byte managedMtrrType;
+	private static bool managedApicRegisterProbe;
+	private static bool managedApicRegisterInjectFailure;
+	private static bool managedIpiProbe;
+	private static Pointer managedApicMapping;
+	private static ulong managedApicRoot;
+	private static ulong managedApicPagingMode;
+	private static uint[] managedApicRouting;
 	private static ulong managedContainmentIdtr;
 	private static bool managedParallelProbe;
 	private static bool parallelInjectFailure;
@@ -160,11 +167,27 @@ public static class LimineSecondaryProcessors
 		var interruptRequested = BootOptions.IsValue("x64-ap-interrupt-test", "1");
 		var mtrrRequested = BootOptions.IsValue("x64-ap-mtrr-test", "1");
 		var mtrrFailureRequested = BootOptions.IsValue("x64-ap-mtrr-failure-test", "1");
+		var apicRegisterRequested = BootOptions.IsValue("x64-ap-apic-register-test", "1");
+		var apicFailureRequested = BootOptions.IsValue("x64-ap-apic-register-failure-test", "1");
+		var ipiRequested = BootOptions.IsValue("x64-ap-ipi-test", "1");
+		var ipiFailureRequested = BootOptions.IsValue("x64-ap-ipi-failure-test", "1");
+		var ipiLateRequested = BootOptions.IsValue("x64-ap-ipi-late-test", "1");
+		var ipiPreflightRequested = BootOptions.IsValue("x64-ap-ipi-preflight-failure-test", "1");
+		var ipiCleanupRequested = BootOptions.IsValue("x64-ap-ipi-cleanup-failure-test", "1");
+		var tlbRequested = BootOptions.IsValue("x64-ap-tlb-test", "1");
+		var tlbFailureRequested = BootOptions.IsValue("x64-ap-tlb-failure-test", "1");
 		var debugWasEnabled = Debug.IsEnabled;
 		if (quarantineRequested || managedRequested || managedFailureRequested || interruptRequested || mtrrRequested)
 			Debug.Enable();
 		if ((managedRequested && !quarantineRequested) || ((managedFailureRequested || interruptRequested || mtrrRequested || parallelRequested) && !managedRequested) ||
-			(mtrrFailureRequested && !mtrrRequested) || (parallelFailureRequested && !parallelRequested) ||
+			(mtrrFailureRequested && !mtrrRequested) || (apicRegisterRequested && (!mtrrRequested || mtrrFailureRequested || managedFailureRequested)) ||
+			(apicFailureRequested && !apicRegisterRequested) || (parallelFailureRequested && !parallelRequested) ||
+			(ipiRequested && (!apicRegisterRequested || apicFailureRequested)) ||
+			((ipiFailureRequested || ipiLateRequested || ipiPreflightRequested || ipiCleanupRequested) && !ipiRequested) ||
+			(ipiFailureRequested && (ipiLateRequested || ipiPreflightRequested || ipiCleanupRequested)) ||
+			(ipiLateRequested && (ipiPreflightRequested || ipiCleanupRequested)) || (ipiPreflightRequested && ipiCleanupRequested) ||
+			(tlbRequested && (!ipiRequested || ipiFailureRequested || ipiLateRequested || ipiPreflightRequested || ipiCleanupRequested)) ||
+			(tlbFailureRequested && !tlbRequested) ||
 			(parallelRequested && (managedFailureRequested || mtrrRequested)))
 		{
 			Debug.Enable();
@@ -199,6 +222,16 @@ public static class LimineSecondaryProcessors
 			Debug.WriteLine("x64.AP: invalid Limine processor array or BSP ID");
 			if (quarantineRequested) Debug.Fatal();
 			return;
+		}
+		if (apicRegisterRequested && cpuCount < 2)
+		{
+			Debug.WriteLine("x64.AP: APIC register probe requires a secondary processor");
+			Debug.Fatal();
+		}
+		if (tlbFailureRequested && cpuCount < 3)
+		{
+			Debug.WriteLine("x64.AP: TLB failure probe requires at least two secondary processors");
+			Debug.Fatal();
 		}
 
 		var ids = new bool[255];
@@ -329,11 +362,44 @@ public static class LimineSecondaryProcessors
 		managedProbeInjectFailure = BootOptions.IsValue("x64-ap-managed-failure-test", "1");
 		managedInterruptProbe = BootOptions.IsValue("x64-ap-interrupt-test", "1");
 		managedMtrrProbe = BootOptions.IsValue("x64-ap-mtrr-test", "1");
-		if (managedMtrrProbe && (!LocalAPIC.TryInspectBootstrap(out managedMtrrAddress, out managedMtrrPat) ||
-			!LocalAPIC.TryInspectMtrr(out managedMtrrType)))
+		managedApicRegisterProbe = BootOptions.IsValue("x64-ap-apic-register-test", "1");
+		managedApicRegisterInjectFailure = BootOptions.IsValue("x64-ap-apic-register-failure-test", "1");
+		managedIpiProbe = BootOptions.IsValue("x64-ap-ipi-test", "1");
+		var injectIpiFailure = BootOptions.IsValue("x64-ap-ipi-failure-test", "1");
+		var delayIpi = BootOptions.IsValue("x64-ap-ipi-late-test", "1");
+		var injectPreflightFailure = BootOptions.IsValue("x64-ap-ipi-preflight-failure-test", "1");
+		var injectCleanupFailure = BootOptions.IsValue("x64-ap-ipi-cleanup-failure-test", "1");
+		var testTlb = BootOptions.IsValue("x64-ap-tlb-test", "1");
+		var injectTlbFailure = BootOptions.IsValue("x64-ap-tlb-failure-test", "1");
+		var tlbAddress = Pointer.Zero;
+		var tlbOldFrame = Pointer.Zero;
+		var tlbNewFrame = Pointer.Zero;
+		if (testTlb)
 		{
-			Debug.WriteLine("x64.AP: BSP MTRR snapshot unavailable");
-			Debug.Fatal();
+			var pages = VirtualPageAllocator.ReservePages(3);
+			tlbOldFrame = VirtualPageAllocator.Allocate(pages);
+			tlbNewFrame = VirtualPageAllocator.Allocate(pages + Page.Size);
+			pages.Store32(0, ApIpiProbe.TlbOldValue);
+			(pages + Page.Size).Store32(0, injectTlbFailure ? ApIpiProbe.TlbNewValue ^ 1u : ApIpiProbe.TlbNewValue);
+			tlbAddress = pages + 2 * Page.Size;
+		}
+		if (managedApicRegisterProbe)
+			managedApicRouting = new uint[7];
+		if (managedApicRegisterInjectFailure)
+			Debug.WriteLine("x64.AP: APIC register identity failure probe");
+		if (injectIpiFailure)
+			Debug.WriteLine("x64.AP: IPI failure after first acknowledgement probe");
+		if (managedMtrrProbe)
+		{
+			byte type = 0;
+			if (!LocalAPIC.TryInspectBootstrap(out var physical, out var pat) || !LocalAPIC.TryInspectMtrr(out type))
+			{
+				Debug.WriteLine("x64.AP: BSP MTRR snapshot unavailable");
+				Debug.Fatal();
+			}
+			managedMtrrAddress = physical;
+			managedMtrrPat = pat;
+			managedMtrrType = type;
 		}
 		if (BootOptions.IsValue("x64-ap-mtrr-failure-test", "1"))
 		{
@@ -386,6 +452,26 @@ public static class LimineSecondaryProcessors
 			managedContainmentIdtr = handoff.ToUInt64();
 			if (managedParallelProbe)
 				parallelContainmentIdtrs[id] = handoff.ToUInt64();
+			if (testTlb)
+				PageTable.MapVirtualAddressToPhysical(tlbAddress, tlbOldFrame);
+			var mappingState = 0u;
+			if (managedApicRegisterProbe)
+			{
+				if (!PageTable.TryBeginSecondaryApicProbe(managedMtrrAddress, managedMtrrPat, managedMtrrType,
+					out var mapping, out mappingState, out var root, out var pagingMode))
+				{
+					Debug.WriteLine("x64.AP: APIC register mapping audit failed");
+					Debug.Fatal();
+				}
+				managedApicMapping = mapping;
+				managedApicRoot = root;
+				managedApicPagingMode = pagingMode;
+				if (managedIpiProbe && !ApIpiProbe.Prepare(mapping, id, delayIpi, injectPreflightFailure, injectCleanupFailure, tlbAddress, tlbNewFrame))
+				{
+					Debug.WriteLine("x64.AP: IPI sender preparation failed");
+					Debug.Fatal();
+				}
+			}
 			info.Store64(24, handoff.ToUInt64());
 			Debug.WriteLine("x64.AP: releasing APIC ID: ", (ulong)id);
 			if (!testTimeout && Native.CmpXChgLoad64((info + 16).ToInt64(), entry.ToInt64(), 0) != 0)
@@ -432,17 +518,75 @@ public static class LimineSecondaryProcessors
 			}
 			else if (testManaged)
 			{
+				if (managedIpiProbe && !ApIpiProbe.Send(injectIpiFailure))
+				{
+					if (injectPreflightFailure && ApIpiProbe.PreflightFailureObserved())
+						Debug.WriteLine("x64.AP: unmasked LVT rejected before IPI send");
+					if (injectTlbFailure)
+					{
+						for (var attempt = 0u; attempt < PollLimit && !ApIpiProbe.TlbFailureObserved(); attempt++)
+							Native.Pause();
+						if (ApIpiProbe.TlbFailureObserved())
+							Debug.WriteLine("x64.AP: TLB replacement mismatch detected after IPI");
+					}
+					if (delayIpi)
+					{
+						if (Native.CmpXChgLoad32((handoff + 16).ToInt64(), 0, 0) != 1)
+						{
+							Debug.WriteLine("x64.AP: delayed IPI target left managed wait");
+							Debug.Fatal();
+						}
+						Debug.WriteLine("x64.AP: delayed IPI target remains in managed wait");
+					}
+					Debug.WriteLine("x64.AP: IPI exchange failed for APIC ID: ", (ulong)id);
+					Debug.Fatal();
+				}
 				for (var attempt = 0u; attempt < PollLimit && status == 1; attempt++)
 				{
 					status = Native.CmpXChgLoad32((handoff + 16).ToInt64(), 0, 0);
+					if (injectCleanupFailure && ApIpiProbe.CleanupFailureObserved())
+					{
+						Debug.WriteLine("x64.AP: IPI cleanup failure retained target and mapping");
+						Debug.Fatal();
+					}
 					Native.Pause();
 				}
 				var managedId = Native.CmpXChgLoad32(ref managedProbeId, 0, 0);
-				if (managedId != (int)id + 1 || status != 2)
+				if (status != 2)
+				{
+					// A late AP could still use the audited mapping, so keep its lock on fatal timeout.
+					Debug.WriteLine("x64.AP: managed probe did not return for APIC ID: ", (ulong)id);
+					Debug.Fatal();
+				}
+				if (managedIpiProbe && !ApIpiProbe.Complete())
+				{
+					Debug.WriteLine("x64.AP: IPI completion failed for APIC ID: ", (ulong)id);
+					Debug.Fatal();
+				}
+				if (managedApicRegisterProbe && !PageTable.FinishSecondaryApicProbe(managedMtrrAddress, managedMtrrPat,
+					managedMtrrType, managedApicMapping, mappingState))
+				{
+					Debug.WriteLine("x64.AP: APIC register mapping changed during probe");
+					Debug.Fatal();
+				}
+				if (managedId != (int)id + 1)
 				{
 					Debug.WriteLine("x64.AP: managed probe failed for APIC ID: ", (ulong)id);
 					Debug.Fatal();
 				}
+				if (managedApicRegisterProbe)
+				{
+					Debug.WriteLine("x64.AP: APIC routing snapshot for ID: ", (ulong)id);
+					Debug.WriteLine("x64.AP: SVR: ", new Hex(managedApicRouting[0]));
+					Debug.WriteLine("x64.AP: TPR: ", new Hex(managedApicRouting[1]));
+					Debug.WriteLine("x64.AP: PPR: ", new Hex(managedApicRouting[2]));
+					Debug.WriteLine("x64.AP: ICR: ", new Hex(managedApicRouting[3]));
+					Debug.WriteLine("x64.AP: LVT timer: ", new Hex(managedApicRouting[4]));
+					Debug.WriteLine("x64.AP: LINT0: ", new Hex(managedApicRouting[5]));
+					Debug.WriteLine("x64.AP: LINT1: ", new Hex(managedApicRouting[6]));
+				}
+				if (testTlb)
+					Debug.WriteLine("x64.AP: TLB remap and IPI invalidation verified for ID: ", (ulong)id);
 				ManagedProbeCount++;
 			}
 			if (testException)
@@ -589,7 +733,21 @@ public static class LimineSecondaryProcessors
 			Native.CmpXChgLoad32(ref managedProbeId, -1, 0);
 			return;
 		}
+		if (managedApicRegisterProbe && !LocalAPIC.TestSecondaryRegisters(managedApicMapping, managedApicRoot,
+			managedApicPagingMode, managedMtrrAddress, managedMtrrPat, managedMtrrType,
+			(uint)(managedApicRegisterInjectFailure ? id ^ 1 : id), managedApicRouting))
+		{
+			Native.CmpXChgLoad32(ref managedProbeId, -1, 0);
+			return;
+		}
 		if (managedInterruptProbe && !TryManagedInterruptProbe(managedContainmentIdtr))
+		{
+			Native.CmpXChgLoad32(ref managedProbeId, -1, 0);
+			return;
+		}
+		if (managedIpiProbe && (!ApIpiProbe.RunTarget(managedContainmentIdtr) ||
+			!LocalAPIC.TestSecondaryRegisters(managedApicMapping, managedApicRoot, managedApicPagingMode,
+				managedMtrrAddress, managedMtrrPat, managedMtrrType, (uint)id, managedApicRouting)))
 		{
 			Native.CmpXChgLoad32(ref managedProbeId, -1, 0);
 			return;

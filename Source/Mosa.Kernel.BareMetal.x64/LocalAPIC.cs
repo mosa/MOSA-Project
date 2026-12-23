@@ -56,6 +56,28 @@ public static class LocalAPIC
 			TryInspectMtrr(expectedAddress, out var type) && type == expectedType;
 	}
 
+	internal static bool TestSecondaryRegisters(Pointer mapping, ulong root, ulong pagingMode, ulong physical, ulong pat, byte memoryType, uint expectedId, uint[] routing)
+	{
+		const ulong physicalMask = 0x000FFFFFFFFFF000UL;
+		if (mapping.IsNull || root == 0 || routing == null || routing.Length != 7 || (Native.GetCR3() & physicalMask) != root ||
+			(Native.GetCR4() & (1UL << 12)) != pagingMode || !MatchesSecondaryMtrr(physical, pat, memoryType))
+			return false;
+		Native.Invlpg(mapping.ToUInt64());
+		var id = mapping.Load32(0x20);
+		var version = mapping.Load32(0x30);
+		if (!LimineProcessorValidator.MatchesApicRegisters(expectedId, id, version) || !LimineProcessorValidator.SupportsRoutingSnapshot(version))
+			return false;
+		routing[0] = mapping.Load32(0xF0);
+		routing[1] = mapping.Load32(0x80);
+		routing[2] = mapping.Load32(0xA0);
+		routing[3] = mapping.Load32(0x300);
+		routing[4] = mapping.Load32(0x320);
+		routing[5] = mapping.Load32(0x350);
+		routing[6] = mapping.Load32(0x360);
+		return (Native.GetCR3() & physicalMask) == root &&
+			(Native.GetCR4() & (1UL << 12)) == pagingMode && MatchesSecondaryMtrr(physical, pat, memoryType);
+	}
+
 	private static bool TryInspectMtrr(ulong physicalAddress, out byte memoryType)
 	{
 		memoryType = 0;

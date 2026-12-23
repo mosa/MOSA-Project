@@ -167,6 +167,12 @@ public static partial class IDT
 		if (vector == SpuriousVector)
 			return;
 
+		if (vector == ApIpiProbe.Vector)
+		{
+			ApIpiProbe.HandleInterrupt();
+			return;
+		}
+
 		if (vector == UnitTestVector)
 		{
 			Interrupt?.Invoke((uint)vector, (uint)errorCode);
