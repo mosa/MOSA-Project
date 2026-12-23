@@ -97,6 +97,7 @@
 <p class="caption" role="heading"><span class="caption-text">Development</span></p>
 <ul class="current">
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Development</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#scheduler-priorities">Scheduler priorities</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#demo-testing">Demo testing</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#unit-testing">Unit Testing</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="#compiler-xunit-tests">Compiler xUnit tests</a></li>
@@ -141,6 +142,11 @@
              
   <section id="development">
 <h1>Development<a class="headerlink" href="#development" title="Link to this heading"></a></h1>
+<section id="scheduler-priorities">
+<h2>Scheduler priorities<a class="headerlink" href="#scheduler-priorities" title="Link to this heading"></a></h2>
+<p>The bare-metal scheduler exposes <code class="docutils literal notranslate"><span class="pre">SchedulerPriority.Low</span></code>, <code class="docutils literal notranslate"><span class="pre">Medium</span></code> and <code class="docutils literal notranslate"><span class="pre">High</span></code>. Threads default to Medium; use the priority overloads of <code class="docutils literal notranslate"><span class="pre">Scheduler.CreateThread</span></code>, <code class="docutils literal notranslate"><span class="pre">CreateThreadOnProcessor</span></code> or <code class="docutils literal notranslate"><span class="pre">CreateRecyclableThreadOnProcessor</span></code> to set it before a thread becomes runnable. An existing kernel <code class="docutils literal notranslate"><span class="pre">Thread.Priority</span></code> can also be changed, and <code class="docutils literal notranslate"><span class="pre">ThreadSnapshot.Priority</span></code> reports the observed category. <code class="docutils literal notranslate"><span class="pre">Scheduler.ParallelFor</span></code> workers inherit the caller’s priority for each invocation. Its optional worker-name overload labels each assigned worker with a one-based instance number; the name remains until that worker is assigned another job.</p>
+<p>Internally Low, Medium and High use values 3, 5 and 7 respectively. Each value is the maximum number of timer ticks in a turn; an explicit yield, sleep, termination or idle wait ends the turn early. The scheduler scans runnable threads in round-robin order on each processor, so a lower-priority runnable thread is not skipped by higher-priority threads. A priority change takes effect when the next turn begins. Scheduling remains processor-bound and priorities do not guarantee wall-clock latency or resolve priority inversion on shared locks.</p>
+</section>
 <section id="demo-testing">
 <h2>Demo testing<a class="headerlink" href="#demo-testing" title="Link to this heading"></a></h2>
 <p>After a visible Nova desktop change, refresh the shared introduction and demo screenshot. Build the solution, install Python 3 and QEMU, then run from the repository root:</p>
