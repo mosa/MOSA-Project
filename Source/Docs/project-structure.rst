@@ -39,7 +39,7 @@ It is a dependency of **Mosa.DeviceDriver**.
 Mosa.FileSystem
 ***************
 
-It implements the file system used in MOSA. It currently only supports FAT12 and FAT16.
+It implements the FAT32 file system used by MOSA boot images. FAT12 and FAT16 remain available to the library for compatibility.
 
 *********************
 Mosa.Kernel.BareMetal
