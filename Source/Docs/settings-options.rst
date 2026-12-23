@@ -52,6 +52,7 @@ Compiler Settings
     Compiler.Platform,"Target platform: x86, x64, ARM32, ARM64"
     Compiler.SourceFiles,File name(s) of the source file(s)
     Compiler.TraceLevel,Trace level for debugging
+    Compiler.x86.LegacySupport,"Currently avoids x86 BMI2 shifts; other CPU requirements remain"
 
 Compiler Debug Settings
 -----------------------

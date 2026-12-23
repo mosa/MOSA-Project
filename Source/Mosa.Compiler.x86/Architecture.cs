@@ -157,14 +157,14 @@ public sealed class Architecture : BaseArchitecture
 		[
 			new AdvanceTransformStage(),
 			new IRTransformationStage(),
-			mosaSettings.PlatformOptimizations ? new Stages.OptimizationStage() : null,
+			mosaSettings.PlatformOptimizations ? new Stages.OptimizationStage(mosaSettings.X86LegacySupport) : null,
 			new PlatformTransformStage(),
 		]);
 
 		pipeline.InsertBefore<CodeGenerationStage>(
 		[
 			new PlatformTransformStage(),
-			mosaSettings.PlatformOptimizations ? new Stages.OptimizationStage() : null,
+			mosaSettings.PlatformOptimizations ? new Stages.OptimizationStage(mosaSettings.X86LegacySupport) : null,
 		]);
 	}
 
