@@ -14,7 +14,14 @@ After a visible Nova desktop change, refresh the shared introduction and demo sc
 
 The script compiles a fresh x86 image, boots QEMU headlessly and captures the 1280x720 VirtIO desktop with the packaged wallpaper to ``Source/Docs/images/nova-desktop.png``. It waits until CPU Performance Monitor shows a CPU percentage, failing on timeout rather than saving an unavailable reading. It uses the bundled Windows QEMU or ``qemu-system-i386`` on PATH; use ``--qemu <path>`` to select another executable. Review the resulting image before committing it. This is a manual refresh, not an automatic check for visual changes.
 
-Nova's renamed-entry validation below boots its x86, x64 and ARM32 console images in QEMU. For compiler validation, run it with both ``--optimization 0`` and ``--optimization 9``.
+Nova's renamed-entry validation below boots its x86, x64 and ARM32 console images in QEMU. It also checks x64 framebuffer output and exercises keyboard input, backspace, help, unknown commands and quit. For compiler validation, run it with both ``--optimization 0`` and ``--optimization 9``.
+
+On Windows, the experimental x64 desktop has a separate QEMU smoke test, run after building the solution::
+
+   python Diagnostics/DeveloperValidation/X64NovaDesktopSmoke.py --optimization 0
+   python Diagnostics/DeveloperValidation/X64NovaDesktopSmoke.py --optimization 9
+
+It compiles a fresh UEFI image, requires the Limine framebuffer and first-frame markers, restores the main terminal using the mouse, and checks its rendered ``help`` output and ``showpci`` report heading after keyboard input. This checks only a small portion of the desktop and does not establish scheduler, GC, SMP or physical-hardware safety. It uses the repository's Windows QEMU and firmware; ``--timeout`` adjusts the guest timeout and ``--screen`` saves the final screenshot.
 
 For Nova's x86 background, build a disk image with ``-autolaunch-off -vmware-svga -include NovaAssets -bootoptions serialdebug`` from the output directory, then run:
 

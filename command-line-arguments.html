@@ -169,7 +169,10 @@ its containment IDT; this experiment is not validated for physical hardware. The
 precedence, and the x64 request is rejected for custom Limine entry points. The x64 Limine compiler rejects
 <code class="docutils literal notranslate"><span class="pre">experimental-secondary-scheduler=1</span></code> because the feature is not implemented. The separate
 <code class="docutils literal notranslate"><span class="pre">x64-scheduler-test=1</span></code> option enables an isolated single-processor TestWorld diagnostic only;
-it does not enable SMP scheduling or establish general GC safety. The separately gated
+it does not enable SMP scheduling or establish general GC safety. For Nova only,
+<code class="docutils literal notranslate"><span class="pre">experimental-x64-nova=1,novaui=windows</span></code> opts into the single-processor x64 UEFI desktop;
+it does not establish general scheduler or GC safety and cannot be combined with a Limine SMP
+request. See <a class="reference internal" href="demos.html"><span class="doc">Demos</span></a> for launch scripts and limitations. The separately gated
 <code class="docutils literal notranslate"><span class="pre">x64-apic-register-test=1</span></code> runs a read-only BSP APIC register probe only when the Intel
 memory-type audit succeeds, one firmware processor is enabled, and no Limine SMP request exists.
 It does not attach or configure the APIC. See the x64 UEFI diagnostic README and
