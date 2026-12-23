@@ -125,8 +125,10 @@ public static class Startup
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
 
-		var isX86 = Platform.GetPlatformArchitecture() == Mosa.DeviceSystem.Misc.PlatformArchitecture.X86;
-		if (isX86)
+		var architecture = Platform.GetPlatformArchitecture();
+		var isX86 = architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.X86;
+		var deferredIrqs = isX86 || (architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.X64 && BootOptions.IsValue("experimental-x64-nova", "1"));
+		if (deferredIrqs)
 		{
 			Console.ForegroundColor = ConsoleColor.LightGreen;
 			Console.Write("> Deferred IRQ worker...");
@@ -140,7 +142,7 @@ public static class Startup
 		var hardware = new HardwareAbstractionLayer();
 		var deviceService = new DeviceService();
 		HAL.Set(hardware);
-		HAL.SetInterruptHandler(isX86 ? deviceService.ProcessDeferredInterrupt : deviceService.ProcessInterrupt);
+		HAL.SetInterruptHandler(deferredIrqs ? deviceService.ProcessDeferredInterrupt : deviceService.ProcessInterrupt);
 		HAL.SetInterruptTopHalfHandler(deviceService.ProcessInterruptTopHalf);
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
@@ -157,7 +159,6 @@ public static class Startup
 		Console.WriteLine();
 		Console.WriteLine("Initializing services...");
 
-		var architecture = Platform.GetPlatformArchitecture();
 		var isX86Family = architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.X86 || architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.X64;
 
 		Console.ForegroundColor = ConsoleColor.LightGreen;
@@ -261,7 +262,7 @@ public static class Startup
 
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> Setting interrupt handler...");
-		if (isX86)
+		if (deferredIrqs)
 		{
 			InterruptManager.SetHandler(ProcessInterruptTopHalf);
 			InterruptManager.SetDeferredHandler(ProcessInterrupt);

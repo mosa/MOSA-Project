@@ -105,9 +105,14 @@ internal static class WindowsDesktop
 			display = multibootDisplay;
 			Debug.WriteLine("Nova Windows display: Multiboot framebuffer.");
 		}
+		else if (LimineDisplay.TryCreate(out var limineDisplay))
+		{
+			display = limineDisplay;
+			Debug.WriteLine("Nova Windows display: Limine framebuffer.");
+		}
 		else
 		{
-			Debug.WriteLine("Nova Windows requires a supported Multiboot RGB framebuffer; compile with -video.");
+			Debug.WriteLine("Nova Windows requires a supported RGB boot framebuffer.");
 			HAL.Abort("Nova Windows framebuffer unavailable.");
 			return;
 		}
@@ -117,7 +122,7 @@ internal static class WindowsDesktop
 			return;
 		}
 
-		ReportStatus("Display: " + (graphics != null ? "VirtIO GPU" : "Multiboot framebuffer")
+		ReportStatus("Display: " + (graphics != null ? "VirtIO GPU" : display is LimineDisplay ? "Limine framebuffer" : "Multiboot framebuffer")
 			+ ", initial size " + display.Width + "x" + display.Height);
 		ShowProgress(display, "Loading wallpaper...", 1);
 		var compositor = new Compositor(display);

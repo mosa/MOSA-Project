@@ -13,6 +13,30 @@ public static class PlatformPlug
 	public static void ForceInclude()
 	{ }
 
+	[NoSafePoint]
+	[Plug("Mosa.Runtime.MonitorSupport::GetCurrentOwner")]
+	public static uint GetMonitorOwner() => BareMetal.Scheduler.CurrentMonitorOwner;
+
+	[NoSafePoint]
+	[Plug("Mosa.Runtime.MonitorSupport::OnAcquired")]
+	public static void MonitorAcquired(uint owner) => BareMetal.Scheduler.RecordMonitorAcquired(owner);
+
+	[NoSafePoint]
+	[Plug("Mosa.Runtime.MonitorSupport::OnReleased")]
+	public static void MonitorReleased(uint owner) => BareMetal.Scheduler.RecordMonitorReleased(owner);
+
+	[NoSafePoint]
+	[Plug("Mosa.Runtime.MonitorSupport::OnContention")]
+	public static void YieldForMonitor()
+	{
+		var state = Native.SaveAndDisableInterrupts();
+		if ((state & 0x200) != 0)
+		{
+			Native.Sti();
+			BareMetal.Scheduler.YieldForMonitor();
+		}
+	}
+
 	[Plug("Mosa.Kernel.BareMetal.Platform::Setup")]
 	public static void Setup(Pointer stackFrame)
 	{ }
@@ -28,6 +52,9 @@ public static class PlatformPlug
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::ImportMemoryMap")]
 	public static void ImportMemoryMap() => LimineBoot.ImportMemoryMap();
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetBootFramebufferResponse")]
+	public static Pointer GetBootFramebufferResponse() => LimineBoot.FramebufferResponse;
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::StartSecondaryProcessors")]
 	public static void StartSecondaryProcessors() => LimineSecondaryProcessors.Inspect();

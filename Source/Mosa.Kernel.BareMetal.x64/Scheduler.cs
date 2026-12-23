@@ -14,11 +14,13 @@ internal static class Scheduler
 	internal const byte YieldVector = 253;
 	internal const byte TerminationVector = 254;
 
+	internal static bool IsEnabled => BootOptions.IsValue("x64-scheduler-test", "1") || BootOptions.IsValue("experimental-x64-nova", "1");
+
 	internal static void Start()
 	{
-		if (!BootOptions.IsValue("x64-scheduler-test", "1") || LimineSecondaryProcessors.IsRequested)
+		if (!IsEnabled || LimineSecondaryProcessors.IsRequested)
 		{
-			Debug.WriteLine("x64.Scheduler: requires the single-processor scheduler test without Limine SMP");
+			Debug.WriteLine("x64.Scheduler: requires an experimental single-processor mode without Limine SMP");
 			Debug.Fatal();
 		}
 		Native.Cli();
@@ -43,7 +45,7 @@ internal static class Scheduler
 
 	internal static Pointer SetupThreadStack(Pointer stackTop, Pointer methodAddress, Pointer termAddress)
 	{
-		if (!BootOptions.IsValue("x64-scheduler-test", "1"))
+		if (!IsEnabled)
 			return Pointer.Zero;
 
 		// Match the interrupt stub's saved-register frame and its aligned FXSAVE area.

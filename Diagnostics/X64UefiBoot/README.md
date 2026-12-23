@@ -8,9 +8,9 @@ preserving Limine's higher-half kernel mappings. An x64 IDT handles processor
 exceptions and legacy PIC vectors; x64 local APIC, scheduler and SMP support
 remain incomplete. The diagnostic enables TestWorld probes for software
 interrupts 32, 47, 250 and spurious vector 255, saved interrupt-state restoration,
-two hardware PIC timer interrupts, read-only APIC base and PAT MSR checks, and
-ACPI firmware processor counts. It waits for these probes and the managed entry
-banner on COM1. The QEMU test uses `-cpu max` because current x64 code generation emits BMI2 shift
+two hardware PIC timer interrupts, 32-bit PCI configuration-address port input,
+read-only APIC base and PAT MSR checks, and ACPI firmware processor counts. It waits
+for these probes and the managed entry banner on COM1. The QEMU test uses `-cpu max` because current x64 code generation emits BMI2 shift
 instructions. The UEFI path uses Limine's native protocol and higher-half ELF64 at
 `0xffffffff80000000`. The BIOS path remains Multiboot2; the x86 BIOS path is
 unchanged.

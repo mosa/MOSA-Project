@@ -32,7 +32,7 @@ public static partial class IDT
 		Debug.WriteLine("x64.IDT:Setup()");
 
 		Interrupt = null;
-		schedulerTest = BootOptions.IsValue("x64-scheduler-test", "1");
+		schedulerTest = Scheduler.IsEnabled;
 		IDTTable = BootPageAllocator.AllocatePage();
 		IDTR = BootPageAllocator.AllocatePage();
 		CodeSelector = (ushort)Native.GetCS();
