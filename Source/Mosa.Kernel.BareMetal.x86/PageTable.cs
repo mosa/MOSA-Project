@@ -78,6 +78,11 @@ internal static class PageTable
 		RestrictTrampolinePageToSupervisor();
 		trampolineMappingsProtected = true;
 		MapLocalApic();
+		if (!BootClock.Address.IsNull)
+		{
+			var address = BootClock.Address.ToUInt32();
+			PageTables.Store32(address >> 10, address | Constant.Present | Constant.ReadWrite | Constant.WriteThrough | Constant.CacheDisable);
+		}
 
 		Debug.WriteLine("x86.PageTable:Initialize() [Exit]");
 	}

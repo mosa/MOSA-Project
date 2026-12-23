@@ -61,6 +61,7 @@ internal static class AcpiProcessorDiscovery
 		}
 
 		DiscoverPerformanceTimer(root, width, memoryMap, entrySize, entries);
+		DiscoverBootClock(root, width, memoryMap, entrySize, entries);
 
 		for (var offset = (int)HeaderSize; offset < root.Length; offset += width)
 		{
@@ -121,6 +122,29 @@ internal static class AcpiProcessorDiscovery
 		}
 
 		Debug.WriteLine("ACPI: MADT not found");
+	}
+
+	private static void DiscoverBootClock(byte[] root, int width, Pointer memoryMap, uint entrySize, uint entries)
+	{
+		const uint hpetSignature = 0x54455048;
+		for (var offset = (int)HeaderSize; offset < root.Length; offset += width)
+		{
+			var address = (ulong)Read32(root, offset);
+			if (width == 8)
+				address |= (ulong)Read32(root, offset + 4) << 32;
+			if (!IsFirmwareRange(address, HeaderSize, memoryMap, entrySize, entries)
+				|| new Pointer(address).Load32() != hpetSignature)
+				continue;
+			if (!TryReadTable(address, hpetSignature, memoryMap, entrySize, entries, out var table)
+				|| table.Length < 56 || table[40] != 0 || Read32(table, 48) != 0)
+				break;
+			var timerAddress = Read32(table, 44);
+			if (timerAddress < 0xFED00000 || timerAddress > 0xFED03000 || (timerAddress & 4095) != 0)
+				break;
+			BootClock.Initialize(timerAddress);
+			return;
+		}
+		Debug.WriteLine("Boot clock: supported HPET unavailable.");
 	}
 
 	private static void DiscoverPerformanceTimer(byte[] root, int width, Pointer memoryMap, uint entrySize, uint entries)

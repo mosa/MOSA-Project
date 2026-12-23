@@ -20,6 +20,7 @@ internal sealed class AdditionalTerminals
 	private int rows;
 	private int displayWidth;
 	private readonly Terminal boot;
+	private readonly Terminal system;
 	private Terminal active;
 	private Terminal dragging;
 	private Terminal resizing;
@@ -36,10 +37,12 @@ internal sealed class AdditionalTerminals
 		public readonly char[] Input = new char[128];
 		public int Length;
 		public bool IsBoot;
+		public bool IsSystem;
+		public bool IsReadOnly => IsBoot || IsSystem;
 	}
 
 	public AdditionalTerminals(WindowManager manager, Compositor compositor, Taskbar taskbar, GlyphCache glyphs,
-		int displayWidth, int columns, int rows)
+		int displayWidth, int columns, int rows, SystemConsoleLog systemLog)
 	{
 		this.manager = manager;
 		this.compositor = compositor;
@@ -51,6 +54,8 @@ internal sealed class AdditionalTerminals
 		boot = CreateTerminal(true, 36, 34);
 		ScreenConsole.ReplayBootCapture(new WindowsConsoleOutput(boot.Session));
 		manager.SetVisible(boot.Window, false);
+		system = CreateTerminal(false, 48, 46, systemLog);
+		manager.SetVisible(system.Window, false);
 	}
 
 	public void ResizeDesktop(int width, int height)
@@ -61,6 +66,7 @@ internal sealed class AdditionalTerminals
 		columns = Math.Min(80, (width - 48 - ConsoleScrollbar.Width) / 8);
 		rows = Math.Min(24, (height - 100) / 16);
 		Fit(boot);
+		Fit(system);
 		foreach (var terminal in terminals)
 			if (terminal != null)
 				Fit(terminal);
@@ -86,18 +92,22 @@ internal sealed class AdditionalTerminals
 
 	public bool HasFocus => active != null;
 
-	public bool OpenBoot()
+	public bool OpenBoot() => OpenConsole(boot, "Boot");
+
+	public bool OpenSystem() => OpenConsole(system, "System");
+
+	private bool OpenConsole(Terminal terminal, string label)
 	{
-		if (boot.Window.Client.IsMinimized)
-			manager.Restore(boot.Window);
-		if (!boot.Window.Client.Visible)
+		if (terminal.Window.Client.IsMinimized)
+			manager.Restore(terminal.Window);
+		if (!terminal.Window.Client.Visible)
 		{
 			if (!HasRoom())
 				return false;
-			manager.SetVisible(boot.Window, true);
-			taskbar.Add(boot.Window, "Boot", 88);
+			manager.SetVisible(terminal.Window, true);
+			taskbar.Add(terminal.Window, label, 88);
 		}
-		Focus(boot);
+		Focus(terminal);
 		return true;
 	}
 
@@ -123,22 +133,27 @@ internal sealed class AdditionalTerminals
 	private bool HasRoom()
 	{
 		var used = boot.Window.Client.Visible || boot.Window.Client.IsMinimized ? 1 : 0;
+		if (system.Window.Client.Visible || system.Window.Client.IsMinimized)
+			used++;
 		foreach (var terminal in terminals)
 			if (terminal != null)
 				used++;
 		return used < terminals.Length;
 	}
 
-	private Terminal CreateTerminal(bool isBoot, int x, int y)
+	private Terminal CreateTerminal(bool isBoot, int x, int y, SystemConsoleLog systemLog = null)
 	{
 		var terminal = new Terminal
 		{
-			Window = manager.Create(isBoot ? "Boot Console" : "Terminal", x, y, columns * 8 + ConsoleScrollbar.Width, rows * 16, WindowsDesktop.TitleHeight, true),
-			Session = new ConsoleSession(columns, rows, 1024, 0xFFFFFFFF, 0xFF101820),
+			Window = manager.Create(systemLog != null ? "System Console" : isBoot ? "Boot Console" : "Terminal", x, y, columns * 8 + ConsoleScrollbar.Width, rows * 16, WindowsDesktop.TitleHeight, true),
+			Session = systemLog != null ? systemLog.Session : new ConsoleSession(columns, rows, 1024, 0xFFFFFFFF, 0xFF101820),
 			Snapshot = new ConsoleSnapshot(columns, rows),
 			Renderer = new ConsoleRenderer(columns, rows, glyphs),
-			IsBoot = isBoot
+			IsBoot = isBoot,
+			IsSystem = systemLog != null
 		};
+		if (systemLog != null)
+			terminal.Session.Resize(columns, rows, 1024);
 		Fit(terminal);
 		DrawTitle(terminal);
 		return terminal;
@@ -161,6 +176,7 @@ internal sealed class AdditionalTerminals
 	private void RedrawTitles()
 	{
 		DrawTitle(boot);
+		DrawTitle(system);
 		foreach (var terminal in terminals)
 			if (terminal != null)
 				DrawTitle(terminal);
@@ -168,7 +184,7 @@ internal sealed class AdditionalTerminals
 
 	private void DrawTitle(Terminal terminal)
 	{
-		WindowTitleBar.Draw(terminal.Window, glyphs, terminal.IsBoot ? "Boot Console" : "Nova Terminal", Controls);
+		WindowTitleBar.Draw(terminal.Window, glyphs, terminal.IsSystem ? "System Console" : terminal.IsBoot ? "Boot Console" : "Nova Terminal", Controls);
 		var title = terminal.Window.TitleBar;
 		compositor.InvalidateClient(title, new Rectangle(0, 0, title.Client.Width, title.Client.Height));
 	}
@@ -247,6 +263,8 @@ internal sealed class AdditionalTerminals
 	{
 		if (boot.Window == window)
 			return boot;
+		if (system.Window == window)
+			return system;
 		foreach (var terminal in terminals)
 			if (terminal != null && terminal.Window == window)
 				return terminal;
@@ -259,7 +277,7 @@ internal sealed class AdditionalTerminals
 		dragging = null;
 		resizing = null;
 		taskbar.Remove(terminal.Window);
-		if (terminal.IsBoot)
+		if (terminal.IsReadOnly)
 			manager.SetVisible(terminal.Window, false);
 		else
 		{
@@ -281,7 +299,7 @@ internal sealed class AdditionalTerminals
 		else if (key.KeyType == KeyType.PageDown)
 			terminal.Session.ScrollBy(1 - terminal.Snapshot.VisibleRows);
 		var c = key.Character;
-		if (terminal.IsBoot)
+		if (terminal.IsReadOnly)
 			return;
 		if (c >= ' ' || c == '\n' || c == '\b')
 			terminal.Session.SetScrollback(0);
@@ -320,6 +338,7 @@ internal sealed class AdditionalTerminals
 	public void Render(bool cursorVisible)
 	{
 		Render(boot, cursorVisible);
+		Render(system, cursorVisible);
 		foreach (var terminal in terminals)
 			if (terminal != null)
 				Render(terminal, cursorVisible);
@@ -332,7 +351,7 @@ internal sealed class AdditionalTerminals
 			return;
 		terminal.Session.Capture(terminal.Snapshot);
 		var changed = terminal.Renderer.Render(terminal.Snapshot, client.Client,
-			!terminal.IsBoot && active == terminal && cursorVisible);
+			!terminal.IsReadOnly && active == terminal && cursorVisible);
 		if (!changed.IsEmpty)
 			compositor.InvalidateClient(client, changed);
 		var scrollDamage = terminal.Scrollbar.Draw(terminal.Snapshot, client.Client);

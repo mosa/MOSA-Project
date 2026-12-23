@@ -1762,12 +1762,20 @@
 			"MemoryRead": "true",
 			"OperandCount": 2,
 			"ResultCount": 1,
-			"ThreeTwoAddressConversion": "true",
-			"OpcodeEncodingAppend": "opcode=0x0F,opcode2=0x29",
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncodingAppend": "opcode=0x0F,opcode2=0x28",
 			"OpcodeEncoding": [
 				{
 					"Condition": "[base5][zero]",
 					"Encoding": "[x64-rex32-common-load-ebp+zero]"
+				},
+				{
+					"Condition": "[notesp][ESP]",
+					"Encoding": "[x64-rex32-common-load-register+esp]"
+				},
+				{
+					"Condition": "[base5][notesp]",
+					"Encoding": "[x64-rex32-common-load-ebp+register]"
 				},
 				{
 					"Condition": "[base4][zero]",
@@ -1902,7 +1910,7 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "",
-					"Encoding": "[x64-rex64],opcode=01100110,opcode2=00001111,opcode3=0x6E,mod=11,reg=reg3:o1,rm=reg3:r,rex.r=reg4x:o1,rex.x=0,rex.b=reg4x:r"
+					"Encoding": "[x64-rex64],opcode=01100110,opcode2=00001111,opcode3=0x6E,mod=11,reg=reg3:r,rm=reg3:o1,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o1"
 				}
 			]
 		},

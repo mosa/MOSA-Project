@@ -11,6 +11,7 @@ public sealed class Taskbar
 	private const int StartWidth = 60;
 	private const int FirstEntry = 64;
 	private const int StatusWidth = 72;
+	private const int ClockWidth = 48;
 	private readonly Compositor compositor;
 	private readonly GlyphCache glyphs;
 	private readonly Entry[] entries = new Entry[32];
@@ -19,6 +20,8 @@ public sealed class Taskbar
 	private bool showCpu;
 	private int? cpuPercent;
 	private RasterFont cpuFont;
+	private int clockMinute = -1;
+	private string clockText;
 
 	private struct Entry
 	{
@@ -85,6 +88,21 @@ public sealed class Taskbar
 		Redraw();
 	}
 
+	/// <summary>Shows the system time in 24-hour HH:mm format, independently of the CPU meter.</summary>
+	public void SetClock(int hour, int minute)
+	{
+		if (hour < 0 || hour > 23)
+			throw new ArgumentOutOfRangeException(nameof(hour));
+		if (minute < 0 || minute > 59)
+			throw new ArgumentOutOfRangeException(nameof(minute));
+		var value = hour * 60 + minute;
+		if (clockMinute == value)
+			return;
+		clockMinute = value;
+		clockText = (hour < 10 ? "0" : "") + hour + ":" + (minute < 10 ? "0" : "") + minute;
+		Redraw();
+	}
+
 	public void Remove(ManagedWindow window)
 	{
 		var index = IndexOf(window);
@@ -125,13 +143,12 @@ public sealed class Taskbar
 	{
 		get
 		{
-			if (!showCpu && status == null)
-				return 0;
+			var requested = (showCpu ? 48 : status != null ? StatusWidth : 0) + (clockText != null ? ClockWidth : 0);
 			var visible = 0;
 			for (var i = 0; i < count; i++)
 				if (entries[i].Visible)
 					visible++;
-			return Math.Min(showCpu ? 48 : StatusWidth, Math.Max(0, SurfaceWindow.Client.Width - FirstEntry - visible));
+			return Math.Min(requested, Math.Max(0, SurfaceWindow.Client.Width - FirstEntry - visible));
 		}
 	}
 
@@ -206,15 +223,23 @@ public sealed class Taskbar
 			if (entry.Window.Client.Visible && !minimized && line > 0)
 				surface.Fill(start + (width - line) / 2, surface.Height - 5, line, 2, focused ? 0xFF58DEFF : 0xFF829BC2);
 		}
-		var statusWidth = ReservedStatusWidth;
+		var reservedWidth = ReservedStatusWidth;
+		var clockWidth = clockText != null ? Math.Min(ClockWidth, reservedWidth) : 0;
+		var statusWidth = reservedWidth - clockWidth;
 		if (statusWidth != 0)
 		{
-			var statusLeft = surface.Width - statusWidth;
+			var statusLeft = surface.Width - reservedWidth;
 			if (showCpu)
 				DrawCpuMeter(surface, statusLeft, statusWidth);
 			else
 				BitmapText.Draw(surface, glyphs, status, statusLeft + 4, middle - 8, 0xFFF5F9FF,
 					new Rectangle(statusLeft, 0, statusWidth, surface.Height));
+		}
+		if (clockWidth != 0)
+		{
+			var clockLeft = surface.Width - clockWidth;
+			BitmapText.Draw(surface, glyphs, clockText, clockLeft + 4, middle - 8, 0xFFF5F9FF,
+				new Rectangle(clockLeft, 0, clockWidth, surface.Height));
 		}
 		compositor.InvalidateClient(SurfaceWindow, bounds);
 	}

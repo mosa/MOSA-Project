@@ -568,15 +568,19 @@ public class BuildInstructionFiles : BuildBaseTemplate
 			return encoding;
 
 		// REX follows legacy prefixes and precedes the 0F opcode escape.
-		if (rex > 0 && steps[rex - 1] == "0x0F")
+		if (rex > 0 && steps[rex - 1] is "0x0F" or "00001111" or "0b00001111")
 		{
+			var escape = steps[rex - 1];
 			steps.RemoveAt(rex - 1);
 			rex--;
-			steps.Insert(rex + 6, "0x0F");
+			steps.Insert(rex + 6, escape);
 		}
 
 		var opcode = rex + 6;
-		if (opcode < steps.Count && steps[opcode] is "0xF2" or "0xF3")
+		if (opcode < steps.Count && steps[opcode] is
+			"0x66" or "01100110" or "0b01100110" or
+			"0xF2" or "11110010" or "0b11110010" or
+			"0xF3" or "11110011" or "0b11110011")
 		{
 			var prefix = steps[opcode];
 			steps.RemoveAt(opcode);

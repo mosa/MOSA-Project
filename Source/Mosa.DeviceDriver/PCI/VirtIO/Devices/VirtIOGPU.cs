@@ -68,6 +68,9 @@ public class VirtIOGPU : BaseDeviceDriver, IGraphicsDevice, IResizableGraphicsDe
 
 	public FrameBuffer32 FrameBuffer { get; private set; }
 
+	/// <summary>Reports infrequent display warnings to an optional desktop status console.</summary>
+	public Action<string> StatusMessage { get; set; }
+
 	public override void Initialize()
 	{
 		Device.Name = "VIRTIO_GPU";
@@ -169,7 +172,11 @@ public class VirtIOGPU : BaseDeviceDriver, IGraphicsDevice, IResizableGraphicsDe
 		if (!VirtIOGPUResizeLimits.Supports(width, height))
 		{
 			if (!hasRejectedSize || width != rejectedWidth || height != rejectedHeight)
-				HAL.DebugWriteLine("VirtIO GPU: unsupported display size " + width + "x" + height);
+			{
+				var message = "VirtIO GPU: unsupported display size " + width + "x" + height;
+				HAL.DebugWriteLine(message);
+				StatusMessage?.Invoke("Warning: " + message);
+			}
 			rejectedWidth = width;
 			rejectedHeight = height;
 			hasRejectedSize = true;
