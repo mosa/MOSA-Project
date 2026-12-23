@@ -19,12 +19,12 @@ public class X64BitInstructionEncodingTests
 		var source64 = registers.Allocate64(CPURegister.R9);
 		var result64 = registers.Allocate64(CPURegister.R10);
 
-		Assert.Equal(new byte[] { 0x45, 0xF3, 0x0F, 0xB8, 0xD1 }, Encode(X64.Popcnt32, result32, source32));
-		Assert.Equal(new byte[] { 0x4D, 0xF3, 0x0F, 0xB8, 0xD1 }, Encode(X64.Popcnt64, result64, source64));
-		Assert.Equal(new byte[] { 0x45, 0xF3, 0x0F, 0xBD, 0xD1 }, Encode(X64.Lzcnt32, result32, source32));
-		Assert.Equal(new byte[] { 0x4D, 0xF3, 0x0F, 0xBD, 0xD1 }, Encode(X64.Lzcnt64, result64, source64));
-		Assert.Equal(new byte[] { 0x45, 0xF3, 0x0F, 0xBC, 0xD1 }, Encode(X64.Tzcnt32, result32, source32));
-		Assert.Equal(new byte[] { 0x4D, 0xF3, 0x0F, 0xBC, 0xD1 }, Encode(X64.Tzcnt64, result64, source64));
+		Assert.Equal(new byte[] { 0xF3, 0x45, 0x0F, 0xB8, 0xD1 }, Encode(X64.Popcnt32, result32, source32));
+		Assert.Equal(new byte[] { 0xF3, 0x4D, 0x0F, 0xB8, 0xD1 }, Encode(X64.Popcnt64, result64, source64));
+		Assert.Equal(new byte[] { 0xF3, 0x45, 0x0F, 0xBD, 0xD1 }, Encode(X64.Lzcnt32, result32, source32));
+		Assert.Equal(new byte[] { 0xF3, 0x4D, 0x0F, 0xBD, 0xD1 }, Encode(X64.Lzcnt64, result64, source64));
+		Assert.Equal(new byte[] { 0xF3, 0x45, 0x0F, 0xBC, 0xD1 }, Encode(X64.Tzcnt32, result32, source32));
+		Assert.Equal(new byte[] { 0xF3, 0x4D, 0x0F, 0xBC, 0xD1 }, Encode(X64.Tzcnt64, result64, source64));
 	}
 
 	[Fact]
@@ -70,10 +70,10 @@ public class X64BitInstructionEncodingTests
 		var node = new BasicBlocks().CreateBlock().AfterFirst;
 
 		node.SetInstruction(X64.RdSeed32, result32);
-		Assert.Equal(new byte[] { 0x41, 0xF3, 0x0F, 0xC7, 0xFA }, Encode(node));
+		Assert.Equal(new byte[] { 0x41, 0x0F, 0xC7, 0xFA }, Encode(node));
 
 		node.SetInstruction(X64.RdSeed64, result64);
-		Assert.Equal(new byte[] { 0x49, 0xF3, 0x0F, 0xC7, 0xFA }, Encode(node));
+		Assert.Equal(new byte[] { 0x49, 0x0F, 0xC7, 0xFA }, Encode(node));
 	}
 
 	[Fact]

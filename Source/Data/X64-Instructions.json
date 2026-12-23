@@ -5533,7 +5533,7 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[#register]",
-					"Encoding": "[x64-rex32],opcode=0xF3,opcode2=0x0F,opcode3=0xC7,mod=11,reg=111,rm=reg3:r,rex.r=0,rex.x=0,rex.b=reg4x:r"
+					"Encoding": "[x64-rex32],opcode=0x0F,opcode2=0xC7,mod=11,reg=111,rm=reg3:r,rex.r=0,rex.x=0,rex.b=reg4x:r"
 				}
 			]
 		},
@@ -5552,7 +5552,7 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[#register]",
-					"Encoding": "[x64-rex64],opcode=0xF3,opcode2=0x0F,opcode3=0xC7,mod=11,reg=111,rm=reg3:r,rex.r=0,rex.x=0,rex.b=reg4x:r"
+					"Encoding": "[x64-rex64],opcode=0x0F,opcode2=0xC7,mod=11,reg=111,rm=reg3:r,rex.r=0,rex.x=0,rex.b=reg4x:r"
 				}
 			]
 		},

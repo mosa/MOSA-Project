@@ -68,7 +68,8 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			{
 				if (!Pending) return false;
 				Pending = false;
-				SetMode(NextWidth, NextHeight);
+				if (NextWidth != FrameBuffer.Width || NextHeight != FrameBuffer.Height)
+					SetMode(NextWidth, NextHeight);
 				return true;
 			}
 			public void Update(uint x, uint y, uint width, uint height) => inner.Update(x, y, width, height);
@@ -103,6 +104,21 @@ namespace Mosa.Kernel.BareMetal.xUnit
 				Assert.Equal(((int)size.Item1, (int)size.Item2), (display.Width, display.Height));
 				Assert.False(display.TryResize());
 			}
+		}
+
+		[Fact]
+		public void UnchangedFramebufferSizeDoesNotResizeDisplay()
+		{
+			var device = new ResizableDevice();
+			var display = new GraphicsDeviceDisplay(device, 4, 3, true);
+			var framebuffer = device.FrameBuffer;
+			device.NextWidth = 4;
+			device.NextHeight = 3;
+			device.Pending = true;
+
+			Assert.False(display.TryResize());
+			Assert.Same(framebuffer, device.FrameBuffer);
+			Assert.Equal((4, 3), (display.Width, display.Height));
 		}
 
 		[Fact]
