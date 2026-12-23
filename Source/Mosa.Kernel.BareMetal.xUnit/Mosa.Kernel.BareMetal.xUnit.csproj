@@ -92,6 +92,9 @@
 		<Compile Include="..\Mosa.Kernel.BareMetal\GC\GCPollPage.cs" Link="GC\GCPollPage.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x64\PageMappingVerifier.cs" Link="x64\PageMappingVerifier.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x64\MtrrVerifier.cs" Link="x64\MtrrVerifier.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\ProcessorTopologyInfo.cs" Link="ProcessorTopologyInfo.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\ProcessorInformation.cs" Link="ProcessorInformation.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.x64\X64ProcessorTopology.cs" Link="x64\X64ProcessorTopology.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x64\LimineProcessorValidator.cs" Link="x64\LimineProcessorValidator.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x64\BootloaderMemoryRange.cs" Link="x64\BootloaderMemoryRange.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x64\InterruptVector.cs" Link="x64\InterruptVector.cs" />

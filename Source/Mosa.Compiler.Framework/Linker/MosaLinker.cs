@@ -258,6 +258,14 @@ public sealed class MosaLinker
 					throw new CompilerException("Linker: ARM32 branch displacement must be aligned and fit in a signed 24-bit word offset.");
 				value = unchecked((ulong)(long)displacement);
 			}
+			else if (linkRequest.LinkType == LinkType.RelativeOffset26x4)
+			{
+				var displacement = (Int128)linkRequest.ReferenceSymbol.VirtualAddress + linkRequest.ReferenceOffset
+					- linkRequest.PatchSymbol.VirtualAddress - linkRequest.PatchOffset;
+				if ((displacement & 3) != 0 || displacement < -(Int128.One << 27) || displacement >= (Int128.One << 27))
+					throw new CompilerException("Linker: AArch64 branch displacement must be aligned and fit in a signed 26-bit word offset.");
+				value = unchecked((ulong)(long)displacement);
+			}
 			else
 			{
 				value = linkRequest.ReferenceSymbol.VirtualAddress + (ulong)linkRequest.ReferenceOffset;

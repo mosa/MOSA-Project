@@ -28,6 +28,14 @@ internal static class ApStartup
 	internal static int ProcessorCount { get; private set; } = 1;
 	internal static bool IsEnabled { get; private set; }
 
+	internal static void InitializeBootstrapTopology(uint bootstrapApicId)
+	{
+		ProcessorCount = 1;
+		IsEnabled = false;
+		ProcessorInformation.InitializeTopology(1);
+		ProcessorInformation.SetTopology(X64ProcessorTopology.ReadCurrentProcessor(0, bootstrapApicId));
+	}
+
 	[DllImport("Mosa.Compiler.x64.Intrinsic::GetLimineApTrampoline")]
 	private static extern Pointer GetApTrampoline();
 
@@ -64,6 +72,7 @@ internal static class ApStartup
 
 		var ids = new int[(int)count];
 		slots = processorSlots;
+		ProcessorInformation.InitializeTopology((int)count);
 		for (var index = 0u; index < count; index++)
 		{
 			var id = new Pointer(cpus.Load64(index * 8)).Load32(4);
@@ -71,7 +80,9 @@ internal static class ApStartup
 			if (slot < 0 || slot >= ids.Length)
 				Debug.Fatal();
 			ids[slot] = (int)id;
+			ProcessorInformation.SetTopology(ProcessorTopologyInfo.CreateUnknown(slot, id));
 		}
+		ProcessorInformation.SetTopology(X64ProcessorTopology.ReadCurrentProcessor(0, bspId));
 		ready = new int[(int)count];
 		timerCounts = new uint[(int)count];
 		TlbShootdown.Initialize(ids, apicMapping, apicPhysical, pat, memoryType);
@@ -149,7 +160,7 @@ internal static class ApStartup
 	{
 		if (!IsEnabled)
 			return 0;
-		var id = (uint)((Native.CpuIdRBX(1, 0) >> 24) & 0xFF);
+		var id = apicMapping.Load32(0x20) >> 24;
 		return LimineProcessorValidator.GetSlot(slots, id);
 	}
 
@@ -194,6 +205,7 @@ internal static class ApStartup
 			Debug.WriteLine("x64.AP: local APIC attachment or timer calibration failed");
 			Debug.Fatal();
 		}
+		ProcessorInformation.SetTopology(X64ProcessorTopology.ReadCurrentProcessor(slot, id));
 		Interlocked.Exchange(ref ready[slot], 1);
 		while (Interlocked.CompareExchange(ref release, 0, 0) == 0)
 			Native.Pause();

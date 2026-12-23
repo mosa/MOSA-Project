@@ -158,6 +158,31 @@ public class LinkerBitfieldRelocationTests
 		Assert.Equal(0x1AFFFFFCu, BitConverter.ToUInt32(bytes, 8));
 	}
 
+	[Fact]
+	public void Arm64LocalBranches_ResolveForwardAndBackwardAtInstructionStart()
+	{
+		var linker = CreateLinker();
+		var code = linker.DefineSymbol("code", SectionKind.Text, 1, 0);
+		var encoder = new OpcodeEncoder(32);
+		var emitter = new CodeEmitter("code", linker, code.Stream, encoder);
+		emitter.Label(1);
+		encoder.Append4Bits(0b0001);
+		encoder.Append2Bits(0b01);
+		encoder.EmitRelative26x4(2);
+		encoder.Append32Bits(0xD503201F);
+		encoder.Append4Bits(0b0101);
+		encoder.Append4Bits(0b0100);
+		encoder.EmitRelative19x4(1);
+		encoder.Append1Bit(0);
+		encoder.Append4Bits(0);
+		emitter.Label(2);
+		emitter.ResolvePatches(null);
+		var bytes = ((MemoryStream)code.Stream).ToArray();
+		Assert.Equal(0x14000003u, BitConverter.ToUInt32(bytes, 0));
+		Assert.Equal(0xD503201Fu, BitConverter.ToUInt32(bytes, 4));
+		Assert.Equal(0x54FFFFC0u, BitConverter.ToUInt32(bytes, 8));
+	}
+
 	[Theory]
 	[InlineData(-33554432, true)]
 	[InlineData(33554428, true)]
@@ -261,5 +286,52 @@ public class LinkerBitfieldRelocationTests
 		encoder.EmitRelative24x4(symbol);
 		Assert.Throws<CompilerException>(() => linker.FinalizeLayout());
 		Assert.Equal(0xEB000000u, Word(code));
+	}
+
+	[Theory]
+	[InlineData(-134217728, true)]
+	[InlineData(134217724, true)]
+	[InlineData(-134217732, false)]
+	[InlineData(134217728, false)]
+	[InlineData(2, false)]
+	public void Arm64LinkedBl_UsesInstructionPcAndValidatesDisplacement(int displacement, bool valid)
+	{
+		var (linker, code, symbol, encoder) = CreateEncoder(0x1000);
+		symbol.Offset = displacement + 4;
+		encoder.Append4Bits(0b1001);
+		encoder.Append2Bits(0b01);
+		encoder.EmitRelative26x4(symbol);
+		if (valid)
+		{
+			linker.FinalizeLayout();
+			Assert.Equal(0x94000000u | ((uint)(displacement >> 2) & 0x03FFFFFFu), Word(code));
+		}
+		else
+		{
+			Assert.Throws<CompilerException>(() => linker.FinalizeLayout());
+			Assert.Equal(0x94000000u, Word(code));
+		}
+	}
+
+	[Fact]
+	public void Arm64LinkedBl_RejectsInvalidTargetsAndExtremeAddends()
+	{
+		var (linker, code, symbol, encoder) = CreateEncoder(0x1000);
+		encoder.Append4Bits(0b1001);
+		encoder.Append2Bits(0b01);
+		Assert.Throws<ArgumentException>(() => encoder.EmitRelative26x4(Operand.CreateConstant(123)));
+		Assert.Throws<ArgumentException>(() => encoder.EmitRelative26x4(Operand.CreateLabel((string)null, false)));
+		Assert.Throws<ArgumentException>(() => encoder.EmitRelative26x4(null));
+		Assert.Empty(code.LinkRequests);
+		var (_, _, _, misalignedEncoder) = CreateEncoder(0x1000);
+		Assert.Throws<InvalidOperationException>(() => misalignedEncoder.EmitRelative26x4(symbol));
+
+		var (extremeLinker, extremeCode, extremeSymbol, extremeEncoder) = CreateEncoder(0x1000);
+		extremeSymbol.Offset = long.MaxValue;
+		extremeEncoder.Append4Bits(0b1001);
+		extremeEncoder.Append2Bits(0b01);
+		extremeEncoder.EmitRelative26x4(extremeSymbol);
+		Assert.Throws<CompilerException>(() => extremeLinker.FinalizeLayout());
+		Assert.Equal(0x94000000u, Word(extremeCode));
 	}
 }

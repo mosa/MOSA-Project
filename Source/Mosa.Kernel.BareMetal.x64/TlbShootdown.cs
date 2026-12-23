@@ -39,7 +39,7 @@ internal static class TlbShootdown
 		var state = PageTable.LockMappings();
 		try
 		{
-			if (online != null || GetCurrentApicId() != ids[0] || (Native.GetCR4() & (1UL << 17)) != 0 ||
+			if (online != null || (mapping.Load32(0x20) >> 24) != (uint)ids[0] || (Native.GetCR4() & (1UL << 17)) != 0 ||
 				!PageTable.IsSmpApicMappingValid(physical, pat, memoryType, mapping))
 			{
 				Debug.WriteLine("x64.TLB: audited APIC attachment unavailable or PCID enabled");
@@ -150,16 +150,7 @@ internal static class TlbShootdown
 		apicMapping.Store32(0xB0, 0);
 	}
 
-	private static int GetCurrentApicId() => (int)((Native.CpuIdRBX(1, 0) >> 24) & 0xFF);
-
-	private static int GetProcessorIndex()
-	{
-		var id = GetCurrentApicId();
-		for (var slot = 0; slot < apicIds.Length; slot++)
-			if (apicIds[slot] == id)
-				return slot;
-		return -1;
-	}
+	private static int GetProcessorIndex() => ApStartup.GetProcessorIndex();
 
 	private static void FlushAll()
 	{

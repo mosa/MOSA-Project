@@ -168,6 +168,7 @@ public static class LimineSecondaryProcessors
 		ParallelProbeCount = 0;
 		managedParallelProbe = false;
 		processorSlots = null;
+		ApStartup.InitializeBootstrapTopology((uint)(Native.CpuIdRBX(1, 0) >> 24));
 		var quarantineRequested = BootOptions.IsValue("x64-ap-quarantine", "1");
 		var inventoryRequested = BootOptions.IsValue("x64-ap-inventory-test", "1");
 		var managedRequested = BootOptions.IsValue("x64-ap-managed-test", "1");

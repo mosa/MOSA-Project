@@ -3,6 +3,7 @@
 using System.Diagnostics;
 using System.Text;
 using Mosa.Compiler.Common;
+using Mosa.Compiler.Common.Exceptions;
 using Mosa.Compiler.Framework.Linker.Elf.Dwarf;
 
 namespace Mosa.Compiler.Framework.Linker.Elf;
@@ -240,6 +241,9 @@ public sealed class ElfLinker
 		if (!Linker.MosaSettings.EmitStaticRelocations)
 			return;
 
+		// AArch64 uses RELA entries with explicit addends, including zero addends.
+		var forceAddend = MachineType == MachineType.AArch64;
+
 		foreach (var kind in MosaLinker.SectionKinds)
 		{
 			var reloc = false;
@@ -261,7 +265,7 @@ public sealed class ElfLinker
 					if (!patch.ReferenceSymbol.IsExternalSymbol)
 						continue;
 
-					if (patch.ReferenceOffset == 0)
+					if (patch.ReferenceOffset == 0 && !forceAddend)
 						reloc = true;
 					else
 						relocAddend = true;
@@ -504,7 +508,7 @@ public sealed class ElfLinker
 
 			foreach (var patch in symbol.LinkRequests)
 			{
-				if (patch.ReferenceOffset != 0)
+				if (MachineType == MachineType.AArch64 || patch.ReferenceOffset != 0)
 					continue;
 
 				if (patch.ReferenceSymbol.SectionKind != kind)
@@ -542,7 +546,7 @@ public sealed class ElfLinker
 
 			foreach (var patch in symbol.LinkRequests)
 			{
-				if (patch.ReferenceOffset == 0)
+				if (MachineType != MachineType.AArch64 && patch.ReferenceOffset == 0)
 					continue;
 
 				if (patch.ReferenceSymbol.SectionKind != kind)
@@ -675,6 +679,43 @@ public sealed class ElfLinker
 				return RelocationType.R_ARM_PC24;
 			else if (linkType == LinkType.Size)
 				return RelocationType.R_ARM_COPY;
+		}
+		else if (machineType == MachineType.AArch64)
+		{
+			if (linkType == LinkType.RelativeOffset26x4)
+			{
+				if (linkRequest.PatchBitOffset != 0 || linkRequest.PatchBitSize != 26 || linkRequest.PatchValueShift != 2 || linkRequest.PatchContainerSize != 32)
+					throw new CompilerException("Invalid AArch64 branch relocation field layout.");
+
+				return RelocationType.R_AARCH64_CALL26;
+			}
+
+			if (linkRequest.PatchBitOffset != 0 || linkRequest.PatchValueShift != 0 || linkRequest.PatchContainerSize != 0)
+				throw new CompilerException("AArch64 data relocations require an unshifted, byte-aligned patch field.");
+
+			if (linkType == LinkType.AbsoluteAddress)
+			{
+				return linkRequest.PatchBitSize switch
+				{
+					16 => RelocationType.R_AARCH64_ABS16,
+					32 => RelocationType.R_AARCH64_ABS32,
+					64 => RelocationType.R_AARCH64_ABS64,
+					_ => throw new CompilerException($"Unsupported AArch64 absolute relocation width: {linkRequest.PatchBitSize}"),
+				};
+			}
+
+			if (linkType == LinkType.RelativeOffset)
+			{
+				return linkRequest.PatchBitSize switch
+				{
+					16 => RelocationType.R_AARCH64_PREL16,
+					32 => RelocationType.R_AARCH64_PREL32,
+					64 => RelocationType.R_AARCH64_PREL64,
+					_ => throw new CompilerException($"Unsupported AArch64 relative relocation width: {linkRequest.PatchBitSize}"),
+				};
+			}
+
+			throw new CompilerException($"Unsupported AArch64 relocation for {linkType} with a {linkRequest.PatchBitSize}-bit patch.");
 		}
 
 		return RelocationType.R_386_NONE;
