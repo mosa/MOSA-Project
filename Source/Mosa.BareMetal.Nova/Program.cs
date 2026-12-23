@@ -16,6 +16,13 @@ public static class Program
 		BootSettings.EnableDebugOutput = true;
 	}
 
+	[Plug("Mosa.Kernel.BareMetal.Startup::ShowStartupScreen")]
+	public static void ShowLaunchingScreen()
+	{
+		if (Platform.GetPlatformArchitecture() == PlatformArchitecture.X86 && BootOptions.IsValue("novaui", "windows"))
+			WindowsDesktop.ShowLaunching();
+	}
+
 	public static void ShowDesktopStartup() => WindowsDesktop.ShowStartup();
 
 	public static void EntryPoint()

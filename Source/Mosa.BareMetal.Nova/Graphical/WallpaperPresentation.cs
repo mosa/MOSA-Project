@@ -7,6 +7,9 @@ namespace Mosa.BareMetal.Nova.Graphical;
 
 internal static class WallpaperPresentation
 {
+	internal static void FillStartup(Surface surface) =>
+		Backgrounds.FillLinear(surface, 0xFF01052C, 0xFF00284E, true);
+
 	internal static void Scale(Surface source, Surface destination)
 	{
 		if (source == null) throw new ArgumentNullException(nameof(source));

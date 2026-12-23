@@ -9,6 +9,23 @@ namespace Mosa.Kernel.BareMetal.xUnit;
 public class WallpaperPresentationTests
 {
 	[Fact]
+	public void StartupBackgroundUsesOpaqueLightingColorsAcrossEveryRow()
+	{
+		var surface = new Surface(5, 3, 7);
+		WallpaperPresentation.FillStartup(surface);
+		foreach (var x in new[] { 0, 2, 4 })
+		{
+			Assert.Equal(0xFF01052Cu, surface.GetPixel(x, 0));
+			Assert.Equal(0xFF00163Du, surface.GetPixel(x, 1));
+			Assert.Equal(0xFF00284Eu, surface.GetPixel(x, 2));
+		}
+		var single = new Surface(1, 1, 1);
+		WallpaperPresentation.FillStartup(single);
+		Assert.Equal(0xFF01052Cu, single.GetPixel(0, 0));
+		Assert.Throws<ArgumentNullException>(() => WallpaperPresentation.FillStartup(null));
+	}
+
+	[Fact]
 	public void RepeatedResizesKeepTheExistingWallpaperAndRespectStride()
 	{
 		var original = new Surface(4, 3, 7);

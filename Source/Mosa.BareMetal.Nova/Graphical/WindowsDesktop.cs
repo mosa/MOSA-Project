@@ -26,6 +26,15 @@ internal static class WindowsDesktop
 	private static Rectangle[] startupDamage;
 	private static ulong graphicsBenchmarkSink;
 
+	public static void ShowLaunching()
+	{
+		if (MultibootDisplay.TryCreate(out var display))
+			ShowProgress(display, "Desktop launching...", 0);
+		else
+			Debug.WriteLine("Nova Windows: early startup framebuffer unavailable.");
+		ReportStatus("Desktop launching.");
+	}
+
 	public static void ShowStartup()
 	{
 		ReportStatus("Kernel ready; desktop starting.");
@@ -127,7 +136,7 @@ internal static class WindowsDesktop
 			bitmap.DrawTo(compositor.Background);
 		}
 		else
-			Backgrounds.FillLinear(compositor.Background, 0xFF001838, 0xFF004868, true);
+			WallpaperPresentation.FillStartup(compositor.Background);
 
 		if (BootOptions.IsValue("wallpaper-only", "1"))
 		{
@@ -729,7 +738,7 @@ internal static class WindowsDesktop
 					if (bitmap != null)
 						bitmap.DrawTo(compositor.Background);
 					else
-						Backgrounds.FillLinear(compositor.Background, 0xFF001838, 0xFF004868, true);
+						WallpaperPresentation.FillStartup(compositor.Background);
 					compositor.Render();
 					if (proceduralWallpaper)
 					{
