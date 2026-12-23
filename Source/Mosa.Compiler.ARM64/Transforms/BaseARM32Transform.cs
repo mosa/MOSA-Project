@@ -99,23 +99,32 @@ namespace Mosa.Compiler.ARM64.Transforms
 
 		public static void TransformLoad(Transform transform, Context context, BaseInstruction loadInstruction, Operand result, Operand baseOperand, Operand offsetOperand)
 		{
+			var stackSlot = offsetOperand.IsOnStack ? offsetOperand : null;
 			baseOperand = MoveConstantToRegister(transform, context, baseOperand);
-			offsetOperand = MaterializeAddressOffset(transform, context, loadInstruction, offsetOperand);
+			offsetOperand = MaterializeAddressOffset(transform, context, offsetOperand, loadInstruction);
 			context.SetInstruction(loadInstruction, result, baseOperand, offsetOperand);
+			if (!ReferenceEquals(stackSlot, offsetOperand))
+				context.Node.RetainStackSlot(stackSlot);
 		}
 
 		public static void TransformStore(Transform transform, Context context, BaseInstruction storeInstruction, Operand baseOperand, Operand offsetOperand, Operand sourceOperand)
 		{
+			var stackSlot = offsetOperand.IsOnStack ? offsetOperand : null;
 			baseOperand = MoveConstantToRegister(transform, context, baseOperand);
 			sourceOperand = sourceOperand.IsFloatingPoint
 				? MoveConstantToFloatRegister(transform, context, sourceOperand)
 				: MoveConstantToRegister(transform, context, sourceOperand);
-			offsetOperand = MaterializeAddressOffset(transform, context, storeInstruction, offsetOperand);
+			offsetOperand = MaterializeAddressOffset(transform, context, offsetOperand, storeInstruction);
 			context.SetInstruction(storeInstruction, null, baseOperand, offsetOperand, sourceOperand);
+			if (!ReferenceEquals(stackSlot, offsetOperand))
+				context.Node.RetainStackSlot(stackSlot);
 		}
 
-		private static Operand MaterializeAddressOffset(Transform transform, Context context, BaseInstruction instruction, Operand offset)
+		private static Operand MaterializeAddressOffset(Transform transform, Context context, Operand offset, BaseInstruction instruction)
 		{
+			if (offset.IsLocalStack && !offset.IsResolvedConstant)
+				return MoveStackOffsetToRegister(transform, context, offset);
+
 			if (offset.IsResolvedConstant)
 			{
 				var signed = offset.IsInt32 ? offset.ConstantSigned32 : offset.ConstantSigned64;
@@ -125,7 +134,7 @@ namespace Mosa.Compiler.ARM64.Transforms
 					: instruction == ARM64.Ldr64 || instruction == ARM64.Str64 || instruction == ARM64.FLdr64 || instruction == ARM64.FStr64 ? 8 : 0;
 				var normalized = Operand.CreateConstant64(unchecked((ulong)signed));
 				if (scale != 0 && (signed >= -256 && signed <= 255 || signed >= 0 && signed % scale == 0 && signed / scale <= 4095))
-					return normalized;
+					return offset.IsOnStack ? offset : normalized;
 				return MoveConstantToRegister(transform, context, normalized);
 			}
 
@@ -144,6 +153,26 @@ namespace Mosa.Compiler.ARM64.Transforms
 			return MoveConstantToRegisterOrImmediate(transform, context, operand, false);
 		}
 
+		public static Operand MoveStackOffsetToRegister(Transform transform, Context context, Operand operand)
+		{
+			if (operand.IsVirtualRegister || operand.IsPhysicalRegister)
+				return operand;
+			if (!operand.IsOnStack)
+				throw new CompilerException($"ARM64 stack address requires a stack operand: {context}");
+			if (transform.AreCPURegistersAllocated)
+				throw new CompilerException($"Cannot allocate a stack-address temporary after register allocation: {context}");
+
+			var value = transform.VirtualRegisters.Allocate64();
+			var before = context.InsertBefore();
+			var resolved = operand.IsResolvedConstant;
+			var bits = resolved ? operand.ConstantUnsigned64 : 0;
+			before.SetInstruction(ARM64.Movw64, value, resolved ? Operand.CreateConstant32((uint)(bits & 0xFFFF)) : operand);
+			before.AppendInstruction(ARM64.Movt64, value, value, resolved ? Operand.CreateConstant32((uint)((bits >> 16) & 0xFFFF)) : operand);
+			before.AppendInstruction(ARM64.Movt64Lsl32, value, value, resolved ? Operand.CreateConstant32((uint)((bits >> 32) & 0xFFFF)) : operand);
+			before.AppendInstruction(ARM64.Movt64Lsl48, value, value, resolved ? Operand.CreateConstant32((uint)(bits >> 48)) : operand);
+			return value;
+		}
+
 		public static Operand MoveConstantToRegisterOrImmediate(Transform transform, Context context, Operand operand)
 		{
 			return MoveConstantToRegisterOrImmediate(transform, context, operand, true);
@@ -155,8 +184,11 @@ namespace Mosa.Compiler.ARM64.Transforms
 				return operand;
 
 			if (!operand.IsConstant || operand.IsFloatingPoint || operand.IsValueType ||
-				(operand.IsUnresolvedConstant && !operand.IsLabel && !operand.IsStaticField))
+				(operand.IsUnresolvedConstant && !operand.IsLabel && !operand.IsStaticField && !operand.IsLocalStack))
 				throw new CompilerException($"Cannot materialize operand {operand} at {context}");
+
+			if (transform.AreCPURegistersAllocated && !operand.IsPhysicalRegister)
+				throw new CompilerException($"Cannot allocate a temporary for {operand} after register allocation");
 
 			// Immediate legality depends on the consuming instruction, so this generic helper uses a register.
 			var is32 = operand.IsInt32;

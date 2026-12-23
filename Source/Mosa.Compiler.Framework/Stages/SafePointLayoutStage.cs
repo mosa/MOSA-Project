@@ -149,6 +149,27 @@ public sealed class SafePointLayoutStage : BaseMethodCompilerStage
 					if (!IsDirectFrameAccess(node, operand, i))
 						slot.IsDirect = false;
 				}
+
+				foreach (var operand in node.StackSlots)
+				{
+					if (!operand.IsResolved)
+						continue;
+
+					if (!slots.TryGetValue(operand, out var slot))
+					{
+						var words = GCReferenceMap.GetReferenceWords(operand, TypeLayout);
+						if (words.Count == 0)
+							continue;
+
+						slot = new StackSlot { Operand = operand, Words = words, IsDirect = false };
+						slots.Add(operand, slot);
+					}
+
+					if (slot.Start < 0)
+						slot.Start = operand.IsParameter ? 0 : GetNextCodeOffset(node);
+					slot.Last = Math.Max(slot.Last, node.Offset);
+					slot.IsDirect = false;
+				}
 			}
 
 			blockSpans[block] = (blockStart, blockEnd);

@@ -27,7 +27,24 @@ public static class PlatformPlug
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetInitialGCMemoryPool")]
 	public static AddressRange GetInitialGCMemoryPool() => new AddressRange(InitialGCMemoryPoolAddress, InitialGCMemoryPoolSize);
 
-	public static PlatformArchitecture GetPlatformArchitecture() => PlatformArchitecture.ARM32;
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetPlatformArchitecture")]
+	public static PlatformArchitecture GetPlatformArchitecture() => PlatformArchitecture.ARM64;
+
+	[NoSafePoint]
+	[Plug("Mosa.Runtime.MonitorSupport::GetCurrentOwner")]
+	public static uint GetMonitorOwner() => BareMetal.Scheduler.CurrentMonitorOwner;
+
+	[NoSafePoint]
+	[Plug("Mosa.Runtime.MonitorSupport::OnAcquired")]
+	public static void MonitorAcquired(uint owner) => BareMetal.Scheduler.RecordMonitorAcquired(owner);
+
+	[NoSafePoint]
+	[Plug("Mosa.Runtime.MonitorSupport::OnReleased")]
+	public static void MonitorReleased(uint owner) => BareMetal.Scheduler.RecordMonitorReleased(owner);
+
+	[NoSafePoint]
+	[Plug("Mosa.Runtime.MonitorSupport::OnContention")]
+	public static void YieldForMonitor() => BareMetal.Scheduler.YieldForMonitor();
 
 	//[Plug("Mosa.Kernel.BareMetal.Platform::ConsoleWrite")]
 	//public static void ConsoleWrite(byte c) => ARM32.VGAConsole.Write(c);

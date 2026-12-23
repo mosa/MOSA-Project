@@ -80,6 +80,7 @@ public abstract class BaseRegisterAllocator
 		ProgramCounter = Architecture.ProgramCounter;
 		LinkRegister = Architecture.LinkRegister;
 		var floatingPointScratchRegister = Architecture.FloatingPointScratchRegister;
+		var integerScratchRegister = Architecture.IntegerScratchRegister;
 
 		// Setup extended physical registers
 		foreach (var physicalRegister in Architecture.RegisterSet)
@@ -88,7 +89,8 @@ public abstract class BaseRegisterAllocator
 				|| physicalRegister == StackPointerRegister
 				|| (LinkRegister != null && physicalRegister == LinkRegister)
 				|| (ProgramCounter != null && physicalRegister == ProgramCounter)
-				|| (floatingPointScratchRegister != null && physicalRegister == floatingPointScratchRegister);
+				|| (floatingPointScratchRegister != null && physicalRegister == floatingPointScratchRegister)
+				|| (integerScratchRegister != null && physicalRegister == integerScratchRegister);
 
 			Registers.Add(new Register(physicalRegister, reserved));
 			Tracks.Add(new RegisterTrack(physicalRegister, reserved));
@@ -735,7 +737,7 @@ public abstract class BaseRegisterAllocator
 					if (register.IsReserved)
 						continue;
 
-					var dual = node.Operands.Contains(result);
+					var dual = node.Operands.Contains(result) || node.Instruction.HasEarlyClobberResult;
 
 					var slotStart = dual ? slot : slotNext;
 

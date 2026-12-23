@@ -12,6 +12,6 @@ public static class PlatformRegistrations
 		PlatformRegistry.Add(new Mosa.Compiler.x86.Architecture());
 		PlatformRegistry.Add(new Mosa.Compiler.x64.Architecture());
 		PlatformRegistry.Add(new Mosa.Compiler.ARM32.Architecture());
-		//PlatformRegistry.Add(new Mosa.Compiler.ARM64.Architecture());
+		PlatformRegistry.Add(new Mosa.Compiler.ARM64.Architecture());
 	}
 }
