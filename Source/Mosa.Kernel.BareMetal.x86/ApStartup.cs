@@ -6,6 +6,7 @@ using Mosa.Runtime.x86;
 
 namespace Mosa.Kernel.BareMetal.x86;
 
+#pragma warning disable CA1060 // The MOSA compiler recognizes this intrinsic declaration by its import name.
 internal static class ApStartup
 {
 	internal const uint HandoffSize = 64;

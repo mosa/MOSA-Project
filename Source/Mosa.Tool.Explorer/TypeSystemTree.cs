@@ -11,6 +11,7 @@ public class TypeSystemTree : TypeSystemTreeBase<TreeView, TreeNode>
 	public TypeSystemTree(TreeView treeView, TypeSystem typeSystem, MosaTypeLayout typeLayout, bool showSizes = true, HashSet<MosaUnit> include = null)
 		: base(treeView, typeSystem, typeLayout, showSizes, include)
 	{
+		InitializeTree();
 	}
 
 	protected override void BeginUpdate() => TreeView.BeginUpdate();

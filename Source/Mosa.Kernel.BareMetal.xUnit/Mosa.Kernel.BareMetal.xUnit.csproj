@@ -3,6 +3,7 @@
 	<PropertyGroup>
 		<OutputType>Exe</OutputType>
 		<DefineConstants>$(DefineConstants);EXPLORER_TESTS</DefineConstants>
+		<NoWarn>$(NoWarn);xUnit1031</NoWarn>
 	</PropertyGroup>
 	<Import Project="..\Mosa.Windows\FontResources.targets" />
 

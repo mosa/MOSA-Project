@@ -1,5 +1,9 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
+	<PropertyGroup>
+		<NoWarn>$(NoWarn);CS0649;CS8632</NoWarn>
+	</PropertyGroup>
+
 	<Import Project="../Mosa.BareMetal.targets" />
 
 	<ItemGroup>
