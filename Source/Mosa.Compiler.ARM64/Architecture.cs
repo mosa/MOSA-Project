@@ -17,7 +17,7 @@ public sealed class Architecture : BaseArchitecture
 	/// <summary>
 	/// Gets the type of the elf machine.
 	/// </summary>
-	public override MachineType ElfMachineType => MachineType.ARM;  // FIXME
+	public override MachineType ElfMachineType => MachineType.AArch64;
 
 	/// <summary>
 	/// Gets the name of the platform.
@@ -163,6 +163,8 @@ public sealed class Architecture : BaseArchitecture
 	/// <param name="settings">The settings.</param>
 	public override void UpdateSetting(MosaSettings settings)
 	{
+		// AArch64 relocations and ELF structures are only defined for ELF64.
+		settings.LinkerFormat = "elf64";
 	}
 
 	/// <summary>
