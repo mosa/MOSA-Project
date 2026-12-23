@@ -21,6 +21,12 @@ internal sealed class SystemConsoleLog
 		return line;
 	}
 
+	internal static string WallpaperReadyMessage(ulong? tenths)
+	{
+		return "Wallpaper ready; creation time: " + (tenths.HasValue
+			? tenths.Value / 10 + "." + tenths.Value % 10 + "s." : "unavailable.");
+	}
+
 	internal static string ResizeMessage(int oldWidth, int oldHeight, int width, int height)
 	{
 		return "Display resize: " + oldWidth + "x" + oldHeight + " -> " + width + "x" + height

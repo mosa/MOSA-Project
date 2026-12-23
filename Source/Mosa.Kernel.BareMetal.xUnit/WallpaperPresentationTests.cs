@@ -28,6 +28,32 @@ public class WallpaperPresentationTests
 	}
 
 	[Fact]
+	public void DisplayResizePreservesTemporaryArtworkWhileReplacementIsPending()
+	{
+		var display = new ResizableDisplay();
+		var compositor = new Compositor(display);
+		compositor.Background.Fill(0, 0, 4, 3, 0xFF4488CC);
+		compositor.Background.SetPixel(0, 0, 0xFFFFCC88);
+		var previous = compositor.Background;
+		display.Width = 6;
+		display.Height = 5;
+		compositor.ResizeDisplay();
+		WallpaperPresentation.Scale(previous, compositor.Background);
+		compositor.Render();
+		for (var y = 0; y < 5; y++)
+			for (var x = 0; x < 6; x++)
+				Assert.Equal(previous.GetPixel(x * 4 / 6, y * 3 / 5), display.Frame.GetPixel(x, y));
+	}
+
+	private sealed class ResizableDisplay : IDisplay
+	{
+		public int Width { get; set; } = 4;
+		public int Height { get; set; } = 3;
+		public Surface Frame { get; private set; }
+		public void Present(Surface surface, Rectangle[] regions, int count) => Frame = surface;
+	}
+
+	[Fact]
 	public void ScalingRejectsAliasingAndNullSurfaces()
 	{
 		var surface = new Surface(1, 1, 1);

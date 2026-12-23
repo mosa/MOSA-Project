@@ -62,6 +62,7 @@ public class VirtIOGPU : BaseDeviceDriver, IGraphicsDevice, IResizableGraphicsDe
 	private Pointer frameBufferMemory;
 	private uint frameBufferCapacity;
 	private uint resourceId;
+	private uint scanoutResourceId;
 	private uint rejectedWidth;
 	private uint rejectedHeight;
 	private bool hasRejectedSize;
@@ -120,8 +121,9 @@ public class VirtIOGPU : BaseDeviceDriver, IGraphicsDevice, IResizableGraphicsDe
 			frameBufferMemory = memory;
 			frameBufferCapacity = capacity;
 		}
-		var previousResourceId = resourceId;
-		var nextResourceId = resourceId == 1 ? 2u : 1u;
+		if (resourceId != 0 && resourceId != scanoutResourceId)
+			ReleaseResource(resourceId);
+		var nextResourceId = scanoutResourceId == 1 ? 2u : 1u;
 
 		InitializeRequest(resourceHeader, 40, Commands.ResourceCreate2D);
 		resourceHeader.Store32(24, nextResourceId);
@@ -137,21 +139,8 @@ public class VirtIOGPU : BaseDeviceDriver, IGraphicsDevice, IResizableGraphicsDe
 		backingHeader.Store32(40, frameBufferSize);
 		SendCommand(backingHeader, 48);
 
-		InitializeRequest(scanoutHeader, 48, Commands.SetScanout);
-		scanoutHeader.Store32(32, width);
-		scanoutHeader.Store32(36, height);
-		scanoutHeader.Store32(40, 0);
-		scanoutHeader.Store32(44, nextResourceId);
-		SendCommand(scanoutHeader, 48);
-
 		resourceId = nextResourceId;
 		FrameBuffer = new FrameBuffer32(new ConstrainedPointer(frameBufferMemory, frameBufferSize), width, height, (x, y) => (y * width + x) * 4);
-		if (previousResourceId != 0)
-		{
-			InitializeRequest(resourceHeader, 32, Commands.ResourceUnref);
-			resourceHeader.Store32(24, previousResourceId);
-			SendCommand(resourceHeader, 32);
-		}
 	}
 
 	public bool TryResize()
@@ -209,6 +198,17 @@ public class VirtIOGPU : BaseDeviceDriver, IGraphicsDevice, IResizableGraphicsDe
 		if (width == 0 || height == 0)
 			return;
 
+		var previousResourceId = scanoutResourceId;
+		var switchScanout = resourceId != scanoutResourceId;
+		if (switchScanout)
+		{
+			// Keep the old scanout visible until the replacement's pixels are on the host.
+			x = 0;
+			y = 0;
+			width = FrameBuffer.Width;
+			height = FrameBuffer.Height;
+		}
+
 		InitializeRequest(transferHeader, 56, Commands.TransferToHost2D);
 		transferHeader.Store32(24, x);
 		transferHeader.Store32(28, y);
@@ -217,6 +217,17 @@ public class VirtIOGPU : BaseDeviceDriver, IGraphicsDevice, IResizableGraphicsDe
 		transferHeader.Store32(48, resourceId);
 		SendCommand(transferHeader, 56);
 
+		if (switchScanout)
+		{
+			InitializeRequest(scanoutHeader, 48, Commands.SetScanout);
+			scanoutHeader.Store32(32, width);
+			scanoutHeader.Store32(36, height);
+			scanoutHeader.Store32(40, 0);
+			scanoutHeader.Store32(44, resourceId);
+			SendCommand(scanoutHeader, 48);
+			scanoutResourceId = resourceId;
+		}
+
 		InitializeRequest(flushHeader, 48, Commands.ResourceFlush);
 		flushHeader.Store32(24, x);
 		flushHeader.Store32(28, y);
@@ -224,6 +235,15 @@ public class VirtIOGPU : BaseDeviceDriver, IGraphicsDevice, IResizableGraphicsDe
 		flushHeader.Store32(36, height);
 		flushHeader.Store32(40, resourceId);
 		SendCommand(flushHeader, 48);
+		if (switchScanout && previousResourceId != 0)
+			ReleaseResource(previousResourceId);
+	}
+
+	private void ReleaseResource(uint id)
+	{
+		InitializeRequest(resourceHeader, 32, Commands.ResourceUnref);
+		resourceHeader.Store32(24, id);
+		SendCommand(resourceHeader, 32);
 	}
 
 	public void CopyRectangle(uint x, uint y, uint newX, uint newY, uint width, uint height)

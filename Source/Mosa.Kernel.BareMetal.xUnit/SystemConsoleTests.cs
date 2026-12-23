@@ -37,6 +37,16 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			Assert.StartsWith(expected, Read(log.Session));
 		}
 
+		[Theory]
+		[InlineData(0UL, "Wallpaper ready; creation time: 0.0s.")]
+		[InlineData(32UL, "Wallpaper ready; creation time: 3.2s.")]
+		[InlineData(12345UL, "Wallpaper ready; creation time: 1234.5s.")]
+		[InlineData(null, "Wallpaper ready; creation time: unavailable.")]
+		public void WallpaperCreationDurationHasOneDecimalOrExplicitUnavailable(ulong? tenths, string expected)
+		{
+			Assert.Equal(expected, SystemConsoleLog.WallpaperReadyMessage(tenths));
+		}
+
 		[Fact]
 		public void MissingClockIsExplicitAndInvalidMessagesAreRejected()
 		{

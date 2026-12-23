@@ -18,6 +18,8 @@ internal static class WallpaperWorker
 
 	internal static int Progress => Interlocked.CompareExchange(ref progress, 0, 0);
 
+	internal static ulong? CreationTenths { get; private set; }
+
 	internal static void Start() => Scheduler.CreateThread(Run, "Wallpaper renderer");
 
 	internal static bool Request(int width, int height, bool showStages)
@@ -55,8 +57,10 @@ internal static class WallpaperWorker
 				Scheduler.IdleForStatistics();
 				continue;
 			}
+			var timed = Platform.TryGetUptime(out var started);
 			surface = new Surface(requestedWidth, requestedHeight, requestedWidth);
 			MosaWallpaperRenderer.Render(surface, ReportProgress, Scheduler.ParallelFor);
+			CreationTenths = Platform.TryGetUptime(out var finished) && timed && finished >= started ? finished - started : null;
 			Interlocked.Exchange(ref state, 2);
 		}
 	}

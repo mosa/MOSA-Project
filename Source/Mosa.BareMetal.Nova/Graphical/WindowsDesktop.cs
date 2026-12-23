@@ -132,7 +132,10 @@ internal static class WindowsDesktop
 		if (BootOptions.IsValue("wallpaper-only", "1"))
 		{
 			if (proceduralWallpaper)
-				MosaWallpaperRenderer.Render(compositor.Background);
+			{
+				compositor.Render();
+				RenderWallpaper(compositor.Background);
+			}
 			ShowWallpaper(display, compositor, bitmap, proceduralWallpaper);
 			return;
 		}
@@ -232,6 +235,7 @@ internal static class WindowsDesktop
 		var cursorVisible = true;
 		var wallpaperWorkerStarted = false;
 		var wallpaperNeeded = proceduralWallpaper;
+		var wallpaperReady = false;
 		var showWallpaperStages = true;
 		var displayedProgress = 0;
 		Debug.WriteLine("Nova Windows desktop started.");
@@ -252,9 +256,10 @@ internal static class WindowsDesktop
 						}
 						if (finished)
 						{
+							wallpaperReady = true;
 							manager.SetVisible(wallpaperWindow, false);
 							Debug.WriteLine("Nova Windows procedural wallpaper ready.");
-							ReportStatus("Wallpaper ready.");
+							ReportStatus(SystemConsoleLog.WallpaperReadyMessage(WallpaperWorker.CreationTenths));
 						}
 						else
 							Debug.WriteLine("Nova Windows wallpaper stage presented: " + WallpaperWorker.Progress);
@@ -561,13 +566,14 @@ internal static class WindowsDesktop
 					if (bitmap != null)
 						bitmap.DrawTo(compositor.Background);
 					else if (proceduralWallpaper)
-					{
 						WallpaperPresentation.Scale(previousWallpaper, compositor.Background);
-						wallpaperNeeded = true;
-						showWallpaperStages = false;
-					}
 					else
 						Backgrounds.FillLinear(compositor.Background, 0xFF001838, 0xFF004868, true);
+					if (proceduralWallpaper)
+					{
+						wallpaperNeeded = true;
+						showWallpaperStages = !wallpaperReady;
+					}
 					compositor.Resize(taskbar.SurfaceWindow, display.Width, DockHeight);
 					compositor.Move(taskbar.SurfaceWindow, 0, workHeight);
 					compositor.Move(menu.SurfaceWindow, 0, workHeight - MenuHeight);
@@ -695,8 +701,17 @@ internal static class WindowsDesktop
 		DrawText(surface, glyphs, surface.Width - 40, 26, percent + "%", 0xFFFFFFFF);
 	}
 
+	private static void RenderWallpaper(Surface background)
+	{
+		var timed = Platform.TryGetUptime(out var started);
+		MosaWallpaperRenderer.Render(background);
+		var duration = Platform.TryGetUptime(out var finished) && timed && finished >= started ? (ulong?)(finished - started) : null;
+		ReportStatus(SystemConsoleLog.WallpaperReadyMessage(duration));
+	}
+
 	private static void ShowWallpaper(IDisplay display, Compositor compositor, NovaBitmap bitmap, bool proceduralWallpaper)
 	{
+		compositor.Invalidate(new Rectangle(0, 0, display.Width, display.Height));
 		compositor.Render();
 		Debug.WriteLine("Nova wallpaper-only display started.");
 		var frequency = Platform.GetPerformanceCounterFrequency();
@@ -713,11 +728,15 @@ internal static class WindowsDesktop
 					compositor.ResizeDisplay();
 					if (bitmap != null)
 						bitmap.DrawTo(compositor.Background);
-					else if (proceduralWallpaper)
-						MosaWallpaperRenderer.Render(compositor.Background);
 					else
 						Backgrounds.FillLinear(compositor.Background, 0xFF001838, 0xFF004868, true);
 					compositor.Render();
+					if (proceduralWallpaper)
+					{
+						RenderWallpaper(compositor.Background);
+						compositor.Invalidate(new Rectangle(0, 0, display.Width, display.Height));
+						compositor.Render();
+					}
 					Debug.WriteLine("Nova wallpaper-only resized: " + display.Width + "x" + display.Height);
 				}
 			}
