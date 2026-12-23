@@ -174,7 +174,7 @@ hardware interrupt handler. With QEMU user networking, host-to-guest ICMP
 echo is not available; a TAP configuration is needed to test inbound ping from
 the host.</p>
 <p>Build the Nova x86 image with
-<code class="docutils literal notranslate"><span class="pre">-bootoptions</span> <span class="pre">serialdebug,network-probe=1,novaui=consolemode</span></code>, then run the
+<code class="docutils literal notranslate"><span class="pre">-bootoptions</span> <span class="pre">serialdebug,network-probe=1,ui=console</span></code>, then run the
 reproducible diagnostic with Python, QEMU, and the raw image:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">python</span> <span class="n">Diagnostics</span>\<span class="n">Test</span><span class="o">-</span><span class="n">Harness</span><span class="o">-</span><span class="n">Tools</span>\<span class="n">DeveloperValidation</span>\<span class="n">X86NovaNetworkSmoke</span><span class="o">.</span><span class="n">py</span> <span class="n">QEMU</span> <span class="n">IMAGE</span> <span class="n">both</span>
 </pre></div>

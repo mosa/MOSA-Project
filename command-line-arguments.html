@@ -170,7 +170,7 @@ precedence, and the x64 request is rejected for custom Limine entry points. The 
 <code class="docutils literal notranslate"><span class="pre">experimental-secondary-scheduler=1</span></code> because the feature is not implemented. The separate
 <code class="docutils literal notranslate"><span class="pre">x64-scheduler-test=1</span></code> option enables an isolated single-processor TestWorld diagnostic only;
 it does not enable SMP scheduling or establish general GC safety. For Nova only,
-<code class="docutils literal notranslate"><span class="pre">experimental-x64-nova=1,novaui=windows</span></code> opts into the single-processor x64 UEFI desktop;
+<code class="docutils literal notranslate"><span class="pre">experimental-x64-nova=1,ui=gui</span></code> opts into the single-processor x64 UEFI desktop;
 it does not establish general scheduler or GC safety and cannot be combined with a Limine SMP
 request. See <a class="reference internal" href="demos.html"><span class="doc">Demos</span></a> for launch scripts and limitations. The separately gated
 <code class="docutils literal notranslate"><span class="pre">x64-apic-register-test=1</span></code> runs a read-only BSP APIC register probe only when the Intel
@@ -646,6 +646,22 @@ It does not attach or configure the APIC. See the x64 UEFI diagnostic README and
 <td><p>Emulator.Display</p></td>
 <td><p>off</p></td>
 </tr>
+<tr class="row-odd"><td><p>-fullscreen</p></td>
+<td><p>Emulator.FullScreen</p></td>
+<td><p>true</p></td>
+</tr>
+<tr class="row-even"><td><p>-fullscreen-off</p></td>
+<td><p>Emulator.FullScreen</p></td>
+<td><p>false</p></td>
+</tr>
+<tr class="row-odd"><td><p>-host-screen</p></td>
+<td><p>Emulator.HostScreen</p></td>
+<td><p>true</p></td>
+</tr>
+<tr class="row-even"><td><p>-host-screen-off</p></td>
+<td><p>Emulator.HostScreen</p></td>
+<td><p>false</p></td>
+</tr>
 <tr class="row-odd"><td><p>-memory</p></td>
 <td><p>Emulator.Memory</p></td>
 <td><p>{value}</p></td>
@@ -797,6 +813,14 @@ It does not attach or configure the APIC. See the x64 UEFI diagnostic README and
 <tr class="row-even"><td><p>-bootoptions</p></td>
 <td><p>OS.BootOptions</p></td>
 <td><p>{value}</p></td>
+</tr>
+<tr class="row-odd"><td><p>-gui</p></td>
+<td><p>OS.UserInterface</p></td>
+<td><p>gui</p></td>
+</tr>
+<tr class="row-even"><td><p>-console</p></td>
+<td><p>OS.UserInterface</p></td>
+<td><p>console</p></td>
 </tr>
 <tr class="row-odd"><td><p>-bootloader-timeout</p></td>
 <td><p>BootLoader.Timeout</p></td>
