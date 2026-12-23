@@ -463,7 +463,16 @@ APIC MMIO. A bounded read-only walk of all present page-table leaves counts alia
 reports two aliases and two PAT conflicts, not necessarily different effective memory types. A separate read-only BSP MTRR
 snapshot supports validated Intel variable ranges; the diagnostic’s <code class="docutils literal notranslate"><span class="pre">-IntelMtrrProbe</span></code> expects type UC in bundled QEMU.
 The optional AP MTRR probe compares each quarantined AP’s xAPIC base, PAT and APIC-page MTRR type with the BSP; an injected
-mismatch checks that subsequent APs are not released. A BSP-only audit proves the currently observed aliases UC only when the
+mismatch checks that subsequent APs are not released. An additional sequential AP register probe holds the mapping lock across
+each AP’s read and return, checks the BSP audit before and after, and verifies the AP’s root, paging mode, memory types, ID and
+version. It records SVR, priorities, ICR and timer/LINT routing state when the APIC supports those LVT entries; an injected ID
+mismatch stops later releases. It neither writes APIC registers nor proves persistent mapping safety. The separate opt-in IPI
+probe requires that audit, temporarily enables a quiescent AP’s local APIC, and sends two acknowledged IPIs before restoring
+its SVR and containment IDT. A sender failure retains the shared IDT and mapping while the AP waits; it is not recoverable.
+A separate QEMU probe delays interrupt acceptance until a shortened sender acknowledgement wait expires, then verifies delivery
+while the AP remains in its managed wait. It does not simulate delayed bus delivery or recovery after the BSP stops.
+This QEMU diagnostic does not establish general interrupt routing, AP scheduling, TLB shootdown, GC coordination or hardware safety.
+A BSP-only audit proves the currently observed aliases UC only when the
 Intel MTRR is UC, all PAT entries are valid, and at least one alias exists; other combinations remain inconclusive. The snapshots
 do not prevent subsequent changes or establish APIC attachment. A separately gated single-BSP register probe holds the mapping lock,
 requires a proven UC audit and no Limine SMP request, and reads APIC ID, version and spurious vector through the existing direct mapping.
