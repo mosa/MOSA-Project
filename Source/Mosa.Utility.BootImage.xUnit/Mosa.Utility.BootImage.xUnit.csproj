@@ -26,6 +26,7 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\Mosa.Utility.BootImage\Mosa.Utility.BootImage.csproj" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\FileManager.cs" Link="FileManager.cs" />
 	</ItemGroup>
 
 </Project>
