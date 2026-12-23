@@ -3,20 +3,20 @@ These tools are used by the MOSA project under their respective licenses.
 qemu
 - GPL License
 - http://www.qemu.org
-- Version: 10.1.0
+- Version: 11.2.0
 
 ### Repackaging QEMU on Windows
 
 Double-click `Tools\reduce-qemu.bat` to run the PowerShell repackager and keep
 the results visible until a key is pressed. With no arguments it downloads
-`https://qemu.weilnetz.de/w64/qemu-w64-setup-20261211.exe` into `%TEMP%\MOSA`.
+`https://qemu.weilnetz.de/w64/qemu-w64-setup-20261218.exe` into `%TEMP%\MOSA`.
 It does not search machine-specific installer directories. The launcher works
 from any working directory and uses Windows PowerShell 5.1 or later without
 changing the saved execution policy. To specify a local installer and output
 path (without pausing):
 
 ```bat
-Tools\reduce-qemu.bat "C:\Downloads\qemu-w64-setup-20261211.exe" "C:\Temp\mosa-qemu"
+Tools\reduce-qemu.bat "C:\Downloads\qemu-w64-setup-20261218.exe" "C:\Temp\mosa-qemu"
 ```
 
 PowerShell can also run the implementation directly, using positional or named
@@ -24,7 +24,7 @@ parameters; direct invocation never pauses and returns a nonzero exit code on
 failure:
 
 ```powershell
-.\Tools\reduce-qemu.ps1 -Installer "C:\Downloads\qemu-w64-setup-20261211.exe" -OutputDirectory "C:\Temp\mosa-qemu"
+.\Tools\reduce-qemu.ps1 -Installer "C:\Downloads\qemu-w64-setup-20261218.exe" -OutputDirectory "C:\Temp\mosa-qemu"
 ```
 
 The default output is `Tools\qemu`. The script builds and validates the reduced
@@ -51,9 +51,9 @@ executable must pass `--version` within ten seconds before the staging directory
 is published. Failures return a nonzero exit code and leave staging files
 available for inspection.
 
-The December 11 installer (QEMU 11.1.93) fixes the December 5 package's missing
-OpenSSL dependencies. Upstream EDK2 dropped 32-bit firmware builds, so current
-QEMU packages no longer ship `edk2-i386-code.fd` or `edk2-arm-code.fd`.
+The December 18 installer supplies QEMU 11.2.0. Upstream EDK2 dropped 32-bit
+firmware builds, so current QEMU packages no longer ship `edk2-i386-code.fd` or
+`edk2-arm-code.fd`.
 
 When ARM32 firmware is missing, the script downloads
 `https://qemu.weilnetz.de/w64/2026/qemu-w64-setup-20260811.exe` into `%TEMP%\MOSA`
