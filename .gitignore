@@ -57,6 +57,10 @@ stdout.txt
 /docs/CNAME
 false
 
+# Python bytecode
+__pycache__/
+*.py[cod]
+
 /.plan/
 /session-state/files
 
