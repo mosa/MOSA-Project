@@ -1192,7 +1192,7 @@
 				},
 				{
 					"Condition": "[constant]",
-					"Encoding": "[x64],operand-prefix=0x66,opcode=0xE4,immediate=int8:o1"
+					"Encoding": "[x64],operand-prefix=0x66,opcode=0xE5,immediate=int8:o1"
 				}
 			]
 		},
@@ -3386,7 +3386,7 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "",
-					"Encoding": "[x64-rex64],opcode=0x0F,opcode2=10110110,mod=11,reg=reg3:r,rm=reg3:o1,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o1"
+					"Encoding": "[x64-rex32],opcode=0x0F,opcode2=10110110,mod=11,reg=reg3:r,rm=reg3:o1,rex.r=reg4x:r,rex.x=0,rex.b=reg4x:o1"
 				}
 			]
 		},

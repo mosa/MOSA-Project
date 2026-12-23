@@ -2,6 +2,7 @@
 
 using System;
 using Mosa.Runtime;
+using Mosa.Runtime.Metadata;
 using Mosa.Runtime.Plug;
 
 namespace Mosa.Plug.Korlib.System;
@@ -26,28 +27,25 @@ public static class ArrayPlug
 		if (length < 0)
 			throw new ArgumentOutOfRangeException(nameof(length));
 
-		var sourceLength = GetLength(sourceArrayPtr.ToIntPtr(), 0);
-		var destinationLength = GetLength(destinationArrayPtr.ToIntPtr(), 0);
+		var sourceLength = GetArrayLength(sourceArrayPtr);
+		var destinationLength = GetArrayLength(destinationArrayPtr);
 
-		if (sourceLength - sourceIndex < length)
+		if (sourceIndex < 0 || sourceIndex > sourceLength || length > sourceLength - sourceIndex)
 			throw new ArgumentOutOfRangeException(nameof(length));
 
-		if (destinationLength - destinationIndex < length)
+		if (destinationIndex < 0 || destinationIndex > destinationLength || length > destinationLength - destinationIndex)
 			throw new ArgumentOutOfRangeException(nameof(length));
 
-		// Get type info
-		// Broken! (Size property loads at an invalid address most likely)
-		/*var typeStruct = new TypeDefinition(new Pointer(sourceArrayPtr.ToIntPtr()));
-		var typeCode = typeStruct.TypeCode;
-
-		var size = (typeCode == TypeCode.ReferenceType) ? IntPtr.Size : (int)typeStruct.Size;*/
-
-		var size = IntPtr.Size;
+		var sourceElementSize = GetElementSize(sourceArrayPtr);
+		var destinationElementSize = GetElementSize(destinationArrayPtr);
+		if (sourceElementSize != destinationElementSize)
+			throw new ArgumentException("Array element sizes must match");
+		var byteCount = GetByteCount(length, destinationElementSize);
 
 		Mosa.Runtime.Internal.MemoryCopy(
-			destinationArrayPtr + IntPtr.Size * 2 + destinationIndex * size,
-			sourceArrayPtr + IntPtr.Size * 2 + sourceIndex * size,
-			(uint)(length * size)
+			destinationArrayPtr + Pointer.Size + (uint)destinationIndex * destinationElementSize,
+			sourceArrayPtr + Pointer.Size + (uint)sourceIndex * sourceElementSize,
+			byteCount
 		);
 	}
 
@@ -63,30 +61,50 @@ public static class ArrayPlug
 		if (length < 0)
 			throw new ArgumentOutOfRangeException(nameof(length));
 
-		var sourceLength = GetLength(arrayPtr.ToIntPtr(), 0);
+		var sourceLength = GetArrayLength(arrayPtr);
 
-		if (sourceLength - index < length)
+		if (index < 0 || index > sourceLength || length > sourceLength - index)
 			throw new ArgumentOutOfRangeException(nameof(length));
 
-		// Get type info
-		// Broken! (Size property loads at an invalid address most likely)
-		/*var typeStruct = new TypeDefinition(new Pointer(arrayPtr.ToIntPtr()));
-		var typeCode = typeStruct.TypeCode;
-
-		var size = (typeCode == TypeCode.ReferenceType) ? IntPtr.Size : (int)typeStruct.Size;*/
-
-		var size = IntPtr.Size;
+		var elementSize = GetElementSize(arrayPtr);
+		var byteCount = GetByteCount(length, elementSize);
 
 		Mosa.Runtime.Internal.MemoryClear(
-			arrayPtr + IntPtr.Size * 2 + index * size,
-			(uint)(length * size)
+			arrayPtr + Pointer.Size + (uint)index * elementSize,
+			byteCount
 		);
 	}
 
 	[Plug("System.Array::GetLength")]
 	internal static int GetLength(IntPtr array, int dimension)
 	{
-		return (int)new Pointer(array).Load32(IntPtr.Size * 2);
+		if (dimension != 0)
+			throw new ArgumentOutOfRangeException(nameof(dimension));
+		return GetArrayLength(new Pointer(array));
+	}
+
+	private static int GetArrayLength(Pointer array)
+	{
+		return Pointer.Size == 4 ? (int)array.Load32(0) : (int)array.Load64(0);
+	}
+
+	private static uint GetElementSize(Pointer array)
+	{
+		var type = new TypeDefinition(Mosa.Runtime.Internal.GetTypeDefinition(array));
+		if (type.IsNull)
+			throw new InvalidOperationException("Array type metadata is unavailable");
+		// MetadataStage emits the element size in the array type's Size field.
+		return type.Size;
+	}
+
+	private static uint GetByteCount(int length, uint elementSize)
+	{
+		if (elementSize == 0)
+			throw new InvalidOperationException("Array element size is invalid");
+		var byteCount = (ulong)(uint)length * elementSize;
+		if (byteCount > uint.MaxValue)
+			throw new ArgumentOutOfRangeException(nameof(length));
+		return (uint)byteCount;
 	}
 
 	[Plug("System.Array::GetLowerBound")]
