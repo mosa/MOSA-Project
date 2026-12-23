@@ -25,7 +25,14 @@ internal static class WindowsDesktop
 	private static Surface startupPanel;
 	private static GlyphCache startupGlyphs;
 	private static Rectangle[] startupDamage;
+	private static IDisplay startupTraceDisplay;
 	private static ulong graphicsBenchmarkSink;
+
+	internal static void TraceStartup(string message)
+	{
+		if (startupTraceDisplay != null)
+			ShowProgress(startupTraceDisplay, message, 3);
+	}
 
 	public static void ShowLaunching()
 	{
@@ -165,26 +172,34 @@ internal static class WindowsDesktop
 		}
 
 		ShowProgress(display, "Creating windows...", 3);
+		var startupTrace = BootOptions.IsValue("gui-startup-trace", "1");
+		startupTraceDisplay = startupTrace ? display : null;
 		var manager = new WindowManager(compositor);
 		var glyphs = new GlyphCache(new Font());
 		compositor.Add(DesktopArchitectureLabel.Create(Platform.GetPlatformArchitecture()));
 		var columns = Math.Min(80, (display.Width - 48 - ConsoleScrollbar.Width) / 8);
 		var rows = Math.Min(24, (display.Height - 100) / 16);
+		if (startupTrace) ShowProgress(display, "Creating terminal...", 3);
 		var terminalWindow = manager.Create("Terminal", 20, 18, columns * 8 + ConsoleScrollbar.Width, rows * 16, TitleHeight, true);
 		var aboutWindow = manager.Create("About Nova", 60, 82, Math.Min(320, display.Width - 80), Math.Min(264, display.Height - 120), TitleHeight, true);
 		var client = terminalWindow.Client;
 		var title = terminalWindow.TitleBar;
 		var about = aboutWindow.Client;
 		var aboutTitle = aboutWindow.TitleBar;
+		if (startupTrace) ShowProgress(display, "Drawing about...", 3);
 		DrawAbout(about, glyphs);
+		if (startupTrace) ShowProgress(display, "Creating taskbar...", 3);
 		var taskbar = new Taskbar(compositor, glyphs, 0, display.Height - DockHeight, display.Width, DockHeight);
 		taskbar.SetCpuUsage(null);
+		if (startupTrace) ShowProgress(display, "Reading clock...", 3);
 		var time = Platform.GetTime();
 		taskbar.SetClock(time.Hour, time.Minute);
 		var terminals = new AdditionalTerminals(manager, compositor, taskbar, glyphs, display.Width, columns, rows, systemLog);
 		taskbar.Add(terminalWindow, "Terminal", 88);
 		taskbar.Add(aboutWindow, "About", 80, false);
+		if (startupTrace) ShowProgress(display, "Creating tools...", 3);
 		var tools = new DesktopTools(manager, compositor, glyphs, taskbar);
+		if (startupTrace) ShowProgress(display, "Creating menu...", 3);
 		var menu = new StartMenu(compositor, glyphs, "Nova", 0, display.Height - DockHeight - MenuHeight, 220, MenuHeight, itemHeight: 16);
 		menu.Add("CPU Performance Monitor");
 		menu.Add("Memory Monitor");
@@ -198,6 +213,7 @@ internal static class WindowsDesktop
 		menu.Add("System console");
 		menu.Add("About");
 		menu.Redraw();
+		if (startupTrace) ShowProgress(display, "Creating cursors...", 3);
 		var pointer = MousePointer.CreateArrow();
 		var resizeHorizontal = MousePointer.CreateResize(true, false);
 		var resizeVertical = MousePointer.CreateResize(false, true);
@@ -215,15 +231,21 @@ internal static class WindowsDesktop
 			wallpaperWindow = manager.Create("Generating background", 0, 0, Math.Min(320, display.Width - 16), 48, TitleHeight);
 			DrawWallpaperProgress(wallpaperWindow, glyphs, 0);
 		}
+		if (startupTrace) ShowProgress(display, "Arranging monitors...", 3);
 		ArrangeStartupMonitors(manager, tools, wallpaperWindow, display.Width, taskbar.SurfaceWindow.Y);
 		if (wallpaperWindow != null)
 			DrawWallpaperProgress(wallpaperWindow, glyphs, 0);
+		if (startupTrace) ShowProgress(display, "Opening threads...", 3);
 		tools.OpenThreadsMonitor();
+		startupTraceDisplay = null;
+		if (startupTrace) ShowProgress(display, "Opening memory...", 3);
 		tools.OpenMemoryMonitor();
+		if (startupTrace) ShowProgress(display, "Opening CPU monitor...", 3);
 		tools.OpenPerformanceMonitor();
 		tools.RedrawTitles();
 		Focus(manager, compositor, glyphs, terminalWindow, aboutWindow, taskbar, active);
 
+		if (startupTrace) ShowProgress(display, "Creating console...", 3);
 		var session = new ConsoleSession(columns, rows, 1024, 0xFFFFFFFF, 0xFF101820);
 		var snapshot = new ConsoleSnapshot(columns, rows);
 		var renderer = new ConsoleRenderer(columns, rows, glyphs);
@@ -234,6 +256,7 @@ internal static class WindowsDesktop
 		Write(session, "MOSA Nova graphical terminal\nType help for commands.\n> ");
 		var input = new char[128];
 		var length = 0;
+		if (startupTrace) ShowProgress(display, "Initializing mouse...", 3);
 		var service = Kernel.BareMetal.Kernel.ServiceManager.GetFirstService<DeviceService>();
 		var device = service == null ? null : service.GetFirstDevice<IMouseDevice>();
 		var mouse = device == null ? null : device.DeviceDriver as IMouseDevice;
@@ -258,6 +281,7 @@ internal static class WindowsDesktop
 		var restoreY = 0;
 		var restoreColumns = 0;
 		var restoreRows = 0;
+		if (startupTrace) ShowProgress(display, "Reading frame clock...", 3);
 		var frequency = Platform.GetPerformanceCounterFrequency();
 		var counterMask = Platform.GetPerformanceCounterMask();
 		var blinkInterval = frequency / 2;
@@ -275,6 +299,7 @@ internal static class WindowsDesktop
 		var showWallpaperStages = true;
 		var displayedProgress = 0;
 		Debug.WriteLine("Nova Windows desktop started.");
+		if (startupTrace) ShowProgress(display, "Starting event loop...", 3);
 
 		for (;;)
 		{
@@ -709,7 +734,9 @@ internal static class WindowsDesktop
 					if (!scrollDamage.IsEmpty)
 						compositor.InvalidateClient(client, scrollDamage);
 				}
+				if (startupTrace && !desktopPresented) ShowProgress(display, "Rendering terminals...", 3);
 				terminals.Render(cursorVisible);
+				if (startupTrace && !desktopPresented) ShowProgress(display, "Presenting first frame...", 3);
 				compositor.Render();
 				if (!desktopPresented)
 				{

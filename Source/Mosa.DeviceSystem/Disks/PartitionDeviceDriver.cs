@@ -1,5 +1,6 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System;
 using Mosa.DeviceSystem.Framework;
 
 namespace Mosa.DeviceSystem.Disks;
@@ -11,13 +12,13 @@ public class PartitionDeviceDriver : BaseDeviceDriver, IPartitionDevice
 {
 	public bool ReadOnly { get; protected set; }
 
-	public uint StartBlock { get; private set; }
+	public ulong StartBlock { get; private set; }
 
-	public uint BlockCount { get; private set; }
+	public ulong BlockCount { get; private set; }
 
 	public uint BlockSize { get; private set; }
 
-	public bool CanWrite => !ReadOnly;
+	public bool CanWrite => !ReadOnly && diskDevice != null && diskDevice.CanWrite;
 
 	private IDiskDevice diskDevice;
 
@@ -34,7 +35,7 @@ public class PartitionDeviceDriver : BaseDeviceDriver, IPartitionDevice
 		ReadOnly = configuration.ReadOnly;
 
 		diskDevice = Device.Parent.DeviceDriver as IDiskDevice;
-		if (diskDevice == null)
+		if (diskDevice == null || BlockCount == 0 || StartBlock >= diskDevice.TotalBlocks || BlockCount > diskDevice.TotalBlocks - StartBlock)
 		{
 			Device.Status = DeviceStatus.Error;
 			return;
@@ -52,9 +53,17 @@ public class PartitionDeviceDriver : BaseDeviceDriver, IPartitionDevice
 
 	public override bool OnInterrupt() => true;
 
-	public byte[] ReadBlock(uint block, uint count) => diskDevice.ReadBlock(block + StartBlock, count);
+	public byte[] ReadBlock(ulong block, uint count)
+	{
+		if (!IsRangeValid(block, count))
+			throw new InvalidOperationException("The requested blocks are outside the partition.");
 
-	public bool ReadBlock(uint block, uint count, byte[] data) => diskDevice.ReadBlock(block + StartBlock, count, data);
+		return diskDevice.ReadBlock((ulong)block + StartBlock, count);
+	}
 
-	public bool WriteBlock(uint block, uint count, byte[] data) => diskDevice.WriteBlock(block + StartBlock, count, data);
+	public bool ReadBlock(ulong block, uint count, byte[] data) => IsRangeValid(block, count) && diskDevice.ReadBlock((ulong)block + StartBlock, count, data);
+
+	public bool WriteBlock(ulong block, uint count, byte[] data) => CanWrite && IsRangeValid(block, count) && diskDevice.WriteBlock((ulong)block + StartBlock, count, data);
+
+	private bool IsRangeValid(ulong block, uint count) => block <= BlockCount && count <= BlockCount - block;
 }

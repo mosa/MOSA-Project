@@ -28,21 +28,14 @@ public class PartitionService : BaseService
 		{
 			var diskDevice = device.DeviceDriver as IDiskDevice;
 
-			var mbr = new MasterBootBlock(diskDevice);
-			if (!mbr.Valid)
-				return;
-
-			for (var i = 0U; i < MasterBootBlock.MaxPartitions; i++)
+			foreach (var partition in PartitionTable.Read(diskDevice))
 			{
-				if (mbr.Partitions[i].PartitionType == PartitionType.Empty)
-					continue;
-
 				var configuration = new DiskPartitionConfiguration
 				{
-					Index = i,
-					StartLBA = mbr.Partitions[i].StartLBA,
-					TotalBlocks = mbr.Partitions[i].TotalBlocks,
-					ReadOnly = false,
+					Index = partition.Index,
+					StartLBA = partition.StartLBA,
+					TotalBlocks = partition.TotalBlocks,
+					ReadOnly = partition.ReadOnly || !diskDevice.CanWrite,
 				};
 
 				deviceService.Initialize(new PartitionDeviceDriver(), device, true, configuration, null, null);

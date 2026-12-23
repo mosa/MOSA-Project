@@ -21,7 +21,9 @@ public class VirtIODevice
 	private readonly uint devOff;
 	private readonly ConstrainedPointer notifyCapabilityBar;
 	private readonly uint notifyCapabilityOffset;
+	private readonly uint notifyCapabilitySize;
 	private readonly uint notifyOffMultiplier;
+	private readonly uint commonConfigurationSize;
 	private ConstrainedPointer isrCapabilityBar;
 	private uint isrCapabilityOffset;
 	private bool isrCapabilityFound;
@@ -34,6 +36,8 @@ public class VirtIODevice
 	public ConstrainedPointer DeviceConfigurationPointer { get; private set; }
 
 	public uint DeviceConfigurationOffset { get; private set; }
+
+	public uint DeviceConfigurationSize { get; private set; }
 
 	public VirtIODevice(Device device)
 	{
@@ -72,17 +76,25 @@ public class VirtIODevice
 
 			switch (configType)
 			{
-				case VirtIOConfigurationCapabilities.Common:
-					devBar = HAL.GetPhysicalMemory(pciBar.Address, pciBar.Size);
-					devOff = offset;
-					commonFound = true;
-					break;
-				case VirtIOConfigurationCapabilities.Notify:
-					notifyCapabilityBar = HAL.GetPhysicalMemory(pciBar.Address, pciBar.Size);
-					notifyCapabilityOffset = offset;
-					notifyOffMultiplier = pciController.ReadConfig32(configuration, (byte)(capability.Offset + 16));
-					notifyFound = true;
-					break;
+			case VirtIOConfigurationCapabilities.Common:
+				var commonSize = pciController.ReadConfig32(configuration, (byte)(capability.Offset + 12));
+				if (offset > pciBar.Size || commonSize < 56 || commonSize > pciBar.Size - offset)
+					throw new InvalidOperationException($"[{devName}] invalid VirtIO common configuration range");
+				devBar = HAL.GetPhysicalMemory(pciBar.Address, pciBar.Size);
+				devOff = offset;
+				commonConfigurationSize = commonSize;
+				commonFound = true;
+				break;
+			case VirtIOConfigurationCapabilities.Notify:
+				var notifySize = pciController.ReadConfig32(configuration, (byte)(capability.Offset + 12));
+				if (offset > pciBar.Size || notifySize < 2 || notifySize > pciBar.Size - offset)
+					throw new InvalidOperationException($"[{devName}] invalid VirtIO notify configuration range");
+				notifyCapabilityBar = HAL.GetPhysicalMemory(pciBar.Address, pciBar.Size);
+				notifyCapabilityOffset = offset;
+				notifyCapabilitySize = notifySize;
+				notifyOffMultiplier = pciController.ReadConfig32(configuration, (byte)(capability.Offset + 16));
+				notifyFound = true;
+				break;
 				case VirtIOConfigurationCapabilities.ISR:
 					if (offset >= pciBar.Size)
 						throw new InvalidOperationException($"[{devName}] invalid VirtIO ISR capability offset");
@@ -91,8 +103,12 @@ public class VirtIODevice
 					isrCapabilityFound = true;
 					break;
 				case VirtIOConfigurationCapabilities.Device:
+					var deviceConfigurationSize = pciController.ReadConfig32(configuration, (byte)(capability.Offset + 12));
+					if (offset > pciBar.Size || deviceConfigurationSize == 0 || deviceConfigurationSize > pciBar.Size - offset)
+						throw new InvalidOperationException($"[{devName}] invalid VirtIO device configuration range");
 					DeviceConfigurationPointer = HAL.GetPhysicalMemory(pciBar.Address, pciBar.Size);
 					DeviceConfigurationOffset = offset;
+					DeviceConfigurationSize = deviceConfigurationSize;
 					deviceFound = true;
 					break;
 			}
@@ -105,6 +121,14 @@ public class VirtIODevice
 	}
 
 	public byte ReadInterruptStatus() => isrCapabilityFound ? isrCapabilityBar.Read8(isrCapabilityOffset) : (byte)0;
+
+	public byte ReadConfigurationGeneration()
+	{
+		if (commonConfigurationSize <= VirtIOPCICommonConfiguration.ConfigGeneration)
+			throw new InvalidOperationException($"[{devName}] VirtIO common configuration omits the generation field");
+
+		return devBar.Read8(devOff + VirtIOPCICommonConfiguration.ConfigGeneration);
+	}
 
 	public void StartInitialize()
 	{
@@ -187,9 +211,15 @@ public class VirtIODevice
 	{
 		devBar.Write16(devOff + VirtIOPCICommonConfiguration.QueueSelect, queue);
 		var queueNotifyOff = devBar.Read16(devOff + VirtIOPCICommonConfiguration.QueueNotifyOff);
-		var offset = notifyCapabilityOffset + (uint)queueNotifyOff * notifyOffMultiplier;
-		if (offset + 2 <= notifyCapabilityBar.Size)
-			notifyCapabilityBar.Write16(offset, queue);
+		var relativeOffset = (ulong)queueNotifyOff * notifyOffMultiplier;
+		if (relativeOffset + 2 > notifyCapabilitySize || relativeOffset > uint.MaxValue - notifyCapabilityOffset)
+			throw new InvalidOperationException($"[{devName}] VirtIO queue notification is outside its capability");
+
+		var offset = notifyCapabilityOffset + (uint)relativeOffset;
+		if (offset > notifyCapabilityBar.Size || notifyCapabilityBar.Size - offset < 2)
+			throw new InvalidOperationException($"[{devName}] VirtIO queue notification is outside its BAR");
+
+		notifyCapabilityBar.Write16(offset, queue);
 	}
 
 	public uint SendRequest(ushort queue, Pointer request, uint requestLength)

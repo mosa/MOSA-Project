@@ -3,7 +3,7 @@
 namespace Mosa.DeviceSystem.Disks;
 
 /// <summary>
-/// Describes a generic partition of a disk. Used by the <see cref="MasterBootBlock"/> for listing partitions on a disk.
+/// Describes a discovered MBR or GPT partition of a disk.
 /// </summary>
 public class GenericPartition
 {
@@ -11,13 +11,15 @@ public class GenericPartition
 
 	public bool Bootable { get; set; }
 
+	public bool ReadOnly { get; set; }
+
 	public uint Index { get; private set; }
 
-	public uint StartLBA { get; set; }
+	public ulong StartLBA { get; set; }
 
-	public uint EndLBA => StartLBA + TotalBlocks;
+	public ulong EndLBA => StartLBA + TotalBlocks;
 
-	public uint TotalBlocks { get; set; }
+	public ulong TotalBlocks { get; set; }
 
 	public byte PartitionType { get; set; }
 

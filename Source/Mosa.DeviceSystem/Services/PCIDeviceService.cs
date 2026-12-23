@@ -99,7 +99,8 @@ public class PCIDeviceService : BaseService
 		HAL.DebugWriteLine(" > PCI Device: ");
 		HAL.DebugWriteLine(driver.Name);
 
-		configuration.EnableDevice();
+		if (driver.EnableDevice)
+			configuration.EnableDevice();
 		deviceService.Initialize(driver, parentDevice, driver.AutoStart, configuration, hardwareResources, DeviceBusType.PCI);
 	}
 

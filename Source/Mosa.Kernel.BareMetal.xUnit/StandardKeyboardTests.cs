@@ -7,19 +7,25 @@ using Xunit;
 
 namespace Mosa.DeviceSystem.Framework
 {
-	public enum DeviceStatus { Available, Online }
+	public enum DeviceStatus { Available, Online, NotFound, Error }
+
+	public abstract class BaseDeviceConfiguration { }
 
 	public sealed class Device
 	{
 		public string Name;
+		public ulong ComponentID;
 		public DeviceStatus Status;
 		public HardwareResources Resources = new();
 		public BaseDeviceDriver DeviceDriver;
+		public Device Parent;
+		public BaseDeviceConfiguration Configuration;
 	}
 
 	public abstract class BaseDeviceDriver
 	{
 		public Device Device;
+		protected readonly object DriverLock = new();
 		public abstract void Initialize();
 		public virtual void Probe() { }
 		public virtual void Start() { }
@@ -38,24 +44,50 @@ namespace Mosa.DeviceSystem.Keyboard
 
 namespace Mosa.DeviceSystem.HardwareAbstraction
 {
+	public interface IFakeIOPorts
+	{
+		byte Read8(byte region, ushort offset);
+		ushort Read16(byte region, ushort offset);
+		void Write8(byte region, ushort offset, byte value);
+		void Write16(byte region, ushort offset, ushort value);
+	}
+
+	public sealed class IOPortRegion
+	{
+		public ushort BaseIOPort = 0x1F0;
+	}
+
 	public sealed class HardwareResources
 	{
-		public IOPortReadWrite GetIOPortReadWrite(byte index, ushort offset) => new(index);
-		public IOPortRead GetIOPortRead(byte index, ushort offset) => new();
+		public IFakeIOPorts Ports;
+		public IOPortRegion[] IOPortRegions = [new(), new()];
+		public IOPortReadWrite GetIOPortReadWrite(byte index, ushort offset) => new(index, offset, Ports);
+		public IOPortRead GetIOPortRead(byte index, ushort offset) => new(index, offset, Ports);
+		public IOPortWrite GetIOPortWrite(byte index, ushort offset) => new(index, offset, Ports);
 	}
 
-	public sealed class IOPortReadWrite
+	public sealed class IOPortReadWrite(byte index, ushort offset, IFakeIOPorts ports)
 	{
-		private readonly byte index;
-
-		public IOPortReadWrite(byte index) => this.index = index;
-		public byte Read8() => index == 1 ? (byte)1 : HAL.ReadData();
-		public void Write8(byte value) => HAL.Writes.Add((index, value));
+		public byte Read8() => ports != null ? ports.Read8(index, offset) : index == 1 ? (byte)1 : HAL.ReadData();
+		public ushort Read16() => ports.Read16(index, offset);
+		public void Write8(byte value)
+		{
+			if (ports != null)
+				ports.Write8(index, offset, value);
+			else
+				HAL.Writes.Add((index, value));
+		}
+		public void Write16(ushort value) => ports.Write16(index, offset, value);
 	}
 
-	public sealed class IOPortRead
+	public sealed class IOPortRead(byte index, ushort offset, IFakeIOPorts ports)
 	{
-		public byte Read8() => HAL.Data.Count == 0 ? (byte)0 : (byte)1;
+		public byte Read8() => ports != null ? ports.Read8(index, offset) : HAL.Data.Count == 0 ? (byte)0 : (byte)1;
+	}
+
+	public sealed class IOPortWrite(byte index, ushort offset, IFakeIOPorts ports)
+	{
+		public void Write8(byte value) => ports.Write8(index, offset, value);
 	}
 
 	public static class HAL

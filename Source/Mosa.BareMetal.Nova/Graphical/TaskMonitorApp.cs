@@ -93,14 +93,17 @@ internal sealed class TaskMonitorApp
 	{
 		width = surface.Width;
 		height = surface.Height;
+		WindowsDesktop.TraceStartup("Sampling thread metrics...");
 		metrics.SampleIfDue();
 		if (!captured || metrics.SampleCount != lastMetricsSample)
 		{
 			lastMetricsSample = metrics.SampleCount;
 			captured = true;
+			WindowsDesktop.TraceStartup("Capturing threads...");
 			Capture();
 		}
 
+		WindowsDesktop.TraceStartup("Drawing thread monitor...");
 		surface.Fill(0, 0, width, height, Background);
 		DrawRow(surface, glyphs, HeaderY, "ID", "CPU %", "Time (s)", "State", "Core", "Priority", "Name", 0xFF80C8FF);
 		surface.Fill(0, HeaderY + 17, width, 1, Grid);

@@ -203,12 +203,23 @@ def main():
                             raise RuntimeError("PCI report was not rendered: " + output().decode(errors="replace")[-1000:])
                         output()
                         time.sleep(0.2)
+                    type_command("clear")
+                    type_command("showfs")
+                    deadline = time.monotonic() + 30
+                    while True:
+                        _, _, typed = capture()
+                        if any(has_text(typed, "Reading File: This is a test file.", 20, 44 + row * 16) for row in range(23)):
+                            break
+                        if time.monotonic() >= deadline:
+                            raise RuntimeError("ShowFS did not read the packaged test file: " + output().decode(errors="replace")[-1000:])
+                        output()
+                        time.sleep(0.2)
                     if args.screen:
                         args.screen.write_bytes(screen.read_bytes())
                     for _ in range(10):
                         time.sleep(0.5)
                         output()
-                    print(f"PASS: x64 Nova desktop framebuffer, mouse and keyboard (-o{args.optimization})")
+                    print(f"PASS: x64 Nova desktop framebuffer, mouse, keyboard and FAT file read (-o{args.optimization})")
             finally:
                 if process.poll() is None:
                     process.terminate()

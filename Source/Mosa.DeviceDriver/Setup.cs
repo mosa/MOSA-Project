@@ -170,6 +170,16 @@ public static class Setup
 
 		new PCIDeviceDriverRegistryEntry
 		{
+			Name = "VirtIOBlock",
+			Platform = PlatformArchitecture.X86AndX64,
+			VendorID = 0x1AF4,
+			DeviceID = 0x1042,
+			PCIFields = PCIField.VendorID | PCIField.DeviceID,
+			Factory = () => new PCI.VirtIO.Devices.VirtIOBlock()
+		},
+
+		new PCIDeviceDriverRegistryEntry
+		{
 			Name = "Intel4SeriesChipsetPCIExpressRootPort",
 			Platform = PlatformArchitecture.X86AndX64,
 			VendorID = 0x8086,
@@ -186,6 +196,58 @@ public static class Setup
 			DeviceID = 0x2E10,
 			PCIFields = PCIField.VendorID | PCIField.DeviceID,
 			Factory = () => new PCI.Intel.Intel4SeriesChipsetPCIExpressRootPort()
+		},
+
+		new PCIDeviceDriverRegistryEntry
+		{
+			Name = "IntelTCOWatchdog",
+			Platform = PlatformArchitecture.X86AndX64,
+			VendorID = 0x8086,
+			DeviceID = 0x3A14,
+			ClassCode = 0x06,
+			SubClassCode = 0x01,
+			PCIFields = PCIField.VendorID | PCIField.DeviceID | PCIField.ClassCode | PCIField.SubClassCode,
+			EnableDevice = false,
+			Factory = () => new PCI.Intel.IntelTCOWatchdog()
+		},
+
+		new PCIDeviceDriverRegistryEntry
+		{
+			Name = "IntelTCOWatchdog",
+			Platform = PlatformArchitecture.X86AndX64,
+			VendorID = 0x8086,
+			DeviceID = 0x3A16,
+			ClassCode = 0x06,
+			SubClassCode = 0x01,
+			PCIFields = PCIField.VendorID | PCIField.DeviceID | PCIField.ClassCode | PCIField.SubClassCode,
+			EnableDevice = false,
+			Factory = () => new PCI.Intel.IntelTCOWatchdog()
+		},
+
+		new PCIDeviceDriverRegistryEntry
+		{
+			Name = "IntelTCOWatchdog",
+			Platform = PlatformArchitecture.X86AndX64,
+			VendorID = 0x8086,
+			DeviceID = 0x3A18,
+			ClassCode = 0x06,
+			SubClassCode = 0x01,
+			PCIFields = PCIField.VendorID | PCIField.DeviceID | PCIField.ClassCode | PCIField.SubClassCode,
+			EnableDevice = false,
+			Factory = () => new PCI.Intel.IntelTCOWatchdog()
+		},
+
+		new PCIDeviceDriverRegistryEntry
+		{
+			Name = "IntelTCOWatchdog",
+			Platform = PlatformArchitecture.X86AndX64,
+			VendorID = 0x8086,
+			DeviceID = 0x3A1A,
+			ClassCode = 0x06,
+			SubClassCode = 0x01,
+			PCIFields = PCIField.VendorID | PCIField.DeviceID | PCIField.ClassCode | PCIField.SubClassCode,
+			EnableDevice = false,
+			Factory = () => new PCI.Intel.IntelTCOWatchdog()
 		},
 
 		new PCIDeviceDriverRegistryEntry

@@ -37,6 +37,7 @@ public static class Name
 	public const string Compiler_Platform = "Compiler.Platform";
 	public const string Compiler_SourceFiles = "Compiler.SourceFiles";
 	public const string Compiler_TraceLevel = "Compiler.TraceLevel";
+	public const string Compiler_x86_LegacySupport = "Compiler.x86.LegacySupport";
 	public const string CompilerDebug_AsmFile = "CompilerDebug.AsmFile";
 	public const string CompilerDebug_CompileTimeFile = "CompilerDebug.CompileTimeFile";
 	public const string CompilerDebug_DebugFile = "CompilerDebug.DebugFile";

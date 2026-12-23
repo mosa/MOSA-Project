@@ -141,12 +141,12 @@ public static class Generator
 				gpt.Write();
 
 				configuration.StartLBA = GuidPartitionTable.PartitionStartLba;
-				configuration.TotalBlocks = gpt.PartitionBlockCount;
+				configuration.TotalBlocks = checked((uint)gpt.PartitionBlockCount);
 			}
 			else
 			{
 				configuration.StartLBA = 0;
-				configuration.TotalBlocks = diskDeviceDriver.TotalBlocks;
+				configuration.TotalBlocks = checked((uint)diskDeviceDriver.TotalBlocks);
 			}
 
 			// Setup device -- required as part of framework in operating system
@@ -177,7 +177,7 @@ public static class Generator
 				SerialID = [0x01, 0x02, 0x03, 0x04],
 				SectorsPerTrack = diskGeometry.SectorsPerTrack,
 				NumberOfHeads = diskGeometry.Heads,
-				HiddenSectors = configuration.StartLBA,
+				HiddenSectors = checked((uint)configuration.StartLBA),
 				OSBootCode = null
 			};
 

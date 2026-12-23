@@ -183,8 +183,17 @@ public static class NetworkProbe
 		}
 		if (now >= 45000)
 			Debug.WriteLine("NETWORK-PROBE: timed out at stage ", (ulong)stage);
+		var deviceStatistics = ((INetworkDevice)device.DeviceDriver).GetStatistics();
+		Debug.WriteLine("NETWORK-PROBE: device RX packets ", deviceStatistics.ReceivePackets);
+		Debug.WriteLine("NETWORK-PROBE: device RX bytes ", deviceStatistics.ReceiveBytes);
+		Debug.WriteLine("NETWORK-PROBE: device RX errors ", deviceStatistics.ReceiveErrors);
+		Debug.WriteLine("NETWORK-PROBE: device TX packets ", deviceStatistics.TransmitPackets);
+		Debug.WriteLine("NETWORK-PROBE: device TX bytes ", deviceStatistics.TransmitBytes);
+		Debug.WriteLine("NETWORK-PROBE: device TX rejected ", deviceStatistics.TransmitRejected);
 		Debug.WriteLine("NETWORK-PROBE: ethernet RX ", stack.Statistics.EthernetPacketsReceived);
+		Debug.WriteLine("NETWORK-PROBE: ethernet RX bytes ", stack.Statistics.EthernetBytesReceived);
 		Debug.WriteLine("NETWORK-PROBE: ethernet TX ", stack.Statistics.EthernetPacketsSent);
+		Debug.WriteLine("NETWORK-PROBE: ethernet TX bytes ", stack.Statistics.EthernetBytesSent);
 		Debug.WriteLine("NETWORK-PROBE: IPv4 RX ", stack.Statistics.IPv4PacketsReceived);
 		Debug.WriteLine("NETWORK-PROBE: UDP RX ", stack.Statistics.UdpPacketsReceived);
 		Debug.WriteLine("NETWORK-PROBE: UDP no port ", stack.Statistics.UdpNoPortDrops);
