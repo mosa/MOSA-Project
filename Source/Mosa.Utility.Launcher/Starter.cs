@@ -24,6 +24,7 @@ public class Starter : BaseLauncher
 	public Action<ProcessStartInfo> ConfigureProcessStartInfo { get; set; }
 
 	private (int Width, int Height)? hostScreenSize;
+	private bool positionQemuWindow;
 
 	private enum TestMonitorResult
 	{
@@ -75,6 +76,7 @@ public class Starter : BaseLauncher
 			Process.Start();
 			if (CaptureStandardError)
 				Process.BeginErrorReadLine();
+			PositionQemuWindow(Process);
 
 			if (MosaSettings.LaunchDebugger)
 				LaunchDebugger();
@@ -231,6 +233,7 @@ public class Starter : BaseLauncher
 		try
 		{
 			process.Start();
+			PositionQemuWindow(process);
 
 			OutputStatus("VM Output");
 			OutputStatus("========================");
@@ -269,6 +272,8 @@ public class Starter : BaseLauncher
 
 	public Process LaunchVM()
 	{
+		hostScreenSize = null;
+		positionQemuWindow = false;
 		if ((MosaSettings.EmulatorHostScreen || MosaSettings.EmulatorFullScreen) && MosaSettings.Emulator != "qemu")
 			throw new InvalidOperationException("-host-screen and -fullscreen are supported only with QEMU.");
 
@@ -308,10 +313,32 @@ public class Starter : BaseLauncher
 		};
 	}
 
+	internal static (int Width, int Height) GetQemuHostScreenSize(int width, int height, bool fullScreen)
+	{
+		return fullScreen ? (width, height) : ((int)((long)width * 80 / 100), (int)((long)height * 80 / 100));
+	}
+
+	public void PositionQemuWindow(Process process)
+	{
+		if (!positionQemuWindow || !hostScreenSize.HasValue)
+			return;
+
+		try
+		{
+			WindowsHostDisplay.PositionWindow(process, hostScreenSize.Value.Width, hostScreenSize.Value.Height);
+		}
+		catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or System.ComponentModel.Win32Exception)
+		{
+			OutputStatus($"WARNING: Unable to position the QEMU window on the primary display: {ex.Message}");
+		}
+	}
+
 	private Process LaunchQemu()
 	{
 		// OutputStatus("Launching QEMU");
 
+		var guiMode = (MosaSettings.OSBootOptions ?? string.Empty).Split(',').Any(option => option == "ui=gui");
+		var fullScreen = MosaSettings.EmulatorFullScreen && guiMode;
 		hostScreenSize = null;
 		if (MosaSettings.EmulatorHostScreen)
 		{
@@ -319,8 +346,10 @@ public class Starter : BaseLauncher
 				throw new PlatformNotSupportedException("-host-screen currently requires Windows.");
 			if (!MosaSettings.EmulatorDisplay || MosaSettings.LauncherTest || MosaSettings.EmulatorGraphics != "virtio")
 				throw new InvalidOperationException("-host-screen requires a graphical QEMU VirtIO display.");
-			hostScreenSize = WindowsHostDisplay.GetScreenSize();
-			OutputStatus($"QEMU primary display size: {hostScreenSize.Value.Width}x{hostScreenSize.Value.Height}.");
+			var screenSize = WindowsHostDisplay.GetScreenSize(fullScreen);
+			hostScreenSize = GetQemuHostScreenSize(screenSize.Width, screenSize.Height, fullScreen);
+			positionQemuWindow = !fullScreen;
+			OutputStatus($"QEMU primary display {(fullScreen ? "size" : "work area")}: {screenSize.Width}x{screenSize.Height}; initial VirtIO size: {hostScreenSize.Value.Width}x{hostScreenSize.Value.Height}.");
 		}
 
 		string qemuApp, qemuUefi;
@@ -419,9 +448,10 @@ public class Starter : BaseLauncher
 		else
 		{
 			sb.Append(RuntimeInformation.IsOSPlatform(OSPlatform.OSX) ? " -display cocoa" : " -display sdl");
-			var guiMode = (MosaSettings.OSBootOptions ?? string.Empty).Split(',').Any(option => option == "ui=gui");
-			if (MosaSettings.EmulatorFullScreen && guiMode)
+			if (fullScreen)
 				sb.Append(" -full-screen");
+			if (!RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+				OutputStatus("QEMU: Ctrl+Alt+G releases the mouse; in full-screen, first press Ctrl+Alt+F.");
 		}
 
 		if (!MosaSettings.Platform.Equals("ARM32", StringComparison.OrdinalIgnoreCase)
