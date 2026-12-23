@@ -172,7 +172,7 @@ Defined in `.github/workflows/builds.yml`. Key jobs:
 | `linux-x64-compile-test` / `linux-arm32-compile-test` | Linux | Compilation-only tests for x64 and ARM32 targets |
 | `windows-build-packaging` | Windows | Creates NuGet packages (only on push to `master`) |
 
-The workflow also installs SDK 9; building `net10.0` requires a compatible newer SDK to be available on the runner.
+The workflow installs the .NET 10 SDK required to build the `net10.0` projects.
 
 ---
 
