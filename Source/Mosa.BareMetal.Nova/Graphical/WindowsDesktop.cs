@@ -197,7 +197,11 @@ internal static class WindowsDesktop
 			wallpaperWindow = manager.Create("Generating background", 0, 0, Math.Min(320, display.Width - 16), 48, TitleHeight);
 			DrawWallpaperProgress(wallpaperWindow, glyphs, 0);
 		}
-		ArrangeInitialWindows(manager, tools.PerformanceWindow, wallpaperWindow, display.Width, taskbar.SurfaceWindow.Y);
+		ArrangeStartupMonitors(manager, tools, wallpaperWindow, display.Width, taskbar.SurfaceWindow.Y);
+		if (wallpaperWindow != null)
+			DrawWallpaperProgress(wallpaperWindow, glyphs, 0);
+		tools.OpenThreadsMonitor();
+		tools.OpenMemoryMonitor();
 		tools.OpenPerformanceMonitor();
 		tools.RedrawTitles();
 		Focus(manager, compositor, glyphs, terminalWindow, aboutWindow, taskbar, active);
@@ -710,6 +714,25 @@ internal static class WindowsDesktop
 			if (!activity)
 				Scheduler.IdleForStatistics();
 		}
+	}
+
+	private static void ArrangeStartupMonitors(WindowManager manager, DesktopTools tools, ManagedWindow progress, int width, int workHeight)
+	{
+		DesktopStartupLayout.ArrangeMonitors(width, workHeight, TitleHeight, progress != null,
+			out var threadsBounds, out var memoryBounds, out var cpuBounds, out var progressBounds);
+		PlaceStartupWindow(manager, tools.ThreadsWindow, threadsBounds);
+		PlaceStartupWindow(manager, tools.MemoryWindow, memoryBounds);
+		PlaceStartupWindow(manager, tools.PerformanceWindow, cpuBounds);
+		if (progress != null)
+			PlaceStartupWindow(manager, progress, progressBounds);
+	}
+
+	private static void PlaceStartupWindow(WindowManager manager, ManagedWindow window, Rectangle bounds)
+	{
+		var clientHeight = bounds.Height - TitleHeight;
+		if (window.Client.Client.Width != bounds.Width || window.Client.Client.Height != clientHeight)
+			manager.Resize(window, bounds.Width, clientHeight);
+		manager.Move(window, bounds.X, bounds.Y);
 	}
 
 	private static void ArrangeInitialWindows(WindowManager manager, ManagedWindow tasks, ManagedWindow progress, int width, int workHeight)
