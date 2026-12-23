@@ -24,8 +24,13 @@ internal sealed class StressTestApp
 	private static readonly Worker[] workers = { new Worker(), new Worker(), new Worker(), new Worker() };
 	private static readonly string[] names = { "Integer mixing", "Prime search", "Memory sweep", "Buffer checksum" };
 	private static readonly ThreadStart[] entryPoints = { RunInteger, RunPrimes, RunMemory, RunChecksum };
+	private readonly StressRandomCycle cycle = new StressRandomCycle(workers.Length);
 	private int width;
 	private int height;
+	private bool randomCycle;
+	private uint lastRandomUpdate;
+
+	internal bool RandomCycleEnabled => randomCycle;
 
 	public void Render(Surface surface, GlyphCache glyphs)
 	{
@@ -33,8 +38,9 @@ internal sealed class StressTestApp
 		height = surface.Height;
 		surface.Fill(0, 0, width, height, 0xFF101820);
 		Draw(surface, glyphs, 8, 8, "Stress Test Manager", 0xFF80C8FF);
-		Button(surface, glyphs, 8, 32, 96, "All on", true);
-		Button(surface, glyphs, 112, 32, 96, "All off", false);
+		Button(surface, glyphs, 8, 32, 72, "All on", true);
+		Button(surface, glyphs, 88, 32, 72, "All off", false);
+		Button(surface, glyphs, 168, 32, 112, randomCycle ? "Random: On" : "Random: Off", randomCycle);
 		Draw(surface, glyphs, 8, 64, "Worker", 0xFF80C8FF);
 		Draw(surface, glyphs, 168, 64, "Thread ID", 0xFF80C8FF);
 		Draw(surface, glyphs, 256, 64, "Batches", 0xFF80C8FF);
@@ -50,8 +56,9 @@ internal sealed class StressTestApp
 			Button(surface, glyphs, Math.Max(344, width - 72), y - 2, 64, enabled ? "On" : "Off", enabled);
 		}
 		Draw(surface, glyphs, 8, 208, "1-4: toggle worker  A: all on  O: all off", 0xFF80C8FF);
-		Draw(surface, glyphs, 8, 228, "Off pauses work; close turns all off.", 0xFFFFFFFF);
-		Draw(surface, glyphs, 8, 248, "Watch CPU, thread IDs and ticks in Tasks.", 0xFFFFFFFF);
+		Draw(surface, glyphs, 8, 228, "R: random per-worker cycling (1-5 sec).", 0xFFFFFFFF);
+		Draw(surface, glyphs, 8, 248, "Off pauses work; close turns all off.", 0xFFFFFFFF);
+		Draw(surface, glyphs, 8, 268, "Watch CPU, thread IDs and time in Threads.", 0xFFFFFFFF);
 	}
 
 	public void Click(int x, int y)
@@ -60,13 +67,14 @@ internal sealed class StressTestApp
 			return;
 		if (y >= 32 && y < 56)
 		{
-			if (x >= 8 && x < 104) SetAll(true);
-			else if (x >= 112 && x < 208) SetAll(false);
+			if (x >= 8 && x < 80) SetAll(true);
+			else if (x >= 88 && x < 160) SetAll(false);
+			else if (x >= 168 && x < 280) SetRandomCycle(!randomCycle);
 		}
 		for (var index = 0; index < workers.Length; index++)
 			if (x >= Math.Max(344, width - 72) && x < Math.Max(344, width - 72) + 64
 				&& y >= 86 + index * 28 && y < 110 + index * 28)
-				SetEnabled(index, Read(ref workers[index].Enabled) == 0);
+				SetManually(index, Read(ref workers[index].Enabled) == 0);
 	}
 
 	public void KeyPressed(Key key)
@@ -75,15 +83,60 @@ internal sealed class StressTestApp
 		var character = key.Character;
 		if (character >= 'A' && character <= 'Z') character = (char)(character + ('a' - 'A'));
 		if (character >= '1' && character <= '4')
-			SetEnabled(character - '1', Read(ref workers[character - '1'].Enabled) == 0);
+			SetManually(character - '1', Read(ref workers[character - '1'].Enabled) == 0);
 		else if (character == 'a') SetAll(true);
 		else if (character == 'o') SetAll(false);
+		else if (character == 'r') SetRandomCycle(!randomCycle);
 	}
 
-	internal static void SetAll(bool enabled)
+	internal void Update()
 	{
+		if (!randomCycle)
+			return;
+		var frequency = Platform.GetPerformanceCounterFrequency();
+		if (frequency == 0)
+			return;
+		var now = Platform.ReadPerformanceCounter();
+		var elapsed = unchecked(now - lastRandomUpdate) & Platform.GetPerformanceCounterMask();
+		if (elapsed < frequency)
+			return;
+		var seconds = elapsed / frequency;
+		lastRandomUpdate = now;
+		var changed = cycle.Advance(seconds);
+		for (var index = 0; index < workers.Length; index++)
+			if ((changed & (1u << index)) != 0)
+				SetEnabled(index, Read(ref workers[index].Enabled) == 0);
+	}
+
+	internal void Stop()
+	{
+		SetAll(false);
+	}
+
+	private void SetRandomCycle(bool enabled)
+	{
+		randomCycle = enabled;
+		if (!enabled)
+			return;
+		lastRandomUpdate = Platform.ReadPerformanceCounter();
+		var enabledWorkers = cycle.Start(lastRandomUpdate ^ Scheduler.GetProcessorClockTicks(0) ^ 0x9E3779B9);
+		for (var index = 0; index < workers.Length; index++)
+			SetEnabled(index, (enabledWorkers & (1u << index)) != 0);
+	}
+
+	private void SetAll(bool enabled)
+	{
+		if (!enabled)
+			SetRandomCycle(false);
 		for (var index = 0; index < workers.Length; index++)
 			SetEnabled(index, enabled);
+	}
+
+	private void SetManually(int index, bool enabled)
+	{
+		if (!enabled)
+			SetRandomCycle(false);
+		SetEnabled(index, enabled);
 	}
 
 	private static void SetEnabled(int index, bool enabled)

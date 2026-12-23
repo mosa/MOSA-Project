@@ -36,8 +36,12 @@
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\NovaBitmap.cs" Link="Windows\NovaBitmap.cs" />
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\GraphicsDeviceDisplay.cs" Link="Windows\GraphicsDeviceDisplay.cs" />
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\WindowsConsoleOutput.cs" Link="Windows\WindowsConsoleOutput.cs" />
-		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\TaskManagerApp.cs" Link="Windows\TaskManagerApp.cs" />
+		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\TaskManagerMetrics.cs" Link="Windows\TaskManagerMetrics.cs" />
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\CPUPerformanceMonitorApp.cs" Link="Windows\CPUPerformanceMonitorApp.cs" />
+		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\MemoryPerformanceMonitorApp.cs" Link="Windows\MemoryPerformanceMonitorApp.cs" />
+		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\TaskMonitorApp.cs" Link="Windows\TaskMonitorApp.cs" />
+		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\StressRandomCycle.cs" Link="Windows\StressRandomCycle.cs" />
+		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\StressTestApp.cs" Link="Windows\StressTestApp.cs" />
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\DesktopStartupLayout.cs" Link="Windows\DesktopStartupLayout.cs" />
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\WallpaperPresentation.cs" Link="Windows\WallpaperPresentation.cs" />
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\SystemConsoleLog.cs" Link="Windows\SystemConsoleLog.cs" />

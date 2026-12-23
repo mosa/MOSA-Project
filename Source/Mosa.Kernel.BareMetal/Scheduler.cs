@@ -337,7 +337,7 @@ public static class Scheduler
 			Interlocked.Increment(ref clockTicks);
 
 		var thread = GetCurrentThread();
-		if (SchedulerStatistics.IsIdle(thread, processorSlotCount))
+		if (SchedulerStatistics.RecordClockTick(thread, processorSlotCount))
 			Interlocked.Increment(ref processorIdleClockTicks[processor]);
 		ObserveRetirement(thread, stackSate);
 
@@ -771,6 +771,7 @@ public static class Scheduler
 		thread.StackTop = stackTop;
 		thread.StackStatePointer = bottom;
 		thread.Ticks = 0;
+		thread.RunTicks = 0;
 		thread.ID = (uint)Interlocked.Increment(ref NextThreadID);
 		thread.Name = name;
 		if (threadID >= processorSlotCount && processorIndex < 0)

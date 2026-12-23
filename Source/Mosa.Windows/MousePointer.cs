@@ -40,4 +40,46 @@ public static class MousePointer
 		pointer.Blit(surface, 0, 0, 0, 0, surface.Width, surface.Height);
 		return pointer;
 	}
+
+	/// <summary>Creates a double-headed resize pointer with hotspot at (8, 12).</summary>
+	public static Surface CreateResize(bool horizontal, bool vertical)
+	{
+		if (!horizontal && !vertical)
+			throw new System.ArgumentException("A resize direction is required.");
+		var surface = new Surface(18, 26, 18);
+		var canvas = new Canvas(surface, 32);
+		var path = new GraphicsPath(32);
+		var dx = horizontal ? 1f : 0f;
+		var dy = vertical ? 1f : 0f;
+		if (horizontal && vertical)
+		{
+			dx = 0.7071068f;
+			dy = 0.7071068f;
+		}
+		void DrawArrow(float scale, uint color)
+		{
+			path.Clear();
+			void Point(float along, float across, bool first)
+			{
+				var x = 8f + scale * (along * dx - across * dy);
+				var y = 12f + scale * (along * dy + across * dx);
+				if (first) path.MoveTo(x, y); else path.LineTo(x, y);
+			}
+			Point(-10, 0, true);
+			Point(-5, -5, false);
+			Point(-5, -2, false);
+			Point(5, -2, false);
+			Point(5, -5, false);
+			Point(10, 0, false);
+			Point(5, 5, false);
+			Point(5, 2, false);
+			Point(-5, 2, false);
+			Point(-5, 5, false);
+			path.Close();
+			canvas.FillPath(path, new Paint(color));
+		}
+		DrawArrow(0.82f, 0xFF101820);
+		DrawArrow(0.57f, 0xFFFFFFFF);
+		return surface;
+	}
 }

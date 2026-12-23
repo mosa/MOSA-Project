@@ -13,6 +13,11 @@ public class WindowsCompositorTests
 		public byte GetRow(char character, int row) => 0xFF;
 	}
 
+	private sealed class CharacterGlyphs : IGlyphSource
+	{
+		public byte GetRow(char character, int row) => row == 0 ? (byte)character : (byte)0;
+	}
+
 	private sealed class FakeDisplay : IDisplay
 	{
 		public int Width => 6;
@@ -323,6 +328,59 @@ public class WindowsCompositorTests
 		menu.SetVisible(false);
 		compositor.Render();
 		Assert.Equal(0xFF00FF00u, display.Frame.GetPixel(115, 10));
+	}
+
+	[Fact]
+	public void CompactStartMenuSelectsAllTenRows()
+	{
+		var menu = new StartMenu(new Compositor(new WideDisplay()), new GlyphCache(new SolidGlyphs()), "Nova", 0, 0, 120, 200, itemHeight: 18);
+		for (var index = 0; index < 10; index++)
+			menu.Add("Item");
+		menu.Redraw();
+		menu.SetVisible(true);
+		for (var index = 0; index < 10; index++)
+		{
+			Assert.Equal(index, menu.HitTest(5, 20 + index * 18));
+			Assert.Equal(index, menu.HitTest(5, 37 + index * 18));
+		}
+		Assert.Equal(-1, menu.HitTest(5, 200));
+	}
+
+	[Fact]
+	public void TaskbarDrawsStartButtonLabel()
+	{
+		var compositor = new Compositor(new WideDisplay());
+		var taskbar = new Taskbar(compositor, new GlyphCache(new CharacterGlyphs()), 0, 0, 240, 24);
+		taskbar.Redraw();
+		var surface = taskbar.SurfaceWindow.Client;
+		for (var index = 0; index < 5; index++)
+		{
+			byte actual = 0;
+			for (var bit = 0; bit < 8; bit++)
+				if (surface.GetPixel(12 + index * 8 + bit, 4) == 0xFFFFFFFF)
+					actual |= (byte)(0x80 >> bit);
+			Assert.Equal((byte)"Start"[index], actual);
+		}
+	}
+
+	[Theory]
+	[InlineData(64, 196, 219)]
+	[InlineData(32, 212, 235)]
+	[InlineData(16, 228, 237)]
+	public void TaskbarCentersCpuLabelWhenItFitsAndClipsWhenNarrow(int width, int first, int last)
+	{
+		var compositor = new Compositor(new WideDisplay());
+		var manager = new WindowManager(compositor);
+		var window = manager.Create("CPU", 0, 0, 2, 2, 1);
+		var taskbar = new Taskbar(compositor, new GlyphCache(new SolidGlyphs()), 0, 0, 240, 24);
+		taskbar.Add(window, "CPU", width, pinned: true, centerLabel: true);
+		taskbar.Redraw();
+		var surface = taskbar.SurfaceWindow.Client;
+		Assert.NotEqual(0xFFF5F9FFu, surface.GetPixel(first - 1, 8));
+		for (var x = first; x <= last; x++)
+			Assert.Equal(0xFFF5F9FFu, surface.GetPixel(x, 8));
+		Assert.NotEqual(0xFFF5F9FFu, surface.GetPixel(last + 1, 8));
+		Assert.Same(window, taskbar.HitWindow(240 - width, 8));
 	}
 
 	[Fact]

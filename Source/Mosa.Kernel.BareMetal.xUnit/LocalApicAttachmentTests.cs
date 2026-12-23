@@ -366,7 +366,8 @@ namespace Mosa.Kernel.BareMetal.xUnit
 					var state = TlbShootdown.Enter();
 					try { TlbShootdown.Invalidate(); }
 					finally { TlbShootdown.Exit(state); }
-					Assert.Equal(before + 1, System.Threading.Volatile.Read(ref Native.Flushes[1]));
+					// An in-flight service of the previous generation may also flush.
+					Assert.True(System.Threading.Volatile.Read(ref Native.Flushes[1]) > before);
 				}
 			}
 			finally

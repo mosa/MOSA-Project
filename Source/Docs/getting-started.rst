@@ -4,7 +4,7 @@ Getting started
 
 Want to see .NET code run without a conventional operating system? Build MOSA
 and boot Nova in QEMU. The x86 desktop is experimental, but it already offers
-windows, terminals, a taskbar, Task Manager and a read-only File Explorer.
+windows, terminals, a taskbar, Threads Monitor and a read-only File Explorer.
 
 Prerequisites
 =============
@@ -55,7 +55,7 @@ From the repository root, launch the experimental x86 desktop:
 
 The launcher compiles Nova into a bootable image and starts QEMU. The Windows
 script uses a procedural wallpaper; the Linux script uses the packaged bitmap.
-Once the desktop appears, try **Tasks**, **Files**, or a terminal from the
+Once the desktop appears, try **Threads**, **Files**, or a terminal from the
 Nova menu. See :doc:`demos` for the desktop's features and limitations, and
 for console launchers for x86, x64 and ARM32. Graphical mode is currently x86
 only; other platforms are under development.

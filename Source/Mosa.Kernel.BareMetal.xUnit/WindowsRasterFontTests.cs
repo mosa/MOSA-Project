@@ -20,6 +20,23 @@ public class WindowsRasterFontTests
 		}, new[] { new KerningPair('A', 'V', -1) }, '?');
 	}
 
+	[Theory]
+	[InlineData(14, 400)]
+	[InlineData(14, 700)]
+	[InlineData(16, 400)]
+	[InlineData(16, 700)]
+	public void MosaCodeFontHasMonospacedAsciiGlyphs(int size, int weight)
+	{
+		var font = MosaCodeFont.Create(size, weight);
+		Assert.Equal("MOSA Code", font.Family);
+		Assert.Equal(size, font.PixelSize);
+		Assert.Equal(weight, font.Weight);
+		Assert.Equal(font.GetGlyph('M').Advance, font.GetGlyph('i').Advance);
+		Assert.True(font.GetGlyph('M').Height > 0);
+		Assert.Equal((int)'?', font.GetGlyph(0x2603).CodePoint);
+		Assert.True(font.Measure("if (x != 0) return;") > 0);
+	}
+
 	[Fact]
 	public void MeasuresKerningSpacingFallbackAndUnicodeScalar()
 	{

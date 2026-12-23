@@ -79,7 +79,7 @@ def main():
                         return frame, parts[3]
 
                     def background(pixels):
-                        # Below the progress window and left of Task Manager and the cursor.
+                        # Below the progress window and left of the CPU monitor and the cursor.
                         return b"".join(pixels[(y * 1280 + 8) * 3:(y * 1280 + 700) * 3] for y in range(440, 680))
 
                     request({"execute": "qmp_capabilities"})

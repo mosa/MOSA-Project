@@ -59,7 +59,8 @@ internal static class WallpaperWorker
 			}
 			var timed = Platform.TryGetUptime(out var started);
 			surface = new Surface(requestedWidth, requestedHeight, requestedWidth);
-			MosaWallpaperRenderer.Render(surface, ReportProgress, Scheduler.ParallelFor);
+			var bands = System.Math.Max(8, System.Math.Min(16, Scheduler.ProcessorSlotCount) * 2);
+			MosaWallpaperRenderer.Render(surface, ReportProgress, Scheduler.ParallelFor, bands);
 			CreationTenths = Platform.TryGetUptime(out var finished) && timed && finished >= started ? finished - started : null;
 			Interlocked.Exchange(ref state, 2);
 		}

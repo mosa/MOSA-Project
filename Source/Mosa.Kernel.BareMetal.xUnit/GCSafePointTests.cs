@@ -28,6 +28,9 @@ namespace Mosa.Kernel.BareMetal
 		internal static uint GetProcessorClockTicks(int processor) => 0;
 		internal static uint GetProcessorIdleClockTicks(int processor) => 0;
 		internal static KernelThread GetCurrentThread() => Current;
+		internal static uint CreateThread(System.Threading.ThreadStart start, string name) => 1;
+		internal static bool TryGetThread(uint slot, out KernelThread thread) { thread = null; return false; }
+		internal static void IdleForStatistics() { }
 		internal static bool TryCancelSystemCall(SystemCallRequest request) => false;
 	}
 

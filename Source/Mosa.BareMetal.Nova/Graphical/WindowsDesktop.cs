@@ -19,7 +19,7 @@ internal static class WindowsDesktop
 {
 	internal const int TitleHeight = 26;
 	private const int DockHeight = 32;
-	private const int MenuHeight = 212;
+	private const int MenuHeight = 200;
 	private static readonly SystemConsoleLog systemLog = new SystemConsoleLog();
 	private static Surface startupPanel;
 	private static GlyphCache startupGlyphs;
@@ -165,12 +165,12 @@ internal static class WindowsDesktop
 		taskbar.SetCpuUsage(null);
 		var time = Platform.GetTime();
 		taskbar.SetClock(time.Hour, time.Minute);
+		var terminals = new AdditionalTerminals(manager, compositor, taskbar, glyphs, display.Width, columns, rows, systemLog);
 		taskbar.Add(terminalWindow, "Terminal", 88);
 		taskbar.Add(aboutWindow, "About", 80, false);
-		var terminals = new AdditionalTerminals(manager, compositor, taskbar, glyphs, display.Width, columns, rows, systemLog);
 		var tools = new DesktopTools(manager, compositor, glyphs, taskbar);
-		var menu = new StartMenu(compositor, glyphs, "Nova", 0, display.Height - DockHeight - MenuHeight, 220, MenuHeight);
-		menu.Add("Task Manager");
+		var menu = new StartMenu(compositor, glyphs, "Nova", 0, display.Height - DockHeight - MenuHeight, 220, MenuHeight, itemHeight: 18);
+		menu.Add("Threads Monitor");
 		menu.Add("CPU Performance Monitor");
 		menu.Add("File Explorer");
 		menu.Add("New terminal");
@@ -178,8 +178,13 @@ internal static class WindowsDesktop
 		menu.Add("Boot console");
 		menu.Add("Main terminal");
 		menu.Add("System console");
+		menu.Add("Memory Monitor");
 		menu.Redraw();
 		var pointer = MousePointer.CreateArrow();
+		var resizeHorizontal = MousePointer.CreateResize(true, false);
+		var resizeVertical = MousePointer.CreateResize(false, true);
+		var resizeDiagonal = MousePointer.CreateResize(true, true);
+		var cursorShape = ResizeEdges.None;
 		var cursor = new Window("Cursor", 0, 0, pointer.Width, pointer.Height, WindowLayer.Cursor);
 		cursor.Client.Blit(pointer, 0, 0, 0, 0, pointer.Width, pointer.Height);
 		manager.SetVisible(aboutWindow, false);
@@ -192,8 +197,8 @@ internal static class WindowsDesktop
 			wallpaperWindow = manager.Create("Generating background", 0, 0, Math.Min(320, display.Width - 16), 48, TitleHeight);
 			DrawWallpaperProgress(wallpaperWindow, glyphs, 0);
 		}
-		ArrangeInitialWindows(manager, tools.TaskWindow, wallpaperWindow, display.Width, taskbar.SurfaceWindow.Y);
-		tools.Open(false);
+		ArrangeInitialWindows(manager, tools.PerformanceWindow, wallpaperWindow, display.Width, taskbar.SurfaceWindow.Y);
+		tools.OpenPerformanceMonitor();
 		tools.RedrawTitles();
 		Focus(manager, compositor, glyphs, terminalWindow, aboutWindow, taskbar, active);
 
@@ -222,8 +227,8 @@ internal static class WindowsDesktop
 		var held = false;
 		Window dragTitle = null;
 		Window dragClient = null;
-		var resizing = false;
-		var resizingAbout = false;
+		var resizing = ResizeEdges.None;
+		var resizingAbout = ResizeEdges.None;
 		var dragX = 0;
 		var dragY = 0;
 		var maximized = false;
@@ -368,12 +373,16 @@ internal static class WindowsDesktop
 					{
 						var selected = menu.HitTest(x - menu.SurfaceWindow.X, y - menu.SurfaceWindow.Y);
 						menu.SetVisible(false);
-						if (selected >= 0 && selected <= 2)
+						if ((selected >= 0 && selected <= 2) || selected == 8)
 						{
-							if (selected == 1)
+							if (selected == 0)
+								tools.OpenThreadsMonitor();
+							else if (selected == 1)
 								tools.OpenPerformanceMonitor();
+							else if (selected == 8)
+								tools.OpenMemoryMonitor();
 							else
-								tools.Open(selected == 2);
+								tools.OpenFileExplorer();
 							terminals.Defocus();
 							active = null;
 						}
@@ -492,15 +501,15 @@ internal static class WindowsDesktop
 									dragY = y - hit.Y;
 								}
 							}
-							else if (!maximized && hit == client && WindowSizing.Hit(client, x, y))
+							else if (!maximized && hit == client && WindowSizing.Hit(client, x, y) != ResizeEdges.None)
 							{
+								resizing = WindowSizing.Hit(client, x, y);
 								manager.ConstrainToDesktop(terminalWindow, display.Width, taskbar.SurfaceWindow.Y);
-								resizing = true;
 							}
-							else if (hit == about && WindowSizing.Hit(about, x, y))
+							else if (hit == about && WindowSizing.Hit(about, x, y) != ResizeEdges.None)
 							{
+								resizingAbout = WindowSizing.Hit(about, x, y);
 								manager.ConstrainToDesktop(aboutWindow, display.Width, taskbar.SurfaceWindow.Y);
-								resizingAbout = true;
 							}
 							else if (hit == client)
 								scrollbar.MouseDown(session, snapshot, client.Client, x - client.X, y - client.Y);
@@ -518,13 +527,13 @@ internal static class WindowsDesktop
 				if (!down)
 				{
 					dragTitle = null;
-					resizing = false;
-					resizingAbout = false;
+					resizing = ResizeEdges.None;
+					resizingAbout = ResizeEdges.None;
 				}
-				if (resizingAbout && (x != lastMouseX || y != lastMouseY))
+				if (resizingAbout != ResizeEdges.None && (x != lastMouseX || y != lastMouseY))
 				{
-					var width = WindowSizing.Width(about, x, display.Width, 192);
-					var height = WindowSizing.Height(about, y, taskbar.SurfaceWindow.Y, 64);
+					var width = (resizingAbout & ResizeEdges.Right) != 0 ? WindowSizing.Width(about, x, display.Width, 192) : about.Client.Width;
+					var height = (resizingAbout & ResizeEdges.Bottom) != 0 ? WindowSizing.Height(about, y, taskbar.SurfaceWindow.Y, 64) : about.Client.Height;
 					if (width != about.Client.Width || height != about.Client.Height)
 					{
 						manager.Resize(aboutWindow, width, height);
@@ -536,10 +545,10 @@ internal static class WindowsDesktop
 				{
 					manager.Move(dragClient == client ? terminalWindow : aboutWindow, x - dragX, y - dragY);
 				}
-				if (resizing && (x != lastMouseX || y != lastMouseY))
+				if (resizing != ResizeEdges.None && (x != lastMouseX || y != lastMouseY))
 				{
-					var newColumns = (WindowSizing.Width(client, x, display.Width, 96) - ConsoleScrollbar.Width) / 8;
-					var newRows = WindowSizing.Height(client, y, taskbar.SurfaceWindow.Y, 48) / 16;
+					var newColumns = (resizing & ResizeEdges.Right) != 0 ? (WindowSizing.Width(client, x, display.Width, 96) - ConsoleScrollbar.Width) / 8 : columns;
+					var newRows = (resizing & ResizeEdges.Bottom) != 0 ? WindowSizing.Height(client, y, taskbar.SurfaceWindow.Y, 48) / 16 : rows;
 					if (newColumns != columns || newRows != rows)
 					{
 						SetTerminalSize(manager, glyphs, session, terminalWindow, newColumns, newRows,
@@ -547,13 +556,36 @@ internal static class WindowsDesktop
 						Focus(manager, compositor, glyphs, terminalWindow, aboutWindow, taskbar, active);
 					}
 				}
-				if (x != lastMouseX || y != lastMouseY)
-					compositor.Move(cursor, x, y);
+				var shape = ResizeEdges.None;
+				if (down)
+					shape = resizing | resizingAbout | tools.ResizeCursor | terminals.ResizeCursor;
+				else
+				{
+					var hover = compositor.HitTest(x, y);
+					if (hover == client && !maximized || hover == about)
+						shape = WindowSizing.Hit(hover, x, y);
+					else
+						shape = tools.HitResize(hover, x, y) | terminals.HitResize(hover, x, y);
+				}
+				if (shape != cursorShape)
+				{
+					var image = shape == ResizeEdges.Right ? resizeHorizontal : shape == ResizeEdges.Bottom ? resizeVertical
+						: shape == ResizeEdges.Corner ? resizeDiagonal : pointer;
+					cursor.Client.Fill(0, 0, cursor.Client.Width, cursor.Client.Height, 0);
+					cursor.Client.Blit(image, 0, 0, 0, 0, image.Width, image.Height);
+					compositor.InvalidateClient(cursor, new Rectangle(0, 0, cursor.Client.Width, cursor.Client.Height));
+					cursorShape = shape;
+				}
+				var hotspotX = shape == ResizeEdges.None ? 0 : 8;
+				var hotspotY = shape == ResizeEdges.None ? 0 : 12;
+				if (cursor.X != x - hotspotX || cursor.Y != y - hotspotY)
+					compositor.Move(cursor, x - hotspotX, y - hotspotY);
 				held = down;
 				lastMouseX = x;
 				lastMouseY = y;
 			}
 
+			tools.UpdateStressCycle();
 			var now = Platform.ReadPerformanceCounter();
 			if (frequency != 0 && ((now - lastSample) & counterMask) >= frequency)
 			{
@@ -567,8 +599,8 @@ internal static class WindowsDesktop
 					ReportStatus(SystemConsoleLog.ResizeMessage(oldWidth, oldHeight, display.Width, display.Height));
 					resizePending = true;
 					dragTitle = null;
-					resizing = false;
-					resizingAbout = false;
+					resizing = ResizeEdges.None;
+					resizingAbout = ResizeEdges.None;
 					var workHeight = display.Height - DockHeight;
 					var previousWallpaper = compositor.Background;
 					compositor.ResizeDisplay();
@@ -610,7 +642,7 @@ internal static class WindowsDesktop
 					tools.Resize();
 					if (proceduralWallpaper)
 					{
-						ArrangeInitialWindows(manager, tools.TaskWindow, wallpaperWindow, display.Width, workHeight);
+						ArrangeInitialWindows(manager, tools.PerformanceWindow, wallpaperWindow, display.Width, workHeight);
 						DrawWallpaperProgress(wallpaperWindow, glyphs, 0);
 						displayedProgress = 0;
 						manager.SetVisible(wallpaperWindow, true);
@@ -622,7 +654,7 @@ internal static class WindowsDesktop
 						mouse.SetScreenResolution((uint)display.Width, (uint)display.Height);
 					lastMouseX = Math.Min(lastMouseX, display.Width - 1);
 					lastMouseY = Math.Min(lastMouseY, display.Height - 1);
-					compositor.Move(cursor, lastMouseX, lastMouseY);
+					compositor.Move(cursor, lastMouseX - (cursorShape == ResizeEdges.None ? 0 : 8), lastMouseY - (cursorShape == ResizeEdges.None ? 0 : 12));
 					firstFrame = true;
 					Debug.WriteLine("Nova Windows resized: " + display.Width + "x" + display.Height);
 				}
