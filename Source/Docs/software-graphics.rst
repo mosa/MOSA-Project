@@ -120,10 +120,11 @@ Generating fonts and previews
 
 The host-only converter requires Python and the dependencies in
 ``Diagnostics/FontConverter/requirements.txt``.  Supply a licensed font,
-its license and an explicit character subset; the tool emits C# plus a copy
-of the license and refuses to overwrite existing files.  For example::
+its license and an explicit character subset; the tool emits a C# factory,
+separate binary subsets and a copy of the license.  It refuses to overwrite
+existing files.  For example::
 
-   python Diagnostics/FontConverter/convert.py --font Inter.ttf --license OFL.txt --output InterFont.cs --license-output InterFont.OFL.txt --family Inter --class-name InterFont --sizes 18,32,56,96,160 --weights Regular,Bold --characters "? MOSAProjectOPERATINGYS"
+   python Diagnostics/FontConverter/convert.py --font Inter.ttf --license OFL.txt --output InterFont.cs --binary-output FontData --license-output InterFont.OFL.txt --family Inter --class-name InterFont --sizes 18,32,56,96,160 --weights Regular,Bold --characters "? MOSAProjectOPERATINGYS"
 
 The bundled subset was generated from the Google Fonts Inter variable font;
 its source is https://github.com/google/fonts/tree/main/ofl/inter.  Inter is
@@ -131,8 +132,9 @@ licensed under the SIL Open Font License 1.1; the font license and copyright
 notice accompany the generated glyph data.  Only use fonts whose open-source
 licenses permit the intended conversion and redistribution.  Kerning is
 measured for each requested glyph pair.  Unlisted characters use ``?``.
-The converter emits a separate factory per size and weight to limit native
-stack usage when loading a subset.
+The build converts each binary subset to managed static data in its intermediate
+directory; at runtime the selected subset is copied and decoded without a font
+parser or direct access to native memory.  The same data is used by host previews.
 
 The background uses a saturated navy-to-violet horizontal base with localized
 additive blue illumination above center-right, blue at the left wave origin,

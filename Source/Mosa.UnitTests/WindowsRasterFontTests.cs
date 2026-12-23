@@ -25,4 +25,30 @@ public static class WindowsRasterFontTests
 			&& surface.GetPixel(3, 1) == 0xFF80007F
 			&& surface.GetPixel(5, 1) == 0xFF0000FF;
 	}
+
+	[MosaUnitTest]
+	public static bool BundledTaskbarFont()
+	{
+		var font = InterTaskbarFont.Create(14, 400);
+		return font.Family == "Inter" && font.PixelSize == 14 && font.GetGlyph('0').Width == 9
+			&& font.GetGlyph(0x2603).CodePoint == '?';
+	}
+
+	[MosaUnitTest]
+	public static bool BundledWallpaperFont()
+	{
+		var font = InterWallpaperFont.Create(32, 700);
+		return font.Family == "Inter" && font.PixelSize == 32 && font.GetGlyph('M').Width > 0
+			&& font.Measure("MOSA") > 0;
+	}
+
+	[MosaUnitTest(14, 400)]
+	[MosaUnitTest(16, 400)]
+	[MosaUnitTest(14, 700)]
+	[MosaUnitTest(16, 700)]
+	public static int BundledCodeFont(int size, int weight)
+	{
+		var font = MosaCodeFont.Create(size, weight);
+		return font.Measure("if (x != 0) return;") + font.GetGlyph('M').Height + font.Ascent + font.Descent;
+	}
 }

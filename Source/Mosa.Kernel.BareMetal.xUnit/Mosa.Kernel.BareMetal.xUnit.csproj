@@ -4,8 +4,10 @@
 		<OutputType>Exe</OutputType>
 		<DefineConstants>$(DefineConstants);EXPLORER_TESTS</DefineConstants>
 	</PropertyGroup>
+	<Import Project="..\Mosa.Windows\FontResources.targets" />
 
 	<ItemGroup>
+		<MosaFontResource Include="..\Mosa.Windows\FontData\*.bin" />
 		<PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
 		<PackageReference Include="xunit" Version="2.9.3" />
 		<PackageReference Include="xunit.analyzers" Version="2.4.0">
