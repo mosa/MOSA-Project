@@ -1,5 +1,6 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System.Threading;
 using Mosa.DeviceSystem.Framework;
 using Mosa.DeviceSystem.HardwareAbstraction;
 using Mosa.DeviceSystem.Misc;
@@ -19,6 +20,10 @@ public class IntelEthernetController82540EM : BaseDeviceDriver, INetworkDevice
 
 	private const uint Ctrl = 0x0000;
 	private const uint Icr = 0x00C0;
+	private const uint Ims = 0x00D0;
+	private const uint Imc = 0x00D8;
+	private const uint InterruptTransmitDescriptorWritten = 1u << 0;
+	private const uint InterruptReceiveTimer = 1u << 7;
 	private const uint Rctl = 0x0100;
 	private const uint Tctl = 0x0400;
 	private const uint Tipg = 0x0410;
@@ -38,8 +43,10 @@ public class IntelEthernetController82540EM : BaseDeviceDriver, INetworkDevice
 	private Pointer transmitDescriptors;
 	private Pointer[] receiveBuffers;
 	private Pointer[] transmitBuffers;
+	private bool[] transmitInFlight;
 	private uint receiveIndex;
 	private uint transmitIndex;
+	private int deferredInterruptPending;
 	private bool discardingReceive;
 	private byte[] macAddress;
 
@@ -80,15 +87,20 @@ public class IntelEthernetController82540EM : BaseDeviceDriver, INetworkDevice
 
 	public override void Start()
 	{
+		registers.Write32(Imc, 0xFFFFFFFF);
+		registers.Read32(Icr);
 		registers.Write32(Rctl, 0x04008002);
 		registers.Write32(Tctl, 0x000401FA);
 		registers.Write32(Tipg, 0x0060200A);
 		registers.Write32(Ctrl, registers.Read32(Ctrl) | 0x00000042);
+		registers.Write32(Ims, InterruptTransmitDescriptorWritten | InterruptReceiveTimer);
 		Device.Status = DeviceStatus.Online;
 	}
 
 	public override void Stop()
 	{
+		registers.Write32(Imc, 0xFFFFFFFF);
+		registers.Read32(Icr);
 		registers.Write32(Rctl, registers.Read32(Rctl) & ~2u);
 		registers.Write32(Tctl, registers.Read32(Tctl) & ~2u);
 		Device.Status = DeviceStatus.Offline;
@@ -96,7 +108,20 @@ public class IntelEthernetController82540EM : BaseDeviceDriver, INetworkDevice
 
 	public override bool OnInterrupt()
 	{
-		return registers.Read32(Icr) != 0;
+		if (registers.Read32(Icr) == 0)
+			return false;
+
+		Interlocked.Exchange(ref deferredInterruptPending, 1);
+		return true;
+	}
+
+	public override void OnDeferredInterrupt()
+	{
+		if (Interlocked.Exchange(ref deferredInterruptPending, 0) == 0)
+			return;
+
+		lock (DriverLock)
+			ProcessTransmitCompletions();
 	}
 
 	public bool SendPacket(byte[] packet) => SendPacket(packet, 0, (uint)(packet?.Length ?? 0));
@@ -106,25 +131,30 @@ public class IntelEthernetController82540EM : BaseDeviceDriver, INetworkDevice
 		if (packet == null || offset > packet.Length || length > packet.Length - offset || length == 0 || length > BufferSize)
 			return false;
 
-		var descriptorOffset = transmitIndex * 16;
-		if ((transmitDescriptors.Load8(descriptorOffset + 12) & 1) == 0)
-			return false;
+		lock (DriverLock)
+		{
+			ProcessTransmitCompletions();
+			if (transmitInFlight[transmitIndex])
+				return false;
 
-		var buffer = transmitBuffers[transmitIndex];
-		for (var i = 0u; i < length; i++)
-			buffer.Store8(i, packet[offset + i]);
+			var descriptorOffset = transmitIndex * 16;
+			var buffer = transmitBuffers[transmitIndex];
+			for (var i = 0u; i < length; i++)
+				buffer.Store8(i, packet[offset + i]);
 
-		var address = buffer.ToUInt64();
-		transmitDescriptors.Store64(descriptorOffset, address);
-		transmitDescriptors.Store16(descriptorOffset + 8, (ushort)length);
-		transmitDescriptors.Store8(descriptorOffset + 10, 0);
-		transmitDescriptors.Store8(descriptorOffset + 11, 0x0B);
-		transmitDescriptors.Store16(descriptorOffset + 12, 0);
-		transmitDescriptors.Store16(descriptorOffset + 14, 0);
+			var address = buffer.ToUInt64();
+			transmitDescriptors.Store64(descriptorOffset, address);
+			transmitDescriptors.Store16(descriptorOffset + 8, (ushort)length);
+			transmitDescriptors.Store8(descriptorOffset + 10, 0);
+			transmitDescriptors.Store8(descriptorOffset + 11, 0x0B);
+			transmitDescriptors.Store16(descriptorOffset + 12, 0);
+			transmitDescriptors.Store16(descriptorOffset + 14, 0);
 
-		transmitIndex = (transmitIndex + 1) % RingSize;
-		registers.Write32(TdTail, transmitIndex);
-		return true;
+			transmitInFlight[transmitIndex] = true;
+			transmitIndex = (transmitIndex + 1) % RingSize;
+			registers.Write32(TdTail, transmitIndex);
+			return true;
+		}
 	}
 
 	public int ReceivePacket(byte[] packet)
@@ -155,6 +185,13 @@ public class IntelEthernetController82540EM : BaseDeviceDriver, INetworkDevice
 		return valid ? length : -1;
 	}
 
+	private void ProcessTransmitCompletions()
+	{
+		for (uint index = 0; index < RingSize; index++)
+			if (transmitInFlight[index] && (transmitDescriptors.Load8(index * 16 + 12) & 1) != 0)
+				transmitInFlight[index] = false;
+	}
+
 	private void InitializeMACAddress()
 	{
 		var ral = registers.Read32(0x5400);
@@ -176,6 +213,7 @@ public class IntelEthernetController82540EM : BaseDeviceDriver, INetworkDevice
 		transmitDescriptors = HAL.AllocateDmaMemory(RingSize * 16, 16).Address;
 		receiveBuffers = new Pointer[RingSize];
 		transmitBuffers = new Pointer[RingSize];
+		transmitInFlight = new bool[RingSize];
 
 		Internal.MemorySet(receiveDescriptors, 0, RingSize * 16);
 		Internal.MemorySet(transmitDescriptors, 0, RingSize * 16);
