@@ -58,8 +58,16 @@ internal static class SchedulerDispatch
 		Interlocked.Exchange(ref runnableCountLock, 0);
 	}
 
-	internal static Thread Select(Thread[] threads, Thread current, int firstUserSlot, int processorIndex, Thread idle)
+	// Each runnable thread receives a bounded turn before the scan advances, independent of priority.
+	internal static Thread Select(Thread[] threads, Thread current, int firstUserSlot, int processorIndex, Thread idle, bool timerTick = false)
 	{
+		if (timerTick && current != null && current.Index >= firstUserSlot && current.Status == ThreadStatus.Running &&
+			current.ProcessorIndex == processorIndex && Interlocked.CompareExchange(ref current.IdleWait, 0, 0) == 0 && current.RemainingQuantum > 1)
+		{
+			current.RemainingQuantum--;
+			return current;
+		}
+
 		var count = threads.Length - firstUserSlot;
 		var index = current == null || current.Index < firstUserSlot ? firstUserSlot - 1 : (int)current.Index;
 		for (var inspected = 0; inspected < count; inspected++)
@@ -75,7 +83,10 @@ internal static class SchedulerDispatch
 			// Ownership is sticky: no CPU may resume another CPU's saved stack, including during a switch.
 			var owner = Interlocked.CompareExchange(ref candidate.ProcessorIndex, processorIndex, -1);
 			if (owner == -1 || owner == processorIndex)
+			{
+				candidate.RemainingQuantum = candidate.PriorityValue;
 				return candidate;
+			}
 		}
 
 		return idle;

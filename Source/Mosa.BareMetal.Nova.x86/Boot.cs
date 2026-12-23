@@ -17,7 +17,7 @@ public static class Boot
 			Program.ShowDesktopStartup();
 
 		var threadName = windows ? "Nova Desktop" : consoleMode ? "Nova Console" : "Nova Startup";
-		Scheduler.CreateThread(Program.EntryPoint, threadName);
+		Scheduler.CreateThread(Program.EntryPoint, threadName, windows ? SchedulerPriority.High : SchedulerPriority.Medium);
 		Scheduler.Start();
 		Debug.WriteLine("Nova scheduler stopped unexpectedly.");
 		Debug.Fatal();

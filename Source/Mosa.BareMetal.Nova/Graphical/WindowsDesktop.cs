@@ -155,7 +155,7 @@ internal static class WindowsDesktop
 		var columns = Math.Min(80, (display.Width - 48 - ConsoleScrollbar.Width) / 8);
 		var rows = Math.Min(24, (display.Height - 100) / 16);
 		var terminalWindow = manager.Create("Terminal", 20, 18, columns * 8 + ConsoleScrollbar.Width, rows * 16, TitleHeight, true);
-		var aboutWindow = manager.Create("About Nova", 60, 82, Math.Min(256, display.Width - 80), 64, TitleHeight, true);
+		var aboutWindow = manager.Create("About Nova", 60, 82, Math.Min(320, display.Width - 80), Math.Min(264, display.Height - 120), TitleHeight, true);
 		var client = terminalWindow.Client;
 		var title = terminalWindow.TitleBar;
 		var about = aboutWindow.Client;
@@ -169,16 +169,18 @@ internal static class WindowsDesktop
 		taskbar.Add(terminalWindow, "Terminal", 88);
 		taskbar.Add(aboutWindow, "About", 80, false);
 		var tools = new DesktopTools(manager, compositor, glyphs, taskbar);
-		var menu = new StartMenu(compositor, glyphs, "Nova", 0, display.Height - DockHeight - MenuHeight, 220, MenuHeight, itemHeight: 18);
-		menu.Add("Threads Monitor");
+		var menu = new StartMenu(compositor, glyphs, "Nova", 0, display.Height - DockHeight - MenuHeight, 220, MenuHeight, itemHeight: 16);
 		menu.Add("CPU Performance Monitor");
-		menu.Add("File Explorer");
-		menu.Add("New terminal");
-		menu.Add("About");
-		menu.Add("Boot console");
-		menu.Add("Main terminal");
-		menu.Add("System console");
 		menu.Add("Memory Monitor");
+		menu.Add("Threads Monitor");
+		menu.Add("Stress Test Manager");
+		menu.Add("File Explorer");
+		menu.Add("Mandelbrot");
+		menu.Add("New terminal");
+		menu.Add("Main terminal");
+		menu.Add("Boot console");
+		menu.Add("System console");
+		menu.Add("About");
 		menu.Redraw();
 		var pointer = MousePointer.CreateArrow();
 		var resizeHorizontal = MousePointer.CreateResize(true, false);
@@ -377,29 +379,33 @@ internal static class WindowsDesktop
 					{
 						var selected = menu.HitTest(x - menu.SurfaceWindow.X, y - menu.SurfaceWindow.Y);
 						menu.SetVisible(false);
-						if ((selected >= 0 && selected <= 2) || selected == 8)
+						if (selected >= 0 && selected <= 5)
 						{
 							if (selected == 0)
-								tools.OpenThreadsMonitor();
-							else if (selected == 1)
 								tools.OpenPerformanceMonitor();
-							else if (selected == 8)
+							else if (selected == 1)
 								tools.OpenMemoryMonitor();
-							else
+							else if (selected == 2)
+								tools.OpenThreadsMonitor();
+							else if (selected == 3)
+								tools.OpenStressTest();
+							else if (selected == 4)
 								tools.OpenFileExplorer();
+							else
+								tools.OpenMandelbrot();
 							terminals.Defocus();
 							active = null;
 						}
-						else if (selected == 4)
+						else if (selected == 10)
 						{
 							terminals.Defocus();
 							manager.SetVisible(aboutWindow, true);
 							taskbar.SetEntryVisible(aboutWindow, true);
 							active = about;
 						}
-						else if (selected == 3 || selected == 5 || selected == 7)
+						else if (selected == 6 || selected == 8 || selected == 9)
 						{
-							var opened = selected == 3 ? terminals.OpenTerminal() : selected == 5 ? terminals.OpenBoot() : terminals.OpenSystem();
+							var opened = selected == 6 ? terminals.OpenTerminal() : selected == 8 ? terminals.OpenBoot() : terminals.OpenSystem();
 							if (opened)
 								active = null;
 							else
@@ -412,7 +418,7 @@ internal static class WindowsDesktop
 								Write(session, "\nCannot open another window: taskbar is full.\n> ");
 							}
 						}
-						else if (selected == 6)
+						else if (selected == 7)
 						{
 							terminals.Defocus();
 							manager.SetVisible(terminalWindow, true);
@@ -813,7 +819,19 @@ internal static class WindowsDesktop
 	{
 		about.Client.Fill(0, 0, about.Client.Width, about.Client.Height, 0xFF18283C);
 		DrawText(about.Client, glyphs, 8, 8, "MOSA Nova", 0xFFFFFFFF);
-		DrawText(about.Client, glyphs, 8, 28, "Software desktop", 0xFFFFFFFF);
+		DrawText(about.Client, glyphs, 8, 28, "Copyright (c) 2008-2026 MOSA Project", 0xFFFFFFFF);
+		DrawText(about.Client, glyphs, 8, 48, "Contributors:", 0xFF80C8FF);
+		DrawText(about.Client, glyphs, 8, 64, "Phil Garcia", 0xFFFFFFFF);
+		DrawText(about.Client, glyphs, 8, 80, "Simon Wollwage", 0xFFFFFFFF);
+		DrawText(about.Client, glyphs, 8, 96, "Stefan Andres Charsley", 0xFFFFFFFF);
+		DrawText(about.Client, glyphs, 8, 112, "Sebastian Loncar", 0xFFFFFFFF);
+		DrawText(about.Client, glyphs, 8, 128, "Michael Frohlich", 0xFFFFFFFF);
+		DrawText(about.Client, glyphs, 8, 144, "ShiningLea", 0xFFFFFFFF);
+		DrawText(about.Client, glyphs, 8, 160, "robot9706", 0xFFFFFFFF);
+		DrawText(about.Client, glyphs, 8, 176, "kiootic", 0xFFFFFFFF);
+		DrawText(about.Client, glyphs, 8, 192, "Kai P. Reisert", 0xFFFFFFFF);
+		DrawText(about.Client, glyphs, 8, 208, "Andrey Turkin", 0xFFFFFFFF);
+		DrawText(about.Client, glyphs, 8, 228, "and all MOSA contributors", 0xFFFFFFFF);
 		WindowSizing.Draw(about.Client);
 	}
 

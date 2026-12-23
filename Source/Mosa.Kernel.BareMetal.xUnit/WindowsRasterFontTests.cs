@@ -37,6 +37,84 @@ public class WindowsRasterFontTests
 		Assert.True(font.Measure("if (x != 0) return;") > 0);
 	}
 
+	[Theory]
+	[InlineData("wallpaper", 18, 400, 0x3D04ADEFu)]
+	[InlineData("wallpaper", 32, 400, 0x2C3D49F3u)]
+	[InlineData("wallpaper", 56, 400, 0x68090A0Bu)]
+	[InlineData("wallpaper", 96, 400, 0x609C641Au)]
+	[InlineData("wallpaper", 160, 400, 0x2BCF0AF0u)]
+	[InlineData("wallpaper", 18, 700, 0x10BE5A69u)]
+	[InlineData("wallpaper", 32, 700, 0x07168001u)]
+	[InlineData("wallpaper", 56, 700, 0x8C7728A7u)]
+	[InlineData("wallpaper", 96, 700, 0xEDD71FDFu)]
+	[InlineData("wallpaper", 160, 700, 0x2B1CFAF4u)]
+	[InlineData("taskbar", 14, 400, 0x5D930C4Eu)]
+	[InlineData("code", 14, 400, 0x132614F7u)]
+	[InlineData("code", 16, 400, 0xD53F1B0Au)]
+	[InlineData("code", 14, 700, 0x3ACDF81Du)]
+	[InlineData("code", 16, 700, 0xE8B2639Eu)]
+	public void BundledGlyphDataMatchesBaseline(string kind, int size, int weight, uint expected)
+	{
+		var font = kind switch
+		{
+			"wallpaper" => InterWallpaperFont.Create(size, weight),
+			"taskbar" => InterTaskbarFont.Create(size, weight),
+			"code" => MosaCodeFont.Create(size, weight),
+			_ => throw new ArgumentOutOfRangeException(nameof(kind))
+		};
+		var characters = kind switch
+		{
+			"wallpaper" => " ?AEGIMNOPRSTYcejort",
+			"taskbar" => "%-0123456789?",
+			_ => " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+		};
+		// FNV-1a-style fingerprints cover the original metrics, coverage bytes, and every kerning pair.
+		var hash = 2166136261u;
+		static uint Mix(uint hash, int value) => unchecked((hash ^ (uint)value) * 16777619u);
+		foreach (var character in characters)
+		{
+			var glyph = font.GetGlyph(character);
+			hash = Mix(hash, glyph.CodePoint);
+			hash = Mix(hash, glyph.Width);
+			hash = Mix(hash, glyph.Height);
+			hash = Mix(hash, glyph.BearingX);
+			hash = Mix(hash, glyph.BearingY);
+			hash = Mix(hash, glyph.Advance);
+			for (var y = 0; y < glyph.Height; y++)
+				for (var x = 0; x < glyph.Width; x++)
+					hash = Mix(hash, glyph.GetCoverage(x, y));
+		}
+		foreach (var left in characters)
+			foreach (var right in characters)
+				hash = Mix(hash, font.GetKerning(left, right));
+		Assert.Equal(expected, hash);
+	}
+
+	[Fact]
+	public void PackedFontRejectsInvalidOrTruncatedResources()
+	{
+		var valid = FontResources.InterTaskbarFont_14_400();
+		Assert.Throws<ArgumentNullException>(() => PackedRasterFont.Load(null, "Inter"));
+		Assert.Throws<ArgumentNullException>(() => PackedRasterFont.Load(valid, null));
+		Assert.Throws<ArgumentException>(() => PackedRasterFont.Load(Array.Empty<byte>(), "Inter"));
+		Assert.Throws<ArgumentException>(() => PackedRasterFont.Load(valid, "Wrong"));
+		var badHeader = (byte[])valid.Clone();
+		badHeader[0] = 0;
+		Assert.Throws<ArgumentException>(() => PackedRasterFont.Load(badHeader, "Inter"));
+		var badCount = (byte[])valid.Clone();
+		badCount[28] = 255;
+		badCount[29] = 255;
+		badCount[30] = 255;
+		badCount[31] = 127;
+		Assert.Throws<ArgumentException>(() => PackedRasterFont.Load(badCount, "Inter"));
+		var truncated = new byte[valid.Length - 1];
+		Array.Copy(valid, truncated, truncated.Length);
+		Assert.Throws<ArgumentException>(() => PackedRasterFont.Load(truncated, "Inter"));
+		var trailing = new byte[valid.Length + 1];
+		Array.Copy(valid, trailing, valid.Length);
+		Assert.Throws<ArgumentException>(() => PackedRasterFont.Load(trailing, "Inter"));
+	}
+
 	[Fact]
 	public void MeasuresKerningSpacingFallbackAndUnicodeScalar()
 	{

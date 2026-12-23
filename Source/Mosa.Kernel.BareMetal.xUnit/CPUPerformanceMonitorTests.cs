@@ -75,15 +75,15 @@ public class CPUPerformanceMonitorTests
 		var surface = new Surface(84, 240, 84);
 		var glyphs = new GlyphCache(new EmptyGlyphs());
 		app.Render(surface, glyphs);
-		Assert.Equal(0xFF343434u, surface.GetPixel(16, 53));
-		Assert.Equal(0xFF1B1B1Bu, surface.GetPixel(15, 53));
+		Assert.Equal(0xFF343434u, surface.GetPixel(16, 31));
+		Assert.Equal(0xFF1B1B1Bu, surface.GetPixel(15, 31));
 
 		metrics.AddSample(new uint[1], new uint[1], 1, 0, 1);
 		app.Render(surface, glyphs);
-		Assert.Equal(0xFF1B1B1Bu, surface.GetPixel(16, 53));
-		Assert.Equal(0xFF343434u, surface.GetPixel(15, 53));
+		Assert.Equal(0xFF1B1B1Bu, surface.GetPixel(16, 31));
+		Assert.Equal(0xFF343434u, surface.GetPixel(15, 31));
 		app.Render(surface, glyphs);
-		Assert.Equal(0xFF343434u, surface.GetPixel(15, 53));
+		Assert.Equal(0xFF343434u, surface.GetPixel(15, 31));
 	}
 
 	[Fact]
@@ -109,12 +109,29 @@ public class CPUPerformanceMonitorTests
 		Assert.Equal(-1, metrics.CpuHistory[0]);
 		Assert.Equal(50, metrics.CpuHistory[1]);
 		Assert.Equal(50, metrics.CpuHistory[2]);
-		Assert.Equal(0xFF16B9E6u, surface.GetPixel(307, 106));
-		Assert.NotEqual(0xFF1B1B1Bu, surface.GetPixel(307, 107));
+		Assert.Equal(0xFF16B9E6u, surface.GetPixel(307, 95));
+		Assert.NotEqual(0xFF1B1B1Bu, surface.GetPixel(307, 96));
+	}
+
+	[Fact]
+	public void ProcessorCountAppearsOnlyInDetails()
+	{
+		var surface = new Surface(560, 336, 560);
+		new CPUPerformanceMonitorApp(new TaskManagerMetrics()).Render(surface, new GlyphCache(new SolidGlyphs()));
+
+		Assert.Equal(0xFFE0E0E0u, surface.GetPixel(12, 6));
+		Assert.Equal(0xFF1B1B1Bu, surface.GetPixel(400, 10));
+		Assert.Equal(0xFFE0E0E0u, surface.GetPixel(280, 284));
+		Assert.Equal(0xFFFFFFFFu, surface.GetPixel(280, 300));
 	}
 
 	private sealed class EmptyGlyphs : IGlyphSource
 	{
 		public byte GetRow(char character, int row) => 0;
+	}
+
+	private sealed class SolidGlyphs : IGlyphSource
+	{
+		public byte GetRow(char character, int row) => 0xFF;
 	}
 }

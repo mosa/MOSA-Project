@@ -2,6 +2,14 @@
 Development
 ###########
 
+*******************
+Scheduler priorities
+*******************
+
+The bare-metal scheduler exposes ``SchedulerPriority.Low``, ``Medium`` and ``High``. Threads default to Medium; use the priority overloads of ``Scheduler.CreateThread``, ``CreateThreadOnProcessor`` or ``CreateRecyclableThreadOnProcessor`` to set it before a thread becomes runnable. An existing kernel ``Thread.Priority`` can also be changed, and ``ThreadSnapshot.Priority`` reports the observed category. ``Scheduler.ParallelFor`` workers inherit the caller's priority for each invocation. Its optional worker-name overload labels each assigned worker with a one-based instance number; the name remains until that worker is assigned another job.
+
+Internally Low, Medium and High use values 3, 5 and 7 respectively. Each value is the maximum number of timer ticks in a turn; an explicit yield, sleep, termination or idle wait ends the turn early. The scheduler scans runnable threads in round-robin order on each processor, so a lower-priority runnable thread is not skipped by higher-priority threads. A priority change takes effect when the next turn begins. Scheduling remains processor-bound and priorities do not guarantee wall-clock latency or resolve priority inversion on shared locks.
+
 ************
 Demo testing
 ************

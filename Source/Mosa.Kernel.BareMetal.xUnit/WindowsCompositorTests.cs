@@ -347,6 +347,22 @@ public class WindowsCompositorTests
 	}
 
 	[Fact]
+	public void CompactStartMenuSelectsElevenRowsWithinSmallDesktop()
+	{
+		var menu = new StartMenu(new Compositor(new WideDisplay()), new GlyphCache(new SolidGlyphs()), "Nova", 0, 0, 220, 200, itemHeight: 16);
+		for (var index = 0; index < 11; index++)
+			menu.Add("Item");
+		menu.Redraw();
+		menu.SetVisible(true);
+		for (var index = 0; index < 11; index++)
+		{
+			Assert.Equal(index, menu.HitTest(5, 20 + index * 16));
+			Assert.Equal(index, menu.HitTest(5, 35 + index * 16));
+		}
+		Assert.Equal(-1, menu.HitTest(5, 196));
+	}
+
+	[Fact]
 	public void TaskbarDrawsStartButtonLabel()
 	{
 		var compositor = new Compositor(new WideDisplay());
