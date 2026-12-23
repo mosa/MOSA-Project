@@ -152,6 +152,15 @@ counters and separate malformed, checksum, fragment, expired, no-route,
 pool-exhaustion, pending, UDP-queue and device-transmit drop counters. Sent
 counters represent device-accepted transmissions, not queued packets; IP and
 higher-layer byte counts exclude Ethernet padding.</p>
+<p>Each supported network device also exposes a synchronized lifetime statistics
+snapshot through <code class="docutils literal notranslate"><span class="pre">INetworkDevice.GetStatistics()</span></code>. Transmit packets and bytes
+count frames accepted by the driver, not confirmed wire transmissions; rejected
+transmit calls are counted separately. Receive packets and bytes count frames
+delivered to callers. Receive errors count unusable consumed descriptors, not
+necessarily complete packets. These software counters do not include frames lost
+before polling or hardware-only errors, and are not reset when a device stops.
+Byte counts are the frame lengths passed to or returned by the driver, not
+wire-level overhead. They are separate from the protocol stack counters above.</p>
 <p>The stack expects a monotonic millisecond clock from its owner. <code class="docutils literal notranslate"><span class="pre">Tick</span></code> must be
 called even when no frames arrive. DHCP and DNS replies are dispatched during
 <code class="docutils literal notranslate"><span class="pre">Poll</span></code>, and their deadlines use the stack’s fixed-capacity timer list; timer
@@ -174,9 +183,10 @@ ARP observation and protocol processing run in the network thread, not in the
 hardware interrupt handler. With QEMU user networking, host-to-guest ICMP
 echo is not available; a TAP configuration is needed to test inbound ping from
 the host.</p>
-<p>Build the Nova x86 image with
-<code class="docutils literal notranslate"><span class="pre">-bootoptions</span> <span class="pre">serialdebug,network-probe=1,ui=console</span></code>, then run the
-reproducible diagnostic with Python, QEMU, and the raw image:</p>
+<p>Build a Nova x86 image with <code class="docutils literal notranslate"><span class="pre">-video</span> <span class="pre">-video-width</span> <span class="pre">640</span> <span class="pre">-video-height</span> <span class="pre">480</span></code>
+and <code class="docutils literal notranslate"><span class="pre">-bootoptions</span> <span class="pre">serialdebug,network-probe=1,ui=gui,wallpaper=none,wallpaper-only=1</span></code>.
+This lightweight framebuffer setup avoids procedural wallpaper rendering while
+running the probe. Then run the diagnostic with Python, QEMU, and the raw image:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">python</span> <span class="n">Diagnostics</span>\<span class="n">Test</span><span class="o">-</span><span class="n">Harness</span><span class="o">-</span><span class="n">Tools</span>\<span class="n">DeveloperValidation</span>\<span class="n">X86NovaNetworkSmoke</span><span class="o">.</span><span class="n">py</span> <span class="n">QEMU</span> <span class="n">IMAGE</span> <span class="n">both</span>
 </pre></div>
 </div>

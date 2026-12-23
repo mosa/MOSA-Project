@@ -20,6 +20,16 @@ pool-exhaustion, pending, UDP-queue and device-transmit drop counters. Sent
 counters represent device-accepted transmissions, not queued packets; IP and
 higher-layer byte counts exclude Ethernet padding.
 
+Each supported network device also exposes a synchronized lifetime statistics
+snapshot through ``INetworkDevice.GetStatistics()``. Transmit packets and bytes
+count frames accepted by the driver, not confirmed wire transmissions; rejected
+transmit calls are counted separately. Receive packets and bytes count frames
+delivered to callers. Receive errors count unusable consumed descriptors, not
+necessarily complete packets. These software counters do not include frames lost
+before polling or hardware-only errors, and are not reset when a device stops.
+Byte counts are the frame lengths passed to or returned by the driver, not
+wire-level overhead. They are separate from the protocol stack counters above.
+
 The stack expects a monotonic millisecond clock from its owner. ``Tick`` must be
 called even when no frames arrive. DHCP and DNS replies are dispatched during
 ``Poll``, and their deadlines use the stack's fixed-capacity timer list; timer
@@ -45,9 +55,10 @@ hardware interrupt handler. With QEMU user networking, host-to-guest ICMP
 echo is not available; a TAP configuration is needed to test inbound ping from
 the host.
 
-Build the Nova x86 image with
-``-bootoptions serialdebug,network-probe=1,ui=console``, then run the
-reproducible diagnostic with Python, QEMU, and the raw image::
+Build a Nova x86 image with ``-video -video-width 640 -video-height 480``
+and ``-bootoptions serialdebug,network-probe=1,ui=gui,wallpaper=none,wallpaper-only=1``.
+This lightweight framebuffer setup avoids procedural wallpaper rendering while
+running the probe. Then run the diagnostic with Python, QEMU, and the raw image::
 
     python Diagnostics\Test-Harness-Tools\DeveloperValidation\X86NovaNetworkSmoke.py QEMU IMAGE both
 
