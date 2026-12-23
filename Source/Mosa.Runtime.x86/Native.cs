@@ -219,6 +219,12 @@ public static unsafe class Native
 	[DllImport("Mosa.Compiler.x86.Intrinsic::GetIDTJumpLocation")]
 	public static extern uint GetIDTJumpLocation(uint irq);
 
+	[DllImport("Mosa.Compiler.x86.Intrinsic::DivideByZeroFault")]
+	public static extern void DivideByZeroFault();
+
+	[DllImport("Mosa.Compiler.x86.Intrinsic::DivideOverflowFault")]
+	public static extern void DivideOverflowFault();
+
 	[DllImport("Mosa.Compiler.x86.Intrinsic::FrameJump")]
 	public static extern void FrameJump(Pointer eip, Pointer esp, Pointer ebp, int exceptionRegister);
 

@@ -20,6 +20,8 @@ public static class IDT
 
 	private static Pointer IDTTable;
 	private static InterruptHandler Interrupt;
+	private static Pointer DivideByZeroTrampoline;
+	private static Pointer DivideOverflowTrampoline;
 
 	#endregion Private Members
 
@@ -44,6 +46,8 @@ public static class IDT
 		Debug.WriteLine("x86.IDT:Setup()");
 
 		Interrupt = null;
+		DivideByZeroTrampoline = Intrinsic.GetDelegateMethodAddress(new Action(ThrowDivideByZero));
+		DivideOverflowTrampoline = Intrinsic.GetDelegateMethodAddress(new Action(ThrowDivideOverflow));
 
 		// Setup IDT table
 		IDTTable = BootPageAllocator.AllocatePage();
@@ -2188,7 +2192,7 @@ public static class IDT
 		switch (stack.Interrupt)
 		{
 			case 0:
-				Error(stack, "Divide Error");
+				HandleDivideError(stack);
 				break;
 
 			case 4:
@@ -2340,6 +2344,48 @@ public static class IDT
 
 		if (stack.Interrupt is >= 0x20 and < 0x30)
 			PIC.SendEndOfInterrupt(stack.Interrupt);
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private static void ThrowDivideByZero()
+	{
+		Intrinsic.SuppressStackFrame();
+		Native.DivideByZeroFault();
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private static void ThrowDivideOverflow()
+	{
+		Intrinsic.SuppressStackFrame();
+		Native.DivideOverflowFault();
+	}
+
+	private static void HandleDivideError(IDTStackEntry stack)
+	{
+		var instruction = new Pointer(stack.EIP);
+		var opcode = instruction.Load8();
+		var modrm = instruction.Load8(1);
+		if (opcode != 0xF7 || (modrm & 0xF0) != 0xF0)
+		{
+			Error(stack, "Unsupported divide fault instruction");
+			return;
+		}
+
+		var divisor = (modrm & 7) switch
+		{
+			0 => stack.EAX,
+			1 => stack.ECX,
+			2 => stack.EDX,
+			3 => stack.EBX,
+			4 => stack.ESP + 20,
+			5 => stack.EBP,
+			6 => stack.ESI,
+			_ => stack.EDI
+		};
+
+		// The trampoline pushes EAX as a return address; the unwinder subtracts one to find the faulting instruction.
+		stack.Pointer.Store32(0x1C, stack.EIP + 1);
+		stack.Pointer.Store32(0x28, divisor == 0 ? DivideByZeroTrampoline.ToUInt32() : DivideOverflowTrampoline.ToUInt32());
 	}
 
 	private static unsafe void Error(IDTStackEntry stack, string message)

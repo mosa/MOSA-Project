@@ -12,14 +12,16 @@ namespace Mosa.Compiler.ARM32.Instructions;
 public sealed class Dsb : ARM32Instruction
 {
 	internal Dsb()
-		: base(1, 3)
+		: base(0, 0)
 	{
 	}
 
+	public override bool HasUnspecifiedSideEffect => true;
+
 	public override void Emit(Node node, OpcodeEncoder opcodeEncoder)
 	{
-		System.Diagnostics.Debug.Assert(node.ResultCount == 1);
-		System.Diagnostics.Debug.Assert(node.OperandCount == 3);
+		System.Diagnostics.Debug.Assert(node.ResultCount == 0);
+		System.Diagnostics.Debug.Assert(node.OperandCount == 0);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
 		opcodeEncoder.Append32Bits(0xF57FF04F);

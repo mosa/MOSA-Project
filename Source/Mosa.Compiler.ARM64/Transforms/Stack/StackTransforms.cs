@@ -11,7 +11,7 @@ public static class StackTransforms
 {
 	public static readonly List<BaseTransform> List = new()
 	{
-		//Epilogue.Instance,
-		//Prologue.Instance,
+		Epilogue.Instance,
+		Prologue.Instance,
 	};
 }

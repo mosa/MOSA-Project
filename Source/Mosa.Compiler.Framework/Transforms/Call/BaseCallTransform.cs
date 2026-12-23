@@ -68,15 +68,16 @@ public abstract class BasePlugTransform : BaseTransform
 		var returnSize = CalculateReturnSize(transform, result);
 
 		var totalStack = returnSize + stackSize;
+		var reservedStack = Alignment.AlignUp(totalStack, transform.Architecture.StackAlignment);
 
-		ReserveStackSizeForCall(transform, context, totalStack);
+		ReserveStackSizeForCall(transform, context, reservedStack);
 		PushOperands(transform, context, operands, totalStack);
 
 		// the mov/call two-instructions combo is to help facilitate the register allocator
 		context.AppendInstruction(IR.CallDirect, null, target);
 
 		GetReturnValue(transform, context, result);
-		FreeStackAfterCall(transform, context, totalStack);
+		FreeStackAfterCall(transform, context, reservedStack);
 	}
 
 	private static uint CalculateInterfaceSlot(Transform transform, MosaType interaceType)

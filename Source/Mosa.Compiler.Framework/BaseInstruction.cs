@@ -85,6 +85,10 @@ public abstract class BaseInstruction
 
 	public virtual bool HasVariableOperands => false;
 
+	public virtual bool HasEarlyClobberResult => false;
+
+	public virtual bool RequiresRegisterOperands => false;
+
 	#endregion Is/Has Properties
 
 	#region Platform Properties

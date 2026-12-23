@@ -116,7 +116,7 @@ public sealed class LoopInvariantCodeMotionStage : BaseMethodCompilerStage
 					|| node.Instruction.HasVariableOperands
 					|| !node.Instruction.IsFlowNext
 					|| node.Instruction.IgnoreDuringCodeGeneration
-					|| IsIntegerDivisionOrRemainder(node.Instruction)
+					|| InstructionSemantics.IsIntegerDivisionOrRemainder(node.Instruction)
 					|| node.Operand1.IsUnresolvedConstant
 					|| (node.OperandCount == 2 && node.Operand2.IsUnresolvedConstant)
 					|| (node.Instruction.IsMemoryRead && !(node.Instruction.IsParameterLoad && !ParamStoreSet.Contains(node.Operand1))))
@@ -153,18 +153,6 @@ public sealed class LoopInvariantCodeMotionStage : BaseMethodCompilerStage
 		}
 
 		return invariantsList;
-	}
-
-	private static bool IsIntegerDivisionOrRemainder(BaseInstruction instruction)
-	{
-		return instruction == IR.DivSigned32
-			|| instruction == IR.DivSigned64
-			|| instruction == IR.DivUnsigned32
-			|| instruction == IR.DivUnsigned64
-			|| instruction == IR.RemSigned32
-			|| instruction == IR.RemSigned64
-			|| instruction == IR.RemUnsigned32
-			|| instruction == IR.RemUnsigned64;
 	}
 
 	private static bool IsInvariant(Operand operand, HashSet<BasicBlock> loopBlocks, HashSet<Node> invariants)

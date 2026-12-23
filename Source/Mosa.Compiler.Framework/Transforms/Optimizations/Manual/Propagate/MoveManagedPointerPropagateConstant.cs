@@ -18,6 +18,10 @@ public sealed class MoveManagedPointerPropagateConstant : BaseTransform
 		if (!context.Operand1.IsResolvedConstant)
 			return false;
 
+		foreach (var use in context.Result.Uses)
+			if (use.Instruction.RequiresRegisterOperands)
+				return false;
+
 		return true;
 	}
 
@@ -27,9 +31,7 @@ public sealed class MoveManagedPointerPropagateConstant : BaseTransform
 		var operand1 = context.Operand1;
 
 		foreach (var use in result.Uses.ToArray())
-		{
 			use.ReplaceOperand(result, operand1);
-		}
 
 		context.SetNop();
 	}

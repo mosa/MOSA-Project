@@ -30,6 +30,10 @@ public sealed class Deadcode : BaseTransform
 		if (!context.Instruction.IsIRInstruction)
 			return false;
 
+		// Integer division can throw even when its result is unused.
+		if (InstructionSemantics.IsIntegerDivisionOrRemainder(context.Instruction))
+			return false;
+
 		if (context.Instruction == IR.CallDynamic
 			|| context.Instruction == IR.CallInterface
 			|| context.Instruction == IR.CallDirect

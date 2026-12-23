@@ -21,7 +21,8 @@ public sealed class Move32Constant : BaseNonSA
 		if (!context.Result.IsUsed)
 			return false;
 
-		if (FindNextUsed(context.Node.Next, context.Result, context.Operand1, transform.Window) == null)
+		var use = FindNextUsed(context.Node.Next, context.Result, context.Operand1, transform.Window);
+		if (use == null || use.Instruction.RequiresRegisterOperands)
 			return false;
 
 		return true;

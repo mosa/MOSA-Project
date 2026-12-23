@@ -176,6 +176,18 @@ public class BuildInstructionFiles : BuildBaseTemplate
 			Lines.AppendLine("\tpublic override bool HasUnspecifiedSideEffect => true;");
 		}
 
+		if (node.EarlyClobberResult != null && node.EarlyClobberResult == "true")
+		{
+			Lines.AppendLine();
+			Lines.AppendLine("\tpublic override bool HasEarlyClobberResult => true;");
+		}
+
+		if (node.RequiresRegisterOperands != null && node.RequiresRegisterOperands == "true")
+		{
+			Lines.AppendLine();
+			Lines.AppendLine("\tpublic override bool RequiresRegisterOperands => true;");
+		}
+
 		//if (node.ThreeTwoAddressConversion != null && node.ThreeTwoAddressConversion == "true")
 		//{
 		//	Lines.AppendLine();
@@ -1022,6 +1034,7 @@ public class BuildInstructionFiles : BuildBaseTemplate
 			case "forward32": code = "EmitForward32"; return;
 			case "supress8": code = "SuppressByte"; return;
 			case "conditional": code = "Append4Bits"; postcode = "GetConditionCode(node.ConditionCode)"; return;
+			case "conditionalnot": code = "Append4Bits"; postcode = "GetConditionCode(node.ConditionCode.GetOpposite())"; return;
 			case "setflag": code = "Append1Bit"; postcode = ".IsSetFlags ? 1 : 0"; return;
 			case "updir": code = "Append1Bit"; postcode = ".IsUpDirection ? 1 : 0"; return;
 			case "downdir": code = "Append1Bit"; postcode = ".IsDownDirection ? 1 : 0"; return;
