@@ -383,6 +383,7 @@ public sealed class ValueNumberingStage : BaseMethodCompilerStage
 			|| node.Instruction.HasVariableOperands
 			|| !node.Instruction.IsFlowNext
 			|| node.Instruction.IgnoreDuringCodeGeneration
+			|| InstructionSemantics.IsIntegerDivisionOrRemainder(node.Instruction)
 			|| node.Operand1.IsUnresolvedConstant
 			|| (node.OperandCount == 2 && node.Operand2.IsUnresolvedConstant))
 			return false;

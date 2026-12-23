@@ -1,6 +1,7 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using Mosa.BareMetal.Nova.Graphical;
+using Mosa.Kernel.BareMetal;
 using Mosa.Windows;
 using Xunit;
 
@@ -109,8 +110,8 @@ public class CPUPerformanceMonitorTests
 		Assert.Equal(-1, metrics.CpuHistory[0]);
 		Assert.Equal(50, metrics.CpuHistory[1]);
 		Assert.Equal(50, metrics.CpuHistory[2]);
-		Assert.Equal(0xFF16B9E6u, surface.GetPixel(307, 95));
-		Assert.NotEqual(0xFF1B1B1Bu, surface.GetPixel(307, 96));
+		Assert.Equal(0xFF16B9E6u, surface.GetPixel(307, 79));
+		Assert.NotEqual(0xFF1B1B1Bu, surface.GetPixel(307, 80));
 	}
 
 	[Fact]
@@ -121,10 +122,60 @@ public class CPUPerformanceMonitorTests
 
 		Assert.Equal(0xFFE0E0E0u, surface.GetPixel(12, 6));
 		Assert.Equal(0xFF1B1B1Bu, surface.GetPixel(400, 10));
-		Assert.Equal(0xFFFFFFFFu, surface.GetPixel(280, 284));
-		Assert.Equal(0xFFFFFFFFu, surface.GetPixel(432, 284));
-		Assert.Equal(0xFF1B1B1Bu, surface.GetPixel(280, 300));
+		Assert.Equal(0xFFFFFFFFu, surface.GetPixel(280, 247));
+		Assert.Equal(0xFFFFFFFFu, surface.GetPixel(432, 247));
+		Assert.Equal(0xFFFFFFFFu, surface.GetPixel(12, 263));
+		Assert.Equal(0xFFFFFFFFu, surface.GetPixel(12, 279));
+		Assert.Equal(0xFF1B1B1Bu, surface.GetPixel(280, 263));
 	}
+
+	[Fact]
+	public void CompactMonitorShowsTopologyWhileShortMonitorKeepsGraphSpace()
+	{
+		var app = new CPUPerformanceMonitorApp(new TaskManagerMetrics());
+		var glyphs = new GlyphCache(new SolidGlyphs());
+		var compact = new Surface(320, 150, 320);
+		app.Render(compact, glyphs);
+		Assert.Equal(0xFFFFFFFFu, compact.GetPixel(12, 77));
+		Assert.Equal(0xFFFFFFFFu, compact.GetPixel(12, 93));
+
+		var shortWindow = new Surface(320, 149, 320);
+		app.Render(shortWindow, glyphs);
+		Assert.Equal(0xFF1B1B1Bu, shortWindow.GetPixel(12, 124));
+	}
+
+	[Fact]
+	public void TopologyCountsObservedCoresAndSiblingsAcrossPackages()
+	{
+		ProcessorTopologyInfo[] processors =
+		[
+			Processor(0, 0, 0), Processor(1, 0, 0), Processor(2, 0, 1), Processor(3, 1, 0)
+		];
+		Assert.Equal("Cores 3  Max siblings 2", CPUPerformanceMonitorApp.FormatTopology(processors));
+		Assert.Equal("Cores 4  Max siblings 1", CPUPerformanceMonitorApp.FormatTopology(
+			[Processor(0, 0, 0), Processor(1, 0, 1), Processor(2, 0, 2), Processor(3, 0, 3)]));
+	}
+
+	[Fact]
+	public void UnavailableOrPartiallyUnknownTopologyIsNotCountedAsPhysicalCores()
+	{
+		Assert.Equal("Cores --  Max siblings --", CPUPerformanceMonitorApp.FormatTopology([]));
+		Assert.Equal("Cores --  Max siblings --", CPUPerformanceMonitorApp.FormatTopology(
+			[Processor(0, 0, 0), ProcessorTopologyInfo.CreateUnknown(1, 1)]));
+		Assert.Equal("CPU 0 L1D -- L1I -- L2 --", CPUPerformanceMonitorApp.FormatCaches([]));
+	}
+
+	[Fact]
+	public void CacheDetailsIdentifyBootProcessorAndPreserveUnknownValues()
+	{
+		var cpu = new ProcessorTopologyInfo(0, 1, 0, 0, 0, 0, 0, ProcessorTopologyInfo.UnknownCoreType,
+			32 * 1024, ProcessorTopologyInfo.UnknownCacheSize, 2 * 1024 * 1024);
+		Assert.Equal("CPU 0 L1D 32K L1I -- L2 2M", CPUPerformanceMonitorApp.FormatCaches([cpu]));
+	}
+
+	private static ProcessorTopologyInfo Processor(int slot, uint package, uint core) =>
+		new(slot, (uint)slot, package, core, core, 0, 0, ProcessorTopologyInfo.UnknownCoreType,
+			ProcessorTopologyInfo.UnknownCacheSize, ProcessorTopologyInfo.UnknownCacheSize, ProcessorTopologyInfo.UnknownCacheSize);
 
 	private sealed class EmptyGlyphs : IGlyphSource
 	{

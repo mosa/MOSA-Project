@@ -18,10 +18,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--optimization", type=int, choices=range(10), default=0)
     parser.add_argument("--timeout", type=float, default=120)
-    parser.add_argument("--processors", type=int, choices=range(1, 17), default=1)
+    parser.add_argument("--processors", type=int, choices=range(1, 17), default=1,
+                        help="QEMU core count")
+    parser.add_argument("--threads", type=int, choices=range(1, 17), default=1,
+                        help="threads per QEMU core")
     parser.add_argument("--disable-secondary-processors", action="store_true")
     parser.add_argument("--screen", type=Path)
     args = parser.parse_args()
+    logical_processors = args.processors * args.threads
+    if logical_processors > 255:
+        parser.error("the x64 scheduler supports at most 255 processor slots")
     bin_dir = ROOT / "bin"
     qemu_dir = ROOT / "Tools" / "qemu"
     qemu = qemu_dir / "qemu-system-x86_64.exe"
@@ -32,7 +38,7 @@ def main():
         options = "serialdebug,ui=gui"
         if args.disable_secondary_processors:
             options += ",secondary-processors=1,experimental-secondary-scheduler=1,secondary-processors=0"
-        elif args.processors > 1:
+        elif logical_processors > 1:
             options += ",x64-smp-test=1"
         command = ["dotnet", str(bin_dir / "Mosa.Tool.Launcher.Console.dll"), str(bin_dir / "Mosa.BareMetal.Nova.x64.dll"),
                    "-x64", "-uefi", f"-o{args.optimization}", "-check", "-autolaunch-off",
@@ -43,9 +49,9 @@ def main():
             listener.bind(("127.0.0.1", 0))
             port = listener.getsockname()[1]
         cpu = "qemu64,+sse4.1,abm,bmi1,bmi2,popcnt"
-        if args.processors > 1:
+        if logical_processors > 1:
             cpu += ",vendor=GenuineIntel"
-        guest = [str(qemu), "-cpu", cpu, "-smp", f"cores={args.processors}", "-m", "512", "-drive",
+        guest = [str(qemu), "-cpu", cpu, "-smp", f"{logical_processors},cores={args.processors},threads={args.threads}", "-m", "512", "-drive",
                  "if=pflash,format=raw,readonly=on,file=" + str(firmware), "-drive", "format=raw,file=" + str(image),
                  "-snapshot", "-display", "none", "-serial", "file:" + str(serial),
                  "-qmp", f"tcp:127.0.0.1:{port},server=on,wait=off", "-no-reboot"]
@@ -69,14 +75,28 @@ def main():
                     data = output()
                     if b"x64.AP: startup disabled by secondary-processors=0" not in data or b"x64.AP: secondary scheduler enabled" in data:
                         raise RuntimeError("Secondary processor disable was not honored: " + data.decode(errors="replace"))
-                elif args.processors > 1:
-                    marker = f"x64.SMP: scheduler, timers and shootdowns verified: {args.processors}".encode()
+                    expected_topology = b"CPU topology: 1 scheduling slots, 1 physical cores, up to 1 siblings per core"
+                    if expected_topology not in data:
+                        raise RuntimeError("Unexpected CPU topology with SMP disabled: " + data.decode(errors="replace"))
+                elif logical_processors > 1:
+                    marker = f"x64.SMP: scheduler, timers and shootdowns verified: {logical_processors}".encode()
                     while marker not in output():
                         if time.monotonic() >= deadline:
                             raise RuntimeError("Multicore validation did not complete: " + output().decode(errors="replace"))
                         time.sleep(0.1)
-                    if b"x64.AP: secondary scheduler enabled" not in output():
-                        raise RuntimeError("Secondary scheduler did not start: " + output().decode(errors="replace"))
+                    data = output()
+                    if b"x64.AP: secondary scheduler enabled" not in data:
+                        raise RuntimeError("Secondary scheduler did not start: " + data.decode(errors="replace"))
+                    expected_cores = args.processors
+                    expected_siblings = args.threads
+                    topology = f"CPU topology: {logical_processors} scheduling slots, {expected_cores} physical cores, up to {expected_siblings} siblings per core".encode()
+                    if topology not in data:
+                        raise RuntimeError("Unexpected CPU topology: " + data.decode(errors="replace"))
+                else:
+                    data = output()
+                    expected_topology = b"CPU topology: 1 scheduling slots, 1 physical cores, up to 1 siblings per core"
+                    if expected_topology not in data:
+                        raise RuntimeError("Unexpected single-processor topology: " + data.decode(errors="replace"))
                 with socket.create_connection(("127.0.0.1", port), timeout=10) as connection:
                     connection.settimeout(10)
                     stream = connection.makefile("rwb", buffering=0)
@@ -102,9 +122,38 @@ def main():
                         return width, height, parts[3]
 
                     request({"execute": "qmp_capabilities"})
-                    width, height, _ = capture()
+                    width, height, initial = capture()
                     if b"Nova Windows display: Limine framebuffer." not in output():
                         raise RuntimeError("Wrong framebuffer backend")
+                    font = (ROOT / "Source" / "Mosa.DeviceSystem" / "Fonts" / "ASC16Font.cs").read_text()
+                    values = re.search(r"private readonly byte\[\] buffer = \{([^}]+)\}", font).group(1)
+                    glyphs = [int(value) for value in re.findall(r"\d+", values)]
+
+                    def has_text(pixels, text, x, y, background=bytes((16, 24, 32))):
+                        for index, character in enumerate(text):
+                            for row in range(16):
+                                bits = glyphs[ord(character) * 16 + row]
+                                for column in range(8):
+                                    pos = ((y + row) * width + x + index * 8 + column) * 3
+                                    drawn = pixels[pos:pos + 3] != background
+                                    if drawn != bool(bits & (0x80 >> column)):
+                                        return False
+                        return True
+
+                    work_height = height - 32
+                    monitor_width = min(560, (width - 32) // 2)
+                    monitor_height = min(362, (work_height - 32) // 2)
+                    client_height = monitor_height - 26
+                    if client_height >= 150:
+                        text_x = width - monitor_width
+                        text_y = work_height - 12 - monitor_height + 26 + client_height - 108 + 3 + 32
+                        cores = 1 if args.disable_secondary_processors else args.processors
+                        siblings = 1 if args.disable_secondary_processors else args.threads
+                        expected = f"Cores {cores}  Max siblings {siblings}"
+                        background = bytes((27, 27, 27))
+                        if not has_text(initial, expected, text_x, text_y, background) or not has_text(
+                                initial, "CPU 0 L1D ", text_x, text_y + 16, background):
+                            raise RuntimeError("CPU monitor topology or cache labels were not rendered")
 
                     def move(dx, dy):
                         request({"execute": "input-send-event", "arguments": {"events": [
@@ -136,21 +185,6 @@ def main():
                             time.sleep(0.2)
 
                     type_command("help")
-                    font = (ROOT / "Source" / "Mosa.DeviceSystem" / "Fonts" / "ASC16Font.cs").read_text()
-                    values = re.search(r"private readonly byte\[\] buffer = \{([^}]+)\}", font).group(1)
-                    glyphs = [int(value) for value in re.findall(r"\d+", values)]
-
-                    def has_text(pixels, text, x, y):
-                        for index, character in enumerate(text):
-                            for row in range(16):
-                                bits = glyphs[ord(character) * 16 + row]
-                                for column in range(8):
-                                    pos = ((y + row) * width + x + index * 8 + column) * 3
-                                    drawn = pixels[pos:pos + 3] != bytes((16, 24, 32))
-                                    if drawn != bool(bits & (0x80 >> column)):
-                                        return False
-                        return True
-
                     while True:
                         _, _, typed = capture()
                         if any(has_text(typed, "Commands: help, clear", 20, 44 + row * 16) for row in range(23)):
