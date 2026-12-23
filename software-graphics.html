@@ -67,7 +67,6 @@
 <p class="caption" role="heading"><span class="caption-text">Utilities</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="unit-tests.html">Unit tests</a></li>
-<li class="toctree-l1"><a class="reference internal" href="hardware-testing.html">Hardware smoke testing</a></li>
 <li class="toctree-l1"><a class="reference internal" href="baremetal-benchmarks.html">Bare-metal compiler benchmarks</a></li>
 <li class="toctree-l1"><a class="reference internal" href="create-core-library.html">Create core library</a></li>
 <li class="toctree-l1"><a class="reference internal" href="source-code-generator.html">Source code generator</a></li>
@@ -89,8 +88,7 @@
 <li class="toctree-l2"><a class="reference internal" href="#status-and-scope">Status and scope</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#existing-components">Existing components</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#extension-design">Extension design</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#generating-fonts-and-previews">Generating fonts and previews</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#wallpaper-regression-validation">Wallpaper regression validation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#procedural-wallpaper-and-previews">Procedural wallpaper and previews</a></li>
 </ul>
 </li>
 </ul>
@@ -256,25 +254,8 @@ encoding in a host-only tool.  Compare output at the requested sizes with an
 actual supplied reference; do not substitute a bitmap for native drawing.</p></li>
 </ul>
 </section>
-<section id="generating-fonts-and-previews">
-<h2>Generating fonts and previews<a class="headerlink" href="#generating-fonts-and-previews" title="Link to this heading"></a></h2>
-<p>The host-only converter requires Python and the dependencies in
-<code class="docutils literal notranslate"><span class="pre">Diagnostics/FontConverter/requirements.txt</span></code>.  Supply a licensed font,
-its license and an explicit character subset; the tool emits a C# factory,
-separate binary subsets and a copy of the license.  It refuses to overwrite
-existing files.  For example:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">python</span> <span class="n">Diagnostics</span><span class="o">/</span><span class="n">FontConverter</span><span class="o">/</span><span class="n">convert</span><span class="o">.</span><span class="n">py</span> <span class="o">--</span><span class="n">font</span> <span class="n">Inter</span><span class="o">.</span><span class="n">ttf</span> <span class="o">--</span><span class="n">license</span> <span class="n">OFL</span><span class="o">.</span><span class="n">txt</span> <span class="o">--</span><span class="n">output</span> <span class="n">InterFont</span><span class="o">.</span><span class="n">cs</span> <span class="o">--</span><span class="n">binary</span><span class="o">-</span><span class="n">output</span> <span class="n">FontData</span> <span class="o">--</span><span class="n">license</span><span class="o">-</span><span class="n">output</span> <span class="n">InterFont</span><span class="o">.</span><span class="n">OFL</span><span class="o">.</span><span class="n">txt</span> <span class="o">--</span><span class="n">family</span> <span class="n">Inter</span> <span class="o">--</span><span class="n">class</span><span class="o">-</span><span class="n">name</span> <span class="n">InterFont</span> <span class="o">--</span><span class="n">sizes</span> <span class="mi">18</span><span class="p">,</span><span class="mi">32</span><span class="p">,</span><span class="mi">56</span><span class="p">,</span><span class="mi">96</span><span class="p">,</span><span class="mi">160</span> <span class="o">--</span><span class="n">weights</span> <span class="n">Regular</span><span class="p">,</span><span class="n">Bold</span> <span class="o">--</span><span class="n">characters</span> <span class="s2">"? MOSAProjectOPERATINGYS"</span>
-</pre></div>
-</div>
-<p>The bundled subset was generated from the Google Fonts Inter variable font;
-its source is <a class="reference external" href="https://github.com/google/fonts/tree/main/ofl/inter">https://github.com/google/fonts/tree/main/ofl/inter</a>.  Inter is
-licensed under the SIL Open Font License 1.1; the font license and copyright
-notice accompany the generated glyph data.  Only use fonts whose open-source
-licenses permit the intended conversion and redistribution.  Kerning is
-measured for each requested glyph pair.  Unlisted characters use <code class="docutils literal notranslate"><span class="pre">?</span></code>.
-The build converts each binary subset to managed static data in its intermediate
-directory; at runtime the selected subset is copied and decoded without a font
-parser or direct access to native memory.  The same data is used by host previews.</p>
+<section id="procedural-wallpaper-and-previews">
+<h2>Procedural wallpaper and previews<a class="headerlink" href="#procedural-wallpaper-and-previews" title="Link to this heading"></a></h2>
 <p>The background uses a saturated navy-to-violet horizontal base with localized
 additive blue illumination above center-right, blue at the left wave origin,
 and violet near the right edge.  Dark central negative space and lower blue
@@ -299,26 +280,6 @@ encoding is host-only.  Generate the three standard resolutions with:</p>
 against the Nova reference before treating the procedural image as a visual
 replacement.  High-resolution performance and native display integration
 still require validation on the target hardware.</p>
-</section>
-<section id="wallpaper-regression-validation">
-<h2>Wallpaper regression validation<a class="headerlink" href="#wallpaper-regression-validation" title="Link to this heading"></a></h2>
-<p>Run the linked-source host wallpaper, coverage and gradient tests with:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="n">test</span> <span class="n">Source</span><span class="o">/</span><span class="n">Mosa</span><span class="o">.</span><span class="n">Kernel</span><span class="o">.</span><span class="n">BareMetal</span><span class="o">.</span><span class="n">xUnit</span> <span class="o">--</span><span class="nb">filter</span> <span class="s2">"FullyQualifiedName~WindowsWallpaperTests|FullyQualifiedName~WindowsCanvasTests|FullyQualifiedName~WindowsLinearGradientTests"</span>
-</pre></div>
-</div>
-<p>The desktop regression checks the unchanged 640-by-480 native sample
-(<code class="docutils literal notranslate"><span class="pre">4281087389</span></code> at <code class="docutils literal notranslate"><span class="pre">(320,</span> <span class="pre">365)</span></code>), opacity and every visible pixel against a
-parallel render with padded stride.  Coverage golden tests include fractional
-self-intersections with inactive contours and both fill rules.</p>
-<p>Host timings do not replace native execution.  From the repository root,
-validate the original x86 unoptimized desktop test using the existing CLI:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="n">build</span> <span class="n">Source</span><span class="o">/</span><span class="n">Mosa</span><span class="o">.</span><span class="n">Utility</span><span class="o">.</span><span class="n">UnitTests</span><span class="o">/</span><span class="n">Mosa</span><span class="o">.</span><span class="n">Utility</span><span class="o">.</span><span class="n">UnitTests</span><span class="o">.</span><span class="n">csproj</span>
-<span class="n">dotnet</span> <span class="n">build</span> <span class="n">Source</span><span class="o">/</span><span class="n">Mosa</span><span class="o">.</span><span class="n">UnitTests</span><span class="o">.</span><span class="n">BareMetal</span><span class="o">.</span><span class="n">x86</span><span class="o">/</span><span class="n">Mosa</span><span class="o">.</span><span class="n">UnitTests</span><span class="o">.</span><span class="n">BareMetal</span><span class="o">.</span><span class="n">x86</span><span class="o">.</span><span class="n">csproj</span>
-<span class="n">dotnet</span> <span class="nb">bin</span><span class="o">/</span><span class="n">Mosa</span><span class="o">.</span><span class="n">Utility</span><span class="o">.</span><span class="n">UnitTests</span><span class="o">.</span><span class="n">dll</span> <span class="o">-</span><span class="nb">filter</span> <span class="n">WindowsWallpaperTests</span><span class="o">.</span><span class="n">RenderDesktopSize</span> <span class="o">-</span><span class="n">o0</span> <span class="o">-</span><span class="n">check</span>
-</pre></div>
-</div>
-<p>Keep the native watchdog, test inputs and expected pixel unchanged.  A timeout
-must be fixed in rendering, not hidden by extending the runner timeout.</p>
 </section>
 </section>
 

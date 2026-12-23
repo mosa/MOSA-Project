@@ -67,7 +67,6 @@
 <p class="caption" role="heading"><span class="caption-text">Utilities</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="unit-tests.html">Unit tests</a></li>
-<li class="toctree-l1"><a class="reference internal" href="hardware-testing.html">Hardware smoke testing</a></li>
 <li class="toctree-l1"><a class="reference internal" href="baremetal-benchmarks.html">Bare-metal compiler benchmarks</a></li>
 <li class="toctree-l1"><a class="reference internal" href="create-core-library.html">Create core library</a></li>
 <li class="toctree-l1"><a class="reference internal" href="source-code-generator.html">Source code generator</a></li>
@@ -144,46 +143,7 @@ For example, to set the <code class="docutils literal notranslate"><span class="
 <p>The compiler CLI also accepts <code class="docutils literal notranslate"><span class="pre">-compile-filter</span> <span class="pre">{value}</span></code> for a compile-only method check; see <a class="reference internal" href="unit-tests.html"><span class="doc">Unit tests</span></a>. It does not produce a linked image.</p>
 <p>For x64, emulator memory is at least 256 MiB; smaller <code class="docutils literal notranslate"><span class="pre">-memory</span></code> values are raised to that minimum. Other platforms retain their existing memory settings.</p>
 <p>For x86, <code class="docutils literal notranslate"><span class="pre">-s</span> <span class="pre">Compiler.x86.LegacySupport=true</span></code> currently replaces BMI2 variable shifts with legacy shifts. This does not disable BMI1 or guarantee compatibility with older processors.</p>
-<p>For x86 hardware diagnostics, <code class="docutils literal notranslate"><span class="pre">-bootoptions</span> <span class="pre">&quot;early-pci=1&quot;</span></code> displays PCI device IDs before the physical page allocator starts. Press Space to advance each page and continue boot; this requires a PS/2 keyboard or firmware USB keyboard emulation.</p>
-<p>On x86 BareMetal and supported x64 Limine boots, secondary processors are enabled by default.
-Use <code class="docutils literal notranslate"><span class="pre">-bootoptions</span> <span class="pre">&quot;secondary-processors=0&quot;</span></code> to disable them. The standard x64 kernel entry
-and Nova managed entry request Limine SMP by default. The diagnostic <code class="docutils literal notranslate"><span class="pre">x64-ap-inventory-test=1</span></code> inspects the Limine
-processor inventory without releasing APs. The experimental <code class="docutils literal notranslate"><span class="pre">x64-ap-quarantine=1</span></code> instead releases
-APs to a native identity-checking trampoline that permanently halts them. With <code class="docutils literal notranslate"><span class="pre">x64-ap-managed-test=1</span></code>,
-each AP briefly calls a nonallocating managed identity probe and returns to the trampoline. The alternative
-<code class="docutils literal notranslate"><span class="pre">x64-ap-parallel-test=1</span></code> coordinates a bounded, nonallocating shared-counter probe across the BSP and
-APs before they return to quarantine; it requires the managed quarantine probe and does not enable
-scheduler work. The additional <code class="docutils literal notranslate"><span class="pre">x64-ap-interrupt-test=1</span></code> exercises SSE setup and a software interrupt on each AP before restoring
-its containment IDT. <code class="docutils literal notranslate"><span class="pre">x64-ap-mtrr-test=1</span></code> compares each AP’s xAPIC base, PAT and APIC-page MTRR
-type with the BSP on supported Intel CPUs. The additional <code class="docutils literal notranslate"><span class="pre">x64-ap-apic-register-test=1</span></code> requires
-that MTRR test and a proven uncached alias audit; it reads each AP’s local APIC ID, version, priorities
-and routing state under the mapping lock and checks its page-table and memory-type state. The separate
-<code class="docutils literal notranslate"><span class="pre">x64-ap-ipi-test=1</span></code> requires the register probe and temporarily enables a quiescent AP’s local APIC
-for two acknowledged IPIs before restoring its state. A sender failure stops startup and leaves the AP
-waiting with the shared IDT and mapping retained; this is not recoverable. The diagnostic-only
-<code class="docutils literal notranslate"><span class="pre">x64-ap-ipi-late-test=1</span></code> holds AP interrupts disabled until a shortened acknowledgement wait expires,
-then checks delayed acceptance before fatal termination. <code class="docutils literal notranslate"><span class="pre">x64-ap-tlb-test=1</span></code> additionally
-checks a remapped private address after an IPI-triggered AP-local invalidation. The fatal
-<code class="docutils literal notranslate"><span class="pre">x64-ap-tlb-failure-test=1</span></code> requires that test and at least two APs; it supplies a mismatched
-replacement value and checks that no later AP is released. Neither test establishes a production
-shootdown or frame-reuse safety. These probes remain isolated diagnostics; the normal x64 startup
-path brings APs into managed startup and enables scheduler work when the scheduler starts. Each AP
-switches to a protected private stack; quarantine retains bootloader memory, original stacks and GDT.
-Limine’s IDT is undefined at AP entry, leaving an NMI/fault window before the quarantine trampoline
-installs its containment IDT; this experiment is not validated for physical hardware. The disable
-option takes precedence. The separate <code class="docutils literal notranslate"><span class="pre">x64-scheduler-test=1</span></code> option enables the TestWorld scheduler
-diagnostic. For Nova, <code class="docutils literal notranslate"><span class="pre">ui=gui</span></code> selects the supported x64 UEFI desktop and its multicore
-scheduler; request multiple QEMU processors to exercise SMP.
-The x64 SMP path requires an Intel xAPIC configuration whose memory types can be audited, a working
-ACPI I/O PM timer, and compatible Limine/ACPI processor records; it fails closed otherwise. AP local
-APIC timers provide periodic scheduling, calibrated against the PM timer. The BSP retains its existing
-IRQ0 clock path. Multicore GC stop is not supported, and QEMU results do not establish physical-hardware
-safety. Other custom Limine entry points remain unsupported unless they explicitly opt into this path.
-See <a class="reference internal" href="demos.html"><span class="doc">Demos</span></a> for launch scripts and limitations. The separately gated
-<code class="docutils literal notranslate"><span class="pre">x64-apic-register-test=1</span></code> runs a read-only BSP APIC register probe only when the Intel
-memory-type audit succeeds, one firmware processor is enabled, and no Limine SMP request exists.
-It does not attach or configure the APIC. See the x64 UEFI diagnostic README and
-<a class="reference internal" href="a-dive-into-baremetal.html"><span class="doc">A dive into the BareMetal kernel</span></a> for prerequisites, limitations and validation.</p>
+<p>On x86 BareMetal and supported x64 Limine boots, secondary processors are enabled by default. Use <code class="docutils literal notranslate"><span class="pre">-bootoptions</span> <span class="pre">&quot;secondary-processors=0&quot;</span></code> to disable them. The standard x64 kernel entry and Nova managed entry request Limine SMP by default. For Nova, <code class="docutils literal notranslate"><span class="pre">ui=gui</span></code> selects the supported x64 UEFI desktop and its multicore scheduler; request multiple QEMU processors to exercise SMP. The x64 SMP path requires a compatible Intel xAPIC configuration, auditable memory types, a working ACPI I/O PM timer, and compatible Limine/ACPI processor records; it fails closed otherwise. AP local-APIC timers provide periodic scheduling, calibrated against the PM timer, while the BSP retains its IRQ0 clock path. Multicore GC stop is not supported, and QEMU results do not establish physical-hardware safety. Other custom Limine entry points remain unsupported unless they explicitly opt into this path. See <a class="reference internal" href="demos.html"><span class="doc">Demos</span></a> for launch scripts and limitations.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p><code class="docutils literal notranslate"><span class="pre">{value}</span></code> is the next argument</p>

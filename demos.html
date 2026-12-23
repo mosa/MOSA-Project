@@ -72,7 +72,6 @@
 <p class="caption" role="heading"><span class="caption-text">Utilities</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="unit-tests.html">Unit tests</a></li>
-<li class="toctree-l1"><a class="reference internal" href="hardware-testing.html">Hardware smoke testing</a></li>
 <li class="toctree-l1"><a class="reference internal" href="baremetal-benchmarks.html">Bare-metal compiler benchmarks</a></li>
 <li class="toctree-l1"><a class="reference internal" href="create-core-library.html">Create core library</a></li>
 <li class="toctree-l1"><a class="reference internal" href="source-code-generator.html">Source code generator</a></li>
@@ -165,11 +164,6 @@ window; press <strong>Ctrl+Alt+G</strong> afterward if input is still captured.<
 </pre></div>
 </div>
 <p>The Windows SMP script requests four processors and enables the procedural wallpaper. The Linux script defaults to one processor. These scripts use UEFI, 512 MiB of guest memory and the Limine boot framebuffer. The supported x64 desktop and SMP path are validated in QEMU but have not been validated on physical hardware. The x64 ACPI PM performance counter is available when supported by firmware. The framebuffer has a fixed boot-time resolution. The existing x64 console scripts remain the default console path.</p>
-<p>To exercise the x64 multicore desktop in Windows QEMU, build the solution and run:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">python</span> <span class="n">Diagnostics</span>\<span class="n">DeveloperValidation</span>\<span class="n">X64NovaDesktopSmoke</span><span class="o">.</span><span class="n">py</span> <span class="o">--</span><span class="n">processors</span> <span class="mi">4</span> <span class="o">--</span><span class="n">optimization</span> <span class="mi">0</span>
-</pre></div>
-</div>
-<p>The test checks scheduler work, periodic interrupts and concurrent page remaps on each processor, as well as desktop input and rendering. Add <code class="docutils literal notranslate"><span class="pre">--disable-secondary-processors</span></code> to check that the desktop starts without secondary processors even when QEMU provides multiple CPUs. The x64 Nova Limine path requests SMP by default; the smoke test asks QEMU for the requested processor count. SMP currently requires compatible Intel xAPIC and ACPI timer emulation; multicore GC stop and physical hardware are not validated.</p>
 <figure class="align-center" id="id1">
 <img alt="Nova's graphical desktop running in QEMU, showing the wallpaper and taskbar" src="_images/nova-desktop.png" />
 <figcaption>

@@ -67,7 +67,6 @@
 <p class="caption" role="heading"><span class="caption-text">Utilities</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="unit-tests.html">Unit tests</a></li>
-<li class="toctree-l1"><a class="reference internal" href="hardware-testing.html">Hardware smoke testing</a></li>
 <li class="toctree-l1"><a class="reference internal" href="baremetal-benchmarks.html">Bare-metal compiler benchmarks</a></li>
 <li class="toctree-l1"><a class="reference internal" href="create-core-library.html">Create core library</a></li>
 <li class="toctree-l1"><a class="reference internal" href="source-code-generator.html">Source code generator</a></li>
@@ -83,10 +82,7 @@
 <li class="toctree-l1"><a class="reference internal" href="project-structure.html">Project structure</a></li>
 <li class="toctree-l1"><a class="reference internal" href="a-dive-into-baremetal.html">A dive into the BareMetal kernel</a></li>
 <li class="toctree-l1"><a class="reference internal" href="baremetal-memory-map.html">BareMetal memory and paging</a></li>
-<li class="toctree-l1 current"><a class="current reference internal" href="#">Experimental IPv4 networking</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="#qemu-diagnostic">QEMU diagnostic</a></li>
-</ul>
-</li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Experimental IPv4 networking</a></li>
 <li class="toctree-l1"><a class="reference internal" href="virtio-block.html">VirtIO block storage</a></li>
 <li class="toctree-l1"><a class="reference internal" href="software-graphics.html">Software graphics architecture</a></li>
 </ul>
@@ -143,8 +139,8 @@ The separate <code class="docutils literal notranslate"><span class="pre">Mosa.N
 configuration snapshots. Neither project yet provides a production networking
 service or public blocking socket API: callers must serialize all access, drive
 receive polling and timers, and manage configuration. DHCP is not started
-automatically during an ordinary Nova boot; static boot settings are currently
-used only by the opt-in diagnostic below.</p>
+automatically during an ordinary Nova boot; static settings are not yet wired
+to ordinary Nova startup.</p>
 <p>The default stack allocates 32 packet buffers of 2048 bytes each, with 64 bytes
 of initial headroom. The pool exposes capacity, free, in-use, high-water and
 exhaustion counts. Sixteen UDP binding slots are preallocated, each supporting
@@ -171,43 +167,8 @@ service needs a reusable allocation-free timed wait that can be signaled from an
 interrupt or another CPU without lost wakeups, as well as a bounded command
 queue for application threads. Protocol
 state must remain owned by the stack thread.</p>
-<section id="qemu-diagnostic">
-<h2>QEMU diagnostic<a class="headerlink" href="#qemu-diagnostic" title="Link to this heading"></a></h2>
-<p>Nova’s <code class="docutils literal notranslate"><span class="pre">network-probe=1</span></code> boot option is an opt-in diagnostic, not the normal
-network service. On x86 it runs as a dedicated scheduler thread while Nova
-continues starting the desktop; the protocol stack remains private to that
-thread. It passively logs validated ARP requests and replies, starts DHCP, and
-reports the acquired address, subnet mask, gateway, and DNS server. It then
-pings the gateway, resolves <code class="docutils literal notranslate"><span class="pre">example.com</span></code>, and sends echo datagrams, including
-an eight-packet burst, to gateway port 23001. A UDP echo server must be
-listening on that port on the host. Output is written to the serial debug log;
-ARP observation and protocol processing run in the network thread, not in the
-hardware interrupt handler. With QEMU user networking, host-to-guest ICMP
-echo is not available; a TAP configuration is needed to test inbound ping from
-the host.</p>
-<p>Build a Nova x86 image with <code class="docutils literal notranslate"><span class="pre">-video</span> <span class="pre">-video-width</span> <span class="pre">640</span> <span class="pre">-video-height</span> <span class="pre">480</span></code>
-and <code class="docutils literal notranslate"><span class="pre">-bootoptions</span> <span class="pre">serialdebug,network-probe=1,ui=gui,wallpaper=none,wallpaper-only=1</span></code>.
-This lightweight framebuffer setup avoids procedural wallpaper rendering while
-running the probe. Then run the diagnostic with Python, QEMU, and the raw image:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">python</span> <span class="n">Diagnostics</span>\<span class="n">Test</span><span class="o">-</span><span class="n">Harness</span><span class="o">-</span><span class="n">Tools</span>\<span class="n">DeveloperValidation</span>\<span class="n">X86NovaNetworkSmoke</span><span class="o">.</span><span class="n">py</span> <span class="n">QEMU</span> <span class="n">IMAGE</span> <span class="n">both</span>
-</pre></div>
-</div>
-<p>The harness starts the host echo server, checks all probe results, and tests
-both e1000 and modern VirtIO-Net. Use <code class="docutils literal notranslate"><span class="pre">e1000</span></code> or <code class="docutils literal notranslate"><span class="pre">virtio</span></code> instead of
-<code class="docutils literal notranslate"><span class="pre">both</span></code> to test one adapter. It requires host UDP port 23001 and working DNS.</p>
-<p>For static-only diagnostic configuration, add the following comma-separated
-boot settings to the image and pass <code class="docutils literal notranslate"><span class="pre">--static</span></code> to the harness:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">network</span><span class="o">-</span><span class="n">dhcp</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span><span class="n">network</span><span class="o">-</span><span class="n">ip</span><span class="o">=</span><span class="mf">10.0.2.15</span><span class="p">,</span><span class="n">network</span><span class="o">-</span><span class="n">mask</span><span class="o">=</span><span class="mf">255.255.255.0</span><span class="p">,</span><span class="n">network</span><span class="o">-</span><span class="n">gateway</span><span class="o">=</span><span class="mf">10.0.2.2</span><span class="p">,</span><span class="n">network</span><span class="o">-</span><span class="n">dns</span><span class="o">=</span><span class="mf">10.0.2.3</span>
-</pre></div>
-</div>
-<p>With <code class="docutils literal notranslate"><span class="pre">network-dhcp=1</span></code> or no <code class="docutils literal notranslate"><span class="pre">network-dhcp</span></code> setting, the same address options
-provide fallback if DHCP acquisition fails. The IP and mask are required when
-any static setting is present; gateway and DNS may be omitted, though this
-particular diagnostic needs both. Invalid settings are reported on the serial
-log. These settings are not yet wired to ordinary Nova startup.</p>
 <p>The launcher uses QEMU’s modern-only VirtIO PCI device for <code class="docutils literal notranslate"><span class="pre">virtio-net</span></code>;
 legacy/transitional VirtIO-Net is not supported by this driver.</p>
-</section>
 </section>
 
 
