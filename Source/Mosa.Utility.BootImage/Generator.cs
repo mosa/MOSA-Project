@@ -141,12 +141,12 @@ public static class Generator
 				gpt.Write();
 
 				configuration.StartLBA = GuidPartitionTable.PartitionStartLba;
-				configuration.TotalBlocks = gpt.PartitionBlockCount;
+				configuration.TotalBlocks = checked((uint)gpt.PartitionBlockCount);
 			}
 			else
 			{
 				configuration.StartLBA = 0;
-				configuration.TotalBlocks = diskDeviceDriver.TotalBlocks;
+				configuration.TotalBlocks = checked((uint)diskDeviceDriver.TotalBlocks);
 			}
 
 			// Setup device -- required as part of framework in operating system

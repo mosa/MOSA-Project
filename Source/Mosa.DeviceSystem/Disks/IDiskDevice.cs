@@ -3,19 +3,19 @@
 namespace Mosa.DeviceSystem.Disks;
 
 /// <summary>
-/// An interface used for interacting directly with a disk device.
+/// An interface used for interacting directly with a disk device. Block addresses and capacity are 64-bit to support LBA48 disks.
 /// </summary>
 public interface IDiskDevice
 {
 	bool CanWrite { get; }
 
-	uint TotalBlocks { get; }
+	ulong TotalBlocks { get; }
 
 	uint BlockSize { get; }
 
-	byte[] ReadBlock(uint block, uint count);
+	byte[] ReadBlock(ulong block, uint count);
 
-	bool ReadBlock(uint block, uint count, byte[] data);
+	bool ReadBlock(ulong block, uint count, byte[] data);
 
-	bool WriteBlock(uint block, uint count, byte[] data);
+	bool WriteBlock(ulong block, uint count, byte[] data);
 }

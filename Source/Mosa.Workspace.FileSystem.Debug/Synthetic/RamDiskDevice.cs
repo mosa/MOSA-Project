@@ -1,5 +1,6 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System.IO;
 using Mosa.DeviceSystem.Disks;
 using Mosa.DeviceSystem.Framework;
 
@@ -15,7 +16,7 @@ public class RamDiskDevice : BaseDeviceDriver, IDiskDevice
 	/// <summary>
 	/// The total blocks
 	/// </summary>
-	public uint TotalBlocks { get; }
+	public ulong TotalBlocks { get; }
 
 	/// <summary>
 	/// The memory
@@ -29,7 +30,7 @@ public class RamDiskDevice : BaseDeviceDriver, IDiskDevice
 	public RamDiskDevice(uint blocks)
 	{
 		TotalBlocks = blocks;
-		mem = new byte[blocks * 512];
+		mem = new byte[checked((int)((ulong)blocks * 512))];
 	}
 
 	public override void Initialize()
@@ -66,10 +67,11 @@ public class RamDiskDevice : BaseDeviceDriver, IDiskDevice
 	/// <param name="block">The block.</param>
 	/// <param name="count">The count.</param>
 	/// <returns></returns>
-	public byte[] ReadBlock(uint block, uint count)
+	public byte[] ReadBlock(ulong block, uint count)
 	{
-		var data = new byte[512];
-		ReadBlock(block, count, data);
+		var data = new byte[checked((int)((ulong)count * BlockSize))];
+		if (!ReadBlock(block, count, data))
+			throw new EndOfStreamException("The requested blocks are outside the RAM disk.");
 		return data;
 	}
 
@@ -80,13 +82,8 @@ public class RamDiskDevice : BaseDeviceDriver, IDiskDevice
 	/// <param name="count">The count.</param>
 	/// <param name="data">The data.</param>
 	/// <returns></returns>
-	public bool ReadBlock(uint block, uint count, byte[] data)
-	{
-		for (int i = 0; i < 512; i++)
-			data[i] = mem[(block * 512) + i];
+	public bool ReadBlock(ulong block, uint count, byte[] data) => TransferBlock(block, count, data, false);
 
-		return true;
-	}
 
 	/// <summary>
 	/// Writes the block.
@@ -95,10 +92,21 @@ public class RamDiskDevice : BaseDeviceDriver, IDiskDevice
 	/// <param name="count">The count.</param>
 	/// <param name="data">The data.</param>
 	/// <returns></returns>
-	public bool WriteBlock(uint block, uint count, byte[] data)
+	public bool WriteBlock(ulong block, uint count, byte[] data) => TransferBlock(block, count, data, true);
+
+	private bool TransferBlock(ulong block, uint count, byte[] data, bool write)
 	{
-		for (int i = 0; i < 512; i++)
-			mem[(block * 512) + i] = data[i];
+		var byteCount = (ulong)count * BlockSize;
+		if (data == null || block > TotalBlocks || count > TotalBlocks - block || byteCount > (ulong)data.Length)
+			return false;
+
+		var offset = checked((int)(block * BlockSize));
+		var length = checked((int)byteCount);
+		if (write)
+			Array.Copy(data, 0, mem, offset, length);
+		else
+			Array.Copy(mem, offset, data, 0, length);
+
 		return true;
 	}
 }

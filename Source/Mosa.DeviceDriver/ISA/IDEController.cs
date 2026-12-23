@@ -23,45 +23,37 @@ public class IDEController : BaseDeviceDriver, IDiskControllerDevice
 	{
 		internal const byte ReadSectorsWithRetry = 0x20;
 		internal const byte WriteSectorsWithRetry = 0x30;
+		internal const byte FlushCache = 0xE7;
+		internal const byte FlushCacheExt = 0xEA;
 		internal const byte IdentifyDrive = 0xEC;
 	}
 
 	private struct StatusRegister
 	{
 		internal const byte Busy = 1 << 7;
-		internal const byte DriveReady = 1 << 6;
-		internal const byte DriveWriteFault = 1 << 5;
-		internal const byte DriveSeekComplete = 1 << 4;
+		internal const byte DeviceFault = 1 << 5;
 		internal const byte DataRequest = 1 << 3;
-		internal const byte CorrectedData = 1 << 2;
-		internal const byte Index = 1 << 1;
 		internal const byte Error = 1 << 0;
 	}
 
 	private struct IdentifyDrive
 	{
-		internal const uint GeneralConfig = 0x00;
-		internal const uint LogicalCylinders = 0x02;
-		internal const uint LogicalHeads = 0x08;
-		internal const uint LogicalSectors = 0x06 * 2;
-		internal const uint SerialNbr = 0x14;
-		internal const uint ControllerType = 0x28;
-		internal const uint BufferSize = 0x15 * 2;
-		internal const uint FirmwareRevision = 0x17 * 2;
-		internal const uint ModelNumber = 0x1B * 2;
-		internal const uint SupportDoubleWord = 0x30 * 2;
-
-		internal const uint CommandSetSupported83 = 83 * 2; // 1 word
-		internal const uint MaxLBA28 = 60 * 2; // 2 words
-		internal const uint MaxLBA48 = 100 * 2; // 3 words
+		internal const uint CommandSetSupported83 = 83 * 2;
+		internal const uint LbaSupported = 49 * 2;
+		internal const uint MaxLBA28 = 60 * 2;
+		internal const uint MaxLBA48 = 100 * 2;
 	}
 
 	#endregion Definitions
 
-	public const uint DrivesPerController = 2; // The maximum supported
+	public const uint DrivesPerController = 2;
+
+	private const uint StatusPollLimit = 1_000_000;
+	private const ulong LBA28SectorLimit = 1UL << 28;
+	private const ulong LBA48SectorLimit = 1UL << 48;
 
 	private IOPortReadWrite dataPort, featurePort, sectorCountPort, lbaLowPort, lbaMidPort, lbaHighPort, deviceHeadPort;
-	private IOPortRead errorPort, statusPort, altStatusPort;
+	private IOPortRead statusPort;
 	private IOPortWrite commandPort, controlPort;
 
 	private enum AddressingMode
@@ -80,7 +72,8 @@ public class IDEController : BaseDeviceDriver, IDiskControllerDevice
 	private struct DriveInfo
 	{
 		public bool Present;
-		public uint MaxLBA;
+		public ulong SectorCount;
+		public byte CacheFlushCommand;
 		public AddressingMode AddressingMode;
 	}
 
@@ -92,7 +85,6 @@ public class IDEController : BaseDeviceDriver, IDiskControllerDevice
 		Device.ComponentID = Device.Resources.IOPortRegions[0].BaseIOPort;
 
 		dataPort = Device.Resources.GetIOPortReadWrite(0, 0);
-		errorPort = Device.Resources.GetIOPortRead(0, 1);
 		featurePort = Device.Resources.GetIOPortReadWrite(0, 1);
 		sectorCountPort = Device.Resources.GetIOPortReadWrite(0, 2);
 		lbaLowPort = Device.Resources.GetIOPortReadWrite(0, 3);
@@ -102,15 +94,11 @@ public class IDEController : BaseDeviceDriver, IDiskControllerDevice
 		commandPort = Device.Resources.GetIOPortWrite(0, 7);
 		statusPort = Device.Resources.GetIOPortRead(0, 7);
 		controlPort = Device.Resources.GetIOPortWrite(1, 0);
-		altStatusPort = Device.Resources.GetIOPortRead(1, 6);
 
-		MaximumDriveCount = 2;
+		MaximumDriveCount = DrivesPerController;
 
 		for (var drive = 0; drive < DrivesPerController; drive++)
-		{
-			driveInfo[drive].Present = false;
-			driveInfo[drive].MaxLBA = 0;
-		}
+			driveInfo[drive] = default;
 	}
 
 	public override void Probe()
@@ -133,9 +121,8 @@ public class IDEController : BaseDeviceDriver, IDiskControllerDevice
 
 	private void DoIdentifyDrive(byte index)
 	{
-		driveInfo[index].Present = false;
+		driveInfo[index] = default;
 
-		//Send the identify command to the selected drive
 		deviceHeadPort.Write8((byte)(index == 0 ? 0xA0 : 0xB0));
 		sectorCountPort.Write8(0);
 		lbaLowPort.Write8(0);
@@ -143,99 +130,113 @@ public class IDEController : BaseDeviceDriver, IDiskControllerDevice
 		lbaHighPort.Write8(0);
 		commandPort.Write8(IDECommand.IdentifyDrive);
 
-		if (statusPort.Read8() == 0)
-			return; // Drive doesn't exist
+		if (statusPort.Read8() == 0 || !WaitForDataRequest())
+			return;
 
-		// Wait until a ready status is present
-		if (!WaitForReadyStatus())
-			return; // There's no ready status, this drive doesn't exist
+		if (lbaMidPort.Read8() != 0 || lbaHighPort.Read8() != 0)
+			return;
 
-		// Check if the drive is ATA
-		if (lbaMidPort.Read8() != 0 && lbaHighPort.Read8() != 0)
-			return; // In this case the drive is ATAPI
-
-		// Wait until the identify data is present (256x16 bits)
-		if (!WaitForIdentifyData())
-			return; // ID Error
-
-		// An ATA drive is present
-		driveInfo[index].Present = true;
-
-		// Read the identification info
 		var info = new DataBlock(512);
-		for (var ix = 0U; ix < 256; ix++)
-			info.SetUShort(ix * 2, dataPort.Read16());
+		for (var word = 0U; word < 256; word++)
+			info.SetUShort(word * 2, dataPort.Read16());
 
-		// Find the addressing mode
+		var lbaSupported = (info.GetUShort(IdentifyDrive.LbaSupported) & 0x0200) != 0;
+		var commandSet83 = info.GetUShort(IdentifyDrive.CommandSetSupported83);
+		var commandSetValid = (commandSet83 & 0xC000) == 0x4000;
+		var lba48Supported = commandSetValid && (commandSet83 & 0x0400) != 0;
+		var cacheFlushCommand = commandSetValid && (commandSet83 & 0x2000) != 0 ? IDECommand.FlushCacheExt :
+			commandSetValid && (commandSet83 & 0x1000) != 0 ? IDECommand.FlushCache : (byte)0;
 		var lba28SectorCount = info.GetUInt32(IdentifyDrive.MaxLBA28);
+		var addressingMode = AddressingMode.NotSupported;
+		ulong sectorCount = 0;
 
-		AddressingMode aMode = AddressingMode.NotSupported;
-		if ((info.GetUShort(IdentifyDrive.CommandSetSupported83) & 0x200) == 0x200) // Check the LBA48 support bit
+		if (lba48Supported)
 		{
-			aMode = AddressingMode.LBA48;
-			driveInfo[index].MaxLBA = info.GetUInt32(IdentifyDrive.MaxLBA48);
-		}
-		else if (lba28SectorCount > 0) // LBA48 not supported, check LBA28
-		{
-			aMode = AddressingMode.LBA28;
-			driveInfo[index].MaxLBA = lba28SectorCount;
+			sectorCount = info.GetUInt32(IdentifyDrive.MaxLBA48) |
+				((ulong)info.GetUInt32(IdentifyDrive.MaxLBA48 + 4) << 32);
+			if (sectorCount > 0 && sectorCount <= LBA48SectorLimit)
+				addressingMode = AddressingMode.LBA48;
 		}
 
-		driveInfo[index].AddressingMode = aMode;
+		if (addressingMode == AddressingMode.NotSupported && lbaSupported && lba28SectorCount > 0)
+		{
+			sectorCount = lba28SectorCount;
+			addressingMode = AddressingMode.LBA28;
+		}
+
+		if (addressingMode == AddressingMode.NotSupported)
+			return;
+
+		driveInfo[index] = new DriveInfo
+		{
+			Present = true,
+			SectorCount = sectorCount,
+			CacheFlushCommand = cacheFlushCommand,
+			AddressingMode = addressingMode
+		};
 	}
 
 	public override bool OnInterrupt() => true;
 
 	private bool WaitForReadyStatus()
 	{
-		byte status;
-		do
+		for (var poll = 0U; poll < StatusPollLimit; poll++)
 		{
-			status = statusPort.Read8();
+			var status = statusPort.Read8();
+			if (status == 0 || status == 0xFF)
+				return false;
+
+			if ((status & StatusRegister.Busy) != 0)
+				continue;
+
+			return (status & (StatusRegister.Error | StatusRegister.DeviceFault | StatusRegister.DataRequest)) == 0;
 		}
-		while ((status & StatusRegister.Busy) == StatusRegister.Busy);
 
-		return true;
-
-		// TODO: Timeout -> return false
+		return false;
 	}
 
-	private bool WaitForIdentifyData()
+	private bool WaitForDataRequest()
 	{
-		byte status;
-		do
+		for (var poll = 0U; poll < StatusPollLimit; poll++)
 		{
-			status = statusPort.Read8();
-		}
-		while ((status & StatusRegister.DataRequest) != StatusRegister.DataRequest && (status & StatusRegister.Error) != StatusRegister.Error);
+			var status = statusPort.Read8();
+			if (status == 0 || status == 0xFF)
+				return false;
 
-		return (status & StatusRegister.Error) != StatusRegister.Error;
+			if ((status & StatusRegister.Busy) != 0)
+				continue;
+
+			if ((status & (StatusRegister.Error | StatusRegister.DeviceFault)) != 0)
+				return false;
+
+			if ((status & StatusRegister.DataRequest) != 0)
+				return true;
+		}
+
+		return false;
 	}
 
-	private bool DoCacheFlush()
+	private bool DoCacheFlush(uint drive)
 	{
-		commandPort.Write8(0xE7);
+		commandPort.Write8(driveInfo[drive].CacheFlushCommand);
 		return WaitForReadyStatus();
 	}
 
-	private bool PerformLBA28(SectorOperation operation, uint drive, uint lba, byte[] data, uint offset)
+	private bool PerformLBA28(SectorOperation operation, uint drive, ulong lba, DataBlock sector, uint offset)
 	{
-		if (drive >= MaximumDriveCount || !driveInfo[drive].Present)
+		if (lba >= LBA28SectorLimit)
 			return false;
 
 		deviceHeadPort.Write8((byte)(0xE0 | (drive << 4) | ((lba >> 24) & 0x0F)));
 		featurePort.Write8(0);
 		sectorCountPort.Write8(1);
-		lbaHighPort.Write8((byte)((lba >> 16) & 0xFF));
-		lbaMidPort.Write8((byte)((lba >> 8) & 0xFF));
-		lbaLowPort.Write8((byte)(lba & 0xFF));
-
+		lbaHighPort.Write8((byte)(lba >> 16));
+		lbaMidPort.Write8((byte)(lba >> 8));
+		lbaLowPort.Write8((byte)lba);
 		commandPort.Write8(operation == SectorOperation.Write ? IDECommand.WriteSectorsWithRetry : IDECommand.ReadSectorsWithRetry);
 
-		if (!WaitForReadyStatus())
+		if (!WaitForDataRequest())
 			return false;
-
-		var sector = new DataBlock(data);
 
 		if (operation == SectorOperation.Read)
 		{
@@ -244,64 +245,52 @@ public class IDEController : BaseDeviceDriver, IDiskControllerDevice
 		}
 		else
 		{
-			// NOTE: Transferring 16bits at a time seems to fail(?) to write each second 16bits - transferring 32bits seems to fi
-			// this (???)
-			for (var index = 0U; index < 128; index++)
-				dataPort.Write32(sector.GetUInt32(offset + index * 4));
-
-			DoCacheFlush();
+			for (var index = 0U; index < 256; index++)
+				dataPort.Write16(sector.GetUShort(offset + index * 2));
 		}
 
-		return true;
+		if (!WaitForReadyStatus())
+			return false;
+
+		return operation != SectorOperation.Write || driveInfo[drive].CacheFlushCommand == 0 || DoCacheFlush(drive);
 	}
 
-	private bool PerformLBA48(SectorOperation operation, uint drive, uint lba, byte[] data, uint offset)
+	private bool PerformLBA48(SectorOperation operation, uint drive, ulong lba, DataBlock sector, uint offset)
 	{
-		if (drive >= MaximumDriveCount || !driveInfo[drive].Present)
+		if (lba >= LBA48SectorLimit)
 			return false;
 
 		deviceHeadPort.Write8((byte)(0x40 | (drive << 4)));
+		featurePort.Write8(0);
 		sectorCountPort.Write8(0);
-
-		lbaLowPort.Write8((byte)((lba >> 24) & 0xFF));
-		lbaMidPort.Write8((byte)((lba >> 32) & 0xFF));
-		lbaHighPort.Write8((byte)((lba >> 40) & 0xFF));
-
+		lbaLowPort.Write8((byte)(lba >> 24));
+		lbaMidPort.Write8((byte)(lba >> 32));
+		lbaHighPort.Write8((byte)(lba >> 40));
+		featurePort.Write8(0);
 		sectorCountPort.Write8(1);
-
-		lbaLowPort.Write8((byte)(lba & 0xFF));
-		lbaMidPort.Write8((byte)((lba >> 8) & 0xFF));
-		lbaHighPort.Write8((byte)((lba >> 16) & 0xFF));
-
-		featurePort.Write8(0);
-		featurePort.Write8(0);
-
+		lbaLowPort.Write8((byte)lba);
+		lbaMidPort.Write8((byte)(lba >> 8));
+		lbaHighPort.Write8((byte)(lba >> 16));
 		commandPort.Write8((byte)(operation == SectorOperation.Write ? 0x34 : 0x24));
 
-		if (!WaitForReadyStatus())
+		if (!WaitForDataRequest())
 			return false;
-
-		var sector = new DataBlock(data);
 
 		if (operation == SectorOperation.Read)
 		{
 			for (var index = 0U; index < 256; index++)
-			{
 				sector.SetUShort(offset + index * 2, dataPort.Read16());
-			}
 		}
 		else
 		{
-			for (var index = 0U; index < 128; index++)
-			{
-				dataPort.Write32(sector.GetUInt32(offset + index * 4));
-			}
-
-			//Cache flush
-			DoCacheFlush();
+			for (var index = 0U; index < 256; index++)
+				dataPort.Write16(sector.GetUShort(offset + index * 2));
 		}
 
-		return true;
+		if (!WaitForReadyStatus())
+			return false;
+
+		return operation != SectorOperation.Write || driveInfo[drive].CacheFlushCommand == 0 || DoCacheFlush(drive);
 	}
 
 	#region IDiskControllerDevice
@@ -312,76 +301,56 @@ public class IDEController : BaseDeviceDriver, IDiskControllerDevice
 
 	public bool Release(uint drive) => true;
 
-	public uint GetSectorSize(uint drive) => 512;
-
-	public uint GetTotalSectors(uint drive) => drive >= MaximumDriveCount || !driveInfo[drive].Present ? 0 : driveInfo[drive].MaxLBA;
-
-	public bool CanWrite(uint drive) => true; // TODO
-
-	public bool ReadBlock(uint drive, uint block, uint count, byte[] data)
+	public uint GetSectorSize(uint drive)
 	{
 		if (drive >= MaximumDriveCount || !driveInfo[drive].Present)
-			return false;
+			return 0;
 
-		if (data.Length < count * 512)
-			return false;
-
-		lock (DriverLock)
-		{
-			for (var index = 0U; index < count; index++)
-				switch (driveInfo[drive].AddressingMode)
-				{
-					case AddressingMode.LBA28:
-						{
-							if (!PerformLBA28(SectorOperation.Read, drive, block + index, data, index * 512))
-								return false;
-
-							break;
-						}
-					case AddressingMode.LBA48:
-						{
-							if (!PerformLBA48(SectorOperation.Read, drive, block + index, data, index * 512))
-								return false;
-
-							break;
-						}
-				}
-
-			return true;
-		}
+		return (uint)512;
 	}
 
-	public bool WriteBlock(uint drive, uint block, uint count, byte[] data)
+	public ulong GetTotalSectors(uint drive) => drive < MaximumDriveCount && driveInfo[drive].Present ? driveInfo[drive].SectorCount : 0;
+
+	public bool CanWrite(uint drive) => drive < MaximumDriveCount && driveInfo[drive].Present;
+
+	public bool ReadBlock(uint drive, ulong block, uint count, byte[] data) => TransferBlock(SectorOperation.Read, drive, block, count, data);
+
+	public bool WriteBlock(uint drive, ulong block, uint count, byte[] data) => TransferBlock(SectorOperation.Write, drive, block, count, data);
+
+	private bool TransferBlock(SectorOperation operation, uint drive, ulong block, uint count, byte[] data)
 	{
-		if (drive >= MaximumDriveCount || !driveInfo[drive].Present)
+		if (drive >= MaximumDriveCount || !driveInfo[drive].Present || data == null)
 			return false;
 
-		if (data.Length < count * 512)
+		var driveState = driveInfo[drive];
+		var byteCount = (ulong)count * 512;
+		if (byteCount > (ulong)data.Length || block > driveState.SectorCount || count > driveState.SectorCount - block)
 			return false;
 
+		var addressLimit = driveState.AddressingMode == AddressingMode.LBA28 ? LBA28SectorLimit : LBA48SectorLimit;
+		if (block > addressLimit || count > addressLimit - block)
+			return false;
+
+		var sector = new DataBlock(data);
 		lock (DriverLock)
 		{
 			for (var index = 0U; index < count; index++)
-				switch (driveInfo[drive].AddressingMode)
+			{
+				var lba = block + index;
+				var offset = index * 512;
+				var success = driveState.AddressingMode switch
 				{
-					case AddressingMode.LBA28:
-						{
-							if (!PerformLBA28(SectorOperation.Write, drive, block + index, data, index * 512))
-								return false;
+					AddressingMode.LBA28 => PerformLBA28(operation, drive, lba, sector, offset),
+					AddressingMode.LBA48 => PerformLBA48(operation, drive, lba, sector, offset),
+					_ => false
+				};
 
-							break;
-						}
-					case AddressingMode.LBA48:
-						{
-							if (!PerformLBA48(SectorOperation.Write, drive, block + index, data, index * 512))
-								return false;
-
-							break;
-						}
-				}
-
-			return true;
+				if (!success)
+					return false;
+			}
 		}
+
+		return true;
 	}
 
 	#endregion IDiskControllerDevice
