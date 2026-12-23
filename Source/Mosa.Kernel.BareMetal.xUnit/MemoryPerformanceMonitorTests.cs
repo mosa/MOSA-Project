@@ -55,6 +55,57 @@ public class MemoryPerformanceMonitorTests
 		Assert.Equal("12 KiB", MemoryPerformanceMonitorApp.FormatPages(3));
 	}
 
+	[Fact]
+	public void ChangeRangeUsesLargestAvailableMagnitude()
+	{
+		Assert.Equal(1u, MemoryPerformanceMonitorApp.DeltaScale([long.MinValue, 0], 2));
+		Assert.Equal(12u, MemoryPerformanceMonitorApp.DeltaScale([long.MinValue, -12, 4], 3));
+		Assert.Equal(30u, MemoryPerformanceMonitorApp.DeltaScale([-12, 30, 2], 3));
+		Assert.Equal(uint.MaxValue, MemoryPerformanceMonitorApp.DeltaScale([-(long)uint.MaxValue], 1));
+	}
+
+	[Fact]
+	public void ChangeGraphDisplaysPositiveAndNegativeScaleLimits()
+	{
+		var metrics = new TaskManagerMetrics();
+		metrics.AddSample([0u], [0u], 1, 10, 100);
+		metrics.AddSample([0u], [0u], 1, 15, 100);
+		var surface = new Surface(288, 336, 288);
+		new MemoryPerformanceMonitorApp(metrics).Render(surface, new GlyphCache(new RangeGlyphs()));
+
+		Assert.Equal(0xFFE0E0E0u, surface.GetPixel(220, 203));
+		Assert.Equal(0xFFE0E0E0u, surface.GetPixel(221, 265));
+	}
+
+	[Theory]
+	[InlineData(0u, "0.0 MB")]
+	[InlineData(256u, "1.0 MB")]
+	[InlineData(131072u, "512.0 MB")]
+	[InlineData(262143u, "1023.9 MB")]
+	[InlineData(262144u, "1.0 GB")]
+	[InlineData(393216u, "1.5 GB")]
+	[InlineData(uint.MaxValue, "16383.9 GB")]
+	public void FormatsCapacityInBinaryMegabytesOrGigabytes(uint pages, string expected)
+	{
+		Assert.Equal(expected, MemoryPerformanceMonitorApp.FormatCapacity(pages));
+	}
+
+	[Theory]
+	[InlineData(288, 212)]
+	[InlineData(200, 124)]
+	public void CapacityAppearsBesideHeadingWithoutOverlap(int width, int totalX)
+	{
+		var metrics = new TaskManagerMetrics();
+		metrics.AddSample([0u], [0u], 1, 1, 131072);
+		var surface = new Surface(width, 336, width);
+		new MemoryPerformanceMonitorApp(metrics).Render(surface, new GlyphCache(new SolidGlyphs()));
+
+		Assert.Equal(0xFFE0E0E0u, surface.GetPixel(12, 6));
+		Assert.Equal(0xFF1B1B1Bu, surface.GetPixel(totalX - 8, 6));
+		Assert.Equal(0xFFFFFFFFu, surface.GetPixel(totalX, 6));
+		Assert.Equal(0xFF1B1B1Bu, surface.GetPixel(totalX, 23));
+	}
+
 	[Theory]
 	[InlineData(1, 1)]
 	[InlineData(32, 24)]
@@ -69,13 +120,23 @@ public class MemoryPerformanceMonitorTests
 		new MemoryPerformanceMonitorApp(metrics).Render(surface, new GlyphCache(new EmptyGlyphs()));
 		if (width == 288 && height == 150)
 		{
-			Assert.Equal(0xFF16B9E6u, surface.GetPixel(275, 48));
-			Assert.Equal(0xFF16B9E6u, surface.GetPixel(275, 86));
+			Assert.Equal(0xFF16B9E6u, surface.GetPixel(275, 26));
+			Assert.Equal(0xFF16B9E6u, surface.GetPixel(275, 79));
 		}
 	}
 
 	private sealed class EmptyGlyphs : IGlyphSource
 	{
 		public byte GetRow(char character, int row) => 0;
+	}
+
+	private sealed class RangeGlyphs : IGlyphSource
+	{
+		public byte GetRow(char character, int row) => character == '+' ? (byte)0x80 : character == '-' ? (byte)0x40 : (byte)0;
+	}
+
+	private sealed class SolidGlyphs : IGlyphSource
+	{
+		public byte GetRow(char character, int row) => 0xFF;
 	}
 }

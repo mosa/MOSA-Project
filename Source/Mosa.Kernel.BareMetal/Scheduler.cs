@@ -219,12 +219,27 @@ public static class Scheduler
 		return CreateThread(thread, DefaultStackSize, -1, false, name).Index;
 	}
 
+	/// <summary>Creates a thread with the specified initial scheduler priority.</summary>
+	public static uint CreateThread(ThreadStart thread, SchedulerPriority priority) => CreateThread(thread, null, priority);
+
+	/// <summary>Creates a named thread with the specified initial scheduler priority.</summary>
+	public static uint CreateThread(ThreadStart thread, string name, SchedulerPriority priority)
+	{
+		Thread.GetPriorityValue(priority);
+		return CreateThread(thread, DefaultStackSize, -1, false, name, priority).Index;
+	}
+
 	/// <summary>
 	/// Runs an index range across available processors using persistent workers and the caller.
 	/// On an action exception, stops assigning work, waits for workers, and rethrows the first exception on the caller.
-	/// The pool remains available for subsequent calls. Concurrent or nested calls execute serially.
+	/// Workers use the caller's priority for each invocation. The pool remains available for subsequent calls.
+	/// Concurrent or nested calls execute serially.
 	/// </summary>
-	public static void ParallelFor(int startIndex, int endIndex, Action<int> action)
+	public static void ParallelFor(int startIndex, int endIndex, Action<int> action) => ParallelFor(startIndex, endIndex, action, null);
+
+	/// <summary>Runs a parallel range and names its workers using the supplied prefix and a one-based instance number.</summary>
+	/// <remarks>Worker names remain until their next assignment; null uses the default worker name.</remarks>
+	public static void ParallelFor(int startIndex, int endIndex, Action<int> action, string workerName)
 	{
 		if (action == null)
 			throw new ArgumentNullException(nameof(action));
@@ -257,7 +272,7 @@ public static class Scheduler
 		try
 		{
 			EnsureParallelWorkers();
-			var work = new ParallelForWork(startIndex, endIndex, action);
+			var work = new ParallelForWork(startIndex, endIndex, action, GetCurrentThread().Priority, workerName);
 			activeParallelForWork = work;
 			var caller = GetProcessorIndex();
 			var assigned = 0;
@@ -265,7 +280,7 @@ public static class Scheduler
 			{
 				if (processor == caller)
 					continue;
-				QueueParallelWork(parallelWorkers[processor], work);
+				QueueParallelWork(parallelWorkers[processor], work, assigned + 1);
 				assigned++;
 			}
 
@@ -292,15 +307,20 @@ public static class Scheduler
 	}
 
 	/// <summary>Creates a named thread bound to a scheduler slot.</summary>
-	public static uint CreateThreadOnProcessor(ThreadStart thread, int processorIndex, string name)
+	public static uint CreateThreadOnProcessor(ThreadStart thread, int processorIndex, string name) =>
+		CreateThreadOnProcessor(thread, processorIndex, name, SchedulerPriority.Medium);
+
+	/// <summary>Creates a named, processor-bound thread with the specified initial priority.</summary>
+	public static uint CreateThreadOnProcessor(ThreadStart thread, int processorIndex, string name, SchedulerPriority priority)
 	{
+		Thread.GetPriorityValue(priority);
 		if (processorIndex < 0 || processorIndex >= processorSlotCount)
 		{
 			Debug.WriteLine("Scheduler: invalid thread processor slot");
 			Debug.Fatal();
 		}
 
-		return CreateThread(thread, DefaultStackSize, processorIndex, false, name).Index;
+		return CreateThread(thread, DefaultStackSize, processorIndex, false, name, priority).Index;
 	}
 
 	/// <summary>Creates an x86 thread whose slot may be explicitly recycled after termination.</summary>
@@ -310,14 +330,19 @@ public static class Scheduler
 	}
 
 	/// <summary>Creates a named x86 thread whose slot may be explicitly recycled after termination.</summary>
-	public static Thread CreateRecyclableThreadOnProcessor(ThreadStart thread, int processorIndex, string name)
+	public static Thread CreateRecyclableThreadOnProcessor(ThreadStart thread, int processorIndex, string name) =>
+		CreateRecyclableThreadOnProcessor(thread, processorIndex, name, SchedulerPriority.Medium);
+
+	/// <summary>Creates a recyclable, processor-bound x86 thread with the specified initial priority.</summary>
+	public static Thread CreateRecyclableThreadOnProcessor(ThreadStart thread, int processorIndex, string name, SchedulerPriority priority)
 	{
+		Thread.GetPriorityValue(priority);
 		if (!Platform.Scheduler.SupportsMonitorOwnershipAccounting() || processorIndex < 0 || processorIndex >= processorSlotCount)
 		{
 			Debug.WriteLine("Scheduler: recyclable thread requires monitor accounting and a valid processor");
 			Debug.Fatal();
 		}
-		return CreateThread(thread, DefaultStackSize, processorIndex, true, name);
+		return CreateThread(thread, DefaultStackSize, processorIndex, true, name, priority);
 	}
 
 	/// <summary>
@@ -344,7 +369,7 @@ public static class Scheduler
 		if (thread != null)
 			SaveThreadState(thread, stackSate);
 
-		ScheduleNextThread(thread);
+		ScheduleNextThread(thread, true);
 	}
 
 	public static void TerminateCurrentThread(Pointer stackState)
@@ -633,13 +658,13 @@ public static class Scheduler
 
 	#region Private API
 
-	private static Thread CreateThread(ThreadStart thread, uint stackSize, int processorIndex, bool recyclable = false, string name = null)
+	private static Thread CreateThread(ThreadStart thread, uint stackSize, int processorIndex, bool recyclable = false, string name = null, SchedulerPriority priority = SchedulerPriority.Medium)
 	{
 		Debug.WriteLine("Scheduler:CreateThread()");
 
 		var address = GetAddress(thread);
 
-		var newthread = CreateThread(address, stackSize, processorIndex, recyclable, name);
+		var newthread = CreateThread(address, stackSize, processorIndex, recyclable, name, priority);
 
 		Debug.WriteLine("Scheduler:CreateThread() [Exit]");
 
@@ -655,9 +680,9 @@ public static class Scheduler
 		}
 	}
 
-	private static void ScheduleNextThread(Thread currentThread)
+	private static void ScheduleNextThread(Thread currentThread, bool timerTick = false)
 	{
-		var thread = GetNextThread(currentThread);
+		var thread = GetNextThread(currentThread, timerTick);
 		if (currentThread != null && currentThread.Status == ThreadStatus.Terminating)
 		{
 			var processor = GetProcessorIndex();
@@ -695,10 +720,10 @@ public static class Scheduler
 		}
 	}
 
-	private static Thread GetNextThread(Thread currentThread)
+	private static Thread GetNextThread(Thread currentThread, bool timerTick)
 	{
 		var processor = GetProcessorIndex();
-		return SchedulerDispatch.Select(Threads, currentThread, processorSlotCount, processor, Threads[processor]);
+		return SchedulerDispatch.Select(Threads, currentThread, processorSlotCount, processor, Threads[processor], timerTick);
 	}
 
 	private static Pointer GetAddress(ThreadStart d)
@@ -711,7 +736,7 @@ public static class Scheduler
 		return Intrinsic.GetDelegateTargetAddress(d);
 	}
 
-	private static Thread CreateThread(Pointer methodAddress, uint stackSize, int processorIndex, bool recyclable, string name)
+	private static Thread CreateThread(Pointer methodAddress, uint stackSize, int processorIndex, bool recyclable, string name, SchedulerPriority priority)
 	{
 		Debug.WriteLine("Scheduler:CreateThread(Pointer,uint)");
 
@@ -724,14 +749,14 @@ public static class Scheduler
 		}
 
 		var pages = (stackSize + Page.Size - 1) / Page.Size;
-		var thread = CreateThread(methodAddress, pages, index, processorIndex, name);
+		var thread = CreateThread(methodAddress, pages, index, processorIndex, name, priority);
 
 		Debug.WriteLine("Scheduler:CreateThread(Pointer,uint) [Exit]");
 
 		return thread;
 	}
 
-	private static Thread CreateThread(Pointer methodAddress, uint pages, uint threadID, int processorIndex, string name = null)
+	private static Thread CreateThread(Pointer methodAddress, uint pages, uint threadID, int processorIndex, string name = null, SchedulerPriority priority = SchedulerPriority.Medium)
 	{
 		Debug.WriteLine("Scheduler:CreateThread(Pointer, uint, uint)");
 
@@ -774,6 +799,8 @@ public static class Scheduler
 		thread.RunTicks = 0;
 		thread.ID = (uint)Interlocked.Increment(ref NextThreadID);
 		thread.Name = name;
+		thread.Priority = priority;
+		thread.RemainingQuantum = 0;
 		if (threadID >= processorSlotCount && processorIndex < 0)
 		{
 			processorIndex = ReserveLeastLoadedProcessor();
@@ -836,10 +863,13 @@ public static class Scheduler
 			workers[processor].Thread = CreateThread(ParallelWorker, DefaultStackSize, processor, false, "Parallel worker");
 	}
 
-	private static void QueueParallelWork(ParallelWorkerSlot worker, ParallelForWork work)
+	private static void QueueParallelWork(ParallelWorkerSlot worker, ParallelForWork work, int instance)
 	{
 		var thread = worker.Thread;
+		var name = work.GetWorkerName(instance);
 		var state = LockSystemCall(thread);
+		thread.Name = name;
+		thread.Priority = work.Priority;
 		worker.Pending = work;
 		var request = thread.ActiveSystemCall;
 		if (request != null && !request.Completed)

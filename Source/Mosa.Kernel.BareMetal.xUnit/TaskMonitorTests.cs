@@ -83,24 +83,77 @@ public class TaskMonitorTests
 	}
 
 	[Fact]
-	public void KeyboardAndSortButtonsChangeSortOrder()
+	public void KeyboardAndColumnHeadersChangeSortOrder()
 	{
 		var app = new TaskMonitorApp(new TaskManagerMetrics(), 8);
-		app.Render(new Surface(400, 200, 400), new GlyphCache(new EmptyGlyphs()));
+		app.Render(new Surface(560, 200, 560), new GlyphCache(new EmptyGlyphs()));
 
 		app.KeyPressed(new Key { Character = 'n' });
 		Assert.Equal(TaskMonitorSort.Name, app.Sort);
 		app.KeyPressed(new Key { Character = 'I' });
 		Assert.Equal(TaskMonitorSort.ThreadId, app.Sort);
-		app.Click(100, 30);
+		app.Click(52, 10);
 		Assert.Equal(TaskMonitorSort.Cpu, app.Sort);
-		app.Click(150, 30);
+		app.Click(108, 10);
+		Assert.Equal(TaskMonitorSort.Time, app.Sort);
+		app.Click(180, 10);
+		Assert.Equal(TaskMonitorSort.State, app.Sort);
+		app.Click(272, 10);
+		Assert.Equal(TaskMonitorSort.Core, app.Sort);
+		app.Click(312, 10);
+		Assert.Equal(TaskMonitorSort.Priority, app.Sort);
+		app.Click(384, 10);
 		Assert.Equal(TaskMonitorSort.Name, app.Sort);
-		app.Click(200, 30);
+		app.Click(20, 10);
 		Assert.Equal(TaskMonitorSort.ThreadId, app.Sort);
-		app.Click(100, 54);
-		Assert.Equal(TaskMonitorSort.Cpu, app.Sort);
+		app.Click(100, 30);
+		Assert.Equal(TaskMonitorSort.ThreadId, app.Sort);
 	}
+
+	[Fact]
+	public void AdditionalColumnsSortDisplayedValuesAndBreakTiesById()
+	{
+		var metrics = new TaskManagerMetrics();
+		metrics.AddSample([0u, 0u], [0u, 0u], 2, 1, 2);
+		metrics.AddSample([100u, 1000u], [0u, 0u], 2, 1, 2, 1000, 1000);
+		var app = new TaskMonitorApp(metrics, 8);
+		app.Render(new Surface(560, 200, 560), new GlyphCache(new EmptyGlyphs()));
+		var a = new KernelThread(2) { ID = 30, ProcessorIndex = 0, RunTicks = 250, Priority = Mosa.Kernel.BareMetal.SchedulerPriority.High };
+		var b = new KernelThread(3) { ID = 20, ProcessorIndex = 1, RunTicks = 1000, Priority = Mosa.Kernel.BareMetal.SchedulerPriority.Low };
+		var c = new KernelThread(4) { ID = 10, ProcessorIndex = 1, RunTicks = 250, Priority = Mosa.Kernel.BareMetal.SchedulerPriority.Medium };
+		app.AddSample([new ThreadSnapshot(a, ThreadStatus.Sleeping), new ThreadSnapshot(b, ThreadStatus.Running), new ThreadSnapshot(c, ThreadStatus.Terminating)], 3, 0);
+
+		app.Click(108, 10);
+		Assert.Equal(new uint[] { 30, 20, 10 }, Ids(app));
+		app.Click(180, 10);
+		Assert.Equal(new uint[] { 20, 30, 10 }, Ids(app));
+		app.Click(272, 10);
+		Assert.Equal(new uint[] { 30, 10, 20 }, Ids(app));
+		app.Click(312, 10);
+		Assert.Equal(new uint[] { 30, 10, 20 }, Ids(app));
+	}
+
+	[Fact]
+	public void SelectedHeadingIsUnderlined()
+	{
+		var app = new TaskMonitorApp(new TaskManagerMetrics(), 8);
+		var surface = new Surface(560, 200, 560);
+		var glyphs = new GlyphCache(new EmptyGlyphs());
+		app.Render(surface, glyphs);
+		Assert.Equal(0xFF16B9E6u, surface.GetPixel(52, 23));
+		Assert.Equal(0xFF343434u, surface.GetPixel(12, 23));
+		app.Click(12, 10);
+		app.Render(surface, glyphs);
+		Assert.Equal(0xFF16B9E6u, surface.GetPixel(12, 23));
+		Assert.Equal(0xFF343434u, surface.GetPixel(52, 23));
+	}
+
+	[Theory]
+	[InlineData(0u, "0")]
+	[InlineData(9999u, "9999")]
+	[InlineData(10000u, "####")]
+	[InlineData(uint.MaxValue, "####")]
+	public void FormatsThreadIdsWithinFourCharacters(uint id, string expected) => Assert.Equal(expected, TaskMonitorApp.FormatThreadId(id));
 
 	[Theory]
 	[InlineData(-1, "--")]
