@@ -147,7 +147,7 @@ internal static class PageTable
 		=> TryBeginApicMapping(physical, pat, memoryType, BootOptions.IsValue("x64-ap-apic-register-test", "1"), out mapping, out state, out root, out pagingMode);
 
 	internal static bool TryBeginSmpApic(ulong physical, ulong pat, byte memoryType, out Pointer mapping, out uint state, out ulong root, out ulong pagingMode)
-		=> TryBeginApicMapping(physical, pat, memoryType, BootOptions.IsValue("experimental-secondary-scheduler", "1"), out mapping, out state, out root, out pagingMode);
+		=> TryBeginApicMapping(physical, pat, memoryType, BootSettings.EnableSecondaryProcessors && LimineSecondaryProcessors.IsRequested, out mapping, out state, out root, out pagingMode);
 
 	private static bool TryBeginApicMapping(ulong physical, ulong pat, byte memoryType, bool requested, out Pointer mapping, out uint state, out ulong root, out ulong pagingMode)
 	{

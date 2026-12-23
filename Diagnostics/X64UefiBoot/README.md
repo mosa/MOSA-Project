@@ -5,8 +5,8 @@ memory allocators, page-table setup, interrupt-manager initialization, device
 driver registration, services, and the application's managed entry point. It
 imports Limine's memory map and uses the HHDM to access physical pages while
 preserving Limine's higher-half kernel mappings. An x64 IDT handles processor
-exceptions and legacy PIC vectors. Nova also has an experimental, separately gated
-x64 SMP scheduler; these TestWorld probes do not enable it. The diagnostic enables software
+exceptions and legacy PIC vectors. Nova also has an experimental x64 SMP scheduler;
+these TestWorld probes run in BSP-only, inventory or quarantine mode instead. The diagnostic enables software
 interrupts 32, 47, 250 and spurious vector 255, saved interrupt-state restoration,
 two hardware PIC timer interrupts, 32-bit PCI configuration-address port input,
 read-only APIC base and PAT MSR checks, and ACPI firmware processor counts. It waits
@@ -27,6 +27,7 @@ dotnet build Source\Mosa.sln
 .\Diagnostics\X64UefiBoot\Run.ps1 -ApicRegisterFailureProbe -IntelMtrrProbe -SecondaryProcessors -Processors 2
 .\Diagnostics\X64UefiBoot\Run.ps1 -Optimization 9 -Processors 4
 .\Diagnostics\X64UefiBoot\Run.ps1 -Optimization 9 -Processors 4 -SecondaryProcessors
+.\Diagnostics\X64UefiBoot\Run.ps1 -Optimization 9 -Processors 4 -IntelMtrrProbe -DefaultSmpStartupProbe
 .\Diagnostics\X64UefiBoot\Run.ps1 -Optimization 9 -Processors 4 -SecondaryProcessors -ApQuarantine
 .\Diagnostics\X64UefiBoot\Run.ps1 -Optimization 9 -Processors 4 -SecondaryProcessors -ApQuarantine -ApManagedProbe
 .\Diagnostics\X64UefiBoot\Run.ps1 -Optimization 9 -Processors 8 -SecondaryProcessors -ApQuarantine -ApManagedProbe -ApParallelProbe
@@ -66,17 +67,21 @@ disk image, checks the ELF entry and aligned writable Limine requests, verifies
 the exact page-aligned AP trampoline in executable ELF when quarantine is enabled,
 and runs QEMU with a hidden console and bounded timeout. It requires the startup and
 interrupt-probe serial markers and compares every scaled pixel of the framebuffer
-message independently. To test the separately gated Nova multicore scheduler, use
+message independently. To test the Nova multicore scheduler, use
 `python Diagnostics\DeveloperValidation\X64NovaDesktopSmoke.py --processors 4 --optimization 0`.
 The software probe requires an initially empty interrupt queue and
 checks and removes its queued vectors 47 and 250. The hardware IRQ probe relies
 on QEMU's running PIT, masks other PIC IRQs temporarily and restores the original
 masks. The MSR probe checks the expected APIC base and the full 64-bit PAT value
 for the bundled QEMU/EDK2 configuration. The processor probe checks the validated
-ACPI MADT enabled count against `-Processors`. By default the image does not
-request Limine SMP, so this is discovery only. `-SecondaryProcessors` embeds
-`secondary-processors=1` and asks Limine to start and park secondaries before
-kernel entry. `-DisableSecondaryProcessors` embeds `secondary-processors=0`;
+ACPI MADT enabled count against `-Processors`. This diagnostic explicitly disables
+Limine SMP by default so its ordinary probes remain BSP-only. `-SecondaryProcessors`
+embeds `secondary-processors=1` and asks Limine to start and park secondaries before
+kernel entry; unless quarantine is requested, it also selects `x64-ap-inventory-test=1`
+so the diagnostic inspects the inventory without starting the scheduler on APs.
+`-DefaultSmpStartupProbe` instead omits SMP options and verifies AP startup through the
+standard kernel entry; it requires `-IntelMtrrProbe` and at least two processors.
+`-DisableSecondaryProcessors` embeds `secondary-processors=0`;
 when both switches are supplied, the diagnostic checks that no SMP request is
 emitted. The probe checks Limine's aligned, writable processor records, APIC IDs
 and ACPI processor UIDs against the MADT, as well as the expected parked count.

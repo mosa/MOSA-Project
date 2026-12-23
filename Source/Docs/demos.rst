@@ -21,20 +21,20 @@ To start the x86 Nova console from the repository root::
 Nova
 ====
 
-Nova offers a console and experimental x86 and x64 graphical desktops. Console mode is the default; run a ``Nova.Console`` script for x86, x64, or ARM32. Select the graphical desktop with ``-gui`` or the boot option ``ui=gui``; select the console with ``-console`` or ``ui=console``. An explicit ``ui=`` boot option takes precedence over these launcher switches. The x86 console scripts request four processors and start the console on the scheduler. SMP is enabled by default on supported x86 and x64 boots; use ``secondary-processors=0`` to disable it. ARM32 does not yet provide equivalent secondary-processor support. Nova's x64 console uses its own small Limine shell, while ARM32 currently provides output without keyboard input.
+Nova offers a console and experimental x86 and x64 graphical desktops. Console mode is the default; run a ``Nova.Console`` script for x86, x64, or ARM32. Select the graphical desktop with ``-gui`` or the boot option ``ui=gui``; select the console with ``-console`` or ``ui=console``. An explicit ``ui=`` boot option takes precedence over these launcher switches. The x86 console scripts request four processors and start the console on the scheduler. SMP is enabled by default on supported x86 and standard x64 Limine boots; use ``secondary-processors=0`` to disable it. Nova's x64 graphical desktop still requires ``experimental-x64-nova=1`` and remains experimental; its supported Limine path starts secondary processors by default. ARM32 does not yet provide equivalent secondary-processor support. Nova's x64 console uses its own small Limine shell, while ARM32 currently provides output without keyboard input.
 
-To try the single-processor x64 graphical desktop in QEMU, run::
+To try the x64 graphical desktop in QEMU, run::
 
-   Windows: Demos\Run-BareMetal.Nova.Graphical.x64.bat
+   Windows: Demos\Run-BareMetal.Nova.Graphical.SMP.x64.bat
    Linux:   bash Demos/Linux/Run-BareMetal.Nova.Graphical.x64.sh
 
-These scripts use UEFI, 512 MiB of guest memory and the Limine boot framebuffer. This path is experimental and has not been validated on physical hardware. The x64 ACPI PM performance counter is available when supported by firmware. The framebuffer has a fixed boot-time resolution. The existing x64 console scripts remain the default console path.
+The Windows SMP script requests four processors and enables the procedural wallpaper. The Linux script defaults to one processor. These scripts use UEFI, 512 MiB of guest memory and the Limine boot framebuffer. This path is experimental and has not been validated on physical hardware. The x64 ACPI PM performance counter is available when supported by firmware. The framebuffer has a fixed boot-time resolution. The existing x64 console scripts remain the default console path.
 
 To exercise the experimental multicore desktop in Windows QEMU, build the solution and run::
 
    python Diagnostics\DeveloperValidation\X64NovaDesktopSmoke.py --processors 4 --optimization 0
 
-The test checks scheduler work, periodic interrupts and concurrent page remaps on each processor, as well as desktop input and rendering. The SMP path currently requires compatible Intel xAPIC and ACPI timer emulation; multicore GC stop and physical hardware are not validated. The normal graphical scripts remain single-processor.
+The test checks scheduler work, periodic interrupts and concurrent page remaps on each processor, as well as desktop input and rendering. Add ``--disable-secondary-processors`` to check that the desktop starts without secondary processors even when QEMU provides multiple CPUs. The x64 Nova Limine path requests SMP by default; the smoke test asks QEMU for the requested processor count. SMP currently requires compatible Intel xAPIC and ACPI timer emulation; multicore GC stop and physical hardware are not validated.
 
 .. figure:: images/nova-desktop.png
    :alt: Nova's graphical desktop running in QEMU, showing the wallpaper and taskbar

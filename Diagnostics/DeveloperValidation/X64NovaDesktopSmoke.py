@@ -19,6 +19,7 @@ def main():
     parser.add_argument("--optimization", type=int, choices=range(10), default=0)
     parser.add_argument("--timeout", type=float, default=120)
     parser.add_argument("--processors", type=int, choices=range(1, 17), default=1)
+    parser.add_argument("--disable-secondary-processors", action="store_true")
     parser.add_argument("--screen", type=Path)
     args = parser.parse_args()
     bin_dir = ROOT / "bin"
@@ -29,8 +30,10 @@ def main():
         work = Path(temporary)
         image, binary, serial, screen = (work / name for name in ("disk.img", "kernel.bin", "serial.log", "screen.ppm"))
         options = "serialdebug,ui=gui,experimental-x64-nova=1"
-        if args.processors > 1:
-            options += ",secondary-processors=1,experimental-secondary-scheduler=1,x64-smp-test=1"
+        if args.disable_secondary_processors:
+            options += ",secondary-processors=1,experimental-secondary-scheduler=1,secondary-processors=0"
+        elif args.processors > 1:
+            options += ",x64-smp-test=1"
         command = ["dotnet", str(bin_dir / "Mosa.Tool.Launcher.Console.dll"), str(bin_dir / "Mosa.BareMetal.Nova.x64.dll"),
                    "-x64", "-uefi", f"-o{args.optimization}", "-check", "-autolaunch-off",
                    "-bootoptions", options, "-o", str(binary), "-image", str(image),
@@ -62,7 +65,11 @@ def main():
                     if time.monotonic() >= deadline:
                         raise RuntimeError("Desktop did not start: " + output().decode(errors="replace"))
                     time.sleep(0.1)
-                if args.processors > 1:
+                if args.disable_secondary_processors:
+                    data = output()
+                    if b"x64.AP: startup disabled by secondary-processors=0" not in data or b"x64.AP: secondary scheduler enabled" in data:
+                        raise RuntimeError("Secondary processor disable was not honored: " + data.decode(errors="replace"))
+                elif args.processors > 1:
                     marker = f"x64.SMP: scheduler, timers and shootdowns verified: {args.processors}".encode()
                     while marker not in output():
                         if time.monotonic() >= deadline:

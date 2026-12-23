@@ -24,14 +24,15 @@ public sealed class LimineStage : BaseCompilerStage
 		var fallbackEntry = TypeSystem.GetMethod("Mosa.Kernel.BareMetal.x64.LimineBoot", "Initialize");
 		managedEntry = SelectManagedEntry(TypeSystem.EntryPoint, fallbackEntry);
 		var options = MosaSettings.OSBootOptions?.Split(',') ?? Array.Empty<string>();
-		var smp = !Array.Exists(options, option => option == "secondary-processors=0") &&
-			Array.Exists(options, option => option == "secondary-processors=1" || option == "experimental-secondary-processor-start=1");
 		var scheduler = Array.Exists(options, option => option == "experimental-secondary-scheduler=1");
 		var nova = Array.Exists(options, option => option == "experimental-x64-nova=1");
-		if (scheduler && (!smp || !nova))
-			throw new InvalidOperationException("The x64 secondary scheduler requires secondary-processors=1 and experimental-x64-nova=1.");
-		if (smp && managedEntry != fallbackEntry && !scheduler)
-			throw new InvalidOperationException("x64 secondary-processors requires the standard Limine kernel entry point unless the experimental Nova scheduler is enabled.");
+		var smpDisabled = Array.Exists(options, option => option == "secondary-processors=0");
+		var smpExplicitlyRequested = Array.Exists(options, option => option == "secondary-processors=1" || option == "experimental-secondary-processor-start=1");
+		var smp = !smpDisabled && (managedEntry == fallbackEntry || nova || smpExplicitlyRequested);
+		if (scheduler && !smpDisabled && !nova)
+			throw new InvalidOperationException("The x64 secondary scheduler requires experimental-x64-nova=1.");
+		if (smp && managedEntry != fallbackEntry && !nova)
+			throw new InvalidOperationException("x64 secondary-processors requires the standard Limine kernel entry point unless experimental-x64-nova=1.");
 
 		Compiler.GetMethodData(managedEntry).DoNotInline = true;
 		MethodScanner.MethodInvoked(managedEntry, entryMethod);

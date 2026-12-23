@@ -169,6 +169,7 @@ public static class LimineSecondaryProcessors
 		managedParallelProbe = false;
 		processorSlots = null;
 		var quarantineRequested = BootOptions.IsValue("x64-ap-quarantine", "1");
+		var inventoryRequested = BootOptions.IsValue("x64-ap-inventory-test", "1");
 		var managedRequested = BootOptions.IsValue("x64-ap-managed-test", "1");
 		var parallelRequested = BootOptions.IsValue("x64-ap-parallel-test", "1");
 		var parallelFailureRequested = BootOptions.IsValue("x64-ap-parallel-failure-test", "1");
@@ -186,11 +187,13 @@ public static class LimineSecondaryProcessors
 		var tlbRequested = BootOptions.IsValue("x64-ap-tlb-test", "1");
 		var tlbFailureRequested = BootOptions.IsValue("x64-ap-tlb-failure-test", "1");
 		var timerRequested = BootOptions.IsValue("x64-ap-timer-test", "1");
-		var schedulerRequested = BootOptions.IsValue("experimental-secondary-scheduler", "1");
+		var schedulerRequested = BootSettings.EnableSecondaryProcessors &&
+			(BootOptions.IsValue("experimental-secondary-scheduler", "1") || (!quarantineRequested && !inventoryRequested));
 		var debugWasEnabled = Debug.IsEnabled;
 		if (quarantineRequested || managedRequested || managedFailureRequested || interruptRequested || mtrrRequested || schedulerRequested)
 			Debug.Enable();
-		if ((schedulerRequested && (quarantineRequested || !IsRequested || !BootSettings.EnableSecondaryProcessors)) ||
+		if ((inventoryRequested && (quarantineRequested || !IsRequested || !BootSettings.EnableSecondaryProcessors)) ||
+			(schedulerRequested && (inventoryRequested || quarantineRequested || !IsRequested || !BootSettings.EnableSecondaryProcessors)) ||
 			(managedRequested && !quarantineRequested) || ((managedFailureRequested || interruptRequested || mtrrRequested || parallelRequested) && !managedRequested) ||
 			(mtrrFailureRequested && !mtrrRequested) || (apicRegisterRequested && (!mtrrRequested || mtrrFailureRequested || managedFailureRequested)) ||
 			(apicFailureRequested && !apicRegisterRequested) || (parallelFailureRequested && !parallelRequested) ||
@@ -214,6 +217,8 @@ public static class LimineSecondaryProcessors
 				Debug.WriteLine("x64.AP: quarantine requires an enabled Limine SMP request");
 				Debug.Fatal();
 			}
+			if (!BootSettings.EnableSecondaryProcessors)
+				Debug.WriteLine("x64.AP: startup disabled by secondary-processors=0");
 			return;
 		}
 
@@ -300,7 +305,10 @@ public static class LimineSecondaryProcessors
 		Debug.WriteLine("x64.AP: Limine parked secondary processors: ", (ulong)ParkedCount);
 		if (schedulerRequested)
 		{
-			ApStartup.Start(cpus, cpuCount, bspId, processorSlots);
+			if (cpuCount > 1)
+				ApStartup.Start(cpus, cpuCount, bspId, processorSlots);
+			else
+				Debug.WriteLine("x64.AP: no secondary processors to start");
 			if (!debugWasEnabled)
 				Debug.Disable();
 		}

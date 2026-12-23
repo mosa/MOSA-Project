@@ -30,6 +30,8 @@ public static class PlatformPlug
 	public static void YieldForMonitor()
 	{
 		var state = Native.SaveAndDisableInterrupts();
+		if ((state & 0x200) == 0)
+			TlbShootdown.ServicePending();
 		if ((state & 0x200) != 0)
 		{
 			Native.Sti();

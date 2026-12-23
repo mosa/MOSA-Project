@@ -360,6 +360,8 @@ public class Starter : BaseLauncher
 					qemuApp = MosaSettings.QemuX64App;
 					qemuUefi = MosaSettings.QemuEdk2X64;
 					sb.Append(" -cpu qemu64,+sse4.1,abm,bmi1,bmi2,popcnt");
+					if (MosaSettings.EmulatorCores > 1)
+						sb.Append(",vendor=GenuineIntel");
 					break;
 				}
 			case "arm32":
