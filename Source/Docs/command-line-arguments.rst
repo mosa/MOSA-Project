@@ -15,8 +15,7 @@ For x64, emulator memory is at least 256 MiB; smaller ``-memory`` values are rai
 
 On x86 BareMetal and supported x64 Limine boots, secondary processors are enabled by default.
 Use ``-bootoptions "secondary-processors=0"`` to disable them. The standard x64 kernel entry
-requests Limine SMP by default; the Nova managed entry does so when selected with
-``experimental-x64-nova=1``. The diagnostic ``x64-ap-inventory-test=1`` inspects the Limine
+and Nova managed entry request Limine SMP by default. The diagnostic ``x64-ap-inventory-test=1`` inspects the Limine
 processor inventory without releasing APs. The experimental ``x64-ap-quarantine=1`` instead releases
 APs to a native identity-checking trampoline that permanently halts them. With ``x64-ap-managed-test=1``,
 each AP briefly calls a nonallocating managed identity probe and returns to the trampoline. The alternative
@@ -41,8 +40,8 @@ switches to a protected private stack; quarantine retains bootloader memory, ori
 Limine's IDT is undefined at AP entry, leaving an NMI/fault window before the quarantine trampoline
 installs its containment IDT; this experiment is not validated for physical hardware. The disable
 option takes precedence. The separate ``x64-scheduler-test=1`` option enables the TestWorld scheduler
-diagnostic. For Nova, ``experimental-x64-nova=1,ui=gui`` selects the experimental x64 UEFI
-desktop and its multicore scheduler; request multiple QEMU processors to exercise SMP.
+diagnostic. For Nova, ``ui=gui`` selects the supported x64 UEFI desktop and its multicore
+scheduler; request multiple QEMU processors to exercise SMP.
 The x64 SMP path requires an Intel xAPIC configuration whose memory types can be audited, a working
 ACPI I/O PM timer, and compatible Limine/ACPI processor records; it fails closed otherwise. AP local
 APIC timers provide periodic scheduling, calibrated against the PM timer. The BSP retains its existing

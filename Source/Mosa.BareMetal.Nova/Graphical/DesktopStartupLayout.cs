@@ -14,14 +14,17 @@ internal static class DesktopStartupLayout
 	{
 		const int margin = 8;
 		const int shadow = 4;
+		const int top = DesktopArchitectureLabel.Top + DesktopArchitectureLabel.Height + 4;
 		var monitorWidth = Math.Min(560, (width - margin * 3 - shadow * 2) / 2);
-		var monitorHeight = Math.Min(336 + titleHeight, (workHeight - margin * 3 - shadow * 2) / 2);
+		var monitorHeight = Math.Min(336 + titleHeight, (workHeight - top - margin * 2 - shadow * 2) / 2);
+		if (showProgress)
+			monitorHeight = Math.Min(monitorHeight, workHeight - margin - shadow - top - ProgressHeight - titleHeight - shadow);
 		var right = width - margin - shadow - monitorWidth;
 		var bottom = workHeight - margin - shadow - monitorHeight;
-		threads = new Rectangle(right, margin, monitorWidth, monitorHeight);
+		threads = new Rectangle(right, top, monitorWidth, monitorHeight);
 		memory = new Rectangle(margin, bottom, monitorWidth, monitorHeight);
 		cpu = new Rectangle(right, bottom, monitorWidth, monitorHeight);
-		progress = showProgress ? new Rectangle(margin, margin, Math.Min(320, monitorWidth), ProgressHeight + titleHeight) : default;
+		progress = showProgress ? new Rectangle(margin, top, Math.Min(320, monitorWidth), ProgressHeight + titleHeight) : default;
 	}
 
 	internal static void Arrange(int width, int workHeight, int titleHeight, int taskWidth, int taskHeight,

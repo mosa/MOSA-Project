@@ -167,6 +167,7 @@ internal static class WindowsDesktop
 		ShowProgress(display, "Creating windows...", 3);
 		var manager = new WindowManager(compositor);
 		var glyphs = new GlyphCache(new Font());
+		compositor.Add(DesktopArchitectureLabel.Create(Platform.GetPlatformArchitecture()));
 		var columns = Math.Min(80, (display.Width - 48 - ConsoleScrollbar.Width) / 8);
 		var rows = Math.Min(24, (display.Height - 100) / 16);
 		var terminalWindow = manager.Create("Terminal", 20, 18, columns * 8 + ConsoleScrollbar.Width, rows * 16, TitleHeight, true);
