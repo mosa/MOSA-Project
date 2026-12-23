@@ -1,5 +1,6 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using Mosa.BareMetal.Nova.Graphical;
 using Mosa.DeviceSystem.Framework;
 using Mosa.DeviceSystem.Network;
 using Mosa.DeviceSystem.Services;
@@ -102,6 +103,8 @@ public static class NetworkProbe
 				WriteIPv4("NETWORK-PROBE: subnet mask ", dhcp.Mask);
 				WriteIPv4("NETWORK-PROBE: gateway ", dhcp.Gateway);
 				WriteIPv4("NETWORK-PROBE: DNS server ", dhcp.Dns);
+				if (dhcp.State == DhcpState.Bound)
+					WindowsDesktop.ReportNetworkConfiguration(dhcp.Address, dhcp.Gateway, dhcp.Dns);
 				if (!configuration.IsConfigured || !stack.BeginPing(configuration.Gateway, 0x4D4F, 1, now, 5000))
 				{
 					Debug.WriteLine("NETWORK-PROBE: ping send failed");

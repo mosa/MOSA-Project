@@ -66,6 +66,13 @@ internal static class WindowsDesktop
 		Debug.WriteLine(systemLog.Write(available ? tenths : null, message));
 	}
 
+	internal static void ReportNetworkConfiguration(uint address, uint gateway, uint dns)
+	{
+		ReportStatus("DHCP address: " + SystemConsoleLog.FormatIPv4(address));
+		ReportStatus("Gateway: " + (gateway == 0 ? "unavailable" : SystemConsoleLog.FormatIPv4(gateway)));
+		ReportStatus("DNS server: " + (dns == 0 ? "unavailable" : SystemConsoleLog.FormatIPv4(dns)));
+	}
+
 	private sealed class Font : IGlyphSource
 	{
 		private readonly ASC16Font font = new ASC16Font();
@@ -105,9 +112,14 @@ internal static class WindowsDesktop
 			display = multibootDisplay;
 			Debug.WriteLine("Nova Windows display: Multiboot framebuffer.");
 		}
+		else if (LimineDisplay.TryCreate(out var limineDisplay))
+		{
+			display = limineDisplay;
+			Debug.WriteLine("Nova Windows display: Limine framebuffer.");
+		}
 		else
 		{
-			Debug.WriteLine("Nova Windows requires a supported Multiboot RGB framebuffer; compile with -video.");
+			Debug.WriteLine("Nova Windows requires a supported RGB boot framebuffer.");
 			HAL.Abort("Nova Windows framebuffer unavailable.");
 			return;
 		}
@@ -117,7 +129,7 @@ internal static class WindowsDesktop
 			return;
 		}
 
-		ReportStatus("Display: " + (graphics != null ? "VirtIO GPU" : "Multiboot framebuffer")
+		ReportStatus("Display: " + (graphics != null ? "VirtIO GPU" : display is LimineDisplay ? "Limine framebuffer" : "Multiboot framebuffer")
 			+ ", initial size " + display.Width + "x" + display.Height);
 		ShowProgress(display, "Loading wallpaper...", 1);
 		var compositor = new Compositor(display);

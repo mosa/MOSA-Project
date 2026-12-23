@@ -21,7 +21,14 @@ To start the x86 Nova console from the repository root::
 Nova
 ====
 
-Nova offers a console and an experimental x86 graphical desktop. Run a ``Nova.Console`` script for x86, x64, or ARM32. Console mode can also be selected with the boot option ``novaui=consolemode``. The x86 console scripts request four processors and start the console on the scheduler. SMP is enabled by default on supported x86 boots; use ``secondary-processors=0`` to disable it and run console mode directly. The x64 and ARM32 Nova paths do not yet provide equivalent secondary-processor support. Nova's x64 console uses its own small Limine shell, while ARM32 currently provides output without keyboard input.
+Nova offers a console and experimental x86 and x64 graphical desktops. Run a ``Nova.Console`` script for x86, x64, or ARM32. Console mode can also be selected with the boot option ``novaui=consolemode``. The x86 console scripts request four processors and start the console on the scheduler. SMP is enabled by default on supported x86 boots; use ``secondary-processors=0`` to disable it and run console mode directly. The x64 and ARM32 Nova paths do not yet provide equivalent secondary-processor support. Nova's x64 console uses its own small Limine shell, while ARM32 currently provides output without keyboard input.
+
+To try the single-processor x64 graphical desktop in QEMU, run::
+
+   Windows: Demos\Run-BareMetal.Nova.Graphical.x64.bat
+   Linux:   bash Demos/Linux/Run-BareMetal.Nova.Graphical.x64.sh
+
+These scripts use UEFI, 512 MiB of guest memory and the Limine boot framebuffer. This path is experimental: x64 scheduling and memory management have not been established as generally safe, SMP is unsupported, and it has not been validated on physical hardware. Some time-dependent desktop features, including performance measurements and monitor refreshes, may be unavailable because the x64 performance counter is not implemented. The framebuffer has a fixed boot-time resolution. The existing x64 console scripts remain the default console path.
 
 .. figure:: images/nova-desktop.png
    :alt: Nova's graphical desktop running in QEMU, showing the wallpaper and taskbar
@@ -53,7 +60,7 @@ System-console timestamps show elapsed seconds with one decimal place. On suppor
 * **File Explorer** browses FAT volumes without writing to disk. Select a directory and press Enter to open it, Backspace to go up, or F5 to refresh. The selected entry shows size or directory information, attributes and first cluster.
 * **New terminal**, **Boot console**, **Main terminal** and **About** open the other desktop windows. The read-only boot console retains captured startup output across closing and reopening; it excludes serial debug output and reports truncation. Terminals retain up to 1,024 rows of history. Page Up and Page Down navigate scrollback; click the right-hand scrollbar track to page or drag its thumb to choose a position. Typing returns to the latest output, and ``clear`` clears history.
 
-The main terminal supports resizing, maximizing, and the ``console`` and ``bench`` commands. ``bench`` runs each named terminal benchmark three times and appends best, average and worst durations in milliseconds without clearing history. Tests are text writes at four line counts, off-screen text drawing, visible progress-frame presentation, incremental scrolling and full-redraw scrolling. Best means fastest; lower times are better. It runs synchronously, so the desktop is unresponsive until it finishes. Additional terminals support ``help`` and ``clear``. Both graphical shells support the case-insensitive commands ``ShowCPU``, ``ShowISA``, ``ShowPCI``, ``ShowDisks`` and ``ShowFS``. Reports go directly to the requesting terminal without redirecting background writers. Physical scanout can tear. Graphical mode is not yet available on x64 or ARM32: x64 uses a separate minimal Limine boot and console path without the x86 desktop's kernel services, while ARM32 selects console mode automatically.
+The main terminal supports resizing, maximizing, and the ``console`` and ``bench`` commands. ``bench`` runs each named terminal benchmark three times and appends best, average and worst durations in milliseconds without clearing history. Tests are text writes at four line counts, off-screen text drawing, visible progress-frame presentation, incremental scrolling and full-redraw scrolling. Best means fastest; lower times are better. It runs synchronously, so the desktop is unresponsive until it finishes. Additional terminals support ``help`` and ``clear``. Both graphical shells support the case-insensitive commands ``ShowCPU``, ``ShowISA``, ``ShowPCI``, ``ShowDisks`` and ``ShowFS``. Reports go directly to the requesting terminal without redirecting background writers. Physical scanout can tear. ARM32 selects console mode automatically.
 
 Other bare-metal projects
 =========================
