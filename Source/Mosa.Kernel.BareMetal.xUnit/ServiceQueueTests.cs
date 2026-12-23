@@ -8,6 +8,22 @@ namespace Mosa.Kernel.BareMetal.xUnit;
 public class ServiceQueueTests
 {
 	[Fact]
+	public void ServiceIdentificationObjectEqualityMatchesOperators()
+	{
+		var id = new ServiceIdentification(0xF101, 2, 3);
+		var equal = new ServiceIdentification(0xF101, 2, 3);
+		var different = new ServiceIdentification(0xF101, 3, 3);
+
+		Assert.True(id == equal);
+		Assert.True(id.Equals((object)equal));
+		Assert.Equal(id.GetHashCode(), equal.GetHashCode());
+		Assert.True(id != different);
+		Assert.False(id.Equals((object)different));
+		Assert.False(id.Equals(null));
+		Assert.False(id.Equals("different type"));
+	}
+
+	[Fact]
 	public void ConcurrentRegistrationAllowsOnlyOneQueueForAnIdentifier()
 	{
 		var id = new ServiceIdentification(0xF101, 2, 3);
