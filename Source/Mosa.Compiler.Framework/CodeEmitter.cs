@@ -224,6 +224,24 @@ public sealed partial class CodeEmitter
 		);
 	}
 
+	public void EmitRelative26x4(Operand symbolOperand)
+	{
+		if (symbolOperand == null || !symbolOperand.IsLabel || symbolOperand.IsResolvedConstant || string.IsNullOrEmpty(symbolOperand.Name))
+			throw new ArgumentException("AArch64 branch target must be an unresolved label symbol.", nameof(symbolOperand));
+
+		Linker.Link(
+			LinkType.RelativeOffset26x4,
+			MethodName,
+			CodeStream.Position,
+			symbolOperand.Name,
+			symbolOperand.ConstantSigned64,
+			0,
+			26,
+			2,
+			32
+		);
+	}
+
 	public void EmitRelative32(Operand symbolOperand)
 	{
 		Linker.Link(

@@ -5,7 +5,7 @@ namespace Mosa.Compiler.Framework.Linker.Elf;
 /// <summary>
 /// ELF Relocation Types
 /// </summary>
-public enum RelocationType : byte
+public enum RelocationType : uint
 {
 	// Notes:
 	//
@@ -97,4 +97,14 @@ public enum RelocationType : byte
 	R_ARM_RABS22 = 253,
 	R_ARM_RPC24 = 254,
 	R_ARM_RBASE = 255,
+
+	R_AARCH64_NONE = 0,
+	R_AARCH64_ABS64 = 257,
+	R_AARCH64_ABS32 = 258,
+	R_AARCH64_ABS16 = 259,
+	R_AARCH64_PREL64 = 260,
+	R_AARCH64_PREL32 = 261,
+	R_AARCH64_PREL16 = 262,
+	R_AARCH64_JUMP26 = 282,
+	R_AARCH64_CALL26 = 283,
 }
