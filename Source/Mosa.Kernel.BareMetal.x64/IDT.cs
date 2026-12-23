@@ -17,24 +17,38 @@ public static partial class IDT
 	private const uint EntrySize = 16;
 	private const uint InterruptFrameVectorOffset = 15 * 8;
 	private const uint InterruptFrameErrorOffset = InterruptFrameVectorOffset + 8;
-	private const byte UnitTestVector = InterruptVector.UnitTestSignal;
+private const uint InterruptFrameInstructionOffset = InterruptFrameErrorOffset + 8;
+private const uint InterruptFrameRaxOffset = 14 * 8;
+private const byte UnitTestVector = InterruptVector.UnitTestSignal;
 	private const byte SpuriousVector = 255;
 	private const byte InterruptGate = 0x8E;
 
 	private static Pointer IDTTable;
 	private static Pointer IDTR;
+	private static Pointer DivideByZeroTrampoline;
+	private static Pointer DivideOverflowTrampoline;
 	private static ushort CodeSelector;
 	private static InterruptHandler Interrupt;
 	private static bool schedulerTest;
 
 	public static void Setup()
 	{
+		Setup(BootPageAllocator.AllocatePage(), BootPageAllocator.AllocatePage());
+	}
+
+	public static void Setup(Pointer table, Pointer descriptor)
+	{
 		Debug.WriteLine("x64.IDT:Setup()");
 
+		if (table.IsNull || descriptor.IsNull)
+			Debug.Fatal();
+
 		Interrupt = null;
+		DivideByZeroTrampoline = GetAddress(new Action(ThrowDivideByZero));
+		DivideOverflowTrampoline = GetAddress(new Action(ThrowDivideOverflow));
 		schedulerTest = Scheduler.IsEnabled;
-		IDTTable = BootPageAllocator.AllocatePage();
-		IDTR = BootPageAllocator.AllocatePage();
+		IDTTable = table;
+		IDTR = descriptor;
 		CodeSelector = (ushort)Native.GetCS();
 		Page.ClearPage(IDTTable);
 		Page.ClearPage(IDTR);
@@ -164,6 +178,12 @@ public static partial class IDT
 		var vector = stackStatePointer.Load64(InterruptFrameVectorOffset);
 		var errorCode = stackStatePointer.Load64(InterruptFrameErrorOffset);
 
+		if (vector == 0)
+		{
+			HandleDivideError(stackStatePointer);
+			return;
+		}
+
 		if (vector == SpuriousVector)
 			return;
 
@@ -228,6 +248,53 @@ public static partial class IDT
 		PIC.SendEndOfInterrupt((uint)vector);
 		if (schedulerTest && vector == 32)
 			BareMetal.Scheduler.ClockInterrupt(stackStatePointer);
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private static void ThrowDivideByZero()
+	{
+		Intrinsic.SuppressStackFrame();
+		Native.DivideByZeroFault();
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private static void ThrowDivideOverflow()
+	{
+		Intrinsic.SuppressStackFrame();
+		Native.DivideOverflowFault();
+	}
+
+	private static void HandleDivideError(Pointer frame)
+	{
+		var address = frame.Load64(InterruptFrameInstructionOffset);
+		var instruction = new Pointer(address);
+		var first = instruction.Load8();
+		var hasRex = (first & 0xF0) == 0x40;
+		var rex = hasRex ? first : 0;
+		var offset = hasRex ? 1 : 0;
+		var opcode = instruction.Load8(offset);
+		var modrm = instruction.Load8(offset + 1);
+		var register = (modrm & 7) | ((rex & 1) << 3);
+		if (opcode != 0xF7 || (modrm & 0xF0) != 0xF0 || register == 4)
+		{
+			Debug.WriteLine("x64.IDT: unsupported divide fault at ", new Hex(address));
+			Debug.Fatal();
+			return;
+		}
+
+		var registerOffset = register switch
+		{
+			0 => 112u, 1 => 104u, 2 => 96u, 3 => 88u,
+			5 => 80u, 6 => 72u, 7 => 64u,
+			_ => (uint)(15 - register) * 8
+		};
+		var divisor = frame.Load64(registerOffset);
+		if ((rex & 8) == 0)
+			divisor = (uint)divisor;
+
+		// The trampoline pushes RAX as a return address; the unwinder subtracts one to find the faulting instruction.
+		frame.Store64(InterruptFrameRaxOffset, address + 1);
+		frame.Store64(InterruptFrameInstructionOffset, divisor == 0 ? DivideByZeroTrampoline.ToUInt64() : DivideOverflowTrampoline.ToUInt64());
 	}
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
