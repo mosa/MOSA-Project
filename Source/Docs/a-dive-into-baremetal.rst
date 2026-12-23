@@ -277,10 +277,20 @@ these devices in the system.
     foreach (var partition in deviceService.GetDevices<IPartitionDevice>())
 		FileManager.Register(new FatFileSystem(partition.DeviceDriver as IPartitionDevice));
 
-We haven't finished talking about services, though. This part of the code here first **initializes** all partitions
-in **all disks**, then iterates over all the partitions to register them as FAT file systems, if they contain one.
-Indeed, the ``FileManager.Register()`` method will not actually register the file system if it doesn't contain a valid
-FAT (File Allocation Table).
+We haven't finished talking about services, though. This part of the code here first **initializes** discovered
+partitions on online disks, then registers them as FAT file systems if they contain a valid FAT (File Allocation Table).
+Discovery supports primary MBR partitions and the primary GPT on 512-byte-sector disks. A protective MBR selects GPT;
+its entry is never exposed as a filesystem, even if the GPT is invalid. GPT header and entry-array CRCs, locations,
+and partition bounds are checked before any GPT partitions are exposed. GPT discovery currently limits the table to
+4096 entries and 4 MiB and does not recover from the backup GPT; extended MBR partitions are not traversed. Partition
+addresses and lengths are 64-bit, but individual disk drivers and the FAT implementation can impose lower limits.
+
+Each discovered physical disk also exposes ``IDiskIOStatistics`` on its device driver. ``GetIOStatistics()`` returns a
+consistent snapshot of successful read and write request, block, and byte totals, plus failed request totals. Counts cover
+requests through the disk device, including partition and filesystem I/O, not direct controller calls. Failed requests may
+have partially transferred data; their blocks and bytes are not counted because controllers do not report partial completion.
+Successful zero-block requests are excluded, invalid requests that return false are failures, and counters wrap at 64 bits.
+Counters begin at zero when the disk driver is created and include discovery I/O; no monitoring display is provided yet.
 
 .. code-block:: csharp
 

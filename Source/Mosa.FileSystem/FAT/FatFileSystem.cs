@@ -463,7 +463,7 @@ public partial class FatFileSystem : GenericFileSystem
 
 	private bool FormatCore(FatSettings fatSettings)
 	{
-		if (!partition.CanWrite)
+		if (!partition.CanWrite || partition.BlockCount > uint.MaxValue)
 			return false;
 
 		IsValid = false;
@@ -471,7 +471,7 @@ public partial class FatFileSystem : GenericFileSystem
 		bytesPerSector = 512;
 		nbrFats = 2;
 
-		totalSectors = partition.BlockCount;
+		totalSectors = (uint)partition.BlockCount;
 		sectorsPerCluster = GetSectorsPerClusterByTotalSectors(FATType, totalSectors);
 
 		if (sectorsPerCluster == 0)

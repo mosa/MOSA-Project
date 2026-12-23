@@ -33,6 +33,7 @@
 		<Compile Include="..\Mosa.Network\*.cs" Link="Network\%(Filename)%(Extension)" />
 		<Compile Include="..\Mosa.Network.API\*.cs" Link="NetworkAPI\%(Filename)%(Extension)" />
 		<Compile Include="..\Mosa.DeviceSystem\Network\INetworkDevice.cs" Link="Network\INetworkDevice.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\PCI\VirtIO\Devices\VirtIOBlockValidation.cs" Link="Storage\VirtIOBlockValidation.cs" />
 		<Compile Include="..\Mosa.DeviceDriver\PCI\VirtIO\Devices\VirtIOGPUResizeLimits.cs" Link="Graphics\VirtIOGPUResizeLimits.cs" />
 		<Compile Include="..\Mosa.Windows\*.cs" Link="Windows\%(Filename)%(Extension)" />
 		<Compile Include="..\Mosa.Windows\Graphics\*.cs" Link="Windows\Graphics\%(Filename)%(Extension)" />
@@ -115,6 +116,14 @@
 		<Compile Include="..\Mosa.DeviceDriver\ISA\KeyboardScanCodeQueue.cs" Link="KeyboardScanCodeQueue.cs" />
 		<Compile Include="..\Mosa.DeviceDriver\ISA\StandardKeyboard.cs" Link="StandardKeyboard.cs" />
 		<Compile Include="..\Mosa.DeviceDriver\ISA\StandardMouse.cs" Link="StandardMouse.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\ISA\IDEController.cs" Link="IDEController.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Disks\IDiskControllerDevice.cs" Link="Disks\IDiskControllerDevice.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Disks\IDiskDevice.cs" Link="Disks\IDiskDevice.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Disks\DiskDeviceConfiguration.cs" Link="Disks\DiskDeviceConfiguration.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Disks\DiskDeviceDriver.cs" Link="Disks\DiskDeviceDriver.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Disks\DiskIOStatistics.cs" Link="Disks\DiskIOStatistics.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Disks\DiskPartitionConfiguration.cs" Link="Disks\DiskPartitionConfiguration.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Disks\PartitionDeviceDriver.cs" Link="Disks\PartitionDeviceDriver.cs" />
 		<Compile Include="..\Mosa.DeviceSystem\Mouse\IMouseDevice.cs" Link="Mouse\IMouseDevice.cs" />
 		<Compile Include="..\Mosa.DeviceSystem\Mouse\MouseState.cs" Link="Mouse\MouseState.cs" />
 		<Compile Include="..\Mosa.DeviceSystem\Services\InterruptDispatch.cs" Link="InterruptDispatch.cs" />

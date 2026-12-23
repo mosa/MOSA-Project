@@ -150,11 +150,14 @@ public class MasterBootBlock
 			if (Partitions[index].TotalBlocks == 0)
 				continue;
 
+			if (Partitions[index].StartLBA > uint.MaxValue || Partitions[index].TotalBlocks > uint.MaxValue)
+				return false;
+
 			var offset = MBR.FirstPartition + index * 16;
 			block.SetByte(offset + PartitionRecord.Status, (byte)(Partitions[index].Bootable ? 0x80 : 0x00));
 			block.SetByte(offset + PartitionRecord.PartitionType, Partitions[index].PartitionType);
-			block.SetUInt32(offset + PartitionRecord.LBA, Partitions[index].StartLBA);
-			block.SetUInt32(offset + PartitionRecord.Sectors, Partitions[index].TotalBlocks);
+			block.SetUInt32(offset + PartitionRecord.LBA, (uint)Partitions[index].StartLBA);
+			block.SetUInt32(offset + PartitionRecord.Sectors, (uint)Partitions[index].TotalBlocks);
 
 			var diskGeometry = new DiskGeometry();
 			diskGeometry.GuessGeometry(diskDevice.TotalBlocks);
