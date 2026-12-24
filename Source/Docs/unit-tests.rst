@@ -74,7 +74,7 @@ For the separate TestWorld smoke checks, build ``Mosa.Tool.Launcher.Console`` an
 Experimental ARM64 host-driven tests
 ------------------------------------
 
-Build ``Mosa.UnitTests.BareMetal.ARM64``, ``Mosa.Utility.UnitTests``, and ``Mosa.Plug.Korlib.ARM64`` first. Run ``Tests\RunUnitTests-ARM64.bat`` on Windows or ``bash Tests/RunUnitTests-ARM64.sh`` on Linux. The guest boots under QEMU with UEFI firmware. The non-fuzzy suite has passed at ``-o0`` and ``-oMax``; tests that throw during host expected-result discovery are reported as skipped. ARM64 compiler, runtime, and exception support remain experimental and are not yet at ARM32 parity.
+Build ``Mosa.UnitTests.BareMetal.ARM64``, ``Mosa.Utility.UnitTests``, and ``Mosa.Plug.Korlib.ARM64`` first. Run ``Tests\RunUnitTests-ARM64.bat`` on Windows or ``bash Tests/RunUnitTests-ARM64.sh`` on Linux. The guest boots under QEMU with UEFI firmware. The non-fuzzy suite has passed at ``-o0`` and ``-oMax``; tests that throw during host expected-result discovery are reported as skipped. ARM64 compiler, runtime, and exception support remain experimental and are not yet at ARM32 parity. The compiler does not currently support C# ``throw;`` rethrows.
 
 As with ARM32, test methods must be static and return void or a scalar numeric, boolean or character value, with at most five scalar parameters. Use ``-filter`` to select tests, ``-threads`` to limit compiler threads, and ``-test-workers`` to limit QEMU instances. Filtering limits execution but still compiles the full test image. Fuzzy tests are opt-in and can take substantially longer to compile.
 
