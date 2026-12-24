@@ -9,6 +9,8 @@ namespace Mosa.DeviceSystem.Framework
 {
 	public enum DeviceStatus { Available, Online }
 
+	public abstract class BaseDeviceConfiguration { }
+
 	public sealed class Device
 	{
 		public string Name;

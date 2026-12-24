@@ -39,6 +39,14 @@
 		<Compile Include="..\Mosa.DeviceSystem\Framework\ISA\ISADeviceDriverRegistryEntry.cs" Link="PCI\ISADeviceDriverRegistryEntry.cs" />
 		<Compile Include="..\Mosa.DeviceSystem\Framework\PCI\PCIField.cs" Link="PCI\PCIField.cs" />
 		<Compile Include="..\Mosa.DeviceSystem\Framework\PCI\PCIDeviceDriverRegistryEntry.cs" Link="PCI\PCIDeviceDriverRegistryEntry.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\PCI\AddressType.cs" Link="PCI\AddressType.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\PCI\BaseAddress.cs" Link="PCI\BaseAddress.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\PCI\IPCIController.cs" Link="PCI\IPCIController.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\PCI\PCICapability.cs" Link="PCI\PCICapability.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\PCI\PCICommand.cs" Link="PCI\PCICommand.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\PCI\PCIConfigurationHeader.cs" Link="PCI\PCIConfigurationHeader.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\PCI\PCIDeviceConfiguration.cs" Link="PCI\PCIDeviceConfiguration.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\PCI\PCIStatus.cs" Link="PCI\PCIStatus.cs" />
 		<Compile Include="..\Mosa.DeviceDriver\PCI\Realtek\RTL8168Descriptors.cs" Link="Network\RTL8168Descriptors.cs" />
 		<Compile Include="..\Mosa.DeviceDriver\PCI\Realtek\RTL8168Revision.cs" Link="Network\RTL8168Revision.cs" />
 		<Compile Include="..\Mosa.DeviceDriver\PCI\Realtek\RTL8168Resources.cs" Link="Network\RTL8168Resources.cs" />
