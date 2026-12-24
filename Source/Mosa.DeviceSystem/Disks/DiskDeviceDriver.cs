@@ -1,5 +1,6 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System;
 using Mosa.DeviceSystem.Framework;
 
 namespace Mosa.DeviceSystem.Disks;
@@ -11,9 +12,9 @@ public class DiskDeviceDriver : BaseDeviceDriver, IDiskDevice
 {
 	public bool CanWrite => !readOnly;
 
-	public uint TotalBlocks { get; private set; }
+	public ulong TotalBlocks { get; private set; }
 
-	public uint BlockSize => diskController.GetSectorSize(driveNbr);
+	public uint BlockSize => diskController?.GetSectorSize(driveNbr) ?? 0;
 
 	private IDiskControllerDevice diskController;
 
@@ -44,25 +45,45 @@ public class DiskDeviceDriver : BaseDeviceDriver, IDiskDevice
 
 	public override void Start()
 	{
+		if (diskController == null)
+		{
+			Device.Status = DeviceStatus.Error;
+			return;
+		}
+
 		TotalBlocks = diskController.GetTotalSectors(driveNbr);
 
 		if (!readOnly)
 			readOnly = !diskController.CanWrite(driveNbr);
 
-		Device.Status = DeviceStatus.Online;
+		Device.Status = TotalBlocks == 0 ? DeviceStatus.Error : DeviceStatus.Online;
 	}
 
 	[Mosa.Runtime.NoSafePoint]
 	public override bool OnInterrupt() => true;
 
-	public byte[] ReadBlock(uint block, uint count)
+	public byte[] ReadBlock(ulong block, uint count)
 	{
-		var data = new byte[count * BlockSize];
-		diskController.ReadBlock(driveNbr, block, count, data);
+		var data = new byte[checked((int)((ulong)count * BlockSize))];
+		if (!ReadBlock(block, count, data))
+			throw new InvalidOperationException("Unable to read the requested disk blocks.");
+
 		return data;
 	}
 
-	public bool ReadBlock(uint block, uint count, byte[] data) => diskController.ReadBlock(driveNbr, block, count, data);
+	public bool ReadBlock(ulong block, uint count, byte[] data)
+	{
+		if (diskController == null || data == null || block > TotalBlocks || count > TotalBlocks - block || (ulong)data.Length < (ulong)count * BlockSize)
+			return false;
 
-	public bool WriteBlock(uint block, uint count, byte[] data) => diskController.WriteBlock(driveNbr, block, count, data);
+		return diskController.ReadBlock(driveNbr, block, count, data);
+	}
+
+	public bool WriteBlock(ulong block, uint count, byte[] data)
+	{
+		if (readOnly || diskController == null || data == null || block > TotalBlocks || count > TotalBlocks - block || (ulong)data.Length < (ulong)count * BlockSize)
+			return false;
+
+		return diskController.WriteBlock(driveNbr, block, count, data);
+	}
 }

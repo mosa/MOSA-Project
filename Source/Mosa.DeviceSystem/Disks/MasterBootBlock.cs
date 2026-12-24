@@ -98,7 +98,10 @@ public class MasterBootBlock
 		if (diskDevice.BlockSize != 512 || diskDevice.TotalBlocks < 3)
 			return false;  // Only going to work with 512 sector sizes and disks more than 2 blocks
 
-		data = diskDevice.ReadBlock(0, 1);
+		data = new byte[512];
+		if (!diskDevice.ReadBlock(0, 1, data))
+			return false;
+
 		DataBlock = new DataBlock(data);
 
 		if (DataBlock.GetUShort(MBR.MBRSignature) != MBRConstant.MBRSignature)
@@ -167,7 +170,6 @@ public class MasterBootBlock
 			block.SetByte(offset + PartitionRecord.LastCRS + 2, (byte)(chsEnd.Cylinder & 0xFF));
 		}
 
-		diskDevice.WriteBlock(0, 1, block.Data);
-		return true;
+		return diskDevice.WriteBlock(0, 1, block.Data);
 	}
 }
