@@ -1,4 +1,4 @@
-# Verifies Limine boot, managed calls and unsigned arithmetic over the virt PL011 UART.
+# Verifies Limine boot, managed execution and inactive-scheduler SVC return over PL011.
 # This is not the host-driven unit-test suite or full ARM64 kernel initialization.
 param(
 	[ValidateRange(0, 9)][int]$Optimization = 0,
@@ -12,6 +12,8 @@ $output = if ($OutputRoot) { [IO.Path]::GetFullPath($OutputRoot) } else { Join-P
 New-Item -ItemType Directory -Force $output | Out-Null
 $env:TEMP = $output
 $env:TMP = $output
+$buildOutput = Join-Path $output 'bin'
+$intermediate = Join-Path $output 'obj'
 
 $projects = @(
 	'Source\Mosa.Tool.Launcher.Console\Mosa.Tool.Launcher.Console.csproj',
@@ -20,13 +22,16 @@ $projects = @(
 	'Diagnostics\DeveloperValidation\ARM64BootProbe\ARM64BootProbe.csproj'
 )
 foreach ($project in $projects) {
-	& dotnet build $project --nologo -v quiet
+	& dotnet build $project --nologo -v quiet "-p:OutputPath=$buildOutput" "-p:MosaIntermediateRoot=$intermediate"
 	if ($LASTEXITCODE -ne 0) { throw "Build failed: $project" }
 }
 
-$app = Join-Path $root 'bin\ARM64BootProbe.dll'
-$launcher = Join-Path $root 'bin\Mosa.Tool.Launcher.Console.dll'
+$app = Join-Path $buildOutput 'ARM64BootProbe.dll'
+$launcher = Join-Path $buildOutput 'Mosa.Tool.Launcher.Console.dll'
 & dotnet $launcher $app -arm64 -uefi -img "-o$Optimization" -scanner -check -test -network none -timeout 30 `
 	-s Emulator.Graphics=none -s "DefaultFolder=$output" -s "TemporaryFolder=$output" -s "Image.Folder=$output" | Tee-Object -Variable launcherOutput
 if ($LASTEXITCODE -ne 0) { throw 'ARM64 boot probe failed.' }
 if ($launcherOutput -match 'Missing Code Transformation:') { throw 'ARM64 boot probe compiled with missing transformations.' }
+if (($launcherOutput -join "`n") -notmatch '(?s)SVC 0.*SVC 1.*SVC 2.*SVC 3.*SVC 4.*##PASS##') {
+	throw 'ARM64 boot probe did not complete all scheduler SVCs in order.'
+}

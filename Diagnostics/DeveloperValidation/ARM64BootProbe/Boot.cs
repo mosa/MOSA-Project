@@ -98,7 +98,8 @@ public static class Boot
             && NarrowByte(0xFFFFFFAB) == 0xAB
             && WidenByte(0xFFFFFF80) == 0x80
             && ValidateIndirectCall()
-            && ValidateAllocation(request, offset);
+            && ValidateAllocation(request, offset)
+            && ValidateInactiveSchedulerCalls(serial);
 
         Write(serial, (byte)'#');
         Write(serial, (byte)'#');
@@ -110,6 +111,33 @@ public static class Boot
         Write(serial, (byte)'#');
         Write(serial, 10);
         Halt();
+    }
+
+    private static bool ValidateInactiveSchedulerCalls(Pointer serial)
+    {
+        if (Scheduler.ClockTicks != 0)
+            return false;
+
+        WriteSvcProgress(serial, (byte)'0');
+        Mosa.Runtime.ARM64.Native.TriggerSchedulerStart();
+        WriteSvcProgress(serial, (byte)'1');
+        Mosa.Runtime.ARM64.Native.TriggerSchedulerYield();
+        WriteSvcProgress(serial, (byte)'2');
+        Mosa.Runtime.ARM64.Native.TriggerThreadTermination();
+        WriteSvcProgress(serial, (byte)'3');
+        Mosa.Runtime.ARM64.Native.TriggerSchedulerSystemCall();
+        WriteSvcProgress(serial, (byte)'4');
+        return Scheduler.ClockTicks == 0;
+    }
+
+    private static void WriteSvcProgress(Pointer serial, byte step)
+    {
+        Write(serial, (byte)'S');
+        Write(serial, (byte)'V');
+        Write(serial, (byte)'C');
+        Write(serial, (byte)' ');
+        Write(serial, step);
+        Write(serial, 10);
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

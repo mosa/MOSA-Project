@@ -65,6 +65,13 @@ runs the standard ARM64 suite as a baseline, terminates one of its own two
 QEMU workers during a second run, and checks restart and matching test totals.
 It requires Windows, a dedicated output root, and at least two processors.
 
+``ARM64BootProbe.ps1 -OutputRoot C:\mosa-arm64-boot`` checks Limine boot,
+managed execution, and return from the four scheduler SVCs while the scheduler
+is inactive. Use ``-Optimization 0`` through ``9``. It does not initialize the
+full kernel or test scheduling, context switching, or timer preemption. The
+ARM64 exception context does not currently preserve floating-point/SIMD state,
+so interrupt and scheduler safety for that state remains unresolved.
+
 ``ParameterPromotionStage`` runs after CIL decoding and before other IR
 optimizations and SSA. It examines IR parameter uses, not CIL opcodes. Assigned
 full-width integer parameters are eligible only when every use is a matching
