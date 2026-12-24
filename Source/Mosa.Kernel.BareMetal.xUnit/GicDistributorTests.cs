@@ -51,5 +51,68 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			}
 			Assert.DoesNotContain(writes, write => write.Address == baseAddress + 0x400ul + count);
 		}
+
+		[Fact]
+		public void WaitsForEveryControlWriteBeforeContinuing()
+		{
+			const uint baseAddress = 0x1000;
+			Pointer.Memory = new byte[0x10000];
+			var distributor = new Pointer(baseAddress);
+			distributor.Store32(4, 1);
+			var pendingReads = 0;
+			var controlWrites = 0;
+			Pointer.ObserveWrite = (address, value, size) =>
+			{
+				Assert.Equal(0, pendingReads);
+				if (address == baseAddress && size == 4)
+				{
+					controlWrites++;
+					pendingReads = 2;
+				}
+			};
+			Pointer.TransformRead32 = (address, value) =>
+			{
+				if (address == baseAddress && pendingReads > 0)
+				{
+					pendingReads--;
+					return value | 0x80000000u;
+				}
+
+				return value;
+			};
+			try
+			{
+				Assert.True(GicDistributor.Initialize(distributor, 0));
+				Assert.Equal(3, controlWrites);
+				Assert.Equal(0, pendingReads);
+			}
+			finally
+			{
+				Pointer.ObserveWrite = null;
+				Pointer.TransformRead32 = null;
+			}
+		}
+
+		[Fact]
+		public void RejectsUnsupportedAffinityRoutingBeforeConfiguringSpis()
+		{
+			const uint baseAddress = 0x1000;
+			Pointer.Memory = new byte[0x10000];
+			var distributor = new Pointer(baseAddress);
+			distributor.Store32(4, 1);
+			var writes = new List<ulong>();
+			Pointer.ObserveWrite = (address, value, size) => writes.Add(address);
+			Pointer.TransformRead32 = (address, value) => address == baseAddress ? value & ~0x10u : value;
+			try
+			{
+				Assert.False(GicDistributor.Initialize(distributor, 0));
+				Assert.Equal(new[] { (ulong)baseAddress, baseAddress }, writes);
+			}
+			finally
+			{
+				Pointer.ObserveWrite = null;
+				Pointer.TransformRead32 = null;
+			}
+		}
 	}
 }

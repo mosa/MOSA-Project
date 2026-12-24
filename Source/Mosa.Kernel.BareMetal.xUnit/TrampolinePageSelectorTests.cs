@@ -17,6 +17,8 @@ namespace Mosa.Runtime
 		internal static bool SimulatePendingIpiOnWrite;
 		[ThreadStatic]
 		internal static Action<ulong, ulong, int> ObserveWrite;
+		[ThreadStatic]
+		internal static Func<ulong, uint, uint> TransformRead32;
 		private readonly ulong address;
 
 		internal Pointer(int address) => this.address = (uint)address;
@@ -30,7 +32,11 @@ namespace Mosa.Runtime
 		internal byte Load8(int offset = 0) => Memory[checked((int)address + offset)];
 		internal byte Load8(uint offset) => Load8(checked((int)offset));
 		internal ushort Load16(uint offset) => BinaryPrimitives.ReadUInt16LittleEndian(Memory.AsSpan(checked((int)address + (int)offset)));
-		internal uint Load32(int offset = 0) => BinaryPrimitives.ReadUInt32LittleEndian(Memory.AsSpan(checked((int)address + offset)));
+		internal uint Load32(int offset = 0)
+		{
+			var value = BinaryPrimitives.ReadUInt32LittleEndian(Memory.AsSpan(checked((int)address + offset)));
+			return TransformRead32 == null ? value : TransformRead32(address + (uint)offset, value);
+		}
 		internal uint Load32(uint offset) => Load32(checked((int)offset));
 		internal ulong Load64(int offset = 0) => BinaryPrimitives.ReadUInt64LittleEndian(Memory.AsSpan(checked((int)address + offset)));
 		internal Pointer LoadPointer() => new(Load32());
