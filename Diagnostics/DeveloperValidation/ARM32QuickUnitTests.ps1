@@ -21,16 +21,16 @@ foreach ($project in $projects) {
 }
 
 $filters = @(
-	'Arm32RunnerTests',
-	'Arm32WideCallTests',
-	'Arm32FloatingCallTests',
-	'Arm32IndirectCallTests',
+	'ARM32RunnerTests',
+	'ARM32WideCallTests',
+	'ARM32FloatingCallTests',
+	'ARM32IndirectCallTests',
 	'FloatingRemainderRegressionTests',
 	'Division64FastPathTests',
 	'SpecificTests.ArithShiftRightI8',
 	'SpecificTests.CompareSigned64',
 	'WindowsGradientRegressionTests',
-	'WindowsWallpaperTests.RenderArm32QuickSample'
+	'WindowsWallpaperTests.RenderARM32QuickSample'
 )
 
 $runner = Join-Path $root 'bin\Mosa.Utility.UnitTests.dll'

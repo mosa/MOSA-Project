@@ -43,14 +43,14 @@ public static class Native
 	[DllImport("Mosa.Compiler.ARM32.Intrinsic::InvalidateInstructionCache")]
 	public static extern void InvalidateInstructionCache();
 
-	[DllImport("Mosa.Compiler.ARM32.Intrinsic::DataSyncBarrier")]
-	public static extern void DataSyncBarrier();
+	[DllImport("Mosa.Compiler.ARM32.Intrinsic::Dsb")]
+	public static extern void Dsb();
 
 	[DllImport("Mosa.Compiler.ARM32.Intrinsic::Sev")]
-	public static extern void SendEvent();
+	public static extern void Sev();
 
-	[DllImport("Mosa.Compiler.ARM32.Intrinsic::InstructionSyncBarrier")]
-	public static extern void InstructionSyncBarrier();
+	[DllImport("Mosa.Compiler.ARM32.Intrinsic::Isb")]
+	public static extern void Isb();
 
 	[DllImport("Mosa.Compiler.ARM32.Intrinsic::FrameJump")]
 	public static extern void FrameJump(Pointer address, Pointer stack, Pointer frame, Pointer exceptionObject);
@@ -70,7 +70,7 @@ public static class Native
 	[DllImport("Mosa.Compiler.ARM32.Intrinsic::Yield")]
 	public static extern void Yield();
 
-	[DllImport("Mosa.Compiler.ARM32.Intrinsic::SquareRootDouble")]
+	[DllImport("Mosa.Compiler.ARM32.Intrinsic::SquareRoot")]
 	public static extern double SquareRoot(double value);
 
 	#endregion Intrinsic

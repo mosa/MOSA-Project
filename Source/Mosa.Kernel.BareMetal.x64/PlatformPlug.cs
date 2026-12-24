@@ -156,8 +156,8 @@ public static class PlatformPlug
 
 	public static class InterruptPlug
 	{
-		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Setup")]
-		public static void Setup() => IDT.Setup();
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Initialize")]
+		public static void Initialize() => IDT.Setup();
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::SetHandler")]
 		public static void SetHandler(InterruptHandler handler) => IDT.SetInterruptHandler(handler);

@@ -5,6 +5,7 @@ using Mosa.Compiler.Framework;
 using Mosa.Compiler.Framework.CompilerStages;
 using Mosa.Compiler.Framework.Linker;
 using Mosa.Compiler.MosaTypeSystem;
+using Mosa.Compiler.ARM64.Intrinsic;
 
 namespace Mosa.Compiler.ARM64.CompilerStages;
 
@@ -26,9 +27,9 @@ public sealed class LimineStage : BaseCompilerStage
 		Linker.EntryPoint = Linker.GetSymbol(entryMethod.FullName);
 		MethodScanner.MethodInvoked(entryMethod, entryMethod);
 
-		framebufferInitializer = TypeSystem.GetMethod("Mosa.Kernel.BareMetal.ARM64.LimineBoot", "InitializeFramebufferResponse")
+		framebufferInitializer = TypeSystem.GetMethod("Mosa.Kernel.BareMetal.ARM64.SecondaryProcessors", "InitializeFramebufferResponse")
 			?? throw new InvalidOperationException("The ARM64 Limine framebuffer initializer is missing.");
-		smpInitializer = TypeSystem.GetMethod("Mosa.Kernel.BareMetal.ARM64.LimineBoot", "InitializeSmpResponse")
+		smpInitializer = TypeSystem.GetMethod("Mosa.Kernel.BareMetal.ARM64.SecondaryProcessors", "InitializeSmpResponse")
 			?? throw new InvalidOperationException("The ARM64 Limine SMP initializer is missing.");
 		exceptionHandler = TypeSystem.GetMethod("Mosa.Kernel.BareMetal.ARM64.ExceptionHandler", "Dispatch")
 			?? throw new InvalidOperationException("The ARM64 exception dispatcher is missing.");
@@ -42,7 +43,7 @@ public sealed class LimineStage : BaseCompilerStage
 		MethodScanner.MethodInvoked(smpInitializer, entryMethod);
 		MethodScanner.MethodInvoked(exceptionHandler, entryMethod);
 		MethodScanner.MethodInvoked(managedEntry, entryMethod);
-		ARM64ExceptionVectorTable.Emit(Linker, NativePatchType, exceptionHandler.FullName);
+		ExceptionVectorTable.Emit(Linker, NativePatchType, exceptionHandler.FullName);
 
 		var request = Linker.DefineSymbol(FramebufferRequest, SectionKind.Data, 8, 248);
 		var writer = new BinaryWriter(request.Stream);
@@ -125,8 +126,8 @@ public sealed class LimineStage : BaseCompilerStage
 		var requestAddress = transform.PhysicalRegisters.Allocate64(CPURegister.R0);
 		var targetAddress = transform.PhysicalRegisters.Allocate64(CPURegister.R16);
 
-		AppendAddress(context, requestAddress, ARM64ExceptionVectorTable.SymbolName);
-		context.AppendInstruction(new Mosa.Compiler.ARM64.Instructions.SetVectorBase(), null, requestAddress);
+		AppendAddress(context, requestAddress, ExceptionVectorTable.SymbolName);
+		IntrinsicMethods.WriteVectorBase(context, requestAddress);
 
 		AppendAddress(context, requestAddress, FramebufferRequest);
 		AppendAddress(context, targetAddress, framebufferInitializer.FullName);

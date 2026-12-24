@@ -9,7 +9,7 @@ public class InterruptQueueTests
 	[Fact]
 	public void RepeatedInterruptsRemainQueuedAlongsideOtherVectors()
 	{
-		InterruptQueue.Setup();
+		InterruptQueue.Initialize();
 		InterruptQueue.Enqueue(1);
 		InterruptQueue.Enqueue(2);
 		InterruptQueue.Enqueue(3);
@@ -30,7 +30,7 @@ public class InterruptQueueTests
 	[Fact]
 	public void CoalescedNotificationsCanBeQueuedAgainAfterDequeue()
 	{
-		InterruptQueue.Setup();
+		InterruptQueue.Initialize();
 		InterruptQueue.EnqueueCoalesced(1);
 		InterruptQueue.EnqueueCoalesced(2);
 		InterruptQueue.EnqueueCoalesced(1);
@@ -46,7 +46,7 @@ public class InterruptQueueTests
 	[Fact]
 	public void CoalescingHandlesAllVectorsAndRepeatedInterruptStorms()
 	{
-		InterruptQueue.Setup();
+		InterruptQueue.Initialize();
 		for (var index = 0; index < 8196; index++)
 			InterruptQueue.EnqueueCoalesced((uint)index);
 		for (var index = 0; index < 100000; index++)
@@ -60,7 +60,7 @@ public class InterruptQueueTests
 	[Fact]
 	public void ConcurrentCoalescedProducersScheduleOneNotificationPerVector()
 	{
-		InterruptQueue.Setup();
+		InterruptQueue.Initialize();
 		Parallel.For(0, 16384, index => InterruptQueue.EnqueueCoalesced((uint)(index % 1024)));
 		Assert.Equal(1024, InterruptQueue.GetLength());
 		var seen = new bool[1024];
@@ -78,7 +78,7 @@ public class InterruptQueueTests
 	[Fact]
 	public void CoalescedAndOrdinaryNotificationsKeepIndependentQueueEntries()
 	{
-		InterruptQueue.Setup();
+		InterruptQueue.Initialize();
 		InterruptQueue.Enqueue(0);
 		InterruptQueue.EnqueueCoalesced(0);
 		InterruptQueue.Enqueue(0);
@@ -94,7 +94,7 @@ public class InterruptQueueTests
 	[Fact]
 	public void InterruptRacingWorkerSleepWakesWorkerAndRemainsQueued()
 	{
-		InterruptQueue.Setup();
+		InterruptQueue.Initialize();
 		using var sleepEntered = new ManualResetEventSlim();
 		using var releaseSleep = new ManualResetEventSlim();
 		using var producerStarted = new ManualResetEventSlim();
@@ -141,7 +141,7 @@ public class InterruptQueueTests
 	[Fact]
 	public void CoalescedQueueOperationsDoNotAllocateAfterSetup()
 	{
-		InterruptQueue.Setup();
+		InterruptQueue.Initialize();
 		InterruptQueue.EnqueueCoalesced(1);
 		InterruptQueue.Dequeue();
 		var before = System.GC.GetAllocatedBytesForCurrentThread();
@@ -159,7 +159,7 @@ public class InterruptQueueTests
 	[Fact]
 	public void QueueWrapsWithoutReorderingAndRejectsOverflow()
 	{
-		InterruptQueue.Setup();
+		InterruptQueue.Initialize();
 		for (var index = 0; index < 8196; index++)
 			InterruptQueue.Enqueue((uint)index);
 		for (var index = 0; index < 4096; index++)
@@ -179,7 +179,7 @@ public class InterruptQueueTests
 	[Fact]
 	public void ConcurrentProducersPreserveEveryInterruptOccurrence()
 	{
-		InterruptQueue.Setup();
+		InterruptQueue.Initialize();
 		Parallel.For(0, 8192, index => InterruptQueue.Enqueue((uint)(index % 2048)));
 		Assert.Equal(8192, InterruptQueue.GetLength());
 		var seen = new int[2048];
@@ -196,7 +196,7 @@ public class InterruptQueueTests
 	[Fact]
 	public void ConcurrentConsumersReceiveEachQueuedInterruptOnce()
 	{
-		InterruptQueue.Setup();
+		InterruptQueue.Initialize();
 		for (var index = 0; index < 2048; index++)
 			InterruptQueue.Enqueue((uint)index);
 
@@ -217,7 +217,7 @@ public class InterruptQueueTests
 	[Fact]
 	public void RepeatedQueueOperationsDoNotAllocateAfterSetup()
 	{
-		InterruptQueue.Setup();
+		InterruptQueue.Initialize();
 		var before = System.GC.GetAllocatedBytesForCurrentThread();
 		for (var index = 0; index < 256; index++)
 			InterruptQueue.Enqueue(1);
@@ -235,7 +235,7 @@ public class InterruptQueueTests
 	[InlineData(0x200u)]
 	public void QueueOperationsPreserveInterruptState(uint state)
 	{
-		InterruptQueue.Setup();
+		InterruptQueue.Initialize();
 		Platform.Interrupt.State = state;
 		InterruptQueue.Enqueue(1);
 		Assert.Equal(state, Platform.Interrupt.State);

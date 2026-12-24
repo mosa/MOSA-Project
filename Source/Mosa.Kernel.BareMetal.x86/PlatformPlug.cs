@@ -182,8 +182,8 @@ public static class PlatformPlug
 	[NoSafePoint]
 	public static class InterruptPlug
 	{
-		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Setup")]
-		public static void Setup() => IDT.Setup();
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Initialize")]
+		public static void Initialize() => IDT.Setup();
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::BroadcastFixedVector")]
 		public static void BroadcastFixedVector(uint vector) => LocalAPIC.BroadcastFixedVector((byte)vector);

@@ -68,7 +68,7 @@ public class UnitTestSystem
 			}
 
 			if (string.Equals(MosaSettings.Platform, "ARM32", StringComparison.OrdinalIgnoreCase))
-				UnitTestRunner.ValidateArm32Selection(discoveredUnitTests);
+				UnitTestRunner.ValidateARM32Selection(discoveredUnitTests);
 
 			Func<CompilerHooks> hooksFactory = null;
 			var directIrReplacements = 0;

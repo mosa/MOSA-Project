@@ -101,7 +101,7 @@ public static class Startup
 
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> Interrupt Manager...");
-		InterruptManager.Setup();
+		InterruptManager.Initialize();
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
 

@@ -64,20 +64,20 @@ internal static partial class IntrinsicMethods
 			new List<Operand> { Operand.CreateConstant32(7), Operand.CreateConstant32(5), Operand.Constant32_0 });
 	}
 
-	[IntrinsicMethod("Mosa.Compiler.ARM32.Intrinsic::DataSyncBarrier")]
-	private static void DataSyncBarrier(Context context, Transform transform)
+	[IntrinsicMethod("Mosa.Compiler.ARM32.Intrinsic::Dsb")]
+	private static void Dsb(Context context, Transform transform)
 	{
 		context.SetInstruction(ARM32.Dsb);
 	}
 
 	[IntrinsicMethod("Mosa.Compiler.ARM32.Intrinsic::Sev")]
-	private static void SendEvent(Context context, Transform transform)
+	private static void Sev(Context context, Transform transform)
 	{
 		context.SetInstruction(ARM32.Sev);
 	}
 
-	[IntrinsicMethod("Mosa.Compiler.ARM32.Intrinsic::InstructionSyncBarrier")]
-	private static void InstructionSyncBarrier(Context context, Transform transform)
+	[IntrinsicMethod("Mosa.Compiler.ARM32.Intrinsic::Isb")]
+	private static void Isb(Context context, Transform transform)
 	{
 		context.SetInstruction(ARM32.Isb);
 	}

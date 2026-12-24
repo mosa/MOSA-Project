@@ -29,7 +29,7 @@ public class UnitTestSerializerTests
 	}
 
 	[Fact]
-	public void Arm32SingleReturnUsesDistinctResultType()
+	public void ARM32SingleReturnUsesDistinctResultType()
 	{
 		var unitTest = CreateUnitTest(0x1234, 1.5f);
 		typeof(MosaType).GetProperty(nameof(MosaType.TypeCode)).SetValue(unitTest.MosaMethod.Signature.ReturnType, MosaTypeCode.R4);

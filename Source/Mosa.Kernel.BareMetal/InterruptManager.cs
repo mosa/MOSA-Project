@@ -9,14 +9,14 @@ public static class InterruptManager
 	private static InterruptHandler deferredHandler;
 	private static uint deferredWorkerIndex;
 
-	public static void Setup()
+	public static void Initialize()
 	{
 		Debug.WriteLine("InterreuptManager:Setup()");
 
 		deferredHandler = null;
 		deferredWorkerIndex = 0;
-		InterruptQueue.Setup();
-		Platform.Interrupt.Setup();
+		InterruptQueue.Initialize();
+		Platform.Interrupt.Initialize();
 
 		Debug.WriteLine("InterreuptManager:Setup() [Exit]");
 	}

@@ -375,7 +375,7 @@ public class UnitTestEngine : IDisposable
 	public List<UnitTest> PrepareUnitTests(List<UnitTestInfo> discoveredUnitTests)
 	{
 		if (MosaSettings.Platform == "ARM32")
-			UnitTestRunner.ValidateArm32Selection(discoveredUnitTests);
+			UnitTestRunner.ValidateARM32Selection(discoveredUnitTests);
 
 		var unitTests = new List<UnitTest>(discoveredUnitTests.Count);
 		var methods = new Dictionary<System.Reflection.MethodInfo, LinkerMethodInfo>();

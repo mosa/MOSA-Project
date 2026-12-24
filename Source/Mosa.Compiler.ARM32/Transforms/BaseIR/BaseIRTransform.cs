@@ -21,6 +21,12 @@ public abstract class BaseIRTransform : BaseARM32Transform
 
 	#region Helpers
 
+	protected static void TransformMultiply(Context context, Transform transform)
+	{
+		Framework.Transform.MoveConstantRight(context);
+		Translate(transform, context, ARM32.Mul, false);
+	}
+
 	protected static void MaterializeCondition(Context context, Transform transform, ConditionCode condition, Operand result)
 	{
 		var nextBlock = transform.Split(context);

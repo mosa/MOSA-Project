@@ -23,7 +23,7 @@ public enum MachineType : ushort
 	ARM = 40,
 
 	/// <summary>
-	/// AArch64 processor architecture
+	/// ELF ABI identifier EM_AARCH64 for the ARM64 machine.
 	/// </summary>
 	AArch64 = 183,
 

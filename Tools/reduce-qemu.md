@@ -31,7 +31,7 @@ operation so failed runs can be inspected safely. Download or validation failure
 leave the current installation untouched. Custom output directories must not
 already exist; only the bundled `Tools\qemu` directory can be replaced.
 
-The package keeps only the i386, x86_64, ARM32, and AArch64 system emulators,
+The package keeps only the i386, x86_64, ARM32, and ARM64 system emulators,
 `qemu-img` (used for VMDK/VDI conversion), runtime DLLs, BIOS/UEFI firmware for
 these targets, VGA/network boot ROMs, keyboard maps, and redistribution notices.
 Other architectures, console-less `*w.exe` variants, guest agents, storage utilities,
@@ -40,7 +40,7 @@ included. GTK and its transitive DLLs must remain: the emulator executables
 import them even when MOSA selects SDL or a headless display. This reduced bundle
 is intended for MOSA's SDL/headless modes, not EGL/Vulkan rendering.
 
-Required BIOS, x64/AArch64 UEFI firmware, and license files are checked, and each
+Required BIOS, x64/ARM64 UEFI firmware, and license files are checked, and each
 executable must pass `--version` within ten seconds before the staging directory
 is published. Failures return a nonzero exit code and leave staging files
 available for inspection.

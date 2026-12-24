@@ -57,7 +57,7 @@ The unit test engine starts QEMU under a small supervisor that terminates the VM
 Experimental ARM32 host-driven tests
 ------------------------------------
 
-The ARM32 host runner boots a separate guest on QEMU's Raspberry Pi 2 model. Build ``Mosa.UnitTests.BareMetal.ARM32``, ``Mosa.Utility.UnitTests``, and ``Mosa.Plug.Korlib.ARM32`` first. Run ``Tests\RunUnitTests-ARM32.bat`` or ``bash Tests/RunUnitTests-ARM32.sh`` to run the non-fuzzy suite at ``-oMax``. The unfiltered suite has been run successfully at ``-oMax``, with tests that throw during host expected-result discovery reported as skipped. ARM32 execution remains experimental. The ``RunSelectedUnitTests-ARM32`` scripts default to ``Arm32RunnerTests``. To select a different method, pass runner options, for example:
+The ARM32 host runner boots a separate guest on QEMU's Raspberry Pi 2 model. Build ``Mosa.UnitTests.BareMetal.ARM32``, ``Mosa.Utility.UnitTests``, and ``Mosa.Plug.Korlib.ARM32`` first. Run ``Tests\RunUnitTests-ARM32.bat`` or ``bash Tests/RunUnitTests-ARM32.sh`` to run the non-fuzzy suite at ``-oMax``. The unfiltered suite has been run successfully at ``-oMax``, with tests that throw during host expected-result discovery reported as skipped. ARM32 execution remains experimental. The ``RunSelectedUnitTests-ARM32`` scripts default to ``ARM32RunnerTests``. To select a different method, pass runner options, for example:
 
 .. code-block:: text
 

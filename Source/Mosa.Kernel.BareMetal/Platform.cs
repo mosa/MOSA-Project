@@ -106,7 +106,7 @@ public static class Platform
 	{
 		public static void BroadcastFixedVector(uint vector)
 		{ }
-		public static void Setup()
+		public static void Initialize()
 		{ }
 
 		public static void SetHandler(InterruptHandler handler)

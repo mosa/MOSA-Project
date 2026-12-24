@@ -12,5 +12,5 @@ public sealed class MulUnsigned32 : BaseIRTransform
 	{
 	}
 
-	public override void Transform(Context context, Transform transform) => Multiply.Transform(transform, context, false, true);
+	public override void Transform(Context context, Transform transform) => TransformMultiply(context, transform, false, true);
 }

@@ -650,7 +650,7 @@ public sealed class OpcodeEncoder
 	public void EmitRelative26x4(Operand operand)
 	{
 		if (Size != 32 || BitCount != 6)
-			throw new InvalidOperationException("AArch64 branch relocation must follow the six opcode bits of a 32-bit instruction.");
+			throw new InvalidOperationException("ARM64 branch relocation must follow the six opcode bits of a 32-bit instruction.");
 
 		Emitter.EmitRelative26x4(operand);
 		AppendBits(0, 26);

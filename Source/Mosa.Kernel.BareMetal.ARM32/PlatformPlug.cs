@@ -50,22 +50,22 @@ public static class PlatformPlug
 	}
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::Initialize")]
-	public static void Initialize() => ARM32VideoCoreFramebuffer.Initialize();
+	public static void Initialize() => VideoCoreFramebuffer.Initialize();
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetBootFramebufferResponse")]
-	public static Pointer GetBootFramebufferResponse() => ARM32VideoCoreFramebuffer.Response;
+	public static Pointer GetBootFramebufferResponse() => VideoCoreFramebuffer.Response;
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetBootFramebufferRange")]
-	public static AddressRange GetBootFramebufferRange() => ARM32VideoCoreFramebuffer.MemoryRange;
+	public static AddressRange GetBootFramebufferRange() => VideoCoreFramebuffer.MemoryRange;
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetBootFramebufferWorkspaceRange")]
-	public static AddressRange GetBootFramebufferWorkspaceRange() => ARM32VideoCoreFramebuffer.WorkspaceRange;
+	public static AddressRange GetBootFramebufferWorkspaceRange() => VideoCoreFramebuffer.WorkspaceRange;
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::StartSecondaryProcessors")]
-	public static void StartSecondaryProcessors() => ARM32SecondaryProcessors.Start();
+	public static void StartSecondaryProcessors() => SecondaryProcessors.Start();
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetProcessorCount")]
-	public static int GetProcessorCount() => ARM32SecondaryProcessors.StartedProcessorCount;
+	public static int GetProcessorCount() => SecondaryProcessors.ProcessorCount;
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetBootReservedRegion")]
 	public static AddressRange GetBootReservedRegion() => new AddressRange(BootReservedAddress, BootReservedSize);
@@ -111,33 +111,33 @@ public static class PlatformPlug
 
 	public static class InterruptPlug
 	{
-		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Setup")]
-		public static void Setup() => ARM32InterruptController.Setup();
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Initialize")]
+		public static void Initialize() => InterruptController.Initialize();
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::SetHandler")]
-		public static void SetHandler(InterruptHandler handler) => ARM32InterruptController.SetHandler(handler);
+		public static void SetHandler(InterruptHandler handler) => InterruptController.SetHandler(handler);
 
 		[NoSafePoint]
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::GetDeviceIRQ")]
 		public static int GetDeviceIRQ(uint interrupt) => interrupt < 32 ? (int)interrupt : -1;
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Enable")]
-		public static void Enable() => ARM32InterruptController.EnableInterrupts();
+		public static void Enable() => InterruptController.Enable();
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Disable")]
-		public static void Disable() => ARM32InterruptController.DisableInterrupts();
+		public static void Disable() => InterruptController.Disable();
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::SaveAndDisable")]
-		public static uint SaveAndDisable() => ARM32InterruptController.SaveAndDisableInterrupts();
+		public static uint SaveAndDisable() => InterruptController.SaveAndDisableInterrupts();
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Restore")]
-		public static void Restore(uint state) => ARM32InterruptController.RestoreInterrupts(state);
+		public static void Restore(uint state) => InterruptController.RestoreInterrupts(state);
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::EnableIRQ")]
-		public static void EnableIRQ(byte irq) => ARM32InterruptController.EnableIRQ(irq);
+		public static void EnableIRQ(byte irq) => InterruptController.EnableIRQ(irq);
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::DisableIRQ")]
-		public static void DisableIRQ(byte irq) => ARM32InterruptController.DisableIRQ(irq);
+		public static void DisableIRQ(byte irq) => InterruptController.DisableIRQ(irq);
 	}
 
 	public static class IOPlugPlug

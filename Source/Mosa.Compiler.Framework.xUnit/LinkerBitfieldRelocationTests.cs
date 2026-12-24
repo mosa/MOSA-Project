@@ -47,7 +47,7 @@ public class LinkerBitfieldRelocationTests
 	[InlineData(16, -100L, -23L)]
 	[InlineData(32, 0x123456L, -0x567L)]
 	[InlineData(48, -1L, 0L)]
-	public void Arm64WordRelocation_PatchesShiftedFieldWithBothAddends(int shift, long operandOffset, long instructionOffset)
+	public void ARM64WordRelocation_PatchesShiftedFieldWithBothAddends(int shift, long operandOffset, long instructionOffset)
 	{
 		var (linker, code, symbol, encoder) = CreateEncoder();
 		symbol.Offset = operandOffset;
@@ -62,7 +62,7 @@ public class LinkerBitfieldRelocationTests
 	}
 
 	[Fact]
-	public void Arm32SplitImmediate_TwoRelocationsPreserveEachOtherAndOpcode()
+	public void ARM32SplitImmediate_TwoRelocationsPreserveEachOtherAndOpcode()
 	{
 		var (linker, code, symbol, encoder) = CreateEncoder(0x12340000);
 		symbol.Offset = 0xABCD;
@@ -138,7 +138,7 @@ public class LinkerBitfieldRelocationTests
 	}
 
 	[Fact]
-	public void Arm32LocalBranches_ResolveForwardAndBackwardAtInstructionStart()
+	public void ARM32LocalBranches_ResolveForwardAndBackwardAtInstructionStart()
 	{
 		var linker = CreateLinker();
 		var code = linker.DefineSymbol("code", SectionKind.Text, 1, 0);
@@ -159,7 +159,7 @@ public class LinkerBitfieldRelocationTests
 	}
 
 	[Fact]
-	public void Arm64LocalBranches_ResolveForwardAndBackwardAtInstructionStart()
+	public void ARM64LocalBranches_ResolveForwardAndBackwardAtInstructionStart()
 	{
 		var linker = CreateLinker();
 		var code = linker.DefineSymbol("code", SectionKind.Text, 1, 0);
@@ -189,7 +189,7 @@ public class LinkerBitfieldRelocationTests
 	[InlineData(-33554436, false)]
 	[InlineData(33554432, false)]
 	[InlineData(2, false)]
-	public void Arm32LocalBranch_ValidatesDisplacement(int displacement, bool valid)
+	public void ARM32LocalBranch_ValidatesDisplacement(int displacement, bool valid)
 	{
 		var linker = CreateLinker();
 		var code = linker.DefineSymbol("code", SectionKind.Text, 1, 0);
@@ -216,7 +216,7 @@ public class LinkerBitfieldRelocationTests
 	[InlineData(-33554436, false)]
 	[InlineData(33554432, false)]
 	[InlineData(2, false)]
-	public void Arm32LinkedBl_UsesSymbolAddendAndValidatesDisplacement(int displacement, bool valid)
+	public void ARM32LinkedBl_UsesSymbolAddendAndValidatesDisplacement(int displacement, bool valid)
 	{
 		var (linker, code, symbol, encoder) = CreateEncoder(0x1000);
 		symbol.Offset = displacement + 12;
@@ -265,7 +265,7 @@ public class LinkerBitfieldRelocationTests
 	}
 
 	[Fact]
-	public void Arm32LinkedBl_RejectsNonSymbolAndNamelessTargets()
+	public void ARM32LinkedBl_RejectsNonSymbolAndNamelessTargets()
 	{
 		var (_, code, _, encoder) = CreateEncoder();
 		encoder.Append8Bits(0xEB);
@@ -278,7 +278,7 @@ public class LinkerBitfieldRelocationTests
 	[Theory]
 	[InlineData(long.MinValue)]
 	[InlineData(long.MaxValue)]
-	public void Arm32LinkedBl_RejectsExtremeSymbolAddendsWithoutWrapping(long addend)
+	public void ARM32LinkedBl_RejectsExtremeSymbolAddendsWithoutWrapping(long addend)
 	{
 		var (linker, code, symbol, encoder) = CreateEncoder(0x1000);
 		symbol.Offset = addend;
@@ -294,7 +294,7 @@ public class LinkerBitfieldRelocationTests
 	[InlineData(-134217732, false)]
 	[InlineData(134217728, false)]
 	[InlineData(2, false)]
-	public void Arm64LinkedBl_UsesInstructionPcAndValidatesDisplacement(int displacement, bool valid)
+	public void ARM64LinkedBl_UsesInstructionPcAndValidatesDisplacement(int displacement, bool valid)
 	{
 		var (linker, code, symbol, encoder) = CreateEncoder(0x1000);
 		symbol.Offset = displacement + 4;
@@ -314,7 +314,7 @@ public class LinkerBitfieldRelocationTests
 	}
 
 	[Fact]
-	public void Arm64LinkedBl_RejectsInvalidTargetsAndExtremeAddends()
+	public void ARM64LinkedBl_RejectsInvalidTargetsAndExtremeAddends()
 	{
 		var (linker, code, symbol, encoder) = CreateEncoder(0x1000);
 		encoder.Append4Bits(0b1001);
