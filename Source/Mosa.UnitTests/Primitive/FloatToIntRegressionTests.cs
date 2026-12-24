@@ -14,6 +14,11 @@ public static class FloatToIntRegressionTests
 	[MosaUnitTest(0x7F800000)]
 	[MosaUnitTest(unchecked((int)0xFF800000))]
 	[MosaUnitTest(unchecked((int)0xFFC00000))]
+	[MosaUnitTest(0x7FC00000)]
+	[MosaUnitTest(0x7F800001)]
+	[MosaUnitTest(0x4F000000)]
+	[MosaUnitTest(0x4F000001)]
+	[MosaUnitTest(unchecked((int)0xCF000001))]
 	[MosaUnitTest(0x7149F2CA)]
 	public static bool SingleMatchesDouble(int bits)
 	{

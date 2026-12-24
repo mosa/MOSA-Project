@@ -66,18 +66,18 @@ internal static class Conversion
 		const byte MantissaBits = 52;
 		const short ExponentBias = 1023;
 		const ulong ExponentMask = 0x7FF0_0000_0000_0000;
-		const ulong RawNaN = 0xFFF8_0000_0000_0000; // Same as double.NaN
+		const ulong MantissaMask = 0x000F_FFFF_FFFF_FFFF;
 
 		short RawExponent = (short)((rawValue & ExponentMask) >> MantissaBits);
 		short Exponent = (short)(RawExponent - ExponentBias);
 		ulong Sign = rawValue >> 63;
 
-		if (rawValue == RawNaN || Exponent < 0)
+		if ((RawExponent == 0x7FF && (rawValue & MantissaMask) != 0) || Exponent < 0)
 		{
 			return 0;
 		}
 
-		if (Exponent > 31)
+		if (Exponent >= 31)
 		{
 			return Sign == 0uL ? int.MaxValue : int.MinValue;
 		}

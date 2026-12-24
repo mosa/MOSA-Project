@@ -31,4 +31,27 @@ public class FloatToIntConversionTests
 
 		Assert.Equal(expected, Conversion.R4ToI4(value));
 	}
+
+	[Theory]
+	[InlineData(0x0000000000000000ul, 0)]
+	[InlineData(0x8000000000000000ul, 0)]
+	[InlineData(0x3FF8000000000000ul, 1)]
+	[InlineData(0xBFF8000000000000ul, -1)]
+	[InlineData(0x41DFFFFFFFC00000ul, 2147483647)]
+	[InlineData(0x41E0000000000000ul, int.MaxValue)]
+	[InlineData(0x41E0000000200000ul, int.MaxValue)]
+	[InlineData(0xC1E0000000000000ul, int.MinValue)]
+	[InlineData(0xC1E0000000200000ul, int.MinValue)]
+	[InlineData(0x7FF0000000000000ul, int.MaxValue)]
+	[InlineData(0xFFF0000000000000ul, int.MinValue)]
+	[InlineData(0x7FF8000000000000ul, 0)]
+	[InlineData(0xFFF8000000000000ul, 0)]
+	[InlineData(0x7FF0000000000001ul, 0)]
+	[InlineData(0xFFF123456789ABCDul, 0)]
+	public void R8ToI4_SaturatesAndTruncates(ulong bits, int expected)
+	{
+		var value = BitConverter.Int64BitsToDouble(unchecked((long)bits));
+
+		Assert.Equal(expected, Conversion.R8ToI4(value));
+	}
 }
