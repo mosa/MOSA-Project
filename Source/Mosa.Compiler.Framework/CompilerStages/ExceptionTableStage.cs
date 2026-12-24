@@ -34,9 +34,6 @@ public class ExceptionTableStage : BaseCompilerStage
 				if (type.IsModule)
 					continue;
 
-				if (!Compiler.MethodScanner.IsTypeAllocated(type))
-					continue;
-
 				var methodList = TypeLayout.GetMethodTable(type);
 
 				if (methodList == null)
