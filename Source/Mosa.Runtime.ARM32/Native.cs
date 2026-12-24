@@ -40,5 +40,8 @@ public static class Native
 	[DllImport("Mosa.Compiler.ARM32.Intrinsic::Yield")]
 	public static extern void Yield();
 
+	[DllImport("Mosa.Compiler.ARM32.Intrinsic::SquareRootDouble")]
+	public static extern double SquareRoot(double value);
+
 	#endregion Intrinsic
 }
