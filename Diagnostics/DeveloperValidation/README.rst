@@ -60,6 +60,11 @@ changes the unused upper bytes of each parameter slot before the tested load,
 and checks that a full-width load produces failures. The script requires an
 isolated output root and does not run fuzzy tests.
 
+``ARM64WorkerRecoveryValidation.ps1 -OutputRoot C:\mosa-arm64-recovery``
+runs the standard ARM64 suite as a baseline, terminates one of its own two
+QEMU workers during a second run, and checks restart and matching test totals.
+It requires Windows, a dedicated output root, and at least two processors.
+
 ``ParameterPromotionStage`` runs after CIL decoding and before other IR
 optimizations and SSA. It examines IR parameter uses, not CIL opcodes. Assigned
 full-width integer parameters are eligible only when every use is a matching
