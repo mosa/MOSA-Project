@@ -156,6 +156,7 @@ public class VMwareVMXNET3 : BaseDeviceDriver, INetworkDevice
 		Device.Status = DeviceStatus.Offline;
 	}
 
+	[NoSafePoint]
 	public override bool OnInterrupt()
 	{
 		var cause = deviceRegisters.Read32(RegisterInterruptCause);

@@ -65,6 +65,36 @@ public class InterruptDispatchTests
 	}
 
 	[Fact]
+	public void TopHalfDispatchDoesNotAllocateAfterRegistration()
+	{
+		var dispatch = new InterruptDispatch(16);
+		var calls = 0;
+		var device = new Device { DeviceDriver = new CallbackDriver(() => calls++) };
+		dispatch.Add(1, device);
+		dispatch.ProcessTopHalf(1);
+
+		var before = System.GC.GetAllocatedBytesForCurrentThread();
+		for (var index = 0; index < 256; index++)
+			dispatch.ProcessTopHalf(1);
+		var allocated = System.GC.GetAllocatedBytesForCurrentThread() - before;
+
+		Assert.Equal(0, allocated);
+		Assert.Equal(257, calls);
+	}
+
+	[Fact]
+	public void TopHalfCallbackFailureRestoresInterruptState()
+	{
+		var dispatch = new InterruptDispatch(16);
+		var device = new Device { DeviceDriver = new CallbackDriver(() => throw new InvalidOperationException()) };
+		dispatch.Add(1, device);
+		HAL.InterruptState = 512;
+
+		Assert.Throws<InvalidOperationException>(() => dispatch.ProcessTopHalf(1));
+		Assert.Equal(512u, HAL.InterruptState);
+	}
+
+	[Fact]
 	public void CallbackFailureRestoresStateAndReleasesLock()
 	{
 		var dispatch = new InterruptDispatch(16);

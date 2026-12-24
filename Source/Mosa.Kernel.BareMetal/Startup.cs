@@ -95,6 +95,7 @@ public static class Startup
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> Virtual page allocator...");
 		VirtualPageAllocator.Setup();
+		Platform.PageTable.PrepareFaultHandler();
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
 
@@ -308,6 +309,7 @@ public static class Startup
 			: InitialGCMemory.AllocateMemory(size);
 	}
 
+	[Mosa.Runtime.NoSafePoint]
 	private static void ProcessInterruptTopHalf(uint interrupt, uint errorCode)
 	{
 		if (interrupt is >= 0x20 and < 0x30) // FIXME: X86 specific

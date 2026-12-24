@@ -423,6 +423,16 @@ internal static class PageTable
 		}
 	}
 
+	internal static void PrepareFaultHandler()
+	{
+		if (!faultScratchPage.IsNull)
+		{
+			Debug.WriteLine("x86.PageTable: fault handler already prepared");
+			Debug.Fatal();
+		}
+		faultScratchPage = VirtualPageAllocator.ReservePage();
+	}
+
 	internal static Pointer ResolvePageFault(Pointer virtualAddress)
 	{
 		var state = InterruptState.SaveAndDisable();
@@ -442,7 +452,7 @@ internal static class PageTable
 			}
 
 			if (faultScratchPage.IsNull)
-				faultScratchPage = VirtualPageAllocator.ReservePage();
+				return Pointer.Zero;
 
 			var physical = PageFrameAllocator.Allocate();
 			if (physical.IsNull)

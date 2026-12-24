@@ -258,6 +258,7 @@ public sealed class DeviceService : BaseService
 
 	public void ProcessInterrupt(byte irq) => irqDispatch.Process(irq);
 
+	[Mosa.Runtime.NoSafePoint]
 	public void ProcessInterruptTopHalf(byte irq) => irqDispatch.ProcessTopHalf(irq);
 
 	public void ProcessDeferredInterrupt(byte irq) => irqDispatch.ProcessDeferred(irq);

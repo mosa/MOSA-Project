@@ -31,10 +31,18 @@ public abstract class BaseDeviceDriver
 	public virtual void Stop()
 	{ }
 
-	/// <summary>Services or captures device state in the fast hardware interrupt context.</summary>
+	/// <summary>
+	/// Acknowledges the device and captures transient state in hardware interrupt context.
+	/// Implementations must be bounded and must not allocate managed memory, block, or perform GC work.
+	/// Return true if the device reported an interrupt.
+	/// </summary>
 	public virtual bool OnInterrupt() => false;
 
-	/// <summary>Processes work deferred from <see cref="OnInterrupt"/> in scheduler context.</summary>
+	/// <summary>
+	/// Processes captured work in scheduler context. On x86 and x64 this may be called even when
+	/// <see cref="OnInterrupt"/> returned false, or after several interrupts have been captured.
+	/// Drivers must synchronize shared state and retain their own captured data until it is processed.
+	/// </summary>
 	public virtual void OnDeferredInterrupt()
 	{ }
 }

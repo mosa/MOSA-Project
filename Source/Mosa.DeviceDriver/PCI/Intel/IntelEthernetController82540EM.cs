@@ -109,6 +109,7 @@ public class IntelEthernetController82540EM : BaseDeviceDriver, INetworkDevice
 		Device.Status = DeviceStatus.Offline;
 	}
 
+	[NoSafePoint]
 	public override bool OnInterrupt()
 	{
 		if (registers.Read32(Icr) == 0)

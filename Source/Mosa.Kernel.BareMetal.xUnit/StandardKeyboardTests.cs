@@ -49,13 +49,13 @@ namespace Mosa.DeviceSystem.HardwareAbstraction
 		private readonly byte index;
 
 		public IOPortReadWrite(byte index) => this.index = index;
-		public byte Read8() => index == 1 ? (byte)1 : HAL.ReadData();
+		public byte Read8() => index == 1 ? HAL.ReadStatus() : HAL.ReadData();
 		public void Write8(byte value) => HAL.Writes.Add((index, value));
 	}
 
 	public sealed class IOPortRead
 	{
-		public byte Read8() => HAL.Data.Count == 0 ? (byte)0 : (byte)1;
+		public byte Read8() => HAL.ReadStatus();
 	}
 
 	public static class HAL
@@ -65,7 +65,9 @@ namespace Mosa.DeviceSystem.HardwareAbstraction
 		public static readonly List<(byte Index, byte Value)> Writes = new();
 		public static Action OnYield;
 		public static int Reads;
+		public static bool MouseData;
 		[ThreadStatic] public static uint InterruptState;
+		public static byte ReadStatus() => Data.Count == 0 ? (byte)0 : MouseData ? (byte)0x21 : (byte)1;
 		public static uint SaveAndDisableInterrupts()
 		{
 			var state = InterruptState;
@@ -92,6 +94,7 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			HAL.Data.Clear();
 			HAL.Messages.Clear();
 			HAL.Reads = 0;
+			HAL.MouseData = false;
 			HAL.OnYield = null;
 			var keyboard = new StandardKeyboard { Device = new Device() };
 			keyboard.Initialize();
@@ -102,7 +105,7 @@ namespace Mosa.Kernel.BareMetal.xUnit
 		public void InterruptReadsAvailableDataAndReturnsFirstScanCode()
 		{
 			var keyboard = CreateKeyboard();
-			Assert.True(keyboard.OnInterrupt());
+			Assert.False(keyboard.OnInterrupt());
 			Assert.Equal(0, HAL.Reads);
 			Assert.Equal(0, keyboard.GetScanCode());
 			HAL.Data.Enqueue(0x1e);
@@ -113,6 +116,41 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			Assert.Equal(0x1e, keyboard.GetScanCode());
 			Assert.Equal(0x9e, keyboard.GetScanCode());
 			Assert.Equal(0, keyboard.GetScanCode());
+		}
+
+		[Fact]
+		public void InterruptHandlersLeaveOtherDevicesBytesInTheController()
+		{
+			var keyboard = CreateKeyboard();
+			HAL.Data.Enqueue(0);
+			for (var index = 0; index < 4; index++)
+				HAL.Data.Enqueue(0xFA);
+			var mouse = new StandardMouse { Device = new Device() };
+			mouse.Initialize();
+			mouse.SetScreenResolution(640, 480);
+
+			Assert.False(mouse.OnInterrupt());
+			HAL.Data.Enqueue(0x1e);
+			Assert.False(mouse.OnInterrupt());
+			Assert.True(keyboard.OnInterrupt());
+			Assert.Equal(0x1e, keyboard.GetScanCode());
+
+			HAL.MouseData = true;
+			HAL.Data.Enqueue(0x09);
+			HAL.Data.Enqueue(10);
+			HAL.Data.Enqueue(5);
+			Assert.False(keyboard.OnInterrupt());
+			Assert.True(mouse.OnInterrupt());
+			Assert.False(keyboard.OnInterrupt());
+			Assert.True(mouse.OnInterrupt());
+			Assert.False(keyboard.OnInterrupt());
+			Assert.True(mouse.OnInterrupt());
+			mouse.OnDeferredInterrupt();
+			Assert.Equal(330u, mouse.X);
+			Assert.Equal(235u, mouse.Y);
+			Assert.Equal(Mosa.DeviceSystem.Mouse.MouseState.Left, mouse.State);
+			Assert.Equal(0, keyboard.GetScanCode());
+			Assert.Empty(HAL.Data);
 		}
 
 		[Fact]
@@ -141,7 +179,11 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			}
 			Assert.Equal(256, HAL.Reads);
 			Assert.Equal(1u, keyboard.DroppedScanCodeCount);
+			Assert.Empty(HAL.Messages);
+			keyboard.OnDeferredInterrupt();
 			Assert.Equal("StandardKeyboard: scan code queue full", Assert.Single(HAL.Messages));
+			keyboard.OnDeferredInterrupt();
+			Assert.Single(HAL.Messages);
 			for (var index = 0; index < 255; index++)
 				Assert.Equal((byte)index, keyboard.GetScanCode());
 			Assert.Equal(0, keyboard.GetScanCode());
@@ -159,6 +201,7 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			HAL.Data.Enqueue(0xFA);
 			var mouse = new StandardMouse { Device = new Device() };
 			mouse.Initialize();
+			HAL.MouseData = true;
 			Assert.Equal(new (byte, byte)[] { (1, 0xD4), (0, 0xF3), (1, 0xD4), (0, 200) }, HAL.Writes.TakeLast(4));
 			mouse.SetScreenResolution(640, 480);
 			HAL.Data.Enqueue(0x09);
@@ -167,6 +210,10 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			mouse.OnInterrupt();
 			mouse.OnInterrupt();
 			mouse.OnInterrupt();
+			Assert.Equal(320u, mouse.X);
+			Assert.Equal(240u, mouse.Y);
+			Assert.Equal(Mosa.DeviceSystem.Mouse.MouseState.None, mouse.State);
+			mouse.OnDeferredInterrupt();
 			Assert.Equal(330u, mouse.X);
 			Assert.Equal(235u, mouse.Y);
 			Assert.Equal(Mosa.DeviceSystem.Mouse.MouseState.Left, mouse.State);
@@ -177,6 +224,7 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			mouse.OnInterrupt();
 			mouse.OnInterrupt();
 			mouse.OnInterrupt();
+			mouse.OnDeferredInterrupt();
 			Assert.Equal(329u, mouse.X);
 			Assert.Equal(435u, mouse.Y);
 
@@ -185,9 +233,109 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			HAL.Data.Enqueue(0);
 			mouse.OnInterrupt();
 			mouse.OnInterrupt();
+			mouse.OnDeferredInterrupt();
+			Assert.Equal(329u, mouse.X);
 			mouse.OnInterrupt();
+			mouse.OnDeferredInterrupt();
 			Assert.Equal(529u, mouse.X);
 			Assert.Empty(HAL.Data);
+		}
+
+		[Fact]
+		public void MouseDropsWholePacketsOnOverflowAndResumesAfterDrain()
+		{
+			HAL.Data.Clear();
+			HAL.Messages.Clear();
+			HAL.Writes.Clear();
+			HAL.Data.Enqueue(0);
+			for (var index = 0; index < 4; index++)
+				HAL.Data.Enqueue(0xFA);
+			var mouse = new StandardMouse { Device = new Device() };
+			mouse.Initialize();
+			HAL.MouseData = true;
+			mouse.SetScreenResolution(2000, 1000);
+			for (var index = 0; index < 256; index++)
+			{
+				HAL.Data.Enqueue(0x08);
+				HAL.Data.Enqueue(1);
+				HAL.Data.Enqueue(0);
+				mouse.OnInterrupt();
+				mouse.OnInterrupt();
+				mouse.OnInterrupt();
+			}
+			Assert.Equal(1000u, mouse.X);
+			Assert.Equal(1u, mouse.DroppedPacketCount);
+			Assert.Empty(HAL.Messages);
+			mouse.OnDeferredInterrupt();
+			Assert.Equal(1255u, mouse.X);
+			Assert.Equal("StandardMouse: packet queue full", Assert.Single(HAL.Messages));
+			HAL.Data.Enqueue(0x08);
+			HAL.Data.Enqueue(2);
+			HAL.Data.Enqueue(0);
+			mouse.OnInterrupt();
+			mouse.OnInterrupt();
+			mouse.OnInterrupt();
+			mouse.OnDeferredInterrupt();
+			Assert.Equal(1257u, mouse.X);
+			Assert.Single(HAL.Messages);
+		}
+
+		[Fact]
+		public void KeyboardInterruptCaptureDoesNotAllocateEvenWhenQueueIsFull()
+		{
+			var keyboard = CreateKeyboard();
+			HAL.Data.Enqueue(0x1e);
+			keyboard.OnInterrupt();
+			Assert.Equal(0x1e, keyboard.GetScanCode());
+
+			for (var index = 0; index < 256; index++)
+				HAL.Data.Enqueue(0x1e);
+
+			var before = System.GC.GetAllocatedBytesForCurrentThread();
+			for (var index = 0; index < 256; index++)
+				keyboard.OnInterrupt();
+			var allocated = System.GC.GetAllocatedBytesForCurrentThread() - before;
+
+			Assert.Equal(0, allocated);
+			Assert.Equal(1u, keyboard.DroppedScanCodeCount);
+			Assert.Empty(HAL.Messages);
+		}
+
+		[Fact]
+		public void MouseInterruptCaptureDoesNotAllocateEvenWhenQueueIsFull()
+		{
+			HAL.Data.Clear();
+			HAL.Messages.Clear();
+			HAL.Writes.Clear();
+			HAL.Data.Enqueue(0);
+			for (var index = 0; index < 4; index++)
+				HAL.Data.Enqueue(0xFA);
+			var mouse = new StandardMouse { Device = new Device() };
+			mouse.Initialize();
+			HAL.MouseData = true;
+			HAL.Data.Enqueue(0x08);
+			HAL.Data.Enqueue(0);
+			HAL.Data.Enqueue(0);
+			mouse.OnInterrupt();
+			mouse.OnInterrupt();
+			mouse.OnInterrupt();
+			mouse.OnDeferredInterrupt();
+
+			for (var index = 0; index < 256; index++)
+			{
+				HAL.Data.Enqueue(0x08);
+				HAL.Data.Enqueue(1);
+				HAL.Data.Enqueue(0);
+			}
+
+			var before = System.GC.GetAllocatedBytesForCurrentThread();
+			for (var index = 0; index < 256 * 3; index++)
+				mouse.OnInterrupt();
+			var allocated = System.GC.GetAllocatedBytesForCurrentThread() - before;
+
+			Assert.Equal(0, allocated);
+			Assert.Equal(1u, mouse.DroppedPacketCount);
+			Assert.Empty(HAL.Messages);
 		}
 	}
 }

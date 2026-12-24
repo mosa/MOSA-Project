@@ -19,6 +19,7 @@ internal sealed class InterruptDispatch
 
 	internal void Process(byte irq) => Process(irq, true);
 
+	[Mosa.Runtime.NoSafePoint]
 	internal void ProcessTopHalf(byte irq)
 	{
 		var state = HAL.SaveAndDisableInterrupts();
