@@ -58,6 +58,7 @@
    network
    virtio-block
    software-graphics
+   serial-diagnostics
 
 .. toctree::
    :caption: Compiler
