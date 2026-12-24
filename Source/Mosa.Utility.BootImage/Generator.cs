@@ -37,8 +37,14 @@ public static class Generator
 
 		if (options.FileSystem == FileSystem.FAT32)
 		{
-			const uint Fat32MinimumBlockCount = 68648;
-			blockCount = Math.Max(blockCount, Fat32MinimumBlockCount);
+			const uint Fat32MinimumPartitionBlocks = 66600;
+			var partitionOverhead = options.ImageFirmware switch
+			{
+				ImageFirmware.Bios => 2048u,
+				ImageFirmware.Uefi => GuidPartitionTable.PartitionStartLba + GuidPartitionTable.BackupBlockCount,
+				_ => 0u
+			};
+			blockCount = Math.Max(blockCount, Fat32MinimumPartitionBlocks + partitionOverhead);
 		}
 
 		var diskGeometry = new DiskGeometry();
@@ -135,12 +141,12 @@ public static class Generator
 				gpt.Write();
 
 				configuration.StartLBA = GuidPartitionTable.PartitionStartLba;
-				configuration.TotalBlocks = gpt.PartitionBlockCount;
+				configuration.TotalBlocks = checked((uint)gpt.PartitionBlockCount);
 			}
 			else
 			{
 				configuration.StartLBA = 0;
-				configuration.TotalBlocks = diskDeviceDriver.TotalBlocks;
+				configuration.TotalBlocks = checked((uint)diskDeviceDriver.TotalBlocks);
 			}
 
 			// Setup device -- required as part of framework in operating system
@@ -171,7 +177,7 @@ public static class Generator
 				SerialID = [0x01, 0x02, 0x03, 0x04],
 				SectorsPerTrack = diskGeometry.SectorsPerTrack,
 				NumberOfHeads = diskGeometry.Heads,
-				HiddenSectors = options.ImageFirmware == ImageFirmware.Uefi ? configuration.StartLBA : diskGeometry.SectorsPerTrack,
+				HiddenSectors = checked((uint)configuration.StartLBA),
 				OSBootCode = null
 			};
 
@@ -223,6 +229,8 @@ public static class Generator
 				else
 				{
 					newname = (Path.GetFileNameWithoutExtension(includeFile.Filename).PadRight(8).Substring(0, 8) + Path.GetExtension(includeFile.Filename).PadRight(4).Substring(1, 3)).ToUpperInvariant();
+					if (!files.Add(newname))
+						throw new ArgumentException($"Duplicate image short name: {includeFile.Filename}");
 				}
 				var location = fat.CreateFile(newname, fileAttributes, directory);
 

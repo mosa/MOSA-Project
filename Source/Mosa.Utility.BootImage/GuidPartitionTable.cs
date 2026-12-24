@@ -18,10 +18,11 @@ public class GuidPartitionTable
 	private const uint PrimaryEntriesLba = 2;
 
 	public const uint PartitionStartLba = 2048;
+	public const uint BackupBlockCount = PartitionEntryBlocks + 1;
 
 	private readonly IDiskDevice diskDevice;
 
-	public uint PartitionBlockCount => diskDevice.TotalBlocks - PartitionEntryBlocks - 1 - PartitionStartLba;
+	public ulong PartitionBlockCount => diskDevice.TotalBlocks - BackupBlockCount - PartitionStartLba;
 
 	public GuidPartitionTable(IDiskDevice diskDevice)
 	{
@@ -60,7 +61,7 @@ public class GuidPartitionTable
 		WriteBlocks(backupHeaderLba, 1, backup);
 	}
 
-	private static byte[] CreateHeader(uint currentLba, uint backupLba, uint entriesLba, uint lastUsableLba, Guid diskGuid, uint entriesCrc)
+	private static byte[] CreateHeader(ulong currentLba, ulong backupLba, ulong entriesLba, ulong lastUsableLba, Guid diskGuid, uint entriesCrc)
 	{
 		var header = new DataBlock(SectorSize);
 		header.SetBytes(0, Encoding.ASCII.GetBytes("EFI PART"));
@@ -79,7 +80,7 @@ public class GuidPartitionTable
 		return header.Data;
 	}
 
-	private void WriteBlocks(uint block, uint count, byte[] data)
+	private void WriteBlocks(ulong block, uint count, byte[] data)
 	{
 		if (!diskDevice.WriteBlock(block, count, data))
 			throw new IOException($"Unable to write GPT blocks at LBA {block}.");

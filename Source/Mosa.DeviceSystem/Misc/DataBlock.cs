@@ -154,13 +154,13 @@ public class DataBlock
 	public ulong GetULong(uint offset)
 	{
 		ulong value = Data[offset++];
-		value += (uint)(Data[offset++] << 8);
-		value += (uint)(Data[offset++] << 16);
-		value += (uint)(Data[offset++] << 24);
-		value += (uint)(Data[offset++] << 32);
-		value += (uint)(Data[offset++] << 40);
-		value += (uint)(Data[offset++] << 48);
-		value += (uint)(Data[offset] << 56);
+		value += (ulong)Data[offset++] << 8;
+		value += (ulong)Data[offset++] << 16;
+		value += (ulong)Data[offset++] << 24;
+		value += (ulong)Data[offset++] << 32;
+		value += (ulong)Data[offset++] << 40;
+		value += (ulong)Data[offset++] << 48;
+		value += (ulong)Data[offset] << 56;
 
 		return value;
 	}

@@ -3,7 +3,8 @@
 """Exercise the opt-in Nova network probe under QEMU user networking.
 
 Usage: python X86NovaNetworkSmoke.py QEMU IMAGE [e1000|virtio|both] [--static]
-Build IMAGE with -bootoptions serialdebug,network-probe=1,ui=console.
+Build IMAGE with -video -video-width 640 -video-height 480 and
+-bootoptions serialdebug,network-probe=1,ui=gui,wallpaper=none,wallpaper-only=1.
 For --static, additionally set network-dhcp=0,network-ip=10.0.2.15,
 network-mask=255.255.255.0,network-gateway=10.0.2.2,network-dns=10.0.2.3.
 The host UDP port 23001 must be available; an echo server is started here.
@@ -73,6 +74,14 @@ def run(qemu, image, model, expected_device, directory, static):
     missing = [line for line in required if line not in lines]
     if "##KILL##" in output or missing or not re.search(r"(?m)^NETWORK-PROBE: DNS address [1-9][0-9]*\s*$", output):
         raise RuntimeError("Network probe failed; missing: " + ", ".join(missing) + "\n" + stderr.read_text(errors="replace"))
+    for device_counter, stack_counter in (("device RX packets", "ethernet RX"),
+                                          ("device RX bytes", "ethernet RX bytes"),
+                                          ("device TX packets", "ethernet TX"),
+                                          ("device TX bytes", "ethernet TX bytes")):
+        device_match = re.search(r"(?m)^NETWORK-PROBE: " + device_counter + r" ([0-9]+)\s*$", output)
+        stack_match = re.search(r"(?m)^NETWORK-PROBE: " + stack_counter + r" ([0-9]+)\s*$", output)
+        if not device_match or not stack_match or int(device_match.group(1)) == 0 or device_match.group(1) != stack_match.group(1):
+            raise RuntimeError("Network device counter mismatch: " + device_counter + " vs " + stack_counter)
     print("PASS: " + expected_device)
 
 

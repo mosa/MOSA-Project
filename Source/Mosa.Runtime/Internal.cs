@@ -567,11 +567,13 @@ public static class Internal
 		throw new IndexOutOfRangeException();
 	}
 
+	[MethodImpl(MethodImplOptions.NoInlining)]
 	public static void ThrowOverflowException()
 	{
 		throw new OverflowException();
 	}
 
+	[MethodImpl(MethodImplOptions.NoInlining)]
 	public static void ThrowDivideByZeroException()
 	{
 		throw new DivideByZeroException();

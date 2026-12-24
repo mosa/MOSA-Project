@@ -14,6 +14,8 @@ public static class Boot
 	public static void Main()
 	{
 		Debug.WriteLine("Boot::Main()");
+		if (Mosa.BareMetal.TestWorld.HardwareSmoke.RunIfRequested("x64"))
+			return;
 
 		Console.BackgroundColor = ConsoleColor.Blue;
 		Console.ForegroundColor = ConsoleColor.White;

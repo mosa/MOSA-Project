@@ -72,8 +72,11 @@ public class VMwareVMXNET3 : BaseDeviceDriver, INetworkDevice
 	private bool initialized;
 	private bool started;
 	private int deferredInterruptPending;
+	private readonly NetworkDeviceCounters counters = new NetworkDeviceCounters();
 
 	public byte[] MACAddress => macAddress;
+
+	public NetworkDeviceStatistics GetStatistics() => counters.GetSnapshot();
 
 	public override void Initialize()
 	{
@@ -181,13 +184,19 @@ public class VMwareVMXNET3 : BaseDeviceDriver, INetworkDevice
 	public bool SendPacket(byte[] packet, uint offset, uint length)
 	{
 		if (!started || packet == null || length == 0 || length > PacketBufferSize || offset > packet.Length || length > packet.Length - offset)
+		{
+			counters.RecordTransmitRejected();
 			return false;
+		}
 
 		lock (DriverLock)
 		{
 			ProcessTransmitCompletions();
 			if (txInFlightCount >= QueueSize - 1)
+			{
+				counters.RecordTransmitRejected();
 				return false;
+			}
 
 			var descriptor = txProducer;
 			var descriptorOffset = descriptor * DescriptorSize;
@@ -209,6 +218,7 @@ public class VMwareVMXNET3 : BaseDeviceDriver, INetworkDevice
 			}
 
 			passThroughRegisters.Write32(RegisterTxProducer, txProducer);
+			counters.RecordTransmit(length);
 			return true;
 		}
 	}
@@ -241,11 +251,17 @@ public class VMwareVMXNET3 : BaseDeviceDriver, INetworkDevice
 		}
 
 		if (descriptor >= QueueSize)
+		{
+			counters.RecordReceiveError();
 			return 0;
+		}
 
 		var receiveBuffer = receiveBuffers[descriptor];
 		if (receiveBuffer.IsNull)
+		{
+			counters.RecordReceiveError();
 			return 0;
+		}
 
 		var result = 0;
 		if (startOfPacket && endOfPacket && queue == 0 && (status & (1u << 14)) == 0)
@@ -262,6 +278,10 @@ public class VMwareVMXNET3 : BaseDeviceDriver, INetworkDevice
 
 		receiveBuffers[descriptor] = default;
 		RepostReceiveBuffer(receiveBuffer);
+		if (result > 0)
+			counters.RecordReceive((uint)result);
+		else
+			counters.RecordReceiveError();
 		return result;
 	}
 

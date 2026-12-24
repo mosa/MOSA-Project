@@ -8,19 +8,28 @@ namespace Mosa.DeviceSystem.Disks;
 /// <summary>
 /// A device driver for physical disks. It implements the <see cref="IDiskDevice"/> interface.
 /// </summary>
-public class DiskDeviceDriver : BaseDeviceDriver, IDiskDevice
+public class DiskDeviceDriver : BaseDeviceDriver, IDiskDevice, IDiskIOStatistics
 {
 	public bool CanWrite => !readOnly;
 
-	public uint TotalBlocks { get; private set; }
+	public ulong TotalBlocks { get; private set; }
 
-	public uint BlockSize => diskController.GetSectorSize(driveNbr);
+	public uint BlockSize => diskController?.GetSectorSize(driveNbr) ?? 0;
 
 	private IDiskControllerDevice diskController;
 
 	private uint driveNbr;
 
 	private bool readOnly;
+
+	private readonly object statisticsLock = new object();
+	private DiskIOStatistics statistics;
+
+	public DiskIOStatistics GetIOStatistics()
+	{
+		lock (statisticsLock)
+			return statistics;
+	}
 
 	public override void Initialize()
 	{
@@ -45,6 +54,12 @@ public class DiskDeviceDriver : BaseDeviceDriver, IDiskDevice
 
 	public override void Start()
 	{
+		if (diskController == null)
+		{
+			Device.Status = DeviceStatus.Error;
+			return;
+		}
+
 		TotalBlocks = diskController.GetTotalSectors(driveNbr);
 		if (TotalBlocks == 0)
 		{
@@ -55,47 +70,67 @@ public class DiskDeviceDriver : BaseDeviceDriver, IDiskDevice
 		if (!readOnly)
 			readOnly = !diskController.CanWrite(driveNbr);
 
-		Device.Status = DeviceStatus.Online;
+		Device.Status = TotalBlocks == 0 ? DeviceStatus.Error : DeviceStatus.Online;
 	}
 
 	public override bool OnInterrupt() => true;
 
-	public byte[] ReadBlock(uint block, uint count)
+	public byte[] ReadBlock(ulong block, uint count)
 	{
-		ValidateRange(block, count);
-		var data = new byte[checked(count * BlockSize)];
-		if (!diskController.ReadBlock(driveNbr, block, count, data))
-			throw new InvalidOperationException("Disk read failed");
+		var data = new byte[checked((int)((ulong)count * BlockSize))];
+		if (!ReadBlock(block, count, data))
+			throw new InvalidOperationException("Unable to read the requested disk blocks.");
+
 		return data;
 	}
 
-	public bool ReadBlock(uint block, uint count, byte[] data)
+	public bool ReadBlock(ulong block, uint count, byte[] data)
 	{
-		ValidateBuffer(block, count, data);
-		return diskController.ReadBlock(driveNbr, block, count, data);
+		var blockSize = BlockSize;
+		var success = diskController != null && data != null && block <= TotalBlocks && count <= TotalBlocks - block && (ulong)data.Length >= (ulong)count * blockSize
+			&& diskController.ReadBlock(driveNbr, block, count, data);
+		RecordIO(false, success, count, blockSize);
+		return success;
 	}
 
-	public bool WriteBlock(uint block, uint count, byte[] data)
+	public bool WriteBlock(ulong block, uint count, byte[] data)
 	{
-		ValidateBuffer(block, count, data);
-		return !readOnly && diskController.WriteBlock(driveNbr, block, count, data);
+		var blockSize = BlockSize;
+		var success = !readOnly && diskController != null && data != null && block <= TotalBlocks && count <= TotalBlocks - block && (ulong)data.Length >= (ulong)count * blockSize
+			&& diskController.WriteBlock(driveNbr, block, count, data);
+		RecordIO(true, success, count, blockSize);
+		return success;
 	}
 
-	private void ValidateBuffer(uint block, uint count, byte[] data)
+	private void RecordIO(bool write, bool success, uint count, uint blockSize)
 	{
-		if (data == null)
-			throw new ArgumentNullException(nameof(data));
-		ValidateRange(block, count);
-		var required = checked(count * BlockSize);
-		if (data.Length < required)
-			throw new ArgumentException("Buffer is too small", nameof(data));
-	}
-
-	private void ValidateRange(uint block, uint count)
-	{
-		if (count == 0)
-			throw new ArgumentOutOfRangeException(nameof(count));
-		if (block >= TotalBlocks || count > TotalBlocks - block)
-			throw new ArgumentOutOfRangeException(nameof(block));
+		lock (statisticsLock)
+		{
+			unchecked
+			{
+				if (!success)
+				{
+					if (write)
+						statistics.FailedWrites++;
+					else
+						statistics.FailedReads++;
+				}
+				else if (count != 0)
+				{
+					if (write)
+					{
+						statistics.WriteOperations++;
+						statistics.WrittenBlocks += count;
+						statistics.WrittenBytes += (ulong)count * blockSize;
+					}
+					else
+					{
+						statistics.ReadOperations++;
+						statistics.ReadBlocks += count;
+						statistics.ReadBytes += (ulong)count * blockSize;
+					}
+				}
+			}
+		}
 	}
 }

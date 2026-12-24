@@ -34,6 +34,17 @@ public class HardwareAbstractionLayer : BaseHardwareAbstraction
 		// TODO
 	}
 
+	public override bool TryDelayMicroseconds(uint microseconds) => HardwareDelay.Wait(delayCounter, microseconds);
+
+	private static readonly PerformanceCounter delayCounter = new();
+
+	private sealed class PerformanceCounter : IHardwareDelayCounter
+	{
+		public uint Frequency => Platform.GetPerformanceCounterFrequency();
+		public uint Mask => Platform.GetPerformanceCounterMask();
+		public uint Read() => Platform.ReadPerformanceCounter();
+	}
+
 	public override ConstrainedPointer AllocateVirtualMemory(uint size, uint alignment) => VirtualMemoryAllocator.AllocateMemory(size, alignment);
 
 	public override ConstrainedPointer AllocateDmaMemory(uint size, uint alignment)

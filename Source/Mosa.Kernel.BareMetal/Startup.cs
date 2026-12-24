@@ -78,6 +78,9 @@ public static class Startup
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
 
+		if (Platform.GetPlatformArchitecture() == Mosa.DeviceSystem.Misc.PlatformArchitecture.X86 && BootOptions.IsValue("early-pci", "1"))
+			EarlyPciDiagnostic.Run();
+
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> Physical page allocator...");
 		PageFrameAllocator.Setup();
@@ -128,7 +131,7 @@ public static class Startup
 
 		var architecture = Platform.GetPlatformArchitecture();
 		var isX86 = architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.X86;
-		var deferredIrqs = isX86 || (architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.X64 && BootOptions.IsValue("experimental-x64-nova", "1"));
+		var deferredIrqs = isX86 || architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.X64;
 		if (deferredIrqs)
 		{
 			Console.ForegroundColor = ConsoleColor.LightGreen;

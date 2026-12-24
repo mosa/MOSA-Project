@@ -80,6 +80,11 @@ internal static class Division
 	[MethodImpl(MethodImplOptions.NoInlining)]
 	public static int sdiv32(int a, int b)  // divsi3
 	{
+		if (b == 0)
+			throw new DivideByZeroException();
+		if (a == int.MinValue && b == -1)
+			throw new OverflowException();
+
 		int s_a = a >> 31;          // s_a = a < 0 ? -1 : 0
 		int s_b = b >> 31;          // s_b = b < 0 ? -1 : 0
 
@@ -131,6 +136,9 @@ internal static class Division
 
 	private static void DivUMod(ulong dividend, ulong divisor, out ulong quotient, out ulong remainder)
 	{
+		if (divisor == 0)
+			throw new DivideByZeroException();
+
 		bool isFlipped = false;
 		quotient = dividend;
 		remainder = 0;
@@ -157,8 +165,12 @@ internal static class Division
 
 	private static void DivMod(long dividend, long divisor, out long quotient, out long remainder)
 	{
-		// Catch divide by zero and just return zero
-		if (dividend == 0 || divisor == 0)
+		if (divisor == 0)
+			throw new DivideByZeroException();
+		if (dividend == long.MinValue && divisor == -1)
+			throw new OverflowException();
+
+		if (dividend == 0)
 		{
 			quotient = 0;
 			remainder = 0;

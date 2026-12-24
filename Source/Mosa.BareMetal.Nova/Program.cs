@@ -41,6 +41,7 @@ public static class Program
 		Debug.WriteLine("Program::EntryPoint()");
 		Debug.WriteLine(CpuInfo.FirmwareSummary);
 		Debug.WriteLine(CpuInfo.OperatingSystemSummary);
+		Debug.WriteLine(CpuInfo.ProcessorTopologySummary);
 		Debug.WriteLine("##PASS##");
 
 		if (!IsValidUserInterface())

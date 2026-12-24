@@ -28,34 +28,28 @@ public class PartitionService : BaseService
 			if (device.DeviceDriver is not IDiskDevice diskDevice)
 				continue;
 
-			MasterBootBlock mbr;
+			GenericPartition[] partitions;
 			try
 			{
-				mbr = new MasterBootBlock(diskDevice);
+				partitions = PartitionTable.Read(diskDevice);
 			}
 			catch (System.Exception exception)
 			{
 				HAL.DebugWriteLine("Unable to read partition table: " + exception.Message);
 				continue;
 			}
-			if (!mbr.Valid)
-				continue;
 
-			for (var i = 0U; i < MasterBootBlock.MaxPartitions; i++)
+			foreach (var partition in partitions)
 			{
-				if (mbr.Partitions[i].PartitionType == PartitionType.Empty)
-					continue;
-				if (mbr.Partitions[i].TotalBlocks == 0 || mbr.Partitions[i].StartLBA > diskDevice.TotalBlocks || mbr.Partitions[i].TotalBlocks > diskDevice.TotalBlocks - mbr.Partitions[i].StartLBA)
-					continue;
-				if (deviceService.CheckExists(device, mbr.Partitions[i].StartLBA))
+				if (deviceService.CheckExists(device, partition.StartLBA))
 					continue;
 
 				var configuration = new DiskPartitionConfiguration
 				{
-					Index = i,
-					StartLBA = mbr.Partitions[i].StartLBA,
-					TotalBlocks = mbr.Partitions[i].TotalBlocks,
-					ReadOnly = !diskDevice.CanWrite,
+					Index = partition.Index,
+					StartLBA = partition.StartLBA,
+					TotalBlocks = partition.TotalBlocks,
+					ReadOnly = partition.ReadOnly || !diskDevice.CanWrite,
 				};
 
 				deviceService.Initialize(new PartitionDeviceDriver(), device, true, configuration, null, null);

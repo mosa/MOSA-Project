@@ -26,6 +26,7 @@
    tool-launcher-console
    tool-explorer
    tool-debugger
+   hardware-services
 
 .. toctree::
    :caption: Utilities
@@ -55,6 +56,7 @@
    a-dive-into-baremetal
    baremetal-memory-map
    network
+   virtio-block
    software-graphics
 
 .. toctree::

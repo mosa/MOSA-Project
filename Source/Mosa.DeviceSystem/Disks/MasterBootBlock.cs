@@ -99,9 +99,10 @@ public class MasterBootBlock
 		if (diskDevice.BlockSize != 512 || diskDevice.TotalBlocks < 3)
 			return false;  // Only going to work with 512 sector sizes and disks more than 2 blocks
 
-		data = diskDevice.ReadBlock(0, 1);
-		if (data == null || data.Length < 512)
-			throw new InvalidOperationException("Unable to read the master boot record");
+		data = new byte[512];
+		if (!diskDevice.ReadBlock(0, 1, data))
+			return false;
+
 		DataBlock = new DataBlock(data);
 
 		if (DataBlock.GetUShort(MBR.MBRSignature) != MBRConstant.MBRSignature)
@@ -150,11 +151,14 @@ public class MasterBootBlock
 			if (Partitions[index].TotalBlocks == 0)
 				continue;
 
+			if (Partitions[index].StartLBA > uint.MaxValue || Partitions[index].TotalBlocks > uint.MaxValue)
+				return false;
+
 			var offset = MBR.FirstPartition + index * 16;
 			block.SetByte(offset + PartitionRecord.Status, (byte)(Partitions[index].Bootable ? 0x80 : 0x00));
 			block.SetByte(offset + PartitionRecord.PartitionType, Partitions[index].PartitionType);
-			block.SetUInt32(offset + PartitionRecord.LBA, Partitions[index].StartLBA);
-			block.SetUInt32(offset + PartitionRecord.Sectors, Partitions[index].TotalBlocks);
+			block.SetUInt32(offset + PartitionRecord.LBA, (uint)Partitions[index].StartLBA);
+			block.SetUInt32(offset + PartitionRecord.Sectors, (uint)Partitions[index].TotalBlocks);
 
 			var diskGeometry = new DiskGeometry();
 			diskGeometry.GuessGeometry(diskDevice.TotalBlocks);
@@ -170,7 +174,6 @@ public class MasterBootBlock
 			block.SetByte(offset + PartitionRecord.LastCRS + 2, (byte)(chsEnd.Cylinder & 0xFF));
 		}
 
-		diskDevice.WriteBlock(0, 1, block.Data);
-		return true;
+		return diskDevice.WriteBlock(0, 1, block.Data);
 	}
 }

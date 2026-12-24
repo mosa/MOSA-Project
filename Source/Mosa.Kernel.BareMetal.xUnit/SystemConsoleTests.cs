@@ -10,6 +10,10 @@ namespace Mosa.BareMetal.Nova.Graphical
 	internal static class WindowsDesktop
 	{
 		internal const int TitleHeight = 26;
+
+		internal static void TraceStartup(string message)
+		{
+		}
 	}
 }
 

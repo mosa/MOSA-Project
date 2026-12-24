@@ -40,12 +40,21 @@ public sealed class VirtIOFrameworkAdapterTests
 		Assert.False(driver.SendPacket(null));
 		Assert.Equal(-1, driver.ReceivePacket(null));
 
+		var statistics = driver.GetStatistics();
+		Assert.Equal(1ul, statistics.TransmitPackets);
+		Assert.Equal(2ul, statistics.TransmitBytes);
+		Assert.Equal(2ul, statistics.TransmitRejected);
+		Assert.Equal(1ul, statistics.ReceivePackets);
+		Assert.Equal(7ul, statistics.ReceiveBytes);
+		Assert.Equal(1ul, statistics.ReceiveErrors);
+
 		driver.Stop();
 
 		Assert.Equal(new[] { "protocol", "runtime" }, runtime.DisposeOrder);
 		Assert.Equal(DeviceStatus.Offline, device.Status);
 		Assert.Null(driver.MACAddress);
 		Assert.False(driver.SendPacket(new byte[] { 1 }));
+		Assert.Equal(3ul, driver.GetStatistics().TransmitRejected);
 		Assert.Throws<ObjectDisposedException>(() => driver.Start());
 	}
 

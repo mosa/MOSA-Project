@@ -8,6 +8,8 @@ The x86 bare-metal runner is the supported test target. The x64 runner is experi
 
 Run ``Tests\RunUnitTests-x86.bat`` on Windows or ``Tests/RunUnitTests-x86.sh`` on Linux for x86. The standard runner uses all available threads. The experimental non-fuzzy x64 suite is available through ``Tests\RunUnitTests-x64.bat`` on Windows and ``Tests/RunUnitTests-x64.sh`` on Linux; it runs at ``-oMax``. These scripts resolve paths relative to their own location and accept additional runner arguments.
 
+Integer division by zero can be caught as ``DivideByZeroException``. The x86 and x64 kernels translate faults from compiler-generated register-form division instructions into managed exceptions; unsupported instruction encodings remain fatal. The ``DivideFaultTests`` filter exercises these paths and the software-division helpers, including exception propagation and cleanup.
+
 The x86 and x64 runners use the same host batch queue and crash recovery: outstanding tests are requeued after a guest failure and retried individually to identify a crashing test. The x86 guest receives requests through its interrupt-driven queue. The experimental x64 guest has no interrupt-driven receiver; it first receives a bounded batch in full, then executes it. The host buffers further x64 batches until the last response from the current batch, avoiding UART overrun while tests run. Diagnostic rates include VM startup; compare count and timestamp differences to measure execution throughput.
 
 Tests may request a longer no-response timeout with ``[MosaUnitTest(TimeoutMilliseconds = ...)]``. The runner uses the longest requested timeout among outstanding tests, or the configured default if longer. A slow test in a batch can therefore delay crash detection for other outstanding tests; recovery still retries them individually.
@@ -29,9 +31,9 @@ The default ``-test-workers`` value is ``0``, which selects the available logica
 
 The image is compiled once. Workers share the pending test queue, use separate loopback serial connections and QEMU snapshot disks. A guest failure restarts the VM and retries that worker's outstanding tests individually. A test that crashes again in isolation is reported as a failure, and execution continues unless fail-fast or the run's error limit is reached. If a worker exhausts its VM startup attempts, its outstanding work is transferred to an available worker; the whole run aborts only if no workers remain available or a run-wide limit is reached. Guest process state is not shared between workers, so tests must not depend on execution order or state left by another test. The workload limit reduces per-VM startup and memory costs on small filtered runs.
 
-Parallel execution currently supports x86 with the default TCP serial transport and loopback host only; debugger and launcher monitor modes are not supported. The runner allocates serial ports itself for parallel workers. Automatic selection falls back to one worker on unsupported configurations, including x64 and ARM32; explicitly requesting multiple workers for an unsupported configuration fails. Routine worker connection, readiness and progress messages are suppressed; failures and final results remain visible. On Windows, ``Diagnostics\DeveloperValidation\ParallelUnitTestValidation.ps1`` checks result parity, fail-fast, worker crash recovery and process cleanup.
+Parallel execution currently supports x86 with the default TCP serial transport and loopback host only; debugger and launcher monitor modes are not supported. The runner allocates serial ports itself for parallel workers. Automatic selection falls back to one worker on unsupported configurations, including x64 and ARM32; explicitly requesting multiple workers for an unsupported configuration fails. Routine worker connection, readiness and progress messages are suppressed; failures and final results remain visible.
 
-The unit test engine starts QEMU under a small supervisor that terminates the VM when the runner exits, including on Ctrl-C or forced termination. The supervisor also exits when QEMU exits. If the supervisor itself is forcibly terminated independently, it cannot clean up its child. On Windows, run ``Diagnostics\DeveloperValidation\QemuCleanupValidation.ps1`` to verify forced-termination cleanup with QEMU installed.
+The unit test engine starts QEMU under a small supervisor that terminates the VM when the runner exits, including on Ctrl-C or forced termination. The supervisor also exits when QEMU exits. If the supervisor itself is forcibly terminated independently, it cannot clean up its child.
 
 Experimental ARM32 host-driven tests
 ------------------------------------
@@ -47,8 +49,6 @@ Methods must be static and return void or a scalar numeric, boolean or character
 If the runner cannot connect to QEMU, add ``-diag`` to the script arguments to show the QEMU command and serial endpoint. The runner also reports QEMU's standard error, an early emulator exit, or the last connection error when available.
 
 For the separate TestWorld smoke checks, build ``Mosa.Tool.Launcher.Console`` and ``Mosa.BareMetal.TestWorld.ARM32``, then run ``Tests\RunTestWorldSmoke-ARM32.bat`` or ``bash Tests/RunTestWorldSmoke-ARM32.sh``. These execute four fixed call-order checks at ``-o0``, not the host-driven unit-test suite. TestWorld at ``-oMax`` currently fails to report completion.
-
-Run ``Diagnostics/DeveloperValidation/ARM32UnitTestValidation.ps1`` in PowerShell to check integer and floating-point calls, void results, a deliberately wrong guest result and unmatched filters. It also checks full ARM32 TestWorld image compilation at ``-o8`` without booting that image. It requires QEMU; ``-OutputRoot`` changes the dedicated runtime-output directory.
 
 On Linux, execute the following to run the x86 unit tests:
 

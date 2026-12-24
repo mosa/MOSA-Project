@@ -22,6 +22,7 @@ public sealed class VirtIONet : BaseDeviceDriver, INetworkDevice
 	private bool failed;
 	private bool stopRequested;
 	private bool disposed;
+	private readonly NetworkDeviceCounters counters = new NetworkDeviceCounters();
 
 	public VirtIONet()
 	{
@@ -65,6 +66,8 @@ public sealed class VirtIONet : BaseDeviceDriver, INetworkDevice
 				return initialized && !failed && !disposed && !stopRequested ? protocol.MACAddress : null;
 		}
 	}
+
+	public NetworkDeviceStatistics GetStatistics() => counters.GetSnapshot();
 
 	public override void Initialize()
 	{
@@ -133,17 +136,29 @@ public sealed class VirtIONet : BaseDeviceDriver, INetworkDevice
 	public bool SendPacket(byte[] packet, uint offset, uint length)
 	{
 		if (packet == null)
+		{
+			counters.RecordTransmitRejected();
 			return false;
+		}
 		lock (sync)
 		{
 			if (!CanUseDevice())
+			{
+				counters.RecordTransmitRejected();
 				return false;
+			}
 			try
 			{
-				return protocol.SendPacket(packet, offset, length);
+				var success = protocol.SendPacket(packet, offset, length);
+				if (success)
+					counters.RecordTransmit(length);
+				else
+					counters.RecordTransmitRejected();
+				return success;
 			}
 			catch
 			{
+				counters.RecordTransmitRejected();
 				Fail();
 				throw;
 			}
@@ -153,17 +168,29 @@ public sealed class VirtIONet : BaseDeviceDriver, INetworkDevice
 	public int ReceivePacket(byte[] packet)
 	{
 		if (packet == null)
+		{
+			counters.RecordReceiveError();
 			return -1;
+		}
 		lock (sync)
 		{
 			if (!CanUseDevice())
+			{
+				counters.RecordReceiveError();
 				return -1;
+			}
 			try
 			{
-				return protocol.ReceivePacket(packet);
+				var result = protocol.ReceivePacket(packet);
+				if (result > 0)
+					counters.RecordReceive((uint)result);
+				else if (result < 0)
+					counters.RecordReceiveError();
+				return result;
 			}
 			catch
 			{
+				counters.RecordReceiveError();
 				Fail();
 				throw;
 			}

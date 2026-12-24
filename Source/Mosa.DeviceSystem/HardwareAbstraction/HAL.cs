@@ -43,6 +43,9 @@ public static class HAL
 
 	public static void Sleep(uint milliseconds) => hardwareAbstraction.Sleep(milliseconds);
 
+	/// <summary>Waits at least the requested interval; returns false if the timer is unavailable, stalls, or the interval is too large.</summary>
+	public static bool TryDelayMicroseconds(uint microseconds) => hardwareAbstraction.TryDelayMicroseconds(microseconds);
+
 	public static ConstrainedPointer AllocateMemory(uint size, uint alignment) => hardwareAbstraction.AllocateVirtualMemory(size, alignment);
 
 	public static ConstrainedPointer AllocateDmaMemory(uint size, uint alignment) => hardwareAbstraction.AllocateDmaMemory(size, alignment);

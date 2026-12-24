@@ -277,6 +277,10 @@ public sealed class BitTrackerStage : BaseMethodCompilerStage
 		if (!IsBitTrackable(virtualRegister))
 			return;
 
+		// A known result does not imply that division cannot throw.
+		if (InstructionSemantics.IsIntegerDivisionOrRemainder(virtualRegister.Definitions[0].Instruction))
+			return;
+
 		var value = virtualRegister.BitValue;
 
 		if (!value.IsResolved)

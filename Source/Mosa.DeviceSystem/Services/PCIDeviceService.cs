@@ -113,11 +113,13 @@ public class PCIDeviceService : BaseService
 		HAL.DebugWriteLine(" > PCI Device: ");
 		HAL.DebugWriteLine(driver.Name);
 
-		configuration.EnableDevice();
+		if (driver.EnableDevice)
+			configuration.EnableDevice();
 		if (driver.PollingOnly)
 			configuration.CommandRegister = (ushort)(configuration.CommandRegister | PCICommand.InterruptDisable);
+
 		var device = deviceService.Initialize(driver, parentDevice, driver.AutoStart, configuration, hardwareResources, DeviceBusType.PCI);
-		if (device.Status != DeviceStatus.Online && device.Status != DeviceStatus.Initializing)
+		if (driver.EnableDevice && device.Status != DeviceStatus.Online && device.Status != DeviceStatus.Initializing)
 		{
 			// DeviceService has already unwound driver initialization and performed
 			// its own error handling. Do not recursively call Stop from this layer.

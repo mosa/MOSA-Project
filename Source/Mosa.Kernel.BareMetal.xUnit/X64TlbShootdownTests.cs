@@ -13,7 +13,11 @@ namespace Mosa.Runtime.x64
 		[ThreadStatic] internal static ulong Cr4;
 		internal static readonly int[] Flushes = new int[256];
 		internal static readonly long[] Invalidated = new long[256];
+		internal static ulong CpuIdRAX(uint eax, ulong ecx) => 0;
 		internal static ulong CpuIdRBX(uint eax, uint ecx) => (ulong)ProcessorId << 24;
+		internal static ulong CpuIdRBX(uint eax, ulong ecx) => (ulong)ProcessorId << 24;
+		internal static ulong CpuIdRCX(uint eax, ulong ecx) => 0;
+		internal static ulong CpuIdRDX(uint eax, ulong ecx) => 0;
 		internal static ulong GetCR3() => 0x1000;
 		internal static void SetCR3(ulong value) => Interlocked.Increment(ref Flushes[ProcessorId]);
 		internal static ulong GetCR4() => Cr4;
@@ -29,6 +33,11 @@ namespace Mosa.Runtime.x64
 
 namespace Mosa.Kernel.BareMetal.x64
 {
+	internal static class ApStartup
+	{
+		internal static int GetProcessorIndex() => Mosa.Runtime.x64.Native.ProcessorId == 12 ? 0 : 1;
+	}
+
 	internal static class PageTable
 	{
 		private static int gate;
@@ -68,6 +77,10 @@ namespace Mosa.Kernel.BareMetal.xUnit
 		[Fact]
 		public async Task RegistersProcessorsAndAcknowledgesEveryMappingGeneration()
 		{
+			Pointer.Memory = new byte[0x12000];
+			new Pointer(0x10000).Store32(0x20, 12u << 24);
+			PageTable.Valid = false;
+			LocalAPIC.Sent = 0;
 			Native.ProcessorId = 12;
 			var mapping = new Pointer(0x10000);
 			Assert.Throws<InvalidOperationException>(() => TlbShootdown.Initialize(new[] { 12, 12 }, mapping, 0, 0, 0));

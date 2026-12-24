@@ -13,46 +13,9 @@ The compiler CLI also accepts ``-compile-filter {value}`` for a compile-only met
 
 For x64, emulator memory is at least 256 MiB; smaller ``-memory`` values are raised to that minimum. Other platforms retain their existing memory settings.
 
-On x86 BareMetal and supported x64 Limine boots, secondary processors are enabled by default.
-Use ``-bootoptions "secondary-processors=0"`` to disable them. The standard x64 kernel entry
-requests Limine SMP by default; the Nova managed entry does so when selected with
-``experimental-x64-nova=1``. The diagnostic ``x64-ap-inventory-test=1`` inspects the Limine
-processor inventory without releasing APs. The experimental ``x64-ap-quarantine=1`` instead releases
-APs to a native identity-checking trampoline that permanently halts them. With ``x64-ap-managed-test=1``,
-each AP briefly calls a nonallocating managed identity probe and returns to the trampoline. The alternative
-``x64-ap-parallel-test=1`` coordinates a bounded, nonallocating shared-counter probe across the BSP and
-APs before they return to quarantine; it requires the managed quarantine probe and does not enable
-scheduler work. The additional ``x64-ap-interrupt-test=1`` exercises SSE setup and a software interrupt on each AP before restoring
-its containment IDT. ``x64-ap-mtrr-test=1`` compares each AP's xAPIC base, PAT and APIC-page MTRR
-type with the BSP on supported Intel CPUs. The additional ``x64-ap-apic-register-test=1`` requires
-that MTRR test and a proven uncached alias audit; it reads each AP's local APIC ID, version, priorities
-and routing state under the mapping lock and checks its page-table and memory-type state. The separate
-``x64-ap-ipi-test=1`` requires the register probe and temporarily enables a quiescent AP's local APIC
-for two acknowledged IPIs before restoring its state. A sender failure stops startup and leaves the AP
-waiting with the shared IDT and mapping retained; this is not recoverable. The diagnostic-only
-``x64-ap-ipi-late-test=1`` holds AP interrupts disabled until a shortened acknowledgement wait expires,
-then checks delayed acceptance before fatal termination. ``x64-ap-tlb-test=1`` additionally
-checks a remapped private address after an IPI-triggered AP-local invalidation. The fatal
-``x64-ap-tlb-failure-test=1`` requires that test and at least two APs; it supplies a mismatched
-replacement value and checks that no later AP is released. Neither test establishes a production
-shootdown or frame-reuse safety. These probes remain isolated diagnostics; the normal x64 startup
-path brings APs into managed startup and enables scheduler work when the scheduler starts. Each AP
-switches to a protected private stack; quarantine retains bootloader memory, original stacks and GDT.
-Limine's IDT is undefined at AP entry, leaving an NMI/fault window before the quarantine trampoline
-installs its containment IDT; this experiment is not validated for physical hardware. The disable
-option takes precedence. The separate ``x64-scheduler-test=1`` option enables the TestWorld scheduler
-diagnostic. For Nova, ``experimental-x64-nova=1,ui=gui`` selects the experimental x64 UEFI
-desktop and its multicore scheduler; request multiple QEMU processors to exercise SMP.
-The x64 SMP path requires an Intel xAPIC configuration whose memory types can be audited, a working
-ACPI I/O PM timer, and compatible Limine/ACPI processor records; it fails closed otherwise. AP local
-APIC timers provide periodic scheduling, calibrated against the PM timer. The BSP retains its existing
-IRQ0 clock path. Multicore GC stop is not supported, and QEMU results do not establish physical-hardware
-safety. Other custom Limine entry points remain unsupported unless they explicitly opt into this path.
-See :doc:`demos` for launch scripts and limitations. The separately gated
-``x64-apic-register-test=1`` runs a read-only BSP APIC register probe only when the Intel
-memory-type audit succeeds, one firmware processor is enabled, and no Limine SMP request exists.
-It does not attach or configure the APIC. See the x64 UEFI diagnostic README and
-:doc:`a-dive-into-baremetal` for prerequisites, limitations and validation.
+For x86, ``-s Compiler.x86.LegacySupport=true`` currently replaces BMI2 variable shifts with legacy shifts. This does not disable BMI1 or guarantee compatibility with older processors.
+
+On x86 BareMetal and supported x64 Limine boots, secondary processors are enabled by default. Use ``-bootoptions "secondary-processors=0"`` to disable them. The standard x64 kernel entry and Nova managed entry request Limine SMP by default. For Nova, ``ui=gui`` selects the supported x64 UEFI desktop and its multicore scheduler; request multiple QEMU processors to exercise SMP. The x64 SMP path requires a compatible Intel xAPIC configuration, auditable memory types, a working ACPI I/O PM timer, and compatible Limine/ACPI processor records; it fails closed otherwise. AP local-APIC timers provide periodic scheduling, calibrated against the PM timer, while the BSP retains its IRQ0 clock path. Multicore GC stop is not supported, and QEMU results do not establish physical-hardware safety. Other custom Limine entry points remain unsupported unless they explicitly opt into this path. See :doc:`demos` for launch scripts and limitations.
 
 .. note:: ``{value}`` is the next argument
 

@@ -40,6 +40,14 @@ public static class Int64Tests
 		return first;
 	}
 
+	[MosaUnitTest(0xFFFFFFFFL)]
+	[MosaUnitTest(0x80000000L)]
+	[MosaUnitTest(0x10000007BL)]
+	public static long SignExtendTruncatedI4(long value)
+	{
+		return (int)value;
+	}
+
 	[MosaUnitTest(Series = "I8I8")]
 	public static long AndI8I8(long first, long second)
 	{

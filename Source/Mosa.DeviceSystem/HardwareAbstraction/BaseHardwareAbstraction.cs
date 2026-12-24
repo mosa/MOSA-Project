@@ -29,6 +29,8 @@ public abstract class BaseHardwareAbstraction
 
 	public abstract void Sleep(uint milliseconds);
 
+	public virtual bool TryDelayMicroseconds(uint microseconds) => false;
+
 	public abstract void ProcessInterrupt(byte irq);
 
 	public abstract ConstrainedPointer AllocateVirtualMemory(uint size, uint alignment);

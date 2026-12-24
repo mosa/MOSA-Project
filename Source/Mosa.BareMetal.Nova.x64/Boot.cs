@@ -23,7 +23,7 @@ public static class Boot
 	public static void LimineInitialize(ulong request)
 	{
 		BootOptions.SetupStaticOptions();
-		if (BootOptions.IsValue("experimental-x64-nova", "1"))
+		if (Program.UseWindowsDesktop())
 			LimineBoot.Initialize(request);
 		else
 			Initialize(request);

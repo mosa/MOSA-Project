@@ -9,9 +9,9 @@ namespace Mosa.DeviceSystem.Disks;
 /// </summary>
 public class DiskPartitionConfiguration : BaseDeviceConfiguration
 {
-	public uint StartLBA { get; set; }
+	public ulong StartLBA { get; set; }
 
-	public uint TotalBlocks { get; set; }
+	public ulong TotalBlocks { get; set; }
 
 	public bool ReadOnly { get; set; }
 

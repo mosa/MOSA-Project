@@ -10,8 +10,8 @@ namespace Mosa.Kernel.BareMetal.x86;
 
 public static class PlatformPlug
 {
-	private const uint BootReservedAddress = 0x02FF0000; // 16 pages immediately before the initial GC pool
-	private const uint BootReservedSize = 16 * 4096;
+	private const uint BootReservedAddress = 0x02FC0000;
+	private const uint BootReservedSize = 64 * 4096;
 	private const uint InitialGCMemoryPoolAddress = 0x03000000;  // @ 48MB
 	private const uint InitialGCMemoryPoolSize = 16 * 1024 * 1024;  // [Size=16MB]
 

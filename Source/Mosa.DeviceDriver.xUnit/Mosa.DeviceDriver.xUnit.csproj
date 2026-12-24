@@ -32,6 +32,7 @@
 		<Compile Include="..\Mosa.DeviceSystem\Services\**\*.cs" Link="Services\%(RecursiveDir)%(Filename)%(Extension)" />
 		<Compile Include="..\Mosa.DeviceSystem\Disks\**\*.cs" Link="Disks\%(RecursiveDir)%(Filename)%(Extension)" />
 		<Compile Include="..\Mosa.DeviceSystem\Network\INetworkDevice.cs" Link="Network\INetworkDevice.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Network\NetworkDeviceStatistics.cs" Link="Network\NetworkDeviceStatistics.cs" />
 		<Compile Include="..\Mosa.DeviceSystem\Graphics\IGraphicsDevice.cs" Link="Graphics\IGraphicsDevice.cs" />
 		<Compile Include="..\Mosa.DeviceSystem\Graphics\FrameBuffer32.cs" Link="Graphics\FrameBuffer32.cs" />
 		<Compile Include="..\Mosa.DeviceSystem\Misc\ConstrainedPointer.cs" Link="Misc\ConstrainedPointer.cs" />

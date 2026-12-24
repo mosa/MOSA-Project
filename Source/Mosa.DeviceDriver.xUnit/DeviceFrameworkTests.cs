@@ -200,7 +200,7 @@ public sealed class DeviceFrameworkTests
 
 		Assert.Throws<InvalidOperationException>(() => driver.ReadBlock(0, 1));
 		Assert.False(driver.ReadBlock(0, 1, new byte[512]));
-		Assert.Throws<ArgumentOutOfRangeException>(() => driver.ReadBlock(2, 1, new byte[512]));
+		Assert.False(driver.ReadBlock(2, 1, new byte[512]));
 	}
 
 	private sealed class ThrowingDriver : BaseDeviceDriver
@@ -246,13 +246,13 @@ public sealed class DeviceFrameworkTests
 
 		public bool Release(uint drive) => true;
 
-		public bool ReadBlock(uint drive, uint block, uint count, byte[] data) => ReadResult;
+		public bool ReadBlock(uint drive, ulong block, uint count, byte[] data) => ReadResult;
 
-		public bool WriteBlock(uint drive, uint block, uint count, byte[] data) => true;
+		public bool WriteBlock(uint drive, ulong block, uint count, byte[] data) => true;
 
 		public uint GetSectorSize(uint drive) => 512;
 
-		public uint GetTotalSectors(uint drive) => 2;
+		public ulong GetTotalSectors(uint drive) => 2;
 
 		public bool CanWrite(uint drive) => true;
 	}
