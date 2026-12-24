@@ -7,6 +7,7 @@ param(
 	[int] $Processors = 1,
 	[ValidateRange(256, 4096)]
 	[int] $MemoryMB = 256,
+	[switch] $DisableXsave,
 	[switch] $IntelMtrrProbe,
 	[switch] $ApicRegisterProbe,
 	[switch] $ApicRegisterFailureProbe,
@@ -197,6 +198,7 @@ try {
 	$port = $listener.LocalEndpoint.Port
 	$listener.Stop()
 	$cpu = if ($IntelMtrrProbe) { 'max,vendor=GenuineIntel' } else { 'max' }
+	if ($DisableXsave) { $cpu += ',-xsave' }
 	$arguments = "-machine q35 -cpu $cpu -smp $Processors -m $MemoryMB -display none -no-reboot -monitor tcp:127.0.0.1:$port,server,nowait -serial file:serial.txt -drive if=pflash,format=raw,readonly=on,file=`"$firmware`" -drive format=raw,file=disk.img"
 	$process = Start-Process -FilePath $qemu -WorkingDirectory $work -ArgumentList $arguments -PassThru -WindowStyle Hidden
 	$deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
@@ -326,6 +328,10 @@ if ($ApParallelProbe) { $probesComplete = $probesComplete -and $output.Contains(
 if ($ApApicRegisterProbe) { $probesComplete = $probesComplete -and $output.Contains('x64.LocalAPIC: audited mapping protected from remaps and release') }
 if ($DefaultSmpStartupProbe) { $probesComplete = $probesComplete -and $output.Contains('MOSA X64 AP STARTUP PROBE OK') -and ($output -match "(?m)^x64\.AP: online \(parked\): $($Processors - 1)\r?$") }
 if ($ApTimerProbe) { $probesComplete = $probesComplete -and ([regex]::Matches($output, '(?m)^x64\.AP: one-shot timer verified for ID: \d+\r?$').Count -eq ($Processors - 1)) }
+if ($SchedulerProbe) {
+	$xsaveMarker = if ($DisableXsave) { 'MOSA X64 XSAVE DISABLED' } else { 'MOSA X64 XSAVE ENABLED' }
+	$probesComplete = $probesComplete -and $output.Contains($xsaveMarker)
+}
 			if ($ApIdentityFailureProbe -or $ApTimeoutProbe -or $ApPrerequisiteProbe -or $ApExceptionProbe -or $ApManagedFailureProbe -or $ApMtrrFailureProbe -or $ApParallelFailureProbe -or $ApApicRegisterFailureProbe -or $ApIpiFailureProbe -or $ApIpiLateProbe -or $ApIpiPreflightFailureProbe -or $ApIpiCleanupFailureProbe -or $ApTlbFailureProbe) { $probesComplete = $output.Contains($framebufferMarker) -and $faultComplete }
 			if (($ApExceptionProbe -or $ApManagedFailureProbe -or $ApMtrrFailureProbe -or $ApParallelFailureProbe -or $ApApicRegisterFailureProbe -or $ApIpiFailureProbe -or $ApIpiLateProbe -or $ApIpiPreflightFailureProbe -or $ApIpiCleanupFailureProbe -or $ApTlbFailureProbe) -and $output.Contains('x64.AP: releasing APIC ID: 2')) { throw "A later AP was released after the failure: $output" }
 			if (!$smpRequested -and $output.Contains('MOSA X64 LIMINE PARKED CPUS:')) { throw "Unexpected Limine SMP inventory: $output" }

@@ -26,4 +26,17 @@ internal static partial class IntrinsicMethods
 		context.AppendInstruction(X64.Mov64, register, address);
 		context.AppendInstruction(X64.Fxrstor, null, register);
 	}
+
+	[IntrinsicMethod("Mosa.Compiler.x64.Intrinsic::XsetbvLegacy")]
+	private static void XsetbvLegacy(Context context, Transform transform)
+	{
+		var ecx = transform.PhysicalRegisters.Allocate32(CPURegister.RCX);
+		var eax = transform.PhysicalRegisters.Allocate32(CPURegister.RAX);
+		var edx = transform.PhysicalRegisters.Allocate32(CPURegister.RDX);
+
+		context.SetInstruction(X64.Mov32, ecx, Operand.Constant32_0);
+		context.AppendInstruction(X64.Mov32, eax, Operand.CreateConstant32(3));
+		context.AppendInstruction(X64.Mov32, edx, Operand.Constant32_0);
+		context.AppendInstruction(X64.Xsetbv, null, ecx, eax, edx);
+	}
 }

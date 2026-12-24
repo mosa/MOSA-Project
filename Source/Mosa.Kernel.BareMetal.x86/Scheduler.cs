@@ -71,11 +71,14 @@ public static class Scheduler
 		stackTop.Store32(-60, 0);     // EDI
 
 		var frame = stackTop - 60;
-		var extendedState = new Pointer((frame.ToUInt32() - 528) & 0xFFFFFFF0u);
-		for (var offset = 0u; offset < 512; offset += 4)
+		var extendedState = new Pointer((frame.ToUInt32() - 640) & 0xFFFFFFC0u);
+
+		for (var offset = 0u; offset < 576; offset += 4)
 			extendedState.Store32(offset, 0);
+
 		extendedState.Store16(0, 0x037F);
 		extendedState.Store32(24, 0x1F80);
+		extendedState.Store32(512, 3);
 
 		Debug.WriteLine("x86.Scheduler:SetupThreadStack() [Exit]");
 

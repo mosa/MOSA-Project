@@ -21,4 +21,8 @@ public static class ExtendedState
 	/// </summary>
 	[DllImport("Mosa.Compiler.x64.Intrinsic::Fxrstor")]
 	public static extern void Restore(ulong address);
+
+	/// <summary>Sets XCR0 to x87 and SSE only. Requires XSAVE support and CR4.OSXSAVE enabled.</summary>
+	[DllImport("Mosa.Compiler.x64.Intrinsic::XsetbvLegacy")]
+	public static extern void ConfigureX87AndSse();
 }

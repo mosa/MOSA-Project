@@ -39,7 +39,7 @@ internal static partial class IntrinsicMethods
 		var interrupt = Operand.CreateLabel(method, transform.Is32BitPlatform);
 		var rsp = transform.PhysicalRegisters.Allocate64(CPURegister.RSP);
 		var rax = transform.PhysicalRegisters.Allocate64(CPURegister.RAX);
-		var stackMask = Operand.CreateConstant64(0xFFFFFFFFFFFFFFF0UL);
+		var stackMask = Operand.CreateConstant64(0xFFFFFFFFFFFFFFC0UL);
 		var vector = Operand.CreateConstant64((ulong)irq);
 
 		context.SetInstruction(X64.Cli);
@@ -51,9 +51,15 @@ internal static partial class IntrinsicMethods
 			context.AppendInstruction(X64.Push64, null, transform.PhysicalRegisters.Allocate64(register));
 
 		context.AppendInstruction(X64.Mov64, rax, rsp);
+		context.AppendInstruction(X64.Sub64, rsp, rsp, Operand.CreateConstant64(640));
 		context.AppendInstruction(X64.And64, rsp, rsp, stackMask);
-		context.AppendInstruction(X64.Sub64, rsp, rsp, Operand.CreateConstant64(512));
-		context.AppendInstruction(X64.Fxsave, null, rsp);
+		context.AppendInstruction(X64.MovStore64, null, rsp, Operand.CreateConstant64(576), rax);
+
+		for (var offset = 512u; offset < 576; offset += 4)
+			context.AppendInstruction(X64.MovStore32, null, rsp, Operand.CreateConstant64(offset), Operand.Constant32_0);
+
+		context = AppendInterruptState(context, transform, rsp, false);
+		context.AppendInstruction(X64.MovLoad64, rax, rsp, Operand.CreateConstant64(576));
 		context.AppendInstruction(X64.Push64, null, rax);
 		context.AppendInstruction(X64.Call, null, interrupt);
 		context.AppendInstruction(X64.Pop64, rsp);
@@ -63,17 +69,55 @@ internal static partial class IntrinsicMethods
 	private static void AppendInterruptRestore(Context context, Transform transform)
 	{
 		var rsp = transform.PhysicalRegisters.Allocate64(CPURegister.RSP);
-		var rax = transform.PhysicalRegisters.Allocate64(CPURegister.RAX);
-		context.AppendInstruction(X64.Mov64, rax, rsp);
-		context.AppendInstruction(X64.And64, rax, rax, Operand.CreateConstant64(0xFFFFFFFFFFFFFFF0UL));
-		context.AppendInstruction(X64.Sub64, rax, rax, Operand.CreateConstant64(512));
-		context.AppendInstruction(X64.Fxrstor, null, rax);
+		var rbx = transform.PhysicalRegisters.Allocate64(CPURegister.RBX);
+
+		context.AppendInstruction(X64.Mov64, rbx, rsp);
+		context.AppendInstruction(X64.Sub64, rbx, rbx, Operand.CreateConstant64(640));
+		context.AppendInstruction(X64.And64, rbx, rbx, Operand.CreateConstant64(0xFFFFFFFFFFFFFFC0UL));
+		context = AppendInterruptState(context, transform, rbx, true);
 
 		for (var index = InterruptRegisters.Length - 1; index >= 0; index--)
 			context.AppendInstruction(X64.Pop64, transform.PhysicalRegisters.Allocate64(InterruptRegisters[index]));
 
 		context.AppendInstruction(X64.Add64, rsp, rsp, Operand.CreateConstant64(16));
 		context.AppendInstruction(InterruptReturn64);
+	}
+
+	private static Context AppendInterruptState(Context context, Transform transform, Operand address, bool restore)
+	{
+		var rcx = transform.PhysicalRegisters.Allocate64(CPURegister.RCX);
+		var ecx = transform.PhysicalRegisters.Allocate32(CPURegister.RCX);
+		var eax = transform.PhysicalRegisters.Allocate32(CPURegister.RAX);
+		var edx = transform.PhysicalRegisters.Allocate32(CPURegister.RDX);
+		var blocks = transform.CreateNewBlockContexts(4, context.Label);
+		var checkXcr0 = blocks[0];
+		var xsave = blocks[1];
+		var fallback = blocks[2];
+		var next = blocks[3];
+
+		context.AppendInstruction(X64.MovCRLoad64, rcx, transform.PhysicalRegisters.Allocate64(CPURegister.CR4));
+		context.AppendInstruction(X64.Test32, null, ecx, Operand.CreateConstant32(1u << 18));
+		context.AppendInstruction(X64.Branch, ConditionCode.NotEqual, checkXcr0.Block);
+		context.AppendInstruction(X64.Jmp, fallback.Block);
+
+		checkXcr0.AppendInstruction(X64.Mov32, ecx, Operand.Constant32_0);
+		checkXcr0.AppendInstruction2(X64.Xgetbv, eax, edx, ecx);
+		checkXcr0.AppendInstruction(X64.And32, eax, eax, Operand.CreateConstant32(3));
+		checkXcr0.AppendInstruction(X64.Cmp32, null, eax, Operand.CreateConstant32(3));
+		checkXcr0.AppendInstruction(X64.Branch, ConditionCode.Equal, xsave.Block);
+		checkXcr0.AppendInstruction(X64.Jmp, fallback.Block);
+
+		xsave.AppendInstruction(X64.Mov32, eax, Operand.CreateConstant32(3));
+		xsave.AppendInstruction(X64.Mov32, edx, Operand.Constant32_0);
+		xsave.AppendInstruction(restore ? X64.Xrstor : X64.Xsave, null, address, eax, edx);
+		xsave.AppendInstruction(X64.Jmp, next.Block);
+
+		fallback.AppendInstruction(restore ? X64.Fxrstor : X64.Fxsave, null, address);
+		if (!restore)
+			fallback.AppendInstruction(X64.MovStore32, null, address, Operand.CreateConstant64(512), Operand.CreateConstant32(3));
+
+		fallback.AppendInstruction(X64.Jmp, next.Block);
+		return next;
 	}
 
 	private static bool HasCpuErrorCode(int vector) => vector is 8 or 10 or 11 or 12 or 13 or 14 or 17 or 21 or 29 or 30;

@@ -67,6 +67,10 @@ public static class X64
 	public static readonly BaseInstruction Int = new Int();
 	public static readonly BaseInstruction Fxsave = new Fxsave();
 	public static readonly BaseInstruction Fxrstor = new Fxrstor();
+	public static readonly BaseInstruction Xsave = new Xsave();
+	public static readonly BaseInstruction Xrstor = new Xrstor();
+	public static readonly BaseInstruction Xgetbv = new Xgetbv();
+	public static readonly BaseInstruction Xsetbv = new Xsetbv();
 	public static readonly BaseInstruction Invlpg = new Invlpg();
 	public static readonly BaseInstruction IRetd = new IRetd();
 	public static readonly BaseInstruction Jmp = new Jmp();

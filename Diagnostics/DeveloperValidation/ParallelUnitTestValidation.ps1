@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 if ($env:OS -ne 'Windows_NT') { throw 'This validation requires Windows and Get-CimInstance.' }
 if ([Environment]::ProcessorCount -lt 2) { throw 'This validation requires at least two available processors.' }
 
-$root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 foreach ($project in @('Source\Mosa.Utility.UnitTests\Mosa.Utility.UnitTests.csproj', 'Source\Mosa.UnitTests.BareMetal.x86\Mosa.UnitTests.BareMetal.x86.csproj', 'Source\Mosa.Plug.Korlib.x86\Mosa.Plug.Korlib.x86.csproj', 'Diagnostics\DeveloperValidation\DirectIRValidation\DirectIRValidation.csproj')) {
 	& dotnet build (Join-Path $root $project) --nologo -v quiet
 	if ($LASTEXITCODE -ne 0) { throw "Build failed: $project" }
@@ -48,12 +48,12 @@ try {
 		$text = Get-Content -LiteralPath $log -Raw -ErrorAction SilentlyContinue
 		if ($process.HasExited) { throw 'Recovery run exited before fault injection.' }
 		$supervisors = @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $($process.Id)" | Where-Object { $_.CommandLine -like '*--qemu-supervisor*' })
-			$qemus = @(foreach ($supervisor in $supervisors) { Get-CimInstance Win32_Process -Filter "ParentProcessId = $($supervisor.ProcessId)" | Where-Object { $_.Name -eq 'qemu-system-i386.exe' } })
-			if ($qemus.Count -eq 2) { break }
-		}
+		$qemus = @(foreach ($supervisor in $supervisors) { Get-CimInstance Win32_Process -Filter "ParentProcessId = $($supervisor.ProcessId)" | Where-Object { $_.Name -eq 'qemu-system-i386.exe' } })
+		if ($qemus.Count -eq 2 -and $text -match 'Starting Unit Test Engine') { break }
 	}
 	if ($qemus.Count -ne 2) { throw 'Could not identify two running QEMU workers.' }
 	if (@($qemus | Where-Object { $_.CommandLine -notmatch ' -snapshot(?:\s|$)' }).Count -ne 0) { throw 'Workers did not use snapshot disks.' }
+	Start-Sleep -Seconds 12
 	Stop-Process -Id $qemus[0].ProcessId -Force
 	if (!$process.WaitForExit(180000)) { throw 'Recovery run did not finish in time.' }
 	$text = Get-Content -LiteralPath $log -Raw
