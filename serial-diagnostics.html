@@ -87,8 +87,10 @@
 <li class="toctree-l1"><a class="reference internal" href="software-graphics.html">Software graphics architecture</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Serial diagnostic records</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="#existing-diagnostic-conventions">Existing diagnostic conventions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#benchmark-output-and-result-markers-today">Benchmark output and result markers today</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#proposed-record-shape">Proposed record shape</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#methods-and-data-points">Methods and data points</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#future-benchmark-data-and-existing-outcomes">Future benchmark data and existing outcomes</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#serial-bandwidth">Serial bandwidth</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#compatibility-and-operational-safety">Compatibility and operational safety</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#migration">Migration</a></li>
@@ -142,19 +144,18 @@
              
   <section id="serial-diagnostic-records">
 <h1>Serial diagnostic records<a class="headerlink" href="#serial-diagnostic-records" title="Link to this heading"></a></h1>
-<p>This page proposes a readable, line-oriented format for future MOSA serial
-diagnostics. It is a direction for new or deliberately migrated output, not a
-description of a format already implemented. Existing diagnostics, benchmark
-output, device drivers and host tools remain unchanged until they are explicitly
-updated. No boot option or filtering behavior described here is available merely
-because it appears in this proposal.</p>
+<p>This page describes a readable, line-oriented format for MOSA serial
+diagnostics. The bare-metal compiler benchmark emits <code class="docutils literal notranslate"><span class="pre">M1</span></code> data records; other
+uses are a direction for future or deliberately migrated output. Existing
+diagnostics and device drivers remain unchanged until explicitly updated. No
+boot option or filtering behavior is available merely because it appears here.</p>
 <p>The same text should be useful in a terminal, a QEMU serial capture, or a
 physical serial bridge. Humans should be able to read it without a decoder;
 tools should be able to select a subsystem, severity, or event without relying
 on message wording.</p>
 <section id="existing-diagnostic-conventions">
 <h2>Existing diagnostic conventions<a class="headerlink" href="#existing-diagnostic-conventions" title="Link to this heading"></a></h2>
-<p>Current kernel diagnostics are human-readable text, not <code class="docutils literal notranslate"><span class="pre">M1</span></code> records.
+<p>Most current kernel diagnostics are human-readable text, not <code class="docutils literal notranslate"><span class="pre">M1</span></code> records.
 When enabled, the kernel debug writer emits <code class="docutils literal notranslate"><span class="pre">[Serial</span> <span class="pre">Debug]</span></code> at setup and uses
 line feeds for <code class="docutils literal notranslate"><span class="pre">WriteLine</span></code>. Callers also use <code class="docutils literal notranslate"><span class="pre">Write</span></code> to assemble lines, and
 some messages contain embedded newlines. Output depends on the platform and
@@ -174,15 +175,61 @@ heap size and address.</p></li>
 <code class="docutils literal notranslate"><span class="pre">***Fatal***</span></code> and <code class="docutils literal notranslate"><span class="pre">##KILL##</span></code> from the kernel debug helper. Their presence
 must not be interpreted as a guaranteed complete crash report.</p></li>
 <li><p>Multi-line dumps, such as <code class="docutils literal notranslate"><span class="pre">BootMemoryMap</span> <span class="pre">-</span> <span class="pre">Dump:</span></code>, contain headings and
-<code class="docutils literal notranslate"><span class="pre">Start:</span></code>, <code class="docutils literal notranslate"><span class="pre">Size:</span></code> and <code class="docutils literal notranslate"><span class="pre">Type:</span></code> fields. Benchmark <code class="docutils literal notranslate"><span class="pre">SAMPLE</span></code> and
-<code class="docutils literal notranslate"><span class="pre">SUMMARY</span></code> lines have their own documented format; see
-<a class="reference internal" href="baremetal-benchmarks.html"><span class="doc">Bare-metal compiler benchmarks</span></a>.</p></li>
+<code class="docutils literal notranslate"><span class="pre">Start:</span></code>, <code class="docutils literal notranslate"><span class="pre">Size:</span></code> and <code class="docutils literal notranslate"><span class="pre">Type:</span></code> fields. Older benchmark captures contain
+<code class="docutils literal notranslate"><span class="pre">SAMPLE</span></code> and <code class="docutils literal notranslate"><span class="pre">SUMMARY</span></code> lines; see <a class="reference internal" href="baremetal-benchmarks.html"><span class="doc">Bare-metal compiler benchmarks</span></a> for the
+current benchmark format.</p></li>
 </ul>
 <p>These are conventions, not a fully consistent grammar: naming and spacing vary,
 not every entry has an exit, and output can be disabled or truncated. Hex
 formatting is call-site dependent, so do not assume every number has a <code class="docutils literal notranslate"><span class="pre">0x</span></code>
 prefix. Treat legacy lines as raw text; any heuristic classification should be
 optional and should retain the original line.</p>
+</section>
+<section id="benchmark-output-and-result-markers-today">
+<h2>Benchmark output and result markers today<a class="headerlink" href="#benchmark-output-and-result-markers-today" title="Link to this heading"></a></h2>
+<p>The bare-metal compiler benchmark writes <code class="docutils literal notranslate"><span class="pre">M1</span></code> data records to serial debug
+output when it runs, while preserving its existing completion markers:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">M1</span> <span class="n">I</span> <span class="n">bench</span> <span class="n">clock</span> <span class="n">hz</span><span class="o">=</span><span class="mi">3579545</span> <span class="n">mask</span><span class="o">=</span><span class="mi">16777215</span>
+<span class="n">M1</span> <span class="n">I</span> <span class="n">bench</span> <span class="n">config</span> <span class="n">warmups</span><span class="o">=</span><span class="mi">2</span> <span class="n">samples</span><span class="o">=</span><span class="mi">5</span> <span class="n">minimum_ticks</span><span class="o">=</span><span class="mi">357955</span>
+<span class="n">M1</span> <span class="n">I</span> <span class="n">bench</span> <span class="n">sample</span> <span class="n">name</span><span class="o">=</span><span class="s2">"fib(27)"</span> <span class="n">sample</span><span class="o">=</span><span class="mi">0</span> <span class="n">ops</span><span class="o">=</span><span class="mi">1</span> <span class="n">ticks</span><span class="o">=</span><span class="mi">357955</span> <span class="n">checksum</span><span class="o">=</span><span class="mi">196418</span>
+<span class="n">M1</span> <span class="n">I</span> <span class="n">bench</span> <span class="n">summary</span> <span class="n">name</span><span class="o">=</span><span class="s2">"fib(27)"</span> <span class="n">ops</span><span class="o">=</span><span class="mi">1</span> <span class="nb">min</span><span class="o">=</span><span class="mi">357955</span> <span class="nb">max</span><span class="o">=</span><span class="mi">357955</span> <span class="n">total</span><span class="o">=</span><span class="mi">1789775</span> <span class="n">samples</span><span class="o">=</span><span class="mi">5</span> <span class="n">unit</span><span class="o">=</span><span class="n">ticks</span>
+<span class="n">BENCHMARKS</span><span class="p">,</span><span class="n">PASS</span>
+</pre></div>
+</div>
+<p>The numeric sample and summary values above illustrate the format, not a
+measured result. Older captures use <code class="docutils literal notranslate"><span class="pre">BENCHMARKS,CLOCK</span></code>, CSV <code class="docutils literal notranslate"><span class="pre">SAMPLE</span></code> and
+<code class="docutils literal notranslate"><span class="pre">SUMMARY</span></code> lines. The clock header gives the tick frequency and counter mask.
+Preserve the raw lines, sample index,
+operation count, elapsed ticks, checksum and summary fields. Convert ticks to
+time only with the reported frequency and normalize by operation count when
+comparing results. Keep warmup and calibration outside the measured interval;
+serial output occurs after each sample’s measurement. See
+<a class="reference internal" href="baremetal-benchmarks.html"><span class="doc">Bare-metal compiler benchmarks</span></a> for execution conditions, clock limitations and
+interpretation.</p>
+<p><code class="docutils literal notranslate"><span class="pre">BENCHMARKS,PASS</span></code> means the benchmark runner completed its validated workloads;
+it does not mean that unrelated tests passed. An unavailable timer reports
+<code class="docutils literal notranslate"><span class="pre">BENCHMARKS,SKIP,performance</span> <span class="pre">timer</span> <span class="pre">unavailable</span></code> instead. A checksum, timer or
+sampling failure throws and does not emit <code class="docutils literal notranslate"><span class="pre">BENCHMARKS,PASS</span></code>; the current
+benchmark runner does not promise a <code class="docutils literal notranslate"><span class="pre">BENCHMARKS,FAIL</span></code> line. Missing PASS is an
+incomplete or unknown outcome, not proof of success or a specific failure.</p>
+<p>Other existing markers have different scopes:</p>
+<ul class="simple">
+<li><p>Some demo entry points emit <code class="docutils literal notranslate"><span class="pre">##PASS##</span></code>. The launcher’s test monitor searches
+received lines for that marker as its success condition; this does not assert
+that every possible test or benchmark ran.</p></li>
+<li><p>The GC object extent test emits <code class="docutils literal notranslate"><span class="pre">##PASS##</span></code> or <code class="docutils literal notranslate"><span class="pre">##FAIL##</span></code>; on failure it also
+calls the fatal helper. <code class="docutils literal notranslate"><span class="pre">##FAIL##</span></code> is not a universal launcher failure
+marker. The launcher explicitly recognizes <code class="docutils literal notranslate"><span class="pre">##KILL##</span></code> as a kill signal.</p></li>
+<li><p>The optional TestWorld hardware smoke test emits <code class="docutils literal notranslate"><span class="pre">MOSA-HW-START</span> <span class="pre">&lt;run-id&gt;</span></code>,
+<code class="docutils literal notranslate"><span class="pre">MOSA-HW-ARCH</span> <span class="pre">&lt;architecture&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">MOSA-HW-PASS</span> <span class="pre">arithmetic-memory</span></code> or
+<code class="docutils literal notranslate"><span class="pre">MOSA-HW-FAIL</span> <span class="pre">arithmetic-memory</span></code>; its success path also emits
+<code class="docutils literal notranslate"><span class="pre">MOSA-HW-END</span> <span class="pre">&lt;run-id&gt;</span></code>. The hardware result covers that check, not the
+entire machine.</p></li>
+</ul>
+<p>These markers are meaningful to existing consumers. Preserve their exact spelling
+and handling until those consumers are deliberately migrated. Disabled or lost
+serial output, a disconnect, timeout, or missing completion marker must not be
+reported as PASS.</p>
 </section>
 <section id="proposed-record-shape">
 <h2>Proposed record shape<a class="headerlink" href="#proposed-record-shape" title="Link to this heading"></a></h2>
@@ -223,8 +270,8 @@ on stable fields rather than parsing its prose:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">M1</span> <span class="n">E</span> <span class="n">storage</span> <span class="n">read</span><span class="o">.</span><span class="n">failed</span> <span class="n">device</span><span class="o">=</span><span class="mi">0</span> <span class="n">block</span><span class="o">=</span><span class="mi">42</span> <span class="n">message</span><span class="o">=</span><span class="s2">"request timed out"</span>
 </pre></div>
 </div>
-<p>Examples are illustrative only; they do not imply that these events or fields
-are emitted today. For example, the legacy <code class="docutils literal notranslate"><span class="pre">GCMemory:Setup()</span></code> and
+<p>The boot, memory and storage examples are illustrative only; they do not imply
+that those events or fields are emitted today. For example, the legacy <code class="docutils literal notranslate"><span class="pre">GCMemory:Setup()</span></code> and
 <code class="docutils literal notranslate"><span class="pre">GCMemory:Setup()</span> <span class="pre">[Exit]</span></code> pair could eventually become:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">M1</span> <span class="n">T</span> <span class="n">memory</span> <span class="n">method</span><span class="o">.</span><span class="n">enter</span> <span class="n">method</span><span class="o">=</span><span class="n">GCMemory</span><span class="o">.</span><span class="n">Setup</span>
 <span class="n">M1</span> <span class="n">T</span> <span class="n">memory</span> <span class="n">method</span><span class="o">.</span><span class="n">exit</span> <span class="n">method</span><span class="o">=</span><span class="n">GCMemory</span><span class="o">.</span><span class="n">Setup</span>
@@ -259,6 +306,32 @@ They describe time since a documented origin and must not be interpreted as wall
 clock time. Omit a timestamp or duration if no reliable clock is available. If a
 counter wraps, its width and frequency must be documented for that event.</p>
 </section>
+<section id="future-benchmark-data-and-existing-outcomes">
+<h2>Future benchmark data and existing outcomes<a class="headerlink" href="#future-benchmark-data-and-existing-outcomes" title="Link to this heading"></a></h2>
+<p>The compiler benchmark uses the <code class="docutils literal notranslate"><span class="pre">M1</span></code> data records shown above and retains its
+existing outcome messages. Other benchmark producers can migrate individually,
+with their consumers and event schemas updated together.</p>
+<p>Retain the existing PASS, FAIL and SKIP messages exactly as they are, including <code class="docutils literal notranslate"><span class="pre">BENCHMARKS,PASS</span></code>,
+<code class="docutils literal notranslate"><span class="pre">##PASS##</span></code>, <code class="docutils literal notranslate"><span class="pre">##FAIL##</span></code>, <code class="docutils literal notranslate"><span class="pre">##KILL##</span></code> and the hardware smoke markers; do not
+replace them with <code class="docutils literal notranslate"><span class="pre">M1</span></code> result records. The current benchmark runner reports
+an unavailable timer with <code class="docutils literal notranslate"><span class="pre">BENCHMARKS,SKIP,performance</span> <span class="pre">timer</span> <span class="pre">unavailable</span></code> and
+does not guarantee a FAIL line on exceptions. These markers have different scopes
+and must not be interpreted interchangeably.</p>
+<p>Define benchmark names, units and field meanings as stable event schemas before
+use. Preserve raw timing and operation counts rather than transmitting only
+rounded rates; include enough clock and run context to interpret captured data,
+including when records are separated or lost. A future host may associate
+samples with a run using a boot or run identifier when available, but must not
+assume a missing identifier or terminal result. Report PASS only after validation
+and completion; FAIL and SKIP must be distinct from an incomplete or unknown
+run. Do not equate an individual check’s PASS with an overall boot, test-suite
+or benchmark PASS.</p>
+<p>Keep existing outcome markers visible when verbose trace or sample records are
+filtered, and avoid per-sample allocation and serial writes inside the timed
+interval. The current benchmark formats each line as an allocated string after
+measurement; allocation-free output remains future work. Summary-only modes may
+reduce traffic but should explicitly state when individual samples were omitted.</p>
+</section>
 <section id="serial-bandwidth">
 <h2>Serial bandwidth<a class="headerlink" href="#serial-bandwidth" title="Link to this heading"></a></h2>
 <p>Serial links are slow, so keep records short as well as readable. At 115200 baud
@@ -285,8 +358,8 @@ serial output can substantially slow execution.</p></li>
 unit-test request/result protocol. A separate transport or an explicitly
 designed and negotiated protocol change would be needed. See
 <a class="reference internal" href="unit-tests.html"><span class="doc">Unit tests</span></a>.</p></li>
-<li><p>Keep existing plain-text diagnostics and existing formats such as benchmark
-CSV readable during migration. Do not reinterpret a legacy line as a record
+<li><p>Keep existing plain-text diagnostics and historical benchmark CSV captures
+readable during migration. Do not reinterpret a legacy line as a record
 merely because it contains similar words.</p></li>
 <li><p>Serial output is not authenticated or encrypted. Do not emit credentials,
 tokens, webhook URLs, private data, or sensitive parameter values. Treat

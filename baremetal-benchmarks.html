@@ -217,10 +217,21 @@ also fails. The adapter extends the hardware counter to 32-bit logical ticks.
 Consecutive reads must be less than one hardware period apart: approximately
 4.69 seconds for a 24-bit timer, or 1200 seconds for a 32-bit timer. Avoid pausing
 the VM/debugger during a run; the timer cannot detect multiple intervening wraps.</p>
-<p>Results go to serial debug output. <code class="docutils literal notranslate"><span class="pre">SAMPLE</span></code> lines are CSV:
-<code class="docutils literal notranslate"><span class="pre">kind,name,sample,operations,ticks,checksum</span></code>. <code class="docutils literal notranslate"><span class="pre">SUMMARY</span></code> lines give min/max/total
-ticks, operations per sample, and sample count. The clock header supplies the
-conversion:</p>
+<p>Results go to serial debug output as compact text records. The clock and
+configuration records describe the tick frequency, counter mask, warmups,
+samples and minimum sample duration. For example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">M1</span> <span class="n">I</span> <span class="n">bench</span> <span class="n">clock</span> <span class="n">hz</span><span class="o">=</span><span class="mi">3579545</span> <span class="n">mask</span><span class="o">=</span><span class="mi">16777215</span>
+<span class="n">M1</span> <span class="n">I</span> <span class="n">bench</span> <span class="n">config</span> <span class="n">warmups</span><span class="o">=</span><span class="mi">2</span> <span class="n">samples</span><span class="o">=</span><span class="mi">5</span> <span class="n">minimum_ticks</span><span class="o">=</span><span class="mi">357955</span>
+<span class="n">M1</span> <span class="n">I</span> <span class="n">bench</span> <span class="n">sample</span> <span class="n">name</span><span class="o">=</span><span class="s2">"fib(27)"</span> <span class="n">sample</span><span class="o">=</span><span class="mi">0</span> <span class="n">ops</span><span class="o">=</span><span class="mi">1</span> <span class="n">ticks</span><span class="o">=</span><span class="mi">357955</span> <span class="n">checksum</span><span class="o">=</span><span class="mi">196418</span>
+<span class="n">M1</span> <span class="n">I</span> <span class="n">bench</span> <span class="n">summary</span> <span class="n">name</span><span class="o">=</span><span class="s2">"fib(27)"</span> <span class="n">ops</span><span class="o">=</span><span class="mi">1</span> <span class="nb">min</span><span class="o">=</span><span class="mi">357955</span> <span class="nb">max</span><span class="o">=</span><span class="mi">357955</span> <span class="n">total</span><span class="o">=</span><span class="mi">1789775</span> <span class="n">samples</span><span class="o">=</span><span class="mi">5</span> <span class="n">unit</span><span class="o">=</span><span class="n">ticks</span>
+<span class="n">BENCHMARKS</span><span class="p">,</span><span class="n">PASS</span>
+</pre></div>
+</div>
+<p>These numbers illustrate the format, not a measured result. A sample records
+its index, operation count, elapsed ticks and checksum; a summary records the
+minimum, maximum and total ticks, operations per sample and sample count.
+<code class="docutils literal notranslate"><span class="pre">BENCHMARKS,PASS</span></code> and the existing skip marker are unchanged. The clock
+frequency supplies the conversion:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">milliseconds_per_operation</span> <span class="o">=</span> <span class="n">ticks</span> <span class="o">*</span> <span class="mi">1000</span> <span class="o">/</span> <span class="p">(</span><span class="mi">3579545</span> <span class="o">*</span> <span class="n">operations</span><span class="p">)</span>
 <span class="n">mean_ms</span> <span class="o">=</span> <span class="n">total_ticks</span> <span class="o">*</span> <span class="mi">1000</span> <span class="o">/</span> <span class="p">(</span><span class="mi">3579545</span> <span class="o">*</span> <span class="n">samples</span> <span class="o">*</span> <span class="n">operations</span><span class="p">)</span>
 <span class="n">speedup</span> <span class="o">=</span> <span class="n">baseline_ms_per_operation</span> <span class="o">/</span> <span class="n">optimized_ms_per_operation</span>
