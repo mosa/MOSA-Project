@@ -73,6 +73,13 @@ image and log files. The script builds into the shared ``bin`` directory;
 avoid running it concurrently with other builds or test runs using that output.
 Each selected group compiles a full image and is reported separately.
 
+Outstanding ARM32 validation: complete the full unfiltered ``-o0`` suite and
+investigate its runtime and progress reporting. A prior 640-by-480 wallpaper
+render took approximately 17 minutes on QEMU ARM32; a later full run was
+stopped before reporting a result. The quick selection does not establish that
+the full suite passes. Preserve the existing full-size test when addressing
+its runtime.
+
 Nova and desktop checks
 -----------------------
 
