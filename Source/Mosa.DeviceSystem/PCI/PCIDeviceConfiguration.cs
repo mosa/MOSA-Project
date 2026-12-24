@@ -90,13 +90,24 @@ public class PCIDeviceConfiguration : BaseDeviceConfiguration
 			if (address == 0)
 				continue;
 
-			HAL.DisableAllInterrupts();
-
-			Controller.WriteConfig32(this, bar, 0xFFFFFFFF);
-			var mask = Controller.ReadConfig32(this, bar);
-			Controller.WriteConfig32(this, bar, address);
-
-			HAL.EnableAllInterrupts();
+			var interruptState = HAL.SaveAndDisableInterrupts();
+			uint mask;
+			try
+			{
+				try
+				{
+					Controller.WriteConfig32(this, bar, 0xFFFFFFFF);
+					mask = Controller.ReadConfig32(this, bar);
+				}
+				finally
+				{
+					Controller.WriteConfig32(this, bar, address);
+				}
+			}
+			finally
+			{
+				HAL.RestoreInterrupts(interruptState);
+			}
 
 			if (address % 2 == 1)
 				BaseAddresses[i] = new BaseAddress(AddressType.PortIO, new Pointer(address & 0x0000FFF8), (~(mask & 0xFFF8) + 1) & 0xFFFF, false);

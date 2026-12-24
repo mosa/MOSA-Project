@@ -22,6 +22,9 @@ internal static class PageTable
 	private static bool startupMappingsProtected;
 	private static int mappingLock;
 	private static Pointer faultScratchPage;
+	private static Pointer faultMetadataStart;
+	private static uint faultMetadataSize;
+	private static bool faultMappingsProtected;
 
 	#region Constants
 
@@ -244,9 +247,12 @@ internal static class PageTable
 		if (StartupMappingVerifier.OverlapsFrames(ProcessorTopology.TrampolinePage.ToUInt32(), Page.Size, frame, count))
 			return true;
 
-		if (startupMappingsProtected &&
+		if ((startupMappingsProtected || faultMappingsProtected) &&
 			(StartupMappingVerifier.OverlapsFrames(PageDirectory.ToUInt32(), Page.Size, frame, count) ||
 			StartupMappingVerifier.OverlapsFrames(PageTables.ToUInt32(), PageTableCount * Page.Size, frame, count)))
+			return true;
+
+		if (faultMappingsProtected && StartupMappingVerifier.OverlapsFrames(faultMetadataStart.ToUInt32(), faultMetadataSize, frame, count))
 			return true;
 
 		for (var index = 0; index < ProcessorTopology.Count; index++)
@@ -313,6 +319,21 @@ internal static class PageTable
 					return;
 			}
 
+			if (faultMappingsProtected)
+			{
+				if (virtualPage == faultScratchPage.ToUInt32())
+				{
+					Debug.WriteLine("x86.PageTable: refusing fault scratch mapping change");
+					Debug.Fatal();
+				}
+
+				var isFaultIdentity = CheckStartupMapping(PageDirectory, Page.Size, virtualPage, physicalPage, present);
+				isFaultIdentity |= CheckStartupMapping(PageTables, PageTableCount * Page.Size, virtualPage, physicalPage, present);
+				isFaultIdentity |= CheckStartupMapping(faultMetadataStart, faultMetadataSize, virtualPage, physicalPage, present);
+				if (isFaultIdentity)
+					return;
+			}
+
 			if (startupMappingsProtected)
 			{
 				var isStartupIdentity = CheckStartupMapping(PageDirectory, Page.Size, virtualPage, physicalPage, present);
@@ -358,15 +379,13 @@ internal static class PageTable
 			return false;
 
 		var address = start.ToUInt32();
-		var virtualProtected = StartupMappingVerifier.ContainsPage(address, size, virtualPage);
-		var physicalProtected = present && StartupMappingVerifier.ContainsPage(address, size, physicalPage);
-		if ((virtualProtected || physicalProtected) && !(present && virtualPage == physicalPage))
+		if (StartupMappingVerifier.IsProtectedMappingConflict(address, size, virtualPage, physicalPage, present))
 		{
-			Debug.WriteLine("x86.PageTable: refusing conflicting secondary-processor startup mapping");
+			Debug.WriteLine("x86.PageTable: refusing conflicting protected mapping");
 			Debug.Fatal();
 		}
 
-		return virtualProtected && present && virtualPage == physicalPage;
+		return StartupMappingVerifier.ContainsPage(address, size, virtualPage) && present && virtualPage == physicalPage;
 	}
 
 	private static bool CheckTrampolineMapping(Pointer candidate, uint virtualPage, uint physicalPage, bool present)
@@ -423,8 +442,41 @@ internal static class PageTable
 		}
 	}
 
+	internal static void PrepareFaultHandler()
+	{
+		if (!faultScratchPage.IsNull)
+		{
+			Debug.WriteLine("x86.PageTable: fault handler already prepared");
+			Debug.Fatal();
+		}
+		var metadata = PlatformPlug.GetBootReservedRegion();
+		if (metadata.Size == 0 || metadata.Size > uint.MaxValue ||
+			!IsStartupRangeIdentityMapped(metadata.Address, (uint)metadata.Size) ||
+			!IsStartupRangeIdentityMapped(PageDirectory, Page.Size) ||
+			!IsStartupRangeIdentityMapped(PageTables, PageTableCount * Page.Size))
+		{
+			Debug.WriteLine("x86.PageTable: fault handler metadata is not identity mapped");
+			Debug.Fatal();
+		}
+
+		faultMetadataStart = metadata.Address;
+		faultMetadataSize = (uint)metadata.Size;
+		faultScratchPage = VirtualPageAllocator.ReservePage();
+		if (!StartupMappingVerifier.IsAvailableScratchPage(PageDirectory, PageTables, faultScratchPage.ToUInt32()))
+		{
+			Debug.WriteLine("x86.PageTable: invalid fault scratch page");
+			Debug.Fatal();
+		}
+		faultMappingsProtected = true;
+	}
+
 	internal static Pointer ResolvePageFault(Pointer virtualAddress)
 	{
+		const uint addressMask = 0xFFFFF000u;
+		var page = virtualAddress.ToUInt32() & addressMask;
+		if (page == faultScratchPage.ToUInt32())
+			return Pointer.Zero;
+
 		var state = InterruptState.SaveAndDisable();
 		while (Interlocked.CompareExchange(ref mappingLock, 1, 0) != 0)
 		{
@@ -432,8 +484,6 @@ internal static class PageTable
 		}
 		try
 		{
-			const uint addressMask = 0xFFFFF000u;
-			var page = virtualAddress.ToUInt32() & addressMask;
 			var entry = PageTables.Load32(page >> 10);
 			if ((entry & Constant.Present) != 0)
 			{
@@ -442,7 +492,7 @@ internal static class PageTable
 			}
 
 			if (faultScratchPage.IsNull)
-				faultScratchPage = VirtualPageAllocator.ReservePage();
+				return Pointer.Zero;
 
 			var physical = PageFrameAllocator.Allocate();
 			if (physical.IsNull)

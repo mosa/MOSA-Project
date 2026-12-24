@@ -34,7 +34,6 @@
    :maxdepth: 1
 
    unit-tests
-   hardware-testing
    baremetal-benchmarks
    create-core-library
    source-code-generator
@@ -59,6 +58,7 @@
    network
    virtio-block
    software-graphics
+   serial-diagnostics
 
 .. toctree::
    :caption: Compiler

@@ -51,6 +51,35 @@ public class StartupMappingVerifierTests
 	}
 
 	[Theory]
+	[InlineData(0x3000u, 0x3000u, true, false)]
+	[InlineData(0x3000u, 0x4000u, true, true)]
+	[InlineData(0x3000u, 0x3000u, false, true)]
+	[InlineData(0x8000u, 0x3000u, true, true)]
+	[InlineData(0x8000u, 0x3000u, false, false)]
+	[InlineData(0x8000u, 0x9000u, true, false)]
+	public void RejectsConflictingMappingsOfProtectedMemory(uint virtualPage, uint physicalPage, bool present, bool expected)
+	{
+		Assert.Equal(expected, StartupMappingVerifier.IsProtectedMappingConflict(0x2000, 8192, virtualPage, physicalPage, present));
+	}
+
+	[Fact]
+	public void ScratchPageRequiresUnmappedPageAndCorrectWritablePageTable()
+	{
+		SetUp();
+		Map(0x400000);
+		Tables.Store32(0x400000u >> 10, 0);
+		Assert.True(StartupMappingVerifier.IsAvailableScratchPage(Directory, Tables, 0x400000));
+		Assert.False(StartupMappingVerifier.IsAvailableScratchPage(Directory, Tables, 0x400001));
+		Tables.Store32(0x400000u >> 10, 0x500003);
+		Assert.False(StartupMappingVerifier.IsAvailableScratchPage(Directory, Tables, 0x400000));
+		Tables.Store32(0x400000u >> 10, 0);
+		Directory.Store32(4, 0x3001);
+		Assert.False(StartupMappingVerifier.IsAvailableScratchPage(Directory, Tables, 0x400000));
+		Directory.Store32(4, 0x4003);
+		Assert.False(StartupMappingVerifier.IsAvailableScratchPage(Directory, Tables, 0x400000));
+	}
+
+	[Theory]
 	[InlineData(0x2003u, 4096u, 0x1000u, 1u, false)]
 	[InlineData(0x2003u, 4096u, 0x1000u, 2u, true)]
 	[InlineData(0x2003u, 4096u, 0x2000u, 1u, true)]

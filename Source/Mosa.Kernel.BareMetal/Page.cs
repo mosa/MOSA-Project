@@ -4,6 +4,7 @@ using Mosa.Runtime;
 
 namespace Mosa.Kernel.BareMetal;
 
+[NoSafePoint]
 public static class Page
 {
 	public static uint Shift => Platform.PageTable.GetPageShift();

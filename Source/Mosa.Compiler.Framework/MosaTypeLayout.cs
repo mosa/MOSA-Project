@@ -280,6 +280,17 @@ public class MosaTypeLayout
 		}
 	}
 
+	public static bool ImplementsInterface(MosaType type, MosaType interfaceType)
+	{
+		for (var current = type; current != null; current = current.BaseType)
+		{
+			if (current.Interfaces.Contains(interfaceType))
+				return true;
+		}
+
+		return false;
+	}
+
 	/// <summary>
 	/// Gets the interface table.
 	/// </summary>
@@ -288,25 +299,35 @@ public class MosaTypeLayout
 	/// <returns></returns>
 	public MosaMethod[] GetInterfaceTable(MosaType type, MosaType interfaceType)
 	{
-		if (type.Interfaces.Count == 0)
+		if (!ImplementsInterface(type, interfaceType))
 			return null;
 
 		lock (_lock)
 		{
 			ResolveType(type);
 
-			// TODO: Cache this
+			var implementationType = type;
+			while (implementationType != null && !implementationType.DeclaredInterfaces.Contains(interfaceType))
+				implementationType = implementationType.BaseType;
+
+			if (implementationType == null)
+				throw new InvalidOperationCompilerException($"Missing interface declaration for type {type} and interface {interfaceType}");
 
 			var methodTable = new MosaMethod[interfaceType.Methods.Count];
 
-			// Implicit Interface Methods
 			for (var slot = 0; slot < interfaceType.Methods.Count; slot++)
 			{
-				methodTable[slot] = FindInterfaceMethod(type, interfaceType.Methods[slot]);
+				methodTable[slot] = FindInterfaceMethod(implementationType, interfaceType.Methods[slot]);
 			}
 
-			// Explicit Interface Methods
-			ScanExplicitInterfaceImplementations(type, interfaceType, methodTable);
+			ScanExplicitInterfaceImplementations(implementationType, interfaceType, methodTable);
+
+			for (var slot = 0; slot < methodTable.Length; slot++)
+			{
+				var method = methodTable[slot];
+				if (method.IsVirtual && !method.IsFinal)
+					methodTable[slot] = GetMethodBySlot(type, GetMethodSlot(method));
+			}
 
 			return methodTable;
 		}

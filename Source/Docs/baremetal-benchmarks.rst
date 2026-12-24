@@ -50,19 +50,7 @@ Running in TestWorld (x86)
 
 TestWorld runs the suite automatically when serial debug output is enabled, then
 continues its normal boot. This also applies to other images using the shared
-bare-metal kernel. Without debug output enabled, no benchmark runs. For an
-automated comparison, run from the repository root with PowerShell::
-
-   .\Diagnostics\RunBenchmarks.ps1 -Optimization 0,1,2,3,4,5,6,7,8,9 -Boots 1
-
-The script builds an isolated benchmark image, boots QEMU three times per level,
-checks all 25 samples in each boot, and writes raw serial logs, ``samples.csv``
-and ``summary.csv`` under the gitignored ``artifacts\benchmarks`` folder. The
-summary reports normalized min/max/mean milliseconds per operation and speedup
-against the first requested optimization level. Use ``-OutputRoot`` to isolate
-another experiment and ``-QemuPath`` if automatic QEMU discovery fails. Levels
-0 through 9 are accepted; ``-Boots 1`` is a quick correctness smoke run.
-No benchmark build overwrites the normal TestWorld binary in ``bin``.
+bare-metal kernel. Without debug output enabled, no benchmark runs.
 
 Alternatively, build and launch TestWorld manually::
 
@@ -98,10 +86,21 @@ Consecutive reads must be less than one hardware period apart: approximately
 4.69 seconds for a 24-bit timer, or 1200 seconds for a 32-bit timer. Avoid pausing
 the VM/debugger during a run; the timer cannot detect multiple intervening wraps.
 
-Results go to serial debug output. ``SAMPLE`` lines are CSV:
-``kind,name,sample,operations,ticks,checksum``. ``SUMMARY`` lines give min/max/total
-ticks, operations per sample, and sample count. The clock header supplies the
-conversion::
+Results go to serial debug output as compact text records. The clock and
+configuration records describe the tick frequency, counter mask, warmups,
+samples and minimum sample duration. For example::
+
+   M1 I bench clock hz=3579545 mask=16777215
+   M1 I bench config warmups=2 samples=5 minimum_ticks=357955
+   M1 I bench sample name="fib(27)" sample=0 ops=1 ticks=357955 checksum=196418
+   M1 I bench summary name="fib(27)" ops=1 min=357955 max=357955 total=1789775 samples=5 unit=ticks
+   BENCHMARKS,PASS
+
+These numbers illustrate the format, not a measured result. A sample records
+its index, operation count, elapsed ticks and checksum; a summary records the
+minimum, maximum and total ticks, operations per sample and sample count.
+``BENCHMARKS,PASS`` and the existing skip marker are unchanged. The clock
+frequency supplies the conversion::
 
    milliseconds_per_operation = ticks * 1000 / (3579545 * operations)
    mean_ms = total_ticks * 1000 / (3579545 * samples * operations)

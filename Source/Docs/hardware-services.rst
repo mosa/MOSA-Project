@@ -141,6 +141,9 @@ with Ctrl+C. Bind to loopback unless remote access is specifically needed; the
 serial stream permits input and is neither authenticated nor encrypted. Actual
 adapter and target behavior has not yet been tested.
 
+For a proposed text format for future diagnostics, see :doc:`serial-diagnostics`.
+The bridge does not impose that format on existing output.
+
 Physical x86 unit-test sessions
 ------------------------------
 

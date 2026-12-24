@@ -19,6 +19,7 @@ internal sealed class InterruptDispatch
 
 	internal void Process(byte irq) => Process(irq, true);
 
+	[Mosa.Runtime.NoSafePoint]
 	internal void ProcessTopHalf(byte irq)
 	{
 		var state = HAL.SaveAndDisableInterrupts();
@@ -58,6 +59,14 @@ internal sealed class InterruptDispatch
 			if (disableInterrupts)
 				HAL.RestoreInterrupts(state);
 		}
+	}
+
+	internal void AddStarted(byte irq, Device device)
+	{
+		Add(irq, device);
+
+		if (device.Status == DeviceStatus.Online)
+			device.DeviceDriver.OnInterruptRegistered();
 	}
 
 	internal void Add(byte irq, Device device)

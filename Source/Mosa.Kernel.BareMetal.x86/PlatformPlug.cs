@@ -153,6 +153,9 @@ public static class PlatformPlug
 		[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::Enable")]
 		public static void Enable() => PageTable.Enable();
 
+		[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::PrepareFaultHandler")]
+		public static void PrepareFaultHandler() => PageTable.PrepareFaultHandler();
+
 		[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::MapVirtualAddressToPhysical")]
 		public static void MapVirtualAddressToPhysical(Pointer virtualAddress, Pointer physicalAddress, bool present = true) => PageTable.MapVirtualAddressToPhysical(virtualAddress, physicalAddress, present);
 

@@ -54,6 +54,14 @@ Compiler Settings
     Compiler.TraceLevel,Trace level for debugging
     Compiler.x86.LegacySupport,"Currently avoids x86 BMI2 shifts; other CPU requirements remain"
 
+The method scanner is off by default. When enabled with ``-scanner``, it compiles
+methods discovered from application entry points, calls and allocated types rather
+than compiling every method. Type initializers and unit tests are retained, and
+runtime-selected parameterless constructors are conservatively retained when needed.
+The scanner remains experimental: code reached only through untracked native or
+dynamic entry points may need the scanner disabled. Test the resulting image before
+using it.
+
 Compiler Debug Settings
 -----------------------
 

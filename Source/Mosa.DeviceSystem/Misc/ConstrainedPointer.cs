@@ -12,9 +12,9 @@ namespace Mosa.DeviceSystem.Misc;
 /// </summary>
 public readonly struct ConstrainedPointer
 {
-	public Pointer Address { get; }
+	public Pointer Address { [NoSafePoint] get; }
 
-	public uint Size { get; }
+	public uint Size { [NoSafePoint] get; }
 
 	public ConstrainedPointer(Pointer address, uint size)
 	{
@@ -28,6 +28,7 @@ public readonly struct ConstrainedPointer
 		set { CheckOffset(offset); Address.Store8(offset, value); }
 	}
 
+	[NoSafePoint]
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
 	public byte Read8(uint offset)
 	{
@@ -71,6 +72,7 @@ public readonly struct ConstrainedPointer
 		Address.Store8(offset + 2, (byte)((value >> 16) & 0xFF));
 	}
 
+	[NoSafePoint]
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
 	public uint Read32(uint offset)
 	{
@@ -78,6 +80,7 @@ public readonly struct ConstrainedPointer
 		return Address.Load32(offset);
 	}
 
+	[NoSafePoint]
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
 	public void Write32(uint offset, uint value)
 	{
@@ -99,6 +102,7 @@ public readonly struct ConstrainedPointer
 		Address.Store64(offset, value);
 	}
 
+	[NoSafePoint]
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
 	private void CheckOffset(uint offset)
 	{
