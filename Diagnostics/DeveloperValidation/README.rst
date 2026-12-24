@@ -60,6 +60,19 @@ parity and crash recovery, QEMU child-process cleanup, and selected ARM32
 host-driven cases plus full-image compilation. ARM32 execution remains
 experimental.
 
+``ARM32QuickUnitTests.ps1`` runs a smaller, opt-in selection of ARM32 call,
+integer, floating-point, gradient, and wallpaper regression tests at ``-o0``
+by default. The wallpaper smoke renders 32 by 18 pixels; the original
+full-size tests and unfiltered suite are unchanged. This selection is not a
+substitute for the complete suite. Run it from the repository root with::
+
+   ./Diagnostics/DeveloperValidation/ARM32QuickUnitTests.ps1
+
+Use ``-Optimization 0`` through ``9`` and a dedicated ``-OutputRoot`` for
+image and log files. The script builds into the shared ``bin`` directory;
+avoid running it concurrently with other builds or test runs using that output.
+Each selected group compiles a full image and is reported separately.
+
 Nova and desktop checks
 -----------------------
 

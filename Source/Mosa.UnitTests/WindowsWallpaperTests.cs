@@ -38,6 +38,20 @@ public static class WindowsWallpaperTests
 		return surface.GetPixel(40, 35);
 	}
 
+	[MosaUnitTest]
+	public static uint RenderArm32QuickSample()
+	{
+		var surface = new Surface(32, 18, 35);
+		MosaWallpaperRenderer.Render(surface);
+		var hash = 2166136261u;
+
+		for (var y = 0; y < 18; y++)
+			for (var x = 0; x < 32; x++)
+				hash = unchecked((hash ^ surface.GetPixel(x, y)) * 16777619u);
+
+		return hash;
+	}
+
 	[MosaUnitTest(TimeoutMilliseconds = 180000)]
 	public static uint RenderDesktopSize()
 	{
