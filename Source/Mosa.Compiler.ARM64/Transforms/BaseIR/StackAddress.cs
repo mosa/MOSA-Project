@@ -19,7 +19,7 @@ internal static class StackAddress
 			return false;
 
 		var stackSlot = offset;
-		offset = BaseARM32Transform.MoveStackOffsetToRegister(transform, context, offset);
+		offset = BaseARM64Transform.MoveStackOffsetToRegister(transform, context, offset);
 		context.SetInstruction(ARM64.AddExtended64, context.Result, baseOperand, offset);
 		context.Node.RetainStackSlot(stackSlot);
 		return true;

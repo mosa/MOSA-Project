@@ -39,7 +39,7 @@ public static class WindowsWallpaperTests
 	}
 
 	[MosaUnitTest]
-	public static uint RenderArm32QuickSample()
+	public static uint RenderARM32QuickSample()
 	{
 		var surface = new Surface(32, 18, 35);
 		MosaWallpaperRenderer.Render(surface);

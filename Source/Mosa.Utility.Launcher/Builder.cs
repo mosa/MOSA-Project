@@ -59,8 +59,8 @@ public class Builder : BaseLauncher
 
 			if (MosaSettings.ImageFirmware == "uefi")
 			{
-				if (MosaSettings.Platform != "x64")
-					throw new NotImplementCompilerException("UEFI Limine boot is currently supported only for x64.");
+				if (MosaSettings.Platform is not ("x64" or "ARM64"))
+					throw new NotImplementCompilerException("UEFI Limine boot is currently supported only for x64 and ARM64.");
 				MosaSettings.LinkerFormat = "elf64";
 				MosaSettings.BaseAddress = 0xffffffff80000000;
 			}
@@ -163,7 +163,10 @@ public class Builder : BaseLauncher
 
 		bootImageOptions.IncludeFiles.Add(new IncludeFile("limine.cfg", GetLimineCFG()));
 		if (MosaSettings.ImageFirmware == "uefi")
-			bootImageOptions.IncludeFiles.Add(new IncludeFile("EFI\\BOOT\\BOOTX64.EFI", GetResource("limine", "BOOTX64.EFI")));
+		{
+			var bootloaderName = MosaSettings.Platform == "ARM64" ? "BOOTAA64.EFI" : "BOOTX64.EFI";
+			bootImageOptions.IncludeFiles.Add(new IncludeFile($"EFI\\BOOT\\{bootloaderName}", GetResource("limine", bootloaderName)));
+		}
 		else
 			bootImageOptions.IncludeFiles.Add(new IncludeFile("limine.sys", GetResource("limine", "limine.sys")));
 		bootImageOptions.IncludeFiles.Add(new IncludeFile(MosaSettings.OutputFile, "kernel.bin"));

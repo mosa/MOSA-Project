@@ -22,6 +22,12 @@ public abstract class BaseHardwareAbstraction
 
 	public abstract void EnableInterrupts();
 
+	public virtual void EnableHardwareInterrupt(byte irq)
+	{ }
+
+	public virtual void DisableHardwareInterrupt(byte irq)
+	{ }
+
 	public abstract uint SaveAndDisableInterrupts();
 
 	public abstract void RestoreInterrupts(uint state);

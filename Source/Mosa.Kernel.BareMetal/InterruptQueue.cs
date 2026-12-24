@@ -19,7 +19,7 @@ public static class InterruptQueue
 	private static System.Action wakeWorker;
 	private static System.Action sleepWorker;
 
-	public static void Setup()
+	public static void Initialize()
 	{
 		Debug.WriteLine("InterruptQueue:Setup()");
 

@@ -24,7 +24,7 @@ internal sealed class MemoryPerformanceMonitorApp
 		var width = surface.Width;
 		var height = surface.Height;
 		surface.Fill(0, 0, width, height, Background);
-		var total = metrics.MemoryAvailable ? FormatCapacity(metrics.TotalPages) : "--";
+		var total = metrics.MemoryAvailable ? FormatCapacity(metrics.CapacityPages) : "--";
 		var totalX = Math.Max(12, width - total.Length * 8 - 12);
 		BitmapText.Draw(surface, glyphs, "Physical memory usage", 12, 6, 0xFFE0E0E0,
 			new Rectangle(0, 0, Math.Max(0, totalX - 8), height));

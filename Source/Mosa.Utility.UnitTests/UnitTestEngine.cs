@@ -375,7 +375,7 @@ public class UnitTestEngine : IDisposable
 	public List<UnitTest> PrepareUnitTests(List<UnitTestInfo> discoveredUnitTests)
 	{
 		if (MosaSettings.Platform == "ARM32")
-			UnitTestRunner.ValidateArm32Selection(discoveredUnitTests);
+			UnitTestRunner.ValidateARM32Selection(discoveredUnitTests);
 
 		var unitTests = new List<UnitTest>(discoveredUnitTests.Count);
 		var methods = new Dictionary<System.Reflection.MethodInfo, LinkerMethodInfo>();
@@ -525,8 +525,8 @@ public class UnitTestEngine : IDisposable
 	public bool LaunchVirtualMachine()
 	{
 		Process = null;
-		if (MosaSettings.Platform == "x86")
-			BootMonitor = new QemuBootMonitor();
+		if (MosaSettings.Platform == "x86" || MosaSettings.Platform == "ARM32")
+			BootMonitor = new QemuBootMonitor(MosaSettings.Platform == "x86");
 
 		if (WorkerCount > 1)
 		{

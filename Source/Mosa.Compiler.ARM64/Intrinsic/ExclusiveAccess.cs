@@ -21,9 +21,9 @@ internal static partial class IntrinsicMethods
 		var comparandOperand = context.Operand3;
 		var oldValue = is64Bit ? transform.VirtualRegisters.Allocate64() : transform.VirtualRegisters.Allocate32();
 		var status = transform.VirtualRegisters.Allocate32();
-		var address = BaseARM32Transform.MoveConstantToRegister(transform, context, addressOperand);
-		var value = BaseARM32Transform.MoveConstantToRegister(transform, context, valueOperand);
-		var comparand = BaseARM32Transform.MoveConstantToRegister(transform, context, comparandOperand);
+		var address = BaseARM64Transform.MoveConstantToRegister(transform, context, addressOperand);
+		var value = BaseARM64Transform.MoveConstantToRegister(transform, context, valueOperand);
+		var comparand = BaseARM64Transform.MoveConstantToRegister(transform, context, comparandOperand);
 		var next = transform.Split(context);
 		var blocks = transform.CreateNewBlockContexts(3, context.Label);
 		var retry = blocks[0];

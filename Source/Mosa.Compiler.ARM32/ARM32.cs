@@ -52,6 +52,7 @@ public static class ARM32
 	public static readonly BaseInstruction Dmb = new Dmb();
 	public static readonly BaseInstruction Dsb = new Dsb();
 	public static readonly BaseInstruction Isb = new Isb();
+	public static readonly BaseInstruction Eret = new Eret();
 	public static readonly BaseInstruction Clrex = new Clrex();
 	public static readonly BaseInstruction Ldrex = new Ldrex();
 	public static readonly BaseInstruction Strex = new Strex();

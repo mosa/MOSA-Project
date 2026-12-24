@@ -38,6 +38,10 @@ public static class HAL
 
 	public static void EnableAllInterrupts() => hardwareAbstraction.EnableInterrupts();
 
+	public static void EnableHardwareInterrupt(byte irq) => hardwareAbstraction.EnableHardwareInterrupt(irq);
+
+	public static void DisableHardwareInterrupt(byte irq) => hardwareAbstraction.DisableHardwareInterrupt(irq);
+
 	[NoSafePoint]
 	public static uint SaveAndDisableInterrupts() => hardwareAbstraction.SaveAndDisableInterrupts();
 

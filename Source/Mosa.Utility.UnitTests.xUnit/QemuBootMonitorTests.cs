@@ -25,10 +25,12 @@ public class QemuBootMonitorTests
 		Assert.Equal(new[] { "Initializing kernel...", "> Page table..." }, lines);
 	}
 
-	[Fact]
-	public async Task MonitorReportsStatusRegistersAndConsoleWithInterleavedEvents()
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public async Task MonitorReportsStatusRegistersAndConsoleWithInterleavedEvents(bool hasVgaConsole)
 	{
-		using var monitor = (IDisposable)Activator.CreateInstance(MonitorType);
+		using var monitor = (IDisposable)Activator.CreateInstance(MonitorType, [hasVgaConsole]);
 		var startInfo = new ProcessStartInfo { Arguments = "-snapshot" };
 		MonitorType.GetMethod("Configure").Invoke(monitor, [startInfo]);
 		Assert.StartsWith("-snapshot -qmp tcp:127.0.0.1:", startInfo.Arguments);
@@ -43,7 +45,8 @@ public class QemuBootMonitorTests
 		var report = Task.Run(() => MonitorType.GetMethod("Report").Invoke(monitor, [(OutputStatusDelegate)messages.Add]));
 		var commands = new List<string>();
 		var monitorCommands = new List<string>();
-		foreach (var response in new object[] { new { }, new { status = "running" }, "EIP=00501234", "00000000000b8000: 0x0742 0x076f 0x076f 0x0774" })
+		var responses = new object[] { new { }, new { status = "running" }, "EIP=00501234", "00000000000b8000: 0x0742 0x076f 0x076f 0x0774" };
+		foreach (var response in responses.Take(hasVgaConsole ? 4 : 3))
 		{
 			var command = await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5));
 			using var json = JsonDocument.Parse(command);
@@ -55,11 +58,14 @@ public class QemuBootMonitorTests
 		}
 		await report.WaitAsync(TimeSpan.FromSeconds(5));
 
-		Assert.Equal(new[] { "qmp_capabilities", "query-status", "human-monitor-command", "human-monitor-command" }, commands);
-		Assert.Equal(new[] { "info registers", "xp /2000xh 0xb8000" }, monitorCommands);
+		Assert.Equal(new[] { "qmp_capabilities", "query-status", "human-monitor-command", "human-monitor-command" }.Take(hasVgaConsole ? 4 : 3), commands);
+		Assert.Equal(new[] { "info registers", "xp /2000xh 0xb8000" }.Take(hasVgaConsole ? 2 : 1), monitorCommands);
 		Assert.Contains("  EIP=00501234", messages);
 		Assert.Contains(messages, message => message.Contains("running"));
-		Assert.Contains("  Boot", messages);
+		if (hasVgaConsole)
+			Assert.Contains("  Boot", messages);
+		else
+			Assert.DoesNotContain("QEMU VGA console:", messages);
 	}
 
 	[Fact]
