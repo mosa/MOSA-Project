@@ -88,6 +88,9 @@ public static class Native
 	[DllImport("Mosa.Compiler.ARM64.Intrinsic::SwitchContext")]
 	public static extern void SwitchContext(long context);
 
+	[DllImport("Mosa.Compiler.ARM64.Intrinsic::FrameJump")]
+	public static extern void FrameJump(Pointer address, Pointer stack, Pointer frame, Pointer exceptionObject);
+
 	[DllImport("Mosa.Compiler.ARM64.Intrinsic::TriggerSchedulerStart")]
 	public static extern void TriggerSchedulerStart();
 
