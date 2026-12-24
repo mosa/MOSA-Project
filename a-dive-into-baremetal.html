@@ -398,14 +398,27 @@ be removed in the future however.</p>
 <span class="n">Platform</span><span class="p">.</span><span class="n">Interrupt</span><span class="p">.</span><span class="n">Enable</span><span class="p">();</span>
 </pre></div>
 </div>
-<p>On x86, the device driver’s fast <code class="docutils literal notranslate"><span class="pre">OnInterrupt()</span></code> callback runs in the hardware interrupt handler before the PIC EOI, so it
-can acknowledge the device and capture any transient state. Every IRQ vector is then added to a preallocated FIFO and
-processed by a scheduler worker through the optional <code class="docutils literal notranslate"><span class="pre">OnDeferredInterrupt()</span></code> callback. The queue preserves arrival order
-and allocates no GC memory while enqueueing or waking the worker. Both callbacks should use preallocated storage for
-high-rate IRQs; the fast callback must remain bounded and must not perform lengthy processing. Other architectures continue
-to use their existing direct handler path until adapted.</p>
-<p><strong>Note</strong>: <code class="docutils literal notranslate"><span class="pre">ProcessInterrupt()</span></code> maps the x86 PIC vector range to device IRQ numbers. The vector mapping remains
-architecture-specific; the deferred queue is only enabled on x86 at this stage.</p>
+<p>On x86 and x64, the device driver’s fast <code class="docutils literal notranslate"><span class="pre">OnInterrupt()</span></code> callback runs in the hardware interrupt handler before the PIC
+EOI, so it can acknowledge the device and capture transient state. It must remain bounded and must not allocate managed
+memory, block, or perform GC work. IRQ vectors are added to a preallocated FIFO and a scheduler worker calls
+<code class="docutils literal notranslate"><span class="pre">OnDeferredInterrupt()</span></code> for the registered drivers. Drivers retain captured data in their own preallocated storage; one
+callback may process multiple interrupts, and shared IRQs can invoke it when a device did not signal. An online driver with
+an in-range IRQ is notified through <code class="docutils literal notranslate"><span class="pre">OnInterruptRegistered()</span></code> after its handler is registered; drivers must keep their
+interrupts masked until then and check that hardware routing is available. Kernel dispatch is installed before device
+services start. The e1000 driver unmasks its interrupts after registration only for legacy IRQs 1 through 15; it continues
+polling if its IRQ is outside that range. Interrupt handler removal does not wait for callbacks already in progress, so
+drivers must also coordinate shutdown before releasing resources. The PS/2 keyboard and mouse check the controller’s output
+source before reading their shared data port. Other architectures retain their direct
+handler path until adapted. The PS/2 capture methods and selected dispatch and hardware access wrappers exclude
+compiler-inserted safepoints, but this annotation is not transitive and the full interrupt call chain is not yet verified
+GC-free. Scheduler-created x86 and x64 thread stacks are backed by physical pages before the thread runs, reducing the
+risk of a stack page fault in interrupt context. The x86 page-fault handler’s scratch virtual address is reserved during
+startup rather than from within the handler. Startup verifies the physical allocator’s boot arena and page-table memory are
+identity mapped, and protects those mappings and the scratch address from ordinary remapping. This does not cover every boot
+stack or prove that all interrupt-time code, data and fault-handler dependencies are mapped; a page fault can still occur in
+interrupt context. Multicore GC safety is not established by this interface.</p>
+<p><strong>Note</strong>: <code class="docutils literal notranslate"><span class="pre">ProcessInterrupt()</span></code> maps the x86-family PIC vector range to device IRQ numbers. The vector mapping remains
+architecture-specific.</p>
 </section>
 <section id="any-questions">
 <h2>Any questions?<a class="headerlink" href="#any-questions" title="Link to this heading"></a></h2>
@@ -489,17 +502,18 @@ interrupt frame. The yield, termination and system-call vectors use separate sof
 249 are reserved for TLB shootdown and GC stop IPIs; vector 250 is the unit-test runner’s software signal and reaches the
 registered interrupt handler. Vector 255 is reserved for local-APIC spurious interrupts and performs no PIC or local-APIC
 acknowledgment work.</p>
-<p>The interrupt queue is a bounded linked-slot queue for interrupt vectors. Its operations serialize across processors and
-coalesce an already-queued vector without allocating memory. In the current x86 path the registered handler runs directly
-in interrupt context before the vector is enqueued; there is no production queue consumer that defers device dispatch.
-Device dispatch uses a dedicated lock, separate from the general device registry; x86 saves and disables local interrupts
-before acquiring it and restores their prior state afterward. Callbacks run synchronously under that lock, so removing a
-handler on another processor waits for in-flight dispatch. Callbacks must not block or wait for work on another processor,
-and must not change handler registrations during dispatch. ARM32 and ARM64 currently lack the interrupt-state support
-needed to make this lock IRQ-safe. The PS/2 keyboard still reads the hardware synchronously in the IRQ handler. Its bounded
-scan-code queue has one producer (serialized by device dispatch) and multiple serialized readers; the interrupt producer
-does not acquire the reader lock. Full queues drop the new scan code, increment <code class="docutils literal notranslate"><span class="pre">DroppedScanCodeCount</span></code> (modulo 2^32)
-and emit a debug message. Mouse coordination and general device-driver SMP safety remain unresolved.</p>
+<p>The interrupt queue is a bounded FIFO of interrupt vectors. Its operations serialize across processors with local interrupts
+disabled. The x86 and x64 deferred path coalesces duplicate queued vectors; after a vector is dequeued, a new interrupt can
+queue it again even while its callback runs. The ordinary non-coalescing queue API still treats overflow as fatal. On x86 and
+x64, the top half uses a snapshot of registered handlers and a worker runs deferred callbacks; registration changes do not
+wait for callbacks already using a snapshot. Drivers must coordinate
+stop and removal with in-flight callbacks. Other architectures retain the synchronous dispatch path and lack complete
+IRQ-safe interrupt-state support. The PS/2 keyboard reads each scan code in the top half into a bounded queue with one
+serialized producer and multiple serialized readers. The mouse top half captures complete three-byte packets into a bounded
+single-producer queue; the deferred worker updates mouse state. Full queues drop new data and increment
+<code class="docutils literal notranslate"><span class="pre">DroppedScanCodeCount</span></code> or <code class="docutils literal notranslate"><span class="pre">DroppedPacketCount</span></code> (modulo 2^32); debug reporting runs in deferred context. A dropped mouse
+packet loses its movement, but its latest button state is retained so a dropped release does not leave a button stuck.
+Device IRQs currently use the BSP/PIC path, and general device-driver SMP and GC safety remain unresolved.</p>
 </section>
 <section id="scheduling-and-thread-state">
 <h2>Scheduling and thread state<a class="headerlink" href="#scheduling-and-thread-state" title="Link to this heading"></a></h2>
