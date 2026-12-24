@@ -260,6 +260,10 @@ namespace Mosa.Compiler.ARM32.Transforms
 		{
 			upDirection = true;
 
+			// Retain stack identity so register allocation reloads the value, not its offset.
+			if (offsetOperand.IsOnStack)
+				return offsetOperand;
+
 			if (offsetOperand.IsResolvedConstant)
 			{
 				var isImmediate = ARMHelper.CalculateAddressOffset(offsetOperand.ConstantSigned32, bits, out var magnitude, out upDirection);

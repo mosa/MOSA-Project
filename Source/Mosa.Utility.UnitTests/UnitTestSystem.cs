@@ -55,6 +55,7 @@ public class UnitTestSystem
 			}
 
 			MosaSettings.LoadArguments(arguments.ToArray());
+			UnitTestRunner.ValidatePlatform(MosaSettings);
 
 			OutputStatus("Discovering Unit Tests...");
 

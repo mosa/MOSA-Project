@@ -7,7 +7,7 @@ namespace Mosa.Compiler.ARM64.CompilerStages;
 
 internal static class ExceptionVectorTable
 {
-	public const string SymbolName = "$ARM64ExceptionVectorTable";
+	public const string SymbolName = "$ExceptionVectorTable";
 
 	private const int VectorCount = 16;
 	private const int VectorStride = 0x80;

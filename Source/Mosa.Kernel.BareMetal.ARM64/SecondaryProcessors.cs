@@ -40,7 +40,7 @@ public static class SecondaryProcessors
 	{
 		if (!BootSettings.EnableSecondaryProcessors || !smpRequested)
 		{
-			processorMpidrs = new[] { Native.ReadMpidr() };
+			processorMpidrs = new[] { Native.MrsMpidrEl1() };
 			return;
 		}
 
@@ -155,7 +155,7 @@ public static class SecondaryProcessors
 	[NoSafePoint]
 	internal static int GetProcessorIndex()
 	{
-		var mpidr = Native.ReadMpidr();
+		var mpidr = Native.MrsMpidrEl1();
 		for (var index = 0; index < processorMpidrs.Length; index++)
 			if (processorMpidrs[index] == mpidr)
 				return index;
@@ -189,8 +189,8 @@ public static class SecondaryProcessors
 		if (info.IsNull)
 			Debug.Fatal();
 
-		Native.Disable();
-		Native.InstallExceptionVectors();
+		Native.DisableInterrupts();
+		Native.InstallVectors();
 		InterruptController.InitializeCurrentProcessor();
 		Interlocked.Increment(ref startedSecondaryProcessors);
 		while (Interlocked.CompareExchange(ref releaseSecondaryProcessors, 0, 0) == 0)

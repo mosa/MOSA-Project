@@ -104,13 +104,13 @@ internal static class VideoCoreFramebuffer
 	private static void CleanMessage(Pointer message)
 	{
 		for (var offset = 0u; offset < MessageSize; offset += DataCacheLineSize)
-			Native.CleanDataCacheLine(message + offset);
+			Native.DccMvac(message + offset);
 	}
 
 	private static void InvalidateMessage(Pointer message)
 	{
 		for (var offset = 0u; offset < MessageSize; offset += DataCacheLineSize)
-			Native.InvalidateDataCacheLine(message + offset);
+			Native.DcIvac(message + offset);
 	}
 
 	private static bool WriteMailbox(Pointer mailbox, uint value)

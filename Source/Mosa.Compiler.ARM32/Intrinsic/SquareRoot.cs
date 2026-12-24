@@ -1,5 +1,6 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using Mosa.Compiler.ARM32.Instructions;
 using Mosa.Compiler.ARM32.Transforms;
 using Mosa.Compiler.Framework;
 
@@ -12,6 +13,6 @@ internal static partial class IntrinsicMethods
 	{
 		var value = BaseARM32Transform.MoveConstantToFloatRegister(transform, context, context.Operand1);
 
-		context.SetInstruction(global::Mosa.Compiler.ARM32.SquareRoot.Instance, context.Result, value);
+		context.SetInstruction(global::Mosa.Compiler.ARM32.Instructions.SquareRoot.Instance, context.Result, value);
 	}
 }

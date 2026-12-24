@@ -31,7 +31,7 @@ public sealed class LimineStage : BaseCompilerStage
 			?? throw new InvalidOperationException("The ARM64 Limine framebuffer initializer is missing.");
 		smpInitializer = TypeSystem.GetMethod("Mosa.Kernel.BareMetal.ARM64.SecondaryProcessors", "InitializeSmpResponse")
 			?? throw new InvalidOperationException("The ARM64 Limine SMP initializer is missing.");
-		exceptionHandler = TypeSystem.GetMethod("Mosa.Kernel.BareMetal.ARM64.ExceptionHandler", "Dispatch")
+		exceptionHandler = TypeSystem.GetMethod("Mosa.Kernel.BareMetal.ARM64.InterruptController", "Dispatch")
 			?? throw new InvalidOperationException("The ARM64 exception dispatcher is missing.");
 		managedEntry = SelectManagedEntry(TypeSystem.EntryPoint);
 

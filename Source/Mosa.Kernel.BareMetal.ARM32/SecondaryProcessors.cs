@@ -89,7 +89,7 @@ internal static class SecondaryProcessors
 		vectorBase.Store32(SecondaryEntryOffset + 40, AcknowledgementBaseAddress);
 
 		for (var offset = SecondaryEntryOffset; offset <= SecondaryEntryOffset + 40; offset += DataCacheLineSize)
-			Native.CleanDataCacheLine(vectorBase + offset);
+			Native.DccMvac(vectorBase + offset);
 
 		Native.Dsb();
 		Native.InvalidateInstructionCache();

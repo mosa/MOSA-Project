@@ -17,7 +17,7 @@ public class IndirectCallTests
 		var operand = new PhysicalRegisters(true).Allocate32(register);
 		var node = new Node(BranchLinkRegister.Instance) { Operand1 = operand };
 
-		Assert.Equal(expected, ArmEncodingTestHelper.EmitWord(node));
+		Assert.Equal(expected, EncodingTestHelper.EmitWord(node));
 		Assert.True(node.Instruction.IsCall);
 	}
 

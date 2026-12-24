@@ -195,6 +195,23 @@ public sealed class Architecture : BaseArchitecture
 	/// <exception cref="NotImplementCompilerException"></exception>
 	public override void InsertMoveInstruction(Context context, Operand destination, Operand source)
 	{
+		if (!destination.IsFloatingPoint && source.IsResolvedConstant && !source.IsOnStack)
+		{
+			var value = source.ConstantUnsigned32;
+			if (ARMHelper.CalculateRotatedImmediateValue(value, out var immediate, out _, out _))
+			{
+				context.AppendInstruction(ARM32.Mov, destination, Operand.CreateConstant32(immediate));
+			}
+			else
+			{
+				context.AppendInstruction(ARM32.Movw, destination, Operand.CreateConstant32(value & 0xFFFF));
+				if ((value >> 16) != 0)
+					context.AppendInstruction(ARM32.Movt, destination, destination, Operand.CreateConstant32(value >> 16));
+			}
+
+			return;
+		}
+
 		var instruction = ARM32.Mov;
 
 		if (destination.IsR4)

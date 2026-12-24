@@ -43,14 +43,14 @@ internal static partial class IntrinsicMethods
 		WriteSystemControlRegister(context, transform, 12, 0, 0);
 	}
 
-	[IntrinsicMethod("Mosa.Compiler.ARM32.Intrinsic::CleanDataCacheLine")]
-	private static void CleanDataCacheLine(Context context, Transform transform)
+	[IntrinsicMethod("Mosa.Compiler.ARM32.Intrinsic::DccMvac")]
+	private static void DccMvac(Context context, Transform transform)
 	{
 		WriteSystemControlRegister(context, transform, 7, 10, 1);
 	}
 
-	[IntrinsicMethod("Mosa.Compiler.ARM32.Intrinsic::InvalidateDataCacheLine")]
-	private static void InvalidateDataCacheLine(Context context, Transform transform)
+	[IntrinsicMethod("Mosa.Compiler.ARM32.Intrinsic::DcIvac")]
+	private static void DcIvac(Context context, Transform transform)
 	{
 		WriteSystemControlRegister(context, transform, 7, 6, 1);
 	}

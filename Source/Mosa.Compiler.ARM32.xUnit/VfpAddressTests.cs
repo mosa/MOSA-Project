@@ -12,7 +12,7 @@ namespace Mosa.Compiler.ARM32.xUnit;
 
 public class VfpAddressTests
 {
-	private static uint Emit(Node node) => ArmEncodingTestHelper.EmitWord(node);
+	private static uint Emit(Node node) => EncodingTestHelper.EmitWord(node);
 
 	private static Transform CreateTransform()
 	{

@@ -34,11 +34,11 @@ public static class Native
 	[DllImport("Mosa.Compiler.ARM32.Intrinsic::WriteVectorBase")]
 	public static extern void WriteVectorBase(Pointer address);
 
-	[DllImport("Mosa.Compiler.ARM32.Intrinsic::CleanDataCacheLine")]
-	public static extern void CleanDataCacheLine(Pointer address);
+	[DllImport("Mosa.Compiler.ARM32.Intrinsic::DccMvac")]
+	public static extern void DccMvac(Pointer address);
 
-	[DllImport("Mosa.Compiler.ARM32.Intrinsic::InvalidateDataCacheLine")]
-	public static extern void InvalidateDataCacheLine(Pointer address);
+	[DllImport("Mosa.Compiler.ARM32.Intrinsic::DcIvac")]
+	public static extern void DcIvac(Pointer address);
 
 	[DllImport("Mosa.Compiler.ARM32.Intrinsic::InvalidateInstructionCache")]
 	public static extern void InvalidateInstructionCache();

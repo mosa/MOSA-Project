@@ -3,7 +3,7 @@
 using Mosa.Compiler.Common.Exceptions;
 using Mosa.Compiler.Framework;
 
-namespace Mosa.Compiler.ARM32;
+namespace Mosa.Compiler.ARM32.Instructions;
 
 public sealed class SquareRoot : ARM32Instruction
 {

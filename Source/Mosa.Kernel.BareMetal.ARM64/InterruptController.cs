@@ -23,7 +23,7 @@ internal static class InterruptController
 
 	internal static void Initialize()
 	{
-		Native.Disable();
+		Native.DisableInterrupts();
 		distributor = new Pointer(GicDistributorAddress);
 		timerTicks = 0;
 		handler = null;
@@ -39,7 +39,7 @@ internal static class InterruptController
 		for (var index = 0u; index < interruptCount / 32; index++)
 			distributor.Store32(0x80 + index * 4, uint.MaxValue);
 
-		var bootstrapAffinity = Native.ReadMpidr() & 0x000000FF00FFFFFFUL;
+		var bootstrapAffinity = Native.MrsMpidrEl1() & 0x000000FF00FFFFFFUL;
 		for (var interrupt = 32u; interrupt < interruptCount; interrupt++)
 			distributor.Store64(0x6000 + interrupt * 8, bootstrapAffinity);
 
@@ -132,15 +132,15 @@ internal static class InterruptController
 	internal static uint SaveAndDisableInterrupts()
 	{
 		var state = (uint)Native.ReadDaif();
-		Native.Disable();
+		Native.DisableInterrupts();
 		return state;
 	}
 
 	internal static void RestoreInterrupts(uint state) => Native.WriteDaif(state);
 
-	internal static void Enable() => Native.Enable();
+	internal static void Enable() => Native.EnableInterrupts();
 
-	internal static void Disable() => Native.Disable();
+	internal static void Disable() => Native.DisableInterrupts();
 
 	internal static void Dispatch(Pointer context)
 	{
@@ -186,14 +186,14 @@ internal static class InterruptController
 		{
 			if (timerTicks != 0)
 				Native.SetPhysicalTimerValue(timerTicks);
-			Native.WriteEndOfInterrupt(interrupt);
+			Native.MsrIccEoir1El1(interrupt);
 			BareMetal.Scheduler.ClockInterrupt(context);
 			return;
 		}
 
 		handler?.Invoke(interrupt, 0);
 		InterruptManager.ProcessInterrupt(interrupt, 0);
-		Native.WriteEndOfInterrupt(interrupt);
+		Native.MsrIccEoir1El1(interrupt);
 	}
 
 	private static void WriteException(Pointer context, ulong vector)
@@ -211,13 +211,13 @@ internal static class InterruptController
 
 	private static uint GetCurrentAffinity()
 	{
-		var mpidr = Native.ReadMpidr();
+		var mpidr = Native.MrsMpidrEl1();
 		return (uint)(((mpidr >> 32) & 0xFF) << 24 | (mpidr & 0xFFFFFF));
 	}
 
 	private static Pointer FindCurrentRedistributor()
 	{
-		var mpidr = Native.ReadMpidr();
+		var mpidr = Native.MrsMpidrEl1();
 		var affinity = GetCurrentAffinity();
 		var redistributor = new Pointer(GicRedistributorAddress);
 

@@ -7,7 +7,7 @@ using Mosa.Utility.Configuration;
 
 namespace Mosa.Compiler.ARM32.xUnit;
 
-internal static class ArmEncodingTestHelper
+internal static class EncodingTestHelper
 {
 	internal static uint EmitWord(Node node)
 	{

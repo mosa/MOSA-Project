@@ -37,11 +37,11 @@ public static class Native
 	[DllImport("Mosa.Compiler.ARM64.Intrinsic::Dsb")]
 	public static extern void Dsb();
 
-	[DllImport("Mosa.Compiler.ARM64.Intrinsic::InstallExceptionVectors")]
-	public static extern void InstallExceptionVectors();
+	[DllImport("Mosa.Compiler.ARM64.Intrinsic::InstallVectors")]
+	public static extern void InstallVectors();
 
-	[DllImport("Mosa.Compiler.ARM64.Intrinsic::ReadMpidr")]
-	public static extern ulong ReadMpidr();
+	[DllImport("Mosa.Compiler.ARM64.Intrinsic::MrsMpidrEl1")]
+	public static extern ulong MrsMpidrEl1();
 
 	[DllImport("Mosa.Compiler.ARM64.Intrinsic::ReadCounterFrequency")]
 	public static extern ulong ReadCounterFrequency();
@@ -49,8 +49,8 @@ public static class Native
 	[DllImport("Mosa.Compiler.ARM64.Intrinsic::ReadInterruptAcknowledge")]
 	public static extern ulong ReadInterruptAcknowledge();
 
-	[DllImport("Mosa.Compiler.ARM64.Intrinsic::WriteEndOfInterrupt")]
-	public static extern void WriteEndOfInterrupt(ulong interrupt);
+	[DllImport("Mosa.Compiler.ARM64.Intrinsic::MsrIccEoir1El1")]
+	public static extern void MsrIccEoir1El1(ulong interrupt);
 
 	[DllImport("Mosa.Compiler.ARM64.Intrinsic::ReadDaif")]
 	public static extern ulong ReadDaif();
@@ -67,11 +67,11 @@ public static class Native
 	[DllImport("Mosa.Compiler.ARM64.Intrinsic::ConfigureGicCpuInterface")]
 	public static extern void ConfigureGicCpuInterface();
 
-	[DllImport("Mosa.Compiler.ARM64.Intrinsic::Enable")]
-	public static extern void Enable();
+	[DllImport("Mosa.Compiler.ARM64.Intrinsic::EnableInterrupts")]
+	public static extern void EnableInterrupts();
 
-	[DllImport("Mosa.Compiler.ARM64.Intrinsic::Disable")]
-	public static extern void Disable();
+	[DllImport("Mosa.Compiler.ARM64.Intrinsic::DisableInterrupts")]
+	public static extern void DisableInterrupts();
 
 	[DllImport("Mosa.Compiler.ARM64.Intrinsic::SwitchContext")]
 	public static extern void SwitchContext(long context);
@@ -88,7 +88,7 @@ public static class Native
 	[DllImport("Mosa.Compiler.ARM64.Intrinsic::TriggerThreadTermination")]
 	public static extern void TriggerThreadTermination();
 
-	[DllImport("Mosa.Compiler.ARM64.Intrinsic::WaitForInterrupt")]
+	[DllImport("Mosa.Compiler.ARM64.Intrinsic::Wfi")]
 	public static extern void Wfi();
 
 	[DllImport("Mosa.Compiler.ARM64.Intrinsic::Yield")]

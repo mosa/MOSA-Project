@@ -8,8 +8,8 @@ namespace Mosa.Compiler.ARM64.Intrinsic;
 
 internal static partial class IntrinsicMethods
 {
-	[IntrinsicMethod("Mosa.Compiler.ARM64.Intrinsic::InstallExceptionVectors")]
-	private static void InstallExceptionVectors(Context context, Transform transform)
+	[IntrinsicMethod("Mosa.Compiler.ARM64.Intrinsic::InstallVectors")]
+	private static void InstallVectors(Context context, Transform transform)
 	{
 		var address = transform.PhysicalRegisters.Allocate64(CPURegister.R16);
 		var vectorTable = Operand.CreateLabel(ExceptionVectorTable.SymbolName, false);
@@ -27,8 +27,8 @@ internal static partial class IntrinsicMethods
 		context.AppendInstruction(ARM64.Isb);
 	}
 
-	[IntrinsicMethod("Mosa.Compiler.ARM64.Intrinsic::ReadMpidr")]
-	private static void ReadMpidr(Context context, Transform transform) => context.SetInstruction(ARM64.MrsMpidrEl1, context.Result);
+	[IntrinsicMethod("Mosa.Compiler.ARM64.Intrinsic::MrsMpidrEl1")]
+	private static void MrsMpidrEl1(Context context, Transform transform) => context.SetInstruction(ARM64.MrsMpidrEl1, context.Result);
 
 	[IntrinsicMethod("Mosa.Compiler.ARM64.Intrinsic::ReadCounterFrequency")]
 	private static void ReadCounterFrequency(Context context, Transform transform) => context.SetInstruction(ARM64.MrsCntfrqEl0, context.Result);
@@ -36,8 +36,8 @@ internal static partial class IntrinsicMethods
 	[IntrinsicMethod("Mosa.Compiler.ARM64.Intrinsic::ReadInterruptAcknowledge")]
 	private static void ReadInterruptAcknowledge(Context context, Transform transform) => context.SetInstruction(ARM64.MrsIccIar1El1, context.Result);
 
-	[IntrinsicMethod("Mosa.Compiler.ARM64.Intrinsic::WriteEndOfInterrupt")]
-	private static void WriteEndOfInterrupt(Context context, Transform transform) => WriteSystemRegister(context, ARM64.MsrIccEoir1El1, transform);
+	[IntrinsicMethod("Mosa.Compiler.ARM64.Intrinsic::MsrIccEoir1El1")]
+	private static void MsrIccEoir1El1(Context context, Transform transform) => WriteSystemRegister(context, ARM64.MsrIccEoir1El1, transform);
 
 	[IntrinsicMethod("Mosa.Compiler.ARM64.Intrinsic::ReadDaif")]
 	private static void ReadDaif(Context context, Transform transform) => context.SetInstruction(ARM64.MrsDaif, context.Result);
@@ -68,14 +68,14 @@ internal static partial class IntrinsicMethods
 	[IntrinsicMethod("Mosa.Compiler.ARM64.Intrinsic::Dsb")]
 	private static void Dsb(Context context, Transform transform) => context.SetInstruction(ARM64.Dsb);
 
-	[IntrinsicMethod("Mosa.Compiler.ARM64.Intrinsic::Enable")]
-	private static void Enable(Context context, Transform transform) => context.SetInstruction(ARM64.DaifClr);
+	[IntrinsicMethod("Mosa.Compiler.ARM64.Intrinsic::EnableInterrupts")]
+	private static void EnableInterrupts(Context context, Transform transform) => context.SetInstruction(ARM64.DaifClr);
 
-	[IntrinsicMethod("Mosa.Compiler.ARM64.Intrinsic::Disable")]
-	private static void Disable(Context context, Transform transform) => context.SetInstruction(ARM64.DaifSet);
+	[IntrinsicMethod("Mosa.Compiler.ARM64.Intrinsic::DisableInterrupts")]
+	private static void DisableInterrupts(Context context, Transform transform) => context.SetInstruction(ARM64.DaifSet);
 
-	[IntrinsicMethod("Mosa.Compiler.ARM64.Intrinsic::WaitForInterrupt")]
-	private static void WaitForInterrupt(Context context, Transform transform) => context.SetInstruction(ARM64.Wfi);
+	[IntrinsicMethod("Mosa.Compiler.ARM64.Intrinsic::Wfi")]
+	private static void Wfi(Context context, Transform transform) => context.SetInstruction(ARM64.Wfi);
 
 	[IntrinsicMethod("Mosa.Compiler.ARM64.Intrinsic::SwitchContext")]
 	private static void SwitchContext(Context context, Transform transform)

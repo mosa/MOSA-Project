@@ -525,8 +525,8 @@ public class UnitTestEngine : IDisposable
 	public bool LaunchVirtualMachine()
 	{
 		Process = null;
-		if (MosaSettings.Platform == "x86")
-			BootMonitor = new QemuBootMonitor();
+		if (MosaSettings.Platform == "x86" || MosaSettings.Platform == "ARM32")
+			BootMonitor = new QemuBootMonitor(MosaSettings.Platform == "x86");
 
 		if (WorkerCount > 1)
 		{

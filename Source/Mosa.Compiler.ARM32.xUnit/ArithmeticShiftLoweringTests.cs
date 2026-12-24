@@ -45,7 +45,7 @@ public class ArithmeticShiftLoweringTests
 			Operand3 = Operand.CreateConstant32(shift)
 		};
 
-		Assert.Equal(expected, ArmEncodingTestHelper.EmitWord(node));
+		Assert.Equal(expected, EncodingTestHelper.EmitWord(node));
 	}
 
 	[Theory]
@@ -65,7 +65,7 @@ public class ArithmeticShiftLoweringTests
 			Operand3 = Operand.CreateConstant32(shift)
 		};
 
-		Assert.Throws<Mosa.Compiler.Common.Exceptions.CompilerException>(() => ArmEncodingTestHelper.EmitWord(node));
+		Assert.Throws<Mosa.Compiler.Common.Exceptions.CompilerException>(() => EncodingTestHelper.EmitWord(node));
 	}
 
 	private static long EvaluateLowering(long value, int amount, bool useLongCount)

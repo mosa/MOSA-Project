@@ -50,7 +50,7 @@ internal static class InterruptController
 		interruptController.Store32(IRQDisable2Offset, IRQMask);
 		interruptController.Store32(IRQDisableBasicOffset, IRQMask);
 		interruptController.Store32(FIQControlOffset, 0);
-		InstallIRQVector();
+		InstallVectors();
 	}
 
 	internal static void SetHandler(InterruptHandler interruptHandler) => handler = interruptHandler;
@@ -92,7 +92,7 @@ internal static class InterruptController
 	[NoSafePoint]
 	internal static void RestoreInterrupts(uint state) => Native.WriteCPSR(state);
 
-	private static void InstallIRQVector()
+	private static void InstallVectors()
 	{
 		for (var offset = 0u; offset < VectorAreaSize; offset += sizeof(uint))
 			vectorBase.Store32(offset, 0xEAFFFFFE);
@@ -110,7 +110,7 @@ internal static class InterruptController
 		vectorBase.Store32(FunctionAddressOffset, Intrinsic.GetDelegateMethodAddress(IRQDispatchDelegate).ToUInt32());
 
 		for (var offset = 0u; offset <= FunctionAddressOffset; offset += DataCacheLineSize)
-			Native.CleanDataCacheLine(vectorBase + offset);
+			Native.DccMvac(vectorBase + offset);
 
 		Native.Dsb();
 		Native.InvalidateInstructionCache();

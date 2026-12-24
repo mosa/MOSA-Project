@@ -163,7 +163,7 @@ public static class PlatformPlug
 		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::Start")]
 		public static void Start()
 		{
-			Native.Disable();
+			Native.DisableInterrupts();
 			InterruptController.ConfigureSchedulerTimer();
 			Native.TriggerSchedulerStart();
 		}

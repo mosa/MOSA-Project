@@ -1,6 +1,6 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
-using Mosa.Compiler.ARM32;
+using Mosa.Compiler.ARM32.Instructions;
 using Xunit;
 
 namespace Mosa.Compiler.ARM32.xUnit;
@@ -15,6 +15,6 @@ public class SquareRootTests
 		var input = registers.AllocateR8(CPURegister.d7);
 		var node = new Node(SquareRoot.Instance, result, input);
 
-		Assert.Equal(0xEEB13BC7u, ArmEncodingTestHelper.EmitWord(node));
+		Assert.Equal(0xEEB13BC7u, EncodingTestHelper.EmitWord(node));
 	}
 }
