@@ -53,6 +53,13 @@ that the rewritten instructions have the intended types and semantics.
 ``QuickValidation.ps1`` accepts ``-IRStageAssembly`` and ``-IRStageType`` together
 for its execution step; compile-only checks do not use the stage.
 
+``ARM64ExtendedParameterValidation.ps1 -OutputRoot C:\mosa-arm64-validation``
+forces signed and unsigned 8-, 16-, and 32-bit parameter loads into IR and runs
+boundary cases under ARM64 QEMU at ``-o0`` and ``-oMax``. It deliberately
+changes the unused upper bytes of each parameter slot before the tested load,
+and checks that a full-width load produces failures. The script requires an
+isolated output root and does not run fuzzy tests.
+
 ``ParameterPromotionStage`` runs after CIL decoding and before other IR
 optimizations and SSA. It examines IR parameter uses, not CIL opcodes. Assigned
 full-width integer parameters are eligible only when every use is a matching
