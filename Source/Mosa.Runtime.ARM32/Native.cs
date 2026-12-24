@@ -37,6 +37,9 @@ public static class Native
 	[DllImport("Mosa.Compiler.ARM32.Intrinsic::CleanDataCacheLine")]
 	public static extern void CleanDataCacheLine(Pointer address);
 
+	[DllImport("Mosa.Compiler.ARM32.Intrinsic::InvalidateDataCacheLine")]
+	public static extern void InvalidateDataCacheLine(Pointer address);
+
 	[DllImport("Mosa.Compiler.ARM32.Intrinsic::InvalidateInstructionCache")]
 	public static extern void InvalidateInstructionCache();
 

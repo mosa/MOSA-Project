@@ -49,7 +49,8 @@ public static class LimineBoot
 		var cpuCount = response.Load64(24);
 		var cpuArray = response.Load64(32);
 		var bspMpidr = response.Load64(16);
-		if (cpuCount == 0 || cpuCount > int.MaxValue || cpuArray == 0 || (cpuArray & 7) != 0)
+		if (response.Load64() != 0 || response.Load64(8) != 0 || cpuCount == 0 || cpuCount > 256 ||
+			cpuArray == 0 || (cpuArray & 7) != 0 || cpuArray > ulong.MaxValue - cpuCount * 8)
 		{
 			Debug.WriteLine("M1 E smp response.invalid arch=arm64");
 			Debug.Fatal();
@@ -62,12 +63,12 @@ public static class LimineBoot
 			Debug.Fatal();
 		}
 
-		var expected = 0;
+		var expected = (int)cpuCount - 1;
 		var foundBootstrapProcessor = false;
 		for (var index = 0UL; index < cpuCount; index++)
 		{
 			var infoAddress = new Pointer(cpuArray + index * 8).Load64();
-			if (infoAddress == 0 || (infoAddress & 7) != 0)
+			if (infoAddress == 0 || (infoAddress & 7) != 0 || infoAddress > ulong.MaxValue - 40)
 			{
 				Debug.WriteLine("M1 E smp cpu-record.invalid arch=arm64");
 				Debug.Fatal();
@@ -80,7 +81,20 @@ public static class LimineBoot
 				Debug.Fatal();
 			}
 
-			if (info.Load64(8) == bspMpidr)
+			var processorId = info.Load32();
+			var mpidr = info.Load64(8);
+			for (var previous = 0UL; previous < index; previous++)
+			{
+				var previousAddress = new Pointer(cpuArray + previous * 8).Load64();
+				var previousInfo = new Pointer(previousAddress);
+				if (previousInfo.Load32() == processorId || previousInfo.Load64(8) == mpidr)
+				{
+					Debug.WriteLine("M1 E smp cpu.duplicate arch=arm64");
+					Debug.Fatal();
+				}
+			}
+
+			if (mpidr == bspMpidr)
 			{
 				if (foundBootstrapProcessor)
 				{
@@ -88,23 +102,29 @@ public static class LimineBoot
 					Debug.Fatal();
 				}
 				foundBootstrapProcessor = true;
-				continue;
 			}
+		}
 
-			info.Store64(32, index);
+		if (!foundBootstrapProcessor)
+		{
+			Debug.WriteLine("M1 E smp bsp.invalid arch=arm64");
+			Debug.Fatal();
+		}
+
+		for (var index = 0UL; index < cpuCount; index++)
+		{
+			var infoAddress = new Pointer(cpuArray + index * 8).Load64();
+			var info = new Pointer(infoAddress);
+			if (info.Load64(8) == bspMpidr)
+				continue;
+
+			info.Store64(32, infoAddress);
 			Native.Dmb();
 			if (Native.AtomicCompareExchange64((info + 24).ToInt64(), entry.ToInt64(), 0) != 0)
 			{
 				Debug.WriteLine("M1 E smp cpu.release.failed arch=arm64");
 				Debug.Fatal();
 			}
-			expected++;
-		}
-
-		if (!foundBootstrapProcessor || expected != (int)cpuCount - 1)
-		{
-			Debug.WriteLine("M1 E smp bsp.invalid arch=arm64");
-			Debug.Fatal();
 		}
 
 		for (var attempt = 0u; attempt < SecondaryProcessorPollLimit &&

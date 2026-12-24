@@ -27,6 +27,10 @@ public static class Platform
 
 	public static Pointer GetBootFramebufferResponse() => Pointer.Zero;
 
+	public static AddressRange GetBootFramebufferRange() => new(0, 0);
+
+	public static AddressRange GetBootFramebufferWorkspaceRange() => new(0, 0);
+
 	public static void ImportMemoryMap()
 	{ }
 

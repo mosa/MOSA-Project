@@ -93,6 +93,22 @@ public class ArmInstructionEncodingTests
 
 #if ARM32_TESTS
 	[Fact]
+	public void Arm32BranchExchange_EncodesRegisterInLowNibble()
+	{
+		var registers = new PhysicalRegisters(true);
+		var r0 = registers.Allocate32(A32Register.R0);
+		var r2 = registers.Allocate32(A32Register.R2);
+		var lr = registers.Allocate32(A32Register.LR);
+		var branchR0 = new Node(A32.Bx) { Operand1 = r0, ConditionCode = ConditionCode.Always };
+		var branchR2 = new Node(A32.Bx) { Operand1 = r2, ConditionCode = ConditionCode.Always };
+		var branchLr = new Node(A32.Bx) { Operand1 = lr, ConditionCode = ConditionCode.Always };
+
+		Assert.Equal(0xE12FFF10u, EmitWord(branchR0));
+		Assert.Equal(0xE12FFF12u, EmitWord(branchR2));
+		Assert.Equal(0xE12FFF1Eu, EmitWord(branchLr));
+	}
+
+	[Fact]
 	public void Arm32MemoryAddresses_EncodeOffsetWithoutWriteback()
 	{
 		var registers = new PhysicalRegisters(true);

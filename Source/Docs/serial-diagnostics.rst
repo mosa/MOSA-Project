@@ -41,10 +41,16 @@ Several useful conventions already appear in the kernel:
   ``SAMPLE`` and ``SUMMARY`` lines; see :doc:`baremetal-benchmarks` for the
   current benchmark format.
 * ARM32 Raspberry Pi 2/3 and ARM64 Limine processor startup emit ``M1`` records
-  when ``serialdebug`` is enabled. ``M1 I smp processors.online arch=<arch>
-  count=<n>`` is reported only after every requested AP acknowledges startup.
-  The APs remain parked; this count does not mean the ARM scheduler is running
-  on them. Startup failures use ``M1 E smp`` events.
+  when ``serialdebug`` is enabled. ARM32 emits debug phase records for
+  ``trampoline.installed``, ``mailbox.sent`` and ``release.event.sent``.
+  ``M1 I smp processors.online arch=<arch> count=<n>`` is reported only after
+  every requested AP acknowledges startup. The APs remain parked; this count
+  does not mean the ARM scheduler is running on them. Startup failures use
+  ``M1 E smp`` events.
+* ARM32 Raspberry Pi 2/3 VideoCore framebuffer setup emits
+  ``M1 I framebuffer videocore.ready arch=arm32`` after a supported 32-bit RGB
+  framebuffer is allocated. Unsupported boards, timeouts, or invalid responses
+  emit ``M1 W framebuffer`` records and leave the optional framebuffer unavailable.
 
 These are conventions, not a fully consistent grammar: naming and spacing vary,
 not every entry has an exit, and output can be disabled or truncated. Hex

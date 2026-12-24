@@ -22,7 +22,19 @@ internal static partial class IntrinsicMethods
 	[IntrinsicMethod("Mosa.Compiler.ARM32.Intrinsic::SetIRQStack")]
 	private static void SetIRQStack(Context context, Transform transform)
 	{
-		context.SetInstruction(ARM32.Mov, transform.PhysicalRegisters.Allocate32(CPURegister.SP), context.Operand1);
+		var stackTop = transform.PhysicalRegisters.Allocate32(CPURegister.R0);
+		var originalCpsr = transform.PhysicalRegisters.Allocate32(CPURegister.R1);
+		var irqCpsr = transform.PhysicalRegisters.Allocate32(CPURegister.R2);
+		var restoreCpsr = transform.PhysicalRegisters.Allocate32(CPURegister.R3);
+
+		context.SetInstruction(ARM32.Mov, stackTop, context.Operand1);
+		context.AppendInstruction(ARM32.Mrs, originalCpsr, Operand.Constant32_0);
+		context.AppendInstruction(ARM32.Bic, irqCpsr, originalCpsr, Operand.CreateConstant32(0x1F));
+		context.AppendInstruction(ARM32.Orr, irqCpsr, irqCpsr, Operand.CreateConstant32(0x92));
+		context.AppendInstruction(ARM32.Orr, restoreCpsr, originalCpsr, Operand.CreateConstant32(0x80));
+		context.AppendInstruction(ARM32.Msr, null, Operand.Constant32_0, Operand.Constant32_1, irqCpsr);
+		context.AppendInstruction(ARM32.Mov, transform.PhysicalRegisters.Allocate32(CPURegister.SP), stackTop);
+		context.AppendInstruction(ARM32.Msr, null, Operand.Constant32_0, Operand.Constant32_1, restoreCpsr);
 	}
 
 	[IntrinsicMethod("Mosa.Compiler.ARM32.Intrinsic::WriteVectorBase")]
@@ -35,6 +47,12 @@ internal static partial class IntrinsicMethods
 	private static void CleanDataCacheLine(Context context, Transform transform)
 	{
 		WriteSystemControlRegister(context, transform, 7, 10, 1);
+	}
+
+	[IntrinsicMethod("Mosa.Compiler.ARM32.Intrinsic::InvalidateDataCacheLine")]
+	private static void InvalidateDataCacheLine(Context context, Transform transform)
+	{
+		WriteSystemControlRegister(context, transform, 7, 6, 1);
 	}
 
 	[IntrinsicMethod("Mosa.Compiler.ARM32.Intrinsic::InvalidateInstructionCache")]

@@ -115,6 +115,14 @@ public static class BootMemoryMap
 
 		SetMemoryMap(Platform.GetBootReservedRegion(), BootMemoryType.Kernel);
 		SetMemoryMap(Platform.GetInitialGCMemoryPool(), BootMemoryType.Kernel);
+
+		var framebufferWorkspace = Platform.GetBootFramebufferWorkspaceRange();
+		if (framebufferWorkspace.Size != 0)
+			SetMemoryMap(framebufferWorkspace, BootMemoryType.Kernel);
+
+		var framebufferRange = Platform.GetBootFramebufferRange();
+		if (framebufferRange.Size != 0)
+			SetMemoryMap(framebufferRange, BootMemoryType.Reserved);
 	}
 
 	#endregion Private API

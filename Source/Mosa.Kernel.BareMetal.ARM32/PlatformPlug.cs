@@ -12,7 +12,7 @@ public static class PlatformPlug
 	private const uint BootReservedSize = 16 * 4096;
 	private const uint PhysicalMemorySize = 1024 * 1024 * 1024;
 	private const uint InitialGCMemoryPoolAddress = 0x03000000;  // @ 48MB
-	private const uint InitialGCMemoryPoolSize = 16 * 1024 * 1024;  // [Size=16MB]
+	private const uint InitialGCMemoryPoolSize = 16 * 1024 * 1024 - 0x2000;  // [Size=16MB minus framebuffer workspace]
 
 	public static void ForceInclude()
 	{ }
@@ -43,8 +43,16 @@ public static class PlatformPlug
 	}
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::Initialize")]
-	public static void Initialize()
-	{ }
+	public static void Initialize() => ARM32VideoCoreFramebuffer.Initialize();
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetBootFramebufferResponse")]
+	public static Pointer GetBootFramebufferResponse() => ARM32VideoCoreFramebuffer.Response;
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetBootFramebufferRange")]
+	public static AddressRange GetBootFramebufferRange() => ARM32VideoCoreFramebuffer.MemoryRange;
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetBootFramebufferWorkspaceRange")]
+	public static AddressRange GetBootFramebufferWorkspaceRange() => ARM32VideoCoreFramebuffer.WorkspaceRange;
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::StartSecondaryProcessors")]
 	public static void StartSecondaryProcessors() => ARM32SecondaryProcessors.Start();

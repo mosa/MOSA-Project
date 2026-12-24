@@ -12,7 +12,6 @@ internal static class ARM32InterruptController
 	private const uint VectorAreaSize = 0x1000;
 	private const uint IRQStackTop = VectorBaseAddress + 0x10000;
 	private const uint IRQDisableBit = 1u << 7;
-	private const uint IRQMode = 0x12;
 	private const uint GPUInterruptPendingBit = 1u << 8;
 	private const uint InterruptControllerOffset = 0xB200;
 	private const uint LocalInterruptControllerAddress = 0x40000000;
@@ -45,10 +44,7 @@ internal static class ARM32InterruptController
 		enabledIRQs = 0;
 		handler = null;
 
-		var cpsr = Native.ReadCPSR();
-		Native.WriteCPSR((cpsr & ~0x1Fu) | IRQMode | IRQDisableBit);
 		Native.SetIRQStack(new Pointer(IRQStackTop));
-		Native.WriteCPSR(cpsr | IRQDisableBit);
 
 		interruptController.Store32(IRQDisable1Offset, IRQMask);
 		interruptController.Store32(IRQDisable2Offset, IRQMask);

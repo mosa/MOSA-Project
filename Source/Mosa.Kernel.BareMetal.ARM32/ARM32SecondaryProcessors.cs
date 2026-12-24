@@ -40,14 +40,17 @@ internal static class ARM32SecondaryProcessors
 			vectorBase.Store32(AcknowledgementOffset + core * sizeof(uint), 0);
 
 		InstallEntryPoint(vectorBase);
+		Debug.WriteLine("M1 D smp trampoline.installed arch=arm32");
 
 		var entryPoint = VectorBaseAddress + SecondaryEntryOffset;
 		var mailboxes = new Pointer(LocalInterruptControllerAddress + Mailbox3Set0Offset);
 		for (var core = 1u; core < ProcessorCount; core++)
 			mailboxes.Store32(core * 16, entryPoint);
+		Debug.WriteLine("M1 D smp mailbox.sent arch=arm32");
 
 		Native.DataSyncBarrier();
 		Native.SendEvent();
+		Debug.WriteLine("M1 D smp release.event.sent arch=arm32");
 
 		var started = 1u;
 		for (var attempt = 0u; attempt < PollLimit && started != ProcessorCount; attempt++)
