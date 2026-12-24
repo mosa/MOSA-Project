@@ -54,6 +54,31 @@ public class ArmInstructionEncodingTests
 		return BitConverter.ToUInt32(((MemoryStream)code.Stream).ToArray());
 	}
 
+#if !ARM32_TESTS
+	[Fact]
+	public void Arm64SetVectorBase_EncodesBarriersAndSystemRegister()
+	{
+		var linker = CreateLinker(0x1000);
+		var code = linker.DefineSymbol("code", SectionKind.Text, 1, 0);
+		var encoder = new OpcodeEncoder(32);
+		_ = new CodeEmitter("code", linker, code.Stream, encoder);
+		var registers = new PhysicalRegisters(false);
+		var instruction = new Mosa.Compiler.ARM64.Instructions.SetVectorBase();
+		var node = new Node(instruction, 1, 0)
+		{
+			Operand1 = registers.Allocate64(A64Register.R7)
+		};
+
+		instruction.Emit(node, encoder);
+
+		var bytes = ((MemoryStream)code.Stream).ToArray();
+		Assert.Equal(12, bytes.Length);
+		Assert.Equal(0xD5033F9Fu, BitConverter.ToUInt32(bytes, 0));
+		Assert.Equal(0xD518C007u, BitConverter.ToUInt32(bytes, 4));
+		Assert.Equal(0xD5033FDFu, BitConverter.ToUInt32(bytes, 8));
+	}
+#endif
+
 	[Fact]
 	public void Clz_EncodesBothArchitecturesAndWidths()
 	{

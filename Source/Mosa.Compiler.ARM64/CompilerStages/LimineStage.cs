@@ -14,6 +14,7 @@ public sealed class LimineStage : BaseCompilerStage
 	private MosaMethod entryMethod;
 	private MosaMethod framebufferInitializer;
 	private MosaMethod smpInitializer;
+	private MosaMethod exceptionHandler;
 	private MosaMethod managedEntry;
 
 	protected override void Setup()
@@ -29,14 +30,19 @@ public sealed class LimineStage : BaseCompilerStage
 			?? throw new InvalidOperationException("The ARM64 Limine framebuffer initializer is missing.");
 		smpInitializer = TypeSystem.GetMethod("Mosa.Kernel.BareMetal.ARM64.LimineBoot", "InitializeSmpResponse")
 			?? throw new InvalidOperationException("The ARM64 Limine SMP initializer is missing.");
+		exceptionHandler = TypeSystem.GetMethod("Mosa.Kernel.BareMetal.ARM64.ExceptionHandler", "Dispatch")
+			?? throw new InvalidOperationException("The ARM64 exception dispatcher is missing.");
 		managedEntry = SelectManagedEntry(TypeSystem.EntryPoint);
 
 		Compiler.GetMethodData(framebufferInitializer).DoNotInline = true;
 		Compiler.GetMethodData(smpInitializer).DoNotInline = true;
+		Compiler.GetMethodData(exceptionHandler).DoNotInline = true;
 		Compiler.GetMethodData(managedEntry).DoNotInline = true;
 		MethodScanner.MethodInvoked(framebufferInitializer, entryMethod);
 		MethodScanner.MethodInvoked(smpInitializer, entryMethod);
+		MethodScanner.MethodInvoked(exceptionHandler, entryMethod);
 		MethodScanner.MethodInvoked(managedEntry, entryMethod);
+		ARM64ExceptionVectorTable.Emit(Linker, NativePatchType, exceptionHandler.FullName);
 
 		var request = Linker.DefineSymbol(FramebufferRequest, SectionKind.Data, 8, 248);
 		var writer = new BinaryWriter(request.Stream);
@@ -118,6 +124,9 @@ public sealed class LimineStage : BaseCompilerStage
 		var context = new Context(blocks.CreatePrologueBlock());
 		var requestAddress = transform.PhysicalRegisters.Allocate64(CPURegister.R0);
 		var targetAddress = transform.PhysicalRegisters.Allocate64(CPURegister.R16);
+
+		AppendAddress(context, requestAddress, ARM64ExceptionVectorTable.SymbolName);
+		context.AppendInstruction(new Mosa.Compiler.ARM64.Instructions.SetVectorBase(), null, requestAddress);
 
 		AppendAddress(context, requestAddress, FramebufferRequest);
 		AppendAddress(context, targetAddress, framebufferInitializer.FullName);
