@@ -59,5 +59,9 @@ Invoke-Check 'unsupported platform' @('-platform', 'unsupported', '-filter', $fi
 Invoke-Check 'promoted parameters' @('-filter', 'ParameterPromotionTests.BranchMerge', '-ir-stage', $assembly, 'Mosa.Tests.DirectIRValidation.VerifyPromotedParameters', '-o3', '-check') $true 'All unit tests passed successfully!'
 Invoke-Check 'address-taken parameter' @('-filter', 'ParameterPromotionTests.AddressTaken', '-ir-stage', $assembly, 'Mosa.Tests.DirectIRValidation.VerifyAddressTakenParameter', '-o3', '-check') $true 'All unit tests passed successfully!'
 Invoke-Check 'arithmetic flags' @('-filter', 'ArithmeticFlagReferenceTests.Flags', '-ir-stage', $assembly, 'Mosa.Tests.DirectIRValidation.ArithmeticFlags', "-o$Optimization", '-check') $true 'All unit tests passed successfully!'
+Invoke-Check 'int32 to single bit copy' @('-filter', 'BitCopyRegressionTests.Int32BitsToSingle', '-ir-stage', $assembly, 'Mosa.Tests.DirectIRValidation.BitCopyOperations', "-o$Optimization", '-check') $true 'All unit tests passed successfully!'
+Invoke-Check 'int64 to double bit copy' @('-filter', 'BitCopyRegressionTests.Int64BitsToDouble', '-ir-stage', $assembly, 'Mosa.Tests.DirectIRValidation.BitCopyOperations', "-o$Optimization", '-check') $true 'All unit tests passed successfully!'
+Invoke-Check 'single bit-copy round trip' @('-filter', 'BitCopyRegressionTests.SingleRoundTrip', '-ir-stage', $assembly, 'Mosa.Tests.DirectIRValidation.BitCopyOperations', "-o$Optimization", '-check') $true 'All unit tests passed successfully!'
+Invoke-Check 'double bit-copy round trip' @('-filter', 'BitCopyRegressionTests.DoubleRoundTrip', '-ir-stage', $assembly, 'Mosa.Tests.DirectIRValidation.BitCopyOperations', "-o$Optimization", '-check') $true 'All unit tests passed successfully!'
 
 Write-Host 'Direct IR validation passed.'
