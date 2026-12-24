@@ -69,7 +69,6 @@ public class MultiplyEncodingTests
 		Assert.Equal(0x9BA51883u, Emit(Accumulate(A64.Umaddl, x3, w4, w5, x6)));
 	}
 
-#if ARM64_EXTENDED_MULTIPLY
 	[Fact]
 	public void HighProduct_EncodesSignedAndUnsigned()
 	{
@@ -84,6 +83,7 @@ public class MultiplyEncodingTests
 		Assert.False(A64.Umulh.IsOverflowFlagModified);
 	}
 
+#if ARM64_EXTENDED_MULTIPLY
 	[Fact]
 	public void MultiplyInstructions_RejectInvalidWidthsAndRegisterClasses()
 	{
@@ -119,9 +119,6 @@ public class MultiplyEncodingTests
 		Assert.Throws<CompilerException>(() => Emit(new Node(A64.Smulh, x3, x4, x5) { IsSetFlags = true }));
 	}
 #else
-	[Fact(Skip = "ARM64 extended multiply instructions are not available in this checkout.")]
-	public void HighProduct_EncodesSignedAndUnsigned() { }
-
 	[Fact(Skip = "ARM64 extended multiply instructions are not available in this checkout.")]
 	public void MultiplyInstructions_RejectInvalidWidthsAndRegisterClasses() { }
 #endif
