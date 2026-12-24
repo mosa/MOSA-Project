@@ -140,3 +140,26 @@ target. The bridge supports one client and exits when it disconnects. Stop it
 with Ctrl+C. Bind to loopback unless remote access is specifically needed; the
 serial stream permits input and is neither authenticated nor encrypted. Actual
 adapter and target behavior has not yet been tested.
+
+Physical x86 unit-test sessions
+------------------------------
+
+Build the hardware-services tool, unit-test runner, x86 unit-test guest and x86
+plugs. With an iPXE BIOS binary and MEMDISK available, run::
+
+    dotnet bin\Mosa.Tool.HardwareServices.dll physical-tests <bind-ip> <target-mac> <serial-port> <ipxe-file> <memdisk-file> <new-run-directory> <test-filter>
+
+The directory must not already exist. The coordinator builds and stages the
+exact test image, connects the serial bridge, starts TFTP and ProxyDHCP, and
+prompts you to start the target's BIOS PXE boot manually. It does not control
+power. Output is written to the console and ``session.log`` in the run
+directory. Ctrl+C or a failure stops only the coordinator's own processes;
+the target is not reset. Network and serial port conflicts cause failure.
+
+Optional positional arguments are optimization level (default 0), loopback
+serial TCP port (4000), guest-ready timeout in seconds (300), compile timeout
+in seconds (900), and test-runner DLL path, in that order. By default the runner
+is ``Mosa.Utility.UnitTests.dll`` beside the hardware-services executable.
+This workflow has not yet been verified with a physical serial adapter or physical
+unit-test execution. The unit-test serial protocol is binary; do not interleave
+diagnostic text with it.

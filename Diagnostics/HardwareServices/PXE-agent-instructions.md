@@ -132,10 +132,10 @@ available, build `Mosa.Tool.HardwareServices`, `Mosa.Utility.UnitTests`,
 `Mosa.UnitTests.BareMetal.x86` and `Mosa.Plug.Korlib.x86`, then run:
 
 ```powershell
-python Diagnostics\HardwareServices\physical_unit_tests.py --address 192.168.86.4 --mac 18:03:73:4B:8E:1F --com COM3 --ipxe C:\path\to\undionly.kpxe --memdisk C:\path\to\memdisk --output C:\path\to\new-run --filter CallOrderTests.CallOrderI4I4_2
+dotnet bin\Mosa.Tool.HardwareServices.dll physical-tests 192.168.86.4 18:03:73:4B:8E:1F COM3 C:\path\to\undionly.kpxe C:\path\to\memdisk C:\path\to\new-run CallOrderTests.CallOrderI4I4_2
 ```
 
-Substitute current values. The output directory must not exist. The script
+Substitute current values. The output directory must not exist. The C# coordinator
 starts a local serial bridge, builds the exact test image, connects the runner,
 stages BIOS PXE files in that new directory, starts TFTP and ProxyDHCP, and
 prompts for a manual target boot. It logs prefixed text and the test summary in

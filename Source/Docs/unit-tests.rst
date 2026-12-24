@@ -25,7 +25,8 @@ A ready timeout reports the received serial byte count and any receive error, di
 Physical x86 unit tests
 -----------------------
 
-The runner can connect to a loopback serial-to-TCP bridge instead of launching
+For a coordinated BIOS PXE session, see :doc:`hardware-services`. Alternatively,
+the runner can connect to a loopback serial-to-TCP bridge instead of launching
 QEMU. Build the runner, x86 unit-test guest and x86 plugs, start the serial
 bridge, then run for example::
 

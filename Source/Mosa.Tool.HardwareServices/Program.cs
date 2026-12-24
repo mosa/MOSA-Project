@@ -20,6 +20,7 @@ internal static class Program
 			Console.WriteLine("  serial <port-name> <bind-ip> <tcp-port>");
 			Console.WriteLine("  shelly <http://device-address/> <status|on|off>");
 			Console.WriteLine("  wake [target-mac] [destination-ip [port [source-ip]]]");
+			Console.WriteLine("  physical-tests <bind-ip> <target-mac> <serial-port> <ipxe-file> <memdisk-file> <new-run-directory> <test-filter> [optimization] [serial-tcp-port] [ready-timeout-seconds] [compile-timeout-seconds] [test-runner-dll]");
 			return args.Length == 0 ? 1 : 0;
 		}
 
@@ -40,6 +41,26 @@ internal static class Program
 					break;
 				case "serial" when args.Length == 4:
 					await SerialBridge.RunAsync(args[1], ParseAddress(args[2]), ParsePort(args[3]), cancellation.Token);
+					break;
+				case "physical-tests" when args.Length is >= 8 and <= 13:
+					var physicalOptions = new PhysicalUnitTestOptions
+					{
+						Address = ParseAddress(args[1]),
+						TargetMac = ParseWakeMac(args[2]),
+						SerialPort = args[3],
+						IpxeFile = args[4],
+						MemdiskFile = args[5],
+						OutputDirectory = args[6],
+						TestFilter = args[7],
+						Optimization = args.Length > 8 ? int.Parse(args[8]) : 0,
+						SerialTcpPort = args.Length > 9 ? ParsePort(args[9]) : 4000,
+						ReadyTimeoutSeconds = args.Length > 10 ? int.Parse(args[10]) : 300,
+						CompileTimeoutSeconds = args.Length > 11 ? int.Parse(args[11]) : 900,
+						HardwareTool = typeof(Program).Assembly.Location,
+						TestRunner = args.Length > 12 ? args[12] : Path.Combine(AppContext.BaseDirectory, "Mosa.Utility.UnitTests.dll")
+					};
+
+					await PhysicalUnitTestSession.RunAsync(physicalOptions, Console.WriteLine, cancellation.Token);
 					break;
 				case "shelly" when args.Length == 3:
 					var state = args[2] switch
@@ -79,9 +100,9 @@ internal static class Program
 		}
 		catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
 		{
-			return 0;
+			return args[0] == "physical-tests" ? 1 : 0;
 		}
-		catch (Exception ex) when (ex is ArgumentException or FormatException or IOException or UnauthorizedAccessException or System.Net.Sockets.SocketException or HttpRequestException or System.Text.Json.JsonException or TaskCanceledException or NotSupportedException or InvalidOperationException)
+		catch (Exception ex) when (ex is ArgumentException or FormatException or OverflowException or IOException or UnauthorizedAccessException or System.Net.Sockets.SocketException or HttpRequestException or System.Text.Json.JsonException or TaskCanceledException or NotSupportedException or InvalidOperationException or TimeoutException or System.ComponentModel.Win32Exception or AggregateException)
 		{
 			Console.Error.WriteLine($"Error: {ex.Message}");
 			return 1;
