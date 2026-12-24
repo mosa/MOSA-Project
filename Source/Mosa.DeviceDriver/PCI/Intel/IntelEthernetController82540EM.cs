@@ -83,6 +83,9 @@ public class IntelEthernetController82540EM : BaseDeviceDriver, INetworkDevice
 			return;
 		}
 
+		registers.Write32(Imc, 0xFFFFFFFF);
+		registers.Read32(Icr);
+
 		InitializeMACAddress();
 		InitializeDescriptors();
 	}
@@ -97,8 +100,18 @@ public class IntelEthernetController82540EM : BaseDeviceDriver, INetworkDevice
 		registers.Write32(Tctl, 0x000401FA);
 		registers.Write32(Tipg, 0x0060200A);
 		registers.Write32(Ctrl, registers.Read32(Ctrl) | 0x00000042);
-		registers.Write32(Ims, InterruptTransmitDescriptorWritten | InterruptReceiveTimer);
 		Device.Status = DeviceStatus.Online;
+	}
+
+	public override void OnInterruptRegistered()
+	{
+		if (Device.Resources.IRQ == 0 || Device.Resources.IRQ >= 16)
+		{
+			HAL.DebugWriteLine("Intel82540EM: unsupported IRQ; interrupts remain masked");
+			return;
+		}
+
+		registers.Write32(Ims, InterruptTransmitDescriptorWritten | InterruptReceiveTimer);
 	}
 
 	public override void Stop()
@@ -110,6 +123,7 @@ public class IntelEthernetController82540EM : BaseDeviceDriver, INetworkDevice
 		Device.Status = DeviceStatus.Offline;
 	}
 
+	[NoSafePoint]
 	public override bool OnInterrupt()
 	{
 		if (registers.Read32(Icr) == 0)

@@ -1626,6 +1626,8 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 			return true;
 		}
 
+		MethodScanner.TypeAllocated(type, Method);
+
 		var methodTable = GetMethodTablePointer(type);
 
 		var underlyingType = MosaTypeLayout.GetUnderlyingType(type);

@@ -24,8 +24,8 @@ public static class BenchmarkRunner
 			throw new ArgumentOutOfRangeException(nameof(minimumTicks));
 
 		var workloads = new BenchmarkWorkloads();
-		writeLine("BENCHMARKS,warmups=" + warmups + ",samples=" + samples + ",minimum_ticks=" + minimumTicks);
-		writeLine("kind,name,sample,operations,ticks,checksum");
+
+		writeLine("M1 I bench config warmups=" + warmups + " samples=" + samples + " minimum_ticks=" + minimumTicks);
 
 		for (var benchmark = 0; benchmark < BenchmarkWorkloads.Count; benchmark++)
 		{
@@ -58,10 +58,12 @@ public static class BenchmarkRunner
 				if (ticks > maximum)
 					maximum = ticks;
 				total += ticks;
-				writeLine("SAMPLE,\"" + BenchmarkWorkloads.GetName(benchmark) + "\"," + sample + "," + operations + "," + ticks + "," + checksum);
+				writeLine("M1 I bench sample name=\"" + BenchmarkWorkloads.GetName(benchmark) + "\" sample=" + sample + " ops=" + operations + " ticks=" + ticks + " checksum=" + checksum);
 			}
-			writeLine("SUMMARY,\"" + BenchmarkWorkloads.GetName(benchmark) + "\",operations=" + operations + ",min_ticks=" + minimum + ",max_ticks=" + maximum + ",total_ticks=" + total + ",samples=" + samples);
+
+			writeLine("M1 I bench summary name=\"" + BenchmarkWorkloads.GetName(benchmark) + "\" ops=" + operations + " min=" + minimum + " max=" + maximum + " total=" + total + " samples=" + samples + " unit=ticks");
 		}
+
 		writeLine("BENCHMARKS,PASS");
 	}
 

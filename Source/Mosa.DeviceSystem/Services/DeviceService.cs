@@ -208,7 +208,7 @@ public sealed class DeviceService : BaseService
 
 		if (device.Status == DeviceStatus.Online)
 		{
-			AddInterruptHandler(device);
+			RegisterInterruptHandler(device, true);
 			ServiceManager.AddEvent(new ServiceEvent(ServiceEventType.Start, device));
 		}
 		else if (device.Status == DeviceStatus.Error)
@@ -341,6 +341,7 @@ public sealed class DeviceService : BaseService
 			irqDispatch.Process(irq);
 	}
 
+	[Mosa.Runtime.NoSafePoint]
 	public void ProcessInterruptTopHalf(byte irq) => irqDispatch.ProcessTopHalf(irq);
 
 	public void ProcessDeferredInterrupt(byte irq) => irqDispatch.ProcessDeferred(irq);
@@ -348,17 +349,23 @@ public sealed class DeviceService : BaseService
 	public void AddInterruptHandler(Device device)
 	{
 		HAL.DebugWriteLine("DeviceService::AddInterruptHandler()");
-
-		if (device?.Status == DeviceStatus.Online && device.Resources != null && device.Resources.HasInterrupt && device.Resources.CanRouteInterrupt)
-		{
-			var irq = device.Resources.IRQ;
-			if (irq >= MaxInterrupts)
-				throw new InvalidOperationException("Device interrupt exceeds the dispatcher range");
-
-			irqDispatch.Add(irq, device);
-		}
-
+		RegisterInterruptHandler(device, false);
 		HAL.DebugWriteLine("DeviceService::AddInterruptHandler() [Exit]");
+	}
+
+	private void RegisterInterruptHandler(Device device, bool notifyStarted)
+	{
+		if (device?.Status != DeviceStatus.Online || device.Resources == null || !device.Resources.HasInterrupt || !device.Resources.CanRouteInterrupt)
+			return;
+
+		var irq = device.Resources.IRQ;
+		if (irq >= MaxInterrupts)
+			throw new InvalidOperationException("Device interrupt exceeds the dispatcher range");
+
+		if (notifyStarted)
+			irqDispatch.AddStarted(irq, device);
+		else
+			irqDispatch.Add(irq, device);
 	}
 
 	public void ReleaseInterruptHandler(Device device)

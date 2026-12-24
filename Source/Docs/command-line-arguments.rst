@@ -11,6 +11,8 @@ Below are the command line arguments available:
 
 The compiler CLI also accepts ``-compile-filter {value}`` for a compile-only method check; see :doc:`unit-tests`. It does not produce a linked image.
 
+The unit-test runner also accepts ``-physical-tcp <loopback-ip> <port>`` with an explicit ``-image`` path to use a physical x86 serial bridge instead of QEMU. This runner-specific option has no corresponding general setting; see :doc:`unit-tests`.
+
 For x64, emulator memory is at least 256 MiB; smaller ``-memory`` values are raised to that minimum. Other platforms retain their existing memory settings.
 
 For x86, ``-s Compiler.x86.LegacySupport=true`` currently replaces BMI2 variable shifts with legacy shifts. This does not disable BMI1 or guarantee compatibility with older processors.

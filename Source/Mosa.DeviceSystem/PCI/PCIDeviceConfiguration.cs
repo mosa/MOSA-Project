@@ -138,22 +138,32 @@ public class PCIDeviceConfiguration : BaseDeviceConfiguration
 		}
 		var addresses = new uint[barCount];
 		var masks = new uint[barCount];
+		var probeAttempted = new bool[barCount];
 		for (var index = 0; index < barCount; index++)
 			addresses[index] = Controller.ReadConfig32(this, (byte)(PCIConfigurationHeader.BaseAddressRegisterBase + index * 4));
 		var interruptState = HAL.SaveAndDisableInterrupts();
 		ushort command = 0;
-		var commandRead = false;
+		var commandRestoreRequired = false;
 		Exception firstError = null;
 		try
 		{
 			command = Controller.ReadConfig16(this, PCIConfigurationHeader.CommandRegister);
-			commandRead = true;
 			var addressDecodingCommands = (ushort)(PCICommand.IOSpaceEnable | PCICommand.MemorySpaceEnable | PCICommand.BusMasterFunctionEnable);
-			Controller.WriteConfig16(this, PCIConfigurationHeader.CommandRegister, (ushort)(command & ~addressDecodingCommands));
+			if ((command & addressDecodingCommands) != 0)
+			{
+				commandRestoreRequired = true;
+				Controller.WriteConfig16(this, PCIConfigurationHeader.CommandRegister, (ushort)(command & ~addressDecodingCommands));
+			}
 			for (var index = 0; index < barCount; index++)
+			{
+				if (!RequiresProbe(addresses, index))
+					continue;
+				probeAttempted[index] = true;
 				Controller.WriteConfig32(this, (byte)(PCIConfigurationHeader.BaseAddressRegisterBase + index * 4), uint.MaxValue);
+			}
 			for (var index = 0; index < barCount; index++)
-				masks[index] = Controller.ReadConfig32(this, (byte)(PCIConfigurationHeader.BaseAddressRegisterBase + index * 4));
+				if (probeAttempted[index])
+					masks[index] = Controller.ReadConfig32(this, (byte)(PCIConfigurationHeader.BaseAddressRegisterBase + index * 4));
 		}
 		catch (Exception exception)
 		{
@@ -162,6 +172,8 @@ public class PCIDeviceConfiguration : BaseDeviceConfiguration
 
 		for (var index = 0; index < barCount; index++)
 		{
+			if (!probeAttempted[index])
+				continue;
 			try
 			{
 				Controller.WriteConfig32(this, (byte)(PCIConfigurationHeader.BaseAddressRegisterBase + index * 4), addresses[index]);
@@ -172,7 +184,7 @@ public class PCIDeviceConfiguration : BaseDeviceConfiguration
 					firstError = exception;
 			}
 		}
-		if (commandRead)
+		if (commandRestoreRequired)
 		{
 			try
 			{
@@ -233,6 +245,18 @@ public class PCIDeviceConfiguration : BaseDeviceConfiguration
 			BaseAddresses[index + 1] = new BaseAddress(AddressType.Memory, (ulong)addresses[index + 1] << 32, 0, prefetchable, true, true);
 			index++;
 		}
+	}
+
+	private static bool RequiresProbe(uint[] addresses, int index)
+	{
+		if (addresses[index] != 0)
+			return true;
+		if (index == 0)
+			return false;
+
+		var previous = addresses[index - 1];
+		return (previous & PCIBaseAddressRegister.AddressSpaceMask) != PCIBaseAddressRegister.IOAddressSpace &&
+			((previous & PCIBaseAddressRegister.MemoryTypeMask) >> 1) == (PCIBaseAddressRegister.MemoryType64 >> 1);
 	}
 
 	private static ulong Get64BitBarSize(uint lowMask, uint upperMask)

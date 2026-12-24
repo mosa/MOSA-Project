@@ -18,6 +18,8 @@ namespace Mosa.Utility.HardwareServices;
 public static class TftpServer
 {
 	private const int BlockSize = 512;
+	private const int MaxBlockSize = 32768;
+	private const int MaxWindowSize = 16;
 	private const int ProgressBlockInterval = 1024;
 	private const int MaxTransfers = 32;
 	private const int Attempts = 5;
@@ -94,11 +96,39 @@ public static class TftpServer
 				await SendErrorAsync(transfer, client, 4, "Malformed options", token).ConfigureAwait(false);
 				return;
 			}
-			// Ignoring all options falls back to the original 512-byte TFTP protocol.
 			if (!string.Equals(fields[1], "octet", StringComparison.OrdinalIgnoreCase))
 			{
 				await SendErrorAsync(transfer, client, 4, "Only octet mode is supported", token).ConfigureAwait(false);
 				return;
+			}
+
+			var blockSize = BlockSize;
+			var windowSize = 1;
+			var accepted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			for (var index = 2; index < fields.Count; index += 2)
+			{
+				var option = fields[index];
+				if (!seen.Add(option))
+				{
+					await SendErrorAsync(transfer, client, 8, "Duplicate TFTP option", token).ConfigureAwait(false);
+					return;
+				}
+				if (!option.Equals("blksize", StringComparison.OrdinalIgnoreCase) && !option.Equals("windowsize", StringComparison.OrdinalIgnoreCase) && !option.Equals("tsize", StringComparison.OrdinalIgnoreCase))
+					continue;
+				accepted.Add(option);
+				var value = fields[index + 1];
+				if (value.Any(c => c < '0' || c > '9') ||
+					!int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var requested) ||
+					(option.Equals("blksize", StringComparison.OrdinalIgnoreCase) && requested is < 8 or > 65464) ||
+					(option.Equals("windowsize", StringComparison.OrdinalIgnoreCase) && requested is < 1 or > 65535) ||
+					(option.Equals("tsize", StringComparison.OrdinalIgnoreCase) && requested != 0))
+				{
+					await SendErrorAsync(transfer, client, 8, "Invalid TFTP option", token).ConfigureAwait(false);
+					return;
+				}
+				if (option.Equals("blksize", StringComparison.OrdinalIgnoreCase)) blockSize = Math.Min(requested, MaxBlockSize);
+				if (option.Equals("windowsize", StringComparison.OrdinalIgnoreCase)) windowSize = Math.Min(requested, MaxWindowSize);
 			}
 
 			FileStream file;
@@ -122,76 +152,61 @@ public static class TftpServer
 				return;
 			}
 
-			Console.WriteLine($"TFTP read '{fields[0]}' from {client}, transfer socket {transfer.Client.LocalEndPoint}, size {file.Length} bytes, {BlockSize}-byte blocks, {fields.Count / 2 - 1} options ignored.");
+			Console.WriteLine($"TFTP read '{fields[0]}' from {client}, transfer socket {transfer.Client.LocalEndPoint}, size {file.Length} bytes, {blockSize}-byte blocks, window {windowSize}, {fields.Count / 2 - 1 - accepted.Count} options ignored.");
 			await using (file.ConfigureAwait(false))
 			{
 				var elapsed = Stopwatch.StartNew();
 				var fileSize = file.Length;
+				if (accepted.Count != 0)
+				{
+					var options = new StringBuilder("\0\u0006");
+					if (accepted.Contains("blksize")) options.Append("blksize\0").Append(blockSize.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append('\0');
+					if (accepted.Contains("windowsize")) options.Append("windowsize\0").Append(windowSize.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append('\0');
+					if (accepted.Contains("tsize")) options.Append("tsize\0").Append(fileSize.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append('\0');
+					var optionAck = Encoding.ASCII.GetBytes(options.ToString());
+					if (!await SendAndWaitForAckAsync(transfer, client, optionAck, optionAck.Length, 0, fields[0], 0, elapsed, token).ConfigureAwait(false))
+						return;
+				}
 				var previousProgressTime = TimeSpan.Zero;
 				long previousProgressBytes = 0;
 				ushort block = 1;
 				long acknowledgedBlocks = 0;
 				long acknowledgedBytes = 0;
-				var packet = new byte[BlockSize + 4];
-				packet[1] = 3;
+				long lastProgressBlocks = 0;
 				while (true)
 				{
-					var count = 0;
-					while (count < BlockSize)
+					file.Position = acknowledgedBytes;
+					var packets = new List<byte[]>(windowSize);
+					for (var index = 0; index < windowSize; index++)
 					{
-						var n = await file.ReadAsync(packet.AsMemory(4 + count, BlockSize - count), token).ConfigureAwait(false);
-						if (n == 0) break;
-						count += n;
-					}
-					packet[2] = (byte)(block >> 8);
-					packet[3] = (byte)block;
-					var acknowledged = false;
-					for (var attempt = 0; attempt < Attempts && !acknowledged; attempt++)
-					{
-						await transfer.SendAsync(packet.AsMemory(0, count + 4), client, token).ConfigureAwait(false);
-						using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-						deadline.CancelAfter(Timeout);
-						try
+						var packet = new byte[blockSize + 4];
+						var number = unchecked((ushort)(block + index));
+						packet[1] = 3;
+						packet[2] = (byte)(number >> 8);
+						packet[3] = (byte)number;
+						var count = 0;
+						while (count < blockSize)
 						{
-							while (true)
-							{
-								var reply = await transfer.ReceiveAsync(deadline.Token).ConfigureAwait(false);
-								if (!reply.RemoteEndPoint.Equals(client))
-								{
-									await SendErrorAsync(transfer, reply.RemoteEndPoint, 5, "Unknown transfer ID", deadline.Token).ConfigureAwait(false);
-									continue;
-								}
-								var ack = reply.Buffer;
-								if (ack.Length >= 4 && ack[0] == 0 && ack[1] == 5)
-								{
-									Console.Error.WriteLine($"TFTP client {client} reported error {(ack[2] << 8) | ack[3]} for '{fields[0]}' on block {block}, after {acknowledgedBytes} bytes and {elapsed.Elapsed.TotalSeconds:F1} seconds.");
-									return;
-								}
-								if (ack.Length == 4 && ack[0] == 0 && ack[1] == 4 && ack[2] == packet[2] && ack[3] == packet[3])
-								{
-									acknowledged = true;
-									break;
-								}
-							}
+							var n = await file.ReadAsync(packet.AsMemory(4 + count, blockSize - count), token).ConfigureAwait(false);
+							if (n == 0) break;
+							count += n;
 						}
-						catch (OperationCanceledException) when (!token.IsCancellationRequested)
-						{
-							Console.Error.WriteLine($"TFTP read '{fields[0]}' to {client}: no ACK for block {block}, attempt {attempt + 1}/{Attempts}, {acknowledgedBytes} bytes acknowledged, {elapsed.Elapsed.TotalSeconds:F1} seconds elapsed.");
-						}
+						if (count < blockSize) Array.Resize(ref packet, count + 4);
+						packets.Add(packet);
+						if (count < blockSize) break;
 					}
-					if (!acknowledged)
-					{
-						Console.Error.WriteLine($"TFTP transfer to {client} timed out on block {block}.");
-						return;
-					}
-					acknowledgedBlocks++;
-					acknowledgedBytes += count;
-					if (count < BlockSize)
+					var acknowledged = await SendWindowAsync(transfer, client, packets, block, fields[0], acknowledgedBytes, elapsed, token).ConfigureAwait(false);
+					if (acknowledged == 0) return;
+					for (var index = 0; index < acknowledged; index++)
+						acknowledgedBytes += packets[index].Length - 4;
+					acknowledgedBlocks += acknowledged;
+					block = unchecked((ushort)(block + acknowledged));
+					if (acknowledged == packets.Count && packets[^1].Length < blockSize + 4)
 					{
 						Console.WriteLine($"TFTP read '{fields[0]}' to {client} completed: {acknowledgedBytes} bytes, {acknowledgedBlocks} blocks acknowledged, {elapsed.Elapsed.TotalSeconds:F1} seconds elapsed.");
 						return;
 					}
-					if (acknowledgedBlocks == 1 || acknowledgedBlocks % ProgressBlockInterval == 0)
+					if (lastProgressBlocks == 0 || acknowledgedBlocks / ProgressBlockInterval > lastProgressBlocks / ProgressBlockInterval)
 					{
 						var now = elapsed.Elapsed;
 						var percent = fileSize > 0 ? Math.Floor(10000.0 * Math.Min(acknowledgedBytes, fileSize) / fileSize) / 100 : 100;
@@ -203,8 +218,8 @@ public static class TftpServer
 						Console.WriteLine(FormattableString.Invariant($"TFTP read '{fields[0]}' to {client}: {acknowledgedBytes} of {fileSize} bytes, {acknowledgedBlocks} blocks acknowledged, {percent:F2}% of bytes, {now.TotalSeconds:F1} seconds elapsed, ETA {eta}."));
 						previousProgressTime = now;
 						previousProgressBytes = acknowledgedBytes;
+						lastProgressBlocks = acknowledgedBlocks;
 					}
-					block = unchecked((ushort)(block + 1));
 				}
 			}
 		}
@@ -217,6 +232,82 @@ public static class TftpServer
 		{
 			slots.Release();
 		}
+	}
+
+	private static async Task<int> SendWindowAsync(UdpClient transfer, IPEndPoint client, List<byte[]> packets, ushort firstBlock, string filename, long acknowledgedBytes, Stopwatch elapsed, CancellationToken token)
+	{
+		for (var attempt = 0; attempt < Attempts; attempt++)
+		{
+			foreach (var packet in packets)
+				await transfer.SendAsync(packet, client, token).ConfigureAwait(false);
+			using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+			deadline.CancelAfter(Timeout);
+			try
+			{
+				while (true)
+				{
+					var reply = await transfer.ReceiveAsync(deadline.Token).ConfigureAwait(false);
+					if (!reply.RemoteEndPoint.Equals(client))
+					{
+						await SendErrorAsync(transfer, reply.RemoteEndPoint, 5, "Unknown transfer ID", deadline.Token).ConfigureAwait(false);
+						continue;
+					}
+					var ack = reply.Buffer;
+					if (ack.Length >= 4 && ack[0] == 0 && ack[1] == 5)
+					{
+						Console.Error.WriteLine($"TFTP client {client} reported error {(ack[2] << 8) | ack[3]} for '{filename}', after {acknowledgedBytes} bytes and {elapsed.Elapsed.TotalSeconds:F1} seconds.");
+						return 0;
+					}
+					if (ack.Length != 4 || ack[0] != 0 || ack[1] != 4) continue;
+					var number = (ushort)((ack[2] << 8) | ack[3]);
+					var advance = unchecked((ushort)(number - firstBlock + 1));
+					if (advance > 0 && advance <= packets.Count) return advance;
+					if (advance == 0 && packets.Count > 1) break;
+				}
+			}
+			catch (OperationCanceledException) when (!token.IsCancellationRequested)
+			{
+				Console.Error.WriteLine($"TFTP read '{filename}' to {client}: no ACK for window starting at block {firstBlock}, attempt {attempt + 1}/{Attempts}, {acknowledgedBytes} bytes acknowledged, {elapsed.Elapsed.TotalSeconds:F1} seconds elapsed.");
+			}
+		}
+		Console.Error.WriteLine($"TFTP transfer to {client} failed to acknowledge window starting at block {firstBlock}.");
+		return 0;
+	}
+
+	private static async Task<bool> SendAndWaitForAckAsync(UdpClient transfer, IPEndPoint client, byte[] packet, int length, ushort block, string filename, long acknowledgedBytes, Stopwatch elapsed, CancellationToken token)
+	{
+		for (var attempt = 0; attempt < Attempts; attempt++)
+		{
+			await transfer.SendAsync(packet.AsMemory(0, length), client, token).ConfigureAwait(false);
+			using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+			deadline.CancelAfter(Timeout);
+			try
+			{
+				while (true)
+				{
+					var reply = await transfer.ReceiveAsync(deadline.Token).ConfigureAwait(false);
+					if (!reply.RemoteEndPoint.Equals(client))
+					{
+						await SendErrorAsync(transfer, reply.RemoteEndPoint, 5, "Unknown transfer ID", deadline.Token).ConfigureAwait(false);
+						continue;
+					}
+					var ack = reply.Buffer;
+					if (ack.Length >= 4 && ack[0] == 0 && ack[1] == 5)
+					{
+						Console.Error.WriteLine($"TFTP client {client} reported error {(ack[2] << 8) | ack[3]} for '{filename}' on block {block}, after {acknowledgedBytes} bytes and {elapsed.Elapsed.TotalSeconds:F1} seconds.");
+						return false;
+					}
+					if (ack.Length == 4 && ack[0] == 0 && ack[1] == 4 && ack[2] == (byte)(block >> 8) && ack[3] == (byte)block)
+						return true;
+				}
+			}
+			catch (OperationCanceledException) when (!token.IsCancellationRequested)
+			{
+				Console.Error.WriteLine($"TFTP read '{filename}' to {client}: no ACK for block {block}, attempt {attempt + 1}/{Attempts}, {acknowledgedBytes} bytes acknowledged, {elapsed.Elapsed.TotalSeconds:F1} seconds elapsed.");
+			}
+		}
+		Console.Error.WriteLine($"TFTP transfer to {client} timed out on block {block}.");
+		return false;
 	}
 
 	private static List<string> ParseFields(byte[] data)

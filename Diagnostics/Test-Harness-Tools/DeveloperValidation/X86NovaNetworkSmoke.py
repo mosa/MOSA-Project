@@ -2,7 +2,7 @@
 
 """Exercise the opt-in Nova network probe under QEMU user networking.
 
-Usage: python X86NovaNetworkSmoke.py QEMU IMAGE [e1000|virtio|both] [--static]
+Usage: python X86NovaNetworkSmoke.py QEMU IMAGE [e1000|virtio|vmxnet3|e1000-slot25|e1000-function7|both] [--static]
 Build IMAGE with -video -video-width 640 -video-height 480 and
 -bootoptions serialdebug,network-probe=1,ui=gui,wallpaper=none,wallpaper-only=1.
 For --static, additionally set network-dhcp=0,network-ip=10.0.2.15,
@@ -21,18 +21,22 @@ from pathlib import Path
 
 
 MODELS = {
-    "e1000": ("e1000", "Intel82540EM"),
-    "virtio": ("virtio-net-pci,disable-legacy=on", "VIRTIO_NET"),
+    "e1000": ("e1000", "Intel82540EM", ()),
+    "virtio": ("virtio-net-pci,disable-legacy=on", "VIRTIO_NET", ()),
+    "vmxnet3": ("vmxnet3", "VMwareVMXNET3", ()),
+    "e1000-slot25": ("e1000,addr=19.0", "Intel82540EM", ()),
+    "e1000-function7": ("e1000,addr=19.7", "Intel82540EM",
+                        ("-device", "pci-testdev,addr=19.0,multifunction=on")),
 }
 
 
-def run(qemu, image, model, expected_device, directory, static):
+def run(qemu, image, model, expected_device, extra_devices, directory, static):
     serial = directory / (expected_device + ".log")
     stderr = directory / (expected_device + ".stderr")
     command = [str(qemu), "-L", str(qemu.parent), "-cpu", "qemu32,+sse4.1,abm,bmi1,bmi2,popcnt",
                "-m", "256", "-drive", "file=" + str(image) + ",format=raw", "-snapshot",
                "-display", "none", "-serial", "file:" + str(serial), "-netdev", "user,id=n0",
-               "-device", model + ",netdev=n0", "-no-reboot", "-no-shutdown"]
+               *extra_devices, "-device", model + ",netdev=n0", "-no-reboot", "-no-shutdown"]
     with stderr.open("wb") as errors, subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=errors) as process:
         output = ""
         try:
@@ -115,9 +119,9 @@ def main():
         thread.start()
         try:
             with tempfile.TemporaryDirectory(prefix="mosa-network-") as temporary:
-                for name in (MODELS if choice == "both" else (choice,)):
-                    model, device = MODELS[name]
-                    run(qemu, image, model, device, Path(temporary), static)
+                for name in (("e1000", "virtio") if choice == "both" else (choice,)):
+                    model, device, extra_devices = MODELS[name]
+                    run(qemu, image, model, device, extra_devices, Path(temporary), static)
                     if errors:
                         raise RuntimeError("UDP echo server failed") from errors[0]
         finally:

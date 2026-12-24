@@ -161,7 +161,7 @@ public static class IRTransforms
 		SignExtend32x64.Instance,
 		SignExtend8x64.Instance,
 		//GetHigh32.Instance,
-		//GetLow32.Instance,
+		GetLow32.Instance,
 		Store64.Instance,
 		StoreParam64.Instance,
 		Sub64.Instance,

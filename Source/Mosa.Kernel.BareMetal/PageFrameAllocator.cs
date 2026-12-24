@@ -404,7 +404,9 @@ public static class PageFrameAllocator
 
 			var startbit = at & 0b11111;       // 0x1F = 5 bits on
 
-			var bitlen = Math.Min(32 - startbit, count);    // NOTE: 32bit specific
+			// This search also runs in the page-fault handler; avoid safepoint-capable helpers on its normal path.
+			var availableBits = 32 - startbit;
+			var bitlen = availableBits <= count ? availableBits : count;
 			var mask = bitlen == 32 ? uint.MaxValue : (~(uint.MaxValue << (int)bitlen)) << (int)startbit; // NOTE: 32bit specific
 
 			var bitmap = BitMapIndexTable.GetBitMapEntry(index); // NOTE: 32bit specific
@@ -412,7 +414,8 @@ public static class PageFrameAllocator
 
 			var maskvalue = (~value) & mask;
 
-			Debug.Assert(bitlen != 0, "PhysicalPageAllocator::CheckFreePage32() -> bitlen != 0");
+			if (bitlen == 0)
+				Debug.Assert(false, "PhysicalPageAllocator::CheckFreePage32() -> bitlen != 0");
 
 			if (maskvalue == 0)
 			{

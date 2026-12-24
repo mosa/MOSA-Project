@@ -96,6 +96,7 @@ public static class Startup
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> Virtual page allocator...");
 		VirtualPageAllocator.Setup();
+		Platform.PageTable.PrepareFaultHandler();
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
 
@@ -148,6 +149,21 @@ public static class Startup
 		HAL.Set(hardware);
 		HAL.SetInterruptHandler(deferredIrqs ? deviceService.ProcessDeferredInterrupt : deviceService.ProcessInterrupt);
 		HAL.SetInterruptTopHalfHandler(deviceService.ProcessInterruptTopHalf);
+		Console.ForegroundColor = ConsoleColor.DarkGray;
+		Console.WriteLine(" [Completed]");
+
+		Console.ForegroundColor = ConsoleColor.LightGreen;
+		Console.Write("> Setting interrupt handler...");
+		if (deferredIrqs)
+		{
+			InterruptManager.SetDeferredHandler(ProcessInterrupt);
+			InterruptManager.SetHandler(ProcessInterruptTopHalf);
+		}
+		else
+		{
+			InterruptManager.SetHandler(ProcessInterrupt);
+		}
+
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
 
@@ -270,20 +286,6 @@ public static class Startup
 			}
 		}
 
-		Console.ForegroundColor = ConsoleColor.LightGreen;
-		Console.Write("> Setting interrupt handler...");
-		if (deferredIrqs)
-		{
-			InterruptManager.SetHandler(ProcessInterruptTopHalf);
-			InterruptManager.SetDeferredHandler(ProcessInterrupt);
-		}
-		else
-		{
-			InterruptManager.SetHandler(ProcessInterrupt);
-		}
-		Console.ForegroundColor = ConsoleColor.DarkGray;
-		Console.WriteLine(" [Completed]");
-
 		if (Debug.IsEnabled && Platform.IsDebugOutputAvailable())
 		{
 			BenchmarkBoot.Run(true, Platform.GetPerformanceCounterFrequency(), Platform.GetPerformanceCounterMask(), ReadPerformanceCounter, Debug.WriteLine);
@@ -315,6 +317,7 @@ public static class Startup
 			: InitialGCMemory.AllocateMemory(size);
 	}
 
+	[Mosa.Runtime.NoSafePoint]
 	private static void ProcessInterruptTopHalf(uint interrupt, uint errorCode)
 	{
 		if (interrupt is >= 0x20 and < 0x30) // FIXME: X86 specific

@@ -44,13 +44,14 @@ public sealed class PCIController : BaseDeviceDriver, IPCIController
 			Device.Status = DeviceStatus.Online;
 	}
 
+	[Mosa.Runtime.NoSafePoint]
 	public override bool OnInterrupt() => false;
 
-	private static uint GetIndex(byte bus, byte slot, byte function, byte register)
+	internal static uint GetIndex(byte bus, byte slot, byte function, byte register)
 	{
 		ValidateRegister(register, 1);
 		return BaseValue
-			   | (uint)(bus << 16)
+			   | (uint)((bus & 0xFF) << 16)
 			   | (uint)((slot & 0x1F) << 11)
 			   | (uint)((function & 0x07) << 8)
 			   | (uint)(register & 0xFC);
@@ -62,21 +63,24 @@ public sealed class PCIController : BaseDeviceDriver, IPCIController
 			throw new ArgumentOutOfRangeException(nameof(register));
 	}
 
-	private IOPortReadWrite GetDataPort(byte register) => new IOPortReadWrite((ushort)(configData.Address + (register & 3)));
+	private IOPortReadWrite GetDataPort(byte register) => Device.Resources.GetIOPortReadWrite(0, (ushort)(4 + (register & 3)));
 
 	#region IPCIController
 
-	public uint ReadConfig32(PCIDeviceConfiguration configuration, byte register)
+	public uint ReadConfig32(byte bus, byte slot, byte function, byte register)
 	{
 		ValidateRegister(register, 4);
 		if ((register & 3) != 0)
 			throw new ArgumentException("PCI configuration read is not aligned", nameof(register));
 		lock (configSync)
 		{
-			configAddress.Write32(GetIndex(configuration.Bus, configuration.Slot, configuration.Function, register));
+			configAddress.Write32(GetIndex(bus, slot, function, register));
 			return configData.Read32();
 		}
 	}
+
+	public uint ReadConfig32(PCIDeviceConfiguration configuration, byte register)
+		=> ReadConfig32(configuration.Bus, configuration.Slot, configuration.Function, register);
 
 	public ushort ReadConfig16(PCIDeviceConfiguration configuration, byte register)
 	{

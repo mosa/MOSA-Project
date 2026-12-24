@@ -161,9 +161,11 @@ public static class PlatformPlug
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Disable")]
 		public static void Disable() => Native.Cli();
 
+		[NoSafePoint]
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::SaveAndDisable")]
 		public static uint SaveAndDisable() => (uint)Native.SaveAndDisableInterrupts();
 
+		[NoSafePoint]
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Restore")]
 		public static void Restore(uint state)
 		{
@@ -173,6 +175,7 @@ public static class PlatformPlug
 				Native.Cli();
 		}
 
+		[NoSafePoint]
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::ServicePendingShootdown")]
 		public static void ServicePendingShootdown() => TlbShootdown.ServicePending();
 
@@ -186,6 +189,7 @@ public static class PlatformPlug
 
 	public static class IOPlugPlug
 	{
+		[NoSafePoint]
 		[Plug("Mosa.Kernel.BareMetal.Platform+IO::In8")]
 		public static byte In8(ushort address) => Native.In8(address);
 

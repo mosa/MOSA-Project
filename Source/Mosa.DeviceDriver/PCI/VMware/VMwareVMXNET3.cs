@@ -24,6 +24,12 @@ public class VMwareVMXNET3 : BaseDeviceDriver, INetworkDevice
 	private const uint RegisterMacHigh = 0x30;
 	private const uint RegisterInterruptCause = 0x38;
 	private const uint RegisterEventCause = 0x40;
+	private const uint EventReceiveQueueError = 1u << 0;
+	private const uint EventTransmitQueueError = 1u << 1;
+	private const uint EventLinkChange = 1u << 2;
+	private const uint EventImplementationChange = 1u << 3;
+	private const uint EventDebug = 1u << 4;
+	private const uint KnownEvents = EventReceiveQueueError | EventTransmitQueueError | EventLinkChange | EventImplementationChange | EventDebug;
 
 	private const uint RegisterTxProducer = 0x600;
 	private const uint RegisterRxProducer = 0x800;
@@ -45,8 +51,7 @@ public class VMwareVMXNET3 : BaseDeviceDriver, INetworkDevice
 	private const uint QueueDescriptorRxOffset = QueueDescriptorSize;
 	private const uint TxControlOffset = QueueDescriptorTxOffset;
 	private const uint TxConfigOffset = QueueDescriptorTxOffset + 16;
-	private const uint RxControlOffset = QueueDescriptorRxOffset;
-	private const uint RxConfigOffset = QueueDescriptorRxOffset + 16;
+	private const uint RxConfigOffset = 16;
 
 	private ConstrainedPointer passThroughRegisters;
 	private ConstrainedPointer deviceRegisters;
@@ -72,6 +77,7 @@ public class VMwareVMXNET3 : BaseDeviceDriver, INetworkDevice
 	private bool initialized;
 	private bool started;
 	private int deferredInterruptPending;
+	private readonly VMXNET3EventQueue interruptEvents = new VMXNET3EventQueue();
 	private readonly NetworkDeviceCounters counters = new NetworkDeviceCounters();
 
 	public byte[] MACAddress => macAddress;
@@ -156,12 +162,17 @@ public class VMwareVMXNET3 : BaseDeviceDriver, INetworkDevice
 		Device.Status = DeviceStatus.Offline;
 	}
 
+	[NoSafePoint]
 	public override bool OnInterrupt()
 	{
 		var cause = deviceRegisters.Read32(RegisterInterruptCause);
-		var events = deviceRegisters.Read32(RegisterEventCause);
+		var events = shared.Load32(VMXNET3EventQueue.SharedEventOffset);
+
 		if (events != 0)
+		{
+			interruptEvents.Capture(events);
 			deviceRegisters.Write32(RegisterEventCause, events);
+		}
 
 		if (cause == 0 && events == 0)
 			return false;
@@ -174,6 +185,21 @@ public class VMwareVMXNET3 : BaseDeviceDriver, INetworkDevice
 	{
 		if (Interlocked.Exchange(ref deferredInterruptPending, 0) == 0)
 			return;
+
+		var events = interruptEvents.Drain();
+
+		if ((events & EventReceiveQueueError) != 0)
+			HAL.DebugWriteLine("VMXNET3: receive queue error; recovery is not implemented");
+		if ((events & EventTransmitQueueError) != 0)
+			HAL.DebugWriteLine("VMXNET3: transmit queue error; recovery is not implemented");
+		if ((events & EventLinkChange) != 0)
+			HAL.DebugWriteLine("VMXNET3: link state changed");
+		if ((events & EventImplementationChange) != 0)
+			HAL.DebugWriteLine("VMXNET3: device implementation changed");
+		if ((events & EventDebug) != 0)
+			HAL.DebugWriteLine("VMXNET3: debug event");
+		if ((events & ~KnownEvents) != 0)
+			HAL.DebugWriteLine("VMXNET3: unknown device event");
 
 		lock (DriverLock)
 			ProcessTransmitCompletions();

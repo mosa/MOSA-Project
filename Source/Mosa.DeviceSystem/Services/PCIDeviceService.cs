@@ -36,14 +36,14 @@ public class PCIDeviceService : BaseService
 
 	private void CreateDevice(byte bus, byte slot, byte function, Device pciControllerDevice, IPCIController pciController)
 	{
-		var configuration = new PCIDeviceConfiguration(pciControllerDevice.Name, pciController, bus, slot, function);
-		var value = pciController.ReadConfig32(configuration, 0);
+		var value = pciController.ReadConfig32(bus, slot, function, 0);
 
 		if (value == 0xFFFFFFFF)
 			return;
 
 		// TODO: Check for duplicates
 
+		var configuration = new PCIDeviceConfiguration(pciControllerDevice.Name, pciController, bus, slot, function);
 		configuration.Initialize();
 
 		// Find the best matching driver

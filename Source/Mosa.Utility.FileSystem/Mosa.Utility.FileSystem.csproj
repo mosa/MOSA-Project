@@ -1,6 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
 	<ItemGroup>
+		<Compile Include="..\Mosa.Runtime\NoSafePointAttribute.cs" Link="Runtime\NoSafePointAttribute.cs" />
 		<Compile Include="..\Mosa.DeviceSystem\Disks\CHS.cs">
 			<Link>DeviceSystem\Disks\CHS.cs</Link>
 		</Compile>

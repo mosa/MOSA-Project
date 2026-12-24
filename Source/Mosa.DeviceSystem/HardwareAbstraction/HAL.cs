@@ -29,6 +29,7 @@ public static class HAL
 
 	public static void ProcessInterrupt(byte irq) => handleInterrupt?.Invoke(irq);
 
+	[NoSafePoint]
 	public static void ProcessInterruptTopHalf(byte irq) => topHalfInterruptHandler?.Invoke(irq);
 
 	public static ConstrainedPointer GetPhysicalMemory(Pointer address, uint size) => hardwareAbstraction.GetPhysicalMemory(address, size);
@@ -37,8 +38,10 @@ public static class HAL
 
 	public static void EnableAllInterrupts() => hardwareAbstraction.EnableInterrupts();
 
+	[NoSafePoint]
 	public static uint SaveAndDisableInterrupts() => hardwareAbstraction.SaveAndDisableInterrupts();
 
+	[NoSafePoint]
 	public static void RestoreInterrupts(uint state) => hardwareAbstraction.RestoreInterrupts(state);
 
 	public static void Sleep(uint milliseconds) => hardwareAbstraction.Sleep(milliseconds);
@@ -69,6 +72,7 @@ public static class HAL
 
 	public static void Yield() => hardwareAbstraction.Yield();
 
+	[NoSafePoint]
 	public static byte In8(ushort address) => hardwareAbstraction.In8(address);
 
 	public static ushort In16(ushort address) => hardwareAbstraction.In16(address);

@@ -628,6 +628,7 @@ public static class Scheduler
 		SetThreadStatus(thread, ThreadStatus.Sleeping);
 	}
 
+	[Mosa.Runtime.NoSafePoint]
 	internal static void WakeThread(uint threadIndex)
 	{
 		if (Threads == null || threadIndex >= Threads.Length)
@@ -641,6 +642,7 @@ public static class Scheduler
 			SetThreadStatus(thread, ThreadStatus.Running);
 	}
 
+	[Mosa.Runtime.NoSafePoint]
 	private static void SetThreadStatus(Thread thread, ThreadStatus status)
 	{
 		var interruptState = Platform.Interrupt.SaveAndDisable();
@@ -768,7 +770,8 @@ public static class Scheduler
 		{
 			stack = VirtualPageAllocator.ReservePages(pages);
 			stackTop = stack + (pages * Page.Size);
-			if (Platform.GetPlatformArchitecture() == Mosa.DeviceSystem.Misc.PlatformArchitecture.X64)
+			var architecture = Platform.GetPlatformArchitecture();
+			if (architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.X86 || architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.X64)
 				VirtualPageAllocator.AllocatePages(stack, pages);
 		}
 		else

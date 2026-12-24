@@ -190,6 +190,8 @@ Defined in `Source/.editorconfig`:
 - **Nullable**: disabled project-wide
 - **ImplicitUsings**: enabled
 
+For readability, group related variable declarations and assignments, then leave a blank line before the next logical step. Leave a blank line after a closing brace before the next statement or clause, except when an `else` follows. Follow the surrounding code's style when making changes.
+
 ---
 
 ## Compiler Architecture

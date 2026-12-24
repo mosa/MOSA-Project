@@ -25,6 +25,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<Compile Include="..\Mosa.Runtime\NoSafePointAttribute.cs" Link="Runtime\NoSafePointAttribute.cs" />
 		<Compile Include="..\Mosa.DeviceDriver\VirtIO\**\*.cs" Link="VirtIO\%(RecursiveDir)%(Filename)%(Extension)" />
 		<Compile Include="..\Mosa.DeviceDriver\ISA\PCIController.cs" Link="ISA\PCIController.cs" />
 		<Compile Include="..\Mosa.DeviceSystem\Framework\**\*.cs" Link="Framework\%(RecursiveDir)%(Filename)%(Extension)" />

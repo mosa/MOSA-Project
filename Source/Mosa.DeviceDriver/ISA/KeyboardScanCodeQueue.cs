@@ -13,6 +13,7 @@ internal sealed class KeyboardScanCodeQueue
 	private int head;
 	private int tail;
 
+	[Mosa.Runtime.NoSafePoint]
 	internal bool TryEnqueue(byte value)
 	{
 		var next = (tail + 1) % Capacity;

@@ -22,6 +22,9 @@ internal sealed class FakePciController : IPCIController
 
 	public byte ThrowOnReadRegister { get; set; } = byte.MaxValue;
 
+	public uint ReadConfig32(byte bus, byte slot, byte function, byte register)
+		=> throw new NotSupportedException();
+
 	public uint ReadConfig32(PCIDeviceConfiguration configuration, byte register)
 	{
 		Check(register, 4, 4);

@@ -23,8 +23,10 @@ public class HardwareAbstractionLayer : BaseHardwareAbstraction
 
 	public override void DisableInterrupts() => Platform.Interrupt.Disable();
 
+	[NoSafePoint]
 	public override uint SaveAndDisableInterrupts() => Platform.Interrupt.SaveAndDisable();
 
+	[NoSafePoint]
 	public override void RestoreInterrupts(uint state) => Platform.Interrupt.Restore(state);
 
 	public override void ProcessInterrupt(byte irq) => HAL.ProcessInterrupt(irq);
@@ -117,6 +119,7 @@ public class HardwareAbstractionLayer : BaseHardwareAbstraction
 	public override void Yield() => Platform.Scheduler.Yield();
 
 
+	[NoSafePoint]
 	public override byte In8(ushort address) => Platform.IO.In8(address);
 
 	public override ushort In16(ushort address) => Platform.IO.In16(address);

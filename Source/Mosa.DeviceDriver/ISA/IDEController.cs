@@ -198,15 +198,16 @@ public class IDEController : BaseDeviceDriver, IDiskControllerDevice
 		};
 	}
 
-	public override bool OnInterrupt() => false;
+[Mosa.Runtime.NoSafePoint]
+public override bool OnInterrupt() => false;
 
-	private void Delay400Nanoseconds()
-	{
-		altStatusPort.Read8();
-		altStatusPort.Read8();
-		altStatusPort.Read8();
-		altStatusPort.Read8();
-	}
+private void Delay400Nanoseconds()
+{
+	altStatusPort.Read8();
+	altStatusPort.Read8();
+	altStatusPort.Read8();
+	altStatusPort.Read8();
+}
 
 	private bool WaitForReadyStatus()
 	{

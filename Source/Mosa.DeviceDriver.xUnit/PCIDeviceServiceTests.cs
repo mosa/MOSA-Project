@@ -52,6 +52,9 @@ public sealed class PCIDeviceServiceTests
 
 		public override void Initialize() { }
 
+		public uint ReadConfig32(byte bus, byte slot, byte function, byte register)
+			=> ReadConfig32(new PCIDeviceConfiguration("test", this, bus, slot, function), register);
+
 		public virtual uint ReadConfig32(PCIDeviceConfiguration configuration, byte register)
 		{
 			if (register != 0)

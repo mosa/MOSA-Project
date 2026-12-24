@@ -23,5 +23,6 @@ public class FatFileSystemDevice : BaseDeviceDriver, IFileSystemDevice
 		Device.Status = DeviceStatus.Online;
 	}
 
+	[Mosa.Runtime.NoSafePoint]
 	public override bool OnInterrupt() => true;
 }
