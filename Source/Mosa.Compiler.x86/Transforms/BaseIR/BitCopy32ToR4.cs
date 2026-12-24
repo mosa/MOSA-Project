@@ -17,6 +17,6 @@ public sealed class BitCopy32ToR4 : BaseIRTransform
 
 	public override void Transform(Context context, Transform transform)
 	{
-		context.ReplaceInstruction(X86.Movdi32ss);
+		context.ReplaceInstruction(X86.Movdssi32);
 	}
 }
