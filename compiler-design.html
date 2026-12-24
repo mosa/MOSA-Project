@@ -200,6 +200,12 @@ uses <code class="docutils literal notranslate"><span class="pre">Mosa.Kernel.Ba
 enters <code class="docutils literal notranslate"><span class="pre">Mosa.Runtime.StartUp.Initialize</span></code> to run normal kernel startup and the application entry point.
 An invalid or overloaded <code class="docutils literal notranslate"><span class="pre">LimineInitialize</span></code> is a compilation error.
 This selection does not depend on the input assembly filename.</p>
+<p>ARM64 UEFI uses the same Limine framebuffer request and response layout as x64, so GOP-backed
+framebuffers are exposed through <code class="docutils literal notranslate"><span class="pre">Platform.GetBootFramebufferResponse</span></code>. The ARM64 Limine entry
+passes the request block to the application’s <code class="docutils literal notranslate"><span class="pre">static</span> <span class="pre">void</span> <span class="pre">LimineInitialize(ulong</span> <span class="pre">request)</span></code>
+method and initializes the framebuffer response first. ARM64 UEFI images currently require this
+custom entry because the standard ARM64 kernel memory-map and boot initialization path is not yet
+implemented.</p>
 </section>
 <section id="intermediate-representations">
 <h2>Intermediate Representations<a class="headerlink" href="#intermediate-representations" title="Link to this heading"></a></h2>

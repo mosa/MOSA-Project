@@ -138,7 +138,7 @@ specific number of pages, and maps those to become virtual pages instead of phys
 
 .. code-block:: csharp
 
-    InterruptManager.Setup();
+    InterruptManager.Initialize();
 
 Just like ``PageTable``, the ``InterruptManager`` class is a tiny wrapper around ``Platform.Interrupt``, as well as
 ``InterruptQueue``. The latter is pretty self-explanatory, it allows interrupts to be queued for execution, so to speak.

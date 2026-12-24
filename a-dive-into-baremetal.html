@@ -249,7 +249,7 @@ platform <strong>page shift</strong>, and defines each page using the now-initia
 <p>The <code class="docutils literal notranslate"><span class="pre">PageTable</span></code> class simply acts as a thin wrapper around the <code class="docutils literal notranslate"><span class="pre">Platform.PageTable</span></code>, so it’s not that interesting.
 However, we can spot a new allocator here: the <code class="docutils literal notranslate"><span class="pre">VirtualPageAllocator</span></code>. As its name would suggest, it allocates a
 specific number of pages, and maps those to become virtual pages instead of physical pages.</p>
-<div class="highlight-csharp notranslate"><div class="highlight"><pre><span></span><span class="n">InterruptManager</span><span class="p">.</span><span class="n">Setup</span><span class="p">();</span>
+<div class="highlight-csharp notranslate"><div class="highlight"><pre><span></span><span class="n">InterruptManager</span><span class="p">.</span><span class="n">Initialize</span><span class="p">();</span>
 </pre></div>
 </div>
 <p>Just like <code class="docutils literal notranslate"><span class="pre">PageTable</span></code>, the <code class="docutils literal notranslate"><span class="pre">InterruptManager</span></code> class is a tiny wrapper around <code class="docutils literal notranslate"><span class="pre">Platform.Interrupt</span></code>, as well as

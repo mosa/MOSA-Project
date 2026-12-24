@@ -145,10 +145,11 @@
   <section id="serial-diagnostic-records">
 <h1>Serial diagnostic records<a class="headerlink" href="#serial-diagnostic-records" title="Link to this heading"></a></h1>
 <p>This page describes a readable, line-oriented format for MOSA serial
-diagnostics. The bare-metal compiler benchmark emits <code class="docutils literal notranslate"><span class="pre">M1</span></code> data records; other
-uses are a direction for future or deliberately migrated output. Existing
-diagnostics and device drivers remain unchanged until explicitly updated. No
-boot option or filtering behavior is available merely because it appears here.</p>
+diagnostics. The bare-metal compiler benchmark emits <code class="docutils literal notranslate"><span class="pre">M1</span></code> data records, and
+ARM secondary-processor startup emits <code class="docutils literal notranslate"><span class="pre">M1</span></code> lifecycle records. Other uses are a
+direction for future or deliberately migrated output. Existing diagnostics and
+device drivers remain unchanged until explicitly updated. No boot option or
+filtering behavior is available merely because it appears here.</p>
 <p>The same text should be useful in a terminal, a QEMU serial capture, or a
 physical serial bridge. Humans should be able to read it without a decoder;
 tools should be able to select a subsystem, severity, or event without relying
@@ -178,6 +179,17 @@ must not be interpreted as a guaranteed complete crash report.</p></li>
 <code class="docutils literal notranslate"><span class="pre">Start:</span></code>, <code class="docutils literal notranslate"><span class="pre">Size:</span></code> and <code class="docutils literal notranslate"><span class="pre">Type:</span></code> fields. Older benchmark captures contain
 <code class="docutils literal notranslate"><span class="pre">SAMPLE</span></code> and <code class="docutils literal notranslate"><span class="pre">SUMMARY</span></code> lines; see <a class="reference internal" href="baremetal-benchmarks.html"><span class="doc">Bare-metal compiler benchmarks</span></a> for the
 current benchmark format.</p></li>
+<li><p>ARM32 Raspberry Pi 2/3 and ARM64 Limine processor startup emit <code class="docutils literal notranslate"><span class="pre">M1</span></code> records
+when <code class="docutils literal notranslate"><span class="pre">serialdebug</span></code> is enabled. ARM32 emits debug phase records for
+<code class="docutils literal notranslate"><span class="pre">trampoline.installed</span></code>, <code class="docutils literal notranslate"><span class="pre">mailbox.sent</span></code> and <code class="docutils literal notranslate"><span class="pre">release.event.sent</span></code>.
+<code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">I</span> <span class="pre">smp</span> <span class="pre">processors.online</span> <span class="pre">arch=&lt;arch&gt;</span> <span class="pre">count=&lt;n&gt;</span></code> is reported only after
+every requested AP acknowledges startup. The APs remain parked; this count
+does not mean the ARM scheduler is running on them. Startup failures use
+<code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">E</span> <span class="pre">smp</span></code> events.</p></li>
+<li><p>ARM32 Raspberry Pi 2/3 VideoCore framebuffer setup emits
+<code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">I</span> <span class="pre">framebuffer</span> <span class="pre">videocore.ready</span> <span class="pre">arch=arm32</span></code> after a supported 32-bit RGB
+framebuffer is allocated. Unsupported boards, timeouts, or invalid responses
+emit <code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">W</span> <span class="pre">framebuffer</span></code> records and leave the optional framebuffer unavailable.</p></li>
 </ul>
 <p>These are conventions, not a fully consistent grammar: naming and spacing vary,
 not every entry has an exit, and output can be disabled or truncated. Hex
@@ -237,6 +249,8 @@ reported as PASS.</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">M1</span> <span class="n">I</span> <span class="n">boot</span> <span class="n">stage</span><span class="o">.</span><span class="n">begin</span> <span class="n">stage</span><span class="o">=</span><span class="n">memory</span>
 <span class="n">M1</span> <span class="n">I</span> <span class="n">boot</span> <span class="n">stage</span><span class="o">.</span><span class="n">end</span> <span class="n">stage</span><span class="o">=</span><span class="n">memory</span>
 <span class="n">M1</span> <span class="n">W</span> <span class="n">memory</span> <span class="n">allocation</span><span class="o">.</span><span class="n">failed</span> <span class="n">pages</span><span class="o">=</span><span class="mi">4</span>
+<span class="n">M1</span> <span class="n">I</span> <span class="n">smp</span> <span class="n">processors</span><span class="o">.</span><span class="n">online</span> <span class="n">arch</span><span class="o">=</span><span class="n">arm32</span> <span class="n">count</span><span class="o">=</span><span class="mi">4</span>
+<span class="n">M1</span> <span class="n">E</span> <span class="n">smp</span> <span class="n">startup</span><span class="o">.</span><span class="n">timeout</span> <span class="n">arch</span><span class="o">=</span><span class="n">arm64</span> <span class="n">started</span><span class="o">=</span><span class="mi">1</span> <span class="n">expected</span><span class="o">=</span><span class="mi">3</span>
 </pre></div>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">M1</span></code> identifies this format and version. The first four space-separated

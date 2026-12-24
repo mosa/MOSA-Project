@@ -4,7 +4,7 @@ Unit tests
 
 The MOSA project has an extensive set of unit tests to help validate that the MOSA compiler is emitting correct binary code.
 
-The x86 bare-metal runner is the supported test target. The x64 runner is experimental; its full non-fuzzy suite is also run in CI across optimization levels 0 through 9. Its standard script uses ``-oMax`` and does not include fuzzy tests.
+The x86 bare-metal runner is the supported test target. The x64 runner is experimental; its full non-fuzzy suite is also run in CI across optimization levels 0 through 9. Its standard script uses ``-oMax`` and does not include fuzzy tests. ARM64 has no bare-metal unit-test guest and is rejected before test discovery; ARM64 compilation support does not imply unit-test execution support.
 
 Run ``Tests\RunUnitTests-x86.bat`` on Windows or ``Tests/RunUnitTests-x86.sh`` on Linux for x86. The standard runner uses all available threads. The experimental non-fuzzy x64 suite is available through ``Tests\RunUnitTests-x64.bat`` on Windows and ``Tests/RunUnitTests-x64.sh`` on Linux; it runs at ``-oMax``. These scripts resolve paths relative to their own location and accept additional runner arguments.
 
@@ -57,7 +57,7 @@ The unit test engine starts QEMU under a small supervisor that terminates the VM
 Experimental ARM32 host-driven tests
 ------------------------------------
 
-The ARM32 host runner boots a separate guest on QEMU's Raspberry Pi 2 model. Build ``Mosa.UnitTests.BareMetal.ARM32``, ``Mosa.Utility.UnitTests``, and ``Mosa.Plug.Korlib.ARM32`` first. Run ``Tests\RunUnitTests-ARM32.bat`` or ``bash Tests/RunUnitTests-ARM32.sh`` to run the non-fuzzy suite at ``-oMax``. The unfiltered suite has been run successfully at ``-oMax``, with tests that throw during host expected-result discovery reported as skipped. ARM32 execution remains experimental. The ``RunSelectedUnitTests-ARM32`` scripts default to ``Arm32RunnerTests``. To select a different method, pass runner options, for example:
+The ARM32 host runner boots a separate guest on QEMU's Raspberry Pi 2 model. Build ``Mosa.UnitTests.BareMetal.ARM32``, ``Mosa.Utility.UnitTests``, and ``Mosa.Plug.Korlib.ARM32`` first. Run ``Tests\RunUnitTests-ARM32.bat`` or ``bash Tests/RunUnitTests-ARM32.sh`` to run the non-fuzzy suite at ``-oMax``. The unfiltered suite has been run successfully at ``-oMax``, with tests that throw during host expected-result discovery reported as skipped. ARM32 execution remains experimental. The ``RunSelectedUnitTests-ARM32`` scripts default to ``ARM32RunnerTests``. To select a different method, pass runner options, for example:
 
 .. code-block:: text
 
@@ -65,7 +65,9 @@ The ARM32 host runner boots a separate guest on QEMU's Raspberry Pi 2 model. Bui
 
 Methods must be static and return void or a scalar numeric, boolean or character value, with at most five scalar parameters. Unsupported signatures fail before image compilation. The guest buffers batches of up to 1,000 requests before executing them, avoiding a serial round trip per test and UART overrun during execution. The host waits for the final response before sending another batch and wakes the dispatcher on responses instead of polling a sleep timer. The host computes expectations and reports mismatches as on x86. The synchronized serial handshake discards startup console output. After a guest failure, outstanding tests are requeued and retried individually to identify the crashing test. Runtime and exception support remain experimental.
 
-If the runner cannot connect to QEMU, add ``-diag`` to the script arguments to show the QEMU command and serial endpoint. The runner also reports QEMU's standard error, an early emulator exit, or the last connection error when available.
+Fuzzy tests are opt-in: add ``-fuzzy`` explicitly to either ARM32 script. They are not part of the standard non-fuzzy validation.
+
+A ready timeout reports serial receive diagnostics and queries QEMU's status and CPU registers before terminating the ARM32 guest. This distinguishes a guest boot fault from a serial connection failure; ARM32 has no PC VGA text console. The runner also reports QEMU's standard error, an early emulator exit, or the last connection error when available.
 
 For the separate TestWorld smoke checks, build ``Mosa.Tool.Launcher.Console`` and ``Mosa.BareMetal.TestWorld.ARM32``, then run ``Tests\RunTestWorldSmoke-ARM32.bat`` or ``bash Tests/RunTestWorldSmoke-ARM32.sh``. These execute four fixed call-order checks at ``-o0``, not the host-driven unit-test suite. TestWorld at ``-oMax`` currently fails to report completion.
 
