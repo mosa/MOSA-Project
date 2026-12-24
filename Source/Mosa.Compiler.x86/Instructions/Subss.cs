@@ -27,9 +27,7 @@ public sealed class Subss : X86Instruction
 		System.Diagnostics.Debug.Assert(node.Result.Register == node.Operand1.Register);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
-		opcodeEncoder.Append8Bits(0xF3);
-		opcodeEncoder.Append8Bits(0x0F);
-		opcodeEncoder.Append8Bits(0x5C);
+		opcodeEncoder.Append24Bits(0xF30F5C);
 		opcodeEncoder.Append2Bits(0b11);
 		opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
 		opcodeEncoder.Append3Bits(node.Operand2.Register.RegisterCode);

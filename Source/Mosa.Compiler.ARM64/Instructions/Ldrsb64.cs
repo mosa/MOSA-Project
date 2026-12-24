@@ -26,8 +26,7 @@ public sealed class Ldrsb64 : ARM64Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsResolvedConstant && node.Operand2.ConstantUnsigned64 <= 4095)
 		{
-			opcodeEncoder.Append4Bits(0b0011);
-			opcodeEncoder.Append4Bits(0b1001);
+			opcodeEncoder.Append8Bits(0x39);
 			opcodeEncoder.Append2Bits(0b10);
 			opcodeEncoder.Append12BitImmediate(node.Operand2);
 			opcodeEncoder.Append5Bits(node.Operand1.Register.RegisterCode);
@@ -39,14 +38,10 @@ public sealed class Ldrsb64 : ARM64Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append4Bits(0b1110);
-			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append8Bits(0x38);
 			opcodeEncoder.Append3Bits(0b100);
 			opcodeEncoder.Append5Bits(node.Operand2.Register.RegisterCode);
-			opcodeEncoder.Append3Bits(0b011);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append2Bits(0b10);
+			opcodeEncoder.Append6Bits(0b011010);
 			opcodeEncoder.Append5Bits(node.Operand1.Register.RegisterCode);
 			opcodeEncoder.Append5Bits(node.Result.Register.RegisterCode);
 
@@ -56,8 +51,7 @@ public sealed class Ldrsb64 : ARM64Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsResolvedConstant && (node.Operand2.IsInteger || node.Operand2.IsOnStack) && (node.Operand2.IsInt32 ? node.Operand2.ConstantSigned32 : node.Operand2.ConstantSigned64) is >= -256 and <= 255)
 		{
-			opcodeEncoder.Append4Bits(0b0011);
-			opcodeEncoder.Append4Bits(0b1000);
+			opcodeEncoder.Append8Bits(0x38);
 			opcodeEncoder.Append3Bits(0b100);
 			opcodeEncoder.Append9BitImmediate(node.Operand2);
 			opcodeEncoder.Append2Bits(0b00);

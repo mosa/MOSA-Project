@@ -26,8 +26,7 @@ public sealed class MovupsLoad : X86Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode == 5 && node.Operand2.IsConstantZero)
 		{
-			opcodeEncoder.Append8Bits(0x0F);
-			opcodeEncoder.Append8Bits(0x10);
+			opcodeEncoder.Append16Bits(0x0F10);
 			opcodeEncoder.Append2Bits(0b01);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
 			opcodeEncoder.Append3Bits(0b101);
@@ -39,13 +38,10 @@ public sealed class MovupsLoad : X86Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode == 4 && node.Operand2.IsConstantZero)
 		{
-			opcodeEncoder.Append8Bits(0x0F);
-			opcodeEncoder.Append8Bits(0x10);
+			opcodeEncoder.Append16Bits(0x0F10);
 			opcodeEncoder.Append2Bits(0b00);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
-			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.Append8Bits(0x84);
 			opcodeEncoder.Append3Bits(0b100);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
@@ -54,13 +50,10 @@ public sealed class MovupsLoad : X86Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode == 4 && node.Operand2.IsResolvedConstant && node.Operand2.ConstantSigned32 >= -128 && node.Operand2.ConstantSigned32 <= 127)
 		{
-			opcodeEncoder.Append8Bits(0x0F);
-			opcodeEncoder.Append8Bits(0x10);
+			opcodeEncoder.Append16Bits(0x0F10);
 			opcodeEncoder.Append2Bits(0b01);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
-			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.Append8Bits(0x84);
 			opcodeEncoder.Append3Bits(0b100);
 			opcodeEncoder.AppendInteger8(node.Operand2);
 
@@ -70,13 +63,10 @@ public sealed class MovupsLoad : X86Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode == 4 && node.Operand2.IsConstant)
 		{
-			opcodeEncoder.Append8Bits(0x0F);
-			opcodeEncoder.Append8Bits(0x10);
+			opcodeEncoder.Append16Bits(0x0F10);
 			opcodeEncoder.Append2Bits(0b10);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
-			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.Append8Bits(0x84);
 			opcodeEncoder.Append3Bits(0b100);
 			opcodeEncoder.AppendInteger32(node.Operand2);
 
@@ -86,12 +76,10 @@ public sealed class MovupsLoad : X86Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append8Bits(0x0F);
-			opcodeEncoder.Append8Bits(0x10);
+			opcodeEncoder.Append16Bits(0x0F10);
 			opcodeEncoder.Append2Bits(0b00);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
-			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append5Bits(0b10000);
 			opcodeEncoder.Append3Bits(node.Operand2.Register.RegisterCode);
 			opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);
 
@@ -101,8 +89,7 @@ public sealed class MovupsLoad : X86Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsConstantZero)
 		{
-			opcodeEncoder.Append8Bits(0x0F);
-			opcodeEncoder.Append8Bits(0x10);
+			opcodeEncoder.Append16Bits(0x0F10);
 			opcodeEncoder.Append2Bits(0b00);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
 			opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);
@@ -113,8 +100,7 @@ public sealed class MovupsLoad : X86Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsResolvedConstant && node.Operand2.ConstantSigned32 >= -128 && node.Operand2.ConstantSigned32 <= 127)
 		{
-			opcodeEncoder.Append8Bits(0x0F);
-			opcodeEncoder.Append8Bits(0x10);
+			opcodeEncoder.Append16Bits(0x0F10);
 			opcodeEncoder.Append2Bits(0b01);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
 			opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);
@@ -126,8 +112,7 @@ public sealed class MovupsLoad : X86Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsConstant)
 		{
-			opcodeEncoder.Append8Bits(0x0F);
-			opcodeEncoder.Append8Bits(0x10);
+			opcodeEncoder.Append16Bits(0x0F10);
 			opcodeEncoder.Append2Bits(0b10);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
 			opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);
@@ -139,8 +124,7 @@ public sealed class MovupsLoad : X86Instruction
 
 		if (node.Operand1.IsConstant && node.Operand2.IsConstantZero)
 		{
-			opcodeEncoder.Append8Bits(0x0F);
-			opcodeEncoder.Append8Bits(0x10);
+			opcodeEncoder.Append16Bits(0x0F10);
 			opcodeEncoder.Append2Bits(0b00);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
 			opcodeEncoder.Append3Bits(0b101);
@@ -152,8 +136,7 @@ public sealed class MovupsLoad : X86Instruction
 
 		if (node.Operand1.IsConstant && node.Operand2.IsConstant)
 		{
-			opcodeEncoder.Append8Bits(0x0F);
-			opcodeEncoder.Append8Bits(0x10);
+			opcodeEncoder.Append16Bits(0x0F10);
 			opcodeEncoder.Append2Bits(0b00);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
 			opcodeEncoder.Append3Bits(0b101);

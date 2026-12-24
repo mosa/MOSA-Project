@@ -23,12 +23,7 @@ public sealed class Cdq64 : X64Instruction
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
 		opcodeEncoder.SuppressByte(0x40);
-		opcodeEncoder.Append4Bits(0b0100);
-		opcodeEncoder.Append1Bit(0b1);
-		opcodeEncoder.Append1Bit(0b0);
-		opcodeEncoder.Append1Bit(0b0);
-		opcodeEncoder.Append1Bit(0b0);
-		opcodeEncoder.Append8Bits(0x99);
+		opcodeEncoder.Append16Bits(0x4899);
 
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 	}

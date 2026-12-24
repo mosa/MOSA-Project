@@ -45,8 +45,7 @@ public sealed class Cmp64 : X64Instruction
 		if (node.Operand2.IsPhysicalRegister)
 		{
 			opcodeEncoder.SuppressByte(0x40);
-			opcodeEncoder.Append4Bits(0b0100);
-			opcodeEncoder.Append1Bit(0b1);
+			opcodeEncoder.Append5Bits(0b01001);
 			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(0b0);
 			opcodeEncoder.Append1Bit(node.Operand2.Register.RegisterCode >> 3);
@@ -62,14 +61,10 @@ public sealed class Cmp64 : X64Instruction
 		if (node.Operand2.IsConstant)
 		{
 			opcodeEncoder.SuppressByte(0x40);
-			opcodeEncoder.Append4Bits(0b0100);
-			opcodeEncoder.Append1Bit(0b1);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append7Bits(0b0100100);
 			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
 			opcodeEncoder.Append8Bits(0x81);
-			opcodeEncoder.Append2Bits(0b11);
-			opcodeEncoder.Append3Bits(0b111);
+			opcodeEncoder.Append5Bits(0b11111);
 			opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);
 			opcodeEncoder.AppendInteger32(node.Operand2);
 

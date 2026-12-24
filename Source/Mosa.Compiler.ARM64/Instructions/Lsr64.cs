@@ -24,14 +24,10 @@ public sealed class Lsr64 : ARM64Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsResolvedConstant && node.Operand2.ConstantUnsigned64 <= 63)
 		{
-			opcodeEncoder.Append1Bit(0b1);
-			opcodeEncoder.Append2Bits(0b10);
-			opcodeEncoder.Append4Bits(0b1001);
-			opcodeEncoder.Append2Bits(0b10);
-			opcodeEncoder.Append1Bit(0b1);
+			opcodeEncoder.Append7Bits(0b1101001);
+			opcodeEncoder.Append3Bits(0b101);
 			opcodeEncoder.Append6BitImmediate(node.Operand2);
-			opcodeEncoder.Append4Bits(0b1111);
-			opcodeEncoder.Append2Bits(0b11);
+			opcodeEncoder.Append6Bits(0b111111);
 			opcodeEncoder.Append5Bits(node.Operand1.Register.RegisterCode);
 			opcodeEncoder.Append5Bits(node.Result.Register.RegisterCode);
 
@@ -41,14 +37,10 @@ public sealed class Lsr64 : ARM64Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append1Bit(0b1);
-			opcodeEncoder.Append4Bits(0b0011);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append4Bits(0b1011);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append6Bits(0b100110);
+			opcodeEncoder.Append5Bits(0b10110);
 			opcodeEncoder.Append5Bits(node.Operand2.Register.RegisterCode);
-			opcodeEncoder.Append4Bits(0b0010);
-			opcodeEncoder.Append2Bits(0b01);
+			opcodeEncoder.Append6Bits(0b001001);
 			opcodeEncoder.Append5Bits(node.Operand1.Register.RegisterCode);
 			opcodeEncoder.Append5Bits(node.Result.Register.RegisterCode);
 

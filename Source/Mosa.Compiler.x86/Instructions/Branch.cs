@@ -40,8 +40,7 @@ public sealed class Branch : X86Instruction
 		System.Diagnostics.Debug.Assert(node.OperandCount == 0);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
-		opcodeEncoder.Append8Bits(0x0F);
-		opcodeEncoder.Append4Bits(0b1000);
+		opcodeEncoder.Append12Bits(0x0F8);
 		opcodeEncoder.Append4Bits(GetConditionCode(node.ConditionCode));
 		opcodeEncoder.EmitRelative32(node.BranchTarget1.Label);
 

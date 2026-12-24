@@ -25,8 +25,7 @@ public sealed class FMovImmediate64 : ARM64Instruction
 		if (node.Operand1.IsResolvedConstant && node.Operand1.IsInt32 && node.Operand1.ConstantUnsigned64 <= 255 && node.Result.IsFloatingPointRegister && node.Result.Register.IsFloatingPoint && node.Result.IsR8)
 		{
 			opcodeEncoder.Append8Bits(0b00011110);
-			opcodeEncoder.Append2Bits(0b01);
-			opcodeEncoder.Append1Bit(0b1);
+			opcodeEncoder.Append3Bits(0b011);
 			opcodeEncoder.Append8BitImmediate(node.Operand1);
 			opcodeEncoder.Append8Bits(0b10000000);
 			opcodeEncoder.Append5Bits(node.Result.Register.RegisterCode);

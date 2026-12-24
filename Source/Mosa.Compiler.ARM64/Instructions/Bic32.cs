@@ -24,15 +24,10 @@ public sealed class Bic32 : ARM64Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append4Bits(0b0101);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append1Bit(0b1);
+			opcodeEncoder.Append8Bits(0x0A);
+			opcodeEncoder.Append3Bits(0b001);
 			opcodeEncoder.Append5Bits(node.Operand2.Register.RegisterCode);
-			opcodeEncoder.Append4Bits(0b0000);
-			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append6Bits(0b000000);
 			opcodeEncoder.Append5Bits(node.Operand1.Register.RegisterCode);
 			opcodeEncoder.Append5Bits(node.Result.Register.RegisterCode);
 
@@ -42,16 +37,8 @@ public sealed class Bic32 : ARM64Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsConstantZero)
 		{
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append4Bits(0b0101);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append1Bit(0b1);
-			opcodeEncoder.Append4Bits(0b1111);
-			opcodeEncoder.Append1Bit(0b1);
-			opcodeEncoder.Append4Bits(0b0000);
-			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append16Bits(0x0A3F);
+			opcodeEncoder.Append6Bits(0b000000);
 			opcodeEncoder.Append5Bits(node.Operand1.Register.RegisterCode);
 			opcodeEncoder.Append5Bits(node.Result.Register.RegisterCode);
 
@@ -61,9 +48,7 @@ public sealed class Bic32 : ARM64Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsResolvedConstant)
 		{
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append4Bits(0b1001);
+			opcodeEncoder.Append7Bits(0b0001001);
 			opcodeEncoder.Append2Bits(0b00);
 			opcodeEncoder.AppendLogicalImmediateNot32(node.Operand2);
 			opcodeEncoder.Append5Bits(node.Operand1.Register.RegisterCode);

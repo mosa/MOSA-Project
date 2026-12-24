@@ -22,8 +22,7 @@ public sealed class WrMSR : X64Instruction
 		System.Diagnostics.Debug.Assert(node.OperandCount == 2);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
-		opcodeEncoder.Append8Bits(0x0F);
-		opcodeEncoder.Append8Bits(0x30);
+		opcodeEncoder.Append16Bits(0x0F30);
 
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 	}

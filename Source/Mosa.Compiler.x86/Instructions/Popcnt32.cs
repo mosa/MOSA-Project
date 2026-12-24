@@ -42,9 +42,7 @@ public sealed class Popcnt32 : X86Instruction
 		System.Diagnostics.Debug.Assert(node.OperandCount == 1);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
-		opcodeEncoder.Append8Bits(0xF3);
-		opcodeEncoder.Append8Bits(0x0F);
-		opcodeEncoder.Append8Bits(0xB8);
+		opcodeEncoder.Append24Bits(0xF30FB8);
 		opcodeEncoder.Append2Bits(0b11);
 		opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
 		opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);

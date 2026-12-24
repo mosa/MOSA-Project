@@ -26,9 +26,7 @@ public sealed class Xsetbv : X86Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode == 1 && node.Operand2.IsPhysicalRegister && node.Operand2.Register.RegisterCode == 0 && node.Operand3.IsPhysicalRegister && node.Operand3.Register.RegisterCode == 2)
 		{
-			opcodeEncoder.Append8Bits(0x0F);
-			opcodeEncoder.Append8Bits(0x01);
-			opcodeEncoder.Append8Bits(0xD1);
+			opcodeEncoder.Append24Bits(0x0F01D1);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 			return;

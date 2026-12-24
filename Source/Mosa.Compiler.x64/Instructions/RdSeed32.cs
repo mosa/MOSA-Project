@@ -41,15 +41,10 @@ public sealed class RdSeed32 : X64Instruction
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
 		opcodeEncoder.SuppressByte(0x40);
-		opcodeEncoder.Append4Bits(0b0100);
-		opcodeEncoder.Append1Bit(0b0);
-		opcodeEncoder.Append1Bit(0b0);
-		opcodeEncoder.Append1Bit(0b0);
+		opcodeEncoder.Append7Bits(0b0100000);
 		opcodeEncoder.Append1Bit(node.Result.Register.RegisterCode >> 3);
-		opcodeEncoder.Append8Bits(0x0F);
-		opcodeEncoder.Append8Bits(0xC7);
-		opcodeEncoder.Append2Bits(0b11);
-		opcodeEncoder.Append3Bits(0b111);
+		opcodeEncoder.Append16Bits(0x0FC7);
+		opcodeEncoder.Append5Bits(0b11111);
 		opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
 
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());

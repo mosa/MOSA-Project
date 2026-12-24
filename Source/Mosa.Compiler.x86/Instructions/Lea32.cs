@@ -39,9 +39,7 @@ public sealed class Lea32 : X86Instruction
 			opcodeEncoder.Append8Bits(0x8D);
 			opcodeEncoder.Append2Bits(0b00);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
-			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.Append8Bits(0x84);
 			opcodeEncoder.Append3Bits(0b100);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
@@ -53,9 +51,7 @@ public sealed class Lea32 : X86Instruction
 			opcodeEncoder.Append8Bits(0x8D);
 			opcodeEncoder.Append2Bits(0b01);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
-			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.Append8Bits(0x84);
 			opcodeEncoder.Append3Bits(0b100);
 			opcodeEncoder.AppendInteger8(node.Operand4);
 
@@ -68,9 +64,7 @@ public sealed class Lea32 : X86Instruction
 			opcodeEncoder.Append8Bits(0x8D);
 			opcodeEncoder.Append2Bits(0b10);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
-			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.Append8Bits(0x84);
 			opcodeEncoder.Append3Bits(0b100);
 			opcodeEncoder.AppendInteger32(node.Operand4);
 
@@ -83,8 +77,7 @@ public sealed class Lea32 : X86Instruction
 			opcodeEncoder.Append8Bits(0x8D);
 			opcodeEncoder.Append2Bits(0b00);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
-			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append5Bits(0b10000);
 			opcodeEncoder.Append3Bits(node.Operand2.Register.RegisterCode);
 			opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);
 

@@ -22,9 +22,7 @@ public sealed class Movdssi32 : X86Instruction
 		System.Diagnostics.Debug.Assert(node.OperandCount == 1);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
-		opcodeEncoder.Append8Bits(0b01100110);
-		opcodeEncoder.Append8Bits(0b00001111);
-		opcodeEncoder.Append8Bits(0x6E);
+		opcodeEncoder.Append24Bits(0x660F6E);
 		opcodeEncoder.Append2Bits(0b11);
 		opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);
 		opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
