@@ -28,8 +28,17 @@ public static class ARM64
 	public static readonly BaseInstruction FCvt64To32 = new FCvt64To32();
 	public static readonly BaseInstruction SCvtF32To32 = new SCvtF32To32();
 	public static readonly BaseInstruction SCvtF32To64 = new SCvtF32To64();
+	public static readonly BaseInstruction SCvtF64To64 = new SCvtF64To64();
+	public static readonly BaseInstruction UCvtF32To64 = new UCvtF32To64();
+	public static readonly BaseInstruction UCvtF64To64 = new UCvtF64To64();
 	public static readonly BaseInstruction FCvtZS32To32 = new FCvtZS32To32();
 	public static readonly BaseInstruction FCvtZS64To32 = new FCvtZS64To32();
+	public static readonly BaseInstruction FCvtZS32To64 = new FCvtZS32To64();
+	public static readonly BaseInstruction FCvtZS64To64 = new FCvtZS64To64();
+	public static readonly BaseInstruction FCvtZU32To32 = new FCvtZU32To32();
+	public static readonly BaseInstruction FCvtZU64To32 = new FCvtZU64To32();
+	public static readonly BaseInstruction FCvtZU32To64 = new FCvtZU32To64();
+	public static readonly BaseInstruction FCvtZU64To64 = new FCvtZU64To64();
 	public static readonly BaseInstruction FSqrt32 = new FSqrt32();
 	public static readonly BaseInstruction FSqrt64 = new FSqrt64();
 	public static readonly BaseInstruction FMovToInt32 = new FMovToInt32();
@@ -123,6 +132,8 @@ public static class ARM64
 	public static readonly BaseInstruction Mla64 = new Mla64();
 	public static readonly BaseInstruction Smull32 = new Smull32();
 	public static readonly BaseInstruction Umull32 = new Umull32();
+	public static readonly BaseInstruction Smulh = new Smulh();
+	public static readonly BaseInstruction Umulh = new Umulh();
 	public static readonly BaseInstruction Smaddl = new Smaddl();
 	public static readonly BaseInstruction Umaddl = new Umaddl();
 	public static readonly BaseInstruction Rev32 = new Rev32();

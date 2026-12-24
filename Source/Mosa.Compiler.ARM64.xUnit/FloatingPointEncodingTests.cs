@@ -110,6 +110,11 @@ public class FloatingPointEncodingTests
 
 		Assert.Equal(0x1E220083u, EmitWord(new Node(A64.SCvtF32To32, s3, w4)));
 		Assert.Equal(0x1E620083u, EmitWord(new Node(A64.SCvtF32To64, d3, w4)));
+		Assert.Equal(0x9E620083u, EmitWord(new Node(A64.SCvtF64To64, d3, x4)));
+		Assert.Equal(0x1E630083u, EmitWord(new Node(A64.UCvtF32To64, d3, w4)));
+		Assert.Equal(0x9E630083u, EmitWord(new Node(A64.UCvtF64To64, d3, x4)));
+		Assert.Throws<CompilerException>(() => EmitWord(new Node(A64.SCvtF64To64, d3, w4)));
+		Assert.Throws<CompilerException>(() => EmitWord(new Node(A64.UCvtF32To64, d3, x4)));
 		Assert.Throws<CompilerException>(() => EmitWord(new Node(A64.SCvtF32To32, d3, w4)));
 		Assert.Throws<CompilerException>(() => EmitWord(new Node(A64.SCvtF32To64, d3, x4)));
 		Assert.Throws<CompilerException>(() => EmitWord(new Node(A64.SCvtF32To64, d3, registers.Allocate32(CPURegister.SP))));
@@ -126,8 +131,16 @@ public class FloatingPointEncodingTests
 
 		Assert.Equal(0x1E380083u, EmitWord(new Node(A64.FCvtZS32To32, w3, s4)));
 		Assert.Equal(0x1E780083u, EmitWord(new Node(A64.FCvtZS64To32, w3, d4)));
+		Assert.Equal(0x9E380083u, EmitWord(new Node(A64.FCvtZS32To64, x3, s4)));
+		Assert.Equal(0x9E780083u, EmitWord(new Node(A64.FCvtZS64To64, x3, d4)));
+		Assert.Equal(0x1E390083u, EmitWord(new Node(A64.FCvtZU32To32, w3, s4)));
+		Assert.Equal(0x1E790083u, EmitWord(new Node(A64.FCvtZU64To32, w3, d4)));
+		Assert.Equal(0x9E390083u, EmitWord(new Node(A64.FCvtZU32To64, x3, s4)));
+		Assert.Equal(0x9E790083u, EmitWord(new Node(A64.FCvtZU64To64, x3, d4)));
 		Assert.Throws<CompilerException>(() => EmitWord(new Node(A64.FCvtZS32To32, x3, s4)));
 		Assert.Throws<CompilerException>(() => EmitWord(new Node(A64.FCvtZS64To32, w3, s4)));
+		Assert.Throws<CompilerException>(() => EmitWord(new Node(A64.FCvtZU32To64, w3, s4)));
+		Assert.Throws<CompilerException>(() => EmitWord(new Node(A64.FCvtZU64To64, x3, s4)));
 	}
 
 	[Fact]

@@ -58,5 +58,6 @@ Invoke-Check 'unmatched selection' @('-filter', 'NoSuchDirectIRValidationTest', 
 Invoke-Check 'unsupported ARM64 execution' @('-platform', 'ARM64', '-filter', $filter) $false "platform 'ARM64' is not supported."
 Invoke-Check 'promoted parameters' @('-filter', 'ParameterPromotionTests.BranchMerge', '-ir-stage', $assembly, 'Mosa.Tests.DirectIRValidation.VerifyPromotedParameters', '-o3', '-check') $true 'All unit tests passed successfully!'
 Invoke-Check 'address-taken parameter' @('-filter', 'ParameterPromotionTests.AddressTaken', '-ir-stage', $assembly, 'Mosa.Tests.DirectIRValidation.VerifyAddressTakenParameter', '-o3', '-check') $true 'All unit tests passed successfully!'
+Invoke-Check 'arithmetic flags' @('-filter', 'ArithmeticFlagReferenceTests.Flags', '-ir-stage', $assembly, 'Mosa.Tests.DirectIRValidation.ArithmeticFlags', "-o$Optimization", '-check') $true 'All unit tests passed successfully!'
 
 Write-Host 'Direct IR validation passed.'

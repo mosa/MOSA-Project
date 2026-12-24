@@ -70,12 +70,23 @@ public static class Boot
             && SignedToSingleBits(16777217) == 0x4B800000u && SignedToSingleBits(int.MaxValue) == 0x4F000000u
             && SignedToDoubleBits(-23) == 0xC037000000000000UL && SignedToDoubleBits(int.MaxValue) == 0x41DFFFFFFFC00000UL
             && SignedToDoubleBits(int.MinValue) == 0xC1E0000000000000UL
+            && LongToDoubleBits(long.MinValue) == 0xC3E0000000000000UL
+            && LongToDoubleBits(long.MaxValue) == 0x43E0000000000000UL
+            && UIntToDoubleBits(uint.MaxValue) == 0x41EFFFFFFFE00000UL
+            && ULongToDoubleBits(ulong.MaxValue) == 0x43F0000000000000UL
             && SingleToSigned(23.75f) == 23 && SingleToSigned(-23.75f) == -23
             && DoubleToSigned(2147483647.9) == int.MaxValue && DoubleToSigned(-2147483648.0) == int.MinValue
             && DoubleToSigned(-0.75) == 0 && SingleToSigned(-0.75f) == 0
+            && SingleToLong(-2147483648f) == -2147483648L && DoubleToLong(-4294967297.75) == -4294967297L
+            && SingleToUInt(2147483648f) == 0x80000000u && DoubleToUInt(4294967295.75) == uint.MaxValue
+            && SingleToULong(4294967296f) == 0x100000000UL && DoubleToULong(4294967297.75) == 0x100000001UL
             && SqrtDoubleBits(9d) == 0x4008000000000000UL && SqrtDoubleBits(-0d) == 0x8000000000000000UL
             && (SqrtDoubleBits(-1d) & 0x7FF8000000000000UL) == 0x7FF8000000000000UL
             && SqrtSingleBits(16f) == 0x40800000u && SqrtSingleBits(-0f) == 0x80000000u
+            && RemainderDoubleBits(-5d, 3d) == 0xC000000000000000UL
+            && RemainderDoubleBits(-0d, 3d) == 0x8000000000000000UL
+            && RemainderSingleBits(5f, -3f) == 0x40000000u
+            && RemainderSingleBits(-23f, 1f) == 0x80000000u
             && NarrowByte(0xFFFFFFAB) == 0xAB
             && WidenByte(0xFFFFFF80) == 0x80
             && ValidateIndirectCall()
@@ -142,16 +153,49 @@ public static class Boot
     private static ulong SignedToDoubleBits(int value) => new FloatingBits { Double = value }.Wide;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ulong LongToDoubleBits(long value) => new FloatingBits { Double = value }.Wide;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ulong UIntToDoubleBits(uint value) => new FloatingBits { Double = value }.Wide;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ulong ULongToDoubleBits(ulong value) => new FloatingBits { Double = value }.Wide;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private static int SingleToSigned(float value) => (int)value;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static int DoubleToSigned(double value) => (int)value;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long SingleToLong(float value) => (long)value;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static long DoubleToLong(double value) => (long)value;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static uint SingleToUInt(float value) => (uint)value;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static uint DoubleToUInt(double value) => (uint)value;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ulong SingleToULong(float value) => (ulong)value;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ulong DoubleToULong(double value) => (ulong)value;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
     private static ulong SqrtDoubleBits(double value) => new FloatingBits { Double = System.Math.Sqrt(value) }.Wide;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static uint SqrtSingleBits(float value) => new FloatingBits { Single = System.MathF.Sqrt(value) }.Word;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ulong RemainderDoubleBits(double left, double right) => new FloatingBits { Double = left % right }.Wide;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static uint RemainderSingleBits(float left, float right) => new FloatingBits { Single = left % right }.Word;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static uint NarrowByte(uint value) => (byte)value;
