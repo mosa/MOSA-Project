@@ -279,6 +279,9 @@ Common Settings
 Unit Test Settings
 ------------------
 
+The unit-test runner's ``-physical-tcp`` option is runner-specific and has no
+corresponding setting; see :doc:`unit-tests` for its requirements.
+
 .. csv-table::
    :header: "Settings", "Description"
    :widths: 50, 200

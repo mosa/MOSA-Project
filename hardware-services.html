@@ -65,7 +65,9 @@
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Hardware lab services</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="#network-boot">Network boot</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#shelly-power">Shelly power</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#wake-on-lan">Wake-on-LAN</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#serial-bridge">Serial bridge</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#physical-x86-unit-test-sessions">Physical x86 unit-test sessions</a></li>
 </ul>
 </li>
 </ul>
@@ -140,9 +142,10 @@
   <section id="hardware-lab-services">
 <h1>Hardware lab services<a class="headerlink" href="#hardware-lab-services" title="Link to this heading"></a></h1>
 <p>These experimental C# tools provide a read-only TFTP server, a target-specific
-ProxyDHCP service, a serial-to-TCP bridge and local network control of a Shelly
-switch. They are separate commands: no network service or power operation starts
-automatically. They have not yet been verified against the physical hardware.
+ProxyDHCP service, a serial-to-TCP bridge, Wake-on-LAN and local network control
+of a Shelly switch. They are separate commands: no network service or power
+operation starts automatically. A BIOS PXE boot of Nova has been observed on
+one physical PC; other hardware and boot modes may behave differently.
 The reusable service implementations are in <code class="docutils literal notranslate"><span class="pre">Mosa.Utility.HardwareServices</span></code>;
 <code class="docutils literal notranslate"><span class="pre">Mosa.Tool.HardwareServices</span></code> provides the command-line interface.</p>
 <p>Build from the repository root with the .NET 10 SDK or a compatible later SDK:</p>
@@ -152,8 +155,8 @@ The reusable service implementations are in <code class="docutils literal notran
 </div>
 <p>Keep these services on an isolated, trusted lab network. TFTP and DHCP are not
 authenticated or encrypted. A network boot program must be provided separately;
-a raw MOSA disk image is not itself a PXE boot program. Network boot support
-on the target and the boot program’s ability to load MOSA remain to be tested.
+a raw MOSA disk image is not itself a PXE boot program. Confirm the boot program
+and firmware are compatible with the intended MOSA image and target.
 The services do not write to physical disks.</p>
 <section id="network-boot">
 <h2>Network boot<a class="headerlink" href="#network-boot" title="Link to this heading"></a></h2>
@@ -177,8 +180,8 @@ per-transfer UDP ports may need firewall rules or elevated privileges.</p>
 <p>UDP 69 is TFTP, UDP 67 provides ProxyDHCP, and UDP 4011 handles minimal PXE
 boot-server (BINL) requests. The latter returns the configured boot file for a
 matching client, and supports the generic PXE boot item at layer zero. It is not
-a full Windows Deployment Services implementation. Actual firmware interoperability
-has not yet been verified.</p>
+a full Windows Deployment Services implementation. Firmware interoperability
+varies by device and boot mode.</p>
 <p>To chainload iPXE without a boot loop, add a final optional iPXE script filename
 (e.g. <code class="docutils literal notranslate"><span class="pre">boot.ipxe</span></code>) to both <code class="docutils literal notranslate"><span class="pre">proxydhcp</span></code> commands. The server sends this file
 to clients identifying themselves as iPXE via DHCP option 175 or user class 77;
@@ -186,13 +189,20 @@ other clients receive the BIOS or UEFI boot file. Supply the script and all its
 referenced files separately in the TFTP directory. Without this option, existing
 boot-file selection is unchanged.</p>
 <p>The TFTP directory is read-only and must not contain links or junctions. Only
-Windows and Linux are currently supported. Octet-mode reads use 512-byte blocks,
-including when a client requests a larger block size; no TFTP option is
-negotiated. For ongoing transfers, the server logs acknowledged bytes, blocks,
-and percentage after the first block and every 1,024 blocks, and totals on
-completion. An estimated time remaining is based on the rate since the previous
-progress update; it is unavailable at the first update and can vary as speed
-changes. A byte percentage of 100% can precede the final acknowledgment.
+Windows and Linux are currently supported. For octet-mode reads, the server
+negotiates requested <code class="docutils literal notranslate"><span class="pre">blksize</span></code>, <code class="docutils literal notranslate"><span class="pre">windowsize</span></code> and <code class="docutils literal notranslate"><span class="pre">tsize</span></code> options. It
+accepts block sizes from 8 to 65,464 bytes, capped at 32,768 bytes, and window
+sizes from 1 to 65,535 blocks, capped at 16. A read request’s <code class="docutils literal notranslate"><span class="pre">tsize</span></code> must be
+zero; the response reports the file size. Unsupported options are ignored.
+Without negotiation, transfers use 512-byte blocks and one block per window.
+Large blocks can cause IP fragmentation; large windows can overflow receiver or
+network buffers. Use smaller values if transfers lose packets. These options
+only take effect when the client requests them.</p>
+<p>For ongoing transfers, the server logs acknowledged bytes, blocks, and percentage
+after the first acknowledged window and each 1,024-block milestone, and totals
+on completion. An estimated time remaining is based on the rate since the
+previous progress update; it is unavailable at the first update and can vary
+as speed changes. A byte percentage of 100% can precede the final acknowledgment.
 ProxyDHCP supports BIOS and x64 UEFI PXE clients only; it does not provision boot
 files or guarantee compatibility with a particular firmware. Stop each service
 with Ctrl+C.</p>
@@ -216,6 +226,36 @@ to restore power after an outage if automatic boot is required.</p>
 reported as an error; do not disable authentication on a shared or untrusted
 network. Use an isolated lab network while testing.</p>
 </section>
+<section id="wake-on-lan">
+<h2>Wake-on-LAN<a class="headerlink" href="#wake-on-lan" title="Link to this heading"></a></h2>
+<p>Wake-on-LAN is optional and is never sent automatically. Enable it in the target
+PC’s firmware and network adapter, and ensure the adapter has standby power.
+Use the target’s wired Ethernet MAC address:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareServices</span><span class="o">.</span><span class="n">dll</span> <span class="n">wake</span>
+</pre></div>
+</div>
+<p>The target MAC is read from the <code class="docutils literal notranslate"><span class="pre">DebugDeviceMAC</span></code> value under
+<code class="docutils literal notranslate"><span class="pre">HKCU\Software\Mosa</span></code> on Windows. Alternatively, pass it explicitly to avoid
+the registry dependency:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareServices</span><span class="o">.</span><span class="n">dll</span> <span class="n">wake</span> <span class="mi">02</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">01</span>
+</pre></div>
+</div>
+<p>Without an explicit destination, this sends a magic packet to the directed
+broadcast address of each active IPv4 network with a default gateway, binding to
+that network’s local address. UDP port 9 is used. This avoids relying on the
+limited broadcast address, which can be routed unpredictably on multihomed hosts.
+For a specific network, supply a destination address, port and optional local
+source address, in that order, after the optional MAC:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareServices</span><span class="o">.</span><span class="n">dll</span> <span class="n">wake</span> <span class="mi">02</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">01</span> <span class="mf">192.0.2.255</span> <span class="mi">9</span> <span class="mf">192.0.2.1</span>
+</pre></div>
+</div>
+<p>Replace the addresses with those for your network. The command displays the
+target MAC after sending. Routers and firewalls may block broadcasts, and
+hardware support varies by sleep or shutdown state. Wake-on-LAN cannot power a
+PC whose external power is disconnected. Sending a packet does not confirm the
+PC received it or started. Magic packets are not authenticated; use a trusted
+network.</p>
+</section>
 <section id="serial-bridge">
 <h2>Serial bridge<a class="headerlink" href="#serial-bridge" title="Link to this heading"></a></h2>
 <p>Connect the USB serial adapter and null modem to the target, and replace COM3
@@ -231,6 +271,27 @@ serial stream permits input and is neither authenticated nor encrypted. Actual
 adapter and target behavior has not yet been tested.</p>
 <p>For a proposed text format for future diagnostics, see <a class="reference internal" href="serial-diagnostics.html"><span class="doc">Serial diagnostic records</span></a>.
 The bridge does not impose that format on existing output.</p>
+</section>
+<section id="physical-x86-unit-test-sessions">
+<h2>Physical x86 unit-test sessions<a class="headerlink" href="#physical-x86-unit-test-sessions" title="Link to this heading"></a></h2>
+<p>Build the hardware-services tool, unit-test runner, x86 unit-test guest and x86
+plugs. With an iPXE BIOS binary and MEMDISK available, run:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareServices</span><span class="o">.</span><span class="n">dll</span> <span class="n">physical</span><span class="o">-</span><span class="n">tests</span> <span class="o">&lt;</span><span class="n">bind</span><span class="o">-</span><span class="n">ip</span><span class="o">&gt;</span> <span class="o">&lt;</span><span class="n">target</span><span class="o">-</span><span class="n">mac</span><span class="o">&gt;</span> <span class="o">&lt;</span><span class="n">serial</span><span class="o">-</span><span class="n">port</span><span class="o">&gt;</span> <span class="o">&lt;</span><span class="n">ipxe</span><span class="o">-</span><span class="n">file</span><span class="o">&gt;</span> <span class="o">&lt;</span><span class="n">memdisk</span><span class="o">-</span><span class="n">file</span><span class="o">&gt;</span> <span class="o">&lt;</span><span class="n">new</span><span class="o">-</span><span class="n">run</span><span class="o">-</span><span class="n">directory</span><span class="o">&gt;</span> <span class="o">&lt;</span><span class="n">test</span><span class="o">-</span><span class="nb">filter</span><span class="o">&gt;</span>
+</pre></div>
+</div>
+<p>The directory must not already exist. The coordinator builds and stages the
+exact test image, connects the serial bridge, starts TFTP and ProxyDHCP, and
+prompts you to start the target’s BIOS PXE boot manually. It does not control
+power. Output is written to the console and <code class="docutils literal notranslate"><span class="pre">session.log</span></code> in the run
+directory. Ctrl+C or a failure stops only the coordinator’s own processes;
+the target is not reset. Network and serial port conflicts cause failure.</p>
+<p>Optional positional arguments are optimization level (default 0), loopback
+serial TCP port (4000), guest-ready timeout in seconds (300), compile timeout
+in seconds (900), and test-runner DLL path, in that order. By default the runner
+is <code class="docutils literal notranslate"><span class="pre">Mosa.Utility.UnitTests.dll</span></code> beside the hardware-services executable.
+This workflow has not yet been verified with a physical serial adapter or physical
+unit-test execution. The unit-test serial protocol is binary; do not interleave
+diagnostic text with it.</p>
 </section>
 </section>
 
