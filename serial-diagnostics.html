@@ -1,0 +1,353 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="./">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Serial diagnostic records &mdash; MOSA Project  documentation</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="_static/graphviz.css?v=4ae1632d" />
+      <link rel="stylesheet" type="text/css" href="_static/css/sphinx_prompt_css.css?v=b8d0e3b8" />
+
+  
+      <script src="_static/jquery.js?v=5d32c60e"></script>
+      <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Compiler design" href="compiler-design.html" />
+    <link rel="prev" title="Software graphics architecture" href="software-graphics.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="index.html" class="icon icon-home">
+            MOSA Project
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Introduction</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="introduction.html">Introduction</a></li>
+<li class="toctree-l1"><a class="reference internal" href="faq.html">Frequently Asked Questions (FAQs)</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="getting-started.html">Getting started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="usb-flash-drive-installation.html">Installing onto a USB flash drive</a></li>
+<li class="toctree-l1"><a class="reference internal" href="demos.html">Demos</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="tool-compiler.html">Compiler</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tool-launcher.html">Launcher</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tool-launcher-console.html">Console launcher</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tool-explorer.html">Explorer</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tool-debugger.html">Debugger</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hardware-services.html">Hardware lab services</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Utilities</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="unit-tests.html">Unit tests</a></li>
+<li class="toctree-l1"><a class="reference internal" href="baremetal-benchmarks.html">Bare-metal compiler benchmarks</a></li>
+<li class="toctree-l1"><a class="reference internal" href="create-core-library.html">Create core library</a></li>
+<li class="toctree-l1"><a class="reference internal" href="source-code-generator.html">Source code generator</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Settings</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="optimization-options.html">Optimization options</a></li>
+<li class="toctree-l1"><a class="reference internal" href="settings-options.html">Settings options</a></li>
+<li class="toctree-l1"><a class="reference internal" href="command-line-arguments.html">Command Line Arguments</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Internals</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="project-structure.html">Project structure</a></li>
+<li class="toctree-l1"><a class="reference internal" href="a-dive-into-baremetal.html">A dive into the BareMetal kernel</a></li>
+<li class="toctree-l1"><a class="reference internal" href="baremetal-memory-map.html">BareMetal memory and paging</a></li>
+<li class="toctree-l1"><a class="reference internal" href="network.html">Experimental IPv4 networking</a></li>
+<li class="toctree-l1"><a class="reference internal" href="virtio-block.html">VirtIO block storage</a></li>
+<li class="toctree-l1"><a class="reference internal" href="software-graphics.html">Software graphics architecture</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Serial diagnostic records</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#existing-diagnostic-conventions">Existing diagnostic conventions</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#proposed-record-shape">Proposed record shape</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#methods-and-data-points">Methods and data points</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#serial-bandwidth">Serial bandwidth</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#compatibility-and-operational-safety">Compatibility and operational safety</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#migration">Migration</a></li>
+</ul>
+</li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Compiler</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="compiler-design.html">Compiler design</a></li>
+<li class="toctree-l1"><a class="reference internal" href="compiler-optimizations.html">Compiler optimizations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="compiler-transformations.html">Compiler transformations</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Runtime</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="runtime-tables.html">MOSA runtime tables</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Development</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="development.html">Development</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Contribute</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="get-involved.html">Get involved</a></li>
+<li class="toctree-l1"><a class="reference internal" href="authors.html">Authors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="license.html">License</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">MOSA Project</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Serial diagnostic records</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="_sources/serial-diagnostics.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="serial-diagnostic-records">
+<h1>Serial diagnostic records<a class="headerlink" href="#serial-diagnostic-records" title="Link to this heading"></a></h1>
+<p>This page proposes a readable, line-oriented format for future MOSA serial
+diagnostics. It is a direction for new or deliberately migrated output, not a
+description of a format already implemented. Existing diagnostics, benchmark
+output, device drivers and host tools remain unchanged until they are explicitly
+updated. No boot option or filtering behavior described here is available merely
+because it appears in this proposal.</p>
+<p>The same text should be useful in a terminal, a QEMU serial capture, or a
+physical serial bridge. Humans should be able to read it without a decoder;
+tools should be able to select a subsystem, severity, or event without relying
+on message wording.</p>
+<section id="existing-diagnostic-conventions">
+<h2>Existing diagnostic conventions<a class="headerlink" href="#existing-diagnostic-conventions" title="Link to this heading"></a></h2>
+<p>Current kernel diagnostics are human-readable text, not <code class="docutils literal notranslate"><span class="pre">M1</span></code> records.
+When enabled, the kernel debug writer emits <code class="docutils literal notranslate"><span class="pre">[Serial</span> <span class="pre">Debug]</span></code> at setup and uses
+line feeds for <code class="docutils literal notranslate"><span class="pre">WriteLine</span></code>. Callers also use <code class="docutils literal notranslate"><span class="pre">Write</span></code> to assemble lines, and
+some messages contain embedded newlines. Output depends on the platform and
+which paths execute; a missing line does not prove that a path was not reached.</p>
+<p>Several useful conventions already appear in the kernel:</p>
+<ul class="simple">
+<li><p>Method entry and exit: <code class="docutils literal notranslate"><span class="pre">GCMemory:Setup()</span></code> followed by
+<code class="docutils literal notranslate"><span class="pre">GCMemory:Setup()</span> <span class="pre">[Exit]</span></code>. Other components use a dot instead of a colon,
+for example <code class="docutils literal notranslate"><span class="pre">Startup.Initialize()</span></code> and <code class="docutils literal notranslate"><span class="pre">Startup.Initialize()</span> <span class="pre">[Exit]</span></code>.</p></li>
+<li><p>Indented context: <code class="docutils literal notranslate"><span class="pre">&gt;</span> <span class="pre">Initial</span> <span class="pre">Stack</span> <span class="pre">&#64;</span></code> precedes a hexadecimal stack
+address. Other lines beginning with <code class="docutils literal notranslate"><span class="pre">&gt;</span></code> describe available memory or page ranges.</p></li>
+<li><p>Allocation information: <code class="docutils literal notranslate"><span class="pre">+</span> <span class="pre">Allocating</span> <span class="pre">Memory:</span> <span class="pre">size</span> <span class="pre">=</span></code> is followed by a
+size and <code class="docutils literal notranslate"><span class="pre">&#64;</span></code> with an address. <code class="docutils literal notranslate"><span class="pre">+</span> <span class="pre">Allocated</span> <span class="pre">New</span> <span class="pre">Heap:</span> <span class="pre">size</span> <span class="pre">=</span></code> reports a
+heap size and address.</p></li>
+<li><p>Failure and termination markers: messages such as
+<code class="docutils literal notranslate"><span class="pre">VirtualMemoryAllocator:</span> <span class="pre">heap</span> <span class="pre">size</span> <span class="pre">overflow</span></code> may be followed by
+<code class="docutils literal notranslate"><span class="pre">***Fatal***</span></code> and <code class="docutils literal notranslate"><span class="pre">##KILL##</span></code> from the kernel debug helper. Their presence
+must not be interpreted as a guaranteed complete crash report.</p></li>
+<li><p>Multi-line dumps, such as <code class="docutils literal notranslate"><span class="pre">BootMemoryMap</span> <span class="pre">-</span> <span class="pre">Dump:</span></code>, contain headings and
+<code class="docutils literal notranslate"><span class="pre">Start:</span></code>, <code class="docutils literal notranslate"><span class="pre">Size:</span></code> and <code class="docutils literal notranslate"><span class="pre">Type:</span></code> fields. Benchmark <code class="docutils literal notranslate"><span class="pre">SAMPLE</span></code> and
+<code class="docutils literal notranslate"><span class="pre">SUMMARY</span></code> lines have their own documented format; see
+<a class="reference internal" href="baremetal-benchmarks.html"><span class="doc">Bare-metal compiler benchmarks</span></a>.</p></li>
+</ul>
+<p>These are conventions, not a fully consistent grammar: naming and spacing vary,
+not every entry has an exit, and output can be disabled or truncated. Hex
+formatting is call-site dependent, so do not assume every number has a <code class="docutils literal notranslate"><span class="pre">0x</span></code>
+prefix. Treat legacy lines as raw text; any heuristic classification should be
+optional and should retain the original line.</p>
+</section>
+<section id="proposed-record-shape">
+<h2>Proposed record shape<a class="headerlink" href="#proposed-record-shape" title="Link to this heading"></a></h2>
+<p>A proposed record is one ASCII line:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">M1</span> <span class="n">I</span> <span class="n">boot</span> <span class="n">stage</span><span class="o">.</span><span class="n">begin</span> <span class="n">stage</span><span class="o">=</span><span class="n">memory</span>
+<span class="n">M1</span> <span class="n">I</span> <span class="n">boot</span> <span class="n">stage</span><span class="o">.</span><span class="n">end</span> <span class="n">stage</span><span class="o">=</span><span class="n">memory</span>
+<span class="n">M1</span> <span class="n">W</span> <span class="n">memory</span> <span class="n">allocation</span><span class="o">.</span><span class="n">failed</span> <span class="n">pages</span><span class="o">=</span><span class="mi">4</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">M1</span></code> identifies this format and version. The first four space-separated
+items are fixed-position: prefix, severity, component and event. The severity is
+<code class="docutils literal notranslate"><span class="pre">E</span></code> (error), <code class="docutils literal notranslate"><span class="pre">W</span></code> (warning), <code class="docutils literal notranslate"><span class="pre">I</span></code> (information), <code class="docutils literal notranslate"><span class="pre">D</span></code> (debug) or <code class="docutils literal notranslate"><span class="pre">T</span></code>
+(trace). The component is a stable subsystem name such as <code class="docutils literal notranslate"><span class="pre">boot</span></code>, <code class="docutils literal notranslate"><span class="pre">memory</span></code>
+or <code class="docutils literal notranslate"><span class="pre">scheduler</span></code>. The event is a stable lowercase dotted name describing what
+happened. Component and event names use lowercase ASCII letters, digits,
+underscores, hyphens and dots, and start with a letter.</p>
+<p>Optional context follows as space-separated <code class="docutils literal notranslate"><span class="pre">key=value</span></code> pairs. The fixed
+header is always present so each complete line can be filtered independently,
+without requiring a preceding session header or a lookup table.</p>
+<p>Keys use lowercase ASCII letters, digits, underscores and dots, and start with a
+letter. Bare values use ASCII letters and digits plus <code class="docutils literal notranslate"><span class="pre">_</span></code>, <code class="docutils literal notranslate"><span class="pre">-</span></code>, <code class="docutils literal notranslate"><span class="pre">.</span></code> and
+<code class="docutils literal notranslate"><span class="pre">/</span></code>; other values use double quotes. Quoted values escape <code class="docutils literal notranslate"><span class="pre">\</span></code> as <code class="docutils literal notranslate"><span class="pre">\\</span></code>,
+<code class="docutils literal notranslate"><span class="pre">&quot;</span></code> as <code class="docutils literal notranslate"><span class="pre">\&quot;</span></code>, carriage return as <code class="docutils literal notranslate"><span class="pre">\r</span></code> and line feed as <code class="docutils literal notranslate"><span class="pre">\n</span></code>. Encode
+other bytes outside printable ASCII as <code class="docutils literal notranslate"><span class="pre">\xHH</span></code> (two uppercase hexadecimal
+digits); strings containing non-ASCII text are represented as escaped UTF-8
+bytes. A literal line feed terminates a record; accept either LF or CRLF.
+Optional fields may appear in any order after the event and must not be
+duplicated. Numbers are decimal unless explicitly prefixed with <code class="docutils literal notranslate"><span class="pre">0x</span></code> for hexadecimal;
+units are indicated by the field name or a separate <code class="docutils literal notranslate"><span class="pre">unit</span></code> field. A parser
+must not infer a type merely from the value’s spelling unless the event schema
+defines it.</p>
+<p>Additional fields provide context. Unknown fields and event names must be
+preserved or ignored, not treated as errors by otherwise compatible readers.
+Unrecognized versions, malformed lines, partial lines and existing unstructured
+output should remain visible as raw text rather than being silently discarded.
+A field named <code class="docutils literal notranslate"><span class="pre">message</span></code> may contain readable detail, but tools should filter
+on stable fields rather than parsing its prose:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">M1</span> <span class="n">E</span> <span class="n">storage</span> <span class="n">read</span><span class="o">.</span><span class="n">failed</span> <span class="n">device</span><span class="o">=</span><span class="mi">0</span> <span class="n">block</span><span class="o">=</span><span class="mi">42</span> <span class="n">message</span><span class="o">=</span><span class="s2">"request timed out"</span>
+</pre></div>
+</div>
+<p>Examples are illustrative only; they do not imply that these events or fields
+are emitted today. For example, the legacy <code class="docutils literal notranslate"><span class="pre">GCMemory:Setup()</span></code> and
+<code class="docutils literal notranslate"><span class="pre">GCMemory:Setup()</span> <span class="pre">[Exit]</span></code> pair could eventually become:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">M1</span> <span class="n">T</span> <span class="n">memory</span> <span class="n">method</span><span class="o">.</span><span class="n">enter</span> <span class="n">method</span><span class="o">=</span><span class="n">GCMemory</span><span class="o">.</span><span class="n">Setup</span>
+<span class="n">M1</span> <span class="n">T</span> <span class="n">memory</span> <span class="n">method</span><span class="o">.</span><span class="n">exit</span> <span class="n">method</span><span class="o">=</span><span class="n">GCMemory</span><span class="o">.</span><span class="n">Setup</span>
+</pre></div>
+</div>
+<p>A future converter must not assume these lines are a uniquely matched call pair:
+legacy output does not provide call identifiers and may be filtered, interleaved
+or incomplete. Existing output stays unchanged until deliberately migrated.</p>
+</section>
+<section id="methods-and-data-points">
+<h2>Methods and data points<a class="headerlink" href="#methods-and-data-points" title="Link to this heading"></a></h2>
+<p>When method tracing is explicitly enabled, use matching <code class="docutils literal notranslate"><span class="pre">method.enter</span></code> and
+<code class="docutils literal notranslate"><span class="pre">method.exit</span></code> events, a stable method name, and a call identifier when one is
+available:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">M1</span> <span class="n">T</span> <span class="n">memory</span> <span class="n">method</span><span class="o">.</span><span class="n">enter</span> <span class="n">method</span><span class="o">=</span><span class="n">PageAllocator</span><span class="o">.</span><span class="n">Allocate</span> <span class="n">call</span><span class="o">=</span><span class="mi">17</span> <span class="n">pages</span><span class="o">=</span><span class="mi">4</span>
+<span class="n">M1</span> <span class="n">T</span> <span class="n">memory</span> <span class="n">method</span><span class="o">.</span><span class="n">exit</span> <span class="n">method</span><span class="o">=</span><span class="n">PageAllocator</span><span class="o">.</span><span class="n">Allocate</span> <span class="n">call</span><span class="o">=</span><span class="mi">17</span> <span class="n">result</span><span class="o">=</span><span class="mh">0x1000</span>
+</pre></div>
+</div>
+<p>The identifier should distinguish simultaneously active calls within a boot;
+<code class="docutils literal notranslate"><span class="pre">cpu</span></code> and <code class="docutils literal notranslate"><span class="pre">thread</span></code> fields can supply additional context when known. A
+<code class="docutils literal notranslate"><span class="pre">method.exit</span></code> may include an outcome such as <code class="docutils literal notranslate"><span class="pre">status=error</span></code> rather than a
+result. Missing exits can mean dropped output, filtering, a crash or a method
+that has not returned; they do not prove a specific failure. Do not invent call
+identifiers or thread context when they are unavailable.</p>
+<p>For measurements, identify the value and unit explicitly:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">M1</span> <span class="n">D</span> <span class="n">memory</span> <span class="n">metric</span> <span class="n">name</span><span class="o">=</span><span class="n">free_pages</span> <span class="n">value</span><span class="o">=</span><span class="mi">128</span> <span class="n">unit</span><span class="o">=</span><span class="n">pages</span>
+<span class="n">M1</span> <span class="n">D</span> <span class="n">storage</span> <span class="n">metric</span> <span class="n">name</span><span class="o">=</span><span class="n">read_duration</span> <span class="n">value</span><span class="o">=</span><span class="mi">240</span> <span class="n">unit</span><span class="o">=</span><span class="n">us</span>
+</pre></div>
+</div>
+<p>Optional elapsed-time fields must name their unit, for example <code class="docutils literal notranslate"><span class="pre">elapsed_us</span></code>.
+They describe time since a documented origin and must not be interpreted as wall
+clock time. Omit a timestamp or duration if no reliable clock is available. If a
+counter wraps, its width and frequency must be documented for that event.</p>
+</section>
+<section id="serial-bandwidth">
+<h2>Serial bandwidth<a class="headerlink" href="#serial-bandwidth" title="Link to this heading"></a></h2>
+<p>Serial links are slow, so keep records short as well as readable. At 115200 baud
+with 8N1 framing, the theoretical maximum is 11,520 bytes per second: a 100-byte
+record takes about 8.7 ms on the wire, before software and device overhead. A
+high rate of individual traces can dominate execution time.</p>
+<p>Use the compact fixed header, short but recognizable stable names, and only the
+fields needed for an event. Omit optional context rather than emitting empty
+values; do not omit units or other context needed to interpret a measurement.
+Filter before formatting or transmitting. Prefer summaries or counters over
+per-operation records for high-frequency paths, and rate-limit deliberately with
+drop counts where practical. Define per-event byte and rate budgets when adding
+producers; measure actual bytes and execution impact on the intended transport.
+Avoid opaque numeric dictionaries, compression or session-dependent abbreviations
+that make a captured line unreadable or impossible to interpret independently.</p>
+</section>
+<section id="compatibility-and-operational-safety">
+<h2>Compatibility and operational safety<a class="headerlink" href="#compatibility-and-operational-safety" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">serialdebug</span></code> remains off by default. Enabling or filtering future records
+must be explicit; method traces and frequent metrics should be opt-in because
+serial output can substantially slow execution.</p></li>
+<li><p>Do not mix text records into a serial channel carrying the host-driven binary
+unit-test request/result protocol. A separate transport or an explicitly
+designed and negotiated protocol change would be needed. See
+<a class="reference internal" href="unit-tests.html"><span class="doc">Unit tests</span></a>.</p></li>
+<li><p>Keep existing plain-text diagnostics and existing formats such as benchmark
+CSV readable during migration. Do not reinterpret a legacy line as a record
+merely because it contains similar words.</p></li>
+<li><p>Serial output is not authenticated or encrypted. Do not emit credentials,
+tokens, webhook URLs, private data, or sensitive parameter values. Treat
+addresses and other diagnostic data as potentially sensitive.</p></li>
+<li><p>Avoid OS memory allocations when producing diagnostic records wherever
+possible, not just in timing-sensitive paths. Prefer writing existing strings
+and scalar values directly or using bounded, preallocated buffers rather than
+building formatted strings or allocating per record. Keep disabled diagnostics
+from allocating or formatting their arguments. Any unavoidable allocation must
+be explicit and appropriate for the execution context.</p></li>
+<li><p>Avoid blocking or expensive formatting in interrupt, early-boot and other
+timing-sensitive paths. Diagnostics must not depend on services that are not
+initialized there. Rate-limit or suppress repetitive events deliberately, and
+expose any drops when practical.</p></li>
+<li><p>A future implementation needs a defined strategy for concurrent writers,
+bounded record size, partial writes and crashes. Readers must tolerate
+interleaved or truncated data; a prefix alone cannot guarantee record
+integrity. Do not claim atomic records until the transport enforces them.</p></li>
+</ul>
+</section>
+<section id="migration">
+<h2>Migration<a class="headerlink" href="#migration" title="Link to this heading"></a></h2>
+<p>First agree on a small set of useful events and their fields. Implement and test
+writers and readers together on an isolated diagnostic stream, including quoting,
+unknown fields, malformed and truncated lines, concurrency and filtering. Add
+individual producers only when their existing consumers and performance impact
+are understood. Keep legacy output available until its users have migrated;
+avoid a repository-wide rewrite. A future incompatible grammar should use a new
+version prefix rather than silently changing the meaning of <code class="docutils literal notranslate"><span class="pre">M1</span></code>.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="software-graphics.html" class="btn btn-neutral float-left" title="Software graphics architecture" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="compiler-design.html" class="btn btn-neutral float-right" title="Compiler design" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2008-2026, Mosa Project &amp; contributors.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>
