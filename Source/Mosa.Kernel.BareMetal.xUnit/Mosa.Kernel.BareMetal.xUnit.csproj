@@ -134,6 +134,7 @@
 		<Compile Include="..\Mosa.DeviceDriver\ACPI\ACPISDTHeader.cs" Link="Benchmarks\ACPISDTHeader.cs" />
 		<Compile Include="..\Mosa.DeviceDriver\ACPI\MADTProcessorInventory.cs" Link="ACPI\MADTProcessorInventory.cs" />
 		<Compile Include="..\Mosa.DeviceDriver\ISA\KeyboardScanCodeQueue.cs" Link="KeyboardScanCodeQueue.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\ISA\PCIController.cs" Link="PCIController.cs" />
 		<Compile Include="..\Mosa.DeviceDriver\ISA\StandardKeyboard.cs" Link="StandardKeyboard.cs" />
 		<Compile Include="..\Mosa.DeviceDriver\ISA\StandardMouse.cs" Link="StandardMouse.cs" />
 		<Compile Include="..\Mosa.DeviceSystem\Mouse\IMouseDevice.cs" Link="Mouse\IMouseDevice.cs" />

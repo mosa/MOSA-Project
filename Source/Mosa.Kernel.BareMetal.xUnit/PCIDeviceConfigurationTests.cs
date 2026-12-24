@@ -17,6 +17,8 @@ public class PCIDeviceConfigurationTests
 		internal readonly List<uint> ProbeInterruptStates = new();
 		internal readonly List<uint> Writes = new();
 
+		public uint ReadConfig32(byte bus, byte slot, byte function, byte register) => throw new NotSupportedException();
+
 		public uint ReadConfig32(PCIDeviceConfiguration configuration, byte register)
 		{
 			if (register != PCIConfigurationHeader.BaseAddressRegisterBase)

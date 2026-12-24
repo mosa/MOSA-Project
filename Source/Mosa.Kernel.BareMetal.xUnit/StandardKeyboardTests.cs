@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Mosa.DeviceSystem.Framework
 {
-	public enum DeviceStatus { Available, Online }
+	public enum DeviceStatus { Available, Online, NotFound }
 
 	public abstract class BaseDeviceConfiguration { }
 
@@ -43,8 +43,14 @@ namespace Mosa.DeviceSystem.HardwareAbstraction
 {
 	public sealed class HardwareResources
 	{
+		public List<IOPortRegion> IOPortRegions { get; } = new();
 		public IOPortReadWrite GetIOPortReadWrite(byte index, ushort offset) => new(index);
 		public IOPortRead GetIOPortRead(byte index, ushort offset) => new();
+	}
+
+	public sealed class IOPortRegion
+	{
+		public ushort BaseIOPort;
 	}
 
 	public sealed class IOPortReadWrite
@@ -53,7 +59,10 @@ namespace Mosa.DeviceSystem.HardwareAbstraction
 
 		public IOPortReadWrite(byte index) => this.index = index;
 		public byte Read8() => index == 1 ? HAL.ReadStatus() : HAL.ReadData();
+		public uint Read32() => throw new NotSupportedException();
 		public void Write8(byte value) => HAL.Writes.Add((index, value));
+		public void Write16(ushort value) => throw new NotSupportedException();
+		public void Write32(uint value) => throw new NotSupportedException();
 	}
 
 	public sealed class IOPortRead
