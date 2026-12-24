@@ -8,11 +8,12 @@ public sealed class Mutex : WaitHandle
 {
 	private sealed class MutexState
 	{
-		public bool Disposed;
+		// Zero means unowned; -1 means disposed. Positive values identify the owning thread.
 		public int Owner;
 		public int RecursionCount;
 	}
 
+	private static readonly object registryLock = new object();
 	private static Mutex[] namedMutexes = new Mutex[0];
 
 	private readonly string? name;
@@ -24,13 +25,8 @@ public sealed class Mutex : WaitHandle
 	}
 
 	public Mutex(bool initiallyOwned)
+		: this(initiallyOwned, null, out _)
 	{
-		state = new MutexState();
-		if (initiallyOwned)
-		{
-			state.Owner = 1;
-			state.RecursionCount = 1;
-		}
 	}
 
 	public Mutex(bool initiallyOwned, string? name)
@@ -40,35 +36,37 @@ public sealed class Mutex : WaitHandle
 
 	public Mutex(bool initiallyOwned, string? name, out bool createdNew)
 	{
-		if (name == null || name.Length == 0)
-		{
-			this.name = null;
-			state = new MutexState();
-			createdNew = true;
-		}
-		else
-		{
+		if (name != null && name.Length != 0)
 			ValidateName(name);
 
-			var existing = FindNamed(name);
-			if (existing != null)
+		lock (registryLock)
+		{
+			if (name != null && name.Length != 0)
 			{
-				this.name = existing.name;
-				state = existing.state;
-				createdNew = false;
-				return;
+				var existing = FindNamed(name);
+
+				if (existing != null)
+				{
+					this.name = existing.name;
+					state = existing.state;
+					createdNew = false;
+					return;
+				}
 			}
 
-			this.name = name;
+			this.name = name == null || name.Length == 0 ? null : name;
 			state = new MutexState();
-			AddNamed(this);
 			createdNew = true;
-		}
 
-		if (initiallyOwned)
-		{
-			state.Owner = 1;
-			state.RecursionCount = 1;
+			if (initiallyOwned)
+			{
+				state.Owner = GetCurrentThreadId();
+				state.RecursionCount = 1;
+				OnAcquired(state.Owner);
+			}
+
+			if (this.name != null)
+				AddNamed(this);
 		}
 	}
 
@@ -84,12 +82,15 @@ public sealed class Mutex : WaitHandle
 	{
 		ThrowIfDisposed();
 
-		if (state.Owner == 0)
-			throw new SynchronizationLockException("The current thread does not own the mutex.");
+		if (Interlocked.CompareExchange(ref state.Owner, 0, 0) != GetCurrentThreadId())
+			throw new ApplicationException("The current thread does not own the mutex.");
 
 		state.RecursionCount--;
 		if (state.RecursionCount == 0)
-			state.Owner = 0;
+		{
+			OnReleased(GetCurrentThreadId());
+			Interlocked.Exchange(ref state.Owner, 0);
+		}
 	}
 
 	public static bool TryOpenExisting(string name, [NotNullWhen(true)] out Mutex? result)
@@ -101,13 +102,17 @@ public sealed class Mutex : WaitHandle
 			throw new ArgumentException("The name cannot be empty.", nameof(name));
 
 		ValidateName(name);
-		result = FindNamed(name);
-		return result != null;
+
+		lock (registryLock)
+		{
+			result = FindNamed(name);
+			return result != null;
+		}
 	}
 
 	public override bool WaitOne()
 	{
-		return TryAcquire();
+		return WaitOne(-1, false);
 	}
 
 	public override bool WaitOne(int millisecondsTimeout)
@@ -126,19 +131,26 @@ public sealed class Mutex : WaitHandle
 		if (millisecondsTimeout == 0)
 			return false;
 
-		var spinLimit = millisecondsTimeout == -1
-			? 0L
-			: (long)millisecondsTimeout * 1000;
+		var start = millisecondsTimeout == -1 ? 0 : GetTickCount();
+		// Include one clock quantum so the unknown phase of the first reading cannot expire early.
+		var duration = millisecondsTimeout == -1 ? 0u : (uint)millisecondsTimeout + (uint)GetClockResolution();
+		var spins = 0;
 
-		while (millisecondsTimeout == -1 || spinLimit-- > 0)
+		while (true)
 		{
+			if (millisecondsTimeout != -1 && unchecked((uint)(GetTickCount() - start)) >= duration)
+				return false;
+
 			if (TryAcquire())
 				return true;
 
-			Thread.Yield();
+			// There is no mutex wait queue yet. Retry briefly, then use the existing
+			// scheduler yield path on every retry instead of spinning indefinitely.
+			if (spins < 16)
+				spins++;
+			else
+				Thread.Yield();
 		}
-
-		return false;
 	}
 
 	public override bool WaitOne(TimeSpan timeout)
@@ -165,32 +177,45 @@ public sealed class Mutex : WaitHandle
 
 	protected override void Dispose(bool explicitDisposing)
 	{
-		if (state.Disposed)
-			return;
+		lock (registryLock)
+		{
+			var owner = Interlocked.CompareExchange(ref state.Owner, -1, 0);
 
-		state.Disposed = true;
-		state.Owner = 0;
-		state.RecursionCount = 0;
+			if (owner == -1)
+				return;
 
-		if (name != null)
-			RemoveNamed(this);
+			// Unlike .NET's independent native handles, named aliases share lifetime.
+			// Reject closing a held mutex; the owner must release it before disposal.
+			if (owner != 0)
+				throw new InvalidOperationException("A held mutex must be released before disposal.");
+
+			if (name != null)
+				RemoveNamed(this);
+		}
 
 		base.Dispose(explicitDisposing);
 	}
 
 	private bool TryAcquire()
 	{
-		ThrowIfDisposed();
+		var threadId = GetCurrentThreadId();
+		var owner = Interlocked.CompareExchange(ref state.Owner, threadId, 0);
 
-		if (state.Owner == 0)
+		if (owner == -1)
+			throw new ObjectDisposedException(nameof(Mutex));
+
+		if (owner == 0)
 		{
-			state.Owner = 1;
 			state.RecursionCount = 1;
+			OnAcquired(threadId);
 			return true;
 		}
 
-		if (state.Owner == 1)
+		if (owner == threadId)
 		{
+			if (state.RecursionCount == int.MaxValue)
+				throw new OverflowException("Mutex recursion limit exceeded.");
+
 			state.RecursionCount++;
 			return true;
 		}
@@ -198,9 +223,23 @@ public sealed class Mutex : WaitHandle
 		return false;
 	}
 
+	// The kernel plugs these helpers because TinyCoreLib's thread and clock APIs are stubs.
+	private static int GetCurrentThreadId() => Environment.CurrentManagedThreadId;
+
+	private static int GetTickCount() => unchecked((int)(System.Diagnostics.Stopwatch.GetElapsedTime(0).Ticks / TimeSpan.TicksPerMillisecond));
+
+	private static int GetClockResolution() => 1;
+
+	// Kernel hooks prevent a held mutex's thread token from being recycled.
+	private static void OnAcquired(int owner)
+	{ }
+
+	private static void OnReleased(int owner)
+	{ }
+
 	private void ThrowIfDisposed()
 	{
-		if (state.Disposed)
+		if (Interlocked.CompareExchange(ref state.Owner, 0, 0) == -1)
 			throw new ObjectDisposedException(nameof(Mutex));
 	}
 
@@ -220,7 +259,7 @@ public sealed class Mutex : WaitHandle
 	{
 		for (var i = 0; i < namedMutexes.Length; i++)
 		{
-			if (!namedMutexes[i].state.Disposed && namedMutexes[i].name == name)
+			if (namedMutexes[i].name == name)
 				return namedMutexes[i];
 		}
 
@@ -242,7 +281,7 @@ public sealed class Mutex : WaitHandle
 		var index = -1;
 		for (var i = 0; i < namedMutexes.Length; i++)
 		{
-			if (namedMutexes[i] == mutex)
+			if (namedMutexes[i].state == mutex.state)
 			{
 				index = i;
 				break;

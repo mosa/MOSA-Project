@@ -39,6 +39,7 @@ public abstract class WaitHandle : MarshalByRefObject, IDisposable
 
 	public void Dispose()
 	{
+		Dispose(true);
 	}
 
 	protected virtual void Dispose(bool explicitDisposing)
