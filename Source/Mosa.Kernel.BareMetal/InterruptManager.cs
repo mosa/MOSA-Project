@@ -46,7 +46,7 @@ public static class InterruptManager
 	[Mosa.Runtime.NoSafePoint]
 	public static void ProcessInterrupt(uint interrupt, uint errorCode)
 	{
-		InterruptQueue.Enqueue(interrupt);
+		InterruptQueue.EnqueueCoalesced(interrupt);
 	}
 
 	internal static void DispatchDeferredInterrupt(uint interrupt)

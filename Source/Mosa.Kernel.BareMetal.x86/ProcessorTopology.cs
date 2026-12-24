@@ -16,9 +16,9 @@ internal static class ProcessorTopology
 	private static Pointer entries;
 	private static Pointer bootstrapStackFrame;
 
-	public static int Count { get; private set; }
+	public static int Count { [NoSafePoint] get; private set; }
 
-	public static int OnlineProcessorCount { get; private set; } = 1;
+	public static int OnlineProcessorCount { [NoSafePoint] get; private set; } = 1;
 
 	internal static void SetOnlineProcessorCount(int count)
 	{
@@ -33,9 +33,9 @@ internal static class ProcessorTopology
 
 	public static bool TrampolinePageOwnershipVerified { get; private set; }
 
-	public static bool HasBootstrapApicId { get; private set; }
+	public static bool HasBootstrapApicId { [NoSafePoint] get; private set; }
 
-	public static uint BootstrapApicId { get; private set; }
+	public static uint BootstrapApicId { [NoSafePoint] get; private set; }
 
 	internal static void SetBootstrapStackFrame(Pointer stackFrame)
 	{
@@ -99,10 +99,13 @@ internal static class ProcessorTopology
 		}
 	}
 
+	[NoSafePoint]
 	public static uint GetApicId(int index) => GetEntry(index).Load32();
 
+	[NoSafePoint]
 	public static bool IsX2Apic(int index) => (GetEntry(index).Load32(4) & 4) != 0;
 
+	[NoSafePoint]
 	public static bool IsEnabled(int index) => (GetEntry(index).Load32(4) & 1) != 0;
 
 	public static bool IsOnlineCapable(int index) => (GetEntry(index).Load32(4) & 2) != 0;
@@ -113,6 +116,7 @@ internal static class ProcessorTopology
 
 	internal static Pointer GetStartupStack(int index) => new Pointer(GetEntry(index).Load32(16));
 
+	[NoSafePoint]
 	internal static int GetSchedulerSlot(int index) => (int)GetEntry(index).Load32(20);
 
 	internal static void SetSchedulerSlot(int index, int slot) => GetEntry(index).Store32(20, (uint)slot);
@@ -179,6 +183,7 @@ internal static class ProcessorTopology
 		}
 	}
 
+	[NoSafePoint]
 	private static Pointer GetEntry(int index)
 	{
 		if (index < 0 || index >= Count)

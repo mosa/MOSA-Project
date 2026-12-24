@@ -69,6 +69,7 @@ public class VirtIONet : BaseDeviceDriver, INetworkDevice
 
 	public override void Stop() => Device.Status = DeviceStatus.Offline;
 
+	[NoSafePoint]
 	public override bool OnInterrupt()
 	{
 		if (virtIODevice.ReadInterruptStatus() == 0)

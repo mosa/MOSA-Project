@@ -136,7 +136,7 @@ public sealed class DeviceService : BaseService
 				{
 					device.DeviceDriver?.Start();
 
-					AddInterruptHandler(device);
+					RegisterInterruptHandler(device, true);
 				}
 			}
 		}
@@ -258,20 +258,26 @@ public sealed class DeviceService : BaseService
 
 	public void ProcessInterrupt(byte irq) => irqDispatch.Process(irq);
 
+	[Mosa.Runtime.NoSafePoint]
 	public void ProcessInterruptTopHalf(byte irq) => irqDispatch.ProcessTopHalf(irq);
 
 	public void ProcessDeferredInterrupt(byte irq) => irqDispatch.ProcessDeferred(irq);
 
-	public void AddInterruptHandler(Device device)
-	{
-		if (device.Resources != null)
-		{
-			var irq = device.Resources.IRQ;
-			if (irq >= MaxInterrupts)
-				return;
+	public void AddInterruptHandler(Device device) => RegisterInterruptHandler(device, false);
 
+	private void RegisterInterruptHandler(Device device, bool notifyStarted)
+	{
+		if (device.Resources == null)
+			return;
+
+		var irq = device.Resources.IRQ;
+		if (irq >= MaxInterrupts)
+			return;
+
+		if (notifyStarted)
+			irqDispatch.AddStarted(irq, device);
+		else
 			irqDispatch.Add(irq, device);
-		}
 	}
 
 	public void ReleaseInterruptHandler(Device device)

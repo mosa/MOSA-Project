@@ -20,6 +20,51 @@ public class InterruptDispatchTests
 		public override void OnDeferredInterrupt() => deferredCallback?.Invoke();
 	}
 
+	private sealed class RegistrationDriver(Action onRegistered, Action onInterrupt) : BaseDeviceDriver
+	{
+		public override void Initialize() { }
+		public override void OnInterruptRegistered() => onRegistered();
+		public override bool OnInterrupt()
+		{
+			onInterrupt();
+			return true;
+		}
+	}
+
+	[Fact]
+	public void StartedDriverIsNotifiedAfterHandlerIsPublished()
+	{
+		var dispatch = new InterruptDispatch(16);
+		var interrupts = 0;
+		var notifications = 0;
+		var driver = new RegistrationDriver(() =>
+		{
+			notifications++;
+			dispatch.ProcessTopHalf(1);
+		}, () => interrupts++);
+		var device = new Device { DeviceDriver = driver, Status = DeviceStatus.Online };
+		HAL.InterruptState = 0x200;
+
+		dispatch.AddStarted(1, device);
+
+		Assert.Equal(1, notifications);
+		Assert.Equal(1, interrupts);
+		Assert.Equal(0x200u, HAL.InterruptState);
+	}
+
+	[Fact]
+	public void DriverThatDidNotComeOnlineIsNotNotified()
+	{
+		var dispatch = new InterruptDispatch(16);
+		var notifications = 0;
+		var driver = new RegistrationDriver(() => notifications++, () => { });
+		var device = new Device { DeviceDriver = driver, Status = DeviceStatus.Available };
+
+		dispatch.AddStarted(1, device);
+
+		Assert.Equal(0, notifications);
+	}
+
 	[Theory]
 	[InlineData(0u)]
 	[InlineData(512u)]
@@ -62,6 +107,36 @@ public class InterruptDispatchTests
 
 		Assert.Equal(new[] { "top", "deferred" }, calls);
 		Assert.Equal(0x200u, HAL.InterruptState);
+	}
+
+	[Fact]
+	public void TopHalfDispatchDoesNotAllocateAfterRegistration()
+	{
+		var dispatch = new InterruptDispatch(16);
+		var calls = 0;
+		var device = new Device { DeviceDriver = new CallbackDriver(() => calls++) };
+		dispatch.Add(1, device);
+		dispatch.ProcessTopHalf(1);
+
+		var before = System.GC.GetAllocatedBytesForCurrentThread();
+		for (var index = 0; index < 256; index++)
+			dispatch.ProcessTopHalf(1);
+		var allocated = System.GC.GetAllocatedBytesForCurrentThread() - before;
+
+		Assert.Equal(0, allocated);
+		Assert.Equal(257, calls);
+	}
+
+	[Fact]
+	public void TopHalfCallbackFailureRestoresInterruptState()
+	{
+		var dispatch = new InterruptDispatch(16);
+		var device = new Device { DeviceDriver = new CallbackDriver(() => throw new InvalidOperationException()) };
+		dispatch.Add(1, device);
+		HAL.InterruptState = 512;
+
+		Assert.Throws<InvalidOperationException>(() => dispatch.ProcessTopHalf(1));
+		Assert.Equal(512u, HAL.InterruptState);
 	}
 
 	[Fact]
