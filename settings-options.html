@@ -284,6 +284,13 @@
 </tr>
 </tbody>
 </table>
+<p>The method scanner is off by default. When enabled with <code class="docutils literal notranslate"><span class="pre">-scanner</span></code>, it compiles
+methods discovered from application entry points, calls and allocated types rather
+than compiling every method. Type initializers and unit tests are retained, and
+runtime-selected parameterless constructors are conservatively retained when needed.
+The scanner remains experimental: code reached only through untracked native or
+dynamic entry points may need the scanner disabled. Test the resulting image before
+using it.</p>
 </section>
 <section id="compiler-debug-settings">
 <h2>Compiler Debug Settings<a class="headerlink" href="#compiler-debug-settings" title="Link to this heading"></a></h2>
