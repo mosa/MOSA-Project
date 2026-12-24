@@ -39,15 +39,32 @@ This compiles matching methods individually; it does not link an image, compile
 dependencies as a test, or execute code. The entry assembly must have a valid
 startup method and its runtime and plug assemblies must be available.
 
-``DirectIRValidation.ps1`` builds a sample test stage and checks successful
-execution, observable behavioral failures, and invalid stage and selection
-errors in x86 QEMU. The runner can also inject a test-defined
-``DirectIRTestStage`` after CIL decoding; select exactly one unit-test method
-with ``-ir-stage``. A stage must report at least one replacement, and the test
-author must ensure that the rewritten instructions have the intended types and
-semantics. ``QuickValidation.ps1`` accepts ``-IRStageAssembly`` and
-``-IRStageType`` together for its execution step; compile-only checks do not use
-the stage.
+``DirectIRValidation.ps1`` builds sample test stages and checks successful
+execution, observable behavioral failures, invalid stage and selection errors,
+and parameter promotion and address-taken fallback in x86 QEMU. The promotion
+checks use optimization level 3 regardless of the script's ``-Optimization``
+setting. Use ``-OutputRoot`` to isolate build and runtime outputs. The runner can
+also inject a test-defined ``DirectIRTestStage`` after CIL decoding; select exactly
+one unit-test method with ``-ir-stage``. Override ``AfterParameterPromotion`` to
+return ``true`` when inspecting the result of the IR parameter-promotion stage.
+With basic optimizations disabled, the test stage still runs after decoding.
+A stage must report at least one replacement, and the test author must ensure
+that the rewritten instructions have the intended types and semantics.
+``QuickValidation.ps1`` accepts ``-IRStageAssembly`` and ``-IRStageType`` together
+for its execution step; compile-only checks do not use the stage.
+
+``ParameterPromotionStage`` runs after CIL decoding and before other IR
+optimizations and SSA. It examines IR parameter uses, not CIL opcodes. Assigned
+full-width integer parameters are eligible only when every use is a matching
+parameter load or store. Address-taking, mixed-width or other accesses, split
+parameters, protected regions and multiple entry points prevent promotion.
+Eligible loads and stores become moves to a virtual register. Its initial load is
+placed before the first use in the nearest common dominator, outside cycles so
+backedges cannot reload the original stack value. A separate entry block is used
+when the original start block is cyclic.
+``ParameterPromotionStageTests`` in ``Mosa.Compiler.Framework.xUnit`` also
+exercise synthetic IR without a CIL method body, including safety gates and
+repeated execution.
 
 The validation scripts ``IDEValidation.ps1``,
 ``ParallelUnitTestValidation.ps1``, ``QemuCleanupValidation.ps1`` and

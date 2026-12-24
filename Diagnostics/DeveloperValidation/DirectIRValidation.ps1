@@ -1,10 +1,26 @@
 param(
-	[ValidateRange(0, 9)][int]$Optimization = 0
+	[ValidateRange(0, 9)][int]$Optimization = 0,
+	[string]$OutputRoot = ''
 )
 
 $ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 Set-Location $root
+
+$buildProperties = @()
+$runtimeSettings = @()
+$bin = Join-Path $root 'bin'
+$assembly = Join-Path $PSScriptRoot 'DirectIRValidation\bin\Debug\net10.0\DirectIRValidation.dll'
+if (![string]::IsNullOrWhiteSpace($OutputRoot)) {
+	$output = [System.IO.Path]::GetFullPath($OutputRoot)
+	$bin = Join-Path $output 'bin'
+	$intermediate = Join-Path $output 'obj'
+	$runtime = Join-Path $output 'runtime'
+	New-Item -ItemType Directory -Force -Path $bin, $runtime | Out-Null
+	$buildProperties = @("-p:MosaOutputPath=$bin", "-p:MosaIntermediateRoot=$intermediate", "-p:OutDir=$bin\")
+	$runtimeSettings = @('-s', "DefaultFolder=$runtime", '-s', "TemporaryFolder=$runtime", '-s', "Image.Folder=$runtime")
+	$assembly = Join-Path $bin 'DirectIRValidation.dll'
+}
 
 $projects = @(
 	'Source\Mosa.UnitTests.BareMetal.x86\Mosa.UnitTests.BareMetal.x86.csproj',
@@ -13,17 +29,16 @@ $projects = @(
 	'Diagnostics\DeveloperValidation\DirectIRValidation\DirectIRValidation.csproj'
 )
 foreach ($project in $projects) {
-	& dotnet build (Join-Path $root $project) --nologo -v quiet
+	& dotnet build (Join-Path $root $project) @buildProperties --nologo -v quiet
 	if ($LASTEXITCODE -ne 0) { throw "Build failed: $project" }
 }
 
-$runner = Join-Path $root 'bin\Mosa.Utility.UnitTests.dll'
-$assembly = Join-Path $PSScriptRoot 'DirectIRValidation\bin\Debug\net10.0\DirectIRValidation.dll'
+$runner = Join-Path $bin 'Mosa.Utility.UnitTests.dll'
 $filter = 'CallOrderTests.CallOrderI4I4_2'
 
 function Invoke-Check([string]$name, [string[]]$arguments, [bool]$success, [string]$expected) {
 	Write-Host "Checking $name"
-	$output = & dotnet $runner @arguments 2>&1 | Out-String
+	$output = & dotnet $runner @arguments @runtimeSettings 2>&1 | Out-String
 	$exitCode = $LASTEXITCODE
 	if (($exitCode -eq 0) -ne $success -or !$output.Contains($expected)) {
 		Write-Host $output
@@ -39,5 +54,7 @@ Invoke-Check 'invalid stage type' @('-filter', $filter, '-ir-stage', $assembly, 
 Invoke-Check 'ambiguous selection' @('-filter', 'CallOrderTests.CallOrderI4I4', '-ir-stage', $assembly, 'Mosa.Tests.DirectIRValidation.SwapAddOperands') $false 'requires a filter selecting exactly one test method'
 Invoke-Check 'unmatched selection' @('-filter', 'NoSuchDirectIRValidationTest', '-ir-stage', $assembly, 'Mosa.Tests.DirectIRValidation.SwapAddOperands') $false 'No unit tests matched'
 Invoke-Check 'unsupported ARM64 execution' @('-platform', 'ARM64', '-filter', $filter) $false "platform 'ARM64' is not supported."
+Invoke-Check 'promoted parameters' @('-filter', 'ParameterPromotionTests.BranchMerge', '-ir-stage', $assembly, 'Mosa.Tests.DirectIRValidation.VerifyPromotedParameters', '-o3', '-check') $true 'All unit tests passed successfully!'
+Invoke-Check 'address-taken parameter' @('-filter', 'ParameterPromotionTests.AddressTaken', '-ir-stage', $assembly, 'Mosa.Tests.DirectIRValidation.VerifyAddressTakenParameter', '-o3', '-check') $true 'All unit tests passed successfully!'
 
 Write-Host 'Direct IR validation passed.'

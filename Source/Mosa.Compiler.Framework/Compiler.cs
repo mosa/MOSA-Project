@@ -162,6 +162,7 @@ public sealed class Compiler
 		pipeline.Add(
 		[
 			new CILDecoderStage(),
+			mosaSettings.BasicOptimizations ? new ParameterPromotionStage() : null,
 			new ExceptionStage(),
 			new FastBlockOrderingStage(),
 			mosaSettings.Devirtualization ? new DevirtualizeCallStage() : null,
