@@ -55,7 +55,7 @@ Invoke-Check 'missing transformation abort' @('-filter', $filter, '-ir-stage', $
 Invoke-Check 'invalid stage type' @('-filter', $filter, '-ir-stage', $assembly, 'Mosa.Tests.DirectIRValidation.NotAStage') $false 'IR stage must be a non-abstract DirectIRTestStage'
 Invoke-Check 'ambiguous selection' @('-filter', 'CallOrderTests.CallOrderI4I4', '-ir-stage', $assembly, 'Mosa.Tests.DirectIRValidation.SwapAddOperands') $false 'requires a filter selecting exactly one test method'
 Invoke-Check 'unmatched selection' @('-filter', 'NoSuchDirectIRValidationTest', '-ir-stage', $assembly, 'Mosa.Tests.DirectIRValidation.SwapAddOperands') $false 'No unit tests matched'
-Invoke-Check 'unsupported ARM64 execution' @('-platform', 'ARM64', '-filter', $filter) $false "platform 'ARM64' is not supported."
+Invoke-Check 'unsupported platform' @('-platform', 'unsupported', '-filter', $filter) $false "platform 'unsupported' is not supported."
 Invoke-Check 'promoted parameters' @('-filter', 'ParameterPromotionTests.BranchMerge', '-ir-stage', $assembly, 'Mosa.Tests.DirectIRValidation.VerifyPromotedParameters', '-o3', '-check') $true 'All unit tests passed successfully!'
 Invoke-Check 'address-taken parameter' @('-filter', 'ParameterPromotionTests.AddressTaken', '-ir-stage', $assembly, 'Mosa.Tests.DirectIRValidation.VerifyAddressTakenParameter', '-o3', '-check') $true 'All unit tests passed successfully!'
 Invoke-Check 'arithmetic flags' @('-filter', 'ArithmeticFlagReferenceTests.Flags', '-ir-stage', $assembly, 'Mosa.Tests.DirectIRValidation.ArithmeticFlags', "-o$Optimization", '-check') $true 'All unit tests passed successfully!'
