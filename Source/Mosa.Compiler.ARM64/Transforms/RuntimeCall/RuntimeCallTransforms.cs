@@ -15,6 +15,8 @@ public static class RuntimeCallTransforms
 		DivSigned64.Instance,
 		DivUnsigned32.Instance,
 		DivUnsigned64.Instance,
+		RemR4.Instance,
+		RemR8.Instance,
 		RemSigned32.Instance,
 		RemSigned64.Instance,
 		RemUnsigned32.Instance,

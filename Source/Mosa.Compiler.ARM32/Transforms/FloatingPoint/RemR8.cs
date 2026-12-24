@@ -22,6 +22,6 @@ public sealed class RemR8 : BaseTransform
 
 	public override void Transform(Context context, Transform transform)
 	{
-		transform.ReplaceWithCall(context, "Mosa.Runtime.ARM32.Math.FloatingPointRemainder", "RemR8");
+		transform.ReplaceWithCall(context, "Mosa.Runtime.Math.FloatingPointRemainder", "RemR8");
 	}
 }
