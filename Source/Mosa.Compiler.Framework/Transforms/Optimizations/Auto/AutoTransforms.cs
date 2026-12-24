@@ -937,6 +937,8 @@ public static class AutoTransforms
 		Rewrite.IfThenElse64Compare64v4_v1.Instance,
 		Rewrite.IfThenElse32Compare32.Instance,
 		Rewrite.IfThenElse64Compare64.Instance,
+		Rewrite.NegR4.Instance,
+		Rewrite.NegR8.Instance,
 		Rewrite.DivSigned32ToUnsignedDivide.Instance,
 		LowerTo32.Or32Truncate64x32Truncate64x32.Instance,
 		Algebraic.Signed32AAPlusBBPlus2AB.Instance,

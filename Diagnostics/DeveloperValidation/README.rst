@@ -77,6 +77,10 @@ parity and crash recovery, QEMU child-process cleanup, and selected ARM32
 host-driven cases plus full-image compilation. ARM32 execution remains
 experimental.
 
+``ParallelPlatformValidation.ps1`` builds isolated outputs and verifies two
+workers, diagnostic progress and test results on x86, x64 and ARM32. Set
+``-OutputRoot`` to keep concurrent runs separate.
+
 ``ARM32QuickUnitTests.ps1`` runs a smaller, opt-in selection of ARM32 call,
 integer, floating-point, gradient, and wallpaper regression tests at ``-o0``
 by default. The wallpaper smoke renders 32 by 18 pixels; the original

@@ -32,9 +32,21 @@ public static class FloatingRemainderRegressionTests
 
 	[MosaUnitTest(5d)]
 	[MosaUnitTest(-5d)]
+	[MosaUnitTest(0d)]
+	[MosaUnitTest(-0d)]
 	public static double DoubleConstantFirst(double value) => 0d - value;
 
 	[MosaUnitTest(5f)]
 	[MosaUnitTest(-5f)]
+	[MosaUnitTest(0f)]
+	[MosaUnitTest(-0f)]
 	public static float SingleConstantFirst(float value) => 0f - value;
+
+	[MosaUnitTest(0d)]
+	[MosaUnitTest(-0d)]
+	public static long DoubleNegateBits(double value) => BitConverter.DoubleToInt64Bits(-value);
+
+	[MosaUnitTest(0f)]
+	[MosaUnitTest(-0f)]
+	public static int SingleNegateBits(float value) => BitConverter.SingleToInt32Bits(-value);
 }
