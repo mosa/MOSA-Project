@@ -317,9 +317,10 @@ handler path until adapted. The PS/2 capture methods and selected dispatch and h
 compiler-inserted safepoints, but this annotation is not transitive and the full interrupt call chain is not yet verified
 GC-free. Scheduler-created x86 and x64 thread stacks are backed by physical pages before the thread runs, reducing the
 risk of a stack page fault in interrupt context. The x86 page-fault handler's scratch virtual address is reserved during
-startup rather than from within the handler. This does not cover every boot stack or prove that all interrupt-time code,
-data and fault-handler dependencies are mapped; a page fault can still occur in interrupt context. Multicore GC safety is
-not established by this interface.
+startup rather than from within the handler. Startup verifies the physical allocator's boot arena and page-table memory are
+identity mapped, and protects those mappings and the scratch address from ordinary remapping. This does not cover every boot
+stack or prove that all interrupt-time code, data and fault-handler dependencies are mapped; a page fault can still occur in
+interrupt context. Multicore GC safety is not established by this interface.
 
 **Note**: ``ProcessInterrupt()`` maps the x86-family PIC vector range to device IRQ numbers. The vector mapping remains
 architecture-specific.

@@ -26,6 +26,25 @@ internal static class StartupMappingVerifier
 	internal static bool ContainsPage(uint start, uint size, uint page)
 		=> size != 0 && (ulong)page < (ulong)start + size && (ulong)page + PageSize > start;
 
+	internal static bool IsProtectedMappingConflict(uint start, uint size, uint virtualPage, uint physicalPage, bool present)
+		=> start != 0 && (ContainsPage(start, size, virtualPage) || (present && ContainsPage(start, size, physicalPage))) &&
+			!(present && virtualPage == physicalPage);
+
+	internal static bool IsAvailableScratchPage(Pointer directory, Pointer tables, uint page)
+	{
+		var directoryAddress = directory.ToUInt64();
+		var tablesAddress = tables.ToUInt64();
+		if (page == 0 || (page & ~AddressMask) != 0 || directoryAddress == 0 || tablesAddress == 0 ||
+			directoryAddress > AddressMask || tablesAddress > AddressMask - 1023 * PageSize ||
+			(directoryAddress & ~AddressMask) != 0 || (tablesAddress & ~AddressMask) != 0)
+			return false;
+
+		var index = page >> 22;
+		var expectedTable = (uint)tablesAddress + index * PageSize;
+		return (directory.Load32(index << 2) & (AddressMask | PresentWritable | CacheAndLargePageFlags)) == (expectedTable | PresentWritable) &&
+			(tables.Load32(page >> 10) & 1) == 0;
+	}
+
 	internal static bool OverlapsFrames(uint start, uint size, uint frame, uint count)
 		=> start != 0 && size != 0 && count != 0 && (ulong)frame < (ulong)start + size &&
 			(ulong)start < (ulong)frame + (ulong)count * PageSize;
