@@ -49,7 +49,7 @@ public sealed class BenchmarkBoot
 		if (!ready)
 			throw new InvalidOperationException("Benchmark performance timer did not advance.");
 
-		writeLine("BENCHMARKS,CLOCK,frequency=" + frequency + ",counter_mask=" + counterMask);
+		writeLine("M1 I bench clock hz=" + frequency + " mask=" + counterMask);
 		BenchmarkRunner.RunAll(clock.ReadTicks, writeLine, minimumTicks: (frequency + 9) / 10);
 	}
 
