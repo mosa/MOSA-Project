@@ -25,24 +25,24 @@ public class PCIDeviceService : BaseService
 		if (controllerDevice?.DeviceDriver is not IPCIController pciController)
 			return;
 
-		for (byte bus = 0; bus < byte.MaxValue; bus++)
-			for (byte slot = 0; slot < 16; slot++)
-				for (byte function = 0; function < 7; function++)
-					CreateDevice(bus, slot, function, controllerDevice, pciController);
+		for (var bus = 0; bus <= byte.MaxValue; bus++)
+			for (var slot = 0; slot < 32; slot++)
+				for (var function = 0; function < 8; function++)
+					CreateDevice((byte)bus, (byte)slot, (byte)function, controllerDevice, pciController);
 
 		HAL.DebugWriteLine("PCIDeviceService::Initialize() [Exit]");
 	}
 
 	private void CreateDevice(byte bus, byte slot, byte function, Device pciControllerDevice, IPCIController pciController)
 	{
-		var configuration = new PCIDeviceConfiguration(pciControllerDevice.Name, pciController, bus, slot, function);
-		var value = pciController.ReadConfig32(configuration, 0);
+		var value = pciController.ReadConfig32(bus, slot, function, 0);
 
 		if (value == 0xFFFFFFFF)
 			return;
 
 		// TODO: Check for duplicates
 
+		var configuration = new PCIDeviceConfiguration(pciControllerDevice.Name, pciController, bus, slot, function);
 		configuration.Initialize();
 
 		// Find the best matching driver

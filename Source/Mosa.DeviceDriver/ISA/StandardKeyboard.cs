@@ -19,6 +19,7 @@ public class StandardKeyboard : BaseDeviceDriver, IKeyboardDevice
 
 	private KeyboardScanCodeQueue scanCodes;
 	private int droppedScanCodes;
+	private int overflowPending;
 
 	/// <summary>Number of scan codes discarded because the queue was full, modulo 2^32.</summary>
 	public uint DroppedScanCodeCount => unchecked((uint)Interlocked.CompareExchange(ref droppedScanCodes, 0, 0));
@@ -32,16 +33,23 @@ public class StandardKeyboard : BaseDeviceDriver, IKeyboardDevice
 
 		scanCodes = new KeyboardScanCodeQueue();
 		Interlocked.Exchange(ref droppedScanCodes, 0);
+		Interlocked.Exchange(ref overflowPending, 0);
 	}
 
 	public override void Probe() => Device.Status = DeviceStatus.Available;
 
 	public override void Start() => Device.Status = DeviceStatus.Online;
 
+	[Mosa.Runtime.NoSafePoint]
 	public override bool OnInterrupt()
 	{
-		ReadScanCode();
-		return true;
+		return ReadScanCode();
+	}
+
+	public override void OnDeferredInterrupt()
+	{
+		if (Interlocked.Exchange(ref overflowPending, 0) != 0)
+			HAL.DebugWriteLine("StandardKeyboard: scan code queue full");
 	}
 
 	public byte GetScanCode(bool blocking = false)
@@ -56,17 +64,19 @@ public class StandardKeyboard : BaseDeviceDriver, IKeyboardDevice
 		} while (true);
 	}
 
-	private void ReadScanCode()
+	[Mosa.Runtime.NoSafePoint]
+	private bool ReadScanCode()
 	{
 		var status = statusPort.Read8();
-		if ((status & 0x01) != 0x01)
-			return;
+		if ((status & 0x21) != 0x01)
+			return false;
 
 		var data = dataPort.Read8();
 		if (!scanCodes.TryEnqueue(data))
 		{
 			Interlocked.Increment(ref droppedScanCodes);
-			HAL.DebugWriteLine("StandardKeyboard: scan code queue full");
+			Interlocked.Exchange(ref overflowPending, 1);
 		}
+		return true;
 	}
 }

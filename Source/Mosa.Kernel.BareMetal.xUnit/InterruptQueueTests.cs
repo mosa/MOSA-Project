@@ -28,6 +28,135 @@ public class InterruptQueueTests
 	}
 
 	[Fact]
+	public void CoalescedNotificationsCanBeQueuedAgainAfterDequeue()
+	{
+		InterruptQueue.Setup();
+		InterruptQueue.EnqueueCoalesced(1);
+		InterruptQueue.EnqueueCoalesced(2);
+		InterruptQueue.EnqueueCoalesced(1);
+		Assert.Equal(2, InterruptQueue.GetLength());
+		Assert.Equal(1, InterruptQueue.Dequeue());
+		InterruptQueue.EnqueueCoalesced(1);
+		InterruptQueue.EnqueueCoalesced(1);
+		Assert.Equal(2, InterruptQueue.Dequeue());
+		Assert.Equal(1, InterruptQueue.Dequeue());
+		Assert.Equal(-1, InterruptQueue.Dequeue());
+	}
+
+	[Fact]
+	public void CoalescingHandlesAllVectorsAndRepeatedInterruptStorms()
+	{
+		InterruptQueue.Setup();
+		for (var index = 0; index < 8196; index++)
+			InterruptQueue.EnqueueCoalesced((uint)index);
+		for (var index = 0; index < 100000; index++)
+			InterruptQueue.EnqueueCoalesced((uint)(index % 8196));
+		Assert.Equal(8196, InterruptQueue.GetLength());
+		for (var index = 0; index < 8196; index++)
+			Assert.Equal(index, InterruptQueue.Dequeue());
+		Assert.Equal(-1, InterruptQueue.Dequeue());
+	}
+
+	[Fact]
+	public void ConcurrentCoalescedProducersScheduleOneNotificationPerVector()
+	{
+		InterruptQueue.Setup();
+		Parallel.For(0, 16384, index => InterruptQueue.EnqueueCoalesced((uint)(index % 1024)));
+		Assert.Equal(1024, InterruptQueue.GetLength());
+		var seen = new bool[1024];
+		for (var index = 0; index < seen.Length; index++)
+		{
+			var vector = InterruptQueue.Dequeue();
+			Assert.InRange(vector, 0, seen.Length - 1);
+			Assert.False(seen[vector]);
+			seen[vector] = true;
+		}
+		Assert.All(seen, Assert.True);
+		Assert.Equal(-1, InterruptQueue.Dequeue());
+	}
+
+	[Fact]
+	public void CoalescedAndOrdinaryNotificationsKeepIndependentQueueEntries()
+	{
+		InterruptQueue.Setup();
+		InterruptQueue.Enqueue(0);
+		InterruptQueue.EnqueueCoalesced(0);
+		InterruptQueue.Enqueue(0);
+		Assert.Equal(0, InterruptQueue.Dequeue());
+		InterruptQueue.EnqueueCoalesced(0);
+		Assert.Equal(0, InterruptQueue.Dequeue());
+		InterruptQueue.EnqueueCoalesced(0);
+		Assert.Equal(0, InterruptQueue.Dequeue());
+		Assert.Equal(0, InterruptQueue.Dequeue());
+		Assert.Equal(-1, InterruptQueue.Dequeue());
+	}
+
+	[Fact]
+	public void InterruptRacingWorkerSleepWakesWorkerAndRemainsQueued()
+	{
+		InterruptQueue.Setup();
+		using var sleepEntered = new ManualResetEventSlim();
+		using var releaseSleep = new ManualResetEventSlim();
+		using var producerStarted = new ManualResetEventSlim();
+		var sleeping = 0;
+		var wakes = 0;
+		InterruptQueue.SetWorker(
+			() => { Interlocked.Exchange(ref sleeping, 0); Interlocked.Increment(ref wakes); },
+			() =>
+			{
+				Interlocked.Exchange(ref sleeping, 1);
+				sleepEntered.Set();
+				if (!releaseSleep.Wait(TimeSpan.FromSeconds(10)))
+					throw new TimeoutException("Timed out waiting to release the worker sleep callback");
+			});
+		var worker = Task.Run(() => InterruptQueue.DequeueOrSleepWorker());
+		Task producer = null;
+		try
+		{
+			Assert.True(sleepEntered.Wait(TimeSpan.FromSeconds(5)));
+			producer = Task.Run(() =>
+			{
+				producerStarted.Set();
+				InterruptQueue.EnqueueCoalesced(12);
+				InterruptQueue.EnqueueCoalesced(12);
+			});
+			Assert.True(producerStarted.Wait(TimeSpan.FromSeconds(5)));
+			Assert.False(producer.Wait(TimeSpan.FromMilliseconds(100)));
+		}
+		finally
+		{
+			releaseSleep.Set();
+			Assert.True(worker.Wait(TimeSpan.FromSeconds(10)));
+			if (producer != null)
+				Assert.True(producer.Wait(TimeSpan.FromSeconds(10)));
+		}
+
+		Assert.Equal(-1, worker.Result);
+		Assert.Equal(0, sleeping);
+		Assert.Equal(1, wakes);
+		Assert.Equal(12, InterruptQueue.DequeueOrSleepWorker());
+		Assert.Equal(0, InterruptQueue.GetLength());
+	}
+
+	[Fact]
+	public void CoalescedQueueOperationsDoNotAllocateAfterSetup()
+	{
+		InterruptQueue.Setup();
+		InterruptQueue.EnqueueCoalesced(1);
+		InterruptQueue.Dequeue();
+		var before = System.GC.GetAllocatedBytesForCurrentThread();
+		for (var index = 0; index < 256; index++)
+		{
+			InterruptQueue.EnqueueCoalesced(1);
+			InterruptQueue.EnqueueCoalesced(1);
+			InterruptQueue.Dequeue();
+		}
+		var allocated = System.GC.GetAllocatedBytesForCurrentThread() - before;
+		Assert.Equal(0, allocated);
+		Assert.Equal(-1, InterruptQueue.Dequeue());
+	}
+
+	[Fact]
 	public void QueueWrapsWithoutReorderingAndRejectsOverflow()
 	{
 		InterruptQueue.Setup();

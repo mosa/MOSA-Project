@@ -11,6 +11,7 @@ public static class InterruptQueue
 	private const int MaxIRQs = 8196;
 
 	private static int[] slots;
+	private static bool[] pending;
 	private static int first;
 	private static int last;
 	private static int length;
@@ -23,6 +24,7 @@ public static class InterruptQueue
 		Debug.WriteLine("InterruptQueue:Setup()");
 
 		slots = new int[MaxIRQs];
+		pending = new bool[MaxIRQs];
 		first = 0;
 		last = 0;
 		length = 0;
@@ -65,6 +67,39 @@ public static class InterruptQueue
 
 			var wasEmpty = length == 0;
 			slots[last] = (int)irq;
+			last = (last + 1) % slots.Length;
+			length++;
+			if (wasEmpty)
+				wakeWorker?.Invoke();
+		}
+		finally
+		{
+			Unlock(state);
+		}
+	}
+
+	internal static void EnqueueCoalesced(uint irq)
+	{
+		if (irq >= MaxIRQs)
+		{
+			Debug.WriteLine("InterruptQueue: invalid interrupt number");
+			Debug.Fatal();
+		}
+
+		var state = Lock();
+		try
+		{
+			if (pending[irq])
+				return;
+			if (length == slots.Length)
+			{
+				Debug.WriteLine("InterruptQueue: queue capacity exceeded");
+				Debug.Fatal();
+			}
+
+			var wasEmpty = length == 0;
+			pending[irq] = true;
+			slots[last] = ~(int)irq;
 			last = (last + 1) % slots.Length;
 			length++;
 			if (wasEmpty)
@@ -122,6 +157,11 @@ public static class InterruptQueue
 		var ret = slots[first];
 		first = (first + 1) % slots.Length;
 		length--;
+		if (ret < 0)
+		{
+			ret = ~ret;
+			pending[ret] = false;
+		}
 		return ret;
 	}
 

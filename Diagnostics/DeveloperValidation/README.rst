@@ -135,12 +135,14 @@ Networking and benchmark checks
 -------------------------------
 
 ``Test-Harness-Tools/DeveloperValidation/X86NovaNetworkSmoke.py`` checks the
-opt-in x86 Nova network probe with e1000 and modern VirtIO-Net. It starts a host
-UDP echo server on port 23001 and requires working DNS. The probe exercises
-DHCP or static configuration, gateway ping, DNS, and UDP echo; QEMU user
-networking does not support host-to-guest ICMP echo. These settings are not
-wired to ordinary Nova startup. The VirtIO-Net driver requires QEMU's modern
-VirtIO PCI device; legacy/transitional devices are unsupported.
+opt-in x86 Nova network probe. The ``both`` selection tests e1000 and modern
+VirtIO-Net; ``vmxnet3``, ``e1000-slot25`` and ``e1000-function7`` select
+additional adapter and PCI enumeration checks. It starts a host UDP echo server
+on port 23001 and requires working DNS. The probe exercises DHCP or static
+configuration, gateway ping, DNS, and UDP echo; QEMU user networking does not
+support host-to-guest ICMP echo. These settings are not wired to ordinary Nova
+startup. The VirtIO-Net driver requires QEMU's modern VirtIO PCI device;
+legacy/transitional devices are unsupported.
 
 ``RunBenchmarks.ps1`` builds an isolated benchmark image, boots QEMU three
 times per requested optimization level, and checks 25 samples per boot. It

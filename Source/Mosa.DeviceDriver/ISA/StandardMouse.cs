@@ -1,6 +1,7 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System;
+using System.Threading;
 using Mosa.DeviceSystem.Framework;
 using Mosa.DeviceSystem.HardwareAbstraction;
 using Mosa.DeviceSystem.Mouse;
@@ -34,9 +35,20 @@ public class StandardMouse : BaseDeviceDriver, IMouseDevice
 
 	private const byte SetDefaults = 0xF6, EnableDataReporting = 0xF4, SetSampleRate = 0xF3;
 
+	private const int PacketQueueCapacity = 256;
+	private readonly int[] packets = new int[PacketQueueCapacity];
+	private int packetHead;
+	private int packetTail;
+	private int droppedPackets;
+	private int overflowPending;
+	private int latestPacketFlags;
 	private uint screenWidth, screenHeight;
 	private PhaseType phase;
 	private byte packetFlags;
+	private byte packetX;
+
+	/// <summary>Number of complete packets discarded because the queue was full, modulo 2^32.</summary>
+	public uint DroppedPacketCount => unchecked((uint)Interlocked.CompareExchange(ref droppedPackets, 0, 0));
 
 	public uint X { get; set; }
 
@@ -69,60 +81,82 @@ public class StandardMouse : BaseDeviceDriver, IMouseDevice
 		WriteRegister(EnableDataReporting);
 		WriteRegister(SetSampleRate, 200);
 		phase = PhaseType.HandleState;
+		packetHead = 0;
+		packetTail = 0;
+		Interlocked.Exchange(ref droppedPackets, 0);
+		Interlocked.Exchange(ref overflowPending, 0);
+		Interlocked.Exchange(ref latestPacketFlags, 0);
 	}
 
 	public override void Probe() => Device.Status = DeviceStatus.Available;
 
 	public override void Start() => Device.Status = DeviceStatus.Online;
 
+	[Mosa.Runtime.NoSafePoint]
 	public override bool OnInterrupt()
 	{
-		var b = data.Read8();
+		if ((command.Read8() & 0x21) != 0x21)
+			return false;
 
+		var b = data.Read8();
 		switch (phase)
 		{
 			case PhaseType.HandleAcknowledgeReply:
-				{
-					if (b == 0xFA)
-						phase = PhaseType.HandleState;
-					return true;
-				}
-			case PhaseType.HandleState:
-				{
-					if ((b & (1 << 3)) != 1 << 3)
-						return true;
-
-					packetFlags = b;
-					State = (b & 0x07) switch
-					{
-						0x01 => MouseState.Left,
-						0x02 => MouseState.Right,
-
-						// TODO: Add scroll wheel
-						_ => MouseState.None
-					};
-
-					phase = PhaseType.HandleXCoordinate;
-					return true;
-				}
-			case PhaseType.HandleXCoordinate:
-				{
-					var xOffset = (packetFlags & 0x40) != 0 ? 0 : (packetFlags & 0x10) != 0 ? b - 256 : b;
-					X = (uint)Math.Clamp(X + xOffset, 0, screenWidth);
-
-					phase = PhaseType.HandleYCoordinate;
-					return true;
-				}
-			case PhaseType.HandleYCoordinate:
-				{
-					var yOffset = (packetFlags & 0x80) != 0 ? 0 : (packetFlags & 0x20) != 0 ? b - 256 : b;
-					Y = (uint)Math.Clamp(Y - yOffset, 0, screenHeight);
-
+				if (b == 0xFA)
 					phase = PhaseType.HandleState;
-					return true;
+				break;
+			case PhaseType.HandleState:
+				if ((b & (1 << 3)) != 0)
+				{
+					packetFlags = b;
+					phase = PhaseType.HandleXCoordinate;
 				}
-			default: throw new ArgumentOutOfRangeException();
+				break;
+			case PhaseType.HandleXCoordinate:
+				packetX = b;
+				phase = PhaseType.HandleYCoordinate;
+				break;
+			case PhaseType.HandleYCoordinate:
+				Interlocked.Exchange(ref latestPacketFlags, packetFlags);
+				var next = (packetTail + 1) % PacketQueueCapacity;
+				if (next == Interlocked.CompareExchange(ref packetHead, 0, 0))
+				{
+					Interlocked.Increment(ref droppedPackets);
+					Interlocked.Exchange(ref overflowPending, 1);
+				}
+				else
+				{
+					packets[packetTail] = packetFlags | (packetX << 8) | (b << 16);
+					Interlocked.Exchange(ref packetTail, next);
+				}
+				phase = PhaseType.HandleState;
+				break;
 		}
+		return true;
+	}
+
+	public override void OnDeferredInterrupt()
+	{
+		while (packetHead != Interlocked.CompareExchange(ref packetTail, 0, 0))
+		{
+			var packet = packets[packetHead];
+			Interlocked.Exchange(ref packetHead, (packetHead + 1) % PacketQueueCapacity);
+			var flags = packet & 0xFF;
+			var x = (packet >> 8) & 0xFF;
+			var y = (packet >> 16) & 0xFF;
+			var xOffset = (flags & 0x40) != 0 ? 0 : (flags & 0x10) != 0 ? x - 256 : x;
+			var yOffset = (flags & 0x80) != 0 ? 0 : (flags & 0x20) != 0 ? y - 256 : y;
+			X = (uint)Math.Clamp(X + xOffset, 0, screenWidth);
+			Y = (uint)Math.Clamp(Y - yOffset, 0, screenHeight);
+		}
+		State = (Interlocked.CompareExchange(ref latestPacketFlags, 0, 0) & 0x07) switch
+		{
+			0x01 => MouseState.Left,
+			0x02 => MouseState.Right,
+			_ => MouseState.None
+		};
+		if (Interlocked.Exchange(ref overflowPending, 0) != 0)
+			HAL.DebugWriteLine("StandardMouse: packet queue full");
 	}
 
 	public void SetScreenResolution(uint width, uint height)

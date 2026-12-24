@@ -69,11 +69,13 @@ public class BenchmarkTests
 		var lines = new List<string>();
 		var clock = uint.MaxValue - 1;
 		BenchmarkRunner.RunAll(() => unchecked(clock++), lines.Add, 1, 3, 1);
-		Assert.Equal(15, lines.Count(line => line.StartsWith("SAMPLE,")));
-		Assert.Equal(5, lines.Count(line => line.StartsWith("SUMMARY,")));
-		Assert.Contains("SAMPLE,\"fib(27)\",0,1,1,196418", lines);
-		Assert.Contains("SAMPLE,\"mandel(128,96,64)\",0,1,1,424823747", lines);
-		Assert.Contains("SUMMARY,\"fib(27)\",operations=1,min_ticks=1,max_ticks=1,total_ticks=3,samples=3", lines);
+
+		Assert.Equal("M1 I bench config warmups=1 samples=3 minimum_ticks=1", lines[0]);
+		Assert.Equal(15, lines.Count(line => line.StartsWith("M1 I bench sample ")));
+		Assert.Equal(5, lines.Count(line => line.StartsWith("M1 I bench summary ")));
+		Assert.Contains("M1 I bench sample name=\"fib(27)\" sample=0 ops=1 ticks=1 checksum=196418", lines);
+		Assert.Contains("M1 I bench sample name=\"mandel(128,96,64)\" sample=0 ops=1 ticks=1 checksum=424823747", lines);
+		Assert.Contains("M1 I bench summary name=\"fib(27)\" ops=1 min=1 max=1 total=3 samples=3 unit=ticks", lines);
 		Assert.Equal("BENCHMARKS,PASS", lines[^1]);
 	}
 
@@ -91,7 +93,8 @@ public class BenchmarkTests
 			return clock;
 		}
 		BenchmarkRunner.RunAll(ReadTicks, lines.Add, 1, 1, 2);
-		Assert.Contains("SAMPLE,\"fib(27)\",0,2,2,392836", lines);
+
+		Assert.Contains("M1 I bench sample name=\"fib(27)\" sample=0 ops=2 ticks=2 checksum=392836", lines);
 		Assert.Equal("BENCHMARKS,PASS", lines[^1]);
 	}
 
@@ -138,8 +141,9 @@ public class BenchmarkTests
 		var lines = new List<string>();
 		var counter = 0xFFFFFEu;
 		BenchmarkBoot.Run(true, 10, 0xFFFFFF, () => counter++ & 0xFFFFFF, lines.Add);
-		Assert.Equal("BENCHMARKS,CLOCK,frequency=10,counter_mask=16777215", lines[0]);
-		Assert.Equal(25, lines.Count(line => line.StartsWith("SAMPLE,")));
+
+		Assert.Equal("M1 I bench clock hz=10 mask=16777215", lines[0]);
+		Assert.Equal(25, lines.Count(line => line.StartsWith("M1 I bench sample ")));
 		Assert.Equal("BENCHMARKS,PASS", lines[^1]);
 	}
 

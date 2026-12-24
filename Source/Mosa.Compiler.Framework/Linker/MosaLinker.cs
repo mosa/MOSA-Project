@@ -242,7 +242,7 @@ public sealed class MosaLinker
 		else
 		{
 			if (linkRequest.ReferenceSymbol.VirtualAddress == 0)
-				throw new CompilerException($"Linker: ReferenceSymbol not resolved: {linkRequest.ReferenceSymbol}");
+				throw new CompilerException($"Linker: ReferenceSymbol not resolved: {linkRequest.ReferenceSymbol}; referenced by {linkRequest.PatchSymbol}");
 
 			if (linkRequest.PatchSymbol.VirtualAddress == 0)
 				throw new CompilerException($"Linker: PatchSymbol not resolved: {linkRequest.PatchSymbol}");

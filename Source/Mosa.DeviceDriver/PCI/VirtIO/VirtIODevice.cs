@@ -120,6 +120,7 @@ public class VirtIODevice
 		responseBuffer = HAL.AllocateDmaMemory(512, 16).Address;
 	}
 
+	[NoSafePoint]
 	public byte ReadInterruptStatus() => isrCapabilityFound ? isrCapabilityBar.Read8(isrCapabilityOffset) : (byte)0;
 
 	public byte ReadConfigurationGeneration()

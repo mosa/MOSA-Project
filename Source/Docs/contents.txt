@@ -26,6 +26,7 @@
    tool-launcher-console
    tool-explorer
    tool-debugger
+   hardware-services
 
 .. toctree::
    :caption: Utilities
@@ -57,6 +58,7 @@
    network
    virtio-block
    software-graphics
+   serial-diagnostics
 
 .. toctree::
    :caption: Compiler
