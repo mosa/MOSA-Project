@@ -90,17 +90,33 @@ public static class PlatformPlug
 
 	public static class InterruptPlug
 	{
-		//[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Setup")]
-		//public static void Setup() => IDT.Setup();
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Setup")]
+		public static void Setup() => ARM32InterruptController.Setup();
 
-		//[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::SetHandler")]
-		//public static void SetHandler(InterruptHandler handler) => IDT.SetInterruptHandler(handler);
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::SetHandler")]
+		public static void SetHandler(InterruptHandler handler) => ARM32InterruptController.SetHandler(handler);
 
-		//[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Enable")]
-		//public static void Enable() => Native.Sti();
+		[NoSafePoint]
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::GetDeviceIRQ")]
+		public static int GetDeviceIRQ(uint interrupt) => interrupt < 32 ? (int)interrupt : -1;
 
-		//[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Disable")]
-		//public static void Disable() => Native.Cli();
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Enable")]
+		public static void Enable() => ARM32InterruptController.EnableInterrupts();
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Disable")]
+		public static void Disable() => ARM32InterruptController.DisableInterrupts();
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::SaveAndDisable")]
+		public static uint SaveAndDisable() => ARM32InterruptController.SaveAndDisableInterrupts();
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Restore")]
+		public static void Restore(uint state) => ARM32InterruptController.RestoreInterrupts(state);
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::EnableIRQ")]
+		public static void EnableIRQ(byte irq) => ARM32InterruptController.EnableIRQ(irq);
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::DisableIRQ")]
+		public static void DisableIRQ(byte irq) => ARM32InterruptController.DisableIRQ(irq);
 	}
 
 	public static class IOPlugPlug

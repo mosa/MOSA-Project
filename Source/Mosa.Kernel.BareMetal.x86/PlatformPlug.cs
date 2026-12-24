@@ -18,6 +18,12 @@ public static class PlatformPlug
 	public static void ForceInclude()
 	{ }
 
+	[Plug("Mosa.Kernel.BareMetal.Platform::SupportsPCServices")]
+	public static bool SupportsPCServices() => true;
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::SupportsEarlyPCIDiagnostics")]
+	public static bool SupportsEarlyPCIDiagnostics() => true;
+
 	[NoSafePoint]
 	[Plug("Mosa.Runtime.MonitorSupport::GetCurrentOwner")]
 	public static uint GetMonitorOwner() => BareMetal.Scheduler.CurrentMonitorOwner;
@@ -177,6 +183,12 @@ public static class PlatformPlug
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::SetHandler")]
 		public static void SetHandler(InterruptHandler handler) => IDT.SetInterruptHandler(handler);
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::SupportsDeferredDispatch")]
+		public static bool SupportsDeferredDispatch() => true;
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::GetDeviceIRQ")]
+		public static int GetDeviceIRQ(uint interrupt) => interrupt is >= 0x20 and < 0x30 ? (int)(interrupt - 0x20) : -1;
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Enable")]
 		public static void Enable() => Native.Sti();

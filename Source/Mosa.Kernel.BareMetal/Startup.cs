@@ -77,7 +77,7 @@ public static class Startup
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
 
-		if (Platform.GetPlatformArchitecture() == Mosa.DeviceSystem.Misc.PlatformArchitecture.X86 && BootOptions.IsValue("early-pci", "1"))
+		if (Platform.SupportsEarlyPCIDiagnostics() && BootOptions.IsValue("early-pci", "1"))
 			EarlyPciDiagnostic.Run();
 
 		Console.ForegroundColor = ConsoleColor.LightGreen;
@@ -129,9 +129,7 @@ public static class Startup
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
 
-		var architecture = Platform.GetPlatformArchitecture();
-		var isX86 = architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.X86;
-		var deferredIrqs = isX86 || architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.X64;
+		var deferredIrqs = Platform.Interrupt.SupportsDeferredDispatch();
 		if (deferredIrqs)
 		{
 			Console.ForegroundColor = ConsoleColor.LightGreen;
@@ -154,14 +152,9 @@ public static class Startup
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> Setting interrupt handler...");
 		if (deferredIrqs)
-		{
 			InterruptManager.SetDeferredHandler(ProcessInterrupt);
-			InterruptManager.SetHandler(ProcessInterruptTopHalf);
-		}
-		else
-		{
-			InterruptManager.SetHandler(ProcessInterrupt);
-		}
+
+		InterruptManager.SetHandler(ProcessInterruptTopHalf);
 
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
@@ -178,7 +171,7 @@ public static class Startup
 		Console.WriteLine();
 		Console.WriteLine("Initializing services...");
 
-		var isX86Family = architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.X86 || architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.X64;
+		var supportsPCServices = Platform.SupportsPCServices();
 
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> Service Manager...");
@@ -210,7 +203,7 @@ public static class Startup
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
 
-		if (isX86Family)
+		if (supportsPCServices)
 		{
 			Console.ForegroundColor = ConsoleColor.LightGreen;
 			Console.Write("> ISA Device Service...");
@@ -258,7 +251,7 @@ public static class Startup
 			var stdKeyboard = keyboardDevice?.DeviceDriver as IKeyboardDevice;
 			if (stdKeyboard == null)
 			{
-				if (isX86Family)
+				if (supportsPCServices)
 				{
 					Console.ForegroundColor = ConsoleColor.Red;
 					Console.WriteLine(" [FAIL]");
@@ -313,13 +306,15 @@ public static class Startup
 	[Mosa.Runtime.NoSafePoint]
 	private static void ProcessInterruptTopHalf(uint interrupt, uint errorCode)
 	{
-		if (interrupt is >= 0x20 and < 0x30) // FIXME: X86 specific
-			HAL.ProcessInterruptTopHalf((byte)(interrupt - 0x20));
+		var irq = Platform.Interrupt.GetDeviceIRQ(interrupt);
+		if (irq >= 0 && irq < DeviceService.MaxInterrupts)
+			HAL.ProcessInterruptTopHalf((byte)irq);
 	}
 
 	private static void ProcessInterrupt(uint interrupt, uint errorCode)
 	{
-		if (interrupt is >= 0x20 and < 0x30) // FIXME: X86 specific
-			HAL.ProcessInterrupt((byte)(interrupt - 0x20));
+		var irq = Platform.Interrupt.GetDeviceIRQ(interrupt);
+		if (irq >= 0 && irq < DeviceService.MaxInterrupts)
+			HAL.ProcessInterrupt((byte)irq);
 	}
 }

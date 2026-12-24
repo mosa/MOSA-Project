@@ -22,6 +22,30 @@ public static class Native
 	[DllImport("Mosa.Compiler.ARM32.Intrinsic::Mrc")]
 	public static extern uint Mrc(uint op1, uint op2, uint op3, uint op4, uint op5);
 
+	[DllImport("Mosa.Compiler.ARM32.Intrinsic::ReadCPSR")]
+	public static extern uint ReadCPSR();
+
+	[DllImport("Mosa.Compiler.ARM32.Intrinsic::WriteCPSR")]
+	public static extern void WriteCPSR(uint value);
+
+	[DllImport("Mosa.Compiler.ARM32.Intrinsic::SetIRQStack")]
+	public static extern void SetIRQStack(Pointer stackTop);
+
+	[DllImport("Mosa.Compiler.ARM32.Intrinsic::WriteVectorBase")]
+	public static extern void WriteVectorBase(Pointer address);
+
+	[DllImport("Mosa.Compiler.ARM32.Intrinsic::CleanDataCacheLine")]
+	public static extern void CleanDataCacheLine(Pointer address);
+
+	[DllImport("Mosa.Compiler.ARM32.Intrinsic::InvalidateInstructionCache")]
+	public static extern void InvalidateInstructionCache();
+
+	[DllImport("Mosa.Compiler.ARM32.Intrinsic::DataSyncBarrier")]
+	public static extern void DataSyncBarrier();
+
+	[DllImport("Mosa.Compiler.ARM32.Intrinsic::InstructionSyncBarrier")]
+	public static extern void InstructionSyncBarrier();
+
 	[DllImport("Mosa.Compiler.ARM32.Intrinsic::FrameJump")]
 	public static extern void FrameJump(Pointer address, Pointer stack, Pointer frame, Pointer exceptionObject);
 

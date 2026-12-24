@@ -30,6 +30,9 @@ public static class PlatformPlug
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetPlatformArchitecture")]
 	public static PlatformArchitecture GetPlatformArchitecture() => PlatformArchitecture.ARM64;
 
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetBootFramebufferResponse")]
+	public static Pointer GetBootFramebufferResponse() => LimineBoot.FramebufferResponse;
+
 	[NoSafePoint]
 	[Plug("Mosa.Runtime.MonitorSupport::GetCurrentOwner")]
 	public static uint GetMonitorOwner() => BareMetal.Scheduler.CurrentMonitorOwner;

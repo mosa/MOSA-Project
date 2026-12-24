@@ -45,6 +45,10 @@ public static class Platform
 
 	public static PlatformArchitecture GetPlatformArchitecture() => PlatformArchitecture.None;
 
+	public static bool SupportsPCServices() => false;
+
+	public static bool SupportsEarlyPCIDiagnostics() => false;
+
 	public static void ConsoleWrite(byte c)
 	{ }
 
@@ -104,10 +108,21 @@ public static class Platform
 		public static void SetHandler(InterruptHandler handler)
 		{ }
 
+		public static bool SupportsDeferredDispatch() => false;
+
+		[NoSafePoint]
+		public static int GetDeviceIRQ(uint interrupt) => -1;
+
 		public static void Enable()
 		{ }
 
 		public static void Disable()
+		{ }
+
+		public static void EnableIRQ(byte irq)
+		{ }
+
+		public static void DisableIRQ(byte irq)
 		{ }
 
 		public static uint SaveAndDisable() => 0;
