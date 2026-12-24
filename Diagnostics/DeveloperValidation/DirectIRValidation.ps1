@@ -50,6 +50,8 @@ Invoke-Check 'successful rewrite' @('-filter', $filter, '-ir-stage', $assembly, 
 Invoke-Check 'behavioral mismatch' @('-filter', $filter, '-ir-stage', $assembly, 'Mosa.Tests.DirectIRValidation.ReplaceAddWithSubtract', "-o$Optimization", '-check') $false 'FAILED: CallOrderTests::CallOrderI4I4_2'
 Invoke-Check 'no replacements' @('-filter', $filter, '-ir-stage', $assembly, 'Mosa.Tests.DirectIRValidation.NoReplacements', "-o$Optimization", '-check') $false 'made no replacements'
 Invoke-Check 'stage exception' @('-filter', $filter, '-ir-stage', $assembly, 'Mosa.Tests.DirectIRValidation.ThrowingStage', "-o$Optimization", '-check') $false 'Direct IR validation exception'
+Invoke-Check 'missing transformation diagnostic' @('-filter', $filter, '-ir-stage', $assembly, 'Mosa.Tests.DirectIRValidation.MissingTransformation', '-o0', '-check') $false 'Missing Code Transformation:'
+Invoke-Check 'missing transformation abort' @('-filter', $filter, '-ir-stage', $assembly, 'Mosa.Tests.DirectIRValidation.MissingTransformation', '-o0', '-check') $false 'ERROR: Compilation aborted!'
 Invoke-Check 'invalid stage type' @('-filter', $filter, '-ir-stage', $assembly, 'Mosa.Tests.DirectIRValidation.NotAStage') $false 'IR stage must be a non-abstract DirectIRTestStage'
 Invoke-Check 'ambiguous selection' @('-filter', 'CallOrderTests.CallOrderI4I4', '-ir-stage', $assembly, 'Mosa.Tests.DirectIRValidation.SwapAddOperands') $false 'requires a filter selecting exactly one test method'
 Invoke-Check 'unmatched selection' @('-filter', 'NoSuchDirectIRValidationTest', '-ir-stage', $assembly, 'Mosa.Tests.DirectIRValidation.SwapAddOperands') $false 'No unit tests matched'
