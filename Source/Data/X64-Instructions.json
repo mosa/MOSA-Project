@@ -1310,6 +1310,69 @@
 			]
 		},
 		{
+			"Name": "Xsave",
+			"FamilyName": "X64",
+			"FlagsUnchanged": "ZCSOP",
+			"OperandCount": 3,
+			"ResultCount": 0,
+			"MemoryRead": "true",
+			"MemoryWrite": "true",
+			"UnspecifiedSideEffect": "true",
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[register][eax][edx]",
+					"Encoding": "[x64-rex64],opcode=0x0F,opcode2=0xAE,mod=01,reg=100,rm=100,scale=00,index=100,base=reg3:o1,displacement=0x00,rex.r=0,rex.x=0,rex.b=reg4x:o1"
+				}
+			]
+		},
+		{
+			"Name": "Xrstor",
+			"FamilyName": "X64",
+			"FlagsUnchanged": "ZCSOP",
+			"OperandCount": 3,
+			"ResultCount": 0,
+			"MemoryRead": "true",
+			"UnspecifiedSideEffect": "true",
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[register][eax][edx]",
+					"Encoding": "[x64-rex64],opcode=0x0F,opcode2=0xAE,mod=01,reg=101,rm=100,scale=00,index=100,base=reg3:o1,displacement=0x00,rex.r=0,rex.x=0,rex.b=reg4x:o1"
+				}
+			]
+		},
+		{
+			"Name": "Xgetbv",
+			"FamilyName": "X64",
+			"FlagsUnchanged": "ZCSOP",
+			"OperandCount": 1,
+			"ResultCount": 2,
+			"UnspecifiedSideEffect": "true",
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[xgetbv]",
+					"Encoding": "[x64],opcode=0x0F,opcode2=0x01,opcode3=0xD0"
+				}
+			]
+		},
+		{
+			"Name": "Xsetbv",
+			"FamilyName": "X64",
+			"FlagsUnchanged": "ZCSOP",
+			"OperandCount": 3,
+			"ResultCount": 0,
+			"UnspecifiedSideEffect": "true",
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[ecx][eax][edx]",
+					"Encoding": "[x64],opcode=0x0F,opcode2=0x01,opcode3=0xD1"
+				}
+			]
+		},
+		{
 			"Name": "Invlpg",
 			"FamilyName": "X64",
 			"FlagsCleared": "",

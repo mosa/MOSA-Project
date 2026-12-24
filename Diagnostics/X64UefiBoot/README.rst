@@ -22,6 +22,8 @@ GC stop. Custom Limine entry points are unsupported unless they explicitly opt
 into this path.
 
 The ``x64-scheduler-test=1`` option enables a TestWorld scheduler diagnostic.
+``Run.ps1 -SchedulerProbe`` checks distinct XMM state across thread switches
+with XSAVE; add ``-DisableXsave`` to test the FXSAVE fallback.
 For Nova, ``ui=gui`` selects the supported x64 UEFI desktop and its multicore
 scheduler; request multiple QEMU processors to exercise SMP.
 

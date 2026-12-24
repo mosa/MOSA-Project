@@ -685,6 +685,7 @@ public class BuildInstructionFiles : BuildBaseTemplate
 					case "unresolvedsymbol": cond1 = ".IsUnresolvedConstant && (node." + operand + ".IsLabel || node." + operand + ".IsStaticField)"; break;
 					case "eax": cond1 = ".IsPhysicalRegister"; cond2 = ".Register.RegisterCode == 0"; break;
 					case "ecx": cond1 = ".IsPhysicalRegister"; cond2 = ".Register.RegisterCode == 1"; break;
+					case "xgetbv": cond1 = ".IsPhysicalRegister && node." + operand + ".IsInt32 && node." + operand + ".Register.RegisterCode == 1 && node.Result.IsPhysicalRegister && node.Result.IsInt32 && node.Result.Register.RegisterCode == 0 && node.Result2.IsPhysicalRegister && node.Result2.IsInt32 && node.Result2.Register.RegisterCode == 2"; break;
 					case "edx": cond1 = ".IsPhysicalRegister"; cond2 = ".Register.RegisterCode == 2"; break;
 					case "ebx": cond1 = ".IsPhysicalRegister"; cond2 = ".Register.RegisterCode == 3"; break;
 					case "esp": cond1 = ".IsPhysicalRegister"; cond2 = ".Register.RegisterCode == 4"; break;

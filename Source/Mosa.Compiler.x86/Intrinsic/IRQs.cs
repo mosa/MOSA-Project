@@ -62,19 +62,70 @@ internal static partial class IntrinsicMethods
 		context.AppendInstruction(X86.Push32, null, Operand.CreateConstant32(irq));
 		context.AppendInstruction(X86.Pushad);
 		context.AppendInstruction(X86.Mov32, eax, esp);
-		// Keep the existing frame offsets; extended state lives below it at a 16-byte aligned address.
-		context.AppendInstruction(X86.Sub32, esp, esp, Operand.CreateConstant32(528));
-		context.AppendInstruction(X86.And32, esp, esp, Operand.CreateConstant32(0xFFFFFFF0u));
-		context.AppendInstruction(X86.Fxsave, null, esp);
-		context.AppendInstruction(X86.MovStore32, null, esp, Operand.CreateConstant32(512), eax);
+		context.AppendInstruction(X86.Sub32, esp, esp, Operand.CreateConstant32(640));
+		context.AppendInstruction(X86.And32, esp, esp, Operand.CreateConstant32(0xFFFFFFC0u));
+		context.AppendInstruction(X86.MovStore32, null, esp, Operand.CreateConstant32(576), eax);
+
+		for (var offset = 512u; offset < 576; offset += 4)
+			context.AppendInstruction(X86.MovStore32, null, esp, Operand.CreateConstant32(offset), Operand.Constant32_0);
+
+		context = AppendInterruptState(context, transform, esp, false);
+		context.AppendInstruction(X86.MovLoad32, eax, esp, Operand.CreateConstant32(576));
 		context.AppendInstruction(X86.Push32, null, eax);
 		context.AppendInstruction(X86.Call, null, interrupt);
 		context.AppendInstruction(X86.Add32, esp, esp, Operand.Constant32_4);
-		context.AppendInstruction(X86.Fxrstor, null, esp);
-		context.AppendInstruction(X86.MovLoad32, esp, esp, Operand.CreateConstant32(512));
+		context.AppendInstruction(X86.MovLoad32, esp, esp, Operand.CreateConstant32(576));
+		AppendInterruptRestore(context, transform);
+	}
+
+	private static void AppendInterruptRestore(Context context, Transform transform)
+	{
+		var esp = transform.PhysicalRegisters.Allocate32(CPURegister.ESP);
+		var ebx = transform.PhysicalRegisters.Allocate32(CPURegister.EBX);
+
+		context.AppendInstruction(X86.Mov32, ebx, esp);
+		context.AppendInstruction(X86.Sub32, ebx, ebx, Operand.CreateConstant32(640));
+		context.AppendInstruction(X86.And32, ebx, ebx, Operand.CreateConstant32(0xFFFFFFC0u));
+		context = AppendInterruptState(context, transform, ebx, true);
 		context.AppendInstruction(X86.Popad);
 		context.AppendInstruction(X86.Add32, esp, esp, Operand.Constant32_8);
 		context.AppendInstruction(X86.IRetd);
+	}
+
+	private static Context AppendInterruptState(Context context, Transform transform, Operand address, bool restore)
+	{
+		var ecx = transform.PhysicalRegisters.Allocate32(CPURegister.ECX);
+		var eax = transform.PhysicalRegisters.Allocate32(CPURegister.EAX);
+		var edx = transform.PhysicalRegisters.Allocate32(CPURegister.EDX);
+		var blocks = transform.CreateNewBlockContexts(4, context.Label);
+		var checkXcr0 = blocks[0];
+		var xsave = blocks[1];
+		var fallback = blocks[2];
+		var next = blocks[3];
+
+		context.AppendInstruction(X86.MovCRLoad32, ecx, transform.PhysicalRegisters.Allocate32(CPURegister.CR4));
+		context.AppendInstruction(X86.Test32, null, ecx, Operand.CreateConstant32(1u << 18));
+		context.AppendInstruction(X86.Branch, ConditionCode.NotEqual, checkXcr0.Block);
+		context.AppendInstruction(X86.Jmp, fallback.Block);
+
+		checkXcr0.AppendInstruction(X86.Mov32, ecx, Operand.Constant32_0);
+		checkXcr0.AppendInstruction2(X86.Xgetbv, eax, edx, ecx);
+		checkXcr0.AppendInstruction(X86.And32, eax, eax, Operand.CreateConstant32(3));
+		checkXcr0.AppendInstruction(X86.Cmp32, null, eax, Operand.CreateConstant32(3));
+		checkXcr0.AppendInstruction(X86.Branch, ConditionCode.Equal, xsave.Block);
+		checkXcr0.AppendInstruction(X86.Jmp, fallback.Block);
+
+		xsave.AppendInstruction(X86.Mov32, eax, Operand.CreateConstant32(3));
+		xsave.AppendInstruction(X86.Mov32, edx, Operand.Constant32_0);
+		xsave.AppendInstruction(restore ? X86.Xrstor : X86.Xsave, null, address, eax, edx);
+		xsave.AppendInstruction(X86.Jmp, next.Block);
+
+		fallback.AppendInstruction(restore ? X86.Fxrstor : X86.Fxsave, null, address);
+		if (!restore)
+			fallback.AppendInstruction(X86.MovStore32, null, address, Operand.CreateConstant32(512), Operand.CreateConstant32(3));
+
+		fallback.AppendInstruction(X86.Jmp, next.Block);
+		return next;
 	}
 
 	[IntrinsicMethod("Mosa.Compiler.x86.Intrinsic::IRQ0")]

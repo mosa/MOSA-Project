@@ -48,11 +48,15 @@ internal static class Scheduler
 		if (!IsEnabled)
 			return Pointer.Zero;
 
-		// Match the interrupt stub's saved-register frame and its aligned FXSAVE area.
 		var frame = stackTop - 192;
-		var extended = new Pointer((frame.ToUInt64() & ~15UL) - 512);
+		var extended = new Pointer((frame.ToUInt64() - 640) & ~63UL);
+
+		for (var offset = 0u; offset < 576; offset += 8)
+			extended.Store64(offset, 0UL);
+
 		extended.Store16(0, 0x037F);
 		extended.Store32(24, 0x1F80);
+		extended.Store64(512, 3UL);
 		(stackTop - 8).Store64(termAddress.ToUInt64());
 		frame.Store64(136, methodAddress.ToUInt64());
 		frame.Store64(144, Native.GetCS());
