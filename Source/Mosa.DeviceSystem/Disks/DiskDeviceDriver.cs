@@ -52,6 +52,7 @@ public class DiskDeviceDriver : BaseDeviceDriver, IDiskDevice
 		Device.Status = DeviceStatus.Online;
 	}
 
+	[Mosa.Runtime.NoSafePoint]
 	public override bool OnInterrupt() => true;
 
 	public byte[] ReadBlock(uint block, uint count)

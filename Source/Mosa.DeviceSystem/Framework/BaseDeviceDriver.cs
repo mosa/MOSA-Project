@@ -34,8 +34,10 @@ public abstract class BaseDeviceDriver
 	/// <summary>
 	/// Acknowledges the device and captures transient state in hardware interrupt context.
 	/// Implementations must be bounded and must not allocate managed memory, block, or perform GC work.
+	/// Overrides and their callees must independently exclude compiler-inserted safepoints.
 	/// Return true if the device reported an interrupt.
 	/// </summary>
+	[Mosa.Runtime.NoSafePoint]
 	public virtual bool OnInterrupt() => false;
 
 	/// <summary>

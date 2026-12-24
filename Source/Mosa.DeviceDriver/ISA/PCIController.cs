@@ -38,6 +38,7 @@ public sealed class PCIController : BaseDeviceDriver, IPCIController
 			Device.Status = DeviceStatus.Online;
 	}
 
+	[Mosa.Runtime.NoSafePoint]
 	public override bool OnInterrupt() => false;
 
 	private static uint GetIndex(byte bus, byte slot, byte function, byte register)

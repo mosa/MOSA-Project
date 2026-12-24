@@ -184,6 +184,7 @@ public class IDEController : BaseDeviceDriver, IDiskControllerDevice
 		driveInfo[index].AddressingMode = aMode;
 	}
 
+	[Mosa.Runtime.NoSafePoint]
 	public override bool OnInterrupt() => true;
 
 	private bool WaitForReadyStatus()

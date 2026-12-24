@@ -50,6 +50,7 @@ public class PartitionDeviceDriver : BaseDeviceDriver, IPartitionDevice
 
 	public override void Start() => Device.Status = DeviceStatus.Online;
 
+	[Mosa.Runtime.NoSafePoint]
 	public override bool OnInterrupt() => true;
 
 	public byte[] ReadBlock(uint block, uint count) => diskDevice.ReadBlock(block + StartBlock, count);
