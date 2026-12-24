@@ -4,7 +4,7 @@ Unit tests
 
 The MOSA project has an extensive set of unit tests to help validate that the MOSA compiler is emitting correct binary code.
 
-The x86 bare-metal runner is the supported test target. The x64 runner is experimental; its full non-fuzzy suite is also run in CI across optimization levels 0 through 9. Its standard script uses ``-oMax`` and does not include fuzzy tests. ARM64 has no bare-metal unit-test guest and is rejected before test discovery; ARM64 compilation support does not imply unit-test execution support.
+The x86 bare-metal runner is the supported test target. The x64 runner is experimental; its full non-fuzzy suite is also run in CI across optimization levels 0 through 9. Its standard script uses ``-oMax`` and does not include fuzzy tests. ARM64 unit-test support is under development; the runner rejects ARM64 before test discovery.
 
 Run ``Tests\RunUnitTests-x86.bat`` on Windows or ``Tests/RunUnitTests-x86.sh`` on Linux for x86. The standard runner uses all available threads. The experimental non-fuzzy x64 suite is available through ``Tests\RunUnitTests-x64.bat`` on Windows and ``Tests/RunUnitTests-x64.sh`` on Linux; it runs at ``-oMax``. These scripts resolve paths relative to their own location and accept additional runner arguments.
 
@@ -70,6 +70,11 @@ Fuzzy tests are opt-in: add ``-fuzzy`` explicitly to either ARM32 script. They a
 A ready timeout reports serial receive diagnostics and queries QEMU's status and CPU registers before terminating the ARM32 guest. This distinguishes a guest boot fault from a serial connection failure; ARM32 has no PC VGA text console. The runner also reports QEMU's standard error, an early emulator exit, or the last connection error when available.
 
 For the separate TestWorld smoke checks, build ``Mosa.Tool.Launcher.Console`` and ``Mosa.BareMetal.TestWorld.ARM32``, then run ``Tests\RunTestWorldSmoke-ARM32.bat`` or ``bash Tests/RunTestWorldSmoke-ARM32.sh``. These execute four fixed call-order checks at ``-o0``, not the host-driven unit-test suite. TestWorld at ``-oMax`` currently fails to report completion.
+
+ARM64 boot work in progress
+---------------------------
+
+An ARM64 bare-metal test guest is under development, but the host-driven runner does not yet support it. ARM64 compiler and runtime support are incomplete, so ARM64 is not yet aligned with the experimental ARM32 runner.
 
 On Linux, execute the following to run the x86 unit tests:
 

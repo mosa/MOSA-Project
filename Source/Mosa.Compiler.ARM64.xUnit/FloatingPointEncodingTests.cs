@@ -85,6 +85,67 @@ public class FloatingPointEncodingTests
 	}
 
 	[Fact]
+	public void PrecisionConversions_EncodeAndValidateWidths()
+	{
+		var registers = new PhysicalRegisters(false);
+		var s3 = registers.AllocateR4(CPURegister.d3);
+		var s4 = registers.AllocateR4(CPURegister.d4);
+		var d3 = registers.AllocateR8(CPURegister.d3);
+		var d4 = registers.AllocateR8(CPURegister.d4);
+
+		Assert.Equal(0x1E22C083u, EmitWord(new Node(A64.FCvt32To64, d3, s4)));
+		Assert.Equal(0x1E624083u, EmitWord(new Node(A64.FCvt64To32, s3, d4)));
+		Assert.Throws<CompilerException>(() => EmitWord(new Node(A64.FCvt32To64, s3, s4)));
+		Assert.Throws<CompilerException>(() => EmitWord(new Node(A64.FCvt64To32, d3, d4)));
+	}
+
+	[Fact]
+	public void SignedIntegerConversions_EncodeAndValidateWidths()
+	{
+		var registers = new PhysicalRegisters(false);
+		var w4 = registers.Allocate32(CPURegister.R4);
+		var x4 = registers.Allocate64(CPURegister.R4);
+		var s3 = registers.AllocateR4(CPURegister.d3);
+		var d3 = registers.AllocateR8(CPURegister.d3);
+
+		Assert.Equal(0x1E220083u, EmitWord(new Node(A64.SCvtF32To32, s3, w4)));
+		Assert.Equal(0x1E620083u, EmitWord(new Node(A64.SCvtF32To64, d3, w4)));
+		Assert.Throws<CompilerException>(() => EmitWord(new Node(A64.SCvtF32To32, d3, w4)));
+		Assert.Throws<CompilerException>(() => EmitWord(new Node(A64.SCvtF32To64, d3, x4)));
+		Assert.Throws<CompilerException>(() => EmitWord(new Node(A64.SCvtF32To64, d3, registers.Allocate32(CPURegister.SP))));
+	}
+
+	[Fact]
+	public void FloatToSignedInteger_EncodesAndValidatesWidths()
+	{
+		var registers = new PhysicalRegisters(false);
+		var w3 = registers.Allocate32(CPURegister.R3);
+		var x3 = registers.Allocate64(CPURegister.R3);
+		var s4 = registers.AllocateR4(CPURegister.d4);
+		var d4 = registers.AllocateR8(CPURegister.d4);
+
+		Assert.Equal(0x1E380083u, EmitWord(new Node(A64.FCvtZS32To32, w3, s4)));
+		Assert.Equal(0x1E780083u, EmitWord(new Node(A64.FCvtZS64To32, w3, d4)));
+		Assert.Throws<CompilerException>(() => EmitWord(new Node(A64.FCvtZS32To32, x3, s4)));
+		Assert.Throws<CompilerException>(() => EmitWord(new Node(A64.FCvtZS64To32, w3, s4)));
+	}
+
+	[Fact]
+	public void SquareRoot_EncodesAndValidatesWidths()
+	{
+		var registers = new PhysicalRegisters(false);
+		var s3 = registers.AllocateR4(CPURegister.d3);
+		var s4 = registers.AllocateR4(CPURegister.d4);
+		var d3 = registers.AllocateR8(CPURegister.d3);
+		var d4 = registers.AllocateR8(CPURegister.d4);
+
+		Assert.Equal(0x1E21C083u, EmitWord(new Node(A64.FSqrt32, s3, s4)));
+		Assert.Equal(0x1E61C083u, EmitWord(new Node(A64.FSqrt64, d3, d4)));
+		Assert.Throws<CompilerException>(() => EmitWord(new Node(A64.FSqrt32, d3, s4)));
+		Assert.Throws<CompilerException>(() => EmitWord(new Node(A64.FSqrt64, d3, s4)));
+	}
+
+	[Fact]
 	public void ImmediateMoves_EncodeModifiedImmediateBytes()
 	{
 		var registers = new PhysicalRegisters(false);

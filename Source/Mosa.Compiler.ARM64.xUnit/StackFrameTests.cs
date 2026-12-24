@@ -61,7 +61,8 @@ public sealed class StackFrameTests
 		Assert.Same(A64.Add64, restore.Instruction);
 		Assert.Same(transform.StackPointer, restore.Result);
 		Assert.Same(transform.StackFrame, restore.Operand1);
-		Assert.Equal((ulong)(-(long)stackSize), restore.Operand2.ConstantUnsigned64);
+		Assert.Equal(0UL, restore.Operand2.ConstantUnsigned64);
+		Assert.Equal(0x910003BFu, FloatingPointEncodingTests.EmitWord(restore));
 		restore = restore.Next;
 		Assert.Same(A64.Ldp64, restore.Instruction);
 		Assert.Same(transform.StackFrame, restore.Result);

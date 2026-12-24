@@ -15,11 +15,14 @@ public class SubtractionBorrowTests
 		var borrow = registers.Allocate32();
 		var left = registers.Allocate32();
 		var right = registers.Allocate32();
-		var context = new Context(new BasicBlocks().CreateBlock().AfterFirst);
+		var blocks = new BasicBlocks();
+		var context = new Context(blocks.CreateBlock().AfterFirst);
 		context.SetInstruction2(IR.SubCarryOut32, result, borrow, left, right);
 		var subtraction = context.Node;
+		var transform = new Transform();
+		typeof(Transform).GetProperty(nameof(Transform.BasicBlocks)).SetValue(transform, blocks);
 
-		SubCarryOut32.Instance.Transform(context, new Transform());
+		SubCarryOut32.Instance.Transform(context, transform);
 		context = new Context(subtraction);
 
 		Assert.Same(ARM32.Sub, context.Instruction);
@@ -27,16 +30,7 @@ public class SubtractionBorrowTests
 		Assert.Same(result, context.Result);
 		Assert.Same(left, context.Operand1);
 		Assert.Same(right, context.Operand2);
-		var set = context.Node.Next;
-		Assert.Same(ARM32.Mov, set.Instruction);
-		Assert.Equal(ConditionCode.NoCarry, set.ConditionCode);
-		Assert.Same(borrow, set.Result);
-		Assert.Equal(1u, set.Operand1.ConstantUnsigned32);
-		var clear = set.Next;
-		Assert.Same(ARM32.Mov, clear.Instruction);
-		Assert.Equal(ConditionCode.Carry, clear.ConditionCode);
-		Assert.Same(borrow, clear.Result);
-		Assert.Equal(0u, clear.Operand1.ConstantUnsigned32);
+		AssertBorrowPaths(context.Node.Next, borrow);
 	}
 
 	[Fact]
@@ -54,7 +48,9 @@ public class SubtractionBorrowTests
 		typeof(MethodCompiler).GetField("<Is32BitPlatform>k__BackingField", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).SetValue(method, true);
 		var transform = new Transform();
 		typeof(Transform).GetProperty("MethodCompiler").SetValue(transform, method);
-		var context = new Context(new BasicBlocks().CreateBlock().AfterFirst);
+		var blocks = new BasicBlocks();
+		typeof(Transform).GetProperty(nameof(Transform.BasicBlocks)).SetValue(transform, blocks);
+		var context = new Context(blocks.CreateBlock().AfterFirst);
 		context.SetInstruction2(IR.SubCarryOut64, result, borrow, left, right);
 		var subtraction = context.Node;
 
@@ -71,15 +67,24 @@ public class SubtractionBorrowTests
 		Assert.Same(result.High, high.Result);
 		Assert.Same(left.High, high.Operand1);
 		Assert.Same(right.High, high.Operand2);
-		var set = high.Next;
+		AssertBorrowPaths(high.Next, borrow);
+	}
+
+	private static void AssertBorrowPaths(Node branch, Operand borrow)
+	{
+		Assert.Same(ARM32.B, branch.Instruction);
+		Assert.Equal(ConditionCode.NoCarry, branch.ConditionCode);
+		var otherwise = branch.Next;
+		Assert.Same(ARM32.B, otherwise.Instruction);
+		Assert.Equal(ConditionCode.Always, otherwise.ConditionCode);
+		var set = branch.BranchTarget1.AfterFirst;
+		var clear = otherwise.BranchTarget1.AfterFirst;
 		Assert.Same(ARM32.Mov, set.Instruction);
-		Assert.Equal(ConditionCode.NoCarry, set.ConditionCode);
 		Assert.Same(borrow, set.Result);
 		Assert.Equal(1u, set.Operand1.ConstantUnsigned32);
-		var clear = set.Next;
 		Assert.Same(ARM32.Mov, clear.Instruction);
-		Assert.Equal(ConditionCode.Carry, clear.ConditionCode);
 		Assert.Same(borrow, clear.Result);
 		Assert.Equal(0u, clear.Operand1.ConstantUnsigned32);
+		Assert.Same(set.Next.BranchTarget1, clear.Next.BranchTarget1);
 	}
 }

@@ -40,6 +40,16 @@ public class UnitTestSerializerTests
 	}
 
 	[Fact]
+	public void ARM64SingleReturnUsesEightByteSlotsAndDistinctResultType()
+	{
+		var unitTest = CreateUnitTest(0x1234, 1.5f, -2L);
+		typeof(MosaType).GetProperty(nameof(MosaType.TypeCode)).SetValue(unitTest.MosaMethod.Signature.ReturnType, MosaTypeCode.R4);
+
+		Assert.Equal(new[] { 0x1234, 0, 4, 4, 0x3fc00000, 0, -2, -1 }, UnitTestSerializer.SerializeUnitTestMessage(unitTest, 8, arm64: true));
+		Assert.Throws<ArgumentException>(() => UnitTestSerializer.SerializeUnitTestMessage(unitTest, 4, arm64: true));
+	}
+
+	[Fact]
 	public void X64ArgumentsOccupyEightByteSlotsInOrder()
 	{
 		var unitTest = CreateUnitTest(0x1234, (sbyte)-2, 1.5f, -2.0, uint.MaxValue, ulong.MaxValue);

@@ -24,6 +24,14 @@ public static class ARM64
 	public static readonly BaseInstruction FMov64 = new FMov64();
 	public static readonly BaseInstruction FMovImmediate32 = new FMovImmediate32();
 	public static readonly BaseInstruction FMovImmediate64 = new FMovImmediate64();
+	public static readonly BaseInstruction FCvt32To64 = new FCvt32To64();
+	public static readonly BaseInstruction FCvt64To32 = new FCvt64To32();
+	public static readonly BaseInstruction SCvtF32To32 = new SCvtF32To32();
+	public static readonly BaseInstruction SCvtF32To64 = new SCvtF32To64();
+	public static readonly BaseInstruction FCvtZS32To32 = new FCvtZS32To32();
+	public static readonly BaseInstruction FCvtZS64To32 = new FCvtZS64To32();
+	public static readonly BaseInstruction FSqrt32 = new FSqrt32();
+	public static readonly BaseInstruction FSqrt64 = new FSqrt64();
 	public static readonly BaseInstruction FMovToInt32 = new FMovToInt32();
 	public static readonly BaseInstruction FMovToInt64 = new FMovToInt64();
 	public static readonly BaseInstruction FMovFromInt32 = new FMovFromInt32();

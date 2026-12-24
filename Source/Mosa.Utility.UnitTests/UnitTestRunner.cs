@@ -18,14 +18,16 @@ public static class UnitTestRunner
 			throw new NotSupportedException($"Bare-metal unit tests support x86, x64, and ARM32 only; platform '{resolved.Platform}' is not supported.");
 	}
 
-	public static void ValidateARM32Selection(IEnumerable<UnitTestInfo> tests)
+	public static void ValidateARM32Selection(IEnumerable<UnitTestInfo> tests) => ValidateARMSelection(tests, "ARM32");
+
+	public static void ValidateARMSelection(IEnumerable<UnitTestInfo> tests, string platform)
 	{
 		foreach (var test in tests)
 		{
 			var method = test.MethodInfo;
 			if (!method.IsStatic || method.ContainsGenericParameters || (method.ReturnType != typeof(void) && !IsARM32ScalarType(method.ReturnType))
 				|| method.GetParameters().Length > 5 || method.GetParameters().Any(parameter => !IsARM32ScalarType(parameter.ParameterType)))
-				throw new NotSupportedException($"ARM32 supports only static methods with scalar or void returns and up to five scalar parameters: {test.FullMethodName}");
+				throw new NotSupportedException($"{platform} supports only static methods with scalar or void returns and up to five scalar parameters: {test.FullMethodName}");
 		}
 	}
 

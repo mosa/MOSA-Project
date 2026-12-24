@@ -146,6 +146,102 @@
 			]
 		},
 		{
+			"Name": "FCvt32To64",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Convert single precision to double precision",
+			"OpcodeEncoding": [
+				{ "Condition": "[fp32tofp64]", "Encoding": "0x1E22|110000|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1" }
+			]
+		},
+		{
+			"Name": "FCvt64To32",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Convert double precision to single precision",
+			"OpcodeEncoding": [
+				{ "Condition": "[fp64tofp32]", "Encoding": "0x1E62|010000|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1" }
+			]
+		},
+		{
+			"Name": "SCvtF32To32",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Convert signed 32-bit integer to single precision",
+			"OpcodeEncoding": [
+				{ "Condition": "[int32fpresult]", "Encoding": "0x1E22|000000|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1" }
+			]
+		},
+		{
+			"Name": "SCvtF32To64",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Convert signed 32-bit integer to double precision",
+			"OpcodeEncoding": [
+				{ "Condition": "[int32fp64result]", "Encoding": "0x1E62|000000|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1" }
+			]
+		},
+		{
+			"Name": "FCvtZS32To32",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Convert single precision to signed 32-bit integer toward zero",
+			"OpcodeEncoding": [
+				{ "Condition": "[fp32intresult]", "Encoding": "0x1E38|000000|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1" }
+			]
+		},
+		{
+			"Name": "FCvtZS64To32",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Convert double precision to signed 32-bit integer toward zero",
+			"OpcodeEncoding": [
+				{ "Condition": "[fp64int32result]", "Encoding": "0x1E78|000000|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1" }
+			]
+		},
+		{
+			"Name": "FSqrt32",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Single-precision square root",
+			"OpcodeEncoding": [
+				{ "Condition": "[fp32result]", "Encoding": "0x1E21|110000|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1" }
+			]
+		},
+		{
+			"Name": "FSqrt64",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Double-precision square root",
+			"OpcodeEncoding": [
+				{ "Condition": "[fp64result]", "Encoding": "0x1E61|110000|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1" }
+			]
+		},
+		{
 			"Name": "FMovToInt32",
 			"FamilyName": "ARM64",
 			"FlagsUnchanged": "NZCV",

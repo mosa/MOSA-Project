@@ -11,6 +11,234 @@ namespace Mosa.Compiler.ARM64.xUnit;
 
 public sealed class LoweringTests
 {
+	[Theory]
+	[InlineData(0, false)]
+	[InlineData(0, true)]
+	[InlineData(1, false)]
+	[InlineData(1, true)]
+	[InlineData(2, false)]
+	[InlineData(2, true)]
+	[InlineData(3, false)]
+	[InlineData(3, true)]
+	public void FloatingArithmetic_UsesMatchingInstruction(int operation, bool wide)
+	{
+		var transform = CreateTransform(out var registers, out _, out _);
+		var result = wide ? registers.AllocateR8() : registers.AllocateR4();
+		var left = wide ? registers.AllocateR8() : registers.AllocateR4();
+		var right = wide ? registers.AllocateR8() : registers.AllocateR4();
+		var lowering = (operation, wide) switch
+		{
+			(0, false) => (IR.AddR4, A64.FAdd32, (FloatingPointBinary)AddR4.Instance),
+			(0, true) => (IR.AddR8, A64.FAdd64, AddR8.Instance),
+			(1, false) => (IR.SubR4, A64.FSub32, SubR4.Instance),
+			(1, true) => (IR.SubR8, A64.FSub64, SubR8.Instance),
+			(2, false) => (IR.MulR4, A64.FMul32, MulR4.Instance),
+			(2, true) => (IR.MulR8, A64.FMul64, MulR8.Instance),
+			(3, false) => (IR.DivR4, A64.FDiv32, DivR4.Instance),
+			_ => (IR.DivR8, A64.FDiv64, DivR8.Instance)
+		};
+		var context = CreateContext(lowering.Item1, result, left, right);
+
+		lowering.Item3.Transform(context, transform);
+
+		Assert.Same(lowering.Item2, context.Instruction);
+		Assert.Same(result, context.Result);
+		Assert.Same(left, context.Operand1);
+		Assert.Same(right, context.Operand2);
+		Assert.Contains(lowering.Item3, IRTransforms.List);
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public void FloatingPrecisionConversion_UsesMatchingInstruction(bool widen)
+	{
+		var transform = CreateTransform(out var registers, out _, out _);
+		var result = widen ? registers.AllocateR8() : registers.AllocateR4();
+		var source = widen ? registers.AllocateR4() : registers.AllocateR8();
+		var context = CreateContext(widen ? IR.ConvertR4ToR8 : IR.ConvertR8ToR4, result, source);
+		BaseIRTransform lowering = widen ? ConvertR4ToR8.Instance : ConvertR8ToR4.Instance;
+
+		lowering.Transform(context, transform);
+
+		Assert.Same(widen ? A64.FCvt32To64 : A64.FCvt64To32, context.Instruction);
+		Assert.Same(result, context.Result);
+		Assert.Same(source, context.Operand1);
+		Assert.Contains(lowering, IRTransforms.List);
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public void SignedIntegerConversion_UsesMatchingInstruction(bool wide)
+	{
+		var transform = CreateTransform(out var registers, out _, out _);
+		var result = wide ? registers.AllocateR8() : registers.AllocateR4();
+		var source = registers.Allocate32();
+		var context = CreateContext(wide ? IR.ConvertI32ToR8 : IR.ConvertI32ToR4, result, source);
+		BaseIRTransform lowering = wide ? ConvertI32ToR8.Instance : ConvertI32ToR4.Instance;
+
+		lowering.Transform(context, transform);
+
+		Assert.Same(wide ? A64.SCvtF32To64 : A64.SCvtF32To32, context.Instruction);
+		Assert.Same(result, context.Result);
+		Assert.Same(source, context.Operand1);
+		Assert.Contains(lowering, IRTransforms.List);
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public void FloatToSignedInteger_UsesMatchingInstruction(bool wide)
+	{
+		var transform = CreateTransform(out var registers, out _, out _);
+		var result = registers.Allocate32();
+		var source = wide ? registers.AllocateR8() : registers.AllocateR4();
+		var context = CreateContext(wide ? IR.ConvertR8ToI32 : IR.ConvertR4ToI32, result, source);
+		BaseIRTransform lowering = wide ? ConvertR8ToI32.Instance : ConvertR4ToI32.Instance;
+
+		lowering.Transform(context, transform);
+
+		Assert.Same(wide ? A64.FCvtZS64To32 : A64.FCvtZS32To32, context.Instruction);
+		Assert.Same(result, context.Result);
+		Assert.Same(source, context.Operand1);
+		Assert.Contains(lowering, IRTransforms.List);
+	}
+
+	[Theory]
+	[InlineData(ConditionCode.Equal, ConditionCode.Equal)]
+	[InlineData(ConditionCode.NotEqual, ConditionCode.NotEqual)]
+	[InlineData(ConditionCode.Less, ConditionCode.Signed)]
+	[InlineData(ConditionCode.LessOrEqual, ConditionCode.UnsignedLessOrEqual)]
+	[InlineData(ConditionCode.UnsignedLess, ConditionCode.Less)]
+	[InlineData(ConditionCode.UnsignedLessOrEqual, ConditionCode.LessOrEqual)]
+	[InlineData(ConditionCode.Greater, ConditionCode.Greater)]
+	[InlineData(ConditionCode.GreaterOrEqual, ConditionCode.GreaterOrEqual)]
+	[InlineData(ConditionCode.UnsignedGreater, ConditionCode.UnsignedGreater)]
+	[InlineData(ConditionCode.UnsignedGreaterOrEqual, ConditionCode.UnsignedGreaterOrEqual)]
+	public void FloatingComparison_MapsArmConditions(ConditionCode input, ConditionCode expected)
+	{
+		foreach (var wide in new[] { false, true })
+		{
+			var transform = CreateTransform(out var registers, out _, out _);
+			var result = registers.Allocate32();
+			var left = wide ? registers.AllocateR8() : registers.AllocateR4();
+			var right = wide ? registers.AllocateR8() : registers.AllocateR4();
+			var context = CreateContext(wide ? IR.CompareR8 : IR.CompareR4, result, left, right);
+			context.ConditionCode = input;
+			FloatingPointCompare lowering = wide ? CompareR8.Instance : CompareR4.Instance;
+
+			lowering.Transform(context, transform);
+
+			Assert.Same(wide ? A64.FCmp64 : A64.FCmp32, context.Node.Previous.Instruction);
+			Assert.Same(left, context.Node.Previous.Operand1);
+			Assert.Same(right, context.Node.Previous.Operand2);
+			Assert.Same(A64.CSet32, context.Instruction);
+			Assert.Equal(expected, context.ConditionCode);
+			Assert.Same(result, context.Result);
+			Assert.Contains(lowering, IRTransforms.List);
+		}
+	}
+
+	[Theory]
+	[InlineData(false, false)]
+	[InlineData(false, true)]
+	[InlineData(true, false)]
+	public void CallStackAdjustment_UsesSpCapableRegisterArithmetic(bool subtract, bool reverse)
+	{
+		var transform = CreateTransform(out _, out _, out var stack);
+		var amount = new PhysicalRegisters(false).Allocate64(CPURegister.R16);
+		var context = CreateContext(subtract ? IR.Sub64 : IR.Add64, stack, reverse ? amount : stack, reverse ? stack : amount);
+
+		if (subtract)
+			Sub64.Instance.Transform(context, transform);
+		else
+			Add64.Instance.Transform(context, transform);
+
+		Assert.Same(subtract ? A64.SubExtended64 : A64.AddExtended64, context.Instruction);
+		Assert.Same(stack, context.Result);
+		Assert.Same(stack, context.Operand1);
+		Assert.Equal(subtract ? 0xCB3063FFu : 0x8B3063FFu, FloatingPointEncodingTests.EmitWord(context.Node));
+	}
+
+	[Fact]
+	public void SignedWordLoad_UsesSignExtendingInstruction()
+	{
+		var transform = CreateTransform(out var registers, out _, out _);
+		var result = registers.Allocate64();
+		var address = registers.Allocate64();
+		var context = CreateContext(IR.LoadSignExtend32x64, result, address, Operand.Constant32_0);
+
+		LoadSignExtend32x64.Instance.Transform(context, transform);
+
+		Assert.Same(A64.Ldrsw64, context.Instruction);
+		Assert.Same(result, context.Result);
+		Assert.Same(address, context.Operand1);
+		Assert.Equal(0UL, context.Operand2.ConstantUnsigned64);
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public void NegationSubtractsOperandFromZero(bool wide)
+	{
+		var transform = CreateTransform(out var registers, out _, out _);
+		var result = wide ? registers.Allocate64() : registers.Allocate32();
+		var operand = wide ? registers.Allocate64() : registers.Allocate32();
+		var context = CreateContext(wide ? IR.Neg64 : IR.Neg32, result, operand);
+
+		if (wide)
+			Neg64.Instance.Transform(context, transform);
+		else
+			Neg32.Instance.Transform(context, transform);
+
+		Assert.Same(wide ? A64.Sub64 : A64.Sub32, context.Instruction);
+		Assert.Same(result, context.Result);
+		Assert.Same(operand, context.Operand2);
+		Assert.Same(wide ? A64.Movw64 : A64.Movw32, context.Node.Previous.Instruction);
+		Assert.Same(context.Node.Previous.Result, context.Operand1);
+		Assert.Equal(0UL, context.Node.Previous.Operand1.ConstantUnsigned64);
+	}
+
+	[Theory]
+	[InlineData(false, false)]
+	[InlineData(false, true)]
+	[InlineData(true, false)]
+	[InlineData(true, true)]
+	public void HalfwordLoad_UsesCorrectExtension(bool signed, bool wideResult)
+	{
+		var transform = CreateTransform(out var registers, out _, out _);
+		var result = wideResult ? registers.Allocate64() : registers.Allocate32();
+		var address = registers.Allocate64();
+		var context = CreateContext(signed ? IR.LoadSignExtend16x64 : IR.LoadZeroExtend16x64, result, address, Operand.Constant32_0);
+
+		if (signed)
+			LoadSignExtend16x64.Instance.Transform(context, transform);
+		else
+			LoadZeroExtend16x64.Instance.Transform(context, transform);
+
+		Assert.Same(signed ? A64.Ldrsh64 : A64.Ldr16, context.Instruction);
+		Assert.Same(result, context.Result);
+		Assert.Same(address, context.Operand1);
+		Assert.Contains(signed ? LoadSignExtend16x64.Instance : LoadZeroExtend16x64.Instance, IRTransforms.List);
+	}
+
+	[Fact]
+	public void SignedByteLoad_ExtendsTo64Bits()
+	{
+		var transform = CreateTransform(out var registers, out _, out _);
+		var result = registers.Allocate64();
+		var address = registers.Allocate64();
+		var context = CreateContext(IR.LoadSignExtend8x64, result, address, Operand.Constant32_0);
+
+		LoadSignExtend8x64.Instance.Transform(context, transform);
+
+		Assert.Same(A64.Ldrsb64, context.Instruction);
+		Assert.Same(result, context.Result);
+		Assert.Same(address, context.Operand1);
+		Assert.Contains(LoadSignExtend8x64.Instance, IRTransforms.List);
+	}
+
 	[Fact]
 	public void ByteLoad_Preserves32BitResultWidth()
 	{
@@ -207,6 +435,70 @@ public sealed class LoweringTests
 		var w1 = physical.Allocate32(CPURegister.R1);
 		Assert.Equal(0x13001C20u, FloatingPointEncodingTests.EmitWord(new Node(A64.Sxtb32, w0, w1)));
 		Assert.Equal(0x13003C20u, FloatingPointEncodingTests.EmitWord(new Node(A64.Sxth32, w0, w1)));
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public void FloatingPointMovesAndMemoryOperations_UseExpectedWidth(bool wide)
+	{
+		var transform = CreateTransform(out var registers, out var frame, out _);
+		var value = wide ? registers.AllocateR8() : registers.AllocateR4();
+		var result = wide ? registers.AllocateR8() : registers.AllocateR4();
+		var address = registers.Allocate64();
+		var parameter = new Parameters(false).Allocate(wide ? PrimitiveType.R8 : PrimitiveType.R4,
+			wide ? ElementType.R8 : ElementType.R4, "value", 16, wide ? 8u : 4u);
+		var move = CreateContext(wide ? IR.MoveR8 : IR.MoveR4, result, value);
+		var load = CreateContext(wide ? IR.LoadR8 : IR.LoadR4, result, address, Operand.Constant32_0);
+		var parameterLoad = CreateContext(wide ? IR.LoadParamR8 : IR.LoadParamR4, result, parameter);
+		var store = new Context(new BasicBlocks().CreateBlock().AfterFirst);
+		store.SetInstruction(wide ? IR.StoreR8 : IR.StoreR4, null, address, Operand.Constant32_0, value);
+		var parameterStore = CreateContext(wide ? IR.StoreParamR8 : IR.StoreParamR4, null, parameter, value);
+
+		(wide ? (BaseIRTransform)MoveR8.Instance : MoveR4.Instance).Transform(move, transform);
+		(wide ? (BaseIRTransform)LoadR8.Instance : LoadR4.Instance).Transform(load, transform);
+		(wide ? (BaseIRTransform)LoadParamR8.Instance : LoadParamR4.Instance).Transform(parameterLoad, transform);
+		(wide ? (BaseIRTransform)StoreR8.Instance : StoreR4.Instance).Transform(store, transform);
+		(wide ? (BaseIRTransform)StoreParamR8.Instance : StoreParamR4.Instance).Transform(parameterStore, transform);
+
+		Assert.Same(wide ? A64.FMov64 : A64.FMov32, move.Instruction);
+		Assert.Same(value, move.Operand1);
+		Assert.Same(wide ? A64.FLdr64 : A64.FLdr32, load.Instruction);
+		Assert.Same(address, load.Operand1);
+		Assert.Same(wide ? A64.FLdr64 : A64.FLdr32, parameterLoad.Instruction);
+		Assert.Same(frame, parameterLoad.Operand1);
+		Assert.Same(parameter, parameterLoad.Operand2);
+		Assert.Same(wide ? A64.FStr64 : A64.FStr32, store.Instruction);
+		Assert.Same(address, store.Operand1);
+		Assert.Same(value, store.Operand3);
+		Assert.Same(wide ? A64.FStr64 : A64.FStr32, parameterStore.Instruction);
+		Assert.Same(frame, parameterStore.Operand1);
+		Assert.Same(parameter, parameterStore.Operand2);
+		Assert.Same(value, parameterStore.Operand3);
+	}
+
+	[Fact]
+	public void ByteZeroExtensions_UseExpectedInstructionsAndEncodings()
+	{
+		var transform = CreateTransform(out var registers, out _, out _);
+		var value = registers.Allocate32();
+		var narrow = CreateContext(IR.ZeroExtend8x32, registers.Allocate32(), value);
+		var wide = CreateContext(IR.ZeroExtend8x64, registers.Allocate64(), value);
+
+		ZeroExtend8x32.Instance.Transform(narrow, transform);
+		ZeroExtend8x64.Instance.Transform(wide, transform);
+
+		Assert.Same(A64.Uxtb32, narrow.Instruction);
+		Assert.Same(A64.Uxtb64, wide.Instruction);
+		Assert.Same(value, narrow.Operand1);
+		Assert.Same(value, wide.Operand1);
+		var physical = new PhysicalRegisters(false);
+		var w0 = physical.Allocate32(CPURegister.R0);
+		var w1 = physical.Allocate32(CPURegister.R1);
+		var x0 = physical.Allocate64(CPURegister.R0);
+		var x1 = physical.Allocate64(CPURegister.R1);
+		Assert.Equal(0x53001C20u, FloatingPointEncodingTests.EmitWord(new Node(A64.Uxtb32, w0, w1)));
+		Assert.Equal(0xD3401C20u, FloatingPointEncodingTests.EmitWord(new Node(A64.Uxtb64, x0, x1)));
 	}
 
 	[Fact]
