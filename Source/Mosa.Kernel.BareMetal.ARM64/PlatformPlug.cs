@@ -39,6 +39,13 @@ public static class PlatformPlug
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetProcessorCount")]
 	public static int GetProcessorCount() => LimineBoot.ProcessorCount;
 
+	[Plug("System.Threading.Thread::Yield")]
+	public static bool ThreadYield()
+	{
+		BareMetal.Scheduler.YieldForMonitor();
+		return true;
+	}
+
 	[NoSafePoint]
 	[Plug("Mosa.Runtime.MonitorSupport::GetCurrentOwner")]
 	public static uint GetMonitorOwner() => BareMetal.Scheduler.CurrentMonitorOwner;

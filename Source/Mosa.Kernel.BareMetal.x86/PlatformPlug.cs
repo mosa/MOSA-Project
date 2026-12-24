@@ -36,6 +36,13 @@ public static class PlatformPlug
 	[Plug("Mosa.Runtime.MonitorSupport::OnReleased")]
 	public static void MonitorReleased(uint owner) => BareMetal.Scheduler.RecordMonitorReleased(owner);
 
+	[Plug("System.Threading.Thread::Yield")]
+	public static bool ThreadYield()
+	{
+		BareMetal.Scheduler.YieldForMonitor();
+		return true;
+	}
+
 	[NoSafePoint]
 	[Plug("Mosa.Runtime.MonitorSupport::OnContention")]
 	public static void YieldForMonitor()

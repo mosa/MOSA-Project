@@ -17,6 +17,13 @@ public static class PlatformPlug
 	public static void ForceInclude()
 	{ }
 
+	[Plug("System.Threading.Thread::Yield")]
+	public static bool ThreadYield()
+	{
+		BareMetal.Scheduler.YieldForMonitor();
+		return true;
+	}
+
 	[NoSafePoint]
 	[Plug("Mosa.Runtime.MonitorSupport::GetCurrentOwner")]
 	public static uint GetMonitorOwner() => BareMetal.Scheduler.CurrentMonitorOwner;
