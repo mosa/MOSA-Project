@@ -313,9 +313,11 @@ memory, block, or perform GC work. IRQ vectors are added to a preallocated FIFO 
 ``OnDeferredInterrupt()`` for the registered drivers. Drivers retain captured data in their own preallocated storage; one
 callback may process multiple interrupts, and shared IRQs can invoke it when a device did not signal. An online driver with
 an in-range IRQ is notified through ``OnInterruptRegistered()`` after its handler is registered; drivers must keep their
-interrupts masked until then and check that hardware routing is available. Interrupt handler removal does not wait for
-callbacks already in progress, so drivers must also coordinate shutdown before releasing resources. The PS/2 keyboard and
-mouse check the controller's output source before reading their shared data port. Other architectures retain their direct
+interrupts masked until then and check that hardware routing is available. Kernel dispatch is installed before device
+services start. The e1000 driver unmasks its interrupts after registration only for legacy IRQs 1 through 15; it continues
+polling if its IRQ is outside that range. Interrupt handler removal does not wait for callbacks already in progress, so
+drivers must also coordinate shutdown before releasing resources. The PS/2 keyboard and mouse check the controller's output
+source before reading their shared data port. Other architectures retain their direct
 handler path until adapted. The PS/2 capture methods and selected dispatch and hardware access wrappers exclude
 compiler-inserted safepoints, but this annotation is not transitive and the full interrupt call chain is not yet verified
 GC-free. Scheduler-created x86 and x64 thread stacks are backed by physical pages before the thread runs, reducing the

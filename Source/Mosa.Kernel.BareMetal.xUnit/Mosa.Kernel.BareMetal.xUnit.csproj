@@ -52,6 +52,7 @@
 		<Compile Include="..\Mosa.DeviceDriver\PCI\Realtek\RTL8168Resources.cs" Link="Network\RTL8168Resources.cs" />
 		<Compile Include="..\Mosa.DeviceDriver\PCI\Realtek\RTL8168Mdio.cs" Link="Network\RTL8168Mdio.cs" />
 		<Compile Include="..\Mosa.DeviceDriver\PCI\Intel\IntelTCOWatchdogController.cs" Link="Watchdog\IntelTCOWatchdogController.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\PCI\Intel\IntelEthernetController82540EM.cs" Link="Network\IntelEthernetController82540EM.cs" />
 		<Compile Include="..\Mosa.DeviceDriver\PCI\VMware\VMXNET3EventQueue.cs" Link="Network\VMXNET3EventQueue.cs" />
 		<Compile Include="..\Mosa.DeviceDriver\PCI\VirtIO\Devices\VirtIOGPUResizeLimits.cs" Link="Graphics\VirtIOGPUResizeLimits.cs" />
 		<Compile Include="..\Mosa.Windows\*.cs" Link="Windows\%(Filename)%(Extension)" />

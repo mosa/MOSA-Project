@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Mosa.DeviceSystem.Framework
 {
-	public enum DeviceStatus { Available, Online, NotFound }
+	public enum DeviceStatus { Available, Online, NotFound, Error, Offline }
 
 	public abstract class BaseDeviceConfiguration { }
 
@@ -16,15 +16,18 @@ namespace Mosa.DeviceSystem.Framework
 		public string Name;
 		public DeviceStatus Status;
 		public HardwareResources Resources = new();
+		public BaseDeviceConfiguration Configuration;
 		public BaseDeviceDriver DeviceDriver;
 	}
 
 	public abstract class BaseDeviceDriver
 	{
 		public Device Device;
+		protected readonly object DriverLock = new();
 		public abstract void Initialize();
 		public virtual void Probe() { }
 		public virtual void Start() { }
+		public virtual void Stop() { }
 		public virtual void OnInterruptRegistered() { }
 		public virtual bool OnInterrupt() => false;
 		public virtual void OnDeferredInterrupt() { }
@@ -44,8 +47,12 @@ namespace Mosa.DeviceSystem.HardwareAbstraction
 	public sealed class HardwareResources
 	{
 		public List<IOPortRegion> IOPortRegions { get; } = new();
+		public List<int> AddressRegions { get; } = new();
+		public Mosa.DeviceSystem.Misc.ConstrainedPointer Memory;
+		public byte IRQ;
 		public IOPortReadWrite GetIOPortReadWrite(byte index, ushort offset) => new(index);
 		public IOPortRead GetIOPortRead(byte index, ushort offset) => new();
+		public Mosa.DeviceSystem.Misc.ConstrainedPointer GetMemory(byte region) => Memory;
 	}
 
 	public sealed class IOPortRegion
@@ -73,12 +80,21 @@ namespace Mosa.DeviceSystem.HardwareAbstraction
 	public static class HAL
 	{
 		public static readonly Queue<byte> Data = new();
-		public static readonly List<string> Messages = new();
+		[ThreadStatic] private static List<string> messages;
+		public static List<string> Messages => messages ??= new List<string>();
 		public static readonly List<(byte Index, byte Value)> Writes = new();
 		public static Action OnYield;
 		public static int Reads;
 		public static bool MouseData;
 		[ThreadStatic] public static uint InterruptState;
+		[ThreadStatic] public static uint NextDmaAddress;
+		public static Mosa.DeviceSystem.Misc.ConstrainedPointer AllocateDmaMemory(uint size, uint alignment)
+		{
+			var address = NextDmaAddress;
+			NextDmaAddress += size;
+			return new Mosa.DeviceSystem.Misc.ConstrainedPointer(new Mosa.Runtime.Pointer(address), size);
+		}
+
 		public static byte ReadStatus() => Data.Count == 0 ? (byte)0 : MouseData ? (byte)0x21 : (byte)1;
 		public static uint SaveAndDisableInterrupts()
 		{

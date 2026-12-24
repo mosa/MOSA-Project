@@ -151,6 +151,21 @@ public static class Startup
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
 
+		Console.ForegroundColor = ConsoleColor.LightGreen;
+		Console.Write("> Setting interrupt handler...");
+		if (deferredIrqs)
+		{
+			InterruptManager.SetDeferredHandler(ProcessInterrupt);
+			InterruptManager.SetHandler(ProcessInterruptTopHalf);
+		}
+		else
+		{
+			InterruptManager.SetHandler(ProcessInterrupt);
+		}
+
+		Console.ForegroundColor = ConsoleColor.DarkGray;
+		Console.WriteLine(" [Completed]");
+
 		ShowStartupScreen();
 
 		Console.ForegroundColor = ConsoleColor.LightGreen;
@@ -263,20 +278,6 @@ public static class Startup
 				Console.WriteLine(" [Completed]");
 			}
 		}
-
-		Console.ForegroundColor = ConsoleColor.LightGreen;
-		Console.Write("> Setting interrupt handler...");
-		if (deferredIrqs)
-		{
-			InterruptManager.SetHandler(ProcessInterruptTopHalf);
-			InterruptManager.SetDeferredHandler(ProcessInterrupt);
-		}
-		else
-		{
-			InterruptManager.SetHandler(ProcessInterrupt);
-		}
-		Console.ForegroundColor = ConsoleColor.DarkGray;
-		Console.WriteLine(" [Completed]");
 
 		if (Debug.IsEnabled && Platform.IsDebugOutputAvailable())
 		{
