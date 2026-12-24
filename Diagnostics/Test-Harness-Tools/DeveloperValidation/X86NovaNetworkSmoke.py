@@ -2,7 +2,7 @@
 
 """Exercise the opt-in Nova network probe under QEMU user networking.
 
-Usage: python X86NovaNetworkSmoke.py QEMU IMAGE [e1000|virtio|both] [--static]
+Usage: python X86NovaNetworkSmoke.py QEMU IMAGE [e1000|virtio|vmxnet3|both] [--static]
 Build IMAGE with -video -video-width 640 -video-height 480 and
 -bootoptions serialdebug,network-probe=1,ui=gui,wallpaper=none,wallpaper-only=1.
 For --static, additionally set network-dhcp=0,network-ip=10.0.2.15,
@@ -23,6 +23,7 @@ from pathlib import Path
 MODELS = {
     "e1000": ("e1000", "Intel82540EM"),
     "virtio": ("virtio-net-pci,disable-legacy=on", "VIRTIO_NET"),
+    "vmxnet3": ("vmxnet3", "VMwareVMXNET3"),
 }
 
 
@@ -115,7 +116,7 @@ def main():
         thread.start()
         try:
             with tempfile.TemporaryDirectory(prefix="mosa-network-") as temporary:
-                for name in (MODELS if choice == "both" else (choice,)):
+                for name in (("e1000", "virtio") if choice == "both" else (choice,)):
                     model, device = MODELS[name]
                     run(qemu, image, model, device, Path(temporary), static)
                     if errors:

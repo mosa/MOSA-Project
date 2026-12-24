@@ -51,8 +51,7 @@ public class VMwareVMXNET3 : BaseDeviceDriver, INetworkDevice
 	private const uint QueueDescriptorRxOffset = QueueDescriptorSize;
 	private const uint TxControlOffset = QueueDescriptorTxOffset;
 	private const uint TxConfigOffset = QueueDescriptorTxOffset + 16;
-	private const uint RxControlOffset = QueueDescriptorRxOffset;
-	private const uint RxConfigOffset = QueueDescriptorRxOffset + 16;
+	private const uint RxConfigOffset = 16;
 
 	private ConstrainedPointer passThroughRegisters;
 	private ConstrainedPointer deviceRegisters;
