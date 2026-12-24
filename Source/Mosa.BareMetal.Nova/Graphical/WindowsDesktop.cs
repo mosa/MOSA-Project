@@ -744,6 +744,7 @@ internal static class WindowsDesktop
 					ReportStatus("Desktop first frame presented.");
 					if (!proceduralWallpaper)
 						ReportStatus("Wallpaper ready.");
+					Debug.WriteLine("##PASS##");
 				}
 				if (resizePending)
 				{

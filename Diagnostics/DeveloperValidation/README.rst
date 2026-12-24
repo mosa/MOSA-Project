@@ -112,14 +112,15 @@ Nova and desktop checks
   on PATH and accepts ``--qemu`` to select another executable.
 * ``RenamedEntryBoot.py`` boots renamed x86, x64 UEFI, and ARM32 Nova assemblies
   and checks their entry symbols. The x64 check exercises Limine startup.
-* ``X64NovaDesktopSmoke.py`` checks x64 UEFI desktop rendering and input. With
+* ``X64NovaDesktopSmoke.py`` checks x64 UEFI desktop rendering and input, and
+  requires ``##PASS##`` to follow the first presented frame. With
   ``--processors 4`` it additionally requires per-processor scheduler work,
-  timer preemption, and concurrent page-remapping checks. It uses repository
-  Windows QEMU and firmware; it does not establish general SMP, GC, or physical
-  hardware safety.
+  timer preemption, and concurrent page-remapping checks before the host reports
+  success. It uses repository Windows QEMU and firmware; it does not establish
+  general SMP, GC, or physical hardware safety.
 * ``X86NovaDesktopSmoke.py`` checks the current x86 desktop layout, keyboard
-  input, disk reporting, and packaged FAT test-file contents. It can check
-  Multiboot or VirtIO graphics. ``X86NovaBackgroundSmoke.py`` compares the
+  input, disk reporting, packaged FAT test-file contents, and marker ordering.
+  It can check Multiboot or VirtIO graphics. ``X86NovaBackgroundSmoke.py`` compares the
   framebuffer against the packaged bitmap. The older
   ``Test-Harness-Tools/DeveloperValidation/X86NovaWindowsSmoke.py`` assumes an
   older desktop layout and needs updating before it can validate the current
@@ -146,7 +147,9 @@ background check takes the QEMU executable, image, and ``NOVA.BMP`` path.
 
 Use a dedicated output directory when scripts build or boot images. These
 smokes cover selected behavior only; they do not establish full desktop
-correctness, general SMP or physical-hardware safety.
+correctness, general SMP or physical-hardware safety. The existing CI demo
+jobs run x86; the VMware SVGA job uses the default console mode and does not
+validate the graphical desktop or SMP.
 
 Wallpaper regression validation
 -------------------------------

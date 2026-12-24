@@ -67,10 +67,14 @@ def main():
                         raise RuntimeError("QEMU exited early: " + data.decode(errors="replace"))
                     return data
 
-                while b"Desktop first frame presented." not in output():
+                while b"##PASS##" not in output():
                     if time.monotonic() >= deadline:
-                        raise RuntimeError("Desktop did not start: " + output().decode(errors="replace"))
+                        raise RuntimeError("Desktop did not report readiness: " + output().decode(errors="replace"))
                     time.sleep(0.1)
+                data = output()
+                frame = data.find(b"Desktop first frame presented.")
+                if frame < 0 or frame > data.find(b"##PASS##"):
+                    raise RuntimeError("PASS preceded the desktop's first frame: " + data.decode(errors="replace"))
                 if args.disable_secondary_processors:
                     data = output()
                     if b"x64.AP: startup disabled by secondary-processors=0" not in data or b"x64.AP: secondary scheduler enabled" in data:
