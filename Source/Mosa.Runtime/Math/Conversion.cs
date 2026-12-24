@@ -7,6 +7,26 @@ namespace Mosa.Runtime.Math;
 internal static class Conversion
 {
 	[MethodImpl(MethodImplOptions.NoInlining)]
+	public static int R4ToI4(float value)
+	{
+		var rawValue = (uint)System.BitConverter.SingleToInt32Bits(value);
+		var exponent = (int)((rawValue >> 23) & 0xFF) - 127;
+		var negative = (rawValue & 0x8000_0000) != 0;
+		var fraction = rawValue & 0x007F_FFFF;
+
+		if (exponent == 128 && fraction != 0 || exponent < 0)
+			return 0;
+
+		if (exponent >= 31)
+			return negative ? int.MinValue : int.MaxValue;
+
+		var mantissa = fraction | 0x0080_0000;
+		var magnitude = exponent < 23 ? mantissa >> (23 - exponent) : mantissa << (exponent - 23);
+
+		return negative ? -(int)magnitude : (int)magnitude;
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
 	public static long R4ToI8(float value)
 	{
 		var rawValue = (ulong)System.BitConverter.DoubleToInt64Bits(value);
