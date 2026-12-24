@@ -11,7 +11,6 @@ internal static class InterruptController
 	private const uint VectorBaseAddress = 0x02FF0000;
 	private const uint VectorAreaSize = 0x1000;
 	private const uint IRQStackTop = VectorBaseAddress + 0x10000;
-	private const uint IRQDisableBit = 1u << 7;
 	private const uint GPUInterruptPendingBit = 1u << 8;
 	private const uint InterruptControllerOffset = 0xB200;
 	private const uint LocalInterruptControllerAddress = 0x40000000;
@@ -76,16 +75,16 @@ internal static class InterruptController
 	}
 
 	[NoSafePoint]
-	internal static void Enable() => Native.WriteCPSR(Native.ReadCPSR() & ~IRQDisableBit);
+	internal static void Enable() => Native.EnableInterrupts();
 
 	[NoSafePoint]
-	internal static void Disable() => Native.WriteCPSR(Native.ReadCPSR() | IRQDisableBit);
+	internal static void Disable() => Native.DisableInterrupts();
 
 	[NoSafePoint]
 	internal static uint SaveAndDisableInterrupts()
 	{
 		var state = Native.ReadCPSR();
-		Native.WriteCPSR(state | IRQDisableBit);
+		Native.DisableInterrupts(state);
 		return state;
 	}
 
@@ -113,7 +112,7 @@ internal static class InterruptController
 			Native.DccMvac(vectorBase + offset);
 
 		Native.Dsb();
-		Native.InvalidateInstructionCache();
+		Native.Iciallu();
 		Native.Dsb();
 		Native.Isb();
 		Native.WriteVectorBase(vectorBase);

@@ -55,8 +55,8 @@ internal static partial class IntrinsicMethods
 		WriteSystemControlRegister(context, transform, 7, 6, 1);
 	}
 
-	[IntrinsicMethod("Mosa.Compiler.ARM32.Intrinsic::InvalidateInstructionCache")]
-	private static void InvalidateInstructionCache(Context context, Transform transform)
+	[IntrinsicMethod("Mosa.Compiler.ARM32.Intrinsic::Iciallu")]
+	private static void Iciallu(Context context, Transform transform)
 	{
 		var register = transform.PhysicalRegisters.Allocate32(CPURegister.R0);
 		context.SetInstruction(ARM32.Mov, register, Operand.Constant32_0);

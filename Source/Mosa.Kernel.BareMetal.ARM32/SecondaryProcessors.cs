@@ -92,7 +92,7 @@ internal static class SecondaryProcessors
 			Native.DccMvac(vectorBase + offset);
 
 		Native.Dsb();
-		Native.InvalidateInstructionCache();
+		Native.Iciallu();
 		Native.Dsb();
 		Native.Isb();
 	}
