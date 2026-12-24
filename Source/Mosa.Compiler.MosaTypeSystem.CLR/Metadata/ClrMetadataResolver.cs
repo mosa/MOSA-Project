@@ -62,7 +62,9 @@ internal class ClrMetadataResolver
 
 							foreach (var iface in typeDef.Interfaces)
 							{
-								mosaType.Interfaces.Add(metadata.Loader.GetType(iface.Interface.ToTypeSig()));
+								var interfaceType = metadata.Loader.GetType(iface.Interface.ToTypeSig());
+								mosaType.Interfaces.Add(interfaceType);
+								mosaType.DeclaredInterfaces.Add(interfaceType);
 							}
 
 							if (typeDef.BaseType != null && type.BaseType != null)
@@ -253,6 +255,13 @@ internal class ClrMetadataResolver
 			for (var i = 0; i < ifaces.Count; i++)
 			{
 				mosaType.Interfaces.Add(metadata.Loader.GetType(resolver.Resolve(ifaces[i].GetTypeSig())));
+			}
+
+			var declaredIfaces = new List<MosaType>(srcType.DeclaredInterfaces);
+			mosaType.DeclaredInterfaces.Clear();
+			foreach (var iface in declaredIfaces)
+			{
+				mosaType.DeclaredInterfaces.Add(metadata.Loader.GetType(resolver.Resolve(iface.GetTypeSig())));
 			}
 
 			mosaType.HasOpenGenericParams = type.GetTypeSig().HasOpenGenericParameter();
@@ -669,6 +678,7 @@ internal class ClrMetadataResolver
 				throw new InvalidOperationCompilerException("Interface is null or does not exist");
 
 			type.Interfaces.Add(iface);
+			type.DeclaredInterfaces.Add(iface);
 			foreach (var property in iface.Properties)
 			{
 				var newProperty = typeSystem.Controller.CreateProperty(property);
