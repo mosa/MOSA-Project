@@ -52,6 +52,12 @@ internal static partial class IntrinsicMethods
 		context.SetInstruction(ARM32.Dsb);
 	}
 
+	[IntrinsicMethod("Mosa.Compiler.ARM32.Intrinsic::Sev")]
+	private static void SendEvent(Context context, Transform transform)
+	{
+		context.SetInstruction(ARM32.Sev);
+	}
+
 	[IntrinsicMethod("Mosa.Compiler.ARM32.Intrinsic::InstructionSyncBarrier")]
 	private static void InstructionSyncBarrier(Context context, Transform transform)
 	{

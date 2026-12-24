@@ -43,6 +43,9 @@ public static class Native
 	[DllImport("Mosa.Compiler.ARM32.Intrinsic::DataSyncBarrier")]
 	public static extern void DataSyncBarrier();
 
+	[DllImport("Mosa.Compiler.ARM32.Intrinsic::Sev")]
+	public static extern void SendEvent();
+
 	[DllImport("Mosa.Compiler.ARM32.Intrinsic::InstructionSyncBarrier")]
 	public static extern void InstructionSyncBarrier();
 

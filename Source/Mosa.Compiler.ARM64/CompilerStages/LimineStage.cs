@@ -13,6 +13,7 @@ public sealed class LimineStage : BaseCompilerStage
 	private const string FramebufferRequest = "$LimineFramebufferRequest";
 	private MosaMethod entryMethod;
 	private MosaMethod framebufferInitializer;
+	private MosaMethod smpInitializer;
 	private MosaMethod managedEntry;
 
 	protected override void Setup()
@@ -26,11 +27,15 @@ public sealed class LimineStage : BaseCompilerStage
 
 		framebufferInitializer = TypeSystem.GetMethod("Mosa.Kernel.BareMetal.ARM64.LimineBoot", "InitializeFramebufferResponse")
 			?? throw new InvalidOperationException("The ARM64 Limine framebuffer initializer is missing.");
+		smpInitializer = TypeSystem.GetMethod("Mosa.Kernel.BareMetal.ARM64.LimineBoot", "InitializeSmpResponse")
+			?? throw new InvalidOperationException("The ARM64 Limine SMP initializer is missing.");
 		managedEntry = SelectManagedEntry(TypeSystem.EntryPoint);
 
 		Compiler.GetMethodData(framebufferInitializer).DoNotInline = true;
+		Compiler.GetMethodData(smpInitializer).DoNotInline = true;
 		Compiler.GetMethodData(managedEntry).DoNotInline = true;
 		MethodScanner.MethodInvoked(framebufferInitializer, entryMethod);
+		MethodScanner.MethodInvoked(smpInitializer, entryMethod);
 		MethodScanner.MethodInvoked(managedEntry, entryMethod);
 
 		var request = Linker.DefineSymbol(FramebufferRequest, SectionKind.Data, 8, 248);
@@ -59,10 +64,12 @@ public sealed class LimineStage : BaseCompilerStage
 		writer.Write(0x27637845accdcf3cUL);
 		writer.Write(0UL);
 		writer.Write(0UL);
-		writer.Write(0UL);
-		writer.Write(0UL);
-		writer.Write(0UL);
-		writer.Write(0UL);
+		var options = MosaSettings.OSBootOptions?.Split(',') ?? Array.Empty<string>();
+		var smp = !Array.Exists(options, option => option == "secondary-processors=0");
+		writer.Write(smp ? 0xc7b1dd30df4c8b88UL : 0UL);
+		writer.Write(smp ? 0x0a82e883a194f07bUL : 0UL);
+		writer.Write(smp ? 0x95a67b819a1b857eUL : 0UL);
+		writer.Write(smp ? 0xa0b61b723b6a73e0UL : 0UL);
 		writer.Write(0UL);
 		writer.Write(0UL);
 		writer.Write(0UL);
@@ -114,6 +121,9 @@ public sealed class LimineStage : BaseCompilerStage
 
 		AppendAddress(context, requestAddress, FramebufferRequest);
 		AppendAddress(context, targetAddress, framebufferInitializer.FullName);
+		context.AppendInstruction(ARM64.Blr, null, targetAddress);
+		AppendAddress(context, requestAddress, FramebufferRequest);
+		AppendAddress(context, targetAddress, smpInitializer.FullName);
 		context.AppendInstruction(ARM64.Blr, null, targetAddress);
 		AppendAddress(context, requestAddress, FramebufferRequest);
 		AppendAddress(context, targetAddress, managedEntry.FullName);

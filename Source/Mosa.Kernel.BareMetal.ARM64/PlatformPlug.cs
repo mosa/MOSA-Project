@@ -33,6 +33,12 @@ public static class PlatformPlug
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetBootFramebufferResponse")]
 	public static Pointer GetBootFramebufferResponse() => LimineBoot.FramebufferResponse;
 
+	[Plug("Mosa.Kernel.BareMetal.Platform::StartSecondaryProcessors")]
+	public static void StartSecondaryProcessors() => LimineBoot.StartSecondaryProcessors();
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetProcessorCount")]
+	public static int GetProcessorCount() => LimineBoot.ProcessorCount;
+
 	[NoSafePoint]
 	[Plug("Mosa.Runtime.MonitorSupport::GetCurrentOwner")]
 	public static uint GetMonitorOwner() => BareMetal.Scheduler.CurrentMonitorOwner;

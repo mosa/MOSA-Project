@@ -46,6 +46,12 @@ public static class PlatformPlug
 	public static void Initialize()
 	{ }
 
+	[Plug("Mosa.Kernel.BareMetal.Platform::StartSecondaryProcessors")]
+	public static void StartSecondaryProcessors() => ARM32SecondaryProcessors.Start();
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetProcessorCount")]
+	public static int GetProcessorCount() => ARM32SecondaryProcessors.StartedProcessorCount;
+
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetBootReservedRegion")]
 	public static AddressRange GetBootReservedRegion() => new AddressRange(BootReservedAddress, BootReservedSize);
 

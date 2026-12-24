@@ -26,6 +26,9 @@ public static class Native
 	public static extern long AtomicCompareExchange64(ref long location, long value, long comparand);
 
 	[DllImport("Mosa.Compiler.ARM64.Intrinsic::AtomicCompareExchange64")]
+	public static extern long AtomicCompareExchange64(long address, long value, long comparand);
+
+	[DllImport("Mosa.Compiler.ARM64.Intrinsic::AtomicCompareExchange64")]
 	public static extern IntPtr AtomicCompareExchange64(ref IntPtr location, IntPtr value, IntPtr comparand);
 
 	[DllImport("Mosa.Compiler.ARM64.Intrinsic::Dmb")]

@@ -13,7 +13,7 @@ public class LauncherDiagnosticTests
 	[Theory]
 	[InlineData(false)]
 	[InlineData(true)]
-	public void ApplicationStatusIsReportedOnlyWhenDiagnosticsAreEnabled(bool diagnostic)
+	public void ApplicationDetailsAreNotReportedRegardlessOfDiagnostics(bool diagnostic)
 	{
 		var messages = new List<string>();
 		var settings = new MosaSettings { Diagnostic = diagnostic };
@@ -23,11 +23,7 @@ public class LauncherDiagnosticTests
 
 		Assert.Equal("test-application", process.StartInfo.FileName);
 		Assert.Equal("--test-argument", process.StartInfo.Arguments);
-
-		if (diagnostic)
-			Assert.Equal(new[] { "Starting Application: test-application", "Arguments: --test-argument" }, messages);
-		else
-			Assert.Empty(messages);
+		Assert.Empty(messages);
 	}
 
 	private sealed class TestLauncher(MosaSettings settings, CompilerHooks hooks) : BaseLauncher(settings, hooks)
