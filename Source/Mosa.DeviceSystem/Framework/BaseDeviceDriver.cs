@@ -32,6 +32,16 @@ public abstract class BaseDeviceDriver
 	{ }
 
 	/// <summary>
+	/// Called in normal context after an online device's interrupt handler is registered.
+	/// Drivers that enable interrupts here must keep them masked until this callback and
+	/// mask them again before stopping; removal does not wait for in-flight callbacks.
+	/// This callback requires an IRQ within the framework's range; it does not guarantee
+	/// that hardware interrupt routing is configured.
+	/// </summary>
+	public virtual void OnInterruptRegistered()
+	{ }
+
+	/// <summary>
 	/// Acknowledges the device and captures transient state in hardware interrupt context.
 	/// Implementations must be bounded and must not allocate managed memory, block, or perform GC work.
 	/// Overrides and their callees must independently exclude compiler-inserted safepoints.

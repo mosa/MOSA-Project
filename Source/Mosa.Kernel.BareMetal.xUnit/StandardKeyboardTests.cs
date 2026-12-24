@@ -23,6 +23,7 @@ namespace Mosa.DeviceSystem.Framework
 		public abstract void Initialize();
 		public virtual void Probe() { }
 		public virtual void Start() { }
+		public virtual void OnInterruptRegistered() { }
 		public virtual bool OnInterrupt() => false;
 		public virtual void OnDeferredInterrupt() { }
 	}

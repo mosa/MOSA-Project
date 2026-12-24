@@ -61,6 +61,14 @@ internal sealed class InterruptDispatch
 		}
 	}
 
+	internal void AddStarted(byte irq, Device device)
+	{
+		Add(irq, device);
+
+		if (device.Status == DeviceStatus.Online)
+			device.DeviceDriver.OnInterruptRegistered();
+	}
+
 	internal void Add(byte irq, Device device)
 	{
 		var state = HAL.SaveAndDisableInterrupts();
