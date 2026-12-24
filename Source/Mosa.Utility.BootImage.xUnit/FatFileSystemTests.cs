@@ -71,6 +71,14 @@ public class FatFileSystemTests
 	}
 
 	[Fact]
+	public void RejectsFormattingPartitionLargerThanFatSectorCount()
+	{
+		var disk = new MemoryPartition((ulong)uint.MaxValue + 1);
+		var fat = new FatFileSystem(disk);
+		Assert.False(fat.Format(Settings(FatType.FAT32)));
+	}
+
+	[Fact]
 	public void ReportsFormatAndDataReadFailures()
 	{
 		var disk = new MemoryPartition(8192);
@@ -373,18 +381,18 @@ public class FatFileSystemTests
 
 	private sealed class MemoryPartition : IPartitionDevice
 	{
-		private readonly Dictionary<uint, byte[]> blocks = new();
+		private readonly Dictionary<ulong, byte[]> blocks = new();
 		private readonly object sync = new();
-		public MemoryPartition(uint count) => BlockCount = count;
-		public uint StartBlock => 0;
-		public uint BlockCount { get; }
+		public MemoryPartition(ulong count) => BlockCount = count;
+		public ulong StartBlock => 0;
+		public ulong BlockCount { get; }
 		public uint BlockSize => 512;
 		public bool CanWrite => true;
 		public bool FailWrites { get; set; }
 		public bool FailReads { get; set; }
 		public uint? FailWriteBlock { get; set; }
 
-		public byte[] ReadBlock(uint block, uint count)
+		public byte[] ReadBlock(ulong block, uint count)
 		{
 			var data = new byte[count * BlockSize];
 			if (!ReadBlock(block, count, data))
@@ -392,7 +400,7 @@ public class FatFileSystemTests
 			return data;
 		}
 
-		public bool ReadBlock(uint block, uint count, byte[] data)
+		public bool ReadBlock(ulong block, uint count, byte[] data)
 		{
 			lock (sync)
 			{
@@ -407,7 +415,7 @@ public class FatFileSystemTests
 			}
 		}
 
-		public bool WriteBlock(uint block, uint count, byte[] data)
+		public bool WriteBlock(ulong block, uint count, byte[] data)
 		{
 			lock (sync)
 			{

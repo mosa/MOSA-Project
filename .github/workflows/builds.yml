@@ -83,6 +83,7 @@ jobs:
       - linux-unit-testing
       - linux-x64-unit-testing
       - linux-arm32-unit-testing
+      - linux-arm64-host-testing
       - macos-unit-testing
       - macos-x64-unit-testing
       - windows-demo-testing
@@ -194,6 +195,30 @@ jobs:
           name: macos-build-artifact
           path: bin
           compression-level: 9
+
+  linux-arm64-host-testing:
+    name: Linux ARM64 Build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - name: Set net10.0
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Verify ARM64 Host
+        run: test "$(uname -m)" = "aarch64"
+      - name: Restore NuGet Packages
+        run: dotnet restore Source/Mosa.Linux.sln
+      - name: Build
+        run: dotnet build Source/Mosa.Linux.sln --no-restore
+      - name: Unit Tests
+        run: dotnet test Source/Mosa.Linux.sln --no-build --no-restore
+      - name: Unit Test Runner Tests
+        run: dotnet test Source/Mosa.Utility.UnitTests.xUnit/Mosa.Utility.UnitTests.xUnit.csproj
 
   windows-unit-testing:
     strategy:
@@ -351,9 +376,9 @@ jobs:
   linux-arm32-unit-testing:
     strategy:
       matrix:
-        optimizations: ["0", "1"]
+        optimizations: ["0", "9"]
       fail-fast: false
-    name: Linux - Arm32 - Unit Tests -o${{ matrix.optimizations }}
+    name: Linux - ARM32 - Unit Tests -o${{ matrix.optimizations }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     needs: linux-build
@@ -377,7 +402,7 @@ jobs:
         run: sudo apt-get -y -o Acquire::Retries=5 install qemu-system-arm
       - name: Make Artifact Folder
         run: mkdir artifact
-      - name: Arm32 Unit Tests
+      - name: ARM32 Unit Tests
         run: |
           IFS=',' read -r -a optimizations <<< "${{ matrix.optimizations }}"
           for optimization in "${optimizations[@]}"; do
@@ -628,7 +653,7 @@ jobs:
   merge-artifacts:
     name: Merge Artifacts
     runs-on: ubuntu-latest
-    needs: [windows-unit-testing, linux-unit-testing, linux-x64-unit-testing, linux-arm32-unit-testing, macos-unit-testing]
+    needs: [windows-unit-testing, linux-unit-testing, linux-x64-unit-testing, linux-arm32-unit-testing, linux-arm64-host-testing, macos-unit-testing]
     timeout-minutes: 15
     steps:
       - name: Merge Artifacts

@@ -7,17 +7,19 @@ using Xunit;
 
 namespace Mosa.DeviceSystem.Framework
 {
-	public enum DeviceStatus { Available, Online, NotFound, Error, Offline }
+public enum DeviceStatus { Available, Online, NotFound, Error, Offline }
 
 	public abstract class BaseDeviceConfiguration { }
 
 	public sealed class Device
 	{
 		public string Name;
+		public ulong ComponentID;
 		public DeviceStatus Status;
 		public HardwareResources Resources = new();
 		public BaseDeviceConfiguration Configuration;
 		public BaseDeviceDriver DeviceDriver;
+		public Device Parent;
 	}
 
 	public abstract class BaseDeviceDriver
@@ -44,37 +46,56 @@ namespace Mosa.DeviceSystem.Keyboard
 
 namespace Mosa.DeviceSystem.HardwareAbstraction
 {
-	public sealed class HardwareResources
+	public interface IFakeIOPorts
 	{
-		public List<IOPortRegion> IOPortRegions { get; } = new();
-		public List<int> AddressRegions { get; } = new();
-		public Mosa.DeviceSystem.Misc.ConstrainedPointer Memory;
-		public byte IRQ;
-		public IOPortReadWrite GetIOPortReadWrite(byte index, ushort offset) => new(index);
-		public IOPortRead GetIOPortRead(byte index, ushort offset) => new();
-		public Mosa.DeviceSystem.Misc.ConstrainedPointer GetMemory(byte region) => Memory;
+		byte Read8(byte region, ushort offset);
+		ushort Read16(byte region, ushort offset);
+		void Write8(byte region, ushort offset, byte value);
+		void Write16(byte region, ushort offset, ushort value);
 	}
 
 	public sealed class IOPortRegion
 	{
-		public ushort BaseIOPort;
+		public ushort BaseIOPort = 0x1F0;
 	}
 
-	public sealed class IOPortReadWrite
+	public sealed class HardwareResources
 	{
-		private readonly byte index;
+		public IFakeIOPorts Ports;
+		public List<IOPortRegion> IOPortRegions { get; } = new() { new(), new() };
+		public List<int> AddressRegions { get; } = new();
+		public Mosa.DeviceSystem.Misc.ConstrainedPointer Memory;
+		public byte IRQ;
+		public IOPortReadWrite GetIOPortReadWrite(byte index, ushort offset) => new(index, offset, Ports);
+		public IOPortRead GetIOPortRead(byte index, ushort offset) => new(index, offset, Ports);
+		public IOPortWrite GetIOPortWrite(byte index, ushort offset) => new(index, offset, Ports);
+		public Mosa.DeviceSystem.Misc.ConstrainedPointer GetMemory(byte region) => Memory;
+	}
 
-		public IOPortReadWrite(byte index) => this.index = index;
-		public byte Read8() => index == 1 ? HAL.ReadStatus() : HAL.ReadData();
+	public sealed class IOPortReadWrite(byte index, ushort offset, IFakeIOPorts ports)
+	{
+		public byte Read8() => ports != null ? ports.Read8(index, offset) : index == 1 ? HAL.ReadStatus() : HAL.ReadData();
+		public ushort Read16() => ports.Read16(index, offset);
 		public uint Read32() => throw new NotSupportedException();
-		public void Write8(byte value) => HAL.Writes.Add((index, value));
-		public void Write16(ushort value) => throw new NotSupportedException();
+		public void Write8(byte value)
+		{
+			if (ports != null)
+				ports.Write8(index, offset, value);
+			else
+				HAL.Writes.Add((index, value));
+		}
+		public void Write16(ushort value) => ports.Write16(index, offset, value);
 		public void Write32(uint value) => throw new NotSupportedException();
 	}
 
-	public sealed class IOPortRead
+	public sealed class IOPortRead(byte index, ushort offset, IFakeIOPorts ports)
 	{
-		public byte Read8() => HAL.ReadStatus();
+		public byte Read8() => ports != null ? ports.Read8(index, offset) : HAL.ReadStatus();
+	}
+
+	public sealed class IOPortWrite(byte index, ushort offset, IFakeIOPorts ports)
+	{
+		public void Write8(byte value) => ports.Write8(index, offset, value);
 	}
 
 	public static class HAL

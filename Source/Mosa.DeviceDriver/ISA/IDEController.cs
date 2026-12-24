@@ -42,6 +42,8 @@ public class IDEController : BaseDeviceDriver, IDiskControllerDevice
 		internal const uint LbaSupported = 49 * 2;
 		internal const uint MaxLBA28 = 60 * 2;
 		internal const uint MaxLBA48 = 100 * 2;
+		internal const uint SectorSizeInfo = 106 * 2;
+		internal const uint LogicalSectorWords = 117 * 2;
 	}
 
 	#endregion Definitions
@@ -53,7 +55,7 @@ public class IDEController : BaseDeviceDriver, IDiskControllerDevice
 	private const ulong LBA48SectorLimit = 1UL << 48;
 
 	private IOPortReadWrite dataPort, featurePort, sectorCountPort, lbaLowPort, lbaMidPort, lbaHighPort, deviceHeadPort;
-	private IOPortRead statusPort;
+	private IOPortRead statusPort, altStatusPort;
 	private IOPortWrite commandPort, controlPort;
 
 	private enum AddressingMode
@@ -73,6 +75,7 @@ public class IDEController : BaseDeviceDriver, IDiskControllerDevice
 	{
 		public bool Present;
 		public ulong SectorCount;
+		public uint SectorSize;
 		public byte CacheFlushCommand;
 		public AddressingMode AddressingMode;
 	}
@@ -94,6 +97,7 @@ public class IDEController : BaseDeviceDriver, IDiskControllerDevice
 		commandPort = Device.Resources.GetIOPortWrite(0, 7);
 		statusPort = Device.Resources.GetIOPortRead(0, 7);
 		controlPort = Device.Resources.GetIOPortWrite(1, 0);
+		altStatusPort = Device.Resources.GetIOPortRead(1, 0);
 
 		MaximumDriveCount = DrivesPerController;
 
@@ -111,7 +115,7 @@ public class IDEController : BaseDeviceDriver, IDiskControllerDevice
 
 	public override void Start()
 	{
-		controlPort.Write8(0);
+		controlPort.Write8(2);
 
 		for (byte drive = 0; drive < MaximumDriveCount; drive++)
 			DoIdentifyDrive(drive);
@@ -124,11 +128,13 @@ public class IDEController : BaseDeviceDriver, IDiskControllerDevice
 		driveInfo[index] = default;
 
 		deviceHeadPort.Write8((byte)(index == 0 ? 0xA0 : 0xB0));
+		Delay400Nanoseconds();
 		sectorCountPort.Write8(0);
 		lbaLowPort.Write8(0);
 		lbaMidPort.Write8(0);
 		lbaHighPort.Write8(0);
 		commandPort.Write8(IDECommand.IdentifyDrive);
+		Delay400Nanoseconds();
 
 		if (statusPort.Read8() == 0 || !WaitForDataRequest())
 			return;
@@ -139,6 +145,10 @@ public class IDEController : BaseDeviceDriver, IDiskControllerDevice
 		var info = new DataBlock(512);
 		for (var word = 0U; word < 256; word++)
 			info.SetUShort(word * 2, dataPort.Read16());
+
+		Delay400Nanoseconds();
+		if (!WaitForReadyStatus())
+			return;
 
 		var lbaSupported = (info.GetUShort(IdentifyDrive.LbaSupported) & 0x0200) != 0;
 		var commandSet83 = info.GetUShort(IdentifyDrive.CommandSetSupported83);
@@ -158,7 +168,7 @@ public class IDEController : BaseDeviceDriver, IDiskControllerDevice
 				addressingMode = AddressingMode.LBA48;
 		}
 
-		if (addressingMode == AddressingMode.NotSupported && lbaSupported && lba28SectorCount > 0)
+		if (addressingMode == AddressingMode.NotSupported && lbaSupported && lba28SectorCount > 0 && lba28SectorCount <= LBA28SectorLimit)
 		{
 			sectorCount = lba28SectorCount;
 			addressingMode = AddressingMode.LBA28;
@@ -167,17 +177,37 @@ public class IDEController : BaseDeviceDriver, IDiskControllerDevice
 		if (addressingMode == AddressingMode.NotSupported)
 			return;
 
+		var sectorSizeInfo = info.GetUShort(IdentifyDrive.SectorSizeInfo);
+		var sectorSize = 512U;
+		if ((sectorSizeInfo & 0xC000) == 0x4000 && (sectorSizeInfo & 0x1000) != 0)
+		{
+			var words = info.GetUInt32(IdentifyDrive.LogicalSectorWords);
+			if (words <= 256 || words > uint.MaxValue / 2)
+				return;
+
+			sectorSize = words * 2;
+		}
+
 		driveInfo[index] = new DriveInfo
 		{
 			Present = true,
 			SectorCount = sectorCount,
+			SectorSize = sectorSize,
 			CacheFlushCommand = cacheFlushCommand,
 			AddressingMode = addressingMode
 		};
 	}
 
-	[Mosa.Runtime.NoSafePoint]
-	public override bool OnInterrupt() => true;
+[Mosa.Runtime.NoSafePoint]
+public override bool OnInterrupt() => false;
+
+private void Delay400Nanoseconds()
+{
+	altStatusPort.Read8();
+	altStatusPort.Read8();
+	altStatusPort.Read8();
+	altStatusPort.Read8();
+}
 
 	private bool WaitForReadyStatus()
 	{
@@ -190,7 +220,11 @@ public class IDEController : BaseDeviceDriver, IDiskControllerDevice
 			if ((status & StatusRegister.Busy) != 0)
 				continue;
 
-			return (status & (StatusRegister.Error | StatusRegister.DeviceFault | StatusRegister.DataRequest)) == 0;
+			if ((status & (StatusRegister.Error | StatusRegister.DeviceFault)) != 0)
+				return false;
+
+			if ((status & StatusRegister.DataRequest) == 0)
+				return true;
 		}
 
 		return false;
@@ -220,6 +254,7 @@ public class IDEController : BaseDeviceDriver, IDiskControllerDevice
 	private bool DoCacheFlush(uint drive)
 	{
 		commandPort.Write8(driveInfo[drive].CacheFlushCommand);
+		Delay400Nanoseconds();
 		return WaitForReadyStatus();
 	}
 
@@ -229,31 +264,15 @@ public class IDEController : BaseDeviceDriver, IDiskControllerDevice
 			return false;
 
 		deviceHeadPort.Write8((byte)(0xE0 | (drive << 4) | ((lba >> 24) & 0x0F)));
+		Delay400Nanoseconds();
 		featurePort.Write8(0);
 		sectorCountPort.Write8(1);
 		lbaHighPort.Write8((byte)(lba >> 16));
 		lbaMidPort.Write8((byte)(lba >> 8));
 		lbaLowPort.Write8((byte)lba);
 		commandPort.Write8(operation == SectorOperation.Write ? IDECommand.WriteSectorsWithRetry : IDECommand.ReadSectorsWithRetry);
-
-		if (!WaitForDataRequest())
-			return false;
-
-		if (operation == SectorOperation.Read)
-		{
-			for (var index = 0U; index < 256; index++)
-				sector.SetUShort(offset + index * 2, dataPort.Read16());
-		}
-		else
-		{
-			for (var index = 0U; index < 256; index++)
-				dataPort.Write16(sector.GetUShort(offset + index * 2));
-		}
-
-		if (!WaitForReadyStatus())
-			return false;
-
-		return operation != SectorOperation.Write || driveInfo[drive].CacheFlushCommand == 0 || DoCacheFlush(drive);
+		Delay400Nanoseconds();
+		return TransferSectorData(operation, drive, sector, offset);
 	}
 
 	private bool PerformLBA48(SectorOperation operation, uint drive, ulong lba, DataBlock sector, uint offset)
@@ -262,6 +281,7 @@ public class IDEController : BaseDeviceDriver, IDiskControllerDevice
 			return false;
 
 		deviceHeadPort.Write8((byte)(0x40 | (drive << 4)));
+		Delay400Nanoseconds();
 		featurePort.Write8(0);
 		sectorCountPort.Write8(0);
 		lbaLowPort.Write8((byte)(lba >> 24));
@@ -273,21 +293,28 @@ public class IDEController : BaseDeviceDriver, IDiskControllerDevice
 		lbaMidPort.Write8((byte)(lba >> 8));
 		lbaHighPort.Write8((byte)(lba >> 16));
 		commandPort.Write8((byte)(operation == SectorOperation.Write ? 0x34 : 0x24));
+		Delay400Nanoseconds();
+		return TransferSectorData(operation, drive, sector, offset);
+	}
 
+	private bool TransferSectorData(SectorOperation operation, uint drive, DataBlock sector, uint offset)
+	{
 		if (!WaitForDataRequest())
 			return false;
 
+		var words = driveInfo[drive].SectorSize / 2;
 		if (operation == SectorOperation.Read)
 		{
-			for (var index = 0U; index < 256; index++)
+			for (var index = 0U; index < words; index++)
 				sector.SetUShort(offset + index * 2, dataPort.Read16());
 		}
 		else
 		{
-			for (var index = 0U; index < 256; index++)
+			for (var index = 0U; index < words; index++)
 				dataPort.Write16(sector.GetUShort(offset + index * 2));
 		}
 
+		Delay400Nanoseconds();
 		if (!WaitForReadyStatus())
 			return false;
 
@@ -307,7 +334,7 @@ public class IDEController : BaseDeviceDriver, IDiskControllerDevice
 		if (drive >= MaximumDriveCount || !driveInfo[drive].Present)
 			return 0;
 
-		return (uint)512;
+		return driveInfo[drive].SectorSize;
 	}
 
 	public ulong GetTotalSectors(uint drive) => drive < MaximumDriveCount && driveInfo[drive].Present ? driveInfo[drive].SectorCount : 0;
@@ -324,7 +351,7 @@ public class IDEController : BaseDeviceDriver, IDiskControllerDevice
 			return false;
 
 		var driveState = driveInfo[drive];
-		var byteCount = (ulong)count * 512;
+		var byteCount = (ulong)count * driveState.SectorSize;
 		if (byteCount > (ulong)data.Length || block > driveState.SectorCount || count > driveState.SectorCount - block)
 			return false;
 
@@ -338,7 +365,7 @@ public class IDEController : BaseDeviceDriver, IDiskControllerDevice
 			for (var index = 0U; index < count; index++)
 			{
 				var lba = block + index;
-				var offset = index * 512;
+				var offset = index * driveState.SectorSize;
 				var success = driveState.AddressingMode switch
 				{
 					AddressingMode.LBA28 => PerformLBA28(operation, drive, lba, sector, offset),

@@ -3929,11 +3929,11 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[register]",
-					"Encoding": "[x64],opcode=0xEF"
+					"Encoding": "[x64],operand-prefix=0x66,opcode=0xEF"
 				},
 				{
 					"Condition": "[constant]",
-					"Encoding": "[x64],opcode=0xE7,immediate=int8:o1"
+					"Encoding": "[x64],operand-prefix=0x66,opcode=0xE7,immediate=int8:o1"
 				}
 			]
 		},

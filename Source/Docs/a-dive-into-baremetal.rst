@@ -82,12 +82,6 @@ The boot processor's local APIC attachment preserves firmware settings and accep
 
 Before enabling the trampoline, the supported boot path must establish that its complete page is exclusively available to the kernel and remains reserved while any secondary processor could use it. In addition to an unambiguous available firmware map entry and the existing BDA/EBDA and Multiboot exclusions, that requires verified bounds for the loaded kernel image, boot processor stack, bootloader and firmware data, and all allocator-owned memory. The page must remain identity-mapped with the required permissions and memory type; the ordinary mapping guard alone does not establish that lifetime. A timeout does not prove a processor has stopped: the trampoline, handoff and private stack must not be reused until access is demonstrably impossible. These requirements are not yet established by the current candidate scanner.
 
-The PowerShell script ``Diagnostics/DeveloperValidation/SecondaryProcessorGateValidation.ps1`` builds and boots x86 TestWorld in QEMU to check default-off and Limine-scoped opt-in startup, including parked acknowledgements and distinct candidate reservations and mappings with up to eight virtual CPUs. It also verifies that a configured bootstrap stack whose sentinel words cross the highest candidate page causes that page to be rejected. ``Diagnostics/DeveloperValidation/PitTimerValidation.ps1`` boots a separate test image that measures the PM timer helper's 10 ms, 200 microsecond and 50 ms intervals against PIT channel 0, checks invalid interval rejection, and then runs TestWorld. Pass ``-OutputRoot`` to either script to isolate its build and runtime artifacts. Host-side tests in ``Mosa.Kernel.BareMetal.xUnit`` exercise the candidate selector, Multiboot parser and APIC attachment logic with synthetic memory and registers. Those tests do not prove complete ownership, actual firmware routing, hardware IPI delivery or processor startup.
-
-``Diagnostics/DeveloperValidation/SecondaryProcessorStartupProbe.ps1`` reproduces the QEMU-only startup and missing-processor experiments. It builds test-only kernel variants while retaining the production Limine-scoped ownership gate in a uniquely named isolated output directory, never in the normal build output. Separate test-only builds inject a parked failure status or send an NMI to a parked secondary, and check that a failed startup timer, invalid stack or page-table mapping, or an existing stack alias prevents an IPI; modified test state is restored before the rest of the boot where applicable. The NMI test uses test-only raw APIC writes and waits for the trampoline's failure status before checking that later startup stops. Further test-only boots check identity-map retries, deliberate conflicting mappings, and protected frame releases, including after a parked acknowledgement or timeout. The release probes also verify that an unrelated allocated frame can still be released. It also checks that two busy threads on the boot processor observe one another's progress through timer preemption after an eight-CPU startup and after failure paths. This probe checks parked startup and BSP scheduling, not AP scheduling. Test-only injected-failure variants do not claim to validate all physical hardware or the complete GC and interrupt contracts. The script accepts ``-Optimization`` and ``-OutputRoot``; it reports the directory containing its artifacts.
-
-
-The separate ``Diagnostics/X86SecondaryProcessorProbe/Run.ps1`` starts the preassembled kernel trampoline on a QEMU secondary processor with a disposable handoff and identity-mapped page tables, including an intentional page fault. It also assembles disposable test-only trampoline variants to simulate an absent APIC feature, non-uncacheable PAT entry, x2APIC mode, and PAE mode on the secondary; these are injected register results, not tests of those hardware configurations. ``RunMulti.ps1`` uses distinct trampoline pages and handoffs to start three secondaries in four-CPU QEMU, checks missing-processor cases, holds one secondary until another has acknowledged, and sends an NMI to a parked secondary while checking the others remain parked. Its isolated PIC test also observes timer interrupts during INIT/SIPI without changing the boot processor's local APIC SVR or LINT registers. These are not MOSA kernel boots and do not establish the ownership, kernel interrupt routing, early-transition NMI safety, or resource-lifetime prerequisites above.
 
 There are many allocators in the BareMetal kernel, each having their own specific purpose (we'll explain them in a bit).
 This one temporarily allows the use of ``Mosa.Runtime.GC.AllocateMemory()`` method before setting up the true GC
@@ -277,10 +271,20 @@ these devices in the system.
     foreach (var partition in deviceService.GetDevices<IPartitionDevice>())
 		FileManager.Register(new FatFileSystem(partition.DeviceDriver as IPartitionDevice));
 
-We haven't finished talking about services, though. This part of the code here first **initializes** all partitions
-in **all disks**, then iterates over all the partitions to register them as FAT file systems, if they contain one.
-Indeed, the ``FileManager.Register()`` method will not actually register the file system if it doesn't contain a valid
-FAT (File Allocation Table).
+We haven't finished talking about services, though. This part of the code here first **initializes** discovered
+partitions on online disks, then registers them as FAT file systems if they contain a valid FAT (File Allocation Table).
+Discovery supports primary MBR partitions and the primary GPT on 512-byte-sector disks. A protective MBR selects GPT;
+its entry is never exposed as a filesystem, even if the GPT is invalid. GPT header and entry-array CRCs, locations,
+and partition bounds are checked before any GPT partitions are exposed. GPT discovery currently limits the table to
+4096 entries and 4 MiB and does not recover from the backup GPT; extended MBR partitions are not traversed. Partition
+addresses and lengths are 64-bit, but individual disk drivers and the FAT implementation can impose lower limits.
+
+Each discovered physical disk also exposes ``IDiskIOStatistics`` on its device driver. ``GetIOStatistics()`` returns a
+consistent snapshot of successful read and write request, block, and byte totals, plus failed request totals. Counts cover
+requests through the disk device, including partition and filesystem I/O, not direct controller calls. Failed requests may
+have partially transferred data; their blocks and bytes are not counted because controllers do not report partial completion.
+Successful zero-block requests are excluded, invalid requests that return false are failures, and counters wrap at 64 bits.
+Counters begin at zero when the disk driver is created and include discovery I/O; no monitoring display is provided yet.
 
 .. code-block:: csharp
 
@@ -401,41 +405,7 @@ acknowledgment. Vector 255 is reserved for local-APIC spurious interrupts and re
 supported x64 Nova SMP path uses vector 247 for secondary local-APIC scheduler timers and vector 248 for acknowledged
 TLB shootdowns, matching x86. Scheduler vectors 251-254 dispatch thread operations; the BSP dispatches the existing IRQ0
 clock after its PIC EOI. AP timer calibration uses the ACPI I/O PM timer. Multicore GC safety is not supported.
-TestWorld's opt-in UEFI probe checks software vectors 32, 47, 250 and 255, interrupt-state restoration, and two QEMU PIT IRQ0 deliveries including acknowledgment.
-It also checks the APIC base MSR and full-width PAT MSR against the bundled QEMU/EDK2 configuration, without configuring APIC.
-The Limine RSDP response is used to validate and inventory firmware MADT processor entries; the enabled count is exposed separately
-from running processors. A read-only probe checks an existing APIC direct mapping's translation and PAT type without accessing
-APIC MMIO. A bounded read-only walk of all present page-table leaves counts aliases and non-UC PAT types; bundled QEMU/EDK2
-reports two aliases and two PAT conflicts, not necessarily different effective memory types. A separate read-only BSP MTRR
-snapshot supports validated Intel variable ranges; the diagnostic's ``-IntelMtrrProbe`` expects type UC in bundled QEMU.
-The optional AP MTRR probe compares each quarantined AP's xAPIC base, PAT and APIC-page MTRR type with the BSP; an injected
-mismatch checks that subsequent APs are not released. An additional sequential AP register probe holds the mapping lock across
-each AP's read and return, checks the BSP audit before and after, and verifies the AP's root, paging mode, memory types, ID and
-version. It records SVR, priorities, ICR and timer/LINT routing state when the APIC supports those LVT entries; an injected ID
-mismatch stops later releases. Audited APIC pages are protected against changes through the page-table and frame-release APIs,
-but raw page-table writes and memory-type changes remain outside that protection. The separate opt-in IPI
-probe requires that audit, temporarily enables a quiescent AP's local APIC, and sends two acknowledged IPIs before restoring
-its SVR and containment IDT. A sender failure retains the shared IDT and mapping while the AP waits; it is not recoverable.
-A separate QEMU probe delays interrupt acceptance until a shortened sender acknowledgement wait expires, then verifies delivery
-while the AP remains in its managed wait. It does not simulate delayed bus delivery or recovery after the BSP stops.
-This QEMU diagnostic does not establish general interrupt routing, AP scheduling, TLB shootdown, GC coordination or hardware safety.
-A BSP-only audit proves the currently observed aliases UC only when the
-Intel MTRR is UC, all PAT entries are valid, and at least one alias exists; other combinations remain inconclusive. The snapshots
-do not prevent subsequent changes or establish APIC attachment. A separately gated single-BSP register probe holds the mapping lock,
-requires a proven UC audit and no Limine SMP request, and reads APIC ID, version and spurious vector through the existing direct mapping.
-It rechecks its BSP state after the reads but cannot exclude external firmware changes; it does not attach or configure APIC. The bundled
-QEMU/EDK2 spurious register is ``0x10F``, not the ``0x1FF`` required by x86's existing attachment. Mapping updates are serialized and
-virtual reservations skip present leaves, but there is no remote TLB shootdown or protection against raw page-table writes.
-The diagnostic can check QEMU firmware CPU entries with ``-Processors``. When
-``-SecondaryProcessors`` is also specified, the image includes a Limine SMP request and Limine starts and parks APs before kernel
-entry. MOSA validates the response against the MADT and reports its parked count; this is Limine's report, not independent AP
-acknowledgement. MOSA protects bootloader-reclaimable frames and mappings while the request is active, including large pages that
-contain them. An additional experimental ``-ApQuarantine`` option releases APs sequentially to a native identity-checking trampoline,
-which acknowledges and permanently halts each AP. The further ``-ApManagedProbe`` option briefly calls a nonallocating managed
-identity check on each AP and verifies return to native parking; it does not enable general managed execution. The separate
-``-ApParallelProbe`` waits until every released AP enters a managed barrier, then the BSP and APs update a shared atomic counter;
-the exact total and return-to-quarantine acknowledgements are checked. An injected readiness failure stops later releases. The probe
-permits overlapping AP execution but does not prove simultaneous increments, allocation, GC, hardware interrupts, or AP scheduling.
+
 It can be combined with ``-ApInterruptProbe`` so APs execute the software interrupt after the entry barrier and restore their own IDTRs.
 With ``-ApInterruptProbe``, each AP also enables SSE, checks its selector, loads the shared kernel IDT, executes software vector 255,
 and restores its containment IDT. This is not a hardware IRQ or APIC/IPI test. A containment handler reports later exceptions;
@@ -634,69 +604,6 @@ Current limitations include:
 
 The startup loop stops after several detected failures, but the reported online count reflects parked acknowledgements,
 not confirmed managed scheduling. A timed-out AP may still be executing, so this is not a general recovery guarantee.
-
-Debugging and validation workflow
-=================================
-
-Host xUnit tests cover allocation-policy decisions, scheduler dispatch ownership, trampoline selection, startup PTE
-verification, and local-APIC register behavior. They use synthetic memory or host threads when a real CPU and firmware are
-not required. They are fast and repeatable, but they do not prove hardware delivery or memory ordering.
-
-QEMU scripts provide the guest-level evidence. Use the gate validation script for Limine startup and candidate ownership,
-and the startup probe for timeout, missing-processor, mapping, NMI, protected-frame and APIC-destination cases:
-
-.. code-block:: powershell
-
-    powershell -NoProfile -ExecutionPolicy Bypass -File Diagnostics/DeveloperValidation/SecondaryProcessorGateValidation.ps1 -Optimization 2
-    powershell -NoProfile -ExecutionPolicy Bypass -File Diagnostics/DeveloperValidation/SecondaryProcessorStartupProbe.ps1 -Optimization 2
-
-The opt-in ``MulticoreLockStress.ps1`` test places one worker on every processor slot and verifies a distinct processor
-mask while the workers use the same C# ``lock``. Workers on slots zero and one perform a coordinated handoff; the handoff
-does not prove the second worker actually spun, since it may be delayed after announcing its intention. Each worker makes
-10,000 protected updates. For N processors the required count is N * 10,000, the weighted sum is N * (N + 1) / 2 * 10,000,
-and overlapping critical-section entries must be zero. Each worker also checks nested x86 interrupt-state save and restore,
-allocates and releases two distinct physical frames, reserves two distinct virtual pages, faults in 16 private virtual pages,
-and checks that reservation, allocation, release, and mapping preserve both enabled and disabled interrupt state. Workers
-also rendezvous before first writes to 16 shared pages and verify all CPU words, unaligned physical-address translations,
-and exactly one new physical frame per page. The x86 fault resolver serializes allocation and initializes new frames through a private scratch mapping before publishing
-the shared PTE; an already-present page is reused rather than allocated and cleared again. Each worker
-also allocates 64 retained managed arrays, verifies their zero initialization, distinct identities and byte patterns, and
-checks allocation with interrupts enabled and disabled. This checks allocation, not multicore garbage collection. Each worker
-also allocates 16 manual blocks at varying alignments and checks zero initialization, non-overlap, size headers, byte patterns,
-and interrupt state. The startup heap-growth check includes a request larger than the default 16 MiB heap. Each processor
-concurrently creates eight pinned threads; the test checks that they all run and terminate with distinct slots, IDs, and
-non-overlapping stacks. It checks cross-core wakeups with distinct object and null system-call responses. It also performs
-50 cooperative handoffs with a second thread pinned to each processor. Both threads install distinct x87/XMM register patterns
-and floating-point control words, checking their preservation across ordinary interrupts and every cooperative handoff.
-A separate per-CPU test yields while holding a recursive monitor, verifies that
-a same-core contender lets its owner run, rejects non-owner Exit, and checks interrupt-disabled acquisition. Eight additional
-handoffs per CPU spin without yielding and require hardware timer preemption, with at least eight observed local ticks;
-both threads also verify their distinct raw floating-point/SIMD state across these timer-only switches.
-The runner requires N to equal the requested QEMU CPU count; its
-timeout fails the run if any worker cannot finish. Without experimental AP scheduling the test cannot pass.
-
-.. code-block:: powershell
-
-    powershell -NoProfile -ExecutionPolicy Bypass -File Diagnostics/DeveloperValidation/MulticoreLockStress.ps1 -Cores 2 -Optimization 2
-
-For investigation only, ``-ExperimentalScheduler`` passes both boot options to the normal x86 kernel. Experimental
-scheduling uses AP-local timer preemption and timer-driven idle wakeups. The mapping test covers acknowledged x86 TLB
-invalidation, but these runs do not establish general device or GC safety. Its output must not be interpreted as production SMP acceptance.
-
-.. code-block:: powershell
-
-    powershell -NoProfile -ExecutionPolicy Bypass -File Diagnostics/DeveloperValidation/MulticoreLockStress.ps1 -Cores 2 -Optimization 2 -ExperimentalScheduler
-
-For a direct kernel boot, build ``Mosa.BareMetal.TestWorld.x86`` and run the launcher with ``-cores`` and the secondary
-processor boot option:
-
-.. code-block:: powershell
-
-    dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x86.dll -cores 4 -o2 -check -test -timeout 30 -bootoptions "serialdebug,secondary-processors=1"
-
-The serial log should show MADT discovery, reserved candidates, sequential INIT/SIPI startup, parked acknowledgements and
-TestWorld completion. AP scheduling begins when the BSP starts the scheduler. A missing log line is meaningful:
-startup may have declined the configuration, or a later validation check may have stopped before IPI delivery.
 
 And we're done! We hope you now understand how the **BareMetal** kernel works better. If you have any questions
 regarding the content of this document, or even any other question, don't hesitate to join our

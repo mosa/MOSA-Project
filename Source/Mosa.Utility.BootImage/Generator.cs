@@ -177,7 +177,7 @@ public static class Generator
 				SerialID = [0x01, 0x02, 0x03, 0x04],
 				SectorsPerTrack = diskGeometry.SectorsPerTrack,
 				NumberOfHeads = diskGeometry.Heads,
-				HiddenSectors = configuration.StartLBA,
+				HiddenSectors = checked((uint)configuration.StartLBA),
 				OSBootCode = null
 			};
 
