@@ -159,6 +159,21 @@ public class FloatingPointEncodingTests
 	}
 
 	[Fact]
+	public void RoundTowardNegativeInfinity_EncodesAndValidatesWidths()
+	{
+		var registers = new PhysicalRegisters(false);
+		var s3 = registers.AllocateR4(CPURegister.d3);
+		var s4 = registers.AllocateR4(CPURegister.d4);
+		var d3 = registers.AllocateR8(CPURegister.d3);
+		var d4 = registers.AllocateR8(CPURegister.d4);
+
+		Assert.Equal(0x1E254083u, EmitWord(new Node(A64.Frintm32, s3, s4)));
+		Assert.Equal(0x1E654083u, EmitWord(new Node(A64.Frintm64, d3, d4)));
+		Assert.Throws<CompilerException>(() => EmitWord(new Node(A64.Frintm32, d3, s4)));
+		Assert.Throws<CompilerException>(() => EmitWord(new Node(A64.Frintm64, d3, s4)));
+	}
+
+	[Fact]
 	public void ImmediateMoves_EncodeModifiedImmediateBytes()
 	{
 		var registers = new PhysicalRegisters(false);

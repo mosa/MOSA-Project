@@ -148,6 +148,22 @@ public class InstructionEncodingTests
 	}
 
 	[Fact]
+	public void ARM64SchedulerSystemCall_UsesDispatchVectorThree()
+	{
+		var block = new BasicBlocks().CreateBlock();
+		var context = new Context(block.AfterFirst);
+		context.SetInstruction(IR.IntrinsicMethodCall);
+		var intrinsicMethods = typeof(A64).Assembly.GetType("Mosa.Compiler.ARM64.Intrinsic.IntrinsicMethods");
+		var handler = intrinsicMethods.GetMethod("TriggerSchedulerSystemCall", BindingFlags.NonPublic | BindingFlags.Static);
+
+		handler.Invoke(null, new object[] { context, new Transform() });
+
+		Assert.Same(A64.Svc, context.Instruction);
+		Assert.Equal(3u, context.Operand1.ConstantUnsigned32);
+		Assert.Equal(0xD4000061u, EmitWord(context.Node));
+	}
+
+	[Fact]
 	public void ARM64SwitchContext_ExpandsIntoCatalogInstructions()
 	{
 		var linker = CreateLinker(0x1000);

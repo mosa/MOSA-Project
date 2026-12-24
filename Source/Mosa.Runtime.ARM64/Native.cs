@@ -22,6 +22,12 @@ public static class Native
 	[DllImport("Mosa.Compiler.ARM64.Intrinsic::SquareRoot64")]
 	public static extern double SquareRoot(double value);
 
+	[DllImport("Mosa.Compiler.ARM64.Intrinsic::Frintm32")]
+	public static extern float Frintm(float value);
+
+	[DllImport("Mosa.Compiler.ARM64.Intrinsic::Frintm64")]
+	public static extern double Frintm(double value);
+
 	[DllImport("Mosa.Compiler.ARM64.Intrinsic::AtomicCompareExchange32")]
 	public static extern int AtomicCompareExchange32(ref int location, int value, int comparand);
 

@@ -83,6 +83,14 @@ public static class Boot
             && SqrtDoubleBits(9d) == 0x4008000000000000UL && SqrtDoubleBits(-0d) == 0x8000000000000000UL
             && (SqrtDoubleBits(-1d) & 0x7FF8000000000000UL) == 0x7FF8000000000000UL
             && SqrtSingleBits(16f) == 0x40800000u && SqrtSingleBits(-0f) == 0x80000000u
+            && FloorDoubleBits(1.25d) == 0x3FF0000000000000UL && FloorDoubleBits(-1.25d) == 0xC000000000000000UL
+            && FloorDoubleBits(-0d) == 0x8000000000000000UL && FloorDoubleBits(new FloatingBits { Wide = 0x8000000000000001UL }.Double) == 0xBFF0000000000000UL
+            && FloorDoubleBits(new FloatingBits { Wide = 0x7FF0000000000000UL }.Double) == 0x7FF0000000000000UL
+            && (FloorDoubleBits(new FloatingBits { Wide = 0x7FF8000000000000UL }.Double) & 0x7FF8000000000000UL) == 0x7FF8000000000000UL
+            && FloorSingleBits(1.25f) == 0x3F800000u && FloorSingleBits(-1.25f) == 0xC0000000u
+            && FloorSingleBits(-0f) == 0x80000000u && FloorSingleBits(new FloatingBits { Word = 0x80000001u }.Single) == 0xBF800000u
+            && FloorSingleBits(new FloatingBits { Word = 0x7F800000u }.Single) == 0x7F800000u
+            && (FloorSingleBits(new FloatingBits { Word = 0x7FC00000u }.Single) & 0x7FC00000u) == 0x7FC00000u
             && RemainderDoubleBits(-5d, 3d) == 0xC000000000000000UL
             && RemainderDoubleBits(-0d, 3d) == 0x8000000000000000UL
             && RemainderSingleBits(5f, -3f) == 0x40000000u
@@ -190,6 +198,12 @@ public static class Boot
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static uint SqrtSingleBits(float value) => new FloatingBits { Single = System.MathF.Sqrt(value) }.Word;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static ulong FloorDoubleBits(double value) => new FloatingBits { Double = System.Math.Floor(value) }.Wide;
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static uint FloorSingleBits(float value) => new FloatingBits { Single = System.MathF.Floor(value) }.Word;
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static ulong RemainderDoubleBits(double left, double right) => new FloatingBits { Double = left % right }.Wide;

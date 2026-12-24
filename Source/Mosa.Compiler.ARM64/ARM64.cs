@@ -39,6 +39,8 @@ public static class ARM64
 	public static readonly BaseInstruction FCvtZU64To32 = new FCvtZU64To32();
 	public static readonly BaseInstruction FCvtZU32To64 = new FCvtZU32To64();
 	public static readonly BaseInstruction FCvtZU64To64 = new FCvtZU64To64();
+	public static readonly BaseInstruction Frintm32 = new Frintm32();
+	public static readonly BaseInstruction Frintm64 = new Frintm64();
 	public static readonly BaseInstruction FSqrt32 = new FSqrt32();
 	public static readonly BaseInstruction FSqrt64 = new FSqrt64();
 	public static readonly BaseInstruction FMovToInt32 = new FMovToInt32();

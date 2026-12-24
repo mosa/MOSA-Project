@@ -840,6 +840,40 @@ public sealed class LoweringTests
 		Assert.Contains(LoadParamSignExtend32x64.Instance, IRTransforms.List);
 	}
 
+	[Theory]
+	[InlineData(0, false)]
+	[InlineData(0, true)]
+	[InlineData(1, false)]
+	[InlineData(1, true)]
+	[InlineData(2, false)]
+	[InlineData(2, true)]
+	[InlineData(3, false)]
+	[InlineData(3, true)]
+	[InlineData(4, false)]
+	[InlineData(4, true)]
+	public void ExtendedParameters_UseFrameAndMatchingLoad(int kind, bool wideResult)
+	{
+		var transform = CreateTransform(out var registers, out var frame, out _);
+		var result = wideResult ? registers.Allocate64() : registers.Allocate32();
+		var lowering = kind switch
+		{
+			0 => (IR.LoadParamSignExtend8x64, A64.Ldrsb64, (LoadParamExtended64)LoadParamSignExtend8x64.Instance),
+			1 => (IR.LoadParamSignExtend16x64, A64.Ldrsh64, LoadParamSignExtend16x64.Instance),
+			2 => (IR.LoadParamZeroExtend8x64, A64.Ldr8, LoadParamZeroExtend8x64.Instance),
+			3 => (IR.LoadParamZeroExtend16x64, A64.Ldr16, LoadParamZeroExtend16x64.Instance),
+			_ => (IR.LoadParamZeroExtend32x64, A64.Ldr32, LoadParamZeroExtend32x64.Instance)
+		};
+		var context = CreateContext(lowering.Item1, result, Operand.CreateConstant32(12));
+
+		lowering.Item3.Transform(context, transform);
+
+		Assert.Same(lowering.Item2, context.Instruction);
+		Assert.Same(result, context.Result);
+		Assert.Same(frame, context.Operand1);
+		Assert.Equal(12ul, context.Operand2.ConstantUnsigned64);
+		Assert.Contains(lowering.Item3, IRTransforms.List);
+	}
+
 	[Fact]
 	public void UnsignedMultiply64_ZeroExtends32BitOperand()
 	{

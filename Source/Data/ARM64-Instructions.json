@@ -326,6 +326,30 @@
 			]
 		},
 		{
+			"Name": "Frintm32",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Round single precision toward negative infinity",
+			"OpcodeEncoding": [
+				{ "Condition": "[fp32result]", "Encoding": "0x1E25|010000|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1" }
+			]
+		},
+		{
+			"Name": "Frintm64",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Round double precision toward negative infinity",
+			"OpcodeEncoding": [
+				{ "Condition": "[fp64result]", "Encoding": "0x1E65|010000|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1" }
+			]
+		},
+		{
 			"Name": "FSqrt32",
 			"FamilyName": "ARM64",
 			"UnspecifiedSideEffect": "true",
