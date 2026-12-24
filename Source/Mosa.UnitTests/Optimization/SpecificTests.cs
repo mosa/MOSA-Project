@@ -146,6 +146,30 @@ public static class SpecificTests
 	public static long ShiftRightI8By1(long x) => x << 1;
 
 	[MosaUnitTest(Series = "I8")]
+	public static long ArithShiftRightI8By0(long x) => x >> 0;
+
+	[MosaUnitTest(Series = "I8")]
+	public static long ArithShiftRightI8By1(long x) => x >> 1;
+
+	[MosaUnitTest(Series = "I8")]
+	public static long ArithShiftRightI8By31(long x) => x >> 31;
+
+	[MosaUnitTest(Series = "I8")]
+	public static long ArithShiftRightI8By32(long x) => x >> 32;
+
+	[MosaUnitTest(Series = "I8")]
+	public static long ArithShiftRightI8By33(long x) => x >> 33;
+
+	[MosaUnitTest(Series = "I8")]
+	public static long ArithShiftRightI8By63(long x) => x >> 63;
+
+	[MosaUnitTest(Series = "I8")]
+	public static long ArithShiftRightI8By65(long x) => x >> 65;
+
+	[MosaUnitTest(Series = "I8")]
+	public static long ArithShiftRightI8ByNegative1(long x) => x >> -1;
+
+	[MosaUnitTest(Series = "I8")]
 	public static long ShiftRightI8By2(long x) => x >> 2;
 
 	[MosaUnitTest(Series = "I8")]
@@ -263,4 +287,16 @@ public static class SpecificTests
 	{
 		return a * 9;
 	}
+
+	[MosaUnitTest(Series = "I8")]
+	public static bool CompareSigned64LessThanZero(long value) => value < 0;
+
+	[MosaUnitTest(Series = "I8")]
+	public static bool CompareSigned64GreaterOrEqualZero(long value) => value >= 0;
+
+	[MosaUnitTest(Series = "I8")]
+	public static bool CompareSigned64GreaterThanZero(long value) => value > 0;
+
+	[MosaUnitTest(Series = "I8")]
+	public static bool CompareSigned64LessOrEqualZero(long value) => value <= 0;
 }

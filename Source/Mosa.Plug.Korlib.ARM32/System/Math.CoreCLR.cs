@@ -1,5 +1,6 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using Mosa.Runtime.ARM32;
 using Mosa.Runtime.Plug;
 
 namespace Mosa.Plug.Korlib.System.x86;
@@ -21,8 +22,7 @@ internal static class Math
 	[Plug("System.Math::Sqrt")]
 	internal static double Sqrt(double d)
 	{
-		//return Native.Sqrtsd(d);
-		return 0d;
+		return Native.SquareRoot(d);
 	}
 
 	[Plug("System.Math::Ceiling")]
