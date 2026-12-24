@@ -1,6 +1,7 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Diagnostics;
+using System.Net;
 using System.Reflection;
 using Mosa.Compiler.Framework;
 using Mosa.Compiler.Framework.Stages;
@@ -23,6 +24,20 @@ public class UnitTestSystem
 		{
 			Stopwatch.Start();
 			var arguments = args.ToList();
+			IPEndPoint physicalEndpoint = null;
+			var physicalIndex = arguments.IndexOf("-physical-tcp");
+			if (physicalIndex >= 0)
+			{
+				if (arguments.LastIndexOf("-physical-tcp") != physicalIndex || physicalIndex + 2 >= arguments.Count ||
+					!IPAddress.TryParse(arguments[physicalIndex + 1], out var address) || !IPAddress.IsLoopback(address) ||
+					!ushort.TryParse(arguments[physicalIndex + 2], out var port) || port == 0 || !arguments.Contains("-image"))
+				{
+					OutputStatus("ERROR: -physical-tcp requires a loopback IP, TCP port, and explicit -image path.");
+					return 1;
+				}
+				physicalEndpoint = new IPEndPoint(address, port);
+				arguments.RemoveRange(physicalIndex, 3);
+			}
 			string stageAssembly = null;
 			string stageName = null;
 			var stageIndex = arguments.IndexOf("-ir-stage");
@@ -91,7 +106,7 @@ public class UnitTestSystem
 
 			OutputStatus("Starting Unit Test Engine...");
 
-			using var unitTestEngine = new UnitTestEngine(MosaSettings, OutputStatus, hooksFactory);
+			using var unitTestEngine = new UnitTestEngine(MosaSettings, OutputStatus, hooksFactory, physicalEndpoint);
 
 			if (unitTestEngine.IsAborted)
 			{

@@ -127,8 +127,26 @@ they persist.
 ## Unit-test continuation
 
 The successful physical run used Nova and did not execute MOSA unit tests. Do
-not report unit-test success based on that boot. Build a suitable bootable
-unit-test image and establish its test-result transport and completion signal
-before attempting the physical workflow; confirm results from that target. The
-normal x86 QEMU validation workflow is documented in
-`Diagnostics\DeveloperValidation` and `Source\Docs\unit-tests.rst`.
+not report unit-test success based on that boot. Once the USB serial adapter is
+available, build `Mosa.Tool.HardwareServices`, `Mosa.Utility.UnitTests`,
+`Mosa.UnitTests.BareMetal.x86` and `Mosa.Plug.Korlib.x86`, then run:
+
+```powershell
+python Diagnostics\HardwareServices\physical_unit_tests.py --address 192.168.86.4 --mac 18:03:73:4B:8E:1F --com COM3 --ipxe C:\path\to\undionly.kpxe --memdisk C:\path\to\memdisk --output C:\path\to\new-run --filter CallOrderTests.CallOrderI4I4_2
+```
+
+Substitute current values. The output directory must not exist. The script
+starts a local serial bridge, builds the exact test image, connects the runner,
+stages BIOS PXE files in that new directory, starts TFTP and ProxyDHCP, and
+prompts for a manual target boot. It logs prefixed text and the test summary in
+`session.log` and stops only its own processes. It never controls power. A
+failure or disconnect aborts without resetting the target. Port conflicts fail
+rather than stopping existing services. Physical serial and test execution are
+not yet verified. For a disposable QEMU relay check, build the same projects and
+run `python Diagnostics\DeveloperValidation\PhysicalUnitTestValidation.py`.
+
+Prefer readable, filterable text for future diagnostics, potentially including
+standard records for method entry/exit, parameters and data points. This is a
+future design direction, not permission to rewrite existing drivers or output.
+The current x86 host-driven unit-test exchange is binary; do not interleave text
+with it. Serial debugging remains off unless explicitly required.
