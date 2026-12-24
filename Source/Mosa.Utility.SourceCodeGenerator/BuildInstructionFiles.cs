@@ -788,6 +788,7 @@ public class BuildInstructionFiles : BuildBaseTemplate
 	{
 		var steps = bits.Split('|');
 		var tabs = "\t\t\t\t\t\t\t\t\t".Substring(0, index + 2);
+		var start = Lines.Length;
 
 		foreach (var s in steps)
 		{
@@ -936,6 +937,10 @@ public class BuildInstructionFiles : BuildBaseTemplate
 				}
 			}
 		}
+
+		var emitted = Lines.ToString(start, Lines.Length - start);
+		Lines.Length = start;
+		Lines.Append(OpcodeAppendCombiner.Combine(emitted));
 	}
 
 	private static void GetCodes(string part, ref string code, ref string postcode, ref string postparam)

@@ -26,12 +26,10 @@ public sealed class Bkpt : ARM64Instruction
 
 		if (node.Operand1.IsResolvedConstant && node.Operand1.ConstantUnsigned64 <= 65535)
 		{
-			opcodeEncoder.Append4Bits(0b1101);
-			opcodeEncoder.Append4Bits(0b0100);
+			opcodeEncoder.Append8Bits(0xD4);
 			opcodeEncoder.Append3Bits(0b001);
 			opcodeEncoder.Append16BitImmediate(node.Operand1);
-			opcodeEncoder.Append4Bits(0b0000);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append5Bits(0b00000);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 			return;

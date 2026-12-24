@@ -24,16 +24,11 @@ public sealed class Sub32 : ARM64Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b1);
+			opcodeEncoder.Append2Bits(0b01);
 			opcodeEncoder.Append1Bit(node.IsSetFlags ? 1 : 0);
-			opcodeEncoder.Append4Bits(0b0101);
-			opcodeEncoder.Append1Bit(0b1);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append8Bits(0x58);
 			opcodeEncoder.Append5Bits(node.Operand2.Register.RegisterCode);
-			opcodeEncoder.Append4Bits(0b0000);
-			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append6Bits(0b000000);
 			opcodeEncoder.Append5Bits(node.Operand1.Register.RegisterCode);
 			opcodeEncoder.Append5Bits(node.Result.Register.RegisterCode);
 
@@ -43,12 +38,9 @@ public sealed class Sub32 : ARM64Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsResolvedConstant && node.Operand2.ConstantUnsigned64 <= 4095)
 		{
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b1);
+			opcodeEncoder.Append2Bits(0b01);
 			opcodeEncoder.Append1Bit(node.IsSetFlags ? 1 : 0);
-			opcodeEncoder.Append4Bits(0b1000);
-			opcodeEncoder.Append2Bits(0b10);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append7Bits(0b1000100);
 			opcodeEncoder.Append12BitImmediate(node.Operand2);
 			opcodeEncoder.Append5Bits(node.Operand1.Register.RegisterCode);
 			opcodeEncoder.Append5Bits(node.Result.Register.RegisterCode);
@@ -59,12 +51,9 @@ public sealed class Sub32 : ARM64Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsResolvedConstant && node.Operand2.ConstantUnsigned64 % 4096 == 0 && node.Operand2.ConstantUnsigned64 <= 16773120)
 		{
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b1);
+			opcodeEncoder.Append2Bits(0b01);
 			opcodeEncoder.Append1Bit(node.IsSetFlags ? 1 : 0);
-			opcodeEncoder.Append4Bits(0b1000);
-			opcodeEncoder.Append2Bits(0b10);
-			opcodeEncoder.Append1Bit(0b1);
+			opcodeEncoder.Append7Bits(0b1000101);
 			opcodeEncoder.Append12BitImmediate(node.Operand2, 12);
 			opcodeEncoder.Append5Bits(node.Operand1.Register.RegisterCode);
 			opcodeEncoder.Append5Bits(node.Result.Register.RegisterCode);

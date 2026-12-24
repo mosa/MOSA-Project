@@ -31,8 +31,7 @@ public sealed class Ldxr64 : ARM64Instruction
 		if (node.Operand1.IsPhysicalRegister)
 		{
 			opcodeEncoder.Append2Bits(0b11);
-			opcodeEncoder.Append8Bits(0b00100001);
-			opcodeEncoder.Append8Bits(0b01111101);
+			opcodeEncoder.Append16Bits(0x217D);
 			opcodeEncoder.Append4Bits(0b1111);
 			opcodeEncoder.Append5Bits(node.Operand1.Register.RegisterCode);
 			opcodeEncoder.Append5Bits(node.Result.Register.RegisterCode);

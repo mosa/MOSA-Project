@@ -22,8 +22,7 @@ public sealed class Pause : X86Instruction
 		System.Diagnostics.Debug.Assert(node.OperandCount == 0);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
-		opcodeEncoder.Append8Bits(0xF3);
-		opcodeEncoder.Append8Bits(0x90);
+		opcodeEncoder.Append16Bits(0xF390);
 
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 	}

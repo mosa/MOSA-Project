@@ -34,8 +34,7 @@ public sealed class Rcr32 : X86Instruction
 		if (node.Operand2.IsPhysicalRegister)
 		{
 			opcodeEncoder.Append8Bits(0xD3);
-			opcodeEncoder.Append2Bits(0b11);
-			opcodeEncoder.Append3Bits(0b011);
+			opcodeEncoder.Append5Bits(0b11011);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
@@ -45,8 +44,7 @@ public sealed class Rcr32 : X86Instruction
 		if (node.Operand2.IsConstantOne)
 		{
 			opcodeEncoder.Append8Bits(0xD1);
-			opcodeEncoder.Append2Bits(0b11);
-			opcodeEncoder.Append3Bits(0b011);
+			opcodeEncoder.Append5Bits(0b11011);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
@@ -56,8 +54,7 @@ public sealed class Rcr32 : X86Instruction
 		if (node.Operand2.IsConstant)
 		{
 			opcodeEncoder.Append8Bits(0xC1);
-			opcodeEncoder.Append2Bits(0b11);
-			opcodeEncoder.Append3Bits(0b011);
+			opcodeEncoder.Append5Bits(0b11011);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
 			opcodeEncoder.AppendInteger8(node.Operand2);
 

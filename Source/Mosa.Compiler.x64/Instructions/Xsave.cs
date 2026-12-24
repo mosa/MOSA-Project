@@ -31,18 +31,10 @@ public sealed class Xsave : X64Instruction
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsPhysicalRegister && node.Operand2.Register.RegisterCode == 0 && node.Operand3.IsPhysicalRegister && node.Operand3.Register.RegisterCode == 2)
 		{
 			opcodeEncoder.SuppressByte(0x40);
-			opcodeEncoder.Append4Bits(0b0100);
-			opcodeEncoder.Append1Bit(0b1);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append7Bits(0b0100100);
 			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
-			opcodeEncoder.Append8Bits(0x0F);
-			opcodeEncoder.Append8Bits(0xAE);
-			opcodeEncoder.Append2Bits(0b01);
-			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.Append24Bits(0x0FAE64);
+			opcodeEncoder.Append5Bits(0b00100);
 			opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);
 			opcodeEncoder.Append8Bits(0x00);
 

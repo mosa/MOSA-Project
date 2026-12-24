@@ -26,13 +26,10 @@ public sealed class Smull32 : ARM64Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append4Bits(0b1001);
-			opcodeEncoder.Append4Bits(0b1011);
+			opcodeEncoder.Append8Bits(0x9B);
 			opcodeEncoder.Append3Bits(0b001);
 			opcodeEncoder.Append5Bits(node.Operand2.Register.RegisterCode);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append4Bits(0b1111);
-			opcodeEncoder.Append1Bit(0b1);
+			opcodeEncoder.Append6Bits(0b011111);
 			opcodeEncoder.Append5Bits(node.Operand1.Register.RegisterCode);
 			opcodeEncoder.Append5Bits(node.Result.Register.RegisterCode);
 

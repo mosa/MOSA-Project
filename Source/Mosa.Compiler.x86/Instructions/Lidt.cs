@@ -26,10 +26,8 @@ public sealed class Lidt : X86Instruction
 
 		if (node.Operand1.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append8Bits(0x0F);
-			opcodeEncoder.Append8Bits(0x01);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append3Bits(0b011);
+			opcodeEncoder.Append16Bits(0x0F01);
+			opcodeEncoder.Append5Bits(0b00011);
 			opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
@@ -38,11 +36,7 @@ public sealed class Lidt : X86Instruction
 
 		if (node.Operand1.IsConstant)
 		{
-			opcodeEncoder.Append8Bits(0x0F);
-			opcodeEncoder.Append8Bits(0x01);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append3Bits(0b011);
-			opcodeEncoder.Append3Bits(0b101);
+			opcodeEncoder.Append24Bits(0x0F011D);
 			opcodeEncoder.AppendInteger32(node.Operand1);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());

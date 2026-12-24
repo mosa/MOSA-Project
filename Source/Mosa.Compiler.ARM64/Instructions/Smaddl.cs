@@ -24,8 +24,7 @@ public sealed class Smaddl : ARM64Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsPhysicalRegister && node.Operand3.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append4Bits(0b1001);
-			opcodeEncoder.Append4Bits(0b1011);
+			opcodeEncoder.Append8Bits(0x9B);
 			opcodeEncoder.Append3Bits(0b001);
 			opcodeEncoder.Append5Bits(node.Operand2.Register.RegisterCode);
 			opcodeEncoder.Append1Bit(0b0);

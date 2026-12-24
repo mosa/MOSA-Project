@@ -59,8 +59,7 @@ public sealed class Test32 : X86Instruction
 		if (node.Operand2.IsConstant)
 		{
 			opcodeEncoder.Append8Bits(0xF7);
-			opcodeEncoder.Append2Bits(0b11);
-			opcodeEncoder.Append3Bits(0b000);
+			opcodeEncoder.Append5Bits(0b11000);
 			opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);
 			opcodeEncoder.AppendInteger32(node.Operand2);
 

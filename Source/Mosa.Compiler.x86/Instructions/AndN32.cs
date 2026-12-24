@@ -38,16 +38,10 @@ public sealed class AndN32 : X86Instruction
 
 		if (node.Operand2.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append8Bits(0xC4);
-			opcodeEncoder.Append1Bit(0b1);
-			opcodeEncoder.Append1Bit(0b1);
-			opcodeEncoder.Append1Bit(0b1);
-			opcodeEncoder.Append4Bits(0b0001);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append16Bits(0xC4E2);
 			opcodeEncoder.Append1Bit(0b0);
 			opcodeEncoder.Append4BitsNot(node.Operand1.Register.RegisterCode);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append3Bits(0b000);
 			opcodeEncoder.Append8Bits(0xF2);
 			opcodeEncoder.Append2Bits(0b11);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);

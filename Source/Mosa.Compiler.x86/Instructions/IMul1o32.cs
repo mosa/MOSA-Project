@@ -44,8 +44,7 @@ public sealed class IMul1o32 : X86Instruction
 		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode == 0 && node.Operand2.IsPhysicalRegister)
 		{
 			opcodeEncoder.Append8Bits(0xF7);
-			opcodeEncoder.Append2Bits(0b11);
-			opcodeEncoder.Append3Bits(0b101);
+			opcodeEncoder.Append5Bits(0b11101);
 			opcodeEncoder.Append3Bits(node.Operand2.Register.RegisterCode);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());

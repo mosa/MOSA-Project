@@ -28,12 +28,9 @@ public sealed class Shrx64 : X64Instruction
 			opcodeEncoder.Append1BitNot(node.Result.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(0b1);
 			opcodeEncoder.Append1BitNot(node.Operand1.Register.RegisterCode >> 3);
-			opcodeEncoder.Append4Bits(0b0001);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b1);
+			opcodeEncoder.Append6Bits(0b000101);
 			opcodeEncoder.Append4BitsNot(node.Operand2.Register.RegisterCode);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append2Bits(0b11);
+			opcodeEncoder.Append3Bits(0b011);
 			opcodeEncoder.Append8Bits(0xF7);
 			opcodeEncoder.Append2Bits(0b11);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);

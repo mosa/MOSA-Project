@@ -28,8 +28,7 @@ public sealed class Bl : ARM64Instruction
 
 		if (node.Operand1.IsConstant)
 		{
-			opcodeEncoder.Append4Bits(0b1001);
-			opcodeEncoder.Append2Bits(0b01);
+			opcodeEncoder.Append6Bits(0b100101);
 			opcodeEncoder.EmitRelative26x4(node.Operand1);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
