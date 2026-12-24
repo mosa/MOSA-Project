@@ -55,6 +55,26 @@ public class UnitTestRecoveryTests
 		Assert.Contains(messages, message => message.StartsWith("ERROR: No QEMU workers remain available;"));
 	}
 
+	[Fact]
+	public void PhysicalDisconnectAbortsWithoutRetryingOrMarkingPendingTestAsCrashed()
+	{
+		var messages = new List<string>();
+		var worker = CreateWorker(messages);
+		SetField(worker, "_lock", new object());
+		SetField(worker, "PhysicalEndpoint", new IPEndPoint(IPAddress.Loopback, 4000));
+		SetField(worker, "DebugServerEngine", new DebugServerEngine());
+		var active = new UnitTest(new UnitTestInfo(), null) { UnitTestID = 1 };
+		((Dictionary<int, UnitTest>)GetField(worker, "Active")).Add(1, active);
+
+		typeof(UnitTestEngine).GetMethod("CheckEngine", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(worker, null);
+
+		Assert.True(worker.IsAborted);
+		Assert.Equal(UnitTestStatus.Pending, active.Status);
+		Assert.Same(active, ((Dictionary<int, UnitTest>)GetField(worker, "Active"))[1]);
+		Assert.Empty((Queue<UnitTest>)GetField(worker, "RetryQueue"));
+		Assert.Contains(messages, message => message.Contains("no automatic hardware restart"));
+	}
+
 	[Theory]
 	[InlineData(1)]
 	[InlineData(2)]

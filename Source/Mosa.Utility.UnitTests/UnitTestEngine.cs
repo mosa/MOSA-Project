@@ -55,6 +55,7 @@ public class UnitTestEngine : IDisposable
 	private readonly OutputStatusDelegate RunOutputStatus;
 	private OutputStatusDelegate OutputStatus;
 	private readonly Func<CompilerHooks> CompilerHooksFactory;
+	private readonly IPEndPoint PhysicalEndpoint;
 
 	private MosaSettings MosaSettings = new();
 
@@ -96,11 +97,12 @@ public class UnitTestEngine : IDisposable
 
 	#endregion Private Data Members
 
-	public UnitTestEngine(MosaSettings mosaSettings, OutputStatusDelegate outputStatus, Func<CompilerHooks> compilerHooksFactory = null)
+	public UnitTestEngine(MosaSettings mosaSettings, OutputStatusDelegate outputStatus, Func<CompilerHooks> compilerHooksFactory = null, IPEndPoint physicalEndpoint = null)
 	{
 		RunOutputStatus = outputStatus;
 		OutputStatus = outputStatus;
 		CompilerHooksFactory = compilerHooksFactory;
+		PhysicalEndpoint = physicalEndpoint;
 
 		MosaSettings.LoadAppLocations();
 		MosaSettings.SetDefaultSettings();
@@ -108,6 +110,8 @@ public class UnitTestEngine : IDisposable
 		MosaSettings.NormalizeSettings();
 		MosaSettings.ResolveDefaults();
 		UnitTestRunner.ValidatePlatform(MosaSettings);
+		if (PhysicalEndpoint != null && (MosaSettings.Platform != "x86" || MosaSettings.ImageFormat != "img" || MosaSettings.ImageFirmware != "bios"))
+			throw new NotSupportedException("Physical unit-test transport currently requires x86 and a BIOS IMG disk image.");
 		SetRequiredSettings();
 		MosaSettings.ResolveFileAndPathSettings();
 		MosaSettings.AddStandardPlugs();
@@ -313,7 +317,9 @@ public class UnitTestEngine : IDisposable
 				var count = Math.Min(Constant.MaxSendBatch, source.Count);
 				count = Math.Min(count, limit - Active.Count);
 
-				if (MosaSettings.Platform == "ARM32" && Active.Count != 0)
+				if (PhysicalEndpoint != null)
+					count = Active.Count == 0 ? Math.Min(count, 1) : 0;
+				else if (MosaSettings.Platform == "ARM32" && Active.Count != 0)
 					count = 0;
 				else if (MosaSettings.Platform != "ARM32" && count < Constant.MinSendBatch && SendOneCount == 0 && source.Count > Constant.MinSendBatch)
 					count = 0;
@@ -417,7 +423,7 @@ public class UnitTestEngine : IDisposable
 			Monitor.PulseAll(Queue);
 		}
 
-		WorkerCount = ResolveWorkerCount(MosaSettings.UnitTestWorkers, State.Total);
+		WorkerCount = PhysicalEndpoint == null ? ResolveWorkerCount(MosaSettings.UnitTestWorkers, State.Total) : 1;
 		StartWorkers();
 	}
 
@@ -467,6 +473,12 @@ public class UnitTestEngine : IDisposable
 
 			MosaSettings = builder.MosaSettings; // Switch to builder settings
 
+			if (builder.IsSucccessful && PhysicalEndpoint != null)
+			{
+				if (!File.Exists(MosaSettings.ImageFile))
+					throw new IOException("Physical unit-test disk image was not created.");
+				OutputStatus($"Physical unit-test image ready: {MosaSettings.ImageFile}");
+			}
 			return builder.IsSucccessful;
 		}
 		catch (CompilerException ex)
@@ -603,7 +615,7 @@ public class UnitTestEngine : IDisposable
 
 		if (connectionError != null && !Stopping)
 		{
-			var endpoint = MosaSettings.EmulatorSerial == "pipe" ? MosaSettings.EmulatorSerialPipe : $"{MosaSettings.EmulatorSerialHost}:{MosaSettings.EmulatorSerialPort}";
+			var endpoint = PhysicalEndpoint?.ToString() ?? (MosaSettings.EmulatorSerial == "pipe" ? MosaSettings.EmulatorSerialPipe : $"{MosaSettings.EmulatorSerialHost}:{MosaSettings.EmulatorSerialPort}");
 			OutputStatus($"ERROR: Debug connection to {endpoint} failed: {connectionError}");
 		}
 
@@ -613,6 +625,24 @@ public class UnitTestEngine : IDisposable
 	private void Connect()
 	{
 		DebugServerEngine.Stream = null;
+		if (PhysicalEndpoint != null)
+		{
+			var client = new TcpClient(PhysicalEndpoint.AddressFamily);
+			var connected = false;
+			try
+			{
+				client.Connect(PhysicalEndpoint);
+				client.NoDelay = true;
+				DebugServerEngine.Stream = new DebugNetworkStream(client.Client, true);
+				connected = true;
+			}
+			finally
+			{
+				if (!connected)
+					client.Dispose();
+			}
+			return;
+		}
 
 		switch (MosaSettings.EmulatorSerial)
 		{
@@ -661,10 +691,9 @@ public class UnitTestEngine : IDisposable
 		WorkerListener = null;
 		BootMonitor?.Dispose();
 		BootMonitor = null;
+		DebugServerEngine?.Disconnect();
 		if (Process == null)
 			return;
-
-		DebugServerEngine?.Disconnect();
 
 		Process.StandardInput.Close();
 		if (!Process.WaitForExit(8000))
@@ -703,7 +732,7 @@ public class UnitTestEngine : IDisposable
 				return true;
 			}
 
-			if (Process == null || Process.HasExited || !DebugServerEngine.IsConnected)
+			if ((PhysicalEndpoint == null && (Process == null || Process.HasExited)) || !DebugServerEngine.IsConnected)
 				return false;
 
 			Thread.Sleep(1);
@@ -730,9 +759,11 @@ public class UnitTestEngine : IDisposable
 						return false;
 					OutputStatus("ERROR: Engine start failed!");
 
-					if (WorkerCount == 1)
+					if (PhysicalEndpoint == null && WorkerCount == 1)
 						MosaSettings.EmulatorSerialPort++;
 					KillVirtualMachine();
+					if (PhysicalEndpoint != null)
+						return false;
 				}
 
 				Thread.Sleep(Constant.ConnectionDelay);
@@ -746,11 +777,9 @@ public class UnitTestEngine : IDisposable
 	{
 		Ready = false;
 
-		if (LaunchVirtualMachine())
-		{
-			// OutputStatus("Virtual machine launched");
-		}
-		else
+		if (PhysicalEndpoint != null)
+			OutputStatus($"Connecting to physical serial bridge at {PhysicalEndpoint}; start the target after staging the image.");
+		else if (!LaunchVirtualMachine())
 		{
 			OutputStatus("ERROR: Unable to launch virtual machine");
 			return false;
@@ -796,14 +825,14 @@ public class UnitTestEngine : IDisposable
 				SendFailed = false;
 				restart = true;
 			}
-			else if (Process == null)
+			else if (PhysicalEndpoint == null && Process == null)
 			{
 				OutputStatus("ERROR: Process not started");
 				restart = true;
 			}
 
 			// Has VM exited? If yes, restart
-			else if (Process.HasExited)
+			else if (PhysicalEndpoint == null && Process.HasExited)
 			{
 				OutputStatus("ERROR: Virtual machine process terminated");
 				restart = true;
@@ -836,6 +865,16 @@ public class UnitTestEngine : IDisposable
 				return;
 
 			KillVirtualMachine();
+			if (PhysicalEndpoint != null)
+			{
+				OutputStatus("ERROR: Physical test run stopped; no automatic hardware restart was attempted.");
+				lock (Queue)
+				{
+					Aborted = true;
+					Monitor.PulseAll(Queue);
+				}
+				return;
+			}
 			lock (Queue)
 			{
 				ConnectionErrors++;
@@ -882,7 +921,7 @@ public class UnitTestEngine : IDisposable
 			var replacement = State.Workers.FirstOrDefault(worker => !worker.Unavailable);
 			if (replacement == null)
 			{
-				OutputStatus("ERROR: No QEMU workers remain available; testing cannot continue.");
+				OutputStatus(PhysicalEndpoint == null ? "ERROR: No QEMU workers remain available; testing cannot continue." : "ERROR: Physical test target is unavailable; testing cannot continue.");
 				Aborted = true;
 			}
 			else

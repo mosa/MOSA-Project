@@ -20,6 +20,25 @@ An unexpected test response ID (including a duplicate response or guest console 
 
 A ready timeout reports the received serial byte count and any receive error, distinguishing a silent guest from a disconnected transport. For x86, it also queries QEMU's status, CPU registers, and VGA text console over a separate loopback monitor connection before terminating the guest. This exposes kernel boot progress even when the guest has not initialized serial output; if VGA text is unavailable, that is reported explicitly. A successful serial connection alone does not prove that the guest booted. With ``-diag``, an execution timeout also reports the first outstanding test, serial diagnostics, and x86 QEMU state; the first outstanding test is not necessarily the one currently executing.
 
+Physical x86 unit tests
+-----------------------
+
+For a coordinated BIOS PXE session, see :doc:`hardware-services`. Alternatively,
+the runner can connect to a loopback serial-to-TCP bridge instead of launching
+QEMU. Build the runner, x86 unit-test guest and x86 plugs, start the serial
+bridge, then run for example::
+
+    dotnet bin/Mosa.Utility.UnitTests.dll -x86 -o0 -check -filter CallOrderTests.CallOrderI4I4_2 -image <new-image-path> -physical-tcp 127.0.0.1 4000 -s UnitTest.Connection.TimeOut=300000
+
+The runner builds the BIOS disk image and prints its path. Stage that exact
+image for the target, then start its BIOS boot after the bridge connects. The
+runner waits for the guest's ready handshake and sends one test at a time; it
+prints the normal text results. The COM1 test protocol itself is binary, so do
+not mix serial diagnostic text into the same stream. A lost connection or test
+timeout aborts the run with incomplete tests; the runner never restarts or
+power-cycles physical hardware. Physical serial execution and PXE unit tests
+have not yet been verified on hardware.
+
 Parallel x86 workers
 --------------------
 

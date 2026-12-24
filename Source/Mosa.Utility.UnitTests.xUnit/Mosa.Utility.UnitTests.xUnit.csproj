@@ -27,6 +27,7 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\Mosa.Utility.UnitTests\Mosa.Utility.UnitTests.csproj" />
+		<ProjectReference Include="..\Mosa.Utility.HardwareServices\Mosa.Utility.HardwareServices.csproj" />
 	</ItemGroup>
 
 </Project>
