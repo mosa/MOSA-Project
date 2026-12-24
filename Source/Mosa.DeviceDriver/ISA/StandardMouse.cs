@@ -41,6 +41,7 @@ public class StandardMouse : BaseDeviceDriver, IMouseDevice
 	private int packetTail;
 	private int droppedPackets;
 	private int overflowPending;
+	private int latestPacketFlags;
 	private uint screenWidth, screenHeight;
 	private PhaseType phase;
 	private byte packetFlags;
@@ -84,6 +85,7 @@ public class StandardMouse : BaseDeviceDriver, IMouseDevice
 		packetTail = 0;
 		Interlocked.Exchange(ref droppedPackets, 0);
 		Interlocked.Exchange(ref overflowPending, 0);
+		Interlocked.Exchange(ref latestPacketFlags, 0);
 	}
 
 	public override void Probe() => Device.Status = DeviceStatus.Available;
@@ -115,6 +117,7 @@ public class StandardMouse : BaseDeviceDriver, IMouseDevice
 				phase = PhaseType.HandleYCoordinate;
 				break;
 			case PhaseType.HandleYCoordinate:
+				Interlocked.Exchange(ref latestPacketFlags, packetFlags);
 				var next = (packetTail + 1) % PacketQueueCapacity;
 				if (next == Interlocked.CompareExchange(ref packetHead, 0, 0))
 				{
@@ -141,17 +144,17 @@ public class StandardMouse : BaseDeviceDriver, IMouseDevice
 			var flags = packet & 0xFF;
 			var x = (packet >> 8) & 0xFF;
 			var y = (packet >> 16) & 0xFF;
-			State = (flags & 0x07) switch
-			{
-				0x01 => MouseState.Left,
-				0x02 => MouseState.Right,
-				_ => MouseState.None
-			};
 			var xOffset = (flags & 0x40) != 0 ? 0 : (flags & 0x10) != 0 ? x - 256 : x;
 			var yOffset = (flags & 0x80) != 0 ? 0 : (flags & 0x20) != 0 ? y - 256 : y;
 			X = (uint)Math.Clamp(X + xOffset, 0, screenWidth);
 			Y = (uint)Math.Clamp(Y - yOffset, 0, screenHeight);
 		}
+		State = (Interlocked.CompareExchange(ref latestPacketFlags, 0, 0) & 0x07) switch
+		{
+			0x01 => MouseState.Left,
+			0x02 => MouseState.Right,
+			_ => MouseState.None
+		};
 		if (Interlocked.Exchange(ref overflowPending, 0) != 0)
 			HAL.DebugWriteLine("StandardMouse: packet queue full");
 	}

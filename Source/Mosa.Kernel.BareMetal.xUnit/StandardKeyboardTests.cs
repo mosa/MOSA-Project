@@ -281,6 +281,53 @@ namespace Mosa.Kernel.BareMetal.xUnit
 		}
 
 		[Fact]
+		public void MouseOverflowRetainsLatestButtonStateWithoutApplyingDroppedMotion()
+		{
+			HAL.Data.Clear();
+			HAL.Messages.Clear();
+			HAL.Writes.Clear();
+			HAL.Data.Enqueue(0);
+			for (var index = 0; index < 4; index++)
+				HAL.Data.Enqueue(0xFA);
+			var mouse = new StandardMouse { Device = new Device() };
+			mouse.Initialize();
+			HAL.MouseData = true;
+			mouse.SetScreenResolution(2000, 1000);
+
+			for (var index = 0; index < 255; index++)
+			{
+				HAL.Data.Enqueue(0x09);
+				HAL.Data.Enqueue(1);
+				HAL.Data.Enqueue(0);
+				mouse.OnInterrupt();
+				mouse.OnInterrupt();
+				mouse.OnInterrupt();
+			}
+
+			HAL.Data.Enqueue(0x08);
+			HAL.Data.Enqueue(10);
+			HAL.Data.Enqueue(0);
+			mouse.OnInterrupt();
+			mouse.OnInterrupt();
+			mouse.OnInterrupt();
+			mouse.OnDeferredInterrupt();
+			Assert.Equal(1u, mouse.DroppedPacketCount);
+			Assert.Equal(1255u, mouse.X);
+			Assert.Equal(Mosa.DeviceSystem.Mouse.MouseState.None, mouse.State);
+			Assert.Equal("StandardMouse: packet queue full", Assert.Single(HAL.Messages));
+
+			HAL.Data.Enqueue(0x0A);
+			HAL.Data.Enqueue(2);
+			HAL.Data.Enqueue(0);
+			mouse.OnInterrupt();
+			mouse.OnInterrupt();
+			mouse.OnInterrupt();
+			mouse.OnDeferredInterrupt();
+			Assert.Equal(1257u, mouse.X);
+			Assert.Equal(Mosa.DeviceSystem.Mouse.MouseState.Right, mouse.State);
+		}
+
+		[Fact]
 		public void KeyboardInterruptCaptureDoesNotAllocateEvenWhenQueueIsFull()
 		{
 			var keyboard = CreateKeyboard();

@@ -461,8 +461,9 @@ stop and removal with in-flight callbacks. Other architectures retain the synchr
 IRQ-safe interrupt-state support. The PS/2 keyboard reads each scan code in the top half into a bounded queue with one
 serialized producer and multiple serialized readers. The mouse top half captures complete three-byte packets into a bounded
 single-producer queue; the deferred worker updates mouse state. Full queues drop new data and increment
-``DroppedScanCodeCount`` or ``DroppedPacketCount`` (modulo 2^32); debug reporting runs in deferred context. Device IRQs
-currently use the BSP/PIC path, and general device-driver SMP and GC safety remain unresolved.
+``DroppedScanCodeCount`` or ``DroppedPacketCount`` (modulo 2^32); debug reporting runs in deferred context. A dropped mouse
+packet loses its movement, but its latest button state is retained so a dropped release does not leave a button stuck.
+Device IRQs currently use the BSP/PIC path, and general device-driver SMP and GC safety remain unresolved.
 
 Scheduling and thread state
 ===========================
