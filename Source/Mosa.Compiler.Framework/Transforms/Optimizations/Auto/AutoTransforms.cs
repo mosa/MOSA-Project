@@ -907,6 +907,8 @@ public static class AutoTransforms
 		ConstantFolding.LoadZeroExtend8x64AddressFold.Instance,
 		ConstantFolding.LoadZeroExtend16x64AddressFold.Instance,
 		ConstantFolding.LoadZeroExtend32x64AddressFold.Instance,
+		Rewrite.NegR4.Instance,
+		Rewrite.NegR8.Instance,
 		Rewrite.CompareObjectGreaterThanZero.Instance,
 		Rewrite.CompareObjectGreaterThanZero_v1.Instance,
 		Rewrite.CompareManagedPointerGreaterThanZero.Instance,

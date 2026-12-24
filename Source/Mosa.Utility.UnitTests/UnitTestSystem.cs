@@ -98,7 +98,11 @@ public class UnitTestSystem
 					{
 						var stage = (DirectIRTestStage)Activator.CreateInstance(stageType);
 						stage.Configure(target, () => Interlocked.Increment(ref directIrReplacements));
-						pipeline.InsertAfterFirst<CILDecoderStage>(stage);
+
+						if (stage.AfterParameterPromotion && settings.BasicOptimizations)
+							pipeline.InsertAfterFirst<ParameterPromotionStage>(stage);
+						else
+							pipeline.InsertAfterFirst<CILDecoderStage>(stage);
 					}
 				};
 				OutputStatus($"Direct IR stage: {stageName} for {target}.");

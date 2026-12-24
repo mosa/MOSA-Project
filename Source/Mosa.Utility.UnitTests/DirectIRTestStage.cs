@@ -9,6 +9,8 @@ public abstract class DirectIRTestStage : BaseMethodCompilerStage
 	private string Target;
 	private Action OnApplied;
 
+	public virtual bool AfterParameterPromotion => false;
+
 	internal void Configure(string target, Action onApplied)
 	{
 		Target = target;

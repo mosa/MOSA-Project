@@ -39,8 +39,8 @@ timeout aborts the run with incomplete tests; the runner never restarts or
 power-cycles physical hardware. Physical serial execution and PXE unit tests
 have not yet been verified on hardware.
 
-Parallel x86 workers
---------------------
+Parallel QEMU workers
+---------------------
 
 The default ``-test-workers`` value is ``0``, which selects the available logical processor count, up to eight workers. ``-test-workers auto`` uses the same setting; an explicit value from 1 through the available logical processor count sets the worker limit. To amortize QEMU startup, the runner uses at most one worker per 1,000 queued tests, so fewer than 2,000 tests always use one instance. For example:
 
@@ -50,7 +50,7 @@ The default ``-test-workers`` value is ``0``, which selects the available logica
 
 The image is compiled once. Workers share the pending test queue, use separate loopback serial connections and QEMU snapshot disks. A guest failure restarts the VM and retries that worker's outstanding tests individually. A test that crashes again in isolation is reported as a failure, and execution continues unless fail-fast or the run's error limit is reached. If a worker exhausts its VM startup attempts, its outstanding work is transferred to an available worker; the whole run aborts only if no workers remain available or a run-wide limit is reached. Guest process state is not shared between workers, so tests must not depend on execution order or state left by another test. The workload limit reduces per-VM startup and memory costs on small filtered runs.
 
-Parallel execution currently supports x86 with the default TCP serial transport and loopback host only; debugger and launcher monitor modes are not supported. The runner allocates serial ports itself for parallel workers. Automatic selection falls back to one worker on unsupported configurations, including x64 and ARM32; explicitly requesting multiple workers for an unsupported configuration fails. Routine worker connection, readiness and progress messages are suppressed; failures and final results remain visible.
+Parallel execution supports x86, x64, and ARM32 with the default TCP serial transport and loopback host; debugger and launcher monitor modes are not supported. The runner allocates serial ports itself for parallel workers. Automatic selection falls back to one worker on unsupported configurations; explicitly requesting multiple workers for an unsupported configuration fails. Routine worker connection and readiness messages are suppressed; failures and final results remain visible. Add ``-diag`` to report test progress.
 
 The unit test engine starts QEMU under a small supervisor that terminates the VM when the runner exits, including on Ctrl-C or forced termination. The supervisor also exits when QEMU exits. If the supervisor itself is forcibly terminated independently, it cannot clean up its child.
 

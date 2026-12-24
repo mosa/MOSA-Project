@@ -4147,8 +4147,7 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 			case PrimitiveType.R4:
 				{
 					var result = MethodCompiler.VirtualRegisters.AllocateR4();
-					var zero = Operand.CreateConstantR4(0);
-					context.AppendInstruction(IR.SubR4, result, zero, entry.Operand);
+					context.AppendInstruction(IR.NegR4, result, entry.Operand);
 					PushStack(stack, new StackEntry(result));
 					return true;
 				}
@@ -4156,8 +4155,7 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 			case PrimitiveType.R8:
 				{
 					var result = MethodCompiler.VirtualRegisters.AllocateR8();
-					var zero = Operand.CreateConstantR8(0);
-					context.AppendInstruction(IR.SubR8, result, zero, entry.Operand);
+					context.AppendInstruction(IR.NegR8, result, entry.Operand);
 					PushStack(stack, new StackEntry(result));
 					return true;
 				}

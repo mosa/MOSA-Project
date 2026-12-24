@@ -70,6 +70,7 @@ public class UnitTestEngine : IDisposable
 		public int ConnectionErrors;
 		public int Completed;
 		public int Total;
+		public int LastProgressSecond = -1;
 	}
 
 	private readonly RunState State = new();
@@ -203,7 +204,7 @@ public class UnitTestEngine : IDisposable
 	{
 		var automaticWorkers = string.Equals(MosaSettings.UnitTestWorkers, "auto", StringComparison.OrdinalIgnoreCase)
 			|| (int.TryParse(MosaSettings.UnitTestWorkers, out var requestedWorkers) && requestedWorkers == 0);
-		var supportsParallelMode = MosaSettings.Platform == "x86" && MosaSettings.EmulatorSerial == "tcpserver"
+		var supportsParallelMode = MosaSettings.EmulatorSerial == "tcpserver"
 			&& !MosaSettings.EmulatorGDB && !MosaSettings.LauncherSerial && !MosaSettings.LauncherTest && !MosaSettings.LaunchDebugger && !MosaSettings.LaunchGDB;
 		var isLoopback = MosaSettings.EmulatorSerialHost == "127.0.0.1" || string.Equals(MosaSettings.EmulatorSerialHost, "localhost", StringComparison.OrdinalIgnoreCase);
 		if (WorkerCount > 1 && automaticWorkers && (!supportsParallelMode || !isLoopback))
@@ -213,7 +214,7 @@ public class UnitTestEngine : IDisposable
 		}
 
 		if (WorkerCount > 1 && !supportsParallelMode)
-			throw new NotSupportedException("Multiple unit test workers currently require x86, TCP server serial, and no debugger or launcher monitor.");
+			throw new NotSupportedException("Multiple unit test workers currently require TCP server serial and no debugger or launcher monitor.");
 		if (WorkerCount > 1 && !isLoopback)
 			throw new NotSupportedException("Multiple unit test workers require a loopback serial host.");
 
@@ -224,10 +225,15 @@ public class UnitTestEngine : IDisposable
 
 		if (WorkerCount > 1)
 		{
+			RunOutputStatus($"Using {WorkerCount} QEMU workers.");
 			OutputStatus = message => RunOutputStatus($"[Worker {WorkerNumber}] {message}");
 		}
 
 		State.Stopwatch.Start();
+
+		if (MosaSettings.Diagnostic)
+			RunOutputStatus($"[Unit Tests] Count: 0 / {State.Total} | Elapsed: 0 secs");
+
 		var started = new List<Thread>();
 		try
 		{
@@ -410,6 +416,7 @@ public class UnitTestEngine : IDisposable
 		{
 			State.Completed = 0;
 			State.Total = 0;
+			State.LastProgressSecond = -1;
 
 			foreach (var unitTest in unitTests)
 			{
@@ -978,6 +985,20 @@ public class UnitTestEngine : IDisposable
 			Active.Remove(id);
 
 			State.Completed++;
+
+			if (MosaSettings.Diagnostic)
+			{
+				var elapsedSeconds = (int)State.Stopwatch.Elapsed.TotalSeconds;
+
+				if (elapsedSeconds >= 1 && elapsedSeconds > State.LastProgressSecond)
+				{
+					State.LastProgressSecond = elapsedSeconds;
+					var percentage = State.Completed * 100.0 / State.Total;
+					var rate = State.Completed / State.Stopwatch.Elapsed.TotalSeconds;
+
+					RunOutputStatus($"[Unit Tests] Count: {State.Completed} ({percentage:F1}%) | Elapsed: {elapsedSeconds} secs ({rate:F1}/s)");
+				}
+			}
 
 			UnitTestSerializer.ParseResultData(unittest, data);
 

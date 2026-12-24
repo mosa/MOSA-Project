@@ -123,11 +123,14 @@ public partial class MainForm : Form
 			{
 				MosaSettings.Platform = "%REGISTRY%";
 			}
-
-			openFileDialog.FileName = MosaSettings.GetRegistry(WindowsRegistry.LastOpened, null);
 		}
 
 		MosaSettings.ResolveDefaults();
+
+		if (MosaSettings.SourceFiles == null || MosaSettings.SourceFiles.Count == 0)
+		{
+			RestoreLastOpenedFile(MosaSettings.Platform);
+		}
 
 		SetRequiredSettings();
 
@@ -411,6 +414,7 @@ public partial class MainForm : Form
 		ClearAll();
 
 		MosaSettings.SetRegistry(WindowsRegistry.ExplorerPlatform, cbPlatform.Text);
+		RestoreLastOpenedFile(cbPlatform.Text);
 	}
 
 	private void cbTransformLabels_SelectedIndexChanged(object sender, EventArgs e)
@@ -871,13 +875,26 @@ public partial class MainForm : Form
 
 	private void OnCompileCompleted() => Invoke((MethodInvoker)(() => CompileCompleted()));
 
+	private static string GetLastOpenedRegistryKey(string platform)
+	{
+		return $"{WindowsRegistry.LastOpened}_{platform.ToLowerInvariant()}";
+	}
+
+	private void RestoreLastOpenedFile(string platform)
+	{
+		var lastOpened = MosaSettings.GetRegistry(GetLastOpenedRegistryKey(platform), MosaSettings.GetRegistry(WindowsRegistry.LastOpened, null));
+		openFileDialog.FileName = lastOpened;
+	}
+
 	private void OpenFileWithDialog()
 	{
+		RestoreLastOpenedFile(cbPlatform.Text);
+
 		if (openFileDialog.ShowDialog() == DialogResult.OK)
 		{
 			OpenFile();
 
-			MosaSettings.SetRegistry(WindowsRegistry.LastOpened, openFileDialog.FileName);
+			MosaSettings.SetRegistry(GetLastOpenedRegistryKey(cbPlatform.Text), openFileDialog.FileName);
 		}
 	}
 

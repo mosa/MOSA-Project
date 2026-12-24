@@ -1055,6 +1055,20 @@
 			"Commutative": "true"
 		},
 		{
+			"Name": "NegR4",
+			"FamilyName": "IR",
+			"ResultCount": 1,
+			"OperandCount": 1,
+			"Commutative": "true"
+		},
+		{
+			"Name": "NegR8",
+			"FamilyName": "IR",
+			"ResultCount": 1,
+			"OperandCount": 1,
+			"Commutative": "true"
+		},
+		{
 			"Name": "Neg64",
 			"FamilyName": "IR",
 			"ResultCount": 1,
