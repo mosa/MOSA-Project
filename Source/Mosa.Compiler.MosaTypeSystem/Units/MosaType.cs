@@ -35,6 +35,7 @@ public class MosaType : MosaUnit, IEquatable<MosaType>
 	private List<MosaField> fields;
 	private List<MosaProperty> properties;
 	private List<MosaType> interfaces;
+	private List<MosaType> declaredInterfaces;
 
 	public IList<MosaMethod> Methods { get; private set; }
 
@@ -43,6 +44,8 @@ public class MosaType : MosaUnit, IEquatable<MosaType>
 	public IList<MosaField> Fields { get; private set; }
 
 	public IList<MosaType> Interfaces { get; private set; }
+
+	public IList<MosaType> DeclaredInterfaces { get; private set; }
 
 	public MosaTypeAttributes TypeAttributes { get; private set; }
 
@@ -147,6 +150,7 @@ public class MosaType : MosaUnit, IEquatable<MosaType>
 		Fields = (fields = new List<MosaField>()).AsReadOnly();
 		Properties = (properties = new List<MosaProperty>()).AsReadOnly();
 		Interfaces = (interfaces = new List<MosaType>()).AsReadOnly();
+		DeclaredInterfaces = (declaredInterfaces = new List<MosaType>()).AsReadOnly();
 
 		GenericArguments = genericArguments = new GenericArgumentsCollection();
 	}
@@ -159,6 +163,7 @@ public class MosaType : MosaUnit, IEquatable<MosaType>
 		result.Fields = (result.fields = new List<MosaField>(fields)).AsReadOnly();
 		result.Properties = (result.properties = new List<MosaProperty>(properties)).AsReadOnly();
 		result.Interfaces = (result.interfaces = new List<MosaType>(interfaces)).AsReadOnly();
+		result.DeclaredInterfaces = (result.declaredInterfaces = new List<MosaType>(declaredInterfaces)).AsReadOnly();
 
 		result.GenericArguments = result.genericArguments = new GenericArgumentsCollection(genericArguments);
 
@@ -242,6 +247,8 @@ public class MosaType : MosaUnit, IEquatable<MosaType>
 		public IList<MosaProperty> Properties => type.properties;
 
 		public IList<MosaType> Interfaces => type.interfaces;
+
+		public IList<MosaType> DeclaredInterfaces => type.declaredInterfaces;
 
 		public MosaTypeAttributes TypeAttributes { set => type.TypeAttributes = value; }
 

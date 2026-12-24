@@ -86,15 +86,24 @@ public sealed class TypeInitializerStage : BaseCompilerStage
 				{
 					Schedule(method);
 
+					// AssemblyInit is not rescheduled if an initializer becomes inline-only.
+					if (MethodScanner.IsEnabled)
+						Compiler.GetMethodData(method).DoNotInline = true;
+
 					MethodScanner.MethodInvoked(method, method);
 				}
 			}
 		}
+
+		// Scanner-discovered dependencies must enter the queue before compilation completes.
+		if (MethodScanner.IsEnabled)
+			Compiler.CompileMethod(typeInitializerMethod, basicBlocks);
 	}
 
 	protected override void Finalization()
 	{
-		Compiler.CompileMethod(typeInitializerMethod, basicBlocks);
+		if (!MethodScanner.IsEnabled)
+			Compiler.CompileMethod(typeInitializerMethod, basicBlocks);
 	}
 
 	#endregion Overrides
