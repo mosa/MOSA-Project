@@ -14,8 +14,8 @@ public static class UnitTestRunner
 		resolved.NormalizeSettings();
 		resolved.ResolveDefaults();
 
-		if (resolved.Platform != "x86" && resolved.Platform != "x64" && resolved.Platform != "ARM32")
-			throw new NotSupportedException($"Bare-metal unit tests support x86, x64, and ARM32 only; platform '{resolved.Platform}' is not supported.");
+		if (resolved.Platform != "x86" && resolved.Platform != "x64" && resolved.Platform != "ARM32" && resolved.Platform != "ARM64")
+			throw new NotSupportedException($"Bare-metal unit tests support x86, x64, ARM32, and ARM64 only; platform '{resolved.Platform}' is not supported.");
 	}
 
 	public static void ValidateARM32Selection(IEnumerable<UnitTestInfo> tests) => ValidateARMSelection(tests, "ARM32");
