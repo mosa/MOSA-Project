@@ -123,6 +123,10 @@ its runtime.
 Nova and desktop checks
 -----------------------
 
+* ``ARM32NovaPreview.ps1 -OutputRoot C:\mosa-arm32-nova`` builds isolated
+  outputs, boots the opt-in ARM32 preview and checks its first frame and QEMU
+  framebuffer. Set ``-Optimization`` to select the optimization level. This
+  does not test keyboard, mouse, scheduler threads, or physical hardware.
 * ``CaptureNovaDesktop.py`` manually refreshes the shared 1280x720 x86 desktop
   screenshot in ``Source/Docs/images/nova-desktop.png``. Review the image
   before committing it; this is not an automatic visual regression test. Run
