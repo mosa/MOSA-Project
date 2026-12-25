@@ -43,7 +43,7 @@ public static class IDT
 
 	public static void Setup()
 	{
-		Debug.WriteLine("x86.IDT:Setup()");
+		Debug.WriteLineM1("D", "interrupt", "x86_idt.setup.begin");
 
 		Interrupt = null;
 		DivideByZeroTrampoline = Intrinsic.GetDelegateMethodAddress(new Action(ThrowDivideByZero));
@@ -53,20 +53,20 @@ public static class IDT
 		IDTTable = BootPageAllocator.AllocatePage();
 		Page.ClearPage(IDTTable);
 
-		Debug.WriteLine(" > Address: ", new Hex(IDTTable));
+		Debug.WriteLineM1("D", "interrupt", "x86_idt.table", "address", IDTTable.ToUInt64());
 
 		IDTTable.Store16(IDTEntryOffset.TotalSize * 256 - 1);
 		IDTTable.Store32(2, IDTTable.ToUInt32() + 6);
 
-		Debug.WriteLine(" > Set Table Entries");
+		Debug.WriteLineM1("D", "interrupt", "x86_idt.entries.initializing");
 
 		SetTableEntries();
 
-		Debug.WriteLine(" > Set LIDT");
+		Debug.WriteLineM1("D", "interrupt", "x86_idt.lidt");
 
 		SetLidt(IDTTable);
 
-		Debug.WriteLine("x86.IDT:Setup() [Exit]");
+		Debug.WriteLineM1("I", "interrupt", "x86_idt.setup.complete");
 	}
 
 	public static void SetInterruptHandler(InterruptHandler handler)
@@ -2391,21 +2391,21 @@ public static class IDT
 	private static unsafe void Error(IDTStackEntry stack, string message)
 	{
 		Debug.WriteLine("***IDT Error***");
-		Debug.WriteLine(message);
-		Debug.WriteLine("Stack: ", new Hex8(stack.Pointer));
-		Debug.WriteLine("EIP: ", new Hex8(stack.EIP));
-		Debug.WriteLine("ESP: ", new Hex8(stack.ESP));
-		Debug.WriteLine("EBP: ", new Hex8(stack.EBP));
-		Debug.WriteLine("EAX: ", new Hex8(stack.EAX));
-		Debug.WriteLine("EBX: ", new Hex8(stack.EBX));
-		Debug.WriteLine("ECX: ", new Hex8(stack.ECX));
-		Debug.WriteLine("EDX: ", new Hex8(stack.EDX));
-		Debug.WriteLine("EDI: ", new Hex8(stack.EDI));
-		Debug.WriteLine("ESI: ", new Hex8(stack.ESI));
-		Debug.WriteLine("IRQ: ", new Hex8(stack.Interrupt));
-		Debug.WriteLine("CR2: ", new Hex8(Native.GetCR2()));
-		Debug.WriteLine("EFLAGS: ", new Hex8(stack.EFLAGS));
-		Debug.WriteLine("Error Code: ", new Hex8(stack.ErrorCode));
+		Debug.WriteLineM1("E", "interrupt", "x86_idt.exception", "message", message);
+		Debug.WriteLineM1("E", "interrupt", "x86_idt.exception.stack", "address", stack.Pointer.ToUInt64());
+		Debug.WriteLineM1("E", "interrupt", "x86_idt.exception.eip", "value", stack.EIP);
+		Debug.WriteLineM1("E", "interrupt", "x86_idt.exception.esp", "value", stack.ESP);
+		Debug.WriteLineM1("E", "interrupt", "x86_idt.exception.ebp", "value", stack.EBP);
+		Debug.WriteLineM1("E", "interrupt", "x86_idt.exception.eax", "value", stack.EAX);
+		Debug.WriteLineM1("E", "interrupt", "x86_idt.exception.ebx", "value", stack.EBX);
+		Debug.WriteLineM1("E", "interrupt", "x86_idt.exception.ecx", "value", stack.ECX);
+		Debug.WriteLineM1("E", "interrupt", "x86_idt.exception.edx", "value", stack.EDX);
+		Debug.WriteLineM1("E", "interrupt", "x86_idt.exception.edi", "value", stack.EDI);
+		Debug.WriteLineM1("E", "interrupt", "x86_idt.exception.esi", "value", stack.ESI);
+		Debug.WriteLineM1("E", "interrupt", "x86_idt.exception.interrupt", "value", stack.Interrupt);
+		Debug.WriteLineM1("E", "interrupt", "x86_idt.exception.cr2", "value", Native.GetCR2());
+		Debug.WriteLineM1("E", "interrupt", "x86_idt.exception.eflags", "value", stack.EFLAGS);
+		Debug.WriteLineM1("E", "interrupt", "x86_idt.exception.errorcode", "value", stack.ErrorCode);
 
 		var frame = new Pointer(stack.EBP);
 		var depth = 0u;
@@ -2414,7 +2414,7 @@ public static class IDT
 		{
 			var previousEIP = frame.LoadPointer(4);
 
-			Debug.WriteLine("Depth: ", depth, " Return EIP:", new Hex8(previousEIP));
+			Debug.WriteLineM1("E", "interrupt", "x86_idt.exception.frame", "depth", depth, "return_eip", previousEIP.ToUInt64());
 
 			frame = frame.LoadPointer();
 		}

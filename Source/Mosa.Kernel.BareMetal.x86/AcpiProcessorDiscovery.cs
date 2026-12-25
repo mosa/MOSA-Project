@@ -21,42 +21,62 @@ internal static class AcpiProcessorDiscovery
 	{
 		if ((Native.GetCR0() & 0x80000000) != 0)
 		{
-			Debug.WriteLine("ACPI: processor discovery requires paging disabled");
+			Debug.WriteLineM1("W", "smp", "x86_acpi.paging_enabled");
 			return;
 		}
 
 		if (!Multiboot.V2.TryGetTag(6, out var map, out var mapSize) || mapSize < 8)
 		{
-			Debug.WriteLine("ACPI: Multiboot memory map unavailable");
+			Debug.WriteLineM1("W", "smp", "x86_acpi.memory_map_unavailable");
 			return;
 		}
 
 		var entrySize = map.Load32();
 		if (entrySize < 24 || map.Load32(4) != 0 || (mapSize - 8) % entrySize != 0)
 		{
-			Debug.WriteLine("ACPI: invalid Multiboot memory map");
+			Debug.WriteLineM1("E", "smp", "x86_acpi.memory_map_invalid");
 			return;
 		}
 
 		if (!TryGetRoot(out var rootAddress, out var useXsdt))
 		{
-			Debug.WriteLine("ACPI: valid Multiboot RSDP not available");
+			Debug.WriteLineM1("W", "smp", "x86_acpi.rsdp_unavailable");
 			return;
 		}
 
 		var memoryMap = map + 8;
 		var entries = (mapSize - 8) / entrySize;
-		Debug.WriteLine("ACPI: root physical address: ", new Hex(rootAddress));
+		Debug.WriteLineM1("D", "smp", "x86_acpi.root", "address", rootAddress);
+		if (BootOptions.IsValue("startup-diagnostics", "1"))
+		{
+			Debug.WriteLineM1("D", "smp", "x86_acpi.root_map", "address", memoryMap.ToUInt64(), "entry_size", entrySize);
+			Debug.WriteLineM1("D", "smp", "x86_acpi.root_map_entries", "count", entries);
+		}
+
 		if (!TryReadTable(rootAddress, useXsdt ? XsdtSignature : RsdtSignature, memoryMap, entrySize, entries, out var root))
 		{
-			Debug.WriteLine("ACPI: invalid or inaccessible root table");
+			Debug.WriteLineM1("E", "smp", "x86_acpi.root_invalid");
+			if (BootOptions.IsValue("startup-diagnostics", "1"))
+			{
+				var accessible = IsFirmwareRange(rootAddress, HeaderSize, memoryMap, entrySize, entries);
+				Debug.WriteLineM1("D", "smp", "x86_acpi.root_header", "xsdt", useXsdt ? 1UL : 0UL, "accessible", accessible ? 1UL : 0UL);
+				if (accessible)
+				{
+					var header = new Pointer(rootAddress);
+					var signature = header.Load32();
+					var length = header.Load32(4);
+					Debug.WriteLineM1("D", "smp", "x86_acpi.root_details", "signature", signature, "length", length);
+					if (length >= HeaderSize && length <= MaximumTableSize && IsFirmwareRange(rootAddress, length, memoryMap, entrySize, entries))
+						Debug.WriteLineM1("D", "smp", "x86_acpi.root_checksum", "valid", ChecksumValid(header, length) ? 1UL : 0UL);
+				}
+			}
 			return;
 		}
 
 		var width = useXsdt ? 8 : 4;
 		if ((root.Length - HeaderSize) % width != 0)
 		{
-			Debug.WriteLine("ACPI: invalid root table entries");
+			Debug.WriteLineM1("E", "smp", "x86_acpi.root_entries_invalid");
 			return;
 		}
 
@@ -71,7 +91,7 @@ internal static class AcpiProcessorDiscovery
 
 			if (!IsFirmwareRange(address, HeaderSize, memoryMap, entrySize, entries))
 			{
-				Debug.WriteLine("ACPI: inaccessible root table entry");
+				Debug.WriteLineM1("E", "smp", "x86_acpi.root_entry_inaccessible");
 				continue;
 			}
 
@@ -80,14 +100,14 @@ internal static class AcpiProcessorDiscovery
 
 			if (!TryReadTable(address, MadtSignature, memoryMap, entrySize, entries, out var madt))
 			{
-				Debug.WriteLine("ACPI: invalid or inaccessible MADT");
+				Debug.WriteLineM1("E", "smp", "x86_acpi.madt_invalid");
 				return;
 			}
 
 			var error = MADTProcessorInventory.Parse(madt, out var inventory);
 			if (error != MADTParseError.None)
 			{
-				Debug.WriteLine("ACPI: MADT processor parse error ", (ulong)error);
+				Debug.WriteLineM1("E", "smp", "x86_acpi.madt_parse_failed", "error", (ulong)error);
 				return;
 			}
 
@@ -101,27 +121,22 @@ internal static class AcpiProcessorDiscovery
 			ProcessorInformation.SetFirmwareCounts(inventory.Processors.Length, enabled);
 
 			if (ProcessorTopology.HasBootstrapApicId)
-				Debug.WriteLine("ACPI: bootstrap processor APIC ID: ", (ulong)ProcessorTopology.BootstrapApicId);
+				Debug.WriteLineM1("I", "smp", "x86_acpi.bsp", "apic_id", (ulong)ProcessorTopology.BootstrapApicId);
 			else
-				Debug.WriteLine("ACPI: bootstrap processor APIC ID unavailable or not enabled in MADT");
+				Debug.WriteLineM1("W", "smp", "x86_acpi.bsp_unavailable");
 
-			Debug.WriteLine("ACPI: discovered processor entries: ", (ulong)ProcessorTopology.Count);
+			Debug.WriteLineM1("I", "smp", "x86_acpi.processors.discovered", "count", (ulong)ProcessorTopology.Count);
 			for (var index = 0; index < ProcessorTopology.Count; index++)
 			{
-				Debug.Write("ACPI: processor APIC ID: ");
-				Debug.Write((ulong)ProcessorTopology.GetApicId(index));
-				Debug.Write(" enabled: ");
-				Debug.Write(ProcessorTopology.IsEnabled(index) ? 1UL : 0UL);
-				Debug.Write(" online-capable: ");
-				Debug.Write(ProcessorTopology.IsOnlineCapable(index) ? 1UL : 0UL);
-				Debug.Write(" x2APIC: ");
-				Debug.Write(ProcessorTopology.IsX2Apic(index) ? 1UL : 0UL);
-				Debug.WriteLine();
+				var apicId = (ulong)ProcessorTopology.GetApicId(index);
+				Debug.WriteLineM1("D", "smp", "x86_acpi.processor.enabled", "apic_id", apicId, "value", ProcessorTopology.IsEnabled(index) ? 1UL : 0UL);
+				Debug.WriteLineM1("D", "smp", "x86_acpi.processor.online_capable", "apic_id", apicId, "value", ProcessorTopology.IsOnlineCapable(index) ? 1UL : 0UL);
+				Debug.WriteLineM1("D", "smp", "x86_acpi.processor.x2apic", "apic_id", apicId, "value", ProcessorTopology.IsX2Apic(index) ? 1UL : 0UL);
 			}
 			return;
 		}
 
-		Debug.WriteLine("ACPI: MADT not found");
+		Debug.WriteLineM1("W", "smp", "x86_acpi.madt_unavailable");
 	}
 
 	private static void DiscoverBootClock(byte[] root, int width, Pointer memoryMap, uint entrySize, uint entries)
@@ -144,7 +159,7 @@ internal static class AcpiProcessorDiscovery
 			BootClock.Initialize(timerAddress);
 			return;
 		}
-		Debug.WriteLine("Boot clock: supported HPET unavailable.");
+		Debug.WriteLineM1("W", "clock", "x86_acpi.hpet_unavailable");
 	}
 
 	private static void DiscoverPerformanceTimer(byte[] root, int width, Pointer memoryMap, uint entrySize, uint entries)
@@ -164,12 +179,12 @@ internal static class AcpiProcessorDiscovery
 			if (fadt.PMTimerLength == 4 && fadt.PMTimerBlock != 0 && fadt.PMTimerBlock <= ushort.MaxValue - 3)
 			{
 				FirmwarePerformanceTimer.Configure((ushort)fadt.PMTimerBlock, (fadt.Flags & (1u << 8)) != 0);
-				Debug.WriteLine("ACPI: performance timer I/O port: ", new Hex(fadt.PMTimerBlock));
+				Debug.WriteLineM1("I", "clock", "x86_acpi.io_timer.ready", "port", fadt.PMTimerBlock);
 				return;
 			}
 			break;
 		}
-		Debug.WriteLine("ACPI: I/O performance timer unavailable");
+		Debug.WriteLineM1("W", "clock", "x86_acpi.io_timer_unavailable");
 	}
 
 	private static bool TryGetRoot(out ulong address, out bool useXsdt)
@@ -218,11 +233,24 @@ internal static class AcpiProcessorDiscovery
 	private static bool TryReadTable(ulong address, uint signature, Pointer map, uint entrySize, uint count, out byte[] table)
 	{
 		table = null;
+		if (BootOptions.IsValue("startup-diagnostics", "1"))
+		{
+			Debug.WriteLineM1("D", "smp", "x86_acpi.table_arguments", "address", address, "signature", signature);
+			Debug.WriteLineM1("D", "smp", "x86_acpi.table_map", "address", map.ToUInt64(), "entry_size", entrySize);
+			Debug.WriteLineM1("D", "smp", "x86_acpi.table_map_entries", "count", count);
+		}
+
 		if (!IsFirmwareRange(address, HeaderSize, map, entrySize, count))
 			return false;
 
 		var source = new Pointer(address);
 		var length = source.Load32(4);
+		if (BootOptions.IsValue("startup-diagnostics", "1") && (source.Load32() == XsdtSignature || source.Load32() == RsdtSignature))
+		{
+			Debug.WriteLineM1("D", "smp", "x86_acpi.table_signature", "actual", source.Load32(), "expected", signature);
+			Debug.WriteLineM1("D", "smp", "x86_acpi.table_length", "value", length, "accessible", IsFirmwareRange(address, length, map, entrySize, count) ? 1UL : 0UL);
+		}
+
 		if (source.Load32() != signature || length < HeaderSize || length > MaximumTableSize ||
 			!IsFirmwareRange(address, length, map, entrySize, count) || !ChecksumValid(source, length))
 			return false;

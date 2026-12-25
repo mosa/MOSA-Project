@@ -16,27 +16,28 @@ on message wording.
 Existing diagnostic conventions
 -------------------------------
 
-Most current kernel diagnostics are human-readable text, not ``M1`` records.
-When enabled, the kernel debug writer emits ``[Serial Debug]`` at setup and uses
-line feeds for ``WriteLine``. Callers also use ``Write`` to assemble lines, and
-some messages contain embedded newlines. Output depends on the platform and
-which paths execute; a missing line does not prove that a path was not reached.
+Kernel diagnostics include both ``M1`` records and legacy text. The debug writer
+emits ``M1 I serial debug.enabled component="kernel"`` at setup when enabled;
+older captures contain ``[Serial Debug]``. Lines use LF. Some legacy callers
+assemble lines with ``Write`` or include embedded newlines. Output depends on
+the platform and execution path; a missing line does not prove that a path was
+not reached.
 
 Several useful conventions already appear in the kernel:
 
-* Method entry and exit: ``GCMemory:Setup()`` followed by
+* Older captures may contain method entry and exit: ``GCMemory:Setup()`` followed by
   ``GCMemory:Setup() [Exit]``. Other components use a dot instead of a colon,
   for example ``Startup.Initialize()`` and ``Startup.Initialize() [Exit]``.
-* Indented context: ``> Initial Stack @`` precedes a hexadecimal stack
+* Older indented context: ``> Initial Stack @`` precedes a hexadecimal stack
   address. Other lines beginning with ``>`` describe available memory or page ranges.
-* Allocation information: ``+ Allocating Memory: size =`` is followed by a
+* Older allocation information: ``+ Allocating Memory: size =`` is followed by a
   size and ``@`` with an address. ``+ Allocated New Heap: size =`` reports a
   heap size and address.
 * Failure and termination markers: messages such as
   ``VirtualMemoryAllocator: heap size overflow`` may be followed by
   ``***Fatal***`` and ``##KILL##`` from the kernel debug helper. Their presence
   must not be interpreted as a guaranteed complete crash report.
-* Multi-line dumps, such as ``BootMemoryMap - Dump:``, contain headings and
+* Older multi-line dumps, such as ``BootMemoryMap - Dump:``, contain headings and
   ``Start:``, ``Size:`` and ``Type:`` fields. Older benchmark captures contain
   ``SAMPLE`` and ``SUMMARY`` lines; see :doc:`baremetal-benchmarks` for the
   current benchmark format.
@@ -53,10 +54,10 @@ Several useful conventions already appear in the kernel:
   emit ``M1 W framebuffer`` records and leave the optional framebuffer unavailable.
 * The shared kernel debug writer emits ``M1 I serial debug.enabled`` when
   ``serialdebug`` is enabled and ``M1 E kernel fatal`` before preserving the
-  existing ``***Fatal***`` and ``##KILL##`` markers. Selected boot-page, physical
-  page-frame, GC-heap and virtual-memory allocator setup and failure records use
-  the ``memory`` component. Other kernel startup, scheduler, interrupt and
-  memory-map diagnostics have not all been migrated.
+  existing ``***Fatal***`` and ``##KILL##`` markers. HAL abort and FailFast
+  emit M1 records as well as their legacy markers. Memory, scheduler, interrupt,
+  SMP and startup paths emit M1 records; host-dependent probe lines remain in
+  their legacy form as compatibility markers, often alongside M1 records.
 * Nova emits ``M1`` boot, desktop, display, terminal and benchmark diagnostics.
   Its opt-in ``network-probe=1`` path reports network configuration, probe
   outcomes and counters; IPv4 values use dotted-decimal notation. It also keeps
@@ -73,12 +74,45 @@ optional and should retain the original line.
 Current Kernel and Nova records
 -------------------------------
 
-The current migration is selective. Kernel memory records describe allocator
-setup, page ranges, heap creation and selected failures; they do not replace all
-existing method traces or diagnostic dumps. Nova lifecycle and UI records are
-separate from its user-facing console text. Detailed network records are emitted
+Kernel memory records describe allocator setup, page ranges, heap creation,
+boot-map dumps and selected failures. Some startup and probe diagnostics remain
+legacy text for compatibility. Nova lifecycle and UI records are separate from
+its user-facing console text. Detailed network records are emitted
 only by the opt-in network probe. These records are written through the kernel
 debug writer and therefore remain disabled unless ``serialdebug`` is enabled.
+
+Boot inventory records and monitor compatibility
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The initial stack and lifecycle use ``M1 D boot initialize.begin``,
+``initialize.complete``, ``entrypoint.begin`` and ``entrypoint.complete``, and
+``M1 I boot initial_stack address=<decimal>``. The Multiboot physical memory
+end is ``M1 I memory boot_map.physical_end address=<decimal>``. The value is an
+address limit in bytes, not a sum of usable ranges.
+
+A boot-map dump starts with ``M1 D memory boot_map.dump.begin entries=<n>`` and
+ends with ``M1 D memory boot_map.dump.complete``. Each slot has three records:
+``boot_map.entry.start slot=<n> address=<decimal>``,
+``boot_map.entry.size slot=<n> bytes=<decimal>`` and
+``boot_map.entry.type slot=<n> type=<n>``. The serial monitor counts distinct
+slots observed in valid entry records, rather than counting all three records;
+a missing or partial dump is not proof of a complete inventory. It also accepts
+the legacy ``Available Memory:``, ``BootMemoryMap - Dump:``, ``Entries:`` and
+``Start:`` lines. The monitor recognizes the new serial and first-frame M1
+milestones as well as legacy boot milestones when disarming reboot recovery.
+Malformed and truncated records remain visible as raw serial output.
+
+Device service startup emits ``M1 I device generic.registered name="..."`` and
+``M1 I isa device.registered name="..."``. PCI inventory emits one
+``M1 I pci device.discovered`` per device, with decimal ``bus``, ``slot``,
+``function``, ``vendor``, ``device``, ``class``, ``subclass``, ``progif``,
+``revision``, ``subsystem_vendor``, ``subsystem`` and ``irq`` fields. Each
+``M1 I pci bar.discovered`` record includes the same location, ``index``,
+``kind`` (``memory``, ``io`` or ``undefined``), decimal ``address`` and
+``size``, and ``prefetchable`` (0 or 1). Matched driver records include a
+quoted ``name`` and decimal ``bdf`` (bus * 256 + slot * 8 + function). The
+monitor counts device records, not BAR records, and also recognizes legacy
+``PCI:`` inventory lines.
 
 The M1 IPv4 writer emits address fields as unquoted dotted-decimal values, for
 example ``ipv4=192.0.2.1``. The network probe also emits several records for ARP

@@ -70,8 +70,7 @@ public sealed class DeviceService : BaseService
 		{
 			var entry = (GenericDeviceDriverRegistryEntry)driver;
 
-			HAL.DebugWriteLine(" > Generic Device: ");
-			HAL.DebugWriteLine(entry.Name);
+			HAL.DebugWriteLineM1("I", "device", "generic.registered", "name", entry.Name);
 
 			var ioPortRegions = new List<IOPortRegion>();
 			var memoryRegions = new List<AddressRegion>();

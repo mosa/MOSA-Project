@@ -40,26 +40,26 @@ internal static class ApStartup
 
 		if (!BootSettings.EnableSecondaryProcessors)
 		{
-			Debug.WriteLine("x86.AP: startup disabled by secondary-processors=0");
+			Debug.WriteLineM1("I", "smp", "startup.disabled");
 			return;
 		}
 
 		if (!ProcessorTopology.TrampolinePageOwnershipVerified)
 		{
-			Debug.WriteLine("x86.AP: startup unavailable; trampoline page ownership is not verified");
+			Debug.WriteLineM1("W", "smp", "trampoline.ownership_unverified");
 			return;
 		}
 
 		if (!LocalAPIC.IsInitialized || !PageTable.TryGetVerifiedLocalApicMapping(out var apicMapping))
 		{
-			Debug.WriteLine("x86.AP: startup unavailable; verified local APIC attachment missing");
+			Debug.WriteLineM1("W", "smp", "apic.attachment_unavailable");
 			return;
 		}
 
 		var cr3 = PageTable.PageDirectory;
 		if (!ProcessorTopology.TrampolinePageMappingVerified || cr3.IsNull)
 		{
-			Debug.WriteLine("x86.AP: startup unavailable; trampoline or page directory not verified");
+			Debug.WriteLineM1("W", "smp", "startup.mapping_unverified");
 			return;
 		}
 
@@ -75,6 +75,7 @@ internal static class ApStartup
 			if (apicId >= byte.MaxValue)
 			{
 				Debug.WriteLine("x86.AP: unsupported xAPIC destination: ", (ulong)apicId);
+				Debug.WriteLineM1("W", "smp", "x86_startup.destination_unsupported", "apic_id", (ulong)apicId);
 				continue;
 			}
 
@@ -83,13 +84,14 @@ internal static class ApStartup
 			if (address < 0x1000 || address > 0xFF000 || (address & 0xFFF) != 0 ||
 				!PageTable.IsTrampolineCandidateMappingVerified(trampolinePage))
 			{
-				Debug.WriteLine("x86.AP: no verified trampoline candidate for APIC ID: ", (ulong)apicId);
+				Debug.WriteLineM1("W", "smp", "x86_trampoline.candidate_unverified", "apic_id", (ulong)apicId);
 				break;
 			}
 
 			if (!ApStartupTimer.Delay(ApStartupTimer.TwoHundredMicroseconds))
 			{
 				Debug.WriteLine("x86.AP: startup timer unavailable or stalled before IPI");
+				Debug.WriteLineM1("W", "smp", "x86_startup.timer_unavailable");
 				break;
 			}
 
@@ -104,7 +106,9 @@ internal static class ApStartup
 		}
 
 		Debug.WriteLine("x86.AP: attempted: ", (ulong)attemptedCount);
+		Debug.WriteLineM1("I", "smp", "x86_startup.processors_attempted", "count", (ulong)attemptedCount);
 		Debug.WriteLine("x86.AP: online (parked): ", (ulong)onlineCount);
+		Debug.WriteLineM1("I", "smp", "x86_startup.processors_parked", "count", (ulong)onlineCount);
 		ProcessorTopology.SetOnlineProcessorCount(onlineCount + 1);
 	}
 
@@ -120,6 +124,7 @@ internal static class ApStartup
 		LocalAPIC.CalibrateSchedulerTimer();
 		TlbShootdown.Initialize(processors);
 		Debug.WriteLine("x86.AP: secondary scheduler enabled");
+		Debug.WriteLineM1("I", "smp", "x86_scheduler.enabled");
 		var entry = Intrinsic.GetDelegateMethodAddress(new System.Threading.ThreadStart(EnterManagedMode));
 		if (entry.IsNull)
 			Debug.Fatal();
@@ -133,6 +138,7 @@ internal static class ApStartup
 			if (handoff.IsNull || ReadStatus(handoff) != StatusOnline)
 			{
 				Debug.WriteLine("x86.AP: processor left the parked startup state");
+				Debug.WriteLineM1("E", "smp", "x86_startup.parked_state_lost");
 				Debug.Fatal();
 			}
 			handoff.Store32(ManagedEntryOffset, entry.ToInt32());
@@ -143,6 +149,7 @@ internal static class ApStartup
 			if (attempt >= ApStartupTimer.PollLimit)
 			{
 				Debug.WriteLine("x86.AP: managed scheduler startup timed out");
+				Debug.WriteLineM1("E", "smp", "x86_scheduler.start_timeout");
 				Debug.Fatal();
 			}
 			Native.Pause();
@@ -157,10 +164,10 @@ internal static class ApStartup
 		try
 		{
 			Native.SetCR3(Native.GetCR3());
-			Debug.WriteLine("x86.AP: entering managed mode");
+			Debug.WriteLineM1("D", "smp", "managed.entering");
 			if (!LocalAPIC.IsSecondaryProcessorAttachmentValid())
 			{
-				Debug.WriteLine("x86.AP: local APIC attachment unavailable");
+				Debug.WriteLineM1("E", "smp", "apic.attachment_failed");
 				Debug.Fatal();
 			}
 
@@ -207,6 +214,7 @@ internal static class ApStartup
 
 			ProcessorTopology.SetSchedulerSlot(index, 0);
 			Debug.WriteLine("x86.AP: parked processor failed for APIC ID: ", (ulong)ProcessorTopology.GetApicId(index), " status: ", new Hex(status));
+			Debug.WriteLineM1("E", "smp", "x86_startup.parked_failed", "apic_id", (ulong)ProcessorTopology.GetApicId(index), "status", status);
 			allParked = false;
 		}
 
@@ -220,7 +228,7 @@ internal static class ApStartup
 		var stackTop = stackLow + StackSize;
 		if (handoff.IsNull || stackLow.IsNull || stackTop.ToUInt32() <= stackLow.ToUInt32())
 		{
-			Debug.WriteLine("x86.AP: allocation failed for APIC ID: ", (ulong)apicId);
+			Debug.WriteLineM1("E", "smp", "x86_startup.allocation_failed", "apic_id", (ulong)apicId);
 			return false;
 		}
 
@@ -231,6 +239,7 @@ internal static class ApStartup
 			!PageTable.HasNoStartupAliases(trampolinePage, handoff, stackLow))
 		{
 			Debug.WriteLine("x86.AP: startup resource mapping is not verified for APIC ID: ", (ulong)apicId);
+			Debug.WriteLineM1("E", "smp", "x86_startup.resource_mapping_unverified", "apic_id", (ulong)apicId);
 			return false;
 		}
 
@@ -255,9 +264,11 @@ internal static class ApStartup
 			return false;
 
 		Debug.WriteLine("x86.AP: starting APIC ID: ", (ulong)apicId);
+		Debug.WriteLineM1("I", "smp", "x86_startup.processor_starting", "apic_id", (ulong)apicId);
 		if (!SendInit(apicId) || !SendStartup(apicId, trampolinePage.ToUInt32() >> 12))
 		{
 			Debug.WriteLine("x86.AP: startup IPI or delay failed for APIC ID: ", (ulong)apicId);
+			Debug.WriteLineM1("E", "smp", "x86_startup.ipi_or_delay_failed", "apic_id", (ulong)apicId);
 			return false;
 		}
 
@@ -267,7 +278,7 @@ internal static class ApStartup
 			var timer = new ApStartupTimer();
 			if (!timer.Start(ApStartupTimer.FiftyMilliseconds))
 			{
-				Debug.WriteLine("x86.AP: acknowledgement timer unavailable");
+				Debug.WriteLineM1("E", "smp", "acknowledgement.timer_unavailable");
 				return false;
 			}
 
@@ -287,7 +298,7 @@ internal static class ApStartup
 			timer.Stop();
 			if (!elapsed && status != StatusOnline && status != uint.MaxValue)
 			{
-				Debug.WriteLine("x86.AP: acknowledgement timer stalled");
+				Debug.WriteLineM1("E", "smp", "acknowledgement.timer_stalled");
 				return false;
 			}
 		}
@@ -295,11 +306,13 @@ internal static class ApStartup
 		if (status != StatusOnline)
 		{
 			Debug.WriteLine("x86.AP: parked acknowledgement failed for APIC ID: ", (ulong)apicId, " status: ", new Hex(status));
+			Debug.WriteLineM1("E", "smp", "x86_startup.acknowledgement_failed", "apic_id", (ulong)apicId, "status", status);
 			return false;
 		}
 
 		onlineCount++;
 		Debug.WriteLine("x86.AP: parked APIC ID: ", (ulong)apicId);
+		Debug.WriteLineM1("I", "smp", "x86_startup.processor_parked", "apic_id", (ulong)apicId);
 		return true;
 	}
 

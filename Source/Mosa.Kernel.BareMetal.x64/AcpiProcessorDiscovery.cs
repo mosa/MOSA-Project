@@ -22,14 +22,14 @@ internal static class AcpiProcessorDiscovery
 		if (!TryGetRoot(out var rootAddress, out var useXsdt) ||
 			!TryReadTable(rootAddress, useXsdt ? XsdtSignature : RsdtSignature, out var root))
 		{
-			Debug.WriteLine("x64.ACPI: valid RSDP or root table unavailable");
+			Debug.WriteLineM1("W", "smp", "x64_acpi.root_unavailable");
 			return;
 		}
 
 		var width = useXsdt ? 8 : 4;
 		if ((root.Length - HeaderSize) % width != 0)
 		{
-			Debug.WriteLine("x64.ACPI: invalid root table entries");
+			Debug.WriteLineM1("E", "smp", "x64_acpi.root_entries_invalid");
 			return;
 		}
 
@@ -45,19 +45,19 @@ internal static class AcpiProcessorDiscovery
 
 			if (!TryReadTable(address, MadtSignature, out var madt))
 			{
-				Debug.WriteLine("x64.ACPI: invalid MADT");
+				Debug.WriteLineM1("E", "smp", "x64_acpi.madt_invalid");
 				return;
 			}
 			var error = MADTProcessorInventory.Parse(madt, out var inventory);
 			if (error != MADTParseError.None)
 			{
-				Debug.WriteLine("x64.ACPI: MADT processor parse error ", (ulong)error);
+				Debug.WriteLineM1("E", "smp", "x64_acpi.madt_parse_failed", "error", (ulong)error);
 				return;
 			}
 
 			if (!LocalAPIC.TryInspectBootstrap(out var apicAddress, out _) || inventory.LocalApicAddress != apicAddress)
 			{
-				Debug.WriteLine("x64.ACPI: local APIC address or mode mismatch");
+				Debug.WriteLineM1("E", "smp", "x64_acpi.apic_mismatch");
 				return;
 			}
 			var bootstrapId = (uint)(Native.CpuIdRBX(1, 0) >> 24) & 0xFF;
@@ -72,16 +72,16 @@ internal static class AcpiProcessorDiscovery
 			}
 			if (!bootstrapFound)
 			{
-				Debug.WriteLine("x64.ACPI: enabled bootstrap processor not found in MADT");
+				Debug.WriteLineM1("E", "smp", "x64_acpi.bsp_missing");
 				return;
 			}
 
 			Inventory = inventory;
 			ProcessorInformation.SetFirmwareCounts(inventory.Processors.Length, enabled);
-			Debug.WriteLine("x64.ACPI: enabled firmware processors: ", (ulong)enabled);
+			Debug.WriteLineM1("I", "smp", "x64_acpi.processors.enabled", "count", (ulong)enabled);
 			return;
 		}
-		Debug.WriteLine("x64.ACPI: MADT unavailable");
+		Debug.WriteLineM1("W", "smp", "x64_acpi.madt_unavailable");
 	}
 
 	private static void DiscoverPerformanceTimer(byte[] root, int width)
@@ -102,12 +102,12 @@ internal static class AcpiProcessorDiscovery
 			if (fadt.PMTimerLength == 4 && fadt.PMTimerBlock != 0 && fadt.PMTimerBlock <= ushort.MaxValue - 3)
 			{
 				FirmwarePerformanceTimer.Configure((ushort)fadt.PMTimerBlock, (fadt.Flags & (1u << 8)) != 0);
-				Debug.WriteLine("x64.ACPI: performance timer I/O port: ", new Hex(fadt.PMTimerBlock));
+				Debug.WriteLineM1("I", "clock", "x64_acpi.io_timer.ready", "port", fadt.PMTimerBlock);
 				return;
 			}
 			break;
 		}
-		Debug.WriteLine("x64.ACPI: I/O performance timer unavailable");
+		Debug.WriteLineM1("W", "clock", "x64_acpi.io_timer_unavailable");
 	}
 
 	private static bool TryGetRoot(out ulong address, out bool useXsdt)
