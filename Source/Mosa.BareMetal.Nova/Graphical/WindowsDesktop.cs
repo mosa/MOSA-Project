@@ -742,6 +742,7 @@ internal static class WindowsDesktop
 				{
 					desktopPresented = true;
 					ReportStatus("Desktop first frame presented.");
+					Debug.WriteLine("M1 I nova desktop.frame.presented");
 					if (!proceduralWallpaper)
 						ReportStatus("Wallpaper ready.");
 				}

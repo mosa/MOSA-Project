@@ -52,8 +52,8 @@ public static class Program
 
 		if (UseConsole())
 			ConsoleMode.Initialize();
-		else if (Platform.GetPlatformArchitecture() == PlatformArchitecture.ARM32)
-			HAL.Abort("GUI mode is not supported on ARM32.");
+		else if (Platform.GetPlatformArchitecture() == PlatformArchitecture.ARM32 && !BootOptions.IsValue("experimental-arm32-desktop", "1"))
+			HAL.Abort("ARM32 GUI requires experimental-arm32-desktop=1.");
 		else
 			WindowsDesktop.Start();
 	}

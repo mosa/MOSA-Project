@@ -34,6 +34,13 @@ To try the x64 graphical desktop in QEMU, run::
 
 The Windows SMP script requests four processors and enables the procedural wallpaper. The Linux script defaults to one processor. These scripts use UEFI, 512 MiB of guest memory and the Limine boot framebuffer. The supported x64 desktop and SMP path are validated in QEMU but have not been validated on physical hardware. The x64 ACPI PM performance counter is available when supported by firmware. The framebuffer has a fixed boot-time resolution. The existing x64 console scripts remain the default console path.
 
+An experimental ARM32 framebuffer preview can be selected with boot options
+``ui=gui,experimental-arm32-desktop=1`` on the QEMU Raspberry Pi 2 model.
+It is not an interactive desktop: keyboard, mouse, scheduler-dependent tools,
+and timing are not yet available. Leave wallpaper at its default gradient;
+procedural wallpaper and background workers require a working scheduler.
+ARM64 does not yet have a Nova boot target.
+
 .. figure:: images/nova-desktop.png
    :alt: Nova's graphical desktop running in QEMU, showing the wallpaper and taskbar
    :align: center
@@ -66,7 +73,7 @@ System-console timestamps show elapsed seconds with one decimal place. On suppor
 * **File Explorer** browses FAT volumes without writing to disk. Select a directory and press Enter to open it, Backspace to go up, or F5 to refresh. The selected entry shows size or directory information, attributes and first cluster.
 * **New terminal**, **Boot console**, **Main terminal** and **About** open the other desktop windows. The read-only boot console retains captured startup output across closing and reopening; it excludes serial debug output and reports truncation. Terminals retain up to 1,024 rows of history. Page Up and Page Down navigate scrollback; click the right-hand scrollbar track to page or drag its thumb to choose a position. Typing returns to the latest output, and ``clear`` clears history.
 
-The main terminal supports resizing, maximizing, and the ``console`` and ``bench`` commands. ``bench`` runs each named terminal benchmark three times and appends best, average and worst durations in milliseconds without clearing history. Tests are text writes at four line counts, off-screen text drawing, visible progress-frame presentation, incremental scrolling and full-redraw scrolling. Best means fastest; lower times are better. It runs synchronously, so the desktop is unresponsive until it finishes. Use ``help`` to list terminal commands and ``clear`` to clear its history. Both graphical shells support the case-insensitive commands ``ShowCPU``, ``ShowISA``, ``ShowPCI``, ``ShowDisks``, ``ShowFS``, ``ShowThreads`` and ``ShowService``. ``ShowService`` lists registered kernel service names and their count; it is also available in the console shell. Reports go directly to the requesting terminal without redirecting background writers. The Boot and System consoles are read-only, not command terminals. Physical scanout can tear. ARM32 selects console mode automatically.
+The main terminal supports resizing, maximizing, and the ``console`` and ``bench`` commands. ``bench`` runs each named terminal benchmark three times and appends best, average and worst durations in milliseconds without clearing history. Tests are text writes at four line counts, off-screen text drawing, visible progress-frame presentation, incremental scrolling and full-redraw scrolling. Best means fastest; lower times are better. It runs synchronously, so the desktop is unresponsive until it finishes. Use ``help`` to list terminal commands and ``clear`` to clear its history. Both graphical shells support the case-insensitive commands ``ShowCPU``, ``ShowISA``, ``ShowPCI``, ``ShowDisks``, ``ShowFS``, ``ShowThreads`` and ``ShowService``. ``ShowService`` lists registered kernel service names and their count; it is also available in the console shell. Reports go directly to the requesting terminal without redirecting background writers. The Boot and System consoles are read-only, not command terminals. Physical scanout can tear. ARM32 defaults to console mode; its opt-in framebuffer preview is not interactive.
 
 Other bare-metal projects
 =========================
