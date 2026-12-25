@@ -104,6 +104,8 @@ public sealed class Architecture : BaseArchitecture
 
 	public override PhysicalRegister FloatingPointScratchRegister => CPURegister.d7;
 
+	public override PhysicalRegister IntegerScratchRegister => CPURegister.R12;
+
 	/// <summary>
 	/// Retrieves the exception register of the architecture.
 	/// </summary>
