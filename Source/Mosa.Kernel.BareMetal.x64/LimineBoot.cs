@@ -176,7 +176,7 @@ public static class LimineBoot
 			if (entry == 0)
 				return false;
 			var type = Read64(entry + 16);
-			if (type != 0 && type != 2 && type != 3 && type != 5)
+			if (!BootloaderMemoryRange.IsFirmwareReadable(type, address, size))
 				continue;
 			var start = Read64(entry);
 			var length = Read64(entry + 8);
