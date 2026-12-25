@@ -262,12 +262,13 @@ internal static class Program
 		{
 			foreach (var action in actions)
 			{
-				using var content = new FormUrlEncodedContent(new Dictionary<string, string> { ["action"] = action });
+				var payload = new { action, device = "MOSA Device Power Switch" };
+				using var content = new StringContent(System.Text.Json.JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
 				using var response = await client.PostAsync(uri, content, token);
 				if (!response.IsSuccessStatusCode)
 					throw new InvalidOperationException($"Power {action} request failed: HTTP {(int)response.StatusCode}; endpoint details suppressed.");
 
-				Output($"[POWER] Power {action} request accepted; actual power state is unconfirmed.");
+				Output($"[POWER] Power {action} POST succeeded; automation execution and actual power state are unconfirmed.");
 				if (action == "off")
 				{
 					Output("[POWER] Waiting 3 seconds before requesting power on.");

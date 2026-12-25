@@ -156,12 +156,15 @@ Only after 30 seconds without activity (and no observed guest startup) does the
 host request **one** power cycle through the
 configured Windows ``DebugHAPowerURL`` webhook. Set this string value under
 ``HKCU\Software\Mosa`` to the power-control webhook URL. The host sends separate
-HTTP POST requests with form-encoded bodies: ``action=off``, then
-``action=on``, using ``application/x-www-form-urlencoded``. It waits 3 seconds
-after a successful off response before sending on.
-The webhook must handle these actions for its configured target;
-no device name is sent or required. A failed off request stops the sequence.
-The secret endpoint is never printed.
+HTTP POST requests with JSON bodies containing ``action`` (``off``, then ``on``)
+and ``device`` set exactly to ``MOSA Device Power Switch``, using
+``application/json``. It waits 3 seconds after a successful off response before
+sending on. No separate device registry setting is required.
+A failed off request stops the sequence. The host does not use the webhook's
+``cycle`` action, which instead waits 5 seconds. The automation silently ignores
+invalid actions or device names despite returning HTTP success; in single mode,
+requests arriving during an active cycle are dropped. The secret endpoint is
+never printed, and no authentication header is sent.
 Ordinary serial silence does not trigger power control. A successful
 webhook response is not confirmation of power state or successful boot;
 ``serial-monitor`` alone reports the timeout without controlling power.

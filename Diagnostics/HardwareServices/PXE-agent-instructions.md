@@ -19,15 +19,19 @@ they persist.
   **never print, log, hardcode, commit, or pass the URL in command arguments**.
   Do not dump registry values or include it in diagnostics, exceptions, or
   screenshots. Read it only in memory when the user requests a power operation.
-- The configured Home Assistant webhook receives separate form-encoded POST
-  bodies `action=off` and `action=on`, with content type
-  `application/x-www-form-urlencoded` and no device name. The host
-  waits 3 seconds after a successful off response before sending on; a failed
-  off response stops the sequence. The automation determines the target.
+- The local-network, POST-only Home Assistant webhook requires JSON with both
+  `action` (`on`, `off`, or `cycle`) and `device` exactly
+  `MOSA Device Power Switch`. Use `application/json`, with no auth header.
+  The secret webhook URL is read from the registry only in memory.
+  The host sends separate off/on commands, waiting 3 seconds after a successful
+  off response; a failed off response stops the sequence. It does not use
+  `cycle`, which performs off, a 5-second delay, then on in the automation.
+  Invalid actions/device names are silently ignored despite HTTP success.
+  The automation runs in single mode: calls during an active cycle are dropped,
+  not queued. It controls `switch.mosa_device_power_switch`, not Wake-on-LAN.
   Do not perform power operations or wake the machine without the user's
-  direction. A successful webhook request does not prove physical power state
-  or that the PC booted. Power and availability sensor reads require a separate
-  Home Assistant token; do not assume one is configured.
+  direction. HTTP success does not prove execution, physical power state or
+  boot. Sensor reads require a separate token; do not assume one is configured.
 
 ## Quick start for the next session
 
