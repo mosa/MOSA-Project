@@ -3,8 +3,9 @@ Getting started
 ***************
 
 Want to see .NET code run without a conventional operating system? Build MOSA
-and boot Nova in QEMU. The x86 desktop is experimental, but it already offers
-windows, terminals, a taskbar, Threads Monitor and a read-only File Explorer.
+and boot Nova in QEMU. The supported x64 desktop offers windows, terminals,
+a taskbar, Threads Monitor and a read-only File Explorer. The x86 desktop remains
+experimental.
 
 Prerequisites
 =============
@@ -46,15 +47,17 @@ Build outputs are placed in the repository's ``bin`` directory.
 Run Nova
 ========
 
-From the repository root, launch the experimental x86 desktop:
+From the repository root, launch the supported x64 desktop:
 
 .. code-block:: text
 
-   Windows: Demos\Run-BareMetal.Nova.Graphical.SMP.x86.bat
-   Linux:   bash Demos/Linux/Run-BareMetal.Nova.Graphical.x86.sh
+   Windows: Demos\Run-BareMetal.Nova.Graphical.SMP.x64.bat
+   Linux:   bash Demos/Linux/Run-BareMetal.Nova.Graphical.x64.sh
 
+For the experimental x86 desktop, use the corresponding ``x86`` scripts.
 The launcher compiles Nova into a bootable image and starts QEMU. The Windows
-script uses a procedural wallpaper; the Linux script uses the packaged bitmap.
+script uses four processors and a procedural wallpaper; the Linux script defaults
+to one processor.
 Once the desktop appears, try **Threads**, **Files**, or a terminal from the
 Nova menu. See :doc:`demos` for the desktop's features and limitations, and
 for console launchers for x86, x64 and ARM32. An experimental ARM32 framebuffer

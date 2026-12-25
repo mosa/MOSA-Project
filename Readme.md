@@ -15,10 +15,16 @@ MOSA is an open-source .NET system that compiles managed applications to native 
 - A cross-platform, optimizing CIL-to-native compiler
 - A small bare-metal kernel and runtime
 - A modular device and driver framework
-- Nova, an experimental graphical desktop
+- Nova, with a supported x64 graphical desktop and an experimental x86 desktop
 - QEMU launchers and debugger tools
 
-MOSA targets x86 and x64, with ARM32 and ARM64 under development. It currently requires the .NET 10 SDK or later.
+MOSA supports x86 and x64, with ARM32 and ARM64 under development. It currently requires the .NET 10 SDK or later.
+
+### x64 status
+
+Nova's supported x64 desktop and multicore scheduler run in QEMU and on physical hardware through Limine BIOS or UEFI boot. Physical BIOS PXE testing confirmed a 1680x1050 desktop, four logical processors across two physical cores, working CPU graphs, mouse input, and responsive stress workloads. Older processors without BMI2 shifts may need `-s Compiler.x64.LegacySupport=true`.
+
+Hardware compatibility still depends on available drivers and firmware support; multicore GC remains unsupported. See the [demo documentation](Source/Docs/demos.rst) for launch instructions and requirements.
 
 ## Get started
 
