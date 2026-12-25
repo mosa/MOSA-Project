@@ -9,11 +9,6 @@ namespace Mosa.Kernel.BareMetal.ARM64;
 
 public static class PlatformPlug
 {
-	private const uint BootReservedAddress = 0x02FF0000; // 16 pages immediately before the initial GC pool
-	private const uint BootReservedSize = 16 * 4096;
-	private const uint InitialGCMemoryPoolAddress = 0x03000000;  // @ 48MB
-	private const uint InitialGCMemoryPoolSize = 16 * 1024 * 1024;  // [Size=16MB]
-
 	public static void ForceInclude()
 	{ }
 
@@ -23,16 +18,50 @@ public static class PlatformPlug
 	}
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetBootReservedRegion")]
-	public static AddressRange GetBootReservedRegion() => new AddressRange(BootReservedAddress, BootReservedSize);
+	public static AddressRange GetBootReservedRegion()
+	{
+		if (LimineBootState.BootSize == 0)
+		{
+			Debug.WriteLine("M1 E memory boot-region.uninitialized arch=arm64");
+			Debug.Fatal();
+		}
+
+		return new AddressRange(LimineBootState.BootAddress, LimineBootState.BootSize);
+	}
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetInitialGCMemoryPool")]
-	public static AddressRange GetInitialGCMemoryPool() => new AddressRange(InitialGCMemoryPoolAddress, InitialGCMemoryPoolSize);
+	public static AddressRange GetInitialGCMemoryPool()
+	{
+		if (LimineBootState.HeapSize == 0)
+		{
+			Debug.WriteLine("M1 E memory heap-region.uninitialized arch=arm64");
+			Debug.Fatal();
+		}
+
+		return new AddressRange(LimineBootState.HeapAddress, LimineBootState.HeapSize);
+	}
+
+	[NoSafePoint]
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetVirtualAddressFromPhysical")]
+	public static Pointer GetVirtualAddressFromPhysical(Pointer address)
+	{
+		if (!LimineBootState.TryTranslate(address.ToUInt64(), out var mapped))
+		{
+			Debug.WriteLine("M1 E memory direct-map.invalid arch=arm64");
+			Debug.Fatal();
+		}
+
+		return new Pointer(mapped);
+	}
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetPlatformArchitecture")]
 	public static PlatformArchitecture GetPlatformArchitecture() => PlatformArchitecture.ARM64;
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetBootFramebufferResponse")]
 	public static Pointer GetBootFramebufferResponse() => SecondaryProcessors.FramebufferResponse;
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::ImportMemoryMap")]
+	public static void ImportMemoryMap() => LimineMemoryMapImporter.Import(LimineBootState.MemoryMapResponse);
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::StartSecondaryProcessors")]
 	public static void StartSecondaryProcessors() => SecondaryProcessors.Start();
@@ -80,8 +109,8 @@ public static class PlatformPlug
 		//[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::Setup")]
 		//public static void Setup() => ARM32.PageTable.Setup();
 
-		//[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::GetPageShift")]
-		//public static uint GetPageShift() => 12;
+		[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::GetPageShift")]
+		public static uint GetPageShift() => 12;
 
 		//[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::Initialize")]
 		//public static void Initialize() => ARM32.PageTable.Initialize();
@@ -89,11 +118,22 @@ public static class PlatformPlug
 		//[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::Enable")]
 		//public static void Enable() => ARM32.PageTable.Enable();
 
-		//[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::MapVirtualAddressToPhysical")]
-		//public static void MapVirtualAddressToPhysical(Pointer virtualAddress, Pointer physicalAddress, bool present = true) => ARM32.PageTable.MapVirtualAddressToPhysical(virtualAddress, physicalAddress, present);
+		[NoSafePoint]
+		[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::MapVirtualAddressToPhysical")]
+		public static void MapVirtualAddressToPhysical(Pointer virtualAddress, Pointer physicalAddress, bool present = true)
+		{
+			Debug.WriteLine("M1 E memory page-mapping.unsupported arch=arm64");
+			Debug.Fatal();
+		}
 
-		//[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::GetPhysicalAddressFromVirtual")]
-		//public static Pointer GetPhysicalAddressFromVirtual(Pointer virtualAddress) => ARM32.PageTable.GetPhysicalAddressFromVirtual(virtualAddress);
+		[NoSafePoint]
+		[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::GetPhysicalAddressFromVirtual")]
+		public static Pointer GetPhysicalAddressFromVirtual(Pointer virtualAddress)
+		{
+			Debug.WriteLine("M1 E memory address-translation.unsupported arch=arm64");
+			Debug.Fatal();
+			return Pointer.Zero;
+		}
 	}
 
 	[NoSafePoint]

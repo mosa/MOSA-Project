@@ -72,6 +72,12 @@ full kernel or test scheduling, context switching, or timer preemption. The
 ARM64 exception context does not currently preserve floating-point/SIMD state,
 so interrupt and scheduler safety for that state remains unresolved.
 
+``ARM64SchedulerProbe.ps1 -OutputRoot C:\mosa-arm64-scheduler`` starts four
+QEMU ARM64 CPUs and checks a worker pinned to each CPU, cooperative yields,
+and at least two timer ticks on each processor. Use ``-Optimization 0`` through
+``9``. This is an experimental probe, not full-kernel, physical-hardware,
+multicore-GC, or floating-point/SIMD context-preservation validation.
+
 ``ParameterPromotionStage`` runs after CIL decoding and before other IR
 optimizations and SSA. It examines IR parameter uses, not CIL opcodes. Assigned
 full-width integer parameters are eligible only when every use is a matching

@@ -26,6 +26,27 @@ public static class Division64FastPathTests
 	[MosaUnitTest(4294967297L, 4294967296L)]
 	public static long SignedRemainder(long dividend, long divisor) => dividend % divisor;
 
+	[MosaUnitTest(0UL)]
+	[MosaUnitTest(99UL)]
+	[MosaUnitTest(100UL)]
+	[MosaUnitTest(62500000UL)]
+	[MosaUnitTest(4294967296UL)]
+	[MosaUnitTest(ulong.MaxValue)]
+	public static ulong UnsignedQuotientBy100(ulong dividend) => dividend / 100UL;
+
+	[MosaUnitTest(0UL)]
+	[MosaUnitTest(6UL)]
+	[MosaUnitTest(7UL)]
+	[MosaUnitTest(62500000UL)]
+	[MosaUnitTest(ulong.MaxValue)]
+	public static ulong UnsignedQuotientBy7(ulong dividend) => dividend / 7UL;
+
+	[MosaUnitTest(0UL)]
+	[MosaUnitTest(4294967295UL)]
+	[MosaUnitTest(4294967297UL)]
+	[MosaUnitTest(ulong.MaxValue)]
+	public static ulong UnsignedQuotientByLargeConstant(ulong dividend) => dividend / 4294967297UL;
+
 	[MosaUnitTest(0UL, 3UL)]
 	[MosaUnitTest(4294967295UL, 65537UL)]
 	[MosaUnitTest(4294967296UL, 3UL)]

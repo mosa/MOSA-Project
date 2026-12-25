@@ -10,6 +10,8 @@
 	<Import Project="..\..\..\Source\Mosa.BareMetal.targets" />
 
 	<ItemGroup>
+		<Compile Include="..\..\..\Source\Mosa.Kernel.BareMetal.ARM64\LimineMemoryRange.cs" Link="LimineMemoryRange.cs" />
+		<Compile Include="..\..\..\Source\Mosa.Kernel.BareMetal.ARM64\SecondaryProcessorClaims.cs" Link="SecondaryProcessorClaims.cs" />
 		<ProjectReference Include="..\..\..\Source\Mosa.Kernel.BareMetal.ARM64\Mosa.Kernel.BareMetal.ARM64.csproj" />
 	</ItemGroup>
 

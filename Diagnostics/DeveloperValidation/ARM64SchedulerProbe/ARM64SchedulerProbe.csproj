@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+		<OutputPath>..\..\..\bin</OutputPath>
+		<CodeAnalysisRuleSet>..\..\..\Source\Common.ruleset</CodeAnalysisRuleSet>
+		<NoWarn>$(NoWarn);CA1060</NoWarn>
+	</PropertyGroup>
+
+	<Import Project="..\..\..\Source\Mosa.BareMetal.targets" />
+
+	<ItemGroup>
+		<ProjectReference Include="..\..\..\Source\Mosa.Kernel.BareMetal.ARM64\Mosa.Kernel.BareMetal.ARM64.csproj" />
+	</ItemGroup>
+
+</Project>

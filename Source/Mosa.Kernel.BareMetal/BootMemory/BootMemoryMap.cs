@@ -38,6 +38,12 @@ public static class BootMemoryMap
 
 	public static BootMemoryMapEntry SetMemoryMap(Pointer address, ulong size, BootMemoryType type)
 	{
+		if (List.Count >= MaximumEntries)
+		{
+			Debug.WriteLine("BootMemoryMap: entry capacity exceeded");
+			Debug.Fatal();
+		}
+
 		var entry = List.GetBootMemoryMapEntry(List.Count);
 
 		entry.StartAddress = address;
@@ -48,6 +54,8 @@ public static class BootMemoryMap
 
 		return entry;
 	}
+
+	public static uint MaximumEntries => (Page.Size - sizeof(uint)) / BootMemoryMapEntry.EntrySize;
 
 	public static uint GetBootMemoryMapEntryCount() => List.Count;
 

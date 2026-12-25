@@ -246,7 +246,7 @@ public static class PageFrameAllocator
 
 				//Debug.WriteLine(" > Return: ", new Hex(at));
 
-				return new Pointer(at * Page.Size);
+				return new Pointer((ulong)at * Page.Size);
 			}
 			else
 			{
