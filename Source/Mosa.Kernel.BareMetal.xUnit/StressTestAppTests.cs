@@ -7,8 +7,24 @@ using Xunit;
 
 namespace Mosa.Kernel.BareMetal.xUnit;
 
-public class StressTestAppTests
+public class StressTestAppTests : IDisposable
 {
+	public StressTestAppTests() => Platform.PerformanceCounterFrequency = 1;
+
+	public void Dispose() => Platform.PerformanceCounterFrequency = 0;
+
+	[Fact]
+	public void RandomCyclingIsUnavailableWithoutPerformanceCounter()
+	{
+		Platform.PerformanceCounterFrequency = 0;
+		var app = new StressTestApp();
+
+		app.KeyPressed(new Key { Character = 'r' });
+		app.Update();
+
+		Assert.False(app.RandomCycleEnabled);
+	}
+
 	[Fact]
 	public void AllOffButtonAndShortcutDisableRandomCycling()
 	{

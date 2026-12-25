@@ -18,7 +18,7 @@ internal static class BootClock
 		var period = registers.Load32(4);
 		if ((capabilities & (1u << 13)) == 0 || period == 0 || period > 100000000)
 		{
-			Debug.WriteLine("Boot clock: a valid 64-bit HPET is required.");
+			Debug.WriteLineM1("E", "clock", "hpet.required");
 			return;
 		}
 
@@ -26,7 +26,7 @@ internal static class BootClock
 		frequency = 1000000000000000UL / period;
 		registers.Store32(0x10, registers.Load32(0x10) | 1u);
 		start = ReadCounter();
-		Debug.WriteLine("Boot clock: HPET initialized.");
+		Debug.WriteLineM1("I", "clock", "hpet.ready");
 	}
 
 	internal static bool TryRead(out ulong tenths)

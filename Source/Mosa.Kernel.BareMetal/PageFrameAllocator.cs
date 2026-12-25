@@ -168,6 +168,7 @@ public static class PageFrameAllocator
 		if (Platform.IsPageFrameReleaseProtected(page, count))
 		{
 			Debug.WriteLine("PageFrameAllocator: refusing release of protected platform memory");
+			Debug.WriteLineM1("E", "memory", "page_frame.release_protected", "address", page.ToUInt64(), "pages", count);
 			Debug.Fatal();
 		}
 
@@ -260,6 +261,7 @@ public static class PageFrameAllocator
 				if (wrap)
 				{
 					Debug.WriteLine("PageFrameAllocator: no suitable physical frames");
+					Debug.WriteLineM1("E", "memory", "page_frame.allocation_failed", "pages", count, "alignment", alignment);
 					Debug.Fatal();
 				}
 
@@ -271,7 +273,7 @@ public static class PageFrameAllocator
 				// looped around in the search
 				// quit, as there are no free pages
 
-				Debug.WriteLine(" > return: Zero");
+				Debug.WriteLineM1("E", "memory", "page_frame.allocation_failed");
 				Debug.Fatal();
 
 				return Pointer.Zero;

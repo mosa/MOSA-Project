@@ -82,6 +82,7 @@ public class HardwareAbstractionLayer : BaseHardwareAbstraction
 
 	public override void Abort(string message)
 	{
+		Debug.WriteLineM1("E", "kernel", "hal.abort", "message", message ?? "Abort");
 		Debug.Write("*** HAL Abort ***");
 		Debug.WriteLine(message ?? "Abort");
 		Debug.Fatal();

@@ -38,8 +38,8 @@ $cases = @(
 	@{ Name = 'four-core default'; Cores = 4; Candidates = 3; Online = 3; Options = 'serialdebug'; Expected = 'x86.AP: online (parked): 3' },
 	@{ Name = 'eight-core default'; Cores = 8; Candidates = 7; Online = 7; Options = 'serialdebug'; Expected = 'x86.AP: online (parked): 7' },
 	@{ Name = 'explicitly enabled'; Cores = 2; Candidates = 1; Online = 1; Options = 'serialdebug,secondary-processors=1'; Expected = 'x86.AP: online (parked): 1' },
-	@{ Name = 'explicitly disabled'; Cores = 4; Candidates = 0; Online = 0; Options = 'serialdebug,secondary-processors=0'; Expected = 'startup disabled by secondary-processors=0' },
-	@{ Name = 'sentinel across highest candidate'; Cores = 2; Candidates = 0; Online = 0; Options = 'serialdebug'; Expected = 'trampoline page ownership is not verified'; Stack = 0x9E004 }
+	@{ Name = 'explicitly disabled'; Cores = 4; Candidates = 0; Online = 0; Options = 'serialdebug,secondary-processors=0'; Expected = 'M1 I smp startup.disabled' },
+	@{ Name = 'sentinel across highest candidate'; Cores = 2; Candidates = 0; Online = 0; Options = 'serialdebug'; Expected = 'M1 W smp trampoline.ownership_unverified'; Stack = 0x9E004 }
 )
 
 foreach ($case in $cases) {
@@ -69,7 +69,7 @@ foreach ($case in $cases) {
 		Write-Host $output
 		throw "An AP was unexpectedly started for $($case.Name)."
 	}
-	if ($case.ContainsKey('Stack') -and (!$output.Contains('Initial Stack @ 9DFFC') -or !$output.Contains('no verified low-memory trampoline candidate'))) {
+	if ($case.ContainsKey('Stack') -and (!$output.Contains('M1 I boot initial_stack address=647164') -or !$output.Contains('M1 W smp x86_trampoline.candidate_unavailable'))) {
 		Write-Host $output
 		throw "Sentinel-boundary boot did not use the expected stack or reject the overlapping candidate."
 	}
@@ -88,8 +88,12 @@ foreach ($case in $cases) {
 		$ids[$id] = $true
 		$pages[$page] = $true
 		$hex = $page.ToString('X')
-		$entry = 'Start: 0x' + $page.ToString('X8') + ' Size: 0x00001000 Type: 2'
-		if (!$output.Contains($entry) -or !$output.Contains("trampoline candidate identity mapping verified, writable supervisor mapping: $hex")) {
+		$prefix = '(?:\d+\.\d+ \| )?'
+		$start = [regex]::Match($output, "(?m)^${prefix}M1 D memory boot_map\.entry\.start slot=(\d+) address=$page\r?$")
+		$slot = $start.Groups[1].Value
+		if (!$start.Success -or $output -notmatch "(?m)^${prefix}M1 D memory boot_map\.entry\.size slot=$slot bytes=4096\r?$" -or
+			$output -notmatch "(?m)^${prefix}M1 D memory boot_map\.entry\.type slot=$slot type=2\r?$" -or
+			!$output.Contains("M1 D memory x86_page_table.trampoline_verified address=$page")) {
 			throw "Candidate $hex for $($case.Name) was not reserved and mapped as expected."
 		}
 	}

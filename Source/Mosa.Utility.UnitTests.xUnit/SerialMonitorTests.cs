@@ -61,11 +61,83 @@ public class SerialMonitorTests
 	[InlineData("Nova Windows desktop started.", true)]
 	[InlineData("Desktop first frame presented.", true)]
 	[InlineData("##PASS##", true)]
+	[InlineData("M1 I serial debug.enabled component=\"kernel\"", true)]
+	[InlineData("M1 I nova desktop.frame.presented", true)]
+	[InlineData("M1 D boot initialize.begin", true)]
+	[InlineData("M1 D boot initialize.complete", true)]
+	[InlineData("M1 D boot entrypoint.begin", true)]
+	[InlineData("M1 D boot entrypoint.complete", true)]
+	[InlineData("M1 W serial debug.enabled", false)]
+	[InlineData("M1 I nova desktop.frame.presented.extra", false)]
+	[InlineData("M1 I serial debug.enabled bogus", false)]
+	[InlineData("M1 I serial debug.enabled key=a key=b", false)]
 	[InlineData("MOSA.REBOOT: accepted", false)]
 	[InlineData("PCI: device", false)]
 	public void SuccessfulBootMilestonesDisarmRecovery(string line, bool expected)
 	{
 		Assert.Equal(expected, SerialMonitor.IsStartupObserved(line));
+	}
+
+	[Fact]
+	public void M1MemoryRecordsTrackDistinctSlotsAndPreserveValues()
+	{
+		var inventory = new SerialMonitor.MemoryInventory();
+		inventory.Observe("M1 I memory boot_map.physical_end address=2147483648");
+		inventory.Observe("M1 D memory boot_map.dump.begin entries=2");
+		inventory.Observe("M1 D memory boot_map.entry.start slot=0 address=0");
+		inventory.Observe("M1 D memory boot_map.entry.size slot=0 bytes=4096");
+		inventory.Observe("M1 D memory boot_map.entry.type slot=0 type=2");
+		inventory.Observe("M1 D memory boot_map.entry.size bytes=8192 slot=1 extra=\"spaced value\"");
+		inventory.Observe("M1 D memory boot_map.entry.start slot=1 address=4096");
+		inventory.Observe("M1 D memory boot_map.entry.type slot=1 type=1");
+		inventory.Observe("M1 D memory boot_map.dump.complete");
+		inventory.Observe("M1 D memory boot_map.entry.start slot=2 address=12288");
+
+		Assert.Equal(2147483648UL, inventory.AvailableBytes);
+		Assert.Equal(2, inventory.ExpectedEntries);
+		Assert.Equal(2, inventory.Entries);
+		Assert.Contains("map 2/2", SerialMonitor.GetStatus("COM3", TimeSpan.Zero, 0, inventory.Entries, inventory.ExpectedEntries, inventory.AvailableBytes, false, false, TimeSpan.Zero));
+	}
+
+	[Fact]
+	public void LegacyMemoryAndResetRemainSupported()
+	{
+		var inventory = new SerialMonitor.MemoryInventory();
+		inventory.Observe(" > Available Memory: 1073741824");
+		inventory.Observe("BootMemoryMap - Dump:");
+		inventory.Observe("Entries: 2");
+		inventory.Observe("Start: 0x00000000 Size: 0x00001000 Type: 2");
+		inventory.Observe("Start: 0x00001000 Size: 0x00001000 Type: 1");
+		inventory.Observe("");
+		inventory.Observe("Start: ignored");
+		Assert.Equal(1073741824UL, inventory.AvailableBytes);
+		Assert.Equal(2, inventory.ExpectedEntries);
+		Assert.Equal(2, inventory.Entries);
+		inventory.Reset();
+		Assert.Null(inventory.AvailableBytes);
+		Assert.Null(inventory.ExpectedEntries);
+		Assert.Equal(0, inventory.Entries);
+	}
+
+	[Fact]
+	public void InvalidOrIncompleteM1MemoryRecordsDoNotChangeInventory()
+	{
+		var inventory = new SerialMonitor.MemoryInventory();
+		inventory.Observe("M1 I memory boot_map.physical_end address=18446744073709551616");
+		inventory.Observe("M1 I memory boot_map.physical_end address=1 address=2");
+		inventory.Observe("M1 I memory boot_map.physical_end address=\"1\"");
+		inventory.Observe("M1 D memory boot_map.dump.begin entries=1");
+		inventory.Observe("M1 D memory boot_map.entry.start slot=0");
+		inventory.Observe("M1 D memory boot_map.entry.start slot=1 address=1");
+		inventory.Observe("M1 D memory boot_map.entry.start slot=0 address=1 truncated");
+		inventory.Observe("M1 D memory boot_map.entry.type slot=0 type=1 type=2");
+		Assert.Null(inventory.AvailableBytes);
+		Assert.Equal(0, inventory.Entries);
+		inventory.Observe("M1 D memory boot_map.entry.start address=0x1000 slot=0");
+		Assert.Equal(1, inventory.Entries);
+		inventory.Observe("M1 D memory boot_map.dump.begin entries=0");
+		Assert.Equal(0, inventory.Entries);
+		Assert.Equal(0, inventory.ExpectedEntries);
 	}
 
 	[Theory]

@@ -55,7 +55,7 @@ public static class VirtualPageAllocator
 			var availablePage = Platform.PageTable.FindAvailableVirtualPage(NextAvailablePage, count, maximumPage);
 			if (availablePage < NextAvailablePage || availablePage > maximumPage || count > maximumPage - availablePage)
 			{
-				Debug.WriteLine("VirtualPageAllocator: no suitable virtual address range");
+				Debug.WriteLineM1("E", "memory", "virtual_page.range_unavailable");
 				Debug.Fatal();
 			}
 
@@ -71,7 +71,7 @@ public static class VirtualPageAllocator
 
 	public static void Release(Pointer virtualPage, uint count)
 	{
-		Debug.WriteLine("VirtualPageAllocator: releasing reservations is not supported");
+		Debug.WriteLineM1("E", "memory", "virtual_page.release_unsupported");
 		Debug.Fatal();
 	}
 
@@ -96,7 +96,7 @@ public static class VirtualPageAllocator
 		var physicalPage = PageFrameAllocator.Allocate();
 		if (physicalPage.IsNull)
 		{
-			Debug.WriteLine("VirtualPageAllocator: unable to allocate a physical page");
+			Debug.WriteLineM1("E", "memory", "virtual_page.physical_allocation_failed");
 			Debug.Fatal();
 		}
 

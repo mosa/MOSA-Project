@@ -47,7 +47,8 @@ internal sealed class StressTestApp
 		Draw(surface, glyphs, 8, 8, "Stress Test Manager", 0xFF80C8FF);
 		Button(surface, glyphs, 8, 32, 72, "All on", true);
 		Button(surface, glyphs, 88, 32, 72, "All off", false);
-		Button(surface, glyphs, 168, 32, 112, randomCycle ? "Random: On" : "Random: Off", randomCycle);
+		var randomLabel = Platform.GetPerformanceCounterFrequency() == 0 ? "Random: N/A" : randomCycle ? "Random: On" : "Random: Off";
+		Button(surface, glyphs, 168, 32, 112, randomLabel, randomCycle);
 		Draw(surface, glyphs, 8, 64, "Worker", 0xFF80C8FF);
 		Draw(surface, glyphs, 168, 64, "Thread ID", 0xFF80C8FF);
 		Draw(surface, glyphs, 256, 64, "Batches", 0xFF80C8FF);
@@ -122,6 +123,13 @@ internal sealed class StressTestApp
 
 	private void SetRandomCycle(bool enabled)
 	{
+		if (enabled && Platform.GetPerformanceCounterFrequency() == 0)
+		{
+			randomCycle = false;
+			Debug.WriteLineM1("W", "nova", "stress.random_timer_unavailable");
+			return;
+		}
+
 		randomCycle = enabled;
 		if (!enabled)
 			return;

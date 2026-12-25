@@ -10,6 +10,19 @@ namespace Mosa.Kernel.BareMetal.xUnit;
 public class CPUPerformanceMonitorTests
 {
 	[Fact]
+	public void SamplingWithoutPerformanceCounterDoesNotReadUnavailableCounter()
+	{
+		var metrics = new TaskManagerMetrics();
+
+		metrics.SampleIfDue();
+		metrics.SampleIfDue();
+
+		Assert.Equal(2u, metrics.SampleCount);
+		Assert.Equal(2, metrics.HistoryCount);
+		Assert.False(metrics.CpuAvailable);
+	}
+
+	[Fact]
 	public void GraphPlotsUtilizationAcrossTheTimeWindowAndRightAlignsFreshSamples()
 	{
 		var history = new int[TaskManagerMetrics.Capacity];

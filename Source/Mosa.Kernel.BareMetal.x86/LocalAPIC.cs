@@ -47,7 +47,7 @@ public static class LocalAPIC
 		const uint divide = 0x3E0;
 		if (!IsInitialized || !IsAttachmentValid() || (ReadRegister(timer) & LVT_MASK) == 0)
 		{
-			Debug.WriteLine("x86.LocalAPIC: scheduler timer calibration unavailable");
+			Debug.WriteLineM1("E", "interrupt", "x86_apic.timer_calibration_unavailable");
 			Debug.Fatal();
 		}
 
@@ -63,7 +63,7 @@ public static class LocalAPIC
 			WriteRegister(initialCount, uint.MaxValue);
 			if (!ApStartupTimer.Delay(ApStartupTimer.TenMilliseconds))
 			{
-				Debug.WriteLine("x86.LocalAPIC: scheduler calibration reference timer failed");
+				Debug.WriteLineM1("E", "interrupt", "x86_apic.reference_timer_failed");
 				Debug.Fatal();
 			}
 			elapsed = uint.MaxValue - ReadRegister(currentCount);
@@ -78,7 +78,7 @@ public static class LocalAPIC
 		}
 		if (elapsed == 0 || elapsed > int.MaxValue)
 		{
-			Debug.WriteLine("x86.LocalAPIC: invalid scheduler timer calibration");
+			Debug.WriteLineM1("E", "interrupt", "x86_apic.timer_calibration_invalid");
 			Debug.Fatal();
 		}
 		System.Threading.Interlocked.Exchange(ref schedulerTimerCount, (int)elapsed);
@@ -89,13 +89,13 @@ public static class LocalAPIC
 		var count = System.Threading.Interlocked.CompareExchange(ref schedulerTimerCount, 0, 0);
 		if (count == 0 || !IsSecondaryProcessorAttachmentValid() || (ReadRegister(0x320) & LVT_MASK) == 0)
 		{
-			Debug.WriteLine("x86.LocalAPIC: AP scheduler timer unavailable or already owned");
+			Debug.WriteLineM1("E", "interrupt", "x86_apic.ap_timer_unavailable");
 			Debug.Fatal();
 		}
 		var spurious = ReadRegister(0xF0);
 		if ((spurious & 0xFF) != SpuriousVector)
 		{
-			Debug.WriteLine("x86.LocalAPIC: incompatible AP spurious interrupt vector");
+			Debug.WriteLineM1("E", "interrupt", "x86_apic.ap_spurious_vector_incompatible");
 			Debug.Fatal();
 		}
 		WriteRegister(0xF0, spurious | 0x100);
@@ -108,15 +108,15 @@ public static class LocalAPIC
 	{
 		if (!PageTable.TryGetVerifiedLocalApicMapping(out var mapping))
 		{
-			Debug.WriteLine("x86.LocalAPIC: verified BSP mapping unavailable");
+			Debug.WriteLineM1("W", "interrupt", "x86_apic.bsp_mapping_unavailable");
 			return;
 		}
 
-		Debug.WriteLine("x86.LocalAPIC: BSP version: ", new Hex(mapping.Load32(0x30)));
-		Debug.WriteLine("x86.LocalAPIC: BSP spurious vector register: ", new Hex(mapping.Load32(0xF0)));
-		Debug.WriteLine("x86.LocalAPIC: BSP LINT0: ", new Hex(mapping.Load32(0x350)));
-		Debug.WriteLine("x86.LocalAPIC: BSP LINT1: ", new Hex(mapping.Load32(0x360)));
-		Debug.WriteLine("x86.LocalAPIC: inspection only; firmware routing unchanged");
+		Debug.WriteLineM1("D", "interrupt", "x86_apic.bsp.version", "value", mapping.Load32(0x30), "register", 0x30);
+		Debug.WriteLineM1("D", "interrupt", "x86_apic.bsp.spurious", "value", mapping.Load32(0xF0), "register", 0xF0);
+		Debug.WriteLineM1("D", "interrupt", "x86_apic.bsp.lint0", "value", mapping.Load32(0x350), "register", 0x350);
+		Debug.WriteLineM1("D", "interrupt", "x86_apic.bsp.lint1", "value", mapping.Load32(0x360), "register", 0x360);
+		Debug.WriteLineM1("I", "interrupt", "x86_apic.inspection.complete");
 	}
 
 	internal static bool IsSecondaryProcessorAttachmentValid()
@@ -140,7 +140,7 @@ public static class LocalAPIC
 
 		if (!PageTable.TryGetVerifiedLocalApicMapping(out var mapping) || ptr != mapping || !CheckAPIC() || !MSR.HasMSR())
 		{
-			Debug.WriteLine("x86.LocalAPIC: verified BSP mapping or APIC support unavailable");
+			Debug.WriteLineM1("W", "interrupt", "x86_apic.attachment_unavailable");
 			return;
 		}
 
@@ -151,14 +151,14 @@ public static class LocalAPIC
 			(apicBase >> 32) != 0 || (apicBase & addressMask) != mapping.ToUInt32() ||
 			(mapping.Load32(0x20) >> 24) != ProcessorTopology.BootstrapApicId)
 		{
-			Debug.WriteLine("x86.LocalAPIC: BSP APIC mode, base or ID changed");
+			Debug.WriteLineM1("E", "interrupt", "x86_apic.bsp_configuration_changed");
 			return;
 		}
 
 		var spurious = mapping.Load32(0xF0);
 		if ((spurious & 0x1FF) != (0x100 | SpuriousVector))
 		{
-			Debug.WriteLine("x86.LocalAPIC: firmware spurious vector or software enable is incompatible");
+			Debug.WriteLineM1("E", "interrupt", "x86_apic.spurious_configuration_incompatible");
 			return;
 		}
 
@@ -167,7 +167,7 @@ public static class LocalAPIC
 		if (((lint0 & LVT_MASK) == 0 && lint0 != PicExtIntLint0) ||
 			((lint1 & LVT_MASK) == 0 && lint1 != NmiLint1))
 		{
-			Debug.WriteLine("x86.LocalAPIC: firmware LINT routing is incompatible with attachment; routing remains unchanged");
+			Debug.WriteLineM1("E", "interrupt", "x86_apic.lint_routing_incompatible");
 			return;
 		}
 
@@ -176,6 +176,7 @@ public static class LocalAPIC
 		Pointer = mapping;
 		IsInitialized = true;
 		Debug.WriteLine("x86.LocalAPIC: attached to existing BSP configuration; firmware routing unchanged");
+		Debug.WriteLineM1("I", "interrupt", "x86_apic.attached");
 	}
 
 	internal static void BroadcastFixedVector(byte vector)
@@ -226,13 +227,13 @@ public static class LocalAPIC
 
 		if (!ProcessorTopology.TrampolinePageOwnershipVerified)
 		{
-			Debug.WriteLine("x86.LocalAPIC: refusing startup IPI; trampoline page ownership is not verified");
+			Debug.WriteLineM1("E", "interrupt", "x86_apic.trampoline_ownership_unverified");
 			return false;
 		}
 
 		if (!IsAttachmentValid())
 		{
-			Debug.WriteLine("x86.LocalAPIC: attachment changed; refusing IPI");
+			Debug.WriteLineM1("E", "interrupt", "x86_apic.attachment_changed");
 			IsInitialized = false;
 			Pointer = Pointer.Zero;
 			return false;
@@ -301,7 +302,7 @@ public static class LocalAPIC
 		var timer = new ApStartupTimer();
 		if (!timer.Start(ApStartupTimer.TenMilliseconds))
 		{
-			Debug.WriteLine("x86.LocalAPIC: IPI delivery timer unavailable");
+			Debug.WriteLineM1("E", "interrupt", "x86_apic.ipi_timer_unavailable");
 			return false;
 		}
 
@@ -321,7 +322,7 @@ public static class LocalAPIC
 
 		timer.Stop();
 		if (!delivered)
-			Debug.WriteLine("x86.LocalAPIC: IPI delivery timed out or timer stalled");
+			Debug.WriteLineM1("E", "interrupt", "x86_apic.ipi_timeout");
 		return delivered;
 	}
 
@@ -347,7 +348,7 @@ public static class LocalAPIC
 	{
 		if (!IsInitialized)
 		{
-			Debug.WriteLine("x86.LocalAPIC: cannot acknowledge interrupt before initialization");
+			Debug.WriteLineM1("E", "interrupt", "x86_apic.acknowledgement_before_setup");
 			Debug.Fatal();
 		}
 

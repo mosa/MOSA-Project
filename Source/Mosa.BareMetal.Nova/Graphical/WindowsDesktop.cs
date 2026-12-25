@@ -289,7 +289,7 @@ internal static class WindowsDesktop
 		var counterMask = Platform.GetPerformanceCounterMask();
 		var blinkInterval = frequency / 2;
 		var frameInterval = frequency / 60;
-		var lastBlink = Platform.ReadPerformanceCounter();
+		var lastBlink = frequency != 0 ? Platform.ReadPerformanceCounter() : 0;
 		var lastFrame = lastBlink;
 		var lastSample = lastBlink;
 		var firstFrame = true;
@@ -640,7 +640,7 @@ internal static class WindowsDesktop
 			}
 
 			tools.UpdateStressCycle();
-			var now = Platform.ReadPerformanceCounter();
+			var now = frequency != 0 ? Platform.ReadPerformanceCounter() : 0;
 			if (frequency != 0 && ((now - lastSample) & counterMask) >= frequency)
 			{
 				lastSample = now;
@@ -745,7 +745,7 @@ internal static class WindowsDesktop
 				{
 					desktopPresented = true;
 					ReportStatus("Desktop first frame presented.");
-					Debug.WriteLine("M1 I nova desktop.frame.presented");
+					Debug.WriteLineM1("I", "nova", "desktop.frame.presented");
 					if (!proceduralWallpaper)
 						ReportStatus("Wallpaper ready.");
 					Debug.WriteLine("##PASS##");
@@ -833,10 +833,10 @@ internal static class WindowsDesktop
 		Debug.WriteLineM1("I", "nova", "wallpaper_only.started");
 		var frequency = Platform.GetPerformanceCounterFrequency();
 		var counterMask = Platform.GetPerformanceCounterMask();
-		var lastSample = Platform.ReadPerformanceCounter();
+		var lastSample = frequency != 0 ? Platform.ReadPerformanceCounter() : 0;
 		for (;;)
 		{
-			var now = Platform.ReadPerformanceCounter();
+			var now = frequency != 0 ? Platform.ReadPerformanceCounter() : 0;
 			if (frequency != 0 && ((now - lastSample) & counterMask) >= frequency)
 			{
 				lastSample = now;

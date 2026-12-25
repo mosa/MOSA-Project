@@ -213,11 +213,15 @@ internal static class ApIpiProbe
 			if (delayInterrupts && expected == 1 && Interlocked.CompareExchange(ref received, 0, 0) == 0)
 			{
 				Debug.WriteLine("x64.AP: IPI acknowledgement timed out before delayed delivery");
+				Debug.WriteLineM1("E", "smp", "probe.ipi_acknowledgement_timeout");
 				Interlocked.Exchange(ref releaseInterrupts, 1);
 				for (var attempt = 0; attempt < PollLimit && Interlocked.CompareExchange(ref received, 0, 0) == 0; attempt++)
 					Native.Pause();
 				if (Interlocked.CompareExchange(ref received, 0, 0) == 1 && Interlocked.CompareExchange(ref failed, 0, 0) == 0)
+				{
 					Debug.WriteLine("x64.AP: delayed IPI acknowledged after timeout");
+					Debug.WriteLineM1("W", "smp", "probe.ipi_acknowledged_late");
+				}
 				return false;
 			}
 			if (Interlocked.CompareExchange(ref received, 0, 0) != expected || Interlocked.CompareExchange(ref failed, 0, 0) != 0)
@@ -225,6 +229,7 @@ internal static class ApIpiProbe
 			if (injectFailure && expected == 1)
 			{
 				Debug.WriteLine("x64.AP: IPI first acknowledgement observed");
+				Debug.WriteLineM1("I", "smp", "probe.ipi_first_acknowledgement");
 				return false;
 			}
 		}
@@ -238,6 +243,7 @@ internal static class ApIpiProbe
 		if (Interlocked.CompareExchange(ref armed, 0, 0) != 1 || id != (uint)targetId || mapping.IsNull)
 		{
 			Debug.WriteLine("x64.AP: unexpected IPI probe interrupt");
+			Debug.WriteLineM1("E", "smp", "probe.ipi_interrupt_unexpected");
 			Debug.Fatal();
 		}
 		if (Interlocked.CompareExchange(ref timerArmed, 0, 0) != 0)
