@@ -421,6 +421,7 @@ public sealed class Compiler
 
 		// Extend pipeline after all hooks and architecture stages are added
 		ExtendMethodCompilerPipeline(pipeline, MosaSettings);
+		Architecture.FinalizeMethodCompilerPipeline(pipeline, MosaSettings);
 
 		foreach (var stage in pipeline)
 		{

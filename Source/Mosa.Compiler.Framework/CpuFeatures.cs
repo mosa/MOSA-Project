@@ -14,6 +14,11 @@ public enum CpuFeature
 	Bmi2 = 1 << 3,
 	Avx = 1 << 4,
 	Avx2 = 1 << 5,
+	MovwMovt = 1 << 6,
+	SdivUdiv = 1 << 7,
+	Clrex = 1 << 8,
+	Barriers = 1 << 9,
+	Neon = 1 << 10,
 	All = Sse41 | Popcnt | Bmi1 | Bmi2 | Avx | Avx2
 }
 
