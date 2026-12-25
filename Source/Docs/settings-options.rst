@@ -55,10 +55,10 @@ Compiler Settings
     Compiler.CpuGeneration,CPU generation (also selected by -gen)
 
 For x86 and x64, generation values are case-sensitive: ``Core2``, ``SandyBridge``,
-``Haswell``, ``Base``, or ``Modern`` (the default). The target architecture validates
-the selected value after platform resolution. ARM targets accept this setting without
-validating against the x86 list; it does not currently affect ARM code emission or
-generation selection.
+``Haswell``, ``Base``, or ``Modern`` (the default). For ARM32, the accepted values
+are ``Base`` (ARMv6) and ``Modern`` (ARMv7, the default). The selected architecture
+validates the value after platform resolution. ARM64 accepts this setting without
+validation; it does not currently affect ARM64 code emission.
 
 All x86 and x64 generations include SSE2 and SSE4.1. ``Base`` is an alias for
 ``Core2``. ``SandyBridge`` also enables POPCNT and AVX. ``Haswell`` enables
