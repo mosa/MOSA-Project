@@ -162,6 +162,16 @@ public static class LimineBoot
 	}
 
 	internal static bool TryGetFirmwareRange(ulong address, uint size, out Pointer pointer)
+		=> TryGetFirmwareRange(address, size, false, out pointer);
+
+	internal static bool TryGetSmbiosTableRange(byte[] entry, out Pointer pointer, out uint length)
+	{
+		pointer = Pointer.Zero;
+		return SmbiosInventory.TryGetTableRange(entry, out var address, out length)
+			&& TryGetFirmwareRange(address, length, true, out pointer);
+	}
+
+	private static bool TryGetFirmwareRange(ulong address, uint size, bool validatedSmbiosTable, out Pointer pointer)
 	{
 		pointer = Pointer.Zero;
 		if (memoryMapResponse == 0 || address == 0 || size == 0 || address > 0x000FFFFFFFFFFFFFUL - size)
@@ -176,7 +186,7 @@ public static class LimineBoot
 			if (entry == 0)
 				return false;
 			var type = Read64(entry + 16);
-			if (!BootloaderMemoryRange.IsFirmwareReadable(type, address, size))
+			if (!BootloaderMemoryRange.IsFirmwareReadable(type, address, size) && !(validatedSmbiosTable && type == 1))
 				continue;
 			var start = Read64(entry);
 			var length = Read64(entry + 8);

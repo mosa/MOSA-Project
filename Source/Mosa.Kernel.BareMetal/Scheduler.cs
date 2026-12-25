@@ -178,9 +178,11 @@ public static class Scheduler
 
 	public static void Start()
 	{
-		Debug.WriteLineM1("D", "scheduler", "start.begin");
-
 		var processor = GetProcessorIndex();
+
+		if (processor == 0)
+			Debug.WriteLineM1("D", "scheduler", "start.begin");
+
 		if (Interlocked.CompareExchange(ref StartedProcessors[processor], 1, 0) != 0)
 		{
 			Debug.WriteLineM1("E", "scheduler", "processor.already_started");
@@ -590,6 +592,13 @@ public static class Scheduler
 	internal static Thread GetCurrentThread()
 	{
 		return CurrentThreads == null ? null : CurrentThreads[GetProcessorIndex()];
+	}
+
+	public static Thread GetFailureThread()
+	{
+		var processor = Platform.Scheduler.GetProcessorIndex();
+
+		return CurrentThreads != null && processor >= 0 && processor < CurrentThreads.Length ? CurrentThreads[processor] : null;
 	}
 
 	private static int GetProcessorIndex()
