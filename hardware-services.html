@@ -66,7 +66,7 @@
 <li class="toctree-l2"><a class="reference internal" href="#network-boot">Network boot</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#shelly-power">Shelly power</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#wake-on-lan">Wake-on-LAN</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#serial-bridge">Serial bridge</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#serial-monitor-and-bridge">Serial monitor and bridge</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#physical-x86-unit-test-sessions">Physical x86 unit-test sessions</a></li>
 </ul>
 </li>
@@ -256,21 +256,68 @@ PC whose external power is disconnected. Sending a packet does not confirm the
 PC received it or started. Magic packets are not authenticated; use a trusted
 network.</p>
 </section>
-<section id="serial-bridge">
-<h2>Serial bridge<a class="headerlink" href="#serial-bridge" title="Link to this heading"></a></h2>
+<section id="serial-monitor-and-bridge">
+<h2>Serial monitor and bridge<a class="headerlink" href="#serial-monitor-and-bridge" title="Link to this heading"></a></h2>
 <p>Connect the USB serial adapter and null modem to the target, and replace COM3
-with the adapter’s port name. The bridge opens it at 115200 baud, 8 data bits,
-no parity, one stop bit and no flow control:</p>
+with the adapter’s port name. Both tools use 115200 baud, 8 data bits, no parity,
+one stop bit and no flow control. To view serial output directly on the host:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareServices</span><span class="o">.</span><span class="n">dll</span> <span class="n">serial</span><span class="o">-</span><span class="n">monitor</span> <span class="n">COM3</span>
+</pre></div>
+</div>
+<p>The monitor displays received lines and a compact status summary only when it
+changes, for example <code class="docutils literal notranslate"><span class="pre">00.19</span> <span class="pre">|</span> <span class="pre">[STATUS]</span> <span class="pre">COM3:</span> <span class="pre">waiting</span> <span class="pre">for</span> <span class="pre">serial</span> <span class="pre">data</span></code>.
+Unreported fields are omitted; reported memory availability, memory-map counts,
+PCI counts and test markers appear when known. Full CPU and PCI details remain
+in the serial output. Console lines use the <code class="docutils literal notranslate"><span class="pre">00.00</span> <span class="pre">|</span></code> elapsed-seconds prefix
+with <code class="docutils literal notranslate"><span class="pre">[TFTP]</span></code>, <code class="docutils literal notranslate"><span class="pre">[PXE]</span></code>, <code class="docutils literal notranslate"><span class="pre">[PROXYDHCP]</span></code> or <code class="docutils literal notranslate"><span class="pre">[SERIAL]</span></code> source labels.
+Structured <code class="docutils literal notranslate"><span class="pre">PCI:</span></code> and <code class="docutils literal notranslate"><span class="pre">PCI.BAR:</span></code> lines require guest <code class="docutils literal notranslate"><span class="pre">serialdebug</span></code>.
+First serial activity is evidence the target is on; silence cannot confirm
+power-off without a power sensor.</p>
+<p>Press <strong>R</strong> in the host console to send a reboot request. A new x86 Nova image
+with <code class="docutils literal notranslate"><span class="pre">serialdebug</span></code> handles this command in either graphical or console mode.
+Older images must first be rebooted manually or power-cycled to load this support.
+In <code class="docutils literal notranslate"><span class="pre">remote-debug</span></code>, press <strong>P</strong> for an immediate power cycle. After an explicit
+<strong>R</strong> reboot request, serial traffic, target PXE requests, and acknowledged TFTP
+progress reset the recovery watchdog. After 10 seconds without activity, a
+countdown appears every 5 seconds (20, 15, 10, then 5 seconds remaining).
+Only after 30 seconds without activity (and no observed guest startup) does the
+host request <strong>one</strong> power cycle through the
+configured Windows <code class="docutils literal notranslate"><span class="pre">DebugHAPowerURL</span></code> webhook. Set this string value under
+<code class="docutils literal notranslate"><span class="pre">HKCU\Software\Mosa</span></code> to the power-control webhook URL. The host sends separate
+HTTP POST requests with JSON bodies containing <code class="docutils literal notranslate"><span class="pre">action</span></code> (<code class="docutils literal notranslate"><span class="pre">off</span></code>, then <code class="docutils literal notranslate"><span class="pre">on</span></code>)
+and <code class="docutils literal notranslate"><span class="pre">device</span></code> set exactly to <code class="docutils literal notranslate"><span class="pre">MOSA</span> <span class="pre">Device</span> <span class="pre">Power</span> <span class="pre">Switch</span></code>, using
+<code class="docutils literal notranslate"><span class="pre">application/json</span></code>. It waits 3 seconds after a successful off response before
+sending on. No separate device registry setting is required.
+A failed off request stops the sequence. The host does not use the webhook’s
+<code class="docutils literal notranslate"><span class="pre">cycle</span></code> action, which instead waits 5 seconds. The automation silently ignores
+invalid actions or device names despite returning HTTP success; in single mode,
+requests arriving during an active cycle are dropped. The secret endpoint is
+never printed, and no authentication header is sent.
+Ordinary serial silence does not trigger power control. A successful
+webhook response is not confirmation of power state or successful boot;
+<code class="docutils literal notranslate"><span class="pre">serial-monitor</span></code> alone reports the timeout without controlling power.</p>
+<p>For a combined PXE and serial session, use <code class="docutils literal notranslate"><span class="pre">remote-debug</span></code>. It starts TFTP on
+UDP 69, ProxyDHCP on UDP 67 and 4011, and the COM monitor in one console.
+If no serial bytes are buffered at startup, it sends one <code class="docutils literal notranslate"><span class="pre">action=on</span></code> request
+through the configured power webhook, without sending off or arming recovery.
+This is a precaution, not a determination that the target is powered off.
+DHCP packet summaries, TFTP transfer progress, and all serial lines appear together.
+Optionally add <code class="docutils literal notranslate"><span class="pre">--log</span> <span class="pre">&lt;new-file&gt;</span></code> to tee the complete session output to a
+UTF-8 log file; the file must not already exist. Example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareServices</span><span class="o">.</span><span class="n">dll</span> <span class="n">remote</span><span class="o">-</span><span class="n">debug</span> <span class="mf">192.0.2.1</span> <span class="mi">02</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">01</span> <span class="n">COM3</span> <span class="n">C</span><span class="p">:</span>\<span class="n">mosa</span><span class="o">-</span><span class="n">pxe</span> <span class="n">undionly</span><span class="o">.</span><span class="n">kpxe</span> <span class="n">BOOTX64</span><span class="o">.</span><span class="n">EFI</span> <span class="n">boot</span><span class="o">.</span><span class="n">ipxe</span> <span class="o">--</span><span class="n">log</span> <span class="n">C</span><span class="p">:</span>\<span class="n">mosa</span><span class="o">-</span><span class="n">runs</span>\<span class="n">remote</span><span class="o">-</span><span class="n">debug</span><span class="o">.</span><span class="n">log</span>
+</pre></div>
+</div>
+<p>Alternatively, run a TCP bridge for a separate host client or the physical test
+runner:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareServices</span><span class="o">.</span><span class="n">dll</span> <span class="n">serial</span> <span class="n">COM3</span> <span class="mf">127.0.0.1</span> <span class="mi">4000</span>
 </pre></div>
 </div>
-<p>Connect a raw TCP client to the specified address and port before starting the
-target. The bridge supports one client and exits when it disconnects. Stop it
-with Ctrl+C. Bind to loopback unless remote access is specifically needed; the
-serial stream permits input and is neither authenticated nor encrypted. Actual
-adapter and target behavior has not yet been tested.</p>
-<p>For a proposed text format for future diagnostics, see <a class="reference internal" href="serial-diagnostics.html"><span class="doc">Serial diagnostic records</span></a>.
-The bridge does not impose that format on existing output.</p>
+<p>Connect one raw TCP client to the specified address and port before starting the
+target. The bridge exits when its client disconnects. Stop it with Ctrl+C. Bind
+to loopback unless remote access is specifically needed; the serial stream
+permits input and is neither authenticated nor encrypted. Only one tool can own
+the COM port at a time. For a proposed text format for future diagnostics, see
+<a class="reference internal" href="serial-diagnostics.html"><span class="doc">Serial diagnostic records</span></a>; the monitor and bridge do not impose that format.</p>
 </section>
 <section id="physical-x86-unit-test-sessions">
 <h2>Physical x86 unit-test sessions<a class="headerlink" href="#physical-x86-unit-test-sessions" title="Link to this heading"></a></h2>
