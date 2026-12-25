@@ -377,7 +377,8 @@ public sealed class Architecture : BaseArchitecture
 		if (node.ResultCount != 1
 			|| node.OperandCount != 2
 			|| !node.Operand1.IsPhysicalRegister
-			|| node.Operand1.Register != CPURegister.FP)
+			|| node.Operand1.Register != CPURegister.FP
+			|| !node.Operand2.IsParameter)
 			return false;
 
 		if (node.Instruction != ARM32.Ldr32

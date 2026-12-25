@@ -58,20 +58,20 @@ public static class PlatformPlug
 	[Plug("Mosa.Kernel.BareMetal.Platform::Setup")]
 	public static void Setup(Pointer stackFrame)
 	{
-		Debug.WriteLine("x86.PlatformPlug:Setup()");
+		Debug.WriteLineM1("D", "boot", "x86_platform.setup.begin");
 
 		var eax = stackFrame.Load32(-4);
 		var ebx = stackFrame.LoadPointer(-16);
 
 		ProcessorTopology.SetBootstrapStackFrame(stackFrame);
 		Multiboot.Setup(ebx, eax);
-		Debug.WriteLine("x86.PlatformPlug:Setup() [Exit]");
+		Debug.WriteLineM1("D", "boot", "x86_platform.setup.complete");
 	}
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::Initialize")]
 	public static void Initialize()
 	{
-		Debug.WriteLine("x86.PlatformPlug:Initialize()");
+		Debug.WriteLineM1("D", "boot", "x86_platform.initialize.begin");
 
 		SSE.Setup();
 		PIC.Setup();
@@ -84,7 +84,19 @@ public static class PlatformPlug
 
 		AcpiProcessorDiscovery.Discover();
 
-		Debug.WriteLine("x86.PlatformPlug:Initialize() [Exit]");
+		Debug.WriteLineM1("D", "boot", "x86_platform.initialize.complete");
+	}
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::ReportStartupCpuFeatures")]
+	public static void ReportStartupCpuFeatures()
+	{
+		var maximumLeaf = Native.CpuIdEAX(0, 0);
+		var leaf1 = maximumLeaf >= 1 ? Native.CpuIdECX(1, 0) : 0;
+		var leaf7 = maximumLeaf >= 7 ? Native.CpuIdEBX(7, 0) : 0;
+
+		Debug.WriteLineM1("I", "cpu", "features.x86", "bmi1", (leaf7 & 8u) != 0 ? 1UL : 0UL, "bmi2", (leaf7 & 256u) != 0 ? 1UL : 0UL);
+		Debug.WriteLineM1("I", "cpu", "features.x86_extended", "sse41", (leaf1 & 0x80000u) != 0 ? 1UL : 0UL, "popcnt", (leaf1 & 0x800000u) != 0 ? 1UL : 0UL);
+		Debug.WriteLineM1("D", "cpu", "control.x86", "cr0_em", (Native.GetCR0() & 4u) != 0 ? 1UL : 0UL, "cr4_osfxsr", (Native.GetCR4() & 0x200u) != 0 ? 1UL : 0UL);
 	}
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetBootReservedRegion")]

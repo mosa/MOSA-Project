@@ -12,7 +12,9 @@ internal static class SerialCommands
 
 	internal static void Start()
 	{
-		if (Debug.IsEnabled && Platform.GetPlatformArchitecture() == PlatformArchitecture.X86)
+		var architecture = Platform.GetPlatformArchitecture();
+
+		if (Debug.IsEnabled && architecture is PlatformArchitecture.X86 or PlatformArchitecture.X64)
 			Scheduler.CreateThread(Run, "Serial commands", SchedulerPriority.Low);
 	}
 
@@ -56,12 +58,14 @@ internal static class SerialCommands
 	private static void Reboot()
 	{
 		Debug.WriteLine("MOSA.REBOOT: accepted");
+		Debug.WriteLineM1("I", "nova", "reboot.accepted");
 		var pc = Kernel.BareMetal.Kernel.ServiceManager.GetFirstService<PCService>();
 
 		if (pc != null && pc.Reset())
 			return;
 
 		Debug.WriteLine("MOSA.REBOOT: ACPI reset unavailable; requesting chipset reset.");
+		Debug.WriteLineM1("W", "nova", "reboot.acpi_unavailable");
 		Platform.IO.Out8(0xCF9, 0x02);
 		Platform.IO.Out8(0xCF9, 0x06);
 	}

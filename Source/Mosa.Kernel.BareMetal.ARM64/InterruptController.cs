@@ -185,15 +185,8 @@ internal static class InterruptController
 
 	private static void WriteException(Pointer context, ulong vector)
 	{
-		Debug.Write("M1 E arm64.exception vector=0x");
-		Debug.Write(new Hex8(vector));
-		Debug.Write(" esr=0x");
-		Debug.Write(new Hex8(context.Load64(264)));
-		Debug.Write(" far=0x");
-		Debug.Write(new Hex8(context.Load64(272)));
-		Debug.Write(" elr=0x");
-		Debug.Write(new Hex8(context.Load64(280)));
-		Debug.WriteLine();
+		Debug.WriteLineM1("E", "interrupt", "arm64.exception", "vector", vector, "esr", context.Load64(264));
+		Debug.WriteLineM1("E", "interrupt", "arm64.exception.addresses", "far", context.Load64(272), "elr", context.Load64(280));
 	}
 
 	private static uint GetCurrentAffinity()

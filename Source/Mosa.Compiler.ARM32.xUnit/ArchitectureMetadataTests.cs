@@ -1,5 +1,6 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using Mosa.Compiler.MosaTypeSystem;
 using Xunit;
 
 namespace Mosa.Compiler.ARM32.xUnit;
@@ -51,7 +52,7 @@ public class ArchitectureMetadataTests
 		var registers = new PhysicalRegisters(true);
 		var framePointer = registers.Allocate32(CPURegister.FP);
 		var result = floatingPoint ? registers.AllocateR8(CPURegister.d0) : registers.Allocate32(CPURegister.R0);
-		var offset = Operand.CreateConstant32(16);
+		var offset = new Parameters(true).Allocate(PrimitiveType.Int32, ElementType.I4, "value", 16, 4);
 		var node = new Node(floatingPoint ? ARM32.VLdr : ARM32.Ldr32, 2, 1)
 		{
 			Result = result,
@@ -80,6 +81,19 @@ public class ArchitectureMetadataTests
 
 		Assert.False(new Architecture().IsParameterLoad(node, out var parameter));
 		Assert.Null(parameter);
+	}
+
+	[Fact]
+	public void ParameterLoad_RejectsFrameLocalAndRegisterOffsets()
+	{
+		var registers = new PhysicalRegisters(true);
+		var frame = registers.Allocate32(CPURegister.FP);
+		var result = registers.Allocate32(CPURegister.R0);
+		var local = new LocalStack(true).Allocate32();
+		var offset = new VirtualRegisters(true).Allocate32();
+
+		Assert.False(new Architecture().IsParameterLoad(new Node(ARM32.Ldr32, result, frame, local), out _));
+		Assert.False(new Architecture().IsParameterLoad(new Node(ARM32.Ldr32, result, frame, offset), out _));
 	}
 
 	[Theory]

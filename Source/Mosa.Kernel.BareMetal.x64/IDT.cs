@@ -38,7 +38,7 @@ private const byte UnitTestVector = InterruptVector.UnitTestSignal;
 
 	public static void Setup(Pointer table, Pointer descriptor)
 	{
-		Debug.WriteLine("x64.IDT:Setup()");
+		Debug.WriteLineM1("D", "interrupt", "x64_idt.setup.begin");
 
 		if (table.IsNull || descriptor.IsNull)
 			Debug.Fatal();
@@ -77,7 +77,7 @@ private const byte UnitTestVector = InterruptVector.UnitTestSignal;
 		IDTR.Store64(2, IDTTable.ToUInt64());
 		Native.Lidt(IDTR.ToUInt64());
 
-		Debug.WriteLine("x64.IDT:Setup() [Exit]");
+		Debug.WriteLineM1("I", "interrupt", "x64_idt.setup.complete");
 	}
 
 	internal static bool SetupProcessor()
@@ -239,6 +239,7 @@ private const byte UnitTestVector = InterruptVector.UnitTestSignal;
 		if (vector < 32 || vector >= 48)
 		{
 			Debug.WriteLine("x64.IDT: unexpected interrupt vector ", new Hex(vector), " error ", new Hex(errorCode));
+			Debug.WriteLineM1("E", "interrupt", "x64_idt.unexpected_vector", "vector", vector, "error", errorCode);
 			Debug.Fatal();
 		}
 
@@ -277,7 +278,7 @@ private const byte UnitTestVector = InterruptVector.UnitTestSignal;
 		var register = (modrm & 7) | ((rex & 1) << 3);
 		if (opcode != 0xF7 || (modrm & 0xF0) != 0xF0 || register == 4)
 		{
-			Debug.WriteLine("x64.IDT: unsupported divide fault at ", new Hex(address));
+			Debug.WriteLineM1("E", "interrupt", "x64_idt.divide_fault_unsupported", "address", address);
 			Debug.Fatal();
 			return;
 		}

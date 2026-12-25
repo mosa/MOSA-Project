@@ -38,7 +38,15 @@ To try the x64 graphical desktop in QEMU, run::
    Windows: Demos\Run-BareMetal.Nova.Graphical.SMP.x64.bat
    Linux:   bash Demos/Linux/Run-BareMetal.Nova.Graphical.x64.sh
 
-The Windows SMP script requests four processors and enables the procedural wallpaper. The Linux script defaults to one processor. These scripts use UEFI, 512 MiB of guest memory and the Limine boot framebuffer. The supported x64 desktop and SMP path are validated in QEMU but have not been validated on physical hardware. The x64 ACPI PM performance counter is available when supported by firmware. The framebuffer has a fixed boot-time resolution. The existing x64 console scripts remain the default console path.
+The Windows SMP script requests four processors and enables the procedural wallpaper. The Linux script defaults to one processor. These scripts use UEFI, 512 MiB of guest memory and the Limine boot framebuffer. The x64 UEFI desktop and SMP path are validated in QEMU; physical validation below used BIOS and one CPU. The x64 ACPI PM performance counter is available when supported by firmware. The framebuffer has a fixed boot-time resolution. The existing x64 console scripts remain the default console path.
+
+BIOS x64 disk images also use the Limine protocol and an ELF64 kernel. A physical
+BIOS PXE boot reached the Nova desktop at 1680x1050 with one CPU and
+``-s Compiler.x64.LegacySupport=true``. Mouse interaction was also confirmed on
+that machine; this does not establish native USB mouse driver support. This path
+remains experimental; start with ``secondary-processors=0``. It does not require
+changing the machine's firmware to UEFI. Physical x64 SMP and the firmware
+performance timer remain unvalidated.
 
 An experimental ARM32 framebuffer preview can be selected with boot options
 ``ui=gui,experimental-arm32-desktop=1`` on the QEMU Raspberry Pi 2 model.
@@ -66,6 +74,12 @@ The procedural wallpaper (the x86 default, or ``wallpaper=mosa``) displays the d
 A large translucent architecture label in the upper-left corner identifies the running platform as ``x86`` or ``x64``. Windows can cover it when moved or maximized. Threads Monitor opens in the upper-right corner, Memory Monitor in the lower-left and CPU Performance Monitor in the lower-right at startup; the main terminal starts minimized and can be restored from its taskbar button. When the procedural wallpaper is selected, a separate window shows a green progress bar and percentage for completed preparation and rendering stages until the wallpaper is ready. The percentage is stage-based, not a time estimate; startup before the first desktop frame has its own progress panel. Rendering uses scheduler workers for separate wave bands when processors are available. The windows are arranged without overlap on smaller displays. Click **Stress**, **Threads**, **CPU**, **Memory** or **Files** on the right side of the bottom taskbar to open or reopen the corresponding tool. These tools and the Mandelbrot viewer are also in the **Start** menu at the bottom left. Drag the 26-pixel title bar to move a window. Drag a window's right edge, bottom edge or bottom-right corner to resize it; terminals preserve their history and applications keep their state. The taskbar compresses its buttons to fit and highlights the focused window. Its right-hand CPU indicator is a green graphical utilization meter with a compact percentage inside, using the same non-idle utilization as CPU Performance Monitor even when that window is hidden; ``--`` means a second sample is not yet available. Click a minimized application's button to restore it.
 
 The taskbar shows the system clock at the far right in 24-hour ``HH:mm`` format, next to the CPU indicator. It uses the guest's hardware real-time clock (as configured by QEMU), not elapsed time since boot, and updates when the minute changes.
+
+When the performance counter is unavailable, desktop metrics refresh on real-time
+clock second changes. All monitor windows share one sample per second, so opening
+or redrawing Threads Monitor does not insert gaps into the CPU graph.
+Stress workers run at Low priority and yield between bounded batches (or
+Mandelbrot rows) to leave time for desktop input.
 
 Open **System console** from the **Nova** menu to view read-only desktop status history. It records startup, the initial display device and dimensions, first-frame presentation, wallpaper completion, and important warnings. Resize messages show the old and new sizes and the signed width and height differences in pixels; a second message marks presentation of the resized desktop. There are no per-frame or routine polling messages. Use Page Up, Page Down or the scrollbar to browse the bounded 1,024-line history. Closing hides the console without discarding history; reopening restores it, and its taskbar button restores it when minimized. The separate **Boot console** retains the original boot output.
 

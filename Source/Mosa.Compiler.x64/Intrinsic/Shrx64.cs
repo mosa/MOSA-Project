@@ -9,6 +9,6 @@ internal static partial class IntrinsicMethods
 	[IntrinsicMethod("Mosa.Compiler.x64.Intrinsic::Shrx64")]
 	private static void Shrx64(Context context, Transform transform)
 	{
-		context.SetInstruction(X64.Shrx64, context.Result, context.Operand1, context.Operand2);
+		context.SetInstruction(transform.Compiler.MosaSettings.X64LegacySupport ? X64.Shr64 : X64.Shrx64, context.Result, context.Operand1, context.Operand2);
 	}
 }

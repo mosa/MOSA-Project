@@ -54,19 +54,17 @@ public static class ProxyDhcpServer
 				var request = received.Buffer;
 				var targeted = request.Length >= 34 && request.AsSpan(28, 6).SequenceEqual(mac);
 				if (targeted)
-				{
 					activity?.Invoke();
-					output($"[PXE] Request UDP {port} from {received.RemoteEndPoint}: xid={Convert.ToHexString(request.AsSpan(4, 4))}, ciaddr={new IPAddress(request.AsSpan(12, 4))}, flags={Convert.ToHexString(request.AsSpan(10, 2))}, options={DescribeOptions(request)}.");
-				}
+
 				var response = BuildResponse(request, address, bootServer, mac, biosBootFile, uefiBootFile, ipxeBootFile, port, out var destination);
 				if (response != null)
 				{
 					await socket.SendAsync(response, destination, token).ConfigureAwait(false);
 					var fileLength = Array.IndexOf(response, (byte)0, 108, 128) - 108;
-					output($"[PXE] Response UDP {port} -> {destination}: xid={Convert.ToHexString(response.AsSpan(4, 4))}, boot server={bootServer}, file={Encoding.ASCII.GetString(response, 108, fileLength)}, options={DescribeOptions(response)}.");
+					output($"[PXE] UDP {port}: boot {Encoding.ASCII.GetString(response, 108, fileLength)} via {bootServer}");
 				}
 				else if (targeted)
-					output($"[PXE] Request UDP {port} ignored (invalid or unsupported).");
+					output($"[PXE] UDP {port}: ignored (invalid or unsupported)");
 			}
 		}
 		catch (OperationCanceledException) when (token.IsCancellationRequested) { }
@@ -77,25 +75,6 @@ public static class ProxyDhcpServer
 		if (string.IsNullOrEmpty(file) || file.Length > 127) throw new ArgumentException("Boot file must contain 1 to 127 ASCII characters.", parameter);
 		foreach (var c in file)
 			if (c < 32 || c > 126) throw new ArgumentException("Boot file must contain printable ASCII characters.", parameter);
-	}
-
-	private static string DescribeOptions(byte[] packet)
-	{
-		if (packet.Length < 240) return "truncated";
-		var options = new List<string>();
-		for (var offset = 240; offset < packet.Length;)
-		{
-			var code = packet[offset++];
-			if (code == 0) continue;
-			if (code == 255) break;
-			if (offset == packet.Length) { options.Add("truncated"); break; }
-			var length = packet[offset++];
-			if (length > packet.Length - offset) { options.Add("truncated"); break; }
-			if (code is 43 or 53 or 54 or 60 or 66 or 67 or 77 or 93 or 175)
-				options.Add($"{code}:{Convert.ToHexString(packet.AsSpan(offset, length))}");
-			offset += length;
-		}
-		return string.Join(",", options);
 	}
 
 	private static byte[] BuildResponse(byte[] request, IPAddress server, IPAddress bootServer, byte[] mac, string biosFile, string uefiFile, string ipxeFile, int port, out IPEndPoint destination)

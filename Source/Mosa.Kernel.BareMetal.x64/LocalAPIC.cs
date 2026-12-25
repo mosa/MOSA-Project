@@ -114,7 +114,7 @@ public static class LocalAPIC
 		var features = Native.CpuIdRDX(1, 0);
 		if ((features & (msrFeature | apicFeature | patFeature)) != (msrFeature | apicFeature | patFeature))
 		{
-			Debug.WriteLine("x64.LocalAPIC: MSR, APIC or PAT support unavailable");
+			Debug.WriteLineM1("W", "interrupt", "x64_apic.features_unavailable");
 			return false;
 		}
 
@@ -122,7 +122,7 @@ public static class LocalAPIC
 		var address = apicBase & 0x000FFFFFFFFFF000UL;
 		if ((apicBase & 0xD00UL) != 0x900UL || address == 0)
 		{
-			Debug.WriteLine("x64.LocalAPIC: enabled BSP xAPIC unavailable");
+			Debug.WriteLineM1("W", "interrupt", "x64_apic.bsp_unavailable");
 			return false;
 		}
 
@@ -136,7 +136,7 @@ public static class LocalAPIC
 		memoryType = 0;
 		if (TryInspectBootstrap(out var physicalAddress, out _) && TryInspectMtrr(physicalAddress, out memoryType))
 			return true;
-		Debug.WriteLine("x64.LocalAPIC: Intel MTRR inspection unavailable or invalid");
+		Debug.WriteLineM1("W", "interrupt", "x64_apic.mtrr_inspection_unavailable");
 		return false;
 	}
 
@@ -245,8 +245,9 @@ public static class LocalAPIC
 	{
 		if (!PageTable.TryReadBootstrapApicRegisters(out var id, out var version, out var spurious))
 			return false;
-		Debug.WriteLine("x64.LocalAPIC: BSP ID ", new Hex(id), " version ", new Hex(version));
+		Debug.WriteLineM1("I", "interrupt", "x64_apic.bsp", "id", id, "version", version);
 		Debug.WriteLine("x64.LocalAPIC: BSP spurious register ", new Hex(spurious));
+		Debug.WriteLineM1("D", "interrupt", "x64_apic.bsp.spurious", "value", spurious);
 		return (id >> 24) == ((uint)(Native.CpuIdRBX(1, 0) >> 24) & 0xFF) &&
 			(version & 0xFF) != 0 && (version & 0xFF) != 0xFF;
 	}
@@ -256,7 +257,7 @@ public static class LocalAPIC
 		if (!TryInspectBootstrap(out var physicalAddress, out var pat) ||
 			!PageTable.TryGetUncachedDirectMapping(physicalAddress, pat, out _))
 		{
-			Debug.WriteLine("x64.LocalAPIC: no uncacheable direct mapping candidate");
+			Debug.WriteLineM1("E", "interrupt", "x64_apic.uncacheable_mapping_unavailable");
 			return false;
 		}
 		return true;

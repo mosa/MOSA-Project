@@ -65,11 +65,12 @@ Large blocks can cause IP fragmentation; large windows can overflow receiver or
 network buffers. Use smaller values if transfers lose packets. These options
 only take effect when the client requests them.
 
-For ongoing transfers, the server logs acknowledged bytes, blocks, and percentage
-after the first acknowledged window and each 1,024-block milestone, and totals
-on completion. An estimated time remaining is based on the rate since the
-previous progress update; it is unavailable at the first update and can vary
-as speed changes. A byte percentage of 100% can precede the final acknowledgment.
+The server logs a compact transfer-start summary, including the file size and
+negotiated block and window sizes. Ongoing transfers report acknowledged byte
+percentage and elapsed time at most once every two seconds; short transfers need
+only start and completion lines. Completion reports total bytes and elapsed time.
+Retries and failures remain visible. A byte percentage of 100% can precede the
+final acknowledgment.
 ProxyDHCP supports BIOS and x64 UEFI PXE clients only; it does not provision boot
 files or guarantee compatibility with a particular firmware. Stop each service
 with Ctrl+C.
@@ -141,20 +142,23 @@ Unreported fields are omitted; reported memory availability, memory-map counts,
 PCI counts and test markers appear when known. Full CPU and PCI details remain
 in the serial output. Console lines use the ``00.00 |`` elapsed-seconds prefix
 with ``[TFTP]``, ``[PXE]``, ``[PROXYDHCP]`` or ``[SERIAL]`` source labels.
-Structured ``PCI:`` and ``PCI.BAR:`` lines require guest ``serialdebug``.
-First serial activity is evidence the target is on; silence cannot confirm
-power-off without a power sensor.
+PCI inventory uses ``M1 I pci device.discovered`` and ``bar.discovered`` records
+when guest ``serialdebug`` is enabled. The monitor also counts older ``PCI:``
+records. First serial activity is evidence the target is on; silence cannot
+confirm power-off without a power sensor.
 
-Press **R** in the host console to send a reboot request. A new x86 Nova image
-with ``serialdebug`` handles this command in either graphical or console mode.
-Older images must first be rebooted manually or power-cycled to load this support.
-In ``remote-debug``, press **P** for an immediate power cycle. After an explicit
-**R** reboot request, serial traffic, target PXE requests, and acknowledged TFTP
-progress reset the recovery watchdog. After 10 seconds without activity, a
-countdown appears every 5 seconds (20, 15, 10, then 5 seconds remaining).
-Only after 30 seconds without activity (and no observed guest startup) does the
-host request **one** power cycle through the
-configured Windows ``DebugHAPowerURL`` webhook. Set this string value under
+Press **R** in the host console to send a reboot request. Current x86 and x64 Nova
+images with ``serialdebug`` handle this command in either graphical or console
+mode and acknowledge it before resetting. Prefer **R** after publishing a new
+image. If no acknowledgement or target startup arrives within two seconds,
+``remote-debug`` requests one power cycle. Older images without command support
+therefore recover automatically. Press **P** only for an immediate power cycle.
+After acknowledgement, serial traffic, target PXE requests, and acknowledged
+TFTP progress reset the startup-recovery watchdog. After 10 seconds without
+activity, a countdown appears every 5 seconds (20, 15, 10, then 5 seconds
+remaining). If startup stalls for 30 seconds without any activity, the host
+requests one recovery power cycle through the configured Windows
+``DebugHAPowerURL`` webhook. Set this string value under
 ``HKCU\Software\Mosa`` to the power-control webhook URL. The host sends separate
 HTTP POST requests with JSON bodies containing ``action`` (``off``, then ``on``)
 and ``device`` set exactly to ``MOSA Device Power Switch``, using
@@ -165,16 +169,19 @@ A failed off request stops the sequence. The host does not use the webhook's
 invalid actions or device names despite returning HTTP success; in single mode,
 requests arriving during an active cycle are dropped. The secret endpoint is
 never printed, and no authentication header is sent.
-Ordinary serial silence does not trigger power control. A successful
-webhook response is not confirmation of power state or successful boot;
-``serial-monitor`` alone reports the timeout without controlling power.
+Ordinary serial silence does not trigger power control. The serial-quiet warning
+is suppressed while PXE or TFTP activity has occurred within the last 30 seconds.
+A successful webhook response is not confirmation of power state or successful
+boot; ``serial-monitor`` alone reports the timeout without controlling power.
 
 For a combined PXE and serial session, use ``remote-debug``. It starts TFTP on
 UDP 69, ProxyDHCP on UDP 67 and 4011, and the COM monitor in one console.
 If no serial bytes are buffered at startup, it sends one ``action=on`` request
 through the configured power webhook, without sending off or arming recovery.
 This is a precaution, not a determination that the target is powered off.
-DHCP packet summaries, TFTP transfer progress, and all serial lines appear together.
+Compact PXE outcomes, TFTP transfer progress, and all serial lines appear together.
+PXE reports the selected boot file or an ignored request without dumping packet
+bytes. TFTP progress shows only the filename, percentage and elapsed seconds.
 Optionally add ``--log <new-file>`` to tee the complete session output to a
 UTF-8 log file; the file must not already exist. Example::
 
