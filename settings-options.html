@@ -285,10 +285,10 @@
 </tbody>
 </table>
 <p>For x86 and x64, generation values are case-sensitive: <code class="docutils literal notranslate"><span class="pre">Core2</span></code>, <code class="docutils literal notranslate"><span class="pre">SandyBridge</span></code>,
-<code class="docutils literal notranslate"><span class="pre">Haswell</span></code>, <code class="docutils literal notranslate"><span class="pre">Base</span></code>, or <code class="docutils literal notranslate"><span class="pre">Modern</span></code> (the default). The target architecture validates
-the selected value after platform resolution. ARM targets accept this setting without
-validating against the x86 list; it does not currently affect ARM code emission or
-generation selection.</p>
+<code class="docutils literal notranslate"><span class="pre">Haswell</span></code>, <code class="docutils literal notranslate"><span class="pre">Base</span></code>, or <code class="docutils literal notranslate"><span class="pre">Modern</span></code> (the default). For ARM32, the accepted values
+are <code class="docutils literal notranslate"><span class="pre">Base</span></code> (ARMv6) and <code class="docutils literal notranslate"><span class="pre">Modern</span></code> (ARMv7, the default). The selected architecture
+validates the value after platform resolution. ARM64 accepts this setting without
+validation; it does not currently affect ARM64 code emission.</p>
 <p>All x86 and x64 generations include SSE2 and SSE4.1. <code class="docutils literal notranslate"><span class="pre">Base</span></code> is an alias for
 <code class="docutils literal notranslate"><span class="pre">Core2</span></code>. <code class="docutils literal notranslate"><span class="pre">SandyBridge</span></code> also enables POPCNT and AVX. <code class="docutils literal notranslate"><span class="pre">Haswell</span></code> enables
 POPCNT, BMI1, BMI2, AVX, and AVX2, and <code class="docutils literal notranslate"><span class="pre">Modern</span></code> is an alias for <code class="docutils literal notranslate"><span class="pre">Haswell</span></code>.
