@@ -86,13 +86,12 @@ public class CpuGenerationIntegrationTests
 	}
 
 	[Fact]
-	public void InvalidGenerationIsRejected()
+	public void InvalidGenerationIsRejectedByX64Architecture()
 	{
-		var settings = new MosaSettings();
-		settings.Platform = "x64";
-		settings.CpuGeneration = "UnsupportedCpu";
+		var settings = new MosaSettings { CpuGeneration = "UnsupportedCpu" };
+		var error = Assert.Throws<ArgumentException>(() => new Architecture().GetTargetCpuFeatures(settings));
 
-		Assert.Throws<ArgumentException>(() => CpuFeatures.ForTarget(settings, "x64"));
+		Assert.Contains("Core2, SandyBridge, Haswell, Base, Modern", error.Message);
 	}
 
 	[Fact]

@@ -34,7 +34,8 @@ public class BmiOptimizationTests
 		foreach (var generation in new[] { "Base", "SandyBridge", "Modern" })
 		{
 			var compiler = (Framework.Compiler)RuntimeHelpers.GetUninitializedObject(typeof(Framework.Compiler));
-			var features = CpuFeatures.ForGeneration(generation);
+			var settings = new Mosa.Utility.Configuration.MosaSettings { CpuGeneration = generation };
+			var features = new Architecture().GetTargetCpuFeatures(settings);
 			typeof(Framework.Compiler).GetField("<CpuFeatures>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(compiler, features);
 			var transform = new Transform();
 			typeof(Transform).GetProperty(nameof(Transform.Compiler)).SetValue(transform, compiler);

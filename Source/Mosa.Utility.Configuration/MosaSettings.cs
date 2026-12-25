@@ -914,15 +914,6 @@ public partial class MosaSettings
 		Settings.Merge(settings);
 	}
 
-	private void ValidateCpuGeneration()
-	{
-		if (!string.Equals(Platform, "x86", StringComparison.OrdinalIgnoreCase) && !string.Equals(Platform, "x64", StringComparison.OrdinalIgnoreCase))
-			return;
-
-		if (CpuGeneration is not ("Core2" or "SandyBridge" or "Haswell" or "Base" or "Modern"))
-			throw new InvalidOperationException($"Invalid {Name.Compiler_CpuGeneration} (-gen) value '{CpuGeneration}'. Accepted values for x86 and x64: Core2, SandyBridge, Haswell, Base, Modern.");
-	}
-
 	public void SetDefaultSettings()
 	{
 		TemporaryFolder = Path.Combine(Path.GetTempPath(), "MOSA");
@@ -1098,7 +1089,6 @@ public partial class MosaSettings
 			Platform = "x86";
 		}
 
-		ValidateCpuGeneration();
 		AdjustSettings();
 	}
 

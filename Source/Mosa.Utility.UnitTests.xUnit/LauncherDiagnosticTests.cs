@@ -26,6 +26,45 @@ public class LauncherDiagnosticTests
 		Assert.Empty(messages);
 	}
 
+	[Theory]
+	[InlineData("x86", "Core2", "core2duo")]
+	[InlineData("x86", "Base", "core2duo")]
+	[InlineData("x86", "SandyBridge", "SandyBridge")]
+	[InlineData("x86", "Haswell", "Haswell")]
+	[InlineData("x86", "Modern", "Haswell")]
+	[InlineData("x86", null, "Haswell")]
+	[InlineData("x64", "Core2", "core2duo")]
+	[InlineData("x64", "Base", "core2duo")]
+	[InlineData("x64", "SandyBridge", "SandyBridge")]
+	[InlineData("x64", "Haswell", "Haswell")]
+	[InlineData("x64", "Modern", "Haswell")]
+	[InlineData("x64", null, "Haswell")]
+	public void QemuCpuModelMatchesGeneration(string platform, string generation, string model)
+	{
+		var settings = new MosaSettings();
+		settings.SetDefaultSettings();
+		settings.Platform = platform;
+		if (generation != null)
+			settings.CpuGeneration = generation;
+
+		settings.QemuX86App = "qemu-system-i386";
+		settings.QemuX64App = "qemu-system-x86_64";
+		settings.ImageFirmware = "bios";
+		settings.ImageFormat = "img";
+		settings.ImageFile = "test.img";
+		settings.Emulator = "qemu";
+		settings.EmulatorGraphics = "none";
+		settings.EmulatorDisplay = false;
+		settings.EmulatorCores = 2;
+
+		var starter = new Starter(settings, new CompilerHooks());
+		using var process = starter.LaunchVM();
+		var vendor = platform == "x64" ? ",vendor=GenuineIntel" : string.Empty;
+
+		Assert.NotNull(process);
+		Assert.Contains($"-cpu {model}{vendor} ", process.StartInfo.Arguments);
+	}
+
 	[Fact]
 	public void Arm64QemuUsesVirtMachineAndVirtioDisk()
 	{

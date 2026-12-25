@@ -19,24 +19,5 @@ public enum CpuFeature
 
 public static class CpuFeatures
 {
-	public static CpuFeature ForGeneration(string generation) => generation switch
-	{
-		"Core2" or "Base" => CpuFeature.Sse41,
-		"SandyBridge" => CpuFeature.Sse41 | CpuFeature.Popcnt | CpuFeature.Avx,
-		"Haswell" or "Modern" => CpuFeature.All,
-		_ => throw new ArgumentException($"Invalid CPU generation '{generation}'. Accepted values: Core2, SandyBridge, Haswell, Base, Modern.")
-	};
-
-	public static CpuFeature ForTarget(MosaSettings settings, string platform)
-	{
-		var isX86 = string.Equals(platform, "x86", StringComparison.OrdinalIgnoreCase);
-		var isX64 = string.Equals(platform, "x64", StringComparison.OrdinalIgnoreCase);
-
-		if (!isX86 && !isX64)
-			return CpuFeature.All;
-
-		return ForGeneration(settings.CpuGeneration);
-	}
-
 	public static bool Contains(CpuFeature available, CpuFeature required) => (available & required) == required;
 }

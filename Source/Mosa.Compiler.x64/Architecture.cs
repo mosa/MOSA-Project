@@ -137,6 +137,14 @@ public sealed class Architecture : BaseArchitecture
 	/// Updates the setting.
 	/// </summary>
 	/// <param name="settings">The settings.</param>
+	public override CpuFeature GetTargetCpuFeatures(MosaSettings settings) => settings.CpuGeneration switch
+	{
+		"Core2" or "Base" => CpuFeature.Sse41,
+		"SandyBridge" => CpuFeature.Sse41 | CpuFeature.Popcnt | CpuFeature.Avx,
+		"Haswell" or "Modern" => CpuFeature.All,
+		_ => throw new ArgumentException($"Invalid CPU generation '{settings.CpuGeneration}'. Accepted values: Core2, SandyBridge, Haswell, Base, Modern.")
+	};
+
 	public override void UpdateSetting(MosaSettings settings)
 	{
 	}

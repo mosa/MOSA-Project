@@ -149,6 +149,11 @@ public abstract class BaseArchitecture
 	#region Methods
 
 	/// <summary>
+	/// Gets the CPU features supported by this target for the supplied settings.
+	/// </summary>
+	public virtual CpuFeature GetTargetCpuFeatures(MosaSettings settings) => CpuFeature.All;
+
+	/// <summary>
 	/// Updates the setting.
 	/// </summary>
 	/// <param name="settings">The settings.</param>

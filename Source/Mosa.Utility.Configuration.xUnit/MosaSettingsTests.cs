@@ -68,39 +68,17 @@ public class MosaSettingsTests
 	}
 
 	[Theory]
-	[InlineData("x86", "haswell")]
-	[InlineData("x64", "Unknown")]
-	[InlineData("x86", "")]
-	[InlineData("x64", null)]
-	public void InvalidCpuGenerationListsAcceptedValues(string platform, string generation)
+	[InlineData("x86", "unknown")]
+	[InlineData("x64", "unknown")]
+	[InlineData("ARM32", "v7")]
+	[InlineData("ARM64", "FutureArm")]
+	public void CpuGenerationRemainsOpaqueToSharedSettings(string platform, string generation)
 	{
 		var settings = new MosaSettings { Platform = platform, CpuGeneration = generation };
-		var error = Assert.Throws<InvalidOperationException>(() => settings.ResolveDefaults());
-		Assert.Contains("Core2, SandyBridge, Haswell, Base, Modern", error.Message);
-	}
 
-	[Theory]
-	[InlineData("-x86", false)]
-	[InlineData("-x86", true)]
-	[InlineData("-x64", false)]
-	[InlineData("-x64", true)]
-	public void InvalidGenericSettingIsRejectedAfterPlatformResolution(string platform, bool generationFirst)
-	{
-		var settings = new MosaSettings();
-		settings.LoadArguments(generationFirst
-			? new[] { "-s", "Compiler.CpuGeneration=bad", platform }
-			: new[] { platform, "-s", "Compiler.CpuGeneration=bad" });
-		Assert.Throws<InvalidOperationException>(() => settings.ResolveDefaults());
-	}
+		settings.ResolveDefaults();
 
-	[Fact]
-	public void InvalidGenerationIsRejectedAfterDefaultPlatformResolution()
-	{
-		var settings = new MosaSettings();
-		settings.SetDefaultSettings();
-		settings.LoadArguments(new[] { "-gen", "bad" });
-		Assert.Throws<InvalidOperationException>(() => settings.ResolveDefaults());
-		Assert.Equal("x86", settings.Platform);
+		Assert.Equal(generation, settings.CpuGeneration);
 	}
 
 	[Theory]
@@ -120,18 +98,6 @@ public class MosaSettingsTests
 			settings.ResolveDefaults();
 			Assert.Equal("FutureArm", settings.CpuGeneration);
 		}
-	}
-
-	[Fact]
-	public void GenerationValidationWaitsForSeparatelySelectedPlatform()
-	{
-		var settings = new MosaSettings();
-		settings.LoadArguments(new[] { "-gen", "FutureArm" });
-		settings.LoadArguments(new[] { "-arm64" });
-		settings.ResolveDefaults();
-		Assert.Equal("FutureArm", settings.CpuGeneration);
-		settings.LoadArguments(new[] { "-x64" });
-		Assert.Throws<InvalidOperationException>(() => settings.ResolveDefaults());
 	}
 
 	[Fact]

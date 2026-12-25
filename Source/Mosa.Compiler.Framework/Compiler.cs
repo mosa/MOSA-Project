@@ -249,7 +249,7 @@ public sealed class Compiler
 		CompilerHooks = mosaCompiler.CompilerHooks;
 
 		Architecture.UpdateSetting(MosaSettings);
-		var cpuFeatures = Framework.CpuFeatures.ForTarget(MosaSettings, Architecture.PlatformName);
+		var cpuFeatures = Architecture.GetTargetCpuFeatures(MosaSettings);
 		CpuFeatures = CompilerHooks.ConfigureCpuFeatures?.Invoke(cpuFeatures) ?? cpuFeatures;
 
 		TraceLevel = MosaSettings.TraceLevel;
