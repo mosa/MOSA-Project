@@ -235,7 +235,7 @@ public sealed class Transform
 
 	public bool ApplyTransform(Context context, BaseTransform transform)
 	{
-		if (!transform.Match(context, this))
+		if (!CpuFeatures.Contains(Compiler.CpuFeatures, transform.EffectiveRequiredFeatures) || !transform.Match(context, this))
 			return false;
 
 		TraceBefore(context.Node, transform);

@@ -12,6 +12,9 @@ internal static partial class IntrinsicMethods
 	[IntrinsicMethod("Mosa.Compiler.x86.Intrinsic::Roundsd2Positive")]
 	private static void Roundsd2Positive(Context context, Transform transform)
 	{
-		context.SetInstruction(X86.Roundsd, context.Result, context.Operand1, Operand.Constant32_2);
+		if (CpuFeatures.Contains(transform.Compiler.CpuFeatures, CpuFeature.Sse41))
+			context.SetInstruction(X86.Roundsd, context.Result, context.Operand1, Operand.Constant32_2);
+		else
+			RoundFallback(context, transform, context.Result, context.Operand1, true, 1, false);
 	}
 }

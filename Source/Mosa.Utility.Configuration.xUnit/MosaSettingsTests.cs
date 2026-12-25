@@ -7,6 +7,99 @@ namespace Mosa.Utility.Configuration.xUnit;
 
 public class MosaSettingsTests
 {
+	[Theory]
+	[InlineData("x86")]
+	[InlineData("x64")]
+	public void CpuGenerationDefaultsToModern(string platform)
+	{
+		var settings = new MosaSettings { Platform = platform };
+		Assert.Equal("Modern", settings.CpuGeneration);
+		settings.SetDefaultSettings();
+		settings.Platform = platform;
+		settings.ResolveDefaults();
+		Assert.Equal("Modern", settings.CpuGeneration);
+	}
+
+	[Theory]
+	[InlineData("Core2")]
+	[InlineData("SandyBridge")]
+	[InlineData("Haswell")]
+	[InlineData("Base")]
+	[InlineData("Modern")]
+	public void CpuGenerationAcceptsEachExactValue(string generation)
+	{
+		foreach (var platform in new[] { "-x86", "-x64" })
+		{
+			var settings = new MosaSettings();
+			settings.LoadArguments(new[] { platform, "-gen", generation });
+			settings.ResolveDefaults();
+			Assert.Equal(generation, settings.CpuGeneration);
+		}
+	}
+
+	[Theory]
+	[InlineData("-x86", false)]
+	[InlineData("-x86", true)]
+	[InlineData("-x64", false)]
+	[InlineData("-x64", true)]
+	public void CpuGenerationIsIndependentOfPlatformArgumentOrder(string platform, bool generationFirst)
+	{
+		var settings = new MosaSettings();
+		settings.LoadArguments(generationFirst
+			? new[] { "-gen", "Haswell", platform }
+			: new[] { platform, "-gen", "Haswell" });
+		settings.NormalizeSettings();
+		settings.ResolveDefaults();
+		Assert.Equal(platform == "-x86" ? "x86" : "x64", settings.Platform);
+		Assert.Equal("Haswell", settings.CpuGeneration);
+	}
+
+	[Theory]
+	[InlineData(false, "Haswell")]
+	[InlineData(true, "Core2")]
+	public void LastGenerationAssignmentWins(bool shortcutFirst, string expected)
+	{
+		var settings = new MosaSettings();
+		settings.LoadArguments(shortcutFirst
+			? new[] { "-gen", "Haswell", "-s", "Compiler.CpuGeneration=Core2" }
+			: new[] { "-s", "Compiler.CpuGeneration=Core2", "-gen", "Haswell" });
+		settings.ResolveDefaults();
+		Assert.Equal(expected, settings.CpuGeneration);
+	}
+
+	[Theory]
+	[InlineData("x86", "unknown")]
+	[InlineData("x64", "unknown")]
+	[InlineData("ARM32", "v7")]
+	[InlineData("ARM64", "FutureArm")]
+	public void CpuGenerationRemainsOpaqueToSharedSettings(string platform, string generation)
+	{
+		var settings = new MosaSettings { Platform = platform, CpuGeneration = generation };
+
+		settings.ResolveDefaults();
+
+		Assert.Equal(generation, settings.CpuGeneration);
+	}
+
+	[Theory]
+	[InlineData("-arm32", false)]
+	[InlineData("-arm32", true)]
+	[InlineData("-arm64", false)]
+	[InlineData("-arm64", true)]
+	public void ArmAcceptsArbitraryGenerationInEitherOrder(string platform, bool generationFirst)
+	{
+		foreach (var option in new[] { "-gen", "-s" })
+		{
+			var value = option == "-gen" ? "FutureArm" : "Compiler.CpuGeneration=FutureArm";
+			var settings = new MosaSettings();
+			settings.LoadArguments(generationFirst
+				? new[] { option, value, platform }
+				: new[] { platform, option, value });
+			settings.ResolveDefaults();
+			Assert.Equal("FutureArm", settings.CpuGeneration);
+		}
+	}
+
 	[Fact]
 	public void LoopStrengthReductionIsEnabledByDefaultAndCanBeOverridden()
 	{

@@ -123,6 +123,8 @@ public sealed class Compiler
 
 	public bool HasError { get; private set; }
 
+	public CpuFeature CpuFeatures { get; }
+
 	public Stopwatch CompileTime { get; } = new Stopwatch();
 
 	public Stopwatch TotalCompileTime { get; } = new Stopwatch();
@@ -247,6 +249,8 @@ public sealed class Compiler
 		CompilerHooks = mosaCompiler.CompilerHooks;
 
 		Architecture.UpdateSetting(MosaSettings);
+		var cpuFeatures = Architecture.GetTargetCpuFeatures(MosaSettings);
+		CpuFeatures = CompilerHooks.ConfigureCpuFeatures?.Invoke(cpuFeatures) ?? cpuFeatures;
 
 		TraceLevel = MosaSettings.TraceLevel;
 		Statistics = MosaSettings.Statistics;

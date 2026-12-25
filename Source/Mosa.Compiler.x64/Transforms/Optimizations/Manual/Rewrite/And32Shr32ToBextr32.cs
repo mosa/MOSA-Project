@@ -12,6 +12,8 @@ public sealed class And32Shr32ToBextr32 : BaseTransform
 	{
 	}
 
+	public override CpuFeature RequiredFeatures => CpuFeature.Bmi1;
+
 	public override bool Match(Context context, Transform transform)
 	{
 		return !transform.AreCPURegistersAllocated

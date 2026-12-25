@@ -41,13 +41,21 @@ public class QemuBootMonitorTests
 		using var reader = new StreamReader(stream);
 		using var writer = new StreamWriter(stream) { AutoFlush = true };
 		await writer.WriteLineAsync("{\"QMP\":{}}");
+		using var finalResponseWritten = new ManualResetEventSlim();
 		var messages = new List<string>();
-		var report = Task.Run(() => MonitorType.GetMethod("Report").Invoke(monitor, [(OutputStatusDelegate)messages.Add]));
+		var report = Task.Run(() => MonitorType.GetMethod("Report").Invoke(monitor, [(OutputStatusDelegate)(message =>
+		{
+			messages.Add(message);
+			var isFinalResponse = (!hasVgaConsole && message == "  EIP=00501234") || (hasVgaConsole && message == "  Boot");
+			if (isFinalResponse && !finalResponseWritten.Wait(TimeSpan.FromSeconds(5)))
+				throw new TimeoutException("Timed out waiting for the final QMP response to be written");
+		})]));
 		var commands = new List<string>();
 		var monitorCommands = new List<string>();
 		var responses = new object[] { new { }, new { status = "running" }, "EIP=00501234", "00000000000b8000: 0x0742 0x076f 0x076f 0x0774" };
-		foreach (var response in responses.Take(hasVgaConsole ? 4 : 3))
+		for (var index = 0; index < (hasVgaConsole ? 4 : 3); index++)
 		{
+			var response = responses[index];
 			var command = await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5));
 			using var json = JsonDocument.Parse(command);
 			commands.Add(json.RootElement.GetProperty("execute").GetString());
@@ -55,6 +63,8 @@ public class QemuBootMonitorTests
 				monitorCommands.Add(monitorCommand.GetString());
 			await writer.WriteLineAsync("{\"event\":\"RESUME\"}");
 			await writer.WriteLineAsync(JsonSerializer.Serialize(new Dictionary<string, object> { ["return"] = response }));
+			if (index == (hasVgaConsole ? 3 : 2))
+				finalResponseWritten.Set();
 		}
 		await report.WaitAsync(TimeSpan.FromSeconds(5));
 

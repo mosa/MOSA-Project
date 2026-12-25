@@ -8,6 +8,8 @@ public sealed class And32Shr32ToBextr32 : BaseTransform
 {
 	public static readonly And32Shr32ToBextr32 Instance = new();
 
+	public override CpuFeature RequiredFeatures => CpuFeature.Bmi1;
+
 	private And32Shr32ToBextr32() : base(X86.And32, TransformType.Manual | TransformType.Optimization)
 	{
 	}

@@ -12,6 +12,16 @@ internal static partial class IntrinsicMethods
 	[IntrinsicMethod("Mosa.Compiler.x64.Intrinsic::Blsr64")]
 	private static void Blsr64(Context context, Transform transform)
 	{
-		context.SetInstruction(X64.Blsr64, context.Result, context.Operand1);
+		if (CpuFeatures.Contains(transform.Compiler.CpuFeatures, CpuFeature.Bmi1))
+		{
+			context.SetInstruction(X64.Blsr64, context.Result, context.Operand1);
+			return;
+		}
+
+		var result = context.Result;
+		var value = context.Operand1;
+		var previous = transform.VirtualRegisters.Allocate64();
+		context.SetInstruction(IR.Sub64, previous, value, Operand.Constant64_1);
+		context.AppendInstruction(IR.And64, result, value, previous);
 	}
 }

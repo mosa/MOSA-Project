@@ -318,6 +318,14 @@ public class Starter : BaseLauncher
 		return fullScreen ? (width, height) : ((int)((long)width * 80 / 100), (int)((long)height * 80 / 100));
 	}
 
+	private static string GetQemuCpuModel(string generation) => generation switch
+	{
+		"Core2" or "Base" => "core2duo",
+		"SandyBridge" => "SandyBridge",
+		"Haswell" or "Modern" => "Haswell",
+		_ => throw new ArgumentException($"Invalid CPU generation '{generation}'. Accepted values: Core2, SandyBridge, Haswell, Base, Modern.")
+	};
+
 	public void PositionQemuWindow(Process process)
 	{
 		if (!positionQemuWindow || !hostScreenSize.HasValue)
@@ -381,14 +389,16 @@ public class Starter : BaseLauncher
 				{
 					qemuApp = MosaSettings.QemuX86App;
 					qemuUefi = MosaSettings.QemuEdk2X86;
-					sb.Append(" -cpu qemu32,+sse4.1,abm,bmi1,bmi2,popcnt");
+					sb.Append(" -cpu ");
+					sb.Append(GetQemuCpuModel(MosaSettings.CpuGeneration));
 					break;
 				}
 			case "x64":
 				{
 					qemuApp = MosaSettings.QemuX64App;
 					qemuUefi = MosaSettings.QemuEdk2X64;
-					sb.Append(" -cpu qemu64,+sse4.1,abm,bmi1,bmi2,popcnt");
+					sb.Append(" -cpu ");
+					sb.Append(GetQemuCpuModel(MosaSettings.CpuGeneration));
 					if (MosaSettings.EmulatorCores > 1)
 						sb.Append(",vendor=GenuineIntel");
 					break;

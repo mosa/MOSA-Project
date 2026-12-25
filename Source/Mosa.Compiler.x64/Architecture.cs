@@ -137,6 +137,14 @@ public sealed class Architecture : BaseArchitecture
 	/// Updates the setting.
 	/// </summary>
 	/// <param name="settings">The settings.</param>
+	public override CpuFeature GetTargetCpuFeatures(MosaSettings settings) => settings.CpuGeneration switch
+	{
+		"Core2" or "Base" => CpuFeature.Sse41,
+		"SandyBridge" => CpuFeature.Sse41 | CpuFeature.Popcnt | CpuFeature.Avx,
+		"Haswell" or "Modern" => CpuFeature.All,
+		_ => throw new ArgumentException($"Invalid CPU generation '{settings.CpuGeneration}'. Accepted values: Core2, SandyBridge, Haswell, Base, Modern.")
+	};
+
 	public override void UpdateSetting(MosaSettings settings)
 	{
 	}
@@ -187,14 +195,14 @@ public sealed class Architecture : BaseArchitecture
 		[
 			new AdvanceTransformStage(),
 			new IRTransformStage(),
-			mosaSettings.PlatformOptimizations ? new Stages.OptimizationStage(mosaSettings.X64LegacySupport) : null,
+			mosaSettings.PlatformOptimizations ? new Stages.OptimizationStage() : null,
 			new PlatformTransformStage(),
 		]);
 
 		pipeline.InsertBefore<CodeGenerationStage>(
 		[
 			new PlatformTransformStage(),
-			mosaSettings.PlatformOptimizations ? new Stages.OptimizationStage(mosaSettings.X64LegacySupport) : null,
+			mosaSettings.PlatformOptimizations ? new Stages.OptimizationStage() : null,
 		]);
 	}
 
