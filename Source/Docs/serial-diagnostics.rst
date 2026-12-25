@@ -102,6 +102,18 @@ the legacy ``Available Memory:``, ``BootMemoryMap - Dump:``, ``Entries:`` and
 milestones as well as legacy boot milestones when disarming reboot recovery.
 Malformed and truncated records remain visible as raw serial output.
 
+Device service startup emits ``M1 I device generic.registered name="..."`` and
+``M1 I isa device.registered name="..."``. PCI inventory emits one
+``M1 I pci device.discovered`` per device, with decimal ``bus``, ``slot``,
+``function``, ``vendor``, ``device``, ``class``, ``subclass``, ``progif``,
+``revision``, ``subsystem_vendor``, ``subsystem`` and ``irq`` fields. Each
+``M1 I pci bar.discovered`` record includes the same location, ``index``,
+``kind`` (``memory``, ``io`` or ``undefined``), decimal ``address`` and
+``size``, and ``prefetchable`` (0 or 1). Matched driver records include a
+quoted ``name`` and decimal ``bdf`` (bus * 256 + slot * 8 + function). The
+monitor counts device records, not BAR records, and also recognizes legacy
+``PCI:`` inventory lines.
+
 The M1 IPv4 writer emits address fields as unquoted dotted-decimal values, for
 example ``ipv4=192.0.2.1``. The network probe also emits several records for ARP
 sender and target data, separating each IPv4 address from its numeric MAC value.

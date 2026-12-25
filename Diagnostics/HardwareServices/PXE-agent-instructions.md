@@ -7,6 +7,27 @@ output and staging directory. Background processes attached to a Copilot session
 may terminate when that session ends; check their status rather than assuming
 they persist.
 
+## Reuse the visible monitor
+
+Keep the existing visible remote-debug console and its TFTP, ProxyDHCP and serial
+services running during image builds. Do not open a new terminal per iteration.
+Build each image in an isolated directory; do not overwrite a file being served.
+When the user authorizes a switch, first confirm the target is not booting and no
+TFTP transfers are active. Copy the completed image into the served root under a
+new unique filename and verify the copy. Prepare a new iPXE script referencing
+that filename, then atomically replace `boot.ipxe` in the same directory while
+retaining its previous version and all previously served images. If replacement
+fails because the script is in use, leave the old script intact and retry only
+when the transfer is finished. Verify the served script before restarting the
+physical target. A boot already underway may have fetched the old script, so do
+not switch during a boot.
+
+The running monitor continues using the host binaries loaded at startup. Build
+updated host tools to a separate output directory to avoid locked files; updating
+the monitor itself requires a deliberate restart, preferably in the same visible
+terminal rather than opening another window. Do not interrupt an active session
+without authorization.
+
 ## Safety and configuration
 
 - Use only the user's target and trusted lab network. ProxyDHCP and TFTP are

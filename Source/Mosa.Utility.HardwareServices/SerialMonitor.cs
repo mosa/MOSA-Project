@@ -114,7 +114,7 @@ public static class SerialMonitor
 							output("[REBOOT] Target startup observed.");
 						}
 
-						if (line.StartsWith("PCI:", StringComparison.Ordinal))
+						if (!lineTruncated && IsPciDeviceRecord(line))
 							pciDeviceCount++;
 
 						if (!lineTruncated)
@@ -197,6 +197,20 @@ public static class SerialMonitor
 		return TryParseM1(line, out var severity, out var component, out var eventName, out _) &&
 			((severity == "I" && ((component == "serial" && eventName == "debug.enabled") || (component == "nova" && eventName == "desktop.frame.presented"))) ||
 			 (severity == "D" && component == "boot" && eventName is "initialize.begin" or "initialize.complete" or "entrypoint.begin" or "entrypoint.complete"));
+	}
+
+	internal static bool IsPciDeviceRecord(string line)
+	{
+		if (line.StartsWith("PCI:", StringComparison.Ordinal))
+			return true;
+
+		return TryParseM1(line, out var severity, out var component, out var eventName, out var fields)
+			&& severity == "I" && component == "pci" && eventName == "device.discovered"
+			&& TryNumber(fields, "bus", out var bus) && bus <= byte.MaxValue
+			&& TryNumber(fields, "slot", out var slot) && slot < 32
+			&& TryNumber(fields, "function", out var function) && function < 8
+			&& TryNumber(fields, "vendor", out var vendor) && vendor <= ushort.MaxValue
+			&& TryNumber(fields, "device", out var device) && device <= ushort.MaxValue;
 	}
 
 	internal sealed class MemoryInventory

@@ -78,6 +78,20 @@ public class SerialMonitorTests
 		Assert.Equal(expected, SerialMonitor.IsStartupObserved(line));
 	}
 
+	[Theory]
+	[InlineData("PCI: bus=0 slot=2 function=0 vendor=8086 device=102", true)]
+	[InlineData("M1 I pci device.discovered bus=0 slot=2 function=0 vendor=32902 device=258 class=3 subclass=0 progif=0 revision=9 subsystem_vendor=4136 subsystem=1197 irq=11", true)]
+	[InlineData("M1 I pci bar.discovered bus=0 slot=2 function=0 index=0 kind=memory address=3770679296 size=4194304 prefetchable=0", false)]
+	[InlineData("M1 I pci device.discovered bus=0 slot=32 function=0 vendor=1 device=2", false)]
+	[InlineData("M1 I pci device.discovered bus=0 slot=2 function=8 vendor=1 device=2", false)]
+	[InlineData("M1 I pci device.discovered bus=0 slot=2 function=0 vendor=1", false)]
+	[InlineData("M1 I pci device.discovered bus=0 slot=2 function=0 vendor=1 device=2 device=3", false)]
+	[InlineData("M1 W pci device.discovered bus=0 slot=2 function=0 vendor=1 device=2", false)]
+	public void PciInventoryRecognizesLegacyAndStructuredDevices(string line, bool expected)
+	{
+		Assert.Equal(expected, SerialMonitor.IsPciDeviceRecord(line));
+	}
+
 	[Fact]
 	public void M1MemoryRecordsTrackDistinctSlotsAndPreserveValues()
 	{
