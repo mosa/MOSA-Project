@@ -109,17 +109,25 @@ public class InterruptQueueTests
 				if (!releaseSleep.Wait(TimeSpan.FromSeconds(10)))
 					throw new TimeoutException("Timed out waiting to release the worker sleep callback");
 			});
-		var worker = Task.Run(() => InterruptQueue.DequeueOrSleepWorker());
+		var worker = Task.Factory.StartNew(
+			() => InterruptQueue.DequeueOrSleepWorker(),
+			CancellationToken.None,
+			TaskCreationOptions.LongRunning,
+			TaskScheduler.Default);
 		Task producer = null;
 		try
 		{
 			Assert.True(sleepEntered.Wait(TimeSpan.FromSeconds(5)));
-			producer = Task.Run(() =>
-			{
-				producerStarted.Set();
-				InterruptQueue.EnqueueCoalesced(12);
-				InterruptQueue.EnqueueCoalesced(12);
-			});
+			producer = Task.Factory.StartNew(
+				() =>
+				{
+					producerStarted.Set();
+					InterruptQueue.EnqueueCoalesced(12);
+					InterruptQueue.EnqueueCoalesced(12);
+				},
+				CancellationToken.None,
+				TaskCreationOptions.LongRunning,
+				TaskScheduler.Default);
 			Assert.True(producerStarted.Wait(TimeSpan.FromSeconds(5)));
 			Assert.False(producer.Wait(TimeSpan.FromMilliseconds(100)));
 		}
