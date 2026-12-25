@@ -19,12 +19,14 @@ they persist.
   **never print, log, hardcode, commit, or pass the URL in command arguments**.
   Do not dump registry values or include it in diagnostics, exceptions, or
   screenshots. Read it only in memory when the user requests a power operation.
-- The configured Home Assistant automation accepts a JSON `action` of `on`,
-  `off`, or `cycle` and the configured device name. `off` removes power; `cycle`
-  switches it off, waits five seconds, then on. Do not perform power operations
-  or wake the machine without the user's direction. A successful webhook
-  request does not prove that the PC booted. Power and availability sensor reads
-  require a separate Home Assistant token; do not assume one is configured.
+- The configured Home Assistant webhook receives separate JSON POST commands
+  `{"action":"off"}` and `{"action":"on"}` without a device name. The host
+  waits 3 seconds after a successful off response before sending on; a failed
+  off response stops the sequence. The automation determines the target.
+  Do not perform power operations or wake the machine without the user's
+  direction. A successful webhook request does not prove physical power state
+  or that the PC booted. Power and availability sensor reads require a separate
+  Home Assistant token; do not assume one is configured.
 
 ## Quick start for the next session
 

@@ -155,10 +155,13 @@ countdown appears every 5 seconds (20, 15, 10, then 5 seconds remaining).
 Only after 30 seconds without activity (and no observed guest startup) does the
 host request **one** power cycle through the
 configured Windows ``DebugHAPowerURL`` webhook. Set this string value under
-``HKCU\Software\Mosa`` to the reset webhook URL. The host sends an HTTP POST
-without a request body; the webhook itself determines the target and reset
-sequence. No separate device setting is required. The secret endpoint is never
-printed. Ordinary serial silence does not trigger power control. A successful
+``HKCU\Software\Mosa`` to the power-control webhook URL. The host sends separate
+HTTP POST requests with JSON bodies: ``{"action":"off"}``, then
+``{"action":"on"}``. It waits 3 seconds after a successful off response before
+sending on. The webhook must handle these actions for its configured target;
+no device name is sent or required. A failed off request stops the sequence.
+The secret endpoint is never printed.
+Ordinary serial silence does not trigger power control. A successful
 webhook response is not confirmation of power state or successful boot;
 ``serial-monitor`` alone reports the timeout without controlling power.
 

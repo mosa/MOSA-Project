@@ -256,11 +256,20 @@ internal static class Program
 		using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
 		try
 		{
-			using var response = await client.PostAsync(uri, null, token);
-			if (!response.IsSuccessStatusCode)
-				throw new InvalidOperationException($"Power-cycle request failed: HTTP {(int)response.StatusCode}; endpoint details suppressed.");
+			foreach (var action in new[] { "off", "on" })
+			{
+				using var content = new StringContent(System.Text.Json.JsonSerializer.Serialize(new { action }), Encoding.UTF8, "application/json");
+				using var response = await client.PostAsync(uri, content, token);
+				if (!response.IsSuccessStatusCode)
+					throw new InvalidOperationException($"Power {action} request failed: HTTP {(int)response.StatusCode}; endpoint details suppressed.");
 
-			Output("[POWER] Reset webhook request accepted; actual power state and target boot are unconfirmed.");
+				Output($"[POWER] Power {action} request accepted; actual power state is unconfirmed.");
+				if (action == "off")
+				{
+					Output("[POWER] Waiting 3 seconds before requesting power on.");
+					await Task.Delay(TimeSpan.FromSeconds(3), token);
+				}
+			}
 		}
 		catch (HttpRequestException)
 		{
