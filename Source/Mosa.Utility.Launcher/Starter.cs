@@ -404,7 +404,7 @@ public class Starter : BaseLauncher
 				{
 					qemuApp = MosaSettings.QemuARM64App;
 					qemuUefi = MosaSettings.QemuEdk2ARM64;
-					sb.Append(" -M virt -cpu cortex-a57");
+					sb.Append(" -M virt,gic-version=3 -cpu cortex-a57");
 					break;
 				}
 			default: throw new CompilerException($"Unknown platform: {MosaSettings.Platform}");

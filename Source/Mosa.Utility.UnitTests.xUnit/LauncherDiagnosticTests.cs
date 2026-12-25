@@ -46,7 +46,7 @@ public class LauncherDiagnosticTests
 		using var process = Assert.IsType<Process>(launch.Invoke(starter, null));
 		var args = process.StartInfo.Arguments;
 
-		Assert.Contains("-M virt -cpu cortex-a57", args);
+		Assert.Contains("-M virt,gic-version=3 -cpu cortex-a57", args);
 		Assert.Contains("-drive if=none,id=mosa-disk,format=raw,file=\"test.img\"", args);
 		Assert.Contains("-device virtio-blk-device,drive=mosa-disk", args);
 		Assert.Contains("-drive if=pflash,format=raw,readonly=on,file=", args);

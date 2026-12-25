@@ -50,7 +50,23 @@ public static class Boot
 
         var offset = new Pointer(directMap).Load64(8);
         var serial = new Pointer(offset + 0x09000000UL);
-        var passed = ValidateArithmetic(123, 0x10000007BUL, 5)
+        WriteText(serial, "BOOT\n");
+        var framebufferPassed = ValidateFramebuffer(serial);
+        WriteText(serial, framebufferPassed ? "FB OK\n" : "FB FAIL\n");
+        var allocationPassed = ValidateAllocation(request, offset);
+        WriteText(serial, allocationPassed ? "ALLOC OK\n" : "ALLOC FAIL\n");
+        ReportSmpResponse(serial, request);
+        Debug.Enable();
+        Platform.Interrupt.Initialize();
+        WriteText(serial, "GIC BSP OK\n");
+        WriteText(serial, "SMP START\n");
+        BootSettings.EnableSecondaryProcessors = true;
+        Platform.StartSecondaryProcessors();
+        WriteText(serial, "SMP RETURN\n");
+        var processorCount = Platform.GetProcessorCount();
+        WriteText(serial, processorCount == 4 ? "SMP 4\n" : "SMP FAIL\n");
+        var passed = framebufferPassed && allocationPassed && processorCount == 4
+            && ValidateArithmetic(123, 0x10000007BUL, 5)
             && ValidateFloatingArithmetic(7.5f, 2.5f, 7.5, 2.5)
             && CompareSingle(1f, 2f) == 14 && CompareSingle(2f, 1f) == 50 && CompareSingle(-0f, 0f) == 41
             && CompareSingle(new FloatingBits { Word = 0x7FC00000 }.Single, 1f) == 2
@@ -98,7 +114,6 @@ public static class Boot
             && NarrowByte(0xFFFFFFAB) == 0xAB
             && WidenByte(0xFFFFFF80) == 0x80
             && ValidateIndirectCall()
-            && ValidateAllocation(request, offset)
             && ValidateInactiveSchedulerCalls(serial);
 
         Write(serial, (byte)'#');
@@ -111,6 +126,130 @@ public static class Boot
         Write(serial, (byte)'#');
         Write(serial, 10);
         Halt();
+    }
+
+    private static void ReportSmpResponse(Pointer serial, ulong request)
+    {
+        var responseAddress = new Pointer(request).Load64(232);
+        if (responseAddress == 0)
+        {
+            WriteText(serial, "SMP RESPONSE NULL\n");
+            return;
+        }
+
+        var response = new Pointer(responseAddress);
+        WriteText(serial, response.Load64() == 0 ? "SMP FLAGS OK\n" : "SMP FLAGS BAD\n");
+        WriteText(serial, response.Load64(8) == 0 ? "SMP RESERVED OK\n" : "SMP RESERVED BAD\n");
+        var cpuCount = response.Load64(24);
+        var cpuArray = response.Load64(32);
+        WriteText(serial, "SMP CPUS ");
+        Write(serial, (byte)(cpuCount < 10 ? '0' + (int)cpuCount : 'X'));
+        Write(serial, 10);
+        if (cpuCount == 0 || cpuCount > 256 || cpuArray == 0 || cpuArray > ulong.MaxValue - cpuCount * 8)
+        {
+            WriteText(serial, "SMP ARRAY BAD\n");
+            return;
+        }
+
+        var bspMpidr = response.Load64(16);
+        var foundBsp = false;
+        for (var index = 0UL; index < cpuCount; index++)
+        {
+            var infoAddress = new Pointer(cpuArray + index * 8).Load64();
+            if (infoAddress == 0 || (infoAddress & 7) != 0 || infoAddress > ulong.MaxValue - 40)
+                continue;
+
+            if (new Pointer(infoAddress).Load64(8) == bspMpidr)
+                foundBsp = true;
+        }
+
+        var currentMpidr = Mosa.Runtime.ARM64.Native.MrsMpidrEl1();
+        WriteText(serial, foundBsp ? "SMP BSP LISTED\n" : "SMP BSP MISSING\n");
+        WriteText(serial, "SMP BSP MPIDR ");
+        WriteHex64(serial, bspMpidr);
+        Write(serial, 10);
+        WriteText(serial, "SMP CURRENT MPIDR ");
+        WriteHex64(serial, currentMpidr);
+        Write(serial, 10);
+    }
+
+    private static bool ValidateFramebuffer(Pointer serial)
+    {
+        var response = Platform.GetBootFramebufferResponse();
+        if (response.IsNull)
+        {
+            WriteText(serial, "FB RESPONSE NULL\n");
+            return false;
+        }
+
+        if (response.Load64(8) == 0)
+        {
+            WriteText(serial, "FB COUNT ZERO\n");
+            return false;
+        }
+
+        var list = response.LoadPointer(16);
+        if (list.IsNull)
+        {
+            WriteText(serial, "FB LIST NULL\n");
+            return false;
+        }
+
+        var framebuffer = list.LoadPointer();
+        if (framebuffer.IsNull)
+        {
+            WriteText(serial, "FB ENTRY NULL\n");
+            return false;
+        }
+
+        var address = framebuffer.LoadPointer();
+        var width = framebuffer.Load64(8);
+        var height = framebuffer.Load64(16);
+        var pitch = framebuffer.Load64(24);
+        var redBits = framebuffer.Load8(35);
+        var redShift = framebuffer.Load8(36);
+        var greenBits = framebuffer.Load8(37);
+        var greenShift = framebuffer.Load8(38);
+        var blueBits = framebuffer.Load8(39);
+        var blueShift = framebuffer.Load8(40);
+        if (address.IsNull || width < 3 || width > 16384 || height == 0 || height > 16384
+            || pitch < width * 4 || pitch > uint.MaxValue || pitch * height > uint.MaxValue
+            || address.ToUInt64() > ulong.MaxValue - pitch * height
+            || framebuffer.Load16(32) != 32 || framebuffer.Load8(34) != 1
+            || redBits != 8 || greenBits != 8 || blueBits != 8
+            || redShift > 24 || greenShift > 24 || blueShift > 24
+            || (redShift & 7) != 0 || (greenShift & 7) != 0 || (blueShift & 7) != 0
+            || redShift == greenShift || redShift == blueShift || greenShift == blueShift)
+        {
+            WriteText(serial, "FB FORMAT INVALID\n");
+            return false;
+        }
+
+        var red = 0xFFu << redShift;
+        var green = 0xFFu << greenShift;
+        var blue = 0xFFu << blueShift;
+        address.Store32(0, red);
+        address.Store32(4, green);
+        address.Store32(8, blue);
+        var passed = address.Load32() == red && address.Load32(4) == green && address.Load32(8) == blue;
+        if (!passed)
+            WriteText(serial, "FB READBACK FAIL\n");
+        return passed;
+    }
+
+    private static void WriteText(Pointer serial, string text)
+    {
+        foreach (var character in text)
+            Write(serial, (byte)character);
+    }
+
+    private static void WriteHex64(Pointer serial, ulong value)
+    {
+        for (var shift = 60; shift >= 0; shift -= 4)
+        {
+            var digit = (byte)((value >> shift) & 0xF);
+            Write(serial, digit < 10 ? (byte)('0' + digit) : (byte)('A' + digit - 10));
+        }
     }
 
     private static bool ValidateInactiveSchedulerCalls(Pointer serial)

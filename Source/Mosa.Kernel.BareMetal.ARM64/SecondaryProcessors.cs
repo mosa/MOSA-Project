@@ -12,6 +12,7 @@ public static class SecondaryProcessors
 {
 	private const uint SecondaryProcessorPollLimit = 20000000;
 	private static Pointer framebufferResponse;
+	private static Pointer debugSerial;
 	private static ulong smpResponse;
 	private static bool smpRequested;
 	private static int startedSecondaryProcessors;
@@ -29,6 +30,18 @@ public static class SecondaryProcessors
 
 	public static void InitializeSmpResponse(ulong request)
 	{
+		debugSerial = Pointer.Zero;
+		if (request != 0)
+		{
+			var directMap = new Pointer(request).LoadPointer(136);
+			if (!directMap.IsNull)
+			{
+				var offset = directMap.Load64(8);
+				if (offset <= ulong.MaxValue - 0x09000000UL)
+					debugSerial = new Pointer(offset + 0x09000000UL);
+			}
+		}
+
 		smpRequested = request != 0 && new Pointer(request).Load64(192) == 0xc7b1dd30df4c8b88UL &&
 			new Pointer(request).Load64(200) == 0x0a82e883a194f07bUL &&
 			new Pointer(request).Load64(208) == 0x95a67b819a1b857eUL &&
@@ -36,11 +49,23 @@ public static class SecondaryProcessors
 		smpResponse = smpRequested ? new Pointer(request).Load64(232) : 0;
 	}
 
+	[NoSafePoint]
+	internal static void DebugWrite(byte value)
+	{
+		if (debugSerial.IsNull)
+			return;
+
+		while ((debugSerial.Load32(0x18) & 0x20) != 0)
+		{ }
+
+		debugSerial.Store32(value);
+	}
+
 	public static void Start()
 	{
 		if (!BootSettings.EnableSecondaryProcessors || !smpRequested)
 		{
-			processorMpidrs = new[] { Native.MrsMpidrEl1() };
+			processorMpidrs = new[] { NormalizeMpidr(Native.MrsMpidrEl1()) };
 			return;
 		}
 
@@ -53,7 +78,7 @@ public static class SecondaryProcessors
 		var response = new Pointer(smpResponse);
 		var cpuCount = response.Load64(24);
 		var cpuArray = response.Load64(32);
-		var bspMpidr = response.Load64(16);
+		var bspMpidr = NormalizeMpidr(response.Load64(16));
 		if (response.Load64() != 0 || response.Load64(8) != 0 || cpuCount == 0 || cpuCount > 256 ||
 			cpuArray == 0 || (cpuArray & 7) != 0 || cpuArray > ulong.MaxValue - cpuCount * 8)
 		{
@@ -61,14 +86,18 @@ public static class SecondaryProcessors
 			Debug.Fatal();
 		}
 
-		var entry = Intrinsic.GetDelegateMethodAddress(new Action<Pointer>(EnterSecondaryProcessor));
-		if (entry.IsNull)
+		var expected = (int)cpuCount - 1;
+		var entry = Pointer.Zero;
+		if (expected > 0)
 		{
-			Debug.WriteLine("M1 E smp entry.missing arch=arm64");
-			Debug.Fatal();
+			entry = Intrinsic.GetDelegateMethodAddress(new Action(EnterSecondaryProcessor));
+			if (entry.IsNull)
+			{
+				Debug.WriteLine("M1 E smp entry.missing arch=arm64");
+				Debug.Fatal();
+			}
 		}
 
-		var expected = (int)cpuCount - 1;
 		processorMpidrs = new ulong[(int)cpuCount];
 		var nextProcessorSlot = 1;
 		var foundBootstrapProcessor = false;
@@ -89,12 +118,12 @@ public static class SecondaryProcessors
 			}
 
 			var processorId = info.Load32();
-			var mpidr = info.Load64(8);
+			var mpidr = NormalizeMpidr(info.Load64(8));
 			for (var previous = 0UL; previous < index; previous++)
 			{
 				var previousAddress = new Pointer(cpuArray + previous * 8).Load64();
 				var previousInfo = new Pointer(previousAddress);
-				if (previousInfo.Load32() == processorId || previousInfo.Load64(8) == mpidr)
+				if (previousInfo.Load32() == processorId || NormalizeMpidr(previousInfo.Load64(8)) == mpidr)
 				{
 					Debug.WriteLine("M1 E smp cpu.duplicate arch=arm64");
 					Debug.Fatal();
@@ -125,10 +154,9 @@ public static class SecondaryProcessors
 		{
 			var infoAddress = new Pointer(cpuArray + index * 8).Load64();
 			var info = new Pointer(infoAddress);
-			if (info.Load64(8) == bspMpidr)
+			if (NormalizeMpidr(info.Load64(8)) == bspMpidr)
 				continue;
 
-			info.Store64(32, infoAddress);
 			Native.Dmb();
 			if (Native.AtomicCompareExchange64((info + 24).ToInt64(), entry.ToInt64(), 0) != 0)
 			{
@@ -136,6 +164,7 @@ public static class SecondaryProcessors
 				Debug.Fatal();
 			}
 		}
+		Native.Sev();
 
 		for (var attempt = 0u; attempt < SecondaryProcessorPollLimit &&
 			Interlocked.CompareExchange(ref startedSecondaryProcessors, 0, 0) < expected; attempt++)
@@ -152,10 +181,13 @@ public static class SecondaryProcessors
 		Debug.WriteLine("M1 I smp processors.online arch=arm64 count=", (ulong)processorCount);
 	}
 
+	// Keep only the MPIDR affinity fields; U and MT are not processor identities.
+	private static ulong NormalizeMpidr(ulong mpidr) => mpidr & 0x000000FF00FFFFFFUL;
+
 	[NoSafePoint]
 	internal static int GetProcessorIndex()
 	{
-		var mpidr = Native.MrsMpidrEl1();
+		var mpidr = NormalizeMpidr(Native.MrsMpidrEl1());
 		for (var index = 0; index < processorMpidrs.Length; index++)
 			if (processorMpidrs[index] == mpidr)
 				return index;
@@ -184,10 +216,14 @@ public static class SecondaryProcessors
 	}
 
 	[NoSafePoint]
-	private static void EnterSecondaryProcessor(Pointer info)
+	private static void EnterSecondaryProcessor()
 	{
-		if (info.IsNull)
+		var mpidr = NormalizeMpidr(Native.MrsMpidrEl1());
+		if (GetProcessorIndex() == 0)
+		{
+			Debug.WriteLine("M1 E smp ap.identity.invalid arch=arm64 mpidr=0x", new Hex8(mpidr));
 			Debug.Fatal();
+		}
 
 		Native.DisableInterrupts();
 		Native.InstallVectors();

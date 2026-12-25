@@ -68,6 +68,9 @@ internal static partial class IntrinsicMethods
 	[IntrinsicMethod("Mosa.Compiler.ARM64.Intrinsic::Dsb")]
 	private static void Dsb(Context context, Transform transform) => context.SetInstruction(ARM64.Dsb);
 
+	[IntrinsicMethod("Mosa.Compiler.ARM64.Intrinsic::Sev")]
+	private static void Sev(Context context, Transform transform) => context.SetInstruction(ARM64.Sev);
+
 	[IntrinsicMethod("Mosa.Compiler.ARM64.Intrinsic::EnableInterrupts")]
 	private static void EnableInterrupts(Context context, Transform transform) => context.SetInstruction(ARM64.DaifClr);
 

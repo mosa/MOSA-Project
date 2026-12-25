@@ -49,6 +49,9 @@ public static class Native
 	[DllImport("Mosa.Compiler.ARM64.Intrinsic::Dsb")]
 	public static extern void Dsb();
 
+	[DllImport("Mosa.Compiler.ARM64.Intrinsic::Sev")]
+	public static extern void Sev();
+
 	[DllImport("Mosa.Compiler.ARM64.Intrinsic::InstallVectors")]
 	public static extern void InstallVectors();
 
