@@ -125,20 +125,23 @@ public sealed class LimineStage : BaseCompilerStage
 		var context = new Context(blocks.CreatePrologueBlock());
 		var requestAddress = transform.PhysicalRegisters.Allocate64(CPURegister.R0);
 		var targetAddress = transform.PhysicalRegisters.Allocate64(CPURegister.R16);
+		var stack = transform.PhysicalRegisters.Allocate64(CPURegister.SP);
 
 		AppendAddress(context, requestAddress, ExceptionVectorTable.SymbolName);
 		IntrinsicMethods.WriteVectorBase(context, requestAddress);
 
+		context.AppendInstruction(ARM64.Sub64, stack, stack, Operand.CreateConstant64(16));
 		AppendAddress(context, requestAddress, FramebufferRequest);
+		context.AppendInstruction(ARM64.Str64, null, stack, Operand.Constant64_0, requestAddress);
 		AppendAddress(context, targetAddress, framebufferInitializer.FullName);
 		context.AppendInstruction(ARM64.Blr, null, targetAddress);
-		AppendAddress(context, requestAddress, FramebufferRequest);
 		AppendAddress(context, targetAddress, smpInitializer.FullName);
 		context.AppendInstruction(ARM64.Blr, null, targetAddress);
-		AppendAddress(context, requestAddress, FramebufferRequest);
 		AppendAddress(context, targetAddress, managedEntry.FullName);
 		context.AppendInstruction(ARM64.Blr, null, targetAddress);
-		context.AppendInstruction(ARM64.Ret);
+		var halt = blocks.CreateBlock();
+		context.AppendInstruction(ARM64.B, halt);
+		new Context(halt).AppendInstruction(ARM64.B, halt);
 
 		Compiler.CompileMethod(transform);
 	}

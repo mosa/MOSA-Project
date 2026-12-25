@@ -25,7 +25,6 @@ public sealed class MulCarryOut32 : BaseIRTransform
 
 		context.SetInstruction2(ARM32.UMull, high, result, operand1, operand2);
 		context.AppendInstruction(ARM32.Cmp, null, high, Operand.Constant32_0);
-		context.AppendInstruction(ARM32.Mov, ConditionCode.NotEqual, carry, Operand.Constant32_1);
-		context.AppendInstruction(ARM32.Mov, ConditionCode.Equal, carry, Operand.Constant32_0);
+		MaterializeCondition(context, transform, ConditionCode.NotEqual, carry);
 	}
 }

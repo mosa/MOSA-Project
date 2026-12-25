@@ -1,6 +1,6 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
-using Mosa.Runtime.ARM32.Math;
+using Mosa.Runtime.Math;
 using Xunit;
 
 namespace Mosa.Runtime.ARM32.xUnit;

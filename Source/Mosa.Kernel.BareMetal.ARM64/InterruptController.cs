@@ -28,26 +28,13 @@ internal static class InterruptController
 		timerTicks = 0;
 		handler = null;
 
-		var control = distributor.Load32();
-		distributor.Store32(0, control & ~3u);
-		Native.Dsb();
-
-		var interruptCount = ((distributor.Load32(4) & 0x1F) + 1) * 32;
-		if (interruptCount > 1020)
-			interruptCount = 1020;
-
-		for (var index = 0u; index < interruptCount / 32; index++)
-			distributor.Store32(0x80 + index * 4, uint.MaxValue);
-
 		var bootstrapAffinity = Native.MrsMpidrEl1() & 0x000000FF00FFFFFFUL;
-		for (var interrupt = 32u; interrupt < interruptCount; interrupt++)
-			distributor.Store64(0x6000 + interrupt * 8, bootstrapAffinity);
+		if (!GicDistributor.Initialize(distributor, bootstrapAffinity))
+		{
+			Debug.WriteLine("M1 E gic distributor.initialization-failed arch=arm64");
+			Debug.Fatal();
+		}
 
-		Native.Dsb();
-		distributor.Store32(0, (control & ~3u) | 0x10u);
-		Native.Dsb();
-		distributor.Store32(0, (control & ~1u) | 0x12u);
-		Native.Dsb();
 		InitializeCurrentProcessor();
 	}
 

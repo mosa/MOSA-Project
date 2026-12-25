@@ -745,6 +745,7 @@ internal static class WindowsDesktop
 					Debug.WriteLine("M1 I nova desktop.frame.presented");
 					if (!proceduralWallpaper)
 						ReportStatus("Wallpaper ready.");
+					Debug.WriteLine("##PASS##");
 				}
 				if (resizePending)
 				{

@@ -220,9 +220,9 @@ public static class Program
             Debug.WriteLine("Scheduler probe: online processor count: ", (ulong)processorCount);
             Debug.WriteLine("Scheduler probe: processor slots: ", (ulong)processorSlots);
             Debug.WriteLine("Scheduler probe: environment processor count: ", (ulong)environmentCount);
-            if (environmentCount != started)
+            if (environmentCount != started || started != processorSlots)
             {
-                Debug.WriteLine("Scheduler probe: environment count differs from started scheduler processors");
+                Debug.WriteLine("Scheduler probe: not all scheduler processors started");
                 Debug.Fatal();
             }
             if (processorSlots > 1 && (processorsWithWorkers != processorCount || processorSlots != processorCount))

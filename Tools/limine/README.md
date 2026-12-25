@@ -12,5 +12,7 @@ The launcher embeds the matching executable at `EFI\BOOT\BOOTX64.EFI` or
 protocol. ARM64 images request the same Limine framebuffer response used for
 GOP-backed x64 displays, but currently require an application-provided
 `LimineInitialize` entry because standard ARM64 boot and memory initialization
-is not implemented. The existing BIOS `limine.sys` and Multiboot2 deployment
-code predate these UEFI assets and have not been replaced.
+is not implemented. The experimental ARM64 boot probe reports completion over
+the QEMU virt PL011 UART; it is not a host-driven unit-test guest. The existing
+BIOS `limine.sys` and Multiboot2 deployment code predate these UEFI assets and
+have not been replaced.

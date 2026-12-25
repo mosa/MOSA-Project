@@ -18,12 +18,11 @@ public static class Program
 
 	private static void EntryPoint()
 	{
-		Debug.WriteLine("##PASS##");
-
 		Console.BackgroundColor = ConsoleColor.Black;
 		Console.ForegroundColor = ConsoleColor.Yellow;
 		Console.Clear();
 		Console.WriteLine("Welcome to the MOSA Project!");
+		Debug.WriteLine("##PASS##");
 
 		// Add your code here!
 	}

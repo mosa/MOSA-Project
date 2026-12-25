@@ -17,7 +17,17 @@ public sealed class Add64 : BaseIRTransform
 		if (StackAddress.TryTransform(transform, context))
 			return;
 
-		Framework.Transform.MoveConstantRight(context);
+		if (context.Operand2.IsPhysicalRegister && context.Operand2.Register == CPURegister.SP)
+		{
+			var operand1 = context.Operand1;
+			context.Operand1 = context.Operand2;
+			context.Operand2 = operand1;
+		}
+		else
+		{
+			MoveConstantRight(transform, context);
+		}
+
 		Translate(transform, context, ARM64.Add64, true);
 	}
 }

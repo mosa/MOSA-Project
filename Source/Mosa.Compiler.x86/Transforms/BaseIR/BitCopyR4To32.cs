@@ -22,6 +22,6 @@ public sealed class BitCopyR4To32 : BaseIRTransform
 
 		operand1 = MoveConstantToFloatRegister(transform, context, operand1);
 
-		context.SetInstruction(X86.Movdssi32, result, operand1);
+		context.SetInstruction(X86.Movdi32ss, result, operand1);
 	}
 }

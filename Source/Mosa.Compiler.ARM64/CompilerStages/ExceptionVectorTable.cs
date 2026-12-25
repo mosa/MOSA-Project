@@ -37,6 +37,9 @@ internal static class ExceptionVectorTable
 		}
 
 		var handler = BuildCommonHandler(DispatcherPointerOffset);
+		if (handler.Count * sizeof(uint) > DispatcherPointerOffset - CommonHandlerOffset)
+			throw new InvalidOperationException("The ARM64 exception handler overlaps its dispatcher pointer.");
+
 		for (var index = 0; index < handler.Count; index++)
 			WriteInstruction(writer, CommonHandlerOffset + index * sizeof(uint), handler[index]);
 
@@ -73,10 +76,14 @@ internal static class ExceptionVectorTable
 		instructions.Add(0xD5384010);
 		instructions.Add(EncodeStore(16, 288));
 		instructions.Add(0x910003E0);
+		// Managed ARM64 calls pass their arguments on the stack, not in x0.
+		instructions.Add(EncodeSubSp(16));
+		instructions.Add(EncodeStore(0, 0));
 
 		var dispatcherLoadOffset = CommonHandlerOffset + instructions.Count * sizeof(uint);
 		instructions.Add(EncodeLoadLiteralX16(dispatcherLoadOffset, dispatcherPointerOffset));
 		instructions.Add(0xD63F0200);
+		instructions.Add(EncodeAddSp(16));
 		instructions.Add(EncodeLoad(16, 280));
 		instructions.Add(0xD5184030);
 		instructions.Add(EncodeLoad(16, 288));
