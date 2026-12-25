@@ -41,7 +41,11 @@ public sealed class VCmp : ARM32Instruction
 		if (node.Operand1.IsFloatingPointRegister && node.Operand2.IsConstantZero)
 		{
 			opcodeEncoder.Append4Bits(GetConditionCode(node.ConditionCode));
-			opcodeEncoder.Append12Bits(0xEBA);
+			opcodeEncoder.Append4Bits(0b1110);
+			opcodeEncoder.Append1Bit(0b1);
+			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append2Bits(0b11);
+			opcodeEncoder.Append4Bits(0b0101);
 			opcodeEncoder.Append4Bits(node.Operand1.Register.RegisterCode);
 			opcodeEncoder.Append3Bits(0b101);
 			opcodeEncoder.Append1Bit(node.Operand1.IsR4 ? 0 : 1);

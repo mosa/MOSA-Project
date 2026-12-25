@@ -229,9 +229,32 @@ public class InlineEvaluationStage : BaseMethodCompilerStage
 			&& method.DeclaringType.BaseType.Namespace == "Mosa.UnitTests";
 	}
 
+	private static bool HasUnsupportedCompoundParameterAccess(BasicBlocks blocks)
+	{
+		foreach (var block in blocks)
+		{
+			for (var node = block.AfterFirst; !node.IsBlockEndInstruction; node = node.Next)
+			{
+				if (node.IsEmptyOrNop)
+					continue;
+
+				if ((node.Instruction.IsParameterLoad || node.Instruction.IsParameterStore)
+					&& node.Operand1.IsValueType
+					&& node.Instruction != IR.LoadParamCompound)
+					return true;
+			}
+		}
+
+		return false;
+	}
+
 	private bool CanInline(MethodData methodData)
 	{
 		if (StaticCanNotInline(methodData))
+			return false;
+
+		// Scalar field accesses and writes require independent by-value storage.
+		if (HasUnsupportedCompoundParameterAccess(BasicBlocks))
 			return false;
 
 		// current implementation limitation - can't include methods with AddressOf instruction

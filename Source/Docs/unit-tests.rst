@@ -4,7 +4,7 @@ Unit tests
 
 The MOSA project has an extensive set of unit tests to help validate that the MOSA compiler is emitting correct binary code.
 
-The x86 bare-metal runner is the supported test target. The x64 runner is experimental; its full non-fuzzy suite is also run in CI across optimization levels 0 through 9. Its standard script uses ``-oMax`` and does not include fuzzy tests. ARM64 has no bare-metal unit-test guest and is rejected before test discovery; ARM64 compilation support does not imply unit-test execution support.
+The x86 bare-metal runner is the supported test target. The x64 runner is experimental; its full non-fuzzy suite is also run in CI across optimization levels 0 through 9. Its standard script uses ``-oMax`` and does not include fuzzy tests. The ARM32 and ARM64 runners are experimental.
 
 Run ``Tests\RunUnitTests-x86.bat`` on Windows or ``Tests/RunUnitTests-x86.sh`` on Linux for x86. The standard runner uses all available threads. The experimental non-fuzzy x64 suite is available through ``Tests\RunUnitTests-x64.bat`` on Windows and ``Tests/RunUnitTests-x64.sh`` on Linux; it runs at ``-oMax``. These scripts resolve paths relative to their own location and accept additional runner arguments.
 
@@ -50,7 +50,7 @@ The default ``-test-workers`` value is ``0``, which selects the available logica
 
 The image is compiled once. Workers share the pending test queue, use separate loopback serial connections and QEMU snapshot disks. A guest failure restarts the VM and retries that worker's outstanding tests individually. A test that crashes again in isolation is reported as a failure, and execution continues unless fail-fast or the run's error limit is reached. If a worker exhausts its VM startup attempts, its outstanding work is transferred to an available worker; the whole run aborts only if no workers remain available or a run-wide limit is reached. Guest process state is not shared between workers, so tests must not depend on execution order or state left by another test. The workload limit reduces per-VM startup and memory costs on small filtered runs.
 
-Parallel execution supports x86, x64, and ARM32 with the default TCP serial transport and loopback host; debugger and launcher monitor modes are not supported. The runner allocates serial ports itself for parallel workers. Automatic selection falls back to one worker on unsupported configurations; explicitly requesting multiple workers for an unsupported configuration fails. Routine worker connection and readiness messages are suppressed; failures and final results remain visible. Add ``-diag`` to report test progress.
+Parallel execution supports x86, x64, ARM32, and ARM64 with the default TCP serial transport and loopback host; debugger and launcher monitor modes are not supported. The runner allocates serial ports itself for parallel workers. Automatic selection falls back to one worker on unsupported configurations; explicitly requesting multiple workers for an unsupported configuration fails. Routine worker connection and readiness messages are suppressed; failures and final results remain visible. Add ``-diag`` to report test progress.
 
 The unit test engine starts QEMU under a small supervisor that terminates the VM when the runner exits, including on Ctrl-C or forced termination. The supervisor also exits when QEMU exits. If the supervisor itself is forcibly terminated independently, it cannot clean up its child.
 
@@ -70,6 +70,13 @@ Fuzzy tests are opt-in: add ``-fuzzy`` explicitly to either ARM32 script. They a
 A ready timeout reports serial receive diagnostics and queries QEMU's status and CPU registers before terminating the ARM32 guest. This distinguishes a guest boot fault from a serial connection failure; ARM32 has no PC VGA text console. The runner also reports QEMU's standard error, an early emulator exit, or the last connection error when available.
 
 For the separate TestWorld smoke checks, build ``Mosa.Tool.Launcher.Console`` and ``Mosa.BareMetal.TestWorld.ARM32``, then run ``Tests\RunTestWorldSmoke-ARM32.bat`` or ``bash Tests/RunTestWorldSmoke-ARM32.sh``. These execute four fixed call-order checks at ``-o0``, not the host-driven unit-test suite. TestWorld at ``-oMax`` currently fails to report completion.
+
+Experimental ARM64 host-driven tests
+------------------------------------
+
+Build ``Mosa.UnitTests.BareMetal.ARM64``, ``Mosa.Utility.UnitTests``, and ``Mosa.Plug.Korlib.ARM64`` first. Run ``Tests\RunUnitTests-ARM64.bat`` on Windows or ``bash Tests/RunUnitTests-ARM64.sh`` on Linux. The guest boots under QEMU with UEFI firmware. The non-fuzzy suite has passed at ``-o0`` and ``-oMax``; tests that throw during host expected-result discovery are reported as skipped. ARM64 compiler, runtime, and exception support remain experimental and are not yet at ARM32 parity. The compiler does not currently support C# ``throw;`` rethrows.
+
+As with ARM32, test methods must be static and return void or a scalar numeric, boolean or character value, with at most five scalar parameters. Use ``-filter`` to select tests, ``-threads`` to limit compiler threads, and ``-test-workers`` to limit QEMU instances. Filtering limits execution but still compiles the full test image. Fuzzy tests are opt-in and can take substantially longer to compile.
 
 On Linux, execute the following to run the x86 unit tests:
 

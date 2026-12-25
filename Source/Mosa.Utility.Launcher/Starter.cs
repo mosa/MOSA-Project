@@ -404,13 +404,14 @@ public class Starter : BaseLauncher
 				{
 					qemuApp = MosaSettings.QemuARM64App;
 					qemuUefi = MosaSettings.QemuEdk2ARM64;
-					sb.Append(" -cpu cortex-a7");
+					sb.Append(" -M virt -cpu cortex-a57");
 					break;
 				}
 			default: throw new CompilerException($"Unknown platform: {MosaSettings.Platform}");
 		}
 
-		if (MosaSettings.EmulatorNetwork.Equals("e1000e", StringComparison.OrdinalIgnoreCase))
+		if (!MosaSettings.Platform.Equals("ARM64", StringComparison.OrdinalIgnoreCase)
+			&& MosaSettings.EmulatorNetwork.Equals("e1000e", StringComparison.OrdinalIgnoreCase))
 			sb.Append(" -machine q35");
 
 		if (MosaSettings.ImageFirmware == "uefi" && (string.IsNullOrWhiteSpace(qemuUefi) || !File.Exists(qemuUefi)))
@@ -524,9 +525,12 @@ public class Starter : BaseLauncher
 				}
 			default:
 				{
-					sb.Append(" -drive format=raw,file=\"");
+					var arm64 = string.Equals(MosaSettings.Platform, "ARM64", StringComparison.OrdinalIgnoreCase);
+					sb.Append(arm64 ? " -drive if=none,id=mosa-disk,format=raw,file=\"" : " -drive format=raw,file=\"");
 					sb.Append(MosaSettings.ImageFile);
 					sb.Append('"');
+					if (arm64)
+						sb.Append(" -device virtio-blk-device,drive=mosa-disk");
 					break;
 				}
 		}

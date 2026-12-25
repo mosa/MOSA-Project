@@ -22,6 +22,12 @@ To start the x86 Nova console from the repository root::
    Windows: Demos\Run-BareMetal.Nova.Console.x86.bat
    Linux:   bash Demos/Linux/Run-BareMetal.Nova.Console.x86.sh
 
+With serial debugging enabled, Nova's shared console shell emits ``##PASS##``
+at its prompt, and its graphical desktop emits it after presenting its first
+frame. The separate x64 console shell does not emit this marker. It does not
+prove that input, wallpaper completion, or application processors work.
+Starter and TestWorld emit the marker after their initial console output.
+
 Nova
 ====
 

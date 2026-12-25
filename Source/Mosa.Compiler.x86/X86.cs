@@ -112,6 +112,7 @@ public static class X86
 	public static readonly BaseInstruction Out32 = new Out32();
 	public static readonly BaseInstruction Pause = new Pause();
 	public static readonly BaseInstruction Pextrd32 = new Pextrd32();
+	public static readonly BaseInstruction Pinsrd32 = new Pinsrd32();
 	public static readonly BaseInstruction Pop32 = new Pop32();
 	public static readonly BaseInstruction Popad = new Popad();
 	public static readonly BaseInstruction Push32 = new Push32();

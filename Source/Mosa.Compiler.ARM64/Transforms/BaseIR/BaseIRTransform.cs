@@ -67,7 +67,7 @@ public abstract class BaseIRTransform : BaseARM64Transform
 		return count;
 	}
 
-	private static Operand MaterializeMultiplyOperand(Transform transform, Context context, Operand operand, bool is64Bit, bool unsigned)
+	protected static Operand MaterializeMultiplyOperand(Transform transform, Context context, Operand operand, bool is64Bit, bool unsigned)
 	{
 		operand = BaseARM64Transform.MoveConstantToRegister(transform, context, operand);
 		if (!is64Bit || !operand.IsInt32)

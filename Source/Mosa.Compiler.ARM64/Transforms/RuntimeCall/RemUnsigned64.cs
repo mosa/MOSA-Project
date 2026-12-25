@@ -1,0 +1,21 @@
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
+
+using Mosa.Compiler.Framework;
+
+namespace Mosa.Compiler.ARM64.Transforms.RuntimeCall;
+
+public sealed class RemUnsigned64 : BaseTransform
+{
+	public static readonly RemUnsigned64 Instance = new();
+
+	private RemUnsigned64() : base(IR.RemUnsigned64, TransformType.Manual | TransformType.Transform)
+	{
+	}
+
+	public override bool Match(Context context, Transform transform) => true;
+
+	public override void Transform(Context context, Transform transform)
+	{
+		transform.ReplaceWithCall(context, "Mosa.Runtime.Math.Division", "umod64");
+	}
+}

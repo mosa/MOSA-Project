@@ -25,6 +25,7 @@ These rules apply to all Copilot/AI-assisted code changes in this repository:
   - `Mosa.Compiler.ARM32/Instructions/`
   - `Mosa.Compiler.ARM64/Instructions/`
 - **Preserve the intent of `Mosa.UnitTests`**: These tests are designed to exercise specific compiler code paths and transformations, so do not change or remove existing test logic, inputs, or expectations merely to make a compiler change pass. It is okay to add new tests or expand existing tests with additional cases, provided their existing coverage and intent are preserved.
+- **Driver interrupt handlers**: Do not allocate managed memory on the device-driver IRQ path, including methods called by a handler. Defer allocation to worker context; an exception requires an explicit GC-coordination design.
 
 ## Fast compiler validation
 
@@ -33,7 +34,7 @@ From the repository root, use PowerShell and the .NET SDK; QEMU is required for 
 - `./Diagnostics/DeveloperValidation/QuickValidation.ps1` builds the necessary projects, compiles one x86 method and runs its tests in QEMU. Set `-CompileFilter 'Type::Method'`, `-TestFilter 'Type.Method'` and `-Optimization 0` through `9` as needed.
 - `./Diagnostics/DeveloperValidation/QuickValidation.ps1 -CompileOnly -Platforms x86,x64,ARM32` checks compilation only. It does not link, run code or compile dependencies as a test; use a bootable entry assembly for direct `-compile-filter` calls.
 - `./Diagnostics/DeveloperValidation/DirectIRValidation.ps1` verifies the x86 direct-IR test extension, including failures. See `Source/Docs/unit-tests.rst` for custom stages and `-OutputRoot` isolation.
-- Test filters restrict execution, not full-image compilation. Unmatched filters fail. The bare-metal test runner executes x86 only; x64 and ARM32 need boot/runtime work, so do not claim their compile checks are execution tests.
+- Test filters restrict execution, not full-image compilation. Unmatched filters fail. QuickValidation executes x86 only; its x64 and ARM32 compile checks are not execution tests. Separate experimental x64, ARM32, and ARM64 host-driven runners exist; see `Source/Docs/unit-tests.rst` for their requirements and limitations.
 - For generated code, run the source generator from `Source` with `--architecture x86` (or `IR`, `x64`, `ARM32`, `ARM64`) to limit changes to one target.
 
 ---
@@ -77,6 +78,7 @@ All projects output to `../../bin` (relative to `Source/`) via `Directory.Build.
 | `Mosa.Kernel.BareMetal*` | Platform-agnostic kernel + platform-specific parts (`Intel`, `x86`, `x64`, `ARM32`, `ARM64`) |
 | `Mosa.Runtime*` | Runtime primitives per platform |
 | `Mosa.Korlib` + `Mosa.Plug.Korlib*` | Standard library + intrinsics/plugs |
+| `Mosa.TinyCoreLib` + `Mosa.UnitTests.TinyCoreLib` | Alternative small core library and its bare-metal tests |
 | `Mosa.DeviceSystem` + `Mosa.DeviceDriver` | Abstraction + implementations |
 | `Mosa.Tool.Launcher` | Avalonia-based GUI launcher |
 | `Mosa.Tool.Launcher.Console` | CLI launcher (used in CI tests) |
@@ -189,6 +191,7 @@ Defined in `Source/.editorconfig`:
 - **File header**: every `.cs` file must start with: `// Copyright (c) MOSA Project. Licensed under the New BSD License.`
 - **Nullable**: disabled project-wide
 - **ImplicitUsings**: enabled
+- **Naming**: Use PascalCase for namespaces, types, methods, and properties; use camelCase for parameters and local variables. Follow the surrounding code for fields and existing architecture or acronym spelling, and use descriptive names.
 
 For readability, group related variable declarations and assignments, then leave a blank line before the next logical step. Leave a blank line after a closing brace before the next statement or clause, except when an `else` follows. Follow the surrounding code's style when making changes.
 
@@ -232,6 +235,12 @@ Optimization levels (set via `-oN`):
 - Replace methods that can't be implemented in managed code (e.g., memory operations)
 
 Plugs are decorated with `[MethodPlug]` attributes and live in `Mosa.Plug.Korlib*` projects.
+
+---
+
+## TinyCoreLib
+
+`Mosa.TinyCoreLib` is a separate, incomplete core library; it has not yet replaced `Mosa.Korlib`. Bare-metal projects disable implicit framework references, so do not assume desktop .NET APIs or behavior are available. Check the actual implementation and platform plugs before using or changing an API. Tests specific to this library belong in `Mosa.UnitTests.TinyCoreLib`; host tests and bare-metal execution validate different things. See `Source/Docs/create-core-library.rst` for existing limitations.
 
 ---
 
@@ -396,6 +405,7 @@ public static void Add32(BitValue result, BitValue value1, BitValue value2)
 
 ## Known Caveats
 
+- **ARM64 status**: ARM64 compiler, runtime, and exception support are experimental and not at ARM32 parity. Its host-driven non-fuzzy tests can run in QEMU with UEFI, but do not imply a supported full kernel, Nova boot, or SMP path. `throw;` rethrows are not currently supported, and interrupt/scheduler preservation of floating-point and SIMD state remains unresolved. See `Source/Docs/unit-tests.rst` and `Diagnostics/DeveloperValidation/README.rst` for current validation scope.
 - **Mosa.sln vs Mosa.Linux.sln**: On Linux, use `Mosa.Linux.sln` because some Windows-only tools (e.g., WinForms-based tools) are excluded.
 - **QEMU required for functional/unit tests**: Bare-metal tests and demo tests require QEMU to be installed and in `PATH`.
 - **bin/ directory**: All build outputs land in the repo-root `bin/` directory. This is intentional and gitignored.

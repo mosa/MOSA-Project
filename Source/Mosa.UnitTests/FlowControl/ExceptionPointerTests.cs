@@ -23,6 +23,38 @@ public static class ExceptionPointerTests
 		return false;
 	}
 
+	[MosaUnitTest]
+	public static bool ThrowAcrossFramesRunsFinallyAndPreservesIdentity()
+	{
+		var expected = new InvalidOperationException();
+		var state = new int[1];
+
+		try
+		{
+			ThrowWithFinally(expected, state);
+		}
+		catch (InvalidOperationException actual)
+		{
+			return ReferenceEquals(expected, actual) && state[0] == 3;
+		}
+
+		return false;
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private static void ThrowWithFinally(Exception exception, int[] state)
+	{
+		try
+		{
+			state[0] = 1;
+			Throw(exception);
+		}
+		finally
+		{
+			state[0] += 2;
+		}
+	}
+
 	[MethodImpl(MethodImplOptions.NoInlining)]
 	private static void Throw(Exception exception)
 	{

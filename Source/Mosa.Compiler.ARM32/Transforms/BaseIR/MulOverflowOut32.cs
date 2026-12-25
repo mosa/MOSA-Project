@@ -27,7 +27,6 @@ public sealed class MulOverflowOut32 : BaseIRTransform
 		context.SetInstruction2(ARM32.SMull, high, result, operand1, operand2);
 		context.AppendInstruction(ARM32.Asr, sign, result, Operand.Constant32_31);
 		context.AppendInstruction(ARM32.Cmp, null, high, sign);
-		context.AppendInstruction(ARM32.Mov, ConditionCode.NotEqual, overflow, Operand.Constant32_1);
-		context.AppendInstruction(ARM32.Mov, ConditionCode.Equal, overflow, Operand.Constant32_0);
+		MaterializeCondition(context, transform, ConditionCode.NotEqual, overflow);
 	}
 }

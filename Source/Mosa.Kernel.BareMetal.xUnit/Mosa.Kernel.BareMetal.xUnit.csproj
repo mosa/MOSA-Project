@@ -3,7 +3,8 @@
 	<PropertyGroup>
 		<OutputType>Exe</OutputType>
 		<DefineConstants>$(DefineConstants);EXPLORER_TESTS</DefineConstants>
-		<NoWarn>$(NoWarn);xUnit1031</NoWarn>
+		<!-- TinyCoreLib source links intentionally replace the corresponding host types. -->
+		<NoWarn>$(NoWarn);xUnit1031;CS0436;CS8632</NoWarn>
 	</PropertyGroup>
 	<Import Project="..\Mosa.Windows\FontResources.targets" />
 
@@ -30,6 +31,8 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<Compile Include="..\Mosa.TinyCoreLib\System.Threading\Mutex.cs" Link="TinyCoreLib\Mutex.cs" />
+		<Compile Include="..\Mosa.TinyCoreLib\System.Threading\WaitHandle.cs" Link="TinyCoreLib\WaitHandle.cs" />
 		<Compile Include="..\Mosa.Network\*.cs" Link="Network\%(Filename)%(Extension)" />
 		<Compile Include="..\Mosa.Network.API\*.cs" Link="NetworkAPI\%(Filename)%(Extension)" />
 		<Compile Include="..\Mosa.DeviceSystem\Network\INetworkDevice.cs" Link="Network\INetworkDevice.cs" />
@@ -74,6 +77,7 @@
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\SystemConsoleLog.cs" Link="Windows\SystemConsoleLog.cs" />
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\AdditionalTerminals.cs" Link="Windows\AdditionalTerminals.cs" />
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\WindowSizing.cs" Link="Windows\WindowSizing.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\Alignment.cs" Link="Alignment.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\BootClockMath.cs" Link="BootClockMath.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\HardwareDelay.cs" Link="HardwareDelay.cs" />
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\BenchmarkResult.cs" Link="Windows\BenchmarkResult.cs" />
@@ -113,6 +117,7 @@
 		<Compile Include="..\Mosa.Kernel.BareMetal\VirtualMemory\MemoryHeapList.cs" Link="VirtualMemory\MemoryHeapList.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\GC\GCSafePoint.cs" Link="GC\GCSafePoint.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\GC\GCPollPage.cs" Link="GC\GCPollPage.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.ARM64\GicDistributor.cs" Link="ARM64\GicDistributor.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x64\PageMappingVerifier.cs" Link="x64\PageMappingVerifier.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x64\MtrrVerifier.cs" Link="x64\MtrrVerifier.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\ProcessorTopologyInfo.cs" Link="ProcessorTopologyInfo.cs" />

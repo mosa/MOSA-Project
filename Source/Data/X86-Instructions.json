@@ -1516,7 +1516,7 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "",
-					"Encoding": "[x86],opcode=01100110,opcode2=00001111,opcode3=0x6E,mod=11,reg=reg3:o1,rm=reg3:r"
+					"Encoding": "[x86],opcode=01100110,opcode2=00001111,opcode3=0x6E,mod=11,reg=reg3:r,rm=reg3:o1"
 				}
 			]
 		},
@@ -3031,6 +3031,25 @@
 				{
 					"Condition": "",
 					"Encoding": "[x86],opcode=01100110,opcode2=00001111,opcode3=00111010,opcode4=00010110,mod=11,reg=reg3:o1,rm=reg3:r,immediate=int8:o2"
+				}
+			]
+		},
+		{
+			"Name": "Pinsrd32",
+			"FamilyName": "X86",
+			"FlagsCleared": "",
+			"FlagsModified": "",
+			"FlagsSet": "",
+			"FlagsUnchanged": "ZCSOP",
+			"FlagsUndefined": "",
+			"FlagsUsed": "",
+			"OperandCount": 3,
+			"ResultCount": 1,
+			"ThreeTwoAddressConversion": "true",
+			"OpcodeEncoding": [
+				{
+					"Condition": "",
+					"Encoding": "[x86],opcode=0x66,opcode2=0x0F,opcode3=0x3A,opcode4=0x22,mod=11,reg=reg3:r,rm=reg3:o2,immediate=int8:o3"
 				}
 			]
 		},

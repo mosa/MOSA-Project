@@ -224,20 +224,27 @@ public static class Internal
 		}
 	}
 
+	[MethodImpl(MethodImplOptions.InternalCall)]
+	private static extern uint GetAddressLow32(Pointer address);
+
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
 	public static void MemoryClear(Pointer dest, uint count)
 	{
-		var mod = count & 3;
+		var prefix = (4u - (GetAddressLow32(dest) & 3u)) & 3u;
+		if (prefix > count)
+			prefix = count;
 
-		for (var i = 0u; i < mod; i++)
-		{
+		var wordEnd = count - ((count - prefix) & 3u);
+		var i = 0u;
+
+		for (; i < prefix; i++)
 			Intrinsic.Store8(dest, i, 0);
-		}
 
-		for (var i = mod; i < count; i += 4)
-		{
+		for (; i < wordEnd; i += 4)
 			Intrinsic.Store32(dest, i, 0);
-		}
+
+		for (; i < count; i++)
+			Intrinsic.Store8(dest, i, 0);
 	}
 
 	#endregion Memory Manipulation

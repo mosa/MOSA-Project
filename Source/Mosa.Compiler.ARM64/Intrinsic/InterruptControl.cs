@@ -155,6 +155,9 @@ internal static partial class IntrinsicMethods
 	[IntrinsicMethod("Mosa.Compiler.ARM64.Intrinsic::TriggerThreadTermination")]
 	private static void TriggerThreadTermination(Context context, Transform transform) => context.SetInstruction(ARM64.Svc, null, Operand.CreateConstant32(2));
 
+	[IntrinsicMethod("Mosa.Compiler.ARM64.Intrinsic::TriggerSchedulerSystemCall")]
+	private static void TriggerSchedulerSystemCall(Context context, Transform transform) => context.SetInstruction(ARM64.Svc, null, Operand.CreateConstant32(3));
+
 	private static void WriteSystemRegister(Context context, BaseInstruction instruction, Transform transform)
 	{
 		var value = transform.VirtualRegisters.Allocate64();

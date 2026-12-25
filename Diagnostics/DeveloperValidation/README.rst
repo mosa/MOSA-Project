@@ -53,6 +53,25 @@ that the rewritten instructions have the intended types and semantics.
 ``QuickValidation.ps1`` accepts ``-IRStageAssembly`` and ``-IRStageType`` together
 for its execution step; compile-only checks do not use the stage.
 
+``ARM64ExtendedParameterValidation.ps1 -OutputRoot C:\mosa-arm64-validation``
+forces signed and unsigned 8-, 16-, and 32-bit parameter loads into IR and runs
+boundary cases under ARM64 QEMU at ``-o0`` and ``-oMax``. It deliberately
+changes the unused upper bytes of each parameter slot before the tested load,
+and checks that a full-width load produces failures. The script requires an
+isolated output root and does not run fuzzy tests.
+
+``ARM64WorkerRecoveryValidation.ps1 -OutputRoot C:\mosa-arm64-recovery``
+runs the standard ARM64 suite as a baseline, terminates one of its own two
+QEMU workers during a second run, and checks restart and matching test totals.
+It requires Windows, a dedicated output root, and at least two processors.
+
+``ARM64BootProbe.ps1 -OutputRoot C:\mosa-arm64-boot`` checks Limine boot,
+managed execution, and return from the four scheduler SVCs while the scheduler
+is inactive. Use ``-Optimization 0`` through ``9``. It does not initialize the
+full kernel or test scheduling, context switching, or timer preemption. The
+ARM64 exception context does not currently preserve floating-point/SIMD state,
+so interrupt and scheduler safety for that state remains unresolved.
+
 ``ParameterPromotionStage`` runs after CIL decoding and before other IR
 optimizations and SSA. It examines IR parameter uses, not CIL opcodes. Assigned
 full-width integer parameters are eligible only when every use is a matching
@@ -112,14 +131,15 @@ Nova and desktop checks
   on PATH and accepts ``--qemu`` to select another executable.
 * ``RenamedEntryBoot.py`` boots renamed x86, x64 UEFI, and ARM32 Nova assemblies
   and checks their entry symbols. The x64 check exercises Limine startup.
-* ``X64NovaDesktopSmoke.py`` checks x64 UEFI desktop rendering and input. With
+* ``X64NovaDesktopSmoke.py`` checks x64 UEFI desktop rendering and input, and
+  requires ``##PASS##`` to follow the first presented frame. With
   ``--processors 4`` it additionally requires per-processor scheduler work,
-  timer preemption, and concurrent page-remapping checks. It uses repository
-  Windows QEMU and firmware; it does not establish general SMP, GC, or physical
-  hardware safety.
+  timer preemption, and concurrent page-remapping checks before the host reports
+  success. It uses repository Windows QEMU and firmware; it does not establish
+  general SMP, GC, or physical hardware safety.
 * ``X86NovaDesktopSmoke.py`` checks the current x86 desktop layout, keyboard
-  input, disk reporting, and packaged FAT test-file contents. It can check
-  Multiboot or VirtIO graphics. ``X86NovaBackgroundSmoke.py`` compares the
+  input, disk reporting, packaged FAT test-file contents, and marker ordering.
+  It can check Multiboot or VirtIO graphics. ``X86NovaBackgroundSmoke.py`` compares the
   framebuffer against the packaged bitmap. The older
   ``Test-Harness-Tools/DeveloperValidation/X86NovaWindowsSmoke.py`` assumes an
   older desktop layout and needs updating before it can validate the current
@@ -146,7 +166,9 @@ background check takes the QEMU executable, image, and ``NOVA.BMP`` path.
 
 Use a dedicated output directory when scripts build or boot images. These
 smokes cover selected behavior only; they do not establish full desktop
-correctness, general SMP or physical-hardware safety.
+correctness, general SMP or physical-hardware safety. The existing CI demo
+jobs run x86; the VMware SVGA job uses the default console mode and does not
+validate the graphical desktop or SMP.
 
 Wallpaper regression validation
 -------------------------------

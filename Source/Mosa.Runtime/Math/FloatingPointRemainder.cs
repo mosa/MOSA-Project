@@ -3,7 +3,7 @@
 using System;
 using System.Runtime.CompilerServices;
 
-namespace Mosa.Runtime.ARM32.Math;
+namespace Mosa.Runtime.Math;
 
 internal static class FloatingPointRemainder
 {

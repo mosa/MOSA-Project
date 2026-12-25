@@ -29,6 +29,54 @@ public static class ArrayTest
 		return values[0] == 1 && values[1] == 0 && values[2] == 0 && values[3] == 4 && values[4] == 5;
 	}
 
+	[MosaUnitTest(0, 0)]
+	[MosaUnitTest(0, 8)]
+	[MosaUnitTest(1, 4)]
+	[MosaUnitTest(2, 4)]
+	[MosaUnitTest(3, 4)]
+	[MosaUnitTest(4, 4)]
+	[MosaUnitTest(1, 7)]
+	public static bool ClearBytesAtVariousOffsets(int start, int count)
+	{
+		var values = new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 };
+		Array.Clear(values, start, count);
+
+		for (var i = 0; i < values.Length; i++)
+		{
+			var expected = i >= start && i < start + count ? 0 : i + 1;
+			if (values[i] != expected)
+				return false;
+		}
+
+		return true;
+	}
+
+	[MosaUnitTest]
+	public static bool ClearByteRangesAcrossWordBoundaries()
+	{
+		var values = new byte[40];
+
+		for (var start = 0; start < 8; start++)
+		{
+			for (var count = 0; count <= 32; count++)
+			{
+				for (var i = 0; i < values.Length; i++)
+					values[i] = 0xA5;
+
+				Array.Clear(values, start, count);
+
+				for (var i = 0; i < values.Length; i++)
+				{
+					var expected = i >= start && i < start + count ? 0 : 0xA5;
+					if (values[i] != expected)
+						return false;
+				}
+			}
+		}
+
+		return true;
+	}
+
 	[MosaUnitTest]
 	public static bool ClearBooleansPreservesAdjacentElements()
 	{

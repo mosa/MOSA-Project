@@ -42,7 +42,6 @@ public static class Program
 		Debug.WriteLine(CpuInfo.FirmwareSummary);
 		Debug.WriteLine(CpuInfo.OperatingSystemSummary);
 		Debug.WriteLine(CpuInfo.ProcessorTopologySummary);
-		Debug.WriteLine("##PASS##");
 
 		if (!IsValidUserInterface())
 			HAL.Abort("Unsupported UI mode; use ui=gui or ui=console.");
