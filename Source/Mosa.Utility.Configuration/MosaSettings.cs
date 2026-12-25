@@ -55,6 +55,12 @@ public partial class MosaSettings
 		set => Settings.SetValue(Name.Compiler_x86_LegacySupport, value);
 	}
 
+	public bool X64LegacySupport
+	{
+		get => Settings.GetValue(Name.Compiler_x64_LegacySupport, false);
+		set => Settings.SetValue(Name.Compiler_x64_LegacySupport, value);
+	}
+
 	public string AsmFile
 	{
 		get => Settings.GetValue(Name.CompilerDebug_AsmFile, null);

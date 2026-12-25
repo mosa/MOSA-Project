@@ -21,6 +21,7 @@ internal sealed class TaskManagerMetrics
 	private bool initialized;
 	private bool sampled;
 	private uint lastSampleTime;
+	private uint lastSampleSecond;
 	internal readonly int[] CpuHistory = new int[Capacity];
 	internal readonly int[] MemoryHistory = new int[Capacity];
 	internal readonly long[] MemoryDeltaHistory = new long[Capacity];
@@ -35,14 +36,20 @@ internal sealed class TaskManagerMetrics
 	internal uint FreePages { get; private set; }
 	internal uint CapacityPages => UsedPages + FreePages;
 
+	internal static bool IsRefreshDue(uint frequency, uint elapsedCounter, uint previousSecond, uint currentSecond)
+		=> frequency != 0 ? elapsedCounter >= frequency : previousSecond != currentSecond;
+
 	internal void SampleIfDue()
 	{
 		var frequency = Platform.GetPerformanceCounterFrequency();
 		var now = frequency != 0 ? Platform.ReadPerformanceCounter() : 0;
+		var second = frequency == 0 ? Platform.GetTime().Second : 0u;
 		var elapsedCounter = sampled && frequency != 0 ? (now - lastSampleTime) & Platform.GetPerformanceCounterMask() : 0;
-		if (sampled && frequency != 0 && elapsedCounter < frequency)
+		if (sampled && !IsRefreshDue(frequency, elapsedCounter, lastSampleSecond, second))
 			return;
+
 		lastSampleTime = now;
+		lastSampleSecond = second;
 		sampled = true;
 		var processors = Scheduler.ProcessorSlotCount;
 		for (var index = 0; index < processors; index++)

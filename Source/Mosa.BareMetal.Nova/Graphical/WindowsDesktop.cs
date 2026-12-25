@@ -641,10 +641,11 @@ internal static class WindowsDesktop
 
 			tools.UpdateStressCycle();
 			var now = frequency != 0 ? Platform.ReadPerformanceCounter() : 0;
-			if (frequency != 0 && ((now - lastSample) & counterMask) >= frequency)
+			var sampleTime = frequency == 0 ? Platform.GetTime() : time;
+			if (TaskManagerMetrics.IsRefreshDue(frequency, (now - lastSample) & counterMask, time.Second, sampleTime.Second))
 			{
 				lastSample = now;
-				time = Platform.GetTime();
+				time = frequency == 0 ? sampleTime : Platform.GetTime();
 				taskbar.SetClock(time.Hour, time.Minute);
 				var oldWidth = display.Width;
 				var oldHeight = display.Height;

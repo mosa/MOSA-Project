@@ -12,7 +12,9 @@ internal static class SerialCommands
 
 	internal static void Start()
 	{
-		if (Debug.IsEnabled && Platform.GetPlatformArchitecture() == PlatformArchitecture.X86)
+		var architecture = Platform.GetPlatformArchitecture();
+
+		if (Debug.IsEnabled && architecture is PlatformArchitecture.X86 or PlatformArchitecture.X64)
 			Scheduler.CreateThread(Run, "Serial commands", SchedulerPriority.Low);
 	}
 

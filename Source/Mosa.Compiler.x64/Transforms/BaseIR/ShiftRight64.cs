@@ -17,6 +17,6 @@ public sealed class ShiftRight64 : BaseIRTransform
 
 	public override void Transform(Context context, Transform transform)
 	{
-		context.ReplaceInstruction(context.Operand2.IsConstant ? X64.Shr64 : X64.Shrx64);
+		context.ReplaceInstruction(context.Operand2.IsConstant || transform.Compiler.MosaSettings.X64LegacySupport ? X64.Shr64 : X64.Shrx64);
 	}
 }
