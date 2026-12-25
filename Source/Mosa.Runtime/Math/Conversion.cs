@@ -34,13 +34,13 @@ internal static class Conversion
 		const byte MantissaBits = 52;
 		const short ExponentBias = 1023;
 		const ulong ExponentMask = 0x7FF0_0000_0000_0000;
-		const ulong RawNaN = 0xFFF8_0000_0000_0000; // Same as double.NaN
+		const ulong MantissaMask = 0x000F_FFFF_FFFF_FFFF;
 
 		short RawExponent = (short)((rawValue & ExponentMask) >> MantissaBits);
 		short Exponent = (short)(RawExponent - ExponentBias);
 		ulong Sign = rawValue >> 63;
 
-		if (rawValue == RawNaN || Exponent < 0)
+		if ((RawExponent == 0x7FF && (rawValue & MantissaMask) != 0) || Exponent < 0)
 		{
 			return 0L;
 		}
@@ -98,13 +98,13 @@ internal static class Conversion
 		const byte MantissaBits = 52;
 		const short ExponentBias = 1023;
 		const ulong ExponentMask = 0x7FF0_0000_0000_0000;
-		const ulong RawNaN = 0xFFF8_0000_0000_0000; // Same as double.NaN
+		const ulong MantissaMask = 0x000F_FFFF_FFFF_FFFF;
 
 		short RawExponent = (short)((rawValue & ExponentMask) >> MantissaBits);
 		short Exponent = (short)(RawExponent - ExponentBias);
 		ulong Sign = rawValue >> 63;
 
-		if (rawValue == RawNaN || Exponent < 0)
+		if ((RawExponent == 0x7FF && (rawValue & MantissaMask) != 0) || Exponent < 0)
 		{
 			return 0L;
 		}
@@ -130,13 +130,13 @@ internal static class Conversion
 		const byte MantissaBits = 23;
 		const short ExponentBias = 127;
 		const uint ExponentMask = 0x7F80_0000;
-		const uint RawNaN = 0xFFC0_0000; // Same as float.NaN
+		const uint MantissaMask = 0x007F_FFFF;
 
 		short RawExponent = (short)((rawValue & ExponentMask) >> MantissaBits);
 		short Exponent = (short)(RawExponent - ExponentBias);
 		uint Sign = rawValue >> 31;
 
-		if (Sign == 1u || Exponent < 0 || rawValue == RawNaN)
+		if (Sign == 1u || Exponent < 0 || (RawExponent == 0xFF && (rawValue & MantissaMask) != 0))
 		{
 			return 0;
 		}
@@ -162,13 +162,13 @@ internal static class Conversion
 		const byte MantissaBits = 52;
 		const short ExponentBias = 1023;
 		const ulong ExponentMask = 0x7FF0_0000_0000_0000;
-		const ulong RawNaN = 0xFFF8_0000_0000_0000; // Same as double.NaN
+		const ulong MantissaMask = 0x000F_FFFF_FFFF_FFFF;
 
 		short RawExponent = (short)((rawValue & ExponentMask) >> MantissaBits);
 		short Exponent = (short)(RawExponent - ExponentBias);
 		ulong Sign = rawValue >> 63;
 
-		if (Sign == 1uL || Exponent < 0 || rawValue == RawNaN)
+		if (Sign == 1uL || Exponent < 0 || (RawExponent == 0x7FF && (rawValue & MantissaMask) != 0))
 		{
 			return 0L;
 		}
@@ -194,13 +194,13 @@ internal static class Conversion
 		const byte MantissaBits = 52;
 		const short ExponentBias = 1023;
 		const ulong ExponentMask = 0x7FF0_0000_0000_0000;
-		const ulong RawNaN = 0xFFF8_0000_0000_0000; // Same as double.NaN
+		const ulong MantissaMask = 0x000F_FFFF_FFFF_FFFF;
 
 		short RawExponent = (short)((rawValue & ExponentMask) >> MantissaBits);
 		short Exponent = (short)(RawExponent - ExponentBias);
 		ulong Sign = rawValue >> 63;
 
-		if (Sign == 1uL || Exponent < 0 || rawValue == RawNaN)
+		if (Sign == 1uL || Exponent < 0 || (RawExponent == 0x7FF && (rawValue & MantissaMask) != 0))
 		{
 			return 0u;
 		}
@@ -226,13 +226,13 @@ internal static class Conversion
 		const byte MantissaBits = 52;
 		const short ExponentBias = 1023;
 		const ulong ExponentMask = 0x7FF0_0000_0000_0000;
-		const ulong RawNaN = 0xFFF8_0000_0000_0000; // Same as double.NaN
+		const ulong MantissaMask = 0x000F_FFFF_FFFF_FFFF;
 
 		short RawExponent = (short)((rawValue & ExponentMask) >> MantissaBits);
 		short Exponent = (short)(RawExponent - ExponentBias);
 		ulong Sign = rawValue >> 63;
 
-		if (Sign == 1uL || Exponent < 0 || rawValue == RawNaN)
+		if (Sign == 1uL || Exponent < 0 || (RawExponent == 0x7FF && (rawValue & MantissaMask) != 0))
 		{
 			return 0L;
 		}
