@@ -90,6 +90,8 @@ internal sealed class InterruptDispatch
 		}
 	}
 
+	internal bool HasHandlers(byte irq) => handlers[irq].Length != 0;
+
 	internal void Remove(byte irq, Device device)
 	{
 		var state = HAL.SaveAndDisableInterrupts();

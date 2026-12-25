@@ -21,6 +21,7 @@ internal sealed class TaskManagerMetrics
 	private bool initialized;
 	private bool sampled;
 	private uint lastSampleTime;
+	private uint lastSampleSecond;
 	internal readonly int[] CpuHistory = new int[Capacity];
 	internal readonly int[] MemoryHistory = new int[Capacity];
 	internal readonly long[] MemoryDeltaHistory = new long[Capacity];
@@ -32,16 +33,23 @@ internal sealed class TaskManagerMetrics
 	internal bool MemoryAvailable { get; private set; }
 	internal uint UsedPages { get; private set; }
 	internal uint TotalPages { get; private set; }
-	internal uint FreePages => TotalPages - UsedPages;
+	internal uint FreePages { get; private set; }
+	internal uint CapacityPages => UsedPages + FreePages;
+
+	internal static bool IsRefreshDue(uint frequency, uint elapsedCounter, uint previousSecond, uint currentSecond)
+		=> frequency != 0 ? elapsedCounter >= frequency : previousSecond != currentSecond;
 
 	internal void SampleIfDue()
 	{
 		var frequency = Platform.GetPerformanceCounterFrequency();
-		var now = Platform.ReadPerformanceCounter();
-		var elapsedCounter = sampled ? (now - lastSampleTime) & Platform.GetPerformanceCounterMask() : 0;
-		if (sampled && frequency != 0 && elapsedCounter < frequency)
+		var now = frequency != 0 ? Platform.ReadPerformanceCounter() : 0;
+		var second = frequency == 0 ? Platform.GetTime().Second : 0u;
+		var elapsedCounter = sampled && frequency != 0 ? (now - lastSampleTime) & Platform.GetPerformanceCounterMask() : 0;
+		if (sampled && !IsRefreshDue(frequency, elapsedCounter, lastSampleSecond, second))
 			return;
+
 		lastSampleTime = now;
+		lastSampleSecond = second;
 		sampled = true;
 		var processors = Scheduler.ProcessorSlotCount;
 		for (var index = 0; index < processors; index++)
@@ -50,12 +58,13 @@ internal sealed class TaskManagerMetrics
 			idle[index] = Scheduler.GetProcessorIdleClockTicks(index);
 			ticks[index] = Scheduler.GetProcessorClockTicks(index);
 		}
-		AddSample(ticks, idle, processors, PageFrameAllocator.UsedPages, PageFrameAllocator.TotalPages, elapsedCounter, frequency);
+		AddSample(ticks, idle, processors, PageFrameAllocator.UsedPages, PageFrameAllocator.TotalPages,
+			elapsedCounter, frequency, PageFrameAllocator.FreePages);
 	}
 
 	/// <summary>Adds one sample; a nonzero counter interval and frequency also calibrate processor tick rates.</summary>
 	internal void AddSample(uint[] ticks, uint[] idle, int processors, uint usedPages, uint totalPages,
-		uint elapsedCounter = 0, uint frequency = 0)
+		uint elapsedCounter = 0, uint frequency = 0, uint freePages = uint.MaxValue)
 	{
 		ulong totalDelta = 0;
 		ulong idleDelta = 0;
@@ -102,6 +111,8 @@ internal sealed class TaskManagerMetrics
 		MemoryAvailable = totalPages != 0;
 		UsedPages = Math.Min(usedPages, totalPages);
 		TotalPages = totalPages;
+		FreePages = freePages != uint.MaxValue && freePages <= totalPages
+			? freePages : TotalPages - UsedPages;
 		MemoryPercent = MemoryAvailable ? (int)((ulong)UsedPages * 100 / totalPages) : 0;
 		if (HistoryCount == Capacity)
 		{

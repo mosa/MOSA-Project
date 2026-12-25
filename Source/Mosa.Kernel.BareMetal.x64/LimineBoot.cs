@@ -32,8 +32,9 @@ public static class LimineBoot
 	public static void Initialize(ulong request)
 	{
 		InitializeSerial();
-		Write("MOSA X64 LIMINE ENTRY\r\n");
+		Write("M1 D boot initialize.begin arch=x64\r\n");
 		Native.Cli();
+		SSE.Setup();
 		BootSettings.EnableDebugOutput = true;
 
 		if (!InitializeRequest(request))
@@ -161,6 +162,16 @@ public static class LimineBoot
 	}
 
 	internal static bool TryGetFirmwareRange(ulong address, uint size, out Pointer pointer)
+		=> TryGetFirmwareRange(address, size, false, out pointer);
+
+	internal static bool TryGetSmbiosTableRange(byte[] entry, out Pointer pointer, out uint length)
+	{
+		pointer = Pointer.Zero;
+		return SmbiosInventory.TryGetTableRange(entry, out var address, out length)
+			&& TryGetFirmwareRange(address, length, true, out pointer);
+	}
+
+	private static bool TryGetFirmwareRange(ulong address, uint size, bool validatedSmbiosTable, out Pointer pointer)
 	{
 		pointer = Pointer.Zero;
 		if (memoryMapResponse == 0 || address == 0 || size == 0 || address > 0x000FFFFFFFFFFFFFUL - size)
@@ -175,7 +186,7 @@ public static class LimineBoot
 			if (entry == 0)
 				return false;
 			var type = Read64(entry + 16);
-			if (type != 0 && type != 2 && type != 3 && type != 5)
+			if (!BootloaderMemoryRange.IsFirmwareReadable(type, address, size) && !(validatedSmbiosTable && type == 1))
 				continue;
 			var start = Read64(entry);
 			var length = Read64(entry + 8);
@@ -229,6 +240,7 @@ public static class LimineBoot
 	{
 		if (request == 0)
 			return false;
+
 		memoryMapResponse = Read64(request + 88);
 		var directMapResponse = Read64(request + 136);
 		rsdpResponse = Read64(request + 184);

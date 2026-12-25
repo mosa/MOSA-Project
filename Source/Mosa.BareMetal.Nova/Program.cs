@@ -38,22 +38,29 @@ public static class Program
 
 	public static void EntryPoint()
 	{
-		Debug.WriteLine("Program::EntryPoint()");
-		Debug.WriteLine(CpuInfo.FirmwareSummary);
-		Debug.WriteLine(CpuInfo.OperatingSystemSummary);
-		Debug.WriteLine(CpuInfo.ProcessorTopologySummary);
-		Debug.WriteLine("##PASS##");
+		Debug.WriteLineM1("I", "boot", "entrypoint.started", "application", "nova");
+		Debug.WriteLineM1("I", "cpu", "firmware.summary", "value", CpuInfo.FirmwareSummary);
+		Debug.WriteLineM1("I", "cpu", "operating_system.summary", "value", CpuInfo.OperatingSystemSummary);
+		Debug.WriteLineM1("I", "cpu", "topology.summary", "value", CpuInfo.ProcessorTopologySummary);
 
 		if (!IsValidUserInterface())
+		{
+			Debug.WriteLineM1("E", "boot", "ui_mode.unsupported");
 			HAL.Abort("Unsupported UI mode; use ui=gui or ui=console.");
+		}
 
 		if (BootOptions.IsValue("network-probe", "1"))
 			NetworkProbe.Start();
 
+		SerialCommands.Start();
+
 		if (UseConsole())
 			ConsoleMode.Initialize();
-		else if (Platform.GetPlatformArchitecture() == PlatformArchitecture.ARM32)
-			HAL.Abort("GUI mode is not supported on ARM32.");
+		else if (Platform.GetPlatformArchitecture() == PlatformArchitecture.ARM32 && !BootOptions.IsValue("experimental-arm32-desktop", "1"))
+		{
+			Debug.WriteLineM1("W", "boot", "ui_mode.unsupported", "arch", "arm32");
+			HAL.Abort("ARM32 GUI requires experimental-arm32-desktop=1.");
+		}
 		else
 			WindowsDesktop.Start();
 	}

@@ -27,7 +27,6 @@ public sealed class SubCarryOut32 : BaseIRTransform
 
 		context.SetInstruction(ARM32.Sub, InstructionOption.SetFlags, result, operand1, operand2);
 		// ARM sets C when subtraction does not borrow; IR reports the borrow.
-		context.AppendInstruction(ARM32.Mov, ConditionCode.NoCarry, result2, Operand.Constant32_1);
-		context.AppendInstruction(ARM32.Mov, ConditionCode.Carry, result2, Operand.Constant32_0);
+		MaterializeCondition(context, transform, ConditionCode.NoCarry, result2);
 	}
 }

@@ -69,7 +69,7 @@ internal class LabelPatch
 
 			case LabelPatchType.Patch_26Bits_4x:
 				if ((relOffset & 3) != 0 || relOffset < -(1L << 27) || relOffset >= (1L << 27))
-					throw new ArgumentOutOfRangeException(nameof(labelPosition), "AArch64 branch displacement must be aligned and fit in a signed 26-bit word offset.");
+					throw new ArgumentOutOfRangeException(nameof(labelPosition), "ARM64 branch displacement must be aligned and fit in a signed 26-bit word offset.");
 				stream.Position = Position;
 				var instruction = stream.Read32();
 				stream.Position = Position;
@@ -78,7 +78,7 @@ internal class LabelPatch
 
 			case LabelPatchType.Patch_19Bits_4x:
 				if ((relOffset & 3) != 0 || relOffset < -(1L << 20) || relOffset >= (1L << 20))
-					throw new ArgumentOutOfRangeException(nameof(labelPosition), "AArch64 conditional branch displacement must be aligned and fit in a signed 19-bit word offset.");
+					throw new ArgumentOutOfRangeException(nameof(labelPosition), "ARM64 conditional branch displacement must be aligned and fit in a signed 19-bit word offset.");
 				stream.Position = Position;
 				instruction = stream.Read32();
 				stream.Position = Position;

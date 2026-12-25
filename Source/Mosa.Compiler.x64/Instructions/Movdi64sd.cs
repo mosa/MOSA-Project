@@ -24,13 +24,11 @@ public sealed class Movdi64sd : X64Instruction
 
 		opcodeEncoder.Append8Bits(0x66);
 		opcodeEncoder.SuppressByte(0x40);
-		opcodeEncoder.Append4Bits(0b0100);
-		opcodeEncoder.Append1Bit(0b1);
+		opcodeEncoder.Append5Bits(0b01001);
 		opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
 		opcodeEncoder.Append1Bit(0b0);
 		opcodeEncoder.Append1Bit(node.Result.Register.RegisterCode >> 3);
-		opcodeEncoder.Append8Bits(0x0F);
-		opcodeEncoder.Append8Bits(0x7E);
+		opcodeEncoder.Append16Bits(0x0F7E);
 		opcodeEncoder.Append2Bits(0b11);
 		opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);
 		opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);

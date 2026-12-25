@@ -39,15 +39,51 @@ This compiles matching methods individually; it does not link an image, compile
 dependencies as a test, or execute code. The entry assembly must have a valid
 startup method and its runtime and plug assemblies must be available.
 
-``DirectIRValidation.ps1`` builds a sample test stage and checks successful
-execution, observable behavioral failures, and invalid stage and selection
-errors in x86 QEMU. The runner can also inject a test-defined
-``DirectIRTestStage`` after CIL decoding; select exactly one unit-test method
-with ``-ir-stage``. A stage must report at least one replacement, and the test
-author must ensure that the rewritten instructions have the intended types and
-semantics. ``QuickValidation.ps1`` accepts ``-IRStageAssembly`` and
-``-IRStageType`` together for its execution step; compile-only checks do not use
-the stage.
+``DirectIRValidation.ps1`` builds sample test stages and checks successful
+execution, observable behavioral failures, invalid stage and selection errors,
+and parameter promotion and address-taken fallback in x86 QEMU. The promotion
+checks use optimization level 3 regardless of the script's ``-Optimization``
+setting. Use ``-OutputRoot`` to isolate build and runtime outputs. The runner can
+also inject a test-defined ``DirectIRTestStage`` after CIL decoding; select exactly
+one unit-test method with ``-ir-stage``. Override ``AfterParameterPromotion`` to
+return ``true`` when inspecting the result of the IR parameter-promotion stage.
+With basic optimizations disabled, the test stage still runs after decoding.
+A stage must report at least one replacement, and the test author must ensure
+that the rewritten instructions have the intended types and semantics.
+``QuickValidation.ps1`` accepts ``-IRStageAssembly`` and ``-IRStageType`` together
+for its execution step; compile-only checks do not use the stage.
+
+``ARM64ExtendedParameterValidation.ps1 -OutputRoot C:\mosa-arm64-validation``
+forces signed and unsigned 8-, 16-, and 32-bit parameter loads into IR and runs
+boundary cases under ARM64 QEMU at ``-o0`` and ``-oMax``. It deliberately
+changes the unused upper bytes of each parameter slot before the tested load,
+and checks that a full-width load produces failures. The script requires an
+isolated output root and does not run fuzzy tests.
+
+``ARM64WorkerRecoveryValidation.ps1 -OutputRoot C:\mosa-arm64-recovery``
+runs the standard ARM64 suite as a baseline, terminates one of its own two
+QEMU workers during a second run, and checks restart and matching test totals.
+It requires Windows, a dedicated output root, and at least two processors.
+
+``ARM64BootProbe.ps1 -OutputRoot C:\mosa-arm64-boot`` checks Limine boot,
+managed execution, and return from the four scheduler SVCs while the scheduler
+is inactive. Use ``-Optimization 0`` through ``9``. It does not initialize the
+full kernel or test scheduling, context switching, or timer preemption. The
+ARM64 exception context does not currently preserve floating-point/SIMD state,
+so interrupt and scheduler safety for that state remains unresolved.
+
+``ParameterPromotionStage`` runs after CIL decoding and before other IR
+optimizations and SSA. It examines IR parameter uses, not CIL opcodes. Assigned
+full-width integer parameters are eligible only when every use is a matching
+parameter load or store. Address-taking, mixed-width or other accesses, split
+parameters, protected regions and multiple entry points prevent promotion.
+Eligible loads and stores become moves to a virtual register. Its initial load is
+placed before the first use in the nearest common dominator, outside cycles so
+backedges cannot reload the original stack value. A separate entry block is used
+when the original start block is cyclic.
+``ParameterPromotionStageTests`` in ``Mosa.Compiler.Framework.xUnit`` also
+exercise synthetic IR without a CIL method body, including safety gates and
+repeated execution.
 
 The validation scripts ``IDEValidation.ps1``,
 ``ParallelUnitTestValidation.ps1``, ``QemuCleanupValidation.ps1`` and
@@ -60,9 +96,37 @@ parity and crash recovery, QEMU child-process cleanup, and selected ARM32
 host-driven cases plus full-image compilation. ARM32 execution remains
 experimental.
 
+``ParallelPlatformValidation.ps1`` builds isolated outputs and verifies two
+workers, diagnostic progress and test results on x86, x64 and ARM32. Set
+``-OutputRoot`` to keep concurrent runs separate.
+
+``ARM32QuickUnitTests.ps1`` runs a smaller, opt-in selection of ARM32 call,
+integer, floating-point, gradient, and wallpaper regression tests at ``-o0``
+by default. The wallpaper smoke renders 32 by 18 pixels; the original
+full-size tests and unfiltered suite are unchanged. This selection is not a
+substitute for the complete suite. Run it from the repository root with::
+
+   ./Diagnostics/DeveloperValidation/ARM32QuickUnitTests.ps1
+
+Use ``-Optimization 0`` through ``9`` and a dedicated ``-OutputRoot`` for
+image and log files. The script builds into the shared ``bin`` directory;
+avoid running it concurrently with other builds or test runs using that output.
+Each selected group compiles a full image and is reported separately.
+
+Outstanding ARM32 validation: complete the full unfiltered ``-o0`` suite and
+investigate its runtime and progress reporting. A prior 640-by-480 wallpaper
+render took approximately 17 minutes on QEMU ARM32; a later full run was
+stopped before reporting a result. The quick selection does not establish that
+the full suite passes. Preserve the existing full-size test when addressing
+its runtime.
+
 Nova and desktop checks
 -----------------------
 
+* ``ARM32NovaPreview.ps1 -OutputRoot C:\mosa-arm32-nova`` builds isolated
+  outputs, boots the opt-in ARM32 preview and checks its first frame and QEMU
+  framebuffer. Set ``-Optimization`` to select the optimization level. This
+  does not test keyboard, mouse, scheduler threads, or physical hardware.
 * ``CaptureNovaDesktop.py`` manually refreshes the shared 1280x720 x86 desktop
   screenshot in ``Source/Docs/images/nova-desktop.png``. Review the image
   before committing it; this is not an automatic visual regression test. Run
@@ -71,14 +135,15 @@ Nova and desktop checks
   on PATH and accepts ``--qemu`` to select another executable.
 * ``RenamedEntryBoot.py`` boots renamed x86, x64 UEFI, and ARM32 Nova assemblies
   and checks their entry symbols. The x64 check exercises Limine startup.
-* ``X64NovaDesktopSmoke.py`` checks x64 UEFI desktop rendering and input. With
+* ``X64NovaDesktopSmoke.py`` checks x64 UEFI desktop rendering and input, and
+  requires ``##PASS##`` to follow the first presented frame. With
   ``--processors 4`` it additionally requires per-processor scheduler work,
-  timer preemption, and concurrent page-remapping checks. It uses repository
-  Windows QEMU and firmware; it does not establish general SMP, GC, or physical
-  hardware safety.
+  timer preemption, and concurrent page-remapping checks before the host reports
+  success. It uses repository Windows QEMU and firmware; it does not establish
+  general SMP, GC, or physical hardware safety.
 * ``X86NovaDesktopSmoke.py`` checks the current x86 desktop layout, keyboard
-  input, disk reporting, and packaged FAT test-file contents. It can check
-  Multiboot or VirtIO graphics. ``X86NovaBackgroundSmoke.py`` compares the
+  input, disk reporting, packaged FAT test-file contents, and marker ordering.
+  It can check Multiboot or VirtIO graphics. ``X86NovaBackgroundSmoke.py`` compares the
   framebuffer against the packaged bitmap. The older
   ``Test-Harness-Tools/DeveloperValidation/X86NovaWindowsSmoke.py`` assumes an
   older desktop layout and needs updating before it can validate the current
@@ -105,7 +170,9 @@ background check takes the QEMU executable, image, and ``NOVA.BMP`` path.
 
 Use a dedicated output directory when scripts build or boot images. These
 smokes cover selected behavior only; they do not establish full desktop
-correctness, general SMP or physical-hardware safety.
+correctness, general SMP or physical-hardware safety. The existing CI demo
+jobs run x86; the VMware SVGA job uses the default console mode and does not
+validate the graphical desktop or SMP.
 
 Wallpaper regression validation
 -------------------------------

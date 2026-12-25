@@ -24,11 +24,8 @@ public sealed class Mla32 : ARM64Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsPhysicalRegister && node.Operand3.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append4Bits(0b0011);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append4Bits(0b1100);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append6Bits(0b000110);
+			opcodeEncoder.Append5Bits(0b11000);
 			opcodeEncoder.Append5Bits(node.Operand2.Register.RegisterCode);
 			opcodeEncoder.Append1Bit(0b0);
 			opcodeEncoder.Append5Bits(node.Operand3.Register.RegisterCode);

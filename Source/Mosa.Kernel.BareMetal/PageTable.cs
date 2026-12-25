@@ -11,7 +11,7 @@ public static class PageTable
 {
 	public static void Setup()
 	{
-		Debug.WriteLine("PageTable:Setup()");
+		Debug.WriteLineM1("D", "memory", "page_table.setup.begin");
 
 		Platform.PageTable.Setup();
 		Platform.PageTable.Initialize();
@@ -21,7 +21,7 @@ public static class PageTable
 
 		Platform.PageTable.Enable();
 
-		Debug.WriteLine("PageTable:Setup() [Exit]");
+		Debug.WriteLineM1("I", "memory", "page_table.setup.complete");
 	}
 
 	/// <summary>

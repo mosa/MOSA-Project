@@ -155,7 +155,7 @@ public sealed class Architecture : BaseArchitecture
 	/// <param name="pipeline">The pipeline to extend.</param>
 	public override void ExtendCompilerPipeline(Pipeline<BaseCompilerStage> pipeline, MosaSettings mosaSettings)
 	{
-		if (mosaSettings.ImageFirmware == "uefi")
+		if (mosaSettings.ImageFirmware == "uefi" || mosaSettings.LinkerFormat == "elf64")
 		{
 			pipeline.InsertAfterFirst<TypeInitializerStage>(
 				new LimineStage()
@@ -187,14 +187,14 @@ public sealed class Architecture : BaseArchitecture
 		[
 			new AdvanceTransformStage(),
 			new IRTransformStage(),
-			mosaSettings.PlatformOptimizations ? new Stages.OptimizationStage() : null,
+			mosaSettings.PlatformOptimizations ? new Stages.OptimizationStage(mosaSettings.X64LegacySupport) : null,
 			new PlatformTransformStage(),
 		]);
 
 		pipeline.InsertBefore<CodeGenerationStage>(
 		[
 			new PlatformTransformStage(),
-			mosaSettings.PlatformOptimizations ? new Stages.OptimizationStage() : null,
+			mosaSettings.PlatformOptimizations ? new Stages.OptimizationStage(mosaSettings.X64LegacySupport) : null,
 		]);
 	}
 
@@ -362,7 +362,8 @@ public sealed class Architecture : BaseArchitecture
 			|| node.OperandCount != 2
 			|| !node.Instruction.IsMemoryRead
 			|| !node.Operand1.IsPhysicalRegister
-			|| node.Operand1.Register != CPURegister.RBP)
+			|| node.Operand1.Register != CPURegister.RBP
+			|| !node.Operand2.IsParameter)
 			return false;
 
 		if (node.Instruction == X64.MovLoad64

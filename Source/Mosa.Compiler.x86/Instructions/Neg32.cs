@@ -36,8 +36,7 @@ public sealed class Neg32 : X86Instruction
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
 		opcodeEncoder.Append8Bits(0xF7);
-		opcodeEncoder.Append2Bits(0b11);
-		opcodeEncoder.Append3Bits(0b011);
+		opcodeEncoder.Append5Bits(0b11011);
 		opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
 
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());

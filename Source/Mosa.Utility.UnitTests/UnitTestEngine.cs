@@ -70,6 +70,7 @@ public class UnitTestEngine : IDisposable
 		public int ConnectionErrors;
 		public int Completed;
 		public int Total;
+		public int LastProgressSecond = -1;
 	}
 
 	private readonly RunState State = new();
@@ -123,6 +124,8 @@ public class UnitTestEngine : IDisposable
 			OutputStatus("WARNING: The x64 test runner is experimental; runtime initialization, allocation, and exception handling are incomplete.");
 		else if (MosaSettings.Platform == "ARM32")
 			OutputStatus("WARNING: The ARM32 test runner is experimental; runtime and exception support are incomplete.");
+		else if (MosaSettings.Platform == "ARM64")
+			OutputStatus("WARNING: The ARM64 test runner is experimental; compiler, runtime, and exception support are incomplete.");
 
 		Initialize();
 	}
@@ -167,7 +170,7 @@ public class UnitTestEngine : IDisposable
 		MosaSettings.PlugKernel = true;
 		MosaSettings.PlugKorlib = true;
 		MosaSettings.Emulator = "qemu";
-		MosaSettings.EmulatorMemory = MosaSettings.Platform == "x64" ? 512 : 128;
+		MosaSettings.EmulatorMemory = MosaSettings.Platform is "x64" or "ARM64" ? 512 : 128;
 		MosaSettings.EmulatorCores = 1;
 		MosaSettings.Launcher = true;
 		MosaSettings.LauncherStart = false;
@@ -178,9 +181,11 @@ public class UnitTestEngine : IDisposable
 		if (MosaSettings.Platform == "ARM32")
 			MosaSettings.ImageFormat = "bin";
 
-		if (MosaSettings.Platform == "x64")
+		if (MosaSettings.Platform is "x64" or "ARM64")
 		{
 			MosaSettings.ImageFirmware = "uefi";
+			if (MosaSettings.Platform == "ARM64")
+				MosaSettings.ImageFormat = "img";
 			if (MosaSettings.UnitTestFuzzy && MosaSettings.DiskBlocks == 0)
 				MosaSettings.DiskBlocks = 524288;
 		}
@@ -203,7 +208,7 @@ public class UnitTestEngine : IDisposable
 	{
 		var automaticWorkers = string.Equals(MosaSettings.UnitTestWorkers, "auto", StringComparison.OrdinalIgnoreCase)
 			|| (int.TryParse(MosaSettings.UnitTestWorkers, out var requestedWorkers) && requestedWorkers == 0);
-		var supportsParallelMode = MosaSettings.Platform == "x86" && MosaSettings.EmulatorSerial == "tcpserver"
+		var supportsParallelMode = MosaSettings.EmulatorSerial == "tcpserver"
 			&& !MosaSettings.EmulatorGDB && !MosaSettings.LauncherSerial && !MosaSettings.LauncherTest && !MosaSettings.LaunchDebugger && !MosaSettings.LaunchGDB;
 		var isLoopback = MosaSettings.EmulatorSerialHost == "127.0.0.1" || string.Equals(MosaSettings.EmulatorSerialHost, "localhost", StringComparison.OrdinalIgnoreCase);
 		if (WorkerCount > 1 && automaticWorkers && (!supportsParallelMode || !isLoopback))
@@ -213,7 +218,7 @@ public class UnitTestEngine : IDisposable
 		}
 
 		if (WorkerCount > 1 && !supportsParallelMode)
-			throw new NotSupportedException("Multiple unit test workers currently require x86, TCP server serial, and no debugger or launcher monitor.");
+			throw new NotSupportedException("Multiple unit test workers currently require TCP server serial and no debugger or launcher monitor.");
 		if (WorkerCount > 1 && !isLoopback)
 			throw new NotSupportedException("Multiple unit test workers require a loopback serial host.");
 
@@ -224,10 +229,15 @@ public class UnitTestEngine : IDisposable
 
 		if (WorkerCount > 1)
 		{
+			RunOutputStatus($"Using {WorkerCount} QEMU workers.");
 			OutputStatus = message => RunOutputStatus($"[Worker {WorkerNumber}] {message}");
 		}
 
 		State.Stopwatch.Start();
+
+		if (MosaSettings.Diagnostic)
+			RunOutputStatus($"[Unit Tests] Count: 0 / {State.Total} | Elapsed: 0 secs");
+
 		var started = new List<Thread>();
 		try
 		{
@@ -319,9 +329,9 @@ public class UnitTestEngine : IDisposable
 
 				if (PhysicalEndpoint != null)
 					count = Active.Count == 0 ? Math.Min(count, 1) : 0;
-				else if (MosaSettings.Platform == "ARM32" && Active.Count != 0)
+				else if (MosaSettings.Platform is "ARM32" or "ARM64" && Active.Count != 0)
 					count = 0;
-				else if (MosaSettings.Platform != "ARM32" && count < Constant.MinSendBatch && SendOneCount == 0 && source.Count > Constant.MinSendBatch)
+				else if (MosaSettings.Platform is not ("ARM32" or "ARM64") && count < Constant.MinSendBatch && SendOneCount == 0 && source.Count > Constant.MinSendBatch)
 					count = 0;
 
 				if (count > 0 && (SendOneCount > 0 || source == RetryQueue))
@@ -368,8 +378,8 @@ public class UnitTestEngine : IDisposable
 
 	public List<UnitTest> PrepareUnitTests(List<UnitTestInfo> discoveredUnitTests)
 	{
-		if (MosaSettings.Platform == "ARM32")
-			UnitTestRunner.ValidateArm32Selection(discoveredUnitTests);
+		if (MosaSettings.Platform is "ARM32" or "ARM64")
+			UnitTestRunner.ValidateARMSelection(discoveredUnitTests, MosaSettings.Platform);
 
 		var unitTests = new List<UnitTest>(discoveredUnitTests.Count);
 		var methods = new Dictionary<System.Reflection.MethodInfo, LinkerMethodInfo>();
@@ -395,7 +405,7 @@ public class UnitTestEngine : IDisposable
 
 			var unitTest = new UnitTest(unitTestInfo, linkerMethodInfo);
 
-			unitTest.SerializedUnitTest = UnitTestSerializer.SerializeUnitTestMessage(unitTest, MosaSettings.Platform == "x64" ? 8 : 4, MosaSettings.Platform == "ARM32");
+			unitTest.SerializedUnitTest = UnitTestSerializer.SerializeUnitTestMessage(unitTest, MosaSettings.Platform is "x64" or "ARM64" ? 8 : 4, MosaSettings.Platform == "ARM32", MosaSettings.Platform == "ARM64");
 			unitTest.UnitTestID = ++id;
 
 			unitTests.Add(unitTest);
@@ -410,6 +420,7 @@ public class UnitTestEngine : IDisposable
 		{
 			State.Completed = 0;
 			State.Total = 0;
+			State.LastProgressSecond = -1;
 
 			foreach (var unitTest in unitTests)
 			{
@@ -518,8 +529,8 @@ public class UnitTestEngine : IDisposable
 	public bool LaunchVirtualMachine()
 	{
 		Process = null;
-		if (MosaSettings.Platform == "x86")
-			BootMonitor = new QemuBootMonitor();
+		if (MosaSettings.Platform == "x86" || MosaSettings.Platform == "ARM32")
+			BootMonitor = new QemuBootMonitor(MosaSettings.Platform == "x86");
 
 		if (WorkerCount > 1)
 		{
@@ -570,7 +581,7 @@ public class UnitTestEngine : IDisposable
 	{
 		if (DebugServerEngine == null)
 		{
-			DebugServerEngine = new DebugServerEngine(MosaSettings.Platform == "x64" || MosaSettings.Platform == "ARM32",
+			DebugServerEngine = new DebugServerEngine(MosaSettings.Platform is "x64" or "ARM32" or "ARM64",
 				synchronizeX86Startup: MosaSettings.Platform == "x86");
 			DebugServerEngine.SetDispatch(MessageCallBack);
 		}
@@ -716,7 +727,7 @@ public class UnitTestEngine : IDisposable
 	internal static int ResolveReadyTimeout(string platform, int connectionTimeout) => platform switch
 	{
 		"x86" => Math.Max(connectionTimeout, 60000),
-		"x64" => Math.Max(connectionTimeout, 120000),
+		"x64" or "ARM64" => Math.Max(connectionTimeout, 120000),
 		_ => connectionTimeout
 	};
 
@@ -978,6 +989,20 @@ public class UnitTestEngine : IDisposable
 			Active.Remove(id);
 
 			State.Completed++;
+
+			if (MosaSettings.Diagnostic)
+			{
+				var elapsedSeconds = (int)State.Stopwatch.Elapsed.TotalSeconds;
+
+				if (elapsedSeconds >= 1 && elapsedSeconds > State.LastProgressSecond)
+				{
+					State.LastProgressSecond = elapsedSeconds;
+					var percentage = State.Completed * 100.0 / State.Total;
+					var rate = State.Completed / State.Stopwatch.Elapsed.TotalSeconds;
+
+					RunOutputStatus($"[Unit Tests] Count: {State.Completed} ({percentage:F1}%) | Elapsed: {elapsedSeconds} secs ({rate:F1}/s)");
+				}
+			}
 
 			UnitTestSerializer.ParseResultData(unittest, data);
 

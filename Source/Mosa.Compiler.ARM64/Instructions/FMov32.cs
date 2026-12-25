@@ -24,12 +24,8 @@ public sealed class FMov32 : ARM64Instruction
 
 		if (node.Operand1.IsFloatingPointRegister && node.Operand1.Register.IsFloatingPoint && node.Operand1.IsR4 && node.Result.IsFloatingPointRegister && node.Result.Register.IsFloatingPoint && node.Result.IsR4)
 		{
-			opcodeEncoder.Append8Bits(0b00011110);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append4Bits(0b1000);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append4Bits(0b0100);
-			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append16Bits(0x1E20);
+			opcodeEncoder.Append6Bits(0b010000);
 			opcodeEncoder.Append5Bits(node.Operand1.Register.RegisterCode);
 			opcodeEncoder.Append5Bits(node.Result.Register.RegisterCode);
 

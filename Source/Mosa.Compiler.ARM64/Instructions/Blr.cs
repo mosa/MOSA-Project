@@ -29,11 +29,9 @@ public sealed class Blr : ARM64Instruction
 		if (node.Operand1.IsPhysicalRegister)
 		{
 			opcodeEncoder.AppendShort(0xD63F);
-			opcodeEncoder.Append4Bits(0b0000);
-			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append6Bits(0b000000);
 			opcodeEncoder.Append5Bits(node.Operand1.Register.RegisterCode);
-			opcodeEncoder.Append4Bits(0b0000);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append5Bits(0b00000);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 			return;

@@ -25,12 +25,17 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<Compile Include="..\Mosa.Runtime\Math\Conversion.cs" Link="Runtime\Conversion.cs" />
+	</ItemGroup>
+
+	<ItemGroup>
 		<ProjectReference Include="..\Mosa.Compiler.Framework\Mosa.Compiler.Framework.csproj" />
 		<ProjectReference Include="..\Mosa.Compiler.ARM32\Mosa.Compiler.ARM32.csproj" />
 		<ProjectReference Include="..\Mosa.Utility.UnitTests\Mosa.Utility.UnitTests.csproj" />
 		<ProjectReference Include="..\Mosa.Compiler.x64\Mosa.Compiler.x64.csproj" />
 		<ProjectReference Include="..\Mosa.Utility.BootImage\Mosa.Utility.BootImage.csproj" />
 		<ProjectReference Include="..\Mosa.Utility.FuzzyGenerator\Mosa.Utility.FuzzyGenerator.csproj" />
+		<ProjectReference Include="..\Mosa.Utility.SourceCodeGenerator\Mosa.Utility.SourceCodeGenerator.csproj" />
 	</ItemGroup>
 
 </Project>

@@ -85,14 +85,11 @@ internal static class Division
 				var doubled = scaled * 2d;
 				if (doubled > n)
 				{
-					scaled *= 0.5d;
 					break;
 				}
 				scaled = doubled;
 			}
 
-			if (scaled > n)
-				scaled *= 0.5d;
 			n -= scaled;
 			if (n < 0d)
 				n = 0d;
@@ -122,14 +119,11 @@ internal static class Division
 				var doubled = scaled * 2f;
 				if (doubled > n)
 				{
-					scaled *= 0.5f;
 					break;
 				}
 				scaled = doubled;
 			}
 
-			if (scaled > n)
-				scaled *= 0.5f;
 			n -= scaled;
 			if (n < 0f)
 				n = 0f;

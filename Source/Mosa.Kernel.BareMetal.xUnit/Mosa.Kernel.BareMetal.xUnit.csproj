@@ -3,7 +3,8 @@
 	<PropertyGroup>
 		<OutputType>Exe</OutputType>
 		<DefineConstants>$(DefineConstants);EXPLORER_TESTS</DefineConstants>
-		<NoWarn>$(NoWarn);xUnit1031</NoWarn>
+		<!-- TinyCoreLib source links intentionally replace the corresponding host types. -->
+		<NoWarn>$(NoWarn);xUnit1031;CS0436;CS8632</NoWarn>
 	</PropertyGroup>
 	<Import Project="..\Mosa.Windows\FontResources.targets" />
 
@@ -30,6 +31,8 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<Compile Include="..\Mosa.TinyCoreLib\System.Threading\Mutex.cs" Link="TinyCoreLib\Mutex.cs" />
+		<Compile Include="..\Mosa.TinyCoreLib\System.Threading\WaitHandle.cs" Link="TinyCoreLib\WaitHandle.cs" />
 		<Compile Include="..\Mosa.Network\*.cs" Link="Network\%(Filename)%(Extension)" />
 		<Compile Include="..\Mosa.Network.API\*.cs" Link="NetworkAPI\%(Filename)%(Extension)" />
 		<Compile Include="..\Mosa.DeviceSystem\Network\INetworkDevice.cs" Link="Network\INetworkDevice.cs" />
@@ -52,6 +55,7 @@
 		<Compile Include="..\Mosa.DeviceSystem\PCI\PCIDeviceConfiguration.cs" Link="PCI\PCIDeviceConfiguration.cs" />
 		<Compile Include="..\Mosa.DeviceSystem\PCI\PCIHeaderType.cs" Link="PCI\PCIHeaderType.cs" />
 		<Compile Include="..\Mosa.DeviceSystem\PCI\PCIStatus.cs" Link="PCI\PCIStatus.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\ISA\MouseMotion.cs" Link="Mouse\MouseMotion.cs" />
 		<Compile Include="..\Mosa.DeviceDriver\PCI\Realtek\RTL8168Descriptors.cs" Link="Network\RTL8168Descriptors.cs" />
 		<Compile Include="..\Mosa.DeviceDriver\PCI\Realtek\RTL8168Revision.cs" Link="Network\RTL8168Revision.cs" />
 		<Compile Include="..\Mosa.DeviceDriver\PCI\Realtek\RTL8168Resources.cs" Link="Network\RTL8168Resources.cs" />
@@ -78,6 +82,8 @@
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\SystemConsoleLog.cs" Link="Windows\SystemConsoleLog.cs" />
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\AdditionalTerminals.cs" Link="Windows\AdditionalTerminals.cs" />
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\WindowSizing.cs" Link="Windows\WindowSizing.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\Alignment.cs" Link="Alignment.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\Time.cs" Link="Time.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\BootClockMath.cs" Link="BootClockMath.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\HardwareDelay.cs" Link="HardwareDelay.cs" />
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\BenchmarkResult.cs" Link="Windows\BenchmarkResult.cs" />
@@ -117,6 +123,7 @@
 		<Compile Include="..\Mosa.Kernel.BareMetal\VirtualMemory\MemoryHeapList.cs" Link="VirtualMemory\MemoryHeapList.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\GC\GCSafePoint.cs" Link="GC\GCSafePoint.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\GC\GCPollPage.cs" Link="GC\GCPollPage.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.ARM64\GicDistributor.cs" Link="ARM64\GicDistributor.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x64\PageMappingVerifier.cs" Link="x64\PageMappingVerifier.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x64\MtrrVerifier.cs" Link="x64\MtrrVerifier.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\ProcessorTopologyInfo.cs" Link="ProcessorTopologyInfo.cs" />
@@ -124,6 +131,7 @@
 		<Compile Include="..\Mosa.Kernel.BareMetal.x64\X64ProcessorTopology.cs" Link="x64\X64ProcessorTopology.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x64\LimineProcessorValidator.cs" Link="x64\LimineProcessorValidator.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x64\BootloaderMemoryRange.cs" Link="x64\BootloaderMemoryRange.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.x64\SmbiosInventory.cs" Link="x64\SmbiosInventory.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x64\InterruptVector.cs" Link="x64\InterruptVector.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x64\TlbShootdown.cs" Link="x64\TlbShootdown.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x86\TrampolinePageSelector.cs" Link="TrampolinePageSelector.cs" />

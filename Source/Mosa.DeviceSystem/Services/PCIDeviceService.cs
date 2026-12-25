@@ -18,20 +18,23 @@ public class PCIDeviceService : BaseService
 
 	protected override void Initialize()
 	{
-		HAL.DebugWriteLine("PCIDeviceService::Initialize()");
+		HAL.DebugWriteLine("M1 D pci initialize.begin");
 
 		deviceService = ServiceManager.GetFirstService<DeviceService>();
 
 		var controllerDevice = deviceService.GetFirstDevice<IPCIController>();
 		if (controllerDevice?.DeviceDriver is not IPCIController pciController)
+		{
+			HAL.DebugWriteLine("M1 W pci controller.unavailable");
 			return;
+		}
 
 		for (var bus = 0; bus <= byte.MaxValue; bus++)
 			for (var slot = 0; slot < 32; slot++)
 				for (var function = 0; function < 8; function++)
 					CreateDevice((byte)bus, (byte)slot, (byte)function, controllerDevice, pciController);
 
-		HAL.DebugWriteLine("PCIDeviceService::Initialize() [Exit]");
+		HAL.DebugWriteLine("M1 D pci initialize.complete");
 	}
 
 	private void CreateDevice(byte bus, byte slot, byte function, Device pciControllerDevice, IPCIController pciController)
@@ -98,20 +101,20 @@ public class PCIDeviceService : BaseService
 		var hardwareResources = driver != null && (driver.PollingOnly || !driver.HasIRQ)
 			? new HardwareResources(ioPortRegions, memoryRegions, (InterruptDescriptor?)null)
 			: new HardwareResources(ioPortRegions, memoryRegions, configuration.IRQ);
+		LogPciDevice(configuration);
 
 		// No driver was found previously
 		if (driver == null)
 		{
-			HAL.DebugWriteLine(" > Unknown PCI Device: ");
-			HAL.DebugWriteLine(configuration.VendorID.ToString("x") + ":" + configuration.DeviceID.ToString("x"));
+			HAL.DebugWriteLine("M1 W pci driver.unmatched bus=" + configuration.Bus + " slot=" + configuration.Slot + " function=" + configuration.Function);
 
 			// It must be set to auto start, or else the device isn't registered in the framework
 			deviceService.Initialize(null, parentDevice, true, configuration, hardwareResources, DeviceBusType.PCI);
 			return;
 		}
 
-		HAL.DebugWriteLine(" > PCI Device: ");
-		HAL.DebugWriteLine(driver.Name);
+		var bdf = ((uint)configuration.Bus << 8) | ((uint)configuration.Slot << 3) | configuration.Function;
+		HAL.DebugWriteLineM1("I", "pci", "driver.matched", "name", driver.Name, "bdf", bdf);
 
 		if (driver.EnableDevice)
 			configuration.EnableDevice();
@@ -124,6 +127,33 @@ public class PCIDeviceService : BaseService
 			// DeviceService has already unwound driver initialization and performed
 			// its own error handling. Do not recursively call Stop from this layer.
 			configuration.DisableDevice();
+		}
+	}
+
+	private static void LogPciDevice(PCIDeviceConfiguration configuration)
+	{
+		var location = " bus=" + configuration.Bus + " slot=" + configuration.Slot + " function=" + configuration.Function;
+		HAL.DebugWriteLine("M1 I pci device.discovered" + location
+			+ " vendor=" + configuration.VendorID
+			+ " device=" + configuration.DeviceID
+			+ " class=" + configuration.ClassCode
+			+ " subclass=" + configuration.SubClassCode
+			+ " progif=" + configuration.ProgIF
+			+ " revision=" + configuration.RevisionID
+			+ " subsystem_vendor=" + configuration.SubSystemVendorID
+			+ " subsystem=" + configuration.SubSystemID
+			+ " irq=" + configuration.IRQ);
+
+		for (var i = 0; i < configuration.BaseAddresses.Length; i++)
+		{
+			var baseAddress = configuration.BaseAddresses[i];
+			if (baseAddress == null || baseAddress.Size == 0)
+				continue;
+
+			var kind = baseAddress.Region == AddressType.Memory ? "memory" : baseAddress.Region == AddressType.PortIO ? "io" : "undefined";
+			HAL.DebugWriteLine("M1 I pci bar.discovered" + location + " index=" + i + " kind=" + kind
+				+ " address=" + baseAddress.Address.ToUInt64() + " size=" + baseAddress.Size
+				+ " prefetchable=" + (baseAddress.Prefetchable ? 1 : 0));
 		}
 	}
 

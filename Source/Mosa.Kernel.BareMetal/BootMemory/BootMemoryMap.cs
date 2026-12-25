@@ -73,14 +73,14 @@ public static class BootMemoryMap
 
 	private static void ImportMultibootV2MemoryMap()
 	{
-		Debug.WriteLine("BootMemoryMap::ImportMultibootV2MemoryMap()");
+		Debug.WriteLineM1("D", "memory", "boot_map.multiboot_import.begin");
 
 		if (!Multiboot.IsAvailable || Multiboot.V2.MemoryMapEntrySize == 0)
 			return;
 
 		PhysicalMemoryEnd = new Pointer((long)((ulong)Multiboot.V2.MemoryUpper * 1024 + 0x100000));
 
-		Debug.WriteLine(" > Available Memory: ", PhysicalMemoryEnd.ToInt64());
+		Debug.WriteLineM1("I", "memory", "boot_map.physical_end", "address", PhysicalMemoryEnd.ToUInt64());
 
 		var entry = Multiboot.V2.MemoryMapStart;
 		for (var i = 0; i < Multiboot.V2.MemoryMapEntries; i++)
@@ -115,6 +115,14 @@ public static class BootMemoryMap
 
 		SetMemoryMap(Platform.GetBootReservedRegion(), BootMemoryType.Kernel);
 		SetMemoryMap(Platform.GetInitialGCMemoryPool(), BootMemoryType.Kernel);
+
+		var framebufferWorkspace = Platform.GetBootFramebufferWorkspaceRange();
+		if (framebufferWorkspace.Size != 0)
+			SetMemoryMap(framebufferWorkspace, BootMemoryType.Kernel);
+
+		var framebufferRange = Platform.GetBootFramebufferRange();
+		if (framebufferRange.Size != 0)
+			SetMemoryMap(framebufferRange, BootMemoryType.Reserved);
 	}
 
 	#endregion Private API
@@ -123,27 +131,18 @@ public static class BootMemoryMap
 
 	public static void Dump()
 	{
-		Debug.WriteLine();
-		Debug.WriteLine("BootMemoryMap - Dump:");
-		Debug.WriteLine("=====================");
-		Debug.Write("Entries: ");
-		Debug.Write(List.Count);
-		Debug.WriteLine();
+		Debug.WriteLineM1("D", "memory", "boot_map.dump.begin", "entries", List.Count);
 
 		for (var slot = 0u; slot < List.Count; slot++)
 		{
 			var entry = GetBootMemoryMapEntry(slot);
 
-			Debug.Write("Start: 0x");
-			Debug.Write(new Hex8(entry.StartAddress));
-			Debug.Write(" Size: 0x");
-			Debug.Write(new Hex8(entry.Size));
-			Debug.Write(" Type: ");
-			Debug.Write((ulong)(byte)entry.Type);
-			Debug.WriteLine();
+			Debug.WriteLineM1("D", "memory", "boot_map.entry.start", "slot", slot, "address", entry.StartAddress.ToUInt64());
+			Debug.WriteLineM1("D", "memory", "boot_map.entry.size", "slot", slot, "bytes", entry.Size);
+			Debug.WriteLineM1("D", "memory", "boot_map.entry.type", "slot", slot, "type", (ulong)(byte)entry.Type);
 		}
 
-		Debug.WriteLine();
+		Debug.WriteLineM1("D", "memory", "boot_map.dump.complete");
 
 		#endregion Diagnostic
 	}

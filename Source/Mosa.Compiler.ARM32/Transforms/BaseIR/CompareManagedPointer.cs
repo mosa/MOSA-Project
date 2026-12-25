@@ -28,7 +28,6 @@ public sealed class CompareManagedPointer : BaseIRTransform
 		operand2 = MoveConstantToRegisterOrImmediate(transform, context, operand2);
 
 		context.SetInstruction(ARM32.Cmp, ConditionCode.Always, null, operand1, operand2);
-		context.AppendInstruction(ARM32.Mov, condition, result, Operand.Constant32_1);
-		context.AppendInstruction(ARM32.Mov, condition.GetOpposite(), result, Operand.Constant32_0);
+		MaterializeCondition(context, transform, condition, result);
 	}
 }

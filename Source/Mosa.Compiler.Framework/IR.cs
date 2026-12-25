@@ -161,6 +161,8 @@ public static class IR
 	public static readonly BaseInstruction MulUnsigned64 = new MulUnsigned64();
 	public static readonly BaseInstruction MulUnsigned32 = new MulUnsigned32();
 	public static readonly BaseInstruction Neg32 = new Neg32();
+	public static readonly BaseInstruction NegR4 = new NegR4();
+	public static readonly BaseInstruction NegR8 = new NegR8();
 	public static readonly BaseInstruction Neg64 = new Neg64();
 	public static readonly BaseInstruction NewArray = new NewArray();
 	public static readonly BaseInstruction NewObject = new NewObject();

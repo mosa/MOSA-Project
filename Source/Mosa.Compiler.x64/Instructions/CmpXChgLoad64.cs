@@ -42,13 +42,11 @@ public sealed class CmpXChgLoad64 : X64Instruction
 		{
 			opcodeEncoder.Append8Bits(0xF0);
 			opcodeEncoder.SuppressByte(0x40);
-			opcodeEncoder.Append4Bits(0b0100);
-			opcodeEncoder.Append1Bit(0b1);
+			opcodeEncoder.Append5Bits(0b01001);
 			opcodeEncoder.Append1Bit(node.Operand4.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(0b0);
 			opcodeEncoder.Append1Bit(node.Operand2.Register.RegisterCode >> 3);
-			opcodeEncoder.Append8Bits(0x0F);
-			opcodeEncoder.Append8Bits(0xB1);
+			opcodeEncoder.Append16Bits(0x0FB1);
 			opcodeEncoder.Append2Bits(0b01);
 			opcodeEncoder.Append3Bits(node.Operand4.Register.RegisterCode);
 			opcodeEncoder.Append3Bits(0b101);
@@ -62,18 +60,14 @@ public sealed class CmpXChgLoad64 : X64Instruction
 		{
 			opcodeEncoder.Append8Bits(0xF0);
 			opcodeEncoder.SuppressByte(0x40);
-			opcodeEncoder.Append4Bits(0b0100);
-			opcodeEncoder.Append1Bit(0b1);
+			opcodeEncoder.Append5Bits(0b01001);
 			opcodeEncoder.Append1Bit(node.Operand4.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(0b0);
 			opcodeEncoder.Append1Bit(node.Operand2.Register.RegisterCode >> 3);
-			opcodeEncoder.Append8Bits(0x0F);
-			opcodeEncoder.Append8Bits(0xB1);
+			opcodeEncoder.Append16Bits(0x0FB1);
 			opcodeEncoder.Append2Bits(0b00);
 			opcodeEncoder.Append3Bits(node.Operand4.Register.RegisterCode);
-			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.Append8Bits(0x84);
 			opcodeEncoder.Append3Bits(0b100);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
@@ -84,13 +78,11 @@ public sealed class CmpXChgLoad64 : X64Instruction
 		{
 			opcodeEncoder.Append8Bits(0xF0);
 			opcodeEncoder.SuppressByte(0x40);
-			opcodeEncoder.Append4Bits(0b0100);
-			opcodeEncoder.Append1Bit(0b1);
+			opcodeEncoder.Append5Bits(0b01001);
 			opcodeEncoder.Append1Bit(node.Operand4.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(0b0);
 			opcodeEncoder.Append1Bit(node.Operand2.Register.RegisterCode >> 3);
-			opcodeEncoder.Append8Bits(0x0F);
-			opcodeEncoder.Append8Bits(0xB1);
+			opcodeEncoder.Append16Bits(0x0FB1);
 			opcodeEncoder.Append2Bits(0b00);
 			opcodeEncoder.Append3Bits(node.Operand4.Register.RegisterCode);
 			opcodeEncoder.Append3Bits(node.Operand2.Register.RegisterCode);

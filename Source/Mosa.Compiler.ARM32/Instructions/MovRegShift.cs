@@ -27,9 +27,7 @@ public sealed class MovRegShift : ARM32Instruction
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsPhysicalRegister && node.Operand3.IsConstant)
 		{
 			opcodeEncoder.Append4Bits(GetConditionCode(node.ConditionCode));
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append4Bits(0b1101);
+			opcodeEncoder.Append7Bits(0b0001101);
 			opcodeEncoder.Append1Bit(node.IsSetFlags ? 1 : 0);
 			opcodeEncoder.Append4Bits(0b0000);
 			opcodeEncoder.Append4Bits(node.Result.Register.RegisterCode);

@@ -32,8 +32,10 @@ public static class Startup
 		if (BootOptions.IsValue("ui", "gui"))
 			ScreenConsole.StartBootCapture(32768);
 
-		Debug.WriteLine("Startup.Initialize()");
-		Debug.WriteLine(" > Initial Stack @ ", new Hex(stackFrame));
+		Debug.WriteLineM1("D", "boot", "initialize.begin");
+		if (BootOptions.IsValue("startup-diagnostics", "1"))
+			Platform.ReportStartupCpuFeatures();
+		Debug.WriteLineM1("I", "boot", "initial_stack", "address", stackFrame.ToUInt64());
 
 		Console.BackgroundColor = ConsoleColor.Black;
 		Console.ForegroundColor = ConsoleColor.Yellow;
@@ -56,13 +58,13 @@ public static class Startup
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
 
-		Debug.WriteLine("Startup.Initialize() [Exit]");
+		Debug.WriteLineM1("D", "boot", "initialize.complete");
 	}
 
 	[Plug("Mosa.Runtime.StartUp::KernelEntryPoint")]
 	public static void EntryPoint()
 	{
-		Debug.WriteLine("Startup.EntryPoint()");
+		Debug.WriteLineM1("D", "boot", "entrypoint.begin");
 
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> Boot page allocator...");
@@ -78,7 +80,7 @@ public static class Startup
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
 
-		if (Platform.GetPlatformArchitecture() == Mosa.DeviceSystem.Misc.PlatformArchitecture.X86 && BootOptions.IsValue("early-pci", "1"))
+		if (Platform.SupportsEarlyPCIDiagnostics() && BootOptions.IsValue("early-pci", "1"))
 			EarlyPciDiagnostic.Run();
 
 		Console.ForegroundColor = ConsoleColor.LightGreen;
@@ -102,7 +104,7 @@ public static class Startup
 
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> Interrupt Manager...");
-		InterruptManager.Setup();
+		InterruptManager.Initialize();
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
 
@@ -130,9 +132,7 @@ public static class Startup
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
 
-		var architecture = Platform.GetPlatformArchitecture();
-		var isX86 = architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.X86;
-		var deferredIrqs = isX86 || architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.X64;
+		var deferredIrqs = Platform.Interrupt.SupportsDeferredDispatch();
 		if (deferredIrqs)
 		{
 			Console.ForegroundColor = ConsoleColor.LightGreen;
@@ -155,14 +155,9 @@ public static class Startup
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> Setting interrupt handler...");
 		if (deferredIrqs)
-		{
 			InterruptManager.SetDeferredHandler(ProcessInterrupt);
-			InterruptManager.SetHandler(ProcessInterruptTopHalf);
-		}
-		else
-		{
-			InterruptManager.SetHandler(ProcessInterrupt);
-		}
+
+		InterruptManager.SetHandler(ProcessInterruptTopHalf);
 
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
@@ -186,6 +181,8 @@ public static class Startup
 		Console.ForegroundColor = ConsoleColor.Yellow;
 		Console.WriteLine();
 		Console.WriteLine("Initializing services...");
+
+		var supportsPCServices = Platform.SupportsPCServices();
 
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> Service Manager...");
@@ -217,7 +214,7 @@ public static class Startup
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
 
-		if (isX86Family)
+		if (supportsPCServices)
 		{
 			Console.ForegroundColor = ConsoleColor.LightGreen;
 			Console.Write("> ISA Device Service...");
@@ -265,7 +262,7 @@ public static class Startup
 			var stdKeyboard = keyboardDevice?.DeviceDriver as IKeyboardDevice;
 			if (stdKeyboard == null)
 			{
-				if (isX86Family)
+				if (supportsPCServices)
 				{
 					Console.ForegroundColor = ConsoleColor.Red;
 					Console.WriteLine(" [FAIL]");
@@ -297,7 +294,7 @@ public static class Startup
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
 
-		Debug.WriteLine("Startup.EntryPoint() [Exit]");
+		Debug.WriteLineM1("D", "boot", "entrypoint.complete");
 	}
 
 	// Applications may plug this hook once managed allocation and framebuffer access are available.
@@ -320,13 +317,15 @@ public static class Startup
 	[Mosa.Runtime.NoSafePoint]
 	private static void ProcessInterruptTopHalf(uint interrupt, uint errorCode)
 	{
-		if (interrupt is >= 0x20 and < 0x30) // FIXME: X86 specific
-			HAL.ProcessInterruptTopHalf((byte)(interrupt - 0x20));
+		var irq = Platform.Interrupt.GetDeviceIRQ(interrupt);
+		if (irq >= 0 && irq < DeviceService.MaxInterrupts)
+			HAL.ProcessInterruptTopHalf((byte)irq);
 	}
 
 	private static void ProcessInterrupt(uint interrupt, uint errorCode)
 	{
-		if (interrupt is >= 0x20 and < 0x30) // FIXME: X86 specific
-			HAL.ProcessInterrupt((byte)(interrupt - 0x20));
+		var irq = Platform.Interrupt.GetDeviceIRQ(interrupt);
+		if (irq >= 0 && irq < DeviceService.MaxInterrupts)
+			HAL.ProcessInterrupt((byte)irq);
 	}
 }

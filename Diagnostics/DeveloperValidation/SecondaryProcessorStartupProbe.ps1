@@ -123,6 +123,7 @@ $managedWait = @'
 			if (attempt >= ApStartupTimer.PollLimit)
 			{
 				Debug.WriteLine("x86.AP: managed scheduler startup timed out");
+				Debug.WriteLineM1("E", "smp", "x86_scheduler.start_timeout");
 				Debug.Fatal();
 			}
 			Native.Pause();

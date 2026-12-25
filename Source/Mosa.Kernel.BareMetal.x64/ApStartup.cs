@@ -44,12 +44,12 @@ internal static class ApStartup
 		if (count < 2 || count > 255 || processorSlots == null || !LocalAPIC.TryInspectBootstrap(out apicPhysical, out pat) ||
 			!LocalAPIC.TryInspectMtrr(out memoryType))
 		{
-			Debug.WriteLine("x64.AP: scheduler requires validated xAPIC and ACPI processors");
+			Debug.WriteLineM1("E", "smp", "x64_scheduler.apic_or_inventory_invalid");
 			Debug.Fatal();
 		}
 		if (!PageTable.TryBeginSmpApic(apicPhysical, pat, memoryType, out apicMapping, out var state, out root, out pagingMode))
 		{
-			Debug.WriteLine("x64.AP: scheduler APIC mapping unavailable");
+			Debug.WriteLineM1("E", "smp", "x64_scheduler.apic_mapping_unavailable");
 			Debug.Fatal();
 		}
 		try
@@ -57,7 +57,7 @@ internal static class ApStartup
 			if ((apicMapping.Load32(0x20) >> 24) != bspId || (apicMapping.Load32(0xF0) & 0x100) == 0 ||
 				!FirmwarePerformanceTimer.IsAvailable)
 			{
-				Debug.WriteLine("x64.AP: BSP APIC or scheduler reference timer unavailable");
+				Debug.WriteLineM1("E", "smp", "x64_scheduler.apic_or_timer_unavailable");
 				Debug.Fatal();
 			}
 		}
@@ -65,7 +65,7 @@ internal static class ApStartup
 		{
 			if (!PageTable.FinishSecondaryApicProbe(apicPhysical, pat, memoryType, apicMapping, state))
 			{
-				Debug.WriteLine("x64.AP: scheduler APIC mapping changed");
+				Debug.WriteLineM1("E", "smp", "x64_scheduler.apic_mapping_changed");
 				Debug.Fatal();
 			}
 		}
@@ -92,7 +92,7 @@ internal static class ApStartup
 			!PageTable.TryGetPhysicalAddressFromVirtual(trampoline, out var trampolinePhysical) ||
 			!PageTable.IsExecutableAddress(trampoline) || !PageTable.IsExecutableAddress(trampoline + 159))
 		{
-			Debug.WriteLine("x64.AP: scheduler trampoline unavailable");
+			Debug.WriteLineM1("E", "smp", "x64_scheduler.trampoline_unavailable");
 			Debug.Fatal();
 		}
 		var idt = BootPageAllocator.AllocatePage();
@@ -103,7 +103,7 @@ internal static class ApStartup
 		if (entry.IsNull || !PageTable.IsExecutableAddress(entry) || !PageTable.IsWritableRange(idt, Page.Size) ||
 			!PageTable.IsWritableRange(handoffs, (uint)count * HandoffSize) || !PageTable.IsWritableRange(stacks, (uint)count * StackSize))
 		{
-			Debug.WriteLine("x64.AP: scheduler startup resources unavailable");
+			Debug.WriteLineM1("E", "smp", "x64_scheduler.resources_unavailable");
 			Debug.Fatal();
 		}
 		var exception = trampoline.ToUInt64() + 128;
@@ -146,13 +146,14 @@ internal static class ApStartup
 			if (Interlocked.CompareExchange(ref ready[slot], 0, 0) != 1 ||
 				Native.CmpXChgLoad32((handoff + 16).ToInt64(), 0, 0) != 1 || handoff.Load64(40) != (stack + StackSize).ToUInt64())
 			{
-				Debug.WriteLine("x64.AP: scheduler startup failed for APIC ID: ", (ulong)id);
+				Debug.WriteLineM1("E", "smp", "x64_scheduler.processor_start_failed", "apic_id", (ulong)id);
 				Debug.Fatal();
 			}
 		}
 		ProcessorCount = (int)count;
 		IsEnabled = true;
 		Debug.WriteLine("x64.AP: online (parked): ", count - 1);
+		Debug.WriteLineM1("I", "smp", "x64_scheduler.processors_parked", "count", count - 1);
 	}
 
 	[NoSafePoint]
@@ -176,12 +177,13 @@ internal static class ApStartup
 		{
 			if (attempt >= PollLimit)
 			{
-				Debug.WriteLine("x64.AP: managed scheduler startup timed out");
+				Debug.WriteLineM1("E", "smp", "x64_scheduler.start_timeout");
 				Debug.Fatal();
 			}
 			Native.Pause();
 		}
 		Debug.WriteLine("x64.AP: secondary scheduler enabled");
+		Debug.WriteLineM1("I", "smp", "x64_scheduler.enabled");
 	}
 
 	[NoSafePoint]
@@ -194,7 +196,7 @@ internal static class ApStartup
 			(Native.GetCR4() & (1UL << 12)) != pagingMode || (Native.CpuIdRDX(1, 0) & requiredFeatures) != requiredFeatures ||
 			!LocalAPIC.MatchesSecondaryMtrr(apicPhysical, pat, memoryType))
 		{
-			Debug.WriteLine("x64.AP: processor identity, paging, features or memory type invalid");
+			Debug.WriteLineM1("E", "smp", "x64_scheduler.processor_invalid");
 			Debug.Fatal();
 		}
 		SSE.Setup();
@@ -202,7 +204,7 @@ internal static class ApStartup
 		if ((apicMapping.Load32(0x20) >> 24) != id || !LocalAPIC.IsSecondaryProcessorQuiescent(apicMapping) ||
 			!LocalAPIC.TryCalibrateSchedulerTimer(apicMapping, InterruptVector.SchedulerTimer, out timerCounts[slot]))
 		{
-			Debug.WriteLine("x64.AP: local APIC attachment or timer calibration failed");
+			Debug.WriteLineM1("E", "smp", "x64_scheduler.apic_or_calibration_failed");
 			Debug.Fatal();
 		}
 		ProcessorInformation.SetTopology(X64ProcessorTopology.ReadCurrentProcessor(slot, id));
@@ -211,13 +213,13 @@ internal static class ApStartup
 			Native.Pause();
 		if (!IDT.SetupProcessor())
 		{
-			Debug.WriteLine("x64.AP: shared interrupt table unavailable");
+			Debug.WriteLineM1("E", "smp", "x64_scheduler.interrupt_table_unavailable");
 			Debug.Fatal();
 		}
 		Native.Cli();
 		if (!LocalAPIC.StartSchedulerTimer(apicMapping, timerCounts[slot]))
 		{
-			Debug.WriteLine("x64.AP: local APIC scheduler timer unavailable");
+			Debug.WriteLineM1("E", "smp", "x64_scheduler.apic_timer_unavailable");
 			Debug.Fatal();
 		}
 		TlbShootdown.RegisterProcessor();

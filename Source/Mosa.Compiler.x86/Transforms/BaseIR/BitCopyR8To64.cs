@@ -21,7 +21,7 @@ public sealed class BitCopyR8To64 : BaseIRTransform
 
 		transform.SplitOperand(context.Result, out var resultLow, out var resultHigh);
 
-		context.SetInstruction(X86.Movdssi32, resultLow, operand1); // FIXME
+		context.SetInstruction(X86.Movdi32ss, resultLow, operand1);
 		context.AppendInstruction(X86.Pextrd32, resultHigh, operand1, Operand.Constant32_1);
 	}
 }

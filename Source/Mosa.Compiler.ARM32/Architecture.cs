@@ -104,6 +104,8 @@ public sealed class Architecture : BaseArchitecture
 
 	public override PhysicalRegister FloatingPointScratchRegister => CPURegister.d7;
 
+	public override PhysicalRegister IntegerScratchRegister => CPURegister.R12;
+
 	/// <summary>
 	/// Retrieves the exception register of the architecture.
 	/// </summary>
@@ -195,6 +197,23 @@ public sealed class Architecture : BaseArchitecture
 	/// <exception cref="NotImplementCompilerException"></exception>
 	public override void InsertMoveInstruction(Context context, Operand destination, Operand source)
 	{
+		if (!destination.IsFloatingPoint && source.IsResolvedConstant && !source.IsOnStack)
+		{
+			var value = source.ConstantUnsigned32;
+			if (ARMHelper.CalculateRotatedImmediateValue(value, out var immediate, out _, out _))
+			{
+				context.AppendInstruction(ARM32.Mov, destination, Operand.CreateConstant32(immediate));
+			}
+			else
+			{
+				context.AppendInstruction(ARM32.Movw, destination, Operand.CreateConstant32(value & 0xFFFF));
+				if ((value >> 16) != 0)
+					context.AppendInstruction(ARM32.Movt, destination, destination, Operand.CreateConstant32(value >> 16));
+			}
+
+			return;
+		}
+
 		var instruction = ARM32.Mov;
 
 		if (destination.IsR4)
@@ -326,9 +345,23 @@ public sealed class Architecture : BaseArchitecture
 	///   <c>true</c> if [is parameter store] [the specified context]; otherwise, <c>false</c>.</returns>
 	public override bool IsParameterStore(Node node, out Operand operand)
 	{
-		// TODO
 		operand = null;
-		return false;
+
+		if (node.OperandCount != 3
+			|| !node.Operand1.IsPhysicalRegister
+			|| node.Operand1.Register != CPURegister.FP)
+			return false;
+
+		if (node.Instruction != ARM32.Str32
+			&& node.Instruction != ARM32.Str16
+			&& node.Instruction != ARM32.Str8
+			&& node.Instruction != ARM32.StrS16
+			&& node.Instruction != ARM32.StrS8
+			&& node.Instruction != ARM32.VStr)
+			return false;
+
+		operand = node.Operand2;
+		return true;
 	}
 
 	/// <summary>
@@ -339,28 +372,50 @@ public sealed class Architecture : BaseArchitecture
 	///   <c>true</c> if [is parameter load] [the specified context]; otherwise, <c>false</c>.</returns>
 	public override bool IsParameterLoad(Node node, out Operand operand)
 	{
-		// TODO
 		operand = null;
 
 		if (node.ResultCount != 1
 			|| node.OperandCount != 2
-			|| !node.Instruction.IsMemoryRead
 			|| !node.Operand1.IsPhysicalRegister
-			|| node.Operand1.Register != CPURegister.FP)
+			|| node.Operand1.Register != CPURegister.FP
+			|| !node.Operand2.IsParameter)
 			return false;
 
-		return false;
+		if (node.Instruction != ARM32.Ldr32
+			&& node.Instruction != ARM32.Ldr16
+			&& node.Instruction != ARM32.Ldr8
+			&& node.Instruction != ARM32.LdrS16
+			&& node.Instruction != ARM32.LdrS8
+			&& node.Instruction != ARM32.VLdr)
+			return false;
+
+		operand = node.Operand2;
+		return true;
 	}
 
 	public override bool IsConstantIntegerLoad(Node node, out Operand operand)
 	{
-		// TODO
 		operand = null;
 
-		if (node.Instruction != ARM32.Mov)
+		if (node.ResultCount != 1 || node.OperandCount != 1 || !node.Operand1.IsResolvedConstant)
 			return false;
 
-		operand = node.Operand1;
+		if (node.Instruction == ARM32.Mov && node.Operand1.ConstantUnsigned32 <= 0xFFF)
+		{
+			var encoded = node.Operand1.ConstantUnsigned32;
+			var rotation = (int)((encoded >> 8) & 0xF) * 2;
+			var immediate = encoded & 0xFF;
+			var value = rotation == 0 ? immediate : (immediate >> rotation) | (immediate << (32 - rotation));
+			operand = Operand.CreateConstant32(value);
+			return true;
+		}
+
+		if (node.Instruction == ARM32.Movw && node.Operand1.ConstantUnsigned32 <= 0xFFFF)
+		{
+			operand = Operand.CreateConstant32(node.Operand1.ConstantUnsigned32);
+			return true;
+		}
+
 		return false;
 	}
 }

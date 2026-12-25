@@ -9,16 +9,16 @@ public static class InterruptManager
 	private static InterruptHandler deferredHandler;
 	private static uint deferredWorkerIndex;
 
-	public static void Setup()
+	public static void Initialize()
 	{
-		Debug.WriteLine("InterreuptManager:Setup()");
+		Debug.WriteLineM1("D", "interrupt", "manager.setup.begin");
 
 		deferredHandler = null;
 		deferredWorkerIndex = 0;
-		InterruptQueue.Setup();
-		Platform.Interrupt.Setup();
+		InterruptQueue.Initialize();
+		Platform.Interrupt.Initialize();
 
-		Debug.WriteLine("InterreuptManager:Setup() [Exit]");
+		Debug.WriteLineM1("I", "interrupt", "manager.setup.complete");
 	}
 
 	public static void SetHandler(InterruptHandler handler)
@@ -35,7 +35,7 @@ public static class InterruptManager
 	{
 		if (deferredWorkerIndex != 0)
 		{
-			Debug.WriteLine("InterruptManager: deferred worker already started");
+			Debug.WriteLineM1("E", "interrupt", "worker.already_started");
 			Debug.Fatal();
 		}
 

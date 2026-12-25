@@ -65,11 +65,12 @@ Large blocks can cause IP fragmentation; large windows can overflow receiver or
 network buffers. Use smaller values if transfers lose packets. These options
 only take effect when the client requests them.
 
-For ongoing transfers, the server logs acknowledged bytes, blocks, and percentage
-after the first acknowledged window and each 1,024-block milestone, and totals
-on completion. An estimated time remaining is based on the rate since the
-previous progress update; it is unavailable at the first update and can vary
-as speed changes. A byte percentage of 100% can precede the final acknowledgment.
+The server logs a compact transfer-start summary, including the file size and
+negotiated block and window sizes. Ongoing transfers report acknowledged byte
+percentage and elapsed time at most once every two seconds; short transfers need
+only start and completion lines. Completion reports total bytes and elapsed time.
+Retries and failures remain visible. A byte percentage of 100% can precede the
+final acknowledgment.
 ProxyDHCP supports BIOS and x64 UEFI PXE clients only; it does not provision boot
 files or guarantee compatibility with a particular firmware. Stop each service
 with Ctrl+C.
@@ -126,23 +127,94 @@ PC whose external power is disconnected. Sending a packet does not confirm the
 PC received it or started. Magic packets are not authenticated; use a trusted
 network.
 
-Serial bridge
--------------
+Serial monitor and bridge
+-------------------------
 
 Connect the USB serial adapter and null modem to the target, and replace COM3
-with the adapter's port name. The bridge opens it at 115200 baud, 8 data bits,
-no parity, one stop bit and no flow control::
+with the adapter's port name. Both tools use 115200 baud, 8 data bits, no parity,
+one stop bit and no flow control. To view serial output directly on the host::
+
+    dotnet bin\Mosa.Tool.HardwareServices.dll serial-monitor COM3
+
+The monitor displays received lines and a compact status summary only when it
+changes, for example ``00.19 | [STATUS] COM3: waiting for serial data``.
+Unreported fields are omitted; reported memory availability, memory-map counts,
+PCI counts and test markers appear when known. Full CPU and PCI details remain
+in the serial output. Console lines use the ``00.00 |`` elapsed-seconds prefix
+with ``[TFTP]``, ``[PXE]``, ``[PROXYDHCP]`` or ``[SERIAL]`` source labels.
+Boot-console ANSI color codes are removed from serial lines; other unexpected
+bytes remain escaped for diagnostics.
+PCI inventory uses ``M1 I pci device.discovered`` and ``bar.discovered`` records
+when guest ``serialdebug`` is enabled. The monitor also counts older ``PCI:``
+records. On x64 BIOS boots, ``firmware`` records include the hardware clock date
+and time, SMBIOS BIOS vendor/version/release date, and system manufacturer/model
+when readable. Device serial numbers and UUIDs are not emitted. Unavailable
+firmware data is reported explicitly. First serial activity is evidence the
+target is on; silence cannot confirm power-off without a power sensor.
+
+Fatal kernel reports include the failure message, CPU slot, memory-page counts
+and available current-thread state. Unhandled x64 managed exceptions also report
+the exception address, unwind depth, control registers, exception type and message.
+The bounded stack trace is emitted last so earlier context remains available if
+stack inspection faults. Control registers describe the reporting point, not a
+saved register frame from the original throw.
+
+Press **R** in the host console to send a reboot request. Current x86 and x64 Nova
+images with ``serialdebug`` handle this command in either graphical or console
+mode and acknowledge it before resetting. Prefer **R** after publishing a new
+image. If no acknowledgement or target startup arrives within two seconds,
+``remote-debug`` requests one power cycle. Older images without command support
+therefore recover automatically. Press **P** only for an immediate power cycle.
+Press **I** to arm or refresh a ten-minute debug-session idle shutdown; **R** and
+**P** also refresh it while armed. Press **C** to cancel it. Serial output does
+not refresh this timer. When it expires, the app requests power off once, waiting
+until PXE/TFTP has been quiet for two seconds to avoid interrupting a transfer.
+Idle shutdown is opt-in and available only in ``remote-debug``.
+After acknowledgement, serial traffic, target PXE requests, and acknowledged
+TFTP progress reset the startup-recovery watchdog. After 10 seconds without
+activity, a countdown appears every 5 seconds (20, 15, 10, then 5 seconds
+remaining). If startup stalls for 30 seconds without any activity, the host
+requests one recovery power cycle through the configured Windows
+``DebugHAPowerURL`` webhook. Set this string value under
+``HKCU\Software\Mosa`` to the power-control webhook URL. The host sends separate
+HTTP POST requests with JSON bodies containing ``action`` (``off``, then ``on``)
+and ``device`` set exactly to ``MOSA Device Power Switch``, using
+``application/json``. It waits 3 seconds after a successful off response before
+sending on. No separate device registry setting is required.
+A failed off request stops the sequence. The host does not use the webhook's
+``cycle`` action, which instead waits 5 seconds. The automation silently ignores
+invalid actions or device names despite returning HTTP success; in single mode,
+requests arriving during an active cycle are dropped. The secret endpoint is
+never printed, and no authentication header is sent.
+Ordinary serial silence does not trigger power control. The serial-quiet warning
+is suppressed while PXE or TFTP activity has occurred within the last 30 seconds.
+A successful webhook response is not confirmation of power state or successful
+boot; ``serial-monitor`` alone reports the timeout without controlling power.
+
+For a combined PXE and serial session, use ``remote-debug``. It starts TFTP on
+UDP 69, ProxyDHCP on UDP 67 and 4011, and the COM monitor in one console.
+If no serial bytes are buffered at startup, it sends one ``action=on`` request
+through the configured power webhook, without sending off or arming recovery.
+This is a precaution, not a determination that the target is powered off.
+Compact PXE outcomes, TFTP transfer progress, and all serial lines appear together.
+PXE reports the selected boot file or an ignored request without dumping packet
+bytes. TFTP progress shows only the filename, percentage and elapsed seconds.
+Optionally add ``--log <new-file>`` to tee the complete session output to a
+UTF-8 log file; the file must not already exist. Example::
+
+    dotnet bin\Mosa.Tool.HardwareServices.dll remote-debug 192.0.2.1 02:00:00:00:00:01 COM3 C:\mosa-pxe undionly.kpxe BOOTX64.EFI boot.ipxe --log C:\mosa-runs\remote-debug.log
+
+Alternatively, run a TCP bridge for a separate host client or the physical test
+runner::
 
     dotnet bin\Mosa.Tool.HardwareServices.dll serial COM3 127.0.0.1 4000
 
-Connect a raw TCP client to the specified address and port before starting the
-target. The bridge supports one client and exits when it disconnects. Stop it
-with Ctrl+C. Bind to loopback unless remote access is specifically needed; the
-serial stream permits input and is neither authenticated nor encrypted. Actual
-adapter and target behavior has not yet been tested.
-
-For a proposed text format for future diagnostics, see :doc:`serial-diagnostics`.
-The bridge does not impose that format on existing output.
+Connect one raw TCP client to the specified address and port before starting the
+target. The bridge exits when its client disconnects. Stop it with Ctrl+C. Bind
+to loopback unless remote access is specifically needed; the serial stream
+permits input and is neither authenticated nor encrypted. Only one tool can own
+the COM port at a time. For a proposed text format for future diagnostics, see
+:doc:`serial-diagnostics`; the monitor and bridge do not impose that format.
 
 Physical x86 unit-test sessions
 ------------------------------

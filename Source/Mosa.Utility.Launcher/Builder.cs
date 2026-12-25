@@ -57,10 +57,10 @@ public class Builder : BaseLauncher
 				return;
 			}
 
-			if (MosaSettings.ImageFirmware == "uefi")
+			if (MosaSettings.ImageFirmware == "uefi" || (MosaSettings.ImageFirmware == "bios" && MosaSettings.Platform == "x64"))
 			{
-				if (MosaSettings.Platform != "x64")
-					throw new NotImplementCompilerException("UEFI Limine boot is currently supported only for x64.");
+				if (MosaSettings.Platform is not ("x64" or "ARM64"))
+					throw new NotImplementCompilerException("UEFI Limine boot is currently supported only for x64 and ARM64.");
 				MosaSettings.LinkerFormat = "elf64";
 				MosaSettings.BaseAddress = 0xffffffff80000000;
 			}
@@ -163,7 +163,10 @@ public class Builder : BaseLauncher
 
 		bootImageOptions.IncludeFiles.Add(new IncludeFile("limine.cfg", GetLimineCFG()));
 		if (MosaSettings.ImageFirmware == "uefi")
-			bootImageOptions.IncludeFiles.Add(new IncludeFile("EFI\\BOOT\\BOOTX64.EFI", GetResource("limine", "BOOTX64.EFI")));
+		{
+			var bootloaderName = MosaSettings.Platform == "ARM64" ? "BOOTAA64.EFI" : "BOOTX64.EFI";
+			bootImageOptions.IncludeFiles.Add(new IncludeFile($"EFI\\BOOT\\{bootloaderName}", GetResource("limine", bootloaderName)));
+		}
 		else
 			bootImageOptions.IncludeFiles.Add(new IncludeFile("limine.sys", GetResource("limine", "limine.sys")));
 		bootImageOptions.IncludeFiles.Add(new IncludeFile(MosaSettings.OutputFile, "kernel.bin"));
@@ -214,8 +217,9 @@ public class Builder : BaseLauncher
 		INTERFACE_RESOLUTION=640x480
 		INTERFACE_BRANDING=Managed Operating System Alliance
 		:{MosaSettings.OSName}
-		PROTOCOL={(MosaSettings.ImageFirmware == "uefi" ? "limine" : "multiboot2")}
+		PROTOCOL={(MosaSettings.ImageFirmware == "uefi" || MosaSettings.Platform == "x64" ? "limine" : "multiboot2")}
 		KERNEL_PATH=boot:///kernel.bin
+		{(MosaSettings.MultibootVideo && MosaSettings.MultibootVideoWidth > 0 && MosaSettings.MultibootVideoHeight > 0 ? $"RESOLUTION={MosaSettings.MultibootVideoWidth}x{MosaSettings.MultibootVideoHeight}" : string.Empty)}
 		""");
 
 	private void CreateVMDK(string source)

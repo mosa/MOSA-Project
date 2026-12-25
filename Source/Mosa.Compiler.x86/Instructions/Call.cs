@@ -49,8 +49,7 @@ public sealed class Call : X86Instruction
 		if (node.Operand1.IsPhysicalRegister)
 		{
 			opcodeEncoder.Append8Bits(0xFF);
-			opcodeEncoder.Append2Bits(0b11);
-			opcodeEncoder.Append3Bits(0b010);
+			opcodeEncoder.Append5Bits(0b11010);
 			opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());

@@ -10,6 +10,24 @@ public static class Boot
 {
 	public static void Main()
 	{
+		Debug.WriteLineM1("I", "boot", "kernel.entry", "arch", "x64");
+		if (BootOptions.IsValue("startup-diagnostics", "1"))
+		{
+			var maxLeaf = Native.CpuIdRAX(0, 0);
+			if (maxLeaf >= 0xB)
+			{
+				for (ulong level = 0; level < 32; level++)
+				{
+					var count = Native.CpuIdRBX(0xB, level) & 0xFFFF;
+					var type = (Native.CpuIdRCX(0xB, level) >> 8) & 0xFF;
+					if (count == 0 || type == 0)
+						break;
+
+					Debug.WriteLineM1("I", "cpu", "hardware.topology_level", "type", type, "logical_processors", count);
+				}
+			}
+		}
+
 		Mosa.Kernel.BareMetal.Scheduler.CreateThread(Program.EntryPoint, "Nova Desktop");
 		if (BootOptions.IsValue("x64-smp-test", "1"))
 			SmpValidation.Setup();
@@ -17,6 +35,7 @@ public static class Boot
 		Native.Out8(0x21, (byte)(Native.In8(0x21) & 0xF8));
 		Native.Out8(0xA1, (byte)(Native.In8(0xA1) & 0xEF));
 		Mosa.Kernel.BareMetal.Scheduler.Start();
+		Debug.WriteLineM1("E", "scheduler", "stopped", "arch", "x64");
 		Debug.Fatal();
 	}
 

@@ -25,7 +25,7 @@ public static class GCMemory
 
 	public static void Setup()
 	{
-		Debug.WriteLine("GCMemory:Setup()");
+		Debug.WriteLineM1("D", "memory", "gc.setup.begin");
 
 		var entry = BootPageAllocator.AllocatePage();
 		Page.ClearPage(entry);
@@ -39,7 +39,7 @@ public static class GCMemory
 
 		BootStatus.IsGCEnabled = true;
 
-		Debug.WriteLine("GCMemory:Setup() [Exit]");
+		Debug.WriteLineM1("I", "memory", "gc.setup.complete");
 	}
 
 	/// <summary>
@@ -112,7 +112,7 @@ public static class GCMemory
 
 		HeapList.Count++;
 
-		Debug.WriteLine("+ Allocated New Heap: size = ", new Hex(size), " @ ", new Hex(heap.Address));
+		Debug.WriteLineM1("D", "memory", "gc.heap.created", "size", size, "address", heap.Address.ToUInt64());
 
 		return heap;
 	}

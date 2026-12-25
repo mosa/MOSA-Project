@@ -23,6 +23,10 @@ public class HardwareAbstractionLayer : BaseHardwareAbstraction
 
 	public override void DisableInterrupts() => Platform.Interrupt.Disable();
 
+	public override void EnableHardwareInterrupt(byte irq) => Platform.Interrupt.EnableIRQ(irq);
+
+	public override void DisableHardwareInterrupt(byte irq) => Platform.Interrupt.DisableIRQ(irq);
+
 	[NoSafePoint]
 	public override uint SaveAndDisableInterrupts() => Platform.Interrupt.SaveAndDisable();
 
@@ -109,8 +113,13 @@ public class HardwareAbstractionLayer : BaseHardwareAbstraction
 
 	public override void DebugWriteLine(string message) => Debug.WriteLine(message);
 
+	public override void DebugWriteLineM1(string severity, string component, string eventName, string key, string value) => Debug.WriteLineM1(severity, component, eventName, key, value);
+
+	public override void DebugWriteLineM1(string severity, string component, string eventName, string key1, string value1, string key2, ulong value2) => Debug.WriteLineM1(severity, component, eventName, key1, value1, key2, value2);
+
 	public override void Abort(string message)
 	{
+		Debug.WriteLineM1("E", "kernel", "hal.abort", "message", message ?? "Abort");
 		Debug.Write("*** HAL Abort ***");
 		Debug.WriteLine(message ?? "Abort");
 		Debug.Fatal();

@@ -24,15 +24,8 @@ public sealed class Sxtb64 : ARM64Instruction
 
 		if (node.Operand1.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append1Bit(0b1);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append4Bits(0b1001);
-			opcodeEncoder.Append2Bits(0b10);
-			opcodeEncoder.Append1Bit(0b1);
-			opcodeEncoder.Append4Bits(0b0000);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append4Bits(0b0001);
-			opcodeEncoder.Append2Bits(0b11);
+			opcodeEncoder.Append16Bits(0x9340);
+			opcodeEncoder.Append6Bits(0b000111);
 			opcodeEncoder.Append5Bits(node.Operand1.Register.RegisterCode);
 			opcodeEncoder.Append5Bits(node.Result.Register.RegisterCode);
 

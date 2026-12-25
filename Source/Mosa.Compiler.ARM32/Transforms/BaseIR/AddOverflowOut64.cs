@@ -30,7 +30,6 @@ public sealed class AddOverflowOut64 : BaseIRTransform
 
 		context.SetInstruction(ARM32.Add, InstructionOption.SetFlags, resultLow, op1L, op2L);
 		context.AppendInstruction(ARM32.Adc, InstructionOption.SetFlags, resultHigh, op1H, op2H);
-		context.AppendInstruction(ARM32.Mov, ConditionCode.Overflow, result2, Operand.Constant32_1);
-		context.AppendInstruction(ARM32.Mov, ConditionCode.NoOverflow, result2, Operand.Constant32_0);
+		MaterializeCondition(context, transform, ConditionCode.Overflow, result2);
 	}
 }

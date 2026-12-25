@@ -14,6 +14,7 @@ public static unsafe class Internal
 		var exceptionObject = Intrinsic.GetExceptionRegister();
 
 		var stackFrame = Runtime.Internal.GetStackFrame(1);
+		var initialStackFrame = stackFrame;
 
 		for (var i = 0u; ; i++)
 		{
@@ -21,7 +22,7 @@ public static unsafe class Internal
 
 			if (returnAddress.IsNull)
 			{
-				// hit the top of stack!
+				Runtime.Internal.ReportUnhandledException(exceptionObject, i, initialStackFrame, Native.GetCR0(), Native.GetCR2(), Native.GetCR3(), Native.GetCR4());
 				Runtime.Internal.Fault(0XBAD00002, i);
 			}
 

@@ -25,8 +25,7 @@ public sealed class Stm : ARM32Instruction
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsConstant && node.Operand3.IsConstant)
 		{
 			opcodeEncoder.Append4Bits(GetConditionCode(node.ConditionCode));
-			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.Append1Bit(0b1);
+			opcodeEncoder.Append4Bits(0x9);
 			opcodeEncoder.Append1Bit(node.IsUpDirection ? 1 : 0);
 			opcodeEncoder.Append1BitImmediate(node.Operand2);
 			opcodeEncoder.Append1Bit(node.IsWriteback ? 1 : 0);
@@ -41,8 +40,7 @@ public sealed class Stm : ARM32Instruction
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsConstant && node.Operand3.IsPhysicalRegister)
 		{
 			opcodeEncoder.Append4Bits(GetConditionCode(node.ConditionCode));
-			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.Append1Bit(0b1);
+			opcodeEncoder.Append4Bits(0x9);
 			opcodeEncoder.Append1Bit(node.IsUpDirection ? 1 : 0);
 			opcodeEncoder.Append1BitImmediate(node.Operand2);
 			opcodeEncoder.Append1Bit(node.IsWriteback ? 1 : 0);

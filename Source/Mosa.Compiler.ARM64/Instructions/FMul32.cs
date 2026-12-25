@@ -27,11 +27,9 @@ public sealed class FMul32 : ARM64Instruction
 		if (node.Operand1.IsFloatingPointRegister && node.Operand1.Register.IsFloatingPoint && node.Operand1.IsR4 && node.Result.IsFloatingPointRegister && node.Result.Register.IsFloatingPoint && node.Result.IsR4 && node.Operand2.IsFloatingPointRegister && node.Operand2.Register.IsFloatingPoint && node.Operand2.IsR4)
 		{
 			opcodeEncoder.Append8Bits(0b00011110);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append1Bit(0b1);
+			opcodeEncoder.Append3Bits(0b001);
 			opcodeEncoder.Append5Bits(node.Operand2.Register.RegisterCode);
-			opcodeEncoder.Append4Bits(0b0000);
-			opcodeEncoder.Append2Bits(0b10);
+			opcodeEncoder.Append6Bits(0b000010);
 			opcodeEncoder.Append5Bits(node.Operand1.Register.RegisterCode);
 			opcodeEncoder.Append5Bits(node.Result.Register.RegisterCode);
 

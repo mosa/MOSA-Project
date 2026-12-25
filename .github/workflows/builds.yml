@@ -406,7 +406,7 @@ jobs:
         run: |
           IFS=',' read -r -a optimizations <<< "${{ matrix.optimizations }}"
           for optimization in "${optimizations[@]}"; do
-            dotnet bin/Mosa.Utility.UnitTests.dll -arm32 -filter Arm32RunnerTests -check -o"$optimization" -diag -counters "artifact/counters-linux-arm32-unittests-o${optimization}.txt"
+            dotnet bin/Mosa.Utility.UnitTests.dll -arm32 -filter ARM32RunnerTests -check -o"$optimization" -diag -counters "artifact/counters-linux-arm32-unittests-o${optimization}.txt"
           done
       - name: Store Counter Artifact
         uses: actions/upload-artifact@v7

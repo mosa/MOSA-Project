@@ -19,7 +19,7 @@ public static class Debug
 	{
 		IsEnabled = BootOptions.Contains("serialdebug");
 
-		WriteLine("[Serial Debug]");
+		WriteLineM1("I", "serial", "debug.enabled", "component", "kernel");
 	}
 
 	public static void Initialize()
@@ -35,8 +35,30 @@ public static class Debug
 		WriteLine("##KILL##");
 	}
 
+	public static void WriteFailureContext(string message)
+	{
+		Enable();
+		WriteLineM1("E", "kernel", "environment.failfast", "message", message);
+		WriteLine("*** FailFast ***");
+		WriteLine(message);
+		var processor = Platform.Scheduler.GetProcessorIndex();
+		if (processor >= 0)
+			WriteLineM1("E", "kernel", "failure.cpu", "slot", (ulong)processor);
+		WriteLineM1("E", "kernel", "failure.memory", "used_pages", PageFrameAllocator.UsedPages, "total_pages", PageFrameAllocator.TotalPages);
+		var thread = Scheduler.GetFailureThread();
+		if (thread != null)
+		{
+			WriteLineM1("E", "kernel", "failure.thread", "name", thread.Name, "id", thread.ID);
+			WriteLineM1("E", "kernel", "failure.thread_state", "status", (ulong)thread.Status, "priority", (ulong)thread.Priority);
+			WriteLineM1("E", "kernel", "failure.thread_ticks", "running", thread.RunTicks, "total", thread.Ticks);
+			WriteLineM1("E", "kernel", "failure.thread_stack", "bottom", thread.StackBottom.ToUInt64(), "top", thread.StackTop.ToUInt64());
+			WriteLineM1("E", "kernel", "failure.thread_frame", "address", thread.StackStatePointer.ToUInt64());
+		}
+	}
+
 	public static void Fatal()
 	{
+		WriteLineM1("E", "kernel", "fatal");
 		WriteLine("***Fatal***");
 		Kill();
 
@@ -225,6 +247,100 @@ public static class Debug
 		Write(NewLine);
 	}
 
+	public static void WriteLineM1(string severity, string component, string eventName)
+	{
+		if (!IsEnabled)
+			return;
+
+		WriteM1Header(severity, component, eventName);
+		Write(NewLine);
+	}
+
+	public static void WriteLineM1(string severity, string component, string eventName, string key, ulong value)
+	{
+		if (!IsEnabled)
+			return;
+
+		WriteM1Header(severity, component, eventName);
+		Write(' ');
+		Write(key);
+		Write('=');
+		Write(value);
+		Write(NewLine);
+	}
+
+	public static void WriteLineM1(string severity, string component, string eventName, string key1, ulong value1, string key2, ulong value2)
+	{
+		if (!IsEnabled)
+			return;
+
+		WriteM1Header(severity, component, eventName);
+		Write(' ');
+		Write(key1);
+		Write('=');
+		Write(value1);
+		Write(' ');
+		Write(key2);
+		Write('=');
+		Write(value2);
+		Write(NewLine);
+	}
+
+	public static void WriteLineM1(string severity, string component, string eventName, string key1, string value1, string key2, ulong value2)
+	{
+		if (!IsEnabled)
+			return;
+
+		WriteM1Header(severity, component, eventName);
+		if (value1 != null)
+		{
+			Write(' ');
+			Write(key1);
+			Write('=');
+			WriteQuoted(value1);
+		}
+		Write(' ');
+		Write(key2);
+		Write('=');
+		Write(value2);
+		Write(NewLine);
+	}
+
+	public static void WriteLineM1(string severity, string component, string eventName, string key, string value)
+	{
+		if (!IsEnabled)
+			return;
+
+		WriteM1Header(severity, component, eventName);
+		if (value != null)
+		{
+			Write(' ');
+			Write(key);
+			Write('=');
+			WriteQuoted(value);
+		}
+		Write(NewLine);
+	}
+
+	public static void WriteLineM1IPv4(string severity, string component, string eventName, string key, uint address)
+	{
+		if (!IsEnabled)
+			return;
+
+		WriteM1Header(severity, component, eventName);
+		Write(' ');
+		Write(key);
+		Write('=');
+		Write((ulong)((address >> 24) & 0xFF));
+		Write('.');
+		Write((ulong)((address >> 16) & 0xFF));
+		Write('.');
+		Write((ulong)((address >> 8) & 0xFF));
+		Write('.');
+		Write((ulong)(address & 0xFF));
+		Write(NewLine);
+	}
+
 	public static void WriteLine(string message1, Hex value1, string message2, Hex value2)
 	{
 		if (!IsEnabled)
@@ -264,6 +380,84 @@ public static class Debug
 	#endregion Public API
 
 	#region Private API
+
+	private static void WriteM1Header(string severity, string component, string eventName)
+	{
+		Write("M1 ");
+		Write(severity);
+		Write(' ');
+		Write(component);
+		Write(' ');
+		Write(eventName);
+	}
+
+	private static void WriteQuoted(string value)
+	{
+		Write('"');
+		for (var index = 0; index < value.Length; index++)
+		{
+			var character = value[index];
+			switch (character)
+			{
+				case '\\': Write("\\\\"); break;
+				case '"': Write("\\\""); break;
+				case '\r': Write("\\r"); break;
+				case '\n': Write("\\n"); break;
+				default:
+					if (character >= ' ' && character <= '~')
+						Write(character);
+					else
+						WriteEscapedUtf8(value, ref index);
+					break;
+			}
+		}
+		Write('"');
+	}
+
+	private static void WriteEscapedUtf8(string value, ref int index)
+	{
+		var character = value[index];
+		uint codePoint;
+		if (character >= 0xD800 && character <= 0xDBFF && index + 1 < value.Length && value[index + 1] >= 0xDC00 && value[index + 1] <= 0xDFFF)
+		{
+			codePoint = 0x10000u + (((uint)character - 0xD800u) << 10) + ((uint)value[++index] - 0xDC00u);
+		}
+		else if (character >= 0xD800 && character <= 0xDFFF)
+		{
+			codePoint = 0xFFFD;
+		}
+		else
+		{
+			codePoint = character;
+		}
+
+		if (codePoint <= 0x7F)
+			WriteEscapedByte((byte)codePoint);
+		else if (codePoint <= 0x7FF)
+		{
+			WriteEscapedByte((byte)(0xC0 | (codePoint >> 6)));
+			WriteEscapedByte((byte)(0x80 | (codePoint & 0x3F)));
+		}
+		else if (codePoint <= 0xFFFF)
+		{
+			WriteEscapedByte((byte)(0xE0 | (codePoint >> 12)));
+			WriteEscapedByte((byte)(0x80 | ((codePoint >> 6) & 0x3F)));
+			WriteEscapedByte((byte)(0x80 | (codePoint & 0x3F)));
+		}
+		else
+		{
+			WriteEscapedByte((byte)(0xF0 | (codePoint >> 18)));
+			WriteEscapedByte((byte)(0x80 | ((codePoint >> 12) & 0x3F)));
+			WriteEscapedByte((byte)(0x80 | ((codePoint >> 6) & 0x3F)));
+			WriteEscapedByte((byte)(0x80 | (codePoint & 0x3F)));
+		}
+	}
+
+	private static void WriteEscapedByte(byte value)
+	{
+		Write("\\x");
+		WriteValue(value, 16, 2);
+	}
 
 	// Copied from Console.cs
 

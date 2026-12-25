@@ -15,7 +15,7 @@ public class ISADeviceService : BaseService
 {
 	protected override void Initialize()
 	{
-		HAL.DebugWriteLine("ISADeviceService::Initialize()");
+		HAL.DebugWriteLine("M1 D isa initialize.begin");
 
 		var deviceService = ServiceManager.GetFirstService<DeviceService>();
 		var drivers = deviceService.GetDeviceDrivers(DeviceBusType.ISA);
@@ -24,8 +24,7 @@ public class ISADeviceService : BaseService
 		{
 			var entry = (ISADeviceDriverRegistryEntry)driver;
 
-			HAL.DebugWriteLine(" > ISA Device: ");
-			HAL.DebugWriteLine(entry.Name);
+			HAL.DebugWriteLineM1("I", "isa", "device.registered", "name", entry.Name);
 
 			var ioPortRegions = new List<IOPortRegion>();
 			var memoryRegions = new List<AddressRegion>();
@@ -44,6 +43,6 @@ public class ISADeviceService : BaseService
 			deviceService.Initialize(entry, null, entry.AutoStart, null, hardwareResources, DeviceBusType.ISA);
 		}
 
-		HAL.DebugWriteLine("ISADeviceService::Initialize() [Exit]");
+		HAL.DebugWriteLine("M1 D isa initialize.complete");
 	}
 }

@@ -23,6 +23,12 @@ public abstract class BaseHardwareAbstraction
 
 	public abstract void EnableInterrupts();
 
+	public virtual void EnableHardwareInterrupt(byte irq)
+	{ }
+
+	public virtual void DisableHardwareInterrupt(byte irq)
+	{ }
+
 	public abstract uint SaveAndDisableInterrupts();
 
 	public abstract void RestoreInterrupts(uint state);
@@ -61,6 +67,10 @@ public abstract class BaseHardwareAbstraction
 	public abstract void DebugWrite(string message);
 
 	public abstract void DebugWriteLine(string message);
+
+	public abstract void DebugWriteLineM1(string severity, string component, string eventName, string key, string value);
+
+	public abstract void DebugWriteLineM1(string severity, string component, string eventName, string key1, string value1, string key2, ulong value2);
 
 	[DoesNotReturn]
 	public abstract void Abort(string message);

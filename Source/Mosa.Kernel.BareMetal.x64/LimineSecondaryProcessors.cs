@@ -128,7 +128,7 @@ public static class LimineSecondaryProcessors
 		var response = Pointer.Zero;
 		if (!IsAvailable || !LimineBoot.TryGetSmpResponse(out response))
 		{
-			Debug.WriteLine("x64.AP: protected mapping probe requires a validated Limine response");
+			Debug.WriteLineM1("E", "smp", "probe.protected_mapping_response_required");
 			Debug.Fatal();
 		}
 		PageTable.MapVirtualAddressToPhysical(new Pointer(response.ToUInt64() & ~0xFFFUL), Pointer.Zero, false);
@@ -139,7 +139,7 @@ public static class LimineSecondaryProcessors
 		var response = Pointer.Zero;
 		if (!IsAvailable || !LimineBoot.TryGetSmpResponse(out response))
 		{
-			Debug.WriteLine("x64.AP: non-canonical mapping probe requires a validated Limine response");
+			Debug.WriteLineM1("E", "smp", "probe.noncanonical_mapping_response_required");
 			Debug.Fatal();
 		}
 		var aliasBit = (Native.GetCR4() & (1UL << 12)) != 0 ? 57 : 48;
@@ -152,7 +152,7 @@ public static class LimineSecondaryProcessors
 		var response = Pointer.Zero;
 		if (!IsAvailable || !LimineBoot.TryGetSmpResponse(out response))
 		{
-			Debug.WriteLine("x64.AP: protected frame probe requires a validated Limine response");
+			Debug.WriteLineM1("E", "smp", "probe.protected_frame_response_required");
 			Debug.Fatal();
 		}
 		var physical = response.ToUInt64() - LimineBoot.DirectMapOffset;
@@ -169,6 +169,7 @@ public static class LimineSecondaryProcessors
 		managedParallelProbe = false;
 		processorSlots = null;
 		ApStartup.InitializeBootstrapTopology((uint)(Native.CpuIdRBX(1, 0) >> 24));
+		BiosInformation.Report();
 		var quarantineRequested = BootOptions.IsValue("x64-ap-quarantine", "1");
 		var inventoryRequested = BootOptions.IsValue("x64-ap-inventory-test", "1");
 		var managedRequested = BootOptions.IsValue("x64-ap-managed-test", "1");
@@ -208,7 +209,7 @@ public static class LimineSecondaryProcessors
 			(parallelRequested && (managedFailureRequested || mtrrRequested)))
 		{
 			Debug.Enable();
-			Debug.WriteLine("x64.AP: managed probe requires quarantine and enabled managed test");
+			Debug.WriteLineM1("E", "smp", "probe.managed_quarantine_required");
 			Debug.Fatal();
 		}
 		if (!IsRequested || !BootSettings.EnableSecondaryProcessors)
@@ -216,17 +217,21 @@ public static class LimineSecondaryProcessors
 			if (quarantineRequested)
 			{
 				Debug.WriteLine("x64.AP: quarantine requires an enabled Limine SMP request");
+				Debug.WriteLineM1("E", "smp", "quarantine.request_required");
 				Debug.Fatal();
 			}
 			if (!BootSettings.EnableSecondaryProcessors)
+			{
 				Debug.WriteLine("x64.AP: startup disabled by secondary-processors=0");
+				Debug.WriteLineM1("I", "smp", "x64_startup.disabled");
+			}
 			return;
 		}
 
 		var inventory = AcpiProcessorDiscovery.Inventory;
 		if (inventory == null || !LimineBoot.TryGetSmpResponse(out var response) || response.Load64() != 0 || response.Load32(8) != 0)
 		{
-			Debug.WriteLine("x64.AP: Limine xAPIC response or validated ACPI inventory unavailable");
+			Debug.WriteLineM1("E", "smp", "limine.response_or_inventory_unavailable");
 			if (quarantineRequested || schedulerRequested) Debug.Fatal();
 			return;
 		}
@@ -238,18 +243,18 @@ public static class LimineSecondaryProcessors
 		if (bspId != currentId || cpuCount == 0 || cpuCount > 255 || (cpuArray & 7) != 0 ||
 			!LimineBoot.TryGetBootloaderRange(cpuArray, (uint)cpuCount * 8, out var cpus))
 		{
-			Debug.WriteLine("x64.AP: invalid Limine processor array or BSP ID");
+			Debug.WriteLineM1("E", "smp", "limine.processor_array_invalid");
 			if (quarantineRequested || schedulerRequested) Debug.Fatal();
 			return;
 		}
 		if (apicRegisterRequested && cpuCount < 2)
 		{
-			Debug.WriteLine("x64.AP: APIC register probe requires a secondary processor");
+			Debug.WriteLineM1("E", "smp", "probe.apic_secondary_required");
 			Debug.Fatal();
 		}
 		if (tlbFailureRequested && cpuCount < 3)
 		{
-			Debug.WriteLine("x64.AP: TLB failure probe requires at least two secondary processors");
+			Debug.WriteLineM1("E", "smp", "probe.tlb_secondaries_required");
 			Debug.Fatal();
 		}
 
@@ -262,14 +267,14 @@ public static class LimineSecondaryProcessors
 			if ((address & 7) != 0 || !LimineBoot.TryGetBootloaderRange(address, 32, out var info) ||
 				!PageTable.IsWritableRange(info, 32))
 			{
-				Debug.WriteLine("x64.AP: inaccessible, read-only or unaligned Limine processor record");
+				Debug.WriteLineM1("E", "smp", "limine.processor_record_inaccessible");
 				if (quarantineRequested || schedulerRequested) Debug.Fatal();
 				return;
 			}
 			var id = info.Load32(4);
 			if (!LimineProcessorValidator.TryAdd(inventory.Processors, ids, id, info.Load32(), info.Load64(16)))
 			{
-				Debug.WriteLine("x64.AP: invalid, released, duplicate or unrecognized processor record");
+				Debug.WriteLineM1("E", "smp", "limine.processor_record_invalid");
 				if (quarantineRequested || schedulerRequested) Debug.Fatal();
 				return;
 			}
@@ -279,14 +284,14 @@ public static class LimineSecondaryProcessors
 		}
 		if (!foundBsp)
 		{
-			Debug.WriteLine("x64.AP: Limine processor array has no BSP");
+			Debug.WriteLineM1("E", "smp", "limine.bsp_missing");
 			if (quarantineRequested || schedulerRequested) Debug.Fatal();
 			return;
 		}
 
 		if (!LimineProcessorValidator.TryBuildSlotMap(processorIds, bspId, out var slotMap))
 		{
-			Debug.WriteLine("x64.AP: invalid processor slot map");
+			Debug.WriteLineM1("E", "smp", "limine.slot_map_invalid");
 			if (quarantineRequested || schedulerRequested) Debug.Fatal();
 			return;
 		}
@@ -296,20 +301,20 @@ public static class LimineSecondaryProcessors
 			var slot = LimineProcessorValidator.GetSlot(processorSlots, processorIds[index]);
 			if (slot < 0 || slot >= processorIds.Length || (processorIds[index] == bspId) != (slot == 0))
 			{
-				Debug.WriteLine("x64.AP: processor slot map verification failed for APIC ID: ", (ulong)processorIds[index]);
+				Debug.WriteLineM1("E", "smp", "limine.slot_verification_failed", "apic_id", (ulong)processorIds[index]);
 				if (quarantineRequested || schedulerRequested) Debug.Fatal();
 				return;
 			}
 		}
 		ParkedCount = (int)cpuCount - 1;
 		IsAvailable = true;
-		Debug.WriteLine("x64.AP: Limine parked secondary processors: ", (ulong)ParkedCount);
+		Debug.WriteLineM1("I", "smp", "limine.processors_parked", "count", (ulong)ParkedCount);
 		if (schedulerRequested)
 		{
 			if (cpuCount > 1)
 				ApStartup.Start(cpus, cpuCount, bspId, processorSlots);
 			else
-				Debug.WriteLine("x64.AP: no secondary processors to start");
+				Debug.WriteLineM1("I", "smp", "startup.no_secondaries");
 			if (!debugWasEnabled)
 				Debug.Disable();
 		}
@@ -320,7 +325,7 @@ public static class LimineSecondaryProcessors
 				Debug.Disable();
 		}
 		else
-			Debug.WriteLine("x64.AP: no processors released to kernel execution");
+			Debug.WriteLineM1("I", "smp", "startup.none_released");
 	}
 
 	private static void Quarantine(Pointer cpus, ulong count, uint bspId)
@@ -330,13 +335,13 @@ public static class LimineSecondaryProcessors
 		if (entry.IsNull || !PageTable.TryGetPhysicalAddressFromVirtual(entry, out entryPhysical) ||
 			!PageTable.IsExecutableAddress(entry) || !PageTable.IsExecutableAddress(entry + 159))
 		{
-			Debug.WriteLine("x64.AP: quarantine trampoline executable mapping unavailable");
+			Debug.WriteLineM1("E", "smp", "quarantine.trampoline_unavailable");
 			Debug.Fatal();
 		}
 		trampolinePhysical = entryPhysical.ToUInt64() & ~0xFFFUL;
 		if ((entry.ToUInt64() & 0xFFFUL) > Page.Size - 160)
 		{
-			Debug.WriteLine("x64.AP: quarantine trampoline crosses a page");
+			Debug.WriteLineM1("E", "smp", "quarantine.trampoline_crosses_page");
 			Debug.Fatal();
 		}
 
@@ -347,7 +352,7 @@ public static class LimineSecondaryProcessors
 		if (!PageTable.IsWritableRange(idt, Page.Size) || !PageTable.IsWritableRange(handoffs, (uint)count * HandoffSize) ||
 			!PageTable.IsWritableRange(stacks, (uint)count * StackSize))
 		{
-			Debug.WriteLine("x64.AP: quarantine resources are not writable");
+			Debug.WriteLineM1("E", "smp", "quarantine.resources_not_writable");
 			Debug.Fatal();
 		}
 		var exception = entry.ToUInt64() + 128;
@@ -373,7 +378,7 @@ public static class LimineSecondaryProcessors
 		{
 			if (count < 2)
 			{
-				Debug.WriteLine("x64.AP: parallel probe requires a secondary processor");
+				Debug.WriteLineM1("E", "smp", "probe.parallel_secondary_required");
 				Debug.Fatal();
 			}
 			parallelSlotClaims = new int[(int)count];
@@ -417,15 +422,18 @@ public static class LimineSecondaryProcessors
 		if (managedApicRegisterProbe)
 			managedApicRouting = new uint[7];
 		if (managedApicRegisterInjectFailure)
+		{
 			Debug.WriteLine("x64.AP: APIC register identity failure probe");
+			Debug.WriteLineM1("D", "smp", "probe.apic_identity_failure_requested");
+		}
 		if (injectIpiFailure)
-			Debug.WriteLine("x64.AP: IPI failure after first acknowledgement probe");
+			Debug.WriteLineM1("D", "smp", "probe.ipi_failure_after_acknowledgement");
 		if (managedMtrrProbe)
 		{
 			byte type = 0;
 			if (!LocalAPIC.TryInspectBootstrap(out var physical, out var pat) || !LocalAPIC.TryInspectMtrr(out type))
 			{
-				Debug.WriteLine("x64.AP: BSP MTRR snapshot unavailable");
+				Debug.WriteLineM1("E", "smp", "probe.bsp_mtrr_unavailable");
 				Debug.Fatal();
 			}
 			managedMtrrAddress = physical;
@@ -436,27 +444,40 @@ public static class LimineSecondaryProcessors
 		{
 			managedMtrrPat ^= 1UL;
 			Debug.WriteLine("x64.AP: MTRR comparison failure probe");
+			Debug.WriteLineM1("D", "smp", "probe.mtrr_failure_requested");
 		}
 		if ((testIdentityFailure && (testTimeout || testException || testManaged)) ||
 			(testTimeout && (testException || testManaged)) || (testException && testManaged))
 		{
-			Debug.WriteLine("x64.AP: incompatible quarantine probes requested");
+			Debug.WriteLineM1("E", "smp", "probe.quarantine_incompatible");
 			Debug.Fatal();
 		}
 		var managedEntry = testManaged ? Intrinsic.GetDelegateMethodAddress(managedParallelProbe ? new Action(ParallelManagedProbe) : new Action(ManagedProbe)) : Pointer.Zero;
 		if (testManaged && (managedEntry.IsNull || !PageTable.IsExecutableAddress(managedEntry)))
 		{
-			Debug.WriteLine("x64.AP: managed probe entry is not executable");
+			Debug.WriteLineM1("E", "smp", "probe.managed_entry_not_executable");
 			Debug.Fatal();
 		}
 		if (testIdentityFailure)
+		{
 			Debug.WriteLine("x64.AP: quarantine identity failure probe");
+			Debug.WriteLineM1("D", "smp", "probe.quarantine_identity_failure_requested");
+		}
 		if (testTimeout)
+		{
 			Debug.WriteLine("x64.AP: quarantine timeout probe");
+			Debug.WriteLineM1("D", "smp", "probe.quarantine_timeout_requested");
+		}
 		if (testException)
+		{
 			Debug.WriteLine("x64.AP: quarantine exception probe");
+			Debug.WriteLineM1("D", "smp", "probe.quarantine_exception_requested");
+		}
 		if (managedProbeInjectFailure)
+		{
 			Debug.WriteLine("x64.AP: managed identity failure probe");
+			Debug.WriteLineM1("D", "smp", "probe.managed_identity_failure_requested");
+		}
 		for (var index = 0u; index < count; index++)
 		{
 			var info = new Pointer(cpus.Load64(index * 8));
@@ -491,7 +512,7 @@ public static class LimineSecondaryProcessors
 				if (!PageTable.TryBeginSecondaryApicProbe(managedMtrrAddress, managedMtrrPat, managedMtrrType,
 					out var mapping, out mappingState, out var root, out var pagingMode))
 				{
-					Debug.WriteLine("x64.AP: APIC register mapping audit failed");
+					Debug.WriteLineM1("E", "smp", "probe.apic_mapping_audit_failed");
 					Debug.Fatal();
 				}
 				managedApicMapping = mapping;
@@ -499,15 +520,16 @@ public static class LimineSecondaryProcessors
 				managedApicPagingMode = pagingMode;
 				if (managedIpiProbe && !ApIpiProbe.Prepare(mapping, id, delayIpi, injectPreflightFailure, injectCleanupFailure, tlbAddress, tlbNewFrame, testTimer))
 				{
-					Debug.WriteLine("x64.AP: IPI sender preparation failed");
+					Debug.WriteLineM1("E", "smp", "probe.ipi_sender_preparation_failed");
 					Debug.Fatal();
 				}
 			}
 			info.Store64(24, handoff.ToUInt64());
 			Debug.WriteLine("x64.AP: releasing APIC ID: ", (ulong)id);
+			Debug.WriteLineM1("I", "smp", "quarantine.processor_releasing", "apic_id", (ulong)id);
 			if (!testTimeout && Native.CmpXChgLoad64((info + 16).ToInt64(), entry.ToInt64(), 0) != 0)
 			{
-				Debug.WriteLine("x64.AP: quarantine entry was already published");
+				Debug.WriteLineM1("E", "smp", "quarantine.entry_already_published");
 				Debug.Fatal();
 			}
 			var status = 0;
@@ -520,14 +542,20 @@ public static class LimineSecondaryProcessors
 			if (status != 1 && (!testManaged || status != 2))
 			{
 				if (status == 0)
+				{
 					Debug.WriteLine("x64.AP: quarantine acknowledgement timed out for APIC ID: ", (ulong)id);
+					Debug.WriteLineM1("E", "smp", "quarantine.acknowledgement_timeout", "apic_id", (ulong)id);
+				}
 				else
+				{
 					Debug.WriteLine("x64.AP: quarantine acknowledgement failed for APIC ID: ", (ulong)id);
+					Debug.WriteLineM1("E", "smp", "quarantine.acknowledgement_failed", "apic_id", (ulong)id);
+				}
 				Debug.Fatal();
 			}
 			if (handoff.Load64(40) != stackTop.ToUInt64())
 			{
-				Debug.WriteLine("x64.AP: quarantine stack mismatch for APIC ID: ", (ulong)id);
+				Debug.WriteLineM1("E", "smp", "quarantine.stack_mismatch", "apic_id", (ulong)id);
 				Debug.Fatal();
 			}
 			QuarantinedCount++;
@@ -541,9 +569,10 @@ public static class LimineSecondaryProcessors
 					Native.CmpXChgLoad32((handoff + 16).ToInt64(), 0, 0) != 1)
 				{
 					Debug.WriteLine("x64.AP: parallel managed readiness failed for APIC ID: ", (ulong)id);
-					Debug.WriteLine("x64.AP: mapped slot: ", (ulong)(uint)LimineProcessorValidator.GetSlot(processorSlots, id));
-					Debug.WriteLine("x64.AP: parallel failure: ", (ulong)(uint)Interlocked.CompareExchange(ref parallelFailure, 0, 0));
-					Debug.WriteLine("x64.AP: handoff status: ", (ulong)(uint)Native.CmpXChgLoad32((handoff + 16).ToInt64(), 0, 0));
+					Debug.WriteLineM1("E", "smp", "probe.parallel_readiness_failed", "apic_id", (ulong)id);
+					Debug.WriteLineM1("E", "smp", "probe.parallel_mapped_slot", "value", (ulong)(uint)LimineProcessorValidator.GetSlot(processorSlots, id));
+					Debug.WriteLineM1("E", "smp", "probe.parallel_failure", "value", (ulong)(uint)Interlocked.CompareExchange(ref parallelFailure, 0, 0));
+					Debug.WriteLineM1("E", "smp", "probe.handoff_status", "value", (ulong)(uint)Native.CmpXChgLoad32((handoff + 16).ToInt64(), 0, 0));
 					Debug.Fatal();
 				}
 			}
@@ -552,24 +581,32 @@ public static class LimineSecondaryProcessors
 				if (managedIpiProbe && !ApIpiProbe.Send(injectIpiFailure))
 				{
 					if (injectPreflightFailure && ApIpiProbe.PreflightFailureObserved())
+					{
 						Debug.WriteLine("x64.AP: unmasked LVT rejected before IPI send");
+						Debug.WriteLineM1("E", "smp", "probe.unmasked_lvt_rejected");
+					}
 					if (injectTlbFailure)
 					{
 						for (var attempt = 0u; attempt < PollLimit && !ApIpiProbe.TlbFailureObserved(); attempt++)
 							Native.Pause();
 						if (ApIpiProbe.TlbFailureObserved())
+						{
 							Debug.WriteLine("x64.AP: TLB replacement mismatch detected after IPI");
+							Debug.WriteLineM1("E", "smp", "probe.tlb_replacement_mismatch");
+						}
 					}
 					if (delayIpi)
 					{
 						if (Native.CmpXChgLoad32((handoff + 16).ToInt64(), 0, 0) != 1)
 						{
-							Debug.WriteLine("x64.AP: delayed IPI target left managed wait");
+							Debug.WriteLineM1("E", "smp", "probe.delayed_ipi_target_left_wait");
 							Debug.Fatal();
 						}
 						Debug.WriteLine("x64.AP: delayed IPI target remains in managed wait");
+						Debug.WriteLineM1("I", "smp", "probe.delayed_ipi_target_waiting");
 					}
 					Debug.WriteLine("x64.AP: IPI exchange failed for APIC ID: ", (ulong)id);
+					Debug.WriteLineM1("E", "smp", "probe.ipi_exchange_failed", "apic_id", (ulong)id);
 					Debug.Fatal();
 				}
 				for (var attempt = 0u; attempt < PollLimit && status == 1; attempt++)
@@ -578,6 +615,7 @@ public static class LimineSecondaryProcessors
 					if (injectCleanupFailure && ApIpiProbe.CleanupFailureObserved())
 					{
 						Debug.WriteLine("x64.AP: IPI cleanup failure retained target and mapping");
+						Debug.WriteLineM1("E", "smp", "probe.ipi_cleanup_failed");
 						Debug.Fatal();
 					}
 					Native.Pause();
@@ -586,23 +624,24 @@ public static class LimineSecondaryProcessors
 				if (status != 2)
 				{
 					// A late AP could still use the audited mapping, so keep its lock on fatal timeout.
-					Debug.WriteLine("x64.AP: managed probe did not return for APIC ID: ", (ulong)id);
+					Debug.WriteLineM1("E", "smp", "probe.managed_return_timeout", "apic_id", (ulong)id);
 					Debug.Fatal();
 				}
 				if (managedIpiProbe && !ApIpiProbe.Complete())
 				{
-					Debug.WriteLine("x64.AP: IPI completion failed for APIC ID: ", (ulong)id);
+					Debug.WriteLineM1("E", "smp", "probe.ipi_completion_failed", "apic_id", (ulong)id);
 					Debug.Fatal();
 				}
 				if (managedApicRegisterProbe && !PageTable.FinishSecondaryApicProbe(managedMtrrAddress, managedMtrrPat,
 					managedMtrrType, managedApicMapping, mappingState))
 				{
-					Debug.WriteLine("x64.AP: APIC register mapping changed during probe");
+					Debug.WriteLineM1("E", "smp", "probe.apic_mapping_changed");
 					Debug.Fatal();
 				}
 				if (managedId != (int)id + 1)
 				{
 					Debug.WriteLine("x64.AP: managed probe failed for APIC ID: ", (ulong)id);
+					Debug.WriteLineM1("E", "smp", "probe.managed_failed", "apic_id", (ulong)id);
 					Debug.Fatal();
 				}
 				if (managedApicRegisterProbe)
@@ -615,16 +654,30 @@ public static class LimineSecondaryProcessors
 					Debug.WriteLine("x64.AP: LVT timer: ", new Hex(managedApicRouting[4]));
 					Debug.WriteLine("x64.AP: LINT0: ", new Hex(managedApicRouting[5]));
 					Debug.WriteLine("x64.AP: LINT1: ", new Hex(managedApicRouting[6]));
+					Debug.WriteLineM1("D", "smp", "probe.apic_routing.svr", "apic_id", (ulong)id, "value", managedApicRouting[0]);
+					Debug.WriteLineM1("D", "smp", "probe.apic_routing.tpr", "apic_id", (ulong)id, "value", managedApicRouting[1]);
+					Debug.WriteLineM1("D", "smp", "probe.apic_routing.ppr", "apic_id", (ulong)id, "value", managedApicRouting[2]);
+					Debug.WriteLineM1("D", "smp", "probe.apic_routing.icr", "apic_id", (ulong)id, "value", managedApicRouting[3]);
+					Debug.WriteLineM1("D", "smp", "probe.apic_routing.lvt_timer", "apic_id", (ulong)id, "value", managedApicRouting[4]);
+					Debug.WriteLineM1("D", "smp", "probe.apic_routing.lint0", "apic_id", (ulong)id, "value", managedApicRouting[5]);
+					Debug.WriteLineM1("D", "smp", "probe.apic_routing.lint1", "apic_id", (ulong)id, "value", managedApicRouting[6]);
 				}
 				if (testTlb)
+				{
 					Debug.WriteLine("x64.AP: TLB remap and IPI invalidation verified for ID: ", (ulong)id);
+					Debug.WriteLineM1("I", "smp", "probe.tlb_remap_verified", "apic_id", (ulong)id);
+				}
 				if (testTimer)
+				{
 					Debug.WriteLine("x64.AP: one-shot timer verified for ID: ", (ulong)id);
+					Debug.WriteLineM1("I", "smp", "probe.one_shot_timer_verified", "apic_id", (ulong)id);
+				}
 				ManagedProbeCount++;
 			}
 			if (testException)
 			{
 				Debug.WriteLine("x64.AP: quarantine acknowledged before exception: ", (ulong)id);
+				Debug.WriteLineM1("I", "smp", "quarantine.acknowledged_before_exception", "apic_id", (ulong)id);
 				Native.CmpXChgLoad32((handoff + 28).ToInt64(), 1, 0);
 				for (var attempt = 0u; attempt < PollLimit && status == 1; attempt++)
 				{
@@ -633,7 +686,7 @@ public static class LimineSecondaryProcessors
 				}
 				if (status == 1)
 				{
-					Debug.WriteLine("x64.AP: quarantine exception probe timed out");
+					Debug.WriteLineM1("E", "smp", "probe.quarantine_exception_timeout");
 					Debug.Fatal();
 				}
 			}
@@ -641,7 +694,7 @@ public static class LimineSecondaryProcessors
 		if (managedParallelProbe)
 			FinishParallelProbe(cpus, handoffs, count, bspId);
 		CheckQuarantined(cpus, handoffs, count, bspId);
-		Debug.WriteLine("x64.AP: independently acknowledged quarantined processors: ", (ulong)QuarantinedCount);
+		Debug.WriteLineM1("I", "smp", "quarantine.processors_acknowledged", "count", (ulong)QuarantinedCount);
 	}
 
 	private static void FinishParallelProbe(Pointer cpus, Pointer handoffs, ulong count, uint bspId)
@@ -649,7 +702,7 @@ public static class LimineSecondaryProcessors
 		Interlocked.Exchange(ref parallelGate, 1);
 		if (!EnterParallelPhase() || !VerifyParallelVisibility(0))
 		{
-			Debug.WriteLine("x64.AP: parallel managed barrier or visibility failed");
+			Debug.WriteLineM1("E", "smp", "probe.parallel_visibility_failed");
 			Debug.Fatal();
 		}
 		for (var iteration = 0; iteration < ParallelIterations; iteration++)
@@ -670,7 +723,7 @@ public static class LimineSecondaryProcessors
 			}
 			if (status != 2 || Interlocked.CompareExchange(ref parallelCompleted[id], 0, 0) != 1)
 			{
-				Debug.WriteLine("x64.AP: parallel managed completion failed for APIC ID: ", (ulong)id);
+				Debug.WriteLineM1("E", "smp", "probe.parallel_completion_failed", "apic_id", (ulong)id);
 				Debug.Fatal();
 			}
 			ParallelProbeCount++;
@@ -679,18 +732,19 @@ public static class LimineSecondaryProcessors
 		if (Interlocked.CompareExchange(ref parallelFailure, 0, 0) != 0 ||
 			Interlocked.CompareExchange(ref parallelCounter, 0, 0) != (int)count * ParallelIterations)
 		{
-			Debug.WriteLine("x64.AP: parallel managed atomic count mismatch");
+			Debug.WriteLineM1("E", "smp", "probe.parallel_atomic_mismatch");
 			Debug.Fatal();
 		}
 		for (var slot = 0; slot < parallelSlotClaims.Length; slot++)
 		{
 			if (Interlocked.CompareExchange(ref parallelSlotClaims[slot], 0, 0) != 1)
 			{
-				Debug.WriteLine("x64.AP: parallel processor slot was not claimed");
+				Debug.WriteLineM1("E", "smp", "probe.parallel_slot_unclaimed");
 				Debug.Fatal();
 			}
 		}
 		Debug.WriteLine("x64.AP: parallel all-core visibility verified");
+		Debug.WriteLineM1("I", "smp", "probe.parallel_visibility_verified");
 	}
 
 	[NoSafePoint]
@@ -847,6 +901,7 @@ public static class LimineSecondaryProcessors
 			if (Native.CmpXChgLoad32((handoff + 16).ToInt64(), 0, 0) != expectedStatus)
 			{
 				Debug.WriteLine("x64.AP: quarantined processor failed for APIC ID: ", (ulong)id);
+				Debug.WriteLineM1("E", "smp", "quarantine.processor_failed", "apic_id", (ulong)id);
 				Debug.Fatal();
 			}
 		}

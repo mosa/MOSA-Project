@@ -53,6 +53,7 @@ Compiler Settings
     Compiler.SourceFiles,File name(s) of the source file(s)
     Compiler.TraceLevel,Trace level for debugging
     Compiler.x86.LegacySupport,"Currently avoids x86 BMI2 shifts; other CPU requirements remain"
+    Compiler.x64.LegacySupport,"Currently avoids x64 BMI2 shifts; other CPU requirements remain"
 
 The method scanner is off by default. When enabled with ``-scanner``, it compiles
 methods discovered from application entry points, calls and allocated types rather
@@ -121,7 +122,7 @@ Emulator Settings
 	Emulator.Serial.Host,Serial host name or IP address
 	Emulator.Serial.Port,"Serial port; 0 (the default) selects a random port from 49152 to 64999 when settings are resolved."
 	Emulator.Serial.Pipe,Serial pipe name
-	Emulator.Graphics,"Graphics device: std, cirrus, vbe, virtio, vmware"
+	Emulator.Graphics,"Graphics device: std, cirrus, vbe, virtio, vmware, ramfb. For QEMU ARM64 firmware framebuffers use ramfb; virtio VGA is unsupported. ramfb is unavailable on ARM32 raspi2b."
 	Emulator.Acceleration,"Enables CPU hardware acceleration on the emulator, if available"
 
 Explorer Settings

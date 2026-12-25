@@ -263,7 +263,7 @@ public sealed class MosaLinker
 				var displacement = (Int128)linkRequest.ReferenceSymbol.VirtualAddress + linkRequest.ReferenceOffset
 					- linkRequest.PatchSymbol.VirtualAddress - linkRequest.PatchOffset;
 				if ((displacement & 3) != 0 || displacement < -(Int128.One << 27) || displacement >= (Int128.One << 27))
-					throw new CompilerException("Linker: AArch64 branch displacement must be aligned and fit in a signed 26-bit word offset.");
+					throw new CompilerException("Linker: ARM64 branch displacement must be aligned and fit in a signed 26-bit word offset.");
 				value = unchecked((ulong)(long)displacement);
 			}
 			else

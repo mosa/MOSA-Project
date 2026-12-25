@@ -7,6 +7,27 @@ output and staging directory. Background processes attached to a Copilot session
 may terminate when that session ends; check their status rather than assuming
 they persist.
 
+## Reuse the visible monitor
+
+Keep the existing visible remote-debug console and its TFTP, ProxyDHCP and serial
+services running during image builds. Do not open a new terminal per iteration.
+Build each image in an isolated directory; do not overwrite a file being served.
+When the user authorizes a switch, first confirm the target is not booting and no
+TFTP transfers are active. Copy the completed image into the served root under a
+new unique filename and verify the copy. Prepare a new iPXE script referencing
+that filename, then atomically replace `boot.ipxe` in the same directory while
+retaining its previous version and all previously served images. If replacement
+fails because the script is in use, leave the old script intact and retry only
+when the transfer is finished. Verify the served script before restarting the
+physical target. A boot already underway may have fetched the old script, so do
+not switch during a boot.
+
+The running monitor continues using the host binaries loaded at startup. Build
+updated host tools to a separate output directory to avoid locked files; updating
+the monitor itself requires a deliberate restart, preferably in the same visible
+terminal rather than opening another window. Do not interrupt an active session
+without authorization.
+
 ## Safety and configuration
 
 - Use only the user's target and trusted lab network. ProxyDHCP and TFTP are
@@ -19,12 +40,19 @@ they persist.
   **never print, log, hardcode, commit, or pass the URL in command arguments**.
   Do not dump registry values or include it in diagnostics, exceptions, or
   screenshots. Read it only in memory when the user requests a power operation.
-- The configured Home Assistant automation accepts a JSON `action` of `on`,
-  `off`, or `cycle` and the configured device name. `off` removes power; `cycle`
-  switches it off, waits five seconds, then on. Do not perform power operations
-  or wake the machine without the user's direction. A successful webhook
-  request does not prove that the PC booted. Power and availability sensor reads
-  require a separate Home Assistant token; do not assume one is configured.
+- The local-network, POST-only Home Assistant webhook requires JSON with both
+  `action` (`on`, `off`, or `cycle`) and `device` exactly
+  `MOSA Device Power Switch`. Use `application/json`, with no auth header.
+  The secret webhook URL is read from the registry only in memory.
+  The host sends separate off/on commands, waiting 3 seconds after a successful
+  off response; a failed off response stops the sequence. It does not use
+  `cycle`, which performs off, a 5-second delay, then on in the automation.
+  Invalid actions/device names are silently ignored despite HTTP success.
+  The automation runs in single mode: calls during an active cycle are dropped,
+  not queued. It controls `switch.mosa_device_power_switch`, not Wake-on-LAN.
+  Do not perform power operations or wake the machine without the user's
+  direction. HTTP success does not prove execution, physical power state or
+  boot. Sensor reads require a separate token; do not assume one is configured.
 
 ## Quick start for the next session
 

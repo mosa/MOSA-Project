@@ -22,17 +22,48 @@ To start the x86 Nova console from the repository root::
    Windows: Demos\Run-BareMetal.Nova.Console.x86.bat
    Linux:   bash Demos/Linux/Run-BareMetal.Nova.Console.x86.sh
 
+With serial debugging enabled, Nova's shared console shell emits ``##PASS##``
+at its prompt, and its graphical desktop emits it after presenting its first
+frame. The separate x64 console shell does not emit this marker. It does not
+prove that input, wallpaper completion, or application processors work.
+Starter and TestWorld emit the marker after their initial console output.
+
 Nova
 ====
 
-Nova offers a console, an experimental x86 graphical desktop, and a supported x64 graphical desktop. Console mode is the default; run a ``Nova.Console`` script for x86, x64, or ARM32. Select the graphical desktop with ``-gui`` or the boot option ``ui=gui``; select the console with ``-console`` or ``ui=console``. An explicit ``ui=`` boot option takes precedence over these launcher switches. The x86 console scripts request four processors and start the console on the scheduler. SMP is enabled by default on supported x86 and x64 Limine boots; use ``secondary-processors=0`` to disable it. Nova's x64 graphical desktop uses the supported Limine startup path and requests SMP by default. ARM32 does not yet provide equivalent secondary-processor support. Nova's x64 console uses its own small Limine shell, while ARM32 currently provides output without keyboard input.
+Nova offers a console, an experimental x86 graphical desktop, and a supported x64 graphical desktop. Console mode is the default; run a ``Nova.Console`` script for x86, x64, or ARM32. Select the graphical desktop with ``-gui`` or the boot option ``ui=gui``; select the console with ``-console`` or ``ui=console``. An explicit ``ui=`` boot option takes precedence over these launcher switches. The x86 console scripts request four processors and start the console on the scheduler. SMP is enabled by default on supported x86 and x64 Limine boots; use ``secondary-processors=0`` to disable it. Nova's x64 graphical desktop uses the supported Limine startup path and requests SMP by default. ARM32 Raspberry Pi 2/3 APs remain parked. ARM64 has experimental per-core GICv3/timer and scheduler hooks targeting QEMU ``virt``, but no bootable Nova target or full-image QEMU validation; do not treat ARM64 SMP as supported. Nova's x64 console uses its own small Limine shell, while ARM32 currently provides output without keyboard input.
 
 To try the x64 graphical desktop in QEMU, run::
 
    Windows: Demos\Run-BareMetal.Nova.Graphical.SMP.x64.bat
    Linux:   bash Demos/Linux/Run-BareMetal.Nova.Graphical.x64.sh
 
-The Windows SMP script requests four processors and enables the procedural wallpaper. The Linux script defaults to one processor. These scripts use UEFI, 512 MiB of guest memory and the Limine boot framebuffer. The supported x64 desktop and SMP path are validated in QEMU but have not been validated on physical hardware. The x64 ACPI PM performance counter is available when supported by firmware. The framebuffer has a fixed boot-time resolution. The existing x64 console scripts remain the default console path.
+The Windows SMP script requests four processors and enables the procedural wallpaper. The Linux script defaults to one processor. These scripts use UEFI, 512 MiB of guest memory and the Limine boot framebuffer. The x64 UEFI desktop and SMP path are validated in QEMU; physical validation below used BIOS. The x64 ACPI PM performance counter is available when supported by firmware. The framebuffer has a fixed boot-time resolution. The existing x64 console scripts remain the default console path.
+
+BIOS x64 disk images also use the Limine protocol and an ELF64 kernel. A physical
+BIOS PXE boot reached the Nova desktop at 1680x1050 with four logical processors
+online across two physical cores and ``-s Compiler.x64.LegacySupport=true``.
+ACPI processor discovery and the performance timer were confirmed, and the boot
+reported ``##PASS##``. Mouse interaction was also confirmed on that machine;
+this does not establish native USB mouse driver support. The x64 desktop and SMP
+path are supported. CPU graphs and responsive stress workloads
+were also confirmed on the physical system. Use ``secondary-processors=0`` to
+isolate startup problems, or ``secondary-processors=1`` to enable SMP when firmware
+discovery works. BIOS boot does not require changing the machine's firmware to
+UEFI. Hardware compatibility still depends on firmware and drivers; multicore
+GC remains unsupported.
+
+For a requested Limine framebuffer size, use ``-video -video-width 1680
+-video-height 1050`` when generating the image. Only modes exposed by the
+firmware are available; unsupported requests may fall back to a lower resolution.
+Use zero width and height to leave selection to the bootloader.
+
+An experimental ARM32 framebuffer preview can be selected with boot options
+``ui=gui,experimental-arm32-desktop=1`` on the QEMU Raspberry Pi 2 model.
+It is not an interactive desktop: keyboard, mouse, scheduler-dependent tools,
+and timing are not yet available. Leave wallpaper at its default gradient;
+procedural wallpaper and background workers require a working scheduler.
+ARM64 does not yet have a Nova boot target.
 
 .. figure:: images/nova-desktop.png
    :alt: Nova's graphical desktop running in QEMU, showing the wallpaper and taskbar
@@ -40,7 +71,7 @@ The Windows SMP script requests four processors and enables the procedural wallp
 
    Nova's x86 desktop with its packaged wallpaper, captured in QEMU.
 
-The Linux ``Nova.Graphical.x86`` script uses the packaged wallpaper; the Windows and Linux ``Nova.Graphical.SMP.x86`` scripts use a procedural wallpaper. The x86 demo scripts launch the experimental desktop with QEMU VirtIO VGA and four processors by default. The Windows SMP script opens a window on the primary monitor with an initial VirtIO size of 80% of its work area's width and height. Add ``-fullscreen`` to use the full display, or ``-host-screen-off`` to use QEMU's default VirtIO size; the Linux scripts request a 1280x720 boot framebuffer. With the scheduler enabled, ordinary threads created through ``Scheduler.CreateThread`` are assigned round-robin across online processor slots; Nova also renders wallpaper rows with processor-pinned worker threads. A lightweight panel displays ``Desktop launching...`` as soon as kernel memory and framebuffer access are ready, before device discovery and before the desktop thread is scheduled. It then reports wallpaper loading, wallpaper drawing, and window creation until the first desktop frame is ready. The x86 graphical desktop remains experimental. The x64 desktop and SMP path are supported and QEMU-validated, but physical hardware is not validated and multicore GC is unsupported. The original artwork is ``Source/Mosa.BareMetal.Nova/Assets/Designer.png`` (the updated Designer (5) artwork). The bare-metal renderer uses the preconverted, uncompressed 24-bit ``NOVA.BMP`` alongside it; replace both when changing the artwork. The bitmap is generated using high-quality bicubic resizing of a centered 16:9 crop of the original PNG. The build copies the bitmap into ``bin/NovaAssets``; include it in the disk image when selecting the packaged wallpaper.
+The Linux ``Nova.Graphical.x86`` script uses the packaged wallpaper; the Windows and Linux ``Nova.Graphical.SMP.x86`` scripts use a procedural wallpaper. The x86 demo scripts launch the experimental desktop with QEMU VirtIO VGA and four processors by default. The Windows SMP script opens a window on the primary monitor with an initial VirtIO size of 80% of its work area's width and height. Add ``-fullscreen`` to use the full display, or ``-host-screen-off`` to use QEMU's default VirtIO size; the Linux scripts request a 1280x720 boot framebuffer. With the scheduler enabled, ordinary threads created through ``Scheduler.CreateThread`` are assigned round-robin across online processor slots; Nova also renders wallpaper rows with processor-pinned worker threads. A lightweight panel displays ``Desktop launching...`` as soon as kernel memory and framebuffer access are ready, before device discovery and before the desktop thread is scheduled. It then reports wallpaper loading, wallpaper drawing, and window creation until the first desktop frame is ready. The x86 graphical desktop remains experimental. The x64 desktop and SMP path are QEMU-validated, and physical BIOS startup was confirmed as described above; multicore GC remains unsupported. The original artwork is ``Source/Mosa.BareMetal.Nova/Assets/Designer.png`` (the updated Designer (5) artwork). The bare-metal renderer uses the preconverted, uncompressed 24-bit ``NOVA.BMP`` alongside it; replace both when changing the artwork. The bitmap is generated using high-quality bicubic resizing of a centered 16:9 crop of the original PNG. The build copies the bitmap into ``bin/NovaAssets``; include it in the disk image when selecting the packaged wallpaper.
 
 For a fixed standard VGA framebuffer use ``-video -video-width 640 -video-height 480 -bootoptions serialdebug,ui=gui``. On x86, Nova automatically selects VirtIO if available, or the boot framebuffer otherwise; ``windowsdisplay=virtio``, ``windowsdisplay=auto`` and ``windowsdisplay=multiboot`` override that choice. With VirtIO, Nova starts from the boot resolution (640x480 if unavailable), then checks the current host display size before creating the desktop and starting the wallpaper renderer. This avoids a redundant wallpaper render when the host size already differs at startup. ``windowsdisplay=virtio`` requires an online VirtIO GPU.
 
@@ -54,6 +85,15 @@ A large translucent architecture label in the upper-left corner identifies the r
 
 The taskbar shows the system clock at the far right in 24-hour ``HH:mm`` format, next to the CPU indicator. It uses the guest's hardware real-time clock (as configured by QEMU), not elapsed time since boot, and updates when the minute changes.
 
+The PS/2 mouse applies movement directly without smoothing or speed scaling.
+Corrupt controller bytes are discarded and reported through deferred diagnostics.
+
+When the performance counter is unavailable, desktop metrics refresh on real-time
+clock second changes. All monitor windows share one sample per second, so opening
+or redrawing Threads Monitor does not insert gaps into the CPU graph.
+Stress workers run at Low priority and yield between bounded batches (or
+Mandelbrot rows) to leave time for desktop input.
+
 Open **System console** from the **Nova** menu to view read-only desktop status history. It records startup, the initial display device and dimensions, first-frame presentation, wallpaper completion, and important warnings. Resize messages show the old and new sizes and the signed width and height differences in pixels; a second message marks presentation of the resized desktop. There are no per-frame or routine polling messages. Use Page Up, Page Down or the scrollbar to browse the bounded 1,024-line history. Closing hides the console without discarding history; reopening restores it, and its taskbar button restores it when minimized. The separate **Boot console** retains the original boot output.
 
 System-console timestamps show elapsed seconds with one decimal place. On supported x86 boots, the 64-bit HPET uptime clock starts during early kernel platform initialization, before device services and the desktop; bootloader time and the earliest setup preceding clock discovery are excluded. It is independent of wall-clock changes and the short wrapping performance counter. Without a supported HPET, messages explicitly show ``time unavailable``. Existing serial diagnostics remain available with ``serialdebug``.
@@ -66,7 +106,7 @@ System-console timestamps show elapsed seconds with one decimal place. On suppor
 * **File Explorer** browses FAT volumes without writing to disk. Select a directory and press Enter to open it, Backspace to go up, or F5 to refresh. The selected entry shows size or directory information, attributes and first cluster.
 * **New terminal**, **Boot console**, **Main terminal** and **About** open the other desktop windows. The read-only boot console retains captured startup output across closing and reopening; it excludes serial debug output and reports truncation. Terminals retain up to 1,024 rows of history. Page Up and Page Down navigate scrollback; click the right-hand scrollbar track to page or drag its thumb to choose a position. Typing returns to the latest output, and ``clear`` clears history.
 
-The main terminal supports resizing, maximizing, and the ``console`` and ``bench`` commands. ``bench`` runs each named terminal benchmark three times and appends best, average and worst durations in milliseconds without clearing history. Tests are text writes at four line counts, off-screen text drawing, visible progress-frame presentation, incremental scrolling and full-redraw scrolling. Best means fastest; lower times are better. It runs synchronously, so the desktop is unresponsive until it finishes. Use ``help`` to list terminal commands and ``clear`` to clear its history. Both graphical shells support the case-insensitive commands ``ShowCPU``, ``ShowISA``, ``ShowPCI``, ``ShowDisks``, ``ShowFS``, ``ShowThreads`` and ``ShowService``. ``ShowService`` lists registered kernel service names and their count; it is also available in the console shell. Reports go directly to the requesting terminal without redirecting background writers. The Boot and System consoles are read-only, not command terminals. Physical scanout can tear. ARM32 selects console mode automatically.
+The main terminal supports resizing, maximizing, and the ``console`` and ``bench`` commands. ``bench`` runs each named terminal benchmark three times and appends best, average and worst durations in milliseconds without clearing history. Tests are text writes at four line counts, off-screen text drawing, visible progress-frame presentation, incremental scrolling and full-redraw scrolling. Best means fastest; lower times are better. It runs synchronously, so the desktop is unresponsive until it finishes. Use ``help`` to list terminal commands and ``clear`` to clear its history. Both graphical shells support the case-insensitive commands ``ShowCPU``, ``ShowISA``, ``ShowPCI``, ``ShowDisks``, ``ShowFS``, ``ShowThreads`` and ``ShowService``. ``ShowService`` lists registered kernel service names and their count; it is also available in the console shell. Reports go directly to the requesting terminal without redirecting background writers. The Boot and System consoles are read-only, not command terminals. Physical scanout can tear. ARM32 defaults to console mode; its opt-in framebuffer preview is not interactive.
 
 Other bare-metal projects
 =========================

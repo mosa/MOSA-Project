@@ -38,6 +38,10 @@ public static class HAL
 
 	public static void EnableAllInterrupts() => hardwareAbstraction.EnableInterrupts();
 
+	public static void EnableHardwareInterrupt(byte irq) => hardwareAbstraction.EnableHardwareInterrupt(irq);
+
+	public static void DisableHardwareInterrupt(byte irq) => hardwareAbstraction.DisableHardwareInterrupt(irq);
+
 	[NoSafePoint]
 	public static uint SaveAndDisableInterrupts() => hardwareAbstraction.SaveAndDisableInterrupts();
 
@@ -66,6 +70,10 @@ public static class HAL
 	public static void DebugWrite(string message) => hardwareAbstraction.DebugWrite(message);
 
 	public static void DebugWriteLine(string message) => hardwareAbstraction.DebugWriteLine(message);
+
+	public static void DebugWriteLineM1(string severity, string component, string eventName, string key, string value) => hardwareAbstraction.DebugWriteLineM1(severity, component, eventName, key, value);
+
+	public static void DebugWriteLineM1(string severity, string component, string eventName, string key1, string value1, string key2, ulong value2) => hardwareAbstraction.DebugWriteLineM1(severity, component, eventName, key1, value1, key2, value2);
 
 	[DoesNotReturn]
 	public static void Abort(string message) => hardwareAbstraction.Abort(message);

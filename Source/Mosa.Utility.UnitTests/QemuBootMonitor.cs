@@ -11,10 +11,16 @@ namespace Mosa.Utility.UnitTests;
 internal sealed class QemuBootMonitor : IDisposable
 {
 	private readonly TcpListener listener = new(IPAddress.Loopback, 0);
+	private readonly bool hasVgaConsole;
 	private TcpClient client;
 
-	public QemuBootMonitor()
+	public QemuBootMonitor() : this(true)
 	{
+	}
+
+	public QemuBootMonitor(bool hasVgaConsole)
+	{
+		this.hasVgaConsole = hasVgaConsole;
 		listener.Start();
 	}
 
@@ -50,6 +56,10 @@ internal sealed class QemuBootMonitor : IDisposable
 			var registers = Execute(reader, writer, "human-monitor-command", new Dictionary<string, string> { ["command-line"] = "info registers" });
 			foreach (var line in registers.Split('\n', StringSplitOptions.RemoveEmptyEntries))
 				output($"  {line.TrimEnd()}");
+
+			if (!hasVgaConsole)
+				return;
+
 			var memory = Execute(reader, writer, "human-monitor-command", new Dictionary<string, string> { ["command-line"] = "xp /2000xh 0xb8000" });
 			output("QEMU VGA console:");
 			var console = DecodeVgaConsole(memory).ToArray();

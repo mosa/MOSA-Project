@@ -35,16 +35,9 @@ public sealed class Teq : ARM32Instruction
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsPhysicalRegister)
 		{
 			opcodeEncoder.Append4Bits(GetConditionCode(node.ConditionCode));
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append4Bits(0b1001);
-			opcodeEncoder.Append1Bit(0b1);
+			opcodeEncoder.Append8Bits(0x13);
 			opcodeEncoder.Append4Bits(node.Operand1.Register.RegisterCode);
-			opcodeEncoder.Append4Bits(0b0000);
-			opcodeEncoder.Append4Bits(0b0000);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append12Bits(0x000);
 			opcodeEncoder.Append4Bits(node.Operand2.Register.RegisterCode);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
@@ -54,10 +47,7 @@ public sealed class Teq : ARM32Instruction
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsConstant)
 		{
 			opcodeEncoder.Append4Bits(GetConditionCode(node.ConditionCode));
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append1Bit(0b1);
-			opcodeEncoder.Append4Bits(0b1001);
-			opcodeEncoder.Append1Bit(0b1);
+			opcodeEncoder.Append8Bits(0x33);
 			opcodeEncoder.Append4Bits(node.Operand1.Register.RegisterCode);
 			opcodeEncoder.Append4Bits(0b0000);
 			opcodeEncoder.Append12BitImmediate(node.Operand2);

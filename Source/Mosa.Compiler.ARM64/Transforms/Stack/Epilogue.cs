@@ -31,7 +31,7 @@ public sealed class Epilogue : BaseTransform
 		if (stackSize > 0 || (stackSize & 15) != 0)
 			throw new CompilerException($"Invalid ARM64 stack frame size: {stackSize}");
 
-		context.AppendInstruction(ARM64.Add64, transform.StackPointer, transform.StackFrame, Operand.CreateConstant64(-(long)stackSize));
+		context.AppendInstruction(ARM64.Add64, transform.StackPointer, transform.StackFrame, Operand.Constant64_0);
 		context.AppendInstruction2(ARM64.Ldp64, transform.StackFrame, transform.LinkRegister, transform.StackPointer, Operand.Constant64_0);
 		context.AppendInstruction(ARM64.Add64, transform.StackPointer, transform.StackPointer, Operand.CreateConstant64(16));
 		context.AppendInstruction(ARM64.Ret);

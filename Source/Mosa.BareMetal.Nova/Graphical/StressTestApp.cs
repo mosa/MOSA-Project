@@ -47,7 +47,8 @@ internal sealed class StressTestApp
 		Draw(surface, glyphs, 8, 8, "Stress Test Manager", 0xFF80C8FF);
 		Button(surface, glyphs, 8, 32, 72, "All on", true);
 		Button(surface, glyphs, 88, 32, 72, "All off", false);
-		Button(surface, glyphs, 168, 32, 112, randomCycle ? "Random: On" : "Random: Off", randomCycle);
+		var randomLabel = Platform.GetPerformanceCounterFrequency() == 0 ? "Random: N/A" : randomCycle ? "Random: On" : "Random: Off";
+		Button(surface, glyphs, 168, 32, 112, randomLabel, randomCycle);
 		Draw(surface, glyphs, 8, 64, "Worker", 0xFF80C8FF);
 		Draw(surface, glyphs, 168, 64, "Thread ID", 0xFF80C8FF);
 		Draw(surface, glyphs, 256, 64, "Batches", 0xFF80C8FF);
@@ -122,6 +123,13 @@ internal sealed class StressTestApp
 
 	private void SetRandomCycle(bool enabled)
 	{
+		if (enabled && Platform.GetPerformanceCounterFrequency() == 0)
+		{
+			randomCycle = false;
+			Debug.WriteLineM1("W", "nova", "stress.random_timer_unavailable");
+			return;
+		}
+
 		randomCycle = enabled;
 		if (!enabled)
 			return;
@@ -152,11 +160,11 @@ internal sealed class StressTestApp
 		if (enabled && !worker.Created)
 		{
 			worker.Memory = new uint[65536];
-			worker.Slot = Scheduler.CreateThread(entryPoints[index], names[index]);
+			worker.Slot = Scheduler.CreateThread(entryPoints[index], names[index], SchedulerPriority.Low);
 			worker.Created = true;
 		}
 		Interlocked.Exchange(ref worker.Enabled, enabled ? 1 : 0);
-		Debug.WriteLine("Nova stress worker=" + (index + 1) + " enabled=" + (enabled ? 1 : 0));
+		Mosa.Kernel.BareMetal.Debug.WriteLineM1("I", "nova", "stress.worker.updated", "worker", (ulong)(index + 1), "enabled", enabled ? 1UL : 0UL);
 	}
 
 	private static int Read(ref int value) => Interlocked.CompareExchange(ref value, 0, 0);
@@ -213,7 +221,9 @@ internal sealed class StressTestApp
 			{
 				GenerateMandelbrotRow(worker.Memory, row);
 				Interlocked.Exchange(ref worker.RowsCompleted, row + 1);
+				Platform.Scheduler.Yield();
 			}
+
 			if (row != MandelbrotSize)
 				continue;
 			var finished = GetUptimeTenths();
@@ -287,7 +297,7 @@ internal sealed class StressTestApp
 			}
 			Interlocked.Exchange(ref worker.Checksum, unchecked((int)value));
 			Interlocked.Increment(ref worker.Batches);
-			// Timer preemption gives the desktop a slice; check pause between bounded batches.
+			Platform.Scheduler.Yield();
 		}
 	}
 

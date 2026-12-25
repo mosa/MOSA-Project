@@ -55,6 +55,10 @@ public static class X86
 	public static readonly BaseInstruction Int = new Int();
 	public static readonly BaseInstruction Fxsave = new Fxsave();
 	public static readonly BaseInstruction Fxrstor = new Fxrstor();
+	public static readonly BaseInstruction Xsave = new Xsave();
+	public static readonly BaseInstruction Xrstor = new Xrstor();
+	public static readonly BaseInstruction Xgetbv = new Xgetbv();
+	public static readonly BaseInstruction Xsetbv = new Xsetbv();
 	public static readonly BaseInstruction Invlpg = new Invlpg();
 	public static readonly BaseInstruction IRetd = new IRetd();
 	public static readonly BaseInstruction Jmp = new Jmp();
@@ -108,6 +112,7 @@ public static class X86
 	public static readonly BaseInstruction Out32 = new Out32();
 	public static readonly BaseInstruction Pause = new Pause();
 	public static readonly BaseInstruction Pextrd32 = new Pextrd32();
+	public static readonly BaseInstruction Pinsrd32 = new Pinsrd32();
 	public static readonly BaseInstruction Pop32 = new Pop32();
 	public static readonly BaseInstruction Popad = new Popad();
 	public static readonly BaseInstruction Push32 = new Push32();

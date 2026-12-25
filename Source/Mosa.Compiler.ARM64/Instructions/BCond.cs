@@ -34,8 +34,7 @@ public sealed class BCond : ARM64Instruction
 		System.Diagnostics.Debug.Assert(node.OperandCount == 0);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
-		opcodeEncoder.Append4Bits(0b0101);
-		opcodeEncoder.Append4Bits(0b0100);
+		opcodeEncoder.Append8Bits(0x54);
 		opcodeEncoder.EmitRelative19x4(node.BranchTarget1.Label);
 		opcodeEncoder.Append1Bit(0b0);
 		opcodeEncoder.Append4Bits(GetConditionCode(node.ConditionCode));

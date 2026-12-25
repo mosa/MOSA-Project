@@ -45,7 +45,9 @@ namespace Mosa.Compiler.ARM32.Transforms
 			{
 				var operand2 = context.Operand2;
 
-				operand1 = MoveConstantToRegister(transform, context, operand1);
+				operand1 = operand1.IsFloatingPoint
+					? MoveConstantToFloatRegister(transform, context, operand1)
+					: MoveConstantToRegister(transform, context, operand1);
 
 				operand2 = operand2.IsFloatingPoint
 					? MoveConstantToFloatRegisterOrImmediate(transform, context, operand2, allowImmediate)
@@ -257,6 +259,10 @@ namespace Mosa.Compiler.ARM32.Transforms
 		private static Operand LimitOffsetToRange(Transform transform, Context context, Operand offsetOperand, int bits, out bool upDirection)
 		{
 			upDirection = true;
+
+			// Retain stack identity so register allocation reloads the value, not its offset.
+			if (offsetOperand.IsOnStack)
+				return offsetOperand;
 
 			if (offsetOperand.IsResolvedConstant)
 			{

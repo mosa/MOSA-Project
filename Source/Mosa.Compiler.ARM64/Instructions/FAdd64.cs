@@ -27,11 +27,9 @@ public sealed class FAdd64 : ARM64Instruction
 		if (node.Operand1.IsFloatingPointRegister && node.Operand1.Register.IsFloatingPoint && node.Operand1.IsR8 && node.Result.IsFloatingPointRegister && node.Result.Register.IsFloatingPoint && node.Result.IsR8 && node.Operand2.IsFloatingPointRegister && node.Operand2.Register.IsFloatingPoint && node.Operand2.IsR8)
 		{
 			opcodeEncoder.Append8Bits(0b00011110);
-			opcodeEncoder.Append2Bits(0b01);
-			opcodeEncoder.Append1Bit(0b1);
+			opcodeEncoder.Append3Bits(0b011);
 			opcodeEncoder.Append5Bits(node.Operand2.Register.RegisterCode);
-			opcodeEncoder.Append4Bits(0b0010);
-			opcodeEncoder.Append2Bits(0b10);
+			opcodeEncoder.Append6Bits(0b001010);
 			opcodeEncoder.Append5Bits(node.Operand1.Register.RegisterCode);
 			opcodeEncoder.Append5Bits(node.Result.Register.RegisterCode);
 

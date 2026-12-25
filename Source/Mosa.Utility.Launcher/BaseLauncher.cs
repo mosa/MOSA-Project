@@ -46,13 +46,11 @@ public class BaseLauncher
 
 	protected Process CreateApplicationProcess(string app, string args)
 	{
-		/*
-		if (MosaSettings.Diagnostic)
-		{
-			OutputStatus($"Starting Application: {app}");
-			OutputStatus($"Arguments: {args}");
-		}
-		*/
+		//if (MosaSettings.Diagnostic)
+		//{
+		//	OutputStatus($"Starting Application: {app}");
+		//	OutputStatus($"Arguments: {args}");
+		//}
 
 		var startInfo = new ProcessStartInfo
 		{

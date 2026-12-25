@@ -193,6 +193,10 @@ public static class Boot
 		{
 			BootSettings.EnableDebugOutput = true;
 			Debug.Enable();
+
+			Console.WriteLine((Mosa.Runtime.x64.Native.GetCR4() & (1UL << 18)) != 0
+				? "MOSA X64 XSAVE ENABLED" : "MOSA X64 XSAVE DISABLED");
+
 			firstWorkerState = BootPageAllocator.AllocatePage();
 			secondWorkerState = BootPageAllocator.AllocatePage();
 			thirdWorkerState = BootPageAllocator.AllocatePage();
@@ -200,6 +204,11 @@ public static class Boot
 			Mosa.Runtime.x64.ExtendedState.Save(secondWorkerState.ToUInt64());
 			firstWorkerState.Store32(24, 0x3F80);
 			secondWorkerState.Store32(24, 0x5F80);
+			firstWorkerState.Store64(400, 0x1122334455667788UL);
+			firstWorkerState.Store64(408, 0x99AABBCCDDEEFF00UL);
+			secondWorkerState.Store64(400, 0xFEDCBA9876543210UL);
+			secondWorkerState.Store64(408, 0x0123456789ABCDEFUL);
+
 			schedulerResponse = new object();
 			firstSchedulerThread = Scheduler.CreateThread(SchedulerFirstWorker);
 			Scheduler.CreateThread(SchedulerSecondWorker);
@@ -382,8 +391,11 @@ public static class Boot
 
 	private static void CheckSchedulerState(Pointer state, uint expectedMxcsr)
 	{
+		var expectedLow = expectedMxcsr == 0x3F80 ? 0x1122334455667788UL : expectedMxcsr == 0x5F80 ? 0xFEDCBA9876543210UL : 0UL;
+		var expectedHigh = expectedMxcsr == 0x3F80 ? 0x99AABBCCDDEEFF00UL : expectedMxcsr == 0x5F80 ? 0x0123456789ABCDEFUL : 0UL;
+
 		Mosa.Runtime.x64.ExtendedState.Save(state.ToUInt64());
-		if (state.Load32(24) != expectedMxcsr)
+		if (state.Load32(24) != expectedMxcsr || state.Load64(400) != expectedLow || state.Load64(408) != expectedHigh)
 		{
 			Console.WriteLine("MOSA X64 ERROR: scheduler extended state mismatch");
 			Debug.Fatal();
@@ -400,9 +412,14 @@ public static class Boot
 		interruptReturnState = BootPageAllocator.AllocatePage();
 		var top = interruptReturnStack + 4 * Page.Size;
 		var frame = top - 256;
-		var extended = new Pointer((frame.ToUInt64() & ~15UL) - 512);
+		var extended = new Pointer((frame.ToUInt64() - 640) & ~63UL);
+
+		for (var offset = 0u; offset < 576; offset += 8)
+			extended.Store64(offset, 0UL);
+
 		extended.Store16(0, 0x037F);
 		extended.Store32(24, 0x3F80);
+		extended.Store64(512, 3UL);
 		frame.Store64(136, Intrinsic.GetDelegateMethodAddress(new Action(InterruptReturnTarget)).ToUInt64());
 		frame.Store64(144, Mosa.Runtime.x64.Native.GetCS());
 		frame.Store64(152, 2UL);

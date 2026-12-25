@@ -22,8 +22,7 @@ public sealed class CpuId : X86Instruction
 		System.Diagnostics.Debug.Assert(node.OperandCount == 2);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
-		opcodeEncoder.Append8Bits(0x0F);
-		opcodeEncoder.Append8Bits(0xA2);
+		opcodeEncoder.Append16Bits(0x0FA2);
 
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 	}

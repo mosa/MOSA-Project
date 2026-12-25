@@ -24,11 +24,8 @@ public sealed class Movt64 : ARM64Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register == node.Result.Register && node.Operand2.IsResolvedConstant && node.Operand2.ConstantUnsigned64 <= 65535)
 		{
-			opcodeEncoder.Append1Bit(0b1);
-			opcodeEncoder.Append2Bits(0b11);
-			opcodeEncoder.Append4Bits(0b1001);
-			opcodeEncoder.Append2Bits(0b01);
-			opcodeEncoder.Append2Bits(0b01);
+			opcodeEncoder.Append7Bits(0b1111001);
+			opcodeEncoder.Append4Bits(0x5);
 			opcodeEncoder.Append16BitImmediate(node.Operand2);
 			opcodeEncoder.Append5Bits(node.Result.Register.RegisterCode);
 
@@ -38,11 +35,8 @@ public sealed class Movt64 : ARM64Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register == node.Result.Register && node.Operand2.IsUnresolvedConstant)
 		{
-			opcodeEncoder.Append1Bit(0b1);
-			opcodeEncoder.Append2Bits(0b11);
-			opcodeEncoder.Append4Bits(0b1001);
-			opcodeEncoder.Append2Bits(0b01);
-			opcodeEncoder.Append2Bits(0b01);
+			opcodeEncoder.Append7Bits(0b1111001);
+			opcodeEncoder.Append4Bits(0x5);
 			opcodeEncoder.Append16BitImmediate(node.Operand2, 16);
 			opcodeEncoder.Append5Bits(node.Result.Register.RegisterCode);
 

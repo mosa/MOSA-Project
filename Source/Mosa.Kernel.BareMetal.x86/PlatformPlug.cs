@@ -18,6 +18,12 @@ public static class PlatformPlug
 	public static void ForceInclude()
 	{ }
 
+	[Plug("Mosa.Kernel.BareMetal.Platform::SupportsPCServices")]
+	public static bool SupportsPCServices() => true;
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::SupportsEarlyPCIDiagnostics")]
+	public static bool SupportsEarlyPCIDiagnostics() => true;
+
 	[NoSafePoint]
 	[Plug("Mosa.Runtime.MonitorSupport::GetCurrentOwner")]
 	public static uint GetMonitorOwner() => BareMetal.Scheduler.CurrentMonitorOwner;
@@ -29,6 +35,13 @@ public static class PlatformPlug
 	[NoSafePoint]
 	[Plug("Mosa.Runtime.MonitorSupport::OnReleased")]
 	public static void MonitorReleased(uint owner) => BareMetal.Scheduler.RecordMonitorReleased(owner);
+
+	[Plug("System.Threading.Thread::Yield")]
+	public static bool ThreadYield()
+	{
+		BareMetal.Scheduler.YieldForMonitor();
+		return true;
+	}
 
 	[NoSafePoint]
 	[Plug("Mosa.Runtime.MonitorSupport::OnContention")]
@@ -45,20 +58,20 @@ public static class PlatformPlug
 	[Plug("Mosa.Kernel.BareMetal.Platform::Setup")]
 	public static void Setup(Pointer stackFrame)
 	{
-		Debug.WriteLine("x86.PlatformPlug:Setup()");
+		Debug.WriteLineM1("D", "boot", "x86_platform.setup.begin");
 
 		var eax = stackFrame.Load32(-4);
 		var ebx = stackFrame.LoadPointer(-16);
 
 		ProcessorTopology.SetBootstrapStackFrame(stackFrame);
 		Multiboot.Setup(ebx, eax);
-		Debug.WriteLine("x86.PlatformPlug:Setup() [Exit]");
+		Debug.WriteLineM1("D", "boot", "x86_platform.setup.complete");
 	}
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::Initialize")]
 	public static void Initialize()
 	{
-		Debug.WriteLine("x86.PlatformPlug:Initialize()");
+		Debug.WriteLineM1("D", "boot", "x86_platform.initialize.begin");
 
 		SSE.Setup();
 		PIC.Setup();
@@ -71,7 +84,19 @@ public static class PlatformPlug
 
 		AcpiProcessorDiscovery.Discover();
 
-		Debug.WriteLine("x86.PlatformPlug:Initialize() [Exit]");
+		Debug.WriteLineM1("D", "boot", "x86_platform.initialize.complete");
+	}
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::ReportStartupCpuFeatures")]
+	public static void ReportStartupCpuFeatures()
+	{
+		var maximumLeaf = Native.CpuIdEAX(0, 0);
+		var leaf1 = maximumLeaf >= 1 ? Native.CpuIdECX(1, 0) : 0;
+		var leaf7 = maximumLeaf >= 7 ? Native.CpuIdEBX(7, 0) : 0;
+
+		Debug.WriteLineM1("I", "cpu", "features.x86", "bmi1", (leaf7 & 8u) != 0 ? 1UL : 0UL, "bmi2", (leaf7 & 256u) != 0 ? 1UL : 0UL);
+		Debug.WriteLineM1("I", "cpu", "features.x86_extended", "sse41", (leaf1 & 0x80000u) != 0 ? 1UL : 0UL, "popcnt", (leaf1 & 0x800000u) != 0 ? 1UL : 0UL);
+		Debug.WriteLineM1("D", "cpu", "control.x86", "cr0_em", (Native.GetCR0() & 4u) != 0 ? 1UL : 0UL, "cr4_osfxsr", (Native.GetCR4() & 0x200u) != 0 ? 1UL : 0UL);
 	}
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetBootReservedRegion")]
@@ -175,14 +200,20 @@ public static class PlatformPlug
 	[NoSafePoint]
 	public static class InterruptPlug
 	{
-		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Setup")]
-		public static void Setup() => IDT.Setup();
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Initialize")]
+		public static void Initialize() => IDT.Setup();
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::BroadcastFixedVector")]
 		public static void BroadcastFixedVector(uint vector) => LocalAPIC.BroadcastFixedVector((byte)vector);
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::SetHandler")]
 		public static void SetHandler(InterruptHandler handler) => IDT.SetInterruptHandler(handler);
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::SupportsDeferredDispatch")]
+		public static bool SupportsDeferredDispatch() => true;
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::GetDeviceIRQ")]
+		public static int GetDeviceIRQ(uint interrupt) => interrupt is >= 0x20 and < 0x30 ? (int)(interrupt - 0x20) : -1;
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Enable")]
 		public static void Enable() => Native.Sti();

@@ -146,6 +146,234 @@
 			]
 		},
 		{
+			"Name": "FCvt32To64",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Convert single precision to double precision",
+			"OpcodeEncoding": [
+				{ "Condition": "[fp32tofp64]", "Encoding": "0x1E22|110000|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1" }
+			]
+		},
+		{
+			"Name": "FCvt64To32",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Convert double precision to single precision",
+			"OpcodeEncoding": [
+				{ "Condition": "[fp64tofp32]", "Encoding": "0x1E62|010000|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1" }
+			]
+		},
+		{
+			"Name": "SCvtF32To32",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Convert signed 32-bit integer to single precision",
+			"OpcodeEncoding": [
+				{ "Condition": "[int32fpresult]", "Encoding": "0x1E22|000000|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1" }
+			]
+		},
+		{
+			"Name": "SCvtF32To64",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Convert signed 32-bit integer to double precision",
+			"OpcodeEncoding": [
+				{ "Condition": "[int32fp64result]", "Encoding": "0x1E62|000000|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1" }
+			]
+		},
+		{
+			"Name": "SCvtF64To64",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Convert signed 64-bit integer to double precision",
+			"OpcodeEncoding": [
+				{ "Condition": "[int64fpresult]", "Encoding": "0x9E62|000000|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1" }
+			]
+		},
+		{
+			"Name": "UCvtF32To64",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Convert unsigned 32-bit integer to double precision",
+			"OpcodeEncoding": [
+				{ "Condition": "[int32fp64result]", "Encoding": "0x1E63|000000|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1" }
+			]
+		},
+		{
+			"Name": "UCvtF64To64",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Convert unsigned 64-bit integer to double precision",
+			"OpcodeEncoding": [
+				{ "Condition": "[int64fpresult]", "Encoding": "0x9E63|000000|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1" }
+			]
+		},
+		{
+			"Name": "FCvtZS32To32",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Convert single precision to signed 32-bit integer toward zero",
+			"OpcodeEncoding": [
+				{ "Condition": "[fp32intresult]", "Encoding": "0x1E38|000000|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1" }
+			]
+		},
+		{
+			"Name": "FCvtZS64To32",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Convert double precision to signed 32-bit integer toward zero",
+			"OpcodeEncoding": [
+				{ "Condition": "[fp64int32result]", "Encoding": "0x1E78|000000|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1" }
+			]
+		},
+		{
+			"Name": "FCvtZS32To64",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Convert single precision to signed 64-bit integer toward zero",
+			"OpcodeEncoding": [
+				{ "Condition": "[fp32int64result]", "Encoding": "0x9E38|000000|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1" }
+			]
+		},
+		{
+			"Name": "FCvtZS64To64",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Convert double precision to signed 64-bit integer toward zero",
+			"OpcodeEncoding": [
+				{ "Condition": "[fp64intresult]", "Encoding": "0x9E78|000000|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1" }
+			]
+		},
+		{
+			"Name": "FCvtZU32To32",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Convert single precision to unsigned 32-bit integer toward zero",
+			"OpcodeEncoding": [
+				{ "Condition": "[fp32intresult]", "Encoding": "0x1E39|000000|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1" }
+			]
+		},
+		{
+			"Name": "FCvtZU64To32",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Convert double precision to unsigned 32-bit integer toward zero",
+			"OpcodeEncoding": [
+				{ "Condition": "[fp64int32result]", "Encoding": "0x1E79|000000|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1" }
+			]
+		},
+		{
+			"Name": "FCvtZU32To64",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Convert single precision to unsigned 64-bit integer toward zero",
+			"OpcodeEncoding": [
+				{ "Condition": "[fp32int64result]", "Encoding": "0x9E39|000000|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1" }
+			]
+		},
+		{
+			"Name": "FCvtZU64To64",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Convert double precision to unsigned 64-bit integer toward zero",
+			"OpcodeEncoding": [
+				{ "Condition": "[fp64intresult]", "Encoding": "0x9E79|000000|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1" }
+			]
+		},
+		{
+			"Name": "Frintm32",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Round single precision toward negative infinity",
+			"OpcodeEncoding": [
+				{ "Condition": "[fp32result]", "Encoding": "0x1E25|010000|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1" }
+			]
+		},
+		{
+			"Name": "Frintm64",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Round double precision toward negative infinity",
+			"OpcodeEncoding": [
+				{ "Condition": "[fp64result]", "Encoding": "0x1E65|010000|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1" }
+			]
+		},
+		{
+			"Name": "FSqrt32",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Single-precision square root",
+			"OpcodeEncoding": [
+				{ "Condition": "[fp32result]", "Encoding": "0x1E21|110000|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1" }
+			]
+		},
+		{
+			"Name": "FSqrt64",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Double-precision square root",
+			"OpcodeEncoding": [
+				{ "Condition": "[fp64result]", "Encoding": "0x1E61|110000|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1" }
+			]
+		},
+		{
 			"Name": "FMovToInt32",
 			"FamilyName": "ARM64",
 			"FlagsUnchanged": "NZCV",
@@ -236,6 +464,166 @@
 			"OpcodeEncoding": [
 				{ "Condition": "[gpr64nosp]", "Encoding": "0xD51B|0x44|001|[rt]", "Append": "rt=reg5:o1" }
 			]
+		},
+		{
+			"Name": "MrsMpidrEl1",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 0,
+			"ResultCount": 1,
+			"Description": "Read the multiprocessor affinity register",
+			"OpcodeEncoding": [{ "Condition": "[resultgpr64nosp]", "Encoding": "0xD538|0x00|101|[rt]", "Append": "rt=reg5:r" }]
+		},
+		{
+			"Name": "MrsCntfrqEl0",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 0,
+			"ResultCount": 1,
+			"Description": "Read the counter-timer frequency register",
+			"OpcodeEncoding": [{ "Condition": "[resultgpr64nosp]", "Encoding": "0xD53B|0xE0|000|[rt]", "Append": "rt=reg5:r" }]
+		},
+		{
+			"Name": "MrsIccIar1El1",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 0,
+			"ResultCount": 1,
+			"Description": "Read the interrupt acknowledge register",
+			"OpcodeEncoding": [{ "Condition": "[resultgpr64nosp]", "Encoding": "0xD538|0xCC|000|[rt]", "Append": "rt=reg5:r" }]
+		},
+		{
+			"Name": "MrsDaif",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 0,
+			"ResultCount": 1,
+			"Description": "Read the interrupt mask register",
+			"OpcodeEncoding": [{ "Condition": "[resultgpr64nosp]", "Encoding": "0xD53B|0x42|001|[rt]", "Append": "rt=reg5:r" }]
+		},
+		{
+			"Name": "MsrIccEoir1El1",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 0,
+			"Description": "Write the end-of-interrupt register",
+			"OpcodeEncoding": [{ "Condition": "[gpr64nosp]", "Encoding": "0xD518|0xCC|001|[rt]", "Append": "rt=reg5:o1" }]
+		},
+		{
+			"Name": "MsrCntpTvalEl0",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 0,
+			"Description": "Write the physical timer value register",
+			"OpcodeEncoding": [{ "Condition": "[gpr64nosp]", "Encoding": "0xD51B|0xE2|000|[rt]", "Append": "rt=reg5:o1" }]
+		},
+		{
+			"Name": "MsrCntpCtlEl0",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 0,
+			"Description": "Write the physical timer control register",
+			"OpcodeEncoding": [{ "Condition": "[gpr64nosp]", "Encoding": "0xD51B|0xE2|001|[rt]", "Append": "rt=reg5:o1" }]
+		},
+		{
+			"Name": "MsrDaif",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 0,
+			"Description": "Write the interrupt mask register",
+			"OpcodeEncoding": [{ "Condition": "[gpr64nosp]", "Encoding": "0xD51B|0x42|001|[rt]", "Append": "rt=reg5:o1" }]
+		},
+		{
+			"Name": "DaifClr",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 0,
+			"ResultCount": 0,
+			"Description": "Clear interrupt mask bits",
+			"OpcodeEncoding": [{ "Condition": "", "Encoding": "0xD50342FF" }]
+		},
+		{
+			"Name": "DaifSet",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 0,
+			"ResultCount": 0,
+			"Description": "Set interrupt mask bits",
+			"OpcodeEncoding": [{ "Condition": "", "Encoding": "0xD50342DF" }]
+		},
+		{
+			"Name": "MsrIccSreEl1",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 0,
+			"Description": "Write the interrupt controller system register enable register",
+			"OpcodeEncoding": [{ "Condition": "[gpr64nosp]", "Encoding": "0xD518|0xCC|101|[rt]", "Append": "rt=reg5:o1" }]
+		},
+		{
+			"Name": "MsrIccPmrEl1",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 0,
+			"Description": "Write the interrupt controller priority mask register",
+			"OpcodeEncoding": [{ "Condition": "[gpr64nosp]", "Encoding": "0xD518|0x46|000|[rt]", "Append": "rt=reg5:o1" }]
+		},
+		{
+			"Name": "MsrIccIgrpen1El1",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 0,
+			"Description": "Write the interrupt controller group 1 enable register",
+			"OpcodeEncoding": [{ "Condition": "[gpr64nosp]", "Encoding": "0xD518|0xCC|111|[rt]", "Append": "rt=reg5:o1" }]
+		},
+		{
+			"Name": "MsrVbarEl1",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 0,
+			"Description": "Write the exception vector base address register",
+			"OpcodeEncoding": [{ "Condition": "[gpr64nosp]", "Encoding": "0xD518|0xC0|000|[rt]", "Append": "rt=reg5:o1" }]
+		},
+		{
+			"Name": "MsrElrEl1",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 0,
+			"Description": "Write the exception link register",
+			"OpcodeEncoding": [{ "Condition": "[gpr64nosp]", "Encoding": "0xD518|0x40|001|[rt]", "Append": "rt=reg5:o1" }]
+		},
+		{
+			"Name": "MsrSpsrEl1",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 0,
+			"Description": "Write the saved program status register",
+			"OpcodeEncoding": [{ "Condition": "[gpr64nosp]", "Encoding": "0xD518|0x40|000|[rt]", "Append": "rt=reg5:o1" }]
 		},
 		{
 			"Name": "FCmp32",
@@ -1209,6 +1597,16 @@
 			"OpcodeEncoding": [{ "Condition": "", "Encoding": "0xD65F03C0" }]
 		},
 		{
+			"Name": "Eret",
+			"FamilyName": "ARM64",
+			"FlowControl": "Return",
+			"OperandCount": 0,
+			"ResultCount": 0,
+			"UnspecifiedSideEffect": "true",
+			"Description": "Return from an exception",
+			"OpcodeEncoding": [{ "Condition": "", "Encoding": "0xD69F03E0" }]
+		},
+		{
 			"Name": "Svc",
 			"FamilyName": "ARM64",
 			"OperandCount": 1,
@@ -1583,6 +1981,30 @@
 					"Encoding": "1001|1011|101|[rm]|0|[ra]|[rn]|[rd]",
 					"Append": "rn=reg5:o1,rm=reg5:o2"
 				}
+			]
+		},
+		{
+			"Name": "Smulh",
+			"FamilyName": "ARM64",
+			"Commutative": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"Description": "Signed 64-bit multiply high half",
+			"OpcodeEncoding": [
+				{ "Condition": "[gpr64result][gpr64nosp]", "Encoding": "10011011|010|[rm]|011111|[rn]|[rd]", "Append": "rn=reg5:o1,rm=reg5:o2,rd=reg5:r" }
+			]
+		},
+		{
+			"Name": "Umulh",
+			"FamilyName": "ARM64",
+			"Commutative": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"Description": "Unsigned 64-bit multiply high half",
+			"OpcodeEncoding": [
+				{ "Condition": "[gpr64result][gpr64nosp]", "Encoding": "10011011|110|[rm]|011111|[rn]|[rd]", "Append": "rn=reg5:o1,rm=reg5:o2,rd=reg5:r" }
 			]
 		},
 		{

@@ -117,6 +117,7 @@ internal sealed class DesktopTools
 	public void RefreshTasks()
 	{
 		metrics.SampleIfDue();
+
 		taskbar.SetCpuUsage(metrics.CpuAvailable ? metrics.CpuPercent : null);
 		if (performance.Client.Visible && !compositor.IsFullyOccluded(performance.Client))
 			Render(performance);

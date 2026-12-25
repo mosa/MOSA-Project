@@ -37,7 +37,7 @@ public static class PIC
 
 	public static void Setup()
 	{
-		Debug.WriteLine("Intel.PIC::Setup()");
+		Debug.WriteLineM1("D", "interrupt", "pic.setup.begin");
 
 		byte masterMask = Platform.IO.In8(PICConstants.PIC1_Data);
 		byte slaveMask = Platform.IO.In8(PICConstants.PIC2_Data);
@@ -72,7 +72,7 @@ public static class PIC
 		// OCW1
 		Platform.IO.Out8(PICConstants.PIC2_Data, slaveMask);
 
-		Debug.WriteLine("Intel.PIC::Setup() [Exit]");
+		Debug.WriteLineM1("I", "interrupt", "pic.setup.complete");
 	}
 
 	/// <summary>

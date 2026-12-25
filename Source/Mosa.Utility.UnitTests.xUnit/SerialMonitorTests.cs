@@ -1,0 +1,255 @@
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
+
+using Mosa.Utility.HardwareServices;
+using Xunit;
+
+namespace Mosa.Utility.UnitTests.xUnit;
+
+public class SerialMonitorTests
+{
+	[Theory]
+	[InlineData(599999, false)]
+	[InlineData(600000, true)]
+	[InlineData(600001, true)]
+	public void DebugIdleShutdownRequiresTenMinutesSinceHeartbeat(int milliseconds, bool expected)
+	{
+		var heartbeat = TimeSpan.FromMinutes(5);
+
+		Assert.Equal(expected, SerialMonitor.IsDebugSessionIdle(heartbeat, heartbeat + TimeSpan.FromMilliseconds(milliseconds)));
+		Assert.False(SerialMonitor.IsDebugSessionIdle(null, TimeSpan.FromDays(1)));
+		Assert.False(SerialMonitor.IsDebugSessionIdle(heartbeat + TimeSpan.FromMinutes(10), heartbeat + TimeSpan.FromMinutes(10)));
+	}
+
+	[Theory]
+	[InlineData(@"\x1B[92m> PC Service...\x1B[90m [Completed]", "> PC Service... [Completed]")]
+	[InlineData(@"\x1B[0;92mReady\x1B[m", "Ready")]
+	[InlineData("M1 I bench clock hz=3579545 mask=16777215", "M1 I bench clock hz=3579545 mask=16777215")]
+	[InlineData(@"bad \x00 \xFF \x1B[92", @"bad \x00 \xFF \x1B[92")]
+	[InlineData(@"\x1B[2J", @"\x1B[2J")]
+	public void ConsoleColorsAreRemovedWithoutHidingOtherUnexpectedBytes(string line, string expected)
+	{
+		Assert.Equal(expected, SerialMonitor.StripConsoleColors(line));
+	}
+
+	[Theory]
+	[InlineData(60000, 0, false)]
+	[InlineData(60000, 29999, false)]
+	[InlineData(29999, 60000, false)]
+	[InlineData(30000, 30000, true)]
+	[InlineData(60000, 60000, true)]
+	public void PowerQuietRequiresBothSerialAndNetworkSilence(int serialMilliseconds, int networkMilliseconds, bool expected)
+	{
+		Assert.Equal(expected, SerialMonitor.IsPowerQuiet(TimeSpan.FromMilliseconds(serialMilliseconds), TimeSpan.FromMilliseconds(networkMilliseconds)));
+	}
+
+	[Fact]
+	public void WaitingStatusOmitsUnknownFieldsAndDoesNotChangeWithUptime()
+	{
+		var first = SerialMonitor.GetStatus("COM3", TimeSpan.Zero, 0, 0, null, null, false, false, null);
+		var later = SerialMonitor.GetStatus("COM3", TimeSpan.FromMinutes(5), 0, 0, null, null, false, false, null);
+
+		Assert.Equal("[STATUS] COM3: waiting for serial data", first);
+		Assert.Equal(first, later);
+	}
+
+	[Fact]
+	public void KnownInventoryAppearsWithoutRepeatingSerialLines()
+	{
+		var status = SerialMonitor.GetStatus("COM3", TimeSpan.FromSeconds(2), 3, 4, 5, 2UL * 1024 * 1024 * 1024, false, false, TimeSpan.FromSeconds(1));
+
+		Assert.Contains("COM3: receiving", status);
+		Assert.Contains("GiB available", status);
+		Assert.Contains("map 4/5", status);
+		Assert.Contains("PCI 3", status);
+		Assert.DoesNotContain("latest", status);
+		Assert.True(status.Length < 100);
+	}
+
+	[Fact]
+	public void FailMarkerTakesPrecedenceOverPassMarker()
+	{
+		var status = SerialMonitor.GetStatus("COM3", TimeSpan.Zero, 0, 0, null, null, true, true, TimeSpan.Zero);
+
+		Assert.Equal("[STATUS] COM3: FAIL", status);
+	}
+
+	[Theory]
+	[InlineData(29999, false)]
+	[InlineData(30000, true)]
+	[InlineData(30001, true)]
+	public void RebootTimeoutUsesThirtySecondsSinceRequest(int milliseconds, bool expected)
+	{
+		var sent = TimeSpan.FromSeconds(120);
+
+		Assert.Equal(expected, SerialMonitor.IsRebootTimedOut(sent, sent + TimeSpan.FromMilliseconds(milliseconds)));
+	}
+
+	[Fact]
+	public void NoPendingRebootNeverTriggersPowerRecovery()
+	{
+		Assert.False(SerialMonitor.IsRebootTimedOut(null, TimeSpan.FromDays(1)));
+		Assert.False(SerialMonitor.IsRebootAcknowledgementTimedOut(null, TimeSpan.FromDays(1), false));
+	}
+
+	[Theory]
+	[InlineData(1999, false, false)]
+	[InlineData(2000, false, true)]
+	[InlineData(2001, false, true)]
+	[InlineData(2000, true, false)]
+	[InlineData(60000, true, false)]
+	public void UnacknowledgedRestartFallsBackAfterTwoSeconds(int milliseconds, bool acknowledged, bool expected)
+	{
+		var sent = TimeSpan.FromSeconds(120);
+
+		Assert.Equal(expected, SerialMonitor.IsRebootAcknowledgementTimedOut(sent, sent + TimeSpan.FromMilliseconds(milliseconds), acknowledged));
+	}
+
+	[Theory]
+	[InlineData("MOSA.REBOOT: accepted", true)]
+	[InlineData("M1 I nova reboot.accepted", true)]
+	[InlineData("M1 I nova reboot.accepted reason=host", true)]
+	[InlineData("M1 D nova metrics.sample samples=5 cpu_percent=5", false)]
+	[InlineData("MOSA.REBOOT: accepted extra", false)]
+	[InlineData("M1 W nova reboot.accepted", false)]
+	[InlineData("M1 I other reboot.accepted", false)]
+	[InlineData("M1 I nova reboot.accepted invalid", false)]
+	public void RestartAcknowledgementRequiresAnExplicitValidRecord(string line, bool expected)
+	{
+		Assert.Equal(expected, SerialMonitor.IsRebootAcknowledged(line));
+	}
+
+	[Theory]
+	[InlineData("[Serial Debug]", true)]
+	[InlineData("Program::EntryPoint()", true)]
+	[InlineData("Nova Windows desktop started.", true)]
+	[InlineData("Desktop first frame presented.", true)]
+	[InlineData("##PASS##", true)]
+	[InlineData("M1 I serial debug.enabled component=\"kernel\"", true)]
+	[InlineData("M1 I nova desktop.frame.presented", true)]
+	[InlineData("M1 D boot initialize.begin", true)]
+	[InlineData("M1 D boot initialize.complete", true)]
+	[InlineData("M1 D boot entrypoint.begin", true)]
+	[InlineData("M1 D boot entrypoint.complete", true)]
+	[InlineData("M1 W serial debug.enabled", false)]
+	[InlineData("M1 I nova desktop.frame.presented.extra", false)]
+	[InlineData("M1 I serial debug.enabled bogus", false)]
+	[InlineData("M1 I serial debug.enabled key=a key=b", false)]
+	[InlineData("MOSA.REBOOT: accepted", false)]
+	[InlineData("PCI: device", false)]
+	public void SuccessfulBootMilestonesDisarmRecovery(string line, bool expected)
+	{
+		Assert.Equal(expected, SerialMonitor.IsStartupObserved(line));
+	}
+
+	[Theory]
+	[InlineData("PCI: bus=0 slot=2 function=0 vendor=8086 device=102", true)]
+	[InlineData("M1 I pci device.discovered bus=0 slot=2 function=0 vendor=32902 device=258 class=3 subclass=0 progif=0 revision=9 subsystem_vendor=4136 subsystem=1197 irq=11", true)]
+	[InlineData("M1 I pci bar.discovered bus=0 slot=2 function=0 index=0 kind=memory address=3770679296 size=4194304 prefetchable=0", false)]
+	[InlineData("M1 I pci device.discovered bus=0 slot=32 function=0 vendor=1 device=2", false)]
+	[InlineData("M1 I pci device.discovered bus=0 slot=2 function=8 vendor=1 device=2", false)]
+	[InlineData("M1 I pci device.discovered bus=0 slot=2 function=0 vendor=1", false)]
+	[InlineData("M1 I pci device.discovered bus=0 slot=2 function=0 vendor=1 device=2 device=3", false)]
+	[InlineData("M1 W pci device.discovered bus=0 slot=2 function=0 vendor=1 device=2", false)]
+	public void PciInventoryRecognizesLegacyAndStructuredDevices(string line, bool expected)
+	{
+		Assert.Equal(expected, SerialMonitor.IsPciDeviceRecord(line));
+	}
+
+	[Fact]
+	public void M1MemoryRecordsTrackDistinctSlotsAndPreserveValues()
+	{
+		var inventory = new SerialMonitor.MemoryInventory();
+		inventory.Observe("M1 I memory boot_map.physical_end address=2147483648");
+		inventory.Observe("M1 D memory boot_map.dump.begin entries=2");
+		inventory.Observe("M1 D memory boot_map.entry.start slot=0 address=0");
+		inventory.Observe("M1 D memory boot_map.entry.size slot=0 bytes=4096");
+		inventory.Observe("M1 D memory boot_map.entry.type slot=0 type=2");
+		inventory.Observe("M1 D memory boot_map.entry.size bytes=8192 slot=1 extra=\"spaced value\"");
+		inventory.Observe("M1 D memory boot_map.entry.start slot=1 address=4096");
+		inventory.Observe("M1 D memory boot_map.entry.type slot=1 type=1");
+		inventory.Observe("M1 D memory boot_map.dump.complete");
+		inventory.Observe("M1 D memory boot_map.entry.start slot=2 address=12288");
+
+		Assert.Equal(2147483648UL, inventory.AvailableBytes);
+		Assert.Equal(2, inventory.ExpectedEntries);
+		Assert.Equal(2, inventory.Entries);
+		Assert.Contains("map 2/2", SerialMonitor.GetStatus("COM3", TimeSpan.Zero, 0, inventory.Entries, inventory.ExpectedEntries, inventory.AvailableBytes, false, false, TimeSpan.Zero));
+	}
+
+	[Fact]
+	public void LegacyMemoryAndResetRemainSupported()
+	{
+		var inventory = new SerialMonitor.MemoryInventory();
+		inventory.Observe(" > Available Memory: 1073741824");
+		inventory.Observe("BootMemoryMap - Dump:");
+		inventory.Observe("Entries: 2");
+		inventory.Observe("Start: 0x00000000 Size: 0x00001000 Type: 2");
+		inventory.Observe("Start: 0x00001000 Size: 0x00001000 Type: 1");
+		inventory.Observe("");
+		inventory.Observe("Start: ignored");
+		Assert.Equal(1073741824UL, inventory.AvailableBytes);
+		Assert.Equal(2, inventory.ExpectedEntries);
+		Assert.Equal(2, inventory.Entries);
+		inventory.Reset();
+		Assert.Null(inventory.AvailableBytes);
+		Assert.Null(inventory.ExpectedEntries);
+		Assert.Equal(0, inventory.Entries);
+	}
+
+	[Fact]
+	public void InvalidOrIncompleteM1MemoryRecordsDoNotChangeInventory()
+	{
+		var inventory = new SerialMonitor.MemoryInventory();
+		inventory.Observe("M1 I memory boot_map.physical_end address=18446744073709551616");
+		inventory.Observe("M1 I memory boot_map.physical_end address=1 address=2");
+		inventory.Observe("M1 I memory boot_map.physical_end address=\"1\"");
+		inventory.Observe("M1 D memory boot_map.dump.begin entries=1");
+		inventory.Observe("M1 D memory boot_map.entry.start slot=0");
+		inventory.Observe("M1 D memory boot_map.entry.start slot=1 address=1");
+		inventory.Observe("M1 D memory boot_map.entry.start slot=0 address=1 truncated");
+		inventory.Observe("M1 D memory boot_map.entry.type slot=0 type=1 type=2");
+		Assert.Null(inventory.AvailableBytes);
+		Assert.Equal(0, inventory.Entries);
+		inventory.Observe("M1 D memory boot_map.entry.start address=0x1000 slot=0");
+		Assert.Equal(1, inventory.Entries);
+		inventory.Observe("M1 D memory boot_map.dump.begin entries=0");
+		Assert.Equal(0, inventory.Entries);
+		Assert.Equal(0, inventory.ExpectedEntries);
+	}
+
+	[Theory]
+	[InlineData(0, 120, false)]
+	[InlineData(120, 0, false)]
+	[InlineData(29.999, 120, false)]
+	[InlineData(120, 29.999, false)]
+	[InlineData(30, 30, true)]
+	public void SerialOrNetworkActivityResetsRecoveryWatchdog(double serialIdleSeconds, double networkIdleSeconds, bool expected)
+	{
+		Assert.Equal(expected, SerialMonitor.IsRebootTimedOut(TimeSpan.Zero, TimeSpan.FromSeconds(120),
+			TimeSpan.FromSeconds(serialIdleSeconds), TimeSpan.FromSeconds(networkIdleSeconds)));
+	}
+
+	[Theory]
+	[InlineData(9999, null)]
+	[InlineData(10000, 20)]
+	[InlineData(14999, 20)]
+	[InlineData(15000, 15)]
+	[InlineData(20000, 10)]
+	[InlineData(25000, 5)]
+	[InlineData(29999, 5)]
+	[InlineData(30000, null)]
+	public void CountdownStartsAfterTenSecondsAndUpdatesEveryFive(int milliseconds, int? expected)
+	{
+		var sent = TimeSpan.FromSeconds(100);
+
+		Assert.Equal(expected, SerialMonitor.GetRebootCountdown(sent, sent + TimeSpan.FromMilliseconds(milliseconds)));
+	}
+
+	[Fact]
+	public void ActivityAndCompletedRebootSuppressCountdown()
+	{
+		Assert.Null(SerialMonitor.GetRebootCountdown(null, TimeSpan.FromMinutes(5)));
+		Assert.Null(SerialMonitor.GetRebootCountdown(TimeSpan.Zero, TimeSpan.FromSeconds(25), TimeSpan.FromSeconds(2)));
+		Assert.Null(SerialMonitor.GetRebootCountdown(TimeSpan.Zero, TimeSpan.FromSeconds(25), networkIdle: TimeSpan.FromSeconds(2)));
+	}
+}

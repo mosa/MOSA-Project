@@ -14,22 +14,24 @@ public static class UnitTestRunner
 		resolved.NormalizeSettings();
 		resolved.ResolveDefaults();
 
-		if (resolved.Platform != "x86" && resolved.Platform != "x64" && resolved.Platform != "ARM32")
-			throw new NotSupportedException($"Bare-metal unit tests support x86, x64, and ARM32 only; platform '{resolved.Platform}' is not supported.");
+		if (resolved.Platform != "x86" && resolved.Platform != "x64" && resolved.Platform != "ARM32" && resolved.Platform != "ARM64")
+			throw new NotSupportedException($"Bare-metal unit tests support x86, x64, ARM32, and ARM64 only; platform '{resolved.Platform}' is not supported.");
 	}
 
-	public static void ValidateArm32Selection(IEnumerable<UnitTestInfo> tests)
+	public static void ValidateARM32Selection(IEnumerable<UnitTestInfo> tests) => ValidateARMSelection(tests, "ARM32");
+
+	public static void ValidateARMSelection(IEnumerable<UnitTestInfo> tests, string platform)
 	{
 		foreach (var test in tests)
 		{
 			var method = test.MethodInfo;
-			if (!method.IsStatic || method.ContainsGenericParameters || (method.ReturnType != typeof(void) && !IsArm32ScalarType(method.ReturnType))
-				|| method.GetParameters().Length > 5 || method.GetParameters().Any(parameter => !IsArm32ScalarType(parameter.ParameterType)))
-				throw new NotSupportedException($"ARM32 supports only static methods with scalar or void returns and up to five scalar parameters: {test.FullMethodName}");
+			if (!method.IsStatic || method.ContainsGenericParameters || (method.ReturnType != typeof(void) && !IsARM32ScalarType(method.ReturnType))
+				|| method.GetParameters().Length > 5 || method.GetParameters().Any(parameter => !IsARM32ScalarType(parameter.ParameterType)))
+				throw new NotSupportedException($"{platform} supports only static methods with scalar or void returns and up to five scalar parameters: {test.FullMethodName}");
 		}
 	}
 
-	private static bool IsArm32ScalarType(Type type) => type == typeof(bool) || type == typeof(char)
+	private static bool IsARM32ScalarType(Type type) => type == typeof(bool) || type == typeof(char)
 		|| type == typeof(sbyte) || type == typeof(byte) || type == typeof(short) || type == typeof(ushort)
 		|| type == typeof(int) || type == typeof(uint) || type == typeof(long) || type == typeof(ulong)
 		|| type == typeof(float) || type == typeof(double);

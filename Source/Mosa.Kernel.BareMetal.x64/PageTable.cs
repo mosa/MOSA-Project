@@ -23,7 +23,7 @@ internal static class PageTable
 		rootPhysicalAddress = Native.GetCR3() & PhysicalAddressMask;
 		if (rootPhysicalAddress == 0 || LimineBoot.GetVirtualAddressFromPhysical(new Pointer(rootPhysicalAddress)).IsNull)
 		{
-			Debug.WriteLine("x64.PageTable: Limine page-table root is unavailable");
+			Debug.WriteLineM1("E", "memory", "x64_page_table.root_unavailable");
 			Debug.Fatal();
 		}
 	}
@@ -46,7 +46,7 @@ internal static class PageTable
 			if (rootPhysicalAddress == 0 || (Native.GetCR3() & PhysicalAddressMask) != rootPhysicalAddress ||
 				count == 0 || maximumPage > 0x800000000UL)
 			{
-				Debug.WriteLine("x64.PageTable: invalid virtual reservation scan");
+				Debug.WriteLineM1("E", "memory", "x64_page_table.reservation_scan_invalid");
 				Debug.Fatal();
 			}
 
@@ -84,7 +84,7 @@ internal static class PageTable
 		{
 			if (!LimineBoot.TryGetFirmwareRange(tablePhysical, Page.Size, out var table))
 			{
-				Debug.WriteLine("x64.PageTable: reservation scan encountered an inaccessible table");
+				Debug.WriteLineM1("E", "memory", "x64_page_table.reservation_table_inaccessible");
 				Debug.Fatal();
 			}
 			var entry = table.Load64((int)(((address >> (12 + 9 * (level - 1))) & 0x1FF) * 8));
@@ -93,7 +93,7 @@ internal static class PageTable
 			var large = level > 1 && (entry & LargePage) != 0;
 			if (large && (level > 3 || !PageMappingVerifier.TryClassifyPhysicalLeaf(entry, level, 0, 0, out _, out _)))
 			{
-				Debug.WriteLine("x64.PageTable: reservation scan encountered an invalid large page");
+				Debug.WriteLineM1("E", "memory", "x64_page_table.reservation_large_page_invalid");
 				Debug.Fatal();
 			}
 			if (level == 1 || large)
@@ -103,7 +103,7 @@ internal static class PageTable
 			}
 			tablePhysical = entry & PhysicalAddressMask;
 		}
-		Debug.WriteLine("x64.PageTable: reservation scan did not reach a leaf");
+		Debug.WriteLineM1("E", "memory", "x64_page_table.reservation_leaf_missing");
 		Debug.Fatal();
 		return true;
 	}
@@ -129,7 +129,7 @@ internal static class PageTable
 			TlbShootdown.ServicePending();
 			if (attempt == MappingLockPollLimit)
 			{
-				Debug.WriteLine("x64.PageTable: mapping lock timed out");
+				Debug.WriteLineM1("E", "memory", "x64_page_table.lock_timeout");
 				Debug.Fatal();
 			}
 			Native.Pause();
@@ -164,7 +164,7 @@ internal static class PageTable
 		var retained = Interlocked.CompareExchange(ref protectedApicPhysical, (long)physical, 0);
 		if (retained != 0 && (ulong)retained != physical)
 		{
-			Debug.WriteLine("x64.LocalAPIC: audited mapping changed after protection");
+			Debug.WriteLineM1("E", "memory", "x64_apic.protected_mapping_changed");
 			UnlockMappings(state);
 			return false;
 		}
@@ -178,12 +178,15 @@ internal static class PageTable
 			IsApicRangeProtected(physical - Page.Size, Page.Size) ||
 			!PlatformPlug.IsPageFrameReleaseProtected(identity, 1))
 		{
-			Debug.WriteLine("x64.LocalAPIC: mapping protection verification failed");
+			Debug.WriteLineM1("E", "memory", "x64_apic.mapping_protection_failed");
 			UnlockMappings(state);
 			return false;
 		}
 		if (retained == 0)
+		{
 			Debug.WriteLine("x64.LocalAPIC: audited mapping protected from remaps and release");
+			Debug.WriteLineM1("I", "memory", "x64_apic.mapping_protected");
+		}
 		root = rootPhysicalAddress;
 		pagingMode = Native.GetCR4() & (1UL << 12);
 		return true;
@@ -201,7 +204,7 @@ internal static class PageTable
 		if (!BootOptions.IsValue("x64-ap-tlb-test", "1") || Interlocked.CompareExchange(ref mappingLock, 0, 0) != 1 ||
 			address.IsNull || physical.IsNull || (address.ToUInt64() & 0xFFF) != 0 || (physical.ToUInt64() & 0xFFF) != 0)
 		{
-			Debug.WriteLine("x64.PageTable: invalid secondary TLB probe remap");
+			Debug.WriteLineM1("E", "memory", "x64_page_table.tlb_probe_remap_invalid");
 			Debug.Fatal();
 		}
 		MapLocked(address, physical, true);
@@ -238,6 +241,7 @@ internal static class PageTable
 				!ProcessorInformation.IsAvailable || ProcessorInformation.FirmwareEnabled != 1)
 			{
 				Debug.WriteLine("x64.LocalAPIC: register probe requires one processor and no SMP request");
+				Debug.WriteLineM1("E", "memory", "x64_apic.register_probe_smp_unsupported");
 				return false;
 			}
 			if (!LocalAPIC.TryInspectBootstrap(out var physical, out var pat) ||
@@ -246,13 +250,14 @@ internal static class PageTable
 				!MtrrVerifier.AreAliasesDefinitelyUncached(memoryType, pat, aliases, conflicts))
 			{
 				Debug.WriteLine("x64.LocalAPIC: register probe cannot prove uncached aliases");
+				Debug.WriteLineM1("E", "memory", "x64_apic.register_probe_cache_unverified");
 				return false;
 			}
 
 			var mapping = LimineBoot.GetVirtualAddressFromPhysical(new Pointer(physical));
 			if (mapping.IsNull || !TryGetPhysicalAddressFromVirtual(mapping, out var mapped) || mapped.ToUInt64() != physical)
 			{
-				Debug.WriteLine("x64.LocalAPIC: register probe direct mapping unavailable");
+				Debug.WriteLineM1("E", "memory", "x64_apic.register_probe_mapping_unavailable");
 				return false;
 			}
 
@@ -278,11 +283,13 @@ internal static class PageTable
 		if (!PageMappingVerifier.IsCanonical(address, fiveLevelPaging))
 		{
 			Debug.WriteLine("x64.PageTable: refusing non-canonical virtual address");
+			Debug.WriteLineM1("E", "memory", "x64_page_table.address_noncanonical");
 			Debug.Fatal();
 		}
 		if (!CanChangeBootloaderMapping(virtualAddress, physicalAddress, present))
 		{
 			Debug.WriteLine("x64.PageTable: refusing to change or alias protected memory");
+			Debug.WriteLineM1("E", "memory", "x64_page_table.protected_mapping_conflict");
 			Debug.Fatal();
 		}
 
@@ -575,7 +582,7 @@ internal static class PageTable
 		var page = PageFrameAllocator.Allocate();
 		if (page.IsNull)
 		{
-			Debug.WriteLine("x64.PageTable: unable to allocate a page-table page");
+			Debug.WriteLineM1("E", "memory", "x64_page_table.allocation_failed");
 			Debug.Fatal();
 		}
 
@@ -588,7 +595,7 @@ internal static class PageTable
 	{
 		if (level is not (2 or 3))
 		{
-			Debug.WriteLine("x64.PageTable: unsupported large page level");
+			Debug.WriteLineM1("E", "memory", "x64_page_table.large_page_level_unsupported");
 			Debug.Fatal();
 		}
 

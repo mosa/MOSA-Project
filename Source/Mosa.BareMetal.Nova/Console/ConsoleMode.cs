@@ -14,7 +14,7 @@ public static class ConsoleMode
 
 	public static void Initialize()
 	{
-		Debug.WriteLine("ConsoleMode::Initialize()");
+		Debug.WriteLineM1("I", "console", "initialized", "mode", "text");
 
 		System.Console.BackgroundColor = ConsoleColor.Black;
 		System.Console.ForegroundColor = ConsoleColor.White;

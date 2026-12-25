@@ -28,8 +28,7 @@ public sealed class In16 : X86Instruction
 
 		if (node.Operand1.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append8Bits(0x66);
-			opcodeEncoder.Append8Bits(0xED);
+			opcodeEncoder.Append16Bits(0x66ED);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 			return;
@@ -37,8 +36,7 @@ public sealed class In16 : X86Instruction
 
 		if (node.Operand1.IsConstant)
 		{
-			opcodeEncoder.Append8Bits(0x66);
-			opcodeEncoder.Append8Bits(0xE5);
+			opcodeEncoder.Append16Bits(0x66E5);
 			opcodeEncoder.AppendInteger8(node.Operand1);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());

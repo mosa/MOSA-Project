@@ -15,6 +15,9 @@ public static class Platform
 	public static void Initialize()
 	{ }
 
+	public static void ReportStartupCpuFeatures()
+	{ }
+
 	public static AddressRange GetBootReservedRegion() => new(0, 0);
 
 	public static AddressRange GetAvailableMemoryRange() => new(0, 0);
@@ -26,6 +29,10 @@ public static class Platform
 	public static Pointer GetVirtualAddressFromPhysical(Pointer address) => address;
 
 	public static Pointer GetBootFramebufferResponse() => Pointer.Zero;
+
+	public static AddressRange GetBootFramebufferRange() => new(0, 0);
+
+	public static AddressRange GetBootFramebufferWorkspaceRange() => new(0, 0);
 
 	public static void ImportMemoryMap()
 	{ }
@@ -48,6 +55,10 @@ public static class Platform
 	public static void Pause() => throw new System.NotSupportedException("Processor pause is not supported by this platform");
 
 	public static PlatformArchitecture GetPlatformArchitecture() => PlatformArchitecture.None;
+
+	public static bool SupportsPCServices() => false;
+
+	public static bool SupportsEarlyPCIDiagnostics() => false;
 
 	public static void ConsoleWrite(byte c)
 	{ }
@@ -102,16 +113,27 @@ public static class Platform
 	{
 		public static void BroadcastFixedVector(uint vector)
 		{ }
-		public static void Setup()
+		public static void Initialize()
 		{ }
 
 		public static void SetHandler(InterruptHandler handler)
 		{ }
 
+		public static bool SupportsDeferredDispatch() => false;
+
+		[NoSafePoint]
+		public static int GetDeviceIRQ(uint interrupt) => -1;
+
 		public static void Enable()
 		{ }
 
 		public static void Disable()
+		{ }
+
+		public static void EnableIRQ(byte irq)
+		{ }
+
+		public static void DisableIRQ(byte irq)
 		{ }
 
 		public static uint SaveAndDisable() => 0;

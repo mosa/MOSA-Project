@@ -30,6 +30,38 @@ MODELS = {
 }
 
 
+def validate_output(output, expected_device, static):
+    required = (
+        'M1 I network device.selected name="' + expected_device + '"',
+        "M1 I network " + ("dhcp.static_fallback.configured" if static else "dhcp.lease_acquired"),
+        "M1 I network configuration.address ipv4=10.0.2.15",
+        "M1 I network configuration.subnet_mask ipv4=255.255.255.0",
+        "M1 I network configuration.gateway ipv4=10.0.2.2",
+        "M1 I network configuration.dns_server ipv4=10.0.2.3",
+        'M1 D network arp.received operation="reply"',
+        "M1 I network ping.passed",
+        "M1 I network udp.echo.passed",
+        "M1 I network udp.burst.passed echoed=255",
+        'M1 D network metric name="malformed_drops" value=0',
+        'M1 D network metric name="bad_checksum_drops" value=0',
+        'M1 D network metric name="pool_in_use" value=0',
+        "M1 I network probe.complete",
+        "NETWORK-PROBE: done",
+    )
+    lines = set(output.splitlines())
+    missing = [line for line in required if line not in lines]
+    if "##KILL##" in output or missing or not re.search(r"(?m)^NETWORK-PROBE: DNS address [1-9][0-9]*\s*$", output):
+        raise RuntimeError("Network probe failed; missing: " + ", ".join(missing))
+    for device_counter, stack_counter in (("device_rx_packets", "ethernet_rx_packets"),
+                                          ("device_rx_bytes", "ethernet_rx_bytes"),
+                                          ("device_tx_packets", "ethernet_tx_packets"),
+                                          ("device_tx_bytes", "ethernet_tx_bytes")):
+        device_match = re.search(r'(?m)^M1 D network metric name="' + device_counter + r'" value=([0-9]+)\s*$', output)
+        stack_match = re.search(r'(?m)^M1 D network metric name="' + stack_counter + r'" value=([0-9]+)\s*$', output)
+        if not device_match or not stack_match or int(device_match.group(1)) == 0 or device_match.group(1) != stack_match.group(1):
+            raise RuntimeError("Network device counter mismatch: " + device_counter + " vs " + stack_counter)
+
+
 def run(qemu, image, model, expected_device, extra_devices, directory, static):
     serial = directory / (expected_device + ".log")
     stderr = directory / (expected_device + ".stderr")
@@ -58,34 +90,10 @@ def run(qemu, image, model, expected_device, extra_devices, directory, static):
                     process.wait()
         errors.flush()
     print(output)
-    required = (
-        "NETWORK-PROBE: device " + expected_device,
-        "NETWORK-PROBE: " + ("static fallback configured" if static else "DHCP lease acquired"),
-        "NETWORK-PROBE: address 10.0.2.15",
-        "NETWORK-PROBE: subnet mask 255.255.255.0",
-        "NETWORK-PROBE: gateway 10.0.2.2",
-        "NETWORK-PROBE: DNS server 10.0.2.3",
-        "NETWORK-ARP: reply",
-        "NETWORK-PROBE: ping passed",
-        "NETWORK-PROBE: UDP echo passed",
-        "NETWORK-PROBE: UDP burst passed",
-        "NETWORK-PROBE: malformed 0",
-        "NETWORK-PROBE: bad checksums 0",
-        "NETWORK-PROBE: pool in use 0",
-        "NETWORK-PROBE: done",
-    )
-    lines = set(output.splitlines())
-    missing = [line for line in required if line not in lines]
-    if "##KILL##" in output or missing or not re.search(r"(?m)^NETWORK-PROBE: DNS address [1-9][0-9]*\s*$", output):
-        raise RuntimeError("Network probe failed; missing: " + ", ".join(missing) + "\n" + stderr.read_text(errors="replace"))
-    for device_counter, stack_counter in (("device RX packets", "ethernet RX"),
-                                          ("device RX bytes", "ethernet RX bytes"),
-                                          ("device TX packets", "ethernet TX"),
-                                          ("device TX bytes", "ethernet TX bytes")):
-        device_match = re.search(r"(?m)^NETWORK-PROBE: " + device_counter + r" ([0-9]+)\s*$", output)
-        stack_match = re.search(r"(?m)^NETWORK-PROBE: " + stack_counter + r" ([0-9]+)\s*$", output)
-        if not device_match or not stack_match or int(device_match.group(1)) == 0 or device_match.group(1) != stack_match.group(1):
-            raise RuntimeError("Network device counter mismatch: " + device_counter + " vs " + stack_counter)
+    try:
+        validate_output(output, expected_device, static)
+    except RuntimeError as error:
+        raise RuntimeError(str(error) + "\n" + stderr.read_text(errors="replace")) from error
     print("PASS: " + expected_device)
 
 

@@ -404,13 +404,14 @@ public class Starter : BaseLauncher
 				{
 					qemuApp = MosaSettings.QemuARM64App;
 					qemuUefi = MosaSettings.QemuEdk2ARM64;
-					sb.Append(" -cpu cortex-a7");
+					sb.Append(" -M virt,gic-version=3 -cpu cortex-a57");
 					break;
 				}
 			default: throw new CompilerException($"Unknown platform: {MosaSettings.Platform}");
 		}
 
-		if (MosaSettings.EmulatorNetwork.Equals("e1000e", StringComparison.OrdinalIgnoreCase))
+		if (!MosaSettings.Platform.Equals("ARM64", StringComparison.OrdinalIgnoreCase)
+			&& MosaSettings.EmulatorNetwork.Equals("e1000e", StringComparison.OrdinalIgnoreCase))
 			sb.Append(" -machine q35");
 
 		if (MosaSettings.ImageFirmware == "uefi" && (string.IsNullOrWhiteSpace(qemuUefi) || !File.Exists(qemuUefi)))
@@ -423,12 +424,18 @@ public class Starter : BaseLauncher
 		if (string.Equals(MosaSettings.Platform, "ARM32", StringComparison.OrdinalIgnoreCase))
 		{
 			var graphics = MosaSettings.Settings.GetValue(Name.Emulator_Graphics);
-			if (graphics is "virtio" or "vmware" or "cirrus" or "std")
+			if (graphics is "virtio" or "vmware" or "cirrus" or "std" or "ramfb")
 			{
-				OutputStatus($"ERROR: QEMU raspi2b does not support the requested VGA graphics device '{graphics}'.");
+				OutputStatus($"ERROR: QEMU raspi2b does not support the requested graphics device '{graphics}'.");
 				IsSuccessful = false;
 				return null;
 			}
+		}
+		else if (string.Equals(MosaSettings.Platform, "ARM64", StringComparison.OrdinalIgnoreCase) && MosaSettings.EmulatorGraphics == "virtio")
+		{
+			OutputStatus("ERROR: QEMU ARM64 VirtIO VGA is not supported; use Emulator.Graphics=ramfb for a firmware framebuffer.");
+			IsSuccessful = false;
+			return null;
 		}
 		else
 		{
@@ -442,6 +449,7 @@ public class Starter : BaseLauncher
 				case "vmware": sb.Append(" -vga vmware"); break;
 				case "cirrus": sb.Append(" -vga cirrus"); break;
 				case "std": sb.Append(" -vga std"); break;
+				case "ramfb": sb.Append(" -device ramfb"); break;
 			}
 		}
 
@@ -524,9 +532,12 @@ public class Starter : BaseLauncher
 				}
 			default:
 				{
-					sb.Append(" -drive format=raw,file=\"");
+					var arm64 = string.Equals(MosaSettings.Platform, "ARM64", StringComparison.OrdinalIgnoreCase);
+					sb.Append(arm64 ? " -drive if=none,id=mosa-disk,format=raw,file=\"" : " -drive format=raw,file=\"");
 					sb.Append(MosaSettings.ImageFile);
 					sb.Append('"');
+					if (arm64)
+						sb.Append(" -device virtio-blk-device,drive=mosa-disk");
 					break;
 				}
 		}

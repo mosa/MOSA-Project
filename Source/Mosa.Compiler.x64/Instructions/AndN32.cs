@@ -42,12 +42,9 @@ public sealed class AndN32 : X64Instruction
 			opcodeEncoder.Append1BitNot(node.Result.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(0b1);
 			opcodeEncoder.Append1BitNot(node.Operand2.Register.RegisterCode >> 3);
-			opcodeEncoder.Append4Bits(0b0001);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append6Bits(0b000100);
 			opcodeEncoder.Append4BitsNot(node.Operand1.Register.RegisterCode);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append3Bits(0b000);
 			opcodeEncoder.Append8Bits(0xF2);
 			opcodeEncoder.Append2Bits(0b11);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);

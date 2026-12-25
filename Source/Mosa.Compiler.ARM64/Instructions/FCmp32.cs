@@ -35,14 +35,11 @@ public sealed class FCmp32 : ARM64Instruction
 		if (node.Operand1.IsFloatingPointRegister && node.Operand1.Register.IsFloatingPoint && node.Operand1.IsR4 && node.Operand2.IsFloatingPointRegister && node.Operand2.Register.IsFloatingPoint && node.Operand2.IsR4)
 		{
 			opcodeEncoder.Append8Bits(0b00011110);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append1Bit(0b1);
+			opcodeEncoder.Append3Bits(0b001);
 			opcodeEncoder.Append5Bits(node.Operand2.Register.RegisterCode);
-			opcodeEncoder.Append4Bits(0b0010);
-			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append6Bits(0b001000);
 			opcodeEncoder.Append5Bits(node.Operand1.Register.RegisterCode);
-			opcodeEncoder.Append4Bits(0b0000);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append5Bits(0b00000);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 			return;
@@ -50,16 +47,10 @@ public sealed class FCmp32 : ARM64Instruction
 
 		if (node.Operand1.IsFloatingPointRegister && node.Operand1.Register.IsFloatingPoint && node.Operand1.IsR4 && node.Operand2.IsConstantZero)
 		{
-			opcodeEncoder.Append8Bits(0b00011110);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append1Bit(0b1);
-			opcodeEncoder.Append4Bits(0b0000);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append4Bits(0b0010);
-			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append16Bits(0x1E20);
+			opcodeEncoder.Append6Bits(0b001000);
 			opcodeEncoder.Append5Bits(node.Operand1.Register.RegisterCode);
-			opcodeEncoder.Append4Bits(0b0100);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append5Bits(0b01000);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 			return;

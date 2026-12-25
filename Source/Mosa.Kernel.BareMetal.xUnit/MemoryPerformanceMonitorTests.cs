@@ -46,6 +46,18 @@ public class MemoryPerformanceMonitorTests
 	}
 
 	[Fact]
+	public void CapacityUsesUsedPlusFreePages()
+	{
+		var metrics = new TaskManagerMetrics();
+		metrics.AddSample([0u], [0u], 1, 512, 4096, 0, 0, 2048);
+
+		Assert.Equal(512u, metrics.UsedPages);
+		Assert.Equal(2048u, metrics.FreePages);
+		Assert.Equal(2560u, metrics.CapacityPages);
+		Assert.Equal("10.0 MB", MemoryPerformanceMonitorApp.FormatCapacity(metrics.CapacityPages));
+	}
+
+	[Fact]
 	public void FormatsUnavailableAndSignedPageChanges()
 	{
 		Assert.Equal("--", MemoryPerformanceMonitorApp.FormatDelta(long.MinValue));

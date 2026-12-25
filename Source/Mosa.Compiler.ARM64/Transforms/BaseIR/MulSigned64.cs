@@ -12,5 +12,5 @@ public sealed class MulSigned64 : BaseIRTransform
 	{
 	}
 
-	public override void Transform(Context context, Transform transform) => Multiply.Transform(transform, context, true, false);
+	public override void Transform(Context context, Transform transform) => TransformMultiply(context, transform, true, false);
 }
