@@ -65,8 +65,7 @@ public static class Boot
         WriteText(serial, "SMP RETURN\n");
         var processorCount = Platform.GetProcessorCount();
         WriteText(serial, processorCount == 4 ? "SMP 4\n" : "SMP FAIL\n");
-        var passed = framebufferPassed && allocationPassed && processorCount == 4
-            && ValidateArithmetic(123, 0x10000007BUL, 5)
+        var arithmeticPassed = ValidateArithmetic(123, 0x10000007BUL, 5)
             && ValidateFloatingArithmetic(7.5f, 2.5f, 7.5, 2.5)
             && CompareSingle(1f, 2f) == 14 && CompareSingle(2f, 1f) == 50 && CompareSingle(-0f, 0f) == 41
             && CompareSingle(new FloatingBits { Word = 0x7FC00000 }.Single, 1f) == 2
@@ -113,8 +112,10 @@ public static class Boot
             && RemainderSingleBits(-23f, 1f) == 0x80000000u
             && NarrowByte(0xFFFFFFAB) == 0xAB
             && WidenByte(0xFFFFFF80) == 0x80
-            && ValidateIndirectCall()
-            && ValidateInactiveSchedulerCalls(serial);
+            && ValidateIndirectCall();
+        WriteText(serial, arithmeticPassed ? "ARITHMETIC OK\n" : "ARITHMETIC FAIL\n");
+        var svcPassed = ValidateInactiveSchedulerCalls(serial);
+        var passed = framebufferPassed && allocationPassed && processorCount == 4 && arithmeticPassed && svcPassed;
 
         Write(serial, (byte)'#');
         Write(serial, (byte)'#');

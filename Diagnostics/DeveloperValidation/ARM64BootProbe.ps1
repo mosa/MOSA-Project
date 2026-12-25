@@ -29,7 +29,7 @@ foreach ($project in $projects) {
 $app = Join-Path $buildOutput 'ARM64BootProbe.dll'
 $launcher = Join-Path $buildOutput 'Mosa.Tool.Launcher.Console.dll'
 & dotnet $launcher $app -arm64 -uefi -img "-o$Optimization" -scanner -check -test -network none -timeout 30 -cores 4 `
-	-s Emulator.Graphics=std -s "DefaultFolder=$output" -s "TemporaryFolder=$output" -s "Image.Folder=$output" | Tee-Object -Variable launcherOutput
+	-s Emulator.Graphics=ramfb -s "DefaultFolder=$output" -s "TemporaryFolder=$output" -s "Image.Folder=$output" | Tee-Object -Variable launcherOutput
 if ($LASTEXITCODE -ne 0) { throw 'ARM64 boot probe failed.' }
 if ($launcherOutput -match 'Missing Code Transformation:') { throw 'ARM64 boot probe compiled with missing transformations.' }
 if (($launcherOutput -join "`n") -notmatch '(?s)FB OK.*SMP 4.*SVC 0.*SVC 1.*SVC 2.*SVC 3.*SVC 4.*##PASS##') {

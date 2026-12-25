@@ -121,7 +121,7 @@ Emulator Settings
 	Emulator.Serial.Host,Serial host name or IP address
 	Emulator.Serial.Port,"Serial port; 0 (the default) selects a random port from 49152 to 64999 when settings are resolved."
 	Emulator.Serial.Pipe,Serial pipe name
-	Emulator.Graphics,"Graphics device: std, cirrus, vbe, virtio, vmware"
+	Emulator.Graphics,"Graphics device: std, cirrus, vbe, virtio, vmware, ramfb. For QEMU ARM64 firmware framebuffers use ramfb; virtio VGA is unsupported. ramfb is unavailable on ARM32 raspi2b."
 	Emulator.Acceleration,"Enables CPU hardware acceleration on the emulator, if available"
 
 Explorer Settings

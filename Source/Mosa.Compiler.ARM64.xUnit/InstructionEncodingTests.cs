@@ -137,7 +137,7 @@ public class InstructionEncodingTests
 		Assert.Equal(0xD50342FFu, EmitWord(enableInterrupts));
 		Assert.Equal(0xD50342DFu, EmitWord(disableInterrupts));
 		Assert.Equal(0xD518CCB0u, EmitWord(writeIccSre));
-		Assert.Equal(0xD518C610u, EmitWord(writeIccPmr));
+		Assert.Equal(0xD5184610u, EmitWord(writeIccPmr));
 		Assert.Equal(0xD518CCF0u, EmitWord(writeIccGroupEnable));
 		Assert.Equal(0xD5184030u, EmitWord(writeElr));
 		Assert.Equal(0xD5184010u, EmitWord(writeSpsr));
