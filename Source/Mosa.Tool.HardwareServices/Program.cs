@@ -169,7 +169,7 @@ internal static class Program
 			TftpServer.RunAsync(address, 69, tftpRoot, Output, session.Token, NetworkActivity),
 			ProxyDhcpServer.RunAsync(address, 67, address, targetMac, biosFile, uefiFile, Output, session.Token, ipxeFile, NetworkActivity),
 			ProxyDhcpServer.RunAsync(address, 4011, address, targetMac, biosFile, uefiFile, Output, session.Token, ipxeFile, NetworkActivity),
-			SerialMonitor.RunAsync(serialPort, Output, session.Token, ReadCommandKey, PowerCycleAsync, () => Stopwatch.GetElapsedTime(Interlocked.Read(ref lastNetworkActivity)), PowerOnAsync)
+			SerialMonitor.RunAsync(serialPort, Output, session.Token, ReadCommandKey, PowerCycleAsync, () => Stopwatch.GetElapsedTime(Interlocked.Read(ref lastNetworkActivity)), PowerOnAsync, PowerOffAsync)
 		};
 
 		try
@@ -239,6 +239,8 @@ internal static class Program
 		{
 			ConsoleKey.R => 'r',
 			ConsoleKey.P => 'p',
+			ConsoleKey.I => 'i',
+			ConsoleKey.C => 'c',
 			_ => '\0'
 		};
 	}
@@ -246,6 +248,8 @@ internal static class Program
 	private static Task PowerCycleAsync(CancellationToken token) => SendPowerCommandsAsync(["off", "on"], token);
 
 	private static Task PowerOnAsync(CancellationToken token) => SendPowerCommandsAsync(["on"], token);
+
+	private static Task PowerOffAsync(CancellationToken token) => SendPowerCommandsAsync(["off"], token);
 
 	private static async Task SendPowerCommandsAsync(string[] actions, CancellationToken token)
 	{

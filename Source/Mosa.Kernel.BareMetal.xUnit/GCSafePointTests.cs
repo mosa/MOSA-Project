@@ -28,6 +28,7 @@ namespace Mosa.Kernel.BareMetal
 		internal static uint GetProcessorClockTicks(int processor) => 0;
 		internal static uint GetProcessorIdleClockTicks(int processor) => 0;
 		internal static KernelThread GetCurrentThread() => Current;
+		internal static KernelThread GetFailureThread() => Current;
 		internal static uint CreateThread(System.Threading.ThreadStart start, string name) => 1;
 		internal static uint CreateThread(System.Threading.ThreadStart start, string name, SchedulerPriority priority) => 1;
 		internal static uint CreateThreadOnProcessor(System.Threading.ThreadStart start, int processor, string name, SchedulerPriority priority) => 1;

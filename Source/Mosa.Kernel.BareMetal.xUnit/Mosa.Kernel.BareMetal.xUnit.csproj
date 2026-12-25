@@ -51,6 +51,7 @@
 		<Compile Include="..\Mosa.DeviceSystem\PCI\PCIConfigurationHeader.cs" Link="PCI\PCIConfigurationHeader.cs" />
 		<Compile Include="..\Mosa.DeviceSystem\PCI\PCIDeviceConfiguration.cs" Link="PCI\PCIDeviceConfiguration.cs" />
 		<Compile Include="..\Mosa.DeviceSystem\PCI\PCIStatus.cs" Link="PCI\PCIStatus.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\ISA\MouseMotion.cs" Link="Mouse\MouseMotion.cs" />
 		<Compile Include="..\Mosa.DeviceDriver\PCI\Realtek\RTL8168Descriptors.cs" Link="Network\RTL8168Descriptors.cs" />
 		<Compile Include="..\Mosa.DeviceDriver\PCI\Realtek\RTL8168Revision.cs" Link="Network\RTL8168Revision.cs" />
 		<Compile Include="..\Mosa.DeviceDriver\PCI\Realtek\RTL8168Resources.cs" Link="Network\RTL8168Resources.cs" />
@@ -126,6 +127,7 @@
 		<Compile Include="..\Mosa.Kernel.BareMetal.x64\X64ProcessorTopology.cs" Link="x64\X64ProcessorTopology.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x64\LimineProcessorValidator.cs" Link="x64\LimineProcessorValidator.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x64\BootloaderMemoryRange.cs" Link="x64\BootloaderMemoryRange.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.x64\SmbiosInventory.cs" Link="x64\SmbiosInventory.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x64\InterruptVector.cs" Link="x64\InterruptVector.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x64\TlbShootdown.cs" Link="x64\TlbShootdown.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x86\TrampolinePageSelector.cs" Link="TrampolinePageSelector.cs" />
