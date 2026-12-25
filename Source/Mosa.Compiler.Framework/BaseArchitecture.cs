@@ -149,6 +149,11 @@ public abstract class BaseArchitecture
 	#region Methods
 
 	/// <summary>
+	/// Gets the CPU features supported by this target for the supplied settings.
+	/// </summary>
+	public virtual CpuFeature GetTargetCpuFeatures(MosaSettings settings) => CpuFeature.All;
+
+	/// <summary>
 	/// Updates the setting.
 	/// </summary>
 	/// <param name="settings">The settings.</param>
@@ -171,6 +176,10 @@ public abstract class BaseArchitecture
 	/// <param name="pipeline">The pipeline of the method compiler to add architecture specific compilation stages to.</param>
 	/// <param name="mosaSettings">The compiler options.</param>
 	public abstract void ExtendMethodCompilerPipeline(Pipeline<BaseMethodCompilerStage> pipeline, MosaSettings mosaSettings);
+
+	public virtual void FinalizeMethodCompilerPipeline(Pipeline<BaseMethodCompilerStage> pipeline, MosaSettings mosaSettings)
+	{
+	}
 
 	/// <summary>
 	/// Create platform move.

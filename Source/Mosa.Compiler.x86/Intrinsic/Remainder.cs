@@ -23,7 +23,10 @@ internal static partial class IntrinsicMethods
 			var xmm3 = transform.VirtualRegisters.AllocateR8();
 
 			context.SetInstruction(X86.Divsd, xmm1, dividend, divisor);
-			context.AppendInstruction(X86.Roundsd, xmm2, xmm1, Operand.Constant32_3);
+			if (CpuFeatures.Contains(transform.Compiler.CpuFeatures, CpuFeature.Sse41))
+				context.AppendInstruction(X86.Roundsd, xmm2, xmm1, Operand.Constant32_3);
+			else
+				RoundFallback(context, transform, xmm2, xmm1, true, 0, true);
 			context.AppendInstruction(X86.Mulsd, xmm3, divisor, xmm2);
 			context.AppendInstruction(X86.Subsd, result, dividend, xmm3);
 		}
@@ -34,7 +37,10 @@ internal static partial class IntrinsicMethods
 			var xmm3 = transform.VirtualRegisters.AllocateR4();
 
 			context.SetInstruction(X86.Divss, xmm1, dividend, divisor);
-			context.AppendInstruction(X86.Roundss, xmm2, xmm1, Operand.Constant32_3);
+			if (CpuFeatures.Contains(transform.Compiler.CpuFeatures, CpuFeature.Sse41))
+				context.AppendInstruction(X86.Roundss, xmm2, xmm1, Operand.Constant32_3);
+			else
+				RoundFallback(context, transform, xmm2, xmm1, false, 0, true);
 			context.AppendInstruction(X86.Mulss, xmm3, divisor, xmm2);
 			context.AppendInstruction(X86.Subss, result, dividend, xmm3);
 		}

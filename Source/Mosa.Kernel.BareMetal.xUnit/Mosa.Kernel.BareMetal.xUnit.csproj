@@ -120,6 +120,11 @@
 		<Compile Include="..\Mosa.Kernel.BareMetal\GC\GCSafePoint.cs" Link="GC\GCSafePoint.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\GC\GCPollPage.cs" Link="GC\GCPollPage.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.ARM64\GicDistributor.cs" Link="ARM64\GicDistributor.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.ARM64\LimineBootMemory.cs" Link="ARM64\LimineBootMemory.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.ARM64\LimineBootState.cs" Link="ARM64\LimineBootState.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.ARM64\LimineMemoryMapImporter.cs" Link="ARM64\LimineMemoryMapImporter.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.ARM64\LimineMemoryRange.cs" Link="ARM64\LimineMemoryRange.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.ARM64\SecondaryProcessorClaims.cs" Link="ARM64\SecondaryProcessorClaims.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x64\PageMappingVerifier.cs" Link="x64\PageMappingVerifier.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x64\MtrrVerifier.cs" Link="x64\MtrrVerifier.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\ProcessorTopologyInfo.cs" Link="ProcessorTopologyInfo.cs" />

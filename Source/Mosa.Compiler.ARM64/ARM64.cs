@@ -54,11 +54,14 @@ public static class ARM64
 	public static readonly BaseInstruction MrsMpidrEl1 = new MrsMpidrEl1();
 	public static readonly BaseInstruction MrsCntfrqEl0 = new MrsCntfrqEl0();
 	public static readonly BaseInstruction MrsIccIar1El1 = new MrsIccIar1El1();
+	public static readonly BaseInstruction MrsCurrentEl = new MrsCurrentEl();
+	public static readonly BaseInstruction MrsSpSel = new MrsSpSel();
 	public static readonly BaseInstruction MrsDaif = new MrsDaif();
 	public static readonly BaseInstruction MsrIccEoir1El1 = new MsrIccEoir1El1();
 	public static readonly BaseInstruction MsrCntpTvalEl0 = new MsrCntpTvalEl0();
 	public static readonly BaseInstruction MsrCntpCtlEl0 = new MsrCntpCtlEl0();
 	public static readonly BaseInstruction MsrDaif = new MsrDaif();
+	public static readonly BaseInstruction SelectSpEl1 = new SelectSpEl1();
 	public static readonly BaseInstruction DaifClr = new DaifClr();
 	public static readonly BaseInstruction DaifSet = new DaifSet();
 	public static readonly BaseInstruction MsrIccSreEl1 = new MsrIccSreEl1();

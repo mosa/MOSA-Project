@@ -1,5 +1,6 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using Mosa.Compiler.Framework;
 using Mosa.Compiler.x86.Transforms.Optimizations.Auto;
 using Mosa.Compiler.x86.Transforms.Optimizations.Manual;
 using Specific = Mosa.Compiler.x86.Transforms.Optimizations.Auto.Specific;
@@ -16,18 +17,27 @@ public sealed class OptimizationStage : Framework.Stages.BaseTransformStage
 
 	public override string Name => "x86." + GetType().Name;
 
-	public OptimizationStage(bool legacySupport)
+	public OptimizationStage()
 		: base()
 	{
 		foreach (var transform in AutoTransforms.List)
 		{
-			if (legacySupport && (transform == Specific.Shl32ToShlx32.Instance
-				|| transform == Specific.Shr32ToShrx32.Instance
-				|| transform == Specific.Sar32ToSarx32.Instance))
-				continue;
-
-			AddTranform(transform);
+			AddTranform(transform.RequireFeatures(GetRequiredFeatures(transform)));
 		}
 		AddTranforms(ManualTransforms.List);
+	}
+
+	private static CpuFeature GetRequiredFeatures(BaseTransform transform)
+	{
+		if (transform is Specific.Shl32ToShlx32 or Specific.Shr32ToShrx32 or Specific.Sar32ToSarx32)
+			return CpuFeature.Bmi2;
+
+		if (transform is Specific.And32Add32ToBlsr32 or Specific.And32Add32ToBlsr32_v1 or Specific.And32Add32ToBlsr32_v2 or Specific.And32Add32ToBlsr32_v3
+			or Specific.And32Neg32ToBlsi32 or Specific.And32Neg32ToBlsi32_v1
+			or Specific.And32Sub32ToBlsr32 or Specific.And32Sub32ToBlsr32_v1
+			or Specific.And32Not32ToAndN32 or Specific.And32Not32ToAndN32_v1)
+			return CpuFeature.Bmi1;
+
+		return CpuFeature.None;
 	}
 }

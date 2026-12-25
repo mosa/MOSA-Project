@@ -23,6 +23,12 @@ public static unsafe class Native
 	[DllImport("Mosa.Compiler.x64.Intrinsic::Lgdt")]
 	public static extern void Lgdt(ulong address);
 
+	[DllImport("Mosa.Compiler.x64.Intrinsic::Sgdt")]
+	public static extern void Sgdt(ulong address);
+
+	[DllImport("Mosa.Compiler.x64.Intrinsic::Ltr")]
+	public static extern void Ltr(ulong selector);
+
 	[DllImport("Mosa.Compiler.x64.Intrinsic::Sti")]
 	public static extern void Sti();
 

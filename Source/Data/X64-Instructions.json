@@ -1606,6 +1606,50 @@
 			]
 		},
 		{
+			"Name": "Sgdt",
+			"FamilyName": "X64",
+			"FlagsCleared": "",
+			"FlagsModified": "",
+			"FlagsSet": "",
+			"FlagsUnchanged": "ZCSOP",
+			"FlagsUndefined": "",
+			"FlagsUsed": "",
+			"OperandCount": 1,
+			"ResultCount": 0,
+			"UnspecifiedSideEffect": "true",
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[register]",
+					"Encoding": "[x64-rex32],opcode=0x0F,opcode2=0x01,mod=00,reg=000,rm=reg3:o1,rex.r=0,rex.x=0,rex.b=reg4x:o1"
+				},
+				{
+					"Condition": "[constant]",
+					"Encoding": "[x64],opcode=0x0F,opcode2=0x01,mod=00,reg=000,rm=100,scale=00,index=100,base=101,displacement=int32:o1"
+				}
+			]
+		},
+		{
+			"Name": "Ltr",
+			"FamilyName": "X64",
+			"FlagsCleared": "",
+			"FlagsModified": "",
+			"FlagsSet": "",
+			"FlagsUnchanged": "ZCSOP",
+			"FlagsUndefined": "",
+			"FlagsUsed": "",
+			"OperandCount": 1,
+			"ResultCount": 0,
+			"UnspecifiedSideEffect": "true",
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[register]",
+					"Encoding": "[x64-rex32],opcode=0x0F,opcode2=0x00,mod=11,reg=011,rm=reg3:o1,rex.r=0,rex.x=0,rex.b=reg4x:o1"
+				}
+			]
+		},
+		{
 			"Name": "Lgdt",
 			"FamilyName": "X64",
 			"FlagsCleared": "",
@@ -5337,8 +5381,8 @@
 			"FlagsUnchanged": "ZCSOP",
 			"FlagsUndefined": "",
 			"FlagsUsed": "",
-			"OperandCount": 2,
-			"ResultCount": 1,
+			"OperandCount": 3,
+			"ResultCount": 0,
 			"ThreeTwoAddressConversion": "false",
 			"OpcodeEncoding": [
 				{

@@ -58,6 +58,15 @@ public static class Native
 	[DllImport("Mosa.Compiler.ARM64.Intrinsic::MrsMpidrEl1")]
 	public static extern ulong MrsMpidrEl1();
 
+	[DllImport("Mosa.Compiler.ARM64.Intrinsic::ReadCurrentEl")]
+	public static extern ulong ReadCurrentEl();
+
+	[DllImport("Mosa.Compiler.ARM64.Intrinsic::ReadSpSel")]
+	public static extern ulong ReadSpSel();
+
+	[DllImport("Mosa.Compiler.ARM64.Intrinsic::UseCurrentStackForExceptions")]
+	public static extern void UseCurrentStackForExceptions();
+
 	[DllImport("Mosa.Compiler.ARM64.Intrinsic::ReadCounterFrequency")]
 	public static extern ulong ReadCounterFrequency();
 

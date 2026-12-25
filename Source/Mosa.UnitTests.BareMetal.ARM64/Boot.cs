@@ -24,7 +24,7 @@ public static class Boot
 			Halt();
 
 		var serial = new Pointer(offset + 0x09000000UL);
-		if (!InitializeHeap(memoryMap, offset))
+		if (!InitializeHeap(request))
 		{
 			UnitTestEngine.WriteError(serial, "ARM64 unit tests: no suitable initial heap\r\n");
 			Halt();
@@ -35,34 +35,15 @@ public static class Boot
 		UnitTestEngine.Run(serial);
 	}
 
-	private static bool InitializeHeap(ulong response, ulong offset)
+	private static bool InitializeHeap(ulong request)
 	{
+		const uint bootReserveSize = 64 * 1024;
 		const uint heapSize = 64 * 1024 * 1024;
-		var map = new Pointer(response);
-		var count = map.Load64(8);
-		var entries = map.Load64(16);
-		if (count == 0 || count > 4096 || entries == 0 || entries > ulong.MaxValue - count * 8)
+		if (!LimineBootState.TryInitialize(request, bootReserveSize, heapSize))
 			return false;
 
-		for (var index = 0UL; index < count; index++)
-		{
-			var entryAddress = new Pointer(entries + index * 8).Load64();
-			if (entryAddress == 0)
-				return false;
-
-			var entry = new Pointer(entryAddress);
-			var address = entry.Load64();
-			var length = entry.Load64(8);
-			if (entry.Load64(16) != 0 || length < heapSize || (address & 4095) != 0
-				|| address > ulong.MaxValue - length || address > ulong.MaxValue - offset
-				|| heapSize > ulong.MaxValue - (address + offset))
-				continue;
-
-			InitialGCMemory.Initialize(new AddressRange(address + offset, heapSize));
-			return true;
-		}
-
-		return false;
+		InitialGCMemory.Initialize();
+		return true;
 	}
 
 	private static void Halt()

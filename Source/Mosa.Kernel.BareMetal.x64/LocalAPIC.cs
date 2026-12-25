@@ -9,6 +9,10 @@ namespace Mosa.Kernel.BareMetal.x64;
 [NoSafePoint]
 public static class LocalAPIC
 {
+	public static bool TrySendWakeup(int processorSlot) => WakeupIpi.Send(processorSlot);
+
+	public static int GetWakeupInterruptCount(int processorSlot) => WakeupIpi.GetHandledCount(processorSlot);
+
 	internal static bool StartSchedulerTimer(Pointer mapping, uint count)
 	{
 		if (mapping.IsNull || count == 0 || !IsSecondaryProcessorQuiescent(mapping))
@@ -23,6 +27,15 @@ public static class LocalAPIC
 	}
 
 	internal static void SendEndOfInterrupt(Pointer mapping) => mapping.Store32(0xB0, 0);
+
+	internal static bool ActivateSpuriousInterrupt(Pointer mapping)
+	{
+		if (mapping.IsNull)
+			return false;
+		var spurious = (mapping.Load32(0xF0) & ~0x1FFu) | 0x1FFu;
+		mapping.Store32(0xF0, spurious);
+		return (mapping.Load32(0xF0) & 0x1FF) == 0x1FF;
+	}
 
 	internal static bool IsSecondaryProcessorQuiescent(Pointer apic, bool injectUnmaskedTimer = false)
 	{
@@ -44,11 +57,15 @@ public static class LocalAPIC
 		return true;
 	}
 
-	internal static bool TrySendShootdown(Pointer mapping, byte destinationApicId)
+	internal static bool TrySendShootdown(Pointer mapping, byte destinationApicId) =>
+		TrySendFixed(mapping, destinationApicId, TlbShootdown.Vector);
+
+	internal static bool TrySendFixed(Pointer mapping, uint destinationApicId, uint vector)
 	{
 		const uint pending = 1u << 12;
 		var apicBase = MsrNativeMethods.ReadMsr(0x1B);
-		if (mapping.IsNull || destinationApicId == byte.MaxValue || (apicBase & 0xC00UL) != 0x800UL ||
+		if (mapping.IsNull || destinationApicId >= byte.MaxValue || vector < 32 || vector >= 255 ||
+			(apicBase & 0xC00UL) != 0x800UL ||
 			!PageTable.IsApicRangeProtected(apicBase & 0x000FFFFFFFFFF000UL, Page.Size) ||
 			(mapping.Load32(0xF0) & 0x100) == 0 ||
 			(mapping.Load32(0x20) >> 24) != ((Native.CpuIdRBX(1, 0) >> 24) & 0xFF))
@@ -57,8 +74,8 @@ public static class LocalAPIC
 		{
 			if ((mapping.Load32(0x300) & pending) == 0)
 			{
-				mapping.Store32(0x310, (uint)destinationApicId << 24);
-				mapping.Store32(0x300, TlbShootdown.Vector);
+				mapping.Store32(0x310, destinationApicId << 24);
+				mapping.Store32(0x300, vector);
 				for (var wait = 0u; wait < ApStartupTimer.PollLimit; wait++)
 				{
 					if ((mapping.Load32(0x300) & pending) == 0)

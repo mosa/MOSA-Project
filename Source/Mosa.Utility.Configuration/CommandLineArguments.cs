@@ -67,6 +67,7 @@ public static class CommandLineArguments
 			new Argument { Name = "-x64", Setting = Name.Compiler_Platform, Value = "x64"},
 			new Argument { Name = "-arm32", Setting = Name.Compiler_Platform, Value = "ARM32"},
 			new Argument { Name = "-arm64", Setting = Name.Compiler_Platform, Value = "ARM64"},
+			new Argument { Name = "-gen", Setting = Name.Compiler_CpuGeneration},
 
 			// Compiler - Debug Output:
 			new Argument { Name = "-output-nasm", Setting = Name.CompilerDebug_NasmFile, Value = "%DEFAULT%"},
