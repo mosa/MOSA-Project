@@ -155,6 +155,8 @@ public sealed class Architecture : BaseArchitecture
 	/// <param name="pipeline">The pipeline to extend.</param>
 	public override void ExtendCompilerPipeline(Pipeline<BaseCompilerStage> pipeline, MosaSettings mosaSettings)
 	{
+		if (mosaSettings.MultibootVersion == "pvh")
+			throw new NotSupportedException("The x64 PVH long-mode entry is not implemented; use the x86 PVH target");
 		if (mosaSettings.ImageFirmware == "uefi" || mosaSettings.LinkerFormat == "elf64")
 		{
 			pipeline.InsertAfterFirst<TypeInitializerStage>(

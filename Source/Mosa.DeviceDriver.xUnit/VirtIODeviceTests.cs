@@ -318,5 +318,12 @@ public sealed class VirtIODeviceTests
 			Array.Clear(queueReady, 0, queueReady.Length);
 			Operations.Add("reset");
 		}
+
+		public bool TryDispose(out string error)
+		{
+			error = null;
+			Reset();
+			return true;
+		}
 	}
 }

@@ -205,6 +205,18 @@ public partial class MosaSettings
 		set => Settings.SetValue(Name.Emulator_Acceleration, value);
 	}
 
+	public string EmulatorMachine
+	{
+		get => Settings.GetValue(Name.Emulator_Machine, null);
+		set => Settings.SetValue(Name.Emulator_Machine, value);
+	}
+
+	public string EmulatorKernelCommandLine
+	{
+		get => Settings.GetValue(Name.Emulator_KernelCommandLine, null);
+		set => Settings.SetValue(Name.Emulator_KernelCommandLine, value);
+	}
+
 	public string FileSystem
 	{
 		get => Settings.GetValue(Name.Image_FileSystem, null);
@@ -1018,6 +1030,16 @@ public partial class MosaSettings
 		Emulator = ToLower(Emulator);
 		Platform = ToLower(Platform);
 		LinkerFormat = ToLower(LinkerFormat);
+		MultibootVersion = ToLower(MultibootVersion);
+		var hasExplicitGraphics = Settings.GetProperty(Name.Emulator_Graphics) != null;
+		EmulatorMachine = ToLower(EmulatorMachine);
+		EmulatorNetwork = ToLower(EmulatorNetwork);
+		EmulatorGraphics = ToLower(EmulatorGraphics);
+
+		if (MultibootVersion == "pvh")
+			LinkerFormat = "elf64";
+		if (EmulatorMachine == "microvm" && !hasExplicitGraphics)
+			EmulatorGraphics = "none";
 
 		switch (Platform.ToLowerInvariant())
 		{

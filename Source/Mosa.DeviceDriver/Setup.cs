@@ -7,6 +7,7 @@ using Mosa.DeviceDriver.VirtIO.PCI;
 using Mosa.DeviceSystem.Framework;
 using Mosa.DeviceSystem.Framework.Generic;
 using Mosa.DeviceSystem.Framework.ISA;
+using Mosa.DeviceSystem.Framework.MMIO;
 using Mosa.DeviceSystem.Framework.PCI;
 using Mosa.DeviceSystem.HardwareAbstraction;
 using Mosa.DeviceSystem.Misc;
@@ -94,6 +95,31 @@ public static class Setup
 				Factory = () => new VirtIO.Devices.VirtIOGPU(hal, wait, true)
 			});
 		return entries;
+	}
+
+	public static List<DeviceDriverRegistryEntry> GetMMIODeviceDriverRegistryEntries(BaseHardwareAbstraction hal, IVirtIOInitializationWait wait, IVirtIODeviceRegisterAccess registerAccess, bool polling = true)
+	{
+		if (hal == null)
+			throw new ArgumentNullException(nameof(hal));
+		if (wait == null)
+			throw new ArgumentNullException(nameof(wait));
+		if (registerAccess == null)
+			throw new ArgumentNullException(nameof(registerAccess));
+
+		return new List<DeviceDriverRegistryEntry>
+		{
+			new MMIODeviceDriverRegistryEntry
+			{
+				Name = "VirtIONet-MMIO",
+				Platform = hal.PlatformArchitecture,
+				DeviceID = 1,
+				MatchVendorID = false,
+				PollingOnly = polling,
+				HasIRQ = !polling,
+				RequiresLegacyResources = false,
+				Factory = () => new VirtIO.Devices.VirtIONet(hal, wait, registerAccess)
+			}
+		};
 	}
 
 	private static List<DeviceDriverRegistryEntry> CreateDeviceDriverRegistryEntries() => new List<DeviceDriverRegistryEntry>

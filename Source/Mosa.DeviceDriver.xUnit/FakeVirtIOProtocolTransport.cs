@@ -116,6 +116,21 @@ internal sealed class FakeVirtIOProtocolTransport : IVirtIOTransport
 			queue.Ready = false;
 	}
 
+	public bool TryDispose(out string error)
+	{
+		error = null;
+		try
+		{
+			Reset();
+			return true;
+		}
+		catch (Exception exception)
+		{
+			error = exception.Message;
+			return false;
+		}
+	}
+
 	public void Complete(ushort index, FakeVirtIOMemory available, FakeVirtIOMemory used, uint length)
 	{
 		var queue = queues[index];

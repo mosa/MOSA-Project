@@ -17,7 +17,7 @@ public readonly struct LongLocalAPICEntry
 	{
 		public const int Entry = 0;
 		public const int Reserved = Entry + MADTEntry.Offset.Size;
-		public const int ApicAddress = Reserved + 1;
+		public const int ApicAddress = Reserved + 2;
 		public const int Size = ApicAddress + 8;
 	}
 
@@ -27,5 +27,5 @@ public readonly struct LongLocalAPICEntry
 
 	public byte Reserved => Pointer.Load8(Offset.Reserved);
 
-	public uint ApicAddress => Pointer.Load8(Offset.ApicAddress);
+	public ulong ApicAddress => Pointer.Load64(Offset.ApicAddress);
 }

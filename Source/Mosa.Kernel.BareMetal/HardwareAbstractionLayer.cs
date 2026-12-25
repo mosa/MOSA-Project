@@ -19,6 +19,39 @@ public class HardwareAbstractionLayer : BaseHardwareAbstraction
 	public override ConstrainedPointer GetPhysicalMemory(Pointer address, uint size)
 		=> new(VirtualPageAllocator.MapPhysical(address, size, false), size);
 
+	public override DeviceMemoryRegion MapDeviceMemory(ulong physicalAddress, ulong size, DeviceMemoryAttributes attributes)
+	{
+		if (PlatformArchitecture != PlatformArchitecture.X86)
+			throw new NotSupportedException("Device-memory mapping currently requires the x86 paging implementation");
+		if (attributes != DeviceMemoryAttributes.Uncached)
+			throw new NotSupportedException("Only uncached device-memory mappings are supported");
+		if (!DeviceMemoryMapping.TryGetPageRange(physicalAddress, size, Page.Size, out var alignedAddress, out var alignedSize, out var mappingOffset))
+			throw new ArgumentOutOfRangeException(nameof(size), "Invalid device-memory range");
+		if (alignedAddress > uint.MaxValue || alignedSize > uint.MaxValue || alignedAddress + alignedSize > 0x100000000UL)
+			throw new ArgumentOutOfRangeException(nameof(physicalAddress), "Device-memory range exceeds x86 physical addressing");
+		if (!Platform.IsDeviceMappingRangeAllowed(alignedAddress, alignedSize))
+			throw new InvalidOperationException("Device-memory range overlaps unavailable or kernel-owned physical memory");
+
+		var pageCount = (uint)(alignedSize / Page.Size);
+		var virtualAddress = VirtualPageAllocator.ReservePages(pageCount);
+		try
+		{
+			for (var offset = 0u; offset < alignedSize; offset += Page.Size)
+				Platform.PageTable.MapDevicePage(virtualAddress + offset, new Pointer(alignedAddress + offset));
+
+			for (var offset = 0u; offset < alignedSize; offset += Page.Size)
+				if (Platform.PageTable.GetPhysicalAddressFromVirtual(virtualAddress + offset) != new Pointer(alignedAddress + offset))
+					throw new InvalidOperationException("Device-memory mapping verification failed");
+
+			return new DeviceMemoryRegion(new ConstrainedPointer(virtualAddress, (uint)alignedSize), physicalAddress, size, attributes, mappingOffset);
+		}
+		catch
+		{
+			Debug.WriteLine("Unable to establish verified device-memory mapping: ", new Hex(physicalAddress));
+			throw;
+		}
+	}
+
 	public override void EnableInterrupts() => Platform.Interrupt.Enable();
 
 	public override void DisableInterrupts() => Platform.Interrupt.Disable();

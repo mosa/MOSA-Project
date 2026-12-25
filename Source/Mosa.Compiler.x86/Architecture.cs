@@ -132,7 +132,15 @@ public sealed class Architecture : BaseArchitecture
 	/// <param name="pipeline">The pipeline to extend.</param>
 	public override void ExtendCompilerPipeline(Pipeline<BaseCompilerStage> pipeline, MosaSettings mosaSettings)
 	{
-		if (!string.IsNullOrEmpty(mosaSettings.MultibootVersion))
+		if (mosaSettings.MultibootVersion == "pvh")
+		{
+			if (mosaSettings.LinkerFormat != "elf64")
+				throw new NotSupportedException("PVH requires the ELF64 linker format");
+			if (mosaSettings.EmulatorCores != 1)
+				throw new NotSupportedException("PVH currently requires one vCPU until AP entry handling is implemented");
+			pipeline.InsertAfterFirst<TypeInitializerStage>(new PvhStage());
+		}
+		else if (!string.IsNullOrEmpty(mosaSettings.MultibootVersion))
 		{
 			pipeline.InsertAfterFirst<TypeInitializerStage>(
 				new MultibootStage()

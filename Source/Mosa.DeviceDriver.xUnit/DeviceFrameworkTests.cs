@@ -288,6 +288,10 @@ public class FakeHardwareAbstraction : BaseHardwareAbstraction
 
 	public override void DebugWriteLine(string message) { }
 
+	public override void DebugWriteLineM1(string severity, string component, string eventName, string key, string value) { }
+
+	public override void DebugWriteLineM1(string severity, string component, string eventName, string key1, string value1, string key2, ulong value2) { }
+
 	public override void Abort(string message) => throw new InvalidOperationException(message);
 
 	public override void Yield() { }

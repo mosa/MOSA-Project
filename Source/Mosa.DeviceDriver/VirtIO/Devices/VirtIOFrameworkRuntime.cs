@@ -4,21 +4,22 @@ using System;
 using System.Collections.Generic;
 using Mosa.DeviceDriver.VirtIO.PCI;
 using Mosa.DeviceSystem.Framework;
+using Mosa.DeviceSystem.Framework.MMIO;
 using Mosa.DeviceSystem.HardwareAbstraction;
 using Mosa.DeviceSystem.PCI;
 
 namespace Mosa.DeviceDriver.VirtIO.Devices;
 
 /// <summary>
-/// PCI/HAL-backed runtime for a replacement VirtIO framework driver.
+/// HAL-backed runtime for a replacement VirtIO framework driver.
 /// </summary>
 internal sealed class VirtIOFrameworkRuntime : IVirtIOFrameworkRuntime
 {
-	private readonly VirtIOPciTransport transport;
+	private readonly IVirtIOTransport transport;
 	private readonly VirtIOHalMemoryAllocator allocator;
 	private readonly VirtIOHalMemoryOrdering ordering;
 
-	private VirtIOFrameworkRuntime(VirtIOPciTransport transport, IVirtIOInitializationWait wait, BaseHardwareAbstraction hal)
+	private VirtIOFrameworkRuntime(IVirtIOTransport transport, IVirtIOInitializationWait wait, BaseHardwareAbstraction hal)
 	{
 		this.transport = transport ?? throw new ArgumentNullException(nameof(transport));
 		Wait = wait ?? throw new ArgumentNullException(nameof(wait));
@@ -41,6 +42,40 @@ internal sealed class VirtIOFrameworkRuntime : IVirtIOFrameworkRuntime
 
 	public static VirtIOFrameworkRuntime CreateAlternate(Device device, BaseHardwareAbstraction hal, IVirtIOInitializationWait wait, uint expectedDeviceID, uint resetWaitIterations = 100000)
 		=> Create(device, hal, wait, null, true, expectedDeviceID, resetWaitIterations);
+
+	public static VirtIOFrameworkRuntime CreateMMIO(Device device, BaseHardwareAbstraction hal, IVirtIOInitializationWait wait, IVirtIODeviceRegisterAccess registerAccess, uint expectedDeviceID, uint resetWaitIterations = 100000)
+	{
+		if (device == null)
+			throw new ArgumentNullException(nameof(device));
+		if (hal == null)
+			throw new ArgumentNullException(nameof(hal));
+		if (wait == null)
+			throw new ArgumentNullException(nameof(wait));
+		if (registerAccess == null)
+			throw new ArgumentNullException(nameof(registerAccess));
+		if (!(device.Configuration is MMIODeviceConfiguration configuration))
+			throw new NotSupportedException("VirtIO MMIO requires an enumerated MMIO device");
+
+		var mapping = hal.MapDeviceMemory(configuration.PhysicalBase, configuration.Size, DeviceMemoryAttributes.Uncached);
+		var registers = new VirtIODeviceRegisterRegion(mapping, 0, registerAccess);
+		if (!VirtIOMmioTransport.TryCreate(registers, wait, resetWaitIterations, out var transport, out var error))
+			throw new InvalidOperationException(error ?? "VirtIO MMIO transport construction failed");
+		if (transport.DeviceID != expectedDeviceID)
+		{
+			transport.TryDispose(out _);
+			throw new InvalidOperationException("Unexpected VirtIO MMIO device identity");
+		}
+
+		try
+		{
+			return new VirtIOFrameworkRuntime(transport, wait, hal);
+		}
+		catch
+		{
+			transport.TryDispose(out _);
+			throw;
+		}
+	}
 
 	private static VirtIOFrameworkRuntime Create(Device device, BaseHardwareAbstraction hal, IVirtIOInitializationWait wait, IVirtIOPciRegionMapper mapper, bool? alternate, uint expectedDeviceID, uint resetWaitIterations)
 	{

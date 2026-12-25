@@ -17,11 +17,13 @@ public sealed class MMIODeviceConfiguration : BaseDeviceConfiguration
 
 	public string Source { get; }
 
+	public int PlatformDeviceID { get; }
+
 	public InterruptDescriptor? Interrupt { get; }
 
 	public bool Polling { get; }
 
-	public MMIODeviceConfiguration(ulong physicalBase, ulong size, string inventoryID, string source, InterruptDescriptor? interrupt = null, bool polling = false)
+	public MMIODeviceConfiguration(ulong physicalBase, ulong size, string inventoryID, string source, InterruptDescriptor? interrupt = null, bool polling = false, int platformDeviceID = -1)
 	{
 		PhysicalBase = physicalBase;
 		Size = size;
@@ -29,5 +31,6 @@ public sealed class MMIODeviceConfiguration : BaseDeviceConfiguration
 		Source = source;
 		Interrupt = interrupt;
 		Polling = polling;
+		PlatformDeviceID = platformDeviceID;
 	}
 }

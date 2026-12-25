@@ -10,7 +10,7 @@ public static class BootMemoryMap
 
 	private static BootMemoryList List;
 
-	private static Pointer PhysicalMemoryEnd;
+	private static ulong PhysicalMemoryEnd;
 
 	#endregion Private Members
 
@@ -21,14 +21,22 @@ public static class BootMemoryMap
 		var entry = BootPageAllocator.AllocatePage();
 		Page.ClearPage(entry);
 
-		List = new BootMemoryList(entry)
+		List = new BootMemoryList(entry, Page.Size)
 		{
 			Count = 0
 		};
+		PhysicalMemoryEnd = 0;
+		var platformEntries = Platform.GetImportMemoryMapEntryCount();
+		var firmwareMap = HasFirmwareMemoryMap();
+		var usePlatformMap = platformEntries != 0;
+		var usePlatformFallback = !firmwareMap && !usePlatformMap && Platform.GetAvailableMemoryRange().Size != 0;
+		PreflightCapacity(platformEntries, firmwareMap, usePlatformFallback);
 
-		ImportMultibootV2MemoryMap();
-		Platform.ImportMemoryMap();
-		ImportPlatformMemoryMap();
+		if (firmwareMap)
+			ImportFirmwareMemoryMap();
+		if (usePlatformMap)
+			Platform.ImportMemoryMap();
+		ImportPlatformMemoryMap(usePlatformFallback);
 	}
 
 	public static BootMemoryMapEntry SetMemoryMap(AddressRange range, BootMemoryType type)
@@ -38,9 +46,9 @@ public static class BootMemoryMap
 
 	public static BootMemoryMapEntry SetMemoryMap(Pointer address, ulong size, BootMemoryType type)
 	{
-		if (List.Count >= MaximumEntries)
+		if (size == 0 || address.ToUInt64() > ulong.MaxValue - size || List.Count >= List.Capacity || List.Count >= MaximumEntries)
 		{
-			Debug.WriteLine("BootMemoryMap: entry capacity exceeded");
+			Debug.WriteLine("BootMemoryMap: invalid entry or entry capacity exceeded");
 			Debug.Fatal();
 		}
 
@@ -59,6 +67,8 @@ public static class BootMemoryMap
 
 	public static uint GetBootMemoryMapEntryCount() => List.Count;
 
+	public static uint GetRemainingCapacity() => List.RemainingCapacity;
+
 	public static BootMemoryMapEntry GetBootMemoryMapEntry(uint index)
 	{
 		return List.GetBootMemoryMapEntry(index);
@@ -66,10 +76,16 @@ public static class BootMemoryMap
 
 	public static Pointer GetPhysicalMemoryEnd()
 	{
-		return PhysicalMemoryEnd;
+		if (PhysicalMemoryEnd > (Pointer.Size == 4 ? uint.MaxValue : ulong.MaxValue))
+			Debug.Fatal();
+		return new Pointer(PhysicalMemoryEnd);
 	}
 
-	public static void SetPhysicalMemoryEnd(Pointer address)
+	public static ulong GetPhysicalMemoryEndAddress() => PhysicalMemoryEnd;
+
+	public static void SetPhysicalMemoryEnd(Pointer address) => SetPhysicalMemoryEnd(address.ToUInt64());
+
+	public static void SetPhysicalMemoryEnd(ulong address)
 	{
 		if (address > PhysicalMemoryEnd)
 			PhysicalMemoryEnd = address;
@@ -79,50 +95,167 @@ public static class BootMemoryMap
 
 	#region Private API
 
+	private static bool HasFirmwareMemoryMap()
+	{
+		if (Platform.GetImportMemoryMapEntryCount() != 0)
+			return false;
+		if (Multiboot.Protocol == BootProtocol.Pvh)
+			return Multiboot.Pvh.TryGetMemoryMapInfo(out _);
+		if (Multiboot.V1.IsAvailable)
+			return Multiboot.V1.TryGetMemoryMap(out _, out _);
+		return Multiboot.Protocol == BootProtocol.MultibootV2 && Multiboot.V2.MemoryMapEntrySize != 0;
+	}
+
+	private static void ImportFirmwareMemoryMap()
+	{
+		if (Multiboot.Protocol == BootProtocol.Pvh)
+			ImportPvhMemoryMap();
+		else if (Multiboot.V1.IsAvailable)
+			ImportMultibootV1MemoryMap();
+		else
+			ImportMultibootV2MemoryMap();
+	}
+
+	private static void ImportPvhMemoryMap()
+	{
+		Debug.WriteLine("BootMemoryMap::ImportPvhMemoryMap()");
+		if (!Multiboot.Pvh.TryGetMemoryMapInfo(out var memoryMapEntries))
+			Debug.Fatal();
+
+		for (var index = 0u; index < memoryMapEntries; index++)
+		{
+			if (!Multiboot.Pvh.TryGetMemoryMapEntryValidated(index, out var entry))
+				Debug.Fatal();
+			if (!TryClipToPointerWidth(entry.Address, entry.Size, out var start, out var length) || length == 0)
+				continue;
+			var type = entry.Type == 1 ? BootMemoryType.Available : BootMemoryType.Reserved;
+			SetMemoryMap(new Pointer(start), length, type);
+			PhysicalMemoryEnd = BootMemoryMapMath.GetPhysicalMemoryEnd(PhysicalMemoryEnd, start, length, type == BootMemoryType.Available);
+		}
+	}
+
+	private static void ImportMultibootV1MemoryMap()
+	{
+		Debug.WriteLine("BootMemoryMap::ImportMultibootV1MemoryMap()");
+
+		if (!Multiboot.V1.TryGetMemoryMap(out _, out var length) || length == 0)
+		{
+			Debug.WriteLine(" > Valid Multiboot v1 memory map unavailable; refusing to guess available RAM");
+			Debug.Fatal();
+		}
+
+		var entries = Multiboot.V1.MemoryMapEntries;
+		if (entries == 0)
+			Debug.Fatal();
+
+		for (var index = 0u; index < entries; index++)
+		{
+			if (!Multiboot.V1.TryGetMemoryMapEntry(index, out var entry))
+				Debug.Fatal();
+			if (!TryClipToPointerWidth(entry.BaseAddress, entry.Length, out var start, out var mapLength))
+				continue;
+			var type = entry.Type == 1 ? BootMemoryType.Available : BootMemoryType.Reserved;
+			SetMemoryMap(new Pointer(start), mapLength, type);
+			PhysicalMemoryEnd = BootMemoryMapMath.GetPhysicalMemoryEnd(PhysicalMemoryEnd, start, mapLength, type == BootMemoryType.Available);
+		}
+	}
+
 	private static void ImportMultibootV2MemoryMap()
 	{
 		Debug.WriteLineM1("D", "memory", "boot_map.multiboot_import.begin");
 
-		if (!Multiboot.IsAvailable || Multiboot.V2.MemoryMapEntrySize == 0)
-			return;
-
-		PhysicalMemoryEnd = new Pointer((long)((ulong)Multiboot.V2.MemoryUpper * 1024 + 0x100000));
-
-		Debug.WriteLineM1("I", "memory", "boot_map.physical_end", "address", PhysicalMemoryEnd.ToUInt64());
-
+		var entries = Multiboot.V2.MemoryMapEntries;
 		var entry = Multiboot.V2.MemoryMapStart;
-		for (var i = 0; i < Multiboot.V2.MemoryMapEntries; i++)
+		for (var i = 0u; i < entries; i++)
 		{
-			var start = entry.BaseAddress64;
-			var length = entry.Length;
-			if (Pointer.Size == 4)
+			if (TryClipToPointerWidth(entry.BaseAddress64, entry.Length, out var start, out var length))
 			{
-				var limit = PhysicalMemoryEnd.ToUInt64();
-				if (start >= limit)
-				{
-					entry = entry.GetNext();
-					continue;
-				}
-				if (length > limit - start)
-					length = limit - start;
+				var type = entry.Type == 1 ? BootMemoryType.Available : BootMemoryType.Reserved;
+				SetMemoryMap(new Pointer(start), length, type);
+				PhysicalMemoryEnd = BootMemoryMapMath.GetPhysicalMemoryEnd(PhysicalMemoryEnd, start, length, type == BootMemoryType.Available);
 			}
-
-			SetMemoryMap(new Pointer(start), length, entry.Type == 1 ? BootMemoryType.Available : BootMemoryType.Reserved);
 			entry = entry.GetNext();
 		}
 	}
 
-	private static void ImportPlatformMemoryMap()
+	private static bool TryClipToPointerWidth(ulong start, ulong length, out ulong clippedStart, out ulong clippedLength)
+		=> BootMemoryMapMath.TryClipRange(start, length, Pointer.Size, 0, out clippedStart, out clippedLength);
+
+	private static void PreflightCapacity(uint platformEntries, bool firmwareMap, bool usePlatformFallback)
 	{
-		var availableMemoryRange = Platform.GetAvailableMemoryRange();
-		if (PhysicalMemoryEnd.IsNull && availableMemoryRange.Size != 0)
+		var firmwareEntries = !firmwareMap ? 0u : Multiboot.Protocol == BootProtocol.Pvh ? CountImportablePvhEntries() :
+			Multiboot.V1.IsAvailable ? CountImportableV1Entries() : CountImportableV2Entries();
+		const uint requiredPlatformEntries = 2;
+		var optionalFramebufferEntries = (Platform.GetBootFramebufferWorkspaceRange().Size != 0 ? 1u : 0u) +
+			(Platform.GetBootFramebufferRange().Size != 0 ? 1u : 0u);
+		if (!BootMemoryMapMath.TryGetImportCapacity(platformEntries, firmwareEntries, usePlatformFallback,
+			requiredPlatformEntries + optionalFramebufferEntries, List.Capacity, out _))
+			Debug.Fatal();
+	}
+
+	private static uint CountImportablePvhEntries()
+	{
+		if (!Multiboot.Pvh.TryGetMemoryMapInfo(out var memoryMapEntries))
+			Debug.Fatal();
+		var required = 0u;
+		for (var index = 0u; index < memoryMapEntries; index++)
 		{
-			PhysicalMemoryEnd = availableMemoryRange.Address + availableMemoryRange.Size;
-			SetMemoryMap(availableMemoryRange, BootMemoryType.Available);
+			if (!Multiboot.Pvh.TryGetMemoryMapEntryValidated(index, out var entry))
+				Debug.Fatal();
+			if (TryClipToPointerWidth(entry.Address, entry.Size, out _, out var length) && length != 0)
+				required++;
+		}
+		return required;
+	}
+
+	private static uint CountImportableV1Entries()
+	{
+		if (!Multiboot.V1.TryGetMemoryMap(out _, out var length) || length == 0)
+		{
+			Debug.WriteLine(" > Valid Multiboot v1 memory map unavailable; refusing to guess available RAM");
+			Debug.Fatal();
+		}
+		var entries = Multiboot.V1.MemoryMapEntries;
+		if (entries == 0)
+			Debug.Fatal();
+		var required = 0u;
+		for (var index = 0u; index < entries; index++)
+		{
+			if (!Multiboot.V1.TryGetMemoryMapEntry(index, out var entry))
+				Debug.Fatal();
+			if (TryClipToPointerWidth(entry.BaseAddress, entry.Length, out _, out _))
+				required = checked(required + 1);
+		}
+		return required;
+	}
+
+	private static uint CountImportableV2Entries()
+	{
+		var required = 0u;
+		var entries = Multiboot.V2.MemoryMapEntries;
+		var entry = Multiboot.V2.MemoryMapStart;
+		for (var index = 0u; index < entries; index++)
+		{
+			if (TryClipToPointerWidth(entry.BaseAddress64, entry.Length, out _, out _))
+				required = checked(required + 1);
+			entry = entry.GetNext();
+		}
+		return required;
+	}
+
+	private static void ImportPlatformMemoryMap(bool usePlatformFallback)
+	{
+		if (usePlatformFallback)
+		{
+			var availableMemoryRange = Platform.GetAvailableMemoryRange();
+			if (!TryClipToPointerWidth(availableMemoryRange.Address.ToUInt64(), availableMemoryRange.Size, out var start, out var length))
+				Debug.Fatal();
+			SetMemoryMap(new Pointer(start), length, BootMemoryType.Available);
+			SetPhysicalMemoryEnd(start + length);
 		}
 
-		SetMemoryMap(Platform.GetBootReservedRegion(), BootMemoryType.Kernel);
-		SetMemoryMap(Platform.GetInitialGCMemoryPool(), BootMemoryType.Kernel);
+		SetRequiredMemoryMap(Platform.GetBootReservedRegion(), BootMemoryType.Kernel);
+		SetRequiredMemoryMap(Platform.GetInitialGCMemoryPool(), BootMemoryType.Kernel);
 
 		var framebufferWorkspace = Platform.GetBootFramebufferWorkspaceRange();
 		if (framebufferWorkspace.Size != 0)
@@ -131,6 +264,13 @@ public static class BootMemoryMap
 		var framebufferRange = Platform.GetBootFramebufferRange();
 		if (framebufferRange.Size != 0)
 			SetMemoryMap(framebufferRange, BootMemoryType.Reserved);
+	}
+
+	private static void SetRequiredMemoryMap(AddressRange range, BootMemoryType type)
+	{
+		if (range.Size == 0)
+			Debug.Fatal();
+		SetMemoryMap(range, type);
 	}
 
 	#endregion Private API

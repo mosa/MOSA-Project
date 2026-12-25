@@ -41,6 +41,12 @@ public class Section
 
 	public SectionKind SectionKind { get; set; }
 
+	/// <summary>
+	/// Overrides the program-header type for metadata sections such as ELF notes.
+	/// Null retains the standard loadable-section behavior.
+	/// </summary>
+	public ProgramHeaderType? ProgramHeaderType { get; set; }
+
 	public Section()
 	{
 		IsEmitted = false;

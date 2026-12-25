@@ -103,7 +103,9 @@ public class ACPIDriver : BaseDeviceDriver, IACPI
 
 					case 5: // 64-bit LAPIC
 						var llpe = new LongLocalAPICEntry(ptr);
-						LocalApicAddress = llpe.ApicAddress;
+						if (llpe.ApicAddress > uint.MaxValue)
+							return;
+						LocalApicAddress = (uint)llpe.ApicAddress;
 						break;
 				}
 

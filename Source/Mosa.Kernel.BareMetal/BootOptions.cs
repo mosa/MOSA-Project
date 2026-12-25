@@ -72,7 +72,7 @@ public static class BootOptions
 			var c = Intrinsic.Load8(options, at);
 			at++;
 
-			if (c == 0 || c == ',')
+			if (BootOptionToken.IsDelimiter(c))
 			{
 				if (hasValue && matches && keyIndex == keyLength && valueIndex == valueLength)
 					return true;
@@ -130,7 +130,7 @@ public static class BootOptions
 			if (c == 0)
 				break;
 
-			if (c == ',')
+			if (BootOptionToken.IsDelimiter(c))
 			{
 				if (parsematch)
 					break;

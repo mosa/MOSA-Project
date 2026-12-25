@@ -37,6 +37,8 @@ public static class Platform
 	public static void ImportMemoryMap()
 	{ }
 
+	public static uint GetImportMemoryMapEntryCount() => 0;
+
 	public static void ReserveTrampolinePage()
 	{ }
 
@@ -51,6 +53,8 @@ public static class Platform
 	public static bool IsPageFrameReleaseProtected(Pointer address, uint count) => false;
 
 	public static bool IsDirectMapRangeWritable(Pointer address, uint size) => false;
+
+	public static bool IsDeviceMappingRangeAllowed(ulong address, ulong size) => false;
 
 	public static void Pause() => throw new System.NotSupportedException("Processor pause is not supported by this platform");
 
@@ -90,6 +94,9 @@ public static class Platform
 
 	public static uint ReadPerformanceCounter() => 0;
 
+	public static bool InitializeFallbackPerformanceTimer() => false;
+	public static bool IsQemuMicrovmLegacyTimerProfile() => false;
+
 	public static class PageTable
 	{
 		public static uint GetPageShift() => 0;
@@ -110,6 +117,9 @@ public static class Platform
 
 		public static void MapVirtualAddressToPhysical(Pointer virtualAddress, Pointer physicalAddress, bool present = true)
 		{ }
+
+		public static void MapDevicePage(Pointer virtualAddress, Pointer physicalAddress)
+			=> throw new System.NotSupportedException("Uncached device-page mapping is not supported by this platform");
 
 		public static bool SetGCPollPagePresent(bool present) => false;
 

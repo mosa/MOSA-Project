@@ -10,13 +10,18 @@ namespace Mosa.DeviceDriver.VirtIO;
 public sealed class VirtIOMmioTransport : IVirtIOTransport
 {
 	private readonly IVirtIOMmioRegisters registers;
+	private readonly IVirtIOInitializationWait wait;
+	private readonly uint resetWaitIterations;
 	private readonly object sync = new object();
 	private ushort queueSelect;
 	private bool queueSelected;
+	private bool disposed;
 
-	private VirtIOMmioTransport(IVirtIOMmioRegisters registers, uint deviceID, uint vendorID)
+	private VirtIOMmioTransport(IVirtIOMmioRegisters registers, uint deviceID, uint vendorID, IVirtIOInitializationWait wait = null, uint resetWaitIterations = 100000)
 	{
 		this.registers = registers;
+		this.wait = wait;
+		this.resetWaitIterations = resetWaitIterations;
 		DeviceID = deviceID;
 		VendorID = vendorID;
 	}
@@ -26,11 +31,16 @@ public sealed class VirtIOMmioTransport : IVirtIOTransport
 	public uint VendorID { get; }
 
 	public static bool TryCreate(IVirtIOMmioRegisters registers, out VirtIOMmioTransport transport, out string error)
+		=> TryCreate(registers, null, 100000, out transport, out error);
+
+	public static bool TryCreate(IVirtIOMmioRegisters registers, IVirtIOInitializationWait wait, uint resetWaitIterations, out VirtIOMmioTransport transport, out string error)
 	{
 		transport = null;
 		error = null;
 		if (registers == null)
 			throw new ArgumentNullException(nameof(registers));
+		if (resetWaitIterations == 0)
+			throw new ArgumentOutOfRangeException(nameof(resetWaitIterations));
 		if (registers.Size < VirtIOMmioRegisters.Config)
 		{
 			error = "MMIO region is too small";
@@ -50,18 +60,33 @@ public sealed class VirtIOMmioTransport : IVirtIOTransport
 		var deviceID = registers.Read32(VirtIOMmioRegisters.DeviceID);
 		if (deviceID == 0)
 			return false; // Placeholder: ignore without reporting an error.
-		transport = new VirtIOMmioTransport(registers, deviceID, registers.Read32(VirtIOMmioRegisters.VendorID));
+		transport = new VirtIOMmioTransport(registers, deviceID, registers.Read32(VirtIOMmioRegisters.VendorID), wait, resetWaitIterations);
 		return true;
 	}
 
-	public uint ReadStatus() => registers.Read32(VirtIOMmioRegisters.Status);
+	public uint ReadStatus()
+	{
+		lock (sync)
+		{
+			ThrowIfDisposed();
+			return registers.Read32(VirtIOMmioRegisters.Status);
+		}
+	}
 
-	public void WriteStatus(uint value) => registers.Write32(VirtIOMmioRegisters.Status, value);
+	public void WriteStatus(uint value)
+	{
+		lock (sync)
+		{
+			ThrowIfDisposed();
+			registers.Write32(VirtIOMmioRegisters.Status, value);
+		}
+	}
 
 	public uint ReadDeviceFeatures(uint selector)
 	{
 		lock (sync)
 		{
+			ThrowIfDisposed();
 			registers.Write32(VirtIOMmioRegisters.DeviceFeaturesSelect, selector);
 			return registers.Read32(VirtIOMmioRegisters.DeviceFeatures);
 		}
@@ -71,6 +96,7 @@ public sealed class VirtIOMmioTransport : IVirtIOTransport
 	{
 		lock (sync)
 		{
+			ThrowIfDisposed();
 			registers.Write32(VirtIOMmioRegisters.DriverFeaturesSelect, selector);
 			registers.Write32(VirtIOMmioRegisters.DriverFeatures, value);
 		}
@@ -80,6 +106,7 @@ public sealed class VirtIOMmioTransport : IVirtIOTransport
 	{
 		lock (sync)
 		{
+			ThrowIfDisposed();
 			SelectQueue(index);
 			maximumSize = registers.Read32(VirtIOMmioRegisters.QueueSizeMax);
 			ready = registers.Read32(VirtIOMmioRegisters.QueueReady) != 0;
@@ -98,6 +125,7 @@ public sealed class VirtIOMmioTransport : IVirtIOTransport
 
 		lock (sync)
 		{
+			ThrowIfDisposed();
 			SelectQueue(index);
 			if (registers.Read32(VirtIOMmioRegisters.QueueReady) != 0)
 				throw new InvalidOperationException("Cannot reconfigure a ready virtqueue");
@@ -115,6 +143,7 @@ public sealed class VirtIOMmioTransport : IVirtIOTransport
 	{
 		lock (sync)
 		{
+			ThrowIfDisposed();
 			SelectQueue(index);
 			registers.Write32(VirtIOMmioRegisters.QueueReady, ready ? 1u : 0u);
 			if ((registers.Read32(VirtIOMmioRegisters.QueueReady) != 0) != ready)
@@ -129,56 +158,130 @@ public sealed class VirtIOMmioTransport : IVirtIOTransport
 	{
 		if (notificationData != 0)
 			throw new NotSupportedException("VirtIO notification-data mode is not supported");
-		registers.Write32(VirtIOMmioRegisters.QueueNotify, index);
+		lock (sync)
+		{
+			ThrowIfDisposed();
+			registers.Write32(VirtIOMmioRegisters.QueueNotify, index);
+		}
 	}
 
-	public uint ReadConfigGeneration() => registers.Read32(VirtIOMmioRegisters.ConfigGeneration);
+	public uint ReadConfigGeneration()
+	{
+		lock (sync)
+		{
+			ThrowIfDisposed();
+			return registers.Read32(VirtIOMmioRegisters.ConfigGeneration);
+		}
+	}
 
 	public byte ReadConfig8(uint offset)
 	{
-		ValidateConfig(offset, 1, 1);
-		return registers.ReadConfig8(offset);
+		lock (sync)
+		{
+			ThrowIfDisposed();
+			ValidateConfig(offset, 1, 1);
+			return registers.ReadConfig8(offset);
+		}
 	}
 
 	public ushort ReadConfig16(uint offset)
 	{
-		ValidateConfig(offset, 2, 2);
-		return registers.ReadConfig16(offset);
+		lock (sync)
+		{
+			ThrowIfDisposed();
+			ValidateConfig(offset, 2, 2);
+			return registers.ReadConfig16(offset);
+		}
 	}
 
 	public uint ReadConfig32(uint offset)
 	{
-		ValidateConfig(offset, 4, 4);
-		return registers.ReadConfig32(offset);
+		lock (sync)
+		{
+			ThrowIfDisposed();
+			ValidateConfig(offset, 4, 4);
+			return registers.ReadConfig32(offset);
+		}
 	}
 
 	public ulong ReadConfig64(uint offset)
 	{
-		ValidateConfig(offset, 8, 4);
-		return registers.ReadConfig32(offset) | (ulong)registers.ReadConfig32(offset + 4) << 32;
+		lock (sync)
+		{
+			ThrowIfDisposed();
+			ValidateConfig(offset, 8, 4);
+			return registers.ReadConfig32(offset) | (ulong)registers.ReadConfig32(offset + 4) << 32;
+		}
 	}
 
-	public uint ReadInterruptStatus() => registers.Read32(VirtIOMmioRegisters.InterruptStatus);
+	public uint ReadInterruptStatus()
+	{
+		lock (sync)
+		{
+			ThrowIfDisposed();
+			return registers.Read32(VirtIOMmioRegisters.InterruptStatus);
+		}
+	}
 
 	public void AcknowledgeInterrupt(uint handledMask)
 	{
 		if ((handledMask & ~3u) != 0)
 			throw new ArgumentOutOfRangeException(nameof(handledMask));
-		registers.Write32(VirtIOMmioRegisters.InterruptACK, handledMask);
+		lock (sync)
+		{
+			ThrowIfDisposed();
+			registers.Write32(VirtIOMmioRegisters.InterruptACK, handledMask);
+		}
 	}
 
 	public void Reset()
 	{
 		lock (sync)
 		{
+			ThrowIfDisposed();
 			registers.Write32(VirtIOMmioRegisters.Status, VirtIOStatus.Reset);
 			queueSelected = false;
 			queueSelect = 0;
 		}
 	}
 
+	public bool TryDispose(out string error)
+	{
+		lock (sync)
+		{
+			error = null;
+			if (disposed)
+				return true;
+			try
+			{
+				registers.Write32(VirtIOMmioRegisters.Status, VirtIOStatus.Reset);
+				queueSelected = false;
+				queueSelect = 0;
+				if (wait != null && !wait.WaitUntil(() => registers.Read32(VirtIOMmioRegisters.Status) == VirtIOStatus.Reset, resetWaitIterations))
+				{
+					error = "VirtIO MMIO device reset timed out";
+					return false;
+				}
+				disposed = true;
+				return true;
+			}
+			catch (Exception exception)
+			{
+				error = exception.Message;
+				return false;
+			}
+		}
+	}
+
+	private void ThrowIfDisposed()
+	{
+		if (disposed)
+			throw new ObjectDisposedException(nameof(VirtIOMmioTransport));
+	}
+
 	private void SelectQueue(ushort index)
 	{
+		ThrowIfDisposed();
 		if (queueSelected && queueSelect == index)
 			return;
 

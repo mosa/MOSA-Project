@@ -37,12 +37,16 @@ public readonly struct Pointer
 	public ulong ToUInt64() => value;
 
 	public byte Load8(uint offset) => HostMemory.Read8(value + offset);
+	public byte Load8(int offset) => HostMemory.Read8(value + (ulong)offset);
 
 	public ushort Load16(uint offset) => HostMemory.Read16(value + offset);
+	public ushort Load16(int offset) => HostMemory.Read16(value + (ulong)offset);
 
 	public uint Load32(uint offset) => HostMemory.Read32(value + offset);
+	public uint Load32(int offset) => HostMemory.Read32(value + (ulong)offset);
 
 	public ulong Load64(uint offset) => HostMemory.Read64(value + offset);
+	public ulong Load64(int offset) => HostMemory.Read64(value + (ulong)offset);
 
 	public void Store8(uint offset, byte value) => HostMemory.Write8(this.value + offset, value);
 

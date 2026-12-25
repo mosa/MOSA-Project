@@ -42,4 +42,6 @@ public interface IVirtIOTransport
 	void AcknowledgeInterrupt(uint handledMask);
 
 	void Reset();
+
+	bool TryDispose(out string error);
 }

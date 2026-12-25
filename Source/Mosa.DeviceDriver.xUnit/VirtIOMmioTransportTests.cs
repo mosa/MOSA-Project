@@ -153,6 +153,35 @@ public sealed class VirtIOMmioTransportTests
 		Assert.Contains(VirtIOMmioRegisters.QueueSelect, registers.Writes);
 	}
 
+	[Fact]
+	public void DisposedTransportRejectsAllRegisterOperations()
+	{
+		var registers = new FakeVirtIOMmioRegisters();
+		var transport = Create(registers);
+		Assert.True(transport.TryDispose(out var error), error);
+		registers.Writes.Clear();
+		var generationReads = registers.GenerationReadCount;
+
+		Assert.Throws<ObjectDisposedException>(() => transport.ReadStatus());
+		Assert.Throws<ObjectDisposedException>(() => transport.WriteStatus(0));
+		Assert.Throws<ObjectDisposedException>(() => transport.ReadDeviceFeatures(0));
+		Assert.Throws<ObjectDisposedException>(() => transport.WriteDriverFeatures(0, 0));
+		Assert.Throws<ObjectDisposedException>(() => transport.TryGetQueue(0, out _, out _));
+		Assert.Throws<ObjectDisposedException>(() => transport.ConfigureQueue(0, 8, new VirtIOQueueAddresses(0x1000, 0x2000, 0x3000)));
+		Assert.Throws<ObjectDisposedException>(() => transport.SetQueueReady(0, true));
+		Assert.Throws<ObjectDisposedException>(() => transport.Notify(0, 0));
+		Assert.Throws<ObjectDisposedException>(() => transport.ReadConfigGeneration());
+		Assert.Throws<ObjectDisposedException>(() => transport.ReadConfig8(0));
+		Assert.Throws<ObjectDisposedException>(() => transport.ReadConfig16(0));
+		Assert.Throws<ObjectDisposedException>(() => transport.ReadConfig32(0));
+		Assert.Throws<ObjectDisposedException>(() => transport.ReadConfig64(0));
+		Assert.Throws<ObjectDisposedException>(() => transport.ReadInterruptStatus());
+		Assert.Throws<ObjectDisposedException>(() => transport.AcknowledgeInterrupt(1));
+		Assert.Throws<ObjectDisposedException>(() => transport.Reset());
+		Assert.Empty(registers.Writes);
+		Assert.Equal(generationReads, registers.GenerationReadCount);
+	}
+
 	private static VirtIOMmioTransport Create(FakeVirtIOMmioRegisters registers)
 	{
 		Assert.True(VirtIOMmioTransport.TryCreate(registers, out var transport, out var error), error);

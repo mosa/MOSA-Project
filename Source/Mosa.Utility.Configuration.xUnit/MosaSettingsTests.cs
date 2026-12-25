@@ -160,4 +160,24 @@ public class MosaSettingsTests
 		settings.ResolveDefaults();
 		Assert.Equal(256, settings.EmulatorMemory);
 	}
+
+	[Fact]
+	public void MicrovmDefaultsOnlyUnspecifiedGraphicsToNone()
+	{
+		var settings = new MosaSettings { EmulatorMachine = "microvm" };
+		settings.NormalizeSettings();
+		Assert.Equal("none", settings.EmulatorGraphics);
+
+		settings = new MosaSettings { EmulatorMachine = "microvm", EmulatorGraphics = "std" };
+		settings.NormalizeSettings();
+		Assert.Equal("std", settings.EmulatorGraphics);
+	}
+
+	[Fact]
+	public void GraphicsCommandLineSelectsNone()
+	{
+		var settings = new MosaSettings();
+		settings.LoadArguments(new[] { "-graphics", "none" });
+		Assert.Equal("none", settings.EmulatorGraphics);
+	}
 }

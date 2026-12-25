@@ -70,6 +70,8 @@ public static class Name
 	public const string Emulator_Serial_Port = "Emulator.Serial.Port";
 	public const string Emulator_Graphics = "Emulator.Graphics";
 	public const string Emulator_Acceleration = "Emulator.Acceleration";
+	public const string Emulator_Machine = "Emulator.Machine";
+	public const string Emulator_KernelCommandLine = "Emulator.KernelCommandLine";
 
 	//public const string Explorer_DebugDiagnostic = "Explorer.DebugDiagnostic";
 	public const string Explorer_Filter = "Explorer.Filter";
