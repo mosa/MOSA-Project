@@ -53,6 +53,9 @@ public class CompilerHooks
 
 	public ExtendMethodCompilerPipelineHandler ExtendMethodCompilerPipeline;
 
+	/// <summary>Adjusts target features after generation selection and before pipeline construction.</summary>
+	public Func<CpuFeature, CpuFeature> ConfigureCpuFeatures;
+
 	public GetMethodTraceLevelHandler GetMethodTraceLevel;
 
 	public RegisterTransformHandler RegisterTransform;

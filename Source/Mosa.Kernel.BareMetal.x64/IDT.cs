@@ -80,11 +80,31 @@ private const byte UnitTestVector = InterruptVector.UnitTestSignal;
 		Debug.WriteLineM1("I", "interrupt", "x64_idt.setup.complete");
 	}
 
+	internal static bool PrepareProcessor(Pointer table, Pointer descriptor)
+	{
+		if (IDTTable.IsNull || table.IsNull || descriptor.IsNull ||
+			!PageTable.IsWritableRange(table, Page.Size) || !PageTable.IsWritableRange(descriptor, 10))
+			return false;
+		for (var offset = 0u; offset < EntryCount * EntrySize; offset++)
+			table.Store8(offset, IDTTable.Load8(offset));
+		descriptor.Store16(0, (ushort)(EntryCount * EntrySize - 1));
+		descriptor.Store64(2, table.ToUInt64());
+		return true;
+	}
+
 	internal static bool SetupProcessor()
 	{
 		if (IDTR.IsNull || CodeSelector != (ushort)Native.GetCS())
 			return false;
 		Native.Lidt(IDTR.ToUInt64());
+		return true;
+	}
+
+	internal static bool SetupProcessor(Pointer descriptor)
+	{
+		if (descriptor.IsNull || CodeSelector != (ushort)Native.GetCS())
+			return false;
+		Native.Lidt(descriptor.ToUInt64());
 		return true;
 	}
 
@@ -187,14 +207,23 @@ private const byte UnitTestVector = InterruptVector.UnitTestSignal;
 		if (vector == SpuriousVector)
 			return;
 
-		if (vector == ApIpiProbe.Vector)
+		if (vector == WakeupIpi.Vector)
+		{
+			if (ApIpiProbe.IsArmed)
+				ApIpiProbe.HandleInterrupt();
+			else
+				WakeupIpi.HandleInterrupt();
+			return;
+		}
+
+		if (vector == InterruptVector.SchedulerTimer)
 		{
 			if (ApStartup.IsEnabled)
 			{
 				ApStartup.SendEndOfInterrupt();
 				BareMetal.Scheduler.ClockInterrupt(stackStatePointer);
 			}
-			else
+			else if (ApIpiProbe.IsTimerArmed)
 				ApIpiProbe.HandleInterrupt();
 			return;
 		}

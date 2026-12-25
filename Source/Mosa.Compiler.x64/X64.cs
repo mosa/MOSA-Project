@@ -78,6 +78,8 @@ public static class X64
 	public static readonly BaseInstruction Lea32 = new Lea32();
 	public static readonly BaseInstruction Lea64 = new Lea64();
 	public static readonly BaseInstruction Leave = new Leave();
+	public static readonly BaseInstruction Sgdt = new Sgdt();
+	public static readonly BaseInstruction Ltr = new Ltr();
 	public static readonly BaseInstruction Lgdt = new Lgdt();
 	public static readonly BaseInstruction Lidt = new Lidt();
 	public static readonly BaseInstruction Lock = new Instructions.Lock();

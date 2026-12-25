@@ -49,16 +49,10 @@ public partial class MosaSettings
 
 	#region Properties
 
-	public bool X86LegacySupport
+	public string CpuGeneration
 	{
-		get => Settings.GetValue(Name.Compiler_x86_LegacySupport, false);
-		set => Settings.SetValue(Name.Compiler_x86_LegacySupport, value);
-	}
-
-	public bool X64LegacySupport
-	{
-		get => Settings.GetValue(Name.Compiler_x64_LegacySupport, false);
-		set => Settings.SetValue(Name.Compiler_x64_LegacySupport, value);
+		get => Settings.GetValue(Name.Compiler_CpuGeneration, "Modern");
+		set => Settings.SetValue(Name.Compiler_CpuGeneration, value);
 	}
 
 	public string AsmFile

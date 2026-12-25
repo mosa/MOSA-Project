@@ -17,6 +17,6 @@ public sealed class ArithShiftRight32 : BaseIRTransform
 
 	public override void Transform(Context context, Transform transform)
 	{
-		context.ReplaceInstruction(context.Operand2.IsConstant || transform.Compiler.MosaSettings.X86LegacySupport ? X86.Sar32 : X86.Sarx32);
+		context.ReplaceInstruction(context.Operand2.IsConstant || !CpuFeatures.Contains(transform.Compiler.CpuFeatures, CpuFeature.Bmi2) ? X86.Sar32 : X86.Sarx32);
 	}
 }
