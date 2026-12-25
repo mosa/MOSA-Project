@@ -180,4 +180,17 @@ public class MosaSettingsTests
 		settings.LoadArguments(new[] { "-graphics", "none" });
 		Assert.Equal("none", settings.EmulatorGraphics);
 	}
+
+	[Fact]
+	public void NormalizationPreservesUnspecifiedGraphicsButNormalizesExplicitValue()
+	{
+		var settings = new MosaSettings { Platform = "ARM32" };
+		settings.NormalizeSettings();
+		Assert.Null(settings.Settings.GetValue(Name.Emulator_Graphics));
+		Assert.Equal("std", settings.EmulatorGraphics);
+
+		settings = new MosaSettings { Platform = "ARM32", EmulatorGraphics = "STD" };
+		settings.NormalizeSettings();
+		Assert.Equal("std", settings.Settings.GetValue(Name.Emulator_Graphics));
+	}
 }

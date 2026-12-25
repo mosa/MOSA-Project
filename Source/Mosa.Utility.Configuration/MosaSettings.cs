@@ -1034,7 +1034,8 @@ public partial class MosaSettings
 		var hasExplicitGraphics = Settings.GetProperty(Name.Emulator_Graphics) != null;
 		EmulatorMachine = ToLower(EmulatorMachine);
 		EmulatorNetwork = ToLower(EmulatorNetwork);
-		EmulatorGraphics = ToLower(EmulatorGraphics);
+		if (hasExplicitGraphics)
+			EmulatorGraphics = ToLower(EmulatorGraphics);
 
 		if (MultibootVersion == "pvh")
 			LinkerFormat = "elf64";
