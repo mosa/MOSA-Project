@@ -38,8 +38,8 @@ public static class SerialMonitor
 		var powerQuietReported = false;
 		var lastReceived = (TimeSpan?)null;
 
-		output($"MOSA Serial Monitor | {portName} | 115200 baud, 8N1, no flow control");
-		output(readCommand == null ? "Press Ctrl+C to stop." : powerCycle == null ? "Press R to reboot; Ctrl+C to stop." : "Press R to reboot; P to power cycle; Ctrl+C to stop.");
+		output($"[SERIAL] MOSA Serial Monitor | {portName} | 115200 baud, 8N1, no flow control");
+		output(readCommand == null ? "[SERIAL] Press Ctrl+C to stop." : powerCycle == null ? "[SERIAL] Press R to reboot; Ctrl+C to stop." : "[SERIAL] Press R to reboot; P to power cycle; Ctrl+C to stop.");
 
 		while (!token.IsCancellationRequested)
 		{

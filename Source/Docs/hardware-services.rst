@@ -139,7 +139,8 @@ The monitor displays received lines and a compact status summary only when it
 changes, for example ``00.19 | [STATUS] COM3: waiting for serial data``.
 Unreported fields are omitted; reported memory availability, memory-map counts,
 PCI counts and test markers appear when known. Full CPU and PCI details remain
-in the serial output. Console lines use the ``00.00 |`` elapsed-seconds prefix.
+in the serial output. Console lines use the ``00.00 |`` elapsed-seconds prefix
+with ``[TFTP]``, ``[PXE]``, ``[PROXYDHCP]`` or ``[SERIAL]`` source labels.
 Structured ``PCI:`` and ``PCI.BAR:`` lines require guest ``serialdebug``.
 First serial activity is evidence the target is on; silence cannot confirm
 power-off without a power sensor.

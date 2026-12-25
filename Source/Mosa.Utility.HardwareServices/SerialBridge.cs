@@ -17,9 +17,9 @@ public static class SerialBridge
 		listener.Start(1);
 		try
 		{
-			output($"Serial {portName} at 115200 8N1; waiting for one TCP client on {address}:{port}.");
+			output($"[SERIAL] {portName} at 115200 8N1; waiting for one TCP client on {address}:{port}.");
 			using var client = await listener.AcceptTcpClientAsync(token);
-			output("Serial client connected; start the target now.");
+			output("[SERIAL] Client connected; start the target now.");
 			using var network = client.GetStream();
 			using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
 			using var registration = stop.Token.Register(() => { client.Dispose(); serial.Close(); });
@@ -44,7 +44,7 @@ public static class SerialBridge
 					// Closing both streams is expected to interrupt the remaining copy.
 				}
 			}
-			output("Serial client disconnected.");
+			output("[SERIAL] Client disconnected.");
 		}
 		finally
 		{

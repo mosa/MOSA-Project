@@ -44,7 +44,7 @@ public static class TftpServer
 		using var slots = new SemaphoreSlim(MaxTransfers);
 		using var shutdown = CancellationTokenSource.CreateLinkedTokenSource(token);
 		var transfers = new HashSet<Task>();
-		output($"TFTP listening on {address}:{port}, serving {rootPath} read-only.");
+		output($"[TFTP] Listening on {address}:{port}, serving {rootPath} read-only.");
 		try
 		{
 			while (true)
@@ -153,7 +153,7 @@ public static class TftpServer
 				return;
 			}
 
-			output($"TFTP read '{fields[0]}' from {client}, transfer socket {transfer.Client.LocalEndPoint}, size {file.Length} bytes, {blockSize}-byte blocks, window {windowSize}, {fields.Count / 2 - 1 - accepted.Count} options ignored.");
+			output($"[TFTP] Read '{fields[0]}' from {client}, transfer socket {transfer.Client.LocalEndPoint}, size {file.Length} bytes, {blockSize}-byte blocks, window {windowSize}, {fields.Count / 2 - 1 - accepted.Count} options ignored.");
 			await using (file.ConfigureAwait(false))
 			{
 				activity?.Invoke();
@@ -206,7 +206,7 @@ public static class TftpServer
 					block = unchecked((ushort)(block + acknowledged));
 					if (acknowledged == packets.Count && packets[^1].Length < blockSize + 4)
 					{
-						output($"TFTP read '{fields[0]}' to {client} completed: {acknowledgedBytes} bytes, {acknowledgedBlocks} blocks acknowledged, {elapsed.Elapsed.TotalSeconds:F1} seconds elapsed.");
+						output($"[TFTP] Read '{fields[0]}' to {client} completed: {acknowledgedBytes} bytes, {acknowledgedBlocks} blocks acknowledged, {elapsed.Elapsed.TotalSeconds:F1} seconds elapsed.");
 						return;
 					}
 					if (lastProgressBlocks == 0 || acknowledgedBlocks / ProgressBlockInterval > lastProgressBlocks / ProgressBlockInterval)
@@ -218,7 +218,7 @@ public static class TftpServer
 						var eta = previousProgressBytes > 0 && sampleBytes > 0 && sampleSeconds > 0 && acknowledgedBytes <= fileSize
 							? FormattableString.Invariant($"{Math.Ceiling((fileSize - acknowledgedBytes) * sampleSeconds / sampleBytes):F0} seconds")
 							: "unavailable";
-						output(FormattableString.Invariant($"TFTP read '{fields[0]}' to {client}: {acknowledgedBytes} of {fileSize} bytes, {acknowledgedBlocks} blocks acknowledged, {percent:F2}% of bytes, {now.TotalSeconds:F1} seconds elapsed, ETA {eta}."));
+						output(FormattableString.Invariant($"[TFTP] Read '{fields[0]}' to {client}: {acknowledgedBytes} of {fileSize} bytes, {acknowledgedBlocks} blocks acknowledged, {percent:F2}% of bytes, {now.TotalSeconds:F1} seconds elapsed, ETA {eta}."));
 						previousProgressTime = now;
 						previousProgressBytes = acknowledgedBytes;
 						lastProgressBlocks = acknowledgedBlocks;
@@ -229,7 +229,7 @@ public static class TftpServer
 		catch (OperationCanceledException) when (token.IsCancellationRequested) { }
 		catch (Exception ex) when (ex is IOException or SocketException or UnauthorizedAccessException)
 		{
-			output($"TFTP transfer to {request.RemoteEndPoint} failed: {ex.Message}");
+			output($"[TFTP] Transfer to {request.RemoteEndPoint} failed: {ex.Message}");
 		}
 		finally
 		{
@@ -258,7 +258,7 @@ public static class TftpServer
 					var ack = reply.Buffer;
 					if (ack.Length >= 4 && ack[0] == 0 && ack[1] == 5)
 					{
-						output($"TFTP client {client} reported error {(ack[2] << 8) | ack[3]} for '{filename}', after {acknowledgedBytes} bytes and {elapsed.Elapsed.TotalSeconds:F1} seconds.");
+						output($"[TFTP] Client {client} reported error {(ack[2] << 8) | ack[3]} for '{filename}', after {acknowledgedBytes} bytes and {elapsed.Elapsed.TotalSeconds:F1} seconds.");
 						return 0;
 					}
 					if (ack.Length != 4 || ack[0] != 0 || ack[1] != 4) continue;
@@ -270,10 +270,10 @@ public static class TftpServer
 			}
 			catch (OperationCanceledException) when (!token.IsCancellationRequested)
 			{
-				output($"TFTP read '{filename}' to {client}: no ACK for window starting at block {firstBlock}, attempt {attempt + 1}/{Attempts}, {acknowledgedBytes} bytes acknowledged, {elapsed.Elapsed.TotalSeconds:F1} seconds elapsed.");
+				output($"[TFTP] Read '{filename}' to {client}: no ACK for window starting at block {firstBlock}, attempt {attempt + 1}/{Attempts}, {acknowledgedBytes} bytes acknowledged, {elapsed.Elapsed.TotalSeconds:F1} seconds elapsed.");
 			}
 		}
-		output($"TFTP transfer to {client} failed to acknowledge window starting at block {firstBlock}.");
+		output($"[TFTP] Transfer to {client} failed to acknowledge window starting at block {firstBlock}.");
 		return 0;
 	}
 
@@ -297,7 +297,7 @@ public static class TftpServer
 					var ack = reply.Buffer;
 					if (ack.Length >= 4 && ack[0] == 0 && ack[1] == 5)
 					{
-						output($"TFTP client {client} reported error {(ack[2] << 8) | ack[3]} for '{filename}' on block {block}, after {acknowledgedBytes} bytes and {elapsed.Elapsed.TotalSeconds:F1} seconds.");
+						output($"[TFTP] Client {client} reported error {(ack[2] << 8) | ack[3]} for '{filename}' on block {block}, after {acknowledgedBytes} bytes and {elapsed.Elapsed.TotalSeconds:F1} seconds.");
 						return false;
 					}
 					if (ack.Length == 4 && ack[0] == 0 && ack[1] == 4 && ack[2] == (byte)(block >> 8) && ack[3] == (byte)block)
@@ -306,10 +306,10 @@ public static class TftpServer
 			}
 			catch (OperationCanceledException) when (!token.IsCancellationRequested)
 			{
-				output($"TFTP read '{filename}' to {client}: no ACK for block {block}, attempt {attempt + 1}/{Attempts}, {acknowledgedBytes} bytes acknowledged, {elapsed.Elapsed.TotalSeconds:F1} seconds elapsed.");
+				output($"[TFTP] Read '{filename}' to {client}: no ACK for block {block}, attempt {attempt + 1}/{Attempts}, {acknowledgedBytes} bytes acknowledged, {elapsed.Elapsed.TotalSeconds:F1} seconds elapsed.");
 			}
 		}
-		output($"TFTP transfer to {client} timed out on block {block}.");
+		output($"[TFTP] Transfer to {client} timed out on block {block}.");
 		return false;
 	}
 

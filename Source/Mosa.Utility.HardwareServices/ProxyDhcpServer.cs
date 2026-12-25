@@ -41,11 +41,11 @@ public static class ProxyDhcpServer
 				?? throw new ArgumentException("The server address is not assigned to a local IPv4 interface.", nameof(address));
 			const SocketOptionName IpUnicastInterface = (SocketOptionName)31;
 			socket.Client.SetSocketOption(SocketOptionLevel.IP, IpUnicastInterface, IPAddress.HostToNetworkOrder(index));
-			output($"ProxyDHCP outgoing interface: {network.Name} (index {index}).");
+			output($"[PROXYDHCP] Outgoing interface: {network.Name} (index {index}).");
 		}
 		// DHCP discovery is broadcast and may not reach a socket bound to a unicast address.
 		socket.Client.Bind(new IPEndPoint(IPAddress.Any, port));
-		output($"ProxyDHCP listening on all interfaces, UDP {port}; server {address}, target {targetMac}.");
+		output($"[PROXYDHCP] Listening on all interfaces, UDP {port}; server {address}, target {targetMac}.");
 		try
 		{
 			while (true)
@@ -56,17 +56,17 @@ public static class ProxyDhcpServer
 				if (targeted)
 				{
 					activity?.Invoke();
-					output($"PXE request UDP {port} from {received.RemoteEndPoint}: xid={Convert.ToHexString(request.AsSpan(4, 4))}, ciaddr={new IPAddress(request.AsSpan(12, 4))}, flags={Convert.ToHexString(request.AsSpan(10, 2))}, options={DescribeOptions(request)}.");
+					output($"[PXE] Request UDP {port} from {received.RemoteEndPoint}: xid={Convert.ToHexString(request.AsSpan(4, 4))}, ciaddr={new IPAddress(request.AsSpan(12, 4))}, flags={Convert.ToHexString(request.AsSpan(10, 2))}, options={DescribeOptions(request)}.");
 				}
 				var response = BuildResponse(request, address, bootServer, mac, biosBootFile, uefiBootFile, ipxeBootFile, port, out var destination);
 				if (response != null)
 				{
 					await socket.SendAsync(response, destination, token).ConfigureAwait(false);
 					var fileLength = Array.IndexOf(response, (byte)0, 108, 128) - 108;
-					output($"PXE response UDP {port} -> {destination}: xid={Convert.ToHexString(response.AsSpan(4, 4))}, boot server={bootServer}, file={Encoding.ASCII.GetString(response, 108, fileLength)}, options={DescribeOptions(response)}.");
+					output($"[PXE] Response UDP {port} -> {destination}: xid={Convert.ToHexString(response.AsSpan(4, 4))}, boot server={bootServer}, file={Encoding.ASCII.GetString(response, 108, fileLength)}, options={DescribeOptions(response)}.");
 				}
 				else if (targeted)
-					output($"PXE request UDP {port} ignored (invalid or unsupported).");
+					output($"[PXE] Request UDP {port} ignored (invalid or unsupported).");
 			}
 		}
 		catch (OperationCanceledException) when (token.IsCancellationRequested) { }
