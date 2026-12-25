@@ -182,6 +182,10 @@ isolate startup problems, or <code class="docutils literal notranslate"><span cl
 discovery works. BIOS boot does not require changing the machine’s firmware to
 UEFI. Hardware compatibility still depends on firmware and drivers; multicore
 GC remains unsupported.</p>
+<p>For a requested Limine framebuffer size, use <code class="docutils literal notranslate"><span class="pre">-video</span> <span class="pre">-video-width</span> <span class="pre">1680</span>
+<span class="pre">-video-height</span> <span class="pre">1050</span></code> when generating the image. Only modes exposed by the
+firmware are available; unsupported requests may fall back to a lower resolution.
+Use zero width and height to leave selection to the bootloader.</p>
 <p>An experimental ARM32 framebuffer preview can be selected with boot options
 <code class="docutils literal notranslate"><span class="pre">ui=gui,experimental-arm32-desktop=1</span></code> on the QEMU Raspberry Pi 2 model.
 It is not an interactive desktop: keyboard, mouse, scheduler-dependent tools,
