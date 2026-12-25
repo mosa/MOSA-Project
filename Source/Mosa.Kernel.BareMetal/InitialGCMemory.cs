@@ -16,7 +16,7 @@ public static class InitialGCMemory
 
 	public static void Initialize(AddressRange region)
 	{
-		Debug.WriteLine("InitialGCMemory:Setup()\n");
+		Debug.WriteLineM1("D", "memory", "initial_gc.setup.begin");
 
 		var startAddress = region.Address.ToUInt64();
 		var maximumAddress = Pointer.Size == 4 ? uint.MaxValue : ulong.MaxValue;
@@ -32,7 +32,7 @@ public static class InitialGCMemory
 
 		BootStatus.IsGCEnabled = false;
 
-		Debug.WriteLine("InitialGCMemory:Setup() [Exit]\n");
+		Debug.WriteLineM1("I", "memory", "initial_gc.setup.complete");
 	}
 
 	public static Pointer AllocateMemory(uint size)

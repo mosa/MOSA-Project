@@ -329,7 +329,8 @@ public sealed class Architecture : BaseArchitecture
 			|| node.OperandCount != 2
 			|| !node.Instruction.IsMemoryRead
 			|| !node.Operand1.IsPhysicalRegister
-			|| node.Operand1.Register != CPURegister.EBP)
+			|| node.Operand1.Register != CPURegister.EBP
+			|| !node.Operand2.IsParameter)
 			return false;
 
 		if (node.Instruction == X86.MovLoad32

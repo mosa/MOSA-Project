@@ -38,9 +38,10 @@ namespace Mosa.Kernel.BareMetal
 
 	internal static class Platform
 	{
-		internal static uint GetPerformanceCounterFrequency() => 0;
+		[ThreadStatic] internal static uint PerformanceCounterFrequency;
+		internal static uint GetPerformanceCounterFrequency() => PerformanceCounterFrequency;
 		internal static uint GetPerformanceCounterMask() => uint.MaxValue;
-		internal static uint ReadPerformanceCounter() => 0;
+		internal static uint ReadPerformanceCounter() => PerformanceCounterFrequency != 0 ? 0u : throw new InvalidOperationException("Performance counter unavailable.");
 		internal static bool TryGetUptime(out ulong tenths) { tenths = 0; return false; }
 		internal static Action<byte> ConsoleOutput;
 		internal static void ConsoleWrite(byte value) => ConsoleOutput?.Invoke(value);

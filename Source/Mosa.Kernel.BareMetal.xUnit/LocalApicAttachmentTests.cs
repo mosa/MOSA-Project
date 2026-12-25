@@ -96,6 +96,7 @@ namespace Mosa.Kernel.BareMetal
 		internal static void WriteLine(string message) { }
 		internal static void WriteLine(string message, Hex value) { }
 		internal static void WriteLineM1(string severity, string component, string eventName) { }
+		internal static void WriteLineM1(string severity, string component, string eventName, string key, string value) { }
 		internal static void WriteLineM1(string severity, string component, string eventName, string key1, ulong value1, string key2, ulong value2) { }
 		internal static void Fatal() => throw new InvalidOperationException("Fatal kernel error");
 	}

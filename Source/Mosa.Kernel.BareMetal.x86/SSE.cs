@@ -15,7 +15,7 @@ public static class SSE
 
 		if ((Native.CpuIdEDX(1, 0) & requiredFeatures) != requiredFeatures)
 		{
-			Debug.WriteLine("x86.SSE: FXSAVE and SSE support required");
+			Debug.WriteLineM1("E", "cpu", "x86_sse.required");
 			Debug.Fatal();
 		}
 

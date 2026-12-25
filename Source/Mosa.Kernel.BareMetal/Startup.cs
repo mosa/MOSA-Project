@@ -31,8 +31,10 @@ public static class Startup
 		if (BootOptions.IsValue("ui", "gui"))
 			ScreenConsole.StartBootCapture(32768);
 
-		Debug.WriteLine("Startup.Initialize()");
-		Debug.WriteLine(" > Initial Stack @ ", new Hex(stackFrame));
+		Debug.WriteLineM1("D", "boot", "initialize.begin");
+		if (BootOptions.IsValue("startup-diagnostics", "1"))
+			Platform.ReportStartupCpuFeatures();
+		Debug.WriteLineM1("I", "boot", "initial_stack", "address", stackFrame.ToUInt64());
 
 		Console.BackgroundColor = ConsoleColor.Black;
 		Console.ForegroundColor = ConsoleColor.Yellow;
@@ -55,13 +57,13 @@ public static class Startup
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
 
-		Debug.WriteLine("Startup.Initialize() [Exit]");
+		Debug.WriteLineM1("D", "boot", "initialize.complete");
 	}
 
 	[Plug("Mosa.Runtime.StartUp::KernelEntryPoint")]
 	public static void EntryPoint()
 	{
-		Debug.WriteLine("Startup.EntryPoint()");
+		Debug.WriteLineM1("D", "boot", "entrypoint.begin");
 
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> Boot page allocator...");
@@ -283,7 +285,7 @@ public static class Startup
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
 
-		Debug.WriteLine("Startup.EntryPoint() [Exit]");
+		Debug.WriteLineM1("D", "boot", "entrypoint.complete");
 	}
 
 	// Applications may plug this hook once managed allocation and framebuffer access are available.

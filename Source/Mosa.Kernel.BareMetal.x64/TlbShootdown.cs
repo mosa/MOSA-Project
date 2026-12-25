@@ -42,7 +42,7 @@ internal static class TlbShootdown
 			if (online != null || (mapping.Load32(0x20) >> 24) != (uint)ids[0] || (Native.GetCR4() & (1UL << 17)) != 0 ||
 				!PageTable.IsSmpApicMappingValid(physical, pat, memoryType, mapping))
 			{
-				Debug.WriteLine("x64.TLB: audited APIC attachment unavailable or PCID enabled");
+				Debug.WriteLineM1("E", "memory", "x64_tlb.apic_unavailable_or_pcid_enabled");
 				Debug.Fatal();
 			}
 			apicIds = ids;
@@ -87,7 +87,7 @@ internal static class TlbShootdown
 		var current = GetProcessorIndex();
 		if (current < 0 || current >= processors.Length || Interlocked.CompareExchange(ref processors[current], 0, 0) == 0)
 		{
-			Debug.WriteLine("x64.TLB: unregistered initiating processor");
+			Debug.WriteLineM1("E", "memory", "x64_tlb.initiator_unregistered");
 			Debug.Fatal();
 		}
 		var next = unchecked(sequence + 1);
@@ -104,7 +104,7 @@ internal static class TlbShootdown
 				continue;
 			if (!LocalAPIC.TrySendShootdown(apicMapping, (byte)apicIds[slot]))
 			{
-				Debug.WriteLine("x64.TLB: IPI delivery failed");
+				Debug.WriteLineM1("E", "memory", "x64_tlb.ipi_failed");
 				Debug.Fatal();
 			}
 		}
@@ -116,7 +116,7 @@ internal static class TlbShootdown
 			{
 				if (attempt == PollLimit)
 				{
-					Debug.WriteLine("x64.TLB: acknowledgement timed out");
+					Debug.WriteLineM1("E", "memory", "x64_tlb.acknowledgement_timeout");
 					Debug.Fatal();
 				}
 				Native.Pause();
@@ -143,7 +143,7 @@ internal static class TlbShootdown
 	{
 		if (Interlocked.CompareExchange(ref initialized, 0, 0) == 0)
 		{
-			Debug.WriteLine("x64.TLB: unexpected shootdown interrupt");
+			Debug.WriteLineM1("E", "memory", "x64_tlb.interrupt_unexpected");
 			Debug.Fatal();
 		}
 		ServicePending();
@@ -157,7 +157,7 @@ internal static class TlbShootdown
 		var cr4 = Native.GetCR4();
 		if ((cr4 & (1UL << 17)) != 0)
 		{
-			Debug.WriteLine("x64.TLB: PCID is not supported");
+			Debug.WriteLineM1("E", "memory", "x64_tlb.pcid_unsupported");
 			Debug.Fatal();
 		}
 		if ((cr4 & (1UL << 7)) != 0)

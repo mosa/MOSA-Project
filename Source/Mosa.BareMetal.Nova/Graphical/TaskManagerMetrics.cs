@@ -38,8 +38,8 @@ internal sealed class TaskManagerMetrics
 	internal void SampleIfDue()
 	{
 		var frequency = Platform.GetPerformanceCounterFrequency();
-		var now = Platform.ReadPerformanceCounter();
-		var elapsedCounter = sampled ? (now - lastSampleTime) & Platform.GetPerformanceCounterMask() : 0;
+		var now = frequency != 0 ? Platform.ReadPerformanceCounter() : 0;
+		var elapsedCounter = sampled && frequency != 0 ? (now - lastSampleTime) & Platform.GetPerformanceCounterMask() : 0;
 		if (sampled && frequency != 0 && elapsedCounter < frequency)
 			return;
 		lastSampleTime = now;
