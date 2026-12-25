@@ -18,7 +18,7 @@ public static class BootPageAllocator
 
 	internal static void Setup()
 	{
-		Debug.WriteLine("BootPageAllocator:Setup()");
+		Debug.WriteLineM1("D", "memory", "boot_page_arena.setup.begin");
 
 		var region = Platform.GetBootReservedRegion();
 		var architecture = Platform.GetPlatformArchitecture();
@@ -53,9 +53,7 @@ public static class BootPageAllocator
 
 		UsedPages = 0;
 
-		Debug.WriteLine("Boot page arena starts at: ", new Hex(region.Address));
-		Debug.WriteLine("Boot page arena pages: ", BootReserveSize);
-		Debug.WriteLine("BootPageAllocator:Setup()");
+		Debug.WriteLineM1("I", "memory", "boot_page_arena.ready", "address", region.Address.ToUInt64(), "pages", BootReserveSize);
 	}
 
 	public static Pointer AllocatePage()

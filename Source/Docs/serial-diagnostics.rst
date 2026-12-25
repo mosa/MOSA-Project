@@ -2,11 +2,11 @@ Serial diagnostic records
 =========================
 
 This page describes a readable, line-oriented format for MOSA serial
-diagnostics. The bare-metal compiler benchmark emits ``M1`` data records, and
-ARM secondary-processor startup emits ``M1`` lifecycle records. Other uses are a
-direction for future or deliberately migrated output. Existing diagnostics and
-device drivers remain unchanged until explicitly updated. No boot option or
-filtering behavior is available merely because it appears here.
+diagnostics. The bare-metal compiler benchmark and selected Kernel and Nova
+paths emit ``M1`` records. This is a staged migration: other diagnostics and
+device-driver output remain in their existing formats until deliberately
+updated. ``serialdebug`` remains the explicit opt-in for kernel serial output;
+no filtering behavior is available merely because it appears here.
 
 The same text should be useful in a terminal, a QEMU serial capture, or a
 physical serial bridge. Humans should be able to read it without a decoder;
@@ -51,12 +51,38 @@ Several useful conventions already appear in the kernel:
   ``M1 I framebuffer videocore.ready arch=arm32`` after a supported 32-bit RGB
   framebuffer is allocated. Unsupported boards, timeouts, or invalid responses
   emit ``M1 W framebuffer`` records and leave the optional framebuffer unavailable.
+* The shared kernel debug writer emits ``M1 I serial debug.enabled`` when
+  ``serialdebug`` is enabled and ``M1 E kernel fatal`` before preserving the
+  existing ``***Fatal***`` and ``##KILL##`` markers. Selected boot-page, physical
+  page-frame, GC-heap and virtual-memory allocator setup and failure records use
+  the ``memory`` component. Other kernel startup, scheduler, interrupt and
+  memory-map diagnostics have not all been migrated.
+* Nova emits ``M1`` boot, desktop, display, terminal and benchmark diagnostics.
+  Its opt-in ``network-probe=1`` path reports network configuration, probe
+  outcomes and counters; IPv4 values use dotted-decimal notation. It also keeps
+  the legacy ``NETWORK-PROBE: DNS address`` and ``NETWORK-PROBE: done`` lines
+  for existing smoke-test consumers. Human-facing console and desktop status
+  text remains readable legacy output.
 
 These are conventions, not a fully consistent grammar: naming and spacing vary,
 not every entry has an exit, and output can be disabled or truncated. Hex
 formatting is call-site dependent, so do not assume every number has a ``0x``
 prefix. Treat legacy lines as raw text; any heuristic classification should be
 optional and should retain the original line.
+
+Current Kernel and Nova records
+-------------------------------
+
+The current migration is selective. Kernel memory records describe allocator
+setup, page ranges, heap creation and selected failures; they do not replace all
+existing method traces or diagnostic dumps. Nova lifecycle and UI records are
+separate from its user-facing console text. Detailed network records are emitted
+only by the opt-in network probe. These records are written through the kernel
+debug writer and therefore remain disabled unless ``serialdebug`` is enabled.
+
+The M1 IPv4 writer emits address fields as unquoted dotted-decimal values, for
+example ``ipv4=192.0.2.1``. The network probe also emits several records for ARP
+sender and target data, separating each IPv4 address from its numeric MAC value.
 
 Benchmark output and result markers today
 -----------------------------------------

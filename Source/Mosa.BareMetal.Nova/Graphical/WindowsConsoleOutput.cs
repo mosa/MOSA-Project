@@ -19,12 +19,12 @@ internal sealed class WindowsConsoleOutput : IScreenConsoleOutput
 	public void Write(byte value)
 	{
 		if (!session.Write((char)value))
-			Debug.WriteLine("Nova Windows: unsupported screen-console control sequence.");
+			Mosa.Kernel.BareMetal.Debug.WriteLineM1("W", "nova", "screen_console.control_sequence.unsupported");
 	}
 
 	public void Write(string text)
 	{
 		if (!session.WriteBytes(text))
-			Debug.WriteLine("Nova Windows: unsupported screen-console control sequence.");
+			Mosa.Kernel.BareMetal.Debug.WriteLineM1("W", "nova", "screen_console.control_sequence.unsupported");
 	}
 }

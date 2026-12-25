@@ -39,7 +39,7 @@ public static class Desktop
 				frame.SetPixel(bitmap.GetPixel(x, y), (uint)x, (uint)y);
 
 		graphics.Update(0, 0, Width, Height);
-		Debug.WriteLine("Nova desktop background displayed.");
+		Debug.WriteLineM1("I", "nova", "desktop.background.displayed");
 		for (; ; )
 			HAL.Yield();
 	}
@@ -49,6 +49,7 @@ public static class Desktop
 	{
 		System.Console.WriteLine(message);
 		Debug.Enable();
+		Debug.WriteLineM1("E", "nova", "desktop.startup.failed", "message", message);
 		HAL.Abort(message);
 	}
 }
