@@ -9,6 +9,6 @@ internal static partial class IntrinsicMethods
 	[IntrinsicMethod("Mosa.Compiler.x64.Intrinsic::Shlx32")]
 	private static void Shlx32(Context context, Transform transform)
 	{
-		context.SetInstruction(X64.Shlx32, context.Result, context.Operand1, context.Operand2);
+		context.SetInstruction(transform.Compiler.MosaSettings.X64LegacySupport ? X64.Shl32 : X64.Shlx32, context.Result, context.Operand1, context.Operand2);
 	}
 }

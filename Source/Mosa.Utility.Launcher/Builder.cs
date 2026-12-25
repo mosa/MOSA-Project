@@ -57,7 +57,7 @@ public class Builder : BaseLauncher
 				return;
 			}
 
-			if (MosaSettings.ImageFirmware == "uefi")
+			if (MosaSettings.ImageFirmware == "uefi" || (MosaSettings.ImageFirmware == "bios" && MosaSettings.Platform == "x64"))
 			{
 				if (MosaSettings.Platform is not ("x64" or "ARM64"))
 					throw new NotImplementCompilerException("UEFI Limine boot is currently supported only for x64 and ARM64.");
@@ -217,7 +217,7 @@ public class Builder : BaseLauncher
 		INTERFACE_RESOLUTION=640x480
 		INTERFACE_BRANDING=Managed Operating System Alliance
 		:{MosaSettings.OSName}
-		PROTOCOL={(MosaSettings.ImageFirmware == "uefi" ? "limine" : "multiboot2")}
+		PROTOCOL={(MosaSettings.ImageFirmware == "uefi" || MosaSettings.Platform == "x64" ? "limine" : "multiboot2")}
 		KERNEL_PATH=boot:///kernel.bin
 		""");
 

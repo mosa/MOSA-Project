@@ -32,8 +32,9 @@ public static class LimineBoot
 	public static void Initialize(ulong request)
 	{
 		InitializeSerial();
-		Write("MOSA X64 LIMINE ENTRY\r\n");
+		Write("M1 D boot initialize.begin arch=x64\r\n");
 		Native.Cli();
+		SSE.Setup();
 		BootSettings.EnableDebugOutput = true;
 
 		if (!InitializeRequest(request))
@@ -229,6 +230,7 @@ public static class LimineBoot
 	{
 		if (request == 0)
 			return false;
+
 		memoryMapResponse = Read64(request + 88);
 		var directMapResponse = Read64(request + 136);
 		rsdpResponse = Read64(request + 184);

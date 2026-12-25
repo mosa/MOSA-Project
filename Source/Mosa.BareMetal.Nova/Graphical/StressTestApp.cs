@@ -160,7 +160,7 @@ internal sealed class StressTestApp
 		if (enabled && !worker.Created)
 		{
 			worker.Memory = new uint[65536];
-			worker.Slot = Scheduler.CreateThread(entryPoints[index], names[index]);
+			worker.Slot = Scheduler.CreateThread(entryPoints[index], names[index], SchedulerPriority.Low);
 			worker.Created = true;
 		}
 		Interlocked.Exchange(ref worker.Enabled, enabled ? 1 : 0);
@@ -221,7 +221,9 @@ internal sealed class StressTestApp
 			{
 				GenerateMandelbrotRow(worker.Memory, row);
 				Interlocked.Exchange(ref worker.RowsCompleted, row + 1);
+				Platform.Scheduler.Yield();
 			}
+
 			if (row != MandelbrotSize)
 				continue;
 			var finished = GetUptimeTenths();
@@ -295,7 +297,7 @@ internal sealed class StressTestApp
 			}
 			Interlocked.Exchange(ref worker.Checksum, unchecked((int)value));
 			Interlocked.Increment(ref worker.Batches);
-			// Timer preemption gives the desktop a slice; check pause between bounded batches.
+			Platform.Scheduler.Yield();
 		}
 	}
 

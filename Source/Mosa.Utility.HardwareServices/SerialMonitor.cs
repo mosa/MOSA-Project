@@ -167,7 +167,10 @@ public static class SerialMonitor
 				previousCountdown = countdown;
 			}
 
-			if (hasReceivedData && !powerQuietReported && elapsed - lastReceived.Value >= PowerSilenceThreshold)
+			if (networkIdleTime < PowerSilenceThreshold)
+				powerQuietReported = false;
+
+			if (hasReceivedData && !powerQuietReported && IsPowerQuiet(serialIdle, networkIdleTime))
 			{
 				output("[POWER] Serial has been quiet for 30 seconds; power-off cannot be confirmed without a power sensor.");
 				powerQuietReported = true;
@@ -331,6 +334,9 @@ public static class SerialMonitor
 			? ulong.TryParse(text.AsSpan(2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out value)
 			: ulong.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out value);
 	}
+
+	internal static bool IsPowerQuiet(TimeSpan serialIdle, TimeSpan networkIdle)
+		=> serialIdle >= PowerSilenceThreshold && networkIdle >= PowerSilenceThreshold;
 
 	internal static bool IsRebootTimedOut(TimeSpan? sent, TimeSpan elapsed, TimeSpan? serialIdle = null, TimeSpan? networkIdle = null)
 	{

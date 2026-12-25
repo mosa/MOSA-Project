@@ -203,7 +203,7 @@ public static class TftpServer
 					block = unchecked((ushort)(block + acknowledged));
 					if (acknowledged == packets.Count && packets[^1].Length < blockSize + 4)
 					{
-						output(FormattableString.Invariant($"[TFTP] '{fields[0]}' -> {client}: completed {acknowledgedBytes} B in {elapsed.Elapsed.TotalSeconds:F1}s."));
+						output(FormattableString.Invariant($"[TFTP] {fields[0]} done {acknowledgedBytes / 1048576.0:F1} MiB {elapsed.Elapsed.TotalSeconds:F1}s"));
 						return;
 					}
 
@@ -211,7 +211,7 @@ public static class TftpServer
 					if (now - previousProgressTime >= ProgressInterval)
 					{
 						var percent = fileSize > 0 ? Math.Floor(100.0 * Math.Min(acknowledgedBytes, fileSize) / fileSize) : 100;
-						output(FormattableString.Invariant($"[TFTP] '{fields[0]}' -> {client}: {percent:F0}% ({now.TotalSeconds:F1}s)."));
+						output(FormattableString.Invariant($"[TFTP] {fields[0]} {percent:F0}% {now.TotalSeconds:F1}s"));
 						previousProgressTime = now;
 					}
 				}

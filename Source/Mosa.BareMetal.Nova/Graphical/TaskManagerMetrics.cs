@@ -35,6 +35,9 @@ internal sealed class TaskManagerMetrics
 	internal uint FreePages { get; private set; }
 	internal uint CapacityPages => UsedPages + FreePages;
 
+	internal static bool IsRefreshDue(uint frequency, uint elapsedCounter, uint previousSecond, uint currentSecond)
+		=> frequency != 0 ? elapsedCounter >= frequency : previousSecond != currentSecond;
+
 	internal void SampleIfDue()
 	{
 		var frequency = Platform.GetPerformanceCounterFrequency();

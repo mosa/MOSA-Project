@@ -9,6 +9,17 @@ namespace Mosa.Kernel.BareMetal.xUnit;
 
 public class CPUPerformanceMonitorTests
 {
+	[Theory]
+	[InlineData(0u, 0u, 10u, 10u, false)]
+	[InlineData(0u, 0u, 10u, 11u, true)]
+	[InlineData(0u, 0u, 59u, 0u, true)]
+	[InlineData(100u, 99u, 10u, 11u, false)]
+	[InlineData(100u, 100u, 10u, 10u, true)]
+	public void RefreshUsesRtcOnlyWhenPerformanceCounterIsUnavailable(uint frequency, uint elapsed, uint previousSecond, uint currentSecond, bool expected)
+	{
+		Assert.Equal(expected, TaskManagerMetrics.IsRefreshDue(frequency, elapsed, previousSecond, currentSecond));
+	}
+
 	[Fact]
 	public void SamplingWithoutPerformanceCounterDoesNotReadUnavailableCounter()
 	{

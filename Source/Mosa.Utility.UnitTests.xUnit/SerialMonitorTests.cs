@@ -7,6 +7,17 @@ namespace Mosa.Utility.UnitTests.xUnit;
 
 public class SerialMonitorTests
 {
+	[Theory]
+	[InlineData(60000, 0, false)]
+	[InlineData(60000, 29999, false)]
+	[InlineData(29999, 60000, false)]
+	[InlineData(30000, 30000, true)]
+	[InlineData(60000, 60000, true)]
+	public void PowerQuietRequiresBothSerialAndNetworkSilence(int serialMilliseconds, int networkMilliseconds, bool expected)
+	{
+		Assert.Equal(expected, SerialMonitor.IsPowerQuiet(TimeSpan.FromMilliseconds(serialMilliseconds), TimeSpan.FromMilliseconds(networkMilliseconds)));
+	}
+
 	[Fact]
 	public void WaitingStatusOmitsUnknownFieldsAndDoesNotChangeWithUptime()
 	{

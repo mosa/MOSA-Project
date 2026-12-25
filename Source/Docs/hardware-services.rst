@@ -167,16 +167,19 @@ A failed off request stops the sequence. The host does not use the webhook's
 invalid actions or device names despite returning HTTP success; in single mode,
 requests arriving during an active cycle are dropped. The secret endpoint is
 never printed, and no authentication header is sent.
-Ordinary serial silence does not trigger power control. A successful
-webhook response is not confirmation of power state or successful boot;
-``serial-monitor`` alone reports the timeout without controlling power.
+Ordinary serial silence does not trigger power control. The serial-quiet warning
+is suppressed while PXE or TFTP activity has occurred within the last 30 seconds.
+A successful webhook response is not confirmation of power state or successful
+boot; ``serial-monitor`` alone reports the timeout without controlling power.
 
 For a combined PXE and serial session, use ``remote-debug``. It starts TFTP on
 UDP 69, ProxyDHCP on UDP 67 and 4011, and the COM monitor in one console.
 If no serial bytes are buffered at startup, it sends one ``action=on`` request
 through the configured power webhook, without sending off or arming recovery.
 This is a precaution, not a determination that the target is powered off.
-DHCP packet summaries, TFTP transfer progress, and all serial lines appear together.
+Compact PXE outcomes, TFTP transfer progress, and all serial lines appear together.
+PXE reports the selected boot file or an ignored request without dumping packet
+bytes. TFTP progress shows only the filename, percentage and elapsed seconds.
 Optionally add ``--log <new-file>`` to tee the complete session output to a
 UTF-8 log file; the file must not already exist. Example::
 
