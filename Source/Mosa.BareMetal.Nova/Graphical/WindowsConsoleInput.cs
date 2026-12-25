@@ -42,7 +42,7 @@ internal sealed class WindowsConsoleInput : IScreenConsoleInput
 			current = Scheduler.BeginSystemCall();
 			request = current;
 		}
-		Debug.WriteLine("Nova Windows line input waiting.");
+		Debug.WriteLineM1("I", "nova", "terminal.input.waiting");
 		return (string)Scheduler.WaitSystemCall(current);
 	}
 
@@ -55,7 +55,7 @@ internal sealed class WindowsConsoleInput : IScreenConsoleInput
 				return false;
 			var completed = editor.Accept(character, out var echo);
 			if (echo.Length != 0 && !session.Write(echo))
-				Debug.WriteLine("Nova Windows: unsupported terminal input echo.");
+				Debug.WriteLineM1("W", "nova", "terminal.input_echo.rejected");
 			if (completed)
 			{
 				var current = request;

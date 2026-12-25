@@ -40,7 +40,7 @@ public static class PageFrameAllocator
 
 	public static void Setup()
 	{
-		Debug.WriteLine("PageFrameAllocator:Setup()");
+		Debug.WriteLineM1("D", "memory", "page_frame_allocator.setup.begin");
 
 		var bitMapIndexPage = BootPageAllocator.AllocatePage();
 		BitMapIndexTable = new BitMapIndexTable(bitMapIndexPage);
@@ -99,7 +99,7 @@ public static class PageFrameAllocator
 			MinimumAvailablePage = Math.Min(MinimumAvailablePage, startPage);
 			MaximumAvailablePage = Math.Max(MaximumAvailablePage, endPage);
 
-			Debug.WriteLine(" > available: ", startPage, " - ", endPage);
+			Debug.WriteLineM1("D", "memory", "page_range.available", "start", startPage, "end", endPage);
 
 			SetPageBitMapEntry(startPage, pages, true);
 		}
@@ -131,7 +131,7 @@ public static class PageFrameAllocator
 			MinimumReservedPage = Math.Min(MinimumReservedPage, startPage);
 			MaximumReservedPage = Math.Max(MaximumReservedPage, endPage);
 
-			Debug.WriteLine(" > reserved: ", startPage, " - ", endPage);
+			Debug.WriteLineM1("D", "memory", "page_range.reserved", "start", startPage, "end", endPage);
 
 			SetPageBitMapEntry(startPage, pages, false);
 		}
@@ -140,6 +140,7 @@ public static class PageFrameAllocator
 
 		ReserveMemory();
 		FreePages = CountFreePages();
+		Debug.WriteLineM1("I", "memory", "page_frame_allocator.ready", "total_pages", TotalPages, "free_pages", FreePages);
 	}
 
 	public static void Release(Pointer page, uint count)
