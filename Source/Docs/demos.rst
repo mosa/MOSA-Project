@@ -48,6 +48,11 @@ remains experimental; start with ``secondary-processors=0``. It does not require
 changing the machine's firmware to UEFI. Physical x64 SMP and the firmware
 performance timer remain unvalidated.
 
+For a requested Limine framebuffer size, use ``-video -video-width 1680
+-video-height 1050`` when generating the image. Only modes exposed by the
+firmware are available; unsupported requests may fall back to a lower resolution.
+Use zero width and height to leave selection to the bootloader.
+
 An experimental ARM32 framebuffer preview can be selected with boot options
 ``ui=gui,experimental-arm32-desktop=1`` on the QEMU Raspberry Pi 2 model.
 It is not an interactive desktop: keyboard, mouse, scheduler-dependent tools,
