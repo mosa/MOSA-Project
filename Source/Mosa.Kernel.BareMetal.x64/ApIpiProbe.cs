@@ -9,7 +9,7 @@ namespace Mosa.Kernel.BareMetal.x64;
 [NoSafePoint]
 internal static class ApIpiProbe
 {
-	internal const uint Vector = InterruptVector.SchedulerTimer;
+	internal const uint Vector = InterruptVector.WakeupIpi;
 	private const int PollLimit = 20000000;
 	private static Pointer mapping;
 	private static int targetId;
@@ -30,6 +30,10 @@ internal static class ApIpiProbe
 	private static Pointer tlbReplacement;
 	internal const uint TlbOldValue = 0x13572468;
 	internal const uint TlbNewValue = 0x24681357;
+
+	internal static bool IsArmed => Interlocked.CompareExchange(ref armed, 0, 0) != 0;
+
+	internal static bool IsTimerArmed => Interlocked.CompareExchange(ref timerArmed, 0, 0) != 0;
 
 	internal static bool Prepare(Pointer apicMapping, uint id, bool delayTargetInterrupts, bool injectPreflightFailure, bool injectCleanup,
 		Pointer probeAddress, Pointer replacement, bool timerProbe)

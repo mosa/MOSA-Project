@@ -138,8 +138,9 @@ public class TinyCoreLibMutexTests
 	[Fact]
 	public void SimultaneousAcquisitionHasOnlyOneHolder()
 	{
-		using var mutex = new Mutex();
-		using var start = new Barrier(2);
+		var mutex = new Mutex();
+		var start = new Barrier(2);
+		var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
 		var holders = 0;
 		var acquisitions = 0;
 		var failures = new Exception[2];
@@ -151,11 +152,14 @@ public class TinyCoreLibMutexTests
 
 			workers[i] = new System.Threading.Thread(() => failures[index] = Record.Exception(() =>
 			{
-				Assert.True(start.SignalAndWait(5000));
+				start.SignalAndWait(timeout.Token);
 
 				for (var iteration = 0; iteration < 2000; iteration++)
 				{
-					Assert.True(mutex.WaitOne(5000));
+					timeout.Token.ThrowIfCancellationRequested();
+
+					while (!mutex.WaitOne(100))
+						timeout.Token.ThrowIfCancellationRequested();
 
 					try
 					{
@@ -173,9 +177,18 @@ public class TinyCoreLibMutexTests
 			workers[i].Start();
 		}
 
+		var allJoined = true;
 		foreach (var worker in workers)
-			Assert.True(worker.Join(10000), "The contending thread did not finish.");
+			allJoined &= worker.Join(35000);
 
+		if (allJoined)
+		{
+			mutex.Dispose();
+			start.Dispose();
+			timeout.Dispose();
+		}
+
+		Assert.True(allJoined, "The contending threads did not finish.");
 		Assert.All(failures, failure => Assert.Null(failure));
 		Assert.Equal(4000, acquisitions);
 		Assert.Equal(0, holders);

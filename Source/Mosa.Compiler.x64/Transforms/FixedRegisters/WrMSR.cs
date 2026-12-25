@@ -17,27 +17,27 @@ public sealed class WrMSR : BaseTransform
 
 	public override bool Match(Context context, Transform transform)
 	{
-		return !(context.Result.IsPhysicalRegister
-				 && context.Result2.IsPhysicalRegister
-				 && context.Operand1.IsPhysicalRegister
-				 && context.Result.Register == CPURegister.RAX
-				 && context.Operand1.Register == CPURegister.RAX
-				 && context.Operand2.Register == CPURegister.RDX);
+		return !(context.Operand1.IsPhysicalRegister
+				 && context.Operand2.IsPhysicalRegister
+				 && context.Operand3.IsPhysicalRegister
+				 && context.Operand1.Register == CPURegister.RCX
+				 && context.Operand2.Register == CPURegister.RAX
+				 && context.Operand3.Register == CPURegister.RDX);
 	}
 
 	public override void Transform(Context context, Transform transform)
 	{
-		var operand1 = context.Operand1;
-		var operand2 = context.Operand2;
-		var result = context.Result;
+		var index = context.Operand1;
+		var low = context.Operand2;
+		var high = context.Operand3;
 
+		var rcx = transform.PhysicalRegisters.Allocate64(CPURegister.RCX);
 		var rax = transform.PhysicalRegisters.Allocate64(CPURegister.RAX);
 		var rdx = transform.PhysicalRegisters.Allocate64(CPURegister.RDX);
-		var rcx = transform.PhysicalRegisters.Allocate64(CPURegister.RCX);
 
-		context.SetInstruction(X64.Mov64, rax, operand1);
-		context.AppendInstruction(X64.Mov64, rdx, operand2);
-		context.AppendInstruction(X64.WrMSR, rcx, rax, rdx);
-		context.AppendInstruction(X64.Mov64, result, rcx);
+		context.SetInstruction(X64.Mov64, rcx, index);
+		context.AppendInstruction(X64.Mov64, rax, low);
+		context.AppendInstruction(X64.Mov64, rdx, high);
+		context.AppendInstruction(X64.WrMSR, null, rcx, rax, rdx);
 	}
 }

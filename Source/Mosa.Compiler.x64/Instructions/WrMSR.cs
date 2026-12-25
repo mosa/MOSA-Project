@@ -12,14 +12,14 @@ namespace Mosa.Compiler.x64.Instructions;
 public sealed class WrMSR : X64Instruction
 {
 	internal WrMSR()
-		: base(1, 2)
+		: base(0, 3)
 	{
 	}
 
 	public override void Emit(Node node, OpcodeEncoder opcodeEncoder)
 	{
-		System.Diagnostics.Debug.Assert(node.ResultCount == 1);
-		System.Diagnostics.Debug.Assert(node.OperandCount == 2);
+		System.Diagnostics.Debug.Assert(node.ResultCount == 0);
+		System.Diagnostics.Debug.Assert(node.OperandCount == 3);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
 		opcodeEncoder.Append16Bits(0x0F30);
