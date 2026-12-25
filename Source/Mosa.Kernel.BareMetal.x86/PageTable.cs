@@ -46,34 +46,34 @@ internal static class PageTable
 
 	public static void Setup()
 	{
-		Debug.WriteLine("x86.PageTable:Setup()");
+		Debug.WriteLineM1("D", "memory", "x86_page_table.setup.begin");
 
 		GDTTable.Setup();
 		PageDirectory = PageFrameAllocator.Allocate();
 		PageTables = PageFrameAllocator.Allocate(PageTableCount);
 
-		Debug.WriteLine(" > Page Directory @ ", new Hex(PageDirectory));
-		Debug.WriteLine(" > Page Table @ ", new Hex(PageTables));
+		Debug.WriteLineM1("D", "memory", "x86_page_table.directory", "address", PageDirectory.ToUInt64());
+		Debug.WriteLineM1("D", "memory", "x86_page_table.tables", "address", PageTables.ToUInt64());
 
-		Debug.WriteLine("x86.PageTable:Setup() [Exit]");
+		Debug.WriteLineM1("D", "memory", "x86_page_table.setup.complete");
 	}
 
 	public static void Initialize()
 	{
-		Debug.WriteLine("x86.PageTable:Initialize()");
+		Debug.WriteLineM1("D", "memory", "x86_page_table.initialize.begin");
 
 		// Setup Page Directory
-		Debug.WriteLine(" * Setup Page Directory");
+		Debug.WriteLineM1("D", "memory", "x86_page_table.directory.initializing");
 		for (var index = 0u; index < PageTableCount; index++)
 		{
 			PageDirectory.Store32(index << 2, (PageTables.ToUInt32() + index * Page.Size) | Constant.Present | Constant.ReadWrite | Constant.UserSupervisor);
 		}
 
-		Debug.WriteLine(" * Clearing Page Table Entries");
+		Debug.WriteLineM1("D", "memory", "x86_page_table.entries.clearing");
 		PageTables.Clear(PageTableCount * Page.Size);
 
 		// Setup Identity Pages
-		Debug.WriteLine(" * Setup Identity Pages");
+		Debug.WriteLineM1("D", "memory", "x86_page_table.identity.initializing");
 		MapIdentityPages(PageTables, PageTableCount);
 		MapIdentityPages(PageDirectory, 1);
 
@@ -87,7 +87,7 @@ internal static class PageTable
 			PageTables.Store32(address >> 10, address | Constant.Present | Constant.ReadWrite | Constant.WriteThrough | Constant.CacheDisable);
 		}
 
-		Debug.WriteLine("x86.PageTable:Initialize() [Exit]");
+		Debug.WriteLineM1("D", "memory", "x86_page_table.initialize.complete");
 	}
 
 	private static void RestrictTrampolinePageToSupervisor()
@@ -116,28 +116,28 @@ internal static class PageTable
 		localApicMappingVerified = false;
 		if (!ProcessorTopology.HasBootstrapApicId)
 		{
-			Debug.WriteLine("x86.PageTable: local APIC mapping unavailable: BSP not identified");
+			Debug.WriteLineM1("W", "memory", "x86_apic.bsp_unidentified");
 			return;
 		}
 
 		var address = (uint)ProcessorTopology.LocalApicAddress;
 		if (address < reservedVirtualStart || address / Page.Size < PageFrameAllocator.TotalPages)
 		{
-			Debug.WriteLine("x86.PageTable: local APIC address conflicts with virtual or tracked physical memory");
+			Debug.WriteLineM1("E", "memory", "x86_apic.address_conflict");
 			return;
 		}
 
 		var offset = address >> 10;
 		if (PageTables.Load32(offset) != 0)
 		{
-			Debug.WriteLine("x86.PageTable: local APIC virtual address already mapped");
+			Debug.WriteLineM1("E", "memory", "x86_apic.address_already_mapped");
 			return;
 		}
 
 		// PCD=1, PWT=1 selects PAT entry 3; it must describe uncacheable memory.
 		if ((Native.CpuIdEDX(1, 0) & patFeature) != 0 && ((MSR.GetMSR(ia32Pat) >> 24) & 0xFF) != 0)
 		{
-			Debug.WriteLine("x86.PageTable: local APIC mapping requires an uncacheable PAT entry");
+			Debug.WriteLineM1("E", "memory", "x86_apic.uncacheable_pat_required");
 			return;
 		}
 
@@ -147,25 +147,25 @@ internal static class PageTable
 
 	private static void MapIdentityPages(Pointer start, uint pages)
 	{
-		Debug.WriteLine("x86.PageTable:MapIdentityPages()");
-		Debug.WriteLine(" > Start: ", new Hex(start));
+		Debug.WriteLineM1("T", "memory", "x86_page_table.identity.begin");
+		Debug.WriteLineM1("T", "memory", "x86_page_table.identity.start", "address", start.ToUInt64());
 
 		var end = start + (pages * Page.Size);
 
-		Debug.WriteLine(" > End: ", new Hex(end));
+		Debug.WriteLineM1("T", "memory", "x86_page_table.identity.end", "address", end.ToUInt64());
 
 		for (var page = start; page < end; page += Page.Size)
 		{
 			MapVirtualAddressToPhysical(page, page, true);
 		}
 
-		Debug.WriteLine("x86.PageTable:MapIdentityPages() [Exit]");
+		Debug.WriteLineM1("T", "memory", "x86_page_table.identity.complete");
 	}
 
 	/// <exclude />
 	public static void Enable()
 	{
-		Debug.WriteLine("x86.PageTable:Enable()");
+		Debug.WriteLineM1("D", "memory", "x86_page_table.enable.begin");
 
 		// Set CR3 register on processor - sets page directory
 		Native.SetCR3(PageDirectory.ToUInt32());
@@ -181,7 +181,7 @@ internal static class PageTable
 			if (id == ProcessorTopology.BootstrapApicId)
 			{
 				localApicMappingVerified = true;
-				Debug.WriteLine("x86.PageTable: uncached BSP local APIC mapping verified, ID: ", (ulong)id);
+				Debug.WriteLineM1("I", "memory", "x86_apic.mapping_verified", "apic_id", (ulong)id);
 				LocalAPIC.InspectBootstrap();
 				LocalAPIC.Setup(localApicMapping);
 			}
@@ -190,11 +190,11 @@ internal static class PageTable
 				PageTables.Store32(localApicMapping.ToUInt32() >> 10, 0);
 				Native.SetCR3(PageDirectory.ToUInt32());
 				localApicMapping = Pointer.Zero;
-				Debug.WriteLine("x86.PageTable: local APIC mapping ID mismatch");
+				Debug.WriteLineM1("E", "memory", "x86_apic.mapping_id_mismatch");
 			}
 		}
 
-		Debug.WriteLine("x86.PageTable:Enable() [Exit]");
+		Debug.WriteLineM1("I", "memory", "x86_page_table.enable.complete");
 	}
 
 	private static void VerifyTrampolinePageMapping()
@@ -215,11 +215,11 @@ internal static class PageTable
 		if (!IsTrampolineCandidateMappingVerified(candidate))
 		{
 			if (!candidate.IsNull)
-				Debug.WriteLine("x86.PageTable: trampoline candidate identity mapping is not verified: ", new Hex(candidate));
+				Debug.WriteLineM1("E", "memory", "x86_page_table.trampoline_unverified", "address", candidate.ToUInt64());
 			return false;
 		}
 
-		Debug.WriteLine("x86.PageTable: trampoline candidate identity mapping verified, writable supervisor mapping: ", new Hex(candidate));
+		Debug.WriteLineM1("D", "memory", "x86_page_table.trampoline_verified", "address", candidate.ToUInt64());
 		return true;
 	}
 
@@ -323,7 +323,7 @@ internal static class PageTable
 			{
 				if (virtualPage == faultScratchPage.ToUInt32())
 				{
-					Debug.WriteLine("x86.PageTable: refusing fault scratch mapping change");
+					Debug.WriteLineM1("E", "memory", "x86_page_table.fault_scratch_conflict");
 					Debug.Fatal();
 				}
 
@@ -356,7 +356,7 @@ internal static class PageTable
 
 				if (virtualPage == apicPage || (present && physicalPage == apicPage))
 				{
-					Debug.WriteLine("x86.PageTable: refusing conflicting local APIC mapping");
+					Debug.WriteLineM1("E", "memory", "x86_page_table.apic_mapping_conflict");
 					Debug.Fatal();
 				}
 			}
@@ -381,7 +381,7 @@ internal static class PageTable
 		var address = start.ToUInt32();
 		if (StartupMappingVerifier.IsProtectedMappingConflict(address, size, virtualPage, physicalPage, present))
 		{
-			Debug.WriteLine("x86.PageTable: refusing conflicting protected mapping");
+			Debug.WriteLineM1("E", "memory", "x86_page_table.protected_mapping_conflict");
 			Debug.Fatal();
 		}
 
@@ -393,7 +393,7 @@ internal static class PageTable
 		var page = candidate.ToUInt32();
 		if (TrampolinePageSelector.IsProtectedMappingConflict(page, virtualPage, physicalPage, present))
 		{
-			Debug.WriteLine("x86.PageTable: refusing conflicting trampoline candidate mapping");
+			Debug.WriteLineM1("E", "memory", "x86_page_table.trampoline_mapping_conflict");
 			Debug.Fatal();
 		}
 
@@ -446,7 +446,7 @@ internal static class PageTable
 	{
 		if (!faultScratchPage.IsNull)
 		{
-			Debug.WriteLine("x86.PageTable: fault handler already prepared");
+			Debug.WriteLineM1("E", "memory", "x86_page_table.fault_handler_already_prepared");
 			Debug.Fatal();
 		}
 		var metadata = PlatformPlug.GetBootReservedRegion();
@@ -455,7 +455,7 @@ internal static class PageTable
 			!IsStartupRangeIdentityMapped(PageDirectory, Page.Size) ||
 			!IsStartupRangeIdentityMapped(PageTables, PageTableCount * Page.Size))
 		{
-			Debug.WriteLine("x86.PageTable: fault handler metadata is not identity mapped");
+			Debug.WriteLineM1("E", "memory", "x86_page_table.fault_metadata_not_identity_mapped");
 			Debug.Fatal();
 		}
 
@@ -464,7 +464,7 @@ internal static class PageTable
 		faultScratchPage = VirtualPageAllocator.ReservePage();
 		if (!StartupMappingVerifier.IsAvailableScratchPage(PageDirectory, PageTables, faultScratchPage.ToUInt32()))
 		{
-			Debug.WriteLine("x86.PageTable: invalid fault scratch page");
+			Debug.WriteLineM1("E", "memory", "x86_page_table.fault_scratch_invalid");
 			Debug.Fatal();
 		}
 		faultMappingsProtected = true;

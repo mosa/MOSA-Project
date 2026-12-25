@@ -21,7 +21,7 @@ public static class InterruptQueue
 
 	public static void Initialize()
 	{
-		Debug.WriteLine("InterruptQueue:Setup()");
+		Debug.WriteLineM1("D", "interrupt", "queue.setup.begin");
 
 		slots = new int[MaxIRQs];
 		pending = new bool[MaxIRQs];
@@ -32,7 +32,7 @@ public static class InterruptQueue
 		wakeWorker = null;
 		sleepWorker = null;
 
-		Debug.WriteLine("InterruptQueue:Setup() [Exit]");
+		Debug.WriteLineM1("I", "interrupt", "queue.setup.complete");
 	}
 
 	public static int GetLength()
@@ -52,7 +52,7 @@ public static class InterruptQueue
 	{
 		if (irq >= MaxIRQs)
 		{
-			Debug.WriteLine("InterruptQueue: invalid interrupt number");
+			Debug.WriteLineM1("E", "interrupt", "queue.irq_invalid");
 			Debug.Fatal();
 		}
 
@@ -61,7 +61,7 @@ public static class InterruptQueue
 		{
 			if (length == slots.Length)
 			{
-				Debug.WriteLine("InterruptQueue: queue capacity exceeded");
+				Debug.WriteLineM1("E", "interrupt", "queue.capacity_exceeded");
 				Debug.Fatal();
 			}
 
@@ -82,7 +82,7 @@ public static class InterruptQueue
 	{
 		if (irq >= MaxIRQs)
 		{
-			Debug.WriteLine("InterruptQueue: invalid interrupt number");
+			Debug.WriteLineM1("E", "interrupt", "queue.irq_invalid");
 			Debug.Fatal();
 		}
 
@@ -93,7 +93,7 @@ public static class InterruptQueue
 				return;
 			if (length == slots.Length)
 			{
-				Debug.WriteLine("InterruptQueue: queue capacity exceeded");
+				Debug.WriteLineM1("E", "interrupt", "queue.capacity_exceeded");
 				Debug.Fatal();
 			}
 

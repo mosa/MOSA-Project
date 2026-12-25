@@ -20,10 +20,10 @@ public static class TftpServer
 	private const int BlockSize = 512;
 	private const int MaxBlockSize = 32768;
 	private const int MaxWindowSize = 16;
-	private const int ProgressBlockInterval = 1024;
 	private const int MaxTransfers = 32;
 	private const int Attempts = 5;
 	private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(2);
+	private static readonly TimeSpan ProgressInterval = TimeSpan.FromSeconds(2);
 
 	public static async Task RunAsync(IPAddress address, int port, string root, Action<string> output, CancellationToken token, Action activity = null)
 	{
@@ -153,7 +153,7 @@ public static class TftpServer
 				return;
 			}
 
-			output($"[TFTP] Read '{fields[0]}' from {client}, transfer socket {transfer.Client.LocalEndPoint}, size {file.Length} bytes, {blockSize}-byte blocks, window {windowSize}, {fields.Count / 2 - 1 - accepted.Count} options ignored.");
+			output(FormattableString.Invariant($"[TFTP] '{fields[0]}' -> {client}: {file.Length} B, block={blockSize}, window={windowSize}, ignored={fields.Count / 2 - 1 - accepted.Count}."));
 			await using (file.ConfigureAwait(false))
 			{
 				activity?.Invoke();
@@ -170,11 +170,9 @@ public static class TftpServer
 						return;
 				}
 				var previousProgressTime = TimeSpan.Zero;
-				long previousProgressBytes = 0;
 				ushort block = 1;
-				long acknowledgedBlocks = 0;
 				long acknowledgedBytes = 0;
-				long lastProgressBlocks = 0;
+
 				while (true)
 				{
 					file.Position = acknowledgedBytes;
@@ -202,26 +200,19 @@ public static class TftpServer
 					activity?.Invoke();
 					for (var index = 0; index < acknowledged; index++)
 						acknowledgedBytes += packets[index].Length - 4;
-					acknowledgedBlocks += acknowledged;
 					block = unchecked((ushort)(block + acknowledged));
 					if (acknowledged == packets.Count && packets[^1].Length < blockSize + 4)
 					{
-						output($"[TFTP] Read '{fields[0]}' to {client} completed: {acknowledgedBytes} bytes, {acknowledgedBlocks} blocks acknowledged, {elapsed.Elapsed.TotalSeconds:F1} seconds elapsed.");
+						output(FormattableString.Invariant($"[TFTP] {fields[0]} done {acknowledgedBytes / 1048576.0:F1} MiB {elapsed.Elapsed.TotalSeconds:F1}s"));
 						return;
 					}
-					if (lastProgressBlocks == 0 || acknowledgedBlocks / ProgressBlockInterval > lastProgressBlocks / ProgressBlockInterval)
+
+					var now = elapsed.Elapsed;
+					if (now - previousProgressTime >= ProgressInterval)
 					{
-						var now = elapsed.Elapsed;
-						var percent = fileSize > 0 ? Math.Floor(10000.0 * Math.Min(acknowledgedBytes, fileSize) / fileSize) / 100 : 100;
-						var sampleSeconds = (now - previousProgressTime).TotalSeconds;
-						var sampleBytes = acknowledgedBytes - previousProgressBytes;
-						var eta = previousProgressBytes > 0 && sampleBytes > 0 && sampleSeconds > 0 && acknowledgedBytes <= fileSize
-							? FormattableString.Invariant($"{Math.Ceiling((fileSize - acknowledgedBytes) * sampleSeconds / sampleBytes):F0} seconds")
-							: "unavailable";
-						output(FormattableString.Invariant($"[TFTP] Read '{fields[0]}' to {client}: {acknowledgedBytes} of {fileSize} bytes, {acknowledgedBlocks} blocks acknowledged, {percent:F2}% of bytes, {now.TotalSeconds:F1} seconds elapsed, ETA {eta}."));
+						var percent = fileSize > 0 ? Math.Floor(100.0 * Math.Min(acknowledgedBytes, fileSize) / fileSize) : 100;
+						output(FormattableString.Invariant($"[TFTP] {fields[0]} {percent:F0}% {now.TotalSeconds:F1}s"));
 						previousProgressTime = now;
-						previousProgressBytes = acknowledgedBytes;
-						lastProgressBlocks = acknowledgedBlocks;
 					}
 				}
 			}

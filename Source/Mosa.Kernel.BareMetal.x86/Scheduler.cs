@@ -48,7 +48,7 @@ public static class Scheduler
 
 	public static Pointer SetupThreadStack(Pointer stackTop, Pointer methodAddress, Pointer termAddress)
 	{
-		Debug.WriteLine("x86.Scheduler:SetupThreadStack()");
+		Debug.WriteLineM1("T", "scheduler", "x86_thread_stack.setup.begin");
 
 		// Setup stack state
 		stackTop.Store32(-4, 0);          // Zero Sentinel
@@ -80,7 +80,7 @@ public static class Scheduler
 		extendedState.Store32(24, 0x1F80);
 		extendedState.Store32(512, 3);
 
-		Debug.WriteLine("x86.Scheduler:SetupThreadStack() [Exit]");
+		Debug.WriteLineM1("T", "scheduler", "x86_thread_stack.setup.complete");
 
 		return frame;
 	}

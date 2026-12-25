@@ -44,7 +44,7 @@ internal static class TlbShootdown
 			ServicePending();
 			if (attempt == PollLimit)
 			{
-				Debug.WriteLine("x86.TLB: serialization timed out");
+				Debug.WriteLineM1("E", "memory", "x86_tlb.serialization_timeout");
 				Debug.Fatal();
 			}
 			Native.Pause();
@@ -67,7 +67,7 @@ internal static class TlbShootdown
 		var current = PlatformPlug.SchedulerPlug.GetProcessorIndex();
 		if (current < 0 || current >= online.Length || Interlocked.CompareExchange(ref online[current], 0, 0) == 0)
 		{
-			Debug.WriteLine("x86.TLB: unregistered initiating processor");
+			Debug.WriteLineM1("E", "memory", "x86_tlb.initiator_unregistered");
 			Debug.Fatal();
 		}
 
@@ -89,7 +89,7 @@ internal static class TlbShootdown
 				continue;
 			if (!ProcessorTopology.IsEnabled(index) || ProcessorTopology.IsX2Apic(index) || id >= byte.MaxValue || !LocalAPIC.TrySendShootdown((byte)id))
 			{
-				Debug.WriteLine("x86.TLB: IPI delivery failed");
+				Debug.WriteLineM1("E", "memory", "x86_tlb.ipi_failed");
 				Debug.Fatal();
 			}
 		}
@@ -102,7 +102,7 @@ internal static class TlbShootdown
 			{
 				if (attempt == PollLimit)
 				{
-					Debug.WriteLine("x86.TLB: acknowledgement timed out");
+					Debug.WriteLineM1("E", "memory", "x86_tlb.acknowledgement_timeout");
 					Debug.Fatal();
 				}
 				Native.Pause();

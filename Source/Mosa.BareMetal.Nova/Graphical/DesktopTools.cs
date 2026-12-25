@@ -117,6 +117,17 @@ internal sealed class DesktopTools
 	public void RefreshTasks()
 	{
 		metrics.SampleIfDue();
+		if (Mosa.Kernel.BareMetal.BootOptions.IsValue("startup-diagnostics", "1") && metrics.SampleCount % 5 == 0)
+		{
+			Mosa.Kernel.BareMetal.Debug.WriteLineM1("D", "nova", "metrics.sample", "samples", metrics.SampleCount, "cpu_percent", (ulong)metrics.CpuPercent);
+			var unavailable = 0;
+			for (var index = 0; index < metrics.HistoryCount; index++)
+				if (metrics.CpuHistory[index] < 0)
+					unavailable++;
+
+			Mosa.Kernel.BareMetal.Debug.WriteLineM1("D", "nova", "metrics.history", "unavailable", (ulong)unavailable, "frames", compositor.FramesPresented);
+		}
+
 		taskbar.SetCpuUsage(metrics.CpuAvailable ? metrics.CpuPercent : null);
 		if (performance.Client.Visible && !compositor.IsFullyOccluded(performance.Client))
 			Render(performance);

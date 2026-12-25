@@ -20,7 +20,7 @@ internal static class Scheduler
 	{
 		if (LimineSecondaryProcessors.IsAvailable && LimineSecondaryProcessors.ParkedCount > 0 && !ApStartup.IsEnabled)
 		{
-			Debug.WriteLine("x64.Scheduler: secondary processor startup unavailable");
+			Debug.WriteLineM1("E", "scheduler", "x64_secondary_startup.unavailable");
 			Debug.Fatal();
 		}
 		Native.Cli();

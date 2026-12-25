@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO.Ports;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Mosa.Utility.HardwareServices;
 
@@ -12,6 +13,9 @@ public static class SerialMonitor
 	private const int MaximumLineLength = 4096;
 	private const int StatusIntervalMilliseconds = 1000;
 	private static readonly TimeSpan PowerSilenceThreshold = TimeSpan.FromSeconds(30);
+	private static readonly Regex M1RecordPattern = new(
+		"""\AM1 (?<severity>[EWIDT]) (?<component>[a-z][a-z0-9_.-]*) (?<event>[a-z][a-z0-9_.-]*)(?: (?<key>[a-z][a-z0-9_.]*)=(?<value>[A-Za-z0-9_./-]+|"(?:[\x20-\x21\x23-\x5B\x5D-\x7E]|\\(?:[\\"rn]|x[0-9A-F]{2}))*"))*\z""",
+		RegexOptions.CultureInvariant);
 
 	public static async Task RunAsync(string portName, Action<string> output, CancellationToken token, Func<char> readCommand = null, Func<CancellationToken, Task> powerCycle = null, Func<TimeSpan> networkIdle = null, Func<CancellationToken, Task> powerOn = null)
 	{
@@ -25,15 +29,13 @@ public static class SerialMonitor
 		var nextStatus = TimeSpan.Zero;
 		var previousStatus = string.Empty;
 		var rebootSent = (TimeSpan?)null;
+		var rebootAcknowledged = false;
 		var previousCountdown = (int?)null;
 		var pciDeviceCount = 0;
-		var memoryMapEntries = 0;
-		var expectedMemoryMapEntries = (int?)null;
-		var availableMemory = (ulong?)null;
+		var memory = new MemoryInventory();
 		var hasPassMarker = false;
 		var hasFailMarker = false;
 		var hasReceivedData = false;
-		var inMemoryMap = false;
 		var lineTruncated = false;
 		var powerQuietReported = false;
 		var lastReceived = (TimeSpan?)null;
@@ -57,8 +59,9 @@ public static class SerialMonitor
 				else
 				{
 					rebootSent = null;
+					rebootAcknowledged = false;
 					previousCountdown = null;
-					output("[POWER] Manual power cycle requested.");
+					output("[POWER] Power cycle requested.");
 					await powerCycle(token);
 				}
 			}
@@ -72,8 +75,9 @@ public static class SerialMonitor
 				{
 					serial.Write("\nMOSA.REBOOT\n");
 					rebootSent = stopwatch.Elapsed;
+					rebootAcknowledged = false;
 					previousCountdown = null;
-					output("[REBOOT] Request sent; recovery after 30 seconds without serial, PXE, or TFTP activity.");
+					output("[REBOOT] Request sent; waiting up to 2 seconds for acknowledgement.");
 				}
 			}
 
@@ -103,49 +107,28 @@ public static class SerialMonitor
 						if (lineTruncated)
 							line += "... [line truncated]";
 
-						if (rebootSent.HasValue && IsStartupObserved(line))
+						if (!lineTruncated && rebootSent.HasValue && !rebootAcknowledged && IsRebootAcknowledged(line))
+						{
+							rebootAcknowledged = true;
+							output("[REBOOT] Target acknowledged; waiting for startup.");
+						}
+
+						if (!lineTruncated && rebootSent.HasValue && IsStartupObserved(line))
 						{
 							rebootSent = null;
+							rebootAcknowledged = false;
 							pciDeviceCount = 0;
-							memoryMapEntries = 0;
-							inMemoryMap = false;
-							expectedMemoryMapEntries = null;
-							availableMemory = null;
+							memory.Reset();
 							hasPassMarker = false;
 							hasFailMarker = false;
 							output("[REBOOT] Target startup observed.");
 						}
 
-						if (line.StartsWith("PCI:", StringComparison.Ordinal))
+						if (!lineTruncated && IsPciDeviceRecord(line))
 							pciDeviceCount++;
 
-						if (line.Contains("Available Memory:", StringComparison.Ordinal))
-						{
-							var separator = line.LastIndexOf(':');
-
-							if (ulong.TryParse(line.AsSpan(separator + 1).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var bytes))
-								availableMemory = bytes;
-						}
-
-						if (line.StartsWith("BootMemoryMap - Dump:", StringComparison.Ordinal))
-						{
-							inMemoryMap = true;
-							memoryMapEntries = 0;
-							expectedMemoryMapEntries = null;
-						}
-						else if (inMemoryMap && line.StartsWith("Entries:", StringComparison.Ordinal))
-						{
-							if (int.TryParse(line.AsSpan("Entries:".Length).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var entries))
-								expectedMemoryMapEntries = entries;
-						}
-						else if (inMemoryMap && line.StartsWith("Start:", StringComparison.Ordinal))
-						{
-							memoryMapEntries++;
-						}
-						else if (inMemoryMap && line.Length == 0)
-						{
-							inMemoryMap = false;
-						}
+						if (!lineTruncated)
+							memory.Observe(line);
 
 						hasPassMarker |= line.Contains("##PASS##", StringComparison.OrdinalIgnoreCase) || line.Contains("BENCHMARKS,PASS", StringComparison.OrdinalIgnoreCase);
 						hasFailMarker |= line.Contains("##FAIL##", StringComparison.OrdinalIgnoreCase) || line.Contains("BENCHMARKS,FAIL", StringComparison.OrdinalIgnoreCase);
@@ -173,28 +156,34 @@ public static class SerialMonitor
 			var elapsed = stopwatch.Elapsed;
 			var serialIdle = lastReceived.HasValue ? elapsed - lastReceived.Value : TimeSpan.MaxValue;
 			var networkIdleTime = networkIdle?.Invoke() ?? TimeSpan.MaxValue;
-			if (IsRebootTimedOut(rebootSent, elapsed, serialIdle, networkIdleTime))
+			var acknowledgementTimedOut = IsRebootAcknowledgementTimedOut(rebootSent, elapsed, rebootAcknowledged);
+			if (acknowledgementTimedOut || (rebootAcknowledged && IsRebootTimedOut(rebootSent, elapsed, serialIdle, networkIdleTime)))
 			{
 				rebootSent = null;
+				rebootAcknowledged = false;
 				previousCountdown = null;
+				var reason = acknowledgementTimedOut ? "No acknowledgement within 2 seconds" : "No activity for 30 seconds";
 				if (powerCycle == null)
-					output("[REBOOT] No activity for 30 seconds; power-cycle manually.");
+					output($"[REBOOT] {reason}; power-cycle manually.");
 				else
 				{
-					output("[REBOOT] No activity for 30 seconds; requesting one power cycle.");
+					output($"[REBOOT] {reason}; requesting one power cycle.");
 					await powerCycle(token);
 				}
 			}
 			else
 			{
-				var countdown = GetRebootCountdown(rebootSent, elapsed, serialIdle, networkIdleTime);
+				var countdown = rebootAcknowledged ? GetRebootCountdown(rebootSent, elapsed, serialIdle, networkIdleTime) : null;
 				if (countdown.HasValue && countdown != previousCountdown)
 					output($"[REBOOT] No activity; recovery in {countdown.Value} seconds.");
 
 				previousCountdown = countdown;
 			}
 
-			if (hasReceivedData && !powerQuietReported && elapsed - lastReceived.Value >= PowerSilenceThreshold)
+			if (networkIdleTime < PowerSilenceThreshold)
+				powerQuietReported = false;
+
+			if (hasReceivedData && !powerQuietReported && IsPowerQuiet(serialIdle, networkIdleTime))
 			{
 				output("[POWER] Serial has been quiet for 30 seconds; power-off cannot be confirmed without a power sensor.");
 				powerQuietReported = true;
@@ -202,7 +191,7 @@ public static class SerialMonitor
 
 			if (elapsed >= nextStatus)
 			{
-				var status = GetStatus(portName, elapsed, pciDeviceCount, memoryMapEntries, expectedMemoryMapEntries, availableMemory, hasPassMarker, hasFailMarker, lastReceived);
+				var status = GetStatus(portName, elapsed, pciDeviceCount, memory.Entries, memory.ExpectedEntries, memory.AvailableBytes, hasPassMarker, hasFailMarker, lastReceived);
 				if (status != previousStatus)
 				{
 					output(status);
@@ -218,8 +207,156 @@ public static class SerialMonitor
 
 	internal static bool IsStartupObserved(string line)
 	{
-		return line is "[Serial Debug]" or "Program::EntryPoint()" or "Nova Windows desktop started." or "Desktop first frame presented." or "##PASS##";
+		if (line is "[Serial Debug]" or "Program::EntryPoint()" or "Nova Windows desktop started." or "Desktop first frame presented." or "##PASS##")
+			return true;
+
+		return TryParseM1(line, out var severity, out var component, out var eventName, out _) &&
+			((severity == "I" && ((component == "serial" && eventName == "debug.enabled") || (component == "nova" && eventName == "desktop.frame.presented"))) ||
+			 (severity == "D" && component == "boot" && eventName is "initialize.begin" or "initialize.complete" or "entrypoint.begin" or "entrypoint.complete"));
 	}
+
+	internal static bool IsPciDeviceRecord(string line)
+	{
+		if (line.StartsWith("PCI:", StringComparison.Ordinal))
+			return true;
+
+		return TryParseM1(line, out var severity, out var component, out var eventName, out var fields)
+			&& severity == "I" && component == "pci" && eventName == "device.discovered"
+			&& TryNumber(fields, "bus", out var bus) && bus <= byte.MaxValue
+			&& TryNumber(fields, "slot", out var slot) && slot < 32
+			&& TryNumber(fields, "function", out var function) && function < 8
+			&& TryNumber(fields, "vendor", out var vendor) && vendor <= ushort.MaxValue
+			&& TryNumber(fields, "device", out var device) && device <= ushort.MaxValue;
+	}
+
+	internal sealed class MemoryInventory
+	{
+		private readonly HashSet<ulong> slots = new();
+		private bool legacyMap;
+		private bool m1Map;
+
+		internal int Entries { get; private set; }
+		internal int? ExpectedEntries { get; private set; }
+		internal ulong? AvailableBytes { get; private set; }
+
+		internal void Reset()
+		{
+			slots.Clear();
+			legacyMap = false;
+			m1Map = false;
+			Entries = 0;
+			ExpectedEntries = null;
+			AvailableBytes = null;
+		}
+
+		internal void Observe(string line)
+		{
+			if (TryParseM1(line, out var severity, out var component, out var eventName, out var fields))
+			{
+				if (component != "memory")
+					return;
+
+				if (severity == "I" && eventName == "boot_map.physical_end" && TryNumber(fields, "address", out var address))
+					AvailableBytes = address;
+				else if (severity == "D" && eventName == "boot_map.dump.begin" && TryNumber(fields, "entries", out var count) && count <= int.MaxValue)
+				{
+					slots.Clear();
+					Entries = 0;
+					ExpectedEntries = (int)count;
+					legacyMap = false;
+					m1Map = true;
+				}
+				else if (severity == "D" && eventName == "boot_map.dump.complete")
+					m1Map = false;
+				else if (severity == "D" && m1Map && TryNumber(fields, "slot", out var slot) && slot < (ulong)ExpectedEntries.Value)
+				{
+					var key = eventName switch
+					{
+						"boot_map.entry.start" => "address",
+						"boot_map.entry.size" => "bytes",
+						"boot_map.entry.type" => "type",
+						_ => null
+					};
+					if (key != null && TryNumber(fields, key, out _) && slots.Add(slot))
+						Entries++;
+				}
+				return;
+			}
+
+			if (line.StartsWith("M1 ", StringComparison.Ordinal))
+				return;
+
+			if (line.Contains("Available Memory:", StringComparison.Ordinal))
+			{
+				var separator = line.LastIndexOf(':');
+				if (ulong.TryParse(line.AsSpan(separator + 1).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var bytes))
+					AvailableBytes = bytes;
+			}
+
+			if (line.StartsWith("BootMemoryMap - Dump:", StringComparison.Ordinal))
+			{
+				legacyMap = true;
+				m1Map = false;
+				slots.Clear();
+				Entries = 0;
+				ExpectedEntries = null;
+			}
+			else if (legacyMap && line.StartsWith("Entries:", StringComparison.Ordinal))
+			{
+				if (int.TryParse(line.AsSpan("Entries:".Length).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var count))
+					ExpectedEntries = count;
+			}
+			else if (legacyMap && line.StartsWith("Start:", StringComparison.Ordinal))
+				Entries++;
+			else if (legacyMap && line.Length == 0)
+				legacyMap = false;
+		}
+	}
+
+	private static bool TryParseM1(string line, out string severity, out string component, out string eventName, out Dictionary<string, string> fields)
+	{
+		severity = component = eventName = null;
+		fields = null;
+		var match = M1RecordPattern.Match(line);
+		if (!match.Success)
+			return false;
+
+		var parsedFields = new Dictionary<string, string>(StringComparer.Ordinal);
+		var keys = match.Groups["key"].Captures;
+		var values = match.Groups["value"].Captures;
+		for (var index = 0; index < keys.Count; index++)
+		{
+			if (!parsedFields.TryAdd(keys[index].Value, values[index].Value))
+				return false;
+		}
+
+		severity = match.Groups["severity"].Value;
+		component = match.Groups["component"].Value;
+		eventName = match.Groups["event"].Value;
+		fields = parsedFields;
+		return true;
+	}
+
+	private static bool TryNumber(Dictionary<string, string> fields, string key, out ulong value)
+	{
+		value = 0;
+		if (!fields.TryGetValue(key, out var text))
+			return false;
+
+		return text.StartsWith("0x", StringComparison.Ordinal)
+			? ulong.TryParse(text.AsSpan(2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out value)
+			: ulong.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out value);
+	}
+
+	internal static bool IsPowerQuiet(TimeSpan serialIdle, TimeSpan networkIdle)
+		=> serialIdle >= PowerSilenceThreshold && networkIdle >= PowerSilenceThreshold;
+
+	internal static bool IsRebootAcknowledged(string line)
+		=> line == "MOSA.REBOOT: accepted" || (TryParseM1(line, out var severity, out var component, out var eventName, out _)
+			&& severity == "I" && component == "nova" && eventName == "reboot.accepted");
+
+	internal static bool IsRebootAcknowledgementTimedOut(TimeSpan? sent, TimeSpan elapsed, bool acknowledged)
+		=> sent.HasValue && !acknowledged && elapsed - sent.Value >= TimeSpan.FromSeconds(2);
 
 	internal static bool IsRebootTimedOut(TimeSpan? sent, TimeSpan elapsed, TimeSpan? serialIdle = null, TimeSpan? networkIdle = null)
 	{

@@ -53,6 +53,7 @@ Compiler Settings
     Compiler.SourceFiles,File name(s) of the source file(s)
     Compiler.TraceLevel,Trace level for debugging
     Compiler.x86.LegacySupport,"Currently avoids x86 BMI2 shifts; other CPU requirements remain"
+    Compiler.x64.LegacySupport,"Currently avoids x64 BMI2 shifts; other CPU requirements remain"
 
 The method scanner is off by default. When enabled with ``-scanner``, it compiles
 methods discovered from application entry points, calls and allocated types rather

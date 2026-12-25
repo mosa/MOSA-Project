@@ -89,13 +89,13 @@ internal static class ProcessorTopology
 			TrampolinePage = trampolinePage;
 			TrampolinePageOwnershipVerified = Multiboot.V2.IsLimineBootloader();
 			if (TrampolinePageOwnershipVerified)
-				Debug.WriteLine("ACPI: Limine Multiboot2 handoff and low-memory ownership checks verified: ", new Hex(trampolinePage));
+				Debug.WriteLineM1("I", "smp", "x86_trampoline.ownership_verified", "address", trampolinePage.ToUInt64());
 			else
-				Debug.WriteLine("ACPI: AP startup unavailable; low-memory ownership is only supported for Limine Multiboot2");
+				Debug.WriteLineM1("W", "smp", "x86_trampoline.ownership_unsupported");
 		}
 		else
 		{
-			Debug.WriteLine("ACPI: no verified low-memory trampoline candidate; AP startup unavailable");
+			Debug.WriteLineM1("W", "smp", "x86_trampoline.candidate_unavailable");
 		}
 	}
 
@@ -145,13 +145,13 @@ internal static class ProcessorTopology
 
 		if (!TrampolinePageSelector.HasReservationCapacity(BootMemory.BootMemoryMap.GetBootMemoryMapEntryCount(), BootMemory.BootMemoryMapEntry.EntrySize))
 		{
-			Debug.WriteLine("x86.AP: no boot memory map capacity for trampoline candidate");
+			Debug.WriteLineM1("E", "smp", "x86_trampoline.map_capacity_exceeded");
 			TrampolinePage = Pointer.Zero;
 			return;
 		}
 
 		BootMemory.BootMemoryMap.SetMemoryMap(TrampolinePage, Page.Size, BootMemory.BootMemoryType.Kernel);
-		Debug.WriteLine("x86: reserved trampoline candidate in boot memory map: ", new Hex(TrampolinePage));
+		Debug.WriteLineM1("I", "smp", "x86_trampoline.candidate_reserved", "address", TrampolinePage.ToUInt64());
 
 		if (!BootSettings.EnableSecondaryProcessors)
 			return;
@@ -169,17 +169,18 @@ internal static class ProcessorTopology
 					!TrampolinePageSelector.TryFindBelow(Multiboot.V2, bootstrapStackFrame,
 						new Pointer(0x413).Load16(), new Pointer(0x40E).Load16(), nextPage.ToUInt32(), out nextPage))
 				{
-					Debug.WriteLine("x86.AP: no additional trampoline candidate available");
+					Debug.WriteLineM1("W", "smp", "x86_trampoline.additional_candidate_unavailable");
 					break;
 				}
 
 				BootMemory.BootMemoryMap.SetMemoryMap(nextPage, Page.Size, BootMemory.BootMemoryType.Kernel);
-				Debug.WriteLine("x86: reserved trampoline candidate in boot memory map: ", new Hex(nextPage));
+				Debug.WriteLineM1("I", "smp", "x86_trampoline.candidate_reserved", "address", nextPage.ToUInt64());
 			}
 
 			GetEntry(index).Store32(8, nextPage.ToUInt32());
 			assigned++;
 			Debug.WriteLine("x86.AP: trampoline candidate for APIC ID: ", (ulong)GetApicId(index), " page: ", new Hex(nextPage));
+			Debug.WriteLineM1("D", "smp", "x86_trampoline.candidate_assigned", "apic_id", (ulong)GetApicId(index), "address", nextPage.ToUInt64());
 		}
 	}
 
@@ -203,24 +204,24 @@ internal static class ProcessorTopology
 		id = 0;
 		if (!LocalAPIC.CheckAPIC() || !MSR.HasMSR())
 		{
-			Debug.WriteLine("ACPI: xAPIC or MSR support unavailable");
+			Debug.WriteLineM1("W", "smp", "x86_acpi.apic_or_msr_unavailable");
 			return false;
 		}
 
 		var apicBase = MSR.GetMSR(LocalAPIC.IA32_APIC_BASE_MSR);
-		Debug.WriteLine("ACPI: IA32_APIC_BASE: ", new Hex(apicBase));
+		Debug.WriteLineM1("D", "smp", "x86_acpi.apic_base", "value", apicBase);
 		if ((apicBase & LocalAPIC.IA32_APIC_BASE_MSR_ENABLE) == 0 ||
 			(apicBase & LocalAPIC.IA32_APIC_BASE_MSR_X2APIC) != 0 ||
 			(apicBase >> 32) != 0)
 		{
-			Debug.WriteLine("ACPI: enabled 32-bit xAPIC MMIO unavailable");
+			Debug.WriteLineM1("W", "smp", "x86_acpi.apic_mmio_unavailable");
 			return false;
 		}
 
 		var address = apicBase & 0xFFFFF000UL;
 		if (address == 0 || address != LocalApicAddress)
 		{
-			Debug.WriteLine("ACPI: MADT local APIC address differs from IA32_APIC_BASE");
+			Debug.WriteLineM1("E", "smp", "x86_acpi.apic_address_mismatch");
 			return false;
 		}
 

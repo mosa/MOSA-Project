@@ -21,11 +21,11 @@ public static class BootOptions
 
 		if (debug != null)
 		{
-			Debug.WriteLine("Debug.Option: ", debug);
+			Debug.WriteLineM1("D", "boot", "debug_option.selected", "value", debug);
 		}
 		else
 		{
-			Debug.WriteLine("Debug.Option: None");
+			Debug.WriteLineM1("D", "boot", "debug_option.absent");
 		}
 	}
 

@@ -15,6 +15,9 @@ public static class Platform
 	public static void Initialize()
 	{ }
 
+	public static void ReportStartupCpuFeatures()
+	{ }
+
 	public static AddressRange GetBootReservedRegion() => new(0, 0);
 
 	public static AddressRange GetAvailableMemoryRange() => new(0, 0);
