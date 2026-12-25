@@ -37,6 +37,9 @@ public static class PlatformPlug
 	[Plug("Mosa.Kernel.BareMetal.Platform::StartSecondaryProcessors")]
 	public static void StartSecondaryProcessors() => SecondaryProcessors.Start();
 
+	[Plug("Mosa.Kernel.BareMetal.Platform::DebugWrite")]
+	public static void DebugWrite(byte value) => SecondaryProcessors.DebugWrite(value);
+
 	[Plug("Mosa.Kernel.BareMetal.Platform::EnableManagedSecondaryProcessors")]
 	public static void EnableManagedSecondaryProcessors() => SecondaryProcessors.EnableManagedSecondaryProcessors();
 

@@ -562,9 +562,21 @@ public static class Internal
 
 	#endregion Internal
 
+	public static void ReportUnhandledException(Pointer exceptionObject, uint depth, Pointer stackFrame, ulong cr0, ulong cr2, ulong cr3, ulong cr4)
+	{
+		System.Environment.FailFast("Unhandled managed exception; depth=" + depth);
+	}
+
 	public static void Fault(uint code, uint extra = 0)
 	{
-		Debug.Fail("Fault: " + ((int)code).ToString("x") + " , Extra: " + ((int)extra).ToString("x"));
+		const string digits = "0123456789ABCDEF";
+		var hexadecimal = new char[10];
+		hexadecimal[0] = '0';
+		hexadecimal[1] = 'x';
+		for (var index = 0; index < 8; index++)
+			hexadecimal[index + 2] = digits[(int)((code >> ((7 - index) * 4)) & 15)];
+
+		System.Environment.FailFast("Runtime fault: " + new string(hexadecimal) + "; extra=" + extra);
 	}
 
 	#region Throw Exceptions

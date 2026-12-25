@@ -8,6 +8,30 @@ namespace Mosa.Utility.UnitTests.xUnit;
 public class SerialMonitorTests
 {
 	[Theory]
+	[InlineData(599999, false)]
+	[InlineData(600000, true)]
+	[InlineData(600001, true)]
+	public void DebugIdleShutdownRequiresTenMinutesSinceHeartbeat(int milliseconds, bool expected)
+	{
+		var heartbeat = TimeSpan.FromMinutes(5);
+
+		Assert.Equal(expected, SerialMonitor.IsDebugSessionIdle(heartbeat, heartbeat + TimeSpan.FromMilliseconds(milliseconds)));
+		Assert.False(SerialMonitor.IsDebugSessionIdle(null, TimeSpan.FromDays(1)));
+		Assert.False(SerialMonitor.IsDebugSessionIdle(heartbeat + TimeSpan.FromMinutes(10), heartbeat + TimeSpan.FromMinutes(10)));
+	}
+
+	[Theory]
+	[InlineData(@"\x1B[92m> PC Service...\x1B[90m [Completed]", "> PC Service... [Completed]")]
+	[InlineData(@"\x1B[0;92mReady\x1B[m", "Ready")]
+	[InlineData("M1 I bench clock hz=3579545 mask=16777215", "M1 I bench clock hz=3579545 mask=16777215")]
+	[InlineData(@"bad \x00 \xFF \x1B[92", @"bad \x00 \xFF \x1B[92")]
+	[InlineData(@"\x1B[2J", @"\x1B[2J")]
+	public void ConsoleColorsAreRemovedWithoutHidingOtherUnexpectedBytes(string line, string expected)
+	{
+		Assert.Equal(expected, SerialMonitor.StripConsoleColors(line));
+	}
+
+	[Theory]
 	[InlineData(60000, 0, false)]
 	[InlineData(60000, 29999, false)]
 	[InlineData(29999, 60000, false)]

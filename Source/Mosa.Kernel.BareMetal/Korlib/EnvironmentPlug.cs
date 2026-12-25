@@ -9,9 +9,7 @@ public class EnvironmentPlug
 	[Plug("System.Environment::FailFast")]
 	public static void FailFast(string message)
 	{
-		Debug.WriteLineM1("E", "kernel", "environment.failfast", "message", message);
-		Debug.WriteLine("*** FailFast ***");
-		Debug.WriteLine(message);
+		Debug.WriteFailureContext(message);
 		Debug.Fatal();
 	}
 

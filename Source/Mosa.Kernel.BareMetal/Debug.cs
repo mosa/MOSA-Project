@@ -35,6 +35,27 @@ public static class Debug
 		WriteLine("##KILL##");
 	}
 
+	public static void WriteFailureContext(string message)
+	{
+		Enable();
+		WriteLineM1("E", "kernel", "environment.failfast", "message", message);
+		WriteLine("*** FailFast ***");
+		WriteLine(message);
+		var processor = Platform.Scheduler.GetProcessorIndex();
+		if (processor >= 0)
+			WriteLineM1("E", "kernel", "failure.cpu", "slot", (ulong)processor);
+		WriteLineM1("E", "kernel", "failure.memory", "used_pages", PageFrameAllocator.UsedPages, "total_pages", PageFrameAllocator.TotalPages);
+		var thread = Scheduler.GetFailureThread();
+		if (thread != null)
+		{
+			WriteLineM1("E", "kernel", "failure.thread", "name", thread.Name, "id", thread.ID);
+			WriteLineM1("E", "kernel", "failure.thread_state", "status", (ulong)thread.Status, "priority", (ulong)thread.Priority);
+			WriteLineM1("E", "kernel", "failure.thread_ticks", "running", thread.RunTicks, "total", thread.Ticks);
+			WriteLineM1("E", "kernel", "failure.thread_stack", "bottom", thread.StackBottom.ToUInt64(), "top", thread.StackTop.ToUInt64());
+			WriteLineM1("E", "kernel", "failure.thread_frame", "address", thread.StackStatePointer.ToUInt64());
+		}
+	}
+
 	public static void Fatal()
 	{
 		WriteLineM1("E", "kernel", "fatal");

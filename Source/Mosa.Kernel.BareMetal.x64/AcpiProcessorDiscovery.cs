@@ -114,11 +114,25 @@ internal static class AcpiProcessorDiscovery
 	{
 		address = 0;
 		useXsdt = false;
-		if (!LimineBoot.TryGetRsdpAddress(out var physical) ||
-			!LimineBoot.TryGetFirmwareRange(physical, 20, out var rsdp) ||
-			rsdp.Load32() != 0x20445352 || rsdp.Load32(4) != 0x20525450 || !ChecksumValid(rsdp, 20))
+		if (!LimineBoot.TryGetRsdpAddress(out var physical))
+		{
+			Debug.WriteLineM1("W", "smp", "x64_acpi.rsdp_response_unavailable");
 			return false;
+		}
 
+		if (!LimineBoot.TryGetFirmwareRange(physical, 20, out var rsdp))
+		{
+			Debug.WriteLineM1("W", "smp", "x64_acpi.rsdp_range_unavailable", "address", physical);
+			return false;
+		}
+
+		if (rsdp.Load32() != 0x20445352 || rsdp.Load32(4) != 0x20525450 || !ChecksumValid(rsdp, 20))
+		{
+			Debug.WriteLineM1("W", "smp", "x64_acpi.rsdp_invalid", "address", physical);
+			return false;
+		}
+
+		Debug.WriteLineM1("D", "smp", "x64_acpi.rsdp_found", "address", physical, "revision", rsdp.Load8(15));
 		if (rsdp.Load8(15) >= 2)
 		{
 			if (!LimineBoot.TryGetFirmwareRange(physical, 36, out rsdp))
@@ -142,11 +156,18 @@ internal static class AcpiProcessorDiscovery
 	{
 		table = null;
 		if (!LimineBoot.TryGetFirmwareRange(address, HeaderSize, out var source))
+		{
+			Debug.WriteLineM1("W", "smp", "x64_acpi.table_range_unavailable", "address", address);
 			return false;
+		}
+
 		var length = source.Load32(4);
 		if (source.Load32() != signature || length < HeaderSize || length > MaximumTableSize ||
 			!LimineBoot.TryGetFirmwareRange(address, length, out source) || !ChecksumValid(source, length))
+		{
+			Debug.WriteLineM1("W", "smp", "x64_acpi.table_invalid", "address", address, "length", length);
 			return false;
+		}
 
 		table = new byte[length];
 		for (var offset = 0u; offset < length; offset++)

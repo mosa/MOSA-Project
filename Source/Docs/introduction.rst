@@ -23,8 +23,8 @@ What you can explore
   code, with optimizations and support for multiple target architectures.
 * **A managed operating system:** the kernel, runtime, device framework and
   drivers provide the foundation for bootable applications.
-* **Nova:** try a console or an experimental graphical desktop with windows,
-  terminals, a task manager and a file explorer.
+* **Nova:** try a console or a supported x64 graphical desktop with windows,
+  terminals, a task manager and a file explorer. The x86 desktop remains experimental.
 * **Developer tools:** launch images in QEMU, inspect compiler output and debug
   running code.
 
@@ -39,9 +39,14 @@ Current Status
 The target platforms are:
 
 - 32-bit x86
-- 64-bit x86 (x64; in development)
+- 64-bit x86 (x64; supported)
 - 32-bit ARMv8+ (in early development)
 - 64-bit ARMv8+ (in early development)
+
+Nova's supported x64 desktop and multicore scheduler are validated in QEMU and on a physical BIOS PXE system with four
+logical processors across two physical cores. CPU graphs, mouse input and
+responsive stress workloads were confirmed. Hardware and firmware requirements
+still apply, and multicore GC remains unsupported; see :doc:`demos`.
 
 The MOSA compiler supports most object and non-object oriented code, including but not limited to:
 

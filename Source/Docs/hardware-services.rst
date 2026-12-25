@@ -142,10 +142,22 @@ Unreported fields are omitted; reported memory availability, memory-map counts,
 PCI counts and test markers appear when known. Full CPU and PCI details remain
 in the serial output. Console lines use the ``00.00 |`` elapsed-seconds prefix
 with ``[TFTP]``, ``[PXE]``, ``[PROXYDHCP]`` or ``[SERIAL]`` source labels.
+Boot-console ANSI color codes are removed from serial lines; other unexpected
+bytes remain escaped for diagnostics.
 PCI inventory uses ``M1 I pci device.discovered`` and ``bar.discovered`` records
 when guest ``serialdebug`` is enabled. The monitor also counts older ``PCI:``
-records. First serial activity is evidence the target is on; silence cannot
-confirm power-off without a power sensor.
+records. On x64 BIOS boots, ``firmware`` records include the hardware clock date
+and time, SMBIOS BIOS vendor/version/release date, and system manufacturer/model
+when readable. Device serial numbers and UUIDs are not emitted. Unavailable
+firmware data is reported explicitly. First serial activity is evidence the
+target is on; silence cannot confirm power-off without a power sensor.
+
+Fatal kernel reports include the failure message, CPU slot, memory-page counts
+and available current-thread state. Unhandled x64 managed exceptions also report
+the exception address, unwind depth, control registers, exception type and message.
+The bounded stack trace is emitted last so earlier context remains available if
+stack inspection faults. Control registers describe the reporting point, not a
+saved register frame from the original throw.
 
 Press **R** in the host console to send a reboot request. Current x86 and x64 Nova
 images with ``serialdebug`` handle this command in either graphical or console
@@ -153,6 +165,11 @@ mode and acknowledge it before resetting. Prefer **R** after publishing a new
 image. If no acknowledgement or target startup arrives within two seconds,
 ``remote-debug`` requests one power cycle. Older images without command support
 therefore recover automatically. Press **P** only for an immediate power cycle.
+Press **I** to arm or refresh a ten-minute debug-session idle shutdown; **R** and
+**P** also refresh it while armed. Press **C** to cancel it. Serial output does
+not refresh this timer. When it expires, the app requests power off once, waiting
+until PXE/TFTP has been quiet for two seconds to avoid interrupting a transfer.
+Idle shutdown is opt-in and available only in ``remote-debug``.
 After acknowledgement, serial traffic, target PXE requests, and acknowledged
 TFTP progress reset the startup-recovery watchdog. After 10 seconds without
 activity, a countdown appears every 5 seconds (20, 15, 10, then 5 seconds

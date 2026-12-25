@@ -41,6 +41,7 @@ public class StandardMouse : BaseDeviceDriver, IMouseDevice
 	private int packetTail;
 	private int droppedPackets;
 	private int overflowPending;
+	private int invalidBytes;
 	private int latestPacketFlags;
 	private uint screenWidth, screenHeight;
 	private PhaseType phase;
@@ -95,10 +96,18 @@ public class StandardMouse : BaseDeviceDriver, IMouseDevice
 	[Mosa.Runtime.NoSafePoint]
 	public override bool OnInterrupt()
 	{
-		if ((command.Read8() & 0x21) != 0x21)
+		var status = command.Read8();
+		if ((status & 0x21) != 0x21)
 			return false;
 
 		var b = data.Read8();
+		if ((status & 0xC0) != 0)
+		{
+			phase = PhaseType.HandleState;
+			Interlocked.Increment(ref invalidBytes);
+			return true;
+		}
+
 		switch (phase)
 		{
 			case PhaseType.HandleAcknowledgeReply:
@@ -146,8 +155,8 @@ public class StandardMouse : BaseDeviceDriver, IMouseDevice
 			var y = (packet >> 16) & 0xFF;
 			var xOffset = (flags & 0x40) != 0 ? 0 : (flags & 0x10) != 0 ? x - 256 : x;
 			var yOffset = (flags & 0x80) != 0 ? 0 : (flags & 0x20) != 0 ? y - 256 : y;
-			X = (uint)Math.Clamp(X + xOffset, 0, screenWidth);
-			Y = (uint)Math.Clamp(Y - yOffset, 0, screenHeight);
+			X = MouseMotion.Apply(X, xOffset, screenWidth);
+			Y = MouseMotion.Apply(Y, -yOffset, screenHeight);
 		}
 		State = (Interlocked.CompareExchange(ref latestPacketFlags, 0, 0) & 0x07) switch
 		{
@@ -157,6 +166,8 @@ public class StandardMouse : BaseDeviceDriver, IMouseDevice
 		};
 		if (Interlocked.Exchange(ref overflowPending, 0) != 0)
 			HAL.DebugWriteLine("StandardMouse: packet queue full");
+		if (Interlocked.Exchange(ref invalidBytes, 0) != 0)
+			HAL.DebugWriteLine("StandardMouse: discarded parity or timeout input");
 	}
 
 	public void SetScreenResolution(uint width, uint height)

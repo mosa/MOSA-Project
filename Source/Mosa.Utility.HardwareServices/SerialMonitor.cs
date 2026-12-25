@@ -13,11 +13,14 @@ public static class SerialMonitor
 	private const int MaximumLineLength = 4096;
 	private const int StatusIntervalMilliseconds = 1000;
 	private static readonly TimeSpan PowerSilenceThreshold = TimeSpan.FromSeconds(30);
+	private static readonly Regex ConsoleColorPattern = new(@"\\x1B\[[0-9;]*m", RegexOptions.CultureInvariant);
+	internal static string StripConsoleColors(string line) => ConsoleColorPattern.Replace(line, string.Empty);
+
 	private static readonly Regex M1RecordPattern = new(
 		"""\AM1 (?<severity>[EWIDT]) (?<component>[a-z][a-z0-9_.-]*) (?<event>[a-z][a-z0-9_.-]*)(?: (?<key>[a-z][a-z0-9_.]*)=(?<value>[A-Za-z0-9_./-]+|"(?:[\x20-\x21\x23-\x5B\x5D-\x7E]|\\(?:[\\"rn]|x[0-9A-F]{2}))*"))*\z""",
 		RegexOptions.CultureInvariant);
 
-	public static async Task RunAsync(string portName, Action<string> output, CancellationToken token, Func<char> readCommand = null, Func<CancellationToken, Task> powerCycle = null, Func<TimeSpan> networkIdle = null, Func<CancellationToken, Task> powerOn = null)
+	public static async Task RunAsync(string portName, Action<string> output, CancellationToken token, Func<char> readCommand = null, Func<CancellationToken, Task> powerCycle = null, Func<TimeSpan> networkIdle = null, Func<CancellationToken, Task> powerOn = null, Func<CancellationToken, Task> powerOff = null)
 	{
 		ArgumentNullException.ThrowIfNull(output);
 		using var serial = new SerialPort(portName, 115200, Parity.None, 8, StopBits.One) { Handshake = Handshake.None, WriteTimeout = 1000 };
@@ -39,6 +42,7 @@ public static class SerialMonitor
 		var lineTruncated = false;
 		var powerQuietReported = false;
 		var lastReceived = (TimeSpan?)null;
+		var lastDebugActivity = (TimeSpan?)null;
 
 		output($"[SERIAL] MOSA Serial Monitor | {portName} | 115200 baud, 8N1, no flow control");
 		output(readCommand == null ? "[SERIAL] Press Ctrl+C to stop." : powerCycle == null ? "[SERIAL] Press R to reboot; Ctrl+C to stop." : "[SERIAL] Press R to reboot; P to power cycle; Ctrl+C to stop.");
@@ -52,7 +56,24 @@ public static class SerialMonitor
 		while (!token.IsCancellationRequested)
 		{
 			var command = readCommand?.Invoke();
-			if (command == 'p')
+			if (lastDebugActivity.HasValue && command is 'r' or 'p')
+				lastDebugActivity = stopwatch.Elapsed;
+			if (command == 'i')
+			{
+				if (powerOff == null)
+					output("[POWER] Idle shutdown is available in remote-debug only.");
+				else
+				{
+					lastDebugActivity = stopwatch.Elapsed;
+					output("[POWER] Debug activity recorded; idle shutdown in 10 minutes. Press C to cancel.");
+				}
+			}
+			else if (command == 'c')
+			{
+				lastDebugActivity = null;
+				output("[POWER] Idle shutdown cancelled.");
+			}
+			else if (command == 'p')
 			{
 				if (powerCycle == null)
 					output("[POWER] Power cycling is available in remote-debug only.");
@@ -103,7 +124,7 @@ public static class SerialMonitor
 					var value = buffer[i];
 					if (value == '\n')
 					{
-						var line = lineBuffer.ToString();
+						var line = StripConsoleColors(lineBuffer.ToString());
 						if (lineTruncated)
 							line += "... [line truncated]";
 
@@ -156,6 +177,16 @@ public static class SerialMonitor
 			var elapsed = stopwatch.Elapsed;
 			var serialIdle = lastReceived.HasValue ? elapsed - lastReceived.Value : TimeSpan.MaxValue;
 			var networkIdleTime = networkIdle?.Invoke() ?? TimeSpan.MaxValue;
+			if (IsDebugSessionIdle(lastDebugActivity, elapsed) && networkIdleTime >= TimeSpan.FromSeconds(2))
+			{
+				lastDebugActivity = null;
+				rebootSent = null;
+				rebootAcknowledged = false;
+				previousCountdown = null;
+				output("[POWER] No debug activity for 10 minutes; requesting power off.");
+				await powerOff(token);
+			}
+
 			var acknowledgementTimedOut = IsRebootAcknowledgementTimedOut(rebootSent, elapsed, rebootAcknowledged);
 			if (acknowledgementTimedOut || (rebootAcknowledged && IsRebootTimedOut(rebootSent, elapsed, serialIdle, networkIdleTime)))
 			{
@@ -347,6 +378,9 @@ public static class SerialMonitor
 			? ulong.TryParse(text.AsSpan(2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out value)
 			: ulong.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out value);
 	}
+
+	internal static bool IsDebugSessionIdle(TimeSpan? lastActivity, TimeSpan elapsed)
+		=> lastActivity.HasValue && elapsed - lastActivity.Value >= TimeSpan.FromMinutes(10);
 
 	internal static bool IsPowerQuiet(TimeSpan serialIdle, TimeSpan networkIdle)
 		=> serialIdle >= PowerSilenceThreshold && networkIdle >= PowerSilenceThreshold;

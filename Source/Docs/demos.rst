@@ -38,15 +38,20 @@ To try the x64 graphical desktop in QEMU, run::
    Windows: Demos\Run-BareMetal.Nova.Graphical.SMP.x64.bat
    Linux:   bash Demos/Linux/Run-BareMetal.Nova.Graphical.x64.sh
 
-The Windows SMP script requests four processors and enables the procedural wallpaper. The Linux script defaults to one processor. These scripts use UEFI, 512 MiB of guest memory and the Limine boot framebuffer. The x64 UEFI desktop and SMP path are validated in QEMU; physical validation below used BIOS and one CPU. The x64 ACPI PM performance counter is available when supported by firmware. The framebuffer has a fixed boot-time resolution. The existing x64 console scripts remain the default console path.
+The Windows SMP script requests four processors and enables the procedural wallpaper. The Linux script defaults to one processor. These scripts use UEFI, 512 MiB of guest memory and the Limine boot framebuffer. The x64 UEFI desktop and SMP path are validated in QEMU; physical validation below used BIOS. The x64 ACPI PM performance counter is available when supported by firmware. The framebuffer has a fixed boot-time resolution. The existing x64 console scripts remain the default console path.
 
 BIOS x64 disk images also use the Limine protocol and an ELF64 kernel. A physical
-BIOS PXE boot reached the Nova desktop at 1680x1050 with one CPU and
-``-s Compiler.x64.LegacySupport=true``. Mouse interaction was also confirmed on
-that machine; this does not establish native USB mouse driver support. This path
-remains experimental; start with ``secondary-processors=0``. It does not require
-changing the machine's firmware to UEFI. Physical x64 SMP and the firmware
-performance timer remain unvalidated.
+BIOS PXE boot reached the Nova desktop at 1680x1050 with four logical processors
+online across two physical cores and ``-s Compiler.x64.LegacySupport=true``.
+ACPI processor discovery and the performance timer were confirmed, and the boot
+reported ``##PASS##``. Mouse interaction was also confirmed on that machine;
+this does not establish native USB mouse driver support. The x64 desktop and SMP
+path are supported. CPU graphs and responsive stress workloads
+were also confirmed on the physical system. Use ``secondary-processors=0`` to
+isolate startup problems, or ``secondary-processors=1`` to enable SMP when firmware
+discovery works. BIOS boot does not require changing the machine's firmware to
+UEFI. Hardware compatibility still depends on firmware and drivers; multicore
+GC remains unsupported.
 
 For a requested Limine framebuffer size, use ``-video -video-width 1680
 -video-height 1050`` when generating the image. Only modes exposed by the
@@ -66,7 +71,7 @@ ARM64 does not yet have a Nova boot target.
 
    Nova's x86 desktop with its packaged wallpaper, captured in QEMU.
 
-The Linux ``Nova.Graphical.x86`` script uses the packaged wallpaper; the Windows and Linux ``Nova.Graphical.SMP.x86`` scripts use a procedural wallpaper. The x86 demo scripts launch the experimental desktop with QEMU VirtIO VGA and four processors by default. The Windows SMP script opens a window on the primary monitor with an initial VirtIO size of 80% of its work area's width and height. Add ``-fullscreen`` to use the full display, or ``-host-screen-off`` to use QEMU's default VirtIO size; the Linux scripts request a 1280x720 boot framebuffer. With the scheduler enabled, ordinary threads created through ``Scheduler.CreateThread`` are assigned round-robin across online processor slots; Nova also renders wallpaper rows with processor-pinned worker threads. A lightweight panel displays ``Desktop launching...`` as soon as kernel memory and framebuffer access are ready, before device discovery and before the desktop thread is scheduled. It then reports wallpaper loading, wallpaper drawing, and window creation until the first desktop frame is ready. The x86 graphical desktop remains experimental. The x64 desktop and SMP path are supported and QEMU-validated, but physical hardware is not validated and multicore GC is unsupported. The original artwork is ``Source/Mosa.BareMetal.Nova/Assets/Designer.png`` (the updated Designer (5) artwork). The bare-metal renderer uses the preconverted, uncompressed 24-bit ``NOVA.BMP`` alongside it; replace both when changing the artwork. The bitmap is generated using high-quality bicubic resizing of a centered 16:9 crop of the original PNG. The build copies the bitmap into ``bin/NovaAssets``; include it in the disk image when selecting the packaged wallpaper.
+The Linux ``Nova.Graphical.x86`` script uses the packaged wallpaper; the Windows and Linux ``Nova.Graphical.SMP.x86`` scripts use a procedural wallpaper. The x86 demo scripts launch the experimental desktop with QEMU VirtIO VGA and four processors by default. The Windows SMP script opens a window on the primary monitor with an initial VirtIO size of 80% of its work area's width and height. Add ``-fullscreen`` to use the full display, or ``-host-screen-off`` to use QEMU's default VirtIO size; the Linux scripts request a 1280x720 boot framebuffer. With the scheduler enabled, ordinary threads created through ``Scheduler.CreateThread`` are assigned round-robin across online processor slots; Nova also renders wallpaper rows with processor-pinned worker threads. A lightweight panel displays ``Desktop launching...`` as soon as kernel memory and framebuffer access are ready, before device discovery and before the desktop thread is scheduled. It then reports wallpaper loading, wallpaper drawing, and window creation until the first desktop frame is ready. The x86 graphical desktop remains experimental. The x64 desktop and SMP path are QEMU-validated, and physical BIOS startup was confirmed as described above; multicore GC remains unsupported. The original artwork is ``Source/Mosa.BareMetal.Nova/Assets/Designer.png`` (the updated Designer (5) artwork). The bare-metal renderer uses the preconverted, uncompressed 24-bit ``NOVA.BMP`` alongside it; replace both when changing the artwork. The bitmap is generated using high-quality bicubic resizing of a centered 16:9 crop of the original PNG. The build copies the bitmap into ``bin/NovaAssets``; include it in the disk image when selecting the packaged wallpaper.
 
 For a fixed standard VGA framebuffer use ``-video -video-width 640 -video-height 480 -bootoptions serialdebug,ui=gui``. On x86, Nova automatically selects VirtIO if available, or the boot framebuffer otherwise; ``windowsdisplay=virtio``, ``windowsdisplay=auto`` and ``windowsdisplay=multiboot`` override that choice. With VirtIO, Nova starts from the boot resolution (640x480 if unavailable), then checks the current host display size before creating the desktop and starting the wallpaper renderer. This avoids a redundant wallpaper render when the host size already differs at startup. ``windowsdisplay=virtio`` requires an online VirtIO GPU.
 
@@ -79,6 +84,9 @@ The procedural wallpaper (the x86 default, or ``wallpaper=mosa``) displays the d
 A large translucent architecture label in the upper-left corner identifies the running platform as ``x86`` or ``x64``. Windows can cover it when moved or maximized. Threads Monitor opens in the upper-right corner, Memory Monitor in the lower-left and CPU Performance Monitor in the lower-right at startup; the main terminal starts minimized and can be restored from its taskbar button. When the procedural wallpaper is selected, a separate window shows a green progress bar and percentage for completed preparation and rendering stages until the wallpaper is ready. The percentage is stage-based, not a time estimate; startup before the first desktop frame has its own progress panel. Rendering uses scheduler workers for separate wave bands when processors are available. The windows are arranged without overlap on smaller displays. Click **Stress**, **Threads**, **CPU**, **Memory** or **Files** on the right side of the bottom taskbar to open or reopen the corresponding tool. These tools and the Mandelbrot viewer are also in the **Start** menu at the bottom left. Drag the 26-pixel title bar to move a window. Drag a window's right edge, bottom edge or bottom-right corner to resize it; terminals preserve their history and applications keep their state. The taskbar compresses its buttons to fit and highlights the focused window. Its right-hand CPU indicator is a green graphical utilization meter with a compact percentage inside, using the same non-idle utilization as CPU Performance Monitor even when that window is hidden; ``--`` means a second sample is not yet available. Click a minimized application's button to restore it.
 
 The taskbar shows the system clock at the far right in 24-hour ``HH:mm`` format, next to the CPU indicator. It uses the guest's hardware real-time clock (as configured by QEMU), not elapsed time since boot, and updates when the minute changes.
+
+The PS/2 mouse applies movement directly without smoothing or speed scaling.
+Corrupt controller bytes are discarded and reported through deferred diagnostics.
 
 When the performance counter is unavailable, desktop metrics refresh on real-time
 clock second changes. All monitor windows share one sample per second, so opening

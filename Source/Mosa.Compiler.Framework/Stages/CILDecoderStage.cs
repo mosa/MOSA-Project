@@ -3753,10 +3753,8 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 
 		var methodData = MethodCompiler.Compiler.GetMethodData(method);
 
-		if (!methodData.IsReferenced)
+		if (methodData.MarkReferenced())
 		{
-			methodData.IsReferenced = true;
-
 			MethodScheduler.Add(methodData);
 		}
 
