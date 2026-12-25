@@ -14,19 +14,47 @@ namespace Mosa.Utility.HardwareServices;
 /// <summary>Provides PXE boot information, never an address lease.</summary>
 public static class ProxyDhcpServer
 {
-	public static async Task RunAsync(IPAddress address, int port, IPAddress bootServer, PhysicalAddress targetMac, string biosBootFile, string uefiBootFile, Action<string> output, CancellationToken token, string ipxeBootFile = null, Action activity = null)
+	public static Task RunAsync(IPAddress address, int port, IPAddress bootServer, PhysicalAddress targetMac, string biosBootFile, string uefiBootFile, Action<string> output, CancellationToken token, string ipxeBootFile = null, Action activity = null)
+		=> RunAsync(address, port, bootServer, new[] { targetMac }, biosBootFile, uefiBootFile, output, token, ipxeBootFile, activity);
+
+	public static PhysicalAddress[] ParseTargetMacs(string value)
+	{
+		ArgumentNullException.ThrowIfNull(value);
+		var parts = value.Split(',').Select(part => part.Trim().Replace(":", "").Replace("-", "")).ToArray();
+		if (parts.Any(part => part.Length != 12 || part.Any(character => !Uri.IsHexDigit(character))))
+			throw new ArgumentException("Every target MAC must contain six hexadecimal bytes, separated by commas.", nameof(value));
+
+		var targets = parts.Select(PhysicalAddress.Parse).Distinct().ToArray();
+		ValidateTargetMacs(targets);
+		return targets;
+	}
+
+	private static void ValidateTargetMacs(IReadOnlyCollection<PhysicalAddress> targets)
+	{
+		ArgumentNullException.ThrowIfNull(targets);
+		if (targets.Count == 0)
+			throw new ArgumentException("At least one target MAC address is required.", nameof(targets));
+
+		foreach (var target in targets)
+		{
+			ArgumentNullException.ThrowIfNull(target);
+			var bytes = target.GetAddressBytes();
+			if (bytes.Length != 6 || (bytes[0] & 1) != 0 || Array.TrueForAll(bytes, b => b == 0))
+				throw new ArgumentException("A unicast Ethernet MAC address is required for every target.", nameof(targets));
+		}
+	}
+
+	public static async Task RunAsync(IPAddress address, int port, IPAddress bootServer, IReadOnlyCollection<PhysicalAddress> targetMacs, string biosBootFile, string uefiBootFile, Action<string> output, CancellationToken token, string ipxeBootFile = null, Action activity = null)
 	{
 		ArgumentNullException.ThrowIfNull(address);
 		ArgumentNullException.ThrowIfNull(bootServer);
 		ArgumentNullException.ThrowIfNull(output);
-		ArgumentNullException.ThrowIfNull(targetMac);
+		ValidateTargetMacs(targetMacs);
+		var macs = targetMacs.Select(target => target.GetAddressBytes()).ToArray();
 		if (address.AddressFamily != AddressFamily.InterNetwork || address.Equals(IPAddress.Any) || address.Equals(IPAddress.Broadcast))
 			throw new ArgumentException("A specific IPv4 address is required.", nameof(address));
 		if (bootServer.AddressFamily != AddressFamily.InterNetwork || bootServer.Equals(IPAddress.Any) || bootServer.Equals(IPAddress.Broadcast))
 			throw new ArgumentException("A specific IPv4 boot server is required.", nameof(bootServer));
-		var mac = targetMac.GetAddressBytes();
-		if (mac.Length != 6 || (mac[0] & 1) != 0 || Array.TrueForAll(mac, b => b == 0))
-			throw new ArgumentException("A unicast Ethernet MAC address is required.", nameof(targetMac));
 		ValidateBootFile(biosBootFile, nameof(biosBootFile));
 		ValidateBootFile(uefiBootFile, nameof(uefiBootFile));
 		if (ipxeBootFile != null) ValidateBootFile(ipxeBootFile, nameof(ipxeBootFile));
@@ -45,29 +73,42 @@ public static class ProxyDhcpServer
 		}
 		// DHCP discovery is broadcast and may not reach a socket bound to a unicast address.
 		socket.Client.Bind(new IPEndPoint(IPAddress.Any, port));
-		output($"[PROXYDHCP] Listening on all interfaces, UDP {port}; server {address}, target {targetMac}.");
+		output($"[PROXYDHCP] Listening on all interfaces, UDP {port}; server {address}, targets {string.Join(", ", targetMacs)}.");
 		try
 		{
 			while (true)
 			{
 				var received = await socket.ReceiveAsync(token).ConfigureAwait(false);
 				var request = received.Buffer;
-				var targeted = request.Length >= 34 && request.AsSpan(28, 6).SequenceEqual(mac);
-				if (targeted)
-					activity?.Invoke();
+				var mac = MatchTarget(request, macs);
+				if (mac == null)
+					continue;
 
+				activity?.Invoke();
 				var response = BuildResponse(request, address, bootServer, mac, biosBootFile, uefiBootFile, ipxeBootFile, port, out var destination);
 				if (response != null)
 				{
 					await socket.SendAsync(response, destination, token).ConfigureAwait(false);
 					var fileLength = Array.IndexOf(response, (byte)0, 108, 128) - 108;
-					output($"[PXE] UDP {port}: boot {Encoding.ASCII.GetString(response, 108, fileLength)} via {bootServer}");
+					output($"[PXE] UDP {port}: boot {Encoding.ASCII.GetString(response, 108, fileLength)} via {bootServer}, target {new PhysicalAddress(mac)}");
 				}
-				else if (targeted)
-					output($"[PXE] UDP {port}: ignored (invalid or unsupported)");
+				else
+					output($"[PXE] UDP {port}: ignored (invalid or unsupported), target {new PhysicalAddress(mac)}");
 			}
 		}
 		catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+	}
+
+	internal static byte[] MatchTarget(byte[] request, byte[][] macs)
+	{
+		if (request.Length < 34)
+			return null;
+
+		foreach (var mac in macs)
+			if (request.AsSpan(28, 6).SequenceEqual(mac))
+				return mac;
+
+		return null;
 	}
 
 	private static void ValidateBootFile(string file, string parameter)
@@ -77,7 +118,7 @@ public static class ProxyDhcpServer
 			if (c < 32 || c > 126) throw new ArgumentException("Boot file must contain printable ASCII characters.", parameter);
 	}
 
-	private static byte[] BuildResponse(byte[] request, IPAddress server, IPAddress bootServer, byte[] mac, string biosFile, string uefiFile, string ipxeFile, int port, out IPEndPoint destination)
+	internal static byte[] BuildResponse(byte[] request, IPAddress server, IPAddress bootServer, byte[] mac, string biosFile, string uefiFile, string ipxeFile, int port, out IPEndPoint destination)
 	{
 		destination = null;
 		if (request.Length < 240 || request[0] != 1 || request[1] != 1 || request[2] != 6 ||

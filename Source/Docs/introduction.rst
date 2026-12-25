@@ -11,10 +11,10 @@ kernel and device drivers together so you can explore how managed code can
 power an operating system without a conventional host OS.
 
 .. figure:: images/nova-desktop.png
-   :alt: Nova's graphical desktop running in QEMU, with its taskbar visible
+   :alt: Nova's graphical desktop with its monitor windows and taskbar
    :align: center
 
-   Nova's experimental x86 desktop running on MOSA in QEMU.
+   Nova's experimental x86 desktop, captured directly from the guest framebuffer.
 
 What you can explore
 ********************
@@ -42,11 +42,6 @@ The target platforms are:
 - 64-bit x86 (x64; supported)
 - 32-bit ARMv8+ (in early development)
 - 64-bit ARMv8+ (in early development)
-
-Nova's supported x64 desktop and multicore scheduler are validated in QEMU and on a physical BIOS PXE system with four
-logical processors across two physical cores. CPU graphs, mouse input and
-responsive stress workloads were confirmed. Hardware and firmware requirements
-still apply, and multicore GC remains unsupported; see :doc:`demos`.
 
 The MOSA compiler supports most object and non-object oriented code, including but not limited to:
 

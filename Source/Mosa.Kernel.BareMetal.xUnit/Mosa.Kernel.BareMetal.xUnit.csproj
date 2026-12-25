@@ -133,6 +133,7 @@
 		<Compile Include="..\Mosa.Kernel.BareMetal.x64\LimineProcessorValidator.cs" Link="x64\LimineProcessorValidator.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x64\BootloaderMemoryRange.cs" Link="x64\BootloaderMemoryRange.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x64\SmbiosInventory.cs" Link="x64\SmbiosInventory.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.x64\AcpiShutdownTables.cs" Link="x64\AcpiShutdownTables.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x64\InterruptVector.cs" Link="x64\InterruptVector.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x64\TlbShootdown.cs" Link="x64\TlbShootdown.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x86\TrampolinePageSelector.cs" Link="TrampolinePageSelector.cs" />

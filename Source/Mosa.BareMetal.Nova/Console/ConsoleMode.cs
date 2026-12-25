@@ -29,18 +29,9 @@ public static class ConsoleMode
 
 		System.Console.WriteLine("User has decided to exit out of shell.");
 
-		var pcService = Kernel.BareMetal.Kernel.ServiceManager.GetFirstService<PCService>();
-		if (pcService == null)
-		{
-			System.Console.WriteLine("Shutdown is not supported on this platform.");
-		}
-		else
-		{
-			System.Console.WriteLine("Shutting down...");
-			var success = pcService.Shutdown();
-
-			if (!success) System.Console.WriteLine("Error while trying to shut down.");
-		}
+		System.Console.WriteLine("Shutting down...");
+		if (!Kernel.BareMetal.Platform.TryShutdown())
+			System.Console.WriteLine("Shutdown failed or is not supported on this platform.");
 
 		for (; ; ) HAL.Yield();
 	}
