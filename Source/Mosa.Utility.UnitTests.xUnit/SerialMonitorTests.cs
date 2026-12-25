@@ -64,6 +64,34 @@ public class SerialMonitorTests
 	public void NoPendingRebootNeverTriggersPowerRecovery()
 	{
 		Assert.False(SerialMonitor.IsRebootTimedOut(null, TimeSpan.FromDays(1)));
+		Assert.False(SerialMonitor.IsRebootAcknowledgementTimedOut(null, TimeSpan.FromDays(1), false));
+	}
+
+	[Theory]
+	[InlineData(1999, false, false)]
+	[InlineData(2000, false, true)]
+	[InlineData(2001, false, true)]
+	[InlineData(2000, true, false)]
+	[InlineData(60000, true, false)]
+	public void UnacknowledgedRestartFallsBackAfterTwoSeconds(int milliseconds, bool acknowledged, bool expected)
+	{
+		var sent = TimeSpan.FromSeconds(120);
+
+		Assert.Equal(expected, SerialMonitor.IsRebootAcknowledgementTimedOut(sent, sent + TimeSpan.FromMilliseconds(milliseconds), acknowledged));
+	}
+
+	[Theory]
+	[InlineData("MOSA.REBOOT: accepted", true)]
+	[InlineData("M1 I nova reboot.accepted", true)]
+	[InlineData("M1 I nova reboot.accepted reason=host", true)]
+	[InlineData("M1 D nova metrics.sample samples=5 cpu_percent=5", false)]
+	[InlineData("MOSA.REBOOT: accepted extra", false)]
+	[InlineData("M1 W nova reboot.accepted", false)]
+	[InlineData("M1 I other reboot.accepted", false)]
+	[InlineData("M1 I nova reboot.accepted invalid", false)]
+	public void RestartAcknowledgementRequiresAnExplicitValidRecord(string line, bool expected)
+	{
+		Assert.Equal(expected, SerialMonitor.IsRebootAcknowledged(line));
 	}
 
 	[Theory]

@@ -29,6 +29,7 @@ public static class SerialMonitor
 		var nextStatus = TimeSpan.Zero;
 		var previousStatus = string.Empty;
 		var rebootSent = (TimeSpan?)null;
+		var rebootAcknowledged = false;
 		var previousCountdown = (int?)null;
 		var pciDeviceCount = 0;
 		var memory = new MemoryInventory();
@@ -58,8 +59,9 @@ public static class SerialMonitor
 				else
 				{
 					rebootSent = null;
+					rebootAcknowledged = false;
 					previousCountdown = null;
-					output("[POWER] Manual power cycle requested.");
+					output("[POWER] Power cycle requested.");
 					await powerCycle(token);
 				}
 			}
@@ -73,8 +75,9 @@ public static class SerialMonitor
 				{
 					serial.Write("\nMOSA.REBOOT\n");
 					rebootSent = stopwatch.Elapsed;
+					rebootAcknowledged = false;
 					previousCountdown = null;
-					output("[REBOOT] Request sent; recovery after 30 seconds without serial, PXE, or TFTP activity.");
+					output("[REBOOT] Request sent; waiting up to 2 seconds for acknowledgement.");
 				}
 			}
 
@@ -104,9 +107,16 @@ public static class SerialMonitor
 						if (lineTruncated)
 							line += "... [line truncated]";
 
+						if (!lineTruncated && rebootSent.HasValue && !rebootAcknowledged && IsRebootAcknowledged(line))
+						{
+							rebootAcknowledged = true;
+							output("[REBOOT] Target acknowledged; waiting for startup.");
+						}
+
 						if (!lineTruncated && rebootSent.HasValue && IsStartupObserved(line))
 						{
 							rebootSent = null;
+							rebootAcknowledged = false;
 							pciDeviceCount = 0;
 							memory.Reset();
 							hasPassMarker = false;
@@ -146,21 +156,24 @@ public static class SerialMonitor
 			var elapsed = stopwatch.Elapsed;
 			var serialIdle = lastReceived.HasValue ? elapsed - lastReceived.Value : TimeSpan.MaxValue;
 			var networkIdleTime = networkIdle?.Invoke() ?? TimeSpan.MaxValue;
-			if (IsRebootTimedOut(rebootSent, elapsed, serialIdle, networkIdleTime))
+			var acknowledgementTimedOut = IsRebootAcknowledgementTimedOut(rebootSent, elapsed, rebootAcknowledged);
+			if (acknowledgementTimedOut || (rebootAcknowledged && IsRebootTimedOut(rebootSent, elapsed, serialIdle, networkIdleTime)))
 			{
 				rebootSent = null;
+				rebootAcknowledged = false;
 				previousCountdown = null;
+				var reason = acknowledgementTimedOut ? "No acknowledgement within 2 seconds" : "No activity for 30 seconds";
 				if (powerCycle == null)
-					output("[REBOOT] No activity for 30 seconds; power-cycle manually.");
+					output($"[REBOOT] {reason}; power-cycle manually.");
 				else
 				{
-					output("[REBOOT] No activity for 30 seconds; requesting one power cycle.");
+					output($"[REBOOT] {reason}; requesting one power cycle.");
 					await powerCycle(token);
 				}
 			}
 			else
 			{
-				var countdown = GetRebootCountdown(rebootSent, elapsed, serialIdle, networkIdleTime);
+				var countdown = rebootAcknowledged ? GetRebootCountdown(rebootSent, elapsed, serialIdle, networkIdleTime) : null;
 				if (countdown.HasValue && countdown != previousCountdown)
 					output($"[REBOOT] No activity; recovery in {countdown.Value} seconds.");
 
@@ -337,6 +350,13 @@ public static class SerialMonitor
 
 	internal static bool IsPowerQuiet(TimeSpan serialIdle, TimeSpan networkIdle)
 		=> serialIdle >= PowerSilenceThreshold && networkIdle >= PowerSilenceThreshold;
+
+	internal static bool IsRebootAcknowledged(string line)
+		=> line == "MOSA.REBOOT: accepted" || (TryParseM1(line, out var severity, out var component, out var eventName, out _)
+			&& severity == "I" && component == "nova" && eventName == "reboot.accepted");
+
+	internal static bool IsRebootAcknowledgementTimedOut(TimeSpan? sent, TimeSpan elapsed, bool acknowledged)
+		=> sent.HasValue && !acknowledged && elapsed - sent.Value >= TimeSpan.FromSeconds(2);
 
 	internal static bool IsRebootTimedOut(TimeSpan? sent, TimeSpan elapsed, TimeSpan? serialIdle = null, TimeSpan? networkIdle = null)
 	{

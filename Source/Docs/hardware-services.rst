@@ -147,16 +147,18 @@ when guest ``serialdebug`` is enabled. The monitor also counts older ``PCI:``
 records. First serial activity is evidence the target is on; silence cannot
 confirm power-off without a power sensor.
 
-Press **R** in the host console to send a reboot request. A new x86 Nova image
-with ``serialdebug`` handles this command in either graphical or console mode.
-Older images must first be rebooted manually or power-cycled to load this support.
-In ``remote-debug``, press **P** for an immediate power cycle. After an explicit
-**R** reboot request, serial traffic, target PXE requests, and acknowledged TFTP
-progress reset the recovery watchdog. After 10 seconds without activity, a
-countdown appears every 5 seconds (20, 15, 10, then 5 seconds remaining).
-Only after 30 seconds without activity (and no observed guest startup) does the
-host request **one** power cycle through the
-configured Windows ``DebugHAPowerURL`` webhook. Set this string value under
+Press **R** in the host console to send a reboot request. Current x86 and x64 Nova
+images with ``serialdebug`` handle this command in either graphical or console
+mode and acknowledge it before resetting. Prefer **R** after publishing a new
+image. If no acknowledgement or target startup arrives within two seconds,
+``remote-debug`` requests one power cycle. Older images without command support
+therefore recover automatically. Press **P** only for an immediate power cycle.
+After acknowledgement, serial traffic, target PXE requests, and acknowledged
+TFTP progress reset the startup-recovery watchdog. After 10 seconds without
+activity, a countdown appears every 5 seconds (20, 15, 10, then 5 seconds
+remaining). If startup stalls for 30 seconds without any activity, the host
+requests one recovery power cycle through the configured Windows
+``DebugHAPowerURL`` webhook. Set this string value under
 ``HKCU\Software\Mosa`` to the power-control webhook URL. The host sends separate
 HTTP POST requests with JSON bodies containing ``action`` (``off``, then ``on``)
 and ``device`` set exactly to ``MOSA Device Power Switch``, using

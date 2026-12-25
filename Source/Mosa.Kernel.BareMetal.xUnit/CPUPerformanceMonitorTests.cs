@@ -28,9 +28,44 @@ public class CPUPerformanceMonitorTests
 		metrics.SampleIfDue();
 		metrics.SampleIfDue();
 
-		Assert.Equal(2u, metrics.SampleCount);
-		Assert.Equal(2, metrics.HistoryCount);
+		Assert.Equal(1u, metrics.SampleCount);
+		Assert.Equal(1, metrics.HistoryCount);
 		Assert.False(metrics.CpuAvailable);
+	}
+
+	[Theory]
+	[InlineData((byte)10, (byte)11)]
+	[InlineData((byte)59, (byte)0)]
+	public void ThreadMonitorSharesRtcSampleWithoutAddingZeroDurationHistory(byte firstSecond, byte nextSecond)
+	{
+		var previousSecond = Platform.TimeSecond;
+		try
+		{
+			Platform.TimeSecond = firstSecond;
+			var metrics = new TaskManagerMetrics();
+			var threads = new TaskMonitorApp(metrics);
+			var surface = new Surface(560, 336, 560);
+			var glyphs = new GlyphCache(new EmptyGlyphs());
+
+			metrics.SampleIfDue();
+			threads.Render(surface, glyphs);
+			threads.Render(surface, glyphs);
+
+			Assert.Equal(1u, metrics.SampleCount);
+			Assert.Equal(1, metrics.HistoryCount);
+
+			Platform.TimeSecond = nextSecond;
+			metrics.SampleIfDue();
+			threads.Render(surface, glyphs);
+			metrics.SampleIfDue();
+
+			Assert.Equal(2u, metrics.SampleCount);
+			Assert.Equal(2, metrics.HistoryCount);
+		}
+		finally
+		{
+			Platform.TimeSecond = previousSecond;
+		}
 	}
 
 	[Fact]

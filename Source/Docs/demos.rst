@@ -76,8 +76,10 @@ A large translucent architecture label in the upper-left corner identifies the r
 The taskbar shows the system clock at the far right in 24-hour ``HH:mm`` format, next to the CPU indicator. It uses the guest's hardware real-time clock (as configured by QEMU), not elapsed time since boot, and updates when the minute changes.
 
 When the performance counter is unavailable, desktop metrics refresh on real-time
-clock second changes. Stress workers run at Low priority and yield between
-bounded batches (or Mandelbrot rows) to leave time for desktop input.
+clock second changes. All monitor windows share one sample per second, so opening
+or redrawing Threads Monitor does not insert gaps into the CPU graph.
+Stress workers run at Low priority and yield between bounded batches (or
+Mandelbrot rows) to leave time for desktop input.
 
 Open **System console** from the **Nova** menu to view read-only desktop status history. It records startup, the initial display device and dimensions, first-frame presentation, wallpaper completion, and important warnings. Resize messages show the old and new sizes and the signed width and height differences in pixels; a second message marks presentation of the resized desktop. There are no per-frame or routine polling messages. Use Page Up, Page Down or the scrollbar to browse the bounded 1,024-line history. Closing hides the console without discarding history; reopening restores it, and its taskbar button restores it when minimized. The separate **Boot console** retains the original boot output.
 
