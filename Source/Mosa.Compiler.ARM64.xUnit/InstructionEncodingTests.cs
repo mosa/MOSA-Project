@@ -56,6 +56,44 @@ public class InstructionEncodingTests
 
 #if !ARM32_TESTS
 	[Fact]
+	public void ARM64LimineEntry_RestoresRequestBeforeLaterCalls()
+	{
+		var registers = new PhysicalRegisters(false);
+		var request = registers.Allocate64(A64Register.R0);
+		var target = registers.Allocate64(A64Register.R16);
+		var stack = registers.Allocate64(A64Register.SP);
+		var block = new BasicBlocks().CreateBlock();
+		var context = new Context(block.AfterFirst);
+		var stage = typeof(Mosa.Compiler.ARM64.CompilerStages.LimineStage);
+		var append = stage.GetMethod("AppendRequestCalls", BindingFlags.NonPublic | BindingFlags.Static);
+
+		append.Invoke(null, new object[] { context, request, target, stack, "framebuffer", "smp", "entry" });
+
+		var nodes = new List<Node>();
+		for (var node = block.AfterFirst; !node.IsBlockEndInstruction; node = node.Next)
+			if (!node.IsEmptyOrNop)
+				nodes.Add(node);
+
+		Assert.Equal(22, nodes.Count);
+		Assert.Same(A64.Str64, nodes[0].Instruction);
+		Assert.Same(stack, nodes[0].Operand1);
+		Assert.Equal(8ul, nodes[0].Operand2.ConstantUnsigned64);
+		Assert.Same(request, nodes[0].Operand3);
+		foreach (var index in new[] { 1, 8, 15 })
+		{
+			Assert.Same(A64.Ldr64, nodes[index].Instruction);
+			Assert.Same(request, nodes[index].Result);
+			Assert.Same(stack, nodes[index].Operand1);
+			Assert.Equal(8ul, nodes[index].Operand2.ConstantUnsigned64);
+			Assert.Same(A64.Str64, nodes[index + 1].Instruction);
+			Assert.Same(stack, nodes[index + 1].Operand1);
+			Assert.Equal(0ul, nodes[index + 1].Operand2.ConstantUnsigned64);
+			Assert.Same(request, nodes[index + 1].Operand3);
+			Assert.Same(A64.Blr, nodes[index + 6].Instruction);
+		}
+	}
+
+	[Fact]
 	public void ARM64WriteVectorBase_EncodesBarriersAndSystemRegister()
 	{
 		var linker = CreateLinker(0x1000);
@@ -127,6 +165,9 @@ public class InstructionEncodingTests
 		var writeVbar = new Node(A64.MsrVbarEl1, 1, 0) { Operand1 = registers.Allocate64(A64Register.R7) };
 
 		Assert.Equal(0xD53800A7u, EmitWord(readRegister));
+		Assert.Equal(0xD5384247u, EmitWord(new Node(A64.MrsCurrentEl, 0, 1) { Result = registers.Allocate64(A64Register.R7) }));
+		Assert.Equal(0xD5384207u, EmitWord(new Node(A64.MrsSpSel, 0, 1) { Result = registers.Allocate64(A64Register.R7) }));
+		Assert.Equal(0xD50041BFu, EmitWord(new Node(A64.SelectSpEl1, 0, 0)));
 		Assert.Equal(0xD53BE007u, EmitWord(readCounterFrequency));
 		Assert.Equal(0xD538CC07u, EmitWord(readInterruptAcknowledge));
 		Assert.Equal(0xD53B4227u, EmitWord(readDaif));
@@ -161,6 +202,25 @@ public class InstructionEncodingTests
 		Assert.Same(A64.Svc, context.Instruction);
 		Assert.Equal(3u, context.Operand1.ConstantUnsigned32);
 		Assert.Equal(0xD4000061u, EmitWord(context.Node));
+	}
+
+	[Fact]
+	public void ARM64UseCurrentStackForExceptions_PreservesStackAcrossSelection()
+	{
+		var registers = new PhysicalRegisters(false);
+		var block = new BasicBlocks().CreateBlock();
+		var context = new Context(block.AfterFirst);
+		var transform = new Transform();
+		SetProperty(transform, "PhysicalRegisters", registers);
+		var intrinsicMethods = typeof(A64).Assembly.GetType("Mosa.Compiler.ARM64.Intrinsic.IntrinsicMethods");
+		var method = intrinsicMethods.GetMethod("UseCurrentStackForExceptions", BindingFlags.NonPublic | BindingFlags.Static);
+
+		method.Invoke(null, new object[] { context, transform });
+
+		var first = block.AfterFirst;
+		Assert.Equal(0x910003F0u, EmitWord(first));
+		Assert.Equal(0xD50041BFu, EmitWord(first.Next));
+		Assert.Equal(0x9100021Fu, EmitWord(first.Next.Next));
 	}
 
 	[Fact]

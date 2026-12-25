@@ -1,6 +1,7 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using Mosa.Kernel.BareMetal.GC;
+using Mosa.Runtime;
 using Xunit;
 using KernelThread = Mosa.Kernel.BareMetal.Thread;
 
@@ -49,6 +50,7 @@ namespace Mosa.Kernel.BareMetal
 		internal static Action<byte> ConsoleOutput;
 		internal static void ConsoleWrite(byte value) => ConsoleOutput?.Invoke(value);
 		internal static Mosa.DeviceSystem.Misc.PlatformArchitecture GetPlatformArchitecture() => Mosa.DeviceSystem.Misc.PlatformArchitecture.X86;
+		internal static Pointer GetVirtualAddressFromPhysical(Pointer address) => address;
 
 		internal static class Scheduler
 		{

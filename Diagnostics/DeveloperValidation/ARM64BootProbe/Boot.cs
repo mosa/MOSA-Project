@@ -4,6 +4,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Mosa.Kernel.BareMetal;
 using Mosa.Kernel.BareMetal.ARM64;
+using Mosa.Kernel.BareMetal.BootMemory;
 using Mosa.Runtime;
 using Mosa.Runtime.Metadata;
 
@@ -35,6 +36,8 @@ public static class Boot
         [FieldOffset(0)] public ulong Wide;
     }
 
+    private const uint ProbeBootReserveSize = 256 * 1024;
+    private const uint ProbeHeapSize = 1024 * 1024;
     private static ulong indirectValue;
 
     public static void Main() => Halt();
@@ -53,12 +56,22 @@ public static class Boot
         WriteText(serial, "BOOT\n");
         var framebufferPassed = ValidateFramebuffer(serial);
         WriteText(serial, framebufferPassed ? "FB OK\n" : "FB FAIL\n");
-        var allocationPassed = ValidateAllocation(request, offset);
+        var memorySelectionPassed = ValidateMemorySelection(offset);
+        WriteText(serial, memorySelectionPassed ? "MEMORY SELECTION OK\n" : "MEMORY SELECTION FAIL\n");
+        var bootMapPassed = ValidateBootMemory(request, offset);
+        WriteText(serial, bootMapPassed ? "BOOT MAP OK\n" : "BOOT MAP FAIL\n");
+        var allocationPassed = bootMapPassed && ValidateAllocation();
         WriteText(serial, allocationPassed ? "ALLOC OK\n" : "ALLOC FAIL\n");
+        var claimsPassed = allocationPassed && ValidateProcessorClaims();
+        WriteText(serial, claimsPassed ? "AP CLAIMS OK\n" : "AP CLAIMS FAIL\n");
         ReportSmpResponse(serial, request);
         Debug.Enable();
         Platform.Interrupt.Initialize();
         WriteText(serial, "GIC BSP OK\n");
+        var physicalMemoryPassed = bootMapPassed && ValidatePhysicalMemory();
+        WriteText(serial, physicalMemoryPassed ? "PHYSICAL MEMORY OK\n" : "PHYSICAL MEMORY FAIL\n");
+        var backedPagesPassed = physicalMemoryPassed && ValidateBackedPages(offset);
+        WriteText(serial, backedPagesPassed ? "BACKED PAGES OK\n" : "BACKED PAGES FAIL\n");
         WriteText(serial, "SMP START\n");
         BootSettings.EnableSecondaryProcessors = true;
         Platform.StartSecondaryProcessors();
@@ -115,7 +128,9 @@ public static class Boot
             && ValidateIndirectCall();
         WriteText(serial, arithmeticPassed ? "ARITHMETIC OK\n" : "ARITHMETIC FAIL\n");
         var svcPassed = ValidateInactiveSchedulerCalls(serial);
-        var passed = framebufferPassed && allocationPassed && processorCount == 4 && arithmeticPassed && svcPassed;
+        var highPagePassed = physicalMemoryPassed && ValidateHighPhysicalPage();
+        WriteText(serial, highPagePassed ? "HIGH PAGE OK\n" : "HIGH PAGE FAIL\n");
+        var passed = framebufferPassed && memorySelectionPassed && bootMapPassed && allocationPassed && claimsPassed && physicalMemoryPassed && backedPagesPassed && processorCount == 4 && arithmeticPassed && svcPassed && highPagePassed;
 
         Write(serial, (byte)'#');
         Write(serial, (byte)'#');
@@ -449,51 +464,167 @@ public static class Boot
         return 0;
     }
 
-    private static bool ValidateAllocation(ulong request, ulong directMapOffset)
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool ValidateProcessorClaims()
     {
-        const uint heapSize = 1024 * 1024;
-        var response = new Pointer(request).Load64(88);
-        if (response == 0)
+        var slots = new int[4];
+
+        return SecondaryProcessorClaims.TryClaim(slots, 1)
+            && !SecondaryProcessorClaims.TryClaim(slots, 1)
+            && SecondaryProcessorClaims.TryClaim(slots, 2)
+            && SecondaryProcessorClaims.TryClaim(slots, 3)
+            && slots[0] == 0 && slots[1] == 1 && slots[2] == 1 && slots[3] == 1;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool ValidateMemorySelection(ulong offset)
+    {
+        return LimineMemoryRange.TrySelect(0x1001, 0x2FFF, 0x2000, offset, out var aligned) && aligned == 0x2000
+            && LimineMemoryRange.TrySelect(0, 0x2000, 0x1000, offset, out var nonzero) && nonzero == 0x1000
+            && !LimineMemoryRange.TrySelect(0x1001, 0x1FFE, 0x1000, offset, out _)
+            && !LimineMemoryRange.TrySelect(ulong.MaxValue - 0xFFF, 0x1000, 0x1000, offset, out _)
+            && !LimineMemoryRange.TrySelect(0x1000, 0x1000, 0x1000, 0xFFFFFFFFFFFFE000, out _)
+            && !LimineMemoryRange.TrySelect(0x1000, 0x1000, 0x1000, 0, out _);
+    }
+
+    private static bool ValidateBootMemory(ulong request, ulong offset)
+    {
+        if (!LimineBootMemory.TrySelect(request, ProbeBootReserveSize + ProbeHeapSize, out var physical, out var selectedOffset) || selectedOffset != offset)
             return false;
 
-        var map = new Pointer(response);
-        var count = map.Load64(8);
-        var entries = map.Load64(16);
-        if (count == 0 || count > 4096 || entries == 0)
+        var scratch = new Pointer(physical + offset);
+        var map = scratch + 0x100;
+        var directMap = scratch + 0x120;
+        var entries = scratch + 0x140;
+        var first = scratch + 0x180;
+        var second = scratch + 0x1A0;
+        scratch.Store64(88, map.ToUInt64());
+        scratch.Store64(136, directMap.ToUInt64());
+        map.Store64(8, 2UL);
+        map.Store64(16, entries.ToUInt64());
+        directMap.Store64(8, offset);
+        entries.Store64(first.ToUInt64());
+        entries.Store64(8, second.ToUInt64());
+        first.Store64(0x100000UL);
+        first.Store64(8, 0x400000UL);
+        first.Store64(16, 0UL);
+        second.Store64(0x600000UL);
+        second.Store64(8, 0x1000UL);
+        second.Store64(16, 1UL);
+
+        if (!LimineBootMemory.TrySelect(scratch.ToUInt64(), ProbeBootReserveSize + ProbeHeapSize, out var selected, out var selectedMap) ||
+            selected != 0x100000 || selectedMap != offset)
             return false;
 
-        for (var index = 0UL; index < count; index++)
+        second.Store64(0x100000);
+        if (LimineBootMemory.TrySelect(scratch.ToUInt64(), ProbeBootReserveSize + ProbeHeapSize, out _, out _))
+            return false;
+
+        second.Store64(ulong.MaxValue - 0xFFF);
+        if (LimineBootMemory.TrySelect(scratch.ToUInt64(), ProbeBootReserveSize + ProbeHeapSize, out _, out _))
+            return false;
+
+        if (!LimineBootState.TryInitialize(request, ProbeBootReserveSize, ProbeHeapSize))
+            return false;
+
+        var reserve = Platform.GetBootReservedRegion();
+        var heap = Platform.GetInitialGCMemoryPool();
+        if (reserve.Address.ToUInt64() != physical || reserve.Size != ProbeBootReserveSize ||
+            heap.Address.ToUInt64() != physical + ProbeBootReserveSize || heap.Size != ProbeHeapSize ||
+            Platform.GetVirtualAddressFromPhysical(reserve.Address).ToUInt64() != physical + offset ||
+            Platform.GetVirtualAddressFromPhysical(heap.Address).ToUInt64() != physical + ProbeBootReserveSize + offset)
+            return false;
+
+        return true;
+    }
+
+    private static bool ValidatePhysicalMemory()
+    {
+        BootPageAllocator.Setup();
+        BootMemoryMap.Setup();
+        PageFrameAllocator.Setup();
+        var page = PageFrameAllocator.Allocate();
+        var address = page.ToUInt64();
+        var foundAvailable = false;
+        if (page.IsNull || (address & 4095) != 0 || address > ulong.MaxValue - Page.Size)
+            return false;
+
+        for (var index = 0u; index < BootMemoryMap.GetBootMemoryMapEntryCount(); index++)
         {
-            var entryAddress = new Pointer(entries + index * 8).Load64();
-            if (entryAddress == 0)
+            var entry = BootMemoryMap.GetBootMemoryMapEntry(index);
+            var start = entry.StartAddress.ToUInt64();
+            var end = start + entry.Size;
+            if (entry.IsAvailable && address >= start && address + Page.Size <= end)
+                foundAvailable = true;
+            if (!entry.IsAvailable && address < end && start < address + Page.Size)
                 return false;
-
-            var entry = new Pointer(entryAddress);
-            var start = entry.Load64();
-            var length = entry.Load64(8);
-            if (entry.Load64(16) != 0 || length < heapSize || start > ulong.MaxValue - length
-                || start > ulong.MaxValue - directMapOffset || heapSize > ulong.MaxValue - (start + directMapOffset))
-                continue;
-
-            InitialGCMemory.Initialize(new AddressRange(start + directMapOffset, heapSize));
-            var values = new byte[64];
-            if (values.Length != 64 || values[0] != 0 || values[63] != 0)
-                return false;
-
-            values[0] = 123;
-            values[63] = 45;
-            var signed = new short[] { short.MinValue, -1, short.MaxValue };
-            var unsigned = new ushort[] { 0, 0x8000, 0xffff };
-            var signedBytes = new sbyte[] { sbyte.MinValue, -1, sbyte.MaxValue };
-            return values[0] == 123 && values[63] == 45 && values[1] == 0
-                && LoadSignedHalfword(signed, 0) == short.MinValue && LoadSignedHalfword(signed, 1) == -1
-                && LoadSignedHalfword(signed, 2) == short.MaxValue && LoadUnsignedHalfword(unsigned, 0) == 0
-                && LoadUnsignedHalfword(unsigned, 1) == 0x8000 && LoadUnsignedHalfword(unsigned, 2) == 0xffff
-                && LoadSignedByte(signedBytes, 0) == sbyte.MinValue && LoadSignedByte(signedBytes, 1) == -1
-                && LoadSignedByte(signedBytes, 2) == sbyte.MaxValue;
         }
 
-        return false;
+        return foundAvailable;
+    }
+
+    private static bool ValidateBackedPages(ulong offset)
+    {
+        VirtualPageAllocator.Setup();
+        var stack = VirtualPageAllocator.ReservePages(2);
+        var address = stack.ToUInt64();
+        if (stack.IsNull || address < offset || (address & 4095) != 0 || stack.Load64() != 0 || (stack + Page.Size).Load64() != 0)
+            return false;
+
+        var physical = address - offset;
+        var usable = false;
+        for (var index = 0u; index < BootMemoryMap.GetBootMemoryMapEntryCount(); index++)
+        {
+            var entry = BootMemoryMap.GetBootMemoryMapEntry(index);
+            var start = entry.StartAddress.ToUInt64();
+            var end = start + entry.Size;
+            if (entry.IsAvailable && physical >= start && physical + 2 * Page.Size <= end)
+                usable = true;
+            if (!entry.IsAvailable && physical < end && start < physical + 2 * Page.Size)
+                return false;
+        }
+
+        if (!usable)
+            return false;
+
+        stack.Store64(0x12345678UL);
+        (stack + Page.Size).Store64(0x87654321UL);
+        var top = stack + 2 * Page.Size;
+        var frame = Platform.Scheduler.SetupThreadStack(top, new Pointer(0x1234), new Pointer(0x5678));
+        return stack.Load64() == 0x12345678UL && (stack + Page.Size).Load64() == 0x87654321UL &&
+            frame.ToUInt64() == top.ToUInt64() - 320 && frame.Load64(240) == 0x5678 &&
+            frame.Load64(256) == top.ToUInt64() && frame.Load64(280) == 0x1234 && frame.Load64() == 0;
+    }
+
+    private static bool ValidateHighPhysicalPage()
+    {
+        const ulong highAddress = 0x100000000UL;
+        BootMemoryMap.SetMemoryMap(new Pointer(highAddress), 2 * Page.Size, BootMemoryType.Available);
+        BootMemoryMap.SetPhysicalMemoryEnd(new Pointer(highAddress + 2 * Page.Size));
+        PageFrameAllocator.Setup();
+        PageFrameAllocator.ReservePages(0, (uint)(highAddress / Page.Size));
+
+        return PageFrameAllocator.Allocate().ToUInt64() == highAddress;
+    }
+
+    private static bool ValidateAllocation()
+    {
+        InitialGCMemory.Initialize();
+        var values = new byte[64];
+        if (values.Length != 64 || values[0] != 0 || values[63] != 0)
+            return false;
+
+        values[0] = 123;
+        values[63] = 45;
+        var signed = new short[] { short.MinValue, -1, short.MaxValue };
+        var unsigned = new ushort[] { 0, 0x8000, 0xffff };
+        var signedBytes = new sbyte[] { sbyte.MinValue, -1, sbyte.MaxValue };
+        return values[0] == 123 && values[63] == 45 && values[1] == 0
+            && LoadSignedHalfword(signed, 0) == short.MinValue && LoadSignedHalfword(signed, 1) == -1
+            && LoadSignedHalfword(signed, 2) == short.MaxValue && LoadUnsignedHalfword(unsigned, 0) == 0
+            && LoadUnsignedHalfword(unsigned, 1) == 0x8000 && LoadUnsignedHalfword(unsigned, 2) == 0xffff
+            && LoadSignedByte(signedBytes, 0) == sbyte.MinValue && LoadSignedByte(signedBytes, 1) == -1
+            && LoadSignedByte(signedBytes, 2) == sbyte.MaxValue;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

@@ -496,6 +496,26 @@
 			"OpcodeEncoding": [{ "Condition": "[resultgpr64nosp]", "Encoding": "0xD538|0xCC|000|[rt]", "Append": "rt=reg5:r" }]
 		},
 		{
+			"Name": "MrsCurrentEl",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 0,
+			"ResultCount": 1,
+			"Description": "Read the current exception level",
+			"OpcodeEncoding": [{ "Condition": "[resultgpr64nosp]", "Encoding": "0xD538|0x42|010|[rt]", "Append": "rt=reg5:r" }]
+		},
+		{
+			"Name": "MrsSpSel",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 0,
+			"ResultCount": 1,
+			"Description": "Read the current stack pointer selection",
+			"OpcodeEncoding": [{ "Condition": "[resultgpr64nosp]", "Encoding": "0xD538|0x42|000|[rt]", "Append": "rt=reg5:r" }]
+		},
+		{
 			"Name": "MrsDaif",
 			"FamilyName": "ARM64",
 			"UnspecifiedSideEffect": "true",
@@ -544,6 +564,16 @@
 			"ResultCount": 0,
 			"Description": "Write the interrupt mask register",
 			"OpcodeEncoding": [{ "Condition": "[gpr64nosp]", "Encoding": "0xD51B|0x42|001|[rt]", "Append": "rt=reg5:o1" }]
+		},
+		{
+			"Name": "SelectSpEl1",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 0,
+			"ResultCount": 0,
+			"Description": "Select the current exception level stack pointer",
+			"OpcodeEncoding": [{ "Condition": "", "Encoding": "0xD50041BF" }]
 		},
 		{
 			"Name": "DaifClr",

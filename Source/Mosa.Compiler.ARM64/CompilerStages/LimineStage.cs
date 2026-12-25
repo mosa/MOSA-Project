@@ -132,18 +132,29 @@ public sealed class LimineStage : BaseCompilerStage
 
 		context.AppendInstruction(ARM64.Sub64, stack, stack, Operand.CreateConstant64(16));
 		AppendAddress(context, requestAddress, FramebufferRequest);
-		context.AppendInstruction(ARM64.Str64, null, stack, Operand.Constant64_0, requestAddress);
-		AppendAddress(context, targetAddress, framebufferInitializer.FullName);
-		context.AppendInstruction(ARM64.Blr, null, targetAddress);
-		AppendAddress(context, targetAddress, smpInitializer.FullName);
-		context.AppendInstruction(ARM64.Blr, null, targetAddress);
-		AppendAddress(context, targetAddress, managedEntry.FullName);
-		context.AppendInstruction(ARM64.Blr, null, targetAddress);
+		AppendRequestCalls(context, requestAddress, targetAddress, stack, framebufferInitializer.FullName, smpInitializer.FullName, managedEntry.FullName);
 		var halt = blocks.CreateBlock();
 		context.AppendInstruction(ARM64.B, halt);
 		new Context(halt).AppendInstruction(ARM64.B, halt);
 
 		Compiler.CompileMethod(transform);
+	}
+
+	private static void AppendRequestCalls(Context context, Operand requestAddress, Operand targetAddress, Operand stack, string framebuffer, string smp, string entry)
+	{
+		// Offset 0 is the managed argument slot; preserve the request separately across calls.
+		context.AppendInstruction(ARM64.Str64, null, stack, Operand.CreateConstant64(8), requestAddress);
+		AppendRequestCall(context, requestAddress, targetAddress, stack, framebuffer);
+		AppendRequestCall(context, requestAddress, targetAddress, stack, smp);
+		AppendRequestCall(context, requestAddress, targetAddress, stack, entry);
+	}
+
+	private static void AppendRequestCall(Context context, Operand requestAddress, Operand targetAddress, Operand stack, string method)
+	{
+		context.AppendInstruction(ARM64.Ldr64, requestAddress, stack, Operand.CreateConstant64(8));
+		context.AppendInstruction(ARM64.Str64, null, stack, Operand.Constant64_0, requestAddress);
+		AppendAddress(context, targetAddress, method);
+		context.AppendInstruction(ARM64.Blr, null, targetAddress);
 	}
 
 	private static void AppendAddress(Context context, Operand register, string symbolName)
