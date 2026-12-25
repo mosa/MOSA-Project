@@ -57,8 +57,8 @@ The launcher compiles Nova into a bootable image and starts QEMU. The Windows
 script uses a procedural wallpaper; the Linux script uses the packaged bitmap.
 Once the desktop appears, try **Threads**, **Files**, or a terminal from the
 Nova menu. See :doc:`demos` for the desktop's features and limitations, and
-for console launchers for x86, x64 and ARM32. Graphical mode is currently x86
-only; other platforms are under development.
+for console launchers for x86, x64 and ARM32. An experimental ARM32 framebuffer
+preview is also available, but does not yet provide keyboard or mouse input.
 
 Create your own project
 =======================
