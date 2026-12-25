@@ -166,8 +166,11 @@ webhook response is not confirmation of power state or successful boot;
 ``serial-monitor`` alone reports the timeout without controlling power.
 
 For a combined PXE and serial session, use ``remote-debug``. It starts TFTP on
-UDP 69, ProxyDHCP on UDP 67 and 4011, and the COM monitor in one console. DHCP
-packet summaries, TFTP transfer progress, and all serial lines appear together.
+UDP 69, ProxyDHCP on UDP 67 and 4011, and the COM monitor in one console.
+If no serial bytes are buffered at startup, it sends one ``action=on`` request
+through the configured power webhook, without sending off or arming recovery.
+This is a precaution, not a determination that the target is powered off.
+DHCP packet summaries, TFTP transfer progress, and all serial lines appear together.
 Optionally add ``--log <new-file>`` to tee the complete session output to a
 UTF-8 log file; the file must not already exist. Example::
 

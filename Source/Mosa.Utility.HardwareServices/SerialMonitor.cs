@@ -13,7 +13,7 @@ public static class SerialMonitor
 	private const int StatusIntervalMilliseconds = 1000;
 	private static readonly TimeSpan PowerSilenceThreshold = TimeSpan.FromSeconds(30);
 
-	public static async Task RunAsync(string portName, Action<string> output, CancellationToken token, Func<char> readCommand = null, Func<CancellationToken, Task> powerCycle = null, Func<TimeSpan> networkIdle = null)
+	public static async Task RunAsync(string portName, Action<string> output, CancellationToken token, Func<char> readCommand = null, Func<CancellationToken, Task> powerCycle = null, Func<TimeSpan> networkIdle = null, Func<CancellationToken, Task> powerOn = null)
 	{
 		ArgumentNullException.ThrowIfNull(output);
 		using var serial = new SerialPort(portName, 115200, Parity.None, 8, StopBits.One) { Handshake = Handshake.None, WriteTimeout = 1000 };
@@ -40,6 +40,12 @@ public static class SerialMonitor
 
 		output($"[SERIAL] MOSA Serial Monitor | {portName} | 115200 baud, 8N1, no flow control");
 		output(readCommand == null ? "[SERIAL] Press Ctrl+C to stop." : powerCycle == null ? "[SERIAL] Press R to reboot; Ctrl+C to stop." : "[SERIAL] Press R to reboot; P to power cycle; Ctrl+C to stop.");
+
+		if (powerOn != null && serial.BytesToRead == 0)
+		{
+			output("[POWER] No serial data at startup; requesting power on once.");
+			await powerOn(token);
+		}
 
 		while (!token.IsCancellationRequested)
 		{

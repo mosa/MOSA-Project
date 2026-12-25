@@ -169,7 +169,7 @@ internal static class Program
 			TftpServer.RunAsync(address, 69, tftpRoot, Output, session.Token, NetworkActivity),
 			ProxyDhcpServer.RunAsync(address, 67, address, targetMac, biosFile, uefiFile, Output, session.Token, ipxeFile, NetworkActivity),
 			ProxyDhcpServer.RunAsync(address, 4011, address, targetMac, biosFile, uefiFile, Output, session.Token, ipxeFile, NetworkActivity),
-			SerialMonitor.RunAsync(serialPort, Output, session.Token, ReadCommandKey, PowerCycleAsync, () => Stopwatch.GetElapsedTime(Interlocked.Read(ref lastNetworkActivity)))
+			SerialMonitor.RunAsync(serialPort, Output, session.Token, ReadCommandKey, PowerCycleAsync, () => Stopwatch.GetElapsedTime(Interlocked.Read(ref lastNetworkActivity)), PowerOnAsync)
 		};
 
 		try
@@ -243,10 +243,14 @@ internal static class Program
 		};
 	}
 
-	private static async Task PowerCycleAsync(CancellationToken token)
+	private static Task PowerCycleAsync(CancellationToken token) => SendPowerCommandsAsync(["off", "on"], token);
+
+	private static Task PowerOnAsync(CancellationToken token) => SendPowerCommandsAsync(["on"], token);
+
+	private static async Task SendPowerCommandsAsync(string[] actions, CancellationToken token)
 	{
 		if (!OperatingSystem.IsWindows())
-			throw new PlatformNotSupportedException("The power-cycle fallback requires Windows registry configuration.");
+			throw new PlatformNotSupportedException("Power control requires Windows registry configuration.");
 
 		using var key = Registry.CurrentUser.OpenSubKey(@"Software\Mosa", false);
 		var endpoint = key?.GetValue("DebugHAPowerURL", null, RegistryValueOptions.DoNotExpandEnvironmentNames) as string;
@@ -256,7 +260,7 @@ internal static class Program
 		using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
 		try
 		{
-			foreach (var action in new[] { "off", "on" })
+			foreach (var action in actions)
 			{
 				using var content = new StringContent(System.Text.Json.JsonSerializer.Serialize(new { action }), Encoding.UTF8, "application/json");
 				using var response = await client.PostAsync(uri, content, token);
