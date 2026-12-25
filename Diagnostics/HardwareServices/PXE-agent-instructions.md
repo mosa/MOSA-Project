@@ -19,8 +19,9 @@ they persist.
   **never print, log, hardcode, commit, or pass the URL in command arguments**.
   Do not dump registry values or include it in diagnostics, exceptions, or
   screenshots. Read it only in memory when the user requests a power operation.
-- The configured Home Assistant webhook receives separate JSON POST commands
-  `{"action":"off"}` and `{"action":"on"}` without a device name. The host
+- The configured Home Assistant webhook receives separate form-encoded POST
+  bodies `action=off` and `action=on`, with content type
+  `application/x-www-form-urlencoded` and no device name. The host
   waits 3 seconds after a successful off response before sending on; a failed
   off response stops the sequence. The automation determines the target.
   Do not perform power operations or wake the machine without the user's

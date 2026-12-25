@@ -262,7 +262,7 @@ internal static class Program
 		{
 			foreach (var action in actions)
 			{
-				using var content = new StringContent(System.Text.Json.JsonSerializer.Serialize(new { action }), Encoding.UTF8, "application/json");
+				using var content = new FormUrlEncodedContent(new Dictionary<string, string> { ["action"] = action });
 				using var response = await client.PostAsync(uri, content, token);
 				if (!response.IsSuccessStatusCode)
 					throw new InvalidOperationException($"Power {action} request failed: HTTP {(int)response.StatusCode}; endpoint details suppressed.");
