@@ -1,8 +1,10 @@
-# Verifies Limine boot, framebuffer metadata, ARM64 SMP startup, and scheduler SVC return over PL011.
-# This is not the host-driven unit-test suite or full ARM64 kernel initialization.
+# Verifies Limine framebuffer and boot-memory selection, AP claims, SMP startup, and inactive scheduler SVCs over PL011.
+# This is not the host-driven unit-test suite, full kernel initialization, or managed scheduling on APs.
+# NegativeFramebuffer checks that a missing framebuffer still runs independent memory, SMP, arithmetic, and SVC checks.
 param(
 	[ValidateRange(0, 9)][int]$Optimization = 0,
-	[string]$OutputRoot
+	[string]$OutputRoot,
+	[switch]$NegativeFramebuffer
 )
 
 $ErrorActionPreference = 'Stop'
@@ -28,10 +30,20 @@ foreach ($project in $projects) {
 
 $app = Join-Path $buildOutput 'ARM64BootProbe.dll'
 $launcher = Join-Path $buildOutput 'Mosa.Tool.Launcher.Console.dll'
+$graphics = if ($NegativeFramebuffer) { 'std' } else { 'ramfb' }
 & dotnet $launcher $app -arm64 -uefi -img "-o$Optimization" -scanner -check -test -network none -timeout 30 -cores 4 `
-	-s Emulator.Graphics=ramfb -s "DefaultFolder=$output" -s "TemporaryFolder=$output" -s "Image.Folder=$output" | Tee-Object -Variable launcherOutput
-if ($LASTEXITCODE -ne 0) { throw 'ARM64 boot probe failed.' }
+	-s "Emulator.Graphics=$graphics" -s "DefaultFolder=$output" -s "TemporaryFolder=$output" -s "Image.Folder=$output" | Tee-Object -Variable launcherOutput
+$exitCode = $LASTEXITCODE
+$outputText = $launcherOutput -join "`n"
 if ($launcherOutput -match 'Missing Code Transformation:') { throw 'ARM64 boot probe compiled with missing transformations.' }
-if (($launcherOutput -join "`n") -notmatch '(?s)FB OK.*SMP 4.*SVC 0.*SVC 1.*SVC 2.*SVC 3.*SVC 4.*##PASS##') {
-	throw 'ARM64 boot probe did not validate the framebuffer, start four processors, and complete all scheduler SVCs.'
+if ($NegativeFramebuffer) {
+	if ($exitCode -eq 0 -or $outputText -notmatch '(?s)FB RESPONSE NULL.*FB FAIL.*MEMORY SELECTION OK.*BOOT MAP OK.*ALLOC OK.*AP CLAIMS OK.*PHYSICAL MEMORY OK.*BACKED PAGES OK.*SMP 4.*ARITHMETIC OK.*SVC 0.*SVC 1.*SVC 2.*SVC 3.*SVC 4.*HIGH PAGE OK.*##FAIL##') {
+		throw 'ARM64 framebuffer negative control did not report failure and complete independent checks.'
+	}
+	Write-Host 'ARM64 framebuffer negative control passed.'
+} else {
+	if ($exitCode -ne 0) { throw 'ARM64 boot probe failed.' }
+	if ($outputText -notmatch '(?s)FB OK.*MEMORY SELECTION OK.*BOOT MAP OK.*ALLOC OK.*AP CLAIMS OK.*PHYSICAL MEMORY OK.*BACKED PAGES OK.*SMP 4.*ARITHMETIC OK.*SVC 0.*SVC 1.*SVC 2.*SVC 3.*SVC 4.*HIGH PAGE OK.*##PASS##') {
+		throw 'ARM64 boot probe did not validate the framebuffer, memory, AP claims, arithmetic, four processors, and all scheduler SVCs.'
+	}
 }

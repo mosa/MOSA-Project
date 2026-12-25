@@ -144,6 +144,24 @@ public class PCIDeviceService : BaseService
 			+ " subsystem=" + configuration.SubSystemID
 			+ " irq=" + configuration.IRQ);
 
+		if (configuration.ClassCode == 1)
+		{
+			var mode = configuration.SubClassCode switch
+			{
+				1 => "ide",
+				4 => "raid",
+				6 when configuration.ProgIF == 1 => "ahci",
+				6 => "sata",
+				8 when configuration.ProgIF == 2 => "nvme",
+				_ => "other"
+			};
+
+			HAL.DebugWriteLine("M1 I pci storage.configuration" + location + " mode=" + mode
+				+ " class=" + configuration.ClassCode + " subclass=" + configuration.SubClassCode
+				+ " progif=" + configuration.ProgIF + " command=" + configuration.CommandRegister
+				+ " status=" + configuration.StatusRegister);
+		}
+
 		for (var i = 0; i < configuration.BaseAddresses.Length; i++)
 		{
 			var baseAddress = configuration.BaseAddresses[i];

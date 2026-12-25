@@ -30,6 +30,23 @@ internal static partial class IntrinsicMethods
 	[IntrinsicMethod("Mosa.Compiler.ARM64.Intrinsic::MrsMpidrEl1")]
 	private static void MrsMpidrEl1(Context context, Transform transform) => context.SetInstruction(ARM64.MrsMpidrEl1, context.Result);
 
+	[IntrinsicMethod("Mosa.Compiler.ARM64.Intrinsic::ReadCurrentEl")]
+	private static void ReadCurrentEl(Context context, Transform transform) => context.SetInstruction(ARM64.MrsCurrentEl, context.Result);
+
+	[IntrinsicMethod("Mosa.Compiler.ARM64.Intrinsic::ReadSpSel")]
+	private static void ReadSpSel(Context context, Transform transform) => context.SetInstruction(ARM64.MrsSpSel, context.Result);
+
+	[IntrinsicMethod("Mosa.Compiler.ARM64.Intrinsic::UseCurrentStackForExceptions")]
+	private static void UseCurrentStackForExceptions(Context context, Transform transform)
+	{
+		var stack = transform.PhysicalRegisters.Allocate64(CPURegister.SP);
+		var scratch = transform.PhysicalRegisters.Allocate64(CPURegister.R16);
+
+		context.SetInstruction(ARM64.Add64, scratch, stack, Operand.Constant64_0);
+		context.AppendInstruction(ARM64.SelectSpEl1);
+		context.AppendInstruction(ARM64.Add64, stack, scratch, Operand.Constant64_0);
+	}
+
 	[IntrinsicMethod("Mosa.Compiler.ARM64.Intrinsic::ReadCounterFrequency")]
 	private static void ReadCounterFrequency(Context context, Transform transform) => context.SetInstruction(ARM64.MrsCntfrqEl0, context.Result);
 

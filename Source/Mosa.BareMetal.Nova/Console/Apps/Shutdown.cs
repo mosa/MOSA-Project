@@ -1,7 +1,6 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using Mosa.DeviceSystem.HardwareAbstraction;
-using Mosa.DeviceSystem.Services;
 
 namespace Mosa.BareMetal.Nova.Console.Apps;
 
@@ -13,15 +12,12 @@ public class Shutdown : IApp
 
 	public void Execute()
 	{
-		var pc = Kernel.BareMetal.Kernel.ServiceManager.GetFirstService<PCService>();
-		if (pc == null)
+		System.Console.WriteLine("Shutting down...");
+		if (!Kernel.BareMetal.Platform.TryShutdown())
 		{
-			System.Console.WriteLine("Shutdown is not supported on this platform.");
+			System.Console.WriteLine("Shutdown failed or is not supported on this platform.");
 			return;
 		}
-
-		System.Console.WriteLine("Shutting down...");
-		pc.Shutdown();
 
 		for (; ; ) HAL.Yield();
 	}

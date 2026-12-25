@@ -478,7 +478,8 @@ public static class Scheduler
 
 	#region Internal API
 
-	internal static void Setup()
+	/// <summary>Initializes scheduler state once during kernel startup or an isolated scheduler probe.</summary>
+	public static void Setup()
 	{
 		Debug.WriteLineM1("D", "scheduler", "setup.begin");
 

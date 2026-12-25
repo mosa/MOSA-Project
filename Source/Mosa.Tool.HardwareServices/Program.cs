@@ -21,12 +21,13 @@ internal static class Program
 		{
 			Output("Hardware services (run each service in a separate terminal):");
 			Output("  tftp <bind-ip> <port> <read-only-directory>");
-			Output("  proxydhcp <server-ip> <port> <boot-server-ip> <target-mac> <bios-file> <uefi-x64-file> [ipxe-file]");
+			Output("  proxydhcp <server-ip> <port> <boot-server-ip> <target-mac[,target-mac...]> <bios-file> <uefi-x64-file> [ipxe-file]");
 			Output("  serial <port-name> <bind-ip> <tcp-port>");
 			Output("  serial-monitor <port-name>");
-			Output("  remote-debug <server-ip> <target-mac> <serial-port> <tftp-root> <bios-file> <uefi-x64-file> [ipxe-file] [--log file]");
+			Output("  remote-debug <server-ip> <target-mac[,target-mac...]> <serial-port> <tftp-root> <bios-file> <uefi-x64-file> [ipxe-file] [--log file]");
 			Output("  shelly <http://device-address/> <status|on|off>");
-			Output("  wake [target-mac] [destination-ip [port [source-ip]]]");
+			Output("  arp <target-ip> [source-ip]");
+			Output("  wake [target-mac[,target-mac...]] [destination-ip [port [source-ip]]]");
 			Output("  physical-tests <bind-ip> <target-mac> <serial-port> <ipxe-file> <memdisk-file> <new-run-directory> <test-filter> [optimization] [serial-tcp-port] [ready-timeout-seconds] [compile-timeout-seconds] [test-runner-dll]");
 			return args.Length == 0 ? 1 : 0;
 		}
@@ -41,9 +42,7 @@ internal static class Program
 					await TftpServer.RunAsync(ParseAddress(args[1]), ParsePort(args[2]), args[3], Output, cancellation.Token);
 					break;
 				case "proxydhcp" when args.Length is 7 or 8:
-					var mac = PhysicalAddress.Parse(args[4].Replace(":", "").Replace("-", ""));
-					if (mac.GetAddressBytes().Length != 6)
-						throw new ArgumentException("Target MAC must contain six bytes.");
+					var mac = ProxyDhcpServer.ParseTargetMacs(args[4]);
 					await ProxyDhcpServer.RunAsync(ParseAddress(args[1]), ParsePort(args[2]), ParseAddress(args[3]), mac, args[5], args[6], Output, cancellation.Token, args.Length == 8 ? args[7] : null);
 					break;
 				case "serial" when args.Length == 4:
@@ -85,26 +84,32 @@ internal static class Program
 					};
 					Output($"Shelly switch 0: {(state ? "on" : "off")}");
 					break;
+				case "arp" when args.Length is 2 or 3:
+					var arpTarget = ParseAddress(args[1]);
+					var arpMac = await ArpProbe.ResolveAsync(arpTarget, args.Length == 3 ? ParseAddress(args[2]) : IPAddress.Any, cancellation.Token);
+					Output(arpMac == null
+						? $"[ARP] {arpTarget}: no address resolved; power state is unknown."
+						: $"[ARP] {arpTarget}: resolved {arpMac}; possibly cached, proxied or NIC-offloaded. OS activity and power state are unconfirmed.");
+					break;
 				case "wake" when args.Length is >= 1 and <= 5:
 					var hasMac = args.Length > 1 && !IsIPv4Address(args[1]);
 					var optionsIndex = hasMac ? 2 : 1;
 					if (args.Length > (hasMac ? 5 : 4))
 						throw new ArgumentException("Too many Wake-on-LAN arguments.");
-					var target = hasMac ? ParseWakeMac(args[1]) : GetWakeTargetMac();
+					var targets = hasMac ? ProxyDhcpServer.ParseTargetMacs(args[1]) : GetWakeTargetMacs();
 					var port = args.Length > optionsIndex + 1 ? ParsePort(args[optionsIndex + 1]) : 9;
 					if (args.Length == optionsIndex)
-					{
-						var sent = await WakeOnLan.SendOnDefaultNetworksAsync(target, 9, cancellation.Token);
-						Output($"Wake-on-LAN packet sent on {sent} local network(s); target wake-up is not confirmed.");
-					}
+						await WakeTargetsAsync(targets, cancellation.Token);
 					else
 					{
 						var destination = ParseAddress(args[optionsIndex]);
 						var source = args.Length > optionsIndex + 2 ? ParseAddress(args[optionsIndex + 2]) : IPAddress.Any;
-						await WakeOnLan.SendAsync(target, destination, port, source, cancellation.Token);
-						Output("Wake-on-LAN packet sent; target wake-up is not confirmed.");
+						foreach (var target in targets)
+						{
+							await WakeOnLan.SendAsync(target, destination, port, source, cancellation.Token);
+							Output($"Wake-on-LAN packet sent to {target}; target wake-up is not confirmed.");
+						}
 					}
-					Output($"Target MAC: {BitConverter.ToString(target.GetAddressBytes()).Replace('-', ':')}");
 					break;
 				default:
 					throw new ArgumentException("Invalid command or arguments. Use --help for usage.");
@@ -145,7 +150,7 @@ internal static class Program
 			}
 
 			await RunRemoteDebugSessionAsync(
-				ParseAddress(args[1]), ParseWakeMac(args[2]), args[3], args[4], args[5], args[6], positionalArgumentCount == 8 ? args[7] : null, token);
+				ParseAddress(args[1]), ProxyDhcpServer.ParseTargetMacs(args[2]), args[3], args[4], args[5], args[6], positionalArgumentCount == 8 ? args[7] : null, token);
 		}
 		finally
 		{
@@ -157,9 +162,12 @@ internal static class Program
 		}
 	}
 
-	private static async Task RunRemoteDebugSessionAsync(IPAddress address, PhysicalAddress targetMac, string serialPort, string tftpRoot, string biosFile, string uefiFile, string ipxeFile, CancellationToken token)
+	private static async Task RunRemoteDebugSessionAsync(IPAddress address, PhysicalAddress[] targetMac, string serialPort, string tftpRoot, string biosFile, string uefiFile, string ipxeFile, CancellationToken token)
 	{
 		Output($"[SESSION] Starting TFTP on UDP 69, ProxyDHCP on UDP 67 and 4011, and serial monitor on {serialPort}.");
+		var singleTarget = targetMac.Length == 1;
+		if (!singleTarget)
+			Output("[POWER] Multiple PXE targets: automatic power-on and power-cycle control are disabled; N/O explicitly operate the configured shared power switch, not a selected MAC. Serial commands address only the connected COM target.");
 		using var session = CancellationTokenSource.CreateLinkedTokenSource(token);
 		var lastNetworkActivity = Stopwatch.GetTimestamp();
 		void NetworkActivity() => Interlocked.Exchange(ref lastNetworkActivity, Stopwatch.GetTimestamp());
@@ -169,7 +177,7 @@ internal static class Program
 			TftpServer.RunAsync(address, 69, tftpRoot, Output, session.Token, NetworkActivity),
 			ProxyDhcpServer.RunAsync(address, 67, address, targetMac, biosFile, uefiFile, Output, session.Token, ipxeFile, NetworkActivity),
 			ProxyDhcpServer.RunAsync(address, 4011, address, targetMac, biosFile, uefiFile, Output, session.Token, ipxeFile, NetworkActivity),
-			SerialMonitor.RunAsync(serialPort, Output, session.Token, ReadCommandKey, PowerCycleAsync, () => Stopwatch.GetElapsedTime(Interlocked.Read(ref lastNetworkActivity)), PowerOnAsync, PowerOffAsync)
+			SerialMonitor.RunAsync(serialPort, Output, session.Token, ReadCommandKey, singleTarget ? PowerCycleAsync : null, () => Stopwatch.GetElapsedTime(Interlocked.Read(ref lastNetworkActivity)), singleTarget ? PowerOnAsync : null, token => WakeTargetsAsync(targetMac, token), token => ProbeTargetsAsync(targetMac, address, token), PowerOnAsync, PowerOffAsync)
 		};
 
 		try
@@ -185,7 +193,54 @@ internal static class Program
 		}
 	}
 
-	private static PhysicalAddress GetWakeTargetMac()
+	private static async Task ProbeTargetsAsync(PhysicalAddress[] targets, IPAddress source, CancellationToken token)
+	{
+		IPAddress[] addresses;
+		try
+		{
+			addresses = ArpProbe.FindCachedAddresses(targets);
+		}
+		catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or PlatformNotSupportedException)
+		{
+			Output($"[ARP] Cache query error: {ex.Message} Power state is unknown; monitoring continues.");
+			return;
+		}
+
+		if (addresses.Length == 0)
+		{
+			Output("[ARP] No cached IPv4 address for configured targets; use arp <target-ip> [source-ip]. Power state is unknown.");
+			return;
+		}
+
+		foreach (var address in addresses)
+		{
+			try
+			{
+				var mac = await ArpProbe.ResolveAsync(address, source, token);
+				if (mac == null)
+					Output($"[ARP] {address}: no address resolved; power state is unknown.");
+				else if (!targets.Contains(mac))
+					Output($"[ARP] {address}: resolved a different MAC; not evidence for a configured target.");
+				else
+					Output($"[ARP] {address}: resolved configured target {mac}; possibly cached, proxied or NIC-offloaded. OS activity and power state are unconfirmed.");
+			}
+			catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or ArgumentException)
+			{
+				Output($"[ARP] {address}: probe error: {ex.Message} Power state is unknown; monitoring continues.");
+			}
+		}
+	}
+
+	private static async Task WakeTargetsAsync(IEnumerable<PhysicalAddress> targets, CancellationToken token)
+	{
+		foreach (var target in targets)
+		{
+			var sent = await WakeOnLan.SendOnDefaultNetworksAsync(target, 9, token);
+			Output($"[WAKE] Magic packet sent to {target} on {sent} local network(s); target wake-up is not confirmed.");
+		}
+	}
+
+	private static PhysicalAddress[] GetWakeTargetMacs()
 	{
 		if (!OperatingSystem.IsWindows())
 			throw new InvalidOperationException("Pass the target MAC on the command line when the Windows registry is unavailable.");
@@ -195,7 +250,7 @@ internal static class Program
 		if (string.IsNullOrWhiteSpace(value))
 			throw new InvalidOperationException("Pass the target MAC or set DebugDeviceMAC under HKCU\\Software\\Mosa.");
 
-		return ParseWakeMac(value);
+		return ProxyDhcpServer.ParseTargetMacs(value);
 	}
 
 	private static bool IsIPv4Address(string value)
@@ -241,6 +296,11 @@ internal static class Program
 			ConsoleKey.P => 'p',
 			ConsoleKey.I => 'i',
 			ConsoleKey.C => 'c',
+			ConsoleKey.S => 's',
+			ConsoleKey.W => 'w',
+			ConsoleKey.A => 'a',
+			ConsoleKey.N => 'n',
+			ConsoleKey.O => 'o',
 			_ => '\0'
 		};
 	}
@@ -264,8 +324,9 @@ internal static class Program
 		using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
 		try
 		{
-			foreach (var action in actions)
+			for (var index = 0; index < actions.Length; index++)
 			{
+				var action = actions[index];
 				var payload = new { action, device = "MOSA Device Power Switch" };
 				using var content = new StringContent(System.Text.Json.JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
 				using var response = await client.PostAsync(uri, content, token);
@@ -273,7 +334,7 @@ internal static class Program
 					throw new InvalidOperationException($"Power {action} request failed: HTTP {(int)response.StatusCode}; endpoint details suppressed.");
 
 				Output($"[POWER] Power {action} POST succeeded; automation execution and actual power state are unconfirmed.");
-				if (action == "off")
+				if (action == "off" && index + 1 < actions.Length && actions[index + 1] == "on")
 				{
 					Output("[POWER] Waiting 3 seconds before requesting power on.");
 					await Task.Delay(TimeSpan.FromSeconds(3), token);

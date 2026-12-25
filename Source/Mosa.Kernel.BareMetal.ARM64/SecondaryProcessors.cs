@@ -19,6 +19,7 @@ public static class SecondaryProcessors
 	private static int releaseSecondaryProcessors;
 	private static int processorCount = 1;
 	private static ulong[] processorMpidrs;
+	private static int[] startedProcessorSlots;
 
 	internal static Pointer FramebufferResponse => framebufferResponse;
 	internal static int ProcessorCount => processorCount;
@@ -99,6 +100,7 @@ public static class SecondaryProcessors
 		}
 
 		processorMpidrs = new ulong[(int)cpuCount];
+		startedProcessorSlots = new int[(int)cpuCount];
 		var nextProcessorSlot = 1;
 		var foundBootstrapProcessor = false;
 		for (var index = 0UL; index < cpuCount; index++)
@@ -218,14 +220,29 @@ public static class SecondaryProcessors
 	[NoSafePoint]
 	private static void EnterSecondaryProcessor()
 	{
+		Native.DisableInterrupts();
+
 		var mpidr = NormalizeMpidr(Native.MrsMpidrEl1());
-		if (GetProcessorIndex() == 0)
+		var processor = GetProcessorIndex();
+		if (processor == 0)
 		{
 			Debug.WriteLine("M1 E smp ap.identity.invalid arch=arm64 mpidr=0x", new Hex8(mpidr));
 			Debug.Fatal();
 		}
 
-		Native.DisableInterrupts();
+		if (!SecondaryProcessorClaims.TryClaim(startedProcessorSlots, processor))
+		{
+			Debug.WriteLine("M1 E smp ap.duplicate arch=arm64 mpidr=0x", new Hex8(mpidr));
+			Debug.Fatal();
+		}
+
+		if (Native.ReadCurrentEl() != 4)
+		{
+			Debug.WriteLine("M1 E smp ap.exception-level.invalid arch=arm64");
+			Debug.Fatal();
+		}
+
+		Native.UseCurrentStackForExceptions();
 		Native.InstallVectors();
 		InterruptController.InitializeCurrentProcessor();
 		Interlocked.Increment(ref startedSecondaryProcessors);

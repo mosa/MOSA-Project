@@ -58,6 +58,13 @@ public static class Platform
 
 	public static bool SupportsPCServices() => false;
 
+	public static bool TryShutdown()
+	{
+		var pc = Kernel.ServiceManager.GetFirstService<Mosa.DeviceSystem.Services.PCService>();
+
+		return pc != null && pc.Shutdown();
+	}
+
 	public static bool SupportsEarlyPCIDiagnostics() => false;
 
 	public static void ConsoleWrite(byte c)

@@ -70,7 +70,20 @@ managed execution, and return from the four scheduler SVCs while the scheduler
 is inactive. Use ``-Optimization 0`` through ``9``. It does not initialize the
 full kernel or test scheduling, context switching, or timer preemption. The
 ARM64 exception context does not currently preserve floating-point/SIMD state,
-so interrupt and scheduler safety for that state remains unresolved.
+so interrupt and scheduler safety for that state remains unresolved. Completing
+this requires saving and restoring all 128 bits of V0-V31, FPCR, and FPSR across
+exception entry and thread switches, initializing new thread state, and testing
+both cooperative switches and timer preemption on each processor. An attempted
+expanded exception frame reached the SVC checks but faulted during the four-core
+scheduler probe with an instruction abort at address zero; it was removed. The
+cause remains unverified, so the existing frame must not be assumed safe to
+extend without a regression probe.
+
+``ARM64SchedulerProbe.ps1 -OutputRoot C:\mosa-arm64-scheduler`` starts four
+QEMU ARM64 CPUs and checks a worker pinned to each CPU, cooperative yields,
+and at least two timer ticks on each processor. Use ``-Optimization 0`` through
+``9``. This is an experimental probe, not full-kernel, physical-hardware,
+multicore-GC, or floating-point/SIMD context-preservation validation.
 
 ``ParameterPromotionStage`` runs after CIL decoding and before other IR
 optimizations and SSA. It examines IR parameter uses, not CIL opcodes. Assigned
@@ -123,6 +136,10 @@ its runtime.
 Nova and desktop checks
 -----------------------
 
+* ``ARM32SecondaryProcessorProbe.ps1 -OutputRoot C:\mosa-arm32-smp`` builds
+  isolated ARM32 Nova images and checks both disabled startup and four-core
+  mailbox acknowledgements on QEMU's Raspberry Pi 2. Secondary processors
+  remain parked; this does not validate managed SMP or physical hardware.
 * ``ARM32NovaPreview.ps1 -OutputRoot C:\mosa-arm32-nova`` builds isolated
   outputs, boots the opt-in ARM32 preview and checks its first frame and QEMU
   framebuffer. Set ``-Optimization`` to select the optimization level. This

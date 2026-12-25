@@ -16,7 +16,8 @@ public static class BootPageAllocator
 
 	#region Public API
 
-	internal static void Setup()
+	/// <summary>Initializes the boot page allocator once during kernel startup or an isolated boot probe.</summary>
+	public static void Setup()
 	{
 		Debug.WriteLineM1("D", "memory", "boot_page_arena.setup.begin");
 

@@ -16,6 +16,9 @@ public static class PlatformPlug
 	[Plug("Mosa.Kernel.BareMetal.Platform::SupportsPCServices")]
 	public static bool SupportsPCServices() => true;
 
+	[Plug("Mosa.Kernel.BareMetal.Platform::TryShutdown")]
+	public static bool TryShutdown() => AcpiShutdown.TryShutdown();
+
 	[Plug("System.Threading.Thread::Yield")]
 	public static bool ThreadYield()
 	{
