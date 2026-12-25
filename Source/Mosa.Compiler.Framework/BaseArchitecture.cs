@@ -177,6 +177,10 @@ public abstract class BaseArchitecture
 	/// <param name="mosaSettings">The compiler options.</param>
 	public abstract void ExtendMethodCompilerPipeline(Pipeline<BaseMethodCompilerStage> pipeline, MosaSettings mosaSettings);
 
+	public virtual void FinalizeMethodCompilerPipeline(Pipeline<BaseMethodCompilerStage> pipeline, MosaSettings mosaSettings)
+	{
+	}
+
 	/// <summary>
 	/// Create platform move.
 	/// </summary>

@@ -121,6 +121,13 @@ public sealed class Architecture : BaseArchitecture
 	/// </summary>
 	public override PhysicalRegister ProgramCounter => CPURegister.PC;
 
+	public override CpuFeature GetTargetCpuFeatures(MosaSettings settings) => settings.CpuGeneration switch
+	{
+		"Base" => CpuFeature.None,
+		"Modern" => CpuFeature.MovwMovt | CpuFeature.SdivUdiv | CpuFeature.Clrex | CpuFeature.Barriers | CpuFeature.Neon,
+		_ => throw new ArgumentException($"Invalid ARM32 CPU generation '{settings.CpuGeneration}'. Accepted values: Base, Modern.")
+	};
+
 	/// <summary>
 	/// Updates the setting.
 	/// </summary>
@@ -186,6 +193,11 @@ public sealed class Architecture : BaseArchitecture
 		//pipeline.InsertBefore<GreedyRegisterAllocatorStage>(
 		//	new StopStage()
 		//);
+	}
+
+	public override void FinalizeMethodCompilerPipeline(Pipeline<BaseMethodCompilerStage> pipeline, MosaSettings mosaSettings)
+	{
+		pipeline.InsertBefore<CodeGenerationStage>(new CpuFeatureLegalizationStage());
 	}
 
 	/// <summary>
