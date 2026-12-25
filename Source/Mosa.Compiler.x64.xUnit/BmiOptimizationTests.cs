@@ -4,7 +4,6 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using Mosa.Compiler.Framework;
 using Mosa.Compiler.x64.Transforms.Optimizations.Manual.Rewrite;
-using Mosa.Utility.Configuration;
 using Xunit;
 
 namespace Mosa.Compiler.x64.xUnit;
@@ -32,18 +31,18 @@ public class BmiOptimizationTests
 		var normal = wide ? new[] { X64.Shl64, X64.Shr64, X64.Sar64 }[kind] : new[] { X64.Shl32, X64.Shr32, X64.Sar32 }[kind];
 		var bmi = wide ? new[] { X64.Shlx64, X64.Shrx64, X64.Sarx64 }[kind] : new[] { X64.Shlx32, X64.Shrx32, X64.Sarx32 }[kind];
 		var rule = wide ? new BaseTransform[] { Transforms.BaseIR.ShiftLeft64.Instance, Transforms.BaseIR.ShiftRight64.Instance, Transforms.BaseIR.ArithShiftRight64.Instance }[kind] : new BaseTransform[] { Transforms.BaseIR.ShiftLeft32.Instance, Transforms.BaseIR.ShiftRight32.Instance, Transforms.BaseIR.ArithShiftRight32.Instance }[kind];
-		foreach (var legacy in new[] { false, true })
+		foreach (var generation in new[] { "Base", "SandyBridge", "Modern" })
 		{
 			var compiler = (Framework.Compiler)RuntimeHelpers.GetUninitializedObject(typeof(Framework.Compiler));
-			var settings = new MosaSettings { X64LegacySupport = legacy };
-			typeof(Framework.Compiler).GetField("<MosaSettings>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(compiler, settings);
+			var features = CpuFeatures.ForGeneration(generation);
+			typeof(Framework.Compiler).GetField("<CpuFeatures>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(compiler, features);
 			var transform = new Transform();
 			typeof(Transform).GetProperty(nameof(Transform.Compiler)).SetValue(transform, compiler);
 			context.SetInstruction(ir, wide ? registers.Allocate64() : registers.Allocate32(), wide ? registers.Allocate64() : registers.Allocate32(), constant ? Operand.Constant32_1 : registers.Allocate32());
 
 			rule.Transform(context, transform);
 
-			Assert.Same(constant || legacy ? normal : bmi, context.Instruction);
+			Assert.Same(constant || !CpuFeatures.Contains(features, CpuFeature.Bmi2) ? normal : bmi, context.Instruction);
 		}
 	}
 

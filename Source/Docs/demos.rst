@@ -42,7 +42,8 @@ The Windows SMP script requests four processors and enables the procedural wallp
 
 BIOS x64 disk images also use the Limine protocol and an ELF64 kernel. A physical
 BIOS PXE boot reached the Nova desktop at 1680x1050 with four logical processors
-online across two physical cores and ``-s Compiler.x64.LegacySupport=true``.
+online across two physical cores. That test used a compiler option that has since
+been removed; it does not validate the current CPU generation settings.
 ACPI processor discovery and the performance timer were confirmed, and the boot
 reported ``##PASS##``. Mouse interaction was also confirmed on that machine;
 this does not establish native USB mouse driver support. The x64 desktop and SMP

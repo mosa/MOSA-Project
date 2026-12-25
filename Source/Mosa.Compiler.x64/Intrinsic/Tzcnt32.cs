@@ -9,6 +9,9 @@ internal static partial class IntrinsicMethods
 	[IntrinsicMethod("Mosa.Compiler.x64.Intrinsic::Tzcnt32")]
 	private static void Tzcnt32(Context context, Transform transform)
 	{
-		context.SetInstruction(X64.Tzcnt32, context.Result, context.Operand1);
+		if (CpuFeatures.Contains(transform.Compiler.CpuFeatures, CpuFeature.Bmi1))
+			context.SetInstruction(X64.Tzcnt32, context.Result, context.Operand1);
+		else
+			BitCountFallback(context, transform, false, BitCountKind.Tzcnt);
 	}
 }

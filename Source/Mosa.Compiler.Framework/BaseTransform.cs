@@ -12,6 +12,8 @@ public enum TransformType
 
 public abstract class BaseTransform : IComparable<BaseTransform>
 {
+	private int requiredFeatures;
+
 	#region Properties
 
 	public BaseInstruction Instruction { get; private set; }
@@ -29,6 +31,16 @@ public abstract class BaseTransform : IComparable<BaseTransform>
 	public virtual bool IsOptimization { get; protected set; }
 
 	public bool IsTranformation => !IsOptimization;
+
+	public virtual CpuFeature RequiredFeatures => CpuFeature.None;
+
+	public CpuFeature EffectiveRequiredFeatures => RequiredFeatures | (CpuFeature)Volatile.Read(ref requiredFeatures);
+
+	public BaseTransform RequireFeatures(CpuFeature features)
+	{
+		Interlocked.Or(ref requiredFeatures, (int)features);
+		return this;
+	}
 
 	#endregion Properties
 
