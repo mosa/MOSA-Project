@@ -147,9 +147,9 @@ on bare metal or inside a virtual machine. It brings a compiler, runtime,
 kernel and device drivers together so you can explore how managed code can
 power an operating system without a conventional host OS.</p>
 <figure class="align-center" id="id1">
-<img alt="Nova's graphical desktop running in QEMU, with its taskbar visible" src="_images/nova-desktop.png" />
+<img alt="Nova's graphical desktop with its monitor windows and taskbar" src="_images/nova-desktop.png" />
 <figcaption>
-<p><span class="caption-text">Nova’s experimental x86 desktop running on MOSA in QEMU.</span><a class="headerlink" href="#id1" title="Link to this image"></a></p>
+<p><span class="caption-text">Nova’s experimental x86 desktop, captured directly from the guest framebuffer.</span><a class="headerlink" href="#id1" title="Link to this image"></a></p>
 </figcaption>
 </figure>
 <section id="what-you-can-explore">
@@ -176,10 +176,6 @@ not a production operating system.</p>
 <li><p>32-bit ARMv8+ (in early development)</p></li>
 <li><p>64-bit ARMv8+ (in early development)</p></li>
 </ul>
-<p>Nova’s supported x64 desktop and multicore scheduler are validated in QEMU and on a physical BIOS PXE system with four
-logical processors across two physical cores. CPU graphs, mouse input and
-responsive stress workloads were confirmed. Hardware and firmware requirements
-still apply, and multicore GC remains unsupported; see <a class="reference internal" href="demos.html"><span class="doc">Demos</span></a>.</p>
 <p>The MOSA compiler supports most object and non-object oriented code, including but not limited to:</p>
 <ul class="simple">
 <li><p>Generic Code (e.g. List&lt;T&gt;)</p></li>
