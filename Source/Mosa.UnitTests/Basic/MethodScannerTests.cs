@@ -112,6 +112,15 @@ public static class MethodScannerTests
 	[MethodImpl(MethodImplOptions.NoInlining)]
 	private static int CallGenericInterface(IGenericValue<int> value) => value.GetValue(1);
 
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	private static int NestedInlineLeaf(int value) => value * 7 + 3;
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	private static int NestedInlineWrapper(int value) => NestedInlineLeaf(value) + 5;
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private static int CallNestedInline(int value) => NestedInlineWrapper(value);
+
 	[MosaUnitTest]
 	public static int VirtualOverride() => CallVirtual(new Derived());
 
@@ -144,4 +153,9 @@ public static class MethodScannerTests
 
 	[MosaUnitTest]
 	public static int BoxedInterface() => CallInterface(new BoxedValue());
+
+	[MosaUnitTest(0)]
+	[MosaUnitTest(17)]
+	[MosaUnitTest(-19)]
+	public static int NestedInlineCall(int value) => CallNestedInline(value);
 }
