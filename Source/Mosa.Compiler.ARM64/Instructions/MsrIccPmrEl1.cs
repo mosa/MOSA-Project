@@ -26,7 +26,7 @@ public sealed class MsrIccPmrEl1 : ARM64Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.IsInteger && node.Operand1.IsInt64 && node.Operand1.Register.RegisterCode != 31)
 		{
-			opcodeEncoder.Append24Bits(0xD518C6);
+			opcodeEncoder.Append24Bits(0xD51846);
 			opcodeEncoder.Append3Bits(0b000);
 			opcodeEncoder.Append5Bits(node.Operand1.Register.RegisterCode);
 

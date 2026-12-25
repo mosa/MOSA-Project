@@ -75,7 +75,7 @@ public sealed class MethodData
 
 	public bool DoNotInline { get; set; }
 
-	public bool IsReferenced { get; set; }
+	public bool IsReferenced => Volatile.Read(ref isReferenced) != 0;
 
 	public bool HasCode { get; set; }
 
@@ -111,6 +111,7 @@ public sealed class MethodData
 	private readonly object _lock = new object();
 
 	private InlineMethodData InlineMethodData;
+	private int isReferenced;
 
 	#endregion Data Members
 
@@ -128,7 +129,6 @@ public sealed class MethodData
 		DoNotInline = false;
 		InlineMethodData = new InlineMethodData(null, 0);
 		IsDevirtualized = false;
-		IsReferenced = false;
 		HasCode = false;
 		IsInvoked = false;
 		AggressiveInlineRequested = false;
@@ -143,6 +143,8 @@ public sealed class MethodData
 	}
 
 	#region Methods
+
+	public bool MarkReferenced() => Interlocked.Exchange(ref isReferenced, 1) == 0;
 
 	public void AddLabelRegion(int label, int start, int length)
 	{

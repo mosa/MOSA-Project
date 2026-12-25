@@ -30,5 +30,14 @@ public sealed class CallStatic : BasePlugTransform
 		MakeCall(transform, context, call, result, operands);
 
 		transform.MethodScanner.MethodDirectInvoked(call.Method, transform.Method);
+
+		if (transform.MethodScanner.IsEnabled)
+		{
+			// A call copied from an inlined body may still target an inline-only method.
+			var methodData = transform.Compiler.GetMethodData(method);
+
+			if (methodData.MarkReferenced())
+				transform.Compiler.MethodScheduler.Schedule(method);
+		}
 	}
 }

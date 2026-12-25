@@ -583,7 +583,7 @@
 			"OperandCount": 1,
 			"ResultCount": 0,
 			"Description": "Write the interrupt controller priority mask register",
-			"OpcodeEncoding": [{ "Condition": "[gpr64nosp]", "Encoding": "0xD518|0xC6|000|[rt]", "Append": "rt=reg5:o1" }]
+			"OpcodeEncoding": [{ "Condition": "[gpr64nosp]", "Encoding": "0xD518|0x46|000|[rt]", "Append": "rt=reg5:o1" }]
 		},
 		{
 			"Name": "MsrIccIgrpen1El1",
