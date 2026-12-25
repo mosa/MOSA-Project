@@ -68,7 +68,11 @@
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="unit-tests.html">Unit tests</a></li>
 <li class="toctree-l1"><a class="reference internal" href="baremetal-benchmarks.html">Bare-metal compiler benchmarks</a></li>
-<li class="toctree-l1 current"><a class="current reference internal" href="#">Create core library</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Create core library</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#tinycorelib-mutex-support">TinyCoreLib mutex support</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#running-the-utility">Running the utility</a></li>
+</ul>
+</li>
 <li class="toctree-l1"><a class="reference internal" href="source-code-generator.html">Source code generator</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Settings</span></p>
@@ -158,6 +162,33 @@
 </tr>
 </tbody>
 </table>
+<section id="tinycorelib-mutex-support">
+<h2>TinyCoreLib mutex support<a class="headerlink" href="#tinycorelib-mutex-support" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">System.Threading.Mutex</span></code> provides atomic, recursive ownership by the current
+thread. Only the owner may release it; a non-owner receives
+<code class="docutils literal notranslate"><span class="pre">ApplicationException</span></code>. <code class="docutils literal notranslate"><span class="pre">WaitOne()</span></code> waits until acquisition, while timed
+waits return <code class="docutils literal notranslate"><span class="pre">false</span></code> when their deadline expires. Waiting retries briefly,
+then yields through the existing scheduler path. It is not a queued wait and
+does not guarantee fairness or detect abandoned mutexes.</p>
+<p>Named lookup and creation are synchronized within the process. <code class="docutils literal notranslate"><span class="pre">OpenExisting</span></code>
+and <code class="docutils literal notranslate"><span class="pre">TryOpenExisting</span></code> return the registered instance; constructors using the
+same name share its state. Unlike .NET’s independent native handles, these
+aliases share disposal: closing an unowned alias invalidates all aliases.
+Disposing a held mutex throws <code class="docutils literal notranslate"><span class="pre">InvalidOperationException</span></code> without releasing
+it. Release every recursive acquisition before disposal.</p>
+<p>Kernel plugs supply the thread identity and monotonic clock because
+TinyCoreLib’s thread and clock APIs are still stubs. Timed contention currently
+requires the platform’s boot uptime clock (100 ms resolution). Deadlines include
+an extra clock quantum to avoid expiring early; scheduling can add further delay.
+If that clock is unavailable, a positive timed wait throws
+<code class="docutils literal notranslate"><span class="pre">PlatformNotSupportedException</span></code> rather than using an iteration count as time.
+Uncontended, zero-timeout, and infinite waits do not require that clock.</p>
+<p>Host regression tests in <code class="docutils literal notranslate"><span class="pre">Mosa.Kernel.BareMetal.xUnit</span></code> link the actual mutex
+and wait-handle sources and use real .NET threads for contention. They do not
+validate bare-metal scheduling or kernel clock execution.</p>
+</section>
+<section id="running-the-utility">
+<h2>Running the utility<a class="headerlink" href="#running-the-utility" title="Link to this heading"></a></h2>
 <p>To run the utility, simply execute the following command on any platform:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>dotnet<span class="w"> </span>bin/Mosa.Utility.CreateCoreLib.dll<span class="w"> </span>-o<span class="w"> </span>Output
 </pre></div>
@@ -198,6 +229,7 @@ Patching System.Threading/Volatile.cs...
 Patching System.Threading/Interlocked.cs...
 </pre></div>
 </div>
+</section>
 </section>
 
 

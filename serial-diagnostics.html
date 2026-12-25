@@ -224,14 +224,15 @@ it does not mean that unrelated tests passed. An unavailable timer reports
 sampling failure throws and does not emit <code class="docutils literal notranslate"><span class="pre">BENCHMARKS,PASS</span></code>; the current
 benchmark runner does not promise a <code class="docutils literal notranslate"><span class="pre">BENCHMARKS,FAIL</span></code> line. Missing PASS is an
 incomplete or unknown outcome, not proof of success or a specific failure.</p>
-<p>Other existing markers have different scopes:</p>
+<p>Other markers remain in use and have different scopes:</p>
 <ul class="simple">
-<li><p>Some demo entry points emit <code class="docutils literal notranslate"><span class="pre">##PASS##</span></code>. The launcher’s test monitor searches
-received lines for that marker as its success condition; this does not assert
-that every possible test or benchmark ran.</p></li>
-<li><p>The GC object extent test emits <code class="docutils literal notranslate"><span class="pre">##PASS##</span></code> or <code class="docutils literal notranslate"><span class="pre">##FAIL##</span></code>; on failure it also
-calls the fatal helper. <code class="docutils literal notranslate"><span class="pre">##FAIL##</span></code> is not a universal launcher failure
-marker. The launcher explicitly recognizes <code class="docutils literal notranslate"><span class="pre">##KILL##</span></code> as a kill signal.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">##PASS##</span></code> (two <code class="docutils literal notranslate"><span class="pre">#</span></code> characters on each side) is a success marker. The
+launcher’s test monitor treats a received line containing it as success and
+stops the guest. What it proves depends on the emitting program; it does not
+imply that unrelated tests passed.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">##FAIL##</span></code> marks failure where emitted, but is not a universal launcher
+failure signal. The GC object extent test also calls the fatal helper on failure.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">##KILL##</span></code> is recognized by the launcher as a kill signal.</p></li>
 <li><p>The optional TestWorld hardware smoke test emits <code class="docutils literal notranslate"><span class="pre">MOSA-HW-START</span> <span class="pre">&lt;run-id&gt;</span></code>,
 <code class="docutils literal notranslate"><span class="pre">MOSA-HW-ARCH</span> <span class="pre">&lt;architecture&gt;</span></code>, <code class="docutils literal notranslate"><span class="pre">MOSA-HW-PASS</span> <span class="pre">arithmetic-memory</span></code> or
 <code class="docutils literal notranslate"><span class="pre">MOSA-HW-FAIL</span> <span class="pre">arithmetic-memory</span></code>; its success path also emits

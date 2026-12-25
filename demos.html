@@ -155,6 +155,11 @@ window; press <strong>Ctrl+Alt+G</strong> afterward if input is still captured.<
 <span class="n">Linux</span><span class="p">:</span>   <span class="n">bash</span> <span class="n">Demos</span><span class="o">/</span><span class="n">Linux</span><span class="o">/</span><span class="n">Run</span><span class="o">-</span><span class="n">BareMetal</span><span class="o">.</span><span class="n">Nova</span><span class="o">.</span><span class="n">Console</span><span class="o">.</span><span class="n">x86</span><span class="o">.</span><span class="n">sh</span>
 </pre></div>
 </div>
+<p>With serial debugging enabled, Nova’s shared console shell emits <code class="docutils literal notranslate"><span class="pre">##PASS##</span></code>
+at its prompt, and its graphical desktop emits it after presenting its first
+frame. The separate x64 console shell does not emit this marker. It does not
+prove that input, wallpaper completion, or application processors work.
+Starter and TestWorld emit the marker after their initial console output.</p>
 </section>
 <section id="nova">
 <h2>Nova<a class="headerlink" href="#nova" title="Link to this heading"></a></h2>

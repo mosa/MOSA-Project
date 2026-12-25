@@ -11,6 +11,38 @@ To implement its own core library, MOSA generates a "dummy" one that includes al
     -o,\-\-output,Sets the output directory.
     -c,\-\-copy-files,"If enabled, only copies and patches the source files and stops."
 
+TinyCoreLib mutex support
+=========================
+
+``System.Threading.Mutex`` provides atomic, recursive ownership by the current
+thread. Only the owner may release it; a non-owner receives
+``ApplicationException``. ``WaitOne()`` waits until acquisition, while timed
+waits return ``false`` when their deadline expires. Waiting retries briefly,
+then yields through the existing scheduler path. It is not a queued wait and
+does not guarantee fairness or detect abandoned mutexes.
+
+Named lookup and creation are synchronized within the process. ``OpenExisting``
+and ``TryOpenExisting`` return the registered instance; constructors using the
+same name share its state. Unlike .NET's independent native handles, these
+aliases share disposal: closing an unowned alias invalidates all aliases.
+Disposing a held mutex throws ``InvalidOperationException`` without releasing
+it. Release every recursive acquisition before disposal.
+
+Kernel plugs supply the thread identity and monotonic clock because
+TinyCoreLib's thread and clock APIs are still stubs. Timed contention currently
+requires the platform's boot uptime clock (100 ms resolution). Deadlines include
+an extra clock quantum to avoid expiring early; scheduling can add further delay.
+If that clock is unavailable, a positive timed wait throws
+``PlatformNotSupportedException`` rather than using an iteration count as time.
+Uncontended, zero-timeout, and infinite waits do not require that clock.
+
+Host regression tests in ``Mosa.Kernel.BareMetal.xUnit`` link the actual mutex
+and wait-handle sources and use real .NET threads for contention. They do not
+validate bare-metal scheduling or kernel clock execution.
+
+Running the utility
+===================
+
 To run the utility, simply execute the following command on any platform:
 
 .. code-block:: bash

@@ -88,14 +88,15 @@ sampling failure throws and does not emit ``BENCHMARKS,PASS``; the current
 benchmark runner does not promise a ``BENCHMARKS,FAIL`` line. Missing PASS is an
 incomplete or unknown outcome, not proof of success or a specific failure.
 
-Other existing markers have different scopes:
+Other markers remain in use and have different scopes:
 
-* Some demo entry points emit ``##PASS##``. The launcher's test monitor searches
-  received lines for that marker as its success condition; this does not assert
-  that every possible test or benchmark ran.
-* The GC object extent test emits ``##PASS##`` or ``##FAIL##``; on failure it also
-  calls the fatal helper. ``##FAIL##`` is not a universal launcher failure
-  marker. The launcher explicitly recognizes ``##KILL##`` as a kill signal.
+* ``##PASS##`` (two ``#`` characters on each side) is a success marker. The
+  launcher's test monitor treats a received line containing it as success and
+  stops the guest. What it proves depends on the emitting program; it does not
+  imply that unrelated tests passed.
+* ``##FAIL##`` marks failure where emitted, but is not a universal launcher
+  failure signal. The GC object extent test also calls the fatal helper on failure.
+* ``##KILL##`` is recognized by the launcher as a kill signal.
 * The optional TestWorld hardware smoke test emits ``MOSA-HW-START <run-id>``,
   ``MOSA-HW-ARCH <architecture>``, ``MOSA-HW-PASS arithmetic-memory`` or
   ``MOSA-HW-FAIL arithmetic-memory``; its success path also emits
