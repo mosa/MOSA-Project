@@ -9,6 +9,7 @@ namespace Mosa.BareMetal.Nova;
 internal static class SerialCommands
 {
 	private const string RebootCommand = "MOSA.REBOOT";
+	private const string ShutdownCommand = "MOSA.SHUTDOWN";
 
 	internal static void Start()
 	{
@@ -21,7 +22,8 @@ internal static class SerialCommands
 	private static void Run()
 	{
 		var position = 0;
-		var invalid = false;
+		var reboot = true;
+		var shutdown = true;
 
 		for (;;)
 		{
@@ -38,21 +40,29 @@ internal static class SerialCommands
 
 			if (value == '\n')
 			{
-				if (!invalid && position == RebootCommand.Length)
+				if (reboot && position == RebootCommand.Length)
 					Reboot();
+				else if (shutdown && position == ShutdownCommand.Length)
+					Shutdown();
 
 				position = 0;
-				invalid = false;
-			}
-			else if (!invalid && position < RebootCommand.Length && value == RebootCommand[position])
-			{
-				position++;
+				reboot = shutdown = true;
 			}
 			else
 			{
-				invalid = true;
+				reboot &= position < RebootCommand.Length && value == RebootCommand[position];
+				shutdown &= position < ShutdownCommand.Length && value == ShutdownCommand[position];
+				if (position <= ShutdownCommand.Length)
+					position++;
 			}
 		}
+	}
+
+	private static void Shutdown()
+	{
+		Debug.WriteLineM1("I", "nova", "shutdown.accepted");
+		if (!Platform.TryShutdown())
+			Debug.WriteLineM1("E", "nova", "shutdown.failed");
 	}
 
 	private static void Reboot()

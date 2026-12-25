@@ -8,6 +8,105 @@ namespace Mosa.Utility.UnitTests.xUnit;
 public class SerialMonitorTests
 {
 	[Theory]
+	[InlineData("M1 I nova shutdown.accepted", true)]
+	[InlineData("M1 E nova shutdown.accepted", false)]
+	[InlineData("M1 I nova shutdown.failed", false)]
+	[InlineData("prefix M1 I nova shutdown.accepted", false)]
+	[InlineData("M1 I nova shutdown.accepted garbage", false)]
+	public void ShutdownAcknowledgementRequiresExactValidRecord(string line, bool expected)
+	{
+		Assert.Equal(expected, SerialMonitor.IsShutdownAcknowledged(line));
+	}
+
+	[Theory]
+	[InlineData('c', true)]
+	[InlineData('s', true)]
+	[InlineData('w', true)]
+	[InlineData('a', true)]
+	[InlineData('n', true)]
+	[InlineData('o', true)]
+	[InlineData('r', false)]
+	[InlineData('p', false)]
+	[InlineData('\0', false)]
+	[InlineData(null, false)]
+	public void ExplicitCancelShutdownOrWakeDisarmsRecovery(char? command, bool expected)
+	{
+		Assert.Equal(expected, SerialMonitor.CancelsRecovery(command));
+	}
+
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public async Task ManualPowerInvokesExactlyOneActionWithProvidedToken(bool turnOn)
+	{
+		using var cancellation = new CancellationTokenSource();
+		var calls = 0;
+		var messages = new List<string>();
+
+		await SerialMonitor.ExecuteManualPowerAsync(turnOn, token =>
+		{
+			Assert.Equal(cancellation.Token, token);
+			calls++;
+			return Task.CompletedTask;
+		}, messages.Add, cancellation.Token);
+
+		Assert.Equal(1, calls);
+		Assert.Single(messages);
+		Assert.Contains(turnOn ? "power on requested" : "power off requested", messages[0]);
+		Assert.Contains("recovery are disabled", messages[0]);
+		if (!turnOn)
+			Assert.Contains("Wake-on-LAN requires restoring external power", messages[0]);
+	}
+
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public async Task UnavailableManualPowerReportsWithoutAction(bool turnOn)
+	{
+		var messages = new List<string>();
+
+		await SerialMonitor.ExecuteManualPowerAsync(turnOn, null, messages.Add, CancellationToken.None);
+
+		Assert.Equal("[POWER] External power control is available in remote-debug only.", Assert.Single(messages));
+	}
+
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public async Task ManualPowerFailureIsNotSwallowedOrRetried(bool turnOn)
+	{
+		var calls = 0;
+		var failure = new InvalidOperationException("Power request failed.");
+
+		var observed = await Assert.ThrowsAsync<InvalidOperationException>(() => SerialMonitor.ExecuteManualPowerAsync(turnOn, _ =>
+		{
+			calls++;
+			return Task.FromException(failure);
+		}, _ => { }, CancellationToken.None));
+
+		Assert.Same(failure, observed);
+		Assert.Equal(1, calls);
+	}
+
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public async Task CancelledManualPowerDoesNotInvokeAction(bool turnOn)
+	{
+		using var cancellation = new CancellationTokenSource();
+		cancellation.Cancel();
+		var calls = 0;
+
+		await Assert.ThrowsAnyAsync<OperationCanceledException>(() => SerialMonitor.ExecuteManualPowerAsync(turnOn, _ =>
+		{
+			calls++;
+			return Task.CompletedTask;
+		}, _ => { }, cancellation.Token));
+
+		Assert.Equal(0, calls);
+	}
+
+	[Theory]
 	[InlineData(599999, false)]
 	[InlineData(600000, true)]
 	[InlineData(600001, true)]
