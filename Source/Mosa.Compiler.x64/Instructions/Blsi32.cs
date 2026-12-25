@@ -37,18 +37,11 @@ public sealed class Blsi32 : X64Instruction
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
 		opcodeEncoder.Append8Bits(0xC4);
-		opcodeEncoder.Append1Bit(0b1);
-		opcodeEncoder.Append1Bit(0b1);
-		opcodeEncoder.Append1BitNot(node.Operand1.Register.RegisterCode >> 3);
-		opcodeEncoder.Append4Bits(0b0001);
-		opcodeEncoder.Append1Bit(0b0);
-		opcodeEncoder.Append1Bit(0b0);
-		opcodeEncoder.Append4BitsNot(node.Result.Register.RegisterCode);
-		opcodeEncoder.Append1Bit(0b0);
-		opcodeEncoder.Append2Bits(0b00);
-		opcodeEncoder.Append8Bits(0xF3);
 		opcodeEncoder.Append2Bits(0b11);
-		opcodeEncoder.Append3Bits(0b011);
+		opcodeEncoder.Append1BitNot(node.Operand1.Register.RegisterCode >> 3);
+		opcodeEncoder.Append6Bits(0b000100);
+		opcodeEncoder.Append4BitsNot(node.Result.Register.RegisterCode);
+		opcodeEncoder.Append16Bits(0x1E7B);
 		opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);
 
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());

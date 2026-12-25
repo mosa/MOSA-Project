@@ -12,10 +12,17 @@ public static class PlatformPlug
 	private const uint BootReservedSize = 16 * 4096;
 	private const uint PhysicalMemorySize = 1024 * 1024 * 1024;
 	private const uint InitialGCMemoryPoolAddress = 0x03000000;  // @ 48MB
-	private const uint InitialGCMemoryPoolSize = 16 * 1024 * 1024;  // [Size=16MB]
+	private const uint InitialGCMemoryPoolSize = 16 * 1024 * 1024 - 0x2000;  // [Size=16MB minus framebuffer workspace]
 
 	public static void ForceInclude()
 	{ }
+
+	[Plug("System.Threading.Thread::Yield")]
+	public static bool ThreadYield()
+	{
+		BareMetal.Scheduler.YieldForMonitor();
+		return true;
+	}
 
 	[NoSafePoint]
 	[Plug("Mosa.Runtime.MonitorSupport::GetCurrentOwner")]
@@ -43,8 +50,22 @@ public static class PlatformPlug
 	}
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::Initialize")]
-	public static void Initialize()
-	{ }
+	public static void Initialize() => VideoCoreFramebuffer.Initialize();
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetBootFramebufferResponse")]
+	public static Pointer GetBootFramebufferResponse() => VideoCoreFramebuffer.Response;
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetBootFramebufferRange")]
+	public static AddressRange GetBootFramebufferRange() => VideoCoreFramebuffer.MemoryRange;
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetBootFramebufferWorkspaceRange")]
+	public static AddressRange GetBootFramebufferWorkspaceRange() => VideoCoreFramebuffer.WorkspaceRange;
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::StartSecondaryProcessors")]
+	public static void StartSecondaryProcessors() => SecondaryProcessors.Start();
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetProcessorCount")]
+	public static int GetProcessorCount() => SecondaryProcessors.ProcessorCount;
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetBootReservedRegion")]
 	public static AddressRange GetBootReservedRegion() => new AddressRange(BootReservedAddress, BootReservedSize);
@@ -90,17 +111,33 @@ public static class PlatformPlug
 
 	public static class InterruptPlug
 	{
-		//[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Setup")]
-		//public static void Setup() => IDT.Setup();
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Initialize")]
+		public static void Initialize() => InterruptController.Initialize();
 
-		//[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::SetHandler")]
-		//public static void SetHandler(InterruptHandler handler) => IDT.SetInterruptHandler(handler);
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::SetHandler")]
+		public static void SetHandler(InterruptHandler handler) => InterruptController.SetHandler(handler);
 
-		//[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Enable")]
-		//public static void Enable() => Native.Sti();
+		[NoSafePoint]
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::GetDeviceIRQ")]
+		public static int GetDeviceIRQ(uint interrupt) => interrupt < 32 ? (int)interrupt : -1;
 
-		//[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Disable")]
-		//public static void Disable() => Native.Cli();
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Enable")]
+		public static void Enable() => InterruptController.Enable();
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Disable")]
+		public static void Disable() => InterruptController.Disable();
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::SaveAndDisable")]
+		public static uint SaveAndDisable() => InterruptController.SaveAndDisableInterrupts();
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Restore")]
+		public static void Restore(uint state) => InterruptController.RestoreInterrupts(state);
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::EnableIRQ")]
+		public static void EnableIRQ(byte irq) => InterruptController.EnableIRQ(irq);
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::DisableIRQ")]
+		public static void DisableIRQ(byte irq) => InterruptController.DisableIRQ(irq);
 	}
 
 	public static class IOPlugPlug

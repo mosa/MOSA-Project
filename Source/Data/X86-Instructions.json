@@ -1018,6 +1018,77 @@
 			]
 		},
 		{
+			"Name": "Xsave",
+			"FamilyName": "X86",
+			"FlagsUnchanged": "ZCSOP",
+			"OperandCount": 3,
+			"ResultCount": 0,
+			"MemoryRead": "true",
+			"MemoryWrite": "true",
+			"UnspecifiedSideEffect": "true",
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[register][eax][edx]",
+					"Encoding": "[x86],opcode=0x0F,opcode2=0xAE,mod=01,reg=100,rm=100,scale=00,index=100,base=reg3:o1,displacement=0x00"
+				},
+				{
+					"Condition": "[constant][eax][edx]",
+					"Encoding": "[x86],opcode=0x0F,opcode2=0xAE,mod=00,reg=100,rm=101,displacement=int32:o1"
+				}
+			]
+		},
+		{
+			"Name": "Xrstor",
+			"FamilyName": "X86",
+			"FlagsUnchanged": "ZCSOP",
+			"OperandCount": 3,
+			"ResultCount": 0,
+			"MemoryRead": "true",
+			"UnspecifiedSideEffect": "true",
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[register][eax][edx]",
+					"Encoding": "[x86],opcode=0x0F,opcode2=0xAE,mod=01,reg=101,rm=100,scale=00,index=100,base=reg3:o1,displacement=0x00"
+				},
+				{
+					"Condition": "[constant][eax][edx]",
+					"Encoding": "[x86],opcode=0x0F,opcode2=0xAE,mod=00,reg=101,rm=101,displacement=int32:o1"
+				}
+			]
+		},
+		{
+			"Name": "Xgetbv",
+			"FamilyName": "X86",
+			"FlagsUnchanged": "ZCSOP",
+			"OperandCount": 1,
+			"ResultCount": 2,
+			"UnspecifiedSideEffect": "true",
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[xgetbv]",
+					"Encoding": "[x86],opcode=0x0F,opcode2=0x01,opcode3=0xD0"
+				}
+			]
+		},
+		{
+			"Name": "Xsetbv",
+			"FamilyName": "X86",
+			"FlagsUnchanged": "ZCSOP",
+			"OperandCount": 3,
+			"ResultCount": 0,
+			"UnspecifiedSideEffect": "true",
+			"ThreeTwoAddressConversion": "false",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[ecx][eax][edx]",
+					"Encoding": "[x86],opcode=0x0F,opcode2=0x01,opcode3=0xD1"
+				}
+			]
+		},
+		{
 			"Name": "Invlpg",
 			"FamilyName": "X86",
 			"FlagsCleared": "",
@@ -1445,7 +1516,7 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "",
-					"Encoding": "[x86],opcode=01100110,opcode2=00001111,opcode3=0x6E,mod=11,reg=reg3:o1,rm=reg3:r"
+					"Encoding": "[x86],opcode=01100110,opcode2=00001111,opcode3=0x6E,mod=11,reg=reg3:r,rm=reg3:o1"
 				}
 			]
 		},
@@ -2960,6 +3031,25 @@
 				{
 					"Condition": "",
 					"Encoding": "[x86],opcode=01100110,opcode2=00001111,opcode3=00111010,opcode4=00010110,mod=11,reg=reg3:o1,rm=reg3:r,immediate=int8:o2"
+				}
+			]
+		},
+		{
+			"Name": "Pinsrd32",
+			"FamilyName": "X86",
+			"FlagsCleared": "",
+			"FlagsModified": "",
+			"FlagsSet": "",
+			"FlagsUnchanged": "ZCSOP",
+			"FlagsUndefined": "",
+			"FlagsUsed": "",
+			"OperandCount": 3,
+			"ResultCount": 1,
+			"ThreeTwoAddressConversion": "true",
+			"OpcodeEncoding": [
+				{
+					"Condition": "",
+					"Encoding": "[x86],opcode=0x66,opcode2=0x0F,opcode3=0x3A,opcode4=0x22,mod=11,reg=reg3:r,rm=reg3:o2,immediate=int8:o3"
 				}
 			]
 		},

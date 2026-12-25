@@ -1,8 +1,10 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using Mosa.Compiler.ARM64.CompilerStages;
 using Mosa.Compiler.ARM64.Stages;
 using Mosa.Compiler.Common.Exceptions;
 using Mosa.Compiler.Framework;
+using Mosa.Compiler.Framework.CompilerStages;
 using Mosa.Compiler.Framework.Linker.Elf;
 using Mosa.Compiler.Framework.Stages;
 using Mosa.Utility.Configuration;
@@ -17,6 +19,7 @@ public sealed class Architecture : BaseArchitecture
 	/// <summary>
 	/// Gets the type of the elf machine.
 	/// </summary>
+	// The ELF ABI identifies ARM64 as EM_AARCH64 (MachineType.AArch64).
 	public override MachineType ElfMachineType => MachineType.AArch64;
 
 	/// <summary>
@@ -167,7 +170,7 @@ public sealed class Architecture : BaseArchitecture
 	/// <param name="settings">The settings.</param>
 	public override void UpdateSetting(MosaSettings settings)
 	{
-		// AArch64 relocations and ELF structures are only defined for ELF64.
+		// ARM64 relocations and ELF structures are only defined for ELF64.
 		settings.LinkerFormat = "elf64";
 	}
 
@@ -185,6 +188,8 @@ public sealed class Architecture : BaseArchitecture
 	/// <param name="pipeline">The pipeline to extend.</param>
 	public override void ExtendCompilerPipeline(Pipeline<BaseCompilerStage> pipeline, MosaSettings mosaSettings)
 	{
+		if (mosaSettings.ImageFirmware == "uefi")
+			pipeline.InsertAfterFirst<TypeInitializerStage>(new LimineStage());
 	}
 
 	/// <summary>

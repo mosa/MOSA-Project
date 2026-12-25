@@ -65,6 +65,30 @@ public class InlineOperandMappingTests
 		Assert.Same(Operand.Constant32_0, high);
 	}
 
+	[Theory]
+	[InlineData(0, false)]
+	[InlineData(1, true)]
+	[InlineData(2, true)]
+	[InlineData(3, false)]
+	public void DetectUnsupportedCompoundParameterAccess(int kind, bool expected)
+	{
+		var parameters = new Parameters(false);
+		var parameter = parameters.Allocate(kind == 3 ? PrimitiveType.Int64 : PrimitiveType.ValueType, default, "value", 8, 8);
+		var blocks = new BasicBlocks();
+		var context = new Context(blocks.CreateBlock().AfterFirst);
+		var registers = new VirtualRegisters(false);
+
+		if (kind == 0)
+			context.SetInstruction(IR.LoadParamCompound, new LocalStack(false).Allocate(PrimitiveType.ValueType), parameter);
+		else if (kind == 2)
+			context.SetInstruction(IR.StoreParam64, null, parameter, registers.Allocate64());
+		else
+			context.SetInstruction(IR.LoadParam64, registers.Allocate64(), parameter);
+
+		var method = typeof(InlineEvaluationStage).GetMethod("HasUnsupportedCompoundParameterAccess", BindingFlags.Static | BindingFlags.NonPublic);
+		Assert.Equal(expected, (bool)method.Invoke(null, [blocks]));
+	}
+
 	private static (Operand Low, Operand High) MapParameterHalves(Operand argument)
 	{
 		var parameters = new Parameters(true);

@@ -13,8 +13,5 @@ public static class FloatingPointTransforms
 	{
 		ConvertI64ToR8.Instance,
 		ConvertU64ToR8.Instance,
-
-		RemR4NotSupported.Instance,
-		RemR8NotSupported.Instance,
 	};
 }

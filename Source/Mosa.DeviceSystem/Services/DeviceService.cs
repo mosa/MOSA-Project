@@ -278,6 +278,9 @@ public sealed class DeviceService : BaseService
 			irqDispatch.AddStarted(irq, device);
 		else
 			irqDispatch.Add(irq, device);
+
+		if (device.Status == DeviceStatus.Online)
+			HAL.EnableHardwareInterrupt((byte)irq);
 	}
 
 	public void ReleaseInterruptHandler(Device device)
@@ -290,6 +293,8 @@ public sealed class DeviceService : BaseService
 			return;
 
 		irqDispatch.Remove(irq, device);
+		if (!irqDispatch.HasHandlers(irq))
+			HAL.DisableHardwareInterrupt((byte)irq);
 	}
 
 	#endregion Interrupts

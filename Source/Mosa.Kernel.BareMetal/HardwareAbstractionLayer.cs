@@ -23,6 +23,10 @@ public class HardwareAbstractionLayer : BaseHardwareAbstraction
 
 	public override void DisableInterrupts() => Platform.Interrupt.Disable();
 
+	public override void EnableHardwareInterrupt(byte irq) => Platform.Interrupt.EnableIRQ(irq);
+
+	public override void DisableHardwareInterrupt(byte irq) => Platform.Interrupt.DisableIRQ(irq);
+
 	[NoSafePoint]
 	public override uint SaveAndDisableInterrupts() => Platform.Interrupt.SaveAndDisable();
 

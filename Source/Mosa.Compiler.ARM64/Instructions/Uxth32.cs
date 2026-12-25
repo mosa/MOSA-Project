@@ -24,15 +24,8 @@ public sealed class Uxth32 : ARM64Instruction
 
 		if (node.Operand1.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append2Bits(0b10);
-			opcodeEncoder.Append4Bits(0b1001);
-			opcodeEncoder.Append2Bits(0b10);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append4Bits(0b0000);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append4Bits(0b0011);
-			opcodeEncoder.Append2Bits(0b11);
+			opcodeEncoder.Append16Bits(0x5300);
+			opcodeEncoder.Append6Bits(0b001111);
 			opcodeEncoder.Append5Bits(node.Operand1.Register.RegisterCode);
 			opcodeEncoder.Append5Bits(node.Result.Register.RegisterCode);
 

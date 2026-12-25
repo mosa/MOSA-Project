@@ -17,7 +17,7 @@ internal static partial class IntrinsicMethods
 		var rsp = transform.PhysicalRegisters.Allocate64(CPURegister.RSP);
 
 		context.SetInstruction(X64.Mov64, rsp, v0);
-		AppendInterruptRestore(context, transform);
+		var returnContext = new Context(context.Node);
 
 		// future - common code (refactor opportunity)
 		context.GotoNext();
@@ -40,5 +40,6 @@ internal static partial class IntrinsicMethods
 		}
 
 		nextBlocks.Clear();
+		AppendInterruptRestore(returnContext, transform);
 	}
 }

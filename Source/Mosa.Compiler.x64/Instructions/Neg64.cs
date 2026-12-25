@@ -36,14 +36,10 @@ public sealed class Neg64 : X64Instruction
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
 		opcodeEncoder.SuppressByte(0x40);
-		opcodeEncoder.Append4Bits(0b0100);
-		opcodeEncoder.Append1Bit(0b1);
-		opcodeEncoder.Append1Bit(0b0);
-		opcodeEncoder.Append1Bit(0b0);
+		opcodeEncoder.Append7Bits(0b0100100);
 		opcodeEncoder.Append1Bit(node.Result.Register.RegisterCode >> 3);
 		opcodeEncoder.Append8Bits(0xF7);
-		opcodeEncoder.Append2Bits(0b11);
-		opcodeEncoder.Append3Bits(0b011);
+		opcodeEncoder.Append5Bits(0b11011);
 		opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
 
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());

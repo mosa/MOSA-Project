@@ -555,7 +555,10 @@ public sealed class Canvas
 			numerator = -numerator;
 			denominator = -denominator;
 		}
-		return (numerator + (numerator < 0 ? -denominator / 2 : denominator / 2)) / denominator;
+
+		var rounding = (numerator < 0 ? -denominator : denominator) / 2;
+
+		return (numerator + rounding) / denominator;
 	}
 
 	private static int ToFixed(float value)

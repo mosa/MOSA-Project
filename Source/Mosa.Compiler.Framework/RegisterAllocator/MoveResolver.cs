@@ -235,7 +235,7 @@ public sealed class MoveResolver
 				case ResolvedMoveType.Load when move.From.Register.IsParamLoadOnly:
 					// Assumes that loads are three operands
 					var node = move.From.Register.ParamLoadNode;
-					context.AppendInstruction(node.Instruction, move.Destination, node.Operand1, node.Operand2);
+					context.AppendInstruction(node.Instruction, node.Options, move.Destination, node.Operand1, node.Operand2);
 					break;
 			}
 

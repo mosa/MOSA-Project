@@ -111,6 +111,7 @@ public static class Program
     private static object[] abandonedMonitorGates;
     private static Pointer[] extendedStates;
     private static int extendedStatesVerified;
+    private static int xsaveProcessors;
     private static object[] monitorGates;
     private static int[] monitorReady;
     private static int[] monitorAttempted;
@@ -303,6 +304,9 @@ public static class Program
             Debug.Fatal();
         }
 
+        if ((Native.GetCR4() & (1u << 18)) != 0)
+            Interlocked.Increment(ref xsaveProcessors);
+
         var bit = 1 << processor;
         while (true)
         {
@@ -431,6 +435,7 @@ public static class Program
         var expectedSum = processorCount * (processorCount + 1) / 2 * Iterations;
         Debug.WriteLine("Multicore lock stress: processors: ", (ulong)processorCount);
         Debug.WriteLine("Multicore lock stress: processor mask: ", (ulong)processorMask);
+        Debug.WriteLine("Multicore lock stress: XSAVE processors: ", (ulong)xsaveProcessors);
         Debug.WriteLine("Multicore lock stress: count: ", (ulong)count);
         Debug.WriteLine("Multicore lock stress: sum: ", (ulong)sum);
         Debug.WriteLine("Multicore lock stress: overlaps: ", (ulong)overlaps);

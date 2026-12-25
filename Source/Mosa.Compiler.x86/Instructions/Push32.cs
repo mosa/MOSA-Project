@@ -24,8 +24,7 @@ public sealed class Push32 : X86Instruction
 
 		if (node.Operand1.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append4Bits(0b0101);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append5Bits(0b01010);
 			opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());

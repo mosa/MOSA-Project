@@ -32,7 +32,6 @@ public static class IRTransforms
 		CompareR8.Instance,
 		Compare32x32.Instance,
 		ConvertR4ToR8.Instance,
-		ConvertR4ToI32.Instance,
 		ConvertR8ToR4.Instance,
 		ConvertI32ToR4.Instance,
 		ConvertI32ToR8.Instance,

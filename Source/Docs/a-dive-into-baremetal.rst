@@ -138,7 +138,7 @@ specific number of pages, and maps those to become virtual pages instead of phys
 
 .. code-block:: csharp
 
-    InterruptManager.Setup();
+    InterruptManager.Initialize();
 
 Just like ``PageTable``, the ``InterruptManager`` class is a tiny wrapper around ``Platform.Interrupt``, as well as
 ``InterruptQueue``. The latter is pretty self-explanatory, it allows interrupts to be queued for execution, so to speak.
@@ -398,7 +398,7 @@ method. Platform exceptions are decoded separately, while hardware IRQs are forw
 ``InterruptQueue``.
 
 The x64 path installs a 256-entry, 16-byte IDT with a distinct compiler-generated stub for every vector. The stubs
-normalize hardware error-code frames, preserve general-purpose and FXSAVE-managed state, and use ``IRETQ`` to return.
+normalize hardware error-code frames, preserve general-purpose and floating-point state, and use ``IRETQ`` to return.
 Exceptions are fatal; PIC interrupts (vectors 32-47) are dispatched through the registered handler and acknowledged,
 and vectors 33-47 are also queued. Vector 250 reaches the registered unit-test handler and interrupt queue without a PIC
 acknowledgment. Vector 255 is reserved for local-APIC spurious interrupts and returns without an acknowledgment. The
@@ -572,15 +572,13 @@ The BSP starts processors sequentially and stops after a failed acknowledgement 
 APs remain parked after initialization until the BSP starts its scheduler. The BSP then publishes a managed-entry address
 to each acknowledged AP with a scheduler slot. Each AP validates its local
 APIC attachment, loads the kernel IDT and initializes the kernel scheduler's per-processor state before dispatching.
-x86 interrupt entry preserves x87, MMX, XMM and MXCSR state in a 16-byte aligned FXSAVE area below the existing general-purpose
-frame. Normal return and scheduler dispatch restore it with FXRSTOR. New threads receive an empty x87 stack, zero XMM state
-and default floating-point control registers. IRETD restores the saved interrupt flags without an intervening STI window.
-AVX/XSAVE state is not supported. Each AP enables its own SSE/FXSAVE support before installing the kernel IDT.
-Parked acknowledgements alone do not establish multicore scheduling, and startup failures are not recovered automatically.
-
-The x64 runtime also exposes FXSAVE64 and FXRSTOR64 intrinsics using a 16-byte aligned 512-byte area. Their 64-bit image
-includes XMM0-XMM15 and full-width x87 instruction and data pointers; it does not include AVX/XSAVE-managed state. These
-intrinsics do not by themselves add extended-state preservation to the x64 interrupt or scheduler paths.
+On x86 and x64, interrupt entry and scheduler dispatch preserve x87, MMX, XMM and MXCSR state. When the processor
+supports XSAVE, each processor enables OSXSAVE and configures XCR0 for x87 and SSE; interrupts use XSAVE and XRSTOR with
+a 64-byte-aligned state area. Processors without XSAVE use FXSAVE and FXRSTOR. New threads receive an empty x87 stack,
+zero XMM state and default floating-point control registers. The x86 IRETD path restores the saved interrupt flags without
+an intervening STI window. AVX and other extended state components are not enabled or preserved. Each AP configures its
+own state support before installing the kernel IDT. Parked acknowledgements alone do not establish multicore scheduling,
+and startup failures are not recovered automatically.
 
 x86 monitors encode a stable scheduler thread-slot owner and recursion count in the object lock word. Contending managed
 threads yield when interrupts are enabled, allowing a same-core owner to resume. Interrupt-disabled callers and pre-scheduler

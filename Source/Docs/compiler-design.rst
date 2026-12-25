@@ -75,6 +75,13 @@ enters ``Mosa.Runtime.StartUp.Initialize`` to run normal kernel startup and the 
 An invalid or overloaded ``LimineInitialize`` is a compilation error.
 This selection does not depend on the input assembly filename.
 
+ARM64 UEFI uses the same Limine framebuffer request and response layout as x64, so GOP-backed
+framebuffers are exposed through ``Platform.GetBootFramebufferResponse``. The ARM64 Limine entry
+passes the request block to the application's ``static void LimineInitialize(ulong request)``
+method and initializes the framebuffer response first. ARM64 UEFI images currently require this
+custom entry because the standard ARM64 kernel memory-map and boot initialization path is not yet
+implemented.
+
 Intermediate Representations
 ----------------------------
 

@@ -206,6 +206,44 @@ public class WindowsCanvasTests
 		Assert.Equal(before, after);
 	}
 
+	[Fact]
+	public void DivideRoundedPreservesOriginalArithmeticAtBoundaries()
+	{
+		var method = typeof(Canvas).GetMethod("DivideRounded", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+		var values = new long[] { long.MinValue, long.MinValue + 1, -3, -2, -1, 0, 1, 2, 3, long.MaxValue };
+
+		Assert.NotNull(method);
+
+		foreach (var numerator in values)
+		{
+			foreach (var denominator in values)
+			{
+				if (denominator == 0)
+					continue;
+
+				var n = numerator;
+				var d = denominator;
+
+				unchecked
+				{
+					if (d < 0)
+					{
+						n = -n;
+						d = -d;
+					}
+
+					var expected = (n + (n < 0 ? -d / 2 : d / 2)) / d;
+					var actual = (long)method.Invoke(null, new object[] { numerator, denominator });
+
+					Assert.Equal(expected, actual);
+				}
+			}
+		}
+
+		var error = Assert.Throws<System.Reflection.TargetInvocationException>(() => method.Invoke(null, new object[] { 1L, 0L }));
+		Assert.IsType<DivideByZeroException>(error.InnerException);
+	}
+
 	private static void AssertGolden(string shape, string expected, Surface surface)
 	{
 		var actual = new System.Text.StringBuilder();

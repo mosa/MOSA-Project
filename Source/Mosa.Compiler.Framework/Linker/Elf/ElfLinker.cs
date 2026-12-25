@@ -241,7 +241,7 @@ public sealed class ElfLinker
 		if (!Linker.MosaSettings.EmitStaticRelocations)
 			return;
 
-		// AArch64 uses RELA entries with explicit addends, including zero addends.
+		// ARM64 uses RELA entries with explicit addends, including zero addends.
 		var forceAddend = MachineType == MachineType.AArch64;
 
 		foreach (var kind in MosaLinker.SectionKinds)
@@ -685,13 +685,13 @@ public sealed class ElfLinker
 			if (linkType == LinkType.RelativeOffset26x4)
 			{
 				if (linkRequest.PatchBitOffset != 0 || linkRequest.PatchBitSize != 26 || linkRequest.PatchValueShift != 2 || linkRequest.PatchContainerSize != 32)
-					throw new CompilerException("Invalid AArch64 branch relocation field layout.");
+					throw new CompilerException("Invalid ARM64 branch relocation field layout.");
 
 				return RelocationType.R_AARCH64_CALL26;
 			}
 
 			if (linkRequest.PatchBitOffset != 0 || linkRequest.PatchValueShift != 0 || linkRequest.PatchContainerSize != 0)
-				throw new CompilerException("AArch64 data relocations require an unshifted, byte-aligned patch field.");
+				throw new CompilerException("ARM64 data relocations require an unshifted, byte-aligned patch field.");
 
 			if (linkType == LinkType.AbsoluteAddress)
 			{
@@ -700,7 +700,7 @@ public sealed class ElfLinker
 					16 => RelocationType.R_AARCH64_ABS16,
 					32 => RelocationType.R_AARCH64_ABS32,
 					64 => RelocationType.R_AARCH64_ABS64,
-					_ => throw new CompilerException($"Unsupported AArch64 absolute relocation width: {linkRequest.PatchBitSize}"),
+					_ => throw new CompilerException($"Unsupported ARM64 absolute relocation width: {linkRequest.PatchBitSize}"),
 				};
 			}
 
@@ -711,11 +711,11 @@ public sealed class ElfLinker
 					16 => RelocationType.R_AARCH64_PREL16,
 					32 => RelocationType.R_AARCH64_PREL32,
 					64 => RelocationType.R_AARCH64_PREL64,
-					_ => throw new CompilerException($"Unsupported AArch64 relative relocation width: {linkRequest.PatchBitSize}"),
+					_ => throw new CompilerException($"Unsupported ARM64 relative relocation width: {linkRequest.PatchBitSize}"),
 				};
 			}
 
-			throw new CompilerException($"Unsupported AArch64 relocation for {linkType} with a {linkRequest.PatchBitSize}-bit patch.");
+			throw new CompilerException($"Unsupported ARM64 relocation for {linkType} with a {linkRequest.PatchBitSize}-bit patch.");
 		}
 
 		return RelocationType.R_386_NONE;

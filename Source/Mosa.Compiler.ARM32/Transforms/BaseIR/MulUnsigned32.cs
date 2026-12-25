@@ -15,10 +15,5 @@ public sealed class MulUnsigned32 : BaseIRTransform
 	{
 	}
 
-	public override void Transform(Context context, Transform transform)
-	{
-		Framework.Transform.MoveConstantRight(context);
-
-		Translate(transform, context, ARM32.Mul, false);
-	}
+	public override void Transform(Context context, Transform transform) => TransformMultiply(context, transform);
 }

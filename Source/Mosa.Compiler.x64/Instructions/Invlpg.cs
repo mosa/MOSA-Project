@@ -27,18 +27,10 @@ public sealed class Invlpg : X64Instruction
 		if (node.Operand1.IsPhysicalRegister)
 		{
 			opcodeEncoder.SuppressByte(0x40);
-			opcodeEncoder.Append4Bits(0b0100);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append7Bits(0b0100000);
 			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
-			opcodeEncoder.Append8Bits(0x0F);
-			opcodeEncoder.Append8Bits(0x01);
-			opcodeEncoder.Append2Bits(0b01);
-			opcodeEncoder.Append3Bits(0b111);
-			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.Append24Bits(0x0F017C);
+			opcodeEncoder.Append5Bits(0b00100);
 			opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);
 			opcodeEncoder.Append8Bits(0x00);
 

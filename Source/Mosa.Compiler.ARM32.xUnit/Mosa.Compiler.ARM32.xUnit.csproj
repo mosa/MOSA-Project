@@ -6,7 +6,7 @@
 	</PropertyGroup>
 
 	<ItemGroup>
-		<Compile Include="..\Mosa.Compiler.ARM64.xUnit\ArmInstructionEncodingTests.cs" Link="ArmInstructionEncodingTests.cs" />
+		<Compile Include="..\Mosa.Compiler.ARM64.xUnit\InstructionEncodingTests.cs" Link="InstructionEncodingTests.cs" />
 	</ItemGroup>
 
 	<ItemGroup>

@@ -16,6 +16,8 @@ public static class PageFrameAllocator
 
 	public static uint UsedPages { get; private set; }
 
+	public static uint FreePages { get; private set; }
+
 	#endregion Public Members
 
 	#region Private Members
@@ -137,6 +139,7 @@ public static class PageFrameAllocator
 		SearchNextStartPage = MinimumAvailablePage;
 
 		ReserveMemory();
+		FreePages = CountFreePages();
 	}
 
 	public static void Release(Pointer page, uint count)
@@ -175,6 +178,7 @@ public static class PageFrameAllocator
 
 		SetPageBitMapEntry(start, count, true);
 		UsedPages -= count;
+		FreePages += count;
 	}
 
 	public static Pointer Allocate()
@@ -236,6 +240,7 @@ public static class PageFrameAllocator
 
 				SearchNextStartPage = restartAt;
 				UsedPages += count;
+				FreePages -= count;
 
 				//Debug.WriteLine(" > Return: ", new Hex(at));
 
@@ -387,6 +392,19 @@ public static class PageFrameAllocator
 		var bitmap = BitMapIndexTable.GetBitMapEntry(index);
 		var value = bitmap.Load8(bitoffset >> 3);
 		return (value & (1 << (int)(page & 0b111))) == 0;
+	}
+
+	private static uint CountFreePages()
+	{
+		var count = 0u;
+
+		for (var page = 0u; page < TotalPages; page++)
+		{
+			if (!IsPageAllocated(page))
+				count++;
+		}
+
+		return count;
 	}
 
 	private static bool CheckFreePage32(uint at, uint count, out uint next)

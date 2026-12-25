@@ -3,6 +3,7 @@
 	<ItemGroup>
 		<ProjectReference Include="..\Mosa.Compiler.Framework\Mosa.Compiler.Framework.csproj" />
 		<ProjectReference Include="..\Mosa.Compiler.MosaTypeSystem.CLR\Mosa.Compiler.MosaTypeSystem.CLR.csproj" />
+		<ProjectReference Include="..\Mosa.Compiler.ARM64\Mosa.Compiler.ARM64.csproj" />
 		<ProjectReference Include="..\Mosa.Compiler.x64\Mosa.Compiler.x64.csproj" />
 		<ProjectReference Include="..\Mosa.Compiler.x86\Mosa.Compiler.x86.csproj" />
 		<ProjectReference Include="..\Mosa.Utility.BootImage\Mosa.Utility.BootImage.csproj" />
@@ -25,6 +26,9 @@
 		</EmbeddedResource>
 		<EmbeddedResource Include="..\..\Tools\limine\BOOTX64.EFI">
 			<Link>Resources\limine\BOOTX64.EFI</Link>
+		</EmbeddedResource>
+		<EmbeddedResource Include="..\..\Tools\limine\BOOTAA64.EFI">
+			<Link>Resources\limine\BOOTAA64.EFI</Link>
 		</EmbeddedResource>
 	</ItemGroup>
 

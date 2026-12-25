@@ -24,6 +24,8 @@
 
 	<ItemGroup>
 		<Compile Include="..\Mosa.Runtime.ARM32\Math\FloatingPoint.cs" Link="FloatingPoint.cs" />
+		<Compile Include="..\Mosa.Runtime\Math\FloatingPointRemainder.cs" Link="FloatingPointRemainder.cs" />
+		<Compile Include="..\Mosa.Runtime\Math\Division.cs" Link="Division.cs" />
 	</ItemGroup>
 
 </Project>

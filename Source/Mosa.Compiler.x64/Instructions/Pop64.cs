@@ -23,13 +23,9 @@ public sealed class Pop64 : X64Instruction
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
 		opcodeEncoder.SuppressByte(0x40);
-		opcodeEncoder.Append4Bits(0b0100);
-		opcodeEncoder.Append1Bit(0b0);
-		opcodeEncoder.Append1Bit(0b0);
-		opcodeEncoder.Append1Bit(0b0);
+		opcodeEncoder.Append7Bits(0b0100000);
 		opcodeEncoder.Append1Bit(node.Result.Register.RegisterCode >> 3);
-		opcodeEncoder.Append4Bits(0b0101);
-		opcodeEncoder.Append1Bit(0b1);
+		opcodeEncoder.Append5Bits(0b01011);
 		opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
 
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());

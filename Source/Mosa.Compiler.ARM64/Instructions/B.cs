@@ -26,8 +26,7 @@ public sealed class B : ARM64Instruction
 		System.Diagnostics.Debug.Assert(node.OperandCount == 0);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
-		opcodeEncoder.Append4Bits(0b0001);
-		opcodeEncoder.Append2Bits(0b01);
+		opcodeEncoder.Append6Bits(0b000101);
 		opcodeEncoder.EmitRelative26x4(node.BranchTarget1.Label);
 
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());

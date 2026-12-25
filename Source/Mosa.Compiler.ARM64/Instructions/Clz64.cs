@@ -24,10 +24,8 @@ public sealed class Clz64 : ARM64Instruction
 
 		if (node.Operand1.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append8Bits(0b11011010);
-			opcodeEncoder.Append8Bits(0b11000000);
-			opcodeEncoder.Append4Bits(0b0001);
-			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append16Bits(0xDAC0);
+			opcodeEncoder.Append6Bits(0b000100);
 			opcodeEncoder.Append5Bits(node.Operand1.Register.RegisterCode);
 			opcodeEncoder.Append5Bits(node.Result.Register.RegisterCode);
 

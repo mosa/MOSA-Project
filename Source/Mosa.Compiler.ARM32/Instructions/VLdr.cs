@@ -29,8 +29,7 @@ public sealed class VLdr : ARM32Instruction
 			opcodeEncoder.Append4Bits(GetConditionCode(node.ConditionCode));
 			opcodeEncoder.Append4Bits(0b1101);
 			opcodeEncoder.Append1Bit(node.Operand2.ConstantSigned32 >= 0 ? 1 : 0);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append2Bits(0b01);
+			opcodeEncoder.Append3Bits(0b001);
 			opcodeEncoder.Append4Bits(node.Operand1.Register.RegisterCode);
 			opcodeEncoder.Append4Bits(node.Result.Register.RegisterCode);
 			opcodeEncoder.Append3Bits(0b101);

@@ -25,7 +25,6 @@ public sealed class AddCarryOut64 : BaseIRTransform
 
 		context.SetInstruction(ARM32.Add, InstructionOption.SetFlags, resultLow, op1L, op2L);
 		context.AppendInstruction(ARM32.Adc, InstructionOption.SetFlags, resultHigh, op1H, op2H);
-		context.AppendInstruction(ARM32.Mov, ConditionCode.Carry, result2, Operand.Constant32_1);
-		context.AppendInstruction(ARM32.Mov, ConditionCode.NoCarry, result2, Operand.Constant32_0);
+		MaterializeCondition(context, transform, ConditionCode.Carry, result2);
 	}
 }

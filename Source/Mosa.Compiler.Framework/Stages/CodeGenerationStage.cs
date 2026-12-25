@@ -1,6 +1,7 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Diagnostics;
+using Mosa.Compiler.Common.Exceptions;
 using Mosa.Compiler.Framework.Linker;
 
 namespace Mosa.Compiler.Framework.Stages;
@@ -145,7 +146,7 @@ public sealed class CodeGenerationStage : BaseMethodCompilerStage
 				}
 				else
 				{
-					PostEvent(CompilerEvent.Error, $"Missing Code Transformation: {node} in {Method}");
+					throw new CompilerException($"Missing Code Transformation: {node} in {Method}");
 				}
 			}
 

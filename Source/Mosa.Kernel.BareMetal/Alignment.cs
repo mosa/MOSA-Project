@@ -26,7 +26,7 @@ public static class Alignment
 
 	public static ulong AlignUp(long position, uint alignment)
 	{
-		return AlignDown(position, (int)alignment);
+		return AlignUp((ulong)position, alignment);
 	}
 
 	public static uint AlignDown(uint position, uint alignment)

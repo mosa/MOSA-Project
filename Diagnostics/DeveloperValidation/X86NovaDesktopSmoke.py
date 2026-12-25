@@ -53,10 +53,14 @@ def main():
                     return data
 
                 deadline = time.monotonic() + args.timeout
-                while b"Desktop first frame presented." not in output():
+                while b"##PASS##" not in output():
                     if time.monotonic() >= deadline:
-                        raise RuntimeError("Desktop did not present a frame: " + output().decode(errors="replace"))
+                        raise RuntimeError("Desktop did not report readiness: " + output().decode(errors="replace"))
                     time.sleep(0.2)
+                data = output()
+                frame = data.find(b"Desktop first frame presented.")
+                if frame < 0 or frame > data.find(b"##PASS##"):
+                    raise RuntimeError("PASS preceded the desktop's first frame: " + data.decode(errors="replace"))
                 backend = b"Nova Windows display: VirtIO GPU." if args.virtio else b"Nova Windows display: Multiboot framebuffer."
                 if backend not in output():
                     raise RuntimeError("Unexpected desktop display backend")

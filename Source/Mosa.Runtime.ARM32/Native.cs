@@ -1,6 +1,7 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Mosa.Runtime.ARM32;
@@ -22,6 +23,48 @@ public static class Native
 	[DllImport("Mosa.Compiler.ARM32.Intrinsic::Mrc")]
 	public static extern uint Mrc(uint op1, uint op2, uint op3, uint op4, uint op5);
 
+	[DllImport("Mosa.Compiler.ARM32.Intrinsic::ReadCPSR")]
+	public static extern uint ReadCPSR();
+
+	[DllImport("Mosa.Compiler.ARM32.Intrinsic::WriteCPSR")]
+	public static extern void WriteCPSR(uint value);
+
+	[NoSafePoint]
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public static void EnableInterrupts() => WriteCPSR(ReadCPSR() & ~(1u << 7));
+
+	[NoSafePoint]
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public static void DisableInterrupts() => DisableInterrupts(ReadCPSR());
+
+	[NoSafePoint]
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public static void DisableInterrupts(uint state) => WriteCPSR(state | (1u << 7));
+
+	[DllImport("Mosa.Compiler.ARM32.Intrinsic::SetIRQStack")]
+	public static extern void SetIRQStack(Pointer stackTop);
+
+	[DllImport("Mosa.Compiler.ARM32.Intrinsic::WriteVectorBase")]
+	public static extern void WriteVectorBase(Pointer address);
+
+	[DllImport("Mosa.Compiler.ARM32.Intrinsic::DccMvac")]
+	public static extern void DccMvac(Pointer address);
+
+	[DllImport("Mosa.Compiler.ARM32.Intrinsic::DcIvac")]
+	public static extern void DcIvac(Pointer address);
+
+	[DllImport("Mosa.Compiler.ARM32.Intrinsic::Iciallu")]
+	public static extern void Iciallu();
+
+	[DllImport("Mosa.Compiler.ARM32.Intrinsic::Dsb")]
+	public static extern void Dsb();
+
+	[DllImport("Mosa.Compiler.ARM32.Intrinsic::Sev")]
+	public static extern void Sev();
+
+	[DllImport("Mosa.Compiler.ARM32.Intrinsic::Isb")]
+	public static extern void Isb();
+
 	[DllImport("Mosa.Compiler.ARM32.Intrinsic::FrameJump")]
 	public static extern void FrameJump(Pointer address, Pointer stack, Pointer frame, Pointer exceptionObject);
 
@@ -39,6 +82,9 @@ public static class Native
 
 	[DllImport("Mosa.Compiler.ARM32.Intrinsic::Yield")]
 	public static extern void Yield();
+
+	[DllImport("Mosa.Compiler.ARM32.Intrinsic::SquareRoot")]
+	public static extern double SquareRoot(double value);
 
 	#endregion Intrinsic
 }

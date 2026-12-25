@@ -32,7 +32,8 @@ internal sealed class TaskManagerMetrics
 	internal bool MemoryAvailable { get; private set; }
 	internal uint UsedPages { get; private set; }
 	internal uint TotalPages { get; private set; }
-	internal uint FreePages => TotalPages - UsedPages;
+	internal uint FreePages { get; private set; }
+	internal uint CapacityPages => UsedPages + FreePages;
 
 	internal void SampleIfDue()
 	{
@@ -50,12 +51,13 @@ internal sealed class TaskManagerMetrics
 			idle[index] = Scheduler.GetProcessorIdleClockTicks(index);
 			ticks[index] = Scheduler.GetProcessorClockTicks(index);
 		}
-		AddSample(ticks, idle, processors, PageFrameAllocator.UsedPages, PageFrameAllocator.TotalPages, elapsedCounter, frequency);
+		AddSample(ticks, idle, processors, PageFrameAllocator.UsedPages, PageFrameAllocator.TotalPages,
+			elapsedCounter, frequency, PageFrameAllocator.FreePages);
 	}
 
 	/// <summary>Adds one sample; a nonzero counter interval and frequency also calibrate processor tick rates.</summary>
 	internal void AddSample(uint[] ticks, uint[] idle, int processors, uint usedPages, uint totalPages,
-		uint elapsedCounter = 0, uint frequency = 0)
+		uint elapsedCounter = 0, uint frequency = 0, uint freePages = uint.MaxValue)
 	{
 		ulong totalDelta = 0;
 		ulong idleDelta = 0;
@@ -102,6 +104,8 @@ internal sealed class TaskManagerMetrics
 		MemoryAvailable = totalPages != 0;
 		UsedPages = Math.Min(usedPages, totalPages);
 		TotalPages = totalPages;
+		FreePages = freePages != uint.MaxValue && freePages <= totalPages
+			? freePages : TotalPages - UsedPages;
 		MemoryPercent = MemoryAvailable ? (int)((ulong)UsedPages * 100 / totalPages) : 0;
 		if (HistoryCount == Capacity)
 		{

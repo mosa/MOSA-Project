@@ -55,6 +55,7 @@ public class UnitTestSystem
 			}
 
 			MosaSettings.LoadArguments(arguments.ToArray());
+			UnitTestRunner.ValidatePlatform(MosaSettings);
 
 			OutputStatus("Discovering Unit Tests...");
 
@@ -67,8 +68,8 @@ public class UnitTestSystem
 				return 1;
 			}
 
-			if (string.Equals(MosaSettings.Platform, "ARM32", StringComparison.OrdinalIgnoreCase))
-				UnitTestRunner.ValidateArm32Selection(discoveredUnitTests);
+			if (string.Equals(MosaSettings.Platform, "ARM32", StringComparison.OrdinalIgnoreCase) || string.Equals(MosaSettings.Platform, "ARM64", StringComparison.OrdinalIgnoreCase))
+				UnitTestRunner.ValidateARMSelection(discoveredUnitTests, MosaSettings.Platform);
 
 			Func<CompilerHooks> hooksFactory = null;
 			var directIrReplacements = 0;
@@ -98,7 +99,11 @@ public class UnitTestSystem
 					{
 						var stage = (DirectIRTestStage)Activator.CreateInstance(stageType);
 						stage.Configure(target, () => Interlocked.Increment(ref directIrReplacements));
-						pipeline.InsertAfterFirst<CILDecoderStage>(stage);
+
+						if (stage.AfterParameterPromotion && settings.BasicOptimizations)
+							pipeline.InsertAfterFirst<ParameterPromotionStage>(stage);
+						else
+							pipeline.InsertAfterFirst<CILDecoderStage>(stage);
 					}
 				};
 				OutputStatus($"Direct IR stage: {stageName} for {target}.");

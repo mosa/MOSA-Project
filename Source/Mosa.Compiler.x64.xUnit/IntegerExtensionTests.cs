@@ -9,6 +9,22 @@ namespace Mosa.Compiler.x64.xUnit;
 
 public class IntegerExtensionTests
 {
+	[Fact]
+	public void GetLow32RewritesToNative32BitMove()
+	{
+		var registers = new VirtualRegisters(false);
+		var result = registers.Allocate32();
+		var input = registers.Allocate64();
+		var node = new BasicBlocks().CreateBlock().AfterFirst;
+		node.SetInstruction(IR.GetLow32, result, input);
+
+		GetLow32.Instance.Transform(new Context(node), new Transform());
+
+		Assert.Same(X64.Mov32, node.Instruction);
+		Assert.Same(result, node.Result);
+		Assert.Same(input, node.Operand1);
+	}
+
 	public static IEnumerable<object[]> Extensions =>
 	[
 		[SignExtend8x32.Instance, IR.SignExtend8x32, X64.Movsx8To32, false],

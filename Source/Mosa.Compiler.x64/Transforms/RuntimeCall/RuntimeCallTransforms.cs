@@ -19,6 +19,7 @@ public static class RuntimeCallTransforms
 		RemR8.Instance,
 		//RemSigned64.Instance,
 		//RemUnsigned64.Instance,
+		ConvertR4ToI32.Instance,
 		ConvertR4ToI64.Instance,
 		ConvertR8ToI32.Instance,
 		ConvertR8ToI64.Instance,

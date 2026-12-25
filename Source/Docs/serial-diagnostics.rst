@@ -2,10 +2,11 @@ Serial diagnostic records
 =========================
 
 This page describes a readable, line-oriented format for MOSA serial
-diagnostics. The bare-metal compiler benchmark emits ``M1`` data records; other
-uses are a direction for future or deliberately migrated output. Existing
-diagnostics and device drivers remain unchanged until explicitly updated. No
-boot option or filtering behavior is available merely because it appears here.
+diagnostics. The bare-metal compiler benchmark emits ``M1`` data records, and
+ARM secondary-processor startup emits ``M1`` lifecycle records. Other uses are a
+direction for future or deliberately migrated output. Existing diagnostics and
+device drivers remain unchanged until explicitly updated. No boot option or
+filtering behavior is available merely because it appears here.
 
 The same text should be useful in a terminal, a QEMU serial capture, or a
 physical serial bridge. Humans should be able to read it without a decoder;
@@ -39,6 +40,17 @@ Several useful conventions already appear in the kernel:
   ``Start:``, ``Size:`` and ``Type:`` fields. Older benchmark captures contain
   ``SAMPLE`` and ``SUMMARY`` lines; see :doc:`baremetal-benchmarks` for the
   current benchmark format.
+* ARM32 Raspberry Pi 2/3 and ARM64 Limine processor startup emit ``M1`` records
+  when ``serialdebug`` is enabled. ARM32 emits debug phase records for
+  ``trampoline.installed``, ``mailbox.sent`` and ``release.event.sent``.
+  ``M1 I smp processors.online arch=<arch> count=<n>`` is reported only after
+  every requested AP acknowledges startup. The APs remain parked; this count
+  does not mean the ARM scheduler is running on them. Startup failures use
+  ``M1 E smp`` events.
+* ARM32 Raspberry Pi 2/3 VideoCore framebuffer setup emits
+  ``M1 I framebuffer videocore.ready arch=arm32`` after a supported 32-bit RGB
+  framebuffer is allocated. Unsupported boards, timeouts, or invalid responses
+  emit ``M1 W framebuffer`` records and leave the optional framebuffer unavailable.
 
 These are conventions, not a fully consistent grammar: naming and spacing vary,
 not every entry has an exit, and output can be disabled or truncated. Hex
@@ -76,14 +88,15 @@ sampling failure throws and does not emit ``BENCHMARKS,PASS``; the current
 benchmark runner does not promise a ``BENCHMARKS,FAIL`` line. Missing PASS is an
 incomplete or unknown outcome, not proof of success or a specific failure.
 
-Other existing markers have different scopes:
+Other markers remain in use and have different scopes:
 
-* Some demo entry points emit ``##PASS##``. The launcher's test monitor searches
-  received lines for that marker as its success condition; this does not assert
-  that every possible test or benchmark ran.
-* The GC object extent test emits ``##PASS##`` or ``##FAIL##``; on failure it also
-  calls the fatal helper. ``##FAIL##`` is not a universal launcher failure
-  marker. The launcher explicitly recognizes ``##KILL##`` as a kill signal.
+* ``##PASS##`` (two ``#`` characters on each side) is a success marker. The
+  launcher's test monitor treats a received line containing it as success and
+  stops the guest. What it proves depends on the emitting program; it does not
+  imply that unrelated tests passed.
+* ``##FAIL##`` marks failure where emitted, but is not a universal launcher
+  failure signal. The GC object extent test also calls the fatal helper on failure.
+* ``##KILL##`` is recognized by the launcher as a kill signal.
 * The optional TestWorld hardware smoke test emits ``MOSA-HW-START <run-id>``,
   ``MOSA-HW-ARCH <architecture>``, ``MOSA-HW-PASS arithmetic-memory`` or
   ``MOSA-HW-FAIL arithmetic-memory``; its success path also emits
@@ -103,6 +116,8 @@ A proposed record is one ASCII line::
 	M1 I boot stage.begin stage=memory
 	M1 I boot stage.end stage=memory
 	M1 W memory allocation.failed pages=4
+	M1 I smp processors.online arch=arm32 count=4
+	M1 E smp startup.timeout arch=arm64 started=1 expected=3
 
 ``M1`` identifies this format and version. The first four space-separated
 items are fixed-position: prefix, severity, component and event. The severity is

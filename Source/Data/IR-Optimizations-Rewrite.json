@@ -35,6 +35,20 @@
 	"Optimizations": [
 		{
 			"Type": "Rewrite",
+			"Name": "NegR4",
+			"Expression": "IR.NegR4 a",
+			"Result": "(IR.SubR4 -0f a)",
+			"Priority": "100"
+		},
+		{
+			"Type": "Rewrite",
+			"Name": "NegR8",
+			"Expression": "IR.NegR8 a",
+			"Result": "(IR.SubR8 -0d a)",
+			"Priority": "100"
+		},
+		{
+			"Type": "Rewrite",
 			"Name": "CompareObject",
 			"SubName": "GreaterThanZero",
 			"Expression": "IR.CompareObject {> u} a b",

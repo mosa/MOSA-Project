@@ -12,5 +12,5 @@ public sealed class ShiftLeft64 : BaseIRTransform
 	{
 	}
 
-	public override void Transform(Context context, Transform transform) => Shift.Transform(transform, context, ARM64.Lsl32, ARM64.Lsl64, false);
+	public override void Transform(Context context, Transform transform) => TransformShift(context, transform, ARM64.Lsl32, ARM64.Lsl64, false);
 }

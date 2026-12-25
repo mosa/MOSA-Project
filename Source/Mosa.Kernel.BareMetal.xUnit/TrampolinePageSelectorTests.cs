@@ -15,6 +15,10 @@ namespace Mosa.Runtime
 		internal static byte[] Memory;
 		[ThreadStatic]
 		internal static bool SimulatePendingIpiOnWrite;
+		[ThreadStatic]
+		internal static Action<ulong, ulong, int> ObserveWrite;
+		[ThreadStatic]
+		internal static Func<ulong, uint, uint> TransformRead32;
 		private readonly ulong address;
 
 		internal Pointer(int address) => this.address = (uint)address;
@@ -28,20 +32,33 @@ namespace Mosa.Runtime
 		internal byte Load8(int offset = 0) => Memory[checked((int)address + offset)];
 		internal byte Load8(uint offset) => Load8(checked((int)offset));
 		internal ushort Load16(uint offset) => BinaryPrimitives.ReadUInt16LittleEndian(Memory.AsSpan(checked((int)address + (int)offset)));
-		internal uint Load32(int offset = 0) => BinaryPrimitives.ReadUInt32LittleEndian(Memory.AsSpan(checked((int)address + offset)));
+		internal uint Load32(int offset = 0)
+		{
+			var value = BinaryPrimitives.ReadUInt32LittleEndian(Memory.AsSpan(checked((int)address + offset)));
+			return TransformRead32 == null ? value : TransformRead32(address + (uint)offset, value);
+		}
 		internal uint Load32(uint offset) => Load32(checked((int)offset));
 		internal ulong Load64(int offset = 0) => BinaryPrimitives.ReadUInt64LittleEndian(Memory.AsSpan(checked((int)address + offset)));
 		internal Pointer LoadPointer() => new(Load32());
 		internal void StorePointer(Pointer value) => Store32(0, value.ToUInt32());
-		internal void Store8(uint offset, byte value) => Memory[checked((int)address + (int)offset)] = value;
+		internal void Store8(uint offset, byte value)
+		{
+			ObserveWrite?.Invoke(address + offset, value, 1);
+			Memory[checked((int)address + (int)offset)] = value;
+		}
 		internal void Store16(uint offset, ushort value) => BinaryPrimitives.WriteUInt16LittleEndian(Memory.AsSpan(checked((int)address + (int)offset)), value);
-		internal void Store64(uint offset, ulong value) => BinaryPrimitives.WriteUInt64LittleEndian(Memory.AsSpan(checked((int)address + (int)offset)), value);
+		internal void Store64(uint offset, ulong value)
+		{
+			ObserveWrite?.Invoke(address + offset, value, 8);
+			BinaryPrimitives.WriteUInt64LittleEndian(Memory.AsSpan(checked((int)address + (int)offset)), value);
+		}
 		internal void Store32(uint value) => Store32(0, value);
 		internal void Store32(int offset, uint value) => Store32(checked((uint)offset), value);
 		internal void Store32(uint offset, uint value)
 		{
 			if (SimulatePendingIpiOnWrite && address == 0x10000 && offset == 0x300)
 				value |= 1u << 12;
+			ObserveWrite?.Invoke(address + offset, value, 4);
 			BinaryPrimitives.WriteUInt32LittleEndian(Memory.AsSpan(checked((int)address + (int)offset)), value);
 		}
 		public override bool Equals(object obj) => obj is Pointer other && address == other.address;

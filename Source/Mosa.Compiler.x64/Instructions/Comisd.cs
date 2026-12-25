@@ -38,13 +38,11 @@ public sealed class Comisd : X64Instruction
 
 		opcodeEncoder.Append8Bits(0b01100110);
 		opcodeEncoder.SuppressByte(0x40);
-		opcodeEncoder.Append4Bits(0b0100);
-		opcodeEncoder.Append1Bit(0b0);
+		opcodeEncoder.Append5Bits(0b01000);
 		opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
 		opcodeEncoder.Append1Bit(0b0);
 		opcodeEncoder.Append1Bit(node.Operand2.Register.RegisterCode >> 3);
-		opcodeEncoder.Append8Bits(0b00001111);
-		opcodeEncoder.Append8Bits(0b00101111);
+		opcodeEncoder.Append16Bits(0x0F2F);
 		opcodeEncoder.Append2Bits(0b11);
 		opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);
 		opcodeEncoder.Append3Bits(node.Operand2.Register.RegisterCode);

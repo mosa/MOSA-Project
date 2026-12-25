@@ -26,8 +26,7 @@ public sealed class MovStore8 : X64Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode % 8 == 5 && node.Operand2.IsConstantZero && node.Operand3.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append4Bits(0b0100);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append5Bits(0b01000);
 			opcodeEncoder.Append1Bit(node.Operand3.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(0b0);
 			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
@@ -43,17 +42,14 @@ public sealed class MovStore8 : X64Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode % 8 == 4 && node.Operand2.IsConstantZero && node.Operand3.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append4Bits(0b0100);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append5Bits(0b01000);
 			opcodeEncoder.Append1Bit(node.Operand3.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(0b0);
 			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
 			opcodeEncoder.Append8Bits(0x88);
 			opcodeEncoder.Append2Bits(0b00);
 			opcodeEncoder.Append3Bits(node.Operand3.Register.RegisterCode);
-			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.Append8Bits(0x84);
 			opcodeEncoder.Append3Bits(0b100);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
@@ -62,17 +58,14 @@ public sealed class MovStore8 : X64Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode % 8 == 4 && node.Operand2.IsResolvedConstant && node.Operand2.ConstantSigned32 >= -128 && node.Operand2.ConstantSigned32 <= 127 && node.Operand3.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append4Bits(0b0100);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append5Bits(0b01000);
 			opcodeEncoder.Append1Bit(node.Operand3.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(0b0);
 			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
 			opcodeEncoder.Append8Bits(0x88);
 			opcodeEncoder.Append2Bits(0b01);
 			opcodeEncoder.Append3Bits(node.Operand3.Register.RegisterCode);
-			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.Append8Bits(0x84);
 			opcodeEncoder.Append3Bits(0b100);
 			opcodeEncoder.AppendInteger8(node.Operand2);
 
@@ -82,17 +75,14 @@ public sealed class MovStore8 : X64Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode % 8 == 4 && node.Operand2.IsConstant && node.Operand3.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append4Bits(0b0100);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append5Bits(0b01000);
 			opcodeEncoder.Append1Bit(node.Operand3.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(0b0);
 			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
 			opcodeEncoder.Append8Bits(0x88);
 			opcodeEncoder.Append2Bits(0b10);
 			opcodeEncoder.Append3Bits(node.Operand3.Register.RegisterCode);
-			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.Append8Bits(0x84);
 			opcodeEncoder.Append3Bits(0b100);
 			opcodeEncoder.AppendInteger32(node.Operand2);
 
@@ -102,16 +92,14 @@ public sealed class MovStore8 : X64Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode != 4 && node.Operand2.IsPhysicalRegister && node.Operand2.Register.RegisterCode == 4 && node.Operand3.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append4Bits(0b0100);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append5Bits(0b01000);
 			opcodeEncoder.Append1Bit(node.Operand3.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(0b0);
 			opcodeEncoder.Append8Bits(0x88);
 			opcodeEncoder.Append2Bits(0b00);
 			opcodeEncoder.Append3Bits(node.Operand3.Register.RegisterCode);
-			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append5Bits(0b10000);
 			opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);
 			opcodeEncoder.Append3Bits(0b100);
 
@@ -121,16 +109,14 @@ public sealed class MovStore8 : X64Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode % 8 == 5 && node.Operand2.IsPhysicalRegister && node.Operand2.Register.RegisterCode != 4 && node.Operand3.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append4Bits(0b0100);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append5Bits(0b01000);
 			opcodeEncoder.Append1Bit(node.Operand3.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(node.Operand2.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
 			opcodeEncoder.Append8Bits(0x88);
 			opcodeEncoder.Append2Bits(0b01);
 			opcodeEncoder.Append3Bits(node.Operand3.Register.RegisterCode);
-			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append5Bits(0b10000);
 			opcodeEncoder.Append3Bits(node.Operand2.Register.RegisterCode);
 			opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);
 			opcodeEncoder.Append8Bits(0x00);
@@ -141,16 +127,14 @@ public sealed class MovStore8 : X64Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsPhysicalRegister && node.Operand2.Register.RegisterCode != 4 && node.Operand3.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append4Bits(0b0100);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append5Bits(0b01000);
 			opcodeEncoder.Append1Bit(node.Operand3.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(node.Operand2.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
 			opcodeEncoder.Append8Bits(0x88);
 			opcodeEncoder.Append2Bits(0b00);
 			opcodeEncoder.Append3Bits(node.Operand3.Register.RegisterCode);
-			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append5Bits(0b10000);
 			opcodeEncoder.Append3Bits(node.Operand2.Register.RegisterCode);
 			opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);
 
@@ -160,8 +144,7 @@ public sealed class MovStore8 : X64Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsConstantZero && node.Operand3.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append4Bits(0b0100);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append5Bits(0b01000);
 			opcodeEncoder.Append1Bit(node.Operand3.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(0b0);
 			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
@@ -176,8 +159,7 @@ public sealed class MovStore8 : X64Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsResolvedConstant && node.Operand2.ConstantSigned32 >= -128 && node.Operand2.ConstantSigned32 <= 127 && node.Operand3.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append4Bits(0b0100);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append5Bits(0b01000);
 			opcodeEncoder.Append1Bit(node.Operand3.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(0b0);
 			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
@@ -193,8 +175,7 @@ public sealed class MovStore8 : X64Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsConstant && node.Operand3.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append4Bits(0b0100);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append5Bits(0b01000);
 			opcodeEncoder.Append1Bit(node.Operand3.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(0b0);
 			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
@@ -210,17 +191,11 @@ public sealed class MovStore8 : X64Instruction
 
 		if (node.Operand1.IsConstant && node.Operand2.IsConstantZero && node.Operand3.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append4Bits(0b0100);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append5Bits(0b01000);
 			opcodeEncoder.Append1Bit(node.Operand3.Register.RegisterCode >> 3);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append8Bits(0x88);
-			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append12Bits(0x220);
 			opcodeEncoder.Append3Bits(node.Operand3.Register.RegisterCode);
-			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.Append8Bits(0x84);
 			opcodeEncoder.Append3Bits(0b101);
 			opcodeEncoder.AppendInteger32(node.Operand1);
 
@@ -230,17 +205,11 @@ public sealed class MovStore8 : X64Instruction
 
 		if (node.Operand1.IsConstant && node.Operand2.IsConstant && node.Operand3.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append4Bits(0b0100);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append5Bits(0b01000);
 			opcodeEncoder.Append1Bit(node.Operand3.Register.RegisterCode >> 3);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append8Bits(0x88);
-			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append12Bits(0x220);
 			opcodeEncoder.Append3Bits(node.Operand3.Register.RegisterCode);
-			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.Append8Bits(0x84);
 			opcodeEncoder.Append3Bits(0b101);
 			opcodeEncoder.AppendInteger32WithOffset(node.Operand1, node.Operand2);
 
@@ -251,16 +220,9 @@ public sealed class MovStore8 : X64Instruction
 		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode % 8 == 5 && node.Operand2.IsConstantZero && node.Operand3.IsConstant)
 		{
 			opcodeEncoder.SuppressByte(0x40);
-			opcodeEncoder.Append4Bits(0b0100);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append7Bits(0b0100000);
 			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
-			opcodeEncoder.Append8Bits(0xC6);
-			opcodeEncoder.Append2Bits(0b01);
-			opcodeEncoder.Append3Bits(0b000);
-			opcodeEncoder.Append3Bits(0b101);
-			opcodeEncoder.Append8Bits(0x00);
+			opcodeEncoder.Append24Bits(0xC64500);
 			opcodeEncoder.AppendInteger8(node.Operand3);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
@@ -270,18 +232,9 @@ public sealed class MovStore8 : X64Instruction
 		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode % 8 == 4 && node.Operand2.IsConstantZero && node.Operand3.IsConstant)
 		{
 			opcodeEncoder.SuppressByte(0x40);
-			opcodeEncoder.Append4Bits(0b0100);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append7Bits(0b0100000);
 			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
-			opcodeEncoder.Append8Bits(0xC6);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append3Bits(0b000);
-			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.Append24Bits(0xC60424);
 			opcodeEncoder.AppendInteger8(node.Operand3);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
@@ -291,18 +244,9 @@ public sealed class MovStore8 : X64Instruction
 		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode % 8 == 4 && node.Operand2.IsResolvedConstant && node.Operand2.ConstantSigned32 >= -128 && node.Operand2.ConstantSigned32 <= 127 && node.Operand3.IsConstant)
 		{
 			opcodeEncoder.SuppressByte(0x40);
-			opcodeEncoder.Append4Bits(0b0100);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append7Bits(0b0100000);
 			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
-			opcodeEncoder.Append8Bits(0xC6);
-			opcodeEncoder.Append2Bits(0b01);
-			opcodeEncoder.Append3Bits(0b000);
-			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.Append24Bits(0xC64424);
 			opcodeEncoder.AppendInteger8(node.Operand2);
 			opcodeEncoder.AppendInteger8(node.Operand3);
 
@@ -313,18 +257,9 @@ public sealed class MovStore8 : X64Instruction
 		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode % 8 == 4 && node.Operand2.IsConstant && node.Operand3.IsConstant)
 		{
 			opcodeEncoder.SuppressByte(0x40);
-			opcodeEncoder.Append4Bits(0b0100);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append7Bits(0b0100000);
 			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
-			opcodeEncoder.Append8Bits(0xC6);
-			opcodeEncoder.Append2Bits(0b10);
-			opcodeEncoder.Append3Bits(0b000);
-			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.Append24Bits(0xC68424);
 			opcodeEncoder.AppendInteger32(node.Operand2);
 			opcodeEncoder.AppendInteger8(node.Operand3);
 
@@ -335,16 +270,10 @@ public sealed class MovStore8 : X64Instruction
 		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode != 4 && node.Operand2.IsPhysicalRegister && node.Operand2.Register.RegisterCode == 4 && node.Operand3.IsConstant)
 		{
 			opcodeEncoder.SuppressByte(0x40);
-			opcodeEncoder.Append4Bits(0b0100);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append6Bits(0b010000);
 			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append8Bits(0xC6);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append3Bits(0b000);
-			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append14Bits(0b01100011000000);
+			opcodeEncoder.Append5Bits(0b10000);
 			opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);
 			opcodeEncoder.Append3Bits(0b100);
 			opcodeEncoder.AppendInteger8(node.Operand3);
@@ -356,15 +285,10 @@ public sealed class MovStore8 : X64Instruction
 		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode % 8 == 5 && node.Operand2.IsPhysicalRegister && node.Operand2.Register.RegisterCode != 4 && node.Operand3.IsConstant)
 		{
 			opcodeEncoder.SuppressByte(0x40);
-			opcodeEncoder.Append4Bits(0b0100);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append6Bits(0b010000);
 			opcodeEncoder.Append1Bit(node.Operand2.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
-			opcodeEncoder.Append8Bits(0xC6);
-			opcodeEncoder.Append2Bits(0b01);
-			opcodeEncoder.Append3Bits(0b000);
-			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.Append16Bits(0xC644);
 			opcodeEncoder.Append2Bits(0b00);
 			opcodeEncoder.Append3Bits(node.Operand2.Register.RegisterCode);
 			opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);
@@ -378,15 +302,10 @@ public sealed class MovStore8 : X64Instruction
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsPhysicalRegister && node.Operand2.Register.RegisterCode != 4 && node.Operand3.IsConstant)
 		{
 			opcodeEncoder.SuppressByte(0x40);
-			opcodeEncoder.Append4Bits(0b0100);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append6Bits(0b010000);
 			opcodeEncoder.Append1Bit(node.Operand2.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
-			opcodeEncoder.Append8Bits(0xC6);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append3Bits(0b000);
-			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.Append16Bits(0xC604);
 			opcodeEncoder.Append2Bits(0b00);
 			opcodeEncoder.Append3Bits(node.Operand2.Register.RegisterCode);
 			opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);
@@ -399,14 +318,10 @@ public sealed class MovStore8 : X64Instruction
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsConstantZero && node.Operand3.IsConstant)
 		{
 			opcodeEncoder.SuppressByte(0x40);
-			opcodeEncoder.Append4Bits(0b0100);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append7Bits(0b0100000);
 			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
 			opcodeEncoder.Append8Bits(0xC6);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append3Bits(0b000);
+			opcodeEncoder.Append5Bits(0b00000);
 			opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);
 			opcodeEncoder.AppendInteger8(node.Operand3);
 
@@ -417,14 +332,10 @@ public sealed class MovStore8 : X64Instruction
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsResolvedConstant && node.Operand2.ConstantSigned32 >= -128 && node.Operand2.ConstantSigned32 <= 127 && node.Operand3.IsConstant)
 		{
 			opcodeEncoder.SuppressByte(0x40);
-			opcodeEncoder.Append4Bits(0b0100);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append7Bits(0b0100000);
 			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
 			opcodeEncoder.Append8Bits(0xC6);
-			opcodeEncoder.Append2Bits(0b01);
-			opcodeEncoder.Append3Bits(0b000);
+			opcodeEncoder.Append5Bits(0b01000);
 			opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);
 			opcodeEncoder.AppendInteger8(node.Operand2);
 			opcodeEncoder.AppendInteger8(node.Operand3);
@@ -436,14 +347,10 @@ public sealed class MovStore8 : X64Instruction
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsConstant && node.Operand3.IsConstant)
 		{
 			opcodeEncoder.SuppressByte(0x40);
-			opcodeEncoder.Append4Bits(0b0100);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append7Bits(0b0100000);
 			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
 			opcodeEncoder.Append8Bits(0xC6);
-			opcodeEncoder.Append2Bits(0b10);
-			opcodeEncoder.Append3Bits(0b000);
+			opcodeEncoder.Append5Bits(0b10000);
 			opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);
 			opcodeEncoder.AppendInteger32(node.Operand2);
 			opcodeEncoder.AppendInteger8(node.Operand3);
@@ -455,18 +362,7 @@ public sealed class MovStore8 : X64Instruction
 		if (node.Operand1.IsConstant && node.Operand2.IsConstantZero && node.Operand3.IsConstant)
 		{
 			opcodeEncoder.SuppressByte(0x40);
-			opcodeEncoder.Append4Bits(0b0100);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append8Bits(0xC6);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append3Bits(0b000);
-			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.Append3Bits(0b101);
+			opcodeEncoder.Append32Bits(0x40C60425);
 			opcodeEncoder.AppendInteger32(node.Operand1);
 			opcodeEncoder.AppendInteger8(node.Operand3);
 
@@ -477,18 +373,7 @@ public sealed class MovStore8 : X64Instruction
 		if (node.Operand1.IsConstant && node.Operand2.IsConstant && node.Operand3.IsConstant)
 		{
 			opcodeEncoder.SuppressByte(0x40);
-			opcodeEncoder.Append4Bits(0b0100);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append8Bits(0xC6);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append3Bits(0b000);
-			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.Append3Bits(0b101);
+			opcodeEncoder.Append32Bits(0x40C60425);
 			opcodeEncoder.AppendInteger32WithOffset(node.Operand1, node.Operand2);
 			opcodeEncoder.AppendInteger8(node.Operand3);
 
