@@ -219,6 +219,7 @@ public class Builder : BaseLauncher
 		:{MosaSettings.OSName}
 		PROTOCOL={(MosaSettings.ImageFirmware == "uefi" || MosaSettings.Platform == "x64" ? "limine" : "multiboot2")}
 		KERNEL_PATH=boot:///kernel.bin
+		{(MosaSettings.MultibootVideo && MosaSettings.MultibootVideoWidth > 0 && MosaSettings.MultibootVideoHeight > 0 ? $"RESOLUTION={MosaSettings.MultibootVideoWidth}x{MosaSettings.MultibootVideoHeight}" : string.Empty)}
 		""");
 
 	private void CreateVMDK(string source)
