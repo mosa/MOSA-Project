@@ -50,6 +50,8 @@ public static class Program
 		if (BootOptions.IsValue("network-probe", "1"))
 			NetworkProbe.Start();
 
+		SerialCommands.Start();
+
 		if (UseConsole())
 			ConsoleMode.Initialize();
 		else if (Platform.GetPlatformArchitecture() == PlatformArchitecture.ARM32)

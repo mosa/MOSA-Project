@@ -14,10 +14,11 @@ namespace Mosa.Utility.HardwareServices;
 /// <summary>Provides PXE boot information, never an address lease.</summary>
 public static class ProxyDhcpServer
 {
-	public static async Task RunAsync(IPAddress address, int port, IPAddress bootServer, PhysicalAddress targetMac, string biosBootFile, string uefiBootFile, CancellationToken token, string ipxeBootFile = null)
+	public static async Task RunAsync(IPAddress address, int port, IPAddress bootServer, PhysicalAddress targetMac, string biosBootFile, string uefiBootFile, Action<string> output, CancellationToken token, string ipxeBootFile = null, Action activity = null)
 	{
 		ArgumentNullException.ThrowIfNull(address);
 		ArgumentNullException.ThrowIfNull(bootServer);
+		ArgumentNullException.ThrowIfNull(output);
 		ArgumentNullException.ThrowIfNull(targetMac);
 		if (address.AddressFamily != AddressFamily.InterNetwork || address.Equals(IPAddress.Any) || address.Equals(IPAddress.Broadcast))
 			throw new ArgumentException("A specific IPv4 address is required.", nameof(address));
@@ -40,11 +41,11 @@ public static class ProxyDhcpServer
 				?? throw new ArgumentException("The server address is not assigned to a local IPv4 interface.", nameof(address));
 			const SocketOptionName IpUnicastInterface = (SocketOptionName)31;
 			socket.Client.SetSocketOption(SocketOptionLevel.IP, IpUnicastInterface, IPAddress.HostToNetworkOrder(index));
-			Console.WriteLine($"ProxyDHCP outgoing interface: {network.Name} (index {index}).");
+			output($"ProxyDHCP outgoing interface: {network.Name} (index {index}).");
 		}
 		// DHCP discovery is broadcast and may not reach a socket bound to a unicast address.
 		socket.Client.Bind(new IPEndPoint(IPAddress.Any, port));
-		Console.WriteLine($"ProxyDHCP listening on all interfaces, UDP {port}; server {address}, target {targetMac}.");
+		output($"ProxyDHCP listening on all interfaces, UDP {port}; server {address}, target {targetMac}.");
 		try
 		{
 			while (true)
@@ -53,16 +54,19 @@ public static class ProxyDhcpServer
 				var request = received.Buffer;
 				var targeted = request.Length >= 34 && request.AsSpan(28, 6).SequenceEqual(mac);
 				if (targeted)
-					Console.WriteLine($"PXE request UDP {port} from {received.RemoteEndPoint}: xid={Convert.ToHexString(request.AsSpan(4, 4))}, ciaddr={new IPAddress(request.AsSpan(12, 4))}, flags={Convert.ToHexString(request.AsSpan(10, 2))}, options={DescribeOptions(request)}.");
+				{
+					activity?.Invoke();
+					output($"PXE request UDP {port} from {received.RemoteEndPoint}: xid={Convert.ToHexString(request.AsSpan(4, 4))}, ciaddr={new IPAddress(request.AsSpan(12, 4))}, flags={Convert.ToHexString(request.AsSpan(10, 2))}, options={DescribeOptions(request)}.");
+				}
 				var response = BuildResponse(request, address, bootServer, mac, biosBootFile, uefiBootFile, ipxeBootFile, port, out var destination);
 				if (response != null)
 				{
 					await socket.SendAsync(response, destination, token).ConfigureAwait(false);
 					var fileLength = Array.IndexOf(response, (byte)0, 108, 128) - 108;
-					Console.WriteLine($"PXE response UDP {port} -> {destination}: xid={Convert.ToHexString(response.AsSpan(4, 4))}, boot server={bootServer}, file={Encoding.ASCII.GetString(response, 108, fileLength)}, options={DescribeOptions(response)}.");
+					output($"PXE response UDP {port} -> {destination}: xid={Convert.ToHexString(response.AsSpan(4, 4))}, boot server={bootServer}, file={Encoding.ASCII.GetString(response, 108, fileLength)}, options={DescribeOptions(response)}.");
 				}
 				else if (targeted)
-					Console.WriteLine($"PXE request UDP {port} ignored (invalid or unsupported).");
+					output($"PXE request UDP {port} ignored (invalid or unsupported).");
 			}
 		}
 		catch (OperationCanceledException) when (token.IsCancellationRequested) { }

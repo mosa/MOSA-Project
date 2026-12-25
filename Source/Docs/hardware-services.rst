@@ -126,23 +126,61 @@ PC whose external power is disconnected. Sending a packet does not confirm the
 PC received it or started. Magic packets are not authenticated; use a trusted
 network.
 
-Serial bridge
--------------
+Serial monitor and bridge
+-------------------------
 
 Connect the USB serial adapter and null modem to the target, and replace COM3
-with the adapter's port name. The bridge opens it at 115200 baud, 8 data bits,
-no parity, one stop bit and no flow control::
+with the adapter's port name. Both tools use 115200 baud, 8 data bits, no parity,
+one stop bit and no flow control. To view serial output directly on the host::
+
+    dotnet bin\Mosa.Tool.HardwareServices.dll serial-monitor COM3
+
+The monitor displays received lines and a compact status summary only when it
+changes, for example ``00.19 | [STATUS] COM3: waiting for serial data``.
+Unreported fields are omitted; reported memory availability, memory-map counts,
+PCI counts and test markers appear when known. Full CPU and PCI details remain
+in the serial output. Console lines use the ``00.00 |`` elapsed-seconds prefix.
+Structured ``PCI:`` and ``PCI.BAR:`` lines require guest ``serialdebug``.
+First serial activity is evidence the target is on; silence cannot confirm
+power-off without a power sensor.
+
+Press **R** in the host console to send a reboot request. A new x86 Nova image
+with ``serialdebug`` handles this command in either graphical or console mode.
+Older images must first be rebooted manually or power-cycled to load this support.
+In ``remote-debug``, press **P** for an immediate power cycle. After an explicit
+**R** reboot request, serial traffic, target PXE requests, and acknowledged TFTP
+progress reset the recovery watchdog. After 10 seconds without activity, a
+countdown appears every 5 seconds (20, 15, 10, then 5 seconds remaining).
+Only after 30 seconds without activity (and no observed guest startup) does the
+host request **one** power cycle through the
+configured Windows ``DebugHAPowerURL`` webhook. The automation must accept
+``action=cycle`` (off, five-second delay, on) and the ``device`` field.
+Set the automation's exact device name in the Windows string value
+``HKCU\Software\Mosa\DebugHAPowerDevice``; it is included in the request.
+Without that value, the host reports that no power request was sent and keeps
+monitoring. The secret endpoint is never printed. Ordinary serial silence does not trigger power control. A successful
+webhook response is not confirmation of power state or successful boot;
+``serial-monitor`` alone reports the timeout without controlling power.
+
+For a combined PXE and serial session, use ``remote-debug``. It starts TFTP on
+UDP 69, ProxyDHCP on UDP 67 and 4011, and the COM monitor in one console. DHCP
+packet summaries, TFTP transfer progress, and all serial lines appear together.
+Optionally add ``--log <new-file>`` to tee the complete session output to a
+UTF-8 log file; the file must not already exist. Example::
+
+    dotnet bin\Mosa.Tool.HardwareServices.dll remote-debug 192.0.2.1 02:00:00:00:00:01 COM3 C:\mosa-pxe undionly.kpxe BOOTX64.EFI boot.ipxe --log C:\mosa-runs\remote-debug.log
+
+Alternatively, run a TCP bridge for a separate host client or the physical test
+runner::
 
     dotnet bin\Mosa.Tool.HardwareServices.dll serial COM3 127.0.0.1 4000
 
-Connect a raw TCP client to the specified address and port before starting the
-target. The bridge supports one client and exits when it disconnects. Stop it
-with Ctrl+C. Bind to loopback unless remote access is specifically needed; the
-serial stream permits input and is neither authenticated nor encrypted. Actual
-adapter and target behavior has not yet been tested.
-
-For a proposed text format for future diagnostics, see :doc:`serial-diagnostics`.
-The bridge does not impose that format on existing output.
+Connect one raw TCP client to the specified address and port before starting the
+target. The bridge exits when its client disconnects. Stop it with Ctrl+C. Bind
+to loopback unless remote access is specifically needed; the serial stream
+permits input and is neither authenticated nor encrypted. Only one tool can own
+the COM port at a time. For a proposed text format for future diagnostics, see
+:doc:`serial-diagnostics`; the monitor and bridge do not impose that format.
 
 Physical x86 unit-test sessions
 ------------------------------

@@ -8,17 +8,18 @@ namespace Mosa.Utility.HardwareServices;
 
 public static class SerialBridge
 {
-	public static async Task RunAsync(string portName, IPAddress address, int port, CancellationToken token)
+	public static async Task RunAsync(string portName, IPAddress address, int port, Action<string> output, CancellationToken token)
 	{
+		ArgumentNullException.ThrowIfNull(output);
 		using var serial = new SerialPort(portName, 115200, Parity.None, 8, StopBits.One) { Handshake = Handshake.None };
 		serial.Open();
 		var listener = new TcpListener(address, port);
 		listener.Start(1);
 		try
 		{
-			Console.WriteLine($"Serial {portName} at 115200 8N1; waiting for one TCP client on {address}:{port}.");
+			output($"Serial {portName} at 115200 8N1; waiting for one TCP client on {address}:{port}.");
 			using var client = await listener.AcceptTcpClientAsync(token);
-			Console.WriteLine("Serial client connected; start the target now.");
+			output("Serial client connected; start the target now.");
 			using var network = client.GetStream();
 			using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
 			using var registration = stop.Token.Register(() => { client.Dispose(); serial.Close(); });
@@ -43,7 +44,7 @@ public static class SerialBridge
 					// Closing both streams is expected to interrupt the remaining copy.
 				}
 			}
-			Console.WriteLine("Serial client disconnected.");
+			output("Serial client disconnected.");
 		}
 		finally
 		{
