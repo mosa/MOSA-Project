@@ -110,6 +110,30 @@ internal static class AcpiProcessorDiscovery
 		Debug.WriteLineM1("W", "clock", "x64_acpi.io_timer_unavailable");
 	}
 
+	internal static bool TryFindTable(uint signature, out byte[] table)
+	{
+		table = null;
+		if (!TryGetRoot(out var rootAddress, out var useXsdt) ||
+			!TryReadTable(rootAddress, useXsdt ? XsdtSignature : RsdtSignature, out var root))
+			return false;
+
+		var width = useXsdt ? 8 : 4;
+		if ((root.Length - HeaderSize) % width != 0)
+			return false;
+
+		for (var offset = (int)HeaderSize; offset < root.Length; offset += width)
+		{
+			var address = (ulong)Read32(root, offset);
+			if (useXsdt)
+				address |= (ulong)Read32(root, offset + 4) << 32;
+
+			if (LimineBoot.TryGetFirmwareRange(address, HeaderSize, out var header) && header.Load32() == signature)
+				return TryReadTable(address, signature, out table);
+		}
+
+		return false;
+	}
+
 	private static bool TryGetRoot(out ulong address, out bool useXsdt)
 	{
 		address = 0;
@@ -152,7 +176,7 @@ internal static class AcpiProcessorDiscovery
 		return address != 0;
 	}
 
-	private static bool TryReadTable(ulong address, uint signature, out byte[] table)
+	internal static bool TryReadTable(ulong address, uint signature, out byte[] table)
 	{
 		table = null;
 		if (!LimineBoot.TryGetFirmwareRange(address, HeaderSize, out var source))

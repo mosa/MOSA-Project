@@ -20,7 +20,7 @@ public static class SerialMonitor
 		"""\AM1 (?<severity>[EWIDT]) (?<component>[a-z][a-z0-9_.-]*) (?<event>[a-z][a-z0-9_.-]*)(?: (?<key>[a-z][a-z0-9_.]*)=(?<value>[A-Za-z0-9_./-]+|"(?:[\x20-\x21\x23-\x5B\x5D-\x7E]|\\(?:[\\"rn]|x[0-9A-F]{2}))*"))*\z""",
 		RegexOptions.CultureInvariant);
 
-	public static async Task RunAsync(string portName, Action<string> output, CancellationToken token, Func<char> readCommand = null, Func<CancellationToken, Task> powerCycle = null, Func<TimeSpan> networkIdle = null, Func<CancellationToken, Task> powerOn = null, Func<CancellationToken, Task> powerOff = null)
+	public static async Task RunAsync(string portName, Action<string> output, CancellationToken token, Func<char> readCommand = null, Func<CancellationToken, Task> powerCycle = null, Func<TimeSpan> networkIdle = null, Func<CancellationToken, Task> powerOn = null, Func<CancellationToken, Task> wake = null, Func<CancellationToken, Task> probe = null, Func<CancellationToken, Task> manualPowerOn = null, Func<CancellationToken, Task> powerOff = null)
 	{
 		ArgumentNullException.ThrowIfNull(output);
 		using var serial = new SerialPort(portName, 115200, Parity.None, 8, StopBits.One) { Handshake = Handshake.None, WriteTimeout = 1000 };
@@ -43,9 +43,21 @@ public static class SerialMonitor
 		var powerQuietReported = false;
 		var lastReceived = (TimeSpan?)null;
 		var lastDebugActivity = (TimeSpan?)null;
+		var shutdownSent = (TimeSpan?)null;
 
 		output($"[SERIAL] MOSA Serial Monitor | {portName} | 115200 baud, 8N1, no flow control");
-		output(readCommand == null ? "[SERIAL] Press Ctrl+C to stop." : powerCycle == null ? "[SERIAL] Press R to reboot; Ctrl+C to stop." : "[SERIAL] Press R to reboot; P to power cycle; Ctrl+C to stop.");
+		output(readCommand == null ? "[SERIAL] Press Ctrl+C to stop." : powerCycle == null
+			? "[SERIAL] Press R to reboot; S for guest shutdown; I to arm idle shutdown; C to cancel timers; Ctrl+C to stop."
+			: "[SERIAL] Press R to reboot; P to power cycle; S for guest shutdown; I to arm idle shutdown; C to cancel timers; Ctrl+C to stop.");
+
+		if (readCommand != null && wake != null)
+			output("[SERIAL] Press W to send Wake-on-LAN to all configured PXE targets.");
+		if (readCommand != null && probe != null)
+			output("[SERIAL] Press A to probe known target IPv4 addresses using ARP; power state remains unconfirmed.");
+		if (readCommand != null && manualPowerOn != null)
+			output("[SERIAL] Press N to turn external power on.");
+		if (readCommand != null && powerOff != null)
+			output("[SERIAL] Press O to cut external power immediately (not guest shutdown; disables Wake-on-LAN until power is restored).");
 
 		if (powerOn != null && serial.BytesToRead == 0)
 		{
@@ -56,22 +68,49 @@ public static class SerialMonitor
 		while (!token.IsCancellationRequested)
 		{
 			var command = readCommand?.Invoke();
+			if (CancelsRecovery(command))
+			{
+				lastDebugActivity = null;
+				rebootSent = null;
+				rebootAcknowledged = false;
+				previousCountdown = null;
+				shutdownSent = null;
+			}
+
 			if (lastDebugActivity.HasValue && command is 'r' or 'p')
 				lastDebugActivity = stopwatch.Elapsed;
 			if (command == 'i')
 			{
-				if (powerOff == null)
-					output("[POWER] Idle shutdown is available in remote-debug only.");
-				else
-				{
-					lastDebugActivity = stopwatch.Elapsed;
-					output("[POWER] Debug activity recorded; idle shutdown in 10 minutes. Press C to cancel.");
-				}
+				lastDebugActivity = stopwatch.Elapsed;
+				output("[POWER] Debug activity recorded; guest idle shutdown in 10 minutes. Press C to cancel.");
 			}
 			else if (command == 'c')
 			{
-				lastDebugActivity = null;
-				output("[POWER] Idle shutdown cancelled.");
+				output("[POWER] Idle shutdown and restart recovery cancelled.");
+			}
+			else if (command == 's')
+			{
+				serial.Write("\nMOSA.SHUTDOWN\n");
+				shutdownSent = stopwatch.Elapsed;
+				output("[POWER] Guest shutdown requested; external power stays on and restart recovery is disabled.");
+			}
+			else if (command is 'n' or 'o')
+			{
+				await ExecuteManualPowerAsync(command == 'n', command == 'n' ? manualPowerOn : powerOff, output, token);
+			}
+			else if (command == 'a')
+			{
+				if (probe == null)
+					output("[ARP] Target probing is available in remote-debug only.");
+				else
+					await probe(token);
+			}
+			else if (command == 'w')
+			{
+				if (wake == null)
+					output("[WAKE] Wake-on-LAN is available in remote-debug only.");
+				else
+					await wake(token);
 			}
 			else if (command == 'p')
 			{
@@ -128,6 +167,12 @@ public static class SerialMonitor
 						if (lineTruncated)
 							line += "... [line truncated]";
 
+						if (!lineTruncated && shutdownSent.HasValue && IsShutdownAcknowledged(line))
+						{
+							shutdownSent = null;
+							output("[POWER] Guest accepted shutdown; actual soft-off and Wake-on-LAN readiness are unconfirmed.");
+						}
+
 						if (!lineTruncated && rebootSent.HasValue && !rebootAcknowledged && IsRebootAcknowledged(line))
 						{
 							rebootAcknowledged = true;
@@ -183,8 +228,15 @@ public static class SerialMonitor
 				rebootSent = null;
 				rebootAcknowledged = false;
 				previousCountdown = null;
-				output("[POWER] No debug activity for 10 minutes; requesting power off.");
-				await powerOff(token);
+				serial.Write("\nMOSA.SHUTDOWN\n");
+				shutdownSent = elapsed;
+				output("[POWER] No debug activity for 10 minutes; requesting guest soft-off without cutting external power.");
+			}
+
+			if (shutdownSent.HasValue && elapsed - shutdownSent.Value >= TimeSpan.FromSeconds(3))
+			{
+				shutdownSent = null;
+				output("[POWER] No shutdown acknowledgement within 3 seconds; no power cycle or external power-off will be attempted.");
 			}
 
 			var acknowledgementTimedOut = IsRebootAcknowledgementTimedOut(rebootSent, elapsed, rebootAcknowledged);
@@ -377,6 +429,26 @@ public static class SerialMonitor
 		return text.StartsWith("0x", StringComparison.Ordinal)
 			? ulong.TryParse(text.AsSpan(2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out value)
 			: ulong.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out value);
+	}
+
+	internal static bool IsShutdownAcknowledged(string line) => TryParseM1(line, out var severity, out var component, out var eventName, out _) &&
+		severity == "I" && component == "nova" && eventName == "shutdown.accepted";
+
+	internal static bool CancelsRecovery(char? command) => command is 'c' or 's' or 'w' or 'a' or 'n' or 'o';
+
+	internal static async Task ExecuteManualPowerAsync(bool turnOn, Func<CancellationToken, Task> action, Action<string> output, CancellationToken token)
+	{
+		if (action == null)
+		{
+			output("[POWER] External power control is available in remote-debug only.");
+			return;
+		}
+
+		token.ThrowIfCancellationRequested();
+		output(turnOn
+			? "[POWER] External power on requested; idle shutdown and restart recovery are disabled."
+			: "[POWER] Immediate external power off requested; idle shutdown and restart recovery are disabled. Wake-on-LAN requires restoring external power.");
+		await action(token);
 	}
 
 	internal static bool IsDebugSessionIdle(TimeSpan? lastActivity, TimeSpan elapsed)

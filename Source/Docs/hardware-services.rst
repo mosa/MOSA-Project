@@ -127,6 +127,27 @@ PC whose external power is disconnected. Sending a packet does not confirm the
 PC received it or started. Magic packets are not authenticated; use a trusted
 network.
 
+ARP reachability probe
+----------------------
+
+On Windows, resolve a known target IPv4 address to its Ethernet MAC address::
+
+    dotnet bin\Mosa.Tool.HardwareServices.dll arp 192.0.2.2 192.0.2.1
+
+The local source address is optional. Use a target on the same local IPv4
+network. Press **A** in ``remote-debug`` to probe addresses in the Windows ARP
+cache matching the configured target MACs. If no address is known, use the
+standalone command with the target's IP address. A changed or mismatched MAC is
+not reported as evidence for the configured target. Cache entries may be stale.
+
+ARP resolution is not a power sensor: responses may be cached, proxied, or
+handled by the NIC while the PC sleeps. A missing response also does not prove
+power-off. The output therefore leaves power state and OS activity unconfirmed.
+Probing never sends Wake-on-LAN or operates the power switch. **A** cancels
+pending idle shutdown and restart recovery and does not arm either timer.
+Native ARP calls run on a worker thread but may wait for the Windows network
+timeout; the terminal resumes reading serial data after probing completes.
+
 Serial monitor and bridge
 -------------------------
 
@@ -147,9 +168,16 @@ bytes remain escaped for diagnostics.
 PCI inventory uses ``M1 I pci device.discovered`` and ``bar.discovered`` records
 when guest ``serialdebug`` is enabled. The monitor also counts older ``PCI:``
 records. On x64 BIOS boots, ``firmware`` records include the hardware clock date
-and time, SMBIOS BIOS vendor/version/release date, and system manufacturer/model
-when readable. Device serial numbers and UUIDs are not emitted. Unavailable
-firmware data is reported explicitly. First serial activity is evidence the
+and time, SMBIOS BIOS vendor/version/release date, system and motherboard models,
+processor model/reported speeds, and memory-module location, manufacturer, capacity,
+type, form factor and rated speed when readable. Zero processor/memory counts mean
+no corresponding SMBIOS structures were available; unknown capacity is explicitly
+marked and empty slots report zero. Speeds are firmware-reported, not measurements.
+Device serial numbers, asset tags and UUIDs are not emitted.
+Storage controllers also emit ``pci storage.configuration`` with the presented
+IDE/RAID/AHCI/SATA/NVMe mode and PCI command/status values before driver activation.
+This describes the PCI interface, not disk contents or proven driver support.
+Unavailable firmware data is reported explicitly. First serial activity is evidence the
 target is on; silence cannot confirm power-off without a power sensor.
 
 Fatal kernel reports include the failure message, CPU slot, memory-page counts
@@ -165,11 +193,28 @@ mode and acknowledge it before resetting. Prefer **R** after publishing a new
 image. If no acknowledgement or target startup arrives within two seconds,
 ``remote-debug`` requests one power cycle. Older images without command support
 therefore recover automatically. Press **P** only for an immediate power cycle.
+Press **N** in ``remote-debug`` to turn external power on, or **O** to cut it
+immediately using the configured power webhook. Both cancel idle shutdown and
+restart recovery without arming new timers. **O** is not graceful shutdown and
+prevents Wake-on-LAN until external power is restored; use **S** for guest
+soft-off instead. With multiple target MACs, **N/O** still operate the configured
+shared switch, not a selected PC. HTTP acceptance does not confirm power state.
 Press **I** to arm or refresh a ten-minute debug-session idle shutdown; **R** and
-**P** also refresh it while armed. Press **C** to cancel it. Serial output does
-not refresh this timer. When it expires, the app requests power off once, waiting
-until PXE/TFTP has been quiet for two seconds to avoid interrupting a transfer.
-Idle shutdown is opt-in and available only in ``remote-debug``.
+**P** also refresh it while armed. Press **C** to cancel both idle shutdown and
+pending restart recovery. Press **S** to send ``MOSA.SHUTDOWN`` for guest ACPI
+soft-off; it cancels both timers and never cuts external power or power-cycles.
+The host reports missing acknowledgement after three seconds without attempting
+recovery. Guest acceptance does not confirm actual shutdown.
+The x64 path supports checksum-validated legacy ACPI PM1 I/O controls and an
+explicit root ``\\_S5_`` constant package in the DSDT; other AML forms and
+hardware-reduced ACPI are reported unsupported. It stops registered watchdogs
+before requesting S5. This is not a complete filesystem-flushing shutdown service.
+Wake-on-LAN requires standby power, firmware wake settings and suitable NIC wake
+configuration; S5 support alone does not prove wake capability.
+Ordinary inactivity does not arm either timer; restart recovery starts only after
+**R**, and idle shutdown only after **I**. Serial output does not refresh this
+timer. When it expires, the app sends one guest shutdown request, waiting until
+PXE/TFTP has been quiet for two seconds. Idle shutdown is opt-in.
 After acknowledgement, serial traffic, target PXE requests, and acknowledged
 TFTP progress reset the startup-recovery watchdog. After 10 seconds without
 activity, a countdown appears every 5 seconds (20, 15, 10, then 5 seconds
@@ -193,7 +238,20 @@ boot; ``serial-monitor`` alone reports the timeout without controlling power.
 
 For a combined PXE and serial session, use ``remote-debug``. It starts TFTP on
 UDP 69, ProxyDHCP on UDP 67 and 4011, and the COM monitor in one console.
-If no serial bytes are buffered at startup, it sends one ``action=on`` request
+Both ``proxydhcp`` and ``remote-debug`` accept a comma-separated target MAC list,
+for example ``02:00:00:00:00:01,02:00:00:00:00:02``. Each address must be a valid
+unicast Ethernet MAC; duplicates are removed and other clients remain ignored.
+All targets share the served image and boot files. PXE messages identify the
+requesting target. The session still monitors one COM port, not multiple serial
+connections. With multiple PXE targets, automatic power-on and power-cycle
+callbacks are disabled to avoid operating an ambiguous shared power switch.
+The ``wake`` command also accepts comma-separated targets, including from the
+Windows ``DebugDeviceMAC`` value. Physical unit tests still require one target.
+Press **W** in ``remote-debug`` to send Wake-on-LAN to all configured PXE targets.
+It cancels pending idle shutdown and restart recovery, never arms a watchdog,
+and does not invoke the external power switch. Sending a packet does not confirm
+that any machine woke up.
+For a single target, if no serial bytes are buffered at startup, it sends one ``action=on`` request
 through the configured power webhook, without sending off or arming recovery.
 This is a precaution, not a determination that the target is powered off.
 Compact PXE outcomes, TFTP transfer progress, and all serial lines appear together.

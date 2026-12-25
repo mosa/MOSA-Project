@@ -7,6 +7,49 @@ output and staging directory. Background processes attached to a Copilot session
 may terminate when that session ends; check their status rather than assuming
 they persist.
 
+## Maintain hardware specifications
+
+After each observed boot, match `firmware system.product` to the hardware profile;
+never infer the model from a log filename or the previously selected target.
+Update `OptiPlex-780.md` or `OptiPlex-790.md` with observed motherboard, processor,
+DIMM, display and PCI data. Sync each changed profile to its same-named file in
+the user's configured local OneDrive folder and verify identical contents.
+Profiles contain specifications only: no service/asset tags, serial numbers,
+UUIDs, MAC/IP addresses, personal paths, secrets, MOSA references or evidence
+sections. Do not invent unavailable data or infer installed RAM from the boot
+allocator's physical address span.
+
+For BIOS storage changes, retain distinct observed PCI controller variants keyed
+by BDF, vendor/device ID, class/subclass and programming interface. Record IDE,
+RAID, AHCI or NVMe presentation and firmware-initialized command/status when
+available. Keep previous variants instead of overwriting them; controller absence
+is not proof of a BIOS setting without a complete new inventory. Do not claim
+that disk I/O works just because the controller was enumerated. BAR reports are
+raw observations and may include limitations of the PCI probing implementation.
+
+Ordinary inactivity must not arm power control. Leave idle shutdown unarmed
+unless explicitly requested; **I** arms it. **C** cancels idle shutdown and pending
+restart recovery. **S** requests guest ACPI S5 without cutting external power
+or arming recovery, preserving the possibility of Wake-on-LAN. Unsupported
+firmware reports failure; do not fall back to external power-off. Wake still
+requires BIOS and NIC configuration. Do not send power commands just to collect
+more observations without authorization.
+
+ProxyDHCP and remote-debug accept comma-separated MAC allowlists; all targets
+share the boot files and one serial port. Multi-target sessions disable automatic
+power-switch callbacks. **N** explicitly turns external power on; **O** cuts it
+immediately, cancelling recovery and idle timers. Both operate the configured
+shared switch, not an individual MAC. **O** prevents Wake-on-LAN until external
+power is restored; prefer **S** for guest soft-off. Do not send **N/O** without
+authorized power-operation intent. **W** explicitly wakes every configured PXE target using
+magic packets and cancels old recovery/idle timers without arming new ones. Keep
+MAC lists out of the specification files. **A** probes cached IPv4 addresses for
+configured MACs and cancels pending power timers without sending wake packets or
+operating the power switch. If no IP is cached, use `arp <target-ip> [source-ip]`.
+ARP resolution may be cached, proxied or NIC-offloaded during sleep; neither a
+response nor silence determines actual power state. A resolved different MAC is
+not target-on evidence. Do not write these addresses into hardware profiles.
+
 ## Reuse the visible monitor
 
 Keep the existing visible remote-debug console and its TFTP, ProxyDHCP and serial
