@@ -154,12 +154,11 @@ progress reset the recovery watchdog. After 10 seconds without activity, a
 countdown appears every 5 seconds (20, 15, 10, then 5 seconds remaining).
 Only after 30 seconds without activity (and no observed guest startup) does the
 host request **one** power cycle through the
-configured Windows ``DebugHAPowerURL`` webhook. The automation must accept
-``action=cycle`` (off, five-second delay, on) and the ``device`` field.
-Set the automation's exact device name in the Windows string value
-``HKCU\Software\Mosa\DebugHAPowerDevice``; it is included in the request.
-Without that value, the host reports that no power request was sent and keeps
-monitoring. The secret endpoint is never printed. Ordinary serial silence does not trigger power control. A successful
+configured Windows ``DebugHAPowerURL`` webhook. Set this string value under
+``HKCU\Software\Mosa`` to the reset webhook URL. The host sends an HTTP POST
+without a request body; the webhook itself determines the target and reset
+sequence. No separate device setting is required. The secret endpoint is never
+printed. Ordinary serial silence does not trigger power control. A successful
 webhook response is not confirmation of power state or successful boot;
 ``serial-monitor`` alone reports the timeout without controlling power.
 

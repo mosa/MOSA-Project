@@ -253,24 +253,14 @@ internal static class Program
 		if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
 			throw new InvalidOperationException("The power-cycle endpoint is missing or invalid; endpoint details suppressed.");
 
-		var device = key?.GetValue("DebugHAPowerDevice", null, RegistryValueOptions.DoNotExpandEnvironmentNames) as string;
-		if (string.IsNullOrWhiteSpace(device))
-		{
-			Output("[POWER] Not sent: configure HKCU\\Software\\Mosa\\DebugHAPowerDevice with the automation's exact device name. Monitoring continues.");
-			return;
-		}
-
-		var payload = new Dictionary<string, string> { ["action"] = "cycle", ["device"] = device };
-
 		using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
-		using var content = new StringContent(System.Text.Json.JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
 		try
 		{
-			using var response = await client.PostAsync(uri, content, token);
+			using var response = await client.PostAsync(uri, null, token);
 			if (!response.IsSuccessStatusCode)
 				throw new InvalidOperationException($"Power-cycle request failed: HTTP {(int)response.StatusCode}; endpoint details suppressed.");
 
-			Output("[POWER] Power-cycle request accepted (off, five-second delay, on); actual power state and target boot are unconfirmed.");
+			Output("[POWER] Reset webhook request accepted; actual power state and target boot are unconfirmed.");
 		}
 		catch (HttpRequestException)
 		{
