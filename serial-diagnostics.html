@@ -87,7 +87,10 @@
 <li class="toctree-l1"><a class="reference internal" href="software-graphics.html">Software graphics architecture</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Serial diagnostic records</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="#existing-diagnostic-conventions">Existing diagnostic conventions</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#current-kernel-and-nova-records">Current Kernel and Nova records</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#current-kernel-and-nova-records">Current Kernel and Nova records</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#boot-inventory-records-and-monitor-compatibility">Boot inventory records and monitor compatibility</a></li>
+</ul>
+</li>
 <li class="toctree-l2"><a class="reference internal" href="#benchmark-output-and-result-markers-today">Benchmark output and result markers today</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#proposed-record-shape">Proposed record shape</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#methods-and-data-points">Methods and data points</a></li>
@@ -157,26 +160,27 @@ tools should be able to select a subsystem, severity, or event without relying
 on message wording.</p>
 <section id="existing-diagnostic-conventions">
 <h2>Existing diagnostic conventions<a class="headerlink" href="#existing-diagnostic-conventions" title="Link to this heading"></a></h2>
-<p>Most current kernel diagnostics are human-readable text, not <code class="docutils literal notranslate"><span class="pre">M1</span></code> records.
-When enabled, the kernel debug writer emits <code class="docutils literal notranslate"><span class="pre">[Serial</span> <span class="pre">Debug]</span></code> at setup and uses
-line feeds for <code class="docutils literal notranslate"><span class="pre">WriteLine</span></code>. Callers also use <code class="docutils literal notranslate"><span class="pre">Write</span></code> to assemble lines, and
-some messages contain embedded newlines. Output depends on the platform and
-which paths execute; a missing line does not prove that a path was not reached.</p>
+<p>Kernel diagnostics include both <code class="docutils literal notranslate"><span class="pre">M1</span></code> records and legacy text. The debug writer
+emits <code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">I</span> <span class="pre">serial</span> <span class="pre">debug.enabled</span> <span class="pre">component=&quot;kernel&quot;</span></code> at setup when enabled;
+older captures contain <code class="docutils literal notranslate"><span class="pre">[Serial</span> <span class="pre">Debug]</span></code>. Lines use LF. Some legacy callers
+assemble lines with <code class="docutils literal notranslate"><span class="pre">Write</span></code> or include embedded newlines. Output depends on
+the platform and execution path; a missing line does not prove that a path was
+not reached.</p>
 <p>Several useful conventions already appear in the kernel:</p>
 <ul class="simple">
-<li><p>Method entry and exit: <code class="docutils literal notranslate"><span class="pre">GCMemory:Setup()</span></code> followed by
+<li><p>Older captures may contain method entry and exit: <code class="docutils literal notranslate"><span class="pre">GCMemory:Setup()</span></code> followed by
 <code class="docutils literal notranslate"><span class="pre">GCMemory:Setup()</span> <span class="pre">[Exit]</span></code>. Other components use a dot instead of a colon,
 for example <code class="docutils literal notranslate"><span class="pre">Startup.Initialize()</span></code> and <code class="docutils literal notranslate"><span class="pre">Startup.Initialize()</span> <span class="pre">[Exit]</span></code>.</p></li>
-<li><p>Indented context: <code class="docutils literal notranslate"><span class="pre">&gt;</span> <span class="pre">Initial</span> <span class="pre">Stack</span> <span class="pre">&#64;</span></code> precedes a hexadecimal stack
+<li><p>Older indented context: <code class="docutils literal notranslate"><span class="pre">&gt;</span> <span class="pre">Initial</span> <span class="pre">Stack</span> <span class="pre">&#64;</span></code> precedes a hexadecimal stack
 address. Other lines beginning with <code class="docutils literal notranslate"><span class="pre">&gt;</span></code> describe available memory or page ranges.</p></li>
-<li><p>Allocation information: <code class="docutils literal notranslate"><span class="pre">+</span> <span class="pre">Allocating</span> <span class="pre">Memory:</span> <span class="pre">size</span> <span class="pre">=</span></code> is followed by a
+<li><p>Older allocation information: <code class="docutils literal notranslate"><span class="pre">+</span> <span class="pre">Allocating</span> <span class="pre">Memory:</span> <span class="pre">size</span> <span class="pre">=</span></code> is followed by a
 size and <code class="docutils literal notranslate"><span class="pre">&#64;</span></code> with an address. <code class="docutils literal notranslate"><span class="pre">+</span> <span class="pre">Allocated</span> <span class="pre">New</span> <span class="pre">Heap:</span> <span class="pre">size</span> <span class="pre">=</span></code> reports a
 heap size and address.</p></li>
 <li><p>Failure and termination markers: messages such as
 <code class="docutils literal notranslate"><span class="pre">VirtualMemoryAllocator:</span> <span class="pre">heap</span> <span class="pre">size</span> <span class="pre">overflow</span></code> may be followed by
 <code class="docutils literal notranslate"><span class="pre">***Fatal***</span></code> and <code class="docutils literal notranslate"><span class="pre">##KILL##</span></code> from the kernel debug helper. Their presence
 must not be interpreted as a guaranteed complete crash report.</p></li>
-<li><p>Multi-line dumps, such as <code class="docutils literal notranslate"><span class="pre">BootMemoryMap</span> <span class="pre">-</span> <span class="pre">Dump:</span></code>, contain headings and
+<li><p>Older multi-line dumps, such as <code class="docutils literal notranslate"><span class="pre">BootMemoryMap</span> <span class="pre">-</span> <span class="pre">Dump:</span></code>, contain headings and
 <code class="docutils literal notranslate"><span class="pre">Start:</span></code>, <code class="docutils literal notranslate"><span class="pre">Size:</span></code> and <code class="docutils literal notranslate"><span class="pre">Type:</span></code> fields. Older benchmark captures contain
 <code class="docutils literal notranslate"><span class="pre">SAMPLE</span></code> and <code class="docutils literal notranslate"><span class="pre">SUMMARY</span></code> lines; see <a class="reference internal" href="baremetal-benchmarks.html"><span class="doc">Bare-metal compiler benchmarks</span></a> for the
 current benchmark format.</p></li>
@@ -193,10 +197,10 @@ framebuffer is allocated. Unsupported boards, timeouts, or invalid responses
 emit <code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">W</span> <span class="pre">framebuffer</span></code> records and leave the optional framebuffer unavailable.</p></li>
 <li><p>The shared kernel debug writer emits <code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">I</span> <span class="pre">serial</span> <span class="pre">debug.enabled</span></code> when
 <code class="docutils literal notranslate"><span class="pre">serialdebug</span></code> is enabled and <code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">E</span> <span class="pre">kernel</span> <span class="pre">fatal</span></code> before preserving the
-existing <code class="docutils literal notranslate"><span class="pre">***Fatal***</span></code> and <code class="docutils literal notranslate"><span class="pre">##KILL##</span></code> markers. Selected boot-page, physical
-page-frame, GC-heap and virtual-memory allocator setup and failure records use
-the <code class="docutils literal notranslate"><span class="pre">memory</span></code> component. Other kernel startup, scheduler, interrupt and
-memory-map diagnostics have not all been migrated.</p></li>
+existing <code class="docutils literal notranslate"><span class="pre">***Fatal***</span></code> and <code class="docutils literal notranslate"><span class="pre">##KILL##</span></code> markers. HAL abort and FailFast
+emit M1 records as well as their legacy markers. Memory, scheduler, interrupt,
+SMP and startup paths emit M1 records; host-dependent probe lines remain in
+their legacy form as compatibility markers, often alongside M1 records.</p></li>
 <li><p>Nova emits <code class="docutils literal notranslate"><span class="pre">M1</span></code> boot, desktop, display, terminal and benchmark diagnostics.
 Its opt-in <code class="docutils literal notranslate"><span class="pre">network-probe=1</span></code> path reports network configuration, probe
 outcomes and counters; IPv4 values use dotted-decimal notation. It also keeps
@@ -212,15 +216,45 @@ optional and should retain the original line.</p>
 </section>
 <section id="current-kernel-and-nova-records">
 <h2>Current Kernel and Nova records<a class="headerlink" href="#current-kernel-and-nova-records" title="Link to this heading"></a></h2>
-<p>The current migration is selective. Kernel memory records describe allocator
-setup, page ranges, heap creation and selected failures; they do not replace all
-existing method traces or diagnostic dumps. Nova lifecycle and UI records are
-separate from its user-facing console text. Detailed network records are emitted
+<p>Kernel memory records describe allocator setup, page ranges, heap creation,
+boot-map dumps and selected failures. Some startup and probe diagnostics remain
+legacy text for compatibility. Nova lifecycle and UI records are separate from
+its user-facing console text. Detailed network records are emitted
 only by the opt-in network probe. These records are written through the kernel
 debug writer and therefore remain disabled unless <code class="docutils literal notranslate"><span class="pre">serialdebug</span></code> is enabled.</p>
+<section id="boot-inventory-records-and-monitor-compatibility">
+<h3>Boot inventory records and monitor compatibility<a class="headerlink" href="#boot-inventory-records-and-monitor-compatibility" title="Link to this heading"></a></h3>
+<p>The initial stack and lifecycle use <code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">D</span> <span class="pre">boot</span> <span class="pre">initialize.begin</span></code>,
+<code class="docutils literal notranslate"><span class="pre">initialize.complete</span></code>, <code class="docutils literal notranslate"><span class="pre">entrypoint.begin</span></code> and <code class="docutils literal notranslate"><span class="pre">entrypoint.complete</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">I</span> <span class="pre">boot</span> <span class="pre">initial_stack</span> <span class="pre">address=&lt;decimal&gt;</span></code>. The Multiboot physical memory
+end is <code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">I</span> <span class="pre">memory</span> <span class="pre">boot_map.physical_end</span> <span class="pre">address=&lt;decimal&gt;</span></code>. The value is an
+address limit in bytes, not a sum of usable ranges.</p>
+<p>A boot-map dump starts with <code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">D</span> <span class="pre">memory</span> <span class="pre">boot_map.dump.begin</span> <span class="pre">entries=&lt;n&gt;</span></code> and
+ends with <code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">D</span> <span class="pre">memory</span> <span class="pre">boot_map.dump.complete</span></code>. Each slot has three records:
+<code class="docutils literal notranslate"><span class="pre">boot_map.entry.start</span> <span class="pre">slot=&lt;n&gt;</span> <span class="pre">address=&lt;decimal&gt;</span></code>,
+<code class="docutils literal notranslate"><span class="pre">boot_map.entry.size</span> <span class="pre">slot=&lt;n&gt;</span> <span class="pre">bytes=&lt;decimal&gt;</span></code> and
+<code class="docutils literal notranslate"><span class="pre">boot_map.entry.type</span> <span class="pre">slot=&lt;n&gt;</span> <span class="pre">type=&lt;n&gt;</span></code>. The serial monitor counts distinct
+slots observed in valid entry records, rather than counting all three records;
+a missing or partial dump is not proof of a complete inventory. It also accepts
+the legacy <code class="docutils literal notranslate"><span class="pre">Available</span> <span class="pre">Memory:</span></code>, <code class="docutils literal notranslate"><span class="pre">BootMemoryMap</span> <span class="pre">-</span> <span class="pre">Dump:</span></code>, <code class="docutils literal notranslate"><span class="pre">Entries:</span></code> and
+<code class="docutils literal notranslate"><span class="pre">Start:</span></code> lines. The monitor recognizes the new serial and first-frame M1
+milestones as well as legacy boot milestones when disarming reboot recovery.
+Malformed and truncated records remain visible as raw serial output.</p>
+<p>Device service startup emits <code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">I</span> <span class="pre">device</span> <span class="pre">generic.registered</span> <span class="pre">name=&quot;...&quot;</span></code> and
+<code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">I</span> <span class="pre">isa</span> <span class="pre">device.registered</span> <span class="pre">name=&quot;...&quot;</span></code>. PCI inventory emits one
+<code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">I</span> <span class="pre">pci</span> <span class="pre">device.discovered</span></code> per device, with decimal <code class="docutils literal notranslate"><span class="pre">bus</span></code>, <code class="docutils literal notranslate"><span class="pre">slot</span></code>,
+<code class="docutils literal notranslate"><span class="pre">function</span></code>, <code class="docutils literal notranslate"><span class="pre">vendor</span></code>, <code class="docutils literal notranslate"><span class="pre">device</span></code>, <code class="docutils literal notranslate"><span class="pre">class</span></code>, <code class="docutils literal notranslate"><span class="pre">subclass</span></code>, <code class="docutils literal notranslate"><span class="pre">progif</span></code>,
+<code class="docutils literal notranslate"><span class="pre">revision</span></code>, <code class="docutils literal notranslate"><span class="pre">subsystem_vendor</span></code>, <code class="docutils literal notranslate"><span class="pre">subsystem</span></code> and <code class="docutils literal notranslate"><span class="pre">irq</span></code> fields. Each
+<code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">I</span> <span class="pre">pci</span> <span class="pre">bar.discovered</span></code> record includes the same location, <code class="docutils literal notranslate"><span class="pre">index</span></code>,
+<code class="docutils literal notranslate"><span class="pre">kind</span></code> (<code class="docutils literal notranslate"><span class="pre">memory</span></code>, <code class="docutils literal notranslate"><span class="pre">io</span></code> or <code class="docutils literal notranslate"><span class="pre">undefined</span></code>), decimal <code class="docutils literal notranslate"><span class="pre">address</span></code> and
+<code class="docutils literal notranslate"><span class="pre">size</span></code>, and <code class="docutils literal notranslate"><span class="pre">prefetchable</span></code> (0 or 1). Matched driver records include a
+quoted <code class="docutils literal notranslate"><span class="pre">name</span></code> and decimal <code class="docutils literal notranslate"><span class="pre">bdf</span></code> (bus * 256 + slot * 8 + function). The
+monitor counts device records, not BAR records, and also recognizes legacy
+<code class="docutils literal notranslate"><span class="pre">PCI:</span></code> inventory lines.</p>
 <p>The M1 IPv4 writer emits address fields as unquoted dotted-decimal values, for
 example <code class="docutils literal notranslate"><span class="pre">ipv4=192.0.2.1</span></code>. The network probe also emits several records for ARP
 sender and target data, separating each IPv4 address from its numeric MAC value.</p>
+</section>
 </section>
 <section id="benchmark-output-and-result-markers-today">
 <h2>Benchmark output and result markers today<a class="headerlink" href="#benchmark-output-and-result-markers-today" title="Link to this heading"></a></h2>

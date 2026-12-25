@@ -198,11 +198,12 @@ Without negotiation, transfers use 512-byte blocks and one block per window.
 Large blocks can cause IP fragmentation; large windows can overflow receiver or
 network buffers. Use smaller values if transfers lose packets. These options
 only take effect when the client requests them.</p>
-<p>For ongoing transfers, the server logs acknowledged bytes, blocks, and percentage
-after the first acknowledged window and each 1,024-block milestone, and totals
-on completion. An estimated time remaining is based on the rate since the
-previous progress update; it is unavailable at the first update and can vary
-as speed changes. A byte percentage of 100% can precede the final acknowledgment.
+<p>The server logs a compact transfer-start summary, including the file size and
+negotiated block and window sizes. Ongoing transfers report acknowledged byte
+percentage and elapsed time at most once every two seconds; short transfers need
+only start and completion lines. Completion reports total bytes and elapsed time.
+Retries and failures remain visible. A byte percentage of 100% can precede the
+final acknowledgment.
 ProxyDHCP supports BIOS and x64 UEFI PXE clients only; it does not provision boot
 files or guarantee compatibility with a particular firmware. Stop each service
 with Ctrl+C.</p>
@@ -270,9 +271,10 @@ Unreported fields are omitted; reported memory availability, memory-map counts,
 PCI counts and test markers appear when known. Full CPU and PCI details remain
 in the serial output. Console lines use the <code class="docutils literal notranslate"><span class="pre">00.00</span> <span class="pre">|</span></code> elapsed-seconds prefix
 with <code class="docutils literal notranslate"><span class="pre">[TFTP]</span></code>, <code class="docutils literal notranslate"><span class="pre">[PXE]</span></code>, <code class="docutils literal notranslate"><span class="pre">[PROXYDHCP]</span></code> or <code class="docutils literal notranslate"><span class="pre">[SERIAL]</span></code> source labels.
-Structured <code class="docutils literal notranslate"><span class="pre">PCI:</span></code> and <code class="docutils literal notranslate"><span class="pre">PCI.BAR:</span></code> lines require guest <code class="docutils literal notranslate"><span class="pre">serialdebug</span></code>.
-First serial activity is evidence the target is on; silence cannot confirm
-power-off without a power sensor.</p>
+PCI inventory uses <code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">I</span> <span class="pre">pci</span> <span class="pre">device.discovered</span></code> and <code class="docutils literal notranslate"><span class="pre">bar.discovered</span></code> records
+when guest <code class="docutils literal notranslate"><span class="pre">serialdebug</span></code> is enabled. The monitor also counts older <code class="docutils literal notranslate"><span class="pre">PCI:</span></code>
+records. First serial activity is evidence the target is on; silence cannot
+confirm power-off without a power sensor.</p>
 <p>Press <strong>R</strong> in the host console to send a reboot request. A new x86 Nova image
 with <code class="docutils literal notranslate"><span class="pre">serialdebug</span></code> handles this command in either graphical or console mode.
 Older images must first be rebooted manually or power-cycled to load this support.

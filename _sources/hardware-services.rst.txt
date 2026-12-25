@@ -65,11 +65,12 @@ Large blocks can cause IP fragmentation; large windows can overflow receiver or
 network buffers. Use smaller values if transfers lose packets. These options
 only take effect when the client requests them.
 
-For ongoing transfers, the server logs acknowledged bytes, blocks, and percentage
-after the first acknowledged window and each 1,024-block milestone, and totals
-on completion. An estimated time remaining is based on the rate since the
-previous progress update; it is unavailable at the first update and can vary
-as speed changes. A byte percentage of 100% can precede the final acknowledgment.
+The server logs a compact transfer-start summary, including the file size and
+negotiated block and window sizes. Ongoing transfers report acknowledged byte
+percentage and elapsed time at most once every two seconds; short transfers need
+only start and completion lines. Completion reports total bytes and elapsed time.
+Retries and failures remain visible. A byte percentage of 100% can precede the
+final acknowledgment.
 ProxyDHCP supports BIOS and x64 UEFI PXE clients only; it does not provision boot
 files or guarantee compatibility with a particular firmware. Stop each service
 with Ctrl+C.
@@ -141,9 +142,10 @@ Unreported fields are omitted; reported memory availability, memory-map counts,
 PCI counts and test markers appear when known. Full CPU and PCI details remain
 in the serial output. Console lines use the ``00.00 |`` elapsed-seconds prefix
 with ``[TFTP]``, ``[PXE]``, ``[PROXYDHCP]`` or ``[SERIAL]`` source labels.
-Structured ``PCI:`` and ``PCI.BAR:`` lines require guest ``serialdebug``.
-First serial activity is evidence the target is on; silence cannot confirm
-power-off without a power sensor.
+PCI inventory uses ``M1 I pci device.discovered`` and ``bar.discovered`` records
+when guest ``serialdebug`` is enabled. The monitor also counts older ``PCI:``
+records. First serial activity is evidence the target is on; silence cannot
+confirm power-off without a power sensor.
 
 Press **R** in the host console to send a reboot request. A new x86 Nova image
 with ``serialdebug`` handles this command in either graphical or console mode.
