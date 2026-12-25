@@ -22,7 +22,7 @@ public static class NetworkProbe
 		}
 
 		Scheduler.CreateThreadOnProcessor(Run, 0, "Nova network probe");
-		Debug.WriteLine("NETWORK-PROBE: started on scheduler processor 0");
+		Debug.WriteLineM1("I", "network", "probe.started", "processor", 0UL);
 	}
 
 	public static void Run()
@@ -31,14 +31,14 @@ public static class NetworkProbe
 		var device = service == null ? null : service.GetFirstDevice<INetworkDevice>(DeviceStatus.Online);
 		if (device == null)
 		{
-			Debug.WriteLine("NETWORK-PROBE: no online network device");
+			Debug.WriteLineM1("W", "network", "device.unavailable");
 			return;
 		}
 		var frequency = Platform.GetPerformanceCounterFrequency();
 		var mask = Platform.GetPerformanceCounterMask();
 		if (frequency == 0 || mask == 0)
 		{
-			Debug.WriteLine("NETWORK-PROBE: no monotonic timer");
+			Debug.WriteLineM1("W", "network", "probe.timer_unavailable");
 			return;
 		}
 		var mode = BootOptions.GetValue("network-dhcp");
@@ -54,14 +54,14 @@ public static class NetworkProbe
 			|| (hasStatic && !NetworkConfiguration.TryParseStaticIPv4(ip, subnet, gateway, dnsServer, out staticConfiguration))
 			|| (mode == "0" && !hasStatic))
 		{
-			Debug.WriteLine("NETWORK-PROBE: invalid static network options");
+			Debug.WriteLineM1("E", "network", "configuration.invalid");
 			return;
 		}
 		staticConfiguration.Address.TryGetIPv4(out var staticAddress);
 		staticConfiguration.SubnetMask.TryGetIPv4(out var staticMask);
 		staticConfiguration.Gateway.TryGetIPv4(out var staticGateway);
 		staticConfiguration.DnsServer.TryGetIPv4(out var staticDns);
-		Debug.WriteLine("NETWORK-PROBE: device ", device.Name);
+		Debug.WriteLineM1("I", "network", "device.selected", "name", device.Name);
 		var stack = new NetworkStack((INetworkDevice)device.DeviceDriver);
 		stack.ArpObserver = LogArp;
 		var dhcp = new DhcpClient(stack, staticAddress, staticMask, staticGateway, staticDns);
@@ -69,7 +69,7 @@ public static class NetworkProbe
 		var udp = stack.BindUdp(53001, 16);
 		if (!udp.IsBound)
 		{
-			Debug.WriteLine("NETWORK-PROBE: UDP port unavailable");
+			Debug.WriteLineM1("W", "network", "udp.bind_failed", "port", 53001UL);
 			return;
 		}
 		var payload = new byte[] { 0x4D, 0x4F, 0x53, 0x41 };
@@ -79,7 +79,7 @@ public static class NetworkProbe
 		ulong now = 0;
 		var stage = 0;
 		var echoed = 0;
-		Debug.WriteLine("NETWORK-PROBE: starting DHCP");
+		Debug.WriteLineM1("I", "network", "dhcp.started", "enabled", mode != "0" ? 1UL : 0UL);
 		dhcp.Start(0x356A19C2, now, mode != "0");
 		while (now < 45000)
 		{
@@ -92,71 +92,71 @@ public static class NetworkProbe
 			var configuration = dhcp.Configuration;
 			if (stage == 0 && dhcp.State == DhcpState.Fallback && !configuration.IsConfigured)
 			{
-				Debug.WriteLine("NETWORK-PROBE: DHCP failed; invalid replies ", dhcp.InvalidReplies);
+				Debug.WriteLineM1("W", "network", "dhcp.failed", "invalid_replies", dhcp.InvalidReplies);
 				break;
 			}
 			if (stage == 0 && (dhcp.State == DhcpState.Bound || (dhcp.State == DhcpState.Fallback && configuration.IsConfigured)))
 			{
-				Debug.Write("NETWORK-PROBE: ");
-				Debug.WriteLine(dhcp.State == DhcpState.Bound ? "DHCP lease acquired" : "static fallback configured");
-				WriteIPv4("NETWORK-PROBE: address ", dhcp.Address);
-				WriteIPv4("NETWORK-PROBE: subnet mask ", dhcp.Mask);
-				WriteIPv4("NETWORK-PROBE: gateway ", dhcp.Gateway);
-				WriteIPv4("NETWORK-PROBE: DNS server ", dhcp.Dns);
+				Debug.WriteLineM1("I", "network", dhcp.State == DhcpState.Bound ? "dhcp.lease_acquired" : "dhcp.static_fallback.configured");
+				Debug.WriteLineM1IPv4("I", "network", "configuration.address", "ipv4", dhcp.Address);
+				Debug.WriteLineM1IPv4("I", "network", "configuration.subnet_mask", "ipv4", dhcp.Mask);
+				Debug.WriteLineM1IPv4("I", "network", "configuration.gateway", "ipv4", dhcp.Gateway);
+				Debug.WriteLineM1IPv4("I", "network", "configuration.dns_server", "ipv4", dhcp.Dns);
 				if (dhcp.State == DhcpState.Bound)
 					WindowsDesktop.ReportNetworkConfiguration(dhcp.Address, dhcp.Gateway, dhcp.Dns);
 				if (!configuration.IsConfigured || !stack.BeginPing(configuration.Gateway, 0x4D4F, 1, now, 5000))
 				{
-					Debug.WriteLine("NETWORK-PROBE: ping send failed");
+					Debug.WriteLineM1("W", "network", "ping.send_failed");
 					break;
 				}
 				stage = 1;
 			}
 			if (stage == 1 && stack.PingStatus == PingState.Succeeded)
 			{
-				Debug.WriteLine("NETWORK-PROBE: ping passed");
+				Debug.WriteLineM1("I", "network", "ping.passed");
 				if (!dns.Start("example.com", configuration.DnsServer, 0x3821, now, 8000))
 				{
-					Debug.WriteLine("NETWORK-PROBE: DNS send failed");
+					Debug.WriteLineM1("W", "network", "dns.send_failed");
 					break;
 				}
 				stage = 2;
 			}
 			if (stage == 1 && stack.PingStatus != PingState.Pending)
 			{
-				Debug.WriteLine("NETWORK-PROBE: ping failed");
+				Debug.WriteLineM1("W", "network", "ping.failed");
 				break;
 			}
 			if (stage == 2 && dns.State == DnsState.Succeeded)
 			{
+				Debug.WriteLineM1IPv4("I", "network", "dns.address.resolved", "address", dns.Address);
 				Debug.WriteLine("NETWORK-PROBE: DNS address ", (ulong)dns.Address);
 				if (dns.ResolvedAddress.IsUnspecified || !stack.SendUdp(udp, payload, 0, payload.Length, configuration.Gateway, 23001, now))
 				{
-					Debug.WriteLine("NETWORK-PROBE: UDP send failed");
+					Debug.WriteLineM1("W", "network", "udp.send_failed");
 					break;
 				}
 				stage = 3;
 			}
 			if (stage == 2 && dns.State != DnsState.Pending)
 			{
-				Debug.WriteLine("NETWORK-PROBE: DNS failed; invalid replies ", dns.InvalidResponses);
+				Debug.WriteLineM1("W", "network", "dns.failed", "invalid_responses", dns.InvalidResponses);
 				break;
 			}
 			if (stage == 3 && udp.TryReceiveAddressed(received, 0, received.Length, out var length, out var source, out var port))
 			{
 				if (length != payload.Length || source != configuration.Gateway || port != 23001 || received[0] != payload[0] || received[1] != payload[1] || received[2] != payload[2] || received[3] != payload[3])
 				{
-					Debug.WriteLine("NETWORK-PROBE: UDP echo mismatch");
+					Debug.WriteLineM1("W", "network", "udp.echo_mismatch");
 					break;
 				}
-				Debug.WriteLine("NETWORK-PROBE: UDP echo passed");
+				Debug.WriteLineM1("I", "network", "udp.echo.passed");
 				stage = 4;
 				for (var i = 0; i < 8; i++)
 				{
 					payload[3] = (byte)i;
 					if (!stack.SendUdp(udp, payload, 0, payload.Length, configuration.Gateway, 23001, now))
 					{
-						Debug.WriteLine("NETWORK-PROBE: UDP burst send failed");
+						Debug.WriteLineM1("W", "network", "udp.burst_send_failed");
 						stage = -1;
 						break;
 					}
@@ -166,7 +166,7 @@ public static class NetworkProbe
 			{
 				if (burstLength != payload.Length || burstSource != configuration.Gateway || burstPort != 23001 || received[0] != 0x4D || received[1] != 0x4F || received[2] != 0x53 || received[3] >= 8 || (echoed & (1 << received[3])) != 0)
 				{
-					Debug.WriteLine("NETWORK-PROBE: UDP burst mismatch");
+					Debug.WriteLineM1("W", "network", "udp.burst_mismatch");
 					stage = -1;
 					break;
 				}
@@ -174,7 +174,7 @@ public static class NetworkProbe
 			}
 			if (stage == 4 && echoed == 0xFF)
 			{
-				Debug.WriteLine("NETWORK-PROBE: UDP burst passed");
+				Debug.WriteLineM1("I", "network", "udp.burst.passed", "echoed", (ulong)echoed);
 				break;
 			}
 			if (stage < 0)
@@ -182,27 +182,28 @@ public static class NetworkProbe
 			Platform.Scheduler.Idle();
 		}
 		if (now >= 45000)
-			Debug.WriteLine("NETWORK-PROBE: timed out at stage ", (ulong)stage);
+			Debug.WriteLineM1("W", "network", "probe.timed_out", "stage", (ulong)stage);
 		var deviceStatistics = ((INetworkDevice)device.DeviceDriver).GetStatistics();
-		Debug.WriteLine("NETWORK-PROBE: device RX packets ", deviceStatistics.ReceivePackets);
-		Debug.WriteLine("NETWORK-PROBE: device RX bytes ", deviceStatistics.ReceiveBytes);
-		Debug.WriteLine("NETWORK-PROBE: device RX errors ", deviceStatistics.ReceiveErrors);
-		Debug.WriteLine("NETWORK-PROBE: device TX packets ", deviceStatistics.TransmitPackets);
-		Debug.WriteLine("NETWORK-PROBE: device TX bytes ", deviceStatistics.TransmitBytes);
-		Debug.WriteLine("NETWORK-PROBE: device TX rejected ", deviceStatistics.TransmitRejected);
-		Debug.WriteLine("NETWORK-PROBE: ethernet RX ", stack.Statistics.EthernetPacketsReceived);
-		Debug.WriteLine("NETWORK-PROBE: ethernet RX bytes ", stack.Statistics.EthernetBytesReceived);
-		Debug.WriteLine("NETWORK-PROBE: ethernet TX ", stack.Statistics.EthernetPacketsSent);
-		Debug.WriteLine("NETWORK-PROBE: ethernet TX bytes ", stack.Statistics.EthernetBytesSent);
-		Debug.WriteLine("NETWORK-PROBE: IPv4 RX ", stack.Statistics.IPv4PacketsReceived);
-		Debug.WriteLine("NETWORK-PROBE: UDP RX ", stack.Statistics.UdpPacketsReceived);
-		Debug.WriteLine("NETWORK-PROBE: UDP no port ", stack.Statistics.UdpNoPortDrops);
-		Debug.WriteLine("NETWORK-PROBE: ethernet destination drops ", stack.Statistics.EthernetDestinationDrops);
-		Debug.WriteLine("NETWORK-PROBE: last filtered destination ", stack.Statistics.LastFilteredDestination);
-		Debug.WriteLine("NETWORK-PROBE: unsupported ether types ", stack.Statistics.UnsupportedEtherTypeDrops);
-		Debug.WriteLine("NETWORK-PROBE: malformed ", stack.Statistics.MalformedDrops);
-		Debug.WriteLine("NETWORK-PROBE: bad checksums ", stack.Statistics.BadChecksumDrops);
-		Debug.WriteLine("NETWORK-PROBE: pool in use ", (ulong)stack.Pool.InUseCount);
+		Debug.WriteLineM1("D", "network", "metric", "name", "device_rx_packets", "value", deviceStatistics.ReceivePackets);
+		Debug.WriteLineM1("D", "network", "metric", "name", "device_rx_bytes", "value", deviceStatistics.ReceiveBytes);
+		Debug.WriteLineM1("D", "network", "metric", "name", "device_rx_errors", "value", deviceStatistics.ReceiveErrors);
+		Debug.WriteLineM1("D", "network", "metric", "name", "device_tx_packets", "value", deviceStatistics.TransmitPackets);
+		Debug.WriteLineM1("D", "network", "metric", "name", "device_tx_bytes", "value", deviceStatistics.TransmitBytes);
+		Debug.WriteLineM1("D", "network", "metric", "name", "device_tx_rejected", "value", deviceStatistics.TransmitRejected);
+		Debug.WriteLineM1("D", "network", "metric", "name", "ethernet_rx_packets", "value", stack.Statistics.EthernetPacketsReceived);
+		Debug.WriteLineM1("D", "network", "metric", "name", "ethernet_rx_bytes", "value", stack.Statistics.EthernetBytesReceived);
+		Debug.WriteLineM1("D", "network", "metric", "name", "ethernet_tx_packets", "value", stack.Statistics.EthernetPacketsSent);
+		Debug.WriteLineM1("D", "network", "metric", "name", "ethernet_tx_bytes", "value", stack.Statistics.EthernetBytesSent);
+		Debug.WriteLineM1("D", "network", "metric", "name", "ipv4_rx_packets", "value", stack.Statistics.IPv4PacketsReceived);
+		Debug.WriteLineM1("D", "network", "metric", "name", "udp_rx_packets", "value", stack.Statistics.UdpPacketsReceived);
+		Debug.WriteLineM1("D", "network", "metric", "name", "udp_no_port_drops", "value", stack.Statistics.UdpNoPortDrops);
+		Debug.WriteLineM1("D", "network", "metric", "name", "ethernet_destination_drops", "value", stack.Statistics.EthernetDestinationDrops);
+		Debug.WriteLineM1("D", "network", "metric", "name", "last_filtered_destination", "value", stack.Statistics.LastFilteredDestination);
+		Debug.WriteLineM1("D", "network", "metric", "name", "unsupported_ether_types", "value", stack.Statistics.UnsupportedEtherTypeDrops);
+		Debug.WriteLineM1("D", "network", "metric", "name", "malformed_drops", "value", stack.Statistics.MalformedDrops);
+		Debug.WriteLineM1("D", "network", "metric", "name", "bad_checksum_drops", "value", stack.Statistics.BadChecksumDrops);
+		Debug.WriteLineM1("D", "network", "metric", "name", "pool_in_use", "value", (ulong)stack.Pool.InUseCount);
+		Debug.WriteLineM1("I", "network", "probe.complete");
 		Debug.WriteLine("NETWORK-PROBE: done");
 		for (;;)
 			Platform.Scheduler.Idle();
@@ -210,26 +211,10 @@ public static class NetworkProbe
 
 	private static void LogArp(ArpMessage message)
 	{
-		Debug.Write("NETWORK-ARP: ");
-		Debug.WriteLine(message.Operation == Arp.Request ? "request" : "reply");
-		WriteIPv4("  sender IP ", message.SenderProtocol);
-		Debug.Write("  sender MAC ");
-		Debug.WriteLine(new Hex(message.SenderHardware.Value));
-		WriteIPv4("  target IP ", message.TargetProtocol);
-		Debug.Write("  target MAC ");
-		Debug.WriteLine(new Hex(message.TargetHardware.Value));
-	}
-
-	private static void WriteIPv4(string label, uint address)
-	{
-		Debug.Write(label);
-		Debug.Write((ulong)((address >> 24) & 0xFF));
-		Debug.Write((byte)'.');
-		Debug.Write((ulong)((address >> 16) & 0xFF));
-		Debug.Write((byte)'.');
-		Debug.Write((ulong)((address >> 8) & 0xFF));
-		Debug.Write((byte)'.');
-		Debug.Write((ulong)(address & 0xFF));
-		Debug.WriteLine();
+		Debug.WriteLineM1("D", "network", "arp.received", "operation", message.Operation == Arp.Request ? "request" : "reply");
+		Debug.WriteLineM1IPv4("D", "network", "arp.sender", "ipv4", message.SenderProtocol);
+		Debug.WriteLineM1("D", "network", "arp.sender", "mac", message.SenderHardware.Value);
+		Debug.WriteLineM1IPv4("D", "network", "arp.target", "ipv4", message.TargetProtocol);
+		Debug.WriteLineM1("D", "network", "arp.target", "mac", message.TargetHardware.Value);
 	}
 }

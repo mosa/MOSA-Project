@@ -156,7 +156,7 @@ internal sealed class StressTestApp
 			worker.Created = true;
 		}
 		Interlocked.Exchange(ref worker.Enabled, enabled ? 1 : 0);
-		Debug.WriteLine("Nova stress worker=" + (index + 1) + " enabled=" + (enabled ? 1 : 0));
+		Mosa.Kernel.BareMetal.Debug.WriteLineM1("I", "nova", "stress.worker.updated", "worker", (ulong)(index + 1), "enabled", enabled ? 1UL : 0UL);
 	}
 
 	private static int Read(ref int value) => Interlocked.CompareExchange(ref value, 0, 0);

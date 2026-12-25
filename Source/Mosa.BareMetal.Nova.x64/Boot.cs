@@ -10,6 +10,7 @@ public static class Boot
 {
 	public static void Main()
 	{
+		Debug.WriteLineM1("I", "boot", "kernel.entry", "arch", "x64");
 		Mosa.Kernel.BareMetal.Scheduler.CreateThread(Program.EntryPoint, "Nova Desktop");
 		if (BootOptions.IsValue("x64-smp-test", "1"))
 			SmpValidation.Setup();
@@ -17,6 +18,7 @@ public static class Boot
 		Native.Out8(0x21, (byte)(Native.In8(0x21) & 0xF8));
 		Native.Out8(0xA1, (byte)(Native.In8(0xA1) & 0xEF));
 		Mosa.Kernel.BareMetal.Scheduler.Start();
+		Debug.WriteLineM1("E", "scheduler", "stopped", "arch", "x64");
 		Debug.Fatal();
 	}
 

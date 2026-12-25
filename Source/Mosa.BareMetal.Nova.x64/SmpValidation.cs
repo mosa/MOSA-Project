@@ -65,7 +65,8 @@ internal static class SmpValidation
 		if (Interlocked.Increment(ref completed) == count)
 		{
 			Interlocked.Exchange(ref finished, 1);
-			Debug.WriteLine("x64.SMP: scheduler, timers and shootdowns verified: ", (ulong)count);
+			Debug.WriteLineM1("I", "smp", "validation.passed", "arch", "x64");
+			Debug.WriteLineM1("I", "smp", "validation.processors", "count", (ulong)count);
 		}
 	}
 

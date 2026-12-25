@@ -345,14 +345,14 @@ internal sealed class AdditionalTerminals
 		{
 			terminal.Input[terminal.Length++] = c;
 			if (!terminal.Session.Write(c))
-				Debug.WriteLine("Nova Windows: terminal input rejected.");
+				Mosa.Kernel.BareMetal.Debug.WriteLineM1("W", "nova", "terminal.input_rejected");
 		}
 	}
 
 	private static void Write(Terminal terminal, string text)
 	{
 		if (!terminal.Session.Write(text))
-			Debug.WriteLine("Nova Windows: terminal output rejected.");
+			Mosa.Kernel.BareMetal.Debug.WriteLineM1("W", "nova", "terminal.output_rejected");
 	}
 
 	public void Render(bool cursorVisible)
