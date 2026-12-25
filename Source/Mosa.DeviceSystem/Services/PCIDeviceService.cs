@@ -84,6 +84,7 @@ public class PCIDeviceService : BaseService
 		}
 
 		var hardwareResources = new HardwareResources(ioPortRegions, memoryRegions, configuration.IRQ);
+		LogPciDevice(configuration);
 
 		// No driver was found previously
 		if (driver == null)
@@ -102,6 +103,32 @@ public class PCIDeviceService : BaseService
 		if (driver.EnableDevice)
 			configuration.EnableDevice();
 		deviceService.Initialize(driver, parentDevice, driver.AutoStart, configuration, hardwareResources, DeviceBusType.PCI);
+	}
+
+	private static void LogPciDevice(PCIDeviceConfiguration configuration)
+	{
+		var location = configuration.Bus.ToString("X2") + ":" + configuration.Slot.ToString("X2") + "." + configuration.Function.ToString("X1");
+		HAL.DebugWriteLine("PCI: bus=" + configuration.Bus.ToString("X2")
+			+ " slot=" + configuration.Slot.ToString("X2")
+			+ " function=" + configuration.Function.ToString("X1")
+			+ " vendor=" + configuration.VendorID.ToString("X4")
+			+ " device=" + configuration.DeviceID.ToString("X4")
+			+ " class=" + configuration.ClassCode.ToString("X2")
+			+ " subclass=" + configuration.SubClassCode.ToString("X2")
+			+ " progif=" + configuration.ProgIF.ToString("X2")
+			+ " revision=" + configuration.RevisionID.ToString("X2")
+			+ " subsystem-vendor=" + configuration.SubSystemVendorID.ToString("X4")
+			+ " subsystem=" + configuration.SubSystemID.ToString("X4")
+			+ " irq=" + configuration.IRQ.ToString("X2"));
+
+		for (var i = 0; i < configuration.BaseAddresses.Length; i++)
+		{
+			var baseAddress = configuration.BaseAddresses[i];
+			if (baseAddress == null || baseAddress.Size == 0)
+				continue;
+
+			HAL.DebugWriteLine("PCI.BAR: " + location + " index=" + i + " " + baseAddress.ToString());
+		}
 	}
 
 	private static bool HasFlag(PCIField list, PCIField match) => (int)(list & match) != 0;
