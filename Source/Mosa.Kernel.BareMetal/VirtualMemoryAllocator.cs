@@ -20,7 +20,7 @@ public static class VirtualMemoryAllocator
 
 	public static void Setup()
 	{
-		Debug.WriteLine("VirtualMemoryAllocator:Setup()");
+		Debug.WriteLineM1("D", "memory", "virtual_allocator.setup.begin");
 
 		var entry = BootPageAllocator.AllocatePage();
 		Page.ClearPage(entry);
@@ -32,7 +32,7 @@ public static class VirtualMemoryAllocator
 
 		CurrentHeap = AllocateHeap(DefaultHeapSize);
 
-		Debug.WriteLine("VirtualMemoryAllocator:Setup() [Exit]");
+		Debug.WriteLineM1("I", "memory", "virtual_allocator.setup.complete");
 	}
 
 	public static ConstrainedPointer AllocateMemory(uint size, uint alignment = 1)
@@ -44,7 +44,7 @@ public static class VirtualMemoryAllocator
 		if (alignment > Page.Size || (alignment & (alignment - 1)) != 0 ||
 			size > uint.MaxValue - headerSize - (alignment - 1))
 		{
-			Debug.WriteLine("VirtualMemoryAllocator: invalid size or alignment");
+			Debug.WriteLineM1("E", "memory", "virtual_allocation.invalid", "size", size, "alignment", alignment);
 			Debug.Fatal();
 		}
 
@@ -70,7 +70,7 @@ public static class VirtualMemoryAllocator
 			(at - headerSize).Store32(0, size);
 			CurrentHeap.Used = offset + size;
 
-			Debug.WriteLine("+ Allocating Memory: size = ", size, " @ ", new Hex(at));
+			Debug.WriteLineM1("D", "memory", "virtual_allocation.completed", "size", size, "address", at.ToUInt64());
 			return new ConstrainedPointer(at, size);
 		}
 		finally
@@ -86,13 +86,13 @@ public static class VirtualMemoryAllocator
 	{
 		if (HeapList.Count >= MemoryHeapList.MaximumHeaps)
 		{
-			Debug.WriteLine("VirtualMemoryAllocator: heap table exhausted");
+			Debug.WriteLineM1("E", "memory", "virtual_heap_table.exhausted", "count", HeapList.Count);
 			Debug.Fatal();
 		}
 
 		if (minimumSize > uint.MaxValue - (Page.Size - 1))
 		{
-			Debug.WriteLine("VirtualMemoryAllocator: heap size overflow");
+			Debug.WriteLineM1("E", "memory", "virtual_heap.size_overflow", "minimum_size", minimumSize);
 			Debug.Fatal();
 		}
 
@@ -106,7 +106,7 @@ public static class VirtualMemoryAllocator
 		heap.Used = 0;
 		HeapList.Count++;
 
-		Debug.WriteLine("+ Allocated New Heap: size = ", new Hex(size), " @ ", new Hex(heap.Address));
+		Debug.WriteLineM1("D", "memory", "virtual_heap.created", "size", size, "address", heap.Address.ToUInt64());
 
 		return heap;
 	}

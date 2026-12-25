@@ -39,7 +39,7 @@ internal static class WindowsDesktop
 		if (MultibootDisplay.TryCreate(out var display))
 			ShowProgress(display, "Desktop launching...", 0);
 		else
-			Debug.WriteLine("Nova Windows: early startup framebuffer unavailable.");
+			Debug.WriteLineM1("W", "nova", "startup.framebuffer_unavailable");
 		ReportStatus("Desktop launching.");
 	}
 
@@ -51,7 +51,7 @@ internal static class WindowsDesktop
 		if (MultibootDisplay.TryCreate(out var display))
 			ShowProgress(display, "Starting desktop...", 0);
 		else
-			Debug.WriteLine("Nova Windows: early startup framebuffer unavailable.");
+			Debug.WriteLineM1("W", "nova", "startup.framebuffer_unavailable");
 	}
 
 	private static void ShowProgress(IDisplay display, string message, int step)
@@ -65,13 +65,14 @@ internal static class WindowsDesktop
 		startupPanel.Fill(16, 60, 288, 8, 0xFF384050);
 		startupPanel.Fill(16, 60, 72 * (step + 1), 8, 0xFF55FF55);
 		display.Present(startupPanel, startupDamage, 1);
-		Debug.WriteLine("Nova Windows startup: " + message);
+		Debug.WriteLineM1("D", "nova", "startup.progress", "message", message);
 	}
 
 	private static void ReportStatus(string message)
 	{
 		var available = Platform.TryGetUptime(out var tenths);
-		Debug.WriteLine(systemLog.Write(available ? tenths : null, message));
+		var entry = systemLog.Write(available ? tenths : null, message);
+		Debug.WriteLineM1("I", "nova", "status.update", "message", entry);
 	}
 
 	internal static void ReportNetworkConfiguration(uint address, uint gateway, uint dns)
@@ -96,6 +97,7 @@ internal static class WindowsDesktop
 		if (BootOptions.Contains("windowsdisplay=") && !forceVirtio && !automatic
 			&& !BootOptions.IsValue("windowsdisplay", "multiboot"))
 		{
+			Debug.WriteLineM1("E", "nova", "display.option_unsupported");
 			HAL.Abort("Nova Windows: unsupported windowsdisplay option.");
 			return;
 		}
@@ -109,7 +111,7 @@ internal static class WindowsDesktop
 			var hasBootMode = MultibootDisplay.TryCreate(out var bootMode);
 			display = new GraphicsDeviceDisplay(graphics, hasBootMode ? bootMode.Width : 640,
 				hasBootMode ? bootMode.Height : 480, requiresFullFrameTransfer: true);
-			Debug.WriteLine("Nova Windows display: VirtIO GPU.");
+			Debug.WriteLineM1("I", "nova", "display.backend", "backend", "virtio");
 		}
 		else if (forceVirtio)
 		{
@@ -119,21 +121,22 @@ internal static class WindowsDesktop
 		else if (MultibootDisplay.TryCreate(out var multibootDisplay))
 		{
 			display = multibootDisplay;
-			Debug.WriteLine("Nova Windows display: Multiboot framebuffer.");
+			Debug.WriteLineM1("I", "nova", "display.backend", "backend", "multiboot");
 		}
 		else if (LimineDisplay.TryCreate(out var limineDisplay))
 		{
 			display = limineDisplay;
-			Debug.WriteLine("Nova Windows display: Limine framebuffer.");
+			Debug.WriteLineM1("I", "nova", "display.backend", "backend", "limine");
 		}
 		else
 		{
-			Debug.WriteLine("Nova Windows requires a supported RGB boot framebuffer.");
+			Debug.WriteLineM1("E", "nova", "display.framebuffer_unavailable");
 			HAL.Abort("Nova Windows framebuffer unavailable.");
 			return;
 		}
 		if (display.Width < 320 || display.Height < 240)
 		{
+			Debug.WriteLineM1("E", "nova", "display.framebuffer_too_small", "width", (ulong)display.Width, "height", (ulong)display.Height);
 			HAL.Abort("Nova Windows requires a framebuffer of at least 320x240.");
 			return;
 		}
@@ -264,7 +267,7 @@ internal static class WindowsDesktop
 			mouse.SetScreenResolution((uint)display.Width, (uint)display.Height);
 		else
 		{
-			Debug.WriteLine("Nova Windows: mouse unavailable.");
+			Debug.WriteLineM1("W", "nova", "input.mouse_unavailable");
 			ReportStatus("Warning: mouse unavailable.");
 		}
 		var lastMouseX = 0;
@@ -298,7 +301,7 @@ internal static class WindowsDesktop
 		var wallpaperReady = false;
 		var showWallpaperStages = true;
 		var displayedProgress = 0;
-		Debug.WriteLine("Nova Windows desktop started.");
+		Debug.WriteLineM1("I", "nova", "desktop.started");
 		if (startupTrace) ShowProgress(display, "Starting event loop...", 3);
 
 		for (;;)
@@ -319,11 +322,11 @@ internal static class WindowsDesktop
 						{
 							wallpaperReady = true;
 							manager.SetVisible(wallpaperWindow, false);
-							Debug.WriteLine("Nova Windows procedural wallpaper ready.");
+							Debug.WriteLineM1("I", "nova", "wallpaper.ready", "mode", "procedural");
 							ReportStatus(SystemConsoleLog.WallpaperReadyMessage(WallpaperWorker.CreationTenths));
 						}
 						else
-							Debug.WriteLine("Nova Windows wallpaper stage presented: " + WallpaperWorker.Progress);
+							Debug.WriteLineM1("D", "nova", "wallpaper.stage.presented", "progress", (ulong)WallpaperWorker.Progress);
 					}
 					else
 						wallpaperNeeded = true;
@@ -399,7 +402,7 @@ internal static class WindowsDesktop
 				{
 					input[length++] = c;
 					if (!session.Write(c))
-						Debug.WriteLine("Nova Windows: unsupported terminal control sequence.");
+						Debug.WriteLineM1("W", "nova", "terminal.control_sequence.unsupported");
 				}
 			}
 
@@ -707,7 +710,7 @@ internal static class WindowsDesktop
 					lastMouseY = Math.Min(lastMouseY, display.Height - 1);
 					compositor.Move(cursor, lastMouseX - (cursorShape == ResizeEdges.None ? 0 : 8), lastMouseY - (cursorShape == ResizeEdges.None ? 0 : 12));
 					firstFrame = true;
-					Debug.WriteLine("Nova Windows resized: " + display.Width + "x" + display.Height);
+					Debug.WriteLineM1("I", "nova", "display.resized", "width", (ulong)display.Width, "height", (ulong)display.Height);
 				}
 				tools.RefreshTasks();
 			}
@@ -754,7 +757,7 @@ internal static class WindowsDesktop
 				}
 				if (firstFrame && proceduralWallpaper && !wallpaperWorkerStarted)
 				{
-					Debug.WriteLine("Nova Windows first frame presented; starting wallpaper renderer.");
+					Debug.WriteLineM1("I", "nova", "wallpaper.renderer.starting");
 					WallpaperWorker.Start();
 					wallpaperWorkerStarted = true;
 				}
@@ -799,8 +802,7 @@ internal static class WindowsDesktop
 		if (progress.Client.Client.Width != progressBounds.Width)
 			manager.Resize(progress, progressBounds.Width, DesktopStartupLayout.ProgressHeight);
 		manager.Move(progress, progressBounds.X, progressBounds.Y);
-		Debug.WriteLine("Nova initial windows: tasks=" + taskBounds.X + "," + taskBounds.Y + "," + taskBounds.Width + "," + taskBounds.Height
-			+ " wallpaper=" + progressBounds.X + "," + progressBounds.Y + "," + progressBounds.Width + "," + progressBounds.Height);
+		Debug.WriteLineM1("D", "nova", "windows.initial_layout", "tasks", (ulong)taskBounds.Width, "wallpaper", (ulong)progressBounds.Width);
 	}
 
 	private static void DrawWallpaperProgress(ManagedWindow progress, GlyphCache glyphs, int completed)
@@ -828,7 +830,7 @@ internal static class WindowsDesktop
 	{
 		compositor.Invalidate(new Rectangle(0, 0, display.Width, display.Height));
 		compositor.Render();
-		Debug.WriteLine("Nova wallpaper-only display started.");
+		Debug.WriteLineM1("I", "nova", "wallpaper_only.started");
 		var frequency = Platform.GetPerformanceCounterFrequency();
 		var counterMask = Platform.GetPerformanceCounterMask();
 		var lastSample = Platform.ReadPerformanceCounter();
@@ -852,7 +854,7 @@ internal static class WindowsDesktop
 						compositor.Invalidate(new Rectangle(0, 0, display.Width, display.Height));
 						compositor.Render();
 					}
-					Debug.WriteLine("Nova wallpaper-only resized: " + display.Width + "x" + display.Height);
+					Debug.WriteLineM1("I", "nova", "display.resized", "width", (ulong)display.Width, "height", (ulong)display.Height);
 				}
 			}
 			HAL.Yield();
@@ -913,7 +915,7 @@ internal static class WindowsDesktop
 	private static void Write(ConsoleSession session, string text)
 	{
 		if (!session.Write(text))
-			Debug.WriteLine("Nova Windows: unsupported terminal control sequence.");
+			Debug.WriteLineM1("W", "nova", "terminal.control_sequence.unsupported");
 	}
 
 	private static void Benchmark(ConsoleSession output, ConsoleSnapshot dimensions,
@@ -924,7 +926,7 @@ internal static class WindowsDesktop
 		var renderer = new ConsoleRenderer(dimensions.Columns, dimensions.VisibleRows, glyphs);
 		var target = new Surface(client.Client.Width, client.Client.Height, client.Client.Width);
 		var frequency = Platform.GetPerformanceCounterFrequency();
-		Debug.WriteLine("Nova Windows benchmark counter frequency: ", frequency);
+		Debug.WriteLineM1("I", "nova", "benchmark.clock", "frequency_hz", frequency);
 		if (frequency == 0)
 		{
 			Write(output, "Benchmark unavailable: performance counter has no frequency.\n");
@@ -961,7 +963,7 @@ internal static class WindowsDesktop
 			for (var i = 0; i < count; i++)
 			{
 				if (!session.WriteBytes("0123456789 native benchmark line\n"))
-					Debug.WriteLine("Nova Windows: benchmark text rejected.");
+					Debug.WriteLineM1("W", "nova", "benchmark.text_rejected");
 				if ((i & 255) == 255)
 				{
 					var sample = Platform.ReadPerformanceCounter();
@@ -986,27 +988,11 @@ internal static class WindowsDesktop
 			}
 			var frameCount = compositor.FramesPresented - frames;
 			var pixelCount = compositor.PixelsPresented - pixels;
-			Debug.Write("Nova Windows benchmark lines=");
-			Debug.Write((ulong)count);
-			Debug.Write(" process_ticks=");
-			Debug.Write(processTicks);
-			Debug.Write(" raster_ticks=");
-			Debug.Write((rasterized - processed) & counterMask);
-			Debug.Write(" compose_present_ticks=");
-			Debug.Write((presented - rasterized) & counterMask);
-			Debug.Write(" frames=");
-			Debug.Write(frameCount);
-			Debug.Write(" glyphs=");
-			Debug.Write(renderer.GlyphsRasterized - glyphCount);
-			Debug.Write(" copied_pixels=");
-			Debug.Write(renderer.PixelsCopied - copied);
-			Debug.Write(" dirty_regions=");
-			Debug.Write(compositor.RegionsPresented - regions);
-			Debug.Write(" framebuffer_bytes=");
-			Debug.Write(pixelCount * 4);
-			Debug.Write(" device_transfer_bytes=");
-			Debug.Write((graphicsDisplay == null ? pixelCount : graphicsDisplay.PixelsTransferred - transferred) * 4);
-			Debug.WriteLine();
+			Debug.WriteLineM1("D", "nova", "benchmark.sample", "lines", (ulong)count, "process_ticks", processTicks);
+			Debug.WriteLineM1("D", "nova", "benchmark.render", "raster_ticks", (rasterized - processed) & counterMask, "compose_present_ticks", (presented - rasterized) & counterMask);
+			Debug.WriteLineM1("D", "nova", "benchmark.frame", "frames", frameCount, "glyphs", renderer.GlyphsRasterized - glyphCount);
+			Debug.WriteLineM1("D", "nova", "benchmark.copy", "copied_pixels", renderer.PixelsCopied - copied, "dirty_regions", compositor.RegionsPresented - regions);
+			Debug.WriteLineM1("D", "nova", "benchmark.transfer", "framebuffer_bytes", pixelCount * 4, "device_bytes", (graphicsDisplay == null ? pixelCount : graphicsDisplay.PixelsTransferred - transferred) * 4);
 		}
 		var match = true;
 		for (var run = 0; run < 3; run++)
@@ -1023,13 +1009,14 @@ internal static class WindowsDesktop
 		{
 			var result = results[test];
 			Write(output, result.Name + "\n" + result.Summary(frequency) + "\n");
-			Debug.WriteLine("Nova Windows benchmark summary test=" + test + " samples=" + result.Samples
-				+ " best_ticks=" + result.Best + " average_ticks=" + result.Average + " worst_ticks=" + result.Worst);
+			Debug.WriteLineM1("D", "nova", "benchmark.summary", "test", (ulong)test, "samples", (ulong)result.Samples);
+			Debug.WriteLineM1("D", "nova", "benchmark.timing", "best_ticks", result.Best, "average_ticks", result.Average);
+			Debug.WriteLineM1("D", "nova", "benchmark.timing", "worst_ticks", result.Worst);
 		}
 		Write(output, match ? "Scroll image comparison: PASS\n" : "Scroll image comparison: FAILED\n");
 		BenchmarkGraphics(output, frequency, counterMask);
 		Write(output, "Times in milliseconds; lower is better.\n");
-		Debug.WriteLine("Nova Windows benchmark complete");
+		Debug.WriteLineM1("I", "nova", "benchmark.complete");
 	}
 
 	private static void BenchmarkGraphics(ConsoleSession output, ulong frequency, ulong counterMask)
@@ -1123,7 +1110,7 @@ internal static class WindowsDesktop
 		Write(output, directRgb.Name + ": " + directRgb.Summary(frequency) + "\n");
 		Write(output, scaledRgb.Name + ": " + scaledRgb.Summary(frequency) + "\n");
 		Write(output, "SSE2 blend timing unavailable: MOSA has no packed integer-vector API.\n");
-		Debug.WriteLine("Nova Windows graphics benchmark sink=" + graphicsBenchmarkSink);
+		Debug.WriteLineM1("D", "nova", "benchmark.graphics.sink", "value", graphicsBenchmarkSink);
 	}
 
 	private static bool BenchmarkScrolling(int columns, int rows, GlyphCache glyphs, ulong counterMask,
@@ -1143,7 +1130,7 @@ internal static class WindowsDesktop
 		{
 			if (!incrementalSession.WriteBytes("native scroll line\n") || !fullSession.WriteBytes("native scroll line\n"))
 			{
-				Debug.WriteLine("Nova Windows: benchmark text rejected.");
+				Debug.WriteLineM1("W", "nova", "benchmark.text_rejected");
 				return false;
 			}
 		}
@@ -1164,19 +1151,9 @@ internal static class WindowsDesktop
 					match = false;
 					break;
 				}
-		Debug.Write("Nova Windows benchmark scrolls=100 incremental_ticks=");
-		Debug.Write(incrementalTicks);
-		Debug.Write(" full_ticks=");
-		Debug.Write(fullTicks);
-		Debug.Write(" incremental_glyphs=");
-		Debug.Write(incrementalRenderer.GlyphsRasterized - incrementalGlyphs);
-		Debug.Write(" full_glyphs=");
-		Debug.Write(fullRenderer.GlyphsRasterized - fullGlyphs);
-		Debug.Write(" copied_pixels=");
-		Debug.Write(incrementalRenderer.PixelsCopied);
-		Debug.Write(" pixel_match=");
-		Debug.Write(match ? 1UL : 0UL);
-		Debug.WriteLine();
+		Debug.WriteLineM1("D", "nova", "benchmark.scroll.timing", "incremental_ticks", incrementalTicks, "full_ticks", fullTicks);
+		Debug.WriteLineM1("D", "nova", "benchmark.scroll.glyphs", "incremental", incrementalRenderer.GlyphsRasterized - incrementalGlyphs, "full", fullRenderer.GlyphsRasterized - fullGlyphs);
+		Debug.WriteLineM1("D", "nova", "benchmark.scroll.result", "copied_pixels", incrementalRenderer.PixelsCopied, "pixel_match", match ? 1UL : 0UL);
 		return match;
 	}
 
@@ -1188,7 +1165,7 @@ internal static class WindowsDesktop
 		for (var i = 0; i < 100; i++)
 		{
 			if (!session.WriteBytes("native scroll line\n"))
-				Debug.WriteLine("Nova Windows: benchmark text rejected.");
+				Debug.WriteLineM1("W", "nova", "benchmark.text_rejected");
 			session.Capture(snapshot);
 			if (fullRedraw)
 				renderer.Invalidate();

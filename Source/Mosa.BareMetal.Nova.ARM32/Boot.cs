@@ -8,9 +8,7 @@ public static class Boot
 {
 	public static void Main()
 	{
-		Debug.WriteLine("Boot::Main()");
-		Debug.WriteLine("MOSA ARM32 Kernel");
-
+		Debug.WriteLineM1("I", "boot", "kernel.entry", "arch", "arm32");
 		Program.EntryPoint();
 	}
 }

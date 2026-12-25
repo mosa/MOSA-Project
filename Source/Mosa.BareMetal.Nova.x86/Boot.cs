@@ -8,8 +8,7 @@ public static class Boot
 {
 	public static void Main()
 	{
-		Debug.WriteLine("Boot::Main()");
-		Debug.WriteLine("MOSA x86 Kernel");
+		Debug.WriteLineM1("I", "boot", "kernel.entry", "arch", "x86");
 
 		var windows = Program.UseWindowsDesktop();
 		var consoleMode = Program.UseConsole();
@@ -19,7 +18,7 @@ public static class Boot
 		var threadName = windows ? "Nova Desktop" : consoleMode ? "Nova Console" : "Nova Startup";
 		Scheduler.CreateThread(Program.EntryPoint, threadName, windows ? SchedulerPriority.High : SchedulerPriority.Medium);
 		Scheduler.Start();
-		Debug.WriteLine("Nova scheduler stopped unexpectedly.");
+		Debug.WriteLineM1("E", "scheduler", "stopped", "arch", "x86");
 		Debug.Fatal();
 	}
 
