@@ -279,14 +279,23 @@
 <tr class="row-odd"><td><p>Compiler.TraceLevel</p></td>
 <td><p>Trace level for debugging</p></td>
 </tr>
-<tr class="row-even"><td><p>Compiler.x86.LegacySupport</p></td>
-<td><p>Currently avoids x86 BMI2 shifts; other CPU requirements remain</p></td>
-</tr>
-<tr class="row-odd"><td><p>Compiler.x64.LegacySupport</p></td>
-<td><p>Currently avoids x64 BMI2 shifts; other CPU requirements remain</p></td>
+<tr class="row-even"><td><p>Compiler.CpuGeneration</p></td>
+<td><p>CPU generation (also selected by -gen)</p></td>
 </tr>
 </tbody>
 </table>
+<p>For x86 and x64, generation values are case-sensitive: <code class="docutils literal notranslate"><span class="pre">Core2</span></code>, <code class="docutils literal notranslate"><span class="pre">SandyBridge</span></code>,
+<code class="docutils literal notranslate"><span class="pre">Haswell</span></code>, <code class="docutils literal notranslate"><span class="pre">Base</span></code>, or <code class="docutils literal notranslate"><span class="pre">Modern</span></code> (the default). The target architecture validates
+the selected value after platform resolution. ARM targets accept this setting without
+validating against the x86 list; it does not currently affect ARM code emission or
+generation selection.</p>
+<p>All x86 and x64 generations include SSE2 and SSE4.1. <code class="docutils literal notranslate"><span class="pre">Base</span></code> is an alias for
+<code class="docutils literal notranslate"><span class="pre">Core2</span></code>. <code class="docutils literal notranslate"><span class="pre">SandyBridge</span></code> also enables POPCNT and AVX. <code class="docutils literal notranslate"><span class="pre">Haswell</span></code> enables
+POPCNT, BMI1, BMI2, AVX, and AVX2, and <code class="docutils literal notranslate"><span class="pre">Modern</span></code> is an alias for <code class="docutils literal notranslate"><span class="pre">Haswell</span></code>.
+For x86 and x64, the QEMU launcher selects the corresponding Core 2, Sandy Bridge,
+or Haswell CPU model. Hardware acceleration may limit the features QEMU can provide.
+Selecting a preset does not guarantee compatibility with every CPU or the target
+execution environment.</p>
 <p>The method scanner is off by default. When enabled with <code class="docutils literal notranslate"><span class="pre">-scanner</span></code>, it compiles
 methods discovered from application entry points, calls and allocated types rather
 than compiling every method. Type initializers and unit tests are retained, and

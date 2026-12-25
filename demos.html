@@ -172,7 +172,8 @@ Starter and TestWorld emit the marker after their initial console output.</p>
 <p>The Windows SMP script requests four processors and enables the procedural wallpaper. The Linux script defaults to one processor. These scripts use UEFI, 512 MiB of guest memory and the Limine boot framebuffer. The x64 UEFI desktop and SMP path are validated in QEMU; physical validation below used BIOS. The x64 ACPI PM performance counter is available when supported by firmware. The framebuffer has a fixed boot-time resolution. The existing x64 console scripts remain the default console path.</p>
 <p>BIOS x64 disk images also use the Limine protocol and an ELF64 kernel. A physical
 BIOS PXE boot reached the Nova desktop at 1680x1050 with four logical processors
-online across two physical cores and <code class="docutils literal notranslate"><span class="pre">-s</span> <span class="pre">Compiler.x64.LegacySupport=true</span></code>.
+online across two physical cores. That test used a compiler option that has since
+been removed; it does not validate the current CPU generation settings.
 ACPI processor discovery and the performance timer were confirmed, and the boot
 reported <code class="docutils literal notranslate"><span class="pre">##PASS##</span></code>. Mouse interaction was also confirmed on that machine;
 this does not establish native USB mouse driver support. The x64 desktop and SMP
