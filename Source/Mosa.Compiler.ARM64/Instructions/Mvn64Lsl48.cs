@@ -24,11 +24,8 @@ public sealed class Mvn64Lsl48 : ARM64Instruction
 
 		if (node.Operand1.IsResolvedConstant && node.Operand1.ConstantUnsigned64 <= 65535)
 		{
-			opcodeEncoder.Append1Bit(0b1);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append4Bits(0b1001);
-			opcodeEncoder.Append2Bits(0b01);
-			opcodeEncoder.Append2Bits(0b11);
+			opcodeEncoder.Append7Bits(0b1001001);
+			opcodeEncoder.Append4Bits(0x7);
 			opcodeEncoder.Append16BitImmediate(node.Operand1);
 			opcodeEncoder.Append5Bits(node.Result.Register.RegisterCode);
 

@@ -25,17 +25,9 @@ public sealed class VConvertU32ToR8 : ARM32Instruction
 		if (node.Operand1.IsFloatingPointRegister)
 		{
 			opcodeEncoder.Append4Bits(GetConditionCode(node.ConditionCode));
-			opcodeEncoder.Append4Bits(0b1110);
-			opcodeEncoder.Append1Bit(0b1);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append2Bits(0b11);
-			opcodeEncoder.Append4Bits(0b1000);
+			opcodeEncoder.Append12Bits(0xEB8);
 			opcodeEncoder.Append4Bits(node.Result.Register.RegisterCode);
-			opcodeEncoder.Append4Bits(0b1011);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b1);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append8Bits(0xB4);
 			opcodeEncoder.Append4Bits(node.Operand1.Register.RegisterCode);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());

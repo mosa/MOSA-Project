@@ -36,8 +36,7 @@ public sealed class Strex : ARM32Instruction
 			opcodeEncoder.Append8Bits(0b00011000);
 			opcodeEncoder.Append4Bits(node.Operand1.Register.RegisterCode);
 			opcodeEncoder.Append4Bits(node.Result.Register.RegisterCode);
-			opcodeEncoder.Append4Bits(0b1111);
-			opcodeEncoder.Append4Bits(0b1001);
+			opcodeEncoder.Append8Bits(0xF9);
 			opcodeEncoder.Append4Bits(node.Operand2.Register.RegisterCode);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());

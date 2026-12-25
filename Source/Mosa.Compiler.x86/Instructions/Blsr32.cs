@@ -38,19 +38,10 @@ public sealed class Blsr32 : X86Instruction
 		System.Diagnostics.Debug.Assert(node.OperandCount == 1);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
-		opcodeEncoder.Append8Bits(0xC4);
-		opcodeEncoder.Append1Bit(0b1);
-		opcodeEncoder.Append1Bit(0b1);
-		opcodeEncoder.Append1Bit(0b1);
-		opcodeEncoder.Append4Bits(0b0001);
-		opcodeEncoder.Append1Bit(0b0);
+		opcodeEncoder.Append16Bits(0xC4E2);
 		opcodeEncoder.Append1Bit(0b0);
 		opcodeEncoder.Append4BitsNot(node.Result.Register.RegisterCode);
-		opcodeEncoder.Append1Bit(0b0);
-		opcodeEncoder.Append2Bits(0b00);
-		opcodeEncoder.Append8Bits(0xF3);
-		opcodeEncoder.Append2Bits(0b11);
-		opcodeEncoder.Append3Bits(0b001);
+		opcodeEncoder.Append16Bits(0x1E79);
 		opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);
 
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());

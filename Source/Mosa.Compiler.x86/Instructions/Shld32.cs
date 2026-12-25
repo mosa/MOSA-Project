@@ -37,8 +37,7 @@ public sealed class Shld32 : X86Instruction
 
 		if (node.Operand3.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append8Bits(0x0F);
-			opcodeEncoder.Append8Bits(0xA5);
+			opcodeEncoder.Append16Bits(0x0FA5);
 			opcodeEncoder.Append2Bits(0b11);
 			opcodeEncoder.Append3Bits(node.Operand2.Register.RegisterCode);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
@@ -49,8 +48,7 @@ public sealed class Shld32 : X86Instruction
 
 		if (node.Operand3.IsConstant)
 		{
-			opcodeEncoder.Append8Bits(0x0F);
-			opcodeEncoder.Append8Bits(0xA4);
+			opcodeEncoder.Append16Bits(0x0FA4);
 			opcodeEncoder.Append2Bits(0b11);
 			opcodeEncoder.Append3Bits(node.Operand2.Register.RegisterCode);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);

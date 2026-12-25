@@ -30,11 +30,9 @@ public sealed class CSet32 : ARM64Instruction
 		System.Diagnostics.Debug.Assert(node.OperandCount == 0);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
-		opcodeEncoder.Append8Bits(0b00011010);
-		opcodeEncoder.Append8Bits(0b10011111);
+		opcodeEncoder.Append16Bits(0x1A9F);
 		opcodeEncoder.Append4Bits(GetConditionCode(node.ConditionCode.GetOpposite()));
-		opcodeEncoder.Append4Bits(0b0111);
-		opcodeEncoder.Append3Bits(0b111);
+		opcodeEncoder.Append7Bits(0b0111111);
 		opcodeEncoder.Append5Bits(node.Result.Register.RegisterCode);
 
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());

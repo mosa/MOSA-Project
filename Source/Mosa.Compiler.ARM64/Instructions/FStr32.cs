@@ -26,8 +26,7 @@ public sealed class FStr32 : ARM64Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.IsInteger && (node.Operand1.IsInt64 || node.Operand1.IsManagedPointer || node.Operand1.IsObject) && node.Operand2.IsResolvedConstant && (node.Operand2.IsInteger || node.Operand2.IsOnStack) && node.Operand2.ConstantUnsigned64 % 4 == 0 && node.Operand2.ConstantUnsigned64 <= 16380 && node.Operand3.IsFloatingPointRegister && node.Operand3.Register.IsFloatingPoint && node.Operand3.IsR4)
 		{
-			opcodeEncoder.Append4Bits(0b1011);
-			opcodeEncoder.Append4Bits(0b1101);
+			opcodeEncoder.Append8Bits(0xBD);
 			opcodeEncoder.Append2Bits(0b00);
 			opcodeEncoder.Append12BitImmediate(node.Operand2, 2);
 			opcodeEncoder.Append5Bits(node.Operand1.Register.RegisterCode);
@@ -39,14 +38,10 @@ public sealed class FStr32 : ARM64Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.IsInteger && (node.Operand1.IsInt64 || node.Operand1.IsManagedPointer || node.Operand1.IsObject) && node.Operand2.IsPhysicalRegister && node.Operand2.Register.IsInteger && node.Operand2.IsInt64 && node.Operand2.Register.RegisterCode != 31 && node.Operand3.IsFloatingPointRegister && node.Operand3.Register.IsFloatingPoint && node.Operand3.IsR4)
 		{
-			opcodeEncoder.Append2Bits(0b10);
-			opcodeEncoder.Append4Bits(0b1111);
-			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append8Bits(0xBC);
 			opcodeEncoder.Append3Bits(0b001);
 			opcodeEncoder.Append5Bits(node.Operand2.Register.RegisterCode);
-			opcodeEncoder.Append3Bits(0b011);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append2Bits(0b10);
+			opcodeEncoder.Append6Bits(0b011010);
 			opcodeEncoder.Append5Bits(node.Operand1.Register.RegisterCode);
 			opcodeEncoder.Append5Bits(node.Operand3.Register.RegisterCode);
 
@@ -56,8 +51,7 @@ public sealed class FStr32 : ARM64Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.IsInteger && (node.Operand1.IsInt64 || node.Operand1.IsManagedPointer || node.Operand1.IsObject) && node.Operand2.IsResolvedConstant && (node.Operand2.IsInteger || node.Operand2.IsOnStack) && (node.Operand2.IsInt32 ? node.Operand2.ConstantSigned32 : node.Operand2.ConstantSigned64) is >= -256 and <= 255 && node.Operand3.IsFloatingPointRegister && node.Operand3.Register.IsFloatingPoint && node.Operand3.IsR4)
 		{
-			opcodeEncoder.Append4Bits(0b1011);
-			opcodeEncoder.Append4Bits(0b1100);
+			opcodeEncoder.Append8Bits(0xBC);
 			opcodeEncoder.Append3Bits(0b000);
 			opcodeEncoder.Append9BitImmediate(node.Operand2);
 			opcodeEncoder.Append2Bits(0b00);

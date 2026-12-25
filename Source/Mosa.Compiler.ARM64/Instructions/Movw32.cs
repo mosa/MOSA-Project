@@ -24,11 +24,8 @@ public sealed class Movw32 : ARM64Instruction
 
 		if (node.Operand1.IsResolvedConstant && node.Operand1.ConstantUnsigned64 <= 65535)
 		{
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append2Bits(0b10);
-			opcodeEncoder.Append4Bits(0b1001);
-			opcodeEncoder.Append2Bits(0b01);
-			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append7Bits(0b0101001);
+			opcodeEncoder.Append4Bits(0x4);
 			opcodeEncoder.Append16BitImmediate(node.Operand1);
 			opcodeEncoder.Append5Bits(node.Result.Register.RegisterCode);
 
@@ -38,11 +35,8 @@ public sealed class Movw32 : ARM64Instruction
 
 		if (node.Operand1.IsUnresolvedConstant)
 		{
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append2Bits(0b10);
-			opcodeEncoder.Append4Bits(0b1001);
-			opcodeEncoder.Append2Bits(0b01);
-			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append7Bits(0b0101001);
+			opcodeEncoder.Append4Bits(0x4);
 			opcodeEncoder.Append16BitImmediate(node.Operand1);
 			opcodeEncoder.Append5Bits(node.Result.Register.RegisterCode);
 

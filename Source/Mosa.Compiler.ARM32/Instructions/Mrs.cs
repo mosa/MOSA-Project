@@ -25,11 +25,9 @@ public sealed class Mrs : ARM32Instruction
 		if (node.Operand1.IsResolvedConstant && node.Operand1.ConstantUnsigned32 >= 0 && node.Operand1.ConstantUnsigned32 <= 1)
 		{
 			opcodeEncoder.Append4Bits(GetConditionCode(node.ConditionCode));
-			opcodeEncoder.Append4Bits(0b0001);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append5Bits(0b00010);
 			opcodeEncoder.Append1BitImmediate(node.Operand1);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append4Bits(0b1111);
+			opcodeEncoder.Append6Bits(0b001111);
 			opcodeEncoder.Append4Bits(node.Result.Register.RegisterCode);
 			opcodeEncoder.Append12Bits(0b000000000000);
 

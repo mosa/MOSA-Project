@@ -26,9 +26,7 @@ public sealed class Xgetbv : X64Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand1.IsInt32 && node.Operand1.Register.RegisterCode == 1 && node.Result.IsPhysicalRegister && node.Result.IsInt32 && node.Result.Register.RegisterCode == 0 && node.Result2.IsPhysicalRegister && node.Result2.IsInt32 && node.Result2.Register.RegisterCode == 2)
 		{
-			opcodeEncoder.Append8Bits(0x0F);
-			opcodeEncoder.Append8Bits(0x01);
-			opcodeEncoder.Append8Bits(0xD0);
+			opcodeEncoder.Append24Bits(0x0F01D0);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 			return;
