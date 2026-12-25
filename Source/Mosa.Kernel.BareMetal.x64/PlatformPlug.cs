@@ -53,8 +53,7 @@ public static class PlatformPlug
 	}
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::Setup")]
-	public static void Setup(Pointer stackFrame)
-	{ }
+	public static void Setup(Pointer stackFrame) => ApStartup.SetBootstrapStack(stackFrame);
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::Initialize")]
 	public static void Initialize()

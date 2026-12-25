@@ -27,6 +27,11 @@ These rules apply to all Copilot/AI-assisted code changes in this repository:
 - **Preserve the intent of `Mosa.UnitTests`**: These tests are designed to exercise specific compiler code paths and transformations, so do not change or remove existing test logic, inputs, or expectations merely to make a compiler change pass. It is okay to add new tests or expand existing tests with additional cases, provided their existing coverage and intent are preserved.
 - **Driver interrupt handlers**: Do not allocate managed memory on the device-driver IRQ path, including methods called by a handler. Defer allocation to worker context; an exception requires an explicit GC-coordination design.
 
+## Work order
+
+- Implement and validate code before updating documentation, CI configuration, or status/plan files.
+- Treat documentation as a separate, later pass; update it only when explicitly requested. Never pause implementation work to update documentation.
+
 ## Fast compiler validation
 
 From the repository root, use PowerShell and the .NET SDK; QEMU is required for execution:

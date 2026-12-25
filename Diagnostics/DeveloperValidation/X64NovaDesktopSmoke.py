@@ -101,6 +101,9 @@ def main():
                     expected_topology = b"CPU topology: 1 scheduling slots, 1 physical cores, up to 1 siblings per core"
                     if expected_topology not in data:
                         raise RuntimeError("Unexpected single-processor topology: " + data.decode(errors="replace"))
+                expected_online = 1 if args.disable_secondary_processors else logical_processors
+                if f"OS CPUs: {expected_online} online".encode() not in data:
+                    raise RuntimeError("Started processor count did not match the configured core count: " + data.decode(errors="replace"))
                 with socket.create_connection(("127.0.0.1", port), timeout=10) as connection:
                     connection.settimeout(10)
                     stream = connection.makefile("rwb", buffering=0)
@@ -127,7 +130,7 @@ def main():
 
                     request({"execute": "qmp_capabilities"})
                     width, height, initial = capture()
-                    if b"Nova Windows display: Limine framebuffer." not in output():
+                    if b'nova display.backend backend="limine"' not in output():
                         raise RuntimeError("Wrong framebuffer backend")
                     font = (ROOT / "Source" / "Mosa.DeviceSystem" / "Fonts" / "ASC16Font.cs").read_text()
                     values = re.search(r"private readonly byte\[\] buffer = \{([^}]+)\}", font).group(1)

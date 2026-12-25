@@ -15,6 +15,7 @@ internal static class ApStartup
 	private const uint StackSize = 16384;
 	private const uint PollLimit = 20000000;
 	private static int[] slots;
+	private static uint[] apicIdsBySlot;
 	private static int[] ready;
 	private static int release;
 	private static Pointer apicMapping;
@@ -24,9 +25,25 @@ internal static class ApStartup
 	private static ulong root;
 	private static ulong pagingMode;
 	private static uint[] timerCounts;
+	private static ProcessorTopologyInfo[] topologyByStartupSlot;
+	private static Pointer bootstrapStack;
+
+	internal static Pointer ApicMapping => apicMapping;
 
 	internal static int ProcessorCount { get; private set; } = 1;
 	internal static bool IsEnabled { get; private set; }
+
+	internal static void SetBootstrapStack(Pointer stack) => bootstrapStack = stack;
+
+	[NoSafePoint]
+	internal static bool TryGetApicId(int processorSlot, out uint apicId)
+	{
+		apicId = 0;
+		if (apicIdsBySlot == null || processorSlot < 0 || processorSlot >= ProcessorCount)
+			return false;
+		apicId = apicIdsBySlot[processorSlot];
+		return true;
+	}
 
 	internal static void InitializeBootstrapTopology(uint bootstrapApicId)
 	{
@@ -72,7 +89,8 @@ internal static class ApStartup
 
 		var ids = new int[(int)count];
 		slots = processorSlots;
-		ProcessorInformation.InitializeTopology((int)count);
+		apicIdsBySlot = new uint[(int)count];
+		topologyByStartupSlot = new ProcessorTopologyInfo[(int)count];
 		for (var index = 0u; index < count; index++)
 		{
 			var id = new Pointer(cpus.Load64(index * 8)).Load32(4);
@@ -80,12 +98,12 @@ internal static class ApStartup
 			if (slot < 0 || slot >= ids.Length)
 				Debug.Fatal();
 			ids[slot] = (int)id;
-			ProcessorInformation.SetTopology(ProcessorTopologyInfo.CreateUnknown(slot, id));
+			apicIdsBySlot[slot] = id;
+			topologyByStartupSlot[slot] = ProcessorTopologyInfo.CreateUnknown(slot, id);
 		}
-		ProcessorInformation.SetTopology(X64ProcessorTopology.ReadCurrentProcessor(0, bspId));
+		topologyByStartupSlot[0] = X64ProcessorTopology.ReadCurrentProcessor(0, bspId);
 		ready = new int[(int)count];
 		timerCounts = new uint[(int)count];
-		TlbShootdown.Initialize(ids, apicMapping, apicPhysical, pat, memoryType);
 
 		var trampoline = GetApTrampoline();
 		if (trampoline.IsNull || (trampoline.ToUInt64() & 0xFFF) > Page.Size - 160 ||
@@ -118,6 +136,32 @@ internal static class ApStartup
 			gate.Store32(8, (uint)(exception >> 32));
 			gate.Store32(12, 0);
 		}
+		if (!X64ProcessorTables.Initialize((int)count) ||
+			!X64ProcessorTables.Prepare(0, bspId, bootstrapStack))
+		{
+			Debug.WriteLineM1("E", "smp", "x64_scheduler.processor_tables_unavailable");
+			Debug.Fatal();
+		}
+		for (var index = 0u; index < count; index++)
+		{
+			var id = new Pointer(cpus.Load64(index * 8)).Load32(4);
+			if (id == bspId)
+				continue;
+			var slot = LimineProcessorValidator.GetSlot(slots, id);
+			var stackTop = stacks + index * StackSize + StackSize;
+			if (!X64ProcessorTables.Prepare(slot, id, stackTop))
+			{
+				Interlocked.Exchange(ref ready[slot], -1);
+				slots[id] = -1;
+				Debug.WriteLineM1("W", "smp", "x64_scheduler.processor_start_failed", "apic_id", (ulong)id);
+			}
+		}
+		if (!X64ProcessorTables.InstallDescriptorTables(0) || !X64ProcessorTables.ActivateInterrupts(0) ||
+			!LocalAPIC.ActivateSpuriousInterrupt(apicMapping))
+		{
+			Debug.WriteLineM1("E", "smp", "x64_scheduler.processor_tables_install_failed");
+			Debug.Fatal();
+		}
 		LimineSecondaryProcessors.ProtectStartupResources(trampolinePhysical.ToUInt64() & ~0xFFFUL, stacks);
 		for (var index = 0u; index < count; index++)
 		{
@@ -126,6 +170,8 @@ internal static class ApStartup
 			if (id == bspId)
 				continue;
 			var slot = LimineProcessorValidator.GetSlot(slots, id);
+			if (Interlocked.CompareExchange(ref ready[slot], 0, 0) < 0)
+				continue;
 			var handoff = handoffs + index * HandoffSize;
 			var stack = stacks + index * StackSize;
 			stack.Store64(0, handoff.ToUInt64());
@@ -141,19 +187,60 @@ internal static class ApStartup
 			info.Store64(24, handoff.ToUInt64());
 			if (Native.CmpXChgLoad64((info + 16).ToInt64(), trampoline.ToInt64(), 0) != 0)
 				Debug.Fatal();
-			for (var attempt = 0u; attempt < PollLimit && Interlocked.CompareExchange(ref ready[slot], 0, 0) == 0; attempt++)
-				Native.Pause();
-			if (Interlocked.CompareExchange(ref ready[slot], 0, 0) != 1 ||
-				Native.CmpXChgLoad32((handoff + 16).ToInt64(), 0, 0) != 1 || handoff.Load64(40) != (stack + StackSize).ToUInt64())
+			var status = 0;
+			for (var attempt = 0u; attempt < PollLimit && status == 0; attempt++)
 			{
-				Debug.WriteLineM1("E", "smp", "x64_scheduler.processor_start_failed", "apic_id", (ulong)id);
-				Debug.Fatal();
+				status = Interlocked.CompareExchange(ref ready[slot], 0, 0);
+				if (status == 0)
+					Native.Pause();
+			}
+			if (status != 1 || Native.CmpXChgLoad32((handoff + 16).ToInt64(), 0, 0) != 1 ||
+				handoff.Load64(40) != (stack + StackSize).ToUInt64())
+			{
+				Interlocked.CompareExchange(ref ready[slot], -1, 0);
+				slots[id] = -1;
+				Debug.WriteLineM1("W", "smp", "x64_scheduler.processor_start_failed", "apic_id", (ulong)id);
 			}
 		}
-		ProcessorCount = (int)count;
-		IsEnabled = true;
-		Debug.WriteLine("x64.AP: online (parked): ", count - 1);
-		Debug.WriteLineM1("I", "smp", "x64_scheduler.processors_parked", "count", count - 1);
+
+		var activeCount = 1;
+		ids[0] = (int)bspId;
+		for (var index = 0u; index < count; index++)
+		{
+			var id = new Pointer(cpus.Load64(index * 8)).Load32(4);
+			if (id == bspId)
+				continue;
+			var startupSlot = LimineProcessorValidator.GetSlot(processorSlots, id);
+			if (startupSlot > 0 && Interlocked.CompareExchange(ref ready[startupSlot], 0, 0) == 1)
+			{
+				var topology = topologyByStartupSlot[startupSlot];
+				topologyByStartupSlot[activeCount] = new ProcessorTopologyInfo(activeCount, topology.ApicId, topology.PackageId,
+					topology.CoreId, topology.SiblingGroup, topology.SiblingIndex, topology.PlacementRank, topology.CoreType,
+					topology.L1DataCacheBytes, topology.L1InstructionCacheBytes, topology.L2CacheBytes);
+				ids[activeCount] = (int)id;
+				apicIdsBySlot[activeCount] = id;
+				slots[id] = activeCount;
+				X64ProcessorTables.SetSlot(startupSlot, activeCount);
+				activeCount++;
+			}
+			else
+				slots[id] = -1;
+		}
+		ProcessorInformation.InitializeTopology(activeCount);
+		for (var slot = 0; slot < activeCount; slot++)
+			ProcessorInformation.SetTopology(topologyByStartupSlot[slot]);
+		ProcessorCount = activeCount;
+		IsEnabled = activeCount > 1;
+		WakeupIpi.Initialize(activeCount);
+		if (activeCount > 1)
+		{
+			var activeIds = new int[activeCount];
+			for (var slot = 0; slot < activeCount; slot++)
+				activeIds[slot] = ids[slot];
+			TlbShootdown.Initialize(activeIds, apicMapping, apicPhysical, pat, memoryType);
+		}
+		Debug.WriteLine("x64.AP: online (parked): ", activeCount - 1);
+		Debug.WriteLineM1("I", "smp", "x64_scheduler.processors_parked", "count", (ulong)(activeCount - 1));
 	}
 
 	[NoSafePoint]
@@ -190,40 +277,54 @@ internal static class ApStartup
 	private static void EnterManagedMode()
 	{
 		var id = (uint)((Native.CpuIdRBX(1, 0) >> 24) & 0xFF);
-		var slot = LimineProcessorValidator.GetSlot(slots, id);
+		var startupSlot = LimineProcessorValidator.GetSlot(slots, id);
+		if (startupSlot <= 0 || startupSlot >= ready.Length ||
+			Interlocked.CompareExchange(ref ready[startupSlot], 0, 0) < 0)
+			ParkRejectedProcessor();
 		const ulong requiredFeatures = (1UL << 24) | (1UL << 25) | (1UL << 26);
-		if (slot <= 0 || slot >= ready.Length || (Native.GetCR3() & 0x000FFFFFFFFFF000UL) != root ||
+		if ((Native.GetCR3() & 0x000FFFFFFFFFF000UL) != root ||
 			(Native.GetCR4() & (1UL << 12)) != pagingMode || (Native.CpuIdRDX(1, 0) & requiredFeatures) != requiredFeatures ||
 			!LocalAPIC.MatchesSecondaryMtrr(apicPhysical, pat, memoryType))
-		{
-			Debug.WriteLineM1("E", "smp", "x64_scheduler.processor_invalid");
-			Debug.Fatal();
-		}
+			FailAndPark(startupSlot, "x64_scheduler.processor_invalid", id);
+
 		SSE.Setup();
+		if (!X64ProcessorTables.InstallDescriptorTables(startupSlot) || !X64ProcessorTables.ActivateInterrupts(startupSlot))
+			FailAndPark(startupSlot, "x64_scheduler.processor_tables_install_failed", id);
+
 		Native.Invlpg(apicMapping.ToUInt64());
 		if ((apicMapping.Load32(0x20) >> 24) != id || !LocalAPIC.IsSecondaryProcessorQuiescent(apicMapping) ||
-			!LocalAPIC.TryCalibrateSchedulerTimer(apicMapping, InterruptVector.SchedulerTimer, out timerCounts[slot]))
-		{
-			Debug.WriteLineM1("E", "smp", "x64_scheduler.apic_or_calibration_failed");
-			Debug.Fatal();
-		}
-		ProcessorInformation.SetTopology(X64ProcessorTopology.ReadCurrentProcessor(slot, id));
-		Interlocked.Exchange(ref ready[slot], 1);
+			!LocalAPIC.TryCalibrateSchedulerTimer(apicMapping, InterruptVector.SchedulerTimer, out timerCounts[startupSlot]) ||
+			!LocalAPIC.StartSchedulerTimer(apicMapping, timerCounts[startupSlot]))
+			FailAndPark(startupSlot, "x64_scheduler.apic_or_calibration_failed", id);
+
+		topologyByStartupSlot[startupSlot] = X64ProcessorTopology.ReadCurrentProcessor(startupSlot, id);
+		if (Interlocked.CompareExchange(ref ready[startupSlot], 1, 0) != 0)
+			ParkRejectedProcessor();
 		while (Interlocked.CompareExchange(ref release, 0, 0) == 0)
 			Native.Pause();
-		if (!IDT.SetupProcessor())
-		{
-			Debug.WriteLineM1("E", "smp", "x64_scheduler.interrupt_table_unavailable");
-			Debug.Fatal();
-		}
+
+		var slot = LimineProcessorValidator.GetSlot(slots, id);
+		if (slot <= 0 || slot >= ProcessorCount)
+			ParkRejectedProcessor();
 		Native.Cli();
-		if (!LocalAPIC.StartSchedulerTimer(apicMapping, timerCounts[slot]))
-		{
-			Debug.WriteLineM1("E", "smp", "x64_scheduler.apic_timer_unavailable");
-			Debug.Fatal();
-		}
 		TlbShootdown.RegisterProcessor();
 		BareMetal.Scheduler.Start();
 		Debug.Fatal();
+	}
+
+	[NoSafePoint]
+	private static void FailAndPark(int slot, string message, uint apicId)
+	{
+		Debug.WriteLineM1("W", "smp", message, "apic_id", (ulong)apicId);
+		Interlocked.CompareExchange(ref ready[slot], -1, 0);
+		ParkRejectedProcessor();
+	}
+
+	[NoSafePoint]
+	private static void ParkRejectedProcessor()
+	{
+		Native.Cli();
+		while (true)
+			Native.Hlt();
 	}
 }
