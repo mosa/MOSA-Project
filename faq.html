@@ -51,6 +51,7 @@
 <li class="toctree-l2"><a class="reference internal" href="#what-does-mosa-stand-for">What does MOSA stand for?</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#who-can-join">Who can join?</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#what-kind-of-net-runtime-will-be-available">What kind of .NET runtime will be available?</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#are-all-net-math-functions-supported">Are all .NET math functions supported?</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#how-is-the-cosmos-project-different-than-mosa">How is the Cosmos project different than MOSA?</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#are-cosmos-and-mosa-working-together">Are Cosmos and MOSA working together?</a></li>
 </ul>
@@ -159,6 +160,13 @@ interfaces.</p>
 <p>We are developing an entirely new runtime as part of the MOSA effort. This runtime is developed along the CIL
 specifications published by ECMA. We are building our own runtime with pluggable algorithms in order to be very flexible
 and usable for research.</p>
+</section>
+<section id="are-all-net-math-functions-supported">
+<h2>Are all .NET math functions supported?<a class="headerlink" href="#are-all-net-math-functions-supported" title="Link to this heading"></a></h2>
+<p>No. <code class="docutils literal notranslate"><span class="pre">Math.Log</span></code> and <code class="docutils literal notranslate"><span class="pre">MathF.Log</span></code> currently throw <code class="docutils literal notranslate"><span class="pre">NotImplementedException</span></code>. Operations that need to split a number
+into integer and fractional parts, including some <code class="docutils literal notranslate"><span class="pre">Round</span></code> and <code class="docutils literal notranslate"><span class="pre">Truncate</span></code> paths, also throw until that operation is
+implemented. On ARM32, <code class="docutils literal notranslate"><span class="pre">Math.Ceiling</span></code>, <code class="docutils literal notranslate"><span class="pre">Math.Floor</span></code> and their <code class="docutils literal notranslate"><span class="pre">MathF</span></code> equivalents are not implemented and throw as
+well. Other operations that depend on them may therefore throw on ARM32.</p>
 </section>
 <section id="how-is-the-cosmos-project-different-than-mosa">
 <h2>How is the Cosmos project different than MOSA?<a class="headerlink" href="#how-is-the-cosmos-project-different-than-mosa" title="Link to this heading"></a></h2>
