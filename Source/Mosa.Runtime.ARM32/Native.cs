@@ -23,23 +23,24 @@ public static class Native
 	[DllImport("Mosa.Compiler.ARM32.Intrinsic::Mrc")]
 	public static extern uint Mrc(uint op1, uint op2, uint op3, uint op4, uint op5);
 
-	[DllImport("Mosa.Compiler.ARM32.Intrinsic::ReadCPSR")]
-	public static extern uint ReadCPSR();
+	[DllImport("Mosa.Compiler.ARM32.Intrinsic::MrsCpsr")]
+	public static extern uint MrsCpsr();
 
-	[DllImport("Mosa.Compiler.ARM32.Intrinsic::WriteCPSR")]
-	public static extern void WriteCPSR(uint value);
-
-	[NoSafePoint]
-	[MethodImpl(MethodImplOptions.AggressiveInlining)]
-	public static void EnableInterrupts() => WriteCPSR(ReadCPSR() & ~(1u << 7));
+	/// <summary>Writes only the CPSR control field (bits 7:0).</summary>
+	[DllImport("Mosa.Compiler.ARM32.Intrinsic::MsrCpsrControl")]
+	public static extern void MsrCpsrControl(uint value);
 
 	[NoSafePoint]
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
-	public static void DisableInterrupts() => DisableInterrupts(ReadCPSR());
+	public static void EnableInterrupts() => MsrCpsrControl(MrsCpsr() & ~(1u << 7));
 
 	[NoSafePoint]
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
-	public static void DisableInterrupts(uint state) => WriteCPSR(state | (1u << 7));
+	public static void DisableInterrupts() => DisableInterrupts(MrsCpsr());
+
+	[NoSafePoint]
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public static void DisableInterrupts(uint state) => MsrCpsrControl(state | (1u << 7));
 
 	[DllImport("Mosa.Compiler.ARM32.Intrinsic::SetIRQStack")]
 	public static extern void SetIRQStack(Pointer stackTop);
@@ -83,8 +84,8 @@ public static class Native
 	[DllImport("Mosa.Compiler.ARM32.Intrinsic::Yield")]
 	public static extern void Yield();
 
-	[DllImport("Mosa.Compiler.ARM32.Intrinsic::SquareRoot")]
-	public static extern double SquareRoot(double value);
+	[DllImport("Mosa.Compiler.ARM32.Intrinsic::VSqrt")]
+	public static extern double VSqrt(double value);
 
 	#endregion Intrinsic
 }

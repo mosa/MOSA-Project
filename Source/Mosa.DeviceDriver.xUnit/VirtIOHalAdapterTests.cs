@@ -188,6 +188,97 @@ public sealed class VirtIOHalAdapterTests
 		Assert.Throws<NotSupportedException>(() => ordering.Acquire());
 	}
 
+	[Fact]
+	public void DeviceRegisterRegionUsesExplicitAccessAndCheckedOffsets()
+	{
+		var region = CreateRegion(0x2000, 0x1000);
+		var access = new FakeDeviceRegisterAccess();
+		var registers = new VirtIODeviceRegisterRegion(region, 0x100, access);
+
+		Assert.Equal(0x1F00u, registers.Size);
+		access.Values[0x104] = 0x12345678;
+		Assert.Equal(0x12345678u, registers.Read32(4));
+		registers.Write32(8, 0xAABBCCDD);
+		Assert.Equal(0xAABBCCDDu, access.Values[0x108]);
+		access.Bytes[0x200] = 0x12;
+		access.Values[0x202] = 0x3456;
+		access.Values[0x204] = 0x789ABCDE;
+		Assert.Equal((byte)0x12, registers.ReadConfig8(0));
+		Assert.Equal((ushort)0x3456, registers.ReadConfig16(2));
+		Assert.Equal(0x789ABCDEu, registers.ReadConfig32(4));
+		registers.WriteConfig8(6, 0x34);
+		registers.WriteConfig16(8, 0x5678);
+		registers.WriteConfig32(12, 0x9ABCDEF0);
+		Assert.Equal((byte)0x34, access.Bytes[0x206]);
+		Assert.Equal(0x5678u, access.Values[0x208]);
+		Assert.Equal(0x9ABCDEF0u, access.Values[0x20C]);
+	}
+
+	[Fact]
+	public void DeviceRegisterRegionIncludesAlignedMappingOffset()
+	{
+		var access = new FakeDeviceRegisterAccess();
+		var registers = new VirtIODeviceRegisterRegion(CreateRegion(0x1000, 0x2000, 0x10), 0, access);
+		access.Values[0x14] = 0x12345678;
+
+		Assert.Equal(0x12345678u, registers.Read32(4));
+		registers.WriteConfig16(2, 0xABCD);
+		Assert.Equal(0xABCDu, access.Values[0x112]);
+	}
+
+	[Fact]
+	public void DeviceRegisterRegionRejectsMisalignmentAndOutOfRangeBeforeAccess()
+	{
+		var access = new FakeDeviceRegisterAccess();
+		var registers = new VirtIODeviceRegisterRegion(CreateRegion(0x200, 0), 0, access);
+
+		Assert.Throws<ArgumentException>(() => registers.Read32(2));
+		Assert.Throws<ArgumentOutOfRangeException>(() => registers.Read32(0x200));
+		Assert.Throws<ArgumentException>(() => registers.ReadConfig16(1));
+		Assert.Throws<ArgumentOutOfRangeException>(() => registers.ReadConfig32(0x100));
+		Assert.Throws<ArgumentOutOfRangeException>(() => registers.ReadConfig8(uint.MaxValue));
+		Assert.Equal(0, access.OperationCount);
+	}
+
+	[Fact]
+	public void DeviceRegisterRegionCreatesRealMmioTransportThroughExplicitAccess()
+	{
+		var access = new FakeDeviceRegisterAccess();
+		access.Values[VirtIOMmioRegisters.MagicValue] = VirtIOMmioRegisters.Magic;
+		access.Values[VirtIOMmioRegisters.Version] = VirtIOMmioRegisters.ModernVersion;
+		access.Values[VirtIOMmioRegisters.DeviceID] = 2;
+		access.Values[VirtIOMmioRegisters.VendorID] = 0x1AF4;
+		var registers = new VirtIODeviceRegisterRegion(CreateRegion(0x2000, 0x1000), 0, access);
+
+		Assert.True(VirtIOMmioTransport.TryCreate(registers, out var transport, out var error), error);
+		Assert.Equal(2u, transport.DeviceID);
+		Assert.Equal(0x1AF4u, transport.VendorID);
+		Assert.Equal(4, access.OperationCount);
+	}
+
+	[Fact]
+	public void DeviceRegisterRegionRejectsNullMappingAndOffsetOverflow()
+	{
+		var access = new FakeDeviceRegisterAccess();
+		Assert.Throws<ArgumentException>(() => new VirtIODeviceRegisterRegion(new DeviceMemoryRegion(new ConstrainedPointer(Pointer.Zero, 0x1000), 0x1000, 0x1000, DeviceMemoryAttributes.Uncached), 0, access));
+		Assert.Throws<ArgumentOutOfRangeException>(() => new VirtIODeviceRegisterRegion(CreateRegion(0x1000, 0), 0x1001, access));
+		Assert.Throws<ArgumentException>(() => new VirtIODeviceRegisterRegion(CreateRegion(0x1000, 0), 2, access).Read32(0));
+		Assert.Throws<ArgumentException>(() => new VirtIODeviceRegisterRegion(CreateRegion(0x1000, 0x1003, 3), 0, access).Read32(0));
+		Assert.Throws<ArgumentException>(() => new VirtIODeviceRegisterRegion(CreateRegion(0x1000, 0x2000, cpuAddress: 0x1001), 0, access).Read32(0));
+		Assert.Throws<ArgumentException>(() => new VirtIODeviceRegisterRegion(new DeviceMemoryRegion(new ConstrainedPointer(new Pointer(0x1000), 8), 0x1000, 0x1000, DeviceMemoryAttributes.Uncached), 0, access));
+		Assert.Throws<ArgumentOutOfRangeException>(() => new VirtIODeviceRegisterRegion(new DeviceMemoryRegion(new ConstrainedPointer(new Pointer(0x1000), 2), ulong.MaxValue, 2, DeviceMemoryAttributes.Uncached), 0, access));
+		Assert.Throws<ArgumentException>(() => new VirtIODeviceRegisterRegion(new DeviceMemoryRegion(new ConstrainedPointer(new Pointer(0x1000), 4), 0x1003, 4, DeviceMemoryAttributes.Uncached, 3), 0, access));
+		Assert.Equal(0, access.OperationCount);
+	}
+
+	private static DeviceMemoryRegion CreateRegion(ulong size, ulong physicalAddress, uint mappingOffset = 0, ulong cpuAddress = 0x1000)
+	{
+		var mappingSize = size + mappingOffset;
+		if (mappingSize > uint.MaxValue)
+			throw new ArgumentOutOfRangeException(nameof(size));
+		return new DeviceMemoryRegion(new ConstrainedPointer(new Pointer(cpuAddress), (uint)mappingSize), physicalAddress, size, DeviceMemoryAttributes.Uncached, mappingOffset);
+	}
+
 	private class AdapterHardwareAbstraction : FakeHardwareAbstraction
 	{
 		private static ulong nextCpuAddress = 0x10000000;
@@ -257,4 +348,48 @@ public sealed class VirtIOHalAdapterTests
 		}
 	}
 
+	private sealed class FakeDeviceRegisterAccess : IVirtIODeviceRegisterAccess
+	{
+		public Dictionary<uint, byte> Bytes { get; } = new Dictionary<uint, byte>();
+
+		public Dictionary<uint, uint> Values { get; } = new Dictionary<uint, uint>();
+
+		public int OperationCount { get; private set; }
+
+		public byte Read8(DeviceMemoryRegion region, uint offset)
+		{
+			OperationCount++;
+			return Bytes.TryGetValue(offset, out var value) ? value : (byte)(Values.TryGetValue(offset, out var word) ? word : 0);
+		}
+
+		public ushort Read16(DeviceMemoryRegion region, uint offset)
+		{
+			OperationCount++;
+			return (ushort)(Values.TryGetValue(offset, out var value) ? value : 0);
+		}
+
+		public uint Read32(DeviceMemoryRegion region, uint offset)
+		{
+			OperationCount++;
+			return Values.TryGetValue(offset, out var value) ? value : 0;
+		}
+
+		public void Write8(DeviceMemoryRegion region, uint offset, byte value)
+		{
+			OperationCount++;
+			Bytes[offset] = value;
+		}
+
+		public void Write16(DeviceMemoryRegion region, uint offset, ushort value)
+		{
+			OperationCount++;
+			Values[offset] = value;
+		}
+
+		public void Write32(DeviceMemoryRegion region, uint offset, uint value)
+		{
+			OperationCount++;
+			Values[offset] = value;
+		}
+	}
 }
