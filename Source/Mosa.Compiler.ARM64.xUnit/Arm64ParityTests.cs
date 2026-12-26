@@ -8,7 +8,7 @@ using A64 = Mosa.Compiler.ARM64.ARM64;
 
 namespace Mosa.Compiler.ARM64.xUnit;
 
-public class Arm32ParityTests
+public class Arm64ParityTests
 {
 	[Fact]
 	public void NoncommutativeInstructionsDoNotAdvertiseOperandReordering()
