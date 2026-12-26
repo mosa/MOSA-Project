@@ -9,7 +9,7 @@ public class ShowCPU : IApp
 {
 	public string Name => "ShowCPU";
 
-	public string Description => "Shows firmware and OS processor counts.";
+	public string Description => "Shows firmware, OS, and processor topology information.";
 
 	public void Execute() => Execute(new ReportOutput());
 
@@ -34,5 +34,6 @@ public class ShowCPU : IApp
 		output.ForegroundColor = color;
 
 		output.WriteLine("    " + CpuInfo.OperatingSystemSummary);
+		output.WriteLine("    " + CpuInfo.ProcessorTopologySummary);
 	}
 }

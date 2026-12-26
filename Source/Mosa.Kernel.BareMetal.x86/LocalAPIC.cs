@@ -307,9 +307,14 @@ public static class LocalAPIC
 		}
 	}
 
-	internal static bool TrySendShootdown(byte destinationApicId)
+	internal static bool TrySendShootdown(byte destinationApicId) => TrySendRuntimeIpi(destinationApicId, InterruptVector.TlbShootdown);
+
+	internal static bool TrySendReschedule(byte destinationApicId) => TrySendRuntimeIpi(destinationApicId, InterruptVector.Reschedule);
+
+	private static bool TrySendRuntimeIpi(byte destinationApicId, uint vector)
 	{
 		if (!IsInitialized || destinationApicId == byte.MaxValue ||
+			(vector != InterruptVector.TlbShootdown && vector != InterruptVector.Reschedule) ||
 			(!IsAttachmentValid() && !IsSecondaryProcessorAttachmentValid()) ||
 			(ReadRegister(0xF0) & 0x1FF) != (0x100 | SpuriousVector))
 			return false;
@@ -317,7 +322,7 @@ public static class LocalAPIC
 		if (!WaitForShootdownDelivery())
 			return false;
 		WriteRegister(ICR_HIGH, (uint)destinationApicId << 24);
-		WriteRegister(ICR_LOW, InterruptVector.TlbShootdown);
+		WriteRegister(ICR_LOW, vector);
 		return WaitForShootdownDelivery();
 	}
 
@@ -405,6 +410,7 @@ public static class LocalAPIC
 		return command == (IPI_DELIVERY_MODE_INIT | IPI_LEVEL_ASSERT | IPI_TRIGGER_LEVEL) ||
 			command == IPI_DELIVERY_MODE_INIT ||
 			command == InterruptVector.GcStop ||
+			command == InterruptVector.Reschedule ||
 			command == InterruptVector.TlbShootdown ||
 			command == (IPI_DELIVERY_MODE_STARTUP | (candidate.ToUInt32() >> 12));
 	}
