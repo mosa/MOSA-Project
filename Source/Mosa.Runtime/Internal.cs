@@ -299,11 +299,47 @@ public static class Internal
 		if (IsTypeInInheritanceChain(typeDefinition, chain))
 			return true;
 
+		// Interface elements are checked through the interfaces implemented by the value.
+		if ((typeDefinition.Attributes & System.Reflection.TypeAttributes.Interface) != 0)
+			return ImplementsInterface(typeDefinition, chain);
+
 		// Walk the inheritance chain looking for a type whose variant table contains the target.
 		while (!chain.IsNull)
 		{
 			if (IsTypeInVariantTable(typeDefinition, chain.VariantTypeTable))
 				return true;
+
+			chain = chain.ParentType;
+		}
+
+		return false;
+	}
+
+	private static bool ImplementsInterface(TypeDefinition interfaceType, TypeDefinition chain)
+	{
+		while (!chain.IsNull)
+		{
+			var slotTable = chain.SlotTable;
+
+			if (!slotTable.IsNull)
+			{
+				uint count = slotTable.Load32();
+				var entry = slotTable + Pointer.Size; // skip count
+
+				for (uint i = 0; i < count; i++)
+				{
+					var methodTablePointer = entry.LoadPointer(Pointer.Size * (int)i);
+
+					if (methodTablePointer.IsNull)
+						continue;
+
+					// Interface method table: count, interface type, method definitions.
+					var implementedInterface = new TypeDefinition(methodTablePointer.LoadPointer(Pointer.Size));
+
+					if (implementedInterface.Handle == interfaceType.Handle)
+						return true;
+				}
+			}
 
 			chain = chain.ParentType;
 		}

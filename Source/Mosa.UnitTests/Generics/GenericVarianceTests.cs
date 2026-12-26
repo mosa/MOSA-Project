@@ -32,6 +32,13 @@ public class CovariantSource : ICovariant<CovariantDerived>
 	public CovariantDerived Get() => value;
 }
 
+public class OtherCovariantSource : ICovariant<CovariantBase>
+{
+	private readonly CovariantBase value = new CovariantBase();
+
+	public CovariantBase Get() => value;
+}
+
 public class ContravariantSink : IContravariant<CovariantBase>
 {
 	public int Accept(CovariantBase value) => value.Value;
@@ -212,6 +219,41 @@ public static class GenericVarianceTests
 		try
 		{
 			array[0] = new CovariantBase();
+			return false;
+		}
+		catch (ArrayTypeMismatchException)
+		{
+			return true;
+		}
+	}
+
+	[MosaUnitTest]
+	public static bool ArrayStoreClassIntoInterfaceArray()
+	{
+		ICovariant<CovariantBase>[] array = new ICovariant<CovariantBase>[1];
+		array[0] = new CovariantSource();
+
+		return array[0].Get().Value == 2;
+	}
+
+	[MosaUnitTest]
+	public static bool ArrayStoreClassIntoInterfaceArrayWithoutDispatch()
+	{
+		ICovariant<CovariantBase>[] array = new ICovariant<CovariantBase>[1];
+		array[0] = new CovariantSource();
+
+		return array[0] != null;
+	}
+
+	[MosaUnitTest]
+	public static bool ArrayStoreMismatchIntoCovariantInterfaceArrayThrows()
+	{
+		ICovariant<CovariantBase>[] array = new ICovariant<CovariantDerived>[1];
+		ICovariant<CovariantBase> value = new OtherCovariantSource();
+
+		try
+		{
+			array[0] = value;
 			return false;
 		}
 		catch (ArrayTypeMismatchException)
