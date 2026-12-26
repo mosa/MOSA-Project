@@ -8,10 +8,10 @@ namespace Mosa.Plug.Korlib.System.ARM64;
 internal static class MathPlug
 {
 	[Plug("System.Math::Sqrt")]
-	internal static double Sqrt(double value) => Native.SquareRoot(value);
+	internal static double Sqrt(double value) => Native.FSqrt(value);
 
 	[Plug("System.MathF::Sqrt")]
-	internal static float Sqrt(float value) => Native.SquareRoot(value);
+	internal static float Sqrt(float value) => Native.FSqrt(value);
 
 	[Plug("System.Math::Floor")]
 	internal static double Floor(double value) => Native.Frintm(value);
