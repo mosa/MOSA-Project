@@ -10,7 +10,7 @@ namespace Mosa.Compiler.ARM32;
 /// <summary>
 /// ARM32 Instructions
 /// </summary>
-public static class ARM32
+public static partial class ARM32
 {
 	public static readonly BaseInstruction Clz = new Clz();
 	public static readonly BaseInstruction Mrc = new Mrc();

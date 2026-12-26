@@ -5,11 +5,9 @@ using Mosa.Compiler.Framework;
 
 namespace Mosa.Compiler.ARM32.Instructions;
 
-public sealed class SquareRoot : ARM32Instruction
+public sealed class VSqrt : ARM32Instruction
 {
-	public static readonly SquareRoot Instance = new();
-
-	private SquareRoot() : base(1, 1)
+	internal VSqrt() : base(1, 1)
 	{
 	}
 
