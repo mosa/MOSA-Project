@@ -89,7 +89,7 @@ internal static class ProcessorTopology
 			TrampolinePage = trampolinePage;
 			TrampolinePageOwnershipVerified = Multiboot.V2.IsLimineBootloader();
 			if (TrampolinePageOwnershipVerified)
-				Debug.WriteLineM1("I", "smp", "x86_trampoline.ownership_verified", "address", trampolinePage.ToUInt64());
+				Debug.WriteLineM1("I", "smp", "x86_trampoline.ownership_verified", "address", trampolinePage);
 			else
 				Debug.WriteLineM1("W", "smp", "x86_trampoline.ownership_unsupported");
 		}
@@ -151,7 +151,7 @@ internal static class ProcessorTopology
 		}
 
 		BootMemory.BootMemoryMap.SetMemoryMap(TrampolinePage, Page.Size, BootMemory.BootMemoryType.Kernel);
-		Debug.WriteLineM1("I", "smp", "x86_trampoline.candidate_reserved", "address", TrampolinePage.ToUInt64());
+		Debug.WriteLineM1("I", "smp", "x86_trampoline.candidate_reserved", "address", TrampolinePage);
 
 		if (!BootSettings.EnableSecondaryProcessors)
 			return;
@@ -174,13 +174,12 @@ internal static class ProcessorTopology
 				}
 
 				BootMemory.BootMemoryMap.SetMemoryMap(nextPage, Page.Size, BootMemory.BootMemoryType.Kernel);
-				Debug.WriteLineM1("I", "smp", "x86_trampoline.candidate_reserved", "address", nextPage.ToUInt64());
+				Debug.WriteLineM1("I", "smp", "x86_trampoline.candidate_reserved", "address", nextPage);
 			}
 
 			GetEntry(index).Store32(8, nextPage.ToUInt32());
 			assigned++;
-			Debug.WriteLine("x86.AP: trampoline candidate for APIC ID: ", (ulong)GetApicId(index), " page: ", new Hex(nextPage));
-			Debug.WriteLineM1("D", "smp", "x86_trampoline.candidate_assigned", "apic_id", (ulong)GetApicId(index), "address", nextPage.ToUInt64());
+			Debug.WriteLineM1("D", "smp", "x86_trampoline.candidate_assigned", "apic_id", (ulong)GetApicId(index), "address", nextPage);
 		}
 	}
 

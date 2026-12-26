@@ -70,6 +70,13 @@ public static class SerialController
 		}
 	}
 
+	public static void WaitForWriteComplete(ushort com)
+	{
+		while ((Platform.IO.In8((ushort)(com + COM_ModemStatus)) & 0x40) == 0)
+		{
+		}
+	}
+
 	public static void Write(ushort com, byte c)
 	{
 		WaitForWriteReady(com);

@@ -115,9 +115,9 @@ with tempfile.TemporaryDirectory(prefix="mosa-nova-wallpaper-") as temporary:
                     time.sleep(0.2)
                 output = serial.read_bytes()
                 if smp_cores > 1:
-                    expected_online = f"x86.AP: online (parked): {smp_cores - 1}".encode()
+                    expected_online = f"M1 I smp x86_startup.processors_parked count={smp_cores - 1}".encode()
                     expected_os_count = f"OS CPUs: {smp_cores} online".encode()
-                    if expected_online not in output or expected_os_count not in output or b"x86.AP: secondary scheduler enabled" not in output:
+                    if expected_online not in output or expected_os_count not in output or b"M1 I smp x86_scheduler.enabled" not in output:
                         raise RuntimeError("Nova did not start every requested scheduler processor")
                 stages = [output.find(b"Nova Windows startup: " + stage) for stage in
                           (b"Starting desktop...", b"Loading wallpaper...", b"Drawing wallpaper...", b"Creating windows...")]

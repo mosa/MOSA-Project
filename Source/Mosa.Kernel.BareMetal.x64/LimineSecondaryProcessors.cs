@@ -647,13 +647,13 @@ public static class LimineSecondaryProcessors
 				if (managedApicRegisterProbe)
 				{
 					Debug.WriteLine("x64.AP: APIC routing snapshot for ID: ", (ulong)id);
-					Debug.WriteLine("x64.AP: SVR: ", new Hex(managedApicRouting[0]));
-					Debug.WriteLine("x64.AP: TPR: ", new Hex(managedApicRouting[1]));
-					Debug.WriteLine("x64.AP: PPR: ", new Hex(managedApicRouting[2]));
-					Debug.WriteLine("x64.AP: ICR: ", new Hex(managedApicRouting[3]));
-					Debug.WriteLine("x64.AP: LVT timer: ", new Hex(managedApicRouting[4]));
-					Debug.WriteLine("x64.AP: LINT0: ", new Hex(managedApicRouting[5]));
-					Debug.WriteLine("x64.AP: LINT1: ", new Hex(managedApicRouting[6]));
+					Debug.WriteLineHex("x64.AP: SVR: ", managedApicRouting[0]);
+					Debug.WriteLineHex("x64.AP: TPR: ", managedApicRouting[1]);
+					Debug.WriteLineHex("x64.AP: PPR: ", managedApicRouting[2]);
+					Debug.WriteLineHex("x64.AP: ICR: ", managedApicRouting[3]);
+					Debug.WriteLineHex("x64.AP: LVT timer: ", managedApicRouting[4]);
+					Debug.WriteLineHex("x64.AP: LINT0: ", managedApicRouting[5]);
+					Debug.WriteLineHex("x64.AP: LINT1: ", managedApicRouting[6]);
 					Debug.WriteLineM1("D", "smp", "probe.apic_routing.svr", "apic_id", (ulong)id, "value", managedApicRouting[0]);
 					Debug.WriteLineM1("D", "smp", "probe.apic_routing.tpr", "apic_id", (ulong)id, "value", managedApicRouting[1]);
 					Debug.WriteLineM1("D", "smp", "probe.apic_routing.ppr", "apic_id", (ulong)id, "value", managedApicRouting[2]);

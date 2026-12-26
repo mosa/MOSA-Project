@@ -33,7 +33,7 @@ if ($ExperimentalScheduler) {
 
 $launcher = Join-Path $bin 'Mosa.Tool.Launcher.Console.dll'
 $image = Join-Path $bin 'MulticoreLockStress.dll'
-$result = & dotnet $launcher $image -cores $Cores "-o$Optimization" -check -test -timeout 45 `
+$result = & dotnet $launcher $image -cores $Cores "-o$Optimization" -check -test -serial-output-all -timeout 45 `
 	-bootoptions $bootOptions -s "DefaultFolder=$runtime" `
 	-s "TemporaryFolder=$runtime" -s "Image.Folder=$runtime" 2>&1 | Out-String
 $exitCode = $LASTEXITCODE

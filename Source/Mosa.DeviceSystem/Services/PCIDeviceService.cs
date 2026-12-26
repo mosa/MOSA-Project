@@ -106,7 +106,9 @@ public class PCIDeviceService : BaseService
 		// No driver was found previously
 		if (driver == null)
 		{
-			HAL.DebugWriteLine("M1 W pci driver.unmatched bus=" + configuration.Bus + " slot=" + configuration.Slot + " function=" + configuration.Function);
+			HAL.DebugWrite("M1 W pci driver.unmatched");
+			WriteLocation(configuration);
+			HAL.DebugWriteLine("");
 
 			// It must be set to auto start, or else the device isn't registered in the framework
 			deviceService.Initialize(null, parentDevice, true, configuration, hardwareResources, DeviceBusType.PCI);
@@ -114,7 +116,7 @@ public class PCIDeviceService : BaseService
 		}
 
 		var bdf = ((uint)configuration.Bus << 8) | ((uint)configuration.Slot << 3) | configuration.Function;
-		HAL.DebugWriteLineM1("I", "pci", "driver.matched", "name", driver.Name, "bdf", bdf);
+		HAL.DebugWriteLineM1Hex("I", "pci", "driver.matched", "name", driver.Name, "bdf", bdf);
 
 		if (driver.EnableDevice)
 			configuration.EnableDevice();
@@ -130,19 +132,33 @@ public class PCIDeviceService : BaseService
 		}
 	}
 
+	private static void WriteHexField(string name, ulong value)
+	{
+		HAL.DebugWrite(name);
+		HAL.DebugWriteHex(value);
+	}
+
+	private static void WriteLocation(PCIDeviceConfiguration configuration)
+	{
+		WriteHexField(" bus=0x", configuration.Bus);
+		WriteHexField(" slot=0x", configuration.Slot);
+		WriteHexField(" function=0x", configuration.Function);
+	}
+
 	private static void LogPciDevice(PCIDeviceConfiguration configuration)
 	{
-		var location = " bus=" + configuration.Bus + " slot=" + configuration.Slot + " function=" + configuration.Function;
-		HAL.DebugWriteLine("M1 I pci device.discovered" + location
-			+ " vendor=" + configuration.VendorID
-			+ " device=" + configuration.DeviceID
-			+ " class=" + configuration.ClassCode
-			+ " subclass=" + configuration.SubClassCode
-			+ " progif=" + configuration.ProgIF
-			+ " revision=" + configuration.RevisionID
-			+ " subsystem_vendor=" + configuration.SubSystemVendorID
-			+ " subsystem=" + configuration.SubSystemID
-			+ " irq=" + configuration.IRQ);
+		HAL.DebugWrite("M1 I pci device.discovered");
+		WriteLocation(configuration);
+		WriteHexField(" vendor=0x", configuration.VendorID);
+		WriteHexField(" device=0x", configuration.DeviceID);
+		WriteHexField(" class=0x", configuration.ClassCode);
+		WriteHexField(" subclass=0x", configuration.SubClassCode);
+		WriteHexField(" progif=0x", configuration.ProgIF);
+		WriteHexField(" revision=0x", configuration.RevisionID);
+		WriteHexField(" subsystem_vendor=0x", configuration.SubSystemVendorID);
+		WriteHexField(" subsystem=0x", configuration.SubSystemID);
+		WriteHexField(" irq=0x", configuration.IRQ);
+		HAL.DebugWriteLine("");
 
 		if (configuration.ClassCode == 1)
 		{
@@ -156,10 +172,16 @@ public class PCIDeviceService : BaseService
 				_ => "other"
 			};
 
-			HAL.DebugWriteLine("M1 I pci storage.configuration" + location + " mode=" + mode
-				+ " class=" + configuration.ClassCode + " subclass=" + configuration.SubClassCode
-				+ " progif=" + configuration.ProgIF + " command=" + configuration.CommandRegister
-				+ " status=" + configuration.StatusRegister);
+			HAL.DebugWrite("M1 I pci storage.configuration");
+			WriteLocation(configuration);
+			HAL.DebugWrite(" mode=");
+			HAL.DebugWrite(mode);
+			WriteHexField(" class=0x", configuration.ClassCode);
+			WriteHexField(" subclass=0x", configuration.SubClassCode);
+			WriteHexField(" progif=0x", configuration.ProgIF);
+			WriteHexField(" command=0x", configuration.CommandRegister);
+			WriteHexField(" status=0x", configuration.StatusRegister);
+			HAL.DebugWriteLine("");
 		}
 
 		for (var i = 0; i < configuration.BaseAddresses.Length; i++)
@@ -169,9 +191,16 @@ public class PCIDeviceService : BaseService
 				continue;
 
 			var kind = baseAddress.Region == AddressType.Memory ? "memory" : baseAddress.Region == AddressType.PortIO ? "io" : "undefined";
-			HAL.DebugWriteLine("M1 I pci bar.discovered" + location + " index=" + i + " kind=" + kind
-				+ " address=" + baseAddress.Address.ToUInt64() + " size=" + baseAddress.Size
-				+ " prefetchable=" + (baseAddress.Prefetchable ? 1 : 0));
+
+			HAL.DebugWrite("M1 I pci bar.discovered");
+			WriteLocation(configuration);
+			WriteHexField(" index=0x", (ulong)i);
+			HAL.DebugWrite(" kind=");
+			HAL.DebugWrite(kind);
+			WriteHexField(" address=0x", baseAddress.Address.ToUInt64());
+			WriteHexField(" size=0x", baseAddress.Size);
+			WriteHexField(" prefetchable=0x", baseAddress.Prefetchable ? 1UL : 0UL);
+			HAL.DebugWriteLine("");
 		}
 	}
 

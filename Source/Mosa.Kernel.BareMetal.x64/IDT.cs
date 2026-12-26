@@ -267,7 +267,7 @@ private const byte UnitTestVector = InterruptVector.UnitTestSignal;
 
 		if (vector < 32 || vector >= 48)
 		{
-			Debug.WriteLine("x64.IDT: unexpected interrupt vector ", new Hex(vector), " error ", new Hex(errorCode));
+			Debug.WriteLineHex("x64.IDT: unexpected interrupt vector ", vector, " error ", errorCode);
 			Debug.WriteLineM1("E", "interrupt", "x64_idt.unexpected_vector", "vector", vector, "error", errorCode);
 			Debug.Fatal();
 		}

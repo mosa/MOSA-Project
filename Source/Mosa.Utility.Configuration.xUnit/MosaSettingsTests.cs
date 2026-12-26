@@ -101,6 +101,22 @@ public class MosaSettingsTests
 	}
 
 	[Fact]
+	public void SerialOutputDefaultsToMarkersAndDebugEnablesAllOutput()
+	{
+		var settings = new MosaSettings();
+		Assert.True(settings.LauncherSerialMarkersOnly);
+
+		settings.LoadArguments(new[] { "-debug" });
+		Assert.True(settings.LauncherSerial);
+		Assert.False(settings.LauncherSerialMarkersOnly);
+
+		settings.LoadArguments(new[] { "-serial-output-markers" });
+		Assert.True(settings.LauncherSerialMarkersOnly);
+		settings.LoadArguments(new[] { "-serial-output-all" });
+		Assert.False(settings.LauncherSerialMarkersOnly);
+	}
+
+	[Fact]
 	public void LoopStrengthReductionIsEnabledByDefaultAndCanBeOverridden()
 	{
 		var settings = new MosaSettings();
