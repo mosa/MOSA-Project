@@ -2,6 +2,7 @@
 
 using Mosa.DeviceSystem.Disks;
 using Mosa.DeviceSystem.Framework;
+using Mosa.DeviceSystem.HardwareAbstraction;
 
 namespace Mosa.DeviceSystem.Services;
 
@@ -19,17 +20,30 @@ public class PartitionService : BaseService
 
 	public void CreatePartitionDevices()
 	{
-		// FIXME: Do not create multiple partition devices if this method executed more than once
-
 		var disks = deviceService.GetDevices<IDiskDevice>(DeviceStatus.Online);
 
 		// Find all online disk devices
 		foreach (var device in disks)
 		{
-			var diskDevice = device.DeviceDriver as IDiskDevice;
+			if (device.DeviceDriver is not IDiskDevice diskDevice)
+				continue;
 
-			foreach (var partition in PartitionTable.Read(diskDevice))
+			GenericPartition[] partitions;
+			try
 			{
+				partitions = PartitionTable.Read(diskDevice);
+			}
+			catch (System.Exception exception)
+			{
+				HAL.DebugWriteLine("Unable to read partition table: " + exception.Message);
+				continue;
+			}
+
+			foreach (var partition in partitions)
+			{
+				if (deviceService.CheckExists(device, partition.StartLBA))
+					continue;
+
 				var configuration = new DiskPartitionConfiguration
 				{
 					Index = partition.Index,

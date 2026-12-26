@@ -1019,6 +1019,9 @@ public partial class MosaSettings
 		Platform = ToLower(Platform);
 		LinkerFormat = ToLower(LinkerFormat);
 
+		if (Settings.GetProperty(Name.Emulator_Graphics) != null)
+			EmulatorGraphics = ToLower(EmulatorGraphics);
+
 		switch (Platform.ToLowerInvariant())
 		{
 			case "x86": Platform = "x86"; break;

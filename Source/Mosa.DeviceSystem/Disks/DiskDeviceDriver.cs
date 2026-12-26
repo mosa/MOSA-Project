@@ -50,7 +50,7 @@ public class DiskDeviceDriver : BaseDeviceDriver, IDiskDevice, IDiskIOStatistics
 			Device.Status = DeviceStatus.Error;
 	}
 
-	public override void Probe() => Device.Status = DeviceStatus.Available;
+	public override void Probe() => Device.Status = diskController != null && diskController.Open(driveNbr) && diskController.GetTotalSectors(driveNbr) != 0 ? DeviceStatus.Available : DeviceStatus.NotFound;
 
 	public override void Start()
 	{
@@ -61,6 +61,11 @@ public class DiskDeviceDriver : BaseDeviceDriver, IDiskDevice, IDiskIOStatistics
 		}
 
 		TotalBlocks = diskController.GetTotalSectors(driveNbr);
+		if (TotalBlocks == 0)
+		{
+			Device.Status = DeviceStatus.Error;
+			return;
+		}
 
 		if (!readOnly)
 			readOnly = !diskController.CanWrite(driveNbr);

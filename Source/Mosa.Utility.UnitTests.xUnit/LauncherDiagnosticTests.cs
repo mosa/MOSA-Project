@@ -168,6 +168,44 @@ public class LauncherDiagnosticTests
 		Assert.Contains(messages, message => message.Contains("does not support the requested graphics device 'ramfb'"));
 	}
 
+	[Fact]
+	public void Arm32QemuAllowsUnspecifiedGraphicsAfterNormalization()
+	{
+		var settings = new MosaSettings();
+		settings.SetDefaultSettings();
+		settings.Platform = "ARM32";
+		settings.QemuARM32App = "qemu-system-arm";
+		settings.ImageFirmware = "bios";
+		settings.ImageFormat = "bin";
+		settings.ImageFile = "test.bin";
+		settings.EmulatorDisplay = false;
+		settings.NormalizeSettings();
+
+		var starter = new Starter(settings, new CompilerHooks());
+		var launch = typeof(Starter).GetMethod("LaunchQemu", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+		using var process = Assert.IsType<Process>(launch.Invoke(starter, null));
+
+		Assert.Contains("-M raspi2b -cpu cortex-a7", process.StartInfo.Arguments);
+		Assert.DoesNotContain("-vga ", process.StartInfo.Arguments);
+	}
+
+	[Theory]
+	[InlineData("std")]
+	[InlineData("virtio")]
+	public void Arm32QemuRejectsExplicitUnsupportedGraphics(string graphics)
+	{
+		var settings = new MosaSettings();
+		settings.SetDefaultSettings();
+		settings.Platform = "ARM32";
+		settings.ImageFirmware = "bios";
+		settings.EmulatorGraphics = graphics;
+
+		var starter = new Starter(settings, new CompilerHooks());
+		var launch = typeof(Starter).GetMethod("LaunchQemu", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+
+		Assert.Null(launch.Invoke(starter, null));
+	}
+
 	private sealed class TestLauncher(MosaSettings settings, CompilerHooks hooks) : BaseLauncher(settings, hooks)
 	{
 		public Process CreateProcess(string app, string args) => CreateApplicationProcess(app, args);
