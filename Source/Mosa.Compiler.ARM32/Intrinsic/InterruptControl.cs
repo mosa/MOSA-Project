@@ -7,14 +7,14 @@ namespace Mosa.Compiler.ARM32.Intrinsic;
 
 internal static partial class IntrinsicMethods
 {
-	[IntrinsicMethod("Mosa.Compiler.ARM32.Intrinsic::ReadCPSR")]
-	private static void ReadCPSR(Context context, Transform transform)
+	[IntrinsicMethod("Mosa.Compiler.ARM32.Intrinsic::MrsCpsr")]
+	private static void MrsCpsr(Context context, Transform transform)
 	{
 		context.SetInstruction(ARM32.Mrs, context.Result, Operand.Constant32_0);
 	}
 
-	[IntrinsicMethod("Mosa.Compiler.ARM32.Intrinsic::WriteCPSR")]
-	private static void WriteCPSR(Context context, Transform transform)
+	[IntrinsicMethod("Mosa.Compiler.ARM32.Intrinsic::MsrCpsrControl")]
+	private static void MsrCpsrControl(Context context, Transform transform)
 	{
 		context.SetInstruction(ARM32.Msr, null, Operand.Constant32_0, Operand.CreateConstant32(1), context.Operand1);
 	}

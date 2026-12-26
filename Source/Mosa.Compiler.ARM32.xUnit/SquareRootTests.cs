@@ -13,7 +13,7 @@ public class SquareRootTests
 		var registers = new PhysicalRegisters(true);
 		var result = registers.AllocateR8(CPURegister.d3);
 		var input = registers.AllocateR8(CPURegister.d7);
-		var node = new Node(SquareRoot.Instance, result, input);
+		var node = new Node(ARM32.VSqrt, result, input);
 
 		Assert.Equal(0xEEB13BC7u, EncodingTestHelper.EmitWord(node));
 	}

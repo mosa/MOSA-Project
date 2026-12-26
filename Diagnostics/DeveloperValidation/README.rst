@@ -215,6 +215,42 @@ Keep the native watchdog, test inputs, and expected pixel unchanged. Fix a
 rendering timeout in rendering rather than hiding it by extending the runner
 timeout.
 
+PVH microvm checks
+------------------
+
+``PvhMicrovmValidation.py`` builds the normal, unmodified x86 Starter kernel as
+an ELF64/EM_386 PVH image, checks the loaded Xen physical-entry note and segment
+layout, and boots it in QEMU ``microvm`` with a modern ``virtio-net-device``.
+It requires the normal application pass marker and MMIO version 2/network device
+initialization markers, and rejects guest fatal markers. A negative control with
+a corrupted note must fail before QEMU starts.
+
+.. code-block:: bash
+
+   python3 Diagnostics/DeveloperValidation/PvhMicrovmValidation.py \
+     --qemu /path/to/qemu-system-i386 \
+     --firmware /path/to/qemu/firmware \
+     --library-path /path/to/qemu/libs \
+     --module-dir /path/to/qemu/modules \
+     --output /tmp/mosa-pvh-validation
+
+``--library-path`` and ``--module-dir`` are only needed for an isolated QEMU
+installation. ``--skip-build`` reuses ``--output/starter-pvh.bin`` and therefore
+requires that file to exist in the selected output directory. ``--two-devices``
+attaches two network transports in adjacent MMIO slots and requires two identity
+reads and two network initialization markers. The firmware directory must contain
+``qboot.rom``, ``multiboot.bin``, ``multiboot_dma.bin`` and ``kvmvapic.bin``.
+
+This is a one-vCPU x86 PVH and MMIO initialization test. It does **not** validate
+packet I/O, DHCP/networking, interrupt routing, timers, SMP, x64 long mode,
+Firecracker, Dragonball, or physical hardware. A separate negative control appends
+``virtio_mmio.device=4K@0x05000000:5`` to place an inventory entry in available RAM;
+it must report a device-range authorization failure, produce no network
+initialization, and still reach the normal application pass marker without a fatal
+marker. Firecracker requires a separate KVM-enabled runtime test. Dragonball
+``dbs-miniball`` uses the Linux x86 boot protocol for ELF kernels and needs a
+separate adapter; a PVH note alone does not make an image compatible with it.
+
 Networking and benchmark checks
 -------------------------------
 

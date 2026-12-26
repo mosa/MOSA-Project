@@ -8,11 +8,11 @@ namespace Mosa.Compiler.ARM32.Intrinsic;
 
 internal static partial class IntrinsicMethods
 {
-	[IntrinsicMethod("Mosa.Compiler.ARM32.Intrinsic::SquareRoot")]
-	private static void SquareRoot(Context context, Transform transform)
+	[IntrinsicMethod("Mosa.Compiler.ARM32.Intrinsic::VSqrt")]
+	private static void VSqrt(Context context, Transform transform)
 	{
 		var value = BaseARM32Transform.MoveConstantToFloatRegister(transform, context, context.Operand1);
 
-		context.SetInstruction(global::Mosa.Compiler.ARM32.Instructions.SquareRoot.Instance, context.Result, value);
+		context.SetInstruction(ARM32.VSqrt, context.Result, value);
 	}
 }

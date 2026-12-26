@@ -161,16 +161,16 @@ public sealed class DebugServerEngine
 	{
 		get
 		{
-			if (stream == null)
+			lock (transportLock)
+			{
+				if (stream is NamedPipeClientStream pipe)
+					return pipe.IsConnected;
+
+				if (stream is DebugNetworkStream network)
+					return network.IsConnected;
+
 				return false;
-
-			if (stream is NamedPipeClientStream)
-				return (stream as NamedPipeClientStream).IsConnected;
-
-			if (stream is DebugNetworkStream)
-				return (stream as DebugNetworkStream).IsConnected;
-
-			return false;
+			}
 		}
 	}
 

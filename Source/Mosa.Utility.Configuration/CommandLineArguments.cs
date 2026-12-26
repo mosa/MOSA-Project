@@ -131,6 +131,7 @@ public static class CommandLineArguments
 			new Argument { Name = "-memory", Setting = Name.Emulator_Memory},
 			new Argument { Name = "-cores", Setting = Name.Emulator_Cores},
 			new Argument { Name = "-gdb", Setting = Name.Emulator_GDB, Value = "true"},
+			new Argument { Name = "-graphics", Setting = Name.Emulator_Graphics},
 			new Argument { Name = "-vmware-svga", Setting = Name.Emulator_Graphics, Value = "vmware"},
 			new Argument { Name = "-virtio-vga", Setting = Name.Emulator_Graphics, Value = "virtio"},
 			new Argument { Name = "-network", Setting = Name.Emulator_Network},
@@ -138,8 +139,12 @@ public static class CommandLineArguments
 			new Argument { Name = "-e1000-82545em", Setting = Name.Emulator_Network, Value = "e1000-82545em"},
 			new Argument { Name = "-e1000e", Setting = Name.Emulator_Network, Value = "e1000e"},
 			new Argument { Name = "-virtio-net", Setting = Name.Emulator_Network, Value = "virtio-net"},
+			new Argument { Name = "-virtio-net-mmio", Setting = Name.Emulator_Network, Value = "virtio-net-mmio"},
 			new Argument { Name = "-vmxnet3", Setting = Name.Emulator_Network, Value = "vmxnet3"},
 			new Argument { Name = "-acceleration", Setting = Name.Emulator_Acceleration, Value = "true"},
+			new Argument { Name = "-machine", Setting = Name.Emulator_Machine},
+			new Argument { Name = "-microvm", Setting = Name.Emulator_Machine, Value = "microvm"},
+			new Argument { Name = "-append", Setting = Name.Emulator_KernelCommandLine},
 
 			// Launcher - Image:
 			new Argument { Name = "-image", Setting = Name.Image_ImageFile},
@@ -173,6 +178,8 @@ public static class CommandLineArguments
 			new Argument { Name = "-bootloader-timeout", Setting = Name.BootLoaderTimeout},
 
 			// Launcher - Boot:
+			new Argument { Name = "-pvh", Setting = Name.Multiboot_Version, Value = "pvh"},
+			new Argument { Name = "-multiboot-v1", Setting = Name.Multiboot_Version, Value = "v1"},
 			new Argument { Name = "-multiboot-v2", Setting = Name.Multiboot_Version, Value = "v2"},
 			new Argument { Name = "-multiboot-none", Setting = Name.Multiboot_Version, Value = ""},
 			new Argument { Name = "-multiboot", Setting = Name.Multiboot_Version, Value = null},

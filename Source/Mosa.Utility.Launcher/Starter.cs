@@ -313,7 +313,7 @@ public class Starter : BaseLauncher
 
 		return MosaSettings.Emulator.ToLowerInvariant() switch
 		{
-			"qemu" => network is "e1000" or "e1000-82545em" or "e1000e" or "virtio-net" or "vmxnet3",
+			"qemu" => network is "e1000" or "e1000-82545em" or "e1000e" or "virtio-net" or "virtio-net-mmio" or "vmxnet3",
 			"vmware" => network is "e1000" or "e1000-82545em" or "e1000e" or "vmxnet3",
 			"virtualbox" => network is "e1000" or "e1000-82545em" or "virtio-net",
 			_ => false
@@ -352,6 +352,11 @@ public class Starter : BaseLauncher
 	{
 		// OutputStatus("Launching QEMU");
 
+		var microvm = QemuMicrovmSettings.IsMicrovm(MosaSettings);
+		QemuMicrovmSettings.Validate(MosaSettings);
+		if (!string.IsNullOrEmpty(MosaSettings.EmulatorMachine) && !microvm)
+			throw new NotSupportedException("Unsupported QEMU machine: " + MosaSettings.EmulatorMachine);
+
 		var guiMode = (MosaSettings.OSBootOptions ?? string.Empty).Split(',').Any(option => option == "ui=gui");
 		var fullScreen = MosaSettings.EmulatorFullScreen && guiMode;
 		hostScreenSize = null;
@@ -370,6 +375,8 @@ public class Starter : BaseLauncher
 		string qemuApp, qemuUefi;
 
 		var sb = new StringBuilder();
+
+		sb.Append(QemuMicrovmSettings.GetMachineArguments(MosaSettings));
 
 		if (MosaSettings.EmulatorAcceleration)
 		{
@@ -473,7 +480,7 @@ public class Starter : BaseLauncher
 				return null;
 			}
 		}
-		else
+		else if (!microvm)
 		{
 			switch (MosaSettings.EmulatorGraphics)
 			{
@@ -509,6 +516,7 @@ public class Starter : BaseLauncher
 				case "e1000-82545em": sb.Append(" -nic user,model=e1000-82545em"); break;
 				case "e1000e": sb.Append(" -nic user,model=e1000e"); break;
 				case "virtio-net": sb.Append(" -netdev user,id=mosa-net -device virtio-net-pci,netdev=mosa-net,disable-legacy=on"); break;
+				case "virtio-net-mmio": sb.Append(" -netdev user,id=mosa-net -device virtio-net-device,netdev=mosa-net"); break;
 				case "vmxnet3": sb.Append(" -nic user,model=vmxnet3"); break;
 			}
 		}
@@ -564,6 +572,15 @@ public class Starter : BaseLauncher
 					sb.Append(" -kernel \"");
 					sb.Append(MosaSettings.ImageFile);
 					sb.Append('"');
+					var kernelCommandLine = QemuMicrovmSettings.GetKernelCommandLine(MosaSettings, MosaSettings.EmulatorKernelCommandLine);
+					if (!string.IsNullOrEmpty(kernelCommandLine))
+					{
+						if (kernelCommandLine.IndexOfAny(new[] { '"', '\r', '\n' }) >= 0)
+							throw new ArgumentException("Kernel command line contains an unsupported quote or newline");
+						sb.Append(" -append \"");
+						sb.Append(kernelCommandLine);
+						sb.Append('"');
+					}
 					break;
 				}
 			default:
