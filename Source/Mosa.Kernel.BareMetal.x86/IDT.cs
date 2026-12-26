@@ -2312,6 +2312,11 @@ public static class IDT
 				BareMetal.Scheduler.ClockInterrupt(stackStatePointer);
 				return;
 
+			case InterruptVector.Reschedule:
+				LocalAPIC.SendEndOfInterrupt();
+				BareMetal.Scheduler.RescheduleInterrupt(stackStatePointer);
+				return;
+
 			case InterruptVector.GcStop:
 				if (!GC.GCSafePoint.Park(stackStatePointer, 0x34))
 					Error(stack, "Invalid GC stop context");

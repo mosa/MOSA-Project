@@ -228,6 +228,13 @@ private const byte UnitTestVector = InterruptVector.UnitTestSignal;
 			return;
 		}
 
+		if (vector == InterruptVector.Reschedule)
+		{
+			ApStartup.SendEndOfInterrupt();
+			BareMetal.Scheduler.RescheduleInterrupt(stackStatePointer);
+			return;
+		}
+
 		if (vector == TlbShootdown.Vector)
 		{
 			TlbShootdown.HandleInterrupt();

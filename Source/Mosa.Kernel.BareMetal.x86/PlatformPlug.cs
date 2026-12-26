@@ -1,5 +1,6 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System.Runtime.CompilerServices;
 using Mosa.DeviceSystem.Misc;
 using Mosa.Runtime;
 using Mosa.Runtime.Plug;
@@ -347,6 +348,28 @@ public static class PlatformPlug
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::Idle")]
 		public static void Idle() => Scheduler.Idle();
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::SupportsIdleWakeup")]
+		public static bool SupportsIdleWakeup() => GetProcessorSlotCount() > 1;
+
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::EnableInterruptsAndHalt")]
+		public static void EnableInterruptsAndHalt() => SchedulerNativeMethods.EnableInterruptsAndHalt();
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::WakeProcessor")]
+		public static bool WakeProcessor(int processor)
+		{
+			for (var index = 0; index < ProcessorTopology.Count; index++)
+			{
+				var id = ProcessorTopology.GetApicId(index);
+				var slot = id == ProcessorTopology.BootstrapApicId ? 0 : ProcessorTopology.GetSchedulerSlot(index);
+				if (id != ProcessorTopology.BootstrapApicId && slot == 0)
+					continue;
+				if (slot == processor && ProcessorTopology.IsEnabled(index) && !ProcessorTopology.IsX2Apic(index) && id < byte.MaxValue)
+					return LocalAPIC.TrySendReschedule((byte)id);
+			}
+			return false;
+		}
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::SignalTermination")]
 		public static void SignalTermination() => Scheduler.SignalTermination();

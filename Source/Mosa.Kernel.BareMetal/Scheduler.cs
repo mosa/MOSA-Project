@@ -27,6 +27,10 @@ public static class Scheduler
 	private static Thread[] RetiringThreads;
 	private static int[] StartedProcessors;
 	private static int[] runnableThreadCounts;
+	private static int[] idleStates;
+	private static int[] wakeupsSent;
+	private static int[] wakeupsReceived;
+	private static int[] wakeupsWhileBusy;
 	private static int processorSlotCount;
 	private static int parallelForClaim;
 	private static ParallelForWork activeParallelForWork;
@@ -58,6 +62,11 @@ public static class Scheduler
 
 	/// <summary>Number of processor slots available for clock and idle tick queries.</summary>
 	public static int ProcessorSlotCount => processorSlotCount;
+
+	public static int GetWakeupsSent(int processor) => Interlocked.CompareExchange(ref wakeupsSent[processor], 0, 0);
+	public static int GetWakeupsReceived(int processor) => Interlocked.CompareExchange(ref wakeupsReceived[processor], 0, 0);
+	public static int GetWakeupsWhileBusy(int processor) => Interlocked.CompareExchange(ref wakeupsWhileBusy[processor], 0, 0);
+	public static bool IsProcessorIdle(int processor) => IdleWakeupState.IsIdle(ref idleStates[processor]);
 
 	/// <summary>Timer interrupts observed while the processor ran its idle thread or an explicitly marked idle wait.</summary>
 	public static uint GetProcessorIdleClockTicks(int processor)
@@ -414,6 +423,18 @@ public static class Scheduler
 		ScheduleNextThread(thread);
 	}
 
+	public static void RescheduleInterrupt(Pointer stackState)
+	{
+		var processor = GetProcessorIndex();
+		Interlocked.Increment(ref wakeupsReceived[processor]);
+		if (!IdleWakeupState.Complete(ref idleStates[processor]))
+		{
+			Interlocked.Increment(ref wakeupsWhileBusy[processor]);
+			return;
+		}
+		YieldCurrentThread(stackState);
+	}
+
 	public static void SystemCall(Pointer stackSate, Pointer data)
 	{
 		if (!IsCurrentProcessorStarted)
@@ -507,6 +528,10 @@ public static class Scheduler
 		RetiringThreads = new Thread[processorSlotCount];
 		StartedProcessors = new int[processorSlotCount];
 		runnableThreadCounts = new int[processorSlotCount];
+		idleStates = new int[processorSlotCount];
+		wakeupsSent = new int[processorSlotCount];
+		wakeupsReceived = new int[processorSlotCount];
+		wakeupsWhileBusy = new int[processorSlotCount];
 		processorClockTicks = new int[processorSlotCount];
 		processorIdleClockTicks = new int[processorSlotCount];
 		clockTicks = 0;
@@ -671,10 +696,26 @@ public static class Scheduler
 		try
 		{
 			SchedulerDispatch.SetRunnableStatus(thread, runnableThreadCounts, status, thread.Index >= processorSlotCount);
+			if (status == ThreadStatus.Running && thread.Index >= processorSlotCount)
+				WakeIdleProcessor(thread.ProcessorIndex);
 		}
 		finally
 		{
 			Platform.Interrupt.Restore(interruptState);
+		}
+	}
+
+	private static void WakeIdleProcessor(int processor)
+	{
+		if (processor < 0 || processor >= processorSlotCount || Interlocked.CompareExchange(ref StartedProcessors[processor], 0, 0) == 0 ||
+			!IdleWakeupState.TryClaim(ref idleStates[processor]))
+			return;
+
+		Interlocked.Increment(ref wakeupsSent[processor]);
+		if (!Platform.Scheduler.WakeProcessor(processor))
+		{
+			Debug.WriteLineM1("E", "scheduler", "reschedule.ipi_failed");
+			Debug.Fatal();
 		}
 	}
 
@@ -700,12 +741,39 @@ public static class Scheduler
 	{
 		while (true)
 		{
-			Platform.Scheduler.Idle();
+			if (!Platform.Scheduler.SupportsIdleWakeup())
+			{
+				Platform.Scheduler.Idle();
+				continue;
+			}
+
+			var interruptState = Platform.Interrupt.SaveAndDisable();
+			if ((interruptState & 0x200) == 0)
+			{
+				Debug.WriteLineM1("E", "scheduler", "idle.interrupts_disabled");
+				Debug.Fatal();
+			}
+
+			var processor = GetProcessorIndex();
+			IdleWakeupState.Publish(ref idleStates[processor]);
+			if (Interlocked.CompareExchange(ref runnableThreadCounts[processor], 0, 0) != 0 &&
+				IdleWakeupState.TryLeave(ref idleStates[processor]))
+			{
+				Platform.Interrupt.Restore(interruptState);
+				Platform.Scheduler.Yield();
+				continue;
+			}
+
+			Platform.Scheduler.EnableInterruptsAndHalt();
 		}
 	}
 
 	private static void ScheduleNextThread(Thread currentThread, bool timerTick = false)
 	{
+		if (currentThread != null && currentThread.Index == GetProcessorIndex() &&
+			!IdleWakeupState.TryLeave(ref idleStates[currentThread.Index]))
+			return;
+
 		var thread = GetNextThread(currentThread, timerTick);
 		if (currentThread != null && currentThread.Status == ThreadStatus.Terminating)
 		{
@@ -830,6 +898,9 @@ public static class Scheduler
 			processorIndex = ReserveLeastLoadedProcessor();
 			thread.ProcessorIndex = processorIndex;
 			thread.Status = ThreadStatus.Running;
+			var interruptState = Platform.Interrupt.SaveAndDisable();
+			WakeIdleProcessor(processorIndex);
+			Platform.Interrupt.Restore(interruptState);
 		}
 		else
 		{
