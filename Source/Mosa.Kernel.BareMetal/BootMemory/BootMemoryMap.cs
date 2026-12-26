@@ -69,8 +69,6 @@ public static class BootMemoryMap
 		return PhysicalMemoryEnd;
 	}
 
-	public static ulong GetPhysicalMemoryEndAddress() => PhysicalMemoryEnd.ToUInt64();
-
 	public static void SetPhysicalMemoryEnd(Pointer address)
 	{
 		if (address > PhysicalMemoryEnd)

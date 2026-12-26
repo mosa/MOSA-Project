@@ -24,7 +24,7 @@ public static class PageFrameAllocator
 
 	private static BitMapIndexTable BitMapIndexTable;
 
-	private static ulong PhysicalMemoryEnd;
+	private static Pointer PhysicalMemoryEnd;
 
 	private static uint MinimumAvailablePage;
 	private static uint MaximumAvailablePage;
@@ -45,9 +45,9 @@ public static class PageFrameAllocator
 		var bitMapIndexPage = BootPageAllocator.AllocatePage();
 		BitMapIndexTable = new BitMapIndexTable(bitMapIndexPage);
 
-		PhysicalMemoryEnd = BootMemoryMap.GetPhysicalMemoryEndAddress();
+		PhysicalMemoryEnd = BootMemoryMap.GetPhysicalMemoryEnd();
 
-		if (!BootMemoryMapMath.TryGetTotalPages(PhysicalMemoryEnd, Page.Size, out var totalPages))
+		if (!BootMemoryMapMath.TryGetTotalPages(PhysicalMemoryEnd.ToUInt64(), Page.Size, out var totalPages))
 			Debug.Fatal();
 		TotalPages = totalPages;
 		var pagesPerBitMap = Page.Size * 8;
@@ -227,7 +227,7 @@ public static class PageFrameAllocator
 				//Debug.WriteLine(" > Return: ", new Hex(at));
 
 				var address = (ulong)at * Page.Size;
-				if (address > ulong.MaxValue - (ulong)(count - 1) * Page.Size || address + (ulong)count * Page.Size > PhysicalMemoryEnd ||
+				if (address > ulong.MaxValue - (ulong)(count - 1) * Page.Size || address + (ulong)count * Page.Size > PhysicalMemoryEnd.ToUInt64() ||
 					Pointer.Size == 4 && address + (ulong)count * Page.Size > BootPhysicalRange.X86AddressSpaceSize)
 					Debug.Fatal();
 				return new Pointer(address);
