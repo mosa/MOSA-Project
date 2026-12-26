@@ -161,8 +161,10 @@ The monitor displays received lines and a compact status summary only when it
 changes, for example ``00.19 | [STATUS] COM3: waiting for serial data``.
 Unreported fields are omitted; reported memory availability, memory-map counts,
 PCI counts and test markers appear when known. Full CPU and PCI details remain
-in the serial output. Console lines use the ``00.00 |`` elapsed-seconds prefix
-with ``[TFTP]``, ``[PXE]``, ``[PROXYDHCP]`` or ``[SERIAL]`` source labels.
+in the serial output. Press **?** in the host console to redisplay the commands
+available in the current session; this does not change any power or recovery timer.
+Console lines use the ``00.00 |`` elapsed-seconds prefix with ``[TFTP]``,
+``[PXE]``, ``[PROXYDHCP]`` or ``[SERIAL]`` source labels.
 Boot-console ANSI color codes are removed from serial lines; other unexpected
 bytes remain escaped for diagnostics.
 PCI inventory uses ``M1 I pci device.discovered`` and ``bar.discovered`` records

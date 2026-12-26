@@ -7,6 +7,35 @@ namespace Mosa.Utility.UnitTests.xUnit;
 
 public class SerialMonitorTests
 {
+	[Fact]
+	public void InteractiveHelpListsAllEnabledCommands()
+	{
+		var messages = new List<string>();
+
+		SerialMonitor.WriteCommandHelp(messages.Add, true, true, true, true, true, true);
+
+		Assert.Equal(6, messages.Count);
+		Assert.Equal("[SERIAL] Commands: ? help; R reboot; S guest shutdown; I arm idle shutdown; C cancel timers; Ctrl+C stop.", messages[0]);
+		Assert.StartsWith("[SERIAL] P:", messages[1]);
+		Assert.StartsWith("[SERIAL] W:", messages[2]);
+		Assert.StartsWith("[SERIAL] A:", messages[3]);
+		Assert.StartsWith("[SERIAL] N:", messages[4]);
+		Assert.StartsWith("[SERIAL] O:", messages[5]);
+	}
+
+	[Fact]
+	public void HelpOmitsCommandsNotAvailableToSerialMonitor()
+	{
+		var messages = new List<string>();
+
+		SerialMonitor.WriteCommandHelp(messages.Add, true, false, false, false, false, false);
+
+		Assert.Contains("? help", Assert.Single(messages));
+		messages.Clear();
+		SerialMonitor.WriteCommandHelp(messages.Add, false, true, true, true, true, true);
+		Assert.Equal("[SERIAL] Press Ctrl+C to stop.", Assert.Single(messages));
+	}
+
 	[Theory]
 	[InlineData("M1 I nova shutdown.accepted", true)]
 	[InlineData("M1 E nova shutdown.accepted", false)]
@@ -38,6 +67,7 @@ public class SerialMonitorTests
 	[InlineData('o', true)]
 	[InlineData('r', false)]
 	[InlineData('p', false)]
+	[InlineData('?', false)]
 	[InlineData('\0', false)]
 	[InlineData(null, false)]
 	public void ExplicitCancelShutdownOrWakeDisarmsRecovery(char? command, bool expected)

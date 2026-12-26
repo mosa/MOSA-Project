@@ -46,18 +46,7 @@ public static class SerialMonitor
 		var shutdownSent = (TimeSpan?)null;
 
 		output($"[SERIAL] MOSA Serial Monitor | {portName} | 115200 baud, 8N1, no flow control");
-		output(readCommand == null ? "[SERIAL] Press Ctrl+C to stop." : powerCycle == null
-			? "[SERIAL] Press R to reboot; S for guest shutdown; I to arm idle shutdown; C to cancel timers; Ctrl+C to stop."
-			: "[SERIAL] Press R to reboot; P to power cycle; S for guest shutdown; I to arm idle shutdown; C to cancel timers; Ctrl+C to stop.");
-
-		if (readCommand != null && wake != null)
-			output("[SERIAL] Press W to send Wake-on-LAN to all configured PXE targets.");
-		if (readCommand != null && probe != null)
-			output("[SERIAL] Press A to probe known target IPv4 addresses using ARP; power state remains unconfirmed.");
-		if (readCommand != null && manualPowerOn != null)
-			output("[SERIAL] Press N to turn external power on.");
-		if (readCommand != null && powerOff != null)
-			output("[SERIAL] Press O to cut external power immediately (not guest shutdown; disables Wake-on-LAN until power is restored).");
+		WriteCommandHelp(output, readCommand != null, powerCycle != null, wake != null, probe != null, manualPowerOn != null, powerOff != null);
 
 		if (powerOn != null && serial.BytesToRead == 0)
 		{
@@ -79,7 +68,11 @@ public static class SerialMonitor
 
 			if (lastDebugActivity.HasValue && command is 'r' or 'p')
 				lastDebugActivity = stopwatch.Elapsed;
-			if (command == 'i')
+			if (command == '?')
+			{
+				WriteCommandHelp(output, true, powerCycle != null, wake != null, probe != null, manualPowerOn != null, powerOff != null);
+			}
+			else if (command == 'i')
 			{
 				lastDebugActivity = stopwatch.Elapsed;
 				output("[POWER] Debug activity recorded; guest idle shutdown in 10 minutes. Press C to cancel.");
@@ -287,6 +280,27 @@ public static class SerialMonitor
 
 			await Task.Delay(50, token);
 		}
+	}
+
+	internal static void WriteCommandHelp(Action<string> output, bool interactive, bool powerCycle, bool wake, bool probe, bool manualPowerOn, bool powerOff)
+	{
+		if (!interactive)
+		{
+			output("[SERIAL] Press Ctrl+C to stop.");
+			return;
+		}
+
+		output("[SERIAL] Commands: ? help; R reboot; S guest shutdown; I arm idle shutdown; C cancel timers; Ctrl+C stop.");
+		if (powerCycle)
+			output("[SERIAL] P: power cycle.");
+		if (wake)
+			output("[SERIAL] W: send Wake-on-LAN to all configured PXE targets.");
+		if (probe)
+			output("[SERIAL] A: probe known target IPv4 addresses using ARP; power state remains unconfirmed.");
+		if (manualPowerOn)
+			output("[SERIAL] N: turn external power on.");
+		if (powerOff)
+			output("[SERIAL] O: cut external power immediately (not guest shutdown; disables Wake-on-LAN until power is restored).");
 	}
 
 	internal static bool IsStartupObserved(string line)
