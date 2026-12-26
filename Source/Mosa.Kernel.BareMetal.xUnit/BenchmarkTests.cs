@@ -76,7 +76,7 @@ public class BenchmarkTests
 		Assert.Contains("M1 I bench sample name=\"fib(27)\" sample=0 ops=1 ticks=1 checksum=196418", lines);
 		Assert.Contains("M1 I bench sample name=\"mandel(128,96,64)\" sample=0 ops=1 ticks=1 checksum=424823747", lines);
 		Assert.Contains("M1 I bench summary name=\"fib(27)\" ops=1 min=1 max=1 total=3 samples=3 unit=ticks", lines);
-		Assert.Equal("BENCHMARKS,PASS", lines[^1]);
+		Assert.Equal("M1 I bench completed result=pass", lines[^1]);
 	}
 
 	[Fact]
@@ -95,7 +95,7 @@ public class BenchmarkTests
 		BenchmarkRunner.RunAll(ReadTicks, lines.Add, 1, 1, 2);
 
 		Assert.Contains("M1 I bench sample name=\"fib(27)\" sample=0 ops=2 ticks=2 checksum=392836", lines);
-		Assert.Equal("BENCHMARKS,PASS", lines[^1]);
+		Assert.Equal("M1 I bench completed result=pass", lines[^1]);
 	}
 
 	[Fact]
@@ -104,7 +104,7 @@ public class BenchmarkTests
 		var lines = new List<string>();
 		var error = Assert.Throws<InvalidOperationException>(() => BenchmarkRunner.RunAll(() => 0, lines.Add, 1, 1, 1));
 		Assert.Contains("clock stalled", error.Message);
-		Assert.DoesNotContain("BENCHMARKS,PASS", lines);
+		Assert.DoesNotContain("M1 I bench completed result=pass", lines);
 	}
 
 	[Fact]
@@ -114,7 +114,7 @@ public class BenchmarkTests
 		var reads = 0;
 		var error = Assert.Throws<InvalidOperationException>(() => BenchmarkRunner.RunAll(() => reads++ == 0 ? 0u : 1u, lines.Add, 1, 1, 1));
 		Assert.Contains("zero elapsed ticks", error.Message);
-		Assert.DoesNotContain("BENCHMARKS,PASS", lines);
+		Assert.DoesNotContain("M1 I bench completed result=pass", lines);
 	}
 
 	[Fact]
@@ -144,7 +144,7 @@ public class BenchmarkTests
 
 		Assert.Equal("M1 I bench clock hz=10 mask=16777215", lines[0]);
 		Assert.Equal(25, lines.Count(line => line.StartsWith("M1 I bench sample ")));
-		Assert.Equal("BENCHMARKS,PASS", lines[^1]);
+		Assert.Equal("M1 I bench completed result=pass", lines[^1]);
 	}
 
 	[Fact]

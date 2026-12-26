@@ -94,13 +94,13 @@ samples and minimum sample duration. For example::
    M1 I bench config warmups=2 samples=5 minimum_ticks=357955
    M1 I bench sample name="fib(27)" sample=0 ops=1 ticks=357955 checksum=196418
    M1 I bench summary name="fib(27)" ops=1 min=357955 max=357955 total=1789775 samples=5 unit=ticks
-   BENCHMARKS,PASS
+   M1 I bench completed result=pass
 
 These numbers illustrate the format, not a measured result. A sample records
 its index, operation count, elapsed ticks and checksum; a summary records the
 minimum, maximum and total ticks, operations per sample and sample count.
-``BENCHMARKS,PASS`` and the existing skip marker are unchanged. The clock
-frequency supplies the conversion::
+Older captures use ``BENCHMARKS,PASS``. The existing skip marker is unchanged.
+The clock frequency supplies the conversion::
 
    milliseconds_per_operation = ticks * 1000 / (3579545 * operations)
    mean_ms = total_ticks * 1000 / (3579545 * samples * operations)

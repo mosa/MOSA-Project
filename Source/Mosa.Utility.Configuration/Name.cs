@@ -93,6 +93,7 @@ public static class Name
 	public const string Launcher_PlugKernel = "Launcher.PlugKernel";
 	public const string Launcher_PlugKorlib = "Launcher.PlugKorlib";
 	public const string Launcher_Serial = "Launcher.Serial";
+	public const string Launcher_Serial_MarkersOnly = "Launcher.Serial.MarkersOnly";
 	public const string Launcher_Start = "Launcher.Start";
 	public const string Launcher_Test = "Launcher.Test";
 	public const string Linker_Dwarf = "Linker.Dwarf";

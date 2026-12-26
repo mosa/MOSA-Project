@@ -32,7 +32,7 @@ foreach ($project in $projects) {
 
 $launcher = Join-Path $bin 'Mosa.Tool.Launcher.Console.dll'
 $image = Join-Path $bin 'PitTimerProbe.dll'
-$output = & dotnet $launcher $image -cores 2 "-o$Optimization" -check -test -timeout 30 -bootoptions serialdebug @runtimeSettings 2>&1 | Out-String
+$output = & dotnet $launcher $image -cores 2 "-o$Optimization" -check -test -serial-output-all -timeout 30 -bootoptions serialdebug @runtimeSettings 2>&1 | Out-String
 $exitCode = $LASTEXITCODE
 if ($exitCode -ne 0 -or !$output.Contains('PIT probe: checks passed') -or !$output.Contains('Test Result: PASSED')) {
 	Write-Host $output

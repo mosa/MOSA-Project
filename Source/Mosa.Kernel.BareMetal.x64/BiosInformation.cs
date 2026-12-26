@@ -10,8 +10,8 @@ internal static class BiosInformation
 			return;
 
 		var time = PlatformPlug.GetTime();
-		Debug.WriteLineM1("I", "firmware", "clock.date", "value", time.Year + "-" + time.Month + "-" + time.Day);
-		Debug.WriteLineM1("I", "firmware", "clock.time", "value", time.Hour + ":" + time.Minute + ":" + time.Second);
+		Debug.WriteLineM1Date("I", "firmware", "clock.date", "value", time.Year, time.Month, time.Day);
+		Debug.WriteLineM1Time("I", "firmware", "clock.time", "value", time.Hour, time.Minute, time.Second);
 
 		for (var address = 0xF0000UL; address <= 0x100000 - 31; address += 16)
 		{

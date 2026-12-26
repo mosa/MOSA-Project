@@ -21,7 +21,11 @@ emits ``M1 I serial debug.enabled component="kernel"`` at setup when enabled;
 older captures contain ``[Serial Debug]``. Lines use LF. Some legacy callers
 assemble lines with ``Write`` or include embedded newlines. Output depends on
 the platform and execution path; a missing line does not prove that a path was
-not reached.
+not reached. On x64 with GUI and ``serialdebug`` enabled, boot-console text is
+retained for the graphical boot console instead of being mixed into serial M1
+records. Structured boot milestones report service, partition, keyboard and
+interrupt initialization; console mode and other platforms keep their existing
+console behavior.
 
 Several useful conventions already appear in the kernel:
 
@@ -41,6 +45,12 @@ Several useful conventions already appear in the kernel:
   ``Start:``, ``Size:`` and ``Type:`` fields. Older benchmark captures contain
   ``SAMPLE`` and ``SUMMARY`` lines; see :doc:`baremetal-benchmarks` for the
   current benchmark format.
+* x86 secondary-processor startup emits ``M1`` SMP records when ``serialdebug``
+  is enabled. Trampoline assignments report decimal ``apic_id`` and hexadecimal
+  ``address``, padded to eight digits for 32-bit values or sixteen for larger
+  values. Startup and parked counts use ``x86_startup.processors_attempted``
+  and ``x86_startup.processors_parked``. Older captures may use decimal addresses
+  or contain ``x86.AP:`` lines.
 * ARM32 Raspberry Pi 2/3 and ARM64 Limine processor startup emit ``M1`` records
   when ``serialdebug`` is enabled. ARM32 emits debug phase records for
   ``trampoline.installed``, ``mailbox.sent`` and ``release.event.sent``.
@@ -104,15 +114,15 @@ Malformed and truncated records remain visible as raw serial output.
 
 Device service startup emits ``M1 I device generic.registered name="..."`` and
 ``M1 I isa device.registered name="..."``. PCI inventory emits one
-``M1 I pci device.discovered`` per device, with decimal ``bus``, ``slot``,
+``M1 I pci device.discovered`` per device, with hexadecimal ``bus``, ``slot``,
 ``function``, ``vendor``, ``device``, ``class``, ``subclass``, ``progif``,
 ``revision``, ``subsystem_vendor``, ``subsystem`` and ``irq`` fields. Each
-``M1 I pci bar.discovered`` record includes the same location, ``index``,
-``kind`` (``memory``, ``io`` or ``undefined``), decimal ``address`` and
-``size``, and ``prefetchable`` (0 or 1). Matched driver records include a
-quoted ``name`` and decimal ``bdf`` (bus * 256 + slot * 8 + function). The
-monitor counts device records, not BAR records, and also recognizes legacy
-``PCI:`` inventory lines.
+``M1 I pci bar.discovered`` record includes the same location, hexadecimal
+``index``, ``kind`` (``memory``, ``io`` or ``undefined``), hexadecimal ``address``
+and ``size``, and ``prefetchable`` (0x0 or 0x1). Matched driver records include a
+quoted ``name`` and hexadecimal ``bdf`` (bus * 256 + slot * 8 + function). The
+monitor counts device records, not BAR records, and also recognizes older decimal
+M1 and legacy ``PCI:`` inventory lines.
 
 The M1 IPv4 writer emits address fields as unquoted dotted-decimal values, for
 example ``ipv4=192.0.2.1``. The network probe also emits several records for ARP
@@ -121,14 +131,14 @@ sender and target data, separating each IPv4 address from its numeric MAC value.
 Benchmark output and result markers today
 -----------------------------------------
 
-The bare-metal compiler benchmark writes ``M1`` data records to serial debug
-output when it runs, while preserving its existing completion markers::
+The bare-metal compiler benchmark writes ``M1`` data and completion records to
+serial debug output when it runs::
 
     M1 I bench clock hz=3579545 mask=16777215
     M1 I bench config warmups=2 samples=5 minimum_ticks=357955
     M1 I bench sample name="fib(27)" sample=0 ops=1 ticks=357955 checksum=196418
     M1 I bench summary name="fib(27)" ops=1 min=357955 max=357955 total=1789775 samples=5 unit=ticks
-    BENCHMARKS,PASS
+    M1 I bench completed result=pass
 
 The numeric sample and summary values above illustrate the format, not a
 measured result. Older captures use ``BENCHMARKS,CLOCK``, CSV ``SAMPLE`` and
@@ -141,12 +151,13 @@ serial output occurs after each sample's measurement. See
 :doc:`baremetal-benchmarks` for execution conditions, clock limitations and
 interpretation.
 
-``BENCHMARKS,PASS`` means the benchmark runner completed its validated workloads;
-it does not mean that unrelated tests passed. An unavailable timer reports
+``M1 I bench completed result=pass`` means the benchmark runner completed its
+validated workloads; it does not mean that unrelated tests passed. Older captures
+use ``BENCHMARKS,PASS``. An unavailable timer reports
 ``BENCHMARKS,SKIP,performance timer unavailable`` instead. A checksum, timer or
-sampling failure throws and does not emit ``BENCHMARKS,PASS``; the current
-benchmark runner does not promise a ``BENCHMARKS,FAIL`` line. Missing PASS is an
-incomplete or unknown outcome, not proof of success or a specific failure.
+sampling failure throws without reporting completion; the runner does not promise
+a FAIL line. Missing completion is an incomplete or unknown outcome, not proof
+of success or a specific failure.
 
 Other markers remain in use and have different scopes:
 
@@ -254,16 +265,16 @@ counter wraps, its width and frequency must be documented for that event.
 Future benchmark data and existing outcomes
 -------------------------------------------
 
-The compiler benchmark uses the ``M1`` data records shown above and retains its
-existing outcome messages. Other benchmark producers can migrate individually,
-with their consumers and event schemas updated together.
+The compiler benchmark uses the ``M1`` data and completion records shown above.
+Other benchmark producers can migrate individually, with their consumers and
+event schemas updated together. Readers should continue accepting the older
+``BENCHMARKS,PASS`` completion marker in existing captures.
 
-Retain the existing PASS, FAIL and SKIP messages exactly as they are, including ``BENCHMARKS,PASS``,
-``##PASS##``, ``##FAIL##``, ``##KILL##`` and the hardware smoke markers; do not
-replace them with ``M1`` result records. The current benchmark runner reports
-an unavailable timer with ``BENCHMARKS,SKIP,performance timer unavailable`` and
-does not guarantee a FAIL line on exceptions. These markers have different scopes
-and must not be interpreted interchangeably.
+Retain ``##PASS##``, ``##FAIL##``, ``##KILL##`` and the hardware smoke markers;
+they have different scopes and must not be interpreted interchangeably. The
+current benchmark runner reports an unavailable timer with
+``BENCHMARKS,SKIP,performance timer unavailable`` and does not guarantee a FAIL
+line on exceptions.
 
 Define benchmark names, units and field meanings as stable event schemas before
 use. Preserve raw timing and operation counts rather than transmitting only

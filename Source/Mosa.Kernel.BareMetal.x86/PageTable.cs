@@ -53,8 +53,8 @@ internal static class PageTable
 		PageDirectory = PageFrameAllocator.Allocate();
 		PageTables = PageFrameAllocator.Allocate(PageTableCount);
 
-		Debug.WriteLineM1("D", "memory", "x86_page_table.directory", "address", PageDirectory.ToUInt64());
-		Debug.WriteLineM1("D", "memory", "x86_page_table.tables", "address", PageTables.ToUInt64());
+		Debug.WriteLineM1("D", "memory", "x86_page_table.directory", "address", PageDirectory);
+		Debug.WriteLineM1("D", "memory", "x86_page_table.tables", "address", PageTables);
 
 		Debug.WriteLineM1("D", "memory", "x86_page_table.setup.complete");
 	}
@@ -205,7 +205,7 @@ internal static class PageTable
 	private static void MapIdentityPages(Pointer start, uint pages)
 	{
 		Debug.WriteLineM1("T", "memory", "x86_page_table.identity.begin");
-		Debug.WriteLineM1("T", "memory", "x86_page_table.identity.start", "address", start.ToUInt64());
+		Debug.WriteLineM1("T", "memory", "x86_page_table.identity.start", "address", start);
 
 		var startAddress = start.ToUInt64();
 		var byteCount = (ulong)pages * Page.Size;
@@ -292,11 +292,11 @@ internal static class PageTable
 		if (!IsTrampolineCandidateMappingVerified(candidate))
 		{
 			if (!candidate.IsNull)
-				Debug.WriteLineM1("E", "memory", "x86_page_table.trampoline_unverified", "address", candidate.ToUInt64());
+				Debug.WriteLineM1("E", "memory", "x86_page_table.trampoline_unverified", "address", candidate);
 			return false;
 		}
 
-		Debug.WriteLineM1("D", "memory", "x86_page_table.trampoline_verified", "address", candidate.ToUInt64());
+		Debug.WriteLineM1("D", "memory", "x86_page_table.trampoline_verified", "address", candidate);
 		return true;
 	}
 

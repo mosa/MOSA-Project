@@ -31,7 +31,7 @@ foreach ($project in $projects) {
 $app = Join-Path $buildOutput 'ARM64BootProbe.dll'
 $launcher = Join-Path $buildOutput 'Mosa.Tool.Launcher.Console.dll'
 $graphics = if ($NegativeFramebuffer) { 'std' } else { 'ramfb' }
-& dotnet $launcher $app -arm64 -uefi -img "-o$Optimization" -scanner -check -test -network none -timeout 30 -cores 4 `
+& dotnet $launcher $app -arm64 -uefi -img "-o$Optimization" -scanner -check -test -serial-output-all -network none -timeout 30 -cores 4 `
 	-s "Emulator.Graphics=$graphics" -s "DefaultFolder=$output" -s "TemporaryFolder=$output" -s "Image.Folder=$output" | Tee-Object -Variable launcherOutput
 $exitCode = $LASTEXITCODE
 $outputText = $launcherOutput -join "`n"

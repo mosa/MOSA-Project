@@ -50,7 +50,7 @@ function Build-Probe([string]$source, [string]$startup) {
 }
 
 function Run-Probe([int]$cores, [string]$imagePath) {
-	$result = & dotnet $launcher $imagePath -cores $cores "-o$Optimization" -check -test -timeout 30 -bootoptions 'serialdebug,secondary-processors=1' @runtimeSettings 2>&1 | Out-String
+	$result = & dotnet $launcher $imagePath -cores $cores "-o$Optimization" -check -test -serial-output-all -timeout 30 -bootoptions 'serialdebug,secondary-processors=1' @runtimeSettings 2>&1 | Out-String
 	if ($LASTEXITCODE -ne 0 -or !$result.Contains('Test Result: PASSED')) {
 		Write-Host $result
 		throw "Probe image failed with $cores CPUs."
@@ -63,12 +63,12 @@ foreach ($cores in @(2, 4, 8)) {
 	Write-Host "Checking $cores CPUs"
 	$result = Run-Probe $cores $image
 	$count = $cores - 1
-	if (!$result.Contains("x86.AP: attempted: $count") -or !$result.Contains("x86.AP: online (parked): $count")) {
+	if (!$result.Contains("M1 I smp x86_startup.processors_attempted count=$count") -or !$result.Contains("M1 I smp x86_startup.processors_parked count=$count")) {
 		Write-Host $result
 		throw "Incorrect processor counts with $cores CPUs."
 	}
 	for ($id = 1; $id -lt $cores; $id++) {
-		if (!$result.Contains("x86.AP: parked APIC ID: $id`n") -and !$result.Contains("x86.AP: parked APIC ID: $id`r`n")) {
+		if (!$result.Contains("M1 I smp x86_startup.processor_parked apic_id=$id`n") -and !$result.Contains("M1 I smp x86_startup.processor_parked apic_id=$id`r`n")) {
 			Write-Host $result
 			throw "Missing parked acknowledgement for APIC ID $id."
 		}
@@ -76,15 +76,15 @@ foreach ($cores in @(2, 4, 8)) {
 }
 
 Write-Host 'Checking timer preemption with secondary processors disabled'
-$result = & dotnet $launcher $schedulerImage -cores 8 "-o$Optimization" -check -test -timeout 30 -bootoptions 'serialdebug,secondary-processors=0' @runtimeSettings 2>&1 | Out-String
-if ($LASTEXITCODE -ne 0 -or !$result.Contains('Test Result: PASSED') -or !$result.Contains('startup disabled by secondary-processors=0') -or !$result.Contains('Scheduler probe: sixteen workers completed allocations') -or !$result.Contains('Scheduler probe: both threads observed preemption') -or !$result.Contains('Scheduler probe: processor slots: 1') -or !$result.Contains('Scheduler probe: environment processor count: 1')) {
+$result = & dotnet $launcher $schedulerImage -cores 8 "-o$Optimization" -check -test -serial-output-all -timeout 30 -bootoptions 'serialdebug,secondary-processors=0' @runtimeSettings 2>&1 | Out-String
+if ($LASTEXITCODE -ne 0 -or !$result.Contains('Test Result: PASSED') -or !$result.Contains('M1 I smp startup.disabled') -or !$result.Contains('Scheduler probe: sixteen workers completed allocations') -or !$result.Contains('Scheduler probe: both threads observed preemption') -or !$result.Contains('Scheduler probe: processor slots: 1') -or !$result.Contains('Scheduler probe: environment processor count: 1')) {
 	Write-Host $result
 	throw 'Disabling secondary processors did not preserve single-processor scheduling and timer preemption.'
 }
 
 Write-Host 'Checking general thread distribution across eight scheduler processors'
-$result = & dotnet $launcher $schedulerImage -cores 8 "-o$Optimization" -check -test -timeout 45 -bootoptions 'serialdebug,secondary-processors=1,experimental-secondary-scheduler=1' @runtimeSettings 2>&1 | Out-String
-if ($LASTEXITCODE -ne 0 -or !$result.Contains('x86.AP: online (parked): 7') -or
+$result = & dotnet $launcher $schedulerImage -cores 8 "-o$Optimization" -check -test -serial-output-all -timeout 45 -bootoptions 'serialdebug,secondary-processors=1,experimental-secondary-scheduler=1' @runtimeSettings 2>&1 | Out-String
+if ($LASTEXITCODE -ne 0 -or !$result.Contains('M1 I smp x86_startup.processors_parked count=7') -or
 	!$result.Contains('Scheduler probe: sixteen workers completed allocations') -or
 	!$result.Contains('Scheduler probe: processors with workers: 8') -or
 	!$result.Contains('Scheduler probe: online processor count: 8') -or
@@ -109,8 +109,8 @@ foreach ($case in @('invalid-status', 'unresponsive')) {
 		$startupSource.Replace($releasePoint, 'if (index != 1) ' + $releasePoint).Replace($waitLimit, 'if (attempt >= 100000u)')
 	}
 	Build-Probe $topologySource $probeStartup
-	$result = & dotnet $launcher $schedulerImage -cores 2 "-o$Optimization" -check -test -timeout 15 -bootoptions 'serialdebug,secondary-processors=1,experimental-secondary-scheduler=1' @runtimeSettings 2>&1 | Out-String
-	$expected = if ($case -eq 'invalid-status') { 'x86.AP: processor left the parked startup state' } else { 'x86.AP: managed scheduler startup timed out' }
+	$result = & dotnet $launcher $schedulerImage -cores 2 "-o$Optimization" -check -test -serial-output-all -timeout 15 -bootoptions 'serialdebug,secondary-processors=1,experimental-secondary-scheduler=1' @runtimeSettings 2>&1 | Out-String
+	$expected = if ($case -eq 'invalid-status') { 'M1 E smp x86_startup.parked_state_lost' } else { 'M1 E smp x86_scheduler.start_timeout' }
 	if (!$result.Contains($expected) -or !$result.Contains('##KILL##') -or $result.Contains('##PASS##') -or $result.Contains('Test Result: PASSED')) {
 		Write-Host $result
 		throw "Managed scheduler startup failure was not contained: $case."
@@ -122,7 +122,6 @@ $managedWait = @'
 		{
 			if (attempt >= ApStartupTimer.PollLimit)
 			{
-				Debug.WriteLine("x86.AP: managed scheduler startup timed out");
 				Debug.WriteLineM1("E", "smp", "x86_scheduler.start_timeout");
 				Debug.Fatal();
 			}
@@ -139,14 +138,14 @@ $shootdownProbe = @'
 '@
 Build-Probe $topologySource ($startupSource.Replace($managedWait, $managedWait + "`n" + $shootdownProbe))
 Write-Host 'Checking shootdown while AP waits for scheduler enablement'
-$result = & dotnet $launcher $schedulerImage -cores 2 "-o$Optimization" -check -test -timeout 30 -bootoptions 'serialdebug,secondary-processors=1,experimental-secondary-scheduler=1' @runtimeSettings 2>&1 | Out-String
+$result = & dotnet $launcher $schedulerImage -cores 2 "-o$Optimization" -check -test -serial-output-all -timeout 30 -bootoptions 'serialdebug,secondary-processors=1,experimental-secondary-scheduler=1' @runtimeSettings 2>&1 | Out-String
 if ($LASTEXITCODE -ne 0 -or !$result.Contains('managed startup probe: shootdown acknowledged before dispatch') -or
 	!$result.Contains('Scheduler probe: both threads observed preemption') -or !$result.Contains('Test Result: PASSED')) {
 	Write-Host $result
 	throw 'A shootdown did not complete while the AP was waiting for scheduler enablement.'
 }
 
-$parkedPoint = 'Debug.WriteLine("x86.AP: parked APIC ID: ", (ulong)apicId);'
+$parkedPoint = 'Debug.WriteLineM1("I", "smp", "x86_startup.processor_parked", "apic_id", (ulong)apicId);'
 $priorCheck = 'if (!CheckParkedProcessors(index))'
 if (!$startupSource.Contains($parkedPoint) -or !$startupSource.Contains($priorCheck)) {
 	throw 'The test-only parked-status substitutions no longer match the production source.'
@@ -156,16 +155,16 @@ Build-Probe $topologySource $failedParked
 foreach ($cores in @(2, 4)) {
 	Write-Host "Checking reported parked failure with $cores CPUs"
 	$result = Run-Probe $cores $schedulerImage
-	if (!$result.Contains('parked APIC ID: 1') -or !$result.Contains('parked processor failed for APIC ID: 1') -or
-		!$result.Contains('x86.AP: attempted: 1') -or !$result.Contains('x86.AP: online (parked): 0') -or
-		$result.Contains('x86.AP: starting APIC ID: 2') -or !$result.Contains('Scheduler probe: both threads observed preemption')) {
+	if (!$result.Contains('M1 I smp x86_startup.processor_parked apic_id=1') -or !$result.Contains('M1 E smp x86_startup.parked_failed apic_id=1') -or
+		!$result.Contains('M1 I smp x86_startup.processors_attempted count=1') -or !$result.Contains('M1 I smp x86_startup.processors_parked count=0') -or
+		$result.Contains('M1 I smp x86_startup.processor_starting apic_id=2') -or !$result.Contains('Scheduler probe: both threads observed preemption')) {
 		Write-Host $result
 		throw "Reported parked failure was not contained with $cores CPUs."
 	}
 }
 
 $nmiProbe = @'
-Debug.WriteLine("x86.AP: parked APIC ID: ", (ulong)apicId);
+Debug.WriteLineM1("I", "smp", "x86_startup.processor_parked", "apic_id", (ulong)apicId);
 		apicMapping.Store32(0x310, (uint)apicId << 24);
 		apicMapping.Store32(0x300, 0x400);
 		var nmiTimer = new ApStartupTimer();
@@ -182,9 +181,9 @@ Debug.WriteLine("x86.AP: parked APIC ID: ", (ulong)apicId);
 Build-Probe $topologySource ($startupSource.Replace($parkedPoint, $nmiProbe))
 Write-Host 'Checking parked NMI stops later startup'
 $result = Run-Probe 4 $schedulerImage
-if (!$result.Contains('parked NMI probe: failure observed') -or !$result.Contains('parked processor failed for APIC ID: 1') -or
-	!$result.Contains('x86.AP: attempted: 1') -or !$result.Contains('x86.AP: online (parked): 0') -or
-	$result.Contains('x86.AP: starting APIC ID: 2') -or !$result.Contains('Scheduler probe: both threads observed preemption')) {
+if (!$result.Contains('parked NMI probe: failure observed') -or !$result.Contains('M1 E smp x86_startup.parked_failed apic_id=1') -or
+	!$result.Contains('M1 I smp x86_startup.processors_attempted count=1') -or !$result.Contains('M1 I smp x86_startup.processors_parked count=0') -or
+	$result.Contains('M1 I smp x86_startup.processor_starting apic_id=2') -or !$result.Contains('Scheduler probe: both threads observed preemption')) {
 	Write-Host $result
 	throw 'Parked NMI failure did not stop subsequent startup.'
 }
@@ -193,15 +192,15 @@ $lateParkedFailure = $startupSource.Replace($priorCheck, 'if (apicId == 2) Proce
 Build-Probe $topologySource $lateParkedFailure
 Write-Host 'Checking parked failure immediately before the next IPI'
 $result = Run-Probe 4 $schedulerImage
-if (!$result.Contains('parked processor failed for APIC ID: 1') -or !$result.Contains('x86.AP: attempted: 2') -or
-	!$result.Contains('x86.AP: online (parked): 0') -or $result.Contains('x86.AP: starting APIC ID: 2') -or
+if (!$result.Contains('M1 E smp x86_startup.parked_failed apic_id=1') -or !$result.Contains('M1 I smp x86_startup.processors_attempted count=2') -or
+	!$result.Contains('M1 I smp x86_startup.processors_parked count=0') -or $result.Contains('M1 I smp x86_startup.processor_starting apic_id=2') -or
 	!$result.Contains('Scheduler probe: both threads observed preemption')) {
 	Write-Host $result
 	throw 'A prior parked failure did not block the next IPI.'
 }
 
 $timerCheck = 'if (!ApStartupTimer.Delay(ApStartupTimer.TwoHundredMicroseconds))'
-$timerFailure = 'Debug.WriteLine("x86.AP: startup timer unavailable or stalled before IPI");'
+$timerFailure = 'Debug.WriteLineM1("W", "smp", "x86_startup.timer_unavailable");'
 if (!$startupSource.Contains($timerCheck) -or !$startupSource.Contains($timerFailure)) {
 	throw 'The test-only timer substitutions no longer match the production source.'
 }
@@ -209,9 +208,9 @@ $unavailableTimer = $startupSource.Replace($timerCheck, 'if (!ApStartupTimer.Del
 Build-Probe $topologySource $unavailableTimer
 Write-Host 'Checking a failed startup timer stops before IPIs'
 $result = Run-Probe 4 $schedulerImage
-if (!$result.Contains('startup timer unavailable or stalled before IPI') -or
-	!$result.Contains('x86.AP: attempted: 0') -or !$result.Contains('x86.AP: online (parked): 0') -or
-	$result.Contains('x86.AP: starting APIC ID:') -or !$result.Contains('Scheduler probe: both threads observed preemption')) {
+if (!$result.Contains('M1 W smp x86_startup.timer_unavailable') -or
+	!$result.Contains('M1 I smp x86_startup.processors_attempted count=0') -or !$result.Contains('M1 I smp x86_startup.processors_parked count=0') -or
+	$result.Contains('M1 I smp x86_startup.processor_starting apic_id=') -or !$result.Contains('Scheduler probe: both threads observed preemption')) {
 	Write-Host $result
 	throw 'Failed startup timer did not block startup before an IPI.'
 }
@@ -223,9 +222,9 @@ $slotProbe = $slotPublication + ' if (ProcessorTopology.GetSchedulerSlot(1) != 0
 Build-Probe $broadcast ($startupSource.Replace($slotPublication, $slotProbe))
 Write-Host 'Checking unsupported broadcast APIC ID is skipped'
 $result = Run-Probe 4 $schedulerImage
-if (!$result.Contains('unsupported xAPIC destination: 255') -or !$result.Contains('x86.AP: attempted: 2') -or
-	!$result.Contains('x86.AP: online (parked): 2') -or !$result.Contains('x86.AP: parked APIC ID: 2') -or
-	!$result.Contains('x86.AP: parked APIC ID: 3') -or $result.Contains('x86.AP: starting APIC ID: 255') -or
+if (!$result.Contains('M1 W smp x86_startup.destination_unsupported apic_id=255') -or !$result.Contains('M1 I smp x86_startup.processors_attempted count=2') -or
+	!$result.Contains('M1 I smp x86_startup.processors_parked count=2') -or !$result.Contains('M1 I smp x86_startup.processor_parked apic_id=2') -or
+	!$result.Contains('M1 I smp x86_startup.processor_parked apic_id=3') -or $result.Contains('M1 I smp x86_startup.processor_starting apic_id=255') -or
 	!$result.Contains('scheduler slot probe: sparse inventory is compact') -or
 	!$result.Contains('Scheduler probe: both threads observed preemption')) {
 	Write-Host $result
@@ -236,22 +235,22 @@ $missing = $topologySource.Replace($lookup, 'public static uint GetApicId(int in
 Build-Probe $missing $startupSource
 Write-Host 'Checking missing processor'
 $result = Run-Probe 4 $image
-if (!$result.Contains('parked acknowledgement failed for APIC ID: 42 status: 0') -or
-	!$result.Contains('x86.AP: attempted: 1') -or !$result.Contains('x86.AP: online (parked): 0') -or
-	$result.Contains('x86.AP: starting APIC ID: 2')) {
+if (!$result.Contains('M1 E smp x86_startup.acknowledgement_failed apic_id=42 status=0') -or
+	!$result.Contains('M1 I smp x86_startup.processors_attempted count=1') -or !$result.Contains('M1 I smp x86_startup.processors_parked count=0') -or
+	$result.Contains('M1 I smp x86_startup.processor_starting apic_id=2')) {
 	Write-Host $result
 	throw 'Missing-processor startup did not stop as expected.'
 }
 Write-Host 'Checking timer preemption after startup timeout'
 $result = Run-Probe 4 $schedulerImage
-if (!$result.Contains('parked acknowledgement failed for APIC ID: 42 status: 0') -or
-	!$result.Contains('x86.AP: attempted: 1') -or !$result.Contains('Scheduler probe: both threads observed preemption')) {
+if (!$result.Contains('M1 E smp x86_startup.acknowledgement_failed apic_id=42 status=0') -or
+	!$result.Contains('M1 I smp x86_startup.processors_attempted count=1') -or !$result.Contains('Scheduler probe: both threads observed preemption')) {
 	Write-Host $result
 	throw 'Timer preemption was not verified after the startup timeout.'
 }
 
 $mappingCheck = 'if (!PageTable.IsStartupRangeIdentityMapped(cr3, Page.Size) ||'
-$mappingFailure = 'Debug.WriteLine("x86.AP: startup resource mapping is not verified for APIC ID: ", (ulong)apicId);'
+$mappingFailure = 'Debug.WriteLineM1("E", "smp", "x86_startup.resource_mapping_unverified", "apic_id", (ulong)apicId);'
 if (!$startupSource.Contains($mappingCheck) -or !$startupSource.Contains($mappingFailure)) {
 	throw 'The test-only mapping substitutions no longer match the production source.'
 }
@@ -260,9 +259,9 @@ $badMapping = $badMapping.Replace($mappingFailure, 'PageTable.PageTables.Store32
 Build-Probe $topologySource $badMapping
 Write-Host 'Checking invalid stack mapping stops before IPIs'
 $result = Run-Probe 4 $schedulerImage
-if (!$result.Contains('startup resource mapping is not verified for APIC ID: 1') -or
-	!$result.Contains('x86.AP: attempted: 1') -or !$result.Contains('x86.AP: online (parked): 0') -or
-	$result.Contains('x86.AP: starting APIC ID:') -or !$result.Contains('Scheduler probe: both threads observed preemption')) {
+if (!$result.Contains('M1 E smp x86_startup.resource_mapping_unverified apic_id=1') -or
+	!$result.Contains('M1 I smp x86_startup.processors_attempted count=1') -or !$result.Contains('M1 I smp x86_startup.processors_parked count=0') -or
+	$result.Contains('M1 I smp x86_startup.processor_starting apic_id=') -or !$result.Contains('Scheduler probe: both threads observed preemption')) {
 	Write-Host $result
 	throw 'Invalid stack mapping did not block startup before an IPI.'
 }
@@ -272,9 +271,9 @@ $badTables = $badTables.Replace($mappingFailure, 'PageTable.PageTables.Store32(t
 Build-Probe $topologySource $badTables
 Write-Host 'Checking invalid page-table mapping stops before IPIs'
 $result = Run-Probe 4 $schedulerImage
-if (!$result.Contains('startup resource mapping is not verified for APIC ID: 1') -or
-	!$result.Contains('x86.AP: attempted: 1') -or !$result.Contains('x86.AP: online (parked): 0') -or
-	$result.Contains('x86.AP: starting APIC ID:') -or !$result.Contains('Scheduler probe: both threads observed preemption')) {
+if (!$result.Contains('M1 E smp x86_startup.resource_mapping_unverified apic_id=1') -or
+	!$result.Contains('M1 I smp x86_startup.processors_attempted count=1') -or !$result.Contains('M1 I smp x86_startup.processors_parked count=0') -or
+	$result.Contains('M1 I smp x86_startup.processor_starting apic_id=') -or !$result.Contains('Scheduler probe: both threads observed preemption')) {
 	Write-Host $result
 	throw 'Invalid page-table mapping did not block startup before an IPI.'
 }
@@ -284,9 +283,9 @@ $aliasMapping = $aliasMapping.Replace($mappingFailure, 'PageTable.PageTables.Sto
 Build-Probe $topologySource $aliasMapping
 Write-Host 'Checking preexisting stack alias stops before IPIs'
 $result = Run-Probe 4 $schedulerImage
-if (!$result.Contains('startup resource mapping is not verified for APIC ID: 1') -or
-	!$result.Contains('x86.AP: attempted: 1') -or !$result.Contains('x86.AP: online (parked): 0') -or
-	$result.Contains('x86.AP: starting APIC ID:') -or !$result.Contains('Scheduler probe: both threads observed preemption')) {
+if (!$result.Contains('M1 E smp x86_startup.resource_mapping_unverified apic_id=1') -or
+	!$result.Contains('M1 I smp x86_startup.processors_attempted count=1') -or !$result.Contains('M1 I smp x86_startup.processors_parked count=0') -or
+	$result.Contains('M1 I smp x86_startup.processor_starting apic_id=') -or !$result.Contains('Scheduler probe: both threads observed preemption')) {
 	Write-Host $result
 	throw 'A preexisting stack alias did not block startup before an IPI.'
 }
@@ -311,11 +310,11 @@ Build-Probe $topologySource ($startupSource.Replace($guardPoint, $guardProbe))
 foreach ($case in @('handoff', 'stack', 'directory', 'tables', 'alias')) {
 	Write-Host "Checking persistent mapping guard: $case"
 	$options = "serialdebug,secondary-processors=1,mapping-probe=$case"
-	$result = & dotnet $launcher $schedulerImage -cores 4 "-o$Optimization" -check -test -timeout 15 -bootoptions $options @runtimeSettings 2>&1 | Out-String
+	$result = & dotnet $launcher $schedulerImage -cores 4 "-o$Optimization" -check -test -serial-output-all -timeout 15 -bootoptions $options @runtimeSettings 2>&1 | Out-String
 	if (!$result.Contains('mapping probe: identity preserved') -or
 		!$result.Contains('x86.PageTable: refusing conflicting secondary-processor startup mapping') -or
 		!$result.Contains('##KILL##') -or $result.Contains('mapping probe: conflict accepted') -or
-		$result.Contains('x86.AP: starting APIC ID:') -or $result.Contains('Test Result: PASSED')) {
+		$result.Contains('M1 I smp x86_startup.processor_starting apic_id=') -or $result.Contains('Test Result: PASSED')) {
 		Write-Host $result
 		throw "Persistent mapping guard failed: $case."
 	}
@@ -338,22 +337,22 @@ Build-Probe $topologySource ($startupSource.Replace($guardPoint, $releaseProbe))
 foreach ($case in @('handoff', 'stack', 'directory', 'tables', 'trampoline', 'spanning')) {
 	Write-Host "Checking persistent frame release guard: $case"
 	$options = "serialdebug,secondary-processors=1,release-probe=$case"
-	$result = & dotnet $launcher $schedulerImage -cores 4 "-o$Optimization" -check -test -timeout 15 -bootoptions $options @runtimeSettings 2>&1 | Out-String
+	$result = & dotnet $launcher $schedulerImage -cores 4 "-o$Optimization" -check -test -serial-output-all -timeout 15 -bootoptions $options @runtimeSettings 2>&1 | Out-String
 	if (!$result.Contains('release probe: ordinary release passed') -or
 		!$result.Contains('PageFrameAllocator: refusing release of protected platform memory') -or
 		!$result.Contains('##KILL##') -or $result.Contains('release probe: protected release accepted') -or
-		$result.Contains('x86.AP: starting APIC ID:') -or $result.Contains('Test Result: PASSED')) {
+		$result.Contains('M1 I smp x86_startup.processor_starting apic_id=') -or $result.Contains('Test Result: PASSED')) {
 		Write-Host $result
 		throw "Persistent frame release guard failed: $case."
 	}
 }
 
-$afterLoop = 'Debug.WriteLine("x86.AP: attempted: ", (ulong)attemptedCount);'
+$afterLoop = 'Debug.WriteLineM1("I", "smp", "x86_startup.processors_attempted", "count", (ulong)attemptedCount);'
 if (!$startupSource.Contains($afterLoop)) { throw 'The post-startup guard substitution no longer matches.' }
 $exhaustionProbe = 'Debug.WriteLine("frame exhaustion probe: starting"); PageFrameAllocator.Allocate(uint.MaxValue); Debug.WriteLine("frame exhaustion probe: returned"); ' + $afterLoop
 Build-Probe $topologySource ($startupSource.Replace($afterLoop, $exhaustionProbe))
 Write-Host 'Checking impossible frame allocation fails explicitly'
-$result = & dotnet $launcher $schedulerImage -cores 2 "-o$Optimization" -check -test -timeout 15 -bootoptions 'serialdebug,secondary-processors=1' @runtimeSettings 2>&1 | Out-String
+$result = & dotnet $launcher $schedulerImage -cores 2 "-o$Optimization" -check -test -serial-output-all -timeout 15 -bootoptions 'serialdebug,secondary-processors=1' @runtimeSettings 2>&1 | Out-String
 if (!$result.Contains('frame exhaustion probe: starting') -or !$result.Contains('PageFrameAllocator: no suitable physical frames') -or
 	!$result.Contains('##KILL##') -or $result.Contains('frame exhaustion probe: returned') -or $result.Contains('Test Result: PASSED')) {
 	Write-Host $result
@@ -364,8 +363,8 @@ foreach ($case in @('parked', 'timeout')) {
 	Write-Host "Checking mapping guard after $case"
 	$probeTopology = if ($case -eq 'timeout') { $missing } else { $topologySource }
 	Build-Probe $probeTopology ($startupSource.Replace($afterLoop, $lateProbe))
-	$result = & dotnet $launcher $schedulerImage -cores 4 "-o$Optimization" -check -test -timeout 15 -bootoptions 'serialdebug,secondary-processors=1' @runtimeSettings 2>&1 | Out-String
-	$expected = if ($case -eq 'timeout') { 'parked acknowledgement failed for APIC ID: 42 status: 0' } else { 'x86.AP: parked APIC ID: 3' }
+	$result = & dotnet $launcher $schedulerImage -cores 4 "-o$Optimization" -check -test -serial-output-all -timeout 15 -bootoptions 'serialdebug,secondary-processors=1' @runtimeSettings 2>&1 | Out-String
+	$expected = if ($case -eq 'timeout') { 'M1 E smp x86_startup.acknowledgement_failed apic_id=42 status=0' } else { 'M1 I smp x86_startup.processor_parked apic_id=3' }
 	if (!$result.Contains($expected) -or !$result.Contains('mapping probe: after startup') -or
 		!$result.Contains('x86.PageTable: refusing conflicting secondary-processor startup mapping') -or
 		!$result.Contains('##KILL##') -or $result.Contains('mapping probe: conflict accepted') -or
@@ -380,8 +379,8 @@ foreach ($case in @('parked', 'timeout')) {
 	Write-Host "Checking frame release guard after $case"
 	$probeTopology = if ($case -eq 'timeout') { $missing } else { $topologySource }
 	Build-Probe $probeTopology ($startupSource.Replace($afterLoop, $lateReleaseProbe))
-	$result = & dotnet $launcher $schedulerImage -cores 4 "-o$Optimization" -check -test -timeout 15 -bootoptions 'serialdebug,secondary-processors=1' @runtimeSettings 2>&1 | Out-String
-	$expected = if ($case -eq 'timeout') { 'parked acknowledgement failed for APIC ID: 42 status: 0' } else { 'x86.AP: parked APIC ID: 3' }
+	$result = & dotnet $launcher $schedulerImage -cores 4 "-o$Optimization" -check -test -serial-output-all -timeout 15 -bootoptions 'serialdebug,secondary-processors=1' @runtimeSettings 2>&1 | Out-String
+	$expected = if ($case -eq 'timeout') { 'M1 E smp x86_startup.acknowledgement_failed apic_id=42 status=0' } else { 'M1 I smp x86_startup.processor_parked apic_id=3' }
 	if (!$result.Contains($expected) -or !$result.Contains('release probe: after startup') -or
 		!$result.Contains('PageFrameAllocator: refusing release of protected platform memory') -or
 		!$result.Contains('##KILL##') -or $result.Contains('release probe: protected release accepted') -or

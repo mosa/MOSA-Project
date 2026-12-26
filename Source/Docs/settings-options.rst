@@ -200,9 +200,10 @@ Launcher Settings
     Launcher.Launch,"If true, launches a virtual machine after compiling the application and generating the virtual machine image"
     Launcher.PlugKernel,"If true, automatically includes the plugs for the BareMetal kernel"
     Launcher.PlugKorlib,"If true, automatically includes the plugs for the core library"
-	Launcher.Serial,"If true, outputs the serial data"
-    Launcher.Start,"If true, immediately starts the compiler upon launch"
-    Launcher.Test,"If true, monitors VM serial for success or failure messages"
+	Launcher.Serial,"If true, monitors VM serial data"
+	Launcher.Serial.MarkersOnly,"If true (default), display only guest serial lines containing ##; false displays every serial line"
+	Launcher.Start,"If true, immediately starts the compiler upon launch"
+	Launcher.Test,"If true, monitors VM serial for success or failure messages"
 
 Linker Settings
 ---------------

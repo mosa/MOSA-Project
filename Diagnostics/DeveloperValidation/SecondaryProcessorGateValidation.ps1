@@ -34,10 +34,10 @@ foreach ($project in $projects) {
 $launcher = Join-Path $bin 'Mosa.Tool.Launcher.Console.dll'
 $image = Join-Path $bin 'Mosa.BareMetal.TestWorld.x86.dll'
 $cases = @(
-	@{ Name = 'single-core default'; Cores = 1; Candidates = 0; Online = 0; Options = 'serialdebug'; Expected = 'x86.AP: online (parked): 0' },
-	@{ Name = 'four-core default'; Cores = 4; Candidates = 3; Online = 3; Options = 'serialdebug'; Expected = 'x86.AP: online (parked): 3' },
-	@{ Name = 'eight-core default'; Cores = 8; Candidates = 7; Online = 7; Options = 'serialdebug'; Expected = 'x86.AP: online (parked): 7' },
-	@{ Name = 'explicitly enabled'; Cores = 2; Candidates = 1; Online = 1; Options = 'serialdebug,secondary-processors=1'; Expected = 'x86.AP: online (parked): 1' },
+	@{ Name = 'single-core default'; Cores = 1; Candidates = 0; Online = 0; Options = 'serialdebug'; Expected = 'M1 I smp x86_startup.processors_parked count=0' },
+	@{ Name = 'four-core default'; Cores = 4; Candidates = 3; Online = 3; Options = 'serialdebug'; Expected = 'M1 I smp x86_startup.processors_parked count=3' },
+	@{ Name = 'eight-core default'; Cores = 8; Candidates = 7; Online = 7; Options = 'serialdebug'; Expected = 'M1 I smp x86_startup.processors_parked count=7' },
+	@{ Name = 'explicitly enabled'; Cores = 2; Candidates = 1; Online = 1; Options = 'serialdebug,secondary-processors=1'; Expected = 'M1 I smp x86_startup.processors_parked count=1' },
 	@{ Name = 'explicitly disabled'; Cores = 4; Candidates = 0; Online = 0; Options = 'serialdebug,secondary-processors=0'; Expected = 'M1 I smp startup.disabled' },
 	@{ Name = 'sentinel across highest candidate'; Cores = 2; Candidates = 0; Online = 0; Options = 'serialdebug'; Expected = 'M1 W smp trampoline.ownership_unverified'; Stack = 0x9E004 }
 )
@@ -46,26 +46,33 @@ foreach ($case in $cases) {
 	Write-Host "Checking $($case.Name)"
 	$extraSettings = @()
 	if ($case.ContainsKey('Stack')) { $extraSettings = @('-s', "Compiler.InitialStackAddress=$($case.Stack)") }
-	$output = & dotnet $launcher $image -cores $case.Cores "-o$Optimization" -check -test -timeout 30 -bootoptions $case.Options @runtimeSettings @extraSettings 2>&1 | Out-String
+	$output = & dotnet $launcher $image -cores $case.Cores "-o$Optimization" -check -test -serial-output-all -timeout 30 -bootoptions $case.Options @runtimeSettings @extraSettings 2>&1 | Out-String
 	$exitCode = $LASTEXITCODE
 	if ($exitCode -ne 0 -or !$output.Contains('Test Result: PASSED') -or !$output.Contains($case.Expected) -or
 		!$output.Contains('x86.LocalAPIC: attached to existing BSP configuration; firmware routing unchanged')) {
 		Write-Host $output
 		throw "Unexpected result for $($case.Name): exit code $exitCode."
 	}
-	if (($case.Online -gt 0) -ne $output.Contains('x86.AP: secondary scheduler enabled')) {
+	$pciDevices = [regex]::Matches($output, '(?m)M1 I pci device\.discovered[^\r\n]*')
+	if ($pciDevices.Count -eq 0) { throw "Missing PCI inventory for $($case.Name)." }
+	foreach ($device in $pciDevices) {
+		foreach ($field in @('bus', 'slot', 'function', 'vendor', 'device', 'class', 'subclass', 'progif', 'revision', 'subsystem_vendor', 'subsystem', 'irq')) {
+			if ($device.Value -notmatch "(?:^| )$field=0x[0-9A-F]+(?: |$)") { throw "Invalid PCI $field field: $($device.Value)" }
+		}
+	}
+	if (($case.Online -gt 0) -ne $output.Contains('M1 I smp x86_scheduler.enabled')) {
 		Write-Host $output
 		throw "Unexpected AP scheduler state for $($case.Name)."
 	}
 	if ($case.Online -gt 0) {
 		for ($id = 1; $id -le $case.Online; $id++) {
-			if (!$output.Contains("x86.AP: parked APIC ID: $id")) {
+			if (!$output.Contains("M1 I smp x86_startup.processor_parked apic_id=$id")) {
 				Write-Host $output
 				throw "APIC ID $id did not reach the parked state for $($case.Name)."
 			}
 		}
 	}
-	elseif ($output -match 'x86\.AP: (starting APIC ID|parked APIC ID|startup IPI or delay failed)') {
+	elseif ($output -match 'M1 [IE] smp x86_startup\.(processor_starting|processor_parked|ipi_or_delay_failed)\b') {
 		Write-Host $output
 		throw "An AP was unexpectedly started for $($case.Name)."
 	}
@@ -74,7 +81,7 @@ foreach ($case in $cases) {
 		throw "Sentinel-boundary boot did not use the expected stack or reject the overlapping candidate."
 	}
 
-	$candidates = [regex]::Matches($output, 'x86\.AP: trampoline candidate for APIC ID: (\d+) page: ([0-9A-Fa-f]+)')
+	$candidates = [regex]::Matches($output, 'M1 D smp x86_trampoline\.candidate_assigned apic_id=(\d+) address=0x([0-9A-F]{8})(?:\r?$)', [System.Text.RegularExpressions.RegexOptions]::Multiline)
 	if ($candidates.Count -ne $case.Candidates) { throw "Unexpected candidate count for $($case.Name): $($candidates.Count)." }
 	$ids = @{}
 	$pages = @{}
@@ -87,13 +94,13 @@ foreach ($case in $cases) {
 		}
 		$ids[$id] = $true
 		$pages[$page] = $true
-		$hex = $page.ToString('X')
+		$hex = $page.ToString('X8')
 		$prefix = '(?:\d+\.\d+ \| )?'
 		$start = [regex]::Match($output, "(?m)^${prefix}M1 D memory boot_map\.entry\.start slot=(\d+) address=$page\r?$")
 		$slot = $start.Groups[1].Value
 		if (!$start.Success -or $output -notmatch "(?m)^${prefix}M1 D memory boot_map\.entry\.size slot=$slot bytes=4096\r?$" -or
 			$output -notmatch "(?m)^${prefix}M1 D memory boot_map\.entry\.type slot=$slot type=2\r?$" -or
-			!$output.Contains("M1 D memory x86_page_table.trampoline_verified address=$page")) {
+			!$output.Contains("M1 D memory x86_page_table.trampoline_verified address=0x$hex")) {
 			throw "Candidate $hex for $($case.Name) was not reserved and mapped as expected."
 		}
 	}
