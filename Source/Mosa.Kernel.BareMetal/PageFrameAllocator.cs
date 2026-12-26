@@ -195,6 +195,8 @@ public static class PageFrameAllocator
 		var start = SearchNextStartPage;
 		var at = start;
 		var wrap = false;
+		var alignmentMask = alignment - 1;
+		var powerOfTwoAlignment = (alignment & alignmentMask) == 0;
 
 		while (true)
 		{
@@ -206,9 +208,8 @@ public static class PageFrameAllocator
 			{
 				restartAt = MaximumAvailablePage + 1;
 			}
-			else if (at % alignment != 0)
+			else if (powerOfTwoAlignment ? (at & alignmentMask) != 0 : at % alignment != 0)
 			{
-				// not aligned
 				// todo - skip to next aligned address rather then just increment
 				restartAt = at + 1;
 			}
