@@ -239,6 +239,19 @@ debug writer and therefore remain disabled unless <code class="docutils literal 
 <code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">I</span> <span class="pre">boot</span> <span class="pre">initial_stack</span> <span class="pre">address=&lt;decimal&gt;</span></code>. The Multiboot physical memory
 end is <code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">I</span> <span class="pre">memory</span> <span class="pre">boot_map.physical_end</span> <span class="pre">address=&lt;decimal&gt;</span></code>. The value is an
 address limit in bytes, not a sum of usable ranges.</p>
+<p>On x86 and x64, serial debugging also reports the PC CMOS clock as
+<code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">I</span> <span class="pre">firmware</span> <span class="pre">cmos.date</span> <span class="pre">year2_month_day=&quot;&lt;year&gt;-&lt;month&gt;-&lt;day&gt;&quot;</span></code> and
+<code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">I</span> <span class="pre">firmware</span> <span class="pre">cmos.time</span> <span class="pre">hour_minute_second=&quot;&lt;hour&gt;:&lt;minute&gt;:&lt;second&gt;&quot;</span></code>.
+The year is only the two-digit year within its century, and time is normalized
+to 24-hour format. <code class="docutils literal notranslate"><span class="pre">cmos.clock_mode</span> <span class="pre">binary=&lt;0|1&gt;</span> <span class="pre">hour24=&lt;0|1&gt;</span></code> describes
+the RTC’s original encoding. <code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">W</span> <span class="pre">firmware</span> <span class="pre">cmos.clock_unavailable</span></code> means
+the RTC was not trusted or could not be read consistently; PVH skips the probe.
+When available, <code class="docutils literal notranslate"><span class="pre">cmos.legacy_equipment</span> <span class="pre">raw=0x...</span></code> and
+<code class="docutils literal notranslate"><span class="pre">cmos.legacy_memory</span> <span class="pre">base_kib=&lt;n&gt;</span> <span class="pre">extended_kib=&lt;n&gt;</span></code> expose legacy CMOS values
+for interest only; firmware can leave them stale or use different conventions.
+The clock can also be configured by a virtual machine and is not necessarily
+an authoritative wall clock. The previous x64-only <code class="docutils literal notranslate"><span class="pre">clock.date</span></code> and
+<code class="docutils literal notranslate"><span class="pre">clock.time</span></code> records are replaced by the shared CMOS records.</p>
 <p>A boot-map dump starts with <code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">D</span> <span class="pre">memory</span> <span class="pre">boot_map.dump.begin</span> <span class="pre">entries=&lt;n&gt;</span></code> and
 ends with <code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">D</span> <span class="pre">memory</span> <span class="pre">boot_map.dump.complete</span></code>. Each slot has three records:
 <code class="docutils literal notranslate"><span class="pre">boot_map.entry.start</span> <span class="pre">slot=&lt;n&gt;</span> <span class="pre">address=&lt;decimal&gt;</span></code>,
