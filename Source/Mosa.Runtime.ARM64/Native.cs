@@ -16,11 +16,11 @@ public static class Native
 	[DllImport("Mosa.Compiler.ARM64.Intrinsic::Nop")]
 	public static extern void Nop();
 
-	[DllImport("Mosa.Compiler.ARM64.Intrinsic::FSqrt32")]
-	public static extern float FSqrt(float value);
+	[DllImport("Mosa.Compiler.ARM64.Intrinsic::SquareRoot32")]
+	public static extern float SquareRoot(float value);
 
-	[DllImport("Mosa.Compiler.ARM64.Intrinsic::FSqrt64")]
-	public static extern double FSqrt(double value);
+	[DllImport("Mosa.Compiler.ARM64.Intrinsic::SquareRoot64")]
+	public static extern double SquareRoot(double value);
 
 	[DllImport("Mosa.Compiler.ARM64.Intrinsic::Frintm32")]
 	public static extern float Frintm(float value);
@@ -76,11 +76,11 @@ public static class Native
 	[DllImport("Mosa.Compiler.ARM64.Intrinsic::MsrIccEoir1El1")]
 	public static extern void MsrIccEoir1El1(ulong interrupt);
 
-	[DllImport("Mosa.Compiler.ARM64.Intrinsic::MrsDaif")]
-	public static extern ulong MrsDaif();
+	[DllImport("Mosa.Compiler.ARM64.Intrinsic::ReadDaif")]
+	public static extern ulong ReadDaif();
 
-	[DllImport("Mosa.Compiler.ARM64.Intrinsic::MsrDaif")]
-	public static extern void MsrDaif(ulong state);
+	[DllImport("Mosa.Compiler.ARM64.Intrinsic::WriteDaif")]
+	public static extern void WriteDaif(ulong state);
 
 	[DllImport("Mosa.Compiler.ARM64.Intrinsic::SetPhysicalTimerValue")]
 	public static extern void SetPhysicalTimerValue(long value);

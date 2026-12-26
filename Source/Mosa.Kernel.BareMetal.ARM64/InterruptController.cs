@@ -118,12 +118,12 @@ internal static class InterruptController
 
 	internal static uint SaveAndDisableInterrupts()
 	{
-		var state = (uint)Native.MrsDaif();
+		var state = (uint)Native.ReadDaif();
 		Native.DisableInterrupts();
 		return state;
 	}
 
-	internal static void RestoreInterrupts(uint state) => Native.MsrDaif(state);
+	internal static void RestoreInterrupts(uint state) => Native.WriteDaif(state);
 
 	internal static void Enable() => Native.EnableInterrupts();
 
