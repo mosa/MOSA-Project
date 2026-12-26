@@ -96,21 +96,49 @@ public static class Program
 
 	private static bool CheckPhysicalPageAllocation()
 	{
-		return CheckPhysicalPageAllocation(2, 2)
+		return CheckPhysicalPageAllocation(1, 0)
+			&& CheckPhysicalPageAllocation(1, 1)
+			&& CheckPhysicalPageAllocation(2, 2)
+			&& CheckPhysicalPageAllocation(3, 3)
+			&& CheckPhysicalPageAllocation(7, 5)
 			&& CheckPhysicalPageAllocation(9, 8)
 			&& CheckPhysicalPageAllocation(33, 32)
-			&& CheckPhysicalPageAllocation(65, 64);
+			&& CheckPhysicalPageAllocation(65, 64)
+			&& CheckFragmentedPhysicalPageAllocation();
 	}
 
 	private static bool CheckPhysicalPageAllocation(uint count, uint alignment)
 	{
 		var usedPages = PageFrameAllocator.UsedPages;
 		var pages = PageFrameAllocator.Allocate(count, alignment);
-		if (pages.ToUInt64() == 0 || PageFrameAllocator.ConvertToPageNumber(pages) % alignment != 0 || PageFrameAllocator.UsedPages != usedPages + count)
+		var effectiveAlignment = alignment == 0 ? 1u : alignment;
+		if (pages.ToUInt64() == 0 || PageFrameAllocator.ConvertToPageNumber(pages) % effectiveAlignment != 0 || PageFrameAllocator.UsedPages != usedPages + count)
 			return false;
 
 		PageFrameAllocator.Release(pages, count);
 		return PageFrameAllocator.UsedPages == usedPages;
+	}
+
+	private static bool CheckFragmentedPhysicalPageAllocation()
+	{
+		var usedPages = PageFrameAllocator.UsedPages;
+		var first = PageFrameAllocator.Allocate(2, 1);
+		var hole = PageFrameAllocator.Allocate(2, 1);
+		var last = PageFrameAllocator.Allocate(2, 1);
+
+		PageFrameAllocator.Release(hole, 2);
+		var aligned = PageFrameAllocator.Allocate(3, 3);
+		var firstPage = PageFrameAllocator.ConvertToPageNumber(first);
+		var lastPage = PageFrameAllocator.ConvertToPageNumber(last);
+		var alignedPage = PageFrameAllocator.ConvertToPageNumber(aligned);
+		var valid = alignedPage % 3 == 0 && PageFrameAllocator.UsedPages == usedPages + 7 &&
+			(alignedPage + 3 <= firstPage || firstPage + 2 <= alignedPage) &&
+			(alignedPage + 3 <= lastPage || lastPage + 2 <= alignedPage);
+
+		PageFrameAllocator.Release(aligned, 3);
+		PageFrameAllocator.Release(last, 2);
+		PageFrameAllocator.Release(first, 2);
+		return valid && PageFrameAllocator.UsedPages == usedPages;
 	}
 
 	private sealed class EmptyClass
