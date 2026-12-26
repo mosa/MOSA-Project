@@ -24,22 +24,77 @@ public sealed class FrameBuffer32
 	public uint Height { get; }
 
 	private readonly Func<uint, uint, uint> GetOffset;
+	private readonly Func<IDisposable> acquireLifetime;
 
 	public FrameBuffer32(ConstrainedPointer buffer, uint width, uint height, Func<uint, uint, uint> getOffset)
+		: this(buffer, width, height, getOffset, null)
+	{ }
+
+	/// <summary>
+	/// Creates a framebuffer whose backing can be revoked. This additive overload
+	/// preserves the original four-argument constructor for existing callers.
+	/// The factory must be thread-safe and nonblocking, and must return an
+	/// independent, idempotent lease that keeps the backing alive until disposed,
+	/// or throw if revoked.
+	/// </summary>
+	public FrameBuffer32(ConstrainedPointer buffer, uint width, uint height, Func<uint, uint, uint> getOffset, Func<IDisposable> acquireLifetime)
 	{
 		Buffer = buffer;
 		Width = width;
 		Height = height;
 		GetOffset = getOffset;
+		this.acquireLifetime = acquireLifetime;
 	}
 
 	public FrameBuffer32 Clone() => new FrameBuffer32(HAL.AllocateMemory(Buffer.Size, 0), Width, Height, GetOffset);
+
+	private IDisposable Acquire()
+	{
+		if (acquireLifetime == null)
+			return null;
+		return acquireLifetime() ?? throw new InvalidOperationException("The framebuffer lifetime factory returned no lease");
+	}
+
+	private IDisposable AcquirePair(FrameBuffer32 other, out IDisposable otherLease)
+	{
+		if (other == null)
+			throw new ArgumentNullException(nameof(other));
+		otherLease = null;
+		var lease = Acquire();
+		try
+		{
+			// Acquire both even when the factory is shared. Acquisition must be
+			// nonblocking so this cannot introduce a lock-order deadlock.
+			otherLease = other.Acquire();
+			return lease;
+		}
+		catch
+		{
+			lease?.Dispose();
+			throw;
+		}
+	}
 
 	public void SetPixel(uint color, uint x, uint y)
 	{
 		if (x >= Width || y >= Height)
 			return;
 
+		var lease = Acquire();
+		try
+		{
+			SetPixelCore(color, x, y);
+		}
+		finally
+		{
+			lease?.Dispose();
+		}
+	}
+
+	private void SetPixelCore(uint color, uint x, uint y)
+	{
+		if (x >= Width || y >= Height)
+			return;
 		Buffer.Write32(GetOffset(x, y), color);
 	}
 
@@ -48,58 +103,130 @@ public sealed class FrameBuffer32
 		if (x >= Width || y >= Height)
 			return 0;
 
+		var lease = Acquire();
+		try
+		{
+			return GetPixelCore(x, y);
+		}
+		finally
+		{
+			lease?.Dispose();
+		}
+	}
+
+	private uint GetPixelCore(uint x, uint y)
+	{
+		if (x >= Width || y >= Height)
+			return 0;
 		return Buffer.Read32(GetOffset(x, y));
 	}
 
 	public void DrawRectangle(uint color, uint x, uint y, uint wi, uint h, uint we)
 	{
-		FillRectangle(color, x, y, wi, we);
+		var lease = Acquire();
+		try
+		{
+			DrawRectangleCore(color, x, y, wi, h, we);
+		}
+		finally
+		{
+			lease?.Dispose();
+		}
+	}
 
-		FillRectangle(color, x, y, we, h);
-		FillRectangle(color, x + (wi - we), y, we, h);
-
-		FillRectangle(color, x, y + (h - we), wi, we);
+	private void DrawRectangleCore(uint color, uint x, uint y, uint wi, uint h, uint we)
+	{
+		FillRectangleCore(color, x, y, wi, we);
+		FillRectangleCore(color, x, y, we, h);
+		FillRectangleCore(color, x + (wi - we), y, we, h);
+		FillRectangleCore(color, x, y + (h - we), wi, we);
 	}
 
 	public void DrawFilledRoundedRectangle(uint color, uint x, uint y, uint w, uint h, uint r)
 	{
-		FillRectangle(color, x + r, y, w - r * 2, h);
-		FillRectangle(color, x, y + r, w, h - r * 2);
+		var lease = Acquire();
+		try
+		{
+			DrawFilledRoundedRectangleCore(color, x, y, w, h, r);
+		}
+		finally
+		{
+			lease?.Dispose();
+		}
+	}
 
-		FillCircle(color, x + r, y + r, r);
-		FillCircle(color, x + w - r - 1, y + r, r);
-
-		FillCircle(color, x + r, y + h - r - 1, r);
-		FillCircle(color, x + w - r - 1, y + h - r - 1, r);
+	private void DrawFilledRoundedRectangleCore(uint color, uint x, uint y, uint w, uint h, uint r)
+	{
+		FillRectangleCore(color, x + r, y, w - r * 2, h);
+		FillRectangleCore(color, x, y + r, w, h - r * 2);
+		FillCircleCore(color, x + r, y + r, r);
+		FillCircleCore(color, x + w - r - 1, y + r, r);
+		FillCircleCore(color, x + r, y + h - r - 1, r);
+		FillCircleCore(color, x + w - r - 1, y + h - r - 1, r);
 	}
 
 	public void DrawBuffer(FrameBuffer32 buffer, uint x, uint y, uint transparentColor)
 	{
+		var lease = AcquirePair(buffer, out var bufferLease);
+		try
+		{
+			DrawBufferCore(buffer, x, y, transparentColor);
+		}
+		finally
+		{
+			try
+			{
+				bufferLease?.Dispose();
+			}
+			finally
+			{
+				lease?.Dispose();
+			}
+		}
+	}
+
+	private void DrawBufferCore(FrameBuffer32 buffer, uint x, uint y, uint transparentColor)
+	{
 		var wi = Math.Clamp(buffer.Width, 0, Width - x);
 		var he = Math.Clamp(buffer.Height, 0, Height - y);
-
 		if (x >= Width || y >= Height)
 			return;
 
 		for (var h = 0u; h < he; h++)
 			for (var w = 0u; w < wi; w++)
 			{
-				var color = buffer.GetPixel(w, h);
-
+				var color = buffer.GetPixelCore(w, h);
 				if (color != transparentColor)
-					SetPixel(color, x + w, y + h);
+					SetPixelCore(color, x + w, y + h);
 			}
 	}
 
 	public void DrawBuffer(FrameBuffer32 buffer, uint x, uint y, bool alpha)
 	{
+		var lease = AcquirePair(buffer, out var bufferLease);
+		try
+		{
+			DrawBufferCore(buffer, x, y, alpha);
+		}
+		finally
+		{
+			try
+			{
+				bufferLease?.Dispose();
+			}
+			finally
+			{
+				lease?.Dispose();
+			}
+		}
+	}
+
+	private void DrawBufferCore(FrameBuffer32 buffer, uint x, uint y, bool alpha)
+	{
 		if (alpha)
 		{
-			// Slow, find faster method (maybe?)
-
 			var wi = Math.Clamp(buffer.Width, 0, Width - x);
 			var he = Math.Clamp(buffer.Height, 0, Height - y);
-
 			if (x >= Width || y >= Height)
 				return;
 
@@ -108,15 +235,13 @@ public sealed class FrameBuffer32
 				{
 					var xx = x + w;
 					var yy = y + h;
-
-					SetPixel(AlphaBlend(xx, yy, buffer.GetPixel(w, h)), xx, yy);
+					SetPixelCore(AlphaBlendCore(xx, yy, buffer.GetPixelCore(w, h)), xx, yy);
 				}
 		}
 		else
 		{
 			var wb = buffer.Width * 4;
 			var count = Math.Clamp(wb, 0, (Width - x) * 4);
-
 			for (var h = 0; h < Math.Clamp(buffer.Height, 0, Height - y); h++)
 				Internal.MemoryCopy(
 					Buffer.Address + (Width * (y + h) + x) * BytesPerPixel,
@@ -125,12 +250,12 @@ public sealed class FrameBuffer32
 		}
 	}
 
-	private uint AlphaBlend(uint x, uint y, uint color)
+	private uint AlphaBlendCore(uint x, uint y, uint color)
 	{
 		// TODO: Replace without using the Color class
 
 		var foreground = Color.FromArgb((int)color);
-		var background = Color.FromArgb((int)GetPixel(x, y));
+		var background = Color.FromArgb((int)GetPixelCore(x, y));
 
 		int alphac = foreground.A;
 		var invAlpha = 255 - alphac;
@@ -144,45 +269,65 @@ public sealed class FrameBuffer32
 
 	public void FillRectangle(uint color, uint x, uint y, uint w, uint h)
 	{
+		var lease = Acquire();
+		try
+		{
+			FillRectangleCore(color, x, y, w, h);
+		}
+		finally
+		{
+			lease?.Dispose();
+		}
+	}
+
+	private void FillRectangleCore(uint color, uint x, uint y, uint w, uint h)
+	{
 		w = Math.Clamp(w, 0, Width - x);
 		h = Math.Clamp(h, 0, Height - y);
-
 		if (x >= Width || y >= Height)
 			return;
 
 		var wb = w * BytesPerPixel;
-
 		for (var he = 0; he < h; he++)
-			Internal.MemorySet(
-				Buffer.Address + (Width * (y + he) + x) * BytesPerPixel,
-				color, wb);
+			Internal.MemorySet(Buffer.Address + (Width * (y + he) + x) * BytesPerPixel, color, wb);
 	}
 
 	public void FillCircle(uint color, uint x, uint y, uint r)
+	{
+		var lease = Acquire();
+		try
+		{
+			FillCircleCore(color, x, y, r);
+		}
+		finally
+		{
+			lease?.Dispose();
+		}
+	}
+
+	private void FillCircleCore(uint color, uint x, uint y, uint r)
 	{
 		if (x >= Width || y >= Height)
 			return;
 
 		uint x1 = r, y1 = 0, xChange = 1 - (r << 1), yChange = 0, radiusError = 0;
-
 		while (x1 >= y1)
 		{
 			for (var i = x - x1; i <= x + x1; i++)
 			{
-				SetPixel(color, i, y + y1);
-				SetPixel(color, i, y - y1);
+				SetPixelCore(color, i, y + y1);
+				SetPixelCore(color, i, y - y1);
 			}
 
 			for (var i = x - y1; i <= x + y1; i++)
 			{
-				SetPixel(color, i, y + x1);
-				SetPixel(color, i, y - x1);
+				SetPixelCore(color, i, y + x1);
+				SetPixelCore(color, i, y - x1);
 			}
 
 			y1++;
 			radiusError += yChange;
 			yChange += 2;
-
 			if ((radiusError << 1) + xChange <= 0)
 				continue;
 
@@ -194,35 +339,46 @@ public sealed class FrameBuffer32
 
 	public void DrawLine(uint color, uint x1, uint y1, uint x2, uint y2)
 	{
-		var dx = x2 - x1; /* The horizontal distance of the line */
-		var dy = y2 - y1; /* The vertical distance of the line */
+		var lease = Acquire();
+		try
+		{
+			DrawLineCore(color, x1, y1, x2, y2);
+		}
+		finally
+		{
+			lease?.Dispose();
+		}
+	}
 
-		if (dy == 0) /* The line is horizontal */
+	private void DrawLineCore(uint color, uint x1, uint y1, uint x2, uint y2)
+	{
+		var dx = x2 - x1;
+		var dy = y2 - y1;
+		if (dy == 0)
 		{
 			DrawHorizontalLine(color, dx, x1, y1);
 			return;
 		}
 
-		if (dx == 0) /* The line is vertical */
+		if (dx == 0)
 		{
 			DrawVerticalLine(color, dy, x1, y1);
 			return;
 		}
 
-		/* The line is neither horizontal nor vertical, so it's diagonal! */
 		DrawDiagonalLine(color, dx, dy, x1, y1);
 	}
 
 	private void DrawHorizontalLine(uint color, uint dx, uint x, uint y)
 	{
 		for (var i = 0u; i < dx; i++)
-			SetPixel(x + i, y, color);
+			SetPixelCore(x + i, y, color);
 	}
 
 	private void DrawVerticalLine(uint color, uint dy, uint x, uint y)
 	{
 		for (var i = 0u; i < dy; i++)
-			SetPixel(color, x, y + i);
+			SetPixelCore(color, x, y + i);
 	}
 
 	private void DrawDiagonalLine(uint color, uint dx, uint dy, uint x1, uint y1)
@@ -234,7 +390,7 @@ public sealed class FrameBuffer32
 		var px = x1;
 		var py = y1;
 
-		if (dx >= dy) /* The line is more horizontal than vertical */
+		if (dx >= dy)
 		{
 			for (var i = 0; i < dx; i++)
 			{
@@ -245,10 +401,10 @@ public sealed class FrameBuffer32
 					py += sdy;
 				}
 				px += sdx;
-				SetPixel(color, px, py);
+				SetPixelCore(color, px, py);
 			}
 		}
-		else /* The line is more vertical than horizontal */
+		else
 		{
 			for (var i = 0; i < dy; i++)
 			{
@@ -259,12 +415,41 @@ public sealed class FrameBuffer32
 					px += sdx;
 				}
 				py += sdy;
-				SetPixel(color, px, py);
+				SetPixelCore(color, px, py);
 			}
 		}
 	}
 
-	public void CopyFrameBuffer(FrameBuffer32 source) => Internal.MemoryCopy(Buffer.Address, source.Buffer.Address, Buffer.Size);
+	public void CopyFrameBuffer(FrameBuffer32 source)
+	{
+		var lease = AcquirePair(source, out var sourceLease);
+		try
+		{
+			Internal.MemoryCopy(Buffer.Address, source.Buffer.Address, Buffer.Size);
+		}
+		finally
+		{
+			try
+			{
+				sourceLease?.Dispose();
+			}
+			finally
+			{
+				lease?.Dispose();
+			}
+		}
+	}
 
-	public void ClearScreen(uint color) => Internal.MemorySet(Buffer.Address, color, Buffer.Size);
+	public void ClearScreen(uint color)
+	{
+		var lease = Acquire();
+		try
+		{
+			Internal.MemorySet(Buffer.Address, color, Buffer.Size);
+		}
+		finally
+		{
+			lease?.Dispose();
+		}
+	}
 }
