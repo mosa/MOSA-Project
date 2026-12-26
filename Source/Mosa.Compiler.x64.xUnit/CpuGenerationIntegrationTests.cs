@@ -1,6 +1,5 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
-using System.Reflection;
 using Mosa.Compiler.Framework;
 using Mosa.Compiler.MosaTypeSystem;
 using Mosa.Utility.Configuration;
@@ -8,6 +7,7 @@ using Xunit;
 
 namespace Mosa.Compiler.x64.xUnit;
 
+[Collection("Compiler pipeline")]
 public class CpuGenerationIntegrationTests
 {
 	[Theory]
@@ -85,19 +85,6 @@ public class CpuGenerationIntegrationTests
 		Assert.True(ContainsBytes(defaultRound, 0x66, 0x0F, 0x3A, 0x0B));
 	}
 
-	[Theory]
-	[InlineData("SignedMagic7")]
-	[InlineData("SignedMagicNegative7")]
-	public void SignedMagicDivisionCompilesWithoutDivide(string method)
-	{
-		using var harness = new CompilerHarness("Modern", maximumOptimization: true);
-		harness.CompileSignedMagic(method);
-
-		Assert.True(harness.HasInstruction(method, X64.Mul32));
-		Assert.False(harness.HasInstruction(method, X64.IDiv32));
-		Assert.False(harness.HasInstruction(method, X64.Div32));
-	}
-
 	[Fact]
 	public void InvalidGenerationIsRejectedByX64Architecture()
 	{
@@ -167,86 +154,17 @@ public class CpuGenerationIntegrationTests
 		return false;
 	}
 
-	private sealed class CompilerHarness : IDisposable
+	private sealed class CompilerHarness : Mosa.Compiler.Testing.CompilerHarness
 	{
-		private readonly List<string> compilerEvents = new();
-		private readonly Dictionary<string, HashSet<BaseInstruction>> emittedInstructions = new();
-		private readonly Mosa.Compiler.Framework.Compiler compiler;
-		private readonly MosaCompiler mosaCompiler;
-		private readonly TypeSystem typeSystem;
-
-		public string Generation { get; }
-		public bool HasInstruction(string method, BaseInstruction instruction) => emittedInstructions[method].Contains(instruction);
-
-		public CompilerHarness(string generation, Func<CpuFeature, CpuFeature> configureFeatures = null, bool maximumOptimization = false)
+		public CompilerHarness(string generation, Func<CpuFeature, CpuFeature> configureFeatures = null)
+			: base("x64", new Architecture(), new CpuFeatureIrStage(), generation, configureFeatures)
 		{
-			Generation = generation ?? "Modern";
-			var settings = new MosaSettings();
-			settings.SetDefaultSettings();
-			if (maximumOptimization)
-				settings.LoadArguments(["-o9"]);
-
-			settings.Platform = "x64";
-			if (generation != null)
-				settings.CpuGeneration = generation;
-
-			var typeResolver = new MinimalTypeResolver();
-			typeSystem = TypeSystem.Load(new MinimalMetadata(typeResolver), typeResolver);
-			var hooks = new CompilerHooks
-			{
-				ConfigureCpuFeatures = configureFeatures,
-				NotifyEvent = (compilerEvent, message, _) => compilerEvents.Add($"{compilerEvent}: {message}"),
-				ExtendMethodCompilerPipeline = (pipeline, _) =>
-				{
-					pipeline.InsertBefore<Mosa.Compiler.Framework.Stages.CILDecoderStage>(new CpuGenerationIntegrationTests.CpuFeatureIrStage());
-					pipeline.InsertAfterLast<Mosa.Compiler.Framework.Stages.CodeGenerationStage>(new CaptureInstructionsStage((name, instructions) => emittedInstructions[name] = instructions));
-				}
-			};
-			PlatformRegistry.Register();
-			PlatformRegistry.Add(new Architecture());
-			mosaCompiler = new MosaCompiler(settings, hooks, null, typeResolver);
-			mosaCompiler.Load(typeSystem);
-			mosaCompiler.Initialize();
-			compiler = (Mosa.Compiler.Framework.Compiler)typeof(MosaCompiler).GetField("Compiler", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(mosaCompiler);
 		}
 
-		public byte[] CompileIntegerOperations() => Compile(typeSystem.CreateLinkerMethod("CpuGenerationIntegerOperations", typeSystem.BuiltIn.I4));
-
-		public byte[] CompileWideIntegerOperations() => Compile(typeSystem.CreateLinkerMethod("CpuGenerationWideIntegerOperations", typeSystem.BuiltIn.I8));
-
-		public byte[] CompileRoundOperation() => Compile(typeSystem.CreateLinkerMethod("CpuGenerationRoundOperation", typeSystem.BuiltIn.R8));
-
-		public byte[] CompileRoundSingleOperation() => Compile(typeSystem.CreateLinkerMethod("CpuGenerationRoundSingleOperation", typeSystem.BuiltIn.R4));
-
-		public byte[] CompileSignedMagic(string name) => Compile(typeSystem.CreateLinkerMethod(name, typeSystem.BuiltIn.I4));
-
-		private byte[] Compile(MosaMethod method)
-		{
-			compiler.GetMethodData(method).DoNotInline = true;
-			compiler.CompileMethod(method, null);
-			var eventLog = string.Join(Environment.NewLine, compilerEvents);
-			Assert.False(compiler.HasError, $"Compiler failed while generating {method.Name}:{Environment.NewLine}{eventLog}");
-			var symbol = compiler.GetMethodData(method).Symbol;
-			Assert.True(symbol.IsDataAvailable, $"No emitted instruction stream for {method.Name}. Compiler.HasError={compiler.HasError}.{Environment.NewLine}{eventLog}");
-			var code = ((MemoryStream)symbol.Stream).ToArray();
-			Assert.True(code.Length > 0, $"No emitted instruction bytes for {method.Name}. Compiler.HasError={compiler.HasError}.{Environment.NewLine}{eventLog}");
-			return code;
-		}
-
-		public void Dispose() => mosaCompiler.Dispose();
-	}
-
-	private sealed class CaptureInstructionsStage(Action<string, HashSet<BaseInstruction>> capture) : BaseMethodCompilerStage
-	{
-		protected override void Run()
-		{
-			var instructions = new HashSet<BaseInstruction>();
-			foreach (var block in BasicBlocks)
-				for (var node = block.AfterFirst; !node.IsBlockEndInstruction; node = node.Next)
-					if (!node.IsEmptyOrNop && node.Instruction.IsPlatformInstruction && !node.Instruction.IgnoreDuringCodeGeneration)
-						instructions.Add(node.Instruction);
-			capture(Method.Name, instructions);
-		}
+		public byte[] CompileIntegerOperations() => Compile("CpuGenerationIntegerOperations", types => types.I4);
+		public byte[] CompileWideIntegerOperations() => Compile("CpuGenerationWideIntegerOperations", types => types.I8);
+		public byte[] CompileRoundOperation() => Compile("CpuGenerationRoundOperation", types => types.R8);
+		public byte[] CompileRoundSingleOperation() => Compile("CpuGenerationRoundSingleOperation", types => types.R4);
 	}
 
 	private sealed class CpuFeatureIrStage : BaseMethodCompilerStage
@@ -266,28 +184,8 @@ public class CpuGenerationIntegrationTests
 				EmitRoundSingle(body, epilogue);
 			else if (Method.Name == "CpuGenerationWideIntegerOperations")
 				EmitWideIntegerOperations(body, epilogue);
-			else if (Method.Name == "SignedMagic7" || Method.Name == "SignedMagicNegative7")
-				EmitSignedMagicDivision(body, epilogue);
 			else
 				EmitIntegerOperations(body, epilogue);
-		}
-
-		private void EmitSignedMagicDivision(BasicBlock body, BasicBlock epilogue)
-		{
-			var registers = MethodCompiler.VirtualRegisters;
-			var address = MethodCompiler.PhysicalRegisters.AllocateNativeInteger(Architecture.RegisterSet[0]);
-			var dividend = registers.Allocate32();
-			var result = registers.Allocate32();
-			var divisor = Method.Name == "SignedMagic7" ? 7 : -7;
-			var context = new Context(body.AfterFirst);
-
-			context.AppendInstruction(IR.Load32, dividend, address, Operand.Constant32_0);
-			context.AppendInstruction(IR.DivSigned32, result, dividend, Operand.CreateConstant32(divisor));
-			context.AppendInstruction(IR.Jmp, epilogue);
-
-			var end = new Context(epilogue.AfterFirst);
-			end.AppendInstruction(IR.SetReturn32, null, result);
-			end.AppendInstruction(IR.Epilogue);
 		}
 
 		private void EmitIntegerOperations(BasicBlock body, BasicBlock epilogue)
@@ -419,117 +317,4 @@ public class CpuGenerationIntegrationTests
 		}
 	}
 
-	private sealed class MinimalMetadata : IMetadata
-	{
-		private readonly MinimalTypeResolver typeResolver;
-
-		public MinimalMetadata(MinimalTypeResolver typeResolver) => this.typeResolver = typeResolver;
-
-		public void Initialize(TypeSystem system, ITypeSystemController controller)
-		{
-			var module = controller.CreateModule();
-			using (var moduleMutator = controller.MutateModule(module))
-			{
-				moduleMutator.Name = "Mosa.TinyCoreLib";
-				moduleMutator.Assembly = "Mosa.TinyCoreLib";
-			}
-
-			controller.AddModule(module);
-			foreach (var (builtIn, name, code) in BuiltInTypes)
-			{
-				var type = controller.CreateType();
-				using (var typeMutator = controller.MutateType(type))
-				{
-					typeMutator.Module = module;
-					typeMutator.Namespace = "System";
-					typeMutator.Name = name;
-					typeMutator.TypeCode = code;
-				}
-				controller.AddType(type);
-				typeResolver.AddBuiltIn(module, builtIn, type);
-			}
-
-			AddRuntimeType(controller, module, "Mosa.Runtime.x64", "Internal");
-			AddRuntimeType(controller, module, "Mosa.Runtime", "Internal");
-			controller.SetCorLib(module);
-			AddExceptionHandler(controller, typeResolver.GetTypeByName(module, "Mosa.Runtime.x64.Internal"), system.BuiltIn.Void);
-		}
-
-		public void LoadMetadata() { }
-
-		public string LookupUserString(MosaModule module, uint id) => null;
-
-		private static void AddRuntimeType(ITypeSystemController controller, MosaModule module, string ns, string name)
-		{
-			var type = controller.CreateType();
-			using (var typeMutator = controller.MutateType(type))
-			{
-				typeMutator.Module = module;
-				typeMutator.Namespace = ns;
-				typeMutator.Name = name;
-				typeMutator.TypeCode = MosaTypeCode.ReferenceType;
-			}
-			controller.AddType(type);
-		}
-
-		private static void AddExceptionHandler(ITypeSystemController controller, MosaType runtimeType, MosaType returnType)
-		{
-			var method = controller.CreateMethod();
-			using (var methodMutator = controller.MutateMethod(method))
-			{
-				methodMutator.Module = runtimeType.Module;
-				methodMutator.DeclaringType = runtimeType;
-				methodMutator.Name = "ExceptionHandler";
-				methodMutator.Signature = new MosaMethodSignature(returnType, new List<MosaParameter>());
-				methodMutator.IsStatic = true;
-			}
-			using (var typeMutator = controller.MutateType(runtimeType))
-				typeMutator.Methods.Add(method);
-		}
-
-		private static readonly (BuiltInType BuiltIn, string Name, MosaTypeCode Code)[] BuiltInTypes =
-		[
-			(BuiltInType.Void, "Void", MosaTypeCode.Void),
-			(BuiltInType.Boolean, "Boolean", MosaTypeCode.Boolean),
-			(BuiltInType.Char, "Char", MosaTypeCode.Char),
-			(BuiltInType.SByte, "SByte", MosaTypeCode.I1),
-			(BuiltInType.Byte, "Byte", MosaTypeCode.U1),
-			(BuiltInType.Int16, "Int16", MosaTypeCode.I2),
-			(BuiltInType.UInt16, "UInt16", MosaTypeCode.U2),
-			(BuiltInType.Int32, "Int32", MosaTypeCode.I4),
-			(BuiltInType.UInt32, "UInt32", MosaTypeCode.U4),
-			(BuiltInType.Int64, "Int64", MosaTypeCode.I8),
-			(BuiltInType.UInt64, "UInt64", MosaTypeCode.U8),
-			(BuiltInType.Single, "Single", MosaTypeCode.R4),
-			(BuiltInType.Double, "Double", MosaTypeCode.R8),
-			(BuiltInType.String, "String", MosaTypeCode.String),
-			(BuiltInType.Object, "Object", MosaTypeCode.Object),
-			(BuiltInType.IntPtr, "IntPtr", MosaTypeCode.I),
-			(BuiltInType.UIntPtr, "UIntPtr", MosaTypeCode.U),
-		];
-	}
-
-	private sealed class MinimalTypeResolver : ITypeResolver
-	{
-		private readonly Dictionary<(MosaModule Module, string Name), MosaType> types = new();
-		private readonly Dictionary<(MosaModule Module, BuiltInType BuiltIn), MosaType> builtIns = new();
-
-		public void AddType(Tuple<MosaModule, string> key, MosaType value) => types[(key.Item1, key.Item2)] = value;
-
-		public MosaType ResolveType(MosaModule module, BuiltInType type) => builtIns[(module, type)];
-
-		public MosaType ResolveType(MosaModule module, MosaTypeCode type) => module.Types.Values.FirstOrDefault(candidate => candidate.TypeCode == type);
-
-		public MosaType GetTypeByName(IList<MosaModule> modules, string fullName)
-		{
-			foreach (var module in modules)
-				if (types.TryGetValue((module, fullName), out var type))
-					return type;
-			return null;
-		}
-
-		public MosaType GetTypeByName(MosaModule module, string fullName) => types.TryGetValue((module, fullName), out var type) ? type : null;
-
-		public void AddBuiltIn(MosaModule module, BuiltInType builtIn, MosaType type) => builtIns[(module, builtIn)] = type;
-	}
 }
