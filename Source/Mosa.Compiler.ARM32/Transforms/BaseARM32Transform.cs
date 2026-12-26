@@ -70,7 +70,7 @@ namespace Mosa.Compiler.ARM32.Transforms
 		{
 			sourceOperand = MoveConstantToRegister(transform, context, sourceOperand);
 			baseOperand = MoveConstantToRegister(transform, context, baseOperand);
-			var bits = storeInstruction == ARM32.Str16 || storeInstruction == ARM32.StrS16 ? 8 : 12;
+			var bits = storeInstruction == ARM32.Str16 ? 8 : 12;
 			offsetOperand = LimitOffsetToRange(transform, context, offsetOperand, bits, out var upDirection);
 
 			context.SetInstruction(storeInstruction, upDirection ? InstructionOption.UpDirection : InstructionOption.None, null, baseOperand, offsetOperand, sourceOperand);

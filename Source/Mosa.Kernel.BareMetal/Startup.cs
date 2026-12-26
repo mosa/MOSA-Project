@@ -2,9 +2,11 @@
 
 using System;
 using Mosa.DeviceDriver;
+using Mosa.DeviceDriver.VirtIO;
 using Mosa.DeviceDriver.ISA;
 using Mosa.DeviceDriver.ScanCodeMap;
 using Mosa.DeviceSystem.Disks;
+using Mosa.DeviceSystem.Framework.MMIO;
 using Mosa.DeviceSystem.HardwareAbstraction;
 using Mosa.DeviceSystem.Keyboard;
 using Mosa.DeviceSystem.Misc;
@@ -65,6 +67,8 @@ public static class Startup
 	public static void EntryPoint()
 	{
 		Debug.WriteLineM1("D", "boot", "entrypoint.begin");
+
+		var architecture = Platform.GetPlatformArchitecture();
 
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> Boot page allocator...");
@@ -168,7 +172,19 @@ public static class Startup
 
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> Registering device drivers...");
-		deviceService.RegisterDeviceDriver(Setup.GetDeviceDriverRegistryEntries());
+		var wait = new VirtIOIterationWait(hardware.GetProcessorPause());
+		if (architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.X86)
+			deviceService.RegisterDeviceDriver(Setup.GetAlternatePciDeviceDriverRegistryEntries(hardware, wait));
+		else
+			deviceService.RegisterDeviceDriver(Setup.GetDeviceDriverRegistryEntries());
+
+		BootMMIOPlatformInventory mmioInventory = null;
+		if (Multiboot.V1.IsAvailable || Multiboot.Protocol == BootProtocol.Pvh)
+		{
+			const bool pollingMMIO = true; // Interrupt routing is enabled only after IOAPIC/GSI support is implemented.
+			mmioInventory = new BootMMIOPlatformInventory(pollingMMIO);
+			deviceService.RegisterDeviceDriver(Setup.GetMMIODeviceDriverRegistryEntries(hardware, wait, BootMMIODeviceRegisterAccess.Instance, pollingMMIO));
+		}
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
 		Debug.WriteLineM1("I", "boot", "device_drivers.registered");
@@ -188,6 +204,7 @@ public static class Startup
 		var isaDeviceService = new ISADeviceService();
 		var pciDeviceService = new PCIDeviceService();
 		var pcService = new PCService();
+		var mmioDeviceService = mmioInventory == null ? null : new MMIODeviceService(mmioInventory, mmioInventory);
 		Kernel.ServiceManager = serviceManager;
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
@@ -200,6 +217,14 @@ public static class Startup
 		Console.WriteLine(" [Completed]");
 		Debug.WriteLineM1("I", "boot", "device_service.ready");
 
+		if (mmioDeviceService != null)
+		{
+			Console.ForegroundColor = ConsoleColor.LightGreen;
+			Console.Write("> MMIO Device Service...");
+			serviceManager.AddService(mmioDeviceService);
+			Console.ForegroundColor = ConsoleColor.DarkGray;
+			Console.WriteLine(" [Completed]");
+		}
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> Disk Device Service...");
 		serviceManager.AddService(diskDeviceService);
@@ -292,10 +317,14 @@ public static class Startup
 			}
 		}
 
-		if (Debug.IsEnabled && Platform.IsDebugOutputAvailable())
+		if (Platform.GetPerformanceCounterFrequency() == 0 && BootOptions.IsValue("microvm-legacy-timer", "1") && !BootSettings.EnableSecondaryProcessors && !Platform.InitializeFallbackPerformanceTimer())
 		{
-			BenchmarkBoot.Run(true, Platform.GetPerformanceCounterFrequency(), Platform.GetPerformanceCounterMask(), ReadPerformanceCounter, Debug.WriteLine);
+			Debug.WriteLineM1("E", "clock", "fallback_timer_unavailable");
+			Debug.Fatal();
 		}
+
+		if (Debug.IsEnabled && Platform.IsDebugOutputAvailable())
+			BenchmarkBoot.Run(true, Platform.GetPerformanceCounterFrequency(), Platform.GetPerformanceCounterMask(), ReadPerformanceCounter, Debug.WriteLine);
 
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> Enabling interrupts...");

@@ -17,7 +17,7 @@ internal static class MathF
 	[Plug("System.MathF::Sqrt")]
 	internal static float Sqrt(float s)
 	{
-		return (float)Native.SquareRoot(s);
+		return (float)Native.VSqrt(s);
 	}
 
 	[Plug("System.MathF::Floor")]

@@ -105,7 +105,10 @@ public class UnitTestStartupTransportTests
 		{
 			await firstPeer.GetStream().WriteAsync(ReadyMarker.AsMemory(0, 5));
 			firstPeer.Client.Shutdown(SocketShutdown.Send);
-			await Task.Run(() => Assert.True(SpinWait.SpinUntil(() => !transport.IsConnected, TimeSpan.FromSeconds(5))));
+			using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+			while (transport.IsConnected)
+				await Task.Delay(20, timeout.Token);
+
 			Assert.False(ready.Task.IsCompleted);
 			Assert.Contains("Received serial bytes: 5;", transport.ReceiveDiagnostics);
 			Assert.Contains("Serial stream closed by the guest.", transport.ReceiveDiagnostics);

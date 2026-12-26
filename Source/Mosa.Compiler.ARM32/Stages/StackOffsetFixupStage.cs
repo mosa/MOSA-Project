@@ -18,9 +18,9 @@ public sealed class StackOffsetFixupStage : BaseMethodCompilerStage
 			{
 				var instruction = node.Instruction;
 				var bits = instruction == ARM32.Ldr16 || instruction == ARM32.LdrS16 || instruction == ARM32.LdrS8
-					|| instruction == ARM32.Str16 || instruction == ARM32.StrS16 ? 8
+					|| instruction == ARM32.Str16 ? 8
 					: instruction == ARM32.Ldr32 || instruction == ARM32.Ldr8 || instruction == ARM32.Str32
-					|| instruction == ARM32.Str8 || instruction == ARM32.StrS8 ? 12 : 0;
+					|| instruction == ARM32.Str8 ? 12 : 0;
 
 				if (bits == 0 || node.OperandCount < 2)
 					continue;

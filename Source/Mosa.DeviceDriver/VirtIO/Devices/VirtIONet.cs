@@ -38,6 +38,18 @@ public sealed class VirtIONet : BaseDeviceDriver, INetworkDevice
 		: this(hal, wait, null, useAlternatePciConfiguration)
 	{ }
 
+	public VirtIONet(BaseHardwareAbstraction hal, IVirtIOInitializationWait wait, IVirtIODeviceRegisterAccess registerAccess)
+	{
+		if (hal == null)
+			throw new ArgumentNullException(nameof(hal));
+		if (wait == null)
+			throw new ArgumentNullException(nameof(wait));
+		if (registerAccess == null)
+			throw new ArgumentNullException(nameof(registerAccess));
+		runtimeFactory = device => VirtIOFrameworkRuntime.CreateMMIO(device, hal, wait, registerAccess, 1);
+		protocolFactory = device => new VirtIONetProtocol(runtime.Transport, runtime.Wait, runtime.Allocator, runtime.Ordering);
+	}
+
 	private VirtIONet(BaseHardwareAbstraction hal, IVirtIOInitializationWait wait, IVirtIOPciRegionMapper mapper, bool useAlternatePciConfiguration)
 	{
 		if (hal == null)

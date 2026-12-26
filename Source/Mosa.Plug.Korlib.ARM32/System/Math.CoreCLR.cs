@@ -23,7 +23,7 @@ internal static class Math
 	[Plug("System.Math::Sqrt")]
 	internal static double Sqrt(double d)
 	{
-		return Native.SquareRoot(d);
+		return Native.VSqrt(d);
 	}
 
 	[Plug("System.Math::Ceiling")]

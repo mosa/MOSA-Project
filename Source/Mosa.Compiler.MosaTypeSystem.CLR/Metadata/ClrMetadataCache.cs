@@ -53,6 +53,8 @@ public class ClrMetadataCache
 		return typeLookup[token];
 	}
 
+	public bool TryGetTypeByToken(ScopedToken token, out MosaType type) => typeLookup.TryGetValue(token, out type);
+
 	public void AddMethod(MosaMethod method)
 	{
 		var unitDesc = method.GetUnderlyingObject<UnitDesc<MethodDef, MethodSig>>();

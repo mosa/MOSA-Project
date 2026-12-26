@@ -231,6 +231,18 @@ public static class Scheduler
 		return CreateThread(thread, DefaultStackSize, -1, false, name, priority).Index;
 	}
 
+	/// <summary>Creates a recyclable thread on the least-loaded scheduler processor slot.</summary>
+	public static Thread CreateRecyclableThread(ThreadStart thread, string name, SchedulerPriority priority)
+	{
+		Thread.GetPriorityValue(priority);
+		if (!Platform.Scheduler.SupportsMonitorOwnershipAccounting())
+		{
+			Debug.WriteLineM1("E", "scheduler", "recyclable_thread.invalid");
+			Debug.Fatal();
+		}
+		return CreateThread(thread, DefaultStackSize, -1, true, name, priority);
+	}
+
 	/// <summary>
 	/// Runs an index range across available processors using persistent workers and the caller.
 	/// On an action exception, stops assigning work, waits for workers, and rethrows the first exception on the caller.

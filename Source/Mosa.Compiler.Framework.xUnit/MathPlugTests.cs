@@ -88,7 +88,7 @@ public sealed class MathPlugTests
 		var method = FindMethod(module, "Mosa.Plug.Korlib.System.ARM32.MathF", "Sqrt");
 
 		Assert.Contains(method.Body.Instructions, instruction => instruction.OpCode == OpCodes.Call
-			&& instruction.Operand is IMethod called && called.FullName.Contains("Mosa.Runtime.ARM32.Native::SquareRoot"));
+			&& instruction.Operand is IMethod called && called.FullName.Contains("Mosa.Runtime.ARM32.Native::VSqrt"));
 	}
 
 	private static ModuleDefMD Load(string name) => ModuleDefMD.Load(Path.Combine(AppContext.BaseDirectory, name + ".dll"));
