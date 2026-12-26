@@ -44,6 +44,24 @@ public class UnitTestWorkerCountTests
 		Assert.Equal(Math.Min(UnitTestEngine.ResolveWorkerCount("auto"), maximumExpectedWorkers), UnitTestEngine.ResolveWorkerCount("auto", testCount));
 	}
 
+	[Theory]
+	[InlineData("auto")]
+	[InlineData("0")]
+	[InlineData("00")]
+	public void AutomaticWorkersUseSharedLimitForLargeWorkloads(string value)
+	{
+		Assert.Equal(Math.Min(Environment.ProcessorCount, 8), UnitTestEngine.ResolveWorkerCount(value, 10000));
+		Assert.Equal(1, UnitTestEngine.ResolveWorkerCount(value, 999));
+	}
+
+	[Fact]
+	public void ExplicitWorkersCanExceedAutomaticCap()
+	{
+		var count = Environment.ProcessorCount;
+
+		Assert.Equal(count, UnitTestEngine.ResolveWorkerCount(count.ToString(), count * 1000));
+	}
+
 	[Fact]
 	public void ExplicitCountIsParsedFromArguments()
 	{

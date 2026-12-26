@@ -382,6 +382,10 @@ public class Starter : BaseLauncher
 			else
 				throw new NotSupportedException("Requested unsupported QEMU acceleration for host platform.");
 		}
+		else if (string.Equals(MosaSettings.Platform, "ARM64", StringComparison.OrdinalIgnoreCase))
+		{
+			sb.Append("-accel tcg,tb-size=64 ");
+		}
 
 		sb.Append("-m ");
 		sb.Append(MosaSettings.EmulatorMemory);
@@ -448,11 +452,24 @@ public class Starter : BaseLauncher
 				return null;
 			}
 		}
-		else if (string.Equals(MosaSettings.Platform, "ARM64", StringComparison.OrdinalIgnoreCase) && MosaSettings.EmulatorGraphics == "virtio")
+		else if (string.Equals(MosaSettings.Platform, "ARM64", StringComparison.OrdinalIgnoreCase))
 		{
-			OutputStatus("ERROR: QEMU ARM64 VirtIO VGA is not supported; use Emulator.Graphics=ramfb for a firmware framebuffer.");
-			IsSuccessful = false;
-			return null;
+			var graphics = MosaSettings.Settings.GetProperty(Name.Emulator_Graphics) != null ? MosaSettings.EmulatorGraphics : "none";
+			if (graphics == "virtio")
+			{
+				OutputStatus("ERROR: QEMU ARM64 VirtIO VGA is not supported; use Emulator.Graphics=ramfb for a firmware framebuffer.");
+				IsSuccessful = false;
+				return null;
+			}
+
+			if (graphics == "ramfb")
+				sb.Append(" -device ramfb");
+			else if (graphics != "none")
+			{
+				OutputStatus($"ERROR: QEMU ARM64 does not support the requested graphics device '{graphics}'; use Emulator.Graphics=ramfb or none.");
+				IsSuccessful = false;
+				return null;
+			}
 		}
 		else
 		{

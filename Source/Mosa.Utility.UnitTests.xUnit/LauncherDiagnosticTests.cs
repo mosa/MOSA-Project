@@ -113,6 +113,53 @@ public class LauncherDiagnosticTests
 		Assert.DoesNotContain("-machine q35", args);
 	}
 
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public void Arm64QemuUsesNoDefaultVgaAndBoundsSoftwareTranslationCache(bool acceleration)
+	{
+		var settings = new MosaSettings();
+		settings.SetDefaultSettings();
+		settings.Platform = "ARM64";
+		settings.QemuARM64App = "qemu-system-aarch64";
+		settings.ImageFirmware = "bios";
+		settings.ImageFormat = "bin";
+		settings.ImageFile = "test.bin";
+		settings.EmulatorDisplay = false;
+		settings.EmulatorAcceleration = acceleration;
+		settings.NormalizeSettings();
+
+		var starter = new Starter(settings, new CompilerHooks());
+		using var process = starter.LaunchVM();
+		var args = process.StartInfo.Arguments;
+
+		Assert.DoesNotContain("-vga ", args);
+		Assert.DoesNotContain("-device ramfb", args);
+		if (acceleration)
+			Assert.DoesNotContain("-accel tcg", args);
+		else
+			Assert.Contains("-accel tcg,tb-size=64", args);
+	}
+
+	[Theory]
+	[InlineData("std")]
+	[InlineData("cirrus")]
+	[InlineData("vmware")]
+	public void Arm64QemuRejectsExplicitPcVga(string graphics)
+	{
+		var messages = new List<string>();
+		var settings = new MosaSettings();
+		settings.SetDefaultSettings();
+		settings.Platform = "ARM64";
+		settings.ImageFirmware = "bios";
+		settings.EmulatorGraphics = graphics;
+
+		var starter = new Starter(settings, new CompilerHooks { NotifyStatus = messages.Add });
+
+		Assert.Null(starter.LaunchVM());
+		Assert.Contains(messages, message => message.Contains(graphics) && message.Contains("ramfb or none"));
+	}
+
 	[Fact]
 	public void Arm64QemuUsesRamFramebufferWhenRequested()
 	{
