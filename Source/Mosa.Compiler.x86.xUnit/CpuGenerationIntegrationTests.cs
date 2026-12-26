@@ -71,6 +71,18 @@ public class CpuGenerationIntegrationTests
 	}
 
 	[Fact]
+	public void VariableUnsignedRemainderCompilesToOneDivideWithoutCalls()
+	{
+		using var harness = new CompilerHarness("Modern", maximumOptimization: true);
+		var code = harness.CompileUnsignedRemainder();
+		var instructions = harness.GetInstructions("UnsignedRemainder32");
+
+		Assert.Single(instructions, instruction => instruction == X86.Div32);
+		Assert.DoesNotContain(X86.Call, instructions);
+		Assert.Contains(Enumerable.Range(0, code.Length - 1), index => code[index] == 0xF7 && (code[index + 1] & 0xF8) == 0xF0);
+	}
+
+	[Fact]
 	public void InvalidGenerationIsRejectedByX86Architecture()
 	{
 		var settings = new MosaSettings { CpuGeneration = "UnsupportedCpu" };
@@ -126,19 +138,23 @@ public class CpuGenerationIntegrationTests
 	private sealed class CompilerHarness : IDisposable
 	{
 		private readonly List<string> compilerEvents = new();
-		private readonly Dictionary<string, HashSet<BaseInstruction>> emittedInstructions = new();
+		private readonly Dictionary<string, List<BaseInstruction>> emittedInstructions = new();
 		private readonly Mosa.Compiler.Framework.Compiler compiler;
 		private readonly MosaCompiler mosaCompiler;
 		private readonly TypeSystem typeSystem;
 
 		public string Generation { get; }
 		public bool HasInstruction(string method, BaseInstruction instruction) => emittedInstructions[method].Contains(instruction);
+		public IReadOnlyList<BaseInstruction> GetInstructions(string method) => emittedInstructions[method];
 
-		public CompilerHarness(string generation, Func<CpuFeature, CpuFeature> configureFeatures = null)
+		public CompilerHarness(string generation, Func<CpuFeature, CpuFeature> configureFeatures = null, bool maximumOptimization = false)
 		{
 			Generation = generation ?? "Modern";
 			var settings = new MosaSettings();
 			settings.SetDefaultSettings();
+			if (maximumOptimization)
+				settings.LoadArguments(["-o9"]);
+
 			settings.Platform = "x86";
 			if (generation != null)
 				settings.CpuGeneration = generation;
@@ -169,6 +185,8 @@ public class CpuGenerationIntegrationTests
 
 		public byte[] CompileRoundSingleOperation() => Compile(typeSystem.CreateLinkerMethod("CpuGenerationRoundSingleOperation", typeSystem.BuiltIn.R4));
 
+		public byte[] CompileUnsignedRemainder() => Compile(typeSystem.CreateLinkerMethod("UnsignedRemainder32", typeSystem.BuiltIn.U4));
+
 		private byte[] Compile(MosaMethod method)
 		{
 			compiler.GetMethodData(method).DoNotInline = true;
@@ -185,11 +203,11 @@ public class CpuGenerationIntegrationTests
 		public void Dispose() => mosaCompiler.Dispose();
 	}
 
-	private sealed class CaptureInstructionsStage(Action<string, HashSet<BaseInstruction>> capture) : BaseMethodCompilerStage
+	private sealed class CaptureInstructionsStage(Action<string, List<BaseInstruction>> capture) : BaseMethodCompilerStage
 	{
 		protected override void Run()
 		{
-			var instructions = new HashSet<BaseInstruction>();
+			var instructions = new List<BaseInstruction>();
 			foreach (var block in BasicBlocks)
 				for (var node = block.AfterFirst; !node.IsBlockEndInstruction; node = node.Next)
 					if (!node.IsEmptyOrNop && node.Instruction.IsPlatformInstruction && !node.Instruction.IgnoreDuringCodeGeneration)
@@ -213,8 +231,28 @@ public class CpuGenerationIntegrationTests
 				EmitRound(body, epilogue);
 			else if (Method.Name == "CpuGenerationRoundSingleOperation")
 				EmitRoundSingle(body, epilogue);
+			else if (Method.Name == "UnsignedRemainder32")
+				EmitUnsignedRemainder(body, epilogue);
 			else
 				EmitIntegerOperations(body, epilogue);
+		}
+
+		private void EmitUnsignedRemainder(BasicBlock body, BasicBlock epilogue)
+		{
+			var address = MethodCompiler.PhysicalRegisters.AllocateNativeInteger(Architecture.RegisterSet[0]);
+			var dividend = MethodCompiler.VirtualRegisters.Allocate32();
+			var divisor = MethodCompiler.VirtualRegisters.Allocate32();
+			var result = MethodCompiler.VirtualRegisters.Allocate32();
+			var context = new Context(body.AfterFirst);
+
+			context.AppendInstruction(IR.Load32, dividend, address, Operand.Constant32_0);
+			context.AppendInstruction(IR.Load32, divisor, address, Operand.CreateConstant32(4));
+			context.AppendInstruction(IR.RemUnsigned32, result, dividend, divisor);
+			context.AppendInstruction(IR.Jmp, epilogue);
+
+			var end = new Context(epilogue.AfterFirst);
+			end.AppendInstruction(IR.SetReturn32, null, result);
+			end.AppendInstruction(IR.Epilogue);
 		}
 
 		private void EmitIntegerOperations(BasicBlock body, BasicBlock epilogue)
