@@ -134,11 +134,10 @@ Translucent strokes and localized crossing illumination preserve their layering.
 
 The branding uses filled diamond top faces with background-visible gaps;
 face height, stacking pitch and gap width follow the reference proportions.
-The subtitle and both decorative lines sit directly beneath the title text,
-not the diamonds; the row spans the title's left and right edges.  The title's
-original top margin is halved using its glyph bearing, and the diamonds,
-subtitle and decorative lines move upward by the same amount so their relative
-spacing is preserved.
+The title uses a larger bundled font where it fits.  The subtitle and both
+decorative lines sit directly beneath the title text, not the diamonds; the
+row spans the title's left and right edges.  The subtitle moves down as needed
+to clear the title, and its font size is chosen to fit the title width.
 
 The preview links the same graphics source as the native renderer; PNG
 encoding is host-only.  Generate the three standard resolutions with::
