@@ -260,8 +260,14 @@ internal class ClrMetadataLoader
 		{
 			switch (typeSig)
 			{
-				case TypeDefOrRefSig:
-					throw new AssemblyLoadException();  // Should have been loaded in MetadataLoader
+				case TypeDefOrRefSig sig:
+					{
+						var typeDef = sig.TypeDefOrRef.ResolveTypeDef();
+						if (typeDef?.Module != null && metadata.Cache.TryGetTypeByToken(new ScopedToken(typeDef.Module, typeDef.MDToken), out var mosaType))
+							return mosaType;
+
+						throw new AssemblyLoadException();
+					}
 				case GenericInstSig sig:
 					return LoadGenericTypeInstanceSig(sig);
 
