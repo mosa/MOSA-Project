@@ -11,6 +11,7 @@ public struct PCICommand
 	public const ushort BusMasterFunctionEnable = 0x4; //  Enable bus mastering
 	public const ushort SpecialCycleEnable = 0x8; //  Enable response to special cycles
 	public const ushort MemoryWriteandInvalidateEnable = 0x10; //  Use memory write and invalidate
+	public const ushort InterruptDisable = 0x400;
 
 	//public const ushort VGA_Pallete = 0x20; //  Enable palette snooping
 	//public const ushort Parity = 0x40; //  Enable parity checking

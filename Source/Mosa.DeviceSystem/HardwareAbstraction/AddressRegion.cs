@@ -19,5 +19,10 @@ public struct AddressRegion
 		Size = size;
 	}
 
-	public bool Contains(Pointer address) => address >= Address && address < Address + Size;
+	public bool Contains(Pointer address)
+	{
+		var start = Address.ToUInt64();
+		var candidate = address.ToUInt64();
+		return candidate >= start && candidate - start < Size;
+	}
 }

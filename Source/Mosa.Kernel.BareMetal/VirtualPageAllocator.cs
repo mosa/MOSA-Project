@@ -80,7 +80,7 @@ public static class VirtualPageAllocator
 		try
 		{
 			var availablePage = Platform.PageTable.FindAvailableVirtualPage(NextAvailablePage, count, maximumPage);
-			if (availablePage < NextAvailablePage || availablePage > maximumPage || count > maximumPage - availablePage)
+			if (availablePage < NextAvailablePage || availablePage >= maximumPage || count > maximumPage - availablePage)
 			{
 				Debug.WriteLineM1("E", "memory", "virtual_page.range_unavailable");
 				Debug.Fatal();
@@ -160,11 +160,12 @@ public static class VirtualPageAllocator
 		if (size == 0 || physicalStart.ToUInt64() % Page.Size != 0 || size % Page.Size != 0)
 			return Pointer.Zero;
 
-		var start = PageFrameAllocator.ConvertToPageNumber(physicalStart);
 		var pages = size / Page.Size;
+		var start64 = physicalStart.ToUInt64() / Page.Size;
 
-		if (start < PageFrameAllocator.TotalPages)
+		if (start64 < PageFrameAllocator.TotalPages)
 		{
+			var start = (uint)start64;
 			var trackedPages = PageFrameAllocator.TotalPages - start;
 			PageFrameAllocator.ReservePages(start, pages < trackedPages ? pages : trackedPages);
 		}
