@@ -454,7 +454,8 @@ public partial class FatFileSystem : GenericFileSystem
 	/// Formats the partition with specified fat settings.
 	/// </summary>
 	/// <param name="fatSettings">The fat settings.</param>
-	/// <returns></returns>
+	/// <returns>True if the format succeeds; false if the layout or resulting filesystem is invalid.</returns>
+	/// <remarks>Invalid layouts are rejected before writing to the partition.</remarks>
 	public bool Format(FatSettings fatSettings)
 	{
 		lock (SyncRoot)
@@ -463,50 +464,56 @@ public partial class FatFileSystem : GenericFileSystem
 
 	private bool FormatCore(FatSettings fatSettings)
 	{
-		if (!partition.CanWrite || partition.BlockCount > uint.MaxValue)
+		if (!partition.CanWrite || BlockSize != 512 || partition.BlockCount > uint.MaxValue)
 			return false;
 
-		IsValid = false;
-		FATType = fatSettings.FATType;
-		bytesPerSector = 512;
-		nbrFats = 2;
+		var type = fatSettings.FATType;
+		var sectorCount = (uint)partition.BlockCount;
+		var clusterSectors = GetSectorsPerClusterByTotalSectors(type, sectorCount);
+		const uint sectorSize = 512;
+		const byte fatCount = 2;
 
-		totalSectors = (uint)partition.BlockCount;
-		sectorsPerCluster = GetSectorsPerClusterByTotalSectors(FATType, totalSectors);
-
-		if (sectorsPerCluster == 0)
+		if (clusterSectors == 0)
 			return false;
 
-		if (FATType == FatType.FAT32)
-		{
-			reservedSectors = 32;
-			rootEntries = 0;
-		}
-		else
-		{
-			reservedSectors = 1;
-			rootEntries = 512;
-		}
-
-		rootDirSectors = (rootEntries * 32 + (bytesPerSector - 1)) / bytesPerSector;
-		if (totalSectors <= reservedSectors + rootDirSectors)
+		uint reserved = type == FatType.FAT32 ? 32u : 1u;
+		uint roots = type == FatType.FAT32 ? 0u : 512u;
+		var rootSectors = (roots * 32 + (sectorSize - 1)) / sectorSize;
+		if (sectorCount <= reserved + rootSectors)
 			return false;
 
-		uint val1 = totalSectors - (reservedSectors + rootDirSectors);
-		uint val2 = (uint)(sectorsPerCluster * 256 + nbrFats);
+		uint val1 = sectorCount - (reserved + rootSectors);
+		uint val2 = (uint)(clusterSectors * 256 + fatCount);
 
-		if (FATType == FatType.FAT32)
+		if (type == FatType.FAT32)
 			val2 /= 2;
 
 		uint sectorsPerFat = (uint)(((ulong)val1 + val2 - 1) / val2);
-		if ((ulong)reservedSectors + (ulong)nbrFats * sectorsPerFat + rootDirSectors >= totalSectors)
+		var firstData = (ulong)reserved + (ulong)fatCount * sectorsPerFat + rootSectors;
+		if (firstData >= sectorCount || (type != FatType.FAT32 && sectorsPerFat > ushort.MaxValue))
 			return false;
 
-		firstRootDirectorySector = reservedSectors + (nbrFats * sectorsPerFat);
-		firstDataSector = reservedSectors + (nbrFats * sectorsPerFat) + rootDirSectors;
+		var clusterCount = (uint)((sectorCount - firstData) / clusterSectors);
+		var classifiedType = clusterCount < 4085 ? FatType.FAT12 : clusterCount < 65525 ? FatType.FAT16 : FatType.FAT32;
+		var fatCapacity = (ulong)sectorsPerFat * sectorSize * 8 / (byte)type;
+		if (type != classifiedType || (ulong)clusterCount + 2 > fatCapacity
+			|| (type == FatType.FAT32 && (ulong)clusterCount + 2 > 0x0FFFFFF0))
+			return false;
+
+		IsValid = false;
+		FATType = type;
+		bytesPerSector = sectorSize;
+		nbrFats = fatCount;
+		totalSectors = sectorCount;
+		sectorsPerCluster = clusterSectors;
+		reservedSectors = reserved;
+		rootEntries = roots;
+		rootDirSectors = rootSectors;
+		firstRootDirectorySector = reserved + fatCount * sectorsPerFat;
+		firstDataSector = (uint)firstData;
 		dataAreaStart = firstDataSector;
 		dataSectors = totalSectors - firstDataSector;
-		totalClusters = dataSectors / sectorsPerCluster;
+		totalClusters = clusterCount;
 
 		var bootSector = new DataBlock(512);
 

@@ -78,6 +78,70 @@ public class FatFileSystemTests
 		Assert.False(fat.Format(Settings(FatType.FAT32)));
 	}
 
+	[Theory]
+	[InlineData(FatType.FAT12, 32744u, 4084u)]
+	[InlineData(FatType.FAT16, 8768u, 4350u)]
+	[InlineData(FatType.FAT16, 8773u, 4352u)]
+	[InlineData(FatType.FAT16, 4194144u, 65524u)]
+	[InlineData(FatType.FAT32, 66600u, 65534u)]
+	public void FormatsValidClusterCountsAtTypeBoundaries(FatType type, uint blocks, uint expectedClusters)
+	{
+		var disk = new MemoryPartition(blocks);
+		var fat = Format(disk, type);
+		var boot = disk.ReadBlock(0, 1);
+		var reserved = BinaryPrimitives.ReadUInt16LittleEndian(boot.AsSpan(14));
+		var rootEntries = BinaryPrimitives.ReadUInt16LittleEndian(boot.AsSpan(17));
+		var fatSize16 = BinaryPrimitives.ReadUInt16LittleEndian(boot.AsSpan(22));
+		var fatSize = fatSize16 != 0 ? fatSize16 : BinaryPrimitives.ReadUInt32LittleEndian(boot.AsSpan(36));
+		var rootSectors = (rootEntries * 32u + 511) / 512;
+		var clusters = (blocks - reserved - boot[16] * fatSize - rootSectors) / boot[13];
+
+		Assert.Equal(expectedClusters, clusters);
+		Assert.True(fat.IsValid);
+		var reopened = new FatFileSystem(disk);
+		Assert.True(reopened.IsValid);
+		Assert.Equal(type, reopened.FATType);
+	}
+
+	[Theory]
+	[InlineData(FatType.FAT12, 32745u)]
+	[InlineData(FatType.FAT16, 4194145u)]
+	[InlineData(FatType.FAT16, 8769u)]
+	[InlineData(FatType.FAT32, 66599u)]
+	public void RejectsInvalidLayoutsWithoutWriting(FatType type, uint blocks)
+	{
+		var disk = new MemoryPartition(blocks);
+		var originalBoot = Enumerable.Repeat((byte)0xA5, 512).ToArray();
+		var originalData = Enumerable.Repeat((byte)0x5A, 512).ToArray();
+		disk.WriteBlock(0, 1, originalBoot);
+		disk.WriteBlock(blocks - 1, 1, originalData);
+		var fat = new FatFileSystem(disk);
+		var writes = disk.WriteCount;
+
+		Assert.False(fat.Format(Settings(type)));
+		Assert.Equal(writes, disk.WriteCount);
+		Assert.Equal(originalBoot, disk.ReadBlock(0, 1));
+		Assert.Equal(originalData, disk.ReadBlock(blocks - 1, 1));
+	}
+
+	[Fact]
+	public void RejectedFormatKeepsExistingMountedVolumeUsable()
+	{
+		var disk = new MemoryPartition(32745);
+		var fat = Format(disk, FatType.FAT16);
+		var location = fat.CreateFile("KEEP.TXT", FatFileAttributes.Archive);
+		using (var stream = new FatFileStream(fat, location))
+			stream.WriteByte(42);
+		var writes = disk.WriteCount;
+
+		Assert.False(fat.Format(Settings(FatType.FAT12)));
+		Assert.Equal(writes, disk.WriteCount);
+		Assert.True(fat.IsValid);
+		Assert.Equal(FatType.FAT16, fat.FATType);
+		using var input = new FatFileStream(fat, fat.FindEntry("KEEP.TXT"));
+		Assert.Equal(42, input.ReadByte());
+	}
+
 	[Fact]
 	public void ReportsFormatAndDataReadFailures()
 	{
@@ -391,6 +455,7 @@ public class FatFileSystemTests
 		public bool FailWrites { get; set; }
 		public bool FailReads { get; set; }
 		public uint? FailWriteBlock { get; set; }
+		public int WriteCount { get; private set; }
 
 		public byte[] ReadBlock(ulong block, uint count)
 		{
@@ -419,6 +484,7 @@ public class FatFileSystemTests
 		{
 			lock (sync)
 			{
+				WriteCount++;
 				if (FailWrites || (ulong)block + count > BlockCount || (FailWriteBlock.HasValue && FailWriteBlock.Value >= block && (ulong)FailWriteBlock.Value < (ulong)block + count))
 					return false;
 				for (uint index = 0; index < count; index++)
