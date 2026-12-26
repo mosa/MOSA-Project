@@ -115,6 +115,11 @@ public abstract class BaseArchitecture
 	public virtual bool Is64BitPlatform => NativePointerSize == 8;
 
 	/// <summary>
+	/// Gets whether unsigned 64-bit multiply-high can be lowered by this architecture.
+	/// </summary>
+	public virtual bool SupportsUnsignedMultiplyHigh64 => Is64BitPlatform;
+
+	/// <summary>
 	/// Gets the offset of first local.
 	/// </summary>
 	public virtual int OffsetOfFirstLocal => 0;

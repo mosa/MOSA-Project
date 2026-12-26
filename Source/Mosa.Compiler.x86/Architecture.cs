@@ -56,6 +56,8 @@ public sealed class Architecture : BaseArchitecture
 	/// <value>This property always returns 4.</value>
 	public override uint NativePointerSize => 4;
 
+	public override bool SupportsUnsignedMultiplyHigh64 => true;
+
 	/// <summary>
 	/// Retrieves the register set of the x86 platform.
 	/// </summary>
