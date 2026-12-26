@@ -47,7 +47,7 @@ public class PartitionDeviceDriver : BaseDeviceDriver, IPartitionDevice
 		Device.Name = StartBlock == 0 ? $"{Device.Parent.Name}/Raw" : $"{Device.Parent.Name}/Partition{(configuration.Index + 1)}";
 	}
 
-	public override void Probe() => Device.Status = DeviceStatus.Available;
+	public override void Probe() => Device.Status = diskDevice != null && BlockCount != 0 ? DeviceStatus.Available : DeviceStatus.NotFound;
 
 	public override void Start() => Device.Status = DeviceStatus.Online;
 
@@ -59,12 +59,12 @@ public class PartitionDeviceDriver : BaseDeviceDriver, IPartitionDevice
 		if (!IsRangeValid(block, count))
 			throw new InvalidOperationException("The requested blocks are outside the partition.");
 
-		return diskDevice.ReadBlock((ulong)block + StartBlock, count);
+		return diskDevice.ReadBlock(block + StartBlock, count);
 	}
 
-	public bool ReadBlock(ulong block, uint count, byte[] data) => IsRangeValid(block, count) && diskDevice.ReadBlock((ulong)block + StartBlock, count, data);
+	public bool ReadBlock(ulong block, uint count, byte[] data) => IsRangeValid(block, count) && diskDevice.ReadBlock(block + StartBlock, count, data);
 
-	public bool WriteBlock(ulong block, uint count, byte[] data) => CanWrite && IsRangeValid(block, count) && diskDevice.WriteBlock((ulong)block + StartBlock, count, data);
+	public bool WriteBlock(ulong block, uint count, byte[] data) => CanWrite && IsRangeValid(block, count) && diskDevice.WriteBlock(block + StartBlock, count, data);
 
 	private bool IsRangeValid(ulong block, uint count) => block <= BlockCount && count <= BlockCount - block;
 }

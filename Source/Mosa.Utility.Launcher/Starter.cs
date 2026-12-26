@@ -433,7 +433,9 @@ public class Starter : BaseLauncher
 
 		if (string.Equals(MosaSettings.Platform, "ARM32", StringComparison.OrdinalIgnoreCase))
 		{
-			var graphics = MosaSettings.Settings.GetValue(Name.Emulator_Graphics);
+			// The property getter defaults to std for x86. Normalization preserves
+			// an unspecified value so it is not treated as an ARM32 device request.
+			var graphics = MosaSettings.Settings.GetProperty(Name.Emulator_Graphics) != null ? MosaSettings.EmulatorGraphics : null;
 			if (graphics is "virtio" or "vmware" or "cirrus" or "std" or "ramfb")
 			{
 				OutputStatus($"ERROR: QEMU raspi2b does not support the requested graphics device '{graphics}'.");
