@@ -70,6 +70,179 @@ public class FatFileSystemTests
 		Assert.True(fat.FindEntry("F39.TXT").IsValid);
 	}
 
+	[Theory]
+	[InlineData(0)]
+	[InlineData(1)]
+	public void Fat32UsesActiveFatAndUpdatesFsInfoOnAllocationAndFree(int activeIndex)
+	{
+		var disk = new MemoryPartition(70000);
+		Format(disk, FatType.FAT32);
+		var boot = disk.ReadBlock(0, 1);
+		var reserved = BinaryPrimitives.ReadUInt16LittleEndian(boot.AsSpan(14));
+		var fatSize = BinaryPrimitives.ReadUInt32LittleEndian(boot.AsSpan(36));
+		var activeSector = reserved + (uint)activeIndex * fatSize;
+		var inactiveSector = reserved + (uint)(1 - activeIndex) * fatSize;
+		var active = disk.ReadBlock(activeSector, 1);
+		BinaryPrimitives.WriteUInt32LittleEndian(active.AsSpan(12), 0x0FFFFFFF);
+		disk.WriteBlock(activeSector, 1, active);
+		var inactive = disk.ReadBlock(inactiveSector, 1);
+		BinaryPrimitives.WriteUInt16LittleEndian(boot.AsSpan(40), (ushort)(0x80 | activeIndex));
+		disk.WriteBlock(0, 1, boot);
+		var info = disk.ReadBlock(1, 1);
+		BinaryPrimitives.WriteUInt32LittleEndian(info.AsSpan(488), 100);
+		BinaryPrimitives.WriteUInt32LittleEndian(info.AsSpan(492), 4);
+		disk.WriteBlock(1, 1, info);
+		var fat = new FatFileSystem(disk);
+		Assert.True(fat.IsValid);
+		var location = fat.CreateFile("TEST.BIN", FatFileAttributes.Archive);
+		using (var stream = new FatFileStream(fat, location))
+			stream.WriteByte(42);
+		location = fat.FindEntry("TEST.BIN");
+		Assert.Equal(4u, location.FirstCluster);
+		Assert.Equal(inactive, disk.ReadBlock(inactiveSector, 1));
+		info = disk.ReadBlock(1, 1);
+		Assert.Equal(99u, BinaryPrimitives.ReadUInt32LittleEndian(info.AsSpan(488)));
+		fat.Delete(location.FirstCluster, location.DirectorySector, location.DirectorySectorIndex);
+		info = disk.ReadBlock(1, 1);
+		Assert.Equal(100u, BinaryPrimitives.ReadUInt32LittleEndian(info.AsSpan(488)));
+		Assert.Equal(4u, BinaryPrimitives.ReadUInt32LittleEndian(info.AsSpan(492)));
+		Assert.Equal(inactive, disk.ReadBlock(inactiveSector, 1));
+	}
+
+	[Fact]
+	public void RejectsInvalidFat32ActiveFatIndex()
+	{
+		var disk = new MemoryPartition(70000);
+		Format(disk, FatType.FAT32);
+		var boot = disk.ReadBlock(0, 1);
+		BinaryPrimitives.WriteUInt16LittleEndian(boot.AsSpan(40), 0x82);
+		disk.WriteBlock(0, 1, boot);
+		Assert.False(new FatFileSystem(disk).IsValid);
+	}
+
+	[Fact]
+	public void MirroredFat32UpdatesFsInfoAcrossFilesystemInstances()
+	{
+		var disk = new MemoryPartition(70000);
+		Format(disk, FatType.FAT32);
+		var info = disk.ReadBlock(1, 1);
+		BinaryPrimitives.WriteUInt32LittleEndian(info.AsSpan(488), 100);
+		BinaryPrimitives.WriteUInt32LittleEndian(info.AsSpan(492), 3);
+		disk.WriteBlock(1, 1, info);
+		var first = new FatFileSystem(disk);
+		var second = new FatFileSystem(disk);
+		var one = first.CreateFile("ONE.BIN", FatFileAttributes.Archive);
+		var two = second.CreateFile("TWO.BIN", FatFileAttributes.Archive);
+		using (var stream = new FatFileStream(first, one))
+			stream.WriteByte(1);
+		using (var stream = new FatFileStream(second, two))
+			stream.WriteByte(2);
+		info = disk.ReadBlock(1, 1);
+		Assert.Equal(98u, BinaryPrimitives.ReadUInt32LittleEndian(info.AsSpan(488)));
+		var boot = disk.ReadBlock(0, 1);
+		var reserved = BinaryPrimitives.ReadUInt16LittleEndian(boot.AsSpan(14));
+		var fatSize = BinaryPrimitives.ReadUInt32LittleEndian(boot.AsSpan(36));
+		Assert.Equal(disk.ReadBlock(reserved, 1), disk.ReadBlock(reserved + fatSize, 1));
+	}
+
+	[Theory]
+	[InlineData(1)]
+	[InlineData(2)]
+	public void FailedFsInfoWriteDoesNotCommitFatAllocation(int failedAttempt)
+	{
+		var disk = new MemoryPartition(70000);
+		var fat = Format(disk, FatType.FAT32);
+		var info = disk.ReadBlock(1, 1);
+		BinaryPrimitives.WriteUInt32LittleEndian(info.AsSpan(488), 100);
+		BinaryPrimitives.WriteUInt32LittleEndian(info.AsSpan(492), 3);
+		disk.WriteBlock(1, 1, info);
+		var location = fat.CreateFile("FAIL.BIN", FatFileAttributes.Archive);
+		var boot = disk.ReadBlock(0, 1);
+		var reserved = BinaryPrimitives.ReadUInt16LittleEndian(boot.AsSpan(14));
+		var fatSize = BinaryPrimitives.ReadUInt32LittleEndian(boot.AsSpan(36));
+		var before = disk.ReadBlock(reserved, 1);
+		disk.FailWriteBlock = 1;
+		disk.FailWriteOnMatch = failedAttempt;
+		using var stream = new FatFileStream(fat, location);
+		Assert.Throws<IOException>(() => stream.WriteByte(1));
+		Assert.Equal(before, disk.ReadBlock(reserved, 1));
+		Assert.Equal(before, disk.ReadBlock(reserved + fatSize, 1));
+		info = disk.ReadBlock(1, 1);
+		Assert.Equal(failedAttempt == 1 ? 100u : uint.MaxValue, BinaryPrimitives.ReadUInt32LittleEndian(info.AsSpan(488)));
+	}
+
+	[Fact]
+	public void FatWriteFailureLeavesFsInfoUnknownAndRestoresMirrors()
+	{
+		var disk = new MemoryPartition(70000);
+		var fat = Format(disk, FatType.FAT32);
+		var info = disk.ReadBlock(1, 1);
+		BinaryPrimitives.WriteUInt32LittleEndian(info.AsSpan(488), 100);
+		BinaryPrimitives.WriteUInt32LittleEndian(info.AsSpan(492), 3);
+		disk.WriteBlock(1, 1, info);
+		var location = fat.CreateFile("FAIL.BIN", FatFileAttributes.Archive);
+		var boot = disk.ReadBlock(0, 1);
+		var reserved = BinaryPrimitives.ReadUInt16LittleEndian(boot.AsSpan(14));
+		var fatSize = BinaryPrimitives.ReadUInt32LittleEndian(boot.AsSpan(36));
+		var before = disk.ReadBlock(reserved, 1);
+		disk.FailWriteBlock = reserved + fatSize;
+		using var stream = new FatFileStream(fat, location);
+		Assert.Throws<InvalidOperationException>(() => stream.WriteByte(1));
+		Assert.Equal(before, disk.ReadBlock(reserved, 1));
+		Assert.Equal(before, disk.ReadBlock(reserved + fatSize, 1));
+		info = disk.ReadBlock(1, 1);
+		Assert.Equal(uint.MaxValue, BinaryPrimitives.ReadUInt32LittleEndian(info.AsSpan(488)));
+		Assert.Equal(uint.MaxValue, BinaryPrimitives.ReadUInt32LittleEndian(info.AsSpan(492)));
+	}
+
+	[Fact]
+	public void FsInfoUsesConfiguredSectorAndPreservesUnknownCount()
+	{
+		var disk = new MemoryPartition(70000);
+		Format(disk, FatType.FAT32);
+		var info = disk.ReadBlock(1, 1);
+		disk.WriteBlock(3, 1, info);
+		var boot = disk.ReadBlock(0, 1);
+		BinaryPrimitives.WriteUInt16LittleEndian(boot.AsSpan(48), 3);
+		disk.WriteBlock(0, 1, boot);
+		var fat = new FatFileSystem(disk);
+		var location = fat.CreateFile("TEST.BIN", FatFileAttributes.Archive);
+		using (var stream = new FatFileStream(fat, location))
+			stream.WriteByte(1);
+		location = fat.FindEntry("TEST.BIN");
+		fat.Delete(location.FirstCluster, location.DirectorySector, location.DirectorySectorIndex);
+		var updated = disk.ReadBlock(3, 1);
+		Assert.Equal(uint.MaxValue, BinaryPrimitives.ReadUInt32LittleEndian(updated.AsSpan(488)));
+		Assert.Equal(location.FirstCluster, BinaryPrimitives.ReadUInt32LittleEndian(updated.AsSpan(492)));
+		Assert.Equal(info, disk.ReadBlock(1, 1));
+	}
+
+	[Fact]
+	public void InvalidFsInfoSignatureIsNotOverwritten()
+	{
+		var disk = new MemoryPartition(70000);
+		Format(disk, FatType.FAT32);
+		var info = disk.ReadBlock(1, 1);
+		info[0] = 0;
+		disk.WriteBlock(1, 1, info);
+		var fat = new FatFileSystem(disk);
+		var location = fat.CreateFile("TEST.BIN", FatFileAttributes.Archive);
+		using (var stream = new FatFileStream(fat, location))
+			stream.WriteByte(1);
+		Assert.Equal(info, disk.ReadBlock(1, 1));
+	}
+
+	[Fact]
+	public void InvalidFsInfoLocationIsRejected()
+	{
+		var disk = new MemoryPartition(70000);
+		Format(disk, FatType.FAT32);
+		var boot = disk.ReadBlock(0, 1);
+		BinaryPrimitives.WriteUInt16LittleEndian(boot.AsSpan(48), 32);
+		disk.WriteBlock(0, 1, boot);
+		Assert.False(new FatFileSystem(disk).IsValid);
+	}
+
 	[Fact]
 	public void RejectsFormattingPartitionLargerThanFatSectorCount()
 	{
@@ -447,6 +620,7 @@ public class FatFileSystemTests
 	{
 		private readonly Dictionary<ulong, byte[]> blocks = new();
 		private readonly object sync = new();
+		private int matchingWrites;
 		public MemoryPartition(ulong count) => BlockCount = count;
 		public ulong StartBlock => 0;
 		public ulong BlockCount { get; }
@@ -456,6 +630,7 @@ public class FatFileSystemTests
 		public bool FailReads { get; set; }
 		public uint? FailWriteBlock { get; set; }
 		public int WriteCount { get; private set; }
+		public int? FailWriteOnMatch { get; set; }
 
 		public byte[] ReadBlock(ulong block, uint count)
 		{
@@ -485,7 +660,10 @@ public class FatFileSystemTests
 			lock (sync)
 			{
 				WriteCount++;
-				if (FailWrites || (ulong)block + count > BlockCount || (FailWriteBlock.HasValue && FailWriteBlock.Value >= block && (ulong)FailWriteBlock.Value < (ulong)block + count))
+				if (FailWrites || (ulong)block + count > BlockCount)
+					return false;
+				if (FailWriteBlock.HasValue && FailWriteBlock.Value >= block && (ulong)FailWriteBlock.Value < (ulong)block + count
+					&& (!FailWriteOnMatch.HasValue || ++matchingWrites == FailWriteOnMatch.Value))
 					return false;
 				for (uint index = 0; index < count; index++)
 				{
