@@ -26,6 +26,7 @@
 
 	<ItemGroup>
 		<Compile Include="..\Mosa.Runtime\NoSafePointAttribute.cs" Link="Runtime\NoSafePointAttribute.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\VirtIO\**\*.cs" Link="VirtIO\%(RecursiveDir)%(Filename)%(Extension)" />
 		<Compile Include="..\Mosa.DeviceDriver\ISA\PCIController.cs" Link="ISA\PCIController.cs" />
 		<Compile Include="..\Mosa.DeviceSystem\Framework\**\*.cs" Link="Framework\%(RecursiveDir)%(Filename)%(Extension)" />
 		<Compile Include="..\Mosa.DeviceSystem\HardwareAbstraction\**\*.cs" Link="HardwareAbstraction\%(RecursiveDir)%(Filename)%(Extension)" />
@@ -33,6 +34,8 @@
 		<Compile Include="..\Mosa.DeviceSystem\Disks\**\*.cs" Link="Disks\%(RecursiveDir)%(Filename)%(Extension)" />
 		<Compile Include="..\Mosa.DeviceSystem\Network\INetworkDevice.cs" Link="Network\INetworkDevice.cs" />
 		<Compile Include="..\Mosa.DeviceSystem\Network\NetworkDeviceStatistics.cs" Link="Network\NetworkDeviceStatistics.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Graphics\IGraphicsDevice.cs" Link="Graphics\IGraphicsDevice.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Graphics\FrameBuffer32.cs" Link="Graphics\FrameBuffer32.cs" />
 		<Compile Include="..\Mosa.DeviceSystem\Misc\ConstrainedPointer.cs" Link="Misc\ConstrainedPointer.cs" />
 		<Compile Include="..\Mosa.DeviceSystem\Misc\DataBlock.cs" Link="Misc\DataBlock.cs" />
 		<Compile Include="..\Mosa.DeviceSystem\Misc\PlatformArchitecture.cs" Link="Misc\PlatformArchitecture.cs" />
