@@ -70,7 +70,7 @@ public static class VirtualMemoryAllocator
 			(at - headerSize).Store32(0, size);
 			CurrentHeap.Used = offset + size;
 
-			Debug.WriteLineM1("D", "memory", "virtual_allocation.completed", "size", size, "address", at.ToUInt64());
+			Debug.WriteLineM1("D", "memory", "virtual_allocation.completed", "size", size, "address", at);
 			return new ConstrainedPointer(at, size);
 		}
 		finally
@@ -106,7 +106,7 @@ public static class VirtualMemoryAllocator
 		heap.Used = 0;
 		HeapList.Count++;
 
-		Debug.WriteLineM1("D", "memory", "virtual_heap.created", "size", size, "address", heap.Address.ToUInt64());
+		Debug.WriteLineM1("D", "memory", "virtual_heap.created", "size", size, "address", heap.Address);
 
 		return heap;
 	}

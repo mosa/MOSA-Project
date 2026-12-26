@@ -13,10 +13,10 @@ internal static class ExceptionDiagnostics
 	public static void Report(Pointer exceptionObject, uint depth, Pointer stackFrame, ulong cr0, ulong cr2, ulong cr3, ulong cr4)
 	{
 		Debug.WriteFailureContext("Unhandled managed exception");
-		Debug.WriteLineM1("E", "kernel", "failure.exception", "object", exceptionObject.ToUInt64(), "depth", depth);
-		Debug.WriteLineM1("E", "kernel", "failure.control", "cr0", cr0, "cr2", cr2);
-		Debug.WriteLineM1("E", "kernel", "failure.paging", "cr3", cr3, "cr4", cr4);
-		Debug.WriteLineM1("E", "kernel", "failure.frame", "address", stackFrame.ToUInt64());
+		Debug.WriteLineM1("E", "kernel", "failure.exception", "object", exceptionObject, "depth", depth);
+		Debug.WriteLineM1HexPair("E", "kernel", "failure.control", "cr0", cr0, "cr2", cr2);
+		Debug.WriteLineM1HexPair("E", "kernel", "failure.paging", "cr3", cr3, "cr4", cr4);
+		Debug.WriteLineM1("E", "kernel", "failure.frame", "address", stackFrame);
 
 		var type = new TypeDefinition(Runtime.Internal.GetTypeDefinition(exceptionObject));
 		Debug.WriteLineM1("E", "kernel", "failure.exception_type", "name", type.Name);
@@ -39,21 +39,21 @@ internal static class ExceptionDiagnostics
 			if (thread == null || address < thread.StackBottom.ToUInt64() ||
 				address > ulong.MaxValue - (ulong)(Pointer.Size * 2) || address + (ulong)(Pointer.Size * 2) > thread.StackTop.ToUInt64())
 			{
-				Debug.WriteLineM1("E", "kernel", "failure.stack.out_of_bounds", "frame", address);
+				Debug.WriteLineM1Hex("E", "kernel", "failure.stack.out_of_bounds", "frame", address);
 				break;
 			}
 
-			var returnAddress = Runtime.Internal.GetReturnAddressFromStackFrame(frame);
-			Debug.WriteLineM1("E", "kernel", "failure.stack.address", "index", index, "address", returnAddress.ToUInt64());
+			var returnAddress = Internal.GetReturnAddressFromStackFrame(frame);
+			Debug.WriteLineM1("E", "kernel", "failure.stack.address", "index", index, "address", returnAddress);
 			if (returnAddress.IsNull)
 				break;
-			var method = Runtime.Internal.GetMethodDefinitionViaMethodExceptionLookup(returnAddress);
+			var method = Internal.GetMethodDefinitionViaMethodExceptionLookup(returnAddress);
 			if (!method.IsNull)
 				Debug.WriteLineM1("E", "kernel", "failure.stack.method", "name", method.Name);
-			var previous = Runtime.Internal.GetPreviousStackFrame(frame);
+			var previous = Internal.GetPreviousStackFrame(frame);
 			if (!previous.IsNull && previous.ToUInt64() <= address)
 			{
-				Debug.WriteLineM1("E", "kernel", "failure.stack.nonprogressing", "frame", previous.ToUInt64());
+				Debug.WriteLineM1Hex("E", "kernel", "failure.stack.nonprogressing", "frame", previous.ToUInt64());
 				break;
 			}
 			frame = previous;
