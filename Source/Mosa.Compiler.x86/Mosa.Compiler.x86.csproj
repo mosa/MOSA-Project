@@ -3,6 +3,7 @@
 	<ItemGroup>
 		<ProjectReference Include="..\Mosa.Compiler.Framework\Mosa.Compiler.Framework.csproj" />
 		<EmbeddedResource Include="..\Mosa.Kernel.BareMetal.x86\ApTrampoline.bin" LogicalName="Mosa.Compiler.x86.ApTrampoline.bin" />
+                <Compile Include="..\Mosa.Runtime\BootProtocolMarker.cs" Link="BootProtocolMarker.cs" />
 	</ItemGroup>
 
 </Project>

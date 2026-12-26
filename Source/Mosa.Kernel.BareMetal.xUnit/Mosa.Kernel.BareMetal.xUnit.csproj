@@ -149,8 +149,15 @@
 		<Compile Include="..\Mosa.Kernel.BareMetal.x86\ApStartupTimer.cs" Link="ApStartupTimer.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x86\FirmwarePerformanceTimer.cs" Link="FirmwarePerformanceTimer.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\MultibootSpecification\MultibootV2.cs" Link="MultibootV2.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\BootProtocol.cs" Link="BootProtocol.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\BootOptionToken.cs" Link="BootOptionToken.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\BootPhysicalRange.cs" Link="BootPhysicalRange.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\BootMemory\BootMemoryMapMath.cs" Link="BootMemoryMapMath.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\PvhStartInfo.cs" Link="PvhStartInfo.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\PvhMemoryMapEntry.cs" Link="PvhMemoryMapEntry.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\PvhModuleEntry.cs" Link="PvhModuleEntry.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\MultibootSpecification\MultibootV1.cs" Link="MultibootV1.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\MultibootSpecification\MultibootV1MemoryMapEntry.cs" Link="MultibootV1MemoryMapEntry.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.Benchmark\BenchmarkWorkloads.cs" Link="Benchmarks\BenchmarkWorkloads.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.Benchmark\BenchmarkRunner.cs" Link="Benchmarks\BenchmarkRunner.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.Benchmark\BenchmarkBoot.cs" Link="Benchmarks\BenchmarkBoot.cs" />

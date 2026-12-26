@@ -50,6 +50,59 @@ public static class Boot
 
 	public static void Initialize(ulong request)
 	{
+		BootOptions.SetupStaticOptions();
+		if (request != 0 && BootOptions.IsValue("virtionetdiag", "1"))
+		{
+			InitializeVirtIONetworkProbe(request);
+			return;
+		}
+
+		InitializeSerial();
+		SSE.Setup();
+		if (request == 0 || !InitializeHeap(request))
+			Halt("MOSA X64 ERROR: NO USABLE HEAP\r\n");
+
+		Mosa.Runtime.StartUp.InitializeAssembly();
+		Mosa.Runtime.StartUp.InitializeRuntimeMetadata();
+
+		if (!Program.IsValidUserInterface())
+			Halt("MOSA X64 ERROR: UNSUPPORTED UI MODE\r\n");
+
+		if (!Program.UseConsole())
+			Halt("MOSA X64: DESKTOP NOT IMPLEMENTED\r\n");
+
+		if (!LimineConsole.Initialize(request))
+			Halt("MOSA X64 ERROR: UNSUPPORTED FRAMEBUFFER\r\n");
+
+		Shell();
+	}
+
+	private static void InitializeVirtIONetworkProbe(ulong request)
+	{
+		InitializeSerial();
+		Native.Cli();
+		SSE.Setup();
+		if (!LiminePollingHardware.TryCreate(request, 96 * 1024 * 1024, out var pollingHardware, out _, out var memoryError))
+			Halt("MOSA X64 ERROR: LIMINE MEMORY " + memoryError + "\r\n");
+
+		Mosa.Runtime.StartUp.InitializeAssembly();
+		Mosa.Runtime.StartUp.InitializeRuntimeMetadata();
+		BootSettings.EnableDebugOutput = true;
+		Debug.Setup();
+
+		if (!LimineConsole.Initialize(request))
+			Halt("MOSA X64 ERROR: UNSUPPORTED FRAMEBUFFER\r\n");
+
+		LimineConsole.Write("MOSA X64 VIRTIO POLLING PROBE\n");
+		if (LimineVirtIONetworkProbe.Run(pollingHardware, out var probeError))
+			LimineConsole.Write("VIRTIO_X64_PROBE_PASS\n");
+		else
+			LimineConsole.Write("VIRTIO_X64_PROBE_FAIL: " + probeError + "\n");
+		Halt(string.Empty);
+	}
+
+	private static void InitializeSerial()
+	{
 		Native.Out8(0x3f9, 0);
 		Native.Out8(0x3fb, 0x80);
 		Native.Out8(0x3f8, 1);
@@ -57,27 +110,6 @@ public static class Boot
 		Native.Out8(0x3fb, 3);
 		Native.Out8(0x3fa, 0xc7);
 		Native.Out8(0x3fc, 3);
-
-		SSE.Setup();
-		if (request == 0 || !InitializeHeap(request))
-			Halt("MOSA X64 ERROR: NO USABLE HEAP\r\n");
-
-		Mosa.Runtime.StartUp.InitializeAssembly();
-		Mosa.Runtime.StartUp.InitializeRuntimeMetadata();
-		BootOptions.SetupStaticOptions();
-
-		if (!Program.IsValidUserInterface())
-			Halt("MOSA X64 ERROR: UNSUPPORTED UI MODE\r\n");
-
-		if (!Program.UseConsole())
-		{
-			Halt("MOSA X64: DESKTOP NOT IMPLEMENTED\r\n");
-		}
-
-		if (!LimineConsole.Initialize(request))
-			Halt("MOSA X64 ERROR: UNSUPPORTED FRAMEBUFFER\r\n");
-
-		Shell();
 	}
 
 	private static bool InitializeHeap(ulong request)

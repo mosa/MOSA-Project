@@ -37,6 +37,12 @@ public static class LocalAPIC
 	private static uint lint0Routing;
 	private static uint lint1Routing;
 	private static int schedulerTimerCount;
+	private static ulong microvmSavedBase;
+	private static uint microvmSavedSpurious;
+	private static uint microvmSavedLint0;
+	private static uint microvmSavedLint1;
+	private static uint microvmSavedTimer;
+	private static bool microvmStateSaved;
 
 	internal static void CalibrateSchedulerTimer()
 	{
@@ -177,6 +183,112 @@ public static class LocalAPIC
 		IsInitialized = true;
 		Debug.WriteLine("x86.LocalAPIC: attached to existing BSP configuration; firmware routing unchanged");
 		Debug.WriteLineM1("I", "interrupt", "x86_apic.attached");
+	}
+
+	internal static bool SetupMicrovm(Pointer ptr)
+	{
+		IsInitialized = false;
+		Pointer = Pointer.Zero;
+		if (!PageTable.TryGetVerifiedLocalApicMapping(out var mapping) || ptr != mapping || !CheckAPIC() || !MSR.HasMSR())
+		{
+			Debug.WriteLineM1("E", "interrupt", "x86_apic.microvm_mapping_unavailable");
+			return false;
+		}
+
+		var apicBase = MSR.GetMSR(IA32_APIC_BASE_MSR);
+		const ulong addressMask = 0xFFFFF000UL;
+		if ((apicBase & IA32_APIC_BASE_MSR_X2APIC) != 0 || (apicBase >> 32) != 0 || (apicBase & addressMask) != mapping.ToUInt32())
+		{
+			Debug.WriteLineM1("E", "interrupt", "x86_apic.microvm_base_mismatch");
+			return false;
+		}
+
+		var apicId = mapping.Load32(0x20) >> 24;
+		if (apicId != Native.CpuIdEBX(1, 0) >> 24)
+		{
+			Debug.WriteLineM1("E", "interrupt", "x86_apic.microvm_id_mismatch");
+			return false;
+		}
+
+		Pointer = mapping;
+		var state = InterruptState.SaveAndDisable();
+		var savedBase = apicBase;
+		var savedSpurious = ReadRegister(0xF0);
+		var savedLint0 = ReadRegister(LVT_LINT0);
+		var savedLint1 = ReadRegister(LVT_LINT1);
+		var savedTimer = ReadRegister(0x320);
+		microvmSavedBase = savedBase;
+		microvmSavedSpurious = savedSpurious;
+		microvmSavedLint0 = savedLint0;
+		microvmSavedLint1 = savedLint1;
+		microvmSavedTimer = savedTimer;
+		microvmStateSaved = true;
+		try
+		{
+			if ((apicBase & IA32_APIC_BASE_MSR_ENABLE) == 0)
+			{
+				MSR.SetMSR(IA32_APIC_BASE_MSR, (uint)(apicBase | IA32_APIC_BASE_MSR_ENABLE), (uint)(apicBase >> 32));
+				apicBase = MSR.GetMSR(IA32_APIC_BASE_MSR);
+			}
+			if ((apicBase & IA32_APIC_BASE_MSR_ENABLE) == 0 || (apicBase & IA32_APIC_BASE_MSR_X2APIC) != 0 || (apicBase & addressMask) != mapping.ToUInt32())
+			{
+				Debug.WriteLineM1("E", "interrupt", "x86_apic.microvm_enable_failed");
+				return false;
+			}
+
+			WriteRegister(0xF0, SpuriousVector);
+			WriteRegister(LVT_LINT0, LVT_MASK);
+			WriteRegister(LVT_LINT1, LVT_MASK);
+			WriteRegister(0x320, LVT_MASK);
+			WriteRegister(0xF0, SpuriousVector | 0x100);
+			if ((ReadRegister(0xF0) & 0x1FF) != (SpuriousVector | 0x100) ||
+				(ReadRegister(LVT_LINT0) & LVT_MASK) == 0 || (ReadRegister(LVT_LINT1) & LVT_MASK) == 0 || (ReadRegister(0x320) & LVT_MASK) == 0)
+			{
+				Debug.WriteLineM1("E", "interrupt", "x86_apic.microvm_readback_failed");
+				return false;
+			}
+
+			lint0Routing = ReadRegister(LVT_LINT0);
+			lint1Routing = ReadRegister(LVT_LINT1);
+			IsInitialized = true;
+			Debug.WriteLineM1("I", "interrupt", "x86_apic.microvm_ready", "apic_id", (ulong)apicId);
+			return true;
+		}
+		finally
+		{
+			if (!IsInitialized)
+			{
+				WriteRegister(0xF0, savedSpurious);
+				WriteRegister(LVT_LINT0, savedLint0);
+				WriteRegister(LVT_LINT1, savedLint1);
+				WriteRegister(0x320, savedTimer);
+				MSR.SetMSR(IA32_APIC_BASE_MSR, (uint)savedBase, (uint)(savedBase >> 32));
+				Pointer = Pointer.Zero;
+			}
+			InterruptState.Restore(state);
+		}
+	}
+	internal static void RollbackMicrovm()
+	{
+		IsInitialized = false;
+		if (microvmStateSaved && !Pointer.IsNull)
+		{
+			var state = InterruptState.SaveAndDisable();
+			try
+			{
+				WriteRegister(0xF0, microvmSavedSpurious);
+				WriteRegister(LVT_LINT0, microvmSavedLint0);
+				WriteRegister(LVT_LINT1, microvmSavedLint1);
+				WriteRegister(0x320, microvmSavedTimer);
+				MSR.SetMSR(IA32_APIC_BASE_MSR, (uint)microvmSavedBase, (uint)(microvmSavedBase >> 32));
+			}
+			finally
+			{
+				InterruptState.Restore(state);
+			}
+		}
+		microvmStateSaved = false;
+		Pointer = Pointer.Zero;
 	}
 
 	internal static void BroadcastFixedVector(byte vector)

@@ -2292,8 +2292,14 @@ public static class IDT
 				break;
 
 			case Scheduler.IRQ.Clock:
+				var microvmTimer = PitPerformanceTimer.IsRouteActive && MicrovmInterruptController.IsInitialized;
+				if (microvmTimer)
+					PitPerformanceTimer.OnInterrupt();
 				Interrupt?.Invoke(stack.Interrupt, stack.ErrorCode);
-				PIC.SendEndOfInterrupt(stack.Interrupt);
+				if (microvmTimer)
+					LocalAPIC.SendEndOfInterrupt();
+				else
+					PIC.SendEndOfInterrupt(stack.Interrupt);
 				BareMetal.Scheduler.ClockInterrupt(stackStatePointer);
 				return;
 

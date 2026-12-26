@@ -68,6 +68,9 @@ public static class PlatformPlug
 	[Plug("Mosa.Kernel.BareMetal.Platform::ImportMemoryMap")]
 	public static void ImportMemoryMap() => LimineBoot.ImportMemoryMap();
 
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetImportMemoryMapEntryCount")]
+	public static uint GetImportMemoryMapEntryCount() => LimineBoot.GetImportMemoryMapEntryCount();
+
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetBootFramebufferResponse")]
 	public static Pointer GetBootFramebufferResponse() => LimineBoot.FramebufferResponse;
 

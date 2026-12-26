@@ -31,7 +31,7 @@ public readonly struct IOAPICEntry
 
 	public byte Reserved => Pointer.Load8(Offset.Reserved);
 
-	public uint ApicAddress => Pointer.Load8(Offset.ApicAddress);
+	public uint ApicAddress => Pointer.Load32(Offset.ApicAddress);
 
-	public uint GlobalSystemInterruptBase => Pointer.Load8(Offset.GlobalSystemInterruptBase);
+	public uint GlobalSystemInterruptBase => Pointer.Load32(Offset.GlobalSystemInterruptBase);
 }
