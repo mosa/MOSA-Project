@@ -8,8 +8,21 @@ using Xunit;
 
 namespace Mosa.DeviceDriver.xUnit;
 
-public sealed class VirtIOGpuProtocolTests
+public sealed class VirtIOGPUProtocolTests
 {
+	[Fact]
+	public void GpuDeviceTypesUseConsistentAcronymCasing()
+	{
+		Assert.Equal("VirtIOGPU", typeof(VirtIOGPU).Name);
+		Assert.Equal("VirtIOGPUProtocol", typeof(VirtIOGPUProtocol).Name);
+		Assert.Equal("IVirtIOGPUDeviceProtocol", typeof(IVirtIOGPUDeviceProtocol).Name);
+		Assert.Equal("VirtIOGPUFeaturePolicy", typeof(VirtIOGPUFeaturePolicy).Name);
+		Assert.DoesNotContain(typeof(VirtIOGPU).Assembly.GetTypes(), type =>
+			type.Namespace == typeof(VirtIOGPU).Namespace
+			&& (type.Name.StartsWith("VirtIOGpu", StringComparison.Ordinal)
+				|| type.Name.StartsWith("IVirtIOGpu", StringComparison.Ordinal)));
+	}
+
 	[Fact]
 	public void InitializeUsesOnlyVersion1AndValidatesScanouts()
 	{
@@ -162,14 +175,14 @@ public sealed class VirtIOGpuProtocolTests
 			Transport = new FakeVirtIOProtocolTransport(16, 0);
 			Transport.OfferedFeatures[1] = 1;
 			Wait = new FakeVirtIOProtocolWait();
-			Device = new VirtIODevice(Transport, Wait, new VirtIOGpuFeaturePolicy(), 16);
-			Protocol = new VirtIOGpuProtocol(Device, Wait, allocator, new FakeVirtIOMemoryOrdering(), 16);
+			Device = new VirtIODevice(Transport, Wait, new VirtIOGPUFeaturePolicy(), 16);
+			Protocol = new VirtIOGPUProtocol(Device, Wait, allocator, new FakeVirtIOMemoryOrdering(), 16);
 		}
 
 		public FakeVirtIOProtocolTransport Transport { get; }
 		public FakeVirtIOProtocolWait Wait { get; }
 		public VirtIODevice Device { get; }
-		public VirtIOGpuProtocol Protocol { get; }
+		public VirtIOGPUProtocol Protocol { get; }
 		public List<FakeVirtIOMemory> Allocations => allocator.Allocations;
 		public FakeVirtIOMemory RequestMemory => Allocations[3];
 		public FakeVirtIOMemory ResponseMemory => Allocations[4];

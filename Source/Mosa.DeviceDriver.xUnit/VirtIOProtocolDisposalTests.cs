@@ -132,13 +132,13 @@ public sealed class VirtIOProtocolDisposalTests
 			Transport.Configuration[8] = 1;
 			Wait = new FakeVirtIOProtocolWait();
 			Allocator = new FakeVirtIOMemoryAllocator();
-			var device = new VirtIODevice(Transport, Wait, new VirtIOGpuFeaturePolicy(), 16);
-			Protocol = new VirtIOGpuProtocol(device, Wait, Allocator, new FakeVirtIOMemoryOrdering(), 16);
+			var device = new VirtIODevice(Transport, Wait, new VirtIOGPUFeaturePolicy(), 16);
+			Protocol = new VirtIOGPUProtocol(device, Wait, Allocator, new FakeVirtIOMemoryOrdering(), 16);
 		}
 
 		public FakeVirtIOProtocolTransport Transport { get; }
 		public FakeVirtIOProtocolWait Wait { get; }
 		public FakeVirtIOMemoryAllocator Allocator { get; }
-		public VirtIOGpuProtocol Protocol { get; }
+		public VirtIOGPUProtocol Protocol { get; }
 	}
 }

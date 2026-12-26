@@ -5,7 +5,7 @@ namespace Mosa.DeviceDriver.VirtIO.Devices;
 /// <summary>
 /// Framework-adapter boundary for the transport-neutral VirtIO GPU protocol.
 /// </summary>
-internal interface IVirtIOGpuDeviceProtocol
+internal interface IVirtIOGPUDeviceProtocol
 {
 	void Initialize();
 

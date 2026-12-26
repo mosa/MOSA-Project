@@ -16,10 +16,10 @@ namespace Mosa.DeviceDriver.VirtIO.Devices;
 public sealed class VirtIOGPU : BaseDeviceDriver, IGraphicsDevice
 {
 	private const uint BytesPerPixel = 4;
-	private readonly Func<Device, IVirtIOGpuDeviceProtocol> protocolFactory;
+	private readonly Func<Device, IVirtIOGPUDeviceProtocol> protocolFactory;
 	private readonly Func<Device, IVirtIOFrameworkRuntime> runtimeFactory;
 	private readonly object sync = new object();
-	private IVirtIOGpuDeviceProtocol protocol;
+	private IVirtIOGPUDeviceProtocol protocol;
 	private IVirtIOFrameworkRuntime runtime;
 	private Generation generation;
 	private bool published;
@@ -53,10 +53,10 @@ public sealed class VirtIOGPU : BaseDeviceDriver, IGraphicsDevice
 		runtimeFactory = device => useAlternatePciConfiguration
 			? VirtIOFrameworkRuntime.CreateAlternate(device, hal, wait, 16)
 			: VirtIOFrameworkRuntime.Create(device, hal, wait, mapper, 16);
-		protocolFactory = device => new VirtIOGpuProtocol(runtime.Transport, runtime.Wait, runtime.Allocator, runtime.Ordering);
+		protocolFactory = device => new VirtIOGPUProtocol(runtime.Transport, runtime.Wait, runtime.Allocator, runtime.Ordering);
 	}
 
-	internal VirtIOGPU(Func<Device, IVirtIOGpuDeviceProtocol> protocolFactory, Func<Device, IVirtIOFrameworkRuntime> runtimeFactory)
+	internal VirtIOGPU(Func<Device, IVirtIOGPUDeviceProtocol> protocolFactory, Func<Device, IVirtIOFrameworkRuntime> runtimeFactory)
 	{
 		this.protocolFactory = protocolFactory ?? throw new ArgumentNullException(nameof(protocolFactory));
 		this.runtimeFactory = runtimeFactory ?? throw new ArgumentNullException(nameof(runtimeFactory));

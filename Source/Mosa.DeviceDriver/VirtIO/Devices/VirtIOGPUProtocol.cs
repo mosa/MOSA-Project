@@ -8,7 +8,7 @@ namespace Mosa.DeviceDriver.VirtIO.Devices;
 /// Synchronous VirtIO GPU 2D command protocol. Optional GPU features,
 /// including the old driver's unsupported IN_ORDER bit, are not negotiated.
 /// </summary>
-public sealed class VirtIOGpuProtocol : IVirtIOGpuDeviceProtocol
+public sealed class VirtIOGPUProtocol : IVirtIOGPUDeviceProtocol
 {
 	public const uint ControlHeaderSize = 24;
 	public const uint ResponseHeaderSize = 24;
@@ -37,11 +37,11 @@ public sealed class VirtIOGpuProtocol : IVirtIOGpuDeviceProtocol
 	private bool initialized;
 	private bool disposed;
 
-	public VirtIOGpuProtocol(IVirtIOTransport transport, IVirtIOInitializationWait wait, IVirtIOMemoryAllocator allocator, IVirtIOMemoryOrdering ordering, uint completionWaitIterations = 100000)
-		: this(new VirtIODevice(transport, wait, new VirtIOGpuFeaturePolicy(), completionWaitIterations), wait, allocator, ordering, completionWaitIterations)
+	public VirtIOGPUProtocol(IVirtIOTransport transport, IVirtIOInitializationWait wait, IVirtIOMemoryAllocator allocator, IVirtIOMemoryOrdering ordering, uint completionWaitIterations = 100000)
+		: this(new VirtIODevice(transport, wait, new VirtIOGPUFeaturePolicy(), completionWaitIterations), wait, allocator, ordering, completionWaitIterations)
 	{ }
 
-	internal VirtIOGpuProtocol(VirtIODevice device, IVirtIOInitializationWait wait, IVirtIOMemoryAllocator allocator, IVirtIOMemoryOrdering ordering, uint completionWaitIterations)
+	internal VirtIOGPUProtocol(VirtIODevice device, IVirtIOInitializationWait wait, IVirtIOMemoryAllocator allocator, IVirtIOMemoryOrdering ordering, uint completionWaitIterations)
 	{
 		this.device = device ?? throw new ArgumentNullException(nameof(device));
 		this.wait = wait ?? throw new ArgumentNullException(nameof(wait));
@@ -347,14 +347,14 @@ public sealed class VirtIOGpuProtocol : IVirtIOGpuDeviceProtocol
 	private void ThrowIfDisposed()
 	{
 		if (disposed)
-			throw new ObjectDisposedException(nameof(VirtIOGpuProtocol));
+			throw new ObjectDisposedException(nameof(VirtIOGPUProtocol));
 	}
 }
 
 /// <summary>
 /// GPU feature policy for the synchronous 2D implementation.
 /// </summary>
-public sealed class VirtIOGpuFeaturePolicy : IVirtIOFeaturePolicy
+public sealed class VirtIOGPUFeaturePolicy : IVirtIOFeaturePolicy
 {
 	public void Validate(VirtIOFeatureSet requested)
 	{
