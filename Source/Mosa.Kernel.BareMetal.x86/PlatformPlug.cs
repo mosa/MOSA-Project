@@ -120,6 +120,27 @@ public static class PlatformPlug
 	[Plug("Mosa.Kernel.BareMetal.Platform::IsPageFrameReleaseProtected")]
 	public static bool IsPageFrameReleaseProtected(Pointer address, uint count) => PageTable.IsStartupFrameReleaseProtected(address, count);
 
+	[Plug("Mosa.Kernel.BareMetal.Platform::IsDirectMapRangeWritable")]
+	public static bool IsDirectMapRangeWritable(Pointer address, uint size) => PageTable.IsWritableIdentityRange(address, size);
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::IsDeviceMappingRangeAllowed")]
+	public static bool IsDeviceMappingRangeAllowed(ulong address, ulong size)
+	{
+		if (!BootMemory.BootMemoryMapMath.IsDeviceRangeAllowed(address, size, 0, 1))
+			return false;
+		for (var index = 0u; index < BootMemory.BootMemoryMap.GetBootMemoryMapEntryCount(); index++)
+		{
+			var entry = BootMemory.BootMemoryMap.GetBootMemoryMapEntry(index);
+			if (entry.Type != BootMemory.BootMemoryType.Reserved &&
+				!BootMemory.BootMemoryMapMath.IsDeviceRangeAllowed(address, size, entry.StartAddress.ToUInt64(), entry.Size))
+				return false;
+		}
+		return true;
+	}
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::Pause")]
+	public static void Pause() => Native.Pause();
+
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetInitialGCMemoryPool")]
 	public static AddressRange GetInitialGCMemoryPool() => new AddressRange(InitialGCMemoryPoolAddress, InitialGCMemoryPoolSize);
 
@@ -181,8 +202,14 @@ public static class PlatformPlug
 		[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::PrepareFaultHandler")]
 		public static void PrepareFaultHandler() => PageTable.PrepareFaultHandler();
 
+		[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::FindAvailableVirtualPage")]
+		public static ulong FindAvailableVirtualPage(ulong startPage, uint count, ulong maximumPage) => PageTable.FindAvailableVirtualPage(startPage, count, maximumPage);
+
 		[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::MapVirtualAddressToPhysical")]
 		public static void MapVirtualAddressToPhysical(Pointer virtualAddress, Pointer physicalAddress, bool present = true) => PageTable.MapVirtualAddressToPhysical(virtualAddress, physicalAddress, present);
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::MapDevicePage")]
+		public static void MapDevicePage(Pointer virtualAddress, Pointer physicalAddress) => PageTable.MapDevicePage(virtualAddress, physicalAddress);
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::SetGCPollPagePresent")]
 		public static bool SetGCPollPagePresent(bool present) => PageTable.SetGCPollPagePresent(present);
@@ -223,6 +250,13 @@ public static class PlatformPlug
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::ServicePendingShootdown")]
 		public static void ServicePendingShootdown() => TlbShootdown.ServicePending();
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::MemoryBarrier")]
+		public static void MemoryBarrier()
+		{
+			var barrier = 0;
+			System.Threading.Interlocked.Exchange(ref barrier, 0);
+		}
 	}
 
 	[NoSafePoint]
