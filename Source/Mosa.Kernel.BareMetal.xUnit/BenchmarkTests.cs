@@ -132,7 +132,7 @@ public class BenchmarkTests
 	{
 		var lines = new List<string>();
 		BenchmarkBoot.Run(true, 0, 0, () => throw new InvalidOperationException(), lines.Add);
-		Assert.Equal(new[] { "BENCHMARKS,SKIP,performance timer unavailable" }, lines);
+		Assert.Equal(new[] { "M1 W bench skipped reason=performance_timer_unavailable" }, lines);
 	}
 
 	[Fact]
