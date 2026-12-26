@@ -104,6 +104,8 @@ internal class ClrMetadataLoader
 			type.TypeAttributes = (MosaTypeAttributes)typeDef.Attributes;
 			type.TypeCode = (MosaTypeCode)typeSig.ElementType;
 
+			LoadGenericParameterVariances(type, typeDef);
+
 			// Load members
 			foreach (var fieldDef in typeDef.Fields)
 			{
@@ -158,6 +160,29 @@ internal class ClrMetadataLoader
 				.Methods
 				.Select(x => x.GetUnderlyingObject<UnitDesc<MethodDef, MethodSig>>())
 				.ToArray();
+		}
+	}
+
+	/// <summary>
+	/// Records the variance declared for each generic type parameter of the type definition.
+	/// </summary>
+	private static void LoadGenericParameterVariances(MosaType.Mutator type, TypeDef typeDef)
+	{
+		if (!typeDef.HasGenericParameters)
+			return;
+
+		foreach (var genericParam in typeDef.GenericParameters)
+		{
+			MosaGenericParameterVariance variance;
+
+			if (genericParam.IsCovariant)
+				variance = MosaGenericParameterVariance.Covariant;
+			else if (genericParam.IsContravariant)
+				variance = MosaGenericParameterVariance.Contravariant;
+			else
+				variance = MosaGenericParameterVariance.NonVariant;
+
+			type.GenericParameterVariances.Add(variance);
 		}
 	}
 
