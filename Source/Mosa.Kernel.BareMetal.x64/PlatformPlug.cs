@@ -63,6 +63,7 @@ public static class PlatformPlug
 		RTC.Setup();
 		SerialController.WaitForWriteComplete(SerialController.COM1);
 		SerialController.Setup(SerialController.COM1);
+		CmosDiagnostics.Report();
 	}
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::ImportMemoryMap")]

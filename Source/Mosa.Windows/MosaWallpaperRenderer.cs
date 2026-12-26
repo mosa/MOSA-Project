@@ -42,13 +42,24 @@ public static class MosaWallpaperRenderer
 		if (bandCount < 1 || bandCount > 32) throw new ArgumentOutOfRangeException(nameof(bandCount));
 		progress?.Invoke(0);
 		var layoutHeight = Math.Min((double)surface.Height, surface.Width * 9.0 / 16.0);
-		var titleSize = SelectFontSize(layoutHeight * 0.095);
-		var bold = InterWallpaperFont.Create(titleSize, 700);
-		progress?.Invoke(1);
-		var regular = InterWallpaperFont.Create(titleSize, 400);
-		progress?.Invoke(2);
 		var scale = Math.Min(surface.Width / 16f, surface.Height / 9f);
-		var available = scale * 1.4f + Math.Max(1, (int)(scale * 0.20f)) + bold.Measure("MOSA") + regular.Measure(" Project");
+		var titleSize = SelectFontSize(layoutHeight * 0.095);
+		var largerSize = titleSize;
+		for (var index = 0; index < FontSizes.Length - 1; index++)
+			if (FontSizes[index] == titleSize)
+				largerSize = FontSizes[index + 1];
+		var bold = InterWallpaperFont.Create(largerSize, 700);
+		var regular = InterWallpaperFont.Create(largerSize, 400);
+		var logoAndGap = scale * 1.4f + Math.Max(1, (int)(scale * 0.20f));
+		if (logoAndGap + bold.Measure("MOSA") + regular.Measure(" Project") > surface.Width * 0.85f
+			|| bold.GetGlyph('M').BearingY > layoutHeight * 0.18)
+		{
+			bold = InterWallpaperFont.Create(titleSize, 700);
+			regular = InterWallpaperFont.Create(titleSize, 400);
+		}
+		progress?.Invoke(1);
+		progress?.Invoke(2);
+		var available = bold.Measure("MOSA") + regular.Measure(" Project");
 		var spacing = Math.Max(1, (int)(scale * 0.025f));
 		var lineGap = Math.Max(2, (int)(scale * 0.15f));
 		RasterFont subtitle = null;
@@ -276,17 +287,19 @@ public static class MosaWallpaperRenderer
 		regular.Draw(surface, " Project", textX + boldWidth, baseline, 0xFFF0F7FF, clip);
 		var spacing = Math.Max(1, (int)(scale * 0.025f));
 		var subtitleWidth = MeasureSubtitle(subtitle, subtitleBold, spacing);
-		var lineY = (int)(h * 0.265f) - upwardShift;
+		var lineGap = Math.Max(2, (int)(scale * 0.15f));
+		var lineY = Math.Max((int)(h * 0.265f) - upwardShift,
+			baseline + Math.Max(bold.Descent, regular.Descent) + subtitle.GetGlyph('O').BearingY / 2 + lineGap);
 		var subBaseline = lineY + subtitle.GetGlyph('O').BearingY / 2;
 		var titleRight = textX + boldWidth + regularWidth;
-		var lineLeft = (int)left;
+		var lineLeft = textX;
 		var subtitleLeft = lineLeft + (titleRight - lineLeft - subtitleWidth) / 2;
-		subtitle.Draw(surface, SubtitleBefore, subtitleLeft, subBaseline, 0xFFDCEAFF, clip, TextAlignment.Left, spacing);
+		var subtitleClip = clip.Intersect(new Rectangle(lineLeft, 0, Math.Max(0, titleRight - lineLeft), h));
+		subtitle.Draw(surface, SubtitleBefore, subtitleLeft, subBaseline, 0xFFDCEAFF, subtitleClip, TextAlignment.Left, spacing);
 		var emphasisLeft = subtitleLeft + subtitle.Measure(SubtitleBefore, spacing) + spacing;
-		subtitleBold.Draw(surface, SubtitleEmphasis, emphasisLeft, subBaseline, 0xFFFFFFFF, clip, TextAlignment.Left, spacing);
+		subtitleBold.Draw(surface, SubtitleEmphasis, emphasisLeft, subBaseline, 0xFFFFFFFF, subtitleClip, TextAlignment.Left, spacing);
 		var afterLeft = emphasisLeft + subtitleBold.Measure(SubtitleEmphasis, spacing) + spacing;
-		subtitle.Draw(surface, SubtitleAfter, afterLeft, subBaseline, 0xFFDCEAFF, clip, TextAlignment.Left, spacing);
-		var lineGap = Math.Max(2, (int)(scale * 0.15f));
+		subtitle.Draw(surface, SubtitleAfter, afterLeft, subBaseline, 0xFFDCEAFF, subtitleClip, TextAlignment.Left, spacing);
 		var subtitleRight = subtitleLeft + subtitleWidth;
 		surface.BlendFill(lineLeft, lineY, Math.Max(0, subtitleLeft - lineGap - lineLeft), 1, 0x80607080);
 		var rightStart = subtitleRight + lineGap;

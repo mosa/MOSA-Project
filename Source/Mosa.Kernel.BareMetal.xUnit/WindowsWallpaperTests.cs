@@ -264,7 +264,7 @@ public class WindowsWallpaperTests
 		const int width = 640;
 		const int height = 360;
 		var title = new RasterFont("Title", 8, 400, 6, 2, 0,
-			new[] { new RasterGlyph('?', 1, 1, 2, 1, 8, new byte[] { 255 }) }, new KerningPair[0], '?');
+			new[] { new RasterGlyph('?', 1, 1, 2, 1, 12, new byte[] { 255 }) }, new KerningPair[0], '?');
 		var subtitle = new RasterFont("Subtitle", 8, 400, 6, 2, 0,
 			new[] { new RasterGlyph('?', 1, 1, 4, 1, 2, new byte[] { 255 }) }, new KerningPair[0], '?');
 		var surface = new Surface(width, height, width);
@@ -278,21 +278,87 @@ public class WindowsWallpaperTests
 		const int lineY = 62;
 		Assert.Equal(((int)(height * 0.187f + 0.5f) - 1 + 1) / 2, titleY);
 		var subtitleY = lineY - 1;
-		var titleRight = (int)(left + logoSize + gap) + title.Measure("MOSA") + title.Measure(" Project");
-		var subtitleLeft = (int)left + (titleRight - (int)left - MosaWallpaperRenderer.MeasureSubtitle(subtitle, subtitle, 1)) / 2;
+		var textX = (int)(left + logoSize + gap);
+		var titleRight = textX + title.Measure("MOSA") + title.Measure(" Project");
+		var subtitleLeft = textX + (titleRight - textX - MosaWallpaperRenderer.MeasureSubtitle(subtitle, subtitle, 1)) / 2;
 		var novaLeft = subtitleLeft + subtitle.Measure("WELCOME TO ", 1) + 1;
 		var afterLeft = novaLeft + subtitle.Measure("NOVA", 1) + 1;
+		Assert.True(subtitleLeft > textX);
 		Assert.Equal(0xFFFFFFFFu, surface.GetPixel(visibleLeft, titleY));
 		Assert.Equal(0xFFDCEAFFu, surface.GetPixel(subtitleLeft + 4, subtitleY));
 		Assert.Equal(0xFFFFFFFFu, surface.GetPixel(novaLeft + 4, subtitleY));
 		Assert.Equal(0xFFDCEAFFu, surface.GetPixel(afterLeft + 4, subtitleY));
-		Assert.NotEqual(surface.GetPixel((int)left - 1, lineY), surface.GetPixel((int)left, lineY));
+		Assert.NotEqual(surface.GetPixel(textX - 1, lineY), surface.GetPixel(textX, lineY));
 		var lineGreen = (surface.GetPixel(titleRight - 1, lineY) >> 8) & 255;
 		var backgroundGreen = (surface.GetPixel(titleRight - 1, lineY + 2) >> 8) & 255;
 		Assert.True(lineGreen > backgroundGreen + 20);
 		var outsideGreen = (int)((surface.GetPixel(titleRight + 1, lineY) >> 8) & 255);
 		var outsideBackgroundGreen = (int)((surface.GetPixel(titleRight + 1, lineY + 2) >> 8) & 255);
 		Assert.InRange(System.Math.Abs(outsideGreen - outsideBackgroundGreen), 0, 2);
+	}
+
+	[Fact]
+	public void OversizedSubtitleIsClippedBeforeTheDiamond()
+	{
+		const int width = 640;
+		const int height = 360;
+		var title = Font();
+		var subtitle = new RasterFont("Wide", 8, 400, 6, 2, 0,
+			new[] { new RasterGlyph('?', 1, 1, 0, 1, 10, new byte[] { 255 }) }, new KerningPair[0], '?');
+		var surface = new Surface(width, height, width);
+		MosaWallpaperRenderer.Render(surface, title, title, subtitle);
+		var scale = height / 9f;
+		var logoSize = scale * 1.4f;
+		var gap = (int)(scale * 0.20f);
+		var left = (width - (logoSize + gap + title.Measure("MOSA") + title.Measure(" Project"))) * 0.5f;
+		var textX = (int)(left + logoSize + gap);
+		var titleRight = textX + title.Measure("MOSA") + title.Measure(" Project");
+		var lineY = (int)(height * 0.265f) - ((int)(height * 0.187f + 0.5f) - 1) / 2;
+		var visiblePixels = 0;
+		for (var x = 0; x < width; x++)
+		{
+			var pixel = surface.GetPixel(x, lineY - 1);
+			if (pixel != 0xFFDCEAFFu && pixel != 0xFFFFFFFFu) continue;
+			Assert.InRange(x, textX, titleRight - 1);
+			visiblePixels++;
+		}
+		Assert.True(visiblePixels > 0);
+	}
+
+	[Fact]
+	public void BundledTitleUsesLargerFontAtDesktopResolution()
+	{
+		const int width = 640;
+		const int height = 360;
+		var surface = new Surface(width, height, width);
+		var expected = new Surface(width, height, width);
+		var bold = InterWallpaperFont.Create(56, 700);
+		var regular = InterWallpaperFont.Create(56, 400);
+		var scale = height / 9f;
+		var logoSize = scale * 1.4f;
+		var gap = (int)(scale * 0.20f);
+		var left = (width - (logoSize + gap + bold.Measure("MOSA") + regular.Measure(" Project"))) * 0.5f;
+		var textX = (int)(left + logoSize + gap);
+		var bearing = bold.GetGlyph('M').BearingY;
+		var baseline = (int)(height * 0.187f + bearing * 0.5f);
+		baseline -= Math.Max(0, (baseline - bearing) / 2);
+		var clip = new Rectangle(0, 0, width, height);
+		bold.Draw(expected, "MOSA", textX, baseline, 0xFFFFFFFF, clip);
+		regular.Draw(expected, " Project", textX + bold.Measure("MOSA"), baseline, 0xFFF0F7FF, clip);
+		var checkedPixels = 0;
+		MosaWallpaperRenderer.Render(surface, step =>
+		{
+			if (step != 9) return;
+			for (var y = 0; y <= baseline; y++)
+				for (var x = textX; x < width; x++)
+				{
+					var pixel = expected.GetPixel(x, y);
+					if (pixel != 0xFFFFFFFFu && pixel != 0xFFF0F7FFu) continue;
+					Assert.Equal(pixel, surface.GetPixel(x, y));
+					checkedPixels++;
+				}
+		});
+		Assert.True(checkedPixels > 100);
 	}
 
 	[Fact]
