@@ -139,6 +139,7 @@ public static class IRTransforms
 		Move64.Instance,
 		MulSigned64.Instance,
 		MulUnsigned64.Instance,
+		MulHu64.Instance,
 		ShiftLeft64.Instance,
 		ShiftRight64.Instance,
 		SignExtend16x64.Instance,

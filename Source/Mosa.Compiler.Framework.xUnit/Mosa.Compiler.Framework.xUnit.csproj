@@ -36,6 +36,11 @@
 		<ProjectReference Include="..\Mosa.Utility.BootImage\Mosa.Utility.BootImage.csproj" />
 		<ProjectReference Include="..\Mosa.Utility.FuzzyGenerator\Mosa.Utility.FuzzyGenerator.csproj" />
 		<ProjectReference Include="..\Mosa.Utility.SourceCodeGenerator\Mosa.Utility.SourceCodeGenerator.csproj" />
+		<ProjectReference Include="..\Mosa.Plug.Korlib\Mosa.Plug.Korlib.csproj" ReferenceOutputAssembly="false" />
+		<ProjectReference Include="..\Mosa.Plug.Korlib.x86\Mosa.Plug.Korlib.x86.csproj" ReferenceOutputAssembly="false" />
+		<ProjectReference Include="..\Mosa.Plug.Korlib.x64\Mosa.Plug.Korlib.x64.csproj" ReferenceOutputAssembly="false" />
+		<ProjectReference Include="..\Mosa.Plug.Korlib.ARM32\Mosa.Plug.Korlib.ARM32.csproj" ReferenceOutputAssembly="false" />
+		<ProjectReference Include="..\Mosa.Plug.Korlib.ARM64\Mosa.Plug.Korlib.ARM64.csproj" ReferenceOutputAssembly="false" />
 	</ItemGroup>
 
 </Project>

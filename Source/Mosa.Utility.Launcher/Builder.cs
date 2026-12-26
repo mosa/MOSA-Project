@@ -64,6 +64,10 @@ public class Builder : BaseLauncher
 				MosaSettings.LinkerFormat = "elf64";
 				MosaSettings.BaseAddress = 0xffffffff80000000;
 			}
+			else if (MosaSettings.MultibootVersion == "pvh")
+			{
+				MosaSettings.LinkerFormat = "elf64";
+			}
 
 			if (!Compile())
 			{

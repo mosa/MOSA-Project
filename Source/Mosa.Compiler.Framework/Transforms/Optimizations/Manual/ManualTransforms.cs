@@ -289,6 +289,7 @@ public static class ManualTransforms
 
 		StrengthReduction.DivUnsignedMagicNumber32.Instance,
 		StrengthReduction.DivUnsignedMagicNumber64.Instance,
+		StrengthReduction.RemUnsignedMagicNumber64.Instance,
 
 		NonSSA.Move32.Instance,
 		NonSSA.Move32Constant.Instance,
