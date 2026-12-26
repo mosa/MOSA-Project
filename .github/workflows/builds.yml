@@ -65,7 +65,7 @@ jobs:
       - name: Create Package - Mosa.DeviceSystem
         run: nuget pack Source\Mosa.Packages\Mosa.DeviceSystem.nuspec -OutputDirectory bin\nupkg -Version ${{ env.BUILD_VERSION }}
       - name: Create Package - Mosa.Templates
-        run: dotnet pack Source\Mosa.Templates\Mosa.Templates.csproj -o bin\nupkg /p:Version=${{ env.BUILD_VERSION }}
+        run: dotnet pack Source\Mosa.Templates\Mosa.Templates.csproj -o bin\nupkg /p:Version=${{ env.BUILD_VERSION }} /p:PackageVersion=${{ env.BUILD_VERSION }}
       - name: Store Nuget Packages Artifact
         uses: actions/upload-artifact@v7
         with:
