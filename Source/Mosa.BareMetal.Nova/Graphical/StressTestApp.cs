@@ -5,10 +5,11 @@ using System.Threading;
 using Mosa.DeviceSystem.Keyboard;
 using Mosa.Kernel.BareMetal;
 using Mosa.Windows;
+using KernelThread = Mosa.Kernel.BareMetal.Thread;
 
 namespace Mosa.BareMetal.Nova.Graphical;
 
-/// <summary>Reusable, cooperatively paused scheduler workers; closing the app stops their work.</summary>
+/// <summary>Cooperatively paused stress workers that terminate when the test stops.</summary>
 internal sealed class StressTestApp
 {
 	internal const int MandelbrotSize = 256;
@@ -26,8 +27,8 @@ internal sealed class StressTestApp
 		internal int TimingVersion;
 		internal int StartTenths = -1;
 		internal int EndTenths = -1;
-		internal uint Slot;
-		internal bool Created;
+		internal int StopRequested;
+		internal KernelThread Thread;
 		internal uint[] Memory;
 	}
 
@@ -60,7 +61,7 @@ internal sealed class StressTestApp
 			var worker = workers[index];
 			var y = 88 + index * 28;
 			Draw(surface, glyphs, 8, y, (index + 1) + ". " + names[index], 0xFFFFFFFF);
-			var id = worker.Created && Scheduler.TryGetThread(worker.Slot, out var thread) ? thread.ID.ToString() : "-";
+			var id = worker.Thread != null ? worker.Thread.ID.ToString() : "-";
 			Draw(surface, glyphs, 168, y, id, 0xFFFFFFFF);
 			Draw(surface, glyphs, 256, y, Read(ref worker.Batches).ToString(), 0xFFFFFFFF);
 			var enabled = Read(ref worker.Enabled) != 0;
@@ -102,6 +103,9 @@ internal sealed class StressTestApp
 
 	internal void Update()
 	{
+		for (var index = 0; index < workers.Length; index++)
+			ReconcileWorker(index);
+
 		if (!randomCycle)
 			return;
 		var frequency = Platform.GetPerformanceCounterFrequency();
@@ -147,7 +151,11 @@ internal sealed class StressTestApp
 		if (!enabled)
 			SetRandomCycle(false);
 		for (var index = 0; index < workers.Length; index++)
+		{
 			SetEnabled(index, enabled);
+			if (!enabled && workers[index].Thread != null)
+				Interlocked.Exchange(ref workers[index].StopRequested, 1);
+		}
 	}
 
 	private void SetManually(int index, bool enabled)
@@ -160,14 +168,29 @@ internal sealed class StressTestApp
 	private static void SetEnabled(int index, bool enabled)
 	{
 		var worker = workers[index];
-		if (enabled && !worker.Created)
+		Interlocked.Exchange(ref worker.Enabled, enabled ? 1 : 0);
+		ReconcileWorker(index);
+		Mosa.Kernel.BareMetal.Debug.WriteLineM1("I", "nova", "stress.worker.updated", "worker", (ulong)(index + 1), "enabled", enabled ? 1UL : 0UL);
+	}
+
+	private static void ReconcileWorker(int index)
+	{
+		var worker = workers[index];
+		if (worker.Thread != null && Read(ref worker.StopRequested) != 0)
+		{
+			if (!Scheduler.TryRecycleThread(worker.Thread))
+				return;
+			Debug.WriteLineM1("I", "nova", "stress.worker.retired", "worker", (ulong)(index + 1), "thread", worker.Thread.ID);
+			worker.Thread = null;
+			worker.Memory = null;
+			Interlocked.Exchange(ref worker.StopRequested, 0);
+		}
+
+		if (worker.Thread == null && Read(ref worker.Enabled) != 0)
 		{
 			worker.Memory = new uint[65536];
-			worker.Slot = Scheduler.CreateThread(entryPoints[index], names[index], SchedulerPriority.Low);
-			worker.Created = true;
+			worker.Thread = Scheduler.CreateRecyclableThread(entryPoints[index], names[index], SchedulerPriority.Low);
 		}
-		Interlocked.Exchange(ref worker.Enabled, enabled ? 1 : 0);
-		Mosa.Kernel.BareMetal.Debug.WriteLineM1("I", "nova", "stress.worker.updated", "worker", (ulong)(index + 1), "enabled", enabled ? 1UL : 0UL);
 	}
 
 	private static int Read(ref int value) => Interlocked.CompareExchange(ref value, 0, 0);
@@ -212,6 +235,8 @@ internal sealed class StressTestApp
 		var worker = workers[index];
 		for (;;)
 		{
+			if (Read(ref worker.StopRequested) != 0)
+				return;
 			if (Read(ref worker.Enabled) == 0)
 			{
 				Scheduler.IdleForStatistics();
@@ -220,7 +245,7 @@ internal sealed class StressTestApp
 			var started = GetUptimeTenths();
 			Interlocked.Exchange(ref worker.RowsCompleted, 0);
 			var row = 0;
-			for (; row < MandelbrotSize && Read(ref worker.Enabled) != 0; row++)
+			for (; row < MandelbrotSize && Read(ref worker.Enabled) != 0 && Read(ref worker.StopRequested) == 0; row++)
 			{
 				GenerateMandelbrotRow(worker.Memory, row);
 				Interlocked.Exchange(ref worker.RowsCompleted, row + 1);
@@ -266,6 +291,8 @@ internal sealed class StressTestApp
 		uint value = 1;
 		for (;;)
 		{
+			if (Read(ref worker.StopRequested) != 0)
+				return;
 			if (Read(ref worker.Enabled) == 0)
 			{
 				Scheduler.IdleForStatistics();

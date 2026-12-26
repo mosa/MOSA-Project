@@ -11,7 +11,51 @@ public class StressTestAppTests : IDisposable
 {
 	public StressTestAppTests() => Platform.PerformanceCounterFrequency = 1;
 
-	public void Dispose() => Platform.PerformanceCounterFrequency = 0;
+	public void Dispose()
+	{
+		var app = new StressTestApp();
+		app.Stop();
+		foreach (var worker in Scheduler.RecyclableThreads)
+			worker.Thread.Status = System.Threading.ThreadStatus.Terminated;
+		app.Update();
+		Scheduler.RecyclableThreads.Clear();
+		Platform.PerformanceCounterFrequency = 0;
+	}
+
+	[Fact]
+	public void StoppingAllWorkersTerminatesAndDefersRestartUntilRetired()
+	{
+		var app = new StressTestApp();
+		app.KeyPressed(new Key { Character = 'a' });
+		Assert.Equal(5, Scheduler.RecyclableThreads.Count);
+		var original = Scheduler.RecyclableThreads.ToArray();
+
+		app.KeyPressed(new Key { Character = 'o' });
+		app.KeyPressed(new Key { Character = 'a' });
+		app.Update();
+		Assert.Equal(5, Scheduler.RecyclableThreads.Count);
+		foreach (var worker in original)
+		{
+			worker.Start();
+			worker.Thread.Status = System.Threading.ThreadStatus.Terminated;
+		}
+
+		app.Update();
+		Assert.Equal(10, Scheduler.RecyclableThreads.Count);
+		Assert.All(Scheduler.RecyclableThreads.Skip(5), worker => Assert.Equal(System.Threading.ThreadStatus.Running, worker.Thread.Status));
+	}
+
+	[Fact]
+	public void ClosingStopsPausedWorkers()
+	{
+		var app = new StressTestApp();
+		app.KeyPressed(new Key { Character = 'a' });
+		app.KeyPressed(new Key { Character = '1' });
+		app.Stop();
+
+		foreach (var worker in Scheduler.RecyclableThreads)
+			worker.Start();
+	}
 
 	[Fact]
 	public void RandomCyclingIsUnavailableWithoutPerformanceCounter()
