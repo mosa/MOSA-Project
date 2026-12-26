@@ -1,5 +1,6 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System;
 using System.Runtime.InteropServices;
 using Mosa.Runtime.Plug;
 
@@ -37,27 +38,21 @@ internal static class Math
 		return bits.Value;
 	}
 
-	[Plug("System.Math::Ceiling")]
-	internal static double Ceiling(double a)
-	{
-		return 0; // TODO
-	}
-
 	[Plug("System.Math::Log")]
 	internal static double Log(double d)
 	{
-		return 0; // TODO
+		throw new NotImplementedException("Math.Log is not implemented.");
 	}
 
 	[Plug("System.Math::FMod")]
 	internal static double FMod(double x, double y)
 	{
-		return 0; // TODO
+		return x % y;
 	}
 
 	[Plug("System.Math::ModF")]
 	internal static unsafe double ModF(double x, double* intptr)
 	{
-		return 0; // TODO
+		throw new NotImplementedException("Math.ModF is not implemented.");
 	}
 }
