@@ -30,7 +30,7 @@
 		},
 		{
 			"Name": "Mrc",
-			"Commutative": "true",
+			"Commutative": "false",
 			"FamilyName": "ARM32",
 			"FlagsCleared": "",
 			"FlagsModified": "",
@@ -62,7 +62,7 @@
 		},
 		{
 			"Name": "Mcr",
-			"Commutative": "true",
+			"Commutative": "false",
 			"FamilyName": "ARM32",
 			"FlagsCleared": "",
 			"FlagsModified": "",
@@ -119,7 +119,7 @@
 		},
 		{
 			"Name": "AdcRegShift",
-			"Commutative": "true",
+			"Commutative": "false",
 			"FamilyName": "ARM32",
 			"FlagsCleared": "",
 			"FlagsModified": "",
@@ -164,7 +164,7 @@
 		},
 		{
 			"Name": "AddRegShift",
-			"Commutative": "true",
+			"Commutative": "false",
 			"FamilyName": "ARM32",
 			"FlagsCleared": "",
 			"FlagsModified": "",
@@ -209,7 +209,7 @@
 		},
 		{
 			"Name": "AndRegShift",
-			"Commutative": "true",
+			"Commutative": "false",
 			"FamilyName": "ARM32",
 			"FlagsCleared": "",
 			"FlagsModified": "",
@@ -302,7 +302,7 @@
 		},
 		{
 			"Name": "CmnRegShift",
-			"Commutative": "true",
+			"Commutative": "false",
 			"FamilyName": "ARM32",
 			"FlagsCleared": "",
 			"FlagsModified": "CNZV",
@@ -323,7 +323,7 @@
 		},
 		{
 			"Name": "Cmp",
-			"Commutative": "true",
+			"Commutative": "false",
 			"FamilyName": "ARM32",
 			"FlagsCleared": "",
 			"FlagsModified": "CNZV",
@@ -348,7 +348,7 @@
 		},
 		{
 			"Name": "CmpRegShift",
-			"Commutative": "true",
+			"Commutative": "false",
 			"FamilyName": "ARM32",
 			"FlagsCleared": "",
 			"FlagsModified": "CNZV",
@@ -394,7 +394,7 @@
 		},
 		{
 			"Name": "EorRegShift",
-			"Commutative": "true",
+			"Commutative": "false",
 			"FamilyName": "ARM32",
 			"FlagsCleared": "",
 			"FlagsModified": "",
@@ -716,7 +716,7 @@
 		},
 		{
 			"Name": "TeqRegShift",
-			"Commutative": "true",
+			"Commutative": "false",
 			"FamilyName": "ARM32",
 			"FlagsCleared": "",
 			"FlagsModified": "CNZV",
@@ -762,7 +762,7 @@
 		},
 		{
 			"Name": "TstRegShift",
-			"Commutative": "true",
+			"Commutative": "false",
 			"FamilyName": "ARM32",
 			"FlagsCleared": "",
 			"FlagsModified": "CNZV",
@@ -1947,7 +1947,7 @@
 		},
 		{
 			"Name": "VSub",
-			"Commutative": "true",
+			"Commutative": "false",
 			"FamilyName": "ARM32",
 			"FlagsCleared": "",
 			"FlagsModified": "",
@@ -1991,7 +1991,7 @@
 		},
 		{
 			"Name": "VDiv",
-			"Commutative": "true",
+			"Commutative": "false",
 			"FamilyName": "ARM32",
 			"FlagsCleared": "",
 			"FlagsModified": "",
@@ -2013,7 +2013,7 @@
 		},
 		{
 			"Name": "VMov",
-			"Commutative": "true",
+			"Commutative": "false",
 			"FamilyName": "ARM32",
 			"FlagsCleared": "",
 			"FlagsModified": "",
@@ -2054,7 +2054,7 @@
 		},
 		{
 			"Name": "VMov2FP",
-			"Commutative": "true",
+			"Commutative": "false",
 			"FamilyName": "ARM32",
 			"FlagsCleared": "",
 			"FlagsModified": "",
@@ -2076,7 +2076,7 @@
 		},
 		{
 			"Name": "VMov2U",
-			"Commutative": "true",
+			"Commutative": "false",
 			"FamilyName": "ARM32",
 			"FlagsCleared": "",
 			"FlagsModified": "",
@@ -2098,7 +2098,7 @@
 		},
 		{
 			"Name": "VMov2S",
-			"Commutative": "true",
+			"Commutative": "false",
 			"FamilyName": "ARM32",
 			"FlagsCleared": "",
 			"FlagsModified": "",
@@ -2120,7 +2120,7 @@
 		},
 		{
 			"Name": "VCmp",
-			"Commutative": "true",
+			"Commutative": "false",
 			"FamilyName": "ARM32",
 			"FlagsCleared": "",
 			"FlagsModified": "",
@@ -2147,7 +2147,7 @@
 		},
 		{
 			"Name": "VMrs",
-			"Commutative": "true",
+			"Commutative": "false",
 			"FamilyName": "ARM32",
 			"FlagsCleared": "",
 			"FlagsModified": "",
@@ -2169,7 +2169,7 @@
 		},
 		{
 			"Name": "VMrs_APSR",
-			"Commutative": "true",
+			"Commutative": "false",
 			"FamilyName": "ARM32",
 			"FlagsCleared": "",
 			"FlagsModified": "NZCV",
@@ -2190,7 +2190,7 @@
 		},
 		{
 			"Name": "VMsr",
-			"Commutative": "true",
+			"Commutative": "false",
 			"FamilyName": "ARM32",
 			"FlagsCleared": "",
 			"FlagsModified": "",

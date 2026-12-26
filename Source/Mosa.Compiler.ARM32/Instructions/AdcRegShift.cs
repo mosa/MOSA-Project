@@ -16,8 +16,6 @@ public sealed class AdcRegShift : ARM32Instruction
 	{
 	}
 
-	public override bool IsCommutative => true;
-
 	public override bool IsCarryFlagUsed => true;
 
 	public override void Emit(Node node, OpcodeEncoder opcodeEncoder)

@@ -16,8 +16,6 @@ public sealed class AndRegShift : ARM32Instruction
 	{
 	}
 
-	public override bool IsCommutative => true;
-
 	public override void Emit(Node node, OpcodeEncoder opcodeEncoder)
 	{
 		System.Diagnostics.Debug.Assert(node.ResultCount == 1);

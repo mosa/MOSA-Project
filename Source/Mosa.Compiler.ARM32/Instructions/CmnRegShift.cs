@@ -16,8 +16,6 @@ public sealed class CmnRegShift : ARM32Instruction
 	{
 	}
 
-	public override bool IsCommutative => true;
-
 	public override bool IsZeroFlagModified => true;
 
 	public override bool IsCarryFlagModified => true;
