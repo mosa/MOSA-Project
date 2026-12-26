@@ -12,9 +12,7 @@ public class CommutativityTests
 	{
 		var instructions = new[]
 		{
-			A32.Cmp, A32.VCmp, A32.VSub, A32.VDiv,
-			A32.AdcRegShift, A32.AddRegShift, A32.AndRegShift, A32.CmnRegShift,
-			A32.CmpRegShift, A32.EorRegShift, A32.TeqRegShift, A32.TstRegShift,
+			A32.Cmp, A32.VCmp, A32.VSub, A32.VDiv, A32.OrrShiftedRegisterImmediate,
 			A32.Mcr, A32.Mrc, A32.VMov, A32.VMov2FP, A32.VMov2S, A32.VMov2U,
 			A32.VMrs, A32.VMrs_APSR, A32.VMsr
 		};

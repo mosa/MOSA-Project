@@ -31,7 +31,7 @@ public sealed class Ldm : ARM32Instruction
 			opcodeEncoder.Append1Bit(node.IsWriteback ? 1 : 0);
 			opcodeEncoder.Append1Bit(0b1);
 			opcodeEncoder.Append4Bits(node.Operand1.Register.RegisterCode);
-			opcodeEncoder.Append16BitImmediate(node.Operand2);
+			opcodeEncoder.Append16BitImmediate(node.Operand3);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 			return;
