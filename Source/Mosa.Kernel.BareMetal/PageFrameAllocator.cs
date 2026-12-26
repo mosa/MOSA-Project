@@ -47,7 +47,9 @@ public static class PageFrameAllocator
 
 		PhysicalMemoryEnd = BootMemoryMap.GetPhysicalMemoryEnd();
 
-		TotalPages = (uint)(PhysicalMemoryEnd.ToUInt64() / Page.Size);
+		if (!BootMemoryMapMath.TryGetTotalPages(PhysicalMemoryEnd.ToUInt64(), Page.Size, out var totalPages))
+			Debug.Fatal();
+		TotalPages = totalPages;
 		var pagesPerBitMap = Page.Size * 8;
 		var bitMapCount = TotalPages / pagesPerBitMap;
 		if (TotalPages % pagesPerBitMap != 0)
@@ -79,19 +81,8 @@ public static class PageFrameAllocator
 			if (!entry.IsAvailable)
 				continue;
 
-			var start = Alignment.AlignUp(entry.StartAddress.ToInt64(), Page.Size);
-			var end = Alignment.AlignDown(entry.EndAddress.ToInt64(), Page.Size);
-
-			if (end <= start)
-				continue;
-
-			var startPage64 = (ulong)start / Page.Size;
-			if (startPage64 >= TotalPages)
-				continue;
-
-			var startPage = (uint)startPage64;
-			var pages = (uint)Math.Min((ulong)(end - start) / Page.Size, TotalPages - startPage);
-			if (pages == 0)
+			if (!BootMemoryMapMath.TryGetAvailablePageRange(entry.StartAddress.ToUInt64(), entry.Size, Page.Size, TotalPages,
+				out var startPage, out var pages))
 				continue;
 
 			var endPage = startPage + pages - 1;
@@ -112,19 +103,8 @@ public static class PageFrameAllocator
 			if (entry.IsAvailable)
 				continue;
 
-			var start = Alignment.AlignDown(entry.StartAddress.ToInt64(), Page.Size);
-			var end = Alignment.AlignUp(entry.EndAddress.ToInt64(), Page.Size);
-
-			if (end <= start)
-				continue;
-
-			var startPage64 = (ulong)start / Page.Size;
-			if (startPage64 >= TotalPages)
-				continue;
-
-			var startPage = (uint)startPage64;
-			var pages = (uint)Math.Min((ulong)(end - start) / Page.Size, TotalPages - startPage);
-			if (pages == 0)
+			if (!BootMemoryMapMath.TryGetReservedPageRange(entry.StartAddress.ToUInt64(), entry.Size, Page.Size, TotalPages,
+				out var startPage, out var pages))
 				continue;
 
 			var endPage = startPage + pages - 1;
@@ -158,7 +138,7 @@ public static class PageFrameAllocator
 
 	private static void ReleaseLocked(Pointer page, uint count)
 	{
-		if (count == 0 || count > UsedPages || page.ToUInt64() % Page.Size != 0)
+		if (page.IsNull || count == 0 || count > UsedPages || page.ToUInt64() % Page.Size != 0)
 			Debug.Fatal();
 
 		var start = ConvertToPageNumber(page);
@@ -246,7 +226,11 @@ public static class PageFrameAllocator
 
 				//Debug.WriteLine(" > Return: ", new Hex(at));
 
-				return new Pointer((ulong)at * Page.Size);
+				var address = (ulong)at * Page.Size;
+				if (address > ulong.MaxValue - (ulong)(count - 1) * Page.Size || address + (ulong)count * Page.Size > PhysicalMemoryEnd.ToUInt64() ||
+					Pointer.Size == 4 && address + (ulong)count * Page.Size > BootPhysicalRange.X86AddressSpaceSize)
+					Debug.Fatal();
+				return new Pointer(address);
 			}
 			else
 			{
@@ -319,7 +303,10 @@ public static class PageFrameAllocator
 
 	public static uint ConvertToPageNumber(Pointer page)
 	{
-		return (uint)(page.ToUInt64() / Page.Size);
+		var pageNumber = page.ToUInt64() / Page.Size;
+		if (pageNumber >= TotalPages || pageNumber > uint.MaxValue)
+			Debug.Fatal();
+		return (uint)pageNumber;
 	}
 
 	#endregion Public API

@@ -13,17 +13,33 @@ namespace Mosa.Kernel.BareMetal
 
 	internal static class PageFrameAllocator
 	{
-		internal static uint TotalPages => 0;
+		internal static uint TotalPages;
 		internal static uint UsedPages => 0;
 		internal static uint FreePages => 0;
+		internal static uint ReservedStart;
+		internal static uint ReservedCount;
+		internal static int ReservationCalls;
 		internal static Pointer Allocate(uint count = 1) => throw new NotSupportedException();
 		internal static uint ConvertToPageNumber(Pointer page) => throw new NotSupportedException();
-		internal static void ReservePages(uint start, uint count) => throw new NotSupportedException();
+		internal static void ReservePages(uint start, uint count)
+		{
+			ReservedStart = start;
+			ReservedCount = count;
+			ReservationCalls++;
+		}
 	}
 
 	internal static class PageTable
 	{
-		internal static void MapVirtualAddressToPhysical(Pointer virtualPage, Pointer physicalPage, bool present) => throw new NotSupportedException();
+		internal static int MappingCalls;
+		internal static ulong LastVirtualAddress;
+		internal static ulong LastPhysicalAddress;
+		internal static void MapVirtualAddressToPhysical(Pointer virtualPage, Pointer physicalPage, bool present)
+		{
+			LastVirtualAddress = virtualPage.ToUInt64();
+			LastPhysicalAddress = physicalPage.ToUInt64();
+			MappingCalls++;
+		}
 		internal static Pointer GetPhysicalAddressFromVirtual(Pointer virtualPage) => throw new NotSupportedException();
 	}
 }
@@ -32,6 +48,48 @@ namespace Mosa.Kernel.BareMetal.xUnit
 {
 	public class VirtualPageAllocatorTests
 	{
+		private static void ResetPhysicalMapping(uint totalPages)
+		{
+			PageFrameAllocator.TotalPages = totalPages;
+			PageFrameAllocator.ReservedStart = 0;
+			PageFrameAllocator.ReservedCount = 0;
+			PageFrameAllocator.ReservationCalls = 0;
+			PageTable.MappingCalls = 0;
+			PageTable.LastVirtualAddress = 0;
+			PageTable.LastPhysicalAddress = 0;
+		}
+
+		[Fact]
+		public void MapPhysicalAllowsFramebufferOutsideTrackedMemory()
+		{
+			ResetPhysicalMapping(256 * 1024 * 1024 / Page.Size);
+			const ulong address = 0xFD000000UL;
+
+			var result = VirtualPageAllocator.MapPhysical(new Pointer(address), 3 * Page.Size);
+
+			Assert.Equal(address, result.ToUInt64());
+			Assert.Equal(0, PageFrameAllocator.ReservationCalls);
+			Assert.Equal(3, PageTable.MappingCalls);
+			Assert.Equal(address + 2 * Page.Size, PageTable.LastVirtualAddress);
+			Assert.Equal(address + 2 * Page.Size, PageTable.LastPhysicalAddress);
+		}
+
+		[Fact]
+		public void MapPhysicalReservesOnlyTrackedPagesAtMemoryBoundary()
+		{
+			ResetPhysicalMapping(16);
+			var address = new Pointer(14 * Page.Size);
+
+			var result = VirtualPageAllocator.MapPhysical(address, 4 * Page.Size);
+
+			Assert.Equal(address, result);
+			Assert.Equal(1, PageFrameAllocator.ReservationCalls);
+			Assert.Equal(14u, PageFrameAllocator.ReservedStart);
+			Assert.Equal(2u, PageFrameAllocator.ReservedCount);
+			Assert.Equal(4, PageTable.MappingCalls);
+			Assert.Equal(17 * Page.Size, PageTable.LastPhysicalAddress);
+		}
+
 		[Fact]
 		public void ConcurrentReservationsAreDisjointAndContiguous()
 		{

@@ -150,12 +150,17 @@ internal static class PageTable
 		Debug.WriteLineM1("T", "memory", "x86_page_table.identity.begin");
 		Debug.WriteLineM1("T", "memory", "x86_page_table.identity.start", "address", start);
 
-		var end = start + (pages * Page.Size);
+		var startAddress = start.ToUInt64();
+		var byteCount = (ulong)pages * Page.Size;
+		if (pages == 0 || startAddress > ulong.MaxValue - byteCount || startAddress + byteCount > BootPhysicalRange.X86AddressSpaceSize)
+			Debug.Fatal();
+		var end = startAddress + byteCount;
 
 		Debug.WriteLineM1("T", "memory", "x86_page_table.identity.end", "address", end);
 
-		for (var page = start; page < end; page += Page.Size)
+		for (var offset = 0UL; offset < byteCount; offset += Page.Size)
 		{
+			var page = new Pointer(startAddress + offset);
 			MapVirtualAddressToPhysical(page, page, true);
 		}
 
@@ -236,6 +241,14 @@ internal static class PageTable
 			StartupMappingVerifier.IsWritableIdentityRange(PageDirectory, PageTables, start.ToUInt32(), size);
 	}
 
+	internal static bool IsWritableIdentityRange(Pointer start, uint size)
+	{
+		if (PageTables.IsNull || start.ToUInt64() > uint.MaxValue || size == 0 || start.ToUInt64() + size > 0x100000000UL)
+			return false;
+		return StartupMappingVerifier.IsSupportedPagingMode(Native.GetCR0(), Native.GetCR3(), Native.GetCR4(), PageDirectory.ToUInt32()) &&
+			StartupMappingVerifier.IsWritableIdentityRange(PageDirectory, PageTables, start.ToUInt32(), size);
+	}
+
 	internal static bool HasNoStartupAliases(Pointer trampoline, Pointer handoff, Pointer stack)
 		=> StartupMappingVerifier.HasNoStartupAliases(PageDirectory, PageTables, trampoline.ToUInt32(), handoff.ToUInt32(), stack.ToUInt32());
 
@@ -292,6 +305,178 @@ internal static class PageTable
 
 		mapping = localApicMapping;
 		return true;
+	}
+
+	public static ulong FindAvailableVirtualPage(ulong startPage, uint count, ulong maximumPage)
+	{
+		var interruptState = TlbShootdown.Enter();
+		while (Interlocked.CompareExchange(ref mappingLock, 1, 0) != 0)
+			TlbShootdown.ServicePending();
+		try
+		{
+			if (PageDirectory.IsNull || PageTables.IsNull || count == 0 || startPage > uint.MaxValue || maximumPage >= uint.MaxValue)
+				Debug.Fatal();
+
+			var candidate = startPage;
+			while (candidate < maximumPage && count <= maximumPage - candidate)
+			{
+				var found = true;
+				for (var offset = 0u; offset < count; offset++)
+				{
+					var page = candidate + offset;
+					var address = page * Page.Size;
+					var directoryIndex = (uint)address >> 22;
+					var directoryEntry = PageDirectory.Load32(directoryIndex << 2);
+					if (!PageTableMappingRules.IsPresentPageDirectoryEntry(directoryEntry))
+						continue;
+
+					var expectedTable = PageTables.ToUInt32() + directoryIndex * Page.Size;
+					const uint relevantFlags = Constant.Present | Constant.ReadWrite | Constant.WriteThrough | Constant.CacheDisable | (1u << 7);
+					if ((directoryEntry & (0xFFFFF000u | relevantFlags)) != (expectedTable | Constant.Present | Constant.ReadWrite))
+					{
+						Debug.WriteLine("x86.PageTable: invalid page-directory entry during virtual range scan");
+						Debug.Fatal();
+					}
+
+					if (PageTableMappingRules.IsOccupiedPageEntry(PageTables.Load32((uint)address >> 10)))
+					{
+						candidate = page + 1;
+						found = false;
+						break;
+					}
+				}
+				if (found)
+					return candidate;
+			}
+			return maximumPage + 1;
+		}
+		finally
+		{
+			Interlocked.Exchange(ref mappingLock, 0);
+			TlbShootdown.Exit(interruptState);
+		}
+	}
+
+	public static void MapDevicePage(Pointer virtualAddress, Pointer physicalAddress)
+	{
+		const uint patFeature = 1u << 16;
+		const uint ia32Pat = 0x277;
+		const uint addressMask = 0xFFFFF000u;
+		const uint largePage = 1u << 7;
+		const uint deviceFlags = Constant.Present | Constant.ReadWrite | Constant.WriteThrough | Constant.CacheDisable;
+		if ((virtualAddress.ToUInt32() & (Page.Size - 1)) != 0 || (physicalAddress.ToUInt32() & (Page.Size - 1)) != 0)
+			throw new System.ArgumentException("Device mappings require page-aligned addresses");
+
+		// PCD=1, PWT=1 selects PAT entry 3. Never silently fall back to a
+		// cacheable or write-combining mapping for device registers.
+		if ((Native.CpuIdEDX(1, 0) & patFeature) != 0 && ((MSR.GetMSR(ia32Pat) >> 24) & 0xFF) != 0)
+			throw new System.InvalidOperationException("Device mapping requires an uncacheable PAT entry");
+
+		var interruptState = TlbShootdown.Enter();
+		var modified = false;
+		var error = 0;
+		while (Interlocked.CompareExchange(ref mappingLock, 1, 0) != 0)
+			TlbShootdown.ServicePending();
+		try
+		{
+			var virtualPage = virtualAddress.ToUInt32();
+			var physicalPage = physicalAddress.ToUInt32();
+			var directoryIndex = virtualPage >> 22;
+			var directoryEntry = PageDirectory.Load32(directoryIndex << 2);
+			var expectedTable = PageTables.ToUInt32() + directoryIndex * Page.Size;
+			if ((directoryEntry & (addressMask | Constant.Present | largePage)) != (expectedTable | Constant.Present))
+				error = 1;
+			else if (IsProtectedDevicePage(virtualPage, physicalPage))
+				error = 2;
+			else
+			{
+				var offset = virtualPage >> 10;
+				var existing = PageTables.Load32(offset);
+				if (existing != 0 && existing != (physicalPage | deviceFlags))
+					error = 3;
+				else
+				{
+					PageTables.Store32(offset, physicalPage | deviceFlags);
+					modified = true;
+					var installed = PageTables.Load32(offset);
+					if ((installed & (addressMask | deviceFlags | Constant.UserSupervisor)) != (physicalPage | deviceFlags) ||
+						GetPhysicalAddressFromVirtual(virtualAddress) != physicalAddress)
+					{
+						PageTables.Store32(offset, existing);
+						error = 4;
+					}
+				}
+			}
+		}
+		finally
+		{
+			Interlocked.Exchange(ref mappingLock, 0);
+			if (modified && (Native.GetCR0() & 0x80000000u) != 0)
+				TlbShootdown.Invalidate();
+			TlbShootdown.Exit(interruptState);
+		}
+
+		if (error != 0)
+			throw new System.InvalidOperationException("Device page mapping failed with status " + error);
+	}
+
+	private static bool IsProtectedDevicePage(uint virtualPage, uint physicalPage)
+	{
+		if (StartupMappingVerifier.ContainsPage(GC.GCPollPage.Address, GC.GCPollPage.Size, virtualPage) ||
+			StartupMappingVerifier.ContainsPage(GC.GCPollPage.Address, GC.GCPollPage.Size, physicalPage))
+			return true;
+		if (OverlapsKernelOwnedRange(Platform.GetBootReservedRegion(), virtualPage, physicalPage) ||
+			OverlapsKernelOwnedRange(Platform.GetInitialGCMemoryPool(), virtualPage, physicalPage))
+			return true;
+		for (var index = 0u; index < BootMemory.BootMemoryMap.GetBootMemoryMapEntryCount(); index++)
+		{
+			var entry = BootMemory.BootMemoryMap.GetBootMemoryMapEntry(index);
+			if (entry.Type == BootMemory.BootMemoryType.Kernel && OverlapsKernelOwnedRange(
+				new AddressRange(entry.StartAddress.ToUInt64(), entry.Size), virtualPage, physicalPage))
+				return true;
+		}
+		if (!localApicMapping.IsNull && (virtualPage == localApicMapping.ToUInt32() || physicalPage == localApicMapping.ToUInt32()))
+			return true;
+		if (!BootClock.Address.IsNull && (virtualPage == (BootClock.Address.ToUInt32() & 0xFFFFF000u) || physicalPage == (BootClock.Address.ToUInt32() & 0xFFFFF000u)))
+			return true;
+		if (StartupMappingVerifier.ContainsPage(PageDirectory.ToUInt32(), Page.Size, virtualPage) ||
+			StartupMappingVerifier.ContainsPage(PageDirectory.ToUInt32(), Page.Size, physicalPage) ||
+			StartupMappingVerifier.ContainsPage(PageTables.ToUInt32(), PageTableCount * Page.Size, virtualPage) ||
+			StartupMappingVerifier.ContainsPage(PageTables.ToUInt32(), PageTableCount * Page.Size, physicalPage))
+			return true;
+		if (!faultScratchPage.IsNull && (virtualPage == faultScratchPage.ToUInt32() || physicalPage == faultScratchPage.ToUInt32()))
+			return true;
+		if (faultMappingsProtected && (StartupMappingVerifier.ContainsPage(faultMetadataStart.ToUInt32(), faultMetadataSize, virtualPage) ||
+			StartupMappingVerifier.ContainsPage(faultMetadataStart.ToUInt32(), faultMetadataSize, physicalPage)))
+			return true;
+
+		if (StartupMappingVerifier.ContainsPage(ProcessorTopology.TrampolinePage.ToUInt32(), Page.Size, virtualPage) ||
+			StartupMappingVerifier.ContainsPage(ProcessorTopology.TrampolinePage.ToUInt32(), Page.Size, physicalPage))
+			return true;
+		for (var index = 0; index < ProcessorTopology.Count; index++)
+		{
+			var candidate = ProcessorTopology.GetTrampolineCandidate(index).ToUInt32();
+			if (StartupMappingVerifier.ContainsPage(candidate, Page.Size, virtualPage) || StartupMappingVerifier.ContainsPage(candidate, Page.Size, physicalPage))
+				return true;
+			if (!startupMappingsProtected)
+				continue;
+			if (StartupMappingVerifier.ContainsPage(ProcessorTopology.GetStartupHandoff(index).ToUInt32(), ApStartup.HandoffSize, virtualPage) ||
+				StartupMappingVerifier.ContainsPage(ProcessorTopology.GetStartupHandoff(index).ToUInt32(), ApStartup.HandoffSize, physicalPage) ||
+				StartupMappingVerifier.ContainsPage(ProcessorTopology.GetStartupStack(index).ToUInt32(), ApStartup.StackSize, virtualPage) ||
+				StartupMappingVerifier.ContainsPage(ProcessorTopology.GetStartupStack(index).ToUInt32(), ApStartup.StackSize, physicalPage))
+				return true;
+		}
+		return false;
+	}
+
+	private static bool OverlapsKernelOwnedRange(AddressRange range, uint virtualPage, uint physicalPage)
+	{
+		var start = range.Address.ToUInt64();
+		if (range.Size == 0 || start > ulong.MaxValue - range.Size)
+			return true;
+		var end = start + range.Size;
+		return (ulong)virtualPage < end && start < (ulong)virtualPage + Page.Size ||
+			(ulong)physicalPage < end && start < (ulong)physicalPage + Page.Size;
 	}
 
 	public static void MapVirtualAddressToPhysical(Pointer virtualAddress, Pointer physicalAddress, bool present = true)

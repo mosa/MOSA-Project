@@ -1,5 +1,6 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System;
 using System.Collections.Generic;
 using Mosa.DeviceSystem.Framework;
 using Mosa.DeviceSystem.Framework.Generic;
@@ -20,6 +21,7 @@ public sealed class DeviceService : BaseService
 	private readonly List<DeviceDriverRegistryEntry> registry;
 
 	private readonly List<Device> devices;
+	private readonly List<Device> pendingDevices = new List<Device>();
 
 	private readonly InterruptDispatch irqDispatch = new(MaxInterrupts);
 	private readonly object sync = new object();
@@ -74,37 +76,81 @@ public sealed class DeviceService : BaseService
 
 			var ioPortRegions = new List<IOPortRegion>();
 			var memoryRegions = new List<AddressRegion>();
-			var hardwareResources = new HardwareResources(ioPortRegions, memoryRegions, entry.IRQ);
+			var hardwareResources = entry.HasIRQ
+				? new HardwareResources(ioPortRegions, memoryRegions, entry.IRQ)
+				: new HardwareResources(ioPortRegions, memoryRegions, (InterruptDescriptor?)null);
 
-			Initialize(entry, null, true, null, hardwareResources);
+			Initialize(entry, null, entry.AutoStart, null, hardwareResources);
 		}
 	}
 
 	public Device Initialize(DeviceDriverRegistryEntry deviceDriverRegistryEntry, Device parent, bool autoStart = true, BaseDeviceConfiguration configuration = null, HardwareResources resources = null, DeviceBusType fallbackBusType = DeviceBusType.None)
 	{
-		var deviceDriver = deviceDriverRegistryEntry?.Factory();
+		BaseDeviceDriver deviceDriver = null;
+		try
+		{
+			deviceDriver = deviceDriverRegistryEntry?.Factory();
+		}
+		catch (Exception exception)
+		{
+			HAL.DebugWriteLine("Device driver factory failure: " + exception.Message);
+			return Initialize(deviceDriver, parent, autoStart, configuration, resources, deviceDriverRegistryEntry, fallbackBusType, exception);
+		}
 
 		return Initialize(deviceDriver, parent, autoStart, configuration, resources, deviceDriverRegistryEntry, fallbackBusType);
 	}
 
 	public Device Initialize(BaseDeviceDriver deviceDriver, Device parent, bool autoStart = true, BaseDeviceConfiguration configuration = null, HardwareResources resources = null, DeviceDriverRegistryEntry deviceDriverRegistryEntry = null, DeviceBusType fallbackBusType = DeviceBusType.None)
+		=> Initialize(deviceDriver, parent, autoStart, configuration, resources, deviceDriverRegistryEntry, fallbackBusType, null);
+
+	private Device Initialize(BaseDeviceDriver deviceDriver, Device parent, bool autoStart, BaseDeviceConfiguration configuration, HardwareResources resources, DeviceDriverRegistryEntry deviceDriverRegistryEntry, DeviceBusType fallbackBusType, Exception factoryException)
 	{
 		var device = new Device
 		{
 			BusType = deviceDriverRegistryEntry?.BusType ?? fallbackBusType,
 			DeviceDriver = deviceDriver,
 			DeviceDriverRegistryEntry = deviceDriverRegistryEntry,
-			Status = DeviceStatus.Initializing,
 			Parent = parent,
 			Configuration = configuration,
 			Resources = resources,
-			DeviceService = this
+			DeviceService = this,
+			Status = factoryException == null ? DeviceStatus.Initializing : DeviceStatus.Error
 		};
+
+		if (factoryException != null)
+		{
+			lock (sync)
+				devices.Add(device);
+			ServiceManager.AddEvent(new ServiceEvent(ServiceEventType.Error, device));
+			return device;
+		}
 
 		if (autoStart)
 			StartDevice(device);
+		else
+			lock (sync)
+				pendingDevices.Add(device);
 
 		return device;
+	}
+
+	/// <summary>
+	/// Starts a device previously created with autoStart false.
+	/// </summary>
+	public void Start(Device device)
+	{
+		if (device == null)
+			throw new ArgumentNullException(nameof(device));
+		if (!ReferenceEquals(device.DeviceService, this))
+			throw new ArgumentException("Device belongs to a different service", nameof(device));
+
+		lock (sync)
+		{
+			if (!pendingDevices.Remove(device))
+				throw new InvalidOperationException("Device has already been started or was not deferred");
+		}
+
+		StartDevice(device);
 	}
 
 	/// <summary>
@@ -116,31 +162,58 @@ public sealed class DeviceService : BaseService
 		lock (sync)
 		{
 			devices.Add(device);
-
 			device.Parent?.Children.Add(device);
 		}
 
-		device.Status = DeviceStatus.Initializing;
-		device.DeviceDriver?.Setup(device);
-
-		if (device.Status == DeviceStatus.Initializing)
+		try
 		{
-			device.DeviceDriver?.Initialize();
-
-			if (device.Status == DeviceStatus.Initializing)
+			if (device.DeviceDriver == null)
 			{
-				device.DeviceDriver?.Probe();
+				device.Status = DeviceStatus.NotFound;
+			}
+			else if (device.Resources != null && device.Resources.HasInterrupt &&
+				(!device.Resources.CanRouteInterrupt || device.Resources.Interrupt.Value.GlobalSystemInterrupt >= MaxInterrupts))
+			{
+				device.Status = DeviceStatus.Error;
+				HAL.DebugWriteLine("Device interrupt cannot be routed by this platform");
+			}
+			else
+			{
+				device.Status = DeviceStatus.Initializing;
+				device.DeviceDriver.Setup(device);
 
-				if (device.Status == DeviceStatus.Available)
+				if (device.Status == DeviceStatus.Initializing)
 				{
-					device.DeviceDriver?.Start();
+					device.DeviceDriver.Initialize();
 
-					RegisterInterruptHandler(device, true);
+					HAL.DebugWrite(" # Initialized: ");
+					HAL.DebugWriteLine(device.Name);
+
+					if (device.Status == DeviceStatus.Initializing)
+					{
+						device.DeviceDriver.Probe();
+
+						if (device.Status == DeviceStatus.Available)
+							device.DeviceDriver.Start();
+					}
 				}
 			}
 		}
+		catch (Exception exception)
+		{
+			device.Status = DeviceStatus.Error;
+			HAL.DebugWriteLine("Device driver failure: " + exception.Message);
+		}
 
-		ServiceManager.AddEvent(new ServiceEvent(ServiceEventType.Start, device));
+		if (device.Status == DeviceStatus.Online)
+		{
+			RegisterInterruptHandler(device, true);
+			ServiceManager.AddEvent(new ServiceEvent(ServiceEventType.Start, device));
+		}
+		else if (device.Status == DeviceStatus.Error)
+			ServiceManager.AddEvent(new ServiceEvent(ServiceEventType.Error, device));
+
+		HAL.DebugWriteLine("DeviceService::StartDevice():Exit");
 	}
 
 	#endregion Initialize Devices Drivers
@@ -227,6 +300,12 @@ public sealed class DeviceService : BaseService
 		}
 	}
 
+	public List<Device> GetPendingDevices()
+	{
+		lock (sync)
+			return new List<Device>(pendingDevices);
+	}
+
 	public List<Device> GetAllDevices(DeviceBusType busType)
 	{
 		lock (sync)
@@ -255,23 +334,32 @@ public sealed class DeviceService : BaseService
 
 	#region Interrupts
 
-	public void ProcessInterrupt(byte irq) => irqDispatch.Process(irq);
+	public void ProcessInterrupt(byte irq)
+	{
+		if (irq < MaxInterrupts)
+			irqDispatch.Process(irq);
+	}
 
 	[Mosa.Runtime.NoSafePoint]
 	public void ProcessInterruptTopHalf(byte irq) => irqDispatch.ProcessTopHalf(irq);
 
 	public void ProcessDeferredInterrupt(byte irq) => irqDispatch.ProcessDeferred(irq);
 
-	public void AddInterruptHandler(Device device) => RegisterInterruptHandler(device, false);
+	public void AddInterruptHandler(Device device)
+	{
+		HAL.DebugWriteLine("DeviceService::AddInterruptHandler()");
+		RegisterInterruptHandler(device, false);
+		HAL.DebugWriteLine("DeviceService::AddInterruptHandler() [Exit]");
+	}
 
 	private void RegisterInterruptHandler(Device device, bool notifyStarted)
 	{
-		if (device.Resources == null)
+		if (device?.Status != DeviceStatus.Online || device.Resources == null || !device.Resources.HasInterrupt || !device.Resources.CanRouteInterrupt)
 			return;
 
 		var irq = device.Resources.IRQ;
 		if (irq >= MaxInterrupts)
-			return;
+			throw new InvalidOperationException("Device interrupt exceeds the dispatcher range");
 
 		if (notifyStarted)
 			irqDispatch.AddStarted(irq, device);
@@ -284,7 +372,7 @@ public sealed class DeviceService : BaseService
 
 	public void ReleaseInterruptHandler(Device device)
 	{
-		if (device.Resources == null)
+		if (device.Resources == null || !device.Resources.HasInterrupt)
 			return;
 
 		var irq = device.Resources.IRQ;

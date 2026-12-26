@@ -6,5 +6,6 @@ public enum DeviceBusType
 {
 	None,
 	ISA,
-	PCI
+	PCI,
+	MMIO
 }
