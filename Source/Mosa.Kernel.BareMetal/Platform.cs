@@ -50,6 +50,12 @@ public static class Platform
 
 	public static bool IsPageFrameReleaseProtected(Pointer address, uint count) => false;
 
+	public static bool IsDirectMapRangeWritable(Pointer address, uint size) => false;
+
+	public static bool IsDeviceMappingRangeAllowed(ulong address, ulong size) => false;
+
+	public static void Pause() => throw new System.NotSupportedException("Processor pause is not supported by this platform");
+
 	public static PlatformArchitecture GetPlatformArchitecture() => PlatformArchitecture.None;
 
 	public static bool SupportsPCServices() => false;
@@ -107,6 +113,9 @@ public static class Platform
 		public static void MapVirtualAddressToPhysical(Pointer virtualAddress, Pointer physicalAddress, bool present = true)
 		{ }
 
+		public static void MapDevicePage(Pointer virtualAddress, Pointer physicalAddress)
+			=> throw new System.NotSupportedException("Uncached device-page mapping is not supported by this platform");
+
 		public static bool SetGCPollPagePresent(bool present) => false;
 
 		public static Pointer GetPhysicalAddressFromVirtual(Pointer virtualAddress) => Pointer.Zero;
@@ -146,6 +155,8 @@ public static class Platform
 
 		public static void ServicePendingShootdown()
 		{ }
+
+		public static void MemoryBarrier() => throw new System.NotSupportedException("Memory barriers are not supported by this platform");
 	}
 
 	public static class IO
