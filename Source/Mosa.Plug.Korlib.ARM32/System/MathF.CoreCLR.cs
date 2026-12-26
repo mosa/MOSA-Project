@@ -1,30 +1,29 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System;
+using Mosa.Runtime.ARM32;
 using Mosa.Runtime.Plug;
 
-namespace Mosa.Plug.Korlib.System.x86;
+namespace Mosa.Plug.Korlib.System.ARM32;
 
 internal static class MathF
 {
 	[Plug("System.MathF::Ceiling")]
 	internal static float Ceiling(float s)
 	{
-		//return Native.Roundss2Positive(s);
-		return 0f;
+		throw new NotImplementedException("ARM32 MathF.Ceiling is not implemented.");
 	}
 
 	[Plug("System.MathF::Sqrt")]
 	internal static float Sqrt(float s)
 	{
-		//return Native.Sqrtss(s);
-		return 0f;
+		return (float)Native.SquareRoot(s);
 	}
 
 	[Plug("System.MathF::Floor")]
 	internal static float Floor(float s)
 	{
-		//return Native.Roundss2Negative(s);
-		return 0f;
+		throw new NotImplementedException("ARM32 MathF.Floor is not implemented.");
 	}
 
 	//[Plug("System.MathF::Log")]

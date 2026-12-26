@@ -7,6 +7,12 @@ namespace Mosa.Plug.Korlib.System.ARM64;
 
 internal static class MathPlug
 {
+	[Plug("System.Math::Ceiling")]
+	internal static double Ceiling(double value) => -Native.Frintm(-value);
+
+	[Plug("System.MathF::Ceiling")]
+	internal static float Ceiling(float value) => -Native.Frintm(-value);
+
 	[Plug("System.Math::Sqrt")]
 	internal static double Sqrt(double value) => Native.SquareRoot(value);
 

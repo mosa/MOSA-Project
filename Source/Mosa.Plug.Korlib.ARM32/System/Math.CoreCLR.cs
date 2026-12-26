@@ -1,9 +1,10 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System;
 using Mosa.Runtime.ARM32;
 using Mosa.Runtime.Plug;
 
-namespace Mosa.Plug.Korlib.System.x86;
+namespace Mosa.Plug.Korlib.System.ARM32;
 
 internal static class Math
 {
@@ -28,15 +29,13 @@ internal static class Math
 	[Plug("System.Math::Ceiling")]
 	internal static double Ceiling(double d)
 	{
-		//return Native.Roundsd2Positive(d);
-		return 0d;
+		throw new NotImplementedException("ARM32 Math.Ceiling is not implemented.");
 	}
 
 	[Plug("System.Math::Floor")]
 	internal static double Floor(double d)
 	{
-		//return Native.Roundsd2Negative(d);
-		return 0d;
+		throw new NotImplementedException("ARM32 Math.Floor is not implemented.");
 	}
 
 	//[Plug("System.Math::Log")]
