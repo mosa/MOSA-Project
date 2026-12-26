@@ -75,13 +75,32 @@ public class KeyboardScanCodeQueueTests
 		Assert.NotNull(field);
 		var readerLock = field.GetValue(queue);
 		Assert.NotNull(readerLock);
-		Task<bool> producer;
-		lock (readerLock)
+		var ready = new TaskCompletionSource<bool>();
+		var start = new TaskCompletionSource<bool>();
+		var producer = Task.Factory.StartNew(() =>
 		{
-			producer = Task.Run(() => queue.TryEnqueue(0x1e));
-			Assert.True(producer.Wait(TimeSpan.FromSeconds(5)), "The interrupt producer waited for a reader.");
-			Assert.True(producer.Result);
+			ready.SetResult(true);
+			start.Task.GetAwaiter().GetResult();
+			return queue.TryEnqueue(0x1e);
+		}, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+		bool completedWhileLocked;
+		try
+		{
+			Assert.True(ready.Task.Wait(TimeSpan.FromSeconds(30)), "The producer thread did not start.");
+			lock (readerLock)
+			{
+				start.SetResult(true);
+				completedWhileLocked = producer.Wait(TimeSpan.FromSeconds(10));
+			}
 		}
+		finally
+		{
+			start.TrySetResult(true);
+		}
+
+		Assert.True(completedWhileLocked, "The interrupt producer waited for a reader.");
+		Assert.True(producer.GetAwaiter().GetResult());
 		Assert.True(queue.TryDequeue(out var value));
 		Assert.Equal(0x1e, value);
 	}
