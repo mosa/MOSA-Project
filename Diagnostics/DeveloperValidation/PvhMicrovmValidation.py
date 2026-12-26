@@ -144,7 +144,7 @@ def main():
 
     qemu = args.qemu.resolve(strict=True)
     firmware = args.firmware.resolve(strict=True)
-    for name in ("qboot.rom", "multiboot.bin", "multiboot_dma.bin", "kvmvapic.bin"):
+    for name in ("qboot.rom", "pvh.bin"):
         if not (firmware / name).is_file():
             raise RuntimeError(f"Missing QEMU firmware file: {firmware / name}")
 

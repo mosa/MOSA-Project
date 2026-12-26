@@ -313,6 +313,7 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Mosa.Utility.HardwareServices", "Mosa.Utility.HardwareServices\Mosa.Utility.HardwareServices.csproj", "{12C415D4-8104-47A1-A8FC-71AB685F0B0A}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Mosa.UnitTests.BareMetal.ARM64", "Mosa.UnitTests.BareMetal.ARM64\Mosa.UnitTests.BareMetal.ARM64.csproj", "{90534791-C2EF-47FF-BFCA-CCE731B00B78}"
+EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Mosa.Utility.Launcher.xUnit", "Mosa.Utility.Launcher.xUnit\Mosa.Utility.Launcher.xUnit.csproj", "{5DE555AD-F393-4E82-A1C6-0638E5A92EB5}"
 EndProject
 Global
