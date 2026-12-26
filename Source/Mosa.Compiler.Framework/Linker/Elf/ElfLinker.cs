@@ -21,6 +21,7 @@ public sealed class ElfLinker
 
 	private readonly List<Section> sections = new List<Section>();
 	private readonly Dictionary<string, Section> sectionByName = new Dictionary<string, Section>();
+	private readonly List<LinkerSymbol> noteSymbols = new List<LinkerSymbol>();
 
 	public Section nullSection = new Section();
 	private readonly Section sectionHeaderStringSection = new Section();
@@ -66,6 +67,17 @@ public sealed class ElfLinker
 	}
 
 	#region Helpers
+
+	internal void RegisterNoteSection(string name, LinkerSymbol symbol)
+	{
+		Debug.Assert(name != null);
+		Debug.Assert(symbol != null);
+		if (symbol.SectionKind == SectionKind.Unknown || symbol.SectionKind == SectionKind.BSS)
+			throw new NotSupportedException("ELF notes must reside in a loaded, file-backed section");
+		if (noteSymbols.Count != 0)
+			throw new InvalidOperationException("Only one PVH ELF note is supported per image");
+		noteSymbols.Add(symbol);
+	}
 
 	internal void RegisterSection(Section section)
 	{
@@ -395,25 +407,29 @@ public sealed class ElfLinker
 
 		foreach (var section in sections)
 		{
-			if (section.SectionKind == SectionKind.Unknown)
-				continue;
+			var programHeaderType = section.ProgramHeaderType;
+			if (!programHeaderType.HasValue)
+			{
+				if (section.SectionKind == SectionKind.Unknown || section.Address == 0)
+					continue;
+				programHeaderType = ProgramHeaderType.Load;
+			}
 
 			if (section.Size == 0 && section.SectionKind != SectionKind.BSS)
 				continue;
 
-			if (section.Address == 0)
-				continue;
-
+			var isNote = programHeaderType.Value == ProgramHeaderType.Note;
+			var alignment = isNote ? 4UL : SectionAlignment;
 			var programHeader = new ProgramHeader
 			{
-				Alignment = SectionAlignment,
-				FileSize = section.SectionKind == SectionKind.BSS ? 0 : Alignment.AlignUp(section.Size, SectionAlignment),
-				MemorySize = Alignment.AlignUp(section.Size, SectionAlignment),
+				Alignment = alignment,
+				FileSize = section.SectionKind == SectionKind.BSS ? 0 : isNote ? section.Size : Alignment.AlignUp(section.Size, SectionAlignment),
+				MemorySize = isNote ? section.Size : Alignment.AlignUp(section.Size, SectionAlignment),
 				Offset = section.Offset,
 				VirtualAddress = section.Address,
 				PhysicalAddress = section.Address,
-				Type = ProgramHeaderType.Load,
-				Flags =
+				Type = programHeaderType.Value,
+				Flags = isNote ? ProgramHeaderFlags.Read :
 					section.SectionKind == SectionKind.Text ? ProgramHeaderFlags.Read | ProgramHeaderFlags.Execute :
 					section.SectionKind == SectionKind.ROData ? ProgramHeaderFlags.Read : ProgramHeaderFlags.Read | ProgramHeaderFlags.Write
 			};
@@ -421,6 +437,39 @@ public sealed class ElfLinker
 			programHeader.Write(LinkerFormatType, writer);
 
 			elfheader.ProgramHeaderNumber++;
+		}
+
+		foreach (var symbol in noteSymbols)
+		{
+			if (!symbol.IsResolved)
+				throw new CompilerException($"Linker: ELF note symbol not resolved: {symbol.Name}");
+
+			ValidatePvhEntryAddress(symbol);
+
+			var section = GetSection(symbol.SectionKind);
+			var programHeader = new ProgramHeader
+			{
+				Alignment = 4,
+				FileSize = symbol.Size,
+				MemorySize = symbol.Size,
+				Offset = checked(section.Offset + symbol.SectionOffset),
+				VirtualAddress = symbol.VirtualAddress,
+				PhysicalAddress = symbol.VirtualAddress,
+				Type = ProgramHeaderType.Note,
+				Flags = ProgramHeaderFlags.Read
+			};
+
+			programHeader.Write(LinkerFormatType, writer);
+			elfheader.ProgramHeaderNumber++;
+		}
+	}
+
+	private static void ValidatePvhEntryAddress(LinkerSymbol note)
+	{
+		foreach (var request in note.LinkRequests)
+		{
+			if (request.PatchOffset == PvhElfNote.Elf64EntryOffset && request.ReferenceSymbol.VirtualAddress > uint.MaxValue)
+				throw new CompilerException("Linker: PVH physical 32-bit entry address exceeds 4 GiB");
 		}
 	}
 

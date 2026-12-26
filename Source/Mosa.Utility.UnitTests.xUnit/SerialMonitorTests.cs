@@ -37,6 +37,19 @@ public class SerialMonitorTests
 	}
 
 	[Theory]
+	[InlineData("M1 I bench completed result=pass", true)]
+	[InlineData("M1 I bench completed result=fail", false)]
+	[InlineData("M1 W bench skipped reason=performance_timer_unavailable", false)]
+	[InlineData("M1 E bench completed result=pass", false)]
+	[InlineData("M1 I bench completed", false)]
+	[InlineData("M1 I bench completed result=pass garbage", false)]
+	[InlineData("M1 I bench completed result=pass result=fail", false)]
+	public void BenchmarkPassRequiresValidStructuredSuccess(string line, bool expected)
+	{
+		Assert.Equal(expected, SerialMonitor.IsBenchmarkPass(line));
+	}
+
+	[Theory]
 	[InlineData("M1 I nova shutdown.accepted", true)]
 	[InlineData("M1 E nova shutdown.accepted", false)]
 	[InlineData("M1 I nova shutdown.failed", false)]
@@ -45,17 +58,6 @@ public class SerialMonitorTests
 	public void ShutdownAcknowledgementRequiresExactValidRecord(string line, bool expected)
 	{
 		Assert.Equal(expected, SerialMonitor.IsShutdownAcknowledged(line));
-	}
-
-	[Theory]
-	[InlineData("M1 I bench completed result=pass", true)]
-	[InlineData("M1 I bench completed result=fail", false)]
-	[InlineData("M1 E bench completed result=pass", false)]
-	[InlineData("M1 I bench completed", false)]
-	[InlineData("M1 I bench completed result=pass garbage", false)]
-	public void BenchmarkPassRequiresValidStructuredSuccess(string line, bool expected)
-	{
-		Assert.Equal(expected, SerialMonitor.IsBenchmarkPass(line));
 	}
 
 	[Theory]

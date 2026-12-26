@@ -33,6 +33,14 @@ namespace Mosa.Kernel.BareMetal
 		internal static uint CreateThread(System.Threading.ThreadStart start, string name) => 1;
 		internal static uint CreateThread(System.Threading.ThreadStart start, string name, SchedulerPriority priority) => 1;
 		internal static uint CreateThreadOnProcessor(System.Threading.ThreadStart start, int processor, string name, SchedulerPriority priority) => 1;
+		internal static readonly List<(KernelThread Thread, System.Threading.ThreadStart Start)> RecyclableThreads = new();
+		internal static KernelThread CreateRecyclableThread(System.Threading.ThreadStart start, string name, SchedulerPriority priority)
+		{
+			var thread = new KernelThread((uint)(RecyclableThreads.Count + 1)) { Name = name, ID = (uint)(RecyclableThreads.Count + 1), Status = System.Threading.ThreadStatus.Running };
+			RecyclableThreads.Add((thread, start));
+			return thread;
+		}
+		internal static bool TryRecycleThread(KernelThread thread) => thread.Status == System.Threading.ThreadStatus.Terminated;
 		internal static bool TryGetThread(uint slot, out KernelThread thread) { thread = null; return false; }
 		internal static void IdleForStatistics() { }
 		internal static bool TryCancelSystemCall(SystemCallRequest request) => false;
@@ -46,6 +54,8 @@ namespace Mosa.Kernel.BareMetal
 		internal static uint GetPerformanceCounterFrequency() => PerformanceCounterFrequency;
 		internal static uint GetPerformanceCounterMask() => uint.MaxValue;
 		internal static uint ReadPerformanceCounter() => PerformanceCounterFrequency != 0 ? 0u : throw new InvalidOperationException("Performance counter unavailable.");
+		internal static bool InitializeFallbackPerformanceTimer() => false;
+		internal static bool IsQemuMicrovmLegacyTimerProfile() => false;
 		internal static bool TryGetUptime(out ulong tenths) { tenths = 0; return false; }
 		internal static Action<byte> ConsoleOutput;
 		internal static void ConsoleWrite(byte value) => ConsoleOutput?.Invoke(value);

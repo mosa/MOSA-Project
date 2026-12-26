@@ -21,6 +21,7 @@ namespace Mosa.Runtime.x86
 		internal static uint GetCR3() => 0x1000;
 		internal static void SetCR3(uint value) => System.Threading.Interlocked.Increment(ref Flushes[Processor]);
 		internal static uint CpuIdEAX(uint eax, uint ecx) => 0;
+		internal static uint CpuIdEBX(uint eax, uint ecx) => 0;
 		internal static uint CpuIdEDX(uint eax, uint ecx) => HasApic ? 1u << 9 : 0;
 		internal static int Counter;
 		internal static int CounterStep;
@@ -34,6 +35,7 @@ namespace Mosa.Runtime.x86
 		internal static ulong Base;
 		internal static bool HasMSR() => Available;
 		internal static ulong GetMSR(uint address) => Base;
+		internal static void SetMSR(uint address, uint low, uint high) => Base = low | ((ulong)high << 32);
 	}
 }
 
@@ -99,6 +101,7 @@ namespace Mosa.Kernel.BareMetal
 		internal static void WriteLineM1(string severity, string component, string eventName) { }
 		internal static void WriteLineM1(string severity, string component, string eventName, string key, string value) { }
 		internal static void WriteLineM1(string severity, string component, string eventName, string key1, ulong value1, string key2, ulong value2) { }
+		internal static void WriteLineM1(string severity, string component, string eventName, string key, ulong value) { }
 		internal static void Fatal() => throw new InvalidOperationException("Fatal kernel error");
 	}
 }

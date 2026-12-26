@@ -75,6 +75,18 @@ public static class PIC
 		Debug.WriteLineM1("I", "interrupt", "pic.setup.complete");
 	}
 
+	public static byte MaskIrq0()
+	{
+		var mask = Platform.IO.In8(PICConstants.PIC1_Data);
+		Platform.IO.Out8(PICConstants.PIC1_Data, (byte)(mask | 1));
+		return mask;
+	}
+
+	public static void RestoreIrq0Mask(byte mask)
+	{
+		Platform.IO.Out8(PICConstants.PIC1_Data, mask);
+	}
+
 	/// <summary>
 	/// Sends the end of interrupt.
 	/// </summary>

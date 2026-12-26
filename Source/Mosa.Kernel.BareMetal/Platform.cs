@@ -37,6 +37,8 @@ public static class Platform
 	public static void ImportMemoryMap()
 	{ }
 
+	public static uint GetImportMemoryMapEntryCount() => 0;
+
 	public static void ReserveTrampolinePage()
 	{ }
 
@@ -91,6 +93,9 @@ public static class Platform
 	public static uint GetPerformanceCounterMask() => 0;
 
 	public static uint ReadPerformanceCounter() => 0;
+
+	public static bool InitializeFallbackPerformanceTimer() => false;
+	public static bool IsQemuMicrovmLegacyTimerProfile() => false;
 
 	public static class PageTable
 	{
