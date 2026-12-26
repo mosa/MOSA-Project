@@ -178,7 +178,9 @@ scheduler slots before startup, including the BSP and acknowledged parked APs; `
 exposes the initialized slot inventory. The x64 topology decoder prefers CPUID leaves ``0x1F`` and ``0x0B`` and retains
 per-slot APIC ID, package/core/sibling identifiers, placement rank, core type, and private L1/L2 sizes when reported.
 Unknown topology is represented as one distinct core per slot rather than guessed from APIC IDs. Core type and placement
-rank are diagnostic only; scheduling remains pinned and does not yet use topology for placement.
+rank are diagnostic only; scheduling remains pinned and does not yet use topology for placement. Nova's ``ShowCPU``
+report displays the scheduler-slot count and each slot's APIC ID, package/core/sibling identifiers, core type, and cache
+sizes when available.
 
 Dispatch scans user slots in bounded round-robin order, falling back to the calling processor's idle thread.
 A thread is pinned to one processor for its lifetime. This deliberately avoids migration: another processor cannot

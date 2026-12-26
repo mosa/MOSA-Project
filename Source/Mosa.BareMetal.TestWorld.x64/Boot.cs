@@ -24,6 +24,47 @@ public static class Boot
 		Console.WriteLine();
 
 		BootOptions.SetupStaticOptions();
+		if (BootOptions.IsValue("x64-topology-test", "1"))
+		{
+			BootSettings.EnableDebugOutput = true;
+			Debug.Enable();
+			var slotCount = ProcessorInformation.TopologySlotCount;
+			if (slotCount != Platform.GetProcessorCount() || Environment.ProcessorCount != 0)
+			{
+				Debug.WriteLine("topology.prestart_count_mismatch slots=" + slotCount + " platform=" + Platform.GetProcessorCount() + " started=" + Environment.ProcessorCount);
+				Debug.Fatal();
+			}
+
+			Debug.WriteLine("topology.summary slots=" + slotCount + " platform=" + Platform.GetProcessorCount() + " started=" + Environment.ProcessorCount);
+			for (var slot = 0; slot < slotCount; slot++)
+			{
+				var processor = ProcessorInformation.GetTopology(slot);
+				if (processor.Slot != slot || processor.ApicId == ProcessorTopologyInfo.UnknownId)
+				{
+					Debug.WriteLine("topology.slot_invalid slot=" + slot);
+					Debug.Fatal();
+				}
+
+				for (var previous = 0; previous < slot; previous++)
+				{
+					if (ProcessorInformation.GetTopology(previous).ApicId == processor.ApicId)
+					{
+						Debug.WriteLine("topology.duplicate_apic_id slot=" + slot + " apic_id=" + processor.ApicId);
+						Debug.Fatal();
+					}
+				}
+
+				Debug.WriteLine("topology.slot slot=" + slot + " apic_id=" + processor.ApicId + " package=" + processor.PackageId +
+					" core=" + processor.CoreId + " sibling=" + processor.SiblingIndex + " group=" + processor.SiblingGroup +
+					" rank=" + processor.PlacementRank + " type=" + processor.CoreType + " l1d=" + processor.L1DataCacheBytes +
+					" l1i=" + processor.L1InstructionCacheBytes + " l2=" + processor.L2CacheBytes);
+			}
+
+			Scheduler.CreateThreadOnProcessor(TopologyStartedProbe, 0, "x64 topology validation");
+			Scheduler.Start();
+			Debug.Fatal();
+		}
+
 		if (BootOptions.IsValue("x64-interrupt-test", "1"))
 		{
 			if (!Mosa.Kernel.BareMetal.x64.IDT.TestInterrupt())
@@ -281,6 +322,21 @@ public static class Boot
 	private static Pointer thirdWorkerState;
 	private static SystemCallRequest schedulerRequest;
 	private static object schedulerResponse;
+
+	private static void TopologyStartedProbe()
+	{
+		var slotCount = ProcessorInformation.TopologySlotCount;
+		if (slotCount != Platform.GetProcessorCount() || slotCount != Environment.ProcessorCount)
+		{
+			Debug.WriteLine("topology.started_count_mismatch slots=" + slotCount + " platform=" + Platform.GetProcessorCount() + " started=" + Environment.ProcessorCount);
+			Debug.Fatal();
+		}
+
+		Debug.WriteLine("topology.started slots=" + slotCount + " started=" + Environment.ProcessorCount);
+		Debug.WriteLine("##PASS##");
+		while (true)
+			Mosa.Runtime.x64.Native.Hlt();
+	}
 
 	private static void SchedulerFirstWorker()
 	{
