@@ -56,11 +56,11 @@ internal static partial class IntrinsicMethods
 	[IntrinsicMethod("Mosa.Compiler.ARM64.Intrinsic::MsrIccEoir1El1")]
 	private static void MsrIccEoir1El1(Context context, Transform transform) => WriteSystemRegister(context, ARM64.MsrIccEoir1El1, transform);
 
-	[IntrinsicMethod("Mosa.Compiler.ARM64.Intrinsic::ReadDaif")]
-	private static void ReadDaif(Context context, Transform transform) => context.SetInstruction(ARM64.MrsDaif, context.Result);
+	[IntrinsicMethod("Mosa.Compiler.ARM64.Intrinsic::MrsDaif")]
+	private static void MrsDaif(Context context, Transform transform) => context.SetInstruction(ARM64.MrsDaif, context.Result);
 
-	[IntrinsicMethod("Mosa.Compiler.ARM64.Intrinsic::WriteDaif")]
-	private static void WriteDaif(Context context, Transform transform) => WriteSystemRegister(context, ARM64.MsrDaif, transform);
+	[IntrinsicMethod("Mosa.Compiler.ARM64.Intrinsic::MsrDaif")]
+	private static void MsrDaif(Context context, Transform transform) => WriteSystemRegister(context, ARM64.MsrDaif, transform);
 
 	[IntrinsicMethod("Mosa.Compiler.ARM64.Intrinsic::SetPhysicalTimerValue")]
 	private static void SetPhysicalTimerValue(Context context, Transform transform) => WriteSystemRegister(context, ARM64.MsrCntpTvalEl0, transform);
