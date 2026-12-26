@@ -154,11 +154,34 @@ public sealed class LiminePollingHardware : BaseHardwareAbstraction
 	public override Action GetProcessorPause() => PauseProcessor;
 	public override void Yield() => Native.Pause();
 	public override void DebugWrite(string message) => Write(message, false);
+	public override void DebugWriteHex(ulong value) => WriteHex(value);
 	public override void DebugWriteLine(string message) => Write(message, true);
 	public override void DebugWriteLineM1(string severity, string component, string eventName, string key, string value)
 		=> DebugWriteLine($"M1 {severity} {component} {eventName} {key}={value}");
 	public override void DebugWriteLineM1(string severity, string component, string eventName, string key1, string value1, string key2, ulong value2)
 		=> DebugWriteLine($"M1 {severity} {component} {eventName} {key1}={value1} {key2}={value2}");
+	public override void DebugWriteLineM1Hex(string severity, string component, string eventName, string key1, string value1, string key2, ulong value2)
+	{
+		// Allocation-free: this path runs before a general managed heap is available.
+		Write("M1 ", false);
+		Write(severity, false);
+		Put((byte)' ');
+		Write(component, false);
+		Put((byte)' ');
+		Write(eventName, false);
+		if (value1 != null)
+		{
+			Put((byte)' ');
+			Write(key1, false);
+			Put((byte)'=');
+			Write(value1, false);
+		}
+		Put((byte)' ');
+		Write(key2, false);
+		Write("=0x", false);
+		WriteHex(value2);
+		Write(null, true);
+	}
 	public override void Abort(string message)
 	{
 		DebugWriteLine("*** HAL Abort *** " + (message ?? "Abort"));
@@ -193,6 +216,19 @@ public sealed class LiminePollingHardware : BaseHardwareAbstraction
 		while ((Native.In8(0x3FD) & 0x20) == 0)
 			Native.Pause();
 		Native.Out8(0x3F8, value);
+	}
+
+	private static void WriteHex(ulong value)
+	{
+		var started = false;
+		for (var shift = 60; shift >= 0; shift -= 4)
+		{
+			var digit = (byte)((value >> shift) & 0xF);
+			if (!started && digit == 0 && shift != 0)
+				continue;
+			started = true;
+			Put((byte)(digit < 10 ? '0' + digit : 'A' + digit - 10));
+		}
 	}
 
 	private sealed class LimineDmaAllocation

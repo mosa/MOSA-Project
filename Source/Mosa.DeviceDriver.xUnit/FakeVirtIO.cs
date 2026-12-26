@@ -117,5 +117,3 @@ internal sealed class FakeVirtIOMemoryOrdering : IVirtIOMemoryOrdering
 
 	public void Synchronize(IVirtIOMemory memory, VirtIODmaDirection direction) => Operations.Add($"sync:{direction}:{memory?.DeviceAddress.ToString() ?? "null"}");
 }
-
-
