@@ -26,7 +26,7 @@ public sealed class BenchmarkBoot
 			throw new ArgumentNullException(nameof(writeLine));
 		if (frequency == 0 || counterMask == 0)
 		{
-			writeLine("BENCHMARKS,SKIP,performance timer unavailable");
+			writeLine("M1 W bench skipped reason=performance_timer_unavailable");
 			return;
 		}
 		if (readCounter == null)
