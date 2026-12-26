@@ -35,6 +35,22 @@ public class MosaTypeLayout
 	private readonly Dictionary<MosaType, uint> interfaceSlots = new Dictionary<MosaType, uint>();
 
 	/// <summary>
+	/// Holds every closed interface in the type system, grouped by its open generic definition.
+	/// Used to discover the variance-closed interfaces a type satisfies.
+	/// </summary>
+	private readonly Dictionary<string, List<MosaType>> interfacesByDefinition = new Dictionary<string, List<MosaType>>();
+
+	/// <summary>
+	/// Holds every closed delegate type in the type system, grouped by its open generic definition.
+	/// </summary>
+	private readonly Dictionary<string, List<MosaType>> delegateTypesByDefinition = new Dictionary<string, List<MosaType>>();
+
+	/// <summary>
+	/// Holds every single-dimensional array type in the type system, grouped by element type name.
+	/// </summary>
+	private readonly Dictionary<string, List<MosaType>> szArrayTypesByElementType = new Dictionary<string, List<MosaType>>();
+
+	/// <summary>
 	/// Holds the size of each type
 	/// </summary>
 	private readonly Dictionary<MosaType, uint> typeLayoutSize = new Dictionary<MosaType, uint>();
@@ -284,11 +300,133 @@ public class MosaTypeLayout
 	{
 		for (var current = type; current != null; current = current.BaseType)
 		{
-			if (current.Interfaces.Contains(interfaceType))
-				return true;
+			foreach (var declared in current.Interfaces)
+			{
+				if (SignatureComparer.Equals(declared, interfaceType))
+					return true;
+
+				// A variance-closed interface is satisfied by the declared interface it converts from.
+				if (GenericVariance.IsVariantCompatible(interfaceType, declared))
+					return true;
+			}
 		}
 
 		return false;
+	}
+
+	/// <summary>
+	/// Gets every interface the type satisfies, including interfaces inherited from base types
+	/// and interfaces reachable through a variance conversion.
+	/// </summary>
+	public List<MosaType> GetInterfaces(MosaType type)
+	{
+		var result = new List<MosaType>();
+
+		for (var current = type; current != null; current = current.BaseType)
+		{
+			foreach (var declared in current.Interfaces)
+			{
+				result.AddIfNew(declared);
+			}
+		}
+
+		// Variance-closed interfaces are discovered from the declared interfaces, so the
+		// result stays bounded by the closed interfaces already present in the type system.
+		var declaredCount = result.Count;
+
+		for (var i = 0; i < declaredCount; i++)
+		{
+			foreach (var variant in GetVariantInterfaces(result[i]))
+			{
+				result.AddIfNew(variant);
+			}
+		}
+
+		return result;
+	}
+
+	/// <summary>
+	/// Gets the closed interfaces that <paramref name="interfaceType" /> converts to through
+	/// the variance declared by its open generic definition.
+	/// </summary>
+	private List<MosaType> GetVariantInterfaces(MosaType interfaceType)
+	{
+		var result = new List<MosaType>();
+
+		var definition = GenericVariance.GetOpenGenericDefinition(interfaceType);
+
+		if (definition == null)
+			return result;
+
+		if (!interfacesByDefinition.TryGetValue(definition.FullName, out var candidates))
+			return result;
+
+		foreach (var candidate in candidates)
+		{
+			if (SignatureComparer.Equals(candidate, interfaceType))
+				continue;
+
+			if (GenericVariance.IsVariantCompatible(candidate, interfaceType))
+				result.Add(candidate);
+		}
+
+		return result;
+	}
+
+	/// <summary>
+	/// Gets the closed types that <paramref name="type" /> converts to through variance.
+	/// </summary>
+	/// <remarks>
+	/// Covers delegate variance (a closed delegate type converts to another closed delegate
+	/// type of the same open definition) and array covariance (a reference-type array converts
+	/// to an array of a base element type). The result is bounded by the closed types already
+	/// present in the type system.
+	/// </remarks>
+	public List<MosaType> GetVariantTypes(MosaType type)
+	{
+		var result = new List<MosaType>();
+
+		if (type == null || type.IsModule || type.HasOpenGenericParams)
+			return result;
+
+		if (type.IsDelegate)
+		{
+			var definition = GenericVariance.GetOpenGenericDefinition(type);
+
+			if (definition != null && delegateTypesByDefinition.TryGetValue(definition.FullName, out var candidates))
+			{
+				foreach (var candidate in candidates)
+				{
+					if (SignatureComparer.Equals(candidate, type))
+						continue;
+
+					if (GenericVariance.IsVariantCompatible(candidate, type))
+						result.Add(candidate);
+				}
+			}
+
+			return result;
+		}
+
+		if (type.TypeCode == MosaTypeCode.SZArray && type.ElementType != null && type.ElementType.IsReferenceType)
+		{
+			// Array covariance: T[] converts to Base[] for every reference type Base that T
+			// derives from or implements. Only arrays already present in the type system are
+			// considered, so the set stays bounded.
+			foreach (var candidate in szArrayTypesByElementType.Values.SelectMany(x => x))
+			{
+				if (SignatureComparer.Equals(candidate, type))
+					continue;
+
+				if (candidate.ElementType == null || !candidate.ElementType.IsReferenceType)
+					continue;
+
+				if (GenericVariance.IsAssignableFrom(candidate.ElementType, type.ElementType))
+					result.Add(candidate);
+			}
+		}
+
+		return result;
 	}
 
 	/// <summary>
@@ -306,21 +444,44 @@ public class MosaTypeLayout
 		{
 			ResolveType(type);
 
+			// Find the nearest type in the base chain that declares an interface the requested
+			// interface is satisfied by, either exactly or through a variance conversion.
 			var implementationType = type;
-			while (implementationType != null && !implementationType.DeclaredInterfaces.Contains(interfaceType))
-				implementationType = implementationType.BaseType;
+			MosaType declaredInterface = null;
 
-			if (implementationType == null)
-				throw new InvalidOperationCompilerException($"Missing interface declaration for type {type} and interface {interfaceType}");
-
-			var methodTable = new MosaMethod[interfaceType.Methods.Count];
-
-			for (var slot = 0; slot < interfaceType.Methods.Count; slot++)
+			while (implementationType != null && declaredInterface == null)
 			{
-				methodTable[slot] = FindInterfaceMethod(implementationType, interfaceType.Methods[slot]);
+				foreach (var declared in implementationType.DeclaredInterfaces)
+				{
+					if (SignatureComparer.Equals(declared, interfaceType)
+						|| GenericVariance.IsVariantCompatible(interfaceType, declared))
+					{
+						declaredInterface = declared;
+						break;
+					}
+				}
+
+				if (declaredInterface == null)
+					implementationType = implementationType.BaseType;
 			}
 
-			ScanExplicitInterfaceImplementations(implementationType, interfaceType, methodTable);
+			if (implementationType == null || declaredInterface == null)
+				throw new InvalidOperationCompilerException($"Missing interface declaration for type {type} and interface {interfaceType}");
+
+			// The declared interface and the requested interface share an open generic definition,
+			// so their method tables have the same length and slot order. Signatures are matched
+			// against the declared interface because that is what the type actually implements.
+			if (declaredInterface.Methods.Count != interfaceType.Methods.Count)
+				throw new InvalidOperationCompilerException($"Interface method count mismatch between {declaredInterface} and {interfaceType}");
+
+			var methodTable = new MosaMethod[declaredInterface.Methods.Count];
+
+			for (var slot = 0; slot < declaredInterface.Methods.Count; slot++)
+			{
+				methodTable[slot] = FindInterfaceMethod(implementationType, declaredInterface.Methods[slot]);
+			}
+
+			ScanExplicitInterfaceImplementations(implementationType, declaredInterface, methodTable);
 
 			for (var slot = 0; slot < methodTable.Length; slot++)
 			{
@@ -492,11 +653,67 @@ public class MosaTypeLayout
 	/// </summary>
 	private void ResolveLayouts()
 	{
+		// Index every closed interface, delegate and array type first so variance-closed
+		// types can be discovered while resolving types, and so every closed interface
+		// receives a global slot.
+		foreach (var type in TypeSystem.AllTypes)
+		{
+			if (type.IsModule || type.HasOpenGenericParams)
+				continue;
+
+			if (type.IsInterface)
+			{
+				ResolveInterfaceType(type);
+			}
+			else if (type.IsDelegate)
+			{
+				IndexDelegateType(type);
+			}
+			else if (type.TypeCode == MosaTypeCode.SZArray && type.ElementType != null)
+			{
+				IndexSZArrayType(type);
+			}
+		}
+
 		// Enumerate all types and do an appropriate type layout
 		foreach (var type in TypeSystem.AllTypes)
 		{
 			ResolveType(type);
 		}
+	}
+
+	private void IndexDelegateType(MosaType type)
+	{
+		var definition = GenericVariance.GetOpenGenericDefinition(type);
+
+		if (definition == null)
+			return;
+
+		if (!delegateTypesByDefinition.TryGetValue(definition.FullName, out var group))
+		{
+			group = new List<MosaType>();
+			delegateTypesByDefinition.Add(definition.FullName, group);
+		}
+
+		if (!group.Contains(type))
+			group.Add(type);
+	}
+
+	private void IndexSZArrayType(MosaType type)
+	{
+		var elementTypeName = type.ElementType.FullName;
+
+		if (elementTypeName == null)
+			return;
+
+		if (!szArrayTypesByElementType.TryGetValue(elementTypeName, out var group))
+		{
+			group = new List<MosaType>();
+			szArrayTypesByElementType.Add(elementTypeName, group);
+		}
+
+		if (!group.Contains(type))
+			group.Add(type);
 	}
 
 	/// <summary>
@@ -706,6 +923,20 @@ public class MosaTypeLayout
 
 		if (type.HasOpenGenericParams)
 			return;
+
+		var definition = GenericVariance.GetOpenGenericDefinition(type);
+
+		if (definition != null)
+		{
+			if (!interfacesByDefinition.TryGetValue(definition.FullName, out var group))
+			{
+				group = new List<MosaType>();
+				interfacesByDefinition.Add(definition.FullName, group);
+			}
+
+			if (!group.Contains(type))
+				group.Add(type);
+		}
 
 		if (interfaces.Contains(type))
 			return;

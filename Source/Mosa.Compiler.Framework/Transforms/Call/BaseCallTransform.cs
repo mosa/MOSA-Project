@@ -42,7 +42,7 @@ public abstract class BasePlugTransform : BaseTransform
 	{
 		var slot = transform.TypeLayout.GetMethodSlot(invokeTarget);
 
-		return transform.NativePointerSize * (slot + 14); // 14 is the offset into the TypeDef to the start of the MethodTable
+			return transform.NativePointerSize * (slot + 15); // 15 is the offset into the TypeDef to the start of the MethodTable
 	}
 
 	public static uint CalculateParameterStackSize(Transform transform, List<Operand> operands)

@@ -289,6 +289,84 @@ public static class Internal
 		return false;
 	}
 
+	/// <summary>
+	/// Determines whether <paramref name="typeDefinition" /> is reachable from
+	/// <paramref name="chain" /> through the inheritance chain or through a variance
+	/// conversion (delegate variance and array covariance).
+	/// </summary>
+	public static bool IsTypeCompatible(TypeDefinition typeDefinition, TypeDefinition chain)
+	{
+		if (IsTypeInInheritanceChain(typeDefinition, chain))
+			return true;
+
+		// Interface elements are checked through the interfaces implemented by the value.
+		if ((typeDefinition.Attributes & System.Reflection.TypeAttributes.Interface) != 0)
+			return ImplementsInterface(typeDefinition, chain);
+
+		// Walk the inheritance chain looking for a type whose variant table contains the target.
+		while (!chain.IsNull)
+		{
+			if (IsTypeInVariantTable(typeDefinition, chain.VariantTypeTable))
+				return true;
+
+			chain = chain.ParentType;
+		}
+
+		return false;
+	}
+
+	private static bool ImplementsInterface(TypeDefinition interfaceType, TypeDefinition chain)
+	{
+		while (!chain.IsNull)
+		{
+			var slotTable = chain.SlotTable;
+
+			if (!slotTable.IsNull)
+			{
+				uint count = slotTable.Load32();
+				var entry = slotTable + Pointer.Size; // skip count
+
+				for (uint i = 0; i < count; i++)
+				{
+					var methodTablePointer = entry.LoadPointer(Pointer.Size * (int)i);
+
+					if (methodTablePointer.IsNull)
+						continue;
+
+					// Interface method table: count, interface type, method definitions.
+					var implementedInterface = new TypeDefinition(methodTablePointer.LoadPointer(Pointer.Size));
+
+					if (implementedInterface.Handle == interfaceType.Handle)
+						return true;
+				}
+			}
+
+			chain = chain.ParentType;
+		}
+
+		return false;
+	}
+
+	private static bool IsTypeInVariantTable(TypeDefinition typeDefinition, Pointer variantTypeTable)
+	{
+		if (variantTypeTable.IsNull)
+			return false;
+
+		uint count = variantTypeTable.Load32();
+
+		var entry = variantTypeTable + Pointer.Size; // skip count
+
+		for (uint i = 0; i < count; i++)
+		{
+			var variant = new TypeDefinition(entry.LoadPointer(Pointer.Size * (int)i));
+
+			if (variant.Handle == typeDefinition.Handle)
+				return true;
+		}
+
+		return false;
+	}
+
 	public static object IsInstanceOfType(RuntimeTypeHandle handle, object obj)
 	{
 		if (obj == null)
@@ -297,7 +375,7 @@ public static class Internal
 		var objTypeDefinition = new TypeDefinition(GetTypeDefinition(obj));
 		var typeDefinition = new TypeDefinition(new Pointer(handle.Value));
 
-		if (IsTypeInInheritanceChain(typeDefinition, objTypeDefinition))
+		if (IsTypeCompatible(typeDefinition, objTypeDefinition))
 			return obj;
 
 		return null;
@@ -325,6 +403,80 @@ public static class Internal
 			return null;
 
 		return obj;
+	}
+
+	/// <summary>
+	/// Performs a checked cast to a class, delegate or array type. Throws
+	/// <see cref="InvalidCastException" /> when the object is not compatible.
+	/// </summary>
+	public static object CastClass(RuntimeTypeHandle handle, object obj)
+	{
+		if (obj == null)
+			return null;
+
+		var objTypeDefinition = new TypeDefinition(GetTypeDefinition(obj));
+		var typeDefinition = new TypeDefinition(new Pointer(handle.Value));
+
+		if (IsTypeCompatible(typeDefinition, objTypeDefinition))
+			return obj;
+
+		ThrowInvalidCastException();
+
+		return null;
+	}
+
+	/// <summary>
+	/// Performs a checked cast to an interface type. Throws
+	/// <see cref="InvalidCastException" /> when the object does not implement the interface.
+	/// </summary>
+	public static object CastClassInterface(int interfaceSlot, object obj)
+	{
+		if (obj == null)
+			return null;
+
+		var objTypeDefinition = new TypeDefinition(GetTypeDefinition(obj));
+
+		var bitmap = objTypeDefinition.Bitmap;
+
+		if (!bitmap.IsNull)
+		{
+			int index = interfaceSlot / 32;
+			int bit = interfaceSlot % 32;
+
+			uint value = bitmap.Load32(index * 4);
+
+			if ((value & (uint)(1 << bit)) != 0)
+				return obj;
+		}
+
+		ThrowInvalidCastException();
+
+		return null;
+	}
+
+	/// <summary>
+	/// Verifies that storing <paramref name="value" /> into <paramref name="array" /> is legal.
+	/// The array's element type is read from its runtime type definition, so array covariance
+	/// is honoured. Throws <see cref="ArrayTypeMismatchException" /> when the value's type is
+	/// not compatible with the array's element type.
+	/// </summary>
+	public static void CheckArrayStore(object array, object value)
+	{
+		if (value == null || array == null)
+			return;
+
+		var arrayTypeDefinition = new TypeDefinition(GetTypeDefinition(array));
+		var elementTypeDefinition = arrayTypeDefinition.ElementType;
+
+		if (elementTypeDefinition.IsNull)
+			return;
+
+		var valueTypeDefinition = new TypeDefinition(GetTypeDefinition(value));
+
+		if (IsTypeCompatible(elementTypeDefinition, valueTypeDefinition))
+			return;
+
+		ThrowArrayTypeMismatchException();
 	}
 
 	#endregion Virtual Machine
@@ -596,6 +748,18 @@ public static class Internal
 	public static void ThrowDivideByZeroException()
 	{
 		throw new DivideByZeroException();
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	public static void ThrowInvalidCastException()
+	{
+		throw new InvalidCastException();
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	public static void ThrowArrayTypeMismatchException()
+	{
+		throw new ArrayTypeMismatchException();
 	}
 
 	#endregion Throw Exceptions
