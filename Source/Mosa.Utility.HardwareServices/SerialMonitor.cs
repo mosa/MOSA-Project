@@ -196,7 +196,8 @@ public static class SerialMonitor
 						if (!lineTruncated)
 							memory.Observe(line);
 
-						hasPassMarker |= line.Contains("##PASS##", StringComparison.OrdinalIgnoreCase) || line.Contains("BENCHMARKS,PASS", StringComparison.OrdinalIgnoreCase);
+						hasPassMarker |= line.Contains("##PASS##", StringComparison.OrdinalIgnoreCase) || line.Contains("BENCHMARKS,PASS", StringComparison.OrdinalIgnoreCase)
+							|| !lineTruncated && IsBenchmarkPass(line);
 						hasFailMarker |= line.Contains("##FAIL##", StringComparison.OrdinalIgnoreCase) || line.Contains("BENCHMARKS,FAIL", StringComparison.OrdinalIgnoreCase);
 						output("[SERIAL] " + line);
 						lineBuffer.Clear();
@@ -433,6 +434,9 @@ public static class SerialMonitor
 
 	internal static bool IsShutdownAcknowledged(string line) => TryParseM1(line, out var severity, out var component, out var eventName, out _) &&
 		severity == "I" && component == "nova" && eventName == "shutdown.accepted";
+
+	internal static bool IsBenchmarkPass(string line) => TryParseM1(line, out var severity, out var component, out var eventName, out var fields)
+		&& severity == "I" && component == "bench" && eventName == "completed" && fields.TryGetValue("result", out var result) && result == "pass";
 
 	internal static bool CancelsRecovery(char? command) => command is 'c' or 's' or 'w' or 'a' or 'n' or 'o';
 

@@ -64,7 +64,7 @@ public static class BenchmarkRunner
 			writeLine("M1 I bench summary name=\"" + BenchmarkWorkloads.GetName(benchmark) + "\" ops=" + operations + " min=" + minimum + " max=" + maximum + " total=" + total + " samples=" + samples + " unit=ticks");
 		}
 
-		writeLine("BENCHMARKS,PASS");
+		writeLine("M1 I bench completed result=pass");
 	}
 
 	[MethodImpl(MethodImplOptions.NoInlining)]

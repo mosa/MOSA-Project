@@ -22,12 +22,13 @@ public class DesktopStartupLayoutTests
 		DesktopStartupLayout.ArrangeMonitors(width, workHeight, titleHeight, true,
 			out var threads, out var memory, out var cpu, out var progress);
 
-		Assert.Equal(DesktopArchitectureLabel.Top + DesktopArchitectureLabel.Height + 4, threads.Y);
+		Assert.Equal(cpu.Y + cpu.Height + 4 + 8, threads.Y);
+		Assert.True(threads.Y + threads.Height + 4 <= workHeight - 8);
 		Assert.Equal(width - 8, threads.X + threads.Width + 4);
 		Assert.Equal(8, memory.X);
 		Assert.Equal(workHeight - 8, memory.Y + memory.Height + 4);
 		Assert.Equal(width - 8, cpu.X + cpu.Width + 4);
-		Assert.Equal(workHeight - 8, cpu.Y + cpu.Height + 4);
+		Assert.Equal(DesktopArchitectureLabel.Top + DesktopArchitectureLabel.Height + 4, cpu.Y);
 		Assert.True(threads.Width > 0 && threads.Height > titleHeight);
 		Assert.True(memory.Width > 0 && memory.Height > titleHeight);
 		Assert.True(cpu.Width > 0 && cpu.Height > titleHeight);

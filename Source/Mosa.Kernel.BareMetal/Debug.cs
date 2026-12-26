@@ -193,13 +193,47 @@ public static class Debug
 		Write(NewLine);
 	}
 
-	public static void Write(Hex value)
+	public static void WriteHex(ulong value)
 	{
 		if (!IsEnabled)
 			return;
 
-		WriteValue(value.Value, 16, -1);
+		WriteValue(value, 16, -1);
 	}
+
+	public static void Write(Pointer value)
+	{
+		if (!IsEnabled)
+			return;
+
+		var address = value.ToUInt64();
+
+		WriteValue(address, 16, (address >> 32) == 0 ? 8 : 16);
+	}
+
+	public static void WriteLineHex(string message, ulong value)
+	{
+		if (!IsEnabled)
+			return;
+
+		Write(message);
+		WriteHex(value);
+		Write(NewLine);
+	}
+
+	public static void WriteLineHex(string message1, ulong value1, string message2, ulong value2)
+	{
+		if (!IsEnabled)
+			return;
+
+		Write(message1);
+		WriteHex(value1);
+		Write(message2);
+		WriteHex(value2);
+		Write(NewLine);
+	}
+
+	public static void Write(Hex value) => WriteHex(value.Value);
 
 	public static void Write(Hex8 value)
 	{
@@ -319,6 +353,112 @@ public static class Debug
 			Write('=');
 			WriteQuoted(value);
 		}
+		Write(NewLine);
+	}
+
+	public static void WriteLineM1Hex(string severity, string component, string eventName, string key, ulong value)
+	{
+		if (!IsEnabled)
+			return;
+
+		WriteM1Header(severity, component, eventName);
+		Write(' ');
+		Write(key);
+		Write("=0x");
+		WriteHex(value);
+		Write(NewLine);
+	}
+
+	public static void WriteLineM1(string severity, string component, string eventName, string key, Pointer value)
+	{
+		if (!IsEnabled)
+			return;
+
+		WriteM1Header(severity, component, eventName);
+		Write(' ');
+		Write(key);
+		Write("=0x");
+		Write(value);
+		Write(NewLine);
+	}
+
+	public static void WriteLineM1(string severity, string component, string eventName, string key1, ulong value1, string key2, Pointer value2)
+	{
+		if (!IsEnabled)
+			return;
+
+		WriteM1Header(severity, component, eventName);
+		Write(' ');
+		Write(key1);
+		Write('=');
+		Write(value1);
+		Write(' ');
+		Write(key2);
+		Write("=0x");
+		Write(value2);
+		Write(NewLine);
+	}
+
+	public static void WriteLineM1Hex(string severity, string component, string eventName, string key1, ulong value1, string key2, ulong value2)
+	{
+		if (!IsEnabled)
+			return;
+
+		WriteM1Header(severity, component, eventName);
+		Write(' ');
+		Write(key1);
+		Write('=');
+		Write(value1);
+		Write(' ');
+		Write(key2);
+		Write("=0x");
+		WriteHex(value2);
+		Write(NewLine);
+	}
+
+	public static void WriteLineM1Hex(string severity, string component, string eventName, string key1, string value1, string key2, ulong value2)
+	{
+		if (!IsEnabled)
+			return;
+
+		WriteM1Header(severity, component, eventName);
+		if (value1 != null)
+		{
+			Write(' ');
+			Write(key1);
+			Write('=');
+			WriteQuoted(value1);
+		}
+
+		Write(' ');
+		Write(key2);
+		Write("=0x");
+		WriteHex(value2);
+		Write(NewLine);
+	}
+
+	public static void WriteLineM1Date(string severity, string component, string eventName, string key, ulong year, ulong month, ulong day)
+		=> WriteLineM1Triple(severity, component, eventName, key, year, '-', month, day);
+
+	public static void WriteLineM1Time(string severity, string component, string eventName, string key, ulong hour, ulong minute, ulong second)
+		=> WriteLineM1Triple(severity, component, eventName, key, hour, ':', minute, second);
+
+	private static void WriteLineM1Triple(string severity, string component, string eventName, string key, ulong first, char separator, ulong second, ulong third)
+	{
+		if (!IsEnabled)
+			return;
+
+		WriteM1Header(severity, component, eventName);
+		Write(' ');
+		Write(key);
+		Write('=');
+		Write('"');
+		Write(first);
+		Write(separator);
+		Write(second);
+		Write(separator);
+		Write(third);
+		Write('"');
 		Write(NewLine);
 	}
 

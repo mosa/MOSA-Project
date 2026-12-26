@@ -203,7 +203,7 @@ internal static class ApStartup
 			}
 		}
 
-		var activeCount = 1;
+var activeCount = 1;
 		ids[0] = (int)bspId;
 		for (var index = 0u; index < count; index++)
 		{
@@ -239,7 +239,6 @@ internal static class ApStartup
 				activeIds[slot] = ids[slot];
 			TlbShootdown.Initialize(activeIds, apicMapping, apicPhysical, pat, memoryType);
 		}
-		Debug.WriteLine("x64.AP: online (parked): ", activeCount - 1);
 		Debug.WriteLineM1("I", "smp", "x64_scheduler.processors_parked", "count", (ulong)(activeCount - 1));
 	}
 
@@ -269,7 +268,6 @@ internal static class ApStartup
 			}
 			Native.Pause();
 		}
-		Debug.WriteLine("x64.AP: secondary scheduler enabled");
 		Debug.WriteLineM1("I", "smp", "x64_scheduler.enabled");
 	}
 

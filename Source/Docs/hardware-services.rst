@@ -166,8 +166,9 @@ with ``[TFTP]``, ``[PXE]``, ``[PROXYDHCP]`` or ``[SERIAL]`` source labels.
 Boot-console ANSI color codes are removed from serial lines; other unexpected
 bytes remain escaped for diagnostics.
 PCI inventory uses ``M1 I pci device.discovered`` and ``bar.discovered`` records
-when guest ``serialdebug`` is enabled. The monitor also counts older ``PCI:``
-records. On x64 BIOS boots, ``firmware`` records include the hardware clock date
+when guest ``serialdebug`` is enabled. Numeric PCI fields use hexadecimal with a
+``0x`` prefix. The monitor also counts older decimal records and ``PCI:`` records.
+On x64 BIOS boots, ``firmware`` records include the hardware clock date
 and time, SMBIOS BIOS vendor/version/release date, system and motherboard models,
 processor model/reported speeds, and memory-module location, manufacturer, capacity,
 type, form factor and rated speed when readable. Zero processor/memory counts mean

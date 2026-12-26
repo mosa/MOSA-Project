@@ -19,6 +19,17 @@ public class SerialMonitorTests
 	}
 
 	[Theory]
+	[InlineData("M1 I bench completed result=pass", true)]
+	[InlineData("M1 I bench completed result=fail", false)]
+	[InlineData("M1 E bench completed result=pass", false)]
+	[InlineData("M1 I bench completed", false)]
+	[InlineData("M1 I bench completed result=pass garbage", false)]
+	public void BenchmarkPassRequiresValidStructuredSuccess(string line, bool expected)
+	{
+		Assert.Equal(expected, SerialMonitor.IsBenchmarkPass(line));
+	}
+
+	[Theory]
 	[InlineData('c', true)]
 	[InlineData('s', true)]
 	[InlineData('w', true)]
@@ -243,6 +254,9 @@ public class SerialMonitorTests
 	[Theory]
 	[InlineData("PCI: bus=0 slot=2 function=0 vendor=8086 device=102", true)]
 	[InlineData("M1 I pci device.discovered bus=0 slot=2 function=0 vendor=32902 device=258 class=3 subclass=0 progif=0 revision=9 subsystem_vendor=4136 subsystem=1197 irq=11", true)]
+	[InlineData("M1 I pci device.discovered bus=0x0 slot=0x2 function=0x0 vendor=0x8086 device=0x102 class=0x3 subclass=0x0 progif=0x0 revision=0x9 subsystem_vendor=0x1028 subsystem=0x4AD irq=0xB", true)]
+	[InlineData("M1 I pci device.discovered bus=0x0 slot=0x20 function=0x0 vendor=0x1 device=0x2", false)]
+	[InlineData("M1 I pci device.discovered bus=0x0 slot=0x2 function=0x8 vendor=0x1 device=0x2", false)]
 	[InlineData("M1 I pci bar.discovered bus=0 slot=2 function=0 index=0 kind=memory address=3770679296 size=4194304 prefetchable=0", false)]
 	[InlineData("M1 I pci device.discovered bus=0 slot=32 function=0 vendor=1 device=2", false)]
 	[InlineData("M1 I pci device.discovered bus=0 slot=2 function=8 vendor=1 device=2", false)]

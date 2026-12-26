@@ -22,7 +22,7 @@ MOSA supports x86 and x64, with ARM32 and ARM64 under development. It currently 
 
 ## Get started
 
-See the [documentation](Source/Docs/) and [getting started guide](Source/Docs/getting-started.rst) to build MOSA and launch Nova.
+Visit the [MOSA Project website](https://www.mosa-project.org/) for documentation and getting started guides.
 
 ### Join the discussion
 

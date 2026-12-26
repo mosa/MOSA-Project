@@ -21,9 +21,9 @@ internal static class DesktopStartupLayout
 			monitorHeight = Math.Min(monitorHeight, workHeight - margin - shadow - top - ProgressHeight - titleHeight - shadow);
 		var right = width - margin - shadow - monitorWidth;
 		var bottom = workHeight - margin - shadow - monitorHeight;
-		threads = new Rectangle(right, top, monitorWidth, monitorHeight);
+		threads = new Rectangle(right, top + monitorHeight + shadow + margin, monitorWidth, monitorHeight);
 		memory = new Rectangle(margin, bottom, monitorWidth, monitorHeight);
-		cpu = new Rectangle(right, bottom, monitorWidth, monitorHeight);
+		cpu = new Rectangle(right, top, monitorWidth, monitorHeight);
 		progress = showProgress ? new Rectangle(margin, top, Math.Min(320, monitorWidth), ProgressHeight + titleHeight) : default;
 	}
 

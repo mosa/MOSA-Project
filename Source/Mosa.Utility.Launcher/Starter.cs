@@ -143,8 +143,7 @@ public class Starter : BaseLauncher
 			{
 				var line = client.GetLine();
 
-				lock (lockObject)
-					OutputStatus(line);
+				OutputSerialLine(line);
 
 				if (line.Contains(successText))
 					success = true;
@@ -205,6 +204,15 @@ public class Starter : BaseLauncher
 		return success ? TestMonitorResult.Passed : TestMonitorResult.Failed;
 	}
 
+	private void OutputSerialLine(string line)
+	{
+		if (!MosaSettings.LauncherSerialMarkersOnly || line.Contains("##"))
+		{
+			lock (lockObject)
+				OutputStatus(line);
+		}
+	}
+
 	private bool StartSerialMonitor(Process process)
 	{
 		var success = false; // TODO: Why is this always false?
@@ -220,8 +228,7 @@ public class Starter : BaseLauncher
 			{
 				var line = client.GetLine();
 
-				lock (lockObject)
-					OutputStatus(line);
+				OutputSerialLine(line);
 
 				if (line == "##KILL##")
 					kill = true;

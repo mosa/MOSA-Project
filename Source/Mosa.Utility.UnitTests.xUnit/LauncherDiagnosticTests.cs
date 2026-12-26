@@ -11,6 +11,27 @@ namespace Mosa.Utility.UnitTests.xUnit;
 public class LauncherDiagnosticTests
 {
 	[Theory]
+	[InlineData(true, "M1 I smp x86_scheduler.enabled", false)]
+	[InlineData(true, "##PASS##", true)]
+	[InlineData(true, "##KILL##", true)]
+	[InlineData(true, "prefix ##FAIL## suffix", true)]
+	[InlineData(false, "M1 I smp x86_scheduler.enabled", true)]
+	public void SerialOutputFilterPreservesMarkerLines(bool markersOnly, string line, bool visible)
+	{
+		var messages = new List<string>();
+		var settings = new MosaSettings { LauncherSerialMarkersOnly = markersOnly };
+		var starter = new Starter(settings, new CompilerHooks { NotifyStatus = messages.Add });
+		var output = typeof(Starter).GetMethod("OutputSerialLine", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+
+		output.Invoke(starter, new object[] { line });
+
+		if (visible)
+			Assert.Equal(line, Assert.Single(messages));
+		else
+			Assert.Empty(messages);
+	}
+
+	[Theory]
 	[InlineData(false)]
 	[InlineData(true)]
 	public void ApplicationDetailsAreNotReportedRegardlessOfDiagnostics(bool diagnostic)
