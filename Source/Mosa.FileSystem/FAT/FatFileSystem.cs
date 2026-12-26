@@ -218,6 +218,10 @@ public partial class FatFileSystem : GenericFileSystem
 	/// </summary>
 	private uint fatEntries;
 
+	private uint activeFat;
+	private bool mirrorFats;
+	private uint fsInfoSector;
+
 	/// <summary>
 	/// Gets the type of the FAT.
 	/// </summary>
@@ -430,10 +434,29 @@ public partial class FatFileSystem : GenericFileSystem
 		if ((ulong)totalClusters + 2 > fatEntries)
 			return false;
 
+		activeFat = 0;
+		mirrorFats = true;
+		fsInfoSector = 0;
+
 		if (FATType == FatType.FAT32)
 		{
 			if ((ulong)totalClusters + 2 > reservedClusterMark || rootCluster32 < 2 || rootCluster32 - 2 >= totalClusters || rootEntries != 0 || sectorsPerFat16 != 0)
 				return false;
+
+			var flags = bootSector.GetUShort(BootSector.FAT32_Flags);
+			mirrorFats = (flags & 0x80) == 0;
+			activeFat = mirrorFats ? 0u : (uint)(flags & 0x0F);
+			if (activeFat >= nbrFats)
+				return false;
+
+			var infoSector = bootSector.GetUShort(BootSector.FAT32_SectorFSInformation);
+			if (infoSector != 0 && infoSector != 0xFFFF)
+			{
+				if (infoSector >= reservedSectors)
+					return false;
+				fsInfoSector = infoSector;
+			}
+
 			VolumeLabel = bootSector.GetString(BootSector.FAT32_VolumeLabel, 11).TrimEnd();
 		}
 		else
@@ -454,7 +477,8 @@ public partial class FatFileSystem : GenericFileSystem
 	/// Formats the partition with specified fat settings.
 	/// </summary>
 	/// <param name="fatSettings">The fat settings.</param>
-	/// <returns></returns>
+	/// <returns>True if the format succeeds; false if the layout or resulting filesystem is invalid.</returns>
+	/// <remarks>Invalid layouts are rejected before writing to the partition.</remarks>
 	public bool Format(FatSettings fatSettings)
 	{
 		lock (SyncRoot)
@@ -463,50 +487,56 @@ public partial class FatFileSystem : GenericFileSystem
 
 	private bool FormatCore(FatSettings fatSettings)
 	{
-		if (!partition.CanWrite || partition.BlockCount > uint.MaxValue)
+		if (!partition.CanWrite || BlockSize != 512 || partition.BlockCount > uint.MaxValue)
 			return false;
 
-		IsValid = false;
-		FATType = fatSettings.FATType;
-		bytesPerSector = 512;
-		nbrFats = 2;
+		var type = fatSettings.FATType;
+		var sectorCount = (uint)partition.BlockCount;
+		var clusterSectors = GetSectorsPerClusterByTotalSectors(type, sectorCount);
+		const uint sectorSize = 512;
+		const byte fatCount = 2;
 
-		totalSectors = (uint)partition.BlockCount;
-		sectorsPerCluster = GetSectorsPerClusterByTotalSectors(FATType, totalSectors);
-
-		if (sectorsPerCluster == 0)
+		if (clusterSectors == 0)
 			return false;
 
-		if (FATType == FatType.FAT32)
-		{
-			reservedSectors = 32;
-			rootEntries = 0;
-		}
-		else
-		{
-			reservedSectors = 1;
-			rootEntries = 512;
-		}
-
-		rootDirSectors = (rootEntries * 32 + (bytesPerSector - 1)) / bytesPerSector;
-		if (totalSectors <= reservedSectors + rootDirSectors)
+		uint reserved = type == FatType.FAT32 ? 32u : 1u;
+		uint roots = type == FatType.FAT32 ? 0u : 512u;
+		var rootSectors = (roots * 32 + (sectorSize - 1)) / sectorSize;
+		if (sectorCount <= reserved + rootSectors)
 			return false;
 
-		uint val1 = totalSectors - (reservedSectors + rootDirSectors);
-		uint val2 = (uint)(sectorsPerCluster * 256 + nbrFats);
+		uint val1 = sectorCount - (reserved + rootSectors);
+		uint val2 = (uint)(clusterSectors * 256 + fatCount);
 
-		if (FATType == FatType.FAT32)
+		if (type == FatType.FAT32)
 			val2 /= 2;
 
 		uint sectorsPerFat = (uint)(((ulong)val1 + val2 - 1) / val2);
-		if ((ulong)reservedSectors + (ulong)nbrFats * sectorsPerFat + rootDirSectors >= totalSectors)
+		var firstData = (ulong)reserved + (ulong)fatCount * sectorsPerFat + rootSectors;
+		if (firstData >= sectorCount || (type != FatType.FAT32 && sectorsPerFat > ushort.MaxValue))
 			return false;
 
-		firstRootDirectorySector = reservedSectors + (nbrFats * sectorsPerFat);
-		firstDataSector = reservedSectors + (nbrFats * sectorsPerFat) + rootDirSectors;
+		var clusterCount = (uint)((sectorCount - firstData) / clusterSectors);
+		var classifiedType = clusterCount < 4085 ? FatType.FAT12 : clusterCount < 65525 ? FatType.FAT16 : FatType.FAT32;
+		var fatCapacity = (ulong)sectorsPerFat * sectorSize * 8 / (byte)type;
+		if (type != classifiedType || (ulong)clusterCount + 2 > fatCapacity
+			|| (type == FatType.FAT32 && (ulong)clusterCount + 2 > 0x0FFFFFF0))
+			return false;
+
+		IsValid = false;
+		FATType = type;
+		bytesPerSector = sectorSize;
+		nbrFats = fatCount;
+		totalSectors = sectorCount;
+		sectorsPerCluster = clusterSectors;
+		reservedSectors = reserved;
+		rootEntries = roots;
+		rootDirSectors = rootSectors;
+		firstRootDirectorySector = reserved + fatCount * sectorsPerFat;
+		firstDataSector = (uint)firstData;
 		dataAreaStart = firstDataSector;
 		dataSectors = totalSectors - firstDataSector;
-		totalClusters = dataSectors / sectorsPerCluster;
+		totalClusters = clusterCount;
 
 		var bootSector = new DataBlock(512);
 
@@ -797,7 +827,7 @@ public partial class FatFileSystem : GenericFileSystem
 		else //if (type == FatType.FAT32)
 			fatoffset = cluster * 4;
 
-		uint sector = reservedSectors + fatoffset / bytesPerSector;
+		uint sector = reservedSectors + activeFat * sectorsPerFat + fatoffset / bytesPerSector;
 		uint sectorOffset = fatoffset % bytesPerSector;
 		uint nbrSectors = 1;
 
@@ -854,8 +884,11 @@ public partial class FatFileSystem : GenericFileSystem
 		if (FATType == FatType.FAT12 && sectorOffset == bytesPerSector - 1)
 			nbrSectors = 2;
 
-		var original = new byte[nbrFats][];
-		for (var index = 0u; index < nbrFats; index++)
+		var firstFat = mirrorFats ? 0u : activeFat;
+		var fatCount = mirrorFats ? nbrFats : 1u;
+		sector += firstFat * sectorsPerFat;
+		var original = new byte[fatCount][];
+		for (var index = 0u; index < fatCount; index++)
 			original[index] = ReadBlockChecked(sector + index * sectorsPerFat, nbrSectors);
 		var data = new byte[original[0].Length];
 		Array.Copy(original[0], 0, data, 0, data.Length);
@@ -888,7 +921,16 @@ public partial class FatFileSystem : GenericFileSystem
 				}
 		}
 
-		for (var index = 0u; index < nbrFats; index++)
+		byte[] updatedInfo = null;
+		if (FATType == FatType.FAT32 && fsInfoSector != 0)
+		{
+			var oldValue = new DataBlock(original[0]).GetUInt32(sectorOffset) & fatMask;
+			var newValue = nextcluster & fatMask;
+			if ((oldValue == 0) != (newValue == 0))
+				updatedInfo = PrepareFsInfoUpdate(cluster, newValue == 0);
+		}
+
+		for (var index = 0u; index < fatCount; index++)
 		{
 			if (!partition.WriteBlock(sector + index * sectorsPerFat, nbrSectors, fat.Data))
 			{
@@ -901,7 +943,54 @@ public partial class FatFileSystem : GenericFileSystem
 			}
 		}
 
+		if (updatedInfo != null && !partition.WriteBlock(fsInfoSector, 1, updatedInfo))
+		{
+			for (var rollback = 0u; rollback < fatCount; rollback++)
+			{
+				if (!partition.WriteBlock(sector + rollback * sectorsPerFat, nbrSectors, original[rollback]))
+					throw new IOException("Unable to restore FAT after an FSInfo write failure.");
+			}
+			throw new IOException("Unable to update FAT32 FSInfo.");
+		}
+
 		return true;
+	}
+
+	private byte[] PrepareFsInfoUpdate(uint cluster, bool freed)
+	{
+		var info = new DataBlock(ReadBlockChecked(fsInfoSector, 1));
+		if (info.GetUInt32(FSInfo.FSI_LeadSignature) != 0x41615252
+			|| info.GetUInt32(FSInfo.FSI_StructureSigature) != 0x61417272
+			|| info.GetUInt32(FSInfo.FSI_TrailSignature) != 0xAA550000)
+			return null;
+
+		var freeCount = info.GetUInt32(FSInfo.FSI_FreeCount);
+		var nextFree = info.GetUInt32(FSInfo.FSI_NextFree);
+		if (!freed && freeCount == uint.MaxValue && nextFree == uint.MaxValue)
+			return null;
+
+		if (freeCount > totalClusters || (freed && freeCount == totalClusters) || (!freed && freeCount == 0))
+			freeCount = uint.MaxValue;
+		else
+			freeCount = freed ? freeCount + 1 : freeCount - 1;
+
+		if (freed)
+			nextFree = cluster;
+		else if (nextFree == cluster || (nextFree != uint.MaxValue && (nextFree < 2 || nextFree - 2 >= totalClusters)))
+			nextFree = uint.MaxValue;
+
+		info.SetUInt32(FSInfo.FSI_FreeCount, freeCount);
+		info.SetUInt32(FSInfo.FSI_NextFree, nextFree);
+		var updated = info.Data;
+
+		// An interrupted FAT update must not leave a trusted stale free count.
+		var pending = new byte[updated.Length];
+		Array.Copy(updated, 0, pending, 0, updated.Length);
+		var pendingInfo = new DataBlock(pending);
+		pendingInfo.SetUInt32(FSInfo.FSI_FreeCount, uint.MaxValue);
+		pendingInfo.SetUInt32(FSInfo.FSI_NextFree, uint.MaxValue);
+		WriteBlockChecked(fsInfoSector, 1, pending);
+		return updated;
 	}
 
 	/// <summary>
