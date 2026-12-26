@@ -307,7 +307,7 @@ private const byte UnitTestVector = InterruptVector.UnitTestSignal;
 		var register = (modrm & 7) | ((rex & 1) << 3);
 		if (opcode != 0xF7 || (modrm & 0xF0) != 0xF0 || register == 4)
 		{
-			Debug.WriteLineM1("E", "interrupt", "x64_idt.divide_fault_unsupported", "address", address);
+			Debug.WriteLineM1Hex("E", "interrupt", "x64_idt.divide_fault_unsupported", "address", address);
 			Debug.Fatal();
 			return;
 		}

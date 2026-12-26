@@ -279,13 +279,13 @@ public static class BootMemoryMap
 		{
 			var entry = GetBootMemoryMapEntry(slot);
 
-			Debug.WriteLineM1("D", "memory", "boot_map.entry.start", "slot", slot, "address", entry.StartAddress.ToUInt64());
+			Debug.WriteLineM1("D", "memory", "boot_map.entry.start", "slot", slot, "address", entry.StartAddress);
 			Debug.WriteLineM1("D", "memory", "boot_map.entry.size", "slot", slot, "bytes", entry.Size);
 			Debug.WriteLineM1("D", "memory", "boot_map.entry.type", "slot", slot, "type", (ulong)(byte)entry.Type);
 		}
 
 		Debug.WriteLineM1("D", "memory", "boot_map.dump.complete");
 
-		#endregion Diagnostic
+	#endregion Diagnostic
 	}
 }
