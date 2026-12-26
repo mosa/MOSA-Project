@@ -60,9 +60,25 @@ on x64 would also access the adjacent type-definition pointer.
 	Pointer to Fields Table
 	Pointer to Interface Slot Table
 	Pointer to Interface Bitmap
+	Pointer to Variant Type Table
 	Number of Methods
 	Pointer to Method 1..N
 	Pointer to Method Definition 1..N
+
+.. csv-table::
+   :header: "Variant Type Table"
+   :widths: 200
+
+	Number of Variant Types
+	Pointer to Type Definition 1..N
+
+The variant type table lists the closed types this type converts to through variance:
+delegate variance (a closed delegate type converting to another closed delegate type of the
+same open generic definition) and array covariance (a reference-type array converting to an
+array of a base element type). It is null when the type has no variant types. Runtime class,
+delegate and array type checks consult this table in addition to the parent type chain; see
+``Internal.IsTypeCompatible``. Variant interfaces are not listed here — they are emitted into
+the interface slot table and interface bitmap instead.
 
 .. csv-table::
    :header: "Fields Table"

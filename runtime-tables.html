@@ -138,7 +138,7 @@
   <section id="mosa-runtime-tables">
 <h1>MOSA runtime tables<a class="headerlink" href="#mosa-runtime-tables" title="Link to this heading"></a></h1>
 <p>This diagram represents the internal runtime tables within the MOSA virtual machine:</p>
-<div class="graphviz"><object data="_images/graphviz-a470bd98cf307c354d3535ae5b7eb252bcc62613.svg" type="image/svg+xml" class="graphviz">
+<div class="graphviz"><object data="_images/graphviz-c232438da0ddce107aea205bc5ef170ee4f3cd63.svg" type="image/svg+xml" class="graphviz">
 <p class="warning">digraph &quot;MOSA Runtime Tables&quot;
 {
 
@@ -186,7 +186,7 @@
 	];
 
 	&quot;TypeDefinition&quot; [
-		label = &quot;&lt;f0&gt;Type Definition\n(contains Method Table)|&lt;f1&gt;Pointer to Type Name|&lt;f2&gt;~Pointer to Custom Attributes|&lt;f3&gt;Type Code &amp; Attributes|&lt;f4&gt;Type Size|&lt;f5&gt;Pointer to Assembly|&lt;f6&gt;~Pointer to Parent Type|&lt;f7&gt;~Pointer to Declaring Type|&lt;f8&gt;~Pointer to Element Type|&lt;f9&gt;~Pointer to Default Constructor Method|&lt;f10&gt;~Pointer to Properties Table|&lt;f11&gt;~Pointer to Fields Table|&lt;f12&gt;~Pointer to Interface Slot Table|&lt;f13&gt;~Pointer to Interface Bitmap|&lt;f14&gt;Number of Methods|&lt;f15&gt;Pointer to Method 1|...|Pointer to Method N|&lt;f16&gt;Pointer to Method Definition 1|...|Pointer to Method Definition N&quot;
+		label = &quot;&lt;f0&gt;Type Definition\n(contains Method Table)|&lt;f1&gt;Pointer to Type Name|&lt;f2&gt;~Pointer to Custom Attributes|&lt;f3&gt;Type Code &amp; Attributes|&lt;f4&gt;Type Size|&lt;f5&gt;Pointer to Assembly|&lt;f6&gt;~Pointer to Parent Type|&lt;f7&gt;~Pointer to Declaring Type|&lt;f8&gt;~Pointer to Element Type|&lt;f9&gt;~Pointer to Default Constructor Method|&lt;f10&gt;~Pointer to Properties Table|&lt;f11&gt;~Pointer to Fields Table|&lt;f12&gt;~Pointer to Interface Slot Table|&lt;f13&gt;~Pointer to Interface Bitmap|&lt;f14&gt;~Pointer to Variant Type Table|&lt;f15&gt;Number of Methods|&lt;f16&gt;Pointer to Method 1|...|Pointer to Method N|&lt;f17&gt;Pointer to Method Definition 1|...|Pointer to Method Definition N&quot;
 		shape = &quot;record&quot;
 		color = &quot;blue&quot;
 	];
@@ -226,8 +226,24 @@
 		id = 0
 	];
 
-	&quot;TypeDefinition&quot;:f16 -&gt; &quot;MethodDefinition&quot;:f0 [
+	&quot;TypeDefinition&quot;:f14 -&gt; &quot;VariantTypeTable&quot;:f0 [
 		id = 0
+		color = &quot;blue&quot;
+	];
+
+	&quot;TypeDefinition&quot;:f17 -&gt; &quot;MethodDefinition&quot;:f0 [
+		id = 0
+	];
+
+	&quot;VariantTypeTable&quot; [
+		label = &quot;&lt;f0&gt;Variant Type Table|&lt;f1&gt;Number of Variant Types|&lt;f2&gt;Pointer to Type Definition 1|...|Pointer to Type Definition N&quot;
+		shape = &quot;record&quot;
+		color = &quot;blue&quot;
+	];
+
+	&quot;VariantTypeTable&quot;:f2 -&gt; &quot;TypeDefinition&quot;:f0 [
+		id = 0
+		color = &quot;blue&quot;
 	];
 
 	&quot;FieldsTable&quot; [
@@ -566,14 +582,38 @@ on x64 would also access the adjacent type-definition pointer.</p>
 </tr>
 <tr class="row-even"><td><p>Pointer to Interface Bitmap</p></td>
 </tr>
-<tr class="row-odd"><td><p>Number of Methods</p></td>
+<tr class="row-odd"><td><p>Pointer to Variant Type Table</p></td>
 </tr>
-<tr class="row-even"><td><p>Pointer to Method 1..N</p></td>
+<tr class="row-even"><td><p>Number of Methods</p></td>
 </tr>
-<tr class="row-odd"><td><p>Pointer to Method Definition 1..N</p></td>
+<tr class="row-odd"><td><p>Pointer to Method 1..N</p></td>
+</tr>
+<tr class="row-even"><td><p>Pointer to Method Definition 1..N</p></td>
 </tr>
 </tbody>
 </table>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 100.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Variant Type Table</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Number of Variant Types</p></td>
+</tr>
+<tr class="row-odd"><td><p>Pointer to Type Definition 1..N</p></td>
+</tr>
+</tbody>
+</table>
+<p>The variant type table lists the closed types this type converts to through variance:
+delegate variance (a closed delegate type converting to another closed delegate type of the
+same open generic definition) and array covariance (a reference-type array converting to an
+array of a base element type). It is null when the type has no variant types. Runtime class,
+delegate and array type checks consult this table in addition to the parent type chain; see
+<code class="docutils literal notranslate"><span class="pre">Internal.IsTypeCompatible</span></code>. Variant interfaces are not listed here — they are emitted into
+the interface slot table and interface bitmap instead.</p>
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 100.0%" />
