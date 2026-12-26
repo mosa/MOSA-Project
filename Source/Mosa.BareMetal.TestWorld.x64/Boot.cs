@@ -24,6 +24,65 @@ public static class Boot
 		Console.WriteLine();
 
 		BootOptions.SetupStaticOptions();
+		if (BootOptions.IsValue("x64-wakeup-test", "1"))
+		{
+			BootSettings.EnableDebugOutput = true;
+			Debug.Enable();
+			var slots = Scheduler.ProcessorSlotCount;
+			wakeupRequests = new SystemCallRequest[slots];
+			wakeupSleeperThreads = new uint[slots];
+			wakeupSleeperReady = new int[slots];
+			wakeupSleeperCompleted = new int[slots];
+			wakeupSleeperRelease = new int[slots];
+			Scheduler.CreateThreadOnProcessor(WakeupProbe, 0, "x64 wakeup validation");
+			Scheduler.CreateThread(WakeupWarmupWorker);
+			for (var slot = 1; slot < slots; slot++)
+				wakeupSleeperThreads[slot] = Scheduler.CreateThreadOnProcessor(WakeupSleeper, slot);
+			Scheduler.Start();
+			Debug.Fatal();
+		}
+
+		if (BootOptions.IsValue("x64-topology-test", "1"))
+		{
+			BootSettings.EnableDebugOutput = true;
+			Debug.Enable();
+			var slotCount = ProcessorInformation.TopologySlotCount;
+			if (slotCount != Platform.GetProcessorCount() || Environment.ProcessorCount != 0)
+			{
+				Debug.WriteLine("topology.prestart_count_mismatch slots=" + slotCount + " platform=" + Platform.GetProcessorCount() + " started=" + Environment.ProcessorCount);
+				Debug.Fatal();
+			}
+
+			Debug.WriteLine("topology.summary slots=" + slotCount + " platform=" + Platform.GetProcessorCount() + " started=" + Environment.ProcessorCount);
+			for (var slot = 0; slot < slotCount; slot++)
+			{
+				var processor = ProcessorInformation.GetTopology(slot);
+				if (processor.Slot != slot || processor.ApicId == ProcessorTopologyInfo.UnknownId)
+				{
+					Debug.WriteLine("topology.slot_invalid slot=" + slot);
+					Debug.Fatal();
+				}
+
+				for (var previous = 0; previous < slot; previous++)
+				{
+					if (ProcessorInformation.GetTopology(previous).ApicId == processor.ApicId)
+					{
+						Debug.WriteLine("topology.duplicate_apic_id slot=" + slot + " apic_id=" + processor.ApicId);
+						Debug.Fatal();
+					}
+				}
+
+				Debug.WriteLine("topology.slot slot=" + slot + " apic_id=" + processor.ApicId + " package=" + processor.PackageId +
+					" core=" + processor.CoreId + " sibling=" + processor.SiblingIndex + " group=" + processor.SiblingGroup +
+					" rank=" + processor.PlacementRank + " type=" + processor.CoreType + " l1d=" + processor.L1DataCacheBytes +
+					" l1i=" + processor.L1InstructionCacheBytes + " l2=" + processor.L2CacheBytes);
+			}
+
+			Scheduler.CreateThreadOnProcessor(TopologyStartedProbe, 0, "x64 topology validation");
+			Scheduler.Start();
+			Debug.Fatal();
+		}
+
 		if (BootOptions.IsValue("x64-interrupt-test", "1"))
 		{
 			if (!Mosa.Kernel.BareMetal.x64.IDT.TestInterrupt())
@@ -281,6 +340,189 @@ public static class Boot
 	private static Pointer thirdWorkerState;
 	private static SystemCallRequest schedulerRequest;
 	private static object schedulerResponse;
+	private static uint wakeupStart;
+	private static uint wakeupElapsed;
+	private static int wakeupWorkerSlot;
+	private static int wakeupWorkerRunning;
+	private static int wakeupWarmupRan;
+	private static int wakeupRelease;
+	private static int wakeupPinnedRan;
+	private static SystemCallRequest[] wakeupRequests;
+	private static uint[] wakeupSleeperThreads;
+	private static int[] wakeupSleeperReady;
+	private static int[] wakeupSleeperCompleted;
+	private static int[] wakeupSleeperRelease;
+	private static uint wakeupSleeperStart;
+	private static uint wakeupSleeperElapsed;
+
+	private static void WakeupProbe()
+	{
+		var frequency = Platform.GetPerformanceCounterFrequency();
+		var mask = Platform.GetPerformanceCounterMask();
+		if (Scheduler.ProcessorSlotCount < 2 || frequency == 0)
+			Debug.Fatal();
+		var waitStart = Platform.ReadPerformanceCounter();
+		while (Interlocked.CompareExchange(ref wakeupWarmupRan, 0, 0) == 0)
+		{
+			if (((Platform.ReadPerformanceCounter() - waitStart) & mask) > frequency * 2)
+				Debug.Fatal();
+		}
+		for (var slot = 1; slot < Scheduler.ProcessorSlotCount; slot++)
+		{
+			waitStart = Platform.ReadPerformanceCounter();
+			while (Interlocked.CompareExchange(ref wakeupSleeperReady[slot], 0, 0) == 0 || !Scheduler.IsProcessorIdle(slot))
+			{
+				if (((Platform.ReadPerformanceCounter() - waitStart) & mask) > frequency * 2)
+					Debug.Fatal();
+			}
+		}
+		var virtualPage = VirtualPageAllocator.ReservePage();
+		var physicalPage = PageFrameAllocator.Allocate();
+		if (physicalPage.IsNull)
+			Debug.Fatal();
+		PageTable.MapVirtualAddressToPhysical(virtualPage, physicalPage);
+		Debug.WriteLine("wakeup.halted_tlb=1");
+
+		Debug.IsEnabled = false;
+		wakeupStart = Platform.ReadPerformanceCounter();
+		Scheduler.CreateThread(WakeupWorker);
+		waitStart = Platform.ReadPerformanceCounter();
+		while (Interlocked.CompareExchange(ref wakeupWorkerRunning, 0, 0) == 0)
+		{
+			if (((Platform.ReadPerformanceCounter() - waitStart) & mask) > frequency * 2)
+			{
+				Debug.IsEnabled = true;
+				Debug.Fatal();
+			}
+		}
+		Debug.IsEnabled = true;
+
+		var sent = Scheduler.GetWakeupsSent(1);
+		Scheduler.CreateThreadOnProcessor(WakeupPinnedWorker, 1);
+		if (Scheduler.GetWakeupsSent(1) != sent || wakeupWorkerSlot != 1 ||
+			Scheduler.GetWakeupsReceived(1) == 0 || Scheduler.GetWakeupsWhileBusy(1) != 0)
+		{
+			Debug.WriteLine("wakeup.failure elapsed_ticks=", (ulong)wakeupElapsed);
+			Debug.WriteLine("wakeup.failure slot=", (ulong)wakeupWorkerSlot);
+			Debug.WriteLine("wakeup.failure sent=", (ulong)sent);
+			Debug.WriteLine("wakeup.failure received=", (ulong)Scheduler.GetWakeupsReceived(1));
+			Debug.WriteLine("wakeup.failure busy=", (ulong)Scheduler.GetWakeupsWhileBusy(1));
+			Debug.Fatal();
+		}
+		Interlocked.Exchange(ref wakeupRelease, 1);
+		waitStart = Platform.ReadPerformanceCounter();
+		while (Interlocked.CompareExchange(ref wakeupPinnedRan, 0, 0) == 0)
+		{
+			if (((Platform.ReadPerformanceCounter() - waitStart) & mask) > frequency * 2)
+				Debug.Fatal();
+		}
+		for (var slot = 1; slot < Scheduler.ProcessorSlotCount; slot++)
+		{
+			if (!Scheduler.TryGetThread(wakeupSleeperThreads[slot], out var sleeper))
+				Debug.Fatal();
+			var maximumWakeupTicks = 0u;
+			for (var round = 1; round <= 32; round++)
+			{
+				waitStart = Platform.ReadPerformanceCounter();
+				while (Interlocked.CompareExchange(ref wakeupSleeperReady[slot], 0, 0) < round ||
+					sleeper.Status != ThreadStatus.Sleeping || !Scheduler.IsProcessorIdle(slot))
+				{
+					if (((Platform.ReadPerformanceCounter() - waitStart) & mask) > frequency * 2)
+						Debug.Fatal();
+				}
+				var beforeSent = Scheduler.GetWakeupsSent(slot);
+				var beforeReceived = Scheduler.GetWakeupsReceived(slot);
+				wakeupSleeperStart = Platform.ReadPerformanceCounter();
+				if (!Scheduler.TryCompleteSystemCall(wakeupRequests[slot], null) ||
+					Scheduler.TryCompleteSystemCall(wakeupRequests[slot], null))
+					Debug.Fatal();
+				waitStart = Platform.ReadPerformanceCounter();
+				while (Interlocked.CompareExchange(ref wakeupSleeperCompleted[slot], 0, 0) < round)
+				{
+					if (((Platform.ReadPerformanceCounter() - waitStart) & mask) > frequency * 2)
+						Debug.Fatal();
+				}
+				if (Scheduler.GetWakeupsSent(slot) != beforeSent + 1 ||
+					Scheduler.GetWakeupsReceived(slot) != beforeReceived + 1 || Scheduler.GetWakeupsWhileBusy(slot) != 0)
+					Debug.Fatal();
+				if (wakeupSleeperElapsed > maximumWakeupTicks)
+					maximumWakeupTicks = wakeupSleeperElapsed;
+				Interlocked.Exchange(ref wakeupSleeperRelease[slot], round);
+			}
+			Debug.WriteLine("wakeup.sleeper_max_ticks=", (ulong)maximumWakeupTicks);
+			Debug.WriteLine("wakeup.slot_verified=", (ulong)slot);
+		}
+
+		for (var slot = 1; slot < Scheduler.ProcessorSlotCount; slot++)
+		{
+			waitStart = Platform.ReadPerformanceCounter();
+			while (!Scheduler.IsProcessorIdle(slot))
+			{
+				if (((Platform.ReadPerformanceCounter() - waitStart) & mask) > frequency * 2)
+					Debug.Fatal();
+			}
+		}
+
+		Debug.IsEnabled = false;
+		var allocationStart = Platform.ReadPerformanceCounter();
+		var stack = VirtualPageAllocator.ReservePages(8);
+		VirtualPageAllocator.AllocatePages(stack, 8);
+		var allocationElapsed = (Platform.ReadPerformanceCounter() - allocationStart) & mask;
+		Debug.IsEnabled = true;
+
+		Debug.WriteLine("wakeup.stack_allocation_ticks=", (ulong)allocationElapsed);
+		Debug.WriteLine("wakeup.elapsed_ticks=", (ulong)wakeupElapsed);
+		Debug.WriteLine("wakeup.frequency=", (ulong)frequency);
+		Debug.WriteLine("wakeup.sent=", (ulong)sent);
+		Debug.WriteLine("wakeup.busy=", (ulong)Scheduler.GetWakeupsWhileBusy(1));
+		Debug.WriteLine("##PASS##");
+		while (true)
+			Mosa.Runtime.x64.Native.Hlt();
+	}
+
+	private static void WakeupWorker()
+	{
+		wakeupElapsed = (Platform.ReadPerformanceCounter() - wakeupStart) & Platform.GetPerformanceCounterMask();
+		wakeupWorkerSlot = Platform.Scheduler.GetProcessorIndex();
+		Interlocked.Exchange(ref wakeupWorkerRunning, 1);
+		while (Interlocked.CompareExchange(ref wakeupRelease, 0, 0) == 0)
+			Mosa.Runtime.x64.Native.Pause();
+	}
+
+	private static void WakeupPinnedWorker() => Interlocked.Exchange(ref wakeupPinnedRan, 1);
+
+	private static void WakeupWarmupWorker() => Interlocked.Exchange(ref wakeupWarmupRan, 1);
+
+	private static void WakeupSleeper()
+	{
+		var slot = Platform.Scheduler.GetProcessorIndex();
+		for (var round = 1; round <= 32; round++)
+		{
+			var request = Scheduler.BeginSystemCall();
+			wakeupRequests[slot] = request;
+			Interlocked.Exchange(ref wakeupSleeperReady[slot], round);
+			Scheduler.WaitSystemCall(request);
+			wakeupSleeperElapsed = (Platform.ReadPerformanceCounter() - wakeupSleeperStart) & Platform.GetPerformanceCounterMask();
+			Interlocked.Exchange(ref wakeupSleeperCompleted[slot], round);
+			while (Interlocked.CompareExchange(ref wakeupSleeperRelease[slot], 0, 0) < round)
+				Mosa.Runtime.x64.Native.Pause();
+		}
+	}
+
+	private static void TopologyStartedProbe()
+	{
+		var slotCount = ProcessorInformation.TopologySlotCount;
+		if (slotCount != Platform.GetProcessorCount() || slotCount != Environment.ProcessorCount)
+		{
+			Debug.WriteLine("topology.started_count_mismatch slots=" + slotCount + " platform=" + Platform.GetProcessorCount() + " started=" + Environment.ProcessorCount);
+			Debug.Fatal();
+		}
+
+		Debug.WriteLine("topology.started slots=" + slotCount + " started=" + Environment.ProcessorCount);
+		Debug.WriteLine("##PASS##");
+		while (true)
+			Mosa.Runtime.x64.Native.Hlt();
+	}
 
 	private static void SchedulerFirstWorker()
 	{

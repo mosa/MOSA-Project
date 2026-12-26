@@ -148,7 +148,7 @@ public static class PageFrameAllocator
 		if (Platform.IsPageFrameReleaseProtected(page, count))
 		{
 			Debug.WriteLine("PageFrameAllocator: refusing release of protected platform memory");
-			Debug.WriteLineM1("E", "memory", "page_frame.release_protected", "address", page.ToUInt64(), "pages", count);
+			Debug.WriteLineM1("E", "memory", "page_frame.release_protected", "address", page, "pages", count);
 			Debug.Fatal();
 		}
 

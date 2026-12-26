@@ -76,9 +76,12 @@ foreach ($case in $cases) {
 		Write-Host $output
 		throw "An AP was unexpectedly started for $($case.Name)."
 	}
-	if ($case.ContainsKey('Stack') -and (!$output.Contains('M1 I boot initial_stack address=647164') -or !$output.Contains('M1 W smp x86_trampoline.candidate_unavailable'))) {
-		Write-Host $output
-		throw "Sentinel-boundary boot did not use the expected stack or reject the overlapping candidate."
+	if ($case.ContainsKey('Stack')) {
+		$stack = [regex]::Match($output, '(?m)M1 I boot initial_stack address=0x([0-9A-Fa-f]{1,16})\r?$')
+		if (!$stack.Success -or [Convert]::ToUInt64($stack.Groups[1].Value, 16) -ne 647164 -or !$output.Contains('M1 W smp x86_trampoline.candidate_unavailable')) {
+			Write-Host $output
+			throw "Sentinel-boundary boot did not use the expected stack or reject the overlapping candidate."
+		}
 	}
 
 	$candidates = [regex]::Matches($output, 'M1 D smp x86_trampoline\.candidate_assigned apic_id=(\d+) address=0x([0-9A-F]{8})(?:\r?$)', [System.Text.RegularExpressions.RegexOptions]::Multiline)
@@ -96,9 +99,17 @@ foreach ($case in $cases) {
 		$pages[$page] = $true
 		$hex = $page.ToString('X8')
 		$prefix = '(?:\d+\.\d+ \| )?'
-		$start = [regex]::Match($output, "(?m)^${prefix}M1 D memory boot_map\.entry\.start slot=(\d+) address=$page\r?$")
+		$starts = [regex]::Matches($output, "(?m)^${prefix}M1 D memory boot_map\.entry\.start slot=(\d+) address=0x([0-9A-Fa-f]{1,16})\r?$")
+		$start = $null
+		foreach ($entry in $starts) {
+			if ([Convert]::ToUInt64($entry.Groups[2].Value, 16) -eq $page) {
+				$start = $entry
+				break
+			}
+		}
+		if ($null -eq $start) { throw "Candidate $hex for $($case.Name) was not found in the boot map." }
 		$slot = $start.Groups[1].Value
-		if (!$start.Success -or $output -notmatch "(?m)^${prefix}M1 D memory boot_map\.entry\.size slot=$slot bytes=4096\r?$" -or
+		if ($output -notmatch "(?m)^${prefix}M1 D memory boot_map\.entry\.size slot=$slot bytes=4096\r?$" -or
 			$output -notmatch "(?m)^${prefix}M1 D memory boot_map\.entry\.type slot=$slot type=2\r?$" -or
 			!$output.Contains("M1 D memory x86_page_table.trampoline_verified address=0x$hex")) {
 			throw "Candidate $hex for $($case.Name) was not reserved and mapped as expected."

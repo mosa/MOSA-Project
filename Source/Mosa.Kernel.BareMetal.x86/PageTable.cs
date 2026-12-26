@@ -121,7 +121,7 @@ internal static class PageTable
 			if (MicrovmInterruptController.IsSupportedProfile && TryMapMicrovmLocalApic(out var microvmAddress))
 			{
 				localApicMapping = microvmAddress;
-				Debug.WriteLineM1("I", "memory", "x86_apic.microvm_mapped", "address", microvmAddress.ToUInt64());
+				Debug.WriteLineM1Hex("I", "memory", "x86_apic.microvm_mapped", "address", microvmAddress.ToUInt64());
 				return;
 			}
 			Debug.WriteLineM1("W", "memory", "x86_apic.bsp_unidentified");
@@ -213,7 +213,7 @@ internal static class PageTable
 			Debug.Fatal();
 		var end = startAddress + byteCount;
 
-		Debug.WriteLineM1("T", "memory", "x86_page_table.identity.end", "address", end);
+		Debug.WriteLineM1Hex("T", "memory", "x86_page_table.identity.end", "address", end);
 
 		for (var offset = 0UL; offset < byteCount; offset += Page.Size)
 		{
