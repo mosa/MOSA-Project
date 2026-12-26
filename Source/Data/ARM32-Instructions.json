@@ -1868,6 +1868,10 @@
 					"Encoding": "[arm-data-processing-shift-register],s=setflag:status,opcode=1101,rd=reg4:r,rn=0000,rm=reg4:o1,rs=reg4:o2,shifttype=01"
 				},
 				{
+					"Condition": "[register][0]",
+					"Encoding": "[arm-data-processing-shift-amount],s=setflag:status,opcode=1101,rd=reg4:r,rn=0000,rm=reg4:o1,shiftamount=00000,shifttype=00"
+				},
+				{
 					"Condition": "[register][constant]",
 					"Encoding": "[arm-data-processing-shift-amount],s=setflag:status,opcode=1101,rd=reg4:r,rn=0000,rm=reg4:o1,shiftamount=imm5:o2,shifttype=01"
 				}
@@ -1893,6 +1897,10 @@
 					"Encoding": "[arm-data-processing-shift-register],s=setflag:status,opcode=1101,rd=reg4:r,rn=0000,rm=reg4:o1,rs=reg4:o2,shifttype=10"
 				},
 				{
+					"Condition": "[register][0]",
+					"Encoding": "[arm-data-processing-shift-amount],s=setflag:status,opcode=1101,rd=reg4:r,rn=0000,rm=reg4:o1,shiftamount=00000,shifttype=00"
+				},
+				{
 					"Condition": "[register][constant]",
 					"Encoding": "[arm-data-processing-shift-amount],s=setflag:status,opcode=1101,rd=reg4:r,rn=0000,rm=reg4:o1,shiftamount=imm5:o2,shifttype=10"
 				}
@@ -1916,6 +1924,10 @@
 				{
 					"Condition": "[register][register]",
 					"Encoding": "[arm-data-processing-shift-register],s=setflag:status,opcode=1101,rd=reg4:r,rn=0000,rm=reg4:o1,rs=reg4:o2,shifttype=11"
+				},
+				{
+					"Condition": "[register][0]",
+					"Encoding": "[arm-data-processing-shift-amount],s=setflag:status,opcode=1101,rd=reg4:r,rn=0000,rm=reg4:o1,shiftamount=00000,shifttype=00"
 				},
 				{
 					"Condition": "[register][constant]",
