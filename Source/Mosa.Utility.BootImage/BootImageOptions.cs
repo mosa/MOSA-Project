@@ -9,6 +9,7 @@ public class BootImageOptions
 	public Guid MediaGuid = Guid.NewGuid();
 	public Guid MediaLastSnapGuid = Guid.NewGuid();
 	public string VolumeLabel = string.Empty;
+	public byte[] SerialID = [0x01, 0x02, 0x03, 0x04];
 	public ImageFirmware ImageFirmware = ImageFirmware.Bios;
 	public ImageFormat ImageFormat = ImageFormat.IMG;
 	public uint BlockCount = 0;

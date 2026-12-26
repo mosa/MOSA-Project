@@ -169,13 +169,13 @@ Image Settings
    :widths: 50, 200
 
     Image.Destination,Reserved setting; not currently used
-    Image.FileSystem,"File system of the primary partition in the image file: fat12, fat16, fat32"
+    Image.FileSystem,"File system of the primary partition: fat32 (default), fat16, or fat12"
     Image.FileSystem.RootInclude,Include files from the specified directory into the final image
     Image.Folder,Destination directory of the image file
     Image.Format,"Format of the virtual image file: bin, img, vhd, vdi, vmdk"
     Image.ImageFile,File name of the image file
     Image.Firmware,"Firmware to build the target image for: bios, uefi"
-    Image.DiskBlocks,"Number of blocks in the image, or 0 for the default size"
+    Image.DiskBlocks,"Number of 512-byte blocks, or 0 to size automatically. FAT32 automatic sizes include the files and partition metadata and are rounded up to whole MiB. Explicit sizes below the required FAT32 minimum are rejected."
     Image.VolumeLabel,Volume label of the image
 
 Import Settings

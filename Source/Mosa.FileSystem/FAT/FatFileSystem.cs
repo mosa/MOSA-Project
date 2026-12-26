@@ -485,18 +485,20 @@ public partial class FatFileSystem : GenericFileSystem
 			return FormatCore(fatSettings);
 	}
 
-	private bool FormatCore(FatSettings fatSettings)
+	/// <summary>
+	/// Computes the geometry used to format a 512-byte-sector partition.
+	/// </summary>
+	/// <remarks>The cluster count includes the FAT32 root directory cluster; FAT32 uses two FATs and 32 reserved sectors.
+	/// A false result means this formatter cannot create the requested FAT type at that size.</remarks>
+	public static bool TryGetFormatGeometry(FatType type, uint sectorCount, out byte sectorsPerCluster, out uint sectorsPerFat, out uint clusterCount)
 	{
-		if (!partition.CanWrite || BlockSize != 512 || partition.BlockCount > uint.MaxValue)
-			return false;
-
-		var type = fatSettings.FATType;
-		var sectorCount = (uint)partition.BlockCount;
-		var clusterSectors = GetSectorsPerClusterByTotalSectors(type, sectorCount);
+		sectorsPerCluster = GetSectorsPerClusterByTotalSectors(type, sectorCount);
+		sectorsPerFat = 0;
+		clusterCount = 0;
 		const uint sectorSize = 512;
 		const byte fatCount = 2;
 
-		if (clusterSectors == 0)
+		if (sectorsPerCluster == 0)
 			return false;
 
 		uint reserved = type == FatType.FAT32 ? 32u : 1u;
@@ -506,22 +508,39 @@ public partial class FatFileSystem : GenericFileSystem
 			return false;
 
 		uint val1 = sectorCount - (reserved + rootSectors);
-		uint val2 = (uint)(clusterSectors * 256 + fatCount);
+		uint val2 = (uint)(sectorsPerCluster * 256 + fatCount);
 
 		if (type == FatType.FAT32)
 			val2 /= 2;
 
-		uint sectorsPerFat = (uint)(((ulong)val1 + val2 - 1) / val2);
+		sectorsPerFat = (uint)(((ulong)val1 + val2 - 1) / val2);
 		var firstData = (ulong)reserved + (ulong)fatCount * sectorsPerFat + rootSectors;
 		if (firstData >= sectorCount || (type != FatType.FAT32 && sectorsPerFat > ushort.MaxValue))
 			return false;
 
-		var clusterCount = (uint)((sectorCount - firstData) / clusterSectors);
+		clusterCount = (uint)((sectorCount - firstData) / sectorsPerCluster);
 		var classifiedType = clusterCount < 4085 ? FatType.FAT12 : clusterCount < 65525 ? FatType.FAT16 : FatType.FAT32;
 		var fatCapacity = (ulong)sectorsPerFat * sectorSize * 8 / (byte)type;
-		if (type != classifiedType || (ulong)clusterCount + 2 > fatCapacity
-			|| (type == FatType.FAT32 && (ulong)clusterCount + 2 > 0x0FFFFFF0))
+		return type == classifiedType && (ulong)clusterCount + 2 <= fatCapacity
+			&& (type != FatType.FAT32 || (ulong)clusterCount + 2 <= 0x0FFFFFF0);
+	}
+
+	private bool FormatCore(FatSettings fatSettings)
+	{
+		if (!partition.CanWrite || BlockSize != 512 || partition.BlockCount > uint.MaxValue)
 			return false;
+
+		var type = fatSettings.FATType;
+		var sectorCount = (uint)partition.BlockCount;
+		if (!TryGetFormatGeometry(type, sectorCount, out var clusterSectors, out var sectorsPerFat, out var clusterCount))
+			return false;
+
+		const uint sectorSize = 512;
+		const byte fatCount = 2;
+		uint reserved = type == FatType.FAT32 ? 32u : 1u;
+		uint roots = type == FatType.FAT32 ? 0u : 512u;
+		var rootSectors = (roots * 32 + (sectorSize - 1)) / sectorSize;
+		var firstData = (ulong)reserved + (ulong)fatCount * sectorsPerFat + rootSectors;
 
 		IsValid = false;
 		FATType = type;
@@ -621,8 +640,15 @@ public partial class FatFileSystem : GenericFileSystem
 			bootSector.SetByte(BootSector.FAT32_Reserved2, 0);
 			bootSector.SetByte(BootSector.FAT32_ExtendedBootSignature, 0x29);
 			bootSector.SetBytes(BootSector.FAT32_IDSerialNumber, fatSettings.SerialID, 0, (uint)Math.Min(4, fatSettings.SerialID.Length));
-			bootSector.SetString(BootSector.FAT32_VolumeLabel, "           ");  // 11 blank spaces
-			bootSector.SetString(BootSector.FAT32_VolumeLabel, fatSettings.VolumeLabel, (uint)(fatSettings.VolumeLabel.Length <= 11 ? fatSettings.VolumeLabel.Length : 11));
+			if (string.IsNullOrEmpty(fatSettings.VolumeLabel))
+			{
+				bootSector.SetString(BootSector.FAT32_VolumeLabel, "NO NAME    ");
+			}
+			else
+			{
+				bootSector.SetString(BootSector.FAT32_VolumeLabel, "           ");
+				bootSector.SetString(BootSector.FAT32_VolumeLabel, fatSettings.VolumeLabel, (uint)Math.Min(11, fatSettings.VolumeLabel.Length));
+			}
 			bootSector.SetString(BootSector.FAT32_FATType, "FAT32   ");
 
 			if (fatSettings.OSBootCode != null && fatSettings.OSBootCode.Length == 512)
@@ -724,7 +750,14 @@ public partial class FatFileSystem : GenericFileSystem
 		if (FATType == FatType.FAT32)
 		{
 			uint rootSector = dataAreaStart;
-			for (uint i = 0; i < sectorsPerCluster; i++)
+			var rootBlock = new DataBlock(512);
+			if (!string.IsNullOrEmpty(fatSettings.VolumeLabel))
+			{
+				rootBlock.SetBytes(Entry.DOSName, bootSector.Data, BootSector.FAT32_VolumeLabel, 11);
+				rootBlock.SetByte(Entry.FileAttributes, (byte)FatFileAttributes.VolumeLabel);
+			}
+			WriteBlockChecked(rootSector, 1, rootBlock.Data);
+			for (uint i = 1; i < sectorsPerCluster; i++)
 				WriteBlockChecked(rootSector + i, 1, emptyFat.Data);
 		}
 		else

@@ -153,26 +153,25 @@ public class GuidPartitionTableTests
 	}
 
 	[Theory]
-	[InlineData(ImageFirmware.Bios, 68648)]
-	[InlineData(ImageFirmware.Uefi, 68681)]
-	public void Fat32ImagesDoNotShrinkBelowMinimumPartitionSize(ImageFirmware firmware, int blocks)
+	[InlineData(ImageFirmware.Bios)]
+	[InlineData(ImageFirmware.Uefi)]
+	public void Fat32ImagesRejectExplicitSizesBelowMinimum(ImageFirmware firmware)
 	{
 		var path = Path.Combine(Path.GetTempPath(), $"mosa-fat32-minimum-{Guid.NewGuid():N}.img");
 		try
 		{
-			Generator.Create(new BootImageOptions
+			var options = new BootImageOptions
 			{
 				DiskImageFileName = path,
 				BlockCount = 8192,
 				ImageFirmware = firmware,
 				FileSystem = Mosa.Utility.BootImage.FileSystem.FAT32
-			});
+			};
 
-			using var file = File.OpenRead(path);
-			Assert.Equal(512L * blocks, file.Length);
-			var boot = ReadSector(file, 2048);
-			Assert.Equal(2048U, Read32(boot, 28));
-			Assert.Equal(66600U, Read32(boot, 32));
+			var minimum = Fat32ImageSizing.GetMinimumImageBlocks(options);
+			var error = Assert.Throws<ArgumentException>(() => Generator.Create(options));
+			Assert.Contains($"Minimum: {minimum} sectors ({minimum / 2048} MiB)", error.Message);
+			Assert.False(File.Exists(path));
 		}
 		finally
 		{

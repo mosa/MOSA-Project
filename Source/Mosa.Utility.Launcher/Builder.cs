@@ -189,7 +189,9 @@ public class Builder : BaseLauncher
 		}
 
 		bootImageOptions.VolumeLabel = MosaSettings.VolumeLabel;
-		bootImageOptions.BlockCount = MosaSettings.ImageFirmware == "uefi" && MosaSettings.DiskBlocks == 0 ? 131072u : (uint)MosaSettings.DiskBlocks;
+		if (MosaSettings.DiskBlocks < 0)
+			throw new ArgumentOutOfRangeException(nameof(MosaSettings.DiskBlocks), "Image block count cannot be negative.");
+
 		bootImageOptions.DiskImageFileName = imageFile;
 		bootImageOptions.ImageFirmware = MosaSettings.ImageFirmware switch
 		{
@@ -205,13 +207,15 @@ public class Builder : BaseLauncher
 			"vmdk" => ImageFormat.VMDK,
 			_ => throw new NotImplementCompilerException($"Unknown image format: {MosaSettings.ImageFormat}")
 		};
-		bootImageOptions.FileSystem = MosaSettings.FileSystem switch
+		bootImageOptions.FileSystem = MosaSettings.FileSystem?.ToLowerInvariant() switch
 		{
 			"fat12" => BootImage.FileSystem.FAT12,
 			"fat16" => BootImage.FileSystem.FAT16,
 			"fat32" => BootImage.FileSystem.FAT32,
 			_ => throw new NotImplementCompilerException($"Unknown file system: {MosaSettings.FileSystem}")
 		};
+		bootImageOptions.BlockCount = bootImageOptions.ImageFirmware == ImageFirmware.Uefi && MosaSettings.DiskBlocks == 0
+			&& bootImageOptions.FileSystem != BootImage.FileSystem.FAT32 ? 131072u : (uint)MosaSettings.DiskBlocks;
 
 		Generator.Create(bootImageOptions);
 	}
