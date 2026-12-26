@@ -654,33 +654,41 @@ ARM64 accepts arbitrary generation values without changing its code emission; se
 <td><p>Emulator.GDB</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-odd"><td><p>-vmware-svga</p></td>
+<tr class="row-odd"><td><p>-graphics</p></td>
+<td><p>Emulator.Graphics</p></td>
+<td><p>{value}</p></td>
+</tr>
+<tr class="row-even"><td><p>-vmware-svga</p></td>
 <td><p>Emulator.Graphics</p></td>
 <td><p>vmware</p></td>
 </tr>
-<tr class="row-even"><td><p>-virtio-vga</p></td>
+<tr class="row-odd"><td><p>-virtio-vga</p></td>
 <td><p>Emulator.Graphics</p></td>
 <td><p>virtio</p></td>
 </tr>
-<tr class="row-odd"><td><p>-network</p></td>
+<tr class="row-even"><td><p>-network</p></td>
 <td><p>Emulator.Network</p></td>
 <td><p>{value}</p></td>
 </tr>
-<tr class="row-even"><td><p>-e1000</p></td>
+<tr class="row-odd"><td><p>-e1000</p></td>
 <td><p>Emulator.Network</p></td>
 <td><p>e1000</p></td>
 </tr>
-<tr class="row-odd"><td><p>-e1000-82545em</p></td>
+<tr class="row-even"><td><p>-e1000-82545em</p></td>
 <td><p>Emulator.Network</p></td>
 <td><p>e1000-82545em</p></td>
 </tr>
-<tr class="row-even"><td><p>-e1000e</p></td>
+<tr class="row-odd"><td><p>-e1000e</p></td>
 <td><p>Emulator.Network</p></td>
 <td><p>e1000e</p></td>
 </tr>
-<tr class="row-odd"><td><p>-virtio-net</p></td>
+<tr class="row-even"><td><p>-virtio-net</p></td>
 <td><p>Emulator.Network</p></td>
 <td><p>virtio-net</p></td>
+</tr>
+<tr class="row-odd"><td><p>-virtio-net-mmio</p></td>
+<td><p>Emulator.Network</p></td>
+<td><p>virtio-net-mmio</p></td>
 </tr>
 <tr class="row-even"><td><p>-vmxnet3</p></td>
 <td><p>Emulator.Network</p></td>
@@ -690,141 +698,189 @@ ARM64 accepts arbitrary generation values without changing its code emission; se
 <td><p>Emulator.Acceleration</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td></td>
+<tr class="row-even"><td><p>-machine</p></td>
+<td><p>Emulator.Machine</p></td>
+<td><p>{value}</p></td>
+</tr>
+<tr class="row-odd"><td><p>-microvm</p></td>
+<td><p>Emulator.Machine</p></td>
+<td><p>microvm</p></td>
+</tr>
+<tr class="row-even"><td><p>-append</p></td>
+<td><p>Emulator.KernelCommandLine</p></td>
+<td><p>{value}</p></td>
+</tr>
+<tr class="row-odd"><td></td>
 <td></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p>Launcher - Image:</p></td>
+<tr class="row-even"><td><p>Launcher - Image:</p></td>
 <td></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p>-image</p></td>
+<tr class="row-odd"><td><p>-image</p></td>
 <td><p>Image.ImageFile</p></td>
 <td><p>{value}</p></td>
 </tr>
-<tr class="row-odd"><td><p>-destination</p></td>
+<tr class="row-even"><td><p>-destination</p></td>
 <td><p>Image.Folder</p></td>
 <td><p>{value}</p></td>
 </tr>
-<tr class="row-even"><td></td>
+<tr class="row-odd"><td></td>
 <td></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p>-bin</p></td>
+<tr class="row-even"><td><p>-bin</p></td>
 <td><p>Image.Format</p></td>
 <td><p>bin</p></td>
 </tr>
-<tr class="row-even"><td><p>-vhd</p></td>
+<tr class="row-odd"><td><p>-vhd</p></td>
 <td><p>Image.Format</p></td>
 <td><p>vhd</p></td>
 </tr>
-<tr class="row-odd"><td><p>-img</p></td>
+<tr class="row-even"><td><p>-img</p></td>
 <td><p>Image.Format</p></td>
 <td><p>img</p></td>
 </tr>
-<tr class="row-even"><td><p>-vdi</p></td>
+<tr class="row-odd"><td><p>-vdi</p></td>
 <td><p>Image.Format</p></td>
 <td><p>vdi</p></td>
 </tr>
-<tr class="row-odd"><td><p>-vmdk</p></td>
+<tr class="row-even"><td><p>-vmdk</p></td>
 <td><p>Image.Format</p></td>
 <td><p>vmdk</p></td>
+</tr>
+<tr class="row-odd"><td></td>
+<td></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p>-blocks</p></td>
+<td><p>Image.DiskBlocks</p></td>
+<td><p>{value}</p></td>
+</tr>
+<tr class="row-odd"><td><p>-volume-label</p></td>
+<td><p>Image.VolumeLabel</p></td>
+<td><p>{value}</p></td>
 </tr>
 <tr class="row-even"><td></td>
 <td></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p>-blocks</p></td>
-<td><p>Image.DiskBlocks</p></td>
-<td><p>{value}</p></td>
-</tr>
-<tr class="row-even"><td><p>-volume-label</p></td>
-<td><p>Image.VolumeLabel</p></td>
-<td><p>{value}</p></td>
-</tr>
-<tr class="row-odd"><td></td>
-<td></td>
-<td></td>
-</tr>
-<tr class="row-even"><td><p>-include</p></td>
+<tr class="row-odd"><td><p>-include</p></td>
 <td><p>Image.FileSystem.RootInclude</p></td>
 <td><p>{value}</p></td>
 </tr>
-<tr class="row-odd"><td></td>
+<tr class="row-even"><td></td>
 <td></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p>-bios</p></td>
+<tr class="row-odd"><td><p>-bios</p></td>
 <td><p>Image.Firmware</p></td>
 <td><p>bios</p></td>
 </tr>
-<tr class="row-odd"><td><p>-uefi</p></td>
+<tr class="row-even"><td><p>-uefi</p></td>
 <td><p>Image.Firmware</p></td>
 <td><p>uefi</p></td>
 </tr>
-<tr class="row-even"><td><p>-firmware</p></td>
+<tr class="row-odd"><td><p>-firmware</p></td>
 <td><p>Image.Firmware</p></td>
 <td><p>{value}</p></td>
 </tr>
-<tr class="row-odd"><td></td>
+<tr class="row-even"><td></td>
 <td></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p>-video</p></td>
+<tr class="row-odd"><td><p>-video</p></td>
 <td><p>Multiboot.Video</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-odd"><td><p>-video-width</p></td>
+<tr class="row-even"><td><p>-video-width</p></td>
 <td><p>Multiboot.Video.Width</p></td>
 <td><p>{value}</p></td>
 </tr>
-<tr class="row-even"><td><p>-video-height</p></td>
+<tr class="row-odd"><td><p>-video-height</p></td>
 <td><p>Multiboot.Video.Height</p></td>
 <td><p>{value}</p></td>
 </tr>
-<tr class="row-odd"><td></td>
+<tr class="row-even"><td></td>
 <td></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p>-osname</p></td>
+<tr class="row-odd"><td><p>-osname</p></td>
 <td><p>OS.Name</p></td>
 <td><p>{value}</p></td>
 </tr>
-<tr class="row-odd"><td><p>-bootoptions</p></td>
+<tr class="row-even"><td><p>-bootoptions</p></td>
 <td><p>OS.BootOptions</p></td>
 <td><p>{value}</p></td>
 </tr>
-<tr class="row-even"><td><p>-gui</p></td>
+<tr class="row-odd"><td><p>-gui</p></td>
 <td><p>OS.UserInterface</p></td>
 <td><p>gui</p></td>
 </tr>
-<tr class="row-odd"><td><p>-console</p></td>
+<tr class="row-even"><td><p>-console</p></td>
 <td><p>OS.UserInterface</p></td>
 <td><p>console</p></td>
 </tr>
-<tr class="row-even"><td><p>-bootloader-timeout</p></td>
+<tr class="row-odd"><td><p>-bootloader-timeout</p></td>
 <td><p>BootLoader.Timeout</p></td>
+<td><p>{value}</p></td>
+</tr>
+<tr class="row-even"><td></td>
+<td></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p>Launcher - Boot:</p></td>
+<td></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p>-pvh</p></td>
+<td><p>Multiboot.Version</p></td>
+<td><p>pvh</p></td>
+</tr>
+<tr class="row-odd"><td><p>-multiboot-v1</p></td>
+<td><p>Multiboot.Version</p></td>
+<td><p>v1</p></td>
+</tr>
+<tr class="row-even"><td><p>-multiboot-v2</p></td>
+<td><p>Multiboot.Version</p></td>
+<td><p>v2</p></td>
+</tr>
+<tr class="row-odd"><td><p>-multiboot-none</p></td>
+<td><p>Multiboot.Version</p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p>-multiboot</p></td>
+<td><p>Multiboot.Version</p></td>
 <td><p>{value}</p></td>
 </tr>
 <tr class="row-odd"><td></td>
 <td></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p>Launcher - Boot:</p></td>
+<tr class="row-even"><td><p>QEMU microvm support currently requires an x86 BIN image</p></td>
+<td><p>BIOS firmware</p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p>Multiboot v1 or PVH</p></td>
+<td><p>Emulator.Graphics=none</p></td>
+<td><p>and -cores 1 until MB1/PVH AP</p></td>
+</tr>
+<tr class="row-even"><td><p>entry exists. Networking must be none or virtio-net-mmio. The launcher selects</p></td>
 <td></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p>-multiboot-v2</p></td>
-<td><p>Multiboot.Version</p></td>
-<td><p>v2</p></td>
-</tr>
-<tr class="row-even"><td><p>-multiboot-none</p></td>
-<td><p>Multiboot.Version</p></td>
+<tr class="row-odd"><td><p>modern VirtIO-MMIO with -global virtio-mmio.force-legacy=off. These options</p></td>
+<td></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p>-multiboot</p></td>
-<td><p>Multiboot.Version</p></td>
-<td><p>{value}</p></td>
+<tr class="row-even"><td><p>validate boot and device initialization only; timer</p></td>
+<td><p>interrupt-driven I/O</p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p>SMP MB1/PVH</p></td>
+<td><p>Firecracker</p></td>
+<td><p>and Dragonball support are not implied.</p></td>
 </tr>
 <tr class="row-even"><td></td>
 <td></td>

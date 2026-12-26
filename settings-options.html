@@ -435,7 +435,13 @@ using it.</p>
 <td><p>Amount of memory to allocate for the virtual machine in MB</p></td>
 </tr>
 <tr class="row-even"><td><p>Emulator.Network</p></td>
-<td><p>Virtual network adapter: none, e1000, e1000-82545em, e1000e, virtio-net, or vmxnet3; availability depends on the emulator (default: none)</p></td>
+<td><p>Virtual network adapter: none, e1000, e1000-82545em, e1000e, virtio-net, virtio-net-mmio, or vmxnet3; availability depends on the emulator (default: none)</p></td>
+</tr>
+<tr class="row-odd"><td><p>Emulator.Machine</p></td>
+<td><p>QEMU machine type; microvm currently supports only the documented x86 MB1/PVH direct-kernel profile</p></td>
+</tr>
+<tr class="row-even"><td><p>Emulator.KernelCommandLine</p></td>
+<td><p>Command line appended to a direct-kernel image; quotes and newlines are rejected</p></td>
 </tr>
 <tr class="row-odd"><td><p>Emulator.Serial</p></td>
 <td><p>Serial emulation type: none, pipe, tcpserver, tcpclient</p></td>
@@ -450,7 +456,7 @@ using it.</p>
 <td><p>Serial pipe name</p></td>
 </tr>
 <tr class="row-odd"><td><p>Emulator.Graphics</p></td>
-<td><p>Graphics device: none, std, cirrus, vbe, virtio, vmware, ramfb. QEMU ARM64 defaults to none and accepts only none or ramfb; ramfb is unavailable on ARM32 raspi2b.</p></td>
+<td><p>Graphics device: none, std, cirrus, vbe, virtio, vmware, ramfb. QEMU ARM64 defaults to none and accepts only none or ramfb; ramfb is unavailable on ARM32 raspi2b; microvm requires none.</p></td>
 </tr>
 <tr class="row-even"><td><p>Emulator.Acceleration</p></td>
 <td><p>Enables CPU hardware acceleration on the emulator, if available</p></td>
@@ -667,7 +673,7 @@ using it.</p>
 </thead>
 <tbody>
 <tr class="row-even"><td><p>Multiboot.Version</p></td>
-<td><p>Multiboot version: none, v2</p></td>
+<td><p>Boot protocol: none, v1, v2, or pvh; pvh selects ELF64 linking and currently supports one x86 vCPU</p></td>
 </tr>
 <tr class="row-odd"><td><p>Multiboot.Video</p></td>
 <td><p>If true, enables the framebuffer provided by Multiboot</p></td>
