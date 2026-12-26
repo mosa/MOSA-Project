@@ -58,6 +58,13 @@ public sealed class MosaLinker
 		ElfLinker.Emit(stream);
 	}
 
+	public void RegisterElfNote(string name, LinkerSymbol symbol)
+	{
+		if (LinkerFormatType != LinkerFormatType.Elf64)
+			throw new NotSupportedException("PVH notes currently require ELF64");
+		ElfLinker.RegisterNoteSection(name, symbol);
+	}
+
 	private void AddSection(LinkerSection linkerSection)
 	{
 		Sections[(int)linkerSection.SectionKind] = linkerSection;

@@ -46,9 +46,17 @@ public static class BootPageAllocator
 		}
 
 		var isX86Family = architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.X86 || architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.X64;
-		if ((isX86Family && !Platform.IsBootMemoryRangeAvailable(region.Address, region.Size)) ||
-			(Multiboot.V2.IsAvailable && !Multiboot.V2.IsRangeAvailableToKernel(region.Address, region.Size)))
+		if (Multiboot.Protocol == BootProtocol.MultibootV1 &&
+			(!Multiboot.V1.TryGetMemoryMap(out _, out _) || Multiboot.V1.MemoryMapEntries == 0))
+		{
+			Debug.WriteLine("Multiboot v1 requires a valid E820 memory map; basic mem_* fields cannot prove boot-arena availability");
 			Debug.Fatal();
+		}
+		if (isX86Family && !Platform.IsBootMemoryRangeAvailable(region.Address, region.Size))
+		{
+			Debug.WriteLine("Boot page arena is unavailable or overlaps boot-owned memory: ", new Hex(region.Address));
+			Debug.Fatal();
+		}
 
 		BootReserveStartPage = region.Address;
 
