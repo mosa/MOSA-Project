@@ -322,6 +322,22 @@ public class SerialMonitorTests
 	}
 
 	[Fact]
+	public void M1MemoryRecordsAcceptHexadecimalPointerAddresses()
+	{
+		var inventory = new SerialMonitor.MemoryInventory();
+		inventory.Observe("M1 I memory boot_map.physical_end address=0x100000000");
+		inventory.Observe("M1 D memory boot_map.dump.begin entries=3");
+		inventory.Observe("M1 D memory boot_map.entry.start slot=0 address=0x00000000");
+		inventory.Observe("M1 D memory boot_map.entry.start slot=1 address=0x0009F000");
+		inventory.Observe("M1 D memory boot_map.entry.start slot=2 address=0x0000000100000000");
+		inventory.Observe("M1 D memory boot_map.dump.complete");
+
+		Assert.Equal(0x100000000UL, inventory.AvailableBytes);
+		Assert.Equal(3, inventory.ExpectedEntries);
+		Assert.Equal(3, inventory.Entries);
+	}
+
+	[Fact]
 	public void LegacyMemoryAndResetRemainSupported()
 	{
 		var inventory = new SerialMonitor.MemoryInventory();

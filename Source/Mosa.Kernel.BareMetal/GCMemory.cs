@@ -112,7 +112,7 @@ public static class GCMemory
 
 		HeapList.Count++;
 
-		Debug.WriteLineM1("D", "memory", "gc.heap.created", "size", size, "address", heap.Address.ToUInt64());
+		Debug.WriteLineM1("D", "memory", "gc.heap.created", "size", size, "address", heap.Address);
 
 		return heap;
 	}

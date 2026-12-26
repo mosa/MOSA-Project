@@ -37,7 +37,7 @@ public static class Startup
 		Debug.WriteLineM1("D", "boot", "initialize.begin");
 		if (BootOptions.IsValue("startup-diagnostics", "1"))
 			Platform.ReportStartupCpuFeatures();
-		Debug.WriteLineM1("I", "boot", "initial_stack", "address", stackFrame.ToUInt64());
+		Debug.WriteLineM1Hex("I", "boot", "initial_stack", "address", stackFrame.ToUInt64());
 
 		Console.BackgroundColor = ConsoleColor.Black;
 		Console.ForegroundColor = ConsoleColor.Yellow;
