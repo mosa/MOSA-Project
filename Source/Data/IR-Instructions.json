@@ -1532,12 +1532,6 @@
 			"UnspecifiedSideEffect": "true"
 		},
 		{
-			"Name": "Rethrow",
-			"FamilyName": "IR",
-			"ResultCount": 1,
-			"OperandCount": 2
-		},
-		{
 			"Name": "GetVirtualFunctionPtr",
 			"FamilyName": "IR",
 			"ResultCount": 1,
