@@ -44,7 +44,7 @@ public sealed class ArithShiftRight64 : BaseIRTransform
 				context.AppendInstruction(IR.GetLow32, low, value);
 				context.AppendInstruction(IR.ShiftRight32, shiftedLow, low, Operand.CreateConstant32(shift));
 				context.AppendInstruction(
-					OrrShiftedRegisterImmediate.Instance,
+					ARM32.OrrShiftedRegisterImmediate,
 					resultLow,
 					shiftedLow,
 					high,
