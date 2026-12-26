@@ -528,7 +528,7 @@ using it.</p>
 <td><p>Reserved setting; not currently used</p></td>
 </tr>
 <tr class="row-odd"><td><p>Image.FileSystem</p></td>
-<td><p>File system of the primary partition in the image file: fat12, fat16, fat32</p></td>
+<td><p>File system of the primary partition: fat32 (default), fat16, or fat12</p></td>
 </tr>
 <tr class="row-even"><td><p>Image.FileSystem.RootInclude</p></td>
 <td><p>Include files from the specified directory into the final image</p></td>
@@ -546,7 +546,7 @@ using it.</p>
 <td><p>Firmware to build the target image for: bios, uefi</p></td>
 </tr>
 <tr class="row-odd"><td><p>Image.DiskBlocks</p></td>
-<td><p>Number of blocks in the image, or 0 for the default size</p></td>
+<td><p>Number of 512-byte blocks, or 0 to size automatically. FAT32 automatic sizes include the files and partition metadata and are rounded up to whole MiB. Explicit sizes below the required FAT32 minimum are rejected.</p></td>
 </tr>
 <tr class="row-even"><td><p>Image.VolumeLabel</p></td>
 <td><p>Volume label of the image</p></td>
