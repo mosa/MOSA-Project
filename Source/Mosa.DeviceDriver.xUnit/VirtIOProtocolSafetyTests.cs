@@ -90,7 +90,7 @@ public sealed class VirtIOProtocolSafetyTests
 		fixture.Dispose();
 	}
 
-	private static void AssertInvalidUpdate(VirtIOGpuProtocol protocol, uint x, uint y, uint width, uint height, uint framebufferWidth, uint framebufferHeight, string name)
+	private static void AssertInvalidUpdate(VirtIOGPUProtocol protocol, uint x, uint y, uint width, uint height, uint framebufferWidth, uint framebufferHeight, string name)
 	{
 		var exception = Record.Exception(() => protocol.Update(x, y, width, height, framebufferWidth, framebufferHeight));
 		Assert.True(exception is ArgumentOutOfRangeException, $"{name}: {exception}");
@@ -115,15 +115,15 @@ public sealed class VirtIOProtocolSafetyTests
 			Transport.OfferedFeatures[1] = 1;
 			Transport.Configuration[8] = 1;
 			Wait = new FakeVirtIOProtocolWait();
-			Device = new VirtIODevice(Transport, Wait, new VirtIOGpuFeaturePolicy(), 16);
-			Protocol = new VirtIOGpuProtocol(Device, Wait, (IVirtIOMemoryAllocator)allocator ?? this.allocator, new FakeVirtIOMemoryOrdering(), 16);
+			Device = new VirtIODevice(Transport, Wait, new VirtIOGPUFeaturePolicy(), 16);
+			Protocol = new VirtIOGPUProtocol(Device, Wait, (IVirtIOMemoryAllocator)allocator ?? this.allocator, new FakeVirtIOMemoryOrdering(), 16);
 			Protocol.Initialize();
 		}
 
 		public FakeVirtIOProtocolTransport Transport { get; }
 		public FakeVirtIOProtocolWait Wait { get; }
 		public VirtIODevice Device { get; }
-		public VirtIOGpuProtocol Protocol { get; }
+		public VirtIOGPUProtocol Protocol { get; }
 		public PostPublicationAllocator Allocator { get; }
 		public FakeVirtIOMemory Available => Memory(1);
 		public FakeVirtIOMemory Used => Memory(2);
@@ -139,10 +139,10 @@ public sealed class VirtIOProtocolSafetyTests
 
 		public void CompleteCommand()
 		{
-			Response.Write32(0, VirtIOGpuProtocol.ResponseOkNoData);
-			Response.Write32(4, VirtIOGpuProtocol.FenceFlag);
+			Response.Write32(0, VirtIOGPUProtocol.ResponseOkNoData);
+			Response.Write32(4, VirtIOGPUProtocol.FenceFlag);
 			Response.Write64(8, Request.Read64(8));
-			Transport.Complete(0, Available, Used, VirtIOGpuProtocol.ResponseHeaderSize);
+			Transport.Complete(0, Available, Used, VirtIOGPUProtocol.ResponseHeaderSize);
 		}
 
 		public void Dispose() => Protocol.TryDispose(out _);

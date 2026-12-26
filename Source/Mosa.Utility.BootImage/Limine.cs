@@ -1389,13 +1389,13 @@ public static class Limine
 		0x7b, 0xea, 0xf8, 0x7f, 0xdf, 0xfd, 0x1f, 0x60, 0x25, 0xdd, 0x32, 0xf0, 0x72, 0x00, 0x00
 	};
 
-	private static DataBlock block;
-
 	public static void Deploy(string path)
 	{
-		var data = File.ReadAllBytes(path);
+		using var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+		var data = new byte[BootloaderImg.Length];
+		stream.ReadExactly(data);
 
-		block = new DataBlock(data);
+		var block = new DataBlock(data);
 
 		// Skip detecting if the device has a valid partition table, because we know it does
 
@@ -1409,54 +1409,55 @@ public static class Limine
 		var stage2LocB = stage2LocA + stage2SizeA;
 
 		// Save original timestamp
-		var timestamp = GetBytes(218, 6);
+		var timestamp = GetBytes(block, 218, 6);
 
 		// Save the original partition table of the device
-		var origMbr = GetBytes(440, 70);
+		var origMbr = GetBytes(block, 440, 70);
 
 		// Write the boot sector from the bootloader to the device
-		SetBytes(BootloaderImg, 0, 512);
+		SetBytes(block, BootloaderImg, 0, 512);
 
 		var stage2Part1 = BootloaderImg.Skip(512).ToArray();
 		var stage2Part2 = stage2Part1.Skip(stage2SizeA).ToArray();
 
 		// Write the rest of stage 2 to the device
-		SetBytes(stage2Part1, stage2LocA, stage2SizeA);
-		SetBytes(stage2Part2, stage2LocB, (uint)(stage2Size - stage2SizeA));
+		SetBytes(block, stage2Part1, stage2LocA, stage2SizeA);
+		SetBytes(block, stage2Part2, stage2LocB, (uint)(stage2Size - stage2SizeA));
 
 		// Hardcode in the boot sector the location of stage 2 halves
-		SetUShort(stage2SizeA, 0x1a4);
-		SetUShort(stage2SizeB, 0x1a4 + 2);
-		SetULong(stage2LocA, 0x1a4 + 4);
-		SetULong(stage2LocB, 0x1a4 + 12);
+		SetUShort(block, stage2SizeA, 0x1a4);
+		SetUShort(block, stage2SizeB, 0x1a4 + 2);
+		SetULong(block, stage2LocA, 0x1a4 + 4);
+		SetULong(block, stage2LocB, 0x1a4 + 12);
 
 		// Write back timestamp
-		SetBytes(timestamp, 218, 6);
+		SetBytes(block, timestamp, 218, 6);
 
 		// Write back the saved partition table to the device
-		SetBytes(origMbr, 440, 70);
+		SetBytes(block, origMbr, 440, 70);
 
-		File.WriteAllBytes(path, block.Data);
+		stream.Position = 0;
+		stream.Write(block.Data);
 	}
 
 	// Do not remove, for future VDI header creation
 
-	private static byte[] GetBytes(uint offset, uint length)
+	private static byte[] GetBytes(DataBlock block, uint offset, uint length)
 	{
 		return block.GetBytes(offset, length);
 	}
 
-	private static void SetBytes(byte[] data, uint offset, uint length)
+	private static void SetBytes(DataBlock block, byte[] data, uint offset, uint length)
 	{
 		block.SetBytes(offset, data, 0, length);
 	}
 
-	private static void SetUShort(ushort value, uint offset)
+	private static void SetUShort(DataBlock block, ushort value, uint offset)
 	{
 		block.SetUShort(offset, value);
 	}
 
-	private static void SetULong(ulong value, uint offset)
+	private static void SetULong(DataBlock block, ulong value, uint offset)
 	{
 		block.SetULong(offset, value);
 	}

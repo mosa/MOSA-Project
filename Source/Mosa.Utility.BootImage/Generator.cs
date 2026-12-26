@@ -19,32 +19,33 @@ public static class Generator
 	/// <param name="options">The options.</param>
 	public static void Create(BootImageOptions options)
 	{
-		if (File.Exists(options.DiskImageFileName))
-		{
-			File.Delete(options.DiskImageFileName);
-		}
+		ArgumentNullException.ThrowIfNull(options);
+		ArgumentNullException.ThrowIfNull(options.IncludeFiles);
+		if (options.SerialID == null || options.SerialID.Length != 4)
+			throw new ArgumentException("The volume serial ID must contain exactly four bytes.", nameof(options));
 
 		var blockCount = options.BlockCount;
-
-		if (blockCount == 0)
+		if (options.FileSystem == FileSystem.FAT32)
+		{
+			var minimum = Fat32ImageSizing.GetMinimumImageBlocks(options);
+			var overhead = Fat32ImageSizing.GetPartitionOverhead(options.ImageFirmware);
+			if (blockCount == 0)
+				blockCount = minimum;
+			else if (blockCount < minimum || blockCount <= overhead || !Fat32ImageSizing.Fits(options, blockCount - overhead))
+				throw new ArgumentException($"The requested FAT32 image size is invalid or too small. Minimum: {minimum} sectors ({minimum / 2048} MiB).", nameof(options));
+		}
+		else if (blockCount == 0)
 		{
 			blockCount = 2048 * 4 + 1;
 			foreach (var file in options.IncludeFiles)
 			{
-				blockCount += (uint)file.Content.Length / SectorSize + 10;
+				blockCount = checked(blockCount + (uint)file.Content.Length / SectorSize + 10);
 			}
 		}
 
-		if (options.FileSystem == FileSystem.FAT32)
+		if (File.Exists(options.DiskImageFileName))
 		{
-			const uint Fat32MinimumPartitionBlocks = 66600;
-			var partitionOverhead = options.ImageFirmware switch
-			{
-				ImageFirmware.Bios => 2048u,
-				ImageFirmware.Uefi => GuidPartitionTable.PartitionStartLba + GuidPartitionTable.BackupBlockCount,
-				_ => 0u
-			};
-			blockCount = Math.Max(blockCount, Fat32MinimumPartitionBlocks + partitionOverhead);
+			File.Delete(options.DiskImageFileName);
 		}
 
 		var diskGeometry = new DiskGeometry();
@@ -174,7 +175,7 @@ public static class Generator
 				},
 				FloppyMedia = false,
 				VolumeLabel = options.VolumeLabel,
-				SerialID = [0x01, 0x02, 0x03, 0x04],
+				SerialID = options.SerialID,
 				SectorsPerTrack = diskGeometry.SectorsPerTrack,
 				NumberOfHeads = diskGeometry.Heads,
 				HiddenSectors = checked((uint)configuration.StartLBA),
@@ -189,7 +190,8 @@ public static class Generator
 				throw new Exception("ERROR: Invalid FAT settings");
 			}
 
-			fat.SetVolumeName(options.VolumeLabel);
+			if (options.FileSystem != FileSystem.FAT32)
+				fat.SetVolumeName(options.VolumeLabel);
 
 			var directories = new Dictionary<string, uint>(StringComparer.OrdinalIgnoreCase) { [""] = 0 };
 			var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

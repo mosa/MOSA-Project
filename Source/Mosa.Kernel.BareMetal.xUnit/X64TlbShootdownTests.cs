@@ -72,6 +72,13 @@ namespace Mosa.Kernel.BareMetal.xUnit
 	using Mosa.Kernel.BareMetal.x64;
 	using Native = Mosa.Runtime.x64.Native;
 
+	[CollectionDefinition(Name, DisableParallelization = true)]
+	public class X64TlbShootdownCollection
+	{
+		public const string Name = "x64 TLB shootdown";
+	}
+
+	[Collection(X64TlbShootdownCollection.Name)]
 	public class X64TlbShootdownTests
 	{
 		[Fact]
@@ -93,7 +100,7 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			Assert.Equal(0, LocalAPIC.Sent);
 			using var ready = new ManualResetEventSlim();
 			using var stop = new ManualResetEventSlim();
-			var worker = Task.Run(() =>
+			var worker = Task.Factory.StartNew(() =>
 			{
 				Native.ProcessorId = 44;
 				Native.Cr4 = 1UL << 7;
@@ -101,7 +108,7 @@ namespace Mosa.Kernel.BareMetal.xUnit
 				ready.Set();
 				while (!stop.IsSet)
 					TlbShootdown.ServicePending();
-			});
+			}, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 			try
 			{
 				Assert.True(ready.Wait(TimeSpan.FromSeconds(10)));

@@ -9,10 +9,6 @@ internal static class BiosInformation
 		if (!Debug.IsEnabled)
 			return;
 
-		var time = PlatformPlug.GetTime();
-		Debug.WriteLineM1Date("I", "firmware", "clock.date", "value", time.Year, time.Month, time.Day);
-		Debug.WriteLineM1Time("I", "firmware", "clock.time", "value", time.Hour, time.Minute, time.Second);
-
 		for (var address = 0xF0000UL; address <= 0x100000 - 31; address += 16)
 		{
 			if (!LimineBoot.TryGetFirmwareRange(address, 31, out var pointer) || pointer.Load32() != 0x5F4D535F)

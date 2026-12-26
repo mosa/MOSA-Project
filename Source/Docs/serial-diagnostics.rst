@@ -100,6 +100,20 @@ The initial stack and lifecycle use ``M1 D boot initialize.begin``,
 end is ``M1 I memory boot_map.physical_end address=<decimal>``. The value is an
 address limit in bytes, not a sum of usable ranges.
 
+On x86 and x64, serial debugging also reports the PC CMOS clock as
+``M1 I firmware cmos.date year2_month_day="<year>-<month>-<day>"`` and
+``M1 I firmware cmos.time hour_minute_second="<hour>:<minute>:<second>"``.
+The year is only the two-digit year within its century, and time is normalized
+to 24-hour format. ``cmos.clock_mode binary=<0|1> hour24=<0|1>`` describes
+the RTC's original encoding. ``M1 W firmware cmos.clock_unavailable`` means
+the RTC was not trusted or could not be read consistently; PVH skips the probe.
+When available, ``cmos.legacy_equipment raw=0x...`` and
+``cmos.legacy_memory base_kib=<n> extended_kib=<n>`` expose legacy CMOS values
+for interest only; firmware can leave them stale or use different conventions.
+The clock can also be configured by a virtual machine and is not necessarily
+an authoritative wall clock. The previous x64-only ``clock.date`` and
+``clock.time`` records are replaced by the shared CMOS records.
+
 A boot-map dump starts with ``M1 D memory boot_map.dump.begin entries=<n>`` and
 ends with ``M1 D memory boot_map.dump.complete``. Each slot has three records:
 ``boot_map.entry.start slot=<n> address=<decimal>``,

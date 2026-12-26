@@ -17,7 +17,7 @@ public sealed class DivUnsignedMagicNumber64 : BaseTransform
 
 	public override bool Match(Context context, Transform transform)
 	{
-		if (transform.Is32BitPlatform)
+		if (!transform.Architecture.SupportsUnsignedMultiplyHigh64)
 			return false;
 
 		if (!IsResolvedConstant(context.Operand2))

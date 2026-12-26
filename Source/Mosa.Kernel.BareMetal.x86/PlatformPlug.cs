@@ -85,6 +85,11 @@ public static class PlatformPlug
 			SerialController.Setup(SerialController.COM1);
 		}
 
+		if (Multiboot.Protocol == BootProtocol.Pvh)
+			Debug.WriteLineM1("W", "firmware", "cmos.clock_unavailable");
+		else
+			CmosDiagnostics.Report();
+
 		AcpiProcessorDiscovery.Discover();
 
 		Debug.WriteLineM1("D", "boot", "x86_platform.initialize.complete");

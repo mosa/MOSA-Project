@@ -210,8 +210,8 @@ public sealed class VirtIOFrameworkAdapterTests
 		transport.OfferedFeatures[1] = 1;
 		transport.Configuration[8] = 1;
 		var wait = new FakeVirtIOProtocolWait();
-		var device = new VirtIODevice(transport, wait, new VirtIOGpuFeaturePolicy(), 16);
-		var protocol = new VirtIOGpuProtocol(device, wait, new FakeVirtIOMemoryAllocator(), new FakeVirtIOMemoryOrdering(), 16);
+		var device = new VirtIODevice(transport, wait, new VirtIOGPUFeaturePolicy(), 16);
+		var protocol = new VirtIOGPUProtocol(device, wait, new FakeVirtIOMemoryAllocator(), new FakeVirtIOMemoryOrdering(), 16);
 		var driver = new VirtIOGPU(_ => protocol, _ => runtime);
 		var frameworkDevice = CreateDevice(driver);
 		driver.Initialize();
@@ -556,7 +556,7 @@ public sealed class VirtIOFrameworkAdapterTests
 		public bool TryDispose(out string error) { DisposeCalls++; disposeOrder?.Add("protocol"); error = DisposeResult ? null : "retry"; return DisposeResult; }
 	}
 
-	private sealed class FakeGpuProtocol : IVirtIOGpuDeviceProtocol
+	private sealed class FakeGpuProtocol : IVirtIOGPUDeviceProtocol
 	{
 		public (uint Width, uint Height, ulong Address, uint Size) LastCreate { get; private set; }
 		public (uint X, uint Y, uint Width, uint Height, uint FramebufferWidth, uint FramebufferHeight) LastUpdate { get; private set; }
