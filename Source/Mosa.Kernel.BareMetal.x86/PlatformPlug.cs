@@ -64,7 +64,10 @@ public static class PlatformPlug
 		var ebx = stackFrame.LoadPointer(-16);
 
 		ProcessorTopology.SetBootstrapStackFrame(stackFrame);
-		Multiboot.Setup(ebx, eax);
+		if (eax == BootProtocolMarker.Pvh)
+			Multiboot.SetupPvh(ebx);
+		else
+			Multiboot.Setup(ebx, eax);
 		Debug.WriteLineM1("D", "boot", "x86_platform.setup.complete");
 	}
 
@@ -103,7 +106,14 @@ public static class PlatformPlug
 	public static AddressRange GetBootReservedRegion() => new AddressRange(BootReservedAddress, BootReservedSize);
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::IsBootMemoryRangeAvailable")]
-	public static bool IsBootMemoryRangeAvailable(Pointer address, ulong size) => Multiboot.V2.IsAvailable && Multiboot.V2.IsRangeAvailableToKernel(address, size);
+	public static bool IsBootMemoryRangeAvailable(Pointer address, ulong size)
+	{
+		if (Multiboot.Protocol == BootProtocol.Pvh)
+			return Multiboot.Pvh.IsRangeAvailableToKernel(address, size);
+		return Multiboot.V1.IsAvailable
+			? Multiboot.V1.IsRangeAvailableToKernel(address, size)
+			: Multiboot.V2.IsAvailable && Multiboot.V2.IsRangeAvailableToKernel(address, size);
+	}
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::StartSecondaryProcessors")]
 	public static void StartSecondaryProcessors() => ApStartup.Start();
@@ -166,13 +176,19 @@ public static class PlatformPlug
 	public static bool TryGetUptime(out ulong tenths) => BootClock.TryRead(out tenths);
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetPerformanceCounterFrequency")]
-	public static uint GetPerformanceCounterFrequency() => FirmwarePerformanceTimer.IsAvailable ? FirmwarePerformanceTimer.Frequency : 0;
+	public static uint GetPerformanceCounterFrequency() => FirmwarePerformanceTimer.IsAvailable ? FirmwarePerformanceTimer.Frequency : PitPerformanceTimer.IsAvailable ? PitPerformanceTimer.Frequency : 0;
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetPerformanceCounterMask")]
-	public static uint GetPerformanceCounterMask() => FirmwarePerformanceTimer.CounterMask;
+	public static uint GetPerformanceCounterMask() => FirmwarePerformanceTimer.IsAvailable ? FirmwarePerformanceTimer.CounterMask : PitPerformanceTimer.IsAvailable ? PitPerformanceTimer.CounterMask : 0;
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::ReadPerformanceCounter")]
-	public static uint ReadPerformanceCounter() => FirmwarePerformanceTimer.ReadCounter();
+	public static uint ReadPerformanceCounter() => FirmwarePerformanceTimer.IsAvailable ? FirmwarePerformanceTimer.ReadCounter() : PitPerformanceTimer.ReadCounter();
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::InitializeFallbackPerformanceTimer")]
+	public static bool InitializeFallbackPerformanceTimer() => PitPerformanceTimer.Initialize();
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::IsQemuMicrovmLegacyTimerProfile")]
+	public static bool IsQemuMicrovmLegacyTimerProfile() => QemuFirmwareConfiguration.TryGetMicrovmLegacyTimerProfile(out var supported) && supported;
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetTime")]
 	public static Time GetTime() => new(

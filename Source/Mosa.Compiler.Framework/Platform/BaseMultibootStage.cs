@@ -1,6 +1,7 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Text;
+using Mosa.Compiler.Common;
 using Mosa.Compiler.Common.Exceptions;
 using Mosa.Compiler.Framework.Linker;
 using Mosa.Compiler.MosaTypeSystem;
@@ -40,7 +41,7 @@ public abstract class BaseMultibootStage : BaseCompilerStage
 		/// <summary>
 		/// Header size.
 		/// </summary>
-		internal const uint HeaderSize = 0x00000016;
+		internal const uint HeaderSize = 16;
 
 		/// <summary>
 		/// Flag indicating the tag is required.
@@ -55,7 +56,7 @@ public abstract class BaseMultibootStage : BaseCompilerStage
 		/// <summary>
 		/// Entry tag size.
 		/// </summary>
-		internal const uint EntryTagSize = 0x00000012;
+		internal const uint EntryTagSize = 12;
 
 		/// <summary>
 		/// Framebuffer tag.
@@ -82,6 +83,8 @@ public abstract class BaseMultibootStage : BaseCompilerStage
 	/// </summary>
 	protected LinkerSymbol MultibootHeader;
 
+	private bool finalized;
+
 	#endregion Data Members
 
 	protected override void Setup()
@@ -107,9 +110,12 @@ public abstract class BaseMultibootStage : BaseCompilerStage
 
 	protected override void Finalization()
 	{
-		CreateMultibootMethod();
+		if (finalized)
+			return;
 
+		CreateMultibootMethod();
 		WriteMultibootHeader(Linker.EntryPoint);
+		finalized = true;
 	}
 
 	protected virtual void CreateMultibootMethod()
@@ -129,18 +135,14 @@ public abstract class BaseMultibootStage : BaseCompilerStage
 
 		var writer = new BinaryWriter(MultibootHeader.Stream, Encoding.ASCII);
 
+		if (MosaSettings.MultibootVersion == "v1")
+		{
+			MultibootHeaderWriter.WriteV1(writer);
+			return;
+		}
+
 		if (MosaSettings.MultibootVersion != "v2")
-		{
-			throw new CompilerException("Multiboot.Version != v2");
-		}
-
-		// Header size + entry tag size + (framebuffer size if chosen) + end tag size
-		var headerLength = MultibootV2Constants.HeaderSize + MultibootV2Constants.EntryTagSize + sizeof(uint);
-
-		if (MosaSettings.MultibootVideo)
-		{
-			headerLength += MultibootV2Constants.FramebufferTagSize;
-		}
+			throw new CompilerException("Multiboot.Version must be v1 or v2");
 
 		// Header
 		while (writer.BaseStream.Position % 8 != 0)
@@ -148,10 +150,13 @@ public abstract class BaseMultibootStage : BaseCompilerStage
 			writer.Write((byte)0);
 		}
 
+		var headerStart = writer.BaseStream.Position;
+		var headerLengthPosition = headerStart + 8;
+
 		writer.Write(MultibootV2Constants.HeaderMbMagic);
 		writer.Write(MultibootV2Constants.HeaderMbArchitecture);
-		writer.Write(headerLength);
-		writer.Write((uint)(0x100000000 - (MultibootV2Constants.HeaderMbMagic + MultibootV2Constants.HeaderMbArchitecture + headerLength)));
+		writer.Write(0u); // Patched with the actual header length below.
+		writer.Write(0u); // Patched with the actual checksum below.
 
 		// Framebuffer tag
 		if (MosaSettings.MultibootVideo)
@@ -175,6 +180,7 @@ public abstract class BaseMultibootStage : BaseCompilerStage
 		writer.Write(MultibootV2Constants.RequiredFlag);
 		writer.Write(MultibootV2Constants.EntryTagSize);
 		Linker.Link(LinkType.AbsoluteAddress, PatchType.I32, MultibootHeader, writer.BaseStream.Position, entryPoint, 0);
+		writer.WriteZeroBytes(4);
 
 		// End tag
 		while (writer.BaseStream.Position % 8 != 0)
@@ -182,9 +188,37 @@ public abstract class BaseMultibootStage : BaseCompilerStage
 			writer.Write((byte)0);
 		}
 
-		writer.Write((ushort)0);
-		writer.Write((ushort)0);
+		writer.Write(0u);
+		writer.Write(8u);
+
+		// header_length includes the magic fields, every tag, and all alignment
+		// padding through the terminating tag. Derive it from the emitted layout
+		// rather than maintaining a second, error-prone size calculation.
+		var headerEnd = writer.BaseStream.Position;
+		var headerLength = checked((uint)(headerEnd - headerStart));
+		var checksum = unchecked(0u - MultibootV2Constants.HeaderMbMagic - MultibootV2Constants.HeaderMbArchitecture - headerLength);
+
+		writer.SetPosition(headerLengthPosition);
+		writer.Write(headerLength);
+		writer.Write(checksum);
+		writer.SetPosition(headerEnd);
 	}
 
 	#endregion Internals
+}
+
+internal static class MultibootHeaderWriter
+{
+	private const uint V1Magic = 0x1BADB002;
+	private const uint V1Flags = 0x00000003;
+
+	internal static void WriteV1(BinaryWriter writer)
+	{
+		writer.Write(V1Magic);
+		writer.Write(V1Flags);
+		writer.Write(unchecked(0u - V1Magic - V1Flags));
+
+		// Without MULTIBOOT_HEADER_HAS_ADDR, the loader obtains the load range
+		// and entry point from the ELF program headers.
+	}
 }

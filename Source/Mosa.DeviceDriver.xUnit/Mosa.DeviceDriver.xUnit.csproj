@@ -27,6 +27,12 @@
 	<ItemGroup>
 		<Compile Include="..\Mosa.Runtime\NoSafePointAttribute.cs" Link="Runtime\NoSafePointAttribute.cs" />
 		<Compile Include="..\Mosa.DeviceDriver\ISA\PCIController.cs" Link="ISA\PCIController.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\ACPI\MADTEntry.cs" Link="ACPI\MADTEntry.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\ACPI\IOAPICEntry.cs" Link="ACPI\IOAPICEntry.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\ACPI\LongLocalAPICEntry.cs" Link="ACPI\LongLocalAPICEntry.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\ACPI\RSDPDescriptor.cs" Link="ACPI\RSDPDescriptor.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\ACPI\ACPISDTHeader.cs" Link="ACPI\ACPISDTHeader.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\QemuFirmwareConfiguration.cs" Link="Kernel\QemuFirmwareConfiguration.cs" />
 		<Compile Include="..\Mosa.DeviceSystem\Framework\**\*.cs" Link="Framework\%(RecursiveDir)%(Filename)%(Extension)" />
 		<Compile Include="..\Mosa.DeviceSystem\HardwareAbstraction\**\*.cs" Link="HardwareAbstraction\%(RecursiveDir)%(Filename)%(Extension)" />
 		<Compile Include="..\Mosa.DeviceSystem\Services\**\*.cs" Link="Services\%(RecursiveDir)%(Filename)%(Extension)" />

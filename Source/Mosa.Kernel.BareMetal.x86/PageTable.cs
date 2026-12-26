@@ -17,6 +17,7 @@ internal static class PageTable
 	public static GDT GDTTable;
 
 	private static Pointer localApicMapping;
+	private static Pointer microvmIoApicMapping;
 	private static bool localApicMappingVerified;
 	private static bool trampolineMappingsProtected;
 	private static bool startupMappingsProtected;
@@ -81,6 +82,7 @@ internal static class PageTable
 		RestrictTrampolinePageToSupervisor();
 		trampolineMappingsProtected = true;
 		MapLocalApic();
+		MapMicrovmIoApic();
 		if (!BootClock.Address.IsNull)
 		{
 			var address = BootClock.Address.ToUInt32();
@@ -116,6 +118,12 @@ internal static class PageTable
 		localApicMappingVerified = false;
 		if (!ProcessorTopology.HasBootstrapApicId)
 		{
+			if (MicrovmInterruptController.IsSupportedProfile && TryMapMicrovmLocalApic(out var microvmAddress))
+			{
+				localApicMapping = microvmAddress;
+				Debug.WriteLineM1("I", "memory", "x86_apic.microvm_mapped", "address", microvmAddress.ToUInt64());
+				return;
+			}
 			Debug.WriteLineM1("W", "memory", "x86_apic.bsp_unidentified");
 			return;
 		}
@@ -143,6 +151,55 @@ internal static class PageTable
 
 		PageTables.Store32(offset, address | Constant.Present | Constant.ReadWrite | Constant.WriteThrough | Constant.CacheDisable);
 		localApicMapping = new Pointer(address);
+	}
+
+	private static bool TryMapMicrovmLocalApic(out Pointer mapping)
+	{
+		mapping = Pointer.Zero;
+		if (!LocalAPIC.CheckAPIC() || !MSR.HasMSR())
+			return false;
+		var apicBase = MSR.GetMSR(LocalAPIC.IA32_APIC_BASE_MSR);
+		const ulong addressMask = 0xFFFFF000UL;
+		if ((apicBase & LocalAPIC.IA32_APIC_BASE_MSR_X2APIC) != 0 || (apicBase >> 32) != 0)
+			return false;
+		var address = apicBase & addressMask;
+		if (address > uint.MaxValue || !TryMapMicrovmDevicePage((uint)address, out mapping))
+			return false;
+		return true;
+	}
+
+	private static void MapMicrovmIoApic()
+	{
+		microvmIoApicMapping = Pointer.Zero;
+		if (!MicrovmInterruptController.IsSupportedProfile)
+			return;
+		const uint address = 0xFEC00000;
+		if (TryMapMicrovmDevicePage(address, out var mapping))
+			microvmIoApicMapping = mapping;
+	}
+
+	private static bool TryMapMicrovmDevicePage(uint address, out Pointer mapping)
+	{
+		mapping = Pointer.Zero;
+		const uint patFeature = 1u << 16;
+		const uint ia32Pat = 0x277;
+		if (address < 0xF0000000u || address / Page.Size < PageFrameAllocator.TotalPages)
+			return false;
+		var offset = address >> 10;
+		if (PageTables.Load32(offset) != 0)
+			return false;
+		// PCD=1, PWT=1 selects PAT entry 3; require uncacheable memory.
+		if ((Native.CpuIdEDX(1, 0) & patFeature) != 0 && ((MSR.GetMSR(ia32Pat) >> 24) & 0xFF) != 0)
+			return false;
+		const uint flags = Constant.Present | Constant.ReadWrite | Constant.WriteThrough | Constant.CacheDisable;
+		PageTables.Store32(offset, address | flags);
+		if (PageTables.Load32(offset) != (address | flags))
+		{
+			PageTables.Store32(offset, 0);
+			return false;
+		}
+		mapping = new Pointer(address);
+		return true;
 	}
 
 	private static void MapIdentityPages(Pointer start, uint pages)
@@ -183,12 +240,27 @@ internal static class PageTable
 		if (!localApicMapping.IsNull)
 		{
 			var id = localApicMapping.Load32(0x20) >> 24;
-			if (id == ProcessorTopology.BootstrapApicId)
+			var microvmFallback = MicrovmInterruptController.IsSupportedProfile;
+			if (microvmFallback || id == ProcessorTopology.BootstrapApicId)
 			{
 				localApicMappingVerified = true;
 				Debug.WriteLineM1("I", "memory", "x86_apic.mapping_verified", "apic_id", (ulong)id);
 				LocalAPIC.InspectBootstrap();
-				LocalAPIC.Setup(localApicMapping);
+				if (microvmFallback)
+				{
+					if (!LocalAPIC.SetupMicrovm(localApicMapping) || !MicrovmInterruptController.TryPrepare(microvmIoApicMapping, id))
+					{
+						MicrovmInterruptController.Reset();
+						LocalAPIC.RollbackMicrovm();
+						localApicMappingVerified = false;
+						localApicMapping = Pointer.Zero;
+						microvmIoApicMapping = Pointer.Zero;
+						Debug.WriteLineM1("E", "interrupt", "microvm.setup_failed");
+						Debug.Fatal();
+					}
+				}
+				else
+					LocalAPIC.Setup(localApicMapping);
 			}
 			else
 			{
@@ -437,6 +509,8 @@ internal static class PageTable
 		}
 		if (!localApicMapping.IsNull && (virtualPage == localApicMapping.ToUInt32() || physicalPage == localApicMapping.ToUInt32()))
 			return true;
+		if (!microvmIoApicMapping.IsNull && (virtualPage == microvmIoApicMapping.ToUInt32() || physicalPage == microvmIoApicMapping.ToUInt32()))
+			return true;
 		if (!BootClock.Address.IsNull && (virtualPage == (BootClock.Address.ToUInt32() & 0xFFFFF000u) || physicalPage == (BootClock.Address.ToUInt32() & 0xFFFFF000u)))
 			return true;
 		if (StartupMappingVerifier.ContainsPage(PageDirectory.ToUInt32(), Page.Size, virtualPage) ||
@@ -533,18 +607,10 @@ internal static class PageTable
 					return;
 			}
 
-			if (!localApicMapping.IsNull)
-			{
-				var apicPage = localApicMapping.ToUInt32();
-				if (virtualPage == apicPage && physicalPage == apicPage && present)
-					return;
-
-				if (virtualPage == apicPage || (present && physicalPage == apicPage))
-				{
-					Debug.WriteLineM1("E", "memory", "x86_page_table.apic_mapping_conflict");
-					Debug.Fatal();
-				}
-			}
+			if (!localApicMapping.IsNull && !CheckMicrovmDeviceMapping(localApicMapping, virtualPage, physicalPage, present))
+				return;
+			if (!microvmIoApicMapping.IsNull && !CheckMicrovmDeviceMapping(microvmIoApicMapping, virtualPage, physicalPage, present))
+				return;
 
 			PageTables.Store32(virtualPage >> 10, physicalPage | (present ? Constant.Present : 0x0u) | Constant.ReadWrite | Constant.UserSupervisor);
 			modified = true;
@@ -556,6 +622,19 @@ internal static class PageTable
 				TlbShootdown.Invalidate();
 			TlbShootdown.Exit(interruptState);
 		}
+	}
+
+	private static bool CheckMicrovmDeviceMapping(Pointer mapping, uint virtualPage, uint physicalPage, bool present)
+	{
+		var page = mapping.ToUInt32();
+		if (virtualPage == page && physicalPage == page && present)
+			return false;
+		if (virtualPage == page || (present && physicalPage == page))
+		{
+			Debug.WriteLineM1("E", "memory", "x86_page_table.apic_mapping_conflict");
+			Debug.Fatal();
+		}
+		return true;
 	}
 
 	private static bool CheckStartupMapping(Pointer start, uint size, uint virtualPage, uint physicalPage, bool present)
