@@ -80,6 +80,36 @@ public class WindowsScreenConsoleTests
 	}
 
 	[Fact]
+	public void BootCaptureCanSuppressPlatformOutputWithoutLosingCapturedOrLiveText()
+	{
+		var platform = new List<byte>();
+		var captured = new RecordingOutput();
+		var live = new RecordingOutput();
+		Platform.ConsoleOutput = platform.Add;
+		try
+		{
+			ScreenConsole.SetOutput(null);
+			ScreenConsole.StartBootCapture(32, suppressPlatformOutput: true);
+			ScreenConsole.Write("boot");
+			Assert.Empty(platform);
+			ScreenConsole.SetOutput(live);
+			ScreenConsole.Write(" live");
+			ScreenConsole.ReplayBootCapture(captured);
+			Assert.Equal("boot live", captured.Text.ToString());
+			Assert.Equal(" live", live.Text.ToString());
+			ScreenConsole.SetOutput(null);
+			ScreenConsole.Write('!');
+			Assert.Equal(new byte[] { (byte)'!' }, platform);
+		}
+		finally
+		{
+			ScreenConsole.ReplayBootCapture(new RecordingOutput());
+			ScreenConsole.SetOutput(null);
+			Platform.ConsoleOutput = null;
+		}
+	}
+
+	[Fact]
 	public void BootCaptureReportsTruncation()
 	{
 		var captured = new RecordingOutput();

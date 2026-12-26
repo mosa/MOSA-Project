@@ -488,6 +488,12 @@ public partial class MosaSettings
 		set => Settings.SetValue(Name.Launcher_Serial, value);
 	}
 
+	public bool LauncherSerialMarkersOnly
+	{
+		get => Settings.GetValue(Name.Launcher_Serial_MarkersOnly, true);
+		set => Settings.SetValue(Name.Launcher_Serial_MarkersOnly, value);
+	}
+
 	public int EmulatorMaxRuntime
 	{
 		get => Settings.GetValue(Name.Emulator_MaxRuntime, Constant.EmulatorMaxRuntime);

@@ -11,7 +11,7 @@ public static class Program
 {
 	public static void EntryPoint()
 	{
-		Debug.WriteLine("Program::Main()");
+		Debug.WriteLineM1("I", "testworld", "entrypoint.begin");
 
 		Console.SetCursorPosition(0, 8);
 

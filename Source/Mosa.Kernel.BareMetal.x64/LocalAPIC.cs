@@ -263,7 +263,7 @@ public static class LocalAPIC
 		if (!PageTable.TryReadBootstrapApicRegisters(out var id, out var version, out var spurious))
 			return false;
 		Debug.WriteLineM1("I", "interrupt", "x64_apic.bsp", "id", id, "version", version);
-		Debug.WriteLine("x64.LocalAPIC: BSP spurious register ", new Hex(spurious));
+		Debug.WriteLineHex("x64.LocalAPIC: BSP spurious register ", spurious);
 		Debug.WriteLineM1("D", "interrupt", "x64_apic.bsp.spurious", "value", spurious);
 		return (id >> 24) == ((uint)(Native.CpuIdRBX(1, 0) >> 24) & 0xFF) &&
 			(version & 0xFF) != 0 && (version & 0xFF) != 0xFF;

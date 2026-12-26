@@ -78,11 +78,15 @@ public class HardwareAbstractionLayer : BaseHardwareAbstraction
 
 	public override void DebugWrite(string message) => Debug.Write(message);
 
+	public override void DebugWriteHex(ulong value) => Debug.WriteHex(value);
+
 	public override void DebugWriteLine(string message) => Debug.WriteLine(message);
 
 	public override void DebugWriteLineM1(string severity, string component, string eventName, string key, string value) => Debug.WriteLineM1(severity, component, eventName, key, value);
 
 	public override void DebugWriteLineM1(string severity, string component, string eventName, string key1, string value1, string key2, ulong value2) => Debug.WriteLineM1(severity, component, eventName, key1, value1, key2, value2);
+
+	public override void DebugWriteLineM1Hex(string severity, string component, string eventName, string key1, string value1, string key2, ulong value2) => Debug.WriteLineM1Hex(severity, component, eventName, key1, value1, key2, value2);
 
 	public override void Abort(string message)
 	{

@@ -14,6 +14,9 @@ internal sealed class StressTestApp
 	internal const int MandelbrotSize = 256;
 	internal const int MandelbrotIterations = 96;
 
+	// Amortize scheduler overhead while allowing timer preemption between cooperative yields.
+	private const int WorkUnitsPerYield = 32;
+
 	private sealed class Worker
 	{
 		internal int Enabled;
@@ -221,7 +224,8 @@ internal sealed class StressTestApp
 			{
 				GenerateMandelbrotRow(worker.Memory, row);
 				Interlocked.Exchange(ref worker.RowsCompleted, row + 1);
-				Platform.Scheduler.Yield();
+				if ((row + 1) % WorkUnitsPerYield == 0)
+					Platform.Scheduler.Yield();
 			}
 
 			if (row != MandelbrotSize)
@@ -296,8 +300,8 @@ internal sealed class StressTestApp
 					break;
 			}
 			Interlocked.Exchange(ref worker.Checksum, unchecked((int)value));
-			Interlocked.Increment(ref worker.Batches);
-			Platform.Scheduler.Yield();
+			if (Interlocked.Increment(ref worker.Batches) % WorkUnitsPerYield == 0)
+				Platform.Scheduler.Yield();
 		}
 	}
 

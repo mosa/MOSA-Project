@@ -50,10 +50,10 @@ ARP resolution may be cached, proxied or NIC-offloaded during sleep; neither a
 response nor silence determines actual power state. A resolved different MAC is
 not target-on evidence. Do not write these addresses into hardware profiles.
 
-## Reuse the visible monitor
+## Reuse the debug terminal
 
-Keep the existing visible remote-debug console and its TFTP, ProxyDHCP and serial
-services running during image builds. Do not open a new terminal per iteration.
+The **debug terminal** is the visible `remote-debug` console with its TFTP,
+ProxyDHCP and serial services. Keep it running during image builds. Do not open a new terminal per iteration.
 Build each image in an isolated directory; do not overwrite a file being served.
 When the user authorizes a switch, first confirm the target is not booting and no
 TFTP transfers are active. Copy the completed image into the served root under a
@@ -70,6 +70,41 @@ updated host tools to a separate output directory to avoid locked files; updatin
 the monitor itself requires a deliberate restart, preferably in the same visible
 terminal rather than opening another window. Do not interrupt an active session
 without authorization.
+
+## Debug terminal procedure
+
+1. Inspect UDP 67, 69 and 4011 owners and the existing `remote-debug` process
+   and log before starting anything. Reuse its visible terminal and COM3; do not
+   launch a second monitor against occupied ports.
+2. Build Nova and the launcher separately from any active monitor, then build a
+   bootable image in a new staging folder using the target's previously verified
+   architecture and boot settings. For the Sandy Bridge x64 target, use
+   `-gen SandyBridge`. After the CPU-generation merge, an `-o9` BIOS image reached
+   the physical desktop with four processors, correct cache sizes, and consistent
+   benchmark totals. Continue checking those values: an earlier `-o9` image
+   reported incorrect values despite a PASS marker.
+   Check the launcher exit status and image file. When starting a new debug
+   terminal, prepare and publish the current image before launching it; do not
+   silently reuse an older image.
+3. Switch the live script only with explicit authorization and only when no
+   boot or TFTP transfer is active, following the atomic publication procedure
+   above. Verify the served script by fetching `boot.ipxe` over TFTP. A successful
+   fetch verifies the server, not that a physical target is running. Do not
+   automatically send reboot, wake or power commands; obtain authorization first.
+4. Observe the terminal and log for PXE requests, completed image transfer,
+   serial startup, and the specific expected guest behavior. A target with a
+   dead CMOS battery may require the user to press physical keys before boot can
+   continue; allow time for this rather than assuming it is unresponsive. COM3
+   waiting for data does not establish a successful boot. Record failures and
+   distinguish image compilation, TFTP responsiveness and actual hardware
+   execution. Keep the terminal and services alive for the next iteration.
+
+If no monitor is running, verify the host interface, target allowlist, COM port,
+boot files and permissions first. Start one visible `remote-debug` terminal using
+`Mosa.Tool.HardwareServices` and the syntax shown by its `--help`; use a fresh log
+path. Never include the power webhook in command arguments or logs. Confirm all
+three listeners and the serial startup message before attempting a boot. Only
+restart or replace an existing monitor with explicit authorization.
 
 ## Safety and configuration
 

@@ -290,7 +290,11 @@ internal static class Program
 		if (Console.IsInputRedirected || !Console.KeyAvailable)
 			return '\0';
 
-		return Console.ReadKey(true).Key switch
+		var key = Console.ReadKey(true);
+		if (key.KeyChar == '?')
+			return '?';
+
+		return key.Key switch
 		{
 			ConsoleKey.R => 'r',
 			ConsoleKey.P => 'p',

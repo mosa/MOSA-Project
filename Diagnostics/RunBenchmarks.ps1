@@ -38,7 +38,7 @@ foreach ($level in $Optimization) {
 		if (![string]::IsNullOrWhiteSpace($QemuPath)) {
 			$settings += @('-s', "AppLocation.QemuX86=$([System.IO.Path]::GetFullPath($QemuPath))")
 		}
-		& dotnet (Join-Path $bin 'Mosa.Tool.Launcher.Console.dll') (Join-Path $bin 'Mosa.BareMetal.TestWorld.x86.dll') "-o$level" -check -test @settings | Tee-Object -FilePath $log | Out-Host
+		& dotnet (Join-Path $bin 'Mosa.Tool.Launcher.Console.dll') (Join-Path $bin 'Mosa.BareMetal.TestWorld.x86.dll') "-o$level" -check -test -serial-output-all @settings | Tee-Object -FilePath $log | Out-Host
 		if ($LASTEXITCODE -ne 0) { throw "Benchmark boot failed: o$level boot $boot (see $log)" }
 
 		$frequency = 0.0
@@ -46,7 +46,7 @@ foreach ($level in $Optimization) {
 		$runRecords = @()
 		foreach ($line in Get-Content $log) {
 			if ($line -match 'M1 I bench clock hz=(\d+) mask=\d+$' -or $line -match 'BENCHMARKS,CLOCK,frequency=(\d+),') { $frequency = [double]$Matches[1] }
-			if ($line -match 'BENCHMARKS,PASS$') { $passed = $true }
+			if ($line -match '(M1 I bench completed result=pass|BENCHMARKS,PASS)$') { $passed = $true }
 			if ($line -match 'M1 I bench sample name="([^"]+)" sample=(\d+) ops=(\d+) ticks=(\d+) checksum=(\d+)$' -or $line -match 'SAMPLE,"([^"]+)",(\d+),(\d+),(\d+),(\d+)$') {
 				if ($frequency -le 0) { throw "Missing valid clock header in $log" }
 				$operations = [int]$Matches[3]

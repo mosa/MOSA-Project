@@ -7,6 +7,7 @@ using Mosa.DeviceDriver.ScanCodeMap;
 using Mosa.DeviceSystem.Disks;
 using Mosa.DeviceSystem.HardwareAbstraction;
 using Mosa.DeviceSystem.Keyboard;
+using Mosa.DeviceSystem.Misc;
 using Mosa.DeviceSystem.Services;
 using Mosa.FileSystem.FAT;
 using Mosa.Kernel.BareMetal.Benchmark;
@@ -29,7 +30,7 @@ public static class Startup
 		BootStatus.Initalize();
 
 		if (BootOptions.IsValue("ui", "gui"))
-			ScreenConsole.StartBootCapture(32768);
+			ScreenConsole.StartBootCapture(32768, Debug.IsEnabled && Platform.GetPlatformArchitecture() == PlatformArchitecture.X64);
 
 		Debug.WriteLineM1("D", "boot", "initialize.begin");
 		if (BootOptions.IsValue("startup-diagnostics", "1"))
@@ -150,6 +151,7 @@ public static class Startup
 		HAL.SetInterruptTopHalfHandler(deviceService.ProcessInterruptTopHalf);
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
+		Debug.WriteLineM1("I", "boot", "hardware_abstraction.ready");
 
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> Setting interrupt handler...");
@@ -160,6 +162,7 @@ public static class Startup
 
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
+		Debug.WriteLineM1("I", "boot", "interrupt_handler.ready");
 
 		ShowStartupScreen();
 
@@ -168,10 +171,12 @@ public static class Startup
 		deviceService.RegisterDeviceDriver(Setup.GetDeviceDriverRegistryEntries());
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
+		Debug.WriteLineM1("I", "boot", "device_drivers.registered");
 
 		Console.ForegroundColor = ConsoleColor.Yellow;
 		Console.WriteLine();
 		Console.WriteLine("Initializing services...");
+		Debug.WriteLineM1("D", "boot", "services.initialize.begin");
 
 		var supportsPCServices = Platform.SupportsPCServices();
 
@@ -186,24 +191,28 @@ public static class Startup
 		Kernel.ServiceManager = serviceManager;
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
+		Debug.WriteLineM1("I", "boot", "service_manager.ready");
 
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> Device Service...");
 		serviceManager.AddService(deviceService);
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
+		Debug.WriteLineM1("I", "boot", "device_service.ready");
 
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> Disk Device Service...");
 		serviceManager.AddService(diskDeviceService);
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
+		Debug.WriteLineM1("I", "boot", "disk_service.ready");
 
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> Partition Service...");
 		serviceManager.AddService(partitionService);
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
+		Debug.WriteLineM1("I", "boot", "partition_service.ready");
 
 		if (supportsPCServices)
 		{
@@ -212,23 +221,27 @@ public static class Startup
 			serviceManager.AddService(isaDeviceService);
 			Console.ForegroundColor = ConsoleColor.DarkGray;
 			Console.WriteLine(" [Completed]");
+			Debug.WriteLineM1("I", "boot", "isa_service.ready");
 
 			Console.ForegroundColor = ConsoleColor.LightGreen;
 			Console.Write("> PCI Device Service...");
 			serviceManager.AddService(pciDeviceService);
 			Console.ForegroundColor = ConsoleColor.DarkGray;
 			Console.WriteLine(" [Completed]");
+			Debug.WriteLineM1("I", "boot", "pci_service.ready");
 
 			Console.ForegroundColor = ConsoleColor.LightGreen;
 			Console.Write("> PC Service...");
 			serviceManager.AddService(pcService);
 			Console.ForegroundColor = ConsoleColor.DarkGray;
 			Console.WriteLine(" [Completed]");
+			Debug.WriteLineM1("I", "boot", "pc_service.ready");
 		}
 		else
 		{
 			Console.ForegroundColor = ConsoleColor.DarkGray;
 			Console.WriteLine("Skipping PC-specific device services.");
+			Debug.WriteLineM1("I", "boot", "pc_services.skipped");
 		}
 
 		Console.ForegroundColor = ConsoleColor.LightGreen;
@@ -236,6 +249,7 @@ public static class Startup
 		partitionService.CreatePartitionDevices();
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
+		Debug.WriteLineM1("I", "boot", "partition_devices.created");
 
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> Registering partition devices...");
@@ -245,6 +259,7 @@ public static class Startup
 		}
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
+		Debug.WriteLineM1("I", "boot", "partition_devices.registered");
 
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> StandardKeyboard...");
@@ -258,6 +273,7 @@ public static class Startup
 					Console.ForegroundColor = ConsoleColor.Red;
 					Console.WriteLine(" [FAIL]");
 					Console.WriteLine("No keyboard detected!");
+					Debug.WriteLineM1("E", "boot", "keyboard.missing");
 
 					for (;;)
 						HAL.Yield();
@@ -265,12 +281,14 @@ public static class Startup
 
 				Console.ForegroundColor = ConsoleColor.DarkGray;
 				Console.WriteLine(" [Unavailable]");
+				Debug.WriteLineM1("W", "boot", "keyboard.unavailable");
 			}
 			else
 			{
 				Kernel.Keyboard = new Keyboard(stdKeyboard, new US());
 				Console.ForegroundColor = ConsoleColor.DarkGray;
 				Console.WriteLine(" [Completed]");
+				Debug.WriteLineM1("I", "boot", "keyboard.ready");
 			}
 		}
 
@@ -284,6 +302,7 @@ public static class Startup
 		Platform.Interrupt.Enable();
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
+		Debug.WriteLineM1("I", "boot", "interrupts.enabled");
 
 		Debug.WriteLineM1("D", "boot", "entrypoint.complete");
 	}

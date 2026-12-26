@@ -9,6 +9,7 @@ public static class ScreenConsole
 	private static byte[] bootCapture;
 	private static int bootCaptureLength;
 	private static bool bootCaptureTruncated;
+	private static bool suppressBootPlatformOutput;
 
 	public const byte Escape = 0x1b;
 	public const byte Newline = 0x0A;
@@ -18,13 +19,14 @@ public static class ScreenConsole
 	#region Public API
 
 	/// <summary>Starts a bounded capture before boot console writers run.</summary>
-	public static void StartBootCapture(int capacity)
+	public static void StartBootCapture(int capacity, bool suppressPlatformOutput = false)
 	{
 		if (capacity <= 0)
 			throw new System.ArgumentOutOfRangeException(nameof(capacity));
 		bootCapture = new byte[capacity];
 		bootCaptureLength = 0;
 		bootCaptureTruncated = false;
+		suppressBootPlatformOutput = suppressPlatformOutput;
 	}
 
 	/// <summary>Replays and releases the boot capture. Call after boot writers have stopped.</summary>
@@ -34,6 +36,7 @@ public static class ScreenConsole
 			throw new System.ArgumentNullException(nameof(target));
 		var capture = bootCapture;
 		bootCapture = null;
+		suppressBootPlatformOutput = false;
 		if (capture == null)
 			return;
 		for (var i = 0; i < bootCaptureLength; i++)
@@ -78,7 +81,10 @@ public static class ScreenConsole
 		CaptureBootByte(c);
 		var sink = output;
 		if (sink == null)
-			Platform.ConsoleWrite(c);
+		{
+			if (!suppressBootPlatformOutput)
+				Platform.ConsoleWrite(c);
+		}
 		else
 			sink.Write(c);
 	}

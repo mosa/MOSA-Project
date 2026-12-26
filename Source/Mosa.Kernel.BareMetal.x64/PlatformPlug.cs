@@ -61,6 +61,7 @@ public static class PlatformPlug
 		SSE.Setup();
 		PIC.Setup();
 		RTC.Setup();
+		SerialController.WaitForWriteComplete(SerialController.COM1);
 		SerialController.Setup(SerialController.COM1);
 	}
 

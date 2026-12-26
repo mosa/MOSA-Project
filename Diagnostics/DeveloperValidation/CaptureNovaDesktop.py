@@ -31,8 +31,13 @@ def encode_png(pixels):
 
 
 def cpu_percentage(pixels, glyphs):
-    # CPU Performance Monitor starts at the lower right with a 560x336 client.
-    x, y = WIDTH - 12 - 560 + 12, HEIGHT - 32 - 12 - 336 + 300
+    title_height = 26
+    top = 61
+    work_height = HEIGHT - 32
+    monitor_height = min(336 + title_height, (work_height - top - 8 * 2 - 4 * 2) // 2)
+    client_height = monitor_height - title_height
+    x = WIDTH - 12 - 560 + 12 + len("Utilization ") * 8
+    y = top + title_height + client_height - 108 + 3 + 16
     background = bytes((27, 27, 27))
 
     def matches(text):
@@ -61,7 +66,6 @@ def main():
     bin_dir = ROOT / "bin"
     launcher = (bin_dir / "Mosa.Tool.Launcher.Console.dll").resolve(strict=True)
     nova = (bin_dir / "Mosa.BareMetal.Nova.x86.dll").resolve(strict=True)
-    assets = (bin_dir / "NovaAssets").resolve(strict=True)
     destination = ROOT / "Source" / "Docs" / "images" / "nova-desktop.png"
     font_file = ROOT / "Source" / "Mosa.DeviceSystem" / "Fonts" / "ASC16Font.cs"
     font_data = re.search(r"private readonly byte\[\] buffer = \{([^}]+)\}", font_file.read_text()).group(1)
@@ -72,8 +76,8 @@ def main():
         image, binary, serial, screen = (work / name for name in ("nova.img", "nova.bin", "serial.log", "screen.ppm"))
         command = ["dotnet", str(launcher), str(nova), "-path", str(bin_dir), "-x86", "-o9", "-check",
                    "-autolaunch-off", "-cores", "4", "-virtio-vga", "-video", "-video-width", str(WIDTH),
-                   "-video-height", str(HEIGHT), "-include", str(assets), "-bootoptions",
-                   "serialdebug,ui=gui,windowsdisplay=virtio,wallpaper=nova", "-o", str(binary),
+                   "-video-height", str(HEIGHT), "-bootoptions",
+                   "serialdebug,ui=gui,windowsdisplay=virtio,wallpaper=mosa", "-o", str(binary),
                    "-image", str(image), "-s", f"DefaultFolder={work}", "-s", f"TemporaryFolder={work}",
                    "-s", f"Image.Folder={work}"]
         subprocess.run(command, cwd=ROOT, check=True, timeout=600)
@@ -98,12 +102,12 @@ def main():
                         raise RuntimeError("Nova failed: " + output.decode(errors="replace"))
                     if process.poll() is not None:
                         raise RuntimeError("QEMU exited early: " + process.stderr.read().decode(errors="replace"))
-                    if b"Nova Windows desktop started." in output:
+                    if b"M1 I nova desktop.started" in output or b"Nova Windows desktop started." in output:
                         break
                     time.sleep(0.1)
                 else:
                     raise RuntimeError("Timed out waiting for Nova: " + output.decode(errors="replace"))
-                if b"Nova Windows display: VirtIO GPU." not in output:
+                if b'M1 I nova display.backend backend="virtio"' not in output and b"Nova Windows display: VirtIO GPU." not in output:
                     raise RuntimeError("Nova did not start with the VirtIO display")
 
                 with socket.create_connection(("127.0.0.1", port), timeout=10) as connection:
@@ -132,7 +136,9 @@ def main():
                         pixels = parts[3]
                         point = ((HEIGHT - 10) * WIDTH + 600) * 3
                         cpu = cpu_percentage(pixels, glyphs)
-                        if pixels[point:point + 3] == bytes((17, 26, 45)) and cpu is not None:
+                        output = serial.read_bytes()
+                        if (pixels[point:point + 3] == bytes((17, 26, 45)) and cpu is not None
+                                and b"M1 I nova wallpaper.ready" in output):
                             break
                         if process.poll() is not None:
                             raise RuntimeError("QEMU exited while waiting for a CPU sample: " + process.stderr.read().decode(errors="replace"))

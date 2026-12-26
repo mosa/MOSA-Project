@@ -77,7 +77,7 @@ def main():
                     raise RuntimeError("PASS preceded the desktop's first frame: " + data.decode(errors="replace"))
                 if args.disable_secondary_processors:
                     data = output()
-                    if b"x64.AP: startup disabled by secondary-processors=0" not in data or b"x64.AP: secondary scheduler enabled" in data:
+                    if b"x64.AP: startup disabled by secondary-processors=0" not in data or b"M1 I smp x64_scheduler.enabled" in data:
                         raise RuntimeError("Secondary processor disable was not honored: " + data.decode(errors="replace"))
                     expected_topology = b"CPU topology: 1 scheduling slots, 1 physical cores, up to 1 siblings per core"
                     if expected_topology not in data:
@@ -89,7 +89,7 @@ def main():
                             raise RuntimeError("Multicore validation did not complete: " + output().decode(errors="replace"))
                         time.sleep(0.1)
                     data = output()
-                    if b"x64.AP: secondary scheduler enabled" not in data:
+                    if b"M1 I smp x64_scheduler.enabled" not in data:
                         raise RuntimeError("Secondary scheduler did not start: " + data.decode(errors="replace"))
                     expected_cores = args.processors
                     expected_siblings = args.threads
