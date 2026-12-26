@@ -202,7 +202,7 @@ one virtual CPU, fixed RAM and the same QEMU version, accelerator and host load.
 normal boot. Validated firmware discovery locates the x86 and x64 ACPI FADT I/O
 performance timer, a free-running 3579545 Hz counter independent of interrupt delivery. A
 bounded startup check rejects a timer that does not advance; an absent or unsupported
-timer emits <code class="docutils literal notranslate"><span class="pre">BENCHMARKS,SKIP,performance</span> <span class="pre">timer</span> <span class="pre">unavailable</span></code> and boot continues.
+timer emits <code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">W</span> <span class="pre">bench</span> <span class="pre">skipped</span> <span class="pre">reason=performance_timer_unavailable</span></code> and boot continues.
 No PIT interrupt counting, RTC or stub Stopwatch is used. ARM requires a
 validated platform timer adapter before benchmarks can execute there. Experimental
 secondary processors and unrelated hardware or hypervisor activity can affect timing.</p>
@@ -230,8 +230,9 @@ samples and minimum sample duration. For example:</p>
 <p>These numbers illustrate the format, not a measured result. A sample records
 its index, operation count, elapsed ticks and checksum; a summary records the
 minimum, maximum and total ticks, operations per sample and sample count.
-Older captures use <code class="docutils literal notranslate"><span class="pre">BENCHMARKS,PASS</span></code>. The existing skip marker is unchanged.
-The clock frequency supplies the conversion:</p>
+Older captures may use <code class="docutils literal notranslate"><span class="pre">BENCHMARKS,PASS</span></code> and
+<code class="docutils literal notranslate"><span class="pre">BENCHMARKS,SKIP,performance</span> <span class="pre">timer</span> <span class="pre">unavailable</span></code>. The clock frequency supplies
+the conversion:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">milliseconds_per_operation</span> <span class="o">=</span> <span class="n">ticks</span> <span class="o">*</span> <span class="mi">1000</span> <span class="o">/</span> <span class="p">(</span><span class="mi">3579545</span> <span class="o">*</span> <span class="n">operations</span><span class="p">)</span>
 <span class="n">mean_ms</span> <span class="o">=</span> <span class="n">total_ticks</span> <span class="o">*</span> <span class="mi">1000</span> <span class="o">/</span> <span class="p">(</span><span class="mi">3579545</span> <span class="o">*</span> <span class="n">samples</span> <span class="o">*</span> <span class="n">operations</span><span class="p">)</span>
 <span class="n">speedup</span> <span class="o">=</span> <span class="n">baseline_ms_per_operation</span> <span class="o">/</span> <span class="n">optimized_ms_per_operation</span>

@@ -69,7 +69,7 @@ The suite runs before interrupts and the scheduler are started, then returns to
 normal boot. Validated firmware discovery locates the x86 and x64 ACPI FADT I/O
 performance timer, a free-running 3579545 Hz counter independent of interrupt delivery. A
 bounded startup check rejects a timer that does not advance; an absent or unsupported
-timer emits ``BENCHMARKS,SKIP,performance timer unavailable`` and boot continues.
+timer emits ``M1 W bench skipped reason=performance_timer_unavailable`` and boot continues.
 No PIT interrupt counting, RTC or stub Stopwatch is used. ARM requires a
 validated platform timer adapter before benchmarks can execute there. Experimental
 secondary processors and unrelated hardware or hypervisor activity can affect timing.
@@ -99,8 +99,9 @@ samples and minimum sample duration. For example::
 These numbers illustrate the format, not a measured result. A sample records
 its index, operation count, elapsed ticks and checksum; a summary records the
 minimum, maximum and total ticks, operations per sample and sample count.
-Older captures use ``BENCHMARKS,PASS``. The existing skip marker is unchanged.
-The clock frequency supplies the conversion::
+Older captures may use ``BENCHMARKS,PASS`` and
+``BENCHMARKS,SKIP,performance timer unavailable``. The clock frequency supplies
+the conversion::
 
    milliseconds_per_operation = ticks * 1000 / (3579545 * operations)
    mean_ms = total_ticks * 1000 / (3579545 * samples * operations)

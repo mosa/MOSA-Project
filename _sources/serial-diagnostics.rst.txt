@@ -131,7 +131,7 @@ sender and target data, separating each IPv4 address from its numeric MAC value.
 Benchmark output and result markers today
 -----------------------------------------
 
-The bare-metal compiler benchmark writes ``M1`` data and completion records to
+The bare-metal compiler benchmark writes ``M1`` data and outcome records to
 serial debug output when it runs::
 
     M1 I bench clock hz=3579545 mask=16777215
@@ -152,12 +152,12 @@ serial output occurs after each sample's measurement. See
 interpretation.
 
 ``M1 I bench completed result=pass`` means the benchmark runner completed its
-validated workloads; it does not mean that unrelated tests passed. Older captures
-use ``BENCHMARKS,PASS``. An unavailable timer reports
-``BENCHMARKS,SKIP,performance timer unavailable`` instead. A checksum, timer or
-sampling failure throws without reporting completion; the runner does not promise
-a FAIL line. Missing completion is an incomplete or unknown outcome, not proof
-of success or a specific failure.
+validated workloads; it does not mean that unrelated tests passed. An unavailable
+timer reports ``M1 W bench skipped reason=performance_timer_unavailable`` instead.
+A checksum, timer or sampling failure throws without reporting completion; the
+runner does not promise a failure record. Missing completion is an incomplete or
+unknown outcome, not proof of success or a specific failure. Older captures use
+``BENCHMARKS,PASS`` and ``BENCHMARKS,SKIP,performance timer unavailable``.
 
 Other markers remain in use and have different scopes:
 
@@ -265,16 +265,14 @@ counter wraps, its width and frequency must be documented for that event.
 Future benchmark data and existing outcomes
 -------------------------------------------
 
-The compiler benchmark uses the ``M1`` data and completion records shown above.
+The compiler benchmark uses the ``M1`` data and outcome records shown above.
 Other benchmark producers can migrate individually, with their consumers and
 event schemas updated together. Readers should continue accepting the older
 ``BENCHMARKS,PASS`` completion marker in existing captures.
 
 Retain ``##PASS##``, ``##FAIL##``, ``##KILL##`` and the hardware smoke markers;
 they have different scopes and must not be interpreted interchangeably. The
-current benchmark runner reports an unavailable timer with
-``BENCHMARKS,SKIP,performance timer unavailable`` and does not guarantee a FAIL
-line on exceptions.
+benchmark runner does not guarantee a failure record on exceptions.
 
 Define benchmark names, units and field meanings as stable event schemas before
 use. Preserve raw timing and operation counts rather than transmitting only

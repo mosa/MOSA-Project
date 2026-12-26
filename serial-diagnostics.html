@@ -268,7 +268,7 @@ sender and target data, separating each IPv4 address from its numeric MAC value.
 </section>
 <section id="benchmark-output-and-result-markers-today">
 <h2>Benchmark output and result markers today<a class="headerlink" href="#benchmark-output-and-result-markers-today" title="Link to this heading"></a></h2>
-<p>The bare-metal compiler benchmark writes <code class="docutils literal notranslate"><span class="pre">M1</span></code> data and completion records to
+<p>The bare-metal compiler benchmark writes <code class="docutils literal notranslate"><span class="pre">M1</span></code> data and outcome records to
 serial debug output when it runs:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">M1</span> <span class="n">I</span> <span class="n">bench</span> <span class="n">clock</span> <span class="n">hz</span><span class="o">=</span><span class="mi">3579545</span> <span class="n">mask</span><span class="o">=</span><span class="mi">16777215</span>
 <span class="n">M1</span> <span class="n">I</span> <span class="n">bench</span> <span class="n">config</span> <span class="n">warmups</span><span class="o">=</span><span class="mi">2</span> <span class="n">samples</span><span class="o">=</span><span class="mi">5</span> <span class="n">minimum_ticks</span><span class="o">=</span><span class="mi">357955</span>
@@ -288,12 +288,12 @@ serial output occurs after each sample’s measurement. See
 <a class="reference internal" href="baremetal-benchmarks.html"><span class="doc">Bare-metal compiler benchmarks</span></a> for execution conditions, clock limitations and
 interpretation.</p>
 <p><code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">I</span> <span class="pre">bench</span> <span class="pre">completed</span> <span class="pre">result=pass</span></code> means the benchmark runner completed its
-validated workloads; it does not mean that unrelated tests passed. Older captures
-use <code class="docutils literal notranslate"><span class="pre">BENCHMARKS,PASS</span></code>. An unavailable timer reports
-<code class="docutils literal notranslate"><span class="pre">BENCHMARKS,SKIP,performance</span> <span class="pre">timer</span> <span class="pre">unavailable</span></code> instead. A checksum, timer or
-sampling failure throws without reporting completion; the runner does not promise
-a FAIL line. Missing completion is an incomplete or unknown outcome, not proof
-of success or a specific failure.</p>
+validated workloads; it does not mean that unrelated tests passed. An unavailable
+timer reports <code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">W</span> <span class="pre">bench</span> <span class="pre">skipped</span> <span class="pre">reason=performance_timer_unavailable</span></code> instead.
+A checksum, timer or sampling failure throws without reporting completion; the
+runner does not promise a failure record. Missing completion is an incomplete or
+unknown outcome, not proof of success or a specific failure. Older captures use
+<code class="docutils literal notranslate"><span class="pre">BENCHMARKS,PASS</span></code> and <code class="docutils literal notranslate"><span class="pre">BENCHMARKS,SKIP,performance</span> <span class="pre">timer</span> <span class="pre">unavailable</span></code>.</p>
 <p>Other markers remain in use and have different scopes:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">##PASS##</span></code> (two <code class="docutils literal notranslate"><span class="pre">#</span></code> characters on each side) is a success marker. The
@@ -393,15 +393,13 @@ counter wraps, its width and frequency must be documented for that event.</p>
 </section>
 <section id="future-benchmark-data-and-existing-outcomes">
 <h2>Future benchmark data and existing outcomes<a class="headerlink" href="#future-benchmark-data-and-existing-outcomes" title="Link to this heading"></a></h2>
-<p>The compiler benchmark uses the <code class="docutils literal notranslate"><span class="pre">M1</span></code> data and completion records shown above.
+<p>The compiler benchmark uses the <code class="docutils literal notranslate"><span class="pre">M1</span></code> data and outcome records shown above.
 Other benchmark producers can migrate individually, with their consumers and
 event schemas updated together. Readers should continue accepting the older
 <code class="docutils literal notranslate"><span class="pre">BENCHMARKS,PASS</span></code> completion marker in existing captures.</p>
 <p>Retain <code class="docutils literal notranslate"><span class="pre">##PASS##</span></code>, <code class="docutils literal notranslate"><span class="pre">##FAIL##</span></code>, <code class="docutils literal notranslate"><span class="pre">##KILL##</span></code> and the hardware smoke markers;
 they have different scopes and must not be interpreted interchangeably. The
-current benchmark runner reports an unavailable timer with
-<code class="docutils literal notranslate"><span class="pre">BENCHMARKS,SKIP,performance</span> <span class="pre">timer</span> <span class="pre">unavailable</span></code> and does not guarantee a FAIL
-line on exceptions.</p>
+benchmark runner does not guarantee a failure record on exceptions.</p>
 <p>Define benchmark names, units and field meanings as stable event schemas before
 use. Preserve raw timing and operation counts rather than transmitting only
 rounded rates; include enough clock and run context to interpret captured data,
