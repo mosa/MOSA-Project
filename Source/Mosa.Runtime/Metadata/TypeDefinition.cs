@@ -21,9 +21,10 @@ public struct TypeDefinition
 	// 10:Pointer fields;
 	// 11:Pointer slotTable;
 	// 12:Pointer bitmap;
-	// 13:uint numberOfMethods;
-	// 14:Pointer method table
-	// 15:Pointer method defination table
+	// 13:Pointer variantTypeTable;
+	// 14:uint numberOfMethods;
+	// 15:Pointer method table
+	// 16:Pointer method defination table
 
 	#endregion layout
 
@@ -66,10 +67,16 @@ public struct TypeDefinition
 
 	public Pointer Bitmap => Ptr.LoadPointer(Pointer.Size * 12);
 
-	public uint NumberOfMethods => Ptr.Load32(Pointer.Size * 13);
+	/// <summary>
+	/// Pointer to the table of closed types this type converts to through variance
+	/// (delegate variance and array covariance). Null when the type has no variant types.
+	/// </summary>
+	public Pointer VariantTypeTable => Ptr.LoadPointer(Pointer.Size * 13);
+
+	public uint NumberOfMethods => Ptr.Load32(Pointer.Size * 14);
 
 	public MethodDefinition GetMethodDefinition(uint slot)
 	{
-		return new MethodDefinition(Ptr.LoadPointer(Pointer.Size * 14 + Pointer.Size * (int)slot));
+		return new MethodDefinition(Ptr.LoadPointer(Pointer.Size * 15 + Pointer.Size * (int)slot));
 	}
 }

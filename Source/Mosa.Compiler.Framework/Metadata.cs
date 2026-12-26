@@ -24,6 +24,7 @@ public struct Metadata
 	public const string InterfaceSlotTable = "$InterfaceSlotTable$";
 	public const string InterfaceMethodTable = "$InterfaceMethodTable$";
 	public const string InterfaceBitmap = "$InterfaceBitmap$";
+	public const string VariantTypeTable = "$VariantTypeTable$";
 
 	public const string ProtectedRegionTable = "$ProtectedRegionTable$";
 
