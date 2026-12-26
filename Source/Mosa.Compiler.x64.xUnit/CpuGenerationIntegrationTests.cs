@@ -85,6 +85,19 @@ public class CpuGenerationIntegrationTests
 		Assert.True(ContainsBytes(defaultRound, 0x66, 0x0F, 0x3A, 0x0B));
 	}
 
+	[Theory]
+	[InlineData("SignedMagic7")]
+	[InlineData("SignedMagicNegative7")]
+	public void SignedMagicDivisionCompilesWithoutDivide(string method)
+	{
+		using var harness = new CompilerHarness("Modern", maximumOptimization: true);
+		harness.CompileSignedMagic(method);
+
+		Assert.True(harness.HasInstruction(method, X64.Mul32));
+		Assert.False(harness.HasInstruction(method, X64.IDiv32));
+		Assert.False(harness.HasInstruction(method, X64.Div32));
+	}
+
 	[Fact]
 	public void InvalidGenerationIsRejectedByX64Architecture()
 	{
@@ -165,11 +178,14 @@ public class CpuGenerationIntegrationTests
 		public string Generation { get; }
 		public bool HasInstruction(string method, BaseInstruction instruction) => emittedInstructions[method].Contains(instruction);
 
-		public CompilerHarness(string generation, Func<CpuFeature, CpuFeature> configureFeatures = null)
+		public CompilerHarness(string generation, Func<CpuFeature, CpuFeature> configureFeatures = null, bool maximumOptimization = false)
 		{
 			Generation = generation ?? "Modern";
 			var settings = new MosaSettings();
 			settings.SetDefaultSettings();
+			if (maximumOptimization)
+				settings.LoadArguments(["-o9"]);
+
 			settings.Platform = "x64";
 			if (generation != null)
 				settings.CpuGeneration = generation;
@@ -201,6 +217,8 @@ public class CpuGenerationIntegrationTests
 		public byte[] CompileRoundOperation() => Compile(typeSystem.CreateLinkerMethod("CpuGenerationRoundOperation", typeSystem.BuiltIn.R8));
 
 		public byte[] CompileRoundSingleOperation() => Compile(typeSystem.CreateLinkerMethod("CpuGenerationRoundSingleOperation", typeSystem.BuiltIn.R4));
+
+		public byte[] CompileSignedMagic(string name) => Compile(typeSystem.CreateLinkerMethod(name, typeSystem.BuiltIn.I4));
 
 		private byte[] Compile(MosaMethod method)
 		{
@@ -248,8 +266,28 @@ public class CpuGenerationIntegrationTests
 				EmitRoundSingle(body, epilogue);
 			else if (Method.Name == "CpuGenerationWideIntegerOperations")
 				EmitWideIntegerOperations(body, epilogue);
+			else if (Method.Name == "SignedMagic7" || Method.Name == "SignedMagicNegative7")
+				EmitSignedMagicDivision(body, epilogue);
 			else
 				EmitIntegerOperations(body, epilogue);
+		}
+
+		private void EmitSignedMagicDivision(BasicBlock body, BasicBlock epilogue)
+		{
+			var registers = MethodCompiler.VirtualRegisters;
+			var address = MethodCompiler.PhysicalRegisters.AllocateNativeInteger(Architecture.RegisterSet[0]);
+			var dividend = registers.Allocate32();
+			var result = registers.Allocate32();
+			var divisor = Method.Name == "SignedMagic7" ? 7 : -7;
+			var context = new Context(body.AfterFirst);
+
+			context.AppendInstruction(IR.Load32, dividend, address, Operand.Constant32_0);
+			context.AppendInstruction(IR.DivSigned32, result, dividend, Operand.CreateConstant32(divisor));
+			context.AppendInstruction(IR.Jmp, epilogue);
+
+			var end = new Context(epilogue.AfterFirst);
+			end.AppendInstruction(IR.SetReturn32, null, result);
+			end.AppendInstruction(IR.Epilogue);
 		}
 
 		private void EmitIntegerOperations(BasicBlock body, BasicBlock epilogue)

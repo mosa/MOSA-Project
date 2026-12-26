@@ -287,6 +287,7 @@ public static class ManualTransforms
 		BitValue.BranchManagedPointer.Instance,
 		BitValue.BranchObject.Instance,
 
+		StrengthReduction.DivSignedMagicNumber32.Instance,
 		StrengthReduction.DivUnsignedMagicNumber32.Instance,
 		StrengthReduction.DivUnsignedMagicNumber64.Instance,
 		StrengthReduction.RemUnsignedMagicNumber64.Instance,

@@ -82,6 +82,20 @@ public class CpuGenerationIntegrationTests
 		Assert.Contains(Enumerable.Range(0, code.Length - 1), index => code[index] == 0xF7 && (code[index + 1] & 0xF8) == 0xF0);
 	}
 
+	[Theory]
+	[InlineData("SignedMagic7")]
+	[InlineData("SignedMagicNegative7")]
+	public void SignedMagicDivisionCompilesWithoutDivide(string method)
+	{
+		using var harness = new CompilerHarness("Modern", maximumOptimization: true);
+		harness.CompileSignedMagic(method);
+		var instructions = harness.GetInstructions(method);
+
+		Assert.Contains(X86.Mul32, instructions);
+		Assert.DoesNotContain(X86.IDiv32, instructions);
+		Assert.DoesNotContain(X86.Div32, instructions);
+	}
+
 	[Fact]
 	public void InvalidGenerationIsRejectedByX86Architecture()
 	{
@@ -187,6 +201,8 @@ public class CpuGenerationIntegrationTests
 
 		public byte[] CompileUnsignedRemainder() => Compile(typeSystem.CreateLinkerMethod("UnsignedRemainder32", typeSystem.BuiltIn.U4));
 
+		public byte[] CompileSignedMagic(string name) => Compile(typeSystem.CreateLinkerMethod(name, typeSystem.BuiltIn.I4));
+
 		private byte[] Compile(MosaMethod method)
 		{
 			compiler.GetMethodData(method).DoNotInline = true;
@@ -233,8 +249,28 @@ public class CpuGenerationIntegrationTests
 				EmitRoundSingle(body, epilogue);
 			else if (Method.Name == "UnsignedRemainder32")
 				EmitUnsignedRemainder(body, epilogue);
+			else if (Method.Name == "SignedMagic7" || Method.Name == "SignedMagicNegative7")
+				EmitSignedMagicDivision(body, epilogue);
 			else
 				EmitIntegerOperations(body, epilogue);
+		}
+
+		private void EmitSignedMagicDivision(BasicBlock body, BasicBlock epilogue)
+		{
+			var registers = MethodCompiler.VirtualRegisters;
+			var address = MethodCompiler.PhysicalRegisters.AllocateNativeInteger(Architecture.RegisterSet[0]);
+			var dividend = registers.Allocate32();
+			var result = registers.Allocate32();
+			var divisor = Method.Name == "SignedMagic7" ? 7 : -7;
+			var context = new Context(body.AfterFirst);
+
+			context.AppendInstruction(IR.Load32, dividend, address, Operand.Constant32_0);
+			context.AppendInstruction(IR.DivSigned32, result, dividend, Operand.CreateConstant32(divisor));
+			context.AppendInstruction(IR.Jmp, epilogue);
+
+			var end = new Context(epilogue.AfterFirst);
+			end.AppendInstruction(IR.SetReturn32, null, result);
+			end.AppendInstruction(IR.Epilogue);
 		}
 
 		private void EmitUnsignedRemainder(BasicBlock body, BasicBlock epilogue)
