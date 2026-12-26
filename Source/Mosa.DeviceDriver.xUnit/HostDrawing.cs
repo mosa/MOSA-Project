@@ -1,6 +1,8 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
-namespace System.Drawing;
+global using Color = Mosa.DeviceDriver.xUnit.HostDrawing.Color;
+
+namespace Mosa.DeviceDriver.xUnit.HostDrawing;
 
 /// <summary>
 /// Host-only subset of MOSA Color used by the linked FrameBuffer32 source.

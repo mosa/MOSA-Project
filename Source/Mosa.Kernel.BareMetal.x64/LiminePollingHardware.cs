@@ -154,11 +154,14 @@ public sealed class LiminePollingHardware : BaseHardwareAbstraction
 	public override Action GetProcessorPause() => PauseProcessor;
 	public override void Yield() => Native.Pause();
 	public override void DebugWrite(string message) => Write(message, false);
+	public override void DebugWriteHex(ulong value) => Debug.WriteHex(value);
 	public override void DebugWriteLine(string message) => Write(message, true);
 	public override void DebugWriteLineM1(string severity, string component, string eventName, string key, string value)
 		=> DebugWriteLine($"M1 {severity} {component} {eventName} {key}={value}");
 	public override void DebugWriteLineM1(string severity, string component, string eventName, string key1, string value1, string key2, ulong value2)
 		=> DebugWriteLine($"M1 {severity} {component} {eventName} {key1}={value1} {key2}={value2}");
+	public override void DebugWriteLineM1Hex(string severity, string component, string eventName, string key1, string value1, string key2, ulong value2)
+		=> Debug.WriteLineM1Hex(severity, component, eventName, key1, value1, key2, value2);
 	public override void Abort(string message)
 	{
 		DebugWriteLine("*** HAL Abort *** " + (message ?? "Abort"));
