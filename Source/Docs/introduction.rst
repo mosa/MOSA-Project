@@ -14,7 +14,7 @@ power an operating system without a conventional host OS.
    :alt: Nova's graphical desktop with its monitor windows and taskbar
    :align: center
 
-   Nova's experimental x86 desktop, captured directly from the guest framebuffer.
+   Nova's x64 desktop, captured directly from the guest framebuffer.
 
 What you can explore
 ********************
