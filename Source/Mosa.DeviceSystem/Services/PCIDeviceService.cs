@@ -1,5 +1,6 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System;
 using System.Collections.Generic;
 using Mosa.DeviceSystem.Framework;
 using Mosa.DeviceSystem.Framework.PCI;
@@ -74,19 +75,32 @@ public class PCIDeviceService : BaseService
 		var ioPortRegions = new List<IOPortRegion>();
 		var memoryRegions = new List<AddressRegion>();
 
-		foreach (var baseAddress in configuration.BaseAddresses)
-		{
-			if (baseAddress == null || baseAddress.Size == 0)
-				continue;
-
-			switch (baseAddress.Region)
+		if (driver == null || driver.RequiresLegacyResources)
+			foreach (var baseAddress in configuration.BaseAddresses)
 			{
-				case AddressType.PortIO: ioPortRegions.Add(new IOPortRegion((ushort)baseAddress.Address, (ushort)baseAddress.Size)); break;
-				case AddressType.Memory: memoryRegions.Add(new AddressRegion(baseAddress.Address, baseAddress.Size)); break;
-			}
-		}
+				if (baseAddress == null || !baseAddress.IsAssigned)
+					continue;
+				if (baseAddress.Size64 == 0)
+					throw new InvalidOperationException("Assigned PCI BAR has no size");
 
-		var hardwareResources = new HardwareResources(ioPortRegions, memoryRegions, configuration.IRQ);
+				switch (baseAddress.Region)
+				{
+					case AddressType.PortIO:
+						if (baseAddress.Address64 > ushort.MaxValue || baseAddress.Size64 == 0 || baseAddress.Size64 > ushort.MaxValue || baseAddress.Size64 - 1 > ushort.MaxValue - baseAddress.Address64)
+							throw new InvalidOperationException("PCI I/O BAR cannot be represented by legacy 16-bit port resources");
+						ioPortRegions.Add(new IOPortRegion((ushort)baseAddress.Address64, (ushort)baseAddress.Size64));
+						break;
+					case AddressType.Memory:
+						if (!baseAddress.IsLegacyRepresentable)
+							throw new InvalidOperationException("PCI memory BAR cannot be represented by legacy resource mappings");
+						memoryRegions.Add(new AddressRegion(new Mosa.Runtime.Pointer(baseAddress.Address64), (uint)baseAddress.Size64));
+						break;
+				}
+			}
+
+		var hardwareResources = driver != null && (driver.PollingOnly || !driver.HasIRQ)
+			? new HardwareResources(ioPortRegions, memoryRegions, (InterruptDescriptor?)null)
+			: new HardwareResources(ioPortRegions, memoryRegions, configuration.IRQ);
 		LogPciDevice(configuration);
 
 		// No driver was found previously
@@ -104,7 +118,16 @@ public class PCIDeviceService : BaseService
 
 		if (driver.EnableDevice)
 			configuration.EnableDevice();
-		deviceService.Initialize(driver, parentDevice, driver.AutoStart, configuration, hardwareResources, DeviceBusType.PCI);
+		if (driver.PollingOnly)
+			configuration.CommandRegister = (ushort)(configuration.CommandRegister | PCICommand.InterruptDisable);
+
+		var device = deviceService.Initialize(driver, parentDevice, driver.AutoStart, configuration, hardwareResources, DeviceBusType.PCI);
+		if (driver.EnableDevice && device.Status != DeviceStatus.Online && device.Status != DeviceStatus.Initializing)
+		{
+			// DeviceService has already unwound driver initialization and performed
+			// its own error handling. Do not recursively call Stop from this layer.
+			configuration.DisableDevice();
+		}
 	}
 
 	private static void LogPciDevice(PCIDeviceConfiguration configuration)

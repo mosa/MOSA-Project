@@ -130,12 +130,14 @@ Emulator Settings
 	Emulator.GDB,"If true, enables GDB integration within the emulator"
 	Emulator.MaxRuntime,Maximum run time of the virtual machine in seconds
 	Emulator.Memory,Amount of memory to allocate for the virtual machine in MB
-	Emulator.Network,"Virtual network adapter: none, e1000, e1000-82545em, e1000e, virtio-net, or vmxnet3; availability depends on the emulator (default: none)"
+	Emulator.Network,"Virtual network adapter: none, e1000, e1000-82545em, e1000e, virtio-net, virtio-net-mmio, or vmxnet3; availability depends on the emulator (default: none)"
+	Emulator.Machine,"QEMU machine type; microvm currently supports only the documented x86 MB1/PVH direct-kernel profile"
+	Emulator.KernelCommandLine,"Command line appended to a direct-kernel image; quotes and newlines are rejected"
 	Emulator.Serial,"Serial emulation type: none, pipe, tcpserver, tcpclient"
 	Emulator.Serial.Host,Serial host name or IP address
 	Emulator.Serial.Port,"Serial port; 0 (the default) selects a random port from 49152 to 64999 when settings are resolved."
 	Emulator.Serial.Pipe,Serial pipe name
-	Emulator.Graphics,"Graphics device: std, cirrus, vbe, virtio, vmware, ramfb. For QEMU ARM64 firmware framebuffers use ramfb; virtio VGA is unsupported. ramfb is unavailable on ARM32 raspi2b."
+	Emulator.Graphics,"Graphics device: std, cirrus, vbe, virtio, vmware, ramfb, or none. For QEMU ARM64 firmware framebuffers use ramfb; virtio VGA is unsupported. ramfb is unavailable on ARM32 raspi2b; microvm requires none."
 	Emulator.Acceleration,"Enables CPU hardware acceleration on the emulator, if available"
 
 Explorer Settings
@@ -225,7 +227,7 @@ Multiboot Settings
    :header: "Settings", "Description"
    :widths: 50, 200
 
-    Multiboot.Version,"Multiboot version: none, v2"
+    Multiboot.Version,"Boot protocol: none, v1, v2, or pvh; pvh selects ELF64 linking and currently supports one x86 vCPU"
     Multiboot.Video,"If true, enables the framebuffer provided by Multiboot"
     Multiboot.Video.Width,Framebuffer width
     Multiboot.Video.Height,Framebuffer height

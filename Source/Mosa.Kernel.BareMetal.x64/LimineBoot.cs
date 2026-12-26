@@ -212,6 +212,28 @@ public static class LimineBoot
 		return !pointer.IsNull;
 	}
 
+	internal static uint GetImportMemoryMapEntryCount()
+	{
+		if (memoryMapResponse == 0)
+			Debug.Fatal();
+		var count = Read64(memoryMapResponse + 8);
+		var entries = Read64(memoryMapResponse + 16);
+		if (entries == 0 || count > int.MaxValue)
+			Debug.Fatal();
+		var required = 0u;
+		for (var index = 0UL; index < count; index++)
+		{
+			var entry = Read64(entries + index * 8);
+			if (entry == 0)
+				Debug.Fatal();
+			var start = Read64(entry);
+			var length = Read64(entry + 8);
+			if (length != 0 && start <= ulong.MaxValue - length)
+				required++;
+		}
+		return required;
+	}
+
 	internal static void ImportMemoryMap()
 	{
 		if (memoryMapResponse == 0)

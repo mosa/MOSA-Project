@@ -194,7 +194,7 @@ public sealed class DebugServerEngine
 				state.Synchronized = true;
 			}
 
-			if (firstReadyMarker || (synchronizeX86Startup && state.Frame.AsSpan().SequenceEqual(readyMarker)))
+			if (state.Frame.AsSpan().SequenceEqual(readyMarker))
 			{
 				lock (transportLock)
 				{

@@ -67,6 +67,9 @@ public static class PlatformPlug
 	[Plug("Mosa.Kernel.BareMetal.Platform::ImportMemoryMap")]
 	public static void ImportMemoryMap() => LimineBoot.ImportMemoryMap();
 
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetImportMemoryMapEntryCount")]
+	public static uint GetImportMemoryMapEntryCount() => LimineBoot.GetImportMemoryMapEntryCount();
+
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetBootFramebufferResponse")]
 	public static Pointer GetBootFramebufferResponse() => LimineBoot.FramebufferResponse;
 
@@ -99,6 +102,9 @@ public static class PlatformPlug
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetPlatformArchitecture")]
 	public static PlatformArchitecture GetPlatformArchitecture() => PlatformArchitecture.X64;
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::Pause")]
+	public static void Pause() => Native.Pause();
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::ConsoleWrite")]
 	public static void ConsoleWrite(byte c) => LimineBoot.WriteConsole(c);
@@ -194,6 +200,13 @@ public static class PlatformPlug
 		[NoSafePoint]
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::ServicePendingShootdown")]
 		public static void ServicePendingShootdown() => TlbShootdown.ServicePending();
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::MemoryBarrier")]
+		public static void MemoryBarrier()
+		{
+			var barrier = 0;
+			System.Threading.Interlocked.Exchange(ref barrier, 0);
+		}
 	}
 
 	public static class IOPlugPlug

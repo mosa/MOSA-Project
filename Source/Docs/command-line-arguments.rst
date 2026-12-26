@@ -152,15 +152,20 @@ On x86 BareMetal and supported x64 Limine boots, secondary processors are enable
     -memory,Emulator.Memory,{value}
     -cores,Emulator.Cores,{value}
     -gdb,Emulator.GDB,true
-	-vmware-svga,Emulator.Graphics,vmware
-	-virtio-vga,Emulator.Graphics,virtio
-	-network,Emulator.Network,{value}
-	-e1000,Emulator.Network,e1000
-	-e1000-82545em,Emulator.Network,e1000-82545em
-	-e1000e,Emulator.Network,e1000e
-	-virtio-net,Emulator.Network,virtio-net
-	-vmxnet3,Emulator.Network,vmxnet3
-	-acceleration,Emulator.Acceleration,true
+    -graphics,Emulator.Graphics,{value}
+    -vmware-svga,Emulator.Graphics,vmware
+    -virtio-vga,Emulator.Graphics,virtio
+    -network,Emulator.Network,{value}
+    -e1000,Emulator.Network,e1000
+    -e1000-82545em,Emulator.Network,e1000-82545em
+    -e1000e,Emulator.Network,e1000e
+    -virtio-net,Emulator.Network,virtio-net
+    -virtio-net-mmio,Emulator.Network,virtio-net-mmio
+    -vmxnet3,Emulator.Network,vmxnet3
+    -acceleration,Emulator.Acceleration,true
+    -machine,Emulator.Machine,{value}
+    -microvm,Emulator.Machine,microvm
+    -append,Emulator.KernelCommandLine,{value}
 
     Launcher - Image:
     -image,Image.ImageFile,{value}
@@ -192,9 +197,18 @@ On x86 BareMetal and supported x64 Limine boots, secondary processors are enable
     -bootloader-timeout,BootLoader.Timeout,{value}
 
     Launcher - Boot:
+    -pvh,Multiboot.Version,pvh
+    -multiboot-v1,Multiboot.Version,v1
     -multiboot-v2,Multiboot.Version,v2
     -multiboot-none,Multiboot.Version,
     -multiboot,Multiboot.Version,{value}
+
+    QEMU microvm support currently requires an x86 BIN image, BIOS firmware,
+    Multiboot v1 or PVH, Emulator.Graphics=none, and -cores 1 until MB1/PVH AP
+    entry exists. Networking must be none or virtio-net-mmio. The launcher selects
+    modern VirtIO-MMIO with -global virtio-mmio.force-legacy=off. These options
+    validate boot and device initialization only; timer, interrupt-driven I/O,
+    SMP MB1/PVH, Firecracker, and Dragonball support are not implied.
 
     Launcher - Serial:
     -serial-connection,Emulator.Serial,{value}

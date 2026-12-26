@@ -46,10 +46,14 @@
 		<Compile Include="..\Mosa.DeviceSystem\PCI\AddressType.cs" Link="PCI\AddressType.cs" />
 		<Compile Include="..\Mosa.DeviceSystem\PCI\BaseAddress.cs" Link="PCI\BaseAddress.cs" />
 		<Compile Include="..\Mosa.DeviceSystem\PCI\IPCIController.cs" Link="PCI\IPCIController.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\PCI\PCIBaseAddressRegister.cs" Link="PCI\PCIBaseAddressRegister.cs" />
 		<Compile Include="..\Mosa.DeviceSystem\PCI\PCICapability.cs" Link="PCI\PCICapability.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\PCI\PCICapabilityList.cs" Link="PCI\PCICapabilityList.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\PCI\PCICardBusConfigurationHeader.cs" Link="PCI\PCICardBusConfigurationHeader.cs" />
 		<Compile Include="..\Mosa.DeviceSystem\PCI\PCICommand.cs" Link="PCI\PCICommand.cs" />
 		<Compile Include="..\Mosa.DeviceSystem\PCI\PCIConfigurationHeader.cs" Link="PCI\PCIConfigurationHeader.cs" />
 		<Compile Include="..\Mosa.DeviceSystem\PCI\PCIDeviceConfiguration.cs" Link="PCI\PCIDeviceConfiguration.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\PCI\PCIHeaderType.cs" Link="PCI\PCIHeaderType.cs" />
 		<Compile Include="..\Mosa.DeviceSystem\PCI\PCIStatus.cs" Link="PCI\PCIStatus.cs" />
 		<Compile Include="..\Mosa.DeviceDriver\ISA\MouseMotion.cs" Link="Mouse\MouseMotion.cs" />
 		<Compile Include="..\Mosa.DeviceDriver\PCI\Realtek\RTL8168Descriptors.cs" Link="Network\RTL8168Descriptors.cs" />
@@ -138,12 +142,22 @@
 		<Compile Include="..\Mosa.Kernel.BareMetal.x64\TlbShootdown.cs" Link="x64\TlbShootdown.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x86\TrampolinePageSelector.cs" Link="TrampolinePageSelector.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x86\StartupMappingVerifier.cs" Link="StartupMappingVerifier.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.x86\PageTableMappingRules.cs" Link="PageTableMappingRules.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x86\InterruptVector.cs" Link="InterruptVector.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x86\LocalAPIC.cs" Link="LocalAPIC.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x86\TlbShootdown.cs" Link="TlbShootdown.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x86\ApStartupTimer.cs" Link="ApStartupTimer.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x86\FirmwarePerformanceTimer.cs" Link="FirmwarePerformanceTimer.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\MultibootSpecification\MultibootV2.cs" Link="MultibootV2.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\BootProtocol.cs" Link="BootProtocol.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\BootOptionToken.cs" Link="BootOptionToken.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\BootPhysicalRange.cs" Link="BootPhysicalRange.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\BootMemory\BootMemoryMapMath.cs" Link="BootMemoryMapMath.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\PvhStartInfo.cs" Link="PvhStartInfo.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\PvhMemoryMapEntry.cs" Link="PvhMemoryMapEntry.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\PvhModuleEntry.cs" Link="PvhModuleEntry.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\MultibootSpecification\MultibootV1.cs" Link="MultibootV1.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\MultibootSpecification\MultibootV1MemoryMapEntry.cs" Link="MultibootV1MemoryMapEntry.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.Benchmark\BenchmarkWorkloads.cs" Link="Benchmarks\BenchmarkWorkloads.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.Benchmark\BenchmarkRunner.cs" Link="Benchmarks\BenchmarkRunner.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.Benchmark\BenchmarkBoot.cs" Link="Benchmarks\BenchmarkBoot.cs" />

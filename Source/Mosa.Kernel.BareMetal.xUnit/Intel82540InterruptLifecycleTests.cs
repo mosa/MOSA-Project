@@ -59,7 +59,7 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			HAL.NextDmaAddress = 0x10000;
 			ConstrainedPointer.Writes = new List<(uint Offset, uint Value)>();
 			var configuration = new PCIDeviceConfiguration("test", null, 0, 0, 0);
-			configuration.BaseAddresses[0] = new BaseAddress(AddressType.Memory, new Pointer(0), 0x6000, false);
+			configuration.BaseAddresses[0] = new BaseAddress(AddressType.Memory, new Pointer(1), 0x6000, false);
 			var device = new Device { Configuration = configuration };
 			device.Resources.AddressRegions.Add(0);
 			device.Resources.Memory = new ConstrainedPointer(new Pointer(0), 0x6000);
@@ -114,7 +114,7 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			ConstrainedPointer.Writes = new List<(uint Offset, uint Value)>();
 			HAL.Messages.Clear();
 			var configuration = new PCIDeviceConfiguration("test", null, 0, 0, 0);
-			configuration.BaseAddresses[0] = new BaseAddress(AddressType.Memory, new Pointer(0), 0x6000, false);
+			configuration.BaseAddresses[0] = new BaseAddress(AddressType.Memory, new Pointer(1), 0x6000, false);
 			var device = new Device { Configuration = configuration };
 			device.Resources.AddressRegions.Add(0);
 			device.Resources.Memory = new ConstrainedPointer(new Pointer(0), 0x6000);

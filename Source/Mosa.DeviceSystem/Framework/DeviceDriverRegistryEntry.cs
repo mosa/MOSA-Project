@@ -28,5 +28,17 @@ public abstract class DeviceDriverRegistryEntry
 
 	public byte IRQ { get; set; }
 
+	public bool HasIRQ { get; set; } = true;
+
 	public bool AutoStart { get; set; } = true;
+
+	/// <summary>
+	/// The driver polls device state and must not receive an interrupt registration.
+	/// </summary>
+	public bool PollingOnly { get; set; }
+
+	/// <summary>
+	/// The driver consumes legacy IOPortRegion/AddressRegion resources.
+	/// </summary>
+	public bool RequiresLegacyResources { get; set; } = true;
 }
