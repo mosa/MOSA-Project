@@ -13,6 +13,23 @@ namespace Mosa.Utility.BootImage.xUnit;
 public class FatFileSystemTests
 {
 	[Theory]
+	[InlineData("")]
+	[InlineData(null)]
+	public void Fat32WithoutLabelUsesNoNameAndEmptyRoot(string label)
+	{
+		var disk = new MemoryPartition(70000);
+		var fat = new FatFileSystem(disk);
+		Assert.True(fat.Format(new FatSettings { FATType = FatType.FAT32, VolumeLabel = label }));
+		var boot = disk.ReadBlock(0, 1);
+		Assert.Equal("NO NAME    ", System.Text.Encoding.ASCII.GetString(boot, 71, 11));
+		Assert.Equal(boot, disk.ReadBlock(6, 1));
+		var reserved = BinaryPrimitives.ReadUInt16LittleEndian(boot.AsSpan(14));
+		var fatSize = BinaryPrimitives.ReadUInt32LittleEndian(boot.AsSpan(36));
+		Assert.All(disk.ReadBlock(reserved + boot[16] * fatSize, boot[13]), value => Assert.Equal(0, value));
+		Assert.Empty(fat.ReadDirectory(0, 0, 10, out _));
+	}
+
+	[Theory]
 	[InlineData(FatType.FAT12, 8192u)]
 	[InlineData(FatType.FAT16, 65536u)]
 	[InlineData(FatType.FAT32, 70000u)]
