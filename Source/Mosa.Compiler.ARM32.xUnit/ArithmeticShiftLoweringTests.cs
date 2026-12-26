@@ -37,7 +37,7 @@ public class ArithmeticShiftLoweringTests
 		var r0 = registers.Allocate32(CPURegister.R0);
 		var r1 = registers.Allocate32(CPURegister.R1);
 		var r2 = registers.Allocate32(CPURegister.R2);
-		var node = new Node(OrrShiftedRegisterImmediate.Instance)
+		var node = new Node(ARM32.OrrShiftedRegisterImmediate)
 		{
 			Result = r1,
 			Operand1 = r0,
@@ -57,7 +57,7 @@ public class ArithmeticShiftLoweringTests
 		var r0 = registers.Allocate32(CPURegister.R0);
 		var r1 = registers.Allocate32(CPURegister.R1);
 		var r2 = registers.Allocate32(CPURegister.R2);
-		var node = new Node(OrrShiftedRegisterImmediate.Instance)
+		var node = new Node(ARM32.OrrShiftedRegisterImmediate)
 		{
 			Result = r1,
 			Operand1 = r0,
@@ -117,7 +117,7 @@ public class ArithmeticShiftLoweringTests
 			{
 				words[node.Result] = words[node.Operand1] >> (int)node.Operand2.ConstantUnsigned32;
 			}
-			else if (node.Instruction == OrrShiftedRegisterImmediate.Instance)
+			else if (node.Instruction == ARM32.OrrShiftedRegisterImmediate)
 			{
 				shiftedOrCount++;
 				words[node.Result] = words[node.Operand1] | (words[node.Operand2] << (int)node.Operand3.ConstantUnsigned32);

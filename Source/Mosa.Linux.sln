@@ -290,6 +290,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Mosa.Utility.HardwareServic
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Mosa.UnitTests.BareMetal.ARM64", "Mosa.UnitTests.BareMetal.ARM64\Mosa.UnitTests.BareMetal.ARM64.csproj", "{1AB17589-1DAA-4A93-A21B-05F0D1272E8D}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Mosa.Utility.Launcher.xUnit", "Mosa.Utility.Launcher.xUnit\Mosa.Utility.Launcher.xUnit.csproj", "{86775432-2FBC-4C91-B6FD-3FC9C18CF3F8}"
+EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Mosa.Tool.TraceHarness", "Mosa.Tool.TraceHarness\Mosa.Tool.TraceHarness.csproj", "{56C7ED53-306A-4424-8692-640787BBF24F}"
 EndProject
 Global
@@ -2433,6 +2435,30 @@ Global
 		{56C7ED53-306A-4424-8692-640787BBF24F}.Release|x64.Build.0 = Release|Any CPU
 		{56C7ED53-306A-4424-8692-640787BBF24F}.Release|x86.ActiveCfg = Release|Any CPU
 		{56C7ED53-306A-4424-8692-640787BBF24F}.Release|x86.Build.0 = Release|Any CPU
+		{86775432-2FBC-4C91-B6FD-3FC9C18CF3F8}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{86775432-2FBC-4C91-B6FD-3FC9C18CF3F8}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{86775432-2FBC-4C91-B6FD-3FC9C18CF3F8}.Debug|Mixed Platforms.ActiveCfg = Debug|Any CPU
+		{86775432-2FBC-4C91-B6FD-3FC9C18CF3F8}.Debug|Mixed Platforms.Build.0 = Debug|Any CPU
+		{86775432-2FBC-4C91-B6FD-3FC9C18CF3F8}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{86775432-2FBC-4C91-B6FD-3FC9C18CF3F8}.Debug|x64.Build.0 = Debug|Any CPU
+		{86775432-2FBC-4C91-B6FD-3FC9C18CF3F8}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{86775432-2FBC-4C91-B6FD-3FC9C18CF3F8}.Debug|x86.Build.0 = Debug|Any CPU
+		{86775432-2FBC-4C91-B6FD-3FC9C18CF3F8}.Description|Any CPU.ActiveCfg = Debug|Any CPU
+		{86775432-2FBC-4C91-B6FD-3FC9C18CF3F8}.Description|Any CPU.Build.0 = Debug|Any CPU
+		{86775432-2FBC-4C91-B6FD-3FC9C18CF3F8}.Description|Mixed Platforms.ActiveCfg = Debug|Any CPU
+		{86775432-2FBC-4C91-B6FD-3FC9C18CF3F8}.Description|Mixed Platforms.Build.0 = Debug|Any CPU
+		{86775432-2FBC-4C91-B6FD-3FC9C18CF3F8}.Description|x64.ActiveCfg = Debug|Any CPU
+		{86775432-2FBC-4C91-B6FD-3FC9C18CF3F8}.Description|x64.Build.0 = Debug|Any CPU
+		{86775432-2FBC-4C91-B6FD-3FC9C18CF3F8}.Description|x86.ActiveCfg = Debug|Any CPU
+		{86775432-2FBC-4C91-B6FD-3FC9C18CF3F8}.Description|x86.Build.0 = Debug|Any CPU
+		{86775432-2FBC-4C91-B6FD-3FC9C18CF3F8}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{86775432-2FBC-4C91-B6FD-3FC9C18CF3F8}.Release|Any CPU.Build.0 = Release|Any CPU
+		{86775432-2FBC-4C91-B6FD-3FC9C18CF3F8}.Release|Mixed Platforms.ActiveCfg = Release|Any CPU
+		{86775432-2FBC-4C91-B6FD-3FC9C18CF3F8}.Release|Mixed Platforms.Build.0 = Release|Any CPU
+		{86775432-2FBC-4C91-B6FD-3FC9C18CF3F8}.Release|x64.ActiveCfg = Release|Any CPU
+		{86775432-2FBC-4C91-B6FD-3FC9C18CF3F8}.Release|x64.Build.0 = Release|Any CPU
+		{86775432-2FBC-4C91-B6FD-3FC9C18CF3F8}.Release|x86.ActiveCfg = Release|Any CPU
+		{86775432-2FBC-4C91-B6FD-3FC9C18CF3F8}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

@@ -367,8 +367,6 @@ public sealed class Architecture : BaseArchitecture
 		if (node.Instruction != ARM32.Str32
 			&& node.Instruction != ARM32.Str16
 			&& node.Instruction != ARM32.Str8
-			&& node.Instruction != ARM32.StrS16
-			&& node.Instruction != ARM32.StrS8
 			&& node.Instruction != ARM32.VStr)
 			return false;
 

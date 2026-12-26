@@ -83,13 +83,13 @@ internal static class InterruptController
 	[NoSafePoint]
 	internal static uint SaveAndDisableInterrupts()
 	{
-		var state = Native.ReadCPSR();
+		var state = Native.MrsCpsr();
 		Native.DisableInterrupts(state);
 		return state;
 	}
 
 	[NoSafePoint]
-	internal static void RestoreInterrupts(uint state) => Native.WriteCPSR(state);
+	internal static void RestoreInterrupts(uint state) => Native.MsrCpsrControl(state);
 
 	private static void InstallVectors()
 	{

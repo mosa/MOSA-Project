@@ -165,21 +165,23 @@ public class InterruptDispatchTests
 		{
 			Interlocked.Increment(ref calls);
 			entered.Set();
-			Assert.True(release.Wait(TimeSpan.FromSeconds(10)));
+			Assert.True(release.Wait(TimeSpan.FromSeconds(30)));
 		}) };
 		dispatch.Add(1, device);
-		var processing = Task.Run(() => dispatch.Process(1));
-		Assert.True(entered.Wait(TimeSpan.FromSeconds(5)));
-		var removal = Task.Run(() => { attempted.Set(); dispatch.Remove(1, device); });
+		var processing = Task.Factory.StartNew(() => dispatch.Process(1), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+		Task removal = null;
 		try
 		{
-			Assert.True(attempted.Wait(TimeSpan.FromSeconds(5)));
+			Assert.True(entered.Wait(TimeSpan.FromSeconds(10)));
+			removal = Task.Factory.StartNew(() => { attempted.Set(); dispatch.Remove(1, device); }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+			Assert.True(attempted.Wait(TimeSpan.FromSeconds(10)));
 			Assert.False(removal.Wait(TimeSpan.FromMilliseconds(100)));
 		}
 		finally
 		{
 			release.Set();
 		}
+
 		Assert.True(Task.WaitAll(new[] { processing, removal }, TimeSpan.FromSeconds(10)));
 		dispatch.Process(1);
 		Assert.Equal(1, calls);

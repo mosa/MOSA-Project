@@ -319,14 +319,14 @@ public class InstructionEncodingTests
 		var loadRegister = new Node(A32.Ldr32, r0, r1, r2) { ConditionCode = ConditionCode.Always, IsUpDirection = true };
 		var half = new Node(A32.Ldr16, r0, r1, Operand.CreateConstant32(254)) { ConditionCode = ConditionCode.Always, IsUpDirection = true };
 		var store = new Node(A32.Str32) { Operand1 = r1, Operand2 = r2, Operand3 = r0, ConditionCode = ConditionCode.Always, IsUpDirection = true };
-		var signedByte = new Node(A32.StrS8) { Operand1 = r1, Operand2 = Operand.CreateConstant32(12), Operand3 = r0, ConditionCode = ConditionCode.Always, IsUpDirection = true };
-		var signedHalf = new Node(A32.StrS16) { Operand1 = r1, Operand2 = Operand.CreateConstant32(254), Operand3 = r0, ConditionCode = ConditionCode.Always, IsUpDirection = true };
+		var byteStore = new Node(A32.Str8) { Operand1 = r1, Operand2 = Operand.CreateConstant32(12), Operand3 = r0, ConditionCode = ConditionCode.Always, IsUpDirection = true };
+		var halfStore = new Node(A32.Str16) { Operand1 = r1, Operand2 = Operand.CreateConstant32(254), Operand3 = r0, ConditionCode = ConditionCode.Always, IsUpDirection = true };
 		Assert.Equal(0xE591000Cu, EmitWord(load));
 		Assert.Equal(0xE7910002u, EmitWord(loadRegister));
 		Assert.Equal(0xE1D10FBEu, EmitWord(half));
 		Assert.Equal(0xE7810002u, EmitWord(store));
-		Assert.Equal(0xE5C1000Cu, EmitWord(signedByte));
-		Assert.Equal(0xE1C10FBEu, EmitWord(signedHalf));
+		Assert.Equal(0xE5C1000Cu, EmitWord(byteStore));
+		Assert.Equal(0xE1C10FBEu, EmitWord(halfStore));
 	}
 
 	[Fact]

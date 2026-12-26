@@ -10,41 +10,26 @@ namespace Mosa.Compiler.ARM32;
 /// <summary>
 /// ARM32 Instructions
 /// </summary>
-public static class ARM32
+public static partial class ARM32
 {
 	public static readonly BaseInstruction Clz = new Clz();
 	public static readonly BaseInstruction Mrc = new Mrc();
 	public static readonly BaseInstruction Mcr = new Mcr();
 	public static readonly BaseInstruction Adc = new Adc();
-	public static readonly BaseInstruction AdcRegShift = new AdcRegShift();
 	public static readonly BaseInstruction Add = new Add();
-	public static readonly BaseInstruction AddRegShift = new AddRegShift();
 	public static readonly BaseInstruction And = new And();
-	public static readonly BaseInstruction AndRegShift = new AndRegShift();
 	public static readonly BaseInstruction Bic = new Bic();
-	public static readonly BaseInstruction BicRegShift = new BicRegShift();
 	public static readonly BaseInstruction Cmn = new Cmn();
-	public static readonly BaseInstruction CmnRegShift = new CmnRegShift();
 	public static readonly BaseInstruction Cmp = new Cmp();
-	public static readonly BaseInstruction CmpRegShift = new CmpRegShift();
 	public static readonly BaseInstruction Eor = new Eor();
-	public static readonly BaseInstruction EorRegShift = new EorRegShift();
 	public static readonly BaseInstruction Mvn = new Mvn();
-	public static readonly BaseInstruction MvnRegShift = new MvnRegShift();
 	public static readonly BaseInstruction Orr = new Orr();
-	public static readonly BaseInstruction OrrRegShift = new OrrRegShift();
 	public static readonly BaseInstruction Rsb = new Rsb();
-	public static readonly BaseInstruction RsbRegShift = new RsbRegShift();
 	public static readonly BaseInstruction Rsc = new Rsc();
-	public static readonly BaseInstruction RscRegShift = new RscRegShift();
 	public static readonly BaseInstruction Sbc = new Sbc();
-	public static readonly BaseInstruction SbcRegShift = new SbcRegShift();
 	public static readonly BaseInstruction Sub = new Sub();
-	public static readonly BaseInstruction SubRegShift = new SubRegShift();
 	public static readonly BaseInstruction Teq = new Teq();
-	public static readonly BaseInstruction TeqRegShift = new TeqRegShift();
 	public static readonly BaseInstruction Tst = new Tst();
-	public static readonly BaseInstruction TstRegShift = new TstRegShift();
 	public static readonly BaseInstruction Bl = new Bl();
 	public static readonly BaseInstruction B = new B();
 	public static readonly BaseInstruction Bx = new Bx();
@@ -64,8 +49,6 @@ public static class ARM32
 	public static readonly BaseInstruction Str32 = new Str32();
 	public static readonly BaseInstruction Str8 = new Str8();
 	public static readonly BaseInstruction Str16 = new Str16();
-	public static readonly BaseInstruction StrS16 = new StrS16();
-	public static readonly BaseInstruction StrS8 = new StrS8();
 	public static readonly BaseInstruction Mul = new Mul();
 	public static readonly BaseInstruction Mla = new Mla();
 	public static readonly BaseInstruction UMull = new UMull();
@@ -95,7 +78,6 @@ public static class ARM32
 	public static readonly BaseInstruction Movt = new Movt();
 	public static readonly BaseInstruction Movw = new Movw();
 	public static readonly BaseInstruction Mov = new Mov();
-	public static readonly BaseInstruction MovRegShift = new MovRegShift();
 	public static readonly BaseInstruction Lsl = new Lsl();
 	public static readonly BaseInstruction Lsr = new Lsr();
 	public static readonly BaseInstruction Asr = new Asr();

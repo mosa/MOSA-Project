@@ -6,9 +6,7 @@ namespace Mosa.Compiler.ARM32.Instructions;
 
 public sealed class OrrShiftedRegisterImmediate : ARM32Instruction
 {
-	public static readonly OrrShiftedRegisterImmediate Instance = new();
-
-	private OrrShiftedRegisterImmediate()
+	internal OrrShiftedRegisterImmediate()
 		: base(1, 3)
 	{
 	}
