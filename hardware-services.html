@@ -289,13 +289,16 @@ one stop bit and no flow control. To view serial output directly on the host:</p
 changes, for example <code class="docutils literal notranslate"><span class="pre">00.19</span> <span class="pre">|</span> <span class="pre">[STATUS]</span> <span class="pre">COM3:</span> <span class="pre">waiting</span> <span class="pre">for</span> <span class="pre">serial</span> <span class="pre">data</span></code>.
 Unreported fields are omitted; reported memory availability, memory-map counts,
 PCI counts and test markers appear when known. Full CPU and PCI details remain
-in the serial output. Console lines use the <code class="docutils literal notranslate"><span class="pre">00.00</span> <span class="pre">|</span></code> elapsed-seconds prefix
-with <code class="docutils literal notranslate"><span class="pre">[TFTP]</span></code>, <code class="docutils literal notranslate"><span class="pre">[PXE]</span></code>, <code class="docutils literal notranslate"><span class="pre">[PROXYDHCP]</span></code> or <code class="docutils literal notranslate"><span class="pre">[SERIAL]</span></code> source labels.
+in the serial output. Press <strong>?</strong> in the host console to redisplay the commands
+available in the current session; this does not change any power or recovery timer.
+Console lines use the <code class="docutils literal notranslate"><span class="pre">00.00</span> <span class="pre">|</span></code> elapsed-seconds prefix with <code class="docutils literal notranslate"><span class="pre">[TFTP]</span></code>,
+<code class="docutils literal notranslate"><span class="pre">[PXE]</span></code>, <code class="docutils literal notranslate"><span class="pre">[PROXYDHCP]</span></code> or <code class="docutils literal notranslate"><span class="pre">[SERIAL]</span></code> source labels.
 Boot-console ANSI color codes are removed from serial lines; other unexpected
 bytes remain escaped for diagnostics.
 PCI inventory uses <code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">I</span> <span class="pre">pci</span> <span class="pre">device.discovered</span></code> and <code class="docutils literal notranslate"><span class="pre">bar.discovered</span></code> records
-when guest <code class="docutils literal notranslate"><span class="pre">serialdebug</span></code> is enabled. The monitor also counts older <code class="docutils literal notranslate"><span class="pre">PCI:</span></code>
-records. On x64 BIOS boots, <code class="docutils literal notranslate"><span class="pre">firmware</span></code> records include the hardware clock date
+when guest <code class="docutils literal notranslate"><span class="pre">serialdebug</span></code> is enabled. Numeric PCI fields use hexadecimal with a
+<code class="docutils literal notranslate"><span class="pre">0x</span></code> prefix. The monitor also counts older decimal records and <code class="docutils literal notranslate"><span class="pre">PCI:</span></code> records.
+On x64 BIOS boots, <code class="docutils literal notranslate"><span class="pre">firmware</span></code> records include the hardware clock date
 and time, SMBIOS BIOS vendor/version/release date, system and motherboard models,
 processor model/reported speeds, and memory-module location, manufacturer, capacity,
 type, form factor and rated speed when readable. Zero processor/memory counts mean

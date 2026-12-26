@@ -147,10 +147,11 @@ For example, to set the <code class="docutils literal notranslate"><span class="
 <p><code class="docutils literal notranslate"><span class="pre">-gen</span></code> sets <code class="docutils literal notranslate"><span class="pre">Compiler.CpuGeneration</span></code>. For x86 and x64, accepted case-sensitive
 values are <code class="docutils literal notranslate"><span class="pre">Core2</span></code>, <code class="docutils literal notranslate"><span class="pre">SandyBridge</span></code>, <code class="docutils literal notranslate"><span class="pre">Haswell</span></code>, <code class="docutils literal notranslate"><span class="pre">Base</span></code>, and <code class="docutils literal notranslate"><span class="pre">Modern</span></code> (default).
 For ARM32, use <code class="docutils literal notranslate"><span class="pre">Base</span></code> for ARMv6 or <code class="docutils literal notranslate"><span class="pre">Modern</span></code> for ARMv7 (default), for example
-<code class="docutils literal notranslate"><span class="pre">-arm32</span> <span class="pre">-s</span> <span class="pre">Compiler.CpuGeneration=Base</span></code>. For x64, use <code class="docutils literal notranslate"><span class="pre">-x64</span> <span class="pre">-gen</span> <span class="pre">Haswell</span></code>.
-The last assignment wins when both forms are supplied. Validation occurs after
-platform resolution, regardless of platform argument order. ARM64 accepts arbitrary
-generation values without changing its code emission; see <a class="reference internal" href="settings-options.html"><span class="doc">Settings options</span></a>.</p>
+<code class="docutils literal notranslate"><span class="pre">-arm32</span> <span class="pre">-s</span> <span class="pre">Compiler.CpuGeneration=Base</span></code>. For x64, use <code class="docutils literal notranslate"><span class="pre">-x64</span> <span class="pre">-gen</span> <span class="pre">SandyBridge</span></code>
+for Sandy Bridge hardware. The last assignment wins when both forms are supplied.
+Validation occurs after platform resolution, regardless of platform argument order.
+ARM64 accepts arbitrary generation values without changing its code emission; see
+<a class="reference internal" href="settings-options.html"><span class="doc">Settings options</span></a>.</p>
 <p>On x86 BareMetal and supported x64 Limine boots, secondary processors are enabled by default. ARM32 Raspberry Pi 2/3 requests release APs, but they remain parked. ARM64 now has experimental Limine AP startup and timer-driven scheduler hooks for the QEMU <code class="docutils literal notranslate"><span class="pre">virt</span></code> GICv3 layout; there is no ARM64 bootable demo target or QEMU runtime validation yet, so ARM64 SMP is not a supported path. Use <code class="docutils literal notranslate"><span class="pre">-bootoptions</span> <span class="pre">&quot;secondary-processors=0&quot;</span></code> to disable secondary-processor startup. The standard x64 kernel entry and Nova managed entry request Limine SMP by default. For Nova, <code class="docutils literal notranslate"><span class="pre">ui=gui</span></code> selects the supported x64 Limine desktop and its multicore scheduler under BIOS or UEFI; request multiple QEMU processors to exercise SMP. The x64 SMP path requires a compatible Intel xAPIC configuration, auditable memory types, a working ACPI I/O PM timer, and compatible Limine/ACPI processor records; it fails closed otherwise. AP local-APIC timers provide periodic scheduling, calibrated against the PM timer, while the BSP retains its IRQ0 clock path. Physical BIOS PXE startup, CPU graphs and stress workloads were confirmed with four logical processors across two physical cores. Multicore GC stop remains unsupported; this does not guarantee compatibility with every physical system. Other custom Limine entry points remain unsupported unless they explicitly opt into this path. See <a class="reference internal" href="demos.html"><span class="doc">Demos</span></a> for launch scripts and limitations.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
@@ -889,1179 +890,1191 @@ generation values without changing its code emission; see <a class="reference in
 <td><p>Launcher.Serial</p></td>
 <td><p>{value}</p></td>
 </tr>
+<tr class="row-even"><td><p>-serial-output-all</p></td>
+<td><p>Launcher.Serial.MarkersOnly</p></td>
+<td><p>false</p></td>
+</tr>
+<tr class="row-odd"><td><p>-serial-output-markers</p></td>
+<td><p>Launcher.Serial.MarkersOnly</p></td>
+<td><p>true</p></td>
+</tr>
 <tr class="row-even"><td><p>-debug</p></td>
 <td><p>Launcher.Serial</p></td>
 <td><p>true</p></td>
 </tr>
 <tr class="row-odd"><td><p>-debug</p></td>
+<td><p>Launcher.Serial.MarkersOnly</p></td>
+<td><p>false</p></td>
+</tr>
+<tr class="row-even"><td><p>-debug</p></td>
 <td><p>OS.BootOptions</p></td>
 <td><p>bootoptions=serialdebug</p></td>
 </tr>
-<tr class="row-even"><td></td>
+<tr class="row-odd"><td></td>
 <td></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p>-timeout</p></td>
+<tr class="row-even"><td><p>-timeout</p></td>
 <td><p>Emulator.MaxRuntime</p></td>
 <td><p>{value}</p></td>
 </tr>
-<tr class="row-even"><td></td>
+<tr class="row-odd"><td></td>
 <td></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p>Advanced:</p></td>
+<tr class="row-even"><td><p>Advanced:</p></td>
 <td></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p>-plug-kernel</p></td>
+<tr class="row-odd"><td><p>-plug-kernel</p></td>
 <td><p>Launcher.PlugKernel</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-odd"><td><p>-plug-korlib</p></td>
+<tr class="row-even"><td><p>-plug-korlib</p></td>
 <td><p>Launcher.PlugKorlib</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-test</p></td>
+<tr class="row-odd"><td><p>-test</p></td>
 <td><p>Launcher.Test</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-odd"><td><p>-test</p></td>
+<tr class="row-even"><td><p>-test</p></td>
 <td><p>OS.BootOptions</p></td>
 <td><p>bootoptions=serialdebug</p></td>
 </tr>
-<tr class="row-even"><td></td>
+<tr class="row-odd"><td></td>
 <td></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p>Debugger:</p></td>
+<tr class="row-even"><td><p>Debugger:</p></td>
 <td></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p>-breakpoints</p></td>
+<tr class="row-odd"><td><p>-breakpoints</p></td>
 <td><p>Debugger.BreakpointFile</p></td>
 <td><p>{value}</p></td>
 </tr>
-<tr class="row-odd"><td><p>-watch</p></td>
+<tr class="row-even"><td><p>-watch</p></td>
 <td><p>Debugger.WatchFile</p></td>
 <td><p>{value}</p></td>
 </tr>
-<tr class="row-even"><td></td>
+<tr class="row-odd"><td></td>
 <td></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p>Unit Tests:</p></td>
+<tr class="row-even"><td><p>Unit Tests:</p></td>
 <td></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p>-filter</p></td>
+<tr class="row-odd"><td><p>-filter</p></td>
 <td><p>UnitTest.Filter</p></td>
 <td><p>{value}</p></td>
 </tr>
-<tr class="row-odd"><td><p>-fuzzy</p></td>
+<tr class="row-even"><td><p>-fuzzy</p></td>
 <td><p>UnitTest.Fuzzy</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-fail-fast</p></td>
+<tr class="row-odd"><td><p>-fail-fast</p></td>
 <td><p>UnitTest.FailFast</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-odd"><td><p>-maxerrors</p></td>
+<tr class="row-even"><td><p>-maxerrors</p></td>
 <td><p>UnitTest.MaxErrors</p></td>
 <td><p>{value}</p></td>
 </tr>
-<tr class="row-even"><td><p>-test-workers</p></td>
+<tr class="row-odd"><td><p>-test-workers</p></td>
 <td><p>UnitTest.Workers</p></td>
 <td><p>{value}</p></td>
 </tr>
-<tr class="row-odd"><td></td>
+<tr class="row-even"><td></td>
 <td></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p>Bisect:</p></td>
+<tr class="row-odd"><td><p>Bisect:</p></td>
 <td></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p>-bisect</p></td>
+<tr class="row-even"><td><p>-bisect</p></td>
 <td><p>UnitTest.Bisector.Plan</p></td>
 <td><p>disable-one</p></td>
 </tr>
-<tr class="row-even"><td><p>-bisect-stage</p></td>
+<tr class="row-odd"><td><p>-bisect-stage</p></td>
 <td><p>UnitTest.Bisector.Stage</p></td>
 <td><p>{value}</p></td>
 </tr>
-<tr class="row-odd"><td><p>-bisect-masking</p></td>
+<tr class="row-even"><td><p>-bisect-masking</p></td>
 <td><p>UnitTest.Bisector.Masking</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-bisect-masking-off</p></td>
+<tr class="row-odd"><td><p>-bisect-masking-off</p></td>
 <td><p>UnitTest.Bisector.Masking</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-bisect-pairwise</p></td>
+<tr class="row-even"><td><p>-bisect-pairwise</p></td>
 <td><p>UnitTest.Bisector.Pairwise</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-bisect-pairwise-off</p></td>
+<tr class="row-odd"><td><p>-bisect-pairwise-off</p></td>
 <td><p>UnitTest.Bisector.Pairwise</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-bisect-disabled-file</p></td>
+<tr class="row-even"><td><p>-bisect-disabled-file</p></td>
 <td><p>UnitTest.Bisector.DisabledTransformsFile</p></td>
 <td><p>{value}</p></td>
 </tr>
-<tr class="row-even"><td><p>-bisect-state</p></td>
+<tr class="row-odd"><td><p>-bisect-state</p></td>
 <td><p>UnitTest.Bisector.StateFile</p></td>
 <td><p>{value}</p></td>
 </tr>
-<tr class="row-odd"><td><p>-bisect-plan</p></td>
+<tr class="row-even"><td><p>-bisect-plan</p></td>
 <td><p>UnitTest.Bisector.Plan</p></td>
 <td><p>{value} (disable-one|enable-one|random|failure-inducing|masking)</p></td>
 </tr>
-<tr class="row-even"><td><p>-bisect-order</p></td>
+<tr class="row-odd"><td><p>-bisect-order</p></td>
 <td><p>UnitTest.Bisector.Order</p></td>
 <td><p>{value}</p></td>
 </tr>
-<tr class="row-odd"><td><p>-bisect-iterations</p></td>
+<tr class="row-even"><td><p>-bisect-iterations</p></td>
 <td><p>UnitTest.Bisector.Iterations</p></td>
 <td><p>{value}</p></td>
 </tr>
-<tr class="row-even"><td><p>-bisect-seed</p></td>
+<tr class="row-odd"><td><p>-bisect-seed</p></td>
 <td><p>UnitTest.Bisector.RandomSeed</p></td>
 <td><p>{value}</p></td>
 </tr>
-<tr class="row-odd"><td><p>-bisect-reset</p></td>
+<tr class="row-even"><td><p>-bisect-reset</p></td>
 <td><p>UnitTest.Bisector.ResetState</p></td>
 <td><p>true</p></td>
-</tr>
-<tr class="row-even"><td></td>
-<td></td>
-<td></td>
-</tr>
-<tr class="row-odd"><td><p>Bisect Supervisor:</p></td>
-<td></td>
-<td></td>
-</tr>
-<tr class="row-even"><td><p>-bisect-worker-iteration</p></td>
-<td><p>UnitTest.Bisector.WorkerIteration</p></td>
-<td><p>true</p></td>
-</tr>
-<tr class="row-odd"><td><p>-bisect-working-dir</p></td>
-<td><p>UnitTest.Bisector.Supervisor.WorkingDirectory</p></td>
-<td><p>{value}</p></td>
-</tr>
-<tr class="row-even"><td><p>-bisect-max-restarts</p></td>
-<td><p>UnitTest.Bisector.Supervisor.MaxRestarts</p></td>
-<td><p>{value}</p></td>
 </tr>
 <tr class="row-odd"><td></td>
 <td></td>
 <td></td>
 </tr>
-<tr class="row-even"><td><p>Optimization Levels:</p></td>
+<tr class="row-even"><td><p>Bisect Supervisor:</p></td>
 <td></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p>-o0</p></td>
-<td><p>Optimizations.Basic</p></td>
-<td><p>false</p></td>
+<tr class="row-odd"><td><p>-bisect-worker-iteration</p></td>
+<td><p>UnitTest.Bisector.WorkerIteration</p></td>
+<td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-o0</p></td>
-<td><p>Optimizations.SSA</p></td>
-<td><p>false</p></td>
+<tr class="row-even"><td><p>-bisect-working-dir</p></td>
+<td><p>UnitTest.Bisector.Supervisor.WorkingDirectory</p></td>
+<td><p>{value}</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o0</p></td>
-<td><p>Optimizations.ValueNumbering</p></td>
-<td><p>false</p></td>
-</tr>
-<tr class="row-even"><td><p>-o0</p></td>
-<td><p>Optimizations.SCCP</p></td>
-<td><p>false</p></td>
-</tr>
-<tr class="row-odd"><td><p>-o0</p></td>
-<td><p>Optimizations.Devirtualization</p></td>
-<td><p>false</p></td>
-</tr>
-<tr class="row-even"><td><p>-o0</p></td>
-<td><p>Optimizations.LongExpansion</p></td>
-<td><p>false</p></td>
-</tr>
-<tr class="row-odd"><td><p>-o0</p></td>
-<td><p>Optimizations.Platform</p></td>
-<td><p>false</p></td>
-</tr>
-<tr class="row-even"><td><p>-o0</p></td>
-<td><p>Optimizations.Inline</p></td>
-<td><p>false</p></td>
-</tr>
-<tr class="row-odd"><td><p>-o0</p></td>
-<td><p>Optimizations.Inline.Explicit</p></td>
-<td><p>false</p></td>
-</tr>
-<tr class="row-even"><td><p>-o0</p></td>
-<td><p>Optimizations.LoopInvariantCodeMotion</p></td>
-<td><p>false</p></td>
-</tr>
-<tr class="row-odd"><td><p>-o0</p></td>
-<td><p>Optimizations.BitTracker</p></td>
-<td><p>false</p></td>
-</tr>
-<tr class="row-even"><td><p>-o0</p></td>
-<td><p>Optimizations.LoopRangeTracker</p></td>
-<td><p>false</p></td>
-</tr>
-<tr class="row-odd"><td><p>-o0</p></td>
-<td><p>Optimizations.LoopStrengthReduction</p></td>
-<td><p>false</p></td>
-</tr>
-<tr class="row-even"><td><p>-o0</p></td>
-<td><p>Optimizations.TwoPass</p></td>
-<td><p>false</p></td>
-</tr>
-<tr class="row-odd"><td><p>-o0</p></td>
-<td><p>Optimizations.Inline.Maximum</p></td>
-<td><p>0</p></td>
-</tr>
-<tr class="row-even"><td><p>-o0</p></td>
-<td><p>Optimizations.ScanWindow</p></td>
-<td><p>0</p></td>
-</tr>
-<tr class="row-odd"><td><p>-o0</p></td>
-<td><p>Optimizations.ReduceCodeSize</p></td>
-<td><p>false</p></td>
+<tr class="row-odd"><td><p>-bisect-max-restarts</p></td>
+<td><p>UnitTest.Bisector.Supervisor.MaxRestarts</p></td>
+<td><p>{value}</p></td>
 </tr>
 <tr class="row-even"><td></td>
 <td></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p>-o1</p></td>
-<td><p>Optimizations.Basic</p></td>
-<td><p>true</p></td>
+<tr class="row-odd"><td><p>Optimization Levels:</p></td>
+<td></td>
+<td></td>
 </tr>
-<tr class="row-even"><td><p>-o1</p></td>
+<tr class="row-even"><td><p>-o0</p></td>
+<td><p>Optimizations.Basic</p></td>
+<td><p>false</p></td>
+</tr>
+<tr class="row-odd"><td><p>-o0</p></td>
 <td><p>Optimizations.SSA</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o1</p></td>
+<tr class="row-even"><td><p>-o0</p></td>
 <td><p>Optimizations.ValueNumbering</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td><p>-o1</p></td>
+<tr class="row-odd"><td><p>-o0</p></td>
 <td><p>Optimizations.SCCP</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o1</p></td>
+<tr class="row-even"><td><p>-o0</p></td>
 <td><p>Optimizations.Devirtualization</p></td>
-<td><p>true</p></td>
+<td><p>false</p></td>
 </tr>
-<tr class="row-even"><td><p>-o1</p></td>
+<tr class="row-odd"><td><p>-o0</p></td>
 <td><p>Optimizations.LongExpansion</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o1</p></td>
+<tr class="row-even"><td><p>-o0</p></td>
 <td><p>Optimizations.Platform</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td><p>-o1</p></td>
+<tr class="row-odd"><td><p>-o0</p></td>
 <td><p>Optimizations.Inline</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o1</p></td>
+<tr class="row-even"><td><p>-o0</p></td>
 <td><p>Optimizations.Inline.Explicit</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td><p>-o1</p></td>
+<tr class="row-odd"><td><p>-o0</p></td>
 <td><p>Optimizations.LoopInvariantCodeMotion</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o1</p></td>
+<tr class="row-even"><td><p>-o0</p></td>
 <td><p>Optimizations.BitTracker</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td><p>-o1</p></td>
+<tr class="row-odd"><td><p>-o0</p></td>
 <td><p>Optimizations.LoopRangeTracker</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o1</p></td>
+<tr class="row-even"><td><p>-o0</p></td>
 <td><p>Optimizations.LoopStrengthReduction</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td><p>-o1</p></td>
+<tr class="row-odd"><td><p>-o0</p></td>
 <td><p>Optimizations.TwoPass</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o1</p></td>
+<tr class="row-even"><td><p>-o0</p></td>
 <td><p>Optimizations.Inline.Maximum</p></td>
 <td><p>0</p></td>
 </tr>
-<tr class="row-even"><td><p>-o1</p></td>
+<tr class="row-odd"><td><p>-o0</p></td>
 <td><p>Optimizations.ScanWindow</p></td>
-<td><p>30</p></td>
+<td><p>0</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o1</p></td>
+<tr class="row-even"><td><p>-o0</p></td>
 <td><p>Optimizations.ReduceCodeSize</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td></td>
+<tr class="row-odd"><td></td>
 <td></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p>-o2</p></td>
+<tr class="row-even"><td><p>-o1</p></td>
 <td><p>Optimizations.Basic</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-o2</p></td>
+<tr class="row-odd"><td><p>-o1</p></td>
 <td><p>Optimizations.SSA</p></td>
-<td><p>true</p></td>
+<td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o2</p></td>
+<tr class="row-even"><td><p>-o1</p></td>
 <td><p>Optimizations.ValueNumbering</p></td>
-<td><p>true</p></td>
+<td><p>false</p></td>
 </tr>
-<tr class="row-even"><td><p>-o2</p></td>
+<tr class="row-odd"><td><p>-o1</p></td>
 <td><p>Optimizations.SCCP</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o2</p></td>
+<tr class="row-even"><td><p>-o1</p></td>
 <td><p>Optimizations.Devirtualization</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-o2</p></td>
+<tr class="row-odd"><td><p>-o1</p></td>
 <td><p>Optimizations.LongExpansion</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o2</p></td>
+<tr class="row-even"><td><p>-o1</p></td>
 <td><p>Optimizations.Platform</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td><p>-o2</p></td>
+<tr class="row-odd"><td><p>-o1</p></td>
 <td><p>Optimizations.Inline</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o2</p></td>
+<tr class="row-even"><td><p>-o1</p></td>
 <td><p>Optimizations.Inline.Explicit</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td><p>-o2</p></td>
+<tr class="row-odd"><td><p>-o1</p></td>
 <td><p>Optimizations.LoopInvariantCodeMotion</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o2</p></td>
+<tr class="row-even"><td><p>-o1</p></td>
 <td><p>Optimizations.BitTracker</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td><p>-o2</p></td>
+<tr class="row-odd"><td><p>-o1</p></td>
 <td><p>Optimizations.LoopRangeTracker</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o2</p></td>
+<tr class="row-even"><td><p>-o1</p></td>
 <td><p>Optimizations.LoopStrengthReduction</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td><p>-o2</p></td>
+<tr class="row-odd"><td><p>-o1</p></td>
 <td><p>Optimizations.TwoPass</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o2</p></td>
+<tr class="row-even"><td><p>-o1</p></td>
 <td><p>Optimizations.Inline.Maximum</p></td>
 <td><p>0</p></td>
 </tr>
-<tr class="row-even"><td><p>-o2</p></td>
+<tr class="row-odd"><td><p>-o1</p></td>
 <td><p>Optimizations.ScanWindow</p></td>
 <td><p>30</p></td>
 </tr>
+<tr class="row-even"><td><p>-o1</p></td>
+<td><p>Optimizations.ReduceCodeSize</p></td>
+<td><p>false</p></td>
+</tr>
+<tr class="row-odd"><td></td>
+<td></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p>-o2</p></td>
+<td><p>Optimizations.Basic</p></td>
+<td><p>true</p></td>
+</tr>
 <tr class="row-odd"><td><p>-o2</p></td>
-<td><p>Optimizations.ReduceCodeSize</p></td>
-<td><p>false</p></td>
-</tr>
-<tr class="row-even"><td></td>
-<td></td>
-<td></td>
-</tr>
-<tr class="row-odd"><td><p>-o3</p></td>
-<td><p>Optimizations.Basic</p></td>
-<td><p>true</p></td>
-</tr>
-<tr class="row-even"><td><p>-o3</p></td>
 <td><p>Optimizations.SSA</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o3</p></td>
+<tr class="row-even"><td><p>-o2</p></td>
 <td><p>Optimizations.ValueNumbering</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-o3</p></td>
+<tr class="row-odd"><td><p>-o2</p></td>
 <td><p>Optimizations.SCCP</p></td>
-<td><p>true</p></td>
+<td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o3</p></td>
+<tr class="row-even"><td><p>-o2</p></td>
 <td><p>Optimizations.Devirtualization</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-o3</p></td>
+<tr class="row-odd"><td><p>-o2</p></td>
 <td><p>Optimizations.LongExpansion</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o3</p></td>
+<tr class="row-even"><td><p>-o2</p></td>
 <td><p>Optimizations.Platform</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td><p>-o3</p></td>
+<tr class="row-odd"><td><p>-o2</p></td>
 <td><p>Optimizations.Inline</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o3</p></td>
+<tr class="row-even"><td><p>-o2</p></td>
 <td><p>Optimizations.Inline.Explicit</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td><p>-o3</p></td>
+<tr class="row-odd"><td><p>-o2</p></td>
 <td><p>Optimizations.LoopInvariantCodeMotion</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o3</p></td>
+<tr class="row-even"><td><p>-o2</p></td>
 <td><p>Optimizations.BitTracker</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td><p>-o3</p></td>
+<tr class="row-odd"><td><p>-o2</p></td>
 <td><p>Optimizations.LoopRangeTracker</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o3</p></td>
+<tr class="row-even"><td><p>-o2</p></td>
 <td><p>Optimizations.LoopStrengthReduction</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td><p>-o3</p></td>
+<tr class="row-odd"><td><p>-o2</p></td>
 <td><p>Optimizations.TwoPass</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o3</p></td>
+<tr class="row-even"><td><p>-o2</p></td>
 <td><p>Optimizations.Inline.Maximum</p></td>
 <td><p>0</p></td>
 </tr>
-<tr class="row-even"><td><p>-o3</p></td>
+<tr class="row-odd"><td><p>-o2</p></td>
 <td><p>Optimizations.ScanWindow</p></td>
 <td><p>30</p></td>
+</tr>
+<tr class="row-even"><td><p>-o2</p></td>
+<td><p>Optimizations.ReduceCodeSize</p></td>
+<td><p>false</p></td>
+</tr>
+<tr class="row-odd"><td></td>
+<td></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p>-o3</p></td>
+<td><p>Optimizations.Basic</p></td>
+<td><p>true</p></td>
 </tr>
 <tr class="row-odd"><td><p>-o3</p></td>
-<td><p>Optimizations.ReduceCodeSize</p></td>
-<td><p>false</p></td>
-</tr>
-<tr class="row-even"><td></td>
-<td></td>
-<td></td>
-</tr>
-<tr class="row-odd"><td><p>-o4</p></td>
-<td><p>Optimizations.Basic</p></td>
-<td><p>true</p></td>
-</tr>
-<tr class="row-even"><td><p>-o4</p></td>
 <td><p>Optimizations.SSA</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o4</p></td>
+<tr class="row-even"><td><p>-o3</p></td>
 <td><p>Optimizations.ValueNumbering</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-o4</p></td>
+<tr class="row-odd"><td><p>-o3</p></td>
 <td><p>Optimizations.SCCP</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o4</p></td>
+<tr class="row-even"><td><p>-o3</p></td>
 <td><p>Optimizations.Devirtualization</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-o4</p></td>
+<tr class="row-odd"><td><p>-o3</p></td>
 <td><p>Optimizations.LongExpansion</p></td>
-<td><p>true</p></td>
+<td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o4</p></td>
+<tr class="row-even"><td><p>-o3</p></td>
 <td><p>Optimizations.Platform</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td><p>-o4</p></td>
+<tr class="row-odd"><td><p>-o3</p></td>
 <td><p>Optimizations.Inline</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o4</p></td>
+<tr class="row-even"><td><p>-o3</p></td>
 <td><p>Optimizations.Inline.Explicit</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td><p>-o4</p></td>
+<tr class="row-odd"><td><p>-o3</p></td>
 <td><p>Optimizations.LoopInvariantCodeMotion</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o4</p></td>
+<tr class="row-even"><td><p>-o3</p></td>
 <td><p>Optimizations.BitTracker</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td><p>-o4</p></td>
+<tr class="row-odd"><td><p>-o3</p></td>
 <td><p>Optimizations.LoopRangeTracker</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o4</p></td>
+<tr class="row-even"><td><p>-o3</p></td>
 <td><p>Optimizations.LoopStrengthReduction</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td><p>-o4</p></td>
+<tr class="row-odd"><td><p>-o3</p></td>
 <td><p>Optimizations.TwoPass</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o4</p></td>
+<tr class="row-even"><td><p>-o3</p></td>
 <td><p>Optimizations.Inline.Maximum</p></td>
 <td><p>0</p></td>
 </tr>
-<tr class="row-even"><td><p>-o4</p></td>
+<tr class="row-odd"><td><p>-o3</p></td>
 <td><p>Optimizations.ScanWindow</p></td>
 <td><p>30</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o4</p></td>
+<tr class="row-even"><td><p>-o3</p></td>
 <td><p>Optimizations.ReduceCodeSize</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td></td>
+<tr class="row-odd"><td></td>
 <td></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p>-o5</p></td>
+<tr class="row-even"><td><p>-o4</p></td>
 <td><p>Optimizations.Basic</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-o5</p></td>
+<tr class="row-odd"><td><p>-o4</p></td>
 <td><p>Optimizations.SSA</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o5</p></td>
+<tr class="row-even"><td><p>-o4</p></td>
 <td><p>Optimizations.ValueNumbering</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-o5</p></td>
+<tr class="row-odd"><td><p>-o4</p></td>
 <td><p>Optimizations.SCCP</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o5</p></td>
+<tr class="row-even"><td><p>-o4</p></td>
 <td><p>Optimizations.Devirtualization</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-o5</p></td>
+<tr class="row-odd"><td><p>-o4</p></td>
 <td><p>Optimizations.LongExpansion</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o5</p></td>
+<tr class="row-even"><td><p>-o4</p></td>
 <td><p>Optimizations.Platform</p></td>
-<td><p>true</p></td>
+<td><p>false</p></td>
 </tr>
-<tr class="row-even"><td><p>-o5</p></td>
+<tr class="row-odd"><td><p>-o4</p></td>
 <td><p>Optimizations.Inline</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o5</p></td>
+<tr class="row-even"><td><p>-o4</p></td>
 <td><p>Optimizations.Inline.Explicit</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td><p>-o5</p></td>
+<tr class="row-odd"><td><p>-o4</p></td>
 <td><p>Optimizations.LoopInvariantCodeMotion</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o5</p></td>
+<tr class="row-even"><td><p>-o4</p></td>
 <td><p>Optimizations.BitTracker</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td><p>-o5</p></td>
+<tr class="row-odd"><td><p>-o4</p></td>
 <td><p>Optimizations.LoopRangeTracker</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o5</p></td>
+<tr class="row-even"><td><p>-o4</p></td>
 <td><p>Optimizations.LoopStrengthReduction</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td><p>-o5</p></td>
+<tr class="row-odd"><td><p>-o4</p></td>
 <td><p>Optimizations.TwoPass</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o5</p></td>
+<tr class="row-even"><td><p>-o4</p></td>
 <td><p>Optimizations.Inline.Maximum</p></td>
 <td><p>0</p></td>
 </tr>
-<tr class="row-even"><td><p>-o5</p></td>
+<tr class="row-odd"><td><p>-o4</p></td>
 <td><p>Optimizations.ScanWindow</p></td>
 <td><p>30</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o5</p></td>
+<tr class="row-even"><td><p>-o4</p></td>
 <td><p>Optimizations.ReduceCodeSize</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td></td>
+<tr class="row-odd"><td></td>
 <td></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p>-o6</p></td>
+<tr class="row-even"><td><p>-o5</p></td>
 <td><p>Optimizations.Basic</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-o6</p></td>
+<tr class="row-odd"><td><p>-o5</p></td>
 <td><p>Optimizations.SSA</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o6</p></td>
+<tr class="row-even"><td><p>-o5</p></td>
 <td><p>Optimizations.ValueNumbering</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-o6</p></td>
+<tr class="row-odd"><td><p>-o5</p></td>
 <td><p>Optimizations.SCCP</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o6</p></td>
+<tr class="row-even"><td><p>-o5</p></td>
 <td><p>Optimizations.Devirtualization</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-o6</p></td>
+<tr class="row-odd"><td><p>-o5</p></td>
 <td><p>Optimizations.LongExpansion</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o6</p></td>
+<tr class="row-even"><td><p>-o5</p></td>
 <td><p>Optimizations.Platform</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-o6</p></td>
+<tr class="row-odd"><td><p>-o5</p></td>
 <td><p>Optimizations.Inline</p></td>
-<td><p>true</p></td>
+<td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o6</p></td>
+<tr class="row-even"><td><p>-o5</p></td>
 <td><p>Optimizations.Inline.Explicit</p></td>
-<td><p>true</p></td>
+<td><p>false</p></td>
 </tr>
-<tr class="row-even"><td><p>-o6</p></td>
+<tr class="row-odd"><td><p>-o5</p></td>
 <td><p>Optimizations.LoopInvariantCodeMotion</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o6</p></td>
+<tr class="row-even"><td><p>-o5</p></td>
 <td><p>Optimizations.BitTracker</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td><p>-o6</p></td>
+<tr class="row-odd"><td><p>-o5</p></td>
 <td><p>Optimizations.LoopRangeTracker</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o6</p></td>
+<tr class="row-even"><td><p>-o5</p></td>
 <td><p>Optimizations.LoopStrengthReduction</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td><p>-o6</p></td>
+<tr class="row-odd"><td><p>-o5</p></td>
 <td><p>Optimizations.TwoPass</p></td>
 <td><p>false</p></td>
 </tr>
+<tr class="row-even"><td><p>-o5</p></td>
+<td><p>Optimizations.Inline.Maximum</p></td>
+<td><p>0</p></td>
+</tr>
+<tr class="row-odd"><td><p>-o5</p></td>
+<td><p>Optimizations.ScanWindow</p></td>
+<td><p>30</p></td>
+</tr>
+<tr class="row-even"><td><p>-o5</p></td>
+<td><p>Optimizations.ReduceCodeSize</p></td>
+<td><p>false</p></td>
+</tr>
+<tr class="row-odd"><td></td>
+<td></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p>-o6</p></td>
+<td><p>Optimizations.Basic</p></td>
+<td><p>true</p></td>
+</tr>
 <tr class="row-odd"><td><p>-o6</p></td>
+<td><p>Optimizations.SSA</p></td>
+<td><p>true</p></td>
+</tr>
+<tr class="row-even"><td><p>-o6</p></td>
+<td><p>Optimizations.ValueNumbering</p></td>
+<td><p>true</p></td>
+</tr>
+<tr class="row-odd"><td><p>-o6</p></td>
+<td><p>Optimizations.SCCP</p></td>
+<td><p>true</p></td>
+</tr>
+<tr class="row-even"><td><p>-o6</p></td>
+<td><p>Optimizations.Devirtualization</p></td>
+<td><p>true</p></td>
+</tr>
+<tr class="row-odd"><td><p>-o6</p></td>
+<td><p>Optimizations.LongExpansion</p></td>
+<td><p>true</p></td>
+</tr>
+<tr class="row-even"><td><p>-o6</p></td>
+<td><p>Optimizations.Platform</p></td>
+<td><p>true</p></td>
+</tr>
+<tr class="row-odd"><td><p>-o6</p></td>
+<td><p>Optimizations.Inline</p></td>
+<td><p>true</p></td>
+</tr>
+<tr class="row-even"><td><p>-o6</p></td>
+<td><p>Optimizations.Inline.Explicit</p></td>
+<td><p>true</p></td>
+</tr>
+<tr class="row-odd"><td><p>-o6</p></td>
+<td><p>Optimizations.LoopInvariantCodeMotion</p></td>
+<td><p>false</p></td>
+</tr>
+<tr class="row-even"><td><p>-o6</p></td>
+<td><p>Optimizations.BitTracker</p></td>
+<td><p>false</p></td>
+</tr>
+<tr class="row-odd"><td><p>-o6</p></td>
+<td><p>Optimizations.LoopRangeTracker</p></td>
+<td><p>false</p></td>
+</tr>
+<tr class="row-even"><td><p>-o6</p></td>
+<td><p>Optimizations.LoopStrengthReduction</p></td>
+<td><p>false</p></td>
+</tr>
+<tr class="row-odd"><td><p>-o6</p></td>
+<td><p>Optimizations.TwoPass</p></td>
+<td><p>false</p></td>
+</tr>
+<tr class="row-even"><td><p>-o6</p></td>
 <td><p>Optimizations.Inline.Maximum</p></td>
 <td><p>5</p></td>
 </tr>
-<tr class="row-even"><td><p>-o6</p></td>
-<td><p>Optimizations.ScanWindow</p></td>
-<td><p>30</p></td>
-</tr>
 <tr class="row-odd"><td><p>-o6</p></td>
-<td><p>Optimizations.ReduceCodeSize</p></td>
-<td><p>false</p></td>
-</tr>
-<tr class="row-even"><td></td>
-<td></td>
-<td></td>
-</tr>
-<tr class="row-odd"><td><p>-o7</p></td>
-<td><p>Optimizations.Basic</p></td>
-<td><p>true</p></td>
-</tr>
-<tr class="row-even"><td><p>-o7</p></td>
-<td><p>Optimizations.SSA</p></td>
-<td><p>true</p></td>
-</tr>
-<tr class="row-odd"><td><p>-o7</p></td>
-<td><p>Optimizations.ValueNumbering</p></td>
-<td><p>true</p></td>
-</tr>
-<tr class="row-even"><td><p>-o7</p></td>
-<td><p>Optimizations.SCCP</p></td>
-<td><p>true</p></td>
-</tr>
-<tr class="row-odd"><td><p>-o7</p></td>
-<td><p>Optimizations.Devirtualization</p></td>
-<td><p>true</p></td>
-</tr>
-<tr class="row-even"><td><p>-o7</p></td>
-<td><p>Optimizations.LongExpansion</p></td>
-<td><p>true</p></td>
-</tr>
-<tr class="row-odd"><td><p>-o7</p></td>
-<td><p>Optimizations.Platform</p></td>
-<td><p>true</p></td>
-</tr>
-<tr class="row-even"><td><p>-o7</p></td>
-<td><p>Optimizations.Inline</p></td>
-<td><p>true</p></td>
-</tr>
-<tr class="row-odd"><td><p>-o7</p></td>
-<td><p>Optimizations.Inline.Explicit</p></td>
-<td><p>true</p></td>
-</tr>
-<tr class="row-even"><td><p>-o7</p></td>
-<td><p>Optimizations.LoopInvariantCodeMotion</p></td>
-<td><p>true</p></td>
-</tr>
-<tr class="row-odd"><td><p>-o7</p></td>
-<td><p>Optimizations.BitTracker</p></td>
-<td><p>false</p></td>
-</tr>
-<tr class="row-even"><td><p>-o7</p></td>
-<td><p>Optimizations.LoopRangeTracker</p></td>
-<td><p>false</p></td>
-</tr>
-<tr class="row-odd"><td><p>-o7</p></td>
-<td><p>Optimizations.LoopStrengthReduction</p></td>
-<td><p>true</p></td>
-</tr>
-<tr class="row-even"><td><p>-o7</p></td>
-<td><p>Optimizations.TwoPass</p></td>
-<td><p>false</p></td>
-</tr>
-<tr class="row-odd"><td><p>-o7</p></td>
-<td><p>Optimizations.Inline.Maximum</p></td>
-<td><p>10</p></td>
-</tr>
-<tr class="row-even"><td><p>-o7</p></td>
 <td><p>Optimizations.ScanWindow</p></td>
 <td><p>30</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o7</p></td>
+<tr class="row-even"><td><p>-o6</p></td>
 <td><p>Optimizations.ReduceCodeSize</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td></td>
+<tr class="row-odd"><td></td>
 <td></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p>-o8</p></td>
+<tr class="row-even"><td><p>-o7</p></td>
 <td><p>Optimizations.Basic</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-o8</p></td>
+<tr class="row-odd"><td><p>-o7</p></td>
 <td><p>Optimizations.SSA</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o8</p></td>
+<tr class="row-even"><td><p>-o7</p></td>
 <td><p>Optimizations.ValueNumbering</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-o8</p></td>
+<tr class="row-odd"><td><p>-o7</p></td>
 <td><p>Optimizations.SCCP</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o8</p></td>
+<tr class="row-even"><td><p>-o7</p></td>
 <td><p>Optimizations.Devirtualization</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-o8</p></td>
+<tr class="row-odd"><td><p>-o7</p></td>
 <td><p>Optimizations.LongExpansion</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o8</p></td>
+<tr class="row-even"><td><p>-o7</p></td>
 <td><p>Optimizations.Platform</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-o8</p></td>
+<tr class="row-odd"><td><p>-o7</p></td>
 <td><p>Optimizations.Inline</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o8</p></td>
+<tr class="row-even"><td><p>-o7</p></td>
 <td><p>Optimizations.Inline.Explicit</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-o8</p></td>
+<tr class="row-odd"><td><p>-o7</p></td>
 <td><p>Optimizations.LoopInvariantCodeMotion</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o8</p></td>
+<tr class="row-even"><td><p>-o7</p></td>
 <td><p>Optimizations.BitTracker</p></td>
-<td><p>true</p></td>
+<td><p>false</p></td>
 </tr>
-<tr class="row-even"><td><p>-o8</p></td>
+<tr class="row-odd"><td><p>-o7</p></td>
 <td><p>Optimizations.LoopRangeTracker</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o8</p></td>
+<tr class="row-even"><td><p>-o7</p></td>
 <td><p>Optimizations.LoopStrengthReduction</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-o8</p></td>
+<tr class="row-odd"><td><p>-o7</p></td>
 <td><p>Optimizations.TwoPass</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o8</p></td>
+<tr class="row-even"><td><p>-o7</p></td>
 <td><p>Optimizations.Inline.Maximum</p></td>
 <td><p>10</p></td>
 </tr>
-<tr class="row-even"><td><p>-o8</p></td>
+<tr class="row-odd"><td><p>-o7</p></td>
 <td><p>Optimizations.ScanWindow</p></td>
 <td><p>30</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o8</p></td>
+<tr class="row-even"><td><p>-o7</p></td>
 <td><p>Optimizations.ReduceCodeSize</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td></td>
+<tr class="row-odd"><td></td>
 <td></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p>-o9</p></td>
+<tr class="row-even"><td><p>-o8</p></td>
 <td><p>Optimizations.Basic</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-o9</p></td>
+<tr class="row-odd"><td><p>-o8</p></td>
 <td><p>Optimizations.SSA</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o9</p></td>
+<tr class="row-even"><td><p>-o8</p></td>
 <td><p>Optimizations.ValueNumbering</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-o9</p></td>
+<tr class="row-odd"><td><p>-o8</p></td>
 <td><p>Optimizations.SCCP</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o9</p></td>
+<tr class="row-even"><td><p>-o8</p></td>
 <td><p>Optimizations.Devirtualization</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-o9</p></td>
+<tr class="row-odd"><td><p>-o8</p></td>
 <td><p>Optimizations.LongExpansion</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o9</p></td>
+<tr class="row-even"><td><p>-o8</p></td>
 <td><p>Optimizations.Platform</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-o9</p></td>
+<tr class="row-odd"><td><p>-o8</p></td>
 <td><p>Optimizations.Inline</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o9</p></td>
+<tr class="row-even"><td><p>-o8</p></td>
 <td><p>Optimizations.Inline.Explicit</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-o9</p></td>
+<tr class="row-odd"><td><p>-o8</p></td>
 <td><p>Optimizations.LoopInvariantCodeMotion</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o9</p></td>
+<tr class="row-even"><td><p>-o8</p></td>
 <td><p>Optimizations.BitTracker</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-o9</p></td>
+<tr class="row-odd"><td><p>-o8</p></td>
 <td><p>Optimizations.LoopRangeTracker</p></td>
-<td><p>true</p></td>
+<td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o9</p></td>
+<tr class="row-even"><td><p>-o8</p></td>
 <td><p>Optimizations.LoopStrengthReduction</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-o9</p></td>
+<tr class="row-odd"><td><p>-o8</p></td>
 <td><p>Optimizations.TwoPass</p></td>
+<td><p>false</p></td>
+</tr>
+<tr class="row-even"><td><p>-o8</p></td>
+<td><p>Optimizations.Inline.Maximum</p></td>
+<td><p>10</p></td>
+</tr>
+<tr class="row-odd"><td><p>-o8</p></td>
+<td><p>Optimizations.ScanWindow</p></td>
+<td><p>30</p></td>
+</tr>
+<tr class="row-even"><td><p>-o8</p></td>
+<td><p>Optimizations.ReduceCodeSize</p></td>
+<td><p>false</p></td>
+</tr>
+<tr class="row-odd"><td></td>
+<td></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p>-o9</p></td>
+<td><p>Optimizations.Basic</p></td>
 <td><p>true</p></td>
 </tr>
 <tr class="row-odd"><td><p>-o9</p></td>
+<td><p>Optimizations.SSA</p></td>
+<td><p>true</p></td>
+</tr>
+<tr class="row-even"><td><p>-o9</p></td>
+<td><p>Optimizations.ValueNumbering</p></td>
+<td><p>true</p></td>
+</tr>
+<tr class="row-odd"><td><p>-o9</p></td>
+<td><p>Optimizations.SCCP</p></td>
+<td><p>true</p></td>
+</tr>
+<tr class="row-even"><td><p>-o9</p></td>
+<td><p>Optimizations.Devirtualization</p></td>
+<td><p>true</p></td>
+</tr>
+<tr class="row-odd"><td><p>-o9</p></td>
+<td><p>Optimizations.LongExpansion</p></td>
+<td><p>true</p></td>
+</tr>
+<tr class="row-even"><td><p>-o9</p></td>
+<td><p>Optimizations.Platform</p></td>
+<td><p>true</p></td>
+</tr>
+<tr class="row-odd"><td><p>-o9</p></td>
+<td><p>Optimizations.Inline</p></td>
+<td><p>true</p></td>
+</tr>
+<tr class="row-even"><td><p>-o9</p></td>
+<td><p>Optimizations.Inline.Explicit</p></td>
+<td><p>true</p></td>
+</tr>
+<tr class="row-odd"><td><p>-o9</p></td>
+<td><p>Optimizations.LoopInvariantCodeMotion</p></td>
+<td><p>true</p></td>
+</tr>
+<tr class="row-even"><td><p>-o9</p></td>
+<td><p>Optimizations.BitTracker</p></td>
+<td><p>true</p></td>
+</tr>
+<tr class="row-odd"><td><p>-o9</p></td>
+<td><p>Optimizations.LoopRangeTracker</p></td>
+<td><p>true</p></td>
+</tr>
+<tr class="row-even"><td><p>-o9</p></td>
+<td><p>Optimizations.LoopStrengthReduction</p></td>
+<td><p>true</p></td>
+</tr>
+<tr class="row-odd"><td><p>-o9</p></td>
+<td><p>Optimizations.TwoPass</p></td>
+<td><p>true</p></td>
+</tr>
+<tr class="row-even"><td><p>-o9</p></td>
 <td><p>Optimizations.Inline.Maximum</p></td>
 <td><p>12</p></td>
 </tr>
-<tr class="row-even"><td><p>-o9</p></td>
+<tr class="row-odd"><td><p>-o9</p></td>
 <td><p>Optimizations.ScanWindow</p></td>
 <td><p>50</p></td>
 </tr>
-<tr class="row-odd"><td><p>-o9</p></td>
+<tr class="row-even"><td><p>-o9</p></td>
 <td><p>Optimizations.ReduceCodeSize</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td></td>
+<tr class="row-odd"><td></td>
 <td></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p>-oNone</p></td>
+<tr class="row-even"><td><p>-oNone</p></td>
 <td><p>Optimizations.Basic</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td><p>-oNone</p></td>
+<tr class="row-odd"><td><p>-oNone</p></td>
 <td><p>Optimizations.SSA</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-oNone</p></td>
+<tr class="row-even"><td><p>-oNone</p></td>
 <td><p>Optimizations.ValueNumbering</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td><p>-oNone</p></td>
+<tr class="row-odd"><td><p>-oNone</p></td>
 <td><p>Optimizations.SCCP</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-oNone</p></td>
+<tr class="row-even"><td><p>-oNone</p></td>
 <td><p>Optimizations.Devirtualization</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td><p>-oNone</p></td>
+<tr class="row-odd"><td><p>-oNone</p></td>
 <td><p>Optimizations.LongExpansion</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-oNone</p></td>
+<tr class="row-even"><td><p>-oNone</p></td>
 <td><p>Optimizations.Platform</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td><p>-oNone</p></td>
+<tr class="row-odd"><td><p>-oNone</p></td>
 <td><p>Optimizations.Inline</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-oNone</p></td>
+<tr class="row-even"><td><p>-oNone</p></td>
 <td><p>Optimizations.Inline.Explicit</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td><p>-oNone</p></td>
+<tr class="row-odd"><td><p>-oNone</p></td>
 <td><p>Optimizations.LoopInvariantCodeMotion</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-oNone</p></td>
+<tr class="row-even"><td><p>-oNone</p></td>
 <td><p>Optimizations.BitTracker</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td><p>-oNone</p></td>
+<tr class="row-odd"><td><p>-oNone</p></td>
 <td><p>Optimizations.LoopRangeTracker</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-oNone</p></td>
+<tr class="row-even"><td><p>-oNone</p></td>
 <td><p>Optimizations.LoopStrengthReduction</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td><p>-oNone</p></td>
+<tr class="row-odd"><td><p>-oNone</p></td>
 <td><p>Optimizations.TwoPass</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-oNone</p></td>
+<tr class="row-even"><td><p>-oNone</p></td>
 <td><p>Optimizations.Inline.Maximum</p></td>
 <td><p>0</p></td>
 </tr>
-<tr class="row-even"><td><p>-oNone</p></td>
+<tr class="row-odd"><td><p>-oNone</p></td>
 <td><p>Optimizations.ScanWindow</p></td>
 <td><p>1</p></td>
 </tr>
-<tr class="row-odd"><td><p>-oNone</p></td>
+<tr class="row-even"><td><p>-oNone</p></td>
 <td><p>Optimizations.ReduceCodeSize</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td></td>
+<tr class="row-odd"><td></td>
 <td></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p>-oMax</p></td>
+<tr class="row-even"><td><p>-oMax</p></td>
 <td><p>Optimizations.Basic</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-oMax</p></td>
+<tr class="row-odd"><td><p>-oMax</p></td>
 <td><p>Optimizations.SSA</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-odd"><td><p>-oMax</p></td>
+<tr class="row-even"><td><p>-oMax</p></td>
 <td><p>Optimizations.ValueNumbering</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-oMax</p></td>
+<tr class="row-odd"><td><p>-oMax</p></td>
 <td><p>Optimizations.SCCP</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-odd"><td><p>-oMax</p></td>
+<tr class="row-even"><td><p>-oMax</p></td>
 <td><p>Optimizations.Devirtualization</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-oMax</p></td>
+<tr class="row-odd"><td><p>-oMax</p></td>
 <td><p>Optimizations.LongExpansion</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-odd"><td><p>-oMax</p></td>
+<tr class="row-even"><td><p>-oMax</p></td>
 <td><p>Optimizations.Platform</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-oMax</p></td>
+<tr class="row-odd"><td><p>-oMax</p></td>
 <td><p>Optimizations.Inline</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-odd"><td><p>-oMax</p></td>
+<tr class="row-even"><td><p>-oMax</p></td>
 <td><p>Optimizations.Inline.Explicit</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-oMax</p></td>
+<tr class="row-odd"><td><p>-oMax</p></td>
 <td><p>Optimizations.LoopInvariantCodeMotion</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-odd"><td><p>-oMax</p></td>
+<tr class="row-even"><td><p>-oMax</p></td>
 <td><p>Optimizations.BitTracker</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-oMax</p></td>
+<tr class="row-odd"><td><p>-oMax</p></td>
 <td><p>Optimizations.LoopRangeTracker</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-odd"><td><p>-oMax</p></td>
+<tr class="row-even"><td><p>-oMax</p></td>
 <td><p>Optimizations.LoopStrengthReduction</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-oMax</p></td>
+<tr class="row-odd"><td><p>-oMax</p></td>
 <td><p>Optimizations.TwoPass</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-odd"><td><p>-oMax</p></td>
+<tr class="row-even"><td><p>-oMax</p></td>
 <td><p>Optimizations.Inline.Maximum</p></td>
 <td><p>12</p></td>
 </tr>
-<tr class="row-even"><td><p>-oMax</p></td>
+<tr class="row-odd"><td><p>-oMax</p></td>
 <td><p>Optimizations.ScanWindow</p></td>
 <td><p>50</p></td>
 </tr>
-<tr class="row-odd"><td><p>-oMax</p></td>
+<tr class="row-even"><td><p>-oMax</p></td>
 <td><p>Optimizations.ReduceCodeSize</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td></td>
+<tr class="row-odd"><td></td>
 <td></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p>-oSize</p></td>
+<tr class="row-even"><td><p>-oSize</p></td>
 <td><p>Optimizations.Basic</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-oSize</p></td>
+<tr class="row-odd"><td><p>-oSize</p></td>
 <td><p>Optimizations.SSA</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-odd"><td><p>-oSize</p></td>
+<tr class="row-even"><td><p>-oSize</p></td>
 <td><p>Optimizations.ValueNumbering</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-oSize</p></td>
+<tr class="row-odd"><td><p>-oSize</p></td>
 <td><p>Optimizations.SCCP</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-odd"><td><p>-oSize</p></td>
+<tr class="row-even"><td><p>-oSize</p></td>
 <td><p>Optimizations.Devirtualization</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-oSize</p></td>
+<tr class="row-odd"><td><p>-oSize</p></td>
 <td><p>Optimizations.LongExpansion</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-odd"><td><p>-oSize</p></td>
+<tr class="row-even"><td><p>-oSize</p></td>
 <td><p>Optimizations.Platform</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-oSize</p></td>
+<tr class="row-odd"><td><p>-oSize</p></td>
 <td><p>Optimizations.Inline</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-odd"><td><p>-oSize</p></td>
+<tr class="row-even"><td><p>-oSize</p></td>
 <td><p>Optimizations.Inline.Explicit</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-oSize</p></td>
+<tr class="row-odd"><td><p>-oSize</p></td>
 <td><p>Optimizations.LoopInvariantCodeMotion</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-odd"><td><p>-oSize</p></td>
+<tr class="row-even"><td><p>-oSize</p></td>
 <td><p>Optimizations.BitTracker</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-oSize</p></td>
+<tr class="row-odd"><td><p>-oSize</p></td>
 <td><p>Optimizations.LoopRangeTracker</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-oSize</p></td>
+<tr class="row-even"><td><p>-oSize</p></td>
 <td><p>Optimizations.LoopStrengthReduction</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td><p>-oSize</p></td>
+<tr class="row-odd"><td><p>-oSize</p></td>
 <td><p>Optimizations.TwoPass</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-odd"><td><p>-oSize</p></td>
+<tr class="row-even"><td><p>-oSize</p></td>
 <td><p>Optimizations.Inline.Maximum</p></td>
 <td><p>3</p></td>
 </tr>
-<tr class="row-even"><td><p>-oSize</p></td>
+<tr class="row-odd"><td><p>-oSize</p></td>
 <td><p>Optimizations.ScanWindow</p></td>
 <td><p>50</p></td>
 </tr>
-<tr class="row-odd"><td><p>-oSize</p></td>
+<tr class="row-even"><td><p>-oSize</p></td>
 <td><p>Optimizations.ReduceCodeSize</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td></td>
+<tr class="row-odd"><td></td>
 <td></td>
 <td></td>
 </tr>
-<tr class="row-odd"><td><p>-oFast</p></td>
+<tr class="row-even"><td><p>-oFast</p></td>
 <td><p>Optimizations.Basic</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-oFast</p></td>
+<tr class="row-odd"><td><p>-oFast</p></td>
 <td><p>Optimizations.SSA</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-odd"><td><p>-oFast</p></td>
+<tr class="row-even"><td><p>-oFast</p></td>
 <td><p>Optimizations.ValueNumbering</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-oFast</p></td>
+<tr class="row-odd"><td><p>-oFast</p></td>
 <td><p>Optimizations.SCCP</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-oFast</p></td>
+<tr class="row-even"><td><p>-oFast</p></td>
 <td><p>Optimizations.Devirtualization</p></td>
 <td><p>true</p></td>
 </tr>
-<tr class="row-even"><td><p>-oFast</p></td>
+<tr class="row-odd"><td><p>-oFast</p></td>
 <td><p>Optimizations.LongExpansion</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-oFast</p></td>
+<tr class="row-even"><td><p>-oFast</p></td>
 <td><p>Optimizations.Platform</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td><p>-oFast</p></td>
+<tr class="row-odd"><td><p>-oFast</p></td>
 <td><p>Optimizations.Inline</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-oFast</p></td>
+<tr class="row-even"><td><p>-oFast</p></td>
 <td><p>Optimizations.Inline.Explicit</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td><p>-oFast</p></td>
+<tr class="row-odd"><td><p>-oFast</p></td>
 <td><p>Optimizations.LoopInvariantCodeMotion</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-oFast</p></td>
+<tr class="row-even"><td><p>-oFast</p></td>
 <td><p>Optimizations.BitTracker</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td><p>-oFast</p></td>
+<tr class="row-odd"><td><p>-oFast</p></td>
 <td><p>Optimizations.LoopRangeTracker</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-oFast</p></td>
+<tr class="row-even"><td><p>-oFast</p></td>
 <td><p>Optimizations.LoopStrengthReduction</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-even"><td><p>-oFast</p></td>
+<tr class="row-odd"><td><p>-oFast</p></td>
 <td><p>Optimizations.TwoPass</p></td>
 <td><p>false</p></td>
 </tr>
-<tr class="row-odd"><td><p>-oFast</p></td>
+<tr class="row-even"><td><p>-oFast</p></td>
 <td><p>Optimizations.Inline.Maximum</p></td>
 <td><p>0</p></td>
 </tr>
-<tr class="row-even"><td><p>-oFast</p></td>
+<tr class="row-odd"><td><p>-oFast</p></td>
 <td><p>Optimizations.ScanWindow</p></td>
 <td><p>5</p></td>
 </tr>
-<tr class="row-odd"><td><p>-oFast</p></td>
+<tr class="row-even"><td><p>-oFast</p></td>
 <td><p>Optimizations.ReduceCodeSize</p></td>
 <td><p>false</p></td>
 </tr>

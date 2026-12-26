@@ -18,10 +18,11 @@ For x64, emulator memory is at least 256 MiB; smaller ``-memory`` values are rai
 ``-gen`` sets ``Compiler.CpuGeneration``. For x86 and x64, accepted case-sensitive
 values are ``Core2``, ``SandyBridge``, ``Haswell``, ``Base``, and ``Modern`` (default).
 For ARM32, use ``Base`` for ARMv6 or ``Modern`` for ARMv7 (default), for example
-``-arm32 -s Compiler.CpuGeneration=Base``. For x64, use ``-x64 -gen Haswell``.
-The last assignment wins when both forms are supplied. Validation occurs after
-platform resolution, regardless of platform argument order. ARM64 accepts arbitrary
-generation values without changing its code emission; see :doc:`settings-options`.
+``-arm32 -s Compiler.CpuGeneration=Base``. For x64, use ``-x64 -gen SandyBridge``
+for Sandy Bridge hardware. The last assignment wins when both forms are supplied.
+Validation occurs after platform resolution, regardless of platform argument order.
+ARM64 accepts arbitrary generation values without changing its code emission; see
+:doc:`settings-options`.
 
 On x86 BareMetal and supported x64 Limine boots, secondary processors are enabled by default. ARM32 Raspberry Pi 2/3 requests release APs, but they remain parked. ARM64 now has experimental Limine AP startup and timer-driven scheduler hooks for the QEMU ``virt`` GICv3 layout; there is no ARM64 bootable demo target or QEMU runtime validation yet, so ARM64 SMP is not a supported path. Use ``-bootoptions "secondary-processors=0"`` to disable secondary-processor startup. The standard x64 kernel entry and Nova managed entry request Limine SMP by default. For Nova, ``ui=gui`` selects the supported x64 Limine desktop and its multicore scheduler under BIOS or UEFI; request multiple QEMU processors to exercise SMP. The x64 SMP path requires a compatible Intel xAPIC configuration, auditable memory types, a working ACPI I/O PM timer, and compatible Limine/ACPI processor records; it fails closed otherwise. AP local-APIC timers provide periodic scheduling, calibrated against the PM timer, while the BSP retains its IRQ0 clock path. Physical BIOS PXE startup, CPU graphs and stress workloads were confirmed with four logical processors across two physical cores. Multicore GC stop remains unsupported; this does not guarantee compatibility with every physical system. Other custom Limine entry points remain unsupported unless they explicitly opt into this path. See :doc:`demos` for launch scripts and limitations.
 
@@ -211,7 +212,10 @@ On x86 BareMetal and supported x64 Limine boots, secondary processors are enable
     -launch-debugger,Launcher.Debugger,true
 
     -output-serial-connection,Launcher.Serial,{value}
+    -serial-output-all,Launcher.Serial.MarkersOnly,false
+    -serial-output-markers,Launcher.Serial.MarkersOnly,true
     -debug,Launcher.Serial,true
+    -debug,Launcher.Serial.MarkersOnly,false
     -debug,OS.BootOptions,bootoptions=serialdebug
 
     -timeout,Emulator.MaxRuntime,{value}

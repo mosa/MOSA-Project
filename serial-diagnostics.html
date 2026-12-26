@@ -165,7 +165,11 @@ emits <code class="docutils literal notranslate"><span class="pre">M1</span> <sp
 older captures contain <code class="docutils literal notranslate"><span class="pre">[Serial</span> <span class="pre">Debug]</span></code>. Lines use LF. Some legacy callers
 assemble lines with <code class="docutils literal notranslate"><span class="pre">Write</span></code> or include embedded newlines. Output depends on
 the platform and execution path; a missing line does not prove that a path was
-not reached.</p>
+not reached. On x64 with GUI and <code class="docutils literal notranslate"><span class="pre">serialdebug</span></code> enabled, boot-console text is
+retained for the graphical boot console instead of being mixed into serial M1
+records. Structured boot milestones report service, partition, keyboard and
+interrupt initialization; console mode and other platforms keep their existing
+console behavior.</p>
 <p>Several useful conventions already appear in the kernel:</p>
 <ul class="simple">
 <li><p>Older captures may contain method entry and exit: <code class="docutils literal notranslate"><span class="pre">GCMemory:Setup()</span></code> followed by
@@ -184,6 +188,12 @@ must not be interpreted as a guaranteed complete crash report.</p></li>
 <code class="docutils literal notranslate"><span class="pre">Start:</span></code>, <code class="docutils literal notranslate"><span class="pre">Size:</span></code> and <code class="docutils literal notranslate"><span class="pre">Type:</span></code> fields. Older benchmark captures contain
 <code class="docutils literal notranslate"><span class="pre">SAMPLE</span></code> and <code class="docutils literal notranslate"><span class="pre">SUMMARY</span></code> lines; see <a class="reference internal" href="baremetal-benchmarks.html"><span class="doc">Bare-metal compiler benchmarks</span></a> for the
 current benchmark format.</p></li>
+<li><p>x86 secondary-processor startup emits <code class="docutils literal notranslate"><span class="pre">M1</span></code> SMP records when <code class="docutils literal notranslate"><span class="pre">serialdebug</span></code>
+is enabled. Trampoline assignments report decimal <code class="docutils literal notranslate"><span class="pre">apic_id</span></code> and hexadecimal
+<code class="docutils literal notranslate"><span class="pre">address</span></code>, padded to eight digits for 32-bit values or sixteen for larger
+values. Startup and parked counts use <code class="docutils literal notranslate"><span class="pre">x86_startup.processors_attempted</span></code>
+and <code class="docutils literal notranslate"><span class="pre">x86_startup.processors_parked</span></code>. Older captures may use decimal addresses
+or contain <code class="docutils literal notranslate"><span class="pre">x86.AP:</span></code> lines.</p></li>
 <li><p>ARM32 Raspberry Pi 2/3 and ARM64 Limine processor startup emit <code class="docutils literal notranslate"><span class="pre">M1</span></code> records
 when <code class="docutils literal notranslate"><span class="pre">serialdebug</span></code> is enabled. ARM32 emits debug phase records for
 <code class="docutils literal notranslate"><span class="pre">trampoline.installed</span></code>, <code class="docutils literal notranslate"><span class="pre">mailbox.sent</span></code> and <code class="docutils literal notranslate"><span class="pre">release.event.sent</span></code>.
@@ -242,15 +252,15 @@ milestones as well as legacy boot milestones when disarming reboot recovery.
 Malformed and truncated records remain visible as raw serial output.</p>
 <p>Device service startup emits <code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">I</span> <span class="pre">device</span> <span class="pre">generic.registered</span> <span class="pre">name=&quot;...&quot;</span></code> and
 <code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">I</span> <span class="pre">isa</span> <span class="pre">device.registered</span> <span class="pre">name=&quot;...&quot;</span></code>. PCI inventory emits one
-<code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">I</span> <span class="pre">pci</span> <span class="pre">device.discovered</span></code> per device, with decimal <code class="docutils literal notranslate"><span class="pre">bus</span></code>, <code class="docutils literal notranslate"><span class="pre">slot</span></code>,
+<code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">I</span> <span class="pre">pci</span> <span class="pre">device.discovered</span></code> per device, with hexadecimal <code class="docutils literal notranslate"><span class="pre">bus</span></code>, <code class="docutils literal notranslate"><span class="pre">slot</span></code>,
 <code class="docutils literal notranslate"><span class="pre">function</span></code>, <code class="docutils literal notranslate"><span class="pre">vendor</span></code>, <code class="docutils literal notranslate"><span class="pre">device</span></code>, <code class="docutils literal notranslate"><span class="pre">class</span></code>, <code class="docutils literal notranslate"><span class="pre">subclass</span></code>, <code class="docutils literal notranslate"><span class="pre">progif</span></code>,
 <code class="docutils literal notranslate"><span class="pre">revision</span></code>, <code class="docutils literal notranslate"><span class="pre">subsystem_vendor</span></code>, <code class="docutils literal notranslate"><span class="pre">subsystem</span></code> and <code class="docutils literal notranslate"><span class="pre">irq</span></code> fields. Each
-<code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">I</span> <span class="pre">pci</span> <span class="pre">bar.discovered</span></code> record includes the same location, <code class="docutils literal notranslate"><span class="pre">index</span></code>,
-<code class="docutils literal notranslate"><span class="pre">kind</span></code> (<code class="docutils literal notranslate"><span class="pre">memory</span></code>, <code class="docutils literal notranslate"><span class="pre">io</span></code> or <code class="docutils literal notranslate"><span class="pre">undefined</span></code>), decimal <code class="docutils literal notranslate"><span class="pre">address</span></code> and
-<code class="docutils literal notranslate"><span class="pre">size</span></code>, and <code class="docutils literal notranslate"><span class="pre">prefetchable</span></code> (0 or 1). Matched driver records include a
-quoted <code class="docutils literal notranslate"><span class="pre">name</span></code> and decimal <code class="docutils literal notranslate"><span class="pre">bdf</span></code> (bus * 256 + slot * 8 + function). The
-monitor counts device records, not BAR records, and also recognizes legacy
-<code class="docutils literal notranslate"><span class="pre">PCI:</span></code> inventory lines.</p>
+<code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">I</span> <span class="pre">pci</span> <span class="pre">bar.discovered</span></code> record includes the same location, hexadecimal
+<code class="docutils literal notranslate"><span class="pre">index</span></code>, <code class="docutils literal notranslate"><span class="pre">kind</span></code> (<code class="docutils literal notranslate"><span class="pre">memory</span></code>, <code class="docutils literal notranslate"><span class="pre">io</span></code> or <code class="docutils literal notranslate"><span class="pre">undefined</span></code>), hexadecimal <code class="docutils literal notranslate"><span class="pre">address</span></code>
+and <code class="docutils literal notranslate"><span class="pre">size</span></code>, and <code class="docutils literal notranslate"><span class="pre">prefetchable</span></code> (0x0 or 0x1). Matched driver records include a
+quoted <code class="docutils literal notranslate"><span class="pre">name</span></code> and hexadecimal <code class="docutils literal notranslate"><span class="pre">bdf</span></code> (bus * 256 + slot * 8 + function). The
+monitor counts device records, not BAR records, and also recognizes older decimal
+M1 and legacy <code class="docutils literal notranslate"><span class="pre">PCI:</span></code> inventory lines.</p>
 <p>The M1 IPv4 writer emits address fields as unquoted dotted-decimal values, for
 example <code class="docutils literal notranslate"><span class="pre">ipv4=192.0.2.1</span></code>. The network probe also emits several records for ARP
 sender and target data, separating each IPv4 address from its numeric MAC value.</p>
@@ -258,13 +268,13 @@ sender and target data, separating each IPv4 address from its numeric MAC value.
 </section>
 <section id="benchmark-output-and-result-markers-today">
 <h2>Benchmark output and result markers today<a class="headerlink" href="#benchmark-output-and-result-markers-today" title="Link to this heading"></a></h2>
-<p>The bare-metal compiler benchmark writes <code class="docutils literal notranslate"><span class="pre">M1</span></code> data records to serial debug
-output when it runs, while preserving its existing completion markers:</p>
+<p>The bare-metal compiler benchmark writes <code class="docutils literal notranslate"><span class="pre">M1</span></code> data and completion records to
+serial debug output when it runs:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">M1</span> <span class="n">I</span> <span class="n">bench</span> <span class="n">clock</span> <span class="n">hz</span><span class="o">=</span><span class="mi">3579545</span> <span class="n">mask</span><span class="o">=</span><span class="mi">16777215</span>
 <span class="n">M1</span> <span class="n">I</span> <span class="n">bench</span> <span class="n">config</span> <span class="n">warmups</span><span class="o">=</span><span class="mi">2</span> <span class="n">samples</span><span class="o">=</span><span class="mi">5</span> <span class="n">minimum_ticks</span><span class="o">=</span><span class="mi">357955</span>
 <span class="n">M1</span> <span class="n">I</span> <span class="n">bench</span> <span class="n">sample</span> <span class="n">name</span><span class="o">=</span><span class="s2">"fib(27)"</span> <span class="n">sample</span><span class="o">=</span><span class="mi">0</span> <span class="n">ops</span><span class="o">=</span><span class="mi">1</span> <span class="n">ticks</span><span class="o">=</span><span class="mi">357955</span> <span class="n">checksum</span><span class="o">=</span><span class="mi">196418</span>
 <span class="n">M1</span> <span class="n">I</span> <span class="n">bench</span> <span class="n">summary</span> <span class="n">name</span><span class="o">=</span><span class="s2">"fib(27)"</span> <span class="n">ops</span><span class="o">=</span><span class="mi">1</span> <span class="nb">min</span><span class="o">=</span><span class="mi">357955</span> <span class="nb">max</span><span class="o">=</span><span class="mi">357955</span> <span class="n">total</span><span class="o">=</span><span class="mi">1789775</span> <span class="n">samples</span><span class="o">=</span><span class="mi">5</span> <span class="n">unit</span><span class="o">=</span><span class="n">ticks</span>
-<span class="n">BENCHMARKS</span><span class="p">,</span><span class="n">PASS</span>
+<span class="n">M1</span> <span class="n">I</span> <span class="n">bench</span> <span class="n">completed</span> <span class="n">result</span><span class="o">=</span><span class="k">pass</span>
 </pre></div>
 </div>
 <p>The numeric sample and summary values above illustrate the format, not a
@@ -277,12 +287,13 @@ comparing results. Keep warmup and calibration outside the measured interval;
 serial output occurs after each sample’s measurement. See
 <a class="reference internal" href="baremetal-benchmarks.html"><span class="doc">Bare-metal compiler benchmarks</span></a> for execution conditions, clock limitations and
 interpretation.</p>
-<p><code class="docutils literal notranslate"><span class="pre">BENCHMARKS,PASS</span></code> means the benchmark runner completed its validated workloads;
-it does not mean that unrelated tests passed. An unavailable timer reports
+<p><code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">I</span> <span class="pre">bench</span> <span class="pre">completed</span> <span class="pre">result=pass</span></code> means the benchmark runner completed its
+validated workloads; it does not mean that unrelated tests passed. Older captures
+use <code class="docutils literal notranslate"><span class="pre">BENCHMARKS,PASS</span></code>. An unavailable timer reports
 <code class="docutils literal notranslate"><span class="pre">BENCHMARKS,SKIP,performance</span> <span class="pre">timer</span> <span class="pre">unavailable</span></code> instead. A checksum, timer or
-sampling failure throws and does not emit <code class="docutils literal notranslate"><span class="pre">BENCHMARKS,PASS</span></code>; the current
-benchmark runner does not promise a <code class="docutils literal notranslate"><span class="pre">BENCHMARKS,FAIL</span></code> line. Missing PASS is an
-incomplete or unknown outcome, not proof of success or a specific failure.</p>
+sampling failure throws without reporting completion; the runner does not promise
+a FAIL line. Missing completion is an incomplete or unknown outcome, not proof
+of success or a specific failure.</p>
 <p>Other markers remain in use and have different scopes:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">##PASS##</span></code> (two <code class="docutils literal notranslate"><span class="pre">#</span></code> characters on each side) is a success marker. The
@@ -382,15 +393,15 @@ counter wraps, its width and frequency must be documented for that event.</p>
 </section>
 <section id="future-benchmark-data-and-existing-outcomes">
 <h2>Future benchmark data and existing outcomes<a class="headerlink" href="#future-benchmark-data-and-existing-outcomes" title="Link to this heading"></a></h2>
-<p>The compiler benchmark uses the <code class="docutils literal notranslate"><span class="pre">M1</span></code> data records shown above and retains its
-existing outcome messages. Other benchmark producers can migrate individually,
-with their consumers and event schemas updated together.</p>
-<p>Retain the existing PASS, FAIL and SKIP messages exactly as they are, including <code class="docutils literal notranslate"><span class="pre">BENCHMARKS,PASS</span></code>,
-<code class="docutils literal notranslate"><span class="pre">##PASS##</span></code>, <code class="docutils literal notranslate"><span class="pre">##FAIL##</span></code>, <code class="docutils literal notranslate"><span class="pre">##KILL##</span></code> and the hardware smoke markers; do not
-replace them with <code class="docutils literal notranslate"><span class="pre">M1</span></code> result records. The current benchmark runner reports
-an unavailable timer with <code class="docutils literal notranslate"><span class="pre">BENCHMARKS,SKIP,performance</span> <span class="pre">timer</span> <span class="pre">unavailable</span></code> and
-does not guarantee a FAIL line on exceptions. These markers have different scopes
-and must not be interpreted interchangeably.</p>
+<p>The compiler benchmark uses the <code class="docutils literal notranslate"><span class="pre">M1</span></code> data and completion records shown above.
+Other benchmark producers can migrate individually, with their consumers and
+event schemas updated together. Readers should continue accepting the older
+<code class="docutils literal notranslate"><span class="pre">BENCHMARKS,PASS</span></code> completion marker in existing captures.</p>
+<p>Retain <code class="docutils literal notranslate"><span class="pre">##PASS##</span></code>, <code class="docutils literal notranslate"><span class="pre">##FAIL##</span></code>, <code class="docutils literal notranslate"><span class="pre">##KILL##</span></code> and the hardware smoke markers;
+they have different scopes and must not be interpreted interchangeably. The
+current benchmark runner reports an unavailable timer with
+<code class="docutils literal notranslate"><span class="pre">BENCHMARKS,SKIP,performance</span> <span class="pre">timer</span> <span class="pre">unavailable</span></code> and does not guarantee a FAIL
+line on exceptions.</p>
 <p>Define benchmark names, units and field meanings as stable event schemas before
 use. Preserve raw timing and operation counts rather than transmitting only
 rounded rates; include enough clock and run context to interpret captured data,

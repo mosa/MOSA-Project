@@ -164,6 +164,13 @@ Arguments:  -L "..\Tools\QEMU" -cpu qemu32,+sse4.1 -serial null -hda "C:\Users\p
 </section>
 <section id="command-line-options">
 <h2>Command Line Options<a class="headerlink" href="#command-line-options" title="Link to this heading"></a></h2>
+<p>When monitoring guest serial output, the launcher displays only lines containing
+<code class="docutils literal notranslate"><span class="pre">##</span></code> by default. Use <code class="docutils literal notranslate"><span class="pre">-serial-output-all</span></code> to display every guest serial
+line, or <code class="docutils literal notranslate"><span class="pre">-serial-output-markers</span></code> to restore the default. This only filters
+what is displayed: test result detection and timeout handling still receive all
+serial data. Launcher status and errors remain visible. The <code class="docutils literal notranslate"><span class="pre">-debug</span></code> option
+explicitly enables guest serial diagnostics and displays the full serial stream.
+A later <code class="docutils literal notranslate"><span class="pre">-serial-output-markers</span></code> overrides that display choice.</p>
 <p>See the <a class="reference internal" href="command-line-arguments.html"><span class="doc">command line arguments</span></a> for a list of available options.</p>
 </section>
 </section>

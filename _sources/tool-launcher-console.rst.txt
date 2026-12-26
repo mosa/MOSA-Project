@@ -31,4 +31,12 @@ Here's a quick example that compiles ``Mosa.BareMetal.HelloWorld.x86.dll`` demo 
 Command Line Options
 --------------------
 
+When monitoring guest serial output, the launcher displays only lines containing
+``##`` by default. Use ``-serial-output-all`` to display every guest serial
+line, or ``-serial-output-markers`` to restore the default. This only filters
+what is displayed: test result detection and timeout handling still receive all
+serial data. Launcher status and errors remain visible. The ``-debug`` option
+explicitly enables guest serial diagnostics and displays the full serial stream.
+A later ``-serial-output-markers`` overrides that display choice.
+
 See the :doc:`command line arguments<command-line-arguments>` for a list of available options.
