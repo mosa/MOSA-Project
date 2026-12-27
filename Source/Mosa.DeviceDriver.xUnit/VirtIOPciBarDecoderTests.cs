@@ -33,6 +33,35 @@ public sealed class VirtIOPciBarDecoderTests
 	}
 
 	[Fact]
+	public void Decodes16BitIoBar()
+	{
+		var configuration = new FakeVirtIOPciConfigurationSpace();
+		configuration.Set32(0x10, 0x00003001);
+		configuration.SetSizingMask(0x10, 0x0000FFC1);
+
+		var bars = VirtIOPciBarDecoder.Decode(configuration);
+
+		Assert.Equal(VirtIOPciBarKind.IO, bars[0].Kind);
+		Assert.Equal(0x3000ul, bars[0].Address);
+		Assert.Equal(0x40ul, bars[0].Size);
+		Assert.Equal(0x00003001u, configuration.Get32(0x10));
+	}
+
+	[Theory]
+	[InlineData(0x00013001u, 0x0000FFC1u)]
+	[InlineData(0x00003001u, 0x0000FE81u)]
+	[InlineData(0x00003001u, 0x00000001u)]
+	public void RejectsInvalid16BitIoBars(uint address, uint mask)
+	{
+		var configuration = new FakeVirtIOPciConfigurationSpace();
+		configuration.Set32(0x10, address);
+		configuration.SetSizingMask(0x10, mask);
+
+		Assert.Throws<InvalidOperationException>(() => VirtIOPciBarDecoder.Decode(configuration));
+		Assert.Equal(address, configuration.Get32(0x10));
+	}
+
+	[Fact]
 	public void Decodes64BitMemoryAndSkipsUpperBar()
 	{
 		var configuration = new FakeVirtIOPciConfigurationSpace();

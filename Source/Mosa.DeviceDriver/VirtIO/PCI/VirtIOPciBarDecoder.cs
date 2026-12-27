@@ -108,9 +108,11 @@ public static class VirtIOPciBarDecoder
 	{
 		if (mask == uint.MaxValue)
 			throw new InvalidOperationException("PCI BAR sizing mask is invalid");
-		var size = GetSize(mask & PCIBaseAddressRegister.IOAddressMask, uint.MaxValue);
+		var sizeMask = mask & PCIBaseAddressRegister.IOAddressMask;
+		var widthMask = (sizeMask & 0xFFFF0000u) == 0 ? ushort.MaxValue : uint.MaxValue;
+		var size = GetSize(sizeMask, widthMask);
 		var baseAddress = (ulong)(address & PCIBaseAddressRegister.IOAddressMask);
-		ValidateAddressRange(baseAddress, size, uint.MaxValue);
+		ValidateAddressRange(baseAddress, size, widthMask);
 		return new VirtIOPciBar(VirtIOPciBarKind.IO, baseAddress, size);
 	}
 

@@ -175,7 +175,7 @@ public sealed class DeviceService : BaseService
 				(!device.Resources.CanRouteInterrupt || device.Resources.Interrupt.Value.GlobalSystemInterrupt >= MaxInterrupts))
 			{
 				device.Status = DeviceStatus.Error;
-				HAL.DebugWriteLine("Device interrupt cannot be routed by this platform");
+				HAL.DebugWriteLineM1("E", "device", "interrupt.unroutable", "name", device.Name);
 			}
 			else
 			{
@@ -186,8 +186,7 @@ public sealed class DeviceService : BaseService
 				{
 					device.DeviceDriver.Initialize();
 
-					HAL.DebugWrite(" # Initialized: ");
-					HAL.DebugWriteLine(device.Name);
+					HAL.DebugWriteLineM1("D", "device", "driver.initialized", "name", device.Name);
 
 					if (device.Status == DeviceStatus.Initializing)
 					{
@@ -202,7 +201,7 @@ public sealed class DeviceService : BaseService
 		catch (Exception exception)
 		{
 			device.Status = DeviceStatus.Error;
-			HAL.DebugWriteLine("Device driver failure: " + exception.Message);
+			HAL.DebugWriteLineM1("E", "device", "driver.failed", "message", exception.Message);
 		}
 
 		if (device.Status == DeviceStatus.Online)
@@ -213,7 +212,7 @@ public sealed class DeviceService : BaseService
 		else if (device.Status == DeviceStatus.Error)
 			ServiceManager.AddEvent(new ServiceEvent(ServiceEventType.Error, device));
 
-		HAL.DebugWriteLine("DeviceService::StartDevice():Exit");
+		HAL.DebugWriteLineM1("D", "device", "start.complete", "name", device.Name, "status", (ulong)device.Status);
 	}
 
 	#endregion Initialize Devices Drivers
