@@ -6,7 +6,7 @@ import subprocess
 import time
 import unittest
 
-DLL = pathlib.Path(__file__).resolve().parents[2] / "bin" / "Mosa.Tool.HardwareServices.dll"
+DLL = pathlib.Path(__file__).resolve().parents[2] / "bin" / "Mosa.Tool.HardwareDebugger.dll"
 MAC = bytes.fromhex("020000000001")
 
 

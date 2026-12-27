@@ -5,7 +5,7 @@
 	</PropertyGroup>
 
 	<ItemGroup>
-		<ProjectReference Include="..\Mosa.Utility.HardwareServices\Mosa.Utility.HardwareServices.csproj" />
+		<ProjectReference Include="..\Mosa.Utility.HardwareDebugger\Mosa.Utility.HardwareDebugger.csproj" />
 	</ItemGroup>
 
 </Project>

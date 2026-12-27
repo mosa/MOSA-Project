@@ -8,7 +8,7 @@ import tempfile
 import time
 import unittest
 
-DLL = pathlib.Path(os.environ.get("MOSA_HARDWARE_SERVICES_DLL", pathlib.Path(__file__).resolve().parents[2] / "bin" / "Mosa.Tool.HardwareServices.dll"))
+DLL = pathlib.Path(os.environ.get("MOSA_HARDWARE_DEBUGGER_DLL", pathlib.Path(__file__).resolve().parents[2] / "bin" / "Mosa.Tool.HardwareDebugger.dll"))
 
 
 def udp_port():

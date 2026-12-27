@@ -2,7 +2,7 @@
 
 using System.Net;
 using System.Text;
-using Mosa.Utility.HardwareServices;
+using Mosa.Utility.HardwareDebugger;
 using Xunit;
 
 namespace Mosa.Utility.UnitTests.xUnit;
@@ -49,6 +49,51 @@ public class ProxyDhcpTargetTests
 	}
 
 	[Fact]
+	public void RaspberryPiArchitectureZeroGetsBootcodeAndTftpAddress()
+	{
+		var targets = ProxyDhcpServer.ParseTargetMacs("020000000001");
+		var request = CreateDiscover(1, 0);
+		var matched = ProxyDhcpServer.MatchTarget(request, targets.Select(mac => mac.GetAddressBytes()).ToArray());
+		var server = IPAddress.Parse("192.0.2.1");
+		var tftpServer = IPAddress.Parse("192.0.2.9");
+
+		var response = ProxyDhcpServer.BuildResponse(request, server, tftpServer, matched, "bios.bin", "uefi.bin", null, 67, out _, true);
+
+		Assert.NotNull(response);
+		Assert.Equal(tftpServer.GetAddressBytes(), response.AsSpan(20, 4).ToArray());
+		Assert.Equal("192.0.2.9", Encoding.ASCII.GetString(ReadOption(response, 66)));
+		Assert.Equal("bootcode.bin", ReadBootFile(response));
+		Assert.Equal("bootcode.bin", Encoding.ASCII.GetString(ReadOption(response, 67)));
+	}
+
+	[Fact]
+	public void RaspberryPiRequestFromNonAllowlistedMacGetsNoResponse()
+	{
+		var targets = ProxyDhcpServer.ParseTargetMacs("020000000001");
+		var request = CreateDiscover(2, 0);
+		var matched = ProxyDhcpServer.MatchTarget(request, targets.Select(mac => mac.GetAddressBytes()).ToArray());
+
+		Assert.Null(matched);
+		Assert.Null(ProxyDhcpServer.BuildResponse(request, IPAddress.Loopback, IPAddress.Loopback,
+			targets[0].GetAddressBytes(), "bios.bin", "uefi.bin", null, 67, out _, true));
+	}
+
+	[Fact]
+	public void X86ArchitectureZeroStillGetsTheConfiguredBiosFile()
+	{
+		var mac = ProxyDhcpServer.ParseTargetMacs("020000000001")[0].GetAddressBytes();
+		var request = CreateDiscover(1, 0);
+
+		var response = ProxyDhcpServer.BuildResponse(request, IPAddress.Parse("192.0.2.1"), IPAddress.Parse("192.0.2.9"),
+			mac, "bios.bin", "uefi.bin", null, 67, out _);
+
+		Assert.NotNull(response);
+		Assert.Equal("bios.bin", ReadBootFile(response));
+		Assert.Equal("bios.bin", Encoding.ASCII.GetString(ReadOption(response, 67)));
+		Assert.Equal("192.0.2.9", Encoding.ASCII.GetString(ReadOption(response, 66)));
+	}
+
+	[Fact]
 	public void IgnoresOtherClientsAndTruncatedPackets()
 	{
 		var macs = ProxyDhcpServer.ParseTargetMacs("020000000001,020000000002").Select(mac => mac.GetAddressBytes()).ToArray();
@@ -56,7 +101,32 @@ public class ProxyDhcpTargetTests
 		Assert.Null(ProxyDhcpServer.MatchTarget(new byte[33], macs));
 	}
 
-	private static byte[] CreateDiscover(byte lastByte)
+	private static string ReadBootFile(byte[] response)
+	{
+		var end = Array.IndexOf(response, (byte)0, 108, 128);
+		return Encoding.ASCII.GetString(response, 108, end - 108);
+	}
+
+	private static byte[] ReadOption(byte[] response, byte wanted)
+	{
+		for (var offset = 240; offset < response.Length;)
+		{
+			var code = response[offset++];
+			if (code == 255)
+				break;
+			if (code == 0)
+				continue;
+
+			var length = response[offset++];
+			if (code == wanted)
+				return response.AsSpan(offset, length).ToArray();
+			offset += length;
+		}
+
+		return null;
+	}
+
+	private static byte[] CreateDiscover(byte lastByte, int? architecture = null)
 	{
 		var request = new byte[240];
 		request[0] = request[1] = 1;
@@ -69,6 +139,13 @@ public class ProxyDhcpTargetTests
 		request[239] = 99;
 		var result = new List<byte>(request) { 53, 1, 1, 60, 9 };
 		result.AddRange(Encoding.ASCII.GetBytes("PXEClient"));
+		if (architecture.HasValue)
+		{
+			result.Add(93);
+			result.Add(2);
+			result.Add((byte)(architecture.Value >> 8));
+			result.Add((byte)architecture.Value);
+		}
 		result.Add(255);
 		return result.ToArray();
 	}

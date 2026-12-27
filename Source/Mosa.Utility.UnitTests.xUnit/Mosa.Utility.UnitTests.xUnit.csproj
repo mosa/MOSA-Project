@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
 		<OutputType>Exe</OutputType>
@@ -27,7 +27,7 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\Mosa.Utility.UnitTests\Mosa.Utility.UnitTests.csproj" />
-		<ProjectReference Include="..\Mosa.Utility.HardwareServices\Mosa.Utility.HardwareServices.csproj" />
+		<ProjectReference Include="..\Mosa.Utility.HardwareDebugger\Mosa.Utility.HardwareDebugger.csproj" />
 		<ProjectReference Include="..\Mosa.TinyCoreLib\Mosa.TinyCoreLib.csproj" ReferenceOutputAssembly="false" />
 	</ItemGroup>
 
