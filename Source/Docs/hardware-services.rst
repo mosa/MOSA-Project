@@ -6,13 +6,13 @@ ProxyDHCP service, a serial-to-TCP bridge, Wake-on-LAN and local network control
 of a Shelly switch. They are separate commands: no network service or power
 operation starts automatically. A BIOS PXE boot of Nova has been observed on
 one physical PC; other hardware and boot modes may behave differently.
-The reusable service implementations are in ``Mosa.Utility.HardwareServices``;
-``Mosa.Tool.HardwareServices`` provides the command-line interface.
+The reusable service implementations are in ``Mosa.Utility.HardwareDebugger``;
+``Mosa.Tool.HardwareDebugger`` provides the command-line interface.
 
 Build from the repository root with the .NET 10 SDK or a compatible later SDK::
 
-	dotnet build Source\Mosa.Tool.HardwareServices\Mosa.Tool.HardwareServices.csproj
-	dotnet bin\Mosa.Tool.HardwareServices.dll --help
+	dotnet build Source\Mosa.Tool.HardwareDebugger\Mosa.Tool.HardwareDebugger.csproj
+	dotnet bin\Mosa.Tool.HardwareDebugger.dll --help
 
 Keep these services on an isolated, trusted lab network. TFTP and DHCP are not
 authenticated or encrypted. A network boot program must be provided separately;
@@ -27,9 +27,9 @@ Supply BIOS and x64 UEFI PXE boot programs yourself in a dedicated directory,
 then replace the addresses and target MAC below with the lab values. Run these
 commands in separate terminals::
 
-    dotnet bin\Mosa.Tool.HardwareServices.dll tftp 192.0.2.1 69 C:\mosa-boot
-    dotnet bin\Mosa.Tool.HardwareServices.dll proxydhcp 192.0.2.1 67 192.0.2.1 02:00:00:00:00:01 bios.bin uefi.bin
-    dotnet bin\Mosa.Tool.HardwareServices.dll proxydhcp 192.0.2.1 4011 192.0.2.1 02:00:00:00:00:01 bios.bin uefi.bin
+    dotnet bin\Mosa.Tool.HardwareDebugger.dll tftp 192.0.2.1 69 C:\mosa-boot
+    dotnet bin\Mosa.Tool.HardwareDebugger.dll proxydhcp 192.0.2.1 67 192.0.2.1 02:00:00:00:00:01 bios.bin uefi.bin
+    dotnet bin\Mosa.Tool.HardwareDebugger.dll proxydhcp 192.0.2.1 4011 192.0.2.1 02:00:00:00:00:01 bios.bin uefi.bin
 
 The existing DHCP server must still provide IP leases; ProxyDHCP only sends boot
 information to the configured MAC address. The first ProxyDHCP address is its
@@ -71,9 +71,53 @@ percentage and elapsed time at most once every two seconds; short transfers need
 only start and completion lines. Completion reports total bytes and elapsed time.
 Retries and failures remain visible. A byte percentage of 100% can precede the
 final acknowledgment.
-ProxyDHCP supports BIOS and x64 UEFI PXE clients only; it does not provision boot
-files or guarantee compatibility with a particular firmware. Stop each service
-with Ctrl+C.
+The standard ``proxydhcp`` command supports x86 BIOS and x64 UEFI PXE clients; it
+does not provision boot files or guarantee compatibility with a particular
+firmware. The separate ``raspberry-pi`` command handles Pi architecture-0 DHCP
+requests. Stop each standalone service with Ctrl+C.
+
+Raspberry Pi 3 network boot
+---------------------------
+
+The ``raspberry-pi`` command runs one target-specific, SD-card-free network boot
+session for a Raspberry Pi 3B+. A Raspberry Pi 3B can use the same path after its
+one-time network-boot OTP fuse has been enabled. The Pi boot ROM requests a DHCP
+lease from the existing DHCP server and identifies as ``PXEClient`` with DHCP
+architecture 0. This command answers only for the configured target MAC, provides
+``bootcode.bin`` from the TFTP server, then serves the rest of the bundle through
+the existing read-only TFTP service. It does not use the U-Boot SD-card fallback
+or support ARM64/Pi 4 boot.
+
+Prepare a dedicated TFTP root containing these files at its top level:
+
+* ``bootcode.bin``, ``start.elf`` and ``fixup.dat`` from the Raspberry Pi boot files.
+* ``bcm2710-rpi-3-b-plus.dtb`` and ``bcm2710-rpi-3-b.dtb`` for the supported boards.
+* ``config.txt`` with ``enable_uart=1`` and either a ``kernel=`` filename or a
+  ``kernel7.img`` in the root. Any configured kernel must also be present in the
+  root so TFTP can read it.
+
+Run ``raspberry-pi`` from the repository root after replacing the server address,
+target MAC, serial port and TFTP root::
+
+    dotnet bin\Mosa.Tool.HardwareDebugger.dll raspberry-pi 192.0.2.1 02:00:00:00:00:01 COM3 C:\mosa-pi-boot
+
+The command checks for the required files and settings before starting services;
+it reports missing names and never edits ``config.txt``. ``--image <arm32-image>``
+copies a built ARM32 MOSA image into the TFTP root as ``kernel7.img`` before the
+check. This does not create or change ``config.txt``.
+
+The session starts TFTP on UDP 69, target-specific ProxyDHCP on UDP 67, and the
+serial monitor; after both network services are listening it requests an external
+power cycle using the same ``HKCU\Software\Mosa\DebugHAPowerURL`` configuration as
+``remote-debug``. Serial output is shown and captured in a timestamped log in the
+current directory. The default session timeout is five minutes; set it with
+``--timeout <seconds>``. Pass ``--log <new-file>`` to choose another log path.
+The session ends when the serial monitor observes a MOSA startup banner or
+``##PASS##`` marker, when the timeout expires, or when stopped with Ctrl+C. The
+serial monitor also exposes the same **P** power cycle, **N/O** external power,
+**W** wake and **A** ARP commands as ``remote-debug``.
+The power webhook URL is read from the registry and must never be included in
+command arguments or logs. Power behavior and network safety cautions above apply.
 
 Shelly power
 ------------
@@ -82,9 +126,9 @@ Find the plug's IP address on the lab network and substitute it below. These
 commands use the Shelly Gen2+ local HTTP RPC API over TCP, without a cloud
 account. They control switch 0 and query its state after a change::
 
-    dotnet bin\Mosa.Tool.HardwareServices.dll shelly http://192.0.2.10/ status
-    dotnet bin\Mosa.Tool.HardwareServices.dll shelly http://192.0.2.10/ on
-    dotnet bin\Mosa.Tool.HardwareServices.dll shelly http://192.0.2.10/ off
+    dotnet bin\Mosa.Tool.HardwareDebugger.dll shelly http://192.0.2.10/ status
+    dotnet bin\Mosa.Tool.HardwareDebugger.dll shelly http://192.0.2.10/ on
+    dotnet bin\Mosa.Tool.HardwareDebugger.dll shelly http://192.0.2.10/ off
 
 ``off`` removes power immediately; it is not a graceful shutdown. Verify the
 plug and connected equipment before using it. No automatic power cycle is
@@ -103,13 +147,13 @@ Wake-on-LAN is optional and is never sent automatically. Enable it in the target
 PC's firmware and network adapter, and ensure the adapter has standby power.
 Use the target's wired Ethernet MAC address::
 
-    dotnet bin\Mosa.Tool.HardwareServices.dll wake
+    dotnet bin\Mosa.Tool.HardwareDebugger.dll wake
 
 The target MAC is read from the ``DebugDeviceMAC`` value under
 ``HKCU\Software\Mosa`` on Windows. Alternatively, pass it explicitly to avoid
 the registry dependency::
 
-    dotnet bin\Mosa.Tool.HardwareServices.dll wake 02:00:00:00:00:01
+    dotnet bin\Mosa.Tool.HardwareDebugger.dll wake 02:00:00:00:00:01
 
 Without an explicit destination, this sends a magic packet to the directed
 broadcast address of each active IPv4 network with a default gateway, binding to
@@ -118,7 +162,7 @@ limited broadcast address, which can be routed unpredictably on multihomed hosts
 For a specific network, supply a destination address, port and optional local
 source address, in that order, after the optional MAC::
 
-    dotnet bin\Mosa.Tool.HardwareServices.dll wake 02:00:00:00:00:01 192.0.2.255 9 192.0.2.1
+    dotnet bin\Mosa.Tool.HardwareDebugger.dll wake 02:00:00:00:00:01 192.0.2.255 9 192.0.2.1
 
 Replace the addresses with those for your network. The command displays the
 target MAC after sending. Routers and firewalls may block broadcasts, and
@@ -132,7 +176,7 @@ ARP reachability probe
 
 On Windows, resolve a known target IPv4 address to its Ethernet MAC address::
 
-    dotnet bin\Mosa.Tool.HardwareServices.dll arp 192.0.2.2 192.0.2.1
+    dotnet bin\Mosa.Tool.HardwareDebugger.dll arp 192.0.2.2 192.0.2.1
 
 The local source address is optional. Use a target on the same local IPv4
 network. Press **A** in ``remote-debug`` to probe addresses in the Windows ARP
@@ -155,7 +199,7 @@ Connect the USB serial adapter and null modem to the target, and replace COM3
 with the adapter's port name. Both tools use 115200 baud, 8 data bits, no parity,
 one stop bit and no flow control. To view serial output directly on the host::
 
-    dotnet bin\Mosa.Tool.HardwareServices.dll serial-monitor COM3
+    dotnet bin\Mosa.Tool.HardwareDebugger.dll serial-monitor COM3
 
 The monitor displays received lines and a compact status summary only when it
 changes, for example ``00.19 | [STATUS] COM3: waiting for serial data``.
@@ -239,11 +283,12 @@ is suppressed while PXE or TFTP activity has occurred within the last 30 seconds
 A successful webhook response is not confirmation of power state or successful
 boot; ``serial-monitor`` alone reports the timeout without controlling power.
 
-For a combined PXE and serial session, use ``remote-debug``. It starts TFTP on
+For a combined x86 PXE and serial session, use ``remote-debug``. It starts TFTP on
 UDP 69, ProxyDHCP on UDP 67 and 4011, and the COM monitor in one console.
 Both ``proxydhcp`` and ``remote-debug`` accept a comma-separated target MAC list,
 for example ``02:00:00:00:00:01,02:00:00:00:00:02``. Each address must be a valid
 unicast Ethernet MAC; duplicates are removed and other clients remain ignored.
+The ``raspberry-pi`` session is intentionally limited to one configured Pi target.
 All targets share the served image and boot files. PXE messages identify the
 requesting target. The session still monitors one COM port, not multiple serial
 connections. With multiple PXE targets, automatic power-on and power-cycle
@@ -263,12 +308,12 @@ bytes. TFTP progress shows only the filename, percentage and elapsed seconds.
 Optionally add ``--log <new-file>`` to tee the complete session output to a
 UTF-8 log file; the file must not already exist. Example::
 
-    dotnet bin\Mosa.Tool.HardwareServices.dll remote-debug 192.0.2.1 02:00:00:00:00:01 COM3 C:\mosa-pxe undionly.kpxe BOOTX64.EFI boot.ipxe --log C:\mosa-runs\remote-debug.log
+    dotnet bin\Mosa.Tool.HardwareDebugger.dll remote-debug 192.0.2.1 02:00:00:00:00:01 COM3 C:\mosa-pxe undionly.kpxe BOOTX64.EFI boot.ipxe --log C:\mosa-runs\remote-debug.log
 
 Alternatively, run a TCP bridge for a separate host client or the physical test
 runner::
 
-    dotnet bin\Mosa.Tool.HardwareServices.dll serial COM3 127.0.0.1 4000
+    dotnet bin\Mosa.Tool.HardwareDebugger.dll serial COM3 127.0.0.1 4000
 
 Connect one raw TCP client to the specified address and port before starting the
 target. The bridge exits when its client disconnects. Stop it with Ctrl+C. Bind
@@ -280,10 +325,10 @@ the COM port at a time. For a proposed text format for future diagnostics, see
 Physical x86 unit-test sessions
 ------------------------------
 
-Build the hardware-services tool, unit-test runner, x86 unit-test guest and x86
+Build the hardware-debugger tool, unit-test runner, x86 unit-test guest and x86
 plugs. With an iPXE BIOS binary and MEMDISK available, run::
 
-    dotnet bin\Mosa.Tool.HardwareServices.dll physical-tests <bind-ip> <target-mac> <serial-port> <ipxe-file> <memdisk-file> <new-run-directory> <test-filter>
+    dotnet bin\Mosa.Tool.HardwareDebugger.dll physical-tests <bind-ip> <target-mac> <serial-port> <ipxe-file> <memdisk-file> <new-run-directory> <test-filter>
 
 The directory must not already exist. The coordinator builds and stages the
 exact test image, connects the serial bridge, starts TFTP and ProxyDHCP, and
@@ -295,7 +340,7 @@ the target is not reset. Network and serial port conflicts cause failure.
 Optional positional arguments are optimization level (default 0), loopback
 serial TCP port (4000), guest-ready timeout in seconds (300), compile timeout
 in seconds (900), and test-runner DLL path, in that order. By default the runner
-is ``Mosa.Utility.UnitTests.dll`` beside the hardware-services executable.
+is ``Mosa.Utility.UnitTests.dll`` beside the hardware-debugger executable.
 This workflow has not yet been verified with a physical serial adapter or physical
 unit-test execution. The unit-test serial protocol is binary; do not interleave
 diagnostic text with it.

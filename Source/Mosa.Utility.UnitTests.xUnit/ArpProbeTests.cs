@@ -3,7 +3,7 @@
 using System.ComponentModel;
 using System.Net;
 using System.Net.NetworkInformation;
-using Mosa.Utility.HardwareServices;
+using Mosa.Utility.HardwareDebugger;
 using Xunit;
 
 namespace Mosa.Utility.UnitTests.xUnit;

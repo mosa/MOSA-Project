@@ -9,13 +9,16 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace Mosa.Utility.HardwareServices;
+namespace Mosa.Utility.HardwareDebugger;
 
 /// <summary>Provides PXE boot information, never an address lease.</summary>
 public static class ProxyDhcpServer
 {
 	public static Task RunAsync(IPAddress address, int port, IPAddress bootServer, PhysicalAddress targetMac, string biosBootFile, string uefiBootFile, Action<string> output, CancellationToken token, string ipxeBootFile = null, Action activity = null)
 		=> RunAsync(address, port, bootServer, new[] { targetMac }, biosBootFile, uefiBootFile, output, token, ipxeBootFile, activity);
+
+	public static Task RunRaspberryPiAsync(IPAddress address, int port, IPAddress bootServer, PhysicalAddress targetMac, Action<string> output, CancellationToken token, Action activity = null)
+		=> RunAsync(address, port, bootServer, new[] { targetMac }, "bootcode.bin", "bootcode.bin", output, token, activity: activity, raspberryPi: true);
 
 	public static PhysicalAddress[] ParseTargetMacs(string value)
 	{
@@ -44,7 +47,7 @@ public static class ProxyDhcpServer
 		}
 	}
 
-	public static async Task RunAsync(IPAddress address, int port, IPAddress bootServer, IReadOnlyCollection<PhysicalAddress> targetMacs, string biosBootFile, string uefiBootFile, Action<string> output, CancellationToken token, string ipxeBootFile = null, Action activity = null)
+	public static async Task RunAsync(IPAddress address, int port, IPAddress bootServer, IReadOnlyCollection<PhysicalAddress> targetMacs, string biosBootFile, string uefiBootFile, Action<string> output, CancellationToken token, string ipxeBootFile = null, Action activity = null, bool raspberryPi = false)
 	{
 		ArgumentNullException.ThrowIfNull(address);
 		ArgumentNullException.ThrowIfNull(bootServer);
@@ -85,12 +88,13 @@ public static class ProxyDhcpServer
 					continue;
 
 				activity?.Invoke();
-				var response = BuildResponse(request, address, bootServer, mac, biosBootFile, uefiBootFile, ipxeBootFile, port, out var destination);
+				var response = BuildResponse(request, address, bootServer, mac, biosBootFile, uefiBootFile, ipxeBootFile, port, out var destination, raspberryPi);
 				if (response != null)
 				{
 					await socket.SendAsync(response, destination, token).ConfigureAwait(false);
 					var fileLength = Array.IndexOf(response, (byte)0, 108, 128) - 108;
-					output($"[PXE] UDP {port}: boot {Encoding.ASCII.GetString(response, 108, fileLength)} via {bootServer}, target {new PhysicalAddress(mac)}");
+					var protocol = raspberryPi ? "[PI]" : "[PXE]";
+					output($"{protocol} UDP {port}: boot {Encoding.ASCII.GetString(response, 108, fileLength)} via {bootServer}, target {new PhysicalAddress(mac)}");
 				}
 				else
 					output($"[PXE] UDP {port}: ignored (invalid or unsupported), target {new PhysicalAddress(mac)}");
@@ -118,7 +122,7 @@ public static class ProxyDhcpServer
 			if (c < 32 || c > 126) throw new ArgumentException("Boot file must contain printable ASCII characters.", parameter);
 	}
 
-	internal static byte[] BuildResponse(byte[] request, IPAddress server, IPAddress bootServer, byte[] mac, string biosFile, string uefiFile, string ipxeFile, int port, out IPEndPoint destination)
+	internal static byte[] BuildResponse(byte[] request, IPAddress server, IPAddress bootServer, byte[] mac, string biosFile, string uefiFile, string ipxeFile, int port, out IPEndPoint destination, bool raspberryPi = false)
 	{
 		destination = null;
 		if (request.Length < 240 || request[0] != 1 || request[1] != 1 || request[2] != 6 ||
@@ -171,6 +175,7 @@ public static class ProxyDhcpServer
 
 		var bios = false;
 		var uefi = false;
+		var piArchitecture = false;
 		if (architecture == null)
 		{
 			const string prefix = "PXEClient:Arch:";
@@ -188,12 +193,17 @@ public static class ProxyDhcpServer
 			for (var i = 0; i < architecture.Length; i += 2)
 			{
 				var value = (architecture[i] << 8) | architecture[i + 1];
-				if (value == 0) bios = true;
+				if (value == 0)
+				{
+					bios = true;
+					piArchitecture = true;
+				}
 				if (value == 7 || value == 9) uefi = true;
 			}
 		}
+		if (raspberryPi && !piArchitecture) return null;
 		if (!bios && !uefi) return null;
-		var bootFile = isIpxe && ipxeFile != null ? ipxeFile : uefi ? uefiFile : biosFile;
+		var bootFile = raspberryPi ? "bootcode.bin" : isIpxe && ipxeFile != null ? ipxeFile : uefi ? uefiFile : biosFile;
 		var response = new byte[240];
 		response[0] = 2;
 		response[1] = 1;

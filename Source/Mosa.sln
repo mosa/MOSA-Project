@@ -308,9 +308,9 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "xUnit", "xUnit", "{AE599B68
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Mosa.DeviceDriver.xUnit", "Mosa.DeviceDriver.xUnit\Mosa.DeviceDriver.xUnit.csproj", "{C1B0ABA4-6FA2-4C4C-BF4D-803134413412}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Mosa.Tool.HardwareServices", "Mosa.Tool.HardwareServices\Mosa.Tool.HardwareServices.csproj", "{B6C4AA86-4F10-45B6-A7DA-087B73315B43}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Mosa.Tool.HardwareDebugger", "Mosa.Tool.HardwareDebugger\Mosa.Tool.HardwareDebugger.csproj", "{B6C4AA86-4F10-45B6-A7DA-087B73315B43}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Mosa.Utility.HardwareServices", "Mosa.Utility.HardwareServices\Mosa.Utility.HardwareServices.csproj", "{12C415D4-8104-47A1-A8FC-71AB685F0B0A}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Mosa.Utility.HardwareDebugger", "Mosa.Utility.HardwareDebugger\Mosa.Utility.HardwareDebugger.csproj", "{12C415D4-8104-47A1-A8FC-71AB685F0B0A}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Mosa.UnitTests.BareMetal.ARM64", "Mosa.UnitTests.BareMetal.ARM64\Mosa.UnitTests.BareMetal.ARM64.csproj", "{90534791-C2EF-47FF-BFCA-CCE731B00B78}"
 EndProject

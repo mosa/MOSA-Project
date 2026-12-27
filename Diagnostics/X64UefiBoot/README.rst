@@ -1,9 +1,10 @@
 x64 UEFI diagnostics
 ====================
 
-This guide describes internal boot-probe options. These experiments are not
-production acceptance tests. They are QEMU-focused and do not establish physical
-hardware safety, general interrupt routing, complete TLB shootdown, GC
+This guide summarizes internal boot-probe options. The companion ``README.md``
+contains the detailed run commands and probe-specific behavior. These experiments
+are not production acceptance tests. They are QEMU-focused and do not establish
+physical hardware safety, general interrupt routing, complete TLB shootdown, GC
 coordination, or recovery after a processor stops responding. Quarantine tests
 retain bootloader memory and original stacks; the Limine AP-entry NMI/fault
 window before the containment IDT is installed is not validated for physical

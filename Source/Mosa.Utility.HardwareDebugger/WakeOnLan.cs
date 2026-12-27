@@ -4,7 +4,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 
-namespace Mosa.Utility.HardwareServices;
+namespace Mosa.Utility.HardwareDebugger;
 
 public static class WakeOnLan
 {

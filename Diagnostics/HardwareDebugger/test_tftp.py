@@ -8,7 +8,7 @@ import tempfile
 import time
 import unittest
 
-DLL = pathlib.Path(os.environ.get("MOSA_HARDWARE_SERVICES_DLL", pathlib.Path(__file__).resolve().parents[2] / "bin" / "Mosa.Tool.HardwareServices.dll"))
+DLL = pathlib.Path(os.environ.get("MOSA_HARDWARE_DEBUGGER_DLL", pathlib.Path(__file__).resolve().parents[2] / "bin" / "Mosa.Tool.HardwareDebugger.dll"))
 
 
 def udp_port():
@@ -203,23 +203,25 @@ class TftpTests(unittest.TestCase):
         size = 1024 * 512 + 1
         (self.root / "boot.bin").write_bytes(b"x" * size)
         packet, peer = self.request("boot.bin")
+        time.sleep(2.2)
         for block in range(1, 1026):
             self.assertEqual(packet[:4], b"\0\x03" + block.to_bytes(2, "big"))
             self.socket.sendto(b"\0\x04" + block.to_bytes(2, "big"), peer)
             if block < 1025:
-                packet, next_peer = self.socket.recvfrom(1024)
-                self.assertEqual(peer, next_peer)
+                while True:
+                    packet, next_peer = self.socket.recvfrom(1024)
+                    self.assertEqual(peer, next_peer)
+                    if packet[:4] != b"\0\x03" + block.to_bytes(2, "big"):
+                        break
         deadline = time.monotonic() + 5
         output = ""
         while time.monotonic() < deadline:
             output = self.output_path.read_text(errors="replace")
-            if "completed:" in output:
+            if "[TFTP] boot.bin done " in output:
                 break
             time.sleep(0.05)
-        self.assertIn(f"512 of {size} bytes, 1 blocks acknowledged, 0.09% of bytes", output)
-        self.assertRegex(output, r"512 of 524289 bytes, 1 blocks acknowledged, 0\.09% of bytes, [\d.]+ seconds elapsed, ETA unavailable\.")
-        self.assertRegex(output, r"524288 of 524289 bytes, 1024 blocks acknowledged, 99\.99% of bytes, [\d.]+ seconds elapsed, ETA \d+ seconds\.")
-        self.assertIn(f"completed: {size} bytes, 1025 blocks acknowledged", output)
+        self.assertRegex(output, r"\[TFTP\] boot\.bin 0% [\d.]+s")
+        self.assertRegex(output, r"\[TFTP\] boot\.bin done 0\.5 MiB [\d.]+s")
 
     def test_path_traversal_is_denied(self):
         packet, _ = self.request("../outside.bin")

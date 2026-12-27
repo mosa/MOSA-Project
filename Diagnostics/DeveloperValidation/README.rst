@@ -157,23 +157,31 @@ Nova and desktop checks
   ``--processors 4`` it additionally requires per-processor scheduler work,
   timer preemption, and concurrent page-remapping checks before the host reports
   success. It uses repository Windows QEMU and firmware; it does not establish
-  general SMP, GC, or physical hardware safety.
-* ``X86NovaDesktopSmoke.py`` checks the current x86 desktop layout, keyboard
-  input, disk reporting, packaged FAT test-file contents, and marker ordering.
-  It can check Multiboot or VirtIO graphics. ``X86NovaBackgroundSmoke.py`` compares the
-  framebuffer against the packaged bitmap. The older
-  ``Test-Harness-Tools/DeveloperValidation/X86NovaWindowsSmoke.py`` assumes an
-  older desktop layout and needs updating before it can validate the current
-  layout.
-* ``Test-Harness-Tools/DeveloperValidation/X86NovaWallpaperSmoke.py`` compares
-  the procedural wallpaper framebuffer with the host preview, allowing a
-  small channel tolerance for rounding. It does not assess visual similarity.
-  Build a 640x480 wallpaper-only x86 image with the boot options used by the
-  preview, then run the script with the QEMU executable, image, and generated
-  preview PNG.
+  general SMP, GC, or physical hardware safety. Recent default-adapter runs
+  failed with an almost entirely black framebuffer. A Cirrus-adapter run passed
+  the CPU label, mouse restore, and help checks, then reported a guest page fault
+  while awaiting the PCI report. Neither guest failure has been resolved.
+* ``X86NovaDesktopSmoke.py`` checks x86 desktop layout, keyboard input, disk
+  reporting, packaged FAT test-file contents, and marker ordering. It can check
+  Multiboot or VirtIO graphics. A recent Multiboot run failed at the mouse
+  restore check; the pre-cleanup QMP implementation failed there too. Its cause
+  has not been established.
+* ``X86NovaWallpaperSmoke.py`` compares the procedural wallpaper framebuffer
+  with the host preview, allowing a small channel tolerance for rounding. It
+  does not assess visual similarity. Recent 640x480 Multiboot runs at ``-o0``
+  and ``-o9`` reached the wallpaper-ready marker but the framebuffer did not
+  match the host preview. The pre-cleanup probe, with only its readiness marker
+  updated, produced the same mismatch at ``-o9``. Build a 640x480 wallpaper-only
+  x86 image with the boot options used by the preview, then run the script with
+  the QEMU executable, image, and generated preview PNG.
 * ``WindowsConsoleBenchmark`` is a host-side synthetic console benchmark.
-  ``X86NovaDesktopSmoke.py --benchmark`` also verifies the desktop benchmark's
-  presentation count, terminal values, and final scroll pixels.
+
+The retired legacy desktop scripts also covered window management, startup
+progress, procedural wallpaper progress, display errors, bitmap background
+pixels, and benchmark output. The current desktop smoke does not replace those
+end-to-end checks. Host tests separately cover window management, startup layout,
+wallpaper progress, and benchmark logic; they do not prove guest presentation.
+The bitmap probe targeted a desktop entry point that Nova no longer calls.
 
 For the x64 desktop, representative Windows QEMU runs are::
 
@@ -182,8 +190,7 @@ For the x64 desktop, representative Windows QEMU runs are::
    python Diagnostics/DeveloperValidation/X64NovaDesktopSmoke.py --optimization 9
 
 For an x86 desktop image, pass the image to
-``X86NovaDesktopSmoke.py``; use ``--virtio`` for a VirtIO graphics image. The
-background check takes the QEMU executable, image, and ``NOVA.BMP`` path.
+``X86NovaDesktopSmoke.py``; use ``--virtio`` for a VirtIO graphics image.
 
 Use a dedicated output directory when scripts build or boot images. These
 smokes cover selected behavior only; they do not establish full desktop
@@ -254,10 +261,10 @@ separate adapter; a PVH note alone does not make an image compatible with it.
 Networking and benchmark checks
 -------------------------------
 
-``Test-Harness-Tools/DeveloperValidation/X86NovaNetworkSmoke.py`` checks the
-opt-in x86 Nova network probe. The ``both`` selection tests e1000 and modern
-VirtIO-Net; ``vmxnet3``, ``e1000-slot25`` and ``e1000-function7`` select
-additional adapter and PCI enumeration checks. It starts a host UDP echo server
+``X86NovaNetworkSmoke.py`` checks the opt-in x86 Nova network probe. The
+``both`` selection tests e1000 and modern VirtIO-Net; ``vmxnet3``,
+``e1000-slot25`` and ``e1000-function7`` select additional adapter and PCI
+enumeration checks. It starts a host UDP echo server
 on port 23001 and requires working DNS. The probe exercises DHCP or static
 configuration, gateway ping, DNS, and UDP echo; QEMU user networking does not
 support host-to-guest ICMP echo. These settings are not wired to ordinary Nova

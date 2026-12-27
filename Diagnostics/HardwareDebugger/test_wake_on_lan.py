@@ -6,7 +6,7 @@ import subprocess
 import sys
 import unittest
 
-DLL = pathlib.Path(__file__).resolve().parents[2] / "bin" / "Mosa.Tool.HardwareServices.dll"
+DLL = pathlib.Path(__file__).resolve().parents[2] / "bin" / "Mosa.Tool.HardwareDebugger.dll"
 
 
 class WakeOnLanTests(unittest.TestCase):
@@ -25,7 +25,7 @@ class WakeOnLanTests(unittest.TestCase):
         result = self.run_tool("02:01:02:03:04:05", "127.0.0.1", self.port, "127.0.0.1")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("not confirmed", result.stdout)
-        self.assertIn("Target MAC: 02:01:02:03:04:05", result.stdout)
+        self.assertIn("Wake-on-LAN packet sent to 020102030405", result.stdout)
         packet, sender = self.receiver.recvfrom(1024)
         self.assertEqual(packet, b"\xff" * 6 + mac * 16)
         self.assertEqual(sender[0], "127.0.0.1")
@@ -38,6 +38,15 @@ class WakeOnLanTests(unittest.TestCase):
         packet, _ = self.receiver.recvfrom(1024)
         self.assertEqual(packet, b"\xff" * 6 + bytes.fromhex("020102030405") * 16)
 
+    def test_multiple_targets_are_sent_once_each(self):
+        result = self.run_tool("02:01:02:03:04:05,02-01-02-03-04-06,020102030405", "127.0.0.1", self.port)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for mac in (bytes.fromhex("020102030405"), bytes.fromhex("020102030406")):
+            packet, _ = self.receiver.recvfrom(1024)
+            self.assertEqual(packet, b"\xff" * 6 + mac * 16)
+        with self.assertRaises(socket.timeout):
+            self.receiver.recvfrom(1024)
+
     @unittest.skipUnless(sys.platform == "win32", "uses the Windows MOSA registry setting")
     def test_registry_mac_fallback(self):
         import winreg
@@ -49,13 +58,17 @@ class WakeOnLanTests(unittest.TestCase):
             self.skipTest("DebugDeviceMAC is not configured")
         if not isinstance(mac_text, str) or not mac_text.strip():
             self.skipTest("DebugDeviceMAC is empty")
-        mac = bytes.fromhex(mac_text.replace(":", "").replace("-", ""))
+        macs = list(dict.fromkeys(bytes.fromhex(value.strip().replace(":", "").replace("-", ""))
+                                  for value in mac_text.split(",")))
         result = self.run_tool("127.0.0.1", self.port, "127.0.0.1")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("Target MAC: " + mac.hex(":").upper(), result.stdout)
-        packet, sender = self.receiver.recvfrom(1024)
-        self.assertEqual(packet, b"\xff" * 6 + mac * 16)
-        self.assertEqual(sender[0], "127.0.0.1")
+        for mac in macs:
+            self.assertIn("Wake-on-LAN packet sent to " + mac.hex().upper(), result.stdout)
+            packet, sender = self.receiver.recvfrom(1024)
+            self.assertEqual(packet, b"\xff" * 6 + mac * 16)
+            self.assertEqual(sender[0], "127.0.0.1")
+        with self.assertRaises(socket.timeout):
+            self.receiver.recvfrom(1024)
 
     @unittest.skipUnless(sys.platform == "win32", "uses the Windows MOSA registry setting")
     def test_missing_registry_mac_is_reported_without_sending(self):
@@ -69,7 +82,7 @@ class WakeOnLanTests(unittest.TestCase):
         if not isinstance(mac_text, str) or not mac_text.strip():
             result = self.run_tool()
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn("DebugDeviceMAC", result.stderr)
+            self.assertIn("DebugDeviceMAC", result.stdout)
             with self.assertRaises(socket.timeout):
                 self.receiver.recvfrom(1024)
         else:
@@ -80,7 +93,7 @@ class WakeOnLanTests(unittest.TestCase):
             with self.subTest(mac=mac):
                 result = self.run_tool(mac, "127.0.0.1", self.port)
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn("Error:", result.stderr)
+                self.assertIn("Error:", result.stdout)
                 with self.assertRaises(socket.timeout):
                     self.receiver.recvfrom(1024)
 
@@ -92,7 +105,7 @@ class WakeOnLanTests(unittest.TestCase):
             with self.subTest(destination=destination, port=port, source=source):
                 result = self.run_tool("02:01:02:03:04:05", destination, port, source)
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn("Error:", result.stderr)
+                self.assertIn("Error:", result.stdout)
                 with self.assertRaises(socket.timeout):
                     self.receiver.recvfrom(1024)
 

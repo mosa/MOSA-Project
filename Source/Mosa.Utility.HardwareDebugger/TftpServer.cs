@@ -12,7 +12,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32.SafeHandles;
 
-namespace Mosa.Utility.HardwareServices;
+namespace Mosa.Utility.HardwareDebugger;
 
 /// <summary>A read-only, octet-mode TFTP server. The served directory must be trusted.</summary>
 public static class TftpServer

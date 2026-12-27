@@ -17,6 +17,9 @@ import sys
 import tempfile
 import time
 import zlib
+from functools import partial
+
+from qmp import request as qmp_request
 
 
 def preview_pixels(path):
@@ -70,7 +73,7 @@ def main():
                 deadline = time.monotonic() + 120
                 while time.monotonic() < deadline:
                     output = serial.read_bytes() if serial.exists() else b""
-                    if b"Nova wallpaper-only display started." in output:
+                    if b"M1 I nova wallpaper_only.started" in output:
                         break
                     if b"*** HAL Abort ***" in output or process.poll() is not None:
                         raise RuntimeError("Nova failed: " + output.decode(errors="replace"))
@@ -81,15 +84,7 @@ def main():
                     connection.settimeout(10)
                     stream = connection.makefile("rwb", buffering=0)
                     json.loads(stream.readline())
-
-                    def request(message):
-                        stream.write((json.dumps(message) + "\n").encode())
-                        while True:
-                            reply = json.loads(stream.readline())
-                            if "error" in reply:
-                                raise RuntimeError(str(reply["error"]))
-                            if "return" in reply:
-                                return
+                    request = partial(qmp_request, stream)
 
                     request({"execute": "qmp_capabilities"})
                     request({"execute": "screendump", "arguments": {"filename": str(screen)}})
