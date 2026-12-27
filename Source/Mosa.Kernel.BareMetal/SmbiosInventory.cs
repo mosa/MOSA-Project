@@ -3,7 +3,7 @@
 using System.Collections.Generic;
 using System.Text;
 
-namespace Mosa.Kernel.BareMetal.x64;
+namespace Mosa.Kernel.BareMetal;
 
 internal sealed class SmbiosInventory
 {
@@ -71,6 +71,14 @@ internal sealed class SmbiosInventory
 		length = (uint)(entry[22] | entry[23] << 8);
 		address = (uint)entry[24] | (uint)entry[25] << 8 | (uint)entry[26] << 16 | (uint)entry[27] << 24;
 		return address != 0 && length != 0 && (ulong)address + length <= 0x100000000UL;
+	}
+
+	internal static bool TryGetMultibootTableRange(uint tagDataSize, uint tableLength, out uint tableOffset)
+	{
+		const uint tableOffsetInTag = 8;
+		const uint maximumTableSize = 1024 * 1024;
+		tableOffset = tableOffsetInTag;
+		return tagDataSize >= tableOffsetInTag && tableLength != 0 && tableLength <= maximumTableSize && tableLength <= tagDataSize - tableOffsetInTag;
 	}
 
 	internal static bool TryParse(byte[] table, out SmbiosInventory inventory, bool includeSerialNumbers = false)

@@ -15,7 +15,11 @@ OptiPlex 790 configuration.
 | Chassis manufacturer / SMBIOS type | Dell Inc. / 16 (0x10) |
 | Processor | Intel Core i3-2120; firmware-reported current speed 3300 MHz, maximum 4000 MHz |
 | Processor socket / SMBIOS family | CPU 1 / 206 (0xCE) |
+| CPUID vendor / signature | GenuineIntel / 0x000206A7 |
+| CPUID family / model / stepping | 6 / 42 (0x2A) / 7 |
+| CPUID features | SSE4.1 and POPCNT supported; BMI1 and BMI2 not reported |
 | CPU topology | 2 physical cores, 2 threads per core, 4 logical processors |
+| Firmware processor record | 2 cores, 2 enabled cores, 4 threads |
 | Processor availability | Firmware reported 4 enabled processors among 16 entries; x64 boot had 4 online, x86 boot had 1 online |
 | Per-core cache | L1 data 32 KiB, L1 instruction 32 KiB, L2 256 KiB |
 | ACPI PM timer | 3,579,545 Hz, 24-bit counter, I/O port 1032 |

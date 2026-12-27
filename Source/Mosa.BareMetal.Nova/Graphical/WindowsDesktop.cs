@@ -147,8 +147,9 @@ internal static class WindowsDesktop
 		ShowProgress(display, "Loading wallpaper...", 1);
 		var compositor = new Compositor(display);
 		NovaBitmap bitmap = null;
-		var proceduralWallpaper = BootOptions.IsValue("wallpaper", "mosa")
-			|| Platform.GetPlatformArchitecture() == PlatformArchitecture.X86 && !BootOptions.Contains("wallpaper=");
+		var proceduralWallpaper = !BootOptions.IsValue("wallpaper", "gradient")
+			&& !BootOptions.IsValue("wallpaper", "nova")
+			&& !BootOptions.IsValue("wallpaper", "off");
 		if (BootOptions.IsValue("wallpaper", "nova"))
 		{
 			var data = File.ReadAllBytes("NOVA.BMP");

@@ -1,13 +1,25 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Text;
-using Mosa.Kernel.BareMetal.x64;
+using Mosa.Kernel.BareMetal;
 using Xunit;
 
 namespace Mosa.Kernel.BareMetal.xUnit;
 
 public class SmbiosInventoryTests
 {
+	[Theory]
+	[InlineData(9, 1, true, 8u)]
+	[InlineData(12, 4, true, 8u)]
+	[InlineData(7, 1, false, 8u)]
+	[InlineData(12, 5, false, 8u)]
+	[InlineData(1048584, 1048577, false, 8u)]
+	public void ValidatesMultibootSmbiosTagTableRange(uint tagDataSize, uint tableLength, bool expectedValid, uint expectedOffset)
+	{
+		Assert.Equal(expectedValid, SmbiosInventory.TryGetMultibootTableRange(tagDataSize, tableLength, out var offset));
+		Assert.Equal(expectedOffset, offset);
+	}
+
 	[Fact]
 	public void ReadsBiosAndSystemStringsWithoutSerialNumbers()
 	{
