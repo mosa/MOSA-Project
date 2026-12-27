@@ -6,6 +6,8 @@ using System.Net.NetworkInformation;
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
+using Mosa.Compiler.Common.Configuration;
+using Mosa.Utility.Configuration;
 using Mosa.Utility.HardwareDebugger;
 
 namespace Mosa.Tool.HardwareDebugger;
@@ -14,30 +16,51 @@ internal static class Program
 {
 	private static readonly Stopwatch ElapsedStopwatch = Stopwatch.StartNew();
 	private static readonly object OutputLock = new();
+	private static readonly List<Argument> CommandLineMap =
+	[
+		new Argument { Name = "tftp", Setting = Name.HardwareDebugger_Command, Value = "tftp" },
+		new Argument { Name = "proxydhcp", Setting = Name.HardwareDebugger_Command, Value = "proxydhcp" },
+		new Argument { Name = "serial", Setting = Name.HardwareDebugger_Command, Value = "serial" },
+		new Argument { Name = "serial-monitor", Setting = Name.HardwareDebugger_Command, Value = "serial-monitor" },
+		new Argument { Name = "remote-debug", Setting = Name.HardwareDebugger_Command, Value = "remote-debug" },
+		new Argument { Name = "raspberry-pi", Setting = Name.HardwareDebugger_Command, Value = "raspberry-pi" },
+		new Argument { Name = "arp", Setting = Name.HardwareDebugger_Command, Value = "arp" },
+		new Argument { Name = "wake", Setting = Name.HardwareDebugger_Command, Value = "wake" },
+		new Argument { Name = "physical-tests", Setting = Name.HardwareDebugger_Command, Value = "physical-tests" },
+		new Argument { Name = "-h", Setting = Name.HardwareDebugger_Help, Value = "true" },
+		new Argument { Name = "--help", Setting = Name.HardwareDebugger_Help, Value = "true" },
+		new Argument { Name = "--log", Setting = Name.HardwareDebugger_LogFile, IsList = true },
+		new Argument { Name = "--image", Setting = Name.HardwareDebugger_ImageFile, IsList = true },
+		new Argument { Name = "--timeout", Setting = Name.HardwareDebugger_Timeout, IsList = true }
+	];
 
 	private static async Task<int> Main(string[] args)
 	{
-		if (args.Length == 0 || args[0] is "-h" or "--help")
+		if (args.Length == 0)
 		{
-			Output("Hardware services (run each service in a separate terminal):");
-			Output("  tftp <bind-ip> <port> <read-only-directory>");
-			Output("  proxydhcp <server-ip> <port> <boot-server-ip> <target-mac[,target-mac...]> <bios-file> <uefi-x64-file> [ipxe-file]");
-			Output("  serial <port-name> <bind-ip> <tcp-port>");
-			Output("  serial-monitor <port-name>");
-			Output("  remote-debug <server-ip> <target-mac[,target-mac...]> <serial-port> <tftp-root> <bios-file> <uefi-x64-file> [ipxe-file] [--log file]");
-			Output("  raspberry-pi <server-ip> <target-mac> <serial-port> <tftp-root> [--image arm32-image] [--timeout seconds] [--log file]");
-			Output("  shelly <http://device-address/> <status|on|off>");
-			Output("  arp <target-ip> [source-ip]");
-			Output("  wake [target-mac[,target-mac...]] [destination-ip [port [source-ip]]]");
-			Output("  physical-tests <bind-ip> <target-mac> <serial-port> <ipxe-file> <memdisk-file> <new-run-directory> <test-filter> [optimization] [serial-tcp-port] [ready-timeout-seconds] [compile-timeout-seconds] [test-runner-dll]");
-			return args.Length == 0 ? 1 : 0;
+			WriteHelp();
+			return 1;
 		}
 
 		using var cancellation = new CancellationTokenSource();
 		Console.CancelKeyPress += (_, e) => { e.Cancel = true; cancellation.Cancel(); };
 		try
 		{
-				switch (args[0])
+			var mosaSettings = new MosaSettings();
+			mosaSettings.LoadArguments(args, CommandLineMap, Name.HardwareDebugger_Arguments);
+			if (mosaSettings.HardwareDebuggerHelp)
+			{
+				WriteHelp();
+				return 0;
+			}
+
+			if (string.IsNullOrWhiteSpace(mosaSettings.HardwareDebuggerCommand))
+				throw new ArgumentException("A HardwareDebugger command is required. Use --help for usage.");
+
+			args = [mosaSettings.HardwareDebuggerCommand, .. (mosaSettings.HardwareDebuggerArguments ?? [])];
+			args = NormalizeSerialArguments(args, mosaSettings.HardwareDebuggerSerialPort);
+
+			switch (args[0])
 			{
 				case "tftp" when args.Length == 4:
 					await TftpServer.RunAsync(ParseAddress(args[1]), ParsePort(args[2]), args[3], Output, cancellation.Token);
@@ -47,23 +70,23 @@ internal static class Program
 					await ProxyDhcpServer.RunAsync(ParseAddress(args[1]), ParsePort(args[2]), ParseAddress(args[3]), mac, args[5], args[6], Output, cancellation.Token, args.Length == 8 ? args[7] : null);
 					break;
 				case "serial" when args.Length == 4:
-					await SerialBridge.RunAsync(args[1], ParseAddress(args[2]), ParsePort(args[3]), Output, cancellation.Token);
+					await SerialBridge.RunAsync(GetSerialPort(mosaSettings, args[1]), ParseAddress(args[2]), ParsePort(args[3]), Output, cancellation.Token);
 					break;
 				case "serial-monitor" when args.Length == 2:
-					await SerialMonitor.RunAsync(args[1], Output, cancellation.Token, ReadCommandKey);
+					await SerialMonitor.RunAsync(GetSerialPort(mosaSettings, args[1]), Output, cancellation.Token, ReadCommandKey);
 					break;
-				case "remote-debug" when args.Length is >= 7 and <= 10:
-					await RunRemoteDebugCommandAsync(args, cancellation.Token);
+				case "remote-debug" when args.Length is 7 or 8:
+					await RunRemoteDebugCommandAsync(args, cancellation.Token, mosaSettings);
 					break;
-				case "raspberry-pi" when args.Length >= 5:
-					await RunRaspberryPiCommandAsync(args, cancellation.Token);
+				case "raspberry-pi" when args.Length is 4 or 5:
+					await RunRaspberryPiCommandAsync(args, cancellation.Token, mosaSettings);
 					break;
 				case "physical-tests" when args.Length is >= 8 and <= 13:
 					var physicalOptions = new PhysicalUnitTestOptions
 					{
 						Address = ParseAddress(args[1]),
 						TargetMac = ParseWakeMac(args[2]),
-						SerialPort = args[3],
+						SerialPort = GetSerialPort(mosaSettings, args[3]),
 						IpxeFile = args[4],
 						MemdiskFile = args[5],
 						OutputDirectory = args[6],
@@ -78,16 +101,6 @@ internal static class Program
 
 					await PhysicalUnitTestSession.RunAsync(physicalOptions, Output, cancellation.Token);
 					break;
-				case "shelly" when args.Length == 3:
-					var state = args[2] switch
-					{
-						"status" => await ShellyClient.GetStatusAsync(args[1], cancellation.Token),
-						"on" => await ShellyClient.SetAsync(args[1], true, cancellation.Token),
-						"off" => await ShellyClient.SetAsync(args[1], false, cancellation.Token),
-						_ => throw new ArgumentException("Shelly action must be status, on, or off.")
-					};
-					Output($"Shelly switch 0: {(state ? "on" : "off")}");
-					break;
 				case "arp" when args.Length is 2 or 3:
 					var arpTarget = ParseAddress(args[1]);
 					var arpMac = await ArpProbe.ResolveAsync(arpTarget, args.Length == 3 ? ParseAddress(args[2]) : IPAddress.Any, cancellation.Token);
@@ -100,7 +113,7 @@ internal static class Program
 					var optionsIndex = hasMac ? 2 : 1;
 					if (args.Length > (hasMac ? 5 : 4))
 						throw new ArgumentException("Too many Wake-on-LAN arguments.");
-					var targets = hasMac ? ProxyDhcpServer.ParseTargetMacs(args[1]) : GetWakeTargetMacs();
+					var targets = hasMac ? ProxyDhcpServer.ParseTargetMacs(args[1]) : GetWakeTargetMacs(mosaSettings);
 					var port = args.Length > optionsIndex + 1 ? ParsePort(args[optionsIndex + 1]) : 9;
 					if (args.Length == optionsIndex)
 						await WakeTargetsAsync(targets, cancellation.Token);
@@ -131,14 +144,72 @@ internal static class Program
 		}
 	}
 
-	private static async Task RunRemoteDebugCommandAsync(string[] args, CancellationToken token)
+	private static void WriteHelp()
 	{
-		var logOptionIndex = Array.IndexOf(args, "--log", 1);
-		var positionalArgumentCount = logOptionIndex < 0 ? args.Length : logOptionIndex;
-		if (positionalArgumentCount is not (7 or 8) || (logOptionIndex >= 0 && logOptionIndex != args.Length - 2))
+		Output("Hardware services (run each service in a separate terminal):");
+		Output("  tftp <bind-ip> <port> <read-only-directory>");
+		Output("  proxydhcp <server-ip> <port> <boot-server-ip> <target-mac[,target-mac...]> <bios-file> <uefi-x64-file> [ipxe-file]");
+		Output("  serial <port-name> <bind-ip> <tcp-port>");
+		Output("  serial-monitor <port-name> (or serial-monitor -serial <port-name>)");
+		Output("  remote-debug <server-ip> <target-mac[,target-mac...]> <serial-port> <tftp-root> <bios-file> <uefi-x64-file> [ipxe-file] [--log file]");
+		Output("  raspberry-pi <server-ip> <target-mac> [serial-port] <tftp-root> [--image arm32-image] [--timeout seconds] [--log file]");
+		Output("  -serial <port-name> overrides the COM port for serial commands; -settings <file> loads MosaSettings.");
+		Output("  arp <target-ip> [source-ip]");
+		Output("  wake [target-mac[,target-mac...]] [destination-ip [port [source-ip]]]");
+		Output("  physical-tests <bind-ip> <target-mac> [serial-port] <ipxe-file> <memdisk-file> <new-run-directory> <test-filter> [optimization] [serial-tcp-port] [ready-timeout-seconds] [compile-timeout-seconds] [test-runner-dll]");
+	}
+
+	private static string[] NormalizeSerialArguments(string[] args, string serialPort)
+	{
+		if (string.IsNullOrWhiteSpace(serialPort) || args.Length == 0)
+			return args;
+
+		var serialArgumentIndex = args[0] switch
+		{
+			"serial" when args.Length == 3 => 1,
+			"serial-monitor" when args.Length == 1 => 1,
+			"remote-debug" when args.Length == 6 => 3,
+			"raspberry-pi" when args.Length == 4 => 3,
+			"physical-tests" when args.Length == 7 => 3,
+			_ => -1
+		};
+
+		if (serialArgumentIndex < 0)
+			return args;
+
+		var normalized = args.ToList();
+		normalized.Insert(serialArgumentIndex, serialPort);
+		return normalized.ToArray();
+	}
+
+	private static string GetSingleOption(MosaSettings settings, string settingName, string optionName)
+	{
+		var values = settings.Settings.GetValueList(settingName);
+		if (values == null || values.Count == 0)
+			return null;
+		if (values.Count != 1 || string.IsNullOrWhiteSpace(values[0]))
+			throw new ArgumentException($"{optionName} must be specified once with a non-empty value.");
+
+		return values[0];
+	}
+
+	private static string GetSerialPort(MosaSettings settings, string positionalPort)
+	{
+		return settings.HardwareDebuggerSerialPort ?? positionalPort;
+	}
+
+	private static string GetSerialPort(string serialPortOverride, string positionalPort)
+	{
+		return serialPortOverride ?? positionalPort;
+	}
+
+	private static async Task RunRemoteDebugCommandAsync(string[] args, CancellationToken token, MosaSettings settings)
+	{
+		if (args.Length is not (7 or 8))
 			throw new ArgumentException("Usage: remote-debug <server-ip> <target-mac> <serial-port> <tftp-root> <bios-file> <uefi-x64-file> [ipxe-file] [--log file]");
 
-		var logPath = logOptionIndex < 0 ? null : Path.GetFullPath(args[logOptionIndex + 1]);
+		var logValue = GetSingleOption(settings, Name.HardwareDebugger_LogFile, "--log");
+		var logPath = logValue == null ? null : Path.GetFullPath(logValue);
 		var previousOutput = Console.Out;
 		StreamWriter logWriter = null;
 		TeeTextWriter teeWriter = null;
@@ -154,7 +225,7 @@ internal static class Program
 			}
 
 			await RunRemoteDebugSessionAsync(
-				ParseAddress(args[1]), ProxyDhcpServer.ParseTargetMacs(args[2]), args[3], args[4], args[5], args[6], positionalArgumentCount == 8 ? args[7] : null, token);
+				ParseAddress(args[1]), ProxyDhcpServer.ParseTargetMacs(args[2]), GetSerialPort(settings, args[3]), args[4], args[5], args[6], args.Length == 8 ? args[7] : null, token);
 		}
 		finally
 		{
@@ -166,45 +237,20 @@ internal static class Program
 		}
 	}
 
-	private static async Task RunRaspberryPiCommandAsync(string[] args, CancellationToken token)
+	private static async Task RunRaspberryPiCommandAsync(string[] args, CancellationToken token, MosaSettings settings)
 	{
-		if (args.Length < 5)
-			throw new ArgumentException("Usage: raspberry-pi <server-ip> <target-mac> <serial-port> <tftp-root> [--image arm32-image] [--timeout seconds] [--log file]");
+		if (args.Length is not (4 or 5))
+			throw new ArgumentException("Usage: raspberry-pi <server-ip> <target-mac> [serial-port] <tftp-root> [--image arm32-image] [--timeout seconds] [--log file]");
 
-		string imagePath = null;
-		string logPath = null;
+		var imagePath = GetSingleOption(settings, Name.HardwareDebugger_ImageFile, "--image");
+		var logPath = GetSingleOption(settings, Name.HardwareDebugger_LogFile, "--log");
+		var timeoutValue = GetSingleOption(settings, Name.HardwareDebugger_Timeout, "--timeout");
 		var timeout = TimeSpan.FromMinutes(5);
-		for (var index = 5; index < args.Length; index++)
+		if (timeoutValue != null)
 		{
-			if (args[index] is "--image" or "--log" or "--timeout")
-			{
-				if (index + 1 >= args.Length)
-					throw new ArgumentException($"Missing value for {args[index]}.");
-
-				var value = args[++index];
-				switch (args[index - 1])
-				{
-					case "--image":
-						if (imagePath != null)
-							throw new ArgumentException("--image may be specified only once.");
-						imagePath = value;
-						break;
-					case "--log":
-						if (logPath != null)
-							throw new ArgumentException("--log may be specified only once.");
-						logPath = value;
-						break;
-					case "--timeout":
-						if (!int.TryParse(value, out var seconds) || seconds is < 1 or > 2_147_483)
-							throw new ArgumentException("Timeout must be between 1 and 2147483 seconds.");
-						timeout = TimeSpan.FromSeconds(seconds);
-						break;
-				}
-			}
-			else
-			{
-				throw new ArgumentException($"Unknown raspberry-pi option: {args[index]}");
-			}
+			if (!int.TryParse(timeoutValue, out var seconds) || seconds is < 1 or > 2_147_483)
+				throw new ArgumentException("Timeout must be between 1 and 2147483 seconds.");
+			timeout = TimeSpan.FromSeconds(seconds);
 		}
 
 		var address = ParseAddress(args[1]);
@@ -225,13 +271,14 @@ internal static class Program
 			Console.SetOut(teeWriter);
 			Output($"[SESSION] Capturing output in {logPath}");
 
+			var tftpRoot = args.Length == 5 ? args[4] : args[3];
 			if (imagePath != null)
 			{
-				RaspberryPiBootBundle.CopyKernelImage(imagePath, args[4]);
+				RaspberryPiBootBundle.CopyKernelImage(imagePath, tftpRoot);
 				Output("[BUNDLE] Copied ARM32 image to kernel7.img.");
 			}
 
-			var missing = RaspberryPiBootBundle.Check(args[4]);
+			var missing = RaspberryPiBootBundle.Check(tftpRoot);
 			if (missing.Count != 0)
 			{
 				foreach (var item in missing)
@@ -240,7 +287,8 @@ internal static class Program
 			}
 
 			Output("[BUNDLE] Raspberry Pi boot bundle validated.");
-			await RunRaspberryPiSessionAsync(address, targetMac[0], args[3], args[4], timeout, token);
+			var serialPort = args.Length == 5 ? args[3] : settings.HardwareDebuggerSerialPort;
+			await RunRaspberryPiSessionAsync(address, targetMac[0], serialPort, tftpRoot, timeout, token);
 		}
 		finally
 		{
@@ -410,13 +458,9 @@ internal static class Program
 		}
 	}
 
-	private static PhysicalAddress[] GetWakeTargetMacs()
+	private static PhysicalAddress[] GetWakeTargetMacs(MosaSettings settings)
 	{
-		if (!OperatingSystem.IsWindows())
-			throw new InvalidOperationException("Pass the target MAC on the command line when the Windows registry is unavailable.");
-
-		using var key = Registry.CurrentUser.OpenSubKey(@"Software\Mosa", false);
-		var value = key?.GetValue("DebugDeviceMAC", null, RegistryValueOptions.DoNotExpandEnvironmentNames) as string;
+		var value = settings.HardwareDebuggerTargetMac;
 		if (string.IsNullOrWhiteSpace(value))
 			throw new InvalidOperationException("Pass the target MAC or set DebugDeviceMAC under HKCU\\Software\\Mosa.");
 

@@ -79,7 +79,6 @@ public class PhysicalUnitTestSessionTests
 		{
 			started.Add(name);
 			Assert.DoesNotContain("wake", arguments);
-			Assert.DoesNotContain("shelly", arguments);
 			if (name == "tests" && createImage)
 				File.WriteAllBytes(Path.Combine(directory, "pxe", "unit-tests.img"), [1, 2, 3]);
 			if (name == "dhcp-4011") runner.Complete();
