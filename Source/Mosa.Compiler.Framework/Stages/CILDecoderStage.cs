@@ -686,7 +686,7 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 			case CILOpCode.Brfalse_s: return Branch1(context, stack, ConditionCode.Equal, instruction);
 			case CILOpCode.Brtrue: return Branch1(context, stack, ConditionCode.NotEqual, instruction);
 			case CILOpCode.Brtrue_s: return Branch1(context, stack, ConditionCode.NotEqual, instruction);
-			case CILOpCode.Call: return Call(context, stack, instruction);
+			case CILOpCode.Call: return Call(context, stack, instruction, prefixValues);
 			case CILOpCode.Calli: return false; // TODO: Not implemented in v1 either
 			case CILOpCode.Callvirt: return Callvirt(context, stack, instruction, prefixValues);
 			case CILOpCode.Castclass: return Castclass(context, stack, instruction);
@@ -1751,9 +1751,16 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 		}
 	}
 
-	private bool Call(Context context, Stack<StackEntry> stack, MosaInstruction instruction)
+	private bool Call(Context context, Stack<StackEntry> stack, MosaInstruction instruction, PrefixValues prefixValues)
 	{
 		var method = (MosaMethod)instruction.Operand;
+
+		// A static abstract interface member is called with a constrained. prefix and a plain call.
+		// The prefix names the type that supplies the implementation.
+		if (prefixValues.Constrained && method.DeclaringType.IsInterface && method.IsStatic)
+		{
+			method = ResolveStaticAbstractMethod(prefixValues.ContrainedType, method);
+		}
 
 		var operands = GetOperandParameters(stack, method.Signature.Parameters.Count, method.HasThis && !method.HasExplicitThis);
 
@@ -1778,6 +1785,125 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 		return true;
 	}
 
+	/// <summary>
+	/// Resolves a static abstract (or static virtual) interface member against the type named by
+	/// the constrained. prefix.
+	/// </summary>
+	/// <remarks>
+	/// MOSA instantiates generics entirely at compile time, so a static abstract member is bound
+	/// directly to the implementing type's static method and needs no runtime dispatch. When the
+	/// constrained type is still a generic parameter, the declared constraints are searched for
+	/// the interface that declares the member.
+	/// </remarks>
+	private MosaMethod ResolveStaticAbstractMethod(MosaType constrainedType, MosaMethod interfaceMethod)
+	{
+		// A static virtual interface member with a body is its own implementation.
+		if (interfaceMethod.HasImplementation)
+			return interfaceMethod;
+
+		var declaringInterface = interfaceMethod.DeclaringType;
+
+		// The constrained type may still be an open generic parameter. Search its declared
+		// constraints for the interface that declares the member.
+		if (constrainedType.IsVar || constrainedType.IsMVar)
+		{
+			foreach (var constraint in GetGenericParameterConstraints(constrainedType))
+			{
+				foreach (var constraintType in constraint.Types)
+				{
+					if (!constraintType.IsInterface)
+						continue;
+
+					if (!MosaTypeLayout.IsInterfaceOrBaseInterface(constraintType, declaringInterface))
+						continue;
+
+					var resolved = FindStaticImplementation(constraintType, interfaceMethod);
+
+					if (resolved != null)
+						return resolved;
+				}
+			}
+
+			throw new CompilerException($"Failed to resolve static abstract interface method {interfaceMethod.FullName} for generic parameter {constrainedType.FullName}");
+		}
+
+		var implementation = FindStaticImplementation(constrainedType, interfaceMethod);
+
+		if (implementation != null)
+			return implementation;
+
+		throw new CompilerException($"Failed to find static implementation of interface method {interfaceMethod.FullName} for type {constrainedType.FullName}");
+	}
+
+	/// <summary>
+	/// Finds the static method on <paramref name="type" /> or one of its base types that
+	/// implements <paramref name="interfaceMethod" />.
+	/// </summary>
+	private static MosaMethod FindStaticImplementation(MosaType type, MosaMethod interfaceMethod)
+	{
+		for (var current = type; current != null; current = current.BaseType)
+		{
+			foreach (var method in current.Methods)
+			{
+				if (!method.IsStatic)
+					continue;
+
+				if (method.HasOpenGenericParams)
+					continue;
+
+				if (!method.Name.Equals(interfaceMethod.Name))
+					continue;
+
+				if (!interfaceMethod.SameSignature(method))
+					continue;
+
+				return method;
+			}
+		}
+
+		return null;
+	}
+
+	/// <summary>
+	/// Gets the constraints declared for a generic parameter type.
+	/// </summary>
+	private IEnumerable<MosaGenericParameterConstraint> GetGenericParameterConstraints(MosaType genericParameter)
+	{
+		var index = genericParameter.GenericParamIndex;
+
+		if (index == null)
+			yield break;
+
+		var position = index.Value;
+
+		// A type parameter is constrained by its declaring type or method.
+		var declaringMethod = Method;
+
+		if (declaringMethod != null
+			&& declaringMethod.GenericArguments.Count > position
+			&& declaringMethod.GenericArguments[position] == genericParameter
+			&& position < declaringMethod.GenericParameterConstraints.Count)
+		{
+			yield return declaringMethod.GenericParameterConstraints[position];
+			yield break;
+		}
+
+		var declaringType = Method?.DeclaringType;
+
+		while (declaringType != null)
+		{
+			if (declaringType.GenericArguments.Count > position
+				&& declaringType.GenericArguments[position] == genericParameter
+				&& position < declaringType.GenericParameterConstraints.Count)
+			{
+				yield return declaringType.GenericParameterConstraints[position];
+				yield break;
+			}
+
+			declaringType = declaringType.DeclaringType;
+		}
+	}
+
 	private bool Callvirt(Context context, Stack<StackEntry> stack, MosaInstruction instruction, PrefixValues prefixValues)
 	{
 		var method = (MosaMethod)instruction.Operand;
@@ -1798,6 +1924,18 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 		if (prefixValues.Constrained)
 		{
 			var type = prefixValues.ContrainedType;
+
+			// A static abstract interface member reached through callvirt resolves the same way as
+			// through call.
+			if (method.DeclaringType.IsInterface && method.IsStatic)
+			{
+				method = ResolveStaticAbstractMethod(type, method);
+
+				var staticSymbol = Operand.CreateLabel(method, Is32BitPlatform);
+				context.AppendInstruction(IR.CallStatic, result, staticSymbol, operands);
+
+				return true;
+			}
 
 			if (type.IsValueType)
 			{
@@ -5653,14 +5791,30 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 		return intrinsic;
 	}
 
-	private static MosaMethod GetMethodOrOverride(MosaType type, MosaMethod method)
+	private MosaMethod GetMethodOrOverride(MosaType type, MosaMethod method)
 	{
+		if (method.DeclaringType.IsInterface && MosaTypeLayout.ImplementsInterface(type, method.DeclaringType))
+		{
+			var slot = TypeLayout.GetMethodSlot(method);
+			var table = TypeLayout.GetInterfaceTable(type, method.DeclaringType);
+
+			if (table != null && slot < table.Length && table[slot] != null)
+				return table[slot];
+		}
+
 		var implMethod = type.FindMethodBySignature(method.Name, method.Signature);
 
 		if (implMethod != null)
 			return implMethod;
 
-		return method;
+		// The type provides no override, so a default interface implementation is used when the
+		// interface method has a body.
+		if (method.HasImplementation)
+			return method;
+
+		// Binding an abstract interface method here would emit a call to a method that is never
+		// compiled, producing a dangling call target with no diagnostic.
+		throw new CompilerException($"Failed to find implementation of interface method {method.FullName} for constrained type {type.FullName}");
 	}
 
 	#region Array Helpers

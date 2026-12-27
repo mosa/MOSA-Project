@@ -902,6 +902,12 @@ public sealed class MethodCompiler
 		else if (type.IsValueType)
 			return ElementType.ValueType;
 
+		// An unsubstituted generic parameter has no concrete representation. MOSA closes generics
+		// at compile time, so this is only reached while decoding a signature that has not been
+		// specialized yet; treat it as a value type, which is the conservative choice.
+		if (type.IsVar || type.IsMVar)
+			return ElementType.ValueType;
+
 		throw new CompilerException($"Cannot translate to ElementType from Type: {type}");
 	}
 
@@ -924,6 +930,12 @@ public sealed class MethodCompiler
 		else if (type.IsPointer)
 			return is32BitPlatform ? PrimitiveType.Int32 : PrimitiveType.Int64;
 		else if (type.IsValueType)
+			return PrimitiveType.ValueType;
+
+		// An unsubstituted generic parameter has no concrete representation. MOSA closes generics
+		// at compile time, so this is only reached while decoding a signature that has not been
+		// specialized yet; treat it as a value type, which is the conservative choice.
+		if (type.IsVar || type.IsMVar)
 			return PrimitiveType.ValueType;
 
 		throw new CompilerException($"Cannot translate to PrimitiveType from Type: {type}");

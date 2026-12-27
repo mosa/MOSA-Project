@@ -419,10 +419,15 @@ public sealed class MetadataStage : BaseCompilerStage
 		// 3. Pointers to Method Definitions
 		foreach (var method in interfaceMethodTable)
 		{
-			// Create definition and get the symbol
-			var methodDefinitionSymbol = CreateMethodDefinition(method);
+			// A null entry is a non-dispatchable interface slot (static or body-less member).
+			// The slot is preserved so existing slot indices do not shift.
+			if (method != null)
+			{
+				// Create definition and get the symbol
+				var methodDefinitionSymbol = CreateMethodDefinition(method);
 
-			Linker.Link(LinkType.AbsoluteAddress, NativePatchType, interfaceMethodTableSymbol, writer.GetPosition(), methodDefinitionSymbol, 0);
+				Linker.Link(LinkType.AbsoluteAddress, NativePatchType, interfaceMethodTableSymbol, writer.GetPosition(), methodDefinitionSymbol, 0);
+			}
 			writer.WriteZeroBytes(NativePointerSize);
 		}
 
@@ -545,30 +550,23 @@ public sealed class MetadataStage : BaseCompilerStage
 			Linker.Link(LinkType.AbsoluteAddress, NativePatchType, propertyDefSymbol, writer2.GetPosition(), Metadata.TypeDefinition + property.PropertyType.FullName, 0);
 			writer2.WriteZeroBytes(NativePointerSize);
 
-			// If the type is a interface then skip linking the methods
-			if (!type.IsInterface)
-			{
-				// TODO: Replace .HasImpelement with .HasCode
+			// Interface accessors are linked when they have an implementation, which is the case
+			// for default interface implementations. Accessors without a body stay null.
+			// TODO: Replace .HasImpelement with .HasCode
 
-				// 5. Pointer to Getter Method Definition
-				if (property.GetterMethod != null && property.GetterMethod.HasImplementation && !property.GetterMethod.HasOpenGenericParams)
-				{
-					Linker.Link(LinkType.AbsoluteAddress, NativePatchType, propertyDefSymbol, writer2.GetPosition(), Metadata.MethodDefinition + property.GetterMethod.FullName, 0);
-				}
-				writer2.WriteZeroBytes(NativePointerSize);
-
-				// 6. Pointer to Setter Method Definition
-				if (property.SetterMethod != null && property.SetterMethod.HasImplementation && !property.SetterMethod.HasOpenGenericParams)
-				{
-					Linker.Link(LinkType.AbsoluteAddress, NativePatchType, propertyDefSymbol, writer2.GetPosition(), Metadata.MethodDefinition + property.SetterMethod.FullName, 0);
-				}
-				writer2.WriteZeroBytes(NativePointerSize);
-			}
-			else
+			// 5. Pointer to Getter Method Definition
+			if (property.GetterMethod != null && property.GetterMethod.HasImplementation && !property.GetterMethod.HasOpenGenericParams)
 			{
-				// Fill 5 and 6 with zeros.
-				writer.WriteZeroBytes(NativePointerSize * 2);
+				Linker.Link(LinkType.AbsoluteAddress, NativePatchType, propertyDefSymbol, writer2.GetPosition(), Metadata.MethodDefinition + property.GetterMethod.FullName, 0);
 			}
+			writer2.WriteZeroBytes(NativePointerSize);
+
+			// 6. Pointer to Setter Method Definition
+			if (property.SetterMethod != null && property.SetterMethod.HasImplementation && !property.SetterMethod.HasOpenGenericParams)
+			{
+				Linker.Link(LinkType.AbsoluteAddress, NativePatchType, propertyDefSymbol, writer2.GetPosition(), Metadata.MethodDefinition + property.SetterMethod.FullName, 0);
+			}
+			writer2.WriteZeroBytes(NativePointerSize);
 
 			// Add pointer to properties table
 			Linker.Link(LinkType.AbsoluteAddress, NativePatchType, propertiesTableSymbol, writer.GetPosition(), propertyDefSymbol, 0);

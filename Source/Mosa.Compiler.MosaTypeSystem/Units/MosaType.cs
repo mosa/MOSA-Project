@@ -109,6 +109,14 @@ public class MosaType : MosaUnit, IEquatable<MosaType>
 	/// </summary>
 	public IReadOnlyList<MosaGenericParameterVariance> GenericParameterVariances { get; private set; }
 
+	private List<MosaGenericParameterConstraint> genericParameterConstraints;
+
+	/// <summary>
+	/// Gets the constraints declared for each generic type parameter, in declaration order.
+	/// Empty when the type declares no generic parameters.
+	/// </summary>
+	public IReadOnlyList<MosaGenericParameterConstraint> GenericParameterConstraints { get; private set; }
+
 	public bool IsUI1 => IsU1 || IsI1;
 
 	public bool IsUI2 => IsU2 || IsI2;
@@ -163,6 +171,8 @@ public class MosaType : MosaUnit, IEquatable<MosaType>
 		GenericArguments = genericArguments = new GenericArgumentsCollection();
 
 		GenericParameterVariances = (genericParameterVariances = new List<MosaGenericParameterVariance>()).AsReadOnly();
+
+		GenericParameterConstraints = (genericParameterConstraints = new List<MosaGenericParameterConstraint>()).AsReadOnly();
 	}
 
 	internal override MosaType Clone()
@@ -178,6 +188,8 @@ public class MosaType : MosaUnit, IEquatable<MosaType>
 		result.GenericArguments = result.genericArguments = new GenericArgumentsCollection(genericArguments);
 
 		result.GenericParameterVariances = result.genericParameterVariances = new List<MosaGenericParameterVariance>(genericParameterVariances);
+
+		result.GenericParameterConstraints = result.genericParameterConstraints = genericParameterConstraints.Select(x => x.Clone()).ToList();
 
 		return result;
 	}
@@ -271,6 +283,8 @@ public class MosaType : MosaUnit, IEquatable<MosaType>
 		public GenericArgumentsCollection GenericArguments => type.genericArguments;
 
 		public IList<MosaGenericParameterVariance> GenericParameterVariances => type.genericParameterVariances;
+
+		public IList<MosaGenericParameterConstraint> GenericParameterConstraints => type.genericParameterConstraints;
 
 		public MosaType? ElementType { set => type.ElementType = value; }
 

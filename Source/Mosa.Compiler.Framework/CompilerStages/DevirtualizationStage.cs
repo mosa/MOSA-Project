@@ -23,6 +23,13 @@ public sealed class DevirtualizationStage : BaseCompilerStage
 			if (HasInterface(type))
 				continue;
 
+			// Interface methods are dispatched through the interface method table, never through a
+			// class vtable, so devirtualization does not apply to them. Marking one devirtualized
+			// would make it eligible for inlining; an inlined method stops before code generation,
+			// leaving a null code pointer in the interface method table.
+			if (type.IsInterface)
+				continue;
+
 			foreach (var method in type.Methods)
 			{
 				if (method.IsStatic || !method.IsVirtual || method.HasOpenGenericParams)

@@ -20,6 +20,7 @@ internal class ClrMetadataResolver
 
 	private readonly Queue<MosaUnit?> resolveQueue = new();
 	private readonly Queue<MosaType?> arrayResolveQueue = new();
+	private readonly List<MosaMethod> genericInterfaceMethodInstances = new();
 
 	public void EnqueueForResolve(MosaUnit? unit)
 	{
@@ -140,6 +141,169 @@ internal class ClrMetadataResolver
 			var type = arrayResolveQueue.Dequeue();
 			ResolveSZArray(type);
 		}
+
+		ResolveGenericInterfaceImplementations();
+	}
+
+	/// <summary>
+	/// Creates closed implementations for generic interface methods discovered while resolving
+	/// method bodies. This runs before type layout is constructed so method lists and dispatch
+	/// slots remain stable throughout compilation.
+	/// </summary>
+	private void ResolveGenericInterfaceImplementations()
+	{
+		var processedRequests = 0;
+
+		while (true)
+		{
+			while (resolveQueue.Count > 0)
+			{
+				var unit = resolveQueue.Dequeue();
+
+				switch (unit)
+				{
+					case MosaType type:
+						ResolveType(type);
+						break;
+					case MosaField field:
+						ResolveField(field);
+						break;
+					case MosaMethod method:
+						ResolveMethod(method);
+						break;
+					case MosaProperty property:
+						ResolveProperty(property);
+						break;
+				}
+			}
+
+			if (processedRequests == genericInterfaceMethodInstances.Count)
+				return;
+
+			var requests = genericInterfaceMethodInstances.Skip(processedRequests).ToArray();
+			processedRequests = genericInterfaceMethodInstances.Count;
+
+			foreach (var interfaceMethod in requests)
+			{
+				if (interfaceMethod.HasOpenGenericParams || interfaceMethod.GenericArguments.Count == 0)
+					continue;
+
+				// Closing a method appends it to a type's method list and can discover more types.
+				// Snapshot the candidates so resolution never mutates an active enumeration.
+				var candidateTypes = metadata.TypeSystem.AllTypes.ToArray();
+
+				foreach (var type in candidateTypes)
+				{
+					if (type.IsInterface || type.IsModule || type.HasOpenGenericParams)
+						continue;
+
+					if (!ImplementsInterface(type, interfaceMethod.DeclaringType))
+						continue;
+
+					CloseGenericInterfaceImplementation(type, interfaceMethod);
+				}
+			}
+		}
+	}
+
+	private static bool ImplementsInterface(MosaType type, MosaType interfaceType)
+	{
+		for (var current = type; current != null; current = current.BaseType)
+		{
+			foreach (var declared in current.Interfaces)
+			{
+				if (new SigComparer().Equals(declared.GetTypeSig(), interfaceType.GetTypeSig()))
+					return true;
+			}
+		}
+
+		return false;
+	}
+
+	private void CloseGenericInterfaceImplementation(MosaType type, MosaMethod interfaceMethod)
+	{
+		var interfaceDefinition = FindOpenGenericDefinition(interfaceMethod);
+
+		if (interfaceDefinition == null)
+			return;
+
+		for (var current = type; current != null; current = current.BaseType)
+		{
+			foreach (var candidate in current.Methods.ToArray())
+			{
+				if (candidate.HasOpenGenericParams && candidate.GenericArguments.Count == 0)
+					continue;
+
+				if (!IsGenericMethodMatch(interfaceDefinition, candidate, current))
+					continue;
+
+				var definition = FindOpenGenericDefinition(candidate) ?? candidate;
+				var resolver = CreateTypeResolver(current);
+				var genericArguments = interfaceMethod.GenericArguments.GetGenericArguments();
+
+				// Interface dispatch is built for the concrete type. Attach an inherited closure to
+				// that type as well, so its class method table contains the closed target.
+				metadata.Loader.LoadGenericMethodInstance(definition.GetMethodDef(), type, genericArguments, resolver);
+				return;
+			}
+		}
+	}
+
+	private static MosaMethod? FindOpenGenericDefinition(MosaMethod method)
+	{
+		var definition = method.GetUnderlyingObject<UnitDesc<MethodDef, MethodSig>>()?.Definition;
+
+		if (definition == null)
+			return null;
+
+		foreach (var candidate in method.DeclaringType.Methods)
+		{
+			var candidateDefinition = candidate.GetUnderlyingObject<UnitDesc<MethodDef, MethodSig>>()?.Definition;
+
+			if (candidateDefinition == definition && candidate.GenericArguments.Count > 0 && candidate.HasOpenGenericParams)
+				return candidate;
+		}
+
+		return method.HasOpenGenericParams ? method : null;
+	}
+
+	private GenericArgumentResolver CreateTypeResolver(MosaType type)
+	{
+		var resolver = new GenericArgumentResolver();
+
+		if (type.GenericArguments.Count > 0)
+			resolver.PushTypeGenericArguments(type.GenericArguments.GetGenericArguments());
+
+		return resolver;
+	}
+
+	private bool IsGenericMethodMatch(MosaMethod interfaceMethod, MosaMethod candidate, MosaType candidateType)
+	{
+		if (candidate.IsStatic || candidate.IsConstructor || candidate.IsTypeConstructor)
+			return false;
+
+		if (candidate.GenericArguments.Count != interfaceMethod.GenericArguments.Count)
+			return false;
+
+		if (GetNonExplicitMethodName(candidate) != GetNonExplicitMethodName(interfaceMethod))
+			return false;
+
+		var interfaceResolver = CreateTypeResolver(interfaceMethod.DeclaringType);
+		var candidateResolver = CreateTypeResolver(candidateType);
+		var comparer = new SigComparer();
+
+		var interfaceSignature = interfaceResolver.Resolve(interfaceMethod.GetMethodSig());
+		var candidateSignature = candidateResolver.Resolve(candidate.GetMethodSig());
+
+		return interfaceSignature != null
+			&& candidateSignature != null
+			&& comparer.Equals(interfaceSignature, candidateSignature);
+	}
+
+	private static string GetNonExplicitMethodName(MosaMethod method)
+	{
+		var position = method.Name.LastIndexOf('.');
+		return position < 0 ? method.Name : method.Name.Substring(position + 1);
 	}
 
 	private void ResolveInterfacesInBaseTypes(MosaType.Mutator mosaType, MosaType baseType)
@@ -270,6 +434,8 @@ internal class ClrMetadataResolver
 			if (definition == null)
 				throw new InvalidOperationCompilerException("Source type definition is null!");
 
+			ResolveGenericParameterConstraints(mosaType, definition, resolver);
+
 			ResolveCustomAttributes(mosaType, definition);
 		}
 
@@ -347,6 +513,7 @@ internal class ClrMetadataResolver
 		}
 
 		using var mosaMethod = metadata.Controller.MutateMethod(method);
+		mosaMethod.Overrides.Clear();
 		var desc = method.GetUnderlyingObject<UnitDesc<MethodDef, MethodSig>>();
 
 		if (desc == null)
@@ -386,10 +553,12 @@ internal class ClrMetadataResolver
 
 		mosaMethod.Signature = new MosaMethodSignature(returnType, pars);
 
+		ResolveGenericParameterConstraints(mosaMethod, desc.Definition, resolver);
+
 		foreach (var methodImpl in desc.Definition.Overrides)
 		{
 			Debug.Assert(methodImpl.MethodBody == desc.Definition);
-			mosaMethod.Overrides.Add(ResolveMethodOperand(methodImpl.MethodDeclaration, null));
+			mosaMethod.Overrides.Add(ResolveMethodOperand(methodImpl.MethodDeclaration, resolver));
 		}
 
 		if (desc.Definition.HasBody)
@@ -400,6 +569,65 @@ internal class ClrMetadataResolver
 		mosaMethod.HasOpenGenericParams = hasOpening;
 
 		ResolveCustomAttributes(mosaMethod, desc.Definition);
+	}
+
+	/// <summary>
+	/// Resolves the type constraints declared for each generic parameter of a type.
+	/// </summary>
+	private void ResolveGenericParameterConstraints(MosaType.Mutator mosaType, TypeDef definition, GenericArgumentResolver resolver)
+	{
+		if (!definition.HasGenericParameters)
+			return;
+
+		var genericParameters = definition.GenericParameters;
+
+		for (var i = 0; i < genericParameters.Count && i < mosaType.GenericParameterConstraints.Count; i++)
+		{
+			ResolveConstraintTypes(mosaType.GenericParameterConstraints[i], genericParameters[i], resolver);
+		}
+	}
+
+	/// <summary>
+	/// Resolves the type constraints declared for each generic parameter of a method.
+	/// </summary>
+	private void ResolveGenericParameterConstraints(MosaMethod.Mutator mosaMethod, MethodDef definition, GenericArgumentResolver resolver)
+	{
+		if (!definition.HasGenericParameters)
+			return;
+
+		var genericParameters = definition.GenericParameters;
+
+		for (var i = 0; i < genericParameters.Count && i < mosaMethod.GenericParameterConstraints.Count; i++)
+		{
+			ResolveConstraintTypes(mosaMethod.GenericParameterConstraints[i], genericParameters[i], resolver);
+		}
+	}
+
+	/// <summary>
+	/// Resolves the type constraints of a single generic parameter, substituting any generic
+	/// arguments from the enclosing context.
+	/// </summary>
+	private void ResolveConstraintTypes(MosaGenericParameterConstraint constraint, GenericParam genericParam, GenericArgumentResolver resolver)
+	{
+		constraint.MutableTypes.Clear();
+
+		foreach (var genericParamConstraint in genericParam.GenericParamConstraints)
+		{
+			var typeDefOrRef = genericParamConstraint.Constraint;
+
+			if (typeDefOrRef == null)
+				continue;
+
+			var typeSig = resolver.Resolve(typeDefOrRef.ToTypeSig());
+
+			if (typeSig == null)
+				continue;
+
+			var mosaType = metadata.Loader.GetType(typeSig);
+
+			if (mosaType != null)
+				constraint.MutableTypes.Add(mosaType);
+		}
 	}
 
 	private static int ResolveOffset(CilBody body, Instruction? instruction)
@@ -594,7 +822,14 @@ internal class ClrMetadataResolver
 		if (resolver != null)
 		{
 			if (operand is MethodSpec spec)
-				return metadata.Loader.LoadGenericMethodInstance(spec, resolver);
+			{
+				var instance = metadata.Loader.LoadGenericMethodInstance(spec, resolver);
+
+				if (instance.DeclaringType.IsInterface && !instance.HasOpenGenericParams && instance.GenericArguments.Count > 0)
+					genericInterfaceMethodInstances.Add(instance);
+
+				return instance;
+			}
 
 			if (operand.DeclaringType.TryGetArraySig() != null || operand.DeclaringType.TryGetSZArraySig() != null)
 				return ResolveArrayMethod(operand, resolver);

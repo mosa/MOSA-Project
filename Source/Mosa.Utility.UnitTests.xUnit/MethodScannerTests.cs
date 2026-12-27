@@ -123,6 +123,46 @@ public class MethodScannerTests
 		Assert.Same(expected, fixture.Layout.GetInterfaceTable(concrete, interfaceType)[0]);
 	}
 
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public void DefaultInterfaceMethodSchedulesInterfaceBodyInEitherDiscoveryOrder(bool allocateFirst)
+	{
+		using var fixture = new Fixture();
+		var interfaceType = fixture.Type("IDefaultValue");
+		var interfaceMethod = fixture.Method("IDefaultValue", "GetValue");
+		var concreteType = fixture.Type("DefaultValue");
+
+		Assert.Same(interfaceMethod, Assert.Single(fixture.Layout.GetInterfaceTable(concreteType, interfaceType)));
+
+		if (allocateFirst)
+			fixture.Scanner.TypeAllocated(concreteType, null);
+
+		fixture.Scanner.InterfaceMethodInvoked(interfaceMethod, null);
+
+		if (!allocateFirst)
+			fixture.Scanner.TypeAllocated(concreteType, null);
+
+		Assert.Contains(interfaceMethod, fixture.Scheduled);
+	}
+
+	[Fact]
+	public void ClosedGenericInterfaceMethodMapsToClosedImplementation()
+	{
+		using var fixture = new Fixture();
+		var interfaceType = fixture.Type("IGenericMethodValue");
+		var concreteType = fixture.Type("GenericMethodValue");
+		var interfaceMethod = interfaceType.Methods.Single(method => method.Name == "Echo" && !method.HasOpenGenericParams);
+		var table = fixture.Layout.GetInterfaceTable(concreteType, interfaceType);
+		var slot = fixture.Layout.GetMethodSlot(interfaceMethod);
+		var implementation = table[slot];
+
+		Assert.NotNull(implementation);
+		Assert.False(implementation.HasOpenGenericParams);
+		Assert.Equal(concreteType, implementation.DeclaringType);
+		Assert.Equal(interfaceMethod.Signature.ReturnType, implementation.Signature.ReturnType);
+	}
+
 	[Fact]
 	public void ReflectiveConstructionRootsPossibleConstructors()
 	{

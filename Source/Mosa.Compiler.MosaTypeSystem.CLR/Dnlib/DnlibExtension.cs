@@ -104,6 +104,11 @@ internal static class DnlibExtension
 		return method.GetUnderlyingObject<UnitDesc<MethodDef, MethodSig>>()?.Signature ?? throw new InvalidOperationCompilerException("Method signature is null!");
 	}
 
+	public static MethodDef GetMethodDef(this MosaMethod method)
+	{
+		return method.GetUnderlyingObject<UnitDesc<MethodDef, MethodSig>>()?.Definition ?? throw new InvalidOperationCompilerException("Method definition is null!");
+	}
+
 	public static FieldSig GetFieldSig(this MosaField field)
 	{
 		return field.GetUnderlyingObject<UnitDesc<FieldDef, FieldSig>>()?.Signature ?? throw new InvalidOperationCompilerException("Field signature is null!");

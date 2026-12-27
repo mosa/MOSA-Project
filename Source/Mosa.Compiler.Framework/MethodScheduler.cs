@@ -133,9 +133,9 @@ public sealed class MethodScheduler
 		if (type.IsModule)
 			return false;
 
-		if (type.IsInterface)
-			return false;
-
+		// Interface types are schedulable so that default interface implementations (interface
+		// methods with a body) are compiled. Members without a body are still rejected by the
+		// method-level gate below.
 		if (type.HasOpenGenericParams || type.IsPointer)
 			return false;
 
@@ -145,6 +145,11 @@ public sealed class MethodScheduler
 	public bool IsCompilable(MosaMethod method)
 	{
 		if (method.IsAbstract && !method.HasImplementation)
+			return false;
+
+		// Static abstract interface members have no body and are resolved against the
+		// implementing type at the call site; they are never compiled directly.
+		if (method.IsStatic && method.IsAbstract)
 			return false;
 
 		if (method.HasOpenGenericParams)
