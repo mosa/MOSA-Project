@@ -158,11 +158,21 @@ public class MethodScanner
 
 			var interfaceMethodTable = TypeLayout.GetInterfaceTable(type, interfaceType);
 
+			if (interfaceMethodTable == null)
+				continue;
+
 			var list = interfaceSlots.Get(interfaceType);
 
 			foreach (var slot in list)
 			{
+				if (slot >= interfaceMethodTable.Length)
+					continue;
+
 				var imethod = interfaceMethodTable[slot];
+
+				// A null entry is a non-dispatchable interface slot (static or body-less member).
+				if (imethod == null)
+					continue;
 
 				ScheduleMethod(imethod);
 			}
@@ -241,7 +251,14 @@ public class MethodScanner
 
 				var interfaceMethodTable = TypeLayout.GetInterfaceTable(type, interfaceType); // this can be slow
 
+				if (interfaceMethodTable == null || slot >= interfaceMethodTable.Length)
+					continue;
+
 				var imethod = interfaceMethodTable[slot];
+
+				// A null entry is a non-dispatchable interface slot (static or body-less member).
+				if (imethod == null)
+					continue;
 
 				// schedule this type's interface method implementation
 				ScheduleMethod(imethod);
@@ -272,6 +289,16 @@ public class MethodScanner
 
 		lock (_lock)
 		{
+			// A default interface implementation is dispatched directly from the interface method
+			// table, so the interface method itself is the compilation target. Interface types are
+			// never in allocatedTypes and have no derived types, so the virtual path below would
+			// never schedule it.
+			if (method.DeclaringType.IsInterface && method.HasImplementation)
+			{
+				ScheduleMethod(method);
+				return;
+			}
+
 			if (method.IsStatic || method.IsConstructor || method.DeclaringType.IsValueType || direct)
 			{
 				ScheduleMethod(method);

@@ -308,6 +308,10 @@ public class MosaTypeLayout
 				// A variance-closed interface is satisfied by the declared interface it converts from.
 				if (GenericVariance.IsVariantCompatible(interfaceType, declared))
 					return true;
+
+				// An interface inherited through another interface is also satisfied.
+				if (IsInterfaceOrBaseInterface(declared, interfaceType))
+					return true;
 			}
 		}
 
@@ -315,8 +319,62 @@ public class MosaTypeLayout
 	}
 
 	/// <summary>
-	/// Gets every interface the type satisfies, including interfaces inherited from base types
-	/// and interfaces reachable through a variance conversion.
+	/// Gets every interface <paramref name="interfaceType" /> inherits from, transitively.
+	/// </summary>
+	public static List<MosaType> GetBaseInterfaces(MosaType interfaceType)
+	{
+		var result = new List<MosaType>();
+		var visited = new HashSet<MosaType>();
+		var queue = new Queue<MosaType>();
+
+		foreach (var declared in interfaceType.Interfaces)
+		{
+			queue.Enqueue(declared);
+		}
+
+		while (queue.Count > 0)
+		{
+			var current = queue.Dequeue();
+
+			if (!visited.Add(current))
+				continue;
+
+			result.Add(current);
+
+			foreach (var declared in current.Interfaces)
+			{
+				queue.Enqueue(declared);
+			}
+		}
+
+		return result;
+	}
+
+	/// <summary>
+	/// Determines whether <paramref name="candidate" /> is <paramref name="interfaceType" /> or
+	/// one of the interfaces it inherits from.
+	/// </summary>
+	public static bool IsInterfaceOrBaseInterface(MosaType interfaceType, MosaType candidate)
+	{
+		if (candidate == null)
+			return false;
+
+		if (SignatureComparer.Equals(interfaceType, candidate))
+			return true;
+
+		foreach (var baseInterface in GetBaseInterfaces(interfaceType))
+		{
+			if (SignatureComparer.Equals(baseInterface, candidate))
+				return true;
+		}
+
+		return false;
+	}
+
+	/// <summary>
+	/// Gets every interface the type satisfies, including interfaces inherited from base types,
+	/// interfaces inherited through other interfaces, and interfaces reachable through a
+	/// variance conversion.
 	/// </summary>
 	public List<MosaType> GetInterfaces(MosaType type)
 	{
@@ -330,9 +388,20 @@ public class MosaTypeLayout
 			}
 		}
 
+		// Interfaces inherited through another interface are part of the type's interface set.
+		var declaredCount = result.Count;
+
+		for (var i = 0; i < declaredCount; i++)
+		{
+			foreach (var inherited in GetBaseInterfaces(result[i]))
+			{
+				result.AddIfNew(inherited);
+			}
+		}
+
 		// Variance-closed interfaces are discovered from the declared interfaces, so the
 		// result stays bounded by the closed interfaces already present in the type system.
-		var declaredCount = result.Count;
+		declaredCount = result.Count;
 
 		for (var i = 0; i < declaredCount; i++)
 		{
@@ -465,27 +534,63 @@ public class MosaTypeLayout
 					implementationType = implementationType.BaseType;
 			}
 
+			// The requested interface may be reached only through interface inheritance, in which
+			// case no type in the base chain declares it directly. The requested interface is then
+			// its own declared form, so its own method list defines the dispatch surface.
+			if (declaredInterface == null)
+			{
+				implementationType = type;
+				declaredInterface = interfaceType;
+			}
+
 			if (implementationType == null || declaredInterface == null)
 				throw new InvalidOperationCompilerException($"Missing interface declaration for type {type} and interface {interfaceType}");
 
-			// The declared interface and the requested interface share an open generic definition,
-			// so their method tables have the same length and slot order. Signatures are matched
-			// against the declared interface because that is what the type actually implements.
-			if (declaredInterface.Methods.Count != interfaceType.Methods.Count)
-				throw new InvalidOperationCompilerException($"Interface method count mismatch between {declaredInterface} and {interfaceType}");
+			// Closed generic instances are appended to each constructed type independently. Only
+			// interfaces with generic methods need the requested list as their dispatch surface;
+			// ordinary and variant interfaces retain the declared-interface mapping used for arrays
+			// and variance conversions.
+			var dispatchInterface = HasGenericMethods(interfaceType) ? interfaceType : declaredInterface;
+			var methodTable = new MosaMethod[dispatchInterface.Methods.Count];
 
-			var methodTable = new MosaMethod[declaredInterface.Methods.Count];
-
-			for (var slot = 0; slot < declaredInterface.Methods.Count; slot++)
+			for (var slot = 0; slot < dispatchInterface.Methods.Count; slot++)
 			{
-				methodTable[slot] = FindInterfaceMethod(implementationType, declaredInterface.Methods[slot]);
+				var interfaceMethod = dispatchInterface.Methods[slot];
+
+				// Static members, constructors, and open generic definitions never produce a
+				// callable interface-table entry. Their slots are retained so indices do not shift.
+				if (!IsDispatchableInterfaceMethod(interfaceMethod) || interfaceMethod.HasOpenGenericParams)
+				{
+					methodTable[slot] = null;
+					continue;
+				}
+
+				var method = FindInterfaceMethod(implementationType, interfaceMethod);
+
+				// Fall back to a default implementation when the type provides no implementation.
+				method ??= FindDefaultInterfaceMethod(declaredInterface, interfaceType, interfaceMethod);
+
+				if (method == null)
+					throw new InvalidOperationCompilerException($"Failed to find implicit interface implementation for type {type} and interface method {interfaceMethod}");
+
+				methodTable[slot] = method;
 			}
 
-			ScanExplicitInterfaceImplementations(implementationType, declaredInterface, methodTable);
+			ScanExplicitInterfaceImplementations(implementationType, dispatchInterface, methodTable);
 
 			for (var slot = 0; slot < methodTable.Length; slot++)
 			{
 				var method = methodTable[slot];
+
+				if (method == null)
+					continue;
+
+				// A default interface implementation is dispatched directly from the interface method
+				// table. Remapping it through the concrete class vtable would resolve to an unrelated
+				// method, because its slot is an interface slot rather than a class slot.
+				if (method.DeclaringType.IsInterface)
+					continue;
+
 				if (method.IsVirtual && !method.IsFinal)
 					methodTable[slot] = GetMethodBySlot(type, GetMethodSlot(method));
 			}
@@ -955,6 +1060,9 @@ public class MosaTypeLayout
 		{
 			foreach (var overrideTarget in method.Overrides)
 			{
+				if (overrideTarget == null)
+					continue;
+
 				// Get clean name for overrideTarget
 				var cleanOverrideTargetName = GetNonExplicitMethodName(overrideTarget);
 
@@ -964,8 +1072,12 @@ public class MosaTypeLayout
 					// Get clean name for interfaceMethod
 					var cleanInterfaceMethodName = GetNonExplicitMethodName(interfaceMethod);
 
-					// Check that the signatures match, the types and the names
-					if (overrideTarget.SameSignature(interfaceMethod) && overrideTarget.DeclaringType.Equals(interfaceType) && cleanOverrideTargetName.Equals(cleanInterfaceMethodName))
+					// Check that the signatures match, the types and the names. The override may
+					// target the interface being built or any interface it inherits from; both map
+					// onto the same dispatch slot.
+					if (overrideTarget.SameSignature(interfaceMethod)
+						&& IsInterfaceOrBaseInterface(interfaceType, overrideTarget.DeclaringType)
+						&& cleanOverrideTargetName.Equals(cleanInterfaceMethodName))
 					{
 						methodTable[slot] = method;
 					}
@@ -973,6 +1085,139 @@ public class MosaTypeLayout
 				}
 			}
 		}
+	}
+
+	/// <summary>
+	/// Determines whether an interface method occupies a dispatch slot. Static members and
+	/// constructors are never dispatched through the interface method table.
+	/// </summary>
+	private static bool IsDispatchableInterfaceMethod(MosaMethod method)
+	{
+		if (method.IsStatic)
+			return false;
+
+		if (method.IsConstructor || method.IsTypeConstructor)
+			return false;
+
+		return true;
+	}
+
+	private static bool IsInterfaceMethodMatch(MosaMethod candidate, MosaMethod interfaceMethod)
+	{
+		if (candidate.HasOpenGenericParams)
+			return false;
+
+		if (candidate.IsStatic != interfaceMethod.IsStatic || candidate.HasThis != interfaceMethod.HasThis)
+			return false;
+
+		if (candidate.IsConstructor || candidate.IsTypeConstructor)
+			return false;
+
+		// Arity is part of interface identity only when the interface method itself is generic.
+		if (interfaceMethod.GenericArguments.Count > 0
+			&& candidate.GenericArguments.Count != interfaceMethod.GenericArguments.Count)
+			return false;
+
+		return candidate.SameSignature(interfaceMethod);
+	}
+
+	private static bool HasGenericMethods(MosaType interfaceType)
+	{
+		foreach (var method in interfaceType.Methods)
+		{
+			if (method.GenericArguments.Count > 0)
+				return true;
+		}
+
+		return false;
+	}
+
+	/// <summary>
+	/// Finds the method on <paramref name="interfaceType" /> matching <paramref name="interfaceMethod" />.
+	/// </summary>
+	private static MosaMethod FindMatchingInterfaceMethod(MosaType interfaceType, MosaMethod interfaceMethod)
+	{
+		var cleanInterfaceMethodName = GetNonExplicitMethodName(interfaceMethod);
+
+		foreach (var method in interfaceType.Methods)
+		{
+			if (method.HasOpenGenericParams)
+				continue;
+
+			if (!cleanInterfaceMethodName.Equals(GetNonExplicitMethodName(method)))
+				continue;
+
+			if (interfaceMethod.SameSignature(method))
+				return method;
+		}
+
+		return null;
+	}
+
+	/// <summary>
+	/// Finds a default implementation for <paramref name="interfaceMethod" />, searching the
+	/// declared interface, the requested (possibly variance-closed) interface, and any interface
+	/// they inherit from. Returns <c>null</c> when no default implementation exists.
+	/// </summary>
+	private static MosaMethod FindDefaultInterfaceMethod(MosaType declaredInterface, MosaType interfaceType, MosaMethod interfaceMethod)
+	{
+		// A default implementation on the declared interface itself.
+		if (interfaceMethod.HasImplementation)
+			return interfaceMethod;
+
+		// A default implementation on the requested interface, which may be a variance-closed
+		// form of the declared interface.
+		var target = FindMatchingInterfaceMethod(interfaceType, interfaceMethod);
+
+		if (target != null && target.HasImplementation)
+			return target;
+
+		// A default implementation inherited from a parent interface.
+		foreach (var baseInterface in GetBaseInterfaces(declaredInterface))
+		{
+			var inherited = FindMatchingInterfaceMethod(baseInterface, interfaceMethod);
+
+			if (inherited != null && inherited.HasImplementation)
+				return inherited;
+		}
+
+		// An interface may reimplement a member it inherits from another interface.
+		var reimplementation = FindInterfaceMethodImpl(declaredInterface, interfaceMethod);
+
+		if (reimplementation != null)
+			return reimplementation;
+
+		return null;
+	}
+
+	/// <summary>
+	/// Finds a method declared on <paramref name="interfaceType" /> that explicitly overrides
+	/// <paramref name="interfaceMethod" /> through a MethodImpl entry.
+	/// </summary>
+	private static MosaMethod FindInterfaceMethodImpl(MosaType interfaceType, MosaMethod interfaceMethod)
+	{
+		foreach (var method in interfaceType.Methods)
+		{
+			if (method.HasOpenGenericParams)
+				continue;
+
+			foreach (var overrideTarget in method.Overrides)
+			{
+				if (overrideTarget == null)
+					continue;
+
+				if (!overrideTarget.SameSignature(interfaceMethod))
+					continue;
+
+				if (!GetNonExplicitMethodName(overrideTarget).Equals(GetNonExplicitMethodName(interfaceMethod)))
+					continue;
+
+				if (method.HasImplementation)
+					return method;
+			}
+		}
+
+		return null;
 	}
 
 	private MosaMethod FindInterfaceMethod(MosaType type, MosaMethod interfaceMethod)
@@ -998,7 +1243,7 @@ public class MosaTypeLayout
 
 			if (cleanInterfaceMethodName.Equals(cleanMethodName))
 			{
-				if (interfaceMethod.SameSignature(method))
+				if (IsInterfaceMethodMatch(method, interfaceMethod))
 				{
 					return method;
 				}
@@ -1010,10 +1255,7 @@ public class MosaTypeLayout
 			methodFound = FindInterfaceMethod(type.BaseType, interfaceMethod);
 		}
 
-		if (methodFound != null)
-			return methodFound;
-
-		throw new InvalidOperationCompilerException($"Failed to find implicit interface implementation for type {type} and interface method {interfaceMethod}");
+		return methodFound;
 	}
 
 	private MosaMethod FindImplicitInterfaceMethod(MosaType type, MosaMethod interfaceMethod)
@@ -1032,7 +1274,7 @@ public class MosaTypeLayout
 
 			var cleanMethodName = GetNonExplicitMethodName(method);
 
-			if (cleanInterfaceMethodName.Equals(cleanMethodName) && interfaceMethod.SameSignature(method))
+			if (cleanInterfaceMethodName.Equals(cleanMethodName) && IsInterfaceMethodMatch(method, interfaceMethod))
 			{
 				return method;
 			}
@@ -1046,7 +1288,7 @@ public class MosaTypeLayout
 		return methodFound;
 	}
 
-	private string GetNonExplicitMethodName(MosaMethod method)
+	private static string GetNonExplicitMethodName(MosaMethod method)
 	{
 		if (!IsExplicitInterfaceMethod(method))
 			return method.Name;
@@ -1058,7 +1300,7 @@ public class MosaTypeLayout
 		return name;
 	}
 
-	private bool IsExplicitInterfaceMethod(MosaMethod method)
+	private static bool IsExplicitInterfaceMethod(MosaMethod method)
 	{
 		if (method.IsConstructor || method.IsTypeConstructor)
 			return false;

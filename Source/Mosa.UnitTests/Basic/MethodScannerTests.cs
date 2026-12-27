@@ -16,6 +16,28 @@ public static class MethodScannerTests
 		int GetValue(T value);
 	}
 
+	public interface IDefaultValue
+	{
+		int GetValue()
+		{
+			return 113;
+		}
+	}
+
+	public class DefaultValue : IDefaultValue
+	{
+	}
+
+	public interface IGenericMethodValue
+	{
+		T Echo<T>(T value);
+	}
+
+	public class GenericMethodValue : IGenericMethodValue
+	{
+		public T Echo<T>(T value) => value;
+	}
+
 	public class Base : IValue
 	{
 		public virtual int GetValue() => 11;
@@ -112,6 +134,9 @@ public static class MethodScannerTests
 	[MethodImpl(MethodImplOptions.NoInlining)]
 	private static int CallGenericInterface(IGenericValue<int> value) => value.GetValue(1);
 
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private static int CallGenericMethodInterface(IGenericMethodValue value) => value.Echo(1);
+
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
 	private static int NestedInlineLeaf(int value) => value * 7 + 3;
 
@@ -150,6 +175,9 @@ public static class MethodScannerTests
 
 	[MosaUnitTest]
 	public static int GenericInterfaceReimplemented() => CallGenericInterface(new GenericInterfaceReimplementation());
+
+	[MosaUnitTest]
+	public static int GenericMethodInterface() => CallGenericMethodInterface(new GenericMethodValue());
 
 	[MosaUnitTest]
 	public static int BoxedInterface() => CallInterface(new BoxedValue());
