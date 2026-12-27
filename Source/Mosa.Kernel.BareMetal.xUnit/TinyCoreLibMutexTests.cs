@@ -138,8 +138,9 @@ public class TinyCoreLibMutexTests
 	[Fact]
 	public void SimultaneousAcquisitionHasOnlyOneHolder()
 	{
-		var mutex = new Mutex();
+		var mutex = new Mutex(true);
 		var start = new Barrier(2);
+		var contenders = new CountdownEvent(2);
 		var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
 		var holders = 0;
 		var acquisitions = 0;
@@ -154,6 +155,12 @@ public class TinyCoreLibMutexTests
 			{
 				start.SignalAndWait(timeout.Token);
 
+				var acquired = mutex.WaitOne(0);
+				if (acquired)
+					mutex.ReleaseMutex();
+				Assert.False(acquired);
+				contenders.Signal();
+
 				for (var iteration = 0; iteration < 2000; iteration++)
 				{
 					timeout.Token.ThrowIfCancellationRequested();
@@ -164,7 +171,6 @@ public class TinyCoreLibMutexTests
 					try
 					{
 						Assert.Equal(1, Interlocked.Increment(ref holders));
-						System.Threading.Thread.Yield();
 						Interlocked.Increment(ref acquisitions);
 					}
 					finally
@@ -172,10 +178,16 @@ public class TinyCoreLibMutexTests
 						Interlocked.Decrement(ref holders);
 						mutex.ReleaseMutex();
 					}
+
+					if ((iteration & 15) == 0)
+						System.Threading.Thread.Yield();
 				}
 			})) { IsBackground = true };
 			workers[i].Start();
 		}
+
+		var bothContended = contenders.Wait(TimeSpan.FromSeconds(30));
+		mutex.ReleaseMutex();
 
 		var allJoined = true;
 		foreach (var worker in workers)
@@ -185,11 +197,13 @@ public class TinyCoreLibMutexTests
 		{
 			mutex.Dispose();
 			start.Dispose();
+			contenders.Dispose();
 			timeout.Dispose();
 		}
 
 		Assert.True(allJoined, "The contending threads did not finish.");
 		Assert.All(failures, failure => Assert.Null(failure));
+		Assert.True(bothContended, "Both workers must contend for the initially owned mutex.");
 		Assert.Equal(4000, acquisitions);
 		Assert.Equal(0, holders);
 	}
