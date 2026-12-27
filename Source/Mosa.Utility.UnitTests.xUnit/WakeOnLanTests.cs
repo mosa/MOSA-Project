@@ -2,7 +2,7 @@
 
 using System.Net;
 using System.Net.Sockets;
-using Mosa.Utility.HardwareServices;
+using Mosa.Utility.HardwareDebugger;
 using Xunit;
 
 namespace Mosa.Utility.UnitTests.xUnit;

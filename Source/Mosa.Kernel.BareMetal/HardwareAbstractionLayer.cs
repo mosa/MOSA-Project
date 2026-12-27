@@ -111,8 +111,9 @@ public class HardwareAbstractionLayer : BaseHardwareAbstraction
 
 	public override DmaBuffer AllocateDmaBuffer(uint size, uint alignment)
 	{
-		if (PlatformArchitecture != PlatformArchitecture.X86)
-			throw new NotSupportedException("Owned DMA allocation currently requires the x86 identity-mapped platform");
+		if (PlatformArchitecture != PlatformArchitecture.X86 &&
+			!(PlatformArchitecture == PlatformArchitecture.X64 && BootOptions.IsValue("virtio-dma", "identity")))
+			throw new NotSupportedException("Owned DMA requires x86 or an explicitly configured x64 identity DMA platform");
 		return DeviceMemoryOwner.Allocate(size, alignment);
 	}
 
@@ -131,8 +132,9 @@ public class HardwareAbstractionLayer : BaseHardwareAbstraction
 			throw new ObjectDisposedException(nameof(buffer));
 		if (direction != DmaDirection.ToDevice && direction != DmaDirection.FromDevice && direction != DmaDirection.Bidirectional)
 			throw new ArgumentOutOfRangeException(nameof(direction));
-		if (PlatformArchitecture != PlatformArchitecture.X86)
-			throw new NotSupportedException("DMA synchronization currently requires the cache-coherent x86 platform");
+		if (PlatformArchitecture != PlatformArchitecture.X86 &&
+			!(PlatformArchitecture == PlatformArchitecture.X64 && BootOptions.IsValue("virtio-dma", "identity")))
+			throw new NotSupportedException("DMA synchronization requires a configured cache-coherent x86 platform");
 		// x86 DMA is cache coherent. A full compiler/CPU barrier orders descriptor
 		// and payload accesses before publication and before consuming completion.
 		MemoryBarrier();

@@ -101,7 +101,7 @@ without authorization.
 
 If no monitor is running, verify the host interface, target allowlist, COM port,
 boot files and permissions first. Start one visible `remote-debug` terminal using
-`Mosa.Tool.HardwareServices` and the syntax shown by its `--help`; use a fresh log
+`Mosa.Tool.HardwareDebugger` and the syntax shown by its `--help`; use a fresh log
 path. Never include the power webhook in command arguments or logs. Confirm all
 three listeners and the serial startup message before attempting a boot. Only
 restart or replace an existing monitor with explicit authorization.
@@ -137,8 +137,8 @@ restart or replace an existing monitor with explicit authorization.
 1. Check `git status --short`, identify existing work and check listeners with
    `Get-NetUDPEndpoint -LocalPort 67,69,4011 -ErrorAction SilentlyContinue`.
    Do not replace active services or staging files without permission.
-2. If a new build is needed, run `dotnet build Source\Mosa.Tool.HardwareServices\Mosa.Tool.HardwareServices.csproj`.
-   Use `bin\Mosa.Tool.HardwareServices.dll` for the commands below. Building
+2. If a new build is needed, run `dotnet build Source\Mosa.Tool.HardwareDebugger\Mosa.Tool.HardwareDebugger.csproj`.
+   Use `bin\Mosa.Tool.HardwareDebugger.dll` for the commands below. Building
    does not update a running process; do not overwrite a build in use.
 3. Check that the selected staging root contains `undionly.kpxe`, `memdisk`,
    `nova.img` and `boot.ipxe`. The last root was
@@ -149,9 +149,9 @@ restart or replace an existing monitor with explicit authorization.
    attached PowerShell sessions, substituting the current address, MAC and root:
 
    ```powershell
-   dotnet bin\Mosa.Tool.HardwareServices.dll tftp 192.168.86.4 69 C:\path\to\pxe-root
-   dotnet bin\Mosa.Tool.HardwareServices.dll proxydhcp 192.168.86.4 67 192.168.86.4 18:03:73:4B:8E:1F undionly.kpxe BOOTX64.EFI boot.ipxe
-   dotnet bin\Mosa.Tool.HardwareServices.dll proxydhcp 192.168.86.4 4011 192.168.86.4 18:03:73:4B:8E:1F undionly.kpxe BOOTX64.EFI boot.ipxe
+   dotnet bin\Mosa.Tool.HardwareDebugger.dll tftp 192.168.86.4 69 C:\path\to\pxe-root
+   dotnet bin\Mosa.Tool.HardwareDebugger.dll proxydhcp 192.168.86.4 67 192.168.86.4 18:03:73:4B:8E:1F undionly.kpxe BOOTX64.EFI boot.ipxe
+   dotnet bin\Mosa.Tool.HardwareDebugger.dll proxydhcp 192.168.86.4 4011 192.168.86.4 18:03:73:4B:8E:1F undionly.kpxe BOOTX64.EFI boot.ipxe
    ```
 
    `BOOTX64.EFI` was a placeholder, not a staged or tested UEFI boot file.
@@ -160,7 +160,7 @@ restart or replace an existing monitor with explicit authorization.
    negotiated sizes, retries, transfer completion and elapsed time.
 5. The user expects a USB-to-serial adapter in the next session. Once connected,
    identify its COM port, check the target connector and null-modem wiring, then
-   start `dotnet bin\Mosa.Tool.HardwareServices.dll serial COM3 127.0.0.1 4000`
+   start `dotnet bin\Mosa.Tool.HardwareDebugger.dll serial COM3 127.0.0.1 4000`
    with the actual COM port. Connect the intended raw TCP client **before**
    starting the target; the bridge is 115200 baud, 8N1, no flow control, serves
    one client and exits on disconnect. Keep serial debugging off unless needed.
@@ -178,7 +178,7 @@ restart or replace an existing monitor with explicit authorization.
    `boot.ipxe` in a dedicated read-only TFTP root. The previously used root was
    the session artifact directory `optiplex-pxe`; it is not a permanent source
    location. The successfully booted image was Nova, not a unit-test image.
-3. Run `Mosa.Tool.HardwareServices` TFTP and both ProxyDHCP listeners in
+3. Run `Mosa.Tool.HardwareDebugger` TFTP and both ProxyDHCP listeners in
    separate attached sessions. Pass the configured target MAC to ProxyDHCP, and
    set its optional iPXE filename to `boot.ipxe` so an iPXE client receives the
    script rather than repeatedly chainloading the BIOS binary. See
@@ -192,13 +192,47 @@ restart or replace an existing monitor with explicit authorization.
    boot
    ```
 
-5. If requested, send Wake-on-LAN with `dotnet <path-to-Mosa.Tool.HardwareServices.dll> wake`.
+5. If requested, send Wake-on-LAN with `dotnet <path-to-Mosa.Tool.HardwareDebugger.dll> wake`.
    Without a MAC argument this reads the registry and sends directed broadcasts
    on active IPv4 networks with default gateways. The user can then initiate PXE.
 6. Follow the TFTP progress and ask the user to confirm the target screen. The
    previous physical run downloaded the image and reached the Nova shell. This
    establishes one BIOS boot, not UEFI support or broad hardware compatibility.
    A UEFI filename was configured previously but no UEFI binary was staged.
+
+## Raspberry Pi 3 network boot
+
+Use this as a separate boot path from the x86 BIOS/iPXE procedure above. The
+Pi 3B+ can network-boot without an SD card; a Pi 3B requires its one-time network
+boot OTP fuse to be set. ARM64/Pi 4 boot and U-Boot SD-card fallback are out of
+scope. This procedure describes the implemented boot path; it does not establish
+that a physical Pi has successfully booted MOSA. The Pi session automatically
+requests a power cycle, so obtain the user's authorization before launching it
+and do not interrupt an active target.
+
+1. Prepare a dedicated TFTP root with root-level `bootcode.bin`, `start.elf`,
+   `fixup.dat`, `config.txt`, `bcm2710-rpi-3-b-plus.dtb` and
+   `bcm2710-rpi-3-b.dtb`. Ensure `config.txt` contains `enable_uart=1` and has
+   either a valid `kernel=` filename or the default `kernel7.img`. The validator
+   reports missing files/settings and never edits the config.
+2. Build the renamed tool if needed with
+   `dotnet build Source\Mosa.Tool.HardwareDebugger\Mosa.Tool.HardwareDebugger.csproj`.
+   Use the host's current local IPv4 address, the target MAC, its serial COM port
+   and the prepared root. Example (substitute actual values):
+
+   ```powershell
+   dotnet bin\Mosa.Tool.HardwareDebugger.dll raspberry-pi 192.168.86.4 02:00:00:00:00:01 COM3 C:\path\to\pi-root --image C:\path\to\built-arm32.img --timeout 300
+   ```
+
+   `--image` copies the built ARM32 image to `kernel7.img` in the root before
+   validation. The default timeout is 300 seconds; `--log <new-file>` selects a
+   log path instead of the automatically timestamped current-directory log.
+3. The command starts TFTP UDP 69 and allowlisted Pi ProxyDHCP UDP 67, waits for
+   both services, then requests the configured external power off/on sequence.
+   DHCP leases still come from the network's DHCP server. Verify the serial log
+   for Pi boot-ROM/TFTP activity and MOSA startup or `##PASS##`; a completed TFTP
+   transfer alone does not prove MOSA booted. Ctrl+C stops the session services.
+   The same secret-handling and network-safety requirements above apply.
 
 ## Transfer acceleration and gzip
 
@@ -234,11 +268,11 @@ restart or replace an existing monitor with explicit authorization.
 
 The successful physical run used Nova and did not execute MOSA unit tests. Do
 not report unit-test success based on that boot. Once the USB serial adapter is
-available, build `Mosa.Tool.HardwareServices`, `Mosa.Utility.UnitTests`,
+available, build `Mosa.Tool.HardwareDebugger`, `Mosa.Utility.UnitTests`,
 `Mosa.UnitTests.BareMetal.x86` and `Mosa.Plug.Korlib.x86`, then run:
 
 ```powershell
-dotnet bin\Mosa.Tool.HardwareServices.dll physical-tests 192.168.86.4 18:03:73:4B:8E:1F COM3 C:\path\to\undionly.kpxe C:\path\to\memdisk C:\path\to\new-run CallOrderTests.CallOrderI4I4_2
+dotnet bin\Mosa.Tool.HardwareDebugger.dll physical-tests 192.168.86.4 18:03:73:4B:8E:1F COM3 C:\path\to\undionly.kpxe C:\path\to\memdisk C:\path\to\new-run CallOrderTests.CallOrderI4I4_2
 ```
 
 Substitute current values. The output directory must not exist. The C# coordinator

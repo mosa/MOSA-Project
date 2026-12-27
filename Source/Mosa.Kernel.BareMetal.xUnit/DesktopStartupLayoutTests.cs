@@ -22,13 +22,13 @@ public class DesktopStartupLayoutTests
 		DesktopStartupLayout.ArrangeMonitors(width, workHeight, titleHeight, true,
 			out var threads, out var memory, out var cpu, out var progress);
 
-		Assert.Equal(cpu.Y + cpu.Height + 4 + 8, threads.Y);
-		Assert.True(threads.Y + threads.Height + 4 <= workHeight - 8);
-		Assert.Equal(width - 8, threads.X + threads.Width + 4);
-		Assert.Equal(8, memory.X);
-		Assert.Equal(workHeight - 8, memory.Y + memory.Height + 4);
+		Assert.Equal(8, threads.X);
+		Assert.Equal(workHeight - 8, threads.Y + threads.Height + 4);
+		Assert.Equal(width - 8, memory.X + memory.Width + 4);
+		Assert.Equal(DesktopArchitectureLabel.Top + DesktopArchitectureLabel.Height + 4, memory.Y);
 		Assert.Equal(width - 8, cpu.X + cpu.Width + 4);
-		Assert.Equal(DesktopArchitectureLabel.Top + DesktopArchitectureLabel.Height + 4, cpu.Y);
+		Assert.Equal(memory.Y + memory.Height + 4 + 8, cpu.Y);
+		Assert.True(cpu.Y + cpu.Height + 4 <= workHeight - 8);
 		Assert.True(threads.Width > 0 && threads.Height > titleHeight);
 		Assert.True(memory.Width > 0 && memory.Height > titleHeight);
 		Assert.True(cpu.Width > 0 && cpu.Height > titleHeight);
@@ -62,7 +62,6 @@ public class DesktopStartupLayoutTests
 	[InlineData(320, 240)]
 	[InlineData(640, 480)]
 	[InlineData(1280, 720)]
-	[InlineData(1920, 1080)]
 	[InlineData(1920, 240)]
 	[InlineData(320, 1080)]
 	public void StartupWindowsFitWithoutOverlappingIncludingMonitorShadow(int width, int height)

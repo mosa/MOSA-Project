@@ -80,6 +80,29 @@ public sealed class VirtIOFrameworkAdapterTests
 	}
 
 	[Fact]
+	public void GpuResizeUsesSupportedEnabledScanout()
+	{
+		var protocol = new FakeGpuProtocol();
+		var runtime = new FakeRuntime();
+		var driver = new VirtIOGPU(_ => protocol, _ => runtime);
+		CreateDevice(driver);
+		driver.Initialize();
+		driver.Probe();
+		driver.Start();
+		driver.SetMode(640, 480);
+
+		Assert.False(driver.TryResize());
+		protocol.DisplaySize = (1280, 720);
+		Assert.True(driver.TryResize());
+		Assert.Equal((1280u, 720u), (driver.FrameBuffer.Width, driver.FrameBuffer.Height));
+		Assert.False(driver.TryResize());
+		protocol.DisplaySize = (5000, 720);
+		Assert.False(driver.TryResize());
+		Assert.Equal((1280u, 720u), (driver.FrameBuffer.Width, driver.FrameBuffer.Height));
+		driver.Stop();
+	}
+
+	[Fact]
 	public void GpuModeUpdateClipCopyAndRepeatedModeHaveSafeLifetime()
 	{
 		var protocol = new FakeGpuProtocol();
@@ -97,6 +120,12 @@ public sealed class VirtIOFrameworkAdapterTests
 		Assert.Equal(3u, driver.FrameBuffer.Height);
 		driver.FrameBuffer.SetPixel(0x11223344, 1, 1);
 		Assert.Equal(0x11223344u, firstBacking.Read32(20));
+		driver.FrameBuffer.SetPixels(new uint[] { 1, 2, 3, 4 }, 2, 1, 2, 2);
+		Assert.Equal(1u, firstBacking.Read32(24));
+		Assert.Equal(2u, firstBacking.Read32(28));
+		Assert.Equal(3u, firstBacking.Read32(40));
+		Assert.Equal(4u, firstBacking.Read32(44));
+		Assert.Throws<ArgumentOutOfRangeException>(() => driver.FrameBuffer.SetPixels(new uint[4], 3, 1, 2, 2));
 		driver.Update(3, 2, 10, 10);
 		Assert.Equal((3u, 2u, 1u, 1u, 4u, 3u), protocol.LastUpdate);
 		Assert.Contains((firstBacking, VirtIODmaDirection.ToDevice), runtime.Synchronizations);
@@ -566,9 +595,16 @@ public sealed class VirtIOFrameworkAdapterTests
 		public Exception DestroyError { get; set; }
 		public bool DisposeResult { get; set; } = true;
 		public int DisposeCalls { get; private set; }
+		public (uint Width, uint Height)? DisplaySize { get; set; }
 		public List<string> TeardownCalls { get; } = new List<string>();
 		public bool IsResourceDestroyed => TeardownCalls.Count >= 2 && TeardownCalls[0] == "disable" && TeardownCalls[1] == "destroy";
 		public void Initialize() { }
+		public bool TryGetDisplaySize(out uint width, out uint height)
+		{
+			width = DisplaySize?.Width ?? 0;
+			height = DisplaySize?.Height ?? 0;
+			return DisplaySize.HasValue;
+		}
 		public void CreateResource(uint width, uint height, ulong backingAddress, uint backingSize)
 		{
 			if (CreateError != null)

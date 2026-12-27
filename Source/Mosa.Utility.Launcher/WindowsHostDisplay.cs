@@ -38,10 +38,22 @@ internal static class WindowsHostDisplay
 			$window = [System.Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle)
 			$pattern = $window.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern)
 			if (-not $pattern.Current.CanMove) { throw 'The QEMU window cannot be moved.' }
+			$deadline = [DateTime]::UtcNow.AddSeconds(30)
+			$matchedSize = $false
+			do {
+				$process.Refresh()
+				if ($process.HasExited) { throw 'QEMU exited before reaching its initial display size.' }
+				$bounds = $window.Current.BoundingRectangle
+				$matchedSize = $bounds.Width -ge {{width}} -and $bounds.Width -le ({{width}} + 128) -and
+					$bounds.Height -ge {{height}} -and $bounds.Height -le ({{height}} + 128)
+				if ($matchedSize) { break }
+				Start-Sleep -Milliseconds 100
+			} while ([DateTime]::UtcNow -lt $deadline)
 			$area = $screen.WorkingArea
-			$x = $area.Left + [Math]::Max(0, ($area.Width - {{width}}) / 2)
-			$y = $area.Top + [Math]::Max(0, ($area.Height - {{height}}) / 2)
+			$x = $area.Left + [Math]::Max(0, ($area.Width - $bounds.Width) / 2)
+			$y = $area.Top + [Math]::Max(0, ($area.Height - $bounds.Height) / 2)
 			$pattern.Move($x, $y)
+			if (-not $matchedSize) { throw 'QEMU did not reach the requested initial display size; its current window was centered instead.' }
 			""");
 	}
 

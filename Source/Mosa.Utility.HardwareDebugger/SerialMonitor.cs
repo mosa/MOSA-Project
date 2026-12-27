@@ -6,7 +6,7 @@ using System.IO.Ports;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace Mosa.Utility.HardwareServices;
+namespace Mosa.Utility.HardwareDebugger;
 
 public static class SerialMonitor
 {
@@ -20,7 +20,7 @@ public static class SerialMonitor
 		"""\AM1 (?<severity>[EWIDT]) (?<component>[a-z][a-z0-9_.-]*) (?<event>[a-z][a-z0-9_.-]*)(?: (?<key>[a-z][a-z0-9_.]*)=(?<value>[A-Za-z0-9_./-]+|"(?:[\x20-\x21\x23-\x5B\x5D-\x7E]|\\(?:[\\"rn]|x[0-9A-F]{2}))*"))*\z""",
 		RegexOptions.CultureInvariant);
 
-	public static async Task RunAsync(string portName, Action<string> output, CancellationToken token, Func<char> readCommand = null, Func<CancellationToken, Task> powerCycle = null, Func<TimeSpan> networkIdle = null, Func<CancellationToken, Task> powerOn = null, Func<CancellationToken, Task> wake = null, Func<CancellationToken, Task> probe = null, Func<CancellationToken, Task> manualPowerOn = null, Func<CancellationToken, Task> powerOff = null)
+	public static async Task RunAsync(string portName, Action<string> output, CancellationToken token, Func<char> readCommand = null, Func<CancellationToken, Task> powerCycle = null, Func<TimeSpan> networkIdle = null, Func<CancellationToken, Task> powerOn = null, Func<CancellationToken, Task> wake = null, Func<CancellationToken, Task> probe = null, Func<CancellationToken, Task> manualPowerOn = null, Func<CancellationToken, Task> powerOff = null, bool stopOnStartup = false, Func<bool> startupCompletionEnabled = null)
 	{
 		ArgumentNullException.ThrowIfNull(output);
 		using var serial = new SerialPort(portName, 115200, Parity.None, 8, StopBits.One) { Handshake = Handshake.None, WriteTimeout = 1000 };
@@ -193,6 +193,11 @@ public static class SerialMonitor
 							|| !lineTruncated && IsBenchmarkPass(line);
 						hasFailMarker |= line.Contains("##FAIL##", StringComparison.OrdinalIgnoreCase) || line.Contains("BENCHMARKS,FAIL", StringComparison.OrdinalIgnoreCase);
 						output("[SERIAL] " + line);
+						if (stopOnStartup && (startupCompletionEnabled?.Invoke() ?? true) && !lineTruncated && (IsStartupObserved(line) || line.Contains("##PASS##", StringComparison.OrdinalIgnoreCase)))
+						{
+							output("[SESSION] MOSA boot banner or completion marker observed.");
+							return;
+						}
 						lineBuffer.Clear();
 						lineTruncated = false;
 					}

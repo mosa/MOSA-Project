@@ -8,7 +8,7 @@ using Mosa.Runtime;
 namespace Mosa.Kernel.BareMetal;
 
 /// <summary>
-/// Owns one contiguous x86 DMA allocation in the permanent identity map.
+/// Owns one contiguous DMA allocation in the permanent direct map.
 /// Physical addresses are device addresses only on platforms without DMA
 /// remapping; the caller must establish that platform precondition.
 /// </summary>
@@ -48,9 +48,10 @@ internal sealed class DeviceMemoryOwner
 				throw new InvalidOperationException("DMA frames are outside the verified writable direct map");
 			// The direct map is permanent. Clear every byte before the allocation
 			// can become device-visible so stale ring/descriptor state is never used.
-			Internal.MemorySet(physical, 0, byteCount);
+			var mapped = Platform.GetVirtualAddressFromPhysical(physical);
+			Internal.MemorySet(mapped, 0, byteCount);
 			var owner = new DeviceMemoryOwner(physical, pages);
-			return new DmaBuffer(new ConstrainedPointer(physical, byteCount), physical.ToUInt64(), size, alignment, byteCount, owner.Release);
+			return new DmaBuffer(new ConstrainedPointer(mapped, byteCount), physical.ToUInt64(), size, alignment, byteCount, owner.Release);
 		}
 		catch
 		{

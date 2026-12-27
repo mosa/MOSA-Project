@@ -9,6 +9,8 @@ internal interface IVirtIOGPUDeviceProtocol
 {
 	void Initialize();
 
+	bool TryGetDisplaySize(out uint width, out uint height);
+
 	void CreateResource(uint width, uint height, ulong backingAddress, uint backingSize);
 
 	void Update(uint x, uint y, uint width, uint height, uint framebufferWidth, uint framebufferHeight);

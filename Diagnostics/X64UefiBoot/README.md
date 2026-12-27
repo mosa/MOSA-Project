@@ -1,5 +1,8 @@
 # x64 UEFI managed boot
 
+This is the detailed command and probe reference. See [README.rst](README.rst)
+for the concise boot-option and safety overview.
+
 The x64 UEFI Limine entry now runs the shared MOSA startup pipeline, including
 memory allocators, page-table setup, interrupt-manager initialization, device
 driver registration, services, and the application's managed entry point. It

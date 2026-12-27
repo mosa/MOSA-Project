@@ -3,7 +3,7 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 
-namespace Mosa.Utility.HardwareServices;
+namespace Mosa.Utility.HardwareDebugger;
 
 public static class ShellyClient
 {

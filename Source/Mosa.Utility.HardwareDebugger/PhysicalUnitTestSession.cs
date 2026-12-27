@@ -6,7 +6,7 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text;
 
-namespace Mosa.Utility.HardwareServices;
+namespace Mosa.Utility.HardwareDebugger;
 
 /// <summary>Options for a single physical x86 PXE unit-test session.</summary>
 public sealed class PhysicalUnitTestOptions

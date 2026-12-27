@@ -15,6 +15,8 @@ public sealed class VirtIOGPUProtocol : IVirtIOGPUDeviceProtocol
 	public const uint NumScanoutsOffset = 8;
 	public const uint FenceFlag = 1;
 	public const uint ResponseOkNoData = 0x1100;
+	private const uint ResponseOkDisplayInfo = 0x1101;
+	private const uint DisplayInfoSize = 24 + 16 * 24;
 	private const ushort ControlQueueIndex = 0;
 	private const uint ResourceId = 1;
 	private const uint FormatB8G8R8A8UNorm = 1;
@@ -77,7 +79,7 @@ public sealed class VirtIOGPUProtocol : IVirtIOGPUDeviceProtocol
 				requestMemory = allocator.Allocate(256, 8);
 				try
 				{
-					responseMemory = allocator.Allocate(ResponseHeaderSize, 8);
+					responseMemory = allocator.Allocate(DisplayInfoSize, 8);
 				}
 				catch
 				{
@@ -97,6 +99,19 @@ public sealed class VirtIOGPUProtocol : IVirtIOGPUDeviceProtocol
 				device.Abort();
 				throw;
 			}
+		}
+	}
+
+	public bool TryGetDisplaySize(out uint width, out uint height)
+	{
+		lock (sync)
+		{
+			EnsureActive();
+			BeginCommand(0x0100, ControlHeaderSize);
+			SendCommand(ControlHeaderSize, DisplayInfoSize, ResponseOkDisplayInfo);
+			width = responseMemory.Read32(32);
+			height = responseMemory.Read32(36);
+			return responseMemory.Read32(40) != 0;
 		}
 	}
 
@@ -282,19 +297,19 @@ public sealed class VirtIOGPUProtocol : IVirtIOGPUDeviceProtocol
 		ordering.Synchronize(requestMemory, VirtIODmaDirection.ToDevice);
 	}
 
-	private void SendCommand(uint requestSize)
+	private void SendCommand(uint requestSize, uint responseSize = ResponseHeaderSize, uint responseType = ResponseOkNoData)
 	{
 		var buffers = new[]
 		{
 			new VirtIOQueueBuffer(requestMemory, 0, requestSize, false),
-			new VirtIOQueueBuffer(responseMemory, 0, ResponseHeaderSize, true)
+			new VirtIOQueueBuffer(responseMemory, 0, responseSize, true)
 		};
 		try
 		{
 			var completion = VirtIORequest.SubmitAndWait(device, controlQueue, buffers, wait, completionWaitIterations);
-			if (completion.Length != ResponseHeaderSize)
+			if (completion.Length != responseSize)
 				throw new InvalidOperationException("VirtIO GPU response has an invalid length");
-			if (responseMemory.Read32(0) != ResponseOkNoData)
+			if (responseMemory.Read32(0) != responseType)
 				throw new InvalidOperationException("VirtIO GPU command returned an error response");
 			if ((responseMemory.Read32(4) & FenceFlag) == 0 || responseMemory.Read64(8) != requestMemory.Read64(8))
 				throw new InvalidOperationException("VirtIO GPU response fence does not match the request");

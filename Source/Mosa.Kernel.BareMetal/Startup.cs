@@ -173,8 +173,9 @@ public static class Startup
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> Registering device drivers...");
 		var wait = new VirtIOIterationWait(hardware.GetProcessorPause());
-		if (architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.X86)
-			deviceService.RegisterDeviceDriver(Setup.GetAlternatePciDeviceDriverRegistryEntries(hardware, wait));
+		if (architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.X86 ||
+			architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.X64 && BootOptions.IsValue("virtio-dma", "identity"))
+			deviceService.RegisterDeviceDriver(Setup.GetAlternatePciDeviceDriverRegistryEntries(hardware, wait, includeGpu: true));
 		else
 			deviceService.RegisterDeviceDriver(Setup.GetDeviceDriverRegistryEntries());
 
