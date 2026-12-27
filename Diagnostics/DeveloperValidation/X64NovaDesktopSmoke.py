@@ -102,7 +102,7 @@ def main():
                 frame = data.find(b"Desktop first frame presented.")
                 if frame < 0 or frame > data.find(b"##PASS##"):
                     raise RuntimeError("PASS preceded the desktop's first frame: " + data.decode(errors="replace"))
-                if not args.virtio and b"# Initialized: QEMUStandardVGA" not in data:
+                if not args.virtio and b'M1 D device driver.initialized name="QEMUStandardVGA' not in data:
                     raise RuntimeError("QEMU standard VGA was not initialized: " + data.decode(errors="replace"))
                 if args.disable_secondary_processors:
                     data = output()
