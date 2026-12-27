@@ -21,6 +21,10 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<Compile Include="..\Mosa.Compiler.Testing\*.cs" Link="Testing\%(Filename)%(Extension)" />
+	</ItemGroup>
+
+	<ItemGroup>
 		<Compile Include="..\Mosa.Kernel.BareMetal\ScreenConsole.cs" Link="Console\ScreenConsole.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\IScreenConsoleInput.cs" Link="Console\IScreenConsoleInput.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\IScreenConsoleOutput.cs" Link="Console\IScreenConsoleOutput.cs" />
