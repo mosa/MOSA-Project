@@ -80,20 +80,20 @@ class ShellyTests(unittest.TestCase):
         FakeShelly.failure = 401
         result = self.run_tool("shelly", self.url, "on")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("HTTP 401", result.stderr)
+        self.assertIn("HTTP 401", result.stdout)
         self.assertEqual(len(FakeShelly.requests), 1)
 
     def test_invalid_rpc_response_is_reported(self):
         FakeShelly.malformed = True
         result = self.run_tool("shelly", self.url, "status")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("invalid response", result.stderr)
+        self.assertIn("invalid response", result.stdout)
 
     def test_unachieved_switch_state_fails(self):
         FakeShelly.ignore_set = True
         result = self.run_tool("shelly", self.url, "on")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("did not reach", result.stderr)
+        self.assertIn("did not reach", result.stdout)
 
     def test_invalid_action_does_not_send_request(self):
         result = self.run_tool("shelly", self.url, "cycle")

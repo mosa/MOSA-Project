@@ -12,6 +12,7 @@ import subprocess
 import tempfile
 import time
 
+from qmp import request as qmp_request
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -33,16 +34,6 @@ def wait_for_output(process, serial, markers, deadline):
             raise RuntimeError("QEMU exited early: " + output.decode(errors="replace") + process.stderr.read().decode(errors="replace"))
         time.sleep(0.1)
     raise RuntimeError("Timed out waiting for guest output: " + output.decode(errors="replace"))
-
-
-def qmp_request(stream, request):
-    stream.write((json.dumps(request) + "\n").encode())
-    while True:
-        reply = json.loads(stream.readline())
-        if "error" in reply:
-            raise RuntimeError("QMP error: " + str(reply["error"]))
-        if "return" in reply:
-            return
 
 
 def check_x64_shell(process, serial, port, deadline):

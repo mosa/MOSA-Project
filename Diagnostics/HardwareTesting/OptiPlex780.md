@@ -1,7 +1,9 @@
 # OptiPlex 780 PCI inventory
 
 User-provided inventory of a future hardware-support target. These entries are
-not a claim that MOSA supports or has tested the devices on this machine.
+not a claim that MOSA supports or has tested the devices on this machine. A
+separate [observed bench profile](../HardwareDebugger/OptiPlex-780.md) records
+an actual configuration; do not assume the inventories describe the same unit.
 
 | PCI function | Vendor:device | Description |
 |---|---|---|

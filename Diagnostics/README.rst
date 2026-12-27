@@ -27,7 +27,6 @@ Directory map
   profiles, and diagnostic scripts for the Hardware Debugger tool.
 * ``HardwareTesting/`` contains the separate automated host-assisted hardware
   build, run, and result-collection workflow.
-* ``Test-Harness-Tools/`` contains smoke-test scripts for the test harness.
 * ``ElfEntryProbe/``, ``X64UefiBoot/``, ``X86SecondaryProcessorProbe/``, and
   ``X86TrampolineProbe/`` contain standalone boot, entry-point, and processor
   probes. See each directory's README for scope and limitations.

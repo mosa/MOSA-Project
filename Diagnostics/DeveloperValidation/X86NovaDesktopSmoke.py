@@ -14,6 +14,9 @@ import socket
 import subprocess
 import tempfile
 import time
+from functools import partial
+
+from qmp import request as qmp_request
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -61,7 +64,7 @@ def main():
                 frame = data.find(b"Desktop first frame presented.")
                 if frame < 0 or frame > data.find(b"##PASS##"):
                     raise RuntimeError("PASS preceded the desktop's first frame: " + data.decode(errors="replace"))
-                backend = b"Nova Windows display: VirtIO GPU." if args.virtio else b"Nova Windows display: Multiboot framebuffer."
+                backend = b'M1 I nova display.backend backend="virtio"' if args.virtio else b'M1 I nova display.backend backend="multiboot"'
                 if backend not in output():
                     raise RuntimeError("Unexpected desktop display backend")
                 while b"Wallpaper ready" not in output():
@@ -73,15 +76,7 @@ def main():
                     connection.settimeout(10)
                     stream = connection.makefile("rwb", buffering=0)
                     json.loads(stream.readline())
-
-                    def request(message):
-                        stream.write((json.dumps(message) + "\n").encode())
-                        while True:
-                            reply = json.loads(stream.readline())
-                            if "error" in reply:
-                                raise RuntimeError(str(reply["error"]))
-                            if "return" in reply:
-                                return
+                    request = partial(qmp_request, stream)
 
                     def capture():
                         request({"execute": "screendump", "arguments": {"filename": str(screen)}})

@@ -2,7 +2,7 @@
 $ErrorActionPreference = 'Stop'
 if ($env:OS -ne 'Windows_NT') { throw 'This validation requires Windows and Get-CimInstance.' }
 
-$root = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $PSScriptRoot))
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 foreach ($name in @('Mosa.Utility.UnitTests', 'Mosa.UnitTests.BareMetal.x86', 'Mosa.Plug.Korlib.x86')) {
 	$project = Join-Path $root "Source\$name\$name.csproj"
 	& dotnet build $project --nologo -v quiet
@@ -46,7 +46,8 @@ catch {
 finally {
 	if ($runner) {
 		$runner.Refresh()
-		if (!$runner.HasExited) { Stop-Process -Id $runner.Id -Force; $runner.WaitForExit() }
+		if (!$runner.HasExited) { Stop-Process -Id $runner.Id -Force }
+		$runner.WaitForExit()
 	}
 	if ($qemuProcess -and !$qemuProcess.HasExited) { Stop-Process -Id $qemuProcess.Id -Force; $qemuProcess.WaitForExit() }
 	if ($supervisorProcess -and !$supervisorProcess.HasExited) { Stop-Process -Id $supervisorProcess.Id -Force; $supervisorProcess.WaitForExit() }
