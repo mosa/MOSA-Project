@@ -29,8 +29,7 @@ public sealed class Smulh : ARM64Instruction
 			opcodeEncoder.Append8Bits(0b10011011);
 			opcodeEncoder.Append3Bits(0b010);
 			opcodeEncoder.Append5Bits(node.Operand2.Register.RegisterCode);
-			opcodeEncoder.Append4Bits(0b0111);
-			opcodeEncoder.Append2Bits(0b11);
+			opcodeEncoder.Append6Bits(0b011111);
 			opcodeEncoder.Append5Bits(node.Operand1.Register.RegisterCode);
 			opcodeEncoder.Append5Bits(node.Result.Register.RegisterCode);
 

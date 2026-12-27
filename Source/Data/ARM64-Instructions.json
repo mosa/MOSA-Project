@@ -206,6 +206,30 @@
 			]
 		},
 		{
+			"Name": "SCvtF64To32",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Convert signed 64-bit integer to single precision",
+			"OpcodeEncoding": [
+				{ "Condition": "[int64fp32result]", "Encoding": "0x9E22|000000|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1" }
+			]
+		},
+		{
+			"Name": "UCvtF32To32",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Convert unsigned 32-bit integer to single precision",
+			"OpcodeEncoding": [
+				{ "Condition": "[int32fpresult]", "Encoding": "0x1E23|000000|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1" }
+			]
+		},
+		{
 			"Name": "UCvtF32To64",
 			"FamilyName": "ARM64",
 			"UnspecifiedSideEffect": "true",
@@ -215,6 +239,18 @@
 			"Description": "Convert unsigned 32-bit integer to double precision",
 			"OpcodeEncoding": [
 				{ "Condition": "[int32fp64result]", "Encoding": "0x1E63|000000|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1" }
+			]
+		},
+		{
+			"Name": "UCvtF64To32",
+			"FamilyName": "ARM64",
+			"UnspecifiedSideEffect": "true",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Convert unsigned 64-bit integer to single precision",
+			"OpcodeEncoding": [
+				{ "Condition": "[int64fp32result]", "Encoding": "0x9E23|000000|[rn]|[rd]", "Append": "rd=reg5:r,rn=reg5:o1" }
 			]
 		},
 		{
@@ -1149,6 +1185,30 @@
 					"Encoding": "00011010|10011111|[cond]|0111111|[rd]",
 					"Append": "cond=conditionalnot,rd=reg5:r"
 				}
+			]
+		},
+		{
+			"Name": "CSel32",
+			"FamilyName": "ARM64",
+			"FlagsUsed": "NZCV",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"Description": "Select between two 32-bit values using the condition flags",
+			"OpcodeEncoding": [
+				{ "Condition": "[gpr32result][gpr32result]", "Encoding": "0|0|01101010|0|[rm]|[cond]|00|[rn]|[rd]", "Append": "cond=conditional,rd=reg5:r,rn=reg5:o1,rm=reg5:o2" }
+			]
+		},
+		{
+			"Name": "CSel64",
+			"FamilyName": "ARM64",
+			"FlagsUsed": "NZCV",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"Description": "Select between two 64-bit values using the condition flags",
+			"OpcodeEncoding": [
+				{ "Condition": "[gpr64orobjectresult][gpr64orobjectresult]", "Encoding": "1|0|01101010|0|[rm]|[cond]|00|[rn]|[rd]", "Append": "cond=conditional,rd=reg5:r,rn=reg5:o1,rm=reg5:o2" }
 			]
 		},
 		{
@@ -2613,7 +2673,7 @@
 				{
 					"Condition": "[register]",
 					"Encoding": "[sf]|01|01010|00|0|[rm]|000000|11111|[rd]",
-					"Append": "rm=reg5:o1"
+					"Append": "sf=0,rm=reg5:o1"
 				},
 				{
 					"Condition": "[zero]",
@@ -2642,7 +2702,7 @@
 				{
 					"Condition": "[register]",
 					"Encoding": "[sf]|01|01010|00|0|[rm]|000000|11111|[rd]",
-					"Append": "rm=reg5:o1"
+					"Append": "sf=1,rm=reg5:o1"
 				},
 				{
 					"Condition": "[zero]",

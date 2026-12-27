@@ -29,7 +29,10 @@ public static class ARM64
 	public static readonly BaseInstruction SCvtF32To32 = new SCvtF32To32();
 	public static readonly BaseInstruction SCvtF32To64 = new SCvtF32To64();
 	public static readonly BaseInstruction SCvtF64To64 = new SCvtF64To64();
+	public static readonly BaseInstruction SCvtF64To32 = new SCvtF64To32();
+	public static readonly BaseInstruction UCvtF32To32 = new UCvtF32To32();
 	public static readonly BaseInstruction UCvtF32To64 = new UCvtF32To64();
+	public static readonly BaseInstruction UCvtF64To32 = new UCvtF64To32();
 	public static readonly BaseInstruction UCvtF64To64 = new UCvtF64To64();
 	public static readonly BaseInstruction FCvtZS32To32 = new FCvtZS32To32();
 	public static readonly BaseInstruction FCvtZS64To32 = new FCvtZS64To32();
@@ -96,6 +99,8 @@ public static class ARM64
 	public static readonly BaseInstruction Bl = new Bl();
 	public static readonly BaseInstruction BCond = new BCond();
 	public static readonly BaseInstruction CSet32 = new CSet32();
+	public static readonly BaseInstruction CSel32 = new CSel32();
+	public static readonly BaseInstruction CSel64 = new CSel64();
 	public static readonly BaseInstruction Ldr8 = new Ldr8();
 	public static readonly BaseInstruction Ldr16 = new Ldr16();
 	public static readonly BaseInstruction Clrex = new Clrex();

@@ -15,6 +15,9 @@ public sealed class Move64 : BaseIRTransform
 	public override void Transform(Context context, Transform transform)
 	{
 		var source = MoveConstantToRegister(transform, context, context.Operand1);
-		context.SetInstruction(ARM64.Mov64, context.Result, source);
+		if (source.IsPhysicalRegister && source.Register == CPURegister.SP)
+			context.SetInstruction(ARM64.Add64, context.Result, source, Operand.Constant64_0);
+		else
+			context.SetInstruction(ARM64.Mov64, context.Result, source);
 	}
 }

@@ -11,7 +11,9 @@ public static class TweakTransforms
 {
 	public static readonly List<BaseTransform> List = new()
 	{
-		//Mov.Instance,
-		//Mvf.Instance,
+		Mov32SelfMove.Instance,
+		Mov64SelfMove.Instance,
+		FMov32SelfMove.Instance,
+		FMov64SelfMove.Instance,
 	};
 }

@@ -77,6 +77,14 @@ namespace Mosa.Compiler.ARM64.Transforms
 					? MoveConstantToFloatRegisterOrImmediate(transform, context, operand2, allowImmediate)
 					: MoveConstantToRegisterOrImmediate(transform, context, operand2, allowImmediate);
 
+				// Shifted-register and extended-register arithmetic interpret Rm=31 as ZR, not SP.
+				if ((instruction == ARM64.Add64 || instruction == ARM64.Sub64) && operand2.IsPhysicalRegister && operand2.Register == CPURegister.SP)
+				{
+					var copy = transform.VirtualRegisters.Allocate64();
+					context.InsertBefore().SetInstruction(ARM64.Add64, copy, operand2, Operand.Constant64_0);
+					operand2 = copy;
+				}
+
 				// Shifted-register arithmetic interprets register 31 as ZR, not SP.
 				if (!operand2.IsConstant
 					&& (result.IsPhysicalRegister && result.Register == CPURegister.SP || operand1.IsPhysicalRegister && operand1.Register == CPURegister.SP)

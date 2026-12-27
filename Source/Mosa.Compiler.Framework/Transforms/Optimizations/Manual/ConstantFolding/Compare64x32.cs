@@ -23,7 +23,7 @@ public sealed class Compare64x32 : BaseTransform
 
 	public override void Transform(Context context, Transform transform)
 	{
-		var compare = Compare32(context.ConditionCode, context.Operand1, context.Operand2);
+		var compare = Compare64(context.ConditionCode, context.Operand1, context.Operand2);
 
 		var e1 = Operand.CreateConstant(BoolTo32(compare));
 

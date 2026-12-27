@@ -27,8 +27,7 @@ public sealed class SCvtF32To64 : ARM64Instruction
 		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.IsInteger && node.Operand1.Register.RegisterCode != 31 && node.Operand1.IsInt32 && node.Result.IsFloatingPointRegister && node.Result.Register.IsFloatingPoint && node.Result.IsR8)
 		{
 			opcodeEncoder.AppendShort(0x1E62);
-			opcodeEncoder.Append4Bits(0b0000);
-			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append6Bits(0b000000);
 			opcodeEncoder.Append5Bits(node.Operand1.Register.RegisterCode);
 			opcodeEncoder.Append5Bits(node.Result.Register.RegisterCode);
 

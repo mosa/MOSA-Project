@@ -110,9 +110,14 @@ public class FloatingPointEncodingTests
 
 		Assert.Equal(0x1E220083u, EmitWord(new Node(A64.SCvtF32To32, s3, w4)));
 		Assert.Equal(0x1E620083u, EmitWord(new Node(A64.SCvtF32To64, d3, w4)));
+		Assert.Equal(0x9E220083u, EmitWord(new Node(A64.SCvtF64To32, s3, x4)));
 		Assert.Equal(0x9E620083u, EmitWord(new Node(A64.SCvtF64To64, d3, x4)));
+		Assert.Equal(0x1E230083u, EmitWord(new Node(A64.UCvtF32To32, s3, w4)));
 		Assert.Equal(0x1E630083u, EmitWord(new Node(A64.UCvtF32To64, d3, w4)));
+		Assert.Equal(0x9E230083u, EmitWord(new Node(A64.UCvtF64To32, s3, x4)));
 		Assert.Equal(0x9E630083u, EmitWord(new Node(A64.UCvtF64To64, d3, x4)));
+		Assert.Throws<CompilerException>(() => EmitWord(new Node(A64.SCvtF64To32, d3, x4)));
+		Assert.Throws<CompilerException>(() => EmitWord(new Node(A64.UCvtF32To32, d3, w4)));
 		Assert.Throws<CompilerException>(() => EmitWord(new Node(A64.SCvtF64To64, d3, w4)));
 		Assert.Throws<CompilerException>(() => EmitWord(new Node(A64.UCvtF32To64, d3, x4)));
 		Assert.Throws<CompilerException>(() => EmitWord(new Node(A64.SCvtF32To32, d3, w4)));

@@ -36,7 +36,7 @@
 			"SubName": "",
 			"Expression": "IR.AddCarryIn## a b c",
 			"Filter": "IsResolvedConstant(a) & IsResolvedConstant(b) & IsResolvedConstant(c)",
-			"Result": "(IR.Move## [Add##(Add##(To##(a),To##(b)),BoolTo##(To##(c)))])",
+			"Result": "(IR.Move## [Add##(Add##(To##(a),To##(b)),To##(c))])",
 			"Priority": "100"
 		},
 		{
@@ -198,7 +198,7 @@
 			"SubName": "",
 			"Expression": "IR.SubCarryIn## a b c",
 			"Filter": "IsResolvedConstant(a) & IsResolvedConstant(b) & IsResolvedConstant(c)",
-			"Result": "(IR.Move## [Sub##(Sub##(To##(a),To##(b)),BoolTo##(To##(c)))])",
+			"Result": "(IR.Move## [Sub##(Sub##(To##(a),To##(b)),To##(c))])",
 			"Priority": "100"
 		},
 		{
