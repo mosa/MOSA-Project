@@ -33,11 +33,19 @@ been established. The CPU lacks BMI2 support.
 
 ### BIOS framebuffer modes
 
-One BIOS boot reported the following linear RGB framebuffer modes. This list
-reflects modes exposed by the firmware and filtered by the bootloader, not a
-verified list of monitor-supported timings or refresh rates. A mode appearing
-here does not establish that the connected display can use it. The selected
-mode was 1680 x 1050 at 32 bits per pixel.
+Observed selected modes are recorded separately by boot architecture; bits per
+pixel describe color depth, not the boot architecture.
+
+| Boot architecture | Selected resolution | Bits per pixel | Available mode list |
+| --- | --- | --- | --- |
+| x86 (32-bit) | 1680 x 1050 | 32 | Not reported |
+| x64 (64-bit) | 1680 x 1050 | 32 | See below |
+
+A BIOS x64 (64-bit) boot reported the following linear RGB framebuffer modes.
+This list reflects modes exposed by the firmware and filtered by the bootloader,
+not a verified list of monitor-supported timings or refresh rates. A mode
+appearing here does not establish that the connected display can use it, or that
+it is available on an x86 boot.
 
 | Resolution | Bits per pixel |
 | --- | --- |

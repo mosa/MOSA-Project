@@ -18,7 +18,10 @@ file in the user's configured local OneDrive folder and verify identical content
 Profiles contain specifications only: no service/asset tags, serial numbers,
 UUIDs, MAC/IP addresses, personal paths, secrets, MOSA references or evidence
 sections. Do not invent unavailable data or infer installed RAM from the boot
-allocator's physical address span.
+allocator's physical address span. Record display observations separately for
+x86 (32-bit) and x64 (64-bit) boots when known, including boot firmware, selected
+resolution and any reported mode list; mark unknown architecture as unrecorded.
+Color depth in bits per pixel is not the boot architecture.
 
 For BIOS storage changes, retain distinct observed PCI controller variants keyed
 by BDF, vendor/device ID, class/subclass and programming interface. Record IDE,

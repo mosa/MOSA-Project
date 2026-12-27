@@ -17,7 +17,9 @@ OptiPlex 780 configuration.
 | Display mode | 1280 x 1024; automatic selection was 1024 x 768 |
 
 The firmware accepted a requested 1280 x 1024 mode. A 1680 x 1050 request fell
-back to 1024 x 768 with the current display connection.
+back to 1024 x 768 with the current display connection. The boot architecture
+for these display observations was not recorded; separate x86 (32-bit) and x64
+(64-bit) results have not been established.
 
 Exact CPU model, installed RAM capacity, chassis variant and disk configuration
 have not been established. CPU package identity was reported as unknown.
