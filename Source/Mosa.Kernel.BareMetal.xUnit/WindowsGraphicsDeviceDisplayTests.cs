@@ -22,6 +22,13 @@ namespace Mosa.DeviceSystem.Graphics
 		}
 
 		public void SetPixel(uint color, uint x, uint y) => pixels[y * Width + x] = color;
+		public void SetPixels(uint[] source, uint x, uint y, int width, int height)
+		{
+			var index = 0;
+			for (var row = 0; row < height; row++)
+				for (var column = 0; column < width; column++)
+					SetPixel(source[index++], x + (uint)column, y + (uint)row);
+		}
 		public uint GetPixel(uint x, uint y) => pixels[y * Width + x];
 	}
 }

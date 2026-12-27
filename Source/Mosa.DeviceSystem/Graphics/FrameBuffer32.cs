@@ -98,6 +98,28 @@ public sealed class FrameBuffer32
 		Buffer.Write32(GetOffset(x, y), color);
 	}
 
+	public void SetPixels(uint[] pixels, uint x, uint y, int width, int height)
+	{
+		if (pixels == null)
+			throw new ArgumentNullException(nameof(pixels));
+		if (width < 0 || height < 0 || (long)width * height > pixels.Length || x > Width || y > Height
+			|| (uint)width > Width - x || (uint)height > Height - y)
+			throw new ArgumentOutOfRangeException(nameof(width));
+
+		var lease = Acquire();
+		try
+		{
+			var index = 0;
+			for (var row = 0; row < height; row++)
+				for (var column = 0; column < width; column++)
+					SetPixelCore(pixels[index++], x + (uint)column, y + (uint)row);
+		}
+		finally
+		{
+			lease?.Dispose();
+		}
+	}
+
 	public uint GetPixel(uint x, uint y)
 	{
 		if (x >= Width || y >= Height)

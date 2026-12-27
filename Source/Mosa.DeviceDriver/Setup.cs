@@ -356,6 +356,8 @@ public static class Setup
 			VendorID = 0x1234,
 			DeviceID = 0x1111,
 			PCIFields = PCIField.VendorID | PCIField.DeviceID,
+			HasIRQ = false,
+			EnableDevice = false,
 			Factory = () => new PCI.QEMU.QEMUStandardVGA()
 		},
 

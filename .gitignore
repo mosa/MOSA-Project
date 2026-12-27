@@ -67,4 +67,8 @@ __pycache__/
 # QEMU repackaging output
 /Tools/qemu-reduced/
 /Tools/qemu-reduced.staging/
+
 /artifacts
+/.images
+
+/Source/.github/copilot-instructions.md

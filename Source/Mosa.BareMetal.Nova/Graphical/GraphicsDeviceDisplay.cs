@@ -17,6 +17,7 @@ internal sealed class GraphicsDeviceDisplay : IDisplay
 	private readonly IGraphicsDevice device;
 	private FrameBuffer32 framebuffer;
 	private readonly bool requiresFullFrameTransfer;
+	private uint[] pixels;
 
 	public int Width { get; private set; }
 	public int Height { get; private set; }
@@ -70,9 +71,16 @@ internal sealed class GraphicsDeviceDisplay : IDisplay
 		{
 			var region = regions[i].Intersect(bounds);
 			changed |= !region.IsEmpty;
+			if (region.IsEmpty)
+				continue;
+			var length = checked(region.Width * region.Height);
+			if (pixels == null || pixels.Length < length)
+				pixels = new uint[length];
+			var index = 0;
 			for (var y = region.Y; y < region.Y + region.Height; y++)
 				for (var x = region.X; x < region.X + region.Width; x++)
-					framebuffer.SetPixel(surface.GetPixel(x, y), (uint)x, (uint)y);
+					pixels[index++] = surface.GetPixel(x, y);
+			framebuffer.SetPixels(pixels, (uint)region.X, (uint)region.Y, region.Width, region.Height);
 		}
 		if (!changed)
 			return;

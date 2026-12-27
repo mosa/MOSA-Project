@@ -13,7 +13,7 @@ namespace Mosa.DeviceDriver.VirtIO.Devices;
 /// <summary>
 /// Framebuffer-only framework driver for the replacement VirtIO GPU protocol.
 /// </summary>
-public sealed class VirtIOGPU : BaseDeviceDriver, IGraphicsDevice
+public sealed class VirtIOGPU : BaseDeviceDriver, IGraphicsDevice, IResizableGraphicsDevice
 {
 	private const uint BytesPerPixel = 4;
 	private readonly Func<Device, IVirtIOGPUDeviceProtocol> protocolFactory;
@@ -27,6 +27,11 @@ public sealed class VirtIOGPU : BaseDeviceDriver, IGraphicsDevice
 	private bool failed;
 	private bool stopRequested;
 	private bool disposed;
+	private uint rejectedWidth;
+	private uint rejectedHeight;
+	private bool hasRejectedSize;
+
+	public Action<string> StatusMessage { get; set; }
 
 	public VirtIOGPU()
 	{
@@ -132,6 +137,44 @@ public sealed class VirtIOGPU : BaseDeviceDriver, IGraphicsDevice
 			TryCleanup();
 			if (failed || Device.Status == DeviceStatus.Error)
 				Device.Status = DeviceStatus.Error;
+		}
+	}
+
+	public bool TryResize()
+	{
+		lock (sync)
+		{
+			EnsureOnline();
+			uint width, height;
+			try
+			{
+				if (!protocol.TryGetDisplaySize(out width, out height))
+					return false;
+			}
+			catch
+			{
+				Fail();
+				throw;
+			}
+			if (width < 320 || height < 240 || width > 4096 || height > 4096 || (ulong)width * height > 4096 * 2160)
+			{
+				if (!hasRejectedSize || width != rejectedWidth || height != rejectedHeight)
+				{
+					var message = "VirtIO GPU: unsupported display size " + width + "x" + height;
+					HAL.DebugWriteLine(message);
+					StatusMessage?.Invoke("Warning: " + message);
+				}
+				rejectedWidth = width;
+				rejectedHeight = height;
+				hasRejectedSize = true;
+				return false;
+			}
+			hasRejectedSize = false;
+			if (generation?.View != null && generation.View.Width == width && generation.View.Height == height)
+				return false;
+
+			SetMode(width, height);
+			return true;
 		}
 	}
 
