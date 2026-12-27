@@ -11,6 +11,8 @@ public class MosaUnitTestAttribute : Attribute
 
 	public String Series { get; set; }
 
+	public String Platform { get; set; }
+
 	public int TimeoutMilliseconds
 	{
 		get => timeoutMilliseconds;

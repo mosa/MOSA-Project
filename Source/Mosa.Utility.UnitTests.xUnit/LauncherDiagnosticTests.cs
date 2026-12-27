@@ -81,9 +81,10 @@ public class LauncherDiagnosticTests
 		var starter = new Starter(settings, new CompilerHooks());
 		using var process = starter.LaunchVM();
 		var vendor = platform == "x64" ? ",vendor=GenuineIntel" : string.Empty;
+		var features = ",-pcid,-tsc-deadline,-hle,-invpcid,-rtm" + (platform == "x86" ? ",-lm" : string.Empty);
 
 		Assert.NotNull(process);
-		Assert.Contains($"-cpu {model}{vendor} ", process.StartInfo.Arguments);
+		Assert.Contains($"-cpu {model}{features}{vendor} ", process.StartInfo.Arguments);
 	}
 
 	[Fact]

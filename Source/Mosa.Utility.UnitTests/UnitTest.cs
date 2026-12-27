@@ -41,11 +41,14 @@ public class UnitTest
 
 	public ulong SerializedResult { get; set; }
 
-	public UnitTest(UnitTestInfo unitTestInfo, LinkerMethodInfo linkerMethodInfo)
+	public UnitTest(UnitTestInfo unitTestInfo, LinkerMethodInfo linkerMethodInfo, string platform = null)
 	{
 		UnitTestInfo = unitTestInfo;
 		LinkerMethodInfo = linkerMethodInfo;
 
-		Status = unitTestInfo.Skip ? UnitTestStatus.Skipped : UnitTestStatus.Pending;
+		var platformExcluded = platform != null && unitTestInfo.UnitTestAttribute.Platform != null &&
+			!string.Equals(platform, unitTestInfo.UnitTestAttribute.Platform, StringComparison.OrdinalIgnoreCase);
+
+		Status = unitTestInfo.Skip || platformExcluded ? UnitTestStatus.Skipped : UnitTestStatus.Pending;
 	}
 }

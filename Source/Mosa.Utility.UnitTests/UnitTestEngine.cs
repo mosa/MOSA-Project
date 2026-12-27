@@ -403,7 +403,7 @@ public class UnitTestEngine : IDisposable
 				}
 			}
 
-			var unitTest = new UnitTest(unitTestInfo, linkerMethodInfo);
+			var unitTest = new UnitTest(unitTestInfo, linkerMethodInfo, MosaSettings.Platform);
 
 			unitTest.SerializedUnitTest = UnitTestSerializer.SerializeUnitTestMessage(unitTest, MosaSettings.Platform is "x64" or "ARM64" ? 8 : 4, MosaSettings.Platform == "ARM32", MosaSettings.Platform == "ARM64");
 			unitTest.UnitTestID = ++id;
