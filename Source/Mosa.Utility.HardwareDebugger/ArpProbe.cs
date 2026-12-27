@@ -6,7 +6,7 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 
-namespace Mosa.Utility.HardwareServices;
+namespace Mosa.Utility.HardwareDebugger;
 
 public static class ArpProbe
 {

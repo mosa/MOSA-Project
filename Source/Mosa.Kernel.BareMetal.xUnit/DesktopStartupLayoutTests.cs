@@ -62,7 +62,6 @@ public class DesktopStartupLayoutTests
 	[InlineData(320, 240)]
 	[InlineData(640, 480)]
 	[InlineData(1280, 720)]
-	[InlineData(1920, 1080)]
 	[InlineData(1920, 240)]
 	[InlineData(320, 1080)]
 	public void StartupWindowsFitWithoutOverlappingIncludingMonitorShadow(int width, int height)

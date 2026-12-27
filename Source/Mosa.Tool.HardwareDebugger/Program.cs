@@ -6,9 +6,9 @@ using System.Net.NetworkInformation;
 using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
-using Mosa.Utility.HardwareServices;
+using Mosa.Utility.HardwareDebugger;
 
-namespace Mosa.Tool.HardwareServices;
+namespace Mosa.Tool.HardwareDebugger;
 
 internal static class Program
 {
@@ -25,6 +25,7 @@ internal static class Program
 			Output("  serial <port-name> <bind-ip> <tcp-port>");
 			Output("  serial-monitor <port-name>");
 			Output("  remote-debug <server-ip> <target-mac[,target-mac...]> <serial-port> <tftp-root> <bios-file> <uefi-x64-file> [ipxe-file] [--log file]");
+			Output("  raspberry-pi <server-ip> <target-mac> <serial-port> <tftp-root> [--image arm32-image] [--timeout seconds] [--log file]");
 			Output("  shelly <http://device-address/> <status|on|off>");
 			Output("  arp <target-ip> [source-ip]");
 			Output("  wake [target-mac[,target-mac...]] [destination-ip [port [source-ip]]]");
@@ -53,6 +54,9 @@ internal static class Program
 					break;
 				case "remote-debug" when args.Length is >= 7 and <= 10:
 					await RunRemoteDebugCommandAsync(args, cancellation.Token);
+					break;
+				case "raspberry-pi" when args.Length >= 5:
+					await RunRaspberryPiCommandAsync(args, cancellation.Token);
 					break;
 				case "physical-tests" when args.Length is >= 8 and <= 13:
 					var physicalOptions = new PhysicalUnitTestOptions
@@ -159,6 +163,172 @@ internal static class Program
 				teeWriter.Dispose();
 			else
 				logWriter?.Dispose();
+		}
+	}
+
+	private static async Task RunRaspberryPiCommandAsync(string[] args, CancellationToken token)
+	{
+		if (args.Length < 5)
+			throw new ArgumentException("Usage: raspberry-pi <server-ip> <target-mac> <serial-port> <tftp-root> [--image arm32-image] [--timeout seconds] [--log file]");
+
+		string imagePath = null;
+		string logPath = null;
+		var timeout = TimeSpan.FromMinutes(5);
+		for (var index = 5; index < args.Length; index++)
+		{
+			if (args[index] is "--image" or "--log" or "--timeout")
+			{
+				if (index + 1 >= args.Length)
+					throw new ArgumentException($"Missing value for {args[index]}.");
+
+				var value = args[++index];
+				switch (args[index - 1])
+				{
+					case "--image":
+						if (imagePath != null)
+							throw new ArgumentException("--image may be specified only once.");
+						imagePath = value;
+						break;
+					case "--log":
+						if (logPath != null)
+							throw new ArgumentException("--log may be specified only once.");
+						logPath = value;
+						break;
+					case "--timeout":
+						if (!int.TryParse(value, out var seconds) || seconds is < 1 or > 2_147_483)
+							throw new ArgumentException("Timeout must be between 1 and 2147483 seconds.");
+						timeout = TimeSpan.FromSeconds(seconds);
+						break;
+				}
+			}
+			else
+			{
+				throw new ArgumentException($"Unknown raspberry-pi option: {args[index]}");
+			}
+		}
+
+		var address = ParseAddress(args[1]);
+		var targetMac = ProxyDhcpServer.ParseTargetMacs(args[2]);
+		if (targetMac.Length != 1)
+			throw new ArgumentException("raspberry-pi requires exactly one target MAC.");
+
+		if (logPath == null)
+			logPath = Path.Combine(Environment.CurrentDirectory, $"raspberry-pi-{DateTime.Now:yyyyMMdd-HHmmss-fff}.log");
+		logPath = Path.GetFullPath(logPath);
+		var previousOutput = Console.Out;
+		StreamWriter logWriter = null;
+		TeeTextWriter teeWriter = null;
+		try
+		{
+			logWriter = new StreamWriter(new FileStream(logPath, FileMode.CreateNew, FileAccess.Write, FileShare.Read), new UTF8Encoding(false));
+			teeWriter = new TeeTextWriter(previousOutput, logWriter);
+			Console.SetOut(teeWriter);
+			Output($"[SESSION] Capturing output in {logPath}");
+
+			if (imagePath != null)
+			{
+				RaspberryPiBootBundle.CopyKernelImage(imagePath, args[4]);
+				Output("[BUNDLE] Copied ARM32 image to kernel7.img.");
+			}
+
+			var missing = RaspberryPiBootBundle.Check(args[4]);
+			if (missing.Count != 0)
+			{
+				foreach (var item in missing)
+					Output($"[BUNDLE] Missing {item}.");
+				throw new InvalidOperationException("Raspberry Pi boot bundle validation failed.");
+			}
+
+			Output("[BUNDLE] Raspberry Pi boot bundle validated.");
+			await RunRaspberryPiSessionAsync(address, targetMac[0], args[3], args[4], timeout, token);
+		}
+		finally
+		{
+			Console.SetOut(previousOutput);
+			if (teeWriter != null)
+				teeWriter.Dispose();
+			else
+				logWriter?.Dispose();
+		}
+	}
+
+	private static async Task RunRaspberryPiSessionAsync(IPAddress address, PhysicalAddress targetMac, string serialPort, string tftpRoot, TimeSpan timeout, CancellationToken token)
+	{
+		Output($"[SESSION] Starting TFTP on UDP 69, ProxyDHCP on UDP 67, and serial monitor on {serialPort}.");
+		using var session = CancellationTokenSource.CreateLinkedTokenSource(token);
+		var lastNetworkActivity = Stopwatch.GetTimestamp();
+		var bootCycleCompleted = 0;
+		void NetworkActivity() => Interlocked.Exchange(ref lastNetworkActivity, Stopwatch.GetTimestamp());
+		var tftpReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		var proxyReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		void TftpOutput(string message)
+		{
+			Output(message);
+			if (message.StartsWith("[TFTP] Listening on ", StringComparison.Ordinal))
+				tftpReady.TrySetResult();
+		}
+		void ProxyOutput(string message)
+		{
+			Output(message);
+			if (message.StartsWith("[PROXYDHCP] Listening on ", StringComparison.Ordinal))
+				proxyReady.TrySetResult();
+		}
+
+		var tftpTask = TftpServer.RunAsync(address, 69, tftpRoot, TftpOutput, session.Token, NetworkActivity);
+		var proxyTask = ProxyDhcpServer.RunRaspberryPiAsync(address, 67, address, targetMac, ProxyOutput, session.Token, NetworkActivity);
+		var serialTask = SerialMonitor.RunAsync(serialPort, Output, session.Token, ReadCommandKey, PowerCycleAsync,
+			() => Stopwatch.GetElapsedTime(Interlocked.Read(ref lastNetworkActivity)),
+			wake: token => WakeTargetsAsync([targetMac], token),
+			probe: token => ProbeTargetsAsync([targetMac], address, token),
+			manualPowerOn: PowerOnAsync,
+			powerOff: PowerOffAsync,
+			stopOnStartup: true,
+			startupCompletionEnabled: () => Volatile.Read(ref bootCycleCompleted) != 0);
+		var tasks = new Task[] { tftpTask, proxyTask, serialTask };
+
+		try
+		{
+			var ready = Task.WhenAll(tftpReady.Task, proxyReady.Task);
+			var runningTask = Task.WhenAny(tasks);
+			var startup = await Task.WhenAny(ready, runningTask);
+			if (startup != ready)
+			{
+				var stopped = await runningTask;
+				await stopped;
+				throw new InvalidOperationException("Raspberry Pi boot services stopped before startup completed.");
+			}
+
+			await ready;
+			Output("[POWER] Requesting a target power cycle.");
+			await PowerCycleAsync(token, () => Volatile.Write(ref bootCycleCompleted, 1));
+			var timeoutTask = Task.Delay(timeout, token);
+			var completed = await Task.WhenAny(serialTask, tftpTask, proxyTask, timeoutTask);
+			if (completed == timeoutTask)
+			{
+				if (!token.IsCancellationRequested)
+					Output($"[SESSION] Timed out after {timeout.TotalSeconds:F0} seconds.");
+			}
+			else if (completed == serialTask)
+			{
+				await serialTask;
+			}
+			else
+			{
+				await completed;
+				throw new InvalidOperationException("A Raspberry Pi boot service stopped unexpectedly.");
+			}
+		}
+		finally
+		{
+			session.Cancel();
+			try
+			{
+				await Task.WhenAll(tasks);
+			}
+			catch (OperationCanceledException) when (session.IsCancellationRequested)
+			{
+			}
+			Output("[SESSION] Raspberry Pi boot services stopped.");
 		}
 	}
 
@@ -311,11 +481,13 @@ internal static class Program
 
 	private static Task PowerCycleAsync(CancellationToken token) => SendPowerCommandsAsync(["off", "on"], token);
 
+	private static Task PowerCycleAsync(CancellationToken token, Action powerOnCompleted) => SendPowerCommandsAsync(["off", "on"], token, powerOnCompleted);
+
 	private static Task PowerOnAsync(CancellationToken token) => SendPowerCommandsAsync(["on"], token);
 
 	private static Task PowerOffAsync(CancellationToken token) => SendPowerCommandsAsync(["off"], token);
 
-	private static async Task SendPowerCommandsAsync(string[] actions, CancellationToken token)
+	private static async Task SendPowerCommandsAsync(string[] actions, CancellationToken token, Action powerOnCompleted = null)
 	{
 		if (!OperatingSystem.IsWindows())
 			throw new PlatformNotSupportedException("Power control requires Windows registry configuration.");
@@ -338,6 +510,8 @@ internal static class Program
 					throw new InvalidOperationException($"Power {action} request failed: HTTP {(int)response.StatusCode}; endpoint details suppressed.");
 
 				Output($"[POWER] Power {action} POST succeeded; automation execution and actual power state are unconfirmed.");
+				if (action == "on")
+					powerOnCompleted?.Invoke();
 				if (action == "off" && index + 1 < actions.Length && actions[index + 1] == "on")
 				{
 					Output("[POWER] Waiting 3 seconds before requesting power on.");
