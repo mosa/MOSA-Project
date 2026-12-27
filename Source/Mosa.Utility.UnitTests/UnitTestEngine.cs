@@ -91,9 +91,13 @@ public class UnitTestEngine : IDisposable
 	private WatchDog WatchDog;
 
 	private Queue<UnitTest> Queue => State.Queue;
+
 	private bool Aborted { get => State.Aborted; set => State.Aborted = value; }
+
 	private bool Stopping { get => State.Stopping; set => State.Stopping = value; }
+
 	private int Errors { get => State.Errors; set => State.Errors = value; }
+
 	private int ConnectionErrors { get => State.ConnectionErrors; set => State.ConnectionErrors = value; }
 
 	#endregion Private Data Members
@@ -211,6 +215,7 @@ public class UnitTestEngine : IDisposable
 		var supportsParallelMode = MosaSettings.EmulatorSerial == "tcpserver"
 			&& !MosaSettings.EmulatorGDB && !MosaSettings.LauncherSerial && !MosaSettings.LauncherTest && !MosaSettings.LaunchDebugger && !MosaSettings.LaunchGDB;
 		var isLoopback = MosaSettings.EmulatorSerialHost == "127.0.0.1" || string.Equals(MosaSettings.EmulatorSerialHost, "localhost", StringComparison.OrdinalIgnoreCase);
+
 		if (WorkerCount > 1 && automaticWorkers && (!supportsParallelMode || !isLoopback))
 		{
 			OutputStatus("Automatic worker selection: using one worker because parallel execution is not supported with the current settings.");
@@ -855,7 +860,6 @@ public class UnitTestEngine : IDisposable
 				OutputStatus("ERROR: Connection lost");
 				restart = true;
 			}
-
 			else if (WatchDog.IsTimedOut)
 			{
 				lock (Queue)
