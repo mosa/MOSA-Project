@@ -142,7 +142,7 @@ public static class SerialMonitor
 				if (!hasReceivedData)
 				{
 					hasReceivedData = true;
-					output($"[SERIAL] First data received: {count} bytes at {FormatElapsed(stopwatch.Elapsed)}.");
+					output($"[SERIAL] First data received: {count} bytes at {FormatElapsed(stopwatch.Elapsed)}. {FormatFirstDataPreview(buffer.AsSpan(0, count))}");
 					output("[POWER] Target-on evidence: serial activity observed; no power sensor is configured.");
 				}
 				else if (powerQuietReported)
@@ -285,6 +285,40 @@ public static class SerialMonitor
 
 			await Task.Delay(50, token);
 		}
+	}
+
+	internal static string FormatFirstDataPreview(ReadOnlySpan<byte> data)
+	{
+		var hex = new StringBuilder();
+		var ascii = new StringBuilder();
+		var length = Math.Min(data.Length, 10);
+
+		for (var i = 0; i < length; i++)
+		{
+			var value = data[i];
+			if (i > 0)
+				hex.Append(' ');
+
+			hex.Append(value.ToString("X2"));
+			switch (value)
+			{
+				case (byte)'\n': ascii.Append("\\n"); break;
+				case (byte)'\r': ascii.Append("\\r"); break;
+				case (byte)'\t': ascii.Append("\\t"); break;
+				case (byte)'\\': ascii.Append("\\\\"); break;
+				case (byte)'"': ascii.Append("\\\""); break;
+				case >= 0x20 and <= 0x7E: ascii.Append((char)value); break;
+				default: ascii.Append("\\x").Append(value.ToString("X2")); break;
+			}
+		}
+
+		if (data.Length > length)
+		{
+			hex.Append(" ...");
+			ascii.Append("...");
+		}
+
+		return $"Hex: {hex}; ASCII: \"{ascii}\"";
 	}
 
 	internal static void WriteCommandHelp(Action<string> output, bool interactive, bool powerCycle, bool wake, bool probe, bool manualPowerOn, bool powerOff)
