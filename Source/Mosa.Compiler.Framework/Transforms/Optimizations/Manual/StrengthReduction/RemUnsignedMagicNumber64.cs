@@ -12,12 +12,12 @@ public sealed class RemUnsignedMagicNumber64 : BaseTransform
 
 	public override bool Match(Context context, Transform transform)
 	{
-		return transform.Is32BitPlatform
-			&& transform.Architecture.SupportsUnsignedMultiplyHigh64
-			&& IsResolvedConstant(context.Operand2)
+		return IsResolvedConstant(context.Operand2)
 			&& !IsResolvedConstant(context.Operand1)
 			&& context.Operand2.ConstantUnsigned64 > 2
-			&& !IsPowerOfTwo64(context.Operand2);
+			&& !IsPowerOfTwo64(context.Operand2)
+			&& (MagicQuotientRecognition.FindUnsigned(context, transform, true) != null
+				|| (transform.Is32BitPlatform && transform.Architecture.SupportsUnsignedMultiplyHigh64));
 	}
 
 	public override void Transform(Context context, Transform transform)
@@ -25,11 +25,20 @@ public sealed class RemUnsignedMagicNumber64 : BaseTransform
 		var result = context.Result;
 		var dividend = context.Operand1;
 		var divisor = context.Operand2;
-		var quotient = transform.VirtualRegisters.Allocate64();
+		var quotient = MagicQuotientRecognition.FindUnsigned(context, transform, true);
 		var product = transform.VirtualRegisters.Allocate64();
 
-		context.SetInstruction(IR.DivUnsigned64, quotient, dividend, divisor);
-		context.AppendInstruction(IR.MulUnsigned64, product, quotient, divisor);
+		if (quotient == null)
+		{
+			quotient = transform.VirtualRegisters.Allocate64();
+			context.SetInstruction(IR.DivUnsigned64, quotient, dividend, divisor);
+			context.AppendInstruction(IR.MulUnsigned64, product, quotient, divisor);
+		}
+		else
+		{
+			context.SetInstruction(IR.MulUnsigned64, product, quotient, divisor);
+		}
+
 		context.AppendInstruction(IR.Sub64, result, dividend, product);
 	}
 }
