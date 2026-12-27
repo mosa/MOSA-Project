@@ -239,6 +239,19 @@ debug writer and therefore remain disabled unless <code class="docutils literal 
 <code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">I</span> <span class="pre">boot</span> <span class="pre">initial_stack</span> <span class="pre">address=&lt;decimal&gt;</span></code>. The Multiboot physical memory
 end is <code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">I</span> <span class="pre">memory</span> <span class="pre">boot_map.physical_end</span> <span class="pre">address=&lt;decimal&gt;</span></code>. The value is an
 address limit in bytes, not a sum of usable ranges.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">serialdebug</span></code> enabled, <code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">I</span> <span class="pre">boot</span> <span class="pre">framebuffer.resolution</span> <span class="pre">width=&lt;pixels&gt;</span>
+<span class="pre">height=&lt;pixels&gt;</span></code> reports the graphics resolution supplied by Multiboot or
+Limine; <code class="docutils literal notranslate"><span class="pre">framebuffer.unavailable</span></code> means no graphics dimensions were supplied.
+Nova additionally reports its selected initial desktop size as <code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">I</span> <span class="pre">nova</span>
+<span class="pre">display.resolution</span> <span class="pre">width=&lt;pixels&gt;</span> <span class="pre">height=&lt;pixels&gt;</span></code>. This may differ from the
+boot framebuffer when a graphics device selects another mode.</p>
+<p>When Limine supplies a revision 1 or newer mode list, each framebuffer emits
+<code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">I</span> <span class="pre">boot</span> <span class="pre">framebuffer.modes_begin</span> <span class="pre">framebuffer=&lt;index&gt;</span> <span class="pre">count=&lt;count&gt;</span></code> followed
+by <code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">I</span> <span class="pre">boot</span> <span class="pre">framebuffer.mode</span> <span class="pre">framebuffer=&lt;index&gt;</span> <span class="pre">index=&lt;index&gt;</span> <span class="pre">width=&lt;pixels&gt;</span>
+<span class="pre">height=&lt;pixels&gt;</span> <span class="pre">bpp=&lt;bits&gt;</span></code> records. These are the modes Limine exposes after
+filtering firmware results, not necessarily every hardware or monitor mode.
+Older Limine and Multiboot handoffs report <code class="docutils literal notranslate"><span class="pre">framebuffer.modes_unavailable</span></code>;
+invalid lists or entries emit warning records instead of being silently omitted.</p>
 <p>On x86 and x64, serial debugging also reports the PC CMOS clock as
 <code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">I</span> <span class="pre">firmware</span> <span class="pre">cmos.date</span> <span class="pre">year2_month_day=&quot;&lt;year&gt;-&lt;month&gt;-&lt;day&gt;&quot;</span></code> and
 <code class="docutils literal notranslate"><span class="pre">M1</span> <span class="pre">I</span> <span class="pre">firmware</span> <span class="pre">cmos.time</span> <span class="pre">hour_minute_second=&quot;&lt;hour&gt;:&lt;minute&gt;:&lt;second&gt;&quot;</span></code>.
