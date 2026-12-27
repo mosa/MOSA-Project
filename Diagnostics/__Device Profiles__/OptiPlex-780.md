@@ -8,21 +8,62 @@ OptiPlex 780 configuration.
 | Item | Observed value |
 | --- | --- |
 | Manufacturer / product | Dell Inc. / OptiPlex 780 |
+| Motherboard manufacturer / model / version | Dell Inc. / 0DFRFW / A01 |
 | BIOS vendor / version | Dell Inc. / A15 |
 | BIOS release date | 08/06/2013 |
 | SMBIOS system version | Unavailable |
+| Processor | Intel; SMBIOS model unavailable; family code 191 (0xBF) |
+| Processor socket | CPU |
+| Firmware-reported processor speed | Current 2933 MHz; maximum 5200 MHz |
 | CPU topology | 2 physical cores, 2 logical processors, 1 thread per core |
+| Processor availability | Firmware reported 2 enabled processors among 8 entries; x86 boot had 1 online, x64 boot had 2 online |
 | Per-core cache | L1 data 32 KiB, L1 instruction 32 KiB; L2 unavailable |
 | ACPI PM timer | 3,579,545 Hz, 24-bit counter, I/O port 2056 |
-| Display mode | 1280 x 1024; automatic selection was 1024 x 768 |
+| Display modes | See observed display mode results and x64 BIOS mode list below |
 
-The firmware accepted a requested 1280 x 1024 mode. A 1680 x 1050 request fell
-back to 1024 x 768 with the current display connection. The boot architecture
-for these display observations was not recorded; separate x86 (32-bit) and x64
-(64-bit) results have not been established.
+### Observed display mode results
 
-Exact CPU model, installed RAM capacity, chassis variant and disk configuration
-have not been established. CPU package identity was reported as unknown.
+| Boot architecture | Requested mode | Selected mode | Result |
+| --- | --- | --- | --- |
+| x86 (32-bit), BIOS | 1024 x 768 | 1024 x 768 | Booted; desktop frame presented |
+| x64 (64-bit), BIOS | Automatic | 1024 x 768 | Booted; desktop frame presented |
+| Unrecorded | 1280 x 1024 | 1280 x 1024 | Firmware accepted request |
+| Unrecorded | 1680 x 1050 | 1024 x 768 | Fell back with the observed display connection |
+
+The x86 boot did not report a firmware mode list. The x64 BIOS boot reported 14
+mode entries across seven resolutions. These are firmware modes exposed and
+filtered by the bootloader, not a verified list of monitor-supported timings.
+
+| Resolution | Bits per pixel |
+| --- | --- |
+| 640 x 480 | 16, 32 |
+| 800 x 600 | 16, 32 |
+| 848 x 480 | 16, 32 |
+| 1024 x 768 | 16, 32 |
+| 1280 x 1024 | 16, 32 |
+| 1600 x 1200 | 16, 32 |
+| 1920 x 1440 | 16, 32 |
+
+The SMBIOS processor model and CPU package identity were unavailable. Processor
+speeds are firmware-reported values, not measurements. Chassis variant and disk
+configuration have not been established.
+
+### Firmware-reported memory devices
+
+| Locator | Capacity | Type | Form factor | Rated speed | Part number |
+| --- | ---: | --- | --- | ---: | --- |
+| DIMM_1 | 2 GiB | DDR3 | DIMM | 1066 MT/s | NT2GC64B8HC0NF-CG |
+| DIMM_2 | 2 GiB | DDR3 | DIMM | 1066 MT/s | HMT125U6BFR8C-H9 |
+
+### Observed x64 processor topology
+
+The x64 boot brought both processors online. APIC IDs and cache sizes are from
+that boot; package and core-type information were unavailable.
+
+| Scheduling slot | APIC ID | Core | Threads per core | L1 data | L1 instruction | L2 |
+| ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 0 | 0 | 0 | 1 | 32 KiB | 32 KiB | Unavailable |
+| 1 | 1 | 1 | 1 | 32 KiB | 32 KiB | Unavailable |
 
 For matching PCI vendor and device IDs, the provided device inventory identifies
 an Intel Q45 host bridge (8086:2E10), GMA 4500 integrated graphics (8086:2E12),
