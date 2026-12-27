@@ -17,6 +17,17 @@ from qmp import request as qmp_request
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def cpu_monitor_text_position(width, height):
+    work_height = height - 32
+    monitor_top = 4 + 53 + 4
+    monitor_width = min(560, (width - 32) // 2)
+    monitor_height = min(362, (work_height - monitor_top - 24) // 2)
+    client_height = monitor_height - 26
+    if client_height < 150:
+        return None
+    return width - monitor_width, monitor_top + 26 + client_height - 108 + 3 + 32
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--optimization", type=int, choices=range(10), default=0)
@@ -142,13 +153,9 @@ def main():
                                         return False
                         return True
 
-                    work_height = height - 32
-                    monitor_width = min(560, (width - 32) // 2)
-                    monitor_height = min(362, (work_height - 32) // 2)
-                    client_height = monitor_height - 26
-                    if client_height >= 150:
-                        text_x = width - monitor_width
-                        text_y = work_height - 12 - monitor_height + 26 + client_height - 108 + 3 + 32
+                    position = cpu_monitor_text_position(width, height)
+                    if position is not None:
+                        text_x, text_y = position
                         cores = 1 if args.disable_secondary_processors else args.processors
                         siblings = 1 if args.disable_secondary_processors else args.threads
                         expected = f"Cores {cores}  Max siblings {siblings}"

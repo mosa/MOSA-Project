@@ -109,7 +109,7 @@ def main():
                 map_file = work / f"{app}-{platform}.map"
                 command = ["dotnet", str(launcher), str(renamed), "-path", str(bin_dir),
                            "-" + platform.lower(), f"-o{args.optimization}", "-check", "-autolaunch-off",
-                           "-bootoptions", f"serialdebug,{app.lower()}ui=consolemode", "-o", str(binary),
+                           "-bootoptions", "serialdebug,ui=console", "-o", str(binary),
                            "-s", f"CompilerDebug.MapFile={map_file}", "-s", f"DefaultFolder={work}",
                            "-s", f"TemporaryFolder={work}", "-s", f"Image.Folder={work}"]
                 if platform == "ARM32":
@@ -131,7 +131,7 @@ def main():
                 qmp_port = None
                 if platform == "ARM32":
                     guest.extend(["-M", "raspi2b", "-cpu", "cortex-a7", "-kernel", str(binary)])
-                    markers = [b"MOSA ARM32 Kernel", b"Program::EntryPoint()", b"MOSA Shell v2.4"]
+                    markers = [b'M1 I boot kernel.entry arch="arm32"', b'M1 I boot entrypoint.started application="nova"', b"##PASS##"]
                 elif platform == "x64":
                     with socket.socket() as listener:
                         listener.bind(("127.0.0.1", 0))
@@ -144,7 +144,7 @@ def main():
                 else:
                     guest.extend(["-L", str(qemu_dir), "-cpu", "qemu32,+sse4.1,abm,bmi1,bmi2,popcnt", "-m", "128",
                                   "-drive", "format=raw,file=" + str(image), "-no-reboot"])
-                    markers = [b"MOSA x86 Kernel", b"Program::EntryPoint()", b"##PASS##"]
+                    markers = [b'M1 I boot kernel.entry arch="x86"', b'M1 I boot entrypoint.started application="nova"', b"##PASS##"]
                 run_guest(guest, serial, markers, args.timeout, qmp_port)
                 print(f"PASS: {app} {platform} renamed entry boot", flush=True)
 

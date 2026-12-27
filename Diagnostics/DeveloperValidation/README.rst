@@ -157,10 +157,10 @@ Nova and desktop checks
   ``--processors 4`` it additionally requires per-processor scheduler work,
   timer preemption, and concurrent page-remapping checks before the host reports
   success. It uses repository Windows QEMU and firmware; it does not establish
-  general SMP, GC, or physical hardware safety. A recent single-processor run
-  failed the CPU monitor check with an almost entirely black framebuffer; the
-  pre-cleanup script failed at the same check. The check also assumes an older
-  monitor position and needs updating once a visible framebuffer is available.
+  general SMP, GC, or physical hardware safety. Recent default-adapter runs
+  failed with an almost entirely black framebuffer. A Cirrus-adapter run passed
+  the CPU label, mouse restore, and help checks, then reported a guest page fault
+  while awaiting the PCI report. Neither guest failure has been resolved.
 * ``X86NovaDesktopSmoke.py`` checks x86 desktop layout, keyboard input, disk
   reporting, packaged FAT test-file contents, and marker ordering. It can check
   Multiboot or VirtIO graphics. A recent Multiboot run failed at the mouse
@@ -179,7 +179,9 @@ Nova and desktop checks
 The retired legacy desktop scripts also covered window management, startup
 progress, procedural wallpaper progress, display errors, bitmap background
 pixels, and benchmark output. The current desktop smoke does not replace those
-checks. The bitmap probe targeted a desktop entry point that Nova no longer calls.
+end-to-end checks. Host tests separately cover window management, startup layout,
+wallpaper progress, and benchmark logic; they do not prove guest presentation.
+The bitmap probe targeted a desktop entry point that Nova no longer calls.
 
 For the x64 desktop, representative Windows QEMU runs are::
 
