@@ -325,13 +325,23 @@ public class Starter : BaseLauncher
 		return fullScreen ? (width, height) : ((int)((long)width * 80 / 100), (int)((long)height * 80 / 100));
 	}
 
-	private static string GetQemuCpuModel(string generation) => generation switch
+	internal static string GetQemuCpuModel(string generation, bool acceleration, bool is64Bit)
 	{
-		"Core2" or "Base" => "core2duo",
-		"SandyBridge" => "SandyBridge",
-		"Haswell" or "Modern" => "Haswell",
-		_ => throw new ArgumentException($"Invalid CPU generation '{generation}'. Accepted values: Core2, SandyBridge, Haswell, Base, Modern.")
-	};
+		var model = generation switch
+		{
+			"Core2" or "Base" => "core2duo",
+			"SandyBridge" => "SandyBridge",
+			"Haswell" or "Modern" => "Haswell",
+			_ => throw new ArgumentException($"Invalid CPU generation '{generation}'. Accepted values: Core2, SandyBridge, Haswell, Base, Modern.")
+		};
+
+		if (!acceleration)
+			model += ",-pcid,-tsc-deadline,-hle,-invpcid,-rtm";
+		if (!is64Bit)
+			model += ",-lm";
+
+		return model;
+	}
 
 	public void PositionQemuWindow(Process process)
 	{
@@ -408,7 +418,7 @@ public class Starter : BaseLauncher
 					qemuApp = MosaSettings.QemuX86App;
 					qemuUefi = MosaSettings.QemuEdk2X86;
 					sb.Append(" -cpu ");
-					sb.Append(GetQemuCpuModel(MosaSettings.CpuGeneration));
+					sb.Append(GetQemuCpuModel(MosaSettings.CpuGeneration, MosaSettings.EmulatorAcceleration, false));
 					break;
 				}
 			case "x64":
@@ -416,7 +426,7 @@ public class Starter : BaseLauncher
 					qemuApp = MosaSettings.QemuX64App;
 					qemuUefi = MosaSettings.QemuEdk2X64;
 					sb.Append(" -cpu ");
-					sb.Append(GetQemuCpuModel(MosaSettings.CpuGeneration));
+					sb.Append(GetQemuCpuModel(MosaSettings.CpuGeneration, MosaSettings.EmulatorAcceleration, true));
 					if (MosaSettings.EmulatorCores > 1)
 						sb.Append(",vendor=GenuineIntel");
 					break;

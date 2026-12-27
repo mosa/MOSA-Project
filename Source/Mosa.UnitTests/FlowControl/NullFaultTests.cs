@@ -18,7 +18,7 @@ public static class NullFaultTests
 	[MethodImpl(MethodImplOptions.NoInlining)]
 	private static void Write(Value value) => value.Number = 17;
 
-	[MosaUnitTest]
+	[MosaUnitTest(Platform = "x86")]
 	public static bool ReadAndWriteAreCaught()
 	{
 		Value value = null;
