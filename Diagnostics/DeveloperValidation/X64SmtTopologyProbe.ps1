@@ -1,0 +1,116 @@
+# Verifies x64 CPUID topology discovery and scheduler-slot reporting in QEMU UEFI.
+param(
+	[ValidateRange(0, 9)][int]$Optimization = 0,
+	[string]$OutputRoot
+)
+
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
+Set-Location $root
+$output = if ($OutputRoot) { [IO.Path]::GetFullPath($OutputRoot) } else { Join-Path $root 'artifacts\x64-smt-topology-probe' }
+$buildOutput = Join-Path $output 'bin'
+$intermediate = Join-Path $output 'obj'
+New-Item -ItemType Directory -Force -Path $buildOutput | Out-Null
+$env:TEMP = $output
+$env:TMP = $output
+
+$projects = @(
+	'Source\Mosa.Tool.Launcher.Console\Mosa.Tool.Launcher.Console.csproj',
+	'Source\Mosa.Plug.Korlib\Mosa.Plug.Korlib.csproj',
+	'Source\Mosa.Plug.Korlib.x64\Mosa.Plug.Korlib.x64.csproj',
+	'Source\Mosa.BareMetal.TestWorld.x64\Mosa.BareMetal.TestWorld.x64.csproj'
+)
+foreach ($project in $projects) {
+	& dotnet build (Join-Path $root $project) --nologo -v quiet "-p:OutputPath=$buildOutput" "-p:MosaIntermediateRoot=$intermediate"
+	if ($LASTEXITCODE -ne 0) { throw "Build failed: $project" }
+}
+
+$launcher = Join-Path $buildOutput 'Mosa.Tool.Launcher.Console.dll'
+$app = Join-Path $buildOutput 'Mosa.BareMetal.TestWorld.x64.dll'
+$qemu = Join-Path $root 'Tools\qemu\qemu-system-x86_64.exe'
+$firmware = Join-Path $root 'Tools\qemu\share\edk2-x86_64-code.fd'
+if (!(Test-Path $qemu) -or !(Test-Path $firmware)) { throw 'QEMU x64 or its UEFI firmware is missing.' }
+
+function Build-Image([string]$name, [string]$bootOptions) {
+	$image = Join-Path $output "$name.img"
+	$bootArguments = if ($bootOptions) { @('-bootoptions', $bootOptions) } else { @() }
+	$result = & dotnet $launcher $app -x64 -uefi -img "-o$Optimization" -scanner -check -cores 4 -memory 512 @bootArguments `
+		-s 'Launcher.Launch=false' -s "Image.ImageFile=$image" `
+		-s "DefaultFolder=$output" -s "TemporaryFolder=$output" -s "Image.Folder=$output" 2>&1 | Out-String
+	if ($LASTEXITCODE -ne 0 -or !(Test-Path $image)) {
+		Write-Host $result
+		throw "Failed to build the $name UEFI image."
+	}
+	return $image
+}
+
+$enabledImage = Build-Image 'x64-topology-enabled' 'x64-topology-test=1'
+$disabledImage = Build-Image 'x64-topology-disabled' 'x64-topology-test=1,secondary-processors=0'
+
+function Read-SerialLog([string]$path) {
+	if (!(Test-Path $path)) { return '' }
+	$stream = [IO.File]::Open($path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+	try {
+		$reader = New-Object System.IO.StreamReader($stream)
+		return $reader.ReadToEnd()
+	}
+	finally {
+		$reader.Dispose()
+		$stream.Dispose()
+	}
+}
+
+function Invoke-Qemu([string]$name, [string]$image, [string]$smp, [int]$expectedSlots, [int]$expectedCores, [int]$expectedSiblings) {
+	$serial = Join-Path $output "$name.serial.log"
+	if (Test-Path $serial) { Remove-Item -LiteralPath $serial }
+	$arguments = @(
+		'-machine q35', '-cpu Haswell-v1', '-m 512', "-smp $smp", '-no-reboot', '-display none', '-monitor none',
+		"-serial file:`"$serial`"",
+		"-drive if=pflash,format=raw,readonly=on,file=`"$firmware`"",
+		"-drive format=raw,file=`"$image`""
+	) -join ' '
+	$process = Start-Process -FilePath $qemu -ArgumentList $arguments -PassThru -NoNewWindow
+	try {
+		$deadline = [DateTime]::UtcNow.AddSeconds(90)
+		$log = ''
+		$expected = "topology.summary slots=$expectedSlots platform=$expectedSlots started=0"
+		$started = "topology.started slots=$expectedSlots started=$expectedSlots"
+		while ([DateTime]::UtcNow -lt $deadline -and !$process.HasExited) {
+			$log = Read-SerialLog $serial
+			if ($log.Contains('##PASS##')) { break }
+			Start-Sleep -Milliseconds 250
+		}
+		$log = Read-SerialLog $serial
+		if (!$log.Contains($expected) -or !$log.Contains($started) -or !$log.Contains('##PASS##')) {
+			throw "Topology probe did not complete for $name. Serial output:`n$log"
+		}
+		$slots = [regex]::Matches($log, 'topology\.slot slot=(\d+) apic_id=(\d+) package=(\w+) core=(\w+) sibling=(\w+) group=(\w+) rank=(\d+) type=(\w+) l1d=(\w+) l1i=(\w+) l2=(\w+)')
+		if ($slots.Count -ne $expectedSlots) { throw "Expected $expectedSlots detailed slot records for $name; got $($slots.Count)." }
+		$slotNumbers = @($slots | ForEach-Object { [int]$_.Groups[1].Value } | Sort-Object -Unique)
+		if ($slotNumbers.Count -ne $expectedSlots) { throw "Slot indices were missing or duplicated for $name." }
+		if ($expectedSiblings -gt 1) {
+			$siblingGroups = @($slots | ForEach-Object { $_.Groups[6].Value } | Sort-Object -Unique)
+			if ($siblingGroups.Count -ne $expectedCores) { throw "SMT sibling groups did not match physical cores for $name." }
+			foreach ($group in $siblingGroups) {
+				$groupSlots = @($slots | Where-Object { $_.Groups[6].Value -eq $group })
+				$siblingIds = @($groupSlots | ForEach-Object { [int]$_.Groups[5].Value } | Sort-Object -Unique)
+				if ($groupSlots.Count -ne $expectedSiblings -or $siblingIds.Count -ne $expectedSiblings) {
+					throw "SMT group $group did not report $expectedSiblings distinct siblings for $name."
+				}
+			}
+		} else {
+			$coreGroups = @($slots | ForEach-Object { $_.Groups[3].Value + ':' + $_.Groups[4].Value } | Sort-Object -Unique)
+			if ($coreGroups.Count -ne $expectedCores) { throw "Non-SMT core IDs were not distinct for $name." }
+		}
+		Write-Host "$name passed: $expectedSlots slots, $expectedCores physical cores, $expectedSiblings sibling(s) per core."
+	}
+	finally {
+		if (!$process.HasExited) { Stop-Process -Id $process.Id; $process.WaitForExit() }
+	}
+}
+
+Invoke-Qemu 'smt-boot-1' $enabledImage '4,sockets=1,cores=2,threads=2' 4 2 2
+Invoke-Qemu 'no-smt' $enabledImage '4,sockets=1,cores=4,threads=1' 4 4 1
+Invoke-Qemu 'single-cpu' $enabledImage '1,sockets=1,cores=1,threads=1' 1 1 1
+Invoke-Qemu 'secondary-processors-disabled' $disabledImage '4,sockets=1,cores=2,threads=2' 1 1 1
+Invoke-Qemu 'smt-boot-2' $enabledImage '4,sockets=1,cores=2,threads=2' 4 2 2

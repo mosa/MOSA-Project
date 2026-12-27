@@ -1,6 +1,7 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Mosa.Runtime;
 using Mosa.Runtime.x86;
 
@@ -95,3 +96,11 @@ public static class Scheduler
 		stackTop.Store32(-32, ob.ToInt32());    // EAX
 	}
 }
+
+#pragma warning disable CA1060 // Compiler intrinsic, not an operating-system P/Invoke.
+internal static class SchedulerNativeMethods
+{
+	[DllImport("Mosa.Compiler.x86.Intrinsic::EnableInterruptsAndHalt")]
+	internal static extern void EnableInterruptsAndHalt();
+}
+#pragma warning restore CA1060

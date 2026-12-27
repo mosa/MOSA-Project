@@ -1,6 +1,7 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Mosa.Runtime;
 using Mosa.Runtime.x64;
 
@@ -68,3 +69,11 @@ internal static class Scheduler
 
 	internal static void SwitchToThread(Thread thread) => Native.InterruptReturn(thread.StackStatePointer.ToUInt64());
 }
+
+#pragma warning disable CA1060 // Compiler intrinsic, not an operating-system P/Invoke.
+internal static class SchedulerNativeMethods
+{
+	[DllImport("Mosa.Compiler.x64.Intrinsic::EnableInterruptsAndHalt")]
+	internal static extern void EnableInterruptsAndHalt();
+}
+#pragma warning restore CA1060

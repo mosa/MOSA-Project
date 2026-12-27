@@ -51,8 +51,8 @@ public static class Debug
 			WriteLineM1("E", "kernel", "failure.thread", "name", thread.Name, "id", thread.ID);
 			WriteLineM1("E", "kernel", "failure.thread_state", "status", (ulong)thread.Status, "priority", (ulong)thread.Priority);
 			WriteLineM1("E", "kernel", "failure.thread_ticks", "running", thread.RunTicks, "total", thread.Ticks);
-			WriteLineM1("E", "kernel", "failure.thread_stack", "bottom", thread.StackBottom.ToUInt64(), "top", thread.StackTop.ToUInt64());
-			WriteLineM1("E", "kernel", "failure.thread_frame", "address", thread.StackStatePointer.ToUInt64());
+			WriteLineM1HexPair("E", "kernel", "failure.thread_stack", "bottom", thread.StackBottom.ToUInt64(), "top", thread.StackTop.ToUInt64());
+			WriteLineM1("E", "kernel", "failure.thread_frame", "address", thread.StackStatePointer);
 		}
 	}
 
@@ -208,7 +208,27 @@ public static class Debug
 
 		var address = value.ToUInt64();
 
+		Write("0x");
 		WriteValue(address, 16, (address >> 32) == 0 ? 8 : 16);
+	}
+
+	public static void WriteLine(Pointer value)
+	{
+		if (!IsEnabled)
+			return;
+
+		Write(value);
+		Write(NewLine);
+	}
+
+	public static void WriteLine(string message, Pointer value)
+	{
+		if (!IsEnabled)
+			return;
+
+		Write(message);
+		Write(value);
+		Write(NewLine);
 	}
 
 	public static void WriteLineHex(string message, ulong value)
@@ -320,6 +340,23 @@ public static class Debug
 		Write(NewLine);
 	}
 
+	public static void WriteLineM1(string severity, string component, string eventName, string key1, Pointer value1, string key2, ulong value2)
+	{
+		if (!IsEnabled)
+			return;
+
+		WriteM1Header(severity, component, eventName);
+		Write(' ');
+		Write(key1);
+		Write('=');
+		Write(value1);
+		Write(' ');
+		Write(key2);
+		Write('=');
+		Write(value2);
+		Write(NewLine);
+	}
+
 	public static void WriteLineM1(string severity, string component, string eventName, string key1, string value1, string key2, ulong value2)
 	{
 		if (!IsEnabled)
@@ -377,7 +414,7 @@ public static class Debug
 		WriteM1Header(severity, component, eventName);
 		Write(' ');
 		Write(key);
-		Write("=0x");
+		Write('=');
 		Write(value);
 		Write(NewLine);
 	}
@@ -394,7 +431,7 @@ public static class Debug
 		Write(value1);
 		Write(' ');
 		Write(key2);
-		Write("=0x");
+		Write('=');
 		Write(value2);
 		Write(NewLine);
 	}
@@ -413,6 +450,40 @@ public static class Debug
 		Write(key2);
 		Write("=0x");
 		WriteHex(value2);
+		Write(NewLine);
+	}
+
+	public static void WriteLineM1HexPair(string severity, string component, string eventName, string key1, ulong value1, string key2, ulong value2)
+	{
+		if (!IsEnabled)
+			return;
+
+		WriteM1Header(severity, component, eventName);
+		Write(' ');
+		Write(key1);
+		Write("=0x");
+		WriteHex(value1);
+		Write(' ');
+		Write(key2);
+		Write("=0x");
+		WriteHex(value2);
+		Write(NewLine);
+	}
+
+	public static void WriteLineM1Address(string severity, string component, string eventName, string key1, ulong value1, string key2, ulong value2)
+	{
+		if (!IsEnabled)
+			return;
+
+		WriteM1Header(severity, component, eventName);
+		Write(' ');
+		Write(key1);
+		Write("=0x");
+		WriteHex(value1);
+		Write(' ');
+		Write(key2);
+		Write('=');
+		Write(value2);
 		Write(NewLine);
 	}
 

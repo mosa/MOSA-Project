@@ -198,6 +198,12 @@ public static class Platform
 
 		public static void Idle() => Yield();
 
+		public static bool SupportsIdleWakeup() => false;
+
+		public static void EnableInterruptsAndHalt() => throw new System.NotSupportedException("Atomic idle is not supported by this platform");
+
+		public static bool WakeProcessor(int processor) => false;
+
 		public static void SignalTermination()
 		{ }
 

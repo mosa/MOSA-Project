@@ -135,17 +135,29 @@ public static class Program
     private static int secondAttempting;
     private static int handoffComplete;
     private static int interruptStateVerified;
+    private static SystemCallRequest[] idleWakeRequests;
+    private static uint[] idleWakeThreads;
+    private static int[] idleWakeReady;
+    private static int[] idleWakeCompleted;
+    private static int[] idleWakeRelease;
+    private static int[] idleWakePeerRan;
 
     public static void Main()
     {
         Mosa.BareMetal.TestWorld.x86.Boot.ForceInclude();
+        BootOptions.SetupStaticOptions();
+        if (BootOptions.IsValue("x86-idle-wakeup-test", "1"))
+        {
+            StartIdleWakeupProbe();
+            Debug.Fatal();
+        }
         VerifyHeapGrowth();
         deviceService = Mosa.Kernel.BareMetal.Kernel.ServiceManager.GetFirstService<DeviceService>();
         if (deviceService == null)
             Debug.Fatal();
-        interruptTestDevice = new Device { DeviceDriver = new StressInterruptDriver(), Resources = new HardwareResources(new(), new(), 31) };
-        interruptDynamicDevice = new Device { DeviceDriver = new StressInterruptDriver(), Resources = new HardwareResources(new(), new(), 31) };
-        interruptTimerDevice = new Device { DeviceDriver = new StressTimerDriver(), Resources = new HardwareResources(new(), new(), 0) };
+        interruptTestDevice = new Device { DeviceDriver = new StressInterruptDriver(), Resources = new HardwareResources(new(), new(), 31), Status = DeviceStatus.Online };
+        interruptDynamicDevice = new Device { DeviceDriver = new StressInterruptDriver(), Resources = new HardwareResources(new(), new(), 31), Status = DeviceStatus.Online };
+        interruptTimerDevice = new Device { DeviceDriver = new StressTimerDriver(), Resources = new HardwareResources(new(), new(), 0), Status = DeviceStatus.Online };
         deviceService.AddInterruptHandler(interruptTestDevice);
         deviceService.AddInterruptHandler(interruptTimerDevice);
         processorCount = Platform.Scheduler.GetProcessorSlotCount();
@@ -242,6 +254,110 @@ public static class Program
         Scheduler.Start();
         Debug.WriteLine("##FAIL## scheduler returned");
         Debug.Fatal();
+    }
+
+    private static void StartIdleWakeupProbe()
+    {
+        processorCount = Platform.Scheduler.GetProcessorSlotCount();
+        if (processorCount < 2 || processorCount > MaximumProcessors)
+            Debug.Fatal();
+        idleWakeRequests = new SystemCallRequest[processorCount];
+        idleWakeThreads = new uint[processorCount];
+        idleWakeReady = new int[processorCount];
+        idleWakeCompleted = new int[processorCount];
+        idleWakeRelease = new int[processorCount];
+        idleWakePeerRan = new int[processorCount];
+        Scheduler.CreateThreadOnProcessor(IdleWakeController, 0);
+        for (var slot = 1; slot < processorCount; slot++)
+            idleWakeThreads[slot] = Scheduler.CreateThreadOnProcessor(IdleWakeSleeper, slot);
+        Scheduler.Start();
+    }
+
+    private static void IdleWakeController()
+    {
+        var virtualPage = VirtualPageAllocator.ReservePage();
+        var physicalPage = PageFrameAllocator.Allocate();
+        if (physicalPage.IsNull)
+            Debug.Fatal();
+        for (var slot = 1; slot < processorCount; slot++)
+        {
+            var start = Scheduler.ClockTicks;
+            while (Interlocked.CompareExchange(ref idleWakeReady[slot], 0, 0) == 0 || !Scheduler.IsProcessorIdle(slot))
+            {
+                if (Scheduler.ClockTicks - start > 200)
+                    Debug.Fatal();
+            }
+        }
+        PageTable.MapVirtualAddressToPhysical(virtualPage, physicalPage);
+        Debug.WriteLine("x86 halted-core TLB shootdown verified");
+
+        for (var slot = 1; slot < processorCount; slot++)
+        {
+            if (!Scheduler.TryGetThread(idleWakeThreads[slot], out var thread))
+                Debug.Fatal();
+            for (var round = 1; round <= 32; round++)
+            {
+                var start = Scheduler.ClockTicks;
+                while (Interlocked.CompareExchange(ref idleWakeReady[slot], 0, 0) < round ||
+                    thread.Status != ThreadStatus.Sleeping || !Scheduler.IsProcessorIdle(slot))
+                {
+                    if (Scheduler.ClockTicks - start > 200)
+                        Debug.Fatal();
+                }
+                var sent = Scheduler.GetWakeupsSent(slot);
+                var received = Scheduler.GetWakeupsReceived(slot);
+                if (!Scheduler.TryCompleteSystemCall(idleWakeRequests[slot], null) ||
+                    Scheduler.TryCompleteSystemCall(idleWakeRequests[slot], null))
+                    Debug.Fatal();
+                start = Scheduler.ClockTicks;
+                while (Interlocked.CompareExchange(ref idleWakeCompleted[slot], 0, 0) < round)
+                {
+                    if (Scheduler.ClockTicks - start > 200)
+                        Debug.Fatal();
+                }
+                if (Scheduler.GetWakeupsSent(slot) != sent + 1 || Scheduler.GetWakeupsReceived(slot) != received + 1 ||
+                    Scheduler.GetWakeupsWhileBusy(slot) != 0)
+                {
+                    Debug.WriteLine("##FAIL## x86 idle wakeup slot: ", (ulong)slot);
+                    Debug.Fatal();
+                }
+                if (round == 1)
+                {
+                    Scheduler.CreateThreadOnProcessor(IdleWakeBusyPeer, slot);
+                    if (Scheduler.GetWakeupsSent(slot) != sent + 1)
+                        Debug.Fatal();
+                }
+                Interlocked.Exchange(ref idleWakeRelease[slot], round);
+            }
+            var waitStart = Scheduler.ClockTicks;
+            while (Interlocked.CompareExchange(ref idleWakePeerRan[slot], 0, 0) == 0)
+            {
+                if (Scheduler.ClockTicks - waitStart > 200)
+                    Debug.Fatal();
+            }
+            Debug.WriteLine("x86 idle wakeup verified slot: ", (ulong)slot);
+        }
+        Debug.WriteLine("##PASS##");
+    }
+
+    private static void IdleWakeSleeper()
+    {
+        var slot = Platform.Scheduler.GetProcessorIndex();
+        for (var round = 1; round <= 32; round++)
+        {
+            var request = Scheduler.BeginSystemCall();
+            idleWakeRequests[slot] = request;
+            Interlocked.Exchange(ref idleWakeReady[slot], round);
+            Scheduler.WaitSystemCall(request);
+            Interlocked.Exchange(ref idleWakeCompleted[slot], round);
+            while (Interlocked.CompareExchange(ref idleWakeRelease[slot], 0, 0) < round)
+                Native.Pause();
+        }
+    }
+
+    private static void IdleWakeBusyPeer()
+    {
+        Interlocked.Exchange(ref idleWakePeerRan[Platform.Scheduler.GetProcessorIndex()], 1);
     }
 
     private static void VerifyHeapGrowth()
@@ -439,6 +555,16 @@ public static class Program
         Debug.WriteLine("Multicore lock stress: count: ", (ulong)count);
         Debug.WriteLine("Multicore lock stress: sum: ", (ulong)sum);
         Debug.WriteLine("Multicore lock stress: overlaps: ", (ulong)overlaps);
+        for (var slot = 0; slot < processorCount; slot++)
+        {
+            Debug.WriteLine("Multicore lock stress: wakeups sent: ", (ulong)Scheduler.GetWakeupsSent(slot));
+            Debug.WriteLine("Multicore lock stress: wakeups received: ", (ulong)Scheduler.GetWakeupsReceived(slot));
+            if (Scheduler.GetWakeupsWhileBusy(slot) != 0)
+            {
+                Debug.WriteLine("##FAIL## reschedule delivered to busy processor: ", (ulong)slot);
+                Debug.Fatal();
+            }
+        }
         if (Interlocked.CompareExchange(ref handoffComplete, 0, 0) != 1 ||
             Interlocked.CompareExchange(ref interruptStateVerified, 0, 0) != processorCount ||
             Interlocked.CompareExchange(ref faultPagesVerified, 0, 0) != processorCount ||
@@ -535,10 +661,17 @@ public static class Program
             deviceService.ReleaseInterruptHandler(interruptTimerDevice);
             var calls = Interlocked.CompareExchange(ref deviceDispatchCalls, 0, 0);
             deviceService.ProcessInterrupt(31);
-            if (calls < 10000 || Interlocked.CompareExchange(ref deviceDispatchCalls, 0, 0) != calls ||
-                Interlocked.CompareExchange(ref deviceTimerCalls, 0, 0) == 0 ||
-                Interlocked.CompareExchange(ref deviceDispatchBadState, 0, 0) != 0)
+            var callsAfterRelease = Interlocked.CompareExchange(ref deviceDispatchCalls, 0, 0);
+            var timerCalls = Interlocked.CompareExchange(ref deviceTimerCalls, 0, 0);
+            var badState = Interlocked.CompareExchange(ref deviceDispatchBadState, 0, 0);
+            if (calls < 10000 || callsAfterRelease != calls || timerCalls == 0 || badState != 0)
+            {
+                Debug.WriteLine("##FAIL## device dispatch calls: ", (ulong)calls);
+                Debug.WriteLine("##FAIL## device dispatch calls after release: ", (ulong)callsAfterRelease);
+                Debug.WriteLine("##FAIL## device timer calls: ", (ulong)timerCalls);
+                Debug.WriteLine("##FAIL## device dispatch bad interrupt state: ", (ulong)badState);
                 Debug.Fatal();
+            }
             Interlocked.Exchange(ref deviceDispatchVerified, 1);
         }
         else if (processor == 1)

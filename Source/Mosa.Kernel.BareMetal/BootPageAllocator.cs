@@ -62,7 +62,7 @@ public static class BootPageAllocator
 
 		UsedPages = 0;
 
-		Debug.WriteLineM1("I", "memory", "boot_page_arena.ready", "address", region.Address.ToUInt64(), "pages", BootReserveSize);
+		Debug.WriteLineM1("I", "memory", "boot_page_arena.ready", "address", region.Address, "pages", BootReserveSize);
 	}
 
 	public static Pointer AllocatePage()

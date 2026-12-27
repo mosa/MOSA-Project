@@ -2,6 +2,7 @@ param(
 	[ValidateRange(0, 9)][int]$Optimization = 2,
 	[ValidateSet(2, 4, 8)][int]$Cores = 2,
 	[switch]$ExperimentalScheduler,
+	[switch]$IdleWakeupProbe,
 	[string]$OutputRoot = [System.IO.Path]::GetTempPath()
 )
 
@@ -30,6 +31,10 @@ if ($ExperimentalScheduler) {
 	Write-Host 'Enabling the experimental AP scheduler; SMP coordination is incomplete.'
 	$bootOptions += ',experimental-secondary-scheduler=1'
 }
+if ($IdleWakeupProbe) {
+	if (!$ExperimentalScheduler) { throw 'The idle wakeup probe requires -ExperimentalScheduler.' }
+	$bootOptions += ',x86-idle-wakeup-test=1'
+}
 
 $launcher = Join-Path $bin 'Mosa.Tool.Launcher.Console.dll'
 $image = Join-Path $bin 'MulticoreLockStress.dll'
@@ -38,6 +43,16 @@ $result = & dotnet $launcher $image -cores $Cores "-o$Optimization" -check -test
 	-s "TemporaryFolder=$runtime" -s "Image.Folder=$runtime" 2>&1 | Out-String
 $exitCode = $LASTEXITCODE
 Write-Host $result
+if ($IdleWakeupProbe) {
+	if ($exitCode -ne 0 -or !$result.Contains('Test Result: PASSED') -or !$result.Contains('x86 halted-core TLB shootdown verified')) {
+		throw "Idle wakeup probe failed with $Cores CPUs."
+	}
+	for ($slot = 1; $slot -lt $Cores; $slot++) {
+		if (!$result.Contains("x86 idle wakeup verified slot: $slot")) { throw "Idle wakeup was not verified for slot $slot." }
+	}
+	Write-Host "x86 idle wakeup probe passed with $Cores CPUs."
+	return
+}
 $expectedMask = (1 -shl $Cores) - 1
 $expectedCount = $Cores * 10000
 $expectedSum = ($Cores * ($Cores + 1) / 2) * 10000

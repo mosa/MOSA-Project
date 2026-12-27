@@ -169,16 +169,17 @@ can be freed whenever desired.
 
 We're **finally** done with allocators. Here, we set up the ``Scheduler``, which time-slices runnable threads.
 Current-thread and started state are processor-local. Each processor slot has a private idle thread and stack,
-allocated before scheduling begins; non-x86 platforms default to a single slot. The x86 hooks identify the BSP as
-slot zero and assign compact slots to acknowledged parked xAPIC processors. Only slot zero is exposed to the scheduler
-unless both AP startup and experimental AP scheduling are enabled. Unassigned processors do not receive a managed-entry
-address. The platform online processor count includes parked APs; ``Environment.ProcessorCount`` instead reports scheduler
+allocated before scheduling begins. The x86 hooks identify the BSP as slot zero and assign compact slots to acknowledged
+parked xAPIC processors; secondary-processor opt-out keeps the scheduler on slot zero. Unassigned processors do not receive
+a managed-entry address. The platform online processor count includes parked APs; ``Environment.ProcessorCount`` instead reports scheduler
 slots that have started (zero before scheduler startup). On x64, ``Platform.GetProcessorCount`` reports configured
 scheduler slots before startup, including the BSP and acknowledged parked APs; ``ProcessorInformation.TopologySlotCount``
 exposes the initialized slot inventory. The x64 topology decoder prefers CPUID leaves ``0x1F`` and ``0x0B`` and retains
 per-slot APIC ID, package/core/sibling identifiers, placement rank, core type, and private L1/L2 sizes when reported.
 Unknown topology is represented as one distinct core per slot rather than guessed from APIC IDs. Core type and placement
-rank are diagnostic only; scheduling remains pinned and does not yet use topology for placement.
+rank are diagnostic only; scheduling remains pinned and does not yet use topology for placement. Nova's ``ShowCPU``
+report displays the scheduler-slot count and each slot's APIC ID, package/core/sibling identifiers, core type, and cache
+sizes when available.
 
 Dispatch scans user slots in bounded round-robin order, falling back to the calling processor's idle thread.
 A thread is pinned to one processor for its lifetime. This deliberately avoids migration: another processor cannot
@@ -188,10 +189,10 @@ in bytes and rounded up to pages. Legacy slots and stacks are not recycled; opt-
 after verified termination and release of their resources. Exhaustion is reported as a fatal error rather than overwriting
 an idle thread. The interrupt dispatch path does not allocate or hold locks across a context switch.
 
-With both experimental x86 boot options enabled, the BSP publishes AP managed-entry addresses when its scheduler starts.
-Each AP initializes its scheduler state and enters dispatch. AP idle threads poll for work via scheduler interrupts; AP
-running threads do not yet receive a local timer preemption source. AP wakeup, shared allocator, mapping, device, interrupt
-and GC coordination require further work before multicore execution can be relied on.
+When secondary processors are enabled, the BSP releases the acknowledged APs as the scheduler starts. Each AP initializes
+its scheduler state and enters dispatch. On x86 and x64, idle processors halt until an interrupt arrives; a reschedule IPI
+can wake an idle processor when a runnable thread is assigned to it. Shared allocator, mapping, device, interrupt and GC
+coordination still limit multicore reliability.
 
 Host tests in ``Mosa.Kernel.BareMetal.xUnit`` exercise concurrent dispatch claims, and the QEMU scheduler probe checks
 stack sizes, unique IDs, sixteen returning workers and two preempted BSP threads. The separate lock stress test requires
@@ -589,7 +590,9 @@ Before releasing managed APs, the BSP calibrates a divide-by-16 local APIC timer
 Firmware-owned unmasked timers are rejected. Each AP arms its own periodic timer on vector 247 before first dispatch.
 The timer acknowledges its local APIC interrupt before scheduling, and wakes HLT-based idle threads. The BSP retains PIC
 timer scheduling; global clock ticks remain BSP-based. The calibration assumes a common local APIC timer rate and is not
-a heterogeneous-hardware guarantee. Timer wakeups bound idle dispatch latency; a dedicated immediate-wakeup IPI is not provided.
+a heterogeneous-hardware guarantee. On x86 and x64, a coalesced reschedule IPI on vector 246 wakes an idle processor
+when work becomes runnable without counting the IPI as a timer tick. Timer and TLB-shootdown interrupts can also wake a
+halted processor. Thread creation and emulator overhead contribute to the observed end-to-end wakeup time.
 
 Current limitations include:
 

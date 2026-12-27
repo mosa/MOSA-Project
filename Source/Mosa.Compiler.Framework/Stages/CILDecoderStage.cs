@@ -689,7 +689,7 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 			case CILOpCode.Call: return Call(context, stack, instruction);
 			case CILOpCode.Calli: return false; // TODO: Not implemented in v1 either
 			case CILOpCode.Callvirt: return Callvirt(context, stack, instruction, prefixValues);
-			case CILOpCode.Castclass: return Castclass(context, stack);
+			case CILOpCode.Castclass: return Castclass(context, stack, instruction);
 			case CILOpCode.Ceq: return Compare(context, stack, ConditionCode.Equal);
 			case CILOpCode.Cgt: return Compare(context, stack, ConditionCode.Greater);
 			case CILOpCode.Cgt_un: return Compare(context, stack, ConditionCode.UnsignedGreater);
@@ -1836,24 +1836,60 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 		return true;
 	}
 
-	private bool Castclass(Context context, Stack<StackEntry> stack)
+	private bool Castclass(Context context, Stack<StackEntry> stack, MosaInstruction instruction)
 	{
 		var entry = PopStack(stack);
 
 		var result = MethodCompiler.VirtualRegisters.AllocateObject();
 		PushStack(stack, new StackEntry(result));
 
-		// FUTURE: Check for valid cast
-		//var methodTable = GetMethodTablePointer(type);
+		if (entry.PrimitiveType != PrimitiveType.Object)
+			return false;
 
-		if (entry.PrimitiveType == PrimitiveType.Object)
+		var type = (MosaType)instruction.Operand;
+
+		// A cast to System.Object always succeeds for a non-null reference.
+		if (type.TypeCode == MosaTypeCode.Object)
 		{
-			// TODO: Do this right
 			context.AppendInstruction(IR.MoveObject, result, entry.Operand);
 			return true;
 		}
 
-		return false;
+		var method = type.IsInterface
+			? GetInternalRuntimeMethod("CastClassInterface")
+			: GetInternalRuntimeMethod("CastClass");
+
+		if (method == null)
+		{
+			// Runtime support unavailable; preserve the previous unchecked behavior.
+			context.AppendInstruction(IR.MoveObject, result, entry.Operand);
+			return true;
+		}
+
+		var symbol = Operand.CreateLabel(method, Is32BitPlatform);
+
+		var operands = new List<Operand>
+		{
+			type.IsInterface
+				? Operand.CreateConstant32(TypeLayout.GetInterfaceSlot(type))
+				: GetRuntimeTypeHandle(type),
+			entry.Operand,
+		};
+
+		context.AppendInstruction(IR.CallStatic, result, symbol, operands);
+
+		MethodScanner.MethodInvoked(method, Method);
+
+		return true;
+	}
+
+	/// <summary>
+	/// Finds a method on the runtime's Internal type by name.
+	/// </summary>
+	private MosaMethod GetInternalRuntimeMethod(string name)
+	{
+		return Compiler.InternalRuntimeType.FindMethodByName(name)
+			   ?? Compiler.PlatformInternalRuntimeType.FindMethodByName(name);
 	}
 
 	private bool Compare(Context context, Stack<StackEntry> stack, ConditionCode conditionCode)
@@ -4753,6 +4789,11 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 
 		context.AppendInstruction(IR.CheckArrayBounds, null, array, index);
 
+		// Storing a reference into an array requires a runtime element type check so that
+		// array covariance cannot be used to violate type safety.
+		if (type.IsReferenceType)
+			EmitArrayStoreCheck(context, array, value);
+
 		var elementOffset = CalculateArrayElementOffset(context, size, index);
 		var totalElementOffset = CalculateTotalArrayOffset(context, elementOffset);
 
@@ -4784,6 +4825,11 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 
 		context.AppendInstruction(IR.CheckArrayBounds, null, array, index);
 
+		// Storing a reference into an array requires a runtime element type check so that
+		// array covariance cannot be used to violate type safety.
+		if (elementType == ElementType.Object)
+			EmitArrayStoreCheck(context, array, value);
+
 		var elementOffset = CalculateArrayElementOffset(context, MethodCompiler.GetSize(elementType), index);
 		var totalElementOffset = CalculateTotalArrayOffset(context, elementOffset);
 
@@ -4792,6 +4838,26 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 		context.AppendInstruction(storeInstruction, null, array, totalElementOffset, value);
 
 		return true;
+	}
+
+	/// <summary>
+	/// Emits a call to the runtime array store check. The array's element type is read from
+	/// its runtime type definition, so array covariance is honoured.
+	/// </summary>
+	private void EmitArrayStoreCheck(Context context, Operand array, Operand value)
+	{
+		var method = GetInternalRuntimeMethod("CheckArrayStore");
+
+		if (method == null)
+			return;
+
+		var symbol = Operand.CreateLabel(method, Is32BitPlatform);
+
+		var operands = new List<Operand> { array, value };
+
+		context.AppendInstruction(IR.CallStatic, null, symbol, operands);
+
+		MethodScanner.MethodInvoked(method, Method);
 	}
 
 	private bool Stfld(Context context, Stack<StackEntry> stack, MosaInstruction instruction)
@@ -5412,7 +5478,7 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 		if (type.IsReferenceType)
 		{
 			// treat as castclass, per spec
-			return Castclass(context, stack);
+			return Castclass(context, stack, instruction);
 		}
 
 		Debug.Assert(type.IsValueType);

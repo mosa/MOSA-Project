@@ -233,7 +233,7 @@ public sealed class MetadataStage : BaseCompilerStage
 		}
 		writer.WriteZeroBytes(NativePointerSize);
 
-		var interfaces = type.IsInterface || type.HasOpenGenericParams ? null : GetInterfaces(type);
+		var interfaces = type.IsInterface || type.HasOpenGenericParams ? null : TypeLayout.GetInterfaces(type);
 
 		if (interfaces != null && interfaces.Count == 0)
 			interfaces = null;
@@ -254,12 +254,25 @@ public sealed class MetadataStage : BaseCompilerStage
 		}
 		writer.WriteZeroBytes(NativePointerSize);
 
+		// 14. Pointer to Variant Type Table
+		var variantTypes = type.IsInterface || type.HasOpenGenericParams ? null : TypeLayout.GetVariantTypes(type);
+
+		if (variantTypes != null && variantTypes.Count == 0)
+			variantTypes = null;
+
+		if (variantTypes != null)
+		{
+			var variantTypeTableSymbol = CreateVariantTypeTable(type, variantTypes);
+			Linker.Link(LinkType.AbsoluteAddress, NativePatchType, typeDefinitionSymbol, writer.GetPosition(), variantTypeTableSymbol, 0);
+		}
+		writer.WriteZeroBytes(NativePointerSize);
+
 		var methodList = TypeLayout.GetMethodTable(type);
 
-		// 14. Number of Methods
+		// 15. Number of Methods
 		writer.Write(methodList == null ? 0 : methodList.Count, NativePointerSize);
 
-		// 15. Method Table
+		// 16. Method Table
 		if (methodList != null)
 		{
 			foreach (var method in methodList)
@@ -274,7 +287,7 @@ public sealed class MetadataStage : BaseCompilerStage
 			}
 		}
 
-		// 16. Method Definition Table
+		// 17. Method Definition Table
 		if (!type.IsInterface && methodList != null)
 		{
 			foreach (var method in methodList)
@@ -291,6 +304,32 @@ public sealed class MetadataStage : BaseCompilerStage
 	}
 
 	#endregion Type Definition
+
+	#region Variant Type Table
+
+	/// <summary>
+	/// Emits the closed types this type converts to through variance (delegate variance and
+	/// array covariance). The runtime uses this table for class-to-class type checks.
+	/// </summary>
+	private LinkerSymbol CreateVariantTypeTable(MosaType type, List<MosaType> variantTypes)
+	{
+		var symbol = Linker.DefineSymbol(Metadata.VariantTypeTable + type.FullName, SectionKind.ROData, TypeLayout.NativePointerAlignment, 0);
+		var writer = new BinaryWriter(symbol.Stream);
+
+		// 1. Number of Variant Types
+		writer.Write((uint)variantTypes.Count, NativePointerSize);
+
+		// 2. Pointers to Type Definitions
+		foreach (var variantType in variantTypes)
+		{
+			Linker.Link(LinkType.AbsoluteAddress, NativePatchType, symbol, writer.GetPosition(), Metadata.TypeDefinition + variantType.FullName, 0);
+			writer.WriteZeroBytes(NativePointerSize);
+		}
+
+		return symbol;
+	}
+
+	#endregion Variant Type Table
 
 	#region Interface Bitmap
 
@@ -360,24 +399,6 @@ public sealed class MetadataStage : BaseCompilerStage
 		}
 
 		return interfaceSlotTableSymbol;
-	}
-
-	private static List<MosaType> GetInterfaces(MosaType type)
-	{
-		var interfaces = new List<MosaType>();
-		var baseType = type;
-
-		while (baseType != null)
-		{
-			foreach (var interfaceType in baseType.Interfaces)
-			{
-				interfaces.AddIfNew(interfaceType);
-			}
-
-			baseType = baseType.BaseType;
-		}
-
-		return interfaces;
 	}
 
 	private LinkerSymbol CreateInterfaceMethodTable(MosaType type, MosaType interfaceType)

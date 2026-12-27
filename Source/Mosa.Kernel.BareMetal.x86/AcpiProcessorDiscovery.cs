@@ -46,10 +46,10 @@ internal static class AcpiProcessorDiscovery
 
 		var memoryMap = map + 8;
 		var entries = (mapSize - 8) / entrySize;
-		Debug.WriteLineM1("D", "smp", "x86_acpi.root", "address", rootAddress);
+		Debug.WriteLineM1Hex("D", "smp", "x86_acpi.root", "address", rootAddress);
 		if (BootOptions.IsValue("startup-diagnostics", "1"))
 		{
-			Debug.WriteLineM1("D", "smp", "x86_acpi.root_map", "address", memoryMap.ToUInt64(), "entry_size", entrySize);
+			Debug.WriteLineM1Address("D", "smp", "x86_acpi.root_map", "address", memoryMap.ToUInt64(), "entry_size", entrySize);
 			Debug.WriteLineM1("D", "smp", "x86_acpi.root_map_entries", "count", entries);
 		}
 
@@ -235,8 +235,8 @@ internal static class AcpiProcessorDiscovery
 		table = null;
 		if (BootOptions.IsValue("startup-diagnostics", "1"))
 		{
-			Debug.WriteLineM1("D", "smp", "x86_acpi.table_arguments", "address", address, "signature", signature);
-			Debug.WriteLineM1("D", "smp", "x86_acpi.table_map", "address", map.ToUInt64(), "entry_size", entrySize);
+			Debug.WriteLineM1Address("D", "smp", "x86_acpi.table_arguments", "address", address, "signature", signature);
+			Debug.WriteLineM1Address("D", "smp", "x86_acpi.table_map", "address", map.ToUInt64(), "entry_size", entrySize);
 			Debug.WriteLineM1("D", "smp", "x86_acpi.table_map_entries", "count", count);
 		}
 
