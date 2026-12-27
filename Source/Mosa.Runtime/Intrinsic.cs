@@ -49,6 +49,9 @@ public static unsafe class Intrinsic
 	public static extern Pointer GetValueTypeAddress<T>(T obj) where T : struct;
 
 	[MethodImpl(MethodImplOptions.InternalCall)]
+	public static extern Pointer GetValueTypeAddress<T>(ref T obj) where T : struct;
+
+	[MethodImpl(MethodImplOptions.InternalCall)]
 	public static extern void SuppressStackFrame();
 
 	[MethodImpl(MethodImplOptions.InternalCall)]

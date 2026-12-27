@@ -231,6 +231,10 @@ public static unsafe class Native
 	[DllImport("Mosa.Compiler.x86.Intrinsic::FrameJump")]
 	public static extern void FrameJump(Pointer eip, Pointer esp, Pointer ebp, int exceptionRegister);
 
+	[DllImport("Mosa.Compiler.x86.Intrinsic::CallExceptionFunclet")]
+	public static extern uint CallExceptionFunclet(Pointer address, Pointer frame, ref ExceptionDispatchContext context,
+		int contextSlotOffset, int objectSlotOffset, Pointer exceptionObject);
+
 	[DllImport("Mosa.Compiler.x86.Intrinsic::FrameCall")]
 	public static extern void FrameCall(uint eip);
 

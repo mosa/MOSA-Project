@@ -4,6 +4,7 @@
 		<ProjectReference Include="..\Mosa.Compiler.Framework\Mosa.Compiler.Framework.csproj" />
 		<EmbeddedResource Include="..\Mosa.Kernel.BareMetal.x86\ApTrampoline.bin" LogicalName="Mosa.Compiler.x86.ApTrampoline.bin" />
                 <Compile Include="..\Mosa.Runtime\BootProtocolMarker.cs" Link="BootProtocolMarker.cs" />
+                <Compile Include="..\Mosa.Runtime\ExceptionDispatchLayout.cs" Link="ExceptionDispatchLayout.cs" />
 	</ItemGroup>
 
 </Project>

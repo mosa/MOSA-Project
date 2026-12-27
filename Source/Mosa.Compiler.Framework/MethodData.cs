@@ -66,6 +66,8 @@ public sealed class MethodData
 	public bool ReturnInRegister { get; set; }
 
 	public int LocalMethodStackSize { get; set; }
+	public int ExceptionDispatchContextOffset { get; set; }
+	public int ExceptionDispatchObjectOffset { get; set; }
 
 	public List<LabelRegion> LabelRegions { get; }
 

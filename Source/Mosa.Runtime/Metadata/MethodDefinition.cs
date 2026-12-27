@@ -15,6 +15,8 @@ public struct MethodDefinition
 	// Pointer		_protectedRegionTable;
 	// Pointer		_gcTrackingInformation;
 	// uint			_numberOfParameters;
+	// int			_exceptionDispatchContextOffset;
+	// int			_exceptionDispatchObjectOffset;
 
 	#endregion layout
 
@@ -34,4 +36,8 @@ public struct MethodDefinition
 	public Pointer Method => Ptr.LoadPointer(Pointer.Size * 4);
 
 	public ProtectedRegionTable ProtectedRegionTable => new ProtectedRegionTable(Ptr.LoadPointer(Pointer.Size * 6));
+
+	public int ExceptionDispatchContextOffset => (int)Ptr.Load32(Pointer.Size * 9);
+
+	public int ExceptionDispatchObjectOffset => (int)Ptr.Load32(Pointer.Size * 10);
 }

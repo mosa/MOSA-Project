@@ -26,7 +26,8 @@ public sealed class ExceptionEnd : BaseExceptionTransform
 		var immediate = FindImmediateExceptionHandler(transform, label);
 
 		Debug.Assert(immediate != null);
-		Debug.Assert(immediate.ExceptionHandlerType == ExceptionHandlerType.Exception);
+		Debug.Assert(immediate.ExceptionHandlerType == ExceptionHandlerType.Exception
+			|| immediate.ExceptionHandlerType == ExceptionHandlerType.Filter);
 
 		var handler = FindNextEnclosingFinallyHandler(transform, immediate);
 

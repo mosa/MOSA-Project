@@ -211,6 +211,17 @@ public sealed class SafePointLayoutStage : BaseMethodCompilerStage
 			}
 		}
 
+		if (MethodCompiler.ExceptionDispatchObject != null && methodEnd > 0)
+		{
+			MethodData.GCStackEntries.Add(new GCStackEntry
+			{
+				StackOffset = (int)MethodCompiler.ExceptionDispatchObject.Offset,
+				IsObject = true,
+				Start = 0,
+				Length = methodEnd,
+			});
+		}
+
 		MethodData.GCStackEntries.Sort((a, b) => a.StackOffset != b.StackOffset ? a.StackOffset.CompareTo(b.StackOffset) : a.Start.CompareTo(b.Start));
 	}
 

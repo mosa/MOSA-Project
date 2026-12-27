@@ -368,7 +368,8 @@ public abstract class BaseMethodCompilerStage
 	{
 		foreach (var handler in Method.ExceptionHandlers)
 		{
-			if (handler.IsLabelWithinTry(label) || handler.IsLabelWithinHandler(label))
+			if (handler.IsLabelWithinTry(label) || handler.IsLabelWithinHandler(label)
+				|| handler.FilterStart.HasValue && label >= handler.FilterStart.Value && label < handler.HandlerStart)
 			{
 				return handler;
 			}

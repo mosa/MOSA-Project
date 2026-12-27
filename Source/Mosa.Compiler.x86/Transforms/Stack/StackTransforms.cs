@@ -13,5 +13,6 @@ public static class StackTransforms
 	{
 		Epilogue.Instance,
 		Prologue.Instance,
+		ExceptionFuncletReturn.Instance,
 	};
 }
