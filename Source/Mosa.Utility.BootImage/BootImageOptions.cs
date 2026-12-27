@@ -14,6 +14,8 @@ public class BootImageOptions
 	public ImageFormat ImageFormat = ImageFormat.IMG;
 	public uint BlockCount = 0;
 	public FileSystem FileSystem = FileSystem.FAT32;
+	public bool RootLongFileNames = false;
+	public bool LimineV12Bios = false;
 	public List<IncludeFile> IncludeFiles = new List<IncludeFile>();
 	public string DiskImageFileName = null;
 }

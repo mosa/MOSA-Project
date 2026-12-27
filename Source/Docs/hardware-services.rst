@@ -231,11 +231,19 @@ when guest ``serialdebug`` is enabled. Numeric PCI fields use hexadecimal with a
 ``0x`` prefix. The monitor also counts older decimal records and ``PCI:`` records.
 On x64 BIOS boots, ``firmware`` records include the hardware clock date
 and time, SMBIOS BIOS vendor/version/release date, system and motherboard models,
-processor model/reported speeds, and memory-module location, manufacturer, capacity,
-type, form factor and rated speed when readable. Zero processor/memory counts mean
+chassis manufacturer/version and SMBIOS type code, processor socket, manufacturer,
+model, SMBIOS family, reported core/thread counts and speeds, and memory-module
+location, manufacturer, part number, capacity, type, form factor and rated speed
+when readable. SMBIOS chassis type and processor family values are numeric codes;
+processor core/thread counts of zero mean unknown, not zero physical resources.
+Zero processor/memory inventory counts mean
 no corresponding SMBIOS structures were available; unknown capacity is explicitly
 marked and empty slots report zero. Speeds are firmware-reported, not measurements.
-Device serial numbers, asset tags and UUIDs are not emitted.
+To include firmware-provided system, motherboard, processor and memory-device serial
+numbers (including a system service tag when supplied), add ``firmware-serials=1``
+to the boot options alongside ``serialdebug``. These identifiers are written to the
+serial log; treat it as private. Missing identifiers are reported as unavailable.
+Asset tags and UUIDs are not emitted.
 Storage controllers also emit ``pci storage.configuration`` with the presented
 IDE/RAID/AHCI/SATA/NVMe mode and PCI command/status values before driver activation.
 This describes the PCI interface, not disk contents or proven driver support.

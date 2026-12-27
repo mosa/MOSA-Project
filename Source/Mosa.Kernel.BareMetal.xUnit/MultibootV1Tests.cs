@@ -108,6 +108,27 @@ public sealed class MultibootV1Tests
 	}
 
 	[Fact]
+	public void ReadsOnlyPresentGraphicsFramebufferResolution()
+	{
+		var info = CreateInfo(FramebufferFlag);
+		Write32(Info + 100, 1920);
+		Write32(Info + 104, 1080);
+		Assert.True(info.TryGetFramebufferResolution(out var width, out var height));
+		Assert.Equal(1920u, width);
+		Assert.Equal(1080u, height);
+
+		Pointer.Memory[Info + 109] = 2;
+		Assert.False(info.TryGetFramebufferResolution(out _, out _));
+		Pointer.Memory[Info + 109] = 3;
+		Assert.False(info.TryGetFramebufferResolution(out _, out _));
+		Pointer.Memory[Info + 109] = 1;
+		Write32(Info + 100, 0);
+		Assert.False(info.TryGetFramebufferResolution(out _, out _));
+		info = CreateInfo(0);
+		Assert.False(info.TryGetFramebufferResolution(out _, out _));
+	}
+
+	[Fact]
 	public void RejectsUnterminatedBootString()
 	{
 		var info = CreateInfo(CommandLineFlag);

@@ -38,6 +38,8 @@ public static class Startup
 		if (BootOptions.IsValue("startup-diagnostics", "1"))
 			Platform.ReportStartupCpuFeatures();
 		Debug.WriteLineM1Hex("I", "boot", "initial_stack", "address", stackFrame.ToUInt64());
+		ReportBootResolution();
+		ReportBootFramebufferModes();
 
 		Console.BackgroundColor = ConsoleColor.Black;
 		Console.ForegroundColor = ConsoleColor.Yellow;
@@ -61,6 +63,90 @@ public static class Startup
 		Console.WriteLine(" [Completed]");
 
 		Debug.WriteLineM1("D", "boot", "initialize.complete");
+	}
+
+	private static void ReportBootResolution()
+	{
+		if (!Debug.IsEnabled)
+			return;
+
+		ulong width = 0;
+		ulong height = 0;
+		if (Multiboot.V2.TryGetTag(8, out var tag, out var length) && length >= 22 && tag.Load8(21) <= 1)
+		{
+			width = tag.Load32(12);
+			height = tag.Load32(16);
+		}
+		else if (Multiboot.V1.TryGetFramebufferResolution(out var v1Width, out var v1Height))
+		{
+			width = v1Width;
+			height = v1Height;
+		}
+		else
+		{
+			var response = Platform.GetBootFramebufferResponse();
+			if (!response.IsNull && response.Load64(8) != 0)
+			{
+				var list = response.LoadPointer(16);
+				if (!list.IsNull)
+				{
+					var framebuffer = list.LoadPointer();
+					if (!framebuffer.IsNull)
+					{
+						width = framebuffer.Load64(8);
+						height = framebuffer.Load64(16);
+					}
+				}
+			}
+		}
+
+		if (width != 0 && height != 0)
+			Debug.WriteLineM1("I", "boot", "framebuffer.resolution", "width", width, "height", height);
+		else
+			Debug.WriteLineM1("I", "boot", "framebuffer.unavailable");
+	}
+
+	private static void ReportBootFramebufferModes()
+	{
+		if (!Debug.IsEnabled)
+			return;
+
+		if (!LimineFramebufferModes.TryGetFramebuffers(Platform.GetBootFramebufferResponse(), out var framebuffers, out var framebufferCount))
+		{
+			Debug.WriteLineM1("I", "boot", "framebuffer.modes_unavailable");
+			return;
+		}
+
+		for (var framebufferIndex = 0UL; framebufferIndex < framebufferCount; framebufferIndex++)
+		{
+			if (!LimineFramebufferModes.TryGetModes(framebuffers, framebufferIndex, out var modes, out var modeCount))
+			{
+				Debug.WriteLineM1("W", "boot", "framebuffer.modes_invalid", "framebuffer", framebufferIndex);
+				continue;
+			}
+
+			Debug.WriteLineM1("I", "boot", "framebuffer.modes_begin", "framebuffer", framebufferIndex, "count", modeCount);
+			for (var modeIndex = 0UL; modeIndex < modeCount; modeIndex++)
+			{
+				if (!LimineFramebufferModes.TryGetMode(modes, modeIndex, out var width, out var height, out var bpp))
+				{
+					Debug.WriteLineM1("W", "boot", "framebuffer.mode_invalid", "framebuffer", framebufferIndex, "index", modeIndex);
+					continue;
+				}
+
+				Debug.Write("M1 I boot framebuffer.mode framebuffer=");
+				Debug.Write(framebufferIndex);
+				Debug.Write(" index=");
+				Debug.Write(modeIndex);
+				Debug.Write(" width=");
+				Debug.Write(width);
+				Debug.Write(" height=");
+				Debug.Write(height);
+				Debug.Write(" bpp=");
+				Debug.Write((ulong)bpp);
+				Debug.WriteLine();
+			}
+		}
 	}
 
 	[Plug("Mosa.Runtime.StartUp::KernelEntryPoint")]

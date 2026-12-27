@@ -3,7 +3,7 @@
 using System.Collections.Generic;
 using System.Text;
 
-namespace Mosa.Kernel.BareMetal.x64;
+namespace Mosa.Kernel.BareMetal;
 
 internal sealed class SmbiosInventory
 {
@@ -13,15 +13,28 @@ internal sealed class SmbiosInventory
 	internal string Manufacturer { get; private set; } = "unavailable";
 	internal string Product { get; private set; } = "unavailable";
 	internal string Version { get; private set; } = "unavailable";
+	internal string SerialNumber { get; private set; } = "unavailable";
 	internal string BoardManufacturer { get; private set; } = "unavailable";
 	internal string BoardProduct { get; private set; } = "unavailable";
 	internal string BoardVersion { get; private set; } = "unavailable";
+	internal string BoardSerialNumber { get; private set; } = "unavailable";
+	internal bool HasChassis { get; private set; }
+	internal string ChassisManufacturer { get; private set; } = "unavailable";
+	internal string ChassisVersion { get; private set; } = "unavailable";
+	internal byte ChassisType { get; private set; }
 	internal List<Processor> Processors { get; } = new();
 	internal List<MemoryDevice> MemoryDevices { get; } = new();
 
 	internal sealed class Processor
 	{
+		internal string Socket;
+		internal string Manufacturer;
 		internal string Model;
+		internal string SerialNumber;
+		internal uint Family;
+		internal uint CoreCount;
+		internal uint EnabledCoreCount;
+		internal uint ThreadCount;
 		internal uint MaximumMHz;
 		internal uint CurrentMHz;
 	}
@@ -30,6 +43,8 @@ internal sealed class SmbiosInventory
 	{
 		internal string Locator;
 		internal string Manufacturer;
+		internal string PartNumber;
+		internal string SerialNumber;
 		internal ulong SizeKiB;
 		internal bool SizeKnown;
 		internal uint Speed;
@@ -58,7 +73,15 @@ internal sealed class SmbiosInventory
 		return address != 0 && length != 0 && (ulong)address + length <= 0x100000000UL;
 	}
 
-	internal static bool TryParse(byte[] table, out SmbiosInventory inventory)
+	internal static bool TryGetMultibootTableRange(uint tagDataSize, uint tableLength, out uint tableOffset)
+	{
+		const uint tableOffsetInTag = 8;
+		const uint maximumTableSize = 1024 * 1024;
+		tableOffset = tableOffsetInTag;
+		return tagDataSize >= tableOffsetInTag && tableLength != 0 && tableLength <= maximumTableSize && tableLength <= tagDataSize - tableOffsetInTag;
+	}
+
+	internal static bool TryParse(byte[] table, out SmbiosInventory inventory, bool includeSerialNumbers = false)
 	{
 		inventory = new SmbiosInventory();
 		var found = false;
@@ -93,6 +116,8 @@ internal sealed class SmbiosInventory
 				inventory.Manufacturer = ReadString(table, strings, end, table[offset + 4]);
 				inventory.Product = ReadString(table, strings, end, table[offset + 5]);
 				inventory.Version = ReadString(table, strings, end, table[offset + 6]);
+				if (includeSerialNumbers)
+					inventory.SerialNumber = ReadString(table, strings, end, table[offset + 7]);
 			}
 			else if (table[offset] == 2)
 			{
@@ -102,15 +127,35 @@ internal sealed class SmbiosInventory
 				inventory.BoardManufacturer = ReadString(table, strings, end, table[offset + 4]);
 				inventory.BoardProduct = ReadString(table, strings, end, table[offset + 5]);
 				inventory.BoardVersion = ReadString(table, strings, end, table[offset + 6]);
+				if (includeSerialNumbers && length > 7)
+					inventory.BoardSerialNumber = ReadString(table, strings, end, table[offset + 7]);
+			}
+			else if (table[offset] == 3)
+			{
+				if (length < 7)
+					return false;
+
+				inventory.HasChassis = true;
+				inventory.ChassisManufacturer = ReadString(table, strings, end, table[offset + 4]);
+				inventory.ChassisType = (byte)(table[offset + 5] & 0x7F);
+				inventory.ChassisVersion = ReadString(table, strings, end, table[offset + 6]);
 			}
 			else if (table[offset] == 4)
 			{
 				if (length < 26)
 					return false;
 
+				var family = table[offset + 6];
 				inventory.Processors.Add(new Processor
 				{
+					Socket = ReadString(table, strings, end, table[offset + 4]),
+					Manufacturer = ReadString(table, strings, end, table[offset + 7]),
 					Model = ReadString(table, strings, end, table[offset + 16]),
+					SerialNumber = includeSerialNumbers && length > 32 ? ReadString(table, strings, end, table[offset + 32]) : "unavailable",
+					Family = family == 0xFE ? (length >= 42 ? Read16(table, offset + 40) : 0) : family,
+					CoreCount = ReadProcessorCount(table, offset, length, 35, 42),
+					EnabledCoreCount = ReadProcessorCount(table, offset, length, 36, 44),
+					ThreadCount = ReadProcessorCount(table, offset, length, 37, 46),
 					MaximumMHz = Read16(table, offset + 20),
 					CurrentMHz = Read16(table, offset + 22)
 				});
@@ -125,6 +170,8 @@ internal sealed class SmbiosInventory
 				{
 					Locator = ReadString(table, strings, end, table[offset + 16]),
 					Manufacturer = length > 23 ? ReadString(table, strings, end, table[offset + 23]) : "unavailable",
+					PartNumber = length > 26 ? ReadString(table, strings, end, table[offset + 26]) : "unavailable",
+					SerialNumber = includeSerialNumbers && length > 24 ? ReadString(table, strings, end, table[offset + 24]) : "unavailable",
 					SizeKnown = size != 0xFFFF,
 					SizeKiB = (size & 0x8000) != 0 ? size & 0x7FFF : (ulong)size * 1024,
 					Speed = length >= 23 ? Read16(table, offset + 21) : 0,
@@ -154,6 +201,15 @@ internal sealed class SmbiosInventory
 	}
 
 	private static uint Read16(byte[] table, int offset) => (uint)(table[offset] | table[offset + 1] << 8);
+
+	private static uint ReadProcessorCount(byte[] table, int offset, int length, int field, int extendedField)
+	{
+		if (length <= field)
+			return 0;
+
+		var value = table[offset + field];
+		return value == 0xFF ? (length >= extendedField + 2 ? Read16(table, offset + extendedField) : 0) : value;
+	}
 
 	private static string ReadString(byte[] table, int start, int end, byte index)
 	{

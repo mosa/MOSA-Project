@@ -55,6 +55,18 @@ public readonly struct MultibootV1
 
 	public bool HasFlag(uint flag) => IsAvailable && (Flags & flag) != 0;
 
+	public bool TryGetFramebufferResolution(out uint width, out uint height)
+	{
+		width = 0;
+		height = 0;
+		if (!HasFlag(FlagsFramebuffer) || !BootPhysicalRange.IsValid(pointer.ToUInt64(), FramebufferInformationSize) || pointer.Load8(109) > 1)
+			return false;
+
+		width = pointer.Load32(100);
+		height = pointer.Load32(104);
+		return width != 0 && height != 0;
+	}
+
 	public bool TryGetMemoryMap(out Pointer map, out uint length)
 	{
 		if (!TryValidateMemoryMap(out map, out length))

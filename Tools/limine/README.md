@@ -7,12 +7,15 @@ executables from the Limine `v4.x-branch-binary` distribution at commit
 `0a0ce3999600707bb3691238b4e157ce128ccaa6`. The corresponding
 distribution license is in `LICENSE`.
 
-The launcher embeds the matching executable at `EFI\BOOT\BOOTX64.EFI` or
-`EFI\BOOT\BOOTAA64.EFI` on x64 or ARM64 UEFI images. Both use Limine's native
-protocol. ARM64 images request the same Limine framebuffer response used for
-GOP-backed x64 displays, but currently require an application-provided
-`LimineInitialize` entry because standard ARM64 boot and memory initialization
-is not implemented. The experimental ARM64 boot probe reports completion over
-the QEMU virt PL011 UART; it is not a host-driven unit-test guest. The existing
-BIOS `limine.sys` and Multiboot2 deployment code predate these UEFI assets and
-have not been replaced.
+The launcher currently uses Limine v12.12.0 for x86 BIOS and x64 BIOS and
+UEFI images. `limine-v12-bios.sys` and `BOOTX64-v12.EFI` are unmodified files
+from the official v12.12.0 binary release. The BIOS installer payload
+`limine-v12-bios-hdd.bin` was extracted byte-for-byte from that release's
+`limine-bios-hdd.h`; its SHA-256 is
+`66d52c3c200eeb849c110c52f4ced196d8265c86a493e99200e42fad33f4ea91`.
+The associated notices are in `LICENSE-v12` and `3RDPARTY-v12.md`.
+
+The launcher retains v4 for ARM64 UEFI pending further work. ARM64 requires
+additional MMIO mappings for v12's base-revision 6. The experimental ARM64
+boot probe reports completion over the QEMU virt PL011 UART; it is not a
+host-driven unit-test guest.

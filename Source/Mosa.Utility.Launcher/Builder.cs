@@ -163,16 +163,21 @@ public class Builder : BaseLauncher
 
 	private void CreateDiskImage(string imageFile)
 	{
-		var bootImageOptions = new BootImageOptions();
+		var useV12 = !string.Equals(MosaSettings.Platform, "ARM64", StringComparison.OrdinalIgnoreCase);
+		var bootImageOptions = new BootImageOptions { RootLongFileNames = useV12, LimineV12Bios = useV12 };
 
-		bootImageOptions.IncludeFiles.Add(new IncludeFile("limine.cfg", GetLimineCFG()));
+		bootImageOptions.IncludeFiles.Add(new IncludeFile(useV12 ? "limine.conf" : "limine.cfg", GetLimineCFG(useV12)));
 		if (MosaSettings.ImageFirmware == "uefi")
 		{
-			var bootloaderName = MosaSettings.Platform == "ARM64" ? "BOOTAA64.EFI" : "BOOTX64.EFI";
-			bootImageOptions.IncludeFiles.Add(new IncludeFile($"EFI\\BOOT\\{bootloaderName}", GetResource("limine", bootloaderName)));
+			var bootloaderName = useV12 ? "BOOTX64.EFI" : "BOOTAA64.EFI";
+			var resource = useV12 ? "BOOTX64-v12.EFI" : bootloaderName;
+			bootImageOptions.IncludeFiles.Add(new IncludeFile($"EFI\\BOOT\\{bootloaderName}", GetResource("limine", resource)));
 		}
 		else
-			bootImageOptions.IncludeFiles.Add(new IncludeFile("limine.sys", GetResource("limine", "limine.sys")));
+		{
+			var bootloaderName = useV12 ? "limine-bios.sys" : "limine.sys";
+			bootImageOptions.IncludeFiles.Add(new IncludeFile(bootloaderName, GetResource("limine", useV12 ? "limine-v12-bios.sys" : bootloaderName)));
+		}
 		bootImageOptions.IncludeFiles.Add(new IncludeFile(MosaSettings.OutputFile, "kernel.bin"));
 		bootImageOptions.IncludeFiles.Add(new IncludeFile("TEST.TXT", Encoding.ASCII.GetBytes("This is a test file.")));
 
@@ -220,15 +225,30 @@ public class Builder : BaseLauncher
 		Generator.Create(bootImageOptions);
 	}
 
-	private byte[] GetLimineCFG() => Encoding.ASCII.GetBytes($"""
-		TIMEOUT={MosaSettings.BootLoaderTimeout}
-		INTERFACE_RESOLUTION=640x480
-		INTERFACE_BRANDING=Managed Operating System Alliance
-		:{MosaSettings.OSName}
-		PROTOCOL={(MosaSettings.ImageFirmware == "uefi" || MosaSettings.Platform == "x64" ? "limine" : "multiboot2")}
-		KERNEL_PATH=boot:///kernel.bin
-		{(MosaSettings.MultibootVideo && MosaSettings.MultibootVideoWidth > 0 && MosaSettings.MultibootVideoHeight > 0 ? $"RESOLUTION={MosaSettings.MultibootVideoWidth}x{MosaSettings.MultibootVideoHeight}" : string.Empty)}
-		""");
+	private byte[] GetLimineCFG(bool useV12)
+	{
+		var protocol = MosaSettings.ImageFirmware == "uefi" || MosaSettings.Platform == "x64" ? "limine" : "multiboot2";
+		var resolution = MosaSettings.MultibootVideo && MosaSettings.MultibootVideoWidth > 0 && MosaSettings.MultibootVideoHeight > 0
+			? $"{MosaSettings.MultibootVideoWidth}x{MosaSettings.MultibootVideoHeight}" : null;
+
+		return Encoding.ASCII.GetBytes(useV12 ? $"""
+			timeout: {MosaSettings.BootLoaderTimeout}
+			interface_resolution: 640x480
+			interface_branding: Managed Operating System Alliance
+			/{MosaSettings.OSName}
+			protocol: {protocol}
+			path: boot():/kernel.bin
+			{(resolution == null ? string.Empty : $"resolution: {resolution}")}
+			""" : $"""
+			TIMEOUT={MosaSettings.BootLoaderTimeout}
+			INTERFACE_RESOLUTION=640x480
+			INTERFACE_BRANDING=Managed Operating System Alliance
+			:{MosaSettings.OSName}
+			PROTOCOL={protocol}
+			KERNEL_PATH=boot:///kernel.bin
+			{(resolution == null ? string.Empty : $"RESOLUTION={resolution}")}
+			""");
+	}
 
 	private void CreateVMDK(string source)
 		=> LaunchApplicationWithOutput(MosaSettings.QemuImgApp, $"convert -f raw -O vmdk \"{source}\" \"{MosaSettings.ImageFile}\"");

@@ -1,6 +1,7 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Runtime.CompilerServices;
+using System.Text;
 using Mosa.DeviceSystem.Misc;
 using Mosa.Runtime;
 using Mosa.Runtime.Plug;
@@ -91,6 +92,7 @@ public static class PlatformPlug
 		else
 			CmosDiagnostics.Report();
 
+		BiosInformation.Report();
 		AcpiProcessorDiscovery.Discover();
 
 		Debug.WriteLineM1("D", "boot", "x86_platform.initialize.complete");
@@ -100,12 +102,79 @@ public static class PlatformPlug
 	public static void ReportStartupCpuFeatures()
 	{
 		var maximumLeaf = Native.CpuIdEAX(0, 0);
+		var vendor = new StringBuilder(12);
+		AppendCpuVendorRegister(vendor, Native.CpuIdEBX(0, 0));
+		AppendCpuVendorRegister(vendor, Native.CpuIdEDX(0, 0));
+		AppendCpuVendorRegister(vendor, Native.CpuIdECX(0, 0));
+		Debug.WriteLineM1("I", "cpu", "identity.vendor", "value", vendor.ToString());
+
+		var maximumExtendedLeaf = Native.CpuIdEAX(0x80000000, 0);
+		Debug.WriteLineM1("I", "cpu", "identity.max_leaves", "basic", maximumLeaf, "extended", (ulong)maximumExtendedLeaf);
+		if (maximumLeaf >= 1)
+		{
+			var signature = Native.CpuIdEAX(1, 0);
+			var baseFamily = (signature >> 8) & 0xF;
+			var baseModel = (signature >> 4) & 0xF;
+			var extendedFamily = (signature >> 20) & 0xFF;
+			var extendedModel = (signature >> 16) & 0xF;
+			var family = baseFamily == 0xF ? baseFamily + extendedFamily : baseFamily;
+			var model = baseFamily is 0x6 or 0xF ? (extendedModel << 4) | baseModel : baseModel;
+			var leaf1Ebx = Native.CpuIdEBX(1, 0);
+			Debug.WriteLineM1("I", "cpu", "identity.signature", "value", (ulong)signature);
+			Debug.WriteLineM1("I", "cpu", "identity.family_model", "family", (ulong)family, "model", (ulong)model);
+			Debug.WriteLineM1("I", "cpu", "identity.stepping", "value", (ulong)(signature & 0xF));
+			Debug.WriteLineM1("I", "cpu", "identity.topology", "apic_id", (ulong)(leaf1Ebx >> 24), "logical_processors_per_package", (ulong)((leaf1Ebx >> 16) & 0xFF));
+
+			var coreCount = 0u;
+			if (vendor.ToString() == "GenuineIntel" && maximumLeaf >= 4)
+			{
+				var cacheParameters = Native.CpuIdEAX(4, 0);
+				if (cacheParameters != 0)
+					coreCount = ((cacheParameters >> 26) & 0x3F) + 1;
+			}
+			else if (maximumExtendedLeaf >= 0x80000008)
+			{
+				coreCount = (Native.CpuIdECX(0x80000008, 0) & 0xFF) + 1;
+			}
+
+			Debug.WriteLineM1("I", "cpu", "identity.cores", "physical_per_package", (ulong)coreCount);
+		}
+
+		if (maximumExtendedLeaf >= 0x80000004)
+		{
+			var brand = new StringBuilder(48);
+			for (var leaf = 0x80000002u; leaf <= 0x80000004; leaf++)
+			{
+				AppendCpuBrandRegister(brand, Native.CpuIdEAX(leaf, 0));
+				AppendCpuBrandRegister(brand, Native.CpuIdEBX(leaf, 0));
+				AppendCpuBrandRegister(brand, Native.CpuIdECX(leaf, 0));
+				AppendCpuBrandRegister(brand, Native.CpuIdEDX(leaf, 0));
+			}
+
+			Debug.WriteLineM1("I", "cpu", "identity.brand", "value", brand.ToString().TrimEnd());
+		}
+
 		var leaf1 = maximumLeaf >= 1 ? Native.CpuIdECX(1, 0) : 0;
 		var leaf7 = maximumLeaf >= 7 ? Native.CpuIdEBX(7, 0) : 0;
 
 		Debug.WriteLineM1("I", "cpu", "features.x86", "bmi1", (leaf7 & 8u) != 0 ? 1UL : 0UL, "bmi2", (leaf7 & 256u) != 0 ? 1UL : 0UL);
 		Debug.WriteLineM1("I", "cpu", "features.x86_extended", "sse41", (leaf1 & 0x80000u) != 0 ? 1UL : 0UL, "popcnt", (leaf1 & 0x800000u) != 0 ? 1UL : 0UL);
 		Debug.WriteLineM1("D", "cpu", "control.x86", "cr0_em", (Native.GetCR0() & 4u) != 0 ? 1UL : 0UL, "cr4_osfxsr", (Native.GetCR4() & 0x200u) != 0 ? 1UL : 0UL);
+	}
+
+	private static void AppendCpuVendorRegister(StringBuilder value, uint register)
+	{
+		for (var index = 0; index < 4; index++)
+			value.Append((char)(byte)(register >> (index * 8)));
+	}
+
+	private static void AppendCpuBrandRegister(StringBuilder value, uint register)
+	{
+		for (var index = 0; index < 4; index++)
+		{
+			var character = (byte)(register >> (index * 8));
+			value.Append(character is >= 32 and <= 126 ? (char)character : '?');
+		}
 	}
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetBootReservedRegion")]
