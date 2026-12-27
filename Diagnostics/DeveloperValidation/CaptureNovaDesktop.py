@@ -14,6 +14,9 @@ import subprocess
 import tempfile
 import time
 import zlib
+from functools import partial
+
+from qmp import request as qmp_request
 
 ROOT = Path(__file__).resolve().parents[2]
 WIDTH, HEIGHT = 1280, 720
@@ -114,18 +117,7 @@ def main():
                     connection.settimeout(10)
                     stream = connection.makefile("rwb", buffering=0)
                     json.loads(stream.readline())
-
-                    def request(message):
-                        stream.write((json.dumps(message) + "\n").encode())
-                        while True:
-                            line = stream.readline()
-                            if not line:
-                                raise RuntimeError("QEMU closed the monitor connection")
-                            reply = json.loads(line)
-                            if "error" in reply:
-                                raise RuntimeError(str(reply["error"]))
-                            if "return" in reply:
-                                return
+                    request = partial(qmp_request, stream)
 
                     request({"execute": "qmp_capabilities"})
                     while time.monotonic() < deadline:
