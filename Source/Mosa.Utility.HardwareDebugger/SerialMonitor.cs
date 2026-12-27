@@ -143,11 +143,10 @@ public static class SerialMonitor
 				{
 					hasReceivedData = true;
 					output($"[SERIAL] First data received: {count} bytes at {FormatElapsed(stopwatch.Elapsed)}. {FormatFirstDataPreview(buffer.AsSpan(0, count))}");
-					output("[POWER] Target-on evidence: serial activity observed; no power sensor is configured.");
 				}
 				else if (powerQuietReported)
 				{
-					output($"[POWER] Serial activity resumed at {FormatElapsed(stopwatch.Elapsed)}.");
+					output($"[SERIAL] Serial activity resumed at {FormatElapsed(stopwatch.Elapsed)}.");
 				}
 				powerQuietReported = false;
 
@@ -163,7 +162,7 @@ public static class SerialMonitor
 						if (!lineTruncated && shutdownSent.HasValue && IsShutdownAcknowledged(line))
 						{
 							shutdownSent = null;
-							output("[POWER] Guest accepted shutdown; actual soft-off and Wake-on-LAN readiness are unconfirmed.");
+							output("[POWER] Guest accepted the shutdown request.");
 						}
 
 						if (!lineTruncated && rebootSent.HasValue && !rebootAcknowledged && IsRebootAcknowledged(line))
@@ -267,7 +266,7 @@ public static class SerialMonitor
 
 			if (hasReceivedData && !powerQuietReported && IsPowerQuiet(serialIdle, networkIdleTime))
 			{
-				output("[POWER] Serial has been quiet for 30 seconds; power-off cannot be confirmed without a power sensor.");
+				output("[SERIAL] Serial has been quiet for 30 seconds.");
 				powerQuietReported = true;
 			}
 
@@ -335,7 +334,7 @@ public static class SerialMonitor
 		if (wake)
 			output("[SERIAL] W: send Wake-on-LAN to all configured PXE targets.");
 		if (probe)
-			output("[SERIAL] A: probe known target IPv4 addresses using ARP; power state remains unconfirmed.");
+			output("[SERIAL] A: probe known target IPv4 addresses using ARP.");
 		if (manualPowerOn)
 			output("[SERIAL] N: turn external power on.");
 		if (powerOff)

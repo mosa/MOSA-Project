@@ -193,10 +193,10 @@ cache matching the configured target MACs. If no address is known, use the
 standalone command with the target's IP address. A changed or mismatched MAC is
 not reported as evidence for the configured target. Cache entries may be stale.
 
-ARP resolution is not a power sensor: responses may be cached, proxied, or
-handled by the NIC while the PC sleeps. A missing response also does not prove
-power-off. The output therefore leaves power state and OS activity unconfirmed.
-Probing never sends Wake-on-LAN or operates the power switch. **A** cancels
+ARP responses may be cached, proxied, or handled by the NIC while the PC sleeps.
+A missing response also does not prove power-off. The output therefore leaves
+power state and OS activity unconfirmed. Probing never sends Wake-on-LAN or
+operates the power switch. **A** cancels
 pending idle shutdown and restart recovery and does not arm either timer.
 Native ARP calls run on a worker thread but may wait for the Windows network
 timeout; the terminal resumes reading serial data after probing completes.
@@ -239,8 +239,7 @@ Device serial numbers, asset tags and UUIDs are not emitted.
 Storage controllers also emit ``pci storage.configuration`` with the presented
 IDE/RAID/AHCI/SATA/NVMe mode and PCI command/status values before driver activation.
 This describes the PCI interface, not disk contents or proven driver support.
-Unavailable firmware data is reported explicitly. First serial activity is evidence the
-target is on; silence cannot confirm power-off without a power sensor.
+Unavailable firmware data is reported explicitly.
 
 Fatal kernel reports include the failure message, CPU slot, memory-page counts
 and available current-thread state. Unhandled x64 managed exceptions also report

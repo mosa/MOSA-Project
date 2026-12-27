@@ -105,8 +105,8 @@ internal static class Program
 					var arpTarget = ParseAddress(args[1]);
 					var arpMac = await ArpProbe.ResolveAsync(arpTarget, args.Length == 3 ? ParseAddress(args[2]) : IPAddress.Any, cancellation.Token);
 					Output(arpMac == null
-						? $"[ARP] {arpTarget}: no address resolved; power state is unknown."
-						: $"[ARP] {arpTarget}: resolved {arpMac}; possibly cached, proxied or NIC-offloaded. OS activity and power state are unconfirmed.");
+						? $"[ARP] {arpTarget}: no address resolved."
+						: $"[ARP] {arpTarget}: resolved {arpMac}; possibly cached, proxied or NIC-offloaded.");
 					break;
 				case "wake" when args.Length is >= 1 and <= 5:
 					var hasMac = args.Length > 1 && !IsIPv4Address(args[1]);
@@ -420,13 +420,13 @@ internal static class Program
 		}
 		catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or PlatformNotSupportedException)
 		{
-			Output($"[ARP] Cache query error: {ex.Message} Power state is unknown; monitoring continues.");
+			Output($"[ARP] Cache query error: {ex.Message} Monitoring continues.");
 			return;
 		}
 
 		if (addresses.Length == 0)
 		{
-			Output("[ARP] No cached IPv4 address for configured targets; use arp <target-ip> [source-ip]. Power state is unknown.");
+			Output("[ARP] No cached IPv4 address for configured targets; use arp <target-ip> [source-ip].");
 			return;
 		}
 
@@ -436,15 +436,15 @@ internal static class Program
 			{
 				var mac = await ArpProbe.ResolveAsync(address, source, token);
 				if (mac == null)
-					Output($"[ARP] {address}: no address resolved; power state is unknown.");
+					Output($"[ARP] {address}: no address resolved.");
 				else if (!targets.Contains(mac))
 					Output($"[ARP] {address}: resolved a different MAC; not evidence for a configured target.");
 				else
-					Output($"[ARP] {address}: resolved configured target {mac}; possibly cached, proxied or NIC-offloaded. OS activity and power state are unconfirmed.");
+					Output($"[ARP] {address}: resolved configured target {mac}; possibly cached, proxied or NIC-offloaded.");
 			}
 			catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or ArgumentException)
 			{
-				Output($"[ARP] {address}: probe error: {ex.Message} Power state is unknown; monitoring continues.");
+				Output($"[ARP] {address}: probe error: {ex.Message} Monitoring continues.");
 			}
 		}
 	}
@@ -553,7 +553,7 @@ internal static class Program
 				if (!response.IsSuccessStatusCode)
 					throw new InvalidOperationException($"Power {action} request failed: HTTP {(int)response.StatusCode}; endpoint details suppressed.");
 
-				Output($"[POWER] Power {action} POST succeeded; automation execution and actual power state are unconfirmed.");
+				Output($"[POWER] Power {action} POST succeeded; automation execution is unconfirmed.");
 				if (action == "on")
 					powerOnCompleted?.Invoke();
 				if (action == "off" && index + 1 < actions.Length && actions[index + 1] == "on")
