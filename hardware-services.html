@@ -64,6 +64,7 @@
 <li class="toctree-l1"><a class="reference internal" href="tool-debugger.html">Debugger</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Hardware lab services</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="#network-boot">Network boot</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#raspberry-pi-3-network-boot">Raspberry Pi 3 network boot</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#shelly-power">Shelly power</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#wake-on-lan">Wake-on-LAN</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#arp-reachability-probe">ARP reachability probe</a></li>
@@ -147,11 +148,11 @@ ProxyDHCP service, a serial-to-TCP bridge, Wake-on-LAN and local network control
 of a Shelly switch. They are separate commands: no network service or power
 operation starts automatically. A BIOS PXE boot of Nova has been observed on
 one physical PC; other hardware and boot modes may behave differently.
-The reusable service implementations are in <code class="docutils literal notranslate"><span class="pre">Mosa.Utility.HardwareServices</span></code>;
-<code class="docutils literal notranslate"><span class="pre">Mosa.Tool.HardwareServices</span></code> provides the command-line interface.</p>
+The reusable service implementations are in <code class="docutils literal notranslate"><span class="pre">Mosa.Utility.HardwareDebugger</span></code>;
+<code class="docutils literal notranslate"><span class="pre">Mosa.Tool.HardwareDebugger</span></code> provides the command-line interface.</p>
 <p>Build from the repository root with the .NET 10 SDK or a compatible later SDK:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="n">build</span> <span class="n">Source</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareServices</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareServices</span><span class="o">.</span><span class="n">csproj</span>
-<span class="n">dotnet</span> <span class="nb">bin</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareServices</span><span class="o">.</span><span class="n">dll</span> <span class="o">--</span><span class="n">help</span>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="n">build</span> <span class="n">Source</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareDebugger</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareDebugger</span><span class="o">.</span><span class="n">csproj</span>
+<span class="n">dotnet</span> <span class="nb">bin</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareDebugger</span><span class="o">.</span><span class="n">dll</span> <span class="o">--</span><span class="n">help</span>
 </pre></div>
 </div>
 <p>Keep these services on an isolated, trusted lab network. TFTP and DHCP are not
@@ -164,9 +165,9 @@ The services do not write to physical disks.</p>
 <p>Supply BIOS and x64 UEFI PXE boot programs yourself in a dedicated directory,
 then replace the addresses and target MAC below with the lab values. Run these
 commands in separate terminals:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareServices</span><span class="o">.</span><span class="n">dll</span> <span class="n">tftp</span> <span class="mf">192.0.2.1</span> <span class="mi">69</span> <span class="n">C</span><span class="p">:</span>\<span class="n">mosa</span><span class="o">-</span><span class="n">boot</span>
-<span class="n">dotnet</span> <span class="nb">bin</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareServices</span><span class="o">.</span><span class="n">dll</span> <span class="n">proxydhcp</span> <span class="mf">192.0.2.1</span> <span class="mi">67</span> <span class="mf">192.0.2.1</span> <span class="mi">02</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">01</span> <span class="n">bios</span><span class="o">.</span><span class="n">bin</span> <span class="n">uefi</span><span class="o">.</span><span class="n">bin</span>
-<span class="n">dotnet</span> <span class="nb">bin</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareServices</span><span class="o">.</span><span class="n">dll</span> <span class="n">proxydhcp</span> <span class="mf">192.0.2.1</span> <span class="mi">4011</span> <span class="mf">192.0.2.1</span> <span class="mi">02</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">01</span> <span class="n">bios</span><span class="o">.</span><span class="n">bin</span> <span class="n">uefi</span><span class="o">.</span><span class="n">bin</span>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareDebugger</span><span class="o">.</span><span class="n">dll</span> <span class="n">tftp</span> <span class="mf">192.0.2.1</span> <span class="mi">69</span> <span class="n">C</span><span class="p">:</span>\<span class="n">mosa</span><span class="o">-</span><span class="n">boot</span>
+<span class="n">dotnet</span> <span class="nb">bin</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareDebugger</span><span class="o">.</span><span class="n">dll</span> <span class="n">proxydhcp</span> <span class="mf">192.0.2.1</span> <span class="mi">67</span> <span class="mf">192.0.2.1</span> <span class="mi">02</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">01</span> <span class="n">bios</span><span class="o">.</span><span class="n">bin</span> <span class="n">uefi</span><span class="o">.</span><span class="n">bin</span>
+<span class="n">dotnet</span> <span class="nb">bin</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareDebugger</span><span class="o">.</span><span class="n">dll</span> <span class="n">proxydhcp</span> <span class="mf">192.0.2.1</span> <span class="mi">4011</span> <span class="mf">192.0.2.1</span> <span class="mi">02</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">01</span> <span class="n">bios</span><span class="o">.</span><span class="n">bin</span> <span class="n">uefi</span><span class="o">.</span><span class="n">bin</span>
 </pre></div>
 </div>
 <p>The existing DHCP server must still provide IP leases; ProxyDHCP only sends boot
@@ -205,18 +206,59 @@ percentage and elapsed time at most once every two seconds; short transfers need
 only start and completion lines. Completion reports total bytes and elapsed time.
 Retries and failures remain visible. A byte percentage of 100% can precede the
 final acknowledgment.
-ProxyDHCP supports BIOS and x64 UEFI PXE clients only; it does not provision boot
-files or guarantee compatibility with a particular firmware. Stop each service
-with Ctrl+C.</p>
+The standard <code class="docutils literal notranslate"><span class="pre">proxydhcp</span></code> command supports x86 BIOS and x64 UEFI PXE clients; it
+does not provision boot files or guarantee compatibility with a particular
+firmware. The separate <code class="docutils literal notranslate"><span class="pre">raspberry-pi</span></code> command handles Pi architecture-0 DHCP
+requests. Stop each standalone service with Ctrl+C.</p>
+</section>
+<section id="raspberry-pi-3-network-boot">
+<h2>Raspberry Pi 3 network boot<a class="headerlink" href="#raspberry-pi-3-network-boot" title="Link to this heading"></a></h2>
+<p>The <code class="docutils literal notranslate"><span class="pre">raspberry-pi</span></code> command runs one target-specific, SD-card-free network boot
+session for a Raspberry Pi 3B+. A Raspberry Pi 3B can use the same path after its
+one-time network-boot OTP fuse has been enabled. The Pi boot ROM requests a DHCP
+lease from the existing DHCP server and identifies as <code class="docutils literal notranslate"><span class="pre">PXEClient</span></code> with DHCP
+architecture 0. This command answers only for the configured target MAC, provides
+<code class="docutils literal notranslate"><span class="pre">bootcode.bin</span></code> from the TFTP server, then serves the rest of the bundle through
+the existing read-only TFTP service. It does not use the U-Boot SD-card fallback
+or support ARM64/Pi 4 boot.</p>
+<p>Prepare a dedicated TFTP root containing these files at its top level:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">bootcode.bin</span></code>, <code class="docutils literal notranslate"><span class="pre">start.elf</span></code> and <code class="docutils literal notranslate"><span class="pre">fixup.dat</span></code> from the Raspberry Pi boot files.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">bcm2710-rpi-3-b-plus.dtb</span></code> and <code class="docutils literal notranslate"><span class="pre">bcm2710-rpi-3-b.dtb</span></code> for the supported boards.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">config.txt</span></code> with <code class="docutils literal notranslate"><span class="pre">enable_uart=1</span></code> and either a <code class="docutils literal notranslate"><span class="pre">kernel=</span></code> filename or a
+<code class="docutils literal notranslate"><span class="pre">kernel7.img</span></code> in the root. Any configured kernel must also be present in the
+root so TFTP can read it.</p></li>
+</ul>
+<p>Run <code class="docutils literal notranslate"><span class="pre">raspberry-pi</span></code> from the repository root after replacing the server address,
+target MAC, serial port and TFTP root:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareDebugger</span><span class="o">.</span><span class="n">dll</span> <span class="n">raspberry</span><span class="o">-</span><span class="n">pi</span> <span class="mf">192.0.2.1</span> <span class="mi">02</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">01</span> <span class="n">COM3</span> <span class="n">C</span><span class="p">:</span>\<span class="n">mosa</span><span class="o">-</span><span class="n">pi</span><span class="o">-</span><span class="n">boot</span>
+</pre></div>
+</div>
+<p>The command checks for the required files and settings before starting services;
+it reports missing names and never edits <code class="docutils literal notranslate"><span class="pre">config.txt</span></code>. <code class="docutils literal notranslate"><span class="pre">--image</span> <span class="pre">&lt;arm32-image&gt;</span></code>
+copies a built ARM32 MOSA image into the TFTP root as <code class="docutils literal notranslate"><span class="pre">kernel7.img</span></code> before the
+check. This does not create or change <code class="docutils literal notranslate"><span class="pre">config.txt</span></code>.</p>
+<p>The session starts TFTP on UDP 69, target-specific ProxyDHCP on UDP 67, and the
+serial monitor; after both network services are listening it requests an external
+power cycle using the same <code class="docutils literal notranslate"><span class="pre">HKCU\Software\Mosa\DebugHAPowerURL</span></code> configuration as
+<code class="docutils literal notranslate"><span class="pre">remote-debug</span></code>. Serial output is shown and captured in a timestamped log in the
+current directory. The default session timeout is five minutes; set it with
+<code class="docutils literal notranslate"><span class="pre">--timeout</span> <span class="pre">&lt;seconds&gt;</span></code>. Pass <code class="docutils literal notranslate"><span class="pre">--log</span> <span class="pre">&lt;new-file&gt;</span></code> to choose another log path.
+The session ends when the serial monitor observes a MOSA startup banner or
+<code class="docutils literal notranslate"><span class="pre">##PASS##</span></code> marker, when the timeout expires, or when stopped with Ctrl+C. The
+serial monitor also exposes the same <strong>P</strong> power cycle, <strong>N/O</strong> external power,
+<strong>W</strong> wake and <strong>A</strong> ARP commands as <code class="docutils literal notranslate"><span class="pre">remote-debug</span></code>.
+The power webhook URL is read from the registry and must never be included in
+command arguments or logs. Power behavior and network safety cautions above apply.</p>
 </section>
 <section id="shelly-power">
 <h2>Shelly power<a class="headerlink" href="#shelly-power" title="Link to this heading"></a></h2>
 <p>Find the plug’s IP address on the lab network and substitute it below. These
 commands use the Shelly Gen2+ local HTTP RPC API over TCP, without a cloud
 account. They control switch 0 and query its state after a change:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareServices</span><span class="o">.</span><span class="n">dll</span> <span class="n">shelly</span> <span class="n">http</span><span class="p">:</span><span class="o">//</span><span class="mf">192.0.2.10</span><span class="o">/</span> <span class="n">status</span>
-<span class="n">dotnet</span> <span class="nb">bin</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareServices</span><span class="o">.</span><span class="n">dll</span> <span class="n">shelly</span> <span class="n">http</span><span class="p">:</span><span class="o">//</span><span class="mf">192.0.2.10</span><span class="o">/</span> <span class="n">on</span>
-<span class="n">dotnet</span> <span class="nb">bin</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareServices</span><span class="o">.</span><span class="n">dll</span> <span class="n">shelly</span> <span class="n">http</span><span class="p">:</span><span class="o">//</span><span class="mf">192.0.2.10</span><span class="o">/</span> <span class="n">off</span>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareDebugger</span><span class="o">.</span><span class="n">dll</span> <span class="n">shelly</span> <span class="n">http</span><span class="p">:</span><span class="o">//</span><span class="mf">192.0.2.10</span><span class="o">/</span> <span class="n">status</span>
+<span class="n">dotnet</span> <span class="nb">bin</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareDebugger</span><span class="o">.</span><span class="n">dll</span> <span class="n">shelly</span> <span class="n">http</span><span class="p">:</span><span class="o">//</span><span class="mf">192.0.2.10</span><span class="o">/</span> <span class="n">on</span>
+<span class="n">dotnet</span> <span class="nb">bin</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareDebugger</span><span class="o">.</span><span class="n">dll</span> <span class="n">shelly</span> <span class="n">http</span><span class="p">:</span><span class="o">//</span><span class="mf">192.0.2.10</span><span class="o">/</span> <span class="n">off</span>
 </pre></div>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">off</span></code> removes power immediately; it is not a graceful shutdown. Verify the
@@ -233,13 +275,13 @@ network. Use an isolated lab network while testing.</p>
 <p>Wake-on-LAN is optional and is never sent automatically. Enable it in the target
 PC’s firmware and network adapter, and ensure the adapter has standby power.
 Use the target’s wired Ethernet MAC address:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareServices</span><span class="o">.</span><span class="n">dll</span> <span class="n">wake</span>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareDebugger</span><span class="o">.</span><span class="n">dll</span> <span class="n">wake</span>
 </pre></div>
 </div>
 <p>The target MAC is read from the <code class="docutils literal notranslate"><span class="pre">DebugDeviceMAC</span></code> value under
 <code class="docutils literal notranslate"><span class="pre">HKCU\Software\Mosa</span></code> on Windows. Alternatively, pass it explicitly to avoid
 the registry dependency:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareServices</span><span class="o">.</span><span class="n">dll</span> <span class="n">wake</span> <span class="mi">02</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">01</span>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareDebugger</span><span class="o">.</span><span class="n">dll</span> <span class="n">wake</span> <span class="mi">02</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">01</span>
 </pre></div>
 </div>
 <p>Without an explicit destination, this sends a magic packet to the directed
@@ -248,7 +290,7 @@ that network’s local address. UDP port 9 is used. This avoids relying on the
 limited broadcast address, which can be routed unpredictably on multihomed hosts.
 For a specific network, supply a destination address, port and optional local
 source address, in that order, after the optional MAC:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareServices</span><span class="o">.</span><span class="n">dll</span> <span class="n">wake</span> <span class="mi">02</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">01</span> <span class="mf">192.0.2.255</span> <span class="mi">9</span> <span class="mf">192.0.2.1</span>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareDebugger</span><span class="o">.</span><span class="n">dll</span> <span class="n">wake</span> <span class="mi">02</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">01</span> <span class="mf">192.0.2.255</span> <span class="mi">9</span> <span class="mf">192.0.2.1</span>
 </pre></div>
 </div>
 <p>Replace the addresses with those for your network. The command displays the
@@ -261,7 +303,7 @@ network.</p>
 <section id="arp-reachability-probe">
 <h2>ARP reachability probe<a class="headerlink" href="#arp-reachability-probe" title="Link to this heading"></a></h2>
 <p>On Windows, resolve a known target IPv4 address to its Ethernet MAC address:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareServices</span><span class="o">.</span><span class="n">dll</span> <span class="n">arp</span> <span class="mf">192.0.2.2</span> <span class="mf">192.0.2.1</span>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareDebugger</span><span class="o">.</span><span class="n">dll</span> <span class="n">arp</span> <span class="mf">192.0.2.2</span> <span class="mf">192.0.2.1</span>
 </pre></div>
 </div>
 <p>The local source address is optional. Use a target on the same local IPv4
@@ -282,7 +324,7 @@ timeout; the terminal resumes reading serial data after probing completes.</p>
 <p>Connect the USB serial adapter and null modem to the target, and replace COM3
 with the adapter’s port name. Both tools use 115200 baud, 8 data bits, no parity,
 one stop bit and no flow control. To view serial output directly on the host:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareServices</span><span class="o">.</span><span class="n">dll</span> <span class="n">serial</span><span class="o">-</span><span class="n">monitor</span> <span class="n">COM3</span>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareDebugger</span><span class="o">.</span><span class="n">dll</span> <span class="n">serial</span><span class="o">-</span><span class="n">monitor</span> <span class="n">COM3</span>
 </pre></div>
 </div>
 <p>The monitor displays received lines and a compact status summary only when it
@@ -364,11 +406,12 @@ Ordinary serial silence does not trigger power control. The serial-quiet warning
 is suppressed while PXE or TFTP activity has occurred within the last 30 seconds.
 A successful webhook response is not confirmation of power state or successful
 boot; <code class="docutils literal notranslate"><span class="pre">serial-monitor</span></code> alone reports the timeout without controlling power.</p>
-<p>For a combined PXE and serial session, use <code class="docutils literal notranslate"><span class="pre">remote-debug</span></code>. It starts TFTP on
+<p>For a combined x86 PXE and serial session, use <code class="docutils literal notranslate"><span class="pre">remote-debug</span></code>. It starts TFTP on
 UDP 69, ProxyDHCP on UDP 67 and 4011, and the COM monitor in one console.
 Both <code class="docutils literal notranslate"><span class="pre">proxydhcp</span></code> and <code class="docutils literal notranslate"><span class="pre">remote-debug</span></code> accept a comma-separated target MAC list,
 for example <code class="docutils literal notranslate"><span class="pre">02:00:00:00:00:01,02:00:00:00:00:02</span></code>. Each address must be a valid
 unicast Ethernet MAC; duplicates are removed and other clients remain ignored.
+The <code class="docutils literal notranslate"><span class="pre">raspberry-pi</span></code> session is intentionally limited to one configured Pi target.
 All targets share the served image and boot files. PXE messages identify the
 requesting target. The session still monitors one COM port, not multiple serial
 connections. With multiple PXE targets, automatic power-on and power-cycle
@@ -387,12 +430,12 @@ PXE reports the selected boot file or an ignored request without dumping packet
 bytes. TFTP progress shows only the filename, percentage and elapsed seconds.
 Optionally add <code class="docutils literal notranslate"><span class="pre">--log</span> <span class="pre">&lt;new-file&gt;</span></code> to tee the complete session output to a
 UTF-8 log file; the file must not already exist. Example:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareServices</span><span class="o">.</span><span class="n">dll</span> <span class="n">remote</span><span class="o">-</span><span class="n">debug</span> <span class="mf">192.0.2.1</span> <span class="mi">02</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">01</span> <span class="n">COM3</span> <span class="n">C</span><span class="p">:</span>\<span class="n">mosa</span><span class="o">-</span><span class="n">pxe</span> <span class="n">undionly</span><span class="o">.</span><span class="n">kpxe</span> <span class="n">BOOTX64</span><span class="o">.</span><span class="n">EFI</span> <span class="n">boot</span><span class="o">.</span><span class="n">ipxe</span> <span class="o">--</span><span class="n">log</span> <span class="n">C</span><span class="p">:</span>\<span class="n">mosa</span><span class="o">-</span><span class="n">runs</span>\<span class="n">remote</span><span class="o">-</span><span class="n">debug</span><span class="o">.</span><span class="n">log</span>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareDebugger</span><span class="o">.</span><span class="n">dll</span> <span class="n">remote</span><span class="o">-</span><span class="n">debug</span> <span class="mf">192.0.2.1</span> <span class="mi">02</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">00</span><span class="p">:</span><span class="mi">01</span> <span class="n">COM3</span> <span class="n">C</span><span class="p">:</span>\<span class="n">mosa</span><span class="o">-</span><span class="n">pxe</span> <span class="n">undionly</span><span class="o">.</span><span class="n">kpxe</span> <span class="n">BOOTX64</span><span class="o">.</span><span class="n">EFI</span> <span class="n">boot</span><span class="o">.</span><span class="n">ipxe</span> <span class="o">--</span><span class="n">log</span> <span class="n">C</span><span class="p">:</span>\<span class="n">mosa</span><span class="o">-</span><span class="n">runs</span>\<span class="n">remote</span><span class="o">-</span><span class="n">debug</span><span class="o">.</span><span class="n">log</span>
 </pre></div>
 </div>
 <p>Alternatively, run a TCP bridge for a separate host client or the physical test
 runner:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareServices</span><span class="o">.</span><span class="n">dll</span> <span class="n">serial</span> <span class="n">COM3</span> <span class="mf">127.0.0.1</span> <span class="mi">4000</span>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareDebugger</span><span class="o">.</span><span class="n">dll</span> <span class="n">serial</span> <span class="n">COM3</span> <span class="mf">127.0.0.1</span> <span class="mi">4000</span>
 </pre></div>
 </div>
 <p>Connect one raw TCP client to the specified address and port before starting the
@@ -404,9 +447,9 @@ the COM port at a time. For a proposed text format for future diagnostics, see
 </section>
 <section id="physical-x86-unit-test-sessions">
 <h2>Physical x86 unit-test sessions<a class="headerlink" href="#physical-x86-unit-test-sessions" title="Link to this heading"></a></h2>
-<p>Build the hardware-services tool, unit-test runner, x86 unit-test guest and x86
+<p>Build the hardware-debugger tool, unit-test runner, x86 unit-test guest and x86
 plugs. With an iPXE BIOS binary and MEMDISK available, run:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareServices</span><span class="o">.</span><span class="n">dll</span> <span class="n">physical</span><span class="o">-</span><span class="n">tests</span> <span class="o">&lt;</span><span class="n">bind</span><span class="o">-</span><span class="n">ip</span><span class="o">&gt;</span> <span class="o">&lt;</span><span class="n">target</span><span class="o">-</span><span class="n">mac</span><span class="o">&gt;</span> <span class="o">&lt;</span><span class="n">serial</span><span class="o">-</span><span class="n">port</span><span class="o">&gt;</span> <span class="o">&lt;</span><span class="n">ipxe</span><span class="o">-</span><span class="n">file</span><span class="o">&gt;</span> <span class="o">&lt;</span><span class="n">memdisk</span><span class="o">-</span><span class="n">file</span><span class="o">&gt;</span> <span class="o">&lt;</span><span class="n">new</span><span class="o">-</span><span class="n">run</span><span class="o">-</span><span class="n">directory</span><span class="o">&gt;</span> <span class="o">&lt;</span><span class="n">test</span><span class="o">-</span><span class="nb">filter</span><span class="o">&gt;</span>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareDebugger</span><span class="o">.</span><span class="n">dll</span> <span class="n">physical</span><span class="o">-</span><span class="n">tests</span> <span class="o">&lt;</span><span class="n">bind</span><span class="o">-</span><span class="n">ip</span><span class="o">&gt;</span> <span class="o">&lt;</span><span class="n">target</span><span class="o">-</span><span class="n">mac</span><span class="o">&gt;</span> <span class="o">&lt;</span><span class="n">serial</span><span class="o">-</span><span class="n">port</span><span class="o">&gt;</span> <span class="o">&lt;</span><span class="n">ipxe</span><span class="o">-</span><span class="n">file</span><span class="o">&gt;</span> <span class="o">&lt;</span><span class="n">memdisk</span><span class="o">-</span><span class="n">file</span><span class="o">&gt;</span> <span class="o">&lt;</span><span class="n">new</span><span class="o">-</span><span class="n">run</span><span class="o">-</span><span class="n">directory</span><span class="o">&gt;</span> <span class="o">&lt;</span><span class="n">test</span><span class="o">-</span><span class="nb">filter</span><span class="o">&gt;</span>
 </pre></div>
 </div>
 <p>The directory must not already exist. The coordinator builds and stages the
@@ -418,7 +461,7 @@ the target is not reset. Network and serial port conflicts cause failure.</p>
 <p>Optional positional arguments are optimization level (default 0), loopback
 serial TCP port (4000), guest-ready timeout in seconds (300), compile timeout
 in seconds (900), and test-runner DLL path, in that order. By default the runner
-is <code class="docutils literal notranslate"><span class="pre">Mosa.Utility.UnitTests.dll</span></code> beside the hardware-services executable.
+is <code class="docutils literal notranslate"><span class="pre">Mosa.Utility.UnitTests.dll</span></code> beside the hardware-debugger executable.
 This workflow has not yet been verified with a physical serial adapter or physical
 unit-test execution. The unit-test serial protocol is binary; do not interleave
 diagnostic text with it.</p>
