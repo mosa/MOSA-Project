@@ -102,6 +102,78 @@ public static class ArrayTest
 		return destination[0] == 1 && destination[1] == 2 && destination[2] == 8 && destination[3] == 7 && destination[4] == 5;
 	}
 
+	[MosaUnitTest(0)]
+	[MosaUnitTest(1)]
+	[MosaUnitTest(7)]
+	[MosaUnitTest(8)]
+	[MosaUnitTest(9)]
+	[MosaUnitTest(15)]
+	[MosaUnitTest(16)]
+	[MosaUnitTest(17)]
+	[MosaUnitTest(31)]
+	[MosaUnitTest(32)]
+	[MosaUnitTest(33)]
+	[MosaUnitTest(63)]
+	[MosaUnitTest(64)]
+	[MosaUnitTest(65)]
+	[MosaUnitTest(100)]
+	[MosaUnitTest(1000)]
+	[MosaUnitTest(4096)]
+	public static bool CopyByteRanges(int count)
+	{
+		var source = new byte[count + 32];
+		var destination = new byte[count + 32];
+
+		for (var sourceOffset = 0; sourceOffset < 4; sourceOffset++)
+		{
+			for (var destinationOffset = 0; destinationOffset < 4; destinationOffset++)
+			{
+				for (var i = 0; i < source.Length; i++)
+				{
+					source[i] = CopyTestValue(i);
+					destination[i] = 0xA5;
+				}
+
+				Array.Copy(source, sourceOffset, destination, destinationOffset, count);
+				for (var i = 0; i < source.Length; i++)
+				{
+					if (source[i] != CopyTestValue(i))
+						return false;
+
+					var expected = i >= destinationOffset && i - destinationOffset < count
+						? CopyTestValue(sourceOffset + i - destinationOffset) : (byte)0xA5;
+					if (destination[i] != expected)
+						return false;
+				}
+			}
+		}
+
+		for (var shift = 0; shift <= 9; shift++)
+		{
+			for (var direction = 0; direction < 2; direction++)
+			{
+				var sourceOffset = direction == 0 ? 8 : 8 + shift;
+				var destinationOffset = direction == 0 ? 8 + shift : 8;
+
+				for (var i = 0; i < source.Length; i++)
+					source[i] = CopyTestValue(i);
+
+				Array.Copy(source, sourceOffset, source, destinationOffset, count);
+				for (var i = 0; i < source.Length; i++)
+				{
+					var expected = i >= destinationOffset && i - destinationOffset < count
+						? CopyTestValue(sourceOffset + i - destinationOffset) : CopyTestValue(i);
+					if (source[i] != expected)
+						return false;
+				}
+			}
+		}
+
+		return true;
+	}
+
+	private static byte CopyTestValue(int index) => (byte)((index * 37 + 13) & 0xFF);
+
 	[MosaUnitTest]
 	public static bool GetLengthMatchesArrayLength()
 	{
