@@ -11,9 +11,10 @@ they persist.
 
 After each observed boot, match `firmware system.product` to the hardware profile;
 never infer the model from a log filename or the previously selected target.
-Update `OptiPlex-780.md` or `OptiPlex-790.md` with observed motherboard, processor,
-DIMM, display and PCI data. Sync each changed profile to its same-named file in
-the user's configured local OneDrive folder and verify identical contents.
+When observed hardware changes, update the matching profile under
+`Diagnostics\__Device Profiles__` with motherboard, processor, DIMM, display and PCI
+data, preserving distinct variants. Sync each changed profile to its same-named
+file in the user's configured local OneDrive folder and verify identical contents.
 Profiles contain specifications only: no service/asset tags, serial numbers,
 UUIDs, MAC/IP addresses, personal paths, secrets, MOSA references or evidence
 sections. Do not invent unavailable data or infer installed RAM from the boot

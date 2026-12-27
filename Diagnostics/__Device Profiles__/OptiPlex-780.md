@@ -22,6 +22,11 @@ back to 1024 x 768 with the current display connection.
 Exact CPU model, installed RAM capacity, chassis variant and disk configuration
 have not been established. CPU package identity was reported as unknown.
 
+For matching PCI vendor and device IDs, the provided device inventory identifies
+an Intel Q45 host bridge (8086:2E10), GMA 4500 integrated graphics (8086:2E12),
+and an Intel 82567LM-3 Gigabit Ethernet controller (8086:10DE). These descriptions
+identify the device IDs, not an independently verified board or machine variant.
+
 ## PCI inventory
 
 20 devices. BDF, IDs, class/subclass/programming interface, revision and subsystem
