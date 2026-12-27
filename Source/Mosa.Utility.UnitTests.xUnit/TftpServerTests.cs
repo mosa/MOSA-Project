@@ -10,7 +10,7 @@ namespace Mosa.Utility.UnitTests.xUnit;
 
 public class TftpServerTests
 {
-	[Theory]
+	[SupportedTftpTheory]
 	[InlineData("bootcode.bin")]
 	[InlineData("start.elf")]
 	[InlineData("fixup.dat")]
@@ -57,5 +57,32 @@ public class TftpServerTests
 			await server.WaitAsync(TimeSpan.FromSeconds(5));
 			Directory.Delete(root, true);
 		}
+	}
+
+	[UnsupportedTftpFact]
+	public async Task UnsupportedPlatformRejectsServerStartup()
+	{
+		var exception = await Assert.ThrowsAsync<PlatformNotSupportedException>(() =>
+			TftpServer.RunAsync(IPAddress.Loopback, 0, System.IO.Path.GetTempPath(), _ => { }, CancellationToken.None));
+
+		Assert.Equal("Secure file handle validation requires Windows or Linux.", exception.Message);
+	}
+}
+
+internal sealed class SupportedTftpTheoryAttribute : TheoryAttribute
+{
+	public SupportedTftpTheoryAttribute()
+	{
+		if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
+			Skip = "TFTP secure file validation is supported only on Windows and Linux.";
+	}
+}
+
+internal sealed class UnsupportedTftpFactAttribute : FactAttribute
+{
+	public UnsupportedTftpFactAttribute()
+	{
+		if (OperatingSystem.IsWindows() || OperatingSystem.IsLinux())
+			Skip = "This test covers platforms without TFTP secure file validation.";
 	}
 }
