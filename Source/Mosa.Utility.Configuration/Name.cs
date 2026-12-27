@@ -96,6 +96,14 @@ public static class Name
 	public const string Launcher_Serial_MarkersOnly = "Launcher.Serial.MarkersOnly";
 	public const string Launcher_Start = "Launcher.Start";
 	public const string Launcher_Test = "Launcher.Test";
+	public const string HardwareDebugger_Command = "HardwareDebugger.Command";
+	public const string HardwareDebugger_Arguments = "HardwareDebugger.Arguments";
+	public const string HardwareDebugger_Help = "HardwareDebugger.Help";
+	public const string HardwareDebugger_SerialPort = "HardwareDebugger.SerialPort";
+	public const string HardwareDebugger_TargetMac = "HardwareDebugger.TargetMac";
+	public const string HardwareDebugger_LogFile = "HardwareDebugger.LogFile";
+	public const string HardwareDebugger_ImageFile = "HardwareDebugger.ImageFile";
+	public const string HardwareDebugger_Timeout = "HardwareDebugger.Timeout";
 	public const string Linker_Dwarf = "Linker.Dwarf";
 	public const string Linker_Format = "Linker.Format";
 	public const string Linker_ShortSymbolNames = "Linker.ShortSymbolNames";

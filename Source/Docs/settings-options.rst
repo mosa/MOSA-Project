@@ -187,6 +187,28 @@ Import Settings
 
     Import,File name of a settings file to import (not implemented)
 
+Hardware Debugger Settings
+--------------------------
+
+HardwareDebugger accepts shared ``-s``/``-setting`` assignments and settings
+files like the other MOSA tools. Use one settings file to group any values you
+want to reuse; command-line arguments can still supply command-specific values.
+Positional command arguments are collected in order under
+``HardwareDebugger.Arguments`` rather than requiring a separate setting for each
+argument.
+
+.. csv-table::
+   :header: "Settings", "Description"
+   :widths: 50, 200
+
+    HardwareDebugger.Command,"HardwareDebugger command name; can be supplied on the command line instead"
+    HardwareDebugger.Arguments,"Ordered list of positional command arguments; use this shared list instead of a separate setting for every argument"
+    HardwareDebugger.SerialPort,"Serial port selected by Mosa.Tool.HardwareDebugger; ``-serial`` overrides it; blank values fall back to DebugCOMPort under HKCU\Software\Mosa on Windows"
+    HardwareDebugger.TargetMac,"Fallback target MAC for wake commands; defaults to DebugDeviceMAC under HKCU\Software\Mosa on Windows"
+    HardwareDebugger.LogFile,"Optional session log path for remote-debug or raspberry-pi"
+    HardwareDebugger.ImageFile,"Optional ARM32 image copied to kernel7.img by raspberry-pi"
+    HardwareDebugger.Timeout,"raspberry-pi session timeout in seconds (default 300)"
+
 Launcher Settings
 -----------------
 

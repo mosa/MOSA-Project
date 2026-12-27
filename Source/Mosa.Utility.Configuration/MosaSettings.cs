@@ -506,6 +506,38 @@ public partial class MosaSettings
 		set => Settings.SetValue(Name.Launcher_Serial_MarkersOnly, value);
 	}
 
+	public string HardwareDebuggerCommand
+	{
+		get => Settings.GetValue(Name.HardwareDebugger_Command, null);
+		set => Settings.SetValue(Name.HardwareDebugger_Command, value);
+	}
+
+	public List<string> HardwareDebuggerArguments => Settings.GetValueList(Name.HardwareDebugger_Arguments);
+
+	public bool HardwareDebuggerHelp => Settings.GetValue(Name.HardwareDebugger_Help, false);
+
+	public string HardwareDebuggerSerialPort
+	{
+		get
+		{
+			var serialPort = Settings.GetValue(Name.HardwareDebugger_SerialPort, null);
+			return string.IsNullOrWhiteSpace(serialPort) ? GetRegistry("DebugCOMPort", null) : serialPort;
+		}
+		set => Settings.SetValue(Name.HardwareDebugger_SerialPort, value);
+	}
+
+	public string HardwareDebuggerTargetMac
+	{
+		get => Settings.GetValue(Name.HardwareDebugger_TargetMac, null) ?? GetRegistry("DebugDeviceMAC", null);
+		set => Settings.SetValue(Name.HardwareDebugger_TargetMac, value);
+	}
+
+	public List<string> HardwareDebuggerLogFiles => Settings.GetValueList(Name.HardwareDebugger_LogFile);
+
+	public List<string> HardwareDebuggerImageFiles => Settings.GetValueList(Name.HardwareDebugger_ImageFile);
+
+	public List<string> HardwareDebuggerTimeouts => Settings.GetValueList(Name.HardwareDebugger_Timeout);
+
 	public int EmulatorMaxRuntime
 	{
 		get => Settings.GetValue(Name.Emulator_MaxRuntime, Constant.EmulatorMaxRuntime);
@@ -927,7 +959,22 @@ public partial class MosaSettings
 
 	public void LoadArguments(string[] args)
 	{
-		var settings = Import.RecursiveReader(CommandLineArguments.Map, args);
+		LoadArguments(args, null, null);
+	}
+
+	public void LoadArguments(string[] args, List<Argument> additionalArguments, string defaultArgumentSetting)
+	{
+		var argumentMap = CommandLineArguments.Map.ToList();
+		if (!string.IsNullOrWhiteSpace(defaultArgumentSetting))
+		{
+			argumentMap.RemoveAll(argument => argument.Name == null);
+			argumentMap.Insert(0, new Argument { Name = null, Setting = defaultArgumentSetting, IsList = true });
+		}
+
+		if (additionalArguments != null)
+			argumentMap.AddRange(additionalArguments);
+
+		var settings = Import.RecursiveReader(argumentMap, args);
 
 		Settings.Merge(settings);
 	}

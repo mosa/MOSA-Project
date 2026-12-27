@@ -199,6 +199,7 @@ public static class CommandLineArguments
 			new Argument { Name = "-launch-debugger", Setting = Name.Launcher_Debugger, Value = "true"},
 
 			new Argument { Name = "-output-serial-connection", Setting = Name.Launcher_Serial},
+			new Argument { Name = "-serial", Setting = Name.HardwareDebugger_SerialPort},
 			new Argument { Name = "-serial-output-all", Setting = Name.Launcher_Serial_MarkersOnly, Value = "false"},
 			new Argument { Name = "-serial-output-markers", Setting = Name.Launcher_Serial_MarkersOnly, Value = "true"},
 			//new Argument { Name = "-output-serial-file", Setting = Name.Launcher_Serial_File},
