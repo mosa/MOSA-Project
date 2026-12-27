@@ -7,7 +7,7 @@ import subprocess
 import threading
 import unittest
 
-DLL = pathlib.Path(__file__).resolve().parents[2] / "bin" / "Mosa.Tool.HardwareServices.dll"
+DLL = pathlib.Path(__file__).resolve().parents[2] / "bin" / "Mosa.Tool.HardwareDebugger.dll"
 
 
 class FakeShelly(http.server.BaseHTTPRequestHandler):
@@ -45,7 +45,7 @@ class ShellyTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if not DLL.is_file():
-            raise RuntimeError("Build HardwareServices.csproj before running tests")
+            raise RuntimeError("Build Mosa.Tool.HardwareDebugger.csproj before running tests")
         cls.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FakeShelly)
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
         cls.thread.start()

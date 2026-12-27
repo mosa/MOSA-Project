@@ -3,7 +3,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
 
-namespace Mosa.Tool.HardwareServices;
+namespace Mosa.Tool.HardwareDebugger;
 
 internal sealed class TeeTextWriter : TextWriter
 {

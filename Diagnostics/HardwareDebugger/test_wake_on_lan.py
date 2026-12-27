@@ -6,7 +6,7 @@ import subprocess
 import sys
 import unittest
 
-DLL = pathlib.Path(__file__).resolve().parents[2] / "bin" / "Mosa.Tool.HardwareServices.dll"
+DLL = pathlib.Path(__file__).resolve().parents[2] / "bin" / "Mosa.Tool.HardwareDebugger.dll"
 
 
 class WakeOnLanTests(unittest.TestCase):
