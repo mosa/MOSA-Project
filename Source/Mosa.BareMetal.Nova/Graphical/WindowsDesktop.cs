@@ -105,7 +105,7 @@ internal static class WindowsDesktop
 		IDisplay display;
 		if (graphics != null)
 		{
-			if (graphics is Mosa.DeviceDriver.PCI.VirtIO.Devices.VirtIOGPU virtio)
+			if (graphics is Mosa.DeviceDriver.VirtIO.Devices.VirtIOGPU virtio)
 				virtio.StatusMessage = ReportStatus;
 			// VirtIO currently needs a full-frame transfer for non-origin damage.
 			var hasBootMode = MultibootDisplay.TryCreate(out var bootMode);
@@ -241,8 +241,6 @@ internal static class WindowsDesktop
 		if (startupTrace) ShowProgress(display, "Opening threads...", 3);
 		tools.OpenThreadsMonitor();
 		startupTraceDisplay = null;
-		if (startupTrace) ShowProgress(display, "Opening memory...", 3);
-		tools.OpenMemoryMonitor();
 		if (startupTrace) ShowProgress(display, "Opening CPU monitor...", 3);
 		tools.OpenPerformanceMonitor();
 		tools.RedrawTitles();

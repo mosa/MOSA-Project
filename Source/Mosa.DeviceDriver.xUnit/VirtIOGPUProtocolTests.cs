@@ -40,6 +40,37 @@ public sealed class VirtIOGPUProtocolTests
 	}
 
 	[Fact]
+	public void DisplayInfoReturnsEnabledScanoutDimensions()
+	{
+		var fixture = new Fixture();
+		fixture.Initialize();
+		fixture.Wait.BeforePoll = () =>
+		{
+			Assert.Equal(0x0100u, fixture.RequestMemory.Read32(0));
+			fixture.ResponseMemory.Write32(32, 1280);
+			fixture.ResponseMemory.Write32(36, 720);
+			fixture.ResponseMemory.Write32(40, 1);
+			fixture.CompleteCommand(408, 0x1101);
+		};
+
+		Assert.True(fixture.Protocol.TryGetDisplaySize(out var width, out var height));
+		Assert.Equal((1280u, 720u), (width, height));
+		fixture.Dispose();
+	}
+
+	[Fact]
+	public void DisplayInfoRejectsTruncatedResponses()
+	{
+		var fixture = new Fixture();
+		fixture.Initialize();
+		fixture.Wait.BeforePoll = () => fixture.CompleteCommand(24, 0x1101);
+
+		Assert.Throws<InvalidOperationException>(() => fixture.Protocol.TryGetDisplaySize(out _, out _));
+		Assert.False(fixture.Device.IsActive);
+		fixture.Dispose();
+	}
+
+	[Fact]
 	public void CreateResourceEncodesCreateBackingAndScanoutCommands()
 	{
 		var fixture = new Fixture();

@@ -8,10 +8,22 @@ from pathlib import Path
 import re
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+def cpu_monitor_text_position(width, height):
+    work_height = height - 32
+    monitor_top = 4 + 53 + 4
+    monitor_width = min(560, (width - 32) // 2)
+    monitor_height = min(362, (work_height - monitor_top - 24) // 2)
+    client_height = monitor_height - 26
+    if client_height < 150:
+        return None
+    return width - monitor_width, monitor_top + monitor_height + 12 + 26 + client_height - 108 + 3 + 32
 
 
 def main():
@@ -24,7 +36,13 @@ def main():
                         help="threads per QEMU core")
     parser.add_argument("--disable-secondary-processors", action="store_true")
     parser.add_argument("--screen", type=Path)
+    parser.add_argument("--startup-only", action="store_true", help="verify the VGA driver and visible initial desktop only")
+    parser.add_argument("--virtio", action="store_true", help="use the experimental VirtIO GPU path")
+    parser.add_argument("--resize", action="store_true", help="resize the Windows SDL window twice (requires --virtio)")
+    parser.add_argument("--wallpaper", action="store_true", help="verify procedural wallpaper completion")
     args = parser.parse_args()
+    if args.resize and (not args.virtio or sys.platform != "win32"):
+        parser.error("--resize requires --virtio on Windows")
     logical_processors = args.processors * args.threads
     if logical_processors > 255:
         parser.error("the x64 scheduler supports at most 255 processor slots")
@@ -36,6 +54,10 @@ def main():
         work = Path(temporary)
         image, binary, serial, screen = (work / name for name in ("disk.img", "kernel.bin", "serial.log", "screen.ppm"))
         options = "serialdebug,ui=gui"
+        if args.virtio:
+            options += ",virtio-dma=identity,windowsdisplay=virtio"
+        if args.wallpaper:
+            options += ",wallpaper=mosa"
         if args.disable_secondary_processors:
             options += ",secondary-processors=1,experimental-secondary-scheduler=1,secondary-processors=0"
         elif logical_processors > 1:
@@ -53,8 +75,10 @@ def main():
             cpu += ",vendor=GenuineIntel"
         guest = [str(qemu), "-cpu", cpu, "-smp", f"{logical_processors},cores={args.processors},threads={args.threads}", "-m", "512", "-drive",
                  "if=pflash,format=raw,readonly=on,file=" + str(firmware), "-drive", "format=raw,file=" + str(image),
-                 "-snapshot", "-display", "none", "-serial", "file:" + str(serial),
+                 "-snapshot", "-display", "sdl" if args.resize else "none", "-serial", "file:" + str(serial),
                  "-qmp", f"tcp:127.0.0.1:{port},server=on,wait=off", "-no-reboot"]
+        if args.virtio:
+            guest += ["-vga", "virtio"]
         with subprocess.Popen(guest, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE) as process:
             try:
                 deadline = time.monotonic() + args.timeout
@@ -75,6 +99,8 @@ def main():
                 frame = data.find(b"Desktop first frame presented.")
                 if frame < 0 or frame > data.find(b"##PASS##"):
                     raise RuntimeError("PASS preceded the desktop's first frame: " + data.decode(errors="replace"))
+                if not args.virtio and b"# Initialized: QEMUStandardVGA" not in data:
+                    raise RuntimeError("QEMU standard VGA was not initialized: " + data.decode(errors="replace"))
                 if args.disable_secondary_processors:
                     data = output()
                     if b"x64.AP: startup disabled by secondary-processors=0" not in data or b"M1 I smp x64_scheduler.enabled" in data:
@@ -130,7 +156,8 @@ def main():
 
                     request({"execute": "qmp_capabilities"})
                     width, height, initial = capture()
-                    if b'nova display.backend backend="limine"' not in output():
+                    backend = b"virtio" if args.virtio else b"limine"
+                    if b'nova display.backend backend="' + backend + b'"' not in output():
                         raise RuntimeError("Wrong framebuffer backend")
                     font = (ROOT / "Source" / "Mosa.DeviceSystem" / "Fonts" / "ASC16Font.cs").read_text()
                     values = re.search(r"private readonly byte\[\] buffer = \{([^}]+)\}", font).group(1)
@@ -147,13 +174,27 @@ def main():
                                         return False
                         return True
 
-                    work_height = height - 32
+                    def has_title(pixels, text, x, y):
+                        for index, character in enumerate(text):
+                            for row in range(16):
+                                bits = glyphs[ord(character) * 16 + row]
+                                for column in range(8):
+                                    pos = ((y + row) * width + x + index * 8 + column) * 3
+                                    if (pixels[pos:pos + 3] == b"\xff\xff\xff") != bool(bits & (0x80 >> column)):
+                                        return False
+                        return True
+
                     monitor_width = min(560, (width - 32) // 2)
-                    monitor_height = min(362, (work_height - 32) // 2)
-                    client_height = monitor_height - 26
-                    if client_height >= 150:
-                        text_x = width - monitor_width
-                        text_y = work_height - 12 - monitor_height + 26 + client_height - 108 + 3 + 32
+                    monitor_height = min(362, (height - 32 - 61 - 24) // 2)
+                    if not has_title(initial, "Threads Monitor", 12, height - 32 - 12 - monitor_height + 5):
+                        raise RuntimeError("Threads Monitor was not rendered in the lower-left")
+                    if not has_title(initial, "CPU Performance Monitor", width - monitor_width - 8, 61 + monitor_height + 12 + 5):
+                        raise RuntimeError("CPU Performance Monitor was not rendered in the lower-right")
+                    if has_title(initial, "Memory Monitor", width - monitor_width - 8, 61 + 5):
+                        raise RuntimeError("Memory Monitor unexpectedly opened at startup")
+                    position = cpu_monitor_text_position(width, height)
+                    if position is not None:
+                        text_x, text_y = position
                         cores = 1 if args.disable_secondary_processors else args.processors
                         siblings = 1 if args.disable_secondary_processors else args.threads
                         expected = f"Cores {cores}  Max siblings {siblings}"
@@ -161,6 +202,64 @@ def main():
                         if not has_text(initial, expected, text_x, text_y, background) or not has_text(
                                 initial, "CPU 0 L1D ", text_x, text_y + 16, background):
                             raise RuntimeError("CPU monitor topology or cache labels were not rendered")
+                    if args.wallpaper:
+                        while b'nova wallpaper.ready mode="procedural"' not in output():
+                            if time.monotonic() >= deadline:
+                                raise RuntimeError("Procedural wallpaper did not complete")
+                            time.sleep(0.1)
+                    if args.resize:
+                        import ctypes
+                        from ctypes import wintypes
+
+                        user32 = ctypes.windll.user32
+                        user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+                        user32.IsWindowVisible.argtypes = [wintypes.HWND]
+                        user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
+                                                       ctypes.c_int, ctypes.c_int, wintypes.UINT]
+                        callback_type = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+                        windows = []
+
+                        @callback_type
+                        def find_window(window, _):
+                            pid = wintypes.DWORD()
+                            user32.GetWindowThreadProcessId(window, ctypes.byref(pid))
+                            if pid.value == process.pid and user32.IsWindowVisible(window):
+                                windows.append(window)
+                            return True
+
+                        user32.EnumWindows(find_window, 0)
+                        if len(windows) != 1:
+                            raise RuntimeError(f"Expected one visible QEMU window, found {len(windows)}")
+                        for target_width, target_height in ((1000, 700), (1360, 820)):
+                            previous = (width, height)
+                            count = output().count(b"Display resize complete; frame presented.")
+                            wallpaper_count = output().count(b'nova wallpaper.ready mode="procedural"')
+                            if not user32.SetWindowPos(windows[0], None, 0, 0, target_width, target_height, 0x16):
+                                raise ctypes.WinError()
+                            resize_deadline = time.monotonic() + args.timeout
+                            while output().count(b"Display resize complete; frame presented.") <= count:
+                                if time.monotonic() >= resize_deadline:
+                                    raise RuntimeError("Desktop did not present resized frame: " + output().decode(errors="replace")[-4000:])
+                                time.sleep(0.1)
+                            if args.wallpaper:
+                                while output().count(b'nova wallpaper.ready mode="procedural"') <= wallpaper_count:
+                                    if time.monotonic() >= resize_deadline:
+                                        raise RuntimeError("Procedural wallpaper did not regenerate after resize")
+                                    time.sleep(0.1)
+                            width, height, resized = capture()
+                            if (width, height) == previous:
+                                raise RuntimeError(f"Framebuffer did not resize from {previous}: {width}x{height}")
+                            colors = {resized[index:index + 3] for index in range(0, len(resized), 96)}
+                            if len(colors) < 32:
+                                raise RuntimeError("Resized framebuffer does not contain a visible desktop")
+                            print(f"PASS: resized desktop framebuffer to {width}x{height}")
+                    if args.startup_only:
+                        if position is None:
+                            raise RuntimeError("Framebuffer is too small to verify the CPU monitor labels")
+                        if args.screen:
+                            args.screen.write_bytes(screen.read_bytes())
+                        print(f"PASS: x64 Nova initial desktop framebuffer (-o{args.optimization})")
+                        return
 
                     def move(dx, dy):
                         request({"execute": "input-send-event", "arguments": {"events": [

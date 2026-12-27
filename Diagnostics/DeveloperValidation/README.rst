@@ -157,7 +157,14 @@ Nova and desktop checks
   ``--processors 4`` it additionally requires per-processor scheduler work,
   timer preemption, and concurrent page-remapping checks before the host reports
   success. It uses repository Windows QEMU and firmware; it does not establish
-  general SMP, GC, or physical hardware safety.
+  general SMP, GC, or physical hardware safety. A previous black framebuffer
+  was traced to standard VGA being disabled after an invalid IRQ registration;
+  the check now requires that VGA initialize and verifies visible desktop text.
+  ``--startup-only`` runs just those initial checks. A subsequent guest page
+  fault while awaiting the PCI report remains unresolved. Add ``--virtio
+  --startup-only`` to check the x64 VirtIO path instead; ``--resize`` uses a
+  Windows SDL window and verifies two resize presentations, and ``--wallpaper``
+  also waits for procedural wallpaper regeneration after each resize.
 * ``X86NovaDesktopSmoke.py`` checks the current x86 desktop layout, keyboard
   input, disk reporting, packaged FAT test-file contents, and marker ordering.
   It can check Multiboot or VirtIO graphics. ``X86NovaBackgroundSmoke.py`` compares the

@@ -97,6 +97,26 @@ public static class PlatformPlug
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetVirtualAddressFromPhysical")]
 	public static Pointer GetVirtualAddressFromPhysical(Pointer address) => LimineBoot.GetVirtualAddressFromPhysical(address);
 
+	[Plug("Mosa.Kernel.BareMetal.Platform::IsDirectMapRangeWritable")]
+	public static bool IsDirectMapRangeWritable(Pointer address, uint size)
+	{
+		var physical = address.ToUInt64();
+		if (size == 0 || physical > ulong.MaxValue - (size - 1))
+			return false;
+		var mapped = LimineBoot.GetVirtualAddressFromPhysical(address);
+		if (mapped.IsNull || !PageTable.IsWritableRange(mapped, size))
+			return false;
+		var last = (physical + size - 1) & ~0xFFFUL;
+		for (var page = physical & ~0xFFFUL; ; page += 0x1000)
+		{
+			var virtualPage = LimineBoot.GetVirtualAddressFromPhysical(new Pointer(page));
+			if (virtualPage.IsNull || !PageTable.TryGetPhysicalAddressFromVirtual(virtualPage, out var actual) || actual.ToUInt64() != page)
+				return false;
+			if (page == last)
+				return true;
+		}
+	}
+
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetBootReservedRegion")]
 	public static AddressRange GetBootReservedRegion() => new(LimineBoot.BootReserveAddress, 16 * 1024 * 1024);
 
