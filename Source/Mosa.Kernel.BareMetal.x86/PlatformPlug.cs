@@ -125,7 +125,11 @@ public static class PlatformPlug
 	public static void StartSecondaryProcessors() => ApStartup.Start();
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::EnableManagedSecondaryProcessors")]
-	public static void EnableManagedSecondaryProcessors() => ApStartup.EnableManagedProcessors();
+	public static void EnableManagedSecondaryProcessors()
+	{
+		ApStartup.EnableManagedProcessors();
+		PageTable.UnmapZeroPage();
+	}
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetProcessorCount")]
 	public static int GetProcessorCount() => ProcessorTopology.OnlineProcessorCount;

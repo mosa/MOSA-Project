@@ -16,6 +16,10 @@ public static class Boot
 	private static int signalReceived;
 	private static Pointer signalFaultPage;
 	private static uint signalInitialValue;
+	private static int pollWorkerRunning;
+	private static int pollWorkerRelease;
+	private static int pollWorkerFinished;
+	private static int boundaryValue;
 
 	[Plug("Mosa.Runtime.StartUp::BootOptions")]
 	public static void SetBootOptions()
@@ -25,6 +29,20 @@ public static class Boot
 
 	public static void Main()
 	{
+		Mosa.Kernel.BareMetal.Scheduler.CreateThread(RunTests);
+		Mosa.Kernel.BareMetal.Scheduler.Start();
+	}
+
+	private static void RunTests()
+	{
+		if (!VirtualPageAllocator.GetPhysicalAddress(new Pointer(1)).IsNull ||
+			VirtualPageAllocator.GetPhysicalAddress(new Pointer(Page.Size)) != new Pointer(Page.Size))
+		{
+			Debug.WriteLine("Invalid null page or GC poll page mapping");
+			Debug.Fatal();
+		}
+		VerifyNullPageBoundary();
+
 		signalFaultPage = VirtualPageAllocator.ReservePage();
 		if (!VirtualPageAllocator.GetPhysicalAddress(signalFaultPage).IsNull)
 		{
@@ -56,9 +74,73 @@ public static class Boot
 
 		VerifyDemandPageFaults();
 		VerifySchedulerStackMappings();
+		if (Mosa.Kernel.BareMetal.Scheduler.ProcessorSlotCount == 1)
+			VerifyGCPollFault();
 		IDT.SetInterruptHandler(ProcessInterrupt);
 		UnitTestEngine.Setup(SerialController.COM1);
 		UnitTestEngine.EnterTestReadyLoop();
+	}
+
+	private static void VerifyNullPageBoundary()
+	{
+		var caught = false;
+		try
+		{
+			Interlocked.Exchange(ref boundaryValue, new Pointer(Page.Size - 1).Load8());
+		}
+		catch (System.NullReferenceException)
+		{
+			caught = true;
+		}
+
+		if (!caught || !VirtualPageAllocator.GetPhysicalAddress(new Pointer(1)).IsNull)
+		{
+			Debug.WriteLine("Null page boundary fault failed");
+			Debug.Fatal();
+		}
+	}
+
+	[NoSafePoint]
+	private static void VerifyGCPollFault()
+	{
+		Mosa.Kernel.BareMetal.Scheduler.CreateThread(PollWorker);
+		for (var attempt = 0; Interlocked.CompareExchange(ref pollWorkerRunning, 0, 0) == 0; attempt++)
+		{
+			if (attempt == 10000)
+				Debug.Fatal();
+			Mosa.Kernel.BareMetal.x86.Scheduler.Yield();
+		}
+
+		if (!Mosa.Kernel.BareMetal.GC.GCSafePoint.RequestStop())
+			Debug.Fatal();
+		for (var attempt = 0; Mosa.Kernel.BareMetal.GC.GCSafePoint.ParkedCount == 0; attempt++)
+		{
+			if (attempt == 10000)
+				Debug.Fatal();
+			Mosa.Kernel.BareMetal.x86.Scheduler.Yield();
+		}
+
+		Interlocked.Exchange(ref pollWorkerRelease, 1);
+		if (!Mosa.Kernel.BareMetal.GC.GCSafePoint.Release())
+			Debug.Fatal();
+		for (var attempt = 0; Interlocked.CompareExchange(ref pollWorkerFinished, 0, 0) == 0; attempt++)
+		{
+			if (attempt == 10000)
+				Debug.Fatal();
+			Mosa.Kernel.BareMetal.x86.Scheduler.Yield();
+		}
+
+		if (Mosa.Kernel.BareMetal.GC.GCSafePoint.ParkedCount != 0 ||
+			VirtualPageAllocator.GetPhysicalAddress(new Pointer(Page.Size)) != new Pointer(Page.Size))
+			Debug.Fatal();
+	}
+
+	private static void PollWorker()
+	{
+		Interlocked.Exchange(ref pollWorkerRunning, 1);
+		while (Interlocked.CompareExchange(ref pollWorkerRelease, 0, 0) == 0)
+			Native.Pause();
+		Interlocked.Exchange(ref pollWorkerFinished, 1);
 	}
 
 	private static void VerifySchedulerStackMappings()

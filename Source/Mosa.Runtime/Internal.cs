@@ -751,6 +751,12 @@ public static class Internal
 	}
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
+	public static void ThrowNullReferenceException()
+	{
+		throw new NullReferenceException();
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
 	public static void ThrowInvalidCastException()
 	{
 		throw new InvalidCastException();

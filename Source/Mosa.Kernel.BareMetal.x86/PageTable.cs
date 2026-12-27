@@ -21,6 +21,7 @@ internal static class PageTable
 	private static bool localApicMappingVerified;
 	private static bool trampolineMappingsProtected;
 	private static bool startupMappingsProtected;
+	private static bool zeroPageProtected;
 	private static int mappingLock;
 	private static Pointer faultScratchPage;
 	private static Pointer faultMetadataStart;
@@ -494,6 +495,8 @@ internal static class PageTable
 
 	private static bool IsProtectedDevicePage(uint virtualPage, uint physicalPage)
 	{
+		if (zeroPageProtected && virtualPage == 0)
+			return true;
 		if (StartupMappingVerifier.ContainsPage(GC.GCPollPage.Address, GC.GCPollPage.Size, virtualPage) ||
 			StartupMappingVerifier.ContainsPage(GC.GCPollPage.Address, GC.GCPollPage.Size, physicalPage))
 			return true;
@@ -567,6 +570,12 @@ internal static class PageTable
 			const uint addressMask = 0xFFFFF000u;
 			var virtualPage = virtualAddress.ToUInt32() & addressMask;
 			var physicalPage = physicalAddress.ToUInt32() & addressMask;
+
+			if (zeroPageProtected && virtualPage == 0 && present)
+			{
+				Debug.WriteLineM1("E", "memory", "x86_page_table.null_mapping_conflict");
+				Debug.Fatal();
+			}
 
 			if (trampolineMappingsProtected)
 			{
@@ -734,11 +743,30 @@ internal static class PageTable
 		faultMappingsProtected = true;
 	}
 
+	internal static void UnmapZeroPage()
+	{
+		var state = TlbShootdown.Enter();
+		while (Interlocked.CompareExchange(ref mappingLock, 1, 0) != 0)
+			TlbShootdown.ServicePending();
+		try
+		{
+			// Page 1 remains available for GC polling; AP trampoline and handoff pages stay mapped for startup.
+			PageTables.Store32(0, PageTables.Load32(0) & ~Constant.Present);
+			zeroPageProtected = true;
+		}
+		finally
+		{
+			Interlocked.Exchange(ref mappingLock, 0);
+			TlbShootdown.Invalidate();
+			TlbShootdown.Exit(state);
+		}
+	}
+
 	internal static Pointer ResolvePageFault(Pointer virtualAddress)
 	{
 		const uint addressMask = 0xFFFFF000u;
 		var page = virtualAddress.ToUInt32() & addressMask;
-		if (page == faultScratchPage.ToUInt32())
+		if (page == 0 || page == faultScratchPage.ToUInt32())
 			return Pointer.Zero;
 
 		var state = InterruptState.SaveAndDisable();
