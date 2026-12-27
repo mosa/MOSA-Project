@@ -24,7 +24,7 @@ public sealed class SubCarryIn32 : BaseIRTransform
 
 		var v1 = transform.VirtualRegisters.Allocate32();
 
-		context.SetInstruction(X64.Bt32, v1, operand3, Operand.Constant64_0);
-		context.AppendInstruction(X64.Sbb32, result, operand1, operand2);
+		context.SetInstruction(X64.Sub32, v1, operand1, operand2);
+		context.AppendInstruction(X64.Sub32, result, v1, operand3);
 	}
 }

@@ -13,6 +13,7 @@ public static class IRTransforms
 	{
 		Add32.Instance,
 		AddCarryIn32.Instance,
+		AddCarryIn64.Instance,
 		AddCarryOut32.Instance,
 		AddManagedPointer.Instance,
 		AddOverflowOut32.Instance,
@@ -116,6 +117,7 @@ public static class IRTransforms
 		StoreParamManagedPointer.Instance,
 		Sub32.Instance,
 		SubCarryIn32.Instance,
+		SubCarryIn64.Instance,
 		SubCarryOut32.Instance,
 		SubManagedPointer.Instance,
 		SubOverflowOut32.Instance,

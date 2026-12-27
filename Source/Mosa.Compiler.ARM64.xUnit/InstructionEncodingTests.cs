@@ -511,6 +511,26 @@ public class InstructionEncodingTests
 		Assert.False(architecture.IsInstructionMove(A64.Movw32));
 	}
 
+	[Fact]
+	public void ARM64AllocatorOperations_MaterializeLargeIntegerConstants()
+	{
+		var architecture = new Mosa.Compiler.ARM64.Architecture();
+		var registers = new PhysicalRegisters(false);
+		var destination32 = registers.Allocate32(A64Register.R0);
+		var destination64 = registers.Allocate64(A64Register.R1);
+		var block = new BasicBlocks().CreateBlock();
+		var context = new Context(block.AfterFirst);
+
+		architecture.InsertMoveInstruction(context, destination32, Operand.CreateConstant32(0xFEDCBA98));
+		architecture.InsertMoveInstruction(context, destination64, Operand.CreateConstant64(0xFEDCBA9876543210));
+
+		Assert.Equal(new BaseInstruction[]
+		{
+			A64.Movw32, A64.Movt32,
+			A64.Movw64, A64.Movt64, A64.Movt64Lsl32, A64.Movt64Lsl48,
+		}, EnumerateInstructions(block).ToArray());
+	}
+
 	private static IEnumerable<BaseInstruction> EnumerateInstructions(BasicBlock block)
 	{
 		for (var node = block.AfterFirst; !node.IsBlockEndInstruction; node = node.Next)

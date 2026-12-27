@@ -213,6 +213,7 @@ public sealed class Architecture : BaseArchitecture
 
 		pipeline.InsertAfterLast<PlatformIntrinsicStage>(
 		[
+			new AdvanceTransformStage(),
 			new IRTransformStage(),
 			mosaSettings.PlatformOptimizations ? new Stages.OptimizationStage() : null,
 			new PlatformTransformStage(),
@@ -238,6 +239,20 @@ public sealed class Architecture : BaseArchitecture
 	/// <exception cref="NotImplementCompilerException"></exception>
 	public override void InsertMoveInstruction(Context context, Operand destination, Operand source)
 	{
+		if (!destination.IsFloatingPoint && source.IsResolvedConstant && !source.IsOnStack)
+		{
+			var bits = source.ConstantUnsigned64;
+			var wide = !destination.IsInt32;
+			context.AppendInstruction(wide ? ARM64.Movw64 : ARM64.Movw32, destination, Operand.CreateConstant32((uint)(bits & 0xFFFF)));
+			if (!wide || (bits >> 16) != 0)
+				context.AppendInstruction(wide ? ARM64.Movt64 : ARM64.Movt32, destination, destination, Operand.CreateConstant32((uint)((bits >> 16) & 0xFFFF)));
+			if (wide && (bits >> 32) != 0)
+				context.AppendInstruction(ARM64.Movt64Lsl32, destination, destination, Operand.CreateConstant32((uint)((bits >> 32) & 0xFFFF)));
+			if (wide && (bits >> 48) != 0)
+				context.AppendInstruction(ARM64.Movt64Lsl48, destination, destination, Operand.CreateConstant32((uint)(bits >> 48)));
+			return;
+		}
+
 		BaseInstruction instruction;
 
 		if (destination.IsR4)

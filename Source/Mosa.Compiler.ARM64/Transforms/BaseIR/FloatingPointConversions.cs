@@ -28,6 +28,18 @@ public sealed class ConvertI32ToR8 : BaseIRTransform
 	}
 }
 
+public sealed class ConvertI64ToR4 : BaseIRTransform
+{
+	public static readonly ConvertI64ToR4 Instance = new();
+	private ConvertI64ToR4() : base(IR.ConvertI64ToR4, TransformType.Manual | TransformType.Transform) { }
+
+	public override void Transform(Context context, Transform transform)
+	{
+		var operand = MoveConstantToRegister(transform, context, context.Operand1);
+		context.SetInstruction(ARM64.SCvtF64To32, context.Result, operand);
+	}
+}
+
 public sealed class ConvertI64ToR8 : BaseIRTransform
 {
 	public static readonly ConvertI64ToR8 Instance = new();
@@ -40,6 +52,18 @@ public sealed class ConvertI64ToR8 : BaseIRTransform
 	}
 }
 
+public sealed class ConvertU32ToR4 : BaseIRTransform
+{
+	public static readonly ConvertU32ToR4 Instance = new();
+	private ConvertU32ToR4() : base(IR.ConvertU32ToR4, TransformType.Manual | TransformType.Transform) { }
+
+	public override void Transform(Context context, Transform transform)
+	{
+		var operand = MoveConstantToRegister(transform, context, context.Operand1);
+		context.SetInstruction(ARM64.UCvtF32To32, context.Result, operand);
+	}
+}
+
 public sealed class ConvertU32ToR8 : BaseIRTransform
 {
 	public static readonly ConvertU32ToR8 Instance = new();
@@ -49,6 +73,18 @@ public sealed class ConvertU32ToR8 : BaseIRTransform
 	{
 		var operand = MoveConstantToRegister(transform, context, context.Operand1);
 		context.SetInstruction(ARM64.UCvtF32To64, context.Result, operand);
+	}
+}
+
+public sealed class ConvertU64ToR4 : BaseIRTransform
+{
+	public static readonly ConvertU64ToR4 Instance = new();
+	private ConvertU64ToR4() : base(IR.ConvertU64ToR4, TransformType.Manual | TransformType.Transform) { }
+
+	public override void Transform(Context context, Transform transform)
+	{
+		var operand = MoveConstantToRegister(transform, context, context.Operand1);
+		context.SetInstruction(ARM64.UCvtF64To32, context.Result, operand);
 	}
 }
 

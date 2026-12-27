@@ -31,7 +31,7 @@ public sealed class SubCarryIn64Outside2 : BaseTransform
 		var t2 = context.Operand2;
 		var t3 = context.Operand3;
 
-		var e1 = Operand.CreateConstant(Sub64(To64(t2), BoolTo64(To64(t3))));
+		var e1 = Operand.CreateConstant(Add64(To64(t2), To64(t3)));
 
 		context.SetInstruction(IR.Sub64, result, t1, e1);
 	}

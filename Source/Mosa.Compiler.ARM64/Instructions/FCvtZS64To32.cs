@@ -27,8 +27,7 @@ public sealed class FCvtZS64To32 : ARM64Instruction
 		if (node.Operand1.IsFloatingPointRegister && node.Operand1.Register.IsFloatingPoint && node.Operand1.IsR8 && node.Result.IsPhysicalRegister && node.Result.Register.IsInteger && node.Result.Register.RegisterCode != 31 && node.Result.IsInt32)
 		{
 			opcodeEncoder.AppendShort(0x1E78);
-			opcodeEncoder.Append4Bits(0b0000);
-			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append6Bits(0b000000);
 			opcodeEncoder.Append5Bits(node.Operand1.Register.RegisterCode);
 			opcodeEncoder.Append5Bits(node.Result.Register.RegisterCode);
 

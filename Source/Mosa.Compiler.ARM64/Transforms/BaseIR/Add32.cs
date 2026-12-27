@@ -14,7 +14,7 @@ public sealed class Add32 : BaseIRTransform
 
 	public override void Transform(Context context, Transform transform)
 	{
-		if (StackAddress.TryTransform(transform, context))
+		if (context.Result.IsInt64 && StackAddress.TryTransform(transform, context))
 			return;
 
 		Framework.Transform.MoveConstantRight(context);
