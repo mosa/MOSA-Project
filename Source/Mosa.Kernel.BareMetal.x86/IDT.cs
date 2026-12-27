@@ -22,6 +22,7 @@ public static class IDT
 	private static InterruptHandler Interrupt;
 	private static Pointer DivideByZeroTrampoline;
 	private static Pointer DivideOverflowTrampoline;
+	private static Pointer NullReferenceTrampoline;
 
 	#endregion Private Members
 
@@ -48,6 +49,7 @@ public static class IDT
 		Interrupt = null;
 		DivideByZeroTrampoline = Intrinsic.GetDelegateMethodAddress(new Action(ThrowDivideByZero));
 		DivideOverflowTrampoline = Intrinsic.GetDelegateMethodAddress(new Action(ThrowDivideOverflow));
+		NullReferenceTrampoline = Intrinsic.GetDelegateMethodAddress(new Action(ThrowNullReference));
 
 		// Setup IDT table
 		IDTTable = BootPageAllocator.AllocatePage();
@@ -2256,9 +2258,18 @@ public static class IDT
 					break;
 				}
 
-				if (cr2 >> 5 < 0x1000)
+				if (cr2 < Page.Size)
 				{
-					Error(stack, "Null Pointer Exception");
+					if ((stack.EFLAGS & 0x200) == 0 || NullReferenceTrampoline.IsNull ||
+						!BareMetal.Scheduler.IsManagedFaultFrame(new Pointer(stack.EBP), new Pointer(stack.ESP)) ||
+						Mosa.Runtime.Internal.GetMethodDefinition(new Pointer(stack.EIP)).IsNull)
+						Error(stack, "Null Pointer Exception");
+					else
+					{
+						stack.Pointer.Store32(0x1C, stack.EIP + 1);
+						stack.Pointer.Store32(0x28, NullReferenceTrampoline.ToUInt32());
+					}
+					break;
 				}
 
 				if (cr2 >= 0xF0000000u)
@@ -2369,6 +2380,13 @@ public static class IDT
 	{
 		Intrinsic.SuppressStackFrame();
 		Native.DivideOverflowFault();
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private static void ThrowNullReference()
+	{
+		Intrinsic.SuppressStackFrame();
+		Native.NullReferenceFault();
 	}
 
 	private static void HandleDivideError(IDTStackEntry stack)

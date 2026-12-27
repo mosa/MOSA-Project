@@ -9,16 +9,22 @@ internal static partial class IntrinsicMethods
 	[IntrinsicMethod("Mosa.Compiler.x86.Intrinsic::DivideByZeroFault")]
 	private static void DivideByZeroFault(Context context, Transform transform)
 	{
-		DivideFault(context, transform, "ThrowDivideByZeroException");
+		ManagedFault(context, transform, "ThrowDivideByZeroException");
 	}
 
 	[IntrinsicMethod("Mosa.Compiler.x86.Intrinsic::DivideOverflowFault")]
 	private static void DivideOverflowFault(Context context, Transform transform)
 	{
-		DivideFault(context, transform, "ThrowOverflowException");
+		ManagedFault(context, transform, "ThrowOverflowException");
 	}
 
-	private static void DivideFault(Context context, Transform transform, string methodName)
+	[IntrinsicMethod("Mosa.Compiler.x86.Intrinsic::NullReferenceFault")]
+	private static void NullReferenceFault(Context context, Transform transform)
+	{
+		ManagedFault(context, transform, "ThrowNullReferenceException");
+	}
+
+	private static void ManagedFault(Context context, Transform transform, string methodName)
 	{
 		var method = transform.Compiler.InternalRuntimeType.FindMethodByName(methodName);
 		transform.MethodScanner.MethodDirectInvoked(method, transform.Method);

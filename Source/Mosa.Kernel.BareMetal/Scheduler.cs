@@ -118,6 +118,23 @@ public static class Scheduler
 
 	internal static bool HasCurrentThread => IsCurrentProcessorStarted && GetCurrentThread() != null;
 
+	public static bool IsManagedFaultFrame(Pointer frame, Pointer stack)
+	{
+		if (StartedProcessors == null || CurrentThreads == null || Interlocked.CompareExchange(ref Enabled, 0, 0) == 0)
+			return false;
+
+		var processor = GetProcessorIndex();
+		if (processor < 0 || processor >= CurrentThreads.Length || Interlocked.CompareExchange(ref StartedProcessors[processor], 0, 0) == 0)
+			return false;
+
+		var thread = CurrentThreads[processor];
+		if (thread == null || thread.StackBottom.IsNull || thread.StackTop <= thread.StackBottom)
+			return false;
+
+		return stack >= thread.StackBottom && stack < thread.StackTop && frame >= stack &&
+			frame >= thread.StackBottom && frame < thread.StackTop && frame + 8 > frame && frame + 8 <= thread.StackTop;
+	}
+
 	public static uint CurrentMonitorOwner
 	{
 		get
