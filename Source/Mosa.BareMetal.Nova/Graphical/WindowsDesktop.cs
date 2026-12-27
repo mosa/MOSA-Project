@@ -141,6 +141,7 @@ internal static class WindowsDesktop
 			return;
 		}
 
+		Debug.WriteLineM1("I", "nova", "display.resolution", "width", (ulong)display.Width, "height", (ulong)display.Height);
 		ReportStatus("Display: " + (graphics != null ? "VirtIO GPU" : display is LimineDisplay ? "Limine framebuffer" : "Multiboot framebuffer")
 			+ ", initial size " + display.Width + "x" + display.Height);
 		ShowProgress(display, "Loading wallpaper...", 1);

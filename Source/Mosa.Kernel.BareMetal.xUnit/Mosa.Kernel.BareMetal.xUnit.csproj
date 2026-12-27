@@ -154,6 +154,7 @@
 		<Compile Include="..\Mosa.Kernel.BareMetal\BootProtocol.cs" Link="BootProtocol.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\BootOptionToken.cs" Link="BootOptionToken.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\BootPhysicalRange.cs" Link="BootPhysicalRange.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\LimineFramebufferModes.cs" Link="LimineFramebufferModes.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\BootMemory\BootMemoryMapMath.cs" Link="BootMemoryMapMath.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\PvhStartInfo.cs" Link="PvhStartInfo.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\PvhMemoryMapEntry.cs" Link="PvhMemoryMapEntry.cs" />

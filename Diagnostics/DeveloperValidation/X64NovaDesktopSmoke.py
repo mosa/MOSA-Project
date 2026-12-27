@@ -154,6 +154,20 @@ def main():
                     backend = b"virtio" if args.virtio else b"limine"
                     if b'nova display.backend backend="' + backend + b'"' not in output():
                         raise RuntimeError("Wrong framebuffer backend")
+                    desktop_resolution = f"M1 I nova display.resolution width={width} height={height}".encode()
+                    if desktop_resolution not in output():
+                        raise RuntimeError("Serial desktop resolution does not match the framebuffer")
+                    if not args.virtio:
+                        boot_resolution = f"M1 I boot framebuffer.resolution width={width} height={height}".encode()
+                        if boot_resolution not in output():
+                            raise RuntimeError("Serial boot resolution does not match the framebuffer")
+                        serial_data = output()
+                        counts = re.findall(rb"M1 I boot framebuffer\.modes_begin framebuffer=(\d+) count=(\d+)", serial_data)
+                        modes = re.findall(rb"M1 I boot framebuffer\.mode framebuffer=(\d+) index=(\d+) width=(\d+) height=(\d+) bpp=(\d+)", serial_data)
+                        if not counts or any(int(count) == 0 or len([mode for mode in modes if mode[0] == framebuffer]) != int(count) for framebuffer, count in counts):
+                            raise RuntimeError("Serial firmware mode inventory is missing or incomplete")
+                        if not any(int(mode[2]) == width and int(mode[3]) == height for mode in modes):
+                            raise RuntimeError("Selected framebuffer mode is absent from firmware inventory")
                     font = (ROOT / "Source" / "Mosa.DeviceSystem" / "Fonts" / "ASC16Font.cs").read_text()
                     values = re.search(r"private readonly byte\[\] buffer = \{([^}]+)\}", font).group(1)
                     glyphs = [int(value) for value in re.findall(r"\d+", values)]

@@ -10,7 +10,9 @@ internal static class LimineMemoryMapImporter
 	private const ulong PhysicalLimit = 64UL * 1024 * 1024 * 1024;
 	private const uint PlatformReservations = 4;
 
-	internal static void Import(ulong response)
+	internal static uint GetEntryCount(ulong response) => ReadResponse(response, out _);
+
+	private static uint ReadResponse(ulong response, out ulong entries)
 	{
 		if (response == 0 || (response & 7) != 0 || response > ulong.MaxValue - 24)
 		{
@@ -20,12 +22,23 @@ internal static class LimineMemoryMapImporter
 
 		var map = new Pointer(response);
 		var count = map.Load64(8);
-		var entries = map.Load64(16);
+		entries = map.Load64(16);
+		if (count == 0 || count > 4096 || entries == 0 || (entries & 7) != 0 ||
+			entries > ulong.MaxValue - count * 8)
+		{
+			Debug.WriteLine("M1 E memory map.capacity-invalid arch=arm64");
+			Debug.Fatal();
+		}
+
+		return (uint)count;
+	}
+
+	internal static void Import(ulong response)
+	{
+		var count = ReadResponse(response, out var entries);
 		var used = BootMemoryMap.GetBootMemoryMapEntryCount();
 		var capacity = BootMemoryMap.MaximumEntries;
-		if (count == 0 || count > 4096 || entries == 0 || (entries & 7) != 0 ||
-			entries > ulong.MaxValue - count * 8 || used > capacity || PlatformReservations > capacity - used ||
-			count > capacity - used - PlatformReservations)
+		if (used > capacity || PlatformReservations > capacity - used || count > capacity - used - PlatformReservations)
 		{
 			Debug.WriteLine("M1 E memory map.capacity-invalid arch=arm64");
 			Debug.Fatal();

@@ -100,6 +100,21 @@ The initial stack and lifecycle use ``M1 D boot initialize.begin``,
 end is ``M1 I memory boot_map.physical_end address=<decimal>``. The value is an
 address limit in bytes, not a sum of usable ranges.
 
+With ``serialdebug`` enabled, ``M1 I boot framebuffer.resolution width=<pixels>
+height=<pixels>`` reports the graphics resolution supplied by Multiboot or
+Limine; ``framebuffer.unavailable`` means no graphics dimensions were supplied.
+Nova additionally reports its selected initial desktop size as ``M1 I nova
+display.resolution width=<pixels> height=<pixels>``. This may differ from the
+boot framebuffer when a graphics device selects another mode.
+
+When Limine supplies a revision 1 or newer mode list, each framebuffer emits
+``M1 I boot framebuffer.modes_begin framebuffer=<index> count=<count>`` followed
+by ``M1 I boot framebuffer.mode framebuffer=<index> index=<index> width=<pixels>
+height=<pixels> bpp=<bits>`` records. These are the modes Limine exposes after
+filtering firmware results, not necessarily every hardware or monitor mode.
+Older Limine and Multiboot handoffs report ``framebuffer.modes_unavailable``;
+invalid lists or entries emit warning records instead of being silently omitted.
+
 On x86 and x64, serial debugging also reports the PC CMOS clock as
 ``M1 I firmware cmos.date year2_month_day="<year>-<month>-<day>"`` and
 ``M1 I firmware cmos.time hour_minute_second="<hour>:<minute>:<second>"``.

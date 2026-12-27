@@ -108,6 +108,13 @@ def main():
 
                     request({"execute": "qmp_capabilities"})
                     width, height, _ = capture()
+                    desktop_resolution = f"M1 I nova display.resolution width={width} height={height}".encode()
+                    if desktop_resolution not in output():
+                        raise RuntimeError("Serial desktop resolution does not match the framebuffer")
+                    if not args.virtio:
+                        boot_resolution = f"M1 I boot framebuffer.resolution width={width} height={height}".encode()
+                        if boot_resolution not in output():
+                            raise RuntimeError("Serial boot resolution does not match the framebuffer")
                     for _ in range((max(width, height) + 79) // 80 + 2):
                         move(-80, -80)
                     dx, dy = 180, height - 16

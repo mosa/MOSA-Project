@@ -64,6 +64,9 @@ public static class Fat32ImageSizing
 			}
 
 			directories[directory]++;
+			var rootName = options.ImageFirmware == ImageFirmware.Uefi ? file.Filename : Path.GetFileName(file.Filename);
+			if (options.RootLongFileNames && directory.Length == 0 && Generator.NeedsLongFileName(rootName))
+				directories[directory] += (ulong)((rootName.Length + 12) / 13);
 		}
 
 		var entriesPerCluster = clusterBytes / 32;

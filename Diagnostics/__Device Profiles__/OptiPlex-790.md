@@ -18,7 +18,7 @@ OptiPlex 790 configuration.
 | CPU topology | 2 physical cores, 2 threads per core, 4 logical processors |
 | Per-core cache | L1 data 32 KiB, L1 instruction 32 KiB, L2 256 KiB |
 | ACPI PM timer | 3,579,545 Hz, 24-bit counter, I/O port 1032 |
-| Display modes | 1680 x 1050 and 1280 x 1024 |
+| Display modes | See BIOS framebuffer modes below |
 
 Firmware reported two Kingston 2 GiB DDR3 DIMMs, rated at 1333 MT/s:
 
@@ -30,6 +30,32 @@ Firmware reported two Kingston 2 GiB DDR3 DIMMs, rated at 1333 MT/s:
 Reported processor speeds are firmware values, not measurements. The chassis
 version was unavailable; its physical variant and disk configuration have not
 been established. The CPU lacks BMI2 support.
+
+### BIOS framebuffer modes
+
+One BIOS boot reported the following linear RGB framebuffer modes. This list
+reflects modes exposed by the firmware and filtered by the bootloader, not a
+verified list of monitor-supported timings or refresh rates. A mode appearing
+here does not establish that the connected display can use it. The selected
+mode was 1680 x 1050 at 32 bits per pixel.
+
+| Resolution | Bits per pixel |
+| --- | --- |
+| 640 x 480 | 16, 32 |
+| 800 x 600 | 16, 32 |
+| 848 x 480 | 16, 32 |
+| 1024 x 768 | 16, 32 |
+| 1280 x 1024 | 16, 32 |
+| 1440 x 900 | 32 |
+| 1600 x 900 | 32 |
+| 1600 x 1200 | 16, 32 |
+| 1680 x 1050 | 16, 32 |
+| 1920 x 1080 | 32 |
+| 1920 x 1440 | 16, 32 |
+
+The firmware list contained 21 entries, including duplicate 32-bit entries for
+1280 x 1024 and 1680 x 1050. Other display configurations or firmware settings
+may yield different lists.
 
 ### Observed processor topology
 
