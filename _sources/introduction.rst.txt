@@ -40,7 +40,7 @@ The target platforms are:
 
 - 32-bit x86
 - 64-bit x86 (x64; supported)
-- 32-bit ARMv8+ (in early development)
+- 32-bit ARM (ARMv6/ARMv7; in early development)
 - 64-bit ARMv8+ (in early development)
 
 The MOSA compiler supports most object and non-object oriented code, including but not limited to:
