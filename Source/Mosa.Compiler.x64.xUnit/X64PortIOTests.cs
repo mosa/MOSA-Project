@@ -96,8 +96,8 @@ public class X64PortIOTests
 		var port = context.Node.Previous;
 		Assert.Same(portInstruction, port.Instruction);
 		Assert.Same(context.Operand1, port.Result);
-		Assert.Equal(CPURegister.RDX, port.Operand1.Register);
-		Assert.Same(X64.Mov32, port.Previous.Instruction);
+		Assert.True(port.Operand1.IsResolvedConstant);
+		Assert.Equal(0xCFu, port.Operand1.ConstantUnsigned32);
 	}
 
 	private static byte[] Emit(Node node)
