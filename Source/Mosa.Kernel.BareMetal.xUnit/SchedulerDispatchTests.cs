@@ -56,7 +56,7 @@ namespace Mosa.Kernel.BareMetal.xUnit
 		}
 
 		[Fact]
-		public void RevokedSlotMovesUnpinnedWorkAndIsNeverSelected()
+		public void RevokedSlotRepinsOrdinaryWorkAndIsNeverSelected()
 		{
 			var threads = CreateThreads(6);
 			var runnableCounts = new[] { 1, 2, 0 };
@@ -66,16 +66,21 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			threads[4].ProcessorPinned = true;
 			threads[4].Status = System.Threading.ThreadStatus.Running;
 			threads[5].ProcessorIndex = 1;
+			threads[5].ProcessorPinned = true;
 			threads[5].Status = System.Threading.ThreadStatus.Sleeping;
 
 			SchedulerDispatch.RevokeProcessor(threads, 3, runnableCounts, 1);
 
-			Assert.Equal(new[] { 2, -1, 0 }, runnableCounts);
+			Assert.Equal(new[] { 3, -1, 0 }, runnableCounts);
 			Assert.Equal(0, threads[3].ProcessorIndex);
-			Assert.Equal(1, threads[4].ProcessorIndex);
+			Assert.Equal(0, threads[4].ProcessorIndex);
+			Assert.True(threads[4].ProcessorPinned);
 			Assert.Equal(0, threads[5].ProcessorIndex);
+			Assert.Equal(System.Threading.ThreadStatus.Sleeping, threads[5].Status);
+			SchedulerDispatch.SetRunnableStatus(threads[5], runnableCounts, System.Threading.ThreadStatus.Running, true);
+			Assert.Equal(new[] { 4, -1, 0 }, runnableCounts);
 			SchedulerDispatch.SetRunnableStatus(threads[4], runnableCounts, System.Threading.ThreadStatus.Sleeping, true);
-			Assert.Equal(-1, runnableCounts[1]);
+			Assert.Equal(new[] { 3, -1, 0 }, runnableCounts);
 			Assert.Equal(2, SchedulerDispatch.SelectLeastLoadedAndReserve(runnableCounts));
 		}
 

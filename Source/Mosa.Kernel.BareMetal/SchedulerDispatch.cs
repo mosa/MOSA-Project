@@ -49,7 +49,7 @@ internal static class SchedulerDispatch
 		for (var index = firstUserSlot; index < threads.Length; index++)
 		{
 			var thread = threads[index];
-			if (thread.ProcessorIndex != processor || thread.ProcessorPinned)
+			if (thread.ProcessorIndex != processor)
 				continue;
 			thread.ProcessorIndex = 0;
 			if (thread.Status == ThreadStatus.Running)

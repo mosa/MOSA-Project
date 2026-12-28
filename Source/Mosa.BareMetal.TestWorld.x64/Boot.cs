@@ -82,6 +82,10 @@ public static class Boot
 			{
 				for (var index = 0; index < slotCount; index++)
 					Scheduler.CreateThread(TopologyUnpinnedWorker);
+				topologyBeforePinnedThread = Scheduler.CreateThreadOnProcessor(TopologyBeforePinnedWorker, 1, "before revocation");
+				if (BootOptions.IsValue("x64-ap-worker-before-revocation-test", "1") &&
+					Scheduler.CreateProcessorWorkerOnProcessor(TopologyUnexpectedWorker, 1, "early-worker") == null)
+					Debug.Fatal();
 			}
 			Scheduler.CreateThreadOnProcessor(TopologyStartedProbe, 0, "x64 topology validation");
 			Scheduler.Start();
@@ -515,8 +519,16 @@ public static class Boot
 	}
 
 	private static int topologyUnpinnedWorkers;
+	private static uint topologyBeforePinnedThread;
+	private static int topologyBeforePinnedProcessor = -1;
+	private static int topologyAfterPinnedProcessor = -1;
+	private static int topologyRecyclablePinnedProcessor = -1;
 
 	private static void TopologyUnpinnedWorker() => Interlocked.Increment(ref topologyUnpinnedWorkers);
+	private static void TopologyBeforePinnedWorker() => Interlocked.Exchange(ref topologyBeforePinnedProcessor, Platform.Scheduler.GetProcessorIndex());
+	private static void TopologyAfterPinnedWorker() => Interlocked.Exchange(ref topologyAfterPinnedProcessor, Platform.Scheduler.GetProcessorIndex());
+	private static void TopologyRecyclablePinnedWorker() => Interlocked.Exchange(ref topologyRecyclablePinnedProcessor, Platform.Scheduler.GetProcessorIndex());
+	private static void TopologyUnexpectedWorker() => Debug.Fatal();
 
 	private static void TopologyStartedProbe()
 	{
@@ -549,10 +561,21 @@ public static class Boot
 
 		if (revokedProbe)
 		{
-			for (var attempt = 0u; attempt < 100000 && Interlocked.CompareExchange(ref topologyUnpinnedWorkers, 0, 0) != slotCount; attempt++)
-				Platform.Scheduler.Yield();
-			if (Interlocked.CompareExchange(ref topologyUnpinnedWorkers, 0, 0) != slotCount)
+			var afterThread = Scheduler.CreateThreadOnProcessor(TopologyAfterPinnedWorker, 1, "after revocation");
+			var recyclableThread = Scheduler.CreateRecyclableThreadOnProcessor(TopologyRecyclablePinnedWorker, 1, "recyclable after revocation");
+			if (Scheduler.CreateProcessorWorkerOnProcessor(TopologyUnexpectedWorker, 1, "unexpected processor worker") != null)
 				Debug.Fatal();
+			Scheduler.TryGetThread(topologyBeforePinnedThread, out var beforeThread);
+			Scheduler.TryGetThread(afterThread, out var redirectedThread);
+			for (var attempt = 0u; attempt < 100000 && (Interlocked.CompareExchange(ref topologyUnpinnedWorkers, 0, 0) != slotCount ||
+				beforeThread.Status != ThreadStatus.Terminated || redirectedThread.Status != ThreadStatus.Terminated || recyclableThread.Status != ThreadStatus.Terminated); attempt++)
+				Platform.Scheduler.Yield();
+			if (Interlocked.CompareExchange(ref topologyUnpinnedWorkers, 0, 0) != slotCount || beforeThread.Status != ThreadStatus.Terminated ||
+				redirectedThread.Status != ThreadStatus.Terminated || recyclableThread.Status != ThreadStatus.Terminated ||
+				Interlocked.CompareExchange(ref topologyBeforePinnedProcessor, 0, 0) != 0 || Interlocked.CompareExchange(ref topologyAfterPinnedProcessor, 0, 0) != 0 ||
+				Interlocked.CompareExchange(ref topologyRecyclablePinnedProcessor, 0, 0) != 0)
+				Debug.Fatal();
+			Debug.WriteLine("topology.revoked_pinned_ok");
 			var physical = PageFrameAllocator.Allocate();
 			var address = VirtualPageAllocator.ReservePage();
 			if (physical.IsNull || address.IsNull)
@@ -564,12 +587,38 @@ public static class Boot
 			PageTable.MapVirtualAddressToPhysical(address, Pointer.Zero, false);
 			PageFrameAllocator.Release(physical, 1);
 			Debug.WriteLine("topology.revoked_mapping_ok");
+		}
+
+		if (expectedStarted > 1)
+		{
 			var iterations = 0;
 			Scheduler.ParallelFor(0, 32, index => Interlocked.Increment(ref iterations));
 			if (iterations != 32)
 				Debug.Fatal();
-			Debug.WriteLine("topology.revoked_work_ok");
+			var workersBySlot = new int[slotCount];
+			for (var index = (uint)slotCount; index < Scheduler.ThreadSlotCount; index++)
+			{
+				Scheduler.TryGetThread(index, out var thread);
+				if (thread.ProcessorWorker && thread.Status != ThreadStatus.Empty)
+					workersBySlot[thread.ProcessorIndex]++;
+			}
+			for (var slot = 0; slot < slotCount; slot++)
+			{
+				var expected = revokedProbe && slot == 1 ? 0 : 1;
+				if (workersBySlot[slot] != expected)
+					Debug.Fatal();
+			}
+			Debug.WriteLine("topology.parallel_workers_ok");
 		}
+		else if (revokedProbe)
+		{
+			var iterations = 0;
+			Scheduler.ParallelFor(0, 32, index => Interlocked.Increment(ref iterations));
+			if (iterations != 32)
+				Debug.Fatal();
+		}
+		if (revokedProbe)
+			Debug.WriteLine("topology.revoked_work_ok");
 
 		Debug.WriteLine("##PASS##");
 		while (true)

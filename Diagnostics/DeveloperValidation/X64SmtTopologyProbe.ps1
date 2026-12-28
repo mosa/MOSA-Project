@@ -54,6 +54,7 @@ $lateImage = Build-Image 'x64-topology-late-ready' 'x64-topology-test=1,x64-ap-l
 $beforeImage = Build-Image 'x64-topology-before-registration' 'x64-topology-test=1,x64-ap-before-registration-test=1'
 $afterImage = Build-Image 'x64-topology-after-registration' 'x64-topology-test=1,x64-ap-after-registration-test=1'
 $lockImage = Build-Image 'x64-topology-lock-stall' 'x64-topology-test=1,x64-ap-mapping-lock-stall-test=1'
+$workerImage = Build-Image 'x64-topology-early-worker' 'x64-topology-test=1,x64-ap-before-registration-test=1,x64-ap-worker-before-revocation-test=1'
 
 function Read-SerialLog([string]$path) {
 	if (!(Test-Path $path)) { return '' }
@@ -92,6 +93,9 @@ function Invoke-Qemu([string]$name, [string]$image, [string]$smp, [int]$expected
 		$log = Read-SerialLog $serial
 		if (!$log.Contains($expected) -or !$log.Contains($started) -or !$log.Contains('##PASS##')) {
 			throw "Topology probe did not complete for $name. Serial output:`n$log"
+		}
+		if ($expectedStarted -gt 1 -and !$log.Contains('topology.parallel_workers_ok')) {
+			throw "Per-processor parallel workers were not verified for $name. Serial output:`n$log"
 		}
 		$slots = [regex]::Matches($log, 'topology\.slot slot=(\d+) apic_id=(\d+) package=(\w+) core=(\w+) sibling=(\w+) group=(\w+) rank=(\d+) type=(\w+) l1d=(\w+) l1i=(\w+) l2=(\w+)')
 		if ($slots.Count -ne $expectedSlots) { throw "Expected $expectedSlots detailed slot records for $name; got $($slots.Count)." }
@@ -138,6 +142,8 @@ foreach ($name in @('before-registration', 'after-registration', 'before-registr
 	$stage = if ($name.StartsWith('before')) { 'before' } else { 'after' }
 	if (!$log.Contains('x64_scheduler.processor_revoked slot=1 apic_id=1') -or
 		!$log.Contains("x64_scheduler.${stage}_registration_rejected") -or
+		!$log.Contains('topology.revoked_pinned_ok') -or !$log.Contains('scheduler processor_worker.slot_revoked slot=1') -or
+		([regex]::Matches($log, 'scheduler thread\.processor_redirected slot=1')).Count -ne 2 -or
 		!$log.Contains('topology.revoked_mapping_ok') -or !$log.Contains('topology.revoked_work_ok')) {
 		throw "Late scheduler revocation was not verified for $name. Serial output:`n$log"
 	}
@@ -206,6 +212,29 @@ try {
 		throw "Mapping-lock holder was not diagnosed on fatal timeout. Serial output:`n$log"
 	}
 	Write-Host 'mapping-lock-stall passed: fatal identified slot 1 and APIC ID 1.'
+}
+finally {
+	if (!$process.HasExited) { Stop-Process -Id $process.Id; $process.WaitForExit() }
+}
+
+$serial = Join-Path $output 'early-worker.serial.log'
+if (Test-Path $serial) { Remove-Item -LiteralPath $serial }
+$arguments = @('-machine q35', '-cpu Haswell-v1', '-m 512', '-smp 4', '-no-reboot', '-display none', '-monitor none',
+	"-serial file:`"$serial`"", "-drive if=pflash,format=raw,readonly=on,file=`"$firmware`"", "-drive format=raw,file=`"$workerImage`"") -join ' '
+$process = Start-Process -FilePath $qemu -ArgumentList $arguments -PassThru -NoNewWindow
+try {
+	$deadline = [DateTime]::UtcNow.AddSeconds(90)
+	$log = ''
+	while ([DateTime]::UtcNow -lt $deadline -and !$process.HasExited) {
+		$log = Read-SerialLog $serial
+		if ($log.Contains('##KILL##')) { break }
+		Start-Sleep -Milliseconds 250
+	}
+	$log = Read-SerialLog $serial
+	if (!$log.Contains('scheduler processor_worker.revoke_invalid name="early-worker" slot=1') -or !$log.Contains('##KILL##') -or $log.Contains('##PASS##')) {
+		throw "Early processor-worker ordering violation was not fatal. Serial output:`n$log"
+	}
+	Write-Host 'early-worker passed: fatal identified the processor worker and slot.'
 }
 finally {
 	if (!$process.HasExited) { Stop-Process -Id $process.Id; $process.WaitForExit() }
