@@ -95,11 +95,17 @@ namespace Mosa.Kernel.BareMetal
 
 	internal static class Debug
 	{
+		[ThreadStatic]
+		internal static bool IsEnabled;
+		[ThreadStatic]
+		internal static Action<string, string> ObserveFirmwareReport;
+
 		internal static void WriteLine(string message) { }
 		internal static void WriteFailureContext(string message) { }
 		internal static void WriteLine(string message, Hex value) { }
-		internal static void WriteLineM1(string severity, string component, string eventName) { }
-		internal static void WriteLineM1(string severity, string component, string eventName, string key, string value) { }
+		internal static void WriteLineM1(string severity, string component, string eventName) => ObserveFirmwareReport?.Invoke(eventName, null);
+		internal static void WriteLineM1(string severity, string component, string eventName, string key, string value) => ObserveFirmwareReport?.Invoke(eventName, value);
+		internal static void WriteLineM1(string severity, string component, string eventName, string key1, string value1, string key2, ulong value2) { }
 		internal static void WriteLineM1(string severity, string component, string eventName, string key1, ulong value1, string key2, ulong value2) { }
 		internal static void WriteLineM1(string severity, string component, string eventName, string key, ulong value) { }
 		internal static void Fatal() => throw new InvalidOperationException("Fatal kernel error");

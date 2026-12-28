@@ -142,6 +142,7 @@
 		<Compile Include="..\Mosa.Kernel.BareMetal.x64\AcpiShutdownTables.cs" Link="x64\AcpiShutdownTables.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x64\InterruptVector.cs" Link="x64\InterruptVector.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x64\TlbShootdown.cs" Link="x64\TlbShootdown.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.x86\BiosInformation.cs" Link="x86\BiosInformation.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x86\TrampolinePageSelector.cs" Link="TrampolinePageSelector.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x86\StartupMappingVerifier.cs" Link="StartupMappingVerifier.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.x86\PageTableMappingRules.cs" Link="PageTableMappingRules.cs" />
