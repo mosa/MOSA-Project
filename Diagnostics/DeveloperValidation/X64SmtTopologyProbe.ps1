@@ -51,6 +51,9 @@ $trampolineImage = Build-Image 'x64-topology-trampoline-failure' 'x64-topology-t
 $timeoutImage = Build-Image 'x64-topology-timeout' 'x64-topology-test=1,x64-ap-startup-timeout-test=1'
 $handoffImage = Build-Image 'x64-topology-handoff-failure' 'x64-topology-test=1,x64-ap-handoff-failure-test=1'
 $lateImage = Build-Image 'x64-topology-late-ready' 'x64-topology-test=1,x64-ap-late-ready-test=1'
+$beforeImage = Build-Image 'x64-topology-before-registration' 'x64-topology-test=1,x64-ap-before-registration-test=1'
+$afterImage = Build-Image 'x64-topology-after-registration' 'x64-topology-test=1,x64-ap-after-registration-test=1'
+$lockImage = Build-Image 'x64-topology-lock-stall' 'x64-topology-test=1,x64-ap-mapping-lock-stall-test=1'
 
 function Read-SerialLog([string]$path) {
 	if (!(Test-Path $path)) { return '' }
@@ -65,7 +68,7 @@ function Read-SerialLog([string]$path) {
 	}
 }
 
-function Invoke-Qemu([string]$name, [string]$image, [string]$smp, [int]$expectedSlots, [int]$expectedCores, [int]$expectedSiblings) {
+function Invoke-Qemu([string]$name, [string]$image, [string]$smp, [int]$expectedSlots, [int]$expectedCores, [int]$expectedSiblings, [int]$revokedSlot = -1) {
 	$serial = Join-Path $output "$name.serial.log"
 	if (Test-Path $serial) { Remove-Item -LiteralPath $serial }
 	$arguments = @(
@@ -79,7 +82,8 @@ function Invoke-Qemu([string]$name, [string]$image, [string]$smp, [int]$expected
 		$deadline = [DateTime]::UtcNow.AddSeconds(90)
 		$log = ''
 		$expected = "topology.summary slots=$expectedSlots platform=$expectedSlots started=0"
-		$started = "topology.started slots=$expectedSlots started=$expectedSlots"
+		$expectedStarted = if ($revokedSlot -ge 0) { $expectedSlots - 1 } else { $expectedSlots }
+		$started = "topology.started slots=$expectedSlots started=$expectedStarted"
 		while ([DateTime]::UtcNow -lt $deadline -and !$process.HasExited) {
 			$log = Read-SerialLog $serial
 			if ($log.Contains('##PASS##')) { break }
@@ -97,6 +101,7 @@ function Invoke-Qemu([string]$name, [string]$image, [string]$smp, [int]$expected
 			throw "Slot indices or APIC IDs were missing or duplicated for $name."
 		}
 		for ($slot = 1; $slot -lt $expectedSlots; $slot++) {
+			if ($slot -eq $revokedSlot) { continue }
 			if ($log -notmatch "(?m)^topology\.idle slot=$slot ticks=[1-9][0-9]*\r?$") {
 				throw "Secondary slot $slot did not demonstrate managed idle execution for $name. Serial output:`n$log"
 			}
@@ -124,6 +129,19 @@ function Invoke-Qemu([string]$name, [string]$image, [string]$smp, [int]$expected
 
 Invoke-Qemu 'smt-boot-1' $enabledImage '4,sockets=1,cores=2,threads=2' 4 2 2
 Invoke-Qemu 'no-smt' $enabledImage '4,sockets=1,cores=4,threads=1' 4 4 1
+Invoke-Qemu 'before-registration' $beforeImage '4,sockets=1,cores=4,threads=1' 4 4 1 1
+Invoke-Qemu 'after-registration' $afterImage '4,sockets=1,cores=4,threads=1' 4 4 1 1
+Invoke-Qemu 'before-registration-bsp-only' $beforeImage '2,sockets=1,cores=2,threads=1' 2 2 1 1
+Invoke-Qemu 'after-registration-bsp-only' $afterImage '2,sockets=1,cores=2,threads=1' 2 2 1 1
+foreach ($name in @('before-registration', 'after-registration', 'before-registration-bsp-only', 'after-registration-bsp-only')) {
+	$log = Read-SerialLog (Join-Path $output "$name.serial.log")
+	$stage = if ($name.StartsWith('before')) { 'before' } else { 'after' }
+	if (!$log.Contains('x64_scheduler.processor_revoked slot=1 apic_id=1') -or
+		!$log.Contains("x64_scheduler.${stage}_registration_rejected") -or
+		!$log.Contains('topology.revoked_mapping_ok') -or !$log.Contains('topology.revoked_work_ok')) {
+		throw "Late scheduler revocation was not verified for $name. Serial output:`n$log"
+	}
+}
 Invoke-Qemu 'single-cpu' $enabledImage '1,sockets=1,cores=1,threads=1' 1 1 1
 Invoke-Qemu 'secondary-processors-disabled' $disabledImage '4,sockets=1,cores=2,threads=2' 1 1 1
 Invoke-Qemu 'preflight-failure' $preflightImage '4,sockets=1,cores=4,threads=1' 1 1 1
@@ -168,3 +186,27 @@ foreach ($name in @('ap-late-ready', 'all-aps-late-ready')) {
 	}
 }
 Invoke-Qemu 'smt-boot-2' $enabledImage '4,sockets=1,cores=2,threads=2' 4 2 2
+
+$serial = Join-Path $output 'mapping-lock-stall.serial.log'
+if (Test-Path $serial) { Remove-Item -LiteralPath $serial }
+$arguments = @('-machine q35', '-cpu Haswell-v1', '-m 512', '-smp 4', '-no-reboot', '-display none', '-monitor none',
+	"-serial file:`"$serial`"", "-drive if=pflash,format=raw,readonly=on,file=`"$firmware`"", "-drive format=raw,file=`"$lockImage`"") -join ' '
+$process = Start-Process -FilePath $qemu -ArgumentList $arguments -PassThru -NoNewWindow
+try {
+	$deadline = [DateTime]::UtcNow.AddSeconds(90)
+	$log = ''
+	while ([DateTime]::UtcNow -lt $deadline -and !$process.HasExited) {
+		$log = Read-SerialLog $serial
+		if ($log.Contains('##KILL##')) { break }
+		Start-Sleep -Milliseconds 250
+	}
+	$log = Read-SerialLog $serial
+	if (!$log.Contains('x64_scheduler.lock_probe_entered') -or
+		!$log.Contains('x64_page_table.lock_timeout holder_slot=1 holder_apic_id=1') -or !$log.Contains('##KILL##')) {
+		throw "Mapping-lock holder was not diagnosed on fatal timeout. Serial output:`n$log"
+	}
+	Write-Host 'mapping-lock-stall passed: fatal identified slot 1 and APIC ID 1.'
+}
+finally {
+	if (!$process.HasExited) { Stop-Process -Id $process.Id; $process.WaitForExit() }
+}

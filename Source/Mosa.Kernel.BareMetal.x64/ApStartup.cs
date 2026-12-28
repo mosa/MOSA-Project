@@ -23,6 +23,9 @@ internal static class ApStartup
 	private static bool injectStartupTimeout;
 	private static bool injectHandoffFailure;
 	private static bool injectLateReady;
+	private static bool injectBeforeRegistration;
+	private static bool injectAfterRegistration;
+	private static bool injectMappingLockStall;
 	private static int timeoutProbeEntered;
 	private static int rejectionProbeObserved;
 	private static int lateProbeRelease;
@@ -116,6 +119,9 @@ internal static class ApStartup
 		injectStartupTimeout = BootOptions.IsValue("x64-ap-startup-timeout-test", "1");
 		injectHandoffFailure = BootOptions.IsValue("x64-ap-handoff-failure-test", "1");
 		injectLateReady = BootOptions.IsValue("x64-ap-late-ready-test", "1");
+		injectBeforeRegistration = BootOptions.IsValue("x64-ap-before-registration-test", "1");
+		injectAfterRegistration = BootOptions.IsValue("x64-ap-after-registration-test", "1");
+		injectMappingLockStall = BootOptions.IsValue("x64-ap-mapping-lock-stall-test", "1");
 		apicIdsBySlot = new uint[(int)count];
 		topologyByStartupSlot = new ProcessorTopologyInfo[(int)count];
 		for (var index = 0u; index < count; index++)
@@ -425,8 +431,35 @@ internal static class ApStartup
 		if (slot <= 0 || slot >= ProcessorCount)
 			ParkRejectedProcessor();
 		Native.Cli();
-		if (!TlbShootdown.RegisterProcessor() || Interlocked.CompareExchange(ref schedulerAdmission[slot], 1, 0) != 0)
+		if (slot == 1 && injectMappingLockStall)
+		{
+			PageTable.LockMappings();
+			Debug.WriteLineM1("I", "smp", "x64_scheduler.lock_probe_entered");
+			while (true)
+				Native.Pause();
+		}
+		if (slot == 1 && injectBeforeRegistration)
+		{
+			while (!TlbShootdown.IsProcessorRevoked(slot))
+				Native.Pause();
+		}
+		if (!TlbShootdown.RegisterProcessor())
+		{
+			if (slot == 1 && injectBeforeRegistration)
+				Debug.WriteLineM1("I", "smp", "x64_scheduler.before_registration_rejected");
 			ParkRejectedProcessor();
+		}
+		if (slot == 1 && injectAfterRegistration)
+		{
+			while (Interlocked.CompareExchange(ref schedulerAdmission[slot], 0, 0) == 0)
+				Native.Pause();
+		}
+		if (Interlocked.CompareExchange(ref schedulerAdmission[slot], 1, 0) != 0)
+		{
+			if (slot == 1 && injectAfterRegistration)
+				Debug.WriteLineM1("I", "smp", "x64_scheduler.after_registration_rejected");
+			ParkRejectedProcessor();
+		}
 		BareMetal.Scheduler.Start();
 		Debug.Fatal();
 	}

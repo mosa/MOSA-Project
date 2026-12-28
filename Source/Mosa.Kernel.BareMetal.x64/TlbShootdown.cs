@@ -85,6 +85,8 @@ internal static class TlbShootdown
 		}
 	}
 
+	internal static bool IsProcessorRevoked(int slot) => Interlocked.CompareExchange(ref online[slot], 0, 0) == Revoked;
+
 	internal static void RevokeProcessor(int slot)
 	{
 		var state = PageTable.LockMappings();
