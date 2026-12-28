@@ -37,10 +37,10 @@ public sealed class FinallyEnd : BaseExceptionTransform
 
 			loadPhase.AppendInstruction(IR.Load32, phase, dispatchContext, Operand.CreateConstant32((int)phaseOffset));
 			loadPhase.AppendInstruction(IR.And32, phase, phase, Operand.CreateConstant32(4));
-			loadPhase.AppendInstruction(transform.BranchInstruction, ConditionCode.NotEqual, null, phase, transform.ConstantZero, cleanup.Block);
+			loadPhase.AppendInstruction(transform.BranchInstruction, ConditionCode.NotEqual, null, phase, Operand.Constant32_0, cleanup.Block);
 			loadPhase.AppendInstruction(IR.Jmp, continuation.Block);
 
-			cleanup.AppendInstruction(IR.ExceptionFuncletReturn, null, transform.ConstantZero, dispatchContext);
+			cleanup.AppendInstruction(IR.ExceptionFuncletReturn, null, Operand.Constant32_0, dispatchContext);
 			context = continuation;
 			context.GotoNext();
 		}

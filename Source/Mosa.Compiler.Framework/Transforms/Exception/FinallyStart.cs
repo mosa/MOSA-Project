@@ -34,5 +34,7 @@ public sealed class FinallyStart : BaseExceptionTransform
 
 		exceptionManager.ExceptionVirtualRegisters.Add(context.Block, exceptionVirtualRegister);
 		exceptionManager.LeaveTargetVirtualRegisters.Add(context.Block, leaveTargetVirtualRegister);
+
+		SaveLinkRegister(context, transform, true);
 	}
 }

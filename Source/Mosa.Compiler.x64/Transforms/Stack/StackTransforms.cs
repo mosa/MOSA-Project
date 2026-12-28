@@ -12,6 +12,7 @@ public static class StackTransforms
 	public static readonly List<BaseTransform> List = new()
 	{
 		Epilogue.Instance,
+		ExceptionFuncletReturn.Instance,
 		Prologue.Instance,
 	};
 }

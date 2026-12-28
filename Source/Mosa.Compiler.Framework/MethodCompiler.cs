@@ -300,7 +300,7 @@ public sealed class MethodCompiler
 		RequiresCILDecoding = !Method.IsCompilerGenerated;
 		HasProtectedRegions = Method.ExceptionHandlers.Count != 0;
 
-			if (Method.ExceptionHandlers.Count != 0 && Architecture.PlatformName == "x86")
+		if (Method.ExceptionHandlers.Count != 0)
 		{
 			ExceptionDispatchContext = LocalStack.AllocateManagedPointer(true);
 			ExceptionDispatchObject = LocalStack.AllocateObject(true);

@@ -121,12 +121,6 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 		if (HasPlatformInstructions || !MethodCompiler.RequiresCILDecoding)
 			return;
 
-		if (Architecture.PlatformName != "x86" && Method.ExceptionHandlers.Any(handler =>
-			handler.ExceptionHandlerType == ExceptionHandlerType.Filter || handler.ExceptionHandlerType == ExceptionHandlerType.Fault))
-		{
-			throw new CompilerException($"Exception filters and fault handlers are not supported on {Architecture.PlatformName}: {Method.FullName}");
-		}
-
 		Trace = CreateTraceLog(9);
 
 		var prologueBlock = BasicBlocks.CreatePrologueBlock();

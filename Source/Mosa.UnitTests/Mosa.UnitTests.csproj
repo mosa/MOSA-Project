@@ -1,6 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
 	<Import Project="../Mosa.BareMetal.targets" />
+	<Import Project="../Mosa.UnitTests.FaultFixtures.targets" />
 
 	<PropertyGroup>
 		<WarningLevel>0</WarningLevel>

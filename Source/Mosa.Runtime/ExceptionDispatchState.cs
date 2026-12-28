@@ -2,9 +2,9 @@
 
 using Mosa.Runtime.Metadata;
 
-namespace Mosa.Runtime.x86;
+namespace Mosa.Runtime;
 
-internal struct ExceptionDispatchState
+public struct ExceptionDispatchState
 {
 	public Pointer StackFrame;
 	public MethodDefinition Method;
