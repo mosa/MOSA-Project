@@ -175,6 +175,63 @@ public static class ArrayTest
 	private static byte CopyTestValue(int index) => (byte)((index * 37 + 13) & 0xFF);
 
 	[MosaUnitTest]
+	public static bool FixedMemoryCopy_4() => FixedMemoryCopyPreservesBoundaries(4);
+
+	[MosaUnitTest]
+	public static bool FixedMemoryCopy_8() => FixedMemoryCopyPreservesBoundaries(8);
+
+	[MosaUnitTest]
+	public static bool FixedMemoryCopy_12() => FixedMemoryCopyPreservesBoundaries(12);
+
+	[MosaUnitTest]
+	public static bool FixedMemoryCopy_16() => FixedMemoryCopyPreservesBoundaries(16);
+
+	[MosaUnitTest]
+	public static bool FixedMemoryCopy_24() => FixedMemoryCopyPreservesBoundaries(24);
+
+	[MosaUnitTest]
+	public static bool FixedMemoryCopy_32() => FixedMemoryCopyPreservesBoundaries(32);
+
+	[MosaUnitTest]
+	public static bool FixedMemoryCopy_48() => FixedMemoryCopyPreservesBoundaries(48);
+
+	[MosaUnitTest]
+	public static bool FixedMemoryCopy_64() => FixedMemoryCopyPreservesBoundaries(64);
+
+	private static bool FixedMemoryCopyPreservesBoundaries(int size)
+	{
+		var source = new byte[size + 10];
+		var destination = new byte[size + 10];
+		const int sourceOffset = 2;
+		const int destinationOffset = 3;
+
+		for (var i = 0; i < source.Length; i++)
+			source[i] = (byte)((i * 29 + 17) & 0xFF);
+
+		for (var i = 0; i < destination.Length; i++)
+			destination[i] = 0xA5;
+
+		Array.Copy(source, sourceOffset, destination, destinationOffset, size);
+
+		for (var i = 0; i < source.Length; i++)
+		{
+			if (source[i] != (byte)((i * 29 + 17) & 0xFF))
+				return false;
+		}
+
+		for (var i = 0; i < destination.Length; i++)
+		{
+			var expected = i >= destinationOffset && i - destinationOffset < size
+				? (byte)(((sourceOffset + i - destinationOffset) * 29 + 17) & 0xFF)
+				: (byte)0xA5;
+			if (destination[i] != expected)
+				return false;
+		}
+
+		return true;
+	}
+
+	[MosaUnitTest]
 	public static bool GetLengthMatchesArrayLength()
 	{
 		var values = new int[3];
