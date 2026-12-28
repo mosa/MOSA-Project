@@ -62,6 +62,14 @@ namespace Mosa.Kernel.BareMetal
 		internal static Mosa.DeviceSystem.Misc.PlatformArchitecture GetPlatformArchitecture() => Mosa.DeviceSystem.Misc.PlatformArchitecture.X86;
 		internal static Pointer GetVirtualAddressFromPhysical(Pointer address) => address;
 
+		internal static class IO
+		{
+			[ThreadStatic] internal static Action<ushort, byte> Write;
+			[ThreadStatic] internal static Func<ushort, byte> Read;
+			internal static void Out8(ushort address, byte value) => Write(address, value);
+			internal static byte In8(ushort address) => Read(address);
+		}
+
 		internal static class Scheduler
 		{
 			internal static int SlotCount;

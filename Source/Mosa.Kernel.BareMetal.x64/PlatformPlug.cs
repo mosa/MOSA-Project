@@ -232,7 +232,7 @@ public static class PlatformPlug
 		}
 	}
 
-	public static class IOPlugPlug
+	public static class IOPlug
 	{
 		[NoSafePoint]
 		[Plug("Mosa.Kernel.BareMetal.Platform+IO::In8")]

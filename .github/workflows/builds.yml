@@ -80,6 +80,7 @@ jobs:
       - macos-build
       - windows-unit-testing
       - windows-x64-unit-testing
+      - windows-x86-preemption-test
       - linux-unit-testing
       - linux-x64-unit-testing
       - linux-arm32-unit-testing
@@ -219,6 +220,23 @@ jobs:
         run: dotnet test Source/Mosa.Linux.sln --no-build --no-restore
       - name: Unit Test Runner Tests
         run: dotnet test Source/Mosa.Utility.UnitTests.xUnit/Mosa.Utility.UnitTests.xUnit.csproj
+
+  windows-x86-preemption-test:
+    name: Windows - x86 - Extended State Preemption
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Set net10.0
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Run multicore preemption probe
+        shell: pwsh
+        run: ./Diagnostics/DeveloperValidation/MulticoreLockStress.ps1 -ExperimentalScheduler -Cores 2 -TimeoutSeconds 120
 
   windows-unit-testing:
     strategy:
