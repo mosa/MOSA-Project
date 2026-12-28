@@ -13,19 +13,15 @@ internal static class SchedulerDispatch
 	internal static int SelectLeastLoadedAndReserve(int[] runnableCounts)
 	{
 		AcquireRunnableCountLock();
-		var processor = runnableCounts.Length > 1 ? 1 : 0;
-		var leastLoaded = runnableCounts[processor];
-		for (var index = processor + 1; index < runnableCounts.Length; index++)
+		var processor = 0;
+		var leastLoaded = runnableCounts[0];
+		for (var index = 1; index < runnableCounts.Length; index++)
 		{
-			if (runnableCounts[index] >= leastLoaded)
+			var count = runnableCounts[index];
+			if (count < 0 || count > leastLoaded || (count == leastLoaded && processor != 0))
 				continue;
 			processor = index;
-			leastLoaded = runnableCounts[index];
-		}
-		if (processor != 0 && runnableCounts[0] < leastLoaded)
-		{
-			processor = 0;
-			leastLoaded = runnableCounts[0];
+			leastLoaded = count;
 		}
 		runnableCounts[processor] = leastLoaded + 1;
 		ReleaseRunnableCountLock();
@@ -36,7 +32,7 @@ internal static class SchedulerDispatch
 	{
 		AcquireRunnableCountLock();
 		var previousStatus = thread.Status;
-		if (isUserThread && previousStatus != status)
+		if (isUserThread && previousStatus != status && runnableCounts[thread.ProcessorIndex] >= 0)
 		{
 			if (previousStatus == ThreadStatus.Running)
 				runnableCounts[thread.ProcessorIndex]--;
@@ -44,6 +40,22 @@ internal static class SchedulerDispatch
 				runnableCounts[thread.ProcessorIndex]++;
 		}
 		thread.Status = status;
+		ReleaseRunnableCountLock();
+	}
+
+	internal static void RevokeProcessor(Thread[] threads, int firstUserSlot, int[] runnableCounts, int processor)
+	{
+		AcquireRunnableCountLock();
+		for (var index = firstUserSlot; index < threads.Length; index++)
+		{
+			var thread = threads[index];
+			if (thread.ProcessorIndex != processor || thread.ProcessorPinned)
+				continue;
+			thread.ProcessorIndex = 0;
+			if (thread.Status == ThreadStatus.Running)
+				runnableCounts[0]++;
+		}
+		runnableCounts[processor] = -1;
 		ReleaseRunnableCountLock();
 	}
 

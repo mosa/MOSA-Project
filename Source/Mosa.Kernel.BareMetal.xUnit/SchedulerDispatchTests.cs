@@ -56,6 +56,30 @@ namespace Mosa.Kernel.BareMetal.xUnit
 		}
 
 		[Fact]
+		public void RevokedSlotMovesUnpinnedWorkAndIsNeverSelected()
+		{
+			var threads = CreateThreads(6);
+			var runnableCounts = new[] { 1, 2, 0 };
+			threads[3].ProcessorIndex = 1;
+			threads[3].Status = System.Threading.ThreadStatus.Running;
+			threads[4].ProcessorIndex = 1;
+			threads[4].ProcessorPinned = true;
+			threads[4].Status = System.Threading.ThreadStatus.Running;
+			threads[5].ProcessorIndex = 1;
+			threads[5].Status = System.Threading.ThreadStatus.Sleeping;
+
+			SchedulerDispatch.RevokeProcessor(threads, 3, runnableCounts, 1);
+
+			Assert.Equal(new[] { 2, -1, 0 }, runnableCounts);
+			Assert.Equal(0, threads[3].ProcessorIndex);
+			Assert.Equal(1, threads[4].ProcessorIndex);
+			Assert.Equal(0, threads[5].ProcessorIndex);
+			SchedulerDispatch.SetRunnableStatus(threads[4], runnableCounts, System.Threading.ThreadStatus.Sleeping, true);
+			Assert.Equal(-1, runnableCounts[1]);
+			Assert.Equal(2, SchedulerDispatch.SelectLeastLoadedAndReserve(runnableCounts));
+		}
+
+		[Fact]
 		public void RunnableCountsTrackCreationSleepWakeAndTerminationTransitions()
 		{
 			var runnableCounts = new int[2];

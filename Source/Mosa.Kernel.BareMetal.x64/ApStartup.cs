@@ -321,16 +321,49 @@ internal static class ApStartup
 		if (!IsEnabled)
 			return;
 		Interlocked.Exchange(ref release, 1);
-		for (var attempt = 0u; BareMetal.Scheduler.StartedProcessorCount != ProcessorCount; attempt++)
+		if (!WaitForManagedProcessors(ProcessorCount))
 		{
-			if (attempt >= PollLimit)
+			var revoked = 0;
+			for (var slot = 1; slot < ProcessorCount; slot++)
+			{
+				if (Interlocked.CompareExchange(ref schedulerAdmission[slot], 0, 0) != 0)
+					continue;
+				var owner = PageTable.MappingLockOwner;
+				var ownerSlot = PageTable.MappingLockOwnerSlot(owner);
+				if (owner != 0 && (ownerSlot < 0 || ownerSlot >= ProcessorCount || ownerSlot == slot ||
+					PageTable.MappingLockOwnerApicId(owner) != (int)apicIdsBySlot[ownerSlot]))
+				{
+					PageTable.ReportMappingLockTimeout(owner);
+					Debug.Fatal();
+				}
+				if (Interlocked.CompareExchange(ref schedulerAdmission[slot], -1, 0) != 0)
+					continue;
+				TlbShootdown.RevokeProcessor(slot);
+				BareMetal.Scheduler.RevokeProcessorSlot(slot);
+				revoked++;
+				Debug.WriteLineM1("W", "smp", "x64_scheduler.processor_revoked", "slot", (ulong)slot, "apic_id", apicIdsBySlot[slot]);
+			}
+			if (!WaitForManagedProcessors(ProcessorCount - revoked))
 			{
 				Debug.WriteLineM1("E", "smp", "x64_scheduler.start_timeout");
+				var owner = PageTable.MappingLockOwner;
+				if (owner != 0)
+					PageTable.ReportMappingLockTimeout(owner);
 				Debug.Fatal();
 			}
-			Native.Pause();
 		}
 		Debug.WriteLineM1("I", "smp", "x64_scheduler.enabled");
+	}
+
+	private static bool WaitForManagedProcessors(int expected)
+	{
+		for (var attempt = 0u; attempt < PollLimit; attempt++)
+		{
+			if (BareMetal.Scheduler.StartedProcessorCount == expected)
+				return true;
+			Native.Pause();
+		}
+		return BareMetal.Scheduler.StartedProcessorCount == expected;
 	}
 
 	[NoSafePoint]

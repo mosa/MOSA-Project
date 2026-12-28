@@ -136,13 +136,24 @@ internal static class PageTable
 			TlbShootdown.ServicePending();
 			if (attempt == MappingLockPollLimit)
 			{
-				Debug.WriteLineM1("E", "memory", "x64_page_table.lock_timeout", "holder_slot", (ulong)(uint)((holder & 0x1FF) - 1),
-					"holder_apic_id", (ulong)((holder >> 9) - 1));
+				ReportMappingLockTimeout(holder);
 				Debug.Fatal();
 			}
 			Native.Pause();
 		}
 		return state;
+	}
+
+	internal static int MappingLockOwner => Interlocked.CompareExchange(ref mappingLock, 0, 0);
+
+	internal static int MappingLockOwnerSlot(int owner) => (owner & 0x1FF) - 1;
+
+	internal static int MappingLockOwnerApicId(int owner) => (owner >> 9) - 1;
+
+	internal static void ReportMappingLockTimeout(int owner)
+	{
+		Debug.WriteLineM1("E", "memory", "x64_page_table.lock_timeout", "holder_slot", (ulong)(uint)MappingLockOwnerSlot(owner),
+			"holder_apic_id", (ulong)(uint)MappingLockOwnerApicId(owner));
 	}
 
 	internal static void UnlockMappings(uint state)

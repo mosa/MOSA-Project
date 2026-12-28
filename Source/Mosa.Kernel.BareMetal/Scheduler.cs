@@ -118,6 +118,23 @@ public static class Scheduler
 
 	internal static bool HasCurrentThread => IsCurrentProcessorStarted && GetCurrentThread() != null;
 
+	public static void RevokeProcessorSlot(int processor)
+	{
+		if (processor <= 0 || processor >= processorSlotCount || Interlocked.CompareExchange(ref Enabled, 0, 0) != 0 ||
+			Interlocked.CompareExchange(ref StartedProcessors[processor], 0, 0) != 0 || GetProcessorIndex() != 0)
+		{
+			Debug.WriteLineM1("E", "scheduler", "processor_revoke.invalid");
+			Debug.Fatal();
+		}
+		for (var index = processorSlotCount; index < Threads.Length; index++)
+		{
+			var thread = Threads[index];
+			if (thread.ProcessorIndex == processor && thread.ProcessorPinned && thread.Status != ThreadStatus.Empty)
+				Debug.WriteLineM1("W", "scheduler", "thread.processor_unavailable", "slot", (ulong)processor, "thread", (ulong)thread.ID);
+		}
+		SchedulerDispatch.RevokeProcessor(Threads, processorSlotCount, runnableThreadCounts, processor);
+	}
+
 	public static bool IsManagedFaultFrame(Pointer frame, Pointer stack)
 	{
 		if (StartedProcessors == null || CurrentThreads == null || Interlocked.CompareExchange(ref Enabled, 0, 0) == 0)
@@ -295,10 +312,11 @@ public static class Scheduler
 			return;
 		}
 
-		var workerCount = (int)Math.Min(processorSlotCount - 1L, (long)endIndex - startIndex - 1);
+		var workerCount = (int)Math.Min(StartedProcessorCount - 1L, (long)endIndex - startIndex - 1);
 		if (workerCount == 0)
 		{
-			action(startIndex);
+			for (var index = startIndex; index < endIndex; index++)
+				action(index);
 			return;
 		}
 
@@ -318,7 +336,7 @@ public static class Scheduler
 			var assigned = 0;
 			for (var processor = 0; processor < processorSlotCount && assigned < workerCount; processor++)
 			{
-				if (processor == caller)
+				if (processor == caller || Interlocked.CompareExchange(ref StartedProcessors[processor], 0, 0) == 0)
 					continue;
 				QueueParallelWork(parallelWorkers[processor], work, assigned + 1);
 				assigned++;
@@ -354,7 +372,7 @@ public static class Scheduler
 	public static uint CreateThreadOnProcessor(ThreadStart thread, int processorIndex, string name, SchedulerPriority priority)
 	{
 		Thread.GetPriorityValue(priority);
-		if (processorIndex < 0 || processorIndex >= processorSlotCount)
+		if (processorIndex < 0 || processorIndex >= processorSlotCount || runnableThreadCounts[processorIndex] < 0)
 		{
 			Debug.WriteLineM1("E", "scheduler", "thread.processor_slot_invalid");
 			Debug.Fatal();
@@ -377,7 +395,8 @@ public static class Scheduler
 	public static Thread CreateRecyclableThreadOnProcessor(ThreadStart thread, int processorIndex, string name, SchedulerPriority priority)
 	{
 		Thread.GetPriorityValue(priority);
-		if (!Platform.Scheduler.SupportsMonitorOwnershipAccounting() || processorIndex < 0 || processorIndex >= processorSlotCount)
+		if (!Platform.Scheduler.SupportsMonitorOwnershipAccounting() || processorIndex < 0 || processorIndex >= processorSlotCount ||
+			runnableThreadCounts[processorIndex] < 0)
 		{
 			Debug.WriteLineM1("E", "scheduler", "recyclable_thread.invalid");
 			Debug.Fatal();
@@ -910,6 +929,7 @@ public static class Scheduler
 		thread.Name = name;
 		thread.Priority = priority;
 		thread.RemainingQuantum = 0;
+		thread.ProcessorPinned = threadID >= processorSlotCount && processorIndex >= 0;
 		if (threadID >= processorSlotCount && processorIndex < 0)
 		{
 			processorIndex = ReserveLeastLoadedProcessor();
@@ -972,7 +992,10 @@ public static class Scheduler
 			workers[processor] = new ParallelWorkerSlot();
 		parallelWorkers = workers;
 		for (var processor = 0; processor < workers.Length; processor++)
-			workers[processor].Thread = CreateThread(ParallelWorker, DefaultStackSize, processor, false, "Parallel worker");
+		{
+			if (Interlocked.CompareExchange(ref StartedProcessors[processor], 0, 0) != 0)
+				workers[processor].Thread = CreateThread(ParallelWorker, DefaultStackSize, processor, false, "Parallel worker");
+		}
 	}
 
 	private static void QueueParallelWork(ParallelWorkerSlot worker, ParallelForWork work, int instance)
