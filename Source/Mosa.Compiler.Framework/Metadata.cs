@@ -27,6 +27,7 @@ public struct Metadata
 	public const string VariantTypeTable = "$VariantTypeTable$";
 
 	public const string ProtectedRegionTable = "$ProtectedRegionTable$";
+	public const string ExceptionFuncletTable = "$ExceptionFuncletTable$";
 
 	public const string GCData = "$GCData$";
 	public const string SafePointTable = "$SafePointTable$";

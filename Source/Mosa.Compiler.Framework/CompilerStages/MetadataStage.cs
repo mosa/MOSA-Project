@@ -592,7 +592,7 @@ public sealed class MetadataStage : BaseCompilerStage
 		var methodNameSymbol = EmitStringWithLength(Metadata.NameString + method.FullName, method.FullName);
 
 		// Emit method table
-		methodTableSymbol = Linker.DefineSymbol(symbolName, SectionKind.ROData, TypeLayout.NativePointerAlignment, ((uint)method.Signature.Parameters.Count + 9) * NativePointerSize);
+		methodTableSymbol = Linker.DefineSymbol(symbolName, SectionKind.ROData, TypeLayout.NativePointerAlignment, ((uint)method.Signature.Parameters.Count + 12) * NativePointerSize);
 		var writer = new BinaryWriter(methodTableSymbol.Stream);
 
 		// 1. Pointer to Name
@@ -643,7 +643,13 @@ public sealed class MetadataStage : BaseCompilerStage
 		// 9. Number of Parameters
 		writer.Write((uint)method.Signature.Parameters.Count, NativePointerSize);
 
-		// 10. Pointers to Parameter Definitions
+		// 10. Exception dispatch context slot offset
+		writer.Write(targetMethodData.ExceptionDispatchContextOffset, NativePointerSize);
+
+		// 11. Exception dispatch object slot offset
+		writer.Write(targetMethodData.ExceptionDispatchObjectOffset, NativePointerSize);
+
+		// 12. Pointers to Parameter Definitions
 		foreach (var parameter in method.Signature.Parameters)
 		{
 			// Create definition and get the symbol
@@ -653,6 +659,13 @@ public sealed class MetadataStage : BaseCompilerStage
 			Linker.Link(LinkType.AbsoluteAddress, NativePatchType, methodTableSymbol, writer.GetPosition(), parameterDefinitionSymbol, 0);
 			writer.WriteZeroBytes(NativePointerSize);
 		}
+
+		// 13. Pointer to exception funclet range table, after parameter definitions
+		if (targetMethodData.ExceptionFuncletRegions.Count > 0 && targetMethodData.HasCode)
+		{
+			Linker.Link(LinkType.AbsoluteAddress, NativePatchType, methodTableSymbol, writer.GetPosition(), Metadata.ExceptionFuncletTable + targetMethodData.Method.FullName, 0);
+		}
+		writer.WriteZeroBytes(NativePointerSize);
 
 		return methodTableSymbol;
 	}

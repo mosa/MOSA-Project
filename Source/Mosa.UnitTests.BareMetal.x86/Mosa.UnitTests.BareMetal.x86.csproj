@@ -9,6 +9,7 @@
 	<ItemGroup>
 		<ProjectReference Include="..\Mosa.Kernel.BareMetal.x86\Mosa.Kernel.BareMetal.x86.csproj" />
 		<ProjectReference Include="..\Mosa.UnitTests\Mosa.UnitTests.csproj" />
+		<ProjectReference Include="..\Mosa.UnitTests.x86\Mosa.UnitTests.x86.csproj" />
 	</ItemGroup>
 
 </Project>

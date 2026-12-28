@@ -72,6 +72,7 @@ public static class IR
 	public static readonly BaseInstruction Epilogue = new Epilogue();
 	public static readonly BaseInstruction ExceptionEnd = new ExceptionEnd();
 	public static readonly BaseInstruction ExceptionStart = new ExceptionStart();
+	public static readonly BaseInstruction ExceptionFuncletReturn = new ExceptionFuncletReturn();
 	public static readonly BaseInstruction FilterEnd = new FilterEnd();
 	public static readonly BaseInstruction FilterStart = new FilterStart();
 	public static readonly BaseInstruction FinallyEnd = new FinallyEnd();

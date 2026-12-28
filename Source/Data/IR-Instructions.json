@@ -420,10 +420,19 @@
 			"IgnoreDuringCodeGeneration": "true"
 		},
 		{
+			"Name": "ExceptionFuncletReturn",
+			"FamilyName": "IR",
+			"ResultCount": 0,
+			"OperandCount": 2,
+			"FlowControl": "Return"
+		},
+		{
 			"Name": "FilterEnd",
 			"FamilyName": "IR",
 			"ResultCount": 0,
-			"OperandCount": 0
+			"OperandCount": 1,
+			"FlowControl": "Return",
+			"IgnoreDuringCodeGeneration": "true"
 		},
 		{
 			"Name": "FilterStart",

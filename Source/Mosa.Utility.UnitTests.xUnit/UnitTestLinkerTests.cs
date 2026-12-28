@@ -16,7 +16,8 @@ public class UnitTestLinkerTests
 	public void HostTestMethodsExistInBareMetalAssembly()
 	{
 		using var module = ModuleDefMD.Load(Path.Combine(AppContext.BaseDirectory, "Mosa.UnitTests.dll"));
-		var types = module.GetTypes().ToDictionary(type => type.FullName);
+		using var x86Module = ModuleDefMD.Load(Path.Combine(AppContext.BaseDirectory, "Mosa.UnitTests.x86.dll"));
+		var types = module.GetTypes().Concat(x86Module.GetTypes()).ToLookup(type => type.FullName);
 		var methods = typeof(MosaUnitTestAttribute).Assembly.GetTypes()
 			.SelectMany(type => type.GetMethods())
 			.Where(method => method.IsDefined(typeof(MosaUnitTestAttribute)));
@@ -24,8 +25,9 @@ public class UnitTestLinkerTests
 		foreach (var method in methods)
 		{
 			var typeName = method.DeclaringType.FullName.Replace('+', '/');
-			Assert.True(types.TryGetValue(typeName, out var type), $"Bare-metal test type '{typeName}' is missing. Rebuild Mosa.UnitTests and Mosa.Utility.UnitTests together.");
-			Assert.Contains(type.Methods, candidate => candidate.Name == method.Name && candidate.MethodSig.Params.Count == method.GetParameters().Length);
+			var matchingTypes = types[typeName].ToArray();
+			Assert.NotEmpty(matchingTypes);
+			Assert.Contains(matchingTypes.SelectMany(type => type.Methods), candidate => candidate.Name == method.Name && candidate.MethodSig.Params.Count == method.GetParameters().Length);
 		}
 	}
 
