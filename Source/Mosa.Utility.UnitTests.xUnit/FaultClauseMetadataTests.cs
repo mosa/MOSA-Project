@@ -1,8 +1,10 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System.Reflection;
 using dnlib.DotNet;
 using dnlib.DotNet.Emit;
 using Mosa.UnitTests.FlowControl;
+using Mosa.Utility.UnitTests;
 using Xunit;
 
 namespace Mosa.Utility.UnitTests.xUnit;
@@ -22,6 +24,15 @@ public sealed class FaultClauseMetadataTests
 
 		Assert.Equal(7, ExceptionFilterTests.FaultException());
 		Assert.Equal(3, ExceptionFilterTests.FaultNormalLeave());
+	}
+
+	[Fact]
+	public void MethodOnlyDiscoveryValidatesFaultFixtures()
+	{
+		Assert.Single(Discovery.DiscoverUnitTests("ExceptionFilterTests.FaultNormalLeave"));
+		Assert.Single(Discovery.DiscoverUnitTests("ExceptionFilterTests.FaultException"));
+		Assert.True(FaultFixtureGuard.RequiresValidation(typeof(ExceptionFilterTests).GetMethod("FaultNormalLeave", BindingFlags.Public | BindingFlags.Static)));
+		Assert.False(FaultFixtureGuard.RequiresValidation(typeof(ExceptionFilterTests).GetMethod("ThrowFilter", BindingFlags.Public | BindingFlags.Static)));
 	}
 
 	[Fact]

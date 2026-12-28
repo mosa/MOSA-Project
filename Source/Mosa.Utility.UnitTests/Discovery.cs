@@ -13,9 +13,6 @@ public class Discovery
 
 	public static List<UnitTestInfo> DiscoverUnitTests(string filter = null, bool includeFuzzy = false)
 	{
-		if (filter == null || filter.Contains("ExceptionFilterTests"))
-			FaultFixtureGuard.Validate();
-
 		var unitTests = new List<UnitTestInfo>();
 
 		var assemblies = new List<Assembly> { typeof(MosaUnitTestAttribute).Assembly };
@@ -39,6 +36,9 @@ public class Discovery
 
 			if (filter != null && !fullMethodName.Contains(filter))
 				continue;
+
+			if (FaultFixtureGuard.RequiresValidation(method))
+				FaultFixtureGuard.Validate();
 
 			foreach (var attribute in GetUnitTestAttributes(method))
 			{

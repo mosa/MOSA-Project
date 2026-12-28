@@ -1,5 +1,6 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System.Reflection;
 using dnlib.DotNet;
 using dnlib.DotNet.Emit;
 using Mosa.UnitTests;
@@ -22,6 +23,12 @@ internal static class FaultFixtureGuard
 
 		ValidateMethod(type, "FaultException", expectedHandlers: 2, path);
 		ValidateMethod(type, "FaultNormalLeave", expectedHandlers: 1, path);
+	}
+
+	internal static bool RequiresValidation(MethodInfo method)
+	{
+		return method.DeclaringType?.FullName == "Mosa.UnitTests.FlowControl.ExceptionFilterTests"
+			&& (method.Name == "FaultException" || method.Name == "FaultNormalLeave");
 	}
 
 	private static void ValidateMethod(TypeDef type, string methodName, int expectedHandlers, string path)
