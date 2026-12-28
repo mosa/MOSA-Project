@@ -262,9 +262,14 @@ public sealed class FrameBuffer32
 		}
 		else
 		{
-			var wb = buffer.Width * 4;
-			var count = Math.Clamp(wb, 0, (Width - x) * 4);
-			for (var h = 0; h < Math.Clamp(buffer.Height, 0, Height - y); h++)
+			if (x >= Width || y >= Height)
+				return;
+
+			var wb = buffer.Width * BytesPerPixel;
+			var count = Math.Clamp(buffer.Width, 0, Width - x) * BytesPerPixel;
+			var height = Math.Clamp(buffer.Height, 0, Height - y);
+
+			for (var h = 0u; h < height; h++)
 				Internal.MemoryCopy(
 					Buffer.Address + (Width * (y + h) + x) * BytesPerPixel,
 					buffer.Buffer.Address + wb * h,
