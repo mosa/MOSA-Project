@@ -2,9 +2,9 @@
 
 using Mosa.Runtime.Metadata;
 
-namespace Mosa.Runtime.x86;
+namespace Mosa.Runtime;
 
-internal struct ActiveExceptionFilter
+public struct ActiveExceptionFilter
 {
 	public Pointer BoundaryFrame;
 	public ExceptionDispatchContext Context;

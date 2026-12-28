@@ -190,6 +190,147 @@ public static class Internal
 
 	#region Memory Manipulation
 
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public static void MemorySet_4(Pointer dest, byte value)
+	{
+		dest.Store32(0, value * 0x01010101u);
+	}
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public static void MemorySet_8(Pointer dest, byte value)
+	{
+		var word = value * 0x0101010101010101UL;
+		dest.Store64(0, word);
+	}
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public static void MemorySet_12(Pointer dest, byte value)
+	{
+		var word = value * 0x0101010101010101UL;
+		dest.Store64(0, word);
+		dest.Store64(4, word);
+	}
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public static void MemorySet_16(Pointer dest, byte value)
+	{
+		var word = value * 0x0101010101010101UL;
+		dest.Store64(0, word);
+		dest.Store64(8, word);
+	}
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public static void MemorySet_24(Pointer dest, byte value)
+	{
+		var word = value * 0x0101010101010101UL;
+		dest.Store64(0, word);
+		dest.Store64(8, word);
+		dest.Store64(16, word);
+	}
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public static void MemorySet_32(Pointer dest, byte value)
+	{
+		var word = value * 0x0101010101010101UL;
+		dest.Store64(0, word);
+		dest.Store64(8, word);
+		dest.Store64(16, word);
+		dest.Store64(24, word);
+	}
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public static void MemorySet_48(Pointer dest, byte value)
+	{
+		var word = value * 0x0101010101010101UL;
+		dest.Store64(0, word);
+		dest.Store64(8, word);
+		dest.Store64(16, word);
+		dest.Store64(24, word);
+		dest.Store64(32, word);
+		dest.Store64(40, word);
+	}
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public static void MemorySet_64(Pointer dest, byte value)
+	{
+		var word = value * 0x0101010101010101UL;
+		dest.Store64(0, word);
+		dest.Store64(8, word);
+		dest.Store64(16, word);
+		dest.Store64(24, word);
+		dest.Store64(32, word);
+		dest.Store64(40, word);
+		dest.Store64(48, word);
+		dest.Store64(56, word);
+	}
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public static void MemoryCopy_4(Pointer dest, Pointer src)
+	{
+		dest.Store32(0, src.Load32(0));
+	}
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public static void MemoryCopy_8(Pointer dest, Pointer src)
+	{
+		dest.Store64(0, src.Load64(0));
+	}
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public static void MemoryCopy_12(Pointer dest, Pointer src)
+	{
+		dest.Store64(0, src.Load64(0));
+		dest.Store64(4, src.Load64(4));
+	}
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public static void MemoryCopy_16(Pointer dest, Pointer src)
+	{
+		dest.Store64(0, src.Load64(0));
+		dest.Store64(8, src.Load64(8));
+	}
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public static void MemoryCopy_24(Pointer dest, Pointer src)
+	{
+		dest.Store64(0, src.Load64(0));
+		dest.Store64(8, src.Load64(8));
+		dest.Store64(16, src.Load64(16));
+	}
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public static void MemoryCopy_32(Pointer dest, Pointer src)
+	{
+		dest.Store64(0, src.Load64(0));
+		dest.Store64(8, src.Load64(8));
+		dest.Store64(16, src.Load64(16));
+		dest.Store64(24, src.Load64(24));
+	}
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public static void MemoryCopy_48(Pointer dest, Pointer src)
+	{
+		dest.Store64(0, src.Load64(0));
+		dest.Store64(8, src.Load64(8));
+		dest.Store64(16, src.Load64(16));
+		dest.Store64(24, src.Load64(24));
+		dest.Store64(32, src.Load64(32));
+		dest.Store64(40, src.Load64(40));
+	}
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public static void MemoryCopy_64(Pointer dest, Pointer src)
+	{
+		dest.Store64(0, src.Load64(0));
+		dest.Store64(8, src.Load64(8));
+		dest.Store64(16, src.Load64(16));
+		dest.Store64(24, src.Load64(24));
+		dest.Store64(32, src.Load64(32));
+		dest.Store64(40, src.Load64(40));
+		dest.Store64(48, src.Load64(48));
+		dest.Store64(56, src.Load64(56));
+	}
+
 	[MethodImpl(MethodImplOptions.InternalCall)]
 	private static extern bool RequiresAlignedMemoryAccess();
 
@@ -676,76 +817,6 @@ public static class Internal
 		}
 
 		return new MethodDefinition(Pointer.Zero);
-	}
-
-	[MethodImpl(MethodImplOptions.NoInlining)]
-	public static ProtectedRegionDefinition GetProtectedRegionEntryByAddress(Pointer address, TypeDefinition exceptionType, MethodDefinition methodDef)
-	{
-		var protectedRegionTable = methodDef.ProtectedRegionTable;
-
-		if (protectedRegionTable.IsNull)
-		{
-			return new ProtectedRegionDefinition(Pointer.Zero);
-		}
-
-		var method = methodDef.Method;
-
-		if (method.IsNull)
-		{
-			return new ProtectedRegionDefinition(Pointer.Zero);
-		}
-
-		uint offset = (uint)method.GetOffset(address);
-		uint entries = protectedRegionTable.NumberOfRegions;
-
-		var protectedRegionDefinition = new ProtectedRegionDefinition(Pointer.Zero);
-		uint currentStart = uint.MinValue;
-		uint currentEnd = uint.MaxValue;
-		uint entry = 0;
-
-		while (entry < entries)
-		{
-			var prDef = protectedRegionTable.GetProtectedRegionDefinition(entry);
-
-			uint start = prDef.StartOffset;
-			uint end = prDef.EndOffset;
-
-			if (offset >= start && offset < end && start >= currentStart && end < currentEnd)
-			{
-				var handlerType = prDef.HandlerType;
-				var exType = prDef.ExceptionType;
-
-				// If the handler is a finally clause, accept without testing
-				// If the handler is a exception clause, accept if the exception type is in the is within the inheritance chain of the exception object
-				if (handlerType == ExceptionHandlerType.Finally || handlerType == ExceptionHandlerType.Fault ||
-					(handlerType == ExceptionHandlerType.Exception && Runtime.Internal.IsTypeInInheritanceChain(exType, exceptionType)))
-				{
-					protectedRegionDefinition = prDef;
-					currentStart = start;
-					currentEnd = end;
-				}
-			}
-
-			entry++;
-		}
-
-		return protectedRegionDefinition;
-	}
-
-	public static bool RequiresTwoPhaseDispatch(MethodDefinition method)
-	{
-		var table = method.ProtectedRegionTable;
-		if (table.IsNull)
-			return false;
-
-		for (uint index = 0; index < table.NumberOfRegions; index++)
-		{
-			var type = table.GetProtectedRegionDefinition(index).HandlerType;
-			if (type == ExceptionHandlerType.Filter || type == ExceptionHandlerType.Fault)
-				return true;
-		}
-
-		return false;
 	}
 
 	public static bool IsOffsetWithinProtectedRegion(uint offset, ProtectedRegionDefinition region)

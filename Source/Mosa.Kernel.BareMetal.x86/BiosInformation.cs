@@ -11,13 +11,13 @@ internal static class BiosInformation
 		if (!Debug.IsEnabled)
 			return;
 
-		if (Multiboot.Protocol != BootProtocol.MultibootV2 || !Multiboot.V2.TryGetTag(15, out var tag, out var tagSize) || tagSize < 8)
+		if (Multiboot.Protocol != BootProtocol.MultibootV2 || !Multiboot.V2.TryGetTag(13, out var tag, out var tagSize) || tagSize < 8)
 		{
 			Debug.WriteLineM1("W", "firmware", "bios.entry_unavailable");
 			return;
 		}
 
-		var tableLength = tag.Load32(4);
+		var tableLength = tagSize - 8;
 		if (!SmbiosInventory.TryGetMultibootTableRange(tagSize, tableLength, out var tableOffset))
 		{
 			Debug.WriteLineM1("W", "firmware", "bios.table_unavailable");

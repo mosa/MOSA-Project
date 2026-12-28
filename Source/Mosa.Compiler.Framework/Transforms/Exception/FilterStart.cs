@@ -25,5 +25,6 @@ public sealed class FilterStart : BaseExceptionTransform
 		context.SetInstruction(IR.KillAll);
 		context.AppendInstruction(IR.Gen, transform.ExceptionRegister);
 		context.AppendInstruction(IR.MoveObject, exceptionVirtualRegister, transform.ExceptionRegister);
+		SaveLinkRegister(context, transform, false);
 	}
 }

@@ -3,7 +3,8 @@ param(
 	[ValidateSet(2, 4, 8)][int]$Cores = 2,
 	[switch]$ExperimentalScheduler,
 	[switch]$IdleWakeupProbe,
-	[string]$OutputRoot = [System.IO.Path]::GetTempPath()
+	[string]$OutputRoot = [System.IO.Path]::GetTempPath(),
+	[ValidateRange(1, 600)][int]$TimeoutSeconds = 45
 )
 
 $ErrorActionPreference = 'Stop'
@@ -38,7 +39,7 @@ if ($IdleWakeupProbe) {
 
 $launcher = Join-Path $bin 'Mosa.Tool.Launcher.Console.dll'
 $image = Join-Path $bin 'MulticoreLockStress.dll'
-$result = & dotnet $launcher $image -cores $Cores "-o$Optimization" -check -test -serial-output-all -timeout 45 `
+$result = & dotnet $launcher $image -cores $Cores "-o$Optimization" -check -test -serial-output-all -timeout $TimeoutSeconds `
 	-bootoptions $bootOptions -s "DefaultFolder=$runtime" `
 	-s "TemporaryFolder=$runtime" -s "Image.Folder=$runtime" 2>&1 | Out-String
 $exitCode = $LASTEXITCODE

@@ -11,28 +11,8 @@ public static class Internal
 	public static void ExceptionHandler()
 	{
 		var exceptionObject = Intrinsic.GetExceptionRegister();
-		var stackFrame = Runtime.Internal.GetStackFrame(1);
-		var exceptionType = new TypeDefinition(Runtime.Internal.GetTypeDefinition(exceptionObject));
+		var initialStackFrame = Runtime.Internal.GetStackFrame(1);
 
-		for (var depth = 0u; ; depth++)
-		{
-			var returnAddress = Runtime.Internal.GetReturnAddressFromStackFrame(stackFrame);
-			if (returnAddress.IsNull)
-				Runtime.Internal.Fault(0xBAD00002, depth);
-
-			var method = Runtime.Internal.GetMethodDefinitionViaMethodExceptionLookup(returnAddress);
-			if (!method.IsNull)
-			{
-				var region = Runtime.Internal.GetProtectedRegionEntryByAddress(returnAddress - 1, exceptionType, method);
-				if (!region.IsNull)
-				{
-					var frame = Runtime.Internal.GetPreviousStackFrame(stackFrame);
-					var stack = frame - (method.StackSize & 0xFFFF);
-					Native.FrameJump(method.Method + region.HandlerOffset, stack, frame, exceptionObject);
-				}
-			}
-
-			stackFrame = Runtime.Internal.GetPreviousStackFrame(stackFrame);
-		}
+		Runtime.ExceptionDispatcher.Dispatch(ExceptionDispatchPlatform.Instance, exceptionObject, initialStackFrame);
 	}
 }
