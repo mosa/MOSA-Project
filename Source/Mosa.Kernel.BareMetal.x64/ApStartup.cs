@@ -18,6 +18,7 @@ internal static class ApStartup
 	private static int[] slots;
 	private static uint[] apicIdsBySlot;
 	private static int[] ready;
+	private static int[] schedulerAdmission;
 	private static int release;
 	private static bool injectStartupTimeout;
 	private static bool injectHandoffFailure;
@@ -276,6 +277,7 @@ internal static class ApStartup
 			ProcessorInformation.SetTopology(activeTopology[slot]);
 		ProcessorCount = activeCount;
 		IsEnabled = activeCount > 1;
+		schedulerAdmission = new int[activeCount];
 		WakeupIpi.Initialize(activeCount);
 		if (activeCount > 1)
 		{
@@ -390,7 +392,8 @@ internal static class ApStartup
 		if (slot <= 0 || slot >= ProcessorCount)
 			ParkRejectedProcessor();
 		Native.Cli();
-		TlbShootdown.RegisterProcessor();
+		if (!TlbShootdown.RegisterProcessor() || Interlocked.CompareExchange(ref schedulerAdmission[slot], 1, 0) != 0)
+			ParkRejectedProcessor();
 		BareMetal.Scheduler.Start();
 		Debug.Fatal();
 	}
