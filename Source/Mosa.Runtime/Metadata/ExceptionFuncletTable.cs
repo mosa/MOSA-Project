@@ -12,29 +12,33 @@ public struct ExceptionFuncletTable
 	public ExceptionFuncletTable(Pointer ptr) => this.ptr = ptr;
 
 	public bool IsNull => ptr.IsNull;
-	public uint Count => ptr.Load32();
 
 	public bool Contains(uint clauseIndex, uint addressOffset)
 	{
-		var cursor = ptr + Pointer.Size;
+		if (ptr.IsNull)
+			return false;
 
-		for (var clause = 0u; clause < Count; clause++)
+		var pointerSize = (uint)Pointer.Size;
+		var tableSize = ptr.Load32();
+		if (tableSize < pointerSize * 2 || (tableSize % pointerSize) != 0)
+			return false;
+
+		var words = new PointerWords(ptr, tableSize / pointerSize);
+		return ExceptionFuncletTableParser.Contains(words, pointerSize, clauseIndex, addressOffset);
+	}
+
+	private readonly struct PointerWords : IExceptionFuncletTableWords
+	{
+		private readonly Pointer ptr;
+
+		public PointerWords(Pointer ptr, uint length)
 		{
-			var currentClause = cursor.Load32();
-			var rangeCount = cursor.Load32(Pointer.Size);
-			cursor += Pointer.Size * 2;
-
-			for (var range = 0u; range < rangeCount; range++)
-			{
-				var start = cursor.Load32();
-				var end = cursor.Load32(Pointer.Size);
-				cursor += Pointer.Size * 2;
-
-				if (currentClause == clauseIndex && addressOffset >= start && addressOffset < end)
-					return true;
-			}
+			this.ptr = ptr;
+			Length = length;
 		}
 
-		return false;
+		public uint Length { get; }
+
+		public uint Read(uint index) => ptr.Load32(index * (uint)Pointer.Size);
 	}
 }

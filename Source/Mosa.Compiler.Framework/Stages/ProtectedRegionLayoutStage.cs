@@ -58,6 +58,7 @@ public sealed class ProtectedRegionLayoutStage : BaseMethodCompilerStage
 		var symbol = Linker.DefineSymbol(Metadata.ExceptionFuncletTable + Method.FullName, SectionKind.ROData, Architecture.NativeAlignment, 0);
 		var writer = new BinaryWriter(symbol.Stream);
 		writer.Write(0, TypeLayout.NativePointerSize);
+		writer.Write(0, TypeLayout.NativePointerSize);
 		var count = 0u;
 
 		foreach (var funclet in MethodData.ExceptionFuncletRegions)
@@ -87,6 +88,7 @@ public sealed class ProtectedRegionLayoutStage : BaseMethodCompilerStage
 		}
 
 		writer.SetPosition(0);
+		writer.Write(checked((uint)symbol.Stream.Length), TypeLayout.NativePointerSize);
 		writer.Write(count, TypeLayout.NativePointerSize);
 	}
 

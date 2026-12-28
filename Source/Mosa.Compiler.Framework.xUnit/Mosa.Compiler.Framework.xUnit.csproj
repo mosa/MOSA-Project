@@ -26,6 +26,7 @@
 
 	<ItemGroup>
 		<Compile Include="..\Mosa.Runtime\Math\Conversion.cs" Link="Runtime\Conversion.cs" />
+		<Compile Include="..\Mosa.Runtime\Metadata\ExceptionFuncletTableParser.cs" Link="Runtime\ExceptionFuncletTableParser.cs" />
 	</ItemGroup>
 
 	<ItemGroup>
