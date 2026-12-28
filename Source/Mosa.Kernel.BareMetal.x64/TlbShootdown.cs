@@ -11,6 +11,8 @@ internal static class TlbShootdown
 {
 	internal const uint Vector = InterruptVector.TlbShootdown;
 	private const int PollLimit = 10000000;
+	private const int Online = 1;
+	private const int Revoked = 2;
 	private static int initialized;
 	private static int generation;
 	private static int sequence;
@@ -58,7 +60,7 @@ internal static class TlbShootdown
 		}
 	}
 
-	internal static void RegisterProcessor()
+	internal static bool RegisterProcessor()
 	{
 		var state = PageTable.LockMappings();
 		try
@@ -66,10 +68,33 @@ internal static class TlbShootdown
 			if (Interlocked.CompareExchange(ref initialized, 0, 0) == 0)
 				Debug.Fatal();
 			var slot = GetProcessorIndex();
-			if (slot <= 0 || slot >= online.Length || Interlocked.CompareExchange(ref online[slot], 0, 0) != 0)
+			if (slot <= 0 || slot >= online.Length)
+				Debug.Fatal();
+			var status = Interlocked.CompareExchange(ref online[slot], 0, 0);
+			if (status == Revoked)
+				return false;
+			if (status != 0)
 				Debug.Fatal();
 			FlushAll();
-			Interlocked.Exchange(ref online[slot], 1);
+			Interlocked.Exchange(ref online[slot], Online);
+			return true;
+		}
+		finally
+		{
+			PageTable.UnlockMappings(state);
+		}
+	}
+
+	internal static bool IsProcessorRevoked(int slot) => Interlocked.CompareExchange(ref online[slot], 0, 0) == Revoked;
+
+	internal static void RevokeProcessor(int slot)
+	{
+		var state = PageTable.LockMappings();
+		try
+		{
+			if (Interlocked.CompareExchange(ref initialized, 0, 0) == 0 || slot <= 0 || slot >= online.Length)
+				Debug.Fatal();
+			Interlocked.Exchange(ref online[slot], Revoked);
 		}
 		finally
 		{
@@ -85,11 +110,13 @@ internal static class TlbShootdown
 			return;
 		var processors = online;
 		var current = GetProcessorIndex();
-		if (current < 0 || current >= processors.Length || Interlocked.CompareExchange(ref processors[current], 0, 0) == 0)
+		if (current < 0 || current >= processors.Length)
 		{
 			Debug.WriteLineM1("E", "memory", "x64_tlb.initiator_unregistered");
 			Debug.Fatal();
 		}
+		if (Interlocked.CompareExchange(ref processors[current], 0, 0) != Online)
+			return;
 		var next = unchecked(sequence + 1);
 		if (next == 0)
 			next = 1;
@@ -100,7 +127,7 @@ internal static class TlbShootdown
 		Interlocked.Exchange(ref generation, next);
 		for (var slot = 0; slot < processors.Length; slot++)
 		{
-			if (slot == current || Interlocked.CompareExchange(ref processors[slot], 0, 0) == 0)
+			if (slot == current || Interlocked.CompareExchange(ref processors[slot], 0, 0) != Online)
 				continue;
 			if (!LocalAPIC.TrySendShootdown(apicMapping, (byte)apicIds[slot]))
 			{
@@ -110,7 +137,7 @@ internal static class TlbShootdown
 		}
 		for (var slot = 0; slot < processors.Length; slot++)
 		{
-			if (slot == current || Interlocked.CompareExchange(ref processors[slot], 0, 0) == 0)
+			if (slot == current || Interlocked.CompareExchange(ref processors[slot], 0, 0) != Online)
 				continue;
 			for (var attempt = 0; Interlocked.CompareExchange(ref acknowledged[slot], 0, 0) != next; attempt++)
 			{
@@ -132,7 +159,7 @@ internal static class TlbShootdown
 			return;
 		var processors = online;
 		var slot = GetProcessorIndex();
-		if (slot < 0 || slot >= processors.Length || Interlocked.CompareExchange(ref processors[slot], 0, 0) == 0 ||
+		if (slot < 0 || slot >= processors.Length || Interlocked.CompareExchange(ref processors[slot], 0, 0) != Online ||
 			Interlocked.CompareExchange(ref acknowledged[slot], 0, 0) == currentGeneration)
 			return;
 		Native.Invlpg(unchecked((ulong)Interlocked.CompareExchange(ref address, 0, 0)));

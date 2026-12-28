@@ -118,6 +118,26 @@ public static class Scheduler
 
 	internal static bool HasCurrentThread => IsCurrentProcessorStarted && GetCurrentThread() != null;
 
+	public static void RevokeProcessorSlot(int processor)
+	{
+		if (processor <= 0 || processor >= processorSlotCount || Interlocked.CompareExchange(ref Enabled, 0, 0) != 0 ||
+			Interlocked.CompareExchange(ref StartedProcessors[processor], 0, 0) != 0 || GetProcessorIndex() != 0)
+		{
+			Debug.WriteLineM1("E", "scheduler", "processor_revoke.invalid");
+			Debug.Fatal();
+		}
+		for (var index = processorSlotCount; index < Threads.Length; index++)
+		{
+			var thread = Threads[index];
+			if (thread.ProcessorIndex == processor && thread.ProcessorWorker && thread.Status != ThreadStatus.Empty)
+			{
+				Debug.WriteLineM1("E", "scheduler", "processor_worker.revoke_invalid", "name", thread.Name, "slot", (ulong)processor);
+				Debug.Fatal();
+			}
+		}
+		SchedulerDispatch.RevokeProcessor(Threads, processorSlotCount, runnableThreadCounts, processor);
+	}
+
 	public static bool IsManagedFaultFrame(Pointer frame, Pointer stack)
 	{
 		if (StartedProcessors == null || CurrentThreads == null || Interlocked.CompareExchange(ref Enabled, 0, 0) == 0)
@@ -295,10 +315,11 @@ public static class Scheduler
 			return;
 		}
 
-		var workerCount = (int)Math.Min(processorSlotCount - 1L, (long)endIndex - startIndex - 1);
+		var workerCount = (int)Math.Min(StartedProcessorCount - 1L, (long)endIndex - startIndex - 1);
 		if (workerCount == 0)
 		{
-			action(startIndex);
+			for (var index = startIndex; index < endIndex; index++)
+				action(index);
 			return;
 		}
 
@@ -318,7 +339,7 @@ public static class Scheduler
 			var assigned = 0;
 			for (var processor = 0; processor < processorSlotCount && assigned < workerCount; processor++)
 			{
-				if (processor == caller)
+				if (processor == caller || Interlocked.CompareExchange(ref StartedProcessors[processor], 0, 0) == 0)
 					continue;
 				QueueParallelWork(parallelWorkers[processor], work, assigned + 1);
 				assigned++;
@@ -338,8 +359,8 @@ public static class Scheduler
 	}
 
 	/// <summary>
-	/// Creates a thread bound to a scheduler slot. The caller must ensure that the processor starts scheduling;
-	/// otherwise the thread will not run. Threads cannot migrate after placement.
+	/// Creates a thread bound to a scheduler slot. A revoked, never-started slot is redirected to the BSP;
+	/// otherwise the caller must ensure that the processor starts scheduling. Running threads do not migrate.
 	/// </summary>
 	public static uint CreateThreadOnProcessor(ThreadStart thread, int processorIndex)
 	{
@@ -360,6 +381,7 @@ public static class Scheduler
 			Debug.Fatal();
 		}
 
+		processorIndex = ResolvePinnedProcessor(processorIndex);
 		return CreateThread(thread, DefaultStackSize, processorIndex, false, name, priority).Index;
 	}
 
@@ -382,7 +404,31 @@ public static class Scheduler
 			Debug.WriteLineM1("E", "scheduler", "recyclable_thread.invalid");
 			Debug.Fatal();
 		}
+		processorIndex = ResolvePinnedProcessor(processorIndex);
 		return CreateThread(thread, DefaultStackSize, processorIndex, true, name, priority);
+	}
+
+	private static int ResolvePinnedProcessor(int processorIndex)
+	{
+		if (Interlocked.CompareExchange(ref runnableThreadCounts[processorIndex], 0, 0) >= 0)
+			return processorIndex;
+		Debug.WriteLineM1("W", "scheduler", "thread.processor_redirected", "slot", (ulong)processorIndex);
+		return 0;
+	}
+
+	internal static Thread CreateProcessorWorkerOnProcessor(ThreadStart thread, int processorIndex, string name = null)
+	{
+		if (processorIndex < 0 || processorIndex >= processorSlotCount)
+		{
+			Debug.WriteLineM1("E", "scheduler", "processor_worker.slot_invalid");
+			Debug.Fatal();
+		}
+		if (Interlocked.CompareExchange(ref runnableThreadCounts[processorIndex], 0, 0) < 0)
+		{
+			Debug.WriteLineM1("W", "scheduler", "processor_worker.slot_revoked", "slot", (ulong)processorIndex);
+			return null;
+		}
+		return CreateThread(thread, DefaultStackSize, processorIndex, false, name, SchedulerPriority.Medium, true);
 	}
 
 	/// <summary>
@@ -740,13 +786,13 @@ public static class Scheduler
 
 	#region Private API
 
-	private static Thread CreateThread(ThreadStart thread, uint stackSize, int processorIndex, bool recyclable = false, string name = null, SchedulerPriority priority = SchedulerPriority.Medium)
+	private static Thread CreateThread(ThreadStart thread, uint stackSize, int processorIndex, bool recyclable = false, string name = null, SchedulerPriority priority = SchedulerPriority.Medium, bool processorWorker = false)
 	{
 		Debug.WriteLineM1("T", "scheduler", "thread.create.begin");
 
 		var address = GetAddress(thread);
 
-		var newthread = CreateThread(address, stackSize, processorIndex, recyclable, name, priority);
+		var newthread = CreateThread(address, stackSize, processorIndex, recyclable, name, priority, processorWorker);
 
 		Debug.WriteLineM1("T", "scheduler", "thread.create.complete");
 
@@ -845,7 +891,7 @@ public static class Scheduler
 		return Intrinsic.GetDelegateTargetAddress(d);
 	}
 
-	private static Thread CreateThread(Pointer methodAddress, uint stackSize, int processorIndex, bool recyclable, string name, SchedulerPriority priority)
+	private static Thread CreateThread(Pointer methodAddress, uint stackSize, int processorIndex, bool recyclable, string name, SchedulerPriority priority, bool processorWorker)
 	{
 		Debug.WriteLineM1("T", "scheduler", "thread.create_with_stack.begin");
 
@@ -858,14 +904,14 @@ public static class Scheduler
 		}
 
 		var pages = (stackSize + Page.Size - 1) / Page.Size;
-		var thread = CreateThread(methodAddress, pages, index, processorIndex, name, priority);
+		var thread = CreateThread(methodAddress, pages, index, processorIndex, name, priority, processorWorker);
 
 		Debug.WriteLineM1("T", "scheduler", "thread.create_with_stack.complete");
 
 		return thread;
 	}
 
-	private static Thread CreateThread(Pointer methodAddress, uint pages, uint threadID, int processorIndex, string name = null, SchedulerPriority priority = SchedulerPriority.Medium)
+	private static Thread CreateThread(Pointer methodAddress, uint pages, uint threadID, int processorIndex, string name = null, SchedulerPriority priority = SchedulerPriority.Medium, bool processorWorker = false)
 	{
 		Debug.WriteLineM1("T", "scheduler", "thread.create_on_processor.begin");
 
@@ -910,6 +956,8 @@ public static class Scheduler
 		thread.Name = name;
 		thread.Priority = priority;
 		thread.RemainingQuantum = 0;
+		thread.ProcessorPinned = threadID >= processorSlotCount && processorIndex >= 0;
+		thread.ProcessorWorker = processorWorker;
 		if (threadID >= processorSlotCount && processorIndex < 0)
 		{
 			processorIndex = ReserveLeastLoadedProcessor();
@@ -972,7 +1020,10 @@ public static class Scheduler
 			workers[processor] = new ParallelWorkerSlot();
 		parallelWorkers = workers;
 		for (var processor = 0; processor < workers.Length; processor++)
-			workers[processor].Thread = CreateThread(ParallelWorker, DefaultStackSize, processor, false, "Parallel worker");
+		{
+			if (Interlocked.CompareExchange(ref StartedProcessors[processor], 0, 0) != 0)
+				workers[processor].Thread = CreateProcessorWorkerOnProcessor(ParallelWorker, processor, "Parallel worker");
+		}
 	}
 
 	private static void QueueParallelWork(ParallelWorkerSlot worker, ParallelForWork work, int instance)
