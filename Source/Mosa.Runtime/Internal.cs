@@ -264,6 +264,73 @@ public static class Internal
 		dest.Store64(56, word);
 	}
 
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public static void MemoryCopy_4(Pointer dest, Pointer src)
+	{
+		dest.Store32(0, src.Load32(0));
+	}
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public static void MemoryCopy_8(Pointer dest, Pointer src)
+	{
+		dest.Store64(0, src.Load64(0));
+	}
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public static void MemoryCopy_12(Pointer dest, Pointer src)
+	{
+		dest.Store64(0, src.Load64(0));
+		dest.Store64(4, src.Load64(4));
+	}
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public static void MemoryCopy_16(Pointer dest, Pointer src)
+	{
+		dest.Store64(0, src.Load64(0));
+		dest.Store64(8, src.Load64(8));
+	}
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public static void MemoryCopy_24(Pointer dest, Pointer src)
+	{
+		dest.Store64(0, src.Load64(0));
+		dest.Store64(8, src.Load64(8));
+		dest.Store64(16, src.Load64(16));
+	}
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public static void MemoryCopy_32(Pointer dest, Pointer src)
+	{
+		dest.Store64(0, src.Load64(0));
+		dest.Store64(8, src.Load64(8));
+		dest.Store64(16, src.Load64(16));
+		dest.Store64(24, src.Load64(24));
+	}
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public static void MemoryCopy_48(Pointer dest, Pointer src)
+	{
+		dest.Store64(0, src.Load64(0));
+		dest.Store64(8, src.Load64(8));
+		dest.Store64(16, src.Load64(16));
+		dest.Store64(24, src.Load64(24));
+		dest.Store64(32, src.Load64(32));
+		dest.Store64(40, src.Load64(40));
+	}
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public static void MemoryCopy_64(Pointer dest, Pointer src)
+	{
+		dest.Store64(0, src.Load64(0));
+		dest.Store64(8, src.Load64(8));
+		dest.Store64(16, src.Load64(16));
+		dest.Store64(24, src.Load64(24));
+		dest.Store64(32, src.Load64(32));
+		dest.Store64(40, src.Load64(40));
+		dest.Store64(48, src.Load64(48));
+		dest.Store64(56, src.Load64(56));
+	}
+
 	[MethodImpl(MethodImplOptions.InternalCall)]
 	private static extern bool RequiresAlignedMemoryAccess();
 
