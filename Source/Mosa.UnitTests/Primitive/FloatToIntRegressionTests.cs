@@ -37,4 +37,25 @@ public static class FloatToIntRegressionTests
 
 		return (int)value == (int)infinity;
 	}
+
+	[MosaUnitTest(0x417000001C000000L, 16777217L)]
+	[MosaUnitTest(unchecked((long)0xC17000001C000000UL), -16777217L)]
+	[MosaUnitTest(0x7FF8000000000000L, 0L)]
+	public static bool DoubleToLongPreservesDoublePrecision(long bits, long expected)
+	{
+		var value = BitConverter.Int64BitsToDouble(bits);
+
+		return (long)value == expected;
+	}
+
+	[MosaUnitTest(0x3FC00000, 1UL)]
+	[MosaUnitTest(0x5F000000, 9223372036854775808UL)]
+	[MosaUnitTest(0x5F7FFFFF, 18446742974197923840UL)]
+	[MosaUnitTest(0x7FC00000, 0UL)]
+	public static bool SingleToUnsignedLongHandlesFullRange(int bits, ulong expected)
+	{
+		var value = BitConverter.Int32BitsToSingle(bits);
+
+		return (ulong)value == expected;
+	}
 }
