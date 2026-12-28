@@ -592,7 +592,7 @@ public sealed class MetadataStage : BaseCompilerStage
 		var methodNameSymbol = EmitStringWithLength(Metadata.NameString + method.FullName, method.FullName);
 
 		// Emit method table
-		methodTableSymbol = Linker.DefineSymbol(symbolName, SectionKind.ROData, TypeLayout.NativePointerAlignment, ((uint)method.Signature.Parameters.Count + 11) * NativePointerSize);
+		methodTableSymbol = Linker.DefineSymbol(symbolName, SectionKind.ROData, TypeLayout.NativePointerAlignment, ((uint)method.Signature.Parameters.Count + 12) * NativePointerSize);
 		var writer = new BinaryWriter(methodTableSymbol.Stream);
 
 		// 1. Pointer to Name
@@ -659,6 +659,13 @@ public sealed class MetadataStage : BaseCompilerStage
 			Linker.Link(LinkType.AbsoluteAddress, NativePatchType, methodTableSymbol, writer.GetPosition(), parameterDefinitionSymbol, 0);
 			writer.WriteZeroBytes(NativePointerSize);
 		}
+
+		// 13. Pointer to exception funclet range table, after parameter definitions
+		if (targetMethodData.ExceptionFuncletRegions.Count > 0 && targetMethodData.HasCode)
+		{
+			Linker.Link(LinkType.AbsoluteAddress, NativePatchType, methodTableSymbol, writer.GetPosition(), Metadata.ExceptionFuncletTable + targetMethodData.Method.FullName, 0);
+		}
+		writer.WriteZeroBytes(NativePointerSize);
 
 		return methodTableSymbol;
 	}

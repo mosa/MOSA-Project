@@ -18,6 +18,9 @@ public sealed class FilterStart : BaseExceptionTransform
 		transform.BasicBlocks.RemoveHeaderBlock(context.Block);
 
 		var exceptionVirtualRegister = context.Result;
+		var handler = FindImmediateExceptionHandler(transform, context.Block.Label);
+		var clauseIndex = transform.Method.ExceptionHandlers.IndexOf(handler);
+		transform.MethodCompiler.MethodData.ExceptionFuncletRegions.Add(new ExceptionFuncletRegion(clauseIndex, context.Block));
 
 		context.SetInstruction(IR.KillAll);
 		context.AppendInstruction(IR.Gen, transform.ExceptionRegister);

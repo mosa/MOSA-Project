@@ -15,10 +15,18 @@ public static unsafe class Internal
 		var exceptionType = new TypeDefinition(Runtime.Internal.GetTypeDefinition(exceptionObject));
 		var initialStackFrame = Runtime.Internal.GetStackFrame(1);
 		var stackFrame = initialStackFrame;
+		var hasActiveFilter = ExceptionDispatcher.TryFindActiveFilter(initialStackFrame, out var activeFilter, out var hasUnvalidatedFunclet);
+		if (hasUnvalidatedFunclet)
+			Runtime.Internal.Fault(0XBAD00003);
+
+		var boundaryFrame = hasActiveFilter ? activeFilter.BoundaryFrame : Pointer.Zero;
 
 		var requiresTwoPhaseDispatch = false;
 		for (var i = 0u; ; i++)
 		{
+			if (hasActiveFilter && stackFrame == boundaryFrame)
+				break;
+
 			var returnAddress = Runtime.Internal.GetReturnAddressFromStackFrame(stackFrame);
 			if (returnAddress.IsNull)
 				break;
@@ -42,9 +50,9 @@ public static unsafe class Internal
 			stackFrame = Runtime.Internal.GetPreviousStackFrame(stackFrame);
 		}
 
-		if (!requiresTwoPhaseDispatch)
+		if (!requiresTwoPhaseDispatch && !hasActiveFilter)
 		{
-			LegacyExceptionHandler(exceptionObject, exceptionType, initialStackFrame);
+			LegacyExceptionHandler(exceptionObject, exceptionType, initialStackFrame, boundaryFrame);
 			return;
 		}
 
@@ -56,6 +64,9 @@ public static unsafe class Internal
 
 		for (var i = 0u; ; i++)
 		{
+			if (hasActiveFilter && stackFrame == boundaryFrame)
+				break;
+
 			var returnAddress = Runtime.Internal.GetReturnAddressFromStackFrame(stackFrame);
 			if (returnAddress.IsNull)
 				break;
@@ -83,6 +94,13 @@ public static unsafe class Internal
 		stackFrame = initialStackFrame;
 		for (var i = 0u; ; i++)
 		{
+			if (hasActiveFilter && stackFrame == boundaryFrame)
+			{
+				Native.ResumeExceptionFunclet(activeFilter.Context.Address, ExceptionDispatchLayout.FilterEscape);
+
+				break;
+			}
+
 			var returnAddress = Runtime.Internal.GetReturnAddressFromStackFrame(stackFrame);
 			if (returnAddress.IsNull)
 			{
@@ -111,12 +129,20 @@ public static unsafe class Internal
 
 		if (handlerAccepted)
 			ExceptionDispatcher.JumpToHandler(accepted.Method, accepted.ProtectedFrame, accepted.Region, exceptionObject);
+
+		Runtime.Internal.Fault(0XBAD00002);
 	}
 
-	private static void LegacyExceptionHandler(Pointer exceptionObject, TypeDefinition exceptionType, Pointer stackFrame)
+	private static void LegacyExceptionHandler(Pointer exceptionObject, TypeDefinition exceptionType, Pointer stackFrame, Pointer boundaryFrame)
 	{
 		for (var i = 0u; ; i++)
 		{
+			if (stackFrame.IsNull)
+				Runtime.Internal.Fault(0XBAD00002, i);
+
+			if (boundaryFrame != Pointer.Zero && stackFrame == boundaryFrame)
+				return;
+
 			var returnAddress = Runtime.Internal.GetReturnAddressFromStackFrame(stackFrame);
 			if (returnAddress.IsNull)
 				Runtime.Internal.Fault(0XBAD00002, i);

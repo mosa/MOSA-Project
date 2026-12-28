@@ -310,6 +310,9 @@ public sealed class MethodCompiler
 
 		MethodData.Counters.Reset();
 		MethodData.HasCode = false;
+		MethodData.ExceptionFuncletRegions.Clear();
+		MethodData.ExceptionDispatchContextOffset = 0;
+		MethodData.ExceptionDispatchObjectOffset = 0;
 		MethodData.Version++;
 		MethodData.IsMethodImplementationReplaced = IsMethodPlugged;
 

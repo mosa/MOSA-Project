@@ -70,6 +70,7 @@ public sealed class MethodData
 	public int ExceptionDispatchObjectOffset { get; set; }
 
 	public List<LabelRegion> LabelRegions { get; }
+	public List<ExceptionFuncletRegion> ExceptionFuncletRegions { get; } = new();
 
 	public long ElapsedTicks { get; set; }
 

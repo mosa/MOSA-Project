@@ -6,6 +6,83 @@ namespace Mosa.Runtime.x86;
 
 internal static class ExceptionDispatcher
 {
+	public static bool TryFindActiveFilter(Pointer initialStackFrame, out ActiveExceptionFilter active, out bool hasUnvalidatedFunclet)
+	{
+		active = new ActiveExceptionFilter();
+		hasUnvalidatedFunclet = false;
+		var stackFrame = initialStackFrame;
+		var scanExhausted = false;
+
+		for (var depth = 0u; depth < 1024 && !stackFrame.IsNull; depth++)
+		{
+			var returnAddress = Runtime.Internal.GetReturnAddressFromStackFrame(stackFrame);
+			if (returnAddress.IsNull)
+			{
+				stackFrame = Pointer.Zero;
+				break;
+			}
+
+			var callAddress = returnAddress - 1;
+			var method = Runtime.Internal.GetMethodDefinitionViaMethodExceptionLookup(callAddress);
+			var protectedFrame = Runtime.Internal.GetPreviousStackFrame(stackFrame);
+			if (method.IsNull || protectedFrame.IsNull || method.ExceptionDispatchContextOffset == 0)
+			{
+				stackFrame = protectedFrame;
+				continue;
+			}
+
+			var context = new ExceptionDispatchContext(protectedFrame.LoadPointer(method.ExceptionDispatchContextOffset));
+			if (context.Address.IsNull || context.Method != method.Ptr || context.ProtectedFrame != protectedFrame)
+			{
+				stackFrame = protectedFrame;
+				continue;
+			}
+
+			if ((context.Phase & ExceptionDispatchLayout.CleanupActive) != 0)
+			{
+				hasUnvalidatedFunclet = true;
+				return false;
+			}
+
+			if ((context.Phase & ExceptionDispatchLayout.FilterActive) == 0)
+			{
+				stackFrame = protectedFrame;
+				continue;
+			}
+
+			var region = new ProtectedRegionDefinition(context.CurrentRegion);
+			if (region.IsNull || (region.HandlerType != ExceptionHandlerType.Filter && region.HandlerType != ExceptionHandlerType.Finally && region.HandlerType != ExceptionHandlerType.Fault))
+			{
+				hasUnvalidatedFunclet = true;
+				return false;
+			}
+
+			var addressOffset = (uint)method.Method.GetOffset(callAddress);
+			var funclets = new ExceptionFuncletTable(method.ExceptionFuncletTable);
+			if (funclets.IsNull || !funclets.Contains(region.ClauseIndex, addressOffset))
+			{
+				hasUnvalidatedFunclet = true;
+				return false;
+			}
+
+			if (region.HandlerType != ExceptionHandlerType.Filter)
+			{
+				hasUnvalidatedFunclet = true;
+				return false;
+			}
+
+			active.BoundaryFrame = stackFrame;
+			active.Context = context;
+			active.Region = region;
+			active.IsValid = true;
+			return true;
+		}
+
+		scanExhausted = !stackFrame.IsNull;
+		hasUnvalidatedFunclet = scanExhausted;
+		return false;
+	}
+
 	public static bool SearchMethod(MethodDefinition method, Pointer protectedFrame, uint addressOffset,
 		Pointer exceptionObject, TypeDefinition exceptionType, ref ExceptionDispatchContext context,
 		out ProtectedRegionDefinition accepted)
@@ -17,8 +94,9 @@ internal static class ExceptionDispatcher
 
 		var table = method.ProtectedRegionTable;
 		var count = table.NumberOfRegions;
+		var clauseCount = table.NumberOfClauses;
 
-		for (var clause = 0u; clause < count; clause++)
+		for (var clause = 0u; clause < clauseCount; clause++)
 		{
 			var region = new ProtectedRegionDefinition(Pointer.Zero);
 			for (uint index = 0; index < count; index++)
@@ -46,11 +124,15 @@ internal static class ExceptionDispatcher
 
 			context.CurrentRegion = region.Ptr;
 			context.Phase = ExceptionDispatchLayout.Search | ExceptionDispatchLayout.FilterActive;
+			context.CompletionStatus = ExceptionDispatchLayout.FilterCompleted;
 			var result = Native.CallExceptionFunclet(method.Method + region.FilterOffset, protectedFrame, ref context,
 				method.ExceptionDispatchContextOffset, method.ExceptionDispatchObjectOffset, exceptionObject);
 			context.Phase = ExceptionDispatchLayout.Search;
 
-			if (result != 0)
+			if (context.CompletionStatus == ExceptionDispatchLayout.FilterEscape)
+				continue;
+
+			if (result != ExceptionDispatchLayout.FilterFalse)
 			{
 				accepted = region;
 				return true;
@@ -71,8 +153,9 @@ internal static class ExceptionDispatcher
 
 		var table = method.ProtectedRegionTable;
 		var count = table.NumberOfRegions;
+		var clauseCount = table.NumberOfClauses;
 
-		for (var clause = 0u; clause < count; clause++)
+		for (var clause = 0u; clause < clauseCount; clause++)
 		{
 			var region = new ProtectedRegionDefinition(Pointer.Zero);
 			for (uint index = 0; index < count; index++)

@@ -22,6 +22,7 @@ internal static partial class IntrinsicMethods
 		var protectedFrame = transform.PhysicalRegisters.Allocate32(CPURegister.ECX);
 		var contextPointer = transform.PhysicalRegisters.Allocate32(CPURegister.EDX);
 		var slotAddress = transform.PhysicalRegisters.Allocate32(CPURegister.ESI);
+		var previousValue = transform.PhysicalRegisters.Allocate32(CPURegister.EAX);
 		var result = transform.PhysicalRegisters.Allocate32(CPURegister.EAX);
 		var stackPointer = transform.StackPointer;
 		var stackFrame = transform.StackFrame;
@@ -40,9 +41,13 @@ internal static partial class IntrinsicMethods
 
 		context.AppendInstruction(X86.Mov32, slotAddress, protectedFrame);
 		context.AppendInstruction(X86.Add32, slotAddress, slotAddress, contextSlotOffsetOperand);
+		context.AppendInstruction(X86.MovLoad32, previousValue, slotAddress, Operand.Constant32_0);
+		context.AppendInstruction(X86.MovStore32, null, contextPointer, Operand.CreateConstant32(ExceptionDispatchLayout.PreviousContextOffset(4)), previousValue);
 		context.AppendInstruction(X86.MovStore32, null, slotAddress, Operand.Constant32_0, contextPointer);
 		context.AppendInstruction(X86.Mov32, slotAddress, protectedFrame);
 		context.AppendInstruction(X86.Add32, slotAddress, slotAddress, objectSlotOffsetOperand);
+		context.AppendInstruction(X86.MovLoad32, previousValue, slotAddress, Operand.Constant32_0);
+		context.AppendInstruction(X86.MovStore32, null, contextPointer, Operand.CreateConstant32(ExceptionDispatchLayout.PreviousObjectOffset(4)), previousValue);
 		context.AppendInstruction(X86.MovStore32, null, slotAddress, Operand.Constant32_0, transform.ExceptionRegister);
 
 		context.AppendInstruction(X86.Mov32, stackFrame, protectedFrame);

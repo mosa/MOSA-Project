@@ -17,7 +17,8 @@ public struct MethodDefinition
 	// uint			_numberOfParameters;
 	// int			_exceptionDispatchContextOffset;
 	// int			_exceptionDispatchObjectOffset;
-
+	// Pointer[]	_parameterDefinitions;
+	// Pointer		_exceptionFuncletTable;
 	#endregion layout
 
 	public Pointer Ptr;
@@ -40,4 +41,8 @@ public struct MethodDefinition
 	public int ExceptionDispatchContextOffset => (int)Ptr.Load32(Pointer.Size * 9);
 
 	public int ExceptionDispatchObjectOffset => (int)Ptr.Load32(Pointer.Size * 10);
+
+	public uint NumberOfParameters => Ptr.Load32(Pointer.Size * 8);
+
+	public Pointer ExceptionFuncletTable => Ptr.LoadPointer(Pointer.Size * (11 + (int)NumberOfParameters));
 }

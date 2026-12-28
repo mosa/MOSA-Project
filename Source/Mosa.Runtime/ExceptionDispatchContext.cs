@@ -27,6 +27,9 @@ public struct ExceptionDispatchContext
 	public Pointer SavedException { get => ptr.LoadPointer(ExceptionDispatchLayout.SavedExceptionOffset(Pointer.Size)); set => ptr.StorePointer(ExceptionDispatchLayout.SavedExceptionOffset(Pointer.Size), value); }
 	public Pointer SavedLeaveTarget { get => ptr.LoadPointer(ExceptionDispatchLayout.SavedLeaveTargetOffset(Pointer.Size)); set => ptr.StorePointer(ExceptionDispatchLayout.SavedLeaveTargetOffset(Pointer.Size), value); }
 	public Pointer SavedLink { get => ptr.LoadPointer(ExceptionDispatchLayout.SavedLinkOffset(Pointer.Size)); set => ptr.StorePointer(ExceptionDispatchLayout.SavedLinkOffset(Pointer.Size), value); }
+	public Pointer PreviousContext { get => ptr.LoadPointer(ExceptionDispatchLayout.PreviousContextOffset(Pointer.Size)); set => ptr.StorePointer(ExceptionDispatchLayout.PreviousContextOffset(Pointer.Size), value); }
+	public Pointer PreviousObject { get => ptr.LoadPointer(ExceptionDispatchLayout.PreviousObjectOffset(Pointer.Size)); set => ptr.StorePointer(ExceptionDispatchLayout.PreviousObjectOffset(Pointer.Size), value); }
+	public uint CompletionStatus { get => ptr.Load32(ExceptionDispatchLayout.CompletionStatusOffset(Pointer.Size)); set => ptr.Store32(ExceptionDispatchLayout.CompletionStatusOffset(Pointer.Size), value); }
 }
 
 public struct ExceptionDispatchContextStorage
@@ -46,4 +49,7 @@ public struct ExceptionDispatchContextStorage
 	public Pointer Word12;
 	public Pointer Word13;
 	public Pointer Word14;
+	public Pointer Word15;
+	public Pointer Word16;
+	public uint Word17;
 }

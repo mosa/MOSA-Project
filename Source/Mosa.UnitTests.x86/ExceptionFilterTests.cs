@@ -230,6 +230,127 @@ public static class ExceptionFilterTests
 	}
 
 	[MosaUnitTest(Platform = "x86")]
+	public static int ThrowFromFilter()
+	{
+		var value = 1;
+
+		try
+		{
+			throw new InvalidOperationException();
+		}
+		catch (InvalidOperationException) when (ThrowFromFilterBody())
+		{
+			value = 20;
+		}
+		catch (InvalidOperationException)
+		{
+			value += 2;
+		}
+
+		return value;
+	}
+
+	private static bool ThrowFromFilterBody()
+	{
+		throw new ArgumentException();
+	}
+
+	[MosaUnitTest(Platform = "x86")]
+	public static int DirectThrowFromFilter()
+	{
+		var value = 1;
+
+		try
+		{
+			throw new InvalidOperationException();
+		}
+		catch (InvalidOperationException) when (ThrowDirectlyFromFilter())
+		{
+			value = 20;
+		}
+		catch (InvalidOperationException)
+		{
+			value += 2;
+		}
+
+		return value;
+	}
+
+	private static bool ThrowDirectlyFromFilter()
+	{
+		try
+		{
+			throw new ArgumentException();
+		}
+		catch (ArgumentException)
+		{
+			throw new InvalidOperationException();
+		}
+	}
+
+	[MosaUnitTest(Platform = "x86")]
+	public static int CatchInsideFilterHelper()
+	{
+		var value = 1;
+
+		try
+		{
+			throw new InvalidOperationException();
+		}
+		catch (InvalidOperationException) when (CatchInsideFilterHelperBody())
+		{
+			value += 2;
+		}
+
+		return value;
+	}
+
+	private static bool CatchInsideFilterHelperBody()
+	{
+		try
+		{
+			throw new ArgumentException();
+		}
+		catch (ArgumentException)
+		{
+			return true;
+		}
+	}
+
+	[MosaUnitTest(Platform = "x86")]
+	public static int CleanupInsideThrowingFilter()
+	{
+		var value = 1;
+
+		try
+		{
+			throw new InvalidOperationException();
+		}
+		catch (InvalidOperationException) when (CleanupInsideThrowingFilterBody(ref value))
+		{
+			value = 20;
+		}
+		catch (InvalidOperationException)
+		{
+			value += 2;
+		}
+
+		return value;
+	}
+
+	private static bool CleanupInsideThrowingFilterBody(ref int value)
+	{
+		try
+		{
+			throw new ArgumentException();
+		}
+		finally
+		{
+			value += 4;
+		}
+	}
+
+	[MosaUnitTest(Platform = "x86")]
 	public static int NestedFilterOrdering()
 	{
 		var value = 1;

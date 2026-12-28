@@ -47,6 +47,71 @@ public sealed class ProtectedRegionLayoutStage : BaseMethodCompilerStage
 		ProtectedRegion.FinalizeAll(BasicBlocks, MethodCompiler.ProtectedRegions);
 
 		EmitProtectedRegionTable();
+		EmitExceptionFuncletTable();
+	}
+
+	private void EmitExceptionFuncletTable()
+	{
+		if (MethodData.ExceptionFuncletRegions.Count == 0)
+			return;
+
+		var symbol = Linker.DefineSymbol(Metadata.ExceptionFuncletTable + Method.FullName, SectionKind.ROData, Architecture.NativeAlignment, 0);
+		var writer = new BinaryWriter(symbol.Stream);
+		writer.Write(0, TypeLayout.NativePointerSize);
+		var count = 0u;
+
+		foreach (var funclet in MethodData.ExceptionFuncletRegions)
+		{
+			if (funclet.ReturnBlocks.Count == 0)
+				continue;
+
+			var blocks = CollectFuncletBlocks(funclet);
+			var sections = new List<Tuple<int, int>>();
+
+			foreach (var block in blocks)
+			{
+				AddSection(sections,
+					MethodCompiler.GetPosition(block.Label),
+					MethodCompiler.GetPosition(block.EndLabel));
+			}
+
+			writer.Write(funclet.ClauseIndex, TypeLayout.NativePointerSize);
+			writer.Write(sections.Count, TypeLayout.NativePointerSize);
+			count++;
+
+			foreach (var section in sections)
+			{
+				writer.Write(section.Item1, TypeLayout.NativePointerSize);
+				writer.Write(section.Item2, TypeLayout.NativePointerSize);
+			}
+		}
+
+		writer.SetPosition(0);
+		writer.Write(count, TypeLayout.NativePointerSize);
+	}
+
+	private List<BasicBlock> CollectFuncletBlocks(ExceptionFuncletRegion funclet)
+	{
+		var blocks = new List<BasicBlock>();
+		var pending = new Stack<BasicBlock>();
+		var returns = new HashSet<BasicBlock>(funclet.ReturnBlocks);
+		pending.Push(funclet.EntryBlock);
+
+		while (pending.Count > 0)
+		{
+			var block = pending.Pop();
+			if (!BasicBlocks.Contains(block) || blocks.Contains(block))
+				continue;
+
+			blocks.Add(block);
+			if (returns.Contains(block))
+				continue;
+
+			foreach (var next in block.NextBlocks)
+				pending.Push(next);
+		}
+
+		return blocks;
 	}
 
 	private void EmitProtectedRegionTable()
@@ -60,6 +125,9 @@ public sealed class ProtectedRegionLayoutStage : BaseMethodCompilerStage
 
 		// 1. Number of Regions (filled in later)
 		writer.Write(sectioncount, TypeLayout.NativePointerSize);
+
+		// 2. Number of IL clauses (filled in later)
+		writer.Write(0, TypeLayout.NativePointerSize);
 
 		var clauseIndex = 0u;
 
@@ -111,6 +179,7 @@ public sealed class ProtectedRegionLayoutStage : BaseMethodCompilerStage
 		// 1. Number of Regions (now put the real number)
 		writer.SetPosition(0);
 		writer.Write(sectioncount, TypeLayout.NativePointerSize);
+		writer.Write(clauseIndex, TypeLayout.NativePointerSize);
 	}
 
 	private LinkerSymbol CreateProtectedRegionDefinition(string name, uint start, uint end, uint handler, uint filter, uint tryStart, uint tryEnd, uint clauseIndex, uint parentClauseIndex, ExceptionHandlerType handlerType, MosaType exceptionType)

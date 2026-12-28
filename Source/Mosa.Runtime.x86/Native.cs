@@ -235,6 +235,9 @@ public static unsafe class Native
 	public static extern uint CallExceptionFunclet(Pointer address, Pointer frame, ref ExceptionDispatchContext context,
 		int contextSlotOffset, int objectSlotOffset, Pointer exceptionObject);
 
+	[DllImport("Mosa.Compiler.x86.Intrinsic::ResumeExceptionFunclet")]
+	public static extern void ResumeExceptionFunclet(Pointer context, uint status);
+
 	[DllImport("Mosa.Compiler.x86.Intrinsic::FrameCall")]
 	public static extern void FrameCall(uint eip);
 
