@@ -19,6 +19,13 @@ public sealed class StackLayoutStage : BaseMethodCompilerStage
 		MethodData.LocalMethodStackSize = -size;
 		MethodCompiler.IsLocalStackFinalized = true;
 
+		if (MethodCompiler.ExceptionDispatchContext != null && BasicBlocks.PrologueBlock != null)
+		{
+			var context = BasicBlocks.PrologueBlock.ContextBeforeBranch;
+			Architecture.InsertZeroStackReference(context, MethodCompiler.StackFrame, checked((int)MethodCompiler.ExceptionDispatchContext.Offset));
+			Architecture.InsertZeroStackReference(context, MethodCompiler.StackFrame, checked((int)MethodCompiler.ExceptionDispatchObject.Offset));
+		}
+
 		TraceStackLocals();
 	}
 
@@ -51,9 +58,22 @@ public sealed class StackLayoutStage : BaseMethodCompilerStage
 	{
 		var offset = offsetOfFirst;
 
+		if (MethodCompiler.ExceptionDispatchContext != null)
+		{
+			offset -= (int)Architecture.NativePointerSize;
+			MethodCompiler.ExceptionDispatchContext.Offset = offset;
+			MethodCompiler.ExceptionDispatchContext.IsResolved = true;
+			MethodData.ExceptionDispatchContextOffset = offset;
+
+			offset -= (int)Architecture.NativePointerSize;
+			MethodCompiler.ExceptionDispatchObject.Offset = offset;
+			MethodCompiler.ExceptionDispatchObject.IsResolved = true;
+			MethodData.ExceptionDispatchObjectOffset = offset;
+		}
+
 		foreach (var local in localStack)
 		{
-			if (!local.IsUsed)
+			if (!local.IsUsed || local == MethodCompiler.ExceptionDispatchContext || local == MethodCompiler.ExceptionDispatchObject)
 				continue;
 
 			var size = MethodCompiler.GetSize(local, true);

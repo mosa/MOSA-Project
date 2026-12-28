@@ -257,14 +257,153 @@ public static class Internal
 		dest.Store64(56, src.Load64(56));
 	}
 
+	[MethodImpl(MethodImplOptions.InternalCall)]
+	private static extern bool RequiresAlignedMemoryAccess();
+
 	[MethodImpl(MethodImplOptions.NoInlining)] // TODO: AggressiveInlining
 	public static void MemoryCopy(Pointer dest, Pointer src, uint count)
 	{
-		for (var i = 0; i < count; i++)
+		if (count == 0 || dest == src)
+			return;
+
+		var destAddress = dest.ToUInt64();
+		var srcAddress = src.ToUInt64();
+		var backward = destAddress > srcAddress && destAddress - srcAddress < count;
+		var overlap = backward || (srcAddress > destAddress && srcAddress - destAddress < count);
+		var aligned = RequiresAlignedMemoryAccess();
+
+		// Different alignments cannot be fixed by advancing both pointers equally.
+		if (aligned && ((GetAddressLow32(dest) ^ GetAddressLow32(src)) & 3u) != 0)
 		{
-			var value = src.Load8(i);
-			dest.Store8(i, value);
+			if (backward)
+			{
+				while (count != 0)
+				{
+					count--;
+					dest.Store8(count, src.Load8(count));
+				}
+			}
+			else
+			{
+				for (var i = 0u; i < count; i++)
+					dest.Store8(i, src.Load8(i));
+			}
+
+			return;
 		}
+
+		if (backward)
+		{
+			if (aligned)
+			{
+				while (count != 0 && ((GetAddressLow32(dest) + count) & 3u) != 0)
+				{
+					count--;
+					dest.Store8(count, src.Load8(count));
+				}
+			}
+
+			while (count >= 8)
+			{
+				count -= 8;
+				dest.Store64(count, src.Load64(count));
+			}
+
+			if (aligned)
+			{
+				while (count != 0)
+				{
+					count--;
+					dest.Store8(count, src.Load8(count));
+				}
+			}
+			else
+			{
+				if (count >= 4)
+				{
+					count -= 4;
+					dest.Store32(count, src.Load32(count));
+				}
+
+				if (count >= 2)
+				{
+					count -= 2;
+					dest.Store16(count, src.Load16(count));
+				}
+
+				if (count != 0)
+					dest.Store8(0, src.Load8(0));
+			}
+
+			return;
+		}
+
+		var offset = 0u;
+		if (aligned)
+		{
+			while (offset < count && ((GetAddressLow32(dest) + offset) & 3u) != 0)
+			{
+				dest.Store8(offset, src.Load8(offset));
+				offset++;
+			}
+		}
+
+		while (count - offset >= 8)
+		{
+			dest.Store64(offset, src.Load64(offset));
+			offset += 8;
+		}
+
+		if (aligned)
+		{
+			while (offset < count)
+			{
+				dest.Store8(offset, src.Load8(offset));
+				offset++;
+			}
+
+			return;
+		}
+
+		// Re-reading a previously copied chunk is safe only for disjoint ranges.
+		if (!overlap)
+		{
+			if (count >= 8 && offset != count)
+			{
+				var last = count - 8;
+				dest.Store64(last, src.Load64(last));
+				return;
+			}
+
+			if (count >= 4 && count < 8)
+			{
+				dest.Store32(0, src.Load32(0));
+				dest.Store32(count - 4, src.Load32(count - 4));
+				return;
+			}
+
+			if (count >= 2 && count < 4)
+			{
+				dest.Store16(0, src.Load16(0));
+				dest.Store16(count - 2, src.Load16(count - 2));
+				return;
+			}
+		}
+
+		if (count - offset >= 4)
+		{
+			dest.Store32(offset, src.Load32(offset));
+			offset += 4;
+		}
+
+		if (count - offset >= 2)
+		{
+			dest.Store16(offset, src.Load16(offset));
+			offset += 2;
+		}
+
+		if (offset != count)
+			dest.Store8(offset, src.Load8(offset));
 	}
 
 	public static void MemorySet(Pointer dest, byte value, uint count)
@@ -645,7 +784,7 @@ public static class Internal
 
 				// If the handler is a finally clause, accept without testing
 				// If the handler is a exception clause, accept if the exception type is in the is within the inheritance chain of the exception object
-				if (handlerType == ExceptionHandlerType.Finally ||
+				if (handlerType == ExceptionHandlerType.Finally || handlerType == ExceptionHandlerType.Fault ||
 					(handlerType == ExceptionHandlerType.Exception && Runtime.Internal.IsTypeInInheritanceChain(exType, exceptionType)))
 				{
 					protectedRegionDefinition = prDef;
@@ -658,6 +797,38 @@ public static class Internal
 		}
 
 		return protectedRegionDefinition;
+	}
+
+	public static bool RequiresTwoPhaseDispatch(MethodDefinition method)
+	{
+		var table = method.ProtectedRegionTable;
+		if (table.IsNull)
+			return false;
+
+		for (uint index = 0; index < table.NumberOfRegions; index++)
+		{
+			var type = table.GetProtectedRegionDefinition(index).HandlerType;
+			if (type == ExceptionHandlerType.Filter || type == ExceptionHandlerType.Fault)
+				return true;
+		}
+
+		return false;
+	}
+
+	public static bool IsOffsetWithinProtectedRegion(uint offset, ProtectedRegionDefinition region)
+	{
+		return offset >= region.StartOffset && offset < region.EndOffset;
+	}
+
+	public static bool IsExceptionHandlerMatch(ProtectedRegionDefinition region, TypeDefinition exceptionType)
+	{
+		return (region.HandlerType == ExceptionHandlerType.Exception || region.HandlerType == ExceptionHandlerType.Filter)
+			&& (region.ExceptionType.IsNull || IsTypeInInheritanceChain(region.ExceptionType, exceptionType));
+	}
+
+	public static bool IsExceptionCleanup(ProtectedRegionDefinition region)
+	{
+		return region.HandlerType == ExceptionHandlerType.Finally || region.HandlerType == ExceptionHandlerType.Fault;
 	}
 
 	#endregion Metadata

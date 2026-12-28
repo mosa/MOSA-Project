@@ -668,6 +668,31 @@ internal class ClrMetadataResolver
 			));
 		}
 
+		for (var clauseIndex = 0; clauseIndex < method.ExceptionBlocks.Count; clauseIndex++)
+		{
+			var clause = method.ExceptionBlocks[clauseIndex];
+			var parentSpan = long.MaxValue;
+			for (var candidateIndex = 0; candidateIndex < method.ExceptionBlocks.Count; candidateIndex++)
+			{
+				if (candidateIndex == clauseIndex)
+					continue;
+
+				var candidate = method.ExceptionBlocks[candidateIndex];
+				if (candidate.TryStart > clause.TryStart || candidate.TryEnd < clause.TryEnd)
+					continue;
+
+				if (candidate.TryStart == clause.TryStart && candidate.TryEnd == clause.TryEnd && candidateIndex > clauseIndex)
+					continue;
+
+				var span = (long)candidate.TryEnd - candidate.TryStart;
+				if (span < parentSpan)
+				{
+					parentSpan = span;
+					clause.ParentClauseIndex = candidateIndex;
+				}
+			}
+		}
+
 		method.MaxStack = methodDef.Body.MaxStack;
 
 		method.Code.Clear();

@@ -2,6 +2,7 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\Mosa.Compiler.Framework\Mosa.Compiler.Framework.csproj" />
+		<Compile Include="..\Mosa.Runtime\ExceptionDispatchLayout.cs" Link="ExceptionDispatchLayout.cs" />
 	</ItemGroup>
 
 </Project>

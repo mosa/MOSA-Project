@@ -235,6 +235,9 @@ public sealed class MethodCompiler
 	/// </summary>
 	public Operand LeaveTargetRegister { get; }
 
+	public Operand ExceptionDispatchContext { get; private set; }
+	public Operand ExceptionDispatchObject { get; private set; }
+
 	#endregion Properties - Operand
 
 	#region Construction
@@ -297,14 +300,23 @@ public sealed class MethodCompiler
 		RequiresCILDecoding = !Method.IsCompilerGenerated;
 		HasProtectedRegions = Method.ExceptionHandlers.Count != 0;
 
+			if (Method.ExceptionHandlers.Count != 0 && Architecture.PlatformName == "x86")
+		{
+			ExceptionDispatchContext = LocalStack.AllocateManagedPointer(true);
+			ExceptionDispatchObject = LocalStack.AllocateObject(true);
+		}
+
 		MethodData = Compiler.GetMethodData(Method);
 
 		MethodData.Counters.Reset();
 		MethodData.HasCode = false;
+		MethodData.ExceptionFuncletRegions.Clear();
+		MethodData.ExceptionDispatchContextOffset = 0;
+		MethodData.ExceptionDispatchObjectOffset = 0;
 		MethodData.Version++;
 		MethodData.IsMethodImplementationReplaced = IsMethodPlugged;
 
-		IsStackFrameRequired = MethodData.StackFrameRequired;
+		IsStackFrameRequired = MethodData.StackFrameRequired || ExceptionDispatchContext != null;
 
 		if (Symbol == null)
 		{

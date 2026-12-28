@@ -18,7 +18,34 @@ public sealed class FinallyEnd : BaseExceptionTransform
 	public override void Transform(Context context, Transform transform)
 	{
 		var naturalBlock = TraverseBackToNativeBlock(context.Block);
-		var handler = FindImmediateExceptionHandler(transform, naturalBlock.Label);
+		var naturalLabel = naturalBlock.Label;
+		var dispatchSlot = transform.MethodCompiler.ExceptionDispatchContext;
+
+		if (dispatchSlot != null)
+		{
+			var continuation = transform.Split(context);
+			var dispatchContext = transform.VirtualRegisters.AllocateManagedPointer();
+			var phase = transform.VirtualRegisters.Allocate32();
+			var blocks = transform.CreateNewBlockContexts(2, context.Label);
+			var loadPhase = blocks[0];
+			var cleanup = blocks[1];
+			var phaseOffset = transform.NativePointerSize * 8 + 8;
+
+			context.SetInstruction(IR.LoadManagedPointer, dispatchContext, transform.StackFrame, dispatchSlot);
+			context.AppendInstruction(transform.BranchInstruction, ConditionCode.Equal, null, dispatchContext, transform.ConstantZero, continuation.Block);
+			context.AppendInstruction(IR.Jmp, loadPhase.Block);
+
+			loadPhase.AppendInstruction(IR.Load32, phase, dispatchContext, Operand.CreateConstant32((int)phaseOffset));
+			loadPhase.AppendInstruction(IR.And32, phase, phase, Operand.CreateConstant32(4));
+			loadPhase.AppendInstruction(transform.BranchInstruction, ConditionCode.NotEqual, null, phase, transform.ConstantZero, cleanup.Block);
+			loadPhase.AppendInstruction(IR.Jmp, continuation.Block);
+
+			cleanup.AppendInstruction(IR.ExceptionFuncletReturn, null, transform.ConstantZero, dispatchContext);
+			context = continuation;
+			context.GotoNext();
+		}
+
+		var handler = FindImmediateExceptionHandler(transform, naturalLabel);
 
 		var handlerBlock = transform.BasicBlocks.GetByLabel(handler.HandlerStart);
 
@@ -34,7 +61,7 @@ public sealed class FinallyEnd : BaseExceptionTransform
 
 		foreach (var target in exceptionManager.LeaveTargets)
 		{
-			if (target.Label <= naturalBlock.Label)
+			if (target.Label <= naturalLabel)
 				continue;
 
 			if (next != null && !next.IsLabelWithinTry(target.Label))

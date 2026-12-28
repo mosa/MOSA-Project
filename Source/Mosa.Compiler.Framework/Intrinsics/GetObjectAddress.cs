@@ -14,11 +14,17 @@ internal static partial class IntrinsicMethods
 		var result = context.Result;
 		var operand1 = context.Operand1;
 
+		if (transform.Method.FullName.Contains("GetValueTypeAddress") && operand1.IsManagedPointer)
+		{
+			context.SetInstruction(IR.AddressOf, result, operand1);
+			return;
+		}
+
 		if (operand1.IsValueType)
 		{
 			var def = operand1.Definitions[0];
 
-			foreach (var use in operand1.Uses)
+			foreach (var use in operand1.Uses.ToArray())
 			{
 				use.ReplaceOperand(operand1, def.Operand1);
 			}

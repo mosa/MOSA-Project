@@ -196,6 +196,8 @@ public class UnitTestEngine : IDisposable
 
 		MosaSettings.AddSourceFile($"Mosa.UnitTests.BareMetal.{MosaSettings.Platform}.dll");
 		MosaSettings.AddSourceFile("Mosa.UnitTests.dll");
+		if (MosaSettings.Platform == "x86")
+			MosaSettings.AddSourceFile("Mosa.UnitTests.x86.dll");
 		if (MosaSettings.UnitTestFuzzy)
 			MosaSettings.AddSourceFile("Mosa.UnitTests.Fuzzy.dll");
 
@@ -393,26 +395,31 @@ public class UnitTestEngine : IDisposable
 
 		foreach (var unitTestInfo in discoveredUnitTests)
 		{
-			if (!methods.TryGetValue(unitTestInfo.MethodInfo, out var linkerMethodInfo))
-			{
-				try
-				{
-					linkerMethodInfo = UnitTests.Linker.GetMethodInfo(TypeSystem, Linker, unitTestInfo);
-					methods.Add(unitTestInfo.MethodInfo, linkerMethodInfo);
-				}
-				catch (Exception)
-				{
-					OutputStatus($"ERROR: Unable to resolve method: {unitTestInfo.FullMethodName}");
+			var unitTest = new UnitTest(unitTestInfo, null, MosaSettings.Platform);
 
-					throw;
+			// Platform-excluded tests have no target method to resolve or serialize.
+			if (unitTest.Status != UnitTestStatus.Skipped)
+			{
+				if (!methods.TryGetValue(unitTestInfo.MethodInfo, out var linkerMethodInfo))
+				{
+					try
+					{
+						linkerMethodInfo = UnitTests.Linker.GetMethodInfo(TypeSystem, Linker, unitTestInfo);
+						methods.Add(unitTestInfo.MethodInfo, linkerMethodInfo);
+					}
+					catch (Exception)
+					{
+						OutputStatus($"ERROR: Unable to resolve method: {unitTestInfo.FullMethodName}");
+
+						throw;
+					}
 				}
+
+				unitTest = new UnitTest(unitTestInfo, linkerMethodInfo, MosaSettings.Platform);
+				unitTest.SerializedUnitTest = UnitTestSerializer.SerializeUnitTestMessage(unitTest, MosaSettings.Platform is "x64" or "ARM64" ? 8 : 4, MosaSettings.Platform == "ARM32", MosaSettings.Platform == "ARM64");
 			}
 
-			var unitTest = new UnitTest(unitTestInfo, linkerMethodInfo, MosaSettings.Platform);
-
-			unitTest.SerializedUnitTest = UnitTestSerializer.SerializeUnitTestMessage(unitTest, MosaSettings.Platform is "x64" or "ARM64" ? 8 : 4, MosaSettings.Platform == "ARM32", MosaSettings.Platform == "ARM64");
 			unitTest.UnitTestID = ++id;
-
 			unitTests.Add(unitTest);
 		}
 
