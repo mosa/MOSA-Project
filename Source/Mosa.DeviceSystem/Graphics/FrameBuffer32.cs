@@ -447,6 +447,9 @@ public sealed class FrameBuffer32
 		var lease = AcquirePair(source, out var sourceLease);
 		try
 		{
+			if (Buffer.Size != source.Buffer.Size)
+				throw new ArgumentException("Framebuffer sizes must match.", nameof(source));
+
 			Internal.MemoryCopy(Buffer.Address, source.Buffer.Address, Buffer.Size);
 		}
 		finally
