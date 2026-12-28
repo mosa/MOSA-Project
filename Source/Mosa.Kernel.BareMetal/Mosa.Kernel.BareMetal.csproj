@@ -11,6 +11,7 @@
 	<ItemGroup>
 		<Compile Remove="PageListNodeEntry.cs" />
 		<Compile Remove="PageNodeDoubleListEntry.cs" />
+		<Compile Remove="SmbiosInventory.cs" />
 	</ItemGroup>
 
 </Project>

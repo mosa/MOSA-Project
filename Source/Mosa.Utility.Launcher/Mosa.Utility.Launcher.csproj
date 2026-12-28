@@ -30,6 +30,12 @@
 		<EmbeddedResource Include="..\..\Tools\limine\BOOTAA64.EFI">
 			<Link>Resources\limine\BOOTAA64.EFI</Link>
 		</EmbeddedResource>
+		<EmbeddedResource Include="..\..\Tools\limine\limine-v12-bios.sys">
+			<Link>Resources\limine\limine-v12-bios.sys</Link>
+		</EmbeddedResource>
+		<EmbeddedResource Include="..\..\Tools\limine\BOOTX64-v12.EFI">
+			<Link>Resources\limine\BOOTX64-v12.EFI</Link>
+		</EmbeddedResource>
 	</ItemGroup>
 
 </Project>

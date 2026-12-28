@@ -173,6 +173,24 @@ public class SerialMonitorTests
 		Assert.Equal(expected, SerialMonitor.StripConsoleColors(line));
 	}
 
+	[Fact]
+	public void FirstDataPreviewEscapesControlBytesAndDelimiters()
+	{
+		byte[] data = [0x00, 0x0A, 0x0D, 0x09, 0x1B, 0xFF, (byte)'A', (byte)'\\', (byte)'"'];
+
+		Assert.Equal("Hex: 00 0A 0D 09 1B FF 41 5C 22; ASCII: \"\\x00\\n\\r\\t\\x1B\\xFFA\\\\\\\"\"", SerialMonitor.FormatFirstDataPreview(data));
+	}
+
+	[Theory]
+	[InlineData("", "Hex: ; ASCII: \"\"")]
+	[InlineData("A", "Hex: 41; ASCII: \"A\"")]
+	[InlineData("1234567890", "Hex: 31 32 33 34 35 36 37 38 39 30; ASCII: \"1234567890\"")]
+	[InlineData("12345678901", "Hex: 31 32 33 34 35 36 37 38 39 30 ...; ASCII: \"1234567890...\"")]
+	public void FirstDataPreviewLimitsOutputToTenBytes(string input, string expected)
+	{
+		Assert.Equal(expected, SerialMonitor.FormatFirstDataPreview(System.Text.Encoding.ASCII.GetBytes(input)));
+	}
+
 	[Theory]
 	[InlineData(60000, 0, false)]
 	[InlineData(60000, 29999, false)]

@@ -141,13 +141,15 @@ internal static class WindowsDesktop
 			return;
 		}
 
+		Debug.WriteLineM1("I", "nova", "display.resolution", "width", (ulong)display.Width, "height", (ulong)display.Height);
 		ReportStatus("Display: " + (graphics != null ? "VirtIO GPU" : display is LimineDisplay ? "Limine framebuffer" : "Multiboot framebuffer")
 			+ ", initial size " + display.Width + "x" + display.Height);
 		ShowProgress(display, "Loading wallpaper...", 1);
 		var compositor = new Compositor(display);
 		NovaBitmap bitmap = null;
-		var proceduralWallpaper = BootOptions.IsValue("wallpaper", "mosa")
-			|| Platform.GetPlatformArchitecture() == PlatformArchitecture.X86 && !BootOptions.Contains("wallpaper=");
+		var proceduralWallpaper = !BootOptions.IsValue("wallpaper", "gradient")
+			&& !BootOptions.IsValue("wallpaper", "nova")
+			&& !BootOptions.IsValue("wallpaper", "off");
 		if (BootOptions.IsValue("wallpaper", "nova"))
 		{
 			var data = File.ReadAllBytes("NOVA.BMP");

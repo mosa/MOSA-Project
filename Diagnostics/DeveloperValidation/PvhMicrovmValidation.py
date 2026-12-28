@@ -193,7 +193,7 @@ def main():
                                                           stdout=log, stderr=subprocess.STDOUT) as process:
             try:
                 output = wait_for_markers(process, serial, qemu_log,
-                    required=(b"##PASS##", b"# Initialized: VIRTIO_NET", b"MMIO version: 2", b"MMIO device ID: 1"),
+                    required=(b"##PASS##", b'M1 D device driver.initialized name="VIRTIO_NET', b"MMIO version: 2", b"MMIO device ID: 1"),
                     forbidden=(b"***Fatal***", b"##KILL##", b"##FAIL##"),
                     timeout=args.timeout)
             finally:
@@ -208,7 +208,7 @@ def main():
         if "virtio_mmio.device=" not in text:
             raise RuntimeError("QEMU did not supply an explicit VirtIO-MMIO inventory entry")
         expected_initializations = 2 if args.two_devices else 1
-        if text.count("# Initialized: VIRTIO_NET") != expected_initializations:
+        if text.count('M1 D device driver.initialized name="VIRTIO_NET') != expected_initializations:
             raise RuntimeError(f"Expected {expected_initializations} MMIO network initializations")
         if args.two_devices and text.count("MMIO device ID: 1") != 2:
             raise RuntimeError("Expected identity reads for both MMIO network devices")

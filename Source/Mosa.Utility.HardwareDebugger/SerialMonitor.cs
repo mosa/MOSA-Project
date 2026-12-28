@@ -142,12 +142,11 @@ public static class SerialMonitor
 				if (!hasReceivedData)
 				{
 					hasReceivedData = true;
-					output($"[SERIAL] First data received: {count} bytes at {FormatElapsed(stopwatch.Elapsed)}.");
-					output("[POWER] Target-on evidence: serial activity observed; no power sensor is configured.");
+					output($"[SERIAL] First data received: {count} bytes at {FormatElapsed(stopwatch.Elapsed)}. {FormatFirstDataPreview(buffer.AsSpan(0, count))}");
 				}
 				else if (powerQuietReported)
 				{
-					output($"[POWER] Serial activity resumed at {FormatElapsed(stopwatch.Elapsed)}.");
+					output($"[SERIAL] Serial activity resumed at {FormatElapsed(stopwatch.Elapsed)}.");
 				}
 				powerQuietReported = false;
 
@@ -163,7 +162,7 @@ public static class SerialMonitor
 						if (!lineTruncated && shutdownSent.HasValue && IsShutdownAcknowledged(line))
 						{
 							shutdownSent = null;
-							output("[POWER] Guest accepted shutdown; actual soft-off and Wake-on-LAN readiness are unconfirmed.");
+							output("[POWER] Guest accepted the shutdown request.");
 						}
 
 						if (!lineTruncated && rebootSent.HasValue && !rebootAcknowledged && IsRebootAcknowledged(line))
@@ -267,7 +266,7 @@ public static class SerialMonitor
 
 			if (hasReceivedData && !powerQuietReported && IsPowerQuiet(serialIdle, networkIdleTime))
 			{
-				output("[POWER] Serial has been quiet for 30 seconds; power-off cannot be confirmed without a power sensor.");
+				output("[SERIAL] Serial has been quiet for 30 seconds.");
 				powerQuietReported = true;
 			}
 
@@ -287,6 +286,40 @@ public static class SerialMonitor
 		}
 	}
 
+	internal static string FormatFirstDataPreview(ReadOnlySpan<byte> data)
+	{
+		var hex = new StringBuilder();
+		var ascii = new StringBuilder();
+		var length = Math.Min(data.Length, 10);
+
+		for (var i = 0; i < length; i++)
+		{
+			var value = data[i];
+			if (i > 0)
+				hex.Append(' ');
+
+			hex.Append(value.ToString("X2"));
+			switch (value)
+			{
+				case (byte)'\n': ascii.Append("\\n"); break;
+				case (byte)'\r': ascii.Append("\\r"); break;
+				case (byte)'\t': ascii.Append("\\t"); break;
+				case (byte)'\\': ascii.Append("\\\\"); break;
+				case (byte)'"': ascii.Append("\\\""); break;
+				case >= 0x20 and <= 0x7E: ascii.Append((char)value); break;
+				default: ascii.Append("\\x").Append(value.ToString("X2")); break;
+			}
+		}
+
+		if (data.Length > length)
+		{
+			hex.Append(" ...");
+			ascii.Append("...");
+		}
+
+		return $"Hex: {hex}; ASCII: \"{ascii}\"";
+	}
+
 	internal static void WriteCommandHelp(Action<string> output, bool interactive, bool powerCycle, bool wake, bool probe, bool manualPowerOn, bool powerOff)
 	{
 		if (!interactive)
@@ -301,7 +334,7 @@ public static class SerialMonitor
 		if (wake)
 			output("[SERIAL] W: send Wake-on-LAN to all configured PXE targets.");
 		if (probe)
-			output("[SERIAL] A: probe known target IPv4 addresses using ARP; power state remains unconfirmed.");
+			output("[SERIAL] A: probe known target IPv4 addresses using ARP.");
 		if (manualPowerOn)
 			output("[SERIAL] N: turn external power on.");
 		if (powerOff)

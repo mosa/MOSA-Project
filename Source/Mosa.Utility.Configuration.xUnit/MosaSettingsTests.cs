@@ -117,6 +117,67 @@ public class MosaSettingsTests
 	}
 
 	[Fact]
+	public void HardwareDebuggerSerialPortCanBeSetFromCommandLineOrSettings()
+	{
+		var settings = new MosaSettings();
+
+		settings.LoadArguments(new[] { "-serial", "COM3" });
+		Assert.Equal("COM3", settings.HardwareDebuggerSerialPort);
+
+		settings.LoadArguments(new[] { "-s", "HardwareDebugger.SerialPort=COM4" });
+		Assert.Equal("COM4", settings.HardwareDebuggerSerialPort);
+	}
+
+	[Fact]
+	public void HardwareDebuggerSerialPortCanBeLoadedFromSettingsFile()
+	{
+		var settingsFile = Path.GetTempFileName();
+
+		try
+		{
+			File.WriteAllText(settingsFile, "HardwareDebugger.SerialPort: COM5");
+
+			var settings = new MosaSettings();
+			settings.LoadArguments(new[] { "-settings", settingsFile });
+
+			Assert.Equal("COM5", settings.HardwareDebuggerSerialPort);
+		}
+		finally
+		{
+			File.Delete(settingsFile);
+		}
+	}
+
+	[Fact]
+	public void HardwareDebuggerTargetMacCanBeOverriddenBySettings()
+	{
+		var settings = new MosaSettings();
+		settings.HardwareDebuggerTargetMac = "02:00:00:00:00:01";
+
+		Assert.Equal("02:00:00:00:00:01", settings.HardwareDebuggerTargetMac);
+	}
+
+	[Fact]
+	public void HardwareDebuggerTargetMacCanBeLoadedFromSettingsFile()
+	{
+		var settingsFile = Path.GetTempFileName();
+
+		try
+		{
+			File.WriteAllText(settingsFile, "HardwareDebugger.TargetMac: 02:00:00:00:00:02");
+
+			var settings = new MosaSettings();
+			settings.LoadArguments(new[] { "-settings", settingsFile });
+
+			Assert.Equal("02:00:00:00:00:02", settings.HardwareDebuggerTargetMac);
+		}
+		finally
+		{
+			File.Delete(settingsFile);
+		}
+	}
+
+	[Fact]
 	public void LoopStrengthReductionIsEnabledByDefaultAndCanBeOverridden()
 	{
 		var settings = new MosaSettings();

@@ -55,6 +55,36 @@ public sealed class PCIDeviceConfigurationTests
 	}
 
 	[Fact]
+	public void InitializeDecodes16BitIoBar()
+	{
+		var controller = CreateController();
+		controller.Set32(0x10, 0x00003001);
+		controller.SetSizingMask(0x10, 0x0000FFC1);
+		var configuration = CreateConfiguration(controller);
+
+		configuration.Initialize();
+
+		Assert.Equal(AddressType.PortIO, configuration.BaseAddresses[0].Region);
+		Assert.Equal(0x3000ul, configuration.BaseAddresses[0].Address64);
+		Assert.Equal(0x40ul, configuration.BaseAddresses[0].Size64);
+		Assert.Equal(0x00003001u, controller.Get32(0x10));
+	}
+
+	[Theory]
+	[InlineData(0x00013001u, 0x0000FFC1u)]
+	[InlineData(0x00003001u, 0x0000FE81u)]
+	[InlineData(0x00003001u, 0x00000001u)]
+	public void InitializeRejectsInvalid16BitIoBars(uint address, uint mask)
+	{
+		var controller = CreateController();
+		controller.Set32(0x10, address);
+		controller.SetSizingMask(0x10, mask);
+
+		Assert.Throws<InvalidOperationException>(() => CreateConfiguration(controller).Initialize());
+		Assert.Equal(address, controller.Get32(0x10));
+	}
+
+	[Fact]
 	public void InitializeRestoresBarsCommandAndInterruptStateAfterFailure()
 	{
 		var controller = CreateController();

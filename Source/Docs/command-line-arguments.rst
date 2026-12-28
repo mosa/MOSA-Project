@@ -226,6 +226,7 @@ On x86 BareMetal and supported x64 Limine boots, secondary processors are enable
     -launch-debugger,Launcher.Debugger,true
 
     -output-serial-connection,Launcher.Serial,{value}
+    -serial,HardwareDebugger.SerialPort,{value} (COM port)
     -serial-output-all,Launcher.Serial.MarkersOnly,false
     -serial-output-markers,Launcher.Serial.MarkersOnly,true
     -debug,Launcher.Serial,true

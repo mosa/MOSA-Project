@@ -17,6 +17,40 @@ namespace Mosa.DeviceDriver.xUnit;
 public sealed class DeviceFrameworkTests
 {
 	[Fact]
+	public void DeviceStartUsesStructuredDiagnosticRecords()
+	{
+		var hal = new RecordingHardwareAbstraction();
+		HAL.Set(hal);
+		var manager = new ServiceManager();
+		var service = new DeviceService();
+		manager.AddService(service);
+
+		var device = service.Initialize(new OnlineDriver(), null);
+
+		Assert.Contains(("D", "device", "driver.initialized", "name", "online"), hal.Records);
+		Assert.Contains(("D", "device", "start.complete", "name", "online", "status", (ulong)DeviceStatus.Online), hal.StatusRecords);
+		Assert.Empty(hal.LegacyRecords);
+		Assert.Equal(DeviceStatus.Online, device.Status);
+	}
+
+	[Fact]
+	public void DeviceFailureUsesStructuredDiagnosticRecord()
+	{
+		var hal = new RecordingHardwareAbstraction();
+		HAL.Set(hal);
+		var manager = new ServiceManager();
+		var service = new DeviceService();
+		manager.AddService(service);
+
+		var device = service.Initialize(new ThrowingDriver(), null);
+
+		Assert.Contains(("E", "device", "driver.failed", "message", "expected"), hal.Records);
+		Assert.Contains(("D", "device", "start.complete", "name", device.Name, "status", (ulong)DeviceStatus.Error), hal.StatusRecords);
+		Assert.Empty(hal.LegacyRecords);
+		Assert.Equal(DeviceStatus.Error, device.Status);
+	}
+
+	[Fact]
 	public void FailedDriverEmitsErrorNotStart()
 	{
 		var hal = new FakeHardwareAbstraction();
@@ -201,6 +235,23 @@ public sealed class DeviceFrameworkTests
 		Assert.Throws<InvalidOperationException>(() => driver.ReadBlock(0, 1));
 		Assert.False(driver.ReadBlock(0, 1, new byte[512]));
 		Assert.False(driver.ReadBlock(2, 1, new byte[512]));
+	}
+
+	private sealed class RecordingHardwareAbstraction : FakeHardwareAbstraction
+	{
+		public List<(string Severity, string Component, string Event, string Key, string Value)> Records { get; } = new();
+		public List<(string Severity, string Component, string Event, string Key1, string Value1, string Key2, ulong Value2)> StatusRecords { get; } = new();
+		public List<string> LegacyRecords { get; } = new();
+
+		public override void DebugWrite(string message) => LegacyRecords.Add(message);
+
+		public override void DebugWriteLine(string message) => LegacyRecords.Add(message);
+
+		public override void DebugWriteLineM1(string severity, string component, string eventName, string key, string value)
+			=> Records.Add((severity, component, eventName, key, value));
+
+		public override void DebugWriteLineM1(string severity, string component, string eventName, string key1, string value1, string key2, ulong value2)
+			=> StatusRecords.Add((severity, component, eventName, key1, value1, key2, value2));
 	}
 
 	private sealed class ThrowingDriver : BaseDeviceDriver

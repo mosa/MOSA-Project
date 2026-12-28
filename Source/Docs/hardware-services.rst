@@ -2,10 +2,10 @@ Hardware lab services
 =====================
 
 These experimental C# tools provide a read-only TFTP server, a target-specific
-ProxyDHCP service, a serial-to-TCP bridge, Wake-on-LAN and local network control
-of a Shelly switch. They are separate commands: no network service or power
-operation starts automatically. A BIOS PXE boot of Nova has been observed on
-one physical PC; other hardware and boot modes may behave differently.
+ProxyDHCP service, a serial-to-TCP bridge and Wake-on-LAN. They are separate
+commands: no network service or power operation starts automatically. A BIOS PXE
+boot of Nova has been observed on one physical PC; other hardware and boot modes
+may behave differently.
 The reusable service implementations are in ``Mosa.Utility.HardwareDebugger``;
 ``Mosa.Tool.HardwareDebugger`` provides the command-line interface.
 
@@ -97,9 +97,10 @@ Prepare a dedicated TFTP root containing these files at its top level:
   root so TFTP can read it.
 
 Run ``raspberry-pi`` from the repository root after replacing the server address,
-target MAC, serial port and TFTP root::
+target MAC and TFTP root. Supply the serial port positionally or with ``-serial``::
 
     dotnet bin\Mosa.Tool.HardwareDebugger.dll raspberry-pi 192.0.2.1 02:00:00:00:00:01 COM3 C:\mosa-pi-boot
+    dotnet bin\Mosa.Tool.HardwareDebugger.dll raspberry-pi 192.0.2.1 02:00:00:00:00:01 C:\mosa-pi-boot -serial COM3
 
 The command checks for the required files and settings before starting services;
 it reports missing names and never edits ``config.txt``. ``--image <arm32-image>``
@@ -119,26 +120,33 @@ serial monitor also exposes the same **P** power cycle, **N/O** external power,
 The power webhook URL is read from the registry and must never be included in
 command arguments or logs. Power behavior and network safety cautions above apply.
 
-Shelly power
-------------
+HardwareDebugger settings
+-------------------------
 
-Find the plug's IP address on the lab network and substitute it below. These
-commands use the Shelly Gen2+ local HTTP RPC API over TCP, without a cloud
-account. They control switch 0 and query its state after a change::
+Like other MOSA tools, HardwareDebugger accepts ``-settings <file>`` and
+``-s <name>=<value>``. Put related values in one settings file, or pass only the
+values needed for a session on the command line. Positional command arguments are
+kept in order as ``HardwareDebugger.Arguments``; they do not each need a dedicated
+setting. For example, one settings file can group shared serial and session
+options::
 
-    dotnet bin\Mosa.Tool.HardwareDebugger.dll shelly http://192.0.2.10/ status
-    dotnet bin\Mosa.Tool.HardwareDebugger.dll shelly http://192.0.2.10/ on
-    dotnet bin\Mosa.Tool.HardwareDebugger.dll shelly http://192.0.2.10/ off
+    HardwareDebugger:
+        SerialPort: COM3
+        LogFile: C:\mosa-runs\pi.log
+        Timeout: 600
 
-``off`` removes power immediately; it is not a graceful shutdown. Verify the
-plug and connected equipment before using it. No automatic power cycle is
-performed. If a command fails or times out, check the actual state before
-retrying; a request may already have reached the device. Configure the PC's BIOS
-to restore power after an outage if automatic boot is required.
+Load that file while supplying target-specific values on the command line::
 
-The initial client does not support Shelly authentication. An HTTP 401 is
-reported as an error; do not disable authentication on a shared or untrusted
-network. Use an isolated lab network while testing.
+    dotnet bin\Mosa.Tool.HardwareDebugger.dll raspberry-pi 192.0.2.1 02:00:00:00:00:01 C:\mosa-pi-boot -settings C:\mosa-settings.txt
+
+The Raspberry Pi ``--image`` and session ``--timeout``/``--log`` options can
+also be stored as ``HardwareDebugger.ImageFile``, ``HardwareDebugger.Timeout``
+and ``HardwareDebugger.LogFile``. The serial port is read from
+``HardwareDebugger.SerialPort``; if that setting is blank, Windows uses
+``DebugCOMPort`` under ``HKCU\Software\Mosa``. The shared ``-serial`` option
+overrides the setting and registry fallback. For ``wake``, an explicit MAC
+argument takes precedence over ``HardwareDebugger.TargetMac``, which in turn
+falls back to ``DebugDeviceMAC`` under ``HKCU\Software\Mosa`` on Windows.
 
 Wake-on-LAN
 -----------
@@ -149,9 +157,10 @@ Use the target's wired Ethernet MAC address::
 
     dotnet bin\Mosa.Tool.HardwareDebugger.dll wake
 
-The target MAC is read from the ``DebugDeviceMAC`` value under
-``HKCU\Software\Mosa`` on Windows. Alternatively, pass it explicitly to avoid
-the registry dependency::
+The target MAC defaults to the ``DebugDeviceMAC`` value under
+``HKCU\Software\Mosa`` on Windows. Set ``HardwareDebugger.TargetMac`` in a
+settings file or with ``-s`` to override that fallback; alternatively, pass the
+MAC explicitly on the command line::
 
     dotnet bin\Mosa.Tool.HardwareDebugger.dll wake 02:00:00:00:00:01
 
@@ -184,10 +193,10 @@ cache matching the configured target MACs. If no address is known, use the
 standalone command with the target's IP address. A changed or mismatched MAC is
 not reported as evidence for the configured target. Cache entries may be stale.
 
-ARP resolution is not a power sensor: responses may be cached, proxied, or
-handled by the NIC while the PC sleeps. A missing response also does not prove
-power-off. The output therefore leaves power state and OS activity unconfirmed.
-Probing never sends Wake-on-LAN or operates the power switch. **A** cancels
+ARP responses may be cached, proxied, or handled by the NIC while the PC sleeps.
+A missing response also does not prove power-off. The output therefore leaves
+power state and OS activity unconfirmed. Probing never sends Wake-on-LAN or
+operates the power switch. **A** cancels
 pending idle shutdown and restart recovery and does not arm either timer.
 Native ARP calls run on a worker thread but may wait for the Windows network
 timeout; the terminal resumes reading serial data after probing completes.
@@ -197,12 +206,18 @@ Serial monitor and bridge
 
 Connect the USB serial adapter and null modem to the target, and replace COM3
 with the adapter's port name. Both tools use 115200 baud, 8 data bits, no parity,
-one stop bit and no flow control. To view serial output directly on the host::
+one stop bit and no flow control. To view serial output directly on the host,
+specify the port positionally or with ``-serial``::
 
     dotnet bin\Mosa.Tool.HardwareDebugger.dll serial-monitor COM3
+    dotnet bin\Mosa.Tool.HardwareDebugger.dll serial-monitor -serial COM3
 
-The monitor displays received lines and a compact status summary only when it
-changes, for example ``00.19 | [STATUS] COM3: waiting for serial data``.
+The ``-serial`` option is shared by serial commands. It supplies a missing port
+where the command syntax is unambiguous, or overrides a positional port. The port
+can also be stored as ``HardwareDebugger.SerialPort`` in a settings file loaded
+with ``-settings <file>``. The monitor displays received lines and a compact status
+summary only when it changes, for example
+``00.19 | [STATUS] COM3: waiting for serial data``.
 Unreported fields are omitted; reported memory availability, memory-map counts,
 PCI counts and test markers appear when known. Full CPU and PCI details remain
 in the serial output. Press **?** in the host console to redisplay the commands
@@ -216,16 +231,23 @@ when guest ``serialdebug`` is enabled. Numeric PCI fields use hexadecimal with a
 ``0x`` prefix. The monitor also counts older decimal records and ``PCI:`` records.
 On x64 BIOS boots, ``firmware`` records include the hardware clock date
 and time, SMBIOS BIOS vendor/version/release date, system and motherboard models,
-processor model/reported speeds, and memory-module location, manufacturer, capacity,
-type, form factor and rated speed when readable. Zero processor/memory counts mean
+chassis manufacturer/version and SMBIOS type code, processor socket, manufacturer,
+model, SMBIOS family, reported core/thread counts and speeds, and memory-module
+location, manufacturer, part number, capacity, type, form factor and rated speed
+when readable. SMBIOS chassis type and processor family values are numeric codes;
+processor core/thread counts of zero mean unknown, not zero physical resources.
+Zero processor/memory inventory counts mean
 no corresponding SMBIOS structures were available; unknown capacity is explicitly
 marked and empty slots report zero. Speeds are firmware-reported, not measurements.
-Device serial numbers, asset tags and UUIDs are not emitted.
+To include firmware-provided system, motherboard, processor and memory-device serial
+numbers (including a system service tag when supplied), add ``firmware-serials=1``
+to the boot options alongside ``serialdebug``. These identifiers are written to the
+serial log; treat it as private. Missing identifiers are reported as unavailable.
+Asset tags and UUIDs are not emitted.
 Storage controllers also emit ``pci storage.configuration`` with the presented
 IDE/RAID/AHCI/SATA/NVMe mode and PCI command/status values before driver activation.
 This describes the PCI interface, not disk contents or proven driver support.
-Unavailable firmware data is reported explicitly. First serial activity is evidence the
-target is on; silence cannot confirm power-off without a power sensor.
+Unavailable firmware data is reported explicitly.
 
 Fatal kernel reports include the failure message, CPU slot, memory-page counts
 and available current-thread state. Unhandled x64 managed exceptions also report

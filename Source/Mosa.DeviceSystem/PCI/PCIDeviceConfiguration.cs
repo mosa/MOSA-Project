@@ -217,9 +217,11 @@ public class PCIDeviceConfiguration : BaseDeviceConfiguration
 				throw new InvalidOperationException("PCI BAR value or sizing mask is invalid");
 			if ((address & PCIBaseAddressRegister.AddressSpaceMask) == PCIBaseAddressRegister.IOAddressSpace)
 			{
-				var size = GetBarSize(masks[index] & PCIBaseAddressRegister.IOAddressMask, uint.MaxValue);
+				var mask = masks[index] & PCIBaseAddressRegister.IOAddressMask;
+				var widthMask = (mask & 0xFFFF0000u) == 0 ? ushort.MaxValue : uint.MaxValue;
+				var size = GetBarSize(mask, widthMask);
 				var baseAddress = (ulong)(address & PCIBaseAddressRegister.IOAddressMask);
-				ValidateBarRange(baseAddress, size, uint.MaxValue);
+				ValidateBarRange(baseAddress, size, widthMask);
 				BaseAddresses[index] = new BaseAddress(AddressType.PortIO, baseAddress, size, false, false);
 				continue;
 			}

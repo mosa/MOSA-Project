@@ -9,4 +9,8 @@
 	  <PackageReference Include="System.IO.Hashing" Version="11.0.1" />
   </ItemGroup>
 
+  <ItemGroup>
+	  <EmbeddedResource Include="..\..\Tools\limine\limine-v12-bios-hdd.bin" />
+  </ItemGroup>
+
 </Project>

@@ -31,6 +31,7 @@ These rules apply to all Copilot/AI-assisted code changes in this repository:
 
 - Implement and validate code before updating documentation, CI configuration, or status/plan files.
 - Treat documentation as a separate, later pass; update it only when explicitly requested. Never pause implementation work to update documentation.
+- **Code first, docs later**: Default to implementing and validating code only. Do not update documentation, README/.rst files, CI workflows, or plan files as part of a code change unless the request explicitly asks for them. Note any docs/CI updates the change will eventually need in a short "Docs/CI to update later" list at the end of your summary. Documentation and CI updates happen in separate, later passes when requested. Tests that prove the code works are not deferred.
 
 ## Fast compiler validation
 
