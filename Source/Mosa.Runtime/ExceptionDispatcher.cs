@@ -18,42 +18,6 @@ public static class ExceptionDispatcher
 			Internal.Fault(0XBAD00003);
 
 		var boundaryFrame = hasActiveFilter ? activeFilter.BoundaryFrame : Pointer.Zero;
-		var requiresTwoPhaseDispatch = false;
-
-		for (var i = 0u; ; i++)
-		{
-			if (hasActiveFilter && stackFrame == boundaryFrame)
-				break;
-
-			var returnAddress = Internal.GetReturnAddressFromStackFrame(stackFrame);
-			if (returnAddress.IsNull)
-				break;
-
-			var method = Internal.GetMethodDefinitionViaMethodExceptionLookup(returnAddress);
-			if (!method.IsNull)
-			{
-				if (Internal.RequiresTwoPhaseDispatch(method))
-				{
-					requiresTwoPhaseDispatch = true;
-					break;
-				}
-
-				// A typed legacy catch terminates the search before any outer
-				// filter. Cleanup clauses must not stop the filter search.
-				var region = Internal.GetProtectedRegionEntryByAddress(returnAddress - platform.CallSiteOffset, exceptionType, method);
-				if (!region.IsNull && region.HandlerType == ExceptionHandlerType.Exception)
-					break;
-			}
-
-			stackFrame = Internal.GetPreviousStackFrame(stackFrame);
-		}
-
-		if (!requiresTwoPhaseDispatch && !hasActiveFilter)
-		{
-			LegacyExceptionHandler(platform, exceptionObject, exceptionType, initialStackFrame, boundaryFrame);
-			return;
-		}
-
 		var storage = new ExceptionDispatchContextStorage();
 		var context = new ExceptionDispatchContext(Intrinsic.GetValueTypeAddress(ref storage));
 		var accepted = new ExceptionDispatchState();
@@ -129,39 +93,6 @@ public static class ExceptionDispatcher
 
 		platform.UnhandledException(exceptionObject, 0, initialStackFrame);
 		Internal.Fault(0XBAD00002);
-	}
-
-	private static void LegacyExceptionHandler(ExceptionDispatchPlatform platform, Pointer exceptionObject,
-		TypeDefinition exceptionType, Pointer stackFrame, Pointer boundaryFrame)
-	{
-		for (var i = 0u; ; i++)
-		{
-			if (stackFrame.IsNull)
-			{
-				platform.UnhandledException(exceptionObject, i, stackFrame);
-				Internal.Fault(0XBAD00002, i);
-			}
-
-			if (boundaryFrame != Pointer.Zero && stackFrame == boundaryFrame)
-				return;
-
-			var returnAddress = Internal.GetReturnAddressFromStackFrame(stackFrame);
-			if (returnAddress.IsNull)
-			{
-				platform.UnhandledException(exceptionObject, i, stackFrame);
-				Internal.Fault(0XBAD00002, i);
-			}
-
-			var method = Internal.GetMethodDefinitionViaMethodExceptionLookup(returnAddress);
-			if (!method.IsNull)
-			{
-				var region = Internal.GetProtectedRegionEntryByAddress(returnAddress - platform.CallSiteOffset, exceptionType, method);
-				if (!region.IsNull)
-					JumpToHandler(platform, method, Internal.GetPreviousStackFrame(stackFrame), region, exceptionObject);
-			}
-
-			stackFrame = Internal.GetPreviousStackFrame(stackFrame);
-		}
 	}
 
 	private static bool TryFindActiveFilter(ExceptionDispatchPlatform platform, Pointer initialStackFrame,
@@ -354,6 +285,9 @@ public static class ExceptionDispatcher
 					if (parentRegion.ClauseIndex != parentIndex)
 						continue;
 
+					if (SameTry(parentRegion, accepted))
+						return true;
+
 					parentIndex = parentRegion.ParentClauseIndex;
 					found = true;
 					break;
@@ -365,6 +299,12 @@ public static class ExceptionDispatcher
 		}
 
 		return false;
+	}
+
+	private static bool SameTry(ProtectedRegionDefinition left, ProtectedRegionDefinition right)
+	{
+		return left.TryStartOffset == right.TryStartOffset
+			&& left.TryEndOffset == right.TryEndOffset;
 	}
 
 	private static void JumpToHandler(ExceptionDispatchPlatform platform, MethodDefinition method, Pointer protectedFrame,
