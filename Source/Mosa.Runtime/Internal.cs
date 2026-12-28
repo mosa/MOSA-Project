@@ -191,6 +191,80 @@ public static class Internal
 	#region Memory Manipulation
 
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public static void MemorySet_4(Pointer dest, byte value)
+	{
+		dest.Store32(0, value * 0x01010101u);
+	}
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public static void MemorySet_8(Pointer dest, byte value)
+	{
+		var word = value * 0x0101010101010101UL;
+		dest.Store64(0, word);
+	}
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public static void MemorySet_12(Pointer dest, byte value)
+	{
+		var word = value * 0x0101010101010101UL;
+		dest.Store64(0, word);
+		dest.Store64(4, word);
+	}
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public static void MemorySet_16(Pointer dest, byte value)
+	{
+		var word = value * 0x0101010101010101UL;
+		dest.Store64(0, word);
+		dest.Store64(8, word);
+	}
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public static void MemorySet_24(Pointer dest, byte value)
+	{
+		var word = value * 0x0101010101010101UL;
+		dest.Store64(0, word);
+		dest.Store64(8, word);
+		dest.Store64(16, word);
+	}
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public static void MemorySet_32(Pointer dest, byte value)
+	{
+		var word = value * 0x0101010101010101UL;
+		dest.Store64(0, word);
+		dest.Store64(8, word);
+		dest.Store64(16, word);
+		dest.Store64(24, word);
+	}
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public static void MemorySet_48(Pointer dest, byte value)
+	{
+		var word = value * 0x0101010101010101UL;
+		dest.Store64(0, word);
+		dest.Store64(8, word);
+		dest.Store64(16, word);
+		dest.Store64(24, word);
+		dest.Store64(32, word);
+		dest.Store64(40, word);
+	}
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
+	public static void MemorySet_64(Pointer dest, byte value)
+	{
+		var word = value * 0x0101010101010101UL;
+		dest.Store64(0, word);
+		dest.Store64(8, word);
+		dest.Store64(16, word);
+		dest.Store64(24, word);
+		dest.Store64(32, word);
+		dest.Store64(40, word);
+		dest.Store64(48, word);
+		dest.Store64(56, word);
+	}
+
+	[MethodImpl(MethodImplOptions.AggressiveInlining)]
 	public static void MemoryCopy_4(Pointer dest, Pointer src)
 	{
 		dest.Store32(0, src.Load32(0));

@@ -37,4 +37,67 @@ public static class Internal
 		for (var index = 0u; index < count; index += 4)
 			destination.Store32(index, value);
 	}
+
+	public static void MemorySet_4(Pointer destination, byte value) => destination.Store32(0, value * 0x01010101u);
+
+	public static void MemorySet_8(Pointer destination, byte value)
+	{
+		var word = value * 0x0101010101010101UL;
+		destination.Store64(0, word);
+	}
+
+	public static void MemorySet_12(Pointer destination, byte value)
+	{
+		var word = value * 0x0101010101010101UL;
+		destination.Store64(0, word);
+		destination.Store64(4, word);
+	}
+
+	public static void MemorySet_16(Pointer destination, byte value)
+	{
+		var word = value * 0x0101010101010101UL;
+		destination.Store64(0, word);
+		destination.Store64(8, word);
+	}
+
+	public static void MemorySet_24(Pointer destination, byte value)
+	{
+		var word = value * 0x0101010101010101UL;
+		destination.Store64(0, word);
+		destination.Store64(8, word);
+		destination.Store64(16, word);
+	}
+
+	public static void MemorySet_32(Pointer destination, byte value)
+	{
+		var word = value * 0x0101010101010101UL;
+		destination.Store64(0, word);
+		destination.Store64(8, word);
+		destination.Store64(16, word);
+		destination.Store64(24, word);
+	}
+
+	public static void MemorySet_48(Pointer destination, byte value)
+	{
+		var word = value * 0x0101010101010101UL;
+		destination.Store64(0, word);
+		destination.Store64(8, word);
+		destination.Store64(16, word);
+		destination.Store64(24, word);
+		destination.Store64(32, word);
+		destination.Store64(40, word);
+	}
+
+	public static void MemorySet_64(Pointer destination, byte value)
+	{
+		var word = value * 0x0101010101010101UL;
+		destination.Store64(0, word);
+		destination.Store64(8, word);
+		destination.Store64(16, word);
+		destination.Store64(24, word);
+		destination.Store64(32, word);
+		destination.Store64(40, word);
+		destination.Store64(48, word);
+		destination.Store64(56, word);
+	}
 }
