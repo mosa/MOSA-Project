@@ -12,6 +12,8 @@ public static class ExceptionTransforms
 		Throw.Instance,
 		FinallyStart.Instance,
 		FinallyEnd.Instance,
+		FilterStart.Instance,
+		FilterEnd.Instance,
 		ExceptionStart.Instance,
 		ExceptionEnd.Instance,
 		Flow.Instance,

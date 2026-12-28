@@ -717,7 +717,7 @@ public static class Internal
 
 				// If the handler is a finally clause, accept without testing
 				// If the handler is a exception clause, accept if the exception type is in the is within the inheritance chain of the exception object
-				if (handlerType == ExceptionHandlerType.Finally ||
+				if (handlerType == ExceptionHandlerType.Finally || handlerType == ExceptionHandlerType.Fault ||
 					(handlerType == ExceptionHandlerType.Exception && Runtime.Internal.IsTypeInInheritanceChain(exType, exceptionType)))
 				{
 					protectedRegionDefinition = prDef;
@@ -730,6 +730,38 @@ public static class Internal
 		}
 
 		return protectedRegionDefinition;
+	}
+
+	public static bool RequiresTwoPhaseDispatch(MethodDefinition method)
+	{
+		var table = method.ProtectedRegionTable;
+		if (table.IsNull)
+			return false;
+
+		for (uint index = 0; index < table.NumberOfRegions; index++)
+		{
+			var type = table.GetProtectedRegionDefinition(index).HandlerType;
+			if (type == ExceptionHandlerType.Filter || type == ExceptionHandlerType.Fault)
+				return true;
+		}
+
+		return false;
+	}
+
+	public static bool IsOffsetWithinProtectedRegion(uint offset, ProtectedRegionDefinition region)
+	{
+		return offset >= region.StartOffset && offset < region.EndOffset;
+	}
+
+	public static bool IsExceptionHandlerMatch(ProtectedRegionDefinition region, TypeDefinition exceptionType)
+	{
+		return (region.HandlerType == ExceptionHandlerType.Exception || region.HandlerType == ExceptionHandlerType.Filter)
+			&& (region.ExceptionType.IsNull || IsTypeInInheritanceChain(region.ExceptionType, exceptionType));
+	}
+
+	public static bool IsExceptionCleanup(ProtectedRegionDefinition region)
+	{
+		return region.HandlerType == ExceptionHandlerType.Finally || region.HandlerType == ExceptionHandlerType.Fault;
 	}
 
 	#endregion Metadata

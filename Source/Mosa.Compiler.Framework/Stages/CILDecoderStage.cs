@@ -121,6 +121,12 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 		if (HasPlatformInstructions || !MethodCompiler.RequiresCILDecoding)
 			return;
 
+		if (Architecture.PlatformName != "x86" && Method.ExceptionHandlers.Any(handler =>
+			handler.ExceptionHandlerType == ExceptionHandlerType.Filter || handler.ExceptionHandlerType == ExceptionHandlerType.Fault))
+		{
+			throw new CompilerException($"Exception filters and fault handlers are not supported on {Architecture.PlatformName}: {Method.FullName}");
+		}
+
 		Trace = CreateTraceLog(9);
 
 		var prologueBlock = BasicBlocks.CreatePrologueBlock();
@@ -410,7 +416,7 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 
 			context = new Context(tryHandler);
 
-			if (handler.ExceptionHandlerType == ExceptionHandlerType.Finally)
+			if (handler.ExceptionHandlerType == ExceptionHandlerType.Finally || handler.ExceptionHandlerType == ExceptionHandlerType.Fault)
 			{
 				var exceptionObject = MethodCompiler.VirtualRegisters.AllocateObject();
 				var finallyOperand = Is32BitPlatform
@@ -734,7 +740,7 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 			case CILOpCode.Div: return Div(context, stack);
 			case CILOpCode.Div_un: return DivUnsigned(context, stack);
 			case CILOpCode.Dup: return Dup(context, stack);
-			case CILOpCode.Endfilter: return false; // TODO: Not implemented in v1 either
+			case CILOpCode.Endfilter: return Endfilter(context, stack);
 			case CILOpCode.Endfinally: return Endfinally(context);
 			case CILOpCode.Extop: return false; // TODO: Not implemented in v1 either
 			case CILOpCode.Initblk: return Initblk(context, stack);
@@ -3547,6 +3553,14 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 	{
 		var entry = stack.Peek();
 		PushStack(stack, entry);
+		return true;
+	}
+
+	private bool Endfilter(Context context, Stack<StackEntry> stack)
+	{
+		var result = PopStack(stack);
+		context.AppendInstruction(IR.FilterEnd, null, result.Operand);
+
 		return true;
 	}
 

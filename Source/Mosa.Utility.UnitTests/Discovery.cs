@@ -37,6 +37,9 @@ public class Discovery
 			if (filter != null && !fullMethodName.Contains(filter))
 				continue;
 
+			if (FaultFixtureGuard.RequiresValidation(method))
+				FaultFixtureGuard.Validate();
+
 			foreach (var attribute in GetUnitTestAttributes(method))
 			{
 				foreach (var paramValues in GetParameters(attribute))

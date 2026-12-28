@@ -10,7 +10,13 @@ namespace Mosa.Compiler.Framework.Instructions;
 public sealed class FilterEnd : BaseIRInstruction
 {
 	public FilterEnd()
-		: base(0, 0)
+		: base(1, 0)
 	{
 	}
+
+	public override bool IsFlowNext => false;
+
+	public override bool IsReturn => true;
+
+	public override bool IgnoreDuringCodeGeneration => true;
 }
