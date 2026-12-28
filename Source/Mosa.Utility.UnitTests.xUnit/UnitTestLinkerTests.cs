@@ -16,8 +16,7 @@ public class UnitTestLinkerTests
 	public void HostTestMethodsExistInBareMetalAssembly()
 	{
 		using var module = ModuleDefMD.Load(Path.Combine(AppContext.BaseDirectory, "Mosa.UnitTests.dll"));
-		using var x86Module = ModuleDefMD.Load(Path.Combine(AppContext.BaseDirectory, "Mosa.UnitTests.x86.dll"));
-		var types = module.GetTypes().Concat(x86Module.GetTypes()).ToLookup(type => type.FullName);
+		var types = module.GetTypes().ToLookup(type => type.FullName);
 		var methods = typeof(MosaUnitTestAttribute).Assembly.GetTypes()
 			.SelectMany(type => type.GetMethods())
 			.Where(method => method.IsDefined(typeof(MosaUnitTestAttribute)));

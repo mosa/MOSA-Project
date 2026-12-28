@@ -21,6 +21,7 @@ try
 
 		Rewrite(type, "FaultException", expectedHandlers: 2);
 		Rewrite(type, "FaultNormalLeave", expectedHandlers: 1);
+		Rewrite(type, "FaultWithNestedCalls", expectedHandlers: 2);
 		module.Write(temporaryPath);
 	}
 

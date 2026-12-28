@@ -12,7 +12,6 @@ internal static class FaultFixtureGuard
 	public static void Validate()
 	{
 		ValidateAssembly(typeof(MosaUnitTestAttribute).Assembly.Location);
-		ValidateAssembly(Path.Combine(AppContext.BaseDirectory, "Mosa.UnitTests.x86.dll"));
 	}
 
 	internal static void ValidateAssembly(string path)
@@ -23,12 +22,13 @@ internal static class FaultFixtureGuard
 
 		ValidateMethod(type, "FaultException", expectedHandlers: 2, path);
 		ValidateMethod(type, "FaultNormalLeave", expectedHandlers: 1, path);
+		ValidateMethod(type, "FaultWithNestedCalls", expectedHandlers: 2, path);
 	}
 
 	internal static bool RequiresValidation(MethodInfo method)
 	{
 		return method.DeclaringType?.FullName == "Mosa.UnitTests.FlowControl.ExceptionFilterTests"
-			&& (method.Name == "FaultException" || method.Name == "FaultNormalLeave");
+			&& (method.Name == "FaultException" || method.Name == "FaultNormalLeave" || method.Name == "FaultWithNestedCalls");
 	}
 
 	private static void ValidateMethod(TypeDef type, string methodName, int expectedHandlers, string path)

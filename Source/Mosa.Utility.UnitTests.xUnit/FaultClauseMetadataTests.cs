@@ -14,16 +14,15 @@ public sealed class FaultClauseMetadataTests
 	[Fact]
 	public void BuildOutputsContainFaultClausesAndExpectedHostResults()
 	{
-		foreach (var path in new[] { typeof(ExceptionFilterTests).Assembly.Location, Path.Combine(AppContext.BaseDirectory, "Mosa.UnitTests.x86.dll") })
-		{
-			using var module = ModuleDefMD.Load(path);
-			var type = module.GetTypes().Single(candidate => candidate.FullName == "Mosa.UnitTests.FlowControl.ExceptionFilterTests");
-			AssertFault(type, "FaultException", expectedHandlers: 2);
-			AssertFault(type, "FaultNormalLeave", expectedHandlers: 1);
-		}
+		using var module = ModuleDefMD.Load(typeof(ExceptionFilterTests).Assembly.Location);
+		var type = module.GetTypes().Single(candidate => candidate.FullName == "Mosa.UnitTests.FlowControl.ExceptionFilterTests");
+		AssertFault(type, "FaultException", expectedHandlers: 2);
+		AssertFault(type, "FaultNormalLeave", expectedHandlers: 1);
+		AssertFault(type, "FaultWithNestedCalls", expectedHandlers: 2);
 
 		Assert.Equal(7, ExceptionFilterTests.FaultException());
 		Assert.Equal(3, ExceptionFilterTests.FaultNormalLeave());
+		Assert.Equal(7, ExceptionFilterTests.FaultWithNestedCalls());
 	}
 
 	[Fact]

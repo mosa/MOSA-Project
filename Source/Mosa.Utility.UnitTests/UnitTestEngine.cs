@@ -196,8 +196,6 @@ public class UnitTestEngine : IDisposable
 
 		MosaSettings.AddSourceFile($"Mosa.UnitTests.BareMetal.{MosaSettings.Platform}.dll");
 		MosaSettings.AddSourceFile("Mosa.UnitTests.dll");
-		if (MosaSettings.Platform == "x86")
-			MosaSettings.AddSourceFile("Mosa.UnitTests.x86.dll");
 		if (MosaSettings.UnitTestFuzzy)
 			MosaSettings.AddSourceFile("Mosa.UnitTests.Fuzzy.dll");
 
