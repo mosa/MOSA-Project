@@ -519,6 +519,21 @@ public static class Boot
 		}
 
 		Debug.WriteLine("topology.started slots=" + slotCount + " started=" + Environment.ProcessorCount);
+		for (var slot = 1; slot < slotCount; slot++)
+		{
+			for (var attempt = 0u; attempt < 20000000 && Scheduler.GetProcessorIdleClockTicks(slot) == 0; attempt++)
+				Mosa.Runtime.x64.Native.Pause();
+
+			var idleTicks = Scheduler.GetProcessorIdleClockTicks(slot);
+			if (idleTicks == 0)
+			{
+				Debug.WriteLine("topology.idle_timeout slot=" + slot);
+				Debug.Fatal();
+			}
+
+			Debug.WriteLine("topology.idle slot=" + slot + " ticks=" + idleTicks);
+		}
+
 		Debug.WriteLine("##PASS##");
 		while (true)
 			Mosa.Runtime.x64.Native.Hlt();

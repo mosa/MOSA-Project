@@ -14,10 +14,18 @@ internal static class ApStartup
 	private const uint HandoffSize = 64;
 	private const uint StackSize = 16384;
 	private const uint PollLimit = 20000000;
+	private static int[] startupSlots;
 	private static int[] slots;
 	private static uint[] apicIdsBySlot;
 	private static int[] ready;
 	private static int release;
+	private static bool injectStartupTimeout;
+	private static bool injectHandoffFailure;
+	private static bool injectLateReady;
+	private static int timeoutProbeEntered;
+	private static int rejectionProbeObserved;
+	private static int lateProbeRelease;
+	private static int lateProbeRejected;
 	private static Pointer apicMapping;
 	private static ulong apicPhysical;
 	private static ulong pat;
@@ -32,6 +40,7 @@ internal static class ApStartup
 
 	internal static int ProcessorCount { get; private set; } = 1;
 	internal static bool IsEnabled { get; private set; }
+	internal static bool StartupCompleted { get; private set; }
 
 	internal static void SetBootstrapStack(Pointer stack) => bootstrapStack = stack;
 
@@ -49,34 +58,40 @@ internal static class ApStartup
 	{
 		ProcessorCount = 1;
 		IsEnabled = false;
+		StartupCompleted = false;
 		ProcessorInformation.InitializeTopology(1);
 		ProcessorInformation.SetTopology(X64ProcessorTopology.ReadCurrentProcessor(0, bootstrapApicId));
 	}
 
-	[DllImport("Mosa.Compiler.x64.Intrinsic::GetLimineApTrampoline")]
-	private static extern Pointer GetApTrampoline();
+	private static class NativeMethods
+	{
+		[DllImport("Mosa.Compiler.x64.Intrinsic::GetLimineApTrampoline")]
+		internal static extern Pointer GetApTrampoline();
+	}
 
 	internal static void Start(Pointer cpus, ulong count, uint bspId, int[] processorSlots)
 	{
-		if (count < 2 || count > 255 || processorSlots == null || !LocalAPIC.TryInspectBootstrap(out apicPhysical, out pat) ||
-			!LocalAPIC.TryInspectMtrr(out memoryType))
+		if (count < 2 || count > 255 || processorSlots == null)
 		{
-			Debug.WriteLineM1("E", "smp", "x64_scheduler.apic_or_inventory_invalid");
+			Debug.WriteLineM1("E", "smp", "x64_scheduler.inventory_invalid");
 			Debug.Fatal();
 		}
+		if (!LocalAPIC.TryInspectBootstrap(out apicPhysical, out pat) || !LocalAPIC.TryInspectMtrr(out memoryType))
+		{
+			SkipManagedProcessors("x64_scheduler.apic_unavailable");
+			return;
+		}
+		var injectPreflightFailure = BootOptions.IsValue("x64-ap-preflight-failure-test", "1");
 		if (!PageTable.TryBeginSmpApic(apicPhysical, pat, memoryType, out apicMapping, out var state, out root, out pagingMode))
 		{
-			Debug.WriteLineM1("E", "smp", "x64_scheduler.apic_mapping_unavailable");
-			Debug.Fatal();
+			SkipManagedProcessors("x64_scheduler.apic_mapping_unavailable");
+			return;
 		}
+		var apicAndTimerAvailable = false;
 		try
 		{
-			if ((apicMapping.Load32(0x20) >> 24) != bspId || (apicMapping.Load32(0xF0) & 0x100) == 0 ||
-				!FirmwarePerformanceTimer.IsAvailable)
-			{
-				Debug.WriteLineM1("E", "smp", "x64_scheduler.apic_or_timer_unavailable");
-				Debug.Fatal();
-			}
+			apicAndTimerAvailable = (apicMapping.Load32(0x20) >> 24) == bspId && (apicMapping.Load32(0xF0) & 0x100) != 0 &&
+				FirmwarePerformanceTimer.IsAvailable && !injectPreflightFailure;
 		}
 		finally
 		{
@@ -86,9 +101,20 @@ internal static class ApStartup
 				Debug.Fatal();
 			}
 		}
+		if (!apicAndTimerAvailable)
+		{
+			SkipManagedProcessors("x64_scheduler.apic_or_timer_unavailable");
+			return;
+		}
 
 		var ids = new int[(int)count];
-		slots = processorSlots;
+		startupSlots = processorSlots;
+		slots = new int[processorSlots.Length];
+		for (var index = 0; index < processorSlots.Length; index++)
+			slots[index] = processorSlots[index];
+		injectStartupTimeout = BootOptions.IsValue("x64-ap-startup-timeout-test", "1");
+		injectHandoffFailure = BootOptions.IsValue("x64-ap-handoff-failure-test", "1");
+		injectLateReady = BootOptions.IsValue("x64-ap-late-ready-test", "1");
 		apicIdsBySlot = new uint[(int)count];
 		topologyByStartupSlot = new ProcessorTopologyInfo[(int)count];
 		for (var index = 0u; index < count; index++)
@@ -105,13 +131,15 @@ internal static class ApStartup
 		ready = new int[(int)count];
 		timerCounts = new uint[(int)count];
 
-		var trampoline = GetApTrampoline();
-		if (trampoline.IsNull || (trampoline.ToUInt64() & 0xFFF) > Page.Size - 160 ||
-			!PageTable.TryGetPhysicalAddressFromVirtual(trampoline, out var trampolinePhysical) ||
+		var trampoline = NativeMethods.GetApTrampoline();
+		var trampolinePhysical = Pointer.Zero;
+		if (BootOptions.IsValue("x64-ap-trampoline-failure-test", "1") || trampoline.IsNull ||
+			(trampoline.ToUInt64() & 0xFFF) > Page.Size - 160 ||
+			!PageTable.TryGetPhysicalAddressFromVirtual(trampoline, out trampolinePhysical) ||
 			!PageTable.IsExecutableAddress(trampoline) || !PageTable.IsExecutableAddress(trampoline + 159))
 		{
-			Debug.WriteLineM1("E", "smp", "x64_scheduler.trampoline_unavailable");
-			Debug.Fatal();
+			SkipManagedProcessors("x64_scheduler.trampoline_unavailable");
+			return;
 		}
 		var idt = BootPageAllocator.AllocatePage();
 		var handoffs = BootPageAllocator.AllocatePages((uint)((count * HandoffSize + Page.Size - 1) / Page.Size));
@@ -121,8 +149,8 @@ internal static class ApStartup
 		if (entry.IsNull || !PageTable.IsExecutableAddress(entry) || !PageTable.IsWritableRange(idt, Page.Size) ||
 			!PageTable.IsWritableRange(handoffs, (uint)count * HandoffSize) || !PageTable.IsWritableRange(stacks, (uint)count * StackSize))
 		{
-			Debug.WriteLineM1("E", "smp", "x64_scheduler.resources_unavailable");
-			Debug.Fatal();
+			SkipManagedProcessors("x64_scheduler.resources_unavailable");
+			return;
 		}
 		var exception = trampoline.ToUInt64() + 128;
 		for (var index = 0u; index < 256; index++)
@@ -139,8 +167,8 @@ internal static class ApStartup
 		if (!X64ProcessorTables.Initialize((int)count) ||
 			!X64ProcessorTables.Prepare(0, bspId, bootstrapStack))
 		{
-			Debug.WriteLineM1("E", "smp", "x64_scheduler.processor_tables_unavailable");
-			Debug.Fatal();
+			SkipManagedProcessors("x64_scheduler.processor_tables_unavailable");
+			return;
 		}
 		for (var index = 0u; index < count; index++)
 		{
@@ -169,7 +197,7 @@ internal static class ApStartup
 			var id = info.Load32(4);
 			if (id == bspId)
 				continue;
-			var slot = LimineProcessorValidator.GetSlot(slots, id);
+			var slot = LimineProcessorValidator.GetSlot(startupSlots, id);
 			if (Interlocked.CompareExchange(ref ready[slot], 0, 0) < 0)
 				continue;
 			var handoff = handoffs + index * HandoffSize;
@@ -187,23 +215,40 @@ internal static class ApStartup
 			info.Store64(24, handoff.ToUInt64());
 			if (Native.CmpXChgLoad64((info + 16).ToInt64(), trampoline.ToInt64(), 0) != 0)
 				Debug.Fatal();
+			if ((injectStartupTimeout || injectLateReady) && slot == 1)
+			{
+				for (var attempt = 0u; attempt < PollLimit && Interlocked.CompareExchange(ref timeoutProbeEntered, 0, 0) == 0; attempt++)
+					Native.Pause();
+				if (Interlocked.CompareExchange(ref timeoutProbeEntered, 0, 0) != 0)
+					Debug.WriteLineM1("I", "smp", "x64_scheduler.timeout_probe_entered", "apic_id", (ulong)id);
+			}
 			var status = 0;
-			for (var attempt = 0u; attempt < PollLimit && status == 0; attempt++)
+			var limit = (injectStartupTimeout || injectLateReady) && slot == 1 ? 100000u : PollLimit;
+			for (var attempt = 0u; attempt < limit && status == 0; attempt++)
 			{
 				status = Interlocked.CompareExchange(ref ready[slot], 0, 0);
 				if (status == 0)
 					Native.Pause();
 			}
 			if (status != 1 || Native.CmpXChgLoad32((handoff + 16).ToInt64(), 0, 0) != 1 ||
-				handoff.Load64(40) != (stack + StackSize).ToUInt64())
+				handoff.Load64(40) != (stack + StackSize).ToUInt64() || (injectHandoffFailure && slot == 1))
 			{
-				Interlocked.CompareExchange(ref ready[slot], -1, 0);
+				Interlocked.Exchange(ref ready[slot], -1);
 				slots[id] = -1;
 				Debug.WriteLineM1("W", "smp", "x64_scheduler.processor_start_failed", "apic_id", (ulong)id);
+				if (injectHandoffFailure && slot == 1 && status == 1)
+				{
+					for (var attempt = 0u; attempt < PollLimit && Interlocked.CompareExchange(ref rejectionProbeObserved, 0, 0) == 0; attempt++)
+						Native.Pause();
+					if (Interlocked.CompareExchange(ref rejectionProbeObserved, 0, 0) != 0)
+						Debug.WriteLineM1("I", "smp", "x64_scheduler.rejection_observed", "apic_id", (ulong)id);
+				}
 			}
 		}
 
-var activeCount = 1;
+		var activeCount = 1;
+		var activeTopology = new ProcessorTopologyInfo[(int)count];
+		activeTopology[0] = topologyByStartupSlot[0];
 		ids[0] = (int)bspId;
 		for (var index = 0u; index < count; index++)
 		{
@@ -214,7 +259,7 @@ var activeCount = 1;
 			if (startupSlot > 0 && Interlocked.CompareExchange(ref ready[startupSlot], 0, 0) == 1)
 			{
 				var topology = topologyByStartupSlot[startupSlot];
-				topologyByStartupSlot[activeCount] = new ProcessorTopologyInfo(activeCount, topology.ApicId, topology.PackageId,
+				activeTopology[activeCount] = new ProcessorTopologyInfo(activeCount, topology.ApicId, topology.PackageId,
 					topology.CoreId, topology.SiblingGroup, topology.SiblingIndex, topology.PlacementRank, topology.CoreType,
 					topology.L1DataCacheBytes, topology.L1InstructionCacheBytes, topology.L2CacheBytes);
 				ids[activeCount] = (int)id;
@@ -228,7 +273,7 @@ var activeCount = 1;
 		}
 		ProcessorInformation.InitializeTopology(activeCount);
 		for (var slot = 0; slot < activeCount; slot++)
-			ProcessorInformation.SetTopology(topologyByStartupSlot[slot]);
+			ProcessorInformation.SetTopology(activeTopology[slot]);
 		ProcessorCount = activeCount;
 		IsEnabled = activeCount > 1;
 		WakeupIpi.Initialize(activeCount);
@@ -239,7 +284,22 @@ var activeCount = 1;
 				activeIds[slot] = ids[slot];
 			TlbShootdown.Initialize(activeIds, apicMapping, apicPhysical, pat, memoryType);
 		}
+		if (injectLateReady)
+		{
+			Interlocked.Exchange(ref lateProbeRelease, 1);
+			for (var attempt = 0u; attempt < PollLimit && Interlocked.CompareExchange(ref lateProbeRejected, 0, 0) == 0; attempt++)
+				Native.Pause();
+			if (Interlocked.CompareExchange(ref lateProbeRejected, 0, 0) != 0)
+				Debug.WriteLineM1("I", "smp", "x64_scheduler.late_ready_rejected");
+		}
+		StartupCompleted = true;
 		Debug.WriteLineM1("I", "smp", "x64_scheduler.processors_parked", "count", (ulong)(activeCount - 1));
+	}
+
+	private static void SkipManagedProcessors(string reason)
+	{
+		Debug.WriteLineM1("W", "smp", reason);
+		StartupCompleted = true;
 	}
 
 	[NoSafePoint]
@@ -275,10 +335,17 @@ var activeCount = 1;
 	private static void EnterManagedMode()
 	{
 		var id = (uint)((Native.CpuIdRBX(1, 0) >> 24) & 0xFF);
-		var startupSlot = LimineProcessorValidator.GetSlot(slots, id);
+		var startupSlot = LimineProcessorValidator.GetSlot(startupSlots, id);
 		if (startupSlot <= 0 || startupSlot >= ready.Length ||
 			Interlocked.CompareExchange(ref ready[startupSlot], 0, 0) < 0)
 			ParkRejectedProcessor();
+		if (injectStartupTimeout && startupSlot == 1)
+		{
+			Interlocked.Exchange(ref timeoutProbeEntered, 1);
+			while (Interlocked.CompareExchange(ref ready[startupSlot], 0, 0) == 0)
+				Native.Pause();
+			ParkRejectedProcessor();
+		}
 		const ulong requiredFeatures = (1UL << 24) | (1UL << 25) | (1UL << 26);
 		if ((Native.GetCR3() & 0x000FFFFFFFFFF000UL) != root ||
 			(Native.GetCR4() & (1UL << 12)) != pagingMode || (Native.CpuIdRDX(1, 0) & requiredFeatures) != requiredFeatures ||
@@ -295,11 +362,29 @@ var activeCount = 1;
 			!LocalAPIC.StartSchedulerTimer(apicMapping, timerCounts[startupSlot]))
 			FailAndPark(startupSlot, "x64_scheduler.apic_or_calibration_failed", id);
 
+		if (injectLateReady && startupSlot == 1)
+		{
+			Interlocked.Exchange(ref timeoutProbeEntered, 1);
+			while (Interlocked.CompareExchange(ref lateProbeRelease, 0, 0) == 0)
+				Native.Pause();
+		}
 		topologyByStartupSlot[startupSlot] = X64ProcessorTopology.ReadCurrentProcessor(startupSlot, id);
 		if (Interlocked.CompareExchange(ref ready[startupSlot], 1, 0) != 0)
+		{
+			if (injectLateReady && startupSlot == 1)
+				Interlocked.Exchange(ref lateProbeRejected, 1);
 			ParkRejectedProcessor();
+		}
 		while (Interlocked.CompareExchange(ref release, 0, 0) == 0)
+		{
+			if (Interlocked.CompareExchange(ref ready[startupSlot], 0, 0) < 0)
+			{
+				if (injectHandoffFailure && startupSlot == 1)
+					Interlocked.Exchange(ref rejectionProbeObserved, 1);
+				ParkRejectedProcessor();
+			}
 			Native.Pause();
+		}
 
 		var slot = LimineProcessorValidator.GetSlot(slots, id);
 		if (slot <= 0 || slot >= ProcessorCount)

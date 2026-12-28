@@ -46,6 +46,11 @@ function Build-Image([string]$name, [string]$bootOptions) {
 
 $enabledImage = Build-Image 'x64-topology-enabled' 'x64-topology-test=1'
 $disabledImage = Build-Image 'x64-topology-disabled' 'x64-topology-test=1,secondary-processors=0'
+$preflightImage = Build-Image 'x64-topology-preflight-failure' 'x64-topology-test=1,x64-ap-preflight-failure-test=1'
+$trampolineImage = Build-Image 'x64-topology-trampoline-failure' 'x64-topology-test=1,x64-ap-trampoline-failure-test=1'
+$timeoutImage = Build-Image 'x64-topology-timeout' 'x64-topology-test=1,x64-ap-startup-timeout-test=1'
+$handoffImage = Build-Image 'x64-topology-handoff-failure' 'x64-topology-test=1,x64-ap-handoff-failure-test=1'
+$lateImage = Build-Image 'x64-topology-late-ready' 'x64-topology-test=1,x64-ap-late-ready-test=1'
 
 function Read-SerialLog([string]$path) {
 	if (!(Test-Path $path)) { return '' }
@@ -87,7 +92,15 @@ function Invoke-Qemu([string]$name, [string]$image, [string]$smp, [int]$expected
 		$slots = [regex]::Matches($log, 'topology\.slot slot=(\d+) apic_id=(\d+) package=(\w+) core=(\w+) sibling=(\w+) group=(\w+) rank=(\d+) type=(\w+) l1d=(\w+) l1i=(\w+) l2=(\w+)')
 		if ($slots.Count -ne $expectedSlots) { throw "Expected $expectedSlots detailed slot records for $name; got $($slots.Count)." }
 		$slotNumbers = @($slots | ForEach-Object { [int]$_.Groups[1].Value } | Sort-Object -Unique)
-		if ($slotNumbers.Count -ne $expectedSlots) { throw "Slot indices were missing or duplicated for $name." }
+		$apicIds = @($slots | ForEach-Object { [int]$_.Groups[2].Value } | Sort-Object -Unique)
+		if ($slotNumbers.Count -ne $expectedSlots -or $apicIds.Count -ne $expectedSlots) {
+			throw "Slot indices or APIC IDs were missing or duplicated for $name."
+		}
+		for ($slot = 1; $slot -lt $expectedSlots; $slot++) {
+			if ($log -notmatch "(?m)^topology\.idle slot=$slot ticks=[1-9][0-9]*\r?$") {
+				throw "Secondary slot $slot did not demonstrate managed idle execution for $name. Serial output:`n$log"
+			}
+		}
 		if ($expectedSiblings -gt 1) {
 			$siblingGroups = @($slots | ForEach-Object { $_.Groups[6].Value } | Sort-Object -Unique)
 			if ($siblingGroups.Count -ne $expectedCores) { throw "SMT sibling groups did not match physical cores for $name." }
@@ -113,4 +126,45 @@ Invoke-Qemu 'smt-boot-1' $enabledImage '4,sockets=1,cores=2,threads=2' 4 2 2
 Invoke-Qemu 'no-smt' $enabledImage '4,sockets=1,cores=4,threads=1' 4 4 1
 Invoke-Qemu 'single-cpu' $enabledImage '1,sockets=1,cores=1,threads=1' 1 1 1
 Invoke-Qemu 'secondary-processors-disabled' $disabledImage '4,sockets=1,cores=2,threads=2' 1 1 1
+Invoke-Qemu 'preflight-failure' $preflightImage '4,sockets=1,cores=4,threads=1' 1 1 1
+$preflightLog = Read-SerialLog (Join-Path $output 'preflight-failure.serial.log')
+if (!$preflightLog.Contains('x64_scheduler.apic_or_timer_unavailable')) {
+	throw "AP preflight failure was not reported. Serial output:`n$preflightLog"
+}
+Invoke-Qemu 'trampoline-failure' $trampolineImage '4,sockets=1,cores=4,threads=1' 1 1 1
+$trampolineLog = Read-SerialLog (Join-Path $output 'trampoline-failure.serial.log')
+if (!$trampolineLog.Contains('x64_scheduler.trampoline_unavailable')) {
+	throw "AP trampoline failure was not reported. Serial output:`n$trampolineLog"
+}
+Invoke-Qemu 'ap-timeout' $timeoutImage '4,sockets=1,cores=4,threads=1' 3 3 1
+Invoke-Qemu 'all-aps-timeout' $timeoutImage '2,sockets=1,cores=2,threads=1' 1 1 1
+foreach ($name in @('ap-timeout', 'all-aps-timeout')) {
+	$timeoutLog = Read-SerialLog (Join-Path $output "$name.serial.log")
+	if (!$timeoutLog.Contains('x64_scheduler.timeout_probe_entered apic_id=1') -or
+		!$timeoutLog.Contains('x64_scheduler.processor_start_failed apic_id=1') -or
+		$timeoutLog -match 'topology\.slot slot=\d+ apic_id=1\b') {
+		throw "Timed-out AP was not excluded for $name. Serial output:`n$timeoutLog"
+	}
+}
+Invoke-Qemu 'ap-handoff-failure' $handoffImage '4,sockets=1,cores=4,threads=1' 3 3 1
+Invoke-Qemu 'all-aps-handoff-failure' $handoffImage '2,sockets=1,cores=2,threads=1' 1 1 1
+foreach ($name in @('ap-handoff-failure', 'all-aps-handoff-failure')) {
+	$handoffLog = Read-SerialLog (Join-Path $output "$name.serial.log")
+	if (!$handoffLog.Contains('x64_scheduler.rejection_observed apic_id=1') -or
+		!$handoffLog.Contains('x64_scheduler.processor_start_failed apic_id=1') -or
+		$handoffLog -match 'topology\.slot slot=\d+ apic_id=1\b') {
+		throw "Ready AP did not observe its rejection for $name. Serial output:`n$handoffLog"
+	}
+}
+Invoke-Qemu 'ap-late-ready' $lateImage '4,sockets=1,cores=4,threads=1' 3 3 1
+Invoke-Qemu 'all-aps-late-ready' $lateImage '2,sockets=1,cores=2,threads=1' 1 1 1
+foreach ($name in @('ap-late-ready', 'all-aps-late-ready')) {
+	$lateLog = Read-SerialLog (Join-Path $output "$name.serial.log")
+	if (!$lateLog.Contains('x64_scheduler.timeout_probe_entered apic_id=1') -or
+		!$lateLog.Contains('x64_scheduler.late_ready_rejected') -or
+		!$lateLog.Contains('x64_scheduler.processor_start_failed apic_id=1') -or
+		$lateLog -match 'topology\.slot slot=\d+ apic_id=1\b') {
+		throw "Late AP was not safely rejected for $name. Serial output:`n$lateLog"
+	}
+}
 Invoke-Qemu 'smt-boot-2' $enabledImage '4,sockets=1,cores=2,threads=2' 4 2 2
