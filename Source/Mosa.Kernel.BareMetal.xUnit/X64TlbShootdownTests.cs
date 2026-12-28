@@ -128,6 +128,30 @@ namespace Mosa.Kernel.BareMetal.xUnit
 					Assert.Equal((long)address, Interlocked.Read(ref Native.Invalidated[44]));
 				}
 				Assert.Equal(4, Volatile.Read(ref LocalAPIC.Sent));
+				LocalAPIC.FailSend = true;
+				state = PageTable.LockMappings();
+				try { Assert.Throws<InvalidOperationException>(() => TlbShootdown.Invalidate(0x9000)); }
+				finally { PageTable.UnlockMappings(state); }
+				LocalAPIC.FailSend = false;
+
+				using var revokeStarted = new ManualResetEventSlim();
+				Task revoker = null;
+				state = PageTable.LockMappings();
+				try
+				{
+					revoker = Task.Factory.StartNew(() =>
+					{
+						Native.ProcessorId = 12;
+						revokeStarted.Set();
+						TlbShootdown.RevokeProcessor(1);
+					}, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+					Assert.True(revokeStarted.Wait(TimeSpan.FromSeconds(10)));
+					Assert.False(revoker.IsCompleted);
+					TlbShootdown.Invalidate(0xB000);
+					Assert.Equal(0xB000, Interlocked.Read(ref Native.Invalidated[44]));
+				}
+				finally { PageTable.UnlockMappings(state); }
+				await revoker;
 			}
 			finally
 			{
@@ -136,10 +160,6 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			}
 			Native.ProcessorId = 12;
 			LocalAPIC.FailSend = true;
-			state = PageTable.LockMappings();
-			try { Assert.Throws<InvalidOperationException>(() => TlbShootdown.Invalidate(0x9000)); }
-			finally { PageTable.UnlockMappings(state); }
-			TlbShootdown.RevokeProcessor(1);
 			var sends = Volatile.Read(ref LocalAPIC.Sent);
 			state = PageTable.LockMappings();
 			try { TlbShootdown.Invalidate(0xA000); }
