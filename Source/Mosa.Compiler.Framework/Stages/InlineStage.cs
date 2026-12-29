@@ -119,6 +119,8 @@ public class InlineStage : BaseMethodCompilerStage
 		foreach (var block in blocks)
 		{
 			var newBlock = BasicBlocks.CreateBlock();
+			newBlock.ExceptionFilterOwnershipKnown = callSiteNode.Block.ExceptionFilterOwnershipKnown;
+			newBlock.ExceptionFilterClauseIndex = callSiteNode.Block.ExceptionFilterClauseIndex;
 			mapBlocks.Add(block, newBlock);
 		}
 

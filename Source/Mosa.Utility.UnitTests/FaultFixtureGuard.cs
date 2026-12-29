@@ -23,12 +23,14 @@ internal static class FaultFixtureGuard
 		ValidateMethod(type, "FaultException", expectedHandlers: 2, path);
 		ValidateMethod(type, "FaultNormalLeave", expectedHandlers: 1, path);
 		ValidateMethod(type, "FaultWithNestedCalls", expectedHandlers: 2, path);
+		ValidateMethod(type, "FaultReplacementException", expectedHandlers: 3, path);
 	}
 
 	internal static bool RequiresValidation(MethodInfo method)
 	{
 		return method.DeclaringType?.FullName == "Mosa.UnitTests.FlowControl.ExceptionFilterTests"
-			&& (method.Name == "FaultException" || method.Name == "FaultNormalLeave" || method.Name == "FaultWithNestedCalls");
+			&& (method.Name == "FaultException" || method.Name == "FaultNormalLeave"
+				|| method.Name == "FaultWithNestedCalls" || method.Name == "FaultReplacementException");
 	}
 
 	private static void ValidateMethod(TypeDef type, string methodName, int expectedHandlers, string path)

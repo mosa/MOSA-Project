@@ -124,6 +124,8 @@ public sealed class Transform
 
 	private readonly Dictionary<Type, BaseTransformManager> Managers = new();
 
+	private BasicBlock transformSourceBlock;
+
 	#endregion Data
 
 	#region Set Contexts
@@ -160,6 +162,7 @@ public sealed class Transform
 		PhysicalRegisters = null;
 		LocalStack = null;
 		BasicBlocks = null;
+		transformSourceBlock = null;
 	}
 
 	public void SetMethodCompiler(MethodCompiler methodCompiler)
@@ -240,7 +243,16 @@ public sealed class Transform
 
 		TraceBefore(context.Node, transform);
 
-		transform.Transform(context, this);
+		var previousSourceBlock = transformSourceBlock;
+		transformSourceBlock = context.Block;
+		try
+		{
+			transform.Transform(context, this);
+		}
+		finally
+		{
+			transformSourceBlock = previousSourceBlock;
+		}
 
 		TraceAfter(context.Node);
 
@@ -336,6 +348,8 @@ public sealed class Transform
 	public BasicBlock Split(Node node)
 	{
 		var newblock = CreateNewBlock(-1, node.Label);
+		newblock.ExceptionFilterClauseIndex = node.Block.ExceptionFilterClauseIndex;
+		newblock.ExceptionFilterOwnershipKnown = node.Block.ExceptionFilterOwnershipKnown;
 
 		node.Split(newblock);
 
@@ -359,14 +373,14 @@ public sealed class Transform
 	/// <param name="blocks">The Blocks.</param>
 	/// <param name="instructionLabel">The instruction label.</param>
 	/// <returns></returns>
-	public Context[] CreateNewBlockContexts(int blocks, int instructionLabel)
+	public Context[] CreateNewBlockContexts(int blocks, int instructionLabel, BasicBlock sourceBlock = null)
 	{
 		// Allocate the context array
 		var result = new Context[blocks];
 
 		for (var index = 0; index < blocks; index++)
 		{
-			result[index] = CreateNewBlockContext(instructionLabel);
+			result[index] = CreateNewBlockContext(instructionLabel, sourceBlock);
 		}
 
 		return result;
@@ -376,10 +390,20 @@ public sealed class Transform
 	/// Create an empty block.
 	/// </summary>
 	/// <param name="instructionLabel">The instruction label.</param>
+	/// <param name="sourceBlock">The source block.</param>
 	/// <returns></returns>
-	private Context CreateNewBlockContext(int instructionLabel)
+	private Context CreateNewBlockContext(int instructionLabel, BasicBlock sourceBlock = null)
 	{
-		return new Context(CreateNewBlock(-1, instructionLabel));
+		var block = CreateNewBlock(-1, instructionLabel);
+		sourceBlock ??= transformSourceBlock;
+
+		if (sourceBlock != null)
+		{
+			block.ExceptionFilterClauseIndex = sourceBlock.ExceptionFilterClauseIndex;
+			block.ExceptionFilterOwnershipKnown = sourceBlock.ExceptionFilterOwnershipKnown;
+		}
+
+		return new Context(block);
 	}
 
 	#endregion Basic Block Helpers

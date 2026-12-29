@@ -75,6 +75,7 @@
    :maxdepth: 1
 
    runtime-tables
+   exception-dispatch
    
 .. toctree::
    :caption: Development

@@ -164,6 +164,8 @@ public class SafePointStage : BaseMethodCompilerStage
 					continue;
 
 				var safePointBlock = CreateNewBlockContext(-1);
+				safePointBlock.Block.ExceptionFilterClauseIndex = backedge.ExceptionFilterClauseIndex;
+				safePointBlock.Block.ExceptionFilterOwnershipKnown = backedge.ExceptionFilterOwnershipKnown;
 				safePointBlock.AppendInstruction(IR.SafePoint);
 				Architecture.InsertGCPollInstruction(safePointBlock, MethodCompiler?.StackFrame, GCPollPageAddress);
 				Architecture.InsertJumpInstruction(safePointBlock, loop.Header);

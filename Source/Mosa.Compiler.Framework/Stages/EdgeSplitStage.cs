@@ -48,6 +48,13 @@ public class EdgeSplitStage : BaseMethodCompilerStage
 		// Create new block z
 		var ctx = CreateNewBlockContext(to.First.Label);
 
+		if (from.ExceptionFilterOwnershipKnown && to.ExceptionFilterOwnershipKnown
+			&& from.ExceptionFilterClauseIndex == to.ExceptionFilterClauseIndex)
+		{
+			ctx.Block.ExceptionFilterOwnershipKnown = true;
+			ctx.Block.ExceptionFilterClauseIndex = from.ExceptionFilterClauseIndex;
+		}
+
 		InsertJumpInstruction(ctx, to);
 
 		ctx.Label = -1;

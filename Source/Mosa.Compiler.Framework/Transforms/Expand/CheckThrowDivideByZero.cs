@@ -33,7 +33,7 @@ public sealed class CheckThrowDivideByZero : BaseTransform
 			return;
 		}
 
-		var newBlock = transform.CreateNewBlockContexts(1, context.Label)[0];
+		var newBlock = transform.CreateNewBlockContexts(1, context.Label, context.Block)[0];
 		var nextBlock = transform.Split(context);
 
 		context.SetInstruction(transform.BranchInstruction, ConditionCode.NotEqual, null, operand1, Operand.Constant32_0, newBlock.Block);

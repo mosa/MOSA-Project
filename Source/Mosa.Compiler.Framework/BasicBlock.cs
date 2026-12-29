@@ -111,6 +111,10 @@ public sealed class BasicBlock : IComparable<BasicBlock>
 
 	public bool IsHeadBlock { get; internal set; }
 
+	public int ExceptionFilterClauseIndex { get; set; } = -1;
+
+	public bool ExceptionFilterOwnershipKnown { get; set; }
+
 	public Context ContextBeforeBranch => new(BeforeBranch);
 
 	public Node BeforeBranch

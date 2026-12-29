@@ -33,9 +33,11 @@ public static class ExceptionDispatchLayout
 	public const uint Unwind = 1;
 	public const uint FilterActive = 2;
 	public const uint CleanupActive = 4;
+	public const uint CleanupAbandoned = 8;
 
 	public const uint FilterFalse = 0;
 	public const uint FilterTrue = 1;
 	public const uint FilterCompleted = 0;
 	public const uint FilterEscape = 1;
+	public const uint CleanupEscape = 2;
 }
