@@ -121,6 +121,7 @@ public sealed class BasicBlocks : IEnumerable<BasicBlock>
 	/// <returns></returns>
 	public BasicBlock CreateBlock(int blockLabel = -1, int instructionLabel = -1)
 	{
+		var isCompilerGenerated = blockLabel < 0;
 		if (blockLabel < 0)
 			blockLabel = nextAvailableLabel++;
 
@@ -128,6 +129,7 @@ public sealed class BasicBlocks : IEnumerable<BasicBlock>
 			instructionLabel = blockLabel;
 
 		var basicBlock = new BasicBlock(basicBlocks.Count, blockLabel, instructionLabel);
+		basicBlock.IsCompilerGenerated = isCompilerGenerated;
 		basicBlocks.Add(basicBlock);
 		basicBlocksByLabel.Add(blockLabel, basicBlock);
 		return basicBlock;

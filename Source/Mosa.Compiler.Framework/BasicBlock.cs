@@ -103,7 +103,7 @@ public sealed class BasicBlock : IComparable<BasicBlock>
 	/// <value>
 	/// <c>true</c> if this instance is compiler block; otherwise, <c>false</c>.
 	/// </value>
-	public bool IsCompilerBlock => Label >= CompilerBlockStartLabel && Label != EpilogueLabel && Label != PrologueLabel;
+	public bool IsCompilerBlock => IsCompilerGenerated;
 
 	public bool IsHandlerHeadBlock { get; internal set; }
 
@@ -114,6 +114,10 @@ public sealed class BasicBlock : IComparable<BasicBlock>
 	public int ExceptionFilterClauseIndex { get; set; } = -1;
 
 	public bool ExceptionFilterOwnershipKnown { get; set; }
+
+	public ProtectedRegionClauseSet ProtectedRegionClauses { get; set; } = ProtectedRegionClauseSet.Empty;
+
+	public bool IsCompilerGenerated { get; internal set; }
 
 	public Context ContextBeforeBranch => new(BeforeBranch);
 

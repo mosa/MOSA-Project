@@ -144,6 +144,7 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 
 		CreateHandlersBlocks();
 		AssignExceptionFilterOwnership();
+		AssignProtectedRegionClauses();
 
 		CreateLocalVariables();
 
@@ -340,6 +341,28 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 
 				block.ExceptionFilterClauseIndex = clauseIndex;
 			}
+		}
+	}
+
+	private void AssignProtectedRegionClauses()
+	{
+		var clauseCount = Method.ExceptionHandlers.Count;
+		if (clauseCount == 0)
+			return;
+
+		foreach (var block in BasicBlocks)
+		{
+			if (block.IsCompilerGenerated)
+				continue;
+
+			var clauses = ProtectedRegionClauseSet.Empty;
+			for (var clauseIndex = 0; clauseIndex < clauseCount; clauseIndex++)
+			{
+				if (Method.ExceptionHandlers[clauseIndex].IsLabelWithinTry(block.Label))
+					clauses = clauses.Add(clauseIndex);
+			}
+
+			block.ProtectedRegionClauses = clauses;
 		}
 	}
 

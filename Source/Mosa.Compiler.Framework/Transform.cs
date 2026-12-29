@@ -350,6 +350,7 @@ public sealed class Transform
 		var newblock = CreateNewBlock(-1, node.Label);
 		newblock.ExceptionFilterClauseIndex = node.Block.ExceptionFilterClauseIndex;
 		newblock.ExceptionFilterOwnershipKnown = node.Block.ExceptionFilterOwnershipKnown;
+		newblock.ProtectedRegionClauses = node.Block.ProtectedRegionClauses;
 
 		node.Split(newblock);
 
@@ -401,6 +402,7 @@ public sealed class Transform
 		{
 			block.ExceptionFilterClauseIndex = sourceBlock.ExceptionFilterClauseIndex;
 			block.ExceptionFilterOwnershipKnown = sourceBlock.ExceptionFilterOwnershipKnown;
+			block.ProtectedRegionClauses = sourceBlock.ProtectedRegionClauses;
 		}
 
 		return new Context(block);

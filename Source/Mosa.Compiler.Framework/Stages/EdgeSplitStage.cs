@@ -55,6 +55,11 @@ public class EdgeSplitStage : BaseMethodCompilerStage
 			ctx.Block.ExceptionFilterClauseIndex = from.ExceptionFilterClauseIndex;
 		}
 
+		if (from.ProtectedRegionClauses.Equals(to.ProtectedRegionClauses))
+		{
+			ctx.Block.ProtectedRegionClauses = from.ProtectedRegionClauses;
+		}
+
 		InsertJumpInstruction(ctx, to);
 
 		ctx.Label = -1;

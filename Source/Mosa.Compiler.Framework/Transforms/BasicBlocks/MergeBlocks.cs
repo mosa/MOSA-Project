@@ -53,6 +53,9 @@ public class MergeBlocks : BaseBlockTransform
 				if (next.HasPhiInstruction())
 					continue;
 
+				if (!block.ProtectedRegionClauses.Equals(next.ProtectedRegionClauses))
+					continue;
+
 				trace?.Log($"Merge Blocking: {block} with: {next}");
 
 				transform.TraceBefore(this, block);
