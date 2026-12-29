@@ -39,4 +39,57 @@ serial data. Launcher status and errors remain visible. The ``-debug`` option
 explicitly enables guest serial diagnostics and displays the full serial stream.
 A later ``-serial-output-markers`` overrides that display choice.
 
+Serial debug log and validation
+-------------------------------
+
+Use ``-serial-debug-log <path>`` to save the guest's serial output. It can be
+used on its own; no validation runs unless a rules file is supplied. Saving the
+log does not itself enable guest serial diagnostics. Enable them as appropriate
+for the image, for example with ``-bootoptions serialdebug`` or ``-test``.
+
+Use ``-validation-checks <rules-file>`` to check the saved log after the VM has
+closed. If no log path is specified, the launcher uses ``serial.log`` in the
+current working directory. ``-serial-debug-log %DEFAULT%`` also selects that
+name. For example, after building the launcher and x86 TestWorld image, create
+a rules file named ``rules.txt`` containing at least one check (see below), then
+run::
+
+    dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x86.dll -o0 -check -test -timeout 120 -validation-checks rules.txt -serial-debug-log serial.log
+
+The launcher captures until the VM exits, a ``##PASS##`` or ``##KILL##``
+marker is followed by a short quiet period, or the timeout expires. It then
+closes the VM and saves the log. A connection error or timeout fails the run;
+a marker alone does not establish that the rules passed. With rules, the log
+need not contain ``##PASS##`` unless a rule requires it. Without rules,
+``-test`` still requires the pass marker. Runs without log capture or rules
+retain the existing ``-test`` behavior.
+
+A rules file contains one check per line, with a nonnegative number, a name,
+and an expression separated by the first two commas. Numbers must be unique
+and strictly increasing. Blank lines are ignored; an empty file, malformed
+line, or unknown expression fails validation. For example::
+
+    1, boot completed, contains "##PASS##"
+    2, no fatal error, not-contains "Fatal"
+    3, worker messages, count "worker ready" >= 2
+    4, completed workers, count "worker done" == 2
+    5, version record, regex "version=[0-9]+,[0-9]+"
+
+``contains`` and ``not-contains`` check literal, case-sensitive text; ``count``
+counts non-overlapping literal occurrences; ``regex`` uses a .NET regular
+expression. Expressions may contain commas. Checks do not assert the ordering
+of messages; this is important when output from multiple processors can
+interleave.
+
+The console launcher succeeds only when capture succeeds and every rule passes.
+It prints each failure with its number, name, and expression, and writes the
+result to ``<log-path>.validation.txt`` alongside the log. To recheck a saved
+log without compiling or launching a VM, use::
+
+    dotnet bin/Mosa.Tool.Launcher.Console.dll -validate-serial-log serial.log -validation-checks rules.txt
+
+This reads the existing log and writes its validation report; a failed check
+returns a nonzero exit code. See :doc:`serial-diagnostics` for enabling and
+interpreting guest diagnostics.
+
 See the :doc:`command line arguments<command-line-arguments>` for a list of available options.

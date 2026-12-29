@@ -62,6 +62,7 @@
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Console launcher</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="#usage">Usage</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#command-line-options">Command Line Options</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#serial-debug-log-and-validation">Serial debug log and validation</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="tool-explorer.html">Explorer</a></li>
@@ -171,6 +172,55 @@ what is displayed: test result detection and timeout handling still receive all
 serial data. Launcher status and errors remain visible. The <code class="docutils literal notranslate"><span class="pre">-debug</span></code> option
 explicitly enables guest serial diagnostics and displays the full serial stream.
 A later <code class="docutils literal notranslate"><span class="pre">-serial-output-markers</span></code> overrides that display choice.</p>
+</section>
+<section id="serial-debug-log-and-validation">
+<h2>Serial debug log and validation<a class="headerlink" href="#serial-debug-log-and-validation" title="Link to this heading"></a></h2>
+<p>Use <code class="docutils literal notranslate"><span class="pre">-serial-debug-log</span> <span class="pre">&lt;path&gt;</span></code> to save the guest’s serial output. It can be
+used on its own; no validation runs unless a rules file is supplied. Saving the
+log does not itself enable guest serial diagnostics. Enable them as appropriate
+for the image, for example with <code class="docutils literal notranslate"><span class="pre">-bootoptions</span> <span class="pre">serialdebug</span></code> or <code class="docutils literal notranslate"><span class="pre">-test</span></code>.</p>
+<p>Use <code class="docutils literal notranslate"><span class="pre">-validation-checks</span> <span class="pre">&lt;rules-file&gt;</span></code> to check the saved log after the VM has
+closed. If no log path is specified, the launcher uses <code class="docutils literal notranslate"><span class="pre">serial.log</span></code> in the
+current working directory. <code class="docutils literal notranslate"><span class="pre">-serial-debug-log</span> <span class="pre">%DEFAULT%</span></code> also selects that
+name. For example, after building the launcher and x86 TestWorld image, create
+a rules file named <code class="docutils literal notranslate"><span class="pre">rules.txt</span></code> containing at least one check (see below), then
+run:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span><span class="o">/</span><span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">Launcher</span><span class="o">.</span><span class="n">Console</span><span class="o">.</span><span class="n">dll</span> <span class="nb">bin</span><span class="o">/</span><span class="n">Mosa</span><span class="o">.</span><span class="n">BareMetal</span><span class="o">.</span><span class="n">TestWorld</span><span class="o">.</span><span class="n">x86</span><span class="o">.</span><span class="n">dll</span> <span class="o">-</span><span class="n">o0</span> <span class="o">-</span><span class="n">check</span> <span class="o">-</span><span class="n">test</span> <span class="o">-</span><span class="n">timeout</span> <span class="mi">120</span> <span class="o">-</span><span class="n">validation</span><span class="o">-</span><span class="n">checks</span> <span class="n">rules</span><span class="o">.</span><span class="n">txt</span> <span class="o">-</span><span class="n">serial</span><span class="o">-</span><span class="n">debug</span><span class="o">-</span><span class="n">log</span> <span class="n">serial</span><span class="o">.</span><span class="n">log</span>
+</pre></div>
+</div>
+<p>The launcher captures until the VM exits, a <code class="docutils literal notranslate"><span class="pre">##PASS##</span></code> or <code class="docutils literal notranslate"><span class="pre">##KILL##</span></code>
+marker is followed by a short quiet period, or the timeout expires. It then
+closes the VM and saves the log. A connection error or timeout fails the run;
+a marker alone does not establish that the rules passed. With rules, the log
+need not contain <code class="docutils literal notranslate"><span class="pre">##PASS##</span></code> unless a rule requires it. Without rules,
+<code class="docutils literal notranslate"><span class="pre">-test</span></code> still requires the pass marker. Runs without log capture or rules
+retain the existing <code class="docutils literal notranslate"><span class="pre">-test</span></code> behavior.</p>
+<p>A rules file contains one check per line, with a nonnegative number, a name,
+and an expression separated by the first two commas. Numbers must be unique
+and strictly increasing. Blank lines are ignored; an empty file, malformed
+line, or unknown expression fails validation. For example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="mi">1</span><span class="p">,</span> <span class="n">boot</span> <span class="n">completed</span><span class="p">,</span> <span class="n">contains</span> <span class="s2">"##PASS##"</span>
+<span class="mi">2</span><span class="p">,</span> <span class="n">no</span> <span class="n">fatal</span> <span class="n">error</span><span class="p">,</span> <span class="ow">not</span><span class="o">-</span><span class="n">contains</span> <span class="s2">"Fatal"</span>
+<span class="mi">3</span><span class="p">,</span> <span class="n">worker</span> <span class="n">messages</span><span class="p">,</span> <span class="n">count</span> <span class="s2">"worker ready"</span> <span class="o">&gt;=</span> <span class="mi">2</span>
+<span class="mi">4</span><span class="p">,</span> <span class="n">completed</span> <span class="n">workers</span><span class="p">,</span> <span class="n">count</span> <span class="s2">"worker done"</span> <span class="o">==</span> <span class="mi">2</span>
+<span class="mi">5</span><span class="p">,</span> <span class="n">version</span> <span class="n">record</span><span class="p">,</span> <span class="n">regex</span> <span class="s2">"version=[0-9]+,[0-9]+"</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">contains</span></code> and <code class="docutils literal notranslate"><span class="pre">not-contains</span></code> check literal, case-sensitive text; <code class="docutils literal notranslate"><span class="pre">count</span></code>
+counts non-overlapping literal occurrences; <code class="docutils literal notranslate"><span class="pre">regex</span></code> uses a .NET regular
+expression. Expressions may contain commas. Checks do not assert the ordering
+of messages; this is important when output from multiple processors can
+interleave.</p>
+<p>The console launcher succeeds only when capture succeeds and every rule passes.
+It prints each failure with its number, name, and expression, and writes the
+result to <code class="docutils literal notranslate"><span class="pre">&lt;log-path&gt;.validation.txt</span></code> alongside the log. To recheck a saved
+log without compiling or launching a VM, use:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span><span class="o">/</span><span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">Launcher</span><span class="o">.</span><span class="n">Console</span><span class="o">.</span><span class="n">dll</span> <span class="o">-</span><span class="n">validate</span><span class="o">-</span><span class="n">serial</span><span class="o">-</span><span class="n">log</span> <span class="n">serial</span><span class="o">.</span><span class="n">log</span> <span class="o">-</span><span class="n">validation</span><span class="o">-</span><span class="n">checks</span> <span class="n">rules</span><span class="o">.</span><span class="n">txt</span>
+</pre></div>
+</div>
+<p>This reads the existing log and writes its validation report; a failed check
+returns a nonzero exit code. See <a class="reference internal" href="serial-diagnostics.html"><span class="doc">Serial diagnostic records</span></a> for enabling and
+interpreting guest diagnostics.</p>
 <p>See the <a class="reference internal" href="command-line-arguments.html"><span class="doc">command line arguments</span></a> for a list of available options.</p>
 </section>
 </section>
