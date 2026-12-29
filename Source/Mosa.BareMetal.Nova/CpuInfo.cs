@@ -26,12 +26,14 @@ public static class CpuInfo
 			for (var slot = 0; slot < count; slot++)
 			{
 				var processor = ProcessorInformation.GetTopology(slot);
+				var knownCore = processor.PackageId != ProcessorTopologyInfo.UnknownId &&
+					processor.CoreId != ProcessorTopologyInfo.UnknownId;
 				var firstInGroup = true;
 				var siblings = 0;
 				for (var previous = 0; previous < count; previous++)
 				{
 					var other = ProcessorInformation.GetTopology(previous);
-					if (other.PackageId == processor.PackageId && other.CoreId == processor.CoreId)
+					if (knownCore && other.PackageId == processor.PackageId && other.CoreId == processor.CoreId)
 					{
 						siblings++;
 						if (previous < slot)

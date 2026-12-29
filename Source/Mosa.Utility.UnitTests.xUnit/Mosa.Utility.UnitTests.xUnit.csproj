@@ -33,6 +33,9 @@
 
 	<ItemGroup>
 		<Compile Include="..\Mosa.BareMetal.TestWorld.x64\ExceptionFilterSerialProbe.cs" Link="ExceptionFilterSerialProbe.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\ProcessorInformation.cs" Link="ProcessorInformation.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\ProcessorTopologyInfo.cs" Link="ProcessorTopologyInfo.cs" />
+		<Compile Include="..\Mosa.BareMetal.Nova\CpuInfo.cs" Link="CpuInfo.cs" />
 	</ItemGroup>
 
 </Project>
