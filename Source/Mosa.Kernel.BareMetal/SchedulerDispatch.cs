@@ -10,20 +10,64 @@ internal static class SchedulerDispatch
 {
 	private static int runnableCountLock;
 
-	internal static int SelectLeastLoadedAndReserve(int[] runnableCounts)
+	internal static int[] BuildCoreMap(ProcessorTopologyInfo[] topology, int slotCount)
+	{
+		var coreBySlot = new int[slotCount];
+		for (var slot = 0; slot < slotCount; slot++)
+		{
+			coreBySlot[slot] = slot;
+			if (topology == null || topology.Length != slotCount || topology[slot].Slot != slot ||
+				topology[slot].PackageId == ProcessorTopologyInfo.UnknownId || topology[slot].CoreId == ProcessorTopologyInfo.UnknownId)
+				continue;
+
+			for (var previous = 0; previous < slot; previous++)
+			{
+				if (topology[previous].Slot == previous && topology[previous].PackageId == topology[slot].PackageId &&
+					topology[previous].CoreId == topology[slot].CoreId)
+				{
+					coreBySlot[slot] = coreBySlot[previous];
+					break;
+				}
+			}
+		}
+
+		return coreBySlot;
+	}
+
+	internal static int SelectLeastLoadedAndReserve(int[] runnableCounts, int[] coreBySlot = null)
 	{
 		AcquireRunnableCountLock();
-		var processor = 0;
-		var leastLoaded = runnableCounts[0];
-		for (var index = 1; index < runnableCounts.Length; index++)
+		var processor = -1;
+		var leastCoreLoad = int.MaxValue;
+		var leastSlotLoad = int.MaxValue;
+		for (var index = 0; index < runnableCounts.Length; index++)
 		{
 			var count = runnableCounts[index];
-			if (count < 0 || count > leastLoaded || (count == leastLoaded && processor != 0))
+			if (count < 0)
 				continue;
+
+			var coreLoad = count;
+			if (coreBySlot != null)
+			{
+				coreLoad = 0;
+				for (var sibling = 0; sibling < runnableCounts.Length; sibling++)
+				{
+					if (coreBySlot[sibling] == coreBySlot[index] && runnableCounts[sibling] >= 0)
+						coreLoad += runnableCounts[sibling];
+				}
+			}
+
+			if (coreLoad > leastCoreLoad ||
+				(coreLoad == leastCoreLoad && count > leastSlotLoad) ||
+				(coreLoad == leastCoreLoad && count == leastSlotLoad && processor != 0))
+				continue;
+
 			processor = index;
-			leastLoaded = count;
+			leastCoreLoad = coreLoad;
+			leastSlotLoad = count;
 		}
-		runnableCounts[processor] = leastLoaded + 1;
+
+		runnableCounts[processor]++;
 		ReleaseRunnableCountLock();
 		return processor;
 	}

@@ -21,10 +21,18 @@ internal static class ApStartup
 	private const uint StatusOnline = 4;
 	private const uint StatusManaged = 5;
 	private const uint ManagedEntryOffset = 40;
+	private const uint TopologyEntryOffset = 44;
 
 	private static int onlineCount;
 	private static int attemptedCount;
 	private static bool startupAttempted;
+
+	[NoSafePoint]
+	private static void CaptureTopology()
+	{
+		SSE.Setup();
+		ProcessorTopologyDiscovery.CaptureCurrentProcessor();
+	}
 
 	[DllImport("Mosa.Compiler.x86.Intrinsic::GetApTrampoline")]
 	private static extern Pointer GetApTrampoline();
@@ -247,6 +255,10 @@ internal static class ApStartup
 		handoff.Store32(28, apicMapping.ToUInt32());
 		handoff.Store32(32, apicId);
 		handoff.Store32(36, trampolinePage.ToUInt32());
+		var topologyEntry = Intrinsic.GetDelegateMethodAddress(new System.Threading.ThreadStart(CaptureTopology));
+		if (topologyEntry.IsNull)
+			Debug.Fatal();
+		handoff.Store32(TopologyEntryOffset, topologyEntry.ToUInt32());
 		handoff.Store32(4, HandoffVersion);
 		handoff.Store32(0, HandoffMagic);
 		ReadStatus(handoff);

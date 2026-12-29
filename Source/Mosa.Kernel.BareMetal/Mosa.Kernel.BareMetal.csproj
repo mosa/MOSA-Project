@@ -12,6 +12,8 @@
 		<Compile Remove="PageListNodeEntry.cs" />
 		<Compile Remove="PageNodeDoubleListEntry.cs" />
 		<Compile Remove="SmbiosInventory.cs" />
+		<Compile Include="..\..\Diagnostics\DeveloperValidation\SchedulerPlacementProbe.cs" Link="Diagnostics\SchedulerPlacementProbe.cs" />
+		<Compile Include="..\..\Diagnostics\DeveloperValidation\SchedulerLockStressProbe.cs" Link="Diagnostics\SchedulerLockStressProbe.cs" />
 	</ItemGroup>
 
 </Project>
