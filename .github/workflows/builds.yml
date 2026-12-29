@@ -499,27 +499,10 @@ jobs:
           retention-days: 2
 
   windows-serial-validation:
-    name: Windows - Serial Validation - ${{ matrix.scenario.name }}
+    name: Windows - Serial Validation
     needs: windows-build
     runs-on: windows-latest
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        scenario:
-          - { name: x64-smp-1, cores: 1, options: 'x64-topology-test=1,serialdebug' }
-          - { name: x64-smp-2, cores: 2, options: 'x64-topology-test=1,serialdebug' }
-          - { name: x64-smp-4, cores: 4, options: 'x64-topology-test=1,serialdebug' }
-          - { name: x64-opt-out, cores: 4, options: 'x64-topology-test=1,secondary-processors=0,serialdebug' }
-          - { name: x64-ap-timeout, cores: 4, options: 'x64-topology-test=1,x64-ap-startup-timeout-test=1,serialdebug' }
-          - { name: x64-ap-handoff, cores: 4, options: 'x64-topology-test=1,x64-ap-handoff-failure-test=1,serialdebug' }
-          - { name: x64-ap-late-ready, cores: 4, options: 'x64-topology-test=1,x64-ap-late-ready-test=1,serialdebug' }
-          - { name: x64-ap-before-registration, cores: 4, options: 'x64-topology-test=1,x64-ap-before-registration-test=1,serialdebug' }
-          - { name: x64-ap-after-registration, cores: 4, options: 'x64-topology-test=1,x64-ap-after-registration-test=1,serialdebug' }
-          - { name: x64-ap-lock-stall, cores: 4, options: 'x64-topology-test=1,x64-ap-mapping-lock-stall-test=1,serialdebug' }
-          - { name: x64-ap-early-worker, cores: 4, options: 'x64-topology-test=1,x64-ap-before-registration-test=1,x64-ap-worker-before-revocation-test=1,serialdebug' }
-          - { name: x64-exception-filters, cores: 1, options: 'x64-exception-filter-test=1,serialdebug' }
-          - { name: x64-nova-desktop, cores: 4, options: 'ui=gui,windowsdisplay=multiboot,secondary-processors=1,x64-smp-test=1,wallpaper=mosa,serialdebug' }
+    timeout-minutes: 60
     steps:
       - name: Set net10.0
         uses: actions/setup-dotnet@v6
@@ -536,15 +519,37 @@ jobs:
           path: bin
       - name: Create log directory
         run: New-Item -ItemType Directory -Force artifact | Out-Null
-      - name: Validate VM serial debug log
+      - name: Validate VM serial debug logs
         run: |
-          $image = if ('${{ matrix.scenario.name }}' -eq 'x64-nova-desktop') { 'bin\Mosa.BareMetal.Nova.x64.dll' } else { 'bin\Mosa.BareMetal.TestWorld.x64.dll' }
-          bin\Mosa.Tool.Launcher.Console.exe $image -x64 -uefi -img -o0 -scanner -check -cores ${{ matrix.scenario.cores }} -memory 512 -test -bootoptions '${{ matrix.scenario.options }}' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\${{ matrix.scenario.name }}.txt' -serial-debug-log 'artifact\serial-debug.log'
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $scenarios = @(
+            @{ name = 'x64-smp-1'; cores = 1; options = 'x64-topology-test=1,serialdebug' }
+            @{ name = 'x64-smp-2'; cores = 2; options = 'x64-topology-test=1,serialdebug' }
+            @{ name = 'x64-smp-4'; cores = 4; options = 'x64-topology-test=1,serialdebug' }
+            @{ name = 'x64-opt-out'; cores = 4; options = 'x64-topology-test=1,secondary-processors=0,serialdebug' }
+            @{ name = 'x64-ap-timeout'; cores = 4; options = 'x64-topology-test=1,x64-ap-startup-timeout-test=1,serialdebug' }
+            @{ name = 'x64-ap-handoff'; cores = 4; options = 'x64-topology-test=1,x64-ap-handoff-failure-test=1,serialdebug' }
+            @{ name = 'x64-ap-late-ready'; cores = 4; options = 'x64-topology-test=1,x64-ap-late-ready-test=1,serialdebug' }
+            @{ name = 'x64-ap-before-registration'; cores = 4; options = 'x64-topology-test=1,x64-ap-before-registration-test=1,serialdebug' }
+            @{ name = 'x64-ap-after-registration'; cores = 4; options = 'x64-topology-test=1,x64-ap-after-registration-test=1,serialdebug' }
+            @{ name = 'x64-ap-lock-stall'; cores = 4; options = 'x64-topology-test=1,x64-ap-mapping-lock-stall-test=1,serialdebug' }
+            @{ name = 'x64-ap-early-worker'; cores = 4; options = 'x64-topology-test=1,x64-ap-before-registration-test=1,x64-ap-worker-before-revocation-test=1,serialdebug' }
+            @{ name = 'x64-exception-filters'; cores = 1; options = 'x64-exception-filter-test=1,serialdebug' }
+            @{ name = 'x64-nova-desktop'; cores = 4; options = 'ui=gui,windowsdisplay=multiboot,secondary-processors=1,x64-smp-test=1,wallpaper=mosa,serialdebug' }
+          )
+          $failed = @()
+          foreach ($scenario in $scenarios) {
+            Write-Host "::group::$($scenario.name)"
+            $image = if ($scenario.name -eq 'x64-nova-desktop') { 'bin\Mosa.BareMetal.Nova.x64.dll' } else { 'bin\Mosa.BareMetal.TestWorld.x64.dll' }
+            $checks = "Diagnostics\DeveloperValidation\Checks\$($scenario.name).txt"
+            $log = "artifact\$($scenario.name).serial-debug.log"
+            bin\Mosa.Tool.Launcher.Console.exe $image -x64 -uefi -img -o0 -scanner -check -cores $scenario.cores -memory 512 -test -bootoptions $scenario.options -timeout 120 -validation-checks $checks -serial-debug-log $log
+            if ($LASTEXITCODE -ne 0) { $failed += $scenario.name }
+            Write-Host '::endgroup::'
+          }
+          if ($failed.Count -gt 0) { throw "Serial validation failed: $($failed -join ', ')" }
       - name: Verify validation rejects an intentionally failing check
-        if: matrix.scenario.name == 'x64-smp-2'
         run: |
-          Copy-Item 'artifact\serial-debug.log' 'artifact\intentional-failure.serial-debug.log'
+          Copy-Item 'artifact\x64-smp-2.serial-debug.log' 'artifact\intentional-failure.serial-debug.log'
           bin\Mosa.Tool.Launcher.Console.exe -validate-serial-log 'artifact\intentional-failure.serial-debug.log' -validation-checks 'Diagnostics\DeveloperValidation\Checks\validation-intentional-failure.txt'
           if ($LASTEXITCODE -ne 1) { throw 'The intentionally failing check did not fail as expected.' }
           $report = @(Get-Content 'artifact\intentional-failure.serial-debug.log.validation.txt')
@@ -554,33 +559,16 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: serial-validation-${{ matrix.scenario.name }}
+          name: serial-validation-windows
           path: artifact
           if-no-files-found: warn
           retention-days: 7
 
   linux-serial-validation:
-    name: Linux - Serial Validation - ${{ matrix.scenario.name }}
+    name: Linux - Serial Validation
     needs: linux-build
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        scenario:
-          - { name: x64-smp-1, cores: 1, options: 'x64-topology-test=1,serialdebug' }
-          - { name: x64-smp-2, cores: 2, options: 'x64-topology-test=1,serialdebug' }
-          - { name: x64-smp-4, cores: 4, options: 'x64-topology-test=1,serialdebug' }
-          - { name: x64-opt-out, cores: 4, options: 'x64-topology-test=1,secondary-processors=0,serialdebug' }
-          - { name: x64-ap-timeout, cores: 4, options: 'x64-topology-test=1,x64-ap-startup-timeout-test=1,serialdebug' }
-          - { name: x64-ap-handoff, cores: 4, options: 'x64-topology-test=1,x64-ap-handoff-failure-test=1,serialdebug' }
-          - { name: x64-ap-late-ready, cores: 4, options: 'x64-topology-test=1,x64-ap-late-ready-test=1,serialdebug' }
-          - { name: x64-ap-before-registration, cores: 4, options: 'x64-topology-test=1,x64-ap-before-registration-test=1,serialdebug' }
-          - { name: x64-ap-after-registration, cores: 4, options: 'x64-topology-test=1,x64-ap-after-registration-test=1,serialdebug' }
-          - { name: x64-ap-lock-stall, cores: 4, options: 'x64-topology-test=1,x64-ap-mapping-lock-stall-test=1,serialdebug' }
-          - { name: x64-ap-early-worker, cores: 4, options: 'x64-topology-test=1,x64-ap-before-registration-test=1,x64-ap-worker-before-revocation-test=1,serialdebug' }
-          - { name: x64-exception-filters, cores: 1, options: 'x64-exception-filter-test=1,serialdebug' }
-          - { name: x64-nova-desktop, cores: 4, options: 'ui=gui,windowsdisplay=multiboot,secondary-processors=1,x64-smp-test=1,wallpaper=mosa,serialdebug' }
+    timeout-minutes: 60
     steps:
       - name: Set net10.0
         uses: actions/setup-dotnet@v6
@@ -601,15 +589,36 @@ jobs:
         run: sudo apt-get -y -o Acquire::Retries=5 install qemu-system-x86 ovmf
       - name: Create log directory
         run: mkdir -p artifact
-      - name: Validate VM serial debug log
+      - name: Validate VM serial debug logs
         run: |
-          image=bin/Mosa.BareMetal.TestWorld.x64.dll
-          if [ '${{ matrix.scenario.name }}' = 'x64-nova-desktop' ]; then image=bin/Mosa.BareMetal.Nova.x64.dll; fi
-          dotnet bin/Mosa.Tool.Launcher.Console.dll "$image" -x64 -uefi -img -o0 -scanner -check -cores '${{ matrix.scenario.cores }}' -memory 512 -test -bootoptions '${{ matrix.scenario.options }}' -timeout 120 -validation-checks 'Diagnostics/DeveloperValidation/Checks/${{ matrix.scenario.name }}.txt' -serial-debug-log artifact/serial-debug.log
+          failed=()
+          while IFS='|' read -r name cores options; do
+            echo "::group::$name"
+            image=bin/Mosa.BareMetal.TestWorld.x64.dll
+            if [ "$name" = 'x64-nova-desktop' ]; then image=bin/Mosa.BareMetal.Nova.x64.dll; fi
+            if ! dotnet bin/Mosa.Tool.Launcher.Console.dll "$image" -x64 -uefi -img -o0 -scanner -check -cores "$cores" -memory 512 -test -bootoptions "$options" -timeout 120 -validation-checks "Diagnostics/DeveloperValidation/Checks/$name.txt" -serial-debug-log "artifact/$name.serial-debug.log"; then
+              failed+=("$name")
+            fi
+            echo '::endgroup::'
+          done <<'SCENARIOS'
+          x64-smp-1|1|x64-topology-test=1,serialdebug
+          x64-smp-2|2|x64-topology-test=1,serialdebug
+          x64-smp-4|4|x64-topology-test=1,serialdebug
+          x64-opt-out|4|x64-topology-test=1,secondary-processors=0,serialdebug
+          x64-ap-timeout|4|x64-topology-test=1,x64-ap-startup-timeout-test=1,serialdebug
+          x64-ap-handoff|4|x64-topology-test=1,x64-ap-handoff-failure-test=1,serialdebug
+          x64-ap-late-ready|4|x64-topology-test=1,x64-ap-late-ready-test=1,serialdebug
+          x64-ap-before-registration|4|x64-topology-test=1,x64-ap-before-registration-test=1,serialdebug
+          x64-ap-after-registration|4|x64-topology-test=1,x64-ap-after-registration-test=1,serialdebug
+          x64-ap-lock-stall|4|x64-topology-test=1,x64-ap-mapping-lock-stall-test=1,serialdebug
+          x64-ap-early-worker|4|x64-topology-test=1,x64-ap-before-registration-test=1,x64-ap-worker-before-revocation-test=1,serialdebug
+          x64-exception-filters|1|x64-exception-filter-test=1,serialdebug
+          x64-nova-desktop|4|ui=gui,windowsdisplay=multiboot,secondary-processors=1,x64-smp-test=1,wallpaper=mosa,serialdebug
+          SCENARIOS
+          if [ "${#failed[@]}" -gt 0 ]; then printf 'Serial validation failed: %s\n' "${failed[*]}"; exit 1; fi
       - name: Verify validation rejects an intentionally failing check
-        if: matrix.scenario.name == 'x64-smp-2'
         run: |
-          cp artifact/serial-debug.log artifact/intentional-failure.serial-debug.log
+          cp artifact/x64-smp-2.serial-debug.log artifact/intentional-failure.serial-debug.log
           code=0
           dotnet bin/Mosa.Tool.Launcher.Console.dll -validate-serial-log artifact/intentional-failure.serial-debug.log -validation-checks Diagnostics/DeveloperValidation/Checks/validation-intentional-failure.txt || code=$?
           if [ "$code" -ne 1 ]; then echo 'The intentionally failing check did not fail as expected.'; exit 1; fi
@@ -619,7 +628,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: linux-serial-validation-${{ matrix.scenario.name }}
+          name: serial-validation-linux
           path: artifact
           if-no-files-found: warn
           retention-days: 7
