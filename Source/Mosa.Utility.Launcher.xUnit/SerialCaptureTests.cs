@@ -161,7 +161,7 @@ public class SerialCaptureTests
 	{
 		var port = GetUnusedPort();
 		using var process = CreateProcess(OperatingSystem.IsWindows() ? "cmd.exe" : "/bin/sh",
-			OperatingSystem.IsWindows() ? ["/c", "exit 23"] : ["-c", "echo qemu-start-failed >&2; exit 23"]);
+			OperatingSystem.IsWindows() ? ["/c", "echo qemu-start-failed 1>&2 & exit 23"] : ["-c", "echo qemu-start-failed >&2; exit 23"]);
 		var starter = new Starter(new Mosa.Utility.Configuration.MosaSettings(), new Mosa.Compiler.Framework.CompilerHooks());
 		var diagnostics = (List<string>)StartProcessMethod.Invoke(starter, new object[] { process });
 		var errors = CaptureLog(process, port, 5000, out var output, diagnostics);
