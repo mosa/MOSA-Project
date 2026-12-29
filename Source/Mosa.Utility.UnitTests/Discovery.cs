@@ -8,8 +8,6 @@ namespace Mosa.Utility.UnitTests;
 
 public class Discovery
 {
-	private static readonly object TerminationDiscoveryLock = new();
-
 	public static Type CombinationType = Assembly.Load("Mosa.Utility.UnitTests").GetTypes().First(t => t.Name == "Combinations");
 	public static Type SeriesType = Assembly.Load("Mosa.Utility.UnitTests").GetTypes().First(t => t.Name == "Series2");
 
@@ -85,7 +83,7 @@ public class Discovery
 
 	private static void GetExpectedTermination(UnitTestInfo unitTest)
 	{
-		lock (TerminationDiscoveryLock)
+		TerminationTrace.ExecuteIsolated(() =>
 		{
 			var method = unitTest.MethodInfo;
 			TerminationTrace.Reset();
@@ -110,7 +108,7 @@ public class Discovery
 			{
 				TerminationTrace.Reset();
 			}
-		}
+		});
 	}
 
 	private static IEnumerable<MosaUnitTestAttribute> GetUnitTestAttributes(MethodInfo method)

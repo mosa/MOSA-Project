@@ -37,18 +37,21 @@ public sealed class ExpectedTerminationDiscoveryTests
 	[Fact]
 	public void ReporterIsOneShotAndOverflowInvalidatesTrace()
 	{
-		TerminationTrace.Arm<InvalidOperationException>(1);
-		TerminationTrace.Record(2);
-		Assert.True(TerminationTrace.TryBeginReport());
-		Assert.False(TerminationTrace.TryBeginReport());
-		Assert.False(TerminationTrace.IsArmed);
-		TerminationTrace.Reset();
+		TerminationTrace.ExecuteIsolated(() =>
+		{
+			TerminationTrace.Arm<InvalidOperationException>(1);
+			TerminationTrace.Record(2);
+			Assert.True(TerminationTrace.TryBeginReport());
+			Assert.False(TerminationTrace.TryBeginReport());
+			Assert.False(TerminationTrace.IsArmed);
+			TerminationTrace.Reset();
 
-		TerminationTrace.Arm<InvalidOperationException>(0x0102030405ul);
-		TerminationTrace.Record(6);
-		Assert.True(TerminationTrace.Overflow);
-		Assert.False(TerminationTrace.TryBeginReport());
-		TerminationTrace.Reset();
+			TerminationTrace.Arm<InvalidOperationException>(0x0102030405ul);
+			TerminationTrace.Record(6);
+			Assert.True(TerminationTrace.Overflow);
+			Assert.False(TerminationTrace.TryBeginReport());
+			TerminationTrace.Reset();
+		});
 	}
 
 	[Fact]

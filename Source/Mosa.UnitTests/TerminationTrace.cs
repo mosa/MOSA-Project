@@ -7,6 +7,8 @@ namespace Mosa.UnitTests;
 /// <summary>Records cleanup order for opt-in unhandled-dispatch observation tests.</summary>
 public static class TerminationTrace
 {
+	private static readonly object SyncRoot = new();
+
 	public const ulong ResponseMagic = 0x4D4F000000000000ul;
 	public const ulong TypeMask = 0x0000800000000000ul;
 	public const ulong TraceMask = 0x000000FFFFFFFFFFul;
@@ -77,6 +79,12 @@ public static class TerminationTrace
 		if (value == 0 || (value & ~TraceMask) != 0)
 			throw new ArgumentOutOfRangeException(nameof(value));
 		CountTags(value);
+	}
+
+	public static void ExecuteIsolated(Action action)
+	{
+		lock (SyncRoot)
+			action();
 	}
 
 	private static int CountTags(ulong value)
