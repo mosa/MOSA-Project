@@ -17,7 +17,7 @@ namespace Mosa.Runtime.x86
 	{
 		internal static bool HasApic = true;
 		[ThreadStatic] internal static int Processor;
-		internal static readonly int[] Flushes = new int[2];
+		internal static readonly int[] Flushes = new int[3];
 		internal static uint GetCR3() => 0x1000;
 		internal static void SetCR3(uint value) => System.Threading.Interlocked.Increment(ref Flushes[Processor]);
 		internal static uint CpuIdEAX(uint eax, uint ecx) => 0;
@@ -344,7 +344,19 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			Native.Processor = 0;
 			Native.Flushes[0] = 0;
 			Native.Flushes[1] = 0;
-			TlbShootdown.Initialize(2);
+			Native.Flushes[2] = 0;
+			TlbShootdown.Initialize(3);
+			TlbShootdown.RevokeProcessor(2);
+			Native.Processor = 2;
+			var rejectedState = TlbShootdown.Enter();
+			try
+			{
+				Assert.False(TlbShootdown.RegisterProcessor());
+				Assert.False(TlbShootdown.RegisterProcessor());
+			}
+			finally { TlbShootdown.Exit(rejectedState); }
+			Assert.Equal(0, Native.Flushes[2]);
+			Native.Processor = 0;
 			var initialState = TlbShootdown.Enter();
 			try { TlbShootdown.Invalidate(); }
 			finally { TlbShootdown.Exit(initialState); }
@@ -356,7 +368,7 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			{
 				Native.Processor = 1;
 				var state = TlbShootdown.Enter();
-				try { TlbShootdown.RegisterProcessor(); }
+				try { Assert.True(TlbShootdown.RegisterProcessor()); }
 				finally { TlbShootdown.Exit(state); }
 				registered.Set();
 				while (!stop.IsSet)
@@ -386,6 +398,17 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			var timeoutState = TlbShootdown.Enter();
 			try { Assert.Throws<InvalidOperationException>(TlbShootdown.Invalidate); }
 			finally { TlbShootdown.Exit(timeoutState); }
+
+			TlbShootdown.RevokeProcessor(1);
+			Assert.True(TlbShootdown.IsProcessorRevoked(1));
+			Native.Processor = 1;
+			var registrationState = TlbShootdown.Enter();
+			try { Assert.False(TlbShootdown.RegisterProcessor()); }
+			finally { TlbShootdown.Exit(registrationState); }
+			Native.Processor = 0;
+			var revokedState = TlbShootdown.Enter();
+			try { TlbShootdown.Invalidate(); }
+			finally { TlbShootdown.Exit(revokedState); }
 		}
 
 		[Fact]
