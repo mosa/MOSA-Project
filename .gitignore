@@ -70,6 +70,7 @@ __pycache__/
 
 /artifacts
 /.images
+/.lab/
 
 /Source/.github/copilot-instructions.md
 
