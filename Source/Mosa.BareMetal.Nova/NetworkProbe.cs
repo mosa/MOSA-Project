@@ -204,8 +204,63 @@ public static class NetworkProbe
 		Debug.WriteLineM1("D", "network", "metric", "name", "bad_checksum_drops", "value", stack.Statistics.BadChecksumDrops);
 		Debug.WriteLineM1("D", "network", "metric", "name", "pool_in_use", "value", (ulong)stack.Pool.InUseCount);
 		Debug.WriteLineM1("I", "network", "probe.complete");
+		if (DeferredIrqDiagnostics.Enabled)
+		{
+			var stormPassed = false;
+			var queued = -1;
+			var allocationDelta = -1;
+			for (var attempt = 0; attempt < 10000; attempt++)
+			{
+				stormPassed = DeferredIrqDiagnostics.RunSyntheticStorm(out queued, out allocationDelta);
+				if (stormPassed || queued != -1)
+					break;
+
+				Platform.Scheduler.Yield();
+			}
+
+			for (var attempt = 0; stormPassed && attempt < 10000; attempt++)
+			{
+				if (DeferredIrqDiagnostics.GetDispatched(251) != 0 && DeferredIrqDiagnostics.GetDispatched(252) != 0 && DeferredIrqDiagnostics.GetDispatched(253) != 0)
+					break;
+
+				Platform.Scheduler.Yield();
+			}
+
+			var receivedFirst = DeferredIrqDiagnostics.GetReceived(251);
+			var receivedSecond = DeferredIrqDiagnostics.GetReceived(252);
+			var receivedThird = DeferredIrqDiagnostics.GetReceived(253);
+			var dispatchedFirst = DeferredIrqDiagnostics.GetDispatched(251);
+			var dispatchedSecond = DeferredIrqDiagnostics.GetDispatched(252);
+			var dispatchedThird = DeferredIrqDiagnostics.GetDispatched(253);
+			Debug.WriteLine("deferred_irq.synthetic_storm rounds=4096 vectors=3 queued=" + queued + " received_251=" + receivedFirst + " dispatched_251=" + dispatchedFirst +
+				" received_252=" + receivedSecond + " dispatched_252=" + dispatchedSecond + " received_253=" + receivedThird + " dispatched_253=" + dispatchedThird + " allocations=" + allocationDelta);
+			if (!stormPassed || receivedFirst != 4096 || receivedSecond != 4096 || receivedThird != 4096 || dispatchedFirst != 1 || dispatchedSecond != 1 || dispatchedThird != 1)
+				Debug.Fatal();
+
+			for (var slot = 0; slot < Scheduler.ProcessorSlotCount; slot++)
+				Debug.WriteLine("deferred_irq.allocations slot=" + slot + " count=" + DeferredIrqDiagnostics.GetAllocations(slot));
+			for (var vector = 32; vector < 48; vector++)
+				Debug.WriteLine("deferred_irq.vector vector=" + vector + " received=" + DeferredIrqDiagnostics.GetReceived(vector) + " dispatched=" + DeferredIrqDiagnostics.GetDispatched(vector));
+
+			if (Platform.GetPlatformArchitecture() == Mosa.DeviceSystem.Misc.PlatformArchitecture.X64)
+			{
+				for (var slot = 0; slot < Scheduler.ProcessorSlotCount; slot++)
+				{
+					Debug.WriteLine("pic.spurious slot=" + slot + " count=" + DeferredIrqDiagnostics.GetSpurious(slot));
+					for (var vector = 32; vector < 48; vector++)
+					{
+						if (!DeferredIrqDiagnostics.TryGetPicSnapshot(slot, vector, out var delivered, out var masterEoi, out var slaveEoi))
+							Debug.Fatal();
+
+						Debug.WriteLine("pic.vector slot=" + slot + " vector=" + vector + " delivered=" + delivered +
+							" master_eoi=" + masterEoi + " slave_eoi=" + slaveEoi);
+					}
+				}
+			}
+		}
+
 		Debug.WriteLine("NETWORK-PROBE: done");
-		for (;;)
+		for (; ; )
 			Platform.Scheduler.Idle();
 	}
 

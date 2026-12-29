@@ -96,8 +96,10 @@ public static class PIC
 		if (irq >= 40) // or untranslated IRQ >= 8
 		{
 			Platform.IO.Out8(PICConstants.PIC2_Command, PICConstants.EOI);
+			DeferredIrqDiagnostics.RecordPicEoi(irq, true);
 		}
 
 		Platform.IO.Out8(PICConstants.PIC1_Command, PICConstants.EOI);
+		DeferredIrqDiagnostics.RecordPicEoi(irq, false);
 	}
 }

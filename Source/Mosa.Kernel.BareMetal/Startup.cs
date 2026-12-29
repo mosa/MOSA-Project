@@ -2,9 +2,9 @@
 
 using System;
 using Mosa.DeviceDriver;
-using Mosa.DeviceDriver.VirtIO;
 using Mosa.DeviceDriver.ISA;
 using Mosa.DeviceDriver.ScanCodeMap;
+using Mosa.DeviceDriver.VirtIO;
 using Mosa.DeviceSystem.Disks;
 using Mosa.DeviceSystem.Framework.MMIO;
 using Mosa.DeviceSystem.HardwareAbstraction;
@@ -225,6 +225,14 @@ public static class Startup
 		var deferredIrqs = Platform.Interrupt.SupportsDeferredDispatch();
 		if (deferredIrqs)
 		{
+			if (BootOptions.IsValue("deferred-irq-proof", "1"))
+			{
+				DeferredIrqDiagnostics.Initialize(Scheduler.ProcessorSlotCount);
+				if (!DeferredIrqDiagnostics.VerifyAllocationCounter())
+					Debug.Fatal();
+				Debug.WriteLine("deferred_irq.allocation_counter_selftest observed=1");
+			}
+
 			Console.ForegroundColor = ConsoleColor.LightGreen;
 			Console.Write("> Deferred IRQ worker...");
 			InterruptManager.StartDeferredWorker();
@@ -387,7 +395,7 @@ public static class Startup
 					Console.WriteLine("No keyboard detected!");
 					Debug.WriteLineM1("E", "boot", "keyboard.missing");
 
-					for (;;)
+					for (; ; )
 						HAL.Yield();
 				}
 
@@ -432,6 +440,8 @@ public static class Startup
 	[Plug("Mosa.Runtime.GC::AllocateMemory")]
 	private static Pointer AllocateMemory(uint size)
 	{
+		DeferredIrqDiagnostics.RecordAllocation();
+
 		// Every block is a multiple of the heap alignment so that GCObject.GetHeapSize matches the allocation
 		size = GC.GCObject.AlignSize(size);
 

@@ -24,7 +24,12 @@ internal static class Scheduler
 			Debug.WriteLineM1("E", "scheduler", "x64_secondary_startup.unavailable");
 			Debug.Fatal();
 		}
+
 		Native.Cli();
+		// UEFI can leave the BSP's legacy scheduler timer masked.
+		if (ApStartup.GetProcessorIndex() == 0)
+			Native.Out8(0x21, (byte)(Native.In8(0x21) & 0xFE));
+
 		Native.Int(StartVector);
 	}
 

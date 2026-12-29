@@ -123,6 +123,7 @@
 		<Compile Include="..\Mosa.Kernel.BareMetal\IPC\ServiceEndpoint.cs" Link="IPC\ServiceEndpoint.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\VirtualPageAllocator.cs" Link="VirtualPageAllocator.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\InterruptQueue.cs" Link="InterruptQueue.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\DeferredIrqDiagnostics.cs" Link="DeferredIrqDiagnostics.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\VirtualMemory\MemoryHeap.cs" Link="VirtualMemory\MemoryHeap.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\VirtualMemory\MemoryHeapList.cs" Link="VirtualMemory\MemoryHeapList.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\GC\GCSafePoint.cs" Link="GC\GCSafePoint.cs" />

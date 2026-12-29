@@ -46,11 +46,26 @@ public static class InterruptManager
 	[Mosa.Runtime.NoSafePoint]
 	public static void ProcessInterrupt(uint interrupt, uint errorCode)
 	{
-		InterruptQueue.EnqueueCoalesced(interrupt);
+		if (!DeferredIrqDiagnostics.Enabled)
+		{
+			InterruptQueue.EnqueueCoalesced(interrupt);
+			return;
+		}
+
+		var slot = DeferredIrqDiagnostics.Enter(interrupt);
+		try
+		{
+			InterruptQueue.EnqueueCoalesced(interrupt);
+		}
+		finally
+		{
+			DeferredIrqDiagnostics.Exit(slot);
+		}
 	}
 
 	internal static void DispatchDeferredInterrupt(uint interrupt)
 	{
+		DeferredIrqDiagnostics.RecordDispatch(interrupt);
 		deferredHandler?.Invoke(interrupt, 0);
 	}
 
