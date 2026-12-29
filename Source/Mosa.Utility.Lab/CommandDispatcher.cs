@@ -1,0 +1,1494 @@
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
+
+namespace Mosa.Utility.Lab;
+
+// The only protocol-aware layer. Parses one command line, executes
+// it against the engine, and writes exactly one final response
+// (OK/ERR) to the commanding session, preceded by any '#' reply
+// data. Capabilities that are specced but not yet built answer
+// ERR unsupported, never a parse failure (protocol 2.1).
+public sealed class CommandDispatcher
+{
+	readonly LabHost host;
+
+	internal CommandDispatcher(LabHost host)
+	{
+		this.host = host;
+	}
+
+	static readonly string[] DeferredCommands = { };
+
+	public async Task ExecuteAsync(Session session, string line)
+	{
+		try
+		{
+			await ExecuteCoreAsync(session, line);
+		}
+		catch (LabException exception)
+		{
+			session.SendLine($"ERR {exception.Code} {exception.Message}");
+		}
+		catch (Exception exception)
+		{
+			session.SendLine($"ERR internal {exception.Message}");
+		}
+
+		// Any command from the holding session is lease activity.
+		foreach (var device in host.Devices.Devices)
+			device.TouchLease(session);
+	}
+
+	async Task ExecuteCoreAsync(Session session, string line)
+	{
+		var tokens = Channel.Split(line);
+
+		if (tokens.Count == 0)
+			return;
+
+		var pairs = new Dictionary<string, string>(StringComparer.Ordinal);
+		var bare = new List<string>();
+
+		switch (tokens[0])
+		{
+			case "version":
+				session.SendLine($"OK tool=Mosa.Tool.Lab version={LabHost.ToolVersion} protocol=1");
+				return;
+
+			case "help":
+				Help(session, tokens.Count > 1 ? tokens[1] : null);
+				return;
+
+			case "select":
+				Channel.ParsePairs(tokens, 1, pairs, bare);
+				Select(session, pairs, bare);
+				return;
+
+			case "list":
+				if (tokens.Count > 1 && tokens[1] == "runs")
+				{
+					Channel.ParsePairs(tokens, 2, pairs, bare);
+					ListRuns(session, pairs);
+					return;
+				}
+
+				Channel.ParsePairs(tokens, 2, pairs, bare);
+				ListDevices(session, pairs);
+				return;
+
+			case "show":
+				if (tokens.Count > 1 && tokens[1] == "run")
+				{
+					Channel.ParsePairs(tokens, 2, pairs, bare);
+					ShowRun(session, pairs);
+					return;
+				}
+
+				if (tokens.Count > 1 && tokens[1] == "lab")
+				{
+					ShowLab(session);
+					return;
+				}
+
+				Channel.ParsePairs(tokens, 1, pairs, bare);
+				Show(session, pairs);
+				return;
+
+			case "register":
+				Channel.ParsePairs(tokens, 1, pairs, bare);
+				Register(session, pairs);
+				return;
+
+			case "config":
+				if (tokens.Count > 1 && tokens[1] == "lab")
+				{
+					Channel.ParsePairs(tokens, 2, pairs, bare);
+					ConfigLab(session, pairs);
+					return;
+				}
+
+				Channel.ParsePairs(tokens, 1, pairs, bare);
+				Config(session, pairs);
+				return;
+
+			case "file":
+				Channel.ParsePairs(tokens, 1, pairs, bare);
+				await FileImageAsync(session, pairs);
+				return;
+
+			case "stage":
+				Channel.ParsePairs(tokens, 1, pairs, bare);
+				await StageAsync(session, pairs);
+				return;
+
+			case "run":
+				Channel.ParsePairs(tokens, 1, pairs, bare);
+				await RunCommandAsync(session, pairs);
+				return;
+
+			case "get":
+				if (tokens.Count > 1 && tokens[1] == "image")
+				{
+					Channel.ParsePairs(tokens, 2, pairs, bare);
+					GetImage(session, pairs);
+					return;
+				}
+
+				throw new LabException("unknown-command", "get takes: get image.");
+
+			case "abort":
+				Channel.ParsePairs(tokens, 1, pairs, bare);
+				AbortCommand(session, pairs);
+				return;
+
+			case "power":
+				Channel.ParsePairs(tokens, 1, pairs, bare);
+				await PowerCommandAsync(session, pairs, bare);
+				return;
+
+			case "wake":
+				Channel.ParsePairs(tokens, 1, pairs, bare);
+				await WakeCommandAsync(session, pairs);
+				return;
+
+			case "reboot":
+				Channel.ParsePairs(tokens, 1, pairs, bare);
+				GuestReboot(session, pairs);
+				return;
+
+			case "reset":
+				Channel.ParsePairs(tokens, 1, pairs, bare);
+				await ResetCommandAsync(session, pairs);
+				return;
+
+			case "follow":
+			case "unfollow":
+				Channel.ParsePairs(tokens, 1, pairs, bare);
+				FollowCommand(session, pairs, tokens[0] == "follow");
+				return;
+
+			case "serial":
+				Channel.ParsePairs(tokens, 1, pairs, bare);
+				SerialCommand(session, pairs);
+				return;
+
+			case "send":
+				Channel.ParsePairs(tokens, 1, pairs, bare);
+				SendCommand(session, pairs, bare);
+				return;
+
+			case "qmp":
+				Channel.ParsePairs(tokens, 1, pairs, bare);
+				QmpCommand(session, pairs, bare);
+				return;
+
+			case "unregister":
+			case "enable":
+			case "disable":
+				Channel.ParsePairs(tokens, 1, pairs, bare);
+				DeviceCommand(session, tokens[0], pairs);
+				return;
+
+			case "status":
+				Status(session);
+				return;
+
+			case "log":
+				Channel.ParsePairs(tokens, 1, pairs, bare);
+				Log(session, pairs);
+				return;
+
+			case "prune":
+				Channel.ParsePairs(tokens, 1, pairs, bare);
+				Prune(session, bare.Contains("dry-run"));
+				return;
+
+			case "shutdown":
+				Channel.ParsePairs(tokens, 1, pairs, bare);
+
+				// shutdown with a device target is the guest
+				// command (5.6); bare shutdown stops the lab.
+				if (pairs.ContainsKey("device"))
+				{
+					GuestShutdown(session, pairs);
+					return;
+				}
+
+				session.SendLine("OK lab shutting-down");
+				host.RequestShutdown("protocol shutdown command");
+				return;
+
+			default:
+				if (Array.IndexOf(DeferredCommands, tokens[0]) >= 0)
+					throw Unsupported(tokens[0]);
+
+				throw new LabException("unknown-command", $"Unknown command \"{tokens[0]}\". Try \"help\".");
+		}
+	}
+
+	static LabException Unsupported(string command) => new LabException("unsupported", $"The \"{command}\" command is not implemented in this build yet.");
+
+	// The session's target: an explicit device= wins for this one
+	// command; otherwise the session's selection; otherwise an
+	// error (protocol 2.5).
+	Device RequireTarget(Session session, Dictionary<string, string> pairs)
+	{
+		if (pairs.TryGetValue("device", out var selector))
+		{
+			var device = host.Devices.Find(selector) ?? throw new LabException("unknown-device", $"No device matches \"{selector}\".");
+			return device;
+		}
+
+		return session.Selected ?? throw new LabException("no-target", "No target: select a device or pass device=<selector>.");
+	}
+
+	void RequireLease(Session session, Device device)
+	{
+		if (!device.TryAcquireLease(session, false, out var busyDetail))
+			throw new LabException("device-busy", busyDetail);
+	}
+
+	void Select(Session session, Dictionary<string, string> pairs, List<string> bare)
+	{
+		string selector = null;
+
+		if (pairs.TryGetValue("device", out var byPair))
+			selector = byPair;
+		else if (bare.Count > 0)
+			selector = bare[0];
+
+		if (selector == null)
+		{
+			var current = session.Selected?.Name ?? "none";
+			session.SendLine($"# selected={current}");
+			session.SendLine($"OK selected={current}");
+			return;
+		}
+
+		if (session.Selected != null && session.Selected.Name != selector)
+			session.Selected.ReleaseSelectionLease(session);
+
+		if (selector == "none")
+		{
+			session.Selected = null;
+			session.SendLine("OK selected=none");
+			return;
+		}
+
+		var device = host.Devices.Find(selector) ?? throw new LabException("unknown-device", $"No device matches \"{selector}\".");
+
+		session.Selected = device;
+
+		// Selecting a free device takes its lease; selecting one
+		// another session holds is a pointer only (protocol 2.5).
+		device.TryAcquireLease(session, true, out _);
+
+		session.SendLine($"OK selected={selector}");
+	}
+
+	void ListDevices(Session session, Dictionary<string, string> pairs)
+	{
+		var state = pairs.TryGetValue("state", out var value) ? value : "any";
+		var count = 0;
+
+		foreach (var device in host.Devices.Devices)
+		{
+			var deviceState = DeviceState(device);
+
+			if (state != "any" && state != deviceState)
+				continue;
+
+			var image = device.TryLoadImage(out _);
+			session.SendLine($"# device={device.Name} mac={device.Mac} kind={device.Config?.Kind ?? "unknown"} state={deviceState} image={image?.Identity ?? "none"}");
+			count++;
+		}
+
+		session.SendLine($"OK devices={count}");
+	}
+
+	static string DeviceState(Device device)
+	{
+		if (device.Config != null && !device.Config.Enabled)
+			return "disabled";
+
+		if (device.ActiveRun != null)
+			return "running";
+
+		return device.IsLeased ? "leased" : "free";
+	}
+
+	void Show(Session session, Dictionary<string, string> pairs)
+	{
+		var device = RequireTarget(session, pairs);
+
+		if (device.Config == null)
+			throw new LabException("bad-config", device.ConfigError ?? "The device has no usable configuration.");
+
+		var keys = 0;
+
+		foreach (var line in device.Config.ToText().Split('\n'))
+		{
+			if (line.Length == 0)
+				continue;
+
+			session.SendLine($"# device={device.Name} {line}");
+			keys++;
+		}
+
+		if (device.Qemu?.GdbEndpoint != null)
+		{
+			session.SendLine($"# device={device.Name} gdb={device.Qemu.GdbEndpoint}");
+			keys++;
+		}
+		else if (int.TryParse(device.Config.QemuGdb, out var gdbPort))
+		{
+			session.SendLine($"# device={device.Name} gdb=tcp://{host.LabIp}:{gdbPort}");
+			keys++;
+		}
+
+		var image = device.TryLoadImage(out _);
+
+		if (image != null)
+		{
+			session.SendLine($"# device={device.Name} image={image.Identity}");
+			session.SendLine($"# device={device.Name} image-size={image.Size}");
+			session.SendLine($"# device={device.Name} image-forms={image.Manifest.Form}");
+			keys += 3;
+
+			if (!string.IsNullOrEmpty(image.Manifest.Build))
+			{
+				session.SendLine($"# device={device.Name} image-build={image.Manifest.Build}");
+				keys++;
+			}
+		}
+
+		session.SendLine($"OK device={device.Name} keys={keys}");
+	}
+
+	// Image retrieval (v2): the device's filed image leaves
+	// the lab as counted blocks - the manifest first, then the
+	// artifact (kind=image) or the loose set (kind=file blocks
+	// named by their image-root-relative paths). The mirror of
+	// the upload form in 4.1.
+	void GetImage(Session session, Dictionary<string, string> pairs)
+	{
+		var device = RequireTarget(session, pairs);
+		var image = device.TryLoadImage(out var loadError)
+			?? throw new LabException("unknown-image", loadError ?? $"No image is filed for device {device.Name}.");
+
+		var folder = DeviceImage.ImageFolder(device.Folder);
+		long total = 0;
+
+		void Send(string kind, string name, string path)
+		{
+			session.SendDataFromFile(kind, device.Name, name, path);
+			total += new FileInfo(path).Length;
+		}
+
+		Send("manifest", "manifest.json", Path.Combine(folder, "manifest.json"));
+
+		if (image.Manifest.IsLoose)
+		{
+			Send("file", image.ArtifactName, Path.Combine(folder, image.ArtifactName));
+
+			foreach (var entry in image.Manifest.Files)
+				Send("file", Path.Combine("files", entry.Path), Path.Combine(folder, "files", entry.Path));
+		}
+		else
+		{
+			Send("image", image.ArtifactName, Path.Combine(folder, image.ArtifactName));
+		}
+
+		session.SendLine($"OK device={device.Name} image={image.Identity} size={total}");
+	}
+
+	async Task FileImageAsync(Session session, Dictionary<string, string> pairs)
+	{
+		var device = RequireTarget(session, pairs);
+		RequireLease(session, device);
+
+		if (!pairs.TryGetValue("image", out var imagePath))
+			throw new LabException("bad-value", "file requires image=<path>.");
+
+		var manifestPath = pairs.TryGetValue("manifest", out var manifest) ? manifest : null;
+
+		if (IsUpload(imagePath) || IsUpload(manifestPath))
+		{
+			// Two-phase (protocol 4.1): every refusal that can
+			// be known lands before the ready line - target,
+			// lease, suffix - so a client never streams an
+			// image into a refused upload.
+			var gzip = UploadGzip(imagePath) || UploadGzip(manifestPath);
+			session.SendLine("# ready");
+
+			if (IsUpload(imagePath))
+			{
+				var uploaded = await ReceiveImageUploadAsync(session, gzip);
+				try
+				{
+					var uploadedImage = device.FileImage(uploaded, Path.Combine(uploaded, "manifest.json"));
+					session.SendLine($"OK device={device.Name} image={uploadedImage.Identity} size={uploadedImage.Size}");
+				}
+				finally
+				{
+					Directory.Delete(uploaded, true);
+				}
+
+				return;
+			}
+
+			var manifestBlock = await session.ReadBlockAsync(gzip);
+
+			if (manifestBlock.Kind != "manifest")
+			{
+				File.Delete(manifestBlock.TempPath);
+				throw new LabException("bad-command", "A manifest=@upload upload carries one kind=manifest block.");
+			}
+
+			try
+			{
+				var image = device.FileImage(imagePath, manifestBlock.TempPath);
+				session.SendLine($"OK device={device.Name} image={image.Identity} size={image.Size}");
+			}
+			finally
+			{
+				File.Delete(manifestBlock.TempPath);
+			}
+
+			return;
+		}
+
+		var filed = device.FileImage(imagePath, manifestPath);
+		session.SendLine($"OK device={device.Name} image={filed.Identity} size={filed.Size}");
+	}
+
+	static bool IsUpload(string value) => value != null && value.StartsWith("@upload");
+
+	// The upload's compression (protocol 4.1): @upload is
+	// plain, @upload-gzip is gzip, anything else is refused -
+	// before the ready line, so nothing is ever sent.
+	static bool UploadGzip(string value)
+	{
+		if (!IsUpload(value))
+			return false;
+
+		return value switch
+		{
+			"@upload" => false,
+			"@upload-gzip" => true,
+			_ => throw new LabException("unsupported", $"Upload form \"{value}\" names a compression the lab does not support (only @upload and @upload-gzip)."),
+		};
+	}
+
+	// Receive one uploaded image into a fresh temp folder, in
+	// exactly the shape a local filing source has: manifest.json
+	// at the root, the artifact beside it, payload under files/.
+	// The manifest block comes first and says what else to
+	// expect; blocks land by their announced names, path-checked
+	// against the temp root.
+	async Task<string> ReceiveImageUploadAsync(Session session, bool gzip)
+	{
+		var root = Path.Combine(Path.GetTempPath(), "mosa-lab-upload-" + Guid.NewGuid().ToString("N"));
+		Directory.CreateDirectory(root);
+
+		try
+		{
+			var manifestBlock = await session.ReadBlockAsync(gzip);
+
+			if (manifestBlock.Kind != "manifest")
+			{
+				File.Delete(manifestBlock.TempPath);
+				throw new LabException("bad-command", "An image upload starts with a kind=manifest block.");
+			}
+
+			File.Move(manifestBlock.TempPath, Path.Combine(root, "manifest.json"));
+			var manifest = ImageManifest.Load(Path.Combine(root, "manifest.json"));
+
+			if (manifest.Form == "build")
+			{
+				// A build manifest's payload travels as file
+				// blocks named by their build-home-relative
+				// paths; the lab composes from the temp folder.
+				File.Move(Path.Combine(root, "manifest.json"), Path.Combine(root, "build-manifest.json"));
+
+				foreach (var name in DeviceImage.BuildPayloadNames(Path.Combine(root, "build-manifest.json")))
+					await ReceiveNamedBlockAsync(session, gzip, root, name, "file");
+
+				return root;
+			}
+
+			if (manifest.IsLoose)
+			{
+				var artifact = manifest.Artifact
+					?? throw new LabException("bad-image", "A loose-set manifest must name its artifact (the kernel) to be uploaded.");
+
+				await ReceiveNamedBlockAsync(session, gzip, root, artifact, "file");
+
+				foreach (var entry in manifest.Files)
+					await ReceiveNamedBlockAsync(session, gzip, root, Path.Combine("files", entry.Path), "file");
+			}
+			else
+			{
+				var artifact = manifest.Artifact
+					?? throw new LabException("bad-image", "A disk-image manifest must name its artifact to be uploaded.");
+
+				await ReceiveNamedBlockAsync(session, gzip, root, artifact, "image");
+			}
+
+			return root;
+		}
+		catch
+		{
+			Directory.Delete(root, true);
+			throw;
+		}
+	}
+
+	async Task ReceiveNamedBlockAsync(Session session, bool gzip, string root, string expectedName, string expectedKind)
+	{
+		var block = await session.ReadBlockAsync(gzip);
+
+		try
+		{
+			if (block.Kind != expectedKind || block.Name != expectedName)
+				throw new LabException("bad-command", $"Expected a kind={expectedKind} block named \"{expectedName}\", got kind={block.Kind} name=\"{block.Name}\".");
+
+			var target = SafeJoin(root, expectedName);
+			Directory.CreateDirectory(Path.GetDirectoryName(target));
+			File.Move(block.TempPath, target);
+		}
+		catch
+		{
+			if (File.Exists(block.TempPath))
+				File.Delete(block.TempPath);
+
+			throw;
+		}
+	}
+
+	static string SafeJoin(string root, string name)
+	{
+		if (string.IsNullOrEmpty(name) || Path.IsPathRooted(name))
+			throw new LabException("bad-command", $"An upload block name must be a relative path, got \"{name}\".");
+
+		var full = Path.GetFullPath(Path.Combine(root, name));
+
+		if (!full.StartsWith(Path.GetFullPath(root) + Path.DirectorySeparatorChar))
+			throw new LabException("bad-command", $"An upload block name escapes its folder: \"{name}\".");
+
+		return full;
+	}
+
+	async Task StageAsync(Session session, Dictionary<string, string> pairs)
+	{
+		if (pairs.TryGetValue("device", out var selector) && selector.StartsWith("(") && selector.EndsWith(")"))
+		{
+			foreach (var name in selector[1..^1].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+			{
+				var listed = host.Devices.Find(name);
+
+				if (listed == null)
+				{
+					session.SendLine($"ERR device={name} code=unknown-device No device matches \"{name}\".");
+					continue;
+				}
+
+				try
+				{
+					var staged = await StageOneAsync(session, listed, pairs, null);
+					session.SendLine($"OK device={listed.Name} staged image={staged.Image.Identity}");
+				}
+				catch (LabException exception)
+				{
+					session.SendLine($"ERR device={listed.Name} code={exception.Code} {exception.Message}");
+				}
+			}
+
+			return;
+		}
+
+		var device = RequireTarget(session, pairs);
+		var single = await StageOneAsync(session, device, pairs, null);
+		session.SendLine($"OK device={device.Name} staged image={single.Image.Identity}");
+	}
+
+	async Task<StagedImage> StageOneAsync(Session session, Device device, Dictionary<string, string> pairs, string token)
+	{
+		SerialLogValidation checks = null;
+		string checksName = null;
+		var checksAllContains = false;
+
+		RequireLease(session, device);
+
+		if (pairs.TryGetValue("image", out var imagePath))
+		{
+			if (IsUpload(imagePath))
+			{
+				session.SendLine("# ready");
+				var uploaded = await ReceiveImageUploadAsync(session, UploadGzip(imagePath));
+
+				try
+				{
+					device.FileImage(uploaded, Path.Combine(uploaded, "manifest.json"));
+				}
+				finally
+				{
+					Directory.Delete(uploaded, true);
+				}
+			}
+			else
+			{
+				var manifestPath = pairs.TryGetValue("manifest", out var manifest) ? manifest : null;
+				device.FileImage(imagePath, manifestPath);
+			}
+		}
+
+		var image = device.TryLoadImage(out var loadError)
+			?? throw new LabException("unknown-image", loadError ?? $"No image is filed for device {device.Name}.");
+
+		if (device.Config?.Arch is { } arch && !image.MatchesArch(arch))
+			throw new LabException("arch-mismatch", $"Image arch {image.Manifest.Arch} exceeds device {device.Name}'s ceiling {arch}.");
+
+		string checksText = null;
+
+		if (pairs.TryGetValue("checks", out var checksPath))
+		{
+			if (IsUpload(checksPath))
+			{
+				session.SendLine("# ready");
+				var block = await session.ReadBlockAsync(UploadGzip(checksPath));
+
+				try
+				{
+					if (block.Kind != "checks")
+						throw new LabException("bad-command", "A checks=@upload upload carries one kind=checks block.");
+
+					checksText = File.ReadAllText(block.TempPath);
+
+					try
+					{
+						checks = SerialLogValidation.Parse(checksText);
+						checksName = block.Name ?? "checks.txt";
+						checksAllContains = AllContains(checksText);
+					}
+					catch (FormatException exception)
+					{
+						throw new LabException("bad-checks", exception.Message);
+					}
+				}
+				finally
+				{
+					File.Delete(block.TempPath);
+				}
+			}
+			else
+			{
+				if (!File.Exists(checksPath))
+					throw new LabException("bad-value", $"Checks path does not exist on the lab's filesystem: {checksPath}");
+
+				checksText = File.ReadAllText(checksPath);
+
+				try
+				{
+					checks = SerialLogValidation.Parse(checksText);
+					checksName = Path.GetFileName(checksPath);
+					checksAllContains = AllContains(checksText);
+				}
+				catch (FormatException exception)
+				{
+					throw new LabException("bad-checks", exception.Message);
+				}
+			}
+		}
+
+		var kernelFile = image.Manifest.IsLoose ? DeviceImage.LooseKernelName : image.ArtifactName;
+		var limine = LimineConfig.Generate(image.Manifest, new LimineOptions(host.LabIp, host.BoundPort, token, kernelFile, null));
+		var instance = image.Stage(device.Folder, limine);
+
+		if (checksText != null)
+			File.WriteAllText(Path.Combine(instance.Folder, "checks.txt"), checksText);
+
+		device.LastInstance = instance;
+
+		if (instance.LimineNote != null)
+			host.Log.Write("image", $"device {device.Name}: {instance.LimineNote}");
+
+		if (device.Config?.Kind == "physical")
+		{
+			// A staged physical device is a PXE device: its boot
+			// programs join the instance folder it will be served
+			// from, and the PXE services are running by the time
+			// anything can power it.
+			host.Pxe.EnsureStarted();
+			host.Pxe.CopyBootPrograms(device);
+		}
+
+		return new StagedImage(image, checks, checksName, checksAllContains);
+	}
+
+	// What a stage produced: the image, plus the run's checks
+	// when any were given (a plain stage leaves them null).
+	sealed record StagedImage(DeviceImage Image, SerialLogValidation Checks, string ChecksName, bool ChecksAllContains);
+
+	void Register(Session session, Dictionary<string, string> pairs)
+	{
+		if (!pairs.TryGetValue("mac", out var macText))
+		{
+			if (pairs.TryGetValue("kind", out var kind) && kind == "virtual-qemu")
+			{
+				macText = host.Devices.AssignMac();
+				pairs["mac"] = macText;
+			}
+			else
+			{
+				throw new LabException("bad-value", "register requires mac= (only kind=virtual-qemu may omit it).");
+			}
+		}
+
+		var mac = MacAddress.Normalize(macText) ?? throw new LabException("bad-value", $"mac \"{macText}\" is not a MAC address.");
+
+		if (host.Devices.Find(mac) != null)
+			throw new LabException("already-registered", $"MAC {mac} is already registered; use config to change it.");
+
+		if (!DeviceConfig.TryParse(TextOf(pairs), out var config, out var error))
+			throw new LabException("bad-value", error);
+
+		var device = host.Devices.Register(config);
+		session.SendLine($"OK device={device.Name} mac={device.Mac} registered");
+	}
+
+	void Config(Session session, Dictionary<string, string> pairs)
+	{
+		var device = RequireTarget(session, pairs);
+		RequireLease(session, device);
+
+		if (device.Config == null)
+			throw new LabException("bad-config", device.ConfigError ?? "The device has no usable configuration.");
+
+		var merged = new Dictionary<string, string>(StringComparer.Ordinal);
+
+		foreach (var line in device.Config.ToText().Split('\n'))
+		{
+			if (line.Length == 0)
+				continue;
+
+			var split = line.IndexOf('=');
+			merged[line[..split]] = line[(split + 1)..];
+		}
+
+		var keys = new List<string>();
+
+		foreach (var pair in pairs)
+		{
+			if (pair.Key == "device")
+				continue;
+
+			if (!DeviceConfig.KnownKeys.Contains(pair.Key))
+				throw new LabException("unknown-key", $"Unknown device key \"{pair.Key}\".");
+
+			merged[pair.Key] = pair.Value;
+			keys.Add(pair.Key);
+		}
+
+		if (!DeviceConfig.TryParse(TextOf(merged), out var config, out var error))
+			throw new LabException("bad-value", error);
+
+		device.ApplyConfig(config);
+
+		// The folder suffix follows name= when the device is idle.
+		host.Devices.RenameFolderIfIdle(device);
+
+		session.SendLine($"OK device={device.Name} updated keys={string.Join(",", keys)}");
+	}
+
+	void ConfigLab(Session session, Dictionary<string, string> pairs)
+	{
+		var keys = new List<string>();
+
+		foreach (var pair in pairs)
+		{
+			switch (pair.Key)
+			{
+				case "keep-runs" when int.TryParse(pair.Value, out var keepRuns) && keepRuns >= 0:
+					host.Config.KeepRuns = keepRuns;
+					break;
+
+				case "lease-inactivity-minutes" when int.TryParse(pair.Value, out var minutes) && minutes > 0:
+					host.Config.LeaseInactivityMinutes = minutes;
+					host.ApplyLeaseWindow();
+					break;
+
+				case "keep-runs":
+				case "lease-inactivity-minutes":
+					throw new LabException("bad-value", $"Bad value for {pair.Key}: \"{pair.Value}\".");
+
+				default:
+					throw new LabException("unknown-key", $"Unknown lab key \"{pair.Key}\".");
+			}
+
+			keys.Add(pair.Key);
+		}
+
+		host.SaveConfig();
+		session.SendLine($"OK lab updated keys={string.Join(",", keys)}");
+	}
+
+	void ShowLab(Session session)
+	{
+		var keys = 0;
+
+		foreach (var pair in host.Config.ToValues())
+		{
+			session.SendLine($"# lab {pair.Key}={pair.Value}");
+			keys++;
+		}
+
+		session.SendLine($"OK lab keys={keys}");
+	}
+
+	void DeviceCommand(Session session, string command, Dictionary<string, string> pairs)
+	{
+		var device = RequireTarget(session, pairs);
+
+		switch (command)
+		{
+			case "unregister":
+				if (device.IsLeased && device.LeaseHolder != session)
+					throw new LabException("device-busy", $"device {device.Name} is held by another session.");
+
+				device.ReleaseLease(session);
+				host.Devices.Unregister(device);
+
+				if (session.Selected == device)
+					session.Selected = null;
+
+				session.SendLine($"OK device={device.Name} unregistered");
+				return;
+
+			case "enable":
+			case "disable":
+				RequireLease(session, device);
+
+				if (device.Config == null)
+					throw new LabException("bad-config", device.ConfigError ?? "The device has no usable configuration.");
+
+				var enabled = command == "enable";
+
+				if (device.Config.Enabled != enabled)
+				{
+					var merged = new Dictionary<string, string>(StringComparer.Ordinal);
+
+					foreach (var line in device.Config.ToText().Split('\n'))
+					{
+						if (line.Length == 0)
+							continue;
+
+						var split = line.IndexOf('=');
+						merged[line[..split]] = line[(split + 1)..];
+					}
+
+					merged["enabled"] = enabled ? "true" : "false";
+
+					if (!DeviceConfig.TryParse(TextOf(merged), out var config, out var error))
+						throw new LabException("bad-value", error);
+
+					device.ApplyConfig(config);
+				}
+
+				session.SendLine($"OK device={device.Name} enabled={(enabled ? "true" : "false")}");
+				return;
+		}
+	}
+
+	void Status(Session session)
+	{
+		session.SendLine($"# lab instance={host.InstanceId} port={host.BoundPort} devices={host.Devices.Devices.Count}");
+
+		foreach (var device in host.Devices.Devices)
+			session.SendLine($"# device={device.Name} state={DeviceState(device)}");
+
+		session.SendLine("OK status");
+	}
+
+	void Log(Session session, Dictionary<string, string> pairs)
+	{
+		var lines = pairs.TryGetValue("lines", out var text) && int.TryParse(text, out var parsed) ? parsed : 50;
+		var tail = host.Log.Tail(lines);
+
+		foreach (var line in tail)
+			session.SendLine("# " + line);
+
+		session.SendLine($"OK lines={tail.Count}");
+	}
+
+	void Prune(Session session, bool dryRun)
+	{
+		var pruned = host.Devices.PruneAllRuns(host.Config.KeepRuns, dryRun);
+		session.SendLine(dryRun ? $"OK pruned={pruned} dry-run" : $"OK pruned={pruned}");
+	}
+
+
+	async Task RunCommandAsync(Session session, Dictionary<string, string> pairs)
+	{
+		if (pairs.TryGetValue("device", out var selector) && selector.StartsWith("(") && selector.EndsWith(")"))
+		{
+			foreach (var name in selector[1..^1].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+			{
+				var listed = host.Devices.Find(name);
+
+				if (listed == null)
+				{
+					session.SendLine($"ERR device={name} code=unknown-device No device matches \"{name}\".");
+					continue;
+				}
+
+				try
+				{
+					var run = await RunOneAsync(session, listed, pairs);
+					session.SendLine($"OK device={listed.Name} run={run.Id} started");
+				}
+				catch (LabException exception)
+				{
+					session.SendLine($"ERR device={listed.Name} code={exception.Code} {exception.Message}");
+				}
+			}
+
+			return;
+		}
+
+		var device = RequireTarget(session, pairs);
+		var started = await RunOneAsync(session, device, pairs);
+		session.SendLine($"OK device={device.Name} run={started.Id} started");
+	}
+
+	async Task<Run> RunOneAsync(Session session, Device device, Dictionary<string, string> pairs)
+	{
+		RequireLease(session, device);
+
+		if (device.ActiveRun != null)
+			throw new LabException("device-busy", $"device {device.Name} is already running run {device.ActiveRun.Id}.");
+
+		if (pairs.TryGetValue("serial", out var mode))
+		{
+			if (mode is not ("milestones" or "hex" or "text"))
+				throw new LabException("bad-value", $"serial mode \"{mode}\" is not milestones, hex, or text.");
+
+			session.SetSerialMode(device, mode);
+		}
+
+		var sequence = host.NextRunSequence();
+		var token = host.TokenFor(sequence);
+		var staged = await StageOneAsync(session, device, pairs, token);
+		var image = staged.Image;
+		var checks = staged.Checks;
+		var checksName = staged.ChecksName;
+		var checksAllContains = staged.ChecksAllContains;
+
+		if (device.Config?.Kind == "virtual-qemu" && image.Manifest.IsLoose)
+			throw Unsupported("QEMU runs boot disk images in this build; loose images are for PXE devices");
+		if (device.Config?.Kind == "physical" && checks != null && device.Config.Serial == null)
+			throw new LabException("no-serial", $"Device {device.Name} has no serial channel to check against.");
+
+
+		var timeout = pairs.TryGetValue("timeout", out var timeoutText) && int.TryParse(timeoutText, out var parsed) && parsed > 0 ? parsed : 120;
+
+		return host.BeginRun(session, device, sequence.ToString(), token, timeout, checks, checksName, image, checksAllContains);
+	}
+
+	void AbortCommand(Session session, Dictionary<string, string> pairs)
+	{
+		Run run;
+
+		if (pairs.TryGetValue("run", out var runId))
+		{
+			run = host.FindActiveRun(runId) ?? throw new LabException("unknown-run", $"Run {runId} is not active.");
+		}
+		else
+		{
+			var device = RequireTarget(session, pairs);
+			run = device.ActiveRun ?? throw new LabException("unknown-run", $"Device {device.Name} has no active run.");
+		}
+
+		if (run.Owner != session)
+			throw new LabException("device-busy", $"Run {run.Id} belongs to another session; abort needs its lease to have lapsed.");
+
+		host.AbortRun(run);
+		session.SendLine($"OK device={run.Device.Name} run={run.Id} aborting");
+	}
+
+	async Task PowerOnQemuAsync(Session session, Device device)
+	{
+		if (device.Qemu != null && device.Qemu.IsRunning)
+			return;
+
+		if (device.LastInstance == null)
+			await StageOneAsync(session, device, new Dictionary<string, string>(), null);
+
+		host.StartQemuManually(device, Path.Combine(device.InstanceFolder, "serial-live.log"));
+		host.SendDeviceEvent(device, "power=on method=qemu");
+	}
+
+	async Task PowerCommandAsync(Session session, Dictionary<string, string> pairs, List<string> bare)
+	{
+		var action = bare.Count > 0 ? bare[0] : throw new LabException("bad-command", "power needs on, off, cycle, or status.");
+
+		if (action == "status" && !pairs.ContainsKey("device") && session.Selected == null)
+		{
+			var count = 0;
+
+			foreach (var each in host.Devices.Devices)
+			{
+				session.SendLine($"# device={each.Name} power={PowerState(each)} source={PowerSource(each)}");
+				count++;
+			}
+
+			session.SendLine($"OK devices={count}");
+			return;
+		}
+
+		var device = RequireTarget(session, pairs);
+
+		switch (action)
+		{
+			case "status":
+				session.SendLine($"# device={device.Name} power={PowerState(device)} source={PowerSource(device)}");
+				session.SendLine($"OK device={device.Name} power={PowerState(device)}");
+				return;
+
+			case "on":
+			case "off":
+			case "cycle":
+				RequireLease(session, device);
+
+				if (device.Config?.Kind == "physical")
+				{
+					switch (action)
+					{
+						case "on": PowerDriver.On(host, device); break;
+						case "off": PowerDriver.Off(host, device); break;
+						case "cycle": PowerDriver.Cycle(host, device); break;
+					}
+
+					session.SendLine($"OK device={device.Name} power={(action == "off" ? "off" : "on")}");
+					return;
+				}
+
+				if (device.Config?.Kind != "virtual-qemu")
+					throw Unsupported("power for this device kind");
+
+				if (action == "off" || action == "cycle")
+				{
+					if (device.Qemu != null && device.Qemu.IsRunning)
+					{
+						device.Qemu.StopAsync(false).GetAwaiter().GetResult();
+						host.SendDeviceEvent(device, "power=off method=qemu");
+					}
+
+					if (action == "off")
+					{
+						session.SendLine($"OK device={device.Name} power=off");
+						return;
+					}
+				}
+
+				await PowerOnQemuAsync(session, device);
+				session.SendLine($"OK device={device.Name} power=on");
+				return;
+
+			default:
+				throw new LabException("bad-command", $"power \"{action}\" is not on, off, cycle, or status.");
+		}
+	}
+
+	static string PowerState(Device device)
+	{
+		if (device.Config?.Kind == "virtual-qemu")
+			return device.Qemu != null && device.Qemu.IsRunning ? "on" : "off";
+
+		return device.LastPowerAction ?? "unknown";
+	}
+
+	static string PowerSource(Device device)
+	{
+		if (device.Config?.Kind == "virtual-qemu")
+			return "qemu";
+
+		return string.IsNullOrEmpty(device.Config?.Power) ? "none" : device.Config.Power.Split('+')[0];
+	}
+
+	async Task WakeCommandAsync(Session session, Dictionary<string, string> pairs)
+	{
+		var device = RequireTarget(session, pairs);
+
+		if (device.Config?.Kind == "virtual-qemu")
+		{
+			RequireLease(session, device);
+			await PowerOnQemuAsync(session, device);
+		}
+		else if (device.Config != null && device.Config.Wol)
+		{
+			WakeOnLan.Send(device.Mac);
+		}
+		else
+		{
+			throw Unsupported($"device {device.Name} has no Wake-on-LAN and is not a QEMU device");
+		}
+
+		session.SendLine($"OK device={device.Name} wake=sent");
+	}
+
+	async Task ResetCommandAsync(Session session, Dictionary<string, string> pairs)
+	{
+		var device = RequireTarget(session, pairs);
+		RequireLease(session, device);
+
+		if (device.Config?.Kind != "virtual-qemu")
+			throw Unsupported("reset for physical devices (power cycle) lands in a later increment");
+
+		if (device.Qemu != null && device.Qemu.IsRunning)
+		{
+			try
+			{
+				device.Qemu.Qmp.SystemReset();
+			}
+			catch (IOException exception)
+			{
+				throw new LabException("internal", exception.Message);
+			}
+		}
+		else
+		{
+			await PowerOnQemuAsync(session, device);
+		}
+
+		session.SendLine($"OK device={device.Name} reset");
+	}
+
+	void GuestReboot(Session session, Dictionary<string, string> pairs)
+	{
+		var device = RequireTarget(session, pairs);
+
+		if (device.Config?.Kind != "virtual-qemu" || device.Qemu == null || !device.Qemu.IsRunning)
+			throw Unsupported("guest requests need a running QEMU guest in this build (physical guests need connect-back)");
+
+		try
+		{
+			device.Qemu.Qmp.SystemReset();
+		}
+		catch (IOException exception)
+		{
+			throw new LabException("internal", exception.Message);
+		}
+
+		session.SendLine($"OK device={device.Name} rebooted");
+	}
+
+	void GuestShutdown(Session session, Dictionary<string, string> pairs)
+	{
+		var device = RequireTarget(session, pairs);
+
+		if (device.Config?.Kind != "virtual-qemu" || device.Qemu == null || !device.Qemu.IsRunning)
+			throw Unsupported("guest requests need a running QEMU guest in this build (physical guests need connect-back)");
+
+		var timeout = pairs.TryGetValue("timeout", out var timeoutText) && int.TryParse(timeoutText, out var parsed) && parsed > 0 ? parsed : 30;
+
+		if (device.ActiveRun != null)
+		{
+			if (device.ActiveRun.Owner != session)
+				throw new LabException("device-busy", $"device {device.Name} is running run {device.ActiveRun.Id} for another session.");
+
+			// The run's terminal response (ERROR, guest-shutdown)
+			// is this command's answer too (protocol 5.6).
+			device.ActiveRun.GuestShutdown = true;
+
+			try
+			{
+				device.Qemu.Qmp.SystemPowerdown();
+			}
+			catch (IOException exception)
+			{
+				throw new LabException("internal", exception.Message);
+			}
+
+			return;
+		}
+
+		try
+		{
+			device.Qemu.Qmp.SystemPowerdown();
+		}
+		catch (IOException exception)
+		{
+			throw new LabException("internal", exception.Message);
+		}
+
+		var deadline = DateTimeOffset.Now + TimeSpan.FromSeconds(timeout);
+
+		while (device.Qemu.IsRunning && DateTimeOffset.Now < deadline)
+			Thread.Sleep(200);
+
+		if (device.Qemu.IsRunning)
+			throw new LabException("guest-unresponsive", $"device {device.Name} did not shut down within {timeout}s; the lab does not escalate.");
+
+		session.SendLine($"OK device={device.Name} shutdown");
+	}
+
+	void FollowCommand(Session session, Dictionary<string, string> pairs, bool on)
+	{
+		var device = RequireTarget(session, pairs);
+		session.SetFollowing(device, on);
+		session.SendLine($"OK device={device.Name} following={(on ? "true" : "false")}");
+	}
+
+	void SerialCommand(Session session, Dictionary<string, string> pairs)
+	{
+		var device = RequireTarget(session, pairs);
+
+		if (!pairs.TryGetValue("mode", out var mode) || mode is not ("milestones" or "hex" or "text"))
+			throw new LabException("bad-value", "serial needs mode=milestones, mode=hex, or mode=text.");
+
+		session.SetSerialMode(device, mode);
+		session.SendLine($"OK device={device.Name} serial-mode={mode}");
+	}
+
+	void SendCommand(Session session, Dictionary<string, string> pairs, List<string> bare)
+	{
+		var device = RequireTarget(session, pairs);
+		var bytes = System.Text.Encoding.UTF8.GetBytes(ExpandEscapes(string.Join(" ", bare)));
+
+		if (device.Qemu != null && device.Qemu.IsRunning)
+		{
+			device.Qemu.SendSerial(bytes);
+			session.SendLine($"OK device={device.Name} sent bytes={bytes.Length}");
+			return;
+		}
+
+		if (device.Config?.Kind == "physical" && device.Config.Serial != null)
+		{
+			host.EnsureSerialSource(device).Write(bytes);
+			session.SendLine($"OK device={device.Name} sent bytes={bytes.Length}");
+			return;
+		}
+
+		throw new LabException("no-serial", $"Device {device.Name} has no connected serial channel.");
+	}
+
+	// True when every check in the file is a plain contains
+	// check - the only shape whose mid-run pass can never be
+	// revoked by later bytes (used for physical early pass).
+	static bool AllContains(string checksText)
+	{
+		var any = false;
+
+		foreach (var raw in checksText.Split('\n'))
+		{
+			var line = raw.Trim();
+
+			if (line.Length == 0 || line.StartsWith("#"))
+				continue;
+
+			var parts = line.Split(',');
+
+			if (parts.Length < 3)
+				return false;
+
+			var verb = parts[2].Trim();
+
+			if (!verb.StartsWith("contains") || verb.StartsWith("not-contains"))
+				return false;
+
+			any = true;
+		}
+
+		return any;
+	}
+
+	// The send escapes (protocol 5.10): \n \r \t \\ \xNN.
+	static string ExpandEscapes(string text)
+	{
+		var builder = new System.Text.StringBuilder();
+
+		for (var i = 0; i < text.Length; i++)
+		{
+			if (text[i] != '\\' || i + 1 >= text.Length)
+			{
+				builder.Append(text[i]);
+				continue;
+			}
+
+			switch (text[++i])
+			{
+				case 'n': builder.Append('\n'); break;
+				case 'r': builder.Append('\r'); break;
+				case 't': builder.Append('\t'); break;
+				case '\\': builder.Append('\\'); break;
+
+				case 'x' when i + 2 < text.Length && int.TryParse(text.AsSpan(i + 1, 2), System.Globalization.NumberStyles.HexNumber, null, out var value):
+					builder.Append((char)value);
+					i += 2;
+					break;
+
+				default:
+					builder.Append(text[i]);
+					break;
+			}
+		}
+
+		return builder.ToString();
+	}
+
+	void QmpCommand(Session session, Dictionary<string, string> pairs, List<string> bare)
+	{
+		var device = RequireTarget(session, pairs);
+
+		if (device.Config?.Kind != "virtual-qemu" || device.Qemu == null || !device.Qemu.IsRunning)
+			throw Unsupported("qmp needs a running QEMU device");
+
+		if (bare.Count == 0)
+			throw new LabException("bad-command", "qmp needs a monitor command, e.g. qmp info registers.");
+
+		string reply;
+
+		try
+		{
+			reply = device.Qemu.Qmp.SendHumanMonitorCommand(string.Join(" ", bare));
+		}
+		catch (IOException exception)
+		{
+			throw new LabException("internal", exception.Message);
+		}
+
+		foreach (var line in (reply ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries))
+			session.SendLine("# " + line.TrimEnd());
+
+		session.SendLine($"OK device={device.Name} qmp");
+	}
+
+	void ListRuns(Session session, Dictionary<string, string> pairs)
+	{
+		var count = 0;
+
+		foreach (var device in host.Devices.Devices)
+		{
+			if (pairs.TryGetValue("device", out var selector) && host.Devices.Find(selector) != device)
+				continue;
+
+			var runsFolder = Path.Combine(device.Folder, "runs");
+
+			if (!Directory.Exists(runsFolder))
+				continue;
+
+			foreach (var folder in Directory.EnumerateDirectories(runsFolder).OrderByDescending(name => name, StringComparer.Ordinal))
+			{
+				var record = ReadRunRecord(folder);
+
+				if (record == null)
+					continue;
+
+				var result = record.TryGetValue("result", out var value) ? value : "RUNNING";
+				var started = record.TryGetValue("started", out var start) ? start : "";
+				session.SendLine($"# device={device.Name} run={record["run"]} result={result} started={started}");
+				count++;
+			}
+		}
+
+		session.SendLine($"OK runs={count}");
+	}
+
+	void ShowRun(Session session, Dictionary<string, string> pairs)
+	{
+		var device = RequireTarget(session, pairs);
+		var runsFolder = Path.Combine(device.Folder, "runs");
+
+		if (!Directory.Exists(runsFolder))
+			throw new LabException("unknown-run", $"Device {device.Name} has no runs.");
+
+		string folder = null;
+
+		if (pairs.TryGetValue("run", out var runId))
+		{
+			folder = Directory.EnumerateDirectories(runsFolder).FirstOrDefault(name => name.EndsWith("-" + runId, StringComparison.Ordinal));
+		}
+		else if (device.ActiveRun != null)
+		{
+			folder = device.ActiveRun.Folder;
+		}
+		else
+		{
+			folder = Directory.EnumerateDirectories(runsFolder).OrderByDescending(name => name, StringComparer.Ordinal).FirstOrDefault();
+		}
+
+		if (folder == null)
+			throw new LabException("unknown-run", "No matching run record.");
+
+		var id = Path.GetFileName(folder).Split('-')[^1];
+
+		foreach (var line in File.ReadAllLines(Path.Combine(folder, "run.txt")))
+		{
+			if (line.Length > 0)
+				session.SendLine("# " + line);
+		}
+
+		session.SendLine($"OK device={device.Name} run={id}");
+	}
+
+	static Dictionary<string, string> ReadRunRecord(string folder)
+	{
+		var path = Path.Combine(folder, "run.txt");
+
+		if (!File.Exists(path))
+			return null;
+
+		var record = new Dictionary<string, string>(StringComparer.Ordinal);
+
+		foreach (var line in File.ReadAllLines(path))
+		{
+			var split = line.IndexOf('=');
+
+			if (split > 0)
+				record[line[..split]] = line[(split + 1)..];
+		}
+
+		return record;
+	}
+
+	void Help(Session session, string topic)
+	{
+		var lines = new[]
+		{
+			"version                         tool and protocol versions",
+			"select [<selector>|none]        set or show the session target",
+			"list devices [state=<s>]        list registered devices",
+			"show [device=<sel>]             device metadata (and image, when filed)",
+			"register [device] <key>=<value>…  register a device (mac= optional for virtual-qemu)",
+			"file image=<path> [manifest=<path>] [device=<sel>]  file an image to a device",
+			"stage [device=<sel>|(<a>,<b>)] [image=<path>] [checks=<path>]  stage the instance copy",
+			"config [device=<sel>] <key>=<value>…  update device metadata",
+			"config lab <key>=<value>…       update lab configuration",
+			"show lab                        lab configuration",
+			"unregister|enable|disable [device=<sel>]",
+			"status                          lab and device states",
+			"log [lines=<n>]                 the lab log tail",
+			"prune [dry-run]                 apply run retention",
+			"shutdown                        shut the lab down",
+			"run, power, wake, send, follow, serial, qmp: not in this build yet (ERR unsupported)",
+		};
+
+		foreach (var line in lines)
+		{
+			if (topic == null || line.StartsWith(topic))
+				session.SendLine("# " + line);
+		}
+
+		session.SendLine("OK help");
+	}
+
+	static string TextOf(Dictionary<string, string> pairs)
+	{
+		var builder = new System.Text.StringBuilder();
+
+		foreach (var pair in pairs)
+			builder.Append(pair.Key).Append('=').Append(pair.Value).Append('\n');
+
+		return builder.ToString();
+	}
+}

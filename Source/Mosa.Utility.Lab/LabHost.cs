@@ -1,0 +1,846 @@
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
+
+namespace Mosa.Utility.Lab;
+
+// The engine root. Owns the startup sequence (spec 4.1: reconcile,
+// bind, emit PXE statics, auto-run script, ready), the session
+// registry, and total teardown (4.2). One instance per process;
+// the (home, port) pair is the lab instance.
+public sealed class LabHost : IDisposable
+{
+	readonly LabOptions options;
+	readonly TaskCompletionSource completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+	readonly List<Session> sessions = new List<Session>();
+	readonly CommandDispatcher dispatcher;
+
+	LabHome home;
+	LabLog log;
+	InstanceRecord record;
+	DeviceRegistry registry;
+
+	System.Net.Sockets.TcpListener listener;
+	int nextSessionId;
+	int runSequence;
+
+	bool disposed;
+
+	public static string ToolVersion => typeof(LabHost).Assembly.GetName().Version?.ToString() ?? "0.0.0";
+
+	LabHost(LabOptions options)
+	{
+		this.options = options;
+		dispatcher = new CommandDispatcher(this);
+	}
+
+	public int BoundPort { get; private set; }
+
+	// The lab's LAN address, carried in limine.conf for the OS
+	// connect-back (spec 14.1): the first non-loopback IPv4 of this
+	// host, or loopback when there is none.
+	public string LabIp { get; private set; }
+
+	static string DetectLabIp()
+	{
+		foreach (var address in System.Net.Dns.GetHostAddresses(System.Net.Dns.GetHostName()))
+		{
+			if (address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && !System.Net.IPAddress.IsLoopback(address))
+				return address.ToString();
+		}
+
+		return "127.0.0.1";
+	}
+
+	internal Task DispatchAsync(Session session, string line) => dispatcher.ExecuteAsync(session, line);
+
+	internal void ReleaseSession(Session session)
+	{
+		foreach (var device in registry.Devices)
+			device.ReleaseLease(session);
+
+		session.Selected = null;
+
+		lock (sessions)
+			sessions.Remove(session);
+	}
+
+	public void SaveConfig() => home.SaveLabConfig(Config);
+
+	// Run ids are the instance's plain sequence (spec 10.5 shows
+	// run=12); the token's sequel is the same number in base 36,
+	// zero-padded to three (protocol 1.4).
+	internal int NextRunSequence() => System.Threading.Interlocked.Increment(ref runSequence);
+
+	internal string TokenFor(int sequence)
+	{
+		const string digits = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+		var sequel = "";
+
+		for (var n = sequence; n > 0; n /= 36)
+			sequel = digits[n % 36] + sequel;
+
+		return $"{InstanceId}-{sequel.PadLeft(3, '0')}";
+	}
+
+	// Starts a run whose staging already completed (the dispatcher
+	// stages with the run's token). The record exists on disk, in
+	// the RUNNING state, before the device is powered (spec 10.2).
+	public Run BeginRun(Session owner, Device device, string runId, string token, int timeoutSeconds, SerialLogValidation checks, string checksName, DeviceImage image, bool checksAllContains = false)
+	{
+		if (device.Config?.Kind == "physical")
+			return BeginPhysicalRun(owner, device, runId, token, timeoutSeconds, checks, checksName, image, checksAllContains);
+
+		var folder = Path.Combine(device.Folder, "runs", $"{DateTimeOffset.Now:yyyyMMdd-HHmmss}-{runId}");
+		Directory.CreateDirectory(folder);
+
+		var run = new Run
+		{
+			Id = runId,
+			Device = device,
+			Owner = owner,
+			Token = token,
+			Folder = folder,
+			Started = DateTimeOffset.Now,
+			Image = image,
+			TimeoutSeconds = timeoutSeconds,
+			Checks = checks,
+			ChecksName = checksName,
+		};
+
+		device.ActiveRun = run;
+		WriteRunRecord(run, null);
+		SendRunEvent(run, $"stage=capturing");
+		run.Stage = "capturing";
+
+		var serialLog = Path.Combine(folder, "serial.log");
+		var qemu = new QemuDevice(device);
+		device.Qemu = qemu;
+		qemu.SerialReceived += chunk => RouteSerial(run, chunk);
+		qemu.Exited += code => _ = FinishRunAsync(run, code);
+
+		try
+		{
+			qemu.Start(this, device.LastInstance.ArtifactPath, serialLog);
+		}
+		catch (LabException)
+		{
+			// No child exists, so no exit will ever finish this
+			// run: close its record as an ERROR here, or it would
+			// sit in RUNNING forever and hold the device.
+			run.Finished = true;
+			run.Stage = "powered";
+			WriteRunRecord(run, "ERROR");
+			device.ActiveRun = null;
+			throw;
+		}
+
+		RegisterChild(device, qemu);
+
+		run.Stage = "powered";
+		SendRunEvent(run, $"stage=powered");
+		run.Stage = "booting";
+		SendRunEvent(run, $"stage=booting");
+
+		_ = RunTimeoutAsync(run);
+		return run;
+	}
+
+	// A physical run: capture first, then the device is treated
+	// as powered (actually powering it is the power driver's
+	// step, wired into this same spot), and PXE takes it from
+	// there. There is no child to exit, so the run ends by
+	// timeout, abort, guest shutdown, or an early pass.
+	Run BeginPhysicalRun(Session owner, Device device, string runId, string token, int timeoutSeconds, SerialLogValidation checks, string checksName, DeviceImage image, bool checksAllContains)
+	{
+		var folder = Path.Combine(device.Folder, "runs", $"{DateTimeOffset.Now:yyyyMMdd-HHmmss}-{runId}");
+		Directory.CreateDirectory(folder);
+
+		var run = new Run
+		{
+			Id = runId,
+			Device = device,
+			Owner = owner,
+			Token = token,
+			Folder = folder,
+			Started = DateTimeOffset.Now,
+			Image = image,
+			TimeoutSeconds = timeoutSeconds,
+			Checks = checks,
+			ChecksName = checksName,
+			Physical = true,
+			ChecksAllContains = checksAllContains,
+		};
+
+		device.ActiveRun = run;
+		WriteRunRecord(run, null);
+		run.Stage = "capturing";
+		SendRunEvent(run, "stage=capturing");
+
+		try
+		{
+			if (device.Config.Serial != null)
+				EnsureSerialSource(device);
+			else if (checks != null)
+				throw new LabException("no-serial", $"Device {device.Name} has no serial channel to check against.");
+		}
+		catch (LabException)
+		{
+			run.Finished = true;
+			run.Stage = "capturing";
+			WriteRunRecord(run, "ERROR");
+			device.ActiveRun = null;
+			throw;
+		}
+
+		run.SerialLogStream = new FileStream(Path.Combine(folder, "serial.log"), FileMode.Create, FileAccess.Write, FileShare.Read);
+		Talkback.Register(run);
+
+		// Power, when the device declares a method: capture is
+		// armed and the token registered, so nothing the device
+		// does from its first instruction is missed. A device
+		// with no power method is assumed already on. A
+		// configured method that fails closes the run as an
+		// ERROR at the powered stage, like a QEMU launch failure.
+		if (!string.IsNullOrEmpty(device.Config.Power))
+		{
+			run.Stage = "powered";
+
+			try
+			{
+				PowerDriver.On(this, device);
+			}
+			catch (LabException)
+			{
+				run.Finished = true;
+				WriteRunRecord(run, "ERROR");
+				device.ActiveRun = null;
+				Talkback.Unregister(run);
+				throw;
+			}
+		}
+
+		run.Stage = "powered";
+		SendRunEvent(run, "stage=powered");
+		run.Stage = "booting";
+		SendRunEvent(run, "stage=booting");
+		_ = RunTimeoutAsync(run);
+		return run;
+	}
+
+	// The device's serial channel, created on first need and
+	// kept for the lab's lifetime (spec 12.1). Its bytes route
+	// by whether a run is active: filed and checked during a
+	// run, live-streamed to followers only otherwise (capture
+	// is filed only during runs - the rolling-log rule).
+	internal ISerialSource EnsureSerialSource(Device device)
+	{
+		if (device.SerialSource != null)
+			return device.SerialSource;
+
+		var config = device.Config ?? throw new LabException("no-serial", $"Device {device.Name} has no configuration.");
+		var serial = config.Serial ?? throw new LabException("no-serial", $"Device {device.Name} has no serial channel configured.");
+
+		ISerialSource source;
+
+		if (serial == "udp")
+			source = new UdpSerialSource(this, device);
+		else if (serial.StartsWith("tcp:"))
+		{
+			var parts = serial[4..].Split(':');
+
+			if (parts.Length != 2 || !int.TryParse(parts[1], out var port))
+				throw new LabException("bad-config", $"serial \"{serial}\" is not tcp:<host>:<port>.");
+
+			source = new TcpSerialSource(parts[0], port);
+		}
+		else
+			source = new PortSerialSource(serial);
+
+		source.Received += chunk => OnDeviceSerial(device, chunk);
+		device.SerialSource = source;
+
+		try
+		{
+			source.Start();
+		}
+		catch (Exception exception)
+		{
+			device.SerialSource = null;
+			throw new LabException("no-serial", $"Could not open serial \"{serial}\" for device {device.Name}: {exception.Message}");
+		}
+
+		return source;
+	}
+
+	void OnDeviceSerial(Device device, byte[] chunk)
+	{
+		if (device.ActiveRun is { Physical: true } run && !run.Finished)
+		{
+			RouteSerial(run, chunk);
+			return;
+		}
+
+		// No run: watchers only, nothing filed.
+		lock (sessions)
+		{
+			foreach (var session in sessions)
+			{
+				if (!session.IsFollowing(device))
+					continue;
+
+				var mode = session.SerialModeFor(device);
+
+				if (mode == "hex")
+					session.SendData("serial", device.Name, null, "hex", System.Text.Encoding.ASCII.GetBytes(Convert.ToHexString(chunk)));
+				else if (mode == "text")
+					session.SendData("serial", device.Name, null, "text", EscapeText(chunk));
+			}
+		}
+	}
+
+	async Task RunTimeoutAsync(Run run)
+	{
+		await Task.Delay(TimeSpan.FromSeconds(run.TimeoutSeconds));
+
+		if (run.Finished)
+			return;
+
+		run.TimedOut = true;
+
+		if (run.Device.Qemu != null)
+			await run.Device.Qemu.StopAsync(true);
+		else if (run.Physical)
+			_ = FinishRunAsync(run, -1);
+	}
+
+	public void AbortRun(Run run)
+	{
+		run.Aborted = true;
+
+		if (run.Device.Qemu != null)
+			_ = run.Device.Qemu.StopAsync(false);
+		else if (run.Physical)
+			_ = FinishRunAsync(run, -1);
+	}
+
+	// Finishes a run exactly once, on whatever exit path arrived
+	// first (child exit, with timeout/abort flags already set by
+	// their watchers). Power-down is attempted on every path.
+	async Task FinishRunAsync(Run run, int exitCode)
+	{
+		if (run.Finished)
+			return;
+
+		run.Finished = true;
+		run.ExitCode = exitCode;
+
+		var device = run.Device;
+
+		if (run.Physical)
+		{
+			run.SerialLogStream?.Dispose();
+			run.SerialLogStream = null;
+			Talkback.Unregister(run);
+
+			// Power-down is attempted on every exit path - for
+			// a plug the lab can switch, and never for a shared
+			// plug, which may be feeding another device.
+			if (device.Config is { PowerShared: false } && PowerDriver.Has(device, "plug"))
+			{
+				try
+				{
+					PowerDriver.Off(this, device);
+				}
+				catch (LabException exception)
+				{
+					log.Write("power", $"device {device.Name}: power-off at run end failed: {exception.Message}");
+				}
+			}
+		}
+
+		if (device.Qemu != null && device.Qemu.IsRunning)
+			await device.Qemu.StopAsync(true);
+
+		run.Stage = "validating";
+		SendRunEvent(run, $"stage=validating");
+
+		if (!run.Physical)
+			SendRunEvent(run, $"child-exited code={exitCode}");
+
+		string result;
+		string detail = null;
+		IReadOnlyList<string> failures = Array.Empty<string>();
+		var serialLog = Path.Combine(run.Folder, "serial.log");
+		var serialText = File.Exists(serialLog) ? File.ReadAllText(serialLog) : "";
+
+		if (run.GuestShutdown)
+		{
+			result = "ERROR";
+			detail = "guest-shutdown";
+		}
+		else if (run.Aborted)
+		{
+			result = "ABORTED";
+		}
+		else if (run.TimedOut)
+		{
+			result = "TIMEOUT";
+			detail = $"no completion within {run.TimeoutSeconds}s";
+		}
+		else if (run.EarlyPass)
+		{
+			result = "PASS";
+		}
+		else if (run.Checks != null)
+		{
+			failures = run.Checks.Evaluate(serialText);
+			result = failures.Count == 0 ? "PASS" : "FAIL";
+
+			if (failures.Count > 0)
+				detail = failures[0];
+		}
+		else
+		{
+			result = exitCode == 0 ? "PASS" : "FAIL";
+
+			if (exitCode != 0)
+				detail = $"child-exited code={exitCode}";
+		}
+
+		WriteRunRecord(run, result);
+		WriteResultFile(run, result, failures);
+
+		var duration = (DateTimeOffset.Now - run.Started).TotalSeconds;
+
+		if (result == "PASS")
+		{
+			run.Owner.SendLine($"OK device={device.Name} run={run.Id} result=PASS duration-s={duration:F1} serial-bytes={run.SerialBytes}");
+		}
+		else if (result == "ERROR" && run.GuestShutdown)
+		{
+			run.Owner.SendLine($"ERR device={device.Name} run={run.Id} result=ERROR stage={run.Stage} detail=guest-shutdown");
+		}
+		else
+		{
+			var line = $"ERR device={device.Name} run={run.Id} result={result} stage={run.Stage}";
+
+			if (detail != null)
+				line += $" detail={Channel.Quote(detail)}";
+
+			run.Owner.SendLine(line);
+		}
+
+		Log.Write("run", $"device {device.Name} run {run.Id} finished: {result} (exit {exitCode}, {run.SerialBytes} serial bytes).");
+
+		device.ActiveRun = null;
+		UnregisterChild(device);
+		registry.PruneAllRuns(Config.KeepRuns, false);
+	}
+
+	void WriteRunRecord(Run run, string result)
+	{
+		var device = run.Device;
+		var builder = new System.Text.StringBuilder();
+
+		builder.AppendLine($"run={run.Id}");
+		builder.AppendLine($"device={device.Name}");
+		builder.AppendLine($"mac={device.Mac}");
+		builder.AppendLine($"kind={device.Config?.Kind}");
+		builder.AppendLine($"image={run.Image.Identity}");
+		builder.AppendLine($"build={run.Image.Manifest.Build}");
+		builder.AppendLine($"token={run.Token}");
+		builder.AppendLine($"started={run.Started:O}");
+
+		if (result == null)
+		{
+			builder.AppendLine("state=RUNNING");
+		}
+		else
+		{
+			var finished = DateTimeOffset.Now;
+			builder.AppendLine($"finished={finished:O}");
+			builder.AppendLine($"result={result}");
+			builder.AppendLine($"stage-reached={run.Stage}");
+			builder.AppendLine($"duration-s={(finished - run.Started).TotalSeconds:F1}");
+			builder.AppendLine($"serial-bytes={run.SerialBytes}");
+
+			if (run.ChecksName != null)
+				builder.AppendLine($"checks={run.ChecksName}");
+
+			if (run.ExitCode != null)
+				builder.AppendLine($"exit-code={run.ExitCode}");
+		}
+
+		File.WriteAllText(Path.Combine(run.Folder, "run.txt"), builder.ToString());
+	}
+
+	static void WriteResultFile(Run run, string result, IReadOnlyList<string> failures)
+	{
+		var builder = new System.Text.StringBuilder();
+		builder.AppendLine($"Validation Result: {(result == "PASS" ? "PASSED" : result)}");
+
+		foreach (var failure in failures)
+			builder.AppendLine(failure);
+
+		File.WriteAllText(Path.Combine(run.Folder, "result.txt"), builder.ToString());
+	}
+
+	// Run events go to the run's owner; device events also reach
+	// followers (protocol 7). Unowned events live in the lab log.
+	internal void SendRunEvent(Run run, string eventText)
+	{
+		var line = $"* device={run.Device.Name} run={run.Id} {eventText}";
+		run.Owner.SendLine(line);
+
+		lock (sessions)
+		{
+			foreach (var session in sessions)
+			{
+				if (session != run.Owner && session.IsFollowing(run.Device))
+					session.SendLine(line);
+			}
+		}
+	}
+
+	internal void SendDeviceEvent(Device device, string eventText, Session except = null)
+	{
+		var line = $"* device={device.Name} {eventText}";
+
+		lock (sessions)
+		{
+			foreach (var session in sessions)
+			{
+				if (session != except && (session == device.LeaseHolder || session.IsFollowing(device)))
+					session.SendLine(line);
+			}
+		}
+	}
+
+	// Serial bytes from a device: counted for the run, then
+	// streamed to the owner and followers per each client's mode
+	// for the device. hex/text cross only as labeled data blocks
+	// (protocol 5.9); milestones sends nothing raw.
+	void RouteSerial(Run run, byte[] chunk)
+	{
+		run.SerialBytes += chunk.Length;
+
+		if (run.Physical)
+		{
+			run.SerialLogStream?.Write(chunk, 0, chunk.Length);
+			run.SerialLogStream?.Flush();
+
+			if (run.SerialBuffer.Length < 4 * 1024 * 1024)
+				run.SerialBuffer.Write(chunk, 0, chunk.Length);
+
+			// Early pass: with only contains checks, a clean
+			// evaluation can never turn into a failure later.
+			if (run.Checks != null && run.ChecksAllContains && !run.Finished)
+			{
+				var text = System.Text.Encoding.UTF8.GetString(run.SerialBuffer.ToArray());
+
+				if (run.Checks.Evaluate(text).Count == 0)
+				{
+					run.EarlyPass = true;
+					_ = FinishRunAsync(run, -1);
+					return;
+				}
+			}
+		}
+
+		RouteSerialTo(run.Owner, run, chunk);
+
+		lock (sessions)
+		{
+			foreach (var session in sessions)
+			{
+				if (session != run.Owner && session.IsFollowing(run.Device))
+					RouteSerialTo(session, run, chunk);
+			}
+		}
+	}
+
+	static void RouteSerialTo(Session session, Run run, byte[] chunk)
+	{
+		switch (session.SerialModeFor(run.Device))
+		{
+			case "hex":
+				session.SendData("serial", run.Device.Name, run.Id, "hex", System.Text.Encoding.ASCII.GetBytes(Convert.ToHexString(chunk)));
+				break;
+
+			case "text":
+				session.SendData("serial", run.Device.Name, run.Id, "text", EscapeText(chunk));
+				break;
+		}
+	}
+
+	static byte[] EscapeText(byte[] chunk)
+	{
+		var builder = new System.Text.StringBuilder();
+
+		foreach (var b in chunk)
+		{
+			if (b is >= 0x20 and < 0x7F || b is (byte)'\n' or (byte)'\r' or (byte)'\t')
+				builder.Append((char)b);
+			else
+				builder.Append($"\\x{b:X2}");
+		}
+
+		return System.Text.Encoding.ASCII.GetBytes(builder.ToString());
+	}
+
+	void RegisterChild(Device device, QemuDevice qemu)
+	{
+		record.Children.RemoveAll(child => child.Device == device.Name);
+		record.Children.Add(new InstanceRecord.ChildEntry(device.Name, qemu.Pid, qemu.Started, qemu.Qmp.EndpointDescription, Path.Combine(device.InstanceFolder, "qemu.pid")));
+		home.SaveInstanceRecord(record);
+	}
+
+	void UnregisterChild(Device device)
+	{
+		if (record.Children.RemoveAll(child => child.Device == device.Name) > 0)
+			home.SaveInstanceRecord(record);
+	}
+
+	// A manually powered QEMU child (power on, outside a run)
+	// starts here so its exit is reported, never repaired (7).
+	public QemuDevice StartQemuManually(Device device, string serialLogPath)
+	{
+		var qemu = new QemuDevice(device);
+		device.Qemu = qemu;
+		qemu.Exited += code =>
+		{
+			if (device.ActiveRun == null)
+			{
+				Log.Write("qemu", $"device {device.Name}: child exited code={code} (manual power).");
+				SendDeviceEvent(device, $"child-exited code={code}");
+				UnregisterChild(device);
+			}
+		};
+		qemu.Start(this, device.LastInstance.ArtifactPath, serialLogPath);
+		RegisterChild(device, qemu);
+		return qemu;
+	}
+
+	public Run FindActiveRun(string runId)
+	{
+		foreach (var device in registry.Devices)
+		{
+			if (device.ActiveRun != null && device.ActiveRun.Id == runId)
+				return device.ActiveRun;
+		}
+
+		return null;
+	}
+
+	public void ApplyLeaseWindow()
+	{
+		var window = TimeSpan.FromMinutes(Config.LeaseInactivityMinutes);
+
+		foreach (var device in registry.Devices)
+			device.LeaseWindow = window;
+	}
+
+	public static LabHost Start(LabOptions options)
+	{
+		ArgumentNullException.ThrowIfNull(options);
+
+		var host = new LabHost(options);
+		host.Startup();
+		host.RunStartupScripts();
+		return host;
+	}
+
+	// The exit code a startup script earned (ScriptRunner's
+	// 0/1/2), when one ran; Program returns it as the process
+	// exit code - the batch contract (spec 22).
+	public int? ScriptExitCode { get; private set; }
+
+	// Startup scripts, in order: the handed script (the CI
+	// bootstrap), then the home's own lab.script. A handed
+	// script that fails hard (2) in an automated lab shuts the
+	// lab down again - a batch job should fail, not hang. The
+	// home's lab.script only ever logs its failures: a bad edit
+	// in a persistent home must not brick the lab, the same rule
+	// device.txt lives by.
+	void RunStartupScripts()
+	{
+		if (options.ScriptPath != null)
+		{
+			ScriptExitCode = ScriptRunner.Run(this, options.ScriptPath);
+
+			if (ScriptExitCode == 2 && options.Automated)
+				RequestShutdown("startup script failed");
+		}
+
+		var homeScript = Path.Combine(options.Home, "lab.script");
+
+		if (File.Exists(homeScript))
+			ScriptRunner.Run(this, homeScript);
+	}
+
+	public LabOptions Options => options;
+
+	public PxeService Pxe { get; private set; }
+
+	internal TalkbackListener Talkback { get; private set; }
+
+	public string InstanceId => record?.InstanceId;
+
+	public LabConfig Config { get; private set; }
+
+	public DeviceRegistry Devices => registry;
+
+	public LabLog Log => log;
+
+	public Task Completion => completion.Task;
+
+	public void RequestShutdown(string reason)
+	{
+		log?.Write("lab", $"shutdown requested: {reason}");
+		completion.TrySetResult();
+	}
+
+	void Startup()
+	{
+		Directory.CreateDirectory(options.Home);
+
+		home = new LabHome(options.Home);
+
+		var instanceId = InstanceRecord.NewInstanceId();
+		log = new LabLog(home.LogPath(instanceId));
+
+		// The instance record is the home lock (spec 16.3): a record
+		// naming a live instance refuses the start; a stale record is
+		// a crash remnant, reconciled by the Reconciler - which shuts
+		// a recorded child down only when every signal agrees it is
+		// the lab's own orphan, and never on a PID match alone.
+		var previous = home.LoadInstanceRecord();
+
+		if (previous != null)
+		{
+			if (previous.IsLive())
+			{
+				log.Dispose();
+				throw new LabException("home-locked", $"Home {options.Home} is held by live lab instance {previous.InstanceId} on port {previous.Port}.");
+			}
+
+			log.Write("lab", $"stale instance record from {previous.InstanceId} (pid {previous.LabPid}) found; reconciling its {previous.Children.Count} recorded child(ren).");
+			Reconciler.Reconcile(home, previous, log);
+			home.ClearInstanceRecord();
+		}
+
+		using var process = System.Diagnostics.Process.GetCurrentProcess();
+
+		record = new InstanceRecord
+		{
+			InstanceId = instanceId,
+			Port = options.Port,
+			LabPid = process.Id,
+			LabStarted = process.StartTime,
+		};
+
+		home.SaveInstanceRecord(record);
+
+		Config = home.LoadLabConfig();
+		registry = new DeviceRegistry(home, log);
+		registry.Scan();
+		ApplyLeaseWindow();
+		Pxe = new PxeService(this);
+
+		// PXE serving exists for physical devices; a QEMU-only
+		// lab never opens the ports.
+		if (registry.Devices.Any(device => device.Config is { Kind: "physical" }))
+			Pxe.EnsureStarted();
+		LabIp = DetectLabIp();
+
+		// Bind (spec 4.4): loopback unless --bind says otherwise.
+		var address = options.BindAddress == null
+			? System.Net.IPAddress.Loopback
+			: System.Net.IPAddress.Parse(options.BindAddress);
+
+		listener = new System.Net.Sockets.TcpListener(address, options.Port);
+		listener.Start();
+		BoundPort = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+		Talkback = new TalkbackListener(this);
+
+		_ = AcceptLoop();
+
+		log.Write("lab", $"instance {instanceId} started on port {BoundPort}, home {options.Home}: {registry.Devices.Count} device(s), keep-runs {Config.KeepRuns}.");
+	}
+
+	async Task AcceptLoop()
+	{
+		try
+		{
+			while (!disposed)
+			{
+				var client = await listener.AcceptTcpClientAsync();
+				var session = new Session(this, client, System.Threading.Interlocked.Increment(ref nextSessionId));
+				AdmitSession(session);
+			}
+		}
+		catch (Exception exception) when (exception is System.Net.Sockets.SocketException or ObjectDisposedException)
+		{
+			// Listener stopped during teardown.
+		}
+	}
+
+	// Registers a session and starts it: the greeting goes out
+	// first, then its command loop (protocol 1.5).
+	void AdmitSession(Session session)
+	{
+		lock (sessions)
+			sessions.Add(session);
+
+		session.SendLine($"* lab ready tool=Mosa.Tool.Lab version={ToolVersion} instance={InstanceId} home={Channel.Quote(options.Home)} port={BoundPort}");
+		_ = session.RunAsync();
+	}
+
+	// A session that never touches a socket: an in-memory pipe
+	// whose client end the caller drives (startup scripts). The
+	// session is a full session - selection, leases, feedback -
+	// because a script is a client like any other (spec 17.3).
+	internal Stream CreateLocalSession(out Session session)
+	{
+		var pipe = new DuplexPipe();
+		session = new Session(this, pipe.ServerEnd, pipe.ServerEnd, System.Threading.Interlocked.Increment(ref nextSessionId));
+		AdmitSession(session);
+		return pipe.ClientEnd;
+	}
+
+	public void Dispose()
+	{
+		if (disposed)
+			return;
+
+		disposed = true;
+
+		Pxe?.Dispose();
+		Talkback?.Dispose();
+
+		// Children first (spec 4.2): QMP quit, then kill, so no
+		// QEMU outlives the lab.
+		foreach (var device in registry?.Devices ?? Array.Empty<Device>())
+		{
+			if (device.Qemu != null && device.Qemu.IsRunning)
+				device.Qemu.StopAsync(true).GetAwaiter().GetResult();
+		}
+
+		listener?.Stop();
+		listener?.Dispose();
+
+		Session[] snapshot;
+
+		lock (sessions)
+			snapshot = sessions.ToArray();
+
+		foreach (var session in snapshot)
+			session.Dispose();
+
+		// Total teardown (spec 4.2): the instance record exists on
+		// disk only while a lab lives, or where one died.
+		log?.Write("lab", "teardown: instance record cleared.");
+		home?.ClearInstanceRecord();
+		log?.Dispose();
+		completion.TrySetResult();
+	}
+}

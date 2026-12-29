@@ -1,0 +1,194 @@
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
+
+namespace Mosa.Utility.Lab;
+
+// The parsed device.txt (spec 6.2). Parsing never throws at the
+// lab: errors come back as data so the registry can keep the
+// previous config and log the bad edit. Unknown keys are ignored
+// by the lab but preserved, so a lab rewrite never loses them.
+public sealed record DeviceConfig
+{
+	public string Name { get; init; }
+
+	public string Mac { get; init; }
+
+	public string Kind { get; init; }
+
+	public string Arch { get; init; }
+
+	public string Generation { get; init; }
+
+	public bool Enabled { get; init; } = true;
+
+	public string Power { get; init; }
+
+	public string PowerDevice { get; init; }
+
+	public bool PowerShared { get; init; }
+
+	public string PowerWebhook { get; init; }
+
+	public bool Wol { get; init; }
+
+	public string Serial { get; init; }
+
+	public string SerialKind { get; init; }
+
+	public string QemuExe { get; init; }
+
+	public string QemuMachine { get; init; }
+
+	public string QemuCpu { get; init; }
+
+	public string QemuSmp { get; init; }
+
+	public string QemuMemory { get; init; }
+
+	public string QemuNic { get; init; }
+
+	public string QemuFirmware { get; init; }
+
+	public string QemuFirmwareFile { get; init; }
+
+	public string QemuBoot { get; init; }
+
+	public string QemuAppend { get; init; }
+
+	public string QemuGdb { get; init; }
+
+	public string QemuDisplay { get; init; }
+
+	public string QemuExtra { get; init; }
+
+	public IReadOnlyDictionary<string, string> Extra { get; init; } = new Dictionary<string, string>();
+
+	internal static readonly HashSet<string> KnownKeys = new HashSet<string>(StringComparer.Ordinal)
+	{
+		"name", "mac", "kind", "arch", "generation", "enabled",
+		"power", "power-device", "power-shared", "power-webhook", "wol",
+		"serial", "serial-kind",
+		"qemu-exe", "qemu-machine", "qemu-cpu", "qemu-smp", "qemu-memory",
+		"qemu-nic", "qemu-firmware", "qemu-firmware-file", "qemu-gdb", "qemu-display", "qemu-extra",
+		"qemu-boot", "qemu-append",
+	};
+
+	public static bool TryParse(string text, out DeviceConfig config, out string error)
+	{
+		config = null;
+
+		if (!KeyValues.TryParse(text, out var values, out error))
+			return false;
+
+		if (!values.TryGetValue("mac", out var macText) || MacAddress.Normalize(macText) == null)
+		{
+			error = "device.txt: a valid mac= is required.";
+			return false;
+		}
+
+		if (!TryBool(values, "enabled", true, out var enabled, out error) ||
+			!TryBool(values, "power-shared", false, out var powerShared, out error) ||
+			!TryBool(values, "wol", false, out var wol, out error))
+			return false;
+
+		string Get(string key) => values.TryGetValue(key, out var value) ? value : null;
+
+		var extra = new Dictionary<string, string>(StringComparer.Ordinal);
+
+		foreach (var pair in values)
+		{
+			if (!KnownKeys.Contains(pair.Key))
+				extra[pair.Key] = pair.Value;
+		}
+
+		config = new DeviceConfig
+		{
+			Name = Get("name"),
+			Mac = MacAddress.Normalize(macText),
+			Kind = Get("kind"),
+			Arch = Get("arch"),
+			Generation = Get("generation"),
+			Enabled = enabled,
+			Power = Get("power"),
+			PowerDevice = Get("power-device"),
+			PowerWebhook = Get("power-webhook"),
+			PowerShared = powerShared,
+			Wol = wol,
+			Serial = Get("serial"),
+			SerialKind = Get("serial-kind"),
+			QemuExe = Get("qemu-exe"),
+			QemuMachine = Get("qemu-machine"),
+			QemuCpu = Get("qemu-cpu"),
+			QemuSmp = Get("qemu-smp"),
+			QemuMemory = Get("qemu-memory"),
+			QemuNic = Get("qemu-nic"),
+			QemuFirmware = Get("qemu-firmware"),
+			QemuFirmwareFile = Get("qemu-firmware-file"),
+			QemuBoot = Get("qemu-boot"),
+			QemuAppend = Get("qemu-append"),
+			QemuGdb = Get("qemu-gdb"),
+			QemuDisplay = Get("qemu-display"),
+			QemuExtra = Get("qemu-extra"),
+			Extra = extra,
+		};
+
+		return true;
+	}
+
+	static bool TryBool(Dictionary<string, string> values, string key, bool fallback, out bool result, out string error)
+	{
+		result = fallback;
+		error = null;
+
+		if (!values.TryGetValue(key, out var text))
+			return true;
+
+		if (bool.TryParse(text, out result))
+			return true;
+
+		error = $"device.txt: {key}= must be true or false, got \"{text}\".";
+		return false;
+	}
+
+	public string ToText()
+	{
+		var values = new List<KeyValuePair<string, string>>();
+
+		void Add(string key, string value)
+		{
+			if (value != null)
+				values.Add(new KeyValuePair<string, string>(key, value));
+		}
+
+		Add("name", Name);
+		Add("mac", Mac);
+		Add("kind", Kind);
+		Add("arch", Arch);
+		Add("generation", Generation);
+		Add("enabled", Enabled ? "true" : "false");
+		Add("power", Power);
+		Add("power-device", PowerDevice);
+		Add("power-webhook", PowerWebhook);
+		Add("power-shared", PowerShared ? "true" : "false");
+		Add("wol", Wol ? "true" : "false");
+		Add("serial", Serial);
+		Add("serial-kind", SerialKind);
+		Add("qemu-exe", QemuExe);
+		Add("qemu-machine", QemuMachine);
+		Add("qemu-cpu", QemuCpu);
+		Add("qemu-smp", QemuSmp);
+		Add("qemu-memory", QemuMemory);
+		Add("qemu-nic", QemuNic);
+		Add("qemu-firmware", QemuFirmware);
+		Add("qemu-firmware-file", QemuFirmwareFile);
+		Add("qemu-boot", QemuBoot);
+		Add("qemu-append", QemuAppend);
+		Add("qemu-gdb", QemuGdb);
+		Add("qemu-display", QemuDisplay);
+		Add("qemu-extra", QemuExtra);
+
+		foreach (var pair in Extra)
+			values.Add(pair);
+
+		return KeyValues.Format(values);
+	}
+}

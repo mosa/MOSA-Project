@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<ItemGroup>
+		<PackageReference Include="System.IO.Ports" Version="10.0.0" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\Mosa.Utility.BootImage\Mosa.Utility.BootImage.csproj" />
+		<ProjectReference Include="..\Mosa.Utility.FileSystem\Mosa.Utility.FileSystem.csproj" />
+	</ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="../../Tools/limine/BOOTX64.EFI" LogicalName="Pxe.BOOTX64.EFI" />
+    <EmbeddedResource Include="../../Tools/limine/BOOTAA64.EFI" LogicalName="Pxe.BOOTAA64.EFI" />
+    <EmbeddedResource Include="../../Tools/limine/limine-v12-bios.sys" LogicalName="Limine.limine-bios.sys" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Mosa.Utility.Lab.xUnit" />
+  </ItemGroup>
+</Project>

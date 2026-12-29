@@ -1,0 +1,202 @@
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
+
+namespace Mosa.Utility.Lab;
+
+// One device's live state and its serialization point: everything
+// that mutates a device passes through this object's lease. The
+// serial source, power driver, and QEMU child attach here in later
+// increments. Device state is derived from what the device owns,
+// never stored separately.
+public sealed class Device
+{
+	DateTime deviceFileWriteTime;
+
+	Session leaseHolder;
+	DateTimeOffset leaseLastActivity;
+	bool leaseBySelection;
+
+	internal Device(string folder)
+	{
+		Folder = folder;
+	}
+
+	public string Folder { get; internal set; }
+
+	public string DeviceFilePath => Path.Combine(Folder, "device.txt");
+
+	public string ImageFolder => Path.Combine(Folder, "image");
+
+	public string InstanceFolder => Path.Combine(Folder, "instance");
+
+	// The most recent staged instance copy, if any this session of
+	// the lab staged one.
+	public ImageInstance LastInstance { get; internal set; }
+
+	// The live QEMU child for a virtual-qemu device, when running.
+	public QemuDevice Qemu { get; internal set; }
+
+	// The device's serial channel (physical devices), created
+	// and owned by the host on first need.
+	internal ISerialSource SerialSource { get; set; }
+
+	// The last power action the lab itself took on this device
+	// (physical power has no readable state; this is reported
+	// as the power state, honestly labeled by its source).
+	public string LastPowerAction { get; internal set; }
+
+	// The run currently executing on this device, if any. One run
+	// per device at a time (spec 10.2).
+	public Run ActiveRun { get; internal set; }
+
+	// Files an image to this device (protocol 4.1), replacing
+	// any previous image.
+	public DeviceImage FileImage(string imagePath, string manifestPath)
+		=> DeviceImage.FileInto(Folder, imagePath, manifestPath, Config?.Arch);
+
+	// The device's filed image, or null when none is filed (or the
+	// filed image is broken, in which case error says why).
+	public DeviceImage TryLoadImage(out string error)
+	{
+		error = null;
+
+		try
+		{
+			return DeviceImage.Load(Folder);
+		}
+		catch (LabException exception)
+		{
+			error = exception.Message;
+			return null;
+		}
+	}
+
+	public DeviceConfig Config { get; private set; }
+
+	// Why the config is not usable (missing or unparsable device.txt);
+	// null when the config loaded. A bad edit never deregisters the
+	// device and never replaces the previous good config (spec 6.1).
+	public string ConfigError { get; private set; }
+
+	public string Name => Config?.Name ?? MacAddress.Normalize(Path.GetFileName(Folder)[..17]);
+
+	public string Mac => Config?.Mac ?? MacAddress.Normalize(Path.GetFileName(Folder)[..17]);
+
+	public bool Load()
+	{
+		if (!File.Exists(DeviceFilePath))
+		{
+			ConfigError = "device.txt is missing.";
+			return false;
+		}
+
+		deviceFileWriteTime = File.GetLastWriteTimeUtc(DeviceFilePath);
+
+		if (!DeviceConfig.TryParse(File.ReadAllText(DeviceFilePath), out var config, out var error))
+		{
+			ConfigError = error;
+			return false;
+		}
+
+		Config = config;
+		ConfigError = null;
+		return true;
+	}
+
+	// Replaces the config snapshot and rewrites device.txt
+	// atomically (the config command's path).
+	public void ApplyConfig(DeviceConfig config)
+	{
+		ArgumentNullException.ThrowIfNull(config);
+
+		LabHome.WriteAtomic(DeviceFilePath, config.ToText());
+		Config = config;
+		ConfigError = null;
+		deviceFileWriteTime = File.GetLastWriteTimeUtc(DeviceFilePath);
+	}
+
+	// Lease state (spec 15.2): alive while the holding session is
+	// active or the device is its selected target. An activity-held
+	// lease lapses after the inactivity window; a selection-held
+	// lease ends when the selection moves or the connection drops.
+	public Session LeaseHolder => IsLeased ? leaseHolder : null;
+
+	public bool IsLeased
+	{
+		get
+		{
+			if (leaseHolder == null)
+				return false;
+
+			if (!leaseBySelection && DateTimeOffset.Now - leaseLastActivity > LeaseWindow)
+			{
+				leaseHolder = null;
+				return false;
+			}
+
+			return true;
+		}
+	}
+
+	// Set by the host from lab.txt; one minute until then.
+	internal TimeSpan LeaseWindow { get; set; } = TimeSpan.FromMinutes(1);
+
+	public bool TryAcquireLease(Session holder, bool bySelection, out string busyDetail)
+	{
+		busyDetail = null;
+
+		if (IsLeased && leaseHolder != holder)
+		{
+			busyDetail = leaseBySelection
+				? $"device {Name} is held by another session's selection."
+				: $"device {Name} is busy; its lease lapses at {leaseLastActivity + LeaseWindow:HH:mm:ss}.";
+			return false;
+		}
+
+		leaseHolder = holder;
+		leaseBySelection = bySelection;
+		leaseLastActivity = DateTimeOffset.Now;
+		return true;
+	}
+
+	public void TouchLease(Session holder)
+	{
+		if (leaseHolder == holder)
+			leaseLastActivity = DateTimeOffset.Now;
+	}
+
+	public void ReleaseLease(Session holder)
+	{
+		if (leaseHolder == holder)
+			leaseHolder = null;
+	}
+
+	// Releases only a selection-held lease (the selection moved);
+	// an activity-held lease survives reselection.
+	public void ReleaseSelectionLease(Session holder)
+	{
+		if (leaseHolder == holder && leaseBySelection)
+			leaseHolder = null;
+	}
+
+	// Re-reads device.txt when it changed on disk. A bad edit keeps
+	// the previous config and reports the error; a good edit takes
+	// effect for the next run, never mid-run (spec 6.1).
+	public bool ReloadIfChanged(out string error)
+	{
+		error = null;
+
+		if (!File.Exists(DeviceFilePath))
+			return false;
+
+		if (File.GetLastWriteTimeUtc(DeviceFilePath) == deviceFileWriteTime)
+			return false;
+
+		if (!DeviceConfig.TryParse(File.ReadAllText(DeviceFilePath), out var config, out error))
+			return false;
+
+		deviceFileWriteTime = File.GetLastWriteTimeUtc(DeviceFilePath);
+		Config = config;
+		ConfigError = null;
+		return true;
+	}
+}
