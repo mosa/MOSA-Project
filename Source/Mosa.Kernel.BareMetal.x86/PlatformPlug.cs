@@ -191,7 +191,13 @@ public static class PlatformPlug
 	}
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::StartSecondaryProcessors")]
-	public static void StartSecondaryProcessors() => ApStartup.Start();
+	public static void StartSecondaryProcessors()
+	{
+		ProcessorTopologyDiscovery.CaptureCurrentProcessor();
+		ApStartup.Start();
+		ProcessorTopology.InitializeSchedulerLookup();
+		ProcessorTopology.PublishSchedulerTopology();
+	}
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::EnableManagedSecondaryProcessors")]
 	public static void EnableManagedSecondaryProcessors()
@@ -393,25 +399,7 @@ public static class PlatformPlug
 		public static bool SupportsMonitorOwnershipAccounting() => true;
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::GetProcessorIndex")]
-		public static int GetProcessorIndex()
-		{
-			if (!ProcessorTopology.HasBootstrapApicId)
-				return 0;
-
-			var apicId = Native.CpuIdEBX(1, 0) >> 24;
-			if (apicId == ProcessorTopology.BootstrapApicId)
-				return 0;
-
-			for (var index = 0; index < ProcessorTopology.Count; index++)
-			{
-				if (ProcessorTopology.IsEnabled(index) && !ProcessorTopology.IsX2Apic(index) && ProcessorTopology.GetApicId(index) == apicId)
-				{
-					var slot = ProcessorTopology.GetSchedulerSlot(index);
-					return slot > 0 && slot < ProcessorTopology.OnlineProcessorCount ? slot : -1;
-				}
-			}
-			return -1;
-		}
+		public static int GetProcessorIndex() => ProcessorTopology.GetCurrentSchedulerSlot();
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::Start")]
 		public static void Start() => Scheduler.Start();

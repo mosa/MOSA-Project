@@ -132,6 +132,13 @@ protected_entry:
 	cmp eax, [esi + 8]
 	jne ap_failed
 
+	mov eax, [esi + 44]
+	test eax, eax
+	jz .topology_complete
+	push esi
+	call eax
+	pop esi
+.topology_complete:
 	mov dword [esi + 24], 4
 
 ap_park:

@@ -227,6 +227,19 @@ Launcher Settings
 	Launcher.Start,"If true, immediately starts the compiler upon launch"
 	Launcher.Test,"If true, monitors VM serial for success or failure messages"
 
+Serial Debug Log Settings
+-------------------------
+
+.. csv-table::
+   :header: "Settings", "Description"
+   :widths: 50, 200
+
+	SerialDebugLog,"Path for the captured serial debug log; %DEFAULT% selects serial.log"
+	SerialValidateRules,"Path to rules evaluated against the log after the VM closes; when set without a log path the default is serial.log"
+	SerialValidateOnly,"If true in the console launcher, validate the existing SerialDebugLog without launching a VM; rules are required"
+
+See :doc:`tool-launcher-console` for the rules format and usage examples.
+
 Linker Settings
 ---------------
 

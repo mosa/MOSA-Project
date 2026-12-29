@@ -124,17 +124,36 @@ internal static class PageTable
 	internal static uint LockMappings()
 	{
 		var state = Platform.Interrupt.SaveAndDisable();
-		for (var attempt = 0; Interlocked.CompareExchange(ref mappingLock, 1, 0) != 0; attempt++)
+		var slot = ApStartup.GetProcessorIndex();
+		var apicId = (uint)((Native.CpuIdRBX(1, 0) >> 24) & 0xFF);
+		// Store owner and lock together; a zero slot field means the slot is unknown.
+		var owner = ((int)apicId + 1) << 9 | (slot >= 0 && slot < 256 ? slot + 1 : 0);
+		for (var attempt = 0; ; attempt++)
 		{
+			var holder = Interlocked.CompareExchange(ref mappingLock, owner, 0);
+			if (holder == 0)
+				break;
 			TlbShootdown.ServicePending();
 			if (attempt == MappingLockPollLimit)
 			{
-				Debug.WriteLineM1("E", "memory", "x64_page_table.lock_timeout");
+				ReportMappingLockTimeout(holder);
 				Debug.Fatal();
 			}
 			Native.Pause();
 		}
 		return state;
+	}
+
+	internal static int MappingLockOwner => Interlocked.CompareExchange(ref mappingLock, 0, 0);
+
+	internal static int MappingLockOwnerSlot(int owner) => (owner & 0x1FF) - 1;
+
+	internal static int MappingLockOwnerApicId(int owner) => (owner >> 9) - 1;
+
+	internal static void ReportMappingLockTimeout(int owner)
+	{
+		Debug.WriteLineM1("E", "memory", "x64_page_table.lock_timeout", "holder_slot", (ulong)(uint)MappingLockOwnerSlot(owner),
+			"holder_apic_id", (ulong)(uint)MappingLockOwnerApicId(owner));
 	}
 
 	internal static void UnlockMappings(uint state)
@@ -201,7 +220,7 @@ internal static class PageTable
 
 	internal static void RemapSecondaryTlbProbe(Pointer address, Pointer physical)
 	{
-		if (!BootOptions.IsValue("x64-ap-tlb-test", "1") || Interlocked.CompareExchange(ref mappingLock, 0, 0) != 1 ||
+		if (!BootOptions.IsValue("x64-ap-tlb-test", "1") || Interlocked.CompareExchange(ref mappingLock, 0, 0) == 0 ||
 			address.IsNull || physical.IsNull || (address.ToUInt64() & 0xFFF) != 0 || (physical.ToUInt64() & 0xFFF) != 0)
 		{
 			Debug.WriteLineM1("E", "memory", "x64_page_table.tlb_probe_remap_invalid");

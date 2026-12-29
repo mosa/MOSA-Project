@@ -1,0 +1,2 @@
+1, boot completed, contains "##PASS##"
+2, intentional missing marker, contains "PLAN24_MARKER_THAT_IS_NEVER_PRINTED"

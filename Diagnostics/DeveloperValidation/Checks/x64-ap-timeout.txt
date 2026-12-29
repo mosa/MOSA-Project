@@ -1,0 +1,6 @@
+1, timeout injected, contains "x64_scheduler.timeout_probe_entered apic_id=1"
+2, processor rejected, contains "x64_scheduler.processor_start_failed apic_id=1"
+3, three processors online, contains "topology.started slots=3 started=3"
+4, boot completed, contains "##PASS##"
+5, no fatal, not-contains "Fatal"
+6, no kill, not-contains "##KILL##"

@@ -116,6 +116,58 @@ public class MosaSettingsTests
 		Assert.False(settings.LauncherSerialMarkersOnly);
 	}
 
+	[Theory]
+	[InlineData("-serial-debug-log", false)]
+	[InlineData("-validate-serial-log", true)]
+	public void SerialLogArgumentsSharePathAndDistinguishOfflineMode(string argument, bool offline)
+	{
+		var settings = new MosaSettings();
+
+		settings.LoadArguments(new[] { argument, "serial.log", "-validation-checks", "rules.txt" });
+
+		Assert.Equal("serial.log", settings.SerialDebugLog);
+		Assert.Equal("rules.txt", settings.SerialValidateRules);
+		Assert.Equal(offline, settings.SerialValidateOnly);
+	}
+
+	[Theory]
+	[InlineData(null, "serial.log")]
+	[InlineData("", "serial.log")]
+	[InlineData("  ", "serial.log")]
+	[InlineData("%DEFAULT%", "serial.log")]
+	[InlineData("custom.log", "custom.log")]
+	public void RulesResolveDefaultSerialDebugLog(string logPath, string expected)
+	{
+		var settings = new MosaSettings { SerialValidateRules = "rules.txt", SerialDebugLog = logPath };
+
+		settings.ResolveDefaults();
+		settings.ResolveFileAndPathSettings();
+
+		Assert.Equal(expected, settings.SerialDebugLog);
+	}
+
+	[Fact]
+	public void NoRulesDoesNotEnableSerialDebugLogging()
+	{
+		var settings = new MosaSettings();
+
+		settings.ResolveDefaults();
+		settings.ResolveFileAndPathSettings();
+
+		Assert.Null(settings.SerialDebugLog);
+	}
+
+	[Fact]
+	public void ExplicitDefaultEnablesSerialDebugLoggingWithoutRules()
+	{
+		var settings = new MosaSettings { SerialDebugLog = "%DEFAULT%" };
+
+		settings.ResolveDefaults();
+		settings.ResolveFileAndPathSettings();
+
+		Assert.Equal("serial.log", settings.SerialDebugLog);
+	}
+
 	[Fact]
 	public void HardwareDebuggerSerialPortCanBeSetFromCommandLineOrSettings()
 	{

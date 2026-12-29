@@ -1,0 +1,5 @@
+1, desktop started, contains "M1 I nova desktop.started"
+2, four processors online, contains "M1 I nova desktop.processors_online count=4"
+3, first frame presented, contains "M1 I nova desktop.frame.presented"
+4, no fatal, not-contains "Fatal"
+5, no kill, not-contains "##KILL##"

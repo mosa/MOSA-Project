@@ -28,6 +28,8 @@ public class Thread
 	public uint ID;
 
 	internal int ProcessorIndex = -1;
+	internal bool ProcessorPinned;
+	internal bool ProcessorWorker = false;
 	internal int CreationClaim;
 	internal int RecyclingClaim;
 	internal int RetirementVerified;

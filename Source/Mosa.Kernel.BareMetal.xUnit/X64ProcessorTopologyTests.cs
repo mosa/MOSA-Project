@@ -11,7 +11,7 @@ public class X64ProcessorTopologyTests
 	[Fact]
 	public void DecodesSmtCoresFromApicShiftWidths()
 	{
-		var decoder = new X64ProcessorTopologyDecoder();
+		var decoder = new ProcessorTopologyDecoder();
 		Assert.True(decoder.AddLevel(1, 1, 2));
 		Assert.True(decoder.AddLevel(2, 2, 4));
 
@@ -31,7 +31,7 @@ public class X64ProcessorTopologyTests
 	[Fact]
 	public void DecodesNoSmtAsDistinctPhysicalCores()
 	{
-		var decoder = new X64ProcessorTopologyDecoder();
+		var decoder = new ProcessorTopologyDecoder();
 		Assert.True(decoder.AddLevel(1, 0, 1));
 		Assert.True(decoder.AddLevel(2, 2, 4));
 
@@ -50,12 +50,39 @@ public class X64ProcessorTopologyTests
 	[Fact]
 	public void RejectsInvalidOrIncompleteTopologyLevels()
 	{
-		var decoder = new X64ProcessorTopologyDecoder();
+		var decoder = new ProcessorTopologyDecoder();
 		Assert.False(decoder.AddLevel(1, 1, 0));
 		Assert.False(decoder.AddLevel(1, 0, 2));
 		Assert.True(decoder.AddLevel(1, 1, 2));
 		Assert.False(decoder.AddLevel(2, 0, 4));
 		Assert.False(decoder.TryGetTopology(0, out _, out _, out _, out _, out _, out _));
+	}
+
+	[Fact]
+	public void IncompleteTopologyNeverInfersSiblingWidths()
+	{
+		var onlySmt = new ProcessorTopologyDecoder();
+		Assert.True(onlySmt.AddLevel(1, 1, 2));
+		Assert.False(onlySmt.TryGetTopology(3, out _, out _, out _, out _, out _, out _));
+
+		var onlyCore = new ProcessorTopologyDecoder();
+		Assert.True(onlyCore.AddLevel(2, 2, 4));
+		Assert.False(onlyCore.TryGetTopology(3, out _, out _, out _, out _, out _, out _));
+	}
+
+	[Fact]
+	public void RejectsInconsistentLevelsWithoutChangingAcceptedTopology()
+	{
+		var decoder = new ProcessorTopologyDecoder();
+		Assert.True(decoder.AddLevel(1, 1, 2));
+		Assert.False(decoder.AddLevel(1, 2, 4));
+		Assert.False(decoder.AddLevel(2, 2, 3));
+		Assert.True(decoder.AddLevel(2, 2, 4));
+		Assert.False(decoder.AddLevel(3, 1, 4));
+		Assert.True(decoder.TryGetTopology(3, out var package, out var core, out _, out var sibling, out _, out _));
+		Assert.Equal(0u, package);
+		Assert.Equal(1u, core);
+		Assert.Equal(1u, sibling);
 	}
 
 	[Fact]
@@ -76,9 +103,9 @@ public class X64ProcessorTopologyTests
 	{
 		var eax = 3u | (1u << 5) | (1u << 14);
 		var ebx = 63u | (7u << 22);
-		Assert.Equal(32768UL, X64ProcessorTopology.CacheSizeBytes(eax, ebx, 63));
-		Assert.True(X64ProcessorTopology.IsPrivateCache(eax, 2));
-		Assert.False(X64ProcessorTopology.IsPrivateCache(eax | (2u << 14), 2));
-		Assert.Equal(0UL, X64ProcessorTopology.CacheSizeBytes(0, ebx, 63));
+		Assert.Equal(32768UL, ProcessorTopologyDiscovery.CacheSizeBytes(eax, ebx, 63));
+		Assert.True(ProcessorTopologyDiscovery.IsPrivateCache(eax, 2));
+		Assert.False(ProcessorTopologyDiscovery.IsPrivateCache(eax | (2u << 14), 2));
+		Assert.Equal(0UL, ProcessorTopologyDiscovery.CacheSizeBytes(0, ebx, 63));
 	}
 }

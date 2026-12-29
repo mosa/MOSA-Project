@@ -10,24 +10,64 @@ internal static class SchedulerDispatch
 {
 	private static int runnableCountLock;
 
-	internal static int SelectLeastLoadedAndReserve(int[] runnableCounts)
+	internal static int[] BuildCoreMap(ProcessorTopologyInfo[] topology, int slotCount)
+	{
+		var coreBySlot = new int[slotCount];
+		for (var slot = 0; slot < slotCount; slot++)
+		{
+			coreBySlot[slot] = slot;
+			if (topology == null || topology.Length != slotCount || topology[slot].Slot != slot ||
+				topology[slot].PackageId == ProcessorTopologyInfo.UnknownId || topology[slot].CoreId == ProcessorTopologyInfo.UnknownId)
+				continue;
+
+			for (var previous = 0; previous < slot; previous++)
+			{
+				if (topology[previous].Slot == previous && topology[previous].PackageId == topology[slot].PackageId &&
+					topology[previous].CoreId == topology[slot].CoreId)
+				{
+					coreBySlot[slot] = coreBySlot[previous];
+					break;
+				}
+			}
+		}
+
+		return coreBySlot;
+	}
+
+	internal static int SelectLeastLoadedAndReserve(int[] runnableCounts, int[] coreBySlot = null)
 	{
 		AcquireRunnableCountLock();
-		var processor = runnableCounts.Length > 1 ? 1 : 0;
-		var leastLoaded = runnableCounts[processor];
-		for (var index = processor + 1; index < runnableCounts.Length; index++)
+		var processor = -1;
+		var leastCoreLoad = int.MaxValue;
+		var leastSlotLoad = int.MaxValue;
+		for (var index = 0; index < runnableCounts.Length; index++)
 		{
-			if (runnableCounts[index] >= leastLoaded)
+			var count = runnableCounts[index];
+			if (count < 0)
 				continue;
+
+			var coreLoad = count;
+			if (coreBySlot != null)
+			{
+				coreLoad = 0;
+				for (var sibling = 0; sibling < runnableCounts.Length; sibling++)
+				{
+					if (coreBySlot[sibling] == coreBySlot[index] && runnableCounts[sibling] >= 0)
+						coreLoad += runnableCounts[sibling];
+				}
+			}
+
+			if (coreLoad > leastCoreLoad ||
+				(coreLoad == leastCoreLoad && count > leastSlotLoad) ||
+				(coreLoad == leastCoreLoad && count == leastSlotLoad && processor != 0))
+				continue;
+
 			processor = index;
-			leastLoaded = runnableCounts[index];
+			leastCoreLoad = coreLoad;
+			leastSlotLoad = count;
 		}
-		if (processor != 0 && runnableCounts[0] < leastLoaded)
-		{
-			processor = 0;
-			leastLoaded = runnableCounts[0];
-		}
-		runnableCounts[processor] = leastLoaded + 1;
+
+		runnableCounts[processor]++;
 		ReleaseRunnableCountLock();
 		return processor;
 	}
@@ -36,7 +76,7 @@ internal static class SchedulerDispatch
 	{
 		AcquireRunnableCountLock();
 		var previousStatus = thread.Status;
-		if (isUserThread && previousStatus != status)
+		if (isUserThread && previousStatus != status && runnableCounts[thread.ProcessorIndex] >= 0)
 		{
 			if (previousStatus == ThreadStatus.Running)
 				runnableCounts[thread.ProcessorIndex]--;
@@ -44,6 +84,22 @@ internal static class SchedulerDispatch
 				runnableCounts[thread.ProcessorIndex]++;
 		}
 		thread.Status = status;
+		ReleaseRunnableCountLock();
+	}
+
+	internal static void RevokeProcessor(Thread[] threads, int firstUserSlot, int[] runnableCounts, int processor)
+	{
+		AcquireRunnableCountLock();
+		for (var index = firstUserSlot; index < threads.Length; index++)
+		{
+			var thread = threads[index];
+			if (thread.ProcessorIndex != processor)
+				continue;
+			thread.ProcessorIndex = 0;
+			if (thread.Status == ThreadStatus.Running)
+				runnableCounts[0]++;
+		}
+		runnableCounts[processor] = -1;
 		ReleaseRunnableCountLock();
 	}
 

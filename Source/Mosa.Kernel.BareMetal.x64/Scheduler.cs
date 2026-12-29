@@ -19,7 +19,7 @@ internal static class Scheduler
 
 	internal static void Start()
 	{
-		if (LimineSecondaryProcessors.IsAvailable && LimineSecondaryProcessors.ParkedCount > 0 && !ApStartup.IsEnabled)
+		if (LimineSecondaryProcessors.IsAvailable && LimineSecondaryProcessors.ParkedCount > 0 && !ApStartup.StartupCompleted)
 		{
 			Debug.WriteLineM1("E", "scheduler", "x64_secondary_startup.unavailable");
 			Debug.Fatal();

@@ -23,4 +23,8 @@ In addition, the tool can be launched from the command line with arguments:
 Command Line Options
 --------------------
 
+The launcher can save a serial debug log and validate it after the VM closes
+using command-line settings. See :doc:`tool-launcher-console` for the log and
+rules format; the offline recheck command is specific to the console launcher.
+
 See the :doc:`command line arguments<command-line-arguments>` for a list of available options.
