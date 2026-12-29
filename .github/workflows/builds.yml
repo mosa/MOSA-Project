@@ -555,6 +555,18 @@ jobs:
           $report = @(Get-Content 'artifact\intentional-failure.serial-debug.log.validation.txt')
           if ($report.Count -ne 2 -or $report[0] -notlike 'Check 2 (intentional missing marker) failed:*' -or $report[1] -ne 'Validation Result: FAILED') { throw 'The negative test failed for an unexpected reason.' }
           exit 0
+      - name: x86 SMP - 1 processor
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 1 -memory 512 -test -bootoptions 'x86-smp-validation=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x86-smp-1.txt' -serial-debug-log 'artifact\x86-smp-1.serial-debug.log'
+      - name: x86 SMP - 2 processors
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 2 -memory 512 -test -bootoptions 'x86-smp-validation=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x86-smp-2.txt' -serial-debug-log 'artifact\x86-smp-2.serial-debug.log'
+      - name: x86 SMP - 4 processors
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x86-smp-4.txt' -serial-debug-log 'artifact\x86-smp-4.serial-debug.log'
+      - name: x86 SMP - secondary processors disabled
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,secondary-processors=0,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x86-opt-out.txt' -serial-debug-log 'artifact\x86-opt-out.serial-debug.log'
       - name: Upload serial debug log and validation report
         if: failure()
         uses: actions/upload-artifact@v7
@@ -624,6 +636,18 @@ jobs:
           if [ "$code" -ne 1 ]; then echo 'The intentionally failing check did not fail as expected.'; exit 1; fi
           mapfile -t report < artifact/intentional-failure.serial-debug.log.validation.txt
           if [ "${#report[@]}" -ne 2 ] || [[ "${report[0]%$'\r'}" != 'Check 2 (intentional missing marker) failed:'* ]] || [ "${report[1]%$'\r'}" != 'Validation Result: FAILED' ]; then echo 'The negative test failed for an unexpected reason.'; exit 1; fi
+      - name: x86 SMP - 1 processor
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 1 -memory 512 -test -bootoptions 'x86-smp-validation=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x86-smp-1.txt -serial-debug-log artifact/x86-smp-1.serial-debug.log
+      - name: x86 SMP - 2 processors
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 2 -memory 512 -test -bootoptions 'x86-smp-validation=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x86-smp-2.txt -serial-debug-log artifact/x86-smp-2.serial-debug.log
+      - name: x86 SMP - 4 processors
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x86-smp-4.txt -serial-debug-log artifact/x86-smp-4.serial-debug.log
+      - name: x86 SMP - secondary processors disabled
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,secondary-processors=0,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x86-opt-out.txt -serial-debug-log artifact/x86-opt-out.serial-debug.log
       - name: Upload serial debug log and validation report
         if: failure()
         uses: actions/upload-artifact@v7
