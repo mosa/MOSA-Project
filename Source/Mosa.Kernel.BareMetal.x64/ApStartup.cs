@@ -18,7 +18,6 @@ internal static class ApStartup
 	private static int[] slots;
 	private static uint[] apicIdsBySlot;
 	private static int[] ready;
-	private static int[] schedulerAdmission;
 	private static int release;
 	private static bool injectStartupTimeout;
 	private static bool injectHandoffFailure;
@@ -30,6 +29,7 @@ internal static class ApStartup
 	private static int rejectionProbeObserved;
 	private static int lateProbeRelease;
 	private static int lateProbeRejected;
+	private static int registrationProbeRejected;
 	private static Pointer apicMapping;
 	private static ulong apicPhysical;
 	private static ulong pat;
@@ -283,7 +283,6 @@ internal static class ApStartup
 			ProcessorInformation.SetTopology(activeTopology[slot]);
 		ProcessorCount = activeCount;
 		IsEnabled = activeCount > 1;
-		schedulerAdmission = new int[activeCount];
 		WakeupIpi.Initialize(activeCount);
 		if (activeCount > 1)
 		{
@@ -332,7 +331,7 @@ internal static class ApStartup
 			var revoked = 0;
 			for (var slot = 1; slot < ProcessorCount; slot++)
 			{
-				if (Interlocked.CompareExchange(ref schedulerAdmission[slot], 0, 0) != 0)
+				if (!BareMetal.Scheduler.IsProcessorPending(slot))
 					continue;
 				var owner = PageTable.MappingLockOwner;
 				var ownerSlot = PageTable.MappingLockOwnerSlot(owner);
@@ -342,12 +341,22 @@ internal static class ApStartup
 					PageTable.ReportMappingLockTimeout(owner);
 					Debug.Fatal();
 				}
-				if (Interlocked.CompareExchange(ref schedulerAdmission[slot], -1, 0) != 0)
+				if (!BareMetal.Scheduler.RevokeProcessorSlot(slot))
 					continue;
 				TlbShootdown.RevokeProcessor(slot);
-				BareMetal.Scheduler.RevokeProcessorSlot(slot);
 				revoked++;
 				Debug.WriteLineM1("W", "smp", "x64_scheduler.processor_revoked", "slot", (ulong)slot, "apic_id", apicIdsBySlot[slot]);
+			}
+			if ((injectBeforeRegistration || injectAfterRegistration) && revoked != 0)
+			{
+				for (var attempt = 0u; attempt < PollLimit && Interlocked.CompareExchange(ref registrationProbeRejected, 0, 0) == 0; attempt++)
+					Native.Pause();
+				if (Interlocked.CompareExchange(ref registrationProbeRejected, 0, 0) == 0)
+				{
+					Debug.WriteLineM1("E", "smp", "x64_scheduler.rejection_probe_timeout");
+					Debug.Fatal();
+				}
+				Debug.WriteLineM1("I", "smp", injectBeforeRegistration ? "x64_scheduler.before_registration_rejected" : "x64_scheduler.after_registration_rejected");
 			}
 			if (!WaitForManagedProcessors(ProcessorCount - revoked))
 			{
@@ -446,21 +455,28 @@ internal static class ApStartup
 		if (!TlbShootdown.RegisterProcessor())
 		{
 			if (slot == 1 && injectBeforeRegistration)
-				Debug.WriteLineM1("I", "smp", "x64_scheduler.before_registration_rejected");
+				Interlocked.Exchange(ref registrationProbeRejected, 1);
 			ParkRejectedProcessor();
 		}
 		if (slot == 1 && injectAfterRegistration)
 		{
-			while (Interlocked.CompareExchange(ref schedulerAdmission[slot], 0, 0) == 0)
+			while (!TlbShootdown.IsProcessorRevoked(slot))
+			{
+				TlbShootdown.ServicePending();
 				Native.Pause();
+			}
 		}
-		if (Interlocked.CompareExchange(ref schedulerAdmission[slot], 1, 0) != 0)
+		if (!BareMetal.Scheduler.TryStart())
 		{
+			while (!TlbShootdown.IsProcessorRevoked(slot))
+			{
+				TlbShootdown.ServicePending();
+				Native.Pause();
+			}
 			if (slot == 1 && injectAfterRegistration)
-				Debug.WriteLineM1("I", "smp", "x64_scheduler.after_registration_rejected");
+				Interlocked.Exchange(ref registrationProbeRejected, 1);
 			ParkRejectedProcessor();
 		}
-		BareMetal.Scheduler.Start();
 		Debug.Fatal();
 	}
 

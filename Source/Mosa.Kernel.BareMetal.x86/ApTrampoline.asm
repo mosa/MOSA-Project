@@ -120,12 +120,10 @@ protected_entry:
 	cmp eax, 0xF0000000
 	jb ap_failed
 
-	mov dword [esi + 24], 2
 	mov eax, [esi + 8]
 	cmp eax, [esi + 32]
 	jne ap_failed
 
-	mov dword [esi + 24], 3
 	mov eax, [esi + 28]
 	mov eax, [eax + 0x20]
 	shr eax, 24
@@ -139,10 +137,15 @@ protected_entry:
 	call eax
 	pop esi
 .topology_complete:
-	mov dword [esi + 24], 4
+	xor eax, eax
+	mov edx, 4
+	lock cmpxchg [esi + 24], edx
+	jne ap_rejected
 
 ap_park:
 	cli
+	cmp dword [esi + 24], -1
+	je ap_rejected
 	mov eax, [esi + 40]
 	test eax, eax
 	jz ap_halt
@@ -153,18 +156,20 @@ ap_halt:
 	pause
 	jmp ap_park
 
-ap_failed:
-	mov dword [esi + 24], 0xFFFFFFFF
+ap_rejected:
+	mov dword [esi + 24], 0xFFFFFFFE
 	cli
+.rejected_halt:
 	hlt
-	jmp ap_failed
+	jmp .rejected_halt
 
 ap_exception:
+ap_failed:
 	cli
-	mov dword [esi + 24], 0xFFFFFFFF
-.exception_halt:
+	or dword [esi + 24], -1
+.failed_halt:
 	hlt
-	jmp .exception_halt
+	jmp .failed_halt
 
 align 8
 gdt:

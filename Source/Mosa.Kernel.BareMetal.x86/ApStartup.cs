@@ -1,6 +1,7 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Runtime.InteropServices;
+using System.Threading;
 using Mosa.Runtime;
 using Mosa.Runtime.x86;
 
@@ -16,8 +17,6 @@ internal static class ApStartup
 	private const uint HandoffMagic = 0x41504D32;
 	private const uint HandoffVersion = 1;
 	private const uint StatusReady = 0;
-	private const uint StatusIdentity = 2;
-	private const uint StatusPaging = 3;
 	private const uint StatusOnline = 4;
 	private const uint StatusManaged = 5;
 	private const uint ManagedEntryOffset = 40;
@@ -26,11 +25,30 @@ internal static class ApStartup
 	private static int onlineCount;
 	private static int attemptedCount;
 	private static bool startupAttempted;
+	private static bool injectBeforeRegistration;
+	private static bool injectAfterRegistration;
+	private static bool injectMappingLockStall;
+	private static bool injectStartupTimeout;
+	private static bool injectLateReady;
+	private static uint probeApicId;
+	private static int timeoutProbeEntered;
+	private static int lateProbeRelease;
+	private static int registrationProbeRejected;
 
 	[NoSafePoint]
 	private static void CaptureTopology()
 	{
 		SSE.Setup();
+		var apicId = Native.CpuIdEBX(1, 0) >> 24;
+		if ((injectStartupTimeout || injectLateReady) && apicId == probeApicId)
+		{
+			Interlocked.Exchange(ref timeoutProbeEntered, 1);
+			while (Interlocked.CompareExchange(ref lateProbeRelease, 0, 0) == 0)
+				Native.Pause();
+			if (injectStartupTimeout)
+				ParkRejectedProcessor();
+		}
+
 		ProcessorTopologyDiscovery.CaptureCurrentProcessor();
 	}
 
@@ -45,6 +63,12 @@ internal static class ApStartup
 		startupAttempted = true;
 		onlineCount = 0;
 		attemptedCount = 0;
+		injectBeforeRegistration = BootOptions.IsValue("x86-ap-before-registration-test", "1");
+		injectAfterRegistration = BootOptions.IsValue("x86-ap-after-registration-test", "1");
+		injectMappingLockStall = BootOptions.IsValue("x86-ap-mapping-lock-stall-test", "1");
+		injectStartupTimeout = BootOptions.IsValue("x86-ap-startup-timeout-test", "1");
+		injectLateReady = BootOptions.IsValue("x86-ap-late-ready-test", "1");
+		var injectHandoffFailure = BootOptions.IsValue("x86-ap-handoff-failure-test", "1");
 
 		if (!BootSettings.EnableSecondaryProcessors)
 		{
@@ -52,15 +76,15 @@ internal static class ApStartup
 			return;
 		}
 
-		if (!ProcessorTopology.TrampolinePageOwnershipVerified)
+		if (BootOptions.IsValue("x86-ap-trampoline-failure-test", "1") || !ProcessorTopology.TrampolinePageOwnershipVerified)
 		{
-			Debug.WriteLineM1("W", "smp", "trampoline.ownership_unverified");
+			Debug.WriteLineM1("W", "smp", "x86_scheduler.trampoline_unavailable");
 			return;
 		}
 
-		if (!LocalAPIC.IsInitialized || !PageTable.TryGetVerifiedLocalApicMapping(out var apicMapping))
+		if (BootOptions.IsValue("x86-ap-preflight-failure-test", "1") || !LocalAPIC.IsInitialized || !PageTable.TryGetVerifiedLocalApicMapping(out var apicMapping))
 		{
-			Debug.WriteLineM1("W", "smp", "apic.attachment_unavailable");
+			Debug.WriteLineM1("W", "smp", "x86_scheduler.apic_or_timer_unavailable");
 			return;
 		}
 
@@ -102,10 +126,29 @@ internal static class ApStartup
 			}
 
 			attemptedCount++;
-			if (!StartOneAp(index, (byte)apicId, trampolinePage, cr3, apicMapping))
+			if (attemptedCount == 1)
+				probeApicId = apicId;
+			var started = StartOneAp(index, (byte)apicId, trampolinePage, cr3, apicMapping);
+			var rejectHandoff = started && injectHandoffFailure && attemptedCount == 1;
+			if (!started || rejectHandoff)
 			{
-				CheckParkedProcessors(index);
-				break;
+				var handoff = ProcessorTopology.GetStartupHandoff(index);
+				if (!handoff.IsNull)
+					handoff.Store32(24, uint.MaxValue);
+				if (attemptedCount == 1 && (injectStartupTimeout || injectLateReady))
+				{
+					if (Interlocked.CompareExchange(ref timeoutProbeEntered, 0, 0) == 0)
+						Debug.Fatal();
+					Debug.WriteLineM1("I", "smp", "x86_scheduler.timeout_probe_entered", "apic_id", (ulong)apicId);
+					Interlocked.Exchange(ref lateProbeRelease, 1);
+				}
+				if (rejectHandoff || (attemptedCount == 1 && injectLateReady))
+				{
+					if (!WaitForRejection(handoff))
+						Debug.Fatal();
+					Debug.WriteLineM1("I", "smp", rejectHandoff ? "x86_scheduler.rejection_observed" : "x86_scheduler.late_ready_rejected", "apic_id", (ulong)apicId);
+				}
+				Debug.WriteLineM1("W", "smp", "x86_scheduler.processor_start_failed", "apic_id", (ulong)apicId);
 			}
 			if (!CheckParkedProcessors(index + 1))
 				break;
@@ -132,38 +175,117 @@ internal static class ApStartup
 		if (entry.IsNull)
 			Debug.Fatal();
 
+		var revoked = 0;
 		for (var index = 0; index < ProcessorTopology.Count; index++)
 		{
-			if (ProcessorTopology.GetSchedulerSlot(index) == 0)
+			var slot = ProcessorTopology.GetSchedulerSlot(index);
+			if (slot == 0)
 				continue;
 
 			var handoff = ProcessorTopology.GetStartupHandoff(index);
 			if (handoff.IsNull || ReadStatus(handoff) != StatusOnline)
 			{
-				Debug.WriteLineM1("E", "smp", "x86_startup.parked_state_lost");
-				Debug.Fatal();
+				if (!handoff.IsNull)
+					handoff.Store32(24, uint.MaxValue);
+				if (BareMetal.Scheduler.RevokeProcessorSlot(slot))
+				{
+					TlbShootdown.RevokeProcessor(slot);
+					revoked++;
+					Debug.WriteLineM1("W", "smp", "x86_scheduler.processor_revoked", "slot", (ulong)slot, "apic_id", ProcessorTopology.GetApicId(index));
+				}
+				continue;
 			}
 			handoff.Store32(ManagedEntryOffset, entry.ToInt32());
 		}
 
-		for (var attempt = 0u; BareMetal.Scheduler.StartedProcessorCount != processors; attempt++)
+		if (!WaitForManagedProcessors(processors - revoked))
 		{
-			if (attempt >= ApStartupTimer.PollLimit)
+			for (var slot = 1; slot < processors; slot++)
+			{
+				if (!BareMetal.Scheduler.IsProcessorPending(slot))
+					continue;
+
+				var owner = TlbShootdown.MappingLockOwner;
+				var ownerSlot = TlbShootdown.MappingLockOwnerSlot(owner);
+				if (owner != 0 && (ownerSlot < 0 || ownerSlot >= processors || ownerSlot == slot))
+				{
+					TlbShootdown.ReportMappingLockTimeout(owner);
+					Debug.Fatal();
+				}
+
+				if (!BareMetal.Scheduler.RevokeProcessorSlot(slot))
+					continue;
+
+				TlbShootdown.RevokeProcessor(slot);
+				revoked++;
+				var apicId = ProcessorInformation.GetTopology(slot).ApicId;
+				Debug.WriteLineM1("W", "smp", "x86_scheduler.processor_revoked", "slot", (ulong)slot, "apic_id", apicId);
+			}
+
+			if ((injectBeforeRegistration || injectAfterRegistration) && revoked != 0)
+			{
+				for (var attempt = 0u; attempt < ApStartupTimer.PollLimit && Interlocked.CompareExchange(ref registrationProbeRejected, 0, 0) == 0; attempt++)
+					Native.Pause();
+				if (Interlocked.CompareExchange(ref registrationProbeRejected, 0, 0) == 0)
+				{
+					Debug.WriteLineM1("E", "smp", "x86_scheduler.rejection_probe_timeout");
+					Debug.Fatal();
+				}
+				Debug.WriteLineM1("I", "smp", injectBeforeRegistration ? "x86_scheduler.before_registration_rejected" : "x86_scheduler.after_registration_rejected");
+			}
+
+			if (!WaitForManagedProcessors(processors - revoked))
 			{
 				Debug.WriteLineM1("E", "smp", "x86_scheduler.start_timeout");
 				Debug.Fatal();
 			}
+		}
+	}
+
+	private static bool WaitForRejection(Pointer handoff)
+	{
+		for (var attempt = 0u; attempt < ApStartupTimer.PollLimit; attempt++)
+		{
+			if (ReadStatus(handoff) == uint.MaxValue - 1)
+				return true;
 			Native.Pause();
 		}
+		return ReadStatus(handoff) == uint.MaxValue - 1;
+	}
+
+	private static bool WaitForManagedProcessors(int expected)
+	{
+		for (var attempt = 0u; attempt < ApStartupTimer.PollLimit; attempt++)
+		{
+			if (BareMetal.Scheduler.StartedProcessorCount == expected)
+				return true;
+			Native.Pause();
+		}
+		return BareMetal.Scheduler.StartedProcessorCount == expected;
 	}
 
 	private static void EnterManagedMode()
 	{
 		Native.SetCR3(Native.GetCR3());
 		SSE.Setup();
+		var slot = PlatformPlug.SchedulerPlug.GetProcessorIndex();
+		var registered = false;
+		if (slot == 1 && injectBeforeRegistration)
+		{
+			while (!TlbShootdown.IsProcessorRevoked(slot))
+				Native.Pause();
+		}
+
 		var state = TlbShootdown.Enter();
 		try
 		{
+			if (slot == 1 && injectMappingLockStall)
+			{
+				Debug.WriteLineM1("I", "smp", "x86_scheduler.lock_probe_entered");
+				while (true)
+					Native.Pause();
+			}
+
 			Native.SetCR3(Native.GetCR3());
 			Debug.WriteLineM1("D", "smp", "managed.entering");
 			if (!LocalAPIC.IsSecondaryProcessorAttachmentValid())
@@ -186,13 +308,49 @@ internal static class ApStartup
 			IDT.SetupProcessor();
 			Native.Cli();
 			LocalAPIC.StartSchedulerTimer();
-			TlbShootdown.RegisterProcessor();
+			registered = TlbShootdown.RegisterProcessor();
 		}
 		finally
 		{
 			TlbShootdown.Exit(state);
 		}
-		BareMetal.Scheduler.Start();
+
+		if (!registered)
+		{
+			if (slot == 1 && injectBeforeRegistration)
+				Interlocked.Exchange(ref registrationProbeRejected, 1);
+			ParkRejectedProcessor();
+		}
+
+		if (slot == 1 && injectAfterRegistration)
+		{
+			while (!TlbShootdown.IsProcessorRevoked(slot))
+			{
+				TlbShootdown.ServicePending();
+				Native.Pause();
+			}
+		}
+
+		if (!BareMetal.Scheduler.TryStart())
+		{
+			while (!TlbShootdown.IsProcessorRevoked(slot))
+			{
+				TlbShootdown.ServicePending();
+				Native.Pause();
+			}
+
+			if (slot == 1 && injectAfterRegistration)
+				Interlocked.Exchange(ref registrationProbeRejected, 1);
+			ParkRejectedProcessor();
+		}
+	}
+
+	[NoSafePoint]
+	private static void ParkRejectedProcessor()
+	{
+		Native.Cli();
+		while (true)
+			Native.Hlt();
 	}
 
 	private static bool CheckParkedProcessors(int exclusiveIndex)
@@ -206,6 +364,14 @@ internal static class ApStartup
 				continue;
 
 			var status = ReadStatus(handoff);
+			if (status >= uint.MaxValue - 1)
+			{
+				if (ProcessorTopology.GetSchedulerSlot(index) != 0)
+					Debug.WriteLineM1("W", "smp", "x86_scheduler.processor_start_failed", "apic_id", (ulong)ProcessorTopology.GetApicId(index));
+				ProcessorTopology.SetSchedulerSlot(index, 0);
+				continue;
+			}
+
 			if (status == StatusOnline)
 			{
 				onlineCount++;

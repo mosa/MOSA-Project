@@ -519,34 +519,51 @@ jobs:
           path: bin
       - name: Create log directory
         run: New-Item -ItemType Directory -Force artifact | Out-Null
-      - name: Validate VM serial debug logs
-        run: |
-          $scenarios = @(
-            @{ name = 'x64-smp-1'; cores = 1; options = 'x64-topology-test=1,serialdebug' }
-            @{ name = 'x64-smp-2'; cores = 2; options = 'x64-topology-test=1,serialdebug' }
-            @{ name = 'x64-smp-4'; cores = 4; options = 'x64-topology-test=1,serialdebug' }
-            @{ name = 'x64-opt-out'; cores = 4; options = 'x64-topology-test=1,secondary-processors=0,serialdebug' }
-            @{ name = 'x64-ap-timeout'; cores = 4; options = 'x64-topology-test=1,x64-ap-startup-timeout-test=1,serialdebug' }
-            @{ name = 'x64-ap-handoff'; cores = 4; options = 'x64-topology-test=1,x64-ap-handoff-failure-test=1,serialdebug' }
-            @{ name = 'x64-ap-late-ready'; cores = 4; options = 'x64-topology-test=1,x64-ap-late-ready-test=1,serialdebug' }
-            @{ name = 'x64-ap-before-registration'; cores = 4; options = 'x64-topology-test=1,x64-ap-before-registration-test=1,serialdebug' }
-            @{ name = 'x64-ap-after-registration'; cores = 4; options = 'x64-topology-test=1,x64-ap-after-registration-test=1,serialdebug' }
-            @{ name = 'x64-ap-lock-stall'; cores = 4; options = 'x64-topology-test=1,x64-ap-mapping-lock-stall-test=1,serialdebug' }
-            @{ name = 'x64-ap-early-worker'; cores = 4; options = 'x64-topology-test=1,x64-ap-before-registration-test=1,x64-ap-worker-before-revocation-test=1,serialdebug' }
-            @{ name = 'x64-exception-filters'; cores = 1; options = 'x64-exception-filter-test=1,serialdebug' }
-            @{ name = 'x64-nova-desktop'; cores = 4; options = 'ui=gui,windowsdisplay=multiboot,secondary-processors=1,x64-smp-test=1,wallpaper=mosa,serialdebug' }
-          )
-          $failed = @()
-          foreach ($scenario in $scenarios) {
-            Write-Host "::group::$($scenario.name)"
-            $image = if ($scenario.name -eq 'x64-nova-desktop') { 'bin\Mosa.BareMetal.Nova.x64.dll' } else { 'bin\Mosa.BareMetal.TestWorld.x64.dll' }
-            $checks = "Diagnostics\DeveloperValidation\Checks\$($scenario.name).txt"
-            $log = "artifact\$($scenario.name).serial-debug.log"
-            bin\Mosa.Tool.Launcher.Console.exe $image -x64 -uefi -img -o0 -scanner -check -cores $scenario.cores -memory 512 -test -bootoptions $scenario.options -timeout 120 -validation-checks $checks -serial-debug-log $log
-            if ($LASTEXITCODE -ne 0) { $failed += $scenario.name }
-            Write-Host '::endgroup::'
-          }
-          if ($failed.Count -gt 0) { throw "OS validation failed: $($failed -join ', ')" }
+      - name: x64 SMP - 1 processor
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 1 -memory 512 -test -bootoptions 'x64-topology-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x64-smp-1.txt' -serial-debug-log 'artifact\x64-smp-1.serial-debug.log'
+      - name: x64 SMP - 2 processors
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 2 -memory 512 -test -bootoptions 'x64-topology-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x64-smp-2.txt' -serial-debug-log 'artifact\x64-smp-2.serial-debug.log'
+      - name: x64 SMP - 4 processors
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x64-smp-4.txt' -serial-debug-log 'artifact\x64-smp-4.serial-debug.log'
+      - name: x64 SMP - secondary processors disabled
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,secondary-processors=0,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x64-opt-out.txt' -serial-debug-log 'artifact\x64-opt-out.serial-debug.log'
+      - name: x64 AP - preflight failure
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,x64-ap-preflight-failure-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x64-ap-preflight.txt' -serial-debug-log 'artifact\x64-ap-preflight.serial-debug.log'
+      - name: x64 AP - trampoline failure
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,x64-ap-trampoline-failure-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x64-ap-trampoline.txt' -serial-debug-log 'artifact\x64-ap-trampoline.serial-debug.log'
+      - name: x64 AP - startup timeout
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,x64-ap-startup-timeout-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x64-ap-timeout.txt' -serial-debug-log 'artifact\x64-ap-timeout.serial-debug.log'
+      - name: x64 AP - handoff failure
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,x64-ap-handoff-failure-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x64-ap-handoff.txt' -serial-debug-log 'artifact\x64-ap-handoff.serial-debug.log'
+      - name: x64 AP - late readiness
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,x64-ap-late-ready-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x64-ap-late-ready.txt' -serial-debug-log 'artifact\x64-ap-late-ready.serial-debug.log'
+      - name: x64 AP - before registration
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,x64-ap-before-registration-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x64-ap-before-registration.txt' -serial-debug-log 'artifact\x64-ap-before-registration.serial-debug.log'
+      - name: x64 AP - after registration
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,x64-ap-after-registration-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x64-ap-after-registration.txt' -serial-debug-log 'artifact\x64-ap-after-registration.serial-debug.log'
+      - name: x64 AP - mapping lock stall
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,x64-ap-mapping-lock-stall-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x64-ap-lock-stall.txt' -serial-debug-log 'artifact\x64-ap-lock-stall.serial-debug.log'
+      - name: x64 AP - early processor worker
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,x64-ap-before-registration-test=1,x64-ap-worker-before-revocation-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x64-ap-early-worker.txt' -serial-debug-log 'artifact\x64-ap-early-worker.serial-debug.log'
+      - name: x64 exception filters
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 1 -memory 512 -test -bootoptions 'x64-exception-filter-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x64-exception-filters.txt' -serial-debug-log 'artifact\x64-exception-filters.serial-debug.log'
+      - name: x64 Nova desktop
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.Nova.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'ui=gui,windowsdisplay=multiboot,secondary-processors=1,x64-smp-test=1,wallpaper=mosa,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x64-nova-desktop.txt' -serial-debug-log 'artifact\x64-nova-desktop.serial-debug.log'
       - name: Verify validation rejects an intentionally failing check
         run: |
           Copy-Item 'artifact\x64-smp-2.serial-debug.log' 'artifact\intentional-failure.serial-debug.log'
@@ -567,6 +584,33 @@ jobs:
       - name: x86 SMP - secondary processors disabled
         if: ${{ !cancelled() }}
         run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,secondary-processors=0,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x86-opt-out.txt' -serial-debug-log 'artifact\x86-opt-out.serial-debug.log'
+      - name: x86 AP - preflight failure
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,x86-ap-preflight-failure-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x86-ap-preflight.txt' -serial-debug-log 'artifact\x86-ap-preflight.serial-debug.log'
+      - name: x86 AP - trampoline failure
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,x86-ap-trampoline-failure-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x86-ap-trampoline.txt' -serial-debug-log 'artifact\x86-ap-trampoline.serial-debug.log'
+      - name: x86 AP - startup timeout
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,x86-ap-startup-timeout-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x86-ap-timeout.txt' -serial-debug-log 'artifact\x86-ap-timeout.serial-debug.log'
+      - name: x86 AP - handoff failure
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,x86-ap-handoff-failure-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x86-ap-handoff.txt' -serial-debug-log 'artifact\x86-ap-handoff.serial-debug.log'
+      - name: x86 AP - late readiness
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,x86-ap-late-ready-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x86-ap-late-ready.txt' -serial-debug-log 'artifact\x86-ap-late-ready.serial-debug.log'
+      - name: x86 AP - before registration
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,x86-ap-before-registration-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x86-ap-before-registration.txt' -serial-debug-log 'artifact\x86-ap-before-registration.serial-debug.log'
+      - name: x86 AP - after registration
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,x86-ap-after-registration-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x86-ap-after-registration.txt' -serial-debug-log 'artifact\x86-ap-after-registration.serial-debug.log'
+      - name: x86 AP - mapping lock stall
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,x86-ap-mapping-lock-stall-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x86-ap-lock-stall.txt' -serial-debug-log 'artifact\x86-ap-lock-stall.serial-debug.log'
+      - name: x86 AP - early processor worker
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,x86-ap-before-registration-test=1,x86-ap-worker-before-revocation-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x86-ap-early-worker.txt' -serial-debug-log 'artifact\x86-ap-early-worker.serial-debug.log'
       - name: Upload serial debug log and validation report
         if: failure()
         uses: actions/upload-artifact@v7
@@ -601,33 +645,51 @@ jobs:
         run: sudo apt-get -y -o Acquire::Retries=5 install qemu-system-x86 ovmf
       - name: Create log directory
         run: mkdir -p artifact
-      - name: Validate VM serial debug logs
-        run: |
-          failed=()
-          while IFS='|' read -r name cores options; do
-            echo "::group::$name"
-            image=bin/Mosa.BareMetal.TestWorld.x64.dll
-            if [ "$name" = 'x64-nova-desktop' ]; then image=bin/Mosa.BareMetal.Nova.x64.dll; fi
-            if ! dotnet bin/Mosa.Tool.Launcher.Console.dll "$image" -x64 -uefi -img -o0 -scanner -check -cores "$cores" -memory 512 -test -bootoptions "$options" -timeout 120 -validation-checks "Diagnostics/DeveloperValidation/Checks/$name.txt" -serial-debug-log "artifact/$name.serial-debug.log"; then
-              failed+=("$name")
-            fi
-            echo '::endgroup::'
-          done <<'SCENARIOS'
-          x64-smp-1|1|x64-topology-test=1,serialdebug
-          x64-smp-2|2|x64-topology-test=1,serialdebug
-          x64-smp-4|4|x64-topology-test=1,serialdebug
-          x64-opt-out|4|x64-topology-test=1,secondary-processors=0,serialdebug
-          x64-ap-timeout|4|x64-topology-test=1,x64-ap-startup-timeout-test=1,serialdebug
-          x64-ap-handoff|4|x64-topology-test=1,x64-ap-handoff-failure-test=1,serialdebug
-          x64-ap-late-ready|4|x64-topology-test=1,x64-ap-late-ready-test=1,serialdebug
-          x64-ap-before-registration|4|x64-topology-test=1,x64-ap-before-registration-test=1,serialdebug
-          x64-ap-after-registration|4|x64-topology-test=1,x64-ap-after-registration-test=1,serialdebug
-          x64-ap-lock-stall|4|x64-topology-test=1,x64-ap-mapping-lock-stall-test=1,serialdebug
-          x64-ap-early-worker|4|x64-topology-test=1,x64-ap-before-registration-test=1,x64-ap-worker-before-revocation-test=1,serialdebug
-          x64-exception-filters|1|x64-exception-filter-test=1,serialdebug
-          x64-nova-desktop|4|ui=gui,windowsdisplay=multiboot,secondary-processors=1,x64-smp-test=1,wallpaper=mosa,serialdebug
-          SCENARIOS
-          if [ "${#failed[@]}" -gt 0 ]; then printf 'OS validation failed: %s\n' "${failed[*]}"; exit 1; fi
+      - name: x64 SMP - 1 processor
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 1 -memory 512 -test -bootoptions 'x64-topology-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x64-smp-1.txt -serial-debug-log artifact/x64-smp-1.serial-debug.log
+      - name: x64 SMP - 2 processors
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 2 -memory 512 -test -bootoptions 'x64-topology-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x64-smp-2.txt -serial-debug-log artifact/x64-smp-2.serial-debug.log
+      - name: x64 SMP - 4 processors
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x64-smp-4.txt -serial-debug-log artifact/x64-smp-4.serial-debug.log
+      - name: x64 SMP - secondary processors disabled
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,secondary-processors=0,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x64-opt-out.txt -serial-debug-log artifact/x64-opt-out.serial-debug.log
+      - name: x64 AP - preflight failure
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,x64-ap-preflight-failure-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x64-ap-preflight.txt -serial-debug-log artifact/x64-ap-preflight.serial-debug.log
+      - name: x64 AP - trampoline failure
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,x64-ap-trampoline-failure-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x64-ap-trampoline.txt -serial-debug-log artifact/x64-ap-trampoline.serial-debug.log
+      - name: x64 AP - startup timeout
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,x64-ap-startup-timeout-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x64-ap-timeout.txt -serial-debug-log artifact/x64-ap-timeout.serial-debug.log
+      - name: x64 AP - handoff failure
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,x64-ap-handoff-failure-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x64-ap-handoff.txt -serial-debug-log artifact/x64-ap-handoff.serial-debug.log
+      - name: x64 AP - late readiness
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,x64-ap-late-ready-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x64-ap-late-ready.txt -serial-debug-log artifact/x64-ap-late-ready.serial-debug.log
+      - name: x64 AP - before registration
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,x64-ap-before-registration-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x64-ap-before-registration.txt -serial-debug-log artifact/x64-ap-before-registration.serial-debug.log
+      - name: x64 AP - after registration
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,x64-ap-after-registration-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x64-ap-after-registration.txt -serial-debug-log artifact/x64-ap-after-registration.serial-debug.log
+      - name: x64 AP - mapping lock stall
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,x64-ap-mapping-lock-stall-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x64-ap-lock-stall.txt -serial-debug-log artifact/x64-ap-lock-stall.serial-debug.log
+      - name: x64 AP - early processor worker
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,x64-ap-before-registration-test=1,x64-ap-worker-before-revocation-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x64-ap-early-worker.txt -serial-debug-log artifact/x64-ap-early-worker.serial-debug.log
+      - name: x64 exception filters
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 1 -memory 512 -test -bootoptions 'x64-exception-filter-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x64-exception-filters.txt -serial-debug-log artifact/x64-exception-filters.serial-debug.log
+      - name: x64 Nova desktop
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'ui=gui,windowsdisplay=multiboot,secondary-processors=1,x64-smp-test=1,wallpaper=mosa,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x64-nova-desktop.txt -serial-debug-log artifact/x64-nova-desktop.serial-debug.log
       - name: Verify validation rejects an intentionally failing check
         run: |
           cp artifact/x64-smp-2.serial-debug.log artifact/intentional-failure.serial-debug.log
@@ -648,6 +710,33 @@ jobs:
       - name: x86 SMP - secondary processors disabled
         if: ${{ !cancelled() }}
         run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,secondary-processors=0,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x86-opt-out.txt -serial-debug-log artifact/x86-opt-out.serial-debug.log
+      - name: x86 AP - preflight failure
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,x86-ap-preflight-failure-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x86-ap-preflight.txt -serial-debug-log artifact/x86-ap-preflight.serial-debug.log
+      - name: x86 AP - trampoline failure
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,x86-ap-trampoline-failure-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x86-ap-trampoline.txt -serial-debug-log artifact/x86-ap-trampoline.serial-debug.log
+      - name: x86 AP - startup timeout
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,x86-ap-startup-timeout-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x86-ap-timeout.txt -serial-debug-log artifact/x86-ap-timeout.serial-debug.log
+      - name: x86 AP - handoff failure
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,x86-ap-handoff-failure-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x86-ap-handoff.txt -serial-debug-log artifact/x86-ap-handoff.serial-debug.log
+      - name: x86 AP - late readiness
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,x86-ap-late-ready-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x86-ap-late-ready.txt -serial-debug-log artifact/x86-ap-late-ready.serial-debug.log
+      - name: x86 AP - before registration
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,x86-ap-before-registration-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x86-ap-before-registration.txt -serial-debug-log artifact/x86-ap-before-registration.serial-debug.log
+      - name: x86 AP - after registration
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,x86-ap-after-registration-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x86-ap-after-registration.txt -serial-debug-log artifact/x86-ap-after-registration.serial-debug.log
+      - name: x86 AP - mapping lock stall
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,x86-ap-mapping-lock-stall-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x86-ap-lock-stall.txt -serial-debug-log artifact/x86-ap-lock-stall.serial-debug.log
+      - name: x86 AP - early processor worker
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,x86-ap-before-registration-test=1,x86-ap-worker-before-revocation-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x86-ap-early-worker.txt -serial-debug-log artifact/x86-ap-early-worker.serial-debug.log
       - name: Upload serial debug log and validation report
         if: failure()
         uses: actions/upload-artifact@v7

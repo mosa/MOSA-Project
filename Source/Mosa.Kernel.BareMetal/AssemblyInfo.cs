@@ -4,6 +4,7 @@ using System;
 using System.Runtime.CompilerServices;
 
 [assembly: InternalsVisibleTo("Mosa.BareMetal.TestWorld.x64")]
+[assembly: InternalsVisibleTo("Mosa.BareMetal.Nova.x86")]
 
 namespace System.Runtime.CompilerServices
 {

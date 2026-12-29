@@ -170,9 +170,6 @@ public static class Name
 
 	public const string Image_DiskBlocks = "Image.DiskBlocks";
 	public const string Image_VolumeLabel = "Image.VolumeLabel";
-	//public const string Image_MasterBootRecordFile = "Image.MasterBootRecordFile";
-	//public const string Image_BootBlockFile = "Image.BootBlockFile";
-	//public const string Launcher_Serial_File = "Launcher.Serial_File";
 
 	public const string X86_InterruptMethodName = "X86.InterruptMethodName";
 }

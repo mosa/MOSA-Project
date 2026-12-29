@@ -108,25 +108,31 @@ public static class Scheduler
 				return 0;
 			for (var processor = 0; processor < StartedProcessors.Length; processor++)
 			{
-				if (Interlocked.CompareExchange(ref StartedProcessors[processor], 0, 0) != 0)
+				if (Interlocked.CompareExchange(ref StartedProcessors[processor], 0, 0) == 1)
 					count++;
 			}
 			return count;
 		}
 	}
 
-	private static bool IsCurrentProcessorStarted => Interlocked.CompareExchange(ref Enabled, 0, 0) != 0 && Interlocked.CompareExchange(ref StartedProcessors[GetProcessorIndex()], 0, 0) != 0;
+	private static bool IsCurrentProcessorStarted => Interlocked.CompareExchange(ref Enabled, 0, 0) != 0 && Interlocked.CompareExchange(ref StartedProcessors[GetProcessorIndex()], 0, 0) == 1;
 
 	internal static bool HasCurrentThread => IsCurrentProcessorStarted && GetCurrentThread() != null;
 
-	public static void RevokeProcessorSlot(int processor)
+	public static bool IsProcessorRevoked(int processor) => Interlocked.CompareExchange(ref StartedProcessors[processor], 0, 0) == -1;
+
+	public static bool IsProcessorPending(int processor) => Interlocked.CompareExchange(ref StartedProcessors[processor], 0, 0) == 0;
+
+	public static bool RevokeProcessorSlot(int processor)
 	{
-		if (processor <= 0 || processor >= processorSlotCount || Interlocked.CompareExchange(ref Enabled, 0, 0) != 0 ||
-			Interlocked.CompareExchange(ref StartedProcessors[processor], 0, 0) != 0 || GetProcessorIndex() != 0)
+		if (processor <= 0 || processor >= processorSlotCount || Interlocked.CompareExchange(ref Enabled, 0, 0) != 0 || GetProcessorIndex() != 0)
 		{
 			Debug.WriteLineM1("E", "scheduler", "processor_revoke.invalid");
 			Debug.Fatal();
 		}
+		if (!ProcessorAdmission.TryRevoke(ref StartedProcessors[processor]))
+			return false;
+
 		for (var index = processorSlotCount; index < Threads.Length; index++)
 		{
 			var thread = Threads[index];
@@ -137,6 +143,7 @@ public static class Scheduler
 			}
 		}
 		SchedulerDispatch.RevokeProcessor(Threads, processorSlotCount, runnableThreadCounts, processor);
+		return true;
 	}
 
 	public static bool IsManagedFaultFrame(Pointer frame, Pointer stack)
@@ -145,7 +152,7 @@ public static class Scheduler
 			return false;
 
 		var processor = GetProcessorIndex();
-		if (processor < 0 || processor >= CurrentThreads.Length || Interlocked.CompareExchange(ref StartedProcessors[processor], 0, 0) == 0)
+		if (processor < 0 || processor >= CurrentThreads.Length || Interlocked.CompareExchange(ref StartedProcessors[processor], 0, 0) != 1)
 			return false;
 
 		var thread = CurrentThreads[processor];
@@ -225,12 +232,24 @@ public static class Scheduler
 
 	public static void Start()
 	{
+		if (!TryStart())
+		{
+			Debug.WriteLineM1("E", "scheduler", "processor.revoked_start");
+			Debug.Fatal();
+		}
+	}
+
+	public static bool TryStart()
+	{
 		var processor = GetProcessorIndex();
 
 		if (processor == 0)
 			Debug.WriteLineM1("D", "scheduler", "start.begin");
 
-		if (Interlocked.CompareExchange(ref StartedProcessors[processor], 1, 0) != 0)
+		var previous = ProcessorAdmission.TryStart(ref StartedProcessors[processor]);
+		if (previous == -1)
+			return false;
+		if (previous != 0)
 		{
 			Debug.WriteLineM1("E", "scheduler", "processor.already_started");
 			Debug.Fatal();
@@ -252,6 +271,7 @@ public static class Scheduler
 		Platform.Scheduler.Start();
 
 		Debug.WriteLineM1("D", "scheduler", "start.complete");
+		return true;
 	}
 
 	/// <summary>Creates a thread on a least-loaded physical core and logical processor.</summary>
@@ -340,7 +360,7 @@ public static class Scheduler
 			var assigned = 0;
 			for (var processor = 0; processor < processorSlotCount && assigned < workerCount; processor++)
 			{
-				if (processor == caller || Interlocked.CompareExchange(ref StartedProcessors[processor], 0, 0) == 0)
+				if (processor == caller || Interlocked.CompareExchange(ref StartedProcessors[processor], 0, 0) != 1)
 					continue;
 				QueueParallelWork(parallelWorkers[processor], work, assigned + 1);
 				assigned++;
@@ -780,7 +800,7 @@ public static class Scheduler
 
 	private static void WakeIdleProcessor(int processor)
 	{
-		if (processor < 0 || processor >= processorSlotCount || Interlocked.CompareExchange(ref StartedProcessors[processor], 0, 0) == 0 ||
+		if (processor < 0 || processor >= processorSlotCount || Interlocked.CompareExchange(ref StartedProcessors[processor], 0, 0) != 1 ||
 			!IdleWakeupState.TryClaim(ref idleStates[processor]))
 			return;
 
@@ -1031,7 +1051,7 @@ public static class Scheduler
 		parallelWorkers = workers;
 		for (var processor = 0; processor < workers.Length; processor++)
 		{
-			if (Interlocked.CompareExchange(ref StartedProcessors[processor], 0, 0) != 0)
+			if (Interlocked.CompareExchange(ref StartedProcessors[processor], 0, 0) == 1)
 				workers[processor].Thread = CreateProcessorWorkerOnProcessor(ParallelWorker, processor, "Parallel worker");
 		}
 	}

@@ -10,6 +10,8 @@ namespace Mosa.Kernel.BareMetal.x86;
 internal static class TlbShootdown
 {
 	private const int PollLimit = 10000000;
+	private const int Online = 1;
+	private const int Revoked = 2;
 	// The gate covers page-table updates, request completion, and AP registration.
 	private static int gate;
 	private static int generation;
@@ -23,28 +25,75 @@ internal static class TlbShootdown
 			Debug.Fatal();
 		online = new int[processors];
 		acknowledged = new int[processors];
-		Interlocked.Exchange(ref online[0], 1);
+		Interlocked.Exchange(ref online[0], Online);
 	}
 
-	internal static void RegisterProcessor()
+	internal static bool RegisterProcessor()
 	{
 		var slot = PlatformPlug.SchedulerPlug.GetProcessorIndex();
-		if (online == null || slot <= 0 || slot >= online.Length || Interlocked.CompareExchange(ref online[slot], 0, 0) != 0)
+		if (online == null || slot <= 0 || slot >= online.Length)
+			Debug.Fatal();
+		var status = Interlocked.CompareExchange(ref online[slot], 0, 0);
+		if (status == Revoked)
+			return false;
+		if (status != 0)
 			Debug.Fatal();
 		Native.SetCR3(Native.GetCR3());
-		Interlocked.Exchange(ref online[slot], 1);
+		Interlocked.Exchange(ref online[slot], Online);
+		return true;
+	}
+
+	internal static bool IsProcessorRevoked(int slot) => Interlocked.CompareExchange(ref online[slot], 0, 0) == Revoked;
+
+	internal static void RevokeProcessor(int slot)
+	{
+		var state = Enter();
+		try
+		{
+			if (online == null || slot <= 0 || slot >= online.Length)
+				Debug.Fatal();
+			Interlocked.Exchange(ref online[slot], Revoked);
+		}
+		finally
+		{
+			Exit(state);
+		}
+	}
+
+	internal static int MappingLockOwner => Interlocked.CompareExchange(ref gate, 0, 0);
+
+	internal static int MappingLockOwnerSlot(int owner) => owner - 1;
+
+	internal static void ReportMappingLockTimeout(int owner)
+	{
+		var slot = MappingLockOwnerSlot(owner);
+		var apicId = slot == 0 ? ProcessorTopology.BootstrapApicId : uint.MaxValue;
+		for (var index = 0; index < ProcessorTopology.Count; index++)
+		{
+			if (slot > 0 && ProcessorTopology.GetSchedulerSlot(index) == slot)
+			{
+				apicId = ProcessorTopology.GetApicId(index);
+				break;
+			}
+		}
+		Debug.WriteLineM1("E", "memory", "x86_page_table.lock_timeout", "holder_slot", (ulong)(uint)slot, "holder_apic_id", apicId);
 	}
 
 	internal static uint Enter()
 	{
 		var state = InterruptState.SaveAndDisable();
-		for (var attempt = 0; Interlocked.CompareExchange(ref gate, 1, 0) != 0; attempt++)
+		var slot = PlatformPlug.SchedulerPlug.GetProcessorIndex();
+		var owner = slot >= 0 && slot < 256 ? slot + 1 : 257;
+		for (var attempt = 0; ; attempt++)
 		{
+			var holder = Interlocked.CompareExchange(ref gate, owner, 0);
+			if (holder == 0)
+				break;
 			// A contending initiator cannot take the IPI while its interrupts are disabled.
 			ServicePending();
 			if (attempt == PollLimit)
 			{
-				Debug.WriteLineM1("E", "memory", "x86_tlb.serialization_timeout");
+				ReportMappingLockTimeout(holder);
 				Debug.Fatal();
 			}
 			Native.Pause();
@@ -65,7 +114,7 @@ internal static class TlbShootdown
 			return;
 
 		var current = PlatformPlug.SchedulerPlug.GetProcessorIndex();
-		if (current < 0 || current >= online.Length || Interlocked.CompareExchange(ref online[current], 0, 0) == 0)
+		if (current < 0 || current >= online.Length || Interlocked.CompareExchange(ref online[current], 0, 0) != Online)
 		{
 			Debug.WriteLineM1("E", "memory", "x86_tlb.initiator_unregistered");
 			Debug.Fatal();
@@ -85,7 +134,7 @@ internal static class TlbShootdown
 			var id = ProcessorTopology.GetApicId(index);
 			var slot = id == ProcessorTopology.BootstrapApicId ? 0 : ProcessorTopology.GetSchedulerSlot(index);
 			if ((id != ProcessorTopology.BootstrapApicId && slot == 0) || slot < 0 || slot >= online.Length ||
-				slot == current || Interlocked.CompareExchange(ref online[slot], 0, 0) == 0)
+				slot == current || Interlocked.CompareExchange(ref online[slot], 0, 0) != Online)
 				continue;
 			if (!ProcessorTopology.IsEnabled(index) || ProcessorTopology.IsX2Apic(index) || id >= byte.MaxValue || !LocalAPIC.TrySendShootdown((byte)id))
 			{
@@ -96,7 +145,7 @@ internal static class TlbShootdown
 
 		for (var slot = 0; slot < online.Length; slot++)
 		{
-			if (slot == current || Interlocked.CompareExchange(ref online[slot], 0, 0) == 0)
+			if (slot == current || Interlocked.CompareExchange(ref online[slot], 0, 0) != Online)
 				continue;
 			for (var attempt = 0; Interlocked.CompareExchange(ref acknowledged[slot], 0, 0) != next; attempt++)
 			{
@@ -117,7 +166,7 @@ internal static class TlbShootdown
 		if (currentGeneration == 0 || online == null)
 			return;
 		var slot = PlatformPlug.SchedulerPlug.GetProcessorIndex();
-		if (slot < 0 || slot >= online.Length || Interlocked.CompareExchange(ref online[slot], 0, 0) == 0 ||
+		if (slot < 0 || slot >= online.Length || Interlocked.CompareExchange(ref online[slot], 0, 0) != Online ||
 			Interlocked.CompareExchange(ref acknowledged[slot], 0, 0) == currentGeneration)
 			return;
 		Native.SetCR3(Native.GetCR3());
