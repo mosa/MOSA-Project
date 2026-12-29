@@ -2,12 +2,20 @@
 
 using System.Threading;
 using Mosa.Kernel.BareMetal;
+using Mosa.Runtime;
 
 namespace Mosa.BareMetal.Nova.x86;
 
 public static class Boot
 {
 	private static int[] validationWorkers;
+	private static int unpinnedWorkers;
+	private static uint beforePinnedThread;
+	private static int beforePinnedProcessor = -1;
+	private static int afterPinnedProcessor = -1;
+	private static int recyclablePinnedProcessor = -1;
+
+	private static bool IsRevocationProbe => BootOptions.IsValue("x86-ap-before-registration-test", "1") || BootOptions.IsValue("x86-ap-after-registration-test", "1");
 
 	public static void Main()
 	{
@@ -30,9 +38,23 @@ public static class Boot
 		if (BootOptions.IsValue("x86-smp-validation", "1"))
 		{
 			validationWorkers = new int[Scheduler.ProcessorSlotCount];
+			var revokedProbe = IsRevocationProbe;
 
 			for (var slot = 1; slot < validationWorkers.Length; slot++)
-				Scheduler.CreateThreadOnProcessor(ValidationWorker, slot, "SMP validation worker");
+			{
+				if (!revokedProbe || slot != 1)
+					Scheduler.CreateThreadOnProcessor(ValidationWorker, slot, "SMP validation worker");
+			}
+
+			if (revokedProbe)
+			{
+				for (var slot = 0; slot < validationWorkers.Length; slot++)
+					Scheduler.CreateThread(UnpinnedWorker);
+				beforePinnedThread = Scheduler.CreateThreadOnProcessor(BeforePinnedWorker, 1, "before revocation");
+				if (BootOptions.IsValue("x86-ap-worker-before-revocation-test", "1") &&
+					Scheduler.CreateProcessorWorkerOnProcessor(UnexpectedWorker, 1, "early-worker") == null)
+					Debug.Fatal();
+			}
 
 			Scheduler.CreateThreadOnProcessor(ValidateProcessors, 0, "SMP validation");
 			Scheduler.Start();
@@ -61,12 +83,19 @@ public static class Boot
 		Interlocked.Exchange(ref validationWorkers[slot], 1);
 	}
 
+	private static void UnpinnedWorker() => Interlocked.Increment(ref unpinnedWorkers);
+	private static void BeforePinnedWorker() => Interlocked.Exchange(ref beforePinnedProcessor, Platform.Scheduler.GetProcessorIndex());
+	private static void AfterPinnedWorker() => Interlocked.Exchange(ref afterPinnedProcessor, Platform.Scheduler.GetProcessorIndex());
+	private static void RecyclablePinnedWorker() => Interlocked.Exchange(ref recyclablePinnedProcessor, Platform.Scheduler.GetProcessorIndex());
+	private static void UnexpectedWorker() => Debug.Fatal();
+
 	private static void ValidateProcessors()
 	{
 		var slots = validationWorkers.Length;
 		var started = Scheduler.StartedProcessorCount;
+		var revokedProbe = IsRevocationProbe;
 
-		if (ProcessorInformation.TopologySlotCount != slots)
+		if (ProcessorInformation.TopologySlotCount != slots || started != slots - (revokedProbe ? 1 : 0))
 			Debug.Fatal();
 
 		for (var slot = 0; slot < slots; slot++)
@@ -84,10 +113,51 @@ public static class Boot
 
 		for (var slot = 1; slot < slots; slot++)
 		{
+			if (revokedProbe && slot == 1)
+				continue;
+
 			while (Interlocked.CompareExchange(ref validationWorkers[slot], 0, 0) == 0)
 				Platform.Scheduler.Yield();
 
 			Debug.WriteLine("x86.scheduler.worker slot=" + slot);
+		}
+
+		if (revokedProbe)
+		{
+			var afterThread = Scheduler.CreateThreadOnProcessor(AfterPinnedWorker, 1, "after revocation");
+			var recyclableThread = Scheduler.CreateRecyclableThreadOnProcessor(RecyclablePinnedWorker, 1, "recyclable after revocation");
+			if (Scheduler.CreateProcessorWorkerOnProcessor(UnexpectedWorker, 1, "unexpected processor worker") != null)
+				Debug.Fatal();
+			Scheduler.TryGetThread(beforePinnedThread, out var beforeThread);
+			Scheduler.TryGetThread(afterThread, out var redirectedThread);
+			for (var attempt = 0u; attempt < 100000 && (Interlocked.CompareExchange(ref unpinnedWorkers, 0, 0) != slots ||
+				beforeThread.Status != ThreadStatus.Terminated || redirectedThread.Status != ThreadStatus.Terminated || recyclableThread.Status != ThreadStatus.Terminated); attempt++)
+				Platform.Scheduler.Yield();
+			if (Interlocked.CompareExchange(ref unpinnedWorkers, 0, 0) != slots || beforeThread.Status != ThreadStatus.Terminated ||
+				redirectedThread.Status != ThreadStatus.Terminated || recyclableThread.Status != ThreadStatus.Terminated ||
+				Interlocked.CompareExchange(ref beforePinnedProcessor, 0, 0) != 0 || Interlocked.CompareExchange(ref afterPinnedProcessor, 0, 0) != 0 ||
+				Interlocked.CompareExchange(ref recyclablePinnedProcessor, 0, 0) != 0)
+				Debug.Fatal();
+			Debug.WriteLine("topology.revoked_pinned_ok");
+
+			var physical = PageFrameAllocator.Allocate();
+			var address = VirtualPageAllocator.ReservePage();
+			if (physical.IsNull || address.IsNull)
+				Debug.Fatal();
+			PageTable.MapVirtualAddressToPhysical(address, physical);
+			address.Store32(0, 0x12345678);
+			if (address.Load32() != 0x12345678)
+				Debug.Fatal();
+			PageTable.MapVirtualAddressToPhysical(address, Pointer.Zero, false);
+			PageFrameAllocator.Release(physical, 1);
+			Debug.WriteLine("topology.revoked_mapping_ok");
+
+			var iterations = 0;
+			Scheduler.ParallelFor(0, 32, index => Interlocked.Increment(ref iterations));
+			if (iterations != 32)
+				Debug.Fatal();
+			Debug.WriteLine("topology.parallel_workers_ok");
+			Debug.WriteLine("topology.revoked_work_ok");
 		}
 
 		Debug.WriteLine("##PASS##");
