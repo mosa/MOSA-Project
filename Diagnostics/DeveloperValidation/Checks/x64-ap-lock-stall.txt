@@ -1,0 +1,4 @@
+1, lock stall injected, contains "x64_scheduler.lock_probe_entered"
+2, holder diagnosed, contains "x64_page_table.lock_timeout holder_slot=1 holder_apic_id=1"
+3, fatal termination, contains "##KILL##"
+4, boot must not complete, not-contains "##PASS##"

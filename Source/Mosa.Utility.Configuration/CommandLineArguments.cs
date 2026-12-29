@@ -214,6 +214,8 @@ public static class CommandLineArguments
 			new Argument { Name = "-plug-korlib", Setting = Name.Launcher_PlugKorlib, Value = "true"},
 			new Argument { Name = "-test", Setting = Name.Launcher_Test, Value = "true"},
 			new Argument { Name = "-test", Setting = Name.OS_BootOptions, Value = "bootoptions=serialdebug"},
+			new Argument { Name = "-validation-checks", Setting = Name.Launcher_ValidationChecks},
+			new Argument { Name = "-serial-debug-log", Setting = Name.Launcher_SerialDebugLog},
 
 			// Debugger:
 			new Argument { Name = "-breakpoints", Setting = Name.Debugger_BreakpointFile},

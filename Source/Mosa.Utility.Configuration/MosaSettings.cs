@@ -494,6 +494,18 @@ public partial class MosaSettings
 		set => Settings.SetValue(Name.Launcher_Test, value);
 	}
 
+	public string LauncherValidationChecks
+	{
+		get => Settings.GetValue(Name.Launcher_ValidationChecks, null);
+		set => Settings.SetValue(Name.Launcher_ValidationChecks, value);
+	}
+
+	public string LauncherSerialDebugLog
+	{
+		get => Settings.GetValue(Name.Launcher_SerialDebugLog, null);
+		set => Settings.SetValue(Name.Launcher_SerialDebugLog, value);
+	}
+
 	public bool LauncherSerial
 	{
 		get => Settings.GetValue(Name.Launcher_Serial, false);

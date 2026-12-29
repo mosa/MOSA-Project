@@ -31,4 +31,8 @@
 		<ProjectReference Include="..\Mosa.TinyCoreLib\Mosa.TinyCoreLib.csproj" ReferenceOutputAssembly="false" />
 	</ItemGroup>
 
+	<ItemGroup>
+		<Compile Include="..\Mosa.BareMetal.TestWorld.x64\ExceptionFilterSerialProbe.cs" Link="ExceptionFilterSerialProbe.cs" />
+	</ItemGroup>
+
 </Project>

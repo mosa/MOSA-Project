@@ -48,6 +48,9 @@ public class Starter : BaseLauncher
 
 		try
 		{
+			if (MosaSettings.LauncherValidationChecks != null)
+				return LaunchValidation();
+
 			if (MosaSettings.LauncherTest)
 				return LaunchTestWithRetry();
 
@@ -98,6 +101,35 @@ public class Starter : BaseLauncher
 				Process.WaitForExit();
 		}
 
+		return IsSuccessful;
+	}
+
+	private bool LaunchValidation()
+	{
+		var logPath = MosaSettings.LauncherSerialDebugLog;
+		if (string.IsNullOrWhiteSpace(logPath))
+			logPath = Path.Combine(MosaSettings.TemporaryFolder, "serial-debug.log");
+
+		SerialLogValidation validation;
+		try
+		{
+			validation = SerialLogValidation.Parse(File.ReadAllText(MosaSettings.LauncherValidationChecks));
+		}
+		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or FormatException or ArgumentException)
+		{
+			var message = $"Validation setup failed: {exception.Message}";
+			OutputStatus(message);
+			File.WriteAllText(logPath + ".validation.txt", message + Environment.NewLine);
+			return false;
+		}
+
+		Process = LaunchVM();
+		if (Process == null)
+			return false;
+
+		ConfigureProcessStartInfo?.Invoke(Process.StartInfo);
+		IsSuccessful = VmSerialValidation.Run(Process, MosaSettings.EmulatorSerialHost, MosaSettings.EmulatorSerialPort,
+			MosaSettings.EmulatorMaxRuntime, validation, logPath, OutputStatus);
 		return IsSuccessful;
 	}
 
@@ -533,7 +565,7 @@ public class Starter : BaseLauncher
 
 		var serial = MosaSettings.EmulatorSerial;
 
-		if (MosaSettings.LauncherSerial || MosaSettings.LauncherTest)
+		if (MosaSettings.LauncherSerial || MosaSettings.LauncherTest || MosaSettings.LauncherValidationChecks != null)
 			serial = "tcpserver";
 
 		switch (serial)
@@ -551,7 +583,7 @@ public class Starter : BaseLauncher
 					sb.Append(MosaSettings.EmulatorSerialHost);
 					sb.Append(':');
 					sb.Append(MosaSettings.EmulatorSerialPort);
-					sb.Append(",server,nowait");
+					sb.Append(MosaSettings.LauncherValidationChecks != null ? ",server,wait" : ",server,nowait");
 					break;
 				}
 			case "tcpclient":
