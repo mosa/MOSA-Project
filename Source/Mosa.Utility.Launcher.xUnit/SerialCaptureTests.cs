@@ -178,16 +178,17 @@ public class SerialCaptureTests
 		var port = GetUnusedPort();
 		using var process = StartProcess(OperatingSystem.IsWindows() ? "cmd.exe" : "/bin/sh",
 			OperatingSystem.IsWindows() ? ["/c", "ping -n 3 127.0.0.1 >nul"] : ["-c", "sleep 2"]);
+		using var listener = new TcpListener(IPAddress.Loopback, port);
 		var listenerTask = Task.Run(async () =>
 		{
 			await Task.Delay(300);
-			using var listener = new TcpListener(IPAddress.Loopback, port);
 			listener.Start();
 			using var server = await listener.AcceptTcpClientAsync();
 			await server.GetStream().WriteAsync(Encoding.UTF8.GetBytes("##PASS##\n"));
-			await Task.Delay(600);
+			await Task.Delay(3000);
 		});
 		var errors = CaptureLog(process, port, 5000, out _);
+		listener.Stop();
 		await listenerTask;
 
 		Assert.Empty(errors);
