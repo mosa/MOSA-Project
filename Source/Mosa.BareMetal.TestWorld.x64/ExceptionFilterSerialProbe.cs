@@ -7,8 +7,11 @@ namespace Mosa.BareMetal.TestWorld.x64;
 
 internal static class ExceptionFilterSerialProbe
 {
+	private static int passed;
+
 	public static void Run()
 	{
+		passed = 0;
 		Check("ThrowFilter", ExceptionFilterTests.ThrowFilter(), 3);
 		Check("FalseFilter", ExceptionFilterTests.FalseFilter(), 3);
 		Check("FilterOrder", ExceptionFilterTests.FilterOrder(), 3);
@@ -52,9 +55,10 @@ internal static class ExceptionFilterSerialProbe
 		Check("SimultaneousHelperCleanupsThenNormalFinally", ExceptionFilterTests.SimultaneousHelperCleanupsThenNormalFinally(), 1234);
 		Check("ThreeSimultaneousCleanupsThenRepeatedException", ExceptionFilterTests.ThreeSimultaneousCleanupsThenRepeatedException(), 12345);
 		Check("HelperLocalCatchPreservesSuspendedCleanup", ExceptionFilterTests.HelperLocalCatchPreservesSuspendedCleanup(), 1423);
+		Check("SameFrameNestedCleanupWithLocalCatch", ExceptionFilterTests.SameFrameNestedCleanupWithLocalCatch(), 12345);
 		Check("DeepActiveFilter", ExceptionFilterTests.DeepActiveFilter(), 3);
 		Check("DeepActiveCleanup", ExceptionFilterTests.DeepActiveCleanup(), 5);
-		Debug.WriteLine("exception_filter.completed passed=45");
+		Debug.WriteLine("exception_filter.completed passed=" + passed);
 		Debug.WriteLine("##PASS##");
 	}
 
@@ -66,6 +70,7 @@ internal static class ExceptionFilterSerialProbe
 			Debug.Fatal();
 		}
 
+		passed++;
 		Debug.WriteLine("exception_filter.passed name=" + name);
 	}
 }

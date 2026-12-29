@@ -48,6 +48,7 @@ public sealed class FaultClauseMetadataTests
 		Assert.Equal(1234, ExceptionFilterTests.SimultaneousHelperCleanupsThenNormalFinally());
 		Assert.Equal(12345, ExceptionFilterTests.ThreeSimultaneousCleanupsThenRepeatedException());
 		Assert.Equal(1423, ExceptionFilterTests.HelperLocalCatchPreservesSuspendedCleanup());
+		Assert.Equal(12345, ExceptionFilterTests.SameFrameNestedCleanupWithLocalCatch());
 		Assert.Equal(3, ExceptionFilterTests.DeepActiveFilter());
 		Assert.Equal(5, ExceptionFilterTests.DeepActiveCleanup());
 	}

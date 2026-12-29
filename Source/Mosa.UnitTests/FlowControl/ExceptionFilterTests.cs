@@ -1306,6 +1306,52 @@ public static class ExceptionFilterTests
 	}
 
 	[MosaUnitTest]
+	public static int SameFrameNestedCleanupWithLocalCatch()
+	{
+		var value = 0;
+
+		try
+		{
+			try
+			{
+				throw new InvalidOperationException();
+			}
+			finally
+			{
+				value = value * 10 + 1;
+				try
+				{
+					try
+					{
+						throw new ArgumentException();
+					}
+					finally
+					{
+						value = value * 10 + 2;
+						throw new NotSupportedException();
+					}
+				}
+				catch (NotSupportedException)
+				{
+					value = value * 10 + 3;
+				}
+
+				value = value * 10 + 4;
+			}
+		}
+		catch (NotSupportedException)
+		{
+			value = -1;
+		}
+		catch (InvalidOperationException)
+		{
+			value = value * 10 + 5;
+		}
+
+		return value;
+	}
+
+	[MosaUnitTest]
 	public static int DeepActiveFilter()
 	{
 		var value = 1;
