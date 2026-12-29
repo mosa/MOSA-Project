@@ -326,6 +326,9 @@ public static class AppLocations
 				])
 			: TryFind("edk2-i386-code.fd",
 				[
+					"%CURRENT%/../Tools/qemu/share",
+					"%CURRENT%/Tools/qemu/share",
+					"%APPDIR%/../Tools/qemu/share",
 					"/usr/share/qemu",
 					"/usr/share/ovmf",
 					"/usr/share/OVMF",
@@ -379,6 +382,9 @@ public static class AppLocations
 			: IsOSX ? TryFind("edk2-arm-code.fd", "/opt/homebrew/bin/qemu-system-arm32")
 			: TryFind("edk2-arm-code.fd",
 				[
+					"%CURRENT%/../Tools/qemu/share",
+					"%CURRENT%/Tools/qemu/share",
+					"%APPDIR%/../Tools/qemu/share",
 					"/usr/share/qemu",
 					"/usr/share/ovmf",
 					"/usr/share/OVMF",
@@ -404,7 +410,11 @@ public static class AppLocations
 				])
 			: IsOSX ? TryFind("edk2-aarch64-code.fd", "/opt/homebrew/bin/qemu-system-aarch64")
 			: TryFind("edk2-aarch64-code.fd",
-				[
+				[					"%CURRENT%/../Tools/qemu/share",
+					"%CURRENT%/Tools/qemu/share",
+					"%APPDIR%/../Tools/qemu/share",					"%CURRENT%/../Tools/qemu/share",
+					"%CURRENT%/Tools/qemu/share",
+					"%APPDIR%/../Tools/qemu/share",
 					"/usr/share/qemu",
 					"/usr/share/ovmf",
 					"/usr/share/OVMF",

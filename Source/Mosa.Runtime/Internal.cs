@@ -961,6 +961,12 @@ public static class Internal
 		System.Environment.FailFast("Unhandled managed exception; depth=" + depth);
 	}
 
+	[NoSafePoint]
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	public static void NotifyUnhandledException(Pointer exceptionObject)
+	{
+	}
+
 	public static void Fault(uint code, uint extra = 0)
 	{
 		const string digits = "0123456789ABCDEF";

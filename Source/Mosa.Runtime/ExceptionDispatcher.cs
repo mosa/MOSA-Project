@@ -14,12 +14,14 @@ public static class ExceptionDispatcher
 		var exceptionType = new TypeDefinition(Internal.GetTypeDefinition(exceptionObject));
 		if (initialStackFrame.IsNull)
 		{
+			Internal.NotifyUnhandledException(exceptionObject);
 			platform.UnhandledException(exceptionObject, 0, initialStackFrame);
 			return;
 		}
 
+		var stackBounds = StackBoundsSupport.GetBounds(initialStackFrame);
 		var stackFrame = initialStackFrame;
-		var hasActiveFilter = TryFindActiveFilter(platform, initialStackFrame, out var activeFilter, out var activeCleanup);
+		var hasActiveFilter = TryFindActiveFilter(platform, initialStackFrame, stackBounds, out var activeFilter, out var activeCleanup);
 		var boundaryFrame = hasActiveFilter ? activeFilter.BoundaryFrame : Pointer.Zero;
 		var abandonedCleanup = activeCleanup.IsValid ? activeCleanup.Region : new ProtectedRegionDefinition(Pointer.Zero);
 		var abandonedCleanupFrame = activeCleanup.IsValid ? activeCleanup.Context.ProtectedFrame : Pointer.Zero;
@@ -34,7 +36,7 @@ public static class ExceptionDispatcher
 			if (hasActiveFilter && stackFrame == boundaryFrame)
 				break;
 
-			var header = ReadFrame(stackFrame, stackFrame);
+			var header = ReadFrame(stackFrame, stackFrame, stackBounds);
 			if (header.Status == StackFrameReadStatus.Terminal || header.ReturnAddress == 0)
 				break;
 
@@ -75,11 +77,14 @@ public static class ExceptionDispatcher
 				break;
 			}
 
-			var header = ReadFrame(stackFrame, stackFrame);
+			var header = ReadFrame(stackFrame, stackFrame, stackBounds);
 			if (header.Status == StackFrameReadStatus.Terminal || header.ReturnAddress == 0)
 			{
 				if (!handlerAccepted)
+				{
+					Internal.NotifyUnhandledException(exceptionObject);
 					platform.UnhandledException(exceptionObject, i, initialStackFrame);
+				}
 
 				break;
 			}
@@ -108,14 +113,15 @@ public static class ExceptionDispatcher
 		if (handlerAccepted)
 			JumpToHandler(platform, accepted.Method, accepted.ProtectedFrame, accepted.Region, exceptionObject, isLocalHandler);
 
+		Internal.NotifyUnhandledException(exceptionObject);
 		platform.UnhandledException(exceptionObject, 0, initialStackFrame);
 		Internal.Fault(0XBAD00002);
 	}
 
-	private static StackFrameHeader ReadFrame(Pointer stackFrame, Pointer minimumPreviousFrame)
+	private static StackFrameHeader ReadFrame(Pointer stackFrame, Pointer minimumPreviousFrame, StackFrameBounds stackBounds)
 	{
 		var header = StackFrameWalker.Read(new NativeStackFrameWords(), stackFrame.ToUInt64(), (uint)Pointer.Size,
-			StackBoundsSupport.GetBounds(stackFrame), minimumPreviousFrame.IsNull ? null : minimumPreviousFrame.ToUInt64());
+			stackBounds, minimumPreviousFrame.IsNull ? null : minimumPreviousFrame.ToUInt64());
 		if (header.Status == StackFrameReadStatus.Invalid)
 			Internal.Fault(0XBAD00003, stackFrame.ToUInt32());
 
@@ -123,17 +129,17 @@ public static class ExceptionDispatcher
 	}
 
 	private static bool TryFindActiveFilter(ExceptionDispatchPlatform platform, Pointer initialStackFrame,
-		out ActiveExceptionFilter active, out ActiveExceptionFilter activeCleanup)
+		StackFrameBounds stackBounds, out ActiveExceptionFilter active, out ActiveExceptionFilter activeCleanup)
 	{
 		active = new ActiveExceptionFilter();
 		activeCleanup = new ActiveExceptionFilter();
 		var stackFrame = initialStackFrame;
-		if (TryFindDirectFunclet(platform, initialStackFrame, out activeCleanup))
+		if (TryFindDirectFunclet(platform, initialStackFrame, stackBounds, out activeCleanup))
 			return false;
 
 		while (!stackFrame.IsNull)
 		{
-			var header = ReadFrame(stackFrame, stackFrame);
+			var header = ReadFrame(stackFrame, stackFrame, stackBounds);
 			if (header.Status == StackFrameReadStatus.Terminal || header.ReturnAddress == 0)
 				break;
 
@@ -188,13 +194,13 @@ public static class ExceptionDispatcher
 	}
 
 	private static bool TryFindDirectFunclet(ExceptionDispatchPlatform platform, Pointer stackFrame,
-		out ActiveExceptionFilter activeCleanup)
+		StackFrameBounds stackBounds, out ActiveExceptionFilter activeCleanup)
 	{
 		activeCleanup = new ActiveExceptionFilter();
 		if (stackFrame.IsNull)
 			return false;
 
-		var header = ReadFrame(stackFrame, stackFrame);
+		var header = ReadFrame(stackFrame, stackFrame, stackBounds);
 		if (header.Status != StackFrameReadStatus.Valid || header.ReturnAddress == 0)
 			return false;
 

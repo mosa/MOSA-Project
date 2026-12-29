@@ -13,6 +13,12 @@ public class MosaUnitTestAttribute : Attribute
 
 	public String Platform { get; set; }
 
+	/// <summary>Opts into exact observation on the unhandled-exception path before platform fail-fast.</summary>
+	public bool ExpectTermination { get; set; }
+
+	/// <summary>Expected packed cleanup trace for an opt-in unhandled-termination test.</summary>
+	public long ExpectedTerminationTrace { get; set; }
+
 	public int TimeoutMilliseconds
 	{
 		get => timeoutMilliseconds;
