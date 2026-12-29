@@ -31,6 +31,20 @@ internal static class Program
 			mosaSettings.SetDefaultSettings();
 			SetDefaultSettings(mosaSettings);
 			mosaSettings.LoadArguments(args);
+
+			if (mosaSettings.SerialValidateOnly)
+			{
+				if (string.IsNullOrWhiteSpace(mosaSettings.SerialDebugLog))
+					throw new ArgumentException("-validate-serial-log requires a serial debug log path.");
+
+				if (string.IsNullOrWhiteSpace(mosaSettings.SerialValidateRules))
+					throw new ArgumentException("-validate-serial-log requires -validation-checks.");
+
+				var validation = SerialLogValidation.Parse(File.ReadAllText(mosaSettings.SerialValidateRules));
+
+				return validation.ValidateFile(mosaSettings.SerialDebugLog, OutputStatus) ? 0 : 1;
+			}
+
 			mosaSettings.NormalizeSettings();
 			mosaSettings.ResolveDefaults();
 			SetRequiredSettings(mosaSettings);
@@ -53,9 +67,13 @@ internal static class Program
 			{
 				var starter = new Starter(Builder.MosaSettings, compilerHooks, Builder.Linker);
 
-				if (!starter.Launch())
+				var launched = starter.Launch();
+				var validated = string.IsNullOrWhiteSpace(starter.MosaSettings.SerialValidateRules)
+					|| (starter.SerialLogCaptured && starter.ValidateSerialLog());
+
+				if (!launched || !validated)
 				{
-					OutputStatus("Aborting! A launch error has occurred.");
+					OutputStatus("Aborting! A launch or validation error has occurred.");
 					return 1;
 				}
 			}

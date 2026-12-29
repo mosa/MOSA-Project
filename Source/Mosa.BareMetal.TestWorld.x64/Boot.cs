@@ -24,6 +24,15 @@ public static class Boot
 		Console.WriteLine();
 
 		BootOptions.SetupStaticOptions();
+		if (BootOptions.IsValue("x64-exception-filter-test", "1"))
+		{
+			BootSettings.EnableDebugOutput = true;
+			Debug.Enable();
+			ExceptionFilterSerialProbe.Run();
+			while (true)
+				Mosa.Runtime.x64.Native.Hlt();
+		}
+
 		if (BootOptions.IsValue("x64-wakeup-test", "1"))
 		{
 			BootSettings.EnableDebugOutput = true;

@@ -302,6 +302,7 @@ internal static class WindowsDesktop
 		var showWallpaperStages = true;
 		var displayedProgress = 0;
 		Debug.WriteLineM1("I", "nova", "desktop.started");
+		Debug.WriteLineM1("I", "nova", "desktop.processors_online", "count", (ulong)Environment.ProcessorCount);
 		if (startupTrace) ShowProgress(display, "Starting event loop...", 3);
 
 		for (;;)

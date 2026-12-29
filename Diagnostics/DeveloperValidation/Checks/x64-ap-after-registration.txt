@@ -1,0 +1,12 @@
+1, slot revoked, contains "x64_scheduler.processor_revoked slot=1 apic_id=1"
+2, registration rejected, contains "x64_scheduler.after_registration_rejected"
+3, three processors online, contains "topology.started slots=4 started=3"
+4, ordinary pinned threads completed on BSP, contains "topology.revoked_pinned_ok"
+5, pinned threads redirected, count "scheduler thread.processor_redirected slot=1" == 2
+6, processor worker skipped, contains "scheduler processor_worker.slot_revoked slot=1"
+7, mapping after revocation, contains "topology.revoked_mapping_ok"
+8, surviving workers, contains "topology.parallel_workers_ok"
+9, work completed, contains "topology.revoked_work_ok"
+10, boot completed, contains "##PASS##"
+11, no fatal, not-contains "Fatal"
+12, no kill, not-contains "##KILL##"

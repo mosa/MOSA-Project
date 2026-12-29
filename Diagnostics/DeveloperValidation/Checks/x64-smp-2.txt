@@ -1,0 +1,6 @@
+1, two processors online, contains "topology.started slots=2 started=2"
+2, secondary scheduler running, contains "topology.idle slot=1 ticks="
+3, parallel workers ready, contains "topology.parallel_workers_ok"
+4, boot completed, contains "##PASS##"
+5, no fatal, not-contains "Fatal"
+6, no kill, not-contains "##KILL##"
