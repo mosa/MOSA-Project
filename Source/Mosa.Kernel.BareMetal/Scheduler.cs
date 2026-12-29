@@ -27,6 +27,7 @@ public static class Scheduler
 	private static Thread[] RetiringThreads;
 	private static int[] StartedProcessors;
 	private static int[] runnableThreadCounts;
+	private static int[] coreBySlot;
 	private static int[] idleStates;
 	private static int[] wakeupsSent;
 	private static int[] wakeupsReceived;
@@ -253,14 +254,14 @@ public static class Scheduler
 		Debug.WriteLineM1("D", "scheduler", "start.complete");
 	}
 
-	/// <summary>Creates a thread on the least-loaded scheduler processor slot.</summary>
+	/// <summary>Creates a thread on a least-loaded physical core and logical processor.</summary>
 	/// <remarks>Equal loads prefer secondary slots; threads remain bound to their assigned processor and do not migrate.</remarks>
 	public static uint CreateThread(ThreadStart thread)
 	{
 		return CreateThread(thread, DefaultStackSize, -1).Index;
 	}
 
-	/// <summary>Creates a named thread on the least-loaded scheduler processor slot.</summary>
+	/// <summary>Creates a named thread on a least-loaded physical core and logical processor.</summary>
 	/// <remarks>Equal loads prefer secondary slots; threads remain bound to their assigned processor and do not migrate.</remarks>
 	public static uint CreateThread(ThreadStart thread, string name)
 	{
@@ -277,7 +278,7 @@ public static class Scheduler
 		return CreateThread(thread, DefaultStackSize, -1, false, name, priority).Index;
 	}
 
-	/// <summary>Creates a recyclable thread on the least-loaded scheduler processor slot.</summary>
+	/// <summary>Creates a recyclable thread on a least-loaded physical core and logical processor.</summary>
 	public static Thread CreateRecyclableThread(ThreadStart thread, string name, SchedulerPriority priority)
 	{
 		Thread.GetPriorityValue(priority);
@@ -591,6 +592,15 @@ public static class Scheduler
 		RetiringThreads = new Thread[processorSlotCount];
 		StartedProcessors = new int[processorSlotCount];
 		runnableThreadCounts = new int[processorSlotCount];
+		ProcessorTopologyInfo[] topology = null;
+		if (ProcessorInformation.TopologySlotCount == processorSlotCount)
+		{
+			topology = new ProcessorTopologyInfo[processorSlotCount];
+			for (var slot = 0; slot < processorSlotCount; slot++)
+				topology[slot] = ProcessorInformation.GetTopology(slot);
+		}
+
+		coreBySlot = SchedulerDispatch.BuildCoreMap(topology, processorSlotCount);
 		idleStates = new int[processorSlotCount];
 		wakeupsSent = new int[processorSlotCount];
 		wakeupsReceived = new int[processorSlotCount];
@@ -718,7 +728,7 @@ public static class Scheduler
 		var interruptState = Platform.Interrupt.SaveAndDisable();
 		try
 		{
-			return SchedulerDispatch.SelectLeastLoadedAndReserve(runnableThreadCounts);
+			return SchedulerDispatch.SelectLeastLoadedAndReserve(runnableThreadCounts, coreBySlot);
 		}
 		finally
 		{

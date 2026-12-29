@@ -12,9 +12,11 @@ internal static class ProcessorTopology
 {
 	internal const uint UnknownTopologyId = uint.MaxValue;
 	internal const byte UnknownCoreType = byte.MaxValue;
-	private const uint EntrySize = 40;
+	private const uint EntrySize = 52;
 	private static Pointer entries;
 	private static Pointer bootstrapStackFrame;
+	private static Pointer schedulerSlotsByApicId;
+	private static Pointer schedulerApicMapping;
 
 	public static int Count { [NoSafePoint] get; private set; }
 
@@ -23,6 +25,50 @@ internal static class ProcessorTopology
 	internal static void SetOnlineProcessorCount(int count)
 	{
 		OnlineProcessorCount = count > 0 ? count : 1;
+	}
+
+	internal static void InitializeSchedulerLookup()
+	{
+		if (!HasBootstrapApicId || !PageTable.TryGetVerifiedLocalApicMapping(out var mapping))
+		{
+			if (OnlineProcessorCount != 1)
+				Debug.Fatal();
+			return;
+		}
+
+		var slots = InitialGCMemory.AllocateMemory(256 * 4);
+		for (var id = 0u; id < 256; id++)
+			slots.Store32(id * 4, uint.MaxValue);
+
+		for (var index = 0; index < Count; index++)
+		{
+			var id = GetApicId(index);
+			var slot = id == BootstrapApicId ? 0 : GetSchedulerSlot(index);
+
+			if (!IsEnabled(index) || id >= 256 || (id != BootstrapApicId && (IsX2Apic(index) || slot == 0)))
+				continue;
+
+			if (slot >= OnlineProcessorCount || slots.Load32(id * 4) != uint.MaxValue)
+				Debug.Fatal();
+
+			slots.Store32(id * 4, (uint)slot);
+		}
+
+		if (BootstrapApicId >= 256 || slots.Load32(BootstrapApicId * 4) != 0)
+			Debug.Fatal();
+
+		schedulerSlotsByApicId = slots;
+		schedulerApicMapping = mapping;
+	}
+
+	[NoSafePoint]
+	internal static int GetCurrentSchedulerSlot()
+	{
+		if (schedulerApicMapping.IsNull)
+			return 0;
+
+		var apicId = schedulerApicMapping.Load32(0x20) >> 24;
+		return (int)schedulerSlotsByApicId.Load32(apicId * 4);
 	}
 
 	public static ulong LocalApicAddress { get; private set; }
@@ -65,6 +111,9 @@ internal static class ProcessorTopology
 			entry.Store32(28, UnknownTopologyId);
 			entry.Store32(32, UnknownTopologyId);
 			entry.Store8(36, UnknownCoreType);
+			entry.Store32(40, UnknownTopologyId);
+			entry.Store32(44, UnknownTopologyId);
+			entry.Store32(48, UnknownTopologyId);
 		}
 
 		HasBootstrapApicId = false;
@@ -128,6 +177,64 @@ internal static class ProcessorTopology
 	internal static uint GetSiblingIndex(int index) => GetEntry(index).Load32(32);
 
 	internal static byte GetCoreType(int index) => GetEntry(index).Load8(36);
+
+	[NoSafePoint]
+	internal static void SetCurrentTopology(uint apicId, uint package, uint core, uint group, uint sibling, uint rank, uint shifts)
+	{
+		for (var index = 0; index < Count; index++)
+		{
+			if (GetApicId(index) != apicId || !IsEnabled(index))
+				continue;
+
+			var entry = GetEntry(index);
+			entry.Store32(24, package);
+			entry.Store32(28, core);
+			entry.Store32(32, sibling);
+			entry.Store32(40, group);
+			entry.Store32(44, rank);
+			entry.Store32(48, shifts);
+			return;
+		}
+	}
+
+	internal static void PublishSchedulerTopology()
+	{
+		ProcessorInformation.InitializeTopology(OnlineProcessorCount);
+		if (!HasBootstrapApicId)
+			return;
+
+		var shifts = UnknownTopologyId;
+		var inconsistent = false;
+		for (var index = 0; index < Count; index++)
+		{
+			var id = GetApicId(index);
+			if (!IsEnabled(index) || (id != BootstrapApicId && GetSchedulerSlot(index) == 0))
+				continue;
+
+			var current = GetEntry(index).Load32(48);
+			if (current == UnknownTopologyId)
+				continue;
+			if (shifts != UnknownTopologyId && shifts != current)
+				inconsistent = true;
+			shifts = current;
+		}
+
+		for (var index = 0; index < Count; index++)
+		{
+			var id = GetApicId(index);
+			var slot = id == BootstrapApicId ? 0 : GetSchedulerSlot(index);
+			if (!IsEnabled(index) || (id != BootstrapApicId && slot == 0))
+				continue;
+
+			var entry = GetEntry(index);
+			var info = inconsistent || entry.Load32(24) == UnknownTopologyId
+				? ProcessorTopologyInfo.CreateUnknown(slot, id)
+				: new ProcessorTopologyInfo(slot, id, entry.Load32(24), entry.Load32(28), entry.Load32(40),
+					entry.Load32(32), entry.Load32(44), UnknownCoreType, ProcessorTopologyInfo.UnknownCacheSize,
+					ProcessorTopologyInfo.UnknownCacheSize, ProcessorTopologyInfo.UnknownCacheSize);
+			ProcessorInformation.SetTopology(info);
+		}
+	}
 
 	internal static void SetStartupResources(int index, Pointer handoff, Pointer stack)
 	{

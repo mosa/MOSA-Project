@@ -64,7 +64,7 @@ internal static class ApStartup
 		IsEnabled = false;
 		StartupCompleted = false;
 		ProcessorInformation.InitializeTopology(1);
-		ProcessorInformation.SetTopology(X64ProcessorTopology.ReadCurrentProcessor(0, bootstrapApicId));
+		ProcessorInformation.SetTopology(ProcessorTopologyDiscovery.CaptureCurrentProcessor(0, bootstrapApicId));
 	}
 
 	private static class NativeMethods
@@ -134,7 +134,7 @@ internal static class ApStartup
 			apicIdsBySlot[slot] = id;
 			topologyByStartupSlot[slot] = ProcessorTopologyInfo.CreateUnknown(slot, id);
 		}
-		topologyByStartupSlot[0] = X64ProcessorTopology.ReadCurrentProcessor(0, bspId);
+		topologyByStartupSlot[0] = ProcessorTopologyDiscovery.CaptureCurrentProcessor(0, bspId);
 		ready = new int[(int)count];
 		timerCounts = new uint[(int)count];
 
@@ -409,7 +409,7 @@ internal static class ApStartup
 			while (Interlocked.CompareExchange(ref lateProbeRelease, 0, 0) == 0)
 				Native.Pause();
 		}
-		topologyByStartupSlot[startupSlot] = X64ProcessorTopology.ReadCurrentProcessor(startupSlot, id);
+		topologyByStartupSlot[startupSlot] = ProcessorTopologyDiscovery.CaptureCurrentProcessor(startupSlot, id);
 		if (Interlocked.CompareExchange(ref ready[startupSlot], 1, 0) != 0)
 		{
 			if (injectLateReady && startupSlot == 1)

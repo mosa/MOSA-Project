@@ -13,6 +13,20 @@ public static class Boot
 	{
 		Debug.WriteLineM1("I", "boot", "kernel.entry", "arch", "x86");
 
+		if (BootOptions.IsValue("scheduler-lock-stress-test", "1"))
+		{
+			SchedulerLockStressProbe.Prepare();
+			Scheduler.Start();
+			Debug.Fatal();
+		}
+
+		if (BootOptions.IsValue("scheduler-placement-test", "1"))
+		{
+			SchedulerPlacementProbe.Prepare();
+			Scheduler.Start();
+			Debug.Fatal();
+		}
+
 		if (BootOptions.IsValue("x86-smp-validation", "1"))
 		{
 			validationWorkers = new int[Scheduler.ProcessorSlotCount];
@@ -51,6 +65,19 @@ public static class Boot
 	{
 		var slots = validationWorkers.Length;
 		var started = Scheduler.StartedProcessorCount;
+
+		if (ProcessorInformation.TopologySlotCount != slots)
+			Debug.Fatal();
+
+		for (var slot = 0; slot < slots; slot++)
+		{
+			var processor = ProcessorInformation.GetTopology(slot);
+
+			Debug.WriteLine("topology.slot slot=" + slot + " apic_id=" + processor.ApicId + " package=" + processor.PackageId +
+				" core=" + processor.CoreId + " sibling=" + processor.SiblingIndex + " group=" + processor.SiblingGroup +
+				" rank=" + processor.PlacementRank + " type=" + processor.CoreType + " l1d=" + processor.L1DataCacheBytes +
+				" l1i=" + processor.L1InstructionCacheBytes + " l2=" + processor.L2CacheBytes);
+		}
 
 		Debug.WriteLine("x86.topology.started slots=" + slots + " started=" + started);
 		Debug.WriteLine("x86.scheduler.running slot=0");

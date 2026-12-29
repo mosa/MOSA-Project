@@ -6,73 +6,19 @@ using Mosa.Runtime.x64;
 
 namespace Mosa.Kernel.BareMetal.x64;
 
-internal struct X64ProcessorTopologyDecoder
-{
-	private uint smtShift;
-	private uint packageShift;
-	private uint logicalPerCore;
-	private bool hasSmtLevel;
-	private bool hasCoreLevel;
-	private bool hasLevel;
-
-	internal bool AddLevel(uint levelType, uint shift, uint logicalCount)
-	{
-		if (levelType is < 1 or > 5 || shift > 31 || logicalCount == 0 ||
-			logicalCount > (1u << (int)shift) || (hasLevel && shift < packageShift))
-			return false;
-		hasLevel = true;
-		packageShift = shift;
-		if (levelType == 1)
-		{
-			if (hasSmtLevel)
-				return false;
-			smtShift = shift;
-			logicalPerCore = logicalCount;
-			hasSmtLevel = true;
-		}
-		else if (levelType == 2)
-		{
-			if (hasCoreLevel || (hasSmtLevel &&
-				(logicalCount < logicalPerCore || logicalCount % logicalPerCore != 0)))
-				return false;
-			hasCoreLevel = true;
-		}
-		return true;
-	}
-
-	internal bool TryGetTopology(uint apicId, out uint packageId, out uint coreId,
-		out uint siblingGroup, out uint siblingIndex, out uint placementRank, out uint threadsPerCore)
-	{
-		packageId = coreId = siblingGroup = siblingIndex = placementRank = threadsPerCore = 0;
-		if (!hasCoreLevel || packageShift < smtShift)
-			return false;
-		var coreBits = packageShift - smtShift;
-		var coreMask = coreBits == 32 ? uint.MaxValue : coreBits == 0 ? 0 : (1u << (int)coreBits) - 1;
-		var siblingMask = smtShift == 0 ? 0 : (1u << (int)smtShift) - 1;
-		packageId = packageShift == 0 ? apicId : apicId >> (int)packageShift;
-		coreId = (apicId >> (int)smtShift) & coreMask;
-		siblingIndex = apicId & siblingMask;
-		siblingGroup = apicId >> (int)smtShift;
-		placementRank = siblingIndex;
-		threadsPerCore = hasSmtLevel ? logicalPerCore : 1u;
-		return true;
-	}
-}
-
-internal static class X64ProcessorTopology
+internal static class ProcessorTopologyDiscovery
 {
 	private const uint TopologyLeafV2 = 0x1F;
 	private const uint TopologyLeaf = 0x0B;
 	private const uint CacheLeaf = 4;
 	private const uint CoreTypeLeaf = 0x1A;
 
-	internal static ProcessorTopologyInfo ReadCurrentProcessor(int slot, uint expectedApicId)
+	internal static ProcessorTopologyInfo CaptureCurrentProcessor(int slot, uint expectedApicId)
 	{
 		var maxLeaf = (uint)Native.CpuIdRAX(0, 0);
-		var topology = new X64ProcessorTopologyDecoder();
-		var topologyValid = false;
-		if (maxLeaf >= TopologyLeafV2)
-			topologyValid = TryReadTopology(TopologyLeafV2, expectedApicId, ref topology);
+		var topology = new ProcessorTopologyDecoder();
+		var topologyValid = maxLeaf >= TopologyLeafV2 && TryReadTopology(TopologyLeafV2, expectedApicId, ref topology) &&
+			topology.TryGetTopology(expectedApicId, out _, out _, out _, out _, out _, out _);
 		if (!topologyValid && maxLeaf >= TopologyLeaf)
 		{
 			topology = default;
@@ -122,7 +68,7 @@ internal static class X64ProcessorTopology
 	internal static bool IsPrivateCache(uint eax, uint threadsPerCore) =>
 		((eax >> 14) & 0xFFF) + 1 <= threadsPerCore;
 
-	private static bool TryReadTopology(uint leaf, uint expectedApicId, ref X64ProcessorTopologyDecoder topology)
+	private static bool TryReadTopology(uint leaf, uint expectedApicId, ref ProcessorTopologyDecoder topology)
 	{
 		var foundLevel = false;
 		for (ulong subleaf = 0; subleaf < 32; subleaf++)
@@ -132,13 +78,13 @@ internal static class X64ProcessorTopology
 			var ecx = (uint)Native.CpuIdRCX(leaf, subleaf);
 			var edx = (uint)Native.CpuIdRDX(leaf, subleaf);
 			var levelType = (ecx >> 8) & 0xFF;
-			if (levelType == 0 || ebx == 0)
-				break;
+			if (levelType == 0 || (ebx & 0xFFFF) == 0)
+				return foundLevel;
 			if (edx != expectedApicId || !topology.AddLevel(levelType, eax & 0x1F, ebx & 0xFFFF))
 				return false;
 			foundLevel = true;
 		}
-		return foundLevel;
+		return false;
 	}
 
 	private static void ReadPrivateCaches(uint maxLeaf, uint threadsPerCore,

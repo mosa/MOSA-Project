@@ -24,6 +24,24 @@ public static class Boot
 		Console.WriteLine();
 
 		BootOptions.SetupStaticOptions();
+		if (BootOptions.IsValue("scheduler-lock-stress-test", "1"))
+		{
+			BootSettings.EnableDebugOutput = true;
+			Debug.Enable();
+			SchedulerLockStressProbe.Prepare();
+			Scheduler.Start();
+			Debug.Fatal();
+		}
+
+		if (BootOptions.IsValue("scheduler-placement-test", "1"))
+		{
+			BootSettings.EnableDebugOutput = true;
+			Debug.Enable();
+			SchedulerPlacementProbe.Prepare();
+			Scheduler.Start();
+			Debug.Fatal();
+		}
+
 		if (BootOptions.IsValue("x64-exception-filter-test", "1"))
 		{
 			BootSettings.EnableDebugOutput = true;
