@@ -494,16 +494,22 @@ public partial class MosaSettings
 		set => Settings.SetValue(Name.Launcher_Test, value);
 	}
 
-	public string LauncherValidationChecks
+	public string SerialValidateRules
 	{
-		get => Settings.GetValue(Name.Launcher_ValidationChecks, null);
-		set => Settings.SetValue(Name.Launcher_ValidationChecks, value);
+		get => Settings.GetValue(Name.SerialValidateRules, null);
+		set => Settings.SetValue(Name.SerialValidateRules, value);
 	}
 
-	public string LauncherSerialDebugLog
+	public bool SerialValidateOnly
 	{
-		get => Settings.GetValue(Name.Launcher_SerialDebugLog, null);
-		set => Settings.SetValue(Name.Launcher_SerialDebugLog, value);
+		get => Settings.GetValue(Name.SerialValidateOnly, false);
+		set => Settings.SetValue(Name.SerialValidateOnly, value);
+	}
+
+	public string SerialDebugLog
+	{
+		get => Settings.GetValue(Name.SerialDebugLog, null);
+		set => Settings.SetValue(Name.SerialDebugLog, value);
 	}
 
 	public bool LauncherSerial
@@ -1185,6 +1191,11 @@ public partial class MosaSettings
 
 	public void ResolveFileAndPathSettings()
 	{
+		if (SerialDebugLog == "%DEFAULT%" || (!string.IsNullOrWhiteSpace(SerialValidateRules) && string.IsNullOrWhiteSpace(SerialDebugLog)))
+		{
+			SerialDebugLog = "serial.log";
+		}
+
 		string baseFilename;
 
 		if (OutputFile != null && OutputFile != "%DEFAULT%")

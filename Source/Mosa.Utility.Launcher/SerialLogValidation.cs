@@ -103,6 +103,33 @@ public sealed class SerialLogValidation
 		return failures;
 	}
 
+	public bool ValidateFile(string logPath, Action<string> output, IEnumerable<string> errors = null)
+	{
+		ArgumentNullException.ThrowIfNull(output);
+		var failures = errors == null ? new List<string>() : new List<string>(errors);
+		var report = new System.Text.StringBuilder();
+
+		failures.AddRange(Evaluate(File.ReadAllText(logPath)));
+
+		foreach (var failure in failures)
+		{
+			output(failure);
+			report.AppendLine(failure);
+		}
+
+		var result = failures.Count == 0 ? "Validation Result: PASSED" : "Validation Result: FAILED";
+
+		output(result);
+		report.AppendLine(result);
+
+		var reportPath = logPath + ".validation.txt";
+
+		File.WriteAllText(reportPath, report.ToString());
+		output($"Validation report: {reportPath}");
+
+		return failures.Count == 0;
+	}
+
 	private static bool CompareCount(string log, Check check)
 	{
 		if (check.Text.Length == 0)

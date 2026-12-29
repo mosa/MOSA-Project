@@ -447,8 +447,11 @@ public partial class MainWindow : Window
 		}
 
 		var starter = new Starter(Builder.MosaSettings, CompilerHooks, Builder.Linker);
+		var launched = starter.Launch(true);
+		var validated = string.IsNullOrWhiteSpace(starter.MosaSettings.SerialValidateRules)
+			|| (starter.SerialLogCaptured && starter.ValidateSerialLog());
 
-		if (!starter.Launch(true))
+		if (!launched || !validated)
 			return;
 
 		if (MosaSettings.LauncherExit) Close();

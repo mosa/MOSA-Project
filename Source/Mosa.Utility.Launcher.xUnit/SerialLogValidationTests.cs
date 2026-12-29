@@ -64,4 +64,30 @@ public class SerialLogValidationTests
 		Assert.Contains("count \"b\" == 2", failures[0]);
 		Assert.Contains("3 (third)", failures[1]);
 	}
+
+	[Fact]
+	public void ValidatesSavedLogAndKeepsCaptureErrors()
+	{
+		var path = Path.GetTempFileName();
+		var output = new List<string>();
+		var validation = SerialLogValidation.Parse("1, marker, contains \"done\"");
+
+		try
+		{
+			File.WriteAllText(path, "done");
+			Assert.True(validation.ValidateFile(path, output.Add));
+			Assert.Equal("done", File.ReadAllText(path));
+			Assert.Equal("Validation Result: PASSED", File.ReadAllLines(path + ".validation.txt")[0]);
+
+			output.Clear();
+			Assert.False(validation.ValidateFile(path, output.Add, new[] { "Serial capture failed" }));
+			Assert.Equal(new[] { "Serial capture failed", "Validation Result: FAILED" }, File.ReadAllLines(path + ".validation.txt"));
+			Assert.Contains("Serial capture failed", output);
+		}
+		finally
+		{
+			File.Delete(path);
+			File.Delete(path + ".validation.txt");
+		}
+	}
 }

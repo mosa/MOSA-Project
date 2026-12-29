@@ -19,7 +19,9 @@ public class SimpleTCP : IDisposable
 
 	public OnStatusUpdateHandler OnStatusUpdate { get; set; }
 
-	public bool IsConnected => tcpClient is { Connected: true };
+	public bool IsConnected => !receiveClosed && tcpClient is { Connected: true };
+
+	internal Exception ReceiveError { get; private set; }
 
 	public bool HasData
 	{
@@ -55,6 +57,8 @@ public class SimpleTCP : IDisposable
 	private static readonly byte[] Empty = Array.Empty<byte>();
 
 	private volatile int lines;
+	private volatile bool receiveClosed;
+	private volatile bool disconnectRequested;
 
 	#endregion Private Members
 
@@ -87,6 +91,9 @@ public class SimpleTCP : IDisposable
 				NoDelay = true
 			};
 
+			disconnectRequested = false;
+			receiveClosed = false;
+			ReceiveError = null;
 			stream = tcpClient.GetStream();
 			SetReadCallBack();
 		}
@@ -166,6 +173,9 @@ public class SimpleTCP : IDisposable
 	{
 		if (disposing)
 		{
+			disconnectRequested = true;
+			receiveClosed = true;
+
 			stream?.Dispose();
 			stream = null;
 			tcpClient?.Dispose();
@@ -257,7 +267,7 @@ public class SimpleTCP : IDisposable
 		if (!IsConnected)
 			return;
 
-		stream.BeginRead(receiveBuffer, 0, receiveBuffer.Length, ReadAsyncCallback, null);
+		stream.BeginRead(receiveBuffer, 0, receiveBuffer.Length, ReadAsyncCallback, stream);
 	}
 
 	private void ReadAsyncCallback(IAsyncResult ar)
@@ -266,7 +276,10 @@ public class SimpleTCP : IDisposable
 		{
 			lock (receivedData)
 			{
-				var bytes = stream.EndRead(ar);
+				var bytes = ((NetworkStream)ar.AsyncState).EndRead(ar);
+
+				if (bytes == 0)
+					receiveClosed = true;
 
 				for (var i = 0; i < bytes; i++)
 				{
@@ -278,9 +291,14 @@ public class SimpleTCP : IDisposable
 				}
 			}
 		}
-		catch (Exception)
+		catch (Exception exception) when (exception is IOException or SocketException or ObjectDisposedException)
 		{
-			Disconnect();
+			if (disconnectRequested)
+				return;
+
+			ReceiveError = exception;
+			receiveClosed = true;
+			Output($"Serial receive failed: {exception.Message}");
 		}
 		finally
 		{

@@ -34,6 +34,9 @@ public class Starter : BaseLauncher
 	}
 
 	private readonly object lockObject = new object();
+	private List<string> serialCaptureErrors;
+
+	public bool SerialLogCaptured { get; private set; }
 
 	public Starter(MosaSettings mosaSettings, CompilerHooks compilerHooks)
 		: base(mosaSettings, compilerHooks) { }
@@ -45,22 +48,24 @@ public class Starter : BaseLauncher
 	{
 		IsSuccessful = false;
 		Process = null;
+		SerialLogCaptured = false;
+		serialCaptureErrors = null;
 
 		try
 		{
-			if (MosaSettings.LauncherValidationChecks != null)
-				return LaunchValidation();
+			var captureSerialLog = !string.IsNullOrWhiteSpace(MosaSettings.SerialDebugLog);
 
-			if (MosaSettings.LauncherTest)
+			if (MosaSettings.LauncherTest && !captureSerialLog)
 				return LaunchTestWithRetry();
 
 			Process = LaunchVM();
+
 			if (Process == null)
 				return false;
 
 			ConfigureProcessStartInfo?.Invoke(Process.StartInfo);
 
-			if (MosaSettings.LauncherSerial)
+			if (MosaSettings.LauncherSerial && !captureSerialLog)
 			{
 				IsSuccessful = StartSerialMonitor(Process);
 				return IsSuccessful;
@@ -77,9 +82,32 @@ public class Starter : BaseLauncher
 			}
 
 			Process.Start();
+
 			if (CaptureStandardError)
 				Process.BeginErrorReadLine();
+
 			PositionQemuWindow(Process);
+
+			if (captureSerialLog)
+			{
+				serialCaptureErrors = CaptureSerialLog(Process, MosaSettings.EmulatorSerialHost, MosaSettings.EmulatorSerialPort,
+					MosaSettings.EmulatorMaxRuntime, MosaSettings.SerialDebugLog, OutputStatus);
+
+				SerialLogCaptured = true;
+
+				foreach (var error in serialCaptureErrors)
+					OutputStatus(error);
+
+				IsSuccessful = serialCaptureErrors.Count == 0;
+
+				if (MosaSettings.LauncherTest && string.IsNullOrWhiteSpace(MosaSettings.SerialValidateRules))
+				{
+					IsSuccessful = IsSuccessful && File.ReadAllText(MosaSettings.SerialDebugLog).Contains("##PASS##", StringComparison.Ordinal);
+					OutputStatus(IsSuccessful ? "Test Result: PASSED" : "Test Result: FAILED");
+				}
+
+				return IsSuccessful;
+			}
 
 			if (MosaSettings.LaunchDebugger)
 				LaunchDebugger();
@@ -104,33 +132,144 @@ public class Starter : BaseLauncher
 		return IsSuccessful;
 	}
 
-	private bool LaunchValidation()
+	public bool ValidateSerialLog()
 	{
-		var logPath = MosaSettings.LauncherSerialDebugLog;
-		if (string.IsNullOrWhiteSpace(logPath))
-			logPath = Path.Combine(MosaSettings.TemporaryFolder, "serial-debug.log");
+		if (!SerialLogCaptured)
+			throw new InvalidOperationException("A serial debug log must be captured before validation.");
 
+		var logPath = MosaSettings.SerialDebugLog;
 		SerialLogValidation validation;
+
 		try
 		{
-			validation = SerialLogValidation.Parse(File.ReadAllText(MosaSettings.LauncherValidationChecks));
+			validation = SerialLogValidation.Parse(File.ReadAllText(MosaSettings.SerialValidateRules));
 		}
 		catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or FormatException or ArgumentException)
 		{
 			var message = $"Validation setup failed: {exception.Message}";
+
 			OutputStatus(message);
-			File.WriteAllText(logPath + ".validation.txt", message + Environment.NewLine);
+			File.WriteAllText(logPath + ".validation.txt", string.Join(Environment.NewLine, serialCaptureErrors.Append(message)) + Environment.NewLine);
+
 			return false;
 		}
 
-		Process = LaunchVM();
-		if (Process == null)
-			return false;
+		return validation.ValidateFile(logPath, OutputStatus, serialCaptureErrors);
+	}
 
-		ConfigureProcessStartInfo?.Invoke(Process.StartInfo);
-		IsSuccessful = VmSerialValidation.Run(Process, MosaSettings.EmulatorSerialHost, MosaSettings.EmulatorSerialPort,
-			MosaSettings.EmulatorMaxRuntime, validation, logPath, OutputStatus);
-		return IsSuccessful;
+	private static List<string> CaptureSerialLog(Process process, string host, ushort port, int timeoutSeconds, string logPath, Action<string> output)
+	{
+		var serial = new StringBuilder();
+		var errors = new List<string>();
+
+		try
+		{
+			if (timeoutSeconds <= 0)
+				throw new ArgumentOutOfRangeException(nameof(timeoutSeconds), "Serial capture timeout must be positive.");
+
+			using var client = new SimpleTCP();
+
+			client.OnStatusUpdate = status => output(status);
+
+			if (!client.Connect(host, port, 10000))
+			{
+				errors.Add("Serial connection timed out or the VM exited before connecting.");
+			}
+			else
+			{
+				CaptureSerial(process, client, timeoutSeconds, serial, errors);
+			}
+		}
+		catch (IOException exception)
+		{
+			errors.Add($"Serial capture failed: {exception.Message}");
+		}
+		catch (System.Net.Sockets.SocketException exception)
+		{
+			errors.Add($"Serial capture failed: {exception.Message}");
+		}
+		finally
+		{
+			try
+			{
+				if (!process.HasExited)
+					process.Kill(true);
+			}
+			catch (InvalidOperationException) when (process.HasExited)
+			{
+			}
+
+			process.WaitForExit();
+		}
+
+		File.WriteAllText(logPath, serial.ToString());
+		output($"Serial debug log: {logPath}");
+
+		return errors;
+	}
+
+	private static void CaptureSerial(Process process, SimpleTCP client, int timeoutSeconds, StringBuilder serial, List<string> errors)
+	{
+		var timer = Stopwatch.StartNew();
+		var quiet = Stopwatch.StartNew();
+		var buffer = new byte[4096];
+		var chars = new char[Encoding.UTF8.GetMaxCharCount(buffer.Length)];
+		var decoder = Encoding.UTF8.GetDecoder();
+		var markerSeen = false;
+		var completed = false;
+
+		while (timer.Elapsed < TimeSpan.FromSeconds(timeoutSeconds))
+		{
+			var bytes = client.GetBytes();
+
+			if (bytes.Length > 0)
+			{
+				var offset = 0;
+
+				while (offset < bytes.Length)
+				{
+					var count = Math.Min(buffer.Length, bytes.Length - offset);
+
+					serial.Append(chars, 0, decoder.GetChars(bytes, offset, count, chars, 0));
+					offset += count;
+				}
+
+				quiet.Restart();
+
+				var text = serial.ToString();
+
+				markerSeen = text.Contains("##PASS##", StringComparison.Ordinal) || text.Contains("##KILL##", StringComparison.Ordinal);
+			}
+			else if (!client.IsConnected)
+			{
+				if (client.ReceiveError != null)
+					errors.Add($"Serial capture failed: {client.ReceiveError.Message}");
+				else if (process.WaitForExit(1000))
+				{
+					completed = process.ExitCode == 0;
+
+					if (!completed)
+						errors.Add($"VM exited with code {process.ExitCode}.");
+				}
+				else
+					errors.Add("Serial connection closed before the VM completed.");
+
+				break;
+			}
+
+			Thread.Sleep(10);
+
+			if (markerSeen && quiet.Elapsed >= TimeSpan.FromMilliseconds(500))
+			{
+				completed = true;
+				break;
+			}
+		}
+
+		serial.Append(chars, 0, decoder.GetChars(Array.Empty<byte>(), 0, 0, chars, 0, true));
+
+		if (!completed && errors.Count == 0)
+			errors.Add("Serial capture timed out before the run completed.");
 	}
 
 	private bool LaunchTestWithRetry()
@@ -247,7 +386,7 @@ public class Starter : BaseLauncher
 
 	private bool StartSerialMonitor(Process process)
 	{
-		var success = false; // TODO: Why is this always false?
+		var success = false;
 		var kill = false;
 
 		var client = new SimpleTCP();
@@ -298,6 +437,7 @@ public class Starter : BaseLauncher
 		}
 
 		OutputStatus("========================");
+
 		if (kill)
 			OutputStatus("Kill command received");
 
@@ -531,6 +671,7 @@ public class Starter : BaseLauncher
 					if (hostScreenSize.HasValue)
 						sb.Append($",xres={hostScreenSize.Value.Width},yres={hostScreenSize.Value.Height}");
 					break;
+
 				case "vmware": sb.Append(" -vga vmware"); break;
 				case "cirrus": sb.Append(" -vga cirrus"); break;
 				case "std": sb.Append(" -vga std"); break;
@@ -565,7 +706,7 @@ public class Starter : BaseLauncher
 
 		var serial = MosaSettings.EmulatorSerial;
 
-		if (MosaSettings.LauncherSerial || MosaSettings.LauncherTest || MosaSettings.LauncherValidationChecks != null)
+		if (MosaSettings.LauncherSerial || MosaSettings.LauncherTest || !string.IsNullOrWhiteSpace(MosaSettings.SerialDebugLog))
 			serial = "tcpserver";
 
 		switch (serial)
@@ -583,7 +724,7 @@ public class Starter : BaseLauncher
 					sb.Append(MosaSettings.EmulatorSerialHost);
 					sb.Append(':');
 					sb.Append(MosaSettings.EmulatorSerialPort);
-					sb.Append(MosaSettings.LauncherValidationChecks != null ? ",server,wait" : ",server,nowait");
+					sb.Append(!string.IsNullOrWhiteSpace(MosaSettings.SerialDebugLog) ? ",server,wait" : ",server,nowait");
 					break;
 				}
 			case "tcpclient":

@@ -94,10 +94,11 @@ public static class Name
 	public const string Launcher_PlugKorlib = "Launcher.PlugKorlib";
 	public const string Launcher_Serial = "Launcher.Serial";
 	public const string Launcher_Serial_MarkersOnly = "Launcher.Serial.MarkersOnly";
-	public const string Launcher_SerialDebugLog = "Launcher.SerialDebugLog";
+	public const string SerialDebugLog = "SerialDebugLog";
 	public const string Launcher_Start = "Launcher.Start";
 	public const string Launcher_Test = "Launcher.Test";
-	public const string Launcher_ValidationChecks = "Launcher.ValidationChecks";
+	public const string SerialValidateRules = "SerialValidateRules";
+	public const string SerialValidateOnly = "SerialValidateOnly";
 	public const string HardwareDebugger_Command = "HardwareDebugger.Command";
 	public const string HardwareDebugger_Arguments = "HardwareDebugger.Arguments";
 	public const string HardwareDebugger_Help = "HardwareDebugger.Help";

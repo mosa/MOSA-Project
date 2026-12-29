@@ -240,6 +240,10 @@ On x86 BareMetal and supported x64 Limine boots, secondary processors are enable
     -plug-korlib,Launcher.PlugKorlib,true
     -test,Launcher.Test,true
     -test,OS.BootOptions,bootoptions=serialdebug
+    -serial-debug-log,SerialDebugLog,{value}
+    -validation-checks,SerialValidateRules,{value}
+    -validate-serial-log,SerialDebugLog,{value}
+    -validate-serial-log,SerialValidateOnly,true
 
     Debugger:
     -breakpoints,Debugger.BreakpointFile,{value}

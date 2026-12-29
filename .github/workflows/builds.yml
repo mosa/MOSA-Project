@@ -87,6 +87,7 @@ jobs:
       - macos-unit-testing
       - macos-x64-unit-testing
       - windows-serial-validation
+      - linux-serial-validation
       - windows-demo-testing
       - linux-demo-testing
       - macos-demo-testing
@@ -543,15 +544,82 @@ jobs:
       - name: Verify validation rejects an intentionally failing check
         if: matrix.scenario.name == 'x64-smp-2'
         run: |
-          bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 2 -memory 512 -test -bootoptions 'x64-topology-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\validation-intentional-failure.txt' -serial-debug-log 'artifact\intentional-failure.serial-debug.log'
+          Copy-Item 'artifact\serial-debug.log' 'artifact\intentional-failure.serial-debug.log'
+          bin\Mosa.Tool.Launcher.Console.exe -validate-serial-log 'artifact\intentional-failure.serial-debug.log' -validation-checks 'Diagnostics\DeveloperValidation\Checks\validation-intentional-failure.txt'
           if ($LASTEXITCODE -ne 1) { throw 'The intentionally failing check did not fail as expected.' }
           $report = @(Get-Content 'artifact\intentional-failure.serial-debug.log.validation.txt')
           if ($report.Count -ne 2 -or $report[0] -notlike 'Check 2 (intentional missing marker) failed:*' -or $report[1] -ne 'Validation Result: FAILED') { throw 'The negative test failed for an unexpected reason.' }
+          exit 0
       - name: Upload serial debug log and validation report
         if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: serial-validation-${{ matrix.scenario.name }}
+          path: artifact
+          if-no-files-found: warn
+          retention-days: 7
+
+  linux-serial-validation:
+    name: Linux - Serial Validation - ${{ matrix.scenario.name }}
+    needs: linux-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario:
+          - { name: x64-smp-1, cores: 1, options: 'x64-topology-test=1,serialdebug' }
+          - { name: x64-smp-2, cores: 2, options: 'x64-topology-test=1,serialdebug' }
+          - { name: x64-smp-4, cores: 4, options: 'x64-topology-test=1,serialdebug' }
+          - { name: x64-opt-out, cores: 4, options: 'x64-topology-test=1,secondary-processors=0,serialdebug' }
+          - { name: x64-ap-timeout, cores: 4, options: 'x64-topology-test=1,x64-ap-startup-timeout-test=1,serialdebug' }
+          - { name: x64-ap-handoff, cores: 4, options: 'x64-topology-test=1,x64-ap-handoff-failure-test=1,serialdebug' }
+          - { name: x64-ap-late-ready, cores: 4, options: 'x64-topology-test=1,x64-ap-late-ready-test=1,serialdebug' }
+          - { name: x64-ap-before-registration, cores: 4, options: 'x64-topology-test=1,x64-ap-before-registration-test=1,serialdebug' }
+          - { name: x64-ap-after-registration, cores: 4, options: 'x64-topology-test=1,x64-ap-after-registration-test=1,serialdebug' }
+          - { name: x64-ap-lock-stall, cores: 4, options: 'x64-topology-test=1,x64-ap-mapping-lock-stall-test=1,serialdebug' }
+          - { name: x64-ap-early-worker, cores: 4, options: 'x64-topology-test=1,x64-ap-before-registration-test=1,x64-ap-worker-before-revocation-test=1,serialdebug' }
+          - { name: x64-exception-filters, cores: 1, options: 'x64-exception-filter-test=1,serialdebug' }
+          - { name: x64-nova-desktop, cores: 4, options: 'ui=gui,windowsdisplay=multiboot,secondary-processors=1,x64-smp-test=1,wallpaper=mosa,serialdebug' }
+    steps:
+      - name: Set net10.0
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Download Build Artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: linux-build-artifact
+          path: bin
+      - name: Update Package Repository
+        run: sudo apt-get -y -o Acquire::Check-Valid-Until=false update
+      - name: Install Qemu and UEFI Firmware
+        run: sudo apt-get -y -o Acquire::Retries=5 install qemu-system-x86 ovmf
+      - name: Create log directory
+        run: mkdir -p artifact
+      - name: Validate VM serial debug log
+        run: |
+          image=bin/Mosa.BareMetal.TestWorld.x64.dll
+          if [ '${{ matrix.scenario.name }}' = 'x64-nova-desktop' ]; then image=bin/Mosa.BareMetal.Nova.x64.dll; fi
+          dotnet bin/Mosa.Tool.Launcher.Console.dll "$image" -x64 -uefi -img -o0 -scanner -check -cores '${{ matrix.scenario.cores }}' -memory 512 -test -bootoptions '${{ matrix.scenario.options }}' -timeout 120 -validation-checks 'Diagnostics/DeveloperValidation/Checks/${{ matrix.scenario.name }}.txt' -serial-debug-log artifact/serial-debug.log
+      - name: Verify validation rejects an intentionally failing check
+        if: matrix.scenario.name == 'x64-smp-2'
+        run: |
+          cp artifact/serial-debug.log artifact/intentional-failure.serial-debug.log
+          code=0
+          dotnet bin/Mosa.Tool.Launcher.Console.dll -validate-serial-log artifact/intentional-failure.serial-debug.log -validation-checks Diagnostics/DeveloperValidation/Checks/validation-intentional-failure.txt || code=$?
+          if [ "$code" -ne 1 ]; then echo 'The intentionally failing check did not fail as expected.'; exit 1; fi
+          mapfile -t report < artifact/intentional-failure.serial-debug.log.validation.txt
+          if [ "${#report[@]}" -ne 2 ] || [[ "${report[0]%$'\r'}" != 'Check 2 (intentional missing marker) failed:'* ]] || [ "${report[1]%$'\r'}" != 'Validation Result: FAILED' ]; then echo 'The negative test failed for an unexpected reason.'; exit 1; fi
+      - name: Upload serial debug log and validation report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-serial-validation-${{ matrix.scenario.name }}
           path: artifact
           if-no-files-found: warn
           retention-days: 7
