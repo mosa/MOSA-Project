@@ -1,0 +1,9 @@
+1, four processors online, contains "x86.topology.started slots=4 started=4"
+2, scheduler running, contains "x86.scheduler.running slot=0"
+3, first secondary worker completed, contains "x86.scheduler.worker slot=1"
+4, second secondary worker completed, contains "x86.scheduler.worker slot=2"
+5, third secondary worker completed, contains "x86.scheduler.worker slot=3"
+6, three secondary workers, count "x86.scheduler.worker slot=" == 3
+7, boot completed, contains "##PASS##"
+8, no fatal, not-contains "Fatal"
+9, no kill, not-contains "##KILL##"

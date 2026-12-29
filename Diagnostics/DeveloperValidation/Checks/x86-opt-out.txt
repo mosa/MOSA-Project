@@ -1,0 +1,8 @@
+1, one processor online, contains "x86.topology.started slots=1 started=1"
+2, scheduler running, contains "x86.scheduler.running slot=0"
+3, boot completed, contains "##PASS##"
+4, no secondary workers, not-contains "x86.scheduler.worker slot="
+5, no secondary startup, not-contains "x86_startup.processor_starting"
+6, no secondary managed entry, not-contains "smp managed.entering"
+7, no fatal, not-contains "Fatal"
+8, no kill, not-contains "##KILL##"
