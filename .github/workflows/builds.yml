@@ -86,8 +86,8 @@ jobs:
       - linux-arm64-host-testing
       - macos-unit-testing
       - macos-x64-unit-testing
-      - windows-serial-validation
-      - linux-serial-validation
+      - windows-os-validation
+      - linux-os-validation
       - windows-demo-testing
       - linux-demo-testing
       - macos-demo-testing
@@ -498,8 +498,8 @@ jobs:
           path: artifact
           retention-days: 2
 
-  windows-serial-validation:
-    name: Windows - Serial Validation
+  windows-os-validation:
+    name: Windows - OS Validation
     needs: windows-build
     runs-on: windows-latest
     timeout-minutes: 60
@@ -546,7 +546,7 @@ jobs:
             if ($LASTEXITCODE -ne 0) { $failed += $scenario.name }
             Write-Host '::endgroup::'
           }
-          if ($failed.Count -gt 0) { throw "Serial validation failed: $($failed -join ', ')" }
+          if ($failed.Count -gt 0) { throw "OS validation failed: $($failed -join ', ')" }
       - name: Verify validation rejects an intentionally failing check
         run: |
           Copy-Item 'artifact\x64-smp-2.serial-debug.log' 'artifact\intentional-failure.serial-debug.log'
@@ -559,13 +559,13 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: serial-validation-windows
+          name: os-validation-windows
           path: artifact
           if-no-files-found: warn
           retention-days: 7
 
-  linux-serial-validation:
-    name: Linux - Serial Validation
+  linux-os-validation:
+    name: Linux - OS Validation
     needs: linux-build
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -615,7 +615,7 @@ jobs:
           x64-exception-filters|1|x64-exception-filter-test=1,serialdebug
           x64-nova-desktop|4|ui=gui,windowsdisplay=multiboot,secondary-processors=1,x64-smp-test=1,wallpaper=mosa,serialdebug
           SCENARIOS
-          if [ "${#failed[@]}" -gt 0 ]; then printf 'Serial validation failed: %s\n' "${failed[*]}"; exit 1; fi
+          if [ "${#failed[@]}" -gt 0 ]; then printf 'OS validation failed: %s\n' "${failed[*]}"; exit 1; fi
       - name: Verify validation rejects an intentionally failing check
         run: |
           cp artifact/x64-smp-2.serial-debug.log artifact/intentional-failure.serial-debug.log
@@ -628,7 +628,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: serial-validation-linux
+          name: os-validation-linux
           path: artifact
           if-no-files-found: warn
           retention-days: 7
