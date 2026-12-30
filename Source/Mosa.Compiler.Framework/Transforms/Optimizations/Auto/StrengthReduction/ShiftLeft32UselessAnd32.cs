@@ -4,11 +4,11 @@
 
 namespace Mosa.Compiler.Framework.Transforms.Optimizations.Auto.StrengthReduction;
 
-public sealed class UselessOr32ShiftLeft32 : BaseTransform
+public sealed class ShiftLeft32UselessAnd32 : BaseTransform
 {
-	public static readonly UselessOr32ShiftLeft32 Instance = new();
+	public static readonly ShiftLeft32UselessAnd32 Instance = new();
 
-	private UselessOr32ShiftLeft32() : base(IR.ShiftLeft32, TransformType.Auto | TransformType.Optimization)
+	private ShiftLeft32UselessAnd32() : base(IR.ShiftLeft32, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 
@@ -20,7 +20,7 @@ public sealed class UselessOr32ShiftLeft32 : BaseTransform
 		if (!context.Operand1.IsDefinedOnce)
 			return false;
 
-		if (context.Operand1.Definitions[0].Instruction != IR.Or32)
+		if (context.Operand1.Definitions[0].Instruction != IR.And32)
 			return false;
 
 		if (!IsResolvedConstant(context.Operand1.Definitions[0].Operand2))
@@ -32,7 +32,7 @@ public sealed class UselessOr32ShiftLeft32 : BaseTransform
 		if (!IsLessThan(To64(context.Operand2), 32))
 			return false;
 
-		if (!IsZero(ShiftLeft32(To32(context.Operand1.Definitions[0].Operand2), ToSigned32(context.Operand2))))
+		if (!IsZero(ShiftLeft32(Not32(To32(context.Operand1.Definitions[0].Operand2)), ToSigned32(context.Operand2))))
 			return false;
 
 		return true;
@@ -49,11 +49,11 @@ public sealed class UselessOr32ShiftLeft32 : BaseTransform
 	}
 }
 
-public sealed class UselessOr32ShiftLeft32_v1 : BaseTransform
+public sealed class ShiftLeft32UselessAnd32_v1 : BaseTransform
 {
-	public static readonly UselessOr32ShiftLeft32_v1 Instance = new();
+	public static readonly ShiftLeft32UselessAnd32_v1 Instance = new();
 
-	private UselessOr32ShiftLeft32_v1() : base(IR.ShiftLeft32, TransformType.Auto | TransformType.Optimization)
+	private ShiftLeft32UselessAnd32_v1() : base(IR.ShiftLeft32, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 
@@ -65,7 +65,7 @@ public sealed class UselessOr32ShiftLeft32_v1 : BaseTransform
 		if (!context.Operand1.IsDefinedOnce)
 			return false;
 
-		if (context.Operand1.Definitions[0].Instruction != IR.Or32)
+		if (context.Operand1.Definitions[0].Instruction != IR.And32)
 			return false;
 
 		if (!IsResolvedConstant(context.Operand1.Definitions[0].Operand1))
@@ -77,7 +77,7 @@ public sealed class UselessOr32ShiftLeft32_v1 : BaseTransform
 		if (!IsLessThan(To64(context.Operand2), 32))
 			return false;
 
-		if (!IsZero(ShiftLeft32(To32(context.Operand1.Definitions[0].Operand1), ToSigned32(context.Operand2))))
+		if (!IsZero(ShiftLeft32(Not32(To32(context.Operand1.Definitions[0].Operand1)), ToSigned32(context.Operand2))))
 			return false;
 
 		return true;

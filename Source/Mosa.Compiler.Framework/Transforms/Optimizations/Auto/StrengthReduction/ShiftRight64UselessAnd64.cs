@@ -4,11 +4,11 @@
 
 namespace Mosa.Compiler.Framework.Transforms.Optimizations.Auto.StrengthReduction;
 
-public sealed class UselessOr64ShiftRight64 : BaseTransform
+public sealed class ShiftRight64UselessAnd64 : BaseTransform
 {
-	public static readonly UselessOr64ShiftRight64 Instance = new();
+	public static readonly ShiftRight64UselessAnd64 Instance = new();
 
-	private UselessOr64ShiftRight64() : base(IR.ShiftRight64, TransformType.Auto | TransformType.Optimization)
+	private ShiftRight64UselessAnd64() : base(IR.ShiftRight64, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 
@@ -20,7 +20,7 @@ public sealed class UselessOr64ShiftRight64 : BaseTransform
 		if (!context.Operand1.IsDefinedOnce)
 			return false;
 
-		if (context.Operand1.Definitions[0].Instruction != IR.Or64)
+		if (context.Operand1.Definitions[0].Instruction != IR.And64)
 			return false;
 
 		if (!IsResolvedConstant(context.Operand1.Definitions[0].Operand2))
@@ -32,7 +32,7 @@ public sealed class UselessOr64ShiftRight64 : BaseTransform
 		if (!IsLessThan(To64(context.Operand2), 64))
 			return false;
 
-		if (!IsZero(ShiftRight64(To64(context.Operand1.Definitions[0].Operand2), ToSigned32(context.Operand2))))
+		if (!IsZero(ShiftRight64(Not64(To64(context.Operand1.Definitions[0].Operand2)), ToSigned32(context.Operand2))))
 			return false;
 
 		return true;
@@ -49,11 +49,11 @@ public sealed class UselessOr64ShiftRight64 : BaseTransform
 	}
 }
 
-public sealed class UselessOr64ShiftRight64_v1 : BaseTransform
+public sealed class ShiftRight64UselessAnd64_v1 : BaseTransform
 {
-	public static readonly UselessOr64ShiftRight64_v1 Instance = new();
+	public static readonly ShiftRight64UselessAnd64_v1 Instance = new();
 
-	private UselessOr64ShiftRight64_v1() : base(IR.ShiftRight64, TransformType.Auto | TransformType.Optimization)
+	private ShiftRight64UselessAnd64_v1() : base(IR.ShiftRight64, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 
@@ -65,7 +65,7 @@ public sealed class UselessOr64ShiftRight64_v1 : BaseTransform
 		if (!context.Operand1.IsDefinedOnce)
 			return false;
 
-		if (context.Operand1.Definitions[0].Instruction != IR.Or64)
+		if (context.Operand1.Definitions[0].Instruction != IR.And64)
 			return false;
 
 		if (!IsResolvedConstant(context.Operand1.Definitions[0].Operand1))
@@ -77,7 +77,7 @@ public sealed class UselessOr64ShiftRight64_v1 : BaseTransform
 		if (!IsLessThan(To64(context.Operand2), 64))
 			return false;
 
-		if (!IsZero(ShiftRight64(To64(context.Operand1.Definitions[0].Operand1), ToSigned32(context.Operand2))))
+		if (!IsZero(ShiftRight64(Not64(To64(context.Operand1.Definitions[0].Operand1)), ToSigned32(context.Operand2))))
 			return false;
 
 		return true;

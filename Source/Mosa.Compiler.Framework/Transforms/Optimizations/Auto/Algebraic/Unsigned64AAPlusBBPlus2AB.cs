@@ -59,7 +59,7 @@ public sealed class Unsigned64AAPlusBBPlus2AB : BaseTransform
 		if (!context.Operand2.Definitions[0].Operand1.IsDefinedOnce)
 			return false;
 
-		if (context.Operand2.Definitions[0].Operand1.Definitions[0].Instruction != IR.MulSigned64)
+		if (context.Operand2.Definitions[0].Operand1.Definitions[0].Instruction != IR.MulUnsigned64)
 			return false;
 
 		if (!AreSame(context.Operand1.Definitions[0].Operand1.Definitions[0].Operand1, context.Operand1.Definitions[0].Operand1.Definitions[0].Operand2))
@@ -124,7 +124,7 @@ public sealed class Unsigned64AAPlusBBPlus2AB_v1 : BaseTransform
 		if (!context.Operand1.Definitions[0].Operand1.IsDefinedOnce)
 			return false;
 
-		if (context.Operand1.Definitions[0].Operand1.Definitions[0].Instruction != IR.MulSigned64)
+		if (context.Operand1.Definitions[0].Operand1.Definitions[0].Instruction != IR.MulUnsigned64)
 			return false;
 
 		if (!context.Operand2.IsDefinedOnce)
@@ -237,7 +237,7 @@ public sealed class Unsigned64AAPlusBBPlus2AB_v2 : BaseTransform
 		if (!context.Operand2.Definitions[0].Operand1.IsDefinedOnce)
 			return false;
 
-		if (context.Operand2.Definitions[0].Operand1.Definitions[0].Instruction != IR.MulSigned64)
+		if (context.Operand2.Definitions[0].Operand1.Definitions[0].Instruction != IR.MulUnsigned64)
 			return false;
 
 		if (!AreSame(context.Operand1.Definitions[0].Operand1.Definitions[0].Operand1, context.Operand1.Definitions[0].Operand1.Definitions[0].Operand2))
@@ -302,7 +302,7 @@ public sealed class Unsigned64AAPlusBBPlus2AB_v3 : BaseTransform
 		if (!context.Operand1.Definitions[0].Operand1.IsDefinedOnce)
 			return false;
 
-		if (context.Operand1.Definitions[0].Operand1.Definitions[0].Instruction != IR.MulSigned64)
+		if (context.Operand1.Definitions[0].Operand1.Definitions[0].Instruction != IR.MulUnsigned64)
 			return false;
 
 		if (!context.Operand2.IsDefinedOnce)
@@ -415,7 +415,7 @@ public sealed class Unsigned64AAPlusBBPlus2AB_v4 : BaseTransform
 		if (!context.Operand2.Definitions[0].Operand1.IsDefinedOnce)
 			return false;
 
-		if (context.Operand2.Definitions[0].Operand1.Definitions[0].Instruction != IR.MulSigned64)
+		if (context.Operand2.Definitions[0].Operand1.Definitions[0].Instruction != IR.MulUnsigned64)
 			return false;
 
 		if (!AreSame(context.Operand1.Definitions[0].Operand1.Definitions[0].Operand1, context.Operand1.Definitions[0].Operand1.Definitions[0].Operand2))
@@ -480,7 +480,7 @@ public sealed class Unsigned64AAPlusBBPlus2AB_v5 : BaseTransform
 		if (!context.Operand1.Definitions[0].Operand1.IsDefinedOnce)
 			return false;
 
-		if (context.Operand1.Definitions[0].Operand1.Definitions[0].Instruction != IR.MulSigned64)
+		if (context.Operand1.Definitions[0].Operand1.Definitions[0].Instruction != IR.MulUnsigned64)
 			return false;
 
 		if (!context.Operand2.IsDefinedOnce)
@@ -593,7 +593,7 @@ public sealed class Unsigned64AAPlusBBPlus2AB_v6 : BaseTransform
 		if (!context.Operand2.Definitions[0].Operand1.IsDefinedOnce)
 			return false;
 
-		if (context.Operand2.Definitions[0].Operand1.Definitions[0].Instruction != IR.MulSigned64)
+		if (context.Operand2.Definitions[0].Operand1.Definitions[0].Instruction != IR.MulUnsigned64)
 			return false;
 
 		if (!AreSame(context.Operand1.Definitions[0].Operand1.Definitions[0].Operand1, context.Operand1.Definitions[0].Operand1.Definitions[0].Operand2))
@@ -658,7 +658,7 @@ public sealed class Unsigned64AAPlusBBPlus2AB_v7 : BaseTransform
 		if (!context.Operand1.Definitions[0].Operand1.IsDefinedOnce)
 			return false;
 
-		if (context.Operand1.Definitions[0].Operand1.Definitions[0].Instruction != IR.MulSigned64)
+		if (context.Operand1.Definitions[0].Operand1.Definitions[0].Instruction != IR.MulUnsigned64)
 			return false;
 
 		if (!context.Operand2.IsDefinedOnce)

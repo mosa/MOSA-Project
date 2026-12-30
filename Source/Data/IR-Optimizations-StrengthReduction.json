@@ -326,6 +326,26 @@
 		},
 		{
 			"Type": "StrengthReduction",
+			"Name": "MulUnsigned32",
+			"SubName": "ByNegative1",
+			"Expression": "IR.MulUnsigned32 x 0xFFFFFFFF",
+			"Filter": "!IsZero(x) & !IsOne(x)",
+			"Result": "(IR.Neg32 x)",
+			"Priority": "70",
+			"Variations": "Yes"
+		},
+		{
+			"Type": "StrengthReduction",
+			"Name": "MulUnsigned64",
+			"SubName": "ByNegative1",
+			"Expression": "IR.MulUnsigned64 x -1",
+			"Filter": "!IsZero(x) & !IsOne(x)",
+			"Result": "(IR.Neg64 x)",
+			"Priority": "70",
+			"Variations": "Yes"
+		},
+		{
+			"Type": "StrengthReduction",
 			"Name": "MulUnsigned##",
 			"SubName": "By3",
 			"Expression": "IR.MulUnsigned## x 3",
@@ -417,10 +437,10 @@
 			"Type": "StrengthReduction",
 			"Name": "MulSigned##",
 			"SubName": "ByNegative1",
-			"Expression": "IR.MulSigned## x -1",
-			"Filter": "!IsZero(x) & !IsOne(x)",
+			"Expression": "IR.MulSigned## x c",
+			"Filter": "IsResolvedConstant(c) & IsUnsignedMax##(To##(c)) & !IsZero(x) & !IsOne(x)",
 			"Result": "(IR.Neg## x)",
-			"Priority": "50",
+			"Priority": "70",
 			"Variations": "Yes"
 		},
 		{
@@ -713,7 +733,7 @@
 			"SubName": "ByZero",
 			"Expression": "IR.MulCarryOut## a 0",
 			"Filter": "!IsResult2Used(@)",
-			"Result": "(IR.Move## [To##(0)]))",
+			"Result": "(IR.Move## [To##(0)])",
 			"Result2": "(IR.Move## [To##(0)])",
 			"Priority": "80",
 			"Variations": "Yes"
@@ -724,7 +744,7 @@
 			"SubName": "ByZero",
 			"Expression": "IR.MulOverflowOut## a 0",
 			"Filter": "!IsResult2Used(@)",
-			"Result": "(IR.Move## [To##(0)]))",
+			"Result": "(IR.Move## [To##(0)])",
 			"Result2": "(IR.Move## [To##(0)])",
 			"Priority": "80",
 			"Variations": "Yes"
@@ -733,8 +753,8 @@
 			"Type": "StrengthReduction",
 			"Name": "RemSigned##",
 			"SubName": "ByNegative1",
-			"Expression": "IR.RemSigned## x -1",
-			"Filter": "",
+			"Expression": "IR.RemSigned## x c",
+			"Filter": "IsResolvedConstant(c) & IsUnsignedMax##(To##(c)) & IsBitValueSignBitCleared##(x)",
 			"Result": "(IR.Move## [To##(0)])",
 			"Priority": "80",
 			"Variations": "Yes"

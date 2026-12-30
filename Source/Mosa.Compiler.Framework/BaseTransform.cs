@@ -482,6 +482,16 @@ public abstract class BaseTransform : IComparable<BaseTransform>
 		return a / b;
 	}
 
+	protected static bool IsSignedDivisionOverflow32(int dividend, int divisor)
+	{
+		return dividend == int.MinValue && divisor == -1;
+	}
+
+	protected static bool IsSignedDivisionOverflow64(long dividend, long divisor)
+	{
+		return dividend == long.MinValue && divisor == -1;
+	}
+
 	protected static uint DivUnsigned32(uint a, uint b)
 	{
 		return a / b;

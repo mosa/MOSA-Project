@@ -2376,6 +2376,19 @@ public class BitTracker_RemSigned32Tests
 	}
 
 	[Fact]
+	public void RemSigned32_OverflowLeavesResultUnknown()
+	{
+		var result = new BitValue(true);
+		var dividend = new BitValue(true, 0x80000000u);
+		var divisor = new BitValue(true, uint.MaxValue);
+
+		BitTrackerOperations.RemSigned32(result, dividend, divisor);
+
+		Assert.False(result.IsResolved);
+		Assert.False(result.IsStable);
+	}
+
+	[Fact]
 	public void RemSigned32_BothKnownNegativeDividend()
 	{
 		// -17 % 5 = -2 in C# signed semantics
@@ -2392,6 +2405,19 @@ public class BitTracker_RemSigned32Tests
 
 public class BitTracker_RemSigned64Tests
 {
+	[Fact]
+	public void RemSigned64_OverflowLeavesResultUnknown()
+	{
+		var result = new BitValue(false);
+		var dividend = new BitValue(false, 0x8000000000000000ul);
+		var divisor = new BitValue(false, ulong.MaxValue);
+
+		BitTrackerOperations.RemSigned64(result, dividend, divisor);
+
+		Assert.False(result.IsResolved);
+		Assert.False(result.IsStable);
+	}
+
 	[Fact]
 	public void RemSigned64_BothPositiveKnown()
 	{

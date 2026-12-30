@@ -4421,7 +4421,7 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 			case PrimitiveType.Int32:
 				{
 					var result = MethodCompiler.VirtualRegisters.Allocate32();
-					context.AppendInstruction(IR.Sub32, result, Operand.Constant32_0, entry.Operand);
+					context.AppendInstruction(IR.Neg32, result, entry.Operand);
 					PushStack(stack, new StackEntry(result));
 					return true;
 				}
@@ -4429,7 +4429,7 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 			case PrimitiveType.Int64:
 				{
 					var result = MethodCompiler.VirtualRegisters.Allocate64();
-					context.AppendInstruction(IR.Sub64, result, Operand.Constant64_0, entry.Operand);
+					context.AppendInstruction(IR.Neg64, result, entry.Operand);
 					PushStack(stack, new StackEntry(result));
 					return true;
 				}

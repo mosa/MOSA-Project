@@ -4,11 +4,11 @@
 
 namespace Mosa.Compiler.Framework.Transforms.Optimizations.Auto.StrengthReduction;
 
-public sealed class UselessXor32ShiftLeft32 : BaseTransform
+public sealed class ShiftRight32UselessXor32 : BaseTransform
 {
-	public static readonly UselessXor32ShiftLeft32 Instance = new();
+	public static readonly ShiftRight32UselessXor32 Instance = new();
 
-	private UselessXor32ShiftLeft32() : base(IR.ShiftLeft32, TransformType.Auto | TransformType.Optimization)
+	private ShiftRight32UselessXor32() : base(IR.ShiftRight32, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 
@@ -32,7 +32,7 @@ public sealed class UselessXor32ShiftLeft32 : BaseTransform
 		if (!IsLessThan(To64(context.Operand2), 32))
 			return false;
 
-		if (!IsZero(ShiftLeft32(To32(context.Operand1.Definitions[0].Operand2), ToSigned32(context.Operand2))))
+		if (!IsZero(ShiftRight32(To32(context.Operand1.Definitions[0].Operand2), ToSigned32(context.Operand2))))
 			return false;
 
 		return true;
@@ -45,15 +45,15 @@ public sealed class UselessXor32ShiftLeft32 : BaseTransform
 		var t1 = context.Operand1.Definitions[0].Operand1;
 		var t2 = context.Operand2;
 
-		context.SetInstruction(IR.ShiftLeft32, result, t1, t2);
+		context.SetInstruction(IR.ShiftRight32, result, t1, t2);
 	}
 }
 
-public sealed class UselessXor32ShiftLeft32_v1 : BaseTransform
+public sealed class ShiftRight32UselessXor32_v1 : BaseTransform
 {
-	public static readonly UselessXor32ShiftLeft32_v1 Instance = new();
+	public static readonly ShiftRight32UselessXor32_v1 Instance = new();
 
-	private UselessXor32ShiftLeft32_v1() : base(IR.ShiftLeft32, TransformType.Auto | TransformType.Optimization)
+	private ShiftRight32UselessXor32_v1() : base(IR.ShiftRight32, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 
@@ -77,7 +77,7 @@ public sealed class UselessXor32ShiftLeft32_v1 : BaseTransform
 		if (!IsLessThan(To64(context.Operand2), 32))
 			return false;
 
-		if (!IsZero(ShiftLeft32(To32(context.Operand1.Definitions[0].Operand1), ToSigned32(context.Operand2))))
+		if (!IsZero(ShiftRight32(To32(context.Operand1.Definitions[0].Operand1), ToSigned32(context.Operand2))))
 			return false;
 
 		return true;
@@ -90,6 +90,6 @@ public sealed class UselessXor32ShiftLeft32_v1 : BaseTransform
 		var t1 = context.Operand1.Definitions[0].Operand2;
 		var t2 = context.Operand2;
 
-		context.SetInstruction(IR.ShiftLeft32, result, t1, t2);
+		context.SetInstruction(IR.ShiftRight32, result, t1, t2);
 	}
 }

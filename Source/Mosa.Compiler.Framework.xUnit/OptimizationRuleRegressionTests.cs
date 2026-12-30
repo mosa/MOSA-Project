@@ -87,6 +87,7 @@ public class OptimizationRuleRegressionTests
 						context.AppendInstruction(shift, result, inner, amount);
 						var transform = transforms[operation, variant];
 
+						Assert.Same(shift, transform.Instruction);
 						Assert.Equal(expected, transform.Match(context, null));
 						if (expected)
 						{
@@ -139,11 +140,11 @@ public class OptimizationRuleRegressionTests
 	private static BaseTransform[,] GetShiftTransforms(bool is64, bool left)
 	{
 		if (is64 && left)
-			return new BaseTransform[,] { { UselessAnd64ShiftLeft64.Instance, UselessAnd64ShiftLeft64_v1.Instance }, { UselessOr64ShiftLeft64.Instance, UselessOr64ShiftLeft64_v1.Instance }, { UselessXor64ShiftLeft64.Instance, UselessXor64ShiftLeft64_v1.Instance } };
+			return new BaseTransform[,] { { ShiftLeft64UselessAnd64.Instance, ShiftLeft64UselessAnd64_v1.Instance }, { ShiftLeft64UselessOr64.Instance, ShiftLeft64UselessOr64_v1.Instance }, { ShiftLeft64UselessXor64.Instance, ShiftLeft64UselessXor64_v1.Instance } };
 		if (is64)
-			return new BaseTransform[,] { { UselessAnd64ShiftRight64.Instance, UselessAnd64ShiftRight64_v1.Instance }, { UselessOr64ShiftRight64.Instance, UselessOr64ShiftRight64_v1.Instance }, { UselessXor64ShiftRight64.Instance, UselessXor64ShiftRight64_v1.Instance } };
+			return new BaseTransform[,] { { ShiftRight64UselessAnd64.Instance, ShiftRight64UselessAnd64_v1.Instance }, { ShiftRight64UselessOr64.Instance, ShiftRight64UselessOr64_v1.Instance }, { ShiftRight64UselessXor64.Instance, ShiftRight64UselessXor64_v1.Instance } };
 		if (left)
-			return new BaseTransform[,] { { UselessAnd32ShiftLeft32.Instance, UselessAnd32ShiftLeft32_v1.Instance }, { UselessOr32ShiftLeft32.Instance, UselessOr32ShiftLeft32_v1.Instance }, { UselessXor32ShiftLeft32.Instance, UselessXor32ShiftLeft32_v1.Instance } };
-		return new BaseTransform[,] { { UselessAnd32ShiftRight32.Instance, UselessAnd32ShiftRight32_v1.Instance }, { UselessOr32ShiftRight32.Instance, UselessOr32ShiftRight32_v1.Instance }, { UselessXor32ShiftRight32.Instance, UselessXor32ShiftRight32_v1.Instance } };
+			return new BaseTransform[,] { { ShiftLeft32UselessAnd32.Instance, ShiftLeft32UselessAnd32_v1.Instance }, { ShiftLeft32UselessOr32.Instance, ShiftLeft32UselessOr32_v1.Instance }, { ShiftLeft32UselessXor32.Instance, ShiftLeft32UselessXor32_v1.Instance } };
+		return new BaseTransform[,] { { ShiftRight32UselessAnd32.Instance, ShiftRight32UselessAnd32_v1.Instance }, { ShiftRight32UselessOr32.Instance, ShiftRight32UselessOr32_v1.Instance }, { ShiftRight32UselessXor32.Instance, ShiftRight32UselessXor32_v1.Instance } };
 	}
 }

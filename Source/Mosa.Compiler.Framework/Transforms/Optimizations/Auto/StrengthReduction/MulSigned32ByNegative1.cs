@@ -8,16 +8,16 @@ public sealed class MulSigned32ByNegative1 : BaseTransform
 {
 	public static readonly MulSigned32ByNegative1 Instance = new();
 
-	private MulSigned32ByNegative1() : base(IR.MulSigned32, TransformType.Auto | TransformType.Optimization, 50)
+	private MulSigned32ByNegative1() : base(IR.MulSigned32, TransformType.Auto | TransformType.Optimization, 70)
 	{
 	}
 
 	public override bool Match(Context context, Transform transform)
 	{
-		if (!context.Operand2.IsResolvedConstant)
+		if (!IsResolvedConstant(context.Operand2))
 			return false;
 
-		if (context.Operand2.ConstantUnsigned64 != 18446744073709551615)
+		if (!IsUnsignedMax32(To32(context.Operand2)))
 			return false;
 
 		if (IsZero(context.Operand1))
@@ -43,16 +43,16 @@ public sealed class MulSigned32ByNegative1_v1 : BaseTransform
 {
 	public static readonly MulSigned32ByNegative1_v1 Instance = new();
 
-	private MulSigned32ByNegative1_v1() : base(IR.MulSigned32, TransformType.Auto | TransformType.Optimization, 50)
+	private MulSigned32ByNegative1_v1() : base(IR.MulSigned32, TransformType.Auto | TransformType.Optimization, 70)
 	{
 	}
 
 	public override bool Match(Context context, Transform transform)
 	{
-		if (!context.Operand1.IsResolvedConstant)
+		if (!IsResolvedConstant(context.Operand1))
 			return false;
 
-		if (context.Operand1.ConstantUnsigned64 != 18446744073709551615)
+		if (!IsUnsignedMax32(To32(context.Operand1)))
 			return false;
 
 		if (IsZero(context.Operand2))
