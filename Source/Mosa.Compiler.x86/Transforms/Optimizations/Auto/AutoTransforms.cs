@@ -33,7 +33,7 @@ public static class AutoTransforms
 		Specific.Shl32ToShlx32.Instance,
 		Specific.Shr32ToShrx32.Instance,
 		Specific.Sar32ToSarx32.Instance,
-		Simplication.Sub32FromZero.Instance,
+		Simplification.Sub32FromZero.Instance,
 		StrengthReduction.And32ByZero.Instance,
 		StrengthReduction.And32ByZero_v1.Instance,
 		StrengthReduction.And32ByMax.Instance,
