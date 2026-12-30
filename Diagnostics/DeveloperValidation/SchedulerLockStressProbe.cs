@@ -24,10 +24,36 @@ public static class SchedulerLockStressProbe
             Debug.Fatal();
         }
 
+        VerifyFrameReservationAccounting();
         for (var slot = 0; slot < slots; slot++)
             Scheduler.CreateThreadOnProcessor(Worker, slot, "lock stress worker");
 
         Scheduler.CreateThreadOnProcessor(Coordinate, 0, "lock stress validation");
+    }
+
+    public static void VerifyFrameReservationAccounting()
+    {
+        var allocation = PageFrameAllocator.Allocate();
+        var reserved = PageFrameAllocator.Allocate();
+        var allocatedPage = PageFrameAllocator.ConvertToPageNumber(allocation);
+        var reservedPage = PageFrameAllocator.ConvertToPageNumber(reserved);
+        PageFrameAllocator.Release(reserved, 1);
+        var free = PageFrameAllocator.FreePages;
+        var used = PageFrameAllocator.UsedPages;
+        PageFrameAllocator.ReservePages(allocatedPage, 1);
+        PageFrameAllocator.ReservePages(reservedPage, 1);
+        var firstReservationValid = PageFrameAllocator.FreePages == free - 1 && PageFrameAllocator.UsedPages == used;
+        PageFrameAllocator.ReservePages(allocatedPage, 1);
+        PageFrameAllocator.ReservePages(reservedPage, 1);
+        var secondReservationValid = PageFrameAllocator.FreePages == free - 1 && PageFrameAllocator.UsedPages == used;
+        PageFrameAllocator.Release(allocation, 1);
+        if (!firstReservationValid || !secondReservationValid || PageFrameAllocator.FreePages != free ||
+            PageFrameAllocator.UsedPages != used - 1)
+        {
+            Debug.WriteLine("##FAIL## page-frame reservation accounting");
+            Debug.Fatal();
+        }
+        Debug.WriteLine("page_frame.reservation_accounting passed");
     }
 
     private static void Worker()

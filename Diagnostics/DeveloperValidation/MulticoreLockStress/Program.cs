@@ -159,6 +159,7 @@ public static class Program
             StartIdleWakeupProbe();
             Debug.Fatal();
         }
+        SchedulerLockStressProbe.VerifyFrameReservationAccounting();
         VerifyHeapGrowth();
         deviceService = Mosa.Kernel.BareMetal.Kernel.ServiceManager.GetFirstService<DeviceService>();
         if (deviceService == null)
