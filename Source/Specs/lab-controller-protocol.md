@@ -236,7 +236,8 @@ show [device=<device>]
   filed, its summary lines — `# device=<name> image=<osname>-<arch>-<profile>`,
   `# device=<name> image-size=<bytes>`, `# device=<name> image-forms=<image|loose|image,loose>`,
   and `# device=<name> image-build=<id>` when the manifest carries a
-  build identifier — then:
+  build identifier; and `# device=<name> options=<string>` when boot
+  options are set (§5.1.1) — then:
 - `OK device=<name> keys=<n>`
 - This is also where image information lives in the protocol: there are no `list images` / `show image`
   commands — they were store-era browsing for a library that no
@@ -425,6 +426,27 @@ device's current filed image is used (`ERR unknown-image` if none).
 
 - `OK device=<name> staged image=<osname>-<arch>-<profile>`
 - `ERR unknown-image`, `ERR bad-checks detail="<line>: <problem>"`
+
+### 5.1.1 `boot-options`
+
+```
+boot-options [device=<sel>] <options string...>
+```
+
+Sets the device's boot parameters for its lab boots. Everything after
+the `device=` pair is the options string, taken verbatim (the same
+free-form tail shape as `qmp` and `send`); the lab never parses it.
+
+The value is runtime state on the device, not device configuration:
+nothing is written to `device.txt`, and it does not survive the lab
+instance. The last set wins, and the command with no options string
+clears it. It is read when a run stages, so it can be set or changed
+any time before `run`. A mutating command: the usual target resolution
+and lease rules apply.
+
+- `OK device=<name> options="<the string as set>"` — `"` and `\` inside
+  the string are escaped (§1.2).
+- `show` reports the current value as an `options=` line (§3.3).
 
 ### 5.2 `run`
 

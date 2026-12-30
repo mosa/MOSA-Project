@@ -44,6 +44,10 @@ public sealed class Device
 	// as the power state, honestly labeled by its source).
 	public string LastPowerAction { get; internal set; }
 
+	// Boot parameters appended to the cmdline: line when a run
+	// stages. Runtime state only; never written to device.txt.
+	public string BootOptions { get; set; }
+
 	// The run currently executing on this device, if any. One run
 	// per device at a time (spec 10.2).
 	public Run ActiveRun { get; internal set; }

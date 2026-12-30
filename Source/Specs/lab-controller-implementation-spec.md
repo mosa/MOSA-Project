@@ -1002,6 +1002,10 @@ build manifest remains as the interim form alongside.
 
   plus any per-device/run boot options (`network-*`, `ha-*`, …) the
   run's configuration specifies.
+- The `cmdline:` line carries the lab's connect-back values first
+  (`lab-ip`, `lab-port`, `lab-token`), then the device's boot options
+  exactly as set by the `boot-options` command (protocol §5.1.1). The OS
+  reads them through `BootOptions` like any other command-line option.
 - Key names follow MOSA's existing BootOptions key=value convention;
   the OS reads them with `BootOptions.GetValue()`.
 

@@ -51,6 +51,38 @@ public class ImageTests
 		}
 	}
 
+	[Fact]
+	public void StageAppendsBootOptionsAfterTheLabValues()
+	{
+		var source = MakeLooseSource("x64");
+		var home = Path.Combine(Path.GetTempPath(), "MosaLabHome-" + Guid.NewGuid().ToString("N"));
+
+		try
+		{
+			using var lab = new Lab(new LabOptions(home, 0, null, null, true));
+			lab.Register("qemu-b", new Dictionary<string, string> { ["kind"] = "virtual-qemu", ["arch"] = "x64" });
+			lab.FileImage("qemu-b", source);
+
+			string StagedCommandLine()
+			{
+				lab.Stage("qemu-b");
+				var deviceFolder = Directory.GetDirectories(home).Single(each => each.Contains("qemu-b"));
+				return File.ReadAllLines(Path.Combine(deviceFolder, "instance", "limine.conf"))
+					.Single(line => line.Contains("cmdline:"));
+			}
+
+			Assert.Matches(@"cmdline: lab-ip=\S+ lab-port=\d+$", StagedCommandLine());
+
+			lab.BootOptions("qemu-b", "virtio-dma=identity,windowsdisplay=virtio wallpaper=mosa");
+			Assert.Matches(@"cmdline: lab-ip=\S+ lab-port=\d+ virtio-dma=identity,windowsdisplay=virtio wallpaper=mosa$", StagedCommandLine());
+		}
+		finally
+		{
+			Directory.Delete(source, true);
+			Directory.Delete(home, true);
+		}
+	}
+
 	[Theory]
 	[InlineData("x64", "x64", true)]
 	[InlineData("x64", "x86", true)]

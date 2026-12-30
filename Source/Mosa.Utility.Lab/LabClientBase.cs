@@ -475,6 +475,11 @@ public abstract class LabClientBase : IDisposable
 	public void SetSerialMode(string device, string mode)
 		=> Command($"serial device={Channel.Quote(device)} mode={mode}");
 
+	// Sets the device's boot parameters for its lab boots; an
+	// empty string clears them.
+	public void BootOptions(string device, string options)
+		=> Command($"boot-options device={Channel.Quote(device)} {options}");
+
 	public void Send(string device, string text)
 		=> Command($"send device={Channel.Quote(device)} {text}");
 

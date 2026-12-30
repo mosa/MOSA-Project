@@ -56,6 +56,17 @@ public class ProtocolTests
 
 			var unknownImage = await Command("run");
 			Assert.StartsWith("ERR unknown-image", unknownImage[0]);
+
+			const string Options = "virtio-dma=identity,windowsdisplay=virtio  wallpaper=mosa";
+
+			Assert.Equal(new[] { $"OK device=qemu-t options=\"{Options}\"" }, await Command($"boot-options {Options}"));
+			Assert.Contains($"# device=qemu-t options={Options}", await Command("show"));
+
+			Assert.Equal(new[] { "OK device=qemu-t options=\"a=1\"" }, await Command("boot-options device=qemu-t a=1"));
+			Assert.Contains("# device=qemu-t options=a=1", await Command("show"));
+
+			Assert.Equal(new[] { "OK device=qemu-t options=\"\"" }, await Command("boot-options"));
+			Assert.DoesNotContain(await Command("show"), line => line.Contains(" options="));
 		}
 		finally
 		{

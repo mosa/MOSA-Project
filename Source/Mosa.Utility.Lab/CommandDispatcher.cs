@@ -110,6 +110,10 @@ public sealed class CommandDispatcher
 				Config(session, pairs);
 				return;
 
+			case "boot-options":
+				BootOptionsCommand(session, line);
+				return;
+
 			case "file":
 				Channel.ParsePairs(tokens, 1, pairs, bare);
 				await FileImageAsync(session, pairs);
@@ -334,6 +338,12 @@ public sealed class CommandDispatcher
 			keys++;
 		}
 
+		if (device.BootOptions != null)
+		{
+			session.SendLine($"# device={device.Name} options={device.BootOptions}");
+			keys++;
+		}
+
 		if (device.Qemu?.GdbEndpoint != null)
 		{
 			session.SendLine($"# device={device.Name} gdb={device.Qemu.GdbEndpoint}");
@@ -362,6 +372,48 @@ public sealed class CommandDispatcher
 		}
 
 		session.SendLine($"OK device={device.Name} keys={keys}");
+	}
+
+	// The options tail is free-form and often looks like key=value
+	// pairs, so it is taken from the raw line rather than the tokens.
+	private void BootOptionsCommand(Session session, string line)
+	{
+		var pairs = new Dictionary<string, string>(StringComparer.Ordinal);
+		var rest = line.TrimStart();
+		rest = rest[FirstWordLength(rest)..].TrimStart();
+
+		if (rest.StartsWith("device=", StringComparison.Ordinal))
+		{
+			var length = FirstWordLength(rest);
+			pairs["device"] = Channel.Split(rest[..length])[0]["device=".Length..];
+			rest = rest[length..];
+		}
+
+		var device = RequireTarget(session, pairs);
+		RequireLease(session, device);
+
+		var options = rest.Trim();
+		device.BootOptions = options.Length == 0 ? null : options;
+
+		session.SendLine($"OK device={device.Name} options=\"{options.Replace("\\", "\\\\").Replace("\"", "\\\"")}\"");
+	}
+
+	// The length of the leading word; quoted spaces do not end it.
+	private static int FirstWordLength(string text)
+	{
+		var inQuotes = false;
+
+		for (var i = 0; i < text.Length; i++)
+		{
+			if (inQuotes && text[i] == '\\')
+				i++;
+			else if (text[i] == '"')
+				inQuotes = !inQuotes;
+			else if (!inQuotes && text[i] is ' ' or '\t')
+				return i;
+		}
+
+		return text.Length;
 	}
 
 	// Image retrieval (v2): the device's filed image leaves
@@ -701,7 +753,8 @@ public sealed class CommandDispatcher
 		}
 
 		var kernelFile = image.Manifest.IsLoose ? DeviceImage.LooseKernelName : image.ArtifactName;
-		var limine = LimineConfig.Generate(image.Manifest, new LimineOptions(host.LabIp, host.BoundPort, token, kernelFile, null));
+		var bootOptions = device.BootOptions?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+		var limine = LimineConfig.Generate(image.Manifest, new LimineOptions(host.LabIp, host.BoundPort, token, kernelFile, bootOptions));
 		var instance = image.Stage(device.Folder, limine);
 
 		if (checksText != null)
@@ -1542,6 +1595,7 @@ public sealed class CommandDispatcher
 			"register [device] <key>=<value>…  register a device (mac= optional for virtual-qemu)",
 			"file image=<path> [manifest=<path>] [device=<sel>]  file an image to a device",
 			"stage [device=<sel>|(<a>,<b>)] [image=<path>] [checks=<path>]  stage the instance copy",
+			"boot-options [device=<sel>] <options…>  set (or clear) boot parameters for lab boots",
 			"config [device=<sel>] <key>=<value>…  update device metadata",
 			"config lab <key>=<value>…       update lab configuration",
 			"show lab                        lab configuration",
