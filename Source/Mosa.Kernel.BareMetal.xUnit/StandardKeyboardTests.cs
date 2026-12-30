@@ -109,6 +109,7 @@ namespace Mosa.DeviceSystem.HardwareAbstraction
 		public static bool MouseData;
 		[ThreadStatic] public static uint InterruptState;
 		[ThreadStatic] public static uint NextDmaAddress;
+		[ThreadStatic] public static Action OnServicePendingShootdown;
 		public static Mosa.DeviceSystem.Misc.ConstrainedPointer AllocateDmaMemory(uint size, uint alignment)
 		{
 			var address = NextDmaAddress;
@@ -124,7 +125,7 @@ namespace Mosa.DeviceSystem.HardwareAbstraction
 			return state;
 		}
 		public static void RestoreInterrupts(uint state) => InterruptState = state;
-		public static void ServicePendingShootdown() { }
+		public static void ServicePendingShootdown() => OnServicePendingShootdown?.Invoke();
 		public static byte ReadData()
 		{
 			Reads++;
