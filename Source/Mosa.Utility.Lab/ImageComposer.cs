@@ -2,7 +2,6 @@
 
 using System.Text;
 using Mosa.DeviceSystem.Disks;
-using Mosa.DeviceSystem.Framework;
 using Mosa.FileSystem.FAT;
 using Mosa.Utility.BootImage;
 using FrameworkDevice = Mosa.DeviceSystem.Framework.Device;
@@ -19,10 +18,10 @@ namespace Mosa.Utility.Lab;
 // devices, homes, filing, or lab services.
 public static class ImageComposer
 {
-	const int Sector = 512;
-	const int AlignSectors = 2048; // 1 MiB
+	private const int Sector = 512;
+	private const int AlignSectors = 2048; // 1 MiB
 
-	sealed class Layout
+	private sealed class Layout
 	{
 		public List<string> Directories = new();
 		public List<(string Path, string Source, byte[] Content, FatFileAttributes Attributes)> Files = new();
@@ -94,7 +93,7 @@ public static class ImageComposer
 
 	// --- layout resolution -------------------------------------
 
-	static Layout ResolveLayout(PartitionSpec partition, List<string> report, string scope)
+	private static Layout ResolveLayout(PartitionSpec partition, List<string> report, string scope)
 	{
 		var layout = new Layout();
 		var files = new Dictionary<string, (string Source, byte[] Content, FatFileAttributes Attributes)>(StringComparer.OrdinalIgnoreCase);
@@ -126,26 +125,28 @@ public static class ImageComposer
 				case FileCommand file:
 					Place(file.Destination, file.SourcePath, null);
 					break;
+
 				case MkdirCommand mkdir:
 					AddDirectory(layout, mkdir.Destination);
 					break;
+
 				case AttributeCommand attribute:
-				{
-					var flag = attribute.Attribute switch
 					{
-						"read-only" => FatFileAttributes.ReadOnly,
-						"hidden" => FatFileAttributes.Hidden,
-						"system" => FatFileAttributes.System,
-						_ => FatFileAttributes.Archive,
-					};
+						var flag = attribute.Attribute switch
+						{
+							"read-only" => FatFileAttributes.ReadOnly,
+							"hidden" => FatFileAttributes.Hidden,
+							"system" => FatFileAttributes.System,
+							_ => FatFileAttributes.Archive,
+						};
 
-					if (files.TryGetValue(attribute.Destination, out var existing))
-						files[attribute.Destination] = (existing.Source, existing.Content, existing.Attributes | flag);
-					else
-						report.Add($"note in {scope}: attribute {attribute.Attribute} names {attribute.Destination}, which no file command places - applied if a later command places it is not supported; place the file first");
+						if (files.TryGetValue(attribute.Destination, out var existing))
+							files[attribute.Destination] = (existing.Source, existing.Content, existing.Attributes | flag);
+						else
+							report.Add($"note in {scope}: attribute {attribute.Attribute} names {attribute.Destination}, which no file command places - applied if a later command places it is not supported; place the file first");
 
-					break;
-				}
+						break;
+					}
 			}
 		}
 
@@ -160,7 +161,7 @@ public static class ImageComposer
 		return layout;
 	}
 
-	static void AddParents(Layout layout, string destination)
+	private static void AddParents(Layout layout, string destination)
 	{
 		var parts = destination.Split('/');
 		var path = "";
@@ -172,7 +173,7 @@ public static class ImageComposer
 		}
 	}
 
-	static void AddDirectory(Layout layout, string path)
+	private static void AddDirectory(Layout layout, string path)
 	{
 		if (!layout.Directories.Contains(path, StringComparer.OrdinalIgnoreCase))
 			layout.Directories.Add(path);
@@ -180,7 +181,7 @@ public static class ImageComposer
 
 	// --- sizing -------------------------------------------------
 
-	sealed class PartitionPlan
+	private sealed class PartitionPlan
 	{
 		public long StartLba;
 		public long Sectors;
@@ -188,13 +189,13 @@ public static class ImageComposer
 		public string How;
 	}
 
-	sealed class Plans
+	private sealed class Plans
 	{
 		public List<PartitionPlan> Partitions = new();
 		public long TotalSectors;
 	}
 
-	static Plans PlanSizes(CompositionScript script, List<Layout> layouts, List<string> report)
+	private static Plans PlanSizes(CompositionScript script, List<Layout> layouts, List<string> report)
 	{
 		if (script.Boot == BootKind.Mbr && script.Partitions.Count > 4)
 			throw new LabException("bad-image", "An MBR image holds at most 4 partitions.");
@@ -285,16 +286,16 @@ public static class ImageComposer
 		return plans;
 	}
 
-	static string DisplayName(PartitionSpec partition) => partition.Name == "" ? "(whole image)" : partition.Name;
+	private static string DisplayName(PartitionSpec partition) => partition.Name == "" ? "(whole image)" : partition.Name;
 
-	static long SectorsFor(long bytes) => (bytes + Sector - 1) / Sector;
+	private static long SectorsFor(long bytes) => (bytes + Sector - 1) / Sector;
 
-	static long AlignUp(long sectors) => (sectors + AlignSectors - 1) / AlignSectors * AlignSectors;
+	private static long AlignUp(long sectors) => (sectors + AlignSectors - 1) / AlignSectors * AlignSectors;
 
 	// The sectors a FAT partition needs for its content: file
 	// bytes in clusters, plus the format's own overhead, using
 	// the file system's own geometry answers.
-	static long FittedSectors(PartitionSpec partition, Layout layout)
+	private static long FittedSectors(PartitionSpec partition, Layout layout)
 	{
 		if (partition.FillImage != null)
 			return SectorsFor(new FileInfo(partition.FillImage).Length);
@@ -345,7 +346,7 @@ public static class ImageComposer
 
 	// --- tables --------------------------------------------------
 
-	static void WriteMbr(string imagePath, CompositionScript script, Plans plans, List<string> report)
+	private static void WriteMbr(string imagePath, CompositionScript script, Plans plans, List<string> report)
 	{
 		var sector = new byte[Sector];
 
@@ -367,7 +368,7 @@ public static class ImageComposer
 		stream.Write(sector, 0, Sector);
 	}
 
-	static byte MbrType(PartitionSpec partition)
+	private static byte MbrType(PartitionSpec partition)
 	{
 		if (partition.Type != null)
 		{
@@ -391,11 +392,11 @@ public static class ImageComposer
 		};
 	}
 
-	static readonly Guid EspGuid = new("C12A7328-F81F-11D2-BA4B-00A0C93EC93B");
-	static readonly Guid BasicDataGuid = new("EBD0A0A2-B9E5-4433-87C0-68B6B72699C7");
-	static readonly Guid SwapGuid = new("0657FD6D-A4AB-43C4-84E5-0933C84B4F4F");
+	private static readonly Guid EspGuid = new("C12A7328-F81F-11D2-BA4B-00A0C93EC93B");
+	private static readonly Guid BasicDataGuid = new("EBD0A0A2-B9E5-4433-87C0-68B6B72699C7");
+	private static readonly Guid SwapGuid = new("0657FD6D-A4AB-43C4-84E5-0933C84B4F4F");
 
-	static Guid GptType(PartitionSpec partition)
+	private static Guid GptType(PartitionSpec partition)
 	{
 		if (partition.Type != null)
 		{
@@ -413,7 +414,7 @@ public static class ImageComposer
 		return partition.FileSystem == "swap" ? SwapGuid : BasicDataGuid;
 	}
 
-	static void WriteGpt(string imagePath, CompositionScript script, Plans plans, List<string> report)
+	private static void WriteGpt(string imagePath, CompositionScript script, Plans plans, List<string> report)
 	{
 		var total = plans.TotalSectors;
 		var entries = new byte[128 * 128];
@@ -471,7 +472,7 @@ public static class ImageComposer
 		stream.Write(Header(total - 1, 1, total - 33), 0, Sector);
 	}
 
-	static uint Crc32(ReadOnlySpan<byte> data)
+	private static uint Crc32(ReadOnlySpan<byte> data)
 	{
 		var crc = 0xFFFFFFFFu;
 
@@ -485,13 +486,13 @@ public static class ImageComposer
 		return ~crc;
 	}
 
-	static void WriteU32(byte[] buffer, int at, uint value) => BitConverter.GetBytes(value).CopyTo(buffer, at);
+	private static void WriteU32(byte[] buffer, int at, uint value) => BitConverter.GetBytes(value).CopyTo(buffer, at);
 
-	static void WriteU64(byte[] buffer, int at, ulong value) => BitConverter.GetBytes(value).CopyTo(buffer, at);
+	private static void WriteU64(byte[] buffer, int at, ulong value) => BitConverter.GetBytes(value).CopyTo(buffer, at);
 
 	// --- partition construction -----------------------------------
 
-	static void BuildPartition(string imagePath, PartitionSpec partition, PartitionPlan plan, Layout layout, List<string> report)
+	private static void BuildPartition(string imagePath, PartitionSpec partition, PartitionPlan plan, Layout layout, List<string> report)
 	{
 		if (partition.FileSystem is "none" or "swap")
 			return;
@@ -506,7 +507,7 @@ public static class ImageComposer
 			return;
 		}
 
-		var disk = new BlockFileStreamDriver(imagePath);
+		using var disk = new BlockFileStreamDriver(imagePath);
 		var diskDevice = new FrameworkDevice { DeviceDriver = disk };
 		disk.Setup(diskDevice);
 		disk.Initialize();
@@ -586,13 +587,13 @@ public static class ImageComposer
 		report.Add($"partition {DisplayName(partition)}: {layout.Files.Count} files, {layout.Directories.Count} folders composed");
 	}
 
-	static string ParentOf(string path)
+	private static string ParentOf(string path)
 	{
 		var at = path.LastIndexOf('/');
 		return at < 0 ? "" : path[..at];
 	}
 
-	static string NameOf(string path)
+	private static string NameOf(string path)
 	{
 		var at = path.LastIndexOf('/');
 		return at < 0 ? path : path[(at + 1)..];

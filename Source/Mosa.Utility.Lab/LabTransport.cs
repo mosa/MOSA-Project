@@ -20,17 +20,17 @@ public sealed record UploadBlock(string Kind, string Name, string SourcePath);
 // run verdicts, data blocks - is raised as events. This is the
 // multiplexing the client surface promises (spec 11.5): callers
 // see separate logical channels; the wire stays one connection.
-sealed class LabTransport : IDisposable
+internal sealed class LabTransport : IDisposable
 {
-	readonly Stream stream;
-	readonly List<byte> buffer = new List<byte>();
-	readonly object sendLock = new object();
-	readonly Thread pump;
+	private readonly Stream stream;
+	private readonly List<byte> buffer = new List<byte>();
+	private readonly object sendLock = new object();
+	private readonly Thread pump;
 
-	TaskCompletionSource<List<string>> pending;
-	TaskCompletionSource<bool> pendingReady;
-	List<string> pendingLines;
-	volatile bool disposed;
+	private TaskCompletionSource<List<string>> pending;
+	private TaskCompletionSource<bool> pendingReady;
+	private List<string> pendingLines;
+	private volatile bool disposed;
 
 	public LabTransport(Stream stream)
 	{
@@ -91,7 +91,7 @@ sealed class LabTransport : IDisposable
 		}
 	}
 
-	void SendBlock(UploadBlock block)
+	private void SendBlock(UploadBlock block)
 	{
 		var info = new FileInfo(block.SourcePath);
 		var header = Encoding.UTF8.GetBytes(Channel.DataHeader(block.Kind, null, null, null, info.Length, block.Name) + "\n");
@@ -126,7 +126,7 @@ sealed class LabTransport : IDisposable
 		return completion.Task.GetAwaiter().GetResult();
 	}
 
-	void Pump()
+	private void Pump()
 	{
 		try
 		{
@@ -160,8 +160,8 @@ sealed class LabTransport : IDisposable
 					{
 						pendingLines.Add(line);
 
-					if (line == "# ready")
-						pendingReady?.TrySetResult(true);
+						if (line == "# ready")
+							pendingReady?.TrySetResult(true);
 
 						if (line.StartsWith("* "))
 							LineReceived?.Invoke(line);
@@ -196,23 +196,21 @@ sealed class LabTransport : IDisposable
 		}
 	}
 
-	DataBlock ReadBlock(string header)
+	private DataBlock ReadBlock(string header)
 	{
+		// The header is protocol text: the same quoting rules
+		// as every other line (Channel.Split), and the byte
+		// count is a long - a block is not capped at 2 GB by
+		// the parse, only by this client's in-memory payload.
+		var tokens = Channel.Split(header);
 		var pairs = new Dictionary<string, string>(StringComparer.Ordinal);
-		var bytes = 0;
+		Channel.ParsePairs(tokens, 2, pairs, new List<string>());
+		var bytes = pairs.TryGetValue("bytes", out var bytesText) && long.TryParse(bytesText, out var parsed) ? parsed : 0;
 
-		foreach (var part in header.Split(' '))
-		{
-			var split = part.IndexOf('=');
+		if (bytes > int.MaxValue)
+			throw new IOException($"A data block of {bytes} bytes exceeds what this client buffers in memory.");
 
-			if (split > 0)
-				pairs[part[..split]] = part[(split + 1)..];
-
-			if (part.StartsWith("bytes="))
-				bytes = int.Parse(part[6..]);
-		}
-
-		var payload = ReadExact(bytes);
+		var payload = ReadExact((int)bytes);
 
 		// Exactly one separator newline, then the end marker.
 		ReadExact(1);
@@ -230,7 +228,7 @@ sealed class LabTransport : IDisposable
 			payload);
 	}
 
-	byte[] ReadExact(int count)
+	private byte[] ReadExact(int count)
 	{
 		while (buffer.Count < count)
 		{
@@ -248,7 +246,7 @@ sealed class LabTransport : IDisposable
 		return result;
 	}
 
-	string ReadLine()
+	private string ReadLine()
 	{
 		while (true)
 		{

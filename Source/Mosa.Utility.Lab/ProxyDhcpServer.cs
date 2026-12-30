@@ -5,22 +5,16 @@
 // targets and boot files arrive through delegates, so devices
 // registered after startup are served without a restart.
 
-using System;
-using System.Collections.Generic;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text;
-using System.Threading;
-using System.Threading.Tasks;
 
 namespace Mosa.Utility.Lab;
 
 /// <summary>Provides PXE boot information, never an address lease.</summary>
 public static class ProxyDhcpServer
 {
-
-
 	public static PhysicalAddress[] ParseTargetMacs(string value)
 	{
 		ArgumentNullException.ThrowIfNull(value);

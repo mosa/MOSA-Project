@@ -1,13 +1,12 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
-using Mosa.Utility.Lab;
 using Xunit;
 
 namespace Mosa.Utility.Lab.xUnit;
 
 public class FacadeTests
 {
-	static string TempHome()
+	private static string TempHome()
 	{
 		var home = Path.Combine(Path.GetTempPath(), "MosaLabFacade-" + Guid.NewGuid().ToString("N"));
 		Directory.CreateDirectory(home);

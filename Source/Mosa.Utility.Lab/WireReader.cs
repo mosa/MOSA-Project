@@ -10,16 +10,16 @@ namespace Mosa.Utility.Lab;
 // reason this exists instead of a StreamReader (a StreamReader
 // buffers past the newline it returns, which would eat the
 // first bytes of any block that follows the line).
-sealed class WireReader
+internal sealed class WireReader
 {
-	readonly Stream stream;
-	readonly byte[] buffer = new byte[8192];
-	int position;
-	int length;
+	private readonly Stream stream;
+	private readonly byte[] buffer = new byte[8192];
+	private int position;
+	private int length;
 
 	public WireReader(Stream stream) => this.stream = stream;
 
-	async Task<bool> FillAsync()
+	private async Task<bool> FillAsync()
 	{
 		if (position < length)
 			return true;
@@ -55,7 +55,7 @@ sealed class WireReader
 		}
 	}
 
-	static string Decode(List<byte> bytes)
+	private static string Decode(List<byte> bytes)
 	{
 		if (bytes.Count > 0 && bytes[^1] == (byte)'\r')
 			bytes.RemoveAt(bytes.Count - 1);
@@ -108,13 +108,13 @@ sealed class WireReader
 // A read-only stream over exactly count bytes of a WireReader:
 // lets a decompressor pull a block's payload without ever
 // reading into the next line.
-sealed class ExactStream : Stream
+internal sealed class ExactStream : Stream
 {
-	readonly WireReader wire;
-	readonly byte[] chunk = new byte[8192];
-	long remaining;
-	int chunkPosition;
-	int chunkLength;
+	private readonly WireReader wire;
+	private readonly byte[] chunk = new byte[8192];
+	private long remaining;
+	private int chunkPosition;
+	private int chunkLength;
 
 	public ExactStream(WireReader wire, long count)
 	{

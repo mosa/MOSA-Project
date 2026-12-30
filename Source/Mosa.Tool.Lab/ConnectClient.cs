@@ -14,7 +14,7 @@ internal static class ConnectClient
 	// What the client remembers: the selected target (learned
 	// from the lab's own responses), the last run command (for
 	// "r"), and a one-shot status filter (for "st").
-	sealed class State
+	private sealed class State
 	{
 		public string Target;
 		public string LastRun;
@@ -92,7 +92,7 @@ internal static class ConnectClient
 		return 0;
 	}
 
-	static void Pump(StreamReader reader, State state)
+	private static void Pump(StreamReader reader, State state)
 	{
 		while (reader.ReadLine() is { } line)
 		{
@@ -119,7 +119,7 @@ internal static class ConnectClient
 	// The alias table (client-side only, spec 17.2). Returns the
 	// protocol line to send, or null when the input was handled
 	// locally (or deliberately not sent).
-	static string Translate(string input, State state)
+	private static string Translate(string input, State state)
 	{
 		if (input.Length == 0)
 			return null;

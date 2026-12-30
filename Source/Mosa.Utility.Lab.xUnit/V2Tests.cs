@@ -1,7 +1,6 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Text;
-using Mosa.Utility.Lab;
 using Xunit;
 
 namespace Mosa.Utility.Lab.xUnit;
@@ -13,14 +12,14 @@ namespace Mosa.Utility.Lab.xUnit;
 // the wire, which is the point.
 public class V2Tests
 {
-	static string TempFolder(string name)
+	private static string TempFolder(string name)
 	{
 		var folder = Path.Combine(Path.GetTempPath(), name + "-" + Guid.NewGuid().ToString("N"));
 		Directory.CreateDirectory(folder);
 		return folder;
 	}
 
-	static (string Folder, string Manifest) LooseSet(string folder, string arch = "x64")
+	private static (string Folder, string Manifest) LooseSet(string folder, string arch = "x64")
 	{
 		Directory.CreateDirectory(Path.Combine(folder, "files"));
 		File.WriteAllBytes(Path.Combine(folder, "kernel.bin"), Encoding.ASCII.GetBytes("MOSA-KERNEL-TEST-BYTES"));

@@ -1,13 +1,12 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
-using Mosa.Utility.Lab;
 using Xunit;
 
 namespace Mosa.Utility.Lab.xUnit;
 
 public class ImageTests
 {
-	static string MakeLooseSource(string arch)
+	private static string MakeLooseSource(string arch)
 	{
 		var source = Path.Combine(Path.GetTempPath(), "MosaLabSrc-" + Guid.NewGuid().ToString("N"));
 		Directory.CreateDirectory(Path.Combine(source, "files"));

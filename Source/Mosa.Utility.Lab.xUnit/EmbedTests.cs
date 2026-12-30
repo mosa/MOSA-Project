@@ -5,7 +5,6 @@ using Mosa.Compiler.Common;
 using Mosa.DeviceSystem.Disks;
 using Mosa.FileSystem.FAT;
 using Mosa.Utility.BootImage;
-using Mosa.Utility.Lab;
 using Xunit;
 using FrameworkDevice = Mosa.DeviceSystem.Framework.Device;
 
@@ -62,7 +61,7 @@ public class EmbedTests
 		}
 	}
 
-	static string ReadConfig(string path)
+	private static string ReadConfig(string path)
 	{
 		using var disk = new BlockFileStreamDriver(path);
 		var diskDevice = new FrameworkDevice { DeviceDriver = disk };

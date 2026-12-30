@@ -8,13 +8,13 @@ namespace Mosa.Utility.Lab;
 // reconciliation events are written here first (never silent).
 public sealed class LabLog : IDisposable
 {
-	const int TailCapacity = 1000;
+	private const int TailCapacity = 1000;
 
-	readonly StreamWriter writer;
-	readonly Queue<string> tail = new Queue<string>();
-	readonly object gate = new object();
+	private readonly StreamWriter writer;
+	private readonly Queue<string> tail = new Queue<string>();
+	private readonly object gate = new object();
 
-	bool disposed;
+	private bool disposed;
 
 	public LabLog(string path)
 	{

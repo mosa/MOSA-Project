@@ -14,20 +14,20 @@ namespace Mosa.Utility.Lab;
 // same protocol (as a dumb pipe, for humans).
 public sealed class LabClient : LabClientBase
 {
-	readonly TcpClient client;
+	private readonly TcpClient client;
 
 	public LabClient(string host = "localhost", int port = 4100)
 		: this(Connect(host, port))
 	{
 	}
 
-	LabClient(TcpClient client)
+	private LabClient(TcpClient client)
 		: base(client.GetStream())
 	{
 		this.client = client;
 	}
 
-	static TcpClient Connect(string host, int port)
+	private static TcpClient Connect(string host, int port)
 	{
 		var client = new TcpClient();
 		client.Connect(host, port);

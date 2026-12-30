@@ -14,14 +14,14 @@ namespace Mosa.Utility.Lab;
 // guest can emit a byte: spec 10.2).
 public sealed class QemuDevice : IDisposable
 {
-	readonly Device device;
-	readonly object serialLock = new object();
+	private readonly Device device;
+	private readonly object serialLock = new object();
 
-	Process process;
-	QmpClient qmp;
-	Socket serialSocket;
-	NetworkStream serialStream;
-	bool disposed;
+	private Process process;
+	private QmpClient qmp;
+	private Socket serialSocket;
+	private NetworkStream serialStream;
+	private bool disposed;
 
 	internal QemuDevice(Device device)
 	{
@@ -69,7 +69,7 @@ public sealed class QemuDevice : IDisposable
 		return name;
 	}
 
-	static int FreePort()
+	private static int FreePort()
 	{
 		var listener = new TcpListener(IPAddress.Loopback, 0);
 		listener.Start();
@@ -158,10 +158,12 @@ public sealed class QemuDevice : IDisposable
 					args.Add("-device");
 					args.Add("virtio-blk-device,drive=mosa-disk");
 					break;
+
 				case "arm32":
 					args.Add("-drive");
 					args.Add($"format=raw,file={artifactPath}");
 					break;
+
 				default:
 					args.Add("-drive");
 					args.Add($"file={artifactPath},if=ide,format={(artifactPath.EndsWith(".qcow2") ? "qcow2" : "raw")}");
@@ -217,7 +219,7 @@ public sealed class QemuDevice : IDisposable
 		_ = WatchExitAsync();
 	}
 
-	async Task AcceptQmpAsync(LabHost host)
+	private async Task AcceptQmpAsync(LabHost host)
 	{
 		try
 		{
@@ -229,7 +231,7 @@ public sealed class QemuDevice : IDisposable
 		}
 	}
 
-	async Task ConnectSerialAsync()
+	private async Task ConnectSerialAsync()
 	{
 		for (var attempt = 0; attempt < 50; attempt++)
 		{
@@ -285,7 +287,7 @@ public sealed class QemuDevice : IDisposable
 
 	internal string SerialSocketPath { get; set; }
 
-	async Task WatchExitAsync()
+	private async Task WatchExitAsync()
 	{
 		await process.WaitForExitAsync();
 		var code = process.ExitCode;

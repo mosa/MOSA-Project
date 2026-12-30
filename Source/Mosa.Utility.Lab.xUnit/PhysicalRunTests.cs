@@ -2,7 +2,6 @@
 
 using System.Net.Sockets;
 using System.Text;
-using Mosa.Utility.Lab;
 using Xunit;
 
 namespace Mosa.Utility.Lab.xUnit;
@@ -13,14 +12,14 @@ namespace Mosa.Utility.Lab.xUnit;
 // the run record, and speaks the serial the checks wait for.
 public class PhysicalRunTests
 {
-	static string TempFolder(string name)
+	private static string TempFolder(string name)
 	{
 		var folder = Path.Combine(Path.GetTempPath(), name + "-" + Guid.NewGuid().ToString("N"));
 		Directory.CreateDirectory(folder);
 		return folder;
 	}
 
-	static string LooseSet()
+	private static string LooseSet()
 	{
 		var folder = TempFolder("MosaLabLoose");
 		Directory.CreateDirectory(Path.Combine(folder, "files"));

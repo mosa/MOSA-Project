@@ -6,7 +6,7 @@ namespace Mosa.Tool.Lab;
 
 internal static class Program
 {
-	static int Main(string[] args)
+	private static int Main(string[] args)
 	{
 		if (args.Length > 0 && args[0] == "connect")
 			return ConnectClient.Run(args[1..]);
@@ -47,7 +47,7 @@ internal static class Program
 		return host.ScriptExitCode ?? 0;
 	}
 
-	static LabOptions ParseOptions(string[] args)
+	private static LabOptions ParseOptions(string[] args)
 	{
 		string home = null;
 		var port = 4100;

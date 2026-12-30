@@ -9,11 +9,11 @@ namespace Mosa.Utility.Lab;
 // never stored separately.
 public sealed class Device
 {
-	DateTime deviceFileWriteTime;
+	private DateTime deviceFileWriteTime;
 
-	Session leaseHolder;
-	DateTimeOffset leaseLastActivity;
-	bool leaseBySelection;
+	private Session leaseHolder;
+	private DateTimeOffset leaseLastActivity;
+	private bool leaseBySelection;
 
 	internal Device(string folder)
 	{

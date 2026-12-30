@@ -1,7 +1,6 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Text;
-using Mosa.Utility.Lab;
 using Xunit;
 
 namespace Mosa.Utility.Lab.xUnit;
@@ -25,7 +24,7 @@ public class CompositionTests
 		Assert.Equal(bytes, size.Bytes);
 	}
 
-	static string Tree()
+	private static string Tree()
 	{
 		var root = Path.Combine(Path.GetTempPath(), "MosaLabScript-" + Guid.NewGuid().ToString("N"));
 		Directory.CreateDirectory(Path.Combine(root, "mosa-kernel"));

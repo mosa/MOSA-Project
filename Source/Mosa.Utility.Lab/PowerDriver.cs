@@ -1,6 +1,5 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
-using System.Net.Http;
 using System.Text;
 
 namespace Mosa.Utility.Lab;
@@ -18,9 +17,9 @@ namespace Mosa.Utility.Lab;
 //           lab records the action it took, and power status
 //           for a physical device is that record, never a
 //           pretense of measured state.
-static class PowerDriver
+internal static class PowerDriver
 {
-	static readonly HttpClient Http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+	private static readonly HttpClient Http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
 
 	public static bool Has(Device device, string method)
 	{
@@ -106,7 +105,7 @@ static class PowerDriver
 		host.SendDeviceEvent(device, "power=cycle method=plug");
 	}
 
-	static void Plug(Device device, string action)
+	private static void Plug(Device device, string action)
 	{
 		var config = device.Config;
 		var url = config?.PowerWebhook ?? throw new LabException("bad-config", $"Device {device.Name} uses power=plug but has no power-webhook= in device.txt.");

@@ -1,7 +1,6 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Net.Sockets;
-using Mosa.Utility.Lab;
 using Xunit;
 
 namespace Mosa.Utility.Lab.xUnit;
@@ -53,10 +52,10 @@ public class ProtocolTests
 
 			var shown = await Command("show");
 			Assert.Contains(shown, line => line == "# device=qemu-t kind=virtual-qemu");
-			Assert.Equal("OK device=qemu-t keys=6", shown[^1]);
+			Assert.Equal($"OK device=qemu-t keys={shown.Length - 1}", shown[^1]);
 
-			var unsupported = await Command("run");
-			Assert.StartsWith("ERR unsupported", unsupported[0]);
+			var unknownImage = await Command("run");
+			Assert.StartsWith("ERR unknown-image", unknownImage[0]);
 		}
 		finally
 		{

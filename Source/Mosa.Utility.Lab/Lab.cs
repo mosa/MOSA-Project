@@ -11,14 +11,14 @@ namespace Mosa.Utility.Lab;
 // the exception contract here too.
 public sealed class Lab : LabClientBase
 {
-	readonly LabHost host;
+	private readonly LabHost host;
 
 	public Lab(LabOptions options)
 		: this(LabHost.Start(options))
 	{
 	}
 
-	Lab(LabHost host)
+	private Lab(LabHost host)
 		: base(host.CreateLocalSession(out _))
 	{
 		this.host = host;

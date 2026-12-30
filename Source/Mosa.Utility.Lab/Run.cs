@@ -7,19 +7,19 @@ namespace Mosa.Utility.Lab;
 // exactly once, by FinishRun in the host, whatever the exit path.
 public sealed class Run
 {
-	public required string Id { get; init; }
+	public string Id { get; init; }
 
-	public required Device Device { get; init; }
+	public Device Device { get; init; }
 
-	public required Session Owner { get; init; }
+	public Session Owner { get; init; }
 
-	public required string Token { get; init; }
+	public string Token { get; init; }
 
-	public required string Folder { get; init; }
+	public string Folder { get; init; }
 
-	public required DateTimeOffset Started { get; init; }
+	public DateTimeOffset Started { get; init; }
 
-	public required DeviceImage Image { get; init; }
+	public DeviceImage Image { get; init; }
 
 	public int TimeoutSeconds { get; init; } = 120;
 

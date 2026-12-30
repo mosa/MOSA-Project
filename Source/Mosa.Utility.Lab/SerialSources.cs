@@ -10,7 +10,7 @@ namespace Mosa.Utility.Lab;
 // for the lab's lifetime: MOSA serial is 115200 8N1 on COM1, and
 // the transports differ - a local port, a serial-over-TCP
 // server, or the guest's own connect-back stream (udp).
-interface ISerialSource : IDisposable
+internal interface ISerialSource : IDisposable
 {
 	event Action<byte[]> Received;
 
@@ -24,10 +24,10 @@ interface ISerialSource : IDisposable
 // A local serial port: rs232 or ttl in device.txt terms - the
 // wire does not care which electrical standard the adapter
 // speaks.
-sealed class PortSerialSource : ISerialSource
+internal sealed class PortSerialSource : ISerialSource
 {
-	readonly SerialPort port;
-	readonly CancellationTokenSource stop = new CancellationTokenSource();
+	private readonly SerialPort port;
+	private readonly CancellationTokenSource stop = new CancellationTokenSource();
 
 	public PortSerialSource(string portName)
 	{
@@ -44,7 +44,7 @@ sealed class PortSerialSource : ISerialSource
 		_ = Pump();
 	}
 
-	async Task Pump()
+	private async Task Pump()
 	{
 		var buffer = new byte[4096];
 
@@ -84,14 +84,14 @@ sealed class PortSerialSource : ISerialSource
 
 // A serial-over-TCP server (a device server on the bench LAN):
 // the lab connects out, the guest's bytes arrive as stream data.
-sealed class TcpSerialSource : ISerialSource
+internal sealed class TcpSerialSource : ISerialSource
 {
-	readonly string hostName;
-	readonly int portNumber;
-	readonly TcpClient client = new TcpClient();
-	readonly CancellationTokenSource stop = new CancellationTokenSource();
+	private readonly string hostName;
+	private readonly int portNumber;
+	private readonly TcpClient client = new TcpClient();
+	private readonly CancellationTokenSource stop = new CancellationTokenSource();
 
-	NetworkStream stream;
+	private NetworkStream stream;
 
 	public TcpSerialSource(string hostName, int portNumber)
 	{
@@ -110,7 +110,7 @@ sealed class TcpSerialSource : ISerialSource
 		_ = Pump();
 	}
 
-	async Task Pump()
+	private async Task Pump()
 	{
 		var buffer = new byte[4096];
 
@@ -154,14 +154,14 @@ sealed class TcpSerialSource : ISerialSource
 // source when a guest binds with the run's token; writes queue
 // until a guest is bound (protocol 5.10), then go out through
 // the listener on whichever transport the guest used.
-sealed class UdpSerialSource : ISerialSource
+internal sealed class UdpSerialSource : ISerialSource
 {
-	readonly LabHost host;
-	readonly Device device;
-	readonly Queue<byte[]> queued = new Queue<byte[]>();
-	readonly object queueLock = new object();
+	private readonly LabHost host;
+	private readonly Device device;
+	private readonly Queue<byte[]> queued = new Queue<byte[]>();
+	private readonly object queueLock = new object();
 
-	Run boundRun;
+	private Run boundRun;
 
 	public UdpSerialSource(LabHost host, Device device)
 	{

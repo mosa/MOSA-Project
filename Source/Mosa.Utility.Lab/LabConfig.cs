@@ -10,7 +10,7 @@ public sealed class LabConfig
 	public const int DefaultKeepRuns = 1;
 	public const int DefaultLeaseInactivityMinutes = 30;
 
-	readonly Dictionary<string, string> extra = new Dictionary<string, string>(StringComparer.Ordinal);
+	private readonly Dictionary<string, string> extra = new Dictionary<string, string>(StringComparer.Ordinal);
 
 	public int KeepRuns { get; set; } = DefaultKeepRuns;
 

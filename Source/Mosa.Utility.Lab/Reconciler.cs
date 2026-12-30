@@ -33,7 +33,7 @@ namespace Mosa.Utility.Lab;
 // Any doubt at any signal: the process is left alone and the
 // doubt is logged. Run records the dead lab left in RUNNING
 // are closed as ABORTED.
-static class Reconciler
+internal static class Reconciler
 {
 	public static void Reconcile(LabHome home, InstanceRecord previous, LabLog log)
 	{
@@ -43,7 +43,7 @@ static class Reconciler
 		CloseStaleRuns(home, log);
 	}
 
-	static void ReconcileChild(LabHome home, InstanceRecord previous, InstanceRecord.ChildEntry child, LabLog log)
+	private static void ReconcileChild(LabHome home, InstanceRecord previous, InstanceRecord.ChildEntry child, LabLog log)
 	{
 		Process process = null;
 
@@ -105,7 +105,7 @@ static class Reconciler
 		}
 	}
 
-	static string ReadCommandLine(int pid)
+	private static string ReadCommandLine(int pid)
 	{
 		try
 		{
@@ -118,7 +118,7 @@ static class Reconciler
 		}
 	}
 
-	static void KillUnix(int pid, int sig)
+	private static void KillUnix(int pid, int sig)
 	{
 		try
 		{
@@ -131,7 +131,7 @@ static class Reconciler
 	}
 
 	// One QMP conversation: greeting, capabilities, quit.
-	static bool TryQmpQuit(string endpoint)
+	private static bool TryQmpQuit(string endpoint)
 	{
 		try
 		{
@@ -157,7 +157,7 @@ static class Reconciler
 		}
 	}
 
-	static NetworkStream Connect(string endpoint)
+	private static NetworkStream Connect(string endpoint)
 	{
 		if (endpoint.StartsWith("tcp:"))
 		{
@@ -174,13 +174,13 @@ static class Reconciler
 		return new NetworkStream(socket, true);
 	}
 
-	static void WriteLine(Stream stream, string line)
+	private static void WriteLine(Stream stream, string line)
 	{
 		var bytes = Encoding.ASCII.GetBytes(line + "\n");
 		stream.Write(bytes, 0, bytes.Length);
 	}
 
-	static void CloseStaleRuns(LabHome home, LabLog log)
+	private static void CloseStaleRuns(LabHome home, LabLog log)
 	{
 		foreach (var folder in home.ScanDeviceFolders())
 		{
@@ -211,7 +211,7 @@ static class Reconciler
 	}
 }
 
-static class NativeMethods
+internal static class NativeMethods
 {
 	// SIGTERM for a reconciled orphan: QEMU exits gracefully
 	// on it, which a hard kill does not allow.

@@ -20,7 +20,7 @@ namespace Mosa.Utility.Lab;
 // Layouts, matching what the builder produces: an MBR image
 // (partition 0), a GPT image (protective MBR, first GPT
 // entry), or a superfloppy (the file system at LBA 0).
-static class DiskImageLimine
+internal static class DiskImageLimine
 {
 	public static bool TryEmbed(string imagePath, string limineText, out string note)
 	{
@@ -75,7 +75,7 @@ static class DiskImageLimine
 		}
 	}
 
-	static (uint StartLba, uint TotalBlocks) FindPartition(BlockFileStreamDriver disk)
+	private static (uint StartLba, uint TotalBlocks) FindPartition(BlockFileStreamDriver disk)
 	{
 		var total = checked((uint)disk.TotalBlocks);
 		var mbr = new MasterBootBlock(disk);

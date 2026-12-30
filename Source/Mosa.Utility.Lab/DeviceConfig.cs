@@ -72,6 +72,23 @@ public sealed record DeviceConfig
 		"qemu-boot", "qemu-append",
 	};
 
+	// The protocol's enum constraints (3.1): kind and arch
+	// carry closed value sets. Returns the problem, or null
+	// when the value is acceptable (an absent value is the
+	// caller's own concern).
+	internal static string ValidateValue(string key, string value)
+	{
+		if (value == null)
+			return null;
+
+		return key switch
+		{
+			"kind" when value is not ("physical" or "virtual-qemu") => $"kind must be physical or virtual-qemu, got \"{value}\".",
+			"arch" when value is not ("x86" or "x64" or "arm32" or "arm64") => $"arch must be x86, x64, arm32, or arm64, got \"{value}\".",
+			_ => null,
+		};
+	}
+
 	public static bool TryParse(string text, out DeviceConfig config, out string error)
 	{
 		config = null;
@@ -89,6 +106,15 @@ public sealed record DeviceConfig
 			!TryBool(values, "power-shared", false, out var powerShared, out error) ||
 			!TryBool(values, "wol", false, out var wol, out error))
 			return false;
+
+		var kindError = ValidateValue("kind", values.TryGetValue("kind", out var kindValue) ? kindValue : null);
+		var archError = ValidateValue("arch", values.TryGetValue("arch", out var archValue) ? archValue : null);
+
+		if (kindError != null || archError != null)
+		{
+			error = "device.txt: " + (kindError ?? archError);
+			return false;
+		}
 
 		string Get(string key) => values.TryGetValue(key, out var value) ? value : null;
 

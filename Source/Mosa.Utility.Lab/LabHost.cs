@@ -8,25 +8,25 @@ namespace Mosa.Utility.Lab;
 // the (home, port) pair is the lab instance.
 public sealed class LabHost : IDisposable
 {
-	readonly LabOptions options;
-	readonly TaskCompletionSource completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-	readonly List<Session> sessions = new List<Session>();
-	readonly CommandDispatcher dispatcher;
+	private readonly LabOptions options;
+	private readonly TaskCompletionSource completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+	private readonly List<Session> sessions = new List<Session>();
+	private readonly CommandDispatcher dispatcher;
 
-	LabHome home;
-	LabLog log;
-	InstanceRecord record;
-	DeviceRegistry registry;
+	private LabHome home;
+	private LabLog log;
+	private InstanceRecord record;
+	private DeviceRegistry registry;
 
-	System.Net.Sockets.TcpListener listener;
-	int nextSessionId;
-	int runSequence;
+	private System.Net.Sockets.TcpListener listener;
+	private int nextSessionId;
+	private int runSequence;
 
-	bool disposed;
+	private bool disposed;
 
 	public static string ToolVersion => typeof(LabHost).Assembly.GetName().Version?.ToString() ?? "0.0.0";
 
-	LabHost(LabOptions options)
+	private LabHost(LabOptions options)
 	{
 		this.options = options;
 		dispatcher = new CommandDispatcher(this);
@@ -39,7 +39,7 @@ public sealed class LabHost : IDisposable
 	// host, or loopback when there is none.
 	public string LabIp { get; private set; }
 
-	static string DetectLabIp()
+	private static string DetectLabIp()
 	{
 		foreach (var address in System.Net.Dns.GetHostAddresses(System.Net.Dns.GetHostName()))
 		{
@@ -149,7 +149,7 @@ public sealed class LabHost : IDisposable
 	// step, wired into this same spot), and PXE takes it from
 	// there. There is no child to exit, so the run ends by
 	// timeout, abort, guest shutdown, or an early pass.
-	Run BeginPhysicalRun(Session owner, Device device, string runId, string token, int timeoutSeconds, SerialLogValidation checks, string checksName, DeviceImage image, bool checksAllContains)
+	private Run BeginPhysicalRun(Session owner, Device device, string runId, string token, int timeoutSeconds, SerialLogValidation checks, string checksName, DeviceImage image, bool checksAllContains)
 	{
 		var folder = Path.Combine(device.Folder, "runs", $"{DateTimeOffset.Now:yyyyMMdd-HHmmss}-{runId}");
 		Directory.CreateDirectory(folder);
@@ -271,7 +271,7 @@ public sealed class LabHost : IDisposable
 		return source;
 	}
 
-	void OnDeviceSerial(Device device, byte[] chunk)
+	private void OnDeviceSerial(Device device, byte[] chunk)
 	{
 		if (device.ActiveRun is { Physical: true } run && !run.Finished)
 		{
@@ -297,7 +297,7 @@ public sealed class LabHost : IDisposable
 		}
 	}
 
-	async Task RunTimeoutAsync(Run run)
+	private async Task RunTimeoutAsync(Run run)
 	{
 		await Task.Delay(TimeSpan.FromSeconds(run.TimeoutSeconds));
 
@@ -325,7 +325,7 @@ public sealed class LabHost : IDisposable
 	// Finishes a run exactly once, on whatever exit path arrived
 	// first (child exit, with timeout/abort flags already set by
 	// their watchers). Power-down is attempted on every path.
-	async Task FinishRunAsync(Run run, int exitCode)
+	private async Task FinishRunAsync(Run run, int exitCode)
 	{
 		if (run.Finished)
 			return;
@@ -372,12 +372,12 @@ public sealed class LabHost : IDisposable
 		var serialLog = Path.Combine(run.Folder, "serial.log");
 		var serialText = File.Exists(serialLog) ? File.ReadAllText(serialLog) : "";
 
-		if (run.GuestShutdown)
-		{
-			result = "ERROR";
-			detail = "guest-shutdown";
-		}
-		else if (run.Aborted)
+		// Verdict precedence: the run's own endings outrank the
+		// guest-shutdown flag. The flag is a claim that the guest
+		// complied; an abort or the run's own timeout is a fact
+		// about the run, and a guest that ignored the request
+		// until its timeout must report TIMEOUT, not guest-shutdown.
+		if (run.Aborted)
 		{
 			result = "ABORTED";
 		}
@@ -385,6 +385,11 @@ public sealed class LabHost : IDisposable
 		{
 			result = "TIMEOUT";
 			detail = $"no completion within {run.TimeoutSeconds}s";
+		}
+		else if (run.GuestShutdown)
+		{
+			result = "ERROR";
+			detail = "guest-shutdown";
 		}
 		else if (run.EarlyPass)
 		{
@@ -413,15 +418,15 @@ public sealed class LabHost : IDisposable
 
 		if (result == "PASS")
 		{
-			run.Owner.SendLine($"OK device={device.Name} run={run.Id} result=PASS duration-s={duration:F1} serial-bytes={run.SerialBytes}");
+			run.Owner.SendLine($"OK device={device.Name} run={run.Id} result=PASS duration={duration:F1} serial-bytes={run.SerialBytes}");
 		}
 		else if (result == "ERROR" && run.GuestShutdown)
 		{
-			run.Owner.SendLine($"ERR device={device.Name} run={run.Id} result=ERROR stage={run.Stage} detail=guest-shutdown");
+			run.Owner.SendLine($"ERR run-failed device={device.Name} run={run.Id} result=ERROR stage={run.Stage} detail=\"guest-shutdown\"");
 		}
 		else
 		{
-			var line = $"ERR device={device.Name} run={run.Id} result={result} stage={run.Stage}";
+			var line = $"ERR run-failed device={device.Name} run={run.Id} result={result} stage={run.Stage}";
 
 			if (detail != null)
 				line += $" detail={Channel.Quote(detail)}";
@@ -436,7 +441,7 @@ public sealed class LabHost : IDisposable
 		registry.PruneAllRuns(Config.KeepRuns, false);
 	}
 
-	void WriteRunRecord(Run run, string result)
+	private void WriteRunRecord(Run run, string result)
 	{
 		var device = run.Device;
 		var builder = new System.Text.StringBuilder();
@@ -460,7 +465,7 @@ public sealed class LabHost : IDisposable
 			builder.AppendLine($"finished={finished:O}");
 			builder.AppendLine($"result={result}");
 			builder.AppendLine($"stage-reached={run.Stage}");
-			builder.AppendLine($"duration-s={(finished - run.Started).TotalSeconds:F1}");
+			builder.AppendLine($"duration={(finished - run.Started).TotalSeconds:F1}");
 			builder.AppendLine($"serial-bytes={run.SerialBytes}");
 
 			if (run.ChecksName != null)
@@ -473,7 +478,7 @@ public sealed class LabHost : IDisposable
 		File.WriteAllText(Path.Combine(run.Folder, "run.txt"), builder.ToString());
 	}
 
-	static void WriteResultFile(Run run, string result, IReadOnlyList<string> failures)
+	private static void WriteResultFile(Run run, string result, IReadOnlyList<string> failures)
 	{
 		var builder = new System.Text.StringBuilder();
 		builder.AppendLine($"Validation Result: {(result == "PASS" ? "PASSED" : result)}");
@@ -519,7 +524,7 @@ public sealed class LabHost : IDisposable
 	// streamed to the owner and followers per each client's mode
 	// for the device. hex/text cross only as labeled data blocks
 	// (protocol 5.9); milestones sends nothing raw.
-	void RouteSerial(Run run, byte[] chunk)
+	private void RouteSerial(Run run, byte[] chunk)
 	{
 		run.SerialBytes += chunk.Length;
 
@@ -558,7 +563,7 @@ public sealed class LabHost : IDisposable
 		}
 	}
 
-	static void RouteSerialTo(Session session, Run run, byte[] chunk)
+	private static void RouteSerialTo(Session session, Run run, byte[] chunk)
 	{
 		switch (session.SerialModeFor(run.Device))
 		{
@@ -572,7 +577,7 @@ public sealed class LabHost : IDisposable
 		}
 	}
 
-	static byte[] EscapeText(byte[] chunk)
+	private static byte[] EscapeText(byte[] chunk)
 	{
 		var builder = new System.Text.StringBuilder();
 
@@ -587,14 +592,14 @@ public sealed class LabHost : IDisposable
 		return System.Text.Encoding.ASCII.GetBytes(builder.ToString());
 	}
 
-	void RegisterChild(Device device, QemuDevice qemu)
+	private void RegisterChild(Device device, QemuDevice qemu)
 	{
 		record.Children.RemoveAll(child => child.Device == device.Name);
 		record.Children.Add(new InstanceRecord.ChildEntry(device.Name, qemu.Pid, qemu.Started, qemu.Qmp.EndpointDescription, Path.Combine(device.InstanceFolder, "qemu.pid")));
 		home.SaveInstanceRecord(record);
 	}
 
-	void UnregisterChild(Device device)
+	private void UnregisterChild(Device device)
 	{
 		if (record.Children.RemoveAll(child => child.Device == device.Name) > 0)
 			home.SaveInstanceRecord(record);
@@ -661,7 +666,7 @@ public sealed class LabHost : IDisposable
 	// home's lab.script only ever logs its failures: a bad edit
 	// in a persistent home must not brick the lab, the same rule
 	// device.txt lives by.
-	void RunStartupScripts()
+	private void RunStartupScripts()
 	{
 		if (options.ScriptPath != null)
 		{
@@ -683,6 +688,96 @@ public sealed class LabHost : IDisposable
 
 	internal TalkbackListener Talkback { get; private set; }
 
+	// A guest is connected back when its device has an active
+	// run whose token a guest stream has claimed (protocol
+	// 5.6's delivery channel for guest requests).
+	public bool GuestBound(Device device)
+		=> device.ActiveRun != null && Talkback != null && Talkback.IsBound(device.ActiveRun);
+
+	// Guest requests (protocol 5.6) travel on the connect-back
+	// stream as a single line; acting on them is the OS's part.
+	public bool SendGuestRequest(Device device, string word)
+	{
+		var run = device.ActiveRun;
+		return run != null && Talkback != null && Talkback.Send(run, System.Text.Encoding.UTF8.GetBytes(word + "\n"));
+	}
+
+	// Reboot evidence for a connect-back guest (protocol
+	// 5.6): the stream goes away, then the guest returns -
+	// the stream rebinds, or fresh serial arrives.
+	public async Task<bool> WaitGuestRebootAsync(Device device, int timeoutSeconds)
+	{
+		var run = device.ActiveRun;
+
+		if (run == null)
+			return false;
+
+		var deadline = DateTimeOffset.Now + TimeSpan.FromSeconds(timeoutSeconds);
+		var sawDrop = false;
+		var serialAtDrop = 0L;
+
+		while (DateTimeOffset.Now < deadline)
+		{
+			var bound = Talkback.IsBound(run);
+
+			if (!bound && !sawDrop)
+			{
+				sawDrop = true;
+				serialAtDrop = run.SerialBytes;
+			}
+
+			if (sawDrop && (bound || run.SerialBytes > serialAtDrop))
+				return true;
+
+			await Task.Delay(100);
+		}
+
+		return false;
+	}
+
+	// Shutdown evidence for a connect-back guest: the stream
+	// disconnects and remains disconnected for a stable interval.
+	public async Task<bool> WaitGuestShutdownAsync(Device device, int timeoutSeconds)
+	{
+		var run = device.ActiveRun;
+
+		if (run == null)
+			return false;
+
+		var deadline = DateTimeOffset.Now + TimeSpan.FromSeconds(timeoutSeconds);
+		DateTimeOffset? disconnectedAt = null;
+
+		while (DateTimeOffset.Now < deadline)
+		{
+			if (!Talkback.IsBound(run))
+			{
+				disconnectedAt ??= DateTimeOffset.Now;
+
+				if (DateTimeOffset.Now - disconnectedAt.Value >= TimeSpan.FromMilliseconds(500))
+					return true;
+			}
+			else
+			{
+				disconnectedAt = null;
+			}
+
+			await Task.Delay(100);
+		}
+
+		return false;
+	}
+
+	// A physical run has no child process whose exit finishes
+	// it: when its guest is asked to shut down, the run closes
+	// as guest-shutdown (protocol 5.6) once the request is out.
+	public void CompleteGuestShutdown(Device device)
+	{
+		var run = device.ActiveRun;
+
+		if (run != null && run.Physical && run.GuestShutdown)
+			_ = FinishRunAsync(run, -1);
+	}
+
 	public string InstanceId => record?.InstanceId;
 
 	public LabConfig Config { get; private set; }
@@ -699,7 +794,7 @@ public sealed class LabHost : IDisposable
 		completion.TrySetResult();
 	}
 
-	void Startup()
+	private void Startup()
 	{
 		Directory.CreateDirectory(options.Home);
 
@@ -767,7 +862,7 @@ public sealed class LabHost : IDisposable
 		log.Write("lab", $"instance {instanceId} started on port {BoundPort}, home {options.Home}: {registry.Devices.Count} device(s), keep-runs {Config.KeepRuns}.");
 	}
 
-	async Task AcceptLoop()
+	private async Task AcceptLoop()
 	{
 		try
 		{
@@ -786,7 +881,7 @@ public sealed class LabHost : IDisposable
 
 	// Registers a session and starts it: the greeting goes out
 	// first, then its command loop (protocol 1.5).
-	void AdmitSession(Session session)
+	private void AdmitSession(Session session)
 	{
 		lock (sessions)
 			sessions.Add(session);

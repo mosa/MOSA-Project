@@ -1,13 +1,12 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
-using Mosa.Utility.Lab;
 using Xunit;
 
 namespace Mosa.Utility.Lab.xUnit;
 
 public class DeviceConfigTests
 {
-	const string Optiplex790 = """
+	private const string Optiplex790 = """
 		name=optiplex-790
 		mac=18-03-73-4B-8E-1F
 		kind=physical
@@ -41,7 +40,11 @@ public class DeviceConfigTests
 	{
 		Assert.True(DeviceConfig.TryParse(Optiplex790, out var config, out _));
 		Assert.True(DeviceConfig.TryParse(config.ToText(), out var again, out _));
-		Assert.Equal(config, again);
+		// Records compare their Extra dictionaries by identity,
+		// so equality is field-wise: the emitted text and the
+		// extras are what round-tripping promises.
+		Assert.Equal(config.ToText(), again.ToText());
+		Assert.Equal(config.Extra, again.Extra);
 	}
 
 	[Fact]

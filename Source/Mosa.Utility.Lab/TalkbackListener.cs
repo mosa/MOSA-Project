@@ -22,15 +22,15 @@ namespace Mosa.Utility.Lab;
 // bound stream is the device's serial; for any device it may
 // carry guest messages, which land in the lab log and as a
 // talkback event for the run's owner and followers.
-sealed class TalkbackListener : IDisposable
+internal sealed class TalkbackListener : IDisposable
 {
-	readonly LabHost host;
-	readonly UdpClient udp;
-	readonly CancellationTokenSource stop = new CancellationTokenSource();
-	readonly Dictionary<string, Run> byToken = new Dictionary<string, Run>(StringComparer.Ordinal);
-	readonly Dictionary<string, IPEndPoint> udpEndpoints = new Dictionary<string, IPEndPoint>(StringComparer.Ordinal);
-	readonly Dictionary<string, Action<byte[]>> tcpWriters = new Dictionary<string, Action<byte[]>>(StringComparer.Ordinal);
-	readonly object sync = new object();
+	private readonly LabHost host;
+	private readonly UdpClient udp;
+	private readonly CancellationTokenSource stop = new CancellationTokenSource();
+	private readonly Dictionary<string, Run> byToken = new Dictionary<string, Run>(StringComparer.Ordinal);
+	private readonly Dictionary<string, IPEndPoint> udpEndpoints = new Dictionary<string, IPEndPoint>(StringComparer.Ordinal);
+	private readonly Dictionary<string, Action<byte[]>> tcpWriters = new Dictionary<string, Action<byte[]>>(StringComparer.Ordinal);
+	private readonly object sync = new object();
 
 	public TalkbackListener(LabHost host)
 	{
@@ -99,6 +99,12 @@ sealed class TalkbackListener : IDisposable
 
 	public void FeedTcp(Run run, byte[] chunk) => Route(run, chunk);
 
+	public bool IsBound(Run run)
+	{
+		lock (sync)
+			return tcpWriters.ContainsKey(run.Token) || udpEndpoints.ContainsKey(run.Token);
+	}
+
 	public bool Send(Run run, byte[] data)
 	{
 		Action<byte[]> writer;
@@ -132,14 +138,14 @@ sealed class TalkbackListener : IDisposable
 		return false;
 	}
 
-	void Bind(Run run, string transport)
+	private void Bind(Run run, string transport)
 	{
 		host.Log.Write("talkback", $"device {run.Device.Name} run {run.Id}: guest bound via {transport}.");
 		host.SendRunEvent(run, $"talkback-bound transport={transport}");
 		(run.Device.SerialSource as UdpSerialSource)?.Bind(run);
 	}
 
-	void Route(Run run, byte[] chunk)
+	private void Route(Run run, byte[] chunk)
 	{
 		if (run.Device.SerialSource is UdpSerialSource udpSource)
 		{
@@ -151,7 +157,7 @@ sealed class TalkbackListener : IDisposable
 		host.SendRunEvent(run, $"talkback bytes={chunk.Length}");
 	}
 
-	async Task UdpLoop()
+	private async Task UdpLoop()
 	{
 		while (!stop.IsCancellationRequested)
 		{

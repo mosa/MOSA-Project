@@ -9,14 +9,14 @@ namespace Mosa.Utility.Lab;
 // ERR unsupported, never a parse failure (protocol 2.1).
 public sealed class CommandDispatcher
 {
-	readonly LabHost host;
+	private readonly LabHost host;
 
 	internal CommandDispatcher(LabHost host)
 	{
 		this.host = host;
 	}
 
-	static readonly string[] DeferredCommands = { };
+	private static readonly string[] DeferredCommands = { };
 
 	public async Task ExecuteAsync(Session session, string line)
 	{
@@ -38,7 +38,7 @@ public sealed class CommandDispatcher
 			device.TouchLease(session);
 	}
 
-	async Task ExecuteCoreAsync(Session session, string line)
+	private async Task ExecuteCoreAsync(Session session, string line)
 	{
 		var tokens = Channel.Split(line);
 
@@ -152,7 +152,7 @@ public sealed class CommandDispatcher
 
 			case "reboot":
 				Channel.ParsePairs(tokens, 1, pairs, bare);
-				GuestReboot(session, pairs);
+				await GuestRebootAsync(session, pairs);
 				return;
 
 			case "reset":
@@ -209,7 +209,7 @@ public sealed class CommandDispatcher
 				// command (5.6); bare shutdown stops the lab.
 				if (pairs.ContainsKey("device"))
 				{
-					GuestShutdown(session, pairs);
+					await GuestShutdownAsync(session, pairs);
 					return;
 				}
 
@@ -225,12 +225,12 @@ public sealed class CommandDispatcher
 		}
 	}
 
-	static LabException Unsupported(string command) => new LabException("unsupported", $"The \"{command}\" command is not implemented in this build yet.");
+	private static LabException Unsupported(string command) => new LabException("unsupported", $"The \"{command}\" command is not implemented in this build yet.");
 
 	// The session's target: an explicit device= wins for this one
 	// command; otherwise the session's selection; otherwise an
 	// error (protocol 2.5).
-	Device RequireTarget(Session session, Dictionary<string, string> pairs)
+	private Device RequireTarget(Session session, Dictionary<string, string> pairs)
 	{
 		if (pairs.TryGetValue("device", out var selector))
 		{
@@ -241,13 +241,13 @@ public sealed class CommandDispatcher
 		return session.Selected ?? throw new LabException("no-target", "No target: select a device or pass device=<selector>.");
 	}
 
-	void RequireLease(Session session, Device device)
+	private void RequireLease(Session session, Device device)
 	{
 		if (!device.TryAcquireLease(session, false, out var busyDetail))
 			throw new LabException("device-busy", busyDetail);
 	}
 
-	void Select(Session session, Dictionary<string, string> pairs, List<string> bare)
+	private void Select(Session session, Dictionary<string, string> pairs, List<string> bare)
 	{
 		string selector = null;
 
@@ -285,7 +285,7 @@ public sealed class CommandDispatcher
 		session.SendLine($"OK selected={selector}");
 	}
 
-	void ListDevices(Session session, Dictionary<string, string> pairs)
+	private void ListDevices(Session session, Dictionary<string, string> pairs)
 	{
 		var state = pairs.TryGetValue("state", out var value) ? value : "any";
 		var count = 0;
@@ -305,7 +305,7 @@ public sealed class CommandDispatcher
 		session.SendLine($"OK devices={count}");
 	}
 
-	static string DeviceState(Device device)
+	private static string DeviceState(Device device)
 	{
 		if (device.Config != null && !device.Config.Enabled)
 			return "disabled";
@@ -316,7 +316,7 @@ public sealed class CommandDispatcher
 		return device.IsLeased ? "leased" : "free";
 	}
 
-	void Show(Session session, Dictionary<string, string> pairs)
+	private void Show(Session session, Dictionary<string, string> pairs)
 	{
 		var device = RequireTarget(session, pairs);
 
@@ -369,7 +369,7 @@ public sealed class CommandDispatcher
 	// artifact (kind=image) or the loose set (kind=file blocks
 	// named by their image-root-relative paths). The mirror of
 	// the upload form in 4.1.
-	void GetImage(Session session, Dictionary<string, string> pairs)
+	private void GetImage(Session session, Dictionary<string, string> pairs)
 	{
 		var device = RequireTarget(session, pairs);
 		var image = device.TryLoadImage(out var loadError)
@@ -401,7 +401,7 @@ public sealed class CommandDispatcher
 		session.SendLine($"OK device={device.Name} image={image.Identity} size={total}");
 	}
 
-	async Task FileImageAsync(Session session, Dictionary<string, string> pairs)
+	private async Task FileImageAsync(Session session, Dictionary<string, string> pairs)
 	{
 		var device = RequireTarget(session, pairs);
 		RequireLease(session, device);
@@ -461,12 +461,12 @@ public sealed class CommandDispatcher
 		session.SendLine($"OK device={device.Name} image={filed.Identity} size={filed.Size}");
 	}
 
-	static bool IsUpload(string value) => value != null && value.StartsWith("@upload");
+	private static bool IsUpload(string value) => value != null && value.StartsWith("@upload");
 
 	// The upload's compression (protocol 4.1): @upload is
 	// plain, @upload-gzip is gzip, anything else is refused -
 	// before the ready line, so nothing is ever sent.
-	static bool UploadGzip(string value)
+	private static bool UploadGzip(string value)
 	{
 		if (!IsUpload(value))
 			return false;
@@ -485,7 +485,7 @@ public sealed class CommandDispatcher
 	// The manifest block comes first and says what else to
 	// expect; blocks land by their announced names, path-checked
 	// against the temp root.
-	async Task<string> ReceiveImageUploadAsync(Session session, bool gzip)
+	private async Task<string> ReceiveImageUploadAsync(Session session, bool gzip)
 	{
 		var root = Path.Combine(Path.GetTempPath(), "mosa-lab-upload-" + Guid.NewGuid().ToString("N"));
 		Directory.CreateDirectory(root);
@@ -543,7 +543,7 @@ public sealed class CommandDispatcher
 		}
 	}
 
-	async Task ReceiveNamedBlockAsync(Session session, bool gzip, string root, string expectedName, string expectedKind)
+	private async Task ReceiveNamedBlockAsync(Session session, bool gzip, string root, string expectedName, string expectedKind)
 	{
 		var block = await session.ReadBlockAsync(gzip);
 
@@ -565,7 +565,7 @@ public sealed class CommandDispatcher
 		}
 	}
 
-	static string SafeJoin(string root, string name)
+	private static string SafeJoin(string root, string name)
 	{
 		if (string.IsNullOrEmpty(name) || Path.IsPathRooted(name))
 			throw new LabException("bad-command", $"An upload block name must be a relative path, got \"{name}\".");
@@ -578,7 +578,7 @@ public sealed class CommandDispatcher
 		return full;
 	}
 
-	async Task StageAsync(Session session, Dictionary<string, string> pairs)
+	private async Task StageAsync(Session session, Dictionary<string, string> pairs)
 	{
 		if (pairs.TryGetValue("device", out var selector) && selector.StartsWith("(") && selector.EndsWith(")"))
 		{
@@ -611,7 +611,7 @@ public sealed class CommandDispatcher
 		session.SendLine($"OK device={device.Name} staged image={single.Image.Identity}");
 	}
 
-	async Task<StagedImage> StageOneAsync(Session session, Device device, Dictionary<string, string> pairs, string token)
+	private async Task<StagedImage> StageOneAsync(Session session, Device device, Dictionary<string, string> pairs, string token)
 	{
 		SerialLogValidation checks = null;
 		string checksName = null;
@@ -729,7 +729,7 @@ public sealed class CommandDispatcher
 	// when any were given (a plain stage leaves them null).
 	sealed record StagedImage(DeviceImage Image, SerialLogValidation Checks, string ChecksName, bool ChecksAllContains);
 
-	void Register(Session session, Dictionary<string, string> pairs)
+	private void Register(Session session, Dictionary<string, string> pairs)
 	{
 		if (!pairs.TryGetValue("mac", out var macText))
 		{
@@ -744,6 +744,9 @@ public sealed class CommandDispatcher
 			}
 		}
 
+		if (!pairs.TryGetValue("name", out var nameText) || nameText.Length == 0)
+			throw new LabException("bad-command", "register requires name=<name>.");
+
 		var mac = MacAddress.Normalize(macText) ?? throw new LabException("bad-value", $"mac \"{macText}\" is not a MAC address.");
 
 		if (host.Devices.Find(mac) != null)
@@ -756,7 +759,7 @@ public sealed class CommandDispatcher
 		session.SendLine($"OK device={device.Name} mac={device.Mac} registered");
 	}
 
-	void Config(Session session, Dictionary<string, string> pairs)
+	private void Config(Session session, Dictionary<string, string> pairs)
 	{
 		var device = RequireTarget(session, pairs);
 		RequireLease(session, device);
@@ -800,7 +803,7 @@ public sealed class CommandDispatcher
 		session.SendLine($"OK device={device.Name} updated keys={string.Join(",", keys)}");
 	}
 
-	void ConfigLab(Session session, Dictionary<string, string> pairs)
+	private void ConfigLab(Session session, Dictionary<string, string> pairs)
 	{
 		var keys = new List<string>();
 
@@ -832,7 +835,7 @@ public sealed class CommandDispatcher
 		session.SendLine($"OK lab updated keys={string.Join(",", keys)}");
 	}
 
-	void ShowLab(Session session)
+	private void ShowLab(Session session)
 	{
 		var keys = 0;
 
@@ -845,7 +848,7 @@ public sealed class CommandDispatcher
 		session.SendLine($"OK lab keys={keys}");
 	}
 
-	void DeviceCommand(Session session, string command, Dictionary<string, string> pairs)
+	private void DeviceCommand(Session session, string command, Dictionary<string, string> pairs)
 	{
 		var device = RequireTarget(session, pairs);
 
@@ -899,7 +902,7 @@ public sealed class CommandDispatcher
 		}
 	}
 
-	void Status(Session session)
+	private void Status(Session session)
 	{
 		session.SendLine($"# lab instance={host.InstanceId} port={host.BoundPort} devices={host.Devices.Devices.Count}");
 
@@ -909,7 +912,7 @@ public sealed class CommandDispatcher
 		session.SendLine("OK status");
 	}
 
-	void Log(Session session, Dictionary<string, string> pairs)
+	private void Log(Session session, Dictionary<string, string> pairs)
 	{
 		var lines = pairs.TryGetValue("lines", out var text) && int.TryParse(text, out var parsed) ? parsed : 50;
 		var tail = host.Log.Tail(lines);
@@ -920,14 +923,13 @@ public sealed class CommandDispatcher
 		session.SendLine($"OK lines={tail.Count}");
 	}
 
-	void Prune(Session session, bool dryRun)
+	private void Prune(Session session, bool dryRun)
 	{
 		var pruned = host.Devices.PruneAllRuns(host.Config.KeepRuns, dryRun);
 		session.SendLine(dryRun ? $"OK pruned={pruned} dry-run" : $"OK pruned={pruned}");
 	}
 
-
-	async Task RunCommandAsync(Session session, Dictionary<string, string> pairs)
+	private async Task RunCommandAsync(Session session, Dictionary<string, string> pairs)
 	{
 		if (pairs.TryGetValue("device", out var selector) && selector.StartsWith("(") && selector.EndsWith(")"))
 		{
@@ -960,7 +962,7 @@ public sealed class CommandDispatcher
 		session.SendLine($"OK device={device.Name} run={started.Id} started");
 	}
 
-	async Task<Run> RunOneAsync(Session session, Device device, Dictionary<string, string> pairs)
+	private async Task<Run> RunOneAsync(Session session, Device device, Dictionary<string, string> pairs)
 	{
 		RequireLease(session, device);
 
@@ -988,13 +990,12 @@ public sealed class CommandDispatcher
 		if (device.Config?.Kind == "physical" && checks != null && device.Config.Serial == null)
 			throw new LabException("no-serial", $"Device {device.Name} has no serial channel to check against.");
 
-
 		var timeout = pairs.TryGetValue("timeout", out var timeoutText) && int.TryParse(timeoutText, out var parsed) && parsed > 0 ? parsed : 120;
 
 		return host.BeginRun(session, device, sequence.ToString(), token, timeout, checks, checksName, image, checksAllContains);
 	}
 
-	void AbortCommand(Session session, Dictionary<string, string> pairs)
+	private void AbortCommand(Session session, Dictionary<string, string> pairs)
 	{
 		Run run;
 
@@ -1015,7 +1016,7 @@ public sealed class CommandDispatcher
 		session.SendLine($"OK device={run.Device.Name} run={run.Id} aborting");
 	}
 
-	async Task PowerOnQemuAsync(Session session, Device device)
+	private async Task PowerOnQemuAsync(Session session, Device device)
 	{
 		if (device.Qemu != null && device.Qemu.IsRunning)
 			return;
@@ -1027,7 +1028,7 @@ public sealed class CommandDispatcher
 		host.SendDeviceEvent(device, "power=on method=qemu");
 	}
 
-	async Task PowerCommandAsync(Session session, Dictionary<string, string> pairs, List<string> bare)
+	private async Task PowerCommandAsync(Session session, Dictionary<string, string> pairs, List<string> bare)
 	{
 		var action = bare.Count > 0 ? bare[0] : throw new LabException("bad-command", "power needs on, off, cycle, or status.");
 
@@ -1099,7 +1100,7 @@ public sealed class CommandDispatcher
 		}
 	}
 
-	static string PowerState(Device device)
+	private static string PowerState(Device device)
 	{
 		if (device.Config?.Kind == "virtual-qemu")
 			return device.Qemu != null && device.Qemu.IsRunning ? "on" : "off";
@@ -1107,7 +1108,7 @@ public sealed class CommandDispatcher
 		return device.LastPowerAction ?? "unknown";
 	}
 
-	static string PowerSource(Device device)
+	private static string PowerSource(Device device)
 	{
 		if (device.Config?.Kind == "virtual-qemu")
 			return "qemu";
@@ -1115,7 +1116,7 @@ public sealed class CommandDispatcher
 		return string.IsNullOrEmpty(device.Config?.Power) ? "none" : device.Config.Power.Split('+')[0];
 	}
 
-	async Task WakeCommandAsync(Session session, Dictionary<string, string> pairs)
+	private async Task WakeCommandAsync(Session session, Dictionary<string, string> pairs)
 	{
 		var device = RequireTarget(session, pairs);
 
@@ -1136,7 +1137,7 @@ public sealed class CommandDispatcher
 		session.SendLine($"OK device={device.Name} wake=sent");
 	}
 
-	async Task ResetCommandAsync(Session session, Dictionary<string, string> pairs)
+	private async Task ResetCommandAsync(Session session, Dictionary<string, string> pairs)
 	{
 		var device = RequireTarget(session, pairs);
 		RequireLease(session, device);
@@ -1163,42 +1164,102 @@ public sealed class CommandDispatcher
 		session.SendLine($"OK device={device.Name} reset");
 	}
 
-	void GuestReboot(Session session, Dictionary<string, string> pairs)
+	private async Task GuestRebootAsync(Session session, Dictionary<string, string> pairs)
 	{
 		var device = RequireTarget(session, pairs);
+		var timeout = pairs.TryGetValue("timeout", out var timeoutText) && int.TryParse(timeoutText, out var parsed) && parsed > 0 ? parsed : 30;
 
-		if (device.Config?.Kind != "virtual-qemu" || device.Qemu == null || !device.Qemu.IsRunning)
-			throw Unsupported("guest requests need a running QEMU guest in this build (physical guests need connect-back)");
-
-		try
+		if (device.Config?.Kind == "virtual-qemu" && device.Qemu != null && device.Qemu.IsRunning)
 		{
-			device.Qemu.Qmp.SystemReset();
-		}
-		catch (IOException exception)
-		{
-			throw new LabException("internal", exception.Message);
+			// Evidence (protocol 5.6): the QMP RESET event - the
+			// reset an OS reboot ends in. Subscribed before the
+			// reset is issued, so it cannot slip past.
+			var reset = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+			void OnEvent(string name)
+			{
+				if (name == "RESET")
+					reset.TrySetResult();
+			}
+
+			device.Qemu.Qmp.EventReceived += OnEvent;
+
+			try
+			{
+				device.Qemu.Qmp.SystemReset();
+
+				if (await Task.WhenAny(reset.Task, Task.Delay(TimeSpan.FromSeconds(timeout))) != reset.Task)
+					throw new LabException("guest-unresponsive", $"device {device.Name} showed no reset within {timeout}s; the lab does not escalate.");
+			}
+			catch (IOException exception)
+			{
+				throw new LabException("internal", exception.Message);
+			}
+			finally
+			{
+				device.Qemu.Qmp.EventReceived -= OnEvent;
+			}
+
+			session.SendLine($"OK device={device.Name} rebooted");
+			return;
 		}
 
-		session.SendLine($"OK device={device.Name} rebooted");
+		// A guest connected back (protocol 5.6): the request
+		// goes out on its stream, and the evidence is the guest
+		// going away and returning.
+		if (host.GuestBound(device))
+		{
+			if (!host.SendGuestRequest(device, "reboot"))
+				throw new LabException("internal", $"The connect-back stream for device {device.Name} would not take the reboot request.");
+
+			if (!await host.WaitGuestRebootAsync(device, timeout))
+				throw new LabException("guest-unresponsive", $"device {device.Name} did not go away and return within {timeout}s; the lab does not escalate.");
+
+			session.SendLine($"OK device={device.Name} rebooted");
+			return;
+		}
+
+		throw Unsupported("guest requests need a running QEMU guest or a guest connected back (a physical guest with no connect-back cannot be asked)");
 	}
 
-	void GuestShutdown(Session session, Dictionary<string, string> pairs)
+	private async Task GuestShutdownAsync(Session session, Dictionary<string, string> pairs)
 	{
 		var device = RequireTarget(session, pairs);
-
-		if (device.Config?.Kind != "virtual-qemu" || device.Qemu == null || !device.Qemu.IsRunning)
-			throw Unsupported("guest requests need a running QEMU guest in this build (physical guests need connect-back)");
 
 		var timeout = pairs.TryGetValue("timeout", out var timeoutText) && int.TryParse(timeoutText, out var parsed) && parsed > 0 ? parsed : 30;
 
-		if (device.ActiveRun != null)
+		if (device.Config?.Kind == "virtual-qemu" && device.Qemu != null && device.Qemu.IsRunning)
 		{
-			if (device.ActiveRun.Owner != session)
-				throw new LabException("device-busy", $"device {device.Name} is running run {device.ActiveRun.Id} for another session.");
+			if (device.ActiveRun != null)
+			{
+				if (device.ActiveRun.Owner != session)
+					throw new LabException("device-busy", $"device {device.Name} is running run {device.ActiveRun.Id} for another session.");
 
-			// The run's terminal response (ERROR, guest-shutdown)
-			// is this command's answer too (protocol 5.6).
-			device.ActiveRun.GuestShutdown = true;
+				device.ActiveRun.GuestShutdown = true;
+
+				try
+				{
+					device.Qemu.Qmp.SystemPowerdown();
+				}
+				catch (IOException exception)
+				{
+					device.ActiveRun.GuestShutdown = false;
+					throw new LabException("internal", exception.Message);
+				}
+
+				var deadline = DateTimeOffset.Now + TimeSpan.FromSeconds(timeout);
+
+				while (device.Qemu.IsRunning && DateTimeOffset.Now < deadline)
+					await Task.Delay(100);
+
+				if (device.Qemu.IsRunning)
+				{
+					device.ActiveRun.GuestShutdown = false;
+					throw new LabException("guest-unresponsive", $"device {device.Name} did not shut down within {timeout}s; the lab does not escalate.");
+				}
+
+				// The run's terminal response is this command's answer.
+				return;
+			}
 
 			try
 			{
@@ -1209,37 +1270,56 @@ public sealed class CommandDispatcher
 				throw new LabException("internal", exception.Message);
 			}
 
+			var shutdownDeadline = DateTimeOffset.Now + TimeSpan.FromSeconds(timeout);
+
+			while (device.Qemu.IsRunning && DateTimeOffset.Now < shutdownDeadline)
+				await Task.Delay(100);
+
+			if (device.Qemu.IsRunning)
+				throw new LabException("guest-unresponsive", $"device {device.Name} did not shut down within {timeout}s; the lab does not escalate.");
+
+			session.SendLine($"OK device={device.Name} shutdown");
 			return;
 		}
 
-		try
+		// A guest connected back (protocol 5.6): the request
+		// goes out on its stream; the run's terminal response
+		// (ERROR, guest-shutdown) is this command's answer, as
+		// with QEMU above.
+		if (device.ActiveRun != null && host.GuestBound(device))
 		{
-			device.Qemu.Qmp.SystemPowerdown();
+			if (device.ActiveRun.Owner != session)
+				throw new LabException("device-busy", $"device {device.Name} is running run {device.ActiveRun.Id} for another session.");
+
+			device.ActiveRun.GuestShutdown = true;
+
+			if (!host.SendGuestRequest(device, "shutdown"))
+			{
+				device.ActiveRun.GuestShutdown = false;
+				throw new LabException("internal", $"The connect-back stream for device {device.Name} would not take the shutdown request.");
+			}
+
+			if (!await host.WaitGuestShutdownAsync(device, timeout))
+			{
+				device.ActiveRun.GuestShutdown = false;
+				throw new LabException("guest-unresponsive", $"device {device.Name} did not shut down within {timeout}s; the lab does not escalate.");
+			}
+
+			host.CompleteGuestShutdown(device);
+			return;
 		}
-		catch (IOException exception)
-		{
-			throw new LabException("internal", exception.Message);
-		}
 
-		var deadline = DateTimeOffset.Now + TimeSpan.FromSeconds(timeout);
-
-		while (device.Qemu.IsRunning && DateTimeOffset.Now < deadline)
-			Thread.Sleep(200);
-
-		if (device.Qemu.IsRunning)
-			throw new LabException("guest-unresponsive", $"device {device.Name} did not shut down within {timeout}s; the lab does not escalate.");
-
-		session.SendLine($"OK device={device.Name} shutdown");
+		throw Unsupported("guest requests need a running QEMU guest or a guest connected back (a physical guest with no connect-back cannot be asked)");
 	}
 
-	void FollowCommand(Session session, Dictionary<string, string> pairs, bool on)
+	private void FollowCommand(Session session, Dictionary<string, string> pairs, bool on)
 	{
 		var device = RequireTarget(session, pairs);
 		session.SetFollowing(device, on);
 		session.SendLine($"OK device={device.Name} following={(on ? "true" : "false")}");
 	}
 
-	void SerialCommand(Session session, Dictionary<string, string> pairs)
+	private void SerialCommand(Session session, Dictionary<string, string> pairs)
 	{
 		var device = RequireTarget(session, pairs);
 
@@ -1250,7 +1330,7 @@ public sealed class CommandDispatcher
 		session.SendLine($"OK device={device.Name} serial-mode={mode}");
 	}
 
-	void SendCommand(Session session, Dictionary<string, string> pairs, List<string> bare)
+	private void SendCommand(Session session, Dictionary<string, string> pairs, List<string> bare)
 	{
 		var device = RequireTarget(session, pairs);
 		var bytes = System.Text.Encoding.UTF8.GetBytes(ExpandEscapes(string.Join(" ", bare)));
@@ -1275,7 +1355,7 @@ public sealed class CommandDispatcher
 	// True when every check in the file is a plain contains
 	// check - the only shape whose mid-run pass can never be
 	// revoked by later bytes (used for physical early pass).
-	static bool AllContains(string checksText)
+	private static bool AllContains(string checksText)
 	{
 		var any = false;
 
@@ -1303,7 +1383,7 @@ public sealed class CommandDispatcher
 	}
 
 	// The send escapes (protocol 5.10): \n \r \t \\ \xNN.
-	static string ExpandEscapes(string text)
+	private static string ExpandEscapes(string text)
 	{
 		var builder = new System.Text.StringBuilder();
 
@@ -1336,7 +1416,7 @@ public sealed class CommandDispatcher
 		return builder.ToString();
 	}
 
-	void QmpCommand(Session session, Dictionary<string, string> pairs, List<string> bare)
+	private void QmpCommand(Session session, Dictionary<string, string> pairs, List<string> bare)
 	{
 		var device = RequireTarget(session, pairs);
 
@@ -1363,7 +1443,7 @@ public sealed class CommandDispatcher
 		session.SendLine($"OK device={device.Name} qmp");
 	}
 
-	void ListRuns(Session session, Dictionary<string, string> pairs)
+	private void ListRuns(Session session, Dictionary<string, string> pairs)
 	{
 		var count = 0;
 
@@ -1394,7 +1474,7 @@ public sealed class CommandDispatcher
 		session.SendLine($"OK runs={count}");
 	}
 
-	void ShowRun(Session session, Dictionary<string, string> pairs)
+	private void ShowRun(Session session, Dictionary<string, string> pairs)
 	{
 		var device = RequireTarget(session, pairs);
 		var runsFolder = Path.Combine(device.Folder, "runs");
@@ -1431,7 +1511,7 @@ public sealed class CommandDispatcher
 		session.SendLine($"OK device={device.Name} run={id}");
 	}
 
-	static Dictionary<string, string> ReadRunRecord(string folder)
+	private static Dictionary<string, string> ReadRunRecord(string folder)
 	{
 		var path = Path.Combine(folder, "run.txt");
 
@@ -1451,7 +1531,7 @@ public sealed class CommandDispatcher
 		return record;
 	}
 
-	void Help(Session session, string topic)
+	private void Help(Session session, string topic)
 	{
 		var lines = new[]
 		{
@@ -1482,7 +1562,7 @@ public sealed class CommandDispatcher
 		session.SendLine("OK help");
 	}
 
-	static string TextOf(Dictionary<string, string> pairs)
+	private static string TextOf(Dictionary<string, string> pairs)
 	{
 		var builder = new System.Text.StringBuilder();
 

@@ -26,16 +26,16 @@ public sealed class DuplexPipe
 
 	public Stream ServerEnd { get; }
 
-	sealed class End : Stream
+	private sealed class End : Stream
 	{
 		// Never disposed directly: the peer signals completion on
 		// it (CompleteAdding) possibly after this end is gone.
 		[System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2213:Disposable fields should be disposed", Justification = "The peer end completes this collection during its own disposal; disposing it here races that signal.")]
-		readonly BlockingCollection<byte[]> inbox = new BlockingCollection<byte[]>();
+		private readonly BlockingCollection<byte[]> inbox = new BlockingCollection<byte[]>();
 
-		byte[] current;
-		int offset;
-		bool disposed;
+		private byte[] current;
+		private int offset;
+		private bool disposed;
 
 		public End Peer { get; set; }
 

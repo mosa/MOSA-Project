@@ -99,7 +99,7 @@ public static class ScriptRunner
 		return runFailed ? 1 : 0;
 	}
 
-	static string IndexOfRun(string line, string suffix)
+	private static string IndexOfRun(string line, string suffix)
 	{
 		var marker = line.IndexOf(" run=", StringComparison.Ordinal);
 

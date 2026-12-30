@@ -140,7 +140,7 @@ public sealed class CompositionScript
 		return false;
 	}
 
-	void Finish()
+	private void Finish()
 	{
 		if (Name == null)
 			throw new LabException("bad-image", "Build script has no 'name' line - every script names its image.");
@@ -169,7 +169,7 @@ public sealed class CompositionScript
 		}
 	}
 
-	static void ParseLines(CompositionScript script, string[] lines, string home, string sourceName, bool fragment)
+	private static void ParseLines(CompositionScript script, string[] lines, string home, string sourceName, bool fragment)
 	{
 		PartitionSpec current = null;
 
@@ -216,198 +216,198 @@ public sealed class CompositionScript
 				case "arch":
 				case "profile":
 				case "build":
-				{
-					if (fragment)
+					{
+						if (fragment)
+							break;
+
+						var value = Setting(tokens[1..], verb);
+
+						switch (verb)
+						{
+							case "name": script.Name = value; break;
+							case "arch": script.Arch = value; break;
+							case "profile": script.Profile = value; break;
+							default: script.Build = value; break;
+						}
+
 						break;
-
-					var value = Setting(tokens[1..], verb);
-
-					switch (verb)
-					{
-						case "name": script.Name = value; break;
-						case "arch": script.Arch = value; break;
-						case "profile": script.Profile = value; break;
-						default: script.Build = value; break;
 					}
-
-					break;
-				}
 				case "size" when current == null:
-				{
-					if (fragment)
-						throw Error("a package fragment cannot set the image size.");
-
-					script.ImageSize = SizeSpec.Parse(Setting(tokens[1..], "size"), context);
-					break;
-				}
-				case "set":
-				{
-					if (fragment)
-						throw Error("a package fragment cannot set the boot table.");
-
-					if (tokens.Length < 3 || tokens[1] != "boot")
-						throw Error("expected 'set boot mbr', 'set boot gpt', or 'set boot none'.");
-
-					script.Boot = tokens[2] switch
 					{
-						"mbr" => BootKind.Mbr,
-						"gpt" => BootKind.Gpt,
-						"none" => BootKind.None,
-						_ => throw Error($"unknown boot table '{tokens[2]}' (mbr, gpt, or none)."),
-					};
-					script.BootSet = true;
-					break;
-				}
-				case "boot":
-				{
-					if (fragment)
-						throw Error("a package fragment cannot name a boot sector.");
+						if (fragment)
+							throw Error("a package fragment cannot set the image size.");
 
-					var value = Setting(tokens[1..], "boot sector");
-					script.BootSectorFile = Resolve(home, value, context);
-					break;
-				}
-				case "partition":
-				{
-					if (fragment)
-						throw Error("a package fragment cannot declare partitions.");
-
-					if (tokens.Length < 2)
-						throw Error("'partition' needs a name.");
-
-					current = new PartitionSpec { Name = tokens[1] };
-					script.Partitions.Add(current);
-					break;
-				}
-				case "size":
-				{
-					current.Size = SizeSpec.Parse(Setting(tokens[1..], "size"), context);
-					break;
-				}
-				case "offset":
-				{
-					current.Offset = SizeSpec.ParseAmount(Setting(tokens[1..], "offset"), context);
-					break;
-				}
-				case "type":
-				{
-					RequirePartition(current, verb, context);
-					current.Type = Setting(tokens[1..], "type");
-					break;
-				}
-				case "filesystem":
-				{
-					RequirePartition(current, verb, context);
-					var value = Setting(tokens[1..], "filesystem").ToLowerInvariant();
-
-					if (value is not ("fat12" or "fat16" or "fat32" or "none" or "swap"))
-						throw Error($"unknown filesystem '{value}' (fat12, fat16, fat32, none, or swap).");
-
-					current.FileSystem = value;
-					break;
-				}
-				case "label":
-				{
-					RequirePartition(current, verb, context);
-					current.Label = Setting(tokens[1..], "label");
-					break;
-				}
-				case "bootable":
-				{
-					RequirePartition(current, verb, context);
-					current.Bootable = true;
-					break;
-				}
-				case "image":
-				{
-					RequirePartition(current, verb, context);
-					current.FillImage = Resolve(home, Setting(tokens[1..], "image"), context);
-					break;
-				}
-				case "file":
-				{
-					var partition = LayoutPartition(script, ref current);
-					if (tokens.Length < 3)
-						throw Error("'file' needs a destination path and a source location.");
-
-					partition.Commands.Add(new FileCommand(NormalizeDestination(tokens[1], context), Resolve(home, tokens[2], context)));
-					break;
-				}
-				case "mkdir":
-				{
-					var partition = LayoutPartition(script, ref current);
-					if (tokens.Length < 2)
-						throw Error("'mkdir' needs a path.");
-
-					partition.Commands.Add(new MkdirCommand(NormalizeDestination(tokens[1], context)));
-					break;
-				}
-				case "attribute":
-				{
-					var partition = LayoutPartition(script, ref current);
-					if (tokens.Length < 3)
-						throw Error("'attribute' needs an attribute (read-only, hidden, system, archive) and a path.");
-
-					var attribute = tokens[1].ToLowerInvariant();
-
-					if (attribute is not ("read-only" or "readonly" or "hidden" or "system" or "archive"))
-						throw Error($"unknown attribute '{tokens[1]}' (read-only, hidden, system, or archive).");
-
-					partition.Commands.Add(new AttributeCommand(attribute == "readonly" ? "read-only" : attribute, NormalizeDestination(tokens[2], context)));
-					break;
-				}
-				case "package":
-				{
-					var partition = LayoutPartition(script, ref current);
-					if (tokens.Length < 2)
-						throw Error("'package' needs a package name.");
-
-					if (fragment)
-						throw Error("packages do not nest - a package fragment cannot include another package.");
-
-					var packageFolder = Path.Combine(home, tokens[1]);
-					var packageScript = Path.Combine(packageFolder, "package.script");
-
-					if (!File.Exists(packageScript))
-						throw Error($"package '{tokens[1]}' has no package.script in {packageFolder}.");
-
-					// The fragment's commands are inlined here,
-					// in order, with sources resolved against
-					// the package's own folder. The partition it
-					// lands in is the one in scope at this line,
-					// so the fragment is parsed straight into
-					// that partition's command list.
-					var before = partition.Commands.Count;
-					ParseFragmentInto(script, partition, File.ReadAllLines(packageScript), packageFolder, tokens[1]);
-					_ = before;
-					break;
-				}
-				default:
-				{
-					// key=value spellings of the line settings
-					var (key, value) = Pair(verb);
-					if (value == null)
-						throw Error($"unknown command '{verb}'.");
-
-					switch (key)
-					{
-						case "name" when !fragment: script.Name = value; break;
-						case "arch" when !fragment: script.Arch = value; break;
-						case "profile" when !fragment: script.Profile = value; break;
-						case "build" when !fragment: script.Build = value; break;
-						case "size" when current == null && !fragment: script.ImageSize = SizeSpec.Parse(value, context); break;
-						case "size": current.Size = SizeSpec.Parse(value, context); break;
-						case "offset": current.Offset = SizeSpec.ParseAmount(value, context); break;
-						case "boot": script.BootSectorFile = Resolve(home, value, context); break;
-						case "type": RequirePartition(current, key, context); current.Type = value; break;
-						case "filesystem": RequirePartition(current, key, context); current.FileSystem = value.ToLowerInvariant(); break;
-						case "label": RequirePartition(current, key, context); current.Label = value; break;
-						case "image": RequirePartition(current, key, context); current.FillImage = Resolve(home, value, context); break;
-						default: throw Error($"unknown setting '{key}'.");
+						script.ImageSize = SizeSpec.Parse(Setting(tokens[1..], "size"), context);
+						break;
 					}
+				case "set":
+					{
+						if (fragment)
+							throw Error("a package fragment cannot set the boot table.");
 
-					break;
-				}
+						if (tokens.Length < 3 || tokens[1] != "boot")
+							throw Error("expected 'set boot mbr', 'set boot gpt', or 'set boot none'.");
+
+						script.Boot = tokens[2] switch
+						{
+							"mbr" => BootKind.Mbr,
+							"gpt" => BootKind.Gpt,
+							"none" => BootKind.None,
+							_ => throw Error($"unknown boot table '{tokens[2]}' (mbr, gpt, or none)."),
+						};
+						script.BootSet = true;
+						break;
+					}
+				case "boot":
+					{
+						if (fragment)
+							throw Error("a package fragment cannot name a boot sector.");
+
+						var value = Setting(tokens[1..], "boot sector");
+						script.BootSectorFile = Resolve(home, value, context);
+						break;
+					}
+				case "partition":
+					{
+						if (fragment)
+							throw Error("a package fragment cannot declare partitions.");
+
+						if (tokens.Length < 2)
+							throw Error("'partition' needs a name.");
+
+						current = new PartitionSpec { Name = tokens[1] };
+						script.Partitions.Add(current);
+						break;
+					}
+				case "size":
+					{
+						current.Size = SizeSpec.Parse(Setting(tokens[1..], "size"), context);
+						break;
+					}
+				case "offset":
+					{
+						current.Offset = SizeSpec.ParseAmount(Setting(tokens[1..], "offset"), context);
+						break;
+					}
+				case "type":
+					{
+						RequirePartition(current, verb, context);
+						current.Type = Setting(tokens[1..], "type");
+						break;
+					}
+				case "filesystem":
+					{
+						RequirePartition(current, verb, context);
+						var value = Setting(tokens[1..], "filesystem").ToLowerInvariant();
+
+						if (value is not ("fat12" or "fat16" or "fat32" or "none" or "swap"))
+							throw Error($"unknown filesystem '{value}' (fat12, fat16, fat32, none, or swap).");
+
+						current.FileSystem = value;
+						break;
+					}
+				case "label":
+					{
+						RequirePartition(current, verb, context);
+						current.Label = Setting(tokens[1..], "label");
+						break;
+					}
+				case "bootable":
+					{
+						RequirePartition(current, verb, context);
+						current.Bootable = true;
+						break;
+					}
+				case "image":
+					{
+						RequirePartition(current, verb, context);
+						current.FillImage = Resolve(home, Setting(tokens[1..], "image"), context);
+						break;
+					}
+				case "file":
+					{
+						var partition = LayoutPartition(script, ref current);
+						if (tokens.Length < 3)
+							throw Error("'file' needs a destination path and a source location.");
+
+						partition.Commands.Add(new FileCommand(NormalizeDestination(tokens[1], context), Resolve(home, tokens[2], context)));
+						break;
+					}
+				case "mkdir":
+					{
+						var partition = LayoutPartition(script, ref current);
+						if (tokens.Length < 2)
+							throw Error("'mkdir' needs a path.");
+
+						partition.Commands.Add(new MkdirCommand(NormalizeDestination(tokens[1], context)));
+						break;
+					}
+				case "attribute":
+					{
+						var partition = LayoutPartition(script, ref current);
+						if (tokens.Length < 3)
+							throw Error("'attribute' needs an attribute (read-only, hidden, system, archive) and a path.");
+
+						var attribute = tokens[1].ToLowerInvariant();
+
+						if (attribute is not ("read-only" or "readonly" or "hidden" or "system" or "archive"))
+							throw Error($"unknown attribute '{tokens[1]}' (read-only, hidden, system, or archive).");
+
+						partition.Commands.Add(new AttributeCommand(attribute == "readonly" ? "read-only" : attribute, NormalizeDestination(tokens[2], context)));
+						break;
+					}
+				case "package":
+					{
+						var partition = LayoutPartition(script, ref current);
+						if (tokens.Length < 2)
+							throw Error("'package' needs a package name.");
+
+						if (fragment)
+							throw Error("packages do not nest - a package fragment cannot include another package.");
+
+						var packageFolder = Path.Combine(home, tokens[1]);
+						var packageScript = Path.Combine(packageFolder, "package.script");
+
+						if (!File.Exists(packageScript))
+							throw Error($"package '{tokens[1]}' has no package.script in {packageFolder}.");
+
+						// The fragment's commands are inlined here,
+						// in order, with sources resolved against
+						// the package's own folder. The partition it
+						// lands in is the one in scope at this line,
+						// so the fragment is parsed straight into
+						// that partition's command list.
+						var before = partition.Commands.Count;
+						ParseFragmentInto(script, partition, File.ReadAllLines(packageScript), packageFolder, tokens[1]);
+						_ = before;
+						break;
+					}
+				default:
+					{
+						// key=value spellings of the line settings
+						var (key, value) = Pair(verb);
+						if (value == null)
+							throw Error($"unknown command '{verb}'.");
+
+						switch (key)
+						{
+							case "name" when !fragment: script.Name = value; break;
+							case "arch" when !fragment: script.Arch = value; break;
+							case "profile" when !fragment: script.Profile = value; break;
+							case "build" when !fragment: script.Build = value; break;
+							case "size" when current == null && !fragment: script.ImageSize = SizeSpec.Parse(value, context); break;
+							case "size": current.Size = SizeSpec.Parse(value, context); break;
+							case "offset": current.Offset = SizeSpec.ParseAmount(value, context); break;
+							case "boot": script.BootSectorFile = Resolve(home, value, context); break;
+							case "type": RequirePartition(current, key, context); current.Type = value; break;
+							case "filesystem": RequirePartition(current, key, context); current.FileSystem = value.ToLowerInvariant(); break;
+							case "label": RequirePartition(current, key, context); current.Label = value; break;
+							case "image": RequirePartition(current, key, context); current.FillImage = Resolve(home, value, context); break;
+							default: throw Error($"unknown setting '{key}'.");
+						}
+
+						break;
+					}
 			}
 		}
 	}
@@ -416,7 +416,7 @@ public sealed class CompositionScript
 	// commands belong to a partition the caller chose, so they
 	// are parsed by a small dedicated pass rather than the main
 	// one (which scopes commands by its own partition lines).
-	static void ParseFragmentInto(CompositionScript script, PartitionSpec partition, string[] lines, string packageFolder, string packageName)
+	private static void ParseFragmentInto(CompositionScript script, PartitionSpec partition, string[] lines, string packageFolder, string packageName)
 	{
 		for (var i = 0; i < lines.Length; i++)
 		{
@@ -436,18 +436,21 @@ public sealed class CompositionScript
 
 					partition.Commands.Add(new FileCommand(NormalizeDestination(tokens[1], context), Resolve(packageFolder, tokens[2], context)));
 					break;
+
 				case "mkdir":
 					if (tokens.Length < 2)
 						throw new LabException("bad-image", $"{context}: 'mkdir' needs a path.");
 
 					partition.Commands.Add(new MkdirCommand(NormalizeDestination(tokens[1], context)));
 					break;
+
 				case "attribute":
 					if (tokens.Length < 3)
 						throw new LabException("bad-image", $"{context}: 'attribute' needs an attribute and a path.");
 
 					partition.Commands.Add(new AttributeCommand(tokens[1].ToLowerInvariant(), NormalizeDestination(tokens[2], context)));
 					break;
+
 				case "name":
 				case "arch":
 				case "profile":
@@ -459,7 +462,7 @@ public sealed class CompositionScript
 		}
 	}
 
-	static PartitionSpec LayoutPartition(CompositionScript script, ref PartitionSpec current)
+	private static PartitionSpec LayoutPartition(CompositionScript script, ref PartitionSpec current)
 	{
 		if (current != null)
 			return current;
@@ -471,13 +474,13 @@ public sealed class CompositionScript
 		return current;
 	}
 
-	static void RequirePartition(PartitionSpec current, string what, string context)
+	private static void RequirePartition(PartitionSpec current, string what, string context)
 	{
 		if (current == null)
 			throw new LabException("bad-image", $"{context}: '{what}' belongs inside a partition block.");
 	}
 
-	static string Resolve(string home, string path, string context)
+	private static string Resolve(string home, string path, string context)
 	{
 		var full = Path.GetFullPath(Path.IsPathRooted(path) ? path : Path.Combine(home, path));
 

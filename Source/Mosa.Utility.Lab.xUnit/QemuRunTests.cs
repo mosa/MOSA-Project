@@ -1,7 +1,6 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Net.Sockets;
-using Mosa.Utility.Lab;
 using Xunit;
 
 namespace Mosa.Utility.Lab.xUnit;
@@ -12,14 +11,14 @@ namespace Mosa.Utility.Lab.xUnit;
 // CI images have it, a bare dev box may not.
 public class QemuRunTests
 {
-	static readonly byte[] BootSector =
+	private static readonly byte[] BootSector =
 	{
 		0xBE, 0x20, 0x7C, 0xAC, 0x84, 0xC0, 0x74, 0x10, 0x50, 0xBA, 0xFD, 0x03,
 		0xEC, 0xA8, 0x20, 0x74, 0xFB, 0x58, 0xBA, 0xF8, 0x03, 0xEE, 0xEB, 0xEB,
 		0xBA, 0xF4, 0x00, 0xB0, 0x00, 0xEE, 0xEB, 0xFE,
 	};
 
-	static bool HasQemu()
+	private static bool HasQemu()
 	{
 		foreach (var folder in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
 		{

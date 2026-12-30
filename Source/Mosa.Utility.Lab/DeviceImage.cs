@@ -16,7 +16,7 @@ public sealed class DeviceImage
 	// The loose-set kernel's name in a serve root (spec 13.2).
 	public const string LooseKernelName = "mosa.bin";
 
-	DeviceImage(ImageManifest manifest, string artifactName, long size)
+	private DeviceImage(ImageManifest manifest, string artifactName, long size)
 	{
 		Manifest = manifest;
 		ArtifactName = artifactName;
@@ -51,7 +51,7 @@ public sealed class DeviceImage
 		return new DeviceImage(manifest, artifactName, new FileInfo(Path.Combine(folder, artifactName)).Length);
 	}
 
-	static string ResolveArtifactName(string imageFolder, ImageManifest manifest)
+	private static string ResolveArtifactName(string imageFolder, ImageManifest manifest)
 	{
 		if (!string.IsNullOrEmpty(manifest.Artifact) && File.Exists(Path.Combine(imageFolder, manifest.Artifact)))
 			return manifest.Artifact;
@@ -212,7 +212,7 @@ public sealed class DeviceImage
 	// A build manifest, when either the image path or the
 	// manifest path names one (form=build). Probing only: a
 	// file that does not parse as a manifest is not one.
-	static string FindBuildManifest(string imagePath, string manifestPath)
+	private static string FindBuildManifest(string imagePath, string manifestPath)
 	{
 		foreach (var candidate in new[] { manifestPath, imagePath })
 		{
@@ -255,7 +255,7 @@ public sealed class DeviceImage
 	// The composed artifact's embedded config is a placeholder
 	// in the same sense the builder's own is: staging
 	// regenerates it per run, with the run's token.
-	static DeviceImage ComposeAndFile(string deviceFolder, string buildManifestPath)
+	private static DeviceImage ComposeAndFile(string deviceFolder, string buildManifestPath)
 	{
 		using var document = JsonDocument.Parse(File.ReadAllText(buildManifestPath));
 		var root = document.RootElement;
@@ -347,7 +347,7 @@ public sealed class DeviceImage
 	// limine.conf and the boot binary for the script's table
 	// kind), compose, and file the result with the script and
 	// its build report kept alongside for provenance.
-	static DeviceImage ComposeScript(string deviceFolder, string scriptPath)
+	private static DeviceImage ComposeScript(string deviceFolder, string scriptPath)
 	{
 		var script = CompositionScript.Parse(scriptPath);
 		var artifactName = Sanitize(script.Name) + ".img";
@@ -363,6 +363,7 @@ public sealed class DeviceImage
 			case BootKind.Mbr:
 				injections["limine-bios.sys"] = StandardImage.Resource("Limine.limine-bios.sys");
 				break;
+
 			case BootKind.Gpt:
 				injections[script.Arch == "arm64" ? "EFI/BOOT/BOOTAA64.EFI" : "EFI/BOOT/BOOTX64.EFI"] =
 					StandardImage.Resource(script.Arch == "arm64" ? "Pxe.BOOTAA64.EFI" : "Pxe.BOOTX64.EFI");
@@ -390,7 +391,7 @@ public sealed class DeviceImage
 		return Load(deviceFolder);
 	}
 
-	static string Sanitize(string name)
+	private static string Sanitize(string name)
 	{
 		var builder = new StringBuilder();
 

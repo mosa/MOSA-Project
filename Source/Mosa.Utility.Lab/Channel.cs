@@ -56,6 +56,9 @@ public static class Channel
 			}
 		}
 
+		if (inQuotes)
+			throw new LabException("bad-command", "Unterminated quote in the line.");
+
 		if (hasToken || current.Length > 0)
 			tokens.Add(current.ToString());
 

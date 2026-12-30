@@ -16,16 +16,16 @@ namespace Mosa.Utility.Lab;
 // RESET, STOP) surface through EventReceived.
 public sealed class QmpClient : IDisposable
 {
-	readonly TcpListener tcpListener;
-	readonly Socket unixListener;
-	readonly string socketPath;
-	readonly object sendLock = new object();
+	private readonly TcpListener tcpListener;
+	private readonly Socket unixListener;
+	private readonly string socketPath;
+	private readonly object sendLock = new object();
 
-	Socket client;
-	StreamReader reader;
-	StreamWriter writer;
-	Task readLoop;
-	volatile bool disposed;
+	private Socket client;
+	private StreamReader reader;
+	private StreamWriter writer;
+	private Task readLoop;
+	private volatile bool disposed;
 
 	// With a socket path, the transport is a Unix domain socket
 	// inside the device's instance folder (the spec's own model:
@@ -103,8 +103,9 @@ public sealed class QmpClient : IDisposable
 	// After the handshake, Execute is called from the read loop's
 	// own replies as well as from commands; the read loop therefore
 	// owns all reads, and Execute waits on per-call completions.
-	readonly Dictionary<int, TaskCompletionSource<JsonDocument>> pending = new Dictionary<int, TaskCompletionSource<JsonDocument>>();
-	int nextId;
+	private readonly Dictionary<int, TaskCompletionSource<JsonDocument>> pending = new Dictionary<int, TaskCompletionSource<JsonDocument>>();
+
+	private int nextId;
 
 	public string Execute(string command, Dictionary<string, string> arguments = null)
 	{
@@ -135,7 +136,7 @@ public sealed class QmpClient : IDisposable
 		return result.ValueKind == JsonValueKind.String ? result.GetString() : result.GetRawText();
 	}
 
-	void ReadEvents()
+	private void ReadEvents()
 	{
 		try
 		{
@@ -178,7 +179,7 @@ public sealed class QmpClient : IDisposable
 		}
 	}
 
-	JsonDocument ReadMessage()
+	private JsonDocument ReadMessage()
 	{
 		var line = reader.ReadLine();
 

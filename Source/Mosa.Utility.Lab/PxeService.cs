@@ -13,10 +13,10 @@ namespace Mosa.Utility.Lab;
 // no physical devices never opens the ports.
 public sealed class PxeService : IDisposable
 {
-	readonly LabHost host;
-	readonly CancellationTokenSource shutdown = new CancellationTokenSource();
+	private readonly LabHost host;
+	private readonly CancellationTokenSource shutdown = new CancellationTokenSource();
 
-	bool started;
+	private bool started;
 
 	internal PxeService(LabHost host)
 	{
@@ -110,7 +110,7 @@ public sealed class PxeService : IDisposable
 		host.Log.Write("pxe", $"PXE services starting on {host.LabIp} (ProxyDHCP 67/4011, TFTP 69), serving {host.Options.Home}.");
 	}
 
-	void Watch(Task task, string name)
+	private void Watch(Task task, string name)
 	{
 		_ = task.ContinueWith(completed =>
 		{
@@ -123,7 +123,7 @@ public sealed class PxeService : IDisposable
 		}, TaskContinuationOptions.OnlyOnFaulted);
 	}
 
-	IReadOnlyCollection<byte[]> Targets()
+	private IReadOnlyCollection<byte[]> Targets()
 	{
 		var targets = new List<byte[]>();
 
@@ -136,7 +136,7 @@ public sealed class PxeService : IDisposable
 		return targets;
 	}
 
-	string BootFileFor(byte[] mac, bool uefi)
+	private string BootFileFor(byte[] mac, bool uefi)
 	{
 		var device = host.Devices.Find(MacAddress.Format(mac));
 
@@ -151,7 +151,7 @@ public sealed class PxeService : IDisposable
 		return $"{Path.GetFileName(device.Folder)}/instance/{program}";
 	}
 
-	void OnPxeServed(byte[] mac, string bootFile)
+	private void OnPxeServed(byte[] mac, string bootFile)
 	{
 		var device = host.Devices.Find(MacAddress.Format(mac));
 
@@ -164,7 +164,7 @@ public sealed class PxeService : IDisposable
 			host.SendRunEvent(device.ActiveRun, $"pxe-request mac={device.Mac}");
 	}
 
-	void OnTftpServed(string file, long bytes)
+	private void OnTftpServed(string file, long bytes)
 	{
 		var folder = file.Split('/')[0];
 		var device = host.Devices.Devices.FirstOrDefault(each => Path.GetFileName(each.Folder) == folder);

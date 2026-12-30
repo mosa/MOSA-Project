@@ -9,10 +9,10 @@ namespace Mosa.Utility.Lab;
 // protocol as any other client - greeting, one final response
 // per command, counted data blocks - over a loopback connection
 // to the lab it scripts.
-sealed class ScriptClient : IDisposable
+internal sealed class ScriptClient : IDisposable
 {
-	readonly Stream stream;
-	readonly List<byte> buffer = new List<byte>();
+	private readonly Stream stream;
+	private readonly List<byte> buffer = new List<byte>();
 
 	public ScriptClient(Stream stream)
 	{
@@ -59,7 +59,7 @@ sealed class ScriptClient : IDisposable
 		return null;
 	}
 
-	string ReadLine()
+	private string ReadLine()
 	{
 		while (true)
 		{
@@ -89,7 +89,7 @@ sealed class ScriptClient : IDisposable
 		}
 	}
 
-	void ConsumeBlock(string header)
+	private void ConsumeBlock(string header)
 	{
 		var bytes = 0;
 
@@ -104,7 +104,7 @@ sealed class ScriptClient : IDisposable
 		ReadLine();
 	}
 
-	void ReadExact(int count)
+	private void ReadExact(int count)
 	{
 		while (buffer.Count < count)
 		{

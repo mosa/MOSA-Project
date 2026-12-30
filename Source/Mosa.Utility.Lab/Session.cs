@@ -12,13 +12,14 @@ public sealed class Session : IDisposable
 {
 	// The host owns the session, never the reverse.
 	[System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2213:Disposable fields should be disposed", Justification = "The host owns its sessions; a session must never dispose the host.")]
-	readonly LabHost host;
-	readonly IDisposable connection;
-	readonly Stream stream;
-	readonly WireReader wire;
-	readonly object sendLock = new object();
+	private readonly LabHost host;
 
-	bool disposed;
+	private readonly IDisposable connection;
+	private readonly Stream stream;
+	private readonly WireReader wire;
+	private readonly object sendLock = new object();
+
+	private bool disposed;
 
 	internal Session(LabHost host, TcpClient client, int id)
 		: this(host, client.GetStream(), client, id)
@@ -44,9 +45,9 @@ public sealed class Session : IDisposable
 
 	// Devices this session follows (protocol 5.8): their events
 	// arrive here without any lease or ownership.
-	readonly HashSet<Device> following = new HashSet<Device>();
+	private readonly HashSet<Device> following = new HashSet<Device>();
 
-	readonly Dictionary<string, string> serialModes = new Dictionary<string, string>(StringComparer.Ordinal);
+	private readonly Dictionary<string, string> serialModes = new Dictionary<string, string>(StringComparer.Ordinal);
 
 	public bool IsFollowing(Device device) => following.Contains(device);
 
@@ -159,7 +160,7 @@ public sealed class Session : IDisposable
 		}
 	}
 
-	async Task DispatchLineAsync(string line)
+	private async Task DispatchLineAsync(string line)
 	{
 		line = StripTelnet(line);
 
@@ -260,10 +261,9 @@ public sealed class Session : IDisposable
 		}
 	}
 
-
 	// The claimed connection's life after the token: raw bytes
 	// to the run until the guest goes away.
-	async Task RunTalkbackConduit(Run run)
+	private async Task RunTalkbackConduit(Run run)
 	{
 		var buffer = new byte[8192];
 
@@ -301,7 +301,7 @@ public sealed class Session : IDisposable
 	// tolerates them (protocol 1.1). Strip IAC sequences at the
 	// line level: IAC IAC is a literal, IAC <cmd> <option> is three
 	// characters, IAC <other> is two.
-	static string StripTelnet(string line)
+	private static string StripTelnet(string line)
 	{
 		if (line.IndexOf('\u00ff') < 0)
 			return line;

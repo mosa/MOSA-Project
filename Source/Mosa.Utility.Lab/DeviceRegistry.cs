@@ -7,9 +7,9 @@ namespace Mosa.Utility.Lab;
 // registry; this class is its reader.
 public sealed class DeviceRegistry
 {
-	readonly LabHome home;
-	readonly LabLog log;
-	readonly List<Device> devices = new List<Device>();
+	private readonly LabHome home;
+	private readonly LabLog log;
+	private readonly List<Device> devices = new List<Device>();
 
 	public DeviceRegistry(LabHome home, LabLog log)
 	{

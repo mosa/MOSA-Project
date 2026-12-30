@@ -17,7 +17,7 @@ public sealed record RunResult(string Result, string Stage, string Detail, doubl
 // the integration.)
 public sealed class RunHandle
 {
-	readonly TaskCompletionSource<RunResult> completion = new TaskCompletionSource<RunResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+	private readonly TaskCompletionSource<RunResult> completion = new TaskCompletionSource<RunResult>(TaskCreationOptions.RunContinuationsAsynchronously);
 
 	internal RunHandle(string device, string id)
 	{
@@ -27,7 +27,13 @@ public sealed class RunHandle
 
 	public string Device { get; }
 
-	public string Id { get; }
+	// The run's id, bound when the lab's started line (or the
+	// run's first serial block or verdict, whichever the pump
+	// sees first) names it. Null only in the instant between
+	// Run() being called and the lab answering.
+	public string Id { get; private set; }
+
+	internal void Bind(string id) => Id ??= id;
 
 	public event Action<byte[]> SerialReceived;
 
@@ -49,14 +55,16 @@ public sealed class RunHandle
 // connects directly.
 public abstract class LabClientBase : IDisposable
 {
-	readonly LabTransport transport;
+	private readonly LabTransport transport;
 
 	// The transport stays internal; subclasses that speak
 	// the wire directly (LabClient's upload) go through here.
 	protected List<string> UploadViaTransport(string command, IReadOnlyList<UploadBlock> blocks)
 		=> transport.Upload(command, blocks);
-	readonly Dictionary<string, RunHandle> activeRuns = new Dictionary<string, RunHandle>(StringComparer.Ordinal);
-	readonly object runsLock = new object();
+
+	private readonly Dictionary<string, RunHandle> activeRuns = new Dictionary<string, RunHandle>(StringComparer.Ordinal);
+	private readonly Dictionary<string, RunHandle> pendingRuns = new Dictionary<string, RunHandle>(StringComparer.Ordinal);
+	private readonly object runsLock = new object();
 
 	protected LabClientBase(Stream stream)
 	{
@@ -84,7 +92,7 @@ public abstract class LabClientBase : IDisposable
 			throw ParseError(final);
 	}
 
-	static LabException ParseError(string line)
+	private static LabException ParseError(string line)
 	{
 		var parts = line.Split(' ', 3);
 		var code = parts.Length > 1 && !parts[1].Contains('=') ? parts[1] : "internal";
@@ -92,7 +100,7 @@ public abstract class LabClientBase : IDisposable
 		return new LabException(code, message);
 	}
 
-	static Dictionary<string, string> PairsOf(string line)
+	private static Dictionary<string, string> PairsOf(string line)
 	{
 		var pairs = new Dictionary<string, string>(StringComparer.Ordinal);
 		var bare = new List<string>();
@@ -100,7 +108,7 @@ public abstract class LabClientBase : IDisposable
 		return pairs;
 	}
 
-	static List<Dictionary<string, string>> ReplyData(List<string> lines)
+	private static List<Dictionary<string, string>> ReplyData(List<string> lines)
 	{
 		var rows = new List<Dictionary<string, string>>();
 
@@ -113,9 +121,9 @@ public abstract class LabClientBase : IDisposable
 		return rows;
 	}
 
-	static string PairArgument(string key, string value) => $"{key}={Channel.Quote(value)}";
+	private static string PairArgument(string key, string value) => $"{key}={Channel.Quote(value)}";
 
-	static string BuildArguments(IDictionary<string, string> pairs)
+	private static string BuildArguments(IDictionary<string, string> pairs)
 	{
 		var parts = new List<string>();
 
@@ -128,7 +136,7 @@ public abstract class LabClientBase : IDisposable
 		return parts.Count == 0 ? "" : " " + string.Join(" ", parts);
 	}
 
-	void OnLine(string line)
+	private void OnLine(string line)
 	{
 		if (!line.Contains(" result="))
 			return;
@@ -143,18 +151,26 @@ public abstract class LabClientBase : IDisposable
 		lock (runsLock)
 		{
 			if (!activeRuns.Remove(runId, out handle))
-				return;
+			{
+				// The verdict can beat the started response back
+				// to the pump: adopt the pending handle for the
+				// line's device instead of dropping the verdict.
+				if (!pairs.TryGetValue("device", out var deviceName) || !pendingRuns.TryGetValue(deviceName, out handle))
+					return;
+
+				handle.Bind(runId);
+			}
 		}
 
 		handle.Complete(new RunResult(
 			pairs.TryGetValue("result", out var result) ? result : "ERROR",
 			pairs.TryGetValue("stage", out var stage) ? stage : null,
 			pairs.TryGetValue("detail", out var detail) ? detail : null,
-			pairs.TryGetValue("duration-s", out var duration) && double.TryParse(duration, System.Globalization.CultureInfo.InvariantCulture, out var seconds) ? seconds : 0,
+			pairs.TryGetValue("duration", out var duration) && double.TryParse(duration, System.Globalization.CultureInfo.InvariantCulture, out var seconds) ? seconds : 0,
 			pairs.TryGetValue("serial-bytes", out var serial) && long.TryParse(serial, out var bytes) ? bytes : 0));
 	}
 
-	void OnBlock(DataBlock block)
+	private void OnBlock(DataBlock block)
 	{
 		if (block.Kind != "serial" || block.Run == null)
 			return;
@@ -164,7 +180,12 @@ public abstract class LabClientBase : IDisposable
 		lock (runsLock)
 		{
 			if (!activeRuns.TryGetValue(block.Run, out handle))
-				return;
+			{
+				if (block.Device == null || !pendingRuns.TryGetValue(block.Device, out handle))
+					return;
+
+				handle.Bind(block.Run);
+			}
 		}
 
 		// hex is the lossless streaming format: the payload is
@@ -319,7 +340,7 @@ public abstract class LabClientBase : IDisposable
 		return PairsOf(lines[^1]).TryGetValue("image", out var identity) ? identity : null;
 	}
 
-	static string SafeJoin(string root, string name)
+	private static string SafeJoin(string root, string name)
 	{
 		if (string.IsNullOrEmpty(name) || Path.IsPathRooted(name))
 			throw new LabException("internal", $"A retrieved block name must be a relative path, got \"{name}\".");
@@ -347,14 +368,41 @@ public abstract class LabClientBase : IDisposable
 			+ (checksPath == null ? "" : $" checks={Channel.Quote(checksPath)}")
 			+ (timeoutSeconds == null ? "" : $" timeout={timeoutSeconds}");
 
-		var lines = transport.Transact(line);
-		EnsureOk(lines);
-
-		var started = PairsOf(lines[^1]);
-		var handle = new RunHandle(device, started["run"]);
+		// The handle is registered (as this device's pending
+		// run) before the command goes out: a guest that exits
+		// immediately, or serial that arrives ahead of the
+		// started line, is adopted by the pump's handlers
+		// rather than discarded.
+		var handle = new RunHandle(device, null);
 
 		lock (runsLock)
-			activeRuns[handle.Id] = handle;
+			pendingRuns[device] = handle;
+
+		try
+		{
+			var lines = transport.Transact(line);
+			EnsureOk(lines);
+			handle.Bind(PairsOf(lines[^1])["run"]);
+		}
+		catch
+		{
+			lock (runsLock)
+				pendingRuns.Remove(device);
+
+			throw;
+		}
+
+		lock (runsLock)
+		{
+			pendingRuns.Remove(device);
+
+			// A handle the pump adopted and completed while the
+			// started response was still in flight is done:
+			// re-registering it would leave a stale entry in
+			// activeRuns for the rest of the client's life.
+			if (handle.Id != null && !handle.Completion.IsCompleted)
+				activeRuns[handle.Id] = handle;
+		}
 
 		return handle;
 	}
