@@ -4,6 +4,26 @@ namespace Mosa.UnitTests.Optimization;
 
 public static class ArithmeticStrengthReductionTests
 {
+	[MosaUnitTest(int.MinValue)]
+	[MosaUnitTest(-1)]
+	[MosaUnitTest(0)]
+	[MosaUnitTest(1)]
+	[MosaUnitTest(int.MaxValue)]
+	public static int Negate32(int value)
+	{
+		return unchecked(-value);
+	}
+
+	[MosaUnitTest(long.MinValue)]
+	[MosaUnitTest(-1L)]
+	[MosaUnitTest(0L)]
+	[MosaUnitTest(1L)]
+	[MosaUnitTest(long.MaxValue)]
+	public static long Negate64(long value)
+	{
+		return unchecked(-value);
+	}
+
 	[MosaUnitTest(Series = "I4")]
 	public static int AddSame32(int value)
 	{

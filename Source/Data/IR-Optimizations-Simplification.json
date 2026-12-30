@@ -274,6 +274,15 @@
 		},
 		{
 			"Type": "Simplification",
+			"Name": "Sub##",
+			"SubName": "FromZero",
+			"Expression": "IR.Sub## 0 a",
+			"Filter": "",
+			"Result": "(IR.Neg## a)",
+			"Variations": "No"
+		},
+		{
+			"Type": "Simplification",
 			"Name": "MulSigned##",
 			"SubName": "ByNegative1",
 			"Expression": "IR.MulSigned## a c",

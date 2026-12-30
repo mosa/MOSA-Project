@@ -229,6 +229,8 @@ public static class AutoTransforms
 		Simplification.Or64Absorption_v1.Instance,
 		Simplification.Or64Absorption_v2.Instance,
 		Simplification.Or64Absorption_v3.Instance,
+		Simplification.Sub32FromZero.Instance,
+		Simplification.Sub64FromZero.Instance,
 		Simplification.MulSigned32ByNegative1.Instance,
 		Simplification.MulSigned32ByNegative1_v1.Instance,
 		Simplification.MulSigned64ByNegative1.Instance,

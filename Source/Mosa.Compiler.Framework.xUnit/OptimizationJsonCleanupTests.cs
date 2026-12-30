@@ -240,6 +240,34 @@ public sealed class OptimizationJsonCleanupTests
 	}
 
 	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public void SubtractFromZeroBecomesNegation(bool wide)
+	{
+		var registers = new VirtualRegisters(!wide);
+		var value = wide ? registers.Allocate64() : registers.Allocate32();
+		var result = wide ? registers.Allocate64() : registers.Allocate32();
+		var zero = wide ? Operand.Constant64_0 : Operand.Constant32_0;
+		var one = wide ? Operand.Constant64_1 : Operand.Constant32_1;
+		var context = new Context(new BasicBlocks().CreateBlock().AfterFirst);
+		BaseTransform rule = wide ? Simplification.Sub64FromZero.Instance : Simplification.Sub32FromZero.Instance;
+		context.SetInstruction(wide ? IR.Sub64 : IR.Sub32, result, one, value);
+
+		Assert.Contains(rule, Mosa.Compiler.Framework.Transforms.Optimizations.Auto.AutoTransforms.List);
+		Assert.False(rule.Match(context, null));
+		context.Operand1 = value;
+		context.Operand2 = zero;
+		Assert.False(rule.Match(context, null));
+		context.Operand1 = zero;
+		context.Operand2 = value;
+		Assert.True(rule.Match(context, null));
+		rule.Transform(context, null);
+		Assert.Same(wide ? IR.Neg64 : IR.Neg32, context.Instruction);
+		Assert.Same(result, context.Result);
+		Assert.Same(value, context.Operand1);
+	}
+
+	[Theory]
 	[InlineData(false, false)]
 	[InlineData(false, true)]
 	[InlineData(true, false)]
