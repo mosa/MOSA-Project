@@ -153,7 +153,7 @@
 			"Variations": "No"
 		},
 		{
-			"Type": "Simplication",
+			"Type": "Simplification",
 			"Name": "Sub##",
 			"SubName": "FromZero",
 			"Expression": "X64.Sub## 0 x",
