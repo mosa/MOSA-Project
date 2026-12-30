@@ -37,6 +37,7 @@ public static class GCMemory
 
 		CurrentHeap = AllocateHeap(DefaultHeapSize);
 
+		Debug.WriteLineM1("D", "memory", "gc.heap.created", "size", CurrentHeap.Size, "address", CurrentHeap.Address);
 		BootStatus.IsGCEnabled = true;
 
 		Debug.WriteLineM1("I", "memory", "gc.setup.complete");
@@ -111,8 +112,6 @@ public static class GCMemory
 		heap.Used = 0;
 
 		HeapList.Count++;
-
-		Debug.WriteLineM1("D", "memory", "gc.heap.created", "size", size, "address", heap.Address);
 
 		return heap;
 	}

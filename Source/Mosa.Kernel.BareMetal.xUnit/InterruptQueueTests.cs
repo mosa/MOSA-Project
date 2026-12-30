@@ -76,6 +76,58 @@ public class InterruptQueueTests
 	}
 
 	[Fact]
+	public void RemovingMatchingCoalescedTailPreservesEarlierInterruptsAndAllowsRequeue()
+	{
+		InterruptQueue.Initialize();
+		InterruptQueue.EnqueueCoalesced(33);
+		InterruptQueue.EnqueueCoalesced(47);
+		InterruptQueue.EnqueueCoalesced(250);
+		Assert.True(InterruptQueue.TryRemoveCoalescedTailPair(47, 250, 1));
+		Assert.Equal(1, InterruptQueue.GetLength());
+		InterruptQueue.EnqueueCoalesced(47);
+		InterruptQueue.EnqueueCoalesced(250);
+		Assert.Equal(33, InterruptQueue.Dequeue());
+		Assert.Equal(47, InterruptQueue.Dequeue());
+		Assert.Equal(250, InterruptQueue.Dequeue());
+		Assert.Equal(-1, InterruptQueue.Dequeue());
+	}
+
+	[Fact]
+	public void RemovingMismatchedTailLeavesQueueUntouched()
+	{
+		InterruptQueue.Initialize();
+		InterruptQueue.EnqueueCoalesced(33);
+		InterruptQueue.EnqueueCoalesced(47);
+		InterruptQueue.EnqueueCoalesced(250);
+		Assert.False(InterruptQueue.TryRemoveCoalescedTailPair(47, 250, 0));
+		Assert.False(InterruptQueue.TryRemoveCoalescedTailPair(250, 47, 1));
+		Assert.Equal(33, InterruptQueue.Dequeue());
+		Assert.Equal(47, InterruptQueue.Dequeue());
+		Assert.Equal(250, InterruptQueue.Dequeue());
+	}
+
+	[Fact]
+	public void RemovingCoalescedTailHandlesWrapAndRejectsOrdinaryEntries()
+	{
+		InterruptQueue.Initialize();
+		for (var index = 0; index < 8195; index++)
+			InterruptQueue.Enqueue(1);
+		for (var index = 0; index < 8194; index++)
+			Assert.Equal(1, InterruptQueue.Dequeue());
+
+		InterruptQueue.EnqueueCoalesced(47);
+		InterruptQueue.EnqueueCoalesced(250);
+		Assert.True(InterruptQueue.TryRemoveCoalescedTailPair(47, 250, 1));
+		InterruptQueue.Enqueue(47);
+		InterruptQueue.Enqueue(250);
+		Assert.False(InterruptQueue.TryRemoveCoalescedTailPair(47, 250, 1));
+		Assert.Equal(1, InterruptQueue.Dequeue());
+		Assert.Equal(47, InterruptQueue.Dequeue());
+		Assert.Equal(250, InterruptQueue.Dequeue());
+		Assert.Equal(-1, InterruptQueue.Dequeue());
+	}
+
+	[Fact]
 	public void CoalescedAndOrdinaryNotificationsKeepIndependentQueueEntries()
 	{
 		InterruptQueue.Initialize();

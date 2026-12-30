@@ -94,15 +94,29 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			Assert.Throws<InvalidOperationException>(() => TlbShootdown.Initialize(new[] { 12, 44 }, mapping, 0, 0, 0));
 			PageTable.Valid = true;
 			TlbShootdown.Initialize(new[] { 12, 44, 45 }, mapping, 0, 0, 0);
+			Native.ProcessorId = 44;
+			var notStartedState = PageTable.LockMappings();
+			try { Assert.Throws<InvalidOperationException>(() => TlbShootdown.Invalidate(0x1000)); }
+			finally { PageTable.UnlockMappings(notStartedState); }
+			Assert.Equal(0, LocalAPIC.Sent);
+			Native.ProcessorId = 12;
 			TlbShootdown.RevokeProcessor(2);
 			Native.ProcessorId = 45;
 			Assert.False(TlbShootdown.RegisterProcessor());
 			Assert.False(TlbShootdown.RegisterProcessor());
 			Assert.Equal(0, Volatile.Read(ref Native.Flushes[45]));
+			var rejectedState = PageTable.LockMappings();
+			try { Assert.Throws<InvalidOperationException>(() => TlbShootdown.Invalidate(0x2000)); }
+			finally { PageTable.UnlockMappings(rejectedState); }
+			Assert.Equal(0, LocalAPIC.Sent);
 			Native.ProcessorId = 12;
 			var state = PageTable.LockMappings();
-			try { TlbShootdown.Invalidate(0x1000); }
+			try { TlbShootdown.Invalidate(0x1000, TlbShootdownOperation.Unmap); }
 			finally { PageTable.UnlockMappings(state); }
+			Assert.Equal(1u, TlbShootdown.Counters.GetRequests(0, TlbShootdownOperation.Unmap));
+			Assert.Equal(1u, TlbShootdown.Counters.GetAcknowledgements(0, TlbShootdownOperation.Unmap));
+			Assert.Equal(0u, TlbShootdown.Counters.GetRequests(1, TlbShootdownOperation.Unmap));
+			Assert.Equal(0u, TlbShootdown.Counters.GetRequests(2, TlbShootdownOperation.Unmap));
 			Assert.Equal(0, LocalAPIC.Sent);
 			using var ready = new ManualResetEventSlim();
 			using var stop = new ManualResetEventSlim();
@@ -122,17 +136,28 @@ namespace Mosa.Kernel.BareMetal.xUnit
 				for (var round = 1; round <= 4; round++)
 				{
 					var address = (ulong)(round * 0x1000);
+					var operation = round % 2 == 0 ? TlbShootdownOperation.Unmap : TlbShootdownOperation.Protect;
+					var requests = TlbShootdown.Counters.GetRequests(1, operation);
+					var acknowledgements = TlbShootdown.Counters.GetAcknowledgements(1, operation);
 					state = PageTable.LockMappings();
-					try { TlbShootdown.Invalidate(address); }
+					try { TlbShootdown.Invalidate(address, operation); }
 					finally { PageTable.UnlockMappings(state); }
+					Assert.Equal(requests + 1, TlbShootdown.Counters.GetRequests(1, operation));
+					Assert.Equal(acknowledgements + 1, TlbShootdown.Counters.GetAcknowledgements(1, operation));
+					Assert.Equal(0u, TlbShootdown.Counters.GetRequests(2, operation));
+					Assert.Equal(0u, TlbShootdown.Counters.GetAcknowledgements(2, operation));
 					Assert.Equal((long)address, Interlocked.Read(ref Native.Invalidated[44]));
 				}
 				Assert.Equal(4, Volatile.Read(ref LocalAPIC.Sent));
+				var requestsBeforeFailure = TlbShootdown.Counters.GetRequests(1, TlbShootdownOperation.Unmap);
+				var acknowledgementsBeforeFailure = TlbShootdown.Counters.GetAcknowledgements(1, TlbShootdownOperation.Unmap);
 				LocalAPIC.FailSend = true;
 				state = PageTable.LockMappings();
-				try { Assert.Throws<InvalidOperationException>(() => TlbShootdown.Invalidate(0x9000)); }
+				try { Assert.Throws<InvalidOperationException>(() => TlbShootdown.Invalidate(0x9000, TlbShootdownOperation.Unmap)); }
 				finally { PageTable.UnlockMappings(state); }
 				LocalAPIC.FailSend = false;
+				Assert.Equal(requestsBeforeFailure, TlbShootdown.Counters.GetRequests(1, TlbShootdownOperation.Unmap));
+				Assert.Equal(acknowledgementsBeforeFailure, TlbShootdown.Counters.GetAcknowledgements(1, TlbShootdownOperation.Unmap));
 
 				using var revokeStarted = new ManualResetEventSlim();
 				Task revoker = null;

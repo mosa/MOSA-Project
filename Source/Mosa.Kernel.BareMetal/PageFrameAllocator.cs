@@ -278,7 +278,22 @@ public static class PageFrameAllocator
 		var state = Lock();
 		try
 		{
+			if (count == 0)
+				return;
+			if (pages >= TotalPages || count > TotalPages - pages)
+				Debug.Fatal();
+
+			var newlyReserved = 0u;
+			for (var index = pages; index < pages + count; index++)
+			{
+				if (!IsPageAllocated(index))
+					newlyReserved++;
+			}
+
+			if (newlyReserved > FreePages)
+				Debug.Fatal();
 			SetPageBitMapEntry(pages, count, false);
+			FreePages -= newlyReserved;
 		}
 		finally
 		{

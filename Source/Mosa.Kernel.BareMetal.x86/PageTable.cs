@@ -40,6 +40,7 @@ internal static class PageTable
 		public const uint CacheDisable = 1 << 4;
 		public const uint Accessed = 1 << 5;
 		public const uint Dirty = 1 << 6;
+		public const uint Protected = 1 << 9;
 	}
 
 	#endregion Constants
@@ -691,6 +692,12 @@ internal static class PageTable
 						return;
 			}
 
+			if ((PageTables.Load32(virtualPage >> 10) & (Constant.Present | Constant.Protected)) == Constant.Protected)
+			{
+				Debug.WriteLineM1("E", "memory", "x86_page_table.protected_entry_conflict");
+				Debug.Fatal();
+			}
+
 			PageTables.Store32(virtualPage >> 10, physicalPage | (present ? Constant.Present : 0x0u) | Constant.ReadWrite | Constant.UserSupervisor);
 			modified = true;
 		}
@@ -698,7 +705,7 @@ internal static class PageTable
 		{
 			Interlocked.Exchange(ref mappingLock, 0);
 			if (modified && (Native.GetCR0() & 0x80000000u) != 0)
-				TlbShootdown.Invalidate();
+				TlbShootdown.Invalidate(present ? TlbShootdownOperation.Other : TlbShootdownOperation.Unmap);
 			TlbShootdown.Exit(interruptState);
 		}
 	}
@@ -743,6 +750,102 @@ internal static class PageTable
 		return page != 0 && present && virtualPage == page && physicalPage == page;
 	}
 
+	internal static bool TryGetPhysicalAliases(Pointer physicalAddress, ulong[] addresses, out int count)
+	{
+		count = 0;
+		var physical = physicalAddress.ToUInt64();
+		if (addresses == null || physical > uint.MaxValue || (physical & (Page.Size - 1)) != 0)
+			return false;
+
+		var state = TlbShootdown.Enter();
+		while (Interlocked.CompareExchange(ref mappingLock, 1, 0) != 0)
+			TlbShootdown.ServicePending();
+		try
+		{
+			if (PageDirectory.IsNull || PageTables.IsNull || (Native.GetCR0() & 0x80000000u) == 0 ||
+				(Native.GetCR3() & 0xFFFFF000u) != PageDirectory.ToUInt32())
+				return false;
+
+			for (var directoryIndex = 0u; directoryIndex < PageTableCount; directoryIndex++)
+			{
+				var directory = PageDirectory.Load32(directoryIndex << 2);
+				if ((directory & Constant.Present) == 0)
+					continue;
+
+				var expected = PageTables.ToUInt32() + directoryIndex * Page.Size;
+				if ((directory & (0xFFFFF000u | (1u << 7))) != expected)
+				{
+					count = 0;
+					return false;
+				}
+
+				for (var pageIndex = 0u; pageIndex < 1024; pageIndex++)
+				{
+					var page = (directoryIndex << 10) | pageIndex;
+					var entry = PageTables.Load32(page << 2);
+					if ((entry & (Constant.Present | Constant.Protected)) == 0 || (entry & 0xFFFFF000u) != physical)
+						continue;
+					if (count == addresses.Length)
+					{
+						count = 0;
+						return false;
+					}
+
+					addresses[count++] = (ulong)page * Page.Size;
+				}
+			}
+			return true;
+		}
+		finally
+		{
+			Interlocked.Exchange(ref mappingLock, 0);
+			TlbShootdown.Exit(state);
+		}
+	}
+
+	public static bool SetPageAccessible(Pointer virtualAddress, bool accessible)
+	{
+		const uint addressMask = 0xFFFFF000u;
+		const uint global = 1u << 8;
+		var address = virtualAddress.ToUInt32();
+		if ((address & (Page.Size - 1)) != 0 || PageDirectory.IsNull || PageTables.IsNull ||
+			(Native.GetCR0() & 0x80000000u) == 0 || (Native.GetCR3() & addressMask) != PageDirectory.ToUInt32())
+			return false;
+
+		var state = TlbShootdown.Enter();
+		var modified = false;
+		while (Interlocked.CompareExchange(ref mappingLock, 1, 0) != 0)
+			TlbShootdown.ServicePending();
+		try
+		{
+			var directoryIndex = address >> 22;
+			var directoryEntry = PageDirectory.Load32(directoryIndex << 2);
+			var expectedTable = PageTables.ToUInt32() + directoryIndex * Page.Size;
+			if ((directoryEntry & (addressMask | Constant.Present | (1u << 7))) != (expectedTable | Constant.Present))
+				return false;
+			var offset = address >> 10;
+			var entry = PageTables.Load32(offset);
+			var physical = entry & addressMask;
+			if (physical == 0 || (entry & global) != 0 || IsProtectedDevicePage(address, physical))
+				return false;
+			if (accessible ? (entry & (Constant.Present | Constant.Protected)) != Constant.Protected :
+				(entry & (Constant.Present | Constant.Protected)) != Constant.Present)
+				return false;
+
+			PageTables.Store32(offset, accessible ? (entry | Constant.Present) & ~Constant.Protected :
+				(entry & ~Constant.Present) | Constant.Protected);
+			modified = true;
+			return true;
+		}
+		finally
+		{
+			Interlocked.Exchange(ref mappingLock, 0);
+			if (modified)
+				TlbShootdown.Invalidate(TlbShootdownOperation.Protect);
+			TlbShootdown.Exit(state);
+		}
+	}
+
 	public static bool SetGCPollPagePresent(bool present)
 	{
 		const uint addressMask = 0xFFFFF000u;
@@ -780,7 +883,7 @@ internal static class PageTable
 		{
 			Interlocked.Exchange(ref mappingLock, 0);
 			if (modified)
-				TlbShootdown.Invalidate();
+				TlbShootdown.Invalidate(TlbShootdownOperation.Protect);
 			TlbShootdown.Exit(state);
 		}
 	}
@@ -847,6 +950,8 @@ internal static class PageTable
 		try
 		{
 			var entry = PageTables.Load32(page >> 10);
+			if ((entry & (Constant.Present | Constant.Protected)) == Constant.Protected)
+				return Pointer.Zero;
 			if ((entry & Constant.Present) != 0)
 			{
 				Native.SetCR3(Native.GetCR3());
