@@ -217,18 +217,20 @@ public sealed class CommandDispatcher
 				return;
 
 			case "shutdown":
+			case "quit":
+			case "exit":
 				Channel.ParsePairs(tokens, 1, pairs, bare);
 
-				// shutdown with a device target is the guest
-				// command (5.6); bare shutdown stops the lab.
-				if (pairs.ContainsKey("device"))
+				if (tokens[0] == "shutdown" && pairs.ContainsKey("device"))
 				{
 					await GuestShutdownAsync(session, pairs);
 					return;
 				}
 
-				session.SendLine("OK lab shutting-down");
-				host.RequestShutdown("protocol shutdown command");
+				if (tokens.Count != 1)
+					throw new LabException("bad-command", $"{tokens[0]} takes no arguments.");
+
+				host.RequestProtocolShutdown(session);
 				return;
 
 			default:
@@ -1685,7 +1687,7 @@ public sealed class CommandDispatcher
 			"status                          lab and device states",
 			"log [lines=<n>]                 the lab log tail",
 			"prune [dry-run]                 apply run retention",
-			"shutdown                        shut the lab down",
+			"shutdown | quit | exit          shut the lab down",
 			"run, power, wake, send, follow, serial, qmp: not in this build yet (ERR unsupported)",
 		};
 

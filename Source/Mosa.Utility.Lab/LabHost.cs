@@ -817,6 +817,28 @@ public sealed class LabHost : IDisposable
 
 	public Task Completion => completion.Task;
 
+	internal void RequestProtocolShutdown(Session requester)
+	{
+		Session[] snapshot;
+
+		lock (sessions)
+			snapshot = sessions.ToArray();
+
+		foreach (var session in snapshot)
+		{
+			try
+			{
+				session.SendLine(session == requester ? "OK lab shutting-down" : "* lab shutting-down");
+			}
+			catch (Exception exception) when (exception is IOException or ObjectDisposedException)
+			{
+				log.Write("session", $"session {session.Id}: could not send shutdown notification: {exception.Message}");
+			}
+		}
+
+		RequestShutdown("protocol shutdown command");
+	}
+
 	public void RequestShutdown(string reason)
 	{
 		log?.Write("lab", $"shutdown requested: {reason}");
