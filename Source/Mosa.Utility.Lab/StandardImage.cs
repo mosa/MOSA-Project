@@ -33,7 +33,7 @@ public static class StandardImage
 	public static DeviceImage ComposeAndFile(string deviceFolder, string kernelPath, string deviceArch)
 	{
 		var arch = deviceArch ?? "x64";
-		var identity = new ImageManifest("mosa", arch, "Default", "", "image", "mosa.img", Array.Empty<ImageManifest.FileEntry>());
+		var identity = new ImageManifest("mosa", arch, "Default", "", "image", "mosa.img", Array.Empty<ImageManifest.FileEntry>()) { KernelFile = "kernel.bin" };
 		var uefi = arch == "arm64";
 		var kernelBytes = new FileInfo(kernelPath).Length;
 
@@ -80,6 +80,8 @@ public static class StandardImage
 			FileSystem = Mosa.Utility.BootImage.FileSystem.FAT32,
 			VolumeLabel = "MOSA",
 			BlockCount = (uint)blocks,
+			RootLongFileNames = true,
+			LimineV12Bios = !uefi,
 			IncludeFiles = includes,
 		});
 

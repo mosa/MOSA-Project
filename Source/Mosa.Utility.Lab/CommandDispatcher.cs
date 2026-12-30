@@ -95,7 +95,7 @@ public sealed class CommandDispatcher
 
 			case "register":
 				Channel.ParsePairs(tokens, 1, pairs, bare);
-				Register(session, pairs);
+				Register(session, pairs, bare);
 				return;
 
 			case "config":
@@ -458,8 +458,24 @@ public sealed class CommandDispatcher
 		var device = RequireTarget(session, pairs);
 		RequireLease(session, device);
 
-		if (!pairs.TryGetValue("image", out var imagePath))
-			throw new LabException("bad-value", "file requires image=<path>.");
+		var hasImage = pairs.TryGetValue("image", out var imagePath);
+		var hasKernel = pairs.TryGetValue("kernel", out var kernelPath);
+
+		if (hasImage == hasKernel)
+			throw new LabException("bad-value", "file requires exactly one of image=<path> or kernel=<path>.");
+
+		if (hasKernel)
+		{
+			if (pairs.ContainsKey("manifest"))
+				throw new LabException("bad-value", "file kernel does not accept a manifest.");
+
+			if (!File.Exists(kernelPath))
+				throw new LabException("bad-value", $"Kernel path does not exist on the lab's filesystem: {kernelPath}");
+
+			var composed = StandardImage.ComposeAndFile(device.Folder, kernelPath, device.Config?.Arch);
+			session.SendLine($"OK device={device.Name} image={composed.Identity} size={composed.Size}");
+			return;
+		}
 
 		var manifestPath = pairs.TryGetValue("manifest", out var manifest) ? manifest : null;
 
@@ -752,7 +768,7 @@ public sealed class CommandDispatcher
 			}
 		}
 
-		var kernelFile = image.Manifest.IsLoose ? DeviceImage.LooseKernelName : image.ArtifactName;
+		var kernelFile = image.Manifest.IsLoose ? DeviceImage.LooseKernelName : image.Manifest.KernelFile ?? image.ArtifactName;
 		var bootOptions = device.BootOptions?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
 		var limine = LimineConfig.Generate(image.Manifest, new LimineOptions(host.LabIp, host.BoundPort, token, kernelFile, bootOptions));
 		var instance = image.Stage(device.Folder, limine);
@@ -782,8 +798,27 @@ public sealed class CommandDispatcher
 	// when any were given (a plain stage leaves them null).
 	sealed record StagedImage(DeviceImage Image, SerialLogValidation Checks, string ChecksName, bool ChecksAllContains);
 
-	private void Register(Session session, Dictionary<string, string> pairs)
+	private void Register(Session session, Dictionary<string, string> pairs, List<string> bare)
 	{
+		var ifMissing = false;
+		var replace = bare.Contains("-override");
+
+		if (bare.Any(word => word is not ("device" or "-override")))
+			throw new LabException("bad-command", "register accepts only device and -override as bare words.");
+
+		if (pairs.Remove("if-missing", out var ifMissingText) && !bool.TryParse(ifMissingText, out ifMissing))
+			throw new LabException("bad-value", "if-missing must be true or false.");
+
+		if (replace && ifMissing)
+			throw new LabException("bad-value", "-override and if-missing=true cannot be combined.");
+
+		if (replace && !pairs.ContainsKey("mac"))
+			throw new LabException("bad-value", "register -override requires an explicit mac=.");
+
+		if (ifMissing && (!pairs.ContainsKey("mac") || !pairs.ContainsKey("kind") || !pairs.ContainsKey("arch")
+			|| pairs.Keys.Any(key => key is not ("name" or "mac" or "kind" or "arch"))))
+			throw new LabException("bad-value", "register if-missing=true requires name, mac, kind and arch only; use config for other settings.");
+
 		if (!pairs.TryGetValue("mac", out var macText))
 		{
 			if (pairs.TryGetValue("kind", out var kind) && kind == "virtual-qemu")
@@ -802,11 +837,43 @@ public sealed class CommandDispatcher
 
 		var mac = MacAddress.Normalize(macText) ?? throw new LabException("bad-value", $"mac \"{macText}\" is not a MAC address.");
 
-		if (host.Devices.Find(mac) != null)
-			throw new LabException("already-registered", $"MAC {mac} is already registered; use config to change it.");
-
 		if (!DeviceConfig.TryParse(TextOf(pairs), out var config, out var error))
 			throw new LabException("bad-value", error);
+
+		var existing = host.Devices.Find(mac);
+		var sameName = host.Devices.Find(nameText);
+
+		if (replace && sameName != null && sameName != existing)
+			throw new LabException("already-registered", $"Device name {nameText} is already registered with a different MAC.");
+
+		if (existing != null && replace)
+		{
+			RequireLease(session, existing);
+
+			if (existing.ActiveRun != null || (existing.Qemu != null && existing.Qemu.IsRunning))
+				throw new LabException("device-busy", $"device {existing.Name} is running; stop it before overriding registration.");
+
+			host.Devices.Unregister(existing);
+			host.ForgetDevice(existing);
+			host.Log.Write("registry", $"device {existing.Name} ({existing.Mac}) removed by registration override, including its image and run history.");
+			existing = null;
+		}
+
+		if (existing != null)
+		{
+			if (!ifMissing)
+				throw new LabException("already-registered", $"MAC {mac} is already registered; use config to change it.");
+
+			if (existing.Config == null || existing.Mac != mac || existing.Name != config.Name || existing.Config.Kind != config.Kind || existing.Config.Arch != config.Arch)
+				throw new LabException("already-registered", $"MAC {mac} belongs to a device with different or invalid identity.");
+
+			RequireLease(session, existing);
+			session.SendLine($"OK device={existing.Name} mac={existing.Mac} existing");
+			return;
+		}
+
+		if (ifMissing && host.Devices.Find(nameText) != null)
+			throw new LabException("already-registered", $"Device name {nameText} is already registered with a different MAC.");
 
 		var device = host.Devices.Register(config);
 		session.SendLine($"OK device={device.Name} mac={device.Mac} registered");
@@ -1592,8 +1659,9 @@ public sealed class CommandDispatcher
 			"select [<selector>|none]        set or show the session target",
 			"list devices [state=<s>]        list registered devices",
 			"show [device=<sel>]             device metadata (and image, when filed)",
-			"register [device] <key>=<value>…  register a device (mac= optional for virtual-qemu)",
+			"register [device] <key>=<value>… [-override|if-missing=true]  register, replace, or reuse a device",
 			"file image=<path> [manifest=<path>] [device=<sel>]  file an image to a device",
+			"file kernel=<path> [device=<sel>]  compose and file a kernel",
 			"stage [device=<sel>|(<a>,<b>)] [image=<path>] [checks=<path>]  stage the instance copy",
 			"boot-options [device=<sel>] <options…>  set (or clear) boot parameters for lab boots",
 			"config [device=<sel>] <key>=<value>…  update device metadata",

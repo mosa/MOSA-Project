@@ -43,6 +43,16 @@ public class FacadeTests
 
 			var error = Assert.Throws<LabException>(() => lab.Show("nope"));
 			Assert.Equal("unknown-device", error.Code);
+
+			var replacement = lab.Register("bench-1", new Dictionary<string, string>
+			{
+				["kind"] = "physical",
+				["arch"] = "x86",
+				["mac"] = "18-03-73-4b-8e-1f",
+			}, overrideExisting: true);
+
+			Assert.Equal(device.Mac, replacement.Mac);
+			Assert.Equal("x86", lab.Show("bench-1")["arch"]);
 		}
 		finally
 		{

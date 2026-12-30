@@ -321,7 +321,7 @@ public sealed class DeviceImage
 	{
 		var script = CompositionScript.Parse(scriptPath);
 		var artifactName = Sanitize(script.Name) + ".img";
-		var identity = new ImageManifest(script.Name, script.Arch, script.Profile, script.Build, "image", artifactName, Array.Empty<ImageManifest.FileEntry>());
+		var identity = new ImageManifest(script.Name, script.Arch, script.Profile, script.Build, "image", artifactName, Array.Empty<ImageManifest.FileEntry>()) { KernelFile = "kernel.bin" };
 
 		var injections = new Dictionary<string, byte[]>
 		{

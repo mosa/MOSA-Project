@@ -61,7 +61,7 @@ public class EmbedTests
 		}
 	}
 
-	private static string ReadConfig(string path)
+	internal static string ReadConfig(string path)
 	{
 		using var disk = new BlockFileStreamDriver(path);
 		var diskDevice = new FrameworkDevice { DeviceDriver = disk };
@@ -88,7 +88,11 @@ public class EmbedTests
 		partition.Start();
 
 		var fat = new FatFileSystem(partition);
-		var entry = fat.FindEntry("limine.conf");
+		var entry = FatLongNameLookup.FindLimineConfig(fat, partition);
+
+		if (!entry.IsValid)
+			entry = fat.FindEntry("limine.conf");
+
 		Assert.True(entry.IsValid);
 		using var stream = new FatFileStream(fat, entry);
 		using var memory = new MemoryStream();

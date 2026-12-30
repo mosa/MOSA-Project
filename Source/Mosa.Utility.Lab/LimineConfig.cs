@@ -31,7 +31,7 @@ public static class LimineConfig
 			cmdline += " " + string.Join(" ", options.ExtraOptions);
 
 		return $"""
-			timeout: 5
+			timeout: 0
 			interface_resolution: 640x480
 			interface_branding: Managed Operating System Alliance
 			/{manifest.Name}

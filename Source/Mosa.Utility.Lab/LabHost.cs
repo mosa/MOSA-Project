@@ -65,6 +65,25 @@ public sealed class LabHost : IDisposable
 
 	public void SaveConfig() => home.SaveLabConfig(Config);
 
+	internal void ForgetDevice(Device device)
+	{
+		device.SerialSource?.Dispose();
+		device.SerialSource = null;
+		device.Qemu?.Dispose();
+		device.Qemu = null;
+
+		lock (sessions)
+		{
+			foreach (var session in sessions)
+			{
+				if (session.Selected == device)
+					session.Selected = null;
+
+				session.SetFollowing(device, false);
+			}
+		}
+	}
+
 	// Run ids are the instance's plain sequence (spec 10.5 shows
 	// run=12); the token's sequel is the same number in base 36,
 	// zero-padded to three (protocol 1.4).

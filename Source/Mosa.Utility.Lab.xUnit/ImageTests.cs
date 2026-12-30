@@ -41,6 +41,7 @@ public class ImageTests
 			Assert.True(File.Exists(Path.Combine(instance.Folder, "TEST.TXT")));
 
 			var config = File.ReadAllText(Path.Combine(instance.Folder, "limine.conf"));
+			Assert.Contains("timeout: 0", config.Split('\n').Select(line => line.Trim()));
 			Assert.Contains("cmdline: lab-ip=192.168.1.5 lab-port=4100 lab-token=K7Q-3XD-001", config);
 			Assert.Contains("path: boot():/mosa.bin", config);
 		}

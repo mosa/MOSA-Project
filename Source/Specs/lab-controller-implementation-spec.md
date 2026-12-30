@@ -290,6 +290,22 @@ serial-kind=rs232        ; rs232 | ttl | udp
 
 Unknown keys are ignored (forward compatibility).
 
+The `register` command's optional operation flags are not stored in
+this file (protocol §3.1):
+
+- `if-missing=true` creates a device when absent or reuses a matching
+  name, MAC, kind, and architecture without changing its metadata;
+  conflicting identities are refused. Apply additional settings with
+  `config`.
+- `-override` requires an explicit MAC. It creates a device when absent
+  or deletes and recreates the device registered to that MAC. The old
+  device folder, including its image, staged instance, and run history,
+  and its runtime state are lost. Replacement requires the device lease,
+  is refused during an active run or while QEMU is running, and rejects
+  a name belonging to a different device. The removal is logged, and
+  sessions selecting the removed device must select the new one.
+  `-override` cannot be combined with `if-missing=true`.
+
 **Ownership while the lab runs:** the
 file stays human-editable at all times. The lab **re-reads a device's
 file when its modification time changes**, so a hand edit takes
@@ -480,7 +496,7 @@ differ, the protocol document governs.
 Configuration:
 
 ```
-register device mac=<mac> name=<name> [kind=…] [arch=…] [generation=…]
+register device mac=<mac> name=<name> [kind=…] [arch=…] [generation=…] [-override|if-missing=true]
 config [device=<sel>] <key>=<value> [<key>=<value> …]
 unregister [device=<device>]
 list devices [state=…]
@@ -775,7 +791,8 @@ At stage time the lab builds the device's `instance/` folder:
 2. Generates the run's `limine.conf` (its own file, §14.1).
 3. For a disk boot, updates `limine.conf` **inside the instance
    copy's image**, using the MOSA BootImage/FileSystem FAT tools.
-   No other file is written.
+   An existing VFAT long filename is retained while its contents are
+   replaced. No other file is written.
 4. Verifies: the instance image's file set differs from the filed
    image's only in `limine.conf` (file names and sizes checked
    against the manifest's list, recorded in the run record, §10.5),
@@ -834,7 +851,11 @@ file=apps/test.dllx
 
 The filed image's `manifest.txt` uses the same format, with
 `form=image` or `form=loose`, `artifact=<file name>`, and for
-loose sets `file=<path>,<size in bytes>`.
+loose sets `file=<path>,<size in bytes>`. An optional
+`kernel=<path>` records the kernel path inside a disk image for
+staging; it is distinct from the disk artifact name. If absent,
+staging retains the existing fallback of using the artifact name.
+Loose sets use `mosa.bin` as their staged kernel name.
 
 `name` and `arch` are required; `profile` defaults to `Default`,
 `build` to empty, the image settings to BIOS/FAT32/"MOSA"/69632
@@ -946,17 +967,19 @@ never read past their byte boundary — the bytes beyond it are
 the framing.*
 
 **Initial integration — the standard composition.** Ahead of packages and script execution, the lab
-composes one standard image from a bare kernel, on these
-assumptions: the input is a file named `mosa.bin` with no
-manifest beside it (anything else without a manifest is still
-an error); there are no additional files; the structure is
-the standard one (size auto at the FAT32 floor or the kernel
-plus working room, FAT32, the builder's layout). The image
-builder injects the other files boot needs — the Limine
-binaries for the firmware, its own generated `limine.conf` —
-and the static system content (`TEST.TXT`; the system package
-is static files, the test file included). The kernel enters
-under its boot name, `kernel.bin`. Filed identity is
+composes one standard image from a bare kernel. Use `file kernel=<path>`
+for a local or shared kernel file of any name. For compatibility,
+`file image=<path>` also recognizes a bare file named `mosa.bin` when
+no manifest is beside it. There are no additional input files; the
+structure is the standard one (size auto at the FAT32 floor or the
+kernel plus working room, FAT32, the builder's layout). The image
+builder injects the other files boot needs — the Limine binaries for
+the firmware, its own generated `limine.conf` — and the static system
+content (`TEST.TXT`). BIOS composition uses matching Limine v12 boot
+stages and preserves the required root long filenames. The kernel enters
+under its boot name, `kernel.bin`; the filed manifest records
+`artifact=mosa.img` and `kernel=kernel.bin` so staging uses the kernel
+path rather than the disk filename. Filed identity is
 `mosa-<device arch>-Default`. Later, the compiler will output
 a real kernel package and a real system package will replace
 the statics; the script-driven builder is the sophisticated
@@ -989,10 +1012,12 @@ build manifest remains as the interim form alongside.
 
 ### 14.1 `limine.conf` ownership and generation
 
-- **The lab owns the `limine.conf` for its boots.** It reads the
-  builder's config (template: timeout, interface resolution/branding,
-  one entry with protocol + kernel path, optional resolution) and
-  updates it as it sees fit for the run.
+- **The lab owns the `limine.conf` for its boots.** It generates a
+  configuration with interface resolution/branding and one entry with
+  the protocol and kernel path.
+- The generated configuration sets `timeout: 0`, so Limine boots the
+  selected entry immediately instead of waiting at the boot menu. This
+  applies to both staged disk images and loose PXE configurations.
 - The lab's instance adds a `cmdline:` line — absent from the builder's
   generated config — carrying at least:
 
@@ -1003,9 +1028,11 @@ build manifest remains as the interim form alongside.
   plus any per-device/run boot options (`network-*`, `ha-*`, …) the
   run's configuration specifies.
 - The `cmdline:` line carries the lab's connect-back values first
-  (`lab-ip`, `lab-port`, `lab-token`), then the device's boot options
-  exactly as set by the `boot-options` command (protocol §5.1.1). The OS
-  reads them through `BootOptions` like any other command-line option.
+  (`lab-ip`, `lab-port`, `lab-token` when a run has one), then the
+  device's boot options set by the `boot-options` command (protocol
+  §5.1.1). Staging splits the options on spaces and rejoins them, so
+  repeated spaces are normalized. The OS reads the options through
+  `BootOptions` like any other command-line option.
 - Key names follow MOSA's existing BootOptions key=value convention;
   the OS reads them with `BootOptions.GetValue()`.
 

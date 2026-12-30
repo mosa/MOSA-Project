@@ -14,8 +14,8 @@ namespace Mosa.Utility.Lab;
 // the instance copy differs from it only by this file (the
 // run record's name+size verification covers the rest). The
 // MOSA FAT stack does the work, the same code the builder
-// writes images with: mount the copy's partition, delete the
-// old entry, create and write the new one.
+// writes images with: mount the copy's partition and update
+// the existing entry, preserving any VFAT long filename.
 //
 // Layouts, matching what the builder produces: an MBR image
 // (partition 0), a GPT image (protective MBR, first GPT
@@ -48,19 +48,22 @@ internal static class DiskImageLimine
 			partition.Start();
 
 			var fat = new FatFileSystem(partition);
-			var existing = fat.FindEntry("limine.conf");
+			var location = FatLongNameLookup.FindLimineConfig(fat, partition);
 
-			if (!existing.IsValid)
-				existing = fat.FindEntry("LIMINE.CONF");
+			if (!location.IsValid)
+				location = fat.FindEntry("limine.conf");
 
-			if (existing.IsValid)
-				fat.Delete(existing.FirstCluster, existing.DirectorySector, existing.DirectorySectorIndex);
+			if (!location.IsValid)
+				location = fat.CreateFile("limine.conf", FatFileAttributes.Archive);
 
-			var location = fat.CreateFile("limine.conf", FatFileAttributes.Archive);
+			if (!location.IsValid)
+				throw new IOException("Unable to create the Limine configuration file.");
+
 			var bytes = Encoding.UTF8.GetBytes(limineText);
 
 			using (var stream = new FatFileStream(fat, location))
 			{
+				stream.SetLength(0);
 				stream.Write(bytes, 0, bytes.Length);
 				stream.Flush();
 			}

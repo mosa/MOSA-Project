@@ -39,6 +39,8 @@ public sealed record ImageManifest(
 
 	public int BlockCount { get; init; }
 
+	public string KernelFile { get; init; }
+
 	// "image" (a disk image artifact) or "loose" (a kernel plus
 	// payload files). Anything else is treated as a disk image.
 	public bool IsLoose => Form == "loose";
@@ -109,6 +111,7 @@ public sealed record ImageManifest(
 			FileSystem = Value("fileSystem", null),
 			VolumeLabel = Value("volumeLabel", null),
 			BlockCount = blockCount,
+			KernelFile = Value("kernel", null),
 		};
 
 		LabException Invalid(string message) => new("bad-image", $"Manifest {path} is not valid: line {lineNumber}: {message}.");
@@ -127,6 +130,9 @@ public sealed record ImageManifest(
 
 		if (!string.IsNullOrEmpty(Artifact))
 			lines.Add($"artifact={Artifact}");
+
+		if (!string.IsNullOrEmpty(KernelFile))
+			lines.Add($"kernel={KernelFile}");
 
 		lines.AddRange(Files.Select(file => $"file={file.Path},{file.Size.ToString(CultureInfo.InvariantCulture)}"));
 

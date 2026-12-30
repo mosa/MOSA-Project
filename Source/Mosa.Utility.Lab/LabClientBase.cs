@@ -219,7 +219,7 @@ public abstract class LabClientBase : IDisposable
 		return devices;
 	}
 
-	public DeviceInfo Register(string name, IDictionary<string, string> config = null)
+	public DeviceInfo Register(string name, IDictionary<string, string> config = null, bool overrideExisting = false)
 	{
 		var pairs = new Dictionary<string, string>(StringComparer.Ordinal);
 
@@ -230,7 +230,7 @@ public abstract class LabClientBase : IDisposable
 		}
 
 		pairs["name"] = name;
-		var final = Command("register device" + BuildArguments(pairs))[^1];
+		var final = Command("register device" + BuildArguments(pairs) + (overrideExisting ? " -override" : ""))[^1];
 		var registered = PairsOf(final);
 		return new DeviceInfo(name, registered.TryGetValue("mac", out var mac) ? mac : "", pairs.TryGetValue("kind", out var kind) ? kind : "physical", "free", null, null);
 	}
@@ -290,6 +290,9 @@ public abstract class LabClientBase : IDisposable
 
 	public void FileImage(string device, string imagePath, string manifestPath = null)
 		=> Command($"file device={Channel.Quote(device)} image={Channel.Quote(imagePath)}" + (manifestPath == null ? "" : $" manifest={Channel.Quote(manifestPath)}"));
+
+	public void FileKernel(string device, string kernelPath)
+		=> Command($"file device={Channel.Quote(device)} kernel={Channel.Quote(kernelPath)}");
 
 	// Filing by upload (protocol 4.1, v2): the bytes travel
 	// over the connection instead of naming a path on the

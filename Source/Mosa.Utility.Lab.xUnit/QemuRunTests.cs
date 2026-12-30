@@ -94,4 +94,63 @@ public class QemuRunTests
 			Directory.Delete(root, true);
 		}
 	}
+
+	[Fact]
+	public async Task OverrideRefusesRunningQemu()
+	{
+		if (!HasQemu())
+			return;
+
+		var root = Path.Combine(Path.GetTempPath(), "MosaLabOverride-" + Guid.NewGuid().ToString("N"));
+		Directory.CreateDirectory(root);
+
+		try
+		{
+			var image = new byte[512];
+			image[0] = 0xEB;
+			image[1] = 0xFE;
+			image[510] = 0x55;
+			image[511] = 0xAA;
+			var imagePath = Path.Combine(root, "boot.img");
+			File.WriteAllBytes(imagePath, image);
+			new ImageManifest("BootTest", "x64", "Raw", "t1", "image", "boot.img", Array.Empty<ImageManifest.FileEntry>())
+				.Save(Path.Combine(root, "manifest.txt"));
+
+			using var host = LabHost.Start(new LabOptions(Path.Combine(root, "home"), 0, null, null, true));
+			using var client = new TcpClient();
+			await client.ConnectAsync("127.0.0.1", host.BoundPort);
+			var reader = new StreamReader(client.GetStream());
+			var writer = new StreamWriter(client.GetStream()) { AutoFlush = true };
+			_ = await reader.ReadLineAsync();
+
+			async Task<string> Command(string line)
+			{
+				await writer.WriteLineAsync(line);
+
+				while (true)
+				{
+					var reply = await reader.ReadLineAsync();
+					Assert.NotNull(reply);
+
+					if (reply.StartsWith("OK") || reply.StartsWith("ERR"))
+						return reply;
+				}
+			}
+
+			const string Registration = "register device name=qemu-t mac=52-54-00-aa-00-42 kind=virtual-qemu arch=x64 -override";
+			Assert.EndsWith("registered", await Command(Registration));
+			Assert.Equal("OK selected=qemu-t", await Command("select qemu-t"));
+			Assert.StartsWith("OK device=qemu-t image=", await Command($"file image={Channel.Quote(imagePath)}"));
+			Assert.Equal("OK device=qemu-t power=on", await Command("power on"));
+			Assert.True(host.Devices.Find("qemu-t").Qemu.IsRunning);
+			Assert.StartsWith("ERR device-busy", await Command(Registration));
+			Assert.True(host.Devices.Find("qemu-t").Qemu.IsRunning);
+			Assert.Equal("OK device=qemu-t power=off", await Command("power off"));
+			Assert.EndsWith("registered", await Command(Registration));
+		}
+		finally
+		{
+			Directory.Delete(root, true);
+		}
+	}
 }

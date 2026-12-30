@@ -199,7 +199,7 @@ select [<selector> | none]
 
 ```
 register device mac=<mac> name=<name> [kind=physical|virtual-qemu]
-         [arch=x86|x64|arm32|arm64] [generation=…] …
+         [arch=x86|x64|arm32|arm64] [generation=…] … [-override|if-missing=true]
 ```
 
 Creates the device folder and `device.txt`. Any `device.txt` key
@@ -212,6 +212,46 @@ Creates the device folder and `device.txt`. Any `device.txt` key
   unused by any registered device, and returns it in the `OK` —
   throwaway test devices need no invented MAC bookkeeping. A
   physical device's real MAC is always required.
+
+To recreate a device in a repeatable script, use `-override` with an
+explicit `mac=`:
+
+```
+register device name=qemu-x86 mac=52-54-00-aa-00-01 kind=virtual-qemu arch=x86 -override
+```
+
+If no device has that MAC, Lab creates the device. If it is registered,
+Lab validates the new registration, deletes the old device folder, and
+registers a new device using the supplied settings. **This permanently
+deletes the old configuration, filed image, staged instance, and run
+history.** Runtime state, including boot options, is also discarded.
+The response is `OK device=<name> mac=<mac> registered` in either case.
+
+Replacement requires the device lease and is refused with `ERR device-busy`
+if another session holds the lease, a run is active, or QEMU is running.
+A name already belonging to a different device returns
+`ERR already-registered`. After replacement, sessions that selected the
+old device must select the new one. `-override` is an operation flag,
+not a `device.txt` key, and cannot be combined with `if-missing=true`.
+
+To keep an existing matching device and its data instead, use
+`if-missing=true`:
+
+```
+register device name=qemu-x86 mac=52-54-00-aa-00-01 kind=virtual-qemu arch=x86 if-missing=true
+```
+
+This form requires explicit `name`, `mac`, `kind`, and `arch`, and
+accepts no other device keys; use `config` afterward for additional
+settings. If no device matches, it creates one and replies `registered`.
+If the MAC, name, kind, and architecture match an existing device, it
+acquires the usual device lease and replies
+`OK device=<name> mac=<mac> existing` without changing the device.
+A conflicting name or MAC, or a different or invalid identity, returns
+`ERR already-registered`; a device leased by another session returns
+`ERR device-busy`. `if-missing` is an operation flag, not a
+`device.txt` key. Without `-override`, omitting it or setting it to
+`false` retains ordinary registration behavior.
 
 ### 3.2 `config`
 
@@ -302,16 +342,28 @@ no image library.
 
 ### 4.1 `file`
 
-Files an image into a **device's** folder by path.
+Files an image, or composes an image from a kernel, into a **device's**
+folder by path.
 
 ```
 file image=<path> [manifest=<path>] [device=<device>]
+file kernel=<path> [device=<device>]
 -> OK device=<name> image=<osname>-<arch>-<profile> size=<bytes>
 ```
 
-- The lab copies the image from `<path>` (on the lab's filesystem),
-  reads the manifest (the one given, or the manifest beside the
-  image), and files it as the device's current image
+- `file kernel=` takes a bare compiler-produced kernel from the lab's
+  filesystem and composes the standard disk image described in the
+  implementation spec (§13.5). The kernel can have any filename. The
+  response names and sizes the composed image, not the kernel.
+- Specify exactly one of `image=` and `kernel=`. `kernel=` cannot be
+  combined with `manifest=` and does not support `@upload`; use a
+  local or shared path. The `Lab` and `LabClient` client surface exposes
+  the same local-path operation as `FileKernel(device, kernelPath)`.
+- For compatibility, `file image=` still recognizes a bare file named
+  `mosa.bin` without an adjacent manifest and composes it as a kernel.
+- For `file image=`, the lab copies the image from `<path>` (on the
+  lab's filesystem), reads the manifest (the one given, or the manifest
+  beside the image), and files it as the device's current image
   (implementation spec §13.1). The source file is not modified or
   deleted.
 - Filing **replaces** the device's previous image; the replaced
@@ -494,6 +546,28 @@ device.
   `# device=<name> power=<on|off|unknown> source=<method>`
   then `OK devices=<n>`. `unknown` is a first-class answer — the lab
   never infers power state from network presence.
+
+For example, a Nova GUI built for the compiler's default `Modern` CPU
+target can be filed and started on an x86 QEMU device with:
+
+```
+register device name=qemu-x86 mac=52-54-00-aa-00-01 kind=virtual-qemu arch=x86 -override
+select 52-54-00-aa-00-01
+config qemu-display=sdl qemu-memory=512M qemu-smp=1 qemu-cpu=Haswell,-pcid,-tsc-deadline,-hle,-invpcid,-rtm,-lm qemu-extra="-device virtio-vga -parallel none"
+boot-options ui=gui virtio-dma=identity windowsdisplay=virtio wallpaper=mosa
+file kernel="X:\Lab\mosa.bin"
+power on
+```
+
+The `-override` registration deletes the existing device's image and
+run history; use `if-missing=true` instead to retain a matching device.
+The QEMU CPU must support the features targeted by the compiler;
+its default CPU need not do so. `windowsdisplay=virtio` also requires
+an attached VirtIO GPU. `power on` starts the VM without a run verdict
+or run timeout; it stays running unless the guest or QEMU exits, the
+VM is stopped, or the lab shuts down. A script that immediately issues
+the lab `shutdown` command will stop it. Use `power off` to stop the
+selected VM or `shutdown` to stop the lab.
 
 ### 5.5 `wake`
 
