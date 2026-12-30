@@ -90,6 +90,8 @@ The lab creates no part of the artifact under test. It creates staging
 lab --home <folder> --port <tcp-port> [--script <file>] [--no-autorun]
 lab [--general]                       (the general lab, defaults below)
 lab --automated [--script <file>]     (an isolated automated run)
+lab --console …                       (any of the above, plus a
+                                       connect console, §15.3)
 ```
 
 - `--home` and `--port` are the lab's entire identity.
@@ -118,6 +120,17 @@ lab --automated [--script <file>]     (an isolated automated run)
      unless `--no-autorun`. If `--script` was given, run that script
      (the empty-home bootstrap case).
   6. Report readiness on the console and accept client connections.
+
+- **`--console`:** with this flag, the lab also launches a connect
+  console (§15.3) as a separate process of the same executable
+  (`connect` mode), in its own console window, aimed at this lab's
+  port (and bind address, when one was given). The console launches
+  immediately after step 4 — the port is bound — and *before* the
+  step 5 scripts run, so in an automated run the console is already
+  attached while the script works: it observes the run (feedback,
+  serial, `show`) while the script's session holds the leases.
+  Launching the console is Windows behavior; on other platforms the
+  flag is logged as unsupported and the lab runs as without it.
 
 ### 4.2 Lifetime and teardown
 
@@ -189,6 +202,9 @@ home is deleted whole by the driving job).
     BOOTX64.EFI
     BOOTAA64.EFI
   lab.txt                     (lab-level config, key=value — §4.3)
+  templates/                  (device-config templates, §6.5; seeded
+                               with the standard library at startup
+                               unless --no-template-library)
   <mac>[-<name>]/             (one folder per registered device, at
                                the home root — no devices/ level; the
                                folder name is the MAC, lowercase hex
@@ -386,6 +402,59 @@ The `power` value names a method; the lab implements these drivers:
   query where available). An enabled-but-absent device is reported as
   `absent` and skipped; it does not fail the operation.
 
+### 6.5 Templates
+
+A template is a partial device configuration kept as a file, so a
+device definition can be assembled from named, reusable pieces
+instead of retyping the full key set at every registration.
+
+- **Storage:** `<home>/templates/<name>.txt`, one file per template,
+  in the same key=value text format as `device.txt` (§6.2), read by
+  the same parser. The name is the file stem; template names use the
+  device-name character set.
+- **Content:** any `device.txt` key except the identity keys — a
+  template carrying `name=` or `mac=` is rejected when applied, with
+  the error naming the template and the key. `kind=` is allowed;
+  templates are naturally per-kind.
+- **Use:** the `template=` key on `register` and `config` (protocol
+  §3.1, §3.2) takes a comma-separated list of template names, e.g.
+  `template=qemu-base-x86,sdl-display`. The listed templates are
+  applied in order — on a conflicting key the later template wins —
+  and the command's own explicit keys are applied last and win over
+  all templates. On `register` the merged result is validated as a
+  registration; on `config` it merges into the device's existing
+  configuration. What is written to `device.txt` is the merged
+  result; the templates applied leave no trace in it.
+- **The `template` command:** the same application as its own
+  command (protocol §3.2) — `template [device=<sel>]
+  <name>[,<name> …]`, aimed at the session's selection by default.
+  It carries no explicit keys of its own, so the templates' keys
+  overwrite the device's existing values for those keys; lease,
+  validation, and error behavior are `config`'s. The client surface
+  gains a `Template` method beside `Config`.
+- **Errors:** a missing template file is `ERR unknown-template
+  <name>`; an unknown key inside a template is `ERR unknown-key`,
+  naming the template and the key. Templates are read and validated
+  when applied, not at startup.
+- **The standard library:** the lab carries a standard set of
+  templates linked into the assembly as embedded resources, and
+  seeds them into `<home>/templates/` at startup, before any script
+  runs. Seeding is write-if-missing: a standard template is written
+  only when its file does not already exist in the home, so an
+  edited file is never overwritten — and a deleted standard template
+  is restored at the next startup. Seeding failures are logged and
+  never fatal. The command-line flag `--no-template-library` skips
+  seeding entirely. The standard set is:
+
+  - `qemu-base-x86` — `arch=x86`, `qemu-machine=q35`,
+    `qemu-cpu=Haswell`, `qemu-smp=4`, `qemu-memory=2048`,
+    `qemu-nic=e1000e`, `qemu-firmware=bios`, one key per line.
+  - `qemu-base-x64` — the same, with `arch=x64`.
+  - `sdl-display` — `qemu-display=sdl`.
+  - `gtk-display` — `qemu-display=gtk`.
+  - `uefi` — `qemu-firmware=uefi`. A layer: the registering command
+    must still supply `qemu-firmware-file=` (§11.1).
+
 ## 7. Command channel protocol
 
 ### 7.1 Transport and framing
@@ -535,7 +604,8 @@ status                          (devices, runs, leases, listeners)
 list runs | show run [device=<sel>] [run=<id>]
 log [device=<sel>] [run=<id>]   (the run's serial.log as a block)
 prune [dry-run] | help [command] | version
-shutdown                        (lab teardown, §4.2)
+shutdown | quit | exit          (lab teardown, §4.2; quit and exit
+                                 are exact synonyms, protocol §9.7)
 ```
 
 Selectors: a device name or a MAC — exactly one device (protocol
@@ -1119,6 +1189,37 @@ build manifest remains as the interim form alongside.
 - Shared power switches (§6.3) impose their own lock, independent of
   leases: a device may be leasable while its switch is not cyclable.
 
+### 15.3 The connect console
+
+The connect console is a mode of the lab executable
+(`Mosa.Tool.Lab connect [--host <host>] [--port <n>]
+[--exit-on-disconnect]`): an interactive client session in a
+terminal, and the lab's own `--console` launch (§4.1) is simply
+this mode spawned as a child process in a new window.
+
+- **It survives the lab.** When the connection drops — the lab
+  exited, restarted, or the network blinked — the console stays
+  open: it reports the disconnect once and retries the connection
+  every few seconds, reporting once more when it reconnects. A lab
+  that comes back on the same port is picked up automatically;
+  bouncing the lab does not cost the operator their console.
+- **`--exit-on-disconnect`** restores the plainer behavior: the
+  console exits when the connection drops.
+- **Automated labs close their console with the job.** When the lab
+  itself runs `--automated`, the console it spawns (§4.1) is
+  launched with exit-on-disconnect behavior: that console is the
+  run's viewport, and when the lab exits at the end of the job the
+  window closes with it. An interactively launched lab's console
+  stays resilient.
+- **A reconnect is a new session.** The old session's leases and
+  selection are gone, and the console says so. If a device was
+  selected, the console re-issues `select` for that name once
+  reconnected; leases are never silently re-taken.
+- **Nothing queues while disconnected.** A command entered during
+  an outage triggers an immediate reconnect attempt; if the lab is
+  still unreachable the command fails as not-connected and is not
+  sent later.
+
 ## 16. Process supervision and crash reconciliation
 
 ### 16.1 Children
@@ -1194,7 +1295,10 @@ is a non-interactive client issuing the same lines.
 ### 17.2 Scripts
 
 - A script is a text file of command lines (`#` comments allowed).
-  Execution is sequential; an `ERR` aborts the script unless the line
+  Leading whitespace on a line — spaces and tabs — is trimmed
+  before the line is classified or parsed, and trailing whitespace
+  likewise; indentation in a script is purely cosmetic. Execution
+  is sequential; an `ERR` aborts the script unless the line
   is prefixed with `?` (best-effort).
 - `lab.script` in the home auto-runs at startup (§4.1 step 5).
 - `--script <file>` runs the given script after startup — the
@@ -1210,6 +1314,72 @@ wants to reuse is kept as the script that registers them. A separate
 declarative registry format, and the reconciliation rules it would
 need, were dropped as a second configuration system the lab does not
 need.
+
+### 17.4 Script variables
+
+Scripts may use variables. Substitution is performed by the script
+runner, textually, before a line is parsed; the wire protocol has
+no variables, and a client that sends `@name` literally sends it
+literally.
+
+- **References:** `@name` anywhere in a line — inside quotes, as a
+  whole value, or as a command's free-form tail — is replaced by the
+  variable's value. Names are letters, digits, `-` and `_`, starting
+  with a letter; matching is case-sensitive and takes the longest
+  run of name characters. `@@` yields a literal `@`; an `@` not
+  followed by a name character is literal.
+- **Assignment:** a line of the form `@name = <value>` (spaces
+  around `=` optional) assigns and issues no command. The value is
+  the rest of the line, trimmed, with the right-hand side fully
+  substituted at that line: assignment is a snapshot, not a live
+  binding. A later assignment to the same script-set name replaces
+  the earlier value.
+- **Passed-in values:** `--set name=value` (repeatable) on the lab
+  command line seeds the handed `--script`'s environment. A
+  passed-in value wins: an in-script assignment to a passed-in name
+  has no effect — in-script assignments are defaults. `lab.script`
+  runs with the globals only.
+- **Undefined variables:** a reference to a variable that has no
+  value stops the script as a script error (exit 2), with the
+  failure logged naming the variable and the line.
+- **Globals:** the runner predefines read-only variables; an
+  assignment naming a global stops the script the same way.
+  - `@home` — the lab's home folder path.
+  - `@scriptdir` — the folder containing the script being run.
+  - `@instance` — the lab's instance ID.
+  - `@port` — the lab's command port.
+  - `@sequence` — a per-script-run counter starting at 1: each
+    reference yields its current value in decimal, then increments
+    it. Two references on one line yield two successive values.
+  - `@random-mac` — a fresh random MAC on each reference, in the
+    lab's text form (lowercase hex, dash-separated), drawn from the
+    QEMU `52:54:00` block and re-drawn until it matches no currently
+    registered device — for throwaway registrations that need a
+    unique MAC without bookkeeping (`mac=@random-mac`). Snapshot it
+    (`@m = @random-mac`) when one value is needed more than once.
+  - `@date` — the current date at the moment of reference, lab-host
+    local time, `YYYY-MM-DD`.
+  - `@time` — the current time at the moment of reference, lab-host
+    local time, `HH-MM-SS` (24-hour; dashes, so the value is safe
+    in file names).
+
+### 17.5 Script delays
+
+A script line of the form `delay <value>` pauses the script; it is
+a runner directive like an assignment (§17.4), never sent on the
+wire — a client sending `delay` as a command gets
+`unknown-command`.
+
+- **Grammar:** the value is one or more `<number><unit>` groups —
+  `10s`, `1m`, `2h`, `1m30s`. Units are `s` (seconds), `m`
+  (minutes), `h` (hours); integers only; a bare number means
+  seconds. Substitution (§17.4) applies first, so `delay @pause`
+  works.
+- **Keepalive:** a delay makes the script's session look idle to
+  the lab, and leases lapse on inactivity (§15.2) — during any
+  delay longer than a minute the runner issues a lightweight
+  command (a `show lab` read) roughly once a minute, so a long
+  delay does not silently cost the script its leases.
 
 ## 18. Errors
 

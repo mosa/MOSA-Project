@@ -7,4 +7,7 @@ public sealed record LabOptions(
 	int Port,
 	string BindAddress,
 	string ScriptPath,
-	bool Automated);
+	bool Automated,
+	IReadOnlyDictionary<string, string> ScriptVariables = null,
+	bool NoTemplateLibrary = false,
+	bool LaunchConsole = false);

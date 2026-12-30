@@ -26,6 +26,7 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\Mosa.Utility.Lab\Mosa.Utility.Lab.csproj" />
+		<ProjectReference Include="..\Mosa.Tool.Lab\Mosa.Tool.Lab.csproj" />
 	</ItemGroup>
 
   <ItemGroup>

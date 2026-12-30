@@ -13,6 +13,7 @@ internal sealed class ScriptClient : IDisposable
 {
 	private readonly Stream stream;
 	private readonly List<byte> buffer = new List<byte>();
+	private readonly List<string> pendingRunResults = new List<string>();
 
 	public ScriptClient(Stream stream)
 	{
@@ -25,7 +26,7 @@ internal sealed class ScriptClient : IDisposable
 	// Sends one command and reads until its final response,
 	// returning every line consumed along the way (feedback and
 	// reply data included); the last entry is the final response.
-	public List<string> Transact(string command)
+	public List<string> Transact(string command, bool preserveRunResults = false)
 	{
 		var bytes = Encoding.UTF8.GetBytes(command + "\n");
 		stream.Write(bytes, 0, bytes.Length);
@@ -35,6 +36,13 @@ internal sealed class ScriptClient : IDisposable
 		while (true)
 		{
 			var line = ReadLine();
+
+			if (preserveRunResults && IsRunResult(line))
+			{
+				pendingRunResults.Add(line);
+				continue;
+			}
+
 			lines.Add(line);
 
 			if (line.StartsWith("OK") || line.StartsWith("ERR"))
@@ -46,6 +54,15 @@ internal sealed class ScriptClient : IDisposable
 	// which arrive after the run command's own response).
 	public string WaitForLine(Func<string, bool> matches, TimeSpan timeout)
 	{
+		var index = pendingRunResults.FindIndex(line => matches(line));
+
+		if (index >= 0)
+		{
+			var pending = pendingRunResults[index];
+			pendingRunResults.RemoveAt(index);
+			return pending;
+		}
+
 		var deadline = DateTimeOffset.Now + timeout;
 
 		while (DateTimeOffset.Now < deadline)
@@ -54,10 +71,16 @@ internal sealed class ScriptClient : IDisposable
 
 			if (matches(line))
 				return line;
+
+			if (IsRunResult(line))
+				pendingRunResults.Add(line);
 		}
 
 		return null;
 	}
+
+	private static bool IsRunResult(string line)
+		=> (line.StartsWith("OK ") || line.StartsWith("ERR ")) && line.Contains(" run=") && line.Contains(" result=");
 
 	private string ReadLine()
 	{

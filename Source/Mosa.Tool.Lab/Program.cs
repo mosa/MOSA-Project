@@ -15,8 +15,8 @@ internal static class Program
 
 		if (options == null)
 		{
-			Console.WriteLine("Usage: Mosa.Tool.Lab --home <folder> --port <tcp-port> [--bind <address>] [--script <path>] [--automated]");
-			Console.WriteLine("       Mosa.Tool.Lab connect [--host <host>] [--port <n>]");
+			Console.WriteLine("Usage: Mosa.Tool.Lab --home <folder> --port <tcp-port> [--bind <address>] [--script <path>] [--set name=value] [--no-template-library] [--console] [--automated]");
+			Console.WriteLine("       Mosa.Tool.Lab connect [--host <host>] [--port <n>] [--exit-on-disconnect]");
 			return 2;
 		}
 
@@ -24,7 +24,7 @@ internal static class Program
 
 		try
 		{
-			host = LabHost.Start(options);
+			host = LabHost.Start(options, options.LaunchConsole ? ConsoleLauncher.Launch : null);
 		}
 		catch (LabException exception)
 		{
@@ -54,6 +54,9 @@ internal static class Program
 		string bind = null;
 		string script = null;
 		var automated = false;
+		var noTemplateLibrary = false;
+		var launchConsole = false;
+		var variables = new Dictionary<string, string>(StringComparer.Ordinal);
 
 		for (var i = 0; i < args.Length; i++)
 		{
@@ -80,14 +83,32 @@ internal static class Program
 					automated = true;
 					break;
 
+				case "--no-template-library":
+					noTemplateLibrary = true;
+					break;
+
+				case "--console":
+					launchConsole = true;
+					break;
+
+				case "--set" when i + 1 < args.Length:
+					var assignment = args[++i];
+					var split = assignment.IndexOf('=');
+
+					if (split <= 0 || !ScriptVariables.IsUserName(assignment[..split]))
+						return null;
+
+					variables[assignment[..split]] = assignment[(split + 1)..];
+					break;
+
 				default:
 					return null;
 			}
 		}
 
-		if (home == null)
+		if (home == null || (variables.Count > 0 && script == null))
 			return null;
 
-		return new LabOptions(home, port, bind, script, automated);
+		return new LabOptions(home, port, bind, script, automated, variables, noTemplateLibrary, launchConsole);
 	}
 }

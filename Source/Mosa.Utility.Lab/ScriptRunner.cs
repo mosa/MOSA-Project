@@ -15,7 +15,10 @@ namespace Mosa.Utility.Lab;
 // The 0/1/2 split is the CI contract the v1.5 drivers rely on.
 public static class ScriptRunner
 {
-	public static int Run(LabHost host, string path)
+	public static int Run(LabHost host, string path, IReadOnlyDictionary<string, string> passedIn = null)
+		=> Run(host, path, passedIn, duration => Thread.Sleep(duration));
+
+	internal static int Run(LabHost host, string path, IReadOnlyDictionary<string, string> passedIn, Action<TimeSpan> sleep)
 	{
 		string[] lines;
 
@@ -34,6 +37,17 @@ public static class ScriptRunner
 		using var sessionScope = session;
 		var outstanding = new List<string>();
 		var name = Path.GetFileName(path);
+		ScriptVariables variables;
+
+		try
+		{
+			variables = new ScriptVariables(host, path, passedIn);
+		}
+		catch (LabException exception)
+		{
+			host.Log.Write("script", $"{name}: {exception.Message}");
+			return 2;
+		}
 
 		for (var i = 0; i < lines.Length; i++)
 		{
@@ -41,6 +55,59 @@ public static class ScriptRunner
 
 			if (command.Length == 0 || command.StartsWith("#"))
 				continue;
+
+			try
+			{
+				if (variables.TryAssignment(command))
+					continue;
+
+				command = variables.Expand(command);
+			}
+			catch (LabException exception)
+			{
+				host.Log.Write("script", $"{name}:{i + 1}: {exception.Message}");
+				return 2;
+			}
+
+			var bestEffort = command.StartsWith('?');
+
+			if (bestEffort)
+				command = command[1..].TrimStart();
+
+			if (command.Length == 0)
+			{
+				host.Log.Write("script", $"{name}:{i + 1}: empty command after substitution.");
+				return 2;
+			}
+
+			if (command == "delay" || command.StartsWith("delay ") || command.StartsWith("delay\t"))
+			{
+				var value = command[5..].Trim();
+
+				if (!ScriptDelay.TryParse(value, out var duration))
+				{
+					host.Log.Write("script", $"{name}:{i + 1}: invalid delay \"{value}\".");
+					return 2;
+				}
+
+				try
+				{
+					ScriptDelay.Wait(duration, sleep, () =>
+					{
+						var reply = client.Transact("show lab", preserveRunResults: true)[^1];
+
+						if (!reply.StartsWith("OK"))
+							throw new LabException("keepalive-failed", reply);
+					});
+				}
+				catch (Exception exception) when (exception is IOException or ObjectDisposedException or LabException)
+				{
+					host.Log.Write("script", $"{name}:{i + 1}: delay keepalive failed: {exception.Message}");
+					return 2;
+				}
+
+				continue;
+			}
 
 			List<string> consumed;
 
@@ -68,7 +135,7 @@ public static class ScriptRunner
 			if (command == "shutdown")
 				break;
 
-			if (final.StartsWith("ERR"))
+			if (final.StartsWith("ERR") && !bestEffort)
 			{
 				// A run whose start failed reports here too; a
 				// started run's verdict arrives later and is a

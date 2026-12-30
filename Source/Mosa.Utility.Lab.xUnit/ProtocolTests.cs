@@ -43,6 +43,7 @@ public class ProtocolTests
 
 			Assert.Equal(new[] { "OK tool=Mosa.Tool.Lab version=" + LabHost.ToolVersion + " protocol=1" }, await Command("version"));
 			Assert.Equal(new[] { "ERR no-target No target: select a device or pass device=<selector>." }, await Command("show"));
+			Assert.StartsWith("ERR unknown-command", (await Command("delay 1s"))[0]);
 			Assert.Equal(new[] { "OK device=fresh mac=52-54-00-aa-00-99 registered" }, await Command("register device name=fresh mac=52-54-00-aa-00-99 kind=virtual-qemu arch=x86 -override"));
 
 			const string Registration = "register device name=qemu-a mac=52-54-00-aa-00-20 kind=virtual-qemu arch=x86 if-missing=true";

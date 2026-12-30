@@ -1,7 +1,5 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
-using System.Net.Sockets;
-
 namespace Mosa.Tool.Lab;
 
 // The trivial interactive client (spec 17): a pipe between the
@@ -25,6 +23,7 @@ internal static class ConnectClient
 	{
 		var host = "localhost";
 		var port = 4100;
+		var exitOnDisconnect = false;
 
 		for (var i = 0; i < args.Length; i++)
 		{
@@ -34,86 +33,44 @@ internal static class ConnectClient
 					host = args[++i];
 					break;
 
-				case "--port" when i + 1 < args.Length && int.TryParse(args[i + 1], out var parsed):
+				case "--port" when i + 1 < args.Length && int.TryParse(args[i + 1], out var parsed) && parsed is > 0 and <= 65535:
 					port = parsed;
 					i++;
 					break;
 
+				case "--exit-on-disconnect":
+					exitOnDisconnect = true;
+					break;
+
 				default:
-					Console.WriteLine("Usage: Mosa.Tool.Lab connect [--host <host>] [--port <n>]");
+					Console.WriteLine("Usage: Mosa.Tool.Lab connect [--host <host>] [--port <n>] [--exit-on-disconnect]");
 					return 2;
 			}
 		}
 
-		using var client = new TcpClient();
-
-		try
-		{
-			client.Connect(host, port);
-		}
-		catch (SocketException exception)
-		{
-			Console.WriteLine($"Cannot connect to {host}:{port}: {exception.Message}");
-			return 1;
-		}
-
-		var stream = client.GetStream();
-		var reader = new StreamReader(stream);
-		var writer = new StreamWriter(stream) { AutoFlush = true };
 		var state = new State();
-
-		var pump = new Thread(() => Pump(reader, state)) { IsBackground = true };
-		pump.Start();
-
-		while (true)
-		{
-			Console.Write(state.Target == null ? "lab> " : $"lab[{state.Target}]> ");
-			var input = Console.ReadLine();
-
-			if (input == null || input == "q")
-				break;
-
-			var send = Translate(input.Trim(), state);
-
-			if (send == null)
-				continue;
-
-			try
-			{
-				writer.WriteLine(send);
-			}
-			catch (IOException)
-			{
-				Console.WriteLine("(the lab closed the connection)");
-				return 1;
-			}
-		}
-
-		return 0;
+		using var connection = new InteractiveConnection(host, port, exitOnDisconnect, Console.In, Console.Out,
+			input => { lock (state) return Translate(input, state); },
+			line => { lock (state) return ProcessLine(line, state); },
+			() => { lock (state) return state.Target; });
+		return connection.RunAsync().GetAwaiter().GetResult();
 	}
 
-	private static void Pump(StreamReader reader, State state)
+	private static bool ProcessLine(string line, State state)
 	{
-		while (reader.ReadLine() is { } line)
-		{
-			if (line.StartsWith("OK selected="))
-				state.Target = line["OK selected=".Length..] is var selected && selected != "none" ? selected : null;
+		if (line.StartsWith("OK selected="))
+			state.Target = line["OK selected=".Length..] is var selected && selected != "none" ? selected : null;
 
-			if (state.FilterStatus)
-			{
-				var final = line.StartsWith("OK") || line.StartsWith("ERR");
+		if (!state.FilterStatus)
+			return true;
 
-				if (final || (state.Target != null && line.Contains(state.Target)))
-					Console.WriteLine(line);
+		var final = line.StartsWith("OK") || line.StartsWith("ERR");
+		var visible = final || (state.Target != null && line.Contains(state.Target));
 
-				if (final)
-					state.FilterStatus = false;
+		if (final)
+			state.FilterStatus = false;
 
-				continue;
-			}
-
-			Console.WriteLine(line);
-		}
+		return visible;
 	}
 
 	// The alias table (client-side only, spec 17.2). Returns the

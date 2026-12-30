@@ -232,7 +232,18 @@ public abstract class LabClientBase : IDisposable
 		pairs["name"] = name;
 		var final = Command("register device" + BuildArguments(pairs) + (overrideExisting ? " -override" : ""))[^1];
 		var registered = PairsOf(final);
-		return new DeviceInfo(name, registered.TryGetValue("mac", out var mac) ? mac : "", pairs.TryGetValue("kind", out var kind) ? kind : "physical", "free", null, null);
+		var mac = registered.TryGetValue("mac", out var address) ? address : "";
+		var kind = pairs.TryGetValue("kind", out var explicitKind) ? explicitKind : "physical";
+
+		if (!pairs.ContainsKey("kind") && pairs.ContainsKey("template"))
+		{
+			var actual = Show(mac);
+
+			if (actual.TryGetValue("kind", out var templateKind))
+				kind = templateKind;
+		}
+
+		return new DeviceInfo(name, mac, kind, "free", null, null);
 	}
 
 	public void Unregister(string device) => Command($"unregister device={Channel.Quote(device)}");
@@ -269,6 +280,9 @@ public abstract class LabClientBase : IDisposable
 
 	public void Config(string device, IDictionary<string, string> pairs)
 		=> Command($"config device={Channel.Quote(device)}" + BuildArguments(pairs));
+
+	public void Template(string device, string templates)
+		=> Command("template" + (device == null ? "" : $" device={Channel.Quote(device)}") + " " + Channel.Quote(templates));
 
 	public IReadOnlyDictionary<string, string> ShowLab()
 	{

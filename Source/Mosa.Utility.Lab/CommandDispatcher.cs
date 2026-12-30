@@ -110,6 +110,16 @@ public sealed class CommandDispatcher
 				Config(session, pairs);
 				return;
 
+			case "template":
+				Channel.ParsePairs(tokens, 1, pairs, bare);
+
+				if (bare.Count == 0 || pairs.Keys.Any(key => key != "device"))
+					throw new LabException("bad-command", "template requires [device=<selector>] <name>[,<name>...].");
+
+				pairs["template"] = string.Join(" ", bare);
+				Config(session, pairs);
+				return;
+
 			case "boot-options":
 				BootOptionsCommand(session, line);
 				return;
@@ -816,8 +826,10 @@ public sealed class CommandDispatcher
 			throw new LabException("bad-value", "register -override requires an explicit mac=.");
 
 		if (ifMissing && (!pairs.ContainsKey("mac") || !pairs.ContainsKey("kind") || !pairs.ContainsKey("arch")
-			|| pairs.Keys.Any(key => key is not ("name" or "mac" or "kind" or "arch"))))
+			|| pairs.Keys.Any(key => key is not ("name" or "mac" or "kind" or "arch" or "template"))))
 			throw new LabException("bad-value", "register if-missing=true requires name, mac, kind and arch only; use config for other settings.");
+
+		DeviceTemplates.Merge(host.Options.Home, pairs);
 
 		if (!pairs.TryGetValue("mac", out var macText))
 		{
@@ -887,6 +899,7 @@ public sealed class CommandDispatcher
 		if (device.Config == null)
 			throw new LabException("bad-config", device.ConfigError ?? "The device has no usable configuration.");
 
+		DeviceTemplates.Merge(host.Options.Home, pairs);
 		var merged = new Dictionary<string, string>(StringComparer.Ordinal);
 
 		foreach (var line in device.Config.ToText().Split('\n'))
@@ -1665,6 +1678,7 @@ public sealed class CommandDispatcher
 			"stage [device=<sel>|(<a>,<b>)] [image=<path>] [checks=<path>]  stage the instance copy",
 			"boot-options [device=<sel>] <options…>  set (or clear) boot parameters for lab boots",
 			"config [device=<sel>] <key>=<value>…  update device metadata",
+			"template [device=<sel>] <name>[,<name>…]  apply device templates",
 			"config lab <key>=<value>…       update lab configuration",
 			"show lab                        lab configuration",
 			"unregister|enable|disable [device=<sel>]",

@@ -204,6 +204,11 @@ register device mac=<mac> name=<name> [kind=physical|virtual-qemu]
 
 Creates the device folder and `device.txt`. Any `device.txt` key
 (implementation spec §6.2, §11.1) may be given at registration.
+`template=<name>[,<name> …]` may also be given: it is an operation
+key, not a `device.txt` key — the named templates (implementation
+spec §6.5) are expanded in order under the command's explicit keys
+before validation, and a missing template returns
+`ERR unknown-template <name>`.
 
 - `OK device=<name> mac=<mac> registered`
 - `ERR already-registered` — the MAC is already registered (use
@@ -259,12 +264,30 @@ A conflicting name or MAC, or a different or invalid identity, returns
 config [device=<sel>] <key>=<value> [<key>=<value> …]
 ```
 
-Sets device metadata; rewrites `device.txt`. Requires the device's
+Sets device metadata; rewrites `device.txt`. `template=` (§3.1) is
+accepted here too, merging the named templates under the command's
+explicit keys. Requires the device's
 lease if it has an active run (§5.1); otherwise free.
 
 - `OK device=<name> updated keys=<k1,k2>`
 - `ERR unknown-key <key>` — a key not in the device schema.
 - `ERR bad-value key=<k> value="<v>"` — value fails the key's format.
+
+The same application is available as its own command:
+
+```
+template [device=<sel>] <name>[,<name> …]
+```
+
+Applies the named templates to the target device — the session's
+selection by default — exactly as `config` with only a `template=`
+key: the templates merge in list order (a later template wins a
+conflict) into the device's existing configuration, overwriting
+the keys they set, and the merged result is rewritten to
+`device.txt`. Lease and error rules are `config`'s, including
+`ERR unknown-template <name>`.
+
+- `OK device=<name> updated keys=<k1,k2>`
 
 ### 3.3 `show`
 
@@ -801,6 +824,7 @@ made with the serial log and run record in hand.
 | `unknown-image` | The device has no image filed (and none was given to file). |
 | `unknown-run` | Run ID not known (or already finished and forgotten by this session). |
 | `unknown-key` | `config` key not in the device schema. |
+| `unknown-template` | `register`/`config` naming a template file that does not exist. |
 | `already-registered` | `register` with an existing MAC. |
 | `device-busy` | Device is leased to another live session. Message includes `run=<id>` and lease expiry when applicable. |
 | `power-busy` | The device's (shared) power switch serves another active device. |
@@ -919,15 +943,22 @@ Runs the retention policy (implementation spec §4.3) on demand.
   `OK pruned runs=0 bytes=0 would-free=<n>` and the `#` lines carry
   `action=would-delete`.
 
-### 9.7 `shutdown`
+### 9.7 `shutdown` / `quit` / `exit`
 
 ```
 shutdown
+quit
+exit
 ```
 
 Begins total teardown (implementation spec §4.2): active runs are
 aborted (their owners receive `result=ABORTED` terminal responses),
-devices powered down, children ended, ports released.
+devices powered down, children ended, ports released. `quit` and
+`exit` are exact synonyms for the lab `shutdown` — no arguments,
+same reply, same teardown — and they are lab commands, not console
+disconnects: typed in the connect console they shut the lab down
+like anywhere else. The device-scoped guest request (§5.6) has no
+synonyms.
 
 - `OK lab shutting-down` — sent to the requesting client; other
   clients receive `* lab shutting-down` before their connections

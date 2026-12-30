@@ -15,6 +15,7 @@
 	</ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Templates\*.txt" LogicalName="LabTemplate.%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../Tools/limine/BOOTX64.EFI" LogicalName="Pxe.BOOTX64.EFI" />
     <EmbeddedResource Include="../../Tools/limine/BOOTAA64.EFI" LogicalName="Pxe.BOOTAA64.EFI" />
     <EmbeddedResource Include="../../Tools/limine/limine-v12-bios.sys" LogicalName="Limine.limine-bios.sys" />

@@ -663,14 +663,24 @@ public sealed class LabHost : IDisposable
 			device.LeaseWindow = window;
 	}
 
-	public static LabHost Start(LabOptions options)
+	public static LabHost Start(LabOptions options, Action<LabHost> onListening = null)
 	{
 		ArgumentNullException.ThrowIfNull(options);
 
 		var host = new LabHost(options);
 		host.Startup();
-		host.RunStartupScripts();
-		return host;
+
+		try
+		{
+			onListening?.Invoke(host);
+			host.RunStartupScripts();
+			return host;
+		}
+		catch
+		{
+			host.Dispose();
+			throw;
+		}
 	}
 
 	// The exit code a startup script earned (ScriptRunner's
@@ -689,7 +699,7 @@ public sealed class LabHost : IDisposable
 	{
 		if (options.ScriptPath != null)
 		{
-			ScriptExitCode = ScriptRunner.Run(this, options.ScriptPath);
+			ScriptExitCode = ScriptRunner.Run(this, options.ScriptPath, options.ScriptVariables);
 
 			if (ScriptExitCode == 2 && options.Automated)
 				RequestShutdown("startup script failed");
@@ -855,6 +865,10 @@ public sealed class LabHost : IDisposable
 		home.SaveInstanceRecord(record);
 
 		Config = home.LoadLabConfig();
+
+		if (!options.NoTemplateLibrary)
+			DeviceTemplates.Seed(home, log);
+
 		registry = new DeviceRegistry(home, log);
 		registry.Scan();
 		ApplyLeaseWindow();
