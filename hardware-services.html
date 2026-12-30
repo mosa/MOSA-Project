@@ -60,6 +60,7 @@
 <li class="toctree-l1"><a class="reference internal" href="tool-compiler.html">Compiler</a></li>
 <li class="toctree-l1"><a class="reference internal" href="tool-launcher.html">Launcher</a></li>
 <li class="toctree-l1"><a class="reference internal" href="tool-launcher-console.html">Console launcher</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tool-lab.html">Lab controller</a></li>
 <li class="toctree-l1"><a class="reference internal" href="tool-explorer.html">Explorer</a></li>
 <li class="toctree-l1"><a class="reference internal" href="tool-debugger.html">Debugger</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Hardware lab services</a><ul>
@@ -150,7 +151,8 @@ commands: no network service or power operation starts automatically. A BIOS PXE
 boot of Nova has been observed on one physical PC; other hardware and boot modes
 may behave differently.
 The reusable service implementations are in <code class="docutils literal notranslate"><span class="pre">Mosa.Utility.HardwareDebugger</span></code>;
-<code class="docutils literal notranslate"><span class="pre">Mosa.Tool.HardwareDebugger</span></code> provides the command-line interface.</p>
+<code class="docutils literal notranslate"><span class="pre">Mosa.Tool.HardwareDebugger</span></code> provides the command-line interface. For the
+persistent lab controller that coordinates devices and runs, see <a class="reference internal" href="tool-lab.html"><span class="doc">Lab controller</span></a>.</p>
 <p>Build from the repository root with the .NET 10 SDK or a compatible later SDK:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="n">build</span> <span class="n">Source</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareDebugger</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareDebugger</span><span class="o">.</span><span class="n">csproj</span>
 <span class="n">dotnet</span> <span class="nb">bin</span>\<span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">HardwareDebugger</span><span class="o">.</span><span class="n">dll</span> <span class="o">--</span><span class="n">help</span>

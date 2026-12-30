@@ -1,0 +1,312 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="./">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab controller &mdash; MOSA Project  documentation</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="_static/graphviz.css?v=4ae1632d" />
+      <link rel="stylesheet" type="text/css" href="_static/css/sphinx_prompt_css.css?v=b8d0e3b8" />
+
+  
+      <script src="_static/jquery.js?v=5d32c60e"></script>
+      <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Explorer" href="tool-explorer.html" />
+    <link rel="prev" title="Console launcher" href="tool-launcher-console.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="index.html" class="icon icon-home">
+            MOSA Project
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Introduction</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="introduction.html">Introduction</a></li>
+<li class="toctree-l1"><a class="reference internal" href="faq.html">Frequently Asked Questions (FAQs)</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="getting-started.html">Getting started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="usb-flash-drive-installation.html">Installing onto a USB flash drive</a></li>
+<li class="toctree-l1"><a class="reference internal" href="demos.html">Demos</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Tools</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="tool-compiler.html">Compiler</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tool-launcher.html">Launcher</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tool-launcher-console.html">Console launcher</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Lab controller</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#starting-a-service">Starting a service</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#using-the-console">Using the console</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#running-a-script">Running a script</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#script-variables">Script variables</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#lab-commands">Lab commands</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#leases-and-disconnects">Leases and disconnects</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#teardown">Teardown</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="tool-explorer.html">Explorer</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tool-debugger.html">Debugger</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hardware-services.html">Hardware lab services</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Utilities</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="unit-tests.html">Unit tests</a></li>
+<li class="toctree-l1"><a class="reference internal" href="baremetal-benchmarks.html">Bare-metal compiler benchmarks</a></li>
+<li class="toctree-l1"><a class="reference internal" href="create-core-library.html">Create core library</a></li>
+<li class="toctree-l1"><a class="reference internal" href="source-code-generator.html">Source code generator</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Settings</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="optimization-options.html">Optimization options</a></li>
+<li class="toctree-l1"><a class="reference internal" href="settings-options.html">Settings options</a></li>
+<li class="toctree-l1"><a class="reference internal" href="command-line-arguments.html">Command Line Arguments</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Internals</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="project-structure.html">Project structure</a></li>
+<li class="toctree-l1"><a class="reference internal" href="a-dive-into-baremetal.html">A dive into the BareMetal kernel</a></li>
+<li class="toctree-l1"><a class="reference internal" href="baremetal-memory-map.html">BareMetal memory and paging</a></li>
+<li class="toctree-l1"><a class="reference internal" href="network.html">Experimental IPv4 networking</a></li>
+<li class="toctree-l1"><a class="reference internal" href="virtio-block.html">VirtIO block storage</a></li>
+<li class="toctree-l1"><a class="reference internal" href="software-graphics.html">Software graphics architecture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="serial-diagnostics.html">Serial diagnostic records</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Compiler</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="compiler-design.html">Compiler design</a></li>
+<li class="toctree-l1"><a class="reference internal" href="compiler-optimizations.html">Compiler optimizations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="compiler-transformations.html">Compiler transformations</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Runtime</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="runtime-tables.html">MOSA runtime tables</a></li>
+<li class="toctree-l1"><a class="reference internal" href="exception-dispatch.html">Exception dispatch</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Development</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="development.html">Development</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Contribute</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="get-involved.html">Get involved</a></li>
+<li class="toctree-l1"><a class="reference internal" href="authors.html">Authors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="license.html">License</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">MOSA Project</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Lab controller</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="_sources/tool-lab.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="lab-controller">
+<h1>Lab controller<a class="headerlink" href="#lab-controller" title="Link to this heading"></a></h1>
+<p>The <strong>MOSA Lab Controller</strong> is a persistent lab service and a console client in
+one executable, <code class="docutils literal notranslate"><span class="pre">Mosa.Tool.Lab</span></code>. It registers physical and virtual devices,
+files images, starts runs, collects serial output, and records run results.</p>
+<p>The service owns devices and the lab’s home folder. The console is only a client:
+closing it never shuts down the service.</p>
+<section id="starting-a-service">
+<h2>Starting a service<a class="headerlink" href="#starting-a-service" title="Link to this heading"></a></h2>
+<p>Start a persistent lab service with:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span><span class="o">/</span><span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">Lab</span><span class="o">.</span><span class="n">dll</span> <span class="o">-</span><span class="n">service</span>
+</pre></div>
+</div>
+<p>The default service home is <code class="docutils literal notranslate"><span class="pre">~/MosaLab</span></code> and the default port is 4100. Supply
+an explicit home or port when needed:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span><span class="o">/</span><span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">Lab</span><span class="o">.</span><span class="n">dll</span> <span class="o">-</span><span class="n">service</span> <span class="o">--</span><span class="n">home</span> <span class="n">C</span><span class="p">:</span>\<span class="n">LabHome</span> <span class="o">--</span><span class="n">port</span> <span class="mi">4100</span>
+</pre></div>
+</div>
+<p>A second start using the same home and port is a no-op. The service remains
+running until it receives a shutdown command, is interrupted, or its parent job
+ends. It does not boot or power devices during normal startup. If
+<code class="docutils literal notranslate"><span class="pre">lab.script</span></code> exists in the home, the service runs that setup script unless
+<code class="docutils literal notranslate"><span class="pre">--no-autorun</span></code> is supplied.</p>
+<p>The service can be stopped with:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span><span class="o">/</span><span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">Lab</span><span class="o">.</span><span class="n">dll</span> <span class="o">-</span><span class="n">shutdown</span>
+</pre></div>
+</div>
+<p>A shutdown command affects only a service that is running. The command exits
+with code 0 even when no service answers.</p>
+</section>
+<section id="using-the-console">
+<h2>Using the console<a class="headerlink" href="#using-the-console" title="Link to this heading"></a></h2>
+<p>With no mode argument, <code class="docutils literal notranslate"><span class="pre">Mosa.Tool.Lab</span></code> is a console client:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span><span class="o">/</span><span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">Lab</span><span class="o">.</span><span class="n">dll</span>
+</pre></div>
+</div>
+<p>An explicit console connection is:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span><span class="o">/</span><span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">Lab</span><span class="o">.</span><span class="n">dll</span> <span class="o">-</span><span class="n">console</span> <span class="o">--</span><span class="n">host</span> <span class="mf">127.0.0.1</span> <span class="o">--</span><span class="n">port</span> <span class="mi">4100</span>
+</pre></div>
+</div>
+<p>The console waits up to at least five seconds for the service to finish
+starting. Interactive prompts send commands to the service. Closing the console
+does not stop the lab.</p>
+<p>At the prompt:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">quit</span></code> closes the console only.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">exit</span></code> closes the console only.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">shutdown</span></code> stops the lab service through the protocol.</p></li>
+</ul>
+<p>Neither <code class="docutils literal notranslate"><span class="pre">quit</span></code> nor <code class="docutils literal notranslate"><span class="pre">exit</span></code> is a protocol command.</p>
+</section>
+<section id="running-a-script">
+<h2>Running a script<a class="headerlink" href="#running-a-script" title="Link to this heading"></a></h2>
+<p>Pass <code class="docutils literal notranslate"><span class="pre">--script</span></code> to run a script as a client and exit when the script finishes:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span><span class="o">/</span><span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">Lab</span><span class="o">.</span><span class="n">dll</span> <span class="o">-</span><span class="n">console</span> <span class="o">--</span><span class="n">host</span> <span class="mf">127.0.0.1</span> <span class="o">--</span><span class="n">port</span> <span class="mi">4100</span> <span class="o">--</span><span class="n">script</span> <span class="n">setup</span><span class="o">.</span><span class="n">txt</span>
+</pre></div>
+</div>
+<p>Script lines are sequential lab commands. <code class="docutils literal notranslate"><span class="pre">#</span></code> begins a comment. Prefix a line
+with <code class="docutils literal notranslate"><span class="pre">?</span></code> to make it a best-effort command that can fail without stopping the
+script. <code class="docutils literal notranslate"><span class="pre">quit</span></code> or <code class="docutils literal notranslate"><span class="pre">exit</span></code> in a script closes the client locally and does not
+stop the service.</p>
+<p>Console script exit codes are:</p>
+<ul class="simple">
+<li><p>0: every requested run passed.</p></li>
+<li><p>1: at least one run failed validation.</p></li>
+<li><p>2: a script or connection error occurred.</p></li>
+</ul>
+</section>
+<section id="script-variables">
+<h2>Script variables<a class="headerlink" href="#script-variables" title="Link to this heading"></a></h2>
+<p>Scripts can assign variables with <code class="docutils literal notranslate"><span class="pre">&#64;name</span></code> syntax. Names are case-sensitive and
+can contain letters, digits, <code class="docutils literal notranslate"><span class="pre">-</span></code>, and <code class="docutils literal notranslate"><span class="pre">_</span></code> after the initial letter. An
+assignment such as <code class="docutils literal notranslate"><span class="pre">&#64;name</span> <span class="pre">=</span> <span class="pre">test-vm</span></code> does not send a command.</p>
+<p>The following built-in variables are available:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">&#64;home</span></code>: lab home folder.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">&#64;scriptdir</span></code>: folder containing the script.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">&#64;instance</span></code>: lab instance ID.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">&#64;port</span></code>: lab command port.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">&#64;sequence</span></code>: successive decimal values starting at 1.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">&#64;random-mac</span></code>: a unique throwaway QEMU MAC.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">&#64;date</span></code>: the service host’s current local date in <code class="docutils literal notranslate"><span class="pre">YYYY-MM-DD</span></code> form.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">&#64;time</span></code>: the service host’s current local time in <code class="docutils literal notranslate"><span class="pre">HH-MM-SS</span></code> form.</p></li>
+</ul>
+<p>Passed-in values can be supplied repeatably with <code class="docutils literal notranslate"><span class="pre">--set</span> <span class="pre">name=value</span></code>. A passed-in
+value takes priority over assignments in the script.</p>
+<p>For example:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="nd">@name</span> <span class="o">=</span> <span class="n">test</span><span class="o">-</span><span class="nd">@sequence</span>
+<span class="n">register</span> <span class="n">name</span><span class="o">=</span><span class="nd">@name</span> <span class="n">kind</span><span class="o">=</span><span class="n">virtual</span><span class="o">-</span><span class="n">qemu</span> <span class="n">arch</span><span class="o">=</span><span class="n">x86</span>
+<span class="n">file</span> <span class="n">device</span><span class="o">=</span><span class="nd">@name</span> <span class="n">kernel</span><span class="o">=</span><span class="s2">"@scriptdir\mosa.bin"</span>
+<span class="n">run</span> <span class="n">device</span><span class="o">=</span><span class="nd">@name</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">delay</span> <span class="pre">10s</span></code> pauses a script without sending a protocol command. It can also use
+combinations such as <code class="docutils literal notranslate"><span class="pre">delay</span> <span class="pre">1m30s</span></code>.</p>
+</section>
+<section id="lab-commands">
+<h2>Lab commands<a class="headerlink" href="#lab-commands" title="Link to this heading"></a></h2>
+<p>Common commands include:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">register</span></code>: create or replace a device registration.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">select</span></code>: set the console session’s target device.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">list</span> <span class="pre">devices</span></code>: list registered devices and their states.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">file</span></code>: attach an image to a device.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">run</span></code>: stage and start a run.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">power</span></code>: control device power.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">unregister</span> <span class="pre">all</span></code>: unregister every idle device.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">unregister</span> <span class="pre">virtual</span></code>: unregister idle virtual devices of every virtual kind.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">unregister</span> <span class="pre">qemu</span></code>: unregister idle <code class="docutils literal notranslate"><span class="pre">virtual-qemu</span></code> devices.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">unregister</span> <span class="pre">physical</span></code>: unregister idle physical devices.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">cleanup</span></code>: remove device folders that are not registered with the service.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">shutdown</span></code>: stop the lab service and shut down running devices.</p></li>
+</ul>
+<p>Category unregister commands ignore devices that are leased or running. They
+never report or forcibly stop those devices. A separate, registered device
+folder is never removed by <code class="docutils literal notranslate"><span class="pre">cleanup</span></code>.</p>
+</section>
+<section id="leases-and-disconnects">
+<h2>Leases and disconnects<a class="headerlink" href="#leases-and-disconnects" title="Link to this heading"></a></h2>
+<p>Device leases are implicit. Selecting a device or issuing a mutating command can
+lease it for the session. A session that disconnects drops its leases and
+selection immediately. A run retains its own lease until the run completes and
+its grace period ends, even if the console disconnects.</p>
+<p>A session that remains connected is subject to inactivity expiry if it stays
+silent; normal commands keep its leases active.</p>
+</section>
+<section id="teardown">
+<h2>Teardown<a class="headerlink" href="#teardown" title="Link to this heading"></a></h2>
+<p>Lab shutdown attempts to stop every running device. A physical guest that
+supports the lab’s guest shutdown request is asked to shut down orderly; if it
+does not acknowledge and comply, the lab falls back to its configured power
+action. Running QEMU processes are ended by the lab.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="tool-launcher-console.html" class="btn btn-neutral float-left" title="Console launcher" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="tool-explorer.html" class="btn btn-neutral float-right" title="Explorer" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2008-2026, Mosa Project &amp; contributors.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>
