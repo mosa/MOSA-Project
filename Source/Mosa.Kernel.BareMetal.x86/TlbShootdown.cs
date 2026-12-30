@@ -12,8 +12,10 @@ internal static class TlbShootdown
 	private const int PollLimit = 10000000;
 	private const int Online = 1;
 	private const int Revoked = 2;
+
 	// The gate covers page-table updates, request completion, and AP registration.
 	private static int gate;
+
 	private static int generation;
 	private static int sequence;
 	private static int[] online;

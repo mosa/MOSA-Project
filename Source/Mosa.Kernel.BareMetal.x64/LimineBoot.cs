@@ -1,8 +1,6 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
-using Mosa.Kernel.BareMetal;
 using Mosa.Kernel.BareMetal.BootMemory;
-using Mosa.Kernel.BareMetal.Intel;
 using Mosa.Runtime;
 using Mosa.Runtime.x64;
 
@@ -23,10 +21,15 @@ public static class LimineBoot
 	private static ulong initialHeapAddress;
 
 	internal static ulong BootReserveAddress => bootReserveAddress;
+
 	internal static ulong BootReservedSize => BootReserveSize;
+
 	internal static ulong InitialHeapAddress => initialHeapAddress;
+
 	internal static ulong DirectMapOffset => directMapOffset;
+
 	internal static Pointer FramebufferResponse => new(framebufferResponse);
+
 	internal static bool SmpRequested => smpRequested;
 
 	public static void Initialize(ulong request)

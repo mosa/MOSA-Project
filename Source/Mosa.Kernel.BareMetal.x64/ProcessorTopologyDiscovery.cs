@@ -1,7 +1,5 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
-using Mosa.Kernel.BareMetal;
-using Mosa.Runtime;
 using Mosa.Runtime.x64;
 
 namespace Mosa.Kernel.BareMetal.x64;

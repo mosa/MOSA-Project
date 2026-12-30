@@ -3,7 +3,6 @@
 using System;
 using System.Runtime.InteropServices;
 using System.Threading;
-using Mosa.Kernel.BareMetal.BootMemory;
 using Mosa.Runtime;
 using Mosa.Runtime.x64;
 
@@ -43,7 +42,9 @@ internal static class ApStartup
 	internal static Pointer ApicMapping => apicMapping;
 
 	internal static int ProcessorCount { get; private set; } = 1;
+
 	internal static bool IsEnabled { get; private set; }
+
 	internal static bool StartupCompleted { get; private set; }
 
 	internal static void SetBootstrapStack(Pointer stack) => bootstrapStack = stack;

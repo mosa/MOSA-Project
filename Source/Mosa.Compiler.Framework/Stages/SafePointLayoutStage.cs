@@ -2,7 +2,6 @@
 
 using Mosa.Compiler.Common;
 using Mosa.Compiler.Framework.Linker;
-using Mosa.Compiler.MosaTypeSystem;
 
 namespace Mosa.Compiler.Framework.Stages;
 
@@ -241,7 +240,6 @@ public sealed class SafePointLayoutStage : BaseMethodCompilerStage
 
 		return frame != null && frame.IsPhysicalRegister && frame.Register == Architecture.StackFrameRegister;
 	}
-
 
 	#endregion GC Stack Collection
 

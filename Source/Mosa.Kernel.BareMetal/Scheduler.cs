@@ -65,8 +65,11 @@ public static class Scheduler
 	public static int ProcessorSlotCount => processorSlotCount;
 
 	public static int GetWakeupsSent(int processor) => Interlocked.CompareExchange(ref wakeupsSent[processor], 0, 0);
+
 	public static int GetWakeupsReceived(int processor) => Interlocked.CompareExchange(ref wakeupsReceived[processor], 0, 0);
+
 	public static int GetWakeupsWhileBusy(int processor) => Interlocked.CompareExchange(ref wakeupsWhileBusy[processor], 0, 0);
+
 	public static bool IsProcessorIdle(int processor) => IdleWakeupState.IsIdle(ref idleStates[processor]);
 
 	/// <summary>Timer interrupts observed while the processor ran its idle thread or an explicitly marked idle wait.</summary>

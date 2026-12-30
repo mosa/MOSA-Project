@@ -17,6 +17,7 @@ public struct ProcessorTopologyDecoder
 	private bool hasLevel;
 
 	public uint SmtShift => smtShift;
+
 	public uint PackageShift => packageShift;
 
 	public bool AddLevel(uint levelType, uint shift, uint logicalCount)

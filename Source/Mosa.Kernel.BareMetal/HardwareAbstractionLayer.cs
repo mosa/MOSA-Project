@@ -88,7 +88,9 @@ public class HardwareAbstractionLayer : BaseHardwareAbstraction
 	private sealed class PerformanceCounter : IHardwareDelayCounter
 	{
 		public uint Frequency => Platform.GetPerformanceCounterFrequency();
+
 		public uint Mask => Platform.GetPerformanceCounterMask();
+
 		public uint Read() => Platform.ReadPerformanceCounter();
 	}
 
@@ -173,7 +175,6 @@ public class HardwareAbstractionLayer : BaseHardwareAbstraction
 	}
 
 	public override void Yield() => Platform.Scheduler.Yield();
-
 
 	[NoSafePoint]
 	public override byte In8(ushort address) => Platform.IO.In8(address);

@@ -1,13 +1,13 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Runtime.InteropServices;
-using Mosa.Kernel.BareMetal.BootMemory;
 using Mosa.Runtime;
 using Mosa.Runtime.x64;
 
 namespace Mosa.Kernel.BareMetal.x64;
 
 #pragma warning disable CA1060 // The MOSA compiler recognizes this intrinsic declaration by its import name.
+
 [NoSafePoint]
 internal static class X64ProcessorTables
 {

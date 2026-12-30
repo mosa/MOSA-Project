@@ -12,10 +12,15 @@ public readonly struct PvhMemoryMapEntry
 	private readonly Pointer pointer;
 
 	public ulong Address => pointer.Load64();
+
 	public ulong Size => pointer.Load64(8);
+
 	public uint Type => pointer.Load32(16);
+
 	public uint Reserved => pointer.Load32(20);
+
 	public bool IsEmpty => Address == 0 && Size == 0 && Type == 0 && Reserved == 0;
+
 	public bool IsValid => Reserved == 0 && Size != 0 && Address <= ulong.MaxValue - Size;
 
 	public PvhMemoryMapEntry(Pointer pointer)
