@@ -59,6 +59,7 @@ foreach ($cores in 2, 4, 8) {
 	if (!$log.Contains('x64.alias_audit passed')) { throw "Missing x64 alias audit with $cores cores." }
 	if (!$log.Contains('x64.alias_snapshot passed')) { throw "Missing x64 live alias snapshot with $cores cores." }
 	if (!$log.Contains('page_frame.reservation_accounting passed')) { throw "Missing x64 frame reservation accounting with $cores cores." }
+	if (!$log.Contains('gc.heap_growth passed')) { throw "Missing x64 managed heap growth with $cores cores." }
 	for ($slot = 0; $slot -lt $cores; $slot++) {
 		if (!$log.Contains("tlb.unmap_confirmed round=1 slot=$slot")) { throw "Missing x64 unmap confirmation for slot $slot with $cores cores." }
 		if (!$log.Contains("tlb.protect_confirmed slot=$slot")) { throw "Missing x64 protection confirmation for slot $slot with $cores cores." }

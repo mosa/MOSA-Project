@@ -25,10 +25,25 @@ public static class SchedulerLockStressProbe
         }
 
         VerifyFrameReservationAccounting();
+        VerifyManagedHeapGrowth();
         for (var slot = 0; slot < slots; slot++)
             Scheduler.CreateThreadOnProcessor(Worker, slot, "lock stress worker");
 
         Scheduler.CreateThreadOnProcessor(Coordinate, 0, "lock stress validation");
+    }
+
+    public static void VerifyManagedHeapGrowth()
+    {
+        var previousHeapCount = GCMemory.HeapCount;
+        var data = new byte[0x1001000];
+        data[0] = 0x35;
+        data[data.Length - 1] = 0xC7;
+        if (GCMemory.HeapCount <= previousHeapCount || data[0] != 0x35 || data[data.Length - 1] != 0xC7)
+        {
+            Debug.WriteLine("##FAIL## managed heap growth");
+            Debug.Fatal();
+        }
+        Debug.WriteLine("gc.heap_growth passed");
     }
 
     public static void VerifyFrameReservationAccounting()

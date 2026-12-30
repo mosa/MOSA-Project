@@ -67,6 +67,7 @@ if ($exitCode -ne 0 -or !$result.Contains('Test Result: PASSED') -or
 	!$result.Contains('Multicore lock stress: acknowledged TLB shootdowns verified') -or
 	!$result.Contains('x86.alias_snapshot passed') -or
 	!$result.Contains('page_frame.reservation_accounting passed') -or
+	!$result.Contains('gc.heap_growth passed') -or
 	!$result.Contains('Multicore lock stress: concurrent page faults verified') -or
 	!$result.Contains('Multicore lock stress: shared page faults verified') -or
 	!$result.Contains('Multicore lock stress: physical frame allocation verified') -or

@@ -160,6 +160,7 @@ public static class Program
             Debug.Fatal();
         }
         SchedulerLockStressProbe.VerifyFrameReservationAccounting();
+        SchedulerLockStressProbe.VerifyManagedHeapGrowth();
         VerifyHeapGrowth();
         deviceService = Mosa.Kernel.BareMetal.Kernel.ServiceManager.GetFirstService<DeviceService>();
         if (deviceService == null)
