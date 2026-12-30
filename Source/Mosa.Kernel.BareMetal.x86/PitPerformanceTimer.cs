@@ -22,7 +22,9 @@ public static class PitPerformanceTimer
 	private static int routeActive;
 
 	public static bool IsAvailable => Interlocked.CompareExchange(ref started, 0, 0) != 0;
+
 	internal static bool IsRouteActive => Interlocked.CompareExchange(ref routeActive, 0, 0) != 0;
+
 	public static uint CounterMask => uint.MaxValue;
 
 	public static bool Initialize()

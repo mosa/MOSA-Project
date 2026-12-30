@@ -268,6 +268,7 @@ public static class LocalAPIC
 			InterruptState.Restore(state);
 		}
 	}
+
 	internal static void RollbackMicrovm()
 	{
 		IsInitialized = false;

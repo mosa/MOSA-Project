@@ -2,10 +2,10 @@
 
 using System.Runtime.CompilerServices;
 using Mosa.DeviceSystem.Misc;
+using Mosa.Kernel.BareMetal.Intel;
 using Mosa.Runtime;
 using Mosa.Runtime.Plug;
 using Mosa.Runtime.x64;
-using Mosa.Kernel.BareMetal.Intel;
 
 namespace Mosa.Kernel.BareMetal.x64;
 

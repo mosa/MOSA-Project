@@ -18,6 +18,7 @@ internal sealed class ParallelForWork
 	internal Exception Error;
 
 	internal int CompletedWorkers => Interlocked.CompareExchange(ref completedWorkers, 0, 0);
+
 	internal SchedulerPriority Priority { get; }
 
 	internal ParallelForWork(int startIndex, int endIndex, Action<int> action, SchedulerPriority priority = SchedulerPriority.Medium, string workerName = null)

@@ -227,8 +227,11 @@ public static class DeferredIrqDiagnostics
 	}
 
 	public static int GetAllocations(int slot) => Interlocked.CompareExchange(ref allocations[slot], 0, 0);
+
 	public static int GetReceived(int vector) => Interlocked.CompareExchange(ref received[vector], 0, 0);
+
 	public static int GetDispatched(int vector) => Interlocked.CompareExchange(ref dispatched[vector], 0, 0);
+
 	public static int GetSpurious(int slot) => Interlocked.CompareExchange(ref spurious[slot], 0, 0);
 
 	public static bool TryGetIoApicSnapshot(int slot, int vector, out int delivered, out int claimed, out int unclaimed, out int eoi)

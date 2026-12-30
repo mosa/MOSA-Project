@@ -301,5 +301,4 @@ internal static class ApIpiProbe
 		}
 		return false;
 	}
-
-	}
+}

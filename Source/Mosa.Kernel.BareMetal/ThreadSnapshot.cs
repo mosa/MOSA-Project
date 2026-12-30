@@ -10,12 +10,19 @@ namespace Mosa.Kernel.BareMetal;
 public readonly struct ThreadSnapshot
 {
 	public uint Index { get; }
+
 	public uint ID { get; }
+
 	public string Name { get; }
+
 	public int ProcessorIndex { get; }
+
 	public ThreadStatus Status { get; }
+
 	public SchedulerPriority Priority { get; }
+
 	public uint Ticks { get; }
+
 	public uint RunTicks { get; }
 
 	internal ThreadSnapshot(Thread thread, ThreadStatus status)

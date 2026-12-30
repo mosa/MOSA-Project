@@ -6,7 +6,6 @@ using Mosa.DeviceDriver.ISA;
 using Mosa.DeviceDriver.ScanCodeMap;
 using Mosa.DeviceDriver.VirtIO;
 using Mosa.DeviceSystem.Disks;
-using Mosa.DeviceSystem.Framework.MMIO;
 using Mosa.DeviceSystem.HardwareAbstraction;
 using Mosa.DeviceSystem.Keyboard;
 using Mosa.DeviceSystem.Misc;

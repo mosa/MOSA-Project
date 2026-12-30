@@ -3,10 +3,10 @@
 using System.Runtime.CompilerServices;
 using System.Text;
 using Mosa.DeviceSystem.Misc;
+using Mosa.Kernel.BareMetal.Intel;
 using Mosa.Runtime;
 using Mosa.Runtime.Plug;
 using Mosa.Runtime.x86;
-using Mosa.Kernel.BareMetal.Intel;
 
 namespace Mosa.Kernel.BareMetal.x86;
 

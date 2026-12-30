@@ -15,9 +15,13 @@ public static class LimineBootState
 	private static ulong memoryMapResponse;
 
 	internal static ulong BootAddress => bootAddress;
+
 	internal static ulong BootSize => bootSize;
+
 	internal static ulong HeapAddress => heapAddress;
+
 	internal static ulong HeapSize => heapSize;
+
 	internal static ulong MemoryMapResponse => memoryMapResponse;
 
 	public static bool TryInitialize(ulong request, ulong reserveSize, ulong initialHeapSize)

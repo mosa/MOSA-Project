@@ -31,6 +31,7 @@ public sealed class LimineDmaRange
 	}
 
 	public ulong PhysicalAddress { get; }
+
 	public ulong Length { get; }
 
 	public bool TryAllocate(uint size, uint alignment, out ulong physicalAddress, out uint mappedSize)

@@ -32,7 +32,9 @@ internal static class VideoCoreFramebuffer
 	private static uint framebufferSize;
 
 	internal static Pointer Response => response;
+
 	internal static AddressRange WorkspaceRange => new(new Pointer(WorkspaceAddress), WorkspaceSize);
+
 	internal static AddressRange MemoryRange => framebufferAddress.IsNull || framebufferSize == 0
 		? new AddressRange(0, 0)
 		: new AddressRange(framebufferAddress, framebufferSize);

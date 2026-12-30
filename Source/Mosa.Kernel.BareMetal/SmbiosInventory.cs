@@ -8,21 +8,37 @@ namespace Mosa.Kernel.BareMetal;
 internal sealed class SmbiosInventory
 {
 	internal string BiosVendor { get; private set; } = "unavailable";
+
 	internal string BiosVersion { get; private set; } = "unavailable";
+
 	internal string BiosDate { get; private set; } = "unavailable";
+
 	internal string Manufacturer { get; private set; } = "unavailable";
+
 	internal string Product { get; private set; } = "unavailable";
+
 	internal string Version { get; private set; } = "unavailable";
+
 	internal string SerialNumber { get; private set; } = "unavailable";
+
 	internal string BoardManufacturer { get; private set; } = "unavailable";
+
 	internal string BoardProduct { get; private set; } = "unavailable";
+
 	internal string BoardVersion { get; private set; } = "unavailable";
+
 	internal string BoardSerialNumber { get; private set; } = "unavailable";
+
 	internal bool HasChassis { get; private set; }
+
 	internal string ChassisManufacturer { get; private set; } = "unavailable";
+
 	internal string ChassisVersion { get; private set; } = "unavailable";
+
 	internal byte ChassisType { get; private set; }
+
 	internal List<Processor> Processors { get; } = new();
+
 	internal List<MemoryDevice> MemoryDevices { get; } = new();
 
 	internal sealed class Processor

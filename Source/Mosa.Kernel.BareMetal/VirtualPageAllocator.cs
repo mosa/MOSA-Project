@@ -1,5 +1,4 @@
-﻿
-// Copyright (c) MOSA Project. Licensed under the New BSD License.
+﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Threading;
 using Mosa.Runtime;

@@ -2,7 +2,6 @@
 
 using System;
 using System.Threading;
-using Mosa.Kernel.BareMetal;
 using Mosa.Runtime;
 using Mosa.Runtime.ARM64;
 
@@ -22,6 +21,7 @@ public static class SecondaryProcessors
 	private static int[] startedProcessorSlots;
 
 	internal static Pointer FramebufferResponse => framebufferResponse;
+
 	internal static int ProcessorCount => processorCount;
 
 	public static void InitializeFramebufferResponse(ulong request)

@@ -95,6 +95,7 @@ public static class Platform
 	public static uint ReadPerformanceCounter() => 0;
 
 	public static bool InitializeFallbackPerformanceTimer() => false;
+
 	public static bool IsQemuMicrovmLegacyTimerProfile() => false;
 
 	public static class PageTable
@@ -130,6 +131,7 @@ public static class Platform
 	{
 		public static void BroadcastFixedVector(uint vector)
 		{ }
+
 		public static void Initialize()
 		{ }
 
