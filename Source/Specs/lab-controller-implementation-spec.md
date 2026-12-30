@@ -629,6 +629,7 @@ qemu-gdb=off                ; off | auto | <port> — launch QEMU with
                             ; its GDB stub listening (§11.5); the
                             ; guest starts paused (-S), as in the
                             ; Launcher's GDB mode
+qemu-display=none           ; QEMU display backend, e.g. gtk or sdl
 qemu-extra=…                ; verbatim extra arguments, lab-agnostic
 ```
 
@@ -642,6 +643,19 @@ qemu-extra=…                ; verbatim extra arguments, lab-agnostic
 | reset | QMP `system_reset`. |
 | off (hard) | QMP `quit`, then process kill if it survives. |
 | present | Process alive **and** QMP answers. |
+
+On Windows, launching QEMU must not create a separate console window.
+For a configured GTK or SDL display, x86 and x64 default VGA or VirtIO VGA
+properties target approximately 80% of the primary display's work area;
+explicit device properties take precedence. Lab initially moves the window's
+upper-left corner to the expected centered position for that size, then uses
+the launcher's positioning behavior to center the actual window once it reaches
+the requested size, without forcing a resize. If the requested size is not
+reached, the current window is centered and the failure is logged. QEMU and
+the guest can still change display modes during boot. SDL with VirtIO VGA
+matches the launcher's graphical configuration. QEMU's standard output and
+error remain inherited by the lab process. Headless displays and other host
+platforms retain their existing behavior.
 
 ### 11.3 Boot modes
 
@@ -1382,14 +1396,11 @@ design record until he says to integrate it.
   (§11.5); what remains open here is the session shape around it
   (transcript, snapshot resets);
   (c) QEMU snapshot/overlay boots would make reset an instant
-  return to a pristine guest; (d) display — not covered anywhere
-  in this spec (raised by a QEMU device may
-  want to be headless or show its graphics. The natural shape
-  mirrors §11.5 (a launch-time choice): `qemu-display=none|vnc|
-  window` — none for automated runs, VNC on a lab-assigned port
-  with the endpoint published by `show` (as the GDB stub is),
-  or a local window when the lab host has a desktop. Even
-  headless is not blind: QMP `screendump` through the §5.11
+  return to a pristine guest; (d) display — the launch-time
+  `qemu-display` choice supports headless or local graphics as
+  described in §11.1–11.2. Assigning and publishing a VNC port
+  remains a possible extension. Even headless is not blind:
+  QMP `screendump` through the §5.11
   passthrough grabs the current frame as an image on demand,
   which is how an AI "sees" the screen (e.g. verifying a GUI
   reached its desktop). The lab stays the dumb pipe and

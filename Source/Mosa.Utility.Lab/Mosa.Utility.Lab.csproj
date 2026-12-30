@@ -9,6 +9,10 @@
 		<ProjectReference Include="..\Mosa.Utility.FileSystem\Mosa.Utility.FileSystem.csproj" />
 	</ItemGroup>
 
+	<ItemGroup>
+		<Compile Include="..\Mosa.Utility.Launcher\WindowsHostDisplay.cs" Link="WindowsHostDisplay.cs" />
+	</ItemGroup>
+
   <ItemGroup>
     <EmbeddedResource Include="../../Tools/limine/BOOTX64.EFI" LogicalName="Pxe.BOOTX64.EFI" />
     <EmbeddedResource Include="../../Tools/limine/BOOTAA64.EFI" LogicalName="Pxe.BOOTAA64.EFI" />

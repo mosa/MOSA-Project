@@ -3,6 +3,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using Mosa.Utility.Launcher;
 
 namespace Mosa.Utility.Lab;
 
@@ -102,12 +103,11 @@ public sealed class QemuDevice : IDisposable
 			var port => int.TryParse(port, out var parsed) ? parsed : throw new LabException("bad-value", $"qemu-gdb \"{port}\" is not a port, \"auto\", or \"off\"."),
 		};
 
-		// QEMU's own diagnostics go to the lab's console/log
-		// stream (a redirected-but-unread pipe would both hide
-		// them and eventually block the child).
+		// Preserve inherited diagnostics without creating a separate Windows console.
 		var start = new ProcessStartInfo(FindExecutable(config))
 		{
 			UseShellExecute = false,
+			CreateNoWindow = true,
 		};
 
 		var args = start.ArgumentList;
@@ -115,6 +115,22 @@ public sealed class QemuDevice : IDisposable
 		args.Add($"mosa-lab-{host.InstanceId}-{device.Name}");
 		args.Add("-display");
 		args.Add(string.IsNullOrEmpty(config.QemuDisplay) ? "none" : config.QemuDisplay);
+
+		(int Width, int Height)? displaySize = null;
+
+		if (OperatingSystem.IsWindows() && IsLocalDisplay(config.QemuDisplay))
+		{
+			try
+			{
+				var screen = WindowsHostDisplay.GetScreenSize(false);
+				displaySize = GetDefaultDisplaySize(screen.Width, screen.Height);
+				AddDisplayDefaults(args, config, displaySize.Value.Width, displaySize.Value.Height);
+			}
+			catch (Exception exception) when (exception is InvalidOperationException or TimeoutException or System.ComponentModel.Win32Exception)
+			{
+				host.Log.Write("qemu", $"device {device.Name}: unable to determine the primary display size: {exception.Message}");
+			}
+		}
 
 		if (!string.IsNullOrEmpty(config.QemuMachine)) { args.Add("-machine"); args.Add(config.QemuMachine); }
 		if (!string.IsNullOrEmpty(config.QemuCpu)) { args.Add("-cpu"); args.Add(config.QemuCpu); }
@@ -217,6 +233,42 @@ public sealed class QemuDevice : IDisposable
 		_ = AcceptQmpAsync(host);
 		_ = ConnectSerialAsync();
 		_ = WatchExitAsync();
+
+		if (displaySize.HasValue)
+		{
+			try
+			{
+				WindowsHostDisplay.PositionWindow(process, displaySize.Value.Width, displaySize.Value.Height, positionBeforeResize: true);
+			}
+			catch (Exception exception) when (exception is InvalidOperationException or TimeoutException or System.ComponentModel.Win32Exception)
+			{
+				host.Log.Write("qemu", $"device {device.Name}: unable to position the QEMU window: {exception.Message}");
+			}
+		}
+	}
+
+	internal static bool IsLocalDisplay(string display)
+	{
+		var backend = display?.Split(',')[0];
+		return backend is "gtk" or "sdl";
+	}
+
+	internal static (int Width, int Height) GetDefaultDisplaySize(int width, int height)
+		=> ((int)((long)width * 80 / 100), (int)((long)height * 80 / 100));
+
+	internal static void AddDisplayDefaults(IList<string> args, DeviceConfig config, int width, int height)
+	{
+		if (config.Arch is not ("x86" or "x64"))
+			return;
+
+		var extra = config.QemuExtra ?? string.Empty;
+		var driver = extra.Contains("virtio-vga", StringComparison.OrdinalIgnoreCase) || extra.Contains("-vga virtio", StringComparison.OrdinalIgnoreCase)
+			? "virtio-vga" : "VGA";
+
+		args.Add("-global");
+		args.Add($"{driver}.xres={width}");
+		args.Add("-global");
+		args.Add($"{driver}.yres={height}");
 	}
 
 	private async Task AcceptQmpAsync(LabHost host)
