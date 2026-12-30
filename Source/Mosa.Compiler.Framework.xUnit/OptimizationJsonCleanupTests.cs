@@ -3,6 +3,7 @@
 using System.Text.Json;
 using Mosa.Compiler.Framework.Transforms.Optimizations.Auto.Algebraic;
 using Mosa.Compiler.Framework.Transforms.Optimizations.Auto.StrengthReduction;
+using Mosa.Compiler.Framework.Transforms.Optimizations.Auto.Useless;
 using Xunit;
 
 namespace Mosa.Compiler.Framework.xUnit;
@@ -105,6 +106,111 @@ public sealed class OptimizationJsonCleanupTests
 			Assert.Same(a, definition.Operand1);
 			Assert.Same(b, definition.Operand2);
 		}
+	}
+
+	[Theory]
+	[InlineData(false, 0, false)]
+	[InlineData(false, 0, true)]
+	[InlineData(false, 1, false)]
+	[InlineData(false, 1, true)]
+	[InlineData(false, 2, false)]
+	[InlineData(false, 2, true)]
+	[InlineData(true, 0, false)]
+	[InlineData(true, 0, true)]
+	[InlineData(true, 1, false)]
+	[InlineData(true, 1, true)]
+	[InlineData(true, 2, false)]
+	[InlineData(true, 2, true)]
+	public void BitwiseOperationsWithAllOnesUseExistingRules(bool wide, int operation, bool reversed)
+	{
+		var registers = new VirtualRegisters(!wide);
+		var value = wide ? registers.Allocate64() : registers.Allocate32();
+		var result = wide ? registers.Allocate64() : registers.Allocate32();
+		var allOnes = wide ? Operand.CreateConstant64(ulong.MaxValue) : Operand.CreateConstant32(uint.MaxValue);
+		var instructions = wide ? new[] { IR.And64, IR.Or64, IR.Xor64 } : new[] { IR.And32, IR.Or32, IR.Xor32 };
+		var replacements = wide ? new[] { IR.Move64, IR.Move64, IR.Not64 } : new[] { IR.Move32, IR.Move32, IR.Not32 };
+		BaseTransform[] rules = wide
+			? [And64Max.Instance, Or64Max.Instance, Xor64Max.Instance, And64Max_v1.Instance, Or64Max_v1.Instance, Xor64Max_v1.Instance]
+			: [And32Max.Instance, Or32Max.Instance, Xor32Max.Instance, And32Max_v1.Instance, Or32Max_v1.Instance, Xor32Max_v1.Instance];
+		var ruleIndex = operation + (reversed ? 3 : 0);
+		var context = new Context(new BasicBlocks().CreateBlock().AfterFirst);
+		context.SetInstruction(instructions[operation], result, reversed ? allOnes : value, reversed ? value : allOnes);
+		var rule = rules[ruleIndex];
+
+		Assert.Contains(rule, Mosa.Compiler.Framework.Transforms.Optimizations.Auto.AutoTransforms.List);
+		Assert.True(rule.Match(context, null));
+		rule.Transform(context, null);
+		Assert.Same(replacements[operation], context.Instruction);
+		Assert.Same(result, context.Result);
+		Assert.Equal(operation == 1 ? allOnes.ConstantUnsigned64 : value.ConstantUnsigned64, context.Operand1.ConstantUnsigned64);
+		if (operation != 1)
+			Assert.Same(value, context.Operand1);
+	}
+
+	[Theory]
+	[InlineData(false, false)]
+	[InlineData(false, true)]
+	[InlineData(true, false)]
+	[InlineData(true, true)]
+	public void UnsignedMultiplyByAllOnesBecomesNegation(bool wide, bool reversed)
+	{
+		var registers = new VirtualRegisters(!wide);
+		var value = wide ? registers.Allocate64() : registers.Allocate32();
+		var result = wide ? registers.Allocate64() : registers.Allocate32();
+		var allOnes = wide ? Operand.CreateConstant64(ulong.MaxValue) : Operand.CreateConstant32(uint.MaxValue);
+		var context = new Context(new BasicBlocks().CreateBlock().AfterFirst);
+		var multiply = wide ? IR.MulUnsigned64 : IR.MulUnsigned32;
+		var negate = wide ? IR.Neg64 : IR.Neg32;
+		BaseTransform[] rules = wide
+			? [MulUnsigned64ByNegative1.Instance, MulUnsigned64ByNegative1_v1.Instance]
+			: [MulUnsigned32ByNegative1.Instance, MulUnsigned32ByNegative1_v1.Instance];
+		context.SetInstruction(multiply, result, reversed ? allOnes : value, reversed ? value : allOnes);
+
+		Assert.Contains(rules[0], Mosa.Compiler.Framework.Transforms.Optimizations.Auto.AutoTransforms.List);
+		Assert.Equal(70, rules[0].Priority);
+		Assert.Equal(!reversed, rules[0].Match(context, null));
+		Assert.Equal(reversed, rules[1].Match(context, null));
+		var rule = rules[reversed ? 1 : 0];
+		rule.Transform(context, null);
+		Assert.Same(negate, context.Instruction);
+		Assert.Same(result, context.Result);
+		Assert.Same(value, context.Operand1);
+
+		foreach (var excluded in new[] { wide ? Operand.Constant64_0 : Operand.Constant32_0, wide ? Operand.Constant64_1 : Operand.Constant32_1 })
+		{
+			var excludedContext = new Context(new BasicBlocks().CreateBlock().AfterFirst);
+			excludedContext.SetInstruction(multiply, result, reversed ? allOnes : excluded, reversed ? excluded : allOnes);
+			Assert.False(rule.Match(excludedContext, null));
+		}
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public void TruncateAfterExtendReturnsOriginalInt32(bool signExtend)
+	{
+		var registers = new VirtualRegisters(false);
+		var value = registers.Allocate32();
+		var extended = registers.Allocate64();
+		var result = registers.Allocate32();
+		var context = new Context(new BasicBlocks().CreateBlock().AfterFirst);
+		var extension = signExtend ? IR.SignExtend32x64 : IR.ZeroExtend32x64;
+		context.SetInstruction(extension, extended, value);
+		context.AppendInstruction(IR.Truncate64x32, result, extended);
+		BaseTransform rule = signExtend ? Truncate64x32FromSignExtend32x64.Instance : Truncate64x32FromZeroExtend32x64.Instance;
+
+		Assert.Contains(rule, Mosa.Compiler.Framework.Transforms.Optimizations.Auto.AutoTransforms.List);
+		Assert.True(rule.Match(context, null));
+		rule.Transform(context, null);
+		Assert.Same(IR.Move32, context.Instruction);
+		Assert.Same(result, context.Result);
+		Assert.Same(value, context.Operand1);
+
+		var constantExtension = new Context(new BasicBlocks().CreateBlock().AfterFirst);
+		var constantResult = registers.Allocate32();
+		constantExtension.SetInstruction(extension, extended, Operand.Constant32_7);
+		constantExtension.AppendInstruction(IR.Truncate64x32, constantResult, extended);
+		Assert.False(rule.Match(constantExtension, null));
 	}
 
 	[Theory]
