@@ -77,6 +77,7 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 			NoRangeCheck = false;
 			NoNullCheck = false;
 			ContrainedType = null;
+			Reset = false;
 		}
 	}
 
@@ -95,6 +96,8 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 	private ElementType[] LocalElementType;
 
 	private SortedList<int, int> Targets;
+
+	private HashSet<int> ReachableOffsets;
 
 	private readonly Dictionary<MosaMethod, IntrinsicMethodDelegate> InstrinsicMap = new();
 
@@ -135,10 +138,13 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 		CreateReturnOperand();
 
 		CollectTargets();
+		ReachableOffsets = CILReachability.FindReachableOffsets(Method.Code, Method.ExceptionHandlers);
 
 		CreateBasicBlocks();
 
 		CreateHandlersBlocks();
+		AssignExceptionFilterOwnership();
+		AssignProtectedRegionClauses();
 
 		CreateLocalVariables();
 
@@ -160,6 +166,7 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 		Targets = null;
 		Trace = null;
 		ReturnOperand = null;
+		ReachableOffsets = null;
 	}
 
 	#endregion Overrides Methods
@@ -311,7 +318,51 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 	{
 		foreach (var target in Targets)
 		{
-			GetOrCreateBlock(target.Key);
+			if (ReachableOffsets.Contains(target.Key))
+				GetOrCreateBlock(target.Key);
+		}
+	}
+
+	private void AssignExceptionFilterOwnership()
+	{
+		foreach (var block in BasicBlocks)
+		{
+			block.ExceptionFilterOwnershipKnown = true;
+
+			for (var clauseIndex = 0; clauseIndex < Method.ExceptionHandlers.Count; clauseIndex++)
+			{
+				var clause = Method.ExceptionHandlers[clauseIndex];
+				if (clause.ExceptionHandlerType != ExceptionHandlerType.Filter
+					|| block.Label < clause.FilterStart.Value || block.Label >= clause.HandlerStart)
+					continue;
+
+				if (block.ExceptionFilterClauseIndex >= 0 && block.ExceptionFilterClauseIndex != clauseIndex)
+					throw new CompilerException($"Overlapping exception filter extents in {Method.FullName}");
+
+				block.ExceptionFilterClauseIndex = clauseIndex;
+			}
+		}
+	}
+
+	private void AssignProtectedRegionClauses()
+	{
+		var clauseCount = Method.ExceptionHandlers.Count;
+		if (clauseCount == 0)
+			return;
+
+		foreach (var block in BasicBlocks)
+		{
+			if (block.IsCompilerGenerated)
+				continue;
+
+			var clauses = ProtectedRegionClauseSet.Empty;
+			for (var clauseIndex = 0; clauseIndex < clauseCount; clauseIndex++)
+			{
+				if (Method.ExceptionHandlers[clauseIndex].IsLabelWithinTry(block.Label))
+					clauses = clauses.Add(clauseIndex);
+			}
+
+			block.ProtectedRegionClauses = clauses;
 		}
 	}
 
@@ -383,6 +434,9 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 	{
 		foreach (var block in BasicBlocks)
 		{
+			if (!ReachableOffsets.Contains(TraverseBackToNativeBlock(block).Label))
+				continue;
+
 			if (!block.HasPreviousBlocks && !block.IsHeadBlock)
 			{
 				// block was targeted (probably by an leave instruction within a protected region)
@@ -523,9 +577,19 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 			var opcode = (CILOpCode)instruction.OpCode;
 			var label = instruction.Offset;
 
+			if (!ReachableOffsets.Contains(label))
+			{
+				prefixValues.ResetAll();
+				continue;
+			}
+
 			if (block == null)
 			{
 				block = BasicBlocks.GetByLabel(label);
+				if (block == null)
+					continue;
+
+				prefixValues.ResetAll();
 				stack = CreateIncomingStack(block);
 
 				context.Node = block.AfterFirst;
@@ -552,10 +616,9 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 
 			var peekNextblock = index + 1 == totalCode ? null : BasicBlocks.GetByLabel(code[index + 1].Offset);
 
-			if (peekNextblock != null || index + 1 == totalCode)
+			if (peekNextblock != null || index + 1 == totalCode || IsUnconditionalControlFlow(opcode))
 			{
 				if (opcode != CILOpCode.Leave
-					&& opcode != CILOpCode.Leave
 					&& opcode != CILOpCode.Leave_s
 					&& opcode != CILOpCode.Endfilter
 					&& opcode != CILOpCode.Endfinally
@@ -586,6 +649,20 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 				block = null;
 			}
 		}
+	}
+
+	private static bool IsUnconditionalControlFlow(CILOpCode opcode)
+	{
+		return opcode == CILOpCode.Leave
+			|| opcode == CILOpCode.Leave_s
+			|| opcode == CILOpCode.Endfilter
+			|| opcode == CILOpCode.Endfinally
+			|| opcode == CILOpCode.Jmp
+			|| opcode == CILOpCode.Br
+			|| opcode == CILOpCode.Br_s
+			|| opcode == CILOpCode.Ret
+			|| opcode == CILOpCode.Throw
+			|| opcode == CILOpCode.Rethrow;
 	}
 
 	private void PopulateEpilogueBlock()

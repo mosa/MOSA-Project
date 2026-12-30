@@ -344,6 +344,9 @@ public abstract class BaseMethodCompilerStage
 	protected BasicBlock Split(Node node)
 	{
 		var newblock = BasicBlocks.CreateBlock(-1, node.Label);
+		newblock.ExceptionFilterClauseIndex = node.Block.ExceptionFilterClauseIndex;
+		newblock.ExceptionFilterOwnershipKnown = node.Block.ExceptionFilterOwnershipKnown;
+		newblock.ProtectedRegionClauses = node.Block.ProtectedRegionClauses;
 
 		node.Split(newblock);
 

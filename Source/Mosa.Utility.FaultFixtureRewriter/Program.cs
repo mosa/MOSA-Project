@@ -22,6 +22,8 @@ try
 		Rewrite(type, "FaultException", expectedHandlers: 2);
 		Rewrite(type, "FaultNormalLeave", expectedHandlers: 1);
 		Rewrite(type, "FaultWithNestedCalls", expectedHandlers: 2);
+		Rewrite(type, "FaultReplacementException", expectedHandlers: 3);
+		RewriteDirectFilterThrow(type, "DirectThrowExpressionFromFilter");
 		module.Write(temporaryPath);
 	}
 
@@ -63,7 +65,12 @@ static void Rewrite(TypeDef type, string methodName, int expectedHandlers)
 			throw new InvalidDataException($"Fault fixture method {methodName} has invalid clause boundaries.");
 
 		if (instructions[endIndex - 1].OpCode != OpCodes.Endfinally)
-			throw new InvalidDataException($"Fault fixture method {methodName} does not end its finally clause with endfinally.");
+		{
+			if (instructions[endIndex - 1].OpCode != OpCodes.Throw && instructions[endIndex - 1].OpCode != OpCodes.Rethrow)
+				throw new InvalidDataException($"Fault fixture method {methodName} has an unsupported finally terminator.");
+
+			instructions.Insert(endIndex, Instruction.Create(OpCodes.Endfinally));
+		}
 
 		handler.HandlerType = ExceptionHandlerType.Fault;
 	}
@@ -72,5 +79,41 @@ static void Rewrite(TypeDef type, string methodName, int expectedHandlers)
 		|| method.Body.ExceptionHandlers.Count(handler => handler.HandlerType == ExceptionHandlerType.Fault) != 1)
 		throw new InvalidDataException($"Fault fixture method {methodName} must contain exactly one fault clause and no finally clause.");
 
+	method.Body.KeepOldMaxStack = true;
+}
+
+static void RewriteDirectFilterThrow(TypeDef type, string methodName)
+{
+	var method = type.Methods.Single(candidate => candidate.Name == methodName);
+	var filter = method.Body.ExceptionHandlers.Single(handler => handler.HandlerType == ExceptionHandlerType.Filter);
+	var instructions = method.Body.Instructions;
+	var filterIndex = instructions.IndexOf(filter.FilterStart);
+	var handlerIndex = instructions.IndexOf(filter.HandlerStart);
+	var endFilterIndex = handlerIndex - 1;
+	if (filterIndex < 0 || endFilterIndex <= filterIndex || instructions[endFilterIndex].OpCode != OpCodes.Endfilter)
+		throw new InvalidDataException($"Direct filter fixture {methodName} has invalid filter boundaries.");
+
+	var body = instructions.Skip(filterIndex).Take(endFilterIndex - filterIndex).ToArray();
+	if (body.Any(instruction => instruction.Operand is Instruction target
+		&& (instructions.IndexOf(target) < filterIndex || instructions.IndexOf(target) > endFilterIndex)))
+		throw new InvalidDataException($"Direct filter fixture {methodName} has a branch crossing the filter boundary.");
+	if (!body.Any(instruction => instruction.OpCode == OpCodes.Call
+		&& instruction.Operand is IMethod methodRef && methodRef.Name.String.Contains("g__Filter", StringComparison.Ordinal)))
+		throw new InvalidDataException($"Direct filter fixture {methodName} has no local filter call to replace.");
+
+	var argumentException = method.Module.CorLibTypes.GetTypeRef("System", "ArgumentException");
+	var constructorRef = new MemberRefUser(method.Module, ".ctor", MethodSig.CreateInstance(method.Module.CorLibTypes.Void), argumentException);
+	for (var index = 0; index < body.Length; index++)
+	{
+		body[index].OpCode = OpCodes.Nop;
+		body[index].Operand = null;
+	}
+	body[0].OpCode = OpCodes.Newobj;
+	body[0].Operand = constructorRef;
+	body[1].OpCode = OpCodes.Throw;
+
+	// The throw makes this result unreachable at runtime, but it gives stack
+	// analyzers the value required by endfilter when the assembly is rewritten again.
+	body[^1].OpCode = OpCodes.Ldc_I4_0;
 	method.Body.KeepOldMaxStack = true;
 }

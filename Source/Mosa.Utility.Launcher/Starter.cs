@@ -58,6 +58,9 @@ public class Starter : BaseLauncher
 			if (MosaSettings.LauncherTest && !captureSerialLog)
 				return LaunchTestWithRetry();
 
+			if (captureSerialLog)
+				return LaunchWithSerialLog();
+
 			Process = LaunchVM();
 
 			if (Process == null)
@@ -65,49 +68,18 @@ public class Starter : BaseLauncher
 
 			ConfigureProcessStartInfo?.Invoke(Process.StartInfo);
 
-			if (MosaSettings.LauncherSerial && !captureSerialLog)
+			if (MosaSettings.LauncherSerial)
 			{
 				IsSuccessful = StartSerialMonitor(Process);
 				return IsSuccessful;
 			}
 
-			if (CaptureStandardError)
-			{
-				Process.StartInfo.RedirectStandardError = true;
-				Process.ErrorDataReceived += (_, args) =>
-				{
-					if (!string.IsNullOrEmpty(args.Data))
-						OutputStatus($"VM: {args.Data}");
-				};
-			}
-
+			ConfigureStandardError(Process);
 			Process.Start();
-
 			if (CaptureStandardError)
 				Process.BeginErrorReadLine();
 
 			PositionQemuWindow(Process);
-
-			if (captureSerialLog)
-			{
-				serialCaptureErrors = CaptureSerialLog(Process, MosaSettings.EmulatorSerialHost, MosaSettings.EmulatorSerialPort,
-					MosaSettings.EmulatorMaxRuntime, MosaSettings.SerialDebugLog, OutputStatus);
-
-				SerialLogCaptured = true;
-
-				foreach (var error in serialCaptureErrors)
-					OutputStatus(error);
-
-				IsSuccessful = serialCaptureErrors.Count == 0;
-
-				if (MosaSettings.LauncherTest && string.IsNullOrWhiteSpace(MosaSettings.SerialValidateRules))
-				{
-					IsSuccessful = IsSuccessful && File.ReadAllText(MosaSettings.SerialDebugLog).Contains("##PASS##", StringComparison.Ordinal);
-					OutputStatus(IsSuccessful ? "Test Result: PASSED" : "Test Result: FAILED");
-				}
-
-				return IsSuccessful;
-			}
 
 			if (MosaSettings.LaunchDebugger)
 				LaunchDebugger();
@@ -130,6 +102,91 @@ public class Starter : BaseLauncher
 		}
 
 		return IsSuccessful;
+	}
+
+	private bool LaunchWithSerialLog()
+	{
+		var attempts = Math.Max(1, MosaSettings.MaxAttempts);
+		var connectionTimeout = Math.Max(1, MosaSettings.ConnectionTimeOut);
+
+		for (var attempt = 0; attempt < attempts; attempt++)
+		{
+			Process = LaunchVM();
+			if (Process == null)
+				return false;
+
+			ConfigureProcessStartInfo?.Invoke(Process.StartInfo);
+			var diagnostics = StartProcess(Process);
+			PositionQemuWindow(Process);
+
+			serialCaptureErrors = CaptureSerialLog(Process, MosaSettings.EmulatorSerialHost, MosaSettings.EmulatorSerialPort,
+				connectionTimeout, MosaSettings.EmulatorMaxRuntime, MosaSettings.SerialDebugLog, OutputStatus, diagnostics, out var listenerOpened);
+
+			SerialLogCaptured = true;
+			IsSuccessful = serialCaptureErrors.Count == 0;
+
+			foreach (var error in serialCaptureErrors)
+				OutputStatus(error);
+
+			if (!ShouldRetrySerialStartup(IsSuccessful, listenerOpened))
+				break;
+
+			if (attempt + 1 < attempts)
+			{
+				Process.Dispose();
+				Process = null;
+				MosaSettings.EmulatorSerialPort = NextSerialPort(MosaSettings.EmulatorSerialPort);
+				OutputStatus($"QEMU did not open its serial listener; retrying with a new port ({attempt + 2}/{attempts}).");
+			}
+		}
+
+		if (IsSuccessful && MosaSettings.LauncherTest && string.IsNullOrWhiteSpace(MosaSettings.SerialValidateRules))
+		{
+			IsSuccessful = File.ReadAllText(MosaSettings.SerialDebugLog).Contains("##PASS##", StringComparison.Ordinal);
+			OutputStatus(IsSuccessful ? "Test Result: PASSED" : "Test Result: FAILED");
+		}
+
+		return IsSuccessful;
+	}
+
+	internal static bool ShouldRetrySerialStartup(bool successful, bool listenerOpened) => !successful && !listenerOpened;
+
+	private List<string> StartProcess(Process process)
+	{
+		var diagnostics = new List<string>();
+		process.StartInfo.RedirectStandardError = true;
+		process.StartInfo.RedirectStandardOutput = true;
+		process.ErrorDataReceived += (_, args) => CaptureDiagnostic(diagnostics, "QEMU stderr", args.Data);
+		process.OutputDataReceived += (_, args) => CaptureDiagnostic(diagnostics, "QEMU stdout", args.Data);
+
+		ConfigureStandardError(process);
+		process.Start();
+		process.BeginErrorReadLine();
+		process.BeginOutputReadLine();
+
+		return diagnostics;
+	}
+
+	private void ConfigureStandardError(Process process)
+	{
+		if (!CaptureStandardError)
+			return;
+
+		process.StartInfo.RedirectStandardError = true;
+		process.ErrorDataReceived += (_, args) =>
+		{
+			if (!string.IsNullOrEmpty(args.Data))
+				OutputStatus($"VM: {args.Data}");
+		};
+	}
+
+	private static void CaptureDiagnostic(List<string> diagnostics, string source, string data)
+	{
+		if (string.IsNullOrEmpty(data))
+			return;
+
+		lock (diagnostics)
+			diagnostics.Add($"{source}: {data}");
 	}
 
 	public bool ValidateSerialLog()
@@ -157,28 +214,28 @@ public class Starter : BaseLauncher
 		return validation.ValidateFile(logPath, OutputStatus, serialCaptureErrors);
 	}
 
-	private static List<string> CaptureSerialLog(Process process, string host, ushort port, int timeoutSeconds, string logPath, Action<string> output)
+	private const string ConnectionTimeoutError = "Serial connection timed out before QEMU opened its listener.";
+
+	private static List<string> CaptureSerialLog(Process process, string host, ushort port, int connectionTimeoutMilliseconds,
+		int timeoutSeconds, string logPath, Action<string> output, List<string> diagnostics, out bool listenerOpened)
 	{
 		var serial = new StringBuilder();
 		var errors = new List<string>();
+		listenerOpened = false;
 
 		try
 		{
 			if (timeoutSeconds <= 0)
 				throw new ArgumentOutOfRangeException(nameof(timeoutSeconds), "Serial capture timeout must be positive.");
+			if (connectionTimeoutMilliseconds <= 0)
+				throw new ArgumentOutOfRangeException(nameof(connectionTimeoutMilliseconds), "Serial connection timeout must be positive.");
 
 			using var client = new SimpleTCP();
-
 			client.OnStatusUpdate = status => output(status);
 
-			if (!client.Connect(host, port, 10000))
-			{
-				errors.Add("Serial connection timed out or the VM exited before connecting.");
-			}
-			else
-			{
+			listenerOpened = ConnectWhenReady(process, client, host, port, connectionTimeoutMilliseconds, output, errors);
+			if (listenerOpened)
 				CaptureSerial(process, client, timeoutSeconds, serial, errors);
-			}
 		}
 		catch (IOException exception)
 		{
@@ -190,22 +247,80 @@ public class Starter : BaseLauncher
 		}
 		finally
 		{
+			var terminatedByLauncher = false;
 			try
 			{
 				if (!process.HasExited)
+				{
 					process.Kill(true);
+					terminatedByLauncher = true;
+				}
 			}
 			catch (InvalidOperationException) when (process.HasExited)
 			{
 			}
 
 			process.WaitForExit();
+			CaptureProcessDiagnostics(process, diagnostics, output, terminatedByLauncher);
 		}
 
 		File.WriteAllText(logPath, serial.ToString());
 		output($"Serial debug log: {logPath}");
 
 		return errors;
+	}
+
+	private static bool ConnectWhenReady(Process process, SimpleTCP client, string host, ushort port, int timeoutMilliseconds,
+		Action<string> output, List<string> errors)
+	{
+		var timer = Stopwatch.StartNew();
+
+		while (timer.ElapsedMilliseconds < timeoutMilliseconds)
+		{
+			if (process.HasExited)
+			{
+				client.Disconnect();
+				errors.Add($"QEMU exited with code {process.ExitCode} before opening its serial listener.");
+				return false;
+			}
+
+			if (client.Connect(host, port))
+				return true;
+
+			client.Disconnect();
+			Thread.Sleep(100);
+		}
+
+		client.Disconnect();
+		output("Timeout!");
+		errors.Add(ConnectionTimeoutError);
+		return false;
+	}
+
+	private static void CaptureProcessDiagnostics(Process process, List<string> diagnostics, Action<string> output,
+		bool terminatedByLauncher)
+	{
+		if (diagnostics == null)
+			return;
+
+		output(terminatedByLauncher
+			? $"QEMU terminated by launcher after serial capture (exit code {process.ExitCode})."
+			: $"QEMU exited before launcher termination (exit code {process.ExitCode}).");
+
+		lock (diagnostics)
+		{
+			foreach (var diagnostic in diagnostics)
+				output(diagnostic);
+		}
+	}
+
+	internal static ushort NextSerialPort(ushort port)
+	{
+		var next = port + 1;
+		if (next < MosaSettings.Constant.SerialPortMinimum || next >= MosaSettings.Constant.SerialPortMaximumExclusive)
+			next = MosaSettings.Constant.SerialPortMinimum;
+
+		return (ushort)next;
 	}
 
 	private static void CaptureSerial(Process process, SimpleTCP client, int timeoutSeconds, StringBuilder serial, List<string> errors)

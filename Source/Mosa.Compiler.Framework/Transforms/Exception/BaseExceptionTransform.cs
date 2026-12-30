@@ -77,7 +77,7 @@ public abstract class BaseExceptionTransform : BaseTransform
 		var dispatchSlot = transform.MethodCompiler.ExceptionDispatchContext;
 		var dispatchContext = transform.VirtualRegisters.AllocateManagedPointer();
 		var pointerSize = transform.NativePointerSize;
-		var savedLinkOffset = pointerSize * 10 + 16;
+		var savedLinkOffset = checked((int)(pointerSize * 10 + 16));
 
 		context.AppendInstruction(IR.LoadManagedPointer, dispatchContext, transform.StackFrame, dispatchSlot);
 

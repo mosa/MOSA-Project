@@ -63,10 +63,10 @@ public sealed class ProtectedRegionLayoutStage : BaseMethodCompilerStage
 
 		foreach (var funclet in MethodData.ExceptionFuncletRegions)
 		{
-			if (funclet.ReturnBlocks.Count == 0)
+			var blocks = CollectFuncletBlocks(funclet, BasicBlocks);
+			if (blocks.Count == 0)
 				continue;
 
-			var blocks = CollectFuncletBlocks(funclet);
 			var sections = new List<Tuple<int, int>>();
 
 			foreach (var block in blocks)
@@ -92,17 +92,26 @@ public sealed class ProtectedRegionLayoutStage : BaseMethodCompilerStage
 		writer.Write(count, TypeLayout.NativePointerSize);
 	}
 
-	private List<BasicBlock> CollectFuncletBlocks(ExceptionFuncletRegion funclet)
+	public static List<BasicBlock> CollectFuncletBlocks(ExceptionFuncletRegion funclet, BasicBlocks basicBlocks)
 	{
 		var blocks = new List<BasicBlock>();
 		var pending = new Stack<BasicBlock>();
-		var returns = new HashSet<BasicBlock>(funclet.ReturnBlocks);
-		pending.Push(funclet.EntryBlock);
+		var entryBlock = funclet.EntryInstruction.Block;
+		var returns = new HashSet<BasicBlock>();
+
+		foreach (var instruction in funclet.ReturnInstructions)
+			returns.Add(instruction.Block);
+
+		pending.Push(entryBlock);
 
 		while (pending.Count > 0)
 		{
 			var block = pending.Pop();
-			if (!BasicBlocks.Contains(block) || blocks.Contains(block))
+			if (!basicBlocks.Contains(block) || blocks.Contains(block))
+				continue;
+
+			if (!block.ExceptionFilterOwnershipKnown
+				|| block.ExceptionFilterClauseIndex != funclet.ClauseIndex)
 				continue;
 
 			blocks.Add(block);
@@ -143,6 +152,7 @@ public sealed class ProtectedRegionLayoutStage : BaseMethodCompilerStage
 			var tryEnd = (uint)MethodCompiler.GetPosition(region.Handler.TryEnd);
 			var currentClauseIndex = clauseIndex++;
 			var parentClauseIndex = region.Handler.ParentClauseIndex < 0 ? uint.MaxValue : (uint)region.Handler.ParentClauseIndex;
+			var funcletParentClauseIndex = region.Handler.FuncletParentClauseIndex < 0 ? uint.MaxValue : (uint)region.Handler.FuncletParentClauseIndex;
 
 			trace?.Log($"Handler: {region.Handler.TryStart:X4} to {region.Handler.TryEnd:X4} Handler: {region.Handler.HandlerStart:X4} Offset: [{handler:X4}]");
 
@@ -170,7 +180,7 @@ public sealed class ProtectedRegionLayoutStage : BaseMethodCompilerStage
 				sectioncount++;
 
 				var name = $"{Metadata.ProtectedRegionTable}{Method.FullName}${sectioncount}";
-				var protectedRegionDefinition = CreateProtectedRegionDefinition(name, (uint)start, (uint)end, handler, filter, tryStart, tryEnd, currentClauseIndex, parentClauseIndex, region.Handler.ExceptionHandlerType, region.Handler.Type);
+				var protectedRegionDefinition = CreateProtectedRegionDefinition(name, (uint)start, (uint)end, handler, filter, tryStart, tryEnd, currentClauseIndex, parentClauseIndex, funcletParentClauseIndex, region.Handler.ExceptionHandlerType, region.Handler.Type);
 				Linker.Link(LinkType.AbsoluteAddress, NativePatchType, protectedRegionTableSymbol, writer.GetPosition(), protectedRegionDefinition, 0);
 				writer.WriteZeroBytes(TypeLayout.NativePointerSize);
 
@@ -184,7 +194,7 @@ public sealed class ProtectedRegionLayoutStage : BaseMethodCompilerStage
 		writer.Write(clauseIndex, TypeLayout.NativePointerSize);
 	}
 
-	private LinkerSymbol CreateProtectedRegionDefinition(string name, uint start, uint end, uint handler, uint filter, uint tryStart, uint tryEnd, uint clauseIndex, uint parentClauseIndex, ExceptionHandlerType handlerType, MosaType exceptionType)
+	private LinkerSymbol CreateProtectedRegionDefinition(string name, uint start, uint end, uint handler, uint filter, uint tryStart, uint tryEnd, uint clauseIndex, uint parentClauseIndex, uint funcletParentClauseIndex, ExceptionHandlerType handlerType, MosaType exceptionType)
 	{
 		// Emit parameter table
 		var protectedRegionDefinitionSymbol = Linker.DefineSymbol(name, SectionKind.ROData, 0/*TypeLayout.NativePointerAlignment*/, 0);
@@ -227,6 +237,9 @@ public sealed class ProtectedRegionLayoutStage : BaseMethodCompilerStage
 
 		// 10. Parent clause in the IL exception table, or uint.MaxValue
 		writer1.Write(parentClauseIndex, TypeLayout.NativePointerSize);
+
+		// 11. Parent funclet clause in the IL exception table, or uint.MaxValue
+		writer1.Write(funcletParentClauseIndex, TypeLayout.NativePointerSize);
 
 		// Return protectedRegionSymbol for linker usage
 		return protectedRegionDefinitionSymbol;

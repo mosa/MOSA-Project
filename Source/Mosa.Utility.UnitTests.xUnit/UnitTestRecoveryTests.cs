@@ -259,6 +259,12 @@ public class UnitTestRecoveryTests
 		Assert.Equal(UnitTestStatus.Pending, active.Status);
 		Assert.Equal(0, (int)GetField(GetField(worker, "State"), "Completed"));
 		Assert.Empty(messages);
+
+		SetField(worker, "Ready", false);
+		typeof(UnitTestEngine).GetMethod("MessageCallBack", BindingFlags.Instance | BindingFlags.NonPublic)
+			.Invoke(worker, [previousSource, 0, 0ul]);
+		Assert.False((bool)GetField(worker, "Ready"));
+		Assert.False(transport.Send([active]));
 	}
 
 	[Fact]

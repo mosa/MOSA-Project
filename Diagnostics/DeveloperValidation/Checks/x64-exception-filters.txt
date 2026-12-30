@@ -1,5 +1,5 @@
-1, all exception filter fixtures passed, count "exception_filter.passed name=" == 18
-2, exception filter suite completed, contains "exception_filter.completed passed=18"
+1, all exception filter fixtures passed, count "exception_filter.passed name=" >= 45
+2, exception filter suite completed, regex "exception_filter\.completed passed=[1-9][0-9]*"
 3, boot pass marker, contains "##PASS##"
 4, no fixture failures, not-contains "exception_filter.failed"
 5, no failure marker, not-contains "##FAIL##"

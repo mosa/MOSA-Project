@@ -106,7 +106,7 @@ digraph "MOSA Runtime Tables"
 	];
 
 	"FieldsTable" [
-	label = "<f0>Fields Table|<f1>Number of Fields|<f1>Pointer to Field Definition 1|...|Pointer to Field Definition N"
+	label = "<f0>Fields Table|<f1>Number of Fields|<f2>Pointer to Field Definition 1|...|Pointer to Field Definition N"
 	shape = "record"
 	];
 
@@ -134,7 +134,7 @@ digraph "MOSA Runtime Tables"
 	];
 
 	"PropertiesTable" [
-		label = "<f0>Properties Table|<f1>Number of Properties|<f1>Pointer to Property Definition 1|...|Pointer to Property Definition N"
+		label = "<f0>Properties Table|<f1>Number of Properties|<f2>Pointer to Property Definition 1|...|Pointer to Property Definition N"
 		shape = "record"
 	];
 
@@ -182,22 +182,27 @@ digraph "MOSA Runtime Tables"
 	];
 
 	"ProtectedRegionTable" [
-		label = "<f0>Protected Region Table|<f1>Number of Regions|<f2>Pointer to Protected Region Definition 1|...|Pointer to Protected Region Definition N"
+		label = "<f0>Protected Region Table|<f1>Number of Regions|<f2>Number of IL Clauses|<f3>Pointer to Protected Region Definition 1|...|Pointer to Protected Region Definition N"
 		shape = "record"
 	];
 
-	"ProtectedRegionTable":f2 -> "ProtectedRegionDefinition":f0 [
+	"ProtectedRegionTable":f3 -> "ProtectedRegionDefinition":f0 [
 		id = 0
 	];
 
 	"ProtectedRegionDefinition" [
-		label = "<f0>Protected Region Definition|<f1>Region Start|<f2>Region End|<f3>Region Handler|<f4>Exception Handler Type|<f5>Pointer to Exception Type"
+		label = "<f0>Protected Region Definition|<f1>Region Start|<f2>Region End|<f3>Region Handler|<f4>Exception Handler Type|<f5>Pointer to Exception Type|<f6>Filter Offset|<f7>Try Region Start|<f8>Try Region End|<f9>Clause Index|<f10>Parent Try Clause Index|<f11>Parent Funclet Clause Index"
 		shape = "record"
 	];
 
 	"ProtectedRegionDefinition":f5 -> "TypeDefinition":f0 [
 		id = 0
 		color = "blue"
+	];
+
+	"ExceptionFuncletTable" [
+		label = "<f0>Exception Funclet Table|<f1>Table Size in Bytes|<f2>Number of Funclet Clauses|<f3>Clause Index|<f4>Number of Address Ranges|<f5>Address Range Start|...|Address Range End"
+		shape = "record"
 	];
 
 	"InterfaceSlotTable" [
@@ -225,12 +230,16 @@ digraph "MOSA Runtime Tables"
 	];
 
 	"MethodDefinition" [
-		label = "<f0>Method Definition|<f1>Pointer to Method Name|<f2>~Pointer to Custom Attributes|<f3>Method Attributes|<f4>Local & Parameter Stack Size|<f5>Pointer to Method|<f6>Pointer to Return Type Definition|<f7>~Pointer to Protected Region Table|<f8>Pointer to Method GC Data|<f9>Number of Parameters|<f10>Pointer to Parameter Definition 1|...|Pointer to Parameter Definition N"
+		label = "<f0>Method Definition|<f1>Pointer to Method Name|<f2>~Pointer to Custom Attributes|<f3>Method Attributes|<f4>Local & Parameter Stack Size|<f5>Pointer to Method|<f6>Pointer to Return Type Definition|<f7>~Pointer to Protected Region Table|<f8>Pointer to Method GC Data|<f9>Number of Parameters|<f10>Exception Dispatch Context Slot Offset|<f11>Exception Dispatch Object Slot Offset|<f12>Pointer to Parameter Definition 1|...|Pointer to Parameter Definition N|<f13>~Pointer to Exception Funclet Table"
 		shape = "record"
 		color = "purple"
 	];
 
 	"MethodDefinition":f7 -> "ProtectedRegionTable":f0 [
+		id = 0
+	];
+
+	"MethodDefinition":f13 -> "ExceptionFuncletTable":f0 [
 		id = 0
 	];
 
@@ -252,7 +261,7 @@ digraph "MOSA Runtime Tables"
 		id = 0
 	];
 
-	"MethodDefinition":f10 -> "ParameterDefinition":f0 [
+	"MethodDefinition":f12 -> "ParameterDefinition":f0 [
 		id = 0
 	];
 

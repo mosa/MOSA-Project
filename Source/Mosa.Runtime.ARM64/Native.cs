@@ -103,6 +103,9 @@ public static class Native
 	[DllImport("Mosa.Compiler.ARM64.Intrinsic::FrameJump")]
 	public static extern void FrameJump(Pointer address, Pointer stack, Pointer frame, Pointer exceptionObject);
 
+	[DllImport("Mosa.Compiler.ARM64.Intrinsic::LocalHandlerJump")]
+	public static extern void LocalHandlerJump(Pointer address, Pointer frame, Pointer exceptionObject);
+
 	[DllImport("Mosa.Compiler.ARM64.Intrinsic::CallExceptionFunclet")]
 	public static extern uint CallExceptionFunclet(Pointer address, Pointer frame, ref ExceptionDispatchContext context,
 		int contextSlotOffset, int objectSlotOffset, Pointer exceptionObject);

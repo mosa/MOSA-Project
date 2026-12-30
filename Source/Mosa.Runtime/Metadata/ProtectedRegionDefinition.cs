@@ -16,6 +16,7 @@ public struct ProtectedRegionDefinition
 	// uint		_tryEndOffset;
 	// uint		_clauseIndex;
 	// uint		_parentClauseIndex;
+	// uint		_funcletParentClauseIndex;
 
 	#endregion layout
 
@@ -47,4 +48,6 @@ public struct ProtectedRegionDefinition
 	public uint ClauseIndex => Ptr.Load32(Pointer.Size * 8);
 
 	public uint ParentClauseIndex => Ptr.Load32(Pointer.Size * 9);
+
+	public uint FuncletParentClauseIndex => Ptr.Load32(Pointer.Size * 10);
 }

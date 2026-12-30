@@ -84,6 +84,8 @@ public class UnitTestEngine : IDisposable
 	private volatile bool Ready;
 	private bool SendFailed;
 	private int SendOneCount;
+	private bool ExpectedTerminationCompleted;
+	private bool TerminationDrained;
 	private Thread ProcessThread;
 	private TcpListener WorkerListener;
 	private QemuBootMonitor BootMonitor;
@@ -315,7 +317,7 @@ public class UnitTestEngine : IDisposable
 			return;
 		}
 
-		while (!Aborted && !Stopping)
+		while (!Aborted && !Stopping && !TerminationDrained)
 		{
 			CheckEngine();
 
@@ -323,6 +325,11 @@ public class UnitTestEngine : IDisposable
 			{
 				if (Aborted || Stopping || Unavailable)
 					return;
+				if (ExpectedTerminationCompleted)
+				{
+					Monitor.Wait(Queue, 100);
+					continue;
+				}
 
 				if (Active.Count == 0)
 					WatchDog.Restart();
@@ -331,12 +338,17 @@ public class UnitTestEngine : IDisposable
 				var limit = WorkerCount > 1 ? Constant.MaxSendBatch : Constant.MaxSentQueue;
 				var count = Math.Min(Constant.MaxSendBatch, source.Count);
 				count = Math.Min(count, limit - Active.Count);
+				var terminationBoundary = false;
+				if (Active.Values.Any(test => test.ExpectsTermination))
+					count = 0;
+				else
+					count = ResolveSendCount(source, count, Active.Count == 0, out terminationBoundary);
 
 				if (PhysicalEndpoint != null)
 					count = Active.Count == 0 ? Math.Min(count, 1) : 0;
 				else if (MosaSettings.Platform is "ARM32" or "ARM64" && Active.Count != 0)
 					count = 0;
-				else if (MosaSettings.Platform is not ("ARM32" or "ARM64") && count < Constant.MinSendBatch && SendOneCount == 0 && source.Count > Constant.MinSendBatch)
+				else if (!terminationBoundary && MosaSettings.Platform is not ("ARM32" or "ARM64") && count < Constant.MinSendBatch && SendOneCount == 0 && source.Count > Constant.MinSendBatch)
 					count = 0;
 
 				if (count > 0 && (SendOneCount > 0 || source == RetryQueue))
@@ -350,6 +362,25 @@ public class UnitTestEngine : IDisposable
 				Monitor.Wait(Queue, 100);
 			}
 		}
+	}
+
+	private static int ResolveSendCount(Queue<UnitTest> source, int count, bool canStartTermination, out bool terminationBoundary)
+	{
+		var index = 0;
+		terminationBoundary = false;
+		foreach (var test in source)
+		{
+			if (index == count)
+				break;
+			if (test.ExpectsTermination)
+			{
+				terminationBoundary = true;
+				return index == 0 ? canStartTermination ? 1 : 0 : index;
+			}
+			index++;
+		}
+
+		return count;
 	}
 
 	private void Send(Queue<UnitTest> source, int count)
@@ -372,7 +403,8 @@ public class UnitTestEngine : IDisposable
 
 		try
 		{
-			DebugServerEngine.Send(messages);
+			if (!DebugServerEngine.Send(messages))
+				throw new IOException("The unit-test serial transport is disconnected.");
 		}
 		catch (Exception e) when (e is IOException or SocketException or ObjectDisposedException)
 		{
@@ -444,7 +476,12 @@ public class UnitTestEngine : IDisposable
 			Monitor.PulseAll(Queue);
 		}
 
-		WorkerCount = PhysicalEndpoint == null ? ResolveWorkerCount(MosaSettings.UnitTestWorkers, State.Total) : 1;
+		if (PhysicalEndpoint != null && unitTests.Any(test => test.ExpectsTermination && test.Status != UnitTestStatus.Skipped))
+			throw new NotSupportedException("Expected-termination tests require an emulated serial transport.");
+
+		WorkerCount = unitTests.Any(test => test.ExpectsTermination && test.Status != UnitTestStatus.Skipped)
+			? 1
+			: PhysicalEndpoint == null ? ResolveWorkerCount(MosaSettings.UnitTestWorkers, State.Total) : 1;
 		StartWorkers();
 	}
 
@@ -452,7 +489,8 @@ public class UnitTestEngine : IDisposable
 	{
 		lock (Queue)
 		{
-			while (!Aborted && !Stopping && (Queue.Count != 0 || State.Workers.Any(worker => worker.Active.Count != 0 || worker.RetryQueue.Count != 0)))
+			while (!Aborted && !Stopping && (Queue.Count != 0 || State.Workers.Any(worker => worker.Active.Count != 0
+				|| worker.RetryQueue.Count != 0 || worker.ExpectedTerminationCompleted && !worker.TerminationDrained)))
 				Monitor.Wait(Queue, 100);
 		}
 	}
@@ -835,13 +873,29 @@ public class UnitTestEngine : IDisposable
 	{
 		var restart = false;
 		var sendFailed = SendFailed;
+		bool terminationCompleted;
+		lock (Queue)
+			terminationCompleted = ExpectedTerminationCompleted;
 
 		lock (_lock)
 		{
 			if (Aborted)
 				return;
 
-			if (sendFailed)
+			if (terminationCompleted)
+			{
+				lock (Queue)
+				{
+					if (Queue.Count == 0 && RetryQueue.Count == 0 && Active.Count == 0)
+					{
+						TerminationDrained = true;
+						Monitor.PulseAll(Queue);
+						return;
+					}
+				}
+				restart = true;
+			}
+			else if (sendFailed)
 			{
 				SendFailed = false;
 				restart = true;
@@ -884,6 +938,8 @@ public class UnitTestEngine : IDisposable
 			if (!restart)
 				return;
 
+			lock (Queue)
+				terminationCompleted = ExpectedTerminationCompleted;
 			KillVirtualMachine();
 			if (PhysicalEndpoint != null)
 			{
@@ -897,25 +953,32 @@ public class UnitTestEngine : IDisposable
 			}
 			lock (Queue)
 			{
-				ConnectionErrors++;
+				terminationCompleted = ExpectedTerminationCompleted;
+				if (!terminationCompleted)
+					ConnectionErrors++;
 				SendOneCount = 5;
 
-				if (Active.Count == 1 && !sendFailed)
+				if (!terminationCompleted)
 				{
-					var test = Active.Values.First();
-					test.Status = UnitTestStatus.FailedByCrash;
-					OutputStatus($"ERROR: {UnitTestSerializer.FormatUnitTestResult(test)}");
-					Errors++;
-					State.Completed++;
+					foreach (var test in Active.Values)
+					{
+						if (!test.ExpectsTermination)
+						{
+							if (Active.Count != 1)
+							{
+								RetryQueue.Enqueue(test);
+								continue;
+							}
+						}
+
+						test.Status = UnitTestStatus.FailedByCrash;
+						OutputStatus($"ERROR: {UnitTestSerializer.FormatUnitTestResult(test)}");
+						Errors++;
+						State.Completed++;
+					}
 					Active.Clear();
 					if (MosaSettings.UnitTestFailFast)
 						CancelOutstanding();
-				}
-				else
-				{
-					foreach (var test in Active.Values)
-						RetryQueue.Enqueue(test);
-					Active.Clear();
 				}
 
 				CheckAbort();
@@ -927,7 +990,14 @@ public class UnitTestEngine : IDisposable
 				OutputStatus("Re-starting engine...");
 				if (WorkerCount == 1)
 					MosaSettings.EmulatorSerialPort++;
-				if (!StartEngine() && !Stopping)
+				var started = StartEngine();
+				lock (Queue)
+				{
+					if (terminationCompleted)
+						ExpectedTerminationCompleted = false;
+					Monitor.PulseAll(Queue);
+				}
+				if (!started && !Stopping)
 					RetireWorker();
 			}
 		}
@@ -948,10 +1018,29 @@ public class UnitTestEngine : IDisposable
 			{
 				OutputStatus($"WARNING: QEMU restart attempts exhausted; remaining tests will continue on available workers. Outstanding tests transferred to worker {replacement.WorkerNumber}.");
 				foreach (var test in Active.Values)
+				{
+					if (test.ExpectsTermination)
+					{
+						test.Status = UnitTestStatus.FailedByCrash;
+						Errors++;
+						State.Completed++;
+						continue;
+					}
 					replacement.RetryQueue.Enqueue(test);
+				}
 				Active.Clear();
 				while (RetryQueue.Count != 0)
-					replacement.RetryQueue.Enqueue(RetryQueue.Dequeue());
+				{
+					var test = RetryQueue.Dequeue();
+					if (test.ExpectsTermination)
+					{
+						test.Status = UnitTestStatus.FailedByCrash;
+						Errors++;
+						State.Completed++;
+					}
+					else
+						replacement.RetryQueue.Enqueue(test);
+				}
 			}
 			Monitor.PulseAll(Queue);
 		}
@@ -967,16 +1056,20 @@ public class UnitTestEngine : IDisposable
 
 	private void MessageCallBack(Stream source, int id, ulong data)
 	{
+		var connectionGeneration = DebugServerEngine.ConnectionGeneration;
 		if (id == 0)
 		{
-			if (source == DebugServerEngine.Stream)
-				Ready = true;
+			lock (Queue)
+			{
+				if (source == DebugServerEngine.Stream && connectionGeneration == DebugServerEngine.ConnectionGeneration)
+					Ready = true;
+			}
 			return;
 		}
 
 		lock (Queue)
 		{
-			if (source != DebugServerEngine.Stream || Aborted || Stopping || Unavailable)
+			if (source != DebugServerEngine.Stream || connectionGeneration != DebugServerEngine.ConnectionGeneration || Aborted || Stopping || Unavailable)
 				return;
 
 			// Fail-fast cancels the rest of the batch, whose responses can still arrive.
@@ -994,6 +1087,13 @@ public class UnitTestEngine : IDisposable
 			WatchDog.Restart();
 
 			unittest.SerializedResult = data;
+
+			if (unittest.ExpectsTermination)
+			{
+				CompleteExpectedTermination(unittest, data);
+				Monitor.PulseAll(Queue);
+				return;
+			}
 
 			Active.Remove(id);
 
@@ -1035,6 +1135,30 @@ public class UnitTestEngine : IDisposable
 
 			Monitor.PulseAll(Queue);
 		}
+	}
+
+	private void CompleteExpectedTermination(UnitTest unittest, ulong data)
+	{
+		var expected = Mosa.UnitTests.TerminationTrace.ResponseMagic | Mosa.UnitTests.TerminationTrace.TypeMask | unittest.ExpectedTerminationTrace;
+		Active.Remove(unittest.UnitTestID);
+		State.Completed++;
+
+		ExpectedTerminationCompleted = true;
+		if (data == expected)
+		{
+			unittest.Status = UnitTestStatus.Passed;
+		}
+		else
+		{
+			unittest.Status = UnitTestStatus.Failed;
+			Errors++;
+			OutputStatus($"ERROR: Expected pre-termination response 0x{expected:X16}, received 0x{data:X16}: {unittest.FullMethodName}");
+			if (MosaSettings.UnitTestFailFast)
+				CancelOutstanding();
+			CheckAbort();
+		}
+
+		DebugServerEngine.Disconnect();
 	}
 
 	private void CancelOutstanding()

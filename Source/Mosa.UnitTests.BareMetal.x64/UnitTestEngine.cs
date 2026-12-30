@@ -102,6 +102,7 @@ public static class UnitTestEngine
 							Native.Set32(stackBase + slot * 8 + 4, high);
 						}
 
+						TerminationObserver.BeginTest(id);
 						ulong result;
 						switch (resultType)
 						{
@@ -122,6 +123,7 @@ public static class UnitTestEngine
 						}
 
 						SendResponse(id, result);
+						TerminationObserver.EndTest();
 					}
 
 					batchCount = 0;

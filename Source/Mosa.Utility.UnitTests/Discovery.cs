@@ -40,7 +40,9 @@ public class Discovery
 			if (FaultFixtureGuard.RequiresValidation(method))
 				FaultFixtureGuard.Validate();
 
-			foreach (var attribute in GetUnitTestAttributes(method))
+			var attributes = GetUnitTestAttributes(method).ToArray();
+			ValidateTerminationDeclaration(method, fullMethodName, attributes);
+			foreach (var attribute in attributes)
 			{
 				foreach (var paramValues in GetParameters(attribute))
 				{
@@ -54,12 +56,59 @@ public class Discovery
 
 					unitTests.Add(unitTest);
 
-					GetExpectedResult(unitTest);
+					if (attribute.ExpectTermination)
+						GetExpectedTermination(unitTest);
+					else
+						GetExpectedResult(unitTest);
 				}
 			}
 		}
 
 		return unitTests;
+	}
+
+	private static void ValidateTerminationDeclaration(MethodInfo method, string fullMethodName, MosaUnitTestAttribute[] attributes)
+	{
+		var selected = attributes.Where(attribute => attribute.ExpectTermination).ToArray();
+		if (selected.Length == 0)
+			return;
+		if (selected.Length != 1 || attributes.Length != 1 || !method.IsStatic || method.IsGenericMethodDefinition
+			|| method.ReturnType != typeof(void) || method.GetParameters().Length != 0 || selected[0].Series != null
+			|| selected[0].ParamCount != 0)
+			throw new InvalidOperationException($"Expected-termination test {fullMethodName} must have one attribute and be static, non-generic, parameterless, and void.");
+		if (selected[0].ExpectedTerminationTrace <= 0 || ((ulong)selected[0].ExpectedTerminationTrace & ~TerminationTrace.TraceMask) != 0)
+			throw new InvalidOperationException($"Expected-termination test {fullMethodName} has an invalid cleanup trace.");
+		TerminationTrace.ValidateDeclaredTrace((ulong)selected[0].ExpectedTerminationTrace);
+	}
+
+	private static void GetExpectedTermination(UnitTestInfo unitTest)
+	{
+		TerminationTrace.ExecuteIsolated(() =>
+		{
+			var method = unitTest.MethodInfo;
+			TerminationTrace.Reset();
+			try
+			{
+				method.Invoke(null, null);
+				throw new InvalidOperationException($"Expected-termination test {unitTest.FullMethodName} returned normally.");
+			}
+			catch (TargetInvocationException exception)
+			{
+				var actual = exception.InnerException;
+				var expectedType = TerminationTrace.ExpectedException;
+				if (expectedType == null || actual == null || actual.GetType() != expectedType || TerminationTrace.Overflow || !TerminationTrace.IsArmed)
+					throw new InvalidOperationException($"Expected-termination test {unitTest.FullMethodName} did not produce its declared exception and valid cleanup trace.", actual);
+
+				unitTest.ExpectedTerminationException = expectedType;
+				unitTest.ExpectedTerminationTrace = TerminationTrace.Trace;
+				if (unitTest.ExpectedTerminationTrace != unchecked((ulong)unitTest.UnitTestAttribute.ExpectedTerminationTrace))
+					throw new InvalidOperationException($"Expected-termination test {unitTest.FullMethodName} cleanup trace does not match its declaration.");
+			}
+			finally
+			{
+				TerminationTrace.Reset();
+			}
+		});
 	}
 
 	private static IEnumerable<MosaUnitTestAttribute> GetUnitTestAttributes(MethodInfo method)

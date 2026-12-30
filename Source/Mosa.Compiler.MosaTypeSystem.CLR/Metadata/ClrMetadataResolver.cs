@@ -672,25 +672,56 @@ internal class ClrMetadataResolver
 		{
 			var clause = method.ExceptionBlocks[clauseIndex];
 			var parentSpan = long.MaxValue;
+			var funcletParentSpan = long.MaxValue;
 			for (var candidateIndex = 0; candidateIndex < method.ExceptionBlocks.Count; candidateIndex++)
 			{
 				if (candidateIndex == clauseIndex)
 					continue;
 
 				var candidate = method.ExceptionBlocks[candidateIndex];
-				if (candidate.TryStart > clause.TryStart || candidate.TryEnd < clause.TryEnd)
-					continue;
-
-				if (candidate.TryStart == clause.TryStart && candidate.TryEnd == clause.TryEnd && candidateIndex > clauseIndex)
-					continue;
-
-				var span = (long)candidate.TryEnd - candidate.TryStart;
-				if (span < parentSpan)
+				if (candidate.TryStart <= clause.TryStart && candidate.TryEnd >= clause.TryEnd
+					&& (candidate.TryStart != clause.TryStart || candidate.TryEnd != clause.TryEnd || candidateIndex < clauseIndex))
 				{
-					parentSpan = span;
-					clause.ParentClauseIndex = candidateIndex;
+					var span = (long)candidate.TryEnd - candidate.TryStart;
+					if (span < parentSpan)
+					{
+						parentSpan = span;
+						clause.ParentClauseIndex = candidateIndex;
+					}
+				}
+
+				var handlerStart = clause.ExceptionHandlerType == ExceptionHandlerType.Filter && clause.FilterStart.HasValue
+					? clause.FilterStart.Value
+					: clause.HandlerStart;
+				var candidateHandlerStart = candidate.ExceptionHandlerType == ExceptionHandlerType.Filter && candidate.FilterStart.HasValue
+					? candidate.FilterStart.Value
+					: candidate.HandlerStart;
+				if (candidateHandlerStart <= handlerStart && candidate.HandlerEnd >= clause.HandlerEnd
+					&& (candidateHandlerStart != handlerStart || candidate.HandlerEnd != clause.HandlerEnd || candidateIndex < clauseIndex))
+				{
+					var span = (long)candidate.HandlerEnd - candidateHandlerStart;
+					if (span < funcletParentSpan)
+					{
+						funcletParentSpan = span;
+						clause.FuncletParentClauseIndex = candidateIndex;
+					}
 				}
 			}
+		}
+
+		for (var clauseIndex = 0; clauseIndex < method.ExceptionBlocks.Count; clauseIndex++)
+		{
+			var parentIndex = method.ExceptionBlocks[clauseIndex].FuncletParentClauseIndex;
+			for (var depth = 0; parentIndex >= 0 && depth < method.ExceptionBlocks.Count; depth++)
+			{
+				if (parentIndex == clauseIndex)
+					throw new InvalidDataException($"Cyclic exception funclet ownership in {methodDef.FullName}");
+
+				parentIndex = method.ExceptionBlocks[parentIndex].FuncletParentClauseIndex;
+			}
+
+			if (parentIndex >= 0)
+				throw new InvalidDataException($"Cyclic exception funclet ownership in {methodDef.FullName}");
 		}
 
 		method.MaxStack = methodDef.Body.MaxStack;

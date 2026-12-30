@@ -12,12 +12,19 @@ public static class ExceptionDispatcher
 	public static void Dispatch(ExceptionDispatchPlatform platform, Pointer exceptionObject, Pointer initialStackFrame)
 	{
 		var exceptionType = new TypeDefinition(Internal.GetTypeDefinition(exceptionObject));
-		var stackFrame = initialStackFrame;
-		var hasActiveFilter = TryFindActiveFilter(platform, initialStackFrame, out var activeFilter, out var hasUnvalidatedFunclet);
-		if (hasUnvalidatedFunclet)
-			Internal.Fault(0XBAD00003);
+		if (initialStackFrame.IsNull)
+		{
+			Internal.NotifyUnhandledException(exceptionObject);
+			platform.UnhandledException(exceptionObject, 0, initialStackFrame);
+			return;
+		}
 
+		var stackBounds = StackBoundsSupport.GetBounds(initialStackFrame);
+		var stackFrame = initialStackFrame;
+		var hasActiveFilter = TryFindActiveFilter(platform, initialStackFrame, stackBounds, out var activeFilter, out var activeCleanup);
 		var boundaryFrame = hasActiveFilter ? activeFilter.BoundaryFrame : Pointer.Zero;
+		var abandonedCleanup = activeCleanup.IsValid ? activeCleanup.Region : new ProtectedRegionDefinition(Pointer.Zero);
+		var abandonedCleanupFrame = activeCleanup.IsValid ? activeCleanup.Context.ProtectedFrame : Pointer.Zero;
 		var storage = new ExceptionDispatchContextStorage();
 		var context = new ExceptionDispatchContext(Intrinsic.GetValueTypeAddress(ref storage));
 		var accepted = new ExceptionDispatchState();
@@ -29,15 +36,16 @@ public static class ExceptionDispatcher
 			if (hasActiveFilter && stackFrame == boundaryFrame)
 				break;
 
-			var returnAddress = Internal.GetReturnAddressFromStackFrame(stackFrame);
-			if (returnAddress.IsNull)
+			var header = ReadFrame(stackFrame, stackFrame, stackBounds);
+			if (header.Status == StackFrameReadStatus.Terminal || header.ReturnAddress == 0)
 				break;
 
-			var method = Internal.GetMethodDefinitionViaMethodExceptionLookup(returnAddress);
+			var callAddress = new Pointer(header.ReturnAddress) - platform.CallSiteOffset;
+			var method = Internal.GetMethodDefinitionViaMethodExceptionLookup(callAddress);
 			if (!method.IsNull)
 			{
-				var protectedFrame = Internal.GetPreviousStackFrame(stackFrame);
-				var addressOffset = (uint)method.Method.GetOffset(returnAddress - platform.CallSiteOffset);
+				var protectedFrame = new Pointer(header.PreviousFrame);
+				var addressOffset = (uint)method.Method.GetOffset(callAddress);
 				if (SearchMethod(platform, method, protectedFrame, addressOffset,
 					exceptionObject, exceptionType, ref context, out var region))
 				{
@@ -45,13 +53,20 @@ public static class ExceptionDispatcher
 					accepted.Method = method;
 					accepted.Region = region;
 					accepted.ProtectedFrame = protectedFrame;
+					accepted.AddressOffset = addressOffset;
 					handlerAccepted = true;
 					break;
 				}
 			}
 
-			stackFrame = Internal.GetPreviousStackFrame(stackFrame);
+			stackFrame = new Pointer(header.PreviousFrame);
+			if (stackFrame.IsNull)
+				break;
 		}
+
+		var isLocalHandler = activeCleanup.IsValid && handlerAccepted && IsLocalHandler(accepted, activeCleanup.Context);
+		if (activeCleanup.IsValid && !isLocalHandler)
+			RestoreAbandonedCleanup(activeCleanup.Context);
 
 		stackFrame = initialStackFrame;
 		for (var i = 0u; ; i++)
@@ -62,58 +77,75 @@ public static class ExceptionDispatcher
 				break;
 			}
 
-			var returnAddress = Internal.GetReturnAddressFromStackFrame(stackFrame);
-			if (returnAddress.IsNull)
+			var header = ReadFrame(stackFrame, stackFrame, stackBounds);
+			if (header.Status == StackFrameReadStatus.Terminal || header.ReturnAddress == 0)
 			{
 				if (!handlerAccepted)
+				{
+					Internal.NotifyUnhandledException(exceptionObject);
 					platform.UnhandledException(exceptionObject, i, initialStackFrame);
+				}
 
 				break;
 			}
 
-			var method = Internal.GetMethodDefinitionViaMethodExceptionLookup(returnAddress);
+			var returnAddress = new Pointer(header.ReturnAddress);
+			var method = Internal.GetMethodDefinitionViaMethodExceptionLookup(returnAddress - platform.CallSiteOffset);
 			if (!method.IsNull)
 			{
-				var protectedFrame = Internal.GetPreviousStackFrame(stackFrame);
+				var protectedFrame = new Pointer(header.PreviousFrame);
 				var addressOffset = (uint)method.Method.GetOffset(returnAddress - platform.CallSiteOffset);
 				var isAcceptedFrame = handlerAccepted && stackFrame == accepted.StackFrame;
 
 				UnwindMethod(platform, method, protectedFrame, addressOffset, exceptionObject,
-					isAcceptedFrame ? accepted.Region : new ProtectedRegionDefinition(Pointer.Zero), ref context);
+					isAcceptedFrame ? accepted.Region : new ProtectedRegionDefinition(Pointer.Zero), ref context,
+					protectedFrame == abandonedCleanupFrame ? abandonedCleanup : new ProtectedRegionDefinition(Pointer.Zero));
 
 				if (isAcceptedFrame)
 					break;
 			}
 
-			stackFrame = Internal.GetPreviousStackFrame(stackFrame);
+			stackFrame = new Pointer(header.PreviousFrame);
+			if (stackFrame.IsNull)
+				break;
 		}
 
 		if (handlerAccepted)
-			JumpToHandler(platform, accepted.Method, accepted.ProtectedFrame, accepted.Region, exceptionObject);
+			JumpToHandler(platform, accepted.Method, accepted.ProtectedFrame, accepted.Region, exceptionObject, isLocalHandler);
 
+		Internal.NotifyUnhandledException(exceptionObject);
 		platform.UnhandledException(exceptionObject, 0, initialStackFrame);
 		Internal.Fault(0XBAD00002);
 	}
 
+	private static StackFrameHeader ReadFrame(Pointer stackFrame, Pointer minimumPreviousFrame, StackFrameBounds stackBounds)
+	{
+		var header = StackFrameWalker.Read(new NativeStackFrameWords(), stackFrame.ToUInt64(), (uint)Pointer.Size,
+			stackBounds, minimumPreviousFrame.IsNull ? null : minimumPreviousFrame.ToUInt64());
+		if (header.Status == StackFrameReadStatus.Invalid)
+			Internal.Fault(0XBAD00003, stackFrame.ToUInt32());
+
+		return header;
+	}
+
 	private static bool TryFindActiveFilter(ExceptionDispatchPlatform platform, Pointer initialStackFrame,
-		out ActiveExceptionFilter active, out bool hasUnvalidatedFunclet)
+		StackFrameBounds stackBounds, out ActiveExceptionFilter active, out ActiveExceptionFilter activeCleanup)
 	{
 		active = new ActiveExceptionFilter();
-		hasUnvalidatedFunclet = false;
+		activeCleanup = new ActiveExceptionFilter();
 		var stackFrame = initialStackFrame;
+		if (TryFindDirectFunclet(platform, initialStackFrame, stackBounds, out activeCleanup))
+			return false;
 
-		for (var depth = 0u; depth < 1024 && !stackFrame.IsNull; depth++)
+		while (!stackFrame.IsNull)
 		{
-			var returnAddress = Internal.GetReturnAddressFromStackFrame(stackFrame);
-			if (returnAddress.IsNull)
-			{
-				stackFrame = Pointer.Zero;
+			var header = ReadFrame(stackFrame, stackFrame, stackBounds);
+			if (header.Status == StackFrameReadStatus.Terminal || header.ReturnAddress == 0)
 				break;
-			}
 
-			var callAddress = returnAddress - platform.CallSiteOffset;
+			var callAddress = new Pointer(header.ReturnAddress) - platform.CallSiteOffset;
 			var method = Internal.GetMethodDefinitionViaMethodExceptionLookup(callAddress);
-			var protectedFrame = Internal.GetPreviousStackFrame(stackFrame);
+			var protectedFrame = new Pointer(header.PreviousFrame);
 			if (method.IsNull || protectedFrame.IsNull || method.ExceptionDispatchContextOffset == 0)
 			{
 				stackFrame = protectedFrame;
@@ -129,7 +161,10 @@ public static class ExceptionDispatcher
 
 			if ((context.Phase & ExceptionDispatchLayout.CleanupActive) != 0)
 			{
-				hasUnvalidatedFunclet = true;
+				activeCleanup.BoundaryFrame = stackFrame;
+				activeCleanup.Context = context;
+				activeCleanup.Region = new ProtectedRegionDefinition(context.CurrentRegion);
+				activeCleanup.IsValid = true;
 				return false;
 			}
 
@@ -141,18 +176,12 @@ public static class ExceptionDispatcher
 
 			var region = new ProtectedRegionDefinition(context.CurrentRegion);
 			if (region.IsNull || region.HandlerType != ExceptionHandlerType.Filter)
-			{
-				hasUnvalidatedFunclet = true;
 				return false;
-			}
 
 			var addressOffset = (uint)method.Method.GetOffset(callAddress);
 			var funclets = new ExceptionFuncletTable(method.ExceptionFuncletTable);
 			if (funclets.IsNull || !funclets.Contains(region.ClauseIndex, addressOffset))
-			{
-				hasUnvalidatedFunclet = true;
 				return false;
-			}
 
 			active.BoundaryFrame = stackFrame;
 			active.Context = context;
@@ -161,10 +190,85 @@ public static class ExceptionDispatcher
 			return true;
 		}
 
-		// Reaching the scan limit does not prove that a funclet is active.
-		// Ordinary legacy dispatch must remain valid on deep stacks.
-		hasUnvalidatedFunclet = false;
 		return false;
+	}
+
+	private static bool TryFindDirectFunclet(ExceptionDispatchPlatform platform, Pointer stackFrame,
+		StackFrameBounds stackBounds, out ActiveExceptionFilter activeCleanup)
+	{
+		activeCleanup = new ActiveExceptionFilter();
+		if (stackFrame.IsNull)
+			return false;
+
+		var header = ReadFrame(stackFrame, stackFrame, stackBounds);
+		if (header.Status != StackFrameReadStatus.Valid || header.ReturnAddress == 0)
+			return false;
+
+		var method = Internal.GetMethodDefinitionViaMethodExceptionLookup(new Pointer(header.ReturnAddress) - platform.CallSiteOffset);
+		var protectedFrame = new Pointer(header.PreviousFrame);
+		if (method.IsNull || protectedFrame.IsNull || method.ExceptionDispatchContextOffset == 0)
+			return false;
+
+		var context = new ExceptionDispatchContext(protectedFrame.LoadPointer(method.ExceptionDispatchContextOffset));
+		if (context.Address.IsNull || context.Method != method.Ptr || context.ProtectedFrame != protectedFrame)
+			return false;
+
+		if ((context.Phase & ExceptionDispatchLayout.CleanupActive) == 0)
+			return false;
+
+		activeCleanup.BoundaryFrame = stackFrame;
+		activeCleanup.Context = context;
+		activeCleanup.Region = new ProtectedRegionDefinition(context.CurrentRegion);
+		activeCleanup.IsValid = true;
+		return true;
+	}
+
+	private static bool IsLocalHandler(ExceptionDispatchState accepted, ExceptionDispatchContext cleanup)
+	{
+		if (accepted.Method.Ptr != cleanup.Method || accepted.ProtectedFrame != cleanup.ProtectedFrame)
+			return false;
+
+		var candidate = accepted.Region;
+		var owner = new ProtectedRegionDefinition(cleanup.CurrentRegion);
+		if (candidate.FuncletParentClauseIndex == owner.ClauseIndex)
+			return true;
+
+		var parentIndex = candidate.FuncletParentClauseIndex;
+		var table = accepted.Method.ProtectedRegionTable;
+		for (var depth = 0u; parentIndex != uint.MaxValue && depth < table.NumberOfClauses; depth++)
+		{
+			if (parentIndex == owner.ClauseIndex)
+				return true;
+
+			var found = false;
+			for (uint index = 0; index < table.NumberOfRegions; index++)
+			{
+				var parent = table.GetProtectedRegionDefinition(index);
+				if (parent.ClauseIndex != parentIndex)
+					continue;
+
+				parentIndex = parent.FuncletParentClauseIndex;
+				found = true;
+				break;
+			}
+
+			if (!found)
+				break;
+		}
+
+		return false;
+	}
+
+	private static void RestoreAbandonedCleanup(ExceptionDispatchContext context)
+	{
+		var frame = context.ProtectedFrame;
+		var previousContext = context.PreviousContext;
+		var previousObject = context.PreviousObject;
+
+		(frame + context.ContextSlotOffset).StorePointer(previousContext);
+		(frame + context.ObjectSlotOffset).StorePointer(previousObject);
+		context.Phase = (context.Phase & ~ExceptionDispatchLayout.CleanupActive) | ExceptionDispatchLayout.CleanupAbandoned;
+		context.CompletionStatus = ExceptionDispatchLayout.CleanupEscape;
 	}
 
 	private static bool SearchMethod(ExceptionDispatchPlatform platform, MethodDefinition method, Pointer protectedFrame,
@@ -216,7 +320,8 @@ public static class ExceptionDispatcher
 	}
 
 	private static void UnwindMethod(ExceptionDispatchPlatform platform, MethodDefinition method, Pointer protectedFrame,
-		uint addressOffset, Pointer exceptionObject, ProtectedRegionDefinition accepted, ref ExceptionDispatchContext context)
+		uint addressOffset, Pointer exceptionObject, ProtectedRegionDefinition accepted, ref ExceptionDispatchContext context,
+		ProtectedRegionDefinition abandonedCleanup)
 	{
 		context.ProtectedFrame = protectedFrame;
 		context.Method = method.Ptr;
@@ -232,6 +337,9 @@ public static class ExceptionDispatcher
 		{
 			var region = FindRegion(table, count, clause, addressOffset);
 			if (region.IsNull || !Internal.IsExceptionCleanup(region))
+				continue;
+
+			if (!abandonedCleanup.IsNull && region.ClauseIndex == abandonedCleanup.ClauseIndex)
 				continue;
 
 			if (!accepted.IsNull && !IsCleanupRequired(table, count, accepted, region))
@@ -308,8 +416,14 @@ public static class ExceptionDispatcher
 	}
 
 	private static void JumpToHandler(ExceptionDispatchPlatform platform, MethodDefinition method, Pointer protectedFrame,
-		ProtectedRegionDefinition accepted, Pointer exceptionObject)
+		ProtectedRegionDefinition accepted, Pointer exceptionObject, bool isLocalHandler)
 	{
+		if (isLocalHandler)
+		{
+			platform.LocalHandlerJump(method.Method + accepted.HandlerOffset, protectedFrame, exceptionObject);
+			return;
+		}
+
 		var stackSize = method.StackSize & 0xFFFF;
 		var newStack = protectedFrame - stackSize;
 		platform.FrameJump(method.Method + accepted.HandlerOffset, newStack, protectedFrame, exceptionObject);
