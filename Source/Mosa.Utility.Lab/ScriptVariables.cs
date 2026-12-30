@@ -12,7 +12,11 @@ public sealed class ScriptVariables
 		"home", "scriptdir", "instance", "port", "sequence", "random-mac", "date", "time",
 	};
 
-	private readonly LabHost host;
+	private readonly string home;
+	private readonly string instance;
+	private readonly string port;
+	private readonly Func<string, bool> macRegistered;
+	private readonly Func<DateTimeOffset> localClock;
 	private readonly string scriptDirectory;
 	private readonly Dictionary<string, string> values = new Dictionary<string, string>(StringComparer.Ordinal);
 	private readonly HashSet<string> passed = new HashSet<string>(StringComparer.Ordinal);
@@ -26,9 +30,19 @@ public sealed class ScriptVariables
 	}
 
 	internal ScriptVariables(LabHost host, string path, IReadOnlyDictionary<string, string> passedIn, Func<int> nextMacSuffix)
+		: this(host.Options.Home, host.InstanceId, host.BoundPort.ToString(CultureInfo.InvariantCulture), path, passedIn,
+			mac => host.Devices.Find(mac) != null, nextMacSuffix, () => DateTimeOffset.Now)
 	{
-		this.host = host;
-		this.nextMacSuffix = nextMacSuffix;
+	}
+
+	internal ScriptVariables(string home, string instance, string port, string path, IReadOnlyDictionary<string, string> passedIn, Func<string, bool> macRegistered, Func<int> nextMacSuffix = null, Func<DateTimeOffset> localClock = null)
+	{
+		this.home = home;
+		this.instance = instance;
+		this.port = port;
+		this.macRegistered = macRegistered;
+		this.localClock = localClock;
+		this.nextMacSuffix = nextMacSuffix ?? (() => Random.Shared.Next(0x1000000));
 		scriptDirectory = Path.GetDirectoryName(Path.GetFullPath(path));
 
 		if (passedIn == null)
@@ -121,17 +135,20 @@ public sealed class ScriptVariables
 	{
 		return name switch
 		{
-			"home" => host.Options.Home,
+			"home" => home,
 			"scriptdir" => scriptDirectory,
-			"instance" => host.InstanceId,
-			"port" => host.BoundPort.ToString(CultureInfo.InvariantCulture),
+			"instance" => instance,
+			"port" => port,
 			"sequence" => (sequence++).ToString(CultureInfo.InvariantCulture),
 			"random-mac" => RandomMac(),
-			"date" => DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-			"time" => DateTime.Now.ToString("HH-mm-ss", CultureInfo.InvariantCulture),
+			"date" => LocalClock().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+			"time" => LocalClock().ToString("HH-mm-ss", CultureInfo.InvariantCulture),
 			_ => values.TryGetValue(name, out var value) ? value : throw new LabException("bad-value", $"undefined variable @{name}."),
 		};
 	}
+
+	private DateTimeOffset LocalClock()
+		=> localClock != null ? localClock() : throw new LabException("clock-unavailable", "The lab's local clock is unavailable.");
 
 	private string RandomMac()
 	{
@@ -143,7 +160,7 @@ public sealed class ScriptVariables
 			var suffix = nextMacSuffix();
 			var mac = $"52-54-00-{suffix >> 16:x2}-{(suffix >> 8) & 255:x2}-{suffix & 255:x2}";
 
-			if (host.Devices.Find(mac) == null && generatedMacs.Add(mac))
+			if (!macRegistered(mac) && generatedMacs.Add(mac))
 				return mac;
 		}
 	}

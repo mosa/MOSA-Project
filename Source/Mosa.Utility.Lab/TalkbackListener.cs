@@ -147,6 +147,24 @@ internal sealed class TalkbackListener : IDisposable
 
 	private void Route(Run run, byte[] chunk)
 	{
+		if (run.ShutdownRequested)
+		{
+			lock (run)
+			{
+				var text = run.ShutdownReply + Encoding.ASCII.GetString(chunk);
+				var lines = text.Split('\n');
+				foreach (var line in lines[..^1])
+				{
+					var reply = line.Trim();
+					if (reply is "shutdown-ack" or "shutdown accepted" or "ack shutdown"
+						|| reply.Contains("shutdown.accepted", StringComparison.Ordinal))
+						run.GuestShutdownAcknowledged = true;
+				}
+
+				run.ShutdownReply = lines[^1].Length <= 256 ? lines[^1] : lines[^1][^256..];
+			}
+		}
+
 		if (run.Device.SerialSource is UdpSerialSource udpSource)
 		{
 			udpSource.Feed(chunk);

@@ -23,6 +23,9 @@ public sealed class LabHost : IDisposable
 	private int runSequence;
 
 	private bool disposed;
+	private bool ownsInstanceRecord;
+
+	internal int ShutdownTimeoutSeconds { get; set; } = 30;
 
 	public static string ToolVersion => typeof(LabHost).Assembly.GetName().Version?.ToString() ?? "0.0.0";
 
@@ -320,7 +323,7 @@ public sealed class LabHost : IDisposable
 	{
 		await Task.Delay(TimeSpan.FromSeconds(run.TimeoutSeconds));
 
-		if (run.Finished)
+		if (run.Finished || disposed)
 			return;
 
 		run.TimedOut = true;
@@ -344,26 +347,65 @@ public sealed class LabHost : IDisposable
 	// Finishes a run exactly once, on whatever exit path arrived
 	// first (child exit, with timeout/abort flags already set by
 	// their watchers). Power-down is attempted on every path.
-	private async Task FinishRunAsync(Run run, int exitCode)
+	private Task FinishRunAsync(Run run, int exitCode)
 	{
-		if (run.Finished)
-			return;
+		lock (run)
+		{
+			if (run.FinishTask != null)
+				return run.FinishTask;
 
+			if (run.Finished)
+				return Task.CompletedTask;
+
+			var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+			run.FinishTask = completion.Task;
+			_ = CompleteRunAsync();
+			return run.FinishTask;
+
+			async Task CompleteRunAsync()
+			{
+				try
+				{
+					await FinishRunCoreAsync(run, exitCode);
+					completion.SetResult();
+				}
+				catch (Exception exception)
+				{
+					try
+					{
+						log?.Write("run", $"device {run.Device.Name} run {run.Id}: finalization failed: {exception}");
+					}
+					catch (Exception loggingFailure)
+					{
+						exception = new IOException($"Run {run.Id} finalization and failure logging failed.", new AggregateException(exception, loggingFailure));
+					}
+
+					completion.SetException(exception);
+					// Observe faults for fire-and-forget callers; awaiting teardown still receives them.
+					_ = completion.Task.Exception;
+				}
+			}
+		}
+	}
+
+	private async Task FinishRunCoreAsync(Run run, int exitCode)
+	{
 		run.Finished = true;
 		run.ExitCode = exitCode;
 
 		var device = run.Device;
+		var finalizationFailures = new List<Exception>();
 
 		if (run.Physical)
 		{
-			run.SerialLogStream?.Dispose();
+			Attempt(() => run.SerialLogStream?.Dispose());
 			run.SerialLogStream = null;
-			Talkback.Unregister(run);
+			Attempt(() => Talkback.Unregister(run));
 
 			// Power-down is attempted on every exit path - for
 			// a plug the lab can switch, and never for a shared
 			// plug, which may be feeding another device.
-			if (device.Config is { PowerShared: false } && PowerDriver.Has(device, "plug"))
+			if (!disposed && device.Config is { PowerShared: false } && PowerDriver.Has(device, "plug"))
 			{
 				try
 				{
@@ -377,7 +419,16 @@ public sealed class LabHost : IDisposable
 		}
 
 		if (device.Qemu != null && device.Qemu.IsRunning)
-			await device.Qemu.StopAsync(true);
+		{
+			try
+			{
+				await device.Qemu.StopAsync(true);
+			}
+			catch (Exception exception) when (disposed)
+			{
+				finalizationFailures.Add(exception);
+			}
+		}
 
 		run.Stage = "validating";
 		SendRunEvent(run, $"stage=validating");
@@ -389,7 +440,7 @@ public sealed class LabHost : IDisposable
 		string detail = null;
 		IReadOnlyList<string> failures = Array.Empty<string>();
 		var serialLog = Path.Combine(run.Folder, "serial.log");
-		var serialText = File.Exists(serialLog) ? File.ReadAllText(serialLog) : "";
+		var serialText = !run.Aborted && File.Exists(serialLog) ? File.ReadAllText(serialLog) : "";
 
 		// Verdict precedence: the run's own endings outrank the
 		// guest-shutdown flag. The flag is a claim that the guest
@@ -430,18 +481,18 @@ public sealed class LabHost : IDisposable
 				detail = $"child-exited code={exitCode}";
 		}
 
-		WriteRunRecord(run, result);
-		WriteResultFile(run, result, failures);
+		Attempt(() => WriteRunRecord(run, result));
+		Attempt(() => WriteResultFile(run, result, failures));
 
 		var duration = (DateTimeOffset.Now - run.Started).TotalSeconds;
 
 		if (result == "PASS")
 		{
-			run.Owner.SendLine($"OK device={device.Name} run={run.Id} result=PASS duration={duration:F1} serial-bytes={run.SerialBytes}");
+			SendRunLine(run.Owner, $"OK device={device.Name} run={run.Id} result=PASS duration={duration:F1} serial-bytes={run.SerialBytes}");
 		}
 		else if (result == "ERROR" && run.GuestShutdown)
 		{
-			run.Owner.SendLine($"ERR run-failed device={device.Name} run={run.Id} result=ERROR stage={run.Stage} detail=\"guest-shutdown\"");
+			SendRunLine(run.Owner, $"ERR run-failed device={device.Name} run={run.Id} result=ERROR stage={run.Stage} detail=\"guest-shutdown\"");
 		}
 		else
 		{
@@ -450,14 +501,32 @@ public sealed class LabHost : IDisposable
 			if (detail != null)
 				line += $" detail={Channel.Quote(detail)}";
 
-			run.Owner.SendLine(line);
+			SendRunLine(run.Owner, line);
 		}
 
 		Log.Write("run", $"device {device.Name} run {run.Id} finished: {result} (exit {exitCode}, {run.SerialBytes} serial bytes).");
 
+		if (device.Qemu?.IsRunning != true)
+			Attempt(() => UnregisterChild(device));
+
+		Attempt(() => registry.PruneAllRuns(Config.KeepRuns, false));
+		device.CompleteRunLease(run);
 		device.ActiveRun = null;
-		UnregisterChild(device);
-		registry.PruneAllRuns(Config.KeepRuns, false);
+
+		if (finalizationFailures.Count != 0)
+			throw new IOException($"Run {run.Id} finalization incomplete: {string.Join("; ", finalizationFailures.Select(failure => failure.Message))}");
+
+		void Attempt(Action action)
+		{
+			try
+			{
+				action();
+			}
+			catch (Exception exception) when (disposed)
+			{
+				finalizationFailures.Add(exception);
+			}
+		}
 	}
 
 	private void WriteRunRecord(Run run, string result)
@@ -510,17 +579,29 @@ public sealed class LabHost : IDisposable
 
 	// Run events go to the run's owner; device events also reach
 	// followers (protocol 7). Unowned events live in the lab log.
+	private void SendRunLine(Session owner, string line)
+	{
+		try
+		{
+			owner.SendLine(line);
+		}
+		catch (Exception exception) when (disposed && exception is IOException or ObjectDisposedException)
+		{
+			log?.Write("teardown", $"run owner disconnected before notification: {exception.Message}");
+		}
+	}
+
 	internal void SendRunEvent(Run run, string eventText)
 	{
 		var line = $"* device={run.Device.Name} run={run.Id} {eventText}";
-		run.Owner.SendLine(line);
+		SendRunLine(run.Owner, line);
 
 		lock (sessions)
 		{
 			foreach (var session in sessions)
 			{
 				if (session != run.Owner && session.IsFollowing(run.Device))
-					session.SendLine(line);
+					SendRunLine(session, line);
 			}
 		}
 	}
@@ -668,12 +749,19 @@ public sealed class LabHost : IDisposable
 		ArgumentNullException.ThrowIfNull(options);
 
 		var host = new LabHost(options);
-		host.Startup();
 
 		try
 		{
+			host.Startup();
 			onListening?.Invoke(host);
 			host.RunStartupScripts();
+
+			if (!host.disposed && !host.Completion.IsCompleted)
+			{
+				host.log.Write("lab", $"instance {host.InstanceId} started on port {host.BoundPort}, home {options.Home}: {host.registry.Devices.Count} device(s), keep-runs {host.Config.KeepRuns}.");
+				_ = host.AcceptLoop();
+			}
+
 			return host;
 		}
 		catch
@@ -697,6 +785,9 @@ public sealed class LabHost : IDisposable
 	// device.txt lives by.
 	private void RunStartupScripts()
 	{
+		if (options.NoAutorun)
+			return;
+
 		if (options.ScriptPath != null)
 		{
 			ScriptExitCode = ScriptRunner.Run(this, options.ScriptPath, options.ScriptVariables);
@@ -704,6 +795,9 @@ public sealed class LabHost : IDisposable
 			if (ScriptExitCode == 2 && options.Automated)
 				RequestShutdown("startup script failed");
 		}
+
+		if (disposed || Completion.IsCompleted)
+			return;
 
 		var homeScript = Path.Combine(options.Home, "lab.script");
 
@@ -728,6 +822,14 @@ public sealed class LabHost : IDisposable
 	public bool SendGuestRequest(Device device, string word)
 	{
 		var run = device.ActiveRun;
+
+		if (run != null && word == "shutdown")
+		{
+			run.GuestShutdownAcknowledged = false;
+			run.ShutdownReply = "";
+			run.ShutdownRequested = true;
+		}
+
 		return run != null && Talkback != null && Talkback.Send(run, System.Text.Encoding.UTF8.GetBytes(word + "\n"));
 	}
 
@@ -782,7 +884,7 @@ public sealed class LabHost : IDisposable
 			{
 				disconnectedAt ??= DateTimeOffset.Now;
 
-				if (DateTimeOffset.Now - disconnectedAt.Value >= TimeSpan.FromMilliseconds(500))
+				if (run.GuestShutdownAcknowledged && DateTimeOffset.Now - disconnectedAt.Value >= TimeSpan.FromMilliseconds(500))
 					return true;
 			}
 			else
@@ -885,6 +987,7 @@ public sealed class LabHost : IDisposable
 		};
 
 		home.SaveInstanceRecord(record);
+		ownsInstanceRecord = true;
 
 		Config = home.LoadLabConfig();
 
@@ -911,10 +1014,6 @@ public sealed class LabHost : IDisposable
 		listener.Start();
 		BoundPort = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
 		Talkback = new TalkbackListener(this);
-
-		_ = AcceptLoop();
-
-		log.Write("lab", $"instance {instanceId} started on port {BoundPort}, home {options.Home}: {registry.Devices.Count} device(s), keep-runs {Config.KeepRuns}.");
 	}
 
 	private async Task AcceptLoop()
@@ -957,40 +1056,124 @@ public sealed class LabHost : IDisposable
 		return pipe.ClientEnd;
 	}
 
+	private async Task ShutDownDevicesAsync(List<Exception> failures)
+	{
+		foreach (var device in registry?.Devices.ToArray() ?? Array.Empty<Device>())
+		{
+			try
+			{
+				if (device.Config?.Kind == "physical"
+					&& (device.ActiveRun != null || device.LastPowerAction == "on" || GuestBound(device)))
+				{
+					var complied = false;
+					try
+					{
+						if (GuestBound(device) && SendGuestRequest(device, "shutdown"))
+							complied = await WaitGuestShutdownAsync(device, ShutdownTimeoutSeconds);
+					}
+					catch (Exception exception) when (exception is IOException or System.Net.Sockets.SocketException
+						or ObjectDisposedException or TimeoutException or OperationCanceledException)
+					{
+						log?.Write("teardown", $"device {device.Name}: guest request failed: {exception.Message}; attempting power-off.");
+					}
+
+					if (complied)
+					{
+						device.LastPowerAction = "off";
+						log?.Write("teardown", $"device {device.Name}: guest acknowledged shutdown and disconnected.");
+					}
+					else
+					{
+						PowerDriver.Off(this, device);
+					}
+				}
+				else if (device.Qemu?.IsRunning == true)
+				{
+					await device.Qemu.StopAsync(false);
+				}
+			}
+			catch (Exception exception)
+			{
+				failures.Add(new IOException($"Device {device.Name} shutdown failed: {exception.Message}", exception));
+			}
+		}
+	}
+
+	[System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1065:Do not raise exceptions in unexpected locations", Justification = "After all teardown actions, report incomplete device shutdown as LabException so the service exits with code 2 and retains its reconciliation record.")]
 	public void Dispose()
 	{
 		if (disposed)
 			return;
 
 		disposed = true;
+		var failures = new List<Exception>();
+		var runs = registry?.Devices.Select(device => device.ActiveRun).Where(run => run != null).ToArray() ?? Array.Empty<Run>();
 
-		Pxe?.Dispose();
-		Talkback?.Dispose();
-
-		// Children first (spec 4.2): QMP quit, then kill, so no
-		// QEMU outlives the lab.
-		foreach (var device in registry?.Devices ?? Array.Empty<Device>())
+		foreach (var run in runs)
 		{
-			if (device.Qemu != null && device.Qemu.IsRunning)
-				device.Qemu.StopAsync(true).GetAwaiter().GetResult();
+			lock (run)
+			{
+				if (!run.Finished)
+					run.Aborted = true;
+			}
 		}
 
-		listener?.Stop();
-		listener?.Dispose();
+		Attempt(() => ShutDownDevicesAsync(failures).GetAwaiter().GetResult());
+
+		foreach (var run in runs)
+			Attempt(() => FinishRunAsync(run, run.ExitCode ?? -1).GetAwaiter().GetResult());
+
+		foreach (var device in registry?.Devices.ToArray() ?? Array.Empty<Device>())
+		{
+			Attempt(() => device.SerialSource?.Dispose());
+			Attempt(() => device.Qemu?.Dispose());
+		}
+
+		Attempt(() => Pxe?.Dispose());
+		Attempt(() => Talkback?.Dispose());
+		Attempt(() => listener?.Stop());
+		Attempt(() => listener?.Dispose());
 
 		Session[] snapshot;
-
 		lock (sessions)
 			snapshot = sessions.ToArray();
 
 		foreach (var session in snapshot)
-			session.Dispose();
+			Attempt(session.Dispose);
 
-		// Total teardown (spec 4.2): the instance record exists on
-		// disk only while a lab lives, or where one died.
-		log?.Write("lab", "teardown: instance record cleared.");
-		home?.ClearInstanceRecord();
-		log?.Dispose();
+		foreach (var failure in failures.ToArray())
+			Attempt(() => log?.Write("teardown", failure.ToString()));
+
+		Attempt(() => log?.Dispose());
+
+		if (failures.Count == 0)
+		{
+			Attempt(() =>
+			{
+				if (ownsInstanceRecord && home != null && record != null)
+				{
+					var current = home.LoadInstanceRecord();
+					if (current != null && current.InstanceId == record.InstanceId)
+						home.ClearInstanceRecord();
+				}
+			});
+		}
+
 		completion.TrySetResult();
+
+		if (failures.Count != 0)
+			throw new LabException("teardown-incomplete", string.Join("; ", failures.Select(failure => failure.Message)));
+
+		void Attempt(Action action)
+		{
+			try
+			{
+				action();
+			}
+			catch (Exception exception)
+			{
+				failures.Add(exception);
+			}
+		}
 	}
 }

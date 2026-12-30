@@ -362,9 +362,9 @@ public sealed class QemuDevice : IDisposable
 		{
 			try
 			{
-				qmp.Quit();
+				await Task.Run(qmp.Quit).WaitAsync(TimeSpan.FromSeconds(3));
 			}
-			catch (Exception)
+			catch (Exception exception) when (exception is IOException or TimeoutException or ObjectDisposedException)
 			{
 				// Fall through to the kill.
 			}
@@ -378,7 +378,15 @@ public sealed class QemuDevice : IDisposable
 		}
 		catch (OperationCanceledException)
 		{
-			process.Kill(true);
+			try
+			{
+				process.Kill(true);
+			}
+			catch (InvalidOperationException) when (process.HasExited)
+			{
+			}
+
+			await process.WaitForExitAsync();
 		}
 	}
 

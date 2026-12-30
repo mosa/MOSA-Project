@@ -55,6 +55,19 @@ internal sealed class InteractiveConnection : IDisposable
 
 	public async Task<int> RunAsync()
 	{
+		var deadline = System.Diagnostics.Stopwatch.StartNew();
+
+		while (!await EnsureConnectedAsync(stop.Token))
+		{
+			if (deadline.Elapsed >= TimeSpan.FromSeconds(5))
+			{
+				WriteLine("(service startup timed out)");
+				return 2;
+			}
+
+			await Task.Delay(TimeSpan.FromMilliseconds(200), stop.Token);
+		}
+
 		var retry = RetryAsync(stop.Token);
 
 		try
@@ -70,11 +83,12 @@ internal sealed class InteractiveConnection : IDisposable
 					return 1;
 
 				var line = await read;
+				var trimmed = line?.Trim();
 
-				if (line == null || line == "q")
+				if (trimmed == null || trimmed is "q" or "quit" or "exit")
 					return 0;
 
-				if (line.Trim().Length == 0)
+				if (trimmed.Length == 0)
 					continue;
 
 				if (!await EnsureConnectedAsync(stop.Token))
@@ -135,7 +149,19 @@ internal sealed class InteractiveConnection : IDisposable
 				timeout.CancelAfter(TimeSpan.FromSeconds(2));
 				await candidate.ConnectAsync(host, port, timeout.Token);
 				var stream = candidate.GetStream();
+				var reader = new StreamReader(stream);
 				var newWriter = new StreamWriter(stream) { AutoFlush = true };
+				string greeting;
+
+				do
+				{
+					greeting = await reader.ReadLineAsync(timeout.Token) ?? throw new IOException("The lab closed the connection before its greeting.");
+
+					if (onLine(greeting))
+						WriteLine(greeting);
+				}
+				while (!greeting.StartsWith("* lab ready", StringComparison.Ordinal));
+
 				var target = selectedTarget();
 
 				if (connectedBefore && target != null)
@@ -146,7 +172,7 @@ internal sealed class InteractiveConnection : IDisposable
 				WriteLine(connectedBefore ? "(reconnected: new session; previous leases are gone)" : "(connected)");
 				connectedBefore = true;
 				outageReported = false;
-				_ = PumpAsync(candidate, new StreamReader(stream), cancellation);
+				_ = PumpAsync(candidate, reader, cancellation);
 				return true;
 			}
 			catch (Exception exception) when (exception is SocketException or IOException or OperationCanceledException)

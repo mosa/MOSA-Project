@@ -27,11 +27,8 @@ public class LabHostTests
 		}
 	}
 
-	[Theory]
-	[InlineData("shutdown")]
-	[InlineData("quit")]
-	[InlineData("exit")]
-	public async Task LabShutdownCommandsNotifySessionsAndTeardown(string command)
+	[Fact]
+	public async Task ShutdownCommandNotifiesSessionsAndTearsDown()
 	{
 		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
 
@@ -56,9 +53,9 @@ public class LabHostTests
 			Assert.StartsWith("OK", await Command("register name=vm kind=virtual-qemu arch=x86"));
 			Assert.Equal("OK selected=vm", await Command("select vm"));
 			Assert.StartsWith("ERR unsupported", await Command("shutdown device=vm"));
-			Assert.StartsWith("ERR bad-command", await Command(command + " unexpected"));
+			Assert.StartsWith("ERR bad-command", await Command("shutdown unexpected"));
 			Assert.False(host.Completion.IsCompleted);
-			Assert.Equal("OK lab shutting-down", await Command(command));
+			Assert.Equal("OK lab shutting-down", await Command("shutdown"));
 			Assert.Equal("* lab shutting-down", await observerReader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
 			await host.Completion.WaitAsync(TimeSpan.FromSeconds(5));
 			host.Dispose();
@@ -78,7 +75,7 @@ public class LabHostTests
 	[Theory]
 	[InlineData("quit")]
 	[InlineData("exit")]
-	public async Task ShutdownAliasesRejectDeviceArguments(string command)
+	public async Task QuitAndExitAreUnknownWireCommands(string command)
 	{
 		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
 
@@ -89,9 +86,59 @@ public class LabHostTests
 			using var reader = new StreamReader(client.GetStream());
 			using var writer = new StreamWriter(client.GetStream()) { AutoFlush = true };
 			Assert.StartsWith("* lab ready", await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
-			await writer.WriteLineAsync(command + " device=vm");
-			Assert.StartsWith("ERR bad-command", await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
+			await writer.WriteLineAsync(command);
+			Assert.StartsWith("ERR unknown-command", await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
 			Assert.False(host.Completion.IsCompleted);
+		}
+		finally
+		{
+			if (Directory.Exists(home))
+				Directory.Delete(home, true);
+		}
+	}
+
+	[Fact]
+	public void NoAutorunSkipsHandedAndHomeStartupScripts()
+	{
+		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
+		Directory.CreateDirectory(home);
+
+		var handed = Path.Combine(home, "handed.script");
+		File.WriteAllText(handed, "register name=handed-vm kind=virtual-qemu arch=x86\n");
+		File.WriteAllText(Path.Combine(home, "lab.script"), "register name=home-vm kind=virtual-qemu arch=x86\n");
+
+		try
+		{
+			using var host = LabHost.Start(new LabOptions(home, 0, null, handed, true, NoAutorun: true));
+			Assert.Empty(host.Devices.Devices);
+			Assert.Null(host.ScriptExitCode);
+		}
+		finally
+		{
+			if (Directory.Exists(home))
+				Directory.Delete(home, true);
+		}
+	}
+
+	[Fact]
+	public void DisposalDoesNotClearReplacementInstanceRecord()
+	{
+		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
+
+		try
+		{
+			var host = LabHost.Start(new LabOptions(home, 0, null, null, true));
+			var replacement = new InstanceRecord
+			{
+				InstanceId = "ZZZ-999",
+				Port = 12345,
+				LabPid = 999999,
+				LabStarted = DateTimeOffset.Now,
+			};
+			new LabHome(home).SaveInstanceRecord(replacement);
+
+			host.Dispose();
+			Assert.Equal("ZZZ-999", new LabHome(home).LoadInstanceRecord()?.InstanceId);
 		}
 		finally
 		{

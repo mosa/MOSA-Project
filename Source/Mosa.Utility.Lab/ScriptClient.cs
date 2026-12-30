@@ -1,82 +1,201 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 using System.Text;
 
 namespace Mosa.Utility.Lab;
 
-// The minimal protocol client a script runs on (spec 17.3: a
-// script is a non-interactive client). It speaks the same wire
-// protocol as any other client - greeting, one final response
-// per command, counted data blocks - over a loopback connection
-// to the lab it scripts.
 internal sealed class ScriptClient : IDisposable
 {
 	private readonly Stream stream;
+	private readonly Action<string> display;
+	private readonly Action<string> displayPayload;
 	private readonly List<byte> buffer = new List<byte>();
 	private readonly List<string> pendingRunResults = new List<string>();
+	private readonly object gate = new object();
+	private readonly TimeSpan partialFailureTimeout;
+	private List<string> response;
+	private int remaining;
+	private ExceptionDispatchInfo failure;
+	private bool stopOnError;
+	private bool disposed;
 
-	public ScriptClient(Stream stream)
+	public ScriptClient(Stream stream, Action<string> display = null, Action<string> displayPayload = null, string greeting = null, TimeSpan? partialFailureTimeout = null)
 	{
 		this.stream = stream;
-
-		// The greeting is the first line on the connection.
-		ReadLine();
+		this.display = display;
+		this.displayPayload = displayPayload;
+		this.partialFailureTimeout = partialFailureTimeout ?? TimeSpan.FromSeconds(30);
+		Greeting = greeting ?? ReadLine();
+		display?.Invoke(Greeting);
+		var pump = Task.Factory.StartNew(Pump, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+		_ = pump.ContinueWith(task =>
+		{
+			lock (gate)
+			{
+				failure = ExceptionDispatchInfo.Capture(task.Exception.InnerException);
+				Monitor.PulseAll(gate);
+			}
+		}, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
 	}
 
-	// Sends one command and reads until its final response,
-	// returning every line consumed along the way (feedback and
-	// reply data included); the last entry is the final response.
-	public List<string> Transact(string command, bool preserveRunResults = false)
+	public string Greeting { get; }
+
+	public List<string> Transact(string command, bool preserveRunResults = false, bool stopOnError = false)
 	{
-		var bytes = Encoding.UTF8.GetBytes(command + "\n");
-		stream.Write(bytes, 0, bytes.Length);
+		lock (gate)
+		{
+			ThrowIfFailed();
+			response = new List<string>();
+			remaining = ExpectedReplies(command);
+			this.stopOnError = stopOnError;
+			var bytes = Encoding.UTF8.GetBytes(command + "\n");
+			stream.Write(bytes, 0, bytes.Length);
 
-		var lines = new List<string>();
+			Stopwatch elapsed = null;
 
+			while (remaining > 0 && failure == null)
+			{
+				if (elapsed == null && response.Any(line => line.StartsWith("ERR ", StringComparison.Ordinal)))
+					elapsed = Stopwatch.StartNew();
+
+				if (elapsed == null)
+					Monitor.Wait(gate);
+				else
+				{
+					var left = partialFailureTimeout - elapsed.Elapsed;
+
+					if (left <= TimeSpan.Zero)
+						throw new IOException("The lab did not finish its multi-device response after an error.");
+
+					Monitor.Wait(gate, left);
+				}
+			}
+
+			if (remaining > 0 || (failure != null && failure.SourceException is not IOException and not ObjectDisposedException))
+				ThrowIfFailed();
+
+			var result = response;
+			response = null;
+			return result;
+		}
+	}
+
+	public string WaitForLine(Func<string, bool> matches, TimeSpan timeout)
+	{
+		var deadline = DateTime.UtcNow + timeout;
+
+		lock (gate)
+		{
+			while (true)
+			{
+				var index = pendingRunResults.FindIndex(line => matches(line));
+
+				if (index >= 0)
+				{
+					var result = pendingRunResults[index];
+					pendingRunResults.RemoveAt(index);
+					return result;
+				}
+
+				ThrowIfFailed();
+				var left = deadline - DateTime.UtcNow;
+
+				if (left <= TimeSpan.Zero)
+					return null;
+
+				Monitor.Wait(gate, left);
+			}
+		}
+	}
+
+	public string TakeRunResult(string runId)
+	{
+		lock (gate)
+		{
+			var index = pendingRunResults.FindIndex(line => line.Contains($" run={runId} "));
+
+			if (index < 0)
+				return null;
+
+			var result = pendingRunResults[index];
+			pendingRunResults.RemoveAt(index);
+			return result;
+		}
+	}
+
+	private static int ExpectedReplies(string command)
+	{
+		try
+		{
+			var tokens = Channel.Split(command);
+			var pairs = new Dictionary<string, string>(StringComparer.Ordinal);
+			Channel.ParsePairs(tokens, 1, pairs, new List<string>());
+
+			if (tokens.Count > 0 && tokens[0] == "run" && pairs.TryGetValue("device", out var devices) && devices.StartsWith('(') && devices.EndsWith(')'))
+			{
+				var count = devices[1..^1].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Length;
+
+				if (count == 0)
+					throw new ArgumentException("A run device list must not be empty.", nameof(command));
+
+				return count;
+			}
+		}
+		catch (LabException)
+		{
+		}
+
+		return 1;
+	}
+
+	private void Pump()
+	{
 		while (true)
 		{
 			var line = ReadLine();
+			display?.Invoke(line);
 
-			if (preserveRunResults && IsRunResult(line))
+			if (line.StartsWith("--- data", StringComparison.Ordinal))
 			{
-				pendingRunResults.Add(line);
+				ConsumeBlock(line);
 				continue;
 			}
 
-			lines.Add(line);
+			lock (gate)
+			{
+				if (IsRunResult(line))
+					pendingRunResults.Add(line);
+				else if (response != null && remaining > 0)
+				{
+					response.Add(line);
 
-			if (line.StartsWith("OK") || line.StartsWith("ERR"))
-				return lines;
+					if (line == "OK" || line.StartsWith("OK ") || line == "ERR" || line.StartsWith("ERR "))
+					{
+						if (line.StartsWith("ERR", StringComparison.Ordinal) && (stopOnError || !IsDeviceError(line)))
+							remaining = 0;
+						else
+							remaining--;
+					}
+				}
+
+				Monitor.PulseAll(gate);
+			}
 		}
 	}
 
-	// Reads until a line matches (used to await run verdicts,
-	// which arrive after the run command's own response).
-	public string WaitForLine(Func<string, bool> matches, TimeSpan timeout)
+	private static bool IsDeviceError(string line)
 	{
-		var index = pendingRunResults.FindIndex(line => matches(line));
+		var tokens = Channel.Split(line);
+		return tokens.Count >= 3 && tokens[1].StartsWith("device=", StringComparison.Ordinal)
+			&& tokens[2].StartsWith("code=", StringComparison.Ordinal);
+	}
 
-		if (index >= 0)
-		{
-			var pending = pendingRunResults[index];
-			pendingRunResults.RemoveAt(index);
-			return pending;
-		}
-
-		var deadline = DateTimeOffset.Now + timeout;
-
-		while (DateTimeOffset.Now < deadline)
-		{
-			var line = ReadLine();
-
-			if (matches(line))
-				return line;
-
-			if (IsRunResult(line))
-				pendingRunResults.Add(line);
-		}
-
-		return null;
+	private void ThrowIfFailed()
+	{
+		if (failure != null)
+			failure.Throw();
 	}
 
 	private static bool IsRunResult(string line)
@@ -92,56 +211,71 @@ internal sealed class ScriptClient : IDisposable
 			{
 				var line = Encoding.UTF8.GetString(buffer.Take(newline).ToArray()).TrimEnd('\r');
 				buffer.RemoveRange(0, newline + 1);
-
-				if (line.StartsWith("--- data"))
-				{
-					ConsumeBlock(line);
-					continue;
-				}
-
 				return line;
 			}
 
-			var chunk = new byte[8192];
-			var read = stream.Read(chunk, 0, chunk.Length);
-
-			if (read == 0)
-				throw new IOException("The lab closed the connection.");
-
-			buffer.AddRange(chunk.AsSpan(0, read).ToArray());
+			ReadMore();
 		}
 	}
 
 	private void ConsumeBlock(string header)
 	{
-		var bytes = 0;
+		var pairs = new Dictionary<string, string>(StringComparer.Ordinal);
+		Channel.ParsePairs(Channel.Split(header), 2, pairs, new List<string>());
 
-		foreach (var part in header.Split(' '))
+		if (!pairs.TryGetValue("bytes", out var text) || !int.TryParse(text, out var count) || count < 0)
+			throw new IOException("Invalid data block length.");
+
+		var decoder = Encoding.UTF8.GetDecoder();
+		var remainingBytes = count;
+
+		while (remainingBytes > 0)
 		{
-			if (part.StartsWith("bytes="))
-				bytes = int.Parse(part[6..]);
+			if (buffer.Count == 0)
+				ReadMore();
+
+			var length = Math.Min(remainingBytes, buffer.Count);
+			var bytes = buffer.Take(length).ToArray();
+			buffer.RemoveRange(0, length);
+			remainingBytes -= length;
+			var chars = new char[Encoding.UTF8.GetMaxCharCount(length)];
+			var decoded = decoder.GetChars(bytes, 0, bytes.Length, chars, 0, remainingBytes == 0);
+			displayPayload?.Invoke(new string(chars, 0, decoded));
 		}
 
-		// Payload plus its trailing newline, then the end line.
-		ReadExact(bytes + 1);
-		ReadLine();
+		if (buffer.Count == 0)
+			ReadMore();
+
+		if (buffer[0] != (byte)'\n')
+			throw new IOException("Invalid data block separator.");
+
+		buffer.RemoveAt(0);
+
+		var end = ReadLine();
+
+		if (end != Channel.DataEnd)
+			throw new IOException("Invalid data block end marker.");
+
+		display?.Invoke(end);
 	}
 
-	private void ReadExact(int count)
+	private void ReadMore()
 	{
-		while (buffer.Count < count)
-		{
-			var chunk = new byte[8192];
-			var read = stream.Read(chunk, 0, chunk.Length);
+		var chunk = new byte[8192];
+		var read = stream.Read(chunk, 0, chunk.Length);
 
-			if (read == 0)
-				throw new IOException("The lab closed the connection mid-block.");
+		if (read == 0)
+			throw new IOException("The lab closed the connection.");
 
-			buffer.AddRange(chunk.AsSpan(0, read).ToArray());
-		}
-
-		buffer.RemoveRange(0, count);
+		buffer.AddRange(chunk.AsSpan(0, read).ToArray());
 	}
 
-	public void Dispose() => stream?.Dispose();
+	public void Dispose()
+	{
+		if (disposed)
+			return;
+
+		disposed = true;
+		stream.Dispose();
+	}
 }

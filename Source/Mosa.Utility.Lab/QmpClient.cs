@@ -177,6 +177,21 @@ public sealed class QmpClient : IDisposable
 		{
 			// Connection closed or the client went away.
 		}
+		finally
+		{
+			FailPending();
+		}
+	}
+
+	private void FailPending()
+	{
+		lock (pending)
+		{
+			foreach (var completion in pending.Values)
+				completion.TrySetException(new IOException("QMP connection closed."));
+
+			pending.Clear();
+		}
 	}
 
 	private JsonDocument ReadMessage()
@@ -203,6 +218,7 @@ public sealed class QmpClient : IDisposable
 	public void Dispose()
 	{
 		disposed = true;
+		FailPending();
 		tcpListener?.Stop();
 		tcpListener?.Dispose();
 		unixListener?.Dispose();

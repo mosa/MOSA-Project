@@ -103,10 +103,8 @@ internal static class ConnectClient
 			case "reboot" or "b" when input == word:
 				return "reboot";
 
-			case "shutdown" or "d" when input == word:
-				// Bare protocol shutdown stops the LAB, not the
-				// guest - the alias means the guest, so it needs
-				// a target and names it explicitly.
+			case "d" when input == word:
+				// The shortcut targets a guest; bare shutdown stops the lab.
 				if (state.Target == null)
 				{
 					Console.WriteLine("(no target selected: bare shutdown would stop the lab, so nothing was sent - select a target first)");

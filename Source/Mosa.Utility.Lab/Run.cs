@@ -49,6 +49,14 @@ public sealed class Run
 
 	public bool GuestShutdown { get; set; }
 
+	public bool GuestShutdownAcknowledged { get; set; }
+
+	internal bool ShutdownRequested { get; set; }
+
+	internal string ShutdownReply { get; set; } = "";
+
+	internal Task FinishTask { get; set; }
+
 	public long SerialBytes { get; set; }
 
 	public int? ExitCode { get; set; }

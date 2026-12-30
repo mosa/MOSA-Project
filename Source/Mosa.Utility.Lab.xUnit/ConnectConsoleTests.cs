@@ -83,6 +83,7 @@ public class ConnectConsoleTests
 			using var console = new InteractiveConnection("127.0.0.1", port, true, input, output, value => value, _ => true, () => null, TimeSpan.FromMilliseconds(50));
 			var running = console.RunAsync();
 			using var socket = await listener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(5));
+			await socket.GetStream().WriteAsync(System.Text.Encoding.UTF8.GetBytes("* lab ready\n"));
 			await WaitFor(() => output.ToString().Contains("(connected)"));
 			socket.Dispose();
 			Assert.Equal(1, await running.WaitAsync(TimeSpan.FromSeconds(5)));
@@ -114,7 +115,9 @@ public class ConnectConsoleTests
 		{
 			Assert.NotNull(process);
 			using (var socket = await listener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(10)))
+			using (var writer = new StreamWriter(socket.GetStream()) { AutoFlush = true })
 			{
+				await writer.WriteLineAsync("* lab ready");
 				await Task.Delay(100);
 			}
 

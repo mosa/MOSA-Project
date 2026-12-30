@@ -84,31 +84,49 @@ The lab creates no part of the artifact under test. It creates staging
 
 ## 4. Process model
 
-### 4.1 Startup
+### 4.1 Two modes: service and console
+
+One executable, two modes:
 
 ```
-lab --home <folder> --port <tcp-port> [--script <file>] [--no-autorun]
-lab [--general]                       (the general lab, defaults below)
-lab --automated [--script <file>]     (an isolated automated run)
-lab --console …                       (any of the above, plus a
-                                       connect console, §15.3)
+lab -service [--home <folder>] [--port <tcp-port>] [--no-autorun]
+lab [-console] [--host <host>] [--port <tcp-port>] [--script <file>]
+lab -shutdown [--host <host>] [--port <tcp-port>]
 ```
 
-- `--home` and `--port` are the lab's entire identity.
-- These, plus the optional script, are the lab's **only** inputs.
-  There is no settings file and no MosaSettings (§21.2).
-- **Default ports:** the **general lab** — the
-  persistent bench lab — defaults to port **4100** and a fixed
-  per-user home (`~/MosaLab` unless `--home` says otherwise). It is
-  long-lived and *leaves its mess behind*: run records, logs, and
-  images accumulate in its home until the retention policy (§4.3) says
-  otherwise. **Isolated automated runs** default to port **4101** and
-  an ephemeral temp home, so automation never collides with — or
-  pollutes — the general lab; the driving job deletes the temp home
-  at the end. Explicit `--home`/`--port` always override the defaults,
-  and two labs that must coexist beyond these two conventions are
-  given distinct ports explicitly.
-- Startup sequence, in order:
+- **`-service` is the lab itself**: a long-lived service that owns
+  the home, the devices, and the listeners. It is meant to be
+  always running. Starting it when an instance already holds the
+  home and port is a **no-op** — the second start sees the live
+  instance (the port is already being listened to) and exits
+  quietly, changing nothing.
+- **`-console` is the client**, and the default when no mode is
+  given. It connects to the service and is how work is driven —
+  interactively, or by a script it is handed (§15.3).
+- **`-shutdown` is a one-shot control**: it connects to the
+  service if one is running, issues the `shutdown` command, and
+  exits. If no service answers, it does nothing and exits — it
+  makes a single immediate connection attempt, with none of the
+  console's startup wait (§15.3). It exits 0 either way: like
+  `-service`'s no-op start, stopping is idempotent.
+- `--home` and `--port` are the service's entire identity. There
+  is no settings file and no MosaSettings (§21.2).
+- **Default ports:** the **general lab** — the persistent bench
+  service — defaults to port **4100** and a fixed per-user home
+  (`~/MosaLab` unless `--home` says otherwise). It is long-lived
+  and *leaves its mess behind*: run records, logs, and images
+  accumulate in its home until the retention policy (§4.3) says
+  otherwise. **Isolated automated runs** use their own service on
+  port **4101** with an ephemeral temp home, driven by a console;
+  the driving job deletes the temp home at the end. Explicit
+  `--home`/`--port` always override the defaults, and two services
+  that must coexist beyond these two conventions are given
+  distinct ports explicitly.
+- **The service does not run devices on its own.** Apart from the
+  home's setup script at startup (§17.2) — which exists to
+  establish defaults — nothing boots, powers, or runs until a
+  client asks.
+- Service startup sequence, in order:
   1. Open/create the home folder structure (§5.2).
   2. **Reconcile orphans** from any previous lab on this home (§16.3).
   3. Emit the embedded PXE statics into `<home>/pxe/` if absent or
@@ -117,33 +135,28 @@ lab --console …                       (any of the above, plus a
      services (proxyDHCP UDP 67, TFTP UDP 69, BINL UDP 4011,
      connect-back listeners, §14.3).
   5. If a setup script is present in the home, auto-run it (§17.2),
-     unless `--no-autorun`. If `--script` was given, run that script
-     (the empty-home bootstrap case).
-  6. Report readiness on the console and accept client connections.
-
-- **`--console`:** with this flag, the lab also launches a connect
-  console (§15.3) as a separate process of the same executable
-  (`connect` mode), in its own console window, aimed at this lab's
-  port (and bind address, when one was given). The console launches
-  immediately after step 4 — the port is bound — and *before* the
-  step 5 scripts run, so in an automated run the console is already
-  attached while the script works: it observes the run (feedback,
-  serial, `show`) while the script's session holds the leases.
-  Launching the console is Windows behavior; on other platforms the
-  flag is logged as unsupported and the lab runs as without it.
+     unless `--no-autorun`.
+  6. Report readiness and accept client connections.
 
 ### 4.2 Lifetime and teardown
 
-- The lab lives for one job/session. It ends on: the `shutdown` command,
-  its driving script completing (in batch mode), SIGINT/Ctrl+C, or its
-  parent job ending.
+- The service runs until: the `shutdown` command (protocol §9.7),
+  SIGINT/Ctrl+C, or its parent job ending. A client disconnecting —
+  including a console whose script has finished — never ends the
+  service.
 - **Teardown is total on every exit path** (finally-style): all runs
-  stopped, all devices powered down (per their power method; §6.3),
-  all child processes ended (§16.2), all ports released, all leases
-  dropped, run records flushed to the home.
-- Exit code (batch mode): 0 if every requested run passed, 1 if any run
-  failed validation, 2 for lab-level errors (startup failure, teardown
-  incomplete). The verdicts themselves are in the run records regardless.
+  stopped, all devices shut down (below), all ports released, all
+  leases dropped, run records flushed to the home.
+- **Device shutdown at teardown:** the lab attempts an orderly stop
+  of every running device. A physical device is asked to shut down
+  as a guest first — the guest request (protocol §5.6), with its
+  acknowledgment, within the timeout; a device that cannot be asked
+  or does not comply is powered off by its power method (§6.3). A
+  QEMU device's process is simply ended (§16.2).
+- The service's exit code reports only its own fate: 0 on a commanded
+  or signalled shutdown, 2 for lab-level errors (startup failure,
+  teardown incomplete). Run verdicts ride the console that drove
+  them (§15.3) and live in the run records regardless.
 
 ### 4.3 Retention — auto-prune
 
@@ -162,10 +175,8 @@ home is deleted whole by the driving job).
   filing a replacement deletes the replaced binary at filing time
   (its identity — name and build, from the manifest — survives in the run records). There is no store to
   prune. `instance/` copies are runtime state, deleted at teardown.
-- **Lab logs:** one log per lab instance, named by instance ID. Logs
-  belonging to instances that produced retained runs are kept, plus
-  the current instance's; older instance logs are pruned with the
-  runs.
+- **Lab log:** a single `lab.log` at the home root, recreated at
+  each startup — there are no per-instance logs to retain or prune.
 - **`prune` command** (protocol §9.8): runs the same policy on demand;
   `prune dry-run` reports what would be deleted without deleting.
   Auto-prune events are written to the lab log — pruning is automatic,
@@ -227,13 +238,13 @@ home is deleted whole by the driving job).
                                §16.3; instance + child table; doubles
                                as the home lock; deleted at clean
                                teardown)
-  <instance-id>.log           (one lab log per instance, at the home
-                               root — §19; pruned per §4.3)
+  lab.log                     (the lab's own log, at the home root
+                               — §19; recreated at each startup)
 ```
 
 The tree holds three kinds of state, with different rules: **configuration** (`lab.script`,
 `lab.txt`, the `<mac>/` folders) — human-legible, survives everything;
-**evidence** (the root `<instance-id>.log` files, and each device's
+**evidence** (the root `lab.log`, and each device's
 `image/` and `runs/`) —
 append-only, pruned by policy (§4.3); **runtime state**
 (`instance.txt`, `pxe/`, and each device's `instance/`) — the live
@@ -397,6 +408,9 @@ The `power` value names a method; the lab implements these drivers:
   listed, with their state, by `list devices`).
 - There are **no device groups and no `all` selector**`, whose membership is exactly what the client wrote
   (protocol §2.4). `kind`/`arch` remain descriptive metadata only).
+  The one bulk form is `unregister`'s category parameter (protocol
+  §3.5) — a filter on unregistering only, not a selector other
+  commands can target.
 - At the start of a multi-device operation, the lab sweeps for presence
   (PXE/DHCP history, serial liveness, QMP response, power-method
   query where available). An enabled-but-absent device is reported as
@@ -567,7 +581,7 @@ Configuration:
 ```
 register device mac=<mac> name=<name> [kind=…] [arch=…] [generation=…] [-override|if-missing=true]
 config [device=<sel>] <key>=<value> [<key>=<value> …]
-unregister [device=<device>]
+unregister [device=<device>] | unregister all|virtual|qemu|physical
 list devices [state=…]
 show [device=<device>]
 enable [device=<device>] | disable [device=<device>]
@@ -603,9 +617,8 @@ Lab:
 status                          (devices, runs, leases, listeners)
 list runs | show run [device=<sel>] [run=<id>]
 log [device=<sel>] [run=<id>]   (the run's serial.log as a block)
-prune [dry-run] | help [command] | version
-shutdown | quit | exit          (lab teardown, §4.2; quit and exit
-                                 are exact synonyms, protocol §9.7)
+prune [dry-run] | cleanup | help [command] | version
+shutdown                        (lab teardown, §4.2)
 ```
 
 Selectors: a device name or a MAC — exactly one device (protocol
@@ -1174,51 +1187,61 @@ build manifest remains as the interim form alongside.
   therefore takes its lease (a device another session holds is
   selected as a pointer only and grants no lease — its commands
   still fail `device-busy`). No explicit renew command exists.
-- **How a lease ends:** the selection-hold ends the moment the
-  selection moves or clears, or **the connection is dropped by the
-  client — a dropped connection loses its selection**, and with it
-  every selection-held lease. An activity-held lease (taken by a
-  mutating command, not by selection) lapses after an inactivity
-  window with no commands from the session (fixed default
-  30 minutes, recorded in the lab's config) — that window is what
-  frees a device whose client vanished mid-work without selecting
-  anything. A run's lease is independent of both: it lasts until
-  the run completes plus its grace period, even if the target
-  moves.
+- **How a lease ends:** a session's leases — selection-held and
+  activity-held alike — are **dropped the moment its client
+  disconnects**. The selection-hold also ends the moment the
+  selection moves or clears. The inactivity lapse (no commands
+  from the session for a fixed default 30 minutes, recorded in the
+  lab's config) governs only a session that stays connected but
+  silent. A run's lease is independent of all of this: it belongs
+  to the run and lasts until the run completes plus its grace
+  period, even if the client that started it has disconnected.
 - All leases die at lab teardown, unconditionally.
 - Shared power switches (§6.3) impose their own lock, independent of
   leases: a device may be leasable while its switch is not cyclable.
 
-### 15.3 The connect console
+### 15.3 The console client
 
-The connect console is a mode of the lab executable
-(`Mosa.Tool.Lab connect [--host <host>] [--port <n>]
-[--exit-on-disconnect]`): an interactive client session in a
-terminal, and the lab's own `--console` launch (§4.1) is simply
-this mode spawned as a child process in a new window.
+The console is the executable's client mode — `-console`, the
+default when no mode is given (`Mosa.Tool.Lab [-console]
+[--host <host>] [--port <n>] [--script <file>]
+[--exit-on-disconnect]`). It connects to a running service (§4.1)
+and is how the lab is driven: interactively at its prompt, or by
+a script it is handed, whose commands it issues and whose traffic
+— replies, feedback, serial — it presents as it happens.
 
-- **It survives the lab.** When the connection drops — the lab
-  exited, restarted, or the network blinked — the console stays
-  open: it reports the disconnect once and retries the connection
-  every few seconds, reporting once more when it reconnects. A lab
-  that comes back on the same port is picked up automatically;
-  bouncing the lab does not cost the operator their console.
+- **Startup wait:** the console gives the service at least
+  **5 seconds** to answer when it starts, retrying through that
+  window — the service may itself still be starting — and times
+  out with an error if no service answers.
+- **Scripts and exit codes:** a console handed `--script` runs it
+  (§17) and exits when the script completes, carrying the batch
+  verdict as its exit code: 0 if every requested run passed, 1 if
+  any run failed validation, 2 for script or connection errors.
+- **`quit` and `exit` are console-local.** Typed at the console
+  prompt they close the console — its session disconnects and the
+  service keeps running. They are never sent on the wire; the
+  protocol has no such commands, and the service is stopped only
+  by `shutdown`. A `quit`/`exit` line in a console-run script ends
+  the console and the script run the same way; runs already
+  started on the service continue without it.
+- **It survives the service.** When the connection drops — the
+  service exited, restarted, or the network blinked — the console
+  stays open: it reports the disconnect once and retries the
+  connection every few seconds, reporting once more when it
+  reconnects. A service that comes back on the same port is picked
+  up automatically; bouncing the service does not cost the
+  operator their console.
 - **`--exit-on-disconnect`** restores the plainer behavior: the
   console exits when the connection drops.
-- **Automated labs close their console with the job.** When the lab
-  itself runs `--automated`, the console it spawns (§4.1) is
-  launched with exit-on-disconnect behavior: that console is the
-  run's viewport, and when the lab exits at the end of the job the
-  window closes with it. An interactively launched lab's console
-  stays resilient.
 - **A reconnect is a new session.** The old session's leases and
   selection are gone, and the console says so. If a device was
   selected, the console re-issues `select` for that name once
   reconnected; leases are never silently re-taken.
 - **Nothing queues while disconnected.** A command entered during
-  an outage triggers an immediate reconnect attempt; if the lab is
-  still unreachable the command fails as not-connected and is not
-  sent later.
+  an outage triggers an immediate reconnect attempt; if the service
+  is still unreachable the command fails as not-connected and is
+  not sent later.
 
 ## 16. Process supervision and crash reconciliation
 
@@ -1301,9 +1324,10 @@ is a non-interactive client issuing the same lines.
   is sequential; an `ERR` aborts the script unless the line
   is prefixed with `?` (best-effort).
 - `lab.script` in the home auto-runs at startup (§4.1 step 5).
-- `--script <file>` runs the given script after startup — the
-  bootstrap path for an empty home (CI: fresh temp home + the job's
-  setup script = a configured lab).
+- `--script <file>` hands a script to a console (§15.3), which runs
+  it against the service — the bootstrap path for an empty home
+  (CI: fresh temp home + a service + the job's console script = a
+  configured lab).
 
 ### 17.3 No registry pull
 
@@ -1334,8 +1358,8 @@ literally.
   substituted at that line: assignment is a snapshot, not a live
   binding. A later assignment to the same script-set name replaces
   the earlier value.
-- **Passed-in values:** `--set name=value` (repeatable) on the lab
-  command line seeds the handed `--script`'s environment. A
+- **Passed-in values:** `--set name=value` (repeatable) on the
+  console command line seeds the handed `--script`'s environment. A
   passed-in value wins: an in-script assignment to a passed-in name
   has no effect — in-script assignments are defaults. `lab.script`
   runs with the globals only.
@@ -1400,12 +1424,11 @@ process except at startup (§4.1) or when teardown itself is requested.
 
 ## 19. Logging
 
-- The lab's own log is `<home>/<instance-id>.log` — one file per lab
-  instance, at the home root, named by the same ID that appears in
-  the tokens and the protocol greeting — covering lab-level events,
+- The lab's own log is `<home>/lab.log` — a single file at the home
+  root, recreated at each startup (the home lock, §16.3, means only
+  one lab ever writes it at a time) — covering lab-level events,
   reconciliation, unowned events, and protocol errors. Each device's
-  `runs/` folder holds its per-run records. Instance logs are pruned
-  with the retention policy (§4.3).
+  `runs/` folder holds its per-run records.
 - Serial capture files are exact bytes (§12.2). All other logs are
   text, timestamped in the lab host's local time with offset.
 

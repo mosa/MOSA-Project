@@ -1,0 +1,306 @@
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
+
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using Mosa.Tool.Lab;
+using Xunit;
+
+namespace Mosa.Utility.Lab.xUnit;
+
+public class ServiceConsoleModeTests
+{
+	private static int UnusedPort()
+	{
+		var listener = new TcpListener(IPAddress.Loopback, 0);
+		listener.Start();
+		var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+		listener.Stop();
+		return port;
+	}
+
+	private static Process Start(params string[] args)
+	{
+		var start = new ProcessStartInfo("dotnet") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, CreateNoWindow = true };
+		start.ArgumentList.Add(typeof(InteractiveConnection).Assembly.Location);
+
+		foreach (var arg in args)
+			start.ArgumentList.Add(arg);
+
+		return Process.Start(start) ?? throw new InvalidOperationException("Could not start lab process.");
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task ServiceRunsUntilShutdownAndHonorsAutorun(bool noAutorun)
+	{
+		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
+		var port = UnusedPort();
+		Directory.CreateDirectory(home);
+		File.WriteAllText(Path.Combine(home, "lab.script"), "register name=vm kind=virtual-qemu arch=x86\n");
+		var args = new List<string> { "-service", "--home", home, "--port", port.ToString() };
+
+		if (noAutorun)
+			args.Add("--no-autorun");
+
+		using var process = Start(args.ToArray());
+
+		try
+		{
+			Assert.StartsWith("Mosa.Tool.Lab home=", await process.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(15)));
+			Assert.False(process.HasExited);
+			using (var client = new TcpClient("127.0.0.1", port))
+			using (var reader = new StreamReader(client.GetStream()))
+			using (var writer = new StreamWriter(client.GetStream()) { AutoFlush = true })
+			{
+				Assert.StartsWith("* lab ready", await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
+				await writer.WriteLineAsync("list devices");
+				var lines = new List<string>();
+				string line;
+
+				do
+				{
+					line = await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5));
+					Assert.NotNull(line);
+					lines.Add(line);
+				}
+				while (!line.StartsWith("OK") && !line.StartsWith("ERR"));
+
+				Assert.Equal(noAutorun ? "OK devices=0" : "OK devices=1", lines[^1]);
+			}
+
+			Assert.False(process.HasExited);
+			using var shutdown = Start("-shutdown", "--host", "127.0.0.1", "--port", port.ToString());
+			await shutdown.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+			Assert.Equal(0, shutdown.ExitCode);
+			await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
+			Assert.Equal(0, process.ExitCode);
+		}
+		finally
+		{
+			if (!process.HasExited)
+				process.Kill(true);
+
+			if (Directory.Exists(home))
+				Directory.Delete(home, true);
+		}
+	}
+
+	[Fact]
+	public async Task SecondServiceStartIsANoop()
+	{
+		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
+		var port = UnusedPort();
+
+		try
+		{
+			using var host = LabHost.Start(new LabOptions(home, port, null, null, false));
+			var record = File.ReadAllText(new LabHome(home).InstanceRecordPath);
+			var files = Directory.GetFiles(home).OrderBy(path => path).ToArray();
+			using var process = Start("-service", "--home", home, "--port", port.ToString());
+			await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+			Assert.Equal(0, process.ExitCode);
+			Assert.Equal(record, File.ReadAllText(new LabHome(home).InstanceRecordPath));
+			Assert.Equal(files, Directory.GetFiles(home).OrderBy(path => path).ToArray());
+			Assert.False(host.Completion.IsCompleted);
+			using var client = new TcpClient("127.0.0.1", port);
+			using var reader = new StreamReader(client.GetStream());
+			Assert.StartsWith("* lab ready", await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
+		}
+		finally
+		{
+			if (Directory.Exists(home))
+				Directory.Delete(home, true);
+		}
+	}
+
+	[Fact]
+	public async Task ShutdownWithoutServiceDoesNotWait()
+	{
+		var clock = Stopwatch.StartNew();
+		using var process = Start("-shutdown", "--host", "127.0.0.1", "--port", UnusedPort().ToString());
+		await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(4));
+		Assert.Equal(0, process.ExitCode);
+		Assert.True(clock.Elapsed < TimeSpan.FromSeconds(4));
+	}
+
+	[Fact]
+	public async Task ConsoleWaitsAtLeastFiveSecondsBeforeStartupTimeout()
+	{
+		var clock = Stopwatch.StartNew();
+		using var process = Start("-console", "--host", "127.0.0.1", "--port", UnusedPort().ToString());
+		await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
+		Assert.Equal(2, process.ExitCode);
+		Assert.True(clock.Elapsed >= TimeSpan.FromSeconds(5));
+		Assert.Contains("timed out", await process.StandardOutput.ReadToEndAsync());
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task ConsoleRequiresGreetingFromListeningPort(bool script)
+	{
+		var listener = new TcpListener(IPAddress.Loopback, 0);
+		listener.Start();
+		var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+		var args = new List<string> { "-console", "--host", "127.0.0.1", "--port", port.ToString() };
+
+		if (script)
+			args.AddRange(new[] { "--script", "unused.script" });
+
+		using var process = Start(args.ToArray());
+
+		try
+		{
+			var clock = Stopwatch.StartNew();
+			await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
+			Assert.Equal(2, process.ExitCode);
+			Assert.True(clock.Elapsed >= TimeSpan.FromSeconds(5));
+			var output = script ? await process.StandardError.ReadToEndAsync() : await process.StandardOutput.ReadToEndAsync();
+			Assert.Contains("timed out", output);
+		}
+		finally
+		{
+			listener.Stop();
+
+			if (!process.HasExited)
+				process.Kill(true);
+		}
+	}
+
+	[Fact]
+	public async Task ConsoleConnectsWhenServiceStartsDuringWait()
+	{
+		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
+		var port = UnusedPort();
+		using var process = Start("-console", "--host", "127.0.0.1", "--port", port.ToString());
+
+		try
+		{
+			await Task.Delay(500);
+			using var host = LabHost.Start(new LabOptions(home, port, null, null, false));
+			await process.StandardInput.WriteLineAsync("exit");
+			await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+			Assert.Equal(0, process.ExitCode);
+			Assert.Contains("(connected)", await process.StandardOutput.ReadToEndAsync());
+			Assert.False(host.Completion.IsCompleted);
+		}
+		finally
+		{
+			if (!process.HasExited)
+				process.Kill(true);
+
+			if (Directory.Exists(home))
+				Directory.Delete(home, true);
+		}
+	}
+
+	[Fact]
+	public async Task ShutdownCommandStopsRunningService()
+	{
+		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
+
+		try
+		{
+			using var host = LabHost.Start(new LabOptions(home, 0, null, null, false));
+			using var process = Start("-shutdown", "--host", "127.0.0.1", "--port", host.BoundPort.ToString());
+			await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+			Assert.Equal(0, process.ExitCode);
+			await host.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+		}
+		finally
+		{
+			if (Directory.Exists(home))
+				Directory.Delete(home, true);
+		}
+	}
+
+	[Fact]
+	public async Task ScriptConsoleUsesServiceAndExitsWithoutStoppingIt()
+	{
+		var root = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
+		Directory.CreateDirectory(root);
+
+		try
+		{
+			var script = Path.Combine(root, "setup.script");
+			await File.WriteAllTextAsync(script, "register name=@name kind=virtual-qemu arch=x86\nexit\ninvalid-command\n");
+			using var host = LabHost.Start(new LabOptions(Path.Combine(root, "home"), 0, null, null, false));
+			using var process = Start("--host", "127.0.0.1", "--port", host.BoundPort.ToString(), "--script", script, "--set", "name=vm");
+			await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+			Assert.Equal(0, process.ExitCode);
+			Assert.Contains("registered", await process.StandardOutput.ReadToEndAsync());
+			Assert.NotNull(host.Devices.Find("vm"));
+			Assert.False(host.Completion.IsCompleted);
+		}
+		finally
+		{
+			if (Directory.Exists(root))
+				Directory.Delete(root, true);
+		}
+	}
+
+	[Theory]
+	[InlineData("OK device=vm run=1 result=PASS duration=1", 0)]
+	[InlineData("ERR run-failed device=vm run=1 result=FAIL stage=boot", 1)]
+	[InlineData("ERR unknown-device no-such-device", 2)]
+	public async Task ScriptVerdictIsTheConsoleExitCode(string response, int expected)
+	{
+		var path = Path.Combine(Path.GetTempPath(), "MosaLabScript-" + Guid.NewGuid().ToString("N"));
+		await File.WriteAllTextAsync(path, "run device=vm\n");
+		var listener = new TcpListener(IPAddress.Loopback, 0);
+		listener.Start();
+		var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+		using var process = Start("-console", "--host", "127.0.0.1", "--port", port.ToString(), "--script", path);
+
+		try
+		{
+			using var socket = await listener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(10));
+			using var reader = new StreamReader(socket.GetStream());
+			using var writer = new StreamWriter(socket.GetStream()) { AutoFlush = true };
+			await writer.WriteLineAsync("* lab ready tool=Lab version=1 instance=test home=home port=" + port);
+			Assert.Equal("run device=vm", await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
+
+			if (expected != 2)
+				await writer.WriteLineAsync("OK device=vm run=1 started");
+
+			await writer.WriteLineAsync(response);
+			await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+			Assert.Equal(expected, process.ExitCode);
+			Assert.Contains(response, await process.StandardOutput.ReadToEndAsync());
+		}
+		finally
+		{
+			listener.Stop();
+
+			if (!process.HasExited)
+				process.Kill(true);
+
+			File.Delete(path);
+		}
+	}
+
+	[Theory]
+	[InlineData("quit")]
+	[InlineData("exit")]
+	public async Task ConsoleExitLeavesServiceRunning(string command)
+	{
+		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
+
+		try
+		{
+			using var host = LabHost.Start(new LabOptions(home, 0, null, null, false));
+			using var process = Start("-console", "--host", "127.0.0.1", "--port", host.BoundPort.ToString());
+			await process.StandardInput.WriteLineAsync(command);
+			await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+			Assert.Equal(0, process.ExitCode);
+			Assert.False(host.Completion.IsCompleted);
+		}
+		finally
+		{
+			if (Directory.Exists(home))
+				Directory.Delete(home, true);
+		}
+	}
+}

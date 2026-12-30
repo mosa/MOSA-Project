@@ -10,4 +10,5 @@ public sealed record LabOptions(
 	bool Automated,
 	IReadOnlyDictionary<string, string> ScriptVariables = null,
 	bool NoTemplateLibrary = false,
-	bool LaunchConsole = false);
+	bool LaunchConsole = false,
+	bool NoAutorun = false);

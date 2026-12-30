@@ -14,6 +14,13 @@ public sealed class Device
 	private Session leaseHolder;
 	private DateTimeOffset leaseLastActivity;
 	private bool leaseBySelection;
+	private Run activeRun;
+	private Session runLeaseHolder;
+	private DateTimeOffset runLeaseExpires;
+
+	internal object LeaseLock { get; } = new object();
+
+	internal bool Unregistered { get; set; }
 
 	internal Device(string folder)
 	{
@@ -50,7 +57,49 @@ public sealed class Device
 
 	// The run currently executing on this device, if any. One run
 	// per device at a time (spec 10.2).
-	public Run ActiveRun { get; internal set; }
+	public Run ActiveRun
+	{
+		get
+		{
+			lock (LeaseLock)
+				return activeRun;
+		}
+		internal set
+		{
+			lock (LeaseLock)
+			{
+				if (activeRun == value)
+					return;
+
+				if (value != null)
+				{
+					runLeaseHolder = null;
+					runLeaseExpires = default;
+				}
+
+				activeRun = value;
+			}
+		}
+	}
+
+	internal TimeSpan RunLeaseGracePeriod { get; set; } = TimeSpan.FromSeconds(5);
+
+	internal TimeProvider LeaseClock { get; set; } = TimeProvider.System;
+
+	internal void CompleteRunLease(Run run)
+	{
+		lock (LeaseLock)
+		{
+			if (activeRun != run || !run.Finished)
+				return;
+
+			// Only actual run completion grants grace; startup failures do not.
+			runLeaseHolder = run.Owner;
+			runLeaseExpires = LeaseClock.GetUtcNow() + RunLeaseGracePeriod;
+		}
+	}
+
+	private Session RunLeaseHolder => activeRun?.Owner ?? (LeaseClock.GetUtcNow() < runLeaseExpires ? runLeaseHolder : null);
 
 	// Files an image to this device (protocol 4.1), replacing
 	// any previous image.
@@ -122,22 +171,35 @@ public sealed class Device
 	// active or the device is its selected target. An activity-held
 	// lease lapses after the inactivity window; a selection-held
 	// lease ends when the selection moves or the connection drops.
-	public Session LeaseHolder => IsLeased ? leaseHolder : null;
+	public Session LeaseHolder
+	{
+		get
+		{
+			lock (LeaseLock)
+				return RunLeaseHolder ?? (IsLeased ? leaseHolder : null);
+		}
+	}
 
 	public bool IsLeased
 	{
 		get
 		{
-			if (leaseHolder == null)
-				return false;
-
-			if (!leaseBySelection && DateTimeOffset.Now - leaseLastActivity > LeaseWindow)
+			lock (LeaseLock)
 			{
-				leaseHolder = null;
-				return false;
-			}
+				if (ActiveRun != null || RunLeaseHolder != null)
+					return true;
 
-			return true;
+				if (leaseHolder == null)
+					return false;
+
+				if (!leaseBySelection && DateTimeOffset.Now - leaseLastActivity > LeaseWindow)
+				{
+					leaseHolder = null;
+					return false;
+				}
+
+				return true;
+			}
 		}
 	}
 
@@ -146,40 +208,68 @@ public sealed class Device
 
 	public bool TryAcquireLease(Session holder, bool bySelection, out string busyDetail)
 	{
-		busyDetail = null;
-
-		if (IsLeased && leaseHolder != holder)
+		lock (LeaseLock)
 		{
-			busyDetail = leaseBySelection
-				? $"device {Name} is held by another session's selection."
-				: $"device {Name} is busy; its lease lapses at {leaseLastActivity + LeaseWindow:HH:mm:ss}.";
-			return false;
-		}
+			busyDetail = null;
 
-		leaseHolder = holder;
-		leaseBySelection = bySelection;
-		leaseLastActivity = DateTimeOffset.Now;
-		return true;
+			if (Unregistered)
+			{
+				busyDetail = $"device {Name} is no longer registered.";
+				return false;
+			}
+
+			var runHolder = RunLeaseHolder;
+
+			if (runHolder != null && runHolder != holder)
+			{
+				busyDetail = ActiveRun is { } run
+					? $"device {Name} is running run {run.Id}."
+					: $"device {Name} is busy; its run completion grace lapses at {runLeaseExpires:HH:mm:ss}.";
+				return false;
+			}
+
+			if (IsLeased && leaseHolder != holder && runHolder != holder)
+			{
+				busyDetail = leaseBySelection
+					? $"device {Name} is held by another session's selection."
+					: $"device {Name} is busy; its lease lapses at {leaseLastActivity + LeaseWindow:HH:mm:ss}.";
+				return false;
+			}
+
+			leaseHolder = holder;
+			leaseBySelection = bySelection;
+			leaseLastActivity = DateTimeOffset.Now;
+			return true;
+		}
 	}
 
 	public void TouchLease(Session holder)
 	{
-		if (leaseHolder == holder)
-			leaseLastActivity = DateTimeOffset.Now;
+		lock (LeaseLock)
+		{
+			if (leaseHolder == holder)
+				leaseLastActivity = DateTimeOffset.Now;
+		}
 	}
 
 	public void ReleaseLease(Session holder)
 	{
-		if (leaseHolder == holder)
-			leaseHolder = null;
+		lock (LeaseLock)
+		{
+			if (leaseHolder == holder)
+				leaseHolder = null;
+		}
 	}
 
 	// Releases only a selection-held lease (the selection moved);
 	// an activity-held lease survives reselection.
 	public void ReleaseSelectionLease(Session holder)
 	{
-		if (leaseHolder == holder && leaseBySelection)
-			leaseHolder = null;
+		lock (LeaseLock)
+		{
+			if (leaseHolder == holder && leaseBySelection)
+				leaseHolder = null;
+		}
 	}
 
 	// Re-reads device.txt when it changed on disk. A bad edit keeps

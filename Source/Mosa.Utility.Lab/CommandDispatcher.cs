@@ -54,6 +54,13 @@ public sealed class CommandDispatcher
 				session.SendLine($"OK tool=Mosa.Tool.Lab version={LabHost.ToolVersion} protocol=1");
 				return;
 
+			case "clock":
+				if (tokens.Count != 1)
+					throw new LabException("bad-command", "clock takes no arguments.");
+
+				session.SendLine("OK local-time=" + DateTimeOffset.Now.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+				return;
+
 			case "help":
 				Help(session, tokens.Count > 1 ? tokens[1] : null);
 				return;
@@ -196,6 +203,20 @@ public sealed class CommandDispatcher
 				return;
 
 			case "unregister":
+				Channel.ParsePairs(tokens, 1, pairs, bare);
+
+				if (bare.Count > 0)
+				{
+					if (bare.Count != 1 || pairs.Count != 0)
+						throw new LabException("bad-command", "unregister takes either [device=<selector>] or one category: all, virtual, qemu, physical.");
+
+					UnregisterCategory(session, bare[0]);
+					return;
+				}
+
+				DeviceCommand(session, tokens[0], pairs);
+				return;
+
 			case "enable":
 			case "disable":
 				Channel.ParsePairs(tokens, 1, pairs, bare);
@@ -216,12 +237,17 @@ public sealed class CommandDispatcher
 				Prune(session, bare.Contains("dry-run"));
 				return;
 
+			case "cleanup":
+				if (tokens.Count != 1)
+					throw new LabException("bad-command", "cleanup takes no arguments.");
+
+				Cleanup(session);
+				return;
+
 			case "shutdown":
-			case "quit":
-			case "exit":
 				Channel.ParsePairs(tokens, 1, pairs, bare);
 
-				if (tokens[0] == "shutdown" && pairs.ContainsKey("device"))
+				if (pairs.ContainsKey("device"))
 				{
 					await GuestShutdownAsync(session, pairs);
 					return;
@@ -990,14 +1016,10 @@ public sealed class CommandDispatcher
 		switch (command)
 		{
 			case "unregister":
-				if (device.IsLeased && device.LeaseHolder != session)
-					throw new LabException("device-busy", $"device {device.Name} is held by another session.");
+				if (!host.Devices.TryUnregisterIdle(device))
+					throw new LabException("device-busy", $"device {device.Name} is leased or running.");
 
-				device.ReleaseLease(session);
-				host.Devices.Unregister(device);
-
-				if (session.Selected == device)
-					session.Selected = null;
+				host.ForgetDevice(device);
 
 				session.SendLine($"OK device={device.Name} unregistered");
 				return;
@@ -1062,6 +1084,29 @@ public sealed class CommandDispatcher
 	{
 		var pruned = host.Devices.PruneAllRuns(host.Config.KeepRuns, dryRun);
 		session.SendLine(dryRun ? $"OK pruned={pruned} dry-run" : $"OK pruned={pruned}");
+	}
+
+	private void Cleanup(Session session)
+	{
+		var removed = host.Devices.CleanupUnregisteredFolders();
+
+		foreach (var folder in removed)
+			session.SendLine($"# cleanup folder={Path.GetFileName(folder)} action=delete");
+
+		session.SendLine($"OK cleaned folders={removed.Count}");
+	}
+
+	private void UnregisterCategory(Session session, string category)
+	{
+		var removed = host.Devices.UnregisterCategory(category);
+
+		foreach (var device in removed)
+		{
+			host.ForgetDevice(device);
+			session.SendLine($"# device={device.Name} unregistered");
+		}
+
+		session.SendLine($"OK unregistered={removed.Count}");
 	}
 
 	private async Task RunCommandAsync(Session session, Dictionary<string, string> pairs)
@@ -1671,6 +1716,7 @@ public sealed class CommandDispatcher
 		var lines = new[]
 		{
 			"version                         tool and protocol versions",
+			"clock                           service host local time",
 			"select [<selector>|none]        set or show the session target",
 			"list devices [state=<s>]        list registered devices",
 			"show [device=<sel>]             device metadata (and image, when filed)",
@@ -1683,11 +1729,13 @@ public sealed class CommandDispatcher
 			"template [device=<sel>] <name>[,<name>…]  apply device templates",
 			"config lab <key>=<value>…       update lab configuration",
 			"show lab                        lab configuration",
-			"unregister|enable|disable [device=<sel>]",
+			"unregister [device=<sel>] | unregister all|virtual|qemu|physical  remove idle devices",
+			"enable|disable [device=<sel>]   change device enablement",
 			"status                          lab and device states",
 			"log [lines=<n>]                 the lab log tail",
 			"prune [dry-run]                 apply run retention",
-			"shutdown | quit | exit          shut the lab down",
+			"cleanup                         remove unregistered device folders",
+			"shutdown                        shut the lab down",
 			"run, power, wake, send, follow, serial, qmp: not in this build yet (ERR unsupported)",
 		};
 

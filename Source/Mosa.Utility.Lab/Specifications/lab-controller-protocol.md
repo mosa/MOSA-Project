@@ -335,6 +335,23 @@ disable [device=<device>]     -> OK device=<name> enabled=false
 ```
 
 `unregister` on a leased/running device: `ERR device-busy …`.
+
+`unregister` also takes a category, unregistering every device in
+it:
+
+```
+unregister all|virtual|qemu|physical
+```
+
+- `virtual` — every virtual device, of any virtual kind; `qemu` —
+  only `virtual-qemu` devices; `physical` — only physical devices;
+  `all` — every device.
+- A leased or running device in the category is **ignored** —
+  not unregistered, not reported, and never forced; the command
+  unregisters the rest.
+- One `#` line per device unregistered,
+  `# device=<name> unregistered`, then the summary:
+  `OK unregistered=<n>`
 `unregister` removes the device folder — including the device's
 filed image (§4) and its run records, which live in the folder too.
 There is no separate run archive; unregistering a device ends its
@@ -943,26 +960,37 @@ Runs the retention policy (implementation spec §4.3) on demand.
   `OK pruned runs=0 bytes=0 would-free=<n>` and the `#` lines carry
   `action=would-delete`.
 
-### 9.7 `shutdown` / `quit` / `exit`
+### 9.7 `shutdown`
 
 ```
 shutdown
-quit
-exit
 ```
 
 Begins total teardown (implementation spec §4.2): active runs are
 aborted (their owners receive `result=ABORTED` terminal responses),
-devices powered down, children ended, ports released. `quit` and
-`exit` are exact synonyms for the lab `shutdown` — no arguments,
-same reply, same teardown — and they are lab commands, not console
-disconnects: typed in the connect console they shut the lab down
-like anywhere else. The device-scoped guest request (§5.6) has no
-synonyms.
+devices powered down, children ended, ports released. There are no
+`quit`/`exit` commands in the protocol: in the console client they
+are client-local and close only the console (implementation spec
+§15.3).
 
 - `OK lab shutting-down` — sent to the requesting client; other
   clients receive `* lab shutting-down` before their connections
   close.
+
+### 9.9 `cleanup`
+
+```
+cleanup
+```
+
+Removes device folders in the home that the service does not have
+registered — residue from crashes, partial unregisters, or folders
+copied in by hand. A registered device's folder is never touched,
+whatever its state.
+
+- `#` lines, one per removed folder:
+  `# cleanup folder=<folder> action=delete`
+- `OK cleaned folders=<n>`
 
 ---
 
