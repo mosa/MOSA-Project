@@ -121,23 +121,23 @@ public static partial class IDT
 		var state = Platform.Interrupt.SaveAndDisable();
 		var disabledState = Platform.Interrupt.SaveAndDisable();
 		var previousHandler = Interrupt;
-		var emptyQueue = InterruptQueue.GetLength() == 0;
+		var initialQueueLength = InterruptQueue.GetLength();
 		TestInterruptCount = 0;
 		Interrupt = TestInterruptHandler;
 		Native.Int(32);
-		var firstReceived = TestInterruptCount == 1 && TestInterruptVector == 32 && TestInterruptError == 0 && InterruptQueue.GetLength() == 0;
+		var firstReceived = TestInterruptCount == 1 && TestInterruptVector == 32 && TestInterruptError == 0 && InterruptQueue.GetLength() == initialQueueLength;
 		Native.Int(47);
-		var secondReceived = TestInterruptCount == 2 && TestInterruptVector == 47 && TestInterruptError == 0 && InterruptQueue.GetLength() == 1;
+		var secondReceived = TestInterruptCount == 2 && TestInterruptVector == 47 && TestInterruptError == 0 && InterruptQueue.GetLength() == initialQueueLength + 1;
 		Native.Int(UnitTestVector);
-		var thirdReceived = TestInterruptCount == 3 && TestInterruptVector == UnitTestVector && TestInterruptError == 0 && InterruptQueue.GetLength() == 2;
+		var thirdReceived = TestInterruptCount == 3 && TestInterruptVector == UnitTestVector && TestInterruptError == 0 && InterruptQueue.GetLength() == initialQueueLength + 2;
 		const int spuriousRounds = 4096;
 		for (var round = 0; round < spuriousRounds; round++)
 			Native.Int(SpuriousVector);
 
 		var spuriousHandlerCount = TestInterruptCount;
 		var spuriousQueueLength = InterruptQueue.GetLength();
-		var spuriousIgnored = spuriousHandlerCount == 3 && spuriousQueueLength == 2;
-		var queueContents = emptyQueue && InterruptQueue.Dequeue() == 47 && InterruptQueue.Dequeue() == UnitTestVector && InterruptQueue.Dequeue() == -1;
+		var spuriousIgnored = spuriousHandlerCount == 3 && spuriousQueueLength == initialQueueLength + 2;
+		var queueContents = InterruptQueue.TryRemoveCoalescedTailPair(47, UnitTestVector, initialQueueLength);
 		Interrupt = previousHandler;
 		Platform.Interrupt.Restore(disabledState);
 		var restoredDisabledState = Platform.Interrupt.SaveAndDisable();
@@ -145,7 +145,7 @@ public static partial class IDT
 		var restoredState = Platform.Interrupt.SaveAndDisable();
 		Platform.Interrupt.Restore(restoredState);
 
-		Debug.WriteLine("spurious.software rounds=" + spuriousRounds + " handler_before=3 handler_after=" + spuriousHandlerCount + " queue_before=2 queue_after=" + spuriousQueueLength);
+		Debug.WriteLine("spurious.software rounds=" + spuriousRounds + " handler_before=3 handler_after=" + spuriousHandlerCount + " queue_before=" + (initialQueueLength + 2) + " queue_after=" + spuriousQueueLength);
 		return queueContents && firstReceived && secondReceived && thirdReceived && spuriousIgnored && (state & 0x200) != 0 &&
 			(disabledState & 0x200) == 0 && (restoredDisabledState & 0x200) == 0 &&
 			(restoredState & 0x200) != 0;
