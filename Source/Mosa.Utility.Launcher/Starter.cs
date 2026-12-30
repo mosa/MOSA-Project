@@ -120,7 +120,7 @@ public class Starter : BaseLauncher
 			PositionQemuWindow(Process);
 
 			serialCaptureErrors = CaptureSerialLog(Process, MosaSettings.EmulatorSerialHost, MosaSettings.EmulatorSerialPort,
-				connectionTimeout, MosaSettings.EmulatorMaxRuntime, MosaSettings.SerialDebugLog, OutputStatus, diagnostics);
+				connectionTimeout, MosaSettings.EmulatorMaxRuntime, MosaSettings.SerialDebugLog, OutputStatus, diagnostics, out var listenerOpened);
 
 			SerialLogCaptured = true;
 			IsSuccessful = serialCaptureErrors.Count == 0;
@@ -128,7 +128,7 @@ public class Starter : BaseLauncher
 			foreach (var error in serialCaptureErrors)
 				OutputStatus(error);
 
-			if (IsSuccessful || !serialCaptureErrors.Contains(ConnectionTimeoutError))
+			if (!ShouldRetrySerialStartup(IsSuccessful, listenerOpened))
 				break;
 
 			if (attempt + 1 < attempts)
@@ -136,7 +136,7 @@ public class Starter : BaseLauncher
 				Process.Dispose();
 				Process = null;
 				MosaSettings.EmulatorSerialPort = NextSerialPort(MosaSettings.EmulatorSerialPort);
-				OutputStatus($"Serial listener was not ready; retrying QEMU with a new port ({attempt + 2}/{attempts}).");
+				OutputStatus($"QEMU did not open its serial listener; retrying with a new port ({attempt + 2}/{attempts}).");
 			}
 		}
 
@@ -148,6 +148,8 @@ public class Starter : BaseLauncher
 
 		return IsSuccessful;
 	}
+
+	internal static bool ShouldRetrySerialStartup(bool successful, bool listenerOpened) => !successful && !listenerOpened;
 
 	private List<string> StartProcess(Process process)
 	{
@@ -215,10 +217,11 @@ public class Starter : BaseLauncher
 	private const string ConnectionTimeoutError = "Serial connection timed out before QEMU opened its listener.";
 
 	private static List<string> CaptureSerialLog(Process process, string host, ushort port, int connectionTimeoutMilliseconds,
-		int timeoutSeconds, string logPath, Action<string> output, List<string> diagnostics = null)
+		int timeoutSeconds, string logPath, Action<string> output, List<string> diagnostics, out bool listenerOpened)
 	{
 		var serial = new StringBuilder();
 		var errors = new List<string>();
+		listenerOpened = false;
 
 		try
 		{
@@ -230,8 +233,8 @@ public class Starter : BaseLauncher
 			using var client = new SimpleTCP();
 			client.OnStatusUpdate = status => output(status);
 
-			var connected = ConnectWhenReady(process, client, host, port, connectionTimeoutMilliseconds, output, errors);
-			if (connected)
+			listenerOpened = ConnectWhenReady(process, client, host, port, connectionTimeoutMilliseconds, output, errors);
+			if (listenerOpened)
 				CaptureSerial(process, client, timeoutSeconds, serial, errors);
 		}
 		catch (IOException exception)

@@ -19,6 +19,8 @@ public class SerialCaptureTests
 		.GetMethod("NextSerialPort", BindingFlags.NonPublic | BindingFlags.Static);
 	private static readonly MethodInfo StartProcessMethod = typeof(Starter)
 		.GetMethod("StartProcess", BindingFlags.NonPublic | BindingFlags.Instance);
+	private static readonly MethodInfo RetryStartupMethod = typeof(Starter)
+		.GetMethod("ShouldRetrySerialStartup", BindingFlags.NonPublic | BindingFlags.Static);
 
 	[Fact]
 	public void ValidationBeforeCaptureRejectsStaleLog()
@@ -157,7 +159,7 @@ public class SerialCaptureTests
 	}
 
 	[Fact]
-	public void QemuExitBeforeListenerIsNotARetryableConnectionTimeout()
+	public void QemuExitBeforeListenerIsDistinctFromConnectionTimeout()
 	{
 		var port = GetUnusedPort();
 		using var process = CreateProcess(OperatingSystem.IsWindows() ? "cmd.exe" : "/bin/sh",
@@ -214,6 +216,15 @@ public class SerialCaptureTests
 		Assert.Equal(expected, NextPortMethod.Invoke(null, new object[] { current }));
 	}
 
+	[Theory]
+	[InlineData(false, false, true)]
+	[InlineData(false, true, false)]
+	[InlineData(true, true, false)]
+	public void OnlyPreListenerStartupFailuresAreRetried(bool successful, bool listenerOpened, bool expected)
+	{
+		Assert.Equal(expected, RetryStartupMethod.Invoke(null, new object[] { successful, listenerOpened }));
+	}
+
 	private static List<string> CaptureLog(Process process, ushort port, int connectionTimeout, out List<string> output,
 		List<string> diagnostics = null)
 	{
@@ -221,14 +232,15 @@ public class SerialCaptureTests
 		diagnostics ??= new List<string>();
 		var logPath = Path.Combine(Path.GetTempPath(), $"mosa-serial-{Guid.NewGuid():N}.log");
 		output = messages;
+		var arguments = new object[]
+		{
+			process, "127.0.0.1", port, connectionTimeout, 1, logPath,
+			(Action<string>)messages.Add, diagnostics, false
+		};
 
 		try
 		{
-			return (List<string>)CaptureLogMethod.Invoke(null, new object[]
-			{
-				process, "127.0.0.1", port, connectionTimeout, 1, logPath,
-				(Action<string>)messages.Add, diagnostics
-			});
+			return (List<string>)CaptureLogMethod.Invoke(null, arguments);
 		}
 		finally
 		{
