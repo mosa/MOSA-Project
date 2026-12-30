@@ -753,8 +753,8 @@
 			"Type": "StrengthReduction",
 			"Name": "RemSigned##",
 			"SubName": "ByNegative1",
-			"Expression": "IR.RemSigned## x -1",
-			"Filter": "",
+			"Expression": "IR.RemSigned## x c",
+			"Filter": "IsResolvedConstant(c) & IsUnsignedMax##(To##(c)) & IsBitValueSignBitCleared##(x)",
 			"Result": "(IR.Move## [To##(0)])",
 			"Priority": "80",
 			"Variations": "Yes"

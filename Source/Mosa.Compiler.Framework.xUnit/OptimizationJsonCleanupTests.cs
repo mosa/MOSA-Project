@@ -5,6 +5,8 @@ using Mosa.Compiler.Framework.Transforms.Optimizations.Auto.Algebraic;
 using Mosa.Compiler.Framework.Transforms.Optimizations.Auto.StrengthReduction;
 using Mosa.Compiler.Framework.Transforms.Optimizations.Auto.Useless;
 using Xunit;
+using ConstantFolding = Mosa.Compiler.Framework.Transforms.Optimizations.Auto.ConstantFolding;
+using Simplification = Mosa.Compiler.Framework.Transforms.Optimizations.Auto.Simplification;
 
 namespace Mosa.Compiler.Framework.xUnit;
 
@@ -235,5 +237,94 @@ public sealed class OptimizationJsonCleanupTests
 		Assert.Same(wide ? IR.Neg64 : IR.Neg32, context.Instruction);
 		Assert.Same(result, context.Result);
 		Assert.Same(value, context.Operand1);
+	}
+
+	[Theory]
+	[InlineData(false, false)]
+	[InlineData(false, true)]
+	[InlineData(true, false)]
+	[InlineData(true, true)]
+	public void SignedMultiplySimplificationMatchesNegativeOneAtEitherWidth(bool wide, bool reversed)
+	{
+		var registers = new VirtualRegisters(!wide);
+		var value = wide ? registers.Allocate64() : registers.Allocate32();
+		var result = wide ? registers.Allocate64() : registers.Allocate32();
+		var negativeOne = wide ? Operand.CreateConstant64(ulong.MaxValue) : Operand.CreateConstant32(uint.MaxValue);
+		var context = new Context(new BasicBlocks().CreateBlock().AfterFirst);
+		BaseTransform rule = wide
+			? reversed ? Simplification.MulSigned64ByNegative1_v1.Instance : Simplification.MulSigned64ByNegative1.Instance
+			: reversed ? Simplification.MulSigned32ByNegative1_v1.Instance : Simplification.MulSigned32ByNegative1.Instance;
+		context.SetInstruction(wide ? IR.MulSigned64 : IR.MulSigned32, result, reversed ? negativeOne : value, reversed ? value : negativeOne);
+
+		Assert.True(rule.Match(context, null));
+		if (reversed)
+			context.Operand1 = wide ? Operand.Constant64_1 : Operand.Constant32_1;
+		else
+			context.Operand2 = wide ? Operand.Constant64_1 : Operand.Constant32_1;
+
+		Assert.False(rule.Match(context, null));
+		if (reversed)
+			context.Operand1 = negativeOne;
+		else
+			context.Operand2 = negativeOne;
+
+		rule.Transform(context, null);
+		Assert.Same(wide ? IR.Sub64 : IR.Sub32, context.Instruction);
+		Assert.Same(result, context.Result);
+		Assert.Equal(0ul, context.Operand1.ConstantUnsigned64);
+		Assert.Same(value, context.Operand2);
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public void SignedRemainderByNegativeOneRequiresAProvablyNonnegativeDividend(bool wide)
+	{
+		var registers = new VirtualRegisters(!wide);
+		var value = wide ? registers.Allocate64() : registers.Allocate32();
+		var result = wide ? registers.Allocate64() : registers.Allocate32();
+		var negativeOne = wide ? Operand.CreateConstant64(ulong.MaxValue) : Operand.CreateConstant32(uint.MaxValue);
+		var minimum = wide ? Operand.CreateConstant64(0x8000000000000000ul) : Operand.CreateConstant32(0x80000000u);
+		var context = new Context(new BasicBlocks().CreateBlock().AfterFirst);
+		BaseTransform rule = wide ? RemSigned64ByNegative1.Instance : RemSigned32ByNegative1.Instance;
+		context.SetInstruction(wide ? IR.RemSigned64 : IR.RemSigned32, result, value, negativeOne);
+
+		Assert.False(rule.Match(context, null));
+		context.Operand1 = minimum;
+		Assert.False(rule.Match(context, null));
+		context.Operand1 = value;
+		value.BitValue.NarrowClearBits(wide ? 0x8000000000000000ul : 0x80000000ul);
+		context.Operand2 = wide ? Operand.Constant64_1 : Operand.Constant32_1;
+		Assert.False(rule.Match(context, null));
+		context.Operand2 = negativeOne;
+		Assert.True(rule.Match(context, null));
+		rule.Transform(context, null);
+		Assert.Same(wide ? IR.Move64 : IR.Move32, context.Instruction);
+		Assert.Same(result, context.Result);
+		Assert.Equal(0ul, context.Operand1.ConstantUnsigned64);
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public void SignedRemainderConstantFoldingPreservesOverflowAndZeroDivisor(bool wide)
+	{
+		var registers = new VirtualRegisters(!wide);
+		var result = wide ? registers.Allocate64() : registers.Allocate32();
+		var minimum = wide ? Operand.CreateConstant64(0x8000000000000000ul) : Operand.CreateConstant32(0x80000000u);
+		var negativeOne = wide ? Operand.CreateConstant64(ulong.MaxValue) : Operand.CreateConstant32(uint.MaxValue);
+		var context = new Context(new BasicBlocks().CreateBlock().AfterFirst);
+		BaseTransform rule = wide ? ConstantFolding.RemSigned64.Instance : ConstantFolding.RemSigned32.Instance;
+		context.SetInstruction(wide ? IR.RemSigned64 : IR.RemSigned32, result, minimum, negativeOne);
+
+		Assert.False(rule.Match(context, null));
+		context.Operand2 = wide ? Operand.Constant64_0 : Operand.Constant32_0;
+		Assert.False(rule.Match(context, null));
+		context.Operand1 = wide ? Operand.Constant64_1 : Operand.Constant32_1;
+		context.Operand2 = negativeOne;
+		Assert.True(rule.Match(context, null));
+		rule.Transform(context, null);
+		Assert.Same(wide ? IR.Move64 : IR.Move32, context.Instruction);
+		Assert.Equal(0ul, context.Operand1.ConstantUnsigned64);
 	}
 }
