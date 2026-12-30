@@ -14,10 +14,10 @@ public sealed class RemSigned32ByNegative1 : BaseTransform
 
 	public override bool Match(Context context, Transform transform)
 	{
-		if (!IsResolvedConstant(context.Operand2))
+		if (!context.Operand2.IsResolvedConstant)
 			return false;
 
-		if (!IsUnsignedMax32(To32(context.Operand2)))
+		if (context.Operand2.ConstantUnsigned64 != 0xFFFFFFFF)
 			return false;
 
 		if (!IsBitValueSignBitCleared32(context.Operand1))

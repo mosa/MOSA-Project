@@ -14,10 +14,10 @@ public sealed class MulSigned32ByNegative1 : BaseTransform
 
 	public override bool Match(Context context, Transform transform)
 	{
-		if (!IsResolvedConstant(context.Operand2))
+		if (!context.Operand2.IsResolvedConstant)
 			return false;
 
-		if (!IsUnsignedMax32(To32(context.Operand2)))
+		if (context.Operand2.ConstantUnsigned64 != 0xFFFFFFFF)
 			return false;
 
 		return true;
@@ -45,10 +45,10 @@ public sealed class MulSigned32ByNegative1_v1 : BaseTransform
 
 	public override bool Match(Context context, Transform transform)
 	{
-		if (!IsResolvedConstant(context.Operand1))
+		if (!context.Operand1.IsResolvedConstant)
 			return false;
 
-		if (!IsUnsignedMax32(To32(context.Operand1)))
+		if (context.Operand1.ConstantUnsigned64 != 0xFFFFFFFF)
 			return false;
 
 		return true;
