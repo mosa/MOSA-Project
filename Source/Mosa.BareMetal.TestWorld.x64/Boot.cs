@@ -28,6 +28,13 @@ public static class Boot
 		{
 			BootSettings.EnableDebugOutput = true;
 			Debug.Enable();
+			if (!Mosa.Kernel.BareMetal.x64.LocalAPIC.TestDirectMapping())
+			{
+				Debug.WriteLine("##FAIL## x64 direct mapping and alias audit");
+				Debug.Fatal();
+			}
+
+			Debug.WriteLine("x64.alias_audit passed");
 			SchedulerLockStressProbe.Prepare();
 			Scheduler.Start();
 			Debug.Fatal();

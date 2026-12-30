@@ -122,7 +122,17 @@ public static class Platform
 		public static void MapDevicePage(Pointer virtualAddress, Pointer physicalAddress)
 			=> throw new System.NotSupportedException("Uncached device-page mapping is not supported by this platform");
 
+		public static bool SetPageAccessible(Pointer virtualAddress, bool accessible) => false;
+
+		public static bool TryGetPhysicalAliases(Pointer physicalAddress, ulong[] addresses, out int count)
+		{
+			count = 0;
+			return false;
+		}
+
 		public static bool SetGCPollPagePresent(bool present) => false;
+
+		public static TlbShootdownCounters GetTlbShootdownCounters() => null;
 
 		public static Pointer GetPhysicalAddressFromVirtual(Pointer virtualAddress) => Pointer.Zero;
 	}

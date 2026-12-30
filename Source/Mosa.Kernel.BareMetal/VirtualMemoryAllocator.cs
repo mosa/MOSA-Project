@@ -31,6 +31,7 @@ public static class VirtualMemoryAllocator
 		};
 
 		CurrentHeap = AllocateHeap(DefaultHeapSize);
+		Debug.WriteLineM1("D", "memory", "virtual_heap.created", "size", CurrentHeap.Size, "address", CurrentHeap.Address);
 
 		Debug.WriteLineM1("I", "memory", "virtual_allocator.setup.complete");
 	}
@@ -50,6 +51,9 @@ public static class VirtualMemoryAllocator
 
 		var requiredSize = size + headerSize + alignment - 1;
 		var state = Platform.Interrupt.SaveAndDisable();
+		var createdHeapAddress = Pointer.Zero;
+		var createdHeapSize = 0u;
+		Pointer at;
 		while (Interlocked.CompareExchange(ref allocatorLock, 1, 0) != 0)
 		{
 			Platform.Interrupt.ServicePendingShootdown();
@@ -60,24 +64,28 @@ public static class VirtualMemoryAllocator
 			if (CurrentHeap.Address.IsNull || heapUsed > CurrentHeap.Size || CurrentHeap.Size - heapUsed < requiredSize)
 			{
 				CurrentHeap = AllocateHeap(requiredSize);
+				createdHeapAddress = CurrentHeap.Address;
+				createdHeapSize = CurrentHeap.Size;
 				heapUsed = 0;
 			}
 
 			var offset = (heapUsed + headerSize + alignment - 1) & ~(alignment - 1);
-			var at = CurrentHeap.Address + offset;
+			at = CurrentHeap.Address + offset;
 			// Initialize backing pages before another CPU allocates from the same heap.
 			at.Clear(size);
 			(at - headerSize).Store32(0, size);
 			CurrentHeap.Used = offset + size;
-
-			Debug.WriteLineM1("D", "memory", "virtual_allocation.completed", "size", size, "address", at);
-			return new ConstrainedPointer(at, size);
 		}
 		finally
 		{
 			Interlocked.Exchange(ref allocatorLock, 0);
 			Platform.Interrupt.Restore(state);
 		}
+
+		if (!createdHeapAddress.IsNull)
+			Debug.WriteLineM1("D", "memory", "virtual_heap.created", "size", createdHeapSize, "address", createdHeapAddress);
+		Debug.WriteLineM1("D", "memory", "virtual_allocation.completed", "size", size, "address", at);
+		return new ConstrainedPointer(at, size);
 	}
 
 	#endregion Public API
@@ -105,8 +113,6 @@ public static class VirtualMemoryAllocator
 		heap.Size = size;
 		heap.Used = 0;
 		HeapList.Count++;
-
-		Debug.WriteLineM1("D", "memory", "virtual_heap.created", "size", size, "address", heap.Address);
 
 		return heap;
 	}

@@ -22,6 +22,8 @@ internal static class TlbShootdown
 	private static long address;
 	private static Pointer apicMapping;
 
+	internal static TlbShootdownCounters Counters { get; private set; }
+
 	internal static void Initialize(int[] processorIds, Pointer mapping, ulong physical, ulong pat, byte memoryType)
 	{
 		if (processorIds == null || processorIds.Length < 2 || processorIds.Length > 255 || online != null)
@@ -38,6 +40,7 @@ internal static class TlbShootdown
 		}
 		var processors = new int[ids.Length];
 		var acknowledgements = new int[ids.Length];
+		var counters = new TlbShootdownCounters(ids.Length);
 		var state = PageTable.LockMappings();
 		try
 		{
@@ -49,6 +52,7 @@ internal static class TlbShootdown
 			}
 			apicIds = ids;
 			acknowledged = acknowledgements;
+			Counters = counters;
 			apicMapping = mapping;
 			processors[0] = 1;
 			online = processors;
@@ -103,20 +107,23 @@ internal static class TlbShootdown
 	}
 
 	// The mapping lock serializes updates, registration, and acknowledgement.
-	internal static void Invalidate(ulong virtualAddress)
+	internal static void Invalidate(ulong virtualAddress) => Invalidate(virtualAddress, TlbShootdownOperation.Other);
+
+	internal static void Invalidate(ulong virtualAddress, TlbShootdownOperation operation)
 	{
 		Native.Invlpg(virtualAddress);
 		if (Interlocked.CompareExchange(ref initialized, 0, 0) == 0)
 			return;
 		var processors = online;
 		var current = GetProcessorIndex();
-		if (current < 0 || current >= processors.Length)
+		if (current < 0 || current >= processors.Length || Interlocked.CompareExchange(ref processors[current], 0, 0) != Online)
 		{
 			Debug.WriteLineM1("E", "memory", "x64_tlb.initiator_unregistered");
 			Debug.Fatal();
 		}
-		if (Interlocked.CompareExchange(ref processors[current], 0, 0) != Online)
-			return;
+
+		Counters.RecordRequest(current, operation);
+		Counters.RecordAcknowledgement(current, operation);
 		var next = unchecked(sequence + 1);
 		if (next == 0)
 			next = 1;
@@ -134,6 +141,7 @@ internal static class TlbShootdown
 				Debug.WriteLineM1("E", "memory", "x64_tlb.ipi_failed");
 				Debug.Fatal();
 			}
+			Counters.RecordRequest(slot, operation);
 		}
 		for (var slot = 0; slot < processors.Length; slot++)
 		{
@@ -148,6 +156,7 @@ internal static class TlbShootdown
 				}
 				Native.Pause();
 			}
+			Counters.RecordAcknowledgement(slot, operation);
 		}
 		Interlocked.Exchange(ref generation, 0);
 	}
