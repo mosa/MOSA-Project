@@ -7,7 +7,8 @@ commands: no network service or power operation starts automatically. A BIOS PXE
 boot of Nova has been observed on one physical PC; other hardware and boot modes
 may behave differently.
 The reusable service implementations are in ``Mosa.Utility.HardwareDebugger``;
-``Mosa.Tool.HardwareDebugger`` provides the command-line interface.
+``Mosa.Tool.HardwareDebugger`` provides the command-line interface. For the
+persistent lab controller that coordinates devices and runs, see :doc:`tool-lab`.
 
 Build from the repository root with the .NET 10 SDK or a compatible later SDK::
 

@@ -24,6 +24,7 @@
    tool-compiler
    tool-launcher
    tool-launcher-console
+   tool-lab
    tool-explorer
    tool-debugger
    hardware-services

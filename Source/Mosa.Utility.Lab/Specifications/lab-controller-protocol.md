@@ -977,6 +977,22 @@ are client-local and close only the console (implementation spec
   clients receive `* lab shutting-down` before their connections
   close.
 
+### 9.8 `clock`
+
+```
+clock
+```
+
+Returns the lab service host's current local date and time. The console
+script runner uses this command for each `@date` or `@time` reference;
+the value is not read from the console machine.
+
+- `OK local-time=<ISO-8601 offset timestamp>`
+
+If the service does not implement this command or returns an invalid
+timestamp, a console script stops with a script error instead of
+substituting console-local time.
+
 ### 9.9 `cleanup`
 
 ```
