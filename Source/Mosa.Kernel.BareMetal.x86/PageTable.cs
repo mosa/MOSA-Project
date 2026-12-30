@@ -698,7 +698,7 @@ internal static class PageTable
 		{
 			Interlocked.Exchange(ref mappingLock, 0);
 			if (modified && (Native.GetCR0() & 0x80000000u) != 0)
-				TlbShootdown.Invalidate();
+				TlbShootdown.Invalidate(present ? TlbShootdownOperation.Other : TlbShootdownOperation.Unmap);
 			TlbShootdown.Exit(interruptState);
 		}
 	}
@@ -780,7 +780,7 @@ internal static class PageTable
 		{
 			Interlocked.Exchange(ref mappingLock, 0);
 			if (modified)
-				TlbShootdown.Invalidate();
+				TlbShootdown.Invalidate(TlbShootdownOperation.Protect);
 			TlbShootdown.Exit(state);
 		}
 	}

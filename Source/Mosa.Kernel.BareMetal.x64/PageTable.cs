@@ -458,7 +458,7 @@ internal static class PageTable
 		var leafTable = LimineBoot.GetVirtualAddressFromPhysical(new Pointer(tablePhysical));
 		var leafPointer = leafTable + (((address >> 12) & 0x1FF) * 8);
 		leafPointer.Store64(present ? (physicalAddress.ToUInt64() & PhysicalAddressMask) | Present | ReadWrite : 0);
-		TlbShootdown.Invalidate(address);
+		TlbShootdown.Invalidate(address, present ? TlbShootdownOperation.Other : TlbShootdownOperation.Unmap);
 	}
 
 	internal static bool IsApicRangeProtected(ulong start, ulong size)

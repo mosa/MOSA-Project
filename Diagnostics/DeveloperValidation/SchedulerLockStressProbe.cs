@@ -66,7 +66,46 @@ public static class SchedulerLockStressProbe
             Debug.Fatal();
         }
 
+        VerifyUnmapCounters(slots);
         Debug.WriteLine("scheduler.lock_stress passed slots=" + slots + " count=" + count + " overlaps=" + overlaps);
         Debug.WriteLine("##PASS##");
+    }
+
+    private static void VerifyUnmapCounters(int slots)
+    {
+        var counters = Platform.PageTable.GetTlbShootdownCounters();
+        if (counters == null || counters.ProcessorCount != slots)
+            Debug.Fatal();
+
+        var requests = new uint[slots];
+        var acknowledgements = new uint[slots];
+        var page = VirtualPageAllocator.ReservePage();
+        var physical = PageFrameAllocator.Allocate();
+        if (physical.IsNull)
+            Debug.Fatal();
+
+        PageTable.MapVirtualAddressToPhysical(page, physical);
+        for (var slot = 0; slot < slots; slot++)
+        {
+            requests[slot] = counters.GetRequests(slot, TlbShootdownOperation.Unmap);
+            acknowledgements[slot] = counters.GetAcknowledgements(slot, TlbShootdownOperation.Unmap);
+        }
+
+        PageTable.MapVirtualAddressToPhysical(page, Mosa.Runtime.Pointer.Zero, false);
+        for (var slot = 0; slot < slots; slot++)
+        {
+            if (counters.GetRequests(slot, TlbShootdownOperation.Unmap) != unchecked(requests[slot] + 1) ||
+                counters.GetAcknowledgements(slot, TlbShootdownOperation.Unmap) != unchecked(acknowledgements[slot] + 1))
+            {
+                Debug.WriteLine("##FAIL## unmap shootdown counter mismatch");
+                Debug.Fatal();
+            }
+
+            Debug.WriteLineM1("I", "memory", "tlb.unmap_confirmed", "round", 1, "slot", (ulong)slot);
+            Debug.WriteLineM1("I", "memory", "tlb.unmap_requests", "slot", (ulong)slot, "count", counters.GetRequests(slot, TlbShootdownOperation.Unmap));
+            Debug.WriteLineM1("I", "memory", "tlb.unmap_acknowledgements", "slot", (ulong)slot, "count", counters.GetAcknowledgements(slot, TlbShootdownOperation.Unmap));
+        }
+
+        PageFrameAllocator.Release(physical, 1);
     }
 }

@@ -89,6 +89,13 @@ if ($exitCode -ne 0 -or !$result.Contains('Test Result: PASSED') -or
 	!$result.Contains('Multicore lock stress: all processor slots verified')) {
 	throw "Multicore lock stress failed or timed out with $Cores CPUs (exit code $exitCode)."
 }
+for ($round = 1; $round -le $Cores; $round++) {
+	for ($slot = 0; $slot -lt $Cores; $slot++) {
+		if (!$result.Contains("tlb.unmap_confirmed round=$round slot=$slot")) {
+			throw "Missing unmap shootdown confirmation for round $round, slot $slot."
+		}
+	}
+}
 if ($ExperimentalScheduler) {
 	Write-Host "Experimental AP scheduler lock stress passed with $Cores CPUs; general SMP safety remains unverified."
 } else {

@@ -318,6 +318,9 @@ public static class PlatformPlug
 		[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::SetGCPollPagePresent")]
 		public static bool SetGCPollPagePresent(bool present) => PageTable.SetGCPollPagePresent(present);
 
+		[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::GetTlbShootdownCounters")]
+		public static TlbShootdownCounters GetTlbShootdownCounters() => TlbShootdown.Counters;
+
 		[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::GetPhysicalAddressFromVirtual")]
 		public static Pointer GetPhysicalAddressFromVirtual(Pointer virtualAddress) => PageTable.GetPhysicalAddressFromVirtual(virtualAddress);
 	}

@@ -21,6 +21,7 @@ public static class Program
     private const int ObjectsPerProcessor = 64;
     private const int ManualBlocksPerProcessor = 16;
     private const int ThreadsPerProcessor = 8;
+    private const byte SyntheticVector = 0x37;
 
     private static uint[] createdThreadSlots;
     private static int creatorsReady;
@@ -57,6 +58,8 @@ public static class Program
     private static Device interruptTestDevice;
     private static Device interruptDynamicDevice;
     private static Device interruptTimerDevice;
+    private static byte rtcRegisterA;
+    private static byte rtcRegisterB;
     private static int deviceTimerCalls;
     private static int deviceDispatchCalls;
     private static int deviceDispatchBadState;
@@ -87,6 +90,8 @@ public static class Program
     private static int unmapPublished;
     private static int unmapChecked;
     private static int unmapRestored;
+    private static uint[] unmapRequests;
+    private static uint[] unmapAcknowledgements;
     private static int shootdownConcurrentReady;
     private static int shootdownConcurrentDone;
     private static int shootdownMonitorHeld;
@@ -155,11 +160,23 @@ public static class Program
         deviceService = Mosa.Kernel.BareMetal.Kernel.ServiceManager.GetFirstService<DeviceService>();
         if (deviceService == null)
             Debug.Fatal();
-        interruptTestDevice = new Device { DeviceDriver = new StressInterruptDriver(), Resources = new HardwareResources(new(), new(), 31), Status = DeviceStatus.Online };
-        interruptDynamicDevice = new Device { DeviceDriver = new StressInterruptDriver(), Resources = new HardwareResources(new(), new(), 31), Status = DeviceStatus.Online };
-        interruptTimerDevice = new Device { DeviceDriver = new StressTimerDriver(), Resources = new HardwareResources(new(), new(), 0), Status = DeviceStatus.Online };
+        var syntheticGsi = -1;
+        for (var gsi = 16u; gsi < 24; gsi++)
+        {
+            if (Platform.Interrupt.GetIRQVector(gsi) == SyntheticVector)
+                syntheticGsi = (int)gsi;
+        }
+        if (syntheticGsi < 0 || Platform.Interrupt.GetDeviceIRQ(SyntheticVector) != Platform.Interrupt.ResolveDeviceIRQ((uint)syntheticGsi, false))
+        {
+            Debug.WriteLine("##FAIL## synthetic IOAPIC vector is not routed");
+            Debug.Fatal();
+        }
+        interruptTestDevice = new Device { DeviceDriver = new StressInterruptDriver(), Resources = new HardwareResources(new(), new(), (byte)syntheticGsi), Status = DeviceStatus.Online };
+        interruptDynamicDevice = new Device { DeviceDriver = new StressInterruptDriver(), Resources = new HardwareResources(new(), new(), (byte)syntheticGsi), Status = DeviceStatus.Online };
+        interruptTimerDevice = new Device { BusType = DeviceBusType.ISA, DeviceDriver = new StressTimerDriver(), Resources = new HardwareResources(new(), new(), 8), Status = DeviceStatus.Online };
         deviceService.AddInterruptHandler(interruptTestDevice);
         deviceService.AddInterruptHandler(interruptTimerDevice);
+        StartRtcInterrupts();
         processorCount = Platform.Scheduler.GetProcessorSlotCount();
         if (processorCount < 2 || processorCount > MaximumProcessors)
         {
@@ -170,6 +187,8 @@ public static class Program
         sharedFaultPages = VirtualPageAllocator.ReservePages(PagesPerProcessor);
         sharedFaultReady = new int[(int)PagesPerProcessor];
         sharedFaultWritten = new int[(int)PagesPerProcessor];
+        unmapRequests = new uint[processorCount];
+        unmapAcknowledgements = new uint[processorCount];
         shootdownPage = VirtualPageAllocator.ReservePage();
         shootdownFrames = new Pointer[2];
         shootdownAliases = new Pointer[2];
@@ -623,6 +642,7 @@ public static class Program
     private sealed class StressInterruptDriver : BaseDeviceDriver
     {
         public override void Initialize() { }
+        [NoSafePoint]
         public override bool OnInterrupt()
         {
             var state = Platform.Interrupt.SaveAndDisable();
@@ -637,15 +657,48 @@ public static class Program
     private sealed class StressTimerDriver : BaseDeviceDriver
     {
         public override void Initialize() { }
+        [NoSafePoint]
         public override bool OnInterrupt()
         {
             var state = Platform.Interrupt.SaveAndDisable();
             if ((state & 0x200) != 0)
                 Interlocked.Increment(ref deviceDispatchBadState);
+            Native.Out8(0x70, 0x0C);
+            var status = Native.In8(0x71);
             Platform.Interrupt.Restore(state);
+            if ((status & 0x40) == 0)
+                return false;
             Interlocked.Increment(ref deviceTimerCalls);
             return true;
         }
+    }
+
+    private static void StartRtcInterrupts()
+    {
+        var state = Platform.Interrupt.SaveAndDisable();
+        Native.Out8(0x70, 0x0A);
+        rtcRegisterA = Native.In8(0x71);
+        Native.Out8(0x70, 0x0B);
+        rtcRegisterB = Native.In8(0x71);
+        Native.Out8(0x70, 0x0A);
+        Native.Out8(0x71, (byte)((rtcRegisterA & 0xF0) | 0x0A));
+        Native.Out8(0x70, 0x0C);
+        Native.In8(0x71);
+        Native.Out8(0x70, 0x0B);
+        Native.Out8(0x71, (byte)(rtcRegisterB | 0x40));
+        Platform.Interrupt.Restore(state);
+    }
+
+    private static void StopRtcInterrupts()
+    {
+        var state = Platform.Interrupt.SaveAndDisable();
+        Native.Out8(0x70, 0x0B);
+        Native.Out8(0x71, rtcRegisterB);
+        Native.Out8(0x70, 0x0A);
+        Native.Out8(0x71, rtcRegisterA);
+        Native.Out8(0x70, 0x0C);
+        Native.In8(0x71);
+        Platform.Interrupt.Restore(state);
     }
 
     private static void VerifyDeviceDispatch(int processor)
@@ -654,13 +707,14 @@ public static class Program
         {
             Interlocked.Exchange(ref deviceDispatchStarted, 1);
             for (var index = 0; index < 10000; index++)
-                deviceService.ProcessInterrupt(31);
+                Native.Int(SyntheticVector);
             while (Interlocked.CompareExchange(ref deviceDispatchFinished, 0, 0) == 0)
                 Platform.Scheduler.Yield();
+            StopRtcInterrupts();
             deviceService.ReleaseInterruptHandler(interruptTestDevice);
             deviceService.ReleaseInterruptHandler(interruptTimerDevice);
             var calls = Interlocked.CompareExchange(ref deviceDispatchCalls, 0, 0);
-            deviceService.ProcessInterrupt(31);
+            Native.Int(SyntheticVector);
             var callsAfterRelease = Interlocked.CompareExchange(ref deviceDispatchCalls, 0, 0);
             var timerCalls = Interlocked.CompareExchange(ref deviceTimerCalls, 0, 0);
             var badState = Interlocked.CompareExchange(ref deviceDispatchBadState, 0, 0);
@@ -1146,7 +1200,27 @@ public static class Program
                 Native.Pause();
             if (processor == owner)
             {
+                var counters = Platform.PageTable.GetTlbShootdownCounters();
+                if (counters == null || counters.ProcessorCount != processorCount)
+                    Debug.Fatal();
+                for (var slot = 0; slot < processorCount; slot++)
+                {
+                    unmapRequests[slot] = counters.GetRequests(slot, TlbShootdownOperation.Unmap);
+                    unmapAcknowledgements[slot] = counters.GetAcknowledgements(slot, TlbShootdownOperation.Unmap);
+                }
                 PageTable.MapVirtualAddressToPhysical(shootdownPage, shootdownFrames[0], false);
+                for (var slot = 0; slot < processorCount; slot++)
+                {
+                    if (counters.GetRequests(slot, TlbShootdownOperation.Unmap) != unchecked(unmapRequests[slot] + 1) ||
+                        counters.GetAcknowledgements(slot, TlbShootdownOperation.Unmap) != unchecked(unmapAcknowledgements[slot] + 1))
+                    {
+                        Debug.WriteLine("##FAIL## unmap shootdown counter mismatch");
+                        Debug.Fatal();
+                    }
+                    Debug.WriteLineM1("I", "memory", "tlb.unmap_confirmed", "round", (ulong)round, "slot", (ulong)slot);
+                    Debug.WriteLineM1("I", "memory", "tlb.unmap_requests", "slot", (ulong)slot, "count", counters.GetRequests(slot, TlbShootdownOperation.Unmap));
+                    Debug.WriteLineM1("I", "memory", "tlb.unmap_acknowledgements", "slot", (ulong)slot, "count", counters.GetAcknowledgements(slot, TlbShootdownOperation.Unmap));
+                }
                 shootdownAliases[0].Store32(0, 0xDEADBEEF);
                 Interlocked.Exchange(ref unmapPublished, round);
             }
@@ -1164,7 +1238,10 @@ public static class Program
             {
                 var faultFrame = PageTable.GetPhysicalAddressFromVirtual(shootdownPage);
                 if (faultFrame.IsNull || faultFrame == shootdownFrames[0] || faultFrame == shootdownFrames[1])
+                {
+                    Debug.WriteLine("##FAIL## unmap fault frame invalid");
                     Debug.Fatal();
+                }
                 PageTable.MapVirtualAddressToPhysical(shootdownPage, shootdownFrames[0]);
                 PageFrameAllocator.Release(faultFrame, 1);
                 Interlocked.Exchange(ref unmapRestored, round);

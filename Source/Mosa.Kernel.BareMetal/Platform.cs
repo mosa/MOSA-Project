@@ -124,6 +124,8 @@ public static class Platform
 
 		public static bool SetGCPollPagePresent(bool present) => false;
 
+		public static TlbShootdownCounters GetTlbShootdownCounters() => null;
+
 		public static Pointer GetPhysicalAddressFromVirtual(Pointer virtualAddress) => Pointer.Zero;
 	}
 

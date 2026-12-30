@@ -21,12 +21,15 @@ internal static class TlbShootdown
 	private static int[] online;
 	private static int[] acknowledged;
 
+	internal static TlbShootdownCounters Counters { get; private set; }
+
 	internal static void Initialize(int processors)
 	{
 		if (processors < 1 || online != null)
 			Debug.Fatal();
 		online = new int[processors];
 		acknowledged = new int[processors];
+		Counters = new TlbShootdownCounters(processors);
 		Interlocked.Exchange(ref online[0], Online);
 	}
 
@@ -109,7 +112,9 @@ internal static class TlbShootdown
 		InterruptState.Restore(state);
 	}
 
-	internal static void Invalidate()
+	internal static void Invalidate() => Invalidate(TlbShootdownOperation.Other);
+
+	internal static void Invalidate(TlbShootdownOperation operation)
 	{
 		Native.SetCR3(Native.GetCR3());
 		if (online == null)
@@ -122,6 +127,8 @@ internal static class TlbShootdown
 			Debug.Fatal();
 		}
 
+		Counters.RecordRequest(current, operation);
+		Counters.RecordAcknowledgement(current, operation);
 		var next = unchecked(sequence + 1);
 		if (next == 0)
 			next = 1;
@@ -143,6 +150,7 @@ internal static class TlbShootdown
 				Debug.WriteLineM1("E", "memory", "x86_tlb.ipi_failed");
 				Debug.Fatal();
 			}
+			Counters.RecordRequest(slot, operation);
 		}
 
 		for (var slot = 0; slot < online.Length; slot++)
@@ -158,6 +166,7 @@ internal static class TlbShootdown
 				}
 				Native.Pause();
 			}
+			Counters.RecordAcknowledgement(slot, operation);
 		}
 		Interlocked.Exchange(ref generation, 0);
 	}
