@@ -4,11 +4,11 @@
 
 namespace Mosa.Compiler.Framework.Transforms.Optimizations.Auto.ConstantFolding;
 
-public sealed class LoadParamManagedPointerAddressFold : BaseTransform
+public sealed class LoadManagedPointerAddressFold : BaseTransform
 {
-	public static readonly LoadParamManagedPointerAddressFold Instance = new();
+	public static readonly LoadManagedPointerAddressFold Instance = new();
 
-	private LoadParamManagedPointerAddressFold() : base(IR.LoadParamManagedPointer, TransformType.Auto | TransformType.Optimization)
+	private LoadManagedPointerAddressFold() : base(IR.LoadManagedPointer, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 

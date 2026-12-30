@@ -4,13 +4,13 @@
 
 using Mosa.Compiler.Framework;
 
-namespace Mosa.Compiler.x64.Transforms.Optimizations.Auto.Simplication;
+namespace Mosa.Compiler.x64.Transforms.Optimizations.Auto.Simplification;
 
-public sealed class Sub64FromZero : BaseTransform
+public sealed class Sub32FromZero : BaseTransform
 {
-	public static readonly Sub64FromZero Instance = new();
+	public static readonly Sub32FromZero Instance = new();
 
-	private Sub64FromZero() : base(X64.Sub64, TransformType.Auto | TransformType.Optimization)
+	private Sub32FromZero() : base(X64.Sub32, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 
@@ -31,6 +31,6 @@ public sealed class Sub64FromZero : BaseTransform
 
 		var t1 = context.Operand2;
 
-		context.SetInstruction(X64.Neg64, result, t1);
+		context.SetInstruction(X64.Neg32, result, t1);
 	}
 }

@@ -4,7 +4,7 @@
 
 using Mosa.Compiler.Framework;
 
-namespace Mosa.Compiler.x86.Transforms.Optimizations.Auto.Simplication;
+namespace Mosa.Compiler.x86.Transforms.Optimizations.Auto.Simplification;
 
 public sealed class Sub32FromZero : BaseTransform
 {
