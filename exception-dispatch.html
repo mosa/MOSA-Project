@@ -1,0 +1,308 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="./">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Exception dispatch &mdash; MOSA Project  documentation</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="_static/graphviz.css?v=4ae1632d" />
+      <link rel="stylesheet" type="text/css" href="_static/css/sphinx_prompt_css.css?v=b8d0e3b8" />
+
+  
+      <script src="_static/jquery.js?v=5d32c60e"></script>
+      <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Development" href="development.html" />
+    <link rel="prev" title="MOSA runtime tables" href="runtime-tables.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="index.html" class="icon icon-home">
+            MOSA Project
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Introduction</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="introduction.html">Introduction</a></li>
+<li class="toctree-l1"><a class="reference internal" href="faq.html">Frequently Asked Questions (FAQs)</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="getting-started.html">Getting started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="usb-flash-drive-installation.html">Installing onto a USB flash drive</a></li>
+<li class="toctree-l1"><a class="reference internal" href="demos.html">Demos</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Tools</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="tool-compiler.html">Compiler</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tool-launcher.html">Launcher</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tool-launcher-console.html">Console launcher</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tool-explorer.html">Explorer</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tool-debugger.html">Debugger</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hardware-services.html">Hardware lab services</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Utilities</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="unit-tests.html">Unit tests</a></li>
+<li class="toctree-l1"><a class="reference internal" href="baremetal-benchmarks.html">Bare-metal compiler benchmarks</a></li>
+<li class="toctree-l1"><a class="reference internal" href="create-core-library.html">Create core library</a></li>
+<li class="toctree-l1"><a class="reference internal" href="source-code-generator.html">Source code generator</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Settings</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="optimization-options.html">Optimization options</a></li>
+<li class="toctree-l1"><a class="reference internal" href="settings-options.html">Settings options</a></li>
+<li class="toctree-l1"><a class="reference internal" href="command-line-arguments.html">Command Line Arguments</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Internals</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="project-structure.html">Project structure</a></li>
+<li class="toctree-l1"><a class="reference internal" href="a-dive-into-baremetal.html">A dive into the BareMetal kernel</a></li>
+<li class="toctree-l1"><a class="reference internal" href="baremetal-memory-map.html">BareMetal memory and paging</a></li>
+<li class="toctree-l1"><a class="reference internal" href="network.html">Experimental IPv4 networking</a></li>
+<li class="toctree-l1"><a class="reference internal" href="virtio-block.html">VirtIO block storage</a></li>
+<li class="toctree-l1"><a class="reference internal" href="software-graphics.html">Software graphics architecture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="serial-diagnostics.html">Serial diagnostic records</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Compiler</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="compiler-design.html">Compiler design</a></li>
+<li class="toctree-l1"><a class="reference internal" href="compiler-optimizations.html">Compiler optimizations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="compiler-transformations.html">Compiler transformations</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Runtime</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="runtime-tables.html">MOSA runtime tables</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Exception dispatch</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#search-phase">Search phase</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#unwind-phase">Unwind phase</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#exception-metadata">Exception metadata</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#frame-walk-validation">Frame-walk validation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#current-limitations">Current limitations</a></li>
+</ul>
+</li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Development</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="development.html">Development</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Contribute</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="get-involved.html">Get involved</a></li>
+<li class="toctree-l1"><a class="reference internal" href="authors.html">Authors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="license.html">License</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">MOSA Project</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Exception dispatch</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="_sources/exception-dispatch.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="exception-dispatch">
+<h1>Exception dispatch<a class="headerlink" href="#exception-dispatch" title="Link to this heading"></a></h1>
+<p>MOSA uses a shared two-phase dispatcher for catch, filter, finally, and fault
+handlers. Architecture-specific code calls and returns from funclets, while
+<code class="docutils literal notranslate"><span class="pre">Mosa.Runtime.ExceptionDispatcher</span></code> searches for a handler and unwinds protected
+regions.</p>
+<div class="graphviz"><object data="_images/graphviz-204f1466bd29e07f4f6c658e48d64a50c3b3809c.svg" type="image/svg+xml" class="graphviz">
+<p class="warning">digraph &quot;MOSA Exception Dispatch&quot;
+{
+	graph [rankdir=TB, bgcolor=&quot;transparent&quot;];
+	node [shape=box, style=&quot;rounded,filled&quot;, fillcolor=&quot;#eef4fb&quot;, fontname=&quot;Helvetica&quot;];
+	edge [fontname=&quot;Helvetica&quot;, fontsize=10];
+
+	throw [label=&quot;Throw or replacement exception&quot;];
+	active [label=&quot;Inspect suspended dispatch state&quot;, shape=diamond, fillcolor=&quot;#fff2cc&quot;];
+	filter [label=&quot;Active filter boundary reached&quot;, shape=diamond, fillcolor=&quot;#fff2cc&quot;];
+	resume [label=&quot;Resume owning filter dispatcher&quot;];
+	search [label=&quot;Search frames using actual call-site PCs&quot;];
+	found [label=&quot;Handler accepted?&quot;, shape=diamond, fillcolor=&quot;#fff2cc&quot;];
+	unhandled [label=&quot;Unhandled exception&quot;, fillcolor=&quot;#f4cccc&quot;];
+	unwind [label=&quot;Unwind frames in nesting order&quot;];
+	cleanup [label=&quot;Cleanup required?&quot;, shape=diamond, fillcolor=&quot;#fff2cc&quot;];
+	call [label=&quot;Call finally/fault funclet&quot;];
+	local [label=&quot;Handler local to active cleanup?&quot;, shape=diamond, fillcolor=&quot;#fff2cc&quot;];
+	localJump [label=&quot;LocalHandlerJump\npreserve nested-dispatch SP&quot;];
+	restore [label=&quot;Restore previous hidden slots\nmark cleanup abandoned&quot;];
+	frameJump [label=&quot;FrameJump to accepted handler&quot;];
+	enter [label=&quot;Enter accepted handler&quot;, fillcolor=&quot;#d9ead3&quot;];
+
+	throw -&gt; active;
+	active -&gt; filter [label=&quot;filter active&quot;];
+	active -&gt; search [label=&quot;otherwise&quot;];
+	filter -&gt; resume [label=&quot;yes&quot;];
+	filter -&gt; search [label=&quot;no&quot;];
+	resume -&gt; search [label=&quot;continue original search&quot;];
+	search -&gt; found;
+	found -&gt; unhandled [label=&quot;no&quot;];
+	found -&gt; unwind [label=&quot;yes&quot;];
+	unwind -&gt; cleanup;
+	cleanup -&gt; call [label=&quot;yes&quot;];
+	call -&gt; cleanup [label=&quot;normal return&quot;];
+	call -&gt; throw [label=&quot;replacement exception&quot;];
+	cleanup -&gt; local [label=&quot;no more cleanups&quot;];
+	local -&gt; localJump [label=&quot;yes&quot;];
+	local -&gt; restore [label=&quot;no&quot;];
+	localJump -&gt; enter;
+	restore -&gt; frameJump;
+	frameJump -&gt; enter;
+}</p></object></div>
+<section id="search-phase">
+<h2>Search phase<a class="headerlink" href="#search-phase" title="Link to this heading"></a></h2>
+<p>The dispatcher walks from the throwing frame towards older frames. It subtracts
+the platform call-site offset from each return address before method lookup and
+protected-region matching. This also handles a call instruction at the end of a
+method, where the raw return address can equal the method end.</p>
+<p>A typed catch is accepted when its exception type matches. A filter funclet is
+called with the dispatch context marked <code class="docutils literal notranslate"><span class="pre">FilterActive</span></code>; a false result continues
+the search and a true result accepts that clause. If a filter throws, the owning
+dispatcher resumes and continues the original search with the replacement
+exception. The CIL decoder computes reachability before creating blocks, so an
+<code class="docutils literal notranslate"><span class="pre">endfilter</span></code> following a direct <code class="docutils literal notranslate"><span class="pre">throw</span></code> is not decoded as a reachable filter
+return. A direct-throw fixture retains an unreachable filter result before
+<code class="docutils literal notranslate"><span class="pre">endfilter</span></code> so later metadata writers can validate its evaluation stack. Prefix
+state is cleared across skipped unreachable instructions and at block boundaries.</p>
+<p>No ordinary cleanup funclets run during the search phase.</p>
+</section>
+<section id="unwind-phase">
+<h2>Unwind phase<a class="headerlink" href="#unwind-phase" title="Link to this heading"></a></h2>
+<p>After a handler is accepted, the dispatcher walks the same frames again and runs
+required finally/fault funclets in nesting order. Normal funclet return continues
+the unwind. A replacement exception starts a new dispatch while the suspended
+context and exception-object slots preserve the previous dispatch.</p>
+<p>A handler inside the active cleanup funclet uses <code class="docutils literal notranslate"><span class="pre">LocalHandlerJump</span></code> and retains
+the current nested-dispatch stack pointer. An escaping handler restores the
+previous hidden context/object slots, marks the abandoned cleanup so it is not run
+again, and uses the ordinary frame jump. An exception escaping an active filter
+instead resumes that filter’s owning dispatcher at its recorded boundary.</p>
+</section>
+<section id="exception-metadata">
+<h2>Exception metadata<a class="headerlink" href="#exception-metadata" title="Link to this heading"></a></h2>
+<p>Each method can reference a protected-region table and, after its parameter
+definitions, an exception-funclet range table. Protected-region field 11 is the
+append-only funclet-parent clause index; <code class="docutils literal notranslate"><span class="pre">uint.MaxValue</span></code> means no parent. The
+separate parent clause index describes try-region nesting and is not interchangeable
+with funclet ownership.</p>
+<p>Filter ownership is recorded from IL intervals on basic blocks and preserved when
+critical edges are split. Blocks copied by method inlining inherit the explicit
+ownership of their call-site block because they execute in that caller’s filter
+activation. Transform-generated blocks inherit ownership from the active transform’s
+source block, with an explicit source override available for special cases. Generated
+blocks without explicit ownership are excluded from native funclet ranges rather than
+admitted by guessing from their labels. Funclet entry and return boundaries retain instruction identity, so later block splits cannot
+invalidate them. Native funclet ranges let the dispatcher verify that the actual
+call site belongs to the active filter clause. See <a class="reference internal" href="runtime-tables.html"><span class="doc">MOSA runtime tables</span></a> for the
+binary layouts.</p>
+</section>
+<section id="frame-walk-validation">
+<h2>Frame-walk validation<a class="headerlink" href="#frame-walk-validation" title="Link to this heading"></a></h2>
+<p>Every dispatcher walk reads a two-native-word frame header through the shared
+validator. Frame addresses must be aligned and at least <code class="docutils literal notranslate"><span class="pre">0x1000</span></code>; non-null
+previous-frame links must be aligned and strictly increasing on the downward-
+growing stacks. This rejects self-links and multi-frame cycles without imposing a
+frame-count limit. A malformed header or link raises runtime fault <code class="docutils literal notranslate"><span class="pre">0xBAD00003</span></code>
+rather than silently ending dispatch. Null return addresses and null previous
+links retain their existing termination behavior. A null initial dispatcher frame
+also follows the platform’s unhandled-exception path rather than being treated as
+a malformed link.</p>
+<p>The validator supports overflow-safe stack bounds. The bare-metal kernel supplies
+bounds when the current frame belongs to the scheduler’s current thread stack.
+Boot, interrupt, test-runner, and other stack owners do not yet register their
+ranges, so dispatch retains unknown bounds on those paths rather than inferring
+limits from the current stack pointer.</p>
+</section>
+<section id="current-limitations">
+<h2>Current limitations<a class="headerlink" href="#current-limitations" title="Link to this heading"></a></h2>
+<p>The implementation is not yet complete CLR exception support:</p>
+<ul class="simple">
+<li><p>Forced or moving GC during suspended filter/cleanup dispatch is not implemented
+or validated, and all raw dispatch pointers are not comprehensively rooted.</p></li>
+<li><p>Arbitrary shared or discontiguous CFG ownership and protected-region membership
+are not proven complete for every compiler transformation.</p></li>
+<li><p>Only the first discovered active cleanup context is restored; chains of
+simultaneously active cleanup contexts need further work.</p></li>
+<li><p>Stack bounds are registered only for the scheduler’s current thread stack;
+alignment and monotonic-link checks do not prove that every header on boot,
+interrupt, or test-runner stacks is mapped.</p></li>
+<li><p>Direct observation of cleanup execution before an unhandled-exception crash is
+not implemented in the test runner.</p></li>
+<li><p>x64, ARM32, and ARM64 test runners remain experimental. Passing focused QEMU
+fixtures does not imply complete runtime or exception support on those targets.</p></li>
+</ul>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="runtime-tables.html" class="btn btn-neutral float-left" title="MOSA runtime tables" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="development.html" class="btn btn-neutral float-right" title="Development" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2008-2026, Mosa Project &amp; contributors.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

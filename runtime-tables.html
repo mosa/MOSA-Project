@@ -21,7 +21,7 @@
     <script src="_static/js/theme.js"></script>
     <link rel="index" title="Index" href="genindex.html" />
     <link rel="search" title="Search" href="search.html" />
-    <link rel="next" title="Development" href="development.html" />
+    <link rel="next" title="Exception dispatch" href="exception-dispatch.html" />
     <link rel="prev" title="Compiler transformations" href="compiler-transformations.html" /> 
 </head>
 
@@ -99,6 +99,7 @@
 <li class="toctree-l2"><a class="reference internal" href="#table-definitions">Table Definitions</a></li>
 </ul>
 </li>
+<li class="toctree-l1"><a class="reference internal" href="exception-dispatch.html">Exception dispatch</a></li>
 </ul>
 <p class="caption" role="heading"><span class="caption-text">Development</span></p>
 <ul>
@@ -138,7 +139,7 @@
   <section id="mosa-runtime-tables">
 <h1>MOSA runtime tables<a class="headerlink" href="#mosa-runtime-tables" title="Link to this heading"></a></h1>
 <p>This diagram represents the internal runtime tables within the MOSA virtual machine:</p>
-<div class="graphviz"><object data="_images/graphviz-c232438da0ddce107aea205bc5ef170ee4f3cd63.svg" type="image/svg+xml" class="graphviz">
+<div class="graphviz"><object data="_images/graphviz-7580eb73b660ebad6aeb332a33710a816214dfe2.svg" type="image/svg+xml" class="graphviz">
 <p class="warning">digraph &quot;MOSA Runtime Tables&quot;
 {
 
@@ -247,7 +248,7 @@
 	];
 
 	&quot;FieldsTable&quot; [
-	label = &quot;&lt;f0&gt;Fields Table|&lt;f1&gt;Number of Fields|&lt;f1&gt;Pointer to Field Definition 1|...|Pointer to Field Definition N&quot;
+	label = &quot;&lt;f0&gt;Fields Table|&lt;f1&gt;Number of Fields|&lt;f2&gt;Pointer to Field Definition 1|...|Pointer to Field Definition N&quot;
 	shape = &quot;record&quot;
 	];
 
@@ -275,7 +276,7 @@
 	];
 
 	&quot;PropertiesTable&quot; [
-		label = &quot;&lt;f0&gt;Properties Table|&lt;f1&gt;Number of Properties|&lt;f1&gt;Pointer to Property Definition 1|...|Pointer to Property Definition N&quot;
+		label = &quot;&lt;f0&gt;Properties Table|&lt;f1&gt;Number of Properties|&lt;f2&gt;Pointer to Property Definition 1|...|Pointer to Property Definition N&quot;
 		shape = &quot;record&quot;
 	];
 
@@ -323,22 +324,27 @@
 	];
 
 	&quot;ProtectedRegionTable&quot; [
-		label = &quot;&lt;f0&gt;Protected Region Table|&lt;f1&gt;Number of Regions|&lt;f2&gt;Pointer to Protected Region Definition 1|...|Pointer to Protected Region Definition N&quot;
+		label = &quot;&lt;f0&gt;Protected Region Table|&lt;f1&gt;Number of Regions|&lt;f2&gt;Number of IL Clauses|&lt;f3&gt;Pointer to Protected Region Definition 1|...|Pointer to Protected Region Definition N&quot;
 		shape = &quot;record&quot;
 	];
 
-	&quot;ProtectedRegionTable&quot;:f2 -&gt; &quot;ProtectedRegionDefinition&quot;:f0 [
+	&quot;ProtectedRegionTable&quot;:f3 -&gt; &quot;ProtectedRegionDefinition&quot;:f0 [
 		id = 0
 	];
 
 	&quot;ProtectedRegionDefinition&quot; [
-		label = &quot;&lt;f0&gt;Protected Region Definition|&lt;f1&gt;Region Start|&lt;f2&gt;Region End|&lt;f3&gt;Region Handler|&lt;f4&gt;Exception Handler Type|&lt;f5&gt;Pointer to Exception Type&quot;
+		label = &quot;&lt;f0&gt;Protected Region Definition|&lt;f1&gt;Region Start|&lt;f2&gt;Region End|&lt;f3&gt;Region Handler|&lt;f4&gt;Exception Handler Type|&lt;f5&gt;Pointer to Exception Type|&lt;f6&gt;Filter Offset|&lt;f7&gt;Try Region Start|&lt;f8&gt;Try Region End|&lt;f9&gt;Clause Index|&lt;f10&gt;Parent Try Clause Index|&lt;f11&gt;Parent Funclet Clause Index&quot;
 		shape = &quot;record&quot;
 	];
 
 	&quot;ProtectedRegionDefinition&quot;:f5 -&gt; &quot;TypeDefinition&quot;:f0 [
 		id = 0
 		color = &quot;blue&quot;
+	];
+
+	&quot;ExceptionFuncletTable&quot; [
+		label = &quot;&lt;f0&gt;Exception Funclet Table|&lt;f1&gt;Table Size in Bytes|&lt;f2&gt;Number of Funclet Clauses|&lt;f3&gt;Clause Index|&lt;f4&gt;Number of Address Ranges|&lt;f5&gt;Address Range Start|...|Address Range End&quot;
+		shape = &quot;record&quot;
 	];
 
 	&quot;InterfaceSlotTable&quot; [
@@ -366,12 +372,16 @@
 	];
 
 	&quot;MethodDefinition&quot; [
-		label = &quot;&lt;f0&gt;Method Definition|&lt;f1&gt;Pointer to Method Name|&lt;f2&gt;~Pointer to Custom Attributes|&lt;f3&gt;Method Attributes|&lt;f4&gt;Local &amp; Parameter Stack Size|&lt;f5&gt;Pointer to Method|&lt;f6&gt;Pointer to Return Type Definition|&lt;f7&gt;~Pointer to Protected Region Table|&lt;f8&gt;Pointer to Method GC Data|&lt;f9&gt;Number of Parameters|&lt;f10&gt;Pointer to Parameter Definition 1|...|Pointer to Parameter Definition N&quot;
+		label = &quot;&lt;f0&gt;Method Definition|&lt;f1&gt;Pointer to Method Name|&lt;f2&gt;~Pointer to Custom Attributes|&lt;f3&gt;Method Attributes|&lt;f4&gt;Local &amp; Parameter Stack Size|&lt;f5&gt;Pointer to Method|&lt;f6&gt;Pointer to Return Type Definition|&lt;f7&gt;~Pointer to Protected Region Table|&lt;f8&gt;Pointer to Method GC Data|&lt;f9&gt;Number of Parameters|&lt;f10&gt;Exception Dispatch Context Slot Offset|&lt;f11&gt;Exception Dispatch Object Slot Offset|&lt;f12&gt;Pointer to Parameter Definition 1|...|Pointer to Parameter Definition N|&lt;f13&gt;~Pointer to Exception Funclet Table&quot;
 		shape = &quot;record&quot;
 		color = &quot;purple&quot;
 	];
 
 	&quot;MethodDefinition&quot;:f7 -&gt; &quot;ProtectedRegionTable&quot;:f0 [
+		id = 0
+	];
+
+	&quot;MethodDefinition&quot;:f13 -&gt; &quot;ExceptionFuncletTable&quot;:f0 [
 		id = 0
 	];
 
@@ -393,7 +403,7 @@
 		id = 0
 	];
 
-	&quot;MethodDefinition&quot;:f10 -&gt; &quot;ParameterDefinition&quot;:f0 [
+	&quot;MethodDefinition&quot;:f12 -&gt; &quot;ParameterDefinition&quot;:f0 [
 		id = 0
 	];
 
@@ -720,7 +730,9 @@ the interface slot table and interface bitmap instead.</p>
 <tbody>
 <tr class="row-even"><td><p>Number of Regions</p></td>
 </tr>
-<tr class="row-odd"><td><p>Pointer to Protected Region Definition 1..N</p></td>
+<tr class="row-odd"><td><p>Number of IL Clauses</p></td>
+</tr>
+<tr class="row-even"><td><p>Pointer to Protected Region Definition 1..N</p></td>
 </tr>
 </tbody>
 </table>
@@ -741,10 +753,59 @@ the interface slot table and interface bitmap instead.</p>
 </tr>
 <tr class="row-odd"><td><p>Exception Handler Type</p></td>
 </tr>
-<tr class="row-even"><td><p>Pointer to Exception Type</p></td>
+<tr class="row-even"><td><p>Pointer to Exception Type (null for finally/fault and wildcard filters)</p></td>
+</tr>
+<tr class="row-odd"><td><p>Filter Offset (zero for non-filter clauses)</p></td>
+</tr>
+<tr class="row-even"><td><p>Try Region Start</p></td>
+</tr>
+<tr class="row-odd"><td><p>Try Region End</p></td>
+</tr>
+<tr class="row-even"><td><p>Clause Index in the IL exception table</p></td>
+</tr>
+<tr class="row-odd"><td><p>Parent Try Clause Index (uint.MaxValue when absent)</p></td>
+</tr>
+<tr class="row-even"><td><p>Parent Funclet Clause Index (uint.MaxValue when absent)</p></td>
 </tr>
 </tbody>
 </table>
+<p>Every field occupies one native-pointer-sized word. A logical IL clause can have
+multiple region definitions when its protected address range is discontiguous;
+those definitions share the same clause index. Field 11 was appended for funclet
+ownership and is distinct from field 10’s try-region parent. The funclet parent is
+used when deciding whether a replacement-exception handler remains inside an
+active cleanup.</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 100.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Exception Funclet Table</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Table Size in Bytes</p></td>
+</tr>
+<tr class="row-odd"><td><p>Number of Funclet Clauses</p></td>
+</tr>
+<tr class="row-even"><td><p>Funclet Clause 1..N</p></td>
+</tr>
+<tr class="row-odd"><td><p>. Clause Index</p></td>
+</tr>
+<tr class="row-even"><td><p>. Number of Address Ranges</p></td>
+</tr>
+<tr class="row-odd"><td><p>. Address Range 1..N</p></td>
+</tr>
+<tr class="row-even"><td><p>. . Start Offset (method-relative)</p></td>
+</tr>
+<tr class="row-odd"><td><p>. . End Offset (method-relative)</p></td>
+</tr>
+</tbody>
+</table>
+<p>All entries occupy native-pointer-sized words. The method definition references
+this table after its parameter-definition pointers. It describes native filter
+ranges and allows dispatch to verify that an actual call site belongs to the
+active filter clause.</p>
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 100.0%" />
@@ -804,10 +865,20 @@ the interface slot table and interface bitmap instead.</p>
 </tr>
 <tr class="row-even"><td><p>Number of Parameters</p></td>
 </tr>
+<tr class="row-odd"><td><p>Exception Dispatch Context Slot Offset</p></td>
+</tr>
+<tr class="row-even"><td><p>Exception Dispatch Object Slot Offset</p></td>
+</tr>
 <tr class="row-odd"><td><p>Pointer to Parameter Definition 1..N</p></td>
+</tr>
+<tr class="row-even"><td><p>Pointer to Exception Funclet Table</p></td>
 </tr>
 </tbody>
 </table>
+<p>The two dispatch slot offsets are signed native words containing frame-relative
+offsets. They are zero when the method has no hidden dispatch slots. The exception
+funclet table pointer follows all parameter-definition pointers, so its position
+depends on the parameter count.</p>
 <table class="docutils align-default">
 <colgroup>
 <col style="width: 100.0%" />
@@ -922,7 +993,7 @@ stored in the field symbol and contribute one root per reference word. Fields th
           </div>
           <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
         <a href="compiler-transformations.html" class="btn btn-neutral float-left" title="Compiler transformations" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
-        <a href="development.html" class="btn btn-neutral float-right" title="Development" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+        <a href="exception-dispatch.html" class="btn btn-neutral float-right" title="Exception dispatch" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
     </div>
 
   <hr/>
