@@ -37,6 +37,10 @@ public static class PageTable
 	public static bool SetPageAccessible(Pointer virtualAddress, bool accessible)
 		=> Platform.PageTable.SetPageAccessible(virtualAddress, accessible);
 
+	// The snapshot can become stale as soon as this method returns; it cannot authorize a frame release.
+	public static bool TryGetPhysicalAliases(Pointer physicalAddress, ulong[] addresses, out int count)
+		=> Platform.PageTable.TryGetPhysicalAliases(physicalAddress, addresses, out count);
+
 	/// <summary>
 	/// Gets the physical memory.
 	/// </summary>

@@ -124,6 +124,12 @@ public static class Platform
 
 		public static bool SetPageAccessible(Pointer virtualAddress, bool accessible) => false;
 
+		public static bool TryGetPhysicalAliases(Pointer physicalAddress, ulong[] addresses, out int count)
+		{
+			count = 0;
+			return false;
+		}
+
 		public static bool SetGCPollPagePresent(bool present) => false;
 
 		public static TlbShootdownCounters GetTlbShootdownCounters() => null;

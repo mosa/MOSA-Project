@@ -211,6 +211,7 @@ public static class Program
             shootdownPrivatePages[index] = VirtualPageAllocator.ReservePage();
             PageTable.MapVirtualAddressToPhysical(shootdownPrivatePages[index], shootdownFrames[0]);
         }
+        VerifyPhysicalAliasSnapshot();
         physicalPages = new Pointer[processorCount * 2];
         reservedPages = new Pointer[processorCount * 2];
         managedObjects = new byte[processorCount * ObjectsPerProcessor][];
@@ -1309,6 +1310,40 @@ public static class Program
         }
         while (Interlocked.CompareExchange(ref shootdownMonitorDone, 0, 0) == 0)
             Native.Pause();
+    }
+
+    private static void VerifyPhysicalAliasSnapshot()
+    {
+        var aliases = new ulong[64];
+        var tooSmall = new ulong[1];
+        var physical = shootdownFrames[0];
+        var protectedPage = shootdownPrivatePages[0];
+        if (!PageTable.SetPageAccessible(protectedPage, false))
+            Debug.Fatal();
+
+        var valid = PageTable.TryGetPhysicalAliases(physical, aliases, out var count);
+        var foundShared = false;
+        var foundPrivate = false;
+        var foundProtected = false;
+        var foundIdentity = false;
+        for (var index = 0; index < count; index++)
+        {
+            foundShared |= aliases[index] == shootdownPage.ToUInt64();
+            foundPrivate |= aliases[index] == shootdownAliases[0].ToUInt64();
+            foundProtected |= aliases[index] == protectedPage.ToUInt64();
+            foundIdentity |= aliases[index] == physical.ToUInt64();
+        }
+
+        var identityMapped = PageTable.GetPhysicalAddressFromVirtual(physical) == physical;
+        valid &= foundShared && foundPrivate && foundProtected && (!identityMapped || foundIdentity) &&
+            !PageTable.TryGetPhysicalAliases(physical, tooSmall, out var incompleteCount) && incompleteCount == 0 &&
+            !PageTable.TryGetPhysicalAliases(physical + 1, aliases, out var invalidCount) && invalidCount == 0;
+        if (!PageTable.SetPageAccessible(protectedPage, true) || !valid)
+        {
+            Debug.WriteLine("##FAIL## x86 physical alias snapshot");
+            Debug.Fatal();
+        }
+        Debug.WriteLine("x86.alias_snapshot passed");
     }
 
     [NoSafePoint]

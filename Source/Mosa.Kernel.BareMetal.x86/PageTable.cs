@@ -750,6 +750,59 @@ internal static class PageTable
 		return page != 0 && present && virtualPage == page && physicalPage == page;
 	}
 
+	internal static bool TryGetPhysicalAliases(Pointer physicalAddress, ulong[] addresses, out int count)
+	{
+		count = 0;
+		var physical = physicalAddress.ToUInt64();
+		if (addresses == null || physical > uint.MaxValue || (physical & (Page.Size - 1)) != 0)
+			return false;
+
+		var state = TlbShootdown.Enter();
+		while (Interlocked.CompareExchange(ref mappingLock, 1, 0) != 0)
+			TlbShootdown.ServicePending();
+		try
+		{
+			if (PageDirectory.IsNull || PageTables.IsNull || (Native.GetCR0() & 0x80000000u) == 0 ||
+				(Native.GetCR3() & 0xFFFFF000u) != PageDirectory.ToUInt32())
+				return false;
+
+			for (var directoryIndex = 0u; directoryIndex < PageTableCount; directoryIndex++)
+			{
+				var directory = PageDirectory.Load32(directoryIndex << 2);
+				if ((directory & Constant.Present) == 0)
+					continue;
+
+				var expected = PageTables.ToUInt32() + directoryIndex * Page.Size;
+				if ((directory & (0xFFFFF000u | (1u << 7))) != expected)
+				{
+					count = 0;
+					return false;
+				}
+
+				for (var pageIndex = 0u; pageIndex < 1024; pageIndex++)
+				{
+					var page = (directoryIndex << 10) | pageIndex;
+					var entry = PageTables.Load32(page << 2);
+					if ((entry & (Constant.Present | Constant.Protected)) == 0 || (entry & 0xFFFFF000u) != physical)
+						continue;
+					if (count == addresses.Length)
+					{
+						count = 0;
+						return false;
+					}
+
+					addresses[count++] = (ulong)page * Page.Size;
+				}
+			}
+			return true;
+		}
+		finally
+		{
+			Interlocked.Exchange(ref mappingLock, 0);
+			TlbShootdown.Exit(state);
+		}
+	}
+
 	public static bool SetPageAccessible(Pointer virtualAddress, bool accessible)
 	{
 		const uint addressMask = 0xFFFFF000u;

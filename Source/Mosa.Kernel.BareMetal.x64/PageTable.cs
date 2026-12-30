@@ -637,6 +637,19 @@ internal static class PageTable
 		return true;
 	}
 
+	internal static bool TryGetPhysicalAliases(Pointer physicalAddress, ulong[] addresses, out int count)
+	{
+		var state = LockMappings();
+		try
+		{
+			return TryCollectPhysicalAliases(physicalAddress.ToUInt64(), addresses, out count);
+		}
+		finally
+		{
+			UnlockMappings(state);
+		}
+	}
+
 	// The snapshot covers the active root only and is valid only while the caller retains the mapping lock.
 	internal static bool TryCollectPhysicalAliases(ulong physicalAddress, ulong[] addresses, out int count)
 	{

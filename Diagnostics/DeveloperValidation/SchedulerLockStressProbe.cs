@@ -91,15 +91,34 @@ public static class SchedulerLockStressProbe
             acknowledgements[slot] = counters.GetAcknowledgements(slot, TlbShootdownOperation.Protect);
         }
 
+        var aliases = new ulong[64];
+        var tooSmall = new ulong[1];
         page.Store32(0, 0x1234ABCD);
         if (PageTable.SetPageAccessible(page + 1, false) || !PageTable.SetPageAccessible(page, false) ||
-            PageTable.SetPageAccessible(page, false) || !PageTable.GetPhysicalAddressFromVirtual(page).IsNull ||
-            !PageTable.SetPageAccessible(page, true) || PageTable.SetPageAccessible(page, true) ||
-            PageTable.GetPhysicalAddressFromVirtual(page) != physical || page.Load32() != 0x1234ABCD)
+            PageTable.SetPageAccessible(page, false) || !PageTable.GetPhysicalAddressFromVirtual(page).IsNull)
         {
             Debug.WriteLine("##FAIL## explicit page protection operation");
             Debug.Fatal();
         }
+        var direct = Platform.GetVirtualAddressFromPhysical(physical);
+        var valid = PageTable.TryGetPhysicalAliases(physical, aliases, out var aliasCount);
+        var foundProtected = false;
+        var foundDirect = false;
+        for (var index = 0; index < aliasCount; index++)
+        {
+            foundProtected |= aliases[index] == page.ToUInt64();
+            foundDirect |= aliases[index] == direct.ToUInt64();
+        }
+        valid &= foundProtected && foundDirect &&
+            !PageTable.TryGetPhysicalAliases(physical, tooSmall, out var incompleteCount) && incompleteCount == 0 &&
+            !PageTable.TryGetPhysicalAliases(physical + 1, aliases, out var invalidCount) && invalidCount == 0;
+        if (!PageTable.SetPageAccessible(page, true) || PageTable.SetPageAccessible(page, true) ||
+            PageTable.GetPhysicalAddressFromVirtual(page) != physical || page.Load32() != 0x1234ABCD || !valid)
+        {
+            Debug.WriteLine("##FAIL## physical alias snapshot or protection restoration");
+            Debug.Fatal();
+        }
+        Debug.WriteLine("x64.alias_snapshot passed");
         for (var slot = 0; slot < slots; slot++)
         {
             if (counters.GetRequests(slot, TlbShootdownOperation.Protect) != unchecked(requests[slot] + 2) ||
