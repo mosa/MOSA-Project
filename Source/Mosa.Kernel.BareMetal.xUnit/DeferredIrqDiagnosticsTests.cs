@@ -17,6 +17,13 @@ namespace Mosa.Kernel.BareMetal.xUnit
 		[Fact]
 		public void CountsAllocationsOnlyInsideScopeAndReportsPicCommands()
 		{
+			Assert.False(DeferredIrqDiagnostics.Enabled);
+			DeferredIrqDiagnostics.RecordIoApicClaim(43, true);
+			DeferredIrqDiagnostics.RecordIoApicClaim(43, false);
+			DeferredIrqDiagnostics.RecordSpurious();
+			Assert.Equal(1u, DeferredIrqDiagnostics.TotalIoApicUnclaimed);
+			Assert.Equal(1u, DeferredIrqDiagnostics.TotalSpurious);
+
 			DeferredIrqDiagnostics.Initialize(2);
 			DeferredIrqDiagnostics.RecordAllocation();
 			var outer = DeferredIrqDiagnostics.Enter(33);
@@ -56,6 +63,33 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			Assert.Equal(1, delivered);
 			Assert.Equal(2, master);
 			Assert.Equal(1, slave);
+
+			DeferredIrqDiagnostics.RecordIoApicDelivery(244);
+			Assert.False(DeferredIrqDiagnostics.TryGetIoApicSnapshot(0, 244, out _, out _, out _, out _));
+			DeferredIrqDiagnostics.RecordIoApicClaim(244, true);
+			DeferredIrqDiagnostics.RecordIoApicEoi(244);
+			DeferredIrqDiagnostics.RecordIoApicFinish(244);
+			DeferredIrqDiagnostics.RecordIoApicDelivery(244);
+			DeferredIrqDiagnostics.RecordIoApicClaim(244, false);
+			DeferredIrqDiagnostics.RecordIoApicEoi(244);
+			DeferredIrqDiagnostics.RecordIoApicFinish(244);
+			Assert.True(DeferredIrqDiagnostics.TryGetIoApicSnapshot(0, 244, out delivered, out var claimed, out var unclaimed, out var eoi));
+			Assert.Equal(2, delivered);
+			Assert.Equal(1, claimed);
+			Assert.Equal(1, unclaimed);
+			Assert.Equal(2, eoi);
+			Assert.Equal(2u, DeferredIrqDiagnostics.TotalIoApicUnclaimed);
+			Assert.Equal(2u, DeferredIrqDiagnostics.TotalSpurious);
+			Assert.True(DeferredIrqDiagnostics.TryGetIoApicSnapshot(1, 244, out delivered, out claimed, out unclaimed, out eoi));
+			Assert.Equal(0, delivered);
+			Assert.Equal(0, claimed);
+			Assert.Equal(0, unclaimed);
+			Assert.Equal(0, eoi);
+			Assert.False(DeferredIrqDiagnostics.TryGetIoApicSnapshot(0, 245, out _, out _, out _, out _));
+			DeferredIrqDiagnostics.RecordIoApicEoi(244);
+			Assert.True(DeferredIrqDiagnostics.TryGetIoApicSnapshot(0, 244, out delivered, out claimed, out unclaimed, out eoi));
+			Assert.Equal(2, delivered);
+			Assert.Equal(3, eoi);
 		}
 	}
 }

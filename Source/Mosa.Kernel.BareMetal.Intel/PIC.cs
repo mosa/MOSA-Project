@@ -1,5 +1,7 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System.Threading;
+
 namespace Mosa.Kernel.BareMetal.Intel;
 
 /// <summary>
@@ -34,6 +36,8 @@ public static class PIC
 	}
 
 	#endregion PIC Constants
+
+	private static int maskLock;
 
 	public static void Setup()
 	{
@@ -75,16 +79,110 @@ public static class PIC
 		Debug.WriteLineM1("I", "interrupt", "pic.setup.complete");
 	}
 
+	public static void EnableIRQ(byte irq) => UpdateIRQMask(irq, false);
+
+	public static void DisableIRQ(byte irq) => UpdateIRQMask(irq, true);
+
+	public static bool TryMaskAll(out byte masterMask, out byte slaveMask)
+	{
+		var state = LockMasks();
+		try
+		{
+			masterMask = Platform.IO.In8(PICConstants.PIC1_Data);
+			slaveMask = Platform.IO.In8(PICConstants.PIC2_Data);
+			Platform.IO.Out8(PICConstants.PIC1_Data, 0xFF);
+			Platform.IO.Out8(PICConstants.PIC2_Data, 0xFF);
+			return Platform.IO.In8(PICConstants.PIC1_Data) == 0xFF && Platform.IO.In8(PICConstants.PIC2_Data) == 0xFF;
+		}
+		finally
+		{
+			UnlockMasks(state);
+		}
+	}
+
+	public static bool TryRestoreMasks(byte masterMask, byte slaveMask)
+	{
+		var state = LockMasks();
+		try
+		{
+			Platform.IO.Out8(PICConstants.PIC2_Data, slaveMask);
+			Platform.IO.Out8(PICConstants.PIC1_Data, masterMask);
+			return Platform.IO.In8(PICConstants.PIC1_Data) == masterMask && Platform.IO.In8(PICConstants.PIC2_Data) == slaveMask;
+		}
+		finally
+		{
+			UnlockMasks(state);
+		}
+	}
+
+	private static void UpdateIRQMask(byte irq, bool masked)
+	{
+		if (irq >= 16)
+		{
+			Debug.WriteLineM1("E", "interrupt", "pic.irq_unroutable", "irq", (ulong)irq);
+			return;
+		}
+
+		var state = LockMasks();
+		try
+		{
+			var port = irq < 8 ? PICConstants.PIC1_Data : PICConstants.PIC2_Data;
+			var bit = (byte)(1 << (irq & 7));
+			var mask = Platform.IO.In8(port);
+			Platform.IO.Out8(port, masked ? (byte)(mask | bit) : (byte)(mask & ~bit));
+			if (!masked && irq >= 8)
+			{
+				var masterMask = Platform.IO.In8(PICConstants.PIC1_Data);
+				Platform.IO.Out8(PICConstants.PIC1_Data, (byte)(masterMask & ~(1 << 2)));
+			}
+		}
+		finally
+		{
+			UnlockMasks(state);
+		}
+	}
+
 	public static byte MaskIrq0()
 	{
-		var mask = Platform.IO.In8(PICConstants.PIC1_Data);
-		Platform.IO.Out8(PICConstants.PIC1_Data, (byte)(mask | 1));
-		return mask;
+		var state = LockMasks();
+		try
+		{
+			var mask = Platform.IO.In8(PICConstants.PIC1_Data);
+			Platform.IO.Out8(PICConstants.PIC1_Data, (byte)(mask | 1));
+			return mask;
+		}
+		finally
+		{
+			UnlockMasks(state);
+		}
 	}
 
 	public static void RestoreIrq0Mask(byte mask)
 	{
-		Platform.IO.Out8(PICConstants.PIC1_Data, mask);
+		var state = LockMasks();
+		try
+		{
+			var current = Platform.IO.In8(PICConstants.PIC1_Data);
+			Platform.IO.Out8(PICConstants.PIC1_Data, (byte)((current & ~1) | (mask & 1)));
+		}
+		finally
+		{
+			UnlockMasks(state);
+		}
+	}
+
+	private static uint LockMasks()
+	{
+		var state = Platform.Interrupt.SaveAndDisable();
+		while (Interlocked.CompareExchange(ref maskLock, 1, 0) != 0)
+			Platform.Interrupt.ServicePendingShootdown();
+		return state;
+	}
+
+	private static void UnlockMasks(uint state)
+	{
+		Interlocked.Exchange(ref maskLock, 0);
+		Platform.Interrupt.Restore(state);
 	}
 
 	/// <summary>

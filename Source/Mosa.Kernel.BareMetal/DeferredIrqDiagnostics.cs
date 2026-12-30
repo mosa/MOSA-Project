@@ -8,6 +8,8 @@ namespace Mosa.Kernel.BareMetal;
 [NoSafePoint]
 public static class DeferredIrqDiagnostics
 {
+	private const int FirstDeviceVector = 32;
+	private const int DeviceVectorCount = 213;
 	private static int[] depth;
 	private static int[] allocations;
 	private static int[] received;
@@ -16,10 +18,21 @@ public static class DeferredIrqDiagnostics
 	private static int[] picMasterEoi;
 	private static int[] picSlaveEoi;
 	private static int[] picSequence;
+	private static int[] ioApicDelivered;
+	private static int[] ioApicClaimed;
+	private static int[] ioApicUnclaimed;
+	private static int[] ioApicEoi;
+	private static int[] ioApicSequence;
 	private static int[] spurious;
+	private static int totalIoApicUnclaimed;
+	private static int totalSpurious;
 	private static byte[] allocationTest;
 
 	public static bool Enabled => depth != null;
+
+	public static uint TotalIoApicUnclaimed => unchecked((uint)Interlocked.CompareExchange(ref totalIoApicUnclaimed, 0, 0));
+
+	public static uint TotalSpurious => unchecked((uint)Interlocked.CompareExchange(ref totalSpurious, 0, 0));
 
 	public static void Initialize(int processors)
 	{
@@ -33,6 +46,11 @@ public static class DeferredIrqDiagnostics
 		picMasterEoi = new int[processors * 16];
 		picSlaveEoi = new int[processors * 16];
 		picSequence = new int[processors];
+		ioApicDelivered = new int[processors * DeviceVectorCount];
+		ioApicClaimed = new int[processors * DeviceVectorCount];
+		ioApicUnclaimed = new int[processors * DeviceVectorCount];
+		ioApicEoi = new int[processors * DeviceVectorCount];
+		ioApicSequence = new int[processors];
 		spurious = new int[processors];
 		depth = new int[processors];
 	}
@@ -108,8 +126,46 @@ public static class DeferredIrqDiagnostics
 			Interlocked.Increment(ref picMasterEoi[index]);
 	}
 
+	public static void RecordIoApicDelivery(uint vector)
+	{
+		if (!Enabled)
+			return;
+
+		var index = GetIoApicIndex(vector);
+		Interlocked.Increment(ref ioApicSequence[index / DeviceVectorCount]);
+		Interlocked.Increment(ref ioApicDelivered[index]);
+	}
+
+	public static void RecordIoApicClaim(uint vector, bool claimed)
+	{
+		if (!claimed)
+			Interlocked.Increment(ref totalIoApicUnclaimed);
+
+		if (!Enabled)
+			return;
+
+		var index = GetIoApicIndex(vector);
+		if (claimed)
+			Interlocked.Increment(ref ioApicClaimed[index]);
+		else
+			Interlocked.Increment(ref ioApicUnclaimed[index]);
+	}
+
+	public static void RecordIoApicEoi(uint vector)
+	{
+		if (Enabled)
+			Interlocked.Increment(ref ioApicEoi[GetIoApicIndex(vector)]);
+	}
+
+	public static void RecordIoApicFinish(uint vector)
+	{
+		if (Enabled)
+			Interlocked.Increment(ref ioApicSequence[GetIoApicIndex(vector) / DeviceVectorCount]);
+	}
+
 	public static void RecordSpurious()
 	{
+		Interlocked.Increment(ref totalSpurious);
 		if (!Enabled)
 			return;
 
@@ -127,6 +183,15 @@ public static class DeferredIrqDiagnostics
 			Debug.Fatal();
 
 		return slot * 16 + (int)vector - 32;
+	}
+
+	private static int GetIoApicIndex(uint vector)
+	{
+		var slot = Platform.Scheduler.GetProcessorIndex();
+		if (slot < 0 || slot >= depth.Length || vector < FirstDeviceVector || vector >= FirstDeviceVector + DeviceVectorCount)
+			Debug.Fatal();
+
+		return slot * DeviceVectorCount + (int)vector - FirstDeviceVector;
 	}
 
 	public static bool RunSyntheticStorm(out int queued, out int allocationDelta)
@@ -165,6 +230,30 @@ public static class DeferredIrqDiagnostics
 	public static int GetReceived(int vector) => Interlocked.CompareExchange(ref received[vector], 0, 0);
 	public static int GetDispatched(int vector) => Interlocked.CompareExchange(ref dispatched[vector], 0, 0);
 	public static int GetSpurious(int slot) => Interlocked.CompareExchange(ref spurious[slot], 0, 0);
+
+	public static bool TryGetIoApicSnapshot(int slot, int vector, out int delivered, out int claimed, out int unclaimed, out int eoi)
+	{
+		delivered = claimed = unclaimed = eoi = 0;
+		if (!Enabled || slot < 0 || slot >= ioApicSequence.Length || vector < FirstDeviceVector || vector >= FirstDeviceVector + DeviceVectorCount)
+			return false;
+
+		var index = slot * DeviceVectorCount + vector - FirstDeviceVector;
+		for (var attempt = 0; attempt < 100000; attempt++)
+		{
+			var before = Interlocked.CompareExchange(ref ioApicSequence[slot], 0, 0);
+			if ((before & 1) != 0)
+				continue;
+
+			delivered = Interlocked.CompareExchange(ref ioApicDelivered[index], 0, 0);
+			claimed = Interlocked.CompareExchange(ref ioApicClaimed[index], 0, 0);
+			unclaimed = Interlocked.CompareExchange(ref ioApicUnclaimed[index], 0, 0);
+			eoi = Interlocked.CompareExchange(ref ioApicEoi[index], 0, 0);
+			if (before == Interlocked.CompareExchange(ref ioApicSequence[slot], 0, 0))
+				return true;
+		}
+
+		return false;
+	}
 
 	public static bool TryGetPicSnapshot(int slot, int vector, out int delivered, out int masterEoi, out int slaveEoi)
 	{

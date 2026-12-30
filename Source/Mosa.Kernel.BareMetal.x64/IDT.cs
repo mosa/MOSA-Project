@@ -282,6 +282,21 @@ public static partial class IDT
 			}
 		}
 
+		if (IoApicInterrupts.GetRouteForVector((uint)vector) >= 0)
+		{
+			DeferredIrqDiagnostics.RecordIoApicDelivery((uint)vector);
+			Interrupt?.Invoke((uint)vector, (uint)errorCode);
+			if (vector != 32)
+				InterruptManager.ProcessInterrupt((uint)vector, (uint)errorCode);
+
+			LocalAPIC.SendEndOfInterrupt(IoApicBootstrap.LocalApicMapping);
+			DeferredIrqDiagnostics.RecordIoApicEoi((uint)vector);
+			DeferredIrqDiagnostics.RecordIoApicFinish((uint)vector);
+			if (schedulerTest && vector == 32)
+				BareMetal.Scheduler.ClockInterrupt(stackStatePointer);
+			return;
+		}
+
 		if (vector < 32 || vector >= 48)
 		{
 			Debug.WriteLineHex("x64.IDT: unexpected interrupt vector ", vector, " error ", errorCode);

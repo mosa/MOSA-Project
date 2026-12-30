@@ -77,6 +77,7 @@ public class VMwareVMXNET3 : BaseDeviceDriver, INetworkDevice
 	private bool initialized;
 	private bool started;
 	private int deferredInterruptPending;
+	private InterruptSpinLock interruptLock;
 	private readonly VMXNET3EventQueue interruptEvents = new VMXNET3EventQueue();
 	private readonly NetworkDeviceCounters counters = new NetworkDeviceCounters();
 
@@ -136,6 +137,7 @@ public class VMwareVMXNET3 : BaseDeviceDriver, INetworkDevice
 
 	public override void Probe() => Device.Status = initialized ? DeviceStatus.Available : DeviceStatus.NotFound;
 
+	[NoSafePoint]
 	public override void Start()
 	{
 		if (!initialized)
@@ -144,41 +146,66 @@ public class VMwareVMXNET3 : BaseDeviceDriver, INetworkDevice
 			return;
 		}
 
-		var address = shared.ToUInt64();
-		deviceRegisters.Write32(RegisterSharedAddressLow, (uint)address);
-		deviceRegisters.Write32(RegisterSharedAddressHigh, (uint)(address >> 32));
-		deviceRegisters.Write32(RegisterCommand, CommandActivate);
-		passThroughRegisters.Write32(RegisterRxProducer, rxProducer);
-		started = true;
-		Device.Status = DeviceStatus.Online;
+		var state = interruptLock.Enter();
+		try
+		{
+			var address = shared.ToUInt64();
+			deviceRegisters.Write32(RegisterSharedAddressLow, (uint)address);
+			deviceRegisters.Write32(RegisterSharedAddressHigh, (uint)(address >> 32));
+			deviceRegisters.Write32(RegisterCommand, CommandActivate);
+			passThroughRegisters.Write32(RegisterRxProducer, rxProducer);
+			started = true;
+			Device.Status = DeviceStatus.Online;
+		}
+		finally
+		{
+			interruptLock.Exit(state);
+		}
 	}
 
+	[NoSafePoint]
 	public override void Stop()
 	{
-		if (started)
-			deviceRegisters.Write32(RegisterCommand, CommandQuiesce);
+		var state = interruptLock.Enter();
+		try
+		{
+			if (started)
+				deviceRegisters.Write32(RegisterCommand, CommandQuiesce);
 
-		started = false;
-		Device.Status = DeviceStatus.Offline;
+			started = false;
+			Device.Status = DeviceStatus.Offline;
+		}
+		finally
+		{
+			interruptLock.Exit(state);
+		}
 	}
 
 	[NoSafePoint]
 	public override bool OnInterrupt()
 	{
-		var cause = deviceRegisters.Read32(RegisterInterruptCause);
-		var events = shared.Load32(VMXNET3EventQueue.SharedEventOffset);
-
-		if (events != 0)
+		var state = interruptLock.Enter();
+		try
 		{
-			interruptEvents.Capture(events);
-			deviceRegisters.Write32(RegisterEventCause, events);
+			var cause = deviceRegisters.Read32(RegisterInterruptCause);
+			var events = shared.Load32(VMXNET3EventQueue.SharedEventOffset);
+
+			if (events != 0)
+			{
+				interruptEvents.Capture(events);
+				deviceRegisters.Write32(RegisterEventCause, events);
+			}
+
+			if (cause == 0 && events == 0)
+				return false;
+
+			Interlocked.Exchange(ref deferredInterruptPending, 1);
+			return true;
 		}
-
-		if (cause == 0 && events == 0)
-			return false;
-
-		Interlocked.Exchange(ref deferredInterruptPending, 1);
-		return true;
+		finally
+		{
+			interruptLock.Exit(state);
+		}
 	}
 
 	public override void OnDeferredInterrupt()

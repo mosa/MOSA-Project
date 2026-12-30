@@ -39,7 +39,7 @@ $cases = @(
 	@{ Name = 'eight-core default'; Cores = 8; Candidates = 7; Online = 7; Options = 'serialdebug'; Expected = 'M1 I smp x86_startup.processors_parked count=7' },
 	@{ Name = 'explicitly enabled'; Cores = 2; Candidates = 1; Online = 1; Options = 'serialdebug,secondary-processors=1'; Expected = 'M1 I smp x86_startup.processors_parked count=1' },
 	@{ Name = 'explicitly disabled'; Cores = 4; Candidates = 0; Online = 0; Options = 'serialdebug,secondary-processors=0'; Expected = 'M1 I smp startup.disabled' },
-	@{ Name = 'sentinel across highest candidate'; Cores = 2; Candidates = 0; Online = 0; Options = 'serialdebug'; Expected = 'M1 W smp trampoline.ownership_unverified'; Stack = 0x9E004 }
+	@{ Name = 'sentinel across highest candidate'; Cores = 2; Candidates = 0; Online = 0; Options = 'serialdebug'; Expected = 'M1 W smp x86_trampoline.candidate_unavailable'; Stack = 0x9E004 }
 )
 
 foreach ($case in $cases) {

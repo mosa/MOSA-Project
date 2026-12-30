@@ -36,6 +36,15 @@ class NetworkSmokeOutputTests(unittest.TestCase):
             with self.subTest(static=static):
                 validate_output(self.output(static), 'Intel82540EM', static)
 
+    def test_extra_raw_transmission_is_counted_exactly(self):
+        output = self.output().replace('name="device_tx_packets" value=10', 'name="device_tx_packets" value=11')
+        output = output.replace('name="device_tx_bytes" value=10', 'name="device_tx_bytes" value=70')
+        validate_output(output, 'Intel82540EM', False, 1, 60)
+        with self.assertRaises(RuntimeError):
+            validate_output(output, 'Intel82540EM', False)
+        with self.assertRaises(RuntimeError):
+            validate_output(output, 'Intel82540EM', False, 1, 59)
+
     def test_missing_result_and_counter_mismatch_fail(self):
         with self.assertRaises(RuntimeError):
             validate_output(self.output().replace('M1 I network ping.passed', ''), 'Intel82540EM', False)

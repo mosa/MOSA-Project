@@ -225,7 +225,7 @@ public static class Startup
 		var deferredIrqs = Platform.Interrupt.SupportsDeferredDispatch();
 		if (deferredIrqs)
 		{
-			if (BootOptions.IsValue("deferred-irq-proof", "1"))
+			if (BootOptions.IsValue("deferred-irq-proof", "1") || BootOptions.IsValue("ioapic-proof", "1"))
 			{
 				DeferredIrqDiagnostics.Initialize(Scheduler.ProcessorSlotCount);
 				if (!DeferredIrqDiagnostics.VerifyAllocationCounter())
@@ -257,6 +257,7 @@ public static class Startup
 			InterruptManager.SetDeferredHandler(ProcessInterrupt);
 
 		InterruptManager.SetHandler(ProcessInterruptTopHalf);
+		Platform.Interrupt.InitializeRouting();
 
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
@@ -455,7 +456,11 @@ public static class Startup
 	{
 		var irq = Platform.Interrupt.GetDeviceIRQ(interrupt);
 		if (irq >= 0 && irq < DeviceService.MaxInterrupts)
-			HAL.ProcessInterruptTopHalf((byte)irq);
+		{
+			var claimed = HAL.ProcessInterruptTopHalf((byte)irq);
+			if (interrupt != 32 && Platform.Interrupt.IsIoApicVector(interrupt))
+				DeferredIrqDiagnostics.RecordIoApicClaim(interrupt, claimed);
+		}
 	}
 
 	private static void ProcessInterrupt(uint interrupt, uint errorCode)

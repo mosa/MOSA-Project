@@ -190,11 +190,10 @@ public static class LocalAPIC
 			(Native.GetCR4() & (1UL << 12)) == pagingMode && MatchesSecondaryMtrr(physical, pat, memoryType);
 	}
 
-	private static bool TryInspectMtrr(ulong physicalAddress, out byte memoryType)
+	internal static bool TryInspectMtrr(ulong physicalAddress, out byte memoryType)
 	{
 		memoryType = 0;
-		if (physicalAddress < 0x100000UL || Native.CpuIdRBX(0, 0) != 0x756E6547UL ||
-			Native.CpuIdRDX(0, 0) != 0x49656E69UL || Native.CpuIdRCX(0, 0) != 0x6C65746EUL ||
+		if (!MtrrVerifier.SupportsInspection(Native.CpuIdRBX(0, 0), Native.CpuIdRDX(0, 0), Native.CpuIdRCX(0, 0), physicalAddress) ||
 			(Native.CpuIdRDX(1, 0) & (1UL << 12)) == 0 || Native.CpuIdRAX(0x80000000, 0) < 0x80000008UL)
 			return false;
 

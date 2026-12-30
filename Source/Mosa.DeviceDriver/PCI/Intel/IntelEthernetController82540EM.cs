@@ -47,6 +47,7 @@ public class IntelEthernetController82540EM : BaseDeviceDriver, INetworkDevice
 	private uint receiveIndex;
 	private uint transmitIndex;
 	private int deferredInterruptPending;
+	private InterruptSpinLock interruptLock;
 	private bool discardingReceive;
 	private byte[] macAddress;
 	private readonly NetworkDeviceCounters counters = new NetworkDeviceCounters();
@@ -92,17 +93,27 @@ public class IntelEthernetController82540EM : BaseDeviceDriver, INetworkDevice
 
 	public override void Probe() => Device.Status = macAddress != null ? DeviceStatus.Available : DeviceStatus.NotFound;
 
+	[NoSafePoint]
 	public override void Start()
 	{
-		registers.Write32(Imc, 0xFFFFFFFF);
-		registers.Read32(Icr);
-		registers.Write32(Rctl, 0x04008002);
-		registers.Write32(Tctl, 0x000401FA);
-		registers.Write32(Tipg, 0x0060200A);
-		registers.Write32(Ctrl, registers.Read32(Ctrl) | 0x00000042);
-		Device.Status = DeviceStatus.Online;
+		var state = interruptLock.Enter();
+		try
+		{
+			registers.Write32(Imc, 0xFFFFFFFF);
+			registers.Read32(Icr);
+			registers.Write32(Rctl, 0x04008002);
+			registers.Write32(Tctl, 0x000401FA);
+			registers.Write32(Tipg, 0x0060200A);
+			registers.Write32(Ctrl, registers.Read32(Ctrl) | 0x00000042);
+			Device.Status = DeviceStatus.Online;
+		}
+		finally
+		{
+			interruptLock.Exit(state);
+		}
 	}
 
+	[NoSafePoint]
 	public override void OnInterruptRegistered()
 	{
 		if (Device.Resources.IRQ == 0 || Device.Resources.IRQ >= 16)
@@ -111,26 +122,52 @@ public class IntelEthernetController82540EM : BaseDeviceDriver, INetworkDevice
 			return;
 		}
 
-		registers.Write32(Ims, InterruptTransmitDescriptorWritten | InterruptReceiveTimer);
+		var state = interruptLock.Enter();
+		try
+		{
+			if (Device.Status == DeviceStatus.Online)
+				registers.Write32(Ims, InterruptTransmitDescriptorWritten | InterruptReceiveTimer);
+		}
+		finally
+		{
+			interruptLock.Exit(state);
+		}
 	}
 
+	[NoSafePoint]
 	public override void Stop()
 	{
-		registers.Write32(Imc, 0xFFFFFFFF);
-		registers.Read32(Icr);
-		registers.Write32(Rctl, registers.Read32(Rctl) & ~2u);
-		registers.Write32(Tctl, registers.Read32(Tctl) & ~2u);
-		Device.Status = DeviceStatus.Offline;
+		var state = interruptLock.Enter();
+		try
+		{
+			registers.Write32(Imc, 0xFFFFFFFF);
+			registers.Read32(Icr);
+			registers.Write32(Rctl, registers.Read32(Rctl) & ~2u);
+			registers.Write32(Tctl, registers.Read32(Tctl) & ~2u);
+			Device.Status = DeviceStatus.Offline;
+		}
+		finally
+		{
+			interruptLock.Exit(state);
+		}
 	}
 
 	[NoSafePoint]
 	public override bool OnInterrupt()
 	{
-		if (registers.Read32(Icr) == 0)
-			return false;
+		var state = interruptLock.Enter();
+		try
+		{
+			if (registers.Read32(Icr) == 0)
+				return false;
 
-		Interlocked.Exchange(ref deferredInterruptPending, 1);
-		return true;
+			Interlocked.Exchange(ref deferredInterruptPending, 1);
+			return true;
+		}
+		finally
+		{
+			interruptLock.Exit(state);
+		}
 	}
 
 	public override void OnDeferredInterrupt()

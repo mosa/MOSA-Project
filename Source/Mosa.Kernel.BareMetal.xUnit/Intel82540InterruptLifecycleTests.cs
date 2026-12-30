@@ -100,7 +100,75 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			Assert.Equal(DeviceStatus.Offline, device.Status);
 			Assert.Equal(0xD8u, ConstrainedPointer.Writes[^3].Offset);
 			Assert.Equal(uint.MaxValue, ConstrainedPointer.Writes[^3].Value);
+			var writesAfterStop = ConstrainedPointer.Writes.Count;
+			driver.OnInterruptRegistered();
+			Assert.Equal(writesAfterStop, ConstrainedPointer.Writes.Count);
 			ConstrainedPointer.Writes = null;
+		}
+
+		[Fact]
+		public void InterruptCauseReadWaitsForStopToFinish()
+		{
+			var memory = new byte[0x6000];
+			Pointer.Memory = memory;
+			new Pointer(0).Store32(0xC0, 1);
+			var device = new Device { Status = DeviceStatus.Online };
+			var driver = new IntelEthernetController82540EM { Device = device };
+			var field = typeof(IntelEthernetController82540EM).GetField("registers", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+			field.SetValue(driver, new ConstrainedPointer(new Pointer(0), 0x6000));
+			using var stopping = new System.Threading.ManualResetEventSlim();
+			using var release = new System.Threading.ManualResetEventSlim();
+			using var interruptStarted = new System.Threading.ManualResetEventSlim();
+			var causeReads = 0;
+			var stop = Task.Run(() =>
+			{
+				Pointer.Memory = memory;
+				Pointer.ObserveWrite = (address, value, width) =>
+				{
+					if (address == 0xD8)
+					{
+						stopping.Set();
+						if (!release.Wait(TimeSpan.FromSeconds(5)))
+							throw new TimeoutException("Stop was not released");
+					}
+				};
+
+				try { driver.Stop(); }
+				finally { Pointer.ObserveWrite = null; }
+			});
+			Task<bool> interrupt = null;
+			try
+			{
+				Assert.True(stopping.Wait(TimeSpan.FromSeconds(5)));
+				interrupt = Task.Run(() =>
+				{
+					Pointer.Memory = memory;
+					Pointer.TransformRead32 = (address, value) =>
+					{
+						if (address == 0xC0)
+							System.Threading.Interlocked.Increment(ref causeReads);
+
+						return value;
+					};
+
+					interruptStarted.Set();
+					try { return driver.OnInterrupt(); }
+					finally { Pointer.TransformRead32 = null; }
+				});
+
+				Assert.True(interruptStarted.Wait(TimeSpan.FromSeconds(5)));
+				Assert.False(interrupt.Wait(TimeSpan.FromMilliseconds(100)));
+				Assert.Equal(0, System.Threading.Interlocked.CompareExchange(ref causeReads, 0, 0));
+			}
+			finally
+			{
+				release.Set();
+			}
+
+			Assert.True(stop.Wait(TimeSpan.FromSeconds(5)));
+			Assert.True(interrupt.Wait(TimeSpan.FromSeconds(5)));
+			Assert.True(interrupt.Result);
+			Assert.Equal(1, causeReads);
 		}
 
 		[Theory]

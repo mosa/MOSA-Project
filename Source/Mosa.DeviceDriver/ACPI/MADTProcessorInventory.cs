@@ -10,7 +10,9 @@ public enum MADTParseError
 	InvalidChecksum,
 	InvalidEntry,
 	DuplicateProcessorId,
-	DuplicateLocalApicAddressOverride
+	DuplicateLocalApicAddressOverride,
+	DuplicateIoApic,
+	DuplicateInterruptOverride
 }
 
 public readonly struct MADTProcessor
@@ -40,6 +42,41 @@ public readonly struct MADTProcessor
 	}
 }
 
+public readonly struct MADTIoApic
+{
+	public byte Id { get; }
+
+	public uint Address { get; }
+
+	public uint GlobalSystemInterruptBase { get; }
+
+	public MADTIoApic(byte id, uint address, uint globalSystemInterruptBase)
+	{
+		Id = id;
+		Address = address;
+		GlobalSystemInterruptBase = globalSystemInterruptBase;
+	}
+}
+
+public readonly struct MADTInterruptOverride
+{
+	public byte Source { get; }
+
+	public uint GlobalSystemInterrupt { get; }
+
+	public bool ActiveLow { get; }
+
+	public bool LevelTriggered { get; }
+
+	public MADTInterruptOverride(byte source, uint globalSystemInterrupt, bool activeLow, bool levelTriggered)
+	{
+		Source = source;
+		GlobalSystemInterrupt = globalSystemInterrupt;
+		ActiveLow = activeLow;
+		LevelTriggered = levelTriggered;
+	}
+}
+
 /// <summary>
 /// A validated MADT processor inventory. Discovery does not imply that a processor is online.
 /// </summary>
@@ -52,10 +89,16 @@ public sealed class MADTProcessorInventory
 
 	public MADTProcessor[] Processors { get; }
 
-	private MADTProcessorInventory(ulong localApicAddress, MADTProcessor[] processors)
+	public MADTIoApic[] IoApics { get; }
+
+	public MADTInterruptOverride[] InterruptOverrides { get; }
+
+	private MADTProcessorInventory(ulong localApicAddress, MADTProcessor[] processors, MADTIoApic[] ioApics, MADTInterruptOverride[] interruptOverrides)
 	{
 		LocalApicAddress = localApicAddress;
 		Processors = processors;
+		IoApics = ioApics;
+		InterruptOverrides = interruptOverrides;
 	}
 
 	/// <summary>
@@ -80,7 +123,11 @@ public sealed class MADTProcessorInventory
 			return MADTParseError.InvalidChecksum;
 
 		var processors = new MADTProcessor[(table.Length - HeaderSize) / 8];
+		var ioApics = new MADTIoApic[(table.Length - HeaderSize) / 12];
+		var interruptOverrides = new MADTInterruptOverride[(table.Length - HeaderSize) / 10];
 		var count = 0;
+		var ioApicCount = 0;
+		var interruptOverrideCount = 0;
 		var localApicAddress = (ulong)Read32(table, 36);
 		var hasAddressOverride = false;
 
@@ -111,6 +158,46 @@ public sealed class MADTProcessorInventory
 
 				processors[count++] = new MADTProcessor(id, isX2Apic, flags, uid);
 			}
+			else if (type == 1)
+			{
+				if (size < 12)
+					return MADTParseError.InvalidEntry;
+
+				var id = table[offset + 2];
+				var address = Read32(table, offset + 4);
+				var gsiBase = Read32(table, offset + 8);
+				if (address == 0 || (address & 0xFFF) != 0)
+					return MADTParseError.InvalidEntry;
+
+				for (var index = 0; index < ioApicCount; index++)
+				{
+					if (ioApics[index].Id == id || ioApics[index].Address == address || ioApics[index].GlobalSystemInterruptBase == gsiBase)
+						return MADTParseError.DuplicateIoApic;
+				}
+
+				ioApics[ioApicCount++] = new MADTIoApic(id, address, gsiBase);
+			}
+			else if (type == 2)
+			{
+				if (size < 10 || table[offset + 2] != 0 || table[offset + 3] >= 16)
+					return MADTParseError.InvalidEntry;
+
+				var source = table[offset + 3];
+				var gsi = Read32(table, offset + 4);
+				var flags = table[offset + 8] | (table[offset + 9] << 8);
+				var polarity = flags & 3;
+				var trigger = (flags >> 2) & 3;
+				if ((flags & ~15) != 0 || polarity == 2 || trigger == 2)
+					return MADTParseError.InvalidEntry;
+
+				for (var index = 0; index < interruptOverrideCount; index++)
+				{
+					if (interruptOverrides[index].Source == source || interruptOverrides[index].GlobalSystemInterrupt == gsi)
+						return MADTParseError.DuplicateInterruptOverride;
+				}
+
+				interruptOverrides[interruptOverrideCount++] = new MADTInterruptOverride(source, gsi, polarity == 3, trigger == 3);
+			}
 			else if (type == 5)
 			{
 				if (size < 12)
@@ -129,7 +216,15 @@ public sealed class MADTProcessorInventory
 		for (var index = 0; index < count; index++)
 			result[index] = processors[index];
 
-		inventory = new MADTProcessorInventory(localApicAddress, result);
+		var ioApicResult = new MADTIoApic[ioApicCount];
+		for (var index = 0; index < ioApicCount; index++)
+			ioApicResult[index] = ioApics[index];
+
+		var interruptOverrideResult = new MADTInterruptOverride[interruptOverrideCount];
+		for (var index = 0; index < interruptOverrideCount; index++)
+			interruptOverrideResult[index] = interruptOverrides[index];
+
+		inventory = new MADTProcessorInventory(localApicAddress, result, ioApicResult, interruptOverrideResult);
 		return MADTParseError.None;
 	}
 

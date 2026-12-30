@@ -2,6 +2,7 @@
 
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Mosa.Kernel.BareMetal.Intel;
 using Mosa.Runtime;
 using Mosa.Runtime.x64;
 
@@ -27,8 +28,8 @@ internal static class Scheduler
 
 		Native.Cli();
 		// UEFI can leave the BSP's legacy scheduler timer masked.
-		if (ApStartup.GetProcessorIndex() == 0)
-			Native.Out8(0x21, (byte)(Native.In8(0x21) & 0xFE));
+		if (ApStartup.GetProcessorIndex() == 0 && !IoApicInterrupts.IsActive)
+			PIC.EnableIRQ(0);
 
 		Native.Int(StartVector);
 	}
