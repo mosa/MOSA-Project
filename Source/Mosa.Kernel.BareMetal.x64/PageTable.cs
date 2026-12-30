@@ -637,6 +637,70 @@ internal static class PageTable
 		return true;
 	}
 
+	// The snapshot covers the active root only and is valid only while the caller retains the mapping lock.
+	internal static bool TryCollectPhysicalAliases(ulong physicalAddress, ulong[] addresses, out int count)
+	{
+		count = 0;
+		var owner = MappingLockOwner;
+		var apicId = (int)((Native.CpuIdRBX(1, 0) >> 24) & 0xFF);
+		if (owner == 0 || MappingLockOwnerApicId(owner) != apicId || addresses == null || rootPhysicalAddress == 0 ||
+			(physicalAddress & 0xFFFUL) != 0 || physicalAddress > PhysicalAddressMask ||
+			(Native.GetCR3() & PhysicalAddressMask) != rootPhysicalAddress)
+			return false;
+
+		var levels = (Native.GetCR4() & (1UL << 12)) != 0 ? 5 : 4;
+		var remainingTables = 32768u;
+		if (CollectPhysicalAliases(rootPhysicalAddress, levels, levels, 0, physicalAddress, addresses, ref count, ref remainingTables))
+			return true;
+
+		count = 0;
+		return false;
+	}
+
+	private static bool CollectPhysicalAliases(ulong tablePhysical, int level, int levels, ulong prefix, ulong physicalAddress,
+		ulong[] addresses, ref int count, ref uint remainingTables)
+	{
+		if (remainingTables == 0 || !LimineBoot.TryGetFirmwareRange(tablePhysical, Page.Size, out var table))
+			return false;
+
+		remainingTables--;
+		var shift = 12 + 9 * (level - 1);
+		for (var index = 0u; index < 512; index++)
+		{
+			var entry = table.Load64(index * 8);
+			var present = (entry & Present) != 0;
+			if (!present && (level != 1 || (entry & Protected) == 0))
+				continue;
+
+			var address = prefix | ((ulong)index << shift);
+			var large = level > 1 && (entry & LargePage) != 0;
+			if (large && level > 3)
+				return false;
+
+			if (level == 1 || large)
+			{
+				if (!PageMappingVerifier.TryClassifyPhysicalLeaf(entry | Present, level, physicalAddress, 0, out var alias, out _))
+					return false;
+				if (!alias)
+					continue;
+				if (count == addresses.Length)
+					return false;
+
+				var pageSize = 1UL << shift;
+				var physicalBase = (entry & PhysicalAddressMask) & ~(pageSize - 1);
+				address |= physicalAddress - physicalBase;
+				var signBit = levels == 5 ? 56 : 47;
+				if ((address & (1UL << signBit)) != 0)
+					address |= ulong.MaxValue << (signBit + 1);
+				addresses[count++] = address;
+			}
+			else if (!CollectPhysicalAliases(entry & PhysicalAddressMask, level - 1, levels, address, physicalAddress,
+				addresses, ref count, ref remainingTables))
+				return false;
+		}
+		return true;
+	}
+
 	internal static bool TestCacheAliasAudit()
 	{
 		var physical = PageFrameAllocator.Allocate(5);
@@ -674,6 +738,54 @@ internal static class PageTable
 		conflicts = 0;
 		valid &= AuditCacheAliases(baseAddress, 5, target, pat, ref budget, ref aliases, ref conflicts) &&
 			aliases == 6 && conflicts == 4;
+		var paths = new ulong[6];
+		var pathCount = 0;
+		budget = 32;
+		valid &= CollectPhysicalAliases(baseAddress, 5, 5, 0, target, paths, ref pathCount, ref budget) &&
+			pathCount == 6 && paths[0] == 0 && paths[1] == Page.Size && paths[2] == 0x200000UL &&
+			paths[3] == (1UL << 48) && paths[4] == (1UL << 48) + Page.Size && paths[5] == (1UL << 48) + 0x200000UL;
+		pathCount = 0;
+		budget = 32;
+		valid &= !CollectPhysicalAliases(baseAddress, 5, 5, 0, target, new ulong[5], ref pathCount, ref budget);
+		leaf.Store64(0, target | Protected);
+		pathCount = 0;
+		budget = 32;
+		valid &= CollectPhysicalAliases(baseAddress + Page.Size, 4, 4, 0, target, paths, ref pathCount, ref budget) &&
+			pathCount == 3 && paths[0] == 0;
+		leaf.Store64(0, target | 3UL);
+		pml4.Store64(256 * 8, (baseAddress + 2 * Page.Size) | 3UL);
+		pathCount = 0;
+		budget = 32;
+		valid &= CollectPhysicalAliases(baseAddress + Page.Size, 4, 4, 0, target, paths, ref pathCount, ref budget) &&
+			pathCount == 6 && paths[3] == 0xFFFF800000000000UL;
+		pml4.Store64(256 * 8, 0UL);
+		pml5.Store64(256 * 8, (baseAddress + Page.Size) | 3UL);
+		pathCount = 0;
+		budget = 32;
+		var highPaths = new ulong[9];
+		valid &= CollectPhysicalAliases(baseAddress, 5, 5, 0, target, highPaths, ref pathCount, ref budget) &&
+			pathCount == 9 && highPaths[6] == 0xFF00000000000000UL;
+		pml5.Store64(256 * 8, 0UL);
+		pathCount = 0;
+		budget = 32;
+		valid &= CollectPhysicalAliases(baseAddress + Page.Size, 4, 4, 0, target + Page.Size, paths, ref pathCount, ref budget) &&
+			pathCount == 1 && paths[0] == 0x201000UL;
+		var actualPaths = new ulong[64];
+		var actualCount = 0;
+		valid &= !TryCollectPhysicalAliases(baseAddress, actualPaths, out actualCount) && actualCount == 0;
+		var mappingState = LockMappings();
+		try
+		{
+			var collected = TryCollectPhysicalAliases(baseAddress, actualPaths, out actualCount);
+			var foundDirect = false;
+			for (var index = 0; index < actualCount; index++)
+				foundDirect |= actualPaths[index] == tables.ToUInt64();
+			valid &= collected && foundDirect;
+		}
+		finally
+		{
+			UnlockMappings(mappingState);
+		}
 		budget = 1;
 		aliases = 0;
 		conflicts = 0;

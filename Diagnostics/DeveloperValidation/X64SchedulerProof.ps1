@@ -56,6 +56,7 @@ foreach ($cores in 2, 4, 8) {
 	$log = Invoke-Probe "lock-$cores" $lockImage $cores
 	$expected = $cores * 10000
 	if (!$log.Contains("scheduler.lock_stress passed slots=$cores count=$expected overlaps=0")) { throw "Incorrect lock stress counts for $cores cores." }
+	if (!$log.Contains('x64.alias_audit passed')) { throw "Missing x64 alias audit with $cores cores." }
 	for ($slot = 0; $slot -lt $cores; $slot++) {
 		if (!$log.Contains("tlb.unmap_confirmed round=1 slot=$slot")) { throw "Missing x64 unmap confirmation for slot $slot with $cores cores." }
 		if (!$log.Contains("tlb.protect_confirmed slot=$slot")) { throw "Missing x64 protection confirmation for slot $slot with $cores cores." }
