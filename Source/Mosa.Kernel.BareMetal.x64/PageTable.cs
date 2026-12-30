@@ -12,6 +12,7 @@ internal static class PageTable
 	private const ulong Present = 1;
 	private const ulong ReadWrite = 2;
 	private const ulong LargePage = 1UL << 7;
+	private const ulong Protected = 1UL << 9;
 	private const ulong PhysicalAddressMask = 0x000FFFFFFFFFF000UL;
 	private const int MappingLockPollLimit = 10000000;
 	private static ulong rootPhysicalAddress;
@@ -207,7 +208,14 @@ internal static class PageTable
 			}
 			var entry = table.Load64((int)(((address >> (12 + 9 * (level - 1))) & 0x1FF) * 8));
 			if ((entry & Present) == 0)
+			{
+				if (level == 1 && (entry & Protected) != 0)
+				{
+					leafLevel = level;
+					return true;
+				}
 				return false;
+			}
 			var large = level > 1 && (entry & LargePage) != 0;
 			if (large && (level > 3 || !PageMappingVerifier.TryClassifyPhysicalLeaf(entry, level, 0, 0, out _, out _)))
 			{
@@ -232,6 +240,52 @@ internal static class PageTable
 		try
 		{
 			MapLocked(virtualAddress, physicalAddress, present);
+		}
+		finally
+		{
+			UnlockMappings(state);
+		}
+	}
+
+	public static bool SetPageAccessible(Pointer virtualAddress, bool accessible)
+	{
+		var address = virtualAddress.ToUInt64();
+		if ((address & (Page.Size - 1)) != 0 || rootPhysicalAddress == 0 ||
+			(Native.GetCR3() & PhysicalAddressMask) != rootPhysicalAddress ||
+			!PageMappingVerifier.IsCanonical(address, (Native.GetCR4() & (1UL << 12)) != 0))
+			return false;
+
+		var state = LockMappings();
+		try
+		{
+			var tablePhysical = rootPhysicalAddress;
+			var levels = (Native.GetCR4() & (1UL << 12)) != 0 ? 5 : 4;
+			for (var level = levels; level > 0; level--)
+			{
+				if (!LimineBoot.TryGetFirmwareRange(tablePhysical, Page.Size, out var table))
+					return false;
+				var pointer = table + (((address >> (12 + 9 * (level - 1))) & 0x1FF) * 8);
+				var entry = pointer.Load64();
+				if (level > 1)
+				{
+					if ((entry & Present) == 0 || (entry & LargePage) != 0)
+						return false;
+					tablePhysical = entry & PhysicalAddressMask;
+					continue;
+				}
+
+				var physical = entry & PhysicalAddressMask;
+				if (physical == 0 || (entry & (1UL << 8)) != 0 ||
+					!CanChangeBootloaderMapping(virtualAddress, new Pointer(physical), true))
+					return false;
+				if (accessible ? (entry & (Present | Protected)) != Protected : (entry & (Present | Protected)) != Present)
+					return false;
+
+				pointer.Store64(accessible ? (entry | Present) & ~Protected : (entry & ~Present) | Protected);
+				TlbShootdown.Invalidate(address, TlbShootdownOperation.Protect);
+				return true;
+			}
+			return false;
 		}
 		finally
 		{
@@ -457,6 +511,11 @@ internal static class PageTable
 
 		var leafTable = LimineBoot.GetVirtualAddressFromPhysical(new Pointer(tablePhysical));
 		var leafPointer = leafTable + (((address >> 12) & 0x1FF) * 8);
+		if ((leafPointer.Load64() & (Present | Protected)) == Protected)
+		{
+			Debug.WriteLineM1("E", "memory", "x64_page_table.protected_entry_conflict");
+			Debug.Fatal();
+		}
 		leafPointer.Store64(present ? (physicalAddress.ToUInt64() & PhysicalAddressMask) | Present | ReadWrite : 0);
 		TlbShootdown.Invalidate(address, present ? TlbShootdownOperation.Other : TlbShootdownOperation.Unmap);
 	}

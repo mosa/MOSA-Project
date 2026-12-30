@@ -1354,6 +1354,25 @@ public static class Program
                 if (counters.GetRequests(slot, TlbShootdownOperation.Protect) != unchecked(unmapRequests[slot] + 2) ||
                     counters.GetAcknowledgements(slot, TlbShootdownOperation.Protect) != unchecked(unmapAcknowledgements[slot] + 2))
                     protectMismatch = 1;
+                unmapRequests[slot] = counters.GetRequests(slot, TlbShootdownOperation.Protect);
+                unmapAcknowledgements[slot] = counters.GetAcknowledgements(slot, TlbShootdownOperation.Protect);
+            }
+
+            var page = shootdownPrivatePages[0];
+            var physical = PageTable.GetPhysicalAddressFromVirtual(page);
+            if (physical.IsNull || PageTable.SetPageAccessible(page + 1, false) || !PageTable.SetPageAccessible(page, false) ||
+                PageTable.SetPageAccessible(page, false) || !PageTable.GetPhysicalAddressFromVirtual(page).IsNull ||
+                !PageTable.SetPageAccessible(page, true) || PageTable.SetPageAccessible(page, true) ||
+                PageTable.GetPhysicalAddressFromVirtual(page) != physical || page.Load32() != 0x24681357)
+            {
+                Debug.WriteLine("##FAIL## explicit page protection operation");
+                Debug.Fatal();
+            }
+            for (var slot = 0; slot < processorCount; slot++)
+            {
+                if (counters.GetRequests(slot, TlbShootdownOperation.Protect) != unchecked(unmapRequests[slot] + 2) ||
+                    counters.GetAcknowledgements(slot, TlbShootdownOperation.Protect) != unchecked(unmapAcknowledgements[slot] + 2))
+                    protectMismatch = 1;
             }
             Interlocked.Exchange(ref protectReleased, 1);
         }

@@ -58,6 +58,7 @@ foreach ($cores in 2, 4, 8) {
 	if (!$log.Contains("scheduler.lock_stress passed slots=$cores count=$expected overlaps=0")) { throw "Incorrect lock stress counts for $cores cores." }
 	for ($slot = 0; $slot -lt $cores; $slot++) {
 		if (!$log.Contains("tlb.unmap_confirmed round=1 slot=$slot")) { throw "Missing x64 unmap confirmation for slot $slot with $cores cores." }
+		if (!$log.Contains("tlb.protect_confirmed slot=$slot")) { throw "Missing x64 protection confirmation for slot $slot with $cores cores." }
 	}
 	Write-Host "x64 lock stress passed with $cores cores; see lock-$cores.serial.log."
 }

@@ -34,6 +34,9 @@ public static class PageTable
 		Platform.PageTable.MapVirtualAddressToPhysical(virtualAddress, physicalAddress, present);
 	}
 
+	public static bool SetPageAccessible(Pointer virtualAddress, bool accessible)
+		=> Platform.PageTable.SetPageAccessible(virtualAddress, accessible);
+
 	/// <summary>
 	/// Gets the physical memory.
 	/// </summary>

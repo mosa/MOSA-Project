@@ -87,6 +87,30 @@ public static class SchedulerLockStressProbe
         PageTable.MapVirtualAddressToPhysical(page, physical);
         for (var slot = 0; slot < slots; slot++)
         {
+            requests[slot] = counters.GetRequests(slot, TlbShootdownOperation.Protect);
+            acknowledgements[slot] = counters.GetAcknowledgements(slot, TlbShootdownOperation.Protect);
+        }
+
+        page.Store32(0, 0x1234ABCD);
+        if (PageTable.SetPageAccessible(page + 1, false) || !PageTable.SetPageAccessible(page, false) ||
+            PageTable.SetPageAccessible(page, false) || !PageTable.GetPhysicalAddressFromVirtual(page).IsNull ||
+            !PageTable.SetPageAccessible(page, true) || PageTable.SetPageAccessible(page, true) ||
+            PageTable.GetPhysicalAddressFromVirtual(page) != physical || page.Load32() != 0x1234ABCD)
+        {
+            Debug.WriteLine("##FAIL## explicit page protection operation");
+            Debug.Fatal();
+        }
+        for (var slot = 0; slot < slots; slot++)
+        {
+            if (counters.GetRequests(slot, TlbShootdownOperation.Protect) != unchecked(requests[slot] + 2) ||
+                counters.GetAcknowledgements(slot, TlbShootdownOperation.Protect) != unchecked(acknowledgements[slot] + 2))
+            {
+                Debug.WriteLine("##FAIL## protection shootdown counter mismatch");
+                Debug.Fatal();
+            }
+            Debug.WriteLineM1("I", "memory", "tlb.protect_confirmed", "slot", (ulong)slot);
+            Debug.WriteLineM1("I", "memory", "tlb.protect_requests", "slot", (ulong)slot, "count", counters.GetRequests(slot, TlbShootdownOperation.Protect));
+            Debug.WriteLineM1("I", "memory", "tlb.protect_acknowledgements", "slot", (ulong)slot, "count", counters.GetAcknowledgements(slot, TlbShootdownOperation.Protect));
             requests[slot] = counters.GetRequests(slot, TlbShootdownOperation.Unmap);
             acknowledgements[slot] = counters.GetAcknowledgements(slot, TlbShootdownOperation.Unmap);
         }
