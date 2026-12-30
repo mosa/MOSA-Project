@@ -1,6 +1,6 @@
 ﻿{
 	"Name": "X64-Optimizations-Lea",
-	"Family": "x86",
+	"Family": "x64",
 	"Section": "Optimizations.Auto",
 	"Commutative": [
 		"X64.Add32",

@@ -73,7 +73,7 @@
 			"Type": "Simplification",
 			"Name": "GetLow32",
 			"SubName": "FromTo64",
-			"Expression": "IR.GetLow32 (IR.To64 a b))",
+			"Expression": "IR.GetLow32 (IR.To64 a b)",
 			"Filter": "",
 			"Result": "(IR.Move32 a)",
 			"Priority": "25"
@@ -82,7 +82,7 @@
 			"Type": "Simplification",
 			"Name": "GetHigh32",
 			"SubName": "FromTo64",
-			"Expression": "IR.GetHigh32 (IR.To64 a b))",
+			"Expression": "IR.GetHigh32 (IR.To64 a b)",
 			"Filter": "",
 			"Result": "(IR.Move32 b)",
 			"Priority": "25"
@@ -409,7 +409,7 @@
 			"Type": "Simplification",
 			"Name": "Compare32x##",
 			"SubName": "SwapToZero",
-			"Expression": "IR.Compare32x## {!=} (IR.And## a 1) 1)",
+			"Expression": "IR.Compare32x## {!=} (IR.And## a 1) 1",
 			"Filter": "",
 			"Result": "(IR.Compare32x## {==} (IR.And## a 1) 0)",
 			"Variations": "Yes"
@@ -418,7 +418,7 @@
 			"Type": "Simplification",
 			"Name": "Compare64x##",
 			"SubName": "SwapToZero",
-			"Expression": "IR.Compare64x## {!=} (IR.And## a 1) 1)",
+			"Expression": "IR.Compare64x## {!=} (IR.And## a 1) 1",
 			"Filter": "",
 			"Result": "(IR.Compare64x## {==} (IR.And## a 1) 0)",
 			"Variations": "Yes"
@@ -427,7 +427,7 @@
 			"Type": "Simplification",
 			"Name": "Compare32x##",
 			"SubName": "PassThru",
-			"Expression": "IR.Compare32x## {!=} (IR.And## a 1) 0)",
+			"Expression": "IR.Compare32x## {!=} (IR.And## a 1) 0",
 			"Filter": "",
 			"Result": "(IR.And## a [To##(1)])",
 			"Variations": "Yes"
@@ -436,7 +436,7 @@
 			"Type": "Simplification",
 			"Name": "Compare64x##",
 			"SubName": "PassThru",
-			"Expression": "IR.Compare64x## {!=} (IR.And## a 1) 0)",
+			"Expression": "IR.Compare64x## {!=} (IR.And## a 1) 0",
 			"Filter": "",
 			"Result": "(IR.And## a [To##(1)])",
 			"Variations": "Yes"
@@ -445,7 +445,7 @@
 			"Type": "Simplification",
 			"Name": "Compare32x##",
 			"SubName": "NotPassThru",
-			"Expression": "IR.Compare32x## {==} (IR.And## a 1) 0)",
+			"Expression": "IR.Compare32x## {==} (IR.And## a 1) 0",
 			"Filter": "",
 			"Result": "(IR.And## (IR.Not## a) 1)",
 			"Variations": "Yes"
@@ -454,7 +454,7 @@
 			"Type": "Simplification",
 			"Name": "Compare64x##",
 			"SubName": "NotPassThru",
-			"Expression": "IR.Compare64x## {==} (IR.And## a 1) 0)",
+			"Expression": "IR.Compare64x## {==} (IR.And## a 1) 0",
 			"Filter": "",
 			"Result": "(IR.And## (IR.Not## a) 1)",
 			"Variations": "Yes"
@@ -463,7 +463,7 @@
 			"Type": "Simplification",
 			"Name": "Compare32x##",
 			"SubName": "PassThru2",
-			"Expression": "IR.Compare32x## {==} (IR.And## a 1) 1)",
+			"Expression": "IR.Compare32x## {==} (IR.And## a 1) 1",
 			"Filter": "",
 			"Result": "(IR.And## a [To##(1)])",
 			"Variations": "Yes"
@@ -472,7 +472,7 @@
 			"Type": "Simplification",
 			"Name": "Compare64x##",
 			"SubName": "PassThru2",
-			"Expression": "IR.Compare64x## {==} (IR.And## a 1) 1)",
+			"Expression": "IR.Compare64x## {==} (IR.And## a 1) 1",
 			"Filter": "",
 			"Result": "(IR.And## a [To##(1)])",
 			"Variations": "Yes"

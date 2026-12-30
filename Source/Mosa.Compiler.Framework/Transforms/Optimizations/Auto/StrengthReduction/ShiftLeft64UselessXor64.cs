@@ -4,11 +4,11 @@
 
 namespace Mosa.Compiler.Framework.Transforms.Optimizations.Auto.StrengthReduction;
 
-public sealed class UselessXor64ShiftLeft64 : BaseTransform
+public sealed class ShiftLeft64UselessXor64 : BaseTransform
 {
-	public static readonly UselessXor64ShiftLeft64 Instance = new();
+	public static readonly ShiftLeft64UselessXor64 Instance = new();
 
-	private UselessXor64ShiftLeft64() : base(IR.ShiftLeft64, TransformType.Auto | TransformType.Optimization)
+	private ShiftLeft64UselessXor64() : base(IR.ShiftLeft64, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 
@@ -49,11 +49,11 @@ public sealed class UselessXor64ShiftLeft64 : BaseTransform
 	}
 }
 
-public sealed class UselessXor64ShiftLeft64_v1 : BaseTransform
+public sealed class ShiftLeft64UselessXor64_v1 : BaseTransform
 {
-	public static readonly UselessXor64ShiftLeft64_v1 Instance = new();
+	public static readonly ShiftLeft64UselessXor64_v1 Instance = new();
 
-	private UselessXor64ShiftLeft64_v1() : base(IR.ShiftLeft64, TransformType.Auto | TransformType.Optimization)
+	private ShiftLeft64UselessXor64_v1() : base(IR.ShiftLeft64, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 

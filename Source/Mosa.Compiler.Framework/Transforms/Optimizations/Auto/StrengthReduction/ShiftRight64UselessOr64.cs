@@ -4,11 +4,11 @@
 
 namespace Mosa.Compiler.Framework.Transforms.Optimizations.Auto.StrengthReduction;
 
-public sealed class UselessAnd64ShiftLeft64 : BaseTransform
+public sealed class ShiftRight64UselessOr64 : BaseTransform
 {
-	public static readonly UselessAnd64ShiftLeft64 Instance = new();
+	public static readonly ShiftRight64UselessOr64 Instance = new();
 
-	private UselessAnd64ShiftLeft64() : base(IR.ShiftLeft64, TransformType.Auto | TransformType.Optimization)
+	private ShiftRight64UselessOr64() : base(IR.ShiftRight64, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 
@@ -20,7 +20,7 @@ public sealed class UselessAnd64ShiftLeft64 : BaseTransform
 		if (!context.Operand1.IsDefinedOnce)
 			return false;
 
-		if (context.Operand1.Definitions[0].Instruction != IR.And64)
+		if (context.Operand1.Definitions[0].Instruction != IR.Or64)
 			return false;
 
 		if (!IsResolvedConstant(context.Operand1.Definitions[0].Operand2))
@@ -32,7 +32,7 @@ public sealed class UselessAnd64ShiftLeft64 : BaseTransform
 		if (!IsLessThan(To64(context.Operand2), 64))
 			return false;
 
-		if (!IsZero(ShiftLeft64(Not64(To64(context.Operand1.Definitions[0].Operand2)), ToSigned32(context.Operand2))))
+		if (!IsZero(ShiftRight64(To64(context.Operand1.Definitions[0].Operand2), ToSigned32(context.Operand2))))
 			return false;
 
 		return true;
@@ -45,15 +45,15 @@ public sealed class UselessAnd64ShiftLeft64 : BaseTransform
 		var t1 = context.Operand1.Definitions[0].Operand1;
 		var t2 = context.Operand2;
 
-		context.SetInstruction(IR.ShiftLeft64, result, t1, t2);
+		context.SetInstruction(IR.ShiftRight64, result, t1, t2);
 	}
 }
 
-public sealed class UselessAnd64ShiftLeft64_v1 : BaseTransform
+public sealed class ShiftRight64UselessOr64_v1 : BaseTransform
 {
-	public static readonly UselessAnd64ShiftLeft64_v1 Instance = new();
+	public static readonly ShiftRight64UselessOr64_v1 Instance = new();
 
-	private UselessAnd64ShiftLeft64_v1() : base(IR.ShiftLeft64, TransformType.Auto | TransformType.Optimization)
+	private ShiftRight64UselessOr64_v1() : base(IR.ShiftRight64, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 
@@ -65,7 +65,7 @@ public sealed class UselessAnd64ShiftLeft64_v1 : BaseTransform
 		if (!context.Operand1.IsDefinedOnce)
 			return false;
 
-		if (context.Operand1.Definitions[0].Instruction != IR.And64)
+		if (context.Operand1.Definitions[0].Instruction != IR.Or64)
 			return false;
 
 		if (!IsResolvedConstant(context.Operand1.Definitions[0].Operand1))
@@ -77,7 +77,7 @@ public sealed class UselessAnd64ShiftLeft64_v1 : BaseTransform
 		if (!IsLessThan(To64(context.Operand2), 64))
 			return false;
 
-		if (!IsZero(ShiftLeft64(Not64(To64(context.Operand1.Definitions[0].Operand1)), ToSigned32(context.Operand2))))
+		if (!IsZero(ShiftRight64(To64(context.Operand1.Definitions[0].Operand1), ToSigned32(context.Operand2))))
 			return false;
 
 		return true;
@@ -90,6 +90,6 @@ public sealed class UselessAnd64ShiftLeft64_v1 : BaseTransform
 		var t1 = context.Operand1.Definitions[0].Operand2;
 		var t2 = context.Operand2;
 
-		context.SetInstruction(IR.ShiftLeft64, result, t1, t2);
+		context.SetInstruction(IR.ShiftRight64, result, t1, t2);
 	}
 }

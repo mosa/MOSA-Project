@@ -417,10 +417,10 @@
 			"Type": "StrengthReduction",
 			"Name": "MulSigned##",
 			"SubName": "ByNegative1",
-			"Expression": "IR.MulSigned## x -1",
-			"Filter": "!IsZero(x) & !IsOne(x)",
+			"Expression": "IR.MulSigned## x c",
+			"Filter": "IsResolvedConstant(c) & IsUnsignedMax##(To##(c)) & !IsZero(x) & !IsOne(x)",
 			"Result": "(IR.Neg## x)",
-			"Priority": "50",
+			"Priority": "70",
 			"Variations": "Yes"
 		},
 		{
@@ -713,7 +713,7 @@
 			"SubName": "ByZero",
 			"Expression": "IR.MulCarryOut## a 0",
 			"Filter": "!IsResult2Used(@)",
-			"Result": "(IR.Move## [To##(0)]))",
+			"Result": "(IR.Move## [To##(0)])",
 			"Result2": "(IR.Move## [To##(0)])",
 			"Priority": "80",
 			"Variations": "Yes"
@@ -724,7 +724,7 @@
 			"SubName": "ByZero",
 			"Expression": "IR.MulOverflowOut## a 0",
 			"Filter": "!IsResult2Used(@)",
-			"Result": "(IR.Move## [To##(0)]))",
+			"Result": "(IR.Move## [To##(0)])",
 			"Result2": "(IR.Move## [To##(0)])",
 			"Priority": "80",
 			"Variations": "Yes"
