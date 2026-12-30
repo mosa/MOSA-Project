@@ -88,6 +88,82 @@ public sealed class InstructionEncodingTests
 	}
 
 	[Fact]
+	public void FloatingPointInstructions_EncodeExpectedWords()
+	{
+		var registers = new PhysicalRegisters(false);
+		var address = registers.Allocate64(Register.A0);
+		var f0 = registers.AllocateR4(Register.F0);
+		var f1 = registers.AllocateR8(Register.F1);
+		var f2 = registers.AllocateR4(Register.F2);
+		var f3 = registers.AllocateR8(Register.F3);
+		Assert.Equal(0x00052007u, EmitWord(new Node(RV.Flw, f0, address, Operand.Constant64_0)));
+		Assert.Equal(0x00853087u, EmitWord(new Node(RV.Fld, f1, address, Operand.CreateConstant64(8))));
+		Assert.Equal(0x00252827u, EmitWord(new Node(RV.Fsw, 3, 0) { Operand1 = address, Operand2 = Operand.CreateConstant64(16), Operand3 = f2 }));
+		Assert.Equal(0x00353C27u, EmitWord(new Node(RV.Fsd, 3, 0) { Operand1 = address, Operand2 = Operand.CreateConstant64(24), Operand3 = f3 }));
+
+		var a0 = registers.Allocate64(Register.A0);
+		var a1 = registers.Allocate64(Register.A1);
+		var a2 = registers.Allocate64(Register.A2);
+		var a3 = registers.Allocate64(Register.A3);
+		var f4 = registers.AllocateR4(Register.F4);
+		var f5 = registers.AllocateR4(Register.F5);
+		var f6 = registers.AllocateR8(Register.F6);
+		var f7 = registers.AllocateR8(Register.F7);
+		var zero = registers.Allocate64(Register.Zero);
+		Assert.Equal(0xE0020553u, EmitWord(new Node(RV.FmvXW, a0, f4, zero)));
+		Assert.Equal(0xF00582D3u, EmitWord(new Node(RV.FmvWX, f5, a1, zero)));
+		Assert.Equal(0xE2030653u, EmitWord(new Node(RV.FmvXD, a2, f6, zero)));
+		Assert.Equal(0xF20683D3u, EmitWord(new Node(RV.FmvDX, f7, a3, zero)));
+
+		var f8 = registers.AllocateR4(Register.F28);
+		var f9 = registers.AllocateR4(Register.F29);
+		var f10 = registers.AllocateR4(Register.F10);
+		Assert.Equal(28u, f8.Register.RegisterCode);
+		Assert.Equal(29u, f9.Register.RegisterCode);
+		Assert.Equal(10u, f10.Register.RegisterCode);
+		Assert.Equal(0x00AEFE53u, EmitWord(new Node(RV.FaddS, f8, f9, f10)));
+		var f11 = registers.AllocateR8(Register.F11);
+		var f12 = registers.AllocateR8(Register.F12);
+		var f13 = registers.AllocateR8(Register.F13);
+		Assert.Equal(0x02D675D3u, EmitWord(new Node(RV.FaddD, f11, f12, f13)));
+		Assert.Equal(0x580EFE53u, EmitWord(new Node(RV.FsqrtS, f8, f9, zero)));
+		Assert.Equal(0x5A0675D3u, EmitWord(new Node(RV.FsqrtD, f11, f12, zero)));
+
+		var integer = registers.Allocate64(Register.A0);
+		var single = registers.AllocateR4(Register.F1);
+		var doublePrecision = registers.AllocateR8(Register.F1);
+		Assert.Equal(0xD20500D3u, EmitWord(new Node(RV.FcvtDW, doublePrecision, integer)));
+		Assert.Equal(0xD21500D3u, EmitWord(new Node(RV.FcvtDWu, doublePrecision, integer)));
+		Assert.Equal(0xD22500D3u, EmitWord(new Node(RV.FcvtDL, doublePrecision, integer)));
+		Assert.Equal(0xD23500D3u, EmitWord(new Node(RV.FcvtDLu, doublePrecision, integer)));
+		Assert.Equal(0xD00500D3u, EmitWord(new Node(RV.FcvtSW, single, integer)));
+		Assert.Equal(0xD01500D3u, EmitWord(new Node(RV.FcvtSWu, single, integer)));
+		Assert.Equal(0xD02500D3u, EmitWord(new Node(RV.FcvtSL, single, integer)));
+		Assert.Equal(0xD03500D3u, EmitWord(new Node(RV.FcvtSLu, single, integer)));
+		Assert.Equal(0xC2009553u, EmitWord(new Node(RV.FcvtWD, integer, doublePrecision)));
+		Assert.Equal(0xC2109553u, EmitWord(new Node(RV.FcvtWUD, integer, doublePrecision)));
+		Assert.Equal(0xC2209553u, EmitWord(new Node(RV.FcvtLD, integer, doublePrecision)));
+		Assert.Equal(0xC2309553u, EmitWord(new Node(RV.FcvtLUD, integer, doublePrecision)));
+		Assert.Equal(0xC0009553u, EmitWord(new Node(RV.FcvtWS, integer, single)));
+		Assert.Equal(0xC0109553u, EmitWord(new Node(RV.FcvtWUS, integer, single)));
+		Assert.Equal(0xC0209553u, EmitWord(new Node(RV.FcvtLS, integer, single)));
+		Assert.Equal(0xC0309553u, EmitWord(new Node(RV.FcvtLUS, integer, single)));
+		Assert.Equal(0x420080D3u, EmitWord(new Node(RV.FcvtDS, doublePrecision, single)));
+		Assert.Equal(0x401080D3u, EmitWord(new Node(RV.FcvtSD, single, doublePrecision)));
+
+		var left = registers.AllocateR8(Register.F1);
+		var right = registers.AllocateR8(Register.F2);
+		Assert.Equal(0xA220A553u, EmitWord(new Node(RV.FeqD, integer, left, right)));
+		Assert.Equal(0xA2209553u, EmitWord(new Node(RV.FltD, integer, left, right)));
+		Assert.Equal(0xA2208553u, EmitWord(new Node(RV.FleD, integer, left, right)));
+		left = registers.AllocateR4(Register.F1);
+		right = registers.AllocateR4(Register.F2);
+		Assert.Equal(0xA020A553u, EmitWord(new Node(RV.FeqS, integer, left, right)));
+		Assert.Equal(0xA0209553u, EmitWord(new Node(RV.FltS, integer, left, right)));
+		Assert.Equal(0xA0208553u, EmitWord(new Node(RV.FleS, integer, left, right)));
+	}
+
+	[Fact]
 	public void NegativeInt32Constants_UseSignedImmediateEncoding()
 	{
 		var registers = new PhysicalRegisters(false);

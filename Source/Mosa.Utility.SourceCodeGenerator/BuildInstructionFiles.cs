@@ -926,10 +926,11 @@ public class BuildInstructionFiles : BuildBaseTemplate
 				if (s.StartsWith("riscv:"))
 				{
 					var fields = s.Split(':');
-					if (fields.Length != 5 || !Enum.TryParse<RISCV64Format>(fields[1], out var format))
+					if (fields.Length is not (5 or 6) || !Enum.TryParse<RISCV64Format>(fields[1], out var format))
 						throw new Exception($"Invalid RISC-V encoding directive: {s}");
+					var roundingMode = fields.Length == 6 ? $", {fields[5]}" : string.Empty;
 					Lines.Append(tabs);
-					Lines.AppendLine($"RISCV64Instruction.Emit(node, opcodeEncoder, RISCV64Format.{format}, {fields[2]}, {fields[3]}, {fields[4]});");
+					Lines.AppendLine($"RISCV64Instruction.Emit(node, opcodeEncoder, RISCV64Format.{format}, {fields[2]}, {fields[3]}, {fields[4]}{roundingMode});");
 					continue;
 				}
 

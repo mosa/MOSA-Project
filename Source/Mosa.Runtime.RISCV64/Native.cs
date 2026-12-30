@@ -45,12 +45,24 @@ public static class Native
 	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::AtomicCompareExchange32")]
 	public static extern int AtomicCompareExchange32(ref int location, int value, int comparand);
 
+	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::AtomicCompareExchange32")]
+	public static extern int AtomicCompareExchange32(long address, int value, int comparand);
+
 	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::AtomicCompareExchange64")]
 	public static extern long AtomicCompareExchange64(ref long location, long value, long comparand);
+
+	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::AtomicCompareExchange64")]
+	public static extern long AtomicCompareExchange64(long address, long value, long comparand);
 
 	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::AtomicCompareExchange64")]
 	public static extern IntPtr AtomicCompareExchange64(ref IntPtr location, IntPtr value, IntPtr comparand);
 
 	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::Fence")]
 	public static extern void Fence();
+
+	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::FSqrt32")]
+	public static extern float FSqrt(float value);
+
+	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::FSqrt64")]
+	public static extern double FSqrt(double value);
 }

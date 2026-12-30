@@ -83,6 +83,7 @@ public abstract class BaseRegisterAllocator
 		var integerScratchRegister = Architecture.IntegerScratchRegister;
 		var exceptionRegister = Architecture.ReserveExceptionRegisters ? Architecture.ExceptionRegister : null;
 		var leaveTargetRegister = Architecture.ReserveExceptionRegisters ? Architecture.LeaveTargetRegister : null;
+		var reservedRegisters = Architecture.ReservedRegisters;
 
 		// Setup extended physical registers
 		foreach (var physicalRegister in Architecture.RegisterSet)
@@ -94,7 +95,8 @@ public abstract class BaseRegisterAllocator
 				|| (floatingPointScratchRegister != null && physicalRegister == floatingPointScratchRegister)
 				|| (integerScratchRegister != null && physicalRegister == integerScratchRegister)
 				|| (exceptionRegister != null && physicalRegister == exceptionRegister)
-				|| (leaveTargetRegister != null && physicalRegister == leaveTargetRegister);
+				|| (leaveTargetRegister != null && physicalRegister == leaveTargetRegister)
+				|| reservedRegisters.Contains(physicalRegister);
 
 			Registers.Add(new Register(physicalRegister, reserved));
 			Tracks.Add(new RegisterTrack(physicalRegister, reserved));

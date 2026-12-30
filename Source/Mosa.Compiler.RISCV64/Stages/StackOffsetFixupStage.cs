@@ -17,7 +17,7 @@ public sealed class StackOffsetFixupStage : BaseMethodCompilerStage
 				if (node.IsEmptyOrNop || !RequiresOffsetFixup(node.Instruction))
 					continue;
 				var offset = node.Operand2;
-				if (offset == null || !offset.IsOnStack)
+				if (offset == null || !offset.IsOnStack && !offset.IsResolvedConstant)
 					continue;
 				if (!offset.IsResolved)
 					throw new CompilerException($"Unresolved RISC-V stack offset: {node}");
@@ -34,10 +34,12 @@ public sealed class StackOffsetFixupStage : BaseMethodCompilerStage
 		return instruction == RISCV64.Addi
 			|| instruction == RISCV64.Lb || instruction == RISCV64.Lh || instruction == RISCV64.Lw || instruction == RISCV64.Ld
 			|| instruction == RISCV64.Lbu || instruction == RISCV64.Lhu || instruction == RISCV64.Lwu
-			|| instruction == RISCV64.Sb || instruction == RISCV64.Sh || instruction == RISCV64.Sw || instruction == RISCV64.Sd;
+			|| instruction == RISCV64.Sb || instruction == RISCV64.Sh || instruction == RISCV64.Sw || instruction == RISCV64.Sd
+			|| instruction == RISCV64.Flw || instruction == RISCV64.Fld
+			|| instruction == RISCV64.Fsw || instruction == RISCV64.Fsd;
 	}
 
-	private void LegalizeLargeOffset(Node node, long signed)
+	internal void LegalizeLargeOffset(Node node, long signed)
 	{
 		var baseOperand = node.Operand1;
 		if (!baseOperand.IsPhysicalRegister || baseOperand.Register != Architecture.StackFrameRegister && baseOperand.Register != Architecture.StackPointerRegister)

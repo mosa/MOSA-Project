@@ -12,5 +12,6 @@ public sealed class IRTransformStage : BaseTransformStage
 	public IRTransformStage()
 	{
 		AddTranforms(IntegerTransforms.List);
+		AddTranforms(FloatingPointTransforms.List);
 	}
 }

@@ -71,7 +71,10 @@ public sealed class RISCV64BootStage : BaseCompilerStage
 		var stackPointer = registers.Allocate64(CPURegister.SP);
 		var stackFrame = registers.Allocate64(CPURegister.S0);
 		var zero = registers.Allocate64(CPURegister.Zero);
+		var scratch = registers.Allocate64(CPURegister.T0);
 		var context = new Context(initialization.First);
+		new Architecture().InsertMoveInstruction(context, scratch, Operand.CreateConstant64(0x2000));
+		context.AppendInstruction(RISCV64.Csrrs, zero, scratch, Operand.CreateConstant64(0x100));
 		new Architecture().InsertMoveInstruction(context, stackPointer, Operand.CreateConstant64((ulong)initialStack));
 		context.AppendInstruction(RISCV64.Addi, stackPointer, stackPointer, Operand.CreateConstant64(-16));
 		context.AppendInstruction(RISCV64.Sd, null, stackPointer, Operand.Constant64_0, zero);
@@ -101,6 +104,8 @@ public sealed class RISCV64BootStage : BaseCompilerStage
 			if (sectionStart > ulong.MaxValue - section.Size)
 				throw new CompilerException($"RISC-V emitted {section.SectionKind} section exceeds the address space.");
 			var sectionEnd = sectionStart + section.Size;
+			if (sectionEnd > InitialLayout.KernelReservedEnd)
+				throw new CompilerException($"RISC-V emitted {section.SectionKind} section exceeds the reserved kernel/BSS region ending at 0x{InitialLayout.KernelReservedEnd:X}.");
 			if (stackBottom < sectionEnd && initialStack > sectionStart)
 				throw new CompilerException($"RISC-V initial stack overlaps the emitted {section.SectionKind} section.");
 		}

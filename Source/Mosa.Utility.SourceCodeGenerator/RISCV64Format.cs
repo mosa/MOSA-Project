@@ -17,4 +17,5 @@ internal enum RISCV64Format
 	CallRegister,
 	System,
 	CSR,
+	FConvert,
 }

@@ -24,7 +24,7 @@ foreach ($optimization in @("0", "9")) {
 	$image = Join-Path $OutputRoot "boot-o$optimization.elf"
 	$log = Join-Path $OutputRoot "qemu-o$optimization.log"
 	& dotnet $compiler @inputs -platform RISCV64 -scanner -base 2149580800 `
-		-s Compiler.InitialStackAddress=2280652800 `
+		-s Compiler.InitialStackAddress=2281701376 `
 		-s Launcher.PlugKernel=false -s Launcher.PlugKorlib=false "-o$optimization" -o $image
 	if ($LASTEXITCODE -ne 0) { throw "RISC-V exception link failed at -o$optimization" }
 

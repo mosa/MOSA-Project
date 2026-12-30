@@ -31,11 +31,11 @@ public sealed class IntrinsicTests
 	}
 
 	[Fact]
-	public void CsrReads_UseZeroSourceAndValidatedAddress()
+	public void CsrReads_UseNonDestructiveZeroSourceAndValidatedAddress()
 	{
-		AssertCsrRead("ReadCsrrw", RV.Csrrw);
+		AssertCsrRead("ReadCsrrw", RV.Csrrs);
 		AssertCsrRead("ReadCsrrs", RV.Csrrs);
-		AssertCsrRead("ReadCsrrc", RV.Csrrc);
+		AssertCsrRead("ReadCsrrc", RV.Csrrs);
 	}
 
 	private static void AssertCsrRead(string name, BaseInstruction expected)

@@ -44,19 +44,20 @@ public static class VirtualPageAllocator
 		if (architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.ARM32)
 			return PageFrameAllocator.Allocate(count);
 
-		if (architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.ARM64)
+		if (architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.ARM64 ||
+			architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.RISCV64)
 		{
 			var physical = PageFrameAllocator.Allocate(count);
 			if (physical.IsNull)
 			{
-				Debug.WriteLine("VirtualPageAllocator: unable to allocate ARM64 physical pages");
+				Debug.WriteLine("VirtualPageAllocator: unable to allocate direct-mapped physical pages");
 				Debug.Fatal();
 			}
 
 			var mapped = Platform.GetVirtualAddressFromPhysical(physical);
 			if (mapped.IsNull || (ulong)count * Page.Size > ulong.MaxValue - mapped.ToUInt64())
 			{
-				Debug.WriteLine("VirtualPageAllocator: invalid ARM64 direct mapping");
+				Debug.WriteLine("VirtualPageAllocator: invalid direct mapping");
 				Debug.Fatal();
 			}
 

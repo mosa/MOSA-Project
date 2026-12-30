@@ -82,6 +82,11 @@ public abstract class BaseArchitecture
 	public virtual bool ReserveExceptionRegisters => false;
 
 	/// <summary>
+	/// Gets additional registers reserved from general allocation but available to explicit architecture sequences.
+	/// </summary>
+	public virtual PhysicalRegister[] ReservedRegisters => [];
+
+	/// <summary>
 	/// Returns the link register register of the architecture.
 	/// </summary>
 	public abstract PhysicalRegister LinkRegister { get; }

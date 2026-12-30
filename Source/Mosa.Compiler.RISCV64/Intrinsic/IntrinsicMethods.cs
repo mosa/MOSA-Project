@@ -27,20 +27,35 @@ internal static partial class IntrinsicMethods
 			Operand.CreateLabel(InitialLayout.HeapSymbol, false));
 	}
 
+	[IntrinsicMethod("Mosa.Compiler.RISCV64.Intrinsic::FSqrt32")]
+	private static void FSqrt32(Context context, Transform transform) => FSqrt(context, transform, RISCV64.FsqrtS);
+
+	[IntrinsicMethod("Mosa.Compiler.RISCV64.Intrinsic::FSqrt64")]
+	private static void FSqrt64(Context context, Transform transform) => FSqrt(context, transform, RISCV64.FsqrtD);
+
+	private static void FSqrt(Context context, Transform transform, BaseInstruction instruction)
+	{
+		var value = Transforms.BaseIR.FloatingPointBinaryTransform.MoveConstantToFloatRegister(context, transform, context.Operand1);
+		var zero = transform.PhysicalRegisters.Allocate64(CPURegister.Zero);
+		context.SetInstruction(instruction, context.Result, value, zero);
+	}
+
 	[IntrinsicMethod("Mosa.Compiler.RISCV64.Intrinsic::ReadCsrrw")]
-	private static void ReadCsrrw(Context context, Transform transform) => ReadCsr(context, RISCV64.Csrrw);
+	private static void ReadCsrrw(Context context, Transform transform) => ReadCsr(context);
 
 	[IntrinsicMethod("Mosa.Compiler.RISCV64.Intrinsic::ReadCsrrs")]
-	private static void ReadCsrrs(Context context, Transform transform) => ReadCsr(context, RISCV64.Csrrs);
+	private static void ReadCsrrs(Context context, Transform transform) => ReadCsr(context);
 
 	[IntrinsicMethod("Mosa.Compiler.RISCV64.Intrinsic::ReadCsrrc")]
-	private static void ReadCsrrc(Context context, Transform transform) => ReadCsr(context, RISCV64.Csrrc);
+	private static void ReadCsrrc(Context context, Transform transform) => ReadCsr(context);
 
-	private static void ReadCsr(Context context, BaseInstruction instruction)
+	private static void ReadCsr(Context context, BaseInstruction instruction = null)
 	{
 		var address = CsrAddress(context);
 		var zero = new PhysicalRegisters(false).Allocate64(CPURegister.Zero);
-		context.SetInstruction(instruction, context.Result, zero, address);
+		// csrrs with rs1=zero reads the CSR without modifying it. csrrw would
+		// write zero and could clear interrupt, FPU, or exception state.
+		context.SetInstruction(instruction ?? RISCV64.Csrrs, context.Result, zero, address);
 	}
 
 	private static Operand CsrAddress(Context context)

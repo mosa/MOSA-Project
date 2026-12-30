@@ -18,6 +18,7 @@ internal static class DesktopArchitectureLabel
 			PlatformArchitecture.X86 => "x86",
 			PlatformArchitecture.X64 => "x64",
 			PlatformArchitecture.ARM32 => "ARM32",
+			PlatformArchitecture.RISCV64 => "RISC-V 64",
 			_ => "Unknown"
 		};
 		var font = InterArchitectureFont.Create(43, 400);

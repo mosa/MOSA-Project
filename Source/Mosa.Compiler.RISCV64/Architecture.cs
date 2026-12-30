@@ -42,6 +42,7 @@ public sealed class Architecture : BaseArchitecture
 	public override PhysicalRegister LeaveTargetRegister => CPURegister.T2;
 	public override PhysicalRegister LinkRegister => CPURegister.RA;
 	public override bool ReserveExceptionRegisters => true;
+	public override PhysicalRegister[] ReservedRegisters => [CPURegister.T3];
 
 	public override CpuFeature GetTargetCpuFeatures(MosaSettings settings) => CpuFeature.None;
 	public override bool ScheduleRuntimeRootTypes => false;
@@ -66,9 +67,13 @@ public sealed class Architecture : BaseArchitecture
 			new IRTransformStage(),
 			new PlatformTransformStage(),
 		]);
+		pipeline.InsertBefore<CodeGenerationStage>(new PlatformTransformStage());
+	}
+
+	public override void FinalizeMethodCompilerPipeline(Pipeline<BaseMethodCompilerStage> pipeline, MosaSettings mosaSettings)
+	{
 		pipeline.InsertBefore<CodeGenerationStage>(
 		[
-			new PlatformTransformStage(),
 			new StackOffsetFixupStage(),
 			new LongBranchStage(),
 		]);
@@ -77,7 +82,19 @@ public sealed class Architecture : BaseArchitecture
 	public override void InsertMoveInstruction(Context context, Operand destination, Operand source)
 	{
 		if (destination.IsFloatingPoint || source.IsFloatingPoint)
-			throw new NotImplementCompilerException("RISC-V floating-point moves are not implemented yet.");
+		{
+			if (destination.IsFloatingPoint != source.IsFloatingPoint)
+				throw new CompilerException("RISC-V floating-point moves require matching register classes.");
+			if (destination.IsFloatingPointRegister && source.IsFloatingPointRegister)
+			{
+				var integer = new PhysicalRegisters(false).Allocate64(CPURegister.T0);
+				var zero = new PhysicalRegisters(false).Allocate64(CPURegister.Zero);
+				context.AppendInstruction(source.IsR4 ? RISCV64.FmvXW : RISCV64.FmvXD, integer, source, zero);
+				context.AppendInstruction(source.IsR4 ? RISCV64.FmvWX : RISCV64.FmvDX, destination, integer, zero);
+				return;
+			}
+			throw new CompilerException("RISC-V floating-point constants require a linker symbol.");
+		}
 
 		if (source.IsPhysicalRegister || source.IsVirtualRegister)
 		{
@@ -136,14 +153,20 @@ public sealed class Architecture : BaseArchitecture
 	public override void InsertStoreInstruction(Context context, Operand destination, Operand offset, Operand value)
 	{
 		if (value.IsFloatingPoint)
-			throw new NotImplementCompilerException("RISC-V floating-point stores are not implemented yet.");
+		{
+			context.AppendInstruction(value.IsR4 ? RISCV64.Fsw : RISCV64.Fsd, null, destination, offset, value);
+			return;
+		}
 		context.AppendInstruction(value.IsInt32 ? RISCV64.Sw : RISCV64.Sd, null, destination, offset, value);
 	}
 
 	public override void InsertLoadInstruction(Context context, Operand destination, Operand source, Operand offset)
 	{
 		if (destination.IsFloatingPoint)
-			throw new NotImplementCompilerException("RISC-V floating-point loads are not implemented yet.");
+		{
+			context.AppendInstruction(destination.IsR4 ? RISCV64.Flw : RISCV64.Fld, destination, source, offset);
+			return;
+		}
 		context.AppendInstruction(destination.IsInt32 ? RISCV64.Lw : RISCV64.Ld, destination, source, offset);
 	}
 
@@ -156,7 +179,21 @@ public sealed class Architecture : BaseArchitecture
 		if (destination.IsFloatingPointRegister != source.IsFloatingPointRegister)
 			throw new CompilerException("Cannot exchange registers from different register classes.");
 		if (destination.IsFloatingPointRegister)
-			throw new NotImplementCompilerException("RISC-V floating-point exchanges are not implemented yet.");
+		{
+			if (destination.IsR4 != source.IsR4)
+				throw new CompilerException("Cannot exchange floating-point registers with different widths.");
+			var registers = new PhysicalRegisters(false);
+			var first = registers.Allocate64(CPURegister.T0);
+			var second = registers.Allocate64(CPURegister.T3);
+			var zero = registers.Allocate64(CPURegister.Zero);
+			var moveToInteger = destination.IsR4 ? RISCV64.FmvXW : RISCV64.FmvXD;
+			var moveToFloat = destination.IsR4 ? RISCV64.FmvWX : RISCV64.FmvDX;
+			context.AppendInstruction(moveToInteger, first, destination, zero);
+			context.AppendInstruction(moveToInteger, second, source, zero);
+			context.AppendInstruction(moveToFloat, destination, second, zero);
+			context.AppendInstruction(moveToFloat, source, first, zero);
+			return;
+		}
 
 		context.AppendInstruction(RISCV64.Xor, destination, destination, source);
 		context.AppendInstruction(RISCV64.Xor, source, source, destination);

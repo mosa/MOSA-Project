@@ -304,6 +304,61 @@ public sealed class OverflowTransform : BaseRISCV64Transform
 	}
 }
 
+public sealed class MultiplyOverflowTransform : BaseRISCV64Transform
+{
+	private readonly bool is32Bit;
+
+	public MultiplyOverflowTransform(BaseInstruction source, bool is32Bit) : base(source) => this.is32Bit = is32Bit;
+
+	public override void Transform(Context context, Transform transform)
+	{
+		var result = context.Result;
+		var flag = context.Result2;
+		var left = MoveConstantToRegister(transform, context, context.Operand1);
+		var right = MoveConstantToRegister(transform, context, context.Operand2);
+		var fullProduct = transform.VirtualRegisters.Allocate64();
+		var expectedHigh = transform.VirtualRegisters.Allocate64();
+		var actualHigh = transform.VirtualRegisters.Allocate64();
+
+		if (is32Bit)
+		{
+			left = SignExtend32Before(transform, context, left);
+			right = SignExtend32Before(transform, context, right);
+			context.SetInstruction(RISCV64.Mul, fullProduct, left, right);
+			context.AppendInstruction(RISCV64.Mulw, result, left, right);
+			context.AppendInstruction(RISCV64.Srai, expectedHigh, fullProduct, Operand.CreateConstant64(32));
+			var extendedResult = SignExtend32(transform, context, result);
+			context.AppendInstruction(RISCV64.Srai, actualHigh, extendedResult, Operand.CreateConstant64(32));
+		}
+		else
+		{
+			context.SetInstruction(RISCV64.Mul, result, left, right);
+			context.AppendInstruction(RISCV64.Mulh, actualHigh, left, right);
+			context.AppendInstruction(RISCV64.Srai, expectedHigh, result, Operand.CreateConstant64(63));
+		}
+
+		context.AppendInstruction(RISCV64.Xor, flag, expectedHigh, actualHigh);
+		context.AppendInstruction(RISCV64.Sltu, flag, new PhysicalRegisters(false).Allocate64(CPURegister.Zero), flag);
+	}
+
+	private static Operand SignExtend32Before(Transform transform, Context context, Operand operand)
+	{
+		var extended = transform.VirtualRegisters.Allocate64();
+		var insertion = context.InsertBefore();
+		insertion.SetInstruction(RISCV64.Slli, extended, operand, Operand.CreateConstant64(32));
+		insertion.AppendInstruction(RISCV64.Srai, extended, extended, Operand.CreateConstant64(32));
+		return extended;
+	}
+
+	private static Operand SignExtend32(Transform transform, Context context, Operand operand)
+	{
+		var extended = transform.VirtualRegisters.Allocate64();
+		context.AppendInstruction(RISCV64.Slli, extended, operand, Operand.CreateConstant64(32));
+		context.AppendInstruction(RISCV64.Srai, extended, extended, Operand.CreateConstant64(32));
+		return extended;
+	}
+}
+
 public sealed class AddressOfTransform : BaseRISCV64Transform
 {
 	public AddressOfTransform() : base(IR.AddressOf) { }
@@ -413,7 +468,11 @@ public sealed class StoreParamTransform : BaseRISCV64Transform
 	public override void Transform(Context context, Transform transform)
 	{
 		var offset = context.Operand1;
-		var value = MoveConstantToRegister(transform, context, context.Operand2);
+		var value = context.Operand2;
+		if (value.IsFloatingPoint && (value.IsLabel || value.IsConstant && !value.IsOnStack))
+			value = FloatingPointBinaryTransform.MoveConstantToFloatRegister(context, transform, value);
+		else if (!value.IsFloatingPoint)
+			value = MoveConstantToRegister(transform, context, value);
 		context.SetInstruction(instruction, null, transform.StackFrame, offset, value);
 	}
 }
@@ -518,6 +577,8 @@ public static class IntegerTransforms
 		new OverflowTransform(IR.SubOverflowOut64, true, false),
 		new BinaryTransform(IR.MulSigned32, RISCV64.Mulw),
 		new BinaryTransform(IR.MulSigned64, RISCV64.Mul),
+		new MultiplyOverflowTransform(IR.MulOverflowOut32, true),
+		new MultiplyOverflowTransform(IR.MulOverflowOut64, false),
 		new BinaryTransform(IR.MulUnsigned32, RISCV64.Mulw),
 		new BinaryTransform(IR.MulUnsigned64, RISCV64.Mul),
 		new MultiplyHighTransform(IR.MulHs32, true, false),

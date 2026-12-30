@@ -19,4 +19,50 @@ public static class Smoke
 	}
 	public static ulong ReadMstatus() => Native.ReadCsrrw(0x300);
 	public static void Stop() => Native.Ebreak();
+
+	public static double FloatingPointArithmetic(double left, double right)
+		=> (left + right) * (left - right) / right;
+
+	public static double FloatingPointConstant() => 7.0 + 2.0;
+
+	public static float FloatingPointSingle(float left, float right) => left * right + left / right;
+
+	public static long ConvertDoubleToInt64(double value) => (long)value;
+
+	public static double ConvertInt64ToDouble(long value) => (double)value;
+
+	public static int CompareDouble(double left, double right)
+		=> (left == right ? 1 : 0) | (left != right ? 2 : 0) | (left < right ? 4 : 0) |
+			(left <= right ? 8 : 0) | (left > right ? 16 : 0) | (left >= right ? 32 : 0);
+
+	public static double SquareRootDouble(double value) => System.Math.Sqrt(value);
+
+	public static float SquareRootSingle(float value) => System.MathF.Sqrt(value);
+
+	public static int MultiplyChecked32(int left, int right)
+	{
+		try { return checked(left * right); }
+		catch (System.OverflowException) { return unchecked((int)0x5ADBEEF); }
+	}
+
+	public static long MultiplyChecked64(long left, long right)
+	{
+		try { return checked(left * right); }
+		catch (System.OverflowException) { return unchecked((long)0x5ADBEEF); }
+	}
+
+	public static bool MonitorRecursion(object gate)
+	{
+		System.Threading.Monitor.Enter(gate);
+		try
+		{
+			System.Threading.Monitor.Enter(gate);
+			try { return true; }
+			finally { System.Threading.Monitor.Exit(gate); }
+		}
+		finally
+		{
+			System.Threading.Monitor.Exit(gate);
+		}
+	}
 }

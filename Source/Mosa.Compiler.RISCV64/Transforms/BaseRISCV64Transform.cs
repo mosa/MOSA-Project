@@ -26,6 +26,8 @@ public abstract class BaseRISCV64Transform : BaseTransform
 			context.InsertBefore().SetInstruction(RISCV64.LoadAddress, address, operand);
 			return address;
 		}
+		if (operand.IsFloatingPoint)
+			throw new CompilerException($"Floating-point operand requires FloatingPointMoveTransform: {operand}");
 		if (!operand.IsResolvedConstant)
 			throw new CompilerException($"Cannot materialize operand {operand} at {context}");
 		if (transform.AreCPURegistersAllocated)
@@ -62,7 +64,10 @@ public abstract class BaseRISCV64Transform : BaseTransform
 	{
 		var baseOperand = MoveConstantToRegister(transform, context, context.Operand1);
 		var offset = context.Operand2.IsOnStack ? context.Operand2 : MoveConstantToRegisterOrImmediate(transform, context, context.Operand2);
-		var value = MoveConstantToRegister(transform, context, context.Operand3);
+		var valueOperand = context.Operand3;
+		var value = valueOperand.IsFloatingPoint
+			? Transforms.BaseIR.FloatingPointBinaryTransform.MoveConstantToFloatRegister(context, transform, valueOperand)
+			: MoveConstantToRegister(transform, context, valueOperand);
 		if (!offset.IsOnStack && !offset.IsResolvedConstant)
 		{
 			var address = transform.VirtualRegisters.Allocate64();

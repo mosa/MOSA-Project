@@ -92,6 +92,53 @@ public sealed class LoweringTests
 	}
 
 	[Fact]
+	public void FloatingPointCompare_MaterializesConstantBeforeComparison()
+	{
+		var blocks = new BasicBlocks();
+		var block = blocks.CreateBlock();
+		var context = new Context(block.AfterFirst);
+		var registers = new VirtualRegisters(false);
+		var transform = CreateTransform(registers);
+		var result = registers.Allocate32();
+		var left = registers.AllocateR4();
+		var constant = Operand.CreateLabelR4("$c32$40400000");
+		context.SetInstruction(IR.CompareR4, ConditionCode.Equal, result, left, constant);
+		new FloatingPointCompareTransform(IR.CompareR4, RV.FeqS, RV.FltS, RV.FleS).Transform(context, transform);
+
+		var nodes = Nodes(block);
+		Assert.Equal(4, nodes.Count);
+		Assert.Same(RV.LoadAddress, nodes[0].Instruction);
+		Assert.Same(RV.Lw, nodes[1].Instruction);
+		Assert.Same(RV.FmvWX, nodes[2].Instruction);
+		Assert.Same(RV.FeqS, nodes[3].Instruction);
+		Assert.Same(nodes[0].Result, nodes[1].Operand1);
+		Assert.Same(nodes[1].Result, nodes[2].Operand1);
+		Assert.Same(nodes[2].Result, nodes[3].Operand2);
+	}
+
+	[Fact]
+	public void FloatingPointMove_MaterializesConstantWithoutLeavingOriginalInstruction()
+	{
+		var blocks = new BasicBlocks();
+		var block = blocks.CreateBlock();
+		var context = new Context(block.AfterFirst);
+		var registers = new VirtualRegisters(false);
+		var transform = CreateTransform(registers);
+		var result = registers.AllocateR4();
+		var constant = Operand.CreateLabelR4("$c32$41100000");
+		context.SetInstruction(IR.MoveR4, result, constant);
+		new FloatingPointMoveTransform(IR.MoveR4).Transform(context, transform);
+
+		var nodes = Nodes(block);
+		Assert.Equal(3, nodes.Count);
+		Assert.Same(RV.LoadAddress, nodes[0].Instruction);
+		Assert.Same(RV.Lw, nodes[1].Instruction);
+		Assert.Same(RV.FmvWX, nodes[2].Instruction);
+		Assert.Same(result, nodes[2].Result);
+		Assert.Same(nodes[1].Result, nodes[2].Operand1);
+	}
+
+	[Fact]
 	public void BinaryTransform_MaterializesLargeConstantsBeforeAllocation()
 	{
 		var blocks = new BasicBlocks();
@@ -564,6 +611,7 @@ public sealed class LoweringTests
 	{
 		var transform = new Transform();
 		typeof(Transform).GetProperty(nameof(Transform.VirtualRegisters)).SetValue(transform, registers);
+		typeof(Transform).GetProperty(nameof(Transform.PhysicalRegisters)).SetValue(transform, new PhysicalRegisters(false));
 		return transform;
 	}
 

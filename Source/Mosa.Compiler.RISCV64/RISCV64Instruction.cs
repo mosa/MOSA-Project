@@ -21,6 +21,7 @@ public enum RISCV64Format
 	CallRegister,
 	System,
 	CSR,
+	FConvert,
 }
 
 public abstract class RISCV64Instruction : BasePlatformInstruction
@@ -32,7 +33,7 @@ public abstract class RISCV64Instruction : BasePlatformInstruction
 
 	public override string FamilyName => "RISCV64";
 
-	public static void Emit(Node node, OpcodeEncoder opcodeEncoder, RISCV64Format format, uint opcode, uint funct3 = 0, uint funct7 = 0)
+	public static void Emit(Node node, OpcodeEncoder opcodeEncoder, RISCV64Format format, uint opcode, uint funct3 = 0, uint funct7 = 0, uint roundingMode = uint.MaxValue)
 	{
 		switch (format)
 		{
@@ -74,6 +75,9 @@ public abstract class RISCV64Instruction : BasePlatformInstruction
 				break;
 			case RISCV64Format.CSR:
 				EmitCSR(node, opcodeEncoder, opcode, funct3);
+				break;
+			case RISCV64Format.FConvert:
+				EmitFConvert(node, opcodeEncoder, opcode, funct3, funct7, roundingMode);
 				break;
 			default:
 				throw new CompilerException($"Invalid RISC-V instruction format: {format}");
@@ -218,6 +222,16 @@ public abstract class RISCV64Instruction : BasePlatformInstruction
 			throw new CompilerException($"Invalid RISC-V CSR address: {node}");
 		var csr = (uint)node.Operand2.ConstantUnsigned64;
 		var word = opcode | (rd << 7) | (funct3 << 12) | (rs1 << 15) | (csr << 20);
+		opcodeEncoder.Append32Bits(word);
+	}
+
+	private static void EmitFConvert(Node node, OpcodeEncoder opcodeEncoder, uint opcode, uint funct3, uint funct7, uint roundingMode)
+	{
+		var rd = Register(node.Result);
+		var rs1 = Register(node.Operand1);
+		if (roundingMode > 7)
+			throw new CompilerException($"RISC-V floating-point conversion requires an explicit rounding mode: {node}");
+		var word = opcode | (rd << 7) | (roundingMode << 12) | (rs1 << 15) | (funct3 << 20) | (funct7 << 25);
 		opcodeEncoder.Append32Bits(word);
 	}
 
