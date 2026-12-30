@@ -216,23 +216,36 @@ public sealed class OptimizationJsonCleanupTests
 	}
 
 	[Theory]
-	[InlineData(false)]
-	[InlineData(true)]
-	public void MultiplicationByNegativeOneUsesStrengthReductionPriority(bool wide)
+	[InlineData(false, false)]
+	[InlineData(false, true)]
+	[InlineData(true, false)]
+	[InlineData(true, true)]
+	public void MultiplicationByNegativeOneUsesStrengthReductionPriority(bool wide, bool reversed)
 	{
 		var registers = new VirtualRegisters(!wide);
 		var value = wide ? registers.Allocate64() : registers.Allocate32();
 		var result = wide ? registers.Allocate64() : registers.Allocate32();
 		var negativeOne = wide ? Operand.CreateConstant64(ulong.MaxValue) : Operand.CreateConstant32(uint.MaxValue);
 		var context = new Context(new BasicBlocks().CreateBlock().AfterFirst);
-		context.SetInstruction(wide ? IR.MulSigned64 : IR.MulSigned32, result, value, negativeOne);
-		BaseTransform rule = wide ? MulSigned64ByNegative1.Instance : MulSigned32ByNegative1.Instance;
+		context.SetInstruction(wide ? IR.MulSigned64 : IR.MulSigned32, result, reversed ? negativeOne : value, reversed ? value : negativeOne);
+		BaseTransform rule = wide
+			? reversed ? MulSigned64ByNegative1_v1.Instance : MulSigned64ByNegative1.Instance
+			: reversed ? MulSigned32ByNegative1_v1.Instance : MulSigned32ByNegative1.Instance;
 
 		Assert.Equal(70, rule.Priority);
+		Assert.Single(Mosa.Compiler.Framework.Transforms.Optimizations.Auto.AutoTransforms.List, item => item == rule);
 		Assert.True(rule.Match(context, null));
-		context.Operand2 = wide ? Operand.Constant64_1 : Operand.Constant32_1;
+		if (reversed)
+			context.Operand1 = wide ? Operand.Constant64_1 : Operand.Constant32_1;
+		else
+			context.Operand2 = wide ? Operand.Constant64_1 : Operand.Constant32_1;
+
 		Assert.False(rule.Match(context, null));
-		context.Operand2 = negativeOne;
+		if (reversed)
+			context.Operand1 = negativeOne;
+		else
+			context.Operand2 = negativeOne;
+
 		rule.Transform(context, null);
 		Assert.Same(wide ? IR.Neg64 : IR.Neg32, context.Instruction);
 		Assert.Same(result, context.Result);
