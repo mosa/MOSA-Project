@@ -28,7 +28,7 @@ public static class StandardImage
 		=> manifestPath == null
 			&& File.Exists(imagePath)
 			&& string.Equals(Path.GetFileName(imagePath), "mosa.bin", StringComparison.OrdinalIgnoreCase)
-			&& !File.Exists(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(imagePath)), "manifest.json"));
+			&& !File.Exists(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(imagePath)), ImageManifest.FileName));
 
 	public static DeviceImage ComposeAndFile(string deviceFolder, string kernelPath, string deviceArch)
 	{
@@ -84,7 +84,7 @@ public static class StandardImage
 		});
 
 		File.Delete(kernelCopy);
-		identity.Save(Path.Combine(staging, "manifest.json"));
+		identity.Save(Path.Combine(staging, ImageManifest.FileName));
 
 		if (Directory.Exists(folder))
 			Directory.Delete(folder, true);

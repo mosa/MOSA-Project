@@ -39,8 +39,8 @@ public class EmbedTests
 				IncludeFiles = new List<IncludeFile> { new IncludeFile(kernel), new IncludeFile(config) },
 			});
 
-			var manifest = Path.Combine(folder, "manifest.json");
-			File.WriteAllText(manifest, "{\"name\":\"TestOS\",\"arch\":\"x64\",\"profile\":\"Raw\",\"build\":\"g1\",\"form\":\"image\",\"artifact\":\"mosa.img\",\"files\":[]}");
+			var manifest = Path.Combine(folder, "manifest.txt");
+			File.WriteAllText(manifest, "name=TestOS\narch=x64\nprofile=Raw\nbuild=g1\nform=image\nartifact=mosa.img\n");
 
 			var home = Path.Combine(folder, "home");
 			using var lab = new Lab(new LabOptions(home, 0, null, null, true));

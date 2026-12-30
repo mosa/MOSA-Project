@@ -20,13 +20,7 @@ public class QemuRunTests
 
 	private static bool HasQemu()
 	{
-		foreach (var folder in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator))
-		{
-			if (File.Exists(Path.Combine(folder, "qemu-system-x86_64")) || File.Exists(Path.Combine(folder, "qemu-system-x86_64.exe")))
-				return true;
-		}
-
-		return false;
+		return File.Exists(QemuDevice.FindExecutable(new DeviceConfig { Arch = "x64" }));
 	}
 
 	[Fact]
@@ -48,7 +42,7 @@ public class QemuRunTests
 			var imagePath = Path.Combine(root, "boot.img");
 			File.WriteAllBytes(imagePath, image);
 			new ImageManifest("BootTest", "x64", "Raw", "t1", "image", "boot.img", Array.Empty<ImageManifest.FileEntry>())
-				.Save(Path.Combine(root, "manifest.json"));
+				.Save(Path.Combine(root, "manifest.txt"));
 
 			var checksPath = Path.Combine(root, "ok.checks");
 			File.WriteAllText(checksPath, "1,BootOK,contains \"##OK##\"\n");

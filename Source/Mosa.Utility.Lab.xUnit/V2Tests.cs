@@ -24,8 +24,8 @@ public class V2Tests
 		Directory.CreateDirectory(Path.Combine(folder, "files"));
 		File.WriteAllBytes(Path.Combine(folder, "kernel.bin"), Encoding.ASCII.GetBytes("MOSA-KERNEL-TEST-BYTES"));
 		File.WriteAllBytes(Path.Combine(folder, "files", "TEST.TXT"), Encoding.ASCII.GetBytes("This is a test file."));
-		var manifest = Path.Combine(folder, "manifest.json");
-		File.WriteAllText(manifest, "{\"name\":\"Nova\",\"arch\":\"" + arch + "\",\"profile\":\"SMP\",\"build\":\"b7\",\"form\":\"loose\",\"artifact\":\"kernel.bin\",\"files\":[{\"path\":\"TEST.TXT\",\"size\":20}]}");
+		var manifest = Path.Combine(folder, "manifest.txt");
+		File.WriteAllText(manifest, "name=Nova\narch=" + arch + "\nprofile=SMP\nbuild=b7\nform=loose\nartifact=kernel.bin\nfile=TEST.TXT,20\n");
 		return (folder, manifest);
 	}
 
@@ -70,8 +70,8 @@ public class V2Tests
 		var buildHome = TempFolder("MosaLabBuild");
 		File.WriteAllBytes(Path.Combine(buildHome, "kernel.bin"), Encoding.ASCII.GetBytes("KERNELBYTES"));
 		File.WriteAllBytes(Path.Combine(buildHome, "TEST.TXT"), Encoding.ASCII.GetBytes("This is a test file."));
-		var buildManifest = Path.Combine(buildHome, "build-manifest.json");
-		File.WriteAllText(buildManifest, "{\"name\":\"Composed\",\"arch\":\"x64\",\"profile\":\"SMP\",\"build\":\"c1\",\"form\":\"build\",\"image\":{\"firmware\":\"bios\",\"fileSystem\":\"FAT32\",\"volumeLabel\":\"MOSA\",\"blockCount\":69632},\"files\":[{\"path\":\"kernel.bin\"},{\"path\":\"TEST.TXT\"}]}");
+		var buildManifest = Path.Combine(buildHome, "build-manifest.txt");
+		File.WriteAllText(buildManifest, "name=Composed\narch=x64\nprofile=SMP\nbuild=c1\nform=build\nfirmware=bios\nfileSystem=FAT32\nvolumeLabel=MOSA\nblockCount=69632\nfile=kernel.bin\nfile=TEST.TXT\n");
 
 		try
 		{
@@ -84,7 +84,7 @@ public class V2Tests
 
 			var deviceFolder = Directory.GetDirectories(home).Single(each => each.Contains("qemu-c"));
 			Assert.True(File.Exists(Path.Combine(deviceFolder, "image", "Composed.img")));
-			Assert.True(File.Exists(Path.Combine(deviceFolder, "image", "build-manifest.json")));
+			Assert.True(File.Exists(Path.Combine(deviceFolder, "image", "build-manifest.txt")));
 
 			// The composed image stages like any filed disk image.
 			lab.Stage("qemu-c");

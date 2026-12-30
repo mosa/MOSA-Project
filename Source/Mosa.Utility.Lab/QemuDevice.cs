@@ -3,6 +3,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using Mosa.Utility.Configuration;
 using Mosa.Utility.Launcher;
 
 namespace Mosa.Utility.Lab;
@@ -48,7 +49,7 @@ public sealed class QemuDevice : IDisposable
 		if (!string.IsNullOrEmpty(config.QemuExe))
 			return config.QemuExe;
 
-		var name = config.Arch switch
+		var name = config.Arch?.ToLowerInvariant() switch
 		{
 			"arm64" => "qemu-system-aarch64",
 			"arm32" => "qemu-system-arm",
@@ -56,18 +57,7 @@ public sealed class QemuDevice : IDisposable
 			_ => "qemu-system-x86_64",
 		};
 
-		var fileName = OperatingSystem.IsWindows() ? name + ".exe" : name;
-		var path = Environment.GetEnvironmentVariable("PATH") ?? "";
-
-		foreach (var folder in path.Split(Path.PathSeparator))
-		{
-			var candidate = Path.Combine(folder, fileName);
-
-			if (File.Exists(candidate))
-				return candidate;
-		}
-
-		return name;
+		return AppLocations.FindQemuExecutable(config.Arch) ?? name;
 	}
 
 	private static int FreePort()

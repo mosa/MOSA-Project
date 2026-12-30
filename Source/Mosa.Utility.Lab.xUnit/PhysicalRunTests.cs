@@ -25,8 +25,8 @@ public class PhysicalRunTests
 		Directory.CreateDirectory(Path.Combine(folder, "files"));
 		File.WriteAllBytes(Path.Combine(folder, "kernel.bin"), Encoding.ASCII.GetBytes("MOSA-KERNEL-TEST-BYTES"));
 		File.WriteAllBytes(Path.Combine(folder, "files", "TEST.TXT"), Encoding.ASCII.GetBytes("This is a test file."));
-		File.WriteAllText(Path.Combine(folder, "manifest.json"),
-			"{\"name\":\"Nova\",\"arch\":\"x64\",\"profile\":\"SMP\",\"build\":\"b7\",\"form\":\"loose\",\"artifact\":\"kernel.bin\",\"files\":[{\"path\":\"TEST.TXT\",\"size\":20}]}");
+		File.WriteAllText(Path.Combine(folder, "manifest.txt"),
+			"name=Nova\narch=x64\nprofile=SMP\nbuild=b7\nform=loose\nartifact=kernel.bin\nfile=TEST.TXT,20\n");
 		return folder;
 	}
 

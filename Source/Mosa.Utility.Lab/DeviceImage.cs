@@ -1,14 +1,13 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Text;
-using System.Text.Json;
 using Mosa.Compiler.Common;
 using Mosa.Utility.BootImage;
 
 namespace Mosa.Utility.Lab;
 
 // A device's one current image (spec 13.1): the filed artifact,
-// manifest.json, and - for loose sets - the files/ payload, all in
+// manifest.txt, and - for loose sets - the files/ payload, all in
 // <device>/image/. The filed image is never modified in place and
 // never booted; the lab boots only the staged instance copy.
 public sealed class DeviceImage
@@ -37,7 +36,7 @@ public sealed class DeviceImage
 	public static DeviceImage Load(string deviceFolder)
 	{
 		var folder = ImageFolder(deviceFolder);
-		var manifestPath = Path.Combine(folder, "manifest.json");
+		var manifestPath = Path.Combine(folder, ImageManifest.FileName);
 
 		if (!File.Exists(manifestPath))
 			return null;
@@ -58,7 +57,7 @@ public sealed class DeviceImage
 
 		var candidates = Directory.EnumerateFiles(imageFolder)
 			.Select(Path.GetFileName)
-			.Where(name => name != "manifest.json")
+			.Where(name => name != ImageManifest.FileName)
 			.ToList();
 
 		return candidates.Count == 1 ? candidates[0] : null;
@@ -67,7 +66,7 @@ public sealed class DeviceImage
 	// Filing (protocol 4.1): copies the artifact and manifest into
 	// the device's image/ folder, replacing any previous image.
 	// imagePath is a file (disk image or kernel) or a folder
-	// holding the artifact, manifest.json, and files/ payload.
+	// holding the artifact, manifest.txt, and files/ payload.
 	// The source is never modified or deleted.
 	public static DeviceImage FileInto(string deviceFolder, string imagePath, string manifestPath, string deviceArch = null)
 	{
@@ -103,8 +102,8 @@ public sealed class DeviceImage
 			return ComposeScript(deviceFolder, Path.Combine(imagePath, "build.script"));
 
 		var manifestFile = manifestPath ?? (sourceIsFolder
-			? Path.Combine(imagePath, "manifest.json")
-			: Path.Combine(Path.GetDirectoryName(Path.GetFullPath(imagePath)), "manifest.json"));
+			? Path.Combine(imagePath, ImageManifest.FileName)
+			: Path.Combine(Path.GetDirectoryName(Path.GetFullPath(imagePath)), ImageManifest.FileName));
 
 		var manifest = ImageManifest.Load(manifestFile);
 		var artifactName = manifest.Artifact;
@@ -128,7 +127,7 @@ public sealed class DeviceImage
 
 		Directory.CreateDirectory(staging);
 		File.Copy(artifactSource, Path.Combine(staging, artifactName));
-		manifest.Save(Path.Combine(staging, "manifest.json"));
+		manifest.Save(Path.Combine(staging, ImageManifest.FileName));
 
 		if (sourceIsFolder)
 		{
@@ -236,15 +235,7 @@ public sealed class DeviceImage
 	// The payload names a build manifest lists, in order
 	// (used to assemble an uploaded build).
 	public static List<string> BuildPayloadNames(string buildManifestPath)
-	{
-		using var document = JsonDocument.Parse(File.ReadAllText(buildManifestPath));
-		var names = new List<string>();
-
-		foreach (var entry in document.RootElement.GetProperty("files").EnumerateArray())
-			names.Add(entry.GetProperty("path").GetString());
-
-		return names;
-	}
+		=> ImageManifest.Load(buildManifestPath).Files.Select(file => file.Path).ToList();
 
 	// Composition (spec 13.3): the build manifest lists payload
 	// files by paths relative to its home folder (its own
@@ -257,43 +248,22 @@ public sealed class DeviceImage
 	// regenerates it per run, with the run's token.
 	private static DeviceImage ComposeAndFile(string deviceFolder, string buildManifestPath)
 	{
-		using var document = JsonDocument.Parse(File.ReadAllText(buildManifestPath));
-		var root = document.RootElement;
+		var manifest = ImageManifest.Load(buildManifestPath);
 
-		string Required(string key) => root.TryGetProperty(key, out var value) && value.GetString() is { } text && text.Length > 0
-			? text
-			: throw new LabException("bad-image", $"Build manifest {buildManifestPath} is missing \"{key}\".");
-		string Optional(string key, string fallback) => root.TryGetProperty(key, out var value) && value.GetString() is { } text && text.Length > 0 ? text : fallback;
-
-		var name = Required("name");
-		var arch = Required("arch");
-		var profile = Optional("profile", "Default");
-		var build = Optional("build", "");
+		var name = manifest.Name;
+		var arch = manifest.Arch;
+		var profile = manifest.Profile.Length > 0 ? manifest.Profile : "Default";
+		var build = manifest.Build;
 		var manifestFolder = Path.GetDirectoryName(Path.GetFullPath(buildManifestPath));
-		var home = Optional("home", manifestFolder);
+		var home = manifest.Home ?? manifestFolder;
 
 		if (!Path.IsPathRooted(home))
 			home = Path.GetFullPath(Path.Combine(manifestFolder, home));
 
-		var firmware = "bios";
-		var fileSystem = "FAT32";
-		var volumeLabel = "MOSA";
-		var blockCount = 0;
-
-		if (root.TryGetProperty("image", out var imageElement))
-		{
-			if (imageElement.TryGetProperty("firmware", out var firmwareValue) && firmwareValue.GetString() is { } firmwareText)
-				firmware = firmwareText;
-
-			if (imageElement.TryGetProperty("fileSystem", out var fileSystemValue) && fileSystemValue.GetString() is { } fileSystemText)
-				fileSystem = fileSystemText;
-
-			if (imageElement.TryGetProperty("volumeLabel", out var labelValue) && labelValue.GetString() is { } labelText)
-				volumeLabel = labelText;
-
-			if (imageElement.TryGetProperty("blockCount", out var blocksValue) && blocksValue.TryGetInt32(out var blocks))
-				blockCount = blocks;
-		}
+		var firmware = manifest.Firmware ?? "bios";
+		var fileSystem = manifest.FileSystem ?? "FAT32";
+		var volumeLabel = manifest.VolumeLabel ?? "MOSA";
+		var blockCount = manifest.BlockCount;
 
 		var artifactName = Sanitize(name) + ".img";
 		var identity = new ImageManifest(name, arch, profile, build, "image", artifactName, Array.Empty<ImageManifest.FileEntry>());
@@ -331,8 +301,8 @@ public sealed class DeviceImage
 			IncludeFiles = includes,
 		});
 
-		identity.Save(Path.Combine(staging, "manifest.json"));
-		File.Copy(buildManifestPath, Path.Combine(staging, "build-manifest.json"));
+		identity.Save(Path.Combine(staging, ImageManifest.FileName));
+		File.Copy(buildManifestPath, Path.Combine(staging, ImageManifest.BuildFileName));
 
 		if (Directory.Exists(folder))
 			Directory.Delete(folder, true);
@@ -379,7 +349,7 @@ public sealed class DeviceImage
 		Directory.CreateDirectory(staging);
 
 		var report = ImageComposer.Compose(script, Path.Combine(staging, artifactName), injections);
-		identity.Save(Path.Combine(staging, "manifest.json"));
+		identity.Save(Path.Combine(staging, ImageManifest.FileName));
 		File.Copy(scriptPath, Path.Combine(staging, "build.script"));
 		File.WriteAllLines(Path.Combine(staging, "build-report.txt"), report);
 

@@ -124,7 +124,7 @@ public sealed class CompositionScript
 			{
 				var line = raw.Trim();
 
-				if (line.StartsWith("set boot") || line.StartsWith("partition ") || line.StartsWith("name ") || line.StartsWith("name="))
+				if (line.StartsWith("set boot") || line.StartsWith("partition ") || line.StartsWith("name "))
 					return true;
 			}
 		}

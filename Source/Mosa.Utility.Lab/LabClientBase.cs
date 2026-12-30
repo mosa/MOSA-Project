@@ -302,7 +302,7 @@ public abstract class LabClientBase : IDisposable
 
 	// Image retrieval (protocol 4.2, v2): the device's filed
 	// image arrives as data blocks and is laid out in the
-	// folder in filing shape (manifest.json, the artifact,
+	// folder in filing shape (manifest.txt, the artifact,
 	// files/ for a loose set). Returns the image identity.
 	public string DownloadImage(string device, string folder)
 	{
@@ -331,7 +331,7 @@ public abstract class LabClientBase : IDisposable
 		foreach (var block in blocks)
 		{
 			var target = block.Kind == "manifest"
-				? Path.Combine(folder, "manifest.json")
+				? Path.Combine(folder, ImageManifest.FileName)
 				: SafeJoin(folder, block.Name ?? throw new LabException("internal", "A retrieved block arrived without a name."));
 			Directory.CreateDirectory(Path.GetDirectoryName(target));
 			File.WriteAllBytes(target, block.Payload);

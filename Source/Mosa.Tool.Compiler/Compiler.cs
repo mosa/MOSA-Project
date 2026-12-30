@@ -94,7 +94,7 @@ public class Compiler
 			//OutputStatus($"Search Folder(s): {string.Join(", ", new List<string>(compiler.MosaSettings.SearchPaths.ToArray()))}");
 			OutputStatus($"Output file: {compiler.MosaSettings.OutputFile}");
 			OutputStatus($"Available Cores: {Environment.ProcessorCount} | Max Threads: {compiler.MosaSettings.MaxThreads}");
-			ReportProcessAffinity();
+			WarnIfProcessAffinityRestricted();
 			OutputStatus($"Platform: {compiler.MosaSettings.Platform} | Optimization Level: {OptimizationLevel.GetDescription(compiler.MosaSettings)}");
 
 			try
@@ -189,40 +189,23 @@ public class Compiler
 		Console.WriteLine($"{Stopwatch.Elapsed.TotalSeconds:00.00} | {status}");
 	}
 
-	private void ReportProcessAffinity()
+	private void WarnIfProcessAffinityRestricted()
 	{
-		OutputStatus($"Process ID: {Environment.ProcessId}");
+		var logicalCores = Environment.ProcessorCount;
 
-		if (!OperatingSystem.IsWindows())
-		{
-			OutputStatus("Process affinity check is currently only reported on Windows.");
+		if (!OperatingSystem.IsWindows() || logicalCores > 63)
 			return;
-		}
 
 		try
 		{
 			using var process = Process.GetCurrentProcess();
 
 			var affinity = (ulong)process.ProcessorAffinity.ToInt64();
-			var logicalCores = Environment.ProcessorCount;
-			OutputStatus($"Process Affinity Mask: 0x{affinity:X}");
-
-			if (logicalCores > 63)
-			{
-				OutputStatus("Affinity check is limited when more than 63 logical cores are available.");
-				return;
-			}
-
 			var expectedMask = (1UL << logicalCores) - 1;
-			OutputStatus($"Expected Full Mask: 0x{expectedMask:X}");
 
 			if (affinity != expectedMask)
 			{
-				OutputStatus("WARNING: Process affinity appears restricted.");
-			}
-			else
-			{
-				OutputStatus("Process affinity appears unrestricted.");
+				OutputStatus($"WARNING: Process affinity appears restricted (0x{affinity:X} of 0x{expectedMask:X}).");
 			}
 		}
 		catch (Exception ex)

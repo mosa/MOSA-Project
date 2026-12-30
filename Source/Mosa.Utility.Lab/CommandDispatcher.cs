@@ -384,7 +384,7 @@ public sealed class CommandDispatcher
 			total += new FileInfo(path).Length;
 		}
 
-		Send("manifest", "manifest.json", Path.Combine(folder, "manifest.json"));
+		Send("manifest", ImageManifest.FileName, Path.Combine(folder, ImageManifest.FileName));
 
 		if (image.Manifest.IsLoose)
 		{
@@ -425,7 +425,7 @@ public sealed class CommandDispatcher
 				var uploaded = await ReceiveImageUploadAsync(session, gzip);
 				try
 				{
-					var uploadedImage = device.FileImage(uploaded, Path.Combine(uploaded, "manifest.json"));
+					var uploadedImage = device.FileImage(uploaded, Path.Combine(uploaded, ImageManifest.FileName));
 					session.SendLine($"OK device={device.Name} image={uploadedImage.Identity} size={uploadedImage.Size}");
 				}
 				finally
@@ -480,7 +480,7 @@ public sealed class CommandDispatcher
 	}
 
 	// Receive one uploaded image into a fresh temp folder, in
-	// exactly the shape a local filing source has: manifest.json
+	// exactly the shape a local filing source has: manifest.txt
 	// at the root, the artifact beside it, payload under files/.
 	// The manifest block comes first and says what else to
 	// expect; blocks land by their announced names, path-checked
@@ -500,17 +500,17 @@ public sealed class CommandDispatcher
 				throw new LabException("bad-command", "An image upload starts with a kind=manifest block.");
 			}
 
-			File.Move(manifestBlock.TempPath, Path.Combine(root, "manifest.json"));
-			var manifest = ImageManifest.Load(Path.Combine(root, "manifest.json"));
+			File.Move(manifestBlock.TempPath, Path.Combine(root, ImageManifest.FileName));
+			var manifest = ImageManifest.Load(Path.Combine(root, ImageManifest.FileName));
 
 			if (manifest.Form == "build")
 			{
 				// A build manifest's payload travels as file
 				// blocks named by their build-home-relative
 				// paths; the lab composes from the temp folder.
-				File.Move(Path.Combine(root, "manifest.json"), Path.Combine(root, "build-manifest.json"));
+				File.Move(Path.Combine(root, ImageManifest.FileName), Path.Combine(root, ImageManifest.BuildFileName));
 
-				foreach (var name in DeviceImage.BuildPayloadNames(Path.Combine(root, "build-manifest.json")))
+				foreach (var name in DeviceImage.BuildPayloadNames(Path.Combine(root, ImageManifest.BuildFileName)))
 					await ReceiveNamedBlockAsync(session, gzip, root, name, "file");
 
 				return root;
@@ -628,7 +628,7 @@ public sealed class CommandDispatcher
 
 				try
 				{
-					device.FileImage(uploaded, Path.Combine(uploaded, "manifest.json"));
+					device.FileImage(uploaded, Path.Combine(uploaded, ImageManifest.FileName));
 				}
 				finally
 				{

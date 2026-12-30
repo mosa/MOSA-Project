@@ -241,7 +241,7 @@ show [device=<device>]
 - This is also where image information lives in the protocol: there are no `list images` / `show image`
   commands — they were store-era browsing for a library that no
   longer exists. A device has at most one image; `show` reports it,
-  and the full manifest is the `manifest.json` file in the device's
+  and the full manifest is the `manifest.txt` file in the device's
   `image/` folder, readable directly on the lab host.
 
 ```
@@ -382,7 +382,7 @@ home is human-managed and the lab re-reads it.
 
 ```
 get image [device=<sel>]
--> --- data kind=manifest … (the filed manifest.json)
+-> --- data kind=manifest … (the filed manifest.txt)
 -> --- data kind=image name=<artifact> …        (disk form)
    or kind=file blocks                           (loose form)
 -> OK device=<name> image=<identity> size=<total bytes sent>
@@ -632,7 +632,7 @@ lacked one, which made the boundary depend on content.)*
 | --- | --- | --- |
 | `serial` | live streaming in `hex` or `text` mode | hex text (`format=hex`) or escaped text (`format=text`); header carries `device=`, `run=` |
 | `log` | `log` command (§9.4) | raw bytes of the run's `serial.log`, `format=binary` |
-| `manifest` | `get image` (§4.2) | the filed image's `manifest.json` bytes |
+| `manifest` | `get image` (§4.2) | the filed image's `manifest.txt` bytes |
 | `image` | `get image` (§4.2) | a disk-image artifact; header carries `name=<filename>` |
 | `file` | `get image` (§4.2) | one file of a loose set; header carries `name=<image-root-relative path>` (the artifact's own name, or `files/<path>` for payload) |
 

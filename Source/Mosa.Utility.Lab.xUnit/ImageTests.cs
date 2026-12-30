@@ -14,7 +14,7 @@ public class ImageTests
 		File.WriteAllText(Path.Combine(source, "files", "TEST.TXT"), "This is a test file.");
 
 		new ImageManifest("TestWorld", arch, "Debug", "b1", "loose", "kernel.bin",
-			new[] { new ImageManifest.FileEntry("TEST.TXT", 20) }).Save(Path.Combine(source, "manifest.json"));
+			new[] { new ImageManifest.FileEntry("TEST.TXT", 20) }).Save(Path.Combine(source, "manifest.txt"));
 
 		return source;
 	}

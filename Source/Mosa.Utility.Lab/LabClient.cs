@@ -1,7 +1,6 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Net.Sockets;
-using System.Text.Json;
 
 namespace Mosa.Utility.Lab;
 
@@ -53,13 +52,12 @@ public sealed class LabClient : LabClientBase
 		var sourceIsFolder = Directory.Exists(imagePath);
 		var sourceFolder = sourceIsFolder ? imagePath : Path.GetDirectoryName(Path.GetFullPath(imagePath));
 		var manifestFile = manifestPath ?? (sourceIsFolder
-			? Path.Combine(imagePath, "manifest.json")
-			: Path.Combine(sourceFolder, "manifest.json"));
+			? Path.Combine(imagePath, ImageManifest.FileName)
+			: Path.Combine(sourceFolder, ImageManifest.FileName));
 
-		using var document = JsonDocument.Parse(File.ReadAllText(manifestFile));
-		var root = document.RootElement;
-		var form = root.TryGetProperty("form", out var formValue) ? formValue.GetString() : "image";
-		var artifact = root.TryGetProperty("artifact", out var artifactValue) ? artifactValue.GetString() : null;
+		var manifest = ImageManifest.Load(manifestFile);
+		var form = manifest.Form;
+		var artifact = manifest.Artifact;
 
 		var temps = new List<string>();
 
@@ -83,7 +81,7 @@ public sealed class LabClient : LabClientBase
 		{
 			var blocks = new List<UploadBlock>
 			{
-				new UploadBlock("manifest", "manifest.json", Prepared(manifestFile)),
+				new UploadBlock("manifest", ImageManifest.FileName, Prepared(manifestFile)),
 			};
 
 			if (form == "build")
@@ -98,9 +96,9 @@ public sealed class LabClient : LabClientBase
 
 				blocks.Add(new UploadBlock("file", artifact, Prepared(Path.Combine(imagePath, artifact))));
 
-				foreach (var entry in root.GetProperty("files").EnumerateArray())
+				foreach (var entry in manifest.Files)
 				{
-					var relative = entry.GetProperty("path").GetString();
+					var relative = entry.Path;
 					blocks.Add(new UploadBlock("file", Path.Combine("files", relative), Prepared(Path.Combine(imagePath, "files", relative))));
 				}
 			}

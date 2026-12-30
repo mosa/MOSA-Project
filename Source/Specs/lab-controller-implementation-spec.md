@@ -49,7 +49,7 @@ The lab creates no part of the artifact under test. It creates staging
 ### 2.2 Version 2 (designed, not required for v1)
 
 - Manifest-driven image composition: the lab creates the specific image
-  from a build manifest (JSON) via the image-builder side job (§13.3).
+  from a build manifest (text) via the image-builder side job (§13.3).
   In v2 the lab may lay out the image's file system itself and drop in
   additional files.
 - Image push over the command connection (§7.5, protocol §4.1): a
@@ -80,7 +80,7 @@ The lab creates no part of the artifact under test. It creates staging
 - **Token** — the per-run identification value (§14.2).
 - **Checks file** — the serial-validation grammar already used by the
   MOSA Launcher (contains / not-contains / count / regex).
-- **Manifest** — (v2) the build JSON describing an image's files (§13.3).
+- **Manifest** — (v2) the build text file describing an image's files (§13.3).
 
 ## 4. Process model
 
@@ -196,7 +196,7 @@ home is deleted whole by the driving job).
                                "-<name>": 18-03-73-4b-8e-1f-optiplex-790/)
     device.txt                (key=value metadata, §6.2)
     image/                    (the device's current image, §13.1:
-                               original artifact + manifest.json +
+                               original artifact + manifest.txt +
                                files/ — the manifest's payload, loose
                                form; absent for pure disk images)
     instance/                 (the working copy the lab boots, §13.2)
@@ -613,8 +613,8 @@ limine-conf-differs-from-image=true   (staged copy, §13.2)
 A `virtual-qemu` device's `device.txt` adds:
 
 ```
-qemu-exe=<path>             ; QEMU executable; default: PATH search
-                            ; for qemu-system-<arch>
+qemu-exe=<path>             ; optional explicit QEMU executable override;
+                            ; default: automatically discover it
 qemu-machine=q35            ; or pc, raspi3b, …
 qemu-cpu=Haswell            ; matched to the MOSA generation
 qemu-smp=4
@@ -632,6 +632,14 @@ qemu-gdb=off                ; off | auto | <port> — launch QEMU with
 qemu-display=none           ; QEMU display backend, e.g. gtk or sdl
 qemu-extra=…                ; verbatim extra arguments, lab-agnostic
 ```
+
+Without `qemu-exe`, Lab uses the same architecture-specific discovery as
+MOSA's app locations: it searches bundled QEMU folders relative to the current
+and application directories first, then installed locations and PATH. If no
+file is found, the executable name is left for the operating system to resolve;
+a launch failure is reported. An explicit `qemu-exe` takes precedence. QEMU
+normally locates its own data files; `qemu-extra` need not specify `-L` for
+the bundled QEMU distribution.
 
 ### 11.2 Power = process control
 
@@ -785,7 +793,7 @@ binary and emitted into `<home>/pxe/`), the kernel as **`mosa.bin`**
 
 ### 13.3 V2: build from scratch with the manifest
 
-- The manifest is a **build JSON file** listing the image's files by
+- The manifest is a **build text file** listing the image's files by
   **relative paths**, plus the image parameters (format, firmware,
   file system, blocks, volume label). It names a **home folder**; if
   absent, the manifest's own folder is the home.
@@ -801,24 +809,35 @@ binary and emitted into `<home>/pxe/`), the kernel as **`mosa.bin`**
 
 **The build manifest schema, as built (v2, 2026-12-29):**
 
-```json
-{
-  "name": "Nova", "arch": "x64", "profile": "SMP", "build": "b7",
-  "form": "build",
-  "home": "<folder the payload paths are relative to; default:
-           the manifest's own folder>",
-  "image": {
-    "firmware": "bios | uefi",
-    "fileSystem": "FAT32 | FAT16 | FAT12",
-    "volumeLabel": "MOSA",
-    "blockCount": 69632
-  },
-  "files": [ { "path": "kernel.bin" }, { "path": "apps/test.dllx" } ]
-}
+Every manifest is a plain text file with one `key=value` per
+line; blank lines and `#` comments are ignored, keys are
+case-insensitive, and `file=` repeats once per payload file.
+
+```text
+name=Nova
+arch=x64
+profile=SMP
+build=b7
+form=build
+# folder the payload paths are relative to;
+# default: the manifest's own folder
+home=payload
+# bios | uefi
+firmware=bios
+# FAT32 | FAT16 | FAT12
+fileSystem=FAT32
+volumeLabel=MOSA
+blockCount=69632
+file=kernel.bin
+file=apps/test.dllx
 ```
 
+The filed image's `manifest.txt` uses the same format, with
+`form=image` or `form=loose`, `artifact=<file name>`, and for
+loose sets `file=<path>,<size in bytes>`.
+
 `name` and `arch` are required; `profile` defaults to `Default`,
-`build` to empty, the `image` block to BIOS/FAT32/"MOSA"/69632
+`build` to empty, the image settings to BIOS/FAT32/"MOSA"/69632
 blocks. A payload path resolves against `home`; its in-image name
 is its file name (the builder's `IncludeFile` shape today is
 flat). Filing is `file image=<build manifest>` (or an upload
@@ -827,7 +846,7 @@ as `file` blocks named by the same relative paths, and the
 upload's assembly folder becomes the home). What lands in
 `image/` is the composed disk image (`<name>.img`), the lab
 manifest (`form=image`), and the build manifest kept alongside
-as `build-manifest.json` for provenance. The composed artifact's
+as `build-manifest.txt` for provenance. The composed artifact's
 own embedded `limine.conf` is generated at composition time
 without a token; staging regenerates it per run, as always.
 - **Composition format: a command script, not
@@ -1303,14 +1322,12 @@ Consequences:
   No separate distribution or versioning for the lab.
 - **The home folder is unchanged.** It is the lab's runtime registry
   (§5), not a repo/settings concept.
-- **No MosaSettings.** The lab does not use
-  `MosaSettings` / `Mosa.Utility.Configuration` at all. Its only major
+- **No MosaSettings.** The lab does not use `MosaSettings`; its major
   inputs are the **home folder** and the **port**, plus the **optional
-  script** (§4.1). Everything else arrives through the protocol
-  (commands/scripts) or lives in the home. Host specifics that other
-  tools take from settings — e.g. the QEMU executable — are device
-  configuration instead: the `qemu-exe` key in `device.txt` (§11.1),
-  defaulting to a PATH search for `qemu-system-<arch>`.
+  script** (§4.1). Other configuration arrives through the protocol or
+  lives in the home. It shares QEMU executable discovery from
+  `Mosa.Utility.Configuration` with the launcher; `qemu-exe` in
+  `device.txt` optionally overrides discovery (§11.1).
 - **Launcher relationship sharpens:** same repo, shared utility
   code — the Launcher's launch/capture/validate responsibilities can
   migrate onto `Mosa.Utility.Lab` incrementally, with the Launcher UI
@@ -1372,10 +1389,10 @@ design record until he says to integrate it.
   Process teardown
   (§4.2) was already total. The inbox folder was dropped the same
   day: images are filed by path, by command (§5, protocol §4.1).
-- V2 manifest JSON schema details beyond §13.3's shape — to be fixed
+- V2 manifest schema details beyond §13.3's shape — to be fixed
   when v2 is scheduled. The format question is settled: a command script (§13.3) carries both the image
   specification (size, boot kind, boot sector, partitions) and the
-  per-partition file layout; the §13.3 JSON manifest stands as the
+  per-partition file layout; the §13.3 text manifest stands as the
   earlier description of the same information. §13.3 was
   approved as written, including `set boot none`, on
   2026-12-29.
