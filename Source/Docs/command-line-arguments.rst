@@ -13,6 +13,8 @@ The compiler CLI also accepts ``-compile-filter {value}`` for a compile-only met
 
 The unit-test runner also accepts ``-physical-tcp <loopback-ip> <port>`` with an explicit ``-image`` path to use a physical x86 serial bridge instead of QEMU. This runner-specific option has no corresponding general setting; see :doc:`unit-tests`.
 
+``Mosa.Tool.Lab`` uses lab-controller modes rather than the settings list: ``-service`` starts the persistent service, ``-console`` connects an interactive or scripted client, and ``-shutdown`` asks the service to stop. Its ``--home``, ``--port``, ``--host``, ``--script``, ``--set``, ``--no-autorun``, ``--exit-on-disconnect``, and ``--no-template-library`` options are described in :doc:`tool-lab`.
+
 For x64, emulator memory is at least 256 MiB; smaller ``-memory`` values are raised to that minimum. Other platforms retain their existing memory settings.
 
 ``-gen`` sets ``Compiler.CpuGeneration``. For x86 and x64, accepted case-sensitive

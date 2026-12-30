@@ -41,11 +41,11 @@ jobs:
       - name: Setup Nuget.exe
         uses: nuget/setup-nuget@v4
       - name: Restore nuget Packages
-        run: dotnet restore Source/Mosa.sln
+        run: dotnet restore Mosa.sln
       - name: Build
-        run: dotnet build Source/Mosa.sln /p:Version=${{ env.BUILD_VERSION }}
+        run: dotnet build Mosa.sln /p:Version=${{ env.BUILD_VERSION }}
       - name: Unit Tests
-        run: dotnet test Source/Mosa.sln
+        run: dotnet test Mosa.sln
       - name: Cleanup
         run: cmd.exe /C "rmdir /s /q bin\reko bin\cs bin\de bin\es bin\fr bin\it bin\ja bin\ko bin\pl bin\pt-BR bin\ru bin\tr bin\zh-Hans bin\zh-Hant"
       - name: Store Build Artifact
@@ -152,11 +152,11 @@ jobs:
         with:
           submodules: recursive
       - name: Restore nuget Packages
-        run: dotnet restore Source/Mosa.Linux.sln
+        run: dotnet restore Mosa.Linux.sln
       - name: Build
-        run: dotnet build Source/Mosa.Linux.sln
+        run: dotnet build Mosa.Linux.sln
       - name: Unit Tests
-        run: dotnet test Source/Mosa.Linux.sln
+        run: dotnet test Mosa.Linux.sln
       - name: Unit Test Runner Tests
         run: dotnet test Source/Mosa.Utility.UnitTests.xUnit/Mosa.Utility.UnitTests.xUnit.csproj
       - name: Store Build Artifact
@@ -184,11 +184,11 @@ jobs:
         with:
           submodules: recursive
       - name: Restore nuget Packages
-        run: dotnet restore Source/Mosa.Linux.sln
+        run: dotnet restore Mosa.Linux.sln
       - name: Build
-        run: dotnet build Source/Mosa.Linux.sln
+        run: dotnet build Mosa.Linux.sln
       - name: Unit Tests
-        run: dotnet test Source/Mosa.Linux.sln
+        run: dotnet test Mosa.Linux.sln
       - name: Unit Test Runner Tests
         run: dotnet test Source/Mosa.Utility.UnitTests.xUnit/Mosa.Utility.UnitTests.xUnit.csproj
       - name: Store Build Artifact
@@ -214,11 +214,11 @@ jobs:
       - name: Verify ARM64 Host
         run: test "$(uname -m)" = "aarch64"
       - name: Restore NuGet Packages
-        run: dotnet restore Source/Mosa.Linux.sln
+        run: dotnet restore Mosa.Linux.sln
       - name: Build
-        run: dotnet build Source/Mosa.Linux.sln --no-restore
+        run: dotnet build Mosa.Linux.sln --no-restore
       - name: Unit Tests
-        run: dotnet test Source/Mosa.Linux.sln --no-build --no-restore
+        run: dotnet test Mosa.Linux.sln --no-build --no-restore
       - name: Unit Test Runner Tests
         run: dotnet test Source/Mosa.Utility.UnitTests.xUnit/Mosa.Utility.UnitTests.xUnit.csproj
 

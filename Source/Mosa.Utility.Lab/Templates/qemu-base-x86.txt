@@ -1,0 +1,7 @@
+arch=x86
+qemu-machine=q35
+qemu-cpu=Haswell
+qemu-smp=4
+qemu-memory=2048
+qemu-nic=e1000e
+qemu-firmware=bios

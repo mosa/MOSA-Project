@@ -1,0 +1,147 @@
+Lab controller
+==============
+
+The **MOSA Lab Controller** is a persistent lab service and a console client in
+one executable, ``Mosa.Tool.Lab``. It registers physical and virtual devices,
+files images, starts runs, collects serial output, and records run results.
+
+The service owns devices and the lab's home folder. The console is only a client:
+closing it never shuts down the service.
+
+Starting a service
+------------------
+
+Start a persistent lab service with::
+
+  dotnet bin/Mosa.Tool.Lab.dll -service
+
+The default service home is ``~/MosaLab`` and the default port is 4100. Supply
+an explicit home or port when needed::
+
+  dotnet bin/Mosa.Tool.Lab.dll -service --home C:\LabHome --port 4100
+
+A second start using the same home and port is a no-op. The service remains
+running until it receives a shutdown command, is interrupted, or its parent job
+ends. It does not boot or power devices during normal startup. If
+``lab.script`` exists in the home, the service runs that setup script unless
+``--no-autorun`` is supplied.
+
+The service can be stopped with::
+
+  dotnet bin/Mosa.Tool.Lab.dll -shutdown
+
+A shutdown command affects only a service that is running. The command exits
+with code 0 even when no service answers.
+
+Using the console
+-----------------
+
+With no mode argument, ``Mosa.Tool.Lab`` is a console client::
+
+  dotnet bin/Mosa.Tool.Lab.dll
+
+An explicit console connection is::
+
+  dotnet bin/Mosa.Tool.Lab.dll -console --host 127.0.0.1 --port 4100
+
+The console waits up to at least five seconds for the service to finish
+starting. Interactive prompts send commands to the service. Closing the console
+does not stop the lab.
+
+At the prompt:
+
+* ``quit`` closes the console only.
+* ``exit`` closes the console only.
+* ``shutdown`` stops the lab service through the protocol.
+
+Neither ``quit`` nor ``exit`` is a protocol command.
+
+Running a script
+----------------
+
+Pass ``--script`` to run a script as a client and exit when the script finishes::
+
+  dotnet bin/Mosa.Tool.Lab.dll -console --host 127.0.0.1 --port 4100 --script setup.txt
+
+Script lines are sequential lab commands. ``#`` begins a comment. Prefix a line
+with ``?`` to make it a best-effort command that can fail without stopping the
+script. ``quit`` or ``exit`` in a script closes the client locally and does not
+stop the service.
+
+Console script exit codes are:
+
+* 0: every requested run passed.
+* 1: at least one run failed validation.
+* 2: a script or connection error occurred.
+
+Script variables
+----------------
+
+Scripts can assign variables with ``@name`` syntax. Names are case-sensitive and
+can contain letters, digits, ``-``, and ``_`` after the initial letter. An
+assignment such as ``@name = test-vm`` does not send a command.
+
+The following built-in variables are available:
+
+* ``@home``: lab home folder.
+* ``@scriptdir``: folder containing the script.
+* ``@instance``: lab instance ID.
+* ``@port``: lab command port.
+* ``@sequence``: successive decimal values starting at 1.
+* ``@random-mac``: a unique throwaway QEMU MAC.
+* ``@date``: the service host's current local date in ``YYYY-MM-DD`` form.
+* ``@time``: the service host's current local time in ``HH-MM-SS`` form.
+
+Passed-in values can be supplied repeatably with ``--set name=value``. A passed-in
+value takes priority over assignments in the script.
+
+For example::
+
+  @name = test-@sequence
+  register name=@name kind=virtual-qemu arch=x86
+  file device=@name kernel="@scriptdir\mosa.bin"
+  run device=@name
+
+``delay 10s`` pauses a script without sending a protocol command. It can also use
+combinations such as ``delay 1m30s``.
+
+Lab commands
+------------
+
+Common commands include:
+
+* ``register``: create or replace a device registration.
+* ``select``: set the console session's target device.
+* ``list devices``: list registered devices and their states.
+* ``file``: attach an image to a device.
+* ``run``: stage and start a run.
+* ``power``: control device power.
+* ``unregister all``: unregister every idle device.
+* ``unregister virtual``: unregister idle virtual devices of every virtual kind.
+* ``unregister qemu``: unregister idle ``virtual-qemu`` devices.
+* ``unregister physical``: unregister idle physical devices.
+* ``cleanup``: remove device folders that are not registered with the service.
+* ``shutdown``: stop the lab service and shut down running devices.
+
+Category unregister commands ignore devices that are leased or running. They
+never report or forcibly stop those devices. A separate, registered device
+folder is never removed by ``cleanup``.
+
+Leases and disconnects
+----------------------
+
+Device leases are implicit. Selecting a device or issuing a mutating command can
+lease it for the session. A session that disconnects drops its leases and
+selection immediately. A run retains its own lease until the run completes and
+its grace period ends, even if the console disconnects.
+
+A session that remains connected is subject to inactivity expiry if it stays
+silent; normal commands keep its leases active.
+
+Teardown
+--------
+
+Lab shutdown attempts to stop every running device. A physical guest that
+supports the lab's guest shutdown request is asked to shut down orderly; if it
+does not acknowledge and comply, the lab falls back to its configured power
+action. Running QEMU processes are ended by the lab.

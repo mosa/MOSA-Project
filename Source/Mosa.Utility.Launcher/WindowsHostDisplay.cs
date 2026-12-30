@@ -18,7 +18,7 @@ internal static class WindowsHostDisplay
 		return (width, height);
 	}
 
-	internal static void PositionWindow(Process process, int width, int height)
+	internal static void PositionWindow(Process process, int width, int height, bool positionBeforeResize = false)
 	{
 		RunPowerShell($$"""
 			Add-Type -AssemblyName System.Windows.Forms
@@ -38,6 +38,12 @@ internal static class WindowsHostDisplay
 			$window = [System.Windows.Automation.AutomationElement]::FromHandle($process.MainWindowHandle)
 			$pattern = $window.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern)
 			if (-not $pattern.Current.CanMove) { throw 'The QEMU window cannot be moved.' }
+			$area = $screen.WorkingArea
+			if ({{(positionBeforeResize ? "$true" : "$false")}}) {
+				$x = $area.Left + [Math]::Max(0, ($area.Width - {{width}}) / 2)
+				$y = $area.Top + [Math]::Max(0, ($area.Height - {{height}}) / 2)
+				$pattern.Move($x, $y)
+			}
 			$deadline = [DateTime]::UtcNow.AddSeconds(30)
 			$matchedSize = $false
 			do {
@@ -49,7 +55,6 @@ internal static class WindowsHostDisplay
 				if ($matchedSize) { break }
 				Start-Sleep -Milliseconds 100
 			} while ([DateTime]::UtcNow -lt $deadline)
-			$area = $screen.WorkingArea
 			$x = $area.Left + [Math]::Max(0, ($area.Width - $bounds.Width) / 2)
 			$y = $area.Top + [Math]::Max(0, ($area.Height - $bounds.Height) / 2)
 			$pattern.Move($x, $y)

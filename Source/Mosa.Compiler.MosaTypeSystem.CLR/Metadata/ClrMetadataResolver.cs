@@ -814,6 +814,8 @@ internal class ClrMetadataResolver
 			code = (ushort)(0x100 + (code & 0xff));
 		}
 
+		var sequencePoint = body.GetSequencePoint(instruction);
+
 		return new MosaInstruction
 		{
 			Offset = (int)instruction.Offset,
@@ -821,11 +823,11 @@ internal class ClrMetadataResolver
 			Operand = operand,
 			Previous = prev,
 			Next = next,
-			Document = instruction.SequencePoint?.Document.Url,
-			StartLine = instruction.SequencePoint?.StartLine ?? 0,
-			StartColumn = instruction.SequencePoint?.StartColumn ?? 0,
-			EndLine = instruction.SequencePoint?.EndLine ?? 0,
-			EndColumn = instruction.SequencePoint?.EndColumn ?? 0,
+			Document = sequencePoint?.Document.Url,
+			StartLine = sequencePoint?.StartLine ?? 0,
+			StartColumn = sequencePoint?.StartColumn ?? 0,
+			EndLine = sequencePoint?.EndLine ?? 0,
+			EndColumn = sequencePoint?.EndColumn ?? 0,
 		};
 	}
 
