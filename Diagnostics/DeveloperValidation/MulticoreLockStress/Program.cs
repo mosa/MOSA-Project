@@ -92,6 +92,9 @@ public static class Program
     private static int unmapRestored;
     private static uint[] unmapRequests;
     private static uint[] unmapAcknowledgements;
+    private static int protectReady;
+    private static int protectReleased;
+    private static int protectMismatch;
     private static int shootdownConcurrentReady;
     private static int shootdownConcurrentDone;
     private static int shootdownMonitorHeld;
@@ -467,6 +470,7 @@ public static class Program
         }
         Interlocked.Increment(ref interruptStateVerified);
         VerifyShootdowns(processor);
+        VerifyPollPageProtection(processor);
         VerifyPhysicalFrames(processor);
         VerifyVirtualReservations(processor);
         VerifyManagedObjects(processor);
@@ -1305,6 +1309,79 @@ public static class Program
         }
         while (Interlocked.CompareExchange(ref shootdownMonitorDone, 0, 0) == 0)
             Native.Pause();
+    }
+
+    [NoSafePoint]
+    private static void VerifyPollPageProtection(int processor)
+    {
+        var state = InterruptState.SaveAndDisable();
+        Interlocked.Increment(ref protectReady);
+        while (Interlocked.CompareExchange(ref protectReady, 0, 0) != processorCount)
+        {
+            Platform.Interrupt.ServicePendingShootdown();
+            Native.Pause();
+        }
+
+        if (processor == 0)
+        {
+            var counters = Platform.PageTable.GetTlbShootdownCounters();
+            if (counters == null || counters.ProcessorCount != processorCount)
+                Debug.Fatal();
+            for (var slot = 0; slot < processorCount; slot++)
+            {
+                unmapRequests[slot] = counters.GetRequests(slot, TlbShootdownOperation.Protect);
+                unmapAcknowledgements[slot] = counters.GetAcknowledgements(slot, TlbShootdownOperation.Protect);
+            }
+
+            if (!Mosa.Kernel.BareMetal.GC.GCPollPage.Unmap())
+            {
+                Debug.WriteLine("##FAIL## poll-page protection operation failed");
+                Debug.Fatal();
+            }
+            for (var slot = 0; slot < processorCount; slot++)
+            {
+                if (counters.GetRequests(slot, TlbShootdownOperation.Protect) != unchecked(unmapRequests[slot] + 1) ||
+                    counters.GetAcknowledgements(slot, TlbShootdownOperation.Protect) != unchecked(unmapAcknowledgements[slot] + 1))
+                    protectMismatch = 1;
+            }
+            if (!Mosa.Kernel.BareMetal.GC.GCPollPage.Map())
+            {
+                Debug.WriteLine("##FAIL## poll-page restoration operation failed");
+                Debug.Fatal();
+            }
+            for (var slot = 0; slot < processorCount; slot++)
+            {
+                if (counters.GetRequests(slot, TlbShootdownOperation.Protect) != unchecked(unmapRequests[slot] + 2) ||
+                    counters.GetAcknowledgements(slot, TlbShootdownOperation.Protect) != unchecked(unmapAcknowledgements[slot] + 2))
+                    protectMismatch = 1;
+            }
+            Interlocked.Exchange(ref protectReleased, 1);
+        }
+        else
+        {
+            while (Interlocked.CompareExchange(ref protectReleased, 0, 0) == 0)
+            {
+                Platform.Interrupt.ServicePendingShootdown();
+                Native.Pause();
+            }
+        }
+
+        InterruptState.Restore(state);
+        if (processor == 0)
+        {
+            if (protectMismatch != 0)
+            {
+                Debug.WriteLine("##FAIL## poll-page protection shootdown counter mismatch");
+                Debug.Fatal();
+            }
+            var counters = Platform.PageTable.GetTlbShootdownCounters();
+            for (var slot = 0; slot < processorCount; slot++)
+            {
+                Debug.WriteLineM1("I", "memory", "tlb.protect_confirmed", "slot", (ulong)slot);
+                Debug.WriteLineM1("I", "memory", "tlb.protect_requests", "slot", (ulong)slot, "count", counters.GetRequests(slot, TlbShootdownOperation.Protect));
+                Debug.WriteLineM1("I", "memory", "tlb.protect_acknowledgements", "slot", (ulong)slot, "count", counters.GetAcknowledgements(slot, TlbShootdownOperation.Protect));
+            }
+        }
     }
 
     private static void Peer()

@@ -35,10 +35,22 @@ public sealed class TlbShootdownCounters
 		=> unchecked((uint)Interlocked.CompareExchange(ref acknowledgements[GetIndex(processor, operation)], 0, 0));
 
 	internal void RecordRequest(int processor, TlbShootdownOperation operation)
-		=> Interlocked.Increment(ref requests[GetIndex(processor, operation)]);
+		=> Increment(ref requests[GetIndex(processor, operation)]);
 
 	internal void RecordAcknowledgement(int processor, TlbShootdownOperation operation)
-		=> Interlocked.Increment(ref acknowledgements[GetIndex(processor, operation)]);
+		=> Increment(ref acknowledgements[GetIndex(processor, operation)]);
+
+	private static void Increment(ref int value)
+	{
+		var previous = Interlocked.CompareExchange(ref value, 0, 0);
+		while (true)
+		{
+			var observed = Interlocked.CompareExchange(ref value, unchecked(previous + 1), previous);
+			if (observed == previous)
+				return;
+			previous = observed;
+		}
+	}
 
 	private int GetIndex(int processor, TlbShootdownOperation operation)
 	{

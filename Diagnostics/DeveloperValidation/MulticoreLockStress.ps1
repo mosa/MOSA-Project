@@ -96,6 +96,11 @@ for ($round = 1; $round -le $Cores; $round++) {
 		}
 	}
 }
+for ($slot = 0; $slot -lt $Cores; $slot++) {
+	if (!$result.Contains("tlb.protect_confirmed slot=$slot")) {
+		throw "Missing poll-page protection shootdown confirmation for slot $slot."
+	}
+}
 if ($ExperimentalScheduler) {
 	Write-Host "Experimental AP scheduler lock stress passed with $Cores CPUs; general SMP safety remains unverified."
 } else {
