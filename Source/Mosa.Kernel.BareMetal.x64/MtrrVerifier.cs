@@ -7,6 +7,18 @@ internal static class MtrrVerifier
 {
 	internal static bool IsMemoryType(byte type) => type == 0 || type == 1 || type == 4 || type == 5 || type == 6;
 
+	internal static bool SupportsInspection(ulong vendorB, ulong vendorD, ulong vendorC, ulong address)
+	{
+		if (address < 0x100000UL)
+			return false;
+
+		if (vendorB == 0x756E6547UL && vendorD == 0x49656E69UL && vendorC == 0x6C65746EUL)
+			return true;
+
+		// AMD TOP_MEM2 can override MTRRs at and above 4 GiB.
+		return vendorB == 0x68747541UL && vendorD == 0x69746E65UL && vendorC == 0x444D4163UL && address < 0x100000000UL;
+	}
+
 	internal static bool AreAliasesDefinitelyUncached(byte mtrrType, ulong pat, uint aliases, uint patConflicts)
 	{
 		if (mtrrType != 0 || aliases == 0 || patConflicts > aliases)

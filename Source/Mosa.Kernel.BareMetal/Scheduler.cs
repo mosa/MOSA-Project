@@ -119,6 +119,9 @@ public static class Scheduler
 
 	internal static bool HasCurrentThread => IsCurrentProcessorStarted && GetCurrentThread() != null;
 
+	public static bool IsProcessorStarted(int processor) => StartedProcessors != null && processor >= 0 && processor < StartedProcessors.Length &&
+		Interlocked.CompareExchange(ref StartedProcessors[processor], 0, 0) == 1;
+
 	public static bool IsProcessorRevoked(int processor) => Interlocked.CompareExchange(ref StartedProcessors[processor], 0, 0) == -1;
 
 	public static bool IsProcessorPending(int processor) => Interlocked.CompareExchange(ref StartedProcessors[processor], 0, 0) == 0;

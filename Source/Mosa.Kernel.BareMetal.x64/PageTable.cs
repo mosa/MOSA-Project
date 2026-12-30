@@ -17,6 +17,10 @@ internal static class PageTable
 	private static ulong rootPhysicalAddress;
 	private static int mappingLock;
 	private static long protectedApicPhysical;
+	private static ulong[] protectedIoApicPages;
+	private static Pointer bootstrapIoApicLocalApicMapping;
+
+	internal static Pointer BootstrapIoApicLocalApicMapping => bootstrapIoApicLocalApicMapping;
 
 	public static void Setup()
 	{
@@ -36,6 +40,120 @@ internal static class PageTable
 	public static void Enable()
 	{
 		AcpiProcessorDiscovery.Discover();
+		PrepareIoApicMappings();
+		PrepareBootstrapIoApicLocalApicMapping();
+	}
+
+	private static void PrepareBootstrapIoApicLocalApicMapping()
+	{
+		bootstrapIoApicLocalApicMapping = Pointer.Zero;
+		if (protectedIoApicPages == null)
+			return;
+
+		if (!LocalAPIC.TryInspectBootstrap(out var physical, out var pat) ||
+			!LocalAPIC.TryInspectMtrr(out var memoryType) ||
+			!LimineBoot.IsDeviceMemoryRangeAllowed(physical, Page.Size) ||
+			!TryBeginApicMapping(physical, pat, memoryType, true, false, out var mapping, out var state, out _, out _))
+		{
+			Debug.WriteLineM1("W", "interrupt", "x64_ioapic.bootstrap_apic_unavailable");
+			return;
+		}
+
+		var valid = false;
+		try
+		{
+			var id = mapping.Load32(0x20) >> 24;
+			var version = mapping.Load32(0x30) & 0xFF;
+			var expectedId = (uint)(Native.CpuIdRBX(1, 0) >> 24) & 0xFF;
+			valid = id == expectedId && version != 0 && version != 0xFF && IsWritableRange(mapping, Page.Size);
+		}
+		finally
+		{
+			valid &= FinishSecondaryApicProbe(physical, pat, memoryType, mapping, state);
+		}
+
+		if (!valid)
+		{
+			Debug.WriteLineM1("W", "interrupt", "x64_ioapic.bootstrap_apic_invalid");
+			return;
+		}
+
+		bootstrapIoApicLocalApicMapping = mapping;
+		Debug.WriteLineM1("I", "interrupt", "x64_ioapic.bootstrap_apic_prepared");
+	}
+
+	private static void PrepareIoApicMappings()
+	{
+		var inventory = AcpiProcessorDiscovery.Inventory;
+		if (inventory == null || inventory.IoApics.Length == 0)
+			return;
+
+		var pages = new ulong[inventory.IoApics.Length];
+		var state = LockMappings();
+		try
+		{
+			if (!LocalAPIC.TryInspectBootstrap(out _, out var pat))
+			{
+				Debug.WriteLineM1("E", "memory", "x64_ioapic.apic_unavailable");
+				return;
+			}
+
+			for (var index = 0; index < pages.Length; index++)
+			{
+				var physical = (ulong)inventory.IoApics[index].Address;
+				if (!LimineBoot.IsDeviceMemoryRangeAllowed(physical, Page.Size) ||
+					!IsIoApicMappingValid(physical, pat, out _))
+				{
+					Debug.WriteLineM1("E", "memory", "x64_ioapic.mapping_unavailable", "index", (ulong)index);
+					return;
+				}
+
+				pages[index] = physical;
+			}
+
+			protectedIoApicPages = pages;
+			Debug.WriteLineM1("I", "memory", "x64_ioapic.mappings_prepared", "count", (ulong)pages.Length);
+		}
+		finally
+		{
+			UnlockMappings(state);
+		}
+	}
+
+	private static bool IsIoApicMappingValid(ulong physical, ulong pat, out Pointer mapping)
+	{
+		mapping = Pointer.Zero;
+		if (!LocalAPIC.TryInspectMtrr(physical, out var type) ||
+			!TryAuditCacheAliases(physical, pat, out var aliases, out var conflicts) ||
+			!MtrrVerifier.AreAliasesDefinitelyUncached(type, pat, aliases, conflicts))
+			return false;
+
+		var candidate = LimineBoot.GetVirtualAddressFromPhysical(new Pointer(physical));
+		if (candidate.IsNull || !IsWritableRange(candidate, Page.Size) ||
+			!TryGetPhysicalAddressFromVirtual(candidate, out var actual) || actual.ToUInt64() != physical)
+			return false;
+
+		mapping = candidate;
+		return true;
+	}
+
+	internal static bool TryGetVerifiedIoApicMapping(int index, out Pointer mapping)
+	{
+		mapping = Pointer.Zero;
+		var pages = protectedIoApicPages;
+		if (pages == null || index < 0 || index >= pages.Length)
+			return false;
+
+		var state = LockMappings();
+		try
+		{
+			return LocalAPIC.TryInspectBootstrap(out _, out var pat) &&
+				IsIoApicMappingValid(pages[index], pat, out mapping);
+		}
+		finally
+		{
+			UnlockMappings(state);
+		}
 	}
 
 	public static ulong FindAvailableVirtualPage(ulong startPage, uint count, ulong maximumPage)
@@ -163,18 +281,18 @@ internal static class PageTable
 	}
 
 	internal static bool TryBeginSecondaryApicProbe(ulong physical, ulong pat, byte memoryType, out Pointer mapping, out uint state, out ulong root, out ulong pagingMode)
-		=> TryBeginApicMapping(physical, pat, memoryType, BootOptions.IsValue("x64-ap-apic-register-test", "1"), out mapping, out state, out root, out pagingMode);
+		=> TryBeginApicMapping(physical, pat, memoryType, BootOptions.IsValue("x64-ap-apic-register-test", "1"), true, out mapping, out state, out root, out pagingMode);
 
 	internal static bool TryBeginSmpApic(ulong physical, ulong pat, byte memoryType, out Pointer mapping, out uint state, out ulong root, out ulong pagingMode)
-		=> TryBeginApicMapping(physical, pat, memoryType, BootSettings.EnableSecondaryProcessors && LimineSecondaryProcessors.IsRequested, out mapping, out state, out root, out pagingMode);
+		=> TryBeginApicMapping(physical, pat, memoryType, BootSettings.EnableSecondaryProcessors && LimineSecondaryProcessors.IsRequested, true, out mapping, out state, out root, out pagingMode);
 
-	private static bool TryBeginApicMapping(ulong physical, ulong pat, byte memoryType, bool requested, out Pointer mapping, out uint state, out ulong root, out ulong pagingMode)
+	private static bool TryBeginApicMapping(ulong physical, ulong pat, byte memoryType, bool requested, bool requireSecondaryProcessors, out Pointer mapping, out uint state, out ulong root, out ulong pagingMode)
 	{
 		mapping = Pointer.Zero;
 		root = 0;
 		pagingMode = 0;
 		state = LockMappings();
-		if (!requested || !LimineSecondaryProcessors.IsAvailable ||
+		if (!requested || (requireSecondaryProcessors && !LimineSecondaryProcessors.IsAvailable) ||
 			!SecondaryApicProbeMappingValid(physical, pat, memoryType, out mapping))
 		{
 			UnlockMappings(state);
@@ -349,14 +467,27 @@ internal static class PageTable
 		return physical != 0 && BootloaderMemoryRange.OverlapsOrInvalid(start, size, physical, Page.Size);
 	}
 
+	internal static bool IsIoApicRangeProtected(ulong start, ulong size)
+	{
+		var pages = protectedIoApicPages;
+		if (pages == null)
+			return false;
+
+		for (var index = 0; index < pages.Length; index++)
+			if (BootloaderMemoryRange.OverlapsOrInvalid(start, size, pages[index], Page.Size))
+				return true;
+
+		return false;
+	}
+
 	internal static bool CanChangeBootloaderMapping(Pointer virtualAddress, Pointer physicalAddress, bool present)
 	{
 		if (!PageMappingVerifier.IsCanonical(virtualAddress.ToUInt64(), (Native.GetCR4() & (1UL << 12)) != 0))
 			return false;
-		if (!LimineBoot.SmpRequested && Interlocked.CompareExchange(ref protectedApicPhysical, 0, 0) == 0)
+		if (!LimineBoot.SmpRequested && Interlocked.CompareExchange(ref protectedApicPhysical, 0, 0) == 0 && protectedIoApicPages == null)
 			return true;
 		var target = physicalAddress.ToUInt64() & ~0xFFFUL;
-		if (present && (IsApicRangeProtected(target, Page.Size) || (LimineBoot.SmpRequested &&
+		if (present && (IsApicRangeProtected(target, Page.Size) || IsIoApicRangeProtected(target, Page.Size) || (LimineBoot.SmpRequested &&
 			(LimineBoot.IsBootloaderMemoryReleaseProtected(new Pointer(target), 1) ||
 			 LimineSecondaryProcessors.IsQuarantineRangeProtected(target, Page.Size)))))
 			return false;
@@ -364,7 +495,7 @@ internal static class PageTable
 			return true;
 		var size = 1UL << (12 + 9 * (level - 1));
 		var physicalBase = (entry & PhysicalAddressMask) & ~(size - 1);
-		return !IsApicRangeProtected(physicalBase, size) && (!LimineBoot.SmpRequested ||
+		return !IsApicRangeProtected(physicalBase, size) && !IsIoApicRangeProtected(physicalBase, size) && (!LimineBoot.SmpRequested ||
 			(!LimineBoot.IsBootloaderRangeProtected(physicalBase, size) &&
 			 !LimineSecondaryProcessors.IsQuarantineRangeProtected(physicalBase, size)));
 	}

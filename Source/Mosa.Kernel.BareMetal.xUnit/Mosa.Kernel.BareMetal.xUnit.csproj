@@ -85,6 +85,10 @@
 		<Compile Include="..\Mosa.Kernel.BareMetal\Alignment.cs" Link="Alignment.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\Time.cs" Link="Time.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal.Intel\CmosClock.cs" Link="CmosClock.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.Intel\PIC.cs" Link="PIC.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.Intel\IoApicController.cs" Link="IoApicController.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.Intel\IoApicRoutingMap.cs" Link="IoApicRoutingMap.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.Intel\IoApicRouter.cs" Link="IoApicRouter.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\BootClockMath.cs" Link="BootClockMath.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\HardwareDelay.cs" Link="HardwareDelay.cs" />
 		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\BenchmarkResult.cs" Link="Windows\BenchmarkResult.cs" />
@@ -98,6 +102,7 @@
 		<Compile Include="..\Mosa.Kernel.BareMetal\ScreenConsole.cs" Link="Windows\ScreenConsole.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\ScreenColor.cs" Link="Windows\ScreenColor.cs" />
 		<Compile Include="..\Mosa.DeviceSystem\Graphics\IGraphicsDevice.cs" Link="Windows\IGraphicsDevice.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\HardwareAbstraction\InterruptSpinLock.cs" Link="InterruptSpinLock.cs" />
 		<Compile Include="..\Mosa.DeviceSystem\Keyboard\IKeyboard.cs" Link="Keyboard\IKeyboard.cs" />
 		<Compile Include="..\Mosa.DeviceSystem\Keyboard\IScanCodeMap.cs" Link="Keyboard\IScanCodeMap.cs" />
 		<Compile Include="..\Mosa.DeviceSystem\Keyboard\Key.cs" Link="Keyboard\Key.cs" />
@@ -123,6 +128,7 @@
 		<Compile Include="..\Mosa.Kernel.BareMetal\IPC\ServiceEndpoint.cs" Link="IPC\ServiceEndpoint.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\VirtualPageAllocator.cs" Link="VirtualPageAllocator.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\InterruptQueue.cs" Link="InterruptQueue.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\DeferredIrqDiagnostics.cs" Link="DeferredIrqDiagnostics.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\VirtualMemory\MemoryHeap.cs" Link="VirtualMemory\MemoryHeap.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\VirtualMemory\MemoryHeapList.cs" Link="VirtualMemory\MemoryHeapList.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\GC\GCSafePoint.cs" Link="GC\GCSafePoint.cs" />
@@ -172,6 +178,7 @@
 		<Compile Include="..\Mosa.DeviceDriver\ACPI\MADTProcessorInventory.cs" Link="ACPI\MADTProcessorInventory.cs" />
 		<Compile Include="..\Mosa.DeviceDriver\ISA\KeyboardScanCodeQueue.cs" Link="KeyboardScanCodeQueue.cs" />
 		<Compile Include="..\Mosa.DeviceDriver\ISA\PCIController.cs" Link="PCIController.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\ISA\PS2ControllerLock.cs" Link="PS2ControllerLock.cs" />
 		<Compile Include="..\Mosa.DeviceDriver\ISA\StandardKeyboard.cs" Link="StandardKeyboard.cs" />
 		<Compile Include="..\Mosa.DeviceDriver\ISA\StandardMouse.cs" Link="StandardMouse.cs" />
 		<Compile Include="..\Mosa.DeviceDriver\ISA\IDEController.cs" Link="IDEController.cs" />

@@ -14,6 +14,9 @@ public static class PlatformPlug
 	public static void ForceInclude()
 	{ }
 
+	[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::InitializeRouting")]
+	public static void InitializeInterruptRouting() => IoApicBootstrap.Initialize();
+
 	[Plug("Mosa.Kernel.BareMetal.Platform::SupportsPCServices")]
 	public static bool SupportsPCServices() => true;
 
@@ -89,7 +92,7 @@ public static class PlatformPlug
 	[Plug("Mosa.Kernel.BareMetal.Platform::IsPageFrameReleaseProtected")]
 	public static bool IsPageFrameReleaseProtected(Pointer page, uint count) =>
 		LimineBoot.IsBootloaderMemoryReleaseProtected(page, count) || LimineSecondaryProcessors.IsQuarantineRangeProtected(page.ToUInt64(), (ulong)count * Page.Size) ||
-		PageTable.IsApicRangeProtected(page.ToUInt64(), (ulong)count * Page.Size);
+		PageTable.IsApicRangeProtected(page.ToUInt64(), (ulong)count * Page.Size) || PageTable.IsIoApicRangeProtected(page.ToUInt64(), (ulong)count * Page.Size);
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::IsBootMemoryRangeAvailable")]
 	public static bool IsBootMemoryRangeAvailable(Pointer address, ulong size) => LimineBoot.IsBootMemoryRangeAvailable(address, size);
@@ -198,13 +201,41 @@ public static class PlatformPlug
 
 		[NoSafePoint]
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::GetDeviceIRQ")]
-		public static int GetDeviceIRQ(uint interrupt) => interrupt is >= 0x20 and < 0x30 ? (int)(interrupt - 0x20) : -1;
+		public static int GetDeviceIRQ(uint interrupt) => IoApicInterrupts.IsActive
+			? IoApicInterrupts.GetRouteForVector(interrupt)
+			: interrupt is >= 0x20 and < 0x30 ? (int)(interrupt - 0x20) : -1;
+
+		[NoSafePoint]
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::IsIoApicVector")]
+		public static bool IsIoApicVector(uint interrupt) => IoApicInterrupts.GetRouteForVector(interrupt) >= 0;
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::ResolveDeviceIRQ")]
+		public static int ResolveDeviceIRQ(uint interrupt, bool isa) => IoApicInterrupts.Resolve(interrupt, isa);
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::ConfigureDeviceIRQ")]
+		public static bool ConfigureDeviceIRQ(byte route, bool activeLow, bool levelTriggered, bool firstHandler)
+			=> IoApicInterrupts.Configure(route, activeLow, levelTriggered, firstHandler);
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::TryTargetIRQ")]
+		public static bool TryTargetIRQ(uint globalInterrupt, int processorSlot) => IoApicInterrupts.TryTarget(globalInterrupt, processorSlot);
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::TryMaskIRQ")]
+		public static bool TryMaskIRQ(uint globalInterrupt, bool masked) => IoApicInterrupts.TryMask(globalInterrupt, masked);
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::GetIRQVector")]
+		public static int GetIRQVector(uint globalInterrupt) => IoApicInterrupts.GetVector(globalInterrupt);
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Enable")]
 		public static void Enable() => Native.Sti();
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Disable")]
 		public static void Disable() => Native.Cli();
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::EnableIRQ")]
+		public static void EnableIRQ(byte irq) => IoApicInterrupts.SetMasked(irq, false);
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::DisableIRQ")]
+		public static void DisableIRQ(byte irq) => IoApicInterrupts.SetMasked(irq, true);
 
 		[NoSafePoint]
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::SaveAndDisable")]
@@ -244,6 +275,7 @@ public static class PlatformPlug
 		[Plug("Mosa.Kernel.BareMetal.Platform+IO::In32")]
 		public static uint In32(ushort address) => Native.In32(address);
 
+		[NoSafePoint]
 		[Plug("Mosa.Kernel.BareMetal.Platform+IO::Out8")]
 		public static void Out8(ushort address, byte data) => Native.Out8(address, data);
 

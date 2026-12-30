@@ -13,7 +13,7 @@ namespace Mosa.DeviceSystem.Services;
 /// </summary>
 public sealed class DeviceService : BaseService
 {
-	public const ushort MaxInterrupts = 32;
+	public const ushort MaxInterrupts = 213;
 
 	/// <summary>
 	/// The registered device drivers
@@ -25,6 +25,7 @@ public sealed class DeviceService : BaseService
 
 	private readonly InterruptDispatch irqDispatch = new(MaxInterrupts);
 	private readonly object sync = new object();
+	private readonly object interruptRegistrationSync = new object();
 
 	public DeviceService()
 	{
@@ -171,8 +172,7 @@ public sealed class DeviceService : BaseService
 			{
 				device.Status = DeviceStatus.NotFound;
 			}
-			else if (device.Resources != null && device.Resources.HasInterrupt &&
-				(!device.Resources.CanRouteInterrupt || device.Resources.Interrupt.Value.GlobalSystemInterrupt >= MaxInterrupts))
+			else if (device.Resources != null && device.Resources.HasInterrupt && ResolveInterruptRoute(device) < 0)
 			{
 				device.Status = DeviceStatus.Error;
 				HAL.DebugWriteLineM1("E", "device", "interrupt.unroutable", "name", device.Name);
@@ -197,6 +197,9 @@ public sealed class DeviceService : BaseService
 					}
 				}
 			}
+
+			if (device.Status == DeviceStatus.Online)
+				RegisterInterruptHandler(device, true);
 		}
 		catch (Exception exception)
 		{
@@ -206,7 +209,6 @@ public sealed class DeviceService : BaseService
 
 		if (device.Status == DeviceStatus.Online)
 		{
-			RegisterInterruptHandler(device, true);
 			ServiceManager.AddEvent(new ServiceEvent(ServiceEventType.Start, device));
 		}
 		else if (device.Status == DeviceStatus.Error)
@@ -340,7 +342,7 @@ public sealed class DeviceService : BaseService
 	}
 
 	[Mosa.Runtime.NoSafePoint]
-	public void ProcessInterruptTopHalf(byte irq) => irqDispatch.ProcessTopHalf(irq);
+	public bool ProcessInterruptTopHalf(byte irq) => irqDispatch.ProcessTopHalf(irq);
 
 	public void ProcessDeferredInterrupt(byte irq) => irqDispatch.ProcessDeferred(irq);
 
@@ -351,22 +353,38 @@ public sealed class DeviceService : BaseService
 		HAL.DebugWriteLine("DeviceService::AddInterruptHandler() [Exit]");
 	}
 
+	private int ResolveInterruptRoute(Device device)
+	{
+		var interrupt = device.Resources.Interrupt.Value;
+		var route = HAL.ResolveHardwareInterrupt(interrupt.GlobalSystemInterrupt, device.BusType == DeviceBusType.ISA);
+		return route >= 0 && route < MaxInterrupts ? route : -1;
+	}
+
 	private void RegisterInterruptHandler(Device device, bool notifyStarted)
 	{
-		if (device?.Status != DeviceStatus.Online || device.Resources == null || !device.Resources.HasInterrupt || !device.Resources.CanRouteInterrupt)
+		if (device?.Status != DeviceStatus.Online || device.Resources == null || !device.Resources.HasInterrupt)
 			return;
 
-		var irq = device.Resources.IRQ;
-		if (irq >= MaxInterrupts)
-			throw new InvalidOperationException("Device interrupt exceeds the dispatcher range");
+		var route = ResolveInterruptRoute(device);
+		if (route < 0)
+			throw new InvalidOperationException("Device interrupt has no valid platform route");
 
-		if (notifyStarted)
-			irqDispatch.AddStarted(irq, device);
-		else
-			irqDispatch.Add(irq, device);
+		var irq = (byte)route;
+		var interrupt = device.Resources.Interrupt.Value;
+		lock (interruptRegistrationSync)
+		{
+			if (!HAL.ConfigureHardwareInterrupt(irq, interrupt.Polarity == InterruptPolarity.ActiveLow,
+				interrupt.Trigger == InterruptTrigger.Level, !irqDispatch.HasHandlers(irq)))
+				throw new InvalidOperationException("Device interrupt configuration is incompatible or unavailable");
 
-		if (device.Status == DeviceStatus.Online)
-			HAL.EnableHardwareInterrupt((byte)irq);
+			if (notifyStarted)
+				irqDispatch.AddStarted(irq, device);
+			else
+				irqDispatch.Add(irq, device);
+
+			if (device.Status == DeviceStatus.Online)
+				HAL.EnableHardwareInterrupt(irq);
+		}
 	}
 
 	public void ReleaseInterruptHandler(Device device)
@@ -374,13 +392,17 @@ public sealed class DeviceService : BaseService
 		if (device.Resources == null || !device.Resources.HasInterrupt)
 			return;
 
-		var irq = device.Resources.IRQ;
-		if (irq >= MaxInterrupts)
-			return;
+		var route = ResolveInterruptRoute(device);
+		if (route < 0)
+			throw new InvalidOperationException("Device interrupt has no valid platform route");
 
-		irqDispatch.Remove(irq, device);
-		if (!irqDispatch.HasHandlers(irq))
-			HAL.DisableHardwareInterrupt((byte)irq);
+		var irq = (byte)route;
+		lock (interruptRegistrationSync)
+		{
+			irqDispatch.Remove(irq, device);
+			if (!irqDispatch.HasHandlers(irq))
+				HAL.DisableHardwareInterrupt(irq);
+		}
 	}
 
 	#endregion Interrupts

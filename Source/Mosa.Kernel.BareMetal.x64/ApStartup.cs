@@ -281,6 +281,22 @@ internal static class ApStartup
 		ProcessorInformation.InitializeTopology(activeCount);
 		for (var slot = 0; slot < activeCount; slot++)
 			ProcessorInformation.SetTopology(activeTopology[slot]);
+
+		if (BootOptions.IsValue("x64-topology-test", "1"))
+		{
+			for (var slot = 0; slot < activeCount; slot++)
+			{
+				var id = (uint)ids[slot];
+				var startupSlot = LimineProcessorValidator.GetSlot(processorSlots, id);
+				if (!X64ProcessorTables.TryGetPreparedState(startupSlot, out var stack, out var gdt, out var idtTable, out var taskState, out var perCpu))
+					Debug.Fatal();
+
+				Debug.WriteLine("topology.prepared slot=" + slot + " startup_slot=" + startupSlot + " apic_id=" + id +
+					" stack=" + stack.ToUInt64() + " gdt=" + gdt.ToUInt64() + " idt=" + idtTable.ToUInt64() +
+					" tss=" + taskState.ToUInt64() + " per_cpu=" + perCpu.ToUInt64());
+			}
+		}
+
 		ProcessorCount = activeCount;
 		IsEnabled = activeCount > 1;
 		WakeupIpi.Initialize(activeCount);

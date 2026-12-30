@@ -17,8 +17,11 @@ internal static class AcpiProcessorDiscovery
 	private const uint XsdtSignature = 0x54445358;
 	private const uint MadtSignature = 0x43495041;
 
+	internal static MADTProcessorInventory Inventory { get; private set; }
+
 	public static void Discover()
 	{
+		Inventory = null;
 		if ((Native.GetCR0() & 0x80000000) != 0)
 		{
 			Debug.WriteLineM1("W", "smp", "x86_acpi.paging_enabled");
@@ -111,6 +114,7 @@ internal static class AcpiProcessorDiscovery
 				return;
 			}
 
+			Inventory = inventory;
 			ProcessorTopology.Initialize(inventory);
 			var enabled = 0;
 			foreach (var processor in inventory.Processors)

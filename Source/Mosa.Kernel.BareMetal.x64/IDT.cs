@@ -17,9 +17,9 @@ public static partial class IDT
 	private const uint EntrySize = 16;
 	private const uint InterruptFrameVectorOffset = 15 * 8;
 	private const uint InterruptFrameErrorOffset = InterruptFrameVectorOffset + 8;
-private const uint InterruptFrameInstructionOffset = InterruptFrameErrorOffset + 8;
-private const uint InterruptFrameRaxOffset = 14 * 8;
-private const byte UnitTestVector = InterruptVector.UnitTestSignal;
+	private const uint InterruptFrameInstructionOffset = InterruptFrameErrorOffset + 8;
+	private const uint InterruptFrameRaxOffset = 14 * 8;
+	private const byte UnitTestVector = InterruptVector.UnitTestSignal;
 	private const byte SpuriousVector = 255;
 	private const byte InterruptGate = 0x8E;
 
@@ -131,8 +131,13 @@ private const byte UnitTestVector = InterruptVector.UnitTestSignal;
 		var secondReceived = TestInterruptCount == 2 && TestInterruptVector == 47 && TestInterruptError == 0 && InterruptQueue.GetLength() == 1;
 		Native.Int(UnitTestVector);
 		var thirdReceived = TestInterruptCount == 3 && TestInterruptVector == UnitTestVector && TestInterruptError == 0 && InterruptQueue.GetLength() == 2;
-		Native.Int(SpuriousVector);
-		var spuriousIgnored = TestInterruptCount == 3 && InterruptQueue.GetLength() == 2;
+		const int spuriousRounds = 4096;
+		for (var round = 0; round < spuriousRounds; round++)
+			Native.Int(SpuriousVector);
+
+		var spuriousHandlerCount = TestInterruptCount;
+		var spuriousQueueLength = InterruptQueue.GetLength();
+		var spuriousIgnored = spuriousHandlerCount == 3 && spuriousQueueLength == 2;
 		var queueContents = emptyQueue && InterruptQueue.Dequeue() == 47 && InterruptQueue.Dequeue() == UnitTestVector && InterruptQueue.Dequeue() == -1;
 		Interrupt = previousHandler;
 		Platform.Interrupt.Restore(disabledState);
@@ -140,6 +145,8 @@ private const byte UnitTestVector = InterruptVector.UnitTestSignal;
 		Platform.Interrupt.Restore(state);
 		var restoredState = Platform.Interrupt.SaveAndDisable();
 		Platform.Interrupt.Restore(restoredState);
+
+		Debug.WriteLine("spurious.software rounds=" + spuriousRounds + " handler_before=3 handler_after=" + spuriousHandlerCount + " queue_before=2 queue_after=" + spuriousQueueLength);
 		return queueContents && firstReceived && secondReceived && thirdReceived && spuriousIgnored && (state & 0x200) != 0 &&
 			(disabledState & 0x200) == 0 && (restoredDisabledState & 0x200) == 0 &&
 			(restoredState & 0x200) != 0;
@@ -205,7 +212,10 @@ private const byte UnitTestVector = InterruptVector.UnitTestSignal;
 		}
 
 		if (vector == SpuriousVector)
+		{
+			DeferredIrqDiagnostics.RecordSpurious();
 			return;
+		}
 
 		if (vector == WakeupIpi.Vector)
 		{
@@ -272,6 +282,21 @@ private const byte UnitTestVector = InterruptVector.UnitTestSignal;
 			}
 		}
 
+		if (IoApicInterrupts.GetRouteForVector((uint)vector) >= 0)
+		{
+			DeferredIrqDiagnostics.RecordIoApicDelivery((uint)vector);
+			Interrupt?.Invoke((uint)vector, (uint)errorCode);
+			if (vector != 32)
+				InterruptManager.ProcessInterrupt((uint)vector, (uint)errorCode);
+
+			LocalAPIC.SendEndOfInterrupt(IoApicBootstrap.LocalApicMapping);
+			DeferredIrqDiagnostics.RecordIoApicEoi((uint)vector);
+			DeferredIrqDiagnostics.RecordIoApicFinish((uint)vector);
+			if (schedulerTest && vector == 32)
+				BareMetal.Scheduler.ClockInterrupt(stackStatePointer);
+			return;
+		}
+
 		if (vector < 32 || vector >= 48)
 		{
 			Debug.WriteLineHex("x64.IDT: unexpected interrupt vector ", vector, " error ", errorCode);
@@ -279,10 +304,12 @@ private const byte UnitTestVector = InterruptVector.UnitTestSignal;
 			Debug.Fatal();
 		}
 
+		DeferredIrqDiagnostics.RecordPicDelivery((uint)vector);
 		Interrupt?.Invoke((uint)vector, (uint)errorCode);
 		if (vector != 32)
 			InterruptManager.ProcessInterrupt((uint)vector, (uint)errorCode);
 		PIC.SendEndOfInterrupt((uint)vector);
+		DeferredIrqDiagnostics.RecordPicFinish((uint)vector);
 		if (schedulerTest && vector == 32)
 			BareMetal.Scheduler.ClockInterrupt(stackStatePointer);
 	}
@@ -321,8 +348,13 @@ private const byte UnitTestVector = InterruptVector.UnitTestSignal;
 
 		var registerOffset = register switch
 		{
-			0 => 112u, 1 => 104u, 2 => 96u, 3 => 88u,
-			5 => 80u, 6 => 72u, 7 => 64u,
+			0 => 112u,
+			1 => 104u,
+			2 => 96u,
+			3 => 88u,
+			5 => 80u,
+			6 => 72u,
+			7 => 64u,
 			_ => (uint)(15 - register) * 8
 		};
 		var divisor = frame.Load64(registerOffset);

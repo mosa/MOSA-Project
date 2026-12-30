@@ -32,6 +32,24 @@ public sealed class PCIDeviceServiceTests
 	}
 
 	[Fact]
+	public void PciInterruptResourceRetainsIntxElectricalCharacteristics()
+	{
+		HAL.Set(new FakeHardwareAbstraction());
+		var manager = new ServiceManager();
+		var devices = new DeviceService();
+		manager.AddService(devices);
+		devices.Initialize(new SinglePciDeviceController(), null, true);
+
+		manager.AddService(new PCIDeviceService());
+
+		var device = Assert.Single(devices.GetAllDevices(DeviceBusType.PCI));
+		var interrupt = Assert.IsType<InterruptDescriptor>(device.Resources.Interrupt);
+		Assert.Equal(11u, interrupt.GlobalSystemInterrupt);
+		Assert.Equal(InterruptTrigger.Level, interrupt.Trigger);
+		Assert.Equal(InterruptPolarity.ActiveLow, interrupt.Polarity);
+	}
+
+	[Fact]
 	public void Full64KiBIoBarIsRejectedInsteadOfTruncated()
 	{
 		HAL.Set(new FakeHardwareAbstraction());
@@ -69,6 +87,22 @@ public sealed class PCIDeviceServiceTests
 		public virtual void WriteConfig32(PCIDeviceConfiguration configuration, byte register, uint value) { }
 		public virtual void WriteConfig16(PCIDeviceConfiguration configuration, byte register, ushort value) { }
 		public virtual void WriteConfig8(PCIDeviceConfiguration configuration, byte register, byte value) { }
+	}
+
+	private sealed class SinglePciDeviceController : BoundaryPciController
+	{
+		public override uint ReadConfig32(PCIDeviceConfiguration configuration, byte register)
+		{
+			if (configuration.Bus != 0 || configuration.Slot != 0 || configuration.Function != 0)
+				return uint.MaxValue;
+			return register == 0 ? 0x10421AF4u : 0;
+		}
+
+		public override ushort ReadConfig16(PCIDeviceConfiguration configuration, byte register)
+			=> register == 0 ? (ushort)0x1AF4 : register == 2 ? (ushort)0x1042 : (ushort)0;
+
+		public override byte ReadConfig8(PCIDeviceConfiguration configuration, byte register)
+			=> register == PCIConfigurationHeader.InterruptLineRegister ? (byte)11 : (byte)0;
 	}
 
 	private sealed class SingleBarPciController : BoundaryPciController

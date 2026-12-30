@@ -20,6 +20,12 @@ public class InterruptDispatchTests
 		public override void OnDeferredInterrupt() => deferredCallback?.Invoke();
 	}
 
+	private sealed class ClaimDriver(Func<bool> callback) : BaseDeviceDriver
+	{
+		public override void Initialize() { }
+		public override bool OnInterrupt() => callback();
+	}
+
 	private sealed class RegistrationDriver(Action onRegistered, Action onInterrupt) : BaseDeviceDriver
 	{
 		public override void Initialize() { }
@@ -29,6 +35,22 @@ public class InterruptDispatchTests
 			onInterrupt();
 			return true;
 		}
+	}
+
+	[Fact]
+	public void SharedLineReportsClaimsAndInvokesEveryHandler()
+	{
+		var dispatch = new InterruptDispatch(16);
+		var calls = 0;
+		Assert.False(dispatch.ProcessTopHalf(1));
+		dispatch.Add(1, new Device { DeviceDriver = new ClaimDriver(() => { calls++; return true; }) });
+		dispatch.Add(1, new Device { DeviceDriver = new ClaimDriver(() => { calls++; return false; }) });
+		Assert.True(dispatch.ProcessTopHalf(1));
+		Assert.Equal(2, calls);
+
+		var unclaimed = new InterruptDispatch(16);
+		unclaimed.Add(1, new Device { DeviceDriver = new ClaimDriver(() => false) });
+		Assert.False(unclaimed.ProcessTopHalf(1));
 	}
 
 	[Fact]
@@ -50,6 +72,18 @@ public class InterruptDispatchTests
 		Assert.Equal(1, notifications);
 		Assert.Equal(1, interrupts);
 		Assert.Equal(0x200u, HAL.InterruptState);
+	}
+
+	[Fact]
+	public void FailedRegistrationNotificationRemovesPublishedHandler()
+	{
+		var dispatch = new InterruptDispatch(16);
+		var driver = new RegistrationDriver(() => throw new InvalidOperationException(), () => { });
+		var device = new Device { DeviceDriver = driver, Status = DeviceStatus.Online };
+
+		Assert.Throws<InvalidOperationException>(() => dispatch.AddStarted(1, device));
+		Assert.False(dispatch.HasHandlers(1));
+		Assert.False(dispatch.ProcessTopHalf(1));
 	}
 
 	[Fact]
@@ -128,6 +162,42 @@ public class InterruptDispatchTests
 	}
 
 	[Fact]
+	public void TopHalvesOnDifferentIrqsSerializeSharedControllerAccess()
+	{
+		var dispatch = new InterruptDispatch(16);
+		using var entered = new ManualResetEventSlim();
+		using var release = new ManualResetEventSlim();
+		using var attempted = new ManualResetEventSlim();
+		var secondCalls = 0;
+		dispatch.Add(1, new Device
+		{
+			DeviceDriver = new CallbackDriver(() =>
+		{
+			entered.Set();
+			Assert.True(release.Wait(TimeSpan.FromSeconds(30)));
+		})
+		});
+		dispatch.Add(12, new Device { DeviceDriver = new CallbackDriver(() => Interlocked.Increment(ref secondCalls)) });
+		var first = Task.Factory.StartNew(() => dispatch.ProcessTopHalf(1), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+		Task second = null;
+		try
+		{
+			Assert.True(entered.Wait(TimeSpan.FromSeconds(10)));
+			second = Task.Factory.StartNew(() => { attempted.Set(); dispatch.ProcessTopHalf(12); }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+			Assert.True(attempted.Wait(TimeSpan.FromSeconds(10)));
+			Assert.False(second.Wait(TimeSpan.FromMilliseconds(100)));
+			Assert.Equal(0, Volatile.Read(ref secondCalls));
+		}
+		finally
+		{
+			release.Set();
+		}
+
+		Assert.True(Task.WaitAll(new[] { first, second }, TimeSpan.FromSeconds(10)));
+		Assert.Equal(1, secondCalls);
+	}
+
+	[Fact]
 	public void TopHalfCallbackFailureRestoresInterruptState()
 	{
 		var dispatch = new InterruptDispatch(16);
@@ -161,12 +231,15 @@ public class InterruptDispatchTests
 		using var release = new ManualResetEventSlim();
 		using var attempted = new ManualResetEventSlim();
 		var calls = 0;
-		var device = new Device { DeviceDriver = new CallbackDriver(() =>
+		var device = new Device
+		{
+			DeviceDriver = new CallbackDriver(() =>
 		{
 			Interlocked.Increment(ref calls);
 			entered.Set();
 			Assert.True(release.Wait(TimeSpan.FromSeconds(30)));
-		}) };
+		})
+		};
 		dispatch.Add(1, device);
 		var processing = Task.Factory.StartNew(() => dispatch.Process(1), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 		Task removal = null;

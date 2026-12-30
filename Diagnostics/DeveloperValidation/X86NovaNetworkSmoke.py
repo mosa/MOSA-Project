@@ -30,7 +30,7 @@ MODELS = {
 }
 
 
-def validate_output(output, expected_device, static):
+def validate_output(output, expected_device, static, extra_tx_packets=0, extra_tx_bytes=0):
     required = (
         'M1 I network device.selected name="' + expected_device + '"',
         "M1 I network " + ("dhcp.static_fallback.configured" if static else "dhcp.lease_acquired"),
@@ -52,13 +52,13 @@ def validate_output(output, expected_device, static):
     missing = [line for line in required if line not in lines]
     if "##KILL##" in output or missing or not re.search(r"(?m)^NETWORK-PROBE: DNS address [1-9][0-9]*\s*$", output):
         raise RuntimeError("Network probe failed; missing: " + ", ".join(missing))
-    for device_counter, stack_counter in (("device_rx_packets", "ethernet_rx_packets"),
-                                          ("device_rx_bytes", "ethernet_rx_bytes"),
-                                          ("device_tx_packets", "ethernet_tx_packets"),
-                                          ("device_tx_bytes", "ethernet_tx_bytes")):
+    for device_counter, stack_counter, extra in (("device_rx_packets", "ethernet_rx_packets", 0),
+                                                 ("device_rx_bytes", "ethernet_rx_bytes", 0),
+                                                 ("device_tx_packets", "ethernet_tx_packets", extra_tx_packets),
+                                                 ("device_tx_bytes", "ethernet_tx_bytes", extra_tx_bytes)):
         device_match = re.search(r'(?m)^M1 D network metric name="' + device_counter + r'" value=([0-9]+)\s*$', output)
         stack_match = re.search(r'(?m)^M1 D network metric name="' + stack_counter + r'" value=([0-9]+)\s*$', output)
-        if not device_match or not stack_match or int(device_match.group(1)) == 0 or device_match.group(1) != stack_match.group(1):
+        if not device_match or not stack_match or int(device_match.group(1)) == 0 or int(device_match.group(1)) != int(stack_match.group(1)) + extra:
             raise RuntimeError("Network device counter mismatch: " + device_counter + " vs " + stack_counter)
 
 

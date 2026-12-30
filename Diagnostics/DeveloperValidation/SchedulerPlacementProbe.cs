@@ -84,6 +84,9 @@ public static class SchedulerPlacementProbe
 
         VerifySyntheticMap();
         Debug.WriteLine("scheduler.placement.assigned cores=" + coreCount + " threads=" + selected.Length);
+        for (var slot = 0; slot < perSlot.Length; slot++)
+            Debug.WriteLine("scheduler.placement.slot slot=" + slot + " core=" + map[slot] + " baseline=" + baseline[slot] + " workers=" + perSlot[slot]);
+
         Scheduler.CreateThreadOnProcessor(Coordinate, 0, "placement validation");
     }
 
@@ -128,6 +131,9 @@ public static class SchedulerPlacementProbe
         {
             while (Interlocked.CompareExchange(ref progress[workerIds[index]], 0, 0) == 0)
                 Platform.Scheduler.Yield();
+
+            Debug.WriteLine("scheduler.placement.progress thread=" + workerIds[index] + " slot=" + selected[index] +
+                " iterations=" + Interlocked.CompareExchange(ref progress[workerIds[index]], 0, 0));
         }
 
         Interlocked.Exchange(ref release, 1);

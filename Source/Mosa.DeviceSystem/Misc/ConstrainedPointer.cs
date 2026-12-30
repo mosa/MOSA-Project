@@ -106,6 +106,7 @@ public readonly struct ConstrainedPointer
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
 	private void CheckOffset(uint offset) => CheckOffset(offset, 1);
 
+	[NoSafePoint]
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
 	private void CheckOffset(uint offset, uint width)
 	{

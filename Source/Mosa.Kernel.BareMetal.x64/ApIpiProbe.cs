@@ -277,6 +277,10 @@ internal static class ApIpiProbe
 	internal static bool TlbFailureObserved() => Interlocked.CompareExchange(ref failed, 0, 0) == 4 &&
 		Interlocked.CompareExchange(ref received, 0, 0) == 1 && Interlocked.CompareExchange(ref sent, 0, 0) == 1;
 
+	internal static int SentCount => Interlocked.CompareExchange(ref sent, 0, 0);
+
+	internal static int ReceivedCount => Interlocked.CompareExchange(ref received, 0, 0);
+
 	internal static bool Complete()
 	{
 		var valid = Interlocked.CompareExchange(ref received, 0, 0) == 2 &&

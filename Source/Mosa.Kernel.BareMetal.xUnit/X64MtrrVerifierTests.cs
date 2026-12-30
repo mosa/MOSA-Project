@@ -8,6 +8,19 @@ namespace Mosa.Kernel.BareMetal.xUnit;
 public class X64MtrrVerifierTests
 {
 	[Theory]
+	[InlineData(0x756E6547UL, 0x49656E69UL, 0x6C65746EUL, 0xFFFFFUL, false)]
+	[InlineData(0x756E6547UL, 0x49656E69UL, 0x6C65746EUL, 0x100000000UL, true)]
+	[InlineData(0x68747541UL, 0x69746E65UL, 0x444D4163UL, 0xFFFFFUL, false)]
+	[InlineData(0x68747541UL, 0x69746E65UL, 0x444D4163UL, 0x100000UL, true)]
+	[InlineData(0x68747541UL, 0x69746E65UL, 0x444D4163UL, 0xFFFFFFFFUL, true)]
+	[InlineData(0x68747541UL, 0x69746E65UL, 0x444D4163UL, 0x100000000UL, false)]
+	[InlineData(0UL, 0UL, 0UL, 0xFEC00000UL, false)]
+	public void SupportsOnlyVerifiedVendorsAndAddressRanges(ulong vendorB, ulong vendorD, ulong vendorC, ulong address, bool expected)
+	{
+		Assert.Equal(expected, MtrrVerifier.SupportsInspection(vendorB, vendorD, vendorC, address));
+	}
+
+	[Theory]
 	[InlineData(0xFEC00000UL, true)]
 	[InlineData(0xFEDFFFFFUL, true)]
 	[InlineData(0xFEBFFFFFUL, false)]

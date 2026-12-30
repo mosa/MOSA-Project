@@ -23,6 +23,10 @@ public abstract class BaseHardwareAbstraction
 
 	public abstract void EnableInterrupts();
 
+	public virtual int ResolveHardwareInterrupt(uint interrupt, bool isa) => interrupt < 32 ? (int)interrupt : -1;
+
+	public virtual bool ConfigureHardwareInterrupt(byte route, bool activeLow, bool levelTriggered, bool firstHandler) => true;
+
 	public virtual void EnableHardwareInterrupt(byte irq)
 	{ }
 
@@ -32,6 +36,10 @@ public abstract class BaseHardwareAbstraction
 	public abstract uint SaveAndDisableInterrupts();
 
 	public abstract void RestoreInterrupts(uint state);
+
+	[NoSafePoint]
+	public virtual void ServicePendingShootdown()
+	{ }
 
 	public abstract void Sleep(uint milliseconds);
 

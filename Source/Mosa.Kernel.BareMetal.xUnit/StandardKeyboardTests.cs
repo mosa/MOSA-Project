@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Mosa.DeviceSystem.Framework
 {
-public enum DeviceStatus { Available, Online, NotFound, Error, Offline }
+	public enum DeviceStatus { Available, Online, NotFound, Error, Offline }
 
 	public abstract class BaseDeviceConfiguration { }
 
@@ -109,6 +109,7 @@ namespace Mosa.DeviceSystem.HardwareAbstraction
 		public static bool MouseData;
 		[ThreadStatic] public static uint InterruptState;
 		[ThreadStatic] public static uint NextDmaAddress;
+		[ThreadStatic] public static Action OnServicePendingShootdown;
 		public static Mosa.DeviceSystem.Misc.ConstrainedPointer AllocateDmaMemory(uint size, uint alignment)
 		{
 			var address = NextDmaAddress;
@@ -124,6 +125,7 @@ namespace Mosa.DeviceSystem.HardwareAbstraction
 			return state;
 		}
 		public static void RestoreInterrupts(uint state) => InterruptState = state;
+		public static void ServicePendingShootdown() => OnServicePendingShootdown?.Invoke();
 		public static byte ReadData()
 		{
 			Reads++;
@@ -165,6 +167,36 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			Assert.Equal(0x1e, keyboard.GetScanCode());
 			Assert.Equal(0x9e, keyboard.GetScanCode());
 			Assert.Equal(0, keyboard.GetScanCode());
+		}
+
+		[Fact]
+		public void KeyboardInterruptWaitsForControllerTransaction()
+		{
+			var keyboard = CreateKeyboard();
+			HAL.Data.Enqueue(0x1e);
+			using var started = new System.Threading.ManualResetEventSlim();
+			var state = PS2ControllerLock.Enter();
+			Task<bool> interrupt = null;
+			try
+			{
+				interrupt = Task.Run(() =>
+				{
+					started.Set();
+					return keyboard.OnInterrupt();
+				});
+
+				Assert.True(started.Wait(TimeSpan.FromSeconds(5)));
+				Assert.False(interrupt.Wait(TimeSpan.FromMilliseconds(100)));
+				Assert.Equal(0, HAL.Reads);
+			}
+			finally
+			{
+				PS2ControllerLock.Exit(state);
+			}
+
+			Assert.True(interrupt.Wait(TimeSpan.FromSeconds(5)));
+			Assert.True(interrupt.Result);
+			Assert.Equal(0x1e, keyboard.GetScanCode());
 		}
 
 		[Fact]
