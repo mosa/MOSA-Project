@@ -1,5 +1,7 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using Mosa.Compiler.Framework.Stages;
+
 namespace Mosa.Compiler.Framework.Transforms.Exception;
 
 /// <summary>
@@ -15,7 +17,7 @@ public sealed class Throw : BaseExceptionTransform
 
 	public override void Transform(Context context, Transform transform)
 	{
-		var method = transform.Compiler.PlatformInternalRuntimeType.FindMethodByName("ExceptionHandler");
+		var method = transform.GetManager<ExceptionManager>().RequireExceptionHandler(transform.Compiler);
 
 		context.SetInstruction(IR.MoveObject, transform.ExceptionRegister, context.Operand1);
 		context.AppendInstruction(IR.CallStatic, null, Operand.CreateLabel(method, transform.Is32BitPlatform));

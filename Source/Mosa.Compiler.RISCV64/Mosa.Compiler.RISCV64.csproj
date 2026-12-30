@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<ItemGroup>
+		<InternalsVisibleTo Include="Mosa.Compiler.RISCV64.xUnit" />
+		<ProjectReference Include="..\Mosa.Compiler.Framework\Mosa.Compiler.Framework.csproj" />
+		<Compile Include="..\Mosa.Runtime\ExceptionDispatchLayout.cs" Link="ExceptionDispatchLayout.cs" />
+		<Compile Include="..\Mosa.Runtime.RISCV64\InitialLayout.cs" Link="InitialLayout.cs" />
+	</ItemGroup>
+
+</Project>

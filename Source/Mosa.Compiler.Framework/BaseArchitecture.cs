@@ -77,6 +77,11 @@ public abstract class BaseArchitecture
 	public abstract PhysicalRegister LeaveTargetRegister { get; }
 
 	/// <summary>
+	/// Gets whether exception and leave-target registers must be reserved from general allocation.
+	/// </summary>
+	public virtual bool ReserveExceptionRegisters => false;
+
+	/// <summary>
 	/// Returns the link register register of the architecture.
 	/// </summary>
 	public abstract PhysicalRegister LinkRegister { get; }
@@ -118,6 +123,12 @@ public abstract class BaseArchitecture
 	/// Gets whether unsigned 64-bit multiply-high can be lowered by this architecture.
 	/// </summary>
 	public virtual bool SupportsUnsignedMultiplyHigh64 => Is64BitPlatform;
+
+	/// <summary>
+	/// Gets whether the method scanner should root the standard Korlib object model types.
+	/// Experimental targets with a limited runtime can disable this until those types are supported.
+	/// </summary>
+	public virtual bool ScheduleRuntimeRootTypes => true;
 
 	/// <summary>
 	/// Gets the offset of first local.

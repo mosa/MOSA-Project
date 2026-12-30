@@ -923,6 +923,16 @@ public class BuildInstructionFiles : BuildBaseTemplate
 			}
 			else
 			{
+				if (s.StartsWith("riscv:"))
+				{
+					var fields = s.Split(':');
+					if (fields.Length != 5 || !Enum.TryParse<RISCV64Format>(fields[1], out var format))
+						throw new Exception($"Invalid RISC-V encoding directive: {s}");
+					Lines.Append(tabs);
+					Lines.AppendLine($"RISCV64Instruction.Emit(node, opcodeEncoder, RISCV64Format.{format}, {fields[2]}, {fields[3]}, {fields[4]});");
+					continue;
+				}
+
 				var parts = s.Split(':');
 
 				var code = string.Empty;

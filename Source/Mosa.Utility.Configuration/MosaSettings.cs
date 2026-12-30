@@ -938,9 +938,9 @@ public partial class MosaSettings
 		set => Settings.SetValue(Name.BootLoaderTimeout, value);
 	}
 
-	public int InitialStackLocation
+	public long InitialStackLocation
 	{
-		get => Settings.GetValue(Name.Compiler_InitialStackAddress, 0);
+		get => Settings.GetValue(Name.Compiler_InitialStackAddress, 0L);
 		set => Settings.SetValue(Name.Compiler_InitialStackAddress, value);
 	}
 

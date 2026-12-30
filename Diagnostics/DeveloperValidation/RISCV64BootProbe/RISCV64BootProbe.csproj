@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+	</PropertyGroup>
+
+	<Import Project="../../../Source/Directory.Build.props" />
+
+	<PropertyGroup>
+		<CodeAnalysisRuleSet>../../../Source/Common.ruleset</CodeAnalysisRuleSet>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="../../../Source/Mosa.Compiler.RISCV64/Mosa.Compiler.RISCV64.csproj" />
+	</ItemGroup>
+
+</Project>

@@ -238,7 +238,7 @@ public sealed class MosaLinker
 		}
 	}
 
-	private static void ApplyPatch(LinkRequest linkRequest)
+	private void ApplyPatch(LinkRequest linkRequest)
 	{
 		ulong value;
 
@@ -249,7 +249,12 @@ public sealed class MosaLinker
 		else
 		{
 			if (linkRequest.ReferenceSymbol.VirtualAddress == 0)
+			{
+				if (Compiler.Architecture.GetElfMachineType(LinkerFormatType) == MachineType.RISCV && MosaSettings.EmitStaticRelocations && linkRequest.ReferenceSymbol.IsExternalSymbol)
+					return;
+
 				throw new CompilerException($"Linker: ReferenceSymbol not resolved: {linkRequest.ReferenceSymbol}; referenced by {linkRequest.PatchSymbol}");
+			}
 
 			if (linkRequest.PatchSymbol.VirtualAddress == 0)
 				throw new CompilerException($"Linker: PatchSymbol not resolved: {linkRequest.PatchSymbol}");
@@ -273,6 +278,15 @@ public sealed class MosaLinker
 					throw new CompilerException("Linker: ARM64 branch displacement must be aligned and fit in a signed 26-bit word offset.");
 				value = unchecked((ulong)(long)displacement);
 			}
+			else if (linkRequest.LinkType is LinkType.RISCV64Branch or LinkType.RISCV64Jump or LinkType.RISCV64PCRelHi20 or LinkType.RISCV64PCRelLo12I or LinkType.RISCV64PCRelLo12S or LinkType.RISCV64Call)
+			{
+				var displacement = (Int128)linkRequest.ReferenceSymbol.VirtualAddress + linkRequest.ReferenceOffset
+					- linkRequest.PatchSymbol.VirtualAddress - linkRequest.PatchOffset;
+				if (displacement < long.MinValue || displacement > long.MaxValue)
+					throw new CompilerException("Linker: RISC-V displacement exceeds the supported range.");
+				ApplyRISCV64Patch(linkRequest, (long)displacement);
+				return;
+			}
 			else
 			{
 				value = linkRequest.ReferenceSymbol.VirtualAddress + (ulong)linkRequest.ReferenceOffset;
@@ -292,6 +306,69 @@ public sealed class MosaLinker
 			linkRequest.PatchValueShift,
 			linkRequest.PatchContainerSize
 		);
+	}
+
+	private void ApplyRISCV64Patch(LinkRequest linkRequest, long displacement)
+	{
+		var stream = linkRequest.PatchSymbol.Stream;
+		stream.Position = linkRequest.PatchOffset;
+		var instruction = (uint)stream.Read32();
+		uint patched;
+
+		switch (linkRequest.LinkType)
+		{
+			case LinkType.RISCV64Branch:
+				patched = RISCV64Encoding.EncodeBranch(instruction, displacement);
+				break;
+			case LinkType.RISCV64Jump:
+				patched = RISCV64Encoding.EncodeJump(instruction, displacement);
+				break;
+			case LinkType.RISCV64PCRelHi20:
+				var upper = (displacement + 0x800) >> 12;
+				if (upper < -0x80000 || upper > 0x7FFFF)
+					throw new CompilerException("Linker: RISC-V PC-relative upper immediate is out of range.");
+				patched = (instruction & 0x00000FFF) | (((uint)upper & 0xFFFFF) << 12);
+				break;
+			case LinkType.RISCV64PCRelLo12I:
+			case LinkType.RISCV64PCRelLo12S:
+				var highRequest = FindRISCV64HighRequest(linkRequest.ReferenceSymbol, linkRequest.ReferenceOffset);
+				if (highRequest.ReferenceSymbol.VirtualAddress == 0 && highRequest.ReferenceSymbol.IsExternalSymbol && MosaSettings.EmitStaticRelocations)
+					return;
+
+				var targetAddress = (Int128)highRequest.ReferenceSymbol.VirtualAddress + highRequest.ReferenceOffset;
+				var highAddress = (Int128)highRequest.PatchSymbol.VirtualAddress + highRequest.PatchOffset;
+				var targetDisplacement = targetAddress - highAddress;
+				var highPart = (targetDisplacement + 0x800) >> 12;
+				var lowPart = (long)(targetDisplacement - (highPart << 12));
+				if (lowPart is < -2048 or > 2047)
+					throw new CompilerException("Linker: RISC-V PC-relative low immediate is out of range.");
+				if (linkRequest.LinkType == LinkType.RISCV64PCRelLo12I)
+					patched = (instruction & 0x000FFFFF) | (((uint)lowPart & 0xFFF) << 20);
+				else
+					patched = (instruction & 0x01FFF07F) | (((uint)lowPart & 0x1F) << 7) | (((uint)lowPart & 0xFE0) << 20);
+				break;
+			case LinkType.RISCV64Call:
+				var (upperInstruction, lowerInstruction) = RISCV64Encoding.EncodeCall(displacement);
+				stream.Position = linkRequest.PatchOffset;
+				stream.Write32(upperInstruction);
+				stream.Write32(lowerInstruction);
+				return;
+			default:
+				throw new CompilerException($"Linker: Unsupported RISC-V relocation {linkRequest.LinkType}.");
+		}
+
+		stream.Position = linkRequest.PatchOffset;
+		stream.Write32(patched);
+	}
+
+	private LinkRequest FindRISCV64HighRequest(LinkerSymbol label, long offset)
+	{
+		foreach (var request in label.LinkRequests)
+		{
+			if (request.LinkType == LinkType.RISCV64PCRelHi20 && request.PatchOffset == offset)
+				return request;
+		}
+		throw new CompilerException($"Linker: Missing RISC-V HI20 relocation for local label {label.Name}+{offset}.");
 	}
 
 	private uint ResolveSymbolLocation(SectionKind section, ulong VirtualAddress)
