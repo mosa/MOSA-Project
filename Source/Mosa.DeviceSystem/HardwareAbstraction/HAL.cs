@@ -14,29 +14,35 @@ namespace Mosa.DeviceSystem.HardwareAbstraction;
 public static class HAL
 {
 	public delegate void HandleInterrupt(byte irq);
+	public delegate bool HandleInterruptTopHalf(byte irq);
 
 	public static PlatformArchitecture PlatformArchitecture => hardwareAbstraction.PlatformArchitecture;
 
 	private static BaseHardwareAbstraction hardwareAbstraction;
 	private static HandleInterrupt handleInterrupt;
-	private static HandleInterrupt topHalfInterruptHandler;
+	private static HandleInterruptTopHalf topHalfInterruptHandler;
 
 	public static void Set(BaseHardwareAbstraction abstraction) => hardwareAbstraction = abstraction;
 
 	public static void SetInterruptHandler(HandleInterrupt method) => handleInterrupt = method;
 
-	public static void SetInterruptTopHalfHandler(HandleInterrupt method) => topHalfInterruptHandler = method;
+	public static void SetInterruptTopHalfHandler(HandleInterruptTopHalf method) => topHalfInterruptHandler = method;
 
 	public static void ProcessInterrupt(byte irq) => handleInterrupt?.Invoke(irq);
 
 	[NoSafePoint]
-	public static void ProcessInterruptTopHalf(byte irq) => topHalfInterruptHandler?.Invoke(irq);
+	public static bool ProcessInterruptTopHalf(byte irq) => topHalfInterruptHandler != null && topHalfInterruptHandler.Invoke(irq);
 
 	public static ConstrainedPointer GetPhysicalMemory(Pointer address, uint size) => hardwareAbstraction.GetPhysicalMemory(address, size);
 
 	public static void DisableAllInterrupts() => hardwareAbstraction.DisableInterrupts();
 
 	public static void EnableAllInterrupts() => hardwareAbstraction.EnableInterrupts();
+
+	public static int ResolveHardwareInterrupt(uint interrupt, bool isa) => hardwareAbstraction.ResolveHardwareInterrupt(interrupt, isa);
+
+	public static bool ConfigureHardwareInterrupt(byte route, bool activeLow, bool levelTriggered, bool firstHandler)
+		=> hardwareAbstraction.ConfigureHardwareInterrupt(route, activeLow, levelTriggered, firstHandler);
 
 	public static void EnableHardwareInterrupt(byte irq) => hardwareAbstraction.EnableHardwareInterrupt(irq);
 
@@ -47,6 +53,9 @@ public static class HAL
 
 	[NoSafePoint]
 	public static void RestoreInterrupts(uint state) => hardwareAbstraction.RestoreInterrupts(state);
+
+	[NoSafePoint]
+	public static void ServicePendingShootdown() => hardwareAbstraction.ServicePendingShootdown();
 
 	public static void Sleep(uint milliseconds) => hardwareAbstraction.Sleep(milliseconds);
 
@@ -91,6 +100,7 @@ public static class HAL
 
 	public static uint In32(ushort address) => hardwareAbstraction.In32(address);
 
+	[NoSafePoint]
 	public static void Out8(ushort address, byte data) => hardwareAbstraction.Out8(address, data);
 
 	public static void Out16(ushort address, ushort data) => hardwareAbstraction.Out16(address, data);

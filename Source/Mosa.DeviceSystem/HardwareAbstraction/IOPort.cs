@@ -54,6 +54,7 @@ public struct IOPortReadWrite
 
 	public uint Read32() => HAL.In32(Address);
 
+	[Mosa.Runtime.NoSafePoint]
 	public void Write8(byte data) => HAL.Out8(Address, data);
 
 	public void Write16(ushort data) => HAL.Out16(Address, data);

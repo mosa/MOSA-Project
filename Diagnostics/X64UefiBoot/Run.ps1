@@ -42,7 +42,8 @@ param(
 	[switch] $UnexpectedVectorProbe,
 	[switch] $ProtectedMappingProbe,
 	[switch] $NonCanonicalMappingProbe,
-	[switch] $ProtectedFrameProbe
+	[switch] $ProtectedFrameProbe,
+	[string] $SerialOutput
 )
 
 $ErrorActionPreference = 'Stop'
@@ -340,7 +341,14 @@ if ($SchedulerProbe) {
 		Start-Sleep -Milliseconds 200
 	}
 	if (!$probesComplete -or ($expectFatal -and !$faultComplete)) { throw "Timed out waiting for kernel startup and interrupt probes. Serial output: $output" }
-	if ($ApIpiProbe -and !$ApIpiFailureProbe -and !$ApIpiLateProbe -and !$ApIpiPreflightFailureProbe -and !$ApIpiCleanupFailureProbe -and !$ApTlbFailureProbe -and $output -notmatch $apIpiPattern) { throw "Missing AP IPI completion count: $output" }
+	if ($ApIpiProbe -and !$ApIpiFailureProbe -and !$ApIpiLateProbe -and !$ApIpiPreflightFailureProbe -and !$ApIpiCleanupFailureProbe -and !$ApTlbFailureProbe) {
+		if ($output -notmatch $apIpiPattern) { throw "Missing AP IPI completion count: $output" }
+		for ($id = 1; $id -lt $Processors; $id++) {
+			if ($output -notmatch "(?m)^ipi\.roundtrip apic_id=$id slot=\d+ sent=2 received=2\r?$") {
+				throw "Missing IPI round-trip counters for APIC ID ${id}: $output"
+			}
+		}
+	}
 	if ($ApTlbProbe -and !$ApTlbFailureProbe) {
 		for ($id = 1; $id -lt $Processors; $id++) {
 			$pattern = "(?m)^x64\.AP: TLB remap and IPI invalidation verified for ID: $id\r?$"
@@ -444,6 +452,9 @@ if ($SchedulerProbe) {
 finally {
 	if ($client) { $client.Close() }
 	if ($process -and !$process.HasExited) { Stop-Process -Id $process.Id; $process.WaitForExit() }
+	if ($SerialOutput -and (Test-Path -LiteralPath $serial)) {
+		Copy-Item -LiteralPath $serial -Destination $SerialOutput -Force
+	}
 	foreach ($file in @($image, $binary, $serial, $screen)) {
 		if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file -Force }
 	}

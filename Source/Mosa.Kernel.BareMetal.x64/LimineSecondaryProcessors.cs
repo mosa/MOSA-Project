@@ -632,6 +632,10 @@ public static class LimineSecondaryProcessors
 					Debug.WriteLineM1("E", "smp", "probe.ipi_completion_failed", "apic_id", (ulong)id);
 					Debug.Fatal();
 				}
+				if (managedIpiProbe)
+					Debug.WriteLine("ipi.roundtrip apic_id=" + id + " slot=" + LimineProcessorValidator.GetSlot(processorSlots, id) +
+						" sent=" + ApIpiProbe.SentCount + " received=" + ApIpiProbe.ReceivedCount);
+
 				if (managedApicRegisterProbe && !PageTable.FinishSecondaryApicProbe(managedMtrrAddress, managedMtrrPat,
 					managedMtrrType, managedApicMapping, mappingState))
 				{

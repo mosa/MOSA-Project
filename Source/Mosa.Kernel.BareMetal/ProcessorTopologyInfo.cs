@@ -10,15 +10,25 @@ public readonly struct ProcessorTopologyInfo
 	public const ulong UnknownCacheSize = ulong.MaxValue;
 
 	public int Slot { get; }
+
 	public uint ApicId { get; }
+
 	public uint PackageId { get; }
+
 	public uint CoreId { get; }
+
 	public uint SiblingGroup { get; }
+
 	public uint SiblingIndex { get; }
+
 	public uint PlacementRank { get; }
+
 	public byte CoreType { get; }
+
 	public ulong L1DataCacheBytes { get; }
+
 	public ulong L1InstructionCacheBytes { get; }
+
 	public ulong L2CacheBytes { get; }
 
 	public ProcessorTopologyInfo(int slot, uint apicId, uint packageId, uint coreId, uint siblingGroup,

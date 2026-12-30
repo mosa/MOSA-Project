@@ -21,6 +21,12 @@ public class UnitTest
 
 	public object Expected => UnitTestInfo.Expected;
 
+	public Type ExpectedTerminationException => UnitTestInfo.ExpectedTerminationException;
+
+	public ulong ExpectedTerminationTrace => UnitTestInfo.ExpectedTerminationTrace;
+
+	public bool ExpectsTermination => UnitTestInfo.ExpectsTermination;
+
 	public MosaMethod MosaMethod => LinkerMethodInfo.MosaMethod;
 
 	public IntPtr MosaMethodAddress => LinkerMethodInfo.MosaMethodAddress;

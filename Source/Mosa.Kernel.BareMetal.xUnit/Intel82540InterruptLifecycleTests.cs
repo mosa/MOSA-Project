@@ -100,7 +100,83 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			Assert.Equal(DeviceStatus.Offline, device.Status);
 			Assert.Equal(0xD8u, ConstrainedPointer.Writes[^3].Offset);
 			Assert.Equal(uint.MaxValue, ConstrainedPointer.Writes[^3].Value);
+			var writesAfterStop = ConstrainedPointer.Writes.Count;
+			driver.OnInterruptRegistered();
+			Assert.Equal(writesAfterStop, ConstrainedPointer.Writes.Count);
 			ConstrainedPointer.Writes = null;
+		}
+
+		[Fact]
+		public void InterruptCauseReadWaitsForStopToFinish()
+		{
+			var memory = new byte[0x6000];
+			Pointer.Memory = memory;
+			new Pointer(0).Store32(0xC0, 1);
+			var device = new Device { Status = DeviceStatus.Online };
+			var driver = new IntelEthernetController82540EM { Device = device };
+			var field = typeof(IntelEthernetController82540EM).GetField("registers", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+			field.SetValue(driver, new ConstrainedPointer(new Pointer(0), 0x6000));
+			using var stopping = new System.Threading.ManualResetEventSlim();
+			using var release = new System.Threading.ManualResetEventSlim();
+			using var interruptContended = new System.Threading.ManualResetEventSlim();
+			var causeReads = 0;
+			var stop = Task.Factory.StartNew(() =>
+			{
+				Pointer.Memory = memory;
+				Pointer.ObserveWrite = (address, value, width) =>
+				{
+					if (address == 0xD8)
+					{
+						stopping.Set();
+						if (!release.Wait(TimeSpan.FromSeconds(30)))
+							throw new TimeoutException("Stop was not released");
+					}
+				};
+
+				try { driver.Stop(); }
+				finally { Pointer.ObserveWrite = null; }
+			}, System.Threading.CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+			Task<bool> interrupt = null;
+			try
+			{
+				Assert.True(stopping.Wait(TimeSpan.FromSeconds(10)));
+				interrupt = Task.Factory.StartNew(() =>
+				{
+					Pointer.Memory = memory;
+					Pointer.TransformRead32 = (address, value) =>
+					{
+						if (address == 0xC0)
+							System.Threading.Interlocked.Increment(ref causeReads);
+
+						return value;
+					};
+					HAL.OnServicePendingShootdown = () =>
+					{
+						HAL.OnServicePendingShootdown = null;
+						interruptContended.Set();
+					};
+
+					try { return driver.OnInterrupt(); }
+					finally
+					{
+						HAL.OnServicePendingShootdown = null;
+						Pointer.TransformRead32 = null;
+					}
+				}, System.Threading.CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+				Assert.True(interruptContended.Wait(TimeSpan.FromSeconds(10)));
+				Assert.False(interrupt.IsCompleted);
+				Assert.Equal(0, System.Threading.Interlocked.CompareExchange(ref causeReads, 0, 0));
+			}
+			finally
+			{
+				release.Set();
+				var workers = interrupt == null ? new Task[] { stop } : new Task[] { stop, interrupt };
+				Assert.True(Task.WaitAll(workers, TimeSpan.FromSeconds(10)));
+			}
+
+			Assert.True(interrupt.Result);
+			Assert.Equal(1, causeReads);
 		}
 
 		[Theory]

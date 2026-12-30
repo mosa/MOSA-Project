@@ -46,101 +46,134 @@ public static partial class IDT
 	}
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static void IRQ0() { Intrinsic.SuppressStackFrame(); Native.IRQ0(); }
+	private static void IRQ0()
+	{ Intrinsic.SuppressStackFrame(); Native.IRQ0(); }
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static void IRQ1() { Intrinsic.SuppressStackFrame(); Native.IRQ1(); }
+	private static void IRQ1()
+	{ Intrinsic.SuppressStackFrame(); Native.IRQ1(); }
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static void IRQ2() { Intrinsic.SuppressStackFrame(); Native.IRQ2(); }
+	private static void IRQ2()
+	{ Intrinsic.SuppressStackFrame(); Native.IRQ2(); }
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static void IRQ3() { Intrinsic.SuppressStackFrame(); Native.IRQ3(); }
+	private static void IRQ3()
+	{ Intrinsic.SuppressStackFrame(); Native.IRQ3(); }
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static void IRQ4() { Intrinsic.SuppressStackFrame(); Native.IRQ4(); }
+	private static void IRQ4()
+	{ Intrinsic.SuppressStackFrame(); Native.IRQ4(); }
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static void IRQ5() { Intrinsic.SuppressStackFrame(); Native.IRQ5(); }
+	private static void IRQ5()
+	{ Intrinsic.SuppressStackFrame(); Native.IRQ5(); }
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static void IRQ6() { Intrinsic.SuppressStackFrame(); Native.IRQ6(); }
+	private static void IRQ6()
+	{ Intrinsic.SuppressStackFrame(); Native.IRQ6(); }
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static void IRQ7() { Intrinsic.SuppressStackFrame(); Native.IRQ7(); }
+	private static void IRQ7()
+	{ Intrinsic.SuppressStackFrame(); Native.IRQ7(); }
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static void IRQ8() { Intrinsic.SuppressStackFrame(); Native.IRQ8(); }
+	private static void IRQ8()
+	{ Intrinsic.SuppressStackFrame(); Native.IRQ8(); }
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static void IRQ9() { Intrinsic.SuppressStackFrame(); Native.IRQ9(); }
+	private static void IRQ9()
+	{ Intrinsic.SuppressStackFrame(); Native.IRQ9(); }
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static void IRQ10() { Intrinsic.SuppressStackFrame(); Native.IRQ10(); }
+	private static void IRQ10()
+	{ Intrinsic.SuppressStackFrame(); Native.IRQ10(); }
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static void IRQ11() { Intrinsic.SuppressStackFrame(); Native.IRQ11(); }
+	private static void IRQ11()
+	{ Intrinsic.SuppressStackFrame(); Native.IRQ11(); }
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static void IRQ12() { Intrinsic.SuppressStackFrame(); Native.IRQ12(); }
+	private static void IRQ12()
+	{ Intrinsic.SuppressStackFrame(); Native.IRQ12(); }
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static void IRQ13() { Intrinsic.SuppressStackFrame(); Native.IRQ13(); }
+	private static void IRQ13()
+	{ Intrinsic.SuppressStackFrame(); Native.IRQ13(); }
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static void IRQ14() { Intrinsic.SuppressStackFrame(); Native.IRQ14(); }
+	private static void IRQ14()
+	{ Intrinsic.SuppressStackFrame(); Native.IRQ14(); }
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static void IRQ15() { Intrinsic.SuppressStackFrame(); Native.IRQ15(); }
+	private static void IRQ15()
+	{ Intrinsic.SuppressStackFrame(); Native.IRQ15(); }
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static void IRQ16() { Intrinsic.SuppressStackFrame(); Native.IRQ16(); }
+	private static void IRQ16()
+	{ Intrinsic.SuppressStackFrame(); Native.IRQ16(); }
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static void IRQ17() { Intrinsic.SuppressStackFrame(); Native.IRQ17(); }
+	private static void IRQ17()
+	{ Intrinsic.SuppressStackFrame(); Native.IRQ17(); }
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static void IRQ18() { Intrinsic.SuppressStackFrame(); Native.IRQ18(); }
+	private static void IRQ18()
+	{ Intrinsic.SuppressStackFrame(); Native.IRQ18(); }
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static void IRQ19() { Intrinsic.SuppressStackFrame(); Native.IRQ19(); }
+	private static void IRQ19()
+	{ Intrinsic.SuppressStackFrame(); Native.IRQ19(); }
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static void IRQ20() { Intrinsic.SuppressStackFrame(); Native.IRQ20(); }
+	private static void IRQ20()
+	{ Intrinsic.SuppressStackFrame(); Native.IRQ20(); }
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static void IRQ21() { Intrinsic.SuppressStackFrame(); Native.IRQ21(); }
+	private static void IRQ21()
+	{ Intrinsic.SuppressStackFrame(); Native.IRQ21(); }
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static void IRQ22() { Intrinsic.SuppressStackFrame(); Native.IRQ22(); }
+	private static void IRQ22()
+	{ Intrinsic.SuppressStackFrame(); Native.IRQ22(); }
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static void IRQ23() { Intrinsic.SuppressStackFrame(); Native.IRQ23(); }
+	private static void IRQ23()
+	{ Intrinsic.SuppressStackFrame(); Native.IRQ23(); }
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static void IRQ24() { Intrinsic.SuppressStackFrame(); Native.IRQ24(); }
+	private static void IRQ24()
+	{ Intrinsic.SuppressStackFrame(); Native.IRQ24(); }
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static void IRQ25() { Intrinsic.SuppressStackFrame(); Native.IRQ25(); }
+	private static void IRQ25()
+	{ Intrinsic.SuppressStackFrame(); Native.IRQ25(); }
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static void IRQ26() { Intrinsic.SuppressStackFrame(); Native.IRQ26(); }
+	private static void IRQ26()
+	{ Intrinsic.SuppressStackFrame(); Native.IRQ26(); }
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static void IRQ27() { Intrinsic.SuppressStackFrame(); Native.IRQ27(); }
+	private static void IRQ27()
+	{ Intrinsic.SuppressStackFrame(); Native.IRQ27(); }
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static void IRQ28() { Intrinsic.SuppressStackFrame(); Native.IRQ28(); }
+	private static void IRQ28()
+	{ Intrinsic.SuppressStackFrame(); Native.IRQ28(); }
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static void IRQ29() { Intrinsic.SuppressStackFrame(); Native.IRQ29(); }
+	private static void IRQ29()
+	{ Intrinsic.SuppressStackFrame(); Native.IRQ29(); }
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static void IRQ30() { Intrinsic.SuppressStackFrame(); Native.IRQ30(); }
+	private static void IRQ30()
+	{ Intrinsic.SuppressStackFrame(); Native.IRQ30(); }
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static void IRQ31() { Intrinsic.SuppressStackFrame(); Native.IRQ31(); }
+	private static void IRQ31()
+	{ Intrinsic.SuppressStackFrame(); Native.IRQ31(); }
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	private static void IRQ48() { Intrinsic.SuppressStackFrame(); Native.IRQ48(); }
+	private static void IRQ48()
+	{ Intrinsic.SuppressStackFrame(); Native.IRQ48(); }
 }

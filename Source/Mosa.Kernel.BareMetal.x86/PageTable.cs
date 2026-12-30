@@ -18,6 +18,7 @@ internal static class PageTable
 
 	private static Pointer localApicMapping;
 	private static Pointer microvmIoApicMapping;
+	private static Pointer[] ioApicMappings;
 	private static bool localApicMappingVerified;
 	private static bool trampolineMappingsProtected;
 	private static bool startupMappingsProtected;
@@ -84,6 +85,7 @@ internal static class PageTable
 		trampolineMappingsProtected = true;
 		MapLocalApic();
 		MapMicrovmIoApic();
+		MapFirmwareIoApics();
 		if (!BootClock.Address.IsNull)
 		{
 			var address = BootClock.Address.ToUInt32();
@@ -164,7 +166,7 @@ internal static class PageTable
 		if ((apicBase & LocalAPIC.IA32_APIC_BASE_MSR_X2APIC) != 0 || (apicBase >> 32) != 0)
 			return false;
 		var address = apicBase & addressMask;
-		if (address > uint.MaxValue || !TryMapMicrovmDevicePage((uint)address, out mapping))
+		if (address > uint.MaxValue || !TryMapApicDevicePage((uint)address, out mapping))
 			return false;
 		return true;
 	}
@@ -175,11 +177,37 @@ internal static class PageTable
 		if (!MicrovmInterruptController.IsSupportedProfile)
 			return;
 		const uint address = 0xFEC00000;
-		if (TryMapMicrovmDevicePage(address, out var mapping))
+		if (TryMapApicDevicePage(address, out var mapping))
 			microvmIoApicMapping = mapping;
 	}
 
-	private static bool TryMapMicrovmDevicePage(uint address, out Pointer mapping)
+	private static void MapFirmwareIoApics()
+	{
+		ioApicMappings = null;
+		var inventory = AcpiProcessorDiscovery.Inventory;
+		if (MicrovmInterruptController.IsSupportedProfile || inventory == null || inventory.IoApics.Length == 0)
+			return;
+
+		var mappings = new Pointer[inventory.IoApics.Length];
+		for (var index = 0; index < mappings.Length; index++)
+		{
+			var address = inventory.IoApics[index].Address;
+			if ((!BootClock.Address.IsNull && (BootClock.Address.ToUInt32() & 0xFFFFF000u) == address) ||
+				!TryMapApicDevicePage(address, out mappings[index]))
+			{
+				for (var previous = 0; previous < index; previous++)
+					PageTables.Store32(mappings[previous].ToUInt32() >> 10, 0);
+
+				Debug.WriteLineM1("E", "memory", "x86_ioapic.mapping_failed", "index", (ulong)index);
+				return;
+			}
+		}
+
+		ioApicMappings = mappings;
+		Debug.WriteLineM1("I", "memory", "x86_ioapic.mappings_prepared", "count", (ulong)mappings.Length);
+	}
+
+	private static bool TryMapApicDevicePage(uint address, out Pointer mapping)
 	{
 		mapping = Pointer.Zero;
 		const uint patFeature = 1u << 16;
@@ -341,6 +369,13 @@ internal static class PageTable
 		if (faultMappingsProtected && StartupMappingVerifier.OverlapsFrames(faultMetadataStart.ToUInt32(), faultMetadataSize, frame, count))
 			return true;
 
+		if (ioApicMappings != null)
+		{
+			for (var index = 0; index < ioApicMappings.Length; index++)
+				if (StartupMappingVerifier.OverlapsFrames(ioApicMappings[index].ToUInt32(), Page.Size, frame, count))
+					return true;
+		}
+
 		for (var index = 0; index < ProcessorTopology.Count; index++)
 		{
 			if (StartupMappingVerifier.OverlapsFrames(ProcessorTopology.GetTrampolineCandidate(index).ToUInt32(), Page.Size, frame, count) ||
@@ -377,6 +412,29 @@ internal static class PageTable
 			return false;
 
 		mapping = localApicMapping;
+		return true;
+	}
+
+	internal static bool TryGetVerifiedIoApicMapping(int index, out Pointer mapping)
+	{
+		const uint addressMask = 0xFFFFF000u;
+		const uint pageFlags = Constant.Present | Constant.ReadWrite | Constant.WriteThrough | Constant.CacheDisable;
+		const uint relevantFlags = pageFlags | Constant.UserSupervisor | (1u << 7);
+		mapping = Pointer.Zero;
+		if (ioApicMappings == null || index < 0 || index >= ioApicMappings.Length ||
+			(Native.GetCR0() & 0x80000000u) == 0 || (Native.GetCR3() & addressMask) != PageDirectory.ToUInt32())
+			return false;
+
+		var address = ioApicMappings[index].ToUInt32();
+		var expectedTable = PageTables.ToUInt32() + ((address >> 22) * Page.Size);
+		var directory = PageDirectory.Load32((address >> 22) << 2);
+		var entry = PageTables.Load32(address >> 10);
+		if ((directory & (addressMask | Constant.Present | (1u << 7))) != (expectedTable | Constant.Present) ||
+			(entry & (addressMask | relevantFlags)) != (address | pageFlags) ||
+			((Native.CpuIdEDX(1, 0) & (1u << 16)) != 0 && ((MSR.GetMSR(0x277) >> 24) & 0xFF) != 0))
+			return false;
+
+		mapping = ioApicMappings[index];
 		return true;
 	}
 
@@ -514,6 +572,12 @@ internal static class PageTable
 			return true;
 		if (!microvmIoApicMapping.IsNull && (virtualPage == microvmIoApicMapping.ToUInt32() || physicalPage == microvmIoApicMapping.ToUInt32()))
 			return true;
+		if (ioApicMappings != null)
+		{
+			for (var index = 0; index < ioApicMappings.Length; index++)
+				if (virtualPage == ioApicMappings[index].ToUInt32() || physicalPage == ioApicMappings[index].ToUInt32())
+					return true;
+		}
 		if (!BootClock.Address.IsNull && (virtualPage == (BootClock.Address.ToUInt32() & 0xFFFFF000u) || physicalPage == (BootClock.Address.ToUInt32() & 0xFFFFF000u)))
 			return true;
 		if (StartupMappingVerifier.ContainsPage(PageDirectory.ToUInt32(), Page.Size, virtualPage) ||
@@ -620,6 +684,12 @@ internal static class PageTable
 				return;
 			if (!microvmIoApicMapping.IsNull && !CheckMicrovmDeviceMapping(microvmIoApicMapping, virtualPage, physicalPage, present))
 				return;
+			if (ioApicMappings != null)
+			{
+				for (var index = 0; index < ioApicMappings.Length; index++)
+					if (!CheckMicrovmDeviceMapping(ioApicMappings[index], virtualPage, physicalPage, present))
+						return;
+			}
 
 			PageTables.Store32(virtualPage >> 10, physicalPage | (present ? Constant.Present : 0x0u) | Constant.ReadWrite | Constant.UserSupervisor);
 			modified = true;

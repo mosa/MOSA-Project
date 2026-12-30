@@ -1,8 +1,6 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
-using Mosa.Kernel.BareMetal;
 using Mosa.Kernel.BareMetal.BootMemory;
-using Mosa.Kernel.BareMetal.Intel;
 using Mosa.Runtime;
 using Mosa.Runtime.x64;
 
@@ -23,10 +21,15 @@ public static class LimineBoot
 	private static ulong initialHeapAddress;
 
 	internal static ulong BootReserveAddress => bootReserveAddress;
+
 	internal static ulong BootReservedSize => BootReserveSize;
+
 	internal static ulong InitialHeapAddress => initialHeapAddress;
+
 	internal static ulong DirectMapOffset => directMapOffset;
+
 	internal static Pointer FramebufferResponse => new(framebufferResponse);
+
 	internal static bool SmpRequested => smpRequested;
 
 	public static void Initialize(ulong request)
@@ -78,6 +81,32 @@ public static class LimineBoot
 				return true;
 		}
 		return false;
+	}
+
+	internal static bool IsDeviceMemoryRangeAllowed(ulong address, ulong size)
+	{
+		if (memoryMapResponse == 0 || !BootMemoryMapMath.IsDeviceRangeAllowed(address, size, 0, 1))
+			return false;
+
+		var count = Read64(memoryMapResponse + 8);
+		var entries = Read64(memoryMapResponse + 16);
+		if (entries == 0 || count > int.MaxValue)
+			return false;
+
+		for (var index = 0UL; index < count; index++)
+		{
+			var entry = Read64(entries + index * 8);
+			if (entry == 0)
+				return false;
+
+			var start = Read64(entry);
+			var length = Read64(entry + 8);
+			if (length > ulong.MaxValue - start ||
+				(Read64(entry + 16) != 1 && !BootMemoryMapMath.IsDeviceRangeAllowed(address, size, start, length)))
+				return false;
+		}
+
+		return true;
 	}
 
 	internal static Pointer GetVirtualAddressFromPhysical(Pointer address)

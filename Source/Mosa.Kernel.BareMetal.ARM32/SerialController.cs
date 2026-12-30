@@ -21,6 +21,8 @@ public static class SerialController
 
 	internal static Pointer UARTBase;
 
+	public static Pointer UART { [NoSafePoint] get => UARTBase; }
+
 	public static void Setup()
 	{
 		UARTBase = new Pointer(SystemBoard.BoardType == BoardType.RaspberryPi2 ? 0x3F201000 : 0x20201000);

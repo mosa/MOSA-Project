@@ -7,13 +7,18 @@ namespace Mosa.Compiler.Framework;
 /// </summary>
 public sealed class ExceptionFuncletRegion
 {
-	public ExceptionFuncletRegion(int clauseIndex, BasicBlock entryBlock)
+	public ExceptionFuncletRegion(int clauseIndex, Node entryInstruction, int filterStart, int filterEnd)
 	{
 		ClauseIndex = clauseIndex;
-		EntryBlock = entryBlock;
+		EntryInstruction = entryInstruction;
+		FilterStart = filterStart;
+		FilterEnd = filterEnd;
 	}
 
 	public int ClauseIndex { get; }
-	public BasicBlock EntryBlock { get; }
-	public List<BasicBlock> ReturnBlocks { get; } = new();
+	public Node EntryInstruction { get; }
+	public int FilterStart { get; }
+	public int FilterEnd { get; }
+	public List<Node> ReturnInstructions { get; } = new();
+	public HashSet<BasicBlock> OwnedBlocks { get; } = new();
 }

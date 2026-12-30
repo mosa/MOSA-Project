@@ -221,7 +221,7 @@ public readonly struct Pointer
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
 	public static unsafe Pointer operator +(Pointer pointer, int offset)
 	{
-		return new Pointer(pointer.ToInt64() + (uint)offset);
+		return new Pointer(pointer.ToInt64() + offset);
 	}
 
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]

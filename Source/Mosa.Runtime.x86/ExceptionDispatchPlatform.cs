@@ -15,6 +15,9 @@ internal sealed class ExceptionDispatchPlatform : Runtime.ExceptionDispatchPlatf
 	public override void FrameJump(Pointer address, Pointer stack, Pointer frame, Pointer exceptionObject)
 		=> Native.FrameJump(address, stack, frame, exceptionObject.ToInt32());
 
+	public override void LocalHandlerJump(Pointer address, Pointer frame, Pointer exceptionObject)
+		=> Native.LocalHandlerJump(address, frame, exceptionObject.ToInt32());
+
 	public override uint CallExceptionFunclet(Pointer address, Pointer frame, ref ExceptionDispatchContext context,
 		int contextSlotOffset, int objectSlotOffset, Pointer exceptionObject)
 		=> Native.CallExceptionFunclet(address, frame, ref context, contextSlotOffset, objectSlotOffset, exceptionObject);

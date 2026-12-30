@@ -1,0 +1,42 @@
+digraph "MOSA Exception Dispatch"
+{
+	graph [rankdir=TB, bgcolor="transparent"];
+	node [shape=box, style="rounded,filled", fillcolor="#eef4fb", fontname="Helvetica"];
+	edge [fontname="Helvetica", fontsize=10];
+
+	throw [label="Throw or replacement exception"];
+	active [label="Inspect suspended dispatch state", shape=diamond, fillcolor="#fff2cc"];
+	filter [label="Active filter boundary reached", shape=diamond, fillcolor="#fff2cc"];
+	resume [label="Resume owning filter dispatcher"];
+	search [label="Search frames using actual call-site PCs"];
+	found [label="Handler accepted?", shape=diamond, fillcolor="#fff2cc"];
+	unhandled [label="Unhandled exception", fillcolor="#f4cccc"];
+	unwind [label="Unwind frames in nesting order"];
+	cleanup [label="Cleanup required?", shape=diamond, fillcolor="#fff2cc"];
+	call [label="Call finally/fault funclet"];
+	local [label="Handler local to active cleanup?", shape=diamond, fillcolor="#fff2cc"];
+	localJump [label="LocalHandlerJump\npreserve nested-dispatch SP"];
+	restore [label="Restore previous hidden slots\nmark cleanup abandoned"];
+	frameJump [label="FrameJump to accepted handler"];
+	enter [label="Enter accepted handler", fillcolor="#d9ead3"];
+
+	throw -> active;
+	active -> filter [label="filter active"];
+	active -> search [label="otherwise"];
+	filter -> resume [label="yes"];
+	filter -> search [label="no"];
+	resume -> search [label="continue original search"];
+	search -> found;
+	found -> unhandled [label="no"];
+	found -> unwind [label="yes"];
+	unwind -> cleanup;
+	cleanup -> call [label="yes"];
+	call -> cleanup [label="normal return"];
+	call -> throw [label="replacement exception"];
+	cleanup -> local [label="no more cleanups"];
+	local -> localJump [label="yes"];
+	local -> restore [label="no"];
+	localJump -> enter;
+	restore -> frameJump;
+	frameJump -> enter;
+}

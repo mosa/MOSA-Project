@@ -1670,7 +1670,6 @@ public static partial class IDT
 		Intrinsic.SuppressStackFrame();
 		NativeMethods.IRQ255();
 	}
-
 }
 
 internal static class NativeMethods
@@ -2295,5 +2294,4 @@ internal static class NativeMethods
 
 	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ255")]
 	internal static extern void IRQ255();
-
 }

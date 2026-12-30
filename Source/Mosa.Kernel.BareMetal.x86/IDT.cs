@@ -2304,11 +2304,21 @@ public static class IDT
 
 			case Scheduler.IRQ.Clock:
 				var microvmTimer = PitPerformanceTimer.IsRouteActive && MicrovmInterruptController.IsInitialized;
+				var ioApicTimer = IoApicInterrupts.IsActive;
 				if (microvmTimer)
 					PitPerformanceTimer.OnInterrupt();
+				if (ioApicTimer)
+					DeferredIrqDiagnostics.RecordIoApicDelivery(stack.Interrupt);
 				Interrupt?.Invoke(stack.Interrupt, stack.ErrorCode);
-				if (microvmTimer)
+				if (microvmTimer || ioApicTimer)
+				{
 					LocalAPIC.SendEndOfInterrupt();
+					if (ioApicTimer)
+					{
+						DeferredIrqDiagnostics.RecordIoApicEoi(stack.Interrupt);
+						DeferredIrqDiagnostics.RecordIoApicFinish(stack.Interrupt);
+					}
+				}
 				else
 					PIC.SendEndOfInterrupt(stack.Interrupt);
 				BareMetal.Scheduler.ClockInterrupt(stackStatePointer);
@@ -2356,9 +2366,21 @@ public static class IDT
 				break;
 
 			case LocalAPIC.SpuriousVector:
+				DeferredIrqDiagnostics.RecordSpurious();
 				return;
 
 			default:
+				if (IoApicInterrupts.GetRouteForVector(stack.Interrupt) >= 0)
+				{
+					DeferredIrqDiagnostics.RecordIoApicDelivery(stack.Interrupt);
+					Interrupt?.Invoke(stack.Interrupt, stack.ErrorCode);
+					BareMetal.InterruptManager.ProcessInterrupt(stack.Interrupt, stack.ErrorCode);
+					LocalAPIC.SendEndOfInterrupt();
+					DeferredIrqDiagnostics.RecordIoApicEoi(stack.Interrupt);
+					DeferredIrqDiagnostics.RecordIoApicFinish(stack.Interrupt);
+					return;
+				}
+
 				Interrupt?.Invoke(stack.Interrupt, stack.ErrorCode);
 				BareMetal.InterruptManager.ProcessInterrupt(stack.Interrupt, stack.ErrorCode);
 				break;

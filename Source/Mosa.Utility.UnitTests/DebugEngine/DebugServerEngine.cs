@@ -9,6 +9,7 @@ public delegate void CallBack(Stream source, int id, ulong value);
 public sealed class DebugServerEngine
 {
 	private Stream stream;
+	private long connectionGeneration;
 	private readonly object transportLock = new();
 
 	private readonly List<byte> SendBuffer = new(2048);
@@ -36,6 +37,8 @@ public sealed class DebugServerEngine
 
 	public string ReceiveDiagnostics => $"Received serial bytes: {Interlocked.Read(ref receivedBytes)}; receive error: {receiveError ?? "none"}.";
 
+	public long ConnectionGeneration => Interlocked.Read(ref connectionGeneration);
+
 	public Stream Stream
 	{
 		get => stream;
@@ -44,6 +47,7 @@ public sealed class DebugServerEngine
 			lock (transportLock)
 			{
 				stream = value;
+				Interlocked.Increment(ref connectionGeneration);
 				pendingBatches.Clear();
 				activeBatchLastId = 0;
 				Interlocked.Exchange(ref receivedBytes, 0);
@@ -80,6 +84,7 @@ public sealed class DebugServerEngine
 		{
 			var oldStream = stream;
 			stream = null;
+			Interlocked.Increment(ref connectionGeneration);
 			pendingBatches.Clear();
 			activeBatchLastId = 0;
 			oldStream?.Close();
@@ -91,15 +96,15 @@ public sealed class DebugServerEngine
 		Dispatch = dispatch;
 	}
 
-	public void Send(List<UnitTest> unittests)
+	public bool Send(List<UnitTest> unittests)
 	{
 		if (unittests.Count == 0)
-			return;
+			return true;
 
 		lock (transportLock)
 		{
 			if (!IsConnected)
-				return;
+				return false;
 
 			SendBuffer.Clear();
 
@@ -130,6 +135,8 @@ public sealed class DebugServerEngine
 			{
 				stream.Write(SendBuffer.ToArray());
 			}
+
+			return true;
 		}
 	}
 

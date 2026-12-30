@@ -1,7 +1,5 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
-using Mosa.Kernel.BareMetal;
-
 namespace Mosa.Kernel.BareMetal.x64;
 
 internal static class BiosInformation

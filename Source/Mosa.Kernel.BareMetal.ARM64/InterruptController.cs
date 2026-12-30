@@ -1,6 +1,5 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
-using Mosa.Kernel.BareMetal;
 using Mosa.Runtime;
 using Mosa.Runtime.ARM64;
 
@@ -143,12 +142,15 @@ internal static class InterruptController
 					case 0:
 						BareMetal.Scheduler.ClockInterrupt(context);
 						return;
+
 					case 1:
 						BareMetal.Scheduler.YieldCurrentThread(context);
 						return;
+
 					case 2:
 						BareMetal.Scheduler.TerminateCurrentThread(context);
 						return;
+
 					case 3:
 						BareMetal.Scheduler.SystemCall(context, new Pointer(context.Load64(0)));
 						return;

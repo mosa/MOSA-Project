@@ -184,6 +184,7 @@ public static class UnitTestEngine
 				stackPointer.Store32(index * 4, value);
 			}
 
+			TerminationObserver.BeginTest(TestID, ComPort);
 			switch (TestResultType)
 			{
 				case 0: Native.FrameCall(TestMethodAddress.ToUInt32()); break;
@@ -193,6 +194,8 @@ public static class UnitTestEngine
 			}
 
 			SendResponse(TestID, TestResult);
+			TerminationObserver.EndTest();
+			TestID = 0;
 
 			ResultReported = true;
 

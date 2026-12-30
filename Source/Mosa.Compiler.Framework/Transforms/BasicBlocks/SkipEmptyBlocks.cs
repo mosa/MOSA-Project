@@ -41,6 +41,9 @@ public class SkipEmptyBlocks : BaseBlockTransform
 			if (!block.IsEmptyBlockWithSingleJump())
 				continue;
 
+			if (!block.ProtectedRegionClauses.Equals(block.NextBlocks[0].ProtectedRegionClauses))
+				continue;
+
 			var hasPhi = isInSSAForm && block.NextBlocks[0].HasPhiInstruction();
 
 			if (hasPhi && (block.PreviousBlocks.Count != 1 || block.NextBlocks[0].PreviousBlocks.Count != 1))

@@ -10,6 +10,7 @@ namespace Mosa.Compiler.Framework.Stages;
 /// Base class for code generation stages.
 /// </summary>
 #pragma warning disable CA1001 // The generated stream is transferred to the linker symbol.
+
 public sealed class CodeGenerationStage : BaseMethodCompilerStage
 {
 	private readonly Counter GeneratedInstructionCount = new("CodeGeneration.Instructions");

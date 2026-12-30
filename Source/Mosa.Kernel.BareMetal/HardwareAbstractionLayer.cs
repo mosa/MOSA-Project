@@ -56,6 +56,11 @@ public class HardwareAbstractionLayer : BaseHardwareAbstraction
 
 	public override void DisableInterrupts() => Platform.Interrupt.Disable();
 
+	public override int ResolveHardwareInterrupt(uint interrupt, bool isa) => Platform.Interrupt.ResolveDeviceIRQ(interrupt, isa);
+
+	public override bool ConfigureHardwareInterrupt(byte route, bool activeLow, bool levelTriggered, bool firstHandler)
+		=> Platform.Interrupt.ConfigureDeviceIRQ(route, activeLow, levelTriggered, firstHandler);
+
 	public override void EnableHardwareInterrupt(byte irq) => Platform.Interrupt.EnableIRQ(irq);
 
 	public override void DisableHardwareInterrupt(byte irq) => Platform.Interrupt.DisableIRQ(irq);
@@ -65,6 +70,9 @@ public class HardwareAbstractionLayer : BaseHardwareAbstraction
 
 	[NoSafePoint]
 	public override void RestoreInterrupts(uint state) => Platform.Interrupt.Restore(state);
+
+	[NoSafePoint]
+	public override void ServicePendingShootdown() => Platform.Interrupt.ServicePendingShootdown();
 
 	public override void ProcessInterrupt(byte irq) => HAL.ProcessInterrupt(irq);
 
@@ -80,7 +88,9 @@ public class HardwareAbstractionLayer : BaseHardwareAbstraction
 	private sealed class PerformanceCounter : IHardwareDelayCounter
 	{
 		public uint Frequency => Platform.GetPerformanceCounterFrequency();
+
 		public uint Mask => Platform.GetPerformanceCounterMask();
+
 		public uint Read() => Platform.ReadPerformanceCounter();
 	}
 
@@ -166,7 +176,6 @@ public class HardwareAbstractionLayer : BaseHardwareAbstraction
 
 	public override void Yield() => Platform.Scheduler.Yield();
 
-
 	[NoSafePoint]
 	public override byte In8(ushort address) => Platform.IO.In8(address);
 
@@ -174,6 +183,7 @@ public class HardwareAbstractionLayer : BaseHardwareAbstraction
 
 	public override uint In32(ushort address) => Platform.IO.In32(address);
 
+	[NoSafePoint]
 	public override void Out8(ushort address, byte data) => Platform.IO.Out8(address, data);
 
 	public override void Out16(ushort address, ushort data) => Platform.IO.Out16(address, data);

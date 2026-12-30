@@ -95,6 +95,7 @@ public static class Platform
 	public static uint ReadPerformanceCounter() => 0;
 
 	public static bool InitializeFallbackPerformanceTimer() => false;
+
 	public static bool IsQemuMicrovmLegacyTimerProfile() => false;
 
 	public static class PageTable
@@ -130,16 +131,33 @@ public static class Platform
 	{
 		public static void BroadcastFixedVector(uint vector)
 		{ }
+
 		public static void Initialize()
 		{ }
 
 		public static void SetHandler(InterruptHandler handler)
 		{ }
 
+		public static void InitializeRouting()
+		{ }
+
 		public static bool SupportsDeferredDispatch() => false;
 
 		[NoSafePoint]
+		public static bool IsIoApicVector(uint interrupt) => false;
+
+		public static bool TryTargetIRQ(uint globalInterrupt, int processorSlot) => false;
+
+		public static bool TryMaskIRQ(uint globalInterrupt, bool masked) => false;
+
+		public static int GetIRQVector(uint globalInterrupt) => -1;
+
+		[NoSafePoint]
 		public static int GetDeviceIRQ(uint interrupt) => -1;
+
+		public static int ResolveDeviceIRQ(uint interrupt, bool isa) => interrupt < 32 ? (int)interrupt : -1;
+
+		public static bool ConfigureDeviceIRQ(byte route, bool activeLow, bool levelTriggered, bool firstHandler) => true;
 
 		public static void Enable()
 		{ }
@@ -172,6 +190,7 @@ public static class Platform
 
 		public static uint In32(ushort address) => 0;
 
+		[NoSafePoint]
 		public static void Out8(ushort address, byte data)
 		{ }
 

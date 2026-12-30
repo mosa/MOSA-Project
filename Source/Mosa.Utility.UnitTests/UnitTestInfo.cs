@@ -17,5 +17,11 @@ public class UnitTestInfo
 
 	public object Expected { get; set; }
 
+	public Type ExpectedTerminationException { get; set; }
+
+	public ulong ExpectedTerminationTrace { get; set; }
+
+	public bool ExpectsTermination => ExpectedTerminationException != null;
+
 	public bool Skip { get; set; }
 }

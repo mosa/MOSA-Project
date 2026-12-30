@@ -165,6 +165,32 @@ public class InterruptQueueTests
 	}
 
 	[Fact]
+	public void CoalescedEnqueueAndWakeCallbackDoNotAllocateAfterSetup()
+	{
+		InterruptQueue.Initialize();
+		var wakeCount = 0;
+		InterruptQueue.SetWorker(() => wakeCount++, null);
+		InterruptQueue.EnqueueCoalesced(1);
+		InterruptQueue.Dequeue();
+		wakeCount = 0;
+
+		var before = System.GC.GetAllocatedBytesForCurrentThread();
+		var allDequeued = true;
+		for (var index = 0; index < 256; index++)
+		{
+			InterruptQueue.EnqueueCoalesced(1);
+			InterruptQueue.EnqueueCoalesced(1);
+			allDequeued &= InterruptQueue.Dequeue() == 1;
+		}
+
+		var allocated = System.GC.GetAllocatedBytesForCurrentThread() - before;
+		Assert.Equal(0, allocated);
+		Assert.Equal(256, wakeCount);
+		Assert.True(allDequeued);
+		Assert.Equal(-1, InterruptQueue.Dequeue());
+	}
+
+	[Fact]
 	public void QueueWrapsWithoutReorderingAndRejectsOverflow()
 	{
 		InterruptQueue.Initialize();

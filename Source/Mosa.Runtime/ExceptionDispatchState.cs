@@ -10,4 +10,5 @@ public struct ExceptionDispatchState
 	public MethodDefinition Method;
 	public ProtectedRegionDefinition Region;
 	public Pointer ProtectedFrame;
+	public uint AddressOffset;
 }

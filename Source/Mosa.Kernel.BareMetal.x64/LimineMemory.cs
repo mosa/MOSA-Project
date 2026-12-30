@@ -1,6 +1,5 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
-using System;
 using Mosa.Runtime;
 using Mosa.Runtime.x64;
 
@@ -24,9 +23,13 @@ internal struct LimineMemoryInfo
 	}
 
 	public ulong MemoryMapResponse { get; }
+
 	public ulong DirectMapResponse { get; }
+
 	public ulong EntryCount { get; }
+
 	public ulong Entries { get; }
+
 	public ulong DirectMapOffset { get; }
 
 	public static bool TryRead(ulong request, out LimineMemoryInfo info, out string error)

@@ -1,5 +1,7 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using Mosa.Compiler.Common.Exceptions;
+
 namespace Mosa.Compiler.Framework.Transforms.Exception;
 
 /// <summary>
@@ -18,9 +20,20 @@ public sealed class FilterStart : BaseExceptionTransform
 		transform.BasicBlocks.RemoveHeaderBlock(context.Block);
 
 		var exceptionVirtualRegister = context.Result;
-		var handler = FindImmediateExceptionHandler(transform, context.Block.Label);
-		var clauseIndex = transform.Method.ExceptionHandlers.IndexOf(handler);
-		transform.MethodCompiler.MethodData.ExceptionFuncletRegions.Add(new ExceptionFuncletRegion(clauseIndex, context.Block));
+		var clauseIndex = context.Block.ExceptionFilterClauseIndex;
+		if (clauseIndex < 0 || !context.Block.ExceptionFilterOwnershipKnown)
+			throw new CompilerException($"Missing exception filter ownership in {transform.Method.FullName}");
+
+		var handler = transform.Method.ExceptionHandlers[clauseIndex];
+		var funclet = new ExceptionFuncletRegion(clauseIndex, context.Node, handler.FilterStart.Value, handler.HandlerStart);
+
+		foreach (var block in transform.BasicBlocks)
+		{
+			if (block.ExceptionFilterClauseIndex == clauseIndex)
+				funclet.OwnedBlocks.Add(block);
+		}
+
+		transform.MethodCompiler.MethodData.ExceptionFuncletRegions.Add(funclet);
 
 		context.SetInstruction(IR.KillAll);
 		context.AppendInstruction(IR.Gen, transform.ExceptionRegister);

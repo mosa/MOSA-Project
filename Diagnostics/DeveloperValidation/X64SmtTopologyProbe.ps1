@@ -104,10 +104,40 @@ function Invoke-Qemu([string]$name, [string]$image, [string]$smp, [int]$expected
 		if ($slotNumbers.Count -ne $expectedSlots -or $apicIds.Count -ne $expectedSlots) {
 			throw "Slot indices or APIC IDs were missing or duplicated for $name."
 		}
-		for ($slot = 1; $slot -lt $expectedSlots; $slot++) {
+		if ($expectedSlots -gt 1) {
+			$prepared = [regex]::Matches($log, '(?m)^topology\.prepared slot=(\d+) startup_slot=(\d+) apic_id=(\d+) stack=([1-9]\d*) gdt=([1-9]\d*) idt=([1-9]\d*) tss=([1-9]\d*) per_cpu=([1-9]\d*)\r?$')
+			if ($prepared.Count -ne $expectedSlots) { throw "Missing prepared processor resources for $name. Serial output:`n$log" }
+			foreach ($entry in $prepared) {
+				$slot = [int]$entry.Groups[1].Value
+				$matching = @($slots | Where-Object { [int]$_.Groups[1].Value -eq $slot -and $_.Groups[2].Value -eq $entry.Groups[3].Value })
+				if ($matching.Count -ne 1) { throw "Prepared resource mapping does not match topology slot $slot for $name." }
+			}
+			foreach ($field in 4..8) {
+				$unique = @($prepared | ForEach-Object { $_.Groups[$field].Value } | Sort-Object -Unique)
+				if ($unique.Count -ne $expectedSlots) { throw "Prepared processor resources are not distinct for $name (field $field)." }
+			}
+		}
+		for ($slot = 0; $slot -lt $expectedSlots; $slot++) {
 			if ($slot -eq $revokedSlot) { continue }
-			if ($log -notmatch "(?m)^topology\.idle slot=$slot ticks=[1-9][0-9]*\r?$") {
+			if ($slot -gt 0 -and $log -notmatch "(?m)^topology\.idle slot=$slot ticks=[1-9][0-9]*\r?$") {
 				throw "Secondary slot $slot did not demonstrate managed idle execution for $name. Serial output:`n$log"
+			}
+			$tick = [regex]::Match($log, "(?m)^topology\.tick slot=$slot before=(\d+) after=(\d+)\r?$")
+			if (!$tick.Success -or [uint32]$tick.Groups[1].Value -eq [uint32]$tick.Groups[2].Value) {
+				throw "Scheduler timer did not advance on slot $slot for $name. Serial output:`n$log"
+			}
+		}
+		if ($expectedStarted -gt 1) {
+			$parallel = [regex]::Matches($log, '(?m)^topology\.parallel slot=(\d+) iterations=(\d+)\r?$')
+			$sum = 0
+			$participating = 0
+			foreach ($entry in $parallel) {
+				$count = [int]$entry.Groups[2].Value
+				$sum += $count
+				if ($count -gt 0) { $participating++ }
+			}
+			if ($parallel.Count -ne $expectedSlots -or $sum -ne 256 -or $participating -lt 2) {
+				throw "ParallelFor did not distribute all 256 iterations across processors for $name. Serial output:`n$log"
 			}
 		}
 		if ($expectedSiblings -gt 1) {

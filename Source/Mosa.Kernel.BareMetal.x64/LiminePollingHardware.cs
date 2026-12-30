@@ -34,6 +34,7 @@ public sealed class LiminePollingHardware : BaseHardwareAbstraction
 	}
 
 	public override uint PageSize => LimineDmaRange.PageSize;
+
 	public override PlatformArchitecture PlatformArchitecture => PlatformArchitecture.X64;
 
 	public static bool TryCreate(ulong request, ulong heapSize, out LiminePollingHardware hardware, out Pointer heapAddress, out LimineMemoryError error)
@@ -137,29 +138,42 @@ public sealed class LiminePollingHardware : BaseHardwareAbstraction
 		=> throw new NotSupportedException("Legacy DMA pointers do not preserve device addresses");
 
 	public override void DisableInterrupts() => Native.Cli();
+
 	public override void EnableInterrupts() => throw new NotSupportedException("The Limine polling path requires interrupts to remain disabled");
+
 	public override uint SaveAndDisableInterrupts()
 	{
 		Native.Cli();
 		return 0;
 	}
+
 	public override void RestoreInterrupts(uint state)
 	{
 		if (state != 0)
 			throw new NotSupportedException("The Limine polling path cannot restore enabled interrupts");
 		Native.Cli();
 	}
+
 	public override void Sleep(uint milliseconds) => throw new NotSupportedException("No monotonic sleep service is available");
+
 	public override void ProcessInterrupt(byte irq) => throw new NotSupportedException("Polling drivers do not process interrupts");
+
 	public override Action GetProcessorPause() => PauseProcessor;
+
 	public override void Yield() => Native.Pause();
+
 	public override void DebugWrite(string message) => Write(message, false);
+
 	public override void DebugWriteHex(ulong value) => WriteHex(value);
+
 	public override void DebugWriteLine(string message) => Write(message, true);
+
 	public override void DebugWriteLineM1(string severity, string component, string eventName, string key, string value)
 		=> DebugWriteLine($"M1 {severity} {component} {eventName} {key}={value}");
+
 	public override void DebugWriteLineM1(string severity, string component, string eventName, string key1, string value1, string key2, ulong value2)
 		=> DebugWriteLine($"M1 {severity} {component} {eventName} {key1}={value1} {key2}={value2}");
+
 	public override void DebugWriteLineM1Hex(string severity, string component, string eventName, string key1, string value1, string key2, ulong value2)
 	{
 		// Allocation-free: this path runs before a general managed heap is available.
@@ -182,6 +196,7 @@ public sealed class LiminePollingHardware : BaseHardwareAbstraction
 		WriteHex(value2);
 		Write(null, true);
 	}
+
 	public override void Abort(string message)
 	{
 		DebugWriteLine("*** HAL Abort *** " + (message ?? "Abort"));
@@ -190,13 +205,19 @@ public sealed class LiminePollingHardware : BaseHardwareAbstraction
 	}
 
 	public override byte In8(ushort address) => Native.In8(address);
+
 	public override ushort In16(ushort address) => Native.In16(address);
+
 	public override uint In32(ushort address) => Native.In32(address);
+
 	public override void Out8(ushort address, byte data) => Native.Out8(address, data);
+
 	public override void Out16(ushort address, ushort data) => Native.Out16(address, data);
+
 	public override void Out32(ushort address, uint data) => Native.Out32(address, data);
 
 	private void Release(ulong physical, uint mappedSize) => dmaRange.Release(physical, mappedSize);
+
 	private static void PauseProcessor() => Native.Pause();
 
 	private static void Write(string message, bool newLine)

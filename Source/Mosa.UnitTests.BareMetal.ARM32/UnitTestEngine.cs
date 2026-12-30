@@ -115,10 +115,12 @@ public static class UnitTestEngine
 	private static void Execute()
 	{
 		Validate();
+		TerminationObserver.BeginTest(id);
 		var result = Invoke();
 		Send32(id);
 		Send32((uint)result);
 		Send32((uint)(result >> 32));
+		TerminationObserver.EndTest();
 	}
 
 	private static void Validate()
@@ -179,4 +181,5 @@ public static class UnitTestEngine
 		SerialController.Write((byte)(value >> 16));
 		SerialController.Write((byte)(value >> 24));
 	}
+
 }

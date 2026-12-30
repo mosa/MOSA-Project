@@ -100,7 +100,7 @@ public class PCIDeviceService : BaseService
 
 		var hardwareResources = driver != null && (driver.PollingOnly || !driver.HasIRQ)
 			? new HardwareResources(ioPortRegions, memoryRegions, (InterruptDescriptor?)null)
-			: new HardwareResources(ioPortRegions, memoryRegions, configuration.IRQ);
+			: new HardwareResources(ioPortRegions, memoryRegions, new InterruptDescriptor(configuration.IRQ, InterruptTrigger.Level, InterruptPolarity.ActiveLow));
 		LogPciDevice(configuration);
 
 		// No driver was found previously

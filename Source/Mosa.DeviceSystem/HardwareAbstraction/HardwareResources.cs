@@ -16,7 +16,9 @@ public sealed class HardwareResources
 
 	public List<IOPortRegion> IOPortRegions { get; }
 
-	public byte IRQ { get; }
+	public byte IRQ => HasInterrupt && !CanRouteInterrupt
+		? throw new InvalidOperationException("The interrupt cannot be represented as a legacy byte IRQ")
+		: HasInterrupt ? (byte)Interrupt.Value.GlobalSystemInterrupt : (byte)0;
 
 	public bool HasInterrupt { get; }
 
@@ -39,7 +41,6 @@ public sealed class HardwareResources
 		Interrupt = interrupt;
 		HasInterrupt = hasInterrupt;
 		CanRouteInterrupt = hasInterrupt && interrupt.Value.GlobalSystemInterrupt <= byte.MaxValue;
-		IRQ = CanRouteInterrupt ? (byte)interrupt.Value.GlobalSystemInterrupt : (byte)0;
 	}
 
 	public IOPortReadWrite GetIOPortReadWrite(byte index, ushort offset) =>

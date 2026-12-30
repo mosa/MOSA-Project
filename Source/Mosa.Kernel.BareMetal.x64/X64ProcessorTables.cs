@@ -1,11 +1,12 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Runtime.InteropServices;
-using Mosa.Kernel.BareMetal.BootMemory;
 using Mosa.Runtime;
 using Mosa.Runtime.x64;
 
 namespace Mosa.Kernel.BareMetal.x64;
+
+#pragma warning disable CA1060 // The MOSA compiler recognizes this intrinsic declaration by its import name.
 
 [NoSafePoint]
 internal static class X64ProcessorTables
@@ -116,6 +117,25 @@ internal static class X64ProcessorTables
 
 	internal static bool ActivateInterrupts(int slot) => idtDescriptors != null && slot >= 0 && slot < idtDescriptors.Length &&
 		IDT.SetupProcessor(idtDescriptors[slot]);
+
+	internal static bool TryGetPreparedState(int slot, out Pointer stack, out Pointer gdt, out Pointer idt, out Pointer taskState, out Pointer perCpu)
+	{
+		stack = Pointer.Zero;
+		gdt = Pointer.Zero;
+		idt = Pointer.Zero;
+		taskState = Pointer.Zero;
+		perCpu = Pointer.Zero;
+		if (gdtDescriptors == null || slot < 0 || slot >= gdtDescriptors.Length || gdtDescriptors[slot].IsNull ||
+			idtDescriptors[slot].IsNull || tss[slot].IsNull || gsData[slot].IsNull)
+			return false;
+
+		gdt = new Pointer(gdtDescriptors[slot].Load64(2));
+		idt = new Pointer(idtDescriptors[slot].Load64(2));
+		taskState = tss[slot];
+		perCpu = gsData[slot];
+		stack = new Pointer(perCpu.Load64(8));
+		return !stack.IsNull && !gdt.IsNull && !idt.IsNull;
+	}
 
 	internal static void SetSlot(int slot, int activeSlot)
 	{

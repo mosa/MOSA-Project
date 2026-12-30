@@ -6,5 +6,6 @@ namespace Mosa.Kernel.BareMetal;
 public interface IScreenConsoleOutput
 {
 	void Write(byte value);
+
 	void Write(string text);
 }

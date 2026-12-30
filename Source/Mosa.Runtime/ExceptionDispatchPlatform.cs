@@ -11,6 +11,8 @@ public abstract class ExceptionDispatchPlatform
 
 	public abstract void FrameJump(Pointer address, Pointer stack, Pointer frame, Pointer exceptionObject);
 
+	public abstract void LocalHandlerJump(Pointer address, Pointer frame, Pointer exceptionObject);
+
 	public abstract uint CallExceptionFunclet(Pointer address, Pointer frame, ref ExceptionDispatchContext context,
 		int contextSlotOffset, int objectSlotOffset, Pointer exceptionObject);
 

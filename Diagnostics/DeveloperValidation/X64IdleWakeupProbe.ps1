@@ -2,6 +2,7 @@
 param(
 	[ValidateRange(0, 9)][int]$Optimization = 2,
 	[switch]$AllowSlowEmulation,
+	[switch]$Soak,
 	[string]$OutputRoot
 )
 
@@ -22,14 +23,19 @@ $app = Join-Path $bin 'Mosa.BareMetal.TestWorld.x64.dll'
 $qemu = Join-Path $root 'Tools\qemu\qemu-system-x86_64.exe'
 $firmware = Join-Path $root 'Tools\qemu\share\edk2-x86_64-code.fd'
 $image = Join-Path $output 'wakeup.img'
-$result = & dotnet $launcher $app -x64 -uefi -img "-o$Optimization" -scanner -check -cores 4 -memory 512 -bootoptions 'x64-wakeup-test=1' -s 'Launcher.Launch=false' -s "Image.ImageFile=$image" -s "DefaultFolder=$output" -s "TemporaryFolder=$output" -s "Image.Folder=$output" 2>&1 | Out-String
+$bootOptions = if ($Soak) { 'x64-wakeup-test=1,x64-wakeup-soak=1' } else { 'x64-wakeup-test=1' }
+$rounds = if ($Soak) { 32768 } else { 32 }
+$processorCounts = if ($Soak) { @(4) } else { @(2, 4, 8) }
+$result = & dotnet $launcher $app -x64 -uefi -img "-o$Optimization" -scanner -check -cores 4 -memory 512 -bootoptions $bootOptions -s 'Launcher.Launch=false' -s "Image.ImageFile=$image" -s "DefaultFolder=$output" -s "TemporaryFolder=$output" -s "Image.Folder=$output" 2>&1 | Out-String
 if ($LASTEXITCODE -ne 0 -or !(Test-Path $image)) { Write-Host $result; throw 'Image build failed.' }
-foreach ($cores in 2, 4, 8) {
+foreach ($cores in $processorCounts) {
 	$serial = Join-Path $output "wakeup-$cores.serial.log"
 	$arguments = @('-machine q35', '-cpu Haswell-v1', '-m 512', "-smp $cores", '-no-reboot', '-display none', '-monitor none', "-serial file:`"$serial`"", "-drive if=pflash,format=raw,readonly=on,file=`"$firmware`"", "-drive format=raw,file=`"$image`"") -join ' '
+	$elapsedBoot = [Diagnostics.Stopwatch]::StartNew()
 	$process = Start-Process -FilePath $qemu -ArgumentList $arguments -PassThru -NoNewWindow
 	try {
-		$deadline = [DateTime]::UtcNow.AddSeconds(90)
+		$timeoutSeconds = if ($Soak) { 300 } else { 90 }
+		$deadline = [DateTime]::UtcNow.AddSeconds($timeoutSeconds)
 		$log = ''
 		while ([DateTime]::UtcNow -lt $deadline -and !$process.HasExited) {
 			if (Test-Path $serial) {
@@ -44,7 +50,15 @@ foreach ($cores in 2, 4, 8) {
 		}
 		for ($slot = 1; $slot -lt $cores; $slot++) {
 			if ($log -notmatch "wakeup\.slot_verified=$slot\b") { throw "Wakeup was not verified for slot $slot with $cores cores." }
+			$counts = [regex]::Match($log, "(?m)^wakeup\.slot slot=$slot rounds=$rounds ipi_rounds=(\d+) no_ipi_rounds=(\d+) sent=(\d+) received=(\d+) busy=0\r?$")
+			if (!$counts.Success -or [int]$counts.Groups[1].Value -lt 1 -or
+				([int]$counts.Groups[1].Value + [int]$counts.Groups[2].Value) -ne $rounds -or
+				[int]$counts.Groups[3].Value -lt [int]$counts.Groups[1].Value -or
+				[int]$counts.Groups[3].Value -ne [int]$counts.Groups[4].Value) {
+				throw "Missing or inconsistent wakeup IPI counts for slot $slot with $cores cores. Serial output:`n$log"
+			}
 		}
+		Write-Host "Wakeup run completed $rounds rounds per AP in $($elapsedBoot.Elapsed.TotalSeconds) seconds including boot."
 		$elapsedMatch = [regex]::Match($log, 'wakeup\.elapsed_ticks=(\d+)')
 		$allocationMatch = [regex]::Match($log, 'wakeup\.stack_allocation_ticks=(\d+)')
 		$frequencyMatch = [regex]::Match($log, 'wakeup\.frequency=(\d+)')

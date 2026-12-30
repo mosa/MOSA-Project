@@ -130,6 +130,7 @@ the interface slot table and interface bitmap instead.
    :widths: 200
 
 	Number of Regions
+	Number of IL Clauses
 	Pointer to Protected Region Definition 1..N
 
 .. csv-table::
@@ -140,7 +141,38 @@ the interface slot table and interface bitmap instead.
 	Region End
 	Region Handler
 	Exception Handler Type
-	Pointer to Exception Type
+	Pointer to Exception Type (null for finally/fault and wildcard filters)
+	Filter Offset (zero for non-filter clauses)
+	Try Region Start
+	Try Region End
+	Clause Index in the IL exception table
+	Parent Try Clause Index (uint.MaxValue when absent)
+	Parent Funclet Clause Index (uint.MaxValue when absent)
+
+Every field occupies one native-pointer-sized word. A logical IL clause can have
+multiple region definitions when its protected address range is discontiguous;
+those definitions share the same clause index. Field 11 was appended for funclet
+ownership and is distinct from field 10's try-region parent. The funclet parent is
+used when deciding whether a replacement-exception handler remains inside an
+active cleanup.
+
+.. csv-table::
+   :header: "Exception Funclet Table"
+   :widths: 200
+
+	Table Size in Bytes
+	Number of Funclet Clauses
+	Funclet Clause 1..N
+	. Clause Index
+	. Number of Address Ranges
+	. Address Range 1..N
+	. . Start Offset (method-relative)
+	. . End Offset (method-relative)
+
+All entries occupy native-pointer-sized words. The method definition references
+this table after its parameter-definition pointers. It describes native filter
+ranges and allows dispatch to verify that an actual call site belongs to the
+active filter clause.
 
 .. csv-table::
    :header: "Interface Slot Table"
@@ -170,7 +202,15 @@ the interface slot table and interface bitmap instead.
 	Pointer to Protected Region Table
 	Pointer to Method GC Data
 	Number of Parameters
+	Exception Dispatch Context Slot Offset
+	Exception Dispatch Object Slot Offset
 	Pointer to Parameter Definition 1..N
+	Pointer to Exception Funclet Table
+
+The two dispatch slot offsets are signed native words containing frame-relative
+offsets. They are zero when the method has no hidden dispatch slots. The exception
+funclet table pointer follows all parameter-definition pointers, so its position
+depends on the parameter count.
 
 .. csv-table::
    :header: "Property Definition"

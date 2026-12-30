@@ -43,7 +43,15 @@ public class StandardKeyboard : BaseDeviceDriver, IKeyboardDevice
 	[Mosa.Runtime.NoSafePoint]
 	public override bool OnInterrupt()
 	{
-		return ReadScanCode();
+		var state = PS2ControllerLock.Enter();
+		try
+		{
+			return ReadScanCode();
+		}
+		finally
+		{
+			PS2ControllerLock.Exit(state);
+		}
 	}
 
 	public override void OnDeferredInterrupt()

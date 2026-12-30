@@ -64,6 +64,20 @@ public class StandardMouse : BaseDeviceDriver, IMouseDevice
 		data = Device.Resources.GetIOPortReadWrite(0, 0);
 		command = Device.Resources.GetIOPortReadWrite(1, 0);
 
+		var state = PS2ControllerLock.Enter();
+		try
+		{
+			InitializeController();
+		}
+		finally
+		{
+			PS2ControllerLock.Exit(state);
+		}
+	}
+
+	[Mosa.Runtime.NoSafePoint]
+	private void InitializeController()
+	{
 		// Enable the auxiliary mouse device
 		WaitReady(WaitType.Write);
 		command.Write8(0xA8);
@@ -95,6 +109,20 @@ public class StandardMouse : BaseDeviceDriver, IMouseDevice
 
 	[Mosa.Runtime.NoSafePoint]
 	public override bool OnInterrupt()
+	{
+		var state = PS2ControllerLock.Enter();
+		try
+		{
+			return CaptureInterrupt();
+		}
+		finally
+		{
+			PS2ControllerLock.Exit(state);
+		}
+	}
+
+	[Mosa.Runtime.NoSafePoint]
+	private bool CaptureInterrupt()
 	{
 		var status = command.Read8();
 		if ((status & 0x21) != 0x21)
@@ -181,6 +209,7 @@ public class StandardMouse : BaseDeviceDriver, IMouseDevice
 
 	#region Private
 
+	[Mosa.Runtime.NoSafePoint]
 	private void WriteRegister(byte value)
 	{
 		WaitReady(WaitType.Write);
@@ -191,18 +220,21 @@ public class StandardMouse : BaseDeviceDriver, IMouseDevice
 		ReadRegister();
 	}
 
+	[Mosa.Runtime.NoSafePoint]
 	private void WriteRegister(byte cmd, byte value)
 	{
 		WriteRegister(cmd);
 		WriteRegister(value);
 	}
 
+	[Mosa.Runtime.NoSafePoint]
 	private byte ReadRegister()
 	{
 		WaitReady(WaitType.Read);
 		return data.Read8();
 	}
 
+	[Mosa.Runtime.NoSafePoint]
 	private void WaitReady(WaitType type)
 	{
 		var timeout = 100000;

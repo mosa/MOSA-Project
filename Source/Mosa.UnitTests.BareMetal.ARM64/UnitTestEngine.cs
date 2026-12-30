@@ -78,10 +78,12 @@ public static class UnitTestEngine
 				payloadOffset = index * PayloadSize;
 				id = batchIds[index];
 				length = batchLengths[index];
+				TerminationObserver.BeginTest(id, serial);
 				var result = Invoke();
 				Send32(id);
 				Send32((uint)result);
 				Send32((uint)(result >> 32));
+				TerminationObserver.EndTest();
 			}
 		}
 	}
