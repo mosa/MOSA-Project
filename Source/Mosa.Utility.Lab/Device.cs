@@ -69,19 +69,19 @@ public sealed class Device
 		internal set
 		{
 			lock (powerLock)
-			lock (LeaseLock)
-			{
-				if (activeRun == value)
-					return;
-
-				if (value != null)
+				lock (LeaseLock)
 				{
-					runLeaseHolder = null;
-					runLeaseExpires = default;
-				}
+					if (activeRun == value)
+						return;
 
-				activeRun = value;
-			}
+					if (value != null)
+					{
+						runLeaseHolder = null;
+						runLeaseExpires = default;
+					}
+
+					activeRun = value;
+				}
 		}
 	}
 
@@ -212,39 +212,39 @@ public sealed class Device
 	public bool TryAcquireLease(Session holder, bool bySelection, out string busyDetail)
 	{
 		lock (powerLock)
-		lock (LeaseLock)
-		{
-			busyDetail = null;
-
-			if (Unregistered)
+			lock (LeaseLock)
 			{
-				busyDetail = $"device {Name} is no longer registered.";
-				return false;
+				busyDetail = null;
+
+				if (Unregistered)
+				{
+					busyDetail = $"device {Name} is no longer registered.";
+					return false;
+				}
+
+				var runHolder = RunLeaseHolder;
+
+				if (runHolder != null && runHolder != holder)
+				{
+					busyDetail = ActiveRun is { } run
+						? $"device {Name} is running run {run.Id}."
+						: $"device {Name} is busy; its run completion grace lapses at {runLeaseExpires:HH:mm:ss}.";
+					return false;
+				}
+
+				if (IsLeased && leaseHolder != holder && runHolder != holder)
+				{
+					busyDetail = leaseBySelection
+						? $"device {Name} is held by another session's selection."
+						: $"device {Name} is busy; its lease lapses at {leaseLastActivity + LeaseWindow:HH:mm:ss}.";
+					return false;
+				}
+
+				leaseHolder = holder;
+				leaseBySelection = bySelection;
+				leaseLastActivity = DateTimeOffset.Now;
+				return true;
 			}
-
-			var runHolder = RunLeaseHolder;
-
-			if (runHolder != null && runHolder != holder)
-			{
-				busyDetail = ActiveRun is { } run
-					? $"device {Name} is running run {run.Id}."
-					: $"device {Name} is busy; its run completion grace lapses at {runLeaseExpires:HH:mm:ss}.";
-				return false;
-			}
-
-			if (IsLeased && leaseHolder != holder && runHolder != holder)
-			{
-				busyDetail = leaseBySelection
-					? $"device {Name} is held by another session's selection."
-					: $"device {Name} is busy; its lease lapses at {leaseLastActivity + LeaseWindow:HH:mm:ss}.";
-				return false;
-			}
-
-			leaseHolder = holder;
-			leaseBySelection = bySelection;
-			leaseLastActivity = DateTimeOffset.Now;
-			return true;
-		}
 	}
 
 	public void TouchLease(Session holder)

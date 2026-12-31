@@ -1,7 +1,7 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
-using Microsoft.Win32;
 using System.Runtime.Versioning;
+using Microsoft.Win32;
 
 namespace Mosa.Utility.Lab;
 

@@ -46,15 +46,19 @@ internal static class SwitchPowerHardware
 				var url = powerSwitch.Kind == "ha-webhook" ? HaUrl(powerSwitch, on) : on ? powerSwitch.UrlOn : powerSwitch.UrlOff;
 				Send(HttpMethod.Post, url, JsonSerializer.Serialize(new { device = powerSwitch.Name }));
 				break;
+
 			case "shelly-gen1":
 				Send(HttpMethod.Get, $"http://{address}/relay/{relay}?turn={state}");
 				break;
+
 			case "shelly-gen2":
 				Send(HttpMethod.Post, $"http://{address}/rpc", JsonSerializer.Serialize(new { id = 1, method = "Switch.Set", @params = new { id = relay, on } }), rpc: true);
 				break;
+
 			case "tasmota":
 				Send(HttpMethod.Get, $"http://{address}/cm?cmnd={Uri.EscapeDataString($"Power{relay} {state.ToUpperInvariant()}")}");
 				break;
+
 			default:
 				throw new LabException("bad-config", "Unsupported power switch kind.");
 		}
