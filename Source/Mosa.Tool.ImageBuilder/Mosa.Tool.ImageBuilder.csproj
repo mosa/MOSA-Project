@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\Mosa.Utility.Pipeline\Mosa.Utility.Pipeline.csproj" />
+	</ItemGroup>
+
+</Project>

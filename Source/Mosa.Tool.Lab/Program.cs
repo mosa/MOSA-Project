@@ -38,36 +38,46 @@ internal static class Program
 					mode = args[i][1..];
 					modeSpecified = true;
 					break;
+
 				case "--home" when i + 1 < args.Length:
 					home = args[++i];
 					homeSpecified = true;
 					break;
+
 				case "--host" when i + 1 < args.Length:
 					host = args[++i];
 					hostSpecified = true;
 					break;
+
 				case "--port" when i + 1 < args.Length && int.TryParse(args[i + 1], out var parsed) && parsed is > 0 and <= 65535:
 					port = parsed;
 					i++;
 					break;
+
 				case "--bind" when i + 1 < args.Length:
 					bind = args[++i];
 					break;
+
 				case "--script" when i + 1 < args.Length:
 					script = args[++i];
 					break;
+
 				case "--no-autorun":
 					noAutorun = true;
 					break;
+
 				case "--no-template-library":
 					noTemplateLibrary = true;
 					break;
+
 				case "--no-power-registry":
 					noPowerRegistry = true;
 					break;
+
 				case "--exit-on-disconnect":
 					exitOnDisconnect = true;
 					break;
+
 				case "--set" when i + 1 < args.Length:
 					var assignment = args[++i];
 					var split = assignment.IndexOf('=');
@@ -77,6 +87,7 @@ internal static class Program
 
 					variables[assignment[..split]] = assignment[(split + 1)..];
 					break;
+
 				default:
 					return Usage();
 			}

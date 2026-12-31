@@ -1,0 +1,924 @@
+# MOSA Build Pipeline Specification
+
+Status: **settled 2026-12-30**. No open items.
+
+Placement: this specification covers the build tooling chain — the compiler
+(`Mosa.Tool.Compiler`), the system builder, the image builder, and the hardware
+lab (`Mosa.Tool.Lab`). Its intended home is alongside the other MOSA
+specifications; the Lab-related sections belong with the Lab's own
+specifications in `Source/Specs/`.
+
+Companion documents: the Boot Specification (bootloader contracts, boot
+options, the Lab/PXE boot path) and the Mosa.Tool.Lab design (device folders,
+composition specifications, run protocol). This specification defines the artifact
+chain that feeds those; it does not restate them.
+
+## 1. Purpose
+
+MOSA is built by a pipeline of four stages:
+
+```
+Compiler ──► System Builder ──► Image Builder ──► Lab Pipeline
+```
+
+Each stage consumes a specification and the previous stage's artifact,
+performs a defined transform, and produces the next artifact. Artifacts are
+packages (zip files) with a text manifest, so every artifact that reaches the
+Lab can be traced back through the chain: what it was built from, with what
+settings, and what it contains.
+
+The Lab can also short-circuit the pipeline: it accepts a kernel package (or
+just the kernel binary) and builds an image itself, using defaults in place of
+Stages 2–3 (§10).
+
+## 2. Scope and model
+
+| Stage | Tool | Specification input | Artifact output |
+|---|---|---|---|
+| 1 | Compiler | Compiler settings, boot options | Kernel binary / kernel package |
+| 2 | System Builder | Component packages | System package |
+| 3 | Image Builder | Kernel, or system package; image + filesystem specification | Image file / image package |
+| 4 | Lab Pipeline | Device selection, checks file | Run result (pass/fail + log) |
+
+Out of scope: the compiler's code generation, the component specification's
+component model in detail, the image's partition/filesystem design in detail,
+and the Lab's device/run protocol. Each belongs to its own specification; this
+document defines the contracts between them: artifact forms, package layout,
+manifests, and stage behavior.
+
+## 3. Definitions
+
+- **Package** — a zip file containing an artifact's files and its manifest(s).
+- **Loose file** — an artifact delivered as a single file outside any package
+  (the kernel binary; the image file).
+- **Manifest** — a text file (`*-manifest.txt`) inside a package, recording
+  the artifact's inputs, outputs, and contents (§5).
+- **Package root** — the folder inside a zip in which the manifest and the
+  artifact's files are looked up (§4.2).
+- **Bootloader** — the program that loads the kernel and starts it.
+  Which bootloader an environment requires is a property of that
+  environment: the Image Builder does not choose one — when the Lab
+  runs the build, it injects the necessary bootloader files (§8.5).
+- **Boot program** — the file provided by PXE/TFTP to start a
+  network boot: `BOOTX64.EFI` or `BOOTAA64.EFI` for UEFI,
+  `limine-bios-pxe.bin` for BIOS. It is served to the device, never
+  placed on the image.
+- **Bootloader files** — the bootloader's binaries placed on the
+  image's filesystem (for example `BOOTX64.EFI`, the UEFI fallback
+  boot application, at `\EFI\BOOT\`). The same binary can be a
+  boot program when PXE serves it and a bootloader file when it is
+  placed on an image: the name follows the role, not the binary.
+- **Component package** — a zip package supplying one component to the
+  System Builder. It contains a `component-specification.txt` within
+  it, at its package root, identifying the files that component
+  contributes (see below). A component package carries no manifest of
+  its own, in any version. More than one component package may be
+  provided to the System Builder, in v1 as well.
+- **System** — the combination of all the component packages. In v2
+  there may be conditions to include or exclude a package, in full or
+  in part; that is for a later specification.
+- **Component specification** — `component-specification.txt`, the text
+  file inside a component package, at its package root. It identifies
+  the files that component contributes to the system (§8.4). The
+  System Builder may also be given **no** component package at all —
+  the kernel-only case (§7.1).
+
+### 3.1 Specification formats
+
+Every specification and manifest in the pipeline is **plain text — no
+JSON anywhere in the chain** (the Lab rulings of 2026-12-29: composition
+is a text specification, not JSON, and the Lab's manifests are text files).
+
+There is no single format shared by all the specifications: **each
+specification has its own defined format** — key=value pairs, a
+command format, or a mix. The image and filesystem specification is a
+mix: its settings are key=value pairs and its file layout is commands
+(§8.2).
+
+Rules common to all of them: every specification may contain
+`#` comments and blank lines, and both are ignored — a `#` starts a
+comment only at a token boundary (preceded by whitespace, or at the
+start of a line), so a filename may contain `#`. Keys are
+case-insensitive; a key=value line is split on the **first** `=` —
+the value may itself contain `=`. There is no escape mechanism in
+any format, and a filename may not contain a quote character. All
+specification and manifest files are UTF-8 text, and CRLF and LF
+line endings are both accepted. Paths in specifications and
+manifests use `\`; zip entry names use `/` (§4.1), and the builders
+translate between the two. The `attribute` command may be shortened
+to `attrib`.
+
+| Input | Format |
+|---|---|
+| Compiler settings, boot options (Stage 1) | The existing forms — compiler settings and the baked-in boot-options string (Boot Specification §7). Referenced, not redefined here |
+| `component-specification.txt` (Stage 2) | The component specification format (§8.4): key=value lines plus the `file` / `mkdir` / `attribute` layout commands. It lives inside a component package and identifies the files that component contributes (§7) |
+| Image + filesystem specification (Stage 3) | The **image and filesystem specification**: the format defined in §8.2 of this specification — image settings (**`disktype=`**, **`disksize=`**, **`bootcode=`**), partition blocks, and the `file` / `mkdir` / `attribute` layout commands. (Its starting point was the Lab specification's §13.3 form.) It is a specification, not a script. The composition module executes it standalone, without the Lab services — that module is what Stage 3 runs |
+| Checks file (Stage 4) | The existing checks-file format (Launcher validation, Plan 24; consumed by the Lab). Referenced, not redefined here |
+
+The specification for Stage 3, the Image Builder, is a **single
+file**: it reaches the Builder through a command line option that
+names the specification's filename.
+
+## 4. The package container
+
+### 4.1 Container format
+
+Packages are zip files, created and read with the standard .NET
+`System.IO.Compression` facilities. A package holds multiple files. No
+encryption, no split volumes. Zip entry names use `/` as the path
+separator (the zip standard); specifications and manifests use `\`
+(§3.1), and the builders translate between the two.
+
+### 4.2 Package root lookup
+
+A consumer looks for the manifest — and, relative to it, the artifact's other
+files — in the **package root**, determined as follows:
+
+1. If the manifest is at the zip's root, the root is the package root.
+2. Otherwise, if the zip's root contains **only a single subfolder and no
+   files**, that subfolder is the package root.
+3. Otherwise the package is malformed and the consumer fails with an error
+   naming the manifest it looked for.
+
+This rule exists so that packages produced by hand (for example, zipping a
+folder in a file manager, which wraps the contents in a folder named after
+the archive) are accepted without repacking.
+
+### 4.3 Folders inside a package
+
+Folders inside a package are permitted. The **system package**
+(§7) uses them: its components can contain files with the same
+names, and folders keep those apart.
+
+### 4.4 Delivery forms and defaults
+
+The delivery form is the **zip package**. There are exactly two
+exceptions, both loose single files: the **kernel binary** (Stage 1)
+and the **final image** (Stage 3). No other loose delivery exists —
+in particular the System Builder delivers only the zip system
+package, and there is no "both" form.
+
+| Stage | Delivery form |
+|---|---|
+| 1 Compiler | zip kernel package, or the loose kernel binary |
+| 2 System Builder | zip: system package |
+| 3 Image Builder | zip image package, or the loose final image |
+| 4 Lab Pipeline | consumes either form |
+
+## 5. Manifests
+
+### 5.1 Common rules
+
+1. Each stage writes exactly one manifest, a text file: `kernel-manifest.txt`
+   (Stage 1), `system-manifest.txt` (Stage 2), `image-manifest.txt` (Stage 3).
+2. Format: plain text, human-readable and diffable. Each manifest's
+   format is defined in its stage's section (§6.1, §7.1, §8.6); they are not all the same
+   format.
+3. **Manifests travel forward.** Each package contains its own stage's
+   manifest **and every earlier stage's manifest that exists,
+   unchanged**. A system
+   package therefore contains `kernel-manifest.txt` and
+   `system-manifest.txt`; an image package contains all three. A consumer can
+   verify an artifact's whole provenance from the package alone.
+   The manifests remain **separate files**: no manifest is a combination
+   of earlier ones. `image-manifest.txt` contains only what Stage 3
+   itself records (§8.6) — the kernel and system manifests are not
+   merged or copied into it.
+4. In general, a manifest records its **inputs** (what the stage consumed,
+   including the specification and settings), its **actions** (what it
+   did), and its **outputs** (what it produced, including a file list).
+   A manifest may be selective — it need not record everything — but it
+   must not claim an input it did not consume, an action it did not
+   take, or an output it did not produce.
+5. A carried-forward manifest is never edited by a later stage. A later stage
+   that finds a manifest that should have been carried forward missing,
+   or inconsistent with the artifact, fails; it does not repair it. (A
+   loose kernel has no manifest — nothing is missing in that case.)
+
+Each manifest's format is defined in its stage's section:
+`kernel-manifest.txt` in §6, `system-manifest.txt` in §7,
+`image-manifest.txt` in §8.
+
+## 6. Stage 1 — Compiler
+
+**Inputs:** source code (x86 / x64), compiler settings, boot options.
+
+**Process:**
+1. Compile and link.
+2. Bake the boot options into the binary (per the Boot Specification: baked-in
+   options are read first at boot and cannot be overridden by a command line).
+3. Write `kernel-manifest.txt` (§6.1), recording inputs and outputs.
+4. Emit the artifact as a zip package (§4.4), or as the loose kernel
+   binary — the §4.4 exception for Stage 1.
+
+**Kernel package contents** (when delivered as a zip):
+- the kernel image,
+- all additional linked files named in the manifest,
+- any metadata files, as their own entries, separate from the kernel files,
+- `kernel-manifest.txt`.
+
+The kernel binary alone remains a valid minimal artifact: a consumer that
+receives it loose needs no package and no manifest to boot it (the Lab
+shortcut, §10, depends on this).
+
+### 6.1 kernel-manifest.txt
+
+Written by the compiler. Its format is a mix — key=value lines for
+the kernel itself, command-like lines for its files:
+
+- **`kernel={filename}`** — **required**: the kernel file name (the image
+  the bootloader loads).
+- **`platform={platform}`** — **required**: platform type (for example
+  `x86`, `x64`).
+- `file {filename} # comment` — the names of all additional files
+  that belong with the kernel (linked files), each with a `#` comment
+  saying what it is; repeats, one per file.
+- `metadata {filename} # description` — the names of metadata files
+  included in the package (kept separate from the kernel files), each
+  with a `#` description; repeats, one per file.
+- `setting {key}={value}` — a recorded setting: the optimization
+  level(s) the kernel was built with, the compiler settings, and the
+  other recorded inputs (source identity, boot options).
+- **`cmdline={original command line}`** — the command line the compiler
+  was invoked with.
+
+**Example:**
+
+```text
+kernel=mosa.bin
+platform=x86
+
+file library-boot.obj # additional one time code for boot
+
+metadata map.txt # link map
+metadata debug.txt # debug info
+
+setting optimization=o9
+
+cmdline={original command line}
+```
+
+The two required lines are the minimum a consumer needs to use the
+kernel: which file to load, and for which platform.
+
+## 7. Stage 2 — System Builder
+
+**Inputs:**
+- the kernel: a kernel package, or the loose kernel binary. **If only the
+  kernel file is provided (no package), the System Builder assumes that
+  file is the only kernel file: there is no manifest, no additional linked
+  files, and no metadata, and it puts the kernel file at the root of the
+  system package, as-is. In that case there is also no
+  `kernel-manifest.txt` to carry forward into the system package. The
+  platform may be given with the `-platform` option (§7.2); when it
+  is, the Builder records it in the system manifest,**
+- component packages: zips, each containing a
+  `component-specification.txt` within it (at its package root)
+  identifying the files that component contributes.
+
+**Process:**
+1. Open each component package and read the `component-specification.txt`
+   within it (located by the package root rule, §4.2).
+2. Include what each component specification identifies. **v1 inclusion
+   rule: there are no optional components — every file a component
+   package's specification identifies is included.** Optional components
+   are deferred to v2. If no component packages are provided at all, the
+   Builder falls back to the kernel-only case (§7.1): the system
+   manifest carries forward the kernel, the platform, and the kernel
+   manifest's file entries. Only when the kernel itself is a loose
+   file — no kernel manifest exists — does the system manifest
+   contain only **`kernel={kernel filename}`**.
+   There is **no compatibility check**: everything is processed in
+   order — component packages in the order they are provided, each
+   specification read top to bottom, files in order.
+3. Merge: the **kernel** and the **platform** carry over from the
+   kernel manifest — both are required — and the kernel manifest's
+   `file` entries carry into the system manifest as well, first;
+   then all the `file`, `mkdir`, and `attribute` entries from the
+   component specifications are combined in. The component specifications'
+   **`disktype=`** / **`disksize=`** / **`bootcode=`** pairs (§8.4) are carried
+   into the system manifest as well, in order — a later component's
+   value replaces an earlier one. Comments are kept, where there are
+   any (keeping them is optional).
+4. Write `system-manifest.txt` (§7.1), including the combined `file`,
+   `mkdir`, and `attribute` entries.
+5. Zip the package.
+
+**System package contents:**
+- the kernel and its files,
+- all included components and their files, as their specifications
+  identify them,
+- the component specifications themselves, renamed to avoid conflicts:
+  `component-specification-1.txt`, `component-specification-2.txt`,
+  and so on, in the order the packages were processed,
+- `kernel-manifest.txt` (carried forward, unchanged),
+- `system-manifest.txt`.
+
+The system package is the one package that may use folders (§4.3): components
+can contain files with the same names, and folders keep them apart.
+
+### 7.1 system-manifest.txt
+
+Written by the System Builder. Its format mirrors the component
+specification's (§8.4) — key=value lines for the kernel itself,
+command-like lines for its files:
+
+- **`kernel={filename}`** — **required**: the kernel file name in the
+  system package, carried over from `kernel-manifest.txt`. The System
+  Builder may rename the kernel file as it packages it — so this
+  line, not the kernel manifest's, is the authoritative name for the
+  file as it exists in the system package (see §8.1, dependency 1).
+- **`platform={platform}`** — **required** when a kernel manifest
+  exists: platform type, carried over from `kernel-manifest.txt`.
+  For a loose kernel file, it comes from the `-platform` option
+  (§7.2) when that is given.
+- **`disktype={mbr|gpt}`**, **`disksize={size}`**, **`bootcode={file}`** — the
+  component specifications' pairs (§8.4), carried in by the merge
+  (§7 step 3) when any component sets them. At Stage 3, the Image
+  Builder, they override the image + filesystem specification's
+  values.
+- `file {source} {target}` — a file in the system package;
+  repeats, one per file; the target is named when it differs from
+  the source. Together the `file` lines are the package's full
+  file inventory.
+- `mkdir {path}` — a folder in the system package.
+- `attribute read-only {filename}` — sets an attribute on a file; the
+  attribute vocabulary is the FAT set (read-only, hidden, system,
+  archive).
+
+The `file` / `mkdir` / `attribute` lines are the merge of §7 step 3: the
+**combined list** — the kernel's files first, then every file,
+folder, and attribute from the component packages, in order.
+Together the `file` lines are the package's full file inventory.
+Comments are kept, where there are any (keeping them is optional).
+
+**Example:**
+
+```text
+kernel=mosa.bin
+platform=x86
+
+file mosa.bin
+file library-boot.obj # additional one time code for boot
+mkdir extras
+file extras\resource.bin
+attribute read-only extras\resource.bin
+```
+
+**Kernel-only case:** if no component packages are provided at all,
+the System Builder packages just the kernel. The
+`system-manifest.txt` it writes carries forward the kernel, the
+platform, and the kernel manifest's file entries — everything the
+merge (§7 step 3) would carry, with no component entries added.
+Only when the kernel is a loose file, so no kernel manifest exists,
+does the system manifest contain just the one entry
+**`kernel={kernel filename}`** — plus **`platform={platform}`** when the
+`-platform` option (§7.2) is given — and in that case the **`kernel=`**
+line alone names the package's only file.
+
+### 7.2 Command line
+
+The System Builder takes its inputs as arguments: the kernel (a
+kernel package, or the loose kernel binary) and any component
+packages. Its option:
+
+- `-platform {platform}` — the platform; used only with a loose
+  kernel file, where no kernel manifest exists to carry it. When
+  given, it is recorded in the system manifest (§7.1). Ignored when
+  a kernel package is given.
+- `-o {filename}` / `-output {filename}` — the output file: the
+  system package's name.
+
+## 8. Stage 3 — Image Builder
+
+**Inputs:**
+- a **kernel** — a kernel package, or the loose kernel binary — **or a
+  system package**, which now includes the kernel (§7). A kernel given
+  directly is treated by the kernel-only behavior (§7.1, §7): it is the
+  whole system content,
+- an **image + filesystem specification**: a single file, named by a
+  command line option; it carries the image size and partitioning,
+  filesystem type, and file placement. **The specification is
+  optional:** if none is provided, the Builder uses the default
+  specification below, and the §8.1.a defaults apply. The minimum
+  dependency set (§8.1) must still resolve — the kernel image and the
+  platform: from the system package, or, for a kernel given directly,
+  the platform from the command line.
+
+  The **default specification** used when none is provided is a single boot partition:
+
+  ```text
+  disktype=gpt
+  bootcode=
+
+  partition=boot
+  size=+5M
+  filesystem=fat32
+  label=mosa
+  bootable=true
+  ```
+
+  `disktype` is `mbr` instead when the platform is x86 (§8.1.a).
+  `bootcode` is blank, so the boot code area is all zeros (§8.1.a).
+  The
+  partition's `+5M` size is the contents plus 5 MiB of headroom.
+
+**Process:**
+1. **Resolve the minimum dependency set.**
+   a. **Kernel image and platform** — the minimum set itself: the
+      kernel image, and the platform it was built for.
+   b. **Package** — when the input is a package, the package must
+      contain both: the kernel image, and the platform as its
+      `system-manifest.txt` records it.
+   c. **Kernel** — when the input is only the kernel file, the
+      platform comes from the command line (§8.1).
+   d. **Everything else** — if not provided, it can be defaulted
+      (§8.1.a).
+   e. **Overrides** — **`disktype=`**, **`disksize=`**, and **`bootcode=`** values
+      carried in the system package (set by a component specification,
+      §8.4) override the image + filesystem specification's values;
+      the Builder uses these instead.
+
+   Settings are resolved in one order, each level overriding the one
+   before it: the defaults (§8.1.a); the image + filesystem
+   specification; the component pairs carried in the system package
+   (§8.4); and the Lab's injection (§8.5).
+2. Create the image at the specified size and partition it.
+3. Format the filesystem(s).
+4. **(Optional) Optimize the layout.** Before anything is written,
+   resolve overwrites in the final layout: where two entries name
+   the same target, the earlier entry is ignored — so each
+   target is written exactly once, and the last entry wins.
+   Targets are compared case-insensitively, as the filesystem is:
+   two targets that differ only in case are the same target.
+5. Lay down the files per the placement rules: the system package's
+   files go into the **first partition** (in v1), the kernel at its
+   root — or, for a kernel given directly, the kernel file.
+6. Write `image-manifest.txt` (§8.6), recording the build as built.
+7. Emit the artifact as a zip package (§4.4), or as the loose final
+   image — the §4.4 exception for Stage 3.
+
+### 8.1 Dependency sources
+
+The Image Builder gets the **system package**. What it needs from
+that package it reads from the package's `system-manifest.txt`. The
+kernel file itself, given directly instead of a package, is the other
+input; the rows below cover both.
+
+| # | Dependency | Sources, in order | If no source answers |
+|---|---|---|---|
+| 1 | Kernel file (which file is the kernel) | 1. The system package: the **`kernel=`** key/value in its `system-manifest.txt` names the kernel file. 2. The kernel file given directly: that file is the kernel | — |
+| 2 | Platform (x86 / x64) | 1. The system package: the **`platform=`** key/value in its `system-manifest.txt`. 2. The command line — **required** when only the kernel file is provided | Fail — incomplete: with only the kernel file, there is no other source |
+
+A platform given on the command line is **ignored** when the input
+is a package: the package's platform is the one used.
+
+The kernel file always goes to the **root of the first partition's
+filesystem** (in v1 the first partition is the boot partition). The
+Builder places it **as-is** — it checks nothing about the binary —
+and generates a `file {kernel filename}` command for it in the
+image-manifest (§8.6).
+
+#### 8.1.a Defaults
+
+Dependencies that can be determined when they are not specified:
+
+- **Boot sector:** GPT — unless the platform is x86, then MBR.
+- **Boot sector code:** if `bootcode` is not specified, the boot
+  code area of the boot sector is **all zeros** — the partition table
+  and the boot signature (0x55AA) are still written. Without boot
+  code, an MBR image does not boot under BIOS until boot code is
+  supplied, for example by the Lab's injection (§8.5).
+- **Image size:** auto — sized to fit the partitions and their
+  overhead; in the default specification (§8) the partition carries
+  the headroom (**`size=+5M`**).
+- **Label:** `mosa`.
+- **Filesystem:** one partition, bootable, FAT32.
+
+### 8.2 The image and filesystem specification — format
+
+**Example** — a complete image and filesystem specification in this format
+(`bootcode` left blank, the common case):
+
+```text
+disktype=gpt
+platform=x64
+disksize=+64M
+bootcode=
+
+partition=boot
+size=128M
+filesystem=fat32
+label=mosa
+bootable=true
+
+partition=data
+size=1M
+filesystem=fat32
+label=data
+
+select boot
+file KERNEL.BIN
+file BOOTX64.EFI EFI\BOOT\BOOTX64.EFI
+
+select data
+file TEST.TXT
+```
+
+#### Image settings
+
+The specification is read **top to bottom**. Tabs and spaces at the
+beginning of any line are ignored (trimmed), so lines may be indented
+for readability without changing their meaning.
+
+It opens with the image itself, then its partitions.
+Everything up to the file layout commands (below) is a **key=value
+pair**, one per line:
+
+- **`disktype={mbr|gpt}`** — the disk type: MBR or GPT.
+- **`platform={platform}`** — the platform the image is built for (for
+  example `x86`, `x64`). It is a check, not a source: when it
+  disagrees with the resolved platform (§8.1), the build fails.
+- **`disksize={size}`** — total image size. A size is
+  fixed (**`disksize=512M`**), `auto`, or `+amount` (**`disksize=+1GB`**).
+  `auto` — and an omitted size — means the builder calculates the size
+  so everything just fits; `+amount` means auto plus that much
+  headroom. A size value is a number with an optional suffix — `B`,
+  `K`, `M`, `G` (`KB`, `MB`, `GB` mean the same) — and all units are
+  binary: 1K is 1024 bytes, 1M is 1024K, and so on. Partition sizes
+  (**`size=`**, below) use the same values.
+- **`bootcode={file}`** — points to the file the boot code is taken
+  from. It may be left blank; the rules for that case are in §8.1.a.
+- **`partition={name}`** defines a partition; its settings are the
+  key=value lines that follow, until the next **`partition=`** or `select`
+  line. Defining a partition also **selects** it (see File layout): file commands
+  that follow go into it, until a `select` names another partition.
+  A partition's settings are
+  key=value pairs too: **`size={bytes|suffix|rest}`** (`rest` = all
+  remaining space), **`offset=`** (optional; default is the next
+  free offset, 1 MiB-aligned), **`type=`** (a friendly name — `fat` —
+  or a raw GPT GUID / MBR hex type byte),
+  **`filesystem={fat12|fat16|fat32|none|swap}`**, **`label={text}`**,
+  **`bootable={true|false}`** (MBR active flag / GPT legacy-boot
+  attribute), and **`image={file}`** (fill the partition from a prebuilt
+  image instead of composing it from `file` commands). Partition
+  sizes follow the same scheme as the image size: fixed,
+  `auto`/omitted (fits the content), or `+amount` (content plus
+  headroom); `rest` absorbs whatever an explicitly sized image
+  leaves. A `swap` partition is reserved space with no file system to
+  compose — no `file` / `mkdir` / `attribute` commands apply inside
+  it. A FAT32 volume has a minimum size (65,525 clusters): when a
+  partition's filesystem is `fat32`, the Builder **silently
+  implements that minimum** — a smaller size, fixed or computed, is
+  raised to it, regardless of the size given — and the
+  image-manifest records the size as built. A volume label is at
+  most 11 characters (the FAT limit): a longer **`label=`** is
+  **silently truncated** to that length, on MBR and GPT alike. On
+  GPT there is no boot partition as such: the UEFI firmware decides
+  what it will boot, so the specification designates none —
+  `bootable=true` on GPT sets only the legacy-boot attribute. The
+  Builder never writes the firmware's boot entries: those belong to
+  the machine, not the image.
+
+#### File layout
+
+The file layout commands go into the currently **selected**
+partition. The layout is line-oriented: verb-first commands, one per
+line:
+
+- `select {partition name}` defines where the file commands that
+  follow it go. (A **`partition=`** definition also selects its partition,
+  by default — `select` is how the layout returns to a partition, or
+  switches to another one.)
+- `mkdir {path}` creates a folder.
+- `file {source} {target}` places a file: the source is where its
+  contents come from, the target is where it lands in the partition.
+  **The source is a file inside the input package** (the system
+  package, or the kernel package) — as in every `file` command in
+  this pipeline, the source is within the zip file; file commands
+  never read loose files from the host. When the input is the kernel
+  file alone, that file is the only source.
+  The parameters are **space- or tab-separated**; if a parameter
+  contains spaces and the line is space-separated, that parameter
+  must be **quoted**. The second parameter is optional: when it is
+  not specified, the target is the same relative location and
+  filename as the source (`file test.txt` takes `test.txt` and
+  places it at `test.txt`). **Wildcards are allowed
+  only in the source** — the source may name a pattern of
+  files; the target may not contain wildcards. When the source is a
+  pattern, the target names a folder, and each matched file lands
+  in it under its own name. A pattern that matches nothing is
+  **silently skipped** — nothing is placed, and it is not an error.
+  Target paths are always relative
+  to the partition's root — no leading `\`. `file` **auto-creates its
+  parent folders**, so `mkdir` is needed only for empty folders and
+  for setting attributes on a folder itself.
+- `attribute read-only {path}\{filename}` sets attributes as its own
+  command; the attribute vocabulary is the FAT set — read-only, hidden,
+  system, archive.
+- Commands apply in order; later commands win, so an appended pass can
+  override an earlier one. Package fragments are inlined in order (one
+  level — packages do not nest). Stage 3's optional optimization
+  (§8, step 4) resolves those overwrites before anything is written,
+  so an overwritten target is written only once.
+
+### 8.3 The build manifest form
+
+The Lab's build manifest is the earlier text description of the same
+information the image and filesystem specification carries; it stands
+here as the starting point for the pipeline's manifest-adjacent
+formats. Its format is the format of §8.2 — the same key=value
+settings and the same `select` / `file` / `mkdir` / `attribute`
+commands, as in the example at the head of §8.2.
+
+Format notes only: blank lines and `#` comments are ignored, and keys
+are case-insensitive. **It is not all key=value** — the settings are
+`key=value` pairs, but the file layout (`select`, `file`) is commands,
+not pairs. Which keys are required and what defaults apply are rules,
+and they are this specification's, not brought over with the format.
+
+### 8.4 The component specification format
+
+The component specification (`component-specification.txt`) lives
+inside a component package, at its package root. It has the same
+format as the build manifest (§8.3) — key=value lines plus
+layout commands — except the only commands are `file`, `mkdir`, and
+`attribute`:
+
+- `file {source} {target}` — a file to include; repeats, one per
+  file. The first parameter is the file's source in the component
+  package; the second, optional, is its target location in the
+  system — when omitted, the target is the same relative location
+  and filename as the source.
+- `mkdir {path}` — a folder to create.
+- `attribute read-only {filename}` — sets an attribute on a file; the
+  attribute vocabulary is the FAT set (read-only, hidden, system,
+  archive).
+
+Where two entries name the same target, the later one wins.
+
+The only key=value pairs, at this time, are **`disktype=`**,
+**`disksize=`**, and **`bootcode=`**. They **override the image + filesystem
+specification**: Stage 3, the Image Builder, uses these values
+instead of the specification's. This is how a component that builds
+the bootloader supplies the boot sector settings — for example when
+the Lab is not used and no injection (§8.5) provides them.
+
+**Example:**
+
+```text
+disktype=gpt
+bootcode=boot.bin
+
+file boot.bin
+file loader.bin
+mkdir extras
+file extras\resource.bin
+attribute read-only extras\resource.bin
+```
+
+In v1 a component's files go into the image's first partition. In
+v2, `select {partition}` will also be available as part of the
+component specification, to select which partition a component's
+files go into.
+
+### 8.5 The Lab's injection
+
+The Image Builder stands alone: it runs from the specification and
+the packages alone, with no bootloader and no knowledge of any
+environment.
+
+When the Lab runs the Image Builder, the Lab is aware of the
+environment — the device the image is being built for, that device's
+firmware, and which bootloader that environment requires. From that
+awareness, the Lab **injects** its own contribution into the build:
+
+- a dynamic `file` / `mkdir` / `attribute` list, in the build manifest
+  form (§8.3), generated for that environment;
+- the files themselves: the boot program, the associated
+  bootloader files, and the bootcode file (or binary).
+
+The Lab's entries come **last**. They overwrite any key/value pairs
+set earlier, and where a Lab file lands where an earlier file
+already is, **the last file rules** — the Lab's file replaces it.
+The `image-manifest.txt` (§8.6) reflects the build after injection.
+
+The injected material, in detail:
+
+- **PXE boot program** — embedded in the Lab service executable and
+  served from memory: UEFI `BOOTX64.EFI` or `BOOTAA64.EFI`; BIOS
+  `limine-bios-pxe.bin`. Which one a device gets is decided by that
+  device's firmware. The Lab's PXE/TFTP presents each device with a
+  **virtual folder** — the boot program, the kernel, and the
+  Lab-generated configuration, assembled for that device — not a
+  physical staging folder. This supersedes the Boot Specification
+  §11 description of the boot program as a file to be placed in a
+  `pxe` folder.
+- **PXE network services** — the Lab's own environment: the device's
+  PXE ROM (2.1 or better), ProxyDHCP answering alongside the router's
+  DHCP, and TFTP serving the files. Not a build dependency.
+- **Connect-back values** — the Lab's own IP address and port, and
+  the token it issues for the run, written into the `limine.conf` it
+  generates for the device's virtual folder, and into the image's
+  configuration when the Lab builds the image itself. If only a
+  finished image file is provided, the Lab may read the image's
+  partition and rewrite the configuration file inside it — the one
+  exception to §9's rule that the Lab does not modify the image.
+  The rewrite happens after image creation, so it is outside this
+  specification's scope, and the image-manifest is not updated for
+  it.
+- **Boot paths** — QEMU boots consume the Stage 3 disk image; PXE
+  boots consume the contents of the device's virtual folder (boot
+  program, kernel file, and the Lab-generated configuration), not
+  the disk image.
+- **Framebuffer resolution** — it depends on the target. On real
+  hardware the size of the framebuffer is not known in advance, so
+  no resolution is specified — the highest resolution available is
+  what is wanted, and the bootloader supplies it. For a QEMU virtual
+  machine the resolution can be specified, and in the Lab it is
+  specified up front; for now, the default is **80% of the screen
+  resolution of the machine serving the Lab service** — a
+  visibility/usefulness choice for the person watching the run, not
+  a kernel requirement. Specifying a resolution is optional in all
+  cases.
+
+### 8.6 image-manifest.txt
+
+Written by the Image Builder. Its format is the image + filesystem
+specification's format (§8.2) — the same key=value settings and the
+same `select` / `file` / `mkdir` / `attribute` commands — except that it
+records the build as built: **all** the files, folders, and
+attributes placed in the image, and the **final** key/value pairs —
+after the defaults (§8.1.a) and after any Lab injection (§8.5). Where
+the specification states what is wanted, the manifest states what
+was done.
+
+**Example:**
+
+```text
+disktype=gpt
+platform=x64
+disksize=200M
+bootcode=
+
+partition=boot
+size=128M
+filesystem=fat32
+label=mosa
+bootable=true
+
+select boot
+file KERNEL.BIN
+file BOOTX64.EFI EFI\BOOT\BOOTX64.EFI
+```
+
+### 8.7 Command line
+
+The Image Builder takes its input — a system package, or the kernel
+file — as its argument. Its options:
+
+- `-specification {filename}` — the image + filesystem
+  specification file (§8).
+- `-platform {platform}` — the platform; **required** when the
+  input is only the kernel file (§8.1). Ignored when the input is a
+  package.
+- `-o {filename}` / `-output {filename}` — the output file. Its
+  name decides the delivery form (§4.4): a `.zip` name produces the
+  image package; any other name produces the loose final image.
+
+## 9. Stage 4 — Lab Pipeline
+
+**Inputs:** an image file (loose, or inside an image package — located by the
+package root rule, §4.2), a device selection, and a checks file.
+
+**Process:**
+1. Register the image (one current image per device, per the Lab design).
+2. Serve the boot to the device by its boot path (§8.5): image boots
+   (QEMU, written media) consume the image; PXE boots consume the
+   device's virtual folder — boot program, kernel, and the Lab's
+   configuration.
+3. Boot the device.
+4. Capture the serial output.
+5. Run the checks file against the captured log.
+6. Report pass/fail and archive the run (log, result, and the image's
+   manifests when the image arrived as a package).
+
+The Lab does not modify the image or its manifests — with the single
+exception of the connect-back caveat (§8.5): when only a finished image
+file is provided, the Lab may read the image's partition and rewrite the
+boot configuration file inside it to add its connect-back values.
+
+## 10. The Lab shortcut
+
+The Lab shortcut starts from a **kernel image** — a kernel package, or just
+the loose kernel binary — and creates an image directly, without Stages 2–3
+being run as separate steps. It can **optionally accept a system package**
+as well:
+
+1. If a system package is provided, the shortcut uses it as the Stage 2
+   output.
+2. If none is provided, the shortcut applies the **same defaults and
+   behavior as the System Builder's kernel-only case** (§7.1, §7): the
+   system package is just the kernel, with a `system-manifest.txt`
+   carrying forward what the kernel-only case carries — or, for a
+   loose kernel file, only **`kernel={kernel filename}`**. The Lab has no
+   separate system defaults of its own.
+3. From there the shortcut goes through the Image Builder stage — the same
+   pattern again: the image is built by Stage 3's defaults and behavior
+   (§8), not by a Lab-specific substitute — and feeds its own Stage 4.
+   When the Lab runs the Image Builder, §8.5 applies: it injects its
+   own files from its awareness of the environment.
+
+The Lab accepts the kernel image with the `-image` option and the
+platform with the `-platform` option. In the shortcut, `-platform`
+is the platform's source when the kernel is a loose file — the
+Lab's equivalent of the Image Builder's command line (§8.1).
+
+The shortcut exists for fast iteration. Its output is an ordinary image by
+the Stage 3 rules — the same artifact the full pipeline would produce for
+the same inputs — so a result obtained through the shortcut is comparable
+to one obtained through the full pipeline.
+
+## 11. Rules
+
+1. Artifacts move between stages as zip packages or as the stage's loose
+   file(s), in the delivery forms of §4.4 — never in an ad-hoc form a
+   consumer must guess at.
+2. A package's manifest is found by the package root rule (§4.2); a package
+   whose manifest cannot be found that way is malformed, and the failure
+   names the manifest that was looked for.
+3. Manifests travel forward unchanged (§5.1.3, §5.1.5).
+4. `kernel` and `platform` in `kernel-manifest.txt` are required; a kernel
+   package without them is malformed. Later manifests repeat them from the
+   kernel manifest rather than restating them independently — with one
+   exception: the System Builder may rename the kernel file (§7.1), and
+   from Stage 2 on, the system manifest's **`kernel=`** line is the
+   authoritative name.
+5. A stage's manifest records only inputs actually consumed and outputs
+   actually produced (§5.1.4).
+6. Baked-in kernel boot options are inputs to Stage 1 only; no later stage
+   can add to or override them.
+7. The Lab does not modify the image or its manifests (§9) — the single
+   exception is the connect-back configuration-rewrite caveat (§8.5).
+8. An image built by the Lab shortcut is a Stage 3 artifact under Stage 3
+   rules (§10); the shortcut changes who runs the steps, not what they are.
+9. Stage 2 inclusion is governed by each component package's own
+    `component-specification.txt` (§3, §7): in v1 every file a component
+    package's specification identifies is included — there are no
+    optional components in v1 (deferred to v2).
+10. A loose kernel file given to the System Builder with no kernel package
+    is the whole kernel input (§7): the Builder assumes it is the only
+    kernel file and places it at the root of the system package, as-is.
+11. If no component packages are provided, the system package is
+    kernel-only: its `system-manifest.txt` carries forward the
+    kernel, the platform, and the kernel manifest's file entries —
+    or, for a loose kernel file, only **`kernel={kernel filename}`**,
+    plus **`platform=`** when the `-platform` option is given (§7.1).
+12. The Lab shortcut (§10) starts from a kernel image and optionally accepts
+    a system package. With no system package, it uses the System Builder's
+    kernel-only defaults and behavior — the Lab defines no defaults of its
+    own; the defaults live in the stages it stands in for.
+13. The Image Builder (§8) takes a kernel, or a system package (which
+    includes the kernel), plus an image + filesystem specification when
+    one is provided. Its minimum dependency set is the kernel image and
+    the platform (§8.1); everything else, if not provided, can be
+    defaulted (§8.1.a).
+
+## 12. Verification
+
+- **Package checks (host tests):** the package root rule against zips with
+  the manifest at the root, single-subfolder-wrapped, and malformed; manifest parse and
+  required-field checks; travel-forward checks (a system package contains
+  the kernel manifest byte-identical to the one the compiler wrote).
+- **Stage checks:** Stage 2 fails on a component package whose
+  `component-specification.txt` names a file the package does not
+  contain. Further checks:
+  - Stage 2, kernel-only: a kernel package with no component
+    packages produces a system manifest carrying **`kernel=`**,
+    **`platform=`**, and the kernel's file entries; a loose kernel
+    file produces **`kernel=`** alone, plus **`platform=`** when
+    `-platform` is given.
+  - Stage 3 platform resolution: a build fails when the platform
+    cannot be resolved (a package whose manifest lacks
+    **`platform=`**, and no `-platform`), and when the image
+    specification's **`platform=`** disagrees with the resolved
+    platform; `-platform` is ignored when the input is a package.
+  - Two components naming the same target: the later entry wins,
+    and with the optimization (§8 step 4) the target is written
+    exactly once.
+  - Override precedence (§8 step 1): the defaults apply only where
+    nothing sets a value; component pairs override the image
+    specification; the Lab's injection overrides both.
+  - A `fat32` partition smaller than the FAT32 minimum comes out at
+    the minimum size, silently, with the size as built recorded in
+    the image-manifest; a **`label=`** longer than 11 characters is
+    silently truncated.
+- **End to end:** a kernel built, packaged, composed into a system, imaged,
+  and run in the Lab produces a run archive whose manifests match the
+  packages produced at each stage; the same kernel through the Lab shortcut
+  produces an equivalent image and a comparable run.
+
+## 13. Open questions
+
+None.
+
