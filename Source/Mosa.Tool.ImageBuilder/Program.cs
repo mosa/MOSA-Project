@@ -100,8 +100,15 @@ public static class Program
 			// earlier manifest that exists, unchanged (§5.1).
 			var imagePackage = new VirtualContainer();
 			var imageName = Path.GetFileNameWithoutExtension(options.OutputFile) + ".img";
+			var imageManifest = new VirtualContainer();
+
+			// Keep image= before partition settings, overriding any input value.
+			imageManifest.Add("image", imageName);
+			imageManifest.CopyFrom(result);
+			imageManifest.Add("image", imageName);
+
 			imagePackage.Add(VirtualFile.FromBytes(imageName, memory.ToArray()));
-			imagePackage.Add(VirtualFile.FromBytes("image-manifest.txt", Encoding.UTF8.GetBytes(result.ToManifestText())));
+			imagePackage.Add(VirtualFile.FromBytes("image-manifest.txt", Encoding.UTF8.GetBytes(imageManifest.ToManifestText())));
 
 			foreach (var manifest in new[] { "kernel-manifest.txt", "system-manifest.txt" })
 			{

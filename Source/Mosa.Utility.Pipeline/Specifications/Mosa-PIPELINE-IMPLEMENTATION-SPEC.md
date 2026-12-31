@@ -1,7 +1,7 @@
 # MOSA Build Pipeline — Implementation Design
 
-Status: **draft — architecture settled in discussion 2026-12-31; class
-detail to follow.** Companion to the Build Pipeline Specification
+Status: **architecture and class detail settled 2026-12-31; the first
+build is implemented.** Companion to the Build Pipeline Specification
 (`Mosa-PIPELINE-SPEC.md`) and the Integration Specification
 (`Mosa-PIPELINE-INTEGRATION-SPEC.md`). The pipeline specification
 defines the contract (packages, manifests, stages, rules); this
@@ -13,7 +13,7 @@ The pipeline specification is not changed by anything here.
 A **package is a virtualized container in memory**, not a file. The
 container holds three kinds of content, in order:
 
-- **key-value pairs** (settings),
+- **name-value pairs** (settings),
 - **commands** (`file`, `attrib`, `mkdir`, `select`),
 - **files** (the payloads the commands and pairs refer to).
 
@@ -21,7 +21,7 @@ Everything else in the pipeline is a view or a transformation of that
 container:
 
 - A **manifest is the record of the container's adds** — its
-  key-value pairs and commands, serialized as text. It is not a
+  name-value pairs and commands, serialized as text. It is not a
   separate inventory to keep in sync; it is what the container
   contains, written out. **The manifest is stored with the virtual
   container** — it travels as part of the container, not as a
@@ -31,7 +31,7 @@ container:
   pipeline specification). It is not the working form.
 - **Processing is transformation**: a stage creates a *new* container
   from its input container(s) by applying the pipeline specification's
-  rules, through **add** operations (one key-value pair, one command,
+  rules, through **add** operations (one name-value pair, one command,
   one file) and **copy** operations (bulk adds from another
   container). Mechanically (§7.4), the stage's handlers run over a
   fresh working container into which the input is copied — the input
@@ -50,6 +50,17 @@ content supplied as *input*, a manifest is that content emitted as
 stage emits is imported into the next stage's container, which is
 what carrying a manifest forward means in this design. And **the last virtual container defines how the final
 image is constructed**: the image is its materialization.
+
+The same copying carries the whole record set forward,
+automatically, container to container. The record set is the
+**metadata files** — and the manifests and specification files are
+metadata files: each stage's own manifest (a metadata file the
+stage creates), the **renamed component specifications**, the image specification the Image Builder consumed, and the
+files a manifest's `metadata` entries name. No handler adds them by
+name; a stage's output container simply contains them because its
+input did. They are never placed on the image — when the Image
+Builder's output is written as a package, they are written into
+the package alongside the image.
 
 A container can also be **kept and re-used**: the Lab, for example,
 could hold a container, swap out its kernel — or its PXE
@@ -88,7 +99,7 @@ The library's root namespace holds the core classes below; each
 stage's handlers and support classes live in a sub-namespace —
 `Compiler`, `System`, and `Image` (§4, §5). Its core classes:
 
-- **`VirtualContainer`** — the ordered content: key-value pairs,
+- **`VirtualContainer`** — the ordered content: name-value pairs,
   commands, files. Operations: `Add` (a pair, a command, a file),
   `CopyFrom` (bulk-add another container's content, in order), and
   ordered enumeration of what it holds. The "later entry wins" rules
@@ -114,8 +125,8 @@ stage's handlers and support classes live in a sub-namespace —
   are parsed from text, held in the container, serialized back to
   text for a manifest, and interpreted by the stage that consumes
   them.
-- **Key-value store** — ordered pairs under the common rules (§3.1):
-  case-insensitive keys, split on the first `=`.
+- **Name-value store** — ordered pairs under the common rules (§3.1):
+  case-insensitive names, split on the first `=`.
 - **Serialization** — a zip reader (zip → container, applying the
   package root rule of §4.2) and a zip writer (container → zip, entry
   names with `/`). Text parse/serialize primitives for the pair and
@@ -168,8 +179,7 @@ or a file, with its image-manifest stored in the final container.
   filesystem** (one partition, as the current BootImage generator
   builds); v2's general partition model will require a **new
   generator**, not a generalization of this one. Input:
-  the system container (or a kernel container/file), the image +
-  filesystem specification text, and parameters; it interprets the
+  the system container (or a kernel container/file), the image specification text, and parameters; it interprets the
   container's commands (including the layout optimization of §8
   step 4, which is a pass over the command list before anything is
   materialized), reads file contents through their streams only at
@@ -184,6 +194,16 @@ or a file, with its image-manifest stored in the final container.
   between stages; a zip is written only where a delivery form or a
   filed artifact requires one. The standalone tools and the Lab are
   two callers of one implementation, never two implementations.
+
+**The runner.** A pipeline runner drives the chain: it calls the
+stage entry points in sequence, handing each stage's output
+container to the next stage. The runner can be started at the
+Compiler Stage **from the Lab**, with the same output as a
+standalone run. When the Lab starts it, the Lab's injection (§8.5)
+joins the Image Builder's handler chain as the Lab's own handler,
+in the injection position — after the specification handler, just
+before the build handler finishes the container, before the
+image-manifest and the image file are written.
 
 ## 5. Handlers
 
@@ -226,16 +246,17 @@ order:
 
 1. the **input handler** (first) — accepts the previous stage's
    virtual container;
-2. the **specification handler** — accepts the image + filesystem
-   specification file, if provided, and inputs it into the
-   container, resolving relative sizes and defaults to concrete
-   values;
+2. the **specification handler** — accepts the image specification file, if provided, and inputs it into the
+   container as requested — sizes and defaults are **not** resolved
+   here;
 3. the **injection handler** — accepts adds from the caller (§8.5
    of the pipeline specification); the Lab injects through **its
    own handler**, which supplies its bootloader files and the
    `limine.conf` it generates;
-4. the **build handler** (last) — materializes the image from the
-   container, and records the image-manifest.
+4. the **build handler** (last) — resolves the layout over the
+   final container — it is not until the build handler that sizes
+   are resolved and fixed — then materializes the image and
+   records the image-manifest.
 
 **Default handlers compose.** The Image Builder also carries the
 default handlers of the stages before it — the compiler head's
@@ -272,8 +293,8 @@ specification filled in by its default handler.
 ## 7. Class and method detail — first build
 
 Status: **draft for review.** Names are proposals in the repo's
-conventions. Everything here is the first build's scope (§5 of the
-Integration Specification): one filesystem in Stage 3, no zip
+conventions. Everything here is the first build's scope (the Integration
+Specification's first-build scope): one filesystem in Stage 3, no zip
 *requirement* (the zip backing is still built — it is one of the two
 virtual-package backings).
 
@@ -295,27 +316,27 @@ virtual-package backings).
 ```csharp
 public sealed class VirtualContainer
 {
-    public IEnumerable<KeyValueItem> KeyValues { get; }   // each set keeps
+    public IEnumerable<NameValueItem> NameValues { get; }   // each set keeps
     public IEnumerable<Command> Commands { get; }         // its own order
     public IEnumerable<VirtualFile> Files { get; }
 
-    public void Add(string key, string value);          // a pair
+    public void Add(string name, string value);          // a pair
     public void Add(Command command);                   // a command
     public void Add(VirtualFile file);                  // a file
     public void CopyFrom(VirtualContainer source);      // bulk add, set by set
 
-    public string GetValue(string key);                 // null when absent; keys case-insensitive
+    public string GetValue(string name);                 // null when absent; names case-insensitive
     public VirtualFile GetFile(string name);            // null when absent
     public string ToManifestText();                     // serialized (§3.1 grammar)
     public static VirtualContainer FromManifestText(string text);
 }
 
-public sealed record KeyValueItem(string Key, string Value);
+public sealed record NameValueItem(string Name, string Value);
 ```
 
-The container holds **three ordered sets** — the key-value pairs, the
+The container holds **three ordered sets** — the name-value pairs, the
 commands, and the files — each keeping its own order; the sets are
-not interleaved. **Manifest generation writes the key-value pairs
+not interleaved. **Manifest generation writes the name-value pairs
 first, then the commands, with a blank line between the two groups**
 — the shape of the pipeline specification's manifest examples (§6.1,
 §7.1). The files are the payloads the commands reference; a file
@@ -483,9 +504,10 @@ public sealed class ComponentHandler : ContainerHandler
 
 ### 7.7 `Image` sub-namespace — Stage 3, the Image Builder
 
-The layout model the specification handler produces — concrete
-values only (T3); the size grammar is parsed and resolved here, at
-the latest:
+The layout model the build handler produces — concrete values
+only (T3); the size grammar is parsed and resolved there, at the
+last step, over the final container — after the specification
+handler and any injection handler have run:
 
 ```csharp
 public sealed class ImageLayout
@@ -534,32 +556,35 @@ public sealed class ImageBuilder
 public sealed class SpecificationHandler : ContainerHandler
 {
     // Inputs the §8.2 specification (from a virtual package or a
-    // file) into the container and resolves the layout: relative
-    // sizes (+N, rest, omitted) against the container's actual file
-    // sizes, defaults (§8.1.a) where the specification is silent,
-    // the component pairs' overrides applied in chain order.
+    // file) into the container as requested: its pairs and commands,
+    // unresolved. Resolving the layout is the build handler's work.
     public SpecificationHandler(VirtualPackage specification);
-    public ImageLayout Layout { get; }          // valid after Apply
     public override void Apply(VirtualContainer container);
 }
 
 public sealed class DefaultImageHandler : ContainerHandler
 {
-    // The Image Builder's own default handler: supplies the default
-    // layout (one bootable FAT32 partition, label mosa, GPT unless
-    // x86) when no specification is provided.
-    public ImageLayout Layout { get; }
+    // The Image Builder's own default handler: supplies the §8.1.a
+    // defaults (one bootable FAT32 partition, label mosa, GPT
+    // unless x86) as requested values when no specification is
+    // provided. The build handler resolves them like any other
+    // requested values.
     public override void Apply(VirtualContainer container);
 }
 
 public sealed class BuildHandler : ContainerHandler
 {
-    // Materializes: resolves the final file layout (the §8 step 4
-    // optimization — last target wins, each target written once,
-    // compared case-insensitively) and hands the resolved layout
-    // and files to the generator below. Records the image-manifest
-    // items into the container as built.
-    public BuildHandler(ImageLayout layout, Stream output);
+    // Resolves the layout from the final container — relative
+    // sizes (+N, rest, omitted) against the container's actual file
+    // sizes, defaults (§8.1.a) where the container is silent, the
+    // override precedence applied in chain order — and fixes it.
+    // Then materializes: resolves the final file layout (the §8
+    // step 4 optimization — last target wins, each target written
+    // once, compared case-insensitively) and hands the resolved
+    // layout and files to the generator below. Records the
+    // image-manifest items into the container as built.
+    public BuildHandler(Stream output);
+    public ImageLayout Layout { get; }          // valid after Apply
     public override void Apply(VirtualContainer container);
 }
 
@@ -603,7 +628,7 @@ the tools.
 
 ### 7.9 Unit tests (xUnit, repo pattern)
 
-- `VirtualContainerTests` — add/copy order, case-insensitive keys,
+- `VirtualContainerTests` — add/copy order, case-insensitive names,
   manifest text round-trip (`ToManifestText`/`FromManifestText`).
 - `SpecificationTextTests` — the §3.1 grammar: `#` at a token
   boundary, first-`=` split, `attrib` shortening, comment and

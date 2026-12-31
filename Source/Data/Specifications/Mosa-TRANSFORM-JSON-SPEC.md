@@ -150,8 +150,8 @@ IR.Add## (IR.Add## (IR.MulSigned## a a) (IR.MulSigned## b b)) (IR.ShiftLeft## (I
 - **Nested expressions match through the definition, with a hard
   constraint:** a nested node matches only if the operand is a virtual
   register whose defining instruction is of the named kind **and is defined
-  once** (`IsDefinedOnce` — its result has exactly this one use). A
-  sub-expression whose value is used anywhere else will not match. This is
+  once** (`IsDefinedOnce` — the operand has exactly one definition). An
+  operand with more than one definition will not match. This is
   what makes removing/replacing the nested instructions safe.
 - **Condition codes.** A compare/branch instruction may carry a condition
   set in braces right after the instruction name:
@@ -406,9 +406,8 @@ How to observe what the rules are doing:
   shift's use (the masked arithmetic-shift case) — cannot be expressed. It
   has to be a hand-written transform class.
 - **Defined-once nesting.** Patterns reach into operand definitions only
-  when the defining instruction's result has exactly one use. Multi-use
-  sub-expressions are invisible to the pattern (filters on the operand
-  itself still work).
+  when the operand has exactly one definition. A multiply defined operand
+  is invisible to the pattern (filters on the operand itself still work).
 - **One anchor, tree-shaped.** No matching across basic blocks, no loops or
   control-flow conditions, no "the instruction after next" — the pattern is
   a tree over one instruction's operand definitions. (The `$Window`
