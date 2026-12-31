@@ -140,13 +140,25 @@ public static class Program
 				}
 
 				new SystemBuilder().Build(container, components);
+
+				// The system manifest is created at the stage boundary,
+				// from the container as Stage 2 left it, when the run
+				// continues to the Image stage — so the image package
+				// carries all three manifests (§5.1). Created later, it
+				// would describe the wrong container.
+				if (imageName != null)
+					container.CreateManifest("system-manifest.txt");
 			}
 
 			if (imageName == null)
 			{
 				if (outputFile != null)
 				{
-					container.CreateManifest("system-manifest.txt");
+					// A manifest the input already carries travels
+					// forward unchanged; one is created only when the
+					// container does not already hold it (§5.1).
+					if (container.GetFile("system-manifest.txt") == null)
+						container.CreateManifest("system-manifest.txt");
 
 					using (var stream = File.Create(outputFile))
 						ZipPackageWriter.Write(container, stream);

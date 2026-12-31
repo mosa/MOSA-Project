@@ -185,6 +185,52 @@ public class ComposerToolTests
 		Assert.Contains("kernel", error);
 	}
 
+	[Fact]
+	public void ImagePackageFromALooseKernelCarriesNoKernelManifest()
+	{
+		using var folder = new TempFolder();
+		var kernelPath = Path.Combine(folder.Path, "mosa-x86.bin");
+		var outputPath = Path.Combine(folder.Path, "output.zip");
+		File.WriteAllBytes(kernelPath, new byte[2 * 1024 * 1024]);
+
+		Assert.Equal(0, Mosa.Tool.Composer.Program.Main(["-kernel", kernelPath, "-image", "output.img", "-o", outputPath]));
+
+		using var output = ZipFile.OpenRead(outputPath);
+		Assert.Null(output.GetEntry("kernel-manifest.txt"));
+		Assert.NotNull(output.GetEntry("image-manifest.txt"));
+
+		// The system manifest captures the container as Stage 2 left
+		// it: the kernel and platform pairs and the file commands —
+		// no Stage 3 pairs, no image= pair.
+		var systemManifest = ReadText(output, "system-manifest.txt");
+		Assert.Contains("kernel=mosa-x86.bin", systemManifest);
+		Assert.Contains("platform=x86", systemManifest);
+		Assert.Contains("file TEST.TXT", systemManifest);
+		Assert.DoesNotContain("partition-", systemManifest);
+		Assert.DoesNotContain("image=", systemManifest);
+	}
+
+	[Fact]
+	public void SystemPackageRewriteKeepsItsManifestUnchanged()
+	{
+		using var folder = new TempFolder();
+		var inputPath = Path.Combine(folder.Path, "system.zip");
+		var outputPath = Path.Combine(folder.Path, "output.zip");
+
+		var manifest = "# the carried manifest\r\nkernel=mosa.bin\r\nplatform=x86\r\nfile TEST.TXT\r\n";
+		WriteZip(inputPath, ("system-manifest.txt", manifest), ("mosa.bin", "kernel"), ("TEST.TXT", "This is a test file."));
+
+		Assert.Equal(0, Mosa.Tool.Composer.Program.Main(["-kernel", inputPath, "-o", outputPath]));
+
+		using var output = ZipFile.OpenRead(outputPath);
+		var entry = output.GetEntry("system-manifest.txt");
+		Assert.NotNull(entry);
+
+		using var memory = new MemoryStream();
+		entry.Open().CopyTo(memory);
+		Assert.Equal(manifest, Encoding.UTF8.GetString(memory.ToArray()));
+	}
+
 	private static void WriteZip(string path, params (string Name, object Content)[] entries)
 	{
 		using var stream = File.Create(path);
