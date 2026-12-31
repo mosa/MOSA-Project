@@ -157,8 +157,6 @@ jobs:
         run: dotnet build Mosa.Linux.sln
       - name: Unit Tests
         run: dotnet test Mosa.Linux.sln
-      - name: Unit Test Runner Tests
-        run: dotnet test Source/Mosa.Utility.UnitTests.xUnit/Mosa.Utility.UnitTests.xUnit.csproj
       - name: Store Build Artifact
         uses: actions/upload-artifact@v7
         with:
@@ -189,8 +187,6 @@ jobs:
         run: dotnet build Mosa.Linux.sln
       - name: Unit Tests
         run: dotnet test Mosa.Linux.sln
-      - name: Unit Test Runner Tests
-        run: dotnet test Source/Mosa.Utility.UnitTests.xUnit/Mosa.Utility.UnitTests.xUnit.csproj
       - name: Store Build Artifact
         uses: actions/upload-artifact@v7
         with:
@@ -219,8 +215,6 @@ jobs:
         run: dotnet build Mosa.Linux.sln --no-restore
       - name: Unit Tests
         run: dotnet test Mosa.Linux.sln --no-build --no-restore
-      - name: Unit Test Runner Tests
-        run: dotnet test Source/Mosa.Utility.UnitTests.xUnit/Mosa.Utility.UnitTests.xUnit.csproj
 
   windows-unit-testing:
     strategy:

@@ -21,19 +21,19 @@
 		<EmbeddedResource Include="..\..\Tools\raspberrypi-firmware\start.elf">
 			<Link>Resources\raspberrypi-firmware\start.elf</Link>
 		</EmbeddedResource>
-		<EmbeddedResource Include="..\..\Tools\limine\limine.sys">
+		<EmbeddedResource Include="..\..\Tools\limine\v4\limine.sys">
 			<Link>Resources\limine\limine.sys</Link>
 		</EmbeddedResource>
-		<EmbeddedResource Include="..\..\Tools\limine\BOOTX64.EFI">
+		<EmbeddedResource Include="..\..\Tools\limine\v4\BOOTX64.EFI">
 			<Link>Resources\limine\BOOTX64.EFI</Link>
 		</EmbeddedResource>
-		<EmbeddedResource Include="..\..\Tools\limine\BOOTAA64.EFI">
+		<EmbeddedResource Include="..\..\Tools\limine\v4\BOOTAA64.EFI">
 			<Link>Resources\limine\BOOTAA64.EFI</Link>
 		</EmbeddedResource>
-		<EmbeddedResource Include="..\..\Tools\limine\limine-v12-bios.sys">
+		<EmbeddedResource Include="..\..\Tools\limine\v12\limine-bios.sys">
 			<Link>Resources\limine\limine-v12-bios.sys</Link>
 		</EmbeddedResource>
-		<EmbeddedResource Include="..\..\Tools\limine\BOOTX64-v12.EFI">
+		<EmbeddedResource Include="..\..\Tools\limine\v12\BOOTX64.EFI">
 			<Link>Resources\limine\BOOTX64-v12.EFI</Link>
 		</EmbeddedResource>
 	</ItemGroup>

@@ -10,7 +10,7 @@
   </ItemGroup>
 
   <ItemGroup>
-	  <EmbeddedResource Include="..\..\Tools\limine\limine-v12-bios-hdd.bin" />
+	  <EmbeddedResource Include="..\..\Tools\limine\v12\limine-bios-hdd.bin" LogicalName="Mosa.Utility.BootImage.limine-v12-bios-hdd.bin" />
   </ItemGroup>
 
 </Project>
