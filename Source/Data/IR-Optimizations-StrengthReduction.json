@@ -495,11 +495,21 @@
 		},
 		{
 			"Type": "StrengthReduction",
-			"Name": "MulSigned##",
+			"Name": "MulSigned32",
 			"SubName": "ByNegative1",
-			"Expression": "IR.MulSigned## x c",
-			"Filter": "IsResolvedConstant(c) & IsUnsignedMax##(To##(c)) & !IsZero(x) & !IsOne(x)",
-			"Result": "(IR.Neg## x)",
+			"Expression": "IR.MulSigned32 x 0xFFFFFFFF",
+			"Filter": "!IsZero(x) & !IsOne(x)",
+			"Result": "(IR.Neg32 x)",
+			"Priority": "70",
+			"Variations": "Yes"
+		},
+		{
+			"Type": "StrengthReduction",
+			"Name": "MulSigned64",
+			"SubName": "ByNegative1",
+			"Expression": "IR.MulSigned64 x -1",
+			"Filter": "!IsZero(x) & !IsOne(x)",
+			"Result": "(IR.Neg64 x)",
 			"Priority": "70",
 			"Variations": "Yes"
 		},
@@ -811,11 +821,21 @@
 		},
 		{
 			"Type": "StrengthReduction",
-			"Name": "RemSigned##",
+			"Name": "RemSigned32",
 			"SubName": "ByNegative1",
-			"Expression": "IR.RemSigned## x c",
-			"Filter": "IsResolvedConstant(c) & IsUnsignedMax##(To##(c)) & IsBitValueSignBitCleared##(x)",
-			"Result": "(IR.Move## [To##(0)])",
+			"Expression": "IR.RemSigned32 x 0xFFFFFFFF",
+			"Filter": "IsBitValueSignBitCleared32(x)",
+			"Result": "(IR.Move32 [To32(0)])",
+			"Priority": "80",
+			"Variations": "Yes"
+		},
+		{
+			"Type": "StrengthReduction",
+			"Name": "RemSigned64",
+			"SubName": "ByNegative1",
+			"Expression": "IR.RemSigned64 x -1",
+			"Filter": "IsBitValueSignBitCleared64(x)",
+			"Result": "(IR.Move64 [To64(0)])",
 			"Priority": "80",
 			"Variations": "Yes"
 		}
