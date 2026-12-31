@@ -226,7 +226,9 @@ home is deleted whole by the driving job).
                                original artifact + manifest.txt +
                                files/ — the manifest's payload, loose
                                form; absent for pure disk images)
-    instance/                 (the working copy the lab boots, §13.2)
+    instance/                 (the device's on-disk staged files; its
+                               PXE virtual folder also includes the
+                               in-memory config, §13.2)
     runs/
       <yyyymmdd-hhmmss>-<runid>/
         run.txt               (run record, §10.5)
@@ -875,21 +877,37 @@ At stage time the lab builds the device's `instance/` folder:
 3. For a disk boot, updates `limine.conf` **inside the instance
    copy's image**, using the MOSA BootImage/FileSystem FAT tools.
    An existing VFAT long filename is retained while its contents are
-   replaced. No other file is written.
-4. Verifies: the instance image's file set differs from the filed
-   image's only in `limine.conf` (file names and sizes checked
-   against the manifest's list, recorded in the run record, §10.5),
-   and files the generated config as the run's
-   `limine.conf`.
-5. Boots the instance copy (QEMU drive; the PXE serve root is the
-   instance folder for physical devices). The instance is rebuilt
-   from `image/` at every stage and discarded at teardown.
+   replaced. If the config cannot be embedded, it is written beside
+   the image in `instance/` instead. No other file is written.
+4. Verifies: for disk images, the instance image's file set differs
+   from the filed image's only in `limine.conf` (file names and sizes
+   checked against the manifest's list, recorded in the run record,
+   §10.5), and files the generated config as the run's `limine.conf`.
+5. For a PXE boot, keeps the generated config in the staged instance
+   record in memory; it does not write a `limine.conf` file to disk.
+   The run's config is retained until the staged instance is replaced
+   or the lab exits.
+6. Boots the instance copy (QEMU drive; physical PXE uses its own
+   virtual TFTP folder described below). The instance is rebuilt from
+   `image/` at every stage and discarded at teardown.
 
-For a PXE boot there is no image to update: the serve root (the
-device's `instance/` folder, §11/§14) holds the loose set — statics
-emitted by the lab (the PXE boot programs are embedded in the lab
-binary and emitted into `<home>/pxe/`), the kernel as **`mosa.bin`**
-(v1 loose-set name), and the lab's `limine.conf`.
+For each staged physical PXE device, TFTP presents a **device-specific
+virtual folder** at `<device-folder>/instance/` relative to the lab's
+TFTP root. ProxyDHCP directs that device to its boot program in this
+folder. Each device has its own generated `limine.conf`, including its
+own staged boot options and run token when present; concurrently staged
+devices do not share that configuration.
+
+The folder is a combined view, not an entirely in-memory or entirely
+on-disk directory. A request for `<device-folder>/instance/limine.conf`
+uses that device's staged in-memory config; other files fall through to
+the on-disk serve root. These include the staged kernel (loose sets use
+**`mosa.bin`**), loose payload files, and boot programs. The lab emits
+its embedded UEFI boot programs into `<home>/pxe/` if absent; the BIOS
+PXE program must be supplied there separately. Available boot programs
+are copied into the device's `instance/` folder for TFTP. The virtual
+folder provides per-device naming and configuration, not TFTP access
+control; the service operates on a trusted LAN.
 
 ### 13.3 V2: build from scratch with the manifest
 
@@ -1157,7 +1175,7 @@ build manifest remains as the interim form alongside.
   Limine reads no cmdline from DHCP and passes no DHCP data to the
   kernel) — `limine.conf` is the only channel, which is why §13.2/§14.1
   exist. ProxyDHCP's per-MAC bootfile path steers each device to its
-  own serve directory, and with it, its own `limine.conf`.
+  own virtual TFTP folder and its own in-memory `limine.conf` (§13.2).
 
 ## 15. Clients, isolation, leases
 

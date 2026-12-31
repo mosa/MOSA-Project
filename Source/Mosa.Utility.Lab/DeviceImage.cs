@@ -158,13 +158,10 @@ public sealed class DeviceImage
 
 	// Builds the instance copy (spec 13.2): the only thing the lab
 	// ever boots. Loose sets lay out the serve root (kernel as
-	// mosa.bin, payload at relative paths, the lab's limine.conf).
-	// A disk image is copied whole and the generated limine.conf
-	// is embedded inside the copy (DiskImageLimine); if the
-	// image's file system cannot be mounted, the config travels
-	// beside the copy instead and LimineEmbedded says so, with
-	// the reason in LimineNote.
-	public ImageInstance Stage(string deviceFolder, string limineText)
+	// mosa.bin and payload at relative paths). Disk-boot staging
+	// persists limine.conf in the instance; PXE staging keeps it
+	// on the ImageInstance for TFTP to serve from memory.
+	public ImageInstance Stage(string deviceFolder, string limineText, bool persistLimineConfig = true)
 	{
 		var imageFolder = ImageFolder(deviceFolder);
 		var instanceFolder = Path.Combine(deviceFolder, "instance");
@@ -193,13 +190,17 @@ public sealed class DeviceImage
 			}
 
 			File.Copy(Path.Combine(imageFolder, ArtifactName), Path.Combine(instanceFolder, LooseKernelName));
-			File.WriteAllText(Path.Combine(instanceFolder, "limine.conf"), limineText);
+			if (persistLimineConfig)
+				File.WriteAllText(Path.Combine(instanceFolder, "limine.conf"), limineText);
 
-			return new ImageInstance(instanceFolder, Path.Combine(instanceFolder, LooseKernelName), true, verified);
+			return new ImageInstance(instanceFolder, Path.Combine(instanceFolder, LooseKernelName), persistLimineConfig, verified, null, persistLimineConfig ? null : limineText);
 		}
 
 		var artifactTarget = Path.Combine(instanceFolder, ArtifactName);
 		File.Copy(Path.Combine(imageFolder, ArtifactName), artifactTarget);
+
+		if (!persistLimineConfig)
+			return new ImageInstance(instanceFolder, artifactTarget, false, 0, null, limineText);
 
 		if (DiskImageLimine.TryEmbed(artifactTarget, limineText, out var note))
 			return new ImageInstance(instanceFolder, artifactTarget, true, 0);
@@ -384,4 +385,4 @@ public sealed class DeviceImage
 }
 
 // The staged working copy in <device>/instance/.
-public sealed record ImageInstance(string Folder, string ArtifactPath, bool LimineEmbedded, int VerifiedFiles, string LimineNote = null);
+public sealed record ImageInstance(string Folder, string ArtifactPath, bool LimineEmbedded, int VerifiedFiles, string LimineNote = null, string TftpLimineConfig = null);

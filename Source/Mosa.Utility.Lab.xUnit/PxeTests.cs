@@ -95,4 +95,56 @@ public class PxeTests
 	[InlineData("arm64", false, "BOOTAA64.EFI")]
 	public void BootProgramSelection(string arch, bool uefi, string expected)
 		=> Assert.Equal(expected, PxeService.BootProgramFor(arch, uefi));
+
+	[SupportedPxeTftpFact]
+	public async Task TftpServesMemoryFilesWithoutPersistingThem()
+	{
+		var root = Path.Combine(Path.GetTempPath(), "MosaLabPxe-" + Guid.NewGuid().ToString("N"));
+		Directory.CreateDirectory(root);
+		var fileName = "device/instance/limine.conf";
+		var content = System.Text.Encoding.UTF8.GetBytes("memory configuration");
+		using var probe = new System.Net.Sockets.UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+		var port = ((IPEndPoint)probe.Client.LocalEndPoint).Port;
+		probe.Dispose();
+		using var cancellation = new CancellationTokenSource();
+		var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		var server = TftpServer.RunAsync(IPAddress.Loopback, port, root, message =>
+		{
+			if (message.StartsWith("[TFTP] Listening on ", StringComparison.Ordinal))
+				ready.TrySetResult();
+		}, cancellation.Token, memoryFile: name => name == fileName ? content : null);
+
+		try
+		{
+			var startup = await Task.WhenAny(ready.Task, server).WaitAsync(TimeSpan.FromSeconds(5));
+			if (startup != ready.Task)
+				await server;
+			await ready.Task;
+
+			using var client = new System.Net.Sockets.UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+			var request = System.Text.Encoding.ASCII.GetBytes($"\0\u0001{fileName}\0octet\0");
+			await client.SendAsync(request, new IPEndPoint(IPAddress.Loopback, port));
+			var response = await client.ReceiveAsync().WaitAsync(TimeSpan.FromSeconds(5));
+
+			Assert.Equal(new byte[] { 0, 3, 0, 1 }, response.Buffer[..4]);
+			Assert.Equal(content, response.Buffer[4..]);
+			Assert.False(File.Exists(Path.Combine(root, "device", "instance", "limine.conf")));
+			await client.SendAsync(new byte[] { 0, 4, 0, 1 }, response.RemoteEndPoint);
+		}
+		finally
+		{
+			cancellation.Cancel();
+			await server.WaitAsync(TimeSpan.FromSeconds(5));
+			Directory.Delete(root, true);
+		}
+	}
+}
+
+internal sealed class SupportedPxeTftpFactAttribute : FactAttribute
+{
+	public SupportedPxeTftpFactAttribute()
+	{
+		if (!OperatingSystem.IsWindows() && !OperatingSystem.IsLinux())
+			Skip = "TFTP secure file validation is supported only on Windows and Linux.";
+	}
 }

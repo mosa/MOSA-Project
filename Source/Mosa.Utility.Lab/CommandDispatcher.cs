@@ -809,7 +809,8 @@ public sealed class CommandDispatcher
 		var kernelFile = image.Manifest.IsLoose ? DeviceImage.LooseKernelName : image.Manifest.KernelFile ?? image.ArtifactName;
 		var bootOptions = device.BootOptions?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
 		var limine = LimineConfig.Generate(image.Manifest, new LimineOptions(host.LabIp, host.BoundPort, token, kernelFile, bootOptions));
-		var instance = image.Stage(device.Folder, limine);
+		var isPxeDevice = device.Config?.Kind == "physical";
+		var instance = image.Stage(device.Folder, limine, persistLimineConfig: !isPxeDevice);
 
 		if (checksText != null)
 			File.WriteAllText(Path.Combine(instance.Folder, "checks.txt"), checksText);

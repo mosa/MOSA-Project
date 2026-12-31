@@ -53,6 +53,32 @@ public class ImageTests
 	}
 
 	[Fact]
+	public void StageCanKeepLimineConfigInMemoryForPxe()
+	{
+		var source = MakeLooseSource("x64");
+		var deviceFolder = Path.Combine(Path.GetTempPath(), "MosaLabDev-" + Guid.NewGuid().ToString("N"));
+		Directory.CreateDirectory(deviceFolder);
+
+		try
+		{
+			var image = DeviceImage.FileInto(deviceFolder, source, null);
+			var limine = LimineConfig.Generate(image.Manifest, new LimineOptions("192.168.1.5", 4100, "K7Q-3XD-001", DeviceImage.LooseKernelName, null));
+			var instance = image.Stage(deviceFolder, limine, persistLimineConfig: false);
+
+			Assert.False(instance.LimineEmbedded);
+			Assert.False(File.Exists(Path.Combine(instance.Folder, "limine.conf")));
+			Assert.Equal(limine, instance.TftpLimineConfig);
+			Assert.True(File.Exists(Path.Combine(instance.Folder, "mosa.bin")));
+			Assert.True(File.Exists(Path.Combine(instance.Folder, "TEST.TXT")));
+		}
+		finally
+		{
+			Directory.Delete(source, true);
+			Directory.Delete(deviceFolder, true);
+		}
+	}
+
+	[Fact]
 	public void StageAppendsBootOptionsAfterTheLabValues()
 	{
 		var source = MakeLooseSource("x64");

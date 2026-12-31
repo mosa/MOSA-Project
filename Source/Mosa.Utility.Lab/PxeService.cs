@@ -8,9 +8,9 @@ namespace Mosa.Utility.Lab;
 // TFTP on 69, all on the lab's LAN address, serving the home
 // folder itself - the per-device boot file path in the DHCP
 // answer steers each client into its own device folder's
-// instance/ directory, where staging put the boot program, the
-// lab's limine.conf, and the kernel. Started lazily: a lab with
-// no physical devices never opens the ports.
+// instance/ directory, where staging put the boot program and
+// kernel. The per-run limine.conf is served from memory. Started
+// lazily: a lab with no physical devices never opens the ports.
 public sealed class PxeService : IDisposable
 {
 	private readonly LabHost host;
@@ -69,8 +69,8 @@ public sealed class PxeService : IDisposable
 	}
 
 	// At stage time: the boot programs for the device's arch go
-	// into its instance folder, beside the kernel and limine.conf
-	// it will be served.
+	// into its instance folder beside the kernel; limine.conf is
+	// served from memory.
 	public void CopyBootPrograms(Device device)
 	{
 		var pxe = Path.Combine(host.Options.Home, "pxe");
@@ -106,7 +106,7 @@ public sealed class PxeService : IDisposable
 		Available = true;
 		Watch(ProxyDhcpServer.RunAsync(address, 67, address, Targets, BootFileFor, output, token, OnPxeServed), "ProxyDHCP/67");
 		Watch(ProxyDhcpServer.RunAsync(address, 4011, address, Targets, BootFileFor, output, token, OnPxeServed), "ProxyDHCP/4011");
-		Watch(TftpServer.RunAsync(address, 69, host.Options.Home, line => host.Log.Write("tftp", line), token, null, OnTftpServed), "TFTP/69");
+		Watch(TftpServer.RunAsync(address, 69, host.Options.Home, line => host.Log.Write("tftp", line), token, null, OnTftpServed, TryGetMemoryFile), "TFTP/69");
 		host.Log.Write("pxe", $"PXE services starting on {host.LabIp} (ProxyDHCP 67/4011, TFTP 69), serving {host.Options.Home}.");
 	}
 
@@ -162,6 +162,21 @@ public sealed class PxeService : IDisposable
 
 		if (device.ActiveRun != null)
 			host.SendRunEvent(device.ActiveRun, $"pxe-request mac={device.Mac}");
+	}
+
+	private byte[] TryGetMemoryFile(string file)
+	{
+		const string configurationSuffix = "/instance/limine.conf";
+		if (!file.EndsWith(configurationSuffix, StringComparison.Ordinal))
+			return null;
+
+		var folder = file[..^configurationSuffix.Length];
+		if (folder.Contains('/'))
+			return null;
+
+		var device = host.Devices.Devices.FirstOrDefault(each => Path.GetFileName(each.Folder) == folder);
+		var configuration = device?.LastInstance?.TftpLimineConfig;
+		return configuration == null ? null : System.Text.Encoding.UTF8.GetBytes(configuration);
 	}
 
 	private void OnTftpServed(string file, long bytes)
