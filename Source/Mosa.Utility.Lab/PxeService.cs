@@ -61,10 +61,10 @@ public sealed class PxeService : IDisposable
 		}
 	}
 
-// Stage the UEFI program beside the kernel; the PXE config stays in memory.
-public void CopyBootPrograms(Device device)
-{
-	var pxe = Path.Combine(host.Options.Home, "pxe");
+	// Stage the UEFI program beside the kernel; the PXE config stays in memory.
+	public void CopyBootPrograms(Device device)
+	{
+		var pxe = Path.Combine(host.Options.Home, "pxe");
 
 		if (!Directory.Exists(pxe))
 			EmitStatics();

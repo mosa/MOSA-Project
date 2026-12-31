@@ -97,6 +97,7 @@ public abstract class LabClientBase : IDisposable
 		var parts = line.Split(' ', 3);
 		var code = parts.Length > 1 && !parts[1].Contains('=') ? parts[1] : "internal";
 		var message = parts.Length > 2 ? parts[2] : line;
+
 		return new LabException(code, message);
 	}
 

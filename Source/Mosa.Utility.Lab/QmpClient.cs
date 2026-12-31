@@ -133,6 +133,7 @@ public sealed class QmpClient : IDisposable
 			throw new IOException($"QMP command '{command}' failed: {error}");
 
 		var result = message.RootElement.GetProperty("return");
+
 		return result.ValueKind == JsonValueKind.String ? result.GetString() : result.GetRawText();
 	}
 

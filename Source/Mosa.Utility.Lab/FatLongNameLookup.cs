@@ -49,6 +49,7 @@ internal static class FatLongNameLookup
 		if (fat.FATType != FatType.FAT32)
 		{
 			var rootSector = (uint)reserved + (uint)fats * sectorsPerFat;
+
 			return Scan(rootSector, (uint)(rootEntries * 32 + 511) / 512);
 		}
 

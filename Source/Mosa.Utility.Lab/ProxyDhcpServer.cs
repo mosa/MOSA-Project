@@ -19,6 +19,7 @@ public static class ProxyDhcpServer
 	{
 		ArgumentNullException.ThrowIfNull(value);
 		var parts = value.Split(',').Select(part => part.Trim().Replace(":", "").Replace("-", "")).ToArray();
+
 		if (parts.Any(part => part.Length != 12 || part.Any(character => !Uri.IsHexDigit(character))))
 			throw new ArgumentException("Every target MAC must contain six hexadecimal bytes, separated by commas.", nameof(value));
 
@@ -37,6 +38,7 @@ public static class ProxyDhcpServer
 		{
 			ArgumentNullException.ThrowIfNull(target);
 			var bytes = target.GetAddressBytes();
+
 			if (bytes.Length != 6 || (bytes[0] & 1) != 0 || Array.TrueForAll(bytes, b => b == 0))
 				throw new ArgumentException("A unicast Ethernet MAC address is required for every target.", nameof(targets));
 		}
@@ -76,11 +78,13 @@ public static class ProxyDhcpServer
 				var received = await socket.ReceiveAsync(token).ConfigureAwait(false);
 				var request = received.Buffer;
 				var mac = MatchTarget(request, targetsProvider().ToArray());
+
 				if (mac == null)
 					continue;
 
 				activity?.Invoke();
 				var response = BuildResponse(request, address, bootServer, mac, (uefi, _) => bootFileFor(mac, uefi), port, out var destination, raspberryPi);
+
 				if (response != null)
 				{
 					await socket.SendAsync(response, destination, token).ConfigureAwait(false);
@@ -130,10 +134,12 @@ public static class ProxyDhcpServer
 		for (var offset = 240; offset < request.Length;)
 		{
 			var code = request[offset++];
+
 			if (code == 0) continue;
 			if (code == 255) { ended = true; break; }
 			if (offset == request.Length) return null;
 			var length = request[offset++];
+
 			if (length > request.Length - offset) return null;
 			if (code == 52) return null; // Option overload is intentionally not supported.
 			if (code == 175 || (code == 77 && (request.AsSpan(offset, length).SequenceEqual("iPXE"u8) || request.AsSpan(offset, length).SequenceEqual("\x04iPXE"u8))))
@@ -156,6 +162,7 @@ public static class ProxyDhcpServer
 		if (!ended || messageType == null || messageType.Length != 1 || (messageType[0] != 1 && messageType[0] != 3) || vendor == null) return null;
 		if (port == 4011 && messageType[0] != 3) return null;
 		var vendorText = Encoding.ASCII.GetString(vendor);
+
 		if (vendorText != "PXEClient" && !vendorText.StartsWith("PXEClient:", StringComparison.Ordinal)) return null;
 		if (serverId != null && serverId.Length != 4) return null;
 		byte[] bootItem = null;
@@ -170,6 +177,7 @@ public static class ProxyDhcpServer
 		var bios = false;
 		var uefi = false;
 		var piArchitecture = false;
+
 		if (architecture == null)
 		{
 			const string prefix = "PXEClient:Arch:";
@@ -187,6 +195,7 @@ public static class ProxyDhcpServer
 			for (var i = 0; i < architecture.Length; i += 2)
 			{
 				var value = (architecture[i] << 8) | architecture[i + 1];
+
 				if (value == 0)
 				{
 					bios = true;
@@ -198,6 +207,7 @@ public static class ProxyDhcpServer
 		if (raspberryPi && !piArchitecture) return null;
 		if (!bios && !uefi) return null;
 		var bootFile = raspberryPi ? "bootcode.bin" : chooseBootFile(uefi, isIpxe);
+
 		if (bootFile == null) return null;
 		try
 		{
@@ -224,6 +234,7 @@ public static class ProxyDhcpServer
 		AddOption(result, 66, Encoding.ASCII.GetBytes(bootServer.ToString()));
 		AddOption(result, 67, Encoding.ASCII.GetBytes(bootFile));
 		var pxeOptions = new List<byte> { 6, 1, 8 };
+
 		if (bootItem != null) AddOption(pxeOptions, 71, bootItem);
 		pxeOptions.Add(255);
 		AddOption(result, 43, pxeOptions.ToArray());
@@ -231,6 +242,7 @@ public static class ProxyDhcpServer
 
 		var relay = new IPAddress(request.AsSpan(24, 4));
 		var client = new IPAddress(request.AsSpan(12, 4));
+
 		if (!relay.Equals(IPAddress.Any)) destination = new IPEndPoint(relay, 67);
 		else if ((request[10] & 0x80) == 0 && !client.Equals(IPAddress.Any)) destination = new IPEndPoint(client, 68);
 		else destination = new IPEndPoint(IPAddress.Broadcast, 68);
@@ -243,10 +255,12 @@ public static class ProxyDhcpServer
 		for (var offset = 0; offset < options.Length;)
 		{
 			var code = options[offset++];
+
 			if (code == 0) continue;
 			if (code == 255) return true;
 			if (offset == options.Length) return false;
 			var length = options[offset++];
+
 			if (length > options.Length - offset) return false;
 			if (code == 71)
 			{

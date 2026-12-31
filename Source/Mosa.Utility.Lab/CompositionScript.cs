@@ -190,6 +190,7 @@ public sealed class CompositionScript
 			(string Key, string Value) Pair(string token)
 			{
 				var at = token.IndexOf('=');
+
 				return at < 0 ? (token, null) : (token[..at], token[(at + 1)..]);
 			}
 
@@ -198,6 +199,7 @@ public sealed class CompositionScript
 				if (rest.Length == 1)
 				{
 					var (_, value) = Pair(rest[0]);
+
 					return value ?? rest[0];
 				}
 
@@ -327,6 +329,7 @@ public sealed class CompositionScript
 				case "file":
 					{
 						var partition = LayoutPartition(script, ref current);
+
 						if (tokens.Length < 3)
 							throw Error("'file' needs a destination path and a source location.");
 
@@ -336,6 +339,7 @@ public sealed class CompositionScript
 				case "mkdir":
 					{
 						var partition = LayoutPartition(script, ref current);
+
 						if (tokens.Length < 2)
 							throw Error("'mkdir' needs a path.");
 
@@ -345,6 +349,7 @@ public sealed class CompositionScript
 				case "attribute":
 					{
 						var partition = LayoutPartition(script, ref current);
+
 						if (tokens.Length < 3)
 							throw Error("'attribute' needs an attribute (read-only, hidden, system, archive) and a path.");
 
@@ -359,6 +364,7 @@ public sealed class CompositionScript
 				case "package":
 					{
 						var partition = LayoutPartition(script, ref current);
+
 						if (tokens.Length < 2)
 							throw Error("'package' needs a package name.");
 
@@ -386,6 +392,7 @@ public sealed class CompositionScript
 					{
 						// key=value spellings of the line settings
 						var (key, value) = Pair(verb);
+
 						if (value == null)
 							throw Error($"unknown command '{verb}'.");
 

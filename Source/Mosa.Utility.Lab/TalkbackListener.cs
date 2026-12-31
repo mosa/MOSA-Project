@@ -153,9 +153,11 @@ internal sealed class TalkbackListener : IDisposable
 			{
 				var text = run.ShutdownReply + Encoding.ASCII.GetString(chunk);
 				var lines = text.Split('\n');
+
 				foreach (var line in lines[..^1])
 				{
 					var reply = line.Trim();
+
 					if (reply is "shutdown-ack" or "shutdown accepted" or "ack shutdown"
 						|| reply.Contains("shutdown.accepted", StringComparison.Ordinal))
 						run.GuestShutdownAcknowledged = true;

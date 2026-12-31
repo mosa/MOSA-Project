@@ -240,6 +240,7 @@ public sealed class QemuDevice : IDisposable
 	internal static bool IsLocalDisplay(string display)
 	{
 		var backend = display?.Split(',')[0];
+
 		return backend is "gtk" or "sdl";
 	}
 

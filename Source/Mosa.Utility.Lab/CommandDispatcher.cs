@@ -277,6 +277,7 @@ public sealed class CommandDispatcher
 		if (pairs.TryGetValue("device", out var selector))
 		{
 			var device = host.Devices.Find(selector) ?? throw new LabException("unknown-device", $"No device matches \"{selector}\".");
+
 			return device;
 		}
 
@@ -1291,6 +1292,7 @@ public sealed class CommandDispatcher
 			return (device.LastPowerAction ?? "unknown", "");
 
 		var watts = measured.Watts.HasValue ? $" watts={measured.Watts.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}" : "";
+
 		return (measured.On ? "on" : "off", watts);
 	}
 

@@ -72,8 +72,10 @@ public sealed class ImageBuilder
 			case SpecificationHandler specificationHandler:
 				specificationHandler.Prepare(working);
 				break;
+
 			case DefaultImageHandler:
 				break;
+
 			default:
 				throw new InvalidOperationException("The layout handler produced no layout.");
 		}

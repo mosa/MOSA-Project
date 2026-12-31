@@ -250,7 +250,6 @@ public sealed class DeviceImage
 	private static DeviceImage ComposeAndFile(string deviceFolder, string buildManifestPath)
 	{
 		var manifest = ImageManifest.Load(buildManifestPath);
-
 		var name = manifest.Name;
 		var arch = manifest.Arch;
 		var profile = manifest.Profile.Length > 0 ? manifest.Profile : "Default";

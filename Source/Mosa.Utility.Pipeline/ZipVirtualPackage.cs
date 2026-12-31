@@ -76,7 +76,6 @@ public sealed class ZipVirtualPackage : VirtualPackage, IDisposable
 
 			initialized = true;
 		}
-
 		finally
 		{
 			if (!initialized)
@@ -85,7 +84,6 @@ public sealed class ZipVirtualPackage : VirtualPackage, IDisposable
 				{
 					archive?.Dispose();
 				}
-
 				finally
 				{
 					if (ownsStream)

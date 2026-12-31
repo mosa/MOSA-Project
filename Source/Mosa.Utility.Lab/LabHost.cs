@@ -1166,6 +1166,7 @@ public sealed class LabHost : IDisposable
 				if (ownsInstanceRecord && home != null && record != null)
 				{
 					var current = home.LoadInstanceRecord();
+
 					if (current != null && current.InstanceId == record.InstanceId)
 						home.ClearInstanceRecord();
 				}

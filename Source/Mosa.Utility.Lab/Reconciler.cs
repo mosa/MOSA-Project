@@ -110,6 +110,7 @@ internal static class Reconciler
 		try
 		{
 			var path = $"/proc/{pid}/cmdline";
+
 			return File.Exists(path) ? File.ReadAllText(path) : null;
 		}
 		catch (Exception)

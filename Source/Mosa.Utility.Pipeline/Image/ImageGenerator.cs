@@ -206,7 +206,6 @@ public static class ImageGenerator
 		{
 			longEntries = FatLongFileName.Encode(entry.Name, entry.ShortName);
 		}
-
 		catch (ArgumentException exception)
 		{
 			throw new InvalidOperationException($"The name '{entry.Name}' ('{displayPath}') cannot be written as a long file name: {exception.Message}", exception);
