@@ -36,7 +36,10 @@ public sealed class ComponentHandler : ContainerHandler
 				{
 					var renamed = $"component-specification-{number}.txt";
 
-					container.Add(VirtualFile.FromStream(renamed, file.OpenRead));
+					if (container.GetFile(renamed) != null)
+						throw new InvalidOperationException($"The metadata file '{renamed}' conflicts with another package file.");
+
+					container.Add(VirtualFile.FromStream(renamed, file.OpenRead).AsMetadata());
 					continue;
 				}
 

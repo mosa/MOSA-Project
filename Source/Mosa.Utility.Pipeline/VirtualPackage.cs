@@ -36,15 +36,38 @@ public abstract class VirtualPackage
 	{
 		var container = VirtualContainer.FromManifestText(ReadSpecificationText());
 
-		var added = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+		var added = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
 
-		void AddFile(VirtualFile file)
+		void AddFile(VirtualFile file, bool metadata = false)
 		{
-			if (file != null && added.Add(VirtualContainer.NormalizeName(file.Name)))
-				container.Add(file);
+			if (file == null)
+				return;
+
+			var name = VirtualContainer.NormalizeName(file.Name);
+
+			if (added.TryGetValue(name, out var existingMetadata))
+			{
+				if (existingMetadata != metadata)
+					throw new InvalidOperationException($"The file '{file.Name}' is named as both metadata and image content.");
+
+				return;
+			}
+
+			added.Add(name, metadata);
+			container.Add(metadata ? file.AsMetadata() : file);
 		}
 
-		AddFile(ResolveFile(SpecificationName));
+		void AddManifestMetadata(VirtualFile manifest)
+		{
+			using var stream = manifest.OpenRead();
+			using var reader = new StreamReader(stream);
+			var content = VirtualContainer.FromManifestText(reader.ReadToEnd());
+
+			foreach (var command in content.Commands.OfType<MetadataCommand>())
+				AddFile(ResolveRequired(command.FileName), metadata: true);
+		}
+
+		AddFile(ResolveFile(SpecificationName), metadata: true);
 
 		foreach (var command in container.Commands.ToList())
 		{
@@ -55,7 +78,7 @@ public abstract class VirtualPackage
 					break;
 
 				case MetadataCommand metadataCommand:
-					AddFile(ResolveRequired(metadataCommand.FileName));
+					AddFile(ResolveRequired(metadataCommand.FileName), metadata: true);
 					break;
 			}
 		}
@@ -72,12 +95,22 @@ public abstract class VirtualPackage
 		// specification §5.1). The package's own specification is already in.
 		foreach (var manifest in new[] { "kernel-manifest.txt", "system-manifest.txt", "image-manifest.txt" })
 		{
-			if (!string.Equals(manifest, SpecificationName, StringComparison.OrdinalIgnoreCase))
-				AddFile(ResolveFile(manifest));
+			var file = ResolveFile(manifest);
+
+			if (file != null)
+			{
+				AddFile(file, metadata: true);
+				AddManifestMetadata(file);
+			}
 		}
+
+		foreach (var file in AdditionalMetadataFiles())
+			AddFile(file, metadata: true);
 
 		return container;
 	}
+
+	protected virtual IEnumerable<VirtualFile> AdditionalMetadataFiles() => [];
 
 	private VirtualFile ResolveRequired(string name)
 		=> ResolveFile(name)

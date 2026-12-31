@@ -81,6 +81,8 @@ public sealed class ImageBuilder
 		}
 
 		injection?.Apply(working);
+		working.MarkReferencedMetadata(working.Commands.OfType<MetadataCommand>());
+		working.MarkManifestMetadata();
 
 		var layout = layoutHandler switch
 		{

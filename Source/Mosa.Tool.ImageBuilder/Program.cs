@@ -108,13 +108,17 @@ public static class Program
 			imageManifest.Add("image", imageName);
 
 			imagePackage.Add(VirtualFile.FromBytes(imageName, memory.ToArray()));
-			imagePackage.Add(VirtualFile.FromBytes("image-manifest.txt", Encoding.UTF8.GetBytes(imageManifest.ToManifestText())));
+			imagePackage.Add(VirtualFile.FromBytes("image-manifest.txt", Encoding.UTF8.GetBytes(imageManifest.ToManifestText())).AsMetadata());
 
-			foreach (var manifest in new[] { "kernel-manifest.txt", "system-manifest.txt" })
+			foreach (var file in result.Files.Where(file => file.IsMetadata))
 			{
-				var carried = result.GetFile(manifest);
-				if (carried != null)
-					imagePackage.Add(carried);
+				if (string.Equals(file.Name, "image-manifest.txt", StringComparison.OrdinalIgnoreCase))
+					continue;
+
+				if (imagePackage.GetFile(file.Name) != null)
+					throw new InvalidOperationException($"The metadata file '{file.Name}' conflicts with another image package file.");
+
+				imagePackage.Add(file);
 			}
 
 			using (var stream = File.Create(options.OutputFile))

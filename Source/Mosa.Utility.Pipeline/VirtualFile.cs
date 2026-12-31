@@ -12,14 +12,19 @@ public sealed class VirtualFile
 {
 	private readonly Func<Stream> openRead;
 
-	private VirtualFile(string name, Func<Stream> openRead, long? length)
+	private VirtualFile(string name, Func<Stream> openRead, long? length, bool isMetadata = false)
 	{
 		Name = name;
 		this.openRead = openRead;
 		Length = length;
+		IsMetadata = isMetadata;
 	}
 
 	public string Name { get; }
+
+	public bool IsMetadata { get; }
+
+	public VirtualFile AsMetadata() => IsMetadata ? this : new VirtualFile(Name, openRead, Length, true);
 
 	/// <summary>
 	/// The content length in bytes, or null when the source cannot say.

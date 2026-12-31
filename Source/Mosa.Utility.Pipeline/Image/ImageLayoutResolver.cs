@@ -128,6 +128,10 @@ internal static class ImageLayoutResolver
 		{
 			var bootFile = container.GetFile(bootCodeName)
 				?? throw new InvalidOperationException($"The bootcode file '{bootCodeName}' is not in the container.");
+
+			if (bootFile.IsMetadata)
+				throw new InvalidOperationException($"The metadata file '{bootCodeName}' cannot be used as bootcode.");
+
 			using var stream = bootFile.OpenRead();
 			using var memory = new MemoryStream();
 			stream.CopyTo(memory);

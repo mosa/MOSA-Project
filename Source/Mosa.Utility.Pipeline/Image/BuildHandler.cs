@@ -22,6 +22,9 @@ public sealed class BuildHandler : ContainerHandler
 
 	public override void Apply(VirtualContainer container)
 	{
+		if (container.GetFile("image-manifest.txt") != null)
+			throw new InvalidOperationException("The metadata file 'image-manifest.txt' conflicts with another package file.");
+
 		var placement = FilePlacement.Resolve(container);
 		var partition = layout.Partitions[0];
 
@@ -80,6 +83,8 @@ public sealed class BuildHandler : ContainerHandler
 					container.Add(new AttribCommand(AttributeName(attribute), resolved.TargetPath));
 			}
 		}
+
+		container.Add(VirtualFile.FromBytes("image-manifest.txt", global::System.Text.Encoding.UTF8.GetBytes(container.ToManifestText())).AsMetadata());
 	}
 
 	private static string AttributeName(FatAttributes attribute) => attribute switch

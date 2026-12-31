@@ -39,6 +39,9 @@ internal static class FilePlacement
 
 		void Place(string target, VirtualFile file)
 		{
+			if (file.IsMetadata)
+				throw new InvalidOperationException($"The metadata file '{file.Name}' cannot be placed on the image.");
+
 			target = VirtualContainer.NormalizeName(target).TrimStart('\\');
 
 			if (indexByTarget.TryGetValue(target, out var index))
@@ -153,7 +156,7 @@ internal static class FilePlacement
 
 			foreach (var file in container.Files)
 			{
-				if (WildcardMatch(command.Source, file.Name))
+				if (!file.IsMetadata && WildcardMatch(command.Source, file.Name))
 					place(folder.Length == 0 ? BaseName(file.Name) : folder + "\\" + BaseName(file.Name), file);
 			}
 

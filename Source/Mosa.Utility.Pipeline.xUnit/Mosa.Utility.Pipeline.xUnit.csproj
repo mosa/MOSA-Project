@@ -26,6 +26,7 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\Mosa.Tool.ImageBuilder\Mosa.Tool.ImageBuilder.csproj" />
+		<ProjectReference Include="..\Mosa.Tool.SystemBuilder\Mosa.Tool.SystemBuilder.csproj" />
 		<ProjectReference Include="..\Mosa.Utility.Pipeline\Mosa.Utility.Pipeline.csproj" />
 	</ItemGroup>
 

@@ -42,10 +42,24 @@ public sealed class SpecificationHandler : ContainerHandler
 		componentDiskSize = container.GetValue("disksize");
 		componentBootCode = container.GetValue("bootcode");
 
-		parsed = ImageSpecification.Parse(specification.ReadSpecificationText());
+		var specificationFile = specification.ResolveFile(specification.SpecificationName)
+			?? throw new InvalidOperationException($"The image specification '{specification.SpecificationName}' could not be resolved.");
+
+		using var specificationStream = specificationFile.OpenRead();
+		using var copy = new MemoryStream();
+		specificationStream.CopyTo(copy);
+		var specificationBytes = copy.ToArray();
+
+		using var reader = new StreamReader(new MemoryStream(specificationBytes, writable: false));
+		parsed = ImageSpecification.Parse(reader.ReadToEnd());
 
 		if (parsed.Partitions.Count > 1)
 			throw new NotSupportedException($"The specification names {parsed.Partitions.Count} partitions: the first build builds a single partition (v1).");
+
+		if (container.GetFile(specification.SpecificationName) != null)
+			throw new InvalidOperationException($"The metadata file '{specification.SpecificationName}' conflicts with another package file.");
+
+		container.Add(VirtualFile.FromBytes(specification.SpecificationName, specificationBytes).AsMetadata());
 
 		// The specification's platform= is a check, not a source (§8.2):
 		// disagreement with the resolved platform fails the build.

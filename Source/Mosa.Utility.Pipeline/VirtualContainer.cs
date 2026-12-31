@@ -115,6 +115,38 @@ public sealed class VirtualContainer
 		return null;
 	}
 
+	internal void MarkReferencedMetadata(IEnumerable<MetadataCommand> metadataCommands)
+	{
+		foreach (var command in metadataCommands)
+		{
+			var index = files.FindIndex(file => NamesEqual(file.Name, command.FileName));
+
+			if (index < 0)
+				throw new InvalidOperationException($"The metadata file '{command.FileName}' is not in the container.");
+
+			files[index] = files[index].AsMetadata();
+		}
+	}
+
+	internal void MarkManifestMetadata()
+	{
+		foreach (var name in new[] { "kernel-manifest.txt", "system-manifest.txt", "image-manifest.txt" })
+		{
+			var manifest = GetFile(name);
+
+			if (manifest == null)
+				continue;
+
+			MarkReferencedMetadata([new MetadataCommand(name)]);
+
+			using var stream = manifest.OpenRead();
+			using var reader = new StreamReader(stream);
+			var content = FromManifestText(reader.ReadToEnd());
+
+			MarkReferencedMetadata(content.Commands.OfType<MetadataCommand>());
+		}
+	}
+
 	/// <summary>
 	/// Removes all commands. The build handler uses this to replace the
 	/// requested layout with the layout as built (pipeline specification §8.6).

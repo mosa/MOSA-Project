@@ -113,6 +113,26 @@ public sealed class ZipVirtualPackage : VirtualPackage, IDisposable
 		return entry == null ? null : VirtualFile.FromZipEntry(name, archive, entry.FullName);
 	}
 
+	protected override IEnumerable<VirtualFile> AdditionalMetadataFiles()
+	{
+		const string prefix = "component-specification-";
+		const string suffix = ".txt";
+
+		foreach (var entry in archive.Entries)
+		{
+			if (!entry.FullName.StartsWith(rootPrefix, StringComparison.Ordinal))
+				continue;
+
+			var name = entry.FullName[rootPrefix.Length..];
+
+			if (name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+				&& name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)
+				&& int.TryParse(name.AsSpan(prefix.Length, name.Length - prefix.Length - suffix.Length), out var number)
+				&& number > 0)
+				yield return VirtualFile.FromZipEntry(name, archive, entry.FullName);
+		}
+	}
+
 	public void Dispose()
 	{
 		archive.Dispose();

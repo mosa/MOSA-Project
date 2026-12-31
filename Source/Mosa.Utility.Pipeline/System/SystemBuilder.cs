@@ -38,6 +38,9 @@ public sealed class SystemBuilder
 
 			foreach (var file in input.Files)
 				working.Add(file);
+
+			working.MarkReferencedMetadata(input.Commands.OfType<MetadataCommand>());
+			working.MarkManifestMetadata();
 		}
 
 		new DefaultSystemHandler().Apply(working);
@@ -48,6 +51,11 @@ public sealed class SystemBuilder
 		// -platform is used only for a loose kernel, never a kernel package.
 		if (!hasKernelManifest && options?.Platform != null && working.GetValue("platform") == null)
 			working.Add("platform", options.Platform);
+
+		if (working.GetFile("system-manifest.txt") != null)
+			throw new InvalidOperationException("The metadata file 'system-manifest.txt' conflicts with another package file.");
+
+		working.Add(VirtualFile.FromBytes("system-manifest.txt", global::System.Text.Encoding.UTF8.GetBytes(working.ToManifestText())).AsMetadata());
 
 		return working;
 	}

@@ -225,6 +225,9 @@ public class SystemBuilderTests
 		Assert.Contains(system.Commands, command => command is FileCommand file && file.Source == "linked.bin");
 		Assert.Equal(kernelManifest, Fixtures.ReadAllText(system.GetFile("kernel-manifest.txt")));
 		Assert.NotNull(system.GetFile("map.txt"));
+		Assert.True(system.GetFile("kernel-manifest.txt").IsMetadata);
+		Assert.True(system.GetFile("map.txt").IsMetadata);
+		Assert.False(input.GetFile("kernel-manifest.txt").IsMetadata);
 		Assert.Equal("compiler", input.GetValue("cmdline"));
 	}
 

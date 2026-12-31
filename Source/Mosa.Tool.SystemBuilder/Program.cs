@@ -1,6 +1,5 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
-using System.Text;
 using Mosa.Utility.Pipeline;
 using Mosa.Utility.Pipeline.Compiler;
 using Mosa.Utility.Pipeline.System;
@@ -92,10 +91,6 @@ public static class Program
 			}
 
 			var system = new Mosa.Utility.Pipeline.System.SystemBuilder().Build(input, components, options);
-
-			// The system package carries the stage's manifest, and every
-			// earlier manifest that exists, unchanged (§5.1).
-			system.Add(VirtualFile.FromBytes("system-manifest.txt", Encoding.UTF8.GetBytes(system.ToManifestText())));
 
 			using (var stream = File.Create(options.OutputFile))
 				ZipPackageWriter.Write(system, stream);
