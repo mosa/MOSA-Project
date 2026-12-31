@@ -806,6 +806,10 @@ public static class BitTrackerOperations
 		{
 			var dividend = (long)(int)value1.BitsSet32;
 			var divisor = (long)(int)value2.BitsSet32;
+
+			if (dividend == int.MinValue && divisor == -1)
+				return;
+
 			var remainder = dividend % divisor;
 			result.SetValue((ulong)(int)remainder);
 		}
@@ -838,7 +842,13 @@ public static class BitTrackerOperations
 		}
 		else if (value1.AreAll64BitsKnown && value2.AreAll64BitsKnown)
 		{
-			result.SetValue((ulong)((long)value1.BitsSet % (long)value2.BitsSet));
+			var dividend = (long)value1.BitsSet;
+			var divisor = (long)value2.BitsSet;
+
+			if (dividend == long.MinValue && divisor == -1)
+				return;
+
+			result.SetValue((ulong)(dividend % divisor));
 		}
 		else
 		{

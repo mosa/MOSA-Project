@@ -17,7 +17,7 @@ public sealed class MulSigned32ByNegative1 : BaseTransform
 		if (!context.Operand2.IsResolvedConstant)
 			return false;
 
-		if (context.Operand2.ConstantUnsigned64 != 18446744073709551615)
+		if (context.Operand2.ConstantUnsigned64 != 0xFFFFFFFF)
 			return false;
 
 		return true;
@@ -48,7 +48,7 @@ public sealed class MulSigned32ByNegative1_v1 : BaseTransform
 		if (!context.Operand1.IsResolvedConstant)
 			return false;
 
-		if (context.Operand1.ConstantUnsigned64 != 18446744073709551615)
+		if (context.Operand1.ConstantUnsigned64 != 0xFFFFFFFF)
 			return false;
 
 		return true;

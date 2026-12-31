@@ -25,10 +25,7 @@ public sealed class Pinsrd32 : X86Instruction
 		System.Diagnostics.Debug.Assert(node.Result.Register == node.Operand1.Register);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
-		opcodeEncoder.Append8Bits(0x66);
-		opcodeEncoder.Append8Bits(0x0F);
-		opcodeEncoder.Append8Bits(0x3A);
-		opcodeEncoder.Append8Bits(0x22);
+		opcodeEncoder.Append32Bits(0x660F3A22);
 		opcodeEncoder.Append2Bits(0b11);
 		opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
 		opcodeEncoder.Append3Bits(node.Operand2.Register.RegisterCode);

@@ -149,7 +149,7 @@
 			"Variations": "No"
 		},
 		{
-			"Type": "Simplication",
+			"Type": "Simplification",
 			"Name": "Sub32",
 			"SubName": "FromZero",
 			"Expression": "X86.Sub32 0 x",

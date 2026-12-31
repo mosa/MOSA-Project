@@ -254,6 +254,26 @@
 			"Result": "(IR.ZeroExtend16x64 a)",
 			"Priority": "85",
 			"Variations": "No"
+		},
+		{
+			"Type": "Useless",
+			"Name": "Truncate64x32",
+			"SubName": "FromZeroExtend32x64",
+			"Expression": "IR.Truncate64x32 (IR.ZeroExtend32x64 a)",
+			"Filter": "!IsConstant(a)",
+			"Result": "(IR.Move32 a)",
+			"Priority": "85",
+			"Variations": "No"
+		},
+		{
+			"Type": "Useless",
+			"Name": "Truncate64x32",
+			"SubName": "FromSignExtend32x64",
+			"Expression": "IR.Truncate64x32 (IR.SignExtend32x64 a)",
+			"Filter": "!IsConstant(a)",
+			"Result": "(IR.Move32 a)",
+			"Priority": "85",
+			"Variations": "No"
 		}
 	]
 }

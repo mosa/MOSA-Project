@@ -43,80 +43,75 @@ public static class AppLocations
 		mosaSettings.BisectorApp = FindUnitTestBisector();
 	}
 
-	private static string FindQemuX86()
+	private static string FindQemuX86() => FindQemuExecutable("x86");
+
+	private static string FindQemuX64() => FindQemuExecutable("x64");
+
+	private static string FindQemuARM32() => FindQemuExecutable("arm32");
+
+	private static string FindQemuARM64() => FindQemuExecutable("arm64");
+
+	public static string FindQemuExecutable(string architecture)
 	{
-		return
-			IsWindows ? TryFind("qemu-system-i386.exe",
-				[
-					@"%CURRENT%\qemu",
-					@"%CURRENT%\..\Tools\qemu",
-					@"%CURRENT%\Tools\qemu",
+		var directories = GetQemuSearchDirectories(CurrentDirectory, AppDirectory, ProgramFiles, ProgramFiles86,
+			IsWindows ? Array.Empty<string>() : LinuxBinDirectories, PathEnv, IsWindows);
 
-					@"%APPDIR%\qemu",
-					@"%APPDIR%\Tools\qemu",
-					@"%APPDIR%\..\Tools\qemu",
-
-					@"%ProgramFiles%\qemu",
-					@"%ProgramFiles(x86)%\qemu",
-				])
-			: TryFind("qemu-system-i386", LinuxBinDirectories);
+		return FindQemuExecutable(architecture, directories, IsWindows);
 	}
 
-	private static string FindQemuX64()
+	internal static string FindQemuExecutable(string architecture, IEnumerable<string> directories, bool isWindows)
 	{
-		return
-			IsWindows ? TryFind("qemu-system-x86_64.exe",
-				[
-					@"%CURRENT%\qemu",
-					@"%CURRENT%\..\Tools\qemu",
-					@"%CURRENT%\Tools\qemu",
+		var name = architecture?.ToLowerInvariant() switch
+		{
+			"arm64" => "qemu-system-aarch64",
+			"arm32" => "qemu-system-arm",
+			"x86" => "qemu-system-i386",
+			_ => "qemu-system-x86_64",
+		};
 
-					@"%APPDIR%\qemu",
-					@"%APPDIR%\Tools\qemu",
-					@"%APPDIR%\..\Tools\qemu",
+		var fileName = isWindows ? name + ".exe" : name;
 
-					@"%ProgramFiles%\qemu",
-					@"%ProgramFiles(x86)%\qemu",
-				])
-			: TryFind("qemu-system-x86_64", LinuxBinDirectories);
+		foreach (var directory in directories)
+		{
+			var candidate = Path.Combine(directory, fileName);
+
+			if (File.Exists(candidate))
+				return Path.GetFullPath(candidate);
+		}
+
+		return null;
 	}
 
-	private static string FindQemuARM32()
+	internal static IEnumerable<string> GetQemuSearchDirectories(string currentDirectory, string appDirectory,
+		string programFiles, string programFiles86, IEnumerable<string> systemDirectories, string path, bool isWindows)
 	{
-		return
-			IsWindows ? TryFind("qemu-system-arm.exe",
-				[
-					@"%CURRENT%\qemu",
-					@"%CURRENT%\..\Tools\qemu",
-					@"%CURRENT%\Tools\qemu",
+		foreach (var root in new[] { currentDirectory, appDirectory })
+		{
+			if (string.IsNullOrEmpty(root))
+				continue;
 
-					@"%APPDIR%\qemu",
-					@"%APPDIR%\Tools\qemu",
-					@"%APPDIR%\..\Tools\qemu",
+			yield return Path.Combine(root, "qemu");
+			yield return Path.Combine(root, "..", "Tools", "qemu");
+			yield return Path.Combine(root, "Tools", "qemu");
+		}
 
-					@"%ProgramFiles%\qemu",
-					@"%ProgramFiles(x86)%\qemu",
-				])
-			: TryFind("qemu-system-arm", LinuxBinDirectories);
-	}
+		if (isWindows)
+		{
+			if (!string.IsNullOrEmpty(programFiles))
+				yield return Path.Combine(programFiles, "qemu");
 
-	private static string FindQemuARM64()
-	{
-		return
-			IsWindows ? TryFind("qemu-system-aarch64.exe",
-				[
-					@"%CURRENT%\qemu",
-					@"%CURRENT%\..\Tools\qemu",
-					@"%CURRENT%\Tools\qemu",
+			if (!string.IsNullOrEmpty(programFiles86))
+				yield return Path.Combine(programFiles86, "qemu");
+		}
 
-					@"%APPDIR%\qemu",
-					@"%APPDIR%\Tools\qemu",
-					@"%APPDIR%\..\Tools\qemu",
+		foreach (var directory in systemDirectories)
+			yield return directory;
 
-					@"%ProgramFiles%\qemu",
-					@"%ProgramFiles(x86)%\qemu",
-				])
-			: TryFind("qemu-system-aarch64", LinuxBinDirectories);
+		if (!string.IsNullOrEmpty(path))
+		{
+			foreach (var directory in path.Split(isWindows ? ';' : ':', StringSplitOptions.RemoveEmptyEntries))
+				yield return directory;
+		}
 	}
 
 	private static string FindGDB()

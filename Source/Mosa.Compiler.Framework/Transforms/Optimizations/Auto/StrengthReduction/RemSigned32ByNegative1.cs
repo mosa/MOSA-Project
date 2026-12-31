@@ -17,7 +17,10 @@ public sealed class RemSigned32ByNegative1 : BaseTransform
 		if (!context.Operand2.IsResolvedConstant)
 			return false;
 
-		if (context.Operand2.ConstantUnsigned64 != 18446744073709551615)
+		if (context.Operand2.ConstantUnsigned64 != 0xFFFFFFFF)
+			return false;
+
+		if (!IsBitValueSignBitCleared32(context.Operand1))
 			return false;
 
 		return true;

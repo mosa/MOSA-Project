@@ -23,6 +23,9 @@ public sealed class RemSigned64 : BaseTransform
 		if (IsZero(context.Operand2))
 			return false;
 
+		if (IsSignedDivisionOverflow64(ToSigned64(context.Operand1), ToSigned64(context.Operand2)))
+			return false;
+
 		return true;
 	}
 

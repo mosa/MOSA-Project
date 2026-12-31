@@ -358,8 +358,12 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			Assert.Equal(0, Native.Flushes[2]);
 			Native.Processor = 0;
 			var initialState = TlbShootdown.Enter();
-			try { TlbShootdown.Invalidate(); }
+			try { TlbShootdown.Invalidate(TlbShootdownOperation.Unmap); }
 			finally { TlbShootdown.Exit(initialState); }
+			Assert.Equal(1u, TlbShootdown.Counters.GetRequests(0, TlbShootdownOperation.Unmap));
+			Assert.Equal(1u, TlbShootdown.Counters.GetAcknowledgements(0, TlbShootdownOperation.Unmap));
+			Assert.Equal(0u, TlbShootdown.Counters.GetRequests(1, TlbShootdownOperation.Unmap));
+			Assert.Equal(0u, TlbShootdown.Counters.GetRequests(2, TlbShootdownOperation.Unmap));
 			Assert.Equal(0u, Apic.Load32(LocalAPIC.ICR_LOW));
 			Assert.Equal(0, Native.Flushes[1]);
 			using var registered = new System.Threading.ManualResetEventSlim();
@@ -380,9 +384,16 @@ namespace Mosa.Kernel.BareMetal.xUnit
 				for (var round = 0; round < 4; round++)
 				{
 					var before = System.Threading.Volatile.Read(ref Native.Flushes[1]);
+					var operation = round % 2 == 0 ? TlbShootdownOperation.Unmap : TlbShootdownOperation.Protect;
+					var requests = TlbShootdown.Counters.GetRequests(1, operation);
+					var acknowledgements = TlbShootdown.Counters.GetAcknowledgements(1, operation);
 					var state = TlbShootdown.Enter();
-					try { TlbShootdown.Invalidate(); }
+					try { TlbShootdown.Invalidate(operation); }
 					finally { TlbShootdown.Exit(state); }
+					Assert.Equal(requests + 1, TlbShootdown.Counters.GetRequests(1, operation));
+					Assert.Equal(acknowledgements + 1, TlbShootdown.Counters.GetAcknowledgements(1, operation));
+					Assert.Equal(0u, TlbShootdown.Counters.GetRequests(2, operation));
+					Assert.Equal(0u, TlbShootdown.Counters.GetAcknowledgements(2, operation));
 					// An in-flight service of the previous generation may also flush.
 					Assert.True(System.Threading.Volatile.Read(ref Native.Flushes[1]) > before);
 				}
@@ -395,9 +406,13 @@ namespace Mosa.Kernel.BareMetal.xUnit
 
 			Pointer.Memory = apicMemory;
 			Native.Processor = 0;
+			var requestsBeforeTimeout = TlbShootdown.Counters.GetRequests(1, TlbShootdownOperation.Unmap);
+			var acknowledgementsBeforeTimeout = TlbShootdown.Counters.GetAcknowledgements(1, TlbShootdownOperation.Unmap);
 			var timeoutState = TlbShootdown.Enter();
-			try { Assert.Throws<InvalidOperationException>(TlbShootdown.Invalidate); }
+			try { Assert.Throws<InvalidOperationException>(() => TlbShootdown.Invalidate(TlbShootdownOperation.Unmap)); }
 			finally { TlbShootdown.Exit(timeoutState); }
+			Assert.Equal(requestsBeforeTimeout + 1, TlbShootdown.Counters.GetRequests(1, TlbShootdownOperation.Unmap));
+			Assert.Equal(acknowledgementsBeforeTimeout, TlbShootdown.Counters.GetAcknowledgements(1, TlbShootdownOperation.Unmap));
 
 			TlbShootdown.RevokeProcessor(1);
 			Assert.True(TlbShootdown.IsProcessorRevoked(1));

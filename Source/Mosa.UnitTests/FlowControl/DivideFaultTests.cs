@@ -120,6 +120,38 @@ public static class DivideFaultTests
 		}
 	}
 
+	[MosaUnitTest(int.MinValue)]
+	[MosaUnitTest(-13)]
+	[MosaUnitTest(0)]
+	[MosaUnitTest(13)]
+	public static int RemainderByNegativeOne32(int dividend)
+	{
+		try
+		{
+			return dividend % -1;
+		}
+		catch (OverflowException)
+		{
+			return 123;
+		}
+	}
+
+	[MosaUnitTest(long.MinValue)]
+	[MosaUnitTest(-13L)]
+	[MosaUnitTest(0L)]
+	[MosaUnitTest(13L)]
+	public static long RemainderByNegativeOne64(long dividend)
+	{
+		try
+		{
+			return dividend % -1L;
+		}
+		catch (OverflowException)
+		{
+			return 123;
+		}
+	}
+
 	[MosaUnitTest(0u)]
 	[MosaUnitTest(5u)]
 	public static uint RemainderUnsigned32(uint divisor)

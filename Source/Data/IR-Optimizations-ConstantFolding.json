@@ -161,7 +161,7 @@
 			"Name": "RemSigned##",
 			"SubName": "",
 			"Expression": "IR.RemSigned## a b",
-			"Filter": "IsResolvedConstant(a) & IsResolvedConstant(b) & !IsZero(b)",
+			"Filter": "IsResolvedConstant(a) & IsResolvedConstant(b) & !IsZero(b) & !IsSignedDivisionOverflow##(ToSigned##(a),ToSigned##(b))",
 			"Result": "(IR.Move## [RemSigned##(ToSigned##(a),ToSigned##(b))])",
 			"Priority": "100"
 		},

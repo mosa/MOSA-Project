@@ -8,7 +8,7 @@ public sealed class MulSigned64ByNegative1 : BaseTransform
 {
 	public static readonly MulSigned64ByNegative1 Instance = new();
 
-	private MulSigned64ByNegative1() : base(IR.MulSigned64, TransformType.Auto | TransformType.Optimization, 50)
+	private MulSigned64ByNegative1() : base(IR.MulSigned64, TransformType.Auto | TransformType.Optimization, 70)
 	{
 	}
 
@@ -43,7 +43,7 @@ public sealed class MulSigned64ByNegative1_v1 : BaseTransform
 {
 	public static readonly MulSigned64ByNegative1_v1 Instance = new();
 
-	private MulSigned64ByNegative1_v1() : base(IR.MulSigned64, TransformType.Auto | TransformType.Optimization, 50)
+	private MulSigned64ByNegative1_v1() : base(IR.MulSigned64, TransformType.Auto | TransformType.Optimization, 70)
 	{
 	}
 

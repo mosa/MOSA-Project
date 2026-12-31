@@ -51,9 +51,9 @@ From the repository root, use PowerShell and the .NET SDK; QEMU is required for 
 /
 ├── .github/workflows/   # CI definitions (builds.yml, docs.yml)
 ├── Demos/               # Demo project templates
+├── Mosa.sln             # Main solution (Windows + Linux)
+├── Mosa.Linux.sln       # Linux-specific solution
 ├── Source/              # All C# source code
-│   ├── Mosa.sln         # Main solution (Windows + Linux)
-│   ├── Mosa.Linux.sln   # Linux-specific solution
 │   ├── Directory.Build.props  # Shared build settings (TargetFramework, OutputPath, etc.)
 │   ├── Mosa.Compiler.*  # Compiler core libraries
 │   ├── Mosa.Kernel.BareMetal*  # Bare-metal kernel and platform-specific parts
@@ -73,6 +73,12 @@ From the repository root, use PowerShell and the .NET SDK; QEMU is required for 
 ```
 
 All projects output to `../../bin` (relative to `Source/`) via `Directory.Build.props`.
+
+---
+
+## Project Specifications
+
+Projects may contain a `Specifications/` subfolder with detailed subsystem specifications. Before implementing or changing behavior in a project, inspect the relevant specifications under that project and follow their requirements and invariants. Treat these documents as project-specific implementation guidance; do not assume specifications are stored in one repository-wide location.
 
 ---
 
@@ -113,13 +119,13 @@ All projects output to `../../bin` (relative to `Source/`) via `Directory.Build.
 Compile.bat
 
 # Build using dotnet CLI (cross-platform)
-dotnet build Source/Mosa.sln
+dotnet build Mosa.sln
 
 # Linux-specific (excludes Windows-only tools)
-dotnet build Source/Mosa.Linux.sln
+dotnet build Mosa.Linux.sln
 
 # Restore packages first if needed
-dotnet restore Source/Mosa.sln
+dotnet restore Mosa.sln
 ```
 
 Build output goes to `bin/` at the repo root.
@@ -140,7 +146,7 @@ Build output goes to `bin/` at the repo root.
 Standard xUnit tests exist in `Mosa.Compiler.Common.xUnit` and `Mosa.Compiler.Framework.xUnit`:
 
 ```bash
-dotnet test Source/Mosa.sln
+dotnet test Mosa.sln
 ```
 
 ### Bare-Metal Unit Tests (CI-style)
@@ -257,7 +263,7 @@ When adding new files to existing projects:
 1. Add the file to the appropriate `Source/Mosa.*` project directory — `.csproj` files usually include all `*.cs` files implicitly.
 2. Ensure the file header is present: `// Copyright (c) MOSA Project. Licensed under the New BSD License.`
 3. Use tabs for indentation, not spaces.
-4. Build with `dotnet build Source/Mosa.sln` to verify no compilation errors.
+4. Build with `dotnet build Mosa.sln` to verify no compilation errors.
 5. If adding a new compiler transform, inherit from `BaseTransform` and register it in the appropriate stage.
 6. If adding new unit tests (xUnit), add them to `Mosa.Compiler.Common.xUnit` or `Mosa.Compiler.Framework.xUnit`.
 7. If adding new bare-metal test cases, add them to `Mosa.UnitTests` following the existing pattern with `[MosaUnitTest]` attributes. Put slow fuzzy tests in `Mosa.UnitTests.Fuzzy`, which is built and run separately with `-fuzzy`.
@@ -530,3 +536,7 @@ public class MyMethodStage : BaseMethodCompilerStage
 The safepoint system spans two stages:
 - `SafePointStage` (`BaseMethodCompilerStage`) -- inserts `IR.SafePoint` instructions at the prologue and every loop backedge, then annotates each with its live GC-root physical register operands via backward dataflow.
 - `SafePointLayoutStage` (`BaseMethodCompilerStage`, post-codegen) -- reads resolved offsets from the instruction stream, collects `SafePointEntry` records into `MethodData.SafePointEntries`, builds the whole-method GC stack map into `MethodData.GCStackEntries`, and emits the `$SafePointTable$`, `$GCStackData$`, and `$GCData$` linker symbols. `MetadataStage` then links the method definition's GC Data pointer to `$GCData$`.
+
+- @azure Rule - Use Azure Tools - When handling requests related to Azure, always use your tools.
+- @azure Rule - Use Azure Best Practices - When handling requests related to Azure, always invoke your `azmcp_bestpractices_get` tool first.
+- @azure Rule - Enable Best Practices - If you do not have an `azmcp_bestpractices_get` tool ask the user to enable it.

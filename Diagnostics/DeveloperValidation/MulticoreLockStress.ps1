@@ -65,6 +65,9 @@ if ($exitCode -ne 0 -or !$result.Contains('Test Result: PASSED') -or
 	$result -notmatch "(?m)Multicore lock stress: sum: $expectedSum\r?$" -or
 	$result -notmatch '(?m)Multicore lock stress: overlaps: 0\r?$' -or
 	!$result.Contains('Multicore lock stress: acknowledged TLB shootdowns verified') -or
+	!$result.Contains('x86.alias_snapshot passed') -or
+	!$result.Contains('page_frame.reservation_accounting passed') -or
+	!$result.Contains('gc.heap_growth passed') -or
 	!$result.Contains('Multicore lock stress: concurrent page faults verified') -or
 	!$result.Contains('Multicore lock stress: shared page faults verified') -or
 	!$result.Contains('Multicore lock stress: physical frame allocation verified') -or
@@ -88,6 +91,18 @@ if ($exitCode -ne 0 -or !$result.Contains('Test Result: PASSED') -or
 	!$result.Contains('Multicore lock stress: coordinated handoff completed') -or
 	!$result.Contains('Multicore lock stress: all processor slots verified')) {
 	throw "Multicore lock stress failed or timed out with $Cores CPUs (exit code $exitCode)."
+}
+for ($round = 1; $round -le $Cores; $round++) {
+	for ($slot = 0; $slot -lt $Cores; $slot++) {
+		if (!$result.Contains("tlb.unmap_confirmed round=$round slot=$slot")) {
+			throw "Missing unmap shootdown confirmation for round $round, slot $slot."
+		}
+	}
+}
+for ($slot = 0; $slot -lt $Cores; $slot++) {
+	if (!$result.Contains("tlb.protect_confirmed slot=$slot")) {
+		throw "Missing poll-page protection shootdown confirmation for slot $slot."
+	}
 }
 if ($ExperimentalScheduler) {
 	Write-Host "Experimental AP scheduler lock stress passed with $Cores CPUs; general SMP safety remains unverified."

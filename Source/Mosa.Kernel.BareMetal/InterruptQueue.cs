@@ -117,6 +117,34 @@ public static class InterruptQueue
 		sleepWorker = sleep;
 	}
 
+	internal static bool TryRemoveCoalescedTailPair(uint firstIrq, uint secondIrq, int precedingCount)
+	{
+		if (firstIrq >= MaxIRQs || secondIrq >= MaxIRQs || firstIrq == secondIrq || precedingCount < 0)
+			return false;
+
+		var state = Lock();
+		try
+		{
+			if (length < 2 || length - 2 != precedingCount)
+				return false;
+
+			var second = (last + slots.Length - 1) % slots.Length;
+			var first = (second + slots.Length - 1) % slots.Length;
+			if (slots[first] != ~(int)firstIrq || slots[second] != ~(int)secondIrq)
+				return false;
+
+			last = first;
+			length -= 2;
+			pending[firstIrq] = false;
+			pending[secondIrq] = false;
+			return true;
+		}
+		finally
+		{
+			Unlock(state);
+		}
+	}
+
 	public static int Dequeue()
 	{
 		var state = Lock();
