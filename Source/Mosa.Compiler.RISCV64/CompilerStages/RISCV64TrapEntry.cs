@@ -13,11 +13,21 @@ namespace Mosa.Compiler.RISCV64.CompilerStages;
 internal static class RISCV64TrapEntry
 {
 	public const string SymbolName = "$RISCV64$TrapEntry";
+	public const string ContextRestoreSymbolName = "$RISCV64$ContextRestore";
+
+	public static int ContextRestoreOffset
+	{
+		get
+		{
+			BuildInstructions(out var offset);
+			return offset;
+		}
+	}
 
 	public static void Emit(MosaLinker linker, string dispatcherSymbol)
 	{
 		linker.DefineSymbol(InitialLayout.TrapStackSymbol, SectionKind.BSS, InitialLayout.TrapStackAlignment, InitialLayout.TrapStackSize);
-		var instructions = BuildInstructions();
+		var instructions = BuildInstructions(out _);
 		var symbol = linker.DefineSymbol(SymbolName, SectionKind.Text, 4, (uint)(instructions.Count * sizeof(uint)));
 		var writer = new BinaryWriter(symbol.Stream);
 		for (var index = 0; index < instructions.Count; index++)
@@ -25,17 +35,36 @@ internal static class RISCV64TrapEntry
 
 		var callOffset = FindDispatcherCallOffset(instructions);
 		linker.Link(LinkType.RISCV64Call, SymbolName, callOffset, dispatcherSymbol, 0, 0, 32, 0, 64);
+		EmitContextRestoreTrampoline(linker);
 	}
 
-	internal static List<uint> BuildInstructions()
+	private static void EmitContextRestoreTrampoline(MosaLinker linker)
 	{
 		var instructions = new List<uint>
 		{
-			EncodeCsr(5, 0x140, 1, 5),                         // csrrw t0, sscratch, t0: t0=stack top, sscratch=old t0
+			EncodeLoad(5, 2, 0), // ld t0, 0(sp): managed context argument
+			EncodeI(0x17, 6, 0, 0, 0), // auipc t1, shared restore HI20 (relocated)
+			EncodeI(0x67, 0, 0, 6, 0), // jalr zero, shared restore LO12(t1)
+		};
+		var symbol = linker.DefineSymbol(ContextRestoreSymbolName, SectionKind.Text, 4, (uint)(instructions.Count * sizeof(uint)));
+		var writer = new BinaryWriter(symbol.Stream);
+		foreach (var instruction in instructions)
+			writer.Write(instruction);
+		linker.Link(LinkType.RISCV64PCRelHi20, ContextRestoreSymbolName, sizeof(uint), SymbolName, ContextRestoreOffset, 12, 20, 0, 32);
+		linker.Link(LinkType.RISCV64PCRelLo12I, ContextRestoreSymbolName, sizeof(uint) * 2, ContextRestoreSymbolName, sizeof(uint), 20, 12, 0, 32);
+	}
+
+	internal static List<uint> BuildInstructions() => BuildInstructions(out _);
+
+	internal static List<uint> BuildInstructions(out int contextRestoreOffset)
+	{
+		var instructions = new List<uint>
+		{
+			EncodeCsr(5, 0x140, 1, 5),                         // csrrw t0, sscratch, t0: preserve original t0
 			0x00028063u,                                      // beq t0, zero, 0: nested dispatch halts before frame writes
-			EncodeAddi(5, 5, -TrapFrame.Size),              // addi t0, t0, -TrapFrame.Size: t0=frame
+			EncodeAddi(5, 2, -TrapFrame.FrameOffsetFromStackPointer), // frame is below the interrupted stack
 			EncodeStore(6, 5, TrapFrame.RegisterOffset(6)), // save original t1 before using it as scratch
-			EncodeCsr(6, 0x140, 1, 0),                      // csrrw t1, sscratch, zero: t1=old t0, sscratch=active sentinel
+			EncodeCsr(6, 0x140, 1, 0),                      // csrrw t1, sscratch, zero: original t0 and active sentinel
 			EncodeStore(6, 5, TrapFrame.RegisterOffset(5)), // save original t0
 		};
 
@@ -68,6 +97,7 @@ internal static class RISCV64TrapEntry
 		instructions.Add(0x000080E7u);                       // jalr ra, dispatcher LO12(ra) (relocated)
 		instructions.Add(EncodeAddi(5, 2, 16));               // addi t0, sp, 16: recover frame from ABI-restored sp
 
+		contextRestoreOffset = instructions.Count * sizeof(uint);
 		instructions.Add(EncodeLoad(6, 5, TrapFrame.ExceptionPCOffset));
 		instructions.Add(EncodeCsr(0, 0x141, 1, 6));         // csrrw zero, sepc, t1
 		instructions.Add(0x00002337u);                       // lui t1, 0x2: re-enable FP for return loads
@@ -84,14 +114,17 @@ internal static class RISCV64TrapEntry
 		}
 
 		instructions.Add(EncodeLoad(6, 5, TrapFrame.StatusOffset));
-		instructions.Add(EncodeCsr(0, 0x100, 1, 6));         // restore original status after FP; hardware cleared SIE
+		instructions.Add(EncodeCsr(0, 0x100, 1, 6));         // restore saved status before final FP/interrupt setup
+		instructions.Add(0x00002337u);                       // lui t1, 0x2: FS Initial remains enabled after sret
+		instructions.Add(EncodeCsr(0, 0x100, 2, 6));         // csrrs zero, sstatus, t1
 		instructions.Add(EncodeAddi(6, 0, 0x22));            // addi t1, zero, sstatus.SIE | sstatus.SPIE
 		instructions.Add(EncodeCsr(0, 0x100, 3, 6));         // csrrc zero, sstatus, t1: keep interrupts disabled in stub
 		instructions.Add(EncodeLoad(6, 5, TrapFrame.StatusOffset));
-		instructions.Add(EncodeI(0x13, 6, 7, 6, 0x20));       // andi t1, t1, sstatus.SPIE: sret restores saved SIE
-		instructions.Add(EncodeCsr(0, 0x100, 2, 6));         // csrrs zero, sstatus, t1: set SPIE from saved SIE
-		instructions.Add(EncodeAddi(6, 5, TrapFrame.Size));   // addi t1, t0, TrapFrame.Size: stack top
-		instructions.Add(EncodeCsr(0, 0x140, 1, 6));         // csrrw zero, sscratch, t1: restore positive stack top
+		instructions.Add(EncodeI(0x13, 6, 7, 6, 0x20));       // andi t1, t1, sstatus.SPIE: saved SIE, not saved SPIE
+		instructions.Add(EncodeAddi(6, 6, 0x100));            // addi t1, t1, sstatus.SPP: always return to S-mode
+		instructions.Add(EncodeCsr(0, 0x100, 2, 6));         // csrrs zero, sstatus, t1: sret restores saved SIE
+		instructions.Add(EncodeLoad(6, 5, TrapFrame.StackPointerOffset));
+		instructions.Add(EncodeCsr(0, 0x140, 1, 6));         // csrrw zero, sscratch, t1: nonzero idle token
 		instructions.Add(EncodeLoad(2, 5, TrapFrame.StackPointerOffset));
 		instructions.Add(EncodeLoad(6, 5, TrapFrame.RegisterOffset(6)));
 		instructions.Add(EncodeLoad(5, 5, TrapFrame.RegisterOffset(5)));

@@ -6,6 +6,7 @@
 		<Compile Include="..\Mosa.Runtime\ExceptionDispatchLayout.cs" Link="ExceptionDispatchLayout.cs" />
 		<Compile Include="..\Mosa.Runtime.RISCV64\InitialLayout.cs" Link="InitialLayout.cs" />
 		<Compile Include="..\Mosa.Runtime.RISCV64\TrapFrame.cs" Link="TrapFrame.cs" />
+		<Compile Include="..\Mosa.Runtime.RISCV64\ThreadFrameLayout.cs" Link="ThreadFrameLayout.cs" />
 	</ItemGroup>
 
 </Project>

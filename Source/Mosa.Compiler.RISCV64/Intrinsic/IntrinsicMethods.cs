@@ -20,6 +20,12 @@ internal static partial class IntrinsicMethods
 		context.SetInstruction(RISCV64.Ebreak);
 	}
 
+	[IntrinsicMethod("Mosa.Compiler.RISCV64.Intrinsic::Sret")]
+	private static void Sret(Context context, Transform transform) => context.SetInstruction(RISCV64.Sret);
+
+	[IntrinsicMethod("Mosa.Compiler.RISCV64.Intrinsic::Wfi")]
+	private static void Wfi(Context context, Transform transform) => context.SetInstruction(RISCV64.Wfi);
+
 	[IntrinsicMethod("Mosa.Compiler.RISCV64.Intrinsic::GetInitialHeap")]
 	private static void GetInitialHeap(Context context, Transform transform)
 	{

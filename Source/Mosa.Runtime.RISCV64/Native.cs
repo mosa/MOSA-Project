@@ -17,6 +17,12 @@ public static class Native
 	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::Ebreak")]
 	public static extern void Ebreak();
 
+	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::Sret")]
+	public static extern void Sret();
+
+	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::Wfi")]
+	public static extern void Wfi();
+
 	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::GetInitialHeap")]
 	public static extern Pointer GetInitialHeap();
 
@@ -95,4 +101,19 @@ public static class Native
 
 	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::SetTimer")]
 	public static extern void SetTimer(long deadline);
+
+	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::SwitchContext")]
+	public static extern void SwitchContext(Pointer frame);
+
+	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::TriggerSchedulerStart")]
+	public static extern void TriggerSchedulerStart();
+
+	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::TriggerSchedulerYield")]
+	public static extern void TriggerSchedulerYield();
+
+	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::TriggerThreadTermination")]
+	public static extern void TriggerThreadTermination();
+
+	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::TriggerSchedulerSystemCall")]
+	public static extern void TriggerSchedulerSystemCall();
 }

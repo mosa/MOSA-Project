@@ -9,6 +9,9 @@ public static class Boot
 	public static void Main()
 	{
 		Debug.WriteLineM1("I", "boot", "kernel.entry", "arch", "riscv64");
-		Program.EntryPoint();
+		Scheduler.CreateThread(Program.EntryPoint, "Nova Console");
+		Scheduler.Start();
+		Debug.WriteLineM1("E", "scheduler", "stopped", "arch", "riscv64");
+		Debug.Fatal();
 	}
 }

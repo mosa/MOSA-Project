@@ -331,7 +331,7 @@ public sealed class MosaLinker
 				break;
 			case LinkType.RISCV64PCRelLo12I:
 			case LinkType.RISCV64PCRelLo12S:
-				var highRequest = FindRISCV64HighRequest(linkRequest.ReferenceSymbol, linkRequest.ReferenceOffset);
+				var highRequest = FindRISCV64HighRequest(linkRequest);
 				if (highRequest.ReferenceSymbol.VirtualAddress == 0 && highRequest.ReferenceSymbol.IsExternalSymbol && MosaSettings.EmitStaticRelocations)
 					return;
 
@@ -361,14 +361,15 @@ public sealed class MosaLinker
 		stream.Write32(patched);
 	}
 
-	private LinkRequest FindRISCV64HighRequest(LinkerSymbol label, long offset)
+	private LinkRequest FindRISCV64HighRequest(LinkRequest lowRequest)
 	{
-		foreach (var request in label.LinkRequests)
+		foreach (var request in lowRequest.ReferenceSymbol.LinkRequests)
 		{
-			if (request.LinkType == LinkType.RISCV64PCRelHi20 && request.PatchOffset == offset)
+			if (request.LinkType == LinkType.RISCV64PCRelHi20 && request.PatchSymbol == lowRequest.PatchSymbol &&
+				request.PatchOffset == lowRequest.ReferenceOffset)
 				return request;
 		}
-		throw new CompilerException($"Linker: Missing RISC-V HI20 relocation for local label {label.Name}+{offset}.");
+		throw new CompilerException($"Linker: Missing RISC-V HI20 relocation for local label {lowRequest.ReferenceSymbol.Name}+{lowRequest.ReferenceOffset}.");
 	}
 
 	private uint ResolveSymbolLocation(SectionKind section, ulong VirtualAddress)

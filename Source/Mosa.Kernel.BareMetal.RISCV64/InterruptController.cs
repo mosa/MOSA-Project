@@ -61,6 +61,8 @@ public static class InterruptController
 
 	public static void SetHandler(InterruptHandler interruptHandler) => handler = interruptHandler;
 
+	internal static void ConfigureSchedulerTimer() => ArmTimer();
+
 	public static void InitializeRouting()
 	{
 		if (!initialized)
@@ -109,6 +111,12 @@ public static class InterruptController
 		var code = (uint)(cause & 0xFF);
 		if (!interrupt)
 		{
+			if (code == 3)
+			{
+				DispatchSchedulerRequest(frame);
+				return;
+			}
+
 			WriteFatalTrap(frame);
 			Debug.Fatal();
 			return;
@@ -119,10 +127,40 @@ public static class InterruptController
 			case 5:
 				timerTicks++;
 				ArmTimer();
+				BareMetal.Scheduler.ClockInterrupt(frame);
 				return;
 
 			case 9:
 				DispatchExternal();
+				return;
+
+			default:
+				WriteFatalTrap(frame);
+				Debug.Fatal();
+				return;
+		}
+	}
+
+	private static void DispatchSchedulerRequest(Pointer frame)
+	{
+		var pc = frame.Load64(TrapFrame.ExceptionPCOffset);
+		frame.Store64(TrapFrame.ExceptionPCOffset, pc + 4);
+		switch (frame.Load64(TrapFrame.RegisterOffset(10)))
+		{
+			case 0:
+				BareMetal.Scheduler.ClockInterrupt(frame);
+				return;
+
+			case 1:
+				BareMetal.Scheduler.YieldCurrentThread(frame);
+				return;
+
+			case 2:
+				BareMetal.Scheduler.TerminateCurrentThread(frame);
+				return;
+
+			case 3:
+				BareMetal.Scheduler.SystemCall(frame, new Pointer(frame.Load64(TrapFrame.StackPointerOffset)));
 				return;
 
 			default:

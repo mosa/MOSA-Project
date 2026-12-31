@@ -873,6 +873,31 @@
       ]
     },
     {
+      "Name": "Sret",
+      "ResultCount": 0,
+      "OperandCount": 0,
+      "FlowControl": "Return",
+      "UnspecifiedSideEffect": "true",
+      "Description": "Return from supervisor trap",
+      "OpcodeEncoding": [
+        {
+          "Encoding": "riscv:System:0x10200073:0:0"
+        }
+      ]
+    },
+    {
+      "Name": "Wfi",
+      "ResultCount": 0,
+      "OperandCount": 0,
+      "UnspecifiedSideEffect": "true",
+      "Description": "Wait for interrupt",
+      "OpcodeEncoding": [
+        {
+          "Encoding": "riscv:System:0x10500073:0:0"
+        }
+      ]
+    },
+    {
       "Name": "Csrrw",
       "ResultCount": 1,
       "OperandCount": 2,

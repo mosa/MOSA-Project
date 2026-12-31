@@ -9,9 +9,8 @@ using Mosa.Runtime.RISCV64;
 namespace Mosa.Kernel.BareMetal.RISCV64;
 
 /// <summary>
-/// Initial single-hart QEMU virt platform contract. RAM is identity mapped.
-/// Timer and PLIC interrupts use a dedicated trap stack; scheduler context
-/// switching and SMP remain unsupported.
+/// Single-hart identity-mapped platform. Timer, PLIC, and scheduler traps save
+/// complete integer/scalar-FP frames; SMP startup remains unsupported.
 /// </summary>
 public static class PlatformPlug
 {
@@ -80,6 +79,29 @@ public static class PlatformPlug
 	[Plug("Mosa.Kernel.BareMetal.Platform::DebugWrite")]
 	public static void DebugWrite(byte value) => SerialController.Write(value);
 
+	[Plug("System.Threading.Thread::Yield")]
+	public static bool ThreadYield()
+	{
+		BareMetal.Scheduler.YieldForMonitor();
+		return true;
+	}
+
+	[NoSafePoint]
+	[Plug("Mosa.Runtime.MonitorSupport::GetCurrentOwner")]
+	public static uint GetMonitorOwner() => BareMetal.Scheduler.CurrentMonitorOwner;
+
+	[NoSafePoint]
+	[Plug("Mosa.Runtime.MonitorSupport::OnAcquired")]
+	public static void MonitorAcquired(uint owner) => BareMetal.Scheduler.RecordMonitorAcquired(owner);
+
+	[NoSafePoint]
+	[Plug("Mosa.Runtime.MonitorSupport::OnReleased")]
+	public static void MonitorReleased(uint owner) => BareMetal.Scheduler.RecordMonitorReleased(owner);
+
+	[NoSafePoint]
+	[Plug("Mosa.Runtime.MonitorSupport::OnContention")]
+	public static void YieldForMonitor() => BareMetal.Scheduler.YieldForMonitor();
+
 	public static class InterruptPlug
 	{
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Initialize")]
@@ -126,14 +148,64 @@ public static class PlatformPlug
 		public static void MemoryBarrier() => Native.Fence();
 	}
 
+	[NoSafePoint]
 	public static class SchedulerPlug
 	{
+		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::SupportsMonitorOwnershipAccounting")]
+		public static bool SupportsMonitorOwnershipAccounting() => true;
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::GetProcessorSlotCount")]
+		public static int GetProcessorSlotCount() => 1;
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::GetProcessorIndex")]
+		public static int GetProcessorIndex() => 0;
+
 		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::Start")]
-		public static void Start() => throw new System.NotSupportedException("RISC-V scheduler context switching is not implemented.");
+		public static void Start()
+		{
+			Native.DisableInterrupts();
+			InterruptController.ConfigureSchedulerTimer();
+			Native.TriggerSchedulerStart();
+		}
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::Yield")]
-		public static void Yield()
-		{ }
+		public static void Yield() => Native.TriggerSchedulerYield();
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::Idle")]
+		public static void Idle() => Native.Wfi();
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::SignalTermination")]
+		public static void SignalTermination() => Native.TriggerThreadTermination();
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::SignalSystemCall")]
+		public static object SignalSystemCall()
+		{
+			Native.TriggerSchedulerSystemCall();
+			return null;
+		}
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::SwitchToThread")]
+		public static void SwitchToThread(Thread thread) => Native.SwitchContext(thread.StackStatePointer);
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::SetupThreadStack")]
+		public static Pointer SetupThreadStack(Pointer stackTop, Pointer methodAddress, Pointer termAddress)
+		{
+			var frame = stackTop - TrapFrame.Size;
+			for (var offset = 0u; offset < TrapFrame.Size; offset += 8)
+				frame.Store64(offset, 0UL);
+
+			frame.Store64(ThreadFrameLayout.TerminationRegisterOffset, termAddress.ToUInt64());
+			frame.Store64(ThreadFrameLayout.EntryRegisterOffset, ThreadFrameLayout.InitialFramePointer(stackTop.ToUInt64()));
+			frame.Store64(TrapFrame.StackPointerOffset, ThreadFrameLayout.InitialStackPointer(stackTop.ToUInt64()));
+			frame.Store64(TrapFrame.ExceptionPCOffset, methodAddress.ToUInt64());
+			frame.Store64(TrapFrame.StatusOffset, ThreadFrameLayout.InitialStatus);
+			frame.Store64(TrapFrame.FloatingPointControlOffset, 0UL);
+			return frame;
+		}
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::SetReturnObject")]
+		public static void SetReturnObject(Pointer stackTop, Pointer value) =>
+			(stackTop - TrapFrame.Size).Store64(TrapFrame.RegisterOffset(10), value.ToUInt64());
 	}
 
 	public static class PageTablePlug

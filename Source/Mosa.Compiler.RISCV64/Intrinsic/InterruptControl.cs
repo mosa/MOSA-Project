@@ -97,6 +97,43 @@ internal static partial class IntrinsicMethods
 		context.Empty();
 	}
 
+	[IntrinsicMethod("Mosa.Compiler.RISCV64.Intrinsic::SwitchContext")]
+	private static void SwitchContext(Context context, Transform transform)
+	{
+		var frame = BaseRISCV64Transform.MoveConstantToRegister(transform, context, context.Operand1);
+		var argument = transform.PhysicalRegisters.Allocate64(CPURegister.SP);
+		var target = transform.PhysicalRegisters.Allocate64(CPURegister.T1);
+		var zero = transform.PhysicalRegisters.Allocate64(CPURegister.Zero);
+		context.Empty();
+		new Architecture().InsertMoveInstruction(context, argument, frame);
+		context.AppendInstruction(RISCV64.Addi, argument, argument, Operand.CreateConstant64(-16));
+		context.AppendInstruction(RISCV64.Sd, null, argument, Operand.Constant64_0, frame);
+		context.AppendInstruction(RISCV64.LoadAddress, target, Operand.CreateLabel(RISCV64TrapEntry.ContextRestoreSymbolName, false));
+		context.AppendInstruction(RISCV64.Jalr, zero, target, Operand.Constant64_0);
+		IntrinsicMethods.TerminateBlock(context);
+	}
+
+	[IntrinsicMethod("Mosa.Compiler.RISCV64.Intrinsic::TriggerSchedulerStart")]
+	private static void TriggerSchedulerStart(Context context, Transform transform) => TriggerSchedulerRequest(context, transform, 0);
+
+	[IntrinsicMethod("Mosa.Compiler.RISCV64.Intrinsic::TriggerSchedulerYield")]
+	private static void TriggerSchedulerYield(Context context, Transform transform) => TriggerSchedulerRequest(context, transform, 1);
+
+	[IntrinsicMethod("Mosa.Compiler.RISCV64.Intrinsic::TriggerThreadTermination")]
+	private static void TriggerThreadTermination(Context context, Transform transform) => TriggerSchedulerRequest(context, transform, 2);
+
+	[IntrinsicMethod("Mosa.Compiler.RISCV64.Intrinsic::TriggerSchedulerSystemCall")]
+	private static void TriggerSchedulerSystemCall(Context context, Transform transform) => TriggerSchedulerRequest(context, transform, 3);
+
+	private static void TriggerSchedulerRequest(Context context, Transform transform, ulong request)
+	{
+		var value = transform.PhysicalRegisters.Allocate64(CPURegister.A0);
+		var zero = transform.PhysicalRegisters.Allocate64(CPURegister.Zero);
+		var insertion = context.InsertBefore();
+		insertion.SetInstruction(RISCV64.Addi, value, zero, Operand.CreateConstant64(request));
+		context.SetInstruction(RISCV64.Ebreak);
+	}
+
 	private static void SetInterruptMask(Context context, Transform transform, bool enable)
 	{
 		var mask = transform.VirtualRegisters.Allocate64();

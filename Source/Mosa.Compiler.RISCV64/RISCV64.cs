@@ -87,6 +87,8 @@ public static class RISCV64
 	public static readonly BaseInstruction Fence = new Fence();
 	public static readonly BaseInstruction Ecall = new Ecall();
 	public static readonly BaseInstruction Ebreak = new Ebreak();
+	public static readonly BaseInstruction Sret = new Sret();
+	public static readonly BaseInstruction Wfi = new Wfi();
 	public static readonly BaseInstruction Csrrw = new Csrrw();
 	public static readonly BaseInstruction Csrrs = new Csrrs();
 	public static readonly BaseInstruction Csrrc = new Csrrc();
