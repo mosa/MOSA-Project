@@ -26,7 +26,11 @@ public sealed record DeviceConfig
 
 	public bool PowerShared { get; init; }
 
-	public string PowerWebhook { get; init; }
+	public bool PowerSharedDeclared { get; init; }
+
+	public string PowerWebhookOn { get; init; }
+
+	public string PowerWebhookOff { get; init; }
 
 	public bool Wol { get; init; }
 
@@ -65,7 +69,7 @@ public sealed record DeviceConfig
 	internal static readonly HashSet<string> KnownKeys = new HashSet<string>(StringComparer.Ordinal)
 	{
 		"name", "mac", "kind", "arch", "generation", "enabled",
-		"power", "power-device", "power-shared", "power-webhook", "wol",
+		"power", "power-device", "power-shared", "power-webhook-on", "power-webhook-off", "wol",
 		"serial", "serial-kind",
 		"qemu-exe", "qemu-machine", "qemu-cpu", "qemu-smp", "qemu-memory",
 		"qemu-nic", "qemu-firmware", "qemu-firmware-file", "qemu-gdb", "qemu-display", "qemu-extra",
@@ -136,8 +140,10 @@ public sealed record DeviceConfig
 			Enabled = enabled,
 			Power = Get("power"),
 			PowerDevice = Get("power-device"),
-			PowerWebhook = Get("power-webhook"),
+			PowerWebhookOn = Get("power-webhook-on"),
+			PowerWebhookOff = Get("power-webhook-off"),
 			PowerShared = powerShared,
+			PowerSharedDeclared = values.ContainsKey("power-shared"),
 			Wol = wol,
 			Serial = Get("serial"),
 			SerialKind = Get("serial-kind"),
@@ -193,8 +199,12 @@ public sealed record DeviceConfig
 		Add("enabled", Enabled ? "true" : "false");
 		Add("power", Power);
 		Add("power-device", PowerDevice);
-		Add("power-webhook", PowerWebhook);
-		Add("power-shared", PowerShared ? "true" : "false");
+		Add("power-webhook-on", PowerWebhookOn);
+		Add("power-webhook-off", PowerWebhookOff);
+
+		if (PowerSharedDeclared || PowerShared)
+			Add("power-shared", PowerShared ? "true" : "false");
+
 		Add("wol", Wol ? "true" : "false");
 		Add("serial", Serial);
 		Add("serial-kind", SerialKind);

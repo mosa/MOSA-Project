@@ -31,9 +31,11 @@ public class ServiceConsoleModeTests
 	}
 
 	[Theory]
-	[InlineData(false)]
-	[InlineData(true)]
-	public async Task ServiceRunsUntilShutdownAndHonorsAutorun(bool noAutorun)
+	[InlineData(false, false)]
+	[InlineData(true, false)]
+	[InlineData(false, true)]
+	[InlineData(true, true)]
+	public async Task ServiceRunsUntilShutdownAndHonorsAutorun(bool noAutorun, bool noPowerRegistry)
 	{
 		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
 		var port = UnusedPort();
@@ -43,6 +45,9 @@ public class ServiceConsoleModeTests
 
 		if (noAutorun)
 			args.Add("--no-autorun");
+
+		if (noPowerRegistry)
+			args.Add("--no-power-registry");
 
 		using var process = Start(args.ToArray());
 
@@ -85,6 +90,16 @@ public class ServiceConsoleModeTests
 			if (Directory.Exists(home))
 				Directory.Delete(home, true);
 		}
+	}
+
+	[Theory]
+	[InlineData("-console")]
+	[InlineData("-shutdown")]
+	public async Task PowerRegistryFlagIsServiceOnly(string mode)
+	{
+		using var process = Start(mode, "--no-power-registry");
+		await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+		Assert.Equal(2, process.ExitCode);
 	}
 
 	[Fact]

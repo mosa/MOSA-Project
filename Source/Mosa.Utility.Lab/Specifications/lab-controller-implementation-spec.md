@@ -90,6 +90,7 @@ One executable, two modes:
 
 ```
 lab -service [--home <folder>] [--port <tcp-port>] [--no-autorun]
+             [--no-power-registry]
 lab [-console] [--host <host>] [--port <tcp-port>] [--script <file>]
 lab -shutdown [--host <host>] [--port <tcp-port>]
 ```
@@ -308,7 +309,7 @@ arch=x64                 ; the device's capability ceiling:
 generation=base          ; base | sandybridge | modern (compiler gen)
 enabled=true
 power=wol+plug           ; see 6.3
-power-device=MOSA Device Power Switch
+power-device=MOSA Device Power 1
 power-shared=true
 wol=true                 ; bare Wake-on-LAN available (protocol `wake`)
 serial=com5              ; com<n> | tcp:<host>:<port> | udp | none
@@ -356,7 +357,7 @@ arch=x64
 generation=sandybridge
 enabled=true
 power=wol+plug
-power-device=MOSA Device Power Switch
+power-device=MOSA Device Power 1
 power-shared=false
 wol=true
 serial=com3
@@ -388,7 +389,7 @@ The `power` value names a method; the lab implements these drivers:
 
 | Method | On | Off | Notes |
 | --- | --- | --- | --- |
-| `ha-webhook` | POST webhook action `on` | `off` / `cycle` | The existing MOSA Device Power webhook contract. `power-device` names the switch. |
+| `ha-webhook` | POST the switch's on webhook | POST the switch's off webhook | Separate hooks per direction, no cycle hook: the lab composes a cycle itself (off, wait, on). The payload carries only the switch name. `power-device` names the switch. |
 | `wol+plug` | plug on, then Wake-on-LAN magic packet | plug off | For machines that don't power on with AC restore. |
 | `plug` | plug on (AC-restore BIOS setting does the rest) | plug off | |
 | `qmp` | launch the QEMU process | QMP `system_powerdown`; `quit`/kill as last resort | Virtual devices only; §11, §16. |
@@ -401,6 +402,33 @@ The `power` value names a method; the lab implements these drivers:
 - Power state is never inferred from network presence (ARP answers do
   not prove power state — existing MOSA tooling lesson); drivers report
   only what the method itself confirms.
+
+**The power-switch registry.** On a Windows host the service loads
+the power-switch registry at startup (`--no-power-registry` on
+`-service` skips the load):
+
+```
+HKCU\Software\MOSA\Lab
+  PowerSwitches\<name>     Kind  = ha-webhook
+                            UrlOn  = <power-on webhook URL>
+                            UrlOff = <power-off webhook URL>
+                            Name  = <name the webhook payload carries>
+  Devices\<mac>            PowerSwitch = <switch name>
+```
+
+- The association is stored in exactly one direction: each device
+  names its switch. A device is plugged into one switch, so the
+  forward mapping is single-valued by construction.
+- The reverse — every device a switch feeds — is **derived** by
+  scanning `Devices`, never stored, so it cannot disagree with the
+  forward mapping. For a registry-backed device, sharing is that
+  derived set: the shared-switch lock above applies to it, and
+  `power-shared=` is not declared for such a device.
+- A `power=ha-webhook` device with a registry entry gets its switch
+  from the registry: `Devices\<mac>` names it, `PowerSwitches`
+  supplies its `Kind`/`UrlOn`/`UrlOff`/`Name`. A device with no registry entry
+  uses its device.txt `power-device=`/`power-shared=` as before;
+  with the registry skipped, every device does.
 
 ### 6.4 Presence and enablement
 

@@ -12,6 +12,7 @@ public sealed class LabHost : IDisposable
 	private readonly TaskCompletionSource completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 	private readonly List<Session> sessions = new List<Session>();
 	private readonly CommandDispatcher dispatcher;
+	private readonly Func<PowerSwitchRegistry> loadPowerRegistry;
 
 	private LabHome home;
 	private LabLog log;
@@ -29,9 +30,10 @@ public sealed class LabHost : IDisposable
 
 	public static string ToolVersion => typeof(LabHost).Assembly.GetName().Version?.ToString() ?? "0.0.0";
 
-	private LabHost(LabOptions options)
+	private LabHost(LabOptions options, Func<PowerSwitchRegistry> loadPowerRegistry)
 	{
 		this.options = options;
+		this.loadPowerRegistry = loadPowerRegistry;
 		dispatcher = new CommandDispatcher(this);
 	}
 
@@ -405,11 +407,12 @@ public sealed class LabHost : IDisposable
 			// Power-down is attempted on every exit path - for
 			// a plug the lab can switch, and never for a shared
 			// plug, which may be feeding another device.
-			if (!disposed && device.Config is { PowerShared: false } && PowerDriver.Has(device, "plug"))
+			if (!disposed && (PowerDriver.Has(device, "plug") || PowerDriver.Has(device, "ha-webhook")))
 			{
 				try
 				{
-					PowerDriver.Off(this, device);
+					if (!PowerDriver.IsShared(this, device))
+						PowerDriver.Off(this, device);
 				}
 				catch (LabException exception)
 				{
@@ -745,10 +748,13 @@ public sealed class LabHost : IDisposable
 	}
 
 	public static LabHost Start(LabOptions options, Action<LabHost> onListening = null)
+		=> Start(options, onListening, PowerSwitchRegistry.Load);
+
+	internal static LabHost Start(LabOptions options, Action<LabHost> onListening, Func<PowerSwitchRegistry> loadPowerRegistry)
 	{
 		ArgumentNullException.ThrowIfNull(options);
 
-		var host = new LabHost(options);
+		var host = new LabHost(options, loadPowerRegistry);
 
 		try
 		{
@@ -915,6 +921,8 @@ public sealed class LabHost : IDisposable
 
 	public DeviceRegistry Devices => registry;
 
+	internal PowerSwitchRegistry PowerSwitches { get; private set; }
+
 	public LabLog Log => log;
 
 	public Task Completion => completion.Task;
@@ -990,6 +998,7 @@ public sealed class LabHost : IDisposable
 		ownsInstanceRecord = true;
 
 		Config = home.LoadLabConfig();
+		PowerSwitches = options.NoPowerRegistry ? new PowerSwitchRegistry() : loadPowerRegistry();
 
 		if (!options.NoTemplateLibrary)
 			DeviceTemplates.Seed(home, log);

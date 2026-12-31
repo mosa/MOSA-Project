@@ -19,12 +19,14 @@ public sealed class Device
 	private DateTimeOffset runLeaseExpires;
 
 	internal object LeaseLock { get; } = new object();
+	private readonly object powerLock;
 
 	internal bool Unregistered { get; set; }
 
-	internal Device(string folder)
+	internal Device(string folder, object powerLock = null)
 	{
 		Folder = folder;
+		this.powerLock = powerLock ?? new object();
 	}
 
 	public string Folder { get; internal set; }
@@ -66,6 +68,7 @@ public sealed class Device
 		}
 		internal set
 		{
+			lock (powerLock)
 			lock (LeaseLock)
 			{
 				if (activeRun == value)
@@ -208,6 +211,7 @@ public sealed class Device
 
 	public bool TryAcquireLease(Session holder, bool bySelection, out string busyDetail)
 	{
+		lock (powerLock)
 		lock (LeaseLock)
 		{
 			busyDetail = null;
