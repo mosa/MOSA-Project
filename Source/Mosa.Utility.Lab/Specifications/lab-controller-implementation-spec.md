@@ -227,7 +227,9 @@ home is deleted whole by the driving job).
                                original artifact + manifest.txt +
                                files/ — the manifest's payload, loose
                                form; absent for pure disk images)
-    instance/                 (the working copy the lab boots, §13.2)
+    instance/                 (the device's on-disk staged files; its
+                               PXE virtual folder also includes the
+                               in-memory config, §13.2)
     runs/
       <yyyymmdd-hhmmss>-<runid>/
         run.txt               (run record, §10.5)
@@ -944,32 +946,44 @@ At stage time the lab builds the device's `instance/` folder:
 3. For a disk boot, updates `limine.conf` **inside the instance
    copy's image**, using the MOSA BootImage/FileSystem FAT tools.
    An existing VFAT long filename is retained while its contents are
-   replaced. No other file is written.
-4. Verifies: the instance image's file set differs from the filed
-   image's only in `limine.conf` (file names and sizes checked
-   against the manifest's list, recorded in the run record, §10.5),
-   and files the generated config as the run's
-   `limine.conf`.
-5. Boots the instance copy (QEMU drive; the PXE serve root is the
-   instance folder for physical devices). The instance is rebuilt
-   from `image/` at every stage and discarded at teardown.
+   replaced. If the config cannot be embedded, it is written beside
+   the image in `instance/` instead. No other file is written.
+4. Verifies: for disk images, the instance image's file set differs
+   from the filed image's only in `limine.conf` (file names and sizes
+   checked against the manifest's list, recorded in the run record,
+   §10.5), and files the generated config as the run's `limine.conf`.
+5. For a PXE boot, keeps the generated config in the staged instance
+   record in memory; it does not write a `limine.conf` file to disk.
+   The run's config is retained until the staged instance is replaced
+   or the lab exits.
+6. Boots the instance copy (QEMU drive; physical PXE uses its own
+   virtual TFTP folder described below). The instance is rebuilt from
+   `image/` at every stage and discarded at teardown.
 
-For a PXE boot there is no image to update: the serve root (the
-device's `instance/` folder, §11/§14) holds the loose set — the UEFI
-boot program emitted from the lab binary into `<home>/pxe/` and copied
-into the instance, the kernel as **`mosa.bin`** (v1 loose-set name),
-and the lab's `limine.conf`.
+For each staged physical PXE device, TFTP presents a **device-specific
+virtual folder** at `<device-folder>/instance/` relative to the lab's
+TFTP root. ProxyDHCP directs the device to its boot program in this
+folder. Each device has its own generated `limine.conf`, including its
+boot options and run token when present; concurrently staged devices do
+not share that configuration.
 
-The BIOS PXE boot program, `limine-bios-pxe.bin`, is embedded in the
-lab binary and served directly from memory at the virtual TFTP path
-`<device-folder>/instance/limine-bios-pxe.bin` for a staged physical
-x86/x64 device. It is not emitted into `<home>/pxe/` or copied into
-the instance. Other TFTP paths continue to use the served filesystem.
-The embedded program is the unmodified Limine v12.12.0 binary release
-file, covered by the notices in `Tools/limine/LICENSE-v12` and
-`Tools/limine/3RDPARTY-v12.md`. BIOS PXE also requires the matching
-`limine-bios.sys` and the generated configuration to be available over
-TFTP; embedding the boot program alone does not establish a working boot.
+The folder combines in-memory and on-disk files. Requests for
+`<device-folder>/instance/limine.conf` use that device's staged
+in-memory config. For staged physical x86/x64 devices, requests for
+`<device-folder>/instance/limine-bios-pxe.bin` stream the embedded BIOS
+PXE boot program from the lab binary, without emitting it to disk.
+Other files fall through to the on-disk serve root, including the
+staged kernel (loose sets use **`mosa.bin`**), payload files, and the
+UEFI boot program emitted into `<home>/pxe/` and copied into the
+instance. The virtual folder provides per-device naming and
+configuration, not TFTP access control; the service operates on a
+trusted LAN.
+
+The embedded BIOS program is the unmodified Limine v12.12.0 binary
+release file, covered by `Tools/limine/v12/LICENSE` and
+`Tools/limine/v12/3RDPARTY.md`. BIOS PXE also requires the matching
+`limine-bios.sys` and generated configuration to be available over TFTP;
+embedding the boot program alone does not establish a working boot.
 
 ### 13.3 V2: build from scratch with the manifest
 
@@ -1237,7 +1251,7 @@ build manifest remains as the interim form alongside.
   Limine reads no cmdline from DHCP and passes no DHCP data to the
   kernel) — `limine.conf` is the only channel, which is why §13.2/§14.1
   exist. ProxyDHCP's per-MAC bootfile path steers each device to its
-  own serve directory, and with it, its own `limine.conf`.
+  own virtual TFTP folder and its own in-memory `limine.conf` (§13.2).
 
 ## 15. Clients, isolation, leases
 

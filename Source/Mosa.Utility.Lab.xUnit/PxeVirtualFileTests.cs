@@ -26,7 +26,10 @@ public class PxeVirtualFileTests
 			Assert.Null(host.Pxe.BootFileFor(mac, false));
 			Assert.Null(host.Pxe.OpenVirtualFile(bootPath));
 			Directory.CreateDirectory(device.InstanceFolder);
-			device.LastInstance = new ImageInstance(device.InstanceFolder, "kernel", false, 0);
+			device.LastInstance = new ImageInstance(device.InstanceFolder, "kernel", false, 0, TftpLimineConfig: "first configuration");
+			var other = host.Devices.Register(new DeviceConfig { Name = "second", Mac = "18-03-73-4b-8e-20", Kind = "physical", Arch = "x64" });
+			Directory.CreateDirectory(other.InstanceFolder);
+			other.LastInstance = new ImageInstance(other.InstanceFolder, "kernel", false, 0, TftpLimineConfig: "second configuration");
 			host.Pxe.CopyBootPrograms(device);
 			Assert.Equal(bootPath, host.Pxe.BootFileFor(mac, false));
 			Assert.True(File.Exists(Path.Combine(device.InstanceFolder, "BOOTX64.EFI")));
@@ -84,6 +87,18 @@ public class PxeVirtualFileTests
 				Assert.Equal(expected.ToArray(), received.ToArray());
 				Assert.False(File.Exists(Path.Combine(device.InstanceFolder, "limine-bios-pxe.bin")));
 
+				foreach (var staged in new[] { device, other })
+				{
+					var configPath = $"{Path.GetFileName(staged.Folder)}/instance/limine.conf";
+					Assert.False(File.Exists(Path.Combine(staged.InstanceFolder, "limine.conf")));
+					request = Encoding.ASCII.GetBytes($"\0\u0001{configPath}\0octet\0");
+					await client.SendAsync(request, new IPEndPoint(IPAddress.Loopback, port));
+					var configPacket = await client.ReceiveAsync().WaitAsync(TimeSpan.FromSeconds(5));
+					Assert.Equal(new byte[] { 0, 3, 0, 1 }, configPacket.Buffer[..4]);
+					Assert.Equal(staged.LastInstance.TftpLimineConfig, Encoding.UTF8.GetString(configPacket.Buffer[4..]));
+					await client.SendAsync(new byte[] { 0, 4, 0, 1 }, configPacket.RemoteEndPoint);
+				}
+
 				var diskContent = Encoding.ASCII.GetBytes("kernel data");
 				File.WriteAllBytes(Path.Combine(device.InstanceFolder, "mosa.bin"), diskContent);
 				var kernelPath = $"{Path.GetFileName(device.Folder)}/instance/mosa.bin";
@@ -93,6 +108,85 @@ public class PxeVirtualFileTests
 				Assert.Equal(new byte[] { 0, 3, 0, 1 }, diskPacket.Buffer[..4]);
 				Assert.Equal(diskContent, diskPacket.Buffer[4..]);
 				await client.SendAsync(new byte[] { 0, 4, 0, 1 }, diskPacket.RemoteEndPoint);
+			}
+			finally
+			{
+				cancellation.Cancel();
+				await server.WaitAsync(TimeSpan.FromSeconds(5));
+			}
+		}
+		finally
+		{
+			Directory.Delete(home, true);
+		}
+	}
+
+	[SupportedLabTftpFact]
+	public async Task BiosStageIsServedFromEmbeddedResourceAtLimineSearchPaths()
+	{
+		var home = Path.Combine(Path.GetTempPath(), "mosa-pxe-stage-" + Guid.NewGuid().ToString("N"));
+		Directory.CreateDirectory(home);
+
+		try
+		{
+			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true));
+			var paths = new[] { "limine-bios.sys", "boot/limine-bios.sys", "limine/limine-bios.sys", "boot/limine/limine-bios.sys" };
+
+			foreach (var path in paths)
+			{
+				using var stage = host.Pxe.OpenVirtualFile(path);
+				Assert.NotNull(stage);
+				Assert.Equal(355740, stage.Length);
+				Assert.Equal("B1BBA82BCB9088EA9D0B6089598AAA0C5FFF0F26B0820B9BABEB50146B408E55", Convert.ToHexString(SHA256.HashData(stage)));
+				Assert.False(File.Exists(Path.Combine(home, path.Replace('/', Path.DirectorySeparatorChar))));
+			}
+
+			Assert.Null(host.Pxe.OpenVirtualFile("other/limine-bios.sys"));
+			Assert.Null(host.Pxe.OpenVirtualFile("../limine-bios.sys"));
+			using var probe = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+			var port = ((IPEndPoint)probe.Client.LocalEndPoint).Port;
+			probe.Dispose();
+			using var cancellation = new CancellationTokenSource();
+			var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+			var server = TftpServer.RunAsync(IPAddress.Loopback, port, home, message =>
+			{
+				if (message.StartsWith("[TFTP] Listening on ", StringComparison.Ordinal))
+					ready.TrySetResult();
+			}, cancellation.Token, openVirtualFile: host.Pxe.OpenVirtualFile);
+
+			try
+			{
+				var startup = await Task.WhenAny(ready.Task, server).WaitAsync(TimeSpan.FromSeconds(5));
+
+				if (startup != ready.Task)
+					await server;
+
+				await ready.Task;
+				using var client = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+				var request = Encoding.ASCII.GetBytes("\0\u0001limine-bios.sys\0octet\0blksize\0" + "8192\0tsize\0" + "0\0");
+				await client.SendAsync(request, new IPEndPoint(IPAddress.Loopback, port));
+				var options = await client.ReceiveAsync().WaitAsync(TimeSpan.FromSeconds(5));
+				Assert.Equal(Encoding.ASCII.GetBytes("\0\u0006blksize\0" + "8192\0tsize\0" + "355740\0"), options.Buffer);
+				await client.SendAsync(new byte[] { 0, 4, 0, 0 }, options.RemoteEndPoint);
+				using var received = new MemoryStream();
+				ushort block = 1;
+
+				while (true)
+				{
+					var packet = await client.ReceiveAsync().WaitAsync(TimeSpan.FromSeconds(5));
+					Assert.Equal(new byte[] { 0, 3, (byte)(block >> 8), (byte)block }, packet.Buffer[..4]);
+					await received.WriteAsync(packet.Buffer.AsMemory(4));
+					await client.SendAsync(new byte[] { 0, 4, (byte)(block >> 8), (byte)block }, packet.RemoteEndPoint);
+
+					if (packet.Buffer.Length < 8196)
+						break;
+
+					block++;
+				}
+
+				Assert.Equal(355740, received.Length);
+				Assert.Equal("B1BBA82BCB9088EA9D0B6089598AAA0C5FFF0F26B0820B9BABEB50146B408E55", Convert.ToHexString(SHA256.HashData(received.ToArray())));
+				Assert.False(File.Exists(Path.Combine(home, "limine-bios.sys")));
 			}
 			finally
 			{
