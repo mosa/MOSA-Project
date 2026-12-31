@@ -309,25 +309,26 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "xUnit", "xUnit", "{BBB3351A
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "xUnit", "xUnit", "{1B51B364-4919-4597-8E09-2D8A32B18FD1}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Mosa.Compiler.RISCV64", "Mosa.Compiler.RISCV64\Mosa.Compiler.RISCV64.csproj", "{79FD3165-18EF-4DE2-999A-50729BD2FBA1}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Mosa.Compiler.RISCV64", "Source\Mosa.Compiler.RISCV64\Mosa.Compiler.RISCV64.csproj", "{79FD3165-18EF-4DE2-999A-50729BD2FBA1}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Mosa.Compiler.RISCV64.xUnit", "Mosa.Compiler.RISCV64.xUnit\Mosa.Compiler.RISCV64.xUnit.csproj", "{8BC8223D-0EA4-4DD0-AAC3-DF848105E21D}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Mosa.Compiler.RISCV64.xUnit", "Source\Mosa.Compiler.RISCV64.xUnit\Mosa.Compiler.RISCV64.xUnit.csproj", "{8BC8223D-0EA4-4DD0-AAC3-DF848105E21D}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RISCV64BootProbe", "..\Diagnostics\DeveloperValidation\RISCV64BootProbe\RISCV64BootProbe.csproj", "{7D5B3B26-F029-4D3A-B4F4-382D3B93114A}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RISCV64BootProbe", "Diagnostics\DeveloperValidation\RISCV64BootProbe\RISCV64BootProbe.csproj", "{7D5B3B26-F029-4D3A-B4F4-382D3B93114A}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Mosa.Runtime.RISCV64", "Mosa.Runtime.RISCV64\Mosa.Runtime.RISCV64.csproj", "{937B3182-94E1-477B-8993-2A81F141735A}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Mosa.Runtime.RISCV64", "Source\Mosa.Runtime.RISCV64\Mosa.Runtime.RISCV64.csproj", "{937B3182-94E1-477B-8993-2A81F141735A}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RISCV64ManagedBoot", "..\Diagnostics\DeveloperValidation\RISCV64ManagedBoot\RISCV64ManagedBoot.csproj", "{0A3F1282-65DF-4084-8498-3F4441E62EA4}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RISCV64ManagedBoot", "Diagnostics\DeveloperValidation\RISCV64ManagedBoot\RISCV64ManagedBoot.csproj", "{0A3F1282-65DF-4084-8498-3F4441E62EA4}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RISCV64ManagedProbe", "..\Diagnostics\DeveloperValidation\RISCV64ManagedProbe\RISCV64ManagedProbe.csproj", "{2E923DDA-2F6F-441D-911E-E4015F1CD037}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RISCV64ManagedProbe", "Diagnostics\DeveloperValidation\RISCV64ManagedProbe\RISCV64ManagedProbe.csproj", "{2E923DDA-2F6F-441D-911E-E4015F1CD037}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Mosa.Plug.Korlib.RISCV64", "Mosa.Plug.Korlib.RISCV64\Mosa.Plug.Korlib.RISCV64.csproj", "{1AA40345-970B-4EE5-B2CD-D36F0CFA9A84}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Mosa.Plug.Korlib.RISCV64", "Source\Mosa.Plug.Korlib.RISCV64\Mosa.Plug.Korlib.RISCV64.csproj", "{1AA40345-970B-4EE5-B2CD-D36F0CFA9A84}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RISCV64ExceptionBoot", "..\Diagnostics\DeveloperValidation\RISCV64ExceptionBoot\RISCV64ExceptionBoot.csproj", "{5A8C9848-4EDD-44AF-95B1-689CF0CEF7CB}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RISCV64ExceptionBoot", "Diagnostics\DeveloperValidation\RISCV64ExceptionBoot\RISCV64ExceptionBoot.csproj", "{5A8C9848-4EDD-44AF-95B1-689CF0CEF7CB}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Mosa.Kernel.BareMetal.RISCV64", "Mosa.Kernel.BareMetal.RISCV64\Mosa.Kernel.BareMetal.RISCV64.csproj", "{C622C61A-9325-4983-8622-9B0B6A77BB5C}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Mosa.Kernel.BareMetal.RISCV64", "Source\Mosa.Kernel.BareMetal.RISCV64\Mosa.Kernel.BareMetal.RISCV64.csproj", "{C622C61A-9325-4983-8622-9B0B6A77BB5C}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Mosa.BareMetal.Nova.RISCV64", "Mosa.BareMetal.Nova.RISCV64\Mosa.BareMetal.Nova.RISCV64.csproj", "{7F4849F7-B701-4AA7-A29B-B1581E58DAD7}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Mosa.BareMetal.Nova.RISCV64", "Source\Mosa.BareMetal.Nova.RISCV64\Mosa.BareMetal.Nova.RISCV64.csproj", "{7F4849F7-B701-4AA7-A29B-B1581E58DAD7}"
+EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Mosa.Tool.Lab", "Source\Mosa.Tool.Lab\Mosa.Tool.Lab.csproj", "{09B3A532-6561-4EC3-AB1B-C1A59A95E59D}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Mosa.Utility.Lab", "Source\Mosa.Utility.Lab\Mosa.Utility.Lab.csproj", "{C22C5A22-C0B4-4778-8726-6C94DA8B2494}"
