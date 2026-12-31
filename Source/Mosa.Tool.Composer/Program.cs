@@ -141,11 +141,7 @@ public static class Program
 
 				new SystemBuilder().Build(container, components);
 
-				// The system manifest is created at the stage boundary,
-				// from the container as Stage 2 left it, when the run
-				// continues to the Image stage — so the image package
-				// carries all three manifests (§5.1). Created later, it
-				// would describe the wrong container.
+				// Capture the Stage 2 container before the Image stage changes it.
 				if (imageName != null)
 					container.CreateManifest("system-manifest.txt");
 			}

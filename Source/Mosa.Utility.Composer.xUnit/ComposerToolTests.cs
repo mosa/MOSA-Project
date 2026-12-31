@@ -186,7 +186,7 @@ public class ComposerToolTests
 	}
 
 	[Fact]
-	public void ImagePackageFromALooseKernelCarriesNoKernelManifest()
+	public void ImagePackageFromALooseKernelCarriesSystemAndImageManifestsButNoKernelManifest()
 	{
 		using var folder = new TempFolder();
 		var kernelPath = Path.Combine(folder.Path, "mosa-x86.bin");
@@ -196,8 +196,9 @@ public class ComposerToolTests
 		Assert.Equal(0, Mosa.Tool.Composer.Program.Main(["-kernel", kernelPath, "-image", "output.img", "-o", outputPath]));
 
 		using var output = ZipFile.OpenRead(outputPath);
-		Assert.Null(output.GetEntry("kernel-manifest.txt"));
+		Assert.NotNull(output.GetEntry("system-manifest.txt"));
 		Assert.NotNull(output.GetEntry("image-manifest.txt"));
+		Assert.Null(output.GetEntry("kernel-manifest.txt"));
 
 		// The system manifest captures the container as Stage 2 left
 		// it: the kernel and platform pairs and the file commands —
