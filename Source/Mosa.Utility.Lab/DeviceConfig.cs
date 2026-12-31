@@ -32,6 +32,14 @@ public sealed record DeviceConfig
 
 	public string PowerWebhookOff { get; init; }
 
+	public string PowerAddress { get; init; }
+
+	public string PowerTokenOn { get; init; }
+
+	public string PowerTokenOff { get; init; }
+
+	public int? PowerRelay { get; init; }
+
 	public bool Wol { get; init; }
 
 	public string Serial { get; init; }
@@ -69,7 +77,8 @@ public sealed record DeviceConfig
 	internal static readonly HashSet<string> KnownKeys = new HashSet<string>(StringComparer.Ordinal)
 	{
 		"name", "mac", "kind", "arch", "generation", "enabled",
-		"power", "power-device", "power-shared", "power-webhook-on", "power-webhook-off", "wol",
+		"power", "power-device", "power-shared", "power-webhook-on", "power-webhook-off",
+		"power-address", "power-token-on", "power-token-off", "power-relay", "wol",
 		"serial", "serial-kind",
 		"qemu-exe", "qemu-machine", "qemu-cpu", "qemu-smp", "qemu-memory",
 		"qemu-nic", "qemu-firmware", "qemu-firmware-file", "qemu-gdb", "qemu-display", "qemu-extra",
@@ -111,6 +120,19 @@ public sealed record DeviceConfig
 			!TryBool(values, "wol", false, out var wol, out error))
 			return false;
 
+		int? powerRelay = null;
+
+		if (values.TryGetValue("power-relay", out var relayText))
+		{
+			if (!int.TryParse(relayText, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var relay) || relay < 0)
+			{
+				error = "device.txt: power-relay= must be a non-negative integer.";
+				return false;
+			}
+
+			powerRelay = relay;
+		}
+
 		var kindError = ValidateValue("kind", values.TryGetValue("kind", out var kindValue) ? kindValue : null);
 		var archError = ValidateValue("arch", values.TryGetValue("arch", out var archValue) ? archValue : null);
 
@@ -142,6 +164,10 @@ public sealed record DeviceConfig
 			PowerDevice = Get("power-device"),
 			PowerWebhookOn = Get("power-webhook-on"),
 			PowerWebhookOff = Get("power-webhook-off"),
+			PowerAddress = Get("power-address"),
+			PowerTokenOn = Get("power-token-on"),
+			PowerTokenOff = Get("power-token-off"),
+			PowerRelay = powerRelay,
 			PowerShared = powerShared,
 			PowerSharedDeclared = values.ContainsKey("power-shared"),
 			Wol = wol,
@@ -201,6 +227,10 @@ public sealed record DeviceConfig
 		Add("power-device", PowerDevice);
 		Add("power-webhook-on", PowerWebhookOn);
 		Add("power-webhook-off", PowerWebhookOff);
+		Add("power-address", PowerAddress);
+		Add("power-token-on", PowerTokenOn);
+		Add("power-token-off", PowerTokenOff);
+		Add("power-relay", PowerRelay?.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
 		if (PowerSharedDeclared || PowerShared)
 			Add("power-shared", PowerShared ? "true" : "false");

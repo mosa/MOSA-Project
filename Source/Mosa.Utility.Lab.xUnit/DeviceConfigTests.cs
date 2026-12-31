@@ -72,6 +72,21 @@ public class DeviceConfigTests
 	}
 
 	[Fact]
+	public void PerKindPowerSettingsRoundTrip()
+	{
+		const string text = "mac=18-03-73-4b-8e-1f\npower-address=127.0.0.1:8000\npower-token-on=one\npower-token-off=two\npower-relay=2\n";
+		Assert.True(DeviceConfig.TryParse(text, out var config, out var error));
+		Assert.Null(error);
+		Assert.True(DeviceConfig.TryParse(config.ToText(), out var parsed, out error));
+		Assert.Null(error);
+		Assert.Equal("127.0.0.1:8000", parsed.PowerAddress);
+		Assert.Equal("one", parsed.PowerTokenOn);
+		Assert.Equal("two", parsed.PowerTokenOff);
+		Assert.Equal(2, parsed.PowerRelay);
+		Assert.False(DeviceConfig.TryParse("mac=18-03-73-4b-8e-1f\npower-relay=-1\n", out _, out _));
+	}
+
+	[Fact]
 	public void MissingMacIsAnError()
 	{
 		Assert.False(DeviceConfig.TryParse("name=no-mac\n", out _, out var error));

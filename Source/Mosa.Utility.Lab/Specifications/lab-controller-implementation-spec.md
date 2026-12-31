@@ -389,7 +389,21 @@ The `power` value names a method; the lab implements these drivers:
 
 | Method | On | Off | Notes |
 | --- | --- | --- | --- |
-| `ha-webhook` | POST the switch's on webhook | POST the switch's off webhook | Separate hooks per direction, no cycle hook: the lab composes a cycle itself (off, wait, on). The payload carries only the switch name. `power-device` names the switch. |
+| `ha-webhook` | POST the constructed on-hook URL | POST the constructed off-hook URL | The lab constructs each URL from the switch's registry entry: `http://<address>:8123/api/webhook/<token-on>` / `<token-off>`. Separate hooks per direction, no cycle hook: the lab composes a cycle itself (off, wait, on). The payload carries only the switch name. `power-device` names the switch. |
+| `shelly-gen1` | GET `http://<address>/relay/<relay>?turn=on` | GET `http://<address>/relay/<relay>?turn=off` | First-generation Shelly HTTP API. Only the address (and optionally the relay channel, default 0) is stored; the lab constructs the URL. State and watts are read back from the device itself. |
+| `shelly-gen2` | RPC `Switch.Set` with `on=true` | RPC `Switch.Set` with `on=false` | Gen2+ Shelly RPC over HTTP at `http://<address>/rpc`. Only the address (and optionally the relay channel, default 0) is stored. State and watts are confirmed by `Switch.GetStatus`. |
+| `generic-webhook` | POST the stored on URL | POST the stored off URL | Full URLs stored per direction and used exactly as given; the payload carries only the switch name, as with `ha-webhook`. No cycle hook; the lab composes it. |
+| `tasmota` | GET `http://<address>/cm?cmnd=Power<relay> ON` | GET `http://<address>/cm?cmnd=Power<relay> OFF` | Tasmota-flashed plugs and relays (e.g. a Sonoff S31 running Tasmota). Only the address (and optionally the relay, 1-based as Tasmota numbers them, default 1) is stored. State and watts are read back from the device (`StatusSTS`, `Status 8`). |
+
+The shelly kinds cover each generation's relay devices.
+`shelly-gen1`: the first-generation Plug and Plug S, Shelly 1 and
+1PM, and the 2.5 (Relay selects the channel on multi-relay units).
+`shelly-gen2`: the Gen2 (Plus), Gen3, and Gen4 relay devices — the
+Plug S and Plug US lines, Plus 1 / 1PM / 2PM, the Pro 1 / 2 / 4PM
+DIN units, and their Gen3 and Gen4 successors; Relay is the
+device's Switch component id. Metering-only devices (the EM line)
+are not power switches and are not covered. On every kind, Relay
+uses the family's own channel numbering.
 | `wol+plug` | plug on, then Wake-on-LAN magic packet | plug off | For machines that don't power on with AC restore. |
 | `plug` | plug on (AC-restore BIOS setting does the rest) | plug off | |
 | `qmp` | launch the QEMU process | QMP `system_powerdown`; `quit`/kill as last resort | Virtual devices only; §11, §16. |
@@ -409,12 +423,34 @@ the power-switch registry at startup (`--no-power-registry` on
 
 ```
 HKCU\Software\MOSA\Lab
-  PowerSwitches\<name>     Kind  = ha-webhook
-                            UrlOn  = <power-on webhook URL>
-                            UrlOff = <power-off webhook URL>
-                            Name  = <name the webhook payload carries>
+  PowerSwitches\<name>     Kind    = ha-webhook | shelly-gen1 |
+                                      shelly-gen2 | generic-webhook |
+                                      tasmota
+                            Address = <IP address or DNS name>
+                                      (ha-webhook, shelly-gen1,
+                                      shelly-gen2, tasmota)
+                            TokenOn  = <on-hook webhook ID>
+                                      (ha-webhook)
+                            TokenOff = <off-hook webhook ID>
+                                      (ha-webhook)
+                            Relay    = <relay channel>
+                                      (shelly-gen1, shelly-gen2,
+                                      tasmota; optional, default
+                                      the family's first channel)
+                            UrlOn    = <full power-on URL>
+                                      (generic-webhook)
+                            UrlOff   = <full power-off URL>
+                                      (generic-webhook)
+                            Name     = <name the webhook payload
+                                      carries>
   Devices\<mac>            PowerSwitch = <switch name>
 ```
+
+- The fields a switch entry carries depend on its `Kind`. The lab
+  constructs the final URL for `ha-webhook` (address + per-direction
+  token) and for both shelly kinds (address + the generation's API
+  shape), so no stored value is a complete ha or shelly URL;
+  `generic-webhook` stores complete URLs, used as given.
 
 - The association is stored in exactly one direction: each device
   names its switch. A device is plugged into one switch, so the
@@ -424,9 +460,14 @@ HKCU\Software\MOSA\Lab
   forward mapping. For a registry-backed device, sharing is that
   derived set: the shared-switch lock above applies to it, and
   `power-shared=` is not declared for such a device.
-- A `power=ha-webhook` device with a registry entry gets its switch
-  from the registry: `Devices\<mac>` names it, `PowerSwitches`
-  supplies its `Kind`/`UrlOn`/`UrlOff`/`Name`. A device with no registry entry
+- A device whose `power=` names a registry-backed method
+  (`ha-webhook`, `shelly-gen1`, `shelly-gen2`, `generic-webhook`,
+  `tasmota`)
+  with a registry entry gets its switch from the registry:
+  `Devices\<mac>` names it, `PowerSwitches` supplies its `Kind`,
+  the fields that kind uses, and its `Name`. The device's `power=`
+  and the switch's `Kind` must agree; a mismatch is a configuration
+  error, reported at startup. A device with no registry entry
   uses its device.txt `power-device=`/`power-shared=` as before;
   with the registry skipped, every device does.
 

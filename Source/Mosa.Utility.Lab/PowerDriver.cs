@@ -1,14 +1,10 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
-using System.Text;
-
 namespace Mosa.Utility.Lab;
 
 // Physical power methods and shared-switch coordination (spec 6.3).
 internal static class PowerDriver
 {
-	private static readonly HttpClient Http = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
-
 	public static bool Has(Device device, string method)
 	{
 		var power = device.Config?.Power;
@@ -25,11 +21,38 @@ internal static class PowerDriver
 		return false;
 	}
 
+	private static readonly string[] RegistryKinds = ["ha-webhook", "generic-webhook", "shelly-gen1", "shelly-gen2", "tasmota"];
+
+	private static string RegistryKind(Device device) => RegistryKinds.FirstOrDefault(kind => Has(device, kind));
+
+	internal static bool HasSwitch(Device device) => Has(device, "plug") || RegistryKind(device) != null;
+
+	internal static void ValidateRegistry(LabHost host, Device device)
+	{
+		if (device.Config == null || !host.PowerSwitches.TryResolve(device.Mac, out _, out var powerSwitch))
+			return;
+
+		var kind = RegistryKind(device);
+
+		if (!string.Equals(kind, powerSwitch.Kind, StringComparison.Ordinal) || RegistryKinds.Count(item => Has(device, item)) != 1)
+			throw new LabException("bad-config", $"Device {device.Name} power method does not match its registry switch kind.");
+	}
+
+	internal static SwitchPowerStatus Status(LabHost host, Device device)
+	{
+		var kind = RegistryKind(device);
+
+		if (kind is not ("shelly-gen1" or "shelly-gen2" or "tasmota"))
+			return null;
+
+		return SwitchPowerHardware.GetStatus(ResolveSwitch(host, device, kind));
+	}
+
 	public static void On(LabHost host, Device device)
 	{
 		lock (host.Devices.SyncRoot)
 		{
-			if (Has(device, "plug") || Has(device, "ha-webhook"))
+			if (HasSwitch(device))
 				CheckSharedSwitch(host, device);
 
 			OnCore(host, device);
@@ -62,7 +85,7 @@ internal static class PowerDriver
 		{
 			try
 			{
-				Webhook(host, device, "on", false);
+				Webhook(device, true);
 				methods.Add("plug");
 			}
 			catch (LabException exception)
@@ -71,16 +94,18 @@ internal static class PowerDriver
 			}
 		}
 
-		if (Has(device, "ha-webhook"))
+		var kind = RegistryKind(device);
+
+		if (kind != null)
 		{
 			try
 			{
-				Webhook(host, device, "on", true);
-				methods.Add("ha-webhook");
+				SetSwitch(host, device, kind, true);
+				methods.Add(kind);
 			}
 			catch (LabException exception)
 			{
-				failures.Add($"ha-webhook: {exception.Message}");
+				failures.Add($"{kind}: {exception.Message}");
 			}
 		}
 
@@ -103,7 +128,7 @@ internal static class PowerDriver
 
 	internal static bool IsShared(LabHost host, Device device)
 	{
-		if (Has(device, "ha-webhook") && host.PowerSwitches.TryResolve(device.Mac, out var switchName, out _))
+		if (RegistryKind(device) != null && host.PowerSwitches.TryResolve(device.Mac, out var switchName, out _))
 			return host.PowerSwitches.IsShared(switchName);
 
 		return device.Config?.PowerShared == true;
@@ -111,7 +136,8 @@ internal static class PowerDriver
 
 	private static void CheckSharedSwitch(LabHost host, Device device)
 	{
-		var registryBacked = Has(device, "ha-webhook") && host.PowerSwitches.TryResolve(device.Mac, out _, out _);
+		ValidateRegistry(host, device);
+		var registryBacked = RegistryKind(device) != null && host.PowerSwitches.TryResolve(device.Mac, out _, out _);
 		string switchName = null;
 
 		if (registryBacked)
@@ -128,7 +154,7 @@ internal static class PowerDriver
 
 			var sameSwitch = registryBacked
 				? host.PowerSwitches.Feeds(other.Mac, switchName)
-				: !(Has(other, "ha-webhook") && host.PowerSwitches.Contains(other.Mac))
+				: !(RegistryKind(other) != null && host.PowerSwitches.Contains(other.Mac))
 					&& StringComparer.OrdinalIgnoreCase.Equals(device.Config.PowerDevice, other.Config?.PowerDevice);
 
 			if (sameSwitch && other.IsLeased)
@@ -140,61 +166,60 @@ internal static class PowerDriver
 	{
 		lock (host.Devices.SyncRoot)
 		{
-			var ha = Has(device, "ha-webhook");
+			var kind = RegistryKind(device);
 
-			if (!ha && !Has(device, "plug"))
+			if (kind == null && !Has(device, "plug"))
 				throw new LabException("unsupported", $"Device {device.Name} cannot be powered {action}: its power methods cannot switch it.");
 
 			CheckSharedSwitch(host, device);
 
+			void Set(bool on)
+			{
+				if (kind == null)
+					Webhook(device, on);
+				else
+					SetSwitch(host, device, kind, on);
+			}
+
 			if (action == "cycle")
 			{
-				Webhook(host, device, "off", ha);
+				Set(false);
 				device.LastPowerAction = "off";
 				Thread.Sleep(TimeSpan.FromSeconds(3));
-				Webhook(host, device, "on", ha);
+				Set(true);
 			}
 			else
-				Webhook(host, device, action, ha);
+				Set(action == "on");
 
 			device.LastPowerAction = action == "off" ? "off" : "on";
-			host.SendDeviceEvent(device, $"power={action} method={(ha ? "ha-webhook" : "plug")}");
+			host.SendDeviceEvent(device, $"power={action} method={kind ?? "plug"}");
 		}
 	}
 
-	private static void Webhook(LabHost host, Device device, string action, bool useRegistry)
+	private static void SetSwitch(LabHost host, Device device, string kind, bool on)
+		=> SwitchPowerHardware.Set(ResolveSwitch(host, device, kind), on);
+
+	private static PowerSwitch ResolveSwitch(LabHost host, Device device, string kind)
+	{
+		ValidateRegistry(host, device);
+
+		if (host.PowerSwitches.TryResolve(device.Mac, out _, out var powerSwitch))
+			return powerSwitch;
+
+		var config = device.Config;
+		powerSwitch = new PowerSwitch(kind, config.PowerWebhookOn, config.PowerWebhookOff, config.PowerDevice ?? device.Name,
+			config.PowerAddress, config.PowerTokenOn, config.PowerTokenOff, config.PowerRelay);
+
+		if (!PowerSwitchRegistry.Valid(powerSwitch))
+			throw new LabException("bad-config", $"Device {device.Name} has invalid {kind} power configuration.");
+
+		return powerSwitch;
+	}
+
+	private static void Webhook(Device device, bool on)
 	{
 		var config = device.Config;
-		var url = action == "on" ? config?.PowerWebhookOn : config?.PowerWebhookOff;
-		var name = config?.PowerDevice ?? device.Name;
-
-		if (useRegistry && host.PowerSwitches.TryResolve(device.Mac, out _, out var powerSwitch))
-		{
-			url = action == "on" ? powerSwitch.UrlOn : powerSwitch.UrlOff;
-			name = powerSwitch.Name;
-		}
-
-		var payload = System.Text.Json.JsonSerializer.Serialize(new { device = name });
-		Post(device, url, payload);
-	}
-
-	private static void Post(Device device, string url, string payload)
-	{
-		if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
-			throw new LabException("bad-config", $"Device {device.Name} has a missing or invalid power webhook URL.");
-
-		using var body = new StringContent(payload, Encoding.UTF8, "application/json");
-
-		try
-		{
-			using var response = Http.PostAsync(uri, body).GetAwaiter().GetResult();
-
-			if (!response.IsSuccessStatusCode)
-				throw new LabException("internal", $"The power webhook for device {device.Name} answered {(int)response.StatusCode}.");
-		}
-		catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
-		{
-			throw new LabException("internal", $"The power webhook for device {device.Name} is unreachable or timed out; endpoint details suppressed.");
-		}
+		var powerSwitch = new PowerSwitch("generic-webhook", config?.PowerWebhookOn, config?.PowerWebhookOff, config?.PowerDevice ?? device.Name);
+		SwitchPowerHardware.Set(powerSwitch, on);
 	}
 }

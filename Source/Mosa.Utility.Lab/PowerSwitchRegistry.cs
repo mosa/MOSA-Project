@@ -5,7 +5,7 @@ using System.Runtime.Versioning;
 
 namespace Mosa.Utility.Lab;
 
-internal sealed record PowerSwitch(string Kind, string UrlOn, string UrlOff, string Name);
+internal sealed record PowerSwitch(string Kind, string UrlOn, string UrlOff, string Name, string Address = null, string TokenOn = null, string TokenOff = null, int? Relay = null);
 
 internal sealed class PowerSwitchRegistry
 {
@@ -31,7 +31,18 @@ internal sealed class PowerSwitchRegistry
 			foreach (var name in keys?.GetSubKeyNames() ?? Array.Empty<string>())
 			{
 				using var key = keys.OpenSubKey(name);
-				result.switches.Add(name, new PowerSwitch(Read(key, "Kind"), Read(key, "UrlOn"), Read(key, "UrlOff"), Read(key, "Name")));
+				var relayValue = key?.GetValue("Relay", null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+				int? relay = null;
+
+				if (relayValue != null)
+				{
+					if (!int.TryParse(Convert.ToString(relayValue, System.Globalization.CultureInfo.InvariantCulture), out var parsed))
+						throw new LabException("bad-config", $"Power switch {name} has an invalid relay.");
+
+					relay = parsed;
+				}
+
+				result.switches.Add(name, new PowerSwitch(Read(key, "Kind"), Read(key, "UrlOn"), Read(key, "UrlOff"), Read(key, "Name"), Read(key, "Address"), Read(key, "TokenOn"), Read(key, "TokenOff"), relay));
 			}
 		}
 
@@ -62,12 +73,26 @@ internal sealed class PowerSwitchRegistry
 		if (!devices.TryGetValue(mac, out switchName))
 			return false;
 
-		if (!switches.TryGetValue(switchName, out powerSwitch) || powerSwitch.Kind != "ha-webhook"
-			|| string.IsNullOrWhiteSpace(powerSwitch.Name)
-			|| !IsWebhookUrl(powerSwitch.UrlOn) || !IsWebhookUrl(powerSwitch.UrlOff))
+		if (!switches.TryGetValue(switchName, out powerSwitch) || !Valid(powerSwitch))
 			throw new LabException("bad-config", $"Power switch {switchName} is missing or invalid in the power registry.");
 
 		return true;
+	}
+
+	internal static bool Valid(PowerSwitch powerSwitch)
+	{
+		if (string.IsNullOrWhiteSpace(powerSwitch.Name))
+			return false;
+
+		return powerSwitch.Kind switch
+		{
+			"generic-webhook" => IsWebhookUrl(powerSwitch.UrlOn) && IsWebhookUrl(powerSwitch.UrlOff),
+			"ha-webhook" => SwitchPowerHardware.IsAddress(powerSwitch.Address, false)
+				&& !string.IsNullOrWhiteSpace(powerSwitch.TokenOn) && !string.IsNullOrWhiteSpace(powerSwitch.TokenOff),
+			"shelly-gen1" or "shelly-gen2" => SwitchPowerHardware.IsAddress(powerSwitch.Address, true) && powerSwitch.Relay.GetValueOrDefault() >= 0,
+			"tasmota" => SwitchPowerHardware.IsAddress(powerSwitch.Address, true) && powerSwitch.Relay.GetValueOrDefault(1) >= 1,
+			_ => false,
+		};
 	}
 
 	private static bool IsWebhookUrl(string url)

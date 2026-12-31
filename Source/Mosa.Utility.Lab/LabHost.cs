@@ -407,7 +407,7 @@ public sealed class LabHost : IDisposable
 			// Power-down is attempted on every exit path - for
 			// a plug the lab can switch, and never for a shared
 			// plug, which may be feeding another device.
-			if (!disposed && (PowerDriver.Has(device, "plug") || PowerDriver.Has(device, "ha-webhook")))
+			if (!disposed && PowerDriver.HasSwitch(device))
 			{
 				try
 				{
@@ -1005,6 +1005,10 @@ public sealed class LabHost : IDisposable
 
 		registry = new DeviceRegistry(home, log);
 		registry.Scan();
+
+		foreach (var device in registry.Devices)
+			PowerDriver.ValidateRegistry(this, device);
+
 		ApplyLeaseWindow();
 		Pxe = new PxeService(this);
 

@@ -215,7 +215,7 @@ public class PowerSwitchRegistryTests
 		internal Device Device(string name, string mac, string powerDevice, string url, bool shared = false)
 			=> Host.Devices.Register(new DeviceConfig
 			{
-				Name = name, Mac = mac, Kind = "physical", Arch = "x64", Power = "ha-webhook",
+				Name = name, Mac = mac, Kind = "physical", Arch = "x64", Power = "generic-webhook",
 				PowerDevice = powerDevice, PowerWebhookOn = url + "on", PowerWebhookOff = url + "off", PowerShared = shared,
 			});
 
@@ -232,7 +232,7 @@ public class PowerSwitchRegistryTests
 		private readonly string path = @"Software\MOSA\LabTests\" + Guid.NewGuid().ToString("N");
 		private readonly RegistryKey root;
 
-		internal RegistryFixture(string url, string kind = "ha-webhook", string missingValue = null)
+		internal RegistryFixture(string url, string kind = "generic-webhook", string missingValue = null)
 		{
 			root = Registry.CurrentUser.CreateSubKey(path);
 			using var power = root.CreateSubKey(@"PowerSwitches\bench");
