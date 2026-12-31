@@ -283,11 +283,20 @@
 		},
 		{
 			"Type": "Simplification",
-			"Name": "MulSigned##",
+			"Name": "MulSigned32",
 			"SubName": "ByNegative1",
-			"Expression": "IR.MulSigned## a c",
-			"Filter": "IsResolvedConstant(c) & IsUnsignedMax##(To##(c))",
-			"Result": "(IR.Sub## [To##(0)] a)",
+			"Expression": "IR.MulSigned32 a 0xFFFFFFFF",
+			"Filter": "",
+			"Result": "(IR.Sub32 [To32(0)] a)",
+			"Variations": "Yes"
+		},
+		{
+			"Type": "Simplification",
+			"Name": "MulSigned64",
+			"SubName": "ByNegative1",
+			"Expression": "IR.MulSigned64 a -1",
+			"Filter": "",
+			"Result": "(IR.Sub64 [To64(0)] a)",
 			"Variations": "Yes"
 		},
 		{
