@@ -37,7 +37,8 @@ public sealed class LongBranchStage : BaseMethodCompilerStage
 					if (blockIndex + 1 >= blocks.Count)
 						throw new CompilerException($"RISC-V long conditional branch has no fall-through block: {node}");
 
-					ExpandConditional(blocks[blockIndex + 1], node);
+					var fallThrough = GetFallThrough(blocks[blockIndex + 1], node);
+					ExpandConditional(fallThrough, node);
 					expanded = true;
 				}
 			}
@@ -89,6 +90,16 @@ public sealed class LongBranchStage : BaseMethodCompilerStage
 		if (!blocks.Contains(target))
 			throw new CompilerException($"RISC-V local branch target is not in the method: {target}");
 		return offsets[target.First];
+	}
+
+	private static BasicBlock GetFallThrough(BasicBlock nextBlock, Node node)
+	{
+		var next = node.Next;
+		while (next != null && next.IsEmptyOrNop)
+			next = next.Next;
+		return next != null && !next.IsBlockEndInstruction && next.Instruction == RISCV64.J && next.BranchTargetsCount != 0
+			? next.BranchTarget1
+			: nextBlock;
 	}
 
 	private static void ExpandJump(Node node)

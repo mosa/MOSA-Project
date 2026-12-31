@@ -65,4 +65,34 @@ public static class Native
 
 	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::FSqrt64")]
 	public static extern double FSqrt(double value);
+
+	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::InstallTrapEntry")]
+	public static extern void InstallTrapEntry();
+
+	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::EnableInterrupts")]
+	public static extern void EnableInterrupts();
+
+	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::DisableInterrupts")]
+	public static extern void DisableInterrupts();
+
+	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::SaveAndDisableInterrupts")]
+	public static extern uint SaveAndDisableInterrupts();
+
+	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::RestoreInterrupts")]
+	public static extern void RestoreInterrupts(uint state);
+
+	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::SetInterruptSources")]
+	public static extern void SetInterruptSources(ulong sources);
+
+	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::SetTimerInterrupt")]
+	public static extern void SetTimerInterrupt(bool enabled);
+
+	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::SetExternalInterrupt")]
+	public static extern void SetExternalInterrupt(bool enabled);
+
+	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::SetSoftwareInterrupt")]
+	public static extern void SetSoftwareInterrupt(bool enabled);
+
+	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::SetTimer")]
+	public static extern void SetTimer(long deadline);
 }

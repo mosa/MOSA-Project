@@ -34,6 +34,14 @@ public sealed class RISCV64BootStage : BaseCompilerStage
 		MethodScanner.MethodInvoked(initialize, initialize);
 		MethodScanner.MethodInvoked(TypeSystem.EntryPoint, TypeSystem.EntryPoint);
 
+		var dispatcher = TypeSystem.GetMethod("Mosa.Kernel.BareMetal.RISCV64.InterruptController", "Dispatch");
+		if (dispatcher != null)
+		{
+			Compiler.GetMethodData(dispatcher).DoNotInline = true;
+			MethodScanner.MethodInvoked(dispatcher, TypeSystem.EntryPoint);
+			RISCV64TrapEntry.Emit(Linker, dispatcher.FullName);
+		}
+
 		var initialStack = MosaSettings.InitialStackLocation;
 		if (initialStack <= 0)
 			throw new CompilerException("RISC-V managed images require a positive Compiler.InitialStackAddress supplied by the platform memory map.");

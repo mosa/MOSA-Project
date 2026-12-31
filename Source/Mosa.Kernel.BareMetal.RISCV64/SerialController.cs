@@ -41,4 +41,23 @@ public static class SerialController
 	}
 
 	public static bool IsDataReady() => (new Pointer(UartBase).Load8(LineStatus) & ReceiverReady) != 0;
+
+	public static byte ReadNonBlocking()
+	{
+		var uart = new Pointer(UartBase);
+		return (uart.Load8(LineStatus) & ReceiverReady) != 0 ? uart.Load8(0) : (byte)0;
+	}
+
+	public static byte ReadDataRegister() => new Pointer(UartBase).Load8(0);
+
+	public static byte ReadLineStatus() => new Pointer(UartBase).Load8(LineStatus);
+
+	public static void EnableReceiveInterrupt(bool enabled)
+	{
+		var uart = new Pointer(UartBase);
+		const uint InterruptEnable = 1;
+		const byte ReceiveDataAvailable = 1;
+		var current = uart.Load8(InterruptEnable);
+		uart.Store8(InterruptEnable, enabled ? (byte)(current | ReceiveDataAvailable) : (byte)(current & ~ReceiveDataAvailable));
+	}
 }

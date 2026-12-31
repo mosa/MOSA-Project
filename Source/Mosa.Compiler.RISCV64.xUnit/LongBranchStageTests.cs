@@ -76,6 +76,33 @@ public sealed class LongBranchStageTests
 	}
 
 	[Fact]
+	public void LongConditionalBranch_UsesExplicitFollowingJumpAsFallThrough()
+	{
+		var blocks = new BasicBlocks();
+		var first = blocks.CreateBlock();
+		var physicalNext = blocks.CreateBlock();
+		var explicitFallThrough = blocks.CreateBlock();
+		var padding = blocks.CreateBlock();
+		var target = blocks.CreateBlock();
+		var registers = new PhysicalRegisters(false);
+		var left = registers.Allocate64(Register.A0);
+		var right = registers.Allocate64(Register.A1);
+		var context = new Context(first.AfterFirst);
+		context.SetInstruction(RV.Bne, null, left, right, null);
+		context.AddBranchTarget(target);
+		context.AppendInstruction(RV.J, explicitFallThrough);
+		AddPadding(padding, 1025, registers);
+
+		LongBranchStage.Expand(blocks);
+
+		var branch = first.First.Next;
+		Assert.Same(RV.Beq, branch.Instruction);
+		Assert.Same(explicitFallThrough, branch.BranchTarget1);
+		Assert.Same(RV.J, branch.Next.Instruction);
+		Assert.Same(target, branch.Next.BranchTarget1);
+	}
+
+	[Fact]
 	public void Expansion_RechecksBranchesWhoseDisplacementGrows()
 	{
 		var blocks = new BasicBlocks();

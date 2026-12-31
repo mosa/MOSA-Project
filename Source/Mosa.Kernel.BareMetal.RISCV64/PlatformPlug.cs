@@ -9,8 +9,9 @@ using Mosa.Runtime.RISCV64;
 namespace Mosa.Kernel.BareMetal.RISCV64;
 
 /// <summary>
-/// Initial QEMU virt platform contract. RAM is identity mapped and only the boot
-/// hart is used. Interrupt and scheduler services remain explicitly unsupported.
+/// Initial single-hart QEMU virt platform contract. RAM is identity mapped.
+/// Timer and PLIC interrupts use a dedicated trap stack; scheduler context
+/// switching and SMP remain unsupported.
 /// </summary>
 public static class PlatformPlug
 {
@@ -82,26 +83,47 @@ public static class PlatformPlug
 	public static class InterruptPlug
 	{
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Initialize")]
-		public static void Initialize()
-		{ }
+		public static void Initialize() => InterruptController.Initialize();
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::SetHandler")]
+		public static void SetHandler(InterruptHandler interruptHandler) => InterruptController.SetHandler(interruptHandler);
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::InitializeRouting")]
+		public static void InitializeRouting() => InterruptController.InitializeRouting();
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::SupportsDeferredDispatch")]
+		public static bool SupportsDeferredDispatch() => false;
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::GetDeviceIRQ")]
+		public static int GetDeviceIRQ(uint interrupt) => InterruptController.GetDeviceIRQ(interrupt);
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::ResolveDeviceIRQ")]
+		public static int ResolveDeviceIRQ(uint interrupt, bool isa) => InterruptController.ResolveDeviceIRQ(interrupt, isa);
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::ConfigureDeviceIRQ")]
+		public static bool ConfigureDeviceIRQ(byte route, bool activeLow, bool levelTriggered, bool firstHandler)
+			=> InterruptController.ConfigureDeviceIRQ(route, activeLow, levelTriggered, firstHandler);
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Enable")]
-		public static void Enable()
-		{
-			// The initial RISC-V platform is polling-only. Keep interrupts disabled
-			// until trap entry, routing, and scheduler support are implemented.
-		}
+		public static void Enable() => InterruptController.Enable();
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Disable")]
-		public static void Disable()
-		{ }
+		public static void Disable() => InterruptController.Disable();
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::EnableIRQ")]
+		public static void EnableIRQ(byte irq) => InterruptController.EnableIRQ(irq);
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::DisableIRQ")]
+		public static void DisableIRQ(byte irq) => InterruptController.DisableIRQ(irq);
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::SaveAndDisable")]
-		public static uint SaveAndDisable() => 0;
+		public static uint SaveAndDisable() => InterruptController.SaveAndDisableInterrupts();
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Restore")]
-		public static void Restore(uint state)
-		{ }
+		public static void Restore(uint state) => InterruptController.RestoreInterrupts(state);
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::MemoryBarrier")]
+		public static void MemoryBarrier() => Native.Fence();
 	}
 
 	public static class SchedulerPlug

@@ -18,4 +18,7 @@ public static class InitialLayout
 	public const ulong InitialStackAddress = RamEnd;
 	public const ulong BootReservedSize = 0x00100000;
 	public const ulong BootReservedAddress = RamEnd - BootReservedSize;
+	public const string TrapStackSymbol = "$RISCV64$TrapStack";
+	public const uint TrapStackSize = 0x10000;
+	public const uint TrapStackAlignment = 16;
 }
