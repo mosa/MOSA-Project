@@ -22,16 +22,27 @@ public sealed class SpecificationHandler : ContainerHandler
 	/// </summary>
 	public ImageLayout Layout { get; private set; }
 
+	private ImageSpecification parsed;
+	private string componentDiskType;
+	private string componentDiskSize;
+	private string componentBootCode;
+
 	public override void Apply(VirtualContainer container)
+	{
+		Prepare(container);
+		ResolveLayout(container);
+	}
+
+	internal void Prepare(VirtualContainer container)
 	{
 		// The component pairs carried in the system package override the
 		// specification (§8 step 1): capture them before the
 		// specification's own pairs are added to the container.
-		var overrideDiskType = container.GetValue("disktype");
-		var overrideDiskSize = container.GetValue("disksize");
-		var overrideBootCode = container.GetValue("bootcode");
+		componentDiskType = container.GetValue("disktype");
+		componentDiskSize = container.GetValue("disksize");
+		componentBootCode = container.GetValue("bootcode");
 
-		var parsed = ImageSpecification.Parse(specification.ReadSpecificationText());
+		parsed = ImageSpecification.Parse(specification.ReadSpecificationText());
 
 		if (parsed.Partitions.Count > 1)
 			throw new NotSupportedException($"The specification names {parsed.Partitions.Count} partitions: the first build builds a single partition (v1).");
@@ -39,6 +50,7 @@ public sealed class SpecificationHandler : ContainerHandler
 		// The specification's platform= is a check, not a source (§8.2):
 		// disagreement with the resolved platform fails the build.
 		var platform = container.GetValue("platform");
+
 		if (parsed.Platform != null && platform != null && !parsed.Platform.Equals(platform, StringComparison.OrdinalIgnoreCase))
 			throw new InvalidOperationException($"The specification's platform '{parsed.Platform}' disagrees with the input's platform '{platform}'.");
 
@@ -51,7 +63,26 @@ public sealed class SpecificationHandler : ContainerHandler
 		foreach (var command in parsed.Commands)
 			container.Add(command);
 
-		Layout = ImageLayoutResolver.Resolve(container, parsed, overrideDiskType, overrideDiskSize, overrideBootCode, out var bootCodeName);
+		// Restore component-level values after importing specification pairs.
+		// Injection then runs last and can override these effective values.
+		if (componentDiskType != null)
+			container.Add("disktype", componentDiskType);
+		if (componentDiskSize != null)
+			container.Add("disksize", componentDiskSize);
+		if (componentBootCode != null)
+			container.Add("bootcode", componentBootCode);
+	}
+
+	internal void ResolveLayout(VirtualContainer container)
+	{
+		Layout = ImageLayoutResolver.Resolve(
+			container,
+			parsed,
+			container.GetValue("disktype"),
+			container.GetValue("disksize"),
+			container.GetValue("bootcode"),
+			out var bootCodeName);
+
 		ImageLayoutResolver.RecordPairs(container, Layout, bootCodeName);
 	}
 }

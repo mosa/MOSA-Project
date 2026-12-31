@@ -63,6 +63,7 @@ public abstract class VirtualPackage
 		foreach (var key in new[] { "kernel", "bootcode" })
 		{
 			var name = container.GetValue(key);
+
 			if (!string.IsNullOrEmpty(name))
 				AddFile(ResolveRequired(name));
 		}

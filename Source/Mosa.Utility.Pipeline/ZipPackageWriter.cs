@@ -24,6 +24,7 @@ public static class ZipPackageWriter
 		foreach (var file in container.Files)
 		{
 			var entryName = file.Name.Replace('\\', '/');
+
 			if (!written.Add(entryName))
 				continue;
 
@@ -31,6 +32,7 @@ public static class ZipPackageWriter
 
 			using var source = file.OpenRead();
 			using var target = entry.Open();
+
 			source.CopyTo(target);
 		}
 	}

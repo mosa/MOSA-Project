@@ -14,7 +14,7 @@ namespace Mosa.Utility.Pipeline.xUnit;
 /// resolve to (null when the entry has none), and the raw 11-character
 /// short name.
 /// </summary>
-internal sealed record ScannedEntry(string LongName, string ShortName, bool IsDirectory, uint FirstCluster, uint Size);
+internal sealed record ScannedEntry(string LongName, string ShortName, bool IsDirectory, uint FirstCluster, uint Size, FatFileAttributes Attributes);
 
 /// <summary>
 /// The result of scanning one directory of a built image: its entries,
@@ -177,7 +177,8 @@ internal static class ImageLongNameScan
 					shortName,
 					(attributes & 0x10) != 0,
 					(uint)(data[offset + 26] | (data[offset + 27] << 8) | (data[offset + 20] << 16) | (data[offset + 21] << 24)),
-					BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(offset + 28, 4))));
+					BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(offset + 28, 4)),
+					(FatFileAttributes)attributes));
 			}
 
 			cluster = fat.GetNextCluster(cluster);

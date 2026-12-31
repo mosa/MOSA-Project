@@ -54,12 +54,14 @@ public sealed class VirtualContainer
 	public void Add(Command command)
 	{
 		ArgumentNullException.ThrowIfNull(command);
+
 		commands.Add(command);
 	}
 
 	public void Add(VirtualFile file)
 	{
 		ArgumentNullException.ThrowIfNull(file);
+
 		files.Add(file);
 	}
 

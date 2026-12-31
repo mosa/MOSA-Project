@@ -23,10 +23,14 @@ public static class ImageGenerator
 		=> Generate(layout, files, [], output);
 
 	public static void Generate(ImageLayout layout, IReadOnlyList<ResolvedFile> files, IReadOnlyList<string> folders, Stream output)
+		=> Generate(layout, files, folders, new Dictionary<string, FatAttributes>(StringComparer.OrdinalIgnoreCase), output);
+
+	public static void Generate(ImageLayout layout, IReadOnlyList<ResolvedFile> files, IReadOnlyList<string> folders, IReadOnlyDictionary<string, FatAttributes> folderAttributes, Stream output)
 	{
 		ArgumentNullException.ThrowIfNull(layout);
 		ArgumentNullException.ThrowIfNull(files);
 		ArgumentNullException.ThrowIfNull(folders);
+		ArgumentNullException.ThrowIfNull(folderAttributes);
 		ArgumentNullException.ThrowIfNull(output);
 
 		if (layout.Partitions == null || layout.Partitions.Count == 0)
@@ -111,10 +115,10 @@ public static class ImageGenerator
 		var directories = new Dictionary<string, uint>(StringComparer.OrdinalIgnoreCase) { [string.Empty] = 0 };
 
 		foreach (var folder in folders)
-			GetDirectory(fat, partitionDriver, directories, plans, folder);
+			GetDirectory(fat, partitionDriver, directories, plans, folderAttributes, folder);
 
 		foreach (var resolved in files)
-			WriteFile(fat, partitionDriver, directories, plans, resolved);
+			WriteFile(fat, partitionDriver, directories, plans, folderAttributes, resolved);
 
 		output.Flush();
 	}
@@ -146,6 +150,7 @@ public static class ImageGenerator
 		void AddFolderChain(string path)
 		{
 			var current = string.Empty;
+
 			foreach (var part in path.Split('\\'))
 			{
 				AddEntry(current, part);
@@ -156,6 +161,7 @@ public static class ImageGenerator
 		foreach (var folder in folders)
 		{
 			var trimmed = folder.Trim('\\');
+
 			if (trimmed.Length > 0)
 				AddFolderChain(trimmed);
 		}
@@ -163,6 +169,7 @@ public static class ImageGenerator
 		foreach (var file in files)
 		{
 			var directory = DirectoryOf(file.TargetPath);
+
 			if (directory.Length > 0)
 				AddFolderChain(directory);
 
@@ -170,6 +177,7 @@ public static class ImageGenerator
 		}
 
 		var plans = new Dictionary<string, DirectoryNamePlan>(StringComparer.OrdinalIgnoreCase);
+
 		foreach (var pair in entriesByDirectory)
 			plans[pair.Key] = DirectoryNamePlan.Create(pair.Value);
 
@@ -198,12 +206,14 @@ public static class ImageGenerator
 		{
 			longEntries = FatLongFileName.Encode(entry.Name, entry.ShortName);
 		}
+
 		catch (ArgumentException exception)
 		{
 			throw new InvalidOperationException($"The name '{entry.Name}' ('{displayPath}') cannot be written as a long file name: {exception.Message}", exception);
 		}
 
 		var slots = new List<FatFileLocation>(longEntries.Length);
+
 		for (var count = 0; count < longEntries.Length; count++)
 		{
 			var placeholder = fat.CreateFile(plan.AllocatePlaceholder(), FatFileAttributes.Archive, directoryCluster);
@@ -214,6 +224,7 @@ public static class ImageGenerator
 		}
 
 		var location = create(entry.ShortName);
+
 		if (!location.IsValid)
 			return location;
 
@@ -235,13 +246,14 @@ public static class ImageGenerator
 			return PartitionType.FAT32;
 
 		var text = type.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? type[2..] : type;
+
 		if (byte.TryParse(text, global::System.Globalization.NumberStyles.HexNumber, null, out var value))
 			return value;
 
 		throw new FormatException($"The partition type '{type}' is not a friendly name or an MBR hex type byte. A raw GPT GUID applies to GPT disks only.");
 	}
 
-	private static uint GetDirectory(FatFileSystem fat, PartitionDeviceDriver partition, Dictionary<string, uint> directories, Dictionary<string, DirectoryNamePlan> plans, string path)
+	private static uint GetDirectory(FatFileSystem fat, PartitionDeviceDriver partition, Dictionary<string, uint> directories, Dictionary<string, DirectoryNamePlan> plans, IReadOnlyDictionary<string, FatAttributes> folderAttributes, string path)
 	{
 		path = path.Trim('\\');
 		if (path.Length == 0)
@@ -251,7 +263,7 @@ public static class ImageGenerator
 			return cluster;
 
 		var parentPath = DirectoryOf(path);
-		var parent = GetDirectory(fat, partition, directories, plans, parentPath);
+		var parent = GetDirectory(fat, partition, directories, plans, folderAttributes, parentPath);
 		var plan = GetPlan(plans, parentPath, path);
 		var entry = plan.GetEntry(BaseName(path));
 
@@ -261,14 +273,17 @@ public static class ImageGenerator
 		if (!location.IsValid)
 			throw new IOException($"Unable to create the directory '{path}' in the image.");
 
+		if (folderAttributes.TryGetValue(path, out var attributes) && attributes != FatAttributes.None)
+			SetDirectoryAttributes(partition, location, attributes);
+
 		directories[path] = location.FirstCluster;
 		return location.FirstCluster;
 	}
 
-	private static void WriteFile(FatFileSystem fat, PartitionDeviceDriver partition, Dictionary<string, uint> directories, Dictionary<string, DirectoryNamePlan> plans, ResolvedFile resolved)
+	private static void WriteFile(FatFileSystem fat, PartitionDeviceDriver partition, Dictionary<string, uint> directories, Dictionary<string, DirectoryNamePlan> plans, IReadOnlyDictionary<string, FatAttributes> folderAttributes, ResolvedFile resolved)
 	{
 		var directoryPath = DirectoryOf(resolved.TargetPath);
-		var directory = GetDirectory(fat, partition, directories, plans, directoryPath);
+		var directory = GetDirectory(fat, partition, directories, plans, folderAttributes, directoryPath);
 		var plan = GetPlan(plans, directoryPath, resolved.TargetPath);
 		var entry = plan.GetEntry(BaseName(resolved.TargetPath));
 
@@ -288,9 +303,21 @@ public static class ImageGenerator
 		target.Flush();
 	}
 
+	private static void SetDirectoryAttributes(PartitionDeviceDriver partition, FatFileLocation location, FatAttributes attributes)
+	{
+		var sector = partition.ReadBlock(location.DirectorySector, 1);
+		var offset = checked((int)location.DirectorySectorIndex * 32);
+
+		sector[offset + 11] |= (byte)ToFatAttributes(attributes);
+
+		if (!partition.WriteBlock(location.DirectorySector, 1, sector))
+			throw new IOException("Unable to write the directory attributes in the image.");
+	}
+
 	private static FatFileAttributes ToFatAttributes(FatAttributes attributes)
 	{
 		var result = (FatFileAttributes)0;
+
 		if ((attributes & FatAttributes.ReadOnly) != 0) result |= FatFileAttributes.ReadOnly;
 		if ((attributes & FatAttributes.Hidden) != 0) result |= FatFileAttributes.Hidden;
 		if ((attributes & FatAttributes.System) != 0) result |= FatFileAttributes.System;
@@ -301,12 +328,14 @@ public static class ImageGenerator
 	private static string DirectoryOf(string path)
 	{
 		var separator = path.LastIndexOf('\\');
+
 		return separator < 0 ? string.Empty : path[..separator];
 	}
 
 	private static string BaseName(string path)
 	{
 		var separator = path.LastIndexOf('\\');
+
 		return separator < 0 ? path : path[(separator + 1)..];
 	}
 }

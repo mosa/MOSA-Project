@@ -49,6 +49,7 @@ public sealed class StreamDiskDriver : BaseDeviceDriver, IDiskDevice, IDisposabl
 	public byte[] ReadBlock(ulong block, uint count)
 	{
 		var data = new byte[checked((int)((ulong)count * BlockSize))];
+
 		if (!ReadBlock(block, count, data))
 			throw new EndOfStreamException("The disk stream does not contain the requested blocks.");
 		return data;

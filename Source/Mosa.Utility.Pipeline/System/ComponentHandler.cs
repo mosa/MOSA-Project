@@ -16,6 +16,7 @@ public sealed class ComponentHandler : ContainerHandler
 	public ComponentHandler(IReadOnlyList<VirtualPackage> components)
 	{
 		ArgumentNullException.ThrowIfNull(components);
+
 		this.components = components;
 	}
 
@@ -27,24 +28,48 @@ public sealed class ComponentHandler : ContainerHandler
 		{
 			number++;
 			var source = component.ReadContainer();
-
-			foreach (var pair in source.KeyValues)
-				container.Add(pair.Key, pair.Value);
-
-			foreach (var command in source.Commands)
-				container.Add(command);
+			var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
 			foreach (var file in source.Files)
 			{
 				if (VirtualContainer.NamesEqual(file.Name, component.SpecificationName))
 				{
 					var renamed = $"component-specification-{number}.txt";
-					container.Add(VirtualFile.FromStream(renamed, () => file.OpenRead()));
+
+					container.Add(VirtualFile.FromStream(renamed, file.OpenRead));
+					continue;
 				}
+
+				var normalized = VirtualContainer.NormalizeName(file.Name);
+				var candidate = file.Name;
+				var suffix = 0;
+
+				while (container.GetFile(candidate) != null)
+					candidate = $"components\\{number}-{++suffix}\\{normalized}";
+
+				names[normalized] = candidate;
+				container.Add(candidate == file.Name ? file : VirtualFile.FromStream(candidate, file.OpenRead));
+			}
+
+			foreach (var pair in source.KeyValues)
+			{
+				var value = pair.Value;
+
+				if (string.Equals(pair.Key, "bootcode", StringComparison.OrdinalIgnoreCase)
+					&& names.TryGetValue(VirtualContainer.NormalizeName(value), out var renamed))
+					value = renamed;
+
+				container.Add(pair.Key, value);
+			}
+
+			foreach (var command in source.Commands)
+			{
+				if (command is FileCommand file
+					&& names.TryGetValue(VirtualContainer.NormalizeName(file.Source), out var renamed)
+					&& !VirtualContainer.NamesEqual(file.Source, renamed))
+					container.Add(new FileCommand(renamed, file.Target ?? file.Source));
 				else
-				{
-					container.Add(file);
-				}
+					container.Add(command);
 			}
 		}
 	}

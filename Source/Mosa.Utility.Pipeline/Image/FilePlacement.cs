@@ -3,14 +3,18 @@
 namespace Mosa.Utility.Pipeline.Image;
 
 /// <summary>
-/// The result of resolving a container's placement: the files to write
-/// (each target exactly once), the folders to create, in order.
+/// The resolved files, explicit folders, complete folder inventory, and
+/// directory attributes for the image build.
 /// </summary>
 internal sealed class PlacementResult
 {
 	public List<ResolvedFile> Files { get; } = new();
 
 	public List<string> Folders { get; } = new();
+
+	public List<string> AllFolders { get; } = new();
+
+	public Dictionary<string, FatAttributes> FolderAttributes { get; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 /// <summary>
@@ -27,7 +31,11 @@ internal static class FilePlacement
 		var result = new PlacementResult();
 		var indexByTarget = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
 		var attributes = new Dictionary<string, FatAttributes>(StringComparer.OrdinalIgnoreCase);
-		var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+		var folderAttributes = new Dictionary<string, FatAttributes>(StringComparer.OrdinalIgnoreCase);
+		var explicitFolders = new List<string>();
+		var explicitFolderSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+		var folderSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+		var attributeCommands = new List<AttribCommand>();
 
 		void Place(string target, VirtualFile file)
 		{
@@ -46,10 +54,12 @@ internal static class FilePlacement
 		}
 
 		var kernelName = container.GetValue("kernel");
+
 		if (kernelName != null)
 		{
 			var kernel = container.GetFile(kernelName)
 				?? throw new InvalidOperationException($"The kernel file '{kernelName}' named by the kernel= pair is not in the container.");
+
 			Place(kernelName, kernel);
 		}
 
@@ -62,19 +72,61 @@ internal static class FilePlacement
 					break;
 
 				case MkdirCommand mkdirCommand:
-					var folder = VirtualContainer.NormalizeName(mkdirCommand.Path).TrimStart('\\');
-					if (folders.Add(folder))
+					var folder = VirtualContainer.NormalizeName(mkdirCommand.Path).Trim('\\');
+
+					if (folder.Length > 0 && explicitFolderSet.Add(folder))
+					{
+						explicitFolders.Add(folder);
 						result.Folders.Add(folder);
+					}
+
 					break;
 
 				case AttribCommand attribCommand:
-					var target = VirtualContainer.NormalizeName(attribCommand.Path).TrimStart('\\');
-					attributes.TryGetValue(target, out var existing);
-					attributes[target] = existing | ParseAttribute(attribCommand.Attribute);
+					attributeCommands.Add(attribCommand);
 					break;
 
 					// SelectCommand: v1 has one partition; every file goes into it.
 					// MetadataCommand: names a package file, not an image file.
+			}
+		}
+
+		void AddFolder(string path)
+		{
+			path = VirtualContainer.NormalizeName(path).Trim('\\');
+
+			if (path.Length == 0)
+				return;
+
+			var parent = DirectoryOf(path);
+
+			if (parent.Length > 0)
+				AddFolder(parent);
+
+			if (folderSet.Add(path))
+				result.AllFolders.Add(path);
+		}
+
+		foreach (var folder in explicitFolders)
+			AddFolder(folder);
+
+		foreach (var file in result.Files)
+			AddFolder(DirectoryOf(file.TargetPath));
+
+		foreach (var command in attributeCommands)
+		{
+			var target = VirtualContainer.NormalizeName(command.Path).Trim('\\');
+			var attribute = ParseAttribute(command.Attribute);
+
+			if (indexByTarget.ContainsKey(target))
+			{
+				attributes.TryGetValue(target, out var existing);
+				attributes[target] = existing | attribute;
+			}
+			else if (folderSet.Contains(target))
+			{
+				folderAttributes.TryGetValue(target, out var existing);
+				folderAttributes[target] = existing | attribute;
 			}
 		}
 
@@ -83,6 +135,9 @@ internal static class FilePlacement
 			if (attributes.TryGetValue(result.Files[index].TargetPath, out var fileAttributes))
 				result.Files[index] = result.Files[index] with { Attributes = fileAttributes };
 		}
+
+		foreach (var pair in folderAttributes)
+			result.FolderAttributes.Add(pair.Key, pair.Value);
 
 		return result;
 	}
@@ -166,6 +221,7 @@ internal static class FilePlacement
 	{
 		path = VirtualContainer.NormalizeName(path);
 		var separator = path.LastIndexOf('\\');
+
 		return separator < 0 ? string.Empty : path[..separator];
 	}
 
@@ -173,6 +229,7 @@ internal static class FilePlacement
 	{
 		path = VirtualContainer.NormalizeName(path);
 		var separator = path.LastIndexOf('\\');
+
 		return separator < 0 ? path : path[(separator + 1)..];
 	}
 }

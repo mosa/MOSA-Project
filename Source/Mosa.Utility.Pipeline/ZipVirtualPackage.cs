@@ -44,29 +44,54 @@ public sealed class ZipVirtualPackage : VirtualPackage, IDisposable
 
 		this.stream = stream;
 		this.ownsStream = ownsStream;
-		archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
+		var initialized = false;
 
-		if (specificationName != null)
+		try
 		{
-			SpecificationName = specificationName;
-			rootPrefix = FindRoot(specificationName)
-				?? throw new InvalidOperationException($"The package is malformed: the manifest '{specificationName}' was not found at the package root.");
-		}
-		else
-		{
-			foreach (var candidate in KnownSpecifications)
+			archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
+
+			if (specificationName != null)
 			{
-				var root = FindRoot(candidate);
-				if (root != null)
+				SpecificationName = specificationName;
+				rootPrefix = FindRoot(specificationName)
+					?? throw new InvalidOperationException($"The package is malformed: the manifest '{specificationName}' was not found at the package root.");
+			}
+			else
+			{
+				foreach (var candidate in KnownSpecifications)
 				{
-					SpecificationName = candidate;
-					rootPrefix = root;
-					break;
+					var root = FindRoot(candidate);
+
+					if (root != null)
+					{
+						SpecificationName = candidate;
+						rootPrefix = root;
+						break;
+					}
 				}
+
+				if (SpecificationName == null)
+					throw new InvalidOperationException($"The package is malformed: none of the known specifications ({string.Join(", ", KnownSpecifications)}) was found at the package root.");
 			}
 
-			if (SpecificationName == null)
-				throw new InvalidOperationException($"The package is malformed: none of the known specifications ({string.Join(", ", KnownSpecifications)}) was found at the package root.");
+			initialized = true;
+		}
+
+		finally
+		{
+			if (!initialized)
+			{
+				try
+				{
+					archive?.Dispose();
+				}
+
+				finally
+				{
+					if (ownsStream)
+						stream.Dispose();
+				}
+			}
 		}
 	}
 
@@ -76,6 +101,7 @@ public sealed class ZipVirtualPackage : VirtualPackage, IDisposable
 			?? throw new InvalidOperationException($"The package does not contain its specification '{SpecificationName}'.");
 
 		using var reader = new StreamReader(entry.Open(), Encoding.UTF8);
+
 		return reader.ReadToEnd();
 	}
 
@@ -85,6 +111,7 @@ public sealed class ZipVirtualPackage : VirtualPackage, IDisposable
 
 		var entryName = rootPrefix + name.Replace('\\', '/');
 		var entry = FindEntry(entryName);
+
 		return entry == null ? null : VirtualFile.FromZipEntry(name, archive, entry.FullName);
 	}
 
@@ -112,6 +139,7 @@ public sealed class ZipVirtualPackage : VirtualPackage, IDisposable
 		foreach (var entry in archive.Entries)
 		{
 			var slash = entry.FullName.IndexOf('/');
+
 			if (slash < 0)
 				rootFiles = true;
 			else
@@ -122,6 +150,7 @@ public sealed class ZipVirtualPackage : VirtualPackage, IDisposable
 			return null;
 
 		var prefix = folders.Single() + "/";
+
 		return archive.GetEntry(prefix + specificationName) != null ? prefix : null;
 	}
 

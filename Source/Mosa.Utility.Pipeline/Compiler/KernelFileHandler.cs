@@ -45,6 +45,7 @@ public sealed class KernelFileHandler : ContainerHandler
 		foreach (var candidate in Platforms)
 		{
 			var at = fileName.IndexOf(candidate, StringComparison.OrdinalIgnoreCase);
+
 			if (at >= 0 && at < foundAt)
 			{
 				found = candidate;

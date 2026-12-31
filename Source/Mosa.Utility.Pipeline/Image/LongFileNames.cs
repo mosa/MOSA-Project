@@ -51,6 +51,7 @@ internal sealed class DirectoryNamePlan
 				continue;
 
 			var shortName = LongFileNames.ToShortName(name);
+
 			if (!plan.usedShortNames.Add(shortName))
 				shortName = LongFileNames.AllocateAlias(name, plan.usedShortNames);
 
@@ -75,6 +76,7 @@ internal sealed class DirectoryNamePlan
 		while (nextPlaceholder < 10000000)
 		{
 			var candidate = $"~{nextPlaceholder++:D7}LNG";
+
 			if (usedShortNames.Add(candidate))
 				return candidate;
 		}
@@ -136,6 +138,7 @@ internal static class LongFileNames
 		var baseName = shortName[..8].TrimEnd();
 		var extension = shortName[8..].TrimEnd();
 		var reconstructed = extension.Length == 0 ? baseName : baseName + "." + extension;
+
 		return !string.Equals(reconstructed, name.ToUpperInvariant(), StringComparison.Ordinal);
 	}
 
@@ -153,10 +156,12 @@ internal static class LongFileNames
 		var extension = dot >= 0 ? upper[(dot + 1)..] : string.Empty;
 
 		var stem = AliasCharacters(baseName);
+
 		if (stem.Length == 0)
 			stem = "FILE";
 
 		var aliasExtension = AliasCharacters(extension);
+
 		if (aliasExtension.Length > 3)
 			aliasExtension = aliasExtension[..3];
 
@@ -165,6 +170,7 @@ internal static class LongFileNames
 			var suffix = $"~{number}";
 			var head = stem.Length > 8 - suffix.Length ? stem[..(8 - suffix.Length)] : stem;
 			var candidate = (head + suffix).PadRight(8) + aliasExtension.PadRight(3);
+
 			if (usedShortNames.Add(candidate))
 				return candidate;
 		}
@@ -192,6 +198,7 @@ internal static class LongFileNames
 	private static string AliasCharacters(string value)
 	{
 		var characters = new List<char>(value.Length);
+
 		foreach (var character in value)
 		{
 			if (character is >= 'A' and <= 'Z' or >= '0' and <= '9' or '_' or '-' or '$' or '~')

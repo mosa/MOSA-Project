@@ -16,22 +16,37 @@ public sealed class SystemBuilder
 		SystemBuilderOptions options = null)
 	{
 		var working = new VirtualContainer();
-		var chain = new List<ContainerHandler>();
+		var hasKernelManifest = input?.GetFile("kernel-manifest.txt") != null;
+
+		if (hasKernelManifest && string.IsNullOrWhiteSpace(input.GetValue("platform")))
+			throw new InvalidOperationException("The kernel manifest must specify a platform.");
 
 		if (input != null)
-			chain.Add(new InputHandler(input));
+		{
+			foreach (var pair in input.KeyValues)
+			{
+				if (string.Equals(pair.Key, "kernel", StringComparison.OrdinalIgnoreCase)
+					|| string.Equals(pair.Key, "platform", StringComparison.OrdinalIgnoreCase))
+					working.Add(pair.Key, pair.Value);
+			}
 
-		chain.Add(new DefaultSystemHandler());
+			foreach (var command in input.Commands)
+			{
+				if (command is FileCommand)
+					working.Add(command);
+			}
+
+			foreach (var file in input.Files)
+				working.Add(file);
+		}
+
+		new DefaultSystemHandler().Apply(working);
 
 		if (components != null && components.Count > 0)
-			chain.Add(new ComponentHandler(components));
+			new ComponentHandler(components).Apply(working);
 
-		HandlerChain.RunChain(working, chain.ToArray());
-
-		// -platform is recorded when given and the input did not already
-		// carry a platform (pipeline specification §7.2: it is used only
-		// with a loose kernel file, and ignored with a kernel package).
-		if (options?.Platform != null && working.GetValue("platform") == null)
+		// -platform is used only for a loose kernel, never a kernel package.
+		if (!hasKernelManifest && options?.Platform != null && working.GetValue("platform") == null)
 			working.Add("platform", options.Platform);
 
 		return working;

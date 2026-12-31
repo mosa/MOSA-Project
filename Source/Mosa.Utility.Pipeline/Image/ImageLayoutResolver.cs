@@ -31,6 +31,7 @@ internal static class ImageLayoutResolver
 			throw new NotSupportedException($"The partition '{partitionSpec.Name}' is filled from the prebuilt image '{partitionSpec.Image}': filling a partition from an image is not part of the first build.");
 
 		var fileSystem = partitionSpec?.FileSystem ?? "fat32";
+
 		if (!fileSystem.Equals("fat32", StringComparison.OrdinalIgnoreCase))
 			throw new NotSupportedException($"The filesystem '{fileSystem}' is not supported by the first build: v1 builds FAT32 only.");
 
@@ -55,11 +56,13 @@ internal static class ImageLayoutResolver
 
 		// Disk type: override, then the specification, then §8.1.a.
 		var diskType = (overrideDiskType ?? specification?.DiskType ?? (IsX86(platform) ? "mbr" : "gpt")).ToLowerInvariant();
+
 		if (diskType is not ("mbr" or "gpt"))
 			throw new FormatException($"The disktype '{diskType}' is not valid: 'mbr' or 'gpt' is expected.");
 
 		// Partition offset.
 		var startSectors = AlignmentSectors;
+
 		if (partitionSpec?.Offset != null)
 		{
 			var offsetBytes = SizeValue.ParseAmount(partitionSpec.Offset, "offset");
@@ -132,6 +135,7 @@ internal static class ImageLayoutResolver
 		}
 
 		var label = partitionSpec?.Label ?? "mosa";
+
 		if (label.Length > 11)
 			label = label[..11]; // the FAT limit is silent (§8.2)
 
@@ -193,6 +197,7 @@ internal static class ImageLayoutResolver
 	private static string DirectoryOf(string path)
 	{
 		var separator = path.LastIndexOf('\\');
+
 		return separator < 0 ? string.Empty : path[..separator];
 	}
 }

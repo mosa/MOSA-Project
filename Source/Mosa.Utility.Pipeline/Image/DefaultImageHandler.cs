@@ -16,7 +16,9 @@ public sealed class DefaultImageHandler : ContainerHandler
 	/// </summary>
 	public ImageLayout Layout { get; private set; }
 
-	public override void Apply(VirtualContainer container)
+	public override void Apply(VirtualContainer container) => ResolveLayout(container);
+
+	internal void ResolveLayout(VirtualContainer container)
 	{
 		Layout = ImageLayoutResolver.Resolve(
 			container,

@@ -35,6 +35,7 @@ public sealed class BuildHandler : ContainerHandler
 		{
 			lengths.Add(ImageSizing.GetLength(resolved.File));
 			var directory = resolved.TargetPath;
+
 			while ((directory = DirectoryOf(directory)).Length > 0)
 				directories.Add(directory);
 		}
@@ -45,16 +46,28 @@ public sealed class BuildHandler : ContainerHandler
 		if (ImageSizing.ContentSectors(lengths, directories.Count, 0) > partition.Size / ImageSizing.SectorSize)
 			throw new InvalidOperationException($"The image content ({lengths.Sum()} bytes in {lengths.Count} files) does not fit the partition size of {partition.Size} bytes.");
 
-		ImageGenerator.Generate(layout, placement.Files, placement.Folders, output);
+		ImageGenerator.Generate(layout, placement.Files, placement.Folders, placement.FolderAttributes, output);
 
 		// Record the build as built: the container's commands become the
 		// placed layout — the kernel's file command first (§8.1), then
-		// the folders, then each placed file exactly once.
+		// the folders and their attributes, then each placed file exactly once.
 		container.ClearCommands();
 		container.Add(new SelectCommand(partition.Name));
 
-		foreach (var folder in placement.Folders)
+		foreach (var folder in placement.AllFolders)
 			container.Add(new MkdirCommand(folder));
+
+		foreach (var folder in placement.AllFolders)
+		{
+			if (placement.FolderAttributes.TryGetValue(folder, out var folderAttributes))
+			{
+				foreach (var attribute in new[] { FatAttributes.ReadOnly, FatAttributes.Hidden, FatAttributes.System, FatAttributes.Archive })
+				{
+					if ((folderAttributes & attribute) == attribute)
+						container.Add(new AttribCommand(AttributeName(attribute), folder));
+				}
+			}
+		}
 
 		foreach (var resolved in placement.Files)
 		{
@@ -81,6 +94,7 @@ public sealed class BuildHandler : ContainerHandler
 	private static string DirectoryOf(string path)
 	{
 		var separator = path.LastIndexOf('\\');
+
 		return separator < 0 ? string.Empty : path[..separator];
 	}
 }

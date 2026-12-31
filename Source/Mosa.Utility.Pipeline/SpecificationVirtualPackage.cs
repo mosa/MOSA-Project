@@ -34,6 +34,7 @@ public sealed class SpecificationVirtualPackage : VirtualPackage
 		ArgumentException.ThrowIfNullOrEmpty(name);
 
 		var path = Path.Combine(folder, name.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar));
+
 		return File.Exists(path) ? VirtualFile.FromFile(name, path) : null;
 	}
 }

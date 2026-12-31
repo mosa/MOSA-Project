@@ -25,6 +25,18 @@ public class ImageBuilderTests
 		return new SpecificationHandler(new SpecificationVirtualPackage(path));
 	}
 
+	private sealed class TestInjectionHandler : ContainerHandler
+	{
+		private readonly Action<VirtualContainer> apply;
+
+		public TestInjectionHandler(Action<VirtualContainer> apply)
+		{
+			this.apply = apply;
+		}
+
+		public override void Apply(VirtualContainer container) => apply(container);
+	}
+
 	[Fact]
 	public void SpecificationResolvesPlusSizeAgainstTheContent()
 	{
@@ -147,6 +159,77 @@ public class ImageBuilderTests
 	}
 
 	[Fact]
+	public void InjectionOverridesDiskSettingsBeforeImageGenerationAndManifestRecording()
+	{
+		using var folder = new TempFolder();
+		var container = KernelContainer("kernel-x64.bin", "x64", Fixtures.SeededKernel(1024));
+		var specBootCode = new byte[] { 1, 2, 3, 4 };
+		var injectedBootCode = new byte[] { 9, 8, 7, 6, 5 };
+
+		container.Add(VirtualFile.FromBytes("SPEC.BIN", specBootCode));
+		container.Add(VirtualFile.FromBytes("INJECT.BIN", injectedBootCode));
+
+		var specificationPath = folder.WriteText("image-specification.txt",
+			"disktype=gpt\ndisksize=64M\nbootcode=SPEC.BIN\n\npartition=boot\nsize=auto\nfilesystem=fat32\n");
+		var injection = new TestInjectionHandler(working =>
+		{
+			working.Add("disktype", "mbr");
+			working.Add("disksize", "40M");
+			working.Add("bootcode", "INJECT.BIN");
+		});
+
+		using var image = new MemoryStream();
+		var result = new ImageBuilder().Build(container,
+			new ImageBuilderOptions { SpecificationFile = specificationPath }, image, injection);
+
+		Assert.Equal("mbr", result.GetValue("disktype"));
+		Assert.Equal("40M", result.GetValue("disksize"));
+		Assert.Equal("INJECT.BIN", result.GetValue("bootcode"));
+		Assert.Equal(40L << 20, image.Length);
+
+		var bytes = image.ToArray();
+		Assert.Equal(0x0B, bytes[446 + 4]);
+		Assert.Equal(injectedBootCode, bytes[..injectedBootCode.Length]);
+	}
+
+	[Fact]
+	public void InjectionCanSupplyBootcodeThatWasNotConfiguredBeforeResolution()
+	{
+		var container = KernelContainer("kernel-x64.bin", "x64", Fixtures.SeededKernel(1024));
+		var bootCode = new byte[] { 9, 8, 7, 6, 5 };
+
+		container.Add(VirtualFile.FromBytes("INJECT.BIN", bootCode));
+
+		var injection = new TestInjectionHandler(working =>
+		{
+			working.Add("disktype", "mbr");
+			working.Add("bootcode", "INJECT.BIN");
+		});
+
+		using var image = new MemoryStream();
+		var result = new ImageBuilder().Build(container, new ImageBuilderOptions(), image, injection);
+
+		Assert.Equal("INJECT.BIN", result.GetValue("bootcode"));
+		Assert.Equal(bootCode, image.ToArray()[..bootCode.Length]);
+	}
+
+	[Fact]
+	public void InjectionCanRepairAnInvalidPreInjectionDiskSize()
+	{
+		var container = KernelContainer("kernel-x64.bin", "x64", Fixtures.SeededKernel(1024));
+
+		container.Add("disksize", "1M");
+
+		var injection = new TestInjectionHandler(working => working.Add("disksize", "40M"));
+
+		using var image = new MemoryStream();
+		var result = new ImageBuilder().Build(container, new ImageBuilderOptions(), image, injection);
+
+		Assert.Equal("40M", result.GetValue("disksize"));
+		Assert.Equal(40L << 20, image.Length);
+	}
+
+	[Fact]
 	public void EndToEndGptImageContainsTheKernelAndTheTestFile()
 	{
 		using var folder = new TempFolder();
@@ -237,19 +320,37 @@ public class ImageBuilderTests
 		Assert.Equal(kernelBytes, readBack.ReadFile("kernel-x64.bin"));
 	}
 
-	[Fact]
-	public void PlatformMustResolve()
+	[Theory]
+	[InlineData(null)]
+	[InlineData("")]
+	[InlineData(" ")]
+	public void PackagePlatformMustResolveFromThePackageEvenWhenCommandLinePlatformIsGiven(string platform)
 	{
 		var container = new VirtualContainer();
 		container.Add("kernel", "kernel.bin");
 		container.Add(VirtualFile.FromBytes("kernel.bin", Fixtures.SeededKernel(1024)));
 
-		using var image = new MemoryStream();
-		Assert.Throws<InvalidOperationException>(() => new ImageBuilder().Build(container, new ImageBuilderOptions(), image));
+		if (platform != null)
+			container.Add("platform", platform);
 
-		using var image2 = new MemoryStream();
-		var result = new ImageBuilder().Build(container, new ImageBuilderOptions { Platform = "x64" }, image2);
-		Assert.Equal("x64", result.GetValue("platform"));
+		using var image = new MemoryStream();
+		var exception = Assert.Throws<InvalidOperationException>(() =>
+			new ImageBuilder().Build(container, new ImageBuilderOptions { Platform = "x64" }, image));
+
+		Assert.Contains("no platform= value", exception.Message);
+	}
+
+	[Fact]
+	public void LooseKernelPlatformIsInferredFromItsFilename()
+	{
+		using var folder = new TempFolder();
+		var kernelPath = folder.WriteFile("kernel-arm64.bin", Fixtures.SeededKernel(1024));
+
+		using var image = new MemoryStream();
+		var result = new ImageBuilder().Build(kernelPath, new ImageBuilderOptions(), image);
+
+		Assert.Equal("arm64", result.GetValue("platform"));
+		Assert.Equal("gpt", result.GetValue("disktype"));
 	}
 
 	[Fact]

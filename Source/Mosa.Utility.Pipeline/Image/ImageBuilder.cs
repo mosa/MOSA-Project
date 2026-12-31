@@ -25,6 +25,7 @@ public sealed class ImageBuilder
 		ArgumentNullException.ThrowIfNull(output);
 
 		var working = new VirtualContainer();
+
 		new InputHandler(input).Apply(working);
 
 		return Run(working, options, output, injection);
@@ -46,6 +47,7 @@ public sealed class ImageBuilder
 		options ??= new ImageBuilderOptions();
 
 		var working = new VirtualContainer();
+
 		new KernelFileHandler(kernelPath, options.Platform).Apply(working);
 		new DefaultSystemHandler().Apply(working);
 
@@ -56,34 +58,51 @@ public sealed class ImageBuilder
 	{
 		options ??= new ImageBuilderOptions();
 
-		// Platform resolution (§8.1): the input's platform is the one
-		// used — a platform given in the options is ignored when the
-		// input carries one; with no source at all, the build fails.
-		if (working.GetValue("platform") == null)
-		{
-			if (options.Platform == null)
-				throw new InvalidOperationException("The platform cannot be resolved: the input carries no platform= pair and -platform was not given (pipeline specification §8.1).");
-
-			working.Add("platform", options.Platform);
-		}
+		// Package inputs must carry their platform; -platform is only a
+		// source for a loose kernel file (pipeline specification §8.1).
+		if (string.IsNullOrWhiteSpace(working.GetValue("platform")))
+			throw new InvalidOperationException("The platform cannot be resolved: the input carries no platform= value (pipeline specification §8.1).");
 
 		ContainerHandler layoutHandler = options.SpecificationFile != null
 			? new SpecificationHandler(new SpecificationVirtualPackage(options.SpecificationFile))
 			: new DefaultImageHandler();
 
-		layoutHandler.Apply(working);
+		switch (layoutHandler)
+		{
+			case SpecificationHandler specificationHandler:
+				specificationHandler.Prepare(working);
+				break;
+			case DefaultImageHandler:
+				break;
+			default:
+				throw new InvalidOperationException("The layout handler produced no layout.");
+		}
+
+		injection?.Apply(working);
 
 		var layout = layoutHandler switch
 		{
-			SpecificationHandler specificationHandler => specificationHandler.Layout,
-			DefaultImageHandler defaultHandler => defaultHandler.Layout,
+			SpecificationHandler specificationHandler => ResolveLayout(specificationHandler, working),
+			DefaultImageHandler defaultHandler => ResolveLayout(defaultHandler, working),
 			_ => throw new InvalidOperationException("The layout handler produced no layout.")
 		};
-
-		injection?.Apply(working);
 
 		new BuildHandler(layout, output).Apply(working);
 
 		return working;
+	}
+
+	private static ImageLayout ResolveLayout(SpecificationHandler handler, VirtualContainer container)
+	{
+		handler.ResolveLayout(container);
+
+		return handler.Layout;
+	}
+
+	private static ImageLayout ResolveLayout(DefaultImageHandler handler, VirtualContainer container)
+	{
+		handler.ResolveLayout(container);
+
+		return handler.Layout;
 	}
 }

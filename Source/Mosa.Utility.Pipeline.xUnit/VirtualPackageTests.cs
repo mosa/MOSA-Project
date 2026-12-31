@@ -90,7 +90,37 @@ public class VirtualPackageTests
 			("two/payload.bin", "abc"));
 
 		var exception = Assert.Throws<InvalidOperationException>(() => new ZipVirtualPackage(zipPath));
+
 		Assert.Contains("component-specification.txt", exception.Message);
+
+		using var reopened = new FileStream(zipPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
+		Assert.True(reopened.CanWrite);
+	}
+
+	[Fact]
+	public void InvalidZipDoesNotLeaveOwnedFileOpen()
+	{
+		using var folder = new TempFolder();
+		var zipPath = folder.WriteText("invalid.zip", "not a zip file");
+
+		Assert.Throws<InvalidDataException>(() => new ZipVirtualPackage(zipPath));
+
+		using var reopened = new FileStream(zipPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
+		Assert.True(reopened.CanWrite);
+	}
+
+	[Fact]
+	public void MalformedPackageDoesNotCloseCallerOwnedStream()
+	{
+		using var stream = new MemoryStream();
+		using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+			archive.CreateEntry("other.txt");
+
+		stream.Position = 0;
+		Assert.Throws<InvalidOperationException>(() => new ZipVirtualPackage(stream));
+		Assert.True(stream.CanRead);
 	}
 
 	[Fact]

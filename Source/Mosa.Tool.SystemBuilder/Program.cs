@@ -66,7 +66,12 @@ public static class Program
 			if (IsZip(inputs[0]))
 			{
 				var kernelPackage = new ZipVirtualPackage(inputs[0]);
+
 				packages.Add(kernelPackage);
+
+				if (!string.Equals(kernelPackage.SpecificationName, "kernel-manifest.txt", StringComparison.OrdinalIgnoreCase))
+					throw new InvalidOperationException("The kernel package must contain kernel-manifest.txt at its package root.");
+
 				input = kernelPackage.ReadContainer();
 			}
 			else

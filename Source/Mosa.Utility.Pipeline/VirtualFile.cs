@@ -43,6 +43,7 @@ public sealed class VirtualFile
 		ArgumentException.ThrowIfNullOrEmpty(path);
 
 		var info = new FileInfo(path);
+
 		if (!info.Exists)
 			throw new FileNotFoundException($"The file '{path}' does not exist.", path);
 

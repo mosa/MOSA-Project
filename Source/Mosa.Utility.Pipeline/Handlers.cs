@@ -24,6 +24,7 @@ public sealed class InputHandler : ContainerHandler
 	public InputHandler(VirtualContainer source)
 	{
 		ArgumentNullException.ThrowIfNull(source);
+
 		this.source = source;
 	}
 

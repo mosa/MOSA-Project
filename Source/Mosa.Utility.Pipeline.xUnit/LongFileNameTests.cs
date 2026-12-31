@@ -1,6 +1,7 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Text;
+using Mosa.FileSystem.FAT;
 using Mosa.Utility.Pipeline.Image;
 using Xunit;
 
@@ -106,6 +107,36 @@ public class LongFileNameTests
 
 		using var readBack = ImageReadBack.Open(new MemoryStream(bytes));
 		Assert.Equal(content, readBack.ReadFile("LONG_FOL\\INNER.TXT"));
+	}
+
+	[Fact]
+	public void DirectoryAttributesAreWrittenAndPersistedInTheImageManifest()
+	{
+		var container = ContainerWithKernel("kernel.bin", Fixtures.SeededKernel(1024));
+
+		AddFile(container, "INNER.TXT", Encoding.UTF8.GetBytes("inner content"), "Long Folder Name\\INNER.TXT");
+		container.Add(new MkdirCommand("Empty Folder"));
+		container.Add(new AttribCommand("hidden", "Empty Folder"));
+		container.Add(new AttribCommand("read-only", "Long Folder Name"));
+
+		using var image = new MemoryStream();
+		var result = new ImageBuilder().Build(container, new ImageBuilderOptions(), image);
+
+		var root = ImageLongNameScan.Scan(image);
+		var emptyFolder = root.Entries.Single(entry => entry.LongName == "Empty Folder");
+
+		Assert.True(emptyFolder.IsDirectory);
+		Assert.True((emptyFolder.Attributes & FatFileAttributes.Hidden) != 0);
+		Assert.True((emptyFolder.Attributes & FatFileAttributes.SubDirectory) != 0);
+
+		var longFolder = root.Entries.Single(entry => entry.LongName == "Long Folder Name");
+
+		Assert.True((longFolder.Attributes & FatFileAttributes.ReadOnly) != 0);
+
+		Assert.Contains(new AttribCommand("hidden", "Empty Folder"), result.Commands);
+		Assert.Contains(new AttribCommand("read-only", "Long Folder Name"), result.Commands);
+		Assert.Contains("attribute hidden \"Empty Folder\"", result.ToManifestText());
+		Assert.Contains("attribute read-only \"Long Folder Name\"", result.ToManifestText());
 	}
 
 	[Fact]

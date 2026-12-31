@@ -61,6 +61,7 @@ public static class SpecificationText
 		command = null;
 
 		var tokens = Tokenize(StripComment(line ?? string.Empty));
+
 		if (tokens.Count == 0)
 			return false;
 
@@ -69,12 +70,14 @@ public static class SpecificationText
 			case "file":
 				if (tokens.Count is < 2 or > 3)
 					throw new FormatException($"The file command takes a source and an optional target: '{line.Trim()}'");
+
 				command = new FileCommand(tokens[1], tokens.Count > 2 ? tokens[2] : null);
 				return true;
 
 			case "mkdir":
 				if (tokens.Count != 2)
 					throw new FormatException($"The mkdir command takes one path: '{line.Trim()}'");
+
 				command = new MkdirCommand(tokens[1]);
 				return true;
 
@@ -82,18 +85,21 @@ public static class SpecificationText
 			case "attrib":
 				if (tokens.Count != 3)
 					throw new FormatException($"The attribute command takes an attribute and a path: '{line.Trim()}'");
+
 				command = new AttribCommand(tokens[1], tokens[2]);
 				return true;
 
 			case "select":
 				if (tokens.Count != 2)
 					throw new FormatException($"The select command takes one partition name: '{line.Trim()}'");
+
 				command = new SelectCommand(tokens[1]);
 				return true;
 
 			case "metadata":
 				if (tokens.Count != 2)
 					throw new FormatException($"The metadata command takes one file name: '{line.Trim()}'");
+
 				command = new MetadataCommand(tokens[1]);
 				return true;
 
@@ -108,10 +114,12 @@ public static class SpecificationText
 
 		var cleaned = StripComment(line ?? string.Empty).Trim();
 		var separator = cleaned.IndexOf('=');
+
 		if (separator <= 0)
 			return false;
 
 		var key = cleaned[..separator].Trim();
+
 		if (key.Length == 0)
 			return false;
 

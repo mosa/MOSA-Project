@@ -26,6 +26,7 @@ public sealed class ManifestFileHandler : ContainerHandler
 	public ManifestFileHandler(TextReader reader)
 	{
 		ArgumentNullException.ThrowIfNull(reader);
+
 		this.reader = reader;
 	}
 
@@ -33,6 +34,7 @@ public sealed class ManifestFileHandler : ContainerHandler
 	{
 		var text = manifestPath != null ? File.ReadAllText(manifestPath) : reader.ReadToEnd();
 		var imported = VirtualContainer.FromManifestText(text);
+
 		container.CopyFrom(imported);
 	}
 }
