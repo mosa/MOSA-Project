@@ -821,10 +821,7 @@ public sealed class CommandDispatcher
 
 		if (device.Config?.Kind == "physical")
 		{
-			// A staged physical device is a PXE device: its boot
-			// programs join the instance folder it will be served
-			// from, and the PXE services are running by the time
-			// anything can power it.
+			// Start PXE services and stage the UEFI program before power-on.
 			host.Pxe.EnsureStarted();
 			host.Pxe.CopyBootPrograms(device);
 		}

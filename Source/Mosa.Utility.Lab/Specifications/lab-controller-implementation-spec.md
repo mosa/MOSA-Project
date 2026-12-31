@@ -130,8 +130,9 @@ lab -shutdown [--host <host>] [--port <tcp-port>]
 - Service startup sequence, in order:
   1. Open/create the home folder structure (§5.2).
   2. **Reconcile orphans** from any previous lab on this home (§16.3).
-  3. Emit the embedded PXE statics into `<home>/pxe/` if absent or
-     version-mismatched (§11.3).
+  3. Prepare the embedded PXE statics: emit the UEFI programs into
+     `<home>/pxe/` and serve the BIOS PXE program from the lab binary
+     through a per-device virtual TFTP path (§13.2).
   4. Bind the command port (local-only, §4.4) and the device-facing
      services (proxyDHCP UDP 67, TFTP UDP 69, BINL UDP 4011,
      connect-back listeners, §14.3).
@@ -209,8 +210,7 @@ home is deleted whole by the driving job).
 ```
 <home>/
   lab.script                  (optional; auto-run at startup, §17.2)
-  pxe/                        (emitted statics + shared serve material)
-    limine-bios-pxe.bin
+  pxe/                        (emitted UEFI statics + shared serve material)
     BOOTX64.EFI
     BOOTAA64.EFI
   lab.txt                     (lab-level config, key=value — §4.3)
@@ -955,10 +955,21 @@ At stage time the lab builds the device's `instance/` folder:
    from `image/` at every stage and discarded at teardown.
 
 For a PXE boot there is no image to update: the serve root (the
-device's `instance/` folder, §11/§14) holds the loose set — statics
-emitted by the lab (the PXE boot programs are embedded in the lab
-binary and emitted into `<home>/pxe/`), the kernel as **`mosa.bin`**
-(v1 loose-set name), and the lab's `limine.conf`.
+device's `instance/` folder, §11/§14) holds the loose set — the UEFI
+boot program emitted from the lab binary into `<home>/pxe/` and copied
+into the instance, the kernel as **`mosa.bin`** (v1 loose-set name),
+and the lab's `limine.conf`.
+
+The BIOS PXE boot program, `limine-bios-pxe.bin`, is embedded in the
+lab binary and served directly from memory at the virtual TFTP path
+`<device-folder>/instance/limine-bios-pxe.bin` for a staged physical
+x86/x64 device. It is not emitted into `<home>/pxe/` or copied into
+the instance. Other TFTP paths continue to use the served filesystem.
+The embedded program is the unmodified Limine v12.12.0 binary release
+file, covered by the notices in `Tools/limine/LICENSE-v12` and
+`Tools/limine/3RDPARTY-v12.md`. BIOS PXE also requires the matching
+`limine-bios.sys` and the generated configuration to be available over
+TFTP; embedding the boot program alone does not establish a working boot.
 
 ### 13.3 V2: build from scratch with the manifest
 
