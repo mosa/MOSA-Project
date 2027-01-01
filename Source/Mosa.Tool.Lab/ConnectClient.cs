@@ -21,7 +21,7 @@ internal static class ConnectClient
 
 	public static int Run(string[] args)
 	{
-		var host = "localhost";
+		var host = Program.DefaultHost;
 		var port = 4100;
 		var exitOnDisconnect = false;
 
@@ -29,21 +29,21 @@ internal static class ConnectClient
 		{
 			switch (args[i])
 			{
-				case "--host" when i + 1 < args.Length:
+				case "-host" when i + 1 < args.Length:
 					host = args[++i];
 					break;
 
-				case "--port" when i + 1 < args.Length && int.TryParse(args[i + 1], out var parsed) && parsed is > 0 and <= 65535:
+				case "-port" when i + 1 < args.Length && int.TryParse(args[i + 1], out var parsed) && parsed is > 0 and <= 65535:
 					port = parsed;
 					i++;
 					break;
 
-				case "--exit-on-disconnect":
+				case "-exit-on-disconnect":
 					exitOnDisconnect = true;
 					break;
 
 				default:
-					Console.WriteLine("Usage: Mosa.Tool.Lab connect [--host <host>] [--port <n>] [--exit-on-disconnect]");
+					Console.WriteLine("Usage: Mosa.Tool.Lab connect [-host <host>] [-port <n>] [-exit-on-disconnect]");
 					return 2;
 			}
 		}

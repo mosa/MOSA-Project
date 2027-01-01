@@ -25,7 +25,7 @@ public static class TftpServer
 	private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(2);
 	private static readonly TimeSpan ProgressInterval = TimeSpan.FromSeconds(2);
 
-public static async Task RunAsync(IPAddress address, int port, string root, Action<string> output, CancellationToken token, Action activity = null, Action<string, long> served = null, Func<string, Stream> openVirtualFile = null)
+	public static async Task RunAsync(IPAddress address, int port, string root, Action<string> output, CancellationToken token, Action activity = null, Action<string, long> served = null, Func<string, Stream> openVirtualFile = null)
 	{
 		ArgumentNullException.ThrowIfNull(address);
 		ArgumentException.ThrowIfNullOrEmpty(root);
@@ -50,6 +50,7 @@ public static async Task RunAsync(IPAddress address, int port, string root, Acti
 			while (true)
 			{
 				var request = await listener.ReceiveAsync(shutdown.Token).ConfigureAwait(false);
+
 				foreach (var task in transfers.Where(task => task.IsCompleted).ToArray())
 				{
 					transfers.Remove(task);
@@ -60,7 +61,7 @@ public static async Task RunAsync(IPAddress address, int port, string root, Acti
 					await SendErrorAsync(listener, request.RemoteEndPoint, 0, "Server busy", shutdown.Token).ConfigureAwait(false);
 					continue;
 				}
-transfers.Add(ServeAsync(address, rootPath, request, slots, output, shutdown.Token, activity, served, openVirtualFile));
+				transfers.Add(ServeAsync(address, rootPath, request, slots, output, shutdown.Token, activity, served, openVirtualFile));
 			}
 		}
 		catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -73,13 +74,14 @@ transfers.Add(ServeAsync(address, rootPath, request, slots, output, shutdown.Tok
 		}
 	}
 
-private static async Task ServeAsync(IPAddress address, string root, UdpReceiveResult request, SemaphoreSlim slots, Action<string> output, CancellationToken token, Action activity, Action<string, long> served, Func<string, Stream> openVirtualFile)
+	private static async Task ServeAsync(IPAddress address, string root, UdpReceiveResult request, SemaphoreSlim slots, Action<string> output, CancellationToken token, Action activity, Action<string, long> served, Func<string, Stream> openVirtualFile)
 	{
 		try
 		{
 			using var transfer = new UdpClient(new IPEndPoint(address, 0));
 			var client = request.RemoteEndPoint;
 			var data = request.Buffer;
+
 			if (data.Length < 4 || data.Length > 512 || data[0] != 0 || data[1] != 1)
 			{
 				await SendErrorAsync(transfer, client, 4, "Only read requests are supported", token).ConfigureAwait(false);
@@ -87,6 +89,7 @@ private static async Task ServeAsync(IPAddress address, string root, UdpReceiveR
 			}
 
 			var fields = ParseFields(data);
+
 			if (fields == null || fields.Count < 2 || fields[0].Length == 0 || fields[1].Length == 0)
 			{
 				await SendErrorAsync(transfer, client, 4, "Malformed request", token).ConfigureAwait(false);
@@ -110,6 +113,7 @@ private static async Task ServeAsync(IPAddress address, string root, UdpReceiveR
 			for (var index = 2; index < fields.Count; index += 2)
 			{
 				var option = fields[index];
+
 				if (!seen.Add(option))
 				{
 					await SendErrorAsync(transfer, client, 8, "Duplicate TFTP option", token).ConfigureAwait(false);
@@ -119,6 +123,7 @@ private static async Task ServeAsync(IPAddress address, string root, UdpReceiveR
 					continue;
 				accepted.Add(option);
 				var value = fields[index + 1];
+
 				if (value.Any(c => c < '0' || c > '9') ||
 					!int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var requested) ||
 					(option.Equals("blksize", StringComparison.OrdinalIgnoreCase) && requested is < 8 or > 65464) ||
@@ -135,7 +140,7 @@ private static async Task ServeAsync(IPAddress address, string root, UdpReceiveR
 			Stream file;
 			try
 			{
-file = openVirtualFile?.Invoke(fields[0]) ?? OpenFile(root, fields[0]);
+				file = openVirtualFile?.Invoke(fields[0]) ?? OpenFile(root, fields[0]);
 			}
 			catch (FileNotFoundException)
 			{
@@ -159,13 +164,16 @@ file = openVirtualFile?.Invoke(fields[0]) ?? OpenFile(root, fields[0]);
 				activity?.Invoke();
 				var elapsed = Stopwatch.StartNew();
 				var fileSize = file.Length;
+
 				if (accepted.Count != 0)
 				{
 					var options = new StringBuilder("\0\u0006");
+
 					if (accepted.Contains("blksize")) options.Append("blksize\0").Append(blockSize.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append('\0');
 					if (accepted.Contains("windowsize")) options.Append("windowsize\0").Append(windowSize.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append('\0');
 					if (accepted.Contains("tsize")) options.Append("tsize\0").Append(fileSize.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append('\0');
 					var optionAck = Encoding.ASCII.GetBytes(options.ToString());
+
 					if (!await SendAndWaitForAckAsync(transfer, client, optionAck, optionAck.Length, 0, fields[0], 0, elapsed, output, token).ConfigureAwait(false))
 						return;
 				}
@@ -185,9 +193,11 @@ file = openVirtualFile?.Invoke(fields[0]) ?? OpenFile(root, fields[0]);
 						packet[2] = (byte)(number >> 8);
 						packet[3] = (byte)number;
 						var count = 0;
+
 						while (count < blockSize)
 						{
 							var n = await file.ReadAsync(packet.AsMemory(4 + count, blockSize - count), token).ConfigureAwait(false);
+
 							if (n == 0) break;
 							count += n;
 						}
@@ -196,6 +206,7 @@ file = openVirtualFile?.Invoke(fields[0]) ?? OpenFile(root, fields[0]);
 						if (count < blockSize) break;
 					}
 					var acknowledged = await SendWindowAsync(transfer, client, packets, block, fields[0], acknowledgedBytes, elapsed, output, token).ConfigureAwait(false);
+
 					if (acknowledged == 0) return;
 					activity?.Invoke();
 					for (var index = 0; index < acknowledged; index++)
@@ -209,6 +220,7 @@ file = openVirtualFile?.Invoke(fields[0]) ?? OpenFile(root, fields[0]);
 					}
 
 					var now = elapsed.Elapsed;
+
 					if (now - previousProgressTime >= ProgressInterval)
 					{
 						var percent = fileSize > 0 ? Math.Floor(100.0 * Math.Min(acknowledgedBytes, fileSize) / fileSize) : 100;
@@ -242,12 +254,14 @@ file = openVirtualFile?.Invoke(fields[0]) ?? OpenFile(root, fields[0]);
 				while (true)
 				{
 					var reply = await transfer.ReceiveAsync(deadline.Token).ConfigureAwait(false);
+
 					if (!reply.RemoteEndPoint.Equals(client))
 					{
 						await SendErrorAsync(transfer, reply.RemoteEndPoint, 5, "Unknown transfer ID", deadline.Token).ConfigureAwait(false);
 						continue;
 					}
 					var ack = reply.Buffer;
+
 					if (ack.Length >= 4 && ack[0] == 0 && ack[1] == 5)
 					{
 						output($"[TFTP] Client {client} reported error {(ack[2] << 8) | ack[3]} for '{filename}', after {acknowledgedBytes} bytes and {elapsed.Elapsed.TotalSeconds:F1} seconds.");
@@ -256,6 +270,7 @@ file = openVirtualFile?.Invoke(fields[0]) ?? OpenFile(root, fields[0]);
 					if (ack.Length != 4 || ack[0] != 0 || ack[1] != 4) continue;
 					var number = (ushort)((ack[2] << 8) | ack[3]);
 					var advance = unchecked((ushort)(number - firstBlock + 1));
+
 					if (advance > 0 && advance <= packets.Count) return advance;
 					if (advance == 0 && packets.Count > 1) break;
 				}
@@ -281,12 +296,14 @@ file = openVirtualFile?.Invoke(fields[0]) ?? OpenFile(root, fields[0]);
 				while (true)
 				{
 					var reply = await transfer.ReceiveAsync(deadline.Token).ConfigureAwait(false);
+
 					if (!reply.RemoteEndPoint.Equals(client))
 					{
 						await SendErrorAsync(transfer, reply.RemoteEndPoint, 5, "Unknown transfer ID", deadline.Token).ConfigureAwait(false);
 						continue;
 					}
 					var ack = reply.Buffer;
+
 					if (ack.Length >= 4 && ack[0] == 0 && ack[1] == 5)
 					{
 						output($"[TFTP] Client {client} reported error {(ack[2] << 8) | ack[3]} for '{filename}' on block {block}, after {acknowledgedBytes} bytes and {elapsed.Elapsed.TotalSeconds:F1} seconds.");
@@ -326,9 +343,11 @@ file = openVirtualFile?.Invoke(fields[0]) ?? OpenFile(root, fields[0]);
 		if (name.Contains('\\') || name.Contains(':') || Path.IsPathRooted(name))
 			throw new UnauthorizedAccessException();
 		var parts = name.Split('/');
+
 		foreach (var part in parts)
 			if (part.Length == 0 || part == "." || part == "..") throw new UnauthorizedAccessException();
 		var path = Path.GetFullPath(Path.Combine(root, Path.Combine(parts)));
+
 		if (!WithinRoot(root, path)) throw new UnauthorizedAccessException();
 		CheckComponents(path);
 		var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, BlockSize, FileOptions.Asynchronous | FileOptions.SequentialScan);
@@ -336,6 +355,7 @@ file = openVirtualFile?.Invoke(fields[0]) ?? OpenFile(root, fields[0]);
 		{
 			// Validate the opened handle, not just the pathname, to close symlink-swap races.
 			var actual = GetHandlePath(file.SafeFileHandle);
+
 			if (!WithinRoot(root, actual)) throw new UnauthorizedAccessException();
 			return file;
 		}
@@ -357,6 +377,7 @@ file = openVirtualFile?.Invoke(fields[0]) ?? OpenFile(root, fields[0]);
 	{
 		var full = Path.GetFullPath(path);
 		var current = Path.GetPathRoot(full);
+
 		foreach (var part in full.Substring(current.Length).Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
 		{
 			current = Path.Combine(current, part);
@@ -369,13 +390,16 @@ file = openVirtualFile?.Invoke(fields[0]) ?? OpenFile(root, fields[0]);
 		if (OperatingSystem.IsLinux())
 		{
 			var link = File.ResolveLinkTarget("/proc/self/fd/" + handle.DangerousGetHandle().ToInt64(), true);
+
 			if (link == null) throw new IOException("Cannot resolve open file handle.");
 			return Path.GetFullPath(link.FullName);
 		}
 		var buffer = new StringBuilder(32768);
 		var length = NativeMethods.GetFinalPathNameByHandle(handle, buffer, buffer.Capacity, 0);
+
 		if (length == 0 || length >= buffer.Capacity) throw new IOException("Cannot resolve open file handle.");
 		var path = buffer.ToString();
+
 		if (path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase)) path = @"\\" + path.Substring(8);
 		else if (path.StartsWith(@"\\?\", StringComparison.Ordinal)) path = path.Substring(4);
 		return Path.GetFullPath(path);

@@ -77,6 +77,7 @@ internal static class SwitchPowerHardware
 					using (var json = JsonDocument.Parse(Send(HttpMethod.Post, $"http://{address}/rpc", JsonSerializer.Serialize(new { id = 1, method = "Switch.GetStatus", @params = new { id = relay } }), rpc: true)))
 					{
 						var result = json.RootElement.GetProperty("result");
+
 						return new SwitchPowerStatus(result.GetProperty("output").GetBoolean(), OptionalNumber(result, "apower"));
 					}
 				case "shelly-gen1":

@@ -89,7 +89,7 @@ public sealed class PartitionSpec
 public sealed class CompositionScript
 {
 	public string Name;
-	public string Arch;
+	public string Platform;
 	public string Profile = "Default";
 	public string Build = "";
 	public string Home;
@@ -99,7 +99,7 @@ public sealed class CompositionScript
 	public string BootSectorFile;
 	public List<PartitionSpec> Partitions = new();
 
-	public string Identity => Name + "-" + Arch + "-" + Profile;
+	public string Identity => Name + "-" + Platform + "-" + Profile;
 
 	public static CompositionScript Parse(string path)
 	{
@@ -145,7 +145,7 @@ public sealed class CompositionScript
 		if (Name == null)
 			throw new LabException("bad-image", "Build script has no 'name' line - every script names its image.");
 
-		if (Arch == null)
+		if (Platform == null)
 			throw new LabException("bad-image", "Build script has no 'arch' line - every script names its architecture.");
 
 		if (Partitions.Count == 0)
@@ -190,6 +190,7 @@ public sealed class CompositionScript
 			(string Key, string Value) Pair(string token)
 			{
 				var at = token.IndexOf('=');
+
 				return at < 0 ? (token, null) : (token[..at], token[(at + 1)..]);
 			}
 
@@ -198,6 +199,7 @@ public sealed class CompositionScript
 				if (rest.Length == 1)
 				{
 					var (_, value) = Pair(rest[0]);
+
 					return value ?? rest[0];
 				}
 
@@ -225,7 +227,7 @@ public sealed class CompositionScript
 						switch (verb)
 						{
 							case "name": script.Name = value; break;
-							case "arch": script.Arch = value; break;
+							case "arch": script.Platform = value; break;
 							case "profile": script.Profile = value; break;
 							default: script.Build = value; break;
 						}
@@ -327,6 +329,7 @@ public sealed class CompositionScript
 				case "file":
 					{
 						var partition = LayoutPartition(script, ref current);
+
 						if (tokens.Length < 3)
 							throw Error("'file' needs a destination path and a source location.");
 
@@ -336,6 +339,7 @@ public sealed class CompositionScript
 				case "mkdir":
 					{
 						var partition = LayoutPartition(script, ref current);
+
 						if (tokens.Length < 2)
 							throw Error("'mkdir' needs a path.");
 
@@ -345,6 +349,7 @@ public sealed class CompositionScript
 				case "attribute":
 					{
 						var partition = LayoutPartition(script, ref current);
+
 						if (tokens.Length < 3)
 							throw Error("'attribute' needs an attribute (read-only, hidden, system, archive) and a path.");
 
@@ -359,6 +364,7 @@ public sealed class CompositionScript
 				case "package":
 					{
 						var partition = LayoutPartition(script, ref current);
+
 						if (tokens.Length < 2)
 							throw Error("'package' needs a package name.");
 
@@ -386,13 +392,14 @@ public sealed class CompositionScript
 					{
 						// key=value spellings of the line settings
 						var (key, value) = Pair(verb);
+
 						if (value == null)
 							throw Error($"unknown command '{verb}'.");
 
 						switch (key)
 						{
 							case "name" when !fragment: script.Name = value; break;
-							case "arch" when !fragment: script.Arch = value; break;
+							case "arch" when !fragment: script.Platform = value; break;
 							case "profile" when !fragment: script.Profile = value; break;
 							case "build" when !fragment: script.Build = value; break;
 							case "size" when current == null && !fragment: script.ImageSize = SizeSpec.Parse(value, context); break;

@@ -47,6 +47,7 @@ public sealed class InstanceRecord
 		try
 		{
 			using var process = System.Diagnostics.Process.GetProcessById(LabPid);
+
 			return Math.Abs((process.StartTime - LabStarted).TotalSeconds) < 2;
 		}
 		catch (ArgumentException)

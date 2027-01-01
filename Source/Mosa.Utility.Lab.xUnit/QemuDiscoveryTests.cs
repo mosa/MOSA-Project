@@ -10,7 +10,7 @@ public class QemuDiscoveryTests
 	[Fact]
 	public void ExplicitExecutableTakesPrecedence()
 	{
-		var config = new DeviceConfig { Arch = "x86", QemuExe = "custom-qemu" };
+		var config = new DeviceConfig { Platform = "x86", QemuExe = "custom-qemu" };
 
 		Assert.Equal("custom-qemu", QemuDevice.FindExecutable(config));
 	}
@@ -26,6 +26,6 @@ public class QemuDiscoveryTests
 	{
 		var expected = AppLocations.FindQemuExecutable(arch) ?? fallback;
 
-		Assert.Equal(expected, QemuDevice.FindExecutable(new DeviceConfig { Arch = arch }));
+		Assert.Equal(expected, QemuDevice.FindExecutable(new DeviceConfig { Platform = arch }));
 	}
 }

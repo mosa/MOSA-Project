@@ -91,7 +91,7 @@ public class CompositionTests
 			File.WriteAllText(scriptPath, "name Scripted\narch x64\nset boot none\npackage mosa-kernel\npackage mosa-system\n");
 
 			using var lab = new Lab(new LabOptions(home, 0, null, null, true));
-			lab.Register("qemu-c", new Dictionary<string, string> { ["kind"] = "virtual-qemu", ["arch"] = "x64" });
+			lab.Register("qemu-c", new Dictionary<string, string> { ["kind"] = "virtual-qemu", ["platform"] = "x64" });
 			lab.FileImage("qemu-c", scriptPath);
 
 			var show = lab.Show("qemu-c");

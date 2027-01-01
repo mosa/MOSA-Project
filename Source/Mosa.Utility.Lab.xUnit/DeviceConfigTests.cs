@@ -10,7 +10,7 @@ public class DeviceConfigTests
 		name=optiplex-790
 		mac=18-03-73-4B-8E-1F
 		kind=physical
-		arch=x64
+		platform=x64
 		generation=sandybridge
 		enabled=true
 		power=wol+plug
@@ -21,6 +21,34 @@ public class DeviceConfigTests
 		serial-kind=rs232
 		""";
 
+	[Theory]
+	[InlineData(null, 600d)]
+	[InlineData("600", 600d)]
+	[InlineData("12.5", 12.5)]
+	[InlineData("0", 0d)]
+	[InlineData("none", null)]
+	public void AutomaticPowerOffSettingRoundTrips(string text, double? expected)
+	{
+		var source = "mac=18-03-73-4b-8e-1f\n" + (text == null ? "" : "power-off-after=" + text + "\n");
+		Assert.True(DeviceConfig.TryParse(source, out var config, out var error), error);
+		Assert.Equal(expected, config.PowerOffAfter);
+		Assert.True(DeviceConfig.TryParse(config.ToText(), out var reloaded, out error), error);
+		Assert.Equal(expected, reloaded.PowerOffAfter);
+	}
+
+	[Theory]
+	[InlineData("-1")]
+	[InlineData("NaN")]
+	[InlineData("Infinity")]
+	[InlineData("2147483648")]
+	[InlineData("invalid")]
+	[InlineData("")]
+	public void InvalidAutomaticPowerOffSettingIsRefused(string text)
+	{
+		Assert.False(DeviceConfig.TryParse("mac=18-03-73-4b-8e-1f\npower-off-after=" + text + "\n", out _, out var error));
+		Assert.Contains("power-off-after", error);
+	}
+
 	[Fact]
 	public void ParsesCanonicalDevice()
 	{
@@ -29,6 +57,7 @@ public class DeviceConfigTests
 		Assert.Equal("optiplex-790", config.Name);
 		Assert.Equal("18-03-73-4b-8e-1f", config.Mac);
 		Assert.Equal("physical", config.Kind);
+		Assert.Equal("x64", config.Platform);
 		Assert.True(config.Enabled);
 		Assert.True(config.Wol);
 		Assert.False(config.PowerShared);
@@ -45,6 +74,27 @@ public class DeviceConfigTests
 		// extras are what round-tripping promises.
 		Assert.Equal(config.ToText(), again.ToText());
 		Assert.Equal(config.Extra, again.Extra);
+		Assert.Equal("x64", again.Platform);
+		Assert.Contains("platform=x64", again.ToText());
+		Assert.DoesNotContain("arch=", again.ToText());
+	}
+
+	[Theory]
+	[InlineData("arch=x86\n", null)]
+	[InlineData("arch=x86\nplatform=x64\n", "x64")]
+	public void OnlyPlatformSetsDevicePlatform(string values, string expected)
+	{
+		Assert.True(DeviceConfig.TryParse("mac=18-03-73-4b-8e-1f\n" + values, out var config, out var error), error);
+		Assert.Equal(expected, config.Platform);
+		Assert.Equal("x86", config.Extra["arch"]);
+		Assert.True(DeviceConfig.TryParse(config.ToText(), out var roundTrip, out error), error);
+		Assert.Equal(expected, roundTrip.Platform);
+	}
+
+	[Fact]
+	public void InvalidPlatformIsRejected()
+	{
+		Assert.False(DeviceConfig.TryParse("mac=18-03-73-4b-8e-1f\nplatform=invalid\n", out _, out _));
 	}
 
 	[Fact]

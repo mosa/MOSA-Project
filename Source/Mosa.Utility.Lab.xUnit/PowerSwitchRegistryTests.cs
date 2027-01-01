@@ -13,6 +13,16 @@ namespace Mosa.Utility.Lab.xUnit;
 public class PowerSwitchRegistryTests
 {
 	[Fact]
+	public void WebhookCanBeDisposedImmediatelyAfterStartup()
+	{
+		for (var attempt = 0; attempt < 10; attempt++)
+		{
+			using var webhook = new Webhook();
+			Assert.Empty(webhook.Requests);
+		}
+	}
+
+	[Fact]
 	public void RegistryResolvesWebhookAndDerivedSharingBlocksBusyDevices()
 	{
 		if (!OperatingSystem.IsWindows())
@@ -215,7 +225,7 @@ public class PowerSwitchRegistryTests
 		internal Device Device(string name, string mac, string powerDevice, string url, bool shared = false)
 			=> Host.Devices.Register(new DeviceConfig
 			{
-				Name = name, Mac = mac, Kind = "physical", Arch = "x64", Power = "generic-webhook",
+				Name = name, Mac = mac, Kind = "physical", Platform = "x64", Power = "generic-webhook",
 				PowerDevice = powerDevice, PowerWebhookOn = url + "on", PowerWebhookOff = url + "off", PowerShared = shared,
 			});
 
@@ -262,45 +272,79 @@ public class PowerSwitchRegistryTests
 
 	private sealed class Webhook : IDisposable
 	{
-		private readonly HttpListener listener = new HttpListener();
+		private readonly HttpListener listener;
 		private readonly Task pump;
+		private bool stopping;
+
 		internal string Url { get; }
 		internal ConcurrentQueue<(string Method, string Path, string Body)> Requests { get; } = new ConcurrentQueue<(string Method, string Path, string Body)>();
 
 		internal Webhook(bool failOn = false)
 		{
-			var port = new TcpListener(IPAddress.Loopback, 0);
-			port.Start();
-			Url = $"http://127.0.0.1:{((IPEndPoint)port.LocalEndpoint).Port}/power/";
-			port.Stop();
-			listener.Prefixes.Add(Url);
-			listener.Start();
-			pump = Task.Run(async () =>
+			for (var attempt = 0; ; attempt++)
 			{
+				var port = new TcpListener(IPAddress.Loopback, 0);
+				port.Start();
+				var url = $"http://127.0.0.1:{((IPEndPoint)port.LocalEndpoint).Port}/power/";
+				port.Stop();
+				var candidate = new HttpListener();
+
 				try
 				{
-					while (true)
-					{
-						var context = await listener.GetContextAsync();
-						using var reader = new StreamReader(context.Request.InputStream);
-						Requests.Enqueue((context.Request.HttpMethod, context.Request.Url.AbsolutePath, await reader.ReadToEndAsync()));
-
-						if (failOn && context.Request.Url.AbsolutePath == "/power/on")
-							context.Response.StatusCode = 500;
-
-						context.Response.Close();
-					}
+					candidate.Prefixes.Add(url);
+					candidate.Start();
+					listener = candidate;
+					Url = url;
+					break;
 				}
-				catch (Exception exception) when (exception is HttpListenerException or ObjectDisposedException)
+				catch (HttpListenerException exception) when (attempt < 4 && exception.ErrorCode is 32 or 48 or 98 or 183 or 10048)
 				{
+					candidate.Close();
 				}
-			});
+				catch
+				{
+					candidate.Close();
+					throw;
+				}
+			}
+
+			pump = PumpAsync(failOn);
+		}
+
+		private async Task PumpAsync(bool failOn)
+		{
+			try
+			{
+				while (true)
+				{
+					var context = await listener.GetContextAsync();
+					using var reader = new StreamReader(context.Request.InputStream);
+					Requests.Enqueue((context.Request.HttpMethod, context.Request.Url.AbsolutePath, await reader.ReadToEndAsync()));
+
+					if (failOn && context.Request.Url.AbsolutePath == "/power/on")
+						context.Response.StatusCode = 500;
+
+					context.Response.Close();
+				}
+			}
+			catch (Exception exception) when (Volatile.Read(ref stopping) && exception is HttpListenerException or ObjectDisposedException)
+			{
+			}
 		}
 
 		public void Dispose()
 		{
-			listener.Close();
-			pump.GetAwaiter().GetResult();
+			Volatile.Write(ref stopping, true);
+			listener.Stop();
+
+			try
+			{
+				pump.GetAwaiter().GetResult();
+			}
+			finally
+			{
+				listener.Close();
+			}
 		}
 	}
 }

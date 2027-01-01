@@ -68,12 +68,12 @@ public sealed class DeviceImage
 	// imagePath is a file (disk image or kernel) or a folder
 	// holding the artifact, manifest.txt, and files/ payload.
 	// The source is never modified or deleted.
-	public static DeviceImage FileInto(string deviceFolder, string imagePath, string manifestPath, string deviceArch = null)
+	public static DeviceImage FileInto(string deviceFolder, string imagePath, string manifestPath, string devicePlatform = null)
 	{
 		// The standard composition (spec 13.3): a bare
 		// mosa.bin with no manifest is composed, not filed.
 		if (StandardImage.IsBareKernel(imagePath, manifestPath))
-			return StandardImage.ComposeAndFile(deviceFolder, imagePath, deviceArch);
+			return StandardImage.ComposeAndFile(deviceFolder, imagePath, devicePlatform);
 
 		// The script form (spec 13.3): the "image" is a build
 		// script - the image builder composes the disk image
@@ -145,15 +145,15 @@ public sealed class DeviceImage
 		return Load(deviceFolder);
 	}
 
-	// The arch ceiling table (spec 13.4): the device's arch= is a
+	// The platform ceiling table (spec 13.4): the device's platform= is a
 	// capability ceiling, checked at stage time. ARM is exact.
-	public bool MatchesArch(string deviceArch) => deviceArch switch
+	public bool MatchesPlatform(string devicePlatform) => devicePlatform switch
 	{
-		"x64" => Manifest.Arch is "x64" or "x86",
-		"x86" => Manifest.Arch is "x86",
-		"arm64" => Manifest.Arch is "arm64",
-		"arm32" => Manifest.Arch is "arm32",
-		_ => deviceArch == Manifest.Arch,
+		"x64" => Manifest.Platform is "x64" or "x86",
+		"x86" => Manifest.Platform is "x86",
+		"arm64" => Manifest.Platform is "arm64",
+		"arm32" => Manifest.Platform is "arm32",
+		_ => devicePlatform == Manifest.Platform,
 	};
 
 	// Builds the instance copy (spec 13.2): the only thing the lab
@@ -250,9 +250,8 @@ public sealed class DeviceImage
 	private static DeviceImage ComposeAndFile(string deviceFolder, string buildManifestPath)
 	{
 		var manifest = ImageManifest.Load(buildManifestPath);
-
 		var name = manifest.Name;
-		var arch = manifest.Arch;
+		var platform = manifest.Platform;
 		var profile = manifest.Profile.Length > 0 ? manifest.Profile : "Default";
 		var build = manifest.Build;
 		var manifestFolder = Path.GetDirectoryName(Path.GetFullPath(buildManifestPath));
@@ -267,7 +266,7 @@ public sealed class DeviceImage
 		var blockCount = manifest.BlockCount;
 
 		var artifactName = Sanitize(name) + ".img";
-		var identity = new ImageManifest(name, arch, profile, build, "image", artifactName, Array.Empty<ImageManifest.FileEntry>());
+		var identity = new ImageManifest(name, platform, profile, build, "image", artifactName, Array.Empty<ImageManifest.FileEntry>());
 		var limine = LimineConfig.Generate(identity, new LimineOptions("0.0.0.0", 0, null, artifactName, null));
 
 		var includes = new List<IncludeFile>();
@@ -322,7 +321,7 @@ public sealed class DeviceImage
 	{
 		var script = CompositionScript.Parse(scriptPath);
 		var artifactName = Sanitize(script.Name) + ".img";
-		var identity = new ImageManifest(script.Name, script.Arch, script.Profile, script.Build, "image", artifactName, Array.Empty<ImageManifest.FileEntry>()) { KernelFile = "kernel.bin" };
+		var identity = new ImageManifest(script.Name, script.Platform, script.Profile, script.Build, "image", artifactName, Array.Empty<ImageManifest.FileEntry>()) { KernelFile = "kernel.bin" };
 
 		var injections = new Dictionary<string, byte[]>
 		{
@@ -336,8 +335,8 @@ public sealed class DeviceImage
 				break;
 
 			case BootKind.Gpt:
-				injections[script.Arch == "arm64" ? "EFI/BOOT/BOOTAA64.EFI" : "EFI/BOOT/BOOTX64.EFI"] =
-					StandardImage.Resource(script.Arch == "arm64" ? "Pxe.BOOTAA64.EFI" : "Pxe.BOOTX64.EFI");
+				injections[script.Platform == "arm64" ? "EFI/BOOT/BOOTAA64.EFI" : "EFI/BOOT/BOOTX64.EFI"] =
+					StandardImage.Resource(script.Platform == "arm64" ? "Pxe.BOOTAA64.EFI" : "Pxe.BOOTX64.EFI");
 				break;
 		}
 

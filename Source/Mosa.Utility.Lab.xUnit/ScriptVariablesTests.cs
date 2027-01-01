@@ -61,7 +61,7 @@ public class ScriptVariablesTests
 		{
 			var home = Path.Combine(root, "home");
 			var path = Path.Combine(root, "setup.script");
-			File.WriteAllText(path, "@name=default\n@mac=@random-mac\nregister device name=@name mac=@mac kind=virtual-qemu arch=x86\nboot-options device=@name value=@@literal\n");
+			File.WriteAllText(path, "@name=default\n@mac=@random-mac\nregister device name=@name mac=@mac kind=virtual-qemu platform=x86\nboot-options device=@name value=@@literal\n");
 			var passed = new Dictionary<string, string> { ["name"] = "passed" };
 
 			using var host = LabHost.Start(new LabOptions(home, 0, null, path, true, passed));
@@ -96,7 +96,7 @@ public class ScriptVariablesTests
 				"",
 				"@name = vm",
 				"@pause = 2s",
-				"register device name=@name mac=52-54-00-aa-00-44 kind=virtual-qemu arch=x86",
+				"register device name=@name mac=52-54-00-aa-00-44 kind=virtual-qemu platform=x86",
 				"select @name",
 				"delay @pause",
 				"config qemu-extra=\"-device virtio-vga -parallel none\"",

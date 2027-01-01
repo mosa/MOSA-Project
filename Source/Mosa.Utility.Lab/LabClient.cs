@@ -54,7 +54,6 @@ public sealed class LabClient : LabClientBase
 		var manifestFile = manifestPath ?? (sourceIsFolder
 			? Path.Combine(imagePath, ImageManifest.FileName)
 			: Path.Combine(sourceFolder, ImageManifest.FileName));
-
 		var manifest = ImageManifest.Load(manifestFile);
 		var form = manifest.Form;
 		var artifact = manifest.Artifact;

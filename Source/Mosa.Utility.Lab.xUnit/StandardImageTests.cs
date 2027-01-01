@@ -23,7 +23,7 @@ public class StandardImageTests
 		try
 		{
 			using var lab = new Lab(new LabOptions(home, 0, null, null, true));
-			lab.Register("qemu-s", new Dictionary<string, string> { ["kind"] = "virtual-qemu", ["arch"] = "x64" });
+			lab.Register("qemu-s", new Dictionary<string, string> { ["kind"] = "virtual-qemu", ["platform"] = "x64" });
 			lab.FileKernel("qemu-s", kernel);
 
 			var show = lab.Show("qemu-s");
@@ -70,7 +70,7 @@ public class StandardImageTests
 		try
 		{
 			using var lab = new Lab(new LabOptions(home, 0, null, null, true));
-			lab.Register("qemu-s", new Dictionary<string, string> { ["kind"] = "virtual-qemu", ["arch"] = "x86" });
+			lab.Register("qemu-s", new Dictionary<string, string> { ["kind"] = "virtual-qemu", ["platform"] = "x86" });
 			lab.FileImage("qemu-s", kernel);
 			lab.Stage("qemu-s");
 
@@ -96,7 +96,7 @@ public class StandardImageTests
 		try
 		{
 			using var lab = new Lab(new LabOptions(home, 0, null, null, true));
-			lab.Register("qemu-s", new Dictionary<string, string> { ["kind"] = "virtual-qemu", ["arch"] = "x64" });
+			lab.Register("qemu-s", new Dictionary<string, string> { ["kind"] = "virtual-qemu", ["platform"] = "x64" });
 			var exception = Assert.Throws<LabException>(() => lab.FileImage("qemu-s", other));
 			Assert.Equal("bad-image", exception.Code);
 		}

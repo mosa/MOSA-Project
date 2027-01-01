@@ -7,6 +7,107 @@ namespace Mosa.Utility.Lab.xUnit;
 public class LabHostTests
 {
 	[Fact]
+	public void UdpPortIsReservedBeforeTcpBinds()
+	{
+		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
+		var reservations = 0;
+
+		try
+		{
+			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true), null, PowerSwitchRegistry.Load, port =>
+			{
+				using var probe = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.InterNetwork,
+					System.Net.Sockets.SocketType.Dgram, System.Net.Sockets.ProtocolType.Udp);
+				probe.ExclusiveAddressUse = true;
+				Assert.Throws<System.Net.Sockets.SocketException>(() => probe.Bind(new System.Net.IPEndPoint(System.Net.IPAddress.Any, port)));
+				reservations++;
+			});
+
+			Assert.True(reservations > 0);
+			Assert.Equal(host.BoundPort, new LabHome(home).LoadInstanceRecord().Port);
+		}
+		finally
+		{
+			if (Directory.Exists(home))
+				Directory.Delete(home, true);
+		}
+	}
+
+	[Fact]
+	public void EphemeralPortRetriesWhenTcpIsOccupied()
+	{
+		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
+		var occupiedPorts = new List<System.Net.Sockets.TcpListener>();
+		var selectedPorts = new List<int>();
+
+		try
+		{
+			using (var host = LabHost.Start(new LabOptions(home, 0, null, null, true), null, PowerSwitchRegistry.Load, port =>
+			{
+				selectedPorts.Add(port);
+
+				if (selectedPorts.Count <= 2)
+				{
+					var tcp = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, port);
+					tcp.Start();
+					occupiedPorts.Add(tcp);
+				}
+			}))
+			{
+				Assert.True(selectedPorts.Count >= 3);
+				Assert.Equal(selectedPorts[^1], host.BoundPort);
+				Assert.DoesNotContain(host.BoundPort, selectedPorts.Take(2));
+				Assert.Equal(host.BoundPort, new LabHome(home).LoadInstanceRecord().Port);
+				using var client = new System.Net.Sockets.TcpClient("127.0.0.1", host.BoundPort);
+				using var reader = new StreamReader(client.GetStream());
+				Assert.StartsWith("* lab ready", reader.ReadLine());
+			}
+
+			foreach (var socket in occupiedPorts)
+				socket.Stop();
+
+			foreach (var port in selectedPorts)
+			{
+				var tcp = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, port);
+				tcp.Start();
+				tcp.Stop();
+				using var udp = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Any, port));
+			}
+		}
+		finally
+		{
+			foreach (var socket in occupiedPorts)
+				socket.Stop();
+
+			if (Directory.Exists(home))
+				Directory.Delete(home, true);
+		}
+	}
+
+	[Fact]
+	public void FixedPortDoesNotRetryWhenUdpIsOccupied()
+	{
+		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
+		using var occupied = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Any, 0));
+		var port = ((System.Net.IPEndPoint)occupied.Client.LocalEndPoint).Port;
+		var tcpAttempts = 0;
+
+		try
+		{
+			var error = Assert.Throws<System.Net.Sockets.SocketException>(() => LabHost.Start(new LabOptions(home, port, null, null, true),
+				null, PowerSwitchRegistry.Load, _ => tcpAttempts++));
+			Assert.Equal(System.Net.Sockets.SocketError.AddressAlreadyInUse, error.SocketErrorCode);
+			Assert.Null(new LabHome(home).LoadInstanceRecord());
+			Assert.Equal(0, tcpAttempts);
+		}
+		finally
+		{
+			if (Directory.Exists(home))
+				Directory.Delete(home, true);
+		}
+	}
+
+	[Fact]
 	public async Task StartCreatesHomeAndShutsDown()
 	{
 		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
@@ -50,7 +151,7 @@ public class LabHostTests
 				return await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5));
 			}
 
-			Assert.StartsWith("OK", await Command("register name=vm kind=virtual-qemu arch=x86"));
+			Assert.StartsWith("OK", await Command("register name=vm kind=virtual-qemu platform=x86"));
 			Assert.Equal("OK selected=vm", await Command("select vm"));
 			Assert.StartsWith("ERR unsupported", await Command("shutdown device=vm"));
 			Assert.StartsWith("ERR bad-command", await Command("shutdown unexpected"));
@@ -104,8 +205,8 @@ public class LabHostTests
 		Directory.CreateDirectory(home);
 
 		var handed = Path.Combine(home, "handed.script");
-		File.WriteAllText(handed, "register name=handed-vm kind=virtual-qemu arch=x86\n");
-		File.WriteAllText(Path.Combine(home, "lab.script"), "register name=home-vm kind=virtual-qemu arch=x86\n");
+		File.WriteAllText(handed, "register name=handed-vm kind=virtual-qemu platform=x86\n");
+		File.WriteAllText(Path.Combine(home, "lab.script"), "register name=home-vm kind=virtual-qemu platform=x86\n");
 
 		try
 		{
@@ -156,7 +257,7 @@ public class LabHostTests
 		try
 		{
 			var script = Path.Combine(home, "setup.script");
-			File.WriteAllText(script, "register name=vm kind=virtual-qemu arch=x86\n");
+			File.WriteAllText(script, "register name=vm kind=virtual-qemu platform=x86\n");
 			var called = false;
 
 			using var host = LabHost.Start(new LabOptions(home, 0, null, script, true), listening =>

@@ -18,6 +18,31 @@ public sealed class Device
 	private Session runLeaseHolder;
 	private DateTimeOffset runLeaseExpires;
 
+	internal ITimer PowerOffTimer { get; set; }
+
+	internal long PowerOffVersion { get; set; }
+
+	internal DateTimeOffset? PowerOffDeadline { get; set; }
+
+	internal TimeProvider PowerClock { get; set; } = TimeProvider.System;
+
+	internal Task PowerAction { get; set; } = Task.CompletedTask;
+
+	public string OnDisconnectPolicy { get; internal set; } = "keep";
+
+	public int? OffInSeconds
+	{
+		get
+		{
+			lock (LeaseLock)
+			{
+				return PowerOffDeadline is { } deadline
+					? (int)Math.Max(0, Math.Ceiling((deadline - PowerClock.GetUtcNow()).TotalSeconds))
+					: null;
+			}
+		}
+	}
+
 	internal object LeaseLock { get; } = new object();
 	private readonly object powerLock;
 
@@ -107,7 +132,7 @@ public sealed class Device
 	// Files an image to this device (protocol 4.1), replacing
 	// any previous image.
 	public DeviceImage FileImage(string imagePath, string manifestPath)
-		=> DeviceImage.FileInto(Folder, imagePath, manifestPath, Config?.Arch);
+		=> DeviceImage.FileInto(Folder, imagePath, manifestPath, Config?.Platform);
 
 	// The device's filed image, or null when none is filed (or the
 	// filed image is broken, in which case error says why).
@@ -189,7 +214,7 @@ public sealed class Device
 		{
 			lock (LeaseLock)
 			{
-				if (ActiveRun != null || RunLeaseHolder != null)
+				if (!PowerAction.IsCompleted || ActiveRun != null || RunLeaseHolder != null)
 					return true;
 
 				if (leaseHolder == null)
@@ -219,6 +244,12 @@ public sealed class Device
 				if (Unregistered)
 				{
 					busyDetail = $"device {Name} is no longer registered.";
+					return false;
+				}
+
+				if (!PowerAction.IsCompleted)
+				{
+					busyDetail = $"device {Name} is shutting down.";
 					return false;
 				}
 

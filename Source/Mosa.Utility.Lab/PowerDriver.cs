@@ -119,6 +119,7 @@ internal static class PowerDriver
 			host.Log.Write("power", $"device {device.Name}: power-on via {failure} (the other method carried it).");
 
 		device.LastPowerAction = "on";
+		host.ArmProfilePowerOff(device);
 		host.SendDeviceEvent(device, $"power=on method={string.Join("+", methods)}");
 	}
 
@@ -192,6 +193,12 @@ internal static class PowerDriver
 				Set(action == "on");
 
 			device.LastPowerAction = action == "off" ? "off" : "on";
+
+			if (action == "off")
+				host.ClearPowerOff(device);
+			else
+				host.ArmProfilePowerOff(device);
+
 			host.SendDeviceEvent(device, $"power={action} method={kind ?? "plug"}");
 		}
 	}

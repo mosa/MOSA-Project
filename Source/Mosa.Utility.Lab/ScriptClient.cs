@@ -188,6 +188,7 @@ internal sealed class ScriptClient : IDisposable
 	private static bool IsDeviceError(string line)
 	{
 		var tokens = Channel.Split(line);
+
 		return tokens.Count >= 3 && tokens[1].StartsWith("device=", StringComparison.Ordinal)
 			&& tokens[2].StartsWith("code=", StringComparison.Ordinal);
 	}

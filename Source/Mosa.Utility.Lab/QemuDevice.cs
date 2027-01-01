@@ -23,6 +23,7 @@ public sealed class QemuDevice : IDisposable
 	private QmpClient qmp;
 	private Socket serialSocket;
 	private NetworkStream serialStream;
+	private Task exitWatcher = Task.CompletedTask;
 	private bool disposed;
 
 	internal QemuDevice(Device device)
@@ -30,7 +31,7 @@ public sealed class QemuDevice : IDisposable
 		this.device = device;
 	}
 
-	public bool IsRunning => process != null && !process.HasExited;
+	public bool IsRunning => !disposed && process != null && !process.HasExited;
 
 	public int Pid => process?.Id ?? 0;
 
@@ -49,7 +50,7 @@ public sealed class QemuDevice : IDisposable
 		if (!string.IsNullOrEmpty(config.QemuExe))
 			return config.QemuExe;
 
-		var name = config.Arch?.ToLowerInvariant() switch
+		var name = config.Platform?.ToLowerInvariant() switch
 		{
 			"arm64" => "qemu-system-aarch64",
 			"arm32" => "qemu-system-arm",
@@ -57,7 +58,7 @@ public sealed class QemuDevice : IDisposable
 			_ => "qemu-system-x86_64",
 		};
 
-		return AppLocations.FindQemuExecutable(config.Arch) ?? name;
+		return AppLocations.FindQemuExecutable(config.Platform) ?? name;
 	}
 
 	private static int FreePort()
@@ -156,7 +157,7 @@ public sealed class QemuDevice : IDisposable
 			// Launcher's Starter shapes it: ide on x86/x64,
 			// virtio-blk on arm64's virt machine, the machine's
 			// default on arm32.
-			switch (device.Config.Arch)
+			switch (device.Config.Platform)
 			{
 				case "arm64":
 					args.Add("-drive");
@@ -222,7 +223,7 @@ public sealed class QemuDevice : IDisposable
 
 		_ = AcceptQmpAsync(host);
 		_ = ConnectSerialAsync();
-		_ = WatchExitAsync();
+		exitWatcher = WatchExitAsync();
 
 		if (displaySize.HasValue)
 		{
@@ -240,6 +241,7 @@ public sealed class QemuDevice : IDisposable
 	internal static bool IsLocalDisplay(string display)
 	{
 		var backend = display?.Split(',')[0];
+
 		return backend is "gtk" or "sdl";
 	}
 
@@ -248,7 +250,7 @@ public sealed class QemuDevice : IDisposable
 
 	internal static void AddDisplayDefaults(IList<string> args, DeviceConfig config, int width, int height)
 	{
-		if (config.Arch is not ("x86" or "x64"))
+		if (config.Platform is not ("x86" or "x64"))
 			return;
 
 		var extra = config.QemuExtra ?? string.Empty;
@@ -397,12 +399,29 @@ public sealed class QemuDevice : IDisposable
 
 		disposed = true;
 
-		if (IsRunning)
-			process.Kill(true);
+		if (process != null && !process.HasExited)
+		{
+			try
+			{
+				process.Kill(true);
+			}
+			catch (InvalidOperationException) when (process.HasExited)
+			{
+			}
 
-		qmp?.Dispose();
-		serialStream?.Dispose();
-		serialSocket?.Dispose();
-		process?.Dispose();
+			process.WaitForExit();
+		}
+
+		try
+		{
+			exitWatcher.GetAwaiter().GetResult();
+		}
+		finally
+		{
+			qmp?.Dispose();
+			serialStream?.Dispose();
+			serialSocket?.Dispose();
+			process?.Dispose();
+		}
 	}
 }

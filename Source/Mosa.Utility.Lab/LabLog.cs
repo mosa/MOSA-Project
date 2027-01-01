@@ -44,6 +44,7 @@ public sealed class LabLog : IDisposable
 		lock (gate)
 		{
 			var all = tail.ToArray();
+
 			return lines >= all.Length ? all : all[^lines..];
 		}
 	}

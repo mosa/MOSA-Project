@@ -50,6 +50,37 @@ public class TeardownTests
 		Assert.Null(device.ActiveRun);
 	}
 
+	[Theory]
+	[InlineData(true, true, true)]
+	[InlineData(false, true, false)]
+	[InlineData(true, false, false)]
+	public async Task ShutdownComplianceIsCheckedAfterPollingResumesPastTheDeadline(bool acknowledge, bool disconnect, bool expected)
+	{
+		using var fixture = new Fixture();
+		using var power = new PowerWebhook();
+		var device = fixture.Device(power.Url);
+		var run = fixture.Run(device);
+		fixture.Host.Talkback.Register(run);
+		Assert.True(fixture.Host.Talkback.TryClaimTcp(run.Token, _ => { }, out _));
+		run.GuestShutdownAcknowledged = acknowledge;
+
+		if (disconnect)
+			fixture.Host.Talkback.ReleaseTcp(run);
+
+		Assert.Equal(expected, await fixture.Host.WaitGuestShutdownAsync(device, 1, new DelayedPollingClock()));
+		run.GuestShutdownAcknowledged = false;
+		fixture.Host.Dispose();
+	}
+
+	private sealed class DelayedPollingClock : TimeProvider
+	{
+		private int reads;
+
+		public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+		public override long GetTimestamp() => Interlocked.Increment(ref reads) <= 2 ? 0 : TimeSpan.FromSeconds(2).Ticks;
+	}
+
 	[Fact]
 	public void IdlePhysicalDeviceIsNotPoweredOff()
 	{
@@ -69,7 +100,7 @@ public class TeardownTests
 		var run = fixture.Run(failed);
 		var second = fixture.Host.Devices.Register(new DeviceConfig
 		{
-			Name = "second", Mac = "00-11-22-33-44-66", Kind = "physical", Arch = "x64",
+			Name = "second", Mac = "00-11-22-33-44-66", Kind = "physical", Platform = "x64",
 			Power = "plug", PowerWebhookOn = power.Url, PowerWebhookOff = power.Url,
 		});
 		second.LastPowerAction = "on";
@@ -194,14 +225,14 @@ public class TeardownTests
 	[Fact]
 	public void LabShutdownEndsRunningQemuProcess()
 	{
-		var executable = QemuDevice.FindExecutable(new DeviceConfig { Arch = "x64" });
+		var executable = QemuDevice.FindExecutable(new DeviceConfig { Platform = "x64" });
 		if (!File.Exists(executable))
 			return;
 
 		using var fixture = new Fixture();
 		var device = fixture.Host.Devices.Register(new DeviceConfig
 		{
-			Name = "qemu", Mac = "52-54-00-aa-00-01", Kind = "virtual-qemu", Arch = "x64", QemuExe = executable,
+			Name = "qemu", Mac = "52-54-00-aa-00-01", Kind = "virtual-qemu", Platform = "x64", QemuExe = executable,
 		});
 		var image = new byte[512];
 		image[0] = 0xEB;
@@ -217,6 +248,33 @@ public class TeardownTests
 
 		fixture.Host.Dispose();
 		Assert.True(process.HasExited);
+	}
+
+	[Fact]
+	public void DisposingRunningQemuWaitsForProcessAndReleasesImage()
+	{
+		var executable = QemuDevice.FindExecutable(new DeviceConfig { Platform = "x64" });
+
+		if (!File.Exists(executable))
+			return;
+
+		using var fixture = new Fixture();
+		var device = fixture.Host.Devices.Register(new DeviceConfig
+		{
+			Name = "qemu", Mac = "52-54-00-aa-00-01", Kind = "virtual-qemu", Platform = "x64", QemuExe = executable,
+		});
+		var path = Path.Combine(fixture.Root, "boot.img");
+		File.WriteAllBytes(path, new byte[512]);
+		device.Qemu = new QemuDevice(device);
+		device.Qemu.Start(fixture.Host, path, Path.Combine(fixture.Root, "qemu-serial.log"));
+		using var process = System.Diagnostics.Process.GetProcessById(device.Qemu.Pid);
+		Assert.False(process.HasExited);
+
+		device.Qemu.Dispose();
+
+		Assert.True(process.HasExited);
+		using var image = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+		Assert.Equal(512, image.Length);
 	}
 
 	private sealed class Fixture : IDisposable
@@ -238,7 +296,7 @@ public class TeardownTests
 
 		public Device Device(string webhook) => Host.Devices.Register(new DeviceConfig
 		{
-			Name = "physical", Mac = "00-11-22-33-44-55", Kind = "physical", Arch = "x64",
+			Name = "physical", Mac = "00-11-22-33-44-55", Kind = "physical", Platform = "x64",
 			Power = "plug", PowerWebhookOn = webhook, PowerWebhookOff = webhook,
 		});
 

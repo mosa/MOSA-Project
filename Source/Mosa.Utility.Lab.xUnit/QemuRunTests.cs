@@ -20,7 +20,7 @@ public class QemuRunTests
 
 	private static bool HasQemu()
 	{
-		return File.Exists(QemuDevice.FindExecutable(new DeviceConfig { Arch = "x64" }));
+		return File.Exists(QemuDevice.FindExecutable(new DeviceConfig { Platform = "x64" }));
 	}
 
 	[Fact]
@@ -69,7 +69,7 @@ public class QemuRunTests
 				}
 			}
 
-			Assert.StartsWith("OK device=qemu-t", await Command("register device kind=virtual-qemu name=qemu-t arch=x64 qemu-extra=\"-device isa-debug-exit,iobase=0xf4,iosize=0x04\""));
+			Assert.StartsWith("OK device=qemu-t", await Command("register device kind=virtual-qemu name=qemu-t platform=x64 qemu-extra=\"-device isa-debug-exit,iobase=0xf4,iosize=0x04\""));
 			Assert.Equal("OK selected=qemu-t", await Command("select qemu-t"));
 			Assert.StartsWith("OK device=qemu-t image=BootTest-x64-Raw", await Command($"file image={imagePath}"));
 			Assert.Equal("OK device=qemu-t run=1 started", await Command($"run checks={checksPath} timeout=30"));
@@ -137,7 +137,7 @@ public class QemuRunTests
 				}
 			}
 
-			const string Registration = "register device name=qemu-t mac=52-54-00-aa-00-42 kind=virtual-qemu arch=x64 -override";
+			const string Registration = "register device name=qemu-t mac=52-54-00-aa-00-42 kind=virtual-qemu platform=x64 -override";
 			Assert.EndsWith("registered", await Command(Registration));
 			Assert.Equal("OK selected=qemu-t", await Command("select qemu-t"));
 			Assert.StartsWith("OK device=qemu-t image=", await Command($"file image={Channel.Quote(imagePath)}"));

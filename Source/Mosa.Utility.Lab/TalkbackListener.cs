@@ -32,10 +32,10 @@ internal sealed class TalkbackListener : IDisposable
 	private readonly Dictionary<string, Action<byte[]>> tcpWriters = new Dictionary<string, Action<byte[]>>(StringComparer.Ordinal);
 	private readonly object sync = new object();
 
-	public TalkbackListener(LabHost host)
+	public TalkbackListener(LabHost host, UdpClient udp)
 	{
 		this.host = host;
-		udp = new UdpClient(new IPEndPoint(IPAddress.Any, host.BoundPort));
+		this.udp = udp;
 		_ = UdpLoop();
 	}
 
@@ -153,9 +153,11 @@ internal sealed class TalkbackListener : IDisposable
 			{
 				var text = run.ShutdownReply + Encoding.ASCII.GetString(chunk);
 				var lines = text.Split('\n');
+
 				foreach (var line in lines[..^1])
 				{
 					var reply = line.Trim();
+
 					if (reply is "shutdown-ack" or "shutdown accepted" or "ack shutdown"
 						|| reply.Contains("shutdown.accepted", StringComparison.Ordinal))
 						run.GuestShutdownAcknowledged = true;

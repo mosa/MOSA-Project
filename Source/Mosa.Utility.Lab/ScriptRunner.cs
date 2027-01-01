@@ -26,6 +26,7 @@ public static class ScriptRunner
 		var stream = host.CreateLocalSession(out var session);
 		using var sessionScope = session;
 		using var client = new ScriptClient(stream);
+
 		return RunCore(client, path, sleep, message => host.Log.Write("script", message),
 			() => new ScriptVariables(host, path, passedIn), false);
 	}
@@ -363,6 +364,7 @@ public static class ScriptRunner
 
 		var start = marker + 5;
 		var end = line.IndexOf(' ', start);
+
 		return end < 0 ? line[start..^suffix.Length] : line[start..end];
 	}
 }

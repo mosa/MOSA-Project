@@ -44,22 +44,31 @@ public class ProtocolTests
 			Assert.Equal(new[] { "OK tool=Mosa.Tool.Lab version=" + LabHost.ToolVersion + " protocol=1" }, await Command("version"));
 			Assert.Equal(new[] { "ERR no-target No target: select a device or pass device=<selector>." }, await Command("show"));
 			Assert.StartsWith("ERR unknown-command", (await Command("delay 1s"))[0]);
-			Assert.Equal(new[] { "OK device=fresh mac=52-54-00-aa-00-99 registered" }, await Command("register device name=fresh mac=52-54-00-aa-00-99 kind=virtual-qemu arch=x86 -override"));
+			Assert.Equal(new[] { "OK device=fresh mac=52-54-00-aa-00-99 registered" }, await Command("register device name=fresh mac=52-54-00-aa-00-99 kind=virtual-qemu platform=x86 -override"));
 
-			const string Registration = "register device name=qemu-a mac=52-54-00-aa-00-20 kind=virtual-qemu arch=x86 if-missing=true";
+			const string Registration = "register device name=qemu-a mac=52-54-00-aa-00-20 kind=virtual-qemu platform=x86 if-missing=true";
 			Assert.Equal(new[] { "OK device=qemu-a mac=52-54-00-aa-00-20 registered" }, await Command(Registration));
 			Assert.StartsWith("OK device=qemu-a updated", (await Command("config device=qemu-a qemu-memory=512M"))[0]);
 			Assert.Equal(new[] { "OK device=qemu-a mac=52-54-00-aa-00-20 existing" }, await Command(Registration));
 			Assert.Contains("# device=qemu-a qemu-memory=512M", await Command("show device=qemu-a"));
-			Assert.StartsWith("ERR already-registered", (await Command("register name=other mac=52-54-00-aa-00-20 kind=virtual-qemu arch=x86 if-missing=true"))[0]);
-			Assert.StartsWith("ERR already-registered", (await Command("register name=qemu-a mac=52-54-00-aa-00-21 kind=virtual-qemu arch=x86 if-missing=true"))[0]);
-			Assert.StartsWith("ERR already-registered", (await Command("register name=qemu-a mac=52-54-00-aa-00-20 kind=virtual-qemu arch=x64 if-missing=true"))[0]);
-			Assert.StartsWith("ERR already-registered", (await Command("register name=qemu-a mac=52-54-00-aa-00-20 kind=virtual-qemu arch=x86"))[0]);
-			Assert.StartsWith("ERR bad-value", (await Command("register name=qemu-b kind=virtual-qemu arch=x86 if-missing=true"))[0]);
-			Assert.StartsWith("ERR bad-value", (await Command("register name=qemu-b mac=52-54-00-aa-00-21 kind=virtual-qemu arch=x86 if-missing=maybe"))[0]);
-			Assert.StartsWith("ERR bad-value", (await Command("register name=qemu-b mac=52-54-00-aa-00-21 kind=virtual-qemu arch=x86 qemu-memory=512M if-missing=true"))[0]);
+			Assert.Contains("# device=qemu-a platform=x86", await Command("show device=qemu-a"));
+			Assert.StartsWith("OK device=qemu-a updated", (await Command("config device=qemu-a platform=x64"))[0]);
+			var configured = await Command("show device=qemu-a");
+			Assert.Contains("# device=qemu-a platform=x64", configured);
+			Assert.DoesNotContain(configured, line => line.Contains(" arch="));
+			Assert.Equal("x64", host.Devices.Find("qemu-a").Config.Platform);
+			Assert.StartsWith("ERR unknown-key", (await Command("config device=qemu-a arch=x86"))[0]);
+			Assert.Equal("x64", host.Devices.Find("qemu-a").Config.Platform);
+			Assert.StartsWith("OK device=qemu-a updated", (await Command("config device=qemu-a platform=x86"))[0]);
+			Assert.StartsWith("ERR already-registered", (await Command("register name=other mac=52-54-00-aa-00-20 kind=virtual-qemu platform=x86 if-missing=true"))[0]);
+			Assert.StartsWith("ERR already-registered", (await Command("register name=qemu-a mac=52-54-00-aa-00-21 kind=virtual-qemu platform=x86 if-missing=true"))[0]);
+			Assert.StartsWith("ERR already-registered", (await Command("register name=qemu-a mac=52-54-00-aa-00-20 kind=virtual-qemu platform=x64 if-missing=true"))[0]);
+			Assert.StartsWith("ERR already-registered", (await Command("register name=qemu-a mac=52-54-00-aa-00-20 kind=virtual-qemu platform=x86"))[0]);
+			Assert.StartsWith("ERR bad-value", (await Command("register name=qemu-b kind=virtual-qemu platform=x86 if-missing=true"))[0]);
+			Assert.StartsWith("ERR bad-value", (await Command("register name=qemu-b mac=52-54-00-aa-00-21 kind=virtual-qemu platform=x86 if-missing=maybe"))[0]);
+			Assert.StartsWith("ERR bad-value", (await Command("register name=qemu-b mac=52-54-00-aa-00-21 kind=virtual-qemu platform=x86 qemu-memory=512M if-missing=true"))[0]);
 
-			var registered = await Command("register device kind=virtual-qemu name=qemu-t arch=x64");
+			var registered = await Command("register device kind=virtual-qemu name=qemu-t platform=x64");
 			Assert.Single(registered);
 			Assert.StartsWith("OK device=qemu-t mac=52-54-00-", registered[0]);
 
@@ -87,7 +96,7 @@ public class ProtocolTests
 			Assert.Equal(new[] { "OK device=qemu-t options=\"\"" }, await Command("boot-options"));
 			Assert.DoesNotContain(await Command("show"), line => line.Contains(" options="));
 
-			const string Replacement = "register device name=qemu-a mac=52-54-00-aa-00-20 kind=virtual-qemu arch=x64 -override";
+			const string Replacement = "register device name=qemu-a mac=52-54-00-aa-00-20 kind=virtual-qemu platform=x64 -override";
 			Assert.Equal(new[] { "OK selected=qemu-a" }, await Command("select qemu-a"));
 			Assert.StartsWith("OK device=qemu-a options=", (await Command("boot-options old=1"))[0]);
 
@@ -108,7 +117,7 @@ public class ProtocolTests
 
 			Assert.StartsWith("ERR bad-value", (await Command("register device name=qemu-a kind=virtual-qemu -override"))[0]);
 			Assert.StartsWith("ERR bad-value", (await Command(Replacement + " if-missing=true"))[0]);
-			Assert.StartsWith("ERR bad-value", (await Command("register name=qemu-a mac=52-54-00-aa-00-20 arch=invalid -override"))[0]);
+			Assert.StartsWith("ERR bad-value", (await Command("register name=qemu-a mac=52-54-00-aa-00-20 platform=invalid -override"))[0]);
 			Assert.StartsWith("ERR already-registered", (await Command("register name=qemu-t mac=52-54-00-aa-00-20 -override"))[0]);
 			Assert.True(File.Exists(history));
 			Assert.Same(original, host.Devices.Find("qemu-a"));
@@ -120,7 +129,7 @@ public class ProtocolTests
 			await otherWriter.WriteLineAsync("show");
 			Assert.StartsWith("ERR no-target", await otherReader.ReadLineAsync());
 			var replaced = await Command("show device=qemu-a");
-			Assert.Contains("# device=qemu-a arch=x64", replaced);
+			Assert.Contains("# device=qemu-a platform=x64", replaced);
 			Assert.DoesNotContain(replaced, line => line.Contains("qemu-memory=") || line.Contains(" options="));
 		}
 		finally

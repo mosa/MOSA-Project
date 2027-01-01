@@ -43,7 +43,7 @@ public class ScriptDelayTests
 		{
 			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true));
 			var path = Path.Combine(home, "test.script");
-			File.WriteAllText(path, "register name=vm kind=virtual-qemu arch=x86 mac=52-54-00-aa-00-77\nconfig device=vm qemu-memory=512\n@wait=2m\ndelay @wait\nconfig device=vm qemu-memory=1024\n");
+			File.WriteAllText(path, "register name=vm kind=virtual-qemu platform=x86 mac=52-54-00-aa-00-77\nconfig device=vm qemu-memory=512\n@wait=2m\ndelay @wait\nconfig device=vm qemu-memory=1024\n");
 			var waits = new List<TimeSpan>();
 			var timestamps = new List<DateTimeOffset>();
 

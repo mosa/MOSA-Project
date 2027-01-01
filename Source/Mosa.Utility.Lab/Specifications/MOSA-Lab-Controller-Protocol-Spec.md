@@ -1,7 +1,7 @@
 # Lab Controller — Command & Response Protocol Specification
 
 The complete client-facing protocol of `Mosa.Tool.Lab`, defined in full. This document is normative for the wire protocol;
-`lab-controller-implementation-spec.md` §7 states the framing rules and
+`MOSA-Lab-Controller-Implementation-Spec.md` §7 states the framing rules and
 this document enumerates every command, every response, and every
 feedback event. No coding yet — specification only.
 
@@ -41,6 +41,11 @@ the client did not name. Most commands name one device; `run` and
 `stage` also accept an **explicit list** (§2.4). Concurrency comes
 from `run` being asynchronous (§2.2), never from implicit
 membership.
+
+Two exceptions, each deliberate: `unregister`'s category form
+(§3.5), and `device=all` on `power … off` and `on-disconnect`
+(§5.4, §5.12) — a bench-wide timed power-off is exactly what those
+forms exist for. No other command accepts `all`.
 
 ### 1.4 Line classes (lab → client)
 
@@ -132,7 +137,7 @@ run device=(1,2,3,4) image=D:\build\unittests.img checks=D:\build\checks.txt tim
   IDs assigned in that order), proceeding concurrently. The command
   answers with one issuance line per device —
   `OK device=<name> run=<id> started`, or `ERR device=<name> code=<…>`
-  for a device that cannot start (busy, absent, arch-mismatch) —
+  for a device that cannot start (busy, absent, platform-mismatch) —
   and each run then lives its own life: own lease, token, verdict,
   and terminal response. Partial success is normal and visible; a
   device listed twice fails its second start `device-busy`, because
@@ -199,7 +204,7 @@ select [<selector> | none]
 
 ```
 register device mac=<mac> name=<name> [kind=physical|virtual-qemu]
-         [arch=x86|x64|arm32|arm64] [generation=…] … [-override|if-missing=true]
+         [platform=x86|x64|arm32|arm64] [generation=…] … [-override|if-missing=true]
 ```
 
 Creates the device folder and `device.txt`. Any `device.txt` key
@@ -222,7 +227,7 @@ To recreate a device in a repeatable script, use `-override` with an
 explicit `mac=`:
 
 ```
-register device name=qemu-x86 mac=52-54-00-aa-00-01 kind=virtual-qemu arch=x86 -override
+register device name=qemu-x86 mac=52-54-00-aa-00-01 kind=virtual-qemu platform=x86 -override
 ```
 
 If no device has that MAC, Lab creates the device. If it is registered,
@@ -243,13 +248,13 @@ To keep an existing matching device and its data instead, use
 `if-missing=true`:
 
 ```
-register device name=qemu-x86 mac=52-54-00-aa-00-01 kind=virtual-qemu arch=x86 if-missing=true
+register device name=qemu-x86 mac=52-54-00-aa-00-01 kind=virtual-qemu platform=x86 if-missing=true
 ```
 
-This form requires explicit `name`, `mac`, `kind`, and `arch`, and
+This form requires explicit `name`, `mac`, `kind`, and `platform`, and
 accepts no other device keys; use `config` afterward for additional
 settings. If no device matches, it creates one and replies `registered`.
-If the MAC, name, kind, and architecture match an existing device, it
+If the MAC, name, kind, and platform match an existing device, it
 acquires the usual device lease and replies
 `OK device=<name> mac=<mac> existing` without changing the device.
 A conflicting name or MAC, or a different or invalid identity, returns
@@ -296,11 +301,13 @@ show [device=<device>]
 ```
 
 - One `#` line per metadata key; then, when the device has an image
-  filed, its summary lines — `# device=<name> image=<osname>-<arch>-<profile>`,
+  filed, its summary lines — `# device=<name> image=<osname>-<platform>-<profile>`,
   `# device=<name> image-size=<bytes>`, `# device=<name> image-forms=<image|loose|image,loose>`,
   and `# device=<name> image-build=<id>` when the manifest carries a
   build identifier; and `# device=<name> options=<string>` when boot
-  options are set (§5.1.1) — then:
+  options are set (§5.1.1); and `# device=<name> on-disconnect=<shutdown|keep>`
+  (§5.12) and `# device=<name> off-in=<seconds>` when a timed
+  power-off is armed (§5.4) — then:
 - `OK device=<name> keys=<n>`
 - This is also where image information lives in the protocol: there are no `list images` / `show image`
   commands — they were store-era browsing for a library that no
@@ -323,7 +330,7 @@ list devices [state=any|free|leased|running|absent]
 ```
 
 - One `#` line per device:
-  `# device=<name> mac=<mac> kind=<k> state=<free|leased|running|absent|disabled> image=<osname>-<arch>-<profile>|none [run=<id>]`
+  `# device=<name> mac=<mac> kind=<k> state=<free|leased|running|absent|disabled> image=<osname>-<platform>-<profile>|none [run=<id>]`
 - `OK devices=<n>`
 
 ### 3.5 `unregister`, `enable`, `disable`
@@ -388,7 +395,7 @@ folder by path.
 ```
 file image=<path> [manifest=<path>] [device=<device>]
 file kernel=<path> [device=<device>]
--> OK device=<name> image=<osname>-<arch>-<profile> size=<bytes>
+-> OK device=<name> image=<osname>-<platform>-<profile> size=<bytes>
 ```
 
 - `file kernel=` takes a bare compiler-produced kernel from the lab's
@@ -434,7 +441,7 @@ file image=@upload-gzip name=nova.img
 --- data kind=image bytes=81264640 name=nova.img
 <bytes>
 --- end data
--> OK device=<name> image=<osname>-<arch>-<profile> size=536870912
+-> OK device=<name> image=<osname>-<platform>-<profile> size=536870912
 ```
 
 (`size=` in the response is the filed, decompressed size; the block's
@@ -516,7 +523,7 @@ validated now (malformed → error before anything is staged).
 device first (§4.1), replacing its current image. Without it, the
 device's current filed image is used (`ERR unknown-image` if none).
 
-- `OK device=<name> staged image=<osname>-<arch>-<profile>`
+- `OK device=<name> staged image=<osname>-<platform>-<profile>`
 - `ERR unknown-image`, `ERR bad-checks detail="<line>: <problem>"`
 
 ### 5.1.1 `boot-options`
@@ -573,6 +580,7 @@ owned by another client requires that client's lease to have lapsed.
 
 ```
 power [device=<sel>] on|off|cycle|status
+power [device=<sel>|all] off [<seconds>|none]
 ```
 
 Direct power control via the device's configured method
@@ -587,11 +595,41 @@ device.
   then `OK devices=<n>`. `unknown` is a first-class answer — the lab
   never infers power state from network presence.
 
+**Timed off.** `power off <seconds>` does not cut power now: it
+arms a per-device countdown, and when the countdown expires the lab
+performs the off — a run in progress is aborted first (§5.3), then
+power is cut. The countdown is the service's, not the session's: it
+survives the arming client disconnecting. The rules:
+
+- Sending `power off <seconds>` again re-arms: the countdown
+  restarts from that command. Last set wins.
+- `power off none` disarms a pending countdown; power is not cut.
+  No countdown armed is the default state.
+- A bare `power off` cuts power immediately and clears any armed
+  countdown.
+- Arming replies `OK device=<name> off-in=<seconds>`; disarming
+  replies `OK device=<name> off-in=none`. With `device=all`, one
+  `# device=<name> off-in=<seconds|none>` line per device, then
+  `OK devices=<n>`.
+- `power status` reports an armed countdown in its `#` line as
+  `off-in=<seconds>` (seconds remaining).
+- The off remains subject to the shared-switch lock at the moment
+  it fires; if the lock blocks it, the countdown lapses and the
+  lab logs the skip.
+- The countdown is runtime state: never persisted, and lab
+  shutdown clears it (teardown powers devices down anyway).
+- A device can also arm the countdown itself: at every
+  lab-initiated power-on it is armed from the device's
+  `power-off-after=` profile setting (implementation spec §6.2) —
+  a number of seconds, `none` for no automatic countdown, and
+  600 when the profile does not set it. A manual `power off`
+  command overrides the armed value for that boot only.
+
 For example, a Nova GUI built for the compiler's default `Modern` CPU
 target can be filed and started on an x86 QEMU device with:
 
 ```
-register device name=qemu-x86 mac=52-54-00-aa-00-01 kind=virtual-qemu arch=x86 -override
+register device name=qemu-x86 mac=52-54-00-aa-00-01 kind=virtual-qemu platform=x86 -override
 select 52-54-00-aa-00-01
 config qemu-display=sdl qemu-memory=512M qemu-smp=1 qemu-cpu=Haswell,-pcid,-tsc-deadline,-hle,-invpcid,-rtm,-lm qemu-extra="-device virtio-vga -parallel none"
 boot-options ui=gui virtio-dma=identity windowsdisplay=virtio wallpaper=mosa
@@ -741,6 +779,33 @@ reports its endpoint as `gdb=tcp://<host>:<port>`; a debugger
 connects to it directly. The lab coordinates the connectivity —
 launch and endpoint — and carries none of the GDB traffic.
 
+### 5.12 `on-disconnect`
+
+```
+on-disconnect [device=<sel>|all] shutdown|keep
+```
+
+Sets what the lab does with a device when the client session
+holding it disconnects. Per-device runtime state — never persisted —
+with default `keep`. Setting it is a mutating command (lease rules
+apply, §15.2 of the implementation spec).
+
+- `keep`: nothing happens. This is the standing behavior: the
+  session's leases drop, and a run in progress continues under its
+  own lease.
+- `shutdown`: when the session holding the device disconnects, the
+  lab shuts the device down: a run in progress is aborted, the
+  guest is asked to shut down (§5.6's delivery, with its timeout),
+  and a guest that does not comply is powered off by its power
+  method — the teardown sequence of implementation spec §4.2,
+  applied to one device. A QEMU device's process is simply ended.
+  A disconnect by a session that does not hold the device has no
+  effect on it.
+
+- `OK device=<name> on-disconnect=shutdown|keep`
+- With `device=all`: one `# device=<name> on-disconnect=<policy>`
+  line per device, then `OK devices=<n>`.
+
 ## 6. Data blocks
 
 ### 6.1 Grammar
@@ -850,7 +915,7 @@ made with the serial log and run record in hand.
 | `bad-checks` | Checks file malformed or empty. Detail names the line and problem. |
 | `bad-block` | Data-block framing violation; connection is closed after this error. |
 | `unsupported` | Known command/kind not supported in this version (e.g. image push in v1), or the device has no such capability (e.g. `wake` without WoL). |
-| `arch-mismatch` | The image's arch is not runnable on the device (implementation spec §13.4). |
+| `platform-mismatch` | The image's platform is not runnable on the device (implementation spec §13.4). |
 | `no-target` | A command needing a device target got none — no explicit target and no session target set (§2.5). |
 | `guest-unresponsive` | A guest `reboot`/`shutdown` request (§5.6) was not complied with within the timeout. The lab does not escalate. |
 | `no-serial` | Device has no serial channel for `send`/streaming. |
@@ -998,7 +1063,7 @@ whatever its state.
 
 ```
 * lab ready tool=Mosa.Tool.Lab version=0.1.0 instance=K7Q-3XD home="C:\LabHome" port=4100
-register device mac=18-03-73-4b-8e-1f name=optiplex-790 kind=physical arch=x64 power=wol+plug serial=com5
+register device mac=18-03-73-4b-8e-1f name=optiplex-790 kind=physical platform=x64 power=wol+plug serial=com5
 OK device=optiplex-790 mac=18-03-73-4b-8e-1f registered
 select optiplex-790
 OK selected=optiplex-790

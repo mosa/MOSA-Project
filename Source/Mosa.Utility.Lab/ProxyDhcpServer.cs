@@ -19,6 +19,7 @@ public static class ProxyDhcpServer
 	{
 		ArgumentNullException.ThrowIfNull(value);
 		var parts = value.Split(',').Select(part => part.Trim().Replace(":", "").Replace("-", "")).ToArray();
+
 		if (parts.Any(part => part.Length != 12 || part.Any(character => !Uri.IsHexDigit(character))))
 			throw new ArgumentException("Every target MAC must contain six hexadecimal bytes, separated by commas.", nameof(value));
 
@@ -37,12 +38,19 @@ public static class ProxyDhcpServer
 		{
 			ArgumentNullException.ThrowIfNull(target);
 			var bytes = target.GetAddressBytes();
+
 			if (bytes.Length != 6 || (bytes[0] & 1) != 0 || Array.TrueForAll(bytes, b => b == 0))
 				throw new ArgumentException("A unicast Ethernet MAC address is required for every target.", nameof(targets));
 		}
 	}
 
-	public static async Task RunAsync(IPAddress address, int port, IPAddress bootServer, Func<IReadOnlyCollection<byte[]>> targetsProvider, Func<byte[], bool, string> bootFileFor, Action<string> output, CancellationToken token, Action<byte[], string> served = null, Action activity = null, bool raspberryPi = false)
+	public static Task RunAsync(IPAddress address, int port, IPAddress bootServer, Func<IReadOnlyCollection<byte[]>> targetsProvider, Func<byte[], bool, string> bootFileFor, Action<string> output, CancellationToken token, Action<byte[], string> served = null, Action activity = null, bool raspberryPi = false)
+		=> RunAsyncCore(address, port, bootServer, targetsProvider, bootFileFor, output, token, served, activity, raspberryPi, null);
+
+	internal static Task RunAsyncWithArchitecture(IPAddress address, int port, IPAddress bootServer, Func<IReadOnlyCollection<byte[]>> targetsProvider, Func<byte[], bool, string> bootFileFor, Action<string> output, CancellationToken token, Action<byte[], string, int> servedWithArchitecture)
+		=> RunAsyncCore(address, port, bootServer, targetsProvider, bootFileFor, output, token, null, null, false, servedWithArchitecture);
+
+	private static async Task RunAsyncCore(IPAddress address, int port, IPAddress bootServer, Func<IReadOnlyCollection<byte[]>> targetsProvider, Func<byte[], bool, string> bootFileFor, Action<string> output, CancellationToken token, Action<byte[], string> served, Action activity, bool raspberryPi, Action<byte[], string, int> servedWithArchitecture)
 	{
 		ArgumentNullException.ThrowIfNull(address);
 		ArgumentNullException.ThrowIfNull(bootServer);
@@ -76,11 +84,13 @@ public static class ProxyDhcpServer
 				var received = await socket.ReceiveAsync(token).ConfigureAwait(false);
 				var request = received.Buffer;
 				var mac = MatchTarget(request, targetsProvider().ToArray());
+
 				if (mac == null)
 					continue;
 
 				activity?.Invoke();
-				var response = BuildResponse(request, address, bootServer, mac, (uefi, _) => bootFileFor(mac, uefi), port, out var destination, raspberryPi);
+				var response = BuildResponse(request, address, bootServer, mac, (uefi, _) => bootFileFor(mac, uefi), port, out var destination, out var firmwareArchitecture, raspberryPi);
+
 				if (response != null)
 				{
 					await socket.SendAsync(response, destination, token).ConfigureAwait(false);
@@ -89,6 +99,7 @@ public static class ProxyDhcpServer
 					var protocol = raspberryPi ? "[PI]" : "[PXE]";
 					output($"{protocol} UDP {port}: boot {bootFile} via {bootServer}, target {new PhysicalAddress(mac)}");
 					served?.Invoke(mac, bootFile);
+					servedWithArchitecture?.Invoke(mac, bootFile, firmwareArchitecture);
 				}
 				else
 					output($"[PXE] UDP {port}: ignored (invalid or unsupported), target {new PhysicalAddress(mac)}");
@@ -117,8 +128,12 @@ public static class ProxyDhcpServer
 	}
 
 	internal static byte[] BuildResponse(byte[] request, IPAddress server, IPAddress bootServer, byte[] mac, Func<bool, bool, string> chooseBootFile, int port, out IPEndPoint destination, bool raspberryPi = false)
+		=> BuildResponse(request, server, bootServer, mac, chooseBootFile, port, out destination, out _, raspberryPi);
+
+	internal static byte[] BuildResponse(byte[] request, IPAddress server, IPAddress bootServer, byte[] mac, Func<bool, bool, string> chooseBootFile, int port, out IPEndPoint destination, out int firmwareArchitecture, bool raspberryPi = false)
 	{
 		destination = null;
+		firmwareArchitecture = 0;
 		if (request.Length < 240 || request[0] != 1 || request[1] != 1 || request[2] != 6 ||
 			request[236] != 99 || request[237] != 130 || request[238] != 83 || request[239] != 99)
 			return null;
@@ -130,10 +145,12 @@ public static class ProxyDhcpServer
 		for (var offset = 240; offset < request.Length;)
 		{
 			var code = request[offset++];
+
 			if (code == 0) continue;
 			if (code == 255) { ended = true; break; }
 			if (offset == request.Length) return null;
 			var length = request[offset++];
+
 			if (length > request.Length - offset) return null;
 			if (code == 52) return null; // Option overload is intentionally not supported.
 			if (code == 175 || (code == 77 && (request.AsSpan(offset, length).SequenceEqual("iPXE"u8) || request.AsSpan(offset, length).SequenceEqual("\x04iPXE"u8))))
@@ -156,6 +173,7 @@ public static class ProxyDhcpServer
 		if (!ended || messageType == null || messageType.Length != 1 || (messageType[0] != 1 && messageType[0] != 3) || vendor == null) return null;
 		if (port == 4011 && messageType[0] != 3) return null;
 		var vendorText = Encoding.ASCII.GetString(vendor);
+
 		if (vendorText != "PXEClient" && !vendorText.StartsWith("PXEClient:", StringComparison.Ordinal)) return null;
 		if (serverId != null && serverId.Length != 4) return null;
 		byte[] bootItem = null;
@@ -170,23 +188,31 @@ public static class ProxyDhcpServer
 		var bios = false;
 		var uefi = false;
 		var piArchitecture = false;
+
 		if (architecture == null)
 		{
 			const string prefix = "PXEClient:Arch:";
 			if (vendorText.StartsWith(prefix, StringComparison.Ordinal))
 			{
 				if (vendorText.Length < prefix.Length + 5 || !int.TryParse(vendorText.AsSpan(prefix.Length, 5), out var value)) return null;
+				firmwareArchitecture = value;
 				bios = value == 0;
 				uefi = value == 7 || value == 9;
 			}
-			else bios = vendorText == "PXEClient";
+			else
+			{
+				firmwareArchitecture = 0;
+				bios = vendorText == "PXEClient";
+			}
 		}
 		else
 		{
 			if (architecture.Length == 0 || architecture.Length % 2 != 0) return null;
+			firmwareArchitecture = (architecture[0] << 8) | architecture[1];
 			for (var i = 0; i < architecture.Length; i += 2)
 			{
 				var value = (architecture[i] << 8) | architecture[i + 1];
+
 				if (value == 0)
 				{
 					bios = true;
@@ -198,6 +224,7 @@ public static class ProxyDhcpServer
 		if (raspberryPi && !piArchitecture) return null;
 		if (!bios && !uefi) return null;
 		var bootFile = raspberryPi ? "bootcode.bin" : chooseBootFile(uefi, isIpxe);
+
 		if (bootFile == null) return null;
 		try
 		{
@@ -224,6 +251,7 @@ public static class ProxyDhcpServer
 		AddOption(result, 66, Encoding.ASCII.GetBytes(bootServer.ToString()));
 		AddOption(result, 67, Encoding.ASCII.GetBytes(bootFile));
 		var pxeOptions = new List<byte> { 6, 1, 8 };
+
 		if (bootItem != null) AddOption(pxeOptions, 71, bootItem);
 		pxeOptions.Add(255);
 		AddOption(result, 43, pxeOptions.ToArray());
@@ -231,6 +259,7 @@ public static class ProxyDhcpServer
 
 		var relay = new IPAddress(request.AsSpan(24, 4));
 		var client = new IPAddress(request.AsSpan(12, 4));
+
 		if (!relay.Equals(IPAddress.Any)) destination = new IPEndPoint(relay, 67);
 		else if ((request[10] & 0x80) == 0 && !client.Equals(IPAddress.Any)) destination = new IPEndPoint(client, 68);
 		else destination = new IPEndPoint(IPAddress.Broadcast, 68);
@@ -243,10 +272,12 @@ public static class ProxyDhcpServer
 		for (var offset = 0; offset < options.Length;)
 		{
 			var code = options[offset++];
+
 			if (code == 0) continue;
 			if (code == 255) return true;
 			if (offset == options.Length) return false;
 			var length = options[offset++];
+
 			if (length > options.Length - offset) return false;
 			if (code == 71)
 			{
