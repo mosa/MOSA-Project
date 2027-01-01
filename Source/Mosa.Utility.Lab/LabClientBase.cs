@@ -98,14 +98,16 @@ public abstract class LabClientBase : IDisposable
 
 	// Sends one command line as written and returns its whole
 	// reply; an ERR is returned, not thrown.
-	public IReadOnlyList<string> Execute(string line)
+	// completed, when given, runs on the pump thread ahead of any
+	// line that follows the reply; like the events, it may only hand off.
+	public IReadOnlyList<string> Execute(string line, Action<IReadOnlyList<string>> completed = null)
 	{
 		ArgumentNullException.ThrowIfNull(line);
 
 		if (line.AsSpan().IndexOfAny('\r', '\n') >= 0)
 			throw new LabException("bad-command", "A command is a single line.");
 
-		return transport.Transact(line);
+		return transport.Transact(line, completed);
 	}
 
 	// --- plumbing -------------------------------------------------

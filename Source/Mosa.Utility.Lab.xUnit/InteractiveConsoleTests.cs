@@ -387,6 +387,51 @@ public class InteractiveConsoleTests
 	}
 
 	[Fact]
+	public async Task Client_CompletesAReplyBeforeRaisingTheEventsThatFollowIt()
+	{
+		var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+		listener.Start();
+
+		try
+		{
+			var server = Task.Run(() =>
+			{
+				var connection = listener.AcceptTcpClient();
+				var stream = connection.GetStream();
+				stream.Write("* lab ready instance=test\n"u8);
+				new StreamReader(stream).ReadLine();
+				stream.Write("OK status\n* device=alpha activity=cleared\n"u8);
+				return connection;
+			});
+
+			using var client = new LabClient("127.0.0.1", ((System.Net.IPEndPoint)listener.LocalEndpoint).Port);
+			var order = new System.Collections.Concurrent.ConcurrentQueue<string>();
+			using var raised = new ManualResetEventSlim();
+
+			client.LineReceived += line =>
+			{
+				order.Enqueue(line);
+				raised.Set();
+			};
+
+			client.Execute("status", reply =>
+			{
+				// Give a wrongly ordered event every chance to overtake.
+				Thread.Sleep(50);
+				order.Enqueue(reply[^1]);
+			});
+
+			Assert.True(raised.Wait(TimeSpan.FromSeconds(10)));
+			Assert.Equal(new[] { "OK status", "* device=alpha activity=cleared" }, order.ToArray());
+			(await server).Dispose();
+		}
+		finally
+		{
+			listener.Stop();
+		}
+	}
+
+	[Fact]
 	public void Session_ShowsAnotherClientsActivityAndReconnects()
 	{
 		var home = Path.Combine(Path.GetTempPath(), "mosa-lab-console-" + Guid.NewGuid().ToString("N"));

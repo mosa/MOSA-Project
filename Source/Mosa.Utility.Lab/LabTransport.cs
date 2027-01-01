@@ -30,6 +30,7 @@ internal sealed class LabTransport : IDisposable
 	private TaskCompletionSource<List<string>> pending;
 	private TaskCompletionSource<bool> pendingReady;
 	private List<string> pendingLines;
+	private Action<IReadOnlyList<string>> pendingCompleted;
 	private volatile bool disposed;
 	private bool closed;
 	private readonly TaskCompletionSource closedCompletion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -72,6 +73,7 @@ internal sealed class LabTransport : IDisposable
 			pending = completion;
 			pendingReady = ready;
 			pendingLines = new List<string>();
+			pendingCompleted = null;
 			var bytes = Encoding.UTF8.GetBytes(command + "\n");
 			stream.Write(bytes, 0, bytes.Length);
 		}
@@ -111,7 +113,10 @@ internal sealed class LabTransport : IDisposable
 		stream.Write(end, 0, end.Length);
 	}
 
-	public List<string> Transact(string command)
+	// completed runs on the pump thread with the whole reply, before
+	// any later line is raised: the one place to order a reply
+	// against the events that follow it.
+	public List<string> Transact(string command, Action<IReadOnlyList<string>> completed = null)
 	{
 		var completion = new TaskCompletionSource<List<string>>(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -126,6 +131,7 @@ internal sealed class LabTransport : IDisposable
 
 			pending = completion;
 			pendingLines = new List<string>();
+			pendingCompleted = completed;
 
 			var bytes = Encoding.UTF8.GetBytes(command + "\n");
 			stream.Write(bytes, 0, bytes.Length);
@@ -161,6 +167,7 @@ internal sealed class LabTransport : IDisposable
 
 				TaskCompletionSource<List<string>> toComplete = null;
 				List<string> consumed = null;
+				Action<IReadOnlyList<string>> completed = null;
 
 				lock (sendLock)
 				{
@@ -178,6 +185,7 @@ internal sealed class LabTransport : IDisposable
 						{
 							toComplete = pending;
 							consumed = pendingLines;
+							completed = pendingCompleted;
 							pending = null;
 							pendingLines = null;
 						}
@@ -185,9 +193,21 @@ internal sealed class LabTransport : IDisposable
 				}
 
 				if (toComplete != null)
-					toComplete.TrySetResult(consumed);
+				{
+					try
+					{
+						completed?.Invoke(consumed);
+						toComplete.TrySetResult(consumed);
+					}
+					catch (Exception exception)
+					{
+						toComplete.TrySetException(exception);
+					}
+				}
 				else if (pending == null)
+				{
 					LineReceived?.Invoke(line);
+				}
 			}
 		}
 		catch (Exception)
