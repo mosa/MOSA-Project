@@ -339,14 +339,12 @@ public class DevicePowerPolicyTests
 		Assert.NotEmpty(power.Requests);
 	}
 
-	[Theory]
+	[QemuTheory]
 	[InlineData("power on")]
 	[InlineData("run timeout=60")]
 	public async Task QemuStartsAndResetArmTheProfileCountdown(string command)
 	{
 		var executable = QemuDevice.FindExecutable(new DeviceConfig { Platform = "x64" });
-		if (!File.Exists(executable))
-			return;
 
 		using var fixture = new Fixture();
 		var device = fixture.Host.Devices.Register(new DeviceConfig
@@ -385,12 +383,10 @@ public class DevicePowerPolicyTests
 		Assert.Null(home.LoadInstanceRecord());
 	}
 
-	[Fact]
+	[QemuFact]
 	public async Task DisconnectShutdownStopsQemuAndReleasesImage()
 	{
 		var executable = QemuDevice.FindExecutable(new DeviceConfig { Platform = "x64" });
-		if (!File.Exists(executable))
-			return;
 
 		using var fixture = new Fixture();
 		var device = fixture.Host.Devices.Register(new DeviceConfig

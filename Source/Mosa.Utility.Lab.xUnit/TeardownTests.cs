@@ -222,12 +222,10 @@ public class TeardownTests
 		}
 	}
 
-	[Fact]
+	[QemuFact]
 	public void LabShutdownEndsRunningQemuProcess()
 	{
 		var executable = QemuDevice.FindExecutable(new DeviceConfig { Platform = "x64" });
-		if (!File.Exists(executable))
-			return;
 
 		using var fixture = new Fixture();
 		var device = fixture.Host.Devices.Register(new DeviceConfig
@@ -250,13 +248,10 @@ public class TeardownTests
 		Assert.True(process.HasExited);
 	}
 
-	[Fact]
+	[QemuFact]
 	public void DisposingRunningQemuWaitsForProcessAndReleasesImage()
 	{
 		var executable = QemuDevice.FindExecutable(new DeviceConfig { Platform = "x64" });
-
-		if (!File.Exists(executable))
-			return;
 
 		using var fixture = new Fixture();
 		var device = fixture.Host.Devices.Register(new DeviceConfig
