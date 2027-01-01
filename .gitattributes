@@ -10,3 +10,7 @@
 #*.jpg   binary
 #*.png   binary
 #*.gif   binary
+
+# Device-tree and font fixtures must not undergo line-ending normalization.
+*.dtb   binary
+*.bin   binary

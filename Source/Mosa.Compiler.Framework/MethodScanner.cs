@@ -496,6 +496,9 @@ public class MethodScanner
 
 	private void ScheduleRequiredMethods()
 	{
+		if (!Compiler.Architecture.ScheduleRuntimeRootTypes)
+			return;
+
 		TypeAllocated(TypeSystem.GetType("System.Object"), null);
 		TypeAllocated(TypeSystem.GetType("System.String"), null);
 		TypeAllocated(TypeSystem.GetType("System.Type"), null);

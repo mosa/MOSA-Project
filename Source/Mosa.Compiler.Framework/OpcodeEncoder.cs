@@ -2,6 +2,7 @@
 
 using System.Diagnostics;
 using Mosa.Compiler.Common.Exceptions;
+using Mosa.Compiler.Framework.Linker;
 
 namespace Mosa.Compiler.Framework;
 
@@ -654,6 +655,76 @@ public sealed class OpcodeEncoder
 
 		Emitter.EmitRelative26x4(operand);
 		AppendBits(0, 26);
+	}
+
+	public void EmitRISCVBranch(int label, uint instruction)
+	{
+		RequireRISCV64WordStart();
+		var position = Emitter.CurrentPosition;
+		Emitter.EmitRelative(label, position, 0, LabelPatchType.Patch_RISCV64Branch);
+		Append32Bits(instruction);
+	}
+
+	public void EmitRISCVBranch(Operand operand, uint instruction)
+	{
+		RequireRISCV64WordStart();
+		Emitter.EmitRISCV64Branch(operand);
+		Append32Bits(instruction);
+	}
+
+	public void EmitRISCVJump(int label, uint instruction)
+	{
+		RequireRISCV64WordStart();
+		var position = Emitter.CurrentPosition;
+		Emitter.EmitRelative(label, position, 0, LabelPatchType.Patch_RISCV64Jump);
+		Append32Bits(instruction);
+	}
+
+	public void EmitRISCVJump(Operand operand, uint instruction)
+	{
+		RequireRISCV64WordStart();
+		Emitter.EmitRISCV64Jump(operand);
+		Append32Bits(instruction);
+	}
+
+	public void EmitRISCVUpperImmediate(Operand operand, uint instruction)
+	{
+		RequireRISCV64WordStart();
+		Emitter.EmitRISCV64UpperImmediate(operand);
+		Append32Bits(instruction);
+	}
+
+	public void EmitRISCVLowerImmediate(LinkerSymbol highPartSymbol, int highPartOffset, uint instruction, bool store = false)
+	{
+		RequireRISCV64WordStart();
+		Emitter.EmitRISCV64LowerImmediate(highPartSymbol, highPartOffset, store);
+		Append32Bits(instruction);
+	}
+
+	public void EmitRISCVAddress(int label, uint upperInstruction, uint lowerInstruction)
+	{
+		RequireRISCV64WordStart();
+		Emitter.EmitRISCV64Address(label, upperInstruction, lowerInstruction);
+	}
+
+	public void EmitRISCVAddress(Operand operand, uint upperInstruction, uint lowerInstruction, bool store = false)
+	{
+		RequireRISCV64WordStart();
+		Emitter.EmitRISCV64Address(operand, upperInstruction, lowerInstruction, store);
+	}
+
+	public void EmitRISCVCall(Operand operand)
+	{
+		RequireRISCV64WordStart();
+		Emitter.EmitRISCV64Call(operand);
+		Append32Bits(0x00000097);
+		Append32Bits(0x000080E7);
+	}
+
+	private void RequireRISCV64WordStart()
+	{
+		if (Size != 32 || BitCount != 0)
+			throw new InvalidOperationException("RISC-V patch sequences must start at a 32-bit instruction boundary.");
 	}
 
 	public void EmitRelative32(Operand operand)

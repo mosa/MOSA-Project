@@ -7,6 +7,154 @@ namespace Mosa.Utility.Configuration.xUnit;
 
 public class MosaSettingsTests
 {
+	[Fact]
+	public void RISCV64UsesValidatedQemuVirtDefaults()
+	{
+		var settings = new MosaSettings();
+		settings.SetDefaultSettings();
+		settings.LoadArguments(new[] { "-riscv64" });
+		settings.NormalizeSettings();
+		settings.ResolveDefaults();
+
+		Assert.Equal("RISCV64", settings.Platform);
+		Assert.Equal(0x80200000UL, settings.BaseAddress);
+		Assert.Equal(0x88000000L, settings.InitialStackLocation);
+		Assert.Equal("bin", settings.ImageFormat);
+		Assert.Equal("none", settings.ImageFirmware);
+		Assert.Equal(128, settings.EmulatorMemory);
+		Assert.Equal(1, settings.EmulatorCores);
+		Assert.Equal("virt", settings.EmulatorMachine);
+	}
+
+	[Fact]
+	public void RISCV64PreservesExplicitLayoutAndRejectsUnsupportedGeometry()
+	{
+		var settings = new MosaSettings();
+		settings.SetDefaultSettings();
+		settings.LoadArguments(new[] { "-riscv64", "-base", "2150105088", "-s", "Compiler.InitialStackAddress=2281668608" });
+		settings.NormalizeSettings();
+		settings.ResolveDefaults();
+		Assert.Equal(0x80280000UL, settings.BaseAddress);
+		Assert.Equal(0x87FF8000L, settings.InitialStackLocation);
+
+		var ramStart = new MosaSettings();
+		ramStart.SetDefaultSettings();
+		ramStart.LoadArguments(new[] { "-riscv64", "-base", "2147483648" });
+		ramStart.NormalizeSettings();
+		Assert.Equal(0x80000000UL, ramStart.BaseAddress);
+
+		foreach (var arguments in new[] {
+			new[] { "-riscv64", "-cores", "2" },
+			new[] { "-riscv64", "-img" },
+			new[] { "-riscv64", "-bios" },
+			new[] { "-riscv64", "-base", "4194304" },
+			new[] { "-riscv64", "-base", "2147483664" },
+			new[] { "-riscv64", "-s", "Compiler.InitialStackAddress=2281709568" },
+			new[] { "-riscv64", "-s", "Compiler.InitialStackAddress=2281664528" },
+			new[] { "-riscv64", "-s", "Compiler.InitialStackAddress=2147504128" },
+			new[] { "-riscv64", "-base", "2281664512" },
+		})
+		{
+			var unsupported = new MosaSettings();
+			unsupported.SetDefaultSettings();
+			unsupported.LoadArguments(arguments);
+			Assert.Throws<NotSupportedException>(() => unsupported.NormalizeSettings());
+		}
+	}
+
+	[Fact]
+	public void RISCV64RamfbUsesLargerCoherentMemoryProfile()
+	{
+		var settings = new MosaSettings();
+		settings.SetDefaultSettings();
+		settings.LoadArguments(new[] { "-riscv64", "-graphics", "ramfb", "-bootoptions", "ui=gui windowsdisplay=ramfb" });
+		settings.NormalizeSettings();
+
+		Assert.Equal(256, settings.EmulatorMemory);
+		Assert.Equal(0x90000000L, settings.InitialStackLocation);
+		Assert.Equal("ramfb", settings.EmulatorGraphics);
+
+		var explicitLayout = new MosaSettings();
+		explicitLayout.SetDefaultSettings();
+		explicitLayout.LoadArguments(new[] { "-riscv64", "-graphics", "ramfb", "-memory", "256", "-bootoptions", "ui=gui,windowsdisplay=ramfb", "-s", "Compiler.InitialStackAddress=2414870528" });
+		explicitLayout.NormalizeSettings();
+		Assert.Equal(0x8FF00000L, explicitLayout.InitialStackLocation);
+	}
+
+	[Fact]
+	public void RISCV64RejectsMismatchedRamfbMemoryAndUnsupportedGraphics()
+	{
+		foreach (var arguments in new[] {
+			new[] { "-riscv64", "-graphics", "ramfb", "-memory", "128", "-bootoptions", "ui=gui windowsdisplay=ramfb" },
+			new[] { "-riscv64", "-graphics", "ramfb" },
+			new[] { "-riscv64", "-bootoptions", "ui=gui windowsdisplay=ramfb" },
+			new[] { "-riscv64", "-bootoptions", "ui=gui ui=console" },
+			new[] { "-riscv64", "-input", "virtio", "-bootoptions", "ui=console" },
+			new[] { "-riscv64", "-graphics", "virtio" },
+			new[] { "-riscv64", "-memory", "512" },
+		})
+		{
+			var settings = new MosaSettings();
+			settings.SetDefaultSettings();
+			settings.LoadArguments(arguments);
+			Assert.Throws<NotSupportedException>(() => settings.NormalizeSettings());
+		}
+	}
+
+	[Fact]
+	public void RISCV64VirtIODevicesRequireCompleteCoherentProfile()
+	{
+		var settings = new MosaSettings();
+		settings.SetDefaultSettings();
+		settings.LoadArguments(new[] { "-riscv64", "-virtio-net-mmio", "-input", "virtio", "-graphics", "ramfb", "-bootoptions", "serialdebug ui=gui windowsdisplay=ramfb" });
+		settings.NormalizeSettings();
+
+		Assert.Equal("virtio-net-mmio", settings.EmulatorNetwork);
+		Assert.Equal("virtio", settings.EmulatorInput);
+		Assert.Equal(256, settings.EmulatorMemory);
+		Assert.Contains("virtio=mmio", settings.OSBootOptions);
+		Assert.Contains("virtio-dma=coherent", settings.OSBootOptions);
+		Assert.Contains("serialdebug", settings.OSBootOptions);
+
+		foreach (var option in new[] { "virtio=pci", "virtio-dma=identity" })
+		{
+			var invalid = new MosaSettings();
+			invalid.SetDefaultSettings();
+			invalid.LoadArguments(new[] { "-riscv64", "-virtio-net-mmio", "-bootoptions", option });
+			Assert.Throws<NotSupportedException>(() => invalid.NormalizeSettings());
+		}
+	}
+
+	[Fact]
+	public void RISCV64ConsoleDevicesAndOutputOnlyGuiRemainSupported()
+	{
+		var console = new MosaSettings();
+		console.SetDefaultSettings();
+		console.LoadArguments(new[] { "-riscv64", "-virtio-net-mmio", "-data-disk", "disk.img", "-bootoptions", "ui=console serialdebug" });
+		console.NormalizeSettings();
+		Assert.Contains("virtio=mmio", console.OSBootOptions);
+
+		var outputOnly = new MosaSettings();
+		outputOnly.SetDefaultSettings();
+		outputOnly.LoadArguments(new[] { "-riscv64", "-graphics", "ramfb", "-bootoptions", "ui=gui windowsdisplay=ramfb" });
+		outputOnly.NormalizeSettings();
+		Assert.Equal("none", outputOnly.EmulatorInput);
+	}
+
+	[Fact]
+	public void RISCV64UsesProducedPlugAssemblyNames()
+	{
+		var settings = new MosaSettings();
+		settings.SetDefaultSettings();
+		settings.LoadArguments(new[] { "-riscv64" });
+		settings.NormalizeSettings();
+		settings.ClearSourceFiles();
+		settings.AddStandardPlugs();
+
+		Assert.Contains("Mosa.Plug.Korlib.riscv64.dll", settings.SourceFiles);
+		Assert.Contains("Mosa.Kernel.BareMetal.RISCV64.dll", settings.SourceFiles);
+	}
+
 	[Theory]
 	[InlineData("x86")]
 	[InlineData("x64")]

@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+		<PackageReference Include="xunit" Version="2.9.3" />
+		<PackageReference Include="xunit.analyzers" Version="2.4.0">
+			<PrivateAssets>all</PrivateAssets>
+			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+		</PackageReference>
+		<PackageReference Include="xunit.runner.visualstudio" Version="4.0.2">
+			<PrivateAssets>all</PrivateAssets>
+		</PackageReference>
+	</ItemGroup>
+
+	<ItemGroup>
+		<Compile Include="..\Mosa.Compiler.Testing\*.cs" Link="Testing\%(Filename)%(Extension)" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.RISCV64\IRamfbFirmwareAccess.cs" Link="Ramfb\IRamfbFirmwareAccess.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.RISCV64\RamfbProtocol.cs" Link="Ramfb\RamfbProtocol.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.RISCV64\RamfbDirectory.cs" Link="Ramfb\RamfbDirectory.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.RISCV64\GoldfishRtcMath.cs" Link="Clock\GoldfishRtcMath.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\Time.cs" Link="Clock\Time.cs" />
+		<ProjectReference Include="..\Mosa.Compiler.RISCV64\Mosa.Compiler.RISCV64.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<EmbeddedResource Include="Fixtures\qemu-virt.dtb" LogicalName="Mosa.Compiler.RISCV64.xUnit.qemu-virt.dtb" />
+		<EmbeddedResource Include="Fixtures\opensbi-virt.dtb" LogicalName="Mosa.Compiler.RISCV64.xUnit.opensbi-virt.dtb" />
+	</ItemGroup>
+
+</Project>

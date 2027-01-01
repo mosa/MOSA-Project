@@ -37,6 +37,12 @@ public interface IVirtIOTransport
 
 	ulong ReadConfig64(uint offset);
 
+	void WriteConfig8(uint offset, byte value);
+
+	void WriteConfig16(uint offset, ushort value);
+
+	void WriteConfig32(uint offset, uint value);
+
 	uint ReadInterruptStatus();
 
 	void AcknowledgeInterrupt(uint handledMask);

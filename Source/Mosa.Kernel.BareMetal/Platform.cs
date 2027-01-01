@@ -1,5 +1,7 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using Mosa.DeviceDriver.VirtIO;
+using Mosa.DeviceSystem.Framework.MMIO;
 using Mosa.DeviceSystem.Misc;
 using Mosa.Runtime;
 
@@ -34,6 +36,8 @@ public static class Platform
 
 	public static AddressRange GetBootFramebufferWorkspaceRange() => new(0, 0);
 
+	public static LinearFramebufferInfo GetLinearFramebuffer() => default;
+
 	public static void ImportMemoryMap()
 	{ }
 
@@ -55,6 +59,12 @@ public static class Platform
 	public static bool IsDirectMapRangeWritable(Pointer address, uint size) => false;
 
 	public static bool IsDeviceMappingRangeAllowed(ulong address, ulong size) => false;
+
+	public static IMMIOPlatformInventory GetMMIOPlatformInventory() => null;
+
+	public static IMMIODeviceIdentityReader GetMMIODeviceIdentityReader() => null;
+
+	public static IVirtIODeviceRegisterAccess GetMMIODeviceRegisterAccess() => null;
 
 	public static void Pause() => throw new System.NotSupportedException("Processor pause is not supported by this platform");
 
@@ -79,7 +89,13 @@ public static class Platform
 	public static void DebugWrite(byte c)
 	{ }
 
-	public static Time GetTime() => default;
+	public static Time GetTime() => TryGetTime(out var time) ? time : default;
+
+	public static bool TryGetTime(out Time time)
+	{
+		time = default;
+		return false;
+	}
 
 	/// <summary>Gets tenths of a second since the early-kernel boot clock was initialized.</summary>
 	public static bool TryGetUptime(out ulong tenths)
@@ -242,6 +258,8 @@ public static class Platform
 		{ }
 
 		public static Pointer SetupThreadStack(Pointer stackTop, Pointer methodAddress, Pointer termAddress) => Pointer.Zero;
+
+		public static void SetupThreadTarget(Pointer stackTop, Pointer target) { }
 
 		public static void SetReturnObject(Pointer stackTop, Pointer ob)
 		{ }

@@ -17,7 +17,8 @@ public sealed class PlatformArchitectureTests
 		Assert.Equal(2, (int)PlatformArchitecture.X64);
 		Assert.Equal(4, (int)PlatformArchitecture.ARM32);
 		Assert.Equal(8, (int)PlatformArchitecture.ARM64);
-		Assert.Equal(PlatformArchitecture.X86AndX64 | PlatformArchitecture.ARM, PlatformArchitecture.All);
+		Assert.Equal(16, (int)PlatformArchitecture.RISCV64);
+		Assert.Equal(PlatformArchitecture.X86AndX64 | PlatformArchitecture.ARM | PlatformArchitecture.RISCV64, PlatformArchitecture.All);
 		Assert.Equal(0, (int)(PlatformArchitecture.X86 & PlatformArchitecture.ARM64));
 		Assert.Equal(0, (int)(PlatformArchitecture.X64 & PlatformArchitecture.ARM32));
 		Assert.Equal(0, (int)(PlatformArchitecture.ARM32 & PlatformArchitecture.ARM64));
@@ -28,6 +29,7 @@ public sealed class PlatformArchitectureTests
 	[InlineData(PlatformArchitecture.X64)]
 	[InlineData(PlatformArchitecture.ARM32)]
 	[InlineData(PlatformArchitecture.ARM64)]
+	[InlineData(PlatformArchitecture.RISCV64)]
 	public void AllTargetsSelectAllArchitectureDriver(PlatformArchitecture architecture)
 	{
 		HAL.Set(new FakeHardwareAbstraction { Architecture = architecture });

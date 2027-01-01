@@ -38,6 +38,15 @@ public class BaseLauncher
 
 	protected virtual void OutputEvent(string status) => CompilerHooks.NotifyStatus?.Invoke(status);
 
+	protected static string QuoteApplicationArgument(string value, string name)
+	{
+		if (value == null)
+			throw new ArgumentNullException(name);
+		if (value.IndexOfAny(new[] { '"', '\r', '\n' }) >= 0)
+			throw new ArgumentException("Application argument contains an unsupported quote or newline", name);
+		return "\"" + value + "\"";
+	}
+
 	protected static byte[] GetResource(string path, string name) => GetResource($"{path
 		.Replace(".", "._")
 		.Replace(@"\", "._")

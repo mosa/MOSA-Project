@@ -39,11 +39,15 @@ internal sealed class TaskManagerMetrics
 	internal static bool IsRefreshDue(uint frequency, uint elapsedCounter, uint previousSecond, uint currentSecond)
 		=> frequency != 0 ? elapsedCounter >= frequency : previousSecond != currentSecond;
 
+	internal static bool IsDesktopRefreshDue(bool wasAvailable, bool isAvailable, uint previousSecond, uint currentSecond,
+		uint frequency, uint elapsedCounter) =>
+		wasAvailable != isAvailable || previousSecond != currentSecond || IsRefreshDue(frequency, elapsedCounter, previousSecond, currentSecond);
+
 	internal void SampleIfDue()
 	{
 		var frequency = Platform.GetPerformanceCounterFrequency();
 		var now = frequency != 0 ? Platform.ReadPerformanceCounter() : 0;
-		var second = frequency == 0 ? Platform.GetTime().Second : 0u;
+		var second = frequency == 0 && Platform.TryGetTime(out var time) ? time.Second : 0u;
 		var elapsedCounter = sampled && frequency != 0 ? (now - lastSampleTime) & Platform.GetPerformanceCounterMask() : 0;
 		if (sampled && !IsRefreshDue(frequency, elapsedCounter, lastSampleSecond, second))
 			return;

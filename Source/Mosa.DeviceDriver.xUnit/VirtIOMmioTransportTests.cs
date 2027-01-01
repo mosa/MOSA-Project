@@ -106,6 +106,23 @@ public sealed class VirtIOMmioTransportTests
 	}
 
 	[Fact]
+	public void ConfigurationWritesUseNaturalWidthAndBounds()
+	{
+		var registers = new FakeVirtIOMmioRegisters();
+		var transport = Create(registers);
+
+		transport.WriteConfig8(0, 0x11);
+		transport.WriteConfig16(2, 0x3322);
+		transport.WriteConfig32(4, 0x77665544);
+
+		Assert.Equal(0x11u, transport.ReadConfig8(0));
+		Assert.Equal(0x3322u, transport.ReadConfig16(2));
+		Assert.Equal(0x77665544u, transport.ReadConfig32(4));
+		Assert.Throws<ArgumentException>(() => transport.WriteConfig16(1, 0));
+		Assert.Throws<ArgumentOutOfRangeException>(() => transport.WriteConfig32(0x1FFC, 0));
+	}
+
+	[Fact]
 	public void GenerationCheckedConfigurationRetries()
 	{
 		var registers = new FakeVirtIOMmioRegisters();
@@ -175,6 +192,9 @@ public sealed class VirtIOMmioTransportTests
 		Assert.Throws<ObjectDisposedException>(() => transport.ReadConfig16(0));
 		Assert.Throws<ObjectDisposedException>(() => transport.ReadConfig32(0));
 		Assert.Throws<ObjectDisposedException>(() => transport.ReadConfig64(0));
+		Assert.Throws<ObjectDisposedException>(() => transport.WriteConfig8(0, 0));
+		Assert.Throws<ObjectDisposedException>(() => transport.WriteConfig16(0, 0));
+		Assert.Throws<ObjectDisposedException>(() => transport.WriteConfig32(0, 0));
 		Assert.Throws<ObjectDisposedException>(() => transport.ReadInterruptStatus());
 		Assert.Throws<ObjectDisposedException>(() => transport.AcknowledgeInterrupt(1));
 		Assert.Throws<ObjectDisposedException>(() => transport.Reset());

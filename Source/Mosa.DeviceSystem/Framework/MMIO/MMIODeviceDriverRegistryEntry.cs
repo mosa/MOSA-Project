@@ -2,6 +2,8 @@
 
 namespace Mosa.DeviceSystem.Framework.MMIO;
 
+public delegate BaseDeviceDriver InstantiateMMIODeviceDriver(MMIODeviceConfiguration configuration);
+
 /// <summary>
 /// Matches a driver to an MMIO device using its subsystem identifiers.
 /// </summary>
@@ -14,6 +16,11 @@ public class MMIODeviceDriverRegistryEntry : DeviceDriverRegistryEntry
 	public uint VendorID { get; set; }
 
 	public bool MatchVendorID { get; set; }
+
+	public InstantiateMMIODeviceDriver ConfigurationFactory { get; set; }
+
+	public BaseDeviceDriver CreateDevice(MMIODeviceConfiguration configuration) =>
+		ConfigurationFactory == null ? Factory() : ConfigurationFactory(configuration);
 
 	public bool IsMatch(MMIODeviceConfiguration configuration, uint deviceID, uint vendorID)
 	{

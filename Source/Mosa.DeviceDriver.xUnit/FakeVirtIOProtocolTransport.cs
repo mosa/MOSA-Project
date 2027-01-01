@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using Mosa.DeviceDriver.VirtIO;
+using Mosa.DeviceDriver.VirtIO.Devices;
 
 namespace Mosa.DeviceDriver.xUnit;
 
@@ -31,6 +32,10 @@ internal sealed class FakeVirtIOProtocolTransport : IVirtIOTransport
 	public uint[] DriverFeatures { get; } = new uint[2];
 
 	public byte[] Configuration { get; } = new byte[256];
+
+	public Dictionary<(byte Select, byte Subselect), byte[]> InputConfigurations { get; } = new Dictionary<(byte, byte), byte[]>();
+
+	public uint QueueMaximumSize { get; set; } = 8;
 
 	public List<string> Operations { get; } = new List<string>();
 
@@ -66,7 +71,7 @@ internal sealed class FakeVirtIOProtocolTransport : IVirtIOTransport
 			ready = false;
 			return false;
 		}
-		maximumSize = 8;
+		maximumSize = QueueMaximumSize;
 		ready = queue.Ready;
 		return true;
 	}
@@ -94,13 +99,49 @@ internal sealed class FakeVirtIOProtocolTransport : IVirtIOTransport
 
 	public uint ReadConfigGeneration() => 0;
 
-	public byte ReadConfig8(uint offset) => Configuration[offset];
+	public byte ReadConfig8(uint offset)
+	{
+		if (InputConfigurations.Count == 0)
+			return Configuration[offset];
+		if (offset == VirtIOInputProtocol.ConfigSelect)
+			return Configuration[offset];
+		if (offset == VirtIOInputProtocol.ConfigSubselect)
+			return Configuration[offset];
+		var key = (Configuration[VirtIOInputProtocol.ConfigSelect], Configuration[VirtIOInputProtocol.ConfigSubselect]);
+		if (!InputConfigurations.TryGetValue(key, out var payload))
+			payload = Array.Empty<byte>();
+		if (offset == VirtIOInputProtocol.ConfigSize)
+			return (byte)payload.Length;
+		if (offset < VirtIOInputProtocol.ConfigPayload)
+			return 0;
+		var index = offset - VirtIOInputProtocol.ConfigPayload;
+		return index < payload.Length ? payload[index] : (byte)0;
+	}
 
 	public ushort ReadConfig16(uint offset) => (ushort)(ReadConfig8(offset) | ReadConfig8(offset + 1) << 8);
 
 	public uint ReadConfig32(uint offset) => ReadConfig16(offset) | (uint)ReadConfig16(offset + 2) << 16;
 
 	public ulong ReadConfig64(uint offset) => ReadConfig32(offset) | (ulong)ReadConfig32(offset + 4) << 32;
+
+	public void WriteConfig8(uint offset, byte value)
+	{
+		Configuration[offset] = value;
+		if (offset == VirtIOInputProtocol.ConfigSize && InputConfigurations.Count != 0)
+			throw new InvalidOperationException("Input configuration size is read-only");
+	}
+
+	public void WriteConfig16(uint offset, ushort value)
+	{
+		WriteConfig8(offset, (byte)value);
+		WriteConfig8(offset + 1, (byte)(value >> 8));
+	}
+
+	public void WriteConfig32(uint offset, uint value)
+	{
+		WriteConfig16(offset, (ushort)value);
+		WriteConfig16(offset + 2, (ushort)(value >> 16));
+	}
 
 	public uint ReadInterruptStatus() => 0;
 
@@ -142,6 +183,10 @@ internal sealed class FakeVirtIOProtocolTransport : IVirtIOTransport
 		used.Write32(usedOffset + 4, length);
 		used.Write16(2, (ushort)(usedIndex + 1));
 	}
+
+	public uint GetQueueSize(ushort index) => queues[index].Size;
+
+	public VirtIOQueueAddresses GetQueueAddresses(ushort index) => queues[index].Addresses;
 
 	private sealed class QueueState
 	{

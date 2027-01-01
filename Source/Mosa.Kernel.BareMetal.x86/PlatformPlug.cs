@@ -278,15 +278,18 @@ public static class PlatformPlug
 	[Plug("Mosa.Kernel.BareMetal.Platform::IsQemuMicrovmLegacyTimerProfile")]
 	public static bool IsQemuMicrovmLegacyTimerProfile() => QemuFirmwareConfiguration.TryGetMicrovmLegacyTimerProfile(out var supported) && supported;
 
-	[Plug("Mosa.Kernel.BareMetal.Platform::GetTime")]
-	public static Time GetTime() => new(
-		RTC.BCDToBinary(RTC.Second),
-		RTC.BCDToBinary(RTC.Minute),
-		RTC.BCDToBinary(RTC.Hour),
-		RTC.BCDToBinary(RTC.Day),
-		RTC.BCDToBinary(RTC.Month),
-		(ushort)(RTC.BCDToBinary(RTC.Century) * 100 + RTC.BCDToBinary(RTC.Year))
-	);
+	[Plug("Mosa.Kernel.BareMetal.Platform::TryGetTime")]
+	public static bool TryGetTime(out Time time)
+	{
+		time = new(
+			RTC.BCDToBinary(RTC.Second),
+			RTC.BCDToBinary(RTC.Minute),
+			RTC.BCDToBinary(RTC.Hour),
+			RTC.BCDToBinary(RTC.Day),
+			RTC.BCDToBinary(RTC.Month),
+			(ushort)(RTC.BCDToBinary(RTC.Century) * 100 + RTC.BCDToBinary(RTC.Year)));
+		return true;
+	}
 
 	[NoSafePoint]
 	public static class PageTablePlug
