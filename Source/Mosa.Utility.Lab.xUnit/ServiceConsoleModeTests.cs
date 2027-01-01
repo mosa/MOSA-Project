@@ -41,13 +41,13 @@ public class ServiceConsoleModeTests
 		var port = UnusedPort();
 		Directory.CreateDirectory(home);
 		File.WriteAllText(Path.Combine(home, "lab.script"), "register name=vm kind=virtual-qemu arch=x86\n");
-		var args = new List<string> { "-service", "--home", home, "--port", port.ToString() };
+		var args = new List<string> { "-service", "-home", home, "-port", port.ToString(), "-bind", "127.0.0.1", "-no-template-library" };
 
 		if (noAutorun)
-			args.Add("--no-autorun");
+			args.Add("-no-autorun");
 
 		if (noPowerRegistry)
-			args.Add("--no-power-registry");
+			args.Add("-no-power-registry");
 
 		using var process = Start(args.ToArray());
 
@@ -60,6 +60,9 @@ public class ServiceConsoleModeTests
 			using (var writer = new StreamWriter(client.GetStream()) { AutoFlush = true })
 			{
 				Assert.StartsWith("* lab ready", await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
+				var acknowledgement = await process.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5));
+				Assert.StartsWith("Connection accepted: session=", acknowledgement);
+				Assert.Contains(" from=127.0.0.1:", acknowledgement);
 				await writer.WriteLineAsync("list devices");
 				var lines = new List<string>();
 				string line;
@@ -76,7 +79,7 @@ public class ServiceConsoleModeTests
 			}
 
 			Assert.False(process.HasExited);
-			using var shutdown = Start("-shutdown", "--host", "127.0.0.1", "--port", port.ToString());
+			using var shutdown = Start("-shutdown", "-host", "127.0.0.1", "-port", port.ToString());
 			await shutdown.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
 			Assert.Equal(0, shutdown.ExitCode);
 			await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
@@ -97,9 +100,36 @@ public class ServiceConsoleModeTests
 	[InlineData("-shutdown")]
 	public async Task PowerRegistryFlagIsServiceOnly(string mode)
 	{
-		using var process = Start(mode, "--no-power-registry");
+		using var process = Start(mode, "-no-power-registry");
 		await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
 		Assert.Equal(2, process.ExitCode);
+	}
+
+	[Theory]
+	[InlineData("-service", "--home")]
+	[InlineData("-service", "--port")]
+	[InlineData("-service", "--bind")]
+	[InlineData("-service", "--no-autorun")]
+	[InlineData("-service", "--no-template-library")]
+	[InlineData("-service", "--no-power-registry")]
+	[InlineData("-console", "--host")]
+	[InlineData("-console", "--port")]
+	[InlineData("-console", "--script")]
+	[InlineData("-console", "--set")]
+	[InlineData("-console", "--exit-on-disconnect")]
+	[InlineData("-shutdown", "--host")]
+	[InlineData("connect", "--host")]
+	[InlineData("connect", "--port")]
+	[InlineData("connect", "--exit-on-disconnect")]
+	public async Task DoubleDashOptionsAreRejected(string mode, string option)
+	{
+		using var process = Start(mode, option, "unused");
+		await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+		Assert.Equal(2, process.ExitCode);
+		var usage = mode == "connect" ? await process.StandardOutput.ReadToEndAsync() : await process.StandardError.ReadToEndAsync();
+		Assert.Contains("Usage:", usage);
+		Assert.DoesNotContain("--", usage);
 	}
 
 	[Fact]
@@ -113,7 +143,7 @@ public class ServiceConsoleModeTests
 			using var host = LabHost.Start(new LabOptions(home, port, null, null, false));
 			var record = File.ReadAllText(new LabHome(home).InstanceRecordPath);
 			var files = Directory.GetFiles(home).OrderBy(path => path).ToArray();
-			using var process = Start("-service", "--home", home, "--port", port.ToString());
+			using var process = Start("-service", "-home", home, "-port", port.ToString());
 			await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
 			Assert.Equal(0, process.ExitCode);
 			Assert.Equal(record, File.ReadAllText(new LabHome(home).InstanceRecordPath));
@@ -134,7 +164,7 @@ public class ServiceConsoleModeTests
 	public async Task ShutdownWithoutServiceDoesNotWait()
 	{
 		var clock = Stopwatch.StartNew();
-		using var process = Start("-shutdown", "--host", "127.0.0.1", "--port", UnusedPort().ToString());
+		using var process = Start("-shutdown", "-host", "127.0.0.1", "-port", UnusedPort().ToString());
 		await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(4));
 		Assert.Equal(0, process.ExitCode);
 		Assert.True(clock.Elapsed < TimeSpan.FromSeconds(4));
@@ -144,7 +174,7 @@ public class ServiceConsoleModeTests
 	public async Task ConsoleWaitsAtLeastFiveSecondsBeforeStartupTimeout()
 	{
 		var clock = Stopwatch.StartNew();
-		using var process = Start("-console", "--host", "127.0.0.1", "--port", UnusedPort().ToString());
+		using var process = Start("-console", "-host", "127.0.0.1", "-port", UnusedPort().ToString());
 		await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
 		Assert.Equal(2, process.ExitCode);
 		Assert.True(clock.Elapsed >= TimeSpan.FromSeconds(5));
@@ -159,10 +189,10 @@ public class ServiceConsoleModeTests
 		var listener = new TcpListener(IPAddress.Loopback, 0);
 		listener.Start();
 		var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-		var args = new List<string> { "-console", "--host", "127.0.0.1", "--port", port.ToString() };
+		var args = new List<string> { "-console", "-host", "127.0.0.1", "-port", port.ToString() };
 
 		if (script)
-			args.AddRange(new[] { "--script", "unused.script" });
+			args.AddRange(new[] { "-script", "unused.script" });
 
 		using var process = Start(args.ToArray());
 
@@ -189,7 +219,7 @@ public class ServiceConsoleModeTests
 	{
 		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
 		var port = UnusedPort();
-		using var process = Start("-console", "--host", "127.0.0.1", "--port", port.ToString());
+		using var process = Start("-console", "-host", "127.0.0.1", "-port", port.ToString());
 
 		try
 		{
@@ -211,15 +241,22 @@ public class ServiceConsoleModeTests
 		}
 	}
 
-	[Fact]
-	public async Task ShutdownCommandStopsRunningService()
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task ShutdownCommandStopsRunningService(bool explicitLocalhost)
 	{
 		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
 
 		try
 		{
 			using var host = LabHost.Start(new LabOptions(home, 0, null, null, false));
-			using var process = Start("-shutdown", "--host", "127.0.0.1", "--port", host.BoundPort.ToString());
+			var args = new List<string> { "-shutdown", "-port", host.BoundPort.ToString() };
+
+			if (explicitLocalhost)
+				args.AddRange(new[] { "-host", "localhost" });
+
+			using var process = Start(args.ToArray());
 			await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
 			Assert.Equal(0, process.ExitCode);
 			await host.Completion.WaitAsync(TimeSpan.FromSeconds(5));
@@ -231,8 +268,10 @@ public class ServiceConsoleModeTests
 		}
 	}
 
-	[Fact]
-	public async Task ScriptConsoleUsesServiceAndExitsWithoutStoppingIt()
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task ScriptConsoleUsesServiceAndExitsWithoutStoppingIt(bool explicitLocalhost)
 	{
 		var root = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
 		Directory.CreateDirectory(root);
@@ -242,12 +281,44 @@ public class ServiceConsoleModeTests
 			var script = Path.Combine(root, "setup.script");
 			await File.WriteAllTextAsync(script, "register name=@name kind=virtual-qemu arch=x86\nexit\ninvalid-command\n");
 			using var host = LabHost.Start(new LabOptions(Path.Combine(root, "home"), 0, null, null, false));
-			using var process = Start("--host", "127.0.0.1", "--port", host.BoundPort.ToString(), "--script", script, "--set", "name=vm");
+			var args = new List<string> { "-port", host.BoundPort.ToString(), "-script", script, "-set", "name=vm" };
+
+			if (explicitLocalhost)
+				args.AddRange(new[] { "-host", "localhost" });
+
+			using var process = Start(args.ToArray());
 			await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
 			Assert.Equal(0, process.ExitCode);
 			Assert.Contains("registered", await process.StandardOutput.ReadToEndAsync());
 			Assert.NotNull(host.Devices.Find("vm"));
 			Assert.False(host.Completion.IsCompleted);
+		}
+		finally
+		{
+			if (Directory.Exists(root))
+				Directory.Delete(root, true);
+		}
+	}
+
+	[Fact]
+	public async Task LocalhostConnectsToIpv6OnlyService()
+	{
+		if (!Socket.OSSupportsIPv6)
+			return;
+
+		var root = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
+		Directory.CreateDirectory(root);
+
+		try
+		{
+			var script = Path.Combine(root, "status.script");
+			await File.WriteAllTextAsync(script, "list devices\n");
+			using var host = LabHost.Start(new LabOptions(Path.Combine(root, "home"), 0, "::1", null, false));
+			using var process = Start("-console", "-host", "localhost", "-port", host.BoundPort.ToString(), "-script", script);
+
+			await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+			Assert.Equal(0, process.ExitCode);
+			Assert.Contains("OK devices=0", await process.StandardOutput.ReadToEndAsync());
 		}
 		finally
 		{
@@ -267,7 +338,7 @@ public class ServiceConsoleModeTests
 		var listener = new TcpListener(IPAddress.Loopback, 0);
 		listener.Start();
 		var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-		using var process = Start("-console", "--host", "127.0.0.1", "--port", port.ToString(), "--script", path);
+		using var process = Start("-console", "-host", "127.0.0.1", "-port", port.ToString(), "-script", path);
 
 		try
 		{
@@ -297,19 +368,27 @@ public class ServiceConsoleModeTests
 	}
 
 	[Theory]
-	[InlineData("quit")]
-	[InlineData("exit")]
-	public async Task ConsoleExitLeavesServiceRunning(string command)
+	[InlineData("-console", "quit", false)]
+	[InlineData("-console", "quit", true)]
+	[InlineData("connect", "exit", false)]
+	[InlineData("connect", "exit", true)]
+	public async Task ConsoleExitLeavesServiceRunning(string mode, string command, bool explicitLocalhost)
 	{
 		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
 
 		try
 		{
 			using var host = LabHost.Start(new LabOptions(home, 0, null, null, false));
-			using var process = Start("-console", "--host", "127.0.0.1", "--port", host.BoundPort.ToString());
+			var args = new List<string> { mode, "-port", host.BoundPort.ToString() };
+
+			if (explicitLocalhost)
+				args.AddRange(new[] { "-host", "LOCALHOST" });
+
+			using var process = Start(args.ToArray());
 			await process.StandardInput.WriteLineAsync(command);
 			await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
 			Assert.Equal(0, process.ExitCode);
+			Assert.Contains("(connected)", await process.StandardOutput.ReadToEndAsync());
 			Assert.False(host.Completion.IsCompleted);
 		}
 		finally

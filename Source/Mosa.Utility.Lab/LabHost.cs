@@ -39,6 +39,8 @@ public sealed class LabHost : IDisposable
 
 	public int BoundPort { get; private set; }
 
+	public event Action<int, string> ConnectionAccepted;
+
 	// The lab's LAN address, carried in limine.conf for the OS
 	// connect-back (spec 14.1): the first non-loopback IPv4 of this
 	// host, or loopback when there is none.
@@ -1018,7 +1020,7 @@ public sealed class LabHost : IDisposable
 			Pxe.EnsureStarted();
 		LabIp = DetectLabIp();
 
-		// Bind (spec 4.4): loopback unless --bind says otherwise.
+		// Bind (spec 4.4): loopback unless -bind says otherwise.
 		var address = options.BindAddress == null
 			? System.Net.IPAddress.Loopback
 			: System.Net.IPAddress.Parse(options.BindAddress);
@@ -1036,8 +1038,11 @@ public sealed class LabHost : IDisposable
 			while (!disposed)
 			{
 				var client = await listener.AcceptTcpClientAsync();
+				var remoteEndpoint = client.Client.RemoteEndPoint?.ToString() ?? "unknown";
 				var session = new Session(this, client, System.Threading.Interlocked.Increment(ref nextSessionId));
 				AdmitSession(session);
+				log.Write("session", $"connection accepted session={session.Id} from={remoteEndpoint}");
+				ConnectionAccepted?.Invoke(session.Id, remoteEndpoint);
 			}
 		}
 		catch (Exception exception) when (exception is System.Net.Sockets.SocketException or ObjectDisposedException)

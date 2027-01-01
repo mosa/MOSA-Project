@@ -13,7 +13,7 @@ internal static class ConsoleLauncher
 	{
 		if (!OperatingSystem.IsWindows())
 		{
-			host.Log.Write("console", "--console is unsupported on this platform.");
+			host.Log.Write("console", "-console is unsupported on this platform.");
 			return;
 		}
 
@@ -48,13 +48,13 @@ internal static class ConsoleLauncher
 			start.ArgumentList.Add(assembly ?? throw new LabException("console-launch", "Cannot determine the lab assembly path."));
 
 		start.ArgumentList.Add("connect");
-		start.ArgumentList.Add("--host");
+		start.ArgumentList.Add("-host");
 		start.ArgumentList.Add(address);
-		start.ArgumentList.Add("--port");
+		start.ArgumentList.Add("-port");
 		start.ArgumentList.Add(port.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
 		if (automated)
-			start.ArgumentList.Add("--exit-on-disconnect");
+			start.ArgumentList.Add("-exit-on-disconnect");
 
 		return start;
 	}

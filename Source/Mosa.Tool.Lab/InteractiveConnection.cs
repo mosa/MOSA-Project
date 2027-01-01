@@ -141,13 +141,13 @@ internal sealed class InteractiveConnection : IDisposable
 			if (client != null)
 				return true;
 
-			var candidate = new TcpClient();
+			TcpClient candidate = null;
 
 			try
 			{
 				using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
 				timeout.CancelAfter(TimeSpan.FromSeconds(2));
-				await candidate.ConnectAsync(host, port, timeout.Token);
+				candidate = await Program.ConnectAsync(host, port, timeout.Token);
 				var stream = candidate.GetStream();
 				var reader = new StreamReader(stream);
 				var newWriter = new StreamWriter(stream) { AutoFlush = true };
@@ -177,7 +177,7 @@ internal sealed class InteractiveConnection : IDisposable
 			}
 			catch (Exception exception) when (exception is SocketException or IOException or OperationCanceledException)
 			{
-				candidate.Dispose();
+				candidate?.Dispose();
 
 				if (cancellation.IsCancellationRequested)
 					throw;

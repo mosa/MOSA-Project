@@ -27,6 +27,9 @@ public class ClrModuleLoader : IModuleLoader
 	{
 		var fullpath = FileFinder.Find(file, Resolver.PostSearchPaths);
 
+		if (fullpath == null)
+			throw new FileNotFoundException($"Assembly '{file}' was not found in the current directory or configured search paths.", file);
+
 		var module = ModuleDefMD.Load(fullpath, Resolver.DefaultModuleContext);
 		module.EnableTypeDefFindCache = true;
 

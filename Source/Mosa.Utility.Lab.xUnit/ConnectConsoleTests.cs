@@ -60,10 +60,10 @@ public class ConnectConsoleTests
 	public void SpawnedConsoleArgumentsReflectLabMode(bool automated)
 	{
 		var start = ConsoleLauncher.CreateStartInfo("Mosa.Tool.Lab.exe", null, "127.0.0.2", 4321, automated);
-		var expected = new List<string> { "connect", "--host", "127.0.0.2", "--port", "4321" };
+		var expected = new List<string> { "connect", "-host", "127.0.0.2", "-port", "4321" };
 
 		if (automated)
-			expected.Add("--exit-on-disconnect");
+			expected.Add("-exit-on-disconnect");
 
 		Assert.Equal(expected, start.ArgumentList);
 		Assert.True(start.UseShellExecute);
@@ -104,11 +104,11 @@ public class ConnectConsoleTests
 		var start = new System.Diagnostics.ProcessStartInfo("dotnet") { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
 		start.ArgumentList.Add(typeof(InteractiveConnection).Assembly.Location);
 		start.ArgumentList.Add("connect");
-		start.ArgumentList.Add("--host");
+		start.ArgumentList.Add("-host");
 		start.ArgumentList.Add("127.0.0.1");
-		start.ArgumentList.Add("--port");
+		start.ArgumentList.Add("-port");
 		start.ArgumentList.Add(port.ToString(System.Globalization.CultureInfo.InvariantCulture));
-		start.ArgumentList.Add("--exit-on-disconnect");
+		start.ArgumentList.Add("-exit-on-disconnect");
 		using var process = System.Diagnostics.Process.Start(start);
 
 		try
