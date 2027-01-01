@@ -22,6 +22,7 @@
    :maxdepth: 2
 
    tool-compiler
+   tool-composer
    tool-launcher
    tool-launcher-console
    tool-lab
