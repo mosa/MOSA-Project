@@ -8,47 +8,91 @@ namespace Mosa.Utility.Composer.xUnit;
 public class CompilerHandlerTests
 {
 	[Theory]
-	[InlineData("kernel-x86.bin", "x86")]
-	[InlineData("kernel-x64.bin", "x64")]
-	[InlineData("MOSA-ARM32.BIN", "arm32")]
-	[InlineData("kernel-arm64.bin", "arm64")]
-	public void PlatformComesFromTheKernelFilename(string fileName, string expectedPlatform)
+	[InlineData("kernel-x64.bin", 3, "x86")]
+	[InlineData("kernel-no-platform.bin", 62, "x64")]
+	[InlineData("MOSA-ARM32.BIN", 40, "arm32")]
+	[InlineData("kernel-no-platform.bin", 183, "arm64")]
+	[InlineData("kernel-no-platform.bin", 243, "riscv64")]
+	public void PlatformComesFromTheElfMachine(string fileName, ushort machine, string expectedPlatform)
 	{
 		using var folder = new TempFolder();
-		var path = folder.WriteFile(fileName, Fixtures.SeededKernel(64));
+		var path = folder.WriteFile(fileName, Fixtures.ElfKernel(64, machine));
 
 		var container = new VirtualContainer();
-		new KernelFileHandler(path).Apply(container);
+		var handler = new KernelFileHandler(path);
+		handler.Apply(container);
 
 		Assert.Equal(fileName, container.GetValue("kernel"));
 		Assert.Equal(expectedPlatform, container.GetValue("platform"));
+		Assert.Empty(handler.Warnings);
 
-		// The kernel is carried as a reference to the loose file.
 		var kernel = container.GetFile(fileName);
 		Assert.NotNull(kernel);
 		Assert.Equal(64, kernel.Length);
 	}
 
 	[Fact]
-	public void ExplicitPlatformWinsOverTheFilename()
+	public void BigEndianElfMachineIsRecognized()
 	{
 		using var folder = new TempFolder();
-		var path = folder.WriteFile("kernel-x86.bin", Fixtures.SeededKernel(64));
+		var path = folder.WriteFile("kernel.bin", Fixtures.ElfKernel(64, 243, bigEndian: true));
 
 		var container = new VirtualContainer();
-		new KernelFileHandler(path, "x64").Apply(container);
+		new KernelFileHandler(path).Apply(container);
 
-		Assert.Equal("x64", container.GetValue("platform"));
+		Assert.Equal("riscv64", container.GetValue("platform"));
 	}
 
 	[Fact]
-	public void NoPlatformInTheFilenameFails()
+	public void ExplicitPlatformMismatchWarnsAndUsesTheElfPlatform()
 	{
 		using var folder = new TempFolder();
-		var path = folder.WriteFile("kernel.bin", Fixtures.SeededKernel(64));
+		var path = folder.WriteFile("kernel.bin", Fixtures.ElfKernel(64, 3));
+		var handler = new KernelFileHandler(path, "x64");
+		var container = new VirtualContainer();
 
-		var exception = Assert.Throws<InvalidOperationException>(() => new KernelFileHandler(path).Apply(new VirtualContainer()));
-		Assert.Contains("-platform", exception.Message);
+		handler.Apply(container);
+
+		Assert.Equal("x86", container.GetValue("platform"));
+		Assert.Contains("does not match", Assert.Single(handler.Warnings));
+	}
+
+	[Fact]
+	public void ExplicitMatchingPlatformDoesNotWarn()
+	{
+		using var folder = new TempFolder();
+		var path = folder.WriteFile("kernel.bin", Fixtures.ElfKernel(64, 62));
+		var handler = new KernelFileHandler(path, "X64");
+
+		handler.Apply(new VirtualContainer());
+
+		Assert.Empty(handler.Warnings);
+	}
+
+	[Theory]
+	[InlineData(0)]
+	[InlineData(999)]
+	public void UnknownElfMachineLeavesPlatformUnset(int machine)
+	{
+		using var folder = new TempFolder();
+		var path = folder.WriteFile("kernel-x86.bin", Fixtures.ElfKernel(64, (ushort)machine));
+		var container = new VirtualContainer();
+
+		new KernelFileHandler(path, "x64").Apply(container);
+
+		Assert.Null(container.GetValue("platform"));
+	}
+
+	[Fact]
+	public void NonElfKernelFilenameDoesNotProvidePlatform()
+	{
+		using var folder = new TempFolder();
+		var path = folder.WriteFile("kernel-x86.bin", Fixtures.SeededKernel(64));
+		var container = new VirtualContainer();
+
+		new KernelFileHandler(path).Apply(container);
+
+		Assert.Null(container.GetValue("platform"));
 	}
 
 	[Fact]

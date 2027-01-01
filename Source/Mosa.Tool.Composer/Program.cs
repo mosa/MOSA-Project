@@ -123,7 +123,11 @@ public static class Program
 			}
 			else if (kernel != null)
 			{
-				new KernelFileHandler(kernel, platform).Apply(container);
+				var handler = new KernelFileHandler(kernel, platform);
+				handler.Apply(container);
+
+				foreach (var warning in handler.Warnings)
+					Console.Error.WriteLine($"Warning: {warning}");
 			}
 
 			if (runsSystemStage)

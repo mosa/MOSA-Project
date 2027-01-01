@@ -245,7 +245,7 @@ public class ImageBuilderTests
 	public void EndToEndGptImageContainsTheKernelAndTheTestFile()
 	{
 		using var folder = new TempFolder();
-		var kernelBytes = Fixtures.SeededKernel(2 << 20);
+		var kernelBytes = Fixtures.ElfKernel(2 << 20, 62);
 		var kernelPath = folder.WriteFile("kernel-x64.bin", kernelBytes);
 
 		var system = new VirtualContainer();
@@ -268,7 +268,7 @@ public class ImageBuilderTests
 	public void EndToEndMbrImageIsBootableWithAFat32Partition()
 	{
 		using var folder = new TempFolder();
-		var kernelBytes = Fixtures.SeededKernel(1 << 20);
+		var kernelBytes = Fixtures.ElfKernel(1 << 20, 3);
 		var kernelPath = folder.WriteFile("kernel-x86.bin", kernelBytes);
 		var container = KernelContainerFromFile(kernelPath);
 
@@ -323,7 +323,7 @@ public class ImageBuilderTests
 	public void RealisticSizeKernelRoundTrips()
 	{
 		using var folder = new TempFolder();
-		var kernelBytes = Fixtures.SeededKernel(12 << 20);
+		var kernelBytes = Fixtures.ElfKernel(12 << 20, 62);
 		var kernelPath = folder.WriteFile("kernel-x64.bin", kernelBytes);
 		var container = KernelContainerFromFile(kernelPath);
 
@@ -355,10 +355,10 @@ public class ImageBuilderTests
 	}
 
 	[Fact]
-	public void LooseKernelPlatformIsInferredFromItsFilename()
+	public void LooseKernelPlatformIsInferredFromItsElfMachine()
 	{
 		using var folder = new TempFolder();
-		var kernelPath = folder.WriteFile("kernel-arm64.bin", Fixtures.SeededKernel(1024));
+		var kernelPath = folder.WriteFile("kernel-x86.bin", Fixtures.ElfKernel(1024, 183));
 		var container = KernelContainerFromFile(kernelPath);
 
 		using var image = new MemoryStream();

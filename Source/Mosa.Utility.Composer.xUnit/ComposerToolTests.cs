@@ -15,7 +15,7 @@ public class ComposerToolTests
 	{
 		using var folder = new TempFolder();
 		var kernelName = "kernel-x64.bin";
-		var kernelBytes = Fixtures.SeededKernel(1024);
+		var kernelBytes = Fixtures.ElfKernel(1024, 62);
 		var inputPath = folder.WriteFile(kernelName, kernelBytes);
 		var outputPath = Path.Combine(folder.Path, "output-image.zip");
 
@@ -74,7 +74,7 @@ public class ComposerToolTests
 	{
 		using var folder = new TempFolder();
 		var kernelName = "kernel-x86.bin";
-		var kernelBytes = Fixtures.SeededKernel(1024);
+		var kernelBytes = Fixtures.ElfKernel(1024, 3);
 		var inputPath = folder.WriteFile(kernelName, kernelBytes);
 		var outputPath = Path.Combine(folder.Path, "output.img");
 
@@ -134,18 +134,31 @@ public class ComposerToolTests
 	}
 
 	[Fact]
-	public void LooseKernelPlatformOptionWinsOverTheFilename()
+	public void LooseKernelPlatformMismatchWarnsAndUsesElfMachine()
 	{
 		using var folder = new TempFolder();
-		var inputPath = folder.WriteFile("kernel-x64.bin", Fixtures.SeededKernel(1024));
+		var inputPath = folder.WriteFile("kernel-x86.bin", Fixtures.ElfKernel(1024, 62));
 		var outputPath = Path.Combine(folder.Path, "output.zip");
+		var originalError = Console.Error;
+		using var capturedError = new StringWriter();
 
-		Assert.Equal(0, Mosa.Tool.Composer.Program.Main(["-kernel", inputPath, "-platform", "x86", "-image", "output.img", "-o", outputPath]));
+		try
+		{
+			Console.SetError(capturedError);
+			Assert.Equal(0, Mosa.Tool.Composer.Program.Main(["-kernel", inputPath, "-platform", "x86", "-image", "output.img", "-o", outputPath]));
+		}
+		finally
+		{
+			Console.SetError(originalError);
+		}
+
+		Assert.Contains("Warning:", capturedError.ToString());
+		Assert.Contains("does not match", capturedError.ToString());
 
 		using var output = ZipFile.OpenRead(outputPath);
 		var manifest = VirtualContainer.FromManifestText(ReadText(output, "image-manifest.txt"));
-		Assert.Equal("x86", manifest.GetValue("platform"));
-		Assert.Equal("mbr", manifest.GetValue("disktype"));
+		Assert.Equal("x64", manifest.GetValue("platform"));
+		Assert.Equal("gpt", manifest.GetValue("disktype"));
 	}
 
 	[Fact]
@@ -191,7 +204,7 @@ public class ComposerToolTests
 		using var folder = new TempFolder();
 		var kernelPath = Path.Combine(folder.Path, "mosa-x86.bin");
 		var outputPath = Path.Combine(folder.Path, "output.zip");
-		File.WriteAllBytes(kernelPath, new byte[2 * 1024 * 1024]);
+		File.WriteAllBytes(kernelPath, Fixtures.ElfKernel(2 * 1024 * 1024, 3));
 
 		Assert.Equal(0, Mosa.Tool.Composer.Program.Main(["-kernel", kernelPath, "-image", "output.img", "-o", outputPath]));
 

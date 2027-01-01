@@ -13,7 +13,7 @@ public class SystemBuilderTests
 {
 	private static VirtualContainer KernelContainer(TempFolder folder, string fileName = "kernel-x64.bin", int length = 256)
 	{
-		var path = folder.WriteFile(fileName, Fixtures.SeededKernel(length));
+		var path = folder.WriteFile(fileName, Fixtures.ElfKernel(length, 62));
 		var container = new VirtualContainer();
 		new KernelFileHandler(path).Apply(container);
 		return container;
@@ -279,19 +279,21 @@ public class SystemBuilderTests
 	}
 
 	[Fact]
-	public void LooseKernelKeepsExplicitAndInferredPlatform()
+	public void LooseKernelKeepsInferredPlatformAndReportsExplicitMismatch()
 	{
 		using var folder = new TempFolder();
-		var path = folder.WriteFile("kernel-x86.bin", [1]);
+		var path = folder.WriteFile("kernel-x86.bin", Fixtures.ElfKernel(64, 3));
 		var inferred = new VirtualContainer();
+		var explicitHandler = new KernelFileHandler(path, "x64");
 		var explicitPlatform = new VirtualContainer();
 		new KernelFileHandler(path).Apply(inferred);
-		new KernelFileHandler(path, "x64").Apply(explicitPlatform);
+		explicitHandler.Apply(explicitPlatform);
 
 		new SystemBuilder().Build(inferred);
 		new SystemBuilder().Build(explicitPlatform);
 
 		Assert.Equal("x86", inferred.GetValue("platform"));
-		Assert.Equal("x64", explicitPlatform.GetValue("platform"));
+		Assert.Equal("x86", explicitPlatform.GetValue("platform"));
+		Assert.Contains("does not match", Assert.Single(explicitHandler.Warnings));
 	}
 }
