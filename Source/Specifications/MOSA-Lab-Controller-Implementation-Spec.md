@@ -92,6 +92,7 @@ One executable, two modes:
 lab -service [--home <folder>] [--port <tcp-port>] [--no-autorun]
              [--no-power-registry]
 lab [-console] [--host <host>] [--port <tcp-port>] [--script <file>]
+lab -interactive [--host <host>] [--port <tcp-port>]
 lab -shutdown [--host <host>] [--port <tcp-port>]
 ```
 
@@ -104,6 +105,13 @@ lab -shutdown [--host <host>] [--port <tcp-port>]
 - **`-console` is the client**, and the default when no mode is
   given. It connects to the service and is how work is driven —
   interactively, or by a script it is handed (§15.3).
+- **`-interactive` is the full-screen console client** (§15.5):
+  a live view of every registered device, its status and its
+  caller-set activity (protocol §5.13), and the serial and lab
+  logs, driven from the keyboard. It is a client only — it never
+  starts or stops the service — and it is specified in its own
+  document (`MOSA-Lab-Interactive-Console-Spec.md`), which is
+  expected to change more often than this one.
 - **`-shutdown` is a one-shot control**: it connects to the
   service if one is running, issues the `shutdown` command, and
   exits. If no service answers, it does nothing and exits — it
@@ -692,6 +700,8 @@ power [device=<sel>|all] off [<seconds>|none]
         (timed off: a service-held countdown, protocol §5.4)
 on-disconnect [device=<sel>|all] shutdown|keep
         (per-device disconnect policy, protocol §5.12)
+activity [device=<sel>] status=<word> [description="<text>"] | activity [device=<sel>] clear
+        (caller-set current activity, protocol §5.13)
 wake [device=<sel>] | reboot [device=<sel>] [timeout=<s>]
 shutdown [device=<sel>] [timeout=<s>]   (guest request, protocol §5.6)
 reset [device=<sel>]            (power cycle via its method)
@@ -909,8 +919,7 @@ A device's serial source is one of:
 
 - `rs232` / `ttl` — a host COM port (electrical kind recorded; the lab
   treats bytes identically).
-- `tcp:<host>:<port>` — a serial-over-TCP bridge (the existing
-  HardwareDebugger SerialBridge shape).
+- `tcp:<host>:<port>` — a serial-over-TCP bridge.
 - `udp` — the UDP pseudo-serial (§14): the device has no serial port;
   its OS connects back and presents its token, and that stream *is* its
   serial for capture, streaming, and validation purposes.
@@ -952,6 +961,9 @@ A device's serial source is one of:
   and size checked against the manifest's list.
 - The filed image is **never modified in place** and never booted.
   The lab boots only the instance copy (§13.2).
+- A device's current artifact may instead be a **package** (§13.6):
+  a zip package stored in the device's folder. The package is what
+  is kept; the image is created from it at stage time.
 
 ### 13.2 V1: instance copy + in-place `limine.conf` update
 
@@ -1103,6 +1115,7 @@ is decided by this table, checked at stage time (a refusal is
 | `x86` | `x86` |
 | `arm64` | `arm64` |
 | `arm32` | `arm32` |
+| `riscv64` | `riscv64` |
 
 x64 hardware runs x86 images natively, so an x64 bench machine is
 also an x86 target (the Sandy Bridge OptiPlex 790 can validate
@@ -1156,7 +1169,10 @@ the statics; the script-driven builder is the sophisticated
 form this grows into. The composition code is
 written to the v4 module boundary from the start: it takes
 inputs and produces an image and a report, and knows nothing
-of devices, homes, or lab services.
+of devices, homes, or lab services. **Superseded by §13.6:**
+filing a kernel now files a package, and the Composer — the
+lab's only image-building engine — creates the image from it
+at stage time.
 
 **Script-driven composition — built (2026-12-29).** The
 parser (`CompositionScript`) and builder (`ImageComposer`)
@@ -1177,6 +1193,75 @@ now: an `attribute` line applies to a file an earlier command
 placed (the report notes one that names nothing); long file
 names are whatever the FAT stack does with them; the JSON
 build manifest remains as the interim form alongside.
+
+### 13.6 Composer integration: packages and the shortcut
+
+- **The Composer is the lab's only image-building engine.** The
+  lab hosts `Mosa.Utility.Composer` in-process and drives its
+  runner (Composer integration specification §4–§5). Composition
+  is per selected device, at stage time; QEMU virtual devices
+  are not a special case.
+- **Packages are the stored artifacts.** What a device's folder
+  keeps is zip packages. Supplying only a kernel — `file kernel=`,
+  or a kernel named as the `image=` value of `stage`/`run` —
+  creates the runner's system package and stores it in the
+  device's folder; no image is built at filing time. This
+  replaces §13.5's compose-at-filing. A package filed for a
+  device that already holds one **overwrites** the stored
+  package: packages never merge, and nothing marks a package as
+  an update — the next package replaces the previous one, as
+  filing an image replaces the previous image (§13.1).
+- **The image is created from the package.** At stage time the
+  lab creates the device's image from its package: composing
+  through the Composer from a kernel or system package (Stage 3,
+  the Image Builder — its defaults, plus the §8.5 injection for
+  the device), or unpacking an image package. Where there is a
+  kernel file, the Composer builds the image, and rebuilds it
+  when the kernel is supplied again. The created image files as
+  the device's current image under §13.1's pristine rule, with
+  the Composer record set filed alongside; the composed image's
+  `package-specification.txt`
+  takes the builder's-manifest slot, and the lab generates no
+  specification of its own for a composed image. A failed compose
+  files the record set plus `error.txt` instead of an image,
+  and no boot starts.
+- **Form detection.** Filing, and the `image=` value of
+  `stage`/`run`, work the form out from the file: a package
+  declares itself by the `package-specification.txt` at its root; a loose file
+  carrying a partition table is a disk image; a loose file
+  without one is a kernel.
+- **Platform.** The platform is determined from the kernel — a
+  package's specification, or the kernel file's own ELF header
+  (`EM_386` x86, `EM_X86_64` x64, `EM_ARM` arm32, `EM_AARCH64`
+  arm64, `EM_RISCV` riscv64). `device.txt`'s `platform=` stays
+  the §13.4 ceiling, checked against the determined platform. A
+  platform supplied with a command that disagrees with the
+  determined platform produces a warning; the determined
+  platform is used, and the disagreement never fails a command.
+- **Bootloader supply.** In v1 the bootloader files come with
+  the kernel package — the input carries what the injection
+  needs for its platform. In v2 the lab home folder keeps
+  bootloader material as `package.zip` files, read at compose
+  time. The PXE boot programs stay embedded in the lab service,
+  served from memory. A loose kernel in v1 carries no
+  bootloader files: a device that boots from an image fails at
+  the injection point; a PXE device needs no on-image
+  bootloader files and composes.
+- **A package from an image.** The `package` command (protocol
+  §4.3) creates an image package from the device's current
+  image, stored in the device's folder. Its `package-specification.txt`
+  is read back from the image — partition pairs from the
+  partition table, `kernel=` from the first partition's root,
+  `platform=` from that kernel's ELF header — and is
+  descriptive only: no build record is recoverable from a bare
+  image.
+- **The one exception.** §13.2's in-place boot-configuration
+  update of the instance copy never goes through the Composer.
+  When only a finished image was provided, that update is also
+  the only way its boot configuration changes — there is no
+  kernel to rebuild from.
+- §13.3's build-manifest path is unchanged by this section; it
+  still builds from its manifest.
 
 ## 14. Boot configuration and connect-back
 
@@ -1345,6 +1430,59 @@ a script it is handed, whose commands it issues and whose traffic
   an outage triggers an immediate reconnect attempt; if the service
   is still unreachable the command fails as not-connected and is
   not sent later.
+
+### 15.4 Activity (protocol §5.13)
+
+Each device carries at most one **activity** — the status word
+and description its holding session has set to say what its work
+on the device is (`Debugging`, "Narrowing down why SchedulerInit
+crashed here"). Implementation-side, it is runtime state held
+with the device, beside the `on-disconnect` policy (§15.2):
+
+- Stored as (owning session, status word, description, time set).
+  Never persisted, never written to `device.txt`, never part of a
+  run record — when the lab stops, every activity is gone.
+- Set and clear go through the ordinary lease check: the issuing
+  session must hold the device, exactly as for any mutating
+  command. There is no separate permission.
+- Cleared automatically when the owning session disconnects or
+  its lease lapses (the same moments its leases drop, §15.2),
+  and at teardown. Run completion does not clear it.
+- Set/clear raises the protocol §7 feedback event, so followers
+  — the interactive console above all — see the change as it
+  happens; a client that connects later reads the current
+  activity from `status` / `list devices` / `show`.
+- The `LabClient` surface carries it as a method pair
+  (`SetActivity` / `ClearActivity`) beside the other execution
+  commands, so a programmatic caller (an AI driving a debugging
+  session) sets its activity the same way a human's client does.
+
+### 15.5 The interactive console client
+
+`-interactive` is the executable's full-screen client: a live,
+colored view of the whole lab — every registered device with its
+state, active run, and activity (§15.4) — over the serial and lab
+logs, sized to the terminal it runs in, driven by arrow keys,
+single keys, and a `/` command line, and closed with Shift+Q.
+It exists to *watch* the lab — including work another client
+(Copilot, a script) is driving — and to intervene by hand.
+
+This spec fixes only its contract with the rest of the lab:
+
+- It is a client of the protocol, built on `LabClient` — never
+  on a raw socket — so it receives the multiplexed command,
+  serial, and feedback streams the client library already
+  brokers. It adds no protocol commands and no lab-side state of
+  its own beyond its ordinary session (selection, leases,
+  follows).
+- It never starts, stops, or reconfigures the service; its
+  connection behavior (startup wait, survive-and-reconnect, a
+  reconnect is a new session) is the console's (§15.3), minus
+  `--script` and `--exit-on-disconnect`, which it does not take.
+- Everything else — layout, panes, keys, filters, colors,
+  scrollback — is specified in its own document,
+  `MOSA-Lab-Interactive-Console-Spec.md`, which changes on its
+  own cadence.
 
 ## 16. Process supervision and crash reconciliation
 
@@ -1576,13 +1714,12 @@ process except at startup (§4.1) or when teardown itself is requested.
 ## 21. Repo form: Mosa.Tool.Lab
 
 The lab is a MOSA repo tool, following the repo's established
-Tool/Utility split (the HardwareDebugger and Launcher pattern):
+Tool/Utility split (the Launcher pattern):
 
 ```
 Source/
   Mosa.Tool.Lab/              exe — thin shell: Program.cs, argument
                               parsing, console display (the
-                              Mosa.Tool.HardwareDebugger /
                               Mosa.Tool.Launcher.Console pattern)
   Mosa.Utility.Lab/           the engine: protocol, devices, runs,
                               image/instance handling, supervision (everything in
@@ -1638,6 +1775,14 @@ Consequences:
 - After the copy, the originals and the lab evolve independently; no
   fix is owed in either direction. When the old tools are discarded,
   nothing in the lab breaks.
+- **The HardwareDebugger has since been discarded:**
+  `Mosa.Tool.HardwareDebugger` and `Mosa.Utility.HardwareDebugger`
+  are removed from the repo, with their test project
+  (`Mosa.Utility.UnitTests.xUnit`). As designed above, nothing in
+  the lab referenced them, so nothing in the lab changed; the
+  provenance table is the record of where the copied code came
+  from. The lab's one integration surface is the Composer
+  (Composer integration specification §5).
 
 ### 21.2 What the repo form changes
 
@@ -1712,7 +1857,10 @@ design record until he says to integrate it.
 - **Retention / home teardown policy: settled —
   auto-prune** (§4.3): last N runs per device (N defaults to 1);
   images are not pruned — a device's one current image is replaced
-  at filing time (§13.1). Per-instance lab logs prune with the runs.
+  at filing time (§13.1). The lab's log is a single `lab.log` at
+  the home root, recreated at each startup — only one service
+  owns a home at a time (the home lock, §16.3), so there are no
+  per-instance logs; the log is not pruned.
   Process teardown
   (§4.2) was already total. The inbox folder was dropped the same
   day: images are filed by path, by command (§5, protocol §4.1).

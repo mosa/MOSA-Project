@@ -1199,9 +1199,6 @@ public sealed class LabHost : IDisposable
 
 		home = new LabHome(options.Home);
 
-		var instanceId = InstanceRecord.NewInstanceId();
-		log = new LabLog(home.LogPath(instanceId));
-
 		// The instance record is the home lock (spec 16.3): a record
 		// naming a live instance refuses the start; a stale record is
 		// a crash remnant, reconciled by the Reconciler - which shuts
@@ -1209,14 +1206,14 @@ public sealed class LabHost : IDisposable
 		// the lab's own orphan, and never on a PID match alone.
 		var previous = home.LoadInstanceRecord();
 
+		if (previous != null && previous.IsLive())
+			throw new LabException("home-locked", $"Home {options.Home} is held by live lab instance {previous.InstanceId} on port {previous.Port}.");
+
+		// Opening truncates lab.log, so only after the home is known to be free.
+		log = new LabLog(home.LogPath);
+
 		if (previous != null)
 		{
-			if (previous.IsLive())
-			{
-				log.Dispose();
-				throw new LabException("home-locked", $"Home {options.Home} is held by live lab instance {previous.InstanceId} on port {previous.Port}.");
-			}
-
 			log.Write("lab", $"stale instance record from {previous.InstanceId} (pid {previous.LabPid}) found; reconciling its {previous.Children.Count} recorded child(ren).");
 			Reconciler.Reconcile(home, previous, log);
 			home.ClearInstanceRecord();
@@ -1226,7 +1223,7 @@ public sealed class LabHost : IDisposable
 
 		record = new InstanceRecord
 		{
-			InstanceId = instanceId,
+			InstanceId = InstanceRecord.NewInstanceId(),
 			Port = options.Port,
 			LabPid = process.Id,
 			LabStarted = process.StartTime,

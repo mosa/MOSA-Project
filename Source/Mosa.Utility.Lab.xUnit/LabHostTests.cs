@@ -129,6 +129,67 @@ public class LabHostTests
 	}
 
 	[Fact]
+	public void RestartRecreatesTheSingleLabLog()
+	{
+		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
+		var logPath = Path.Combine(home, "lab.log");
+
+		try
+		{
+			string firstId;
+
+			using (var first = LabHost.Start(new LabOptions(home, 0, null, null, true)))
+			{
+				firstId = first.InstanceId;
+				first.Log.Write("test", "first-service-marker");
+			}
+
+			Assert.Contains("first-service-marker", File.ReadAllText(logPath));
+
+			string secondId;
+
+			using (var second = LabHost.Start(new LabOptions(home, 0, null, null, true)))
+				secondId = second.InstanceId;
+
+			var text = File.ReadAllText(logPath);
+			Assert.DoesNotContain("first-service-marker", text);
+			Assert.DoesNotContain($"instance {firstId} started", text);
+			Assert.Contains($"instance {secondId} started", text);
+			Assert.Equal(logPath, Assert.Single(Directory.GetFiles(home, "*.log")));
+		}
+		finally
+		{
+			if (Directory.Exists(home))
+				Directory.Delete(home, true);
+		}
+	}
+
+	[Fact]
+	public void RefusedStartLeavesTheOwnersLabLogIntact()
+	{
+		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
+		var logPath = Path.Combine(home, "lab.log");
+
+		try
+		{
+			using (var owner = LabHost.Start(new LabOptions(home, 0, null, null, true)))
+			{
+				owner.Log.Write("test", "owner-marker");
+
+				var error = Assert.Throws<LabException>(() => LabHost.Start(new LabOptions(home, 0, null, null, true)));
+				Assert.Equal("home-locked", error.Code);
+			}
+
+			Assert.Contains("owner-marker", File.ReadAllText(logPath));
+		}
+		finally
+		{
+			if (Directory.Exists(home))
+				Directory.Delete(home, true);
+		}
+	}
+
+	[Fact]
 	public async Task ShutdownCommandNotifiesSessionsAndTearsDown()
 	{
 		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));

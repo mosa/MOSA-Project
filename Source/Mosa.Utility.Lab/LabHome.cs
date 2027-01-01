@@ -23,7 +23,7 @@ public sealed class LabHome
 
 	public string PxeFolder => Path.Combine(Root, "pxe");
 
-	public string LogPath(string instanceId) => Path.Combine(Root, $"{instanceId}.log");
+	public string LogPath => Path.Combine(Root, "lab.log");
 
 	public string DeviceFolder(string mac, string name) => Path.Combine(Root, MacAddress.FolderName(mac, name));
 
