@@ -151,29 +151,52 @@ internal static class Program
 		}
 	}
 
-	private static async Task<int> ShutdownAsync(string host, int port)
+	internal static async Task<int> ShutdownAsync(string host, int port)
 	{
+		using var client = new TcpClient();
 		try
 		{
-			using var client = new TcpClient();
-			using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(1));
-			await client.ConnectAsync(host, port, timeout.Token);
-			using var reader = new StreamReader(client.GetStream());
-			using var writer = new StreamWriter(client.GetStream()) { AutoFlush = true };
-			await writer.WriteLineAsync("shutdown");
-
-			while (await reader.ReadLineAsync(timeout.Token) is { } line)
-			{
-				if (line.StartsWith("OK") || line.StartsWith("ERR"))
-					break;
-			}
+			using var connectTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(1));
+			await client.ConnectAsync(host, port, connectTimeout.Token);
 		}
-		catch (Exception exception) when (exception is SocketException or IOException or OperationCanceledException)
+		catch (SocketException exception) when (exception.SocketErrorCode == SocketError.ConnectionRefused)
 		{
 			// Stopping an absent service is a no-op.
+			return 0;
+		}
+		catch (Exception exception) when (exception is SocketException or OperationCanceledException)
+		{
+			Console.Error.WriteLine($"ERR shutdown connection failed: {exception.Message}");
+			return 2;
 		}
 
-		return 0;
+		try
+		{
+			using var acknowledgementTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+			var stream = client.GetStream();
+			await ScriptRunner.ReadConsoleGreetingAsync(stream, acknowledgementTimeout.Token);
+			await stream.WriteAsync("shutdown\n"u8.ToArray(), acknowledgementTimeout.Token);
+			using var reader = new StreamReader(stream);
+
+			while (await reader.ReadLineAsync(acknowledgementTimeout.Token) is { } line)
+			{
+				if (line == "OK lab shutting-down")
+					return 0;
+				if (line.StartsWith("ERR", StringComparison.Ordinal))
+				{
+					Console.Error.WriteLine($"ERR shutdown failed: {line}");
+					return 2;
+				}
+			}
+
+			Console.Error.WriteLine("ERR shutdown failed: service closed the connection without acknowledgement");
+			return 2;
+		}
+		catch (Exception exception) when (exception is IOException or OperationCanceledException or SocketException or LabException)
+		{
+			Console.Error.WriteLine($"ERR shutdown acknowledgement failed: {exception.Message}");
+			return 2;
+		}
 	}
 
 	private static async Task<int> RunScriptAsync(string host, int port, string script, IReadOnlyDictionary<string, string> variables)

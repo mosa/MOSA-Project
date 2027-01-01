@@ -26,4 +26,9 @@
 		<ProjectReference Include="..\Mosa.Compiler.RISCV64\Mosa.Compiler.RISCV64.csproj" />
 	</ItemGroup>
 
+	<ItemGroup>
+		<EmbeddedResource Include="Fixtures\qemu-virt.dtb" LogicalName="Mosa.Compiler.RISCV64.xUnit.qemu-virt.dtb" />
+		<EmbeddedResource Include="Fixtures\opensbi-virt.dtb" LogicalName="Mosa.Compiler.RISCV64.xUnit.opensbi-virt.dtb" />
+	</ItemGroup>
+
 </Project>

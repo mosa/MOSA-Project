@@ -1,6 +1,5 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
-using System.Diagnostics;
 using Mosa.Runtime.RISCV64;
 using Xunit;
 
@@ -34,8 +33,7 @@ public sealed class DeviceTreeTests
 	[Fact]
 	public void QemuVirtDeviceTree_DiscoversBoundedSingleHartInventory()
 	{
-		var path = Environment.GetEnvironmentVariable("MOSA_RISCV64_DTB") ?? CreateQemuDeviceTree();
-		var bytes = File.ReadAllBytes(path);
+		var bytes = LoadDeviceTree("qemu-virt");
 		var success = RISCV64DeviceTree.TryParse(new ArrayReader(bytes), (ulong)bytes.Length, out var inventory);
 		Assert.True(success);
 		Assert.Equal(0x80000000UL, inventory.RamAddress);
@@ -67,8 +65,7 @@ public sealed class DeviceTreeTests
 	[Fact]
 	public void MalformedVirtioMmioRoutesAndRanges_AreRejected()
 	{
-		var path = Environment.GetEnvironmentVariable("MOSA_RISCV64_DTB") ?? CreateQemuDeviceTree();
-		var original = File.ReadAllBytes(path);
+		var original = LoadDeviceTree("qemu-virt");
 		var structureOffset = Read32(original, 8);
 		var structureEnd = structureOffset + Read32(original, 36);
 		var stringsOffset = Read32(original, 12);
@@ -98,8 +95,7 @@ public sealed class DeviceTreeTests
 	[Fact]
 	public void QemuFirmwareConfiguration_IsOptionalAndRequiresCoherentDma()
 	{
-		var path = Environment.GetEnvironmentVariable("MOSA_RISCV64_DTB") ?? CreateQemuDeviceTree("-device ramfb");
-		var bytes = File.ReadAllBytes(path);
+		var bytes = LoadDeviceTree("qemu-virt");
 		Assert.True(RISCV64DeviceTree.TryParse(new StrictReader(bytes), (ulong)bytes.Length, out var inventory));
 		Assert.Equal(0x10100000UL, inventory.FirmwareConfigurationAddress);
 		Assert.Equal(0x18UL, inventory.FirmwareConfigurationSize);
@@ -122,8 +118,7 @@ public sealed class DeviceTreeTests
 	[Fact]
 	public void OpenSbiReservations_AreRetained()
 	{
-		var path = Environment.GetEnvironmentVariable("MOSA_RISCV64_DTB");
-		var bytes = string.IsNullOrWhiteSpace(path) ? AddOpenSbiReservations(File.ReadAllBytes(CreateQemuDeviceTree())) : File.ReadAllBytes(path);
+		var bytes = LoadDeviceTree("opensbi-virt");
 		Assert.True(RISCV64DeviceTree.TryParse(new StrictReader(bytes), (ulong)bytes.Length, out var inventory));
 		Assert.Equal(2u, inventory.ReservationCount);
 		Assert.Equal(0x80000000UL, inventory.GetReservation(0).Address);
@@ -135,7 +130,7 @@ public sealed class DeviceTreeTests
 	[Fact]
 	public void OverlappingAndOverflowingRtcApertures_AreRejected()
 	{
-		var original = File.ReadAllBytes(CreateQemuDeviceTree());
+		var original = LoadDeviceTree("qemu-virt");
 		var structureOffset = Read32(original, 8);
 		var structureEnd = structureOffset + Read32(original, 36);
 		var stringsOffset = Read32(original, 12);
@@ -162,7 +157,7 @@ public sealed class DeviceTreeTests
 	[InlineData(true)]
 	public void DisabledParentPreventsOkayDescendantsFromSatisfyingRequiredInventory(bool statusAfterChild)
 	{
-		var original = File.ReadAllBytes(CreateQemuDeviceTree());
+		var original = LoadDeviceTree("qemu-virt");
 		var modified = AddDisabledSocStatus(original, statusAfterChild);
 
 		Assert.True(RISCV64DeviceTree.TryParse(new StrictReader(original), (ulong)original.Length, out var baseline));
@@ -186,8 +181,7 @@ public sealed class DeviceTreeTests
 	[Fact]
 	public void SizeLimitAndWrongBootHart_AreRejected()
 	{
-		var path = Environment.GetEnvironmentVariable("MOSA_RISCV64_DTB") ?? CreateQemuDeviceTree();
-		var bytes = File.ReadAllBytes(path);
+		var bytes = LoadDeviceTree("qemu-virt");
 		Assert.False(RISCV64DeviceTree.TryParse(new ArrayReader(bytes), 40, out _));
 		Assert.False(RISCV64DeviceTree.TryParse(new ArrayReader(bytes), (ulong)bytes.Length, 1, out _));
 		var declaredSize = (int)Read32(bytes, 4);
@@ -199,8 +193,7 @@ public sealed class DeviceTreeTests
 	[Fact]
 	public void MalformedStructures_AreRejectedWithoutOutOfRangeReads()
 	{
-		var path = Environment.GetEnvironmentVariable("MOSA_RISCV64_DTB") ?? CreateQemuDeviceTree();
-		var original = File.ReadAllBytes(path);
+		var original = LoadDeviceTree("qemu-virt");
 		var structureOffset = Read32(original, 8);
 		var structureSize = Read32(original, 36);
 		var stringsOffset = Read32(original, 12);
@@ -231,8 +224,7 @@ public sealed class DeviceTreeTests
 	[Fact]
 	public void InvalidRoutesAndPoweroffAddresses_AreRejected()
 	{
-		var path = Environment.GetEnvironmentVariable("MOSA_RISCV64_DTB") ?? CreateQemuDeviceTree();
-		var original = File.ReadAllBytes(path);
+		var original = LoadDeviceTree("qemu-virt");
 		var structureOffset = Read32(original, 8);
 		var structureEnd = structureOffset + Read32(original, 36);
 		var stringsOffset = Read32(original, 12);
@@ -532,33 +524,17 @@ public sealed class DeviceTreeTests
 		throw new InvalidOperationException("DTB test property was not found.");
 	}
 
-	private static string CreateQemuDeviceTree(string additionalArguments = null)
+	private static byte[] LoadDeviceTree(string fixture)
 	{
-		var path = Path.Combine(Path.GetTempPath(), $"mosa-riscv64-{Guid.NewGuid():N}.dtb");
-		var start = new ProcessStartInfo("qemu-system-riscv64", $"-machine virt,dumpdtb={path} -m 128M -smp 1 -display none -S {additionalArguments}")
-		{
-			RedirectStandardOutput = true,
-			RedirectStandardError = true,
-		};
-		using var process = Process.Start(start);
-		try
-		{
-			var deadline = DateTime.UtcNow.AddSeconds(5);
-			while (!File.Exists(path) && DateTime.UtcNow < deadline)
-			{
-				if (process.HasExited)
-					break;
-				Thread.Sleep(25);
-			}
-			if (!File.Exists(path))
-				throw new InvalidOperationException("QEMU did not emit a RISC-V device tree.");
-			return path;
-		}
-		finally
-		{
-			if (!process.HasExited)
-				process.Kill(entireProcessTree: true);
-			process.WaitForExit();
-		}
+		var path = Environment.GetEnvironmentVariable("MOSA_RISCV64_DTB");
+		if (!string.IsNullOrWhiteSpace(path))
+			return File.ReadAllBytes(path);
+
+		var resourceName = "Mosa.Compiler.RISCV64.xUnit." + fixture + ".dtb";
+		using var stream = typeof(DeviceTreeTests).Assembly.GetManifestResourceStream(resourceName)
+			?? throw new InvalidOperationException("Missing embedded device-tree fixture: " + resourceName);
+		using var memory = new MemoryStream();
+		stream.CopyTo(memory);
+		return memory.ToArray();
 	}
 }

@@ -934,6 +934,11 @@ public sealed class LabHost : IDisposable
 		lock (sessions)
 			snapshot = sessions.ToArray();
 
+		// Mark completion before the requester can observe its acknowledgement
+		// and return from a startup script. Otherwise a following home script
+		// can run after shutdown was requested but before Completion was set.
+		RequestShutdown("protocol shutdown command");
+
 		foreach (var session in snapshot)
 		{
 			try
@@ -945,8 +950,6 @@ public sealed class LabHost : IDisposable
 				log.Write("session", $"session {session.Id}: could not send shutdown notification: {exception.Message}");
 			}
 		}
-
-		RequestShutdown("protocol shutdown command");
 	}
 
 	public void RequestShutdown(string reason)

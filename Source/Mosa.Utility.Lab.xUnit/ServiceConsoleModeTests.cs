@@ -232,6 +232,64 @@ public class ServiceConsoleModeTests
 	}
 
 	[Fact]
+	public async Task ShutdownWaitsForDelayedAcknowledgement()
+	{
+		var listener = new TcpListener(IPAddress.Loopback, 0);
+		listener.Start();
+		var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+		var server = Task.Run(async () =>
+		{
+			using var client = await listener.AcceptTcpClientAsync();
+			var stream = client.GetStream();
+			await stream.WriteAsync("* lab ready tool=Lab version=1 instance=test home=home port=1\n"u8.ToArray());
+			using var reader = new StreamReader(stream);
+			Assert.Equal("shutdown", await reader.ReadLineAsync());
+			await Task.Delay(1500);
+			await stream.WriteAsync("OK lab shutting-down\n"u8.ToArray());
+		});
+
+		try
+		{
+			Assert.Equal(0, await Program.ShutdownAsync("127.0.0.1", port));
+			await server.WaitAsync(TimeSpan.FromSeconds(5));
+		}
+		finally
+		{
+			listener.Stop();
+		}
+	}
+
+	[Theory]
+	[InlineData("ERR shutdown rejected\n", 2)]
+	[InlineData("", 2)]
+	public async Task ShutdownRejectsErrorOrMissingAcknowledgement(string response, int expected)
+	{
+		var listener = new TcpListener(IPAddress.Loopback, 0);
+		listener.Start();
+		var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+		var server = Task.Run(async () =>
+		{
+			using var client = await listener.AcceptTcpClientAsync();
+			var stream = client.GetStream();
+			await stream.WriteAsync("* lab ready tool=Lab version=1 instance=test home=home port=1\n"u8.ToArray());
+			using var reader = new StreamReader(stream);
+			Assert.Equal("shutdown", await reader.ReadLineAsync());
+			if (response.Length != 0)
+				await stream.WriteAsync(System.Text.Encoding.ASCII.GetBytes(response));
+		});
+
+		try
+		{
+			Assert.Equal(expected, await Program.ShutdownAsync("127.0.0.1", port));
+			await server.WaitAsync(TimeSpan.FromSeconds(5));
+		}
+		finally
+		{
+			listener.Stop();
+		}
+	}
+
+	[Fact]
 	public async Task ScriptConsoleUsesServiceAndExitsWithoutStoppingIt()
 	{
 		var root = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
