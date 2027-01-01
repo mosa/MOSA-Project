@@ -85,6 +85,42 @@ public class LabHostTests
 	}
 
 	[Fact]
+	public void RejectedEphemeralCandidatesRemainReservedDuringSelection()
+	{
+		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
+		var selectedPorts = new List<int>();
+
+		try
+		{
+			using (var host = LabHost.Start(new LabOptions(home, 0, null, null, true), null, PowerSwitchRegistry.Load, port =>
+			{
+				selectedPorts.Add(port);
+
+				if (selectedPorts.Count == 1)
+					throw new System.Net.Sockets.SocketException((int)System.Net.Sockets.SocketError.AccessDenied);
+			}))
+			{
+				Assert.Equal(2, selectedPorts.Count);
+				Assert.NotEqual(selectedPorts[0], selectedPorts[1]);
+				Assert.Equal(selectedPorts[1], host.BoundPort);
+			}
+
+			foreach (var port in selectedPorts)
+			{
+				using var udp = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Any, port));
+				var tcp = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, port);
+				tcp.Start();
+				tcp.Stop();
+			}
+		}
+		finally
+		{
+			if (Directory.Exists(home))
+				Directory.Delete(home, true);
+		}
+	}
+
+	[Fact]
 	public void FixedPortDoesNotRetryWhenUdpIsOccupied()
 	{
 		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));

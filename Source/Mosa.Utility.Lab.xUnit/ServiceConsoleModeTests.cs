@@ -163,11 +163,13 @@ public class ServiceConsoleModeTests
 	[Fact]
 	public async Task ShutdownWithoutServiceDoesNotWait()
 	{
-		// Keep the endpoint reserved without listening so a parallel test cannot
-		// claim the port and make this test connect to an unrelated service.
-		using var reservation = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
-		reservation.Bind(new IPEndPoint(IPAddress.Loopback, 0));
-		var port = ((IPEndPoint)reservation.LocalEndPoint).Port;
+		// Reserve only UDP: Lab uses the same port for talkback, but TCP remains
+		// closed and refuses connections instead of leaving them pending.
+		var listener = new TcpListener(IPAddress.Loopback, 0);
+		listener.Start();
+		var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+		using var reservation = new UdpClient(new IPEndPoint(IPAddress.Any, port));
+		listener.Stop();
 		var clock = Stopwatch.StartNew();
 		using var process = Start("-shutdown", "-host", "127.0.0.1", "-port", port.ToString());
 		await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(4));
@@ -299,6 +301,33 @@ public class ServiceConsoleModeTests
 		finally
 		{
 			listener.Stop();
+		}
+	}
+
+	[Fact]
+	public async Task ShutdownRejectsConnectedServiceWithoutAcknowledgement()
+	{
+		var listener = new TcpListener(IPAddress.Loopback, 0);
+		listener.Start();
+		var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+		var server = Task.Run(async () =>
+		{
+			using var client = await listener.AcceptTcpClientAsync();
+			var stream = client.GetStream();
+			await stream.WriteAsync("* lab ready tool=Lab version=1 instance=test home=home port=1\n"u8.ToArray());
+			using var reader = new StreamReader(stream);
+			Assert.Equal("shutdown", await reader.ReadLineAsync());
+			await Task.Delay(TimeSpan.FromSeconds(6));
+		});
+
+		try
+		{
+			Assert.Equal(2, await Program.ShutdownAsync("127.0.0.1", port));
+		}
+		finally
+		{
+			listener.Stop();
+			await server.WaitAsync(TimeSpan.FromSeconds(10));
 		}
 	}
 
