@@ -33,6 +33,10 @@ public static class StandardImage
 	public static DeviceImage ComposeAndFile(string deviceFolder, string kernelPath, string devicePlatform)
 	{
 		var platform = devicePlatform ?? "x64";
+
+		if (platform == "riscv64")
+			throw new LabException("bad-image", "There is no riscv64 bootloader to compose a disk from; file the kernel with a manifest and set qemu-boot=kernel.");
+
 		var identity = new ImageManifest("mosa", platform, "Default", "", "image", "mosa.img", Array.Empty<ImageManifest.FileEntry>()) { KernelFile = "kernel.bin" };
 		var uefi = platform == "arm64";
 		var kernelBytes = new FileInfo(kernelPath).Length;

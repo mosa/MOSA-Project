@@ -99,7 +99,7 @@ public sealed record DeviceConfig
 		return key switch
 		{
 			"kind" when value is not ("physical" or "virtual-qemu") => $"kind must be physical or virtual-qemu, got \"{value}\".",
-			"platform" when value is not ("x86" or "x64" or "arm32" or "arm64") => $"platform must be x86, x64, arm32, or arm64, got \"{value}\".",
+			"platform" when value is not ("x86" or "x64" or "arm32" or "arm64" or "riscv64") => $"platform must be x86, x64, arm32, arm64, or riscv64, got \"{value}\".",
 			"power-off-after" when !TryPowerOffSeconds(value, out _) => "power-off-after must be nonnegative seconds, no greater than 2147483647, or none.",
 			_ => null,
 		};

@@ -116,6 +116,9 @@ public class ImageTests
 	[InlineData("x86", "x64", false)]
 	[InlineData("arm64", "arm64", true)]
 	[InlineData("arm64", "arm32", false)]
+	[InlineData("riscv64", "riscv64", true)]
+	[InlineData("riscv64", "x64", false)]
+	[InlineData("x64", "riscv64", false)]
 	public void PlatformCeiling(string devicePlatform, string imagePlatform, bool expected)
 	{
 		var image = DeviceImage.FileInto(Path.Combine(Path.GetTempPath(), "MosaLabDev-" + Guid.NewGuid().ToString("N")), MakeLooseSource(imagePlatform), null);
@@ -163,6 +166,62 @@ public class ImageTests
 			var error = Assert.Throws<LabException>(() => lab.Stage("vm"));
 			Assert.Equal("platform-mismatch", error.Code);
 			Assert.Empty(Directory.GetDirectories(home, "instance", SearchOption.AllDirectories));
+		}
+		finally
+		{
+			Directory.Delete(root, true);
+		}
+	}
+
+	[Theory]
+	[InlineData("riscv64", "riscv64", true)]
+	[InlineData("x64", "riscv64", false)]
+	[InlineData("riscv64", "x64", false)]
+	public void RiscV64StagesOnlyOnRiscV64(string devicePlatform, string imagePlatform, bool accepted)
+	{
+		var root = Path.GetFullPath("MosaLabRiscV-" + Guid.NewGuid().ToString("N"));
+		var source = Path.Combine(root, "source");
+		var home = Path.Combine(root, "home");
+		Directory.CreateDirectory(source);
+		File.WriteAllText(Path.Combine(source, "kernel.bin"), "KERNEL");
+		new ImageManifest("Test", imagePlatform, "Debug", "b1", "image", "kernel.bin", Array.Empty<ImageManifest.FileEntry>())
+			.Save(Path.Combine(source, "manifest.txt"));
+
+		try
+		{
+			using var lab = new Lab(new LabOptions(home, 0, null, null, true));
+			lab.Register("vm", new Dictionary<string, string> { ["kind"] = "virtual-qemu", ["platform"] = devicePlatform, ["qemu-boot"] = "kernel" });
+			lab.FileImage("vm", source);
+
+			if (accepted)
+			{
+				lab.Stage("vm");
+				Assert.Single(Directory.GetDirectories(home, "instance", SearchOption.AllDirectories));
+			}
+			else
+			{
+				Assert.Equal("platform-mismatch", Assert.Throws<LabException>(() => lab.Stage("vm")).Code);
+				Assert.Empty(Directory.GetDirectories(home, "instance", SearchOption.AllDirectories));
+			}
+		}
+		finally
+		{
+			Directory.Delete(root, true);
+		}
+	}
+
+	[Fact]
+	public void BareKernelIsNotComposedForRiscV64()
+	{
+		var root = Path.GetFullPath("MosaLabRiscVBare-" + Guid.NewGuid().ToString("N"));
+		Directory.CreateDirectory(root);
+		var kernel = Path.Combine(root, "mosa.bin");
+		File.WriteAllText(kernel, "KERNEL");
+
+		try
+		{
+			var error = Assert.Throws<LabException>(() => DeviceImage.FileInto(Path.Combine(root, "device"), kernel, null, "riscv64"));
+			Assert.Equal("bad-image", error.Code);
 		}
 		finally
 		{

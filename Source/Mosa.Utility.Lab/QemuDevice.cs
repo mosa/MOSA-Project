@@ -56,6 +56,7 @@ public sealed class QemuDevice : IDisposable
 		{
 			"arm64" => "qemu-system-aarch64",
 			"arm32" => "qemu-system-arm",
+			"riscv64" => "qemu-system-riscv64",
 			"x86" => "qemu-system-i386",
 			_ => "qemu-system-x86_64",
 		};
@@ -177,11 +178,12 @@ public sealed class QemuDevice : IDisposable
 		{
 			// The drive form follows the architecture, as the
 			// Launcher's Starter shapes it: ide on x86/x64,
-			// virtio-blk on arm64's virt machine, the machine's
+			// virtio-blk on the arm64 and riscv64 virt machines, the machine's
 			// default on arm32.
 			switch (device.Config.Platform)
 			{
 				case "arm64":
+				case "riscv64":
 					args.Add("-drive");
 					args.Add($"if=none,id=mosa-disk,format=raw,file={artifactPath}");
 					args.Add("-device");

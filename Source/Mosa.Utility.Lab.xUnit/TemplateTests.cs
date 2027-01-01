@@ -19,7 +19,9 @@ public class TemplateTests
 		{
 			using (var host = LabHost.Start(new LabOptions(home, 0, null, null, true)))
 			{
-				Assert.Equal(5, Directory.GetFiles(templates, "*.txt").Length);
+				Assert.Equal(6, Directory.GetFiles(templates, "*.txt").Length);
+								Assert.True(KeyValues.TryParse(File.ReadAllText(Path.Combine(templates, "qemu-base-riscv64.txt")), out var riscv64, out _));
+								Assert.Equal(new Dictionary<string, string> { ["platform"] = "riscv64", ["qemu-machine"] = "virt", ["qemu-cpu"] = "rv64", ["qemu-smp"] = "4", ["qemu-memory"] = "2048" }, riscv64);
 				Assert.Equal("qemu-display=custom\n", File.ReadAllText(Path.Combine(templates, "sdl-display.txt")));
 				Assert.True(KeyValues.TryParse(File.ReadAllText(Path.Combine(templates, "qemu-base-x86.txt")), out var x86, out _));
 				Assert.True(KeyValues.TryParse(File.ReadAllText(Path.Combine(templates, "qemu-base-x64.txt")), out var x64, out _));
@@ -45,6 +47,32 @@ public class TemplateTests
 		finally
 		{
 			Directory.Delete(root, true);
+		}
+	}
+
+	[Fact]
+	public void RiscV64RegistersFromTemplateAndRoundTripsThroughConfig()
+	{
+		var home = Path.Combine(Path.GetTempPath(), "MosaTemplates-" + Guid.NewGuid().ToString("N"));
+
+		try
+		{
+			using var lab = new Lab(new LabOptions(home, 0, null, null, true));
+			lab.Register("rv", new Dictionary<string, string> { ["kind"] = "virtual-qemu", ["template"] = "qemu-base-riscv64" });
+			var shown = lab.Show("rv");
+			Assert.Equal("riscv64", shown["platform"]);
+			Assert.Equal("virt", shown["qemu-machine"]);
+			Assert.Equal("rv64", shown["qemu-cpu"]);
+			Assert.DoesNotContain("qemu-nic", shown.Keys);
+			Assert.DoesNotContain("qemu-firmware", shown.Keys);
+
+			lab.Register("plain", new Dictionary<string, string> { ["kind"] = "virtual-qemu", ["platform"] = "x64" });
+			lab.Config("plain", new Dictionary<string, string> { ["platform"] = "riscv64" });
+			Assert.Equal("riscv64", lab.Show("plain")["platform"]);
+		}
+		finally
+		{
+			Directory.Delete(home, true);
 		}
 	}
 

@@ -4,7 +4,7 @@ namespace Mosa.Utility.Lab;
 
 internal static class DeviceTemplates
 {
-	private static readonly string[] StandardNames = { "qemu-base-x86", "qemu-base-x64", "sdl-display", "gtk-display", "uefi" };
+	private static readonly string[] StandardNames = { "qemu-base-x86", "qemu-base-x64", "qemu-base-riscv64", "sdl-display", "gtk-display", "uefi" };
 
 	public static void Seed(LabHome home, LabLog log)
 	{
