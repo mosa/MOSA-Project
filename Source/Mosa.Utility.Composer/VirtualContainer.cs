@@ -183,21 +183,58 @@ public sealed class VirtualContainer
 
 	internal void MarkManifestMetadata()
 	{
-		foreach (var name in new[] { "kernel-manifest.txt", "system-manifest.txt", "image-manifest.txt" })
+		foreach (var specification in files.Where(file => IsPackageSpecificationName(file.Name)).ToList())
 		{
-			var manifest = GetFile(name);
+			MarkReferencedMetadata([new MetadataCommand(specification.Name)]);
 
-			if (manifest == null)
-				continue;
-
-			MarkReferencedMetadata([new MetadataCommand(name)]);
-
-			using var stream = manifest.OpenRead();
+			using var stream = specification.OpenRead();
 			using var reader = new StreamReader(stream);
 			var content = FromManifestText(reader.ReadToEnd());
 
 			MarkReferencedMetadata(content.Commands.OfType<MetadataCommand>());
 		}
+	}
+
+	internal int NextPackageSpecificationNumber()
+	{
+		var number = 1;
+
+		while (GetFile($"package-specification-{number}.txt") != null)
+			number++;
+
+		return number;
+	}
+
+	internal VirtualFile CarryPackageSpecificationForward()
+	{
+		var specification = GetFile(VirtualPackage.PackageSpecificationName);
+
+		if (specification == null)
+			return null;
+
+		var name = $"package-specification-{NextPackageSpecificationNumber()}.txt";
+		RemoveFile(VirtualPackage.PackageSpecificationName);
+		var carried = VirtualFile.FromStream(name, specification.OpenRead).AsMetadata();
+		Add(carried);
+
+		return carried;
+	}
+
+	internal static bool IsPackageSpecificationName(string name)
+		=> NamesEqual(name, VirtualPackage.PackageSpecificationName)
+			|| TryGetCarriedSpecificationNumber(name, out _);
+
+	internal static bool TryGetCarriedSpecificationNumber(string name, out int number)
+	{
+		const string prefix = "package-specification-";
+		const string suffix = ".txt";
+
+		number = 0;
+
+		return name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+			&& name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)
+			&& int.TryParse(name.AsSpan(prefix.Length, name.Length - prefix.Length - suffix.Length), out number)
+			&& number > 0;
 	}
 
 	/// <summary>

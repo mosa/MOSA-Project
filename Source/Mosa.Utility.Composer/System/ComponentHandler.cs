@@ -7,7 +7,7 @@ namespace Mosa.Utility.Composer.System;
 /// component package, in order, it reads the package's container and
 /// copies it in — the merge of Composer specification §7 step 3. The
 /// component's own specification file is added renamed
-/// component-specification-{n}.txt, in processing order (§7).
+/// package-specification-{n}.txt, in processing order (§7).
 /// </summary>
 public sealed class ComponentHandler : ContainerHandler
 {
@@ -22,36 +22,43 @@ public sealed class ComponentHandler : ContainerHandler
 
 	public override void Apply(VirtualContainer container)
 	{
-		var number = 0;
+		var componentNumber = 0;
 
 		foreach (var component in components)
 		{
-			number++;
+			componentNumber++;
 			var source = component.ReadContainer();
 			var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+			var specifications = source.Files
+				.Where(file => VirtualContainer.IsPackageSpecificationName(file.Name)
+					|| VirtualContainer.NamesEqual(file.Name, component.SpecificationName))
+				.OrderBy(file => VirtualContainer.TryGetCarriedSpecificationNumber(file.Name, out var index) ? index : int.MaxValue)
+				.ToList();
 
 			foreach (var file in source.Files)
 			{
-				if (VirtualContainer.NamesEqual(file.Name, component.SpecificationName))
-				{
-					var renamed = $"component-specification-{number}.txt";
-
-					if (container.GetFile(renamed) != null)
-						throw new InvalidOperationException($"The metadata file '{renamed}' conflicts with another package file.");
-
-					container.Add(VirtualFile.FromStream(renamed, file.OpenRead).AsMetadata());
+				if (specifications.Contains(file))
 					continue;
-				}
 
 				var normalized = VirtualContainer.NormalizeName(file.Name);
 				var candidate = file.Name;
 				var suffix = 0;
 
 				while (container.GetFile(candidate) != null)
-					candidate = $"components\\{number}-{++suffix}\\{normalized}";
+					candidate = $"components\\{componentNumber}-{++suffix}\\{normalized}";
 
 				names[normalized] = candidate;
 				container.Add(candidate == file.Name ? file : VirtualFile.FromStream(candidate, file.OpenRead));
+			}
+
+			foreach (var file in specifications)
+			{
+				var renamed = $"package-specification-{container.NextPackageSpecificationNumber()}.txt";
+
+				if (container.GetFile(renamed) != null)
+					throw new InvalidOperationException($"The metadata file '{renamed}' conflicts with another package file.");
+
+				container.Add(VirtualFile.FromStream(renamed, file.OpenRead).AsMetadata());
 			}
 
 			foreach (var pair in source.NameValues)

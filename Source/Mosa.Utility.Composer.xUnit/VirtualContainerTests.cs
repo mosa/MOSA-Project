@@ -135,10 +135,10 @@ public class VirtualContainerTests
 		container.Add(new FileCommand("mosa.bin"));
 		container.Add(VirtualFile.FromBytes("mosa.bin", [1]));
 
-		var manifest = container.CreateManifest("kernel-manifest.txt");
+		var manifest = container.CreateManifest("package-specification.txt");
 
 		Assert.True(manifest.IsMetadata);
-		Assert.Same(manifest, container.GetFile("kernel-manifest.txt"));
+		Assert.Same(manifest, container.GetFile("package-specification.txt"));
 		Assert.Equal(container.ToManifestText(), Fixtures.ReadAllText(manifest));
 	}
 
@@ -148,13 +148,13 @@ public class VirtualContainerTests
 		var container = new VirtualContainer();
 		container.Add("kernel", "mosa.bin");
 
-		var first = container.CreateManifest("system-manifest.txt");
+		var first = container.CreateManifest("package-specification.txt");
 		container.Add("platform", "x64");
-		var second = container.CreateManifest("system-manifest.txt");
+		var second = container.CreateManifest("package-specification.txt");
 
 		Assert.NotSame(first, second);
-		Assert.Same(second, container.GetFile("system-manifest.txt"));
-		Assert.Single(container.Files, file => file.Name == "system-manifest.txt");
+		Assert.Same(second, container.GetFile("package-specification.txt"));
+		Assert.Single(container.Files, file => file.Name == "package-specification.txt");
 		Assert.Contains("platform=x64", Fixtures.ReadAllText(second));
 	}
 

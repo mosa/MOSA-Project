@@ -36,8 +36,8 @@ public class ComposerCliTests
 
 		using (var archive = ZipFile.Open(input, ZipArchiveMode.Create))
 		{
-			using (var writer = new StreamWriter(archive.CreateEntry("kernel-manifest.txt").Open()))
-				writer.Write("kernel=kernel.bin\nplatform=x86\n");
+			using (var writer = new StreamWriter(archive.CreateEntry("package-specification.txt").Open()))
+				writer.Write("kernel=kernel.bin\nplatform=x86\ncmdline=compiler\n");
 
 			using var stream = archive.CreateEntry("kernel.bin").Open();
 			stream.Write(Fixtures.ElfKernel(1024, 3));
@@ -58,7 +58,7 @@ public class ComposerCliTests
 		Assert.Contains("x86", error);
 
 		using var result = ZipFile.OpenRead(output);
-		using var reader = new StreamReader(result.GetEntry("system-manifest.txt").Open());
+		using var reader = new StreamReader(result.GetEntry("package-specification.txt").Open());
 		Assert.Equal("x86", VirtualContainer.FromManifestText(reader.ReadToEnd()).GetValue("platform"));
 	}
 }

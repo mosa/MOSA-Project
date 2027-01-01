@@ -6,7 +6,7 @@ namespace Mosa.Utility.Composer.Image;
 /// The Image Builder's build handler (last in its chain): resolves the
 /// final file layout, generates the image, and records the build in
 /// the container as built (§8.6) — the container's commands become the
-/// placed layout. The image-manifest file is created from the
+/// placed layout. The package-specification file is created from the
 /// container when the artifact is persisted (CreateManifest).
 /// </summary>
 public sealed class BuildHandler : ContainerHandler

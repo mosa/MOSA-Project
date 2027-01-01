@@ -7,11 +7,21 @@ using Mosa.Utility.Composer.System;
 
 namespace Mosa.Utility.Composer;
 
+/// <summary>Controls which stage consumes a package or specification supplied as the kernel input.</summary>
+public enum ComposerInputStage
+{
+	Auto,
+	Kernel,
+	System
+}
+
 /// <summary>Inputs and optional outputs for a Composer run. Caller-owned streams are left open.</summary>
 public sealed class ComposerRunOptions
 {
 	public string Kernel { get; set; }
 	public string Platform { get; set; }
+	/// <summary>Auto detects carried system provenance; ambiguous inputs default to Kernel.</summary>
+	public ComposerInputStage InputStage { get; set; } = ComposerInputStage.Auto;
 	public string Image { get; set; }
 	public string Specification { get; set; }
 	public string Output { get; set; }
@@ -63,26 +73,59 @@ public sealed class ComposerRunner
 			if (options.Output != null && options.PackageOutput != null)
 				throw new ArgumentException("Specify either an output path or a package output stream, not both.");
 
+			if (!Enum.IsDefined(options.InputStage))
+				throw new ArgumentOutOfRangeException(nameof(options.InputStage), options.InputStage, "Unknown Composer input stage.");
+
+			if (options.InputStage == ComposerInputStage.System && options.Components.Count > 0)
+				throw new InvalidOperationException("Component inputs cannot be combined with InputStage.System; select Kernel to run the System Builder.");
+
 			var runsSystemStage = true;
 			var kernel = options.Kernel;
+
+			if (options.InputStage == ComposerInputStage.System && kernel != null && !IsZip(kernel) && !IsSpecification(kernel))
+				throw new InvalidOperationException("InputStage.System requires a kernel package or specification input, not a loose kernel file.");
 
 			if (kernel != null && (IsZip(kernel) || IsSpecification(kernel)))
 			{
 				VirtualPackage package = IsZip(kernel) ? new ZipVirtualPackage(kernel) : new SpecificationVirtualPackage(kernel);
 				packages.Add(package);
 
-				switch (package.SpecificationName.ToLowerInvariant())
+				var specification = VirtualContainer.FromManifestText(package.ReadSpecificationText());
+				if (specification.GetValue("image") != null)
+					throw new InvalidOperationException("An image package cannot be used as a kernel or system package input.");
+
+				var packageContents = package.ReadContainer();
+				var hasKernelStageDetails = specification.NameValues.Any(pair =>
+					string.Equals(pair.Name, "cmdline", StringComparison.OrdinalIgnoreCase)
+					|| pair.Name.StartsWith("setting ", StringComparison.OrdinalIgnoreCase))
+					|| specification.Commands.OfType<MetadataCommand>().Any();
+				var hasSystemProvenance = packageContents.Files.Any(file =>
+					VirtualContainer.TryGetCarriedSpecificationNumber(file.Name, out _));
+
+				runsSystemStage = options.InputStage switch
 				{
-					case "kernel-manifest.txt":
-						break;
-					case "system-manifest.txt":
-						runsSystemStage = false;
-						break;
-					default:
-						throw new InvalidOperationException($"The package '{kernel}' is not a Composer input: it carries '{package.SpecificationName}' at its root. A kernel package (kernel-manifest.txt) or a system package (system-manifest.txt) is expected.");
+					ComposerInputStage.Kernel => true,
+					ComposerInputStage.System => false,
+					ComposerInputStage.Auto => options.Components.Count > 0 || hasKernelStageDetails || !hasSystemProvenance,
+					_ => throw new ArgumentOutOfRangeException(nameof(options.InputStage), options.InputStage, "Unknown Composer input stage.")
+				};
+
+				container.CopyFrom(packageContents);
+
+				if (!VirtualContainer.NamesEqual(package.SpecificationName, VirtualPackage.PackageSpecificationName))
+				{
+					var inputSpecification = container.GetFile(package.SpecificationName);
+
+					if (inputSpecification != null)
+					{
+						if (container.GetFile(VirtualPackage.PackageSpecificationName) != null)
+							throw new InvalidOperationException($"The package specification '{package.SpecificationName}' conflicts with '{VirtualPackage.PackageSpecificationName}'.");
+
+						container.RemoveFile(inputSpecification.Name);
+						container.Add(VirtualFile.FromStream(VirtualPackage.PackageSpecificationName, inputSpecification.OpenRead).AsMetadata());
+					}
 				}
 
-				container.CopyFrom(package.ReadContainer());
 				PlaceKernelAndPlatformFirst(container);
 
 				var importedPlatform = container.GetValue("platform");
@@ -113,8 +156,8 @@ public sealed class ComposerRunner
 
 				new SystemBuilder().Build(container, components);
 
-				if (options.Image != null)
-					container.CreateManifest("system-manifest.txt");
+				if (options.Image != null && (options.Output != null || options.PackageOutput != null))
+					container.CreateManifest(VirtualPackage.PackageSpecificationName);
 			}
 
 			var hasPackageOutput = options.Output != null || options.PackageOutput != null;
@@ -123,8 +166,8 @@ public sealed class ComposerRunner
 			{
 				if (hasPackageOutput)
 				{
-					if (container.GetFile("system-manifest.txt") == null)
-						container.CreateManifest("system-manifest.txt");
+					if (container.GetFile(VirtualPackage.PackageSpecificationName) == null)
+						container.CreateManifest(VirtualPackage.PackageSpecificationName);
 
 					packageWriteStarted = true;
 					WritePackage(options, container);
@@ -164,7 +207,8 @@ public sealed class ComposerRunner
 					}
 
 					PlacePairFirst(container, "image", options.Image);
-					container.CreateManifest("image-manifest.txt");
+					container.CarryPackageSpecificationForward();
+					container.CreateManifest(VirtualPackage.PackageSpecificationName);
 
 					var imagePackage = new VirtualContainer();
 					imagePackage.Add(VirtualFile.FromBytes(options.Image, memory.ToArray()));
@@ -221,6 +265,9 @@ public sealed class ComposerRunner
 
 	private static void WritePackage(ComposerRunOptions options, VirtualContainer container)
 	{
+		if (container.GetFile(VirtualPackage.PackageSpecificationName) == null)
+			container.CreateManifest(VirtualPackage.PackageSpecificationName);
+
 		if (options.PackageOutput != null)
 			ZipPackageWriter.Write(container, options.PackageOutput);
 		else

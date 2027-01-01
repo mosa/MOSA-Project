@@ -1,4 +1,4 @@
-﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.IO.Compression;
 using System.Text;
@@ -25,21 +25,24 @@ public class ComposerRunnerTests
 
 			using var stream = File.Create(inputPath);
 			using var archive = new ZipArchive(stream, ZipArchiveMode.Create);
-			var manifest = archive.CreateEntry("system-manifest.txt");
+			var manifest = archive.CreateEntry("package-specification.txt");
 
 			using (var writer = new StreamWriter(manifest.Open(), new UTF8Encoding(false)))
-				writer.Write($"kernel={kernelName}\nplatform=x64\nimage=old.img\n");
+				writer.Write($"kernel={kernelName}\nplatform=x64\nfile TEST.TXT\n");
 
 			var kernel = archive.CreateEntry(kernelName);
 
-			using var kernelStream = kernel.Open();
-			kernelStream.Write(kernelBytes);
+			using (var kernelStream = kernel.Open())
+				kernelStream.Write(kernelBytes);
+
+			using var testFile = archive.CreateEntry("TEST.TXT").Open();
+			testFile.Write(Encoding.UTF8.GetBytes("This is a test file."));
 		}
 
 		Assert.True(new ComposerRunner().Run(new() { Kernel = inputPath, Image = "output-image.img", Output = outputPath }).Success);
 
 		using var output = ZipFile.OpenRead(outputPath);
-		var manifestEntry = output.GetEntry("image-manifest.txt");
+		var manifestEntry = output.GetEntry("package-specification.txt");
 		Assert.NotNull(manifestEntry);
 
 		using var reader = new StreamReader(manifestEntry.Open());
@@ -94,22 +97,21 @@ public class ComposerRunnerTests
 		var componentPackage = Path.Combine(folder.Path, "component.zip");
 		var systemPackage = Path.Combine(folder.Path, "system.zip");
 
-		WriteZip(kernelPackage, ("kernel-manifest.txt", "kernel=kernel-x64.bin\nplatform=x64\n"), ("kernel-x64.bin", kernelBytes));
-		WriteZip(componentPackage, ("component-specification.txt", "file payload.txt\n"), ("payload.txt", Encoding.UTF8.GetBytes("payload")));
+		WriteZip(kernelPackage, ("package-specification.txt", "kernel=kernel-x64.bin\nplatform=x64\ncmdline=compiler\n"), ("kernel-x64.bin", kernelBytes));
+		WriteZip(componentPackage, ("package-specification.txt", "file payload.txt\n"), ("payload.txt", Encoding.UTF8.GetBytes("payload")));
 
 		var options = new ComposerRunOptions { Kernel = kernelPackage, Output = systemPackage };
 		options.Components.Add(componentPackage);
 		Assert.True(new ComposerRunner().Run(options).Success);
 
 		using var output = ZipFile.OpenRead(systemPackage);
-		Assert.NotNull(output.GetEntry("system-manifest.txt"));
-		Assert.NotNull(output.GetEntry("kernel-manifest.txt"));
-		Assert.NotNull(output.GetEntry("component-specification-1.txt"));
+		Assert.NotNull(output.GetEntry("package-specification.txt"));
+		Assert.NotNull(output.GetEntry("package-specification-1.txt"));
+		Assert.NotNull(output.GetEntry("package-specification-2.txt"));
 		Assert.NotNull(output.GetEntry("TEST.TXT"));
-		Assert.Null(output.GetEntry("image-manifest.txt"));
 
-		// The system manifest leads with the kernel= and platform= pairs.
-		var manifestEntry = output.GetEntry("system-manifest.txt");
+		// The system specification leads with the kernel= and platform= pairs.
+		var manifestEntry = output.GetEntry("package-specification.txt");
 		using var reader = new StreamReader(manifestEntry.Open());
 		var pairs = SpecificationText.Parse(reader.ReadToEnd()).OfType<NameValueItem>().ToList();
 		Assert.Equal("kernel", pairs[0].Name);
@@ -119,13 +121,87 @@ public class ComposerRunnerTests
 	}
 
 	[Fact]
+	public void MinimalKernelPackageRunsSystemStageAndIncludesComponent()
+	{
+		using var folder = new TempFolder();
+		var kernelPackage = Path.Combine(folder.Path, "kernel.zip");
+		var componentPackage = Path.Combine(folder.Path, "component.zip");
+		var systemPackage = Path.Combine(folder.Path, "system.zip");
+
+		WriteZip(kernelPackage, ("package-specification.txt", "kernel=kernel.bin\nplatform=x64\nfile TEST.TXT\n"),
+			("kernel.bin", Fixtures.SeededKernel(1024)), ("TEST.TXT", "kernel test file"));
+		WriteZip(componentPackage, ("package-specification.txt", "file payload.txt\n"), ("payload.txt", Encoding.UTF8.GetBytes("component")));
+
+		var options = new ComposerRunOptions { Kernel = kernelPackage, Output = systemPackage };
+		options.Components.Add(componentPackage);
+		var result = new ComposerRunner().Run(options);
+
+		Assert.True(result.Success, result.Error?.ToString());
+		using var output = ZipFile.OpenRead(systemPackage);
+		Assert.NotNull(output.GetEntry("TEST.TXT"));
+		Assert.NotNull(output.GetEntry("payload.txt"));
+		Assert.NotNull(output.GetEntry("package-specification-1.txt"));
+		Assert.NotNull(output.GetEntry("package-specification-2.txt"));
+		Assert.Contains("kernel=kernel.bin", ReadText(output, "package-specification.txt"));
+	}
+
+	[Fact]
+	public void ExplicitSystemStagePreservesAnAmbiguousSystemSpecification()
+	{
+		using var folder = new TempFolder();
+		var inputPath = Path.Combine(folder.Path, "system.zip");
+		var outputPath = Path.Combine(folder.Path, "rewritten.zip");
+		var specification = "kernel=kernel.bin\nplatform=x64\nfile TEST.TXT\n";
+		WriteZip(inputPath, ("package-specification.txt", specification),
+			("kernel.bin", Fixtures.SeededKernel(1024)), ("TEST.TXT", "system test file"));
+
+		var result = new ComposerRunner().Run(new() { Kernel = inputPath, InputStage = ComposerInputStage.System, Output = outputPath });
+
+		Assert.True(result.Success, result.Error?.ToString());
+		using var output = ZipFile.OpenRead(outputPath);
+		Assert.Equal(specification, ReadText(output, "package-specification.txt"));
+		Assert.Null(output.GetEntry("package-specification-1.txt"));
+	}
+
+	[Fact]
+	public void ExplicitSystemStageRejectsComponentsInsteadOfIgnoringThem()
+	{
+		using var folder = new TempFolder();
+		var inputPath = Path.Combine(folder.Path, "system.zip");
+		var componentPath = Path.Combine(folder.Path, "component.zip");
+		WriteZip(inputPath, ("package-specification.txt", "kernel=kernel.bin\nplatform=x64\n"), ("kernel.bin", Fixtures.SeededKernel(1024)));
+		WriteZip(componentPath, ("package-specification.txt", string.Empty));
+		var options = new ComposerRunOptions { Kernel = inputPath, InputStage = ComposerInputStage.System };
+		options.Components.Add(componentPath);
+
+		var result = new ComposerRunner().Run(options);
+
+		Assert.False(result.Success);
+		Assert.Contains("Component inputs cannot be combined", result.Error.Message);
+	}
+
+	[Fact]
+	public void ImageSpecificationInputIsNotTreatedAsASystemPackage()
+	{
+		using var folder = new TempFolder();
+		var input = Path.Combine(folder.Path, "image-package.zip");
+		WriteZip(input, ("package-specification.txt", "kernel=kernel.bin\nplatform=x64\nimage=disk.img\n"),
+			("kernel.bin", Fixtures.SeededKernel(1024)), ("disk.img", new byte[] { 1, 2, 3 }));
+
+		var result = new ComposerRunner().Run(new() { Kernel = input, Image = Path.Combine(folder.Path, "rebuilt.img") });
+
+		Assert.False(result.Success);
+		Assert.Contains("image package", result.Error.Message);
+	}
+
+	[Fact]
 	public void KernelPackagePlatformWinsOverThePlatformOption()
 	{
 		using var folder = new TempFolder();
 		var kernelPackage = Path.Combine(folder.Path, "kernel.zip");
 		var outputPath = Path.Combine(folder.Path, "output.zip");
 
-		WriteZip(kernelPackage, ("kernel-manifest.txt", "kernel=kernel-x86.bin\nplatform=x86\n"), ("kernel-x86.bin", Fixtures.SeededKernel(1024)));
+		WriteZip(kernelPackage, ("package-specification.txt", "kernel=kernel-x86.bin\nplatform=x86\ncmdline=compiler\n"), ("kernel-x86.bin", Fixtures.SeededKernel(1024)));
 
 		var result = new ComposerRunner().Run(new() { Kernel = kernelPackage, Platform = "x64", Image = "output.img", Output = outputPath });
 		Assert.True(result.Success);
@@ -134,7 +210,7 @@ public class ComposerRunnerTests
 		Assert.Contains("x86", warning);
 
 		using var output = ZipFile.OpenRead(outputPath);
-		var manifest = VirtualContainer.FromManifestText(ReadText(output, "image-manifest.txt"));
+		var manifest = VirtualContainer.FromManifestText(ReadText(output, "package-specification.txt"));
 		Assert.Equal("x86", manifest.GetValue("platform"));
 		Assert.Equal("mbr", manifest.GetValue("disktype"));
 	}
@@ -151,7 +227,7 @@ public class ComposerRunnerTests
 		Assert.Contains("does not match", Assert.Single(result.Warnings));
 
 		using var output = ZipFile.OpenRead(outputPath);
-		var manifest = VirtualContainer.FromManifestText(ReadText(output, "image-manifest.txt"));
+		var manifest = VirtualContainer.FromManifestText(ReadText(output, "package-specification.txt"));
 		Assert.Equal("x64", manifest.GetValue("platform"));
 		Assert.Equal("gpt", manifest.GetValue("disktype"));
 	}
@@ -164,7 +240,7 @@ public class ComposerRunnerTests
 		var systemPackage = Path.Combine(folder.Path, "system.zip");
 		var specificationPath = Path.Combine(folder.Path, "component.txt");
 
-		WriteZip(kernelPackage, ("kernel-manifest.txt", "kernel=kernel-x64.bin\nplatform=x64\n"), ("kernel-x64.bin", Fixtures.SeededKernel(1024)));
+		WriteZip(kernelPackage, ("package-specification.txt", "kernel=kernel-x64.bin\nplatform=x64\ncmdline=compiler\n"), ("kernel-x64.bin", Fixtures.SeededKernel(1024)));
 		folder.WriteFile("payload.txt", Encoding.UTF8.GetBytes("payload"));
 		File.WriteAllText(specificationPath, "file payload.txt\n");
 
@@ -173,7 +249,8 @@ public class ComposerRunnerTests
 		Assert.True(new ComposerRunner().Run(options).Success);
 
 		using var output = ZipFile.OpenRead(systemPackage);
-		Assert.NotNull(output.GetEntry("component-specification-1.txt"));
+		Assert.NotNull(output.GetEntry("package-specification-1.txt"));
+		Assert.NotNull(output.GetEntry("package-specification-2.txt"));
 		Assert.NotNull(output.GetEntry("payload.txt"));
 	}
 
@@ -184,9 +261,9 @@ public class ComposerRunnerTests
 		var outputPath = Path.Combine(folder.Path, "output.zip");
 
 		// No -kernel: nothing is validated up front; the Image stage
-		// fails when it resolves its dependency set (§8.1). The
+		// fails when it resolves its dependency set (�8.1). The
 		// package is still written, carrying the failure as the
-		// error.txt metadata record (§5.1) — and no image file.
+		// error.txt metadata record (�5.1) � and no image file.
 		var result = new ComposerRunner().Run(new() { Image = "output.img", Output = outputPath });
 		Assert.False(result.Success);
 		Assert.Contains("kernel", result.Error.Message);
@@ -194,12 +271,13 @@ public class ComposerRunnerTests
 
 		using var output = ZipFile.OpenRead(outputPath);
 		Assert.Null(output.GetEntry("output.img"));
+		Assert.NotNull(output.GetEntry("package-specification.txt"));
 		var error = ReadText(output, "error.txt");
 		Assert.Contains("kernel", error);
 	}
 
 	[Fact]
-	public void ImagePackageFromALooseKernelCarriesSystemAndImageManifestsButNoKernelManifest()
+	public void ImagePackageFromALooseKernelCarriesSystemAndImageSpecifications()
 	{
 		using var folder = new TempFolder();
 		var kernelPath = Path.Combine(folder.Path, "mosa-x86.bin");
@@ -209,35 +287,34 @@ public class ComposerRunnerTests
 		Assert.True(new ComposerRunner().Run(new() { Kernel = kernelPath, Image = "output.img", Output = outputPath }).Success);
 
 		using var output = ZipFile.OpenRead(outputPath);
-		Assert.NotNull(output.GetEntry("system-manifest.txt"));
-		Assert.NotNull(output.GetEntry("image-manifest.txt"));
-		Assert.Null(output.GetEntry("kernel-manifest.txt"));
+		Assert.NotNull(output.GetEntry("package-specification.txt"));
+		Assert.NotNull(output.GetEntry("package-specification-1.txt"));
 
-		// The system manifest captures the container as Stage 2 left
-		// it: the kernel and platform pairs and the file commands —
+		// The carried system specification captures the container as Stage 2 left
+		// it: the kernel and platform pairs and the file commands �
 		// no Stage 3 pairs, no image= pair.
-		var systemManifest = ReadText(output, "system-manifest.txt");
-		Assert.Contains("kernel=mosa-x86.bin", systemManifest);
-		Assert.Contains("platform=x86", systemManifest);
-		Assert.Contains("file TEST.TXT", systemManifest);
-		Assert.DoesNotContain("partition-", systemManifest);
-		Assert.DoesNotContain("image=", systemManifest);
+		var systemSpecification = ReadText(output, "package-specification-1.txt");
+		Assert.Contains("kernel=mosa-x86.bin", systemSpecification);
+		Assert.Contains("platform=x86", systemSpecification);
+		Assert.Contains("file TEST.TXT", systemSpecification);
+		Assert.DoesNotContain("partition-", systemSpecification);
+		Assert.DoesNotContain("image=", systemSpecification);
 	}
 
 	[Fact]
-	public void SystemPackageRewriteKeepsItsManifestUnchanged()
+	public void SystemPackageRewriteKeepsItsSpecificationUnchanged()
 	{
 		using var folder = new TempFolder();
 		var inputPath = Path.Combine(folder.Path, "system.zip");
 		var outputPath = Path.Combine(folder.Path, "output.zip");
 
 		var manifest = "# the carried manifest\r\nkernel=mosa.bin\r\nplatform=x86\r\nfile TEST.TXT\r\n";
-		WriteZip(inputPath, ("system-manifest.txt", manifest), ("mosa.bin", "kernel"), ("TEST.TXT", "This is a test file."));
+		WriteZip(inputPath, ("package-specification.txt", manifest), ("mosa.bin", "kernel"), ("TEST.TXT", "This is a test file."));
 
-		Assert.True(new ComposerRunner().Run(new() { Kernel = inputPath, Output = outputPath }).Success);
+		Assert.True(new ComposerRunner().Run(new() { Kernel = inputPath, InputStage = ComposerInputStage.System, Output = outputPath }).Success);
 
 		using var output = ZipFile.OpenRead(outputPath);
-		var entry = output.GetEntry("system-manifest.txt");
+		var entry = output.GetEntry("package-specification.txt");
 		Assert.NotNull(entry);
 
 		using var memory = new MemoryStream();
@@ -266,8 +343,8 @@ public class ComposerRunnerTests
 
 		package.Position = 0;
 		using var archive = new ZipArchive(package, ZipArchiveMode.Read, leaveOpen: true);
-		var imageManifest = ReadText(archive, "image-manifest.txt");
-		var systemManifest = ReadText(archive, "system-manifest.txt");
+		var imageManifest = ReadText(archive, "package-specification.txt");
+		var systemManifest = ReadText(archive, "package-specification-1.txt");
 		Assert.Contains("disktype=mbr", imageManifest);
 		Assert.Contains("INJECT.TXT", imageManifest);
 		Assert.DoesNotContain("INJECT.TXT", systemManifest);
@@ -289,7 +366,7 @@ public class ComposerRunnerTests
 		output.Position = 0;
 		using var archive = new ZipArchive(output, ZipArchiveMode.Read, leaveOpen: true);
 		Assert.Equal(result.Error.Message, ReadText(archive, "error.txt"));
-		Assert.NotNull(archive.GetEntry("system-manifest.txt"));
+		Assert.NotNull(archive.GetEntry("package-specification.txt"));
 	}
 
 	[Fact]
@@ -314,14 +391,12 @@ public class ComposerRunnerTests
 		Assert.Contains("non-seekable", result.PackageError.Message);
 	}
 
-	[Theory]
-	[InlineData("kernel-manifest.txt")]
-	[InlineData("system-manifest.txt")]
-	public void ManifestFileCanBeUsedAsKernelInput(string name)
+	[Fact]
+	public void SpecificationFileCanBeUsedAsKernelInput()
 	{
 		using var folder = new TempFolder();
 		folder.WriteFile("kernel.bin", Fixtures.ElfKernel(1024, 3));
-		var manifest = folder.WriteText(name, "kernel=kernel.bin\nplatform=x86\n");
+		var manifest = folder.WriteText("kernel-input.txt", "kernel=kernel.bin\nplatform=x86\ncmdline=compiler\n");
 		using var output = new MemoryStream();
 		var result = new ComposerRunner().Run(new() { Kernel = manifest, PackageOutput = output });
 
@@ -329,31 +404,36 @@ public class ComposerRunnerTests
 		output.Position = 0;
 		using var archive = new ZipArchive(output, ZipArchiveMode.Read, leaveOpen: true);
 		Assert.NotNull(archive.GetEntry("kernel.bin"));
-		Assert.NotNull(archive.GetEntry("system-manifest.txt"));
+		Assert.NotNull(archive.GetEntry("package-specification.txt"));
+		Assert.NotNull(archive.GetEntry("package-specification-1.txt"));
 	}
 
 	[Theory]
-	[InlineData("kernel-manifest.txt", false, "x64", true)]
-	[InlineData("system-manifest.txt", false, "x64", true)]
-	[InlineData("kernel-manifest.txt", true, "x64", true)]
-	[InlineData("system-manifest.txt", true, "x64", true)]
-	[InlineData("kernel-manifest.txt", true, "X86", false)]
-	[InlineData("system-manifest.txt", false, null, false)]
-	public void ImportedPlatformAdvisoryReportsOnlyMismatches(string manifestName, bool zip, string suppliedPlatform, bool expectWarning)
+	[InlineData(true, false, "x64", true)]
+	[InlineData(false, false, "x64", true)]
+	[InlineData(true, true, "x64", true)]
+	[InlineData(false, true, "x64", true)]
+	[InlineData(true, true, "X86", false)]
+	[InlineData(false, false, null, false)]
+	public void ImportedPlatformAdvisoryReportsOnlyMismatches(bool kernelSpecification, bool zip, string suppliedPlatform, bool expectWarning)
 	{
 		using var folder = new TempFolder();
-		var manifestText = "kernel=kernel.bin\nplatform=x86\n";
+		var manifestText = "kernel=kernel.bin\nplatform=x86\n" + (kernelSpecification ? "cmdline=compiler\n" : "file TEST.TXT\n");
 		string input;
 
 		if (zip)
 		{
 			input = Path.Combine(folder.Path, "input.zip");
-			WriteZip(input, (manifestName, manifestText), ("kernel.bin", Fixtures.ElfKernel(1024, 3)));
+			WriteZip(input, ("package-specification.txt", manifestText), ("kernel.bin", Fixtures.ElfKernel(1024, 3)),
+				(kernelSpecification ? "unused" : "TEST.TXT", kernelSpecification ? Array.Empty<byte>() : Encoding.UTF8.GetBytes("This is a test file.")));
 		}
 		else
 		{
 			folder.WriteFile("kernel.bin", Fixtures.ElfKernel(1024, 3));
-			input = folder.WriteText(manifestName, manifestText);
+			input = folder.WriteText("package-specification.txt", manifestText);
+
+			if (!kernelSpecification)
+				folder.WriteText("TEST.TXT", "This is a test file.");
 		}
 
 		using var output = new MemoryStream();
@@ -372,8 +452,9 @@ public class ComposerRunnerTests
 
 		output.Position = 0;
 		using var archive = new ZipArchive(output, ZipArchiveMode.Read, leaveOpen: true);
-		var manifest = VirtualContainer.FromManifestText(ReadText(archive, "system-manifest.txt"));
+		var manifest = VirtualContainer.FromManifestText(ReadText(archive, "package-specification.txt"));
 		Assert.Equal("x86", manifest.GetValue("platform"));
+		Assert.NotNull(archive.GetEntry("TEST.TXT"));
 	}
 
 	[Fact]
@@ -381,7 +462,7 @@ public class ComposerRunnerTests
 	{
 		using var folder = new TempFolder();
 		var input = Path.Combine(folder.Path, "input.zip");
-		WriteZip(input, ("kernel-manifest.txt", "kernel=kernel.bin\nplatform=x86\n"), ("kernel.bin", Fixtures.ElfKernel(1024, 3)));
+		WriteZip(input, ("package-specification.txt", "kernel=kernel.bin\nplatform=x86\n"), ("kernel.bin", Fixtures.ElfKernel(1024, 3)));
 		using var output = new MemoryStream();
 		var result = new ComposerRunner().Run(new() { Kernel = input, Platform = "x64", Image = "image.img", Specification = Path.Combine(folder.Path, "missing.txt"), PackageOutput = output });
 
@@ -396,7 +477,7 @@ public class ComposerRunnerTests
 	{
 		using var folder = new TempFolder();
 		folder.WriteFile("kernel.bin", Fixtures.ElfKernel(1024, 3));
-		var input = folder.WriteText("system-manifest.txt", "kernel=kernel.bin\n");
+		var input = folder.WriteText("package-specification.txt", "kernel=kernel.bin\n");
 		var result = new ComposerRunner().Run(new() { Kernel = input, Platform = "x86", Image = Path.Combine(folder.Path, "image.img") });
 
 		Assert.False(result.Success);
