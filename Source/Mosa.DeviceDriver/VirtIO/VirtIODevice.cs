@@ -130,6 +130,9 @@ public sealed class VirtIODevice : IDisposable
 	}
 
 	public VirtIOQueue CreateQueue(ushort index, IVirtIOMemoryAllocator allocator, IVirtIOMemoryOrdering ordering)
+		=> CreateQueue(index, allocator, ordering, 0);
+
+	public VirtIOQueue CreateQueue(ushort index, IVirtIOMemoryAllocator allocator, IVirtIOMemoryOrdering ordering, ushort requestedSize)
 	{
 		lock (sync)
 		{
@@ -147,7 +150,9 @@ public sealed class VirtIODevice : IDisposable
 				if (maximumSize == 0 || maximumSize > VirtIOQueueLayout.MaximumSize)
 					throw new InvalidOperationException("VirtIO queue maximum size is invalid");
 
-				var size = GetQueueSize(maximumSize);
+				var size = requestedSize == 0 ? GetQueueSize(maximumSize) : requestedSize;
+				if (!VirtIOQueueLayout.IsValidSize(size) || size > maximumSize)
+					throw new ArgumentOutOfRangeException(nameof(requestedSize), "Requested VirtIO queue size exceeds the device maximum");
 				var queue = new VirtIOQueue(size, allocator, ordering);
 				queues.Add(new VirtIODeviceQueue(this, index, queue));
 				queue.SetEventIndexEnabled(negotiatedFeatures.IsSet(EventIndexFeature));

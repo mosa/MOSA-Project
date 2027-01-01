@@ -64,6 +64,12 @@ public static class RISCV64
 	public static readonly BaseInstruction Sh = new Sh();
 	public static readonly BaseInstruction Sw = new Sw();
 	public static readonly BaseInstruction Sd = new Sd();
+	public static readonly BaseInstruction MmioLoad8 = new MmioLoad8();
+	public static readonly BaseInstruction MmioLoad16 = new MmioLoad16();
+	public static readonly BaseInstruction MmioLoad32 = new MmioLoad32();
+	public static readonly BaseInstruction MmioStore8 = new MmioStore8();
+	public static readonly BaseInstruction MmioStore16 = new MmioStore16();
+	public static readonly BaseInstruction MmioStore32 = new MmioStore32();
 	public static readonly BaseInstruction LrW = new LrW();
 	public static readonly BaseInstruction ScW = new ScW();
 	public static readonly BaseInstruction LrD = new LrD();
@@ -85,6 +91,7 @@ public static class RISCV64
 	public static readonly BaseInstruction Ret = new Ret();
 	public static readonly BaseInstruction Nop = new Nop();
 	public static readonly BaseInstruction Fence = new Fence();
+	public static readonly BaseInstruction DeviceFence = new DeviceFence();
 	public static readonly BaseInstruction Ecall = new Ecall();
 	public static readonly BaseInstruction Ebreak = new Ebreak();
 	public static readonly BaseInstruction Sret = new Sret();

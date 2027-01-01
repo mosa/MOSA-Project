@@ -92,9 +92,10 @@ internal static class WindowsDesktop
 	public static void Start()
 	{
 		var forceVirtio = BootOptions.IsValue("windowsdisplay", "virtio");
+		var forceRamfb = BootOptions.IsValue("windowsdisplay", "ramfb");
 		var automatic = BootOptions.IsValue("windowsdisplay", "auto")
 			|| Platform.GetPlatformArchitecture() == PlatformArchitecture.X86 && !BootOptions.Contains("windowsdisplay=");
-		if (BootOptions.Contains("windowsdisplay=") && !forceVirtio && !automatic
+		if (BootOptions.Contains("windowsdisplay=") && !forceVirtio && !forceRamfb && !automatic
 			&& !BootOptions.IsValue("windowsdisplay", "multiboot"))
 		{
 			Debug.WriteLineM1("E", "nova", "display.option_unsupported");
@@ -116,6 +117,17 @@ internal static class WindowsDesktop
 		else if (forceVirtio)
 		{
 			HAL.Abort("Nova Windows requires an online VirtIO GPU for windowsdisplay=virtio.");
+			return;
+		}
+		else if (forceRamfb && LinearFramebufferDisplay.TryCreate(out var ramfbDisplay))
+		{
+			display = ramfbDisplay;
+			Debug.WriteLineM1("I", "nova", "display.backend", "backend", "ramfb");
+		}
+		else if (forceRamfb)
+		{
+			Debug.WriteLineM1("E", "nova", "display.ramfb_unavailable");
+			HAL.Abort("Nova Windows requires a configured ramfb for windowsdisplay=ramfb.");
 			return;
 		}
 		else if (MultibootDisplay.TryCreate(out var multibootDisplay))
@@ -142,7 +154,8 @@ internal static class WindowsDesktop
 		}
 
 		Debug.WriteLineM1("I", "nova", "display.resolution", "width", (ulong)display.Width, "height", (ulong)display.Height);
-		ReportStatus("Display: " + (graphics != null ? "VirtIO GPU" : display is LimineDisplay ? "Limine framebuffer" : "Multiboot framebuffer")
+		ReportStatus("Display: " + (graphics != null ? "VirtIO GPU" : display is LimineDisplay ? "Limine framebuffer" :
+			display is LinearFramebufferDisplay ? "ramfb framebuffer" : "Multiboot framebuffer")
 			+ ", initial size " + display.Width + "x" + display.Height);
 		ShowProgress(display, "Loading wallpaper...", 1);
 		var compositor = new Compositor(display);
@@ -197,8 +210,8 @@ internal static class WindowsDesktop
 		var taskbar = new Taskbar(compositor, glyphs, 0, display.Height - DockHeight, display.Width, DockHeight);
 		taskbar.SetCpuUsage(null);
 		if (startupTrace) ShowProgress(display, "Reading clock...", 3);
-		var time = Platform.GetTime();
-		taskbar.SetClock(time.Hour, time.Minute);
+		var hasTime = Platform.TryGetTime(out var time);
+		taskbar.SetClock(hasTime ? time.Hour : 0, hasTime ? time.Minute : 0);
 		var terminals = new AdditionalTerminals(manager, compositor, taskbar, glyphs, display.Width, columns, rows, systemLog);
 		taskbar.Add(terminalWindow, "Terminal", 88);
 		taskbar.Add(aboutWindow, "About", 80, false);
@@ -261,8 +274,18 @@ internal static class WindowsDesktop
 		var length = 0;
 		if (startupTrace) ShowProgress(display, "Initializing mouse...", 3);
 		var service = Kernel.BareMetal.Kernel.ServiceManager.GetFirstService<DeviceService>();
-		var device = service == null ? null : service.GetFirstDevice<IMouseDevice>();
-		var mouse = device == null ? null : device.DeviceDriver as IMouseDevice;
+		var devices = service == null ? null : service.GetDevices<IMouseDevice>(DeviceStatus.Online);
+		IMouseDevice mouse = null;
+		if (devices != null)
+			foreach (var candidate in devices)
+			{
+				if (candidate.DeviceDriver is Mosa.DeviceDriver.VirtIO.Devices.VirtIOInputMouse)
+				{
+					mouse = (IMouseDevice)candidate.DeviceDriver;
+					break;
+				}
+				mouse ??= (IMouseDevice)candidate.DeviceDriver;
+			}
 		if (mouse != null)
 			mouse.SetScreenResolution((uint)display.Width, (uint)display.Height);
 		else
@@ -407,6 +430,8 @@ internal static class WindowsDesktop
 				}
 			}
 
+			if (mouse is Mosa.DeviceDriver.VirtIO.Devices.VirtIOInputMouse virtioMouse)
+				virtioMouse.Poll();
 			if (mouse != null)
 			{
 				var x = (int)Math.Min(mouse.X, (uint)(display.Width - 1));
@@ -642,12 +667,16 @@ internal static class WindowsDesktop
 
 			tools.UpdateStressCycle();
 			var now = frequency != 0 ? Platform.ReadPerformanceCounter() : 0;
-			var sampleTime = frequency == 0 ? Platform.GetTime() : time;
-			if (TaskManagerMetrics.IsRefreshDue(frequency, (now - lastSample) & counterMask, time.Second, sampleTime.Second))
+			var rtcAvailable = Platform.TryGetTime(out var rtcSample);
+			var sampleTime = rtcAvailable ? rtcSample : time;
+			if (TaskManagerMetrics.IsDesktopRefreshDue(hasTime, rtcAvailable, time.Second, sampleTime.Second,
+				frequency, (now - lastSample) & counterMask))
 			{
 				lastSample = now;
-				time = frequency == 0 ? sampleTime : Platform.GetTime();
-				taskbar.SetClock(time.Hour, time.Minute);
+				hasTime = rtcAvailable;
+				if (rtcAvailable)
+					time = rtcSample;
+				taskbar.SetClock(hasTime ? time.Hour : 0, hasTime ? time.Minute : 0);
 				var oldWidth = display.Width;
 				var oldHeight = display.Height;
 				if (display is GraphicsDeviceDisplay gpu && gpu.TryResize())

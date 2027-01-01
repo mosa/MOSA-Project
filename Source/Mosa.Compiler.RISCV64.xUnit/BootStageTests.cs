@@ -37,7 +37,7 @@ public sealed class BootStageTests
 		Assert.Equal(Register.Zero, nodes[2].Result.Register);
 		Assert.Equal(Register.T0, nodes[2].Operand1.Register);
 		Assert.Equal(0x100UL, nodes[2].Operand2.ConstantUnsigned64);
-		Assert.Equal(-16, nodes[5].Operand2.ConstantSigned64);
+		Assert.Equal(-576, nodes[5].Operand2.ConstantSigned64);
 		Assert.Equal(Register.SP, nodes[6].Operand1.Register);
 		Assert.Equal(0ul, nodes[6].Operand2.ConstantUnsigned64);
 		Assert.Equal(Register.Zero, nodes[6].Operand3.Register);

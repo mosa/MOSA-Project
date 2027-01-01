@@ -304,6 +304,49 @@ public sealed class OverflowTransform : BaseRISCV64Transform
 	}
 }
 
+public sealed class MultiplyCarryTransform : BaseRISCV64Transform
+{
+	private readonly bool is32Bit;
+
+	public MultiplyCarryTransform(BaseInstruction source, bool is32Bit) : base(source) => this.is32Bit = is32Bit;
+
+	public override void Transform(Context context, Transform transform)
+	{
+		var result = context.Result;
+		var carry = context.Result2;
+		var left = MoveConstantToRegister(transform, context, context.Operand1);
+		var right = MoveConstantToRegister(transform, context, context.Operand2);
+		var high = transform.VirtualRegisters.Allocate64();
+		var zero = new PhysicalRegisters(false).Allocate64(CPURegister.Zero);
+
+		if (is32Bit)
+		{
+			left = ZeroExtend32Before(transform, context, left);
+			right = ZeroExtend32Before(transform, context, right);
+			var product = transform.VirtualRegisters.Allocate64();
+			context.SetInstruction(RISCV64.Mul, product, left, right);
+			context.AppendInstruction(RISCV64.Mulw, result, left, right);
+			context.AppendInstruction(RISCV64.Srli, high, product, Operand.CreateConstant64(32));
+		}
+		else
+		{
+			context.SetInstruction(RISCV64.Mul, result, left, right);
+			context.AppendInstruction(RISCV64.Mulhu, high, left, right);
+		}
+
+		context.AppendInstruction(RISCV64.Sltu, carry, zero, high);
+	}
+
+	private static Operand ZeroExtend32Before(Transform transform, Context context, Operand operand)
+	{
+		var extended = transform.VirtualRegisters.Allocate64();
+		var insertion = context.InsertBefore();
+		insertion.SetInstruction(RISCV64.Slli, extended, operand, Operand.CreateConstant64(32));
+		insertion.AppendInstruction(RISCV64.Srli, extended, extended, Operand.CreateConstant64(32));
+		return extended;
+	}
+}
+
 public sealed class MultiplyOverflowTransform : BaseRISCV64Transform
 {
 	private readonly bool is32Bit;
@@ -577,6 +620,8 @@ public static class IntegerTransforms
 		new OverflowTransform(IR.SubOverflowOut64, true, false),
 		new BinaryTransform(IR.MulSigned32, RISCV64.Mulw),
 		new BinaryTransform(IR.MulSigned64, RISCV64.Mul),
+		new MultiplyCarryTransform(IR.MulCarryOut32, true),
+		new MultiplyCarryTransform(IR.MulCarryOut64, false),
 		new MultiplyOverflowTransform(IR.MulOverflowOut32, true),
 		new MultiplyOverflowTransform(IR.MulOverflowOut64, false),
 		new BinaryTransform(IR.MulUnsigned32, RISCV64.Mulw),

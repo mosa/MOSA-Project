@@ -237,7 +237,8 @@ public abstract class RISCV64Instruction : BasePlatformInstruction
 
 	private static uint Register(Operand operand)
 	{
-		if (operand?.IsPhysicalRegister != true || operand.Register.IsSpecial && operand.Register != CPURegister.Zero)
+		if (operand?.IsPhysicalRegister != true || operand.Register.IsSpecial &&
+			operand.Register != CPURegister.Zero && operand.Register != CPURegister.GP && operand.Register != CPURegister.TP)
 			throw new CompilerException($"RISC-V instruction requires a physical register: {operand}");
 		return operand.Register.RegisterCode;
 	}

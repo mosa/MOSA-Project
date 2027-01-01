@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using Mosa.DeviceSystem.Framework;
 using Mosa.DeviceSystem.Framework.Generic;
+using Mosa.DeviceSystem.Framework.MMIO;
 using Mosa.DeviceSystem.HardwareAbstraction;
 
 namespace Mosa.DeviceSystem.Services;
@@ -99,6 +100,21 @@ public sealed class DeviceService : BaseService
 		}
 
 		return Initialize(deviceDriver, parent, autoStart, configuration, resources, deviceDriverRegistryEntry, fallbackBusType);
+	}
+
+	public Device Initialize(MMIODeviceDriverRegistryEntry deviceDriverRegistryEntry, Device parent, bool autoStart, MMIODeviceConfiguration configuration, HardwareResources resources)
+	{
+		BaseDeviceDriver deviceDriver = null;
+		try
+		{
+			deviceDriver = deviceDriverRegistryEntry?.CreateDevice(configuration);
+		}
+		catch (Exception exception)
+		{
+			HAL.DebugWriteLine("Device driver factory failure: " + exception.Message);
+			return Initialize(deviceDriver, parent, autoStart, configuration, resources, deviceDriverRegistryEntry, DeviceBusType.MMIO, exception);
+		}
+		return Initialize(deviceDriver, parent, autoStart, configuration, resources, deviceDriverRegistryEntry, DeviceBusType.MMIO);
 	}
 
 	public Device Initialize(BaseDeviceDriver deviceDriver, Device parent, bool autoStart = true, BaseDeviceConfiguration configuration = null, HardwareResources resources = null, DeviceDriverRegistryEntry deviceDriverRegistryEntry = null, DeviceBusType fallbackBusType = DeviceBusType.None)

@@ -30,7 +30,7 @@ internal sealed class ExceptionDispatchPlatform : Runtime.ExceptionDispatchPlatf
 	{
 		// Kernel fail-fast services are not available yet. Trap explicitly rather
 		// than returning or silently ignoring an unhandled managed exception.
-		Native.Ebreak();
+		Native.FatalBreak();
 		while (true)
 			Native.Nop();
 	}

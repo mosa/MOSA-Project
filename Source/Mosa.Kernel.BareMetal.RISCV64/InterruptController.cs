@@ -6,22 +6,21 @@ using Mosa.Runtime.RISCV64;
 namespace Mosa.Kernel.BareMetal.RISCV64;
 
 /// <summary>
-/// Single-hart QEMU virt interrupt routing. The platform inventory is fixed by
-/// the validated virt device tree: 10 MHz timebase, PLIC at 0x0C000000, UART 10.
+/// Single-hart PLIC interrupt routing using the validated boot inventory.
 /// </summary>
 [NoSafePoint]
 public static class InterruptController
 {
-	private const ulong PlicAddress = 0x0C000000;
+	private static ulong PlicAddress => PlatformInventory.PlicAddress;
 	private const uint PlicPriorityOffset = 0x000000;
-	private const uint PlicEnableOffset = 0x002080; // hart 0 S-mode context 1
-	private const uint PlicContextOffset = 0x201000;
+	private static uint PlicEnableOffset => 0x002000 + PlatformInventory.SupervisorContext * 0x80;
+	private static uint PlicContextOffset => 0x200000 + PlatformInventory.SupervisorContext * 0x1000;
 	private const uint PlicPriorityThresholdOffset = 0x000000;
 	private const uint PlicClaimOffset = 0x000004;
-	private const uint MaximumInterrupt = 95;
-	private const uint UartInterrupt = 10;
-	private const ulong TimerFrequency = 10000000;
-	private const ulong TimerInterval = TimerFrequency / 100;
+	private static uint MaximumInterrupt => PlatformInventory.MaximumInterrupt;
+	private static uint UartInterrupt => PlatformInventory.UartInterrupt;
+	private static ulong TimerFrequency => PlatformInventory.TimerFrequency;
+	private static ulong TimerInterval => TimerFrequency / 100;
 
 	private static InterruptHandler handler;
 	private static ulong timerTicks;
@@ -29,7 +28,7 @@ public static class InterruptController
 	private static bool initialized;
 	// Preallocated before interrupts are enabled; dispatch only performs scalar
 	// reads/writes and never allocates or invokes the deferred worker.
-	private static readonly uint[] desiredEnableWords = new uint[(MaximumInterrupt + 32) / 32];
+	private static uint[] desiredEnableWords;
 
 	[NoSafePoint]
 	public static ulong GetTimerTickCount() => timerTicks;
@@ -47,14 +46,15 @@ public static class InterruptController
 		handler = null;
 		timerTicks = 0;
 		externalInterrupts = 0;
+		desiredEnableWords = new uint[(MaximumInterrupt + 32) / 32];
 
 		var plic = new Pointer(PlicAddress);
 		for (var interrupt = 1u; interrupt <= MaximumInterrupt; interrupt++)
 		{
-			plic.Store32(PlicPriorityOffset + interrupt * 4, 0);
+			WritePlic32(plic + PlicPriorityOffset + interrupt * 4, 0);
 			SetPlicEnabled(interrupt, false);
 		}
-		plic.Store32(PlicContextOffset + PlicPriorityThresholdOffset, 0);
+		WritePlic32(plic + PlicContextOffset + PlicPriorityThresholdOffset, 0);
 		Native.InstallTrapEntry();
 		initialized = true;
 	}
@@ -76,7 +76,7 @@ public static class InterruptController
 	public static void EnableUartInterruptForProbe(bool enabled)
 	{
 		var plic = new Pointer(PlicAddress);
-		plic.Store32(PlicPriorityOffset + UartInterrupt * 4, enabled ? 1u : 0u);
+		WritePlic32(plic + PlicPriorityOffset + UartInterrupt * 4, enabled ? 1u : 0u);
 		SerialController.EnableReceiveInterrupt(enabled);
 		SetDesiredPlicEnabled(UartInterrupt, enabled);
 	}
@@ -100,7 +100,7 @@ public static class InterruptController
 		if (activeLow || !levelTriggered || route == 0 || route > MaximumInterrupt)
 			return false;
 		var plic = new Pointer(PlicAddress);
-		plic.Store32(PlicPriorityOffset + (uint)route * 4, 1);
+		WritePlic32(plic + PlicPriorityOffset + (uint)route * 4, 1);
 		return true;
 	}
 
@@ -143,9 +143,16 @@ public static class InterruptController
 
 	private static void DispatchSchedulerRequest(Pointer frame)
 	{
+		var request = frame.Load64(TrapFrame.RegisterOffset(10));
+		if (request > 3)
+		{
+			WriteFatalTrap(frame);
+			Debug.Fatal();
+			return;
+		}
 		var pc = frame.Load64(TrapFrame.ExceptionPCOffset);
 		frame.Store64(TrapFrame.ExceptionPCOffset, pc + 4);
-		switch (frame.Load64(TrapFrame.RegisterOffset(10)))
+		switch (request)
 		{
 			case 0:
 				BareMetal.Scheduler.ClockInterrupt(frame);
@@ -174,12 +181,12 @@ public static class InterruptController
 	{
 		var plic = new Pointer(PlicAddress);
 		var context = plic + PlicContextOffset;
-		var claim = context.Load32(PlicClaimOffset);
+		var claim = ReadPlic32(context + PlicClaimOffset);
 		if (claim == 0)
 			return;
 		if (claim > MaximumInterrupt)
 		{
-			context.Store32(PlicClaimOffset, claim);
+			WritePlic32(context + PlicClaimOffset, claim);
 			Debug.Fatal();
 			return;
 		}
@@ -188,7 +195,7 @@ public static class InterruptController
 		var wasEnabled = IsPlicEnabled(claim);
 		SetPlicEnabled(claim, false);
 		handler?.Invoke(claim, 0);
-		context.Store32(PlicClaimOffset, claim);
+		WritePlic32(context + PlicClaimOffset, claim);
 		SetPlicEnabled(claim, wasEnabled && IsDesiredEnabled(claim));
 	}
 
@@ -202,7 +209,7 @@ public static class InterruptController
 	{
 		var plic = new Pointer(PlicAddress);
 		var offset = PlicEnableOffset + interrupt / 32 * 4;
-		return (plic.Load32(offset) & (1u << (int)(interrupt % 32))) != 0;
+		return (ReadPlic32(plic + offset) & (1u << (int)(interrupt % 32))) != 0;
 	}
 
 	private static void ArmTimer()
@@ -232,10 +239,21 @@ public static class InterruptController
 		var offset = PlicEnableOffset + interrupt / 32 * 4;
 		var mask = 1u << (int)(interrupt % 32);
 		var state = Native.SaveAndDisableInterrupts();
-		var current = plic.Load32(offset);
-		plic.Store32(offset, enabled ? current | mask : current & ~mask);
-		Native.Fence();
+		var current = ReadPlic32(plic + offset);
+		WritePlic32(plic + offset, enabled ? current | mask : current & ~mask);
 		Native.RestoreInterrupts(state);
+	}
+
+	private static uint ReadPlic32(Pointer address)
+	{
+		Native.DeviceFence();
+		return Native.MmioLoad32(address);
+	}
+
+	private static void WritePlic32(Pointer address, uint value)
+	{
+		Native.MmioStore32(address, value);
+		Native.DeviceFence();
 	}
 
 	private static void WriteFatalTrap(Pointer frame)

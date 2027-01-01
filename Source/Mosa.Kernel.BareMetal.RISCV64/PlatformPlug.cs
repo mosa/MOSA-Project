@@ -1,6 +1,8 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using Mosa.DeviceSystem.Framework.MMIO;
 using Mosa.DeviceSystem.Misc;
+using Mosa.DeviceDriver.VirtIO;
 using Mosa.Kernel.BareMetal.BootMemory;
 using Mosa.Runtime;
 using Mosa.Runtime.Plug;
@@ -14,24 +16,35 @@ namespace Mosa.Kernel.BareMetal.RISCV64;
 /// </summary>
 public static class PlatformPlug
 {
-	private const ulong RamAddress = InitialLayout.RamAddress;
-	private const ulong RamEnd = InitialLayout.RamEnd;
-	private const ulong BootReservedAddress = InitialLayout.BootReservedAddress;
-	private const ulong BootReservedSize = InitialLayout.BootReservedSize;
-	private const ulong InitialGCAddress = InitialLayout.KernelReservedEnd;
-	private const ulong InitialGCSize = InitialLayout.InitialGCSize;
-	private const ulong KernelReservedAddress = RamAddress;
-	private const ulong KernelReservedSize = InitialGCAddress - RamAddress;
-	private const ulong AvailableAddress = InitialGCAddress + InitialGCSize;
-	private const ulong AvailableSize = BootReservedAddress - AvailableAddress;
-	private const uint MemoryMapEntryCount = 2;
+	private const uint FixedMemoryMapEntryCount = 4;
 	private static SerialConsoleInput consoleInput;
+	private static RISCV64MMIOPlatformInventory mmioInventory;
 
 	public static void ForceInclude()
 	{ }
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::Setup")]
-	public static void Setup(Pointer stackFrame) => SerialController.Setup();
+	public static void Setup(Pointer stackFrame)
+	{
+		BootOptions.SetupStaticOptions();
+		var bootInfo = Native.GetBootInfo();
+		PlatformInventory.Initialize(new RISCV64BootInfo
+		{
+			BootHartId = bootInfo.Load64(0),
+			DeviceTreeAddress = bootInfo.Load64(8),
+			ImageEnd = bootInfo.Load64(16),
+			InitialStackAddress = bootInfo.Load64(24),
+			ImageStart = bootInfo.Load64(32),
+		});
+		RISCV64Clock.Initialize(PlatformInventory.TimerFrequency);
+		SerialController.Setup();
+		if (PlatformInventory.RamfbRequested && !PlatformInventory.RamfbConfigured)
+		{
+			Debug.Enable();
+			Debug.WriteLine("M1 E display ramfb.configuration_failed arch=riscv64");
+			Debug.Fatal();
+		}
+	}
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::Initialize")]
 	public static void Initialize()
@@ -41,30 +54,130 @@ public static class PlatformPlug
 	}
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetAvailableMemoryRange")]
-	public static AddressRange GetAvailableMemoryRange() => new(AvailableAddress, AvailableSize);
+	public static AddressRange GetAvailableMemoryRange() => new(PlatformInventory.AvailableAddress, PlatformInventory.AvailableSize);
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetImportMemoryMapEntryCount")]
-	public static uint GetImportMemoryMapEntryCount() => MemoryMapEntryCount;
+	public static uint GetImportMemoryMapEntryCount()
+	{
+		var deviceTreeEntries = PlatformInventory.DeviceTreeSize != 0 ? 1u : 0u;
+		return FixedMemoryMapEntryCount + deviceTreeEntries + PlatformInventory.ReservationCount;
+	}
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::ImportMemoryMap")]
 	public static void ImportMemoryMap()
 	{
-		BootMemoryMap.SetMemoryMap(new Pointer(KernelReservedAddress), KernelReservedSize, BootMemoryType.Kernel);
-		BootMemoryMap.SetMemoryMap(new Pointer(AvailableAddress), AvailableSize, BootMemoryType.Available);
-		BootMemoryMap.SetPhysicalMemoryEnd(new Pointer(RamEnd));
+		BootMemoryMap.SetMemoryMap(new Pointer(PlatformInventory.RamAddress), PlatformInventory.RamSize, BootMemoryType.Available);
+		BootMemoryMap.SetMemoryMap(new Pointer(PlatformInventory.RamAddress), PlatformInventory.ImageEnd - PlatformInventory.RamAddress, BootMemoryType.Kernel);
+		BootMemoryMap.SetMemoryMap(new Pointer(PlatformInventory.AvailableAddress), PlatformInventory.AvailableSize, BootMemoryType.Available);
+		BootMemoryMap.SetMemoryMap(new Pointer(PlatformInventory.BootStackAddress), PlatformInventory.BootStackSize, BootMemoryType.Kernel);
+		if (PlatformInventory.DeviceTreeSize != 0)
+			BootMemoryMap.SetMemoryMap(new Pointer(PlatformInventory.DeviceTreeAddress), PlatformInventory.DeviceTreeSize, BootMemoryType.Reserved);
+		for (var index = 0; index < (int)PlatformInventory.ReservationCount; index++)
+		{
+			var reservation = PlatformInventory.GetReservation(index);
+			BootMemoryMap.SetMemoryMap(new Pointer(reservation.Address), reservation.Size, BootMemoryType.Reserved);
+		}
+		BootMemoryMap.SetPhysicalMemoryEnd(new Pointer(PlatformInventory.RamEnd));
 	}
 
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetBootFramebufferRange")]
+	public static AddressRange GetBootFramebufferRange() => new(PlatformInventory.FramebufferAddress, PlatformInventory.FramebufferSize);
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetBootFramebufferWorkspaceRange")]
+	public static AddressRange GetBootFramebufferWorkspaceRange() => new(PlatformInventory.FramebufferWorkspaceAddress, PlatformInventory.FramebufferWorkspaceSize);
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetLinearFramebuffer")]
+	public static LinearFramebufferInfo GetLinearFramebuffer() => PlatformInventory.RamfbConfigured
+		? new LinearFramebufferInfo(new Pointer(PlatformInventory.FramebufferAddress), RamfbProtocol.Width, RamfbProtocol.Height, RamfbProtocol.Pitch)
+		: default;
+
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetBootReservedRegion")]
-	public static AddressRange GetBootReservedRegion() => new(BootReservedAddress, BootReservedSize);
+	public static AddressRange GetBootReservedRegion() => new(PlatformInventory.BootReservedAddress, PlatformInventory.BootReservedSize);
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetInitialGCMemoryPool")]
-	public static AddressRange GetInitialGCMemoryPool() => new(InitialGCAddress, InitialGCSize);
+	public static AddressRange GetInitialGCMemoryPool() => new(PlatformInventory.InitialGCAddress, PlatformInventory.InitialGCSize);
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetPlatformArchitecture")]
 	public static PlatformArchitecture GetPlatformArchitecture() => PlatformArchitecture.RISCV64;
 
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetMMIOPlatformInventory")]
+	public static IMMIOPlatformInventory GetMMIOPlatformInventory()
+	{
+		if (!PlatformInventory.VirtIOEnabled)
+			return null;
+		mmioInventory ??= new RISCV64MMIOPlatformInventory();
+		return mmioInventory;
+	}
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetMMIODeviceIdentityReader")]
+	public static IMMIODeviceIdentityReader GetMMIODeviceIdentityReader() => GetMMIOPlatformInventory() as IMMIODeviceIdentityReader;
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetMMIODeviceRegisterAccess")]
+	public static IVirtIODeviceRegisterAccess GetMMIODeviceRegisterAccess() =>
+		PlatformInventory.VirtIOEnabled ? RISCV64MMIODeviceRegisterAccess.Instance : null;
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::IsDirectMapRangeWritable")]
+	public static bool IsDirectMapRangeWritable(Pointer address, uint size)
+	{
+		var start = address.ToUInt64();
+		if (!PlatformInventory.VirtIOEnabled || size == 0 || start > ulong.MaxValue - size)
+			return false;
+		var end = start + size;
+		if (start < PlatformInventory.RamAddress || end > PlatformInventory.RamEnd ||
+			start < PlatformInventory.ImageEnd || Overlaps(start, end, PlatformInventory.InitialGCAddress, PlatformInventory.InitialGCAddress + PlatformInventory.InitialGCSize) ||
+			Overlaps(start, end, PlatformInventory.BootReservedAddress, PlatformInventory.BootStackAddress + PlatformInventory.BootStackSize) ||
+			Overlaps(start, end, PlatformInventory.DeviceTreeAddress, PlatformInventory.DeviceTreeAddress + PlatformInventory.DeviceTreeSize) ||
+			Overlaps(start, end, PlatformInventory.FramebufferAddress, PlatformInventory.FramebufferAddress + PlatformInventory.FramebufferSize) ||
+			Overlaps(start, end, PlatformInventory.FramebufferWorkspaceAddress, PlatformInventory.FramebufferWorkspaceAddress + PlatformInventory.FramebufferWorkspaceSize))
+			return false;
+		for (var index = 0; index < (int)PlatformInventory.ReservationCount; index++)
+		{
+			var reservation = PlatformInventory.GetReservation(index);
+			if (Overlaps(start, end, reservation.Address, reservation.Address + reservation.Size))
+				return false;
+		}
+		return true;
+	}
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::IsDeviceMappingRangeAllowed")]
+	public static bool IsDeviceMappingRangeAllowed(ulong address, ulong size) => PlatformInventory.IsMmioDeviceRange(address, size);
+
+	private static bool Overlaps(ulong firstStart, ulong firstEnd, ulong secondStart, ulong secondEnd) =>
+		secondStart != 0 && secondEnd > secondStart && firstStart < secondEnd && secondStart < firstEnd;
+
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetProcessorCount")]
 	public static int GetProcessorCount() => 1;
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::TryGetUptime")]
+	public static bool TryGetUptime(out ulong tenths) => RISCV64Clock.TryGetUptime(out tenths);
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetPerformanceCounterFrequency")]
+	public static uint GetPerformanceCounterFrequency() => RISCV64Clock.GetPerformanceCounterFrequency();
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetPerformanceCounterMask")]
+	public static uint GetPerformanceCounterMask() => RISCV64Clock.GetPerformanceCounterMask();
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::ReadPerformanceCounter")]
+	public static uint ReadPerformanceCounter() => RISCV64Clock.ReadPerformanceCounter();
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::TryGetTime")]
+	public static bool TryGetTime(out Time time) => GoldfishRtc.TryGetTime(out time);
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::Pause")]
+	public static void Pause() => Native.Nop();
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::TryShutdown")]
+	public static bool TryShutdown()
+	{
+		if (!PlatformInventory.Discovered || PlatformInventory.PoweroffAddress != 0x100000 || PlatformInventory.PoweroffValue != 0x5555)
+			return false;
+		var interruptState = Native.SaveAndDisableInterrupts();
+		var poweroff = new Pointer(PlatformInventory.PoweroffAddress);
+		Native.MmioStore32(poweroff, PlatformInventory.PoweroffValue);
+		Native.DeviceFence();
+		Native.RestoreInterrupts(interruptState);
+		return false;
+	}
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::StartSecondaryProcessors")]
 	public static void StartSecondaryProcessors()
@@ -145,7 +258,7 @@ public static class PlatformPlug
 		public static void Restore(uint state) => InterruptController.RestoreInterrupts(state);
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::MemoryBarrier")]
-		public static void MemoryBarrier() => Native.Fence();
+		public static void MemoryBarrier() => Native.DeviceFence();
 	}
 
 	[NoSafePoint]
@@ -185,23 +298,35 @@ public static class PlatformPlug
 		}
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::SwitchToThread")]
-		public static void SwitchToThread(Thread thread) => Native.SwitchContext(thread.StackStatePointer);
+		public static void SwitchToThread(Thread thread)
+		{
+			Native.SetTrapStackTop(thread.StackTop);
+			Native.SwitchContext(thread.StackStatePointer);
+		}
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::SetupThreadStack")]
 		public static Pointer SetupThreadStack(Pointer stackTop, Pointer methodAddress, Pointer termAddress)
 		{
+			var initialStack = new Pointer(ThreadFrameLayout.InitialStackPointer(stackTop.ToUInt64()));
+			initialStack.Store64(0, 0UL);
+			initialStack.Store64(8, 0UL);
 			var frame = stackTop - TrapFrame.Size;
 			for (var offset = 0u; offset < TrapFrame.Size; offset += 8)
 				frame.Store64(offset, 0UL);
 
 			frame.Store64(ThreadFrameLayout.TerminationRegisterOffset, termAddress.ToUInt64());
 			frame.Store64(ThreadFrameLayout.EntryRegisterOffset, ThreadFrameLayout.InitialFramePointer(stackTop.ToUInt64()));
-			frame.Store64(TrapFrame.StackPointerOffset, ThreadFrameLayout.InitialStackPointer(stackTop.ToUInt64()));
+			frame.Store64(TrapFrame.RegisterOffset(4), stackTop.ToUInt64());
+			frame.Store64(TrapFrame.StackPointerOffset, initialStack.ToUInt64());
 			frame.Store64(TrapFrame.ExceptionPCOffset, methodAddress.ToUInt64());
 			frame.Store64(TrapFrame.StatusOffset, ThreadFrameLayout.InitialStatus);
 			frame.Store64(TrapFrame.FloatingPointControlOffset, 0UL);
 			return frame;
 		}
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::SetupThreadTarget")]
+		public static void SetupThreadTarget(Pointer stackTop, Pointer target) =>
+			new Pointer(ThreadFrameLayout.InitialStackPointer(stackTop.ToUInt64())).Store64(0, target.ToUInt64());
 
 		[Plug("Mosa.Kernel.BareMetal.Platform+Scheduler::SetReturnObject")]
 		public static void SetReturnObject(Pointer stackTop, Pointer value) =>

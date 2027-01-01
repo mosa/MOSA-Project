@@ -87,8 +87,30 @@ public sealed class InstructionEncodingTests
 		Assert.Equal(0x0330000Fu, EmitWord(new Node(RV.Fence)));
 	}
 
-	[Fact]
-	public void FloatingPointInstructions_EncodeExpectedWords()
+	[Fact]	public void DeviceMemoryInstructions_AreSideEffectingAndEncodeExpectedWords()
+	{
+		var registers = new PhysicalRegisters(false);
+		var result = registers.Allocate64(Register.A0);
+		var address = registers.Allocate64(Register.A1);
+		var value = registers.Allocate64(Register.A2);
+
+		Assert.Equal(0x0005C503u, EmitWord(new Node(RV.MmioLoad8, result, address, Operand.Constant64_0)));
+		Assert.Equal(0x0005D503u, EmitWord(new Node(RV.MmioLoad16, result, address, Operand.Constant64_0)));
+		Assert.Equal(0x0005E503u, EmitWord(new Node(RV.MmioLoad32, result, address, Operand.Constant64_0)));
+		Assert.Equal(0x00C58023u, EmitWord(new Node(RV.MmioStore8, 3, 0) { Operand1 = address, Operand2 = Operand.Constant64_0, Operand3 = value }));
+		Assert.Equal(0x00C59023u, EmitWord(new Node(RV.MmioStore16, 3, 0) { Operand1 = address, Operand2 = Operand.Constant64_0, Operand3 = value }));
+		Assert.Equal(0x00C5A023u, EmitWord(new Node(RV.MmioStore32, 3, 0) { Operand1 = address, Operand2 = Operand.Constant64_0, Operand3 = value }));
+		Assert.Equal(0x0FF0000Fu, EmitWord(new Node(RV.DeviceFence)));
+		Assert.True(RV.MmioLoad8.IsMemoryRead && RV.MmioLoad8.HasUnspecifiedSideEffect);
+		Assert.True(RV.MmioLoad16.IsMemoryRead && RV.MmioLoad16.HasUnspecifiedSideEffect);
+		Assert.True(RV.MmioLoad32.IsMemoryRead && RV.MmioLoad32.HasUnspecifiedSideEffect);
+		Assert.True(RV.MmioStore8.IsMemoryWrite && RV.MmioStore8.HasUnspecifiedSideEffect);
+		Assert.True(RV.MmioStore16.IsMemoryWrite && RV.MmioStore16.HasUnspecifiedSideEffect);
+		Assert.True(RV.MmioStore32.IsMemoryWrite && RV.MmioStore32.HasUnspecifiedSideEffect);
+		Assert.True(RV.DeviceFence.HasUnspecifiedSideEffect);
+	}
+
+	[Fact]	public void FloatingPointInstructions_EncodeExpectedWords()
 	{
 		var registers = new PhysicalRegisters(false);
 		var address = registers.Allocate64(Register.A0);

@@ -827,8 +827,10 @@ public static class Scheduler
 		Debug.WriteLineM1("T", "scheduler", "thread.create.begin");
 
 		var address = GetAddress(thread);
+		var target = GetTarget(thread);
 
-		var newthread = CreateThread(address, stackSize, processorIndex, recyclable, name, priority, processorWorker);
+		var newthread = CreateThread(address, target, stackSize, processorIndex, recyclable, name, priority, processorWorker);
+		newthread.Start = thread;
 
 		Debug.WriteLineM1("T", "scheduler", "thread.create.complete");
 
@@ -917,17 +919,19 @@ public static class Scheduler
 		return SchedulerDispatch.Select(Threads, currentThread, processorSlotCount, processor, Threads[processor], timerTick);
 	}
 
-	private static Pointer GetAddress(ThreadStart d)
-	{
-		return Intrinsic.GetDelegateMethodAddress(d);
-	}
+	private static Pointer GetAddress(ThreadStart d) => Intrinsic.GetDelegateMethodAddress(d);
+
+	private static Pointer GetTarget(ThreadStart d) => Intrinsic.GetDelegateTargetAddress(d);
 
 	private static Pointer GetAddress(ParameterizedThreadStart d)
 	{
 		return Intrinsic.GetDelegateTargetAddress(d);
 	}
 
-	private static Thread CreateThread(Pointer methodAddress, uint stackSize, int processorIndex, bool recyclable, string name, SchedulerPriority priority, bool processorWorker)
+	private static Thread CreateThread(Pointer methodAddress, uint stackSize, int processorIndex, bool recyclable, string name, SchedulerPriority priority, bool processorWorker) =>
+		CreateThread(methodAddress, Pointer.Zero, stackSize, processorIndex, recyclable, name, priority, processorWorker);
+
+	private static Thread CreateThread(Pointer methodAddress, Pointer target, uint stackSize, int processorIndex, bool recyclable, string name, SchedulerPriority priority, bool processorWorker)
 	{
 		Debug.WriteLineM1("T", "scheduler", "thread.create_with_stack.begin");
 
@@ -940,14 +944,17 @@ public static class Scheduler
 		}
 
 		var pages = (stackSize + Page.Size - 1) / Page.Size;
-		var thread = CreateThread(methodAddress, pages, index, processorIndex, name, priority, processorWorker);
+		var thread = CreateThread(methodAddress, target, pages, index, processorIndex, name, priority, processorWorker);
 
 		Debug.WriteLineM1("T", "scheduler", "thread.create_with_stack.complete");
 
 		return thread;
 	}
 
-	private static Thread CreateThread(Pointer methodAddress, uint pages, uint threadID, int processorIndex, string name = null, SchedulerPriority priority = SchedulerPriority.Medium, bool processorWorker = false)
+	private static Thread CreateThread(Pointer methodAddress, uint pages, uint threadID, int processorIndex, string name = null, SchedulerPriority priority = SchedulerPriority.Medium, bool processorWorker = false) =>
+		CreateThread(methodAddress, Pointer.Zero, pages, threadID, processorIndex, name, priority, processorWorker);
+
+	private static Thread CreateThread(Pointer methodAddress, Pointer target, uint pages, uint threadID, int processorIndex, string name = null, SchedulerPriority priority = SchedulerPriority.Medium, bool processorWorker = false)
 	{
 		Debug.WriteLineM1("T", "scheduler", "thread.create_on_processor.begin");
 
@@ -986,6 +993,7 @@ public static class Scheduler
 		thread.StackBottom = stack;
 		thread.StackTop = stackTop;
 		thread.StackStatePointer = bottom;
+		Platform.Scheduler.SetupThreadTarget(stackTop, target);
 		thread.Ticks = 0;
 		thread.RunTicks = 0;
 		thread.ID = (uint)Interlocked.Increment(ref NextThreadID);

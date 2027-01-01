@@ -23,6 +23,7 @@ public sealed class ConstantMaterializationTests
 	[InlineData(0x8000000000000000UL)]
 	[InlineData(0xFFFFFFFF00000000UL)]
 	[InlineData(0x00000000FFFFFFFFUL)]
+	[InlineData(0x00000000D00DFEEDUL)]
 	public void ConstantExpansion_EvaluatesToOriginalValue(ulong value)
 	{
 		Assert.Equal(value, Evaluate(value));

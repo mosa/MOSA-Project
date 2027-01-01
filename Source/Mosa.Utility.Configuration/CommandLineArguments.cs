@@ -67,6 +67,7 @@ public static class CommandLineArguments
 			new Argument { Name = "-x64", Setting = Name.Compiler_Platform, Value = "x64"},
 			new Argument { Name = "-arm32", Setting = Name.Compiler_Platform, Value = "ARM32"},
 			new Argument { Name = "-arm64", Setting = Name.Compiler_Platform, Value = "ARM64"},
+			new Argument { Name = "-riscv64", Setting = Name.Compiler_Platform, Value = "RISCV64"},
 			new Argument { Name = "-gen", Setting = Name.Compiler_CpuGeneration},
 
 			// Compiler - Debug Output:
@@ -141,6 +142,8 @@ public static class CommandLineArguments
 			new Argument { Name = "-virtio-net", Setting = Name.Emulator_Network, Value = "virtio-net"},
 			new Argument { Name = "-virtio-net-mmio", Setting = Name.Emulator_Network, Value = "virtio-net-mmio"},
 			new Argument { Name = "-vmxnet3", Setting = Name.Emulator_Network, Value = "vmxnet3"},
+			new Argument { Name = "-input", Setting = Name.Emulator_Input},
+			new Argument { Name = "-data-disk", Setting = Name.Emulator_DataDisk},
 			new Argument { Name = "-acceleration", Setting = Name.Emulator_Acceleration, Value = "true"},
 			new Argument { Name = "-machine", Setting = Name.Emulator_Machine},
 			new Argument { Name = "-microvm", Setting = Name.Emulator_Machine, Value = "microvm"},

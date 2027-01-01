@@ -18,6 +18,11 @@
 
 	<ItemGroup>
 		<Compile Include="..\Mosa.Compiler.Testing\*.cs" Link="Testing\%(Filename)%(Extension)" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.RISCV64\IRamfbFirmwareAccess.cs" Link="Ramfb\IRamfbFirmwareAccess.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.RISCV64\RamfbProtocol.cs" Link="Ramfb\RamfbProtocol.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.RISCV64\RamfbDirectory.cs" Link="Ramfb\RamfbDirectory.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.RISCV64\GoldfishRtcMath.cs" Link="Clock\GoldfishRtcMath.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\Time.cs" Link="Clock\Time.cs" />
 		<ProjectReference Include="..\Mosa.Compiler.RISCV64\Mosa.Compiler.RISCV64.csproj" />
 	</ItemGroup>
 

@@ -19,6 +19,7 @@ public sealed class RISCV64BootStage : BaseCompilerStage
 	protected override void Setup()
 	{
 		Linker.DefineSymbol(InitialHeapSymbol, SectionKind.BSS, InitialLayout.HeapAlignment, InitialHeapSize);
+		Linker.DefineSymbol(InitialLayout.BootInfoSymbol, SectionKind.Data, 8, 40);
 
 		if (TypeSystem.EntryPoint == null)
 			return;
@@ -51,11 +52,18 @@ public sealed class RISCV64BootStage : BaseCompilerStage
 		var emitter = new CodeEmitter("_start", Linker, symbol.Stream, encoder);
 		var registers = new PhysicalRegisters(false);
 		var target = registers.Allocate64(CPURegister.T0);
+		var bootInfo = Operand.CreateLabel(BootArgumentsSymbol, false);
+		encoder.EmitRISCVAddress(bootInfo, 0x00000017u | 7 << 7, 0x00000013u | 7 << 7 | 7 << 15);
+		encoder.Append32Bits(0x00B3B423u); // sd a1, 8(t2)
+		encoder.Append32Bits(0x00A3B023u); // sd a0, 0(t2)
 		var initialization = new BasicBlocks().CreateBlock();
 		EmitInitializationPrologue(initialization, registers, initialStack);
 		for (var node = initialization.First.Next; !node.IsBlockEndInstruction; node = node.Next)
 			if (!node.IsEmptyOrNop)
 				node.Instruction.Emit(node, encoder);
+		encoder.EmitRISCVAddress(bootInfo, 0x00000017u | 7 << 7, 0x00000013u | 7 << 7 | 7 << 15);
+		encoder.Append32Bits(0x0003B503u); // ld a0, 0(t2)
+		encoder.Append32Bits(0x0083B583u); // ld a1, 8(t2)
 
 		var loadAddress = new Node(RISCV64.LoadAddress, 1, 1)
 		{
@@ -74,6 +82,8 @@ public sealed class RISCV64BootStage : BaseCompilerStage
 		Linker.EntryPoint = symbol;
 	}
 
+	public const string BootArgumentsSymbol = InitialLayout.BootInfoSymbol;
+
 	internal static void EmitInitializationPrologue(BasicBlock initialization, PhysicalRegisters registers, long initialStack)
 	{
 		var stackPointer = registers.Allocate64(CPURegister.SP);
@@ -84,7 +94,7 @@ public sealed class RISCV64BootStage : BaseCompilerStage
 		new Architecture().InsertMoveInstruction(context, scratch, Operand.CreateConstant64(0x2000));
 		context.AppendInstruction(RISCV64.Csrrs, zero, scratch, Operand.CreateConstant64(0x100));
 		new Architecture().InsertMoveInstruction(context, stackPointer, Operand.CreateConstant64((ulong)initialStack));
-		context.AppendInstruction(RISCV64.Addi, stackPointer, stackPointer, Operand.CreateConstant64(-16));
+		context.AppendInstruction(RISCV64.Addi, stackPointer, stackPointer, Operand.CreateConstant64(-TrapFrame.StackTopReserveSize));
 		context.AppendInstruction(RISCV64.Sd, null, stackPointer, Operand.Constant64_0, zero);
 		context.AppendInstruction(RISCV64.Sd, null, stackPointer, Operand.Constant64_8, zero);
 		context.AppendInstruction(RISCV64.Addi, stackFrame, stackPointer, Operand.Constant64_0);
@@ -92,30 +102,4 @@ public sealed class RISCV64BootStage : BaseCompilerStage
 		context.AppendInstruction(RISCV64.Sd, null, stackPointer, Operand.Constant64_0, stackFrame);
 	}
 
-	protected override void Finalization()
-	{
-		if (TypeSystem.EntryPoint == null || string.IsNullOrEmpty(MosaSettings.OutputFile))
-			return;
-
-		var initialStack = (ulong)MosaSettings.InitialStackLocation;
-		const ulong reservedStackBytes = 32;
-		if ((initialStack & (Architecture.StackAlignment - 1)) != 0 || initialStack < reservedStackBytes)
-			throw new CompilerException("RISC-V initial stack must be aligned and contain the terminal frame and initialization argument.");
-
-		var stackBottom = initialStack - reservedStackBytes;
-		foreach (var section in Linker.Sections)
-		{
-			if (section.Size == 0)
-				continue;
-
-			var sectionStart = section.VirtualAddress;
-			if (sectionStart > ulong.MaxValue - section.Size)
-				throw new CompilerException($"RISC-V emitted {section.SectionKind} section exceeds the address space.");
-			var sectionEnd = sectionStart + section.Size;
-			if (sectionEnd > InitialLayout.KernelReservedEnd)
-				throw new CompilerException($"RISC-V emitted {section.SectionKind} section exceeds the reserved kernel/BSS region ending at 0x{InitialLayout.KernelReservedEnd:X}.");
-			if (stackBottom < sectionEnd && initialStack > sectionStart)
-				throw new CompilerException($"RISC-V initial stack overlaps the emitted {section.SectionKind} section.");
-		}
-	}
 }

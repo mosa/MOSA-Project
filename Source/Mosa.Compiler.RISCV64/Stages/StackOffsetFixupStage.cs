@@ -34,7 +34,9 @@ public sealed class StackOffsetFixupStage : BaseMethodCompilerStage
 		return instruction == RISCV64.Addi
 			|| instruction == RISCV64.Lb || instruction == RISCV64.Lh || instruction == RISCV64.Lw || instruction == RISCV64.Ld
 			|| instruction == RISCV64.Lbu || instruction == RISCV64.Lhu || instruction == RISCV64.Lwu
+			|| instruction == RISCV64.MmioLoad8 || instruction == RISCV64.MmioLoad16 || instruction == RISCV64.MmioLoad32
 			|| instruction == RISCV64.Sb || instruction == RISCV64.Sh || instruction == RISCV64.Sw || instruction == RISCV64.Sd
+			|| instruction == RISCV64.MmioStore8 || instruction == RISCV64.MmioStore16 || instruction == RISCV64.MmioStore32
 			|| instruction == RISCV64.Flw || instruction == RISCV64.Fld
 			|| instruction == RISCV64.Fsw || instruction == RISCV64.Fsd;
 	}

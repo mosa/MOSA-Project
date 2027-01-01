@@ -22,13 +22,16 @@ internal static partial class IntrinsicMethods
 	private static void InstallTrapEntry(Context context, Transform transform)
 	{
 		var address = transform.VirtualRegisters.Allocate64();
-		var stackTop = transform.VirtualRegisters.Allocate64();
-		var trapStack = Operand.CreateLabel(InitialLayout.TrapStackSymbol, false);
-		trapStack.Offset = InitialLayout.TrapStackSize;
+		var initialStack = transform.VirtualRegisters.Allocate64();
+		var threadPointer = transform.PhysicalRegisters.Allocate64(CPURegister.TP);
+		var idleToken = transform.VirtualRegisters.Allocate64();
+		var zero = transform.PhysicalRegisters.Allocate64(CPURegister.Zero);
 		var entry = Operand.CreateLabel(RISCV64TrapEntry.SymbolName, false);
 		var insertion = context.InsertBefore();
-		insertion.SetInstruction(RISCV64.LoadAddress, stackTop, trapStack);
-		insertion.AppendInstruction(RISCV64.Csrrw, new PhysicalRegisters(false).Allocate64(CPURegister.Zero), stackTop, Operand.CreateConstant64(Sscratch));
+		insertion.SetInstruction(RISCV64.LoadAddress, initialStack, Operand.CreateLabel(InitialLayout.BootInfoSymbol, false));
+		insertion.AppendInstruction(RISCV64.Ld, threadPointer, initialStack, Operand.CreateConstant64(24));
+		insertion.AppendInstruction(RISCV64.Addi, idleToken, zero, Operand.Constant64_1);
+		insertion.AppendInstruction(RISCV64.Csrrw, zero, idleToken, Operand.CreateConstant64(Sscratch));
 		insertion.AppendInstruction(RISCV64.LoadAddress, address, entry);
 		insertion.AppendInstruction(RISCV64.Csrrw, new PhysicalRegisters(false).Allocate64(CPURegister.Zero), address, Operand.CreateConstant64(Stvec));
 		context.Empty();
@@ -97,17 +100,23 @@ internal static partial class IntrinsicMethods
 		context.Empty();
 	}
 
+	[IntrinsicMethod("Mosa.Compiler.RISCV64.Intrinsic::SetTrapStackTop")]
+	private static void SetTrapStackTop(Context context, Transform transform)
+	{
+		var stackTop = BaseRISCV64Transform.MoveConstantToRegister(transform, context, context.Operand1);
+		var threadPointer = transform.PhysicalRegisters.Allocate64(CPURegister.TP);
+		context.SetInstruction(RISCV64.Addi, threadPointer, stackTop, Operand.Constant64_0);
+	}
+
 	[IntrinsicMethod("Mosa.Compiler.RISCV64.Intrinsic::SwitchContext")]
 	private static void SwitchContext(Context context, Transform transform)
 	{
 		var frame = BaseRISCV64Transform.MoveConstantToRegister(transform, context, context.Operand1);
-		var argument = transform.PhysicalRegisters.Allocate64(CPURegister.SP);
+		var restoreFrame = transform.PhysicalRegisters.Allocate64(CPURegister.T0);
 		var target = transform.PhysicalRegisters.Allocate64(CPURegister.T1);
 		var zero = transform.PhysicalRegisters.Allocate64(CPURegister.Zero);
 		context.Empty();
-		new Architecture().InsertMoveInstruction(context, argument, frame);
-		context.AppendInstruction(RISCV64.Addi, argument, argument, Operand.CreateConstant64(-16));
-		context.AppendInstruction(RISCV64.Sd, null, argument, Operand.Constant64_0, frame);
+		new Architecture().InsertMoveInstruction(context, restoreFrame, frame);
 		context.AppendInstruction(RISCV64.LoadAddress, target, Operand.CreateLabel(RISCV64TrapEntry.ContextRestoreSymbolName, false));
 		context.AppendInstruction(RISCV64.Jalr, zero, target, Operand.Constant64_0);
 		IntrinsicMethods.TerminateBlock(context);

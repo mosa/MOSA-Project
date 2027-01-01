@@ -98,6 +98,16 @@ public class TaskManagerTests
 	}
 
 	[Fact]
+	public void DesktopRefreshTracksRtcAvailabilityIndependentlyOfCounterInterval()
+	{
+		Assert.True(TaskManagerMetrics.IsDesktopRefreshDue(false, true, 4, 4, 1000, 0));
+		Assert.True(TaskManagerMetrics.IsDesktopRefreshDue(true, false, 4, 4, 1000, 0));
+		Assert.True(TaskManagerMetrics.IsDesktopRefreshDue(true, true, 4, 5, 1000, 0));
+		Assert.False(TaskManagerMetrics.IsDesktopRefreshDue(true, true, 4, 4, 1000, 0));
+		Assert.True(TaskManagerMetrics.IsDesktopRefreshDue(true, true, 4, 4, 1000, 1000));
+	}
+
+	[Fact]
 	public void ThreadNameDisplayUsesNameOrUnnamedFallback()
 	{
 		Assert.Equal("Nova Desktop", TaskMonitorApp.FormatThreadName("Nova Desktop"));

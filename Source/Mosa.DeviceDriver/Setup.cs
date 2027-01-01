@@ -11,6 +11,7 @@ using Mosa.DeviceSystem.Framework.MMIO;
 using Mosa.DeviceSystem.Framework.PCI;
 using Mosa.DeviceSystem.HardwareAbstraction;
 using Mosa.DeviceSystem.Misc;
+using Mosa.DeviceDriver.VirtIO.Devices;
 
 namespace Mosa.DeviceDriver;
 
@@ -118,8 +119,51 @@ public static class Setup
 				HasIRQ = !polling,
 				RequiresLegacyResources = false,
 				Factory = () => new VirtIO.Devices.VirtIONet(hal, wait, registerAccess)
+			},
+			new MMIODeviceDriverRegistryEntry
+			{
+				Name = "VirtIOBlock-MMIO",
+				Platform = hal.PlatformArchitecture,
+				DeviceID = 2,
+				MatchVendorID = false,
+				PollingOnly = polling,
+				HasIRQ = !polling,
+				RequiresLegacyResources = false,
+				Factory = () => new VirtIOBlock(hal, wait, registerAccess)
+			},
+			new MMIODeviceDriverRegistryEntry
+			{
+				Name = "VirtIOInput-MMIO",
+				Platform = hal.PlatformArchitecture,
+				DeviceID = 18,
+				MatchVendorID = false,
+				PollingOnly = polling,
+				HasIRQ = !polling,
+				RequiresLegacyResources = false,
+				ConfigurationFactory = configuration => CreateInputDriver(configuration, hal, wait, registerAccess)
 			}
 		};
+	}
+
+	private static BaseDeviceDriver CreateInputDriver(MMIODeviceConfiguration configuration, BaseHardwareAbstraction hal, IVirtIOInitializationWait wait, IVirtIODeviceRegisterAccess registerAccess)
+	{
+		var device = new Device { Configuration = configuration };
+		var runtime = VirtIOFrameworkRuntime.CreateMMIO(device, hal, wait, registerAccess, 18);
+		try
+		{
+			var role = VirtIOInputProtocol.QueryRole(runtime.Transport, out _, out _);
+			return role switch
+			{
+				VirtIOInputRole.Keyboard => new VirtIOInputKeyboard(runtime),
+				VirtIOInputRole.RelativePointer => new VirtIOInputMouse(runtime),
+				_ => throw new NotSupportedException("Unsupported VirtIO input capabilities"),
+			};
+		}
+		catch
+		{
+			runtime.TryDispose(out _);
+			throw;
+		}
 	}
 
 	private static List<DeviceDriverRegistryEntry> CreateDeviceDriverRegistryEntries() => new List<DeviceDriverRegistryEntry>

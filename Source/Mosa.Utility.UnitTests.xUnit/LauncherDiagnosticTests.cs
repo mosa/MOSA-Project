@@ -254,6 +254,76 @@ public class LauncherDiagnosticTests
 		Assert.Null(launch.Invoke(starter, null));
 	}
 
+	[Fact]
+	public void RISCV64QemuUsesRamfbAndConfiguredMemory()
+	{
+		var settings = new MosaSettings();
+		settings.SetDefaultSettings();
+		settings.LoadArguments(new[] { "-riscv64", "-graphics", "ramfb", "-bootoptions", "ui=gui windowsdisplay=ramfb" });
+		settings.NormalizeSettings();
+		settings.QemuRISCV64App = "qemu-system-riscv64";
+		settings.OutputFile = "test.elf";
+		settings.EmulatorDisplay = false;
+
+		var starter = new Starter(settings, new CompilerHooks());
+		using var process = starter.LaunchVM();
+		var arguments = process.StartInfo.Arguments;
+
+		Assert.Contains("-M virt -m 256M -smp 1", arguments);
+		Assert.Contains("-device ramfb", arguments);
+		Assert.Contains("-display none", arguments);
+		Assert.Contains("-kernel \"test.elf\"", arguments);
+	}
+
+	[Fact]
+	public void RISCV64QemuAttachesDistinctModernVirtIODevices()
+	{
+		var disk = Path.GetTempFileName();
+		try
+		{
+			var settings = new MosaSettings();
+			settings.SetDefaultSettings();
+			settings.LoadArguments(new[] { "-riscv64", "-virtio-net-mmio", "-input", "virtio", "-graphics", "ramfb", "-data-disk", disk, "-bootoptions", "ui=gui windowsdisplay=ramfb" });
+			settings.NormalizeSettings();
+			settings.QemuRISCV64App = "qemu-system-riscv64";
+			settings.OutputFile = "test.elf";
+			settings.EmulatorDisplay = false;
+
+			var starter = new Starter(settings, new CompilerHooks());
+			using var process = starter.LaunchVM();
+			var arguments = process.StartInfo.Arguments;
+
+			Assert.Contains("-global virtio-mmio.force-legacy=off", arguments);
+			Assert.Contains("virtio-net-device,netdev=mosa-net,bus=virtio-mmio-bus.0", arguments);
+			Assert.Contains("virtio-keyboard-device,id=mosa-kbd,bus=virtio-mmio-bus.1", arguments);
+			Assert.Contains("virtio-mouse-device,id=mosa-mouse,bus=virtio-mmio-bus.2", arguments);
+			Assert.Contains("virtio-blk-device,drive=mosa-data,bus=virtio-mmio-bus.3", arguments);
+			Assert.Contains("readonly=on", arguments);
+		}
+		finally
+		{
+			File.Delete(disk);
+		}
+	}
+
+	[Fact]
+	public void RISCV64QemuRejectsRamfbWithConsoleMemory()
+	{
+		var settings = new MosaSettings();
+		settings.SetDefaultSettings();
+		settings.Platform = "RISCV64";
+		settings.QemuRISCV64App = "qemu-system-riscv64";
+		settings.ImageFirmware = "none";
+		settings.ImageFormat = "bin";
+		settings.ImageFile = "test.elf";
+		settings.EmulatorGraphics = "ramfb";
+		settings.EmulatorMemory = 128;
+		settings.EmulatorCores = 1;
+		settings.EmulatorNetwork = "none";
+
+		Assert.Throws<NotSupportedException>(() => new Starter(settings, new CompilerHooks()));
+	}
+
 	private sealed class TestLauncher(MosaSettings settings, CompilerHooks hooks) : BaseLauncher(settings, hooks)
 	{
 		public Process CreateProcess(string app, string args) => CreateApplicationProcess(app, args);

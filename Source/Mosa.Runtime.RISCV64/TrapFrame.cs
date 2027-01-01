@@ -9,7 +9,7 @@ namespace Mosa.Runtime.RISCV64;
 public static class TrapFrame
 {
 	public const int Size = 560;
-	public const int FrameOffsetFromStackPointer = Size + 16;
+	public const int StackTopReserveSize = Size + 16;
 	public const int StackPointerOffset = 16;
 	public const int Temporary0Offset = 40;
 	public const int Temporary1Offset = 48;

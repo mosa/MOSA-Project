@@ -15,7 +15,7 @@ public static class EnvironmentPlug
 	{
 		// The minimal runtime does not yet provide kernel diagnostics or string
 		// output. Trap explicitly and never return to the faulting context.
-		Native.Ebreak();
+		Native.FatalBreak();
 		while (true)
 			Native.Nop();
 	}

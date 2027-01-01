@@ -7,6 +7,8 @@ public sealed class Settings
 	private readonly List<Property> Properties = new List<Property>();
 	private readonly Dictionary<string, Property> Lookups = new Dictionary<string, Property>();
 
+	public IReadOnlyList<Property> Items => Properties;
+
 	public Settings Clone()
 	{
 		var settings = new Settings();

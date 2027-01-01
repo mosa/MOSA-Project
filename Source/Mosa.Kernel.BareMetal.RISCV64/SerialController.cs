@@ -1,15 +1,16 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using Mosa.Runtime;
+using Mosa.Runtime.RISCV64;
 
 namespace Mosa.Kernel.BareMetal.RISCV64;
 
 /// <summary>
-/// Minimal polling driver for the QEMU virt 16550 UART.
+/// Minimal polling driver for a firmware-discovered 16550-compatible UART.
 /// </summary>
 public static class SerialController
 {
-	private const ulong UartBase = 0x10000000;
+	private static ulong UartBase => PlatformInventory.UartAddress;
 	private const uint LineStatus = 5;
 	private const byte TransmitterEmpty = (byte)(1u << 5);
 	private const byte ReceiverReady = 1;
@@ -23,41 +24,45 @@ public static class SerialController
 	public static void Write(byte value)
 	{
 		var uart = new Pointer(UartBase);
-		while ((uart.Load8(LineStatus) & TransmitterEmpty) == 0)
-		{
-		}
+		while ((ReadLineStatus() & TransmitterEmpty) == 0)
+			Native.DeviceFence();
 
-		uart.Store8(0, value);
+		Native.MmioStore8(uart, value);
+		Native.DeviceFence();
 	}
 
 	public static byte Read()
 	{
-		var uart = new Pointer(UartBase);
 		while (!IsDataReady())
-		{
-		}
+			Native.DeviceFence();
 
-		return uart.Load8(0);
+		return ReadDataRegister();
 	}
 
-	public static bool IsDataReady() => (new Pointer(UartBase).Load8(LineStatus) & ReceiverReady) != 0;
+	public static bool IsDataReady() => (ReadLineStatus() & ReceiverReady) != 0;
 
-	public static byte ReadNonBlocking()
+	public static byte ReadNonBlocking() => IsDataReady() ? ReadDataRegister() : (byte)0;
+
+	public static byte ReadDataRegister()
 	{
-		var uart = new Pointer(UartBase);
-		return (uart.Load8(LineStatus) & ReceiverReady) != 0 ? uart.Load8(0) : (byte)0;
+		Native.DeviceFence();
+		return Native.MmioLoad8(new Pointer(UartBase));
 	}
 
-	public static byte ReadDataRegister() => new Pointer(UartBase).Load8(0);
-
-	public static byte ReadLineStatus() => new Pointer(UartBase).Load8(LineStatus);
+	public static byte ReadLineStatus()
+	{
+		Native.DeviceFence();
+		return Native.MmioLoad8(new Pointer(UartBase + LineStatus));
+	}
 
 	public static void EnableReceiveInterrupt(bool enabled)
 	{
 		var uart = new Pointer(UartBase);
 		const uint InterruptEnable = 1;
 		const byte ReceiveDataAvailable = 1;
-		var current = uart.Load8(InterruptEnable);
-		uart.Store8(InterruptEnable, enabled ? (byte)(current | ReceiveDataAvailable) : (byte)(current & ~ReceiveDataAvailable));
+		Native.DeviceFence();
+		var current = Native.MmioLoad8(uart + InterruptEnable);
+		Native.MmioStore8(uart + InterruptEnable, enabled ? (byte)(current | ReceiveDataAvailable) : (byte)(current & ~ReceiveDataAvailable));
+		Native.DeviceFence();
 	}
 }

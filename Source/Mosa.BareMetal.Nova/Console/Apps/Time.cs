@@ -12,7 +12,11 @@ public class Time : IApp
 
 	public void Execute()
 	{
-		var time = Platform.GetTime();
+		if (!Platform.TryGetTime(out var time))
+		{
+			System.Console.WriteLine("Time unavailable: no real-time clock was discovered.");
+			return;
+		}
 
 		System.Console.WriteLine("DD/MM/YYYY HH:MM:SS");
 		System.Console.WriteLine(

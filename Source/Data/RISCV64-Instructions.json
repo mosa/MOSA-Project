@@ -593,6 +593,84 @@
       ]
     },
     {
+      "Name": "MmioLoad8",
+      "ResultCount": 1,
+      "OperandCount": 2,
+      "MemoryRead": "true",
+      "UnspecifiedSideEffect": "true",
+      "Description": "Volatile unsigned byte device load",
+      "OpcodeEncoding": [
+        {
+          "Encoding": "riscv:I:0x03:4:0"
+        }
+      ]
+    },
+    {
+      "Name": "MmioLoad16",
+      "ResultCount": 1,
+      "OperandCount": 2,
+      "MemoryRead": "true",
+      "UnspecifiedSideEffect": "true",
+      "Description": "Volatile unsigned halfword device load",
+      "OpcodeEncoding": [
+        {
+          "Encoding": "riscv:I:0x03:5:0"
+        }
+      ]
+    },
+    {
+      "Name": "MmioLoad32",
+      "ResultCount": 1,
+      "OperandCount": 2,
+      "MemoryRead": "true",
+      "UnspecifiedSideEffect": "true",
+      "Description": "Volatile unsigned word device load",
+      "OpcodeEncoding": [
+        {
+          "Encoding": "riscv:I:0x03:6:0"
+        }
+      ]
+    },
+    {
+      "Name": "MmioStore8",
+      "ResultCount": 0,
+      "OperandCount": 3,
+      "MemoryWrite": "true",
+      "UnspecifiedSideEffect": "true",
+      "Description": "Volatile byte device store",
+      "OpcodeEncoding": [
+        {
+          "Encoding": "riscv:S:0x23:0:0"
+        }
+      ]
+    },
+    {
+      "Name": "MmioStore16",
+      "ResultCount": 0,
+      "OperandCount": 3,
+      "MemoryWrite": "true",
+      "UnspecifiedSideEffect": "true",
+      "Description": "Volatile halfword device store",
+      "OpcodeEncoding": [
+        {
+          "Encoding": "riscv:S:0x23:1:0"
+        }
+      ]
+    },
+    {
+      "Name": "MmioStore32",
+      "ResultCount": 0,
+      "OperandCount": 3,
+      "MemoryWrite": "true",
+      "UnspecifiedSideEffect": "true",
+      "Description": "Volatile word device store",
+      "OpcodeEncoding": [
+        {
+          "Encoding": "riscv:S:0x23:2:0"
+        }
+      ]
+    },
+    {
       "Name": "LrW",
       "ResultCount": 1,
       "OperandCount": 2,
@@ -844,6 +922,18 @@
       "OpcodeEncoding": [
         {
           "Encoding": "riscv:System:0x0330000F:0:0"
+        }
+      ]
+    },
+    {
+      "Name": "DeviceFence",
+      "ResultCount": 0,
+      "OperandCount": 0,
+      "UnspecifiedSideEffect": "true",
+      "Description": "Full device input/output and memory fence",
+      "OpcodeEncoding": [
+        {
+          "Encoding": "riscv:System:0x0FF0000F:0:0"
         }
       ]
     },

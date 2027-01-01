@@ -34,4 +34,6 @@ public interface IKeyboard
 	bool RightShift { get; }
 
 	Key GetKeyPressed(bool blocking = false);
+
+	Key GetKeyPressed(bool blocking, bool includeNavigationKeys);
 }

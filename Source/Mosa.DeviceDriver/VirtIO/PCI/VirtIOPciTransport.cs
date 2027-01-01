@@ -460,6 +460,12 @@ public sealed class VirtIOPciTransport : IVirtIOTransport
 		}
 	}
 
+	public void WriteConfig8(uint offset, byte value) => WriteDeviceConfig(offset, 1, 1, region => region.Write8(offset, value));
+
+	public void WriteConfig16(uint offset, ushort value) => WriteDeviceConfig(offset, 2, 2, region => region.Write16(offset, value));
+
+	public void WriteConfig32(uint offset, uint value) => WriteDeviceConfig(offset, 4, 4, region => region.Write32(offset, value));
+
 	public uint ReadInterruptStatus()
 	{
 		lock (sync)
@@ -560,6 +566,16 @@ public sealed class VirtIOPciTransport : IVirtIOTransport
 			ThrowIfUnavailable();
 			ValidateDeviceConfig(offset, width, alignment);
 			return read(device);
+		}
+	}
+
+	private void WriteDeviceConfig(uint offset, uint width, uint alignment, Action<IVirtIOPciRegisterRegion> write)
+	{
+		lock (sync)
+		{
+			ThrowIfUnavailable();
+			ValidateDeviceConfig(offset, width, alignment);
+			write(device);
 		}
 	}
 

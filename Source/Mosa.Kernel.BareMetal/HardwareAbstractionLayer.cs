@@ -21,6 +21,8 @@ public class HardwareAbstractionLayer : BaseHardwareAbstraction
 
 	public override DeviceMemoryRegion MapDeviceMemory(ulong physicalAddress, ulong size, DeviceMemoryAttributes attributes)
 	{
+		if (PlatformArchitecture == PlatformArchitecture.RISCV64)
+			return MapRISCV64DeviceMemory(physicalAddress, size, attributes);
 		if (PlatformArchitecture != PlatformArchitecture.X86)
 			throw new NotSupportedException("Device-memory mapping currently requires the x86 paging implementation");
 		if (attributes != DeviceMemoryAttributes.Uncached)
@@ -50,6 +52,21 @@ public class HardwareAbstractionLayer : BaseHardwareAbstraction
 			Debug.WriteLine("Unable to establish verified device-memory mapping: ", new Hex(physicalAddress));
 			throw;
 		}
+	}
+
+	private DeviceMemoryRegion MapRISCV64DeviceMemory(ulong physicalAddress, ulong size, DeviceMemoryAttributes attributes)
+	{
+		if (!BootOptions.IsValue("virtio", "mmio") || !BootOptions.IsValue("virtio-dma", "coherent"))
+			throw new NotSupportedException("RISC-V device mapping requires the explicit coherent VirtIO-MMIO profile");
+		if (attributes != DeviceMemoryAttributes.Uncached)
+			throw new NotSupportedException("RISC-V identity device mappings require device-access semantics");
+		if (!DeviceMemoryMapping.TryGetPageRange(physicalAddress, size, Page.Size, out var alignedAddress, out var alignedSize, out var mappingOffset) ||
+			alignedSize > uint.MaxValue || !Platform.IsDeviceMappingRangeAllowed(alignedAddress, alignedSize))
+			throw new ArgumentOutOfRangeException(nameof(physicalAddress), "Device-memory range is outside the discovered MMIO apertures");
+		// This single-hart QEMU profile is permanently identity mapped. Volatile
+		// register intrinsics provide device semantics; no uncached PTE claim is made.
+		return new DeviceMemoryRegion(new Mosa.DeviceSystem.Misc.ConstrainedPointer(new Pointer(alignedAddress), (uint)alignedSize),
+			physicalAddress, size, attributes, mappingOffset);
 	}
 
 	public override void EnableInterrupts() => Platform.Interrupt.Enable();
@@ -122,15 +139,18 @@ public class HardwareAbstractionLayer : BaseHardwareAbstraction
 	public override DmaBuffer AllocateDmaBuffer(uint size, uint alignment)
 	{
 		if (PlatformArchitecture != PlatformArchitecture.X86 &&
-			!(PlatformArchitecture == PlatformArchitecture.X64 && BootOptions.IsValue("virtio-dma", "identity")))
-			throw new NotSupportedException("Owned DMA requires x86 or an explicitly configured x64 identity DMA platform");
+			!(PlatformArchitecture == PlatformArchitecture.X64 && BootOptions.IsValue("virtio-dma", "identity")) &&
+			!(PlatformArchitecture == PlatformArchitecture.RISCV64 && BootOptions.IsValue("virtio", "mmio") && BootOptions.IsValue("virtio-dma", "coherent")))
+			throw new NotSupportedException("Owned DMA requires an explicitly configured identity/coherent platform");
 		return DeviceMemoryOwner.Allocate(size, alignment);
 	}
 
 	public override void MemoryBarrier()
 	{
-		if ((PlatformArchitecture & PlatformArchitecture.X86AndX64) == 0)
+		if ((PlatformArchitecture & PlatformArchitecture.X86AndX64) == 0 && PlatformArchitecture != PlatformArchitecture.RISCV64)
 			throw new NotSupportedException("Memory barriers are not supported by this platform");
+		if (PlatformArchitecture == PlatformArchitecture.RISCV64 && (!BootOptions.IsValue("virtio", "mmio") || !BootOptions.IsValue("virtio-dma", "coherent")))
+			throw new NotSupportedException("RISC-V device barriers require the explicit coherent VirtIO-MMIO profile");
 		Platform.Interrupt.MemoryBarrier();
 	}
 
@@ -143,10 +163,11 @@ public class HardwareAbstractionLayer : BaseHardwareAbstraction
 		if (direction != DmaDirection.ToDevice && direction != DmaDirection.FromDevice && direction != DmaDirection.Bidirectional)
 			throw new ArgumentOutOfRangeException(nameof(direction));
 		if (PlatformArchitecture != PlatformArchitecture.X86 &&
-			!(PlatformArchitecture == PlatformArchitecture.X64 && BootOptions.IsValue("virtio-dma", "identity")))
-			throw new NotSupportedException("DMA synchronization requires a configured cache-coherent x86 platform");
-		// x86 DMA is cache coherent. A full compiler/CPU barrier orders descriptor
-		// and payload accesses before publication and before consuming completion.
+			!(PlatformArchitecture == PlatformArchitecture.X64 && BootOptions.IsValue("virtio-dma", "identity")) &&
+			!(PlatformArchitecture == PlatformArchitecture.RISCV64 && BootOptions.IsValue("virtio", "mmio") && BootOptions.IsValue("virtio-dma", "coherent")))
+			throw new NotSupportedException("DMA synchronization requires a configured cache-coherent platform");
+		// Supported x86 and single-hart QEMU RISC-V profiles are cache coherent.
+		// Device fences order descriptor and payload accesses around publication.
 		MemoryBarrier();
 	}
 

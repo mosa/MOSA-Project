@@ -17,6 +17,9 @@ public static class Native
 	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::Ebreak")]
 	public static extern void Ebreak();
 
+	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::FatalBreak")]
+	public static extern void FatalBreak();
+
 	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::Sret")]
 	public static extern void Sret();
 
@@ -25,6 +28,9 @@ public static class Native
 
 	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::GetInitialHeap")]
 	public static extern Pointer GetInitialHeap();
+
+	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::GetBootInfo")]
+	public static extern Pointer GetBootInfo();
 
 	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::ReadCsrrw")]
 	public static extern ulong ReadCsrrw(ulong address);
@@ -66,6 +72,27 @@ public static class Native
 	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::Fence")]
 	public static extern void Fence();
 
+	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::DeviceFence")]
+	public static extern void DeviceFence();
+
+	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::MmioLoad8")]
+	public static extern byte MmioLoad8(Pointer address);
+
+	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::MmioLoad16")]
+	public static extern ushort MmioLoad16(Pointer address);
+
+	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::MmioLoad32")]
+	public static extern uint MmioLoad32(Pointer address);
+
+	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::MmioStore8")]
+	public static extern void MmioStore8(Pointer address, byte value);
+
+	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::MmioStore16")]
+	public static extern void MmioStore16(Pointer address, ushort value);
+
+	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::MmioStore32")]
+	public static extern void MmioStore32(Pointer address, uint value);
+
 	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::FSqrt32")]
 	public static extern float FSqrt(float value);
 
@@ -104,6 +131,9 @@ public static class Native
 
 	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::SwitchContext")]
 	public static extern void SwitchContext(Pointer frame);
+
+	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::SetTrapStackTop")]
+	public static extern void SetTrapStackTop(Pointer stackTop);
 
 	[DllImport("Mosa.Compiler.RISCV64.Intrinsic::TriggerSchedulerStart")]
 	public static extern void TriggerSchedulerStart();

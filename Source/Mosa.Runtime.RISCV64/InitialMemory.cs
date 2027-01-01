@@ -55,7 +55,7 @@ public static class InitialMemory
 
 	private static void FailOutOfMemory()
 	{
-		Native.Ebreak();
+		Native.FatalBreak();
 		while (true)
 			Native.Nop();
 	}

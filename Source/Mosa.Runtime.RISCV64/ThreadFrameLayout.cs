@@ -10,9 +10,9 @@ public static class ThreadFrameLayout
 {
 	public const ulong InitialStatus = 0x120; // SPP and SPIE; sret enters S-mode with SIE set
 
-	public static ulong InitialStackPointer(ulong stackTop) => stackTop;
+	public static ulong InitialStackPointer(ulong stackTop) => stackTop - (ulong)TrapFrame.StackTopReserveSize;
 
-	public static ulong InitialFramePointer(ulong stackTop) => stackTop - 16;
+	public static ulong InitialFramePointer(ulong stackTop) => InitialStackPointer(stackTop);
 
 	public static int EntryRegisterOffset => TrapFrame.RegisterOffset(8);
 

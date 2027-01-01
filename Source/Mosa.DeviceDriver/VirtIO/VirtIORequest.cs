@@ -5,8 +5,7 @@ using System;
 namespace Mosa.DeviceDriver.VirtIO;
 
 /// <summary>
-/// Submits one request and waits for its bounded completion. The queue's existing
-/// one-outstanding-request contract is preserved; this helper adds no async model.
+/// Submits one request to an idle queue and waits for its bounded completion.
 /// </summary>
 public static class VirtIORequest
 {
@@ -22,6 +21,8 @@ public static class VirtIORequest
 			throw new ArgumentOutOfRangeException(nameof(maximumIterations));
 		if (!queue.BelongsTo(device) || !device.Owns(queue))
 			throw new ArgumentException("VirtIO queue belongs to a different device", nameof(queue));
+		if (queue.Queue.OutstandingCount != 0)
+			throw new InvalidOperationException("Synchronous VirtIO requests require an idle queue");
 
 		uint token;
 		bool submitted;

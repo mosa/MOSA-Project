@@ -2,6 +2,7 @@
 
 using Mosa.Compiler.Common.Exceptions;
 using Mosa.Compiler.Framework;
+using Mosa.Compiler.Framework.CompilerStages;
 using Mosa.Compiler.Framework.Linker.Elf;
 using Mosa.Compiler.Framework.Stages;
 using Mosa.Compiler.RISCV64.CompilerStages;
@@ -42,7 +43,9 @@ public sealed class Architecture : BaseArchitecture
 	public override PhysicalRegister LeaveTargetRegister => CPURegister.T2;
 	public override PhysicalRegister LinkRegister => CPURegister.RA;
 	public override bool ReserveExceptionRegisters => true;
-	public override PhysicalRegister[] ReservedRegisters => [CPURegister.T3];
+	// GP preserves the active trap frame across managed dispatch; TP owns the
+	// current stack top. Neither is in RegisterSet, so allocation cannot clobber them.
+	public override PhysicalRegister[] ReservedRegisters => [CPURegister.T3, CPURegister.GP, CPURegister.TP];
 
 	public override CpuFeature GetTargetCpuFeatures(MosaSettings settings) => CpuFeature.None;
 	public override bool ScheduleRuntimeRootTypes => false;
@@ -57,10 +60,12 @@ public sealed class Architecture : BaseArchitecture
 	public override void ExtendCompilerPipeline(Pipeline<BaseCompilerStage> pipeline, MosaSettings mosaSettings)
 	{
 		pipeline.Add(new RISCV64BootStage());
+		pipeline.InsertAfterFirst<LinkerLayoutStage>(new RISCV64LayoutStage());
 	}
 
 	public override void ExtendMethodCompilerPipeline(Pipeline<BaseMethodCompilerStage> pipeline, MosaSettings mosaSettings)
 	{
+		pipeline.InsertBefore<CallStage>(new RuntimeCallStage());
 		pipeline.InsertAfterFirst<StackLayoutStage>(new StackFrameAlignmentStage());
 		pipeline.InsertAfterLast<PlatformIntrinsicStage>(
 		[

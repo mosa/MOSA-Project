@@ -78,6 +78,7 @@ public class Thread
 	public Pointer StackTop;
 	public Pointer StackBottom;
 	public Pointer StackStatePointer;
+	internal System.Threading.ThreadStart Start = null;
 	public uint Sequence = 0;
 	public uint Ticks = 0;
 

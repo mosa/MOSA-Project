@@ -1,5 +1,6 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System;
 using Mosa.Runtime;
 using Mosa.Runtime.RISCV64;
 
@@ -30,6 +31,21 @@ public static class Program
 		success &= Smoke.CompareDouble(double.NaN, 3.0) == 2;
 		success &= Smoke.SquareRootDouble(9.0) == 3.0;
 		success &= Smoke.SquareRootSingle(9.0f) == 3.0f;
+		success &= Smoke.RemainderDouble(7.5, 2.0) == 1.5;
+		success &= Smoke.RemainderSingle(-7.5f, 2.0f) == -1.5f;
+		success &= Smoke.FloorDouble(-1.25) == -2.0;
+		success &= Smoke.CeilingDouble(-1.25) == -1.0;
+		success &= Smoke.FloorDouble(1.75) == 1.0;
+		success &= Smoke.CeilingDouble(1.25) == 2.0;
+		success &= Smoke.FloorDouble(4503599627370496d) == 4503599627370496d;
+		success &= double.IsNaN(Smoke.FloorDouble(double.NaN));
+		success &= double.IsPositiveInfinity(Smoke.CeilingDouble(double.PositiveInfinity));
+		success &= Smoke.FloorSingle(-1.25f) == -2.0f;
+		success &= Smoke.CeilingSingle(1.25f) == 2.0f;
+		success &= Smoke.FloorSingle(8388608f) == 8388608f;
+		success &= float.IsNaN(Smoke.FloorSingle(float.NaN));
+		success &= BitConverter.DoubleToInt64Bits(Smoke.CeilingDouble(-0.5)) == long.MinValue;
+		success &= BitConverter.SingleToInt32Bits(Smoke.CeilingSingle(-0.5f)) == int.MinValue;
 		success &= Smoke.MultiplyChecked32(7, 6) == 42;
 		success &= Smoke.MultiplyChecked32(int.MaxValue, 2) == unchecked((int)0x5ADBEEF);
 		success &= Smoke.MultiplyChecked32(int.MinValue, -1) == unchecked((int)0x5ADBEEF);

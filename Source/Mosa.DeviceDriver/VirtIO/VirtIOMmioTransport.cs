@@ -214,6 +214,36 @@ public sealed class VirtIOMmioTransport : IVirtIOTransport
 		}
 	}
 
+	public void WriteConfig8(uint offset, byte value)
+	{
+		lock (sync)
+		{
+			ThrowIfDisposed();
+			ValidateConfig(offset, 1, 1);
+			registers.WriteConfig8(offset, value);
+		}
+	}
+
+	public void WriteConfig16(uint offset, ushort value)
+	{
+		lock (sync)
+		{
+			ThrowIfDisposed();
+			ValidateConfig(offset, 2, 2);
+			registers.WriteConfig16(offset, value);
+		}
+	}
+
+	public void WriteConfig32(uint offset, uint value)
+	{
+		lock (sync)
+		{
+			ThrowIfDisposed();
+			ValidateConfig(offset, 4, 4);
+			registers.WriteConfig32(offset, value);
+		}
+	}
+
 	public uint ReadInterruptStatus()
 	{
 		lock (sync)

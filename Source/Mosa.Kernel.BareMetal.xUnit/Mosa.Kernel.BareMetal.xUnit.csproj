@@ -118,6 +118,7 @@
 		<Compile Include="..\Mosa.Kernel.BareMetal\Korlib\EnvironmentPlug.cs" Link="EnvironmentPlug.cs" />
 		<Compile Include="..\Mosa.Runtime\Plug\PlugAttribute.cs" Link="PlugAttribute.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\Thread.cs" Link="Thread.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\LinearFramebufferInfo.cs" Link="LinearFramebufferInfo.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\ThreadSnapshot.cs" Link="ThreadSnapshot.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\ThreadRetirement.cs" Link="ThreadRetirement.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\SystemCallRequest.cs" Link="SystemCallRequest.cs" />

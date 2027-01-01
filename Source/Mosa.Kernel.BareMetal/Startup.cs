@@ -6,7 +6,9 @@ using Mosa.DeviceDriver.ISA;
 using Mosa.DeviceDriver.ScanCodeMap;
 using Mosa.DeviceDriver.VirtIO;
 using Mosa.DeviceSystem.Disks;
+using Mosa.DeviceSystem.Framework;
 using Mosa.DeviceSystem.HardwareAbstraction;
+using Mosa.DeviceSystem.Framework.MMIO;
 using Mosa.DeviceSystem.Keyboard;
 using Mosa.DeviceSystem.Misc;
 using Mosa.DeviceSystem.Services;
@@ -273,12 +275,28 @@ public static class Startup
 		else
 			deviceService.RegisterDeviceDriver(Setup.GetDeviceDriverRegistryEntries());
 
-		BootMMIOPlatformInventory mmioInventory = null;
+		IMMIOPlatformInventory mmioInventory = null;
+		IMMIODeviceIdentityReader mmioIdentityReader = null;
 		if (Multiboot.V1.IsAvailable || Multiboot.Protocol == BootProtocol.Pvh)
 		{
 			const bool pollingMMIO = true; // Interrupt routing is enabled only after IOAPIC/GSI support is implemented.
-			mmioInventory = new BootMMIOPlatformInventory(pollingMMIO);
+			var bootInventory = new BootMMIOPlatformInventory(pollingMMIO);
+			mmioInventory = bootInventory;
+			mmioIdentityReader = bootInventory;
 			deviceService.RegisterDeviceDriver(Setup.GetMMIODeviceDriverRegistryEntries(hardware, wait, BootMMIODeviceRegisterAccess.Instance, pollingMMIO));
+		}
+		else
+		{
+			mmioInventory = Platform.GetMMIOPlatformInventory();
+			mmioIdentityReader = Platform.GetMMIODeviceIdentityReader();
+			var registerAccess = Platform.GetMMIODeviceRegisterAccess();
+			if (mmioInventory != null || mmioIdentityReader != null || registerAccess != null)
+			{
+				if (mmioInventory == null || mmioIdentityReader == null || registerAccess == null)
+					throw new InvalidOperationException("Incomplete platform MMIO inventory configuration");
+				const bool pollingMMIO = true;
+				deviceService.RegisterDeviceDriver(Setup.GetMMIODeviceDriverRegistryEntries(hardware, wait, registerAccess, pollingMMIO));
+			}
 		}
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
@@ -299,7 +317,7 @@ public static class Startup
 		var isaDeviceService = new ISADeviceService();
 		var pciDeviceService = new PCIDeviceService();
 		var pcService = new PCService();
-		var mmioDeviceService = mmioInventory == null ? null : new MMIODeviceService(mmioInventory, mmioInventory);
+		var mmioDeviceService = mmioInventory == null ? null : new MMIODeviceService(mmioInventory, mmioIdentityReader);
 		Kernel.ServiceManager = serviceManager;
 		Console.ForegroundColor = ConsoleColor.DarkGray;
 		Console.WriteLine(" [Completed]");
@@ -312,6 +330,13 @@ public static class Startup
 		Console.WriteLine(" [Completed]");
 		Debug.WriteLineM1("I", "boot", "device_service.ready");
 
+		Console.ForegroundColor = ConsoleColor.LightGreen;
+		Console.Write("> Disk Device Service...");
+		serviceManager.AddService(diskDeviceService);
+		Console.ForegroundColor = ConsoleColor.DarkGray;
+		Console.WriteLine(" [Completed]");
+		Debug.WriteLineM1("I", "boot", "disk_service.ready");
+
 		if (mmioDeviceService != null)
 		{
 			Console.ForegroundColor = ConsoleColor.LightGreen;
@@ -320,12 +345,6 @@ public static class Startup
 			Console.ForegroundColor = ConsoleColor.DarkGray;
 			Console.WriteLine(" [Completed]");
 		}
-		Console.ForegroundColor = ConsoleColor.LightGreen;
-		Console.Write("> Disk Device Service...");
-		serviceManager.AddService(diskDeviceService);
-		Console.ForegroundColor = ConsoleColor.DarkGray;
-		Console.WriteLine(" [Completed]");
-		Debug.WriteLineM1("I", "boot", "disk_service.ready");
 
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> Partition Service...");
@@ -384,9 +403,10 @@ public static class Startup
 		Console.ForegroundColor = ConsoleColor.LightGreen;
 		Console.Write("> StandardKeyboard...");
 		{
-			var keyboardDevice = deviceService.GetFirstDevice<StandardKeyboard>();
+			var nativeKeyboard = deviceService.GetFirstDevice<IKeyboard>(DeviceStatus.Online)?.DeviceDriver as IKeyboard;
+			var keyboardDevice = deviceService.GetFirstDevice<IKeyboardDevice>(DeviceStatus.Online);
 			var stdKeyboard = keyboardDevice?.DeviceDriver as IKeyboardDevice;
-			if (stdKeyboard == null)
+			if (nativeKeyboard == null && stdKeyboard == null)
 			{
 				if (supportsPCServices)
 				{
@@ -405,7 +425,7 @@ public static class Startup
 			}
 			else
 			{
-				Kernel.Keyboard = new Keyboard(stdKeyboard, new US());
+				Kernel.Keyboard = nativeKeyboard ?? new Keyboard(stdKeyboard, new US());
 				Console.ForegroundColor = ConsoleColor.DarkGray;
 				Console.WriteLine(" [Completed]");
 				Debug.WriteLineM1("I", "boot", "keyboard.ready");

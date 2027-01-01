@@ -24,6 +24,7 @@ public static class AppLocations
 		mosaSettings.QemuX64App = FindQemuX64();
 		mosaSettings.QemuARM32App = FindQemuARM32();
 		mosaSettings.QemuARM64App = FindQemuARM64();
+		mosaSettings.QemuRISCV64App = FindQemuRISCV64();
 		mosaSettings.QemuBIOS = FindQemuBIOS();
 		mosaSettings.QemuEdk2X86 = FindQemuEDK2X86();
 		mosaSettings.QemuEdk2X64 = FindQemuEDK2X64();
@@ -51,6 +52,8 @@ public static class AppLocations
 
 	private static string FindQemuARM64() => FindQemuExecutable("arm64");
 
+	private static string FindQemuRISCV64() => FindQemuExecutable("riscv64");
+
 	public static string FindQemuExecutable(string architecture)
 	{
 		var directories = GetQemuSearchDirectories(CurrentDirectory, AppDirectory, ProgramFiles, ProgramFiles86,
@@ -65,6 +68,7 @@ public static class AppLocations
 		{
 			"arm64" => "qemu-system-aarch64",
 			"arm32" => "qemu-system-arm",
+			"riscv64" => "qemu-system-riscv64",
 			"x86" => "qemu-system-i386",
 			_ => "qemu-system-x86_64",
 		};

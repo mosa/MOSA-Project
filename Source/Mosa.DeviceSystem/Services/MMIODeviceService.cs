@@ -116,7 +116,7 @@ public sealed class MMIODeviceService : BaseService
 			return;
 		}
 
-		deviceService.Initialize(matched, null, matched.AutoStart, configuration, resources, DeviceBusType.MMIO);
+		deviceService.Initialize(matched, null, matched.AutoStart, configuration, resources);
 	}
 
 	private static bool TryValidate(MMIODeviceConfiguration configuration, out string error)

@@ -2,6 +2,7 @@
 
 using Mosa.Compiler.Common.Exceptions;
 using Mosa.Compiler.Framework;
+using Mosa.Compiler.RISCV64.Transforms;
 using Mosa.Runtime.RISCV64;
 
 namespace Mosa.Compiler.RISCV64.Intrinsic;
@@ -20,6 +21,15 @@ internal static partial class IntrinsicMethods
 		context.SetInstruction(RISCV64.Ebreak);
 	}
 
+	[IntrinsicMethod("Mosa.Compiler.RISCV64.Intrinsic::FatalBreak")]
+	private static void FatalBreak(Context context, Transform transform)
+	{
+		var value = BaseRISCV64Transform.MoveConstantToRegister(transform, context, Operand.CreateConstant64(uint.MaxValue));
+		var destination = transform.PhysicalRegisters.Allocate64(CPURegister.A0);
+		context.InsertBefore().SetInstruction(RISCV64.Addi, destination, value, Operand.Constant64_0);
+		context.SetInstruction(RISCV64.Ebreak);
+	}
+
 	[IntrinsicMethod("Mosa.Compiler.RISCV64.Intrinsic::Sret")]
 	private static void Sret(Context context, Transform transform) => context.SetInstruction(RISCV64.Sret);
 
@@ -31,6 +41,13 @@ internal static partial class IntrinsicMethods
 	{
 		context.SetInstruction(RISCV64.LoadAddress, context.Result,
 			Operand.CreateLabel(InitialLayout.HeapSymbol, false));
+	}
+
+	[IntrinsicMethod("Mosa.Compiler.RISCV64.Intrinsic::GetBootInfo")]
+	private static void GetBootInfo(Context context, Transform transform)
+	{
+		context.SetInstruction(RISCV64.LoadAddress, context.Result,
+			Operand.CreateLabel(InitialLayout.BootInfoSymbol, false));
 	}
 
 	[IntrinsicMethod("Mosa.Compiler.RISCV64.Intrinsic::FSqrt32")]

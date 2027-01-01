@@ -10,14 +10,34 @@ public static class Program
 	private static int firstRuns;
 	private static int secondRuns;
 	private static int firstDone;
+	private static int instanceRuns;
 	private static bool failed;
+	private static Worker worker;
 
 	public static void Main()
 	{
+		worker = new Worker();
 		Scheduler.CreateThread(FirstWorker, "first");
 		Scheduler.CreateThread(SecondWorker, "second");
+		Scheduler.CreateThread(worker.Run, "instance");
 		Scheduler.Start();
 		Fail();
+	}
+
+	private sealed class Worker
+	{
+		private int expected = 37;
+
+		public void Run()
+		{
+			if (expected != 37)
+			{
+				failed = true;
+				return;
+			}
+			expected += 5;
+			instanceRuns = expected;
+		}
 	}
 
 	private static void FirstWorker()
@@ -63,9 +83,9 @@ public static class Program
 			return;
 		}
 
-		while (firstDone == 0)
+		while (firstDone == 0 || instanceRuns == 0)
 			Platform.Scheduler.Yield();
-		var success = !failed && firstRuns == 4 && secondRuns == 4 && Scheduler.ClockTicks != 0;
+		var success = !failed && firstRuns == 4 && secondRuns == 4 && instanceRuns == 42 && Scheduler.ClockTicks != 0;
 		Native.DisableInterrupts();
 		if (success)
 			WriteSuccess();

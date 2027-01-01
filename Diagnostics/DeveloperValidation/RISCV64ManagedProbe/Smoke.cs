@@ -39,6 +39,18 @@ public static class Smoke
 
 	public static float SquareRootSingle(float value) => System.MathF.Sqrt(value);
 
+	public static double RemainderDouble(double left, double right) => left % right;
+
+	public static float RemainderSingle(float left, float right) => left % right;
+
+	public static double FloorDouble(double value) => System.Math.Floor(value);
+
+	public static double CeilingDouble(double value) => System.Math.Ceiling(value);
+
+	public static float FloorSingle(float value) => System.MathF.Floor(value);
+
+	public static float CeilingSingle(float value) => System.MathF.Ceiling(value);
+
 	public static int MultiplyChecked32(int left, int right)
 	{
 		try { return checked(left * right); }

@@ -7,6 +7,8 @@
 		<Compile Include="..\Mosa.Runtime.RISCV64\InitialLayout.cs" Link="InitialLayout.cs" />
 		<Compile Include="..\Mosa.Runtime.RISCV64\TrapFrame.cs" Link="TrapFrame.cs" />
 		<Compile Include="..\Mosa.Runtime.RISCV64\ThreadFrameLayout.cs" Link="ThreadFrameLayout.cs" />
+		<Compile Include="..\Mosa.Runtime.RISCV64\IRISCV64DeviceTreeReader.cs" Link="IRISCV64DeviceTreeReader.cs" />
+		<Compile Include="..\Mosa.Runtime.RISCV64\RISCV64DeviceTree.cs" Link="RISCV64DeviceTree.cs" />
 	</ItemGroup>
 
 </Project>

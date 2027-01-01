@@ -13,6 +13,8 @@ public class DesktopArchitectureLabelTests
 	[InlineData(PlatformArchitecture.X86, "x86")]
 	[InlineData(PlatformArchitecture.X64, "x64")]
 	[InlineData(PlatformArchitecture.ARM32, "ARM32")]
+	[InlineData(PlatformArchitecture.ARM64, "ARM64")]
+	[InlineData(PlatformArchitecture.RISCV64, "RISC-V 64")]
 	[InlineData(PlatformArchitecture.None, "Unknown")]
 	public void LabelUsesPlatformAndTranslucentGlyphs(PlatformArchitecture architecture, string text)
 	{

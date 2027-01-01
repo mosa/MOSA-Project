@@ -5,7 +5,7 @@ using System;
 namespace Mosa.DeviceDriver.VirtIO;
 
 /// <summary>
-/// A modern split virtqueue. This initial implementation permits one outstanding request per queue.
+/// A modern split virtqueue with fixed per-head metadata for multiple outstanding chains.
 /// </summary>
 public sealed class VirtIOQueue : IDisposable
 {
@@ -24,11 +24,13 @@ public sealed class VirtIOQueue : IDisposable
 	private ushort availableIndex;
 	private ushort lastUsedIndex;
 	private uint nextToken = 1;
-	private uint outstandingToken;
-	private ushort outstandingHead;
-	private ushort[] outstandingDescriptors;
-	private VirtIOQueueBuffer[] outstandingBuffers;
-	private ulong writableCapacity;
+	private readonly uint[] outstandingTokens;
+	private readonly ushort[][] outstandingDescriptors;
+	private readonly VirtIOQueueBuffer[][] outstandingBuffers;
+	private readonly ulong[] writableCapacities;
+	private readonly bool[] completionBatchHeads;
+	private int outstandingCount;
+	private int completionBatchRemaining;
 	private bool failed;
 	private bool resetRequired;
 	private bool quiesced = true;
@@ -56,6 +58,11 @@ public sealed class VirtIOQueue : IDisposable
 		Size = size;
 		this.ordering = ordering;
 		ownsMemory = true;
+		outstandingTokens = new uint[size];
+		completionBatchHeads = new bool[size];
+		outstandingDescriptors = new ushort[size][];
+		outstandingBuffers = new VirtIOQueueBuffer[size][];
+		writableCapacities = new ulong[size];
 		IVirtIOMemory descriptors = null;
 		IVirtIOMemory available = null;
 		IVirtIOMemory used = null;
@@ -101,6 +108,11 @@ public sealed class VirtIOQueue : IDisposable
 		this.availableMemory = availableMemory;
 		this.usedMemory = usedMemory;
 		this.ordering = ordering;
+		outstandingTokens = new uint[size];
+		completionBatchHeads = new bool[size];
+		outstandingDescriptors = new ushort[size][];
+		outstandingBuffers = new VirtIOQueueBuffer[size][];
+		writableCapacities = new ulong[size];
 		freeDescriptors = CreateFreeDescriptors(size, out freeCount);
 		InitializeRings();
 		PublishInterruptState();
@@ -123,6 +135,11 @@ public sealed class VirtIOQueue : IDisposable
 	public int FreeDescriptorCount
 	{
 		get { lock (sync) return freeCount; }
+	}
+
+	public int OutstandingCount
+	{
+		get { lock (sync) return outstandingCount; }
 	}
 
 	public bool IsFailed
@@ -187,7 +204,9 @@ public sealed class VirtIOQueue : IDisposable
 		}
 	}
 
-	public bool TrySubmit(VirtIOQueueBuffer[] buffers, out uint token)
+	public bool TrySubmit(VirtIOQueueBuffer[] buffers, out uint token) => TrySubmit(buffers, out token, out _);
+
+	public bool TrySubmit(VirtIOQueueBuffer[] buffers, out uint token, out ushort descriptorHead)
 	{
 		if (buffers == null)
 			throw new ArgumentNullException(nameof(buffers));
@@ -198,7 +217,8 @@ public sealed class VirtIOQueue : IDisposable
 				throw new ObjectDisposedException(nameof(VirtIOQueue));
 			ThrowIfUnavailable();
 			token = 0;
-			if (outstandingToken != 0 || buffers.Length > freeCount)
+			descriptorHead = 0;
+			if (buffers.Length > freeCount)
 				return false;
 
 			var request = ValidateRequest(buffers);
@@ -213,12 +233,15 @@ public sealed class VirtIOQueue : IDisposable
 				candidateToken = nextToken++;
 
 			// Reserve and record everything before making the request device-visible.
+			var head = descriptors[0];
+			if (outstandingTokens[head] != 0)
+				throw new InvalidOperationException("Virtqueue descriptor metadata is inconsistent");
 			freeCount -= request.Length;
-			outstandingToken = candidateToken;
-			outstandingHead = descriptors[0];
-			outstandingDescriptors = descriptors;
-			outstandingBuffers = request;
-			writableCapacity = GetWritableCapacity(request);
+			outstandingTokens[head] = candidateToken;
+			outstandingDescriptors[head] = descriptors;
+			outstandingBuffers[head] = request;
+			writableCapacities[head] = GetWritableCapacity(request);
+			outstandingCount++;
 			var published = false;
 			try
 			{
@@ -239,6 +262,7 @@ public sealed class VirtIOQueue : IDisposable
 				ordering.Release();
 				ordering.Synchronize(availableMemory, VirtIODmaDirection.ToDevice);
 				token = candidateToken;
+				descriptorHead = head;
 				return true;
 			}
 			catch
@@ -246,7 +270,7 @@ public sealed class VirtIOQueue : IDisposable
 				failed = true;
 				resetRequired = true;
 				if (!published)
-					RollbackSubmission();
+					RollbackSubmission(head);
 				throw;
 			}
 		}
@@ -258,40 +282,64 @@ public sealed class VirtIOQueue : IDisposable
 		{
 			ThrowIfUnavailable();
 			completion = default;
-			if (outstandingToken == 0)
-				return false;
-
-			ordering.Synchronize(usedMemory, VirtIODmaDirection.FromDevice);
-			var currentUsedIndex = usedMemory.Read16(2);
-			if (lastUsedIndex == currentUsedIndex)
-				return false;
-			if ((ushort)(currentUsedIndex - lastUsedIndex) != 1)
-				throw Quarantine("Device advanced the used ring by more than one request");
-
-			ordering.Acquire();
-			ordering.Synchronize(usedMemory, VirtIODmaDirection.FromDevice);
-			var ringOffset = (uint)(lastUsedIndex % Size) * 8u;
-			var head = usedMemory.Read32(4 + ringOffset);
-			var length = usedMemory.Read32(8 + ringOffset);
-			if (head != outstandingHead)
-				throw Quarantine("Device returned an unexpected descriptor head");
-			if (length > writableCapacity)
-				throw Quarantine("Device returned a used length larger than the writable buffers");
-
-			foreach (var buffer in outstandingBuffers)
-				if (buffer.DeviceWritable)
-					ordering.Synchronize(buffer.Memory, VirtIODmaDirection.FromDevice);
-
-			// Complete every fallible operation before committing ownership. If event
-			// re-arming fails, quarantine without returning descriptors to the free list.
 			try
 			{
+				if (outstandingCount == 0)
+					return false;
+
+				ordering.Synchronize(usedMemory, VirtIODmaDirection.FromDevice);
+				var currentUsedIndex = usedMemory.Read16(2);
+				var advance = (ushort)(currentUsedIndex - lastUsedIndex);
+				if (advance == 0)
+					return false;
+				if (advance > outstandingCount)
+					throw Quarantine("Device advanced the used ring beyond the outstanding request count");
+
+				ordering.Acquire();
+				ordering.Synchronize(usedMemory, VirtIODmaDirection.FromDevice);
+				if (completionBatchRemaining == 0)
+				{
+					// Track heads in this observed batch even if software resubmits a
+					// completed head before a later entry is read.
+					Array.Clear(completionBatchHeads, 0, completionBatchHeads.Length);
+					completionBatchRemaining = advance;
+				}
+
+				var ringOffset = (uint)(lastUsedIndex % Size) * 8u;
+				var headValue = usedMemory.Read32(4 + ringOffset);
+				var length = usedMemory.Read32(8 + ringOffset);
+				if (headValue >= Size)
+					throw Quarantine("Device returned an out-of-range descriptor head");
+				var head = (ushort)headValue;
+				if (completionBatchHeads[head])
+					throw Quarantine("Device returned a duplicate descriptor head in one used batch");
+				var token = outstandingTokens[head];
+				if (token == 0)
+					throw Quarantine("Device returned an unexpected descriptor head");
+				if (length > writableCapacities[head])
+					throw Quarantine("Device returned a used length larger than the writable buffers");
+
+				foreach (var buffer in outstandingBuffers[head])
+					if (buffer.DeviceWritable)
+						ordering.Synchronize(buffer.Memory, VirtIODmaDirection.FromDevice);
+
 				if (eventIndexEnabled && !interruptsSuppressed)
 				{
 					WriteUsedEvent((ushort)(lastUsedIndex + 1));
 					ordering.Release();
 					ordering.Synchronize(availableMemory, VirtIODmaDirection.ToDevice);
 				}
+
+				// All validation and synchronization succeeded; commit ownership exactly once.
+				var descriptors = outstandingDescriptors[head];
+				for (var index = 0; index < descriptors.Length; index++)
+					freeDescriptors[freeCount++] = descriptors[index];
+				lastUsedIndex++;
+				completionBatchRemaining--;
+				completionBatchHeads[head] = true;
+				completion = new VirtIOQueueCompletion(token, length, head);
+				ClearOutstanding(head);
+				return true;
 			}
 			catch
 			{
@@ -299,14 +347,6 @@ public sealed class VirtIOQueue : IDisposable
 				resetRequired = true;
 				throw;
 			}
-
-			// All validation and synchronization succeeded; commit ownership exactly once.
-			for (var index = 0; index < outstandingDescriptors.Length; index++)
-				freeDescriptors[freeCount++] = outstandingDescriptors[index];
-			lastUsedIndex++;
-			completion = new VirtIOQueueCompletion(outstandingToken, length);
-			ClearOutstanding();
-			return true;
 		}
 	}
 
@@ -400,7 +440,7 @@ public sealed class VirtIOQueue : IDisposable
 
 			try
 			{
-				ClearOutstanding();
+				ClearAllOutstanding();
 				freeCount = Size;
 				for (var index = 0; index < Size; index++)
 					freeDescriptors[index] = (ushort)(Size - 1 - index);
@@ -463,19 +503,36 @@ public sealed class VirtIOQueue : IDisposable
 		descriptorMemory.Write16(offset + 14, index + 1 < buffers.Length ? descriptors[index + 1] : (ushort)0);
 	}
 
-	private void RollbackSubmission()
+	private void RollbackSubmission(ushort head)
 	{
-		freeCount += outstandingDescriptors.Length;
-		ClearOutstanding();
+		var descriptors = outstandingDescriptors[head];
+		for (var index = 0; index < descriptors.Length; index++)
+			freeDescriptors[freeCount + index] = descriptors[descriptors.Length - 1 - index];
+		freeCount += descriptors.Length;
+		ClearOutstanding(head);
 	}
 
-	private void ClearOutstanding()
+	private void ClearOutstanding(ushort head)
 	{
-		outstandingToken = 0;
-		outstandingHead = 0;
-		outstandingDescriptors = null;
-		outstandingBuffers = null;
-		writableCapacity = 0;
+		outstandingTokens[head] = 0;
+		outstandingDescriptors[head] = null;
+		outstandingBuffers[head] = null;
+		writableCapacities[head] = 0;
+		outstandingCount--;
+	}
+
+	private void ClearAllOutstanding()
+	{
+		for (var index = 0; index < Size; index++)
+		{
+			outstandingTokens[index] = 0;
+			outstandingDescriptors[index] = null;
+			outstandingBuffers[index] = null;
+			writableCapacities[index] = 0;
+			completionBatchHeads[index] = false;
+		}
+		outstandingCount = 0;
+		completionBatchRemaining = 0;
 	}
 
 	private static ulong GetWritableCapacity(VirtIOQueueBuffer[] buffers)
@@ -558,7 +615,7 @@ public sealed class VirtIOQueue : IDisposable
 				}
 				return;
 			}
-			if (outstandingToken != 0 || !resetConfirmed || (deviceConfigured && (failed || resetRequired)))
+			if (outstandingCount != 0 || !resetConfirmed || (deviceConfigured && (failed || resetRequired)))
 			{
 				disposePending = true;
 				return;
@@ -667,9 +724,16 @@ public readonly struct VirtIOQueueCompletion
 
 	public uint Length { get; }
 
+	public ushort DescriptorHead { get; }
+
 	public VirtIOQueueCompletion(uint token, uint length)
+		: this(token, length, 0)
+	{ }
+
+	public VirtIOQueueCompletion(uint token, uint length, ushort descriptorHead)
 	{
 		Token = token;
 		Length = length;
+		DescriptorHead = descriptorHead;
 	}
 }
