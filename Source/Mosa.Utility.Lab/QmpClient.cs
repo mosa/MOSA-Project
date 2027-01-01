@@ -26,6 +26,8 @@ public sealed class QmpClient : IDisposable
 	private StreamWriter writer;
 	private Task readLoop;
 	private volatile bool disposed;
+	private volatile bool ready;
+	private bool connectionClosed;
 
 	// With a socket path, the transport is a Unix domain socket
 	// inside the device's instance folder (the spec's own model:
@@ -55,7 +57,7 @@ public sealed class QmpClient : IDisposable
 
 	public int Port { get; }
 
-	public bool Connected => client != null && client.Connected;
+	public bool Connected => ready && client != null && client.Connected;
 
 	public event Action<string> EventReceived;
 
@@ -97,7 +99,15 @@ public sealed class QmpClient : IDisposable
 		// The read loop fulfills Execute's pending calls, so it
 		// starts before the capabilities handshake.
 		readLoop = Task.Run(ReadEvents);
-		Execute("qmp_capabilities");
+		ExecuteCore("qmp_capabilities", null, true);
+
+		lock (sendLock)
+		{
+			if (disposed || connectionClosed)
+				throw new IOException("QMP connection closed during capability negotiation.");
+
+			ready = true;
+		}
 	}
 
 	// After the handshake, Execute is called from the read loop's
@@ -108,6 +118,9 @@ public sealed class QmpClient : IDisposable
 	private int nextId;
 
 	public string Execute(string command, Dictionary<string, string> arguments = null)
+		=> ExecuteCore(command, arguments, false);
+
+	private string ExecuteCore(string command, Dictionary<string, string> arguments, bool negotiating)
 	{
 		var id = Interlocked.Increment(ref nextId);
 		var completion = new TaskCompletionSource<JsonDocument>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -116,15 +129,25 @@ public sealed class QmpClient : IDisposable
 		if (arguments != null)
 			payload["arguments"] = arguments;
 
-		lock (pending)
-			pending[id] = completion;
-
 		lock (sendLock)
 		{
-			if (disposed || writer == null)
-				throw new IOException("QMP is not connected.");
+			if (disposed || writer == null || (!negotiating && !ready))
+				throw new IOException("QMP is not ready.");
 
-			writer.WriteLine(JsonSerializer.Serialize(payload));
+			lock (pending)
+				pending[id] = completion;
+
+			try
+			{
+				writer.WriteLine(JsonSerializer.Serialize(payload));
+			}
+			catch
+			{
+				lock (pending)
+					pending.Remove(id);
+
+				throw;
+			}
 		}
 
 		using var message = completion.Task.GetAwaiter().GetResult();
@@ -180,6 +203,12 @@ public sealed class QmpClient : IDisposable
 		}
 		finally
 		{
+			lock (sendLock)
+			{
+				connectionClosed = true;
+				ready = false;
+			}
+
 			FailPending();
 		}
 	}
@@ -218,7 +247,12 @@ public sealed class QmpClient : IDisposable
 
 	public void Dispose()
 	{
-		disposed = true;
+		lock (sendLock)
+		{
+			disposed = true;
+			ready = false;
+		}
+
 		FailPending();
 		tcpListener?.Stop();
 		tcpListener?.Dispose();
