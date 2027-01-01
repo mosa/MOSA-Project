@@ -226,7 +226,12 @@ internal static class Program
 			// Stopping an absent service is a no-op.
 			return 0;
 		}
-		catch (Exception exception) when (exception is SocketException or OperationCanceledException)
+		catch (OperationCanceledException)
+		{
+			// No connection was established, so there is no service to acknowledge.
+			return 0;
+		}
+		catch (SocketException exception)
 		{
 			Console.Error.WriteLine($"ERR shutdown connection failed: {exception.Message}");
 			return 2;

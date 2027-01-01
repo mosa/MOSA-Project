@@ -166,8 +166,17 @@ public class ServiceConsoleModeTests
 		var clock = Stopwatch.StartNew();
 		using var process = Start("-shutdown", "-host", "127.0.0.1", "-port", UnusedPort().ToString());
 		await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(4));
-		Assert.Equal(0, process.ExitCode);
+		var error = await process.StandardError.ReadToEndAsync();
+		Assert.True(process.ExitCode == 0, $"Shutdown exited with {process.ExitCode}: {error}");
 		Assert.True(clock.Elapsed < TimeSpan.FromSeconds(4));
+	}
+
+	[Fact]
+	public async Task ShutdownTreatsConnectTimeoutAsAbsentService()
+	{
+		// TEST-NET-1 is reserved for documentation and does not provide a Lab
+		// service. The one-second connect budget must expire before this returns.
+		Assert.Equal(0, await Program.ShutdownAsync("192.0.2.1", 65000).WaitAsync(TimeSpan.FromSeconds(4)));
 	}
 
 	[Fact]
