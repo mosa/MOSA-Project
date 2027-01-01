@@ -40,7 +40,7 @@ public sealed class CommandDispatcher
 
 	private async Task ExecuteCoreAsync(Session session, string line)
 	{
-		var tokens = Channel.Split(line);
+		var tokens = Channel.SplitCommand(line);
 
 		if (tokens.Count == 0)
 			return;
@@ -131,7 +131,7 @@ public sealed class CommandDispatcher
 				return;
 
 			case "boot-options":
-				BootOptionsCommand(session, line);
+				BootOptionsCommand(session, pairs, ParseVerbatimTail(tokens, pairs));
 				return;
 
 			case "file":
@@ -201,13 +201,11 @@ public sealed class CommandDispatcher
 				return;
 
 			case "send":
-				Channel.ParsePairs(tokens, 1, pairs, bare);
-				SendCommand(session, pairs, bare);
+				SendCommand(session, pairs, ParseVerbatimTail(tokens, pairs));
 				return;
 
 			case "qmp":
-				Channel.ParsePairs(tokens, 1, pairs, bare);
-				QmpCommand(session, pairs, bare);
+				QmpCommand(session, pairs, ParseVerbatimTail(tokens, pairs));
 				return;
 
 			case "unregister":
@@ -433,46 +431,28 @@ public sealed class CommandDispatcher
 		session.SendLine($"OK device={device.Name} keys={keys}");
 	}
 
-	// The options tail is free-form and often looks like key=value
-	// pairs, so it is taken from the raw line rather than the tokens.
-	private void BootOptionsCommand(Session session, string line)
+	private static string ParseVerbatimTail(List<string> tokens, Dictionary<string, string> pairs)
 	{
-		var pairs = new Dictionary<string, string>(StringComparer.Ordinal);
-		var rest = line.TrimStart();
-		rest = rest[FirstWordLength(rest)..].TrimStart();
+		var start = 1;
 
-		if (rest.StartsWith("device=", StringComparison.Ordinal))
+		if (tokens.Count > start && tokens[start].StartsWith("device=", StringComparison.Ordinal))
 		{
-			var length = FirstWordLength(rest);
-			pairs["device"] = Channel.Split(rest[..length])[0]["device=".Length..];
-			rest = rest[length..];
+			pairs["device"] = tokens[start]["device=".Length..];
+			start++;
 		}
 
+		return tokens.Count > start ? tokens[start] : "";
+	}
+
+	private void BootOptionsCommand(Session session, Dictionary<string, string> pairs, string tail)
+	{
 		var device = RequireTarget(session, pairs);
 		RequireLease(session, device);
 
-		var options = rest.Trim();
+		var options = tail.Trim();
 		device.BootOptions = options.Length == 0 ? null : options;
 
 		session.SendLine($"OK device={device.Name} options=\"{options.Replace("\\", "\\\\").Replace("\"", "\\\"")}\"");
-	}
-
-	// The length of the leading word; quoted spaces do not end it.
-	private static int FirstWordLength(string text)
-	{
-		var inQuotes = false;
-
-		for (var i = 0; i < text.Length; i++)
-		{
-			if (inQuotes && text[i] == '\\')
-				i++;
-			else if (text[i] == '"')
-				inQuotes = !inQuotes;
-			else if (!inQuotes && text[i] is ' ' or '\t')
-				return i;
-		}
-
-		return text.Length;
 	}
 
 	// Image retrieval (v2): the device's filed image leaves
@@ -1619,10 +1599,10 @@ public sealed class CommandDispatcher
 		session.SendLine($"OK device={device.Name} serial-mode={mode}");
 	}
 
-	private void SendCommand(Session session, Dictionary<string, string> pairs, List<string> bare)
+	private void SendCommand(Session session, Dictionary<string, string> pairs, string tail)
 	{
 		var device = RequireTarget(session, pairs);
-		var bytes = System.Text.Encoding.UTF8.GetBytes(ExpandEscapes(string.Join(" ", bare)));
+		var bytes = System.Text.Encoding.UTF8.GetBytes(ExpandEscapes(tail));
 
 		if (device.Qemu != null && device.Qemu.IsRunning)
 		{
@@ -1705,21 +1685,21 @@ public sealed class CommandDispatcher
 		return builder.ToString();
 	}
 
-	private void QmpCommand(Session session, Dictionary<string, string> pairs, List<string> bare)
+	private void QmpCommand(Session session, Dictionary<string, string> pairs, string tail)
 	{
 		var device = RequireTarget(session, pairs);
 
 		if (device.Config?.Kind != "virtual-qemu" || device.Qemu == null || !device.Qemu.IsRunning)
 			throw Unsupported("qmp needs a running QEMU device");
 
-		if (bare.Count == 0)
+		if (tail.Length == 0)
 			throw new LabException("bad-command", "qmp needs a monitor command, e.g. qmp info registers.");
 
 		string reply;
 
 		try
 		{
-			reply = device.Qemu.Qmp.SendHumanMonitorCommand(string.Join(" ", bare));
+			reply = device.Qemu.Qmp.SendHumanMonitorCommand(tail);
 		}
 		catch (IOException exception)
 		{

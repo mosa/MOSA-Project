@@ -8,7 +8,11 @@ namespace Mosa.Utility.Lab;
 // by a header line, counted in bytes, and closed by an end line.
 public static class Channel
 {
-	public static List<string> Split(string line)
+	public static List<string> Split(string line) => Split(line, false);
+
+	public static List<string> SplitCommand(string line) => Split(line, true);
+
+	private static List<string> Split(string line, bool commandLine)
 	{
 		var tokens = new List<string>();
 		var current = new System.Text.StringBuilder();
@@ -18,6 +22,20 @@ public static class Channel
 		for (var i = 0; i < line.Length; i++)
 		{
 			var c = line[i];
+
+			if (commandLine && !inQuotes && !hasToken && current.Length == 0 && !char.IsWhiteSpace(c))
+			{
+				// Only a leading device= belongs to a verbatim command's header.
+				if (tokens.Count > 0 && tokens[0] is "send" or "boot-options" or "qmp"
+					&& !(tokens.Count == 1 && line.AsSpan(i).StartsWith("device=", StringComparison.Ordinal)))
+				{
+					tokens.Add(line[i..]);
+					return tokens;
+				}
+			}
+
+			if (commandLine && !inQuotes && c == '#' && (i == 0 || char.IsWhiteSpace(line[i - 1])))
+				break;
 
 			if (inQuotes)
 			{
@@ -40,7 +58,7 @@ public static class Channel
 				inQuotes = true;
 				hasToken = true;
 			}
-			else if (c == ' ' || c == '\t')
+			else if (commandLine ? char.IsWhiteSpace(c) : c is ' ' or '\t')
 			{
 				if (hasToken || current.Length > 0)
 				{
