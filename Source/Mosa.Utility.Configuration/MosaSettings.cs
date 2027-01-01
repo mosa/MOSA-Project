@@ -1223,6 +1223,22 @@ public partial class MosaSettings
 			MaxThreads = Multithreading ? (int)(Environment.ProcessorCount * Constant.MultithreadingProcessorMultiplier) : 1;
 	}
 
+	// Limine enters x64 and ARM64 kernels as higher-half ELF64 files
+	public void ApplyLimineLinkerDefaults()
+	{
+		var limine = Platform == "x64" && MultibootVersion != "pvh"
+			|| Platform == "ARM64" && ImageFirmware == "uefi";
+
+		if (!limine)
+			return;
+
+		if (!WasSupplied(Name.Linker_Format))
+			LinkerFormat = "elf64";
+
+		if (LinkerFormat == "elf64" && !WasSupplied(Name.Compiler_BaseAddress))
+			BaseAddress = 0xffffffff80000000;
+	}
+
 	private void ValidateRISCV64Layout()
 	{
 		const ulong ramAddress = 0x80000000;

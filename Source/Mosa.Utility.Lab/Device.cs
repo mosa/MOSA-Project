@@ -134,7 +134,7 @@ public sealed class Device
 	// Files an image to this device (protocol 4.1), replacing
 	// any previous image.
 	public DeviceImage FileImage(string imagePath, string manifestPath)
-		=> DeviceImage.FileInto(Folder, imagePath, manifestPath, Config?.Platform);
+		=> DeviceImage.FileInto(Folder, imagePath, manifestPath, Config?.Platform, Config?.QemuFirmware);
 
 	// The device's filed image, or null when none is filed (or the
 	// filed image is broken, in which case error says why).

@@ -30,7 +30,7 @@ public static class StandardImage
 			&& string.Equals(Path.GetFileName(imagePath), "mosa.bin", StringComparison.OrdinalIgnoreCase)
 			&& !File.Exists(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(imagePath)), ImageManifest.FileName));
 
-	public static DeviceImage ComposeAndFile(string deviceFolder, string kernelPath, string devicePlatform)
+	public static DeviceImage ComposeAndFile(string deviceFolder, string kernelPath, string devicePlatform, string deviceFirmware = null)
 	{
 		var platform = devicePlatform ?? "x64";
 
@@ -38,7 +38,8 @@ public static class StandardImage
 			throw new LabException("bad-image", "There is no riscv64 bootloader to compose a disk from; file the kernel with a manifest and set qemu-boot=kernel.");
 
 		var identity = new ImageManifest("mosa", platform, "Default", "", "image", "mosa.img", Array.Empty<ImageManifest.FileEntry>()) { KernelFile = "kernel.bin" };
-		var uefi = platform == "arm64";
+		var uefi = platform == "arm64"
+			|| platform == "x64" && string.Equals(deviceFirmware, "uefi", StringComparison.OrdinalIgnoreCase);
 		var kernelBytes = new FileInfo(kernelPath).Length;
 
 		var folder = DeviceImage.ImageFolder(deviceFolder);
@@ -66,7 +67,7 @@ public static class StandardImage
 
 		if (uefi)
 		{
-			includes.Add(new IncludeFile("EFI\\BOOT\\BOOTX64.EFI", Resource("Pxe.BOOTX64.EFI")));
+			includes.Add(new IncludeFile("EFI\\BOOT\\BOOTX64.EFI", Resource(platform == "x64" ? "Limine.BOOTX64.EFI" : "Pxe.BOOTX64.EFI")));
 		}
 		else
 		{

@@ -68,12 +68,12 @@ public sealed class DeviceImage
 	// imagePath is a file (disk image or kernel) or a folder
 	// holding the artifact, manifest.txt, and files/ payload.
 	// The source is never modified or deleted.
-	public static DeviceImage FileInto(string deviceFolder, string imagePath, string manifestPath, string devicePlatform = null)
+	public static DeviceImage FileInto(string deviceFolder, string imagePath, string manifestPath, string devicePlatform = null, string deviceFirmware = null)
 	{
 		// The standard composition (spec 13.3): a bare
 		// mosa.bin with no manifest is composed, not filed.
 		if (StandardImage.IsBareKernel(imagePath, manifestPath))
-			return StandardImage.ComposeAndFile(deviceFolder, imagePath, devicePlatform);
+			return StandardImage.ComposeAndFile(deviceFolder, imagePath, devicePlatform, deviceFirmware);
 
 		// The script form (spec 13.3): the "image" is a build
 		// script - the image builder composes the disk image

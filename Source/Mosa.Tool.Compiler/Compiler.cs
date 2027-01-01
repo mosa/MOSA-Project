@@ -166,6 +166,7 @@ public class Compiler
 	private static void SetRequiredSettings(MosaSettings mosaSettings)
 	{
 		mosaSettings.LauncherExit = false;
+		mosaSettings.ApplyLimineLinkerDefaults();
 	}
 
 	private CompilerHooks CreateCompilerHooks()

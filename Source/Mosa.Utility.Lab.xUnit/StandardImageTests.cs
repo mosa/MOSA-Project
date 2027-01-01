@@ -59,6 +59,37 @@ public class StandardImageTests
 	}
 
 	[Fact]
+	public void X64UefiDeviceComposesAUefiDisk()
+	{
+		var folder = Path.Combine(Path.GetTempPath(), "MosaLabKernel-" + Guid.NewGuid().ToString("N"));
+		var home = Path.Combine(folder, "home");
+		Directory.CreateDirectory(folder);
+		var kernel = Path.Combine(folder, "mosa.bin");
+		File.WriteAllBytes(kernel, Encoding.ASCII.GetBytes("MOSA-KERNEL-TEST-BYTES"));
+
+		try
+		{
+			using var lab = new Lab(new LabOptions(home, 0, null, null, true));
+			lab.Register("qemu-u", new Dictionary<string, string> { ["kind"] = "virtual-qemu", ["platform"] = "x64", ["qemu-firmware"] = "uefi" });
+			lab.FileKernel("qemu-u", kernel);
+			lab.Stage("qemu-u");
+
+			var deviceFolder = Directory.GetDirectories(home).Single(each => each.Contains("qemu-u"));
+			var imagePath = Path.Combine(deviceFolder, "instance", "mosa.img");
+			var image = File.ReadAllBytes(imagePath);
+
+			// A GPT disk carrying the UEFI loader, with the boot configuration in place
+			Assert.Equal("EFI PART", Encoding.ASCII.GetString(image, 512, 8));
+			Assert.True(image.AsSpan().IndexOf(StandardImage.Resource("Limine.BOOTX64.EFI")) >= 0);
+			Assert.True(image.AsSpan().IndexOf("path: boot():/kernel.bin"u8) >= 0);
+		}
+		finally
+		{
+			Directory.Delete(folder, true);
+		}
+	}
+
+	[Fact]
 	public void LegacyImageCommandStillAcceptsBareMosaBin()
 	{
 		var folder = Path.Combine(Path.GetTempPath(), "MosaLabKernel-" + Guid.NewGuid().ToString("N"));

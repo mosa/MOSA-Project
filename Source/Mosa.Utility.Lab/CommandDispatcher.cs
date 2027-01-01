@@ -558,7 +558,7 @@ public sealed class CommandDispatcher
 			if (!File.Exists(kernelPath))
 				throw new LabException("bad-value", $"Kernel path does not exist on the lab's filesystem: {kernelPath}");
 
-			var composed = StandardImage.ComposeAndFile(device.Folder, kernelPath, device.Config?.Platform);
+			var composed = StandardImage.ComposeAndFile(device.Folder, kernelPath, device.Config?.Platform, device.Config?.QemuFirmware);
 			session.SendLine($"OK device={device.Name} image={composed.Identity} size={composed.Size}");
 			return;
 		}

@@ -1,5 +1,7 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System.Globalization;
+
 namespace Mosa.Compiler.Common.Configuration;
 
 public sealed class Settings
@@ -205,6 +207,14 @@ public sealed class Settings
 			return defaultValue;
 
 		if (UInt64.TryParse(property.Value, out ulong result))
+		{
+			return result;
+		}
+
+		// Addresses are commonly written in hexadecimal
+		if (property.Value != null
+			&& property.Value.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
+			&& UInt64.TryParse(property.Value.AsSpan(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out result))
 		{
 			return result;
 		}
