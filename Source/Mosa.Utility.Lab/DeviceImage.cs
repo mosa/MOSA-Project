@@ -137,10 +137,7 @@ public sealed class DeviceImage
 				CopyTree(payload, Path.Combine(staging, "files"));
 		}
 
-		if (Directory.Exists(folder))
-			Directory.Delete(folder, true);
-
-		Directory.Move(staging, folder);
+		LabHome.ReplaceFolder(staging, folder);
 
 		return Load(deviceFolder);
 	}
@@ -304,10 +301,7 @@ public sealed class DeviceImage
 		identity.Save(Path.Combine(staging, ImageManifest.FileName));
 		File.Copy(buildManifestPath, Path.Combine(staging, ImageManifest.BuildFileName));
 
-		if (Directory.Exists(folder))
-			Directory.Delete(folder, true);
-
-		Directory.Move(staging, folder);
+		LabHome.ReplaceFolder(staging, folder);
 
 		return Load(deviceFolder);
 	}
@@ -353,10 +347,7 @@ public sealed class DeviceImage
 		File.Copy(scriptPath, Path.Combine(staging, "build.script"));
 		File.WriteAllLines(Path.Combine(staging, "build-report.txt"), report);
 
-		if (Directory.Exists(folder))
-			Directory.Delete(folder, true);
-
-		Directory.Move(staging, folder);
+		LabHome.ReplaceFolder(staging, folder);
 
 		return Load(deviceFolder);
 	}

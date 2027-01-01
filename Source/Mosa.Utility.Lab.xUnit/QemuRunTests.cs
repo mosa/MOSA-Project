@@ -7,7 +7,7 @@ namespace Mosa.Utility.Lab.xUnit;
 
 // The end-to-end QEMU run: a 512-byte boot sector that writes
 // ##OK## to COM1 and leaves through isa-debug-exit. Skipped on
-// GitHub and on machines without qemu-system-x86_64.
+// machines without qemu-system-x86_64.
 public class QemuRunTests
 {
 	private static readonly byte[] BootSector =
@@ -78,7 +78,7 @@ public class QemuRunTests
 			}
 
 			Assert.NotNull(terminal);
-			Assert.StartsWith("OK device=qemu-t run=1 result=PASS", terminal);
+			Assert.True(terminal.StartsWith("OK device=qemu-t run=1 result=PASS"), terminal);
 		}
 		finally
 		{

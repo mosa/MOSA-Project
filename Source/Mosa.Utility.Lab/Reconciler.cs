@@ -58,6 +58,7 @@ internal static class Reconciler
 
 		if (process == null || process.HasExited)
 		{
+			process?.WaitForExit(5000); // Let a dying child release its files.
 			log.Write("reconcile", $"device {child.Device}: recorded child pid {child.Pid} is already gone.");
 			return;
 		}
@@ -101,6 +102,7 @@ internal static class Reconciler
 		if (!process.WaitForExit(2000))
 		{
 			process.Kill(true);
+			process.WaitForExit(5000);
 			log.Write("reconcile", $"device {child.Device}: pid {child.Pid} ignored the shutdown and was killed.");
 		}
 	}

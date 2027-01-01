@@ -31,7 +31,9 @@ public sealed class QemuDevice : IDisposable
 		this.device = device;
 	}
 
-	public bool IsRunning => !disposed && process != null && !process.HasExited;
+	// Not Process.HasExited: on Windows that turns true once an exit code is
+	// set, while the dying process can still hold the disk image open.
+	public bool IsRunning => !disposed && process != null && !process.WaitForExit(0);
 
 	public int Pid => process?.Id ?? 0;
 
@@ -334,6 +336,7 @@ public sealed class QemuDevice : IDisposable
 	private async Task WatchExitAsync()
 	{
 		await process.WaitForExitAsync();
+		process.WaitForExit(); // The async wait can return before handles close (see IsRunning).
 		var code = process.ExitCode;
 
 		qmp?.Dispose();
@@ -390,6 +393,8 @@ public sealed class QemuDevice : IDisposable
 
 			await process.WaitForExitAsync();
 		}
+
+		process.WaitForExit();
 	}
 
 	public void Dispose()
@@ -399,11 +404,12 @@ public sealed class QemuDevice : IDisposable
 
 		disposed = true;
 
-		if (process != null && !process.HasExited)
+		if (process != null)
 		{
 			try
 			{
-				process.Kill(true);
+				if (!process.HasExited)
+					process.Kill(true);
 			}
 			catch (InvalidOperationException) when (process.HasExited)
 			{

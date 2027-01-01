@@ -88,10 +88,7 @@ public static class StandardImage
 		File.Delete(kernelCopy);
 		identity.Save(Path.Combine(staging, ImageManifest.FileName));
 
-		if (Directory.Exists(folder))
-			Directory.Delete(folder, true);
-
-		Directory.Move(staging, folder);
+		LabHome.ReplaceFolder(staging, folder);
 
 		return DeviceImage.Load(deviceFolder);
 	}
