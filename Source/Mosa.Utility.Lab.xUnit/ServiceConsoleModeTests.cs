@@ -163,10 +163,16 @@ public class ServiceConsoleModeTests
 	[Fact]
 	public async Task ShutdownWithoutServiceDoesNotWait()
 	{
+		// Keep the endpoint reserved without listening so a parallel test cannot
+		// claim the port and make this test connect to an unrelated service.
+		using var reservation = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+		reservation.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+		var port = ((IPEndPoint)reservation.LocalEndPoint).Port;
 		var clock = Stopwatch.StartNew();
-		using var process = Start("-shutdown", "-host", "127.0.0.1", "-port", UnusedPort().ToString());
+		using var process = Start("-shutdown", "-host", "127.0.0.1", "-port", port.ToString());
 		await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(4));
-		Assert.Equal(0, process.ExitCode);
+		var error = await process.StandardError.ReadToEndAsync();
+		Assert.True(process.ExitCode == 0, $"Shutdown exited with {process.ExitCode}: {error}");
 		Assert.True(clock.Elapsed < TimeSpan.FromSeconds(4));
 	}
 
