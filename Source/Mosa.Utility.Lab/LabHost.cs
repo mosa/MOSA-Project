@@ -1262,56 +1262,42 @@ public sealed class LabHost : IDisposable
 			: System.Net.IPAddress.Parse(options.BindAddress);
 
 		const int maxEphemeralAttempts = 32;
-		var rejectedReservations = new List<System.Net.Sockets.UdpClient>();
 
-		try
+		for (var attempt = 0; ; attempt++)
 		{
-			for (var attempt = 0; ; attempt++)
+			// TCP's ephemeral range can include ports excluded for UDP on Windows.
+			var udp = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Any, options.Port));
+			var transferred = false;
+
+			try
 			{
-				System.Net.Sockets.UdpClient udp = null;
-				var reservationTransferred = false;
+				BoundPort = ((System.Net.IPEndPoint)udp.Client.LocalEndPoint).Port;
+				beforeTcpBind?.Invoke(BoundPort);
+				listener = new System.Net.Sockets.TcpListener(address, BoundPort);
 
 				try
 				{
-					// Reserve UDP before TCP so the talkback endpoint cannot be claimed
-					// between selecting the port and starting the command listener.
-					udp = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Any, options.Port));
-					BoundPort = ((System.Net.IPEndPoint)udp.Client.LocalEndPoint).Port;
-					beforeTcpBind?.Invoke(BoundPort);
-					listener = new System.Net.Sockets.TcpListener(address, BoundPort);
 					listener.Start();
-					Talkback = new TalkbackListener(this, udp);
-					reservationTransferred = true;
-					break;
 				}
 				catch (System.Net.Sockets.SocketException exception) when (options.Port == 0
 					&& exception.SocketErrorCode is System.Net.Sockets.SocketError.AddressAlreadyInUse or System.Net.Sockets.SocketError.AccessDenied
 					&& attempt + 1 < maxEphemeralAttempts)
 				{
-					listener?.Stop();
+					listener.Stop();
 					listener = null;
-
-					// Windows can otherwise immediately reuse a port whose TCP bind was
-					// denied. Keep rejected UDP ports reserved until selection finishes.
-					if (udp != null)
-					{
-						rejectedReservations.Add(udp);
-						reservationTransferred = true;
-					}
-
-					log.Write("lab", $"Port {BoundPort} unavailable ({exception.SocketErrorCode}); retrying ephemeral port selection.");
+					log.Write("lab", $"TCP port {BoundPort} unavailable ({exception.SocketErrorCode}); retrying ephemeral port selection.");
+					continue;
 				}
-				finally
-				{
-					if (!reservationTransferred)
-						udp?.Dispose();
-				}
+
+				Talkback = new TalkbackListener(this, udp);
+				transferred = true;
+				break;
 			}
-		}
-		finally
-		{
-			foreach (var reservation in rejectedReservations)
-				reservation.Dispose();
+			finally
+			{
+				if (!transferred)
+					udp.Dispose();
+			}
 		}
 
 		record.Port = BoundPort;

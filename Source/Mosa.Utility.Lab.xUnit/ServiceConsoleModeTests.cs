@@ -163,18 +163,10 @@ public class ServiceConsoleModeTests
 	[Fact]
 	public async Task ShutdownWithoutServiceDoesNotWait()
 	{
-		// Reserve only UDP: Lab uses the same port for talkback, but TCP remains
-		// closed and refuses connections instead of leaving them pending.
-		var listener = new TcpListener(IPAddress.Loopback, 0);
-		listener.Start();
-		var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-		using var reservation = new UdpClient(new IPEndPoint(IPAddress.Any, port));
-		listener.Stop();
 		var clock = Stopwatch.StartNew();
-		using var process = Start("-shutdown", "-host", "127.0.0.1", "-port", port.ToString());
+		using var process = Start("-shutdown", "-host", "127.0.0.1", "-port", UnusedPort().ToString());
 		await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(4));
-		var error = await process.StandardError.ReadToEndAsync();
-		Assert.True(process.ExitCode == 0, $"Shutdown exited with {process.ExitCode}: {error}");
+		Assert.Equal(0, process.ExitCode);
 		Assert.True(clock.Elapsed < TimeSpan.FromSeconds(4));
 	}
 
