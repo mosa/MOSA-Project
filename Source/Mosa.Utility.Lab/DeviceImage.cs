@@ -143,13 +143,14 @@ public sealed class DeviceImage
 	}
 
 	// The platform ceiling table (spec 13.4): the device's platform= is a
-	// capability ceiling, checked at stage time. ARM is exact.
+	// capability ceiling, checked at stage time. ARM and RISC-V are exact.
 	public bool MatchesPlatform(string devicePlatform) => devicePlatform switch
 	{
 		"x64" => Manifest.Platform is "x64" or "x86",
 		"x86" => Manifest.Platform is "x86",
 		"arm64" => Manifest.Platform is "arm64",
 		"arm32" => Manifest.Platform is "arm32",
+		"riscv64" => Manifest.Platform is "riscv64",
 		_ => devicePlatform == Manifest.Platform,
 	};
 

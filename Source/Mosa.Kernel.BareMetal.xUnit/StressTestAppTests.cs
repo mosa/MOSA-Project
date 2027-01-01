@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Mosa.Kernel.BareMetal.xUnit;
 
-public class StressTestAppTests : IDisposable
+public sealed class StressTestAppTests : IDisposable
 {
 	public StressTestAppTests() => Platform.PerformanceCounterFrequency = 1;
 

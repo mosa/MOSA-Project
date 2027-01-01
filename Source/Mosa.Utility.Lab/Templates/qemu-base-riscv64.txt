@@ -1,0 +1,5 @@
+platform=riscv64
+qemu-machine=virt
+qemu-cpu=rv64
+qemu-smp=4
+qemu-memory=2048

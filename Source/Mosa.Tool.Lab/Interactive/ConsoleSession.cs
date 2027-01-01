@@ -200,14 +200,10 @@ internal sealed class ConsoleSession : IDisposable
 
 	private void Reload(bool allRuns = false)
 	{
-		var list = client.Execute("list devices");
-		var status = client.Execute("status");
-
-		post(() =>
-		{
-			model.ApplyDeviceList(list);
-			model.ApplyStatus(status);
-		});
+		// Snapshots are posted as they arrive, so that a later event
+		// is never overwritten by an older reply.
+		var list = client.Execute("list devices", reply => post(() => model.ApplyDeviceList(reply)));
+		client.Execute("status", reply => post(() => model.ApplyStatus(reply)));
 
 		var rows = list.Where(line => line.StartsWith("# ", StringComparison.Ordinal))
 			.Select(line => ConsoleModel.PairsOf(line[2..]))
@@ -216,8 +212,7 @@ internal sealed class ConsoleSession : IDisposable
 
 		if (allRuns || rows.Any(row => row.GetValueOrDefault("state") == "running"))
 		{
-			var runs = client.Execute("list runs owner=any");
-			post(() => model.ApplyRuns(runs));
+			client.Execute("list runs owner=any", reply => post(() => model.ApplyRuns(reply)));
 		}
 
 		foreach (var row in rows)
@@ -235,13 +230,11 @@ internal sealed class ConsoleSession : IDisposable
 		}
 	}
 
-	private void Show(string name)
+	private void Show(string name) => client.Execute("show device=" + Channel.Quote(name), reply =>
 	{
-		var show = client.Execute("show device=" + Channel.Quote(name));
-
-		if (show[^1].StartsWith("OK", StringComparison.Ordinal))
-			post(() => model.ApplyShow(name, show));
-	}
+		if (reply[^1].StartsWith("OK", StringComparison.Ordinal))
+			post(() => model.ApplyShow(name, reply));
+	});
 
 	private void ApplySelection()
 	{
@@ -260,16 +253,18 @@ internal sealed class ConsoleSession : IDisposable
 		applied = name;
 
 		seed = null;
-		var reply = client.Execute($"log {device}");
-		var block = seed;
-
-		if (block != null)
+		client.Execute($"log {device}", reply =>
 		{
+			var block = seed;
+
+			if (block == null)
+				return;
+
 			var run = block.Run ?? ConsoleModel.PairsOf(reply[^1]).GetValueOrDefault("run");
 			var text = Encoding.UTF8.GetString(block.Payload);
 
 			post(() => model.ScrollbackFor(name).Replace(run, text));
-		}
+		});
 	}
 
 	private void Execute(string line, string selected)
@@ -291,9 +286,7 @@ internal sealed class ConsoleSession : IDisposable
 			return;
 		}
 
-		var reply = client.Execute(line);
-
-		post(() => ApplyReply(line, tokens, selected, reply));
+		client.Execute(line, reply => post(() => ApplyReply(line, tokens, selected, reply)));
 
 		Reload();
 	}
@@ -362,10 +355,9 @@ internal sealed class ConsoleSession : IDisposable
 
 			Guard(() =>
 			{
-				var record = client.Execute($"show run device={Channel.Quote(query.Device)} run={query.Run}");
+				var record = client.Execute($"show run device={Channel.Quote(query.Device)} run={query.Run}",
+					reply => post(() => model.ApplyRunRecord(query.Device, query.Run, reply)));
 				var finished = record.Any(line => line.StartsWith("# result=", StringComparison.Ordinal));
-
-				post(() => model.ApplyRunRecord(query.Device, query.Run, record));
 
 				if (finished)
 					Reload();

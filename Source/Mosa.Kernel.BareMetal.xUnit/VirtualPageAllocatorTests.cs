@@ -124,12 +124,12 @@ namespace Mosa.Kernel.BareMetal.xUnit
 				serviced.Set();
 			};
 			field.SetValue(null, 1);
-			var worker = Task.Run(() =>
+			var worker = Task.Factory.StartNew(() =>
 			{
 				Platform.Interrupt.State = 0x200;
 				var page = VirtualPageAllocator.ReservePage();
 				return (page.ToUInt64(), Platform.Interrupt.State);
-			});
+			}, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 			try
 			{
 				Assert.True(serviced.Wait(TimeSpan.FromSeconds(10)));

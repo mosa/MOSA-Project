@@ -20,6 +20,8 @@ public class QemuDiscoveryTests
 	[InlineData("x64", "qemu-system-x86_64")]
 	[InlineData("arm32", "qemu-system-arm")]
 	[InlineData("arm64", "qemu-system-aarch64")]
+	[InlineData("riscv64", "qemu-system-riscv64")]
+	[InlineData("RISCV64", "qemu-system-riscv64")]
 	[InlineData("ARM32", "qemu-system-arm")]
 	[InlineData("ARM64", "qemu-system-aarch64")]
 	public void AutomaticDiscoveryUsesSharedAppLocations(string arch, string fallback)

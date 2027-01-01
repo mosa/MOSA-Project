@@ -368,7 +368,7 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			Assert.Equal(0, Native.Flushes[1]);
 			using var registered = new System.Threading.ManualResetEventSlim();
 			using var stop = new System.Threading.ManualResetEventSlim();
-			var worker = System.Threading.Tasks.Task.Run(() =>
+			var worker = System.Threading.Tasks.Task.Factory.StartNew(() =>
 			{
 				Native.Processor = 1;
 				var state = TlbShootdown.Enter();
@@ -377,7 +377,7 @@ namespace Mosa.Kernel.BareMetal.xUnit
 				registered.Set();
 				while (!stop.IsSet)
 					TlbShootdown.ServicePending();
-			});
+			}, System.Threading.CancellationToken.None, System.Threading.Tasks.TaskCreationOptions.LongRunning, System.Threading.Tasks.TaskScheduler.Default);
 			try
 			{
 				Assert.True(registered.Wait(TimeSpan.FromSeconds(10)));
