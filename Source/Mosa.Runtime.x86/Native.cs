@@ -1,5 +1,6 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -8,6 +9,7 @@ namespace Mosa.Runtime.x86;
 /// <summary>
 /// Provides stub methods for selected x86 native assembly instructions.
 /// </summary>
+#pragma warning disable CA1060 // Compiler intrinsics, not operating-system P/Invoke.
 public static unsafe class Native
 {
 	#region Intrinsic Instructions
@@ -105,6 +107,21 @@ public static unsafe class Native
 	[DllImport("Mosa.Compiler.x86.Intrinsic::Tzcnt32")]
 	public static extern uint Tzcnt32(uint esp);
 
+	[DllImport("Mosa.Compiler.x86.Intrinsic::AndN32")]
+	public static extern uint AndN32(uint left, uint right);
+
+	[DllImport("Mosa.Compiler.x86.Intrinsic::Sarx32")]
+	public static extern uint Sarx32(uint value, uint count);
+
+	[DllImport("Mosa.Compiler.x86.Intrinsic::Shlx32")]
+	public static extern uint Shlx32(uint value, uint count);
+
+	[DllImport("Mosa.Compiler.x86.Intrinsic::Shrx32")]
+	public static extern uint Shrx32(uint value, uint count);
+
+	[DllImport("Mosa.Compiler.x86.Intrinsic::RdSeed32")]
+	public static extern bool RdSeed32(out uint value);
+
 	#endregion Intrinsic Instructions
 
 	#region Intrinsic Methods
@@ -179,6 +196,12 @@ public static unsafe class Native
 	public static extern int CmpXChgLoad32(ref int location, int value, int comparand);
 
 	[DllImport("Mosa.Compiler.x86.Intrinsic::CmpXChgLoad32")]
+	public static extern IntPtr CmpXChgLoad32(ref IntPtr location, IntPtr value, IntPtr comparand);
+
+	[DllImport("Mosa.Compiler.x86.Intrinsic::CmpXChgLoad64")]
+	public static extern long CmpXChgLoad64(ref long location, long value, long comparand);
+
+	[DllImport("Mosa.Compiler.x86.Intrinsic::CmpXChgLoad32")]
 	public static extern int CmpXChgLoad32(int location, int value, int comparand);
 
 	[DllImport("Mosa.Compiler.x86.Intrinsic::XAddLoad32")]
@@ -196,8 +219,27 @@ public static unsafe class Native
 	[DllImport("Mosa.Compiler.x86.Intrinsic::GetIDTJumpLocation")]
 	public static extern uint GetIDTJumpLocation(uint irq);
 
+	[DllImport("Mosa.Compiler.x86.Intrinsic::DivideByZeroFault")]
+	public static extern void DivideByZeroFault();
+
+	[DllImport("Mosa.Compiler.x86.Intrinsic::DivideOverflowFault")]
+	public static extern void DivideOverflowFault();
+
+	[DllImport("Mosa.Compiler.x86.Intrinsic::NullReferenceFault")]
+	public static extern void NullReferenceFault();
+
 	[DllImport("Mosa.Compiler.x86.Intrinsic::FrameJump")]
 	public static extern void FrameJump(Pointer eip, Pointer esp, Pointer ebp, int exceptionRegister);
+
+	[DllImport("Mosa.Compiler.x86.Intrinsic::LocalHandlerJump")]
+	public static extern void LocalHandlerJump(Pointer eip, Pointer ebp, int exceptionRegister);
+
+	[DllImport("Mosa.Compiler.x86.Intrinsic::CallExceptionFunclet")]
+	public static extern uint CallExceptionFunclet(Pointer address, Pointer frame, ref ExceptionDispatchContext context,
+		int contextSlotOffset, int objectSlotOffset, Pointer exceptionObject);
+
+	[DllImport("Mosa.Compiler.x86.Intrinsic::ResumeExceptionFunclet")]
+	public static extern void ResumeExceptionFunclet(Pointer context, uint status);
 
 	[DllImport("Mosa.Compiler.x86.Intrinsic::FrameCall")]
 	public static extern void FrameCall(uint eip);

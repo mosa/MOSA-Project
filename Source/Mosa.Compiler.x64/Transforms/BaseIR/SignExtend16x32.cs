@@ -9,12 +9,14 @@ namespace Mosa.Compiler.x64.Transforms.BaseIR;
 /// </summary>
 public sealed class SignExtend16x32 : BaseIRTransform
 {
-	public SignExtend16x32() : base(IR.SignExtend16x32, TransformType.Manual | TransformType.Transform)
+	public static readonly SignExtend16x32 Instance = new();
+
+	private SignExtend16x32() : base(IR.SignExtend16x32, TransformType.Manual | TransformType.Transform)
 	{
 	}
 
 	public override void Transform(Context context, Transform transform)
 	{
-		context.ReplaceInstruction(X64.Movsx16To32);
+		ExtendInteger(context, transform, X64.Movsx16To32);
 	}
 }

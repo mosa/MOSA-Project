@@ -1,11 +1,13 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System;
+
 namespace Mosa.FileSystem.VFS;
 
 /// <summary>
 /// Flags for the Mosa.FileSystem.VFS.VirtualFileSystem.AccessCheck function.
 /// </summary>
-[System.Flags]
+[Flags]
 public enum AccessCheckFlags
 {
 	/// <summary>

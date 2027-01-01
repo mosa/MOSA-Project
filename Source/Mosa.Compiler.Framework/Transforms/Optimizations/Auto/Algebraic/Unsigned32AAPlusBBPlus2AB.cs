@@ -6,7 +6,9 @@ namespace Mosa.Compiler.Framework.Transforms.Optimizations.Auto.Algebraic;
 
 public sealed class Unsigned32AAPlusBBPlus2AB : BaseTransform
 {
-	public Unsigned32AAPlusBBPlus2AB() : base(IR.Add32, TransformType.Auto | TransformType.Optimization)
+	public static readonly Unsigned32AAPlusBBPlus2AB Instance = new();
+
+	private Unsigned32AAPlusBBPlus2AB() : base(IR.Add32, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 
@@ -57,7 +59,7 @@ public sealed class Unsigned32AAPlusBBPlus2AB : BaseTransform
 		if (!context.Operand2.Definitions[0].Operand1.IsDefinedOnce)
 			return false;
 
-		if (context.Operand2.Definitions[0].Operand1.Definitions[0].Instruction != IR.MulSigned32)
+		if (context.Operand2.Definitions[0].Operand1.Definitions[0].Instruction != IR.MulUnsigned32)
 			return false;
 
 		if (!AreSame(context.Operand1.Definitions[0].Operand1.Definitions[0].Operand1, context.Operand1.Definitions[0].Operand1.Definitions[0].Operand2))
@@ -93,7 +95,9 @@ public sealed class Unsigned32AAPlusBBPlus2AB : BaseTransform
 
 public sealed class Unsigned32AAPlusBBPlus2AB_v1 : BaseTransform
 {
-	public Unsigned32AAPlusBBPlus2AB_v1() : base(IR.Add32, TransformType.Auto | TransformType.Optimization)
+	public static readonly Unsigned32AAPlusBBPlus2AB_v1 Instance = new();
+
+	private Unsigned32AAPlusBBPlus2AB_v1() : base(IR.Add32, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 
@@ -120,7 +124,7 @@ public sealed class Unsigned32AAPlusBBPlus2AB_v1 : BaseTransform
 		if (!context.Operand1.Definitions[0].Operand1.IsDefinedOnce)
 			return false;
 
-		if (context.Operand1.Definitions[0].Operand1.Definitions[0].Instruction != IR.MulSigned32)
+		if (context.Operand1.Definitions[0].Operand1.Definitions[0].Instruction != IR.MulUnsigned32)
 			return false;
 
 		if (!context.Operand2.IsDefinedOnce)
@@ -180,7 +184,9 @@ public sealed class Unsigned32AAPlusBBPlus2AB_v1 : BaseTransform
 
 public sealed class Unsigned32AAPlusBBPlus2AB_v2 : BaseTransform
 {
-	public Unsigned32AAPlusBBPlus2AB_v2() : base(IR.Add32, TransformType.Auto | TransformType.Optimization)
+	public static readonly Unsigned32AAPlusBBPlus2AB_v2 Instance = new();
+
+	private Unsigned32AAPlusBBPlus2AB_v2() : base(IR.Add32, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 
@@ -231,7 +237,7 @@ public sealed class Unsigned32AAPlusBBPlus2AB_v2 : BaseTransform
 		if (!context.Operand2.Definitions[0].Operand1.IsDefinedOnce)
 			return false;
 
-		if (context.Operand2.Definitions[0].Operand1.Definitions[0].Instruction != IR.MulSigned32)
+		if (context.Operand2.Definitions[0].Operand1.Definitions[0].Instruction != IR.MulUnsigned32)
 			return false;
 
 		if (!AreSame(context.Operand1.Definitions[0].Operand1.Definitions[0].Operand1, context.Operand1.Definitions[0].Operand1.Definitions[0].Operand2))
@@ -267,7 +273,9 @@ public sealed class Unsigned32AAPlusBBPlus2AB_v2 : BaseTransform
 
 public sealed class Unsigned32AAPlusBBPlus2AB_v3 : BaseTransform
 {
-	public Unsigned32AAPlusBBPlus2AB_v3() : base(IR.Add32, TransformType.Auto | TransformType.Optimization)
+	public static readonly Unsigned32AAPlusBBPlus2AB_v3 Instance = new();
+
+	private Unsigned32AAPlusBBPlus2AB_v3() : base(IR.Add32, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 
@@ -294,7 +302,7 @@ public sealed class Unsigned32AAPlusBBPlus2AB_v3 : BaseTransform
 		if (!context.Operand1.Definitions[0].Operand1.IsDefinedOnce)
 			return false;
 
-		if (context.Operand1.Definitions[0].Operand1.Definitions[0].Instruction != IR.MulSigned32)
+		if (context.Operand1.Definitions[0].Operand1.Definitions[0].Instruction != IR.MulUnsigned32)
 			return false;
 
 		if (!context.Operand2.IsDefinedOnce)
@@ -354,7 +362,9 @@ public sealed class Unsigned32AAPlusBBPlus2AB_v3 : BaseTransform
 
 public sealed class Unsigned32AAPlusBBPlus2AB_v4 : BaseTransform
 {
-	public Unsigned32AAPlusBBPlus2AB_v4() : base(IR.Add32, TransformType.Auto | TransformType.Optimization)
+	public static readonly Unsigned32AAPlusBBPlus2AB_v4 Instance = new();
+
+	private Unsigned32AAPlusBBPlus2AB_v4() : base(IR.Add32, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 
@@ -405,7 +415,7 @@ public sealed class Unsigned32AAPlusBBPlus2AB_v4 : BaseTransform
 		if (!context.Operand2.Definitions[0].Operand1.IsDefinedOnce)
 			return false;
 
-		if (context.Operand2.Definitions[0].Operand1.Definitions[0].Instruction != IR.MulSigned32)
+		if (context.Operand2.Definitions[0].Operand1.Definitions[0].Instruction != IR.MulUnsigned32)
 			return false;
 
 		if (!AreSame(context.Operand1.Definitions[0].Operand1.Definitions[0].Operand1, context.Operand1.Definitions[0].Operand1.Definitions[0].Operand2))
@@ -441,7 +451,9 @@ public sealed class Unsigned32AAPlusBBPlus2AB_v4 : BaseTransform
 
 public sealed class Unsigned32AAPlusBBPlus2AB_v5 : BaseTransform
 {
-	public Unsigned32AAPlusBBPlus2AB_v5() : base(IR.Add32, TransformType.Auto | TransformType.Optimization)
+	public static readonly Unsigned32AAPlusBBPlus2AB_v5 Instance = new();
+
+	private Unsigned32AAPlusBBPlus2AB_v5() : base(IR.Add32, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 
@@ -468,7 +480,7 @@ public sealed class Unsigned32AAPlusBBPlus2AB_v5 : BaseTransform
 		if (!context.Operand1.Definitions[0].Operand1.IsDefinedOnce)
 			return false;
 
-		if (context.Operand1.Definitions[0].Operand1.Definitions[0].Instruction != IR.MulSigned32)
+		if (context.Operand1.Definitions[0].Operand1.Definitions[0].Instruction != IR.MulUnsigned32)
 			return false;
 
 		if (!context.Operand2.IsDefinedOnce)
@@ -528,7 +540,9 @@ public sealed class Unsigned32AAPlusBBPlus2AB_v5 : BaseTransform
 
 public sealed class Unsigned32AAPlusBBPlus2AB_v6 : BaseTransform
 {
-	public Unsigned32AAPlusBBPlus2AB_v6() : base(IR.Add32, TransformType.Auto | TransformType.Optimization)
+	public static readonly Unsigned32AAPlusBBPlus2AB_v6 Instance = new();
+
+	private Unsigned32AAPlusBBPlus2AB_v6() : base(IR.Add32, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 
@@ -579,7 +593,7 @@ public sealed class Unsigned32AAPlusBBPlus2AB_v6 : BaseTransform
 		if (!context.Operand2.Definitions[0].Operand1.IsDefinedOnce)
 			return false;
 
-		if (context.Operand2.Definitions[0].Operand1.Definitions[0].Instruction != IR.MulSigned32)
+		if (context.Operand2.Definitions[0].Operand1.Definitions[0].Instruction != IR.MulUnsigned32)
 			return false;
 
 		if (!AreSame(context.Operand1.Definitions[0].Operand1.Definitions[0].Operand1, context.Operand1.Definitions[0].Operand1.Definitions[0].Operand2))
@@ -615,7 +629,9 @@ public sealed class Unsigned32AAPlusBBPlus2AB_v6 : BaseTransform
 
 public sealed class Unsigned32AAPlusBBPlus2AB_v7 : BaseTransform
 {
-	public Unsigned32AAPlusBBPlus2AB_v7() : base(IR.Add32, TransformType.Auto | TransformType.Optimization)
+	public static readonly Unsigned32AAPlusBBPlus2AB_v7 Instance = new();
+
+	private Unsigned32AAPlusBBPlus2AB_v7() : base(IR.Add32, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 
@@ -642,7 +658,7 @@ public sealed class Unsigned32AAPlusBBPlus2AB_v7 : BaseTransform
 		if (!context.Operand1.Definitions[0].Operand1.IsDefinedOnce)
 			return false;
 
-		if (context.Operand1.Definitions[0].Operand1.Definitions[0].Instruction != IR.MulSigned32)
+		if (context.Operand1.Definitions[0].Operand1.Definitions[0].Instruction != IR.MulUnsigned32)
 			return false;
 
 		if (!context.Operand2.IsDefinedOnce)

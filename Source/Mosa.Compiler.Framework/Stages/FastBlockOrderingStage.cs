@@ -11,6 +11,9 @@ public class FastBlockOrderingStage : BaseTransformStage
 {
 	protected override void Run()
 	{
+		if (HasPlatformInstructions)
+			return;
+
 		var blockOrderAnalysis = new SimpleTraceBlockOrder();
 
 		blockOrderAnalysis.Analyze(BasicBlocks);

@@ -2,6 +2,7 @@
 
 using System.Diagnostics;
 using Mosa.Compiler.Framework;
+using Mosa.Compiler.Platforms;
 using Mosa.Utility.Configuration;
 using Mosa.Utility.Launcher;
 
@@ -20,8 +21,6 @@ internal static class Program
 		System.Console.WriteLine("MOSA Launcher, Version {0}.", CompilerVersion.VersionString);
 		System.Console.WriteLine("Copyright 2026 by the MOSA Project. Licensed under the New BSD License.");
 
-		//OutputStatus($"Current Directory: {Environment.CurrentDirectory}");
-
 		Stopwatch.Start();
 
 		try
@@ -32,6 +31,20 @@ internal static class Program
 			mosaSettings.SetDefaultSettings();
 			SetDefaultSettings(mosaSettings);
 			mosaSettings.LoadArguments(args);
+
+			if (mosaSettings.SerialValidateOnly)
+			{
+				if (string.IsNullOrWhiteSpace(mosaSettings.SerialDebugLog))
+					throw new ArgumentException("-validate-serial-log requires a serial debug log path.");
+
+				if (string.IsNullOrWhiteSpace(mosaSettings.SerialValidateRules))
+					throw new ArgumentException("-validate-serial-log requires -validation-checks.");
+
+				var validation = SerialLogValidation.Parse(File.ReadAllText(mosaSettings.SerialValidateRules));
+
+				return validation.ValidateFile(mosaSettings.SerialDebugLog, OutputStatus) ? 0 : 1;
+			}
+
 			mosaSettings.NormalizeSettings();
 			mosaSettings.ResolveDefaults();
 			SetRequiredSettings(mosaSettings);
@@ -54,9 +67,13 @@ internal static class Program
 			{
 				var starter = new Starter(Builder.MosaSettings, compilerHooks, Builder.Linker);
 
-				if (!starter.Launch())
+				var launched = starter.Launch();
+				var validated = string.IsNullOrWhiteSpace(starter.MosaSettings.SerialValidateRules)
+					|| (starter.SerialLogCaptured && starter.ValidateSerialLog());
+
+				if (!launched || !validated)
 				{
-					OutputStatus("Aborting! A launch error has occurred.");
+					OutputStatus("Aborting! A launch or validation error has occurred.");
 					return 1;
 				}
 			}
@@ -80,7 +97,8 @@ internal static class Program
 	{
 		mosaSettings.LauncherExit = true;
 		mosaSettings.LauncherStart = true;
-		mosaSettings.EmulatorDisplay = true;
+		mosaSettings.EmulatorDisplay = !mosaSettings.Platform.Equals("RISCV64", StringComparison.OrdinalIgnoreCase) ||
+			mosaSettings.EmulatorGraphics.Equals("ramfb", StringComparison.OrdinalIgnoreCase) && !mosaSettings.LauncherTest;
 	}
 
 	private static void OutputStatus(string status)
@@ -100,8 +118,6 @@ internal static class Program
 
 	private static void RegisterPlatforms()
 	{
-		PlatformRegistry.Add(new Compiler.x86.Architecture());
-		PlatformRegistry.Add(new Compiler.x64.Architecture());
-		PlatformRegistry.Add(new Compiler.ARM32.Architecture());
+		PlatformRegistrations.Register();
 	}
 }

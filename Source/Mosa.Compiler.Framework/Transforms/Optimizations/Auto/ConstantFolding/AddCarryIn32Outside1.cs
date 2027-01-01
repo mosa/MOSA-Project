@@ -6,7 +6,9 @@ namespace Mosa.Compiler.Framework.Transforms.Optimizations.Auto.ConstantFolding;
 
 public sealed class AddCarryIn32Outside1 : BaseTransform
 {
-	public AddCarryIn32Outside1() : base(IR.AddCarryIn32, TransformType.Auto | TransformType.Optimization)
+	public static readonly AddCarryIn32Outside1 Instance = new();
+
+	private AddCarryIn32Outside1() : base(IR.AddCarryIn32, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 
@@ -29,7 +31,7 @@ public sealed class AddCarryIn32Outside1 : BaseTransform
 		var t2 = context.Operand2;
 		var t3 = context.Operand3;
 
-		var e1 = Operand.CreateConstant(Add32(To32(t1), BoolTo32(To32(t3))));
+		var e1 = Operand.CreateConstant(Add32(To32(t1), To32(t3)));
 
 		context.SetInstruction(IR.Add32, result, t2, e1);
 	}

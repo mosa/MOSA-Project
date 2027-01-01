@@ -10,7 +10,9 @@ namespace Mosa.Compiler.ARM32.Transforms.BaseIR;
 /// </summary>
 public sealed class Compare64x32 : BaseIRTransform
 {
-	public Compare64x32() : base(IR.Compare64x32, TransformType.Manual | TransformType.Transform)
+	public static readonly Compare64x32 Instance = new();
+
+	private Compare64x32() : base(IR.Compare64x32, TransformType.Manual | TransformType.Transform)
 	{
 	}
 
@@ -30,7 +32,7 @@ public sealed class Compare64x32 : BaseIRTransform
 		op1L = MoveConstantToRegister(transform, context, op1L);
 		op1H = MoveConstantToRegister(transform, context, op1H);
 		op2L = MoveConstantToRegister(transform, context, op2L);
-		op2H = MoveConstantToRegister(transform, context, op2L);
+		op2H = MoveConstantToRegister(transform, context, op2H);
 
 		var nextBlock = transform.Split(context);
 		var newBlocks = transform.CreateNewBlockContexts(4, context.Label);

@@ -7,6 +7,8 @@ namespace Mosa.DeviceSystem.PCI;
 /// </summary>
 public interface IPCIController
 {
+	uint ReadConfig32(byte bus, byte slot, byte function, byte register);
+
 	uint ReadConfig32(PCIDeviceConfiguration configuration, byte register);
 
 	ushort ReadConfig16(PCIDeviceConfiguration configuration, byte register);

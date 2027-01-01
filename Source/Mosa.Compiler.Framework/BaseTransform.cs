@@ -1,5 +1,6 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System.Numerics;
 using Mosa.Compiler.Common;
 using Mosa.Compiler.Common.Exceptions;
 
@@ -11,6 +12,8 @@ public enum TransformType
 
 public abstract class BaseTransform : IComparable<BaseTransform>
 {
+	private int requiredFeatures;
+
 	#region Properties
 
 	public BaseInstruction Instruction { get; private set; }
@@ -28,6 +31,16 @@ public abstract class BaseTransform : IComparable<BaseTransform>
 	public virtual bool IsOptimization { get; protected set; }
 
 	public bool IsTranformation => !IsOptimization;
+
+	public virtual CpuFeature RequiredFeatures => CpuFeature.None;
+
+	public CpuFeature EffectiveRequiredFeatures => RequiredFeatures | (CpuFeature)Volatile.Read(ref requiredFeatures);
+
+	public BaseTransform RequireFeatures(CpuFeature features)
+	{
+		Interlocked.Or(ref requiredFeatures, (int)features);
+		return this;
+	}
 
 	#endregion Properties
 
@@ -64,7 +77,7 @@ public abstract class BaseTransform : IComparable<BaseTransform>
 
 	#region Internals
 
-	int IComparable<BaseTransform>.CompareTo(BaseTransform other)
+	public int CompareTo(BaseTransform other)
 	{
 		return Priority.CompareTo(other.Priority);
 	}
@@ -104,9 +117,42 @@ public abstract class BaseTransform : IComparable<BaseTransform>
 		return false;
 	}
 
+	protected static bool TryMatchBitFieldExtraction(Context context, BaseInstruction shiftInstruction, BaseInstruction alternateShiftInstruction, bool is32Bit, out Operand value, out Operand count, out int length)
+	{
+		value = null;
+		count = null;
+		length = 0;
+
+		var shifted = context.Operand1;
+		var maskOperand = context.Operand2;
+		if (shifted.IsResolvedConstant)
+			(shifted, maskOperand) = (maskOperand, shifted);
+
+		if (!maskOperand.IsResolvedConstant || !maskOperand.IsInteger || !shifted.IsVirtualRegister || !shifted.IsDefinedOnce)
+			return false;
+
+		var mask = is32Bit ? maskOperand.ConstantUnsigned32 : maskOperand.ConstantUnsigned64;
+		if (mask == 0 || (mask & unchecked(mask + 1)) != 0)
+			return false;
+
+		var shift = shifted.Definitions[0];
+		if (shift.Instruction != shiftInstruction && shift.Instruction != alternateShiftInstruction)
+			return false;
+
+		value = shift.Operand1;
+		count = shift.Operand2;
+		length = BitOperations.PopCount(mask);
+		return true;
+	}
+
 	protected static bool IsConstant(Operand operand)
 	{
 		return operand.IsConstant;
+	}
+
+	protected static bool IsConstantInSigned32BitRange(Operand operand)
+	{
+		return operand.IsResolvedConstant && operand.ConstantSigned64 is >= int.MinValue and <= int.MaxValue;
 	}
 
 	protected static bool IsCPURegister(Operand operand)
@@ -280,6 +326,18 @@ public abstract class BaseTransform : IComparable<BaseTransform>
 		return operand.IsResolvedConstant && BitTwiddling.IsPowerOfTwo(operand.ConstantUnsigned64);
 	}
 
+	protected static bool IsNegativePowerOfTwo32(Operand operand)
+	{
+		return operand.IsResolvedConstant && operand.IsInteger && (operand.ConstantUnsigned32 & 0x80000000) != 0
+			&& BitTwiddling.IsPowerOfTwo(unchecked(0u - operand.ConstantUnsigned32));
+	}
+
+	protected static bool IsNegativePowerOfTwo64(Operand operand)
+	{
+		return operand.IsResolvedConstant && operand.IsInteger && (operand.ConstantUnsigned64 & 0x8000000000000000) != 0
+			&& BitTwiddling.IsPowerOfTwo(unchecked(0ul - operand.ConstantUnsigned64));
+	}
+
 	protected static bool IsResolvedConstant(Operand operand)
 	{
 		return operand.IsResolvedConstant;
@@ -422,6 +480,16 @@ public abstract class BaseTransform : IComparable<BaseTransform>
 	protected static long DivSigned64(long a, long b)
 	{
 		return a / b;
+	}
+
+	protected static bool IsSignedDivisionOverflow32(int dividend, int divisor)
+	{
+		return dividend == int.MinValue && divisor == -1;
+	}
+
+	protected static bool IsSignedDivisionOverflow64(long dividend, long divisor)
+	{
+		return dividend == long.MinValue && divisor == -1;
 	}
 
 	protected static uint DivUnsigned32(uint a, uint b)

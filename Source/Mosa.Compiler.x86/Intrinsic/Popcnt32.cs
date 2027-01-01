@@ -12,6 +12,9 @@ internal static partial class IntrinsicMethods
 	[IntrinsicMethod("Mosa.Compiler.x86.Intrinsic::Popcnt32")]
 	private static void Popcnt32(Context context, Transform transform)
 	{
-		context.SetInstruction(X86.Popcnt32, context.Result, context.Operand1);
+		if (CpuFeatures.Contains(transform.Compiler.CpuFeatures, CpuFeature.Popcnt))
+			context.SetInstruction(X86.Popcnt32, context.Result, context.Operand1);
+		else
+			BitCountFallback.Popcnt32(context, transform);
 	}
 }

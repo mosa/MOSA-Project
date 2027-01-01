@@ -1,5 +1,7 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Mosa.Runtime.x64;
@@ -7,6 +9,7 @@ namespace Mosa.Runtime.x64;
 /// <summary>
 /// Provides stub methods for selected x64 native assembly instructions.
 /// </summary>
+#pragma warning disable CA1060 // Compiler intrinsics, not operating-system P/Invoke.
 public static unsafe class Native
 {
 	#region Intrinsic Instructions
@@ -19,6 +22,12 @@ public static unsafe class Native
 
 	[DllImport("Mosa.Compiler.x64.Intrinsic::Lgdt")]
 	public static extern void Lgdt(ulong address);
+
+	[DllImport("Mosa.Compiler.x64.Intrinsic::Sgdt")]
+	public static extern void Sgdt(ulong address);
+
+	[DllImport("Mosa.Compiler.x64.Intrinsic::Ltr")]
+	public static extern void Ltr(ulong selector);
 
 	[DllImport("Mosa.Compiler.x64.Intrinsic::Sti")]
 	public static extern void Sti();
@@ -69,10 +78,10 @@ public static unsafe class Native
 	public static extern void Int(byte interrupt);
 
 	[DllImport("Mosa.Compiler.x64.Intrinsic::Blsr32")]
-	public static extern uint Blsr32(uint esp);
+	public static extern uint Blsr32(uint value);
 
 	[DllImport("Mosa.Compiler.x64.Intrinsic::Blsr64")]
-	public static extern uint Blsr64(uint esp);
+	public static extern ulong Blsr64(ulong value);
 
 	[DllImport("Mosa.Compiler.x64.Intrinsic::Sqrtsd")]
 	public static extern double Sqrtsd(double destination);
@@ -92,23 +101,53 @@ public static unsafe class Native
 	[DllImport("Mosa.Compiler.x64.Intrinsic::Roundss2Positive")]
 	public static extern float Roundss2Positive(float destination);
 
-	//[DllImport("Mosa.Compiler.x64.Intrinsic::Popcnt32")]
-	//public static extern uint Popcnt32(uint rsp);
+	[DllImport("Mosa.Compiler.x64.Intrinsic::Popcnt32")]
+	public static extern uint Popcnt32(uint value);
 
-	//[DllImport("Mosa.Compiler.x64.Intrinsic::Popcnt64")]
-	//public static extern uint Popcnt64(uint rsp);
+	[DllImport("Mosa.Compiler.x64.Intrinsic::Popcnt64")]
+	public static extern ulong Popcnt64(ulong value);
 
-	//[DllImport("Mosa.Compiler.x64.Intrinsic::Lzcnt32")]
-	//public static extern uint Lzcnt32(uint rsp);
+	[DllImport("Mosa.Compiler.x64.Intrinsic::Lzcnt32")]
+	public static extern uint Lzcnt32(uint value);
 
-	//[DllImport("Mosa.Compiler.x64.Intrinsic::Lzcnt64")]
-	//public static extern uint Lzcnt64(uint rsp);
+	[DllImport("Mosa.Compiler.x64.Intrinsic::Lzcnt64")]
+	public static extern ulong Lzcnt64(ulong value);
 
-	//[DllImport("Mosa.Compiler.x64.Intrinsic::Tzcnt32")]
-	//public static extern uint Tzcnt32(uint rsp);
+	[DllImport("Mosa.Compiler.x64.Intrinsic::Tzcnt32")]
+	public static extern uint Tzcnt32(uint value);
 
-	//[DllImport("Mosa.Compiler.x64.Intrinsic::Tzcnt64")]
-	//public static extern uint Tzcnt64(uint rsp);
+	[DllImport("Mosa.Compiler.x64.Intrinsic::Tzcnt64")]
+	public static extern ulong Tzcnt64(ulong value);
+
+	[DllImport("Mosa.Compiler.x64.Intrinsic::AndN32")]
+	public static extern uint AndN32(uint left, uint right);
+
+	[DllImport("Mosa.Compiler.x64.Intrinsic::AndN64")]
+	public static extern ulong AndN64(ulong left, ulong right);
+
+	[DllImport("Mosa.Compiler.x64.Intrinsic::Sarx32")]
+	public static extern uint Sarx32(uint value, uint count);
+
+	[DllImport("Mosa.Compiler.x64.Intrinsic::Sarx64")]
+	public static extern ulong Sarx64(ulong value, ulong count);
+
+	[DllImport("Mosa.Compiler.x64.Intrinsic::Shlx32")]
+	public static extern uint Shlx32(uint value, uint count);
+
+	[DllImport("Mosa.Compiler.x64.Intrinsic::Shlx64")]
+	public static extern ulong Shlx64(ulong value, ulong count);
+
+	[DllImport("Mosa.Compiler.x64.Intrinsic::Shrx32")]
+	public static extern uint Shrx32(uint value, uint count);
+
+	[DllImport("Mosa.Compiler.x64.Intrinsic::Shrx64")]
+	public static extern ulong Shrx64(ulong value, ulong count);
+
+	[DllImport("Mosa.Compiler.x64.Intrinsic::RdSeed32")]
+	public static extern bool RdSeed32(out uint value);
+
+	[DllImport("Mosa.Compiler.x64.Intrinsic::RdSeed64")]
+	public static extern bool RdSeed64(out ulong value);
 
 	#endregion Intrinsic Instructions
 
@@ -165,20 +204,35 @@ public static unsafe class Native
 	[DllImport("Mosa.Compiler.x64.Intrinsic::GetCS")]
 	public static extern ulong GetCS();
 
+	[DllImport("Mosa.Compiler.x64.Intrinsic::GetSS")]
+	public static extern ulong GetSS();
+
 	[DllImport("Mosa.Compiler.x64.Intrinsic::SetFS")]
 	public static extern void SetFS(ulong value);
 
 	[DllImport("Mosa.Compiler.x64.Intrinsic::Div")]
 	public static extern uint Div(ulong n, uint d);
 
+	[DllImport("Mosa.Compiler.x64.Intrinsic::CmpXChgLoad32")]
+	public static extern int CmpXChgLoad32(ref int location, int value, int comparand);
+
+	[DllImport("Mosa.Compiler.x64.Intrinsic::CmpXChgLoad32")]
+	public static extern int CmpXChgLoad32(long location, int value, int comparand);
+
 	[DllImport("Mosa.Compiler.x64.Intrinsic::CmpXChgLoad64")]
 	public static extern long CmpXChgLoad64(ref long location, long value, long comparand);
+
+	[DllImport("Mosa.Compiler.x64.Intrinsic::CmpXChgLoad64")]
+	public static extern IntPtr CmpXChgLoad64(ref IntPtr location, IntPtr value, IntPtr comparand);
 
 	[DllImport("Mosa.Compiler.x64.Intrinsic::CmpXChgLoad64")]
 	public static extern long CmpXChgLoad64(long location, long value, long comparand);
 
 	[DllImport("Mosa.Compiler.x64.Intrinsic::XAddLoad32")]
 	public static extern long XAddLoad32(ref int location, int value);
+
+	[DllImport("Mosa.Compiler.x64.Intrinsic::XAddLoad32")]
+	public static extern int XAddLoad32(long location, int value);
 
 	[DllImport("Mosa.Compiler.x64.Intrinsic::XAddLoad64")]
 	public static extern long XAddLoad64(ref long location, long value);
@@ -195,11 +249,223 @@ public static unsafe class Native
 	[DllImport("Mosa.Compiler.x64.Intrinsic::XChgLoad64")]
 	public static extern long XChgLoad64(long location, long value);
 
-	[DllImport("Mosa.Compiler.x64.Intrinsic::GetIDTJumpLocation")]
-	public static extern long GetIDTJumpLocation(uint irq);
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ0")]
+	public static extern void IRQ0();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ1")]
+	public static extern void IRQ1();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ2")]
+	public static extern void IRQ2();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ3")]
+	public static extern void IRQ3();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ4")]
+	public static extern void IRQ4();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ5")]
+	public static extern void IRQ5();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ6")]
+	public static extern void IRQ6();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ7")]
+	public static extern void IRQ7();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ8")]
+	public static extern void IRQ8();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ9")]
+	public static extern void IRQ9();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ10")]
+	public static extern void IRQ10();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ11")]
+	public static extern void IRQ11();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ12")]
+	public static extern void IRQ12();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ13")]
+	public static extern void IRQ13();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ14")]
+	public static extern void IRQ14();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ15")]
+	public static extern void IRQ15();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ16")]
+	public static extern void IRQ16();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ17")]
+	public static extern void IRQ17();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ18")]
+	public static extern void IRQ18();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ19")]
+	public static extern void IRQ19();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ20")]
+	public static extern void IRQ20();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ21")]
+	public static extern void IRQ21();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ22")]
+	public static extern void IRQ22();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ23")]
+	public static extern void IRQ23();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ24")]
+	public static extern void IRQ24();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ25")]
+	public static extern void IRQ25();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ26")]
+	public static extern void IRQ26();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ27")]
+	public static extern void IRQ27();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ28")]
+	public static extern void IRQ28();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ29")]
+	public static extern void IRQ29();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ30")]
+	public static extern void IRQ30();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ31")]
+	public static extern void IRQ31();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ32")]
+	public static extern void IRQ32();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ33")]
+	public static extern void IRQ33();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ34")]
+	public static extern void IRQ34();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ35")]
+	public static extern void IRQ35();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ36")]
+	public static extern void IRQ36();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ37")]
+	public static extern void IRQ37();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ38")]
+	public static extern void IRQ38();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ39")]
+	public static extern void IRQ39();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ40")]
+	public static extern void IRQ40();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ41")]
+	public static extern void IRQ41();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ42")]
+	public static extern void IRQ42();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ43")]
+	public static extern void IRQ43();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ44")]
+	public static extern void IRQ44();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ45")]
+	public static extern void IRQ45();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ46")]
+	public static extern void IRQ46();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ47")]
+	public static extern void IRQ47();
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[DllImport("Mosa.Compiler.x64.Intrinsic::IRQ48")]
+	public static extern void IRQ48();
+
+	[DllImport("Mosa.Compiler.x64.Intrinsic::SaveAndDisableInterrupts")]
+	public static extern ulong SaveAndDisableInterrupts();
+
+	[DllImport("Mosa.Compiler.x64.Intrinsic::DivideByZeroFault")]
+	public static extern void DivideByZeroFault();
+
+	[DllImport("Mosa.Compiler.x64.Intrinsic::DivideOverflowFault")]
+	public static extern void DivideOverflowFault();
 
 	[DllImport("Mosa.Compiler.x64.Intrinsic::FrameJump")]
-	public static extern void FrameJump(Pointer rip, Pointer rsp, Pointer rbp, int exceptionRegister);
+	public static extern void FrameJump(Pointer rip, Pointer rsp, Pointer rbp, Pointer exceptionRegister);
+
+	[DllImport("Mosa.Compiler.x64.Intrinsic::LocalHandlerJump")]
+	public static extern void LocalHandlerJump(Pointer rip, Pointer rbp, Pointer exceptionRegister);
+
+	[DllImport("Mosa.Compiler.x64.Intrinsic::CallExceptionFunclet")]
+	public static extern uint CallExceptionFunclet(Pointer address, Pointer frame, ref ExceptionDispatchContext context,
+		int contextSlotOffset, int objectSlotOffset, Pointer exceptionObject);
+
+	[DllImport("Mosa.Compiler.x64.Intrinsic::ResumeExceptionFunclet")]
+	public static extern void ResumeExceptionFunclet(Pointer context, uint status);
 
 	[DllImport("Mosa.Compiler.x64.Intrinsic::FrameCall")]
 	public static extern void FrameCall(ulong rip);
@@ -214,7 +480,7 @@ public static unsafe class Native
 	public static extern void InterruptReturn(ulong esp);
 
 	[DllImport("Mosa.Compiler.x64.Intrinsic::AllocateStackSpace")]
-	public static extern uint AllocateStackSpace(ulong size);
+	public static extern ulong AllocateStackSpace(ulong size);
 
 	[DllImport("Mosa.Compiler.x64.Intrinsic::Remainder")]
 	public static extern float Remainder(float dividend, float divisor);

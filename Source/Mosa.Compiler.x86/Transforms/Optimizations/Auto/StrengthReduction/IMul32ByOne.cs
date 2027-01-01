@@ -8,7 +8,9 @@ namespace Mosa.Compiler.x86.Transforms.Optimizations.Auto.StrengthReduction;
 
 public sealed class IMul32ByOne : BaseTransform
 {
-	public IMul32ByOne() : base(X86.IMul32, TransformType.Auto | TransformType.Optimization)
+	public static readonly IMul32ByOne Instance = new();
+
+	private IMul32ByOne() : base(X86.IMul32, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 
@@ -27,8 +29,8 @@ public sealed class IMul32ByOne : BaseTransform
 	{
 		var result = context.Result;
 
-		var c1 = Operand.CreateConstant(1);
+		var t1 = context.Operand1;
 
-		context.SetInstruction(X86.Mov32, result, c1);
+		context.SetInstruction(X86.Mov32, result, t1);
 	}
 }

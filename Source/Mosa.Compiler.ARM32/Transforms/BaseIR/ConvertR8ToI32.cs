@@ -9,12 +9,18 @@ namespace Mosa.Compiler.ARM32.Transforms.BaseIR;
 /// </summary>
 public sealed class ConvertR8ToI32 : BaseIRTransform
 {
-	public ConvertR8ToI32() : base(IR.ConvertR8ToI32, TransformType.Manual | TransformType.Transform)
+	public static readonly ConvertR8ToI32 Instance = new();
+
+	private ConvertR8ToI32() : base(IR.ConvertR8ToI32, TransformType.Manual | TransformType.Transform)
 	{
 	}
 
 	public override void Transform(Context context, Transform transform)
 	{
-		Translate(transform, context, ARM32.VMov2S, false);
+		var result = context.Result;
+		var operand = MoveConstantToFloatRegister(transform, context, context.Operand1);
+		var converted = transform.VirtualRegisters.AllocateR4();
+		context.SetInstruction(ConvertFloatInteger.ToSigned, converted, operand);
+		context.AppendInstruction(ARM32.VMov2S, result, converted);
 	}
 }

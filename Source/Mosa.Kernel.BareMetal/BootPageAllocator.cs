@@ -16,18 +16,53 @@ public static class BootPageAllocator
 
 	#region Public API
 
-	internal static void Setup()
+	/// <summary>Initializes the boot page allocator once during kernel startup or an isolated boot probe.</summary>
+	public static void Setup()
 	{
-		Debug.WriteLine("BootPageAllocator:Setup()");
+		Debug.WriteLineM1("D", "memory", "boot_page_arena.setup.begin");
 
 		var region = Platform.GetBootReservedRegion();
+		var architecture = Platform.GetPlatformArchitecture();
+		var start = region.Address.ToUInt64();
+		var pageSize = Page.Size;
+		var pageSizeMask = (ulong)pageSize - 1;
+		var size = region.Size;
+
+		if (architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.ARM32)
+		{
+			var size32 = (uint)size;
+			if ((start & pageSizeMask) != 0 || size == 0 || size > uint.MaxValue || (size32 & (pageSize - 1)) != 0)
+				Debug.Fatal();
+
+			BootReserveSize = size32 >> (int)Page.Shift;
+		}
+		else
+		{
+			var pageCount = size >> (int)Page.Shift;
+			if ((start & pageSizeMask) != 0 || size == 0 || (size & pageSizeMask) != 0 || pageCount > uint.MaxValue)
+				Debug.Fatal();
+
+			BootReserveSize = (uint)pageCount;
+		}
+
+		var isX86Family = architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.X86 || architecture == Mosa.DeviceSystem.Misc.PlatformArchitecture.X64;
+		if (Multiboot.Protocol == BootProtocol.MultibootV1 &&
+			(!Multiboot.V1.TryGetMemoryMap(out _, out _) || Multiboot.V1.MemoryMapEntries == 0))
+		{
+			Debug.WriteLine("Multiboot v1 requires a valid E820 memory map; basic mem_* fields cannot prove boot-arena availability");
+			Debug.Fatal();
+		}
+		if (isX86Family && !Platform.IsBootMemoryRangeAvailable(region.Address, region.Size))
+		{
+			Debug.WriteLine("Boot page arena is unavailable or overlaps boot-owned memory: ", new Hex(region.Address));
+			Debug.Fatal();
+		}
 
 		BootReserveStartPage = region.Address;
-		BootReserveSize = (uint)region.Size / Page.Size;
 
 		UsedPages = 0;
 
-		Debug.WriteLine("BootPageAllocator:Setup()");
+		Debug.WriteLineM1("I", "memory", "boot_page_arena.ready", "address", region.Address, "pages", BootReserveSize);
 	}
 
 	public static Pointer AllocatePage()
@@ -37,17 +72,21 @@ public static class BootPageAllocator
 
 	public static Pointer AllocatePages(uint pages = 1)
 	{
-		// TODO: Acquire lock
+		if (pages == 0)
+			return Pointer.Zero;
 
-		var result = BootReserveStartPage + UsedPages * Page.Size;
+		if (UsedPages > BootReserveSize || pages > BootReserveSize - UsedPages)
+			Debug.Fatal();
 
+		var physicalAddress = BootReserveStartPage + UsedPages * Page.Size;
+		var result = Platform.GetVirtualAddressFromPhysical(physicalAddress);
 		UsedPages += pages;
 
-		Page.ClearPage(result);
+		for (var index = 0u; index < pages; index++)
+			Page.ClearPage(result + index * Page.Size);
 
-		Debug.WriteLine(" > Boot Page Allocated @ ", new Hex(result));
-
-		// TODO: Release lock
+		//Debug.WriteLine(" > Boot Pages Allocated @ ", new Hex(result));
+		//Debug.WriteLine(" > Page count: ", pages);
 
 		return result;
 	}

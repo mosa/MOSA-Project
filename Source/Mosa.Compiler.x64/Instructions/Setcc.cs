@@ -36,11 +36,12 @@ public sealed class Setcc : X64Instruction
 		System.Diagnostics.Debug.Assert(node.OperandCount == 0);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
-		opcodeEncoder.Append8Bits(0x0F);
-		opcodeEncoder.Append4Bits(0b1001);
+		opcodeEncoder.SuppressByte(0x40);
+		opcodeEncoder.Append7Bits(0b0100100);
+		opcodeEncoder.Append1Bit(node.Result.Register.RegisterCode >> 3);
+		opcodeEncoder.Append12Bits(0x0F9);
 		opcodeEncoder.Append4Bits(GetConditionCode(node.ConditionCode));
-		opcodeEncoder.Append2Bits(0b11);
-		opcodeEncoder.Append3Bits(0b000);
+		opcodeEncoder.Append5Bits(0b11000);
 		opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
 
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());

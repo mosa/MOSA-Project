@@ -13,12 +13,16 @@ namespace Mosa.Kernel.BareMetal.x86;
 /// <summary>
 /// IDT
 /// </summary>
+[Mosa.Runtime.NoSafePoint]
 public static class IDT
 {
 	#region Private Members
 
 	private static Pointer IDTTable;
 	private static InterruptHandler Interrupt;
+	private static Pointer DivideByZeroTrampoline;
+	private static Pointer DivideOverflowTrampoline;
+	private static Pointer NullReferenceTrampoline;
 
 	#endregion Private Members
 
@@ -40,33 +44,45 @@ public static class IDT
 
 	public static void Setup()
 	{
-		Debug.WriteLine("x86.IDT:Setup()");
+		Debug.WriteLineM1("D", "interrupt", "x86_idt.setup.begin");
 
 		Interrupt = null;
+		DivideByZeroTrampoline = Intrinsic.GetDelegateMethodAddress(new Action(ThrowDivideByZero));
+		DivideOverflowTrampoline = Intrinsic.GetDelegateMethodAddress(new Action(ThrowDivideOverflow));
+		NullReferenceTrampoline = Intrinsic.GetDelegateMethodAddress(new Action(ThrowNullReference));
 
 		// Setup IDT table
 		IDTTable = BootPageAllocator.AllocatePage();
 		Page.ClearPage(IDTTable);
 
-		Debug.WriteLine(" > Address: ", new Hex(IDTTable));
+		Debug.WriteLineM1Hex("D", "interrupt", "x86_idt.table", "address", IDTTable.ToUInt64());
 
 		IDTTable.Store16(IDTEntryOffset.TotalSize * 256 - 1);
 		IDTTable.Store32(2, IDTTable.ToUInt32() + 6);
 
-		Debug.WriteLine(" > Set Table Entries");
+		Debug.WriteLineM1("D", "interrupt", "x86_idt.entries.initializing");
 
 		SetTableEntries();
 
-		Debug.WriteLine(" > Set LIDT");
+		Debug.WriteLineM1("D", "interrupt", "x86_idt.lidt");
 
 		SetLidt(IDTTable);
 
-		Debug.WriteLine("x86.IDT:Setup() [Exit]");
+		Debug.WriteLineM1("I", "interrupt", "x86_idt.setup.complete");
 	}
 
 	public static void SetInterruptHandler(InterruptHandler handler)
 	{
 		Interrupt = handler;
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	internal static void SetupProcessor()
+	{
+		if (IDTTable.IsNull)
+			Debug.Fatal();
+		Native.Lidt(IDTTable.ToUInt32());
+		Native.Sti();
 	}
 
 	#endregion Public API
@@ -2178,7 +2194,7 @@ public static class IDT
 		switch (stack.Interrupt)
 		{
 			case 0:
-				Error(stack, "Divide Error");
+				HandleDivideError(stack);
 				break;
 
 			case 4:
@@ -2228,9 +2244,32 @@ public static class IDT
 
 				var cr2 = Native.GetCR2();
 
-				if (cr2 >> 5 < 0x1000)
+				if (GCPollFault.IsPollFault(cr2, stack.ErrorCode, stack.EIP))
 				{
-					Error(stack, "Null Pointer Exception");
+					// Interrupt-disabled contexts cannot park; they must not be treated as stopped.
+					if ((stack.EFLAGS & 0x200) != 0)
+					{
+						if (!GC.GCSafePoint.Park(stackStatePointer, 0x34))
+							Error(stack, "Invalid GC poll context");
+					}
+					else
+						stack.Pointer.Store32(0x28, stack.EIP + 6);
+
+					break;
+				}
+
+				if (cr2 < Page.Size)
+				{
+					if ((stack.EFLAGS & 0x200) == 0 || NullReferenceTrampoline.IsNull ||
+						!BareMetal.Scheduler.IsManagedFaultFrame(new Pointer(stack.EBP), new Pointer(stack.ESP)) ||
+						Mosa.Runtime.Internal.GetMethodDefinition(new Pointer(stack.EIP)).IsNull)
+						Error(stack, "Null Pointer Exception");
+					else
+					{
+						stack.Pointer.Store32(0x1C, stack.EIP + 1);
+						stack.Pointer.Store32(0x28, NullReferenceTrampoline.ToUInt32());
+					}
+					break;
 				}
 
 				if (cr2 >= 0xF0000000u)
@@ -2239,7 +2278,13 @@ public static class IDT
 					break;
 				}
 
-				var physicalpage = VirtualPageAllocator.Allocate(new Pointer(cr2));
+				if ((stack.ErrorCode & 9) != 0)
+				{
+					Error(stack, "Page Protection or Reserved Bit Violation");
+					break;
+				}
+
+				var physicalpage = PageTable.ResolvePageFault(new Pointer(cr2));
 
 				if (physicalpage.IsNull)
 				{
@@ -2258,49 +2303,160 @@ public static class IDT
 				break;
 
 			case Scheduler.IRQ.Clock:
+				var microvmTimer = PitPerformanceTimer.IsRouteActive && MicrovmInterruptController.IsInitialized;
+				var ioApicTimer = IoApicInterrupts.IsActive;
+				if (microvmTimer)
+					PitPerformanceTimer.OnInterrupt();
+				if (ioApicTimer)
+					DeferredIrqDiagnostics.RecordIoApicDelivery(stack.Interrupt);
 				Interrupt?.Invoke(stack.Interrupt, stack.ErrorCode);
+				if (microvmTimer || ioApicTimer)
+				{
+					LocalAPIC.SendEndOfInterrupt();
+					if (ioApicTimer)
+					{
+						DeferredIrqDiagnostics.RecordIoApicEoi(stack.Interrupt);
+						DeferredIrqDiagnostics.RecordIoApicFinish(stack.Interrupt);
+					}
+				}
+				else
+					PIC.SendEndOfInterrupt(stack.Interrupt);
 				BareMetal.Scheduler.ClockInterrupt(stackStatePointer);
-				break;
+				return;
+
+			case Scheduler.IRQ.Start:
+				BareMetal.Scheduler.ClockInterrupt(stackStatePointer);
+				return;
+
+			case InterruptVector.SchedulerTimer:
+				LocalAPIC.SendEndOfInterrupt();
+				BareMetal.Scheduler.ClockInterrupt(stackStatePointer);
+				return;
+
+			case InterruptVector.Reschedule:
+				LocalAPIC.SendEndOfInterrupt();
+				BareMetal.Scheduler.RescheduleInterrupt(stackStatePointer);
+				return;
+
+			case InterruptVector.GcStop:
+				if (!GC.GCSafePoint.Park(stackStatePointer, 0x34))
+					Error(stack, "Invalid GC stop context");
+				LocalAPIC.SendEndOfInterrupt();
+				return;
+
+			case InterruptVector.TlbShootdown:
+				TlbShootdown.ServicePending();
+				LocalAPIC.SendEndOfInterrupt();
+				return;
+
+			case InterruptVector.UnitTestSignal:
+				Interrupt?.Invoke(stack.Interrupt, stack.ErrorCode);
+				return;
 
 			case Scheduler.IRQ.SystemCall:
 				BareMetal.Scheduler.SystemCall(stackStatePointer, new Pointer(stack.EAX));
 				break;
 
 			case Scheduler.IRQ.ThreadTermination:
-				BareMetal.Scheduler.TerminateCurrentThread();
+				BareMetal.Scheduler.TerminateCurrentThread(stackStatePointer);
 				break;
 
 			case Scheduler.IRQ.ThreadYield:
 				BareMetal.Scheduler.YieldCurrentThread(stackStatePointer);
 				break;
 
+			case LocalAPIC.SpuriousVector:
+				DeferredIrqDiagnostics.RecordSpurious();
+				return;
+
 			default:
+				if (IoApicInterrupts.GetRouteForVector(stack.Interrupt) >= 0)
+				{
+					DeferredIrqDiagnostics.RecordIoApicDelivery(stack.Interrupt);
+					Interrupt?.Invoke(stack.Interrupt, stack.ErrorCode);
+					BareMetal.InterruptManager.ProcessInterrupt(stack.Interrupt, stack.ErrorCode);
+					LocalAPIC.SendEndOfInterrupt();
+					DeferredIrqDiagnostics.RecordIoApicEoi(stack.Interrupt);
+					DeferredIrqDiagnostics.RecordIoApicFinish(stack.Interrupt);
+					return;
+				}
+
 				Interrupt?.Invoke(stack.Interrupt, stack.ErrorCode);
 				BareMetal.InterruptManager.ProcessInterrupt(stack.Interrupt, stack.ErrorCode);
 				break;
 		}
 
-		PIC.SendEndOfInterrupt(stack.Interrupt);    // LocalAPIC
+		if (stack.Interrupt is >= 0x20 and < 0x30)
+			PIC.SendEndOfInterrupt(stack.Interrupt);
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private static void ThrowDivideByZero()
+	{
+		Intrinsic.SuppressStackFrame();
+		Native.DivideByZeroFault();
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private static void ThrowDivideOverflow()
+	{
+		Intrinsic.SuppressStackFrame();
+		Native.DivideOverflowFault();
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private static void ThrowNullReference()
+	{
+		Intrinsic.SuppressStackFrame();
+		Native.NullReferenceFault();
+	}
+
+	private static void HandleDivideError(IDTStackEntry stack)
+	{
+		var instruction = new Pointer(stack.EIP);
+		var opcode = instruction.Load8();
+		var modrm = instruction.Load8(1);
+		if (opcode != 0xF7 || (modrm & 0xF0) != 0xF0)
+		{
+			Error(stack, "Unsupported divide fault instruction");
+			return;
+		}
+
+		var divisor = (modrm & 7) switch
+		{
+			0 => stack.EAX,
+			1 => stack.ECX,
+			2 => stack.EDX,
+			3 => stack.EBX,
+			4 => stack.ESP + 20,
+			5 => stack.EBP,
+			6 => stack.ESI,
+			_ => stack.EDI
+		};
+
+		// The trampoline pushes EAX as a return address; the unwinder subtracts one to find the faulting instruction.
+		stack.Pointer.Store32(0x1C, stack.EIP + 1);
+		stack.Pointer.Store32(0x28, divisor == 0 ? DivideByZeroTrampoline.ToUInt32() : DivideOverflowTrampoline.ToUInt32());
 	}
 
 	private static unsafe void Error(IDTStackEntry stack, string message)
 	{
 		Debug.WriteLine("***IDT Error***");
-		Debug.WriteLine(message);
-		Debug.WriteLine("Stack: ", new Hex8(stack.Pointer));
-		Debug.WriteLine("EIP: ", new Hex8(stack.EIP));
-		Debug.WriteLine("ESP: ", new Hex8(stack.ESP));
-		Debug.WriteLine("EBP: ", new Hex8(stack.EBP));
-		Debug.WriteLine("EAX: ", new Hex8(stack.EAX));
-		Debug.WriteLine("EBX: ", new Hex8(stack.EBX));
-		Debug.WriteLine("ECX: ", new Hex8(stack.ECX));
-		Debug.WriteLine("EDX: ", new Hex8(stack.EDX));
-		Debug.WriteLine("EDI: ", new Hex8(stack.EDI));
-		Debug.WriteLine("ESI: ", new Hex8(stack.ESI));
-		Debug.WriteLine("IRQ: ", new Hex8(stack.Interrupt));
-		Debug.WriteLine("CR2: ", new Hex8(Native.GetCR2()));
-		Debug.WriteLine("EFLAGS: ", new Hex8(stack.EFLAGS));
-		Debug.WriteLine("Error Code: ", new Hex8(stack.ErrorCode));
+		Debug.WriteLineM1("E", "interrupt", "x86_idt.exception", "message", message);
+		Debug.WriteLineM1Hex("E", "interrupt", "x86_idt.exception.stack", "address", stack.Pointer.ToUInt64());
+		Debug.WriteLineM1Hex("E", "interrupt", "x86_idt.exception.eip", "value", stack.EIP);
+		Debug.WriteLineM1Hex("E", "interrupt", "x86_idt.exception.esp", "value", stack.ESP);
+		Debug.WriteLineM1Hex("E", "interrupt", "x86_idt.exception.ebp", "value", stack.EBP);
+		Debug.WriteLineM1Hex("E", "interrupt", "x86_idt.exception.eax", "value", stack.EAX);
+		Debug.WriteLineM1Hex("E", "interrupt", "x86_idt.exception.ebx", "value", stack.EBX);
+		Debug.WriteLineM1Hex("E", "interrupt", "x86_idt.exception.ecx", "value", stack.ECX);
+		Debug.WriteLineM1Hex("E", "interrupt", "x86_idt.exception.edx", "value", stack.EDX);
+		Debug.WriteLineM1Hex("E", "interrupt", "x86_idt.exception.edi", "value", stack.EDI);
+		Debug.WriteLineM1Hex("E", "interrupt", "x86_idt.exception.esi", "value", stack.ESI);
+		Debug.WriteLineM1Hex("E", "interrupt", "x86_idt.exception.interrupt", "value", stack.Interrupt);
+		Debug.WriteLineM1Hex("E", "interrupt", "x86_idt.exception.cr2", "value", Native.GetCR2());
+		Debug.WriteLineM1Hex("E", "interrupt", "x86_idt.exception.eflags", "value", stack.EFLAGS);
+		Debug.WriteLineM1Hex("E", "interrupt", "x86_idt.exception.errorcode", "value", stack.ErrorCode);
 
 		var frame = new Pointer(stack.EBP);
 		var depth = 0u;
@@ -2309,7 +2465,7 @@ public static class IDT
 		{
 			var previousEIP = frame.LoadPointer(4);
 
-			Debug.WriteLine("Depth: ", depth, " Return EIP:", new Hex8(previousEIP));
+			Debug.WriteLineM1("E", "interrupt", "x86_idt.exception.frame", "depth", depth, "return_eip", previousEIP);
 
 			frame = frame.LoadPointer();
 		}

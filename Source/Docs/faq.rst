@@ -24,6 +24,14 @@ We are developing an entirely new runtime as part of the MOSA effort. This runti
 specifications published by ECMA. We are building our own runtime with pluggable algorithms in order to be very flexible
 and usable for research.
 
+Are all .NET math functions supported?
+-------------------------------------
+
+No. ``Math.Log`` and ``MathF.Log`` currently throw ``NotImplementedException``. Operations that need to split a number
+into integer and fractional parts, including some ``Round`` and ``Truncate`` paths, also throw until that operation is
+implemented. On ARM32, ``Math.Ceiling``, ``Math.Floor`` and their ``MathF`` equivalents are not implemented and throw as
+well. Other operations that depend on them may therefore throw on ARM32.
+
 How is the Cosmos project different than MOSA?
 ----------------------------------------------
 

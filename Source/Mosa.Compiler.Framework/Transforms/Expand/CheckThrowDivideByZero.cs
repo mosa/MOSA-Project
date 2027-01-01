@@ -1,10 +1,12 @@
-﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 namespace Mosa.Compiler.Framework.Transforms.Expand;
 
 public sealed class CheckThrowDivideByZero : BaseTransform
 {
-	public CheckThrowDivideByZero() : base(IR.CheckThrowDivideByZero, TransformType.Manual | TransformType.Transform)
+	public static readonly CheckThrowDivideByZero Instance = new();
+
+	private CheckThrowDivideByZero() : base(IR.CheckThrowDivideByZero, TransformType.Manual | TransformType.Transform)
 	{
 	}
 
@@ -31,7 +33,7 @@ public sealed class CheckThrowDivideByZero : BaseTransform
 			return;
 		}
 
-		var newBlock = transform.CreateNewBlockContexts(1, context.Label)[0];
+		var newBlock = transform.CreateNewBlockContexts(1, context.Label, context.Block)[0];
 		var nextBlock = transform.Split(context);
 
 		context.SetInstruction(transform.BranchInstruction, ConditionCode.NotEqual, null, operand1, Operand.Constant32_0, newBlock.Block);

@@ -1,5 +1,6 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using Mosa.Compiler.ARM32.Instructions;
 using Mosa.Compiler.Framework;
 
 namespace Mosa.Compiler.ARM32.Transforms.BaseIR;
@@ -9,29 +10,72 @@ namespace Mosa.Compiler.ARM32.Transforms.BaseIR;
 /// </summary>
 public sealed class ArithShiftRight64 : BaseIRTransform
 {
-	public ArithShiftRight64() : base(IR.ArithShiftRight64, TransformType.Manual | TransformType.Transform)
+	public static readonly ArithShiftRight64 Instance = new();
+
+	private ArithShiftRight64() : base(IR.ArithShiftRight64, TransformType.Manual | TransformType.Transform)
 	{
 	}
 
 	public override void Transform(Context context, Transform transform)
 	{
-		transform.SplitOperand(context.Result, out var resultLow, out var resultHigh);
-		transform.SplitOperand(context.Operand1, out var op1L, out var op1H);
-		transform.SplitOperand(context.Operand2, out var op2L, out var op2H);
+		if (context.Operand2.IsResolvedConstant)
+		{
+			var result = context.Result;
+			var value = context.Operand1;
+			var shift = context.Operand2.ConstantUnsigned32 & 63;
 
-		op1L = MoveConstantToRegister(transform, context, op1L);
-		op1H = MoveConstantToRegister(transform, context, op1H);
-		op2L = MoveConstantToRegister(transform, context, op2L);
+			if (shift == 0)
+			{
+				context.SetInstruction(IR.Move64, result, value);
+				return;
+			}
 
-		var v1 = transform.VirtualRegisters.Allocate32();
-		var v2 = transform.VirtualRegisters.Allocate32();
+			var high = transform.VirtualRegisters.Allocate32();
+			var resultHigh = transform.VirtualRegisters.Allocate32();
 
-		context.SetInstruction(ARM32.Asr, resultHigh, op1H, op2L);
-		context.AppendInstruction(ARM32.Sub, InstructionOption.SetFlags, v1, op2L, Operand.Constant32_0);
-		context.AppendInstruction(ARM32.Lsr, resultLow, op1L, op2L);
-		context.AppendInstruction(ARM32.Rsb, v2, op2L, Operand.Constant32_0);
-		context.AppendInstruction(ARM32.Asr, ConditionCode.Positive, resultHigh, op1H, Operand.Constant32_31);
-		context.AppendInstruction(ARM32.OrrRegShift, resultLow, resultLow, op1H, v2, Operand.Constant32_0 /* LSL */);
-		context.AppendInstruction(ARM32.Asr, ConditionCode.Positive, resultLow, op1H, v1);
+			context.SetInstruction(IR.GetHigh32, high, value);
+
+			if (shift < 32)
+			{
+				var low = transform.VirtualRegisters.Allocate32();
+				var shiftedLow = transform.VirtualRegisters.Allocate32();
+				var resultLow = transform.VirtualRegisters.Allocate32();
+
+				context.AppendInstruction(IR.GetLow32, low, value);
+				context.AppendInstruction(IR.ShiftRight32, shiftedLow, low, Operand.CreateConstant32(shift));
+				context.AppendInstruction(
+					ARM32.OrrShiftedRegisterImmediate,
+					resultLow,
+					shiftedLow,
+					high,
+					Operand.CreateConstant32(32 - shift));
+				context.AppendInstruction(IR.ArithShiftRight32, resultHigh, high, Operand.CreateConstant32(shift));
+				context.AppendInstruction(IR.To64, result, resultLow, resultHigh);
+			}
+			else
+			{
+				var resultLow = high;
+
+				if (shift > 32)
+				{
+					resultLow = transform.VirtualRegisters.Allocate32();
+					context.AppendInstruction(IR.ArithShiftRight32, resultLow, high, Operand.CreateConstant32(shift - 32));
+				}
+
+				context.AppendInstruction(IR.ArithShiftRight32, resultHigh, high, Operand.Constant32_31);
+				context.AppendInstruction(IR.To64, result, resultLow, resultHigh);
+			}
+
+			return;
+		}
+
+		if (context.Operand2.IsInt64)
+		{
+			var amount = transform.VirtualRegisters.Allocate32();
+			context.InsertBefore().SetInstruction(IR.Truncate64x32, amount, context.Operand2);
+			context.Operand2 = amount;
+		}
+
+		transform.ReplaceWithCall(context, "Mosa.Runtime.ARM32.Math.Integer", "ShiftRight");
 	}
 }

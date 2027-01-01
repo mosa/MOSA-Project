@@ -27,18 +27,12 @@ public sealed class VMul : ARM32Instruction
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsPhysicalRegister)
 		{
 			opcodeEncoder.Append4Bits(GetConditionCode(node.ConditionCode));
-			opcodeEncoder.Append4Bits(0b1110);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append2Bits(0b10);
+			opcodeEncoder.Append8Bits(0xE2);
 			opcodeEncoder.Append4Bits(node.Operand1.Register.RegisterCode);
 			opcodeEncoder.Append4Bits(node.Result.Register.RegisterCode);
 			opcodeEncoder.Append3Bits(0b101);
 			opcodeEncoder.Append1Bit(node.Result.IsR4 ? 0 : 1);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append4Bits(0x0);
 			opcodeEncoder.Append4Bits(node.Operand2.Register.RegisterCode);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());

@@ -6,7 +6,9 @@ namespace Mosa.Compiler.Framework.Transforms.Optimizations.Auto.Useless;
 
 public sealed class ZeroExtend32x64Double : BaseTransform
 {
-	public ZeroExtend32x64Double() : base(IR.ZeroExtend32x64, TransformType.Auto | TransformType.Optimization, 85)
+	public static readonly ZeroExtend32x64Double Instance = new();
+
+	private ZeroExtend32x64Double() : base(IR.ZeroExtend32x64, TransformType.Auto | TransformType.Optimization, 85)
 	{
 	}
 
@@ -33,6 +35,6 @@ public sealed class ZeroExtend32x64Double : BaseTransform
 
 		var t1 = context.Operand1.Definitions[0].Operand1;
 
-		context.SetInstruction(IR.Move64, result, t1);
+		context.SetInstruction(IR.ZeroExtend32x64, result, t1);
 	}
 }

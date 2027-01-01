@@ -15,6 +15,7 @@ internal static partial class IntrinsicMethods
 		var result = context.Result;
 		var dividend = context.Operand1;
 		var divisor = context.Operand2;
+		var hasSse41 = CpuFeatures.Contains(transform.Compiler.CpuFeatures, CpuFeature.Sse41);
 
 		if (result.IsR8)
 		{
@@ -23,7 +24,11 @@ internal static partial class IntrinsicMethods
 			var xmm3 = transform.VirtualRegisters.AllocateR8();
 
 			context.SetInstruction(X64.Divsd, xmm1, dividend, divisor);
-			context.AppendInstruction(X64.Roundsd, xmm2, xmm1, Operand.Constant64_3);
+			if (hasSse41)
+				context.AppendInstruction(X64.Roundsd, xmm2, xmm1, Operand.Constant64_3);
+			else
+				RoundFallback(context, transform, xmm2, xmm1, true, 0, true);
+
 			context.AppendInstruction(X64.Mulsd, xmm3, divisor, xmm2);
 			context.AppendInstruction(X64.Subsd, result, dividend, xmm3);
 		}
@@ -34,7 +39,11 @@ internal static partial class IntrinsicMethods
 			var xmm3 = transform.VirtualRegisters.AllocateR4();
 
 			context.SetInstruction(X64.Divss, xmm1, dividend, divisor);
-			context.AppendInstruction(X64.Roundss, xmm2, xmm1, Operand.Constant64_3);
+			if (hasSse41)
+				context.AppendInstruction(X64.Roundss, xmm2, xmm1, Operand.Constant64_3);
+			else
+				RoundFallback(context, transform, xmm2, xmm1, false, 0, true);
+
 			context.AppendInstruction(X64.Mulss, xmm3, divisor, xmm2);
 			context.AppendInstruction(X64.Subss, result, dividend, xmm3);
 		}

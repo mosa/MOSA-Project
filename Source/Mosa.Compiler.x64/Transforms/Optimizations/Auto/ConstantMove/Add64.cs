@@ -8,7 +8,9 @@ namespace Mosa.Compiler.x64.Transforms.Optimizations.Auto.ConstantMove;
 
 public sealed class Add64 : BaseTransform
 {
-	public Add64() : base(X64.Add64, TransformType.Auto | TransformType.Optimization)
+	public static readonly Add64 Instance = new();
+
+	private Add64() : base(X64.Add64, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 
@@ -23,7 +25,7 @@ public sealed class Add64 : BaseTransform
 		if (context.Operand2.Definitions[0].Instruction != X64.Mov64)
 			return false;
 
-		if (!IsConstant(context.Operand2.Definitions[0].Operand1))
+		if (!IsConstantInSigned32BitRange(context.Operand2.Definitions[0].Operand1))
 			return false;
 
 		if (AreAnyStatusFlagsUsed(context, transform.Window))

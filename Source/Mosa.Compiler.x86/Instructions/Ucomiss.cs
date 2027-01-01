@@ -16,14 +16,27 @@ public sealed class Ucomiss : X86Instruction
 	{
 	}
 
+	public override bool IsZeroFlagModified => true;
+
+	public override bool IsCarryFlagModified => true;
+
+	public override bool IsSignFlagCleared => true;
+
+	public override bool IsSignFlagModified => true;
+
+	public override bool IsOverflowFlagCleared => true;
+
+	public override bool IsOverflowFlagModified => true;
+
+	public override bool IsParityFlagModified => true;
+
 	public override void Emit(Node node, OpcodeEncoder opcodeEncoder)
 	{
 		System.Diagnostics.Debug.Assert(node.ResultCount == 0);
 		System.Diagnostics.Debug.Assert(node.OperandCount == 2);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
-		opcodeEncoder.Append8Bits(0x0F);
-		opcodeEncoder.Append8Bits(0x2E);
+		opcodeEncoder.Append16Bits(0x0F2E);
 		opcodeEncoder.Append2Bits(0b11);
 		opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);
 		opcodeEncoder.Append3Bits(node.Operand2.Register.RegisterCode);

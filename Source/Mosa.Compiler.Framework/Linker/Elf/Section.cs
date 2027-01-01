@@ -27,6 +27,8 @@ public class Section
 
 	public Section Info { get; set; }
 
+	public int? InfoValue { get; set; }
+
 	public ulong AddressAlignment { get; set; } = 0x1000;
 
 	public uint EntrySize { get; set; }
@@ -40,6 +42,12 @@ public class Section
 	public Stream Stream { get; set; }
 
 	public SectionKind SectionKind { get; set; }
+
+	/// <summary>
+	/// Overrides the program-header type for metadata sections such as ELF notes.
+	/// Null retains the standard loadable-section behavior.
+	/// </summary>
+	public ProgramHeaderType? ProgramHeaderType { get; set; }
 
 	public Section()
 	{
@@ -65,7 +73,7 @@ public class Section
 			Type = Type,
 			Flags = Flags,
 			Link = Link?.Index ?? 0,
-			Info = Info?.Index ?? 0
+			Info = InfoValue ?? Info?.Index ?? 0
 		};
 		header.Write(elfType, writer);
 	}

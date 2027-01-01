@@ -3,7 +3,10 @@ These tools are used by the MOSA project under their respective licenses.
 qemu
 - GPL License
 - http://www.qemu.org
-- Version: 10.1.0
+- Version: 11.2.0
+
+For instructions on creating the reduced Windows QEMU bundle, see
+[Repackaging QEMU on Windows](reduce-qemu.md).
 
 7zip
 - LGPL License

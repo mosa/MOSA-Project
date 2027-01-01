@@ -1,5 +1,6 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System.Threading;
 using Mosa.DeviceSystem.Framework;
 using Mosa.DeviceSystem.HardwareAbstraction;
 using Mosa.DeviceSystem.Keyboard;
@@ -16,10 +17,12 @@ public class StandardKeyboard : BaseDeviceDriver, IKeyboardDevice
 	private IOPortReadWrite dataPort;
 	private IOPortRead statusPort;
 
-	private const ushort FIFOSize = 256;
+	private KeyboardScanCodeQueue scanCodes;
+	private int droppedScanCodes;
+	private int overflowPending;
 
-	private byte[] fifoBuffer;
-	private uint fifoStart, fifoEnd;
+	/// <summary>Number of scan codes discarded because the queue was full, modulo 2^32.</summary>
+	public uint DroppedScanCodeCount => unchecked((uint)Interlocked.CompareExchange(ref droppedScanCodes, 0, 0));
 
 	public override void Initialize()
 	{
@@ -28,75 +31,60 @@ public class StandardKeyboard : BaseDeviceDriver, IKeyboardDevice
 		dataPort = Device.Resources.GetIOPortReadWrite(0, 0); // 0x60
 		statusPort = Device.Resources.GetIOPortRead(1, 0);    // 0x64
 
-		fifoBuffer = new byte[FIFOSize];
-		fifoStart = fifoEnd = 0;
+		scanCodes = new KeyboardScanCodeQueue();
+		Interlocked.Exchange(ref droppedScanCodes, 0);
+		Interlocked.Exchange(ref overflowPending, 0);
 	}
 
 	public override void Probe() => Device.Status = DeviceStatus.Available;
 
 	public override void Start() => Device.Status = DeviceStatus.Online;
 
+	[Mosa.Runtime.NoSafePoint]
 	public override bool OnInterrupt()
 	{
-		ReadScanCode();
-		return true;
+		var state = PS2ControllerLock.Enter();
+		try
+		{
+			return ReadScanCode();
+		}
+		finally
+		{
+			PS2ControllerLock.Exit(state);
+		}
+	}
+
+	public override void OnDeferredInterrupt()
+	{
+		if (Interlocked.Exchange(ref overflowPending, 0) != 0)
+			HAL.DebugWriteLine("StandardKeyboard: scan code queue full");
 	}
 
 	public byte GetScanCode(bool blocking = false)
 	{
-		if (!blocking)
-			return IsFIFODataAvailable() ? GetFromFIFO() : (byte)0;
-
-		while (!IsFIFODataAvailable()) HAL.Yield();
-		return GetFromFIFO();
-	}
-
-	private void AddToFIFO(byte scancode)
-	{
-		lock (DriverLock)
+		do
 		{
-			var next = fifoEnd + 1;
-
-			// Check if FIFO buffer is full
-			if (next == FIFOSize)
-				next = 0;
-
-			if (next == fifoStart)
-				return;
-
-			// If not, add the scan code
-			fifoBuffer[next] = scancode;
-			fifoEnd = next;
-		}
-	}
-
-	private byte GetFromFIFO()
-	{
-		lock (DriverLock)
-		{
-			if (fifoEnd == fifoStart) // Should not happen
+			if (scanCodes.TryDequeue(out var value))
+				return value;
+			if (!blocking)
 				return 0;
-
-			var value = fifoBuffer[fifoStart++];
-
-			if (fifoStart == FIFOSize)
-				fifoStart = 0;
-
-			return value;
-		}
+			HAL.Yield();
+		} while (true);
 	}
 
-	private bool IsFIFODataAvailable() => fifoEnd != fifoStart;
-
-	private bool IsFIFOFull() => (fifoEnd + 1 == FIFOSize ? 0 : fifoEnd + 1) == fifoStart;
-
-	private void ReadScanCode()
+	[Mosa.Runtime.NoSafePoint]
+	private bool ReadScanCode()
 	{
 		var status = statusPort.Read8();
-		if ((status & 0x01) != 0x01)
-			return;
+		if ((status & 0x21) != 0x01)
+			return false;
 
 		var data = dataPort.Read8();
-		AddToFIFO(data);
+		if (!scanCodes.TryEnqueue(data))
+		{
+			Interlocked.Increment(ref droppedScanCodes);
+			Interlocked.Exchange(ref overflowPending, 1);
+		}
+		return true;
 	}
 }

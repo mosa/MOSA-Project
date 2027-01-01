@@ -25,6 +25,9 @@ public static class Linker
 			methodName,
 			unitTestInfo.Values);
 
+		if (method == null)
+			throw new MissingMethodException($"Unable to resolve '{fullMethodName}' with {unitTestInfo.Values.Length} parameters in the compiled test assemblies. Rebuild Mosa.UnitTests and Mosa.Utility.UnitTests together; the host and bare-metal test assemblies may be out of sync.");
+
 		var address = GetMethodAddress(method, linker);
 
 		var methodInfo = new LinkerMethodInfo

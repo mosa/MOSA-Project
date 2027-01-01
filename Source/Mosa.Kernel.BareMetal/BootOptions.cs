@@ -9,20 +9,23 @@ public static class BootOptions
 	private static Pointer StaticOptions;
 	private static Pointer RuntimeOptions;
 
+	public static void SetupStaticOptions() => StaticOptions = Intrinsic.GetBootOptions();
+
 	public static void Setup()
 	{
-		StaticOptions = Intrinsic.GetBootOptions();
+		SetupStaticOptions();
 		RuntimeOptions = Multiboot.CommandLinePointer;
+		BootSettings.EnableSecondaryProcessors = !IsValue("secondary-processors", "0");
 
 		var debug = GetValue("Debug.Option");
 
 		if (debug != null)
 		{
-			Debug.WriteLine("Debug.Option: ", debug);
+			Debug.WriteLineM1("D", "boot", "debug_option.selected", "value", debug);
 		}
 		else
 		{
-			Debug.WriteLine("Debug.Option: None");
+			Debug.WriteLineM1("D", "boot", "debug_option.absent");
 		}
 	}
 
@@ -46,6 +49,65 @@ public static class BootOptions
 		return Contains(RuntimeOptions, value);
 	}
 
+	public static bool IsValue(string key, string value)
+	{
+		return IsValue(StaticOptions, key, value) || IsValue(RuntimeOptions, key, value);
+	}
+
+	private static bool IsValue(Pointer options, string key, string value)
+	{
+		if (options.IsNull)
+			return false;
+
+		var keyLength = key.Length;
+		var valueLength = value.Length;
+		var hasValue = false;
+		var matches = true;
+		var keyIndex = 0;
+		var valueIndex = 0;
+		var at = 0;
+
+		while (true)
+		{
+			var c = Intrinsic.Load8(options, at);
+			at++;
+
+			if (BootOptionToken.IsDelimiter(c))
+			{
+				if (hasValue && matches && keyIndex == keyLength && valueIndex == valueLength)
+					return true;
+
+				if (c == 0)
+					return false;
+
+				hasValue = false;
+				matches = true;
+				keyIndex = 0;
+				valueIndex = 0;
+				continue;
+			}
+
+			if (!hasValue && c == '=')
+			{
+				hasValue = true;
+				continue;
+			}
+
+			if (hasValue)
+			{
+				if (valueIndex >= valueLength || c != (byte)value[valueIndex])
+					matches = false;
+				valueIndex++;
+			}
+			else
+			{
+				if (keyIndex >= keyLength || c != (byte)key[keyIndex])
+					matches = false;
+				keyIndex++;
+			}
+		}
+	}
+
 	private static string GetValue(Pointer options, string key)
 	{
 		if (options.IsNull)
@@ -58,15 +120,17 @@ public static class BootOptions
 		var parsevalue = false;
 		var start = 0;
 		var len = 0;
+		var at = 0;
 
-		for (var at = 0; ; at++)
+		while (true)
 		{
-			var c = options.Load8(at);
+			var c = Intrinsic.Load8(options, at);
+			at++;
 
 			if (c == 0)
 				break;
 
-			if (c == ',')
+			if (BootOptionToken.IsDelimiter(c))
 			{
 				if (parsematch)
 					break;
@@ -82,7 +146,7 @@ public static class BootOptions
 				parsematch = parsematch && (len == keylen);
 				parsekey = false;
 				parsevalue = true;
-				start = at + 1;
+				start = at;
 				len = 0;
 			}
 			else if (parsekey)
@@ -98,11 +162,8 @@ public static class BootOptions
 			}
 		}
 
-		if (!parsematch)
+		if (!parsematch || parsekey || len == 0)
 			return null;
-
-		if (len == 0)
-			return string.Empty;
 
 		unsafe
 		{
@@ -112,13 +173,18 @@ public static class BootOptions
 
 	private static bool Contains(Pointer options, string value)
 	{
+		if (options.IsNull)
+			return false;
+
 		var valuelen = value.Length;
 
 		var index = 0;
+		var at = 0;
 
-		for (var at = 0; ; at++)
+		while (true)
 		{
-			var c = options.Load8(at);
+			var c = Intrinsic.Load8(options, at);
+			at++;
 
 			if (c == 0)
 				break;

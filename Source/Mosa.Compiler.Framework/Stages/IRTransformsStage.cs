@@ -15,5 +15,6 @@ public class IRTransformsStage : BaseTransformStage
 	{
 		AddTranforms(IRTransforms.List);
 		AddTranforms(CheckedConversionTransforms.List);
+		AddTranforms([Transforms.Optimizations.Auto.Rewrite.NegR4.Instance, Transforms.Optimizations.Auto.Rewrite.NegR8.Instance]);
 	}
 }

@@ -25,6 +25,9 @@ public static unsafe class Intrinsic
 	public static extern Pointer GetDelegateTargetAddress(Delegate d);
 
 	[MethodImpl(MethodImplOptions.InternalCall)]
+	public static extern Pointer GetGCPollSiteTable();
+
+	[MethodImpl(MethodImplOptions.InternalCall)]
 	public static extern Pointer GetMethodExceptionLookupTable();
 
 	[MethodImpl(MethodImplOptions.InternalCall)]
@@ -37,10 +40,16 @@ public static unsafe class Intrinsic
 	public static extern object GetObjectFromAddress(Pointer address);
 
 	[MethodImpl(MethodImplOptions.InternalCall)]
+	public static extern Pointer GetStaticRootTable();
+
+	[MethodImpl(MethodImplOptions.InternalCall)]
 	public static extern Pointer GetStringType();
 
 	[MethodImpl(MethodImplOptions.InternalCall)]
 	public static extern Pointer GetValueTypeAddress<T>(T obj) where T : struct;
+
+	[MethodImpl(MethodImplOptions.InternalCall)]
+	public static extern Pointer GetValueTypeAddress<T>(ref T obj) where T : struct;
 
 	[MethodImpl(MethodImplOptions.InternalCall)]
 	public static extern void SuppressStackFrame();
@@ -102,6 +111,9 @@ public static unsafe class Intrinsic
 
 	[MethodImpl(MethodImplOptions.InternalCall)]
 	public static extern Pointer LoadPointer(Pointer address, uint offset);
+
+	[MethodImpl(MethodImplOptions.InternalCall)]
+	public static extern Pointer LoadPointer(Pointer address, long offset);
 
 	[MethodImpl(MethodImplOptions.InternalCall)]
 	public static extern float LoadR4(Pointer address);

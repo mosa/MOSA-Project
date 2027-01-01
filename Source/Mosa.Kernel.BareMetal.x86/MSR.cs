@@ -4,6 +4,7 @@ using Mosa.Runtime.x86;
 
 namespace Mosa.Kernel.BareMetal.x86;
 
+[Mosa.Runtime.NoSafePoint]
 public static class MSR
 {
 	public const uint CPUID_FLAG_MSR = 1 << 5;

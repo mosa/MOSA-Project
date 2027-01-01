@@ -17,13 +17,13 @@ public readonly struct ACPISDTHeader
 	{
 		public const int Signature = 0;
 		public const int Length = Signature + 4;
-		public const int Revision = Length + 1;
+		public const int Revision = Length + 4;
 		public const int Checksum = Revision + 1;
 		public const int OEMID = Checksum + 1;
-		public const int OEMTableID = OEMID + 1;
-		public const int OEMRevision = OEMTableID + 1;
-		public const int CreatorID = OEMRevision + 1;
-		public const int CreatorRevision = CreatorID + 1;
+		public const int OEMTableID = OEMID + 6;
+		public const int OEMRevision = OEMTableID + 8;
+		public const int CreatorID = OEMRevision + 4;
+		public const int CreatorRevision = CreatorID + 4;
 		public const int Size = CreatorRevision + 4;
 	}
 

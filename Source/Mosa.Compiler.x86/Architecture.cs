@@ -56,6 +56,8 @@ public sealed class Architecture : BaseArchitecture
 	/// <value>This property always returns 4.</value>
 	public override uint NativePointerSize => 4;
 
+	public override bool SupportsUnsignedMultiplyHigh64 => true;
+
 	/// <summary>
 	/// Retrieves the register set of the x86 platform.
 	/// </summary>
@@ -88,6 +90,8 @@ public sealed class Architecture : BaseArchitecture
 	/// </summary>
 	public override PhysicalRegister ReturnFloatingPointRegister => CPURegister.XMM0;
 
+	public override PhysicalRegister FloatingPointScratchRegister => null;
+
 	/// <summary>
 	/// Retrieves the exception register of the architecture.
 	/// </summary>
@@ -112,6 +116,14 @@ public sealed class Architecture : BaseArchitecture
 	/// Updates the setting.
 	/// </summary>
 	/// <param name="settings">The settings.</param>
+	public override CpuFeature GetTargetCpuFeatures(MosaSettings settings) => settings.CpuGeneration switch
+	{
+		"Core2" or "Base" => CpuFeature.Sse41,
+		"SandyBridge" => CpuFeature.Sse41 | CpuFeature.Popcnt | CpuFeature.Avx,
+		"Haswell" or "Modern" => CpuFeature.All,
+		_ => throw new ArgumentException($"Invalid CPU generation '{settings.CpuGeneration}'. Accepted values: Core2, SandyBridge, Haswell, Base, Modern.")
+	};
+
 	public override void UpdateSetting(MosaSettings settings)
 	{
 	}
@@ -130,7 +142,15 @@ public sealed class Architecture : BaseArchitecture
 	/// <param name="pipeline">The pipeline to extend.</param>
 	public override void ExtendCompilerPipeline(Pipeline<BaseCompilerStage> pipeline, MosaSettings mosaSettings)
 	{
-		if (!string.IsNullOrEmpty(mosaSettings.MultibootVersion))
+		if (mosaSettings.MultibootVersion == "pvh")
+		{
+			if (mosaSettings.LinkerFormat != "elf64")
+				throw new NotSupportedException("PVH requires the ELF64 linker format");
+			if (mosaSettings.EmulatorCores != 1)
+				throw new NotSupportedException("PVH currently requires one vCPU until AP entry handling is implemented");
+			pipeline.InsertAfterFirst<TypeInitializerStage>(new PvhStage());
+		}
+		else if (!string.IsNullOrEmpty(mosaSettings.MultibootVersion))
 		{
 			pipeline.InsertAfterFirst<TypeInitializerStage>(
 				new MultibootStage()
@@ -153,7 +173,7 @@ public sealed class Architecture : BaseArchitecture
 
 		pipeline.InsertAfterLast<PlatformIntrinsicStage>(
 		[
-			//new AdvanceIRTransformStage(),
+			new AdvanceTransformStage(),
 			new IRTransformationStage(),
 			mosaSettings.PlatformOptimizations ? new Stages.OptimizationStage() : null,
 			new PlatformTransformStage(),
@@ -264,6 +284,12 @@ public sealed class Architecture : BaseArchitecture
 		context.AppendInstruction(X86.Jmp, destination);
 	}
 
+	public override bool InsertGCPollInstruction(Context context, Operand register, uint address)
+	{
+		context.AppendInstruction(X86.GCPoll, null, register, Operand.CreateConstant32(address));
+		return true;
+	}
+
 	/// <summary>
 	/// Determines whether [is instruction move] [the specified instruction].
 	/// </summary>
@@ -321,7 +347,8 @@ public sealed class Architecture : BaseArchitecture
 			|| node.OperandCount != 2
 			|| !node.Instruction.IsMemoryRead
 			|| !node.Operand1.IsPhysicalRegister
-			|| node.Operand1.Register != CPURegister.EBP)
+			|| node.Operand1.Register != CPURegister.EBP
+			|| !node.Operand2.IsParameter)
 			return false;
 
 		if (node.Instruction == X86.MovLoad32

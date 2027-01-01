@@ -5,6 +5,7 @@ using System.Runtime.CompilerServices;
 
 namespace Mosa.Runtime;
 
+[NoSafePoint]
 public readonly struct Pointer
 {
 	private readonly unsafe void* value;
@@ -220,7 +221,7 @@ public readonly struct Pointer
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
 	public static unsafe Pointer operator +(Pointer pointer, int offset)
 	{
-		return new Pointer(pointer.ToInt64() + (uint)offset);
+		return new Pointer(pointer.ToInt64() + offset);
 	}
 
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -412,7 +413,7 @@ public readonly struct Pointer
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
 	public Pointer LoadPointer(int offset)
 	{
-		return Intrinsic.LoadPointer(this, offset);
+		return Intrinsic.LoadPointer(this, (long)offset);
 	}
 
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]

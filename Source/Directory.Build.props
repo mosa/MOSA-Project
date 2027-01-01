@@ -2,7 +2,10 @@
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
 
 	<PropertyGroup>
-		<OutputPath>../../bin</OutputPath>
+		<OutputPath Condition="'$(MosaOutputPath)' == ''">../../bin</OutputPath>
+		<OutputPath Condition="'$(MosaOutputPath)' != ''">$(MosaOutputPath)</OutputPath>
+		<BaseIntermediateOutputPath Condition="'$(MosaIntermediateRoot)' != ''">$(MosaIntermediateRoot)/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
+		<DefaultItemExcludes>$(DefaultItemExcludes);obj/**;bin/**</DefaultItemExcludes>
 		<TargetFramework>net10.0</TargetFramework>
 		<RollForward>major</RollForward>
 		<LangVersion>14.0</LangVersion>

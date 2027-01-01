@@ -9,7 +9,9 @@ namespace Mosa.Compiler.ARM32.Transforms.BaseIR;
 /// </summary>
 public sealed class Branch64 : BaseIRTransform
 {
-	public Branch64() : base(IR.Branch64, TransformType.Manual | TransformType.Transform)
+	public static readonly Branch64 Instance = new();
+
+	private Branch64() : base(IR.Branch64, TransformType.Manual | TransformType.Transform)
 	{
 	}
 
@@ -24,7 +26,7 @@ public sealed class Branch64 : BaseIRTransform
 		op1L = MoveConstantToRegister(transform, context, op1L);
 		op1H = MoveConstantToRegister(transform, context, op1H);
 		op2L = MoveConstantToRegister(transform, context, op2L);
-		op2H = MoveConstantToRegister(transform, context, op2L);
+		op2H = MoveConstantToRegister(transform, context, op2H);
 
 		var nextBlock = transform.Split(context);
 		var newBlocks = transform.CreateNewBlockContexts(2, context.Label);

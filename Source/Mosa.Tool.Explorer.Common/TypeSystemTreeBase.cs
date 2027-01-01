@@ -28,7 +28,10 @@ public abstract class TypeSystemTreeBase<TTree, TNode>
 		TypeLayout = typeLayout;
 		showSizes = showSizesCheck;
 		included = includedSet;
+	}
 
+	protected void InitializeTree()
+	{
 		BeginUpdate();
 		ClearTree();
 		CreateTreeBase();

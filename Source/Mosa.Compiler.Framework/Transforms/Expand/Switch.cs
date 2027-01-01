@@ -1,10 +1,12 @@
-﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 namespace Mosa.Compiler.Framework.Transforms.Expand;
 
 public sealed class Switch : BaseTransform
 {
-	public Switch() : base(IR.Switch, TransformType.Manual | TransformType.Transform)
+	public static readonly Switch Instance = new();
+
+	private Switch() : base(IR.Switch, TransformType.Manual | TransformType.Transform)
 	{
 	}
 
@@ -15,11 +17,17 @@ public sealed class Switch : BaseTransform
 
 	public override void Transform(Context context, Transform transform)
 	{
-		var targets = context.BranchTargets;
-		var blocks = transform.CreateNewBlockContexts(targets.Count, context.Label);
+		var targets = context.BranchTargets ?? [];
+		var blocks = transform.CreateNewBlockContexts(targets.Count, context.Label, context.Block);
 		var operand1 = context.Operand1;
 
 		var next = transform.Split(context);
+
+		if (targets.Count == 0)
+		{
+			context.SetInstruction(IR.Jmp, next.Block);
+			return;
+		}
 
 		context.SetInstruction(IR.Jmp, blocks[0].Block);
 

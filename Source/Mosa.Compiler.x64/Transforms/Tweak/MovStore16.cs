@@ -9,7 +9,9 @@ namespace Mosa.Compiler.x64.Transforms.Tweak;
 /// </summary>
 public sealed class MovStore16 : BaseTransform
 {
-	public MovStore16() : base(X64.MovStore16, TransformType.Manual | TransformType.Transform)
+	public static readonly MovStore16 Instance = new();
+
+	private MovStore16() : base(X64.MovStore16, TransformType.Manual | TransformType.Transform)
 	{
 	}
 
@@ -34,13 +36,13 @@ public sealed class MovStore16 : BaseTransform
 		{
 			temporaryRegister = transform.PhysicalRegisters.Allocate32(CPURegister.RBX);
 		}
-		else if (dest.Register != CPURegister.RAX && offset.Register != CPURegister.RAX)
+		else if (dest.Register != CPURegister.RDX && offset.Register != CPURegister.RDX)
 		{
-			temporaryRegister = transform.PhysicalRegisters.Allocate32(CPURegister.RAX);
+			temporaryRegister = transform.PhysicalRegisters.Allocate32(CPURegister.RDX);
 		}
 		else
 		{
-			temporaryRegister = transform.PhysicalRegisters.Allocate32(CPURegister.RAX);
+			temporaryRegister = transform.PhysicalRegisters.Allocate32(CPURegister.RCX);
 		}
 
 		context.SetInstruction2(X64.XChg64, temporaryRegister, value, value, temporaryRegister);

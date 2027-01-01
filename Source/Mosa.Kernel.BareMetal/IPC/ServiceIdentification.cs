@@ -17,6 +17,10 @@ public readonly struct ServiceIdentification
 		ID = (serviceID & 0xFFFF) | ((functionID & 0xFF) << 16) | ((versionID & 0xFF) << 24);
 	}
 
+	public override bool Equals(object obj) => obj is ServiceIdentification other && ID == other.ID;
+
+	public override int GetHashCode() => unchecked((int)ID);
+
 	public static bool operator ==(ServiceIdentification a, ServiceIdentification b)
 	{
 		return a.ID == b.ID;

@@ -1,7 +1,6 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Diagnostics;
-using System.Text;
 using Mosa.Compiler.Common;
 using Mosa.Compiler.Framework.Analysis;
 
@@ -18,7 +17,7 @@ public sealed class LoopInvariantCodeMotionStage : BaseMethodCompilerStage
 
 	private HashSet<Operand> ParamStoreSet = new();
 
-	private TraceLog trace;
+	private TraceLog Trace;
 
 	protected override void Initialize()
 	{
@@ -29,7 +28,7 @@ public sealed class LoopInvariantCodeMotionStage : BaseMethodCompilerStage
 
 	protected override void Run()
 	{
-		if (!MethodCompiler.IsInSSAForm)
+		if (HasPlatformInstructions || !MethodCompiler.IsInSSAForm)
 			return;
 
 		if (HasProtectedRegions)
@@ -42,7 +41,7 @@ public sealed class LoopInvariantCodeMotionStage : BaseMethodCompilerStage
 		if (BasicBlocks.PrologueBlock == null)
 			return;
 
-		trace = CreateTraceLog(5);
+		Trace = CreateTraceLog(5);
 
 		ParamStoreSet = CollectParamStores();
 
@@ -51,7 +50,7 @@ public sealed class LoopInvariantCodeMotionStage : BaseMethodCompilerStage
 		if (loops.Count == 0)
 			return;
 
-		if (trace != null)
+		if (Trace != null)
 		{
 			var loopTrace = CreateTraceLog("Loops", 5);
 
@@ -67,7 +66,7 @@ public sealed class LoopInvariantCodeMotionStage : BaseMethodCompilerStage
 			Methods.Increment();
 		}
 
-		if (MosaSettings.FullCheckMode)
+		if (MosaSettings.CheckMode)
 			CheckAllPhiInstructions();
 	}
 
@@ -78,7 +77,7 @@ public sealed class LoopInvariantCodeMotionStage : BaseMethodCompilerStage
 
 	private static void SortLoopsByBlockCount(List<Loop> loops)
 	{
-		loops.Sort((Loop p1, Loop p2) => p1.LoopBlocks.Count < p2.LoopBlocks.Count ? 0 : 1);
+		loops.Sort((Loop p1, Loop p2) => p1.LoopBlocks.Count.CompareTo(p2.LoopBlocks.Count));
 	}
 
 	private void FindLoopInvariantInstructions(List<Loop> loops)
@@ -87,60 +86,68 @@ public sealed class LoopInvariantCodeMotionStage : BaseMethodCompilerStage
 		{
 			var invariants = FindLoopInvariantInstructions(loop);
 
-			MoveToPreHeader(invariants, loop);
+			MoveToPreHeader(invariants, loop, loops);
 		}
 	}
 
 	private List<Node> FindLoopInvariantInstructions(Loop loop)
 	{
+		var loopBlocks = new HashSet<BasicBlock>(loop.LoopBlocks);
+		var candidates = new HashSet<Node>();
+		var worklist = new Queue<Node>();
 		var invariantsSet = new HashSet<Node>();
 		var invariantsList = new List<Node>();
 
-		var changed = true;
+		Trace?.Log($"Loop: {loop.Header}");
 
-		trace?.Log($"Loop: {loop.Header}");
-
-		while (changed)
+		foreach (var block in loop.LoopBlocks)
 		{
-			changed = false;
-			foreach (var block in loop.LoopBlocks)
+			for (var node = block.AfterFirst; !node.IsBlockEndInstruction; node = node.Next)
 			{
-				for (var node = block.AfterFirst; !node.IsBlockEndInstruction; node = node.Next)
+				if (node.IsEmptyOrNop)
+					continue;
+
+				// note - similar code in ValueNumberingStage::CanAssignValueNumberToExpression()
+				if (node.ResultCount != 1
+					|| node.OperandCount is 0 or > 2
+					|| node.Instruction.IsMemoryWrite
+					|| node.Instruction.IsIOOperation
+					|| node.Instruction.HasUnspecifiedSideEffect
+					|| node.Instruction.HasVariableOperands
+					|| !node.Instruction.IsFlowNext
+					|| node.Instruction.IgnoreDuringCodeGeneration
+					|| InstructionSemantics.IsIntegerDivisionOrRemainder(node.Instruction)
+					|| node.Operand1.IsUnresolvedConstant
+					|| (node.OperandCount == 2 && node.Operand2.IsUnresolvedConstant)
+					|| (node.Instruction.IsMemoryRead && !(node.Instruction.IsParameterLoad && !ParamStoreSet.Contains(node.Operand1))))
+					continue;
+
+				candidates.Add(node);
+				worklist.Enqueue(node);
+			}
+		}
+
+		var queued = new HashSet<Node>(candidates);
+		while (worklist.Count != 0)
+		{
+			var node = worklist.Dequeue();
+			queued.Remove(node);
+
+			if (!IsInvariant(node.Operand1, loopBlocks, invariantsSet)
+				|| (node.OperandCount == 2 && !IsInvariant(node.Operand2, loopBlocks, invariantsSet)))
+				continue;
+
+			candidates.Remove(node);
+			invariantsSet.Add(node);
+			invariantsList.Add(node);
+			Trace?.Log($"  {node}");
+
+			if (node.Result != null)
+			{
+				foreach (var use in node.Result.Uses)
 				{
-					if (node.IsEmptyOrNop)
-						continue;
-
-					// note - similar code in ValueNumberingStage::CanAssignValueNumberToExpression()
-					if (node.ResultCount != 1
-						|| node.OperandCount is 0 or > 2
-						|| node.Instruction.IsMemoryWrite
-						|| node.Instruction.IsIOOperation
-						|| node.Instruction.HasUnspecifiedSideEffect
-						|| node.Instruction.HasVariableOperands
-						|| !node.Instruction.IsFlowNext
-						|| node.Instruction.IgnoreDuringCodeGeneration
-						|| node.Operand1.IsUnresolvedConstant
-						|| (node.OperandCount == 2 && node.Operand2.IsUnresolvedConstant)
-						|| (node.Instruction.IsMemoryRead && !(node.Instruction.IsParameterLoad && !ParamStoreSet.Contains(node.Operand1))))
-						continue;
-
-					if (invariantsSet.Contains(node))
-						continue;
-
-					// Check operand 1
-					if (!IsInvariant(node.Operand1, loop, invariantsSet))
-						continue;
-
-					// check operand 2
-					if (node.OperandCount == 2 && !IsInvariant(node.Operand2, loop, invariantsSet))
-						continue;
-
-					invariantsSet.Add(node);
-					invariantsList.Add(node);
-
-					trace?.Log($"  {node}");
-
-					changed = true;
+					if (candidates.Contains(use) && queued.Add(use))
+						worklist.Enqueue(use);
 				}
 			}
 		}
@@ -148,7 +155,7 @@ public sealed class LoopInvariantCodeMotionStage : BaseMethodCompilerStage
 		return invariantsList;
 	}
 
-	private static bool IsInvariant(Operand operand, Loop loop, HashSet<Node> invariants)
+	private static bool IsInvariant(Operand operand, HashSet<BasicBlock> loopBlocks, HashSet<Node> invariants)
 	{
 		// constant
 		if (operand.IsResolvedConstant)
@@ -163,7 +170,7 @@ public sealed class LoopInvariantCodeMotionStage : BaseMethodCompilerStage
 				return true;
 
 			// defined outside of the loop
-			if (!loop.LoopBlocks.Contains(def.Block))
+			if (!loopBlocks.Contains(def.Block))
 				return true;
 		}
 
@@ -242,7 +249,7 @@ public sealed class LoopInvariantCodeMotionStage : BaseMethodCompilerStage
 		return landingpadBlock;
 	}
 
-	private void MoveToPreHeader(List<Node> nodes, Loop loop)
+	private void MoveToPreHeader(List<Node> nodes, Loop loop, List<Loop> loops)
 	{
 		if (nodes.Count == 0)
 			return;
@@ -250,7 +257,17 @@ public sealed class LoopInvariantCodeMotionStage : BaseMethodCompilerStage
 		if (loop.Header.PreviousBlocks.Count == 0)
 			return; // special case - a pre-header can not be made because the loop header is already the first block
 
+		var entryBlocks = loop.Header.PreviousBlocks.Where(block => !loop.Backedges.Contains(block)).ToArray();
 		var preheader = CreatePreHeader(loop);
+
+		foreach (var enclosingLoop in loops)
+		{
+			if (enclosingLoop != loop && enclosingLoop.LoopBlocks.Contains(loop.Header)
+				&& entryBlocks.Any(enclosingLoop.LoopBlocks.Contains))
+			{
+				enclosingLoop.AddNode(preheader);
+			}
+		}
 
 		var at = preheader.BeforeLast;
 

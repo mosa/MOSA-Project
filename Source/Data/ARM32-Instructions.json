@@ -14,8 +14,23 @@
 	],
 	"Instructions": [
 		{
+			"Name": "Clz",
+			"FamilyName": "ARM32",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Count leading zeros",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[register]",
+					"Encoding": "conditional|000101101111|[rd]|11110001|[rm]",
+					"Append": "rd=reg4:r,rm=reg4:o1"
+				}
+			]
+		},
+		{
 			"Name": "Mrc",
-			"Commutative": "true",
+			"Commutative": "false",
 			"FamilyName": "ARM32",
 			"FlagsCleared": "",
 			"FlagsModified": "",
@@ -25,7 +40,7 @@
 			"FlagsUsed": "",
 			"OperandCount": 5,
 			"ResultCount": 1,
-			"Description": "Move from processor register to coprocessor",
+			"Description": "Move from coprocessor to ARM register",
 			"OperandDescriptions": [
 				{
 					"Result": "ARM destination register (Rt)",
@@ -41,13 +56,13 @@
 				{
 					"Condition": "[constant][constant][constant][constant][constant]",
 					"Encoding": "conditional|1110|[opc1]|[l]|[CRn]|[Rt]|[coproc]|[opc2]|1|[CRm]",
-					"Append": "opc1=imm3:o2,l=1,CRn=imm4:o3,Rt=reg4:r,coproc=imm4:o4,opc2=imm3:o5,CRm=imm4:o4"
+					"Append": "opc1=imm3:o2,l=1,CRn=imm4:o3,Rt=reg4:r,coproc=imm4:o1,opc2=imm3:o5,CRm=imm4:o4"
 				}
 			]
 		},
 		{
 			"Name": "Mcr",
-			"Commutative": "true",
+			"Commutative": "false",
 			"FamilyName": "ARM32",
 			"FlagsCleared": "",
 			"FlagsModified": "",
@@ -57,10 +72,10 @@
 			"FlagsUsed": "",
 			"OperandCount": 5,
 			"ResultCount": 1,
-			"Description": "Move from coprocessor to processor register",
+			"Description": "Move from ARM register to coprocessor",
 			"OperandDescriptions": [
 				{
-					"Result": "ARM destination register (Rt)",
+					"Result": "ARM source register (Rt)",
 					"Operand1": "Coprocessor number (coproc)",
 					"Operand2": "Coprocessor operation mode (opc1)",
 					"Operand3": "Coprocessor operand register (CRn)",
@@ -73,7 +88,7 @@
 				{
 					"Condition": "[constant][constant][constant][constant][constant]",
 					"Encoding": "conditional|1110|[opc1]|0|[CRn]|[Rt]|[coproc]|[opc2]|1|[CRm]",
-					"Append": "opc1=imm3:o2,CRn=imm4:o3,Rt=reg4:r,cpn=imm4:o4,coproc=reg4:o1,opc2=imm3:o5,CRm=imm4:o4"
+					"Append": "opc1=imm3:o2,CRn=imm4:o3,Rt=reg4:r,coproc=imm4:o1,opc2=imm3:o5,CRm=imm4:o4"
 				}
 			]
 		},
@@ -103,27 +118,6 @@
 			]
 		},
 		{
-			"Name": "AdcRegShift",
-			"Commutative": "true",
-			"FamilyName": "ARM32",
-			"FlagsCleared": "",
-			"FlagsModified": "",
-			"FlagsSet": "",
-			"FlagsUnchanged": "",
-			"FlagsUndefined": "",
-			"FlagsUsed": "C",
-			"OperandCount": 4,
-			"ResultCount": 1,
-			"Description": "Addition with Carry",
-			"OpcodeEncodingAppend": "s=setflag:status,opcode=0101,rd=reg4:r,rn=reg4:o1,rm=reg4:o2,rs=reg4:o3,shifttype=imm2:o4",
-			"OpcodeEncoding": [
-				{
-					"Condition": "[register][register][register][constant]",
-					"Encoding": "[arm-data-processing-shift-register]"
-				}
-			]
-		},
-		{
 			"Name": "Add",
 			"Commutative": "true",
 			"FamilyName": "ARM32",
@@ -144,27 +138,6 @@
 				{
 					"Condition": "[register][constant]",
 					"Encoding": "[arm-data-processing-immediate],s=setflag:status,opcode=0100,rd=reg4:r,rn=reg4:o1,immediate12=imm12:o2"
-				}
-			]
-		},
-		{
-			"Name": "AddRegShift",
-			"Commutative": "true",
-			"FamilyName": "ARM32",
-			"FlagsCleared": "",
-			"FlagsModified": "",
-			"FlagsSet": "",
-			"FlagsUnchanged": "",
-			"FlagsUndefined": "",
-			"FlagsUsed": "",
-			"OperandCount": 4,
-			"ResultCount": 1,
-			"Description": "Addition",
-			"OpcodeEncodingAppend": "s=setflag:status,opcode=0100,rd=reg4:r,rn=reg4:o1,rm=reg4:o2,rs=reg4:o3,shifttype=imm2:o4",
-			"OpcodeEncoding": [
-				{
-					"Condition": "[register][register][register][constant]",
-					"Encoding": "[arm-data-processing-shift-register]"
 				}
 			]
 		},
@@ -193,27 +166,6 @@
 			]
 		},
 		{
-			"Name": "AndRegShift",
-			"Commutative": "true",
-			"FamilyName": "ARM32",
-			"FlagsCleared": "",
-			"FlagsModified": "",
-			"FlagsSet": "",
-			"FlagsUnchanged": "",
-			"FlagsUndefined": "",
-			"FlagsUsed": "",
-			"OperandCount": 4,
-			"ResultCount": 1,
-			"Description": "And",
-			"OpcodeEncodingAppend": "s=setflag:status,opcode=0000,rd=reg4:r,rn=reg4:o1,rm=reg4:o2,rs=reg4:o3,shifttype=imm2:o4",
-			"OpcodeEncoding": [
-				{
-					"Condition": "[register][register][register][constant]",
-					"Encoding": "[arm-data-processing-shift-register]"
-				}
-			]
-		},
-		{
 			"Name": "Bic",
 			"Commutative": "false",
 			"FamilyName": "ARM32",
@@ -235,27 +187,6 @@
 				{
 					"Condition": "[register][constant]",
 					"Encoding": "[arm-data-processing-immediate],s=setflag:status,opcode=1110,rd=reg4:r,rn=reg4:o1,immediate12=imm12:o2"
-				}
-			]
-		},
-		{
-			"Name": "BicRegShift",
-			"Commutative": "false",
-			"FamilyName": "ARM32",
-			"FlagsCleared": "",
-			"FlagsModified": "",
-			"FlagsSet": "",
-			"FlagsUnchanged": "",
-			"FlagsUndefined": "",
-			"FlagsUsed": "",
-			"OperandCount": 4,
-			"ResultCount": 1,
-			"Description": "",
-			"OpcodeEncodingAppend": "s=setflag:status,opcode=1110,rd=reg4:r,rn=reg4:o1,rm=reg4:o2,rs=reg4:o3,shifttype=imm2:o4",
-			"OpcodeEncoding": [
-				{
-					"Condition": "[register][register][register][constant]",
-					"Encoding": "[arm-data-processing-shift-register]"
 				}
 			]
 		},
@@ -286,29 +217,8 @@
 			]
 		},
 		{
-			"Name": "CmnRegShift",
-			"Commutative": "true",
-			"FamilyName": "ARM32",
-			"FlagsCleared": "",
-			"FlagsModified": "CNZV",
-			"FlagsSet": "",
-			"FlagsUnchanged": "",
-			"FlagsUndefined": "",
-			"FlagsUsed": "",
-			"OperandCount": 4,
-			"ResultCount": 0,
-			"Description": "",
-			"OpcodeEncodingAppend": "s=1,opcode=1011,rd=0000,rn=reg4:o1,rm=reg4:o2,rs=reg4:o3,shifttype=imm2:o4",
-			"OpcodeEncoding": [
-				{
-					"Condition": "[register][register][register][constant]",
-					"Encoding": "[arm-data-processing-shift-register]"
-				}
-			]
-		},
-		{
 			"Name": "Cmp",
-			"Commutative": "true",
+			"Commutative": "false",
 			"FamilyName": "ARM32",
 			"FlagsCleared": "",
 			"FlagsModified": "CNZV",
@@ -328,27 +238,6 @@
 				{
 					"Condition": "[register][constant]",
 					"Encoding": "[arm-data-processing-immediate],s=1,opcode=1010,rd=0000,rn=reg4:o1,immediate12=imm12:o2"
-				}
-			]
-		},
-		{
-			"Name": "CmpRegShift",
-			"Commutative": "true",
-			"FamilyName": "ARM32",
-			"FlagsCleared": "",
-			"FlagsModified": "CNZV",
-			"FlagsSet": "",
-			"FlagsUnchanged": "",
-			"FlagsUndefined": "",
-			"FlagsUsed": "",
-			"OperandCount": 4,
-			"ResultCount": 0,
-			"Description": "",
-			"OpcodeEncodingAppend": "s=1,opcode=1010,rd=0000,rn=reg4:o1,rm=reg4:o2,rs=reg4:o3,shifttype=imm2:o4",
-			"OpcodeEncoding": [
-				{
-					"Condition": "[register][register][register][constant]",
-					"Encoding": "[arm-data-processing-shift-register]"
 				}
 			]
 		},
@@ -378,27 +267,6 @@
 			]
 		},
 		{
-			"Name": "EorRegShift",
-			"Commutative": "true",
-			"FamilyName": "ARM32",
-			"FlagsCleared": "",
-			"FlagsModified": "",
-			"FlagsSet": "",
-			"FlagsUnchanged": "",
-			"FlagsUndefined": "",
-			"FlagsUsed": "C",
-			"OperandCount": 4,
-			"ResultCount": 1,
-			"Description": "Exclusive OR",
-			"OpcodeEncodingAppend": "s=setflag:status,opcode=0001,rd=reg4:r,rn=reg4:o1,rm=reg4:o2,rs=reg4:o3,shifttype=imm2:o4",
-			"OpcodeEncoding": [
-				{
-					"Condition": "[register][register][register][constant]",
-					"Encoding": "[arm-data-processing-shift-register]"
-				}
-			]
-		},
-		{
 			"Name": "Mvn",
 			"Commutative": "false",
 			"FamilyName": "ARM32",
@@ -420,27 +288,6 @@
 				{
 					"Condition": "[constant]",
 					"Encoding": "[arm-data-processing-immediate],s=setflag:status,opcode=1111,rd=reg4:r,rn=0000,immediate12=imm12:o1"
-				}
-			]
-		},
-		{
-			"Name": "MvnRegShift",
-			"Commutative": "false",
-			"FamilyName": "ARM32",
-			"FlagsCleared": "",
-			"FlagsModified": "",
-			"FlagsSet": "",
-			"FlagsUnchanged": "",
-			"FlagsUndefined": "",
-			"FlagsUsed": "",
-			"OperandCount": 3,
-			"ResultCount": 1,
-			"Description": "Not",
-			"OpcodeEncodingAppend": "s=setflag:status,opcode=1111,rd=reg4:r,rn=0000,rm=reg4:o1,rs=reg4:o2,shifttype=imm2:o3",
-			"OpcodeEncoding": [
-				{
-					"Condition": "[register][register][constant]",
-					"Encoding": "[arm-data-processing-shift-register]"
 				}
 			]
 		},
@@ -470,27 +317,6 @@
 			]
 		},
 		{
-			"Name": "OrrRegShift",
-			"Commutative": "true",
-			"FamilyName": "ARM32",
-			"FlagsCleared": "",
-			"FlagsModified": "",
-			"FlagsSet": "",
-			"FlagsUnchanged": "",
-			"FlagsUndefined": "",
-			"FlagsUsed": "",
-			"OperandCount": 4,
-			"ResultCount": 1,
-			"Description": "Or",
-			"OpcodeEncodingAppend": "s=setflag:status,opcode=1100,rd=reg4:r,rn=reg4:o1,rm=reg4:o2,rs=reg4:o3,shifttype=imm2:o4",
-			"OpcodeEncoding": [
-				{
-					"Condition": "[register][register][register][constant]",
-					"Encoding": "[arm-data-processing-shift-register]"
-				}
-			]
-		},
-		{
 			"Name": "Rsb",
 			"Commutative": "false",
 			"FamilyName": "ARM32",
@@ -512,27 +338,6 @@
 				{
 					"Condition": "[register][constant]",
 					"Encoding": "[arm-data-processing-immediate],s=setflag:status,opcode=0011,rd=reg4:r,rn=reg4:o1,immediate12=imm12:o2"
-				}
-			]
-		},
-		{
-			"Name": "RsbRegShift",
-			"Commutative": "false",
-			"FamilyName": "ARM32",
-			"FlagsCleared": "",
-			"FlagsModified": "",
-			"FlagsSet": "",
-			"FlagsUnchanged": "",
-			"FlagsUndefined": "",
-			"FlagsUsed": "",
-			"OperandCount": 4,
-			"ResultCount": 1,
-			"Description": "",
-			"OpcodeEncodingAppend": "s=setflag:status,opcode=0011,rd=reg4:r,rn=reg4:o1,rm=reg4:o2,rs=reg4:o3,shifttype=imm2:o4",
-			"OpcodeEncoding": [
-				{
-					"Condition": "[register][register][register][constant]",
-					"Encoding": "[arm-data-processing-shift-register]"
 				}
 			]
 		},
@@ -562,27 +367,6 @@
 			]
 		},
 		{
-			"Name": "RscRegShift",
-			"Commutative": "false",
-			"FamilyName": "ARM32",
-			"FlagsCleared": "",
-			"FlagsModified": "",
-			"FlagsSet": "",
-			"FlagsUnchanged": "",
-			"FlagsUndefined": "",
-			"FlagsUsed": "C",
-			"OperandCount": 4,
-			"ResultCount": 1,
-			"Description": "",
-			"OpcodeEncodingAppend": "s=setflag:status,opcode=0111,rd=reg4:r,rn=reg4:o1,rm=reg4:o2,rs=reg4:o3,shifttype=imm2:o4",
-			"OpcodeEncoding": [
-				{
-					"Condition": "[register][register][register][constant]",
-					"Encoding": "[arm-data-processing-shift-register]"
-				}
-			]
-		},
-		{
 			"Name": "Sbc",
 			"Commutative": "false",
 			"FamilyName": "ARM32",
@@ -604,27 +388,6 @@
 				{
 					"Condition": "[register][constant]",
 					"Encoding": "[arm-data-processing-immediate],s=setflag:status,opcode=0110,rd=reg4:r,rn=reg4:o1,immediate12=imm12:o2"
-				}
-			]
-		},
-		{
-			"Name": "SbcRegShift",
-			"Commutative": "false",
-			"FamilyName": "ARM32",
-			"FlagsCleared": "",
-			"FlagsModified": "",
-			"FlagsSet": "",
-			"FlagsUnchanged": "",
-			"FlagsUndefined": "",
-			"FlagsUsed": "C",
-			"OperandCount": 4,
-			"ResultCount": 1,
-			"Description": "Subtract with Carry",
-			"OpcodeEncodingAppend": "s=setflag:status,opcode=0110,rd=reg4:r,rn=reg4:o1,rm=reg4:o2,rs=reg4:o3,shifttype=imm2:o4",
-			"OpcodeEncoding": [
-				{
-					"Condition": "[register][register][register][constant]",
-					"Encoding": "[arm-data-processing-shift-register]"
 				}
 			]
 		},
@@ -654,27 +417,6 @@
 			]
 		},
 		{
-			"Name": "SubRegShift",
-			"Commutative": "false",
-			"FamilyName": "ARM32",
-			"FlagsCleared": "",
-			"FlagsModified": "",
-			"FlagsSet": "",
-			"FlagsUnchanged": "",
-			"FlagsUndefined": "",
-			"FlagsUsed": "C",
-			"OperandCount": 4,
-			"ResultCount": 1,
-			"Description": "Subtraction",
-			"OpcodeEncodingAppend": "s=setflag:status,opcode=0010,rd=reg4:r,rn=reg4:o1,rm=reg4:o2,rs=reg4:o3,shifttype=imm2:o4",
-			"OpcodeEncoding": [
-				{
-					"Condition": "[register][register][register][constant]",
-					"Encoding": "[arm-data-processing-shift-register]"
-				}
-			]
-		},
-		{
 			"Name": "Teq",
 			"Commutative": "true",
 			"FamilyName": "ARM32",
@@ -696,27 +438,6 @@
 				{
 					"Condition": "[register][constant]",
 					"Encoding": "[arm-data-processing-immediate],s=1,opcode=1001,rd=0000,rn=reg4:o1,immediate12=imm12:o2"
-				}
-			]
-		},
-		{
-			"Name": "TeqRegShift",
-			"Commutative": "true",
-			"FamilyName": "ARM32",
-			"FlagsCleared": "",
-			"FlagsModified": "CNZV",
-			"FlagsSet": "",
-			"FlagsUnchanged": "",
-			"FlagsUndefined": "",
-			"FlagsUsed": "",
-			"OperandCount": 4,
-			"ResultCount": 0,
-			"Description": "",
-			"OpcodeEncodingAppend": "s=1,opcode=1001,rd=0000,rn=reg4:o1,rm=reg4:o2,rs=reg4:o3,shifttype=imm2:o4",
-			"OpcodeEncoding": [
-				{
-					"Condition": "[register][register][register][constant]",
-					"Encoding": "[arm-data-processing-shift-register]"
 				}
 			]
 		},
@@ -746,27 +467,6 @@
 			]
 		},
 		{
-			"Name": "TstRegShift",
-			"Commutative": "true",
-			"FamilyName": "ARM32",
-			"FlagsCleared": "",
-			"FlagsModified": "CNZV",
-			"FlagsSet": "",
-			"FlagsUnchanged": "",
-			"FlagsUndefined": "",
-			"FlagsUsed": "",
-			"OperandCount": 4,
-			"ResultCount": 0,
-			"Description": "",
-			"OpcodeEncodingAppend": "s=1,opcode=1000,rd=0000,rn=reg4:o1,rm=reg4:o2,rs=reg4:o3,shifttype=imm2:o4",
-			"OpcodeEncoding": [
-				{
-					"Condition": "[register][register][register][constant]",
-					"Encoding": "[arm-data-processing-shift-register]"
-				}
-			]
-		},
-		{
 			"Name": "Bl",
 			"Commutative": "false",
 			"FamilyName": "ARM32",
@@ -776,6 +476,7 @@
 			"FlagsUnchanged": "CNZV",
 			"FlagsUndefined": "",
 			"FlagsUsed": "",
+			"FlowControl": "Call",
 			"OperandCount": 1,
 			"ResultCount": 0,
 			"Description": "Call a subroutine",
@@ -823,7 +524,7 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[register]",
-					"Encoding": "conditional|0001|0010|1111|1111|0001|reg3s1:o1|0"
+					"Encoding": "conditional|0001|0010|1111|1111|1111|0001|reg4:o1"
 				}
 			]
 		},
@@ -837,13 +538,14 @@
 			"FlagsUnchanged": "",
 			"FlagsUndefined": "",
 			"FlagsUsed": "",
-			"OperandCount": 3,
-			"ResultCount": 1,
+			"OperandCount": 1,
+			"ResultCount": 0,
 			"Description": "Breakpoint instruction",
 			"OpcodeEncoding": [
 				{
-					"Condition": "",
-					"Encoding": "0x00000000"
+					"Condition": "[constant_imm16u]",
+					"Encoding": "conditional|0001|0010|[imm12]|0111|[imm4]",
+					"Append": "imm12=imm12s4:o1,imm4=imm4:o1"
 				}
 			]
 		},
@@ -851,59 +553,89 @@
 			"Name": "Dmb",
 			"Commutative": "false",
 			"FamilyName": "ARM32",
-			"FlagsCleared": "",
-			"FlagsModified": "",
-			"FlagsSet": "",
-			"FlagsUnchanged": "",
-			"FlagsUndefined": "",
-			"FlagsUsed": "",
-			"OperandCount": 3,
-			"ResultCount": 1,
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 0,
+			"ResultCount": 0,
+			"UnspecifiedSideEffect": "true",
 			"Description": "Data Memory Barrier",
-			"OpcodeEncoding": [
-				{
-					"Condition": "",
-					"Encoding": "0x00000000"
-				}
-			]
+			"OpcodeEncoding": [{ "Condition": "", "Encoding": "0xF57FF05F" }]
 		},
 		{
 			"Name": "Dsb",
 			"Commutative": "false",
 			"FamilyName": "ARM32",
-			"FlagsCleared": "",
-			"FlagsModified": "",
-			"FlagsSet": "",
-			"FlagsUnchanged": "",
-			"FlagsUndefined": "",
-			"FlagsUsed": "",
-			"OperandCount": 3,
-			"ResultCount": 1,
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 0,
+			"ResultCount": 0,
+			"UnspecifiedSideEffect": "true",
 			"Description": "Data Synchronization Barrier",
-			"OpcodeEncoding": [
-				{
-					"Condition": "",
-					"Encoding": "0x00000000"
-				}
-			]
+			"OpcodeEncoding": [{ "Condition": "", "Encoding": "0xF57FF04F" }]
 		},
 		{
 			"Name": "Isb",
 			"Commutative": "false",
 			"FamilyName": "ARM32",
-			"FlagsCleared": "",
-			"FlagsModified": "",
-			"FlagsSet": "",
-			"FlagsUnchanged": "",
-			"FlagsUndefined": "",
-			"FlagsUsed": "",
-			"OperandCount": 3,
-			"ResultCount": 1,
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 0,
+			"ResultCount": 0,
+			"UnspecifiedSideEffect": "true",
 			"Description": "Instruction Synchronization Barrier",
+			"OpcodeEncoding": [{ "Condition": "", "Encoding": "0xF57FF06F" }]
+		},
+		{
+			"Name": "Eret",
+			"FamilyName": "ARM32",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 0,
+			"ResultCount": 0,
+			"UnspecifiedSideEffect": "true",
+			"Description": "Exception return from Hyp mode",
+			"OpcodeEncoding": [{ "Condition": "", "Encoding": "0xE160006E" }]
+		},
+		{
+			"Name": "Clrex",
+			"FamilyName": "ARM32",
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 0,
+			"ResultCount": 0,
+			"UnspecifiedSideEffect": "true",
+			"Description": "Clear exclusive reservation",
+			"OpcodeEncoding": [{ "Condition": "", "Encoding": "0xF57FF01F" }]
+		},
+		{
+			"Name": "Ldrex",
+			"FamilyName": "ARM32",
+			"FlagsUnchanged": "NZCV",
+			"MemoryRead": "true",
+			"UnspecifiedSideEffect": "true",
+			"RequiresRegisterOperands": "true",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Load exclusive word",
 			"OpcodeEncoding": [
 				{
-					"Condition": "",
-					"Encoding": "0x00000000"
+					"Condition": "[register]",
+					"Encoding": "conditional|00011001|[rn]|[rd]|1111|1001|1111",
+					"Append": "rn=reg4:o1,rd=reg4:r"
+				}
+			]
+		},
+		{
+			"Name": "Strex",
+			"FamilyName": "ARM32",
+			"FlagsUnchanged": "NZCV",
+			"MemoryWrite": "true",
+			"UnspecifiedSideEffect": "true",
+			"EarlyClobberResult": "true",
+			"RequiresRegisterOperands": "true",
+			"OperandCount": 2,
+			"ResultCount": 1,
+			"Description": "Store exclusive word and return status",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[register][register]",
+					"Encoding": "conditional|00011000|[rn]|[rd]|1111|1001|[rt]",
+					"Append": "rn=reg4:o1,rd=reg4:r,rt=reg4:o2"
 				}
 			]
 		},
@@ -924,11 +656,11 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[register][constant]",
-					"Encoding": "[arm-single-data-transfer-immediate],u=updir:status,rd=reg4:r,rn=reg4:o1,i=0,p=0,l=1,w=writeback:status,b=0,offset=imm12:o2"
+					"Encoding": "[arm-single-data-transfer-immediate],u=updir:status,rd=reg4:r,rn=reg4:o1,i=0,p=1,l=1,w=writeback:status,b=0,offset=imm12:o2"
 				},
 				{
 					"Condition": "[register][register]",
-					"Encoding": "[arm-single-data-transfer-shift-register],u=updir:status,rd=reg4:r,rn=reg4:o1,shiftamount=00000,shifttype=00,rm=reg4:o2,i=0,p=0,l=1,w=writeback:status,b=0"
+					"Encoding": "[arm-single-data-transfer-shift-register],u=updir:status,rd=reg4:r,rn=reg4:o1,shiftamount=00000,shifttype=00,rm=reg4:o2,i=1,p=1,l=1,w=writeback:status,b=0"
 				}
 			]
 		},
@@ -949,11 +681,11 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[register][constant]",
-					"Encoding": "[arm-single-data-transfer-immediate],rd=reg4:r,rn=reg4:o1,i=0,p=0,l=1,w=writeback:status,b=1,u=updir:status,offset=imm12:o2"
+					"Encoding": "[arm-single-data-transfer-immediate],rd=reg4:r,rn=reg4:o1,i=0,p=1,l=1,w=writeback:status,b=1,u=updir:status,offset=imm12:o2"
 				},
 				{
 					"Condition": "[register][register]",
-					"Encoding": "[arm-single-data-transfer-shift-register],rd=reg4:r,rn=reg4:o1,shiftamount=00000,shifttype=00,rm=reg4:o2,i=0,p=0,l=1,w=writeback:status,b=1,u=updir:status"
+					"Encoding": "[arm-single-data-transfer-shift-register],rd=reg4:r,rn=reg4:o1,shiftamount=00000,shifttype=00,rm=reg4:o2,i=1,p=1,l=1,w=writeback:status,b=1,u=updir:status"
 				}
 			]
 		},
@@ -974,11 +706,11 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[register][constant]",
-					"Encoding": "[arm-halfword-data-transfer-immediate],rd=reg4:r,rn=reg4:o1,i=1,p=0,l=1,w=writeback:status,b=0,offsethigh=imm4s4:o2,offsetlow=imm4:o2,u=updir:status,s=0,h=1"
+					"Encoding": "[arm-halfword-data-transfer-immediate],rd=reg4:r,rn=reg4:o1,i=1,p=1,l=1,w=writeback:status,b=0,offsethigh=imm4s4:o2,offsetlow=imm4:o2,u=updir:status,s=0,h=1"
 				},
 				{
 					"Condition": "[register][register]",
-					"Encoding": "[arm-halfword-data-transfer-register],rd=reg4:r,rn=reg4:o1,h=1,rm=reg4:o2,i=0,p=0,l=1,w=writeback:status,b=1,u=updir:status,s=0,h=1"
+					"Encoding": "[arm-halfword-data-transfer-register],rd=reg4:r,rn=reg4:o1,h=1,rm=reg4:o2,i=0,p=1,l=1,w=writeback:status,b=1,u=updir:status,s=0,h=1"
 				}
 			]
 		},
@@ -999,11 +731,11 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[register][constant]",
-					"Encoding": "[arm-halfword-data-transfer-immediate],rd=reg4:r,rn=reg4:o1,i=1,p=0,l=1,w=writeback:status,b=1,offsethigh=imm4s4:o2,offsetlow=imm4:o2,u=updir:status,s=1,h=1"
+					"Encoding": "[arm-halfword-data-transfer-immediate],rd=reg4:r,rn=reg4:o1,i=1,p=1,l=1,w=writeback:status,b=1,offsethigh=imm4s4:o2,offsetlow=imm4:o2,u=updir:status,s=1,h=1"
 				},
 				{
 					"Condition": "[register][register]",
-					"Encoding": "[arm-halfword-data-transfer-register],rd=reg4:r,rn=reg4:o1,h=1,rm=reg4:o2,i=0,p=0,l=1,w=writeback:status,b=0,u=updir:status,s=1,h=1"
+					"Encoding": "[arm-halfword-data-transfer-register],rd=reg4:r,rn=reg4:o1,h=1,rm=reg4:o2,i=0,p=1,l=1,w=writeback:status,b=0,u=updir:status,s=1,h=1"
 				}
 			]
 		},
@@ -1024,11 +756,11 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[register][constant]",
-					"Encoding": "[arm-halfword-data-transfer-immediate],rd=reg4:r,rn=reg4:o1,i=1,p=0,l=1,w=writeback:status,b=1,offsethigh=imm4s4:o2,offsetlow=imm4:o2,u=updir:status,s=1,h=0"
+					"Encoding": "[arm-halfword-data-transfer-immediate],rd=reg4:r,rn=reg4:o1,i=1,p=1,l=1,w=writeback:status,b=1,offsethigh=imm4s4:o2,offsetlow=imm4:o2,u=updir:status,s=1,h=0"
 				},
 				{
 					"Condition": "[register][register]",
-					"Encoding": "[arm-halfword-data-transfer-register],rd=reg4:r,rn=reg4:o1,rm=reg4:o2,i=0,p=0,l=1,w=writeback:status,b=0,u=updir:status,s=1,h=0"
+					"Encoding": "[arm-halfword-data-transfer-register],rd=reg4:r,rn=reg4:o1,rm=reg4:o2,i=0,p=1,l=1,w=writeback:status,b=0,u=updir:status,s=1,h=0"
 				}
 			]
 		},
@@ -1049,11 +781,11 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[register][constant][register]",
-					"Encoding": "[arm-single-data-transfer-immediate],rd=reg4:o3,rn=reg4:o1,i=0,p=0,l=0,w=writeback:status,b=0,u=updir:status,offset=imm12:o2"
+					"Encoding": "[arm-single-data-transfer-immediate],rd=reg4:o3,rn=reg4:o1,i=0,p=1,l=0,w=writeback:status,b=0,u=updir:status,offset=imm12:o2"
 				},
 				{
 					"Condition": "[register][register][register]",
-					"Encoding": "[arm-single-data-transfer-shift-register],rd=reg4:o3,rn=reg4:o1,i=0,p=0,l=0,w=writeback:status,b=0,u=updir:status,shiftamount=00000,shifttype=00,rm=reg4:o2"
+					"Encoding": "[arm-single-data-transfer-shift-register],rd=reg4:o3,rn=reg4:o1,i=1,p=1,l=0,w=writeback:status,b=0,u=updir:status,shiftamount=00000,shifttype=00,rm=reg4:o2"
 				}
 			]
 		},
@@ -1074,11 +806,11 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[register][constant][register]",
-					"Encoding": "[arm-single-data-transfer-immediate],rd=reg4:o3,rn=reg4:o1,i=0,p=0,l=0,w=writeback:status,b=1,u=updir:status,offset=imm12:o2"
+					"Encoding": "[arm-single-data-transfer-immediate],rd=reg4:o3,rn=reg4:o1,i=0,p=1,l=0,w=writeback:status,b=1,u=updir:status,offset=imm12:o2"
 				},
 				{
 					"Condition": "[register][register][register]",
-					"Encoding": "[arm-single-data-transfer-shift-register],rd=reg4:o3,rn=reg4:o1,i=0,p=0,l=0,w=writeback:status,b=1,u=updir:status,shiftamount=00000,shifttype=00,rm=reg4:o2"
+					"Encoding": "[arm-single-data-transfer-shift-register],rd=reg4:o3,rn=reg4:o1,i=1,p=1,l=0,w=writeback:status,b=1,u=updir:status,shiftamount=00000,shifttype=00,rm=reg4:o2"
 				}
 			]
 		},
@@ -1099,61 +831,11 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[register][constant][register]",
-					"Encoding": "[arm-halfword-data-transfer-immediate],rd=reg4:o3,rn=reg4:o1,i=1,p=0,l=0,w=writeback:status,b=0,offsethigh=imm4s4:o2,offsetlow=imm4:o2,u=updir:status,s=0,h=1"
+					"Encoding": "[arm-halfword-data-transfer-immediate],rd=reg4:o3,rn=reg4:o1,i=1,p=1,l=0,w=writeback:status,b=0,offsethigh=imm4s4:o2,offsetlow=imm4:o2,u=updir:status,s=0,h=1"
 				},
 				{
 					"Condition": "[register][register][register]",
-					"Encoding": "[arm-halfword-data-transfer-immediate],rd=reg4:o3,rn=reg4:o1,rm=reg4:o2,i=0,p=0,l=0,w=writeback:status,b=1,u=updir:status,s=0,h=1,offset=imm12:o2"
-				}
-			]
-		},
-		{
-			"Name": "StrS16",
-			"Commutative": "false",
-			"FamilyName": "ARM32",
-			"FlagsCleared": "",
-			"FlagsModified": "",
-			"FlagsSet": "",
-			"FlagsUnchanged": "CNZV",
-			"FlagsUndefined": "",
-			"FlagsUsed": "",
-			"OperandCount": 3,
-			"ResultCount": 0,
-			"Description": "Halfword Data Transfer",
-			"OpcodeEncodingAppend": "",
-			"OpcodeEncoding": [
-				{
-					"Condition": "[register][constant][register]",
-					"Encoding": "[arm-halfword-data-transfer-immediate],rd=reg4:o3,rn=reg4:o1,i=1,p=0,l=0,w=writeback:status,b=1,offsethigh=imm4s4:o2,offsetlow=imm4:o2,u=updir:status,s=1,h=1"
-				},
-				{
-					"Condition": "[register][register][register]",
-					"Encoding": "[arm-halfword-data-transfer-register],rd=reg4:o3,rn=reg4:o1,rm=reg4:o2,i=0,p=0,l=0,w=writeback:status,b=0,u=updir:status,s=1,h=1,offset=imm12:o2"
-				}
-			]
-		},
-		{
-			"Name": "StrS8",
-			"Commutative": "false",
-			"FamilyName": "ARM32",
-			"FlagsCleared": "",
-			"FlagsModified": "",
-			"FlagsSet": "",
-			"FlagsUnchanged": "CNZV",
-			"FlagsUndefined": "",
-			"FlagsUsed": "",
-			"OperandCount": 3,
-			"ResultCount": 0,
-			"Description": "Byte Data Transfer",
-			"OpcodeEncodingAppend": "",
-			"OpcodeEncoding": [
-				{
-					"Condition": "[register][constant][register]",
-					"Encoding": "[arm-halfword-data-transfer-immediate],rd=reg4:o3,rn=reg4:o1,i=1,p=0,l=0,w=writeback:status,b=1,offsethigh=imm4s4:o2,offsetlow=imm4:o2,u=updir:status,s=1,h=0"
-				},
-				{
-					"Condition": "[register][register][register]",
-					"Encoding": "[arm-halfword-data-transfer-register],rd=reg4:o3,rn=reg4:o1,rm=reg4:o2,i=0,p=0,l=0,w=writeback:status,b=0,u=updir:status,s=1,h=0,offset=imm12:o2"
+					"Encoding": "[arm-halfword-data-transfer-register],rd=reg4:o3,rn=reg4:o1,rm=reg4:o2,i=0,p=1,l=0,w=writeback:status,u=updir:status,s=0,h=1"
 				}
 			]
 		},
@@ -1299,7 +981,7 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "",
-					"Encoding": "0xBF00"
+					"Encoding": "0xE320F000"
 				}
 			]
 		},
@@ -1313,13 +995,20 @@
 			"FlagsUnchanged": "",
 			"FlagsUndefined": "",
 			"FlagsUsed": "",
-			"OperandCount": 3,
+			"OperandCount": 1,
 			"ResultCount": 1,
-			"Description": "Status register access",
+			"Description": "Move status register to ARM register",
+			"OperandDescriptions": [
+				{
+					"Result": "ARM destination register (Rd)",
+					"Operand1": "Status register selector (0=CPSR, 1=SPSR)"
+				}
+			],
 			"OpcodeEncoding": [
 				{
-					"Condition": "",
-					"Encoding": "0x00000000"
+					"Condition": "[constant_0or1]",
+					"Encoding": "conditional|00010|[R]|00|1111|[Rd]|000000000000",
+					"Append": "R=imm1:o1,Rd=reg4:r"
 				}
 			]
 		},
@@ -1334,12 +1023,20 @@
 			"FlagsUndefined": "",
 			"FlagsUsed": "",
 			"OperandCount": 3,
-			"ResultCount": 1,
-			"Description": "Status register access",
+			"ResultCount": 0,
+			"Description": "Move ARM register to status register",
+			"OperandDescriptions": [
+				{
+					"Operand1": "Status register selector (0=CPSR, 1=SPSR)",
+					"Operand2": "Status register field mask (4 bits)",
+					"Operand3": "ARM source register (Rm)"
+				}
+			],
 			"OpcodeEncoding": [
 				{
-					"Condition": "",
-					"Encoding": "0x00000000"
+					"Condition": "[constant_0or1][constant_imm4u][register]",
+					"Encoding": "conditional|00010|[R]|10|[field_mask]|1111|00000000|[Rm]",
+					"Append": "R=imm1:o1,field_mask=imm4:o2,Rm=reg4:o3"
 				}
 			]
 		},
@@ -1359,7 +1056,7 @@
 			"OpcodeEncoding": [
 				{
 					"Condition": "[register][constant][constant]",
-					"Encoding": "[arm-block-transfer],p=0,u=updir:status,s=imm1:o2,w=writeback:status,l=1,rn=reg4:o1,list=imm16:o2"
+					"Encoding": "[arm-block-transfer],p=0,u=updir:status,s=imm1:o2,w=writeback:status,l=1,rn=reg4:o1,list=imm16:o3"
 				}
 			]
 		},
@@ -1442,8 +1139,9 @@
 			"Description": "Byte-Reverse Word",
 			"OpcodeEncoding": [
 				{
-					"Condition": "",
-					"Encoding": "0x00000000"
+					"Condition": "[register]",
+					"Encoding": "conditional|0110|1011|1111|[rd]|1111|0011|[rm]",
+					"Append": "rd=reg4:r,rm=reg4:o1"
 				}
 			]
 		},
@@ -1462,8 +1160,9 @@
 			"Description": "Byte-Reverse Packed Halfword",
 			"OpcodeEncoding": [
 				{
-					"Condition": "",
-					"Encoding": "0x00000000"
+					"Condition": "[register]",
+					"Encoding": "conditional|0110|1011|1111|[rd]|1111|1011|[rm]",
+					"Append": "rd=reg4:r,rm=reg4:o1"
 				}
 			]
 		},
@@ -1482,8 +1181,9 @@
 			"Description": "Byte-Reverse Signed Halfword",
 			"OpcodeEncoding": [
 				{
-					"Condition": "",
-					"Encoding": "0x00000000"
+					"Condition": "[register]",
+					"Encoding": "conditional|0110|1111|1111|[rd]|1111|1011|[rm]",
+					"Append": "rd=reg4:r,rm=reg4:o1"
 				}
 			]
 		},
@@ -1491,21 +1191,12 @@
 			"Name": "Sev",
 			"Commutative": "false",
 			"FamilyName": "ARM32",
-			"FlagsCleared": "",
-			"FlagsModified": "",
-			"FlagsSet": "",
-			"FlagsUnchanged": "",
-			"FlagsUndefined": "",
-			"FlagsUsed": "",
-			"OperandCount": 3,
-			"ResultCount": 1,
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 0,
+			"ResultCount": 0,
+			"UnspecifiedSideEffect": "true",
 			"Description": "Send Event",
-			"OpcodeEncoding": [
-				{
-					"Condition": "",
-					"Encoding": "0x00000000"
-				}
-			]
+			"OpcodeEncoding": [{ "Condition": "", "Encoding": "0xE320F004" }]
 		},
 		{
 			"Name": "Svc",
@@ -1517,13 +1208,14 @@
 			"FlagsUnchanged": "",
 			"FlagsUndefined": "",
 			"FlagsUsed": "",
-			"OperandCount": 3,
-			"ResultCount": 1,
+			"OperandCount": 1,
+			"ResultCount": 0,
 			"Description": "Supervisor Call",
 			"OpcodeEncoding": [
 				{
-					"Condition": "",
-					"Encoding": "0x00000000"
+					"Condition": "[constant_imm24u]",
+					"Encoding": "conditional|1111|[immediate]",
+					"Append": "immediate=imm24:o1"
 				}
 			]
 		},
@@ -1537,13 +1229,14 @@
 			"FlagsUnchanged": "",
 			"FlagsUndefined": "",
 			"FlagsUsed": "",
-			"OperandCount": 3,
-			"ResultCount": 1,
+			"OperandCount": 1,
+			"ResultCount": 0,
 			"Description": "Supervisor Call",
 			"OpcodeEncoding": [
 				{
-					"Condition": "",
-					"Encoding": "0x00000000"
+					"Condition": "[constant_imm24u]",
+					"Encoding": "conditional|1111|[immediate]",
+					"Append": "immediate=imm24:o1"
 				}
 			]
 		},
@@ -1635,61 +1328,34 @@
 			"Name": "Wfe",
 			"Commutative": "false",
 			"FamilyName": "ARM32",
-			"FlagsCleared": "",
-			"FlagsModified": "",
-			"FlagsSet": "",
-			"FlagsUnchanged": "",
-			"FlagsUndefined": "",
-			"FlagsUsed": "",
-			"OperandCount": 3,
-			"ResultCount": 1,
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 0,
+			"ResultCount": 0,
+			"UnspecifiedSideEffect": "true",
 			"Description": "Wait for Event",
-			"OpcodeEncoding": [
-				{
-					"Condition": "",
-					"Encoding": "0x00000000"
-				}
-			]
+			"OpcodeEncoding": [{ "Condition": "", "Encoding": "0xE320F002" }]
 		},
 		{
 			"Name": "Wfi",
 			"Commutative": "false",
 			"FamilyName": "ARM32",
-			"FlagsCleared": "",
-			"FlagsModified": "",
-			"FlagsSet": "",
-			"FlagsUnchanged": "",
-			"FlagsUndefined": "",
-			"FlagsUsed": "",
-			"OperandCount": 3,
-			"ResultCount": 1,
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 0,
+			"ResultCount": 0,
+			"UnspecifiedSideEffect": "true",
 			"Description": "Wait for Interrupt",
-			"OpcodeEncoding": [
-				{
-					"Condition": "",
-					"Encoding": "0x00000000"
-				}
-			]
+			"OpcodeEncoding": [{ "Condition": "", "Encoding": "0xE320F003" }]
 		},
 		{
 			"Name": "Yield",
 			"Commutative": "false",
 			"FamilyName": "ARM32",
-			"FlagsCleared": "",
-			"FlagsModified": "",
-			"FlagsSet": "",
-			"FlagsUnchanged": "",
-			"FlagsUndefined": "",
-			"FlagsUsed": "",
-			"OperandCount": 3,
-			"ResultCount": 1,
+			"FlagsUnchanged": "NZCV",
+			"OperandCount": 0,
+			"ResultCount": 0,
+			"UnspecifiedSideEffect": "true",
 			"Description": "Yield",
-			"OpcodeEncoding": [
-				{
-					"Condition": "",
-					"Encoding": "0x00000000"
-				}
-			]
+			"OpcodeEncoding": [{ "Condition": "", "Encoding": "0xE320F001" }]
 		},
 		{
 			"Name": "Movt",
@@ -1704,11 +1370,18 @@
 			"OperandCount": 2,
 			"ResultCount": 1,
 			"Description": "Movt [load high portion]",
-			"OpcodeEncodingAppend": "s=0,opcode=1010,rd=reg4:r,rn=imm4s4:o2,immediate12=imm12:o2",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[register][constant]",
-					"Encoding": "[arm-data-processing-immediate]"
+					"Condition": "[sameasresult][resolvedstack]",
+					"Encoding": "[arm-data-processing-immediate],s=0,opcode=1010,rd=reg4:r,rn=imm4s28:o2,immediate12=imm12s16:o2"
+				},
+				{
+					"Condition": "[sameasresult][constant_imm16u]",
+					"Encoding": "[arm-data-processing-immediate],s=0,opcode=1010,rd=reg4:r,rn=imm4s12:o2,immediate12=imm12:o2"
+				},
+				{
+					"Condition": "[sameasresult][unresolvedsymbol]",
+					"Encoding": "[arm-data-processing-immediate],s=0,opcode=1010,rd=reg4:r,rn=imm4s28:o2,immediate12=imm12s16:o2"
 				}
 			]
 		},
@@ -1725,11 +1398,18 @@
 			"OperandCount": 1,
 			"ResultCount": 1,
 			"Description": "Movw [load low]",
-			"OpcodeEncodingAppend": "s=0,opcode=1101,rd=reg4:r,rn=imm4s4:o1,immediate12=imm12:o1",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[constant]",
-					"Encoding": "[arm-data-processing-immediate]"
+					"Condition": "[resolvedstack]",
+					"Encoding": "[arm-data-processing-immediate],s=0,opcode=1000,rd=reg4:r,rn=imm4s12:o1,immediate12=imm12:o1"
+				},
+				{
+					"Condition": "[constant_imm16u]",
+					"Encoding": "[arm-data-processing-immediate],s=0,opcode=1000,rd=reg4:r,rn=imm4s12:o1,immediate12=imm12:o1"
+				},
+				{
+					"Condition": "[unresolvedsymbol]",
+					"Encoding": "[arm-data-processing-immediate],s=0,opcode=1000,rd=reg4:r,rn=imm4s12:o1,immediate12=imm12:o1"
 				}
 			]
 		},
@@ -1754,27 +1434,6 @@
 				{
 					"Condition": "[constant]",
 					"Encoding": "[arm-data-processing-immediate],s=setflag:status,opcode=1101,rd=reg4:r,rn=0000,immediate12=imm12:o1"
-				}
-			]
-		},
-		{
-			"Name": "MovRegShift",
-			"Commutative": "false",
-			"FamilyName": "ARM32",
-			"FlagsCleared": "",
-			"FlagsModified": "C",
-			"FlagsSet": "",
-			"FlagsUnchanged": "",
-			"FlagsUndefined": "",
-			"FlagsUsed": "",
-			"OperandCount": 3,
-			"ResultCount": 1,
-			"Description": "Move Immediate with Register Shift",
-			"OpcodeEncodingAppend": "s=setflag:status,opcode=1101,rd=reg4:r,rn=0000,rm=reg4:o1,rs=reg4:o2,shifttype=reg4:o3",
-			"OpcodeEncoding": [
-				{
-					"Condition": "[register][register][constant]",
-					"Encoding": "[arm-data-processing-shift-register]"
 				}
 			]
 		},
@@ -1823,6 +1482,10 @@
 					"Encoding": "[arm-data-processing-shift-register],s=setflag:status,opcode=1101,rd=reg4:r,rn=0000,rm=reg4:o1,rs=reg4:o2,shifttype=01"
 				},
 				{
+					"Condition": "[register][0]",
+					"Encoding": "[arm-data-processing-shift-amount],s=setflag:status,opcode=1101,rd=reg4:r,rn=0000,rm=reg4:o1,shiftamount=00000,shifttype=00"
+				},
+				{
 					"Condition": "[register][constant]",
 					"Encoding": "[arm-data-processing-shift-amount],s=setflag:status,opcode=1101,rd=reg4:r,rn=0000,rm=reg4:o1,shiftamount=imm5:o2,shifttype=01"
 				}
@@ -1848,6 +1511,10 @@
 					"Encoding": "[arm-data-processing-shift-register],s=setflag:status,opcode=1101,rd=reg4:r,rn=0000,rm=reg4:o1,rs=reg4:o2,shifttype=10"
 				},
 				{
+					"Condition": "[register][0]",
+					"Encoding": "[arm-data-processing-shift-amount],s=setflag:status,opcode=1101,rd=reg4:r,rn=0000,rm=reg4:o1,shiftamount=00000,shifttype=00"
+				},
+				{
 					"Condition": "[register][constant]",
 					"Encoding": "[arm-data-processing-shift-amount],s=setflag:status,opcode=1101,rd=reg4:r,rn=0000,rm=reg4:o1,shiftamount=imm5:o2,shifttype=10"
 				}
@@ -1871,6 +1538,10 @@
 				{
 					"Condition": "[register][register]",
 					"Encoding": "[arm-data-processing-shift-register],s=setflag:status,opcode=1101,rd=reg4:r,rn=0000,rm=reg4:o1,rs=reg4:o2,shifttype=11"
+				},
+				{
+					"Condition": "[register][0]",
+					"Encoding": "[arm-data-processing-shift-amount],s=setflag:status,opcode=1101,rd=reg4:r,rn=0000,rm=reg4:o1,shiftamount=00000,shifttype=00"
 				},
 				{
 					"Condition": "[register][constant]",
@@ -1902,7 +1573,7 @@
 		},
 		{
 			"Name": "VSub",
-			"Commutative": "true",
+			"Commutative": "false",
 			"FamilyName": "ARM32",
 			"FlagsCleared": "",
 			"FlagsModified": "",
@@ -1946,7 +1617,7 @@
 		},
 		{
 			"Name": "VDiv",
-			"Commutative": "true",
+			"Commutative": "false",
 			"FamilyName": "ARM32",
 			"FlagsCleared": "",
 			"FlagsModified": "",
@@ -1968,7 +1639,7 @@
 		},
 		{
 			"Name": "VMov",
-			"Commutative": "true",
+			"Commutative": "false",
 			"FamilyName": "ARM32",
 			"FlagsCleared": "",
 			"FlagsModified": "",
@@ -1989,13 +1660,27 @@
 				{
 					"Condition": "[constant]",
 					"Encoding": "conditional|11101|[D]|00|[imm4H]|[Vd]|101|[sz]|0|0|0|0|[imm4L]",
-					"Append": "D=0,Vd=reg4:r,sz=fp:r,imm4H=imm4s4:o1,imm4HLimm4:o1"
+					"Append": "D=0,Vd=reg4:r,sz=fp:r,imm4H=imm4s4:o1,imm4L=imm4:o1"
+				}
+			]
+		},
+		{
+			"Name": "VConvertU32ToR8",
+			"FamilyName": "ARM32",
+			"OperandCount": 1,
+			"ResultCount": 1,
+			"Description": "Convert unsigned integer to double",
+			"OpcodeEncoding": [
+				{
+					"Condition": "[floatregister]",
+					"Encoding": "conditional|11101|0|11|1000|[Vd]|1011|0|1|0|0|[Vm]",
+					"Append": "Vd=reg4:r,Vm=reg4:o1"
 				}
 			]
 		},
 		{
 			"Name": "VMov2FP",
-			"Commutative": "true",
+			"Commutative": "false",
 			"FamilyName": "ARM32",
 			"FlagsCleared": "",
 			"FlagsModified": "",
@@ -2017,7 +1702,7 @@
 		},
 		{
 			"Name": "VMov2U",
-			"Commutative": "true",
+			"Commutative": "false",
 			"FamilyName": "ARM32",
 			"FlagsCleared": "",
 			"FlagsModified": "",
@@ -2039,7 +1724,7 @@
 		},
 		{
 			"Name": "VMov2S",
-			"Commutative": "true",
+			"Commutative": "false",
 			"FamilyName": "ARM32",
 			"FlagsCleared": "",
 			"FlagsModified": "",
@@ -2061,7 +1746,7 @@
 		},
 		{
 			"Name": "VCmp",
-			"Commutative": "true",
+			"Commutative": "false",
 			"FamilyName": "ARM32",
 			"FlagsCleared": "",
 			"FlagsModified": "",
@@ -2081,14 +1766,14 @@
 				},
 				{
 					"Condition": "[floatregister][zero]",
-					"Encoding": "conditional|11101|[D]|11|1010|[Vd]|101|[sz]|[E]|1|0|0|0000",
+					"Encoding": "conditional|11101|[D]|11|0101|[Vd]|101|[sz]|[E]|1|0|0|0000",
 					"Append": "D=0,Vd=reg4:o1,sz=fp:o1,E=0"
 				}
 			]
 		},
 		{
 			"Name": "VMrs",
-			"Commutative": "true",
+			"Commutative": "false",
 			"FamilyName": "ARM32",
 			"FlagsCleared": "",
 			"FlagsModified": "",
@@ -2110,7 +1795,7 @@
 		},
 		{
 			"Name": "VMrs_APSR",
-			"Commutative": "true",
+			"Commutative": "false",
 			"FamilyName": "ARM32",
 			"FlagsCleared": "",
 			"FlagsModified": "NZCV",
@@ -2131,7 +1816,7 @@
 		},
 		{
 			"Name": "VMsr",
-			"Commutative": "true",
+			"Commutative": "false",
 			"FamilyName": "ARM32",
 			"FlagsCleared": "",
 			"FlagsModified": "",
@@ -2153,7 +1838,7 @@
 		},
 		{
 			"Name": "VLdr",
-			"Commutative": "true",
+			"MemoryRead": "true",
 			"FamilyName": "ARM32",
 			"FlagsCleared": "",
 			"FlagsModified": "",
@@ -2167,15 +1852,15 @@
 			"OpcodeEncodingAppend": "",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[register][constant]",
+					"Condition": "[a32vfpload][vfpoffset]",
 					"Encoding": "conditional|1101|[U]|[D]|01|[Rn]|[Vd]|101|[sz]|[imm8]",
-					"Append": "U=0,D=0,Vd=reg4:r,Rn=reg4:o1,sz=fp:r,imm8=imm8:o2"
+					"Append": "U=vfpup:o2,D=0,Vd=reg4:r,Rn=reg4:o1,sz=fp:r,imm8=vfpimm8:o2"
 				}
 			]
 		},
 		{
 			"Name": "VStr",
-			"Commutative": "true",
+			"MemoryWrite": "true",
 			"FamilyName": "ARM32",
 			"FlagsCleared": "",
 			"FlagsModified": "",
@@ -2189,9 +1874,9 @@
 			"OpcodeEncodingAppend": "",
 			"OpcodeEncoding": [
 				{
-					"Condition": "[register][constant][register]",
+					"Condition": "[a32vfpbase][vfpoffset][a32vfpdata]",
 					"Encoding": "conditional|1101|[U]|[D]|00|[Rn]|[Vd]|101|[sz]|[imm8]",
-					"Append": "U=0,D=0,Vd=reg4:o3,Rn=reg4:o1,sz=fp:o3,imm8=imm8:o2"
+					"Append": "U=vfpup:o2,D=0,Vd=reg4:o3,Rn=reg4:o1,sz=fp:o3,imm8=vfpimm8:o2"
 				}
 			]
 		}

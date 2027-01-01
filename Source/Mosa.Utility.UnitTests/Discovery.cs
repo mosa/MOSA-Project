@@ -11,15 +11,23 @@ public class Discovery
 	public static Type CombinationType = Assembly.Load("Mosa.Utility.UnitTests").GetTypes().First(t => t.Name == "Combinations");
 	public static Type SeriesType = Assembly.Load("Mosa.Utility.UnitTests").GetTypes().First(t => t.Name == "Series2");
 
-	public static List<UnitTestInfo> DiscoverUnitTests(string filter = null)
+	public static List<UnitTestInfo> DiscoverUnitTests(string filter = null, bool includeFuzzy = false)
 	{
 		var unitTests = new List<UnitTestInfo>();
 
-		var assembly = typeof(MosaUnitTestAttribute).Assembly;
+		var assemblies = new List<Assembly> { typeof(MosaUnitTestAttribute).Assembly };
+		if (includeFuzzy)
+		{
+			var fuzzyAssemblyPath = Path.Combine(AppContext.BaseDirectory, "Mosa.UnitTests.Fuzzy.dll");
+			if (!File.Exists(fuzzyAssemblyPath))
+				throw new FileNotFoundException("Fuzzy tests are not built. Build Source/Mosa.UnitTests.Fuzzy/Mosa.UnitTests.Fuzzy.csproj before using -fuzzy.", fuzzyAssemblyPath);
 
-		var methods = assembly.GetTypes()
+			assemblies.Add(Assembly.LoadFrom(fuzzyAssemblyPath));
+		}
+
+		var methods = assemblies.SelectMany(assembly => assembly.GetTypes())
 			.SelectMany(t => t.GetMethods())
-			.Where(m => m.GetCustomAttributes(typeof(MosaUnitTestAttribute), false).Length > 0)
+			.Where(method => method.CustomAttributes.Any(attributeData => attributeData.AttributeType.FullName == typeof(MosaUnitTestAttribute).FullName))
 			.ToArray();
 
 		foreach (var method in methods)
@@ -29,7 +37,12 @@ public class Discovery
 			if (filter != null && !fullMethodName.Contains(filter))
 				continue;
 
-			foreach (var attribute in method.GetCustomAttributes<MosaUnitTestAttribute>())
+			if (FaultFixtureGuard.RequiresValidation(method))
+				FaultFixtureGuard.Validate();
+
+			var attributes = GetUnitTestAttributes(method).ToArray();
+			ValidateTerminationDeclaration(method, fullMethodName, attributes);
+			foreach (var attribute in attributes)
 			{
 				foreach (var paramValues in GetParameters(attribute))
 				{
@@ -43,12 +56,87 @@ public class Discovery
 
 					unitTests.Add(unitTest);
 
-					GetExpectedResult(unitTest);
+					if (attribute.ExpectTermination)
+						GetExpectedTermination(unitTest);
+					else
+						GetExpectedResult(unitTest);
 				}
 			}
 		}
 
 		return unitTests;
+	}
+
+	private static void ValidateTerminationDeclaration(MethodInfo method, string fullMethodName, MosaUnitTestAttribute[] attributes)
+	{
+		var selected = attributes.Where(attribute => attribute.ExpectTermination).ToArray();
+		if (selected.Length == 0)
+			return;
+		if (selected.Length != 1 || attributes.Length != 1 || !method.IsStatic || method.IsGenericMethodDefinition
+			|| method.ReturnType != typeof(void) || method.GetParameters().Length != 0 || selected[0].Series != null
+			|| selected[0].ParamCount != 0)
+			throw new InvalidOperationException($"Expected-termination test {fullMethodName} must have one attribute and be static, non-generic, parameterless, and void.");
+		if (selected[0].ExpectedTerminationTrace <= 0 || ((ulong)selected[0].ExpectedTerminationTrace & ~TerminationTrace.TraceMask) != 0)
+			throw new InvalidOperationException($"Expected-termination test {fullMethodName} has an invalid cleanup trace.");
+		TerminationTrace.ValidateDeclaredTrace((ulong)selected[0].ExpectedTerminationTrace);
+	}
+
+	private static void GetExpectedTermination(UnitTestInfo unitTest)
+	{
+		TerminationTrace.ExecuteIsolated(() =>
+		{
+			var method = unitTest.MethodInfo;
+			TerminationTrace.Reset();
+			try
+			{
+				method.Invoke(null, null);
+				throw new InvalidOperationException($"Expected-termination test {unitTest.FullMethodName} returned normally.");
+			}
+			catch (TargetInvocationException exception)
+			{
+				var actual = exception.InnerException;
+				var expectedType = TerminationTrace.ExpectedException;
+				if (expectedType == null || actual == null || actual.GetType() != expectedType || TerminationTrace.Overflow || !TerminationTrace.IsArmed)
+					throw new InvalidOperationException($"Expected-termination test {unitTest.FullMethodName} did not produce its declared exception and valid cleanup trace.", actual);
+
+				unitTest.ExpectedTerminationException = expectedType;
+				unitTest.ExpectedTerminationTrace = TerminationTrace.Trace;
+				if (unitTest.ExpectedTerminationTrace != unchecked((ulong)unitTest.UnitTestAttribute.ExpectedTerminationTrace))
+					throw new InvalidOperationException($"Expected-termination test {unitTest.FullMethodName} cleanup trace does not match its declaration.");
+			}
+			finally
+			{
+				TerminationTrace.Reset();
+			}
+		});
+	}
+
+	private static IEnumerable<MosaUnitTestAttribute> GetUnitTestAttributes(MethodInfo method)
+	{
+		foreach (var attributeData in method.CustomAttributes)
+		{
+			if (attributeData.AttributeType.FullName != typeof(MosaUnitTestAttribute).FullName)
+				continue;
+
+			var parameterTypes = attributeData.Constructor.GetParameters().Select(parameter => parameter.ParameterType).ToArray();
+			var constructor = typeof(MosaUnitTestAttribute).GetConstructor(parameterTypes);
+			if (constructor == null)
+				throw new InvalidOperationException($"No matching {nameof(MosaUnitTestAttribute)} constructor was found.");
+
+			var arguments = attributeData.ConstructorArguments.Select(argument => argument.Value).ToArray();
+			var attribute = (MosaUnitTestAttribute)constructor.Invoke(arguments);
+
+			foreach (var namedArgument in attributeData.NamedArguments)
+			{
+				var property = typeof(MosaUnitTestAttribute).GetProperty(namedArgument.MemberName);
+				if (property == null)
+					throw new InvalidOperationException($"No matching {nameof(MosaUnitTestAttribute)} property was found for '{namedArgument.MemberName}'.");
+
+				property.SetValue(attribute, namedArgument.TypedValue.Value);
+			}
+
+			yield return attribute;
+		}
 	}
 
 	private static List<object[]> GetParameters(MosaUnitTestAttribute unitTest)

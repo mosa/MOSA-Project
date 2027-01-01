@@ -66,8 +66,11 @@ public sealed class MethodData
 	public bool ReturnInRegister { get; set; }
 
 	public int LocalMethodStackSize { get; set; }
+	public int ExceptionDispatchContextOffset { get; set; }
+	public int ExceptionDispatchObjectOffset { get; set; }
 
 	public List<LabelRegion> LabelRegions { get; }
+	public List<ExceptionFuncletRegion> ExceptionFuncletRegions { get; } = new();
 
 	public long ElapsedTicks { get; set; }
 
@@ -75,9 +78,13 @@ public sealed class MethodData
 
 	public bool DoNotInline { get; set; }
 
-	public bool IsReferenced { get; set; }
+	public bool IsReferenced => Volatile.Read(ref isReferenced) != 0;
 
 	public bool HasCode { get; set; }
+
+	public List<SafePointEntry> SafePointEntries { get; }
+
+	public List<GCStackEntry> GCStackEntries { get; }
 
 	public bool Inlined
 	{
@@ -86,7 +93,7 @@ public sealed class MethodData
 			var lockTimer = Stopwatch.StartNew();
 			lock (_lock)
 			{
-				Compiler.LockMonitor.RecordLockWait(lockTimer, _lock, this.ToString());
+				Compiler.LockMonitor.RecordLockWait(lockTimer, _lock, "MethodData");
 				return InlineMethodData.IsInlined;
 			}
 		}
@@ -107,6 +114,7 @@ public sealed class MethodData
 	private readonly object _lock = new object();
 
 	private InlineMethodData InlineMethodData;
+	private int isReferenced;
 
 	#endregion Data Members
 
@@ -117,12 +125,13 @@ public sealed class MethodData
 
 		Counters = new Counters(compiler, $"Counters: {mosaMethod.FullName}");
 		LabelRegions = new List<LabelRegion>();
+		SafePointEntries = new List<SafePointEntry>();
+		GCStackEntries = new List<GCStackEntry>();
 
 		Version = 0;
 		DoNotInline = false;
 		InlineMethodData = new InlineMethodData(null, 0);
 		IsDevirtualized = false;
-		IsReferenced = false;
 		HasCode = false;
 		IsInvoked = false;
 		AggressiveInlineRequested = false;
@@ -137,6 +146,8 @@ public sealed class MethodData
 	}
 
 	#region Methods
+
+	public bool MarkReferenced() => Interlocked.Exchange(ref isReferenced, 1) == 0;
 
 	public void AddLabelRegion(int label, int start, int length)
 	{
@@ -153,7 +164,7 @@ public sealed class MethodData
 		var lockTimer = Stopwatch.StartNew();
 		lock (_lock)
 		{
-			Compiler.LockMonitor.RecordLockWait(lockTimer, _lock, this.ToString());
+			Compiler.LockMonitor.RecordLockWait(lockTimer, _lock, "MethodData");
 
 			InlineMethodData.AddReference(method);
 			return InlineMethodData;
@@ -165,7 +176,7 @@ public sealed class MethodData
 		var lockTimer = Stopwatch.StartNew();
 		lock (_lock)
 		{
-			Compiler.LockMonitor.RecordLockWait(lockTimer, _lock, this.ToString());
+			Compiler.LockMonitor.RecordLockWait(lockTimer, _lock, "MethodData");
 
 			var tmp = InlineMethodData;
 
@@ -180,7 +191,7 @@ public sealed class MethodData
 		var lockTimer = Stopwatch.StartNew();
 		lock (_lock)
 		{
-			Compiler.LockMonitor.RecordLockWait(lockTimer, _lock, this.ToString());
+			Compiler.LockMonitor.RecordLockWait(lockTimer, _lock, "MethodData");
 
 			return InlineMethodData;
 		}

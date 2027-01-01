@@ -15,19 +15,10 @@ internal static partial class IntrinsicMethods
 		var result = context.Result;
 		var methodAddress = context.Operand1;
 
-		var eax = transform.PhysicalRegisters.Allocate64(CPURegister.RAX);
-		var edx = transform.PhysicalRegisters.Allocate64(CPURegister.RDX);
-		var xmm0 = transform.PhysicalRegisters.Allocate64(CPURegister.XMM0);
-
-		transform.SplitOperand(result, out Operand op0L, out Operand op0H);
+		var xmm0 = transform.PhysicalRegisters.AllocateR8(CPURegister.XMM0);
 
 		context.SetInstruction(X64.Call, null, methodAddress);
 		context.AppendInstruction(IR.Gen, xmm0);
-
-		//context.AppendInstruction(X64.Movdi64ss, eax, xmm0);        // FIXME: X64
-		context.AppendInstruction(X64.Pextrd64, edx, xmm0, Operand.Constant64_1);
-
-		context.AppendInstruction(X64.Mov64, op0L, eax);
-		context.AppendInstruction(X64.Mov64, op0H, edx);
+		context.AppendInstruction(X64.Movdi64sd, result, xmm0);
 	}
 }

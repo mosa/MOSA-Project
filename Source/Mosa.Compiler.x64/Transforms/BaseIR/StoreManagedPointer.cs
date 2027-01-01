@@ -9,7 +9,9 @@ namespace Mosa.Compiler.x64.Transforms.BaseIR;
 /// </summary>
 public sealed class StoreManagedPointer : BaseIRTransform
 {
-	public StoreManagedPointer() : base(IR.StoreManagedPointer, TransformType.Manual | TransformType.Transform)
+	public static readonly StoreManagedPointer Instance = new();
+
+	private StoreManagedPointer() : base(IR.StoreManagedPointer, TransformType.Manual | TransformType.Transform)
 	{
 	}
 
@@ -17,6 +19,6 @@ public sealed class StoreManagedPointer : BaseIRTransform
 	{
 		transform.OrderLoadStoreOperands(context);
 
-		context.SetInstruction(X64.MovStore32, null, context.Operand1, context.Operand2, context.Operand3);
+		context.SetInstruction(X64.MovStore64, null, context.Operand1, context.Operand2, context.Operand3);
 	}
 }

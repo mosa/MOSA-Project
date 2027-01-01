@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\Mosa.Utility.Lab\Mosa.Utility.Lab.csproj" />
+		<InternalsVisibleTo Include="Mosa.Utility.Lab.xUnit" />
+	</ItemGroup>
+
+</Project>

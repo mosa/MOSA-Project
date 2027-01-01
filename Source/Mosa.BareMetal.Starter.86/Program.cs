@@ -10,12 +10,19 @@ public static class Program
 {
 	public static void Main()
 	{
-		Debug.WriteLine("##PASS##");
+		Scheduler.CreateThread(EntryPoint, "MOSA Starter");
+		Scheduler.Start();
+		Debug.WriteLine("MOSA Starter scheduler stopped unexpectedly.");
+		Debug.Fatal();
+	}
 
+	private static void EntryPoint()
+	{
 		Console.BackgroundColor = ConsoleColor.Black;
 		Console.ForegroundColor = ConsoleColor.Yellow;
 		Console.Clear();
 		Console.WriteLine("Welcome to the MOSA Project!");
+		Debug.WriteLine("##PASS##");
 
 		// Add your code here!
 	}

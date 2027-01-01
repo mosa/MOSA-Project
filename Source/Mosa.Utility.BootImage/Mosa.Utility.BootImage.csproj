@@ -6,7 +6,11 @@
   </ItemGroup>
 
   <ItemGroup>
-	  <PackageReference Include="System.IO.Hashing" Version="10.0.4" />
+	  <PackageReference Include="System.IO.Hashing" Version="11.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+	  <EmbeddedResource Include="..\..\Tools\limine\v12\limine-bios-hdd.bin" LogicalName="Mosa.Utility.BootImage.limine-v12-bios-hdd.bin" />
   </ItemGroup>
 
 </Project>

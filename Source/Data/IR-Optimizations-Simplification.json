@@ -73,7 +73,7 @@
 			"Type": "Simplification",
 			"Name": "GetLow32",
 			"SubName": "FromTo64",
-			"Expression": "IR.GetLow32 (IR.To64 a b))",
+			"Expression": "IR.GetLow32 (IR.To64 a b)",
 			"Filter": "",
 			"Result": "(IR.Move32 a)",
 			"Priority": "25"
@@ -82,7 +82,7 @@
 			"Type": "Simplification",
 			"Name": "GetHigh32",
 			"SubName": "FromTo64",
-			"Expression": "IR.GetHigh32 (IR.To64 a b))",
+			"Expression": "IR.GetHigh32 (IR.To64 a b)",
 			"Filter": "",
 			"Result": "(IR.Move32 b)",
 			"Priority": "25"
@@ -111,7 +111,7 @@
 			"SubName": "FromShiftedRight32",
 			"Expression": "IR.GetLow32 (IR.ShiftRight32 a 32)",
 			"Filter": "",
-			"Result": "(IR.Truncate64x32 a)"
+			"Result": "(IR.Move32 [To32(0)])"
 		},
 		{
 			"Type": "Simplification",
@@ -229,11 +229,74 @@
 		},
 		{
 			"Type": "Simplification",
-			"Name": "MulSigned##",
-			"SubName": "ByNegative1",
-			"Expression": "IR.MulSigned## a -1",
+			"Name": "And##",
+			"SubName": "Complement",
+			"Expression": "IR.And## x (IR.Not## x)",
 			"Filter": "",
-			"Result": "(IR.Sub## [To##(0)] a)",
+			"Result": "(IR.Move## [To##(0)])",
+			"Variations": "Yes"
+		},
+		{
+			"Type": "Simplification",
+			"Name": "Or##",
+			"SubName": "Complement",
+			"Expression": "IR.Or## x (IR.Not## x)",
+			"Filter": "",
+			"Result": "(IR.Move## [To##(0xFFFFFFFFFFFFFFFF)])",
+			"Variations": "Yes"
+		},
+		{
+			"Type": "Simplification",
+			"Name": "Xor##",
+			"SubName": "Complement",
+			"Expression": "IR.Xor## x (IR.Not## x)",
+			"Filter": "",
+			"Result": "(IR.Move## [To##(0xFFFFFFFFFFFFFFFF)])",
+			"Variations": "Yes"
+		},
+		{
+			"Type": "Simplification",
+			"Name": "And##",
+			"SubName": "Absorption",
+			"Expression": "IR.And## x (IR.Or## x y)",
+			"Filter": "",
+			"Result": "(IR.Move## x)",
+			"Variations": "Yes"
+		},
+		{
+			"Type": "Simplification",
+			"Name": "Or##",
+			"SubName": "Absorption",
+			"Expression": "IR.Or## x (IR.And## x y)",
+			"Filter": "",
+			"Result": "(IR.Move## x)",
+			"Variations": "Yes"
+		},
+		{
+			"Type": "Simplification",
+			"Name": "Sub##",
+			"SubName": "FromZero",
+			"Expression": "IR.Sub## 0 a",
+			"Filter": "",
+			"Result": "(IR.Neg## a)",
+			"Variations": "No"
+		},
+		{
+			"Type": "Simplification",
+			"Name": "MulSigned32",
+			"SubName": "ByNegative1",
+			"Expression": "IR.MulSigned32 a 0xFFFFFFFF",
+			"Filter": "",
+			"Result": "(IR.Sub32 [To32(0)] a)",
+			"Variations": "Yes"
+		},
+		{
+			"Type": "Simplification",
+			"Name": "MulSigned64",
+			"SubName": "ByNegative1",
+			"Expression": "IR.MulSigned64 a -1",
+			"Filter": "",
+			"Result": "(IR.Sub64 [To64(0)] a)",
 			"Variations": "Yes"
 		},
 		{
@@ -275,10 +338,18 @@
 			"Type": "Simplification",
 			"Name": "Xor##",
 			"SubName": "Double",
-			"Expression": "IR.Xor## (IR.Or## x y) x",
+			"Expression": "IR.Xor## (IR.Xor## x y) x",
 			"Filter": "",
 			"Result": "(IR.Move## y)",
 			"Variations": "Yes"
+		},
+		{
+			"Type": "Simplification",
+			"Name": "IfThenElse##",
+			"SubName": "SameResults",
+			"Expression": "IR.IfThenElse## condition x x",
+			"Filter": "",
+			"Result": "(IR.Move## x)"
 		},
 		{
 			"Type": "Simplification",
@@ -356,7 +427,7 @@
 			"Type": "Simplification",
 			"Name": "Compare32x##",
 			"SubName": "SwapToZero",
-			"Expression": "IR.Compare32x## {!=} (IR.And## a 1) 1)",
+			"Expression": "IR.Compare32x## {!=} (IR.And## a 1) 1",
 			"Filter": "",
 			"Result": "(IR.Compare32x## {==} (IR.And## a 1) 0)",
 			"Variations": "Yes"
@@ -365,7 +436,7 @@
 			"Type": "Simplification",
 			"Name": "Compare64x##",
 			"SubName": "SwapToZero",
-			"Expression": "IR.Compare64x## {!=} (IR.And## a 1) 1)",
+			"Expression": "IR.Compare64x## {!=} (IR.And## a 1) 1",
 			"Filter": "",
 			"Result": "(IR.Compare64x## {==} (IR.And## a 1) 0)",
 			"Variations": "Yes"
@@ -374,7 +445,7 @@
 			"Type": "Simplification",
 			"Name": "Compare32x##",
 			"SubName": "PassThru",
-			"Expression": "IR.Compare32x## {!=} (IR.And## a 1) 0)",
+			"Expression": "IR.Compare32x## {!=} (IR.And## a 1) 0",
 			"Filter": "",
 			"Result": "(IR.And## a [To##(1)])",
 			"Variations": "Yes"
@@ -383,7 +454,7 @@
 			"Type": "Simplification",
 			"Name": "Compare64x##",
 			"SubName": "PassThru",
-			"Expression": "IR.Compare64x## {!=} (IR.And## a 1) 0)",
+			"Expression": "IR.Compare64x## {!=} (IR.And## a 1) 0",
 			"Filter": "",
 			"Result": "(IR.And## a [To##(1)])",
 			"Variations": "Yes"
@@ -392,7 +463,7 @@
 			"Type": "Simplification",
 			"Name": "Compare32x##",
 			"SubName": "NotPassThru",
-			"Expression": "IR.Compare32x## {==} (IR.And## a 1) 0)",
+			"Expression": "IR.Compare32x## {==} (IR.And## a 1) 0",
 			"Filter": "",
 			"Result": "(IR.And## (IR.Not## a) 1)",
 			"Variations": "Yes"
@@ -401,7 +472,7 @@
 			"Type": "Simplification",
 			"Name": "Compare64x##",
 			"SubName": "NotPassThru",
-			"Expression": "IR.Compare64x## {==} (IR.And## a 1) 0)",
+			"Expression": "IR.Compare64x## {==} (IR.And## a 1) 0",
 			"Filter": "",
 			"Result": "(IR.And## (IR.Not## a) 1)",
 			"Variations": "Yes"
@@ -410,7 +481,7 @@
 			"Type": "Simplification",
 			"Name": "Compare32x##",
 			"SubName": "PassThru2",
-			"Expression": "IR.Compare32x## {==} (IR.And## a 1) 1)",
+			"Expression": "IR.Compare32x## {==} (IR.And## a 1) 1",
 			"Filter": "",
 			"Result": "(IR.And## a [To##(1)])",
 			"Variations": "Yes"
@@ -419,7 +490,7 @@
 			"Type": "Simplification",
 			"Name": "Compare64x##",
 			"SubName": "PassThru2",
-			"Expression": "IR.Compare64x## {==} (IR.And## a 1) 1)",
+			"Expression": "IR.Compare64x## {==} (IR.And## a 1) 1",
 			"Filter": "",
 			"Result": "(IR.And## a [To##(1)])",
 			"Variations": "Yes"
@@ -448,7 +519,7 @@
 			"SubName": "",
 			"Expression": "IR.SignExtend32x64 (IR.Truncate64x32 x)",
 			"Filter": "",
-			"Result": "(IR.SignExtend32x64 x)",
+			"Result": "(IR.SignExtend32x64 (IR.GetLow32 x))",
 			"Variations": "No"
 		},
 		{
@@ -549,6 +620,24 @@
 			"Filter": "!IsResolvedConstant(a) & IsResolvedConstant(b) & IsGreaterOrEqual(To##(b),##)",
 			"Result": "(IR.ShiftLeft## a [And##(To##(b),Sub##(##,1))])",
 			"Priority": "25"
+		},
+		{
+			"Type": "Simplification",
+			"Name": "Add##",
+			"SubName": "v1",
+			"Expression": "IR.Add## (IR.Sub## a b) b",
+			"Filter": "",
+			"Result": "(IR.Move## a)",
+			"Variations": "Yes"
+		},
+		{
+			"Type": "Simplification",
+			"Name": "Sub##",
+			"SubName": "v1",
+			"Expression": "IR.Sub## (IR.Add## a b) a",
+			"Filter": "",
+			"Result": "(IR.Move## b)",
+			"Variations": "Yes"
 		}
 	]
 }

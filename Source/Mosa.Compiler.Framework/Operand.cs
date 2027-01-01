@@ -507,7 +507,7 @@ public sealed partial class Operand
 	{
 		switch (value)
 		{
-			case 0: return ConstantR4_0;
+			case 0: return BitConverter.SingleToInt32Bits(value) == 0 ? ConstantR4_0 : CreateConstantR4Internal(value);
 			case 1: return ConstantR4_1;
 			default: break;
 		}
@@ -535,7 +535,7 @@ public sealed partial class Operand
 	{
 		switch (value)
 		{
-			case 0: return ConstantR8_0;
+			case 0: return BitConverter.DoubleToInt64Bits(value) == 0 ? ConstantR8_0 : CreateConstantR8Internal(value);
 			case 1: return ConstantR8_1;
 			default: break;
 		}
@@ -706,8 +706,7 @@ public sealed partial class Operand
 		}
 		else if (longOperand.IsResolvedConstant)
 		{
-			operand = CreateConstant32((uint)(longOperand.ConstantUnsigned64 >> 32) & uint.MaxValue);
-			operand.Parent = longOperand;
+			return CreateConstant32((uint)(longOperand.ConstantUnsigned64 >> 32));
 		}
 
 		Debug.Assert(operand != null);
@@ -766,8 +765,7 @@ public sealed partial class Operand
 		}
 		else if (longOperand.IsResolvedConstant)
 		{
-			operand = CreateConstant32((uint)longOperand.ConstantUnsigned64);
-			operand.Parent = longOperand;
+			return CreateConstant32((uint)longOperand.ConstantUnsigned64);
 		}
 
 		Debug.Assert(operand != null);

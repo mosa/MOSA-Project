@@ -9,7 +9,9 @@ namespace Mosa.Compiler.Framework.Transforms.Optimizations.Manual.ConstantFoldin
 /// </summary>
 public sealed class MulOverflowOut32 : BaseTransform
 {
-	public MulOverflowOut32() : base(IR.MulOverflowOut32, TransformType.Auto | TransformType.Optimization, 100, true)
+	public static readonly MulOverflowOut32 Instance = new();
+
+	private MulOverflowOut32() : base(IR.MulOverflowOut32, TransformType.Auto | TransformType.Optimization, 100, true)
 	{
 	}
 
@@ -19,9 +21,6 @@ public sealed class MulOverflowOut32 : BaseTransform
 			return false;
 
 		if (!IsResolvedConstant(context.Operand2))
-			return false;
-
-		if (IntegerTwiddling.IsMultiplySignedOverflow(context.Operand1.ConstantSigned32, context.Operand2.ConstantSigned32))
 			return false;
 
 		return true;
@@ -36,8 +35,9 @@ public sealed class MulOverflowOut32 : BaseTransform
 		var t2 = context.Operand2;
 
 		var e1 = Operand.CreateConstant(MulSigned32(ToSigned32(t1), ToSigned32(t2)));
+		var overflow = IntegerTwiddling.IsMultiplySignedOverflow(t1.ConstantSigned32, t2.ConstantSigned32);
 
 		context.SetInstruction(IR.Move32, result, e1);
-		context.AppendInstruction(IR.Move32, result2, Operand.Constant32_1);
+		context.AppendInstruction(IR.Move32, result2, Operand.CreateConstant(overflow ? 1u : 0u));
 	}
 }

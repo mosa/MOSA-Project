@@ -6,7 +6,9 @@ namespace Mosa.Compiler.Framework.Transforms.Optimizations.Auto.StrengthReductio
 
 public sealed class MulSigned32ByNegative1 : BaseTransform
 {
-	public MulSigned32ByNegative1() : base(IR.MulSigned32, TransformType.Auto | TransformType.Optimization, 50)
+	public static readonly MulSigned32ByNegative1 Instance = new();
+
+	private MulSigned32ByNegative1() : base(IR.MulSigned32, TransformType.Auto | TransformType.Optimization, 70)
 	{
 	}
 
@@ -15,7 +17,7 @@ public sealed class MulSigned32ByNegative1 : BaseTransform
 		if (!context.Operand2.IsResolvedConstant)
 			return false;
 
-		if (context.Operand2.ConstantUnsigned64 != 18446744073709551615)
+		if (context.Operand2.ConstantUnsigned64 != 0xFFFFFFFF)
 			return false;
 
 		if (IsZero(context.Operand1))
@@ -39,7 +41,9 @@ public sealed class MulSigned32ByNegative1 : BaseTransform
 
 public sealed class MulSigned32ByNegative1_v1 : BaseTransform
 {
-	public MulSigned32ByNegative1_v1() : base(IR.MulSigned32, TransformType.Auto | TransformType.Optimization, 50)
+	public static readonly MulSigned32ByNegative1_v1 Instance = new();
+
+	private MulSigned32ByNegative1_v1() : base(IR.MulSigned32, TransformType.Auto | TransformType.Optimization, 70)
 	{
 	}
 
@@ -48,7 +52,7 @@ public sealed class MulSigned32ByNegative1_v1 : BaseTransform
 		if (!context.Operand1.IsResolvedConstant)
 			return false;
 
-		if (context.Operand1.ConstantUnsigned64 != 18446744073709551615)
+		if (context.Operand1.ConstantUnsigned64 != 0xFFFFFFFF)
 			return false;
 
 		if (IsZero(context.Operand2))

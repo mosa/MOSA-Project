@@ -36,8 +36,7 @@ public sealed class Mov32 : X86Instruction
 		if (node.Operand1.IsConstant)
 		{
 			opcodeEncoder.Append8Bits(0xC7);
-			opcodeEncoder.Append2Bits(0b11);
-			opcodeEncoder.Append3Bits(0b000);
+			opcodeEncoder.Append5Bits(0b11000);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
 			opcodeEncoder.AppendInteger32(node.Operand1);
 

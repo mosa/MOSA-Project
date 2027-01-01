@@ -6,7 +6,9 @@ namespace Mosa.Compiler.Framework.Transforms.Optimizations.Auto.Simplification;
 
 public sealed class SignExtend32x64Truncate64x32 : BaseTransform
 {
-	public SignExtend32x64Truncate64x32() : base(IR.SignExtend32x64, TransformType.Auto | TransformType.Optimization)
+	public static readonly SignExtend32x64Truncate64x32 Instance = new();
+
+	private SignExtend32x64Truncate64x32() : base(IR.SignExtend32x64, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 
@@ -30,6 +32,9 @@ public sealed class SignExtend32x64Truncate64x32 : BaseTransform
 
 		var t1 = context.Operand1.Definitions[0].Operand1;
 
-		context.SetInstruction(IR.SignExtend32x64, result, t1);
+		var v1 = transform.VirtualRegisters.Allocate32();
+
+		context.SetInstruction(IR.GetLow32, v1, t1);
+		context.AppendInstruction(IR.SignExtend32x64, result, v1);
 	}
 }

@@ -8,41 +8,93 @@ namespace Mosa.Kernel.BareMetal.ARM32;
 
 public static class PlatformPlug
 {
-	private const uint BootReservedAddress = 0x00007E00; // Size=Undefined
+	private const uint BootReservedAddress = 0x02FF0000; // 16 pages immediately before the initial GC pool
+	private const uint BootReservedSize = 16 * 4096;
+	private const uint PhysicalMemorySize = 1024 * 1024 * 1024;
 	private const uint InitialGCMemoryPoolAddress = 0x03000000;  // @ 48MB
-	private const uint InitialGCMemoryPoolSize = 16 * 1024 * 1024;  // [Size=16MB]
+	private const uint InitialGCMemoryPoolSize = 16 * 1024 * 1024 - 0x2000;  // [Size=16MB minus framebuffer workspace]
 
 	public static void ForceInclude()
 	{ }
 
-	[Plug("Mosa.Kernel.BareMetal.Platform::Initialization")]
-	public static void Initialization()
+	[Plug("System.Threading.Thread::Yield")]
+	public static bool ThreadYield()
 	{
-		SystemBoard.Setup();
-		MMIO.Setup();
+		BareMetal.Scheduler.YieldForMonitor();
+		return true;
 	}
 
+	[NoSafePoint]
+	[Plug("Mosa.Runtime.MonitorSupport::GetCurrentOwner")]
+	public static uint GetMonitorOwner() => BareMetal.Scheduler.CurrentMonitorOwner;
+
+	[NoSafePoint]
+	[Plug("Mosa.Runtime.MonitorSupport::OnAcquired")]
+	public static void MonitorAcquired(uint owner) => BareMetal.Scheduler.RecordMonitorAcquired(owner);
+
+	[NoSafePoint]
+	[Plug("Mosa.Runtime.MonitorSupport::OnReleased")]
+	public static void MonitorReleased(uint owner) => BareMetal.Scheduler.RecordMonitorReleased(owner);
+
+	[NoSafePoint]
+	[Plug("Mosa.Runtime.MonitorSupport::OnContention")]
+	public static void YieldForMonitor() => BareMetal.Scheduler.YieldForMonitor();
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::Setup")]
+	public static void Setup(Pointer stackFrame)
+	{
+		Multiboot.Setup(Pointer.Zero, 0);
+		SystemBoard.Setup();
+		MMIO.Setup();
+		SerialController.Setup();
+	}
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::Initialize")]
+	public static void Initialize() => VideoCoreFramebuffer.Initialize();
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetBootFramebufferResponse")]
+	public static Pointer GetBootFramebufferResponse() => VideoCoreFramebuffer.Response;
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetBootFramebufferRange")]
+	public static AddressRange GetBootFramebufferRange() => VideoCoreFramebuffer.MemoryRange;
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetBootFramebufferWorkspaceRange")]
+	public static AddressRange GetBootFramebufferWorkspaceRange() => VideoCoreFramebuffer.WorkspaceRange;
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::StartSecondaryProcessors")]
+	public static void StartSecondaryProcessors() => SecondaryProcessors.Start();
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetProcessorCount")]
+	public static int GetProcessorCount() => SecondaryProcessors.ProcessorCount;
+
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetBootReservedRegion")]
-	public static AddressRange GetBootReservedRegion() => new AddressRange(BootReservedAddress, Page.Size);
+	public static AddressRange GetBootReservedRegion() => new AddressRange(BootReservedAddress, BootReservedSize);
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetAvailableMemoryRange")]
+	public static AddressRange GetAvailableMemoryRange() => new AddressRange(0u, PhysicalMemorySize);
 
 	[Plug("Mosa.Kernel.BareMetal.Platform::GetInitialGCMemoryPool")]
 	public static AddressRange GetInitialGCMemoryPool() => new AddressRange(InitialGCMemoryPoolAddress, InitialGCMemoryPoolSize);
 
+	[Plug("Mosa.Kernel.BareMetal.Platform::GetPlatformArchitecture")]
 	public static PlatformArchitecture GetPlatformArchitecture() => PlatformArchitecture.ARM32;
 
-	//[Plug("Mosa.Kernel.BareMetal.Platform::ConsoleWrite")]
-	//public static void ConsoleWrite(byte c) => ARM32.VGAConsole.Write(c);
+	[Plug("Mosa.Kernel.BareMetal.Platform::ConsoleWrite")]
+	public static void ConsoleWrite(byte c) => SerialController.Write(c);
 
-	//[Plug("Mosa.Kernel.BareMetal.Platform::DebugWrite")]
-	//public static void DebugWrite(byte c) => ARM32.SerialDebug.Write(c);
+	[Plug("Mosa.Kernel.BareMetal.Platform::IsDebugOutputAvailable")]
+	public static bool IsDebugOutputAvailable() => true;
+
+	[Plug("Mosa.Kernel.BareMetal.Platform::DebugWrite")]
+	public static void DebugWrite(byte c) => SerialController.Write(c);
 
 	public static class PageTablePlug
 	{
 		//[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::Setup")]
 		//public static void Setup() => ARM32.PageTable.Setup();
 
-		//[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::GetPageShift")]
-		//public static uint GetPageShift() => 12;
+		[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::GetPageShift")]
+		public static uint GetPageShift() => 12;
 
 		//[Plug("Mosa.Kernel.BareMetal.Platform+PageTable::Initialize")]
 		//public static void Initialize() => ARM32.PageTable.Initialize();
@@ -59,17 +111,33 @@ public static class PlatformPlug
 
 	public static class InterruptPlug
 	{
-		//[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Setup")]
-		//public static void Setup() => IDT.Setup();
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Initialize")]
+		public static void Initialize() => InterruptController.Initialize();
 
-		//[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::SetHandler")]
-		//public static void SetHandler(InterruptHandler handler) => IDT.SetInterruptHandler(handler);
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::SetHandler")]
+		public static void SetHandler(InterruptHandler handler) => InterruptController.SetHandler(handler);
 
-		//[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Enable")]
-		//public static void Enable() => Native.Sti();
+		[NoSafePoint]
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::GetDeviceIRQ")]
+		public static int GetDeviceIRQ(uint interrupt) => interrupt < 32 ? (int)interrupt : -1;
 
-		//[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Disable")]
-		//public static void Disable() => Native.Cli();
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Enable")]
+		public static void Enable() => InterruptController.Enable();
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Disable")]
+		public static void Disable() => InterruptController.Disable();
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::SaveAndDisable")]
+		public static uint SaveAndDisable() => InterruptController.SaveAndDisableInterrupts();
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::Restore")]
+		public static void Restore(uint state) => InterruptController.RestoreInterrupts(state);
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::EnableIRQ")]
+		public static void EnableIRQ(byte irq) => InterruptController.EnableIRQ(irq);
+
+		[Plug("Mosa.Kernel.BareMetal.Platform+Interrupt::DisableIRQ")]
+		public static void DisableIRQ(byte irq) => InterruptController.DisableIRQ(irq);
 	}
 
 	public static class IOPlugPlug
@@ -113,12 +181,16 @@ public static class PlatformPlug
 
 	public static class SerialPlug
 	{
-		//public static void Setup(int serial) => ARM32.Serial.Setup((ushort)serial);
+		[Plug("Mosa.Kernel.BareMetal.Platform+Serial::Setup")]
+		public static void Setup(int serial) => SerialController.Setup();
 
-		//public static void Write(int serial, byte data) => ARM32.Serial.Write((ushort)serial, data);
+		[Plug("Mosa.Kernel.BareMetal.Platform+Serial::Write")]
+		public static void Write(int serial, byte data) => SerialController.Write(data);
 
-		//public static byte Read(int serial) => ARM32.Serial.Read((ushort)serial);
+		[Plug("Mosa.Kernel.BareMetal.Platform+Serial::Read")]
+		public static byte Read(int serial) => SerialController.Read();
 
-		//public static bool IsDataReady(int serial) => ARM32.Serial.IsDataReady((ushort)serial);
+		[Plug("Mosa.Kernel.BareMetal.Platform+Serial::IsDataReady")]
+		public static bool IsDataReady(int serial) => SerialController.IsDataReady();
 	}
 }

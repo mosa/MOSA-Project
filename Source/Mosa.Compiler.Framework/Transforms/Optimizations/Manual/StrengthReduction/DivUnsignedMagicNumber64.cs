@@ -9,13 +9,15 @@ namespace Mosa.Compiler.Framework.Transforms.Optimizations.Manual.StrengthReduct
 /// </summary>
 public sealed class DivUnsignedMagicNumber64 : BaseTransform
 {
-	public DivUnsignedMagicNumber64() : base(IR.DivUnsigned64, TransformType.Manual | TransformType.Optimization, 100)
+	public static readonly DivUnsignedMagicNumber64 Instance = new();
+
+	private DivUnsignedMagicNumber64() : base(IR.DivUnsigned64, TransformType.Manual | TransformType.Optimization, 100)
 	{
 	}
 
 	public override bool Match(Context context, Transform transform)
 	{
-		if (transform.Is32BitPlatform)
+		if (!transform.Architecture.SupportsUnsignedMultiplyHigh64)
 			return false;
 
 		if (!IsResolvedConstant(context.Operand2))
@@ -30,10 +32,6 @@ public sealed class DivUnsignedMagicNumber64 : BaseTransform
 		if (IsPowerOfTwo64(context.Operand2))
 			return false;
 
-		// GetMagicNumber only supports 32-bit divisors
-		if (context.Operand2.ConstantUnsigned64 > uint.MaxValue)
-			return false;
-
 		return true;
 	}
 
@@ -42,7 +40,7 @@ public sealed class DivUnsignedMagicNumber64 : BaseTransform
 		var result = context.Result;
 
 		var n = context.Operand1;
-		var d = (uint)context.Operand2.ConstantUnsigned64;
+		var d = context.Operand2.ConstantUnsigned64;
 
 		var (M, s, a) = DivisionTwiddling.GetMagicNumber(d);
 

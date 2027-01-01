@@ -20,7 +20,7 @@ public readonly struct RSDPDescriptor
 		public const int OEMID = Checksum + 1;
 		public const int Revision = OEMID + 6;
 		public const int RsdtAddress = Revision + 1;
-		public const int Size = RsdtAddress + 8;
+		public const int Size = RsdtAddress + 4;
 	}
 
 	public RSDPDescriptor(Pointer entry) => Pointer = entry;

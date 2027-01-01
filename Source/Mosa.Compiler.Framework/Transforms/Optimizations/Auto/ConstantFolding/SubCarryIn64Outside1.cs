@@ -6,7 +6,9 @@ namespace Mosa.Compiler.Framework.Transforms.Optimizations.Auto.ConstantFolding;
 
 public sealed class SubCarryIn64Outside1 : BaseTransform
 {
-	public SubCarryIn64Outside1() : base(IR.SubCarryIn64, TransformType.Auto | TransformType.Optimization)
+	public static readonly SubCarryIn64Outside1 Instance = new();
+
+	private SubCarryIn64Outside1() : base(IR.SubCarryIn64, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 
@@ -26,10 +28,11 @@ public sealed class SubCarryIn64Outside1 : BaseTransform
 		var result = context.Result;
 
 		var t1 = context.Operand1;
-		var t2 = context.Operand3;
+		var t2 = context.Operand2;
+		var t3 = context.Operand3;
 
-		var e1 = Operand.CreateConstant(Sub64(To64(t1), BoolTo64(To64(t2))));
+		var e1 = Operand.CreateConstant(Sub64(To64(t1), To64(t3)));
 
-		context.SetInstruction(IR.Sub64, result, e1);
+		context.SetInstruction(IR.Sub64, result, e1, t2);
 	}
 }

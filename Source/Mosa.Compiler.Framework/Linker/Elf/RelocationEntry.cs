@@ -27,7 +27,7 @@ public class RelocationEntry
 	/// <summary>
 	/// Gets the Info field for 32bit elf
 	/// </summary>
-	public ushort Info32 => (ushort)((Symbol << 8) | ((uint)RelocationType & 0xFF));
+	public uint Info32 => (Symbol << 8) | ((uint)RelocationType & 0xFF);
 
 	/// <summary>
 	/// Gets the Info field for 64bit elf
@@ -62,7 +62,7 @@ public class RelocationEntry
 	protected void Write32(BinaryWriter writer)
 	{
 		writer.Write((uint)Offset);
-		writer.Write((uint)Info32);
+		writer.Write(Info32);
 	}
 
 	/// <summary>
@@ -72,6 +72,6 @@ public class RelocationEntry
 	protected void Write64(BinaryWriter writer)
 	{
 		writer.Write(Offset);
-		writer.Write((ulong)Info64);
+		writer.Write(Info64);
 	}
 }

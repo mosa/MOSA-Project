@@ -104,6 +104,8 @@ internal class ClrMetadataLoader
 			type.TypeAttributes = (MosaTypeAttributes)typeDef.Attributes;
 			type.TypeCode = (MosaTypeCode)typeSig.ElementType;
 
+			LoadGenericParameters(type, typeDef);
+
 			// Load members
 			foreach (var fieldDef in typeDef.Fields)
 			{
@@ -161,6 +163,56 @@ internal class ClrMetadataLoader
 		}
 	}
 
+	/// <summary>
+	/// Records the variance and constraints declared for each generic type parameter of the
+	/// type definition.
+	/// </summary>
+	private void LoadGenericParameters(MosaType.Mutator type, TypeDef typeDef)
+	{
+		if (!typeDef.HasGenericParameters)
+			return;
+
+		foreach (var genericParam in typeDef.GenericParameters)
+		{
+			MosaGenericParameterVariance variance;
+
+			if (genericParam.IsCovariant)
+				variance = MosaGenericParameterVariance.Covariant;
+			else if (genericParam.IsContravariant)
+				variance = MosaGenericParameterVariance.Contravariant;
+			else
+				variance = MosaGenericParameterVariance.NonVariant;
+
+			type.GenericParameterVariances.Add(variance);
+
+			type.GenericParameterConstraints.Add(LoadGenericParameterConstraint(genericParam));
+		}
+	}
+
+	/// <summary>
+	/// Reads the special constraints declared for a generic parameter.
+	/// </summary>
+	/// <remarks>
+	/// Type constraints are not resolved here. The loader runs before every referenced type has
+	/// been created, so resolving them eagerly fails for types that have not been loaded yet.
+	/// <see cref="ClrMetadataResolver" /> resolves them once all types exist.
+	/// </remarks>
+	private static MosaGenericParameterConstraint LoadGenericParameterConstraint(GenericParam genericParam)
+	{
+		var flags = MosaGenericParameterConstraints.None;
+
+		if (genericParam.HasReferenceTypeConstraint)
+			flags |= MosaGenericParameterConstraints.ReferenceType;
+
+		if (genericParam.HasNotNullableValueTypeConstraint)
+			flags |= MosaGenericParameterConstraints.NotNullableValueType;
+
+		if (genericParam.HasDefaultConstructorConstraint)
+			flags |= MosaGenericParameterConstraints.DefaultConstructor;
+
+		return new MosaGenericParameterConstraint(flags);
+	}
+
 	private static void LoadField(MosaType? declType, MosaField.Mutator field, FieldDef fieldDef)
 	{
 		var fieldSig = fieldDef.FieldSig;
@@ -214,6 +266,8 @@ internal class ClrMetadataLoader
 			{
 				var genericArg = LoadGenericParam(new GenericMVar(genericParam.Number));
 				method.GenericArguments.Add(genericArg);
+
+				method.GenericParameterConstraints.Add(LoadGenericParameterConstraint(genericParam));
 			}
 		}
 
@@ -260,8 +314,14 @@ internal class ClrMetadataLoader
 		{
 			switch (typeSig)
 			{
-				case TypeDefOrRefSig:
-					throw new AssemblyLoadException();  // Should have been loaded in MetadataLoader
+				case TypeDefOrRefSig sig:
+					{
+						var typeDef = sig.TypeDefOrRef.ResolveTypeDef();
+						if (typeDef?.Module != null && metadata.Cache.TryGetTypeByToken(new ScopedToken(typeDef.Module, typeDef.MDToken), out var mosaType))
+							return mosaType;
+
+						throw new AssemblyLoadException();
+					}
 				case GenericInstSig sig:
 					return LoadGenericTypeInstanceSig(sig);
 
@@ -492,28 +552,41 @@ internal class ClrMetadataLoader
 
 	public MosaMethod LoadGenericMethodInstance(IMethodDefOrRef method, IList<TypeSig> genericArguments, GenericArgumentResolver resolver)
 	{
+		return LoadGenericMethodInstance(method, null, genericArguments, resolver);
+	}
+
+	public MosaMethod LoadGenericMethodInstance(IMethodDefOrRef method, MosaType? declaringType, IList<TypeSig> genericArguments, GenericArgumentResolver resolver)
+	{
 		var resolvedType = resolver.Resolve(method.DeclaringType.ToTypeSig());
 		if (resolvedType == null)
 			throw new InvalidOperationCompilerException("Resolved type of method's declaring type signature is null!");
 
-		var declType = GetType(resolvedType);
+		var declType = declaringType ?? GetType(resolvedType);
 
-		MDToken token;
+		MethodDef methodDefinition;
 		if (method is MethodDef def)
-			token = def.MDToken;
+			methodDefinition = def;
 		else
-			token = ((MemberRef)method).ResolveMethodThrow().MDToken;
+			methodDefinition = ((MemberRef)method).ResolveMethodOrThrow();
+
+		var token = methodDefinition.MDToken;
+		var templateType = declaringType == null ? declType : GetType(methodDefinition.DeclaringType.ToTypeSig());
 
 		MosaMethod? mosaMethod = null;
 		UnitDesc<MethodDef, MethodSig>? desc = null;
 
-		foreach (var m in declType.Methods)
+		foreach (var m in templateType.Methods)
 		{
-			desc = m.GetUnderlyingObject<UnitDesc<MethodDef, MethodSig>>();
-			if (desc?.Token.Token == token)
+			var candidateDesc = m.GetUnderlyingObject<UnitDesc<MethodDef, MethodSig>>();
+			if (candidateDesc?.Token.Token != token)
+				continue;
+
+			// Clones share their metadata token. Prefer the open definition as the template so a
+			// previously created closed instance cannot become the source of another instance.
+			if (mosaMethod == null || m.HasOpenGenericParams && !mosaMethod.HasOpenGenericParams)
 			{
 				mosaMethod = m;
-				break;
+				desc = candidateDesc;
 			}
 		}
 
@@ -530,13 +603,32 @@ internal class ClrMetadataLoader
 			resolvedGenericArguments.Add(resolvedGenericArg);
 		}
 
-		resolver.PushMethodGenericArguments(resolvedGenericArguments);
+		// Resolve method arguments in the caller context, then resolve the callee signature in
+		// its own declaring-type context. Reusing the caller's type-argument stack would interpret
+		// the callee's !n parameters as unrelated caller type parameters.
+		var calleeGenericArguments = new List<TypeSig>();
+		var signatureResolver = new GenericArgumentResolver();
+
+		if (declType.GenericArguments.Count > 0)
+			signatureResolver.PushTypeGenericArguments(declType.GenericArguments.GetGenericArguments());
+
+		foreach (var resolvedGenericArg in resolvedGenericArguments)
+		{
+			var calleeGenericArg = signatureResolver.Resolve(resolvedGenericArg);
+
+			if (calleeGenericArg == null)
+				throw new InvalidOperationCompilerException("Resolved generic argument is null!");
+
+			calleeGenericArguments.Add(calleeGenericArg);
+		}
+
+		signatureResolver.PushMethodGenericArguments(calleeGenericArguments);
 
 		// Check for existing generic method instance
-		var newSig = resolver.Resolve(method.MethodSig);
+		var newSig = signatureResolver.Resolve(methodDefinition.MethodSig);
 
 		// Need to make sure we pop otherwise it will cause bugs
-		resolver.PopMethodGenericArguments();
+		signatureResolver.PopMethodGenericArguments();
 
 		var comparer = new SigComparer();
 		foreach (var m in declType.Methods)
@@ -545,7 +637,7 @@ internal class ClrMetadataLoader
 			if (mDesc?.Definition != desc?.Definition || !comparer.Equals(mDesc?.Signature, newSig))
 				continue;
 
-			if (m.GenericArguments.Count != resolvedGenericArguments.Count)
+			if (m.GenericArguments.Count != calleeGenericArguments.Count)
 				continue;
 
 			if (m.GenericArguments.Count > 0)
@@ -553,7 +645,7 @@ internal class ClrMetadataLoader
 				var failedGenericArgumentMatch = false;
 				for (var i = 0; i < m.GenericArguments.Count; i++)
 				{
-					if (comparer.Equals(resolvedGenericArguments[i], m.GenericArguments[i]?.GetTypeSig()))
+					if (comparer.Equals(calleeGenericArguments[i], m.GenericArguments[i]?.GetTypeSig()))
 						continue;
 
 					failedGenericArgumentMatch = true;
@@ -571,18 +663,18 @@ internal class ClrMetadataLoader
 
 		using (var _mosaMethod = metadata.Controller.MutateMethod(mosaMethod))
 		{
-			var hasOpening = mosaMethod.DeclaringType?.HasOpenGenericParams;
+			var hasOpening = declType.HasOpenGenericParams;
 			_mosaMethod.GenericArguments.Clear();
-			foreach (var resolvedGenericArg in resolvedGenericArguments)
+			foreach (var calleeGenericArg in calleeGenericArguments)
 			{
-				hasOpening |= resolvedGenericArg.HasOpenGenericParameter();
-				_mosaMethod.GenericArguments.Add(GetType(resolvedGenericArg));
+				hasOpening |= calleeGenericArg.HasOpenGenericParameter();
+				_mosaMethod.GenericArguments.Add(GetType(calleeGenericArg));
 			}
 
 			_mosaMethod.UnderlyingObject = desc?.Clone(newSig);
 			_mosaMethod.DeclaringType = declType;
 
-			_mosaMethod.HasOpenGenericParams = hasOpening == true;
+			_mosaMethod.HasOpenGenericParams = hasOpening;
 		}
 
 		using (var decl = metadata.Controller.MutateType(declType))

@@ -6,7 +6,9 @@ namespace Mosa.Compiler.Framework.Transforms.Optimizations.Auto.Rewrite;
 
 public sealed class DivSigned32ToUnsignedDivide : BaseTransform
 {
-	public DivSigned32ToUnsignedDivide() : base(IR.DivSigned32, TransformType.Auto | TransformType.Optimization, 50)
+	public static readonly DivSigned32ToUnsignedDivide Instance = new();
+
+	private DivSigned32ToUnsignedDivide() : base(IR.DivSigned32, TransformType.Auto | TransformType.Optimization, 50)
 	{
 	}
 
@@ -15,10 +17,16 @@ public sealed class DivSigned32ToUnsignedDivide : BaseTransform
 		if (!IsResolvedConstant(context.Operand2))
 			return false;
 
-		if (!IsLessThanZero(To32(context.Operand2)))
+		if (!IsGreaterOrEqual(To32(context.Operand2), 0x80000000))
 			return false;
 
 		if (IsUnsignedMax32(To32(context.Operand2)))
+			return false;
+
+		if (IsEqual(To32(context.Operand2), 0x80000000))
+			return false;
+
+		if (!IsLessThan(BitValueMax32(context.Operand1), 0x80000000))
 			return false;
 
 		return true;

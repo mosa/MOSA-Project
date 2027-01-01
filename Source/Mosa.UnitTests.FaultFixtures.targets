@@ -1,0 +1,15 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+
+	<PropertyGroup>
+		<MosaFaultFixtureRewriterProject>$(MSBuildThisFileDirectory)Mosa.Utility.FaultFixtureRewriter\Mosa.Utility.FaultFixtureRewriter.csproj</MosaFaultFixtureRewriterProject>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="$(MosaFaultFixtureRewriterProject)" ReferenceOutputAssembly="false" PrivateAssets="all" />
+	</ItemGroup>
+
+	<Target Name="RewriteMosaFaultFixtures" AfterTargets="Build">
+		<Exec Command="dotnet &quot;$(MSBuildThisFileDirectory)../bin/Mosa.Utility.FaultFixtureRewriter.dll&quot; &quot;$(TargetPath)&quot;" />
+	</Target>
+
+</Project>

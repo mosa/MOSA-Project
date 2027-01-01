@@ -243,6 +243,7 @@ public class VMwareSVGA2 : BaseDeviceDriver, IGraphicsDevice
 		Device.Status = DeviceStatus.Online;
 	}
 
+	[Mosa.Runtime.NoSafePoint]
 	public override bool OnInterrupt() => false;
 
 	public void SetMode(uint width, uint height)

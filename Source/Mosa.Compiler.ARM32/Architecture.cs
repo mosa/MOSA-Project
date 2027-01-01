@@ -1,4 +1,4 @@
-﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using Mosa.Compiler.ARM32.CompilerStages;
 using Mosa.Compiler.ARM32.Stages;
@@ -102,6 +102,10 @@ public sealed class Architecture : BaseArchitecture
 	/// </summary>
 	public override PhysicalRegister ReturnFloatingPointRegister => CPURegister.d0;
 
+	public override PhysicalRegister FloatingPointScratchRegister => CPURegister.d7;
+
+	public override PhysicalRegister IntegerScratchRegister => CPURegister.R12;
+
 	/// <summary>
 	/// Retrieves the exception register of the architecture.
 	/// </summary>
@@ -116,6 +120,13 @@ public sealed class Architecture : BaseArchitecture
 	/// Retrieves the program counter register of the ARM32.
 	/// </summary>
 	public override PhysicalRegister ProgramCounter => CPURegister.PC;
+
+	public override CpuFeature GetTargetCpuFeatures(MosaSettings settings) => settings.CpuGeneration switch
+	{
+		"Base" => CpuFeature.None,
+		"Modern" => CpuFeature.MovwMovt | CpuFeature.SdivUdiv | CpuFeature.Clrex | CpuFeature.Barriers | CpuFeature.Neon,
+		_ => throw new ArgumentException($"Invalid ARM32 CPU generation '{settings.CpuGeneration}'. Accepted values: Base, Modern.")
+	};
 
 	/// <summary>
 	/// Updates the setting.
@@ -161,6 +172,10 @@ public sealed class Architecture : BaseArchitecture
 			new RuntimeCallStage()
 		);
 
+		pipeline.InsertAfterFirst<StackLayoutStage>(
+			new Stages.StackOffsetFixupStage()
+		);
+
 		pipeline.InsertAfterLast<PlatformIntrinsicStage>(
 		[
 			new AdvanceTransformStage(),
@@ -180,6 +195,11 @@ public sealed class Architecture : BaseArchitecture
 		//);
 	}
 
+	public override void FinalizeMethodCompilerPipeline(Pipeline<BaseMethodCompilerStage> pipeline, MosaSettings mosaSettings)
+	{
+		pipeline.InsertBefore<CodeGenerationStage>(new CpuFeatureLegalizationStage());
+	}
+
 	/// <summary>
 	/// Create platform move.
 	/// </summary>
@@ -189,6 +209,23 @@ public sealed class Architecture : BaseArchitecture
 	/// <exception cref="NotImplementCompilerException"></exception>
 	public override void InsertMoveInstruction(Context context, Operand destination, Operand source)
 	{
+		if (!destination.IsFloatingPoint && source.IsResolvedConstant && !source.IsOnStack)
+		{
+			var value = source.ConstantUnsigned32;
+			if (ARMHelper.CalculateRotatedImmediateValue(value, out var immediate, out _, out _))
+			{
+				context.AppendInstruction(ARM32.Mov, destination, Operand.CreateConstant32(immediate));
+			}
+			else
+			{
+				context.AppendInstruction(ARM32.Movw, destination, Operand.CreateConstant32(value & 0xFFFF));
+				if ((value >> 16) != 0)
+					context.AppendInstruction(ARM32.Movt, destination, destination, Operand.CreateConstant32(value >> 16));
+			}
+
+			return;
+		}
+
 		var instruction = ARM32.Mov;
 
 		if (destination.IsR4)
@@ -205,9 +242,41 @@ public sealed class Architecture : BaseArchitecture
 
 	public override void InsertStoreInstruction(Context context, Operand destination, Operand offset, Operand value)
 	{
-		var instruction = destination.IsFloatingPoint ? ARM32.VStr : ARM32.Str32;
+		var instruction = value.IsFloatingPoint ? ARM32.VStr : ARM32.Str32;
 
 		context.AppendInstruction(instruction, null, destination, offset, value);
+	}
+
+	public override void InsertZeroStackReference(Context context, Operand stackFrame, int offset)
+	{
+		if (stackFrame == null || !stackFrame.IsPhysicalRegister || stackFrame.Register != CPURegister.FP)
+			throw new CompilerException("ARM32 stack reference initialization requires the frame pointer.");
+
+		var registers = new PhysicalRegisters(true);
+		var zero = registers.Allocate32(CPURegister.R12);
+		var addressOffset = registers.Allocate32(CPURegister.LR);
+		var savedRegisters = Operand.CreateConstant32((1u << (int)CPURegister.R12.RegisterCode) | (1u << (int)CPURegister.LR.RegisterCode));
+		var isImmediate = ARMHelper.CalculateAddressOffset(offset, 12, out var magnitude, out var upDirection);
+
+		context.AppendInstruction(ARM32.Push, null, savedRegisters);
+		context.AppendInstruction(ARM32.Mov, zero, Operand.Constant32_0);
+
+		Operand encodedOffset;
+		if (isImmediate)
+		{
+			encodedOffset = Operand.CreateConstant32(magnitude);
+		}
+		else
+		{
+			context.AppendInstruction(ARM32.Movw, addressOffset, Operand.CreateConstant32(magnitude & 0xFFFF));
+			if ((magnitude >> 16) != 0)
+				context.AppendInstruction(ARM32.Movt, addressOffset, addressOffset, Operand.CreateConstant32(magnitude >> 16));
+			encodedOffset = addressOffset;
+		}
+
+		context.AppendInstruction(ARM32.Str32, null, stackFrame, encodedOffset, zero);
+		context.Options = upDirection ? InstructionOption.UpDirection : InstructionOption.None;
+		context.AppendInstruction(ARM32.Pop, null, savedRegisters);
 	}
 
 	/// <summary>
@@ -233,7 +302,29 @@ public sealed class Architecture : BaseArchitecture
 	/// <param name="source">The source.</param>
 	public override void InsertExchangeInstruction(Context context, Operand destination, Operand source)
 	{
-		// TODO
+		if (!destination.IsPhysicalRegister || !source.IsPhysicalRegister)
+			throw new CompilerException("Cannot exchange non-physical registers.");
+
+		if (destination.Register == source.Register)
+			return;
+
+		if (destination.IsFloatingPointRegister != source.IsFloatingPointRegister)
+			throw new CompilerException("Cannot exchange registers from different register classes.");
+
+		if (!destination.IsFloatingPointRegister)
+		{
+			context.AppendInstruction(ARM32.Eor, destination, destination, source);
+			context.AppendInstruction(ARM32.Eor, source, source, destination);
+			context.AppendInstruction(ARM32.Eor, destination, destination, source);
+			return;
+		}
+
+		var physicalRegisters = new PhysicalRegisters(true);
+		var destinationScratch = physicalRegisters.Allocate(destination, FloatingPointScratchRegister);
+		var sourceScratch = physicalRegisters.Allocate(source, FloatingPointScratchRegister);
+		context.AppendInstruction(ARM32.VMov, destinationScratch, destination);
+		context.AppendInstruction(ARM32.VMov, destination, source);
+		context.AppendInstruction(ARM32.VMov, source, sourceScratch);
 	}
 
 	/// <summary>
@@ -266,9 +357,21 @@ public sealed class Architecture : BaseArchitecture
 	///   <c>true</c> if [is parameter store] [the specified context]; otherwise, <c>false</c>.</returns>
 	public override bool IsParameterStore(Node node, out Operand operand)
 	{
-		// TODO
 		operand = null;
-		return false;
+
+		if (node.OperandCount != 3
+			|| !node.Operand1.IsPhysicalRegister
+			|| node.Operand1.Register != CPURegister.FP)
+			return false;
+
+		if (node.Instruction != ARM32.Str32
+			&& node.Instruction != ARM32.Str16
+			&& node.Instruction != ARM32.Str8
+			&& node.Instruction != ARM32.VStr)
+			return false;
+
+		operand = node.Operand2;
+		return true;
 	}
 
 	/// <summary>
@@ -279,28 +382,50 @@ public sealed class Architecture : BaseArchitecture
 	///   <c>true</c> if [is parameter load] [the specified context]; otherwise, <c>false</c>.</returns>
 	public override bool IsParameterLoad(Node node, out Operand operand)
 	{
-		// TODO
 		operand = null;
 
 		if (node.ResultCount != 1
 			|| node.OperandCount != 2
-			|| !node.Instruction.IsMemoryRead
 			|| !node.Operand1.IsPhysicalRegister
-			|| node.Operand1.Register != CPURegister.FP)
+			|| node.Operand1.Register != CPURegister.FP
+			|| !node.Operand2.IsParameter)
 			return false;
 
-		return false;
+		if (node.Instruction != ARM32.Ldr32
+			&& node.Instruction != ARM32.Ldr16
+			&& node.Instruction != ARM32.Ldr8
+			&& node.Instruction != ARM32.LdrS16
+			&& node.Instruction != ARM32.LdrS8
+			&& node.Instruction != ARM32.VLdr)
+			return false;
+
+		operand = node.Operand2;
+		return true;
 	}
 
 	public override bool IsConstantIntegerLoad(Node node, out Operand operand)
 	{
-		// TODO
 		operand = null;
 
-		if (node.Instruction != ARM32.Mov)
+		if (node.ResultCount != 1 || node.OperandCount != 1 || !node.Operand1.IsResolvedConstant)
 			return false;
 
-		operand = node.Operand1;
+		if (node.Instruction == ARM32.Mov && node.Operand1.ConstantUnsigned32 <= 0xFFF)
+		{
+			var encoded = node.Operand1.ConstantUnsigned32;
+			var rotation = (int)((encoded >> 8) & 0xF) * 2;
+			var immediate = encoded & 0xFF;
+			var value = rotation == 0 ? immediate : (immediate >> rotation) | (immediate << (32 - rotation));
+			operand = Operand.CreateConstant32(value);
+			return true;
+		}
+
+		if (node.Instruction == ARM32.Movw && node.Operand1.ConstantUnsigned32 <= 0xFFFF)
+		{
+			operand = Operand.CreateConstant32(node.Operand1.ConstantUnsigned32);
+			return true;
+		}
+
 		return false;
 	}
 }

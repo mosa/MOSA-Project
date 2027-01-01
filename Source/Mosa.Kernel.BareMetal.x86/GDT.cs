@@ -30,7 +30,7 @@ public struct GDT
 
 	public void Setup()
 	{
-		Debug.WriteLine("GDTTable.Setup()");
+		Debug.WriteLineM1("D", "cpu", "gdt.setup.begin");
 
 		GDTTable = BootPageAllocator.AllocatePage();   // PhysicalPageAllocator is okay too
 
@@ -43,7 +43,7 @@ public struct GDT
 
 		SetLgdt(GDTTable);
 
-		Debug.WriteLine("GDTTable.Setup() [Exit]");
+		Debug.WriteLineM1("I", "cpu", "gdt.setup.complete");
 	}
 
 	[MethodImpl(MethodImplOptions.NoInlining)]

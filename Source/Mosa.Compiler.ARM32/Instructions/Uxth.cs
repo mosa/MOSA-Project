@@ -25,16 +25,9 @@ public sealed class Uxth : ARM32Instruction
 		if (node.Operand1.IsPhysicalRegister)
 		{
 			opcodeEncoder.Append4Bits(GetConditionCode(node.ConditionCode));
-			opcodeEncoder.Append4Bits(0b0110);
-			opcodeEncoder.Append1Bit(0b1);
-			opcodeEncoder.Append1Bit(0b1);
-			opcodeEncoder.Append1Bit(0b1);
-			opcodeEncoder.Append1Bit(0b1);
-			opcodeEncoder.Append4Bits(0b1111);
+			opcodeEncoder.Append12Bits(0x6FF);
 			opcodeEncoder.Append4Bits(node.Result.Register.RegisterCode);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append4Bits(0b0111);
+			opcodeEncoder.Append8Bits(0x07);
 			opcodeEncoder.Append4Bits(node.Operand1.Register.RegisterCode);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());

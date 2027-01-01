@@ -3,7 +3,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
-using Microsoft.Win32;
 using Mosa.Compiler.Common;
 using Mosa.Compiler.Framework;
 using Mosa.Compiler.Framework.CompilerStages;
@@ -11,11 +10,11 @@ using Mosa.Compiler.Framework.Stages;
 using Mosa.Compiler.Framework.Stages.Diagnostic;
 using Mosa.Compiler.MosaTypeSystem;
 using Mosa.Compiler.MosaTypeSystem.CLR;
+using Mosa.Compiler.Platforms;
 using Mosa.Tool.Explorer.Common;
 using Mosa.Tool.Explorer.Common.CompilerStage;
 using Mosa.Tool.Explorer.Common.Stages;
 using Mosa.Utility.Configuration;
-
 using static Mosa.Utility.Configuration.MosaSettings;
 
 namespace Mosa.Tool.Explorer;
@@ -45,6 +44,7 @@ public partial class MainForm : Form
 	private readonly CompilerInformation CompilerInformation = new CompilerInformation();
 	private readonly BindingList<CounterEntry> MethodCounters = new BindingList<CounterEntry>();
 	private readonly MethodStore MethodStore = new MethodStore();
+	private readonly HashSet<string> DisabledTransformList = new HashSet<string>(StringComparer.Ordinal);
 
 	private MosaSettings MosaSettings = new MosaSettings();
 
@@ -85,13 +85,14 @@ public partial class MainForm : Form
 		RegisterPlatforms();
 
 		CreateAppRegistryKey();
+		PopulateDisabledTranformList();
 
 		Stopwatch.Restart();
 	}
 
 	protected void CreateAppRegistryKey()
 	{
-		var software = Registry.CurrentUser.OpenSubKey(WindowsRegistry.Software, RegistryKeyPermissionCheck.ReadWriteSubTree);
+		var software = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(WindowsRegistry.Software, Microsoft.Win32.RegistryKeyPermissionCheck.ReadWriteSubTree);
 		software.CreateSubKey(WindowsRegistry.MosaApp);
 	}
 
@@ -122,11 +123,14 @@ public partial class MainForm : Form
 			{
 				MosaSettings.Platform = "%REGISTRY%";
 			}
-
-			openFileDialog.FileName = MosaSettings.GetRegistry(WindowsRegistry.LastOpened, null);
 		}
 
 		MosaSettings.ResolveDefaults();
+
+		if (MosaSettings.SourceFiles == null || MosaSettings.SourceFiles.Count == 0)
+		{
+			RestoreLastOpenedFile(MosaSettings.Platform);
+		}
 
 		SetRequiredSettings();
 
@@ -337,10 +341,7 @@ public partial class MainForm : Form
 
 	private static void RegisterPlatforms()
 	{
-		PlatformRegistry.Add(new Compiler.x86.Architecture());
-		PlatformRegistry.Add(new Compiler.x64.Architecture());
-		PlatformRegistry.Add(new Compiler.ARM32.Architecture());
-		//PlatformRegistry.Add(new Compiler.ARM64.Architecture());
+		PlatformRegistrations.Register();
 	}
 
 	private void btnFirst_Click(object sender, EventArgs e)
@@ -413,6 +414,7 @@ public partial class MainForm : Form
 		ClearAll();
 
 		MosaSettings.SetRegistry(WindowsRegistry.ExplorerPlatform, cbPlatform.Text);
+		RestoreLastOpenedFile(cbPlatform.Text);
 	}
 
 	private void cbTransformLabels_SelectedIndexChanged(object sender, EventArgs e)
@@ -478,6 +480,8 @@ public partial class MainForm : Form
 
 		Compiler.ScheduleAll();
 
+		PopulateDisabledTranformList();
+
 		toolStrip1.Enabled = false;
 
 		ThreadPool.QueueUserWorkItem(state =>
@@ -518,9 +522,48 @@ public partial class MainForm : Form
 			NotifyMethodInstructionTrace = NotifyMethodInstructionTrace,
 			NotifyMethodTranformTrace = NotifyMethodTranformTrace,
 			GetMethodTraceLevel = GetMethodTraceLevel,
+			IsTransformDisabled = IsTransformDisabled,
 		};
 
 		return compilerHooks;
+	}
+
+	private bool IsTransformDisabled(string stageName, string transformName)
+	{
+		var filter = tbTransformStage.Text;
+
+		if (!string.IsNullOrEmpty(filter) && !string.Equals(stageName, filter, StringComparison.Ordinal))
+			return false;
+
+		return DisabledTransformList.Contains(transformName);
+	}
+
+	private void PopulateDisabledTranformList()
+	{
+		DisabledTransformList.Clear();
+
+		var lines = tbDisabledTransforms.Lines;
+
+		foreach (var line in lines)
+		{
+			var text = line.Trim();
+
+			if (text.Length == 0)
+				continue;
+
+			if (text.StartsWith("#", StringComparison.Ordinal) || text.StartsWith("//", StringComparison.Ordinal))
+				continue;
+
+			if (text.Contains('|'))
+				text = text.Split('|')[1].Trim();
+
+			text = text.Replace("\"", string.Empty).Replace(",", string.Empty).Trim('\t').Trim();
+
+			if (text.Length == 0)
+				continue;
+
+			DisabledTransformList.Add(text);
+		}
 	}
 
 	private void DumpAllMethodStagesToolStripMenuItem_Click(object sender, EventArgs e)
@@ -713,7 +756,8 @@ public partial class MainForm : Form
 
 			openFileDialog.FileName = filename;
 
-			UpdateSettings(filename);
+			if (!UpdateSettings(filename))
+				return;
 
 			LoadAssembly();
 
@@ -738,14 +782,19 @@ public partial class MainForm : Form
 
 		CompilerInformation.Stopwatch.Reset();
 
+		PopulateDisabledTranformList();
+
 		Compiler.CompileSingleMethod(method);
 	}
 
 	private void NotifyEvent(CompilerEvent compilerEvent, string message, int threadID)
 	{
+		if (compilerEvent == CompilerEvent.Diagnostic && !MosaSettings.Diagnostic)
+			return;
+
 		if (compilerEvent != CompilerEvent.Counter)
 		{
-			var status = $"{compilerEvent.ToText()}{(string.IsNullOrWhiteSpace(message) ? string.Empty : $": {message}")}";
+			var status = CompilerHooks.GetStandardNotifyEventStatus(compilerEvent, message);
 
 			lock (_statusLock)
 			{
@@ -826,13 +875,26 @@ public partial class MainForm : Form
 
 	private void OnCompileCompleted() => Invoke((MethodInvoker)(() => CompileCompleted()));
 
+	private static string GetLastOpenedRegistryKey(string platform)
+	{
+		return $"{WindowsRegistry.LastOpened}_{platform.ToLowerInvariant()}";
+	}
+
+	private void RestoreLastOpenedFile(string platform)
+	{
+		var lastOpened = MosaSettings.GetRegistry(GetLastOpenedRegistryKey(platform), MosaSettings.GetRegistry(WindowsRegistry.LastOpened, null));
+		openFileDialog.FileName = lastOpened;
+	}
+
 	private void OpenFileWithDialog()
 	{
+		RestoreLastOpenedFile(cbPlatform.Text);
+
 		if (openFileDialog.ShowDialog() == DialogResult.OK)
 		{
 			OpenFile();
 
-			MosaSettings.SetRegistry(WindowsRegistry.LastOpened, openFileDialog.FileName);
+			MosaSettings.SetRegistry(GetLastOpenedRegistryKey(cbPlatform.Text), openFileDialog.FileName);
 		}
 	}
 
@@ -840,7 +902,8 @@ public partial class MainForm : Form
 	{
 		UpdateSettings();
 
-		UpdateSettings(openFileDialog.FileName);
+		if (!UpdateSettings(openFileDialog.FileName))
+			return;
 
 		LoadAssembly();
 	}
@@ -992,6 +1055,7 @@ public partial class MainForm : Form
 		cbEnableTwoPassOptimizations.Checked = state;
 		cbEnableBitTracker.Checked = state;
 		cbEnableLoopRangeTracker.Checked = state;
+		cbEnableLoopStrengthReduction.Checked = state;
 		cbLoopInvariantCodeMotion.Checked = state;
 		cbPlatformOptimizations.Checked = state;
 		cbEnableDevirtualization.Checked = state;
@@ -1097,12 +1161,15 @@ public partial class MainForm : Form
 		cbEnableValueNumbering.Checked = MosaSettings.ValueNumbering;
 		cbEnableBitTracker.Checked = MosaSettings.BitTracker;
 		cbEnableLoopRangeTracker.Checked = MosaSettings.LoopRangeTracker;
+		cbEnableLoopStrengthReduction.Checked = MosaSettings.LoopStrengthReduction;
 		cbEnableBinaryCodeGeneration.Checked = MosaSettings.EmitBinary;
 		cbEnableMethodScanner.Checked = MosaSettings.MethodScanner;
 		cbEnableMultithreading.Checked = MosaSettings.Multithreading;
 		tbFilter.Text = MosaSettings.ExplorerFilter; ;
 		cbEnableCodeSizeReduction.Checked = MosaSettings.ReduceCodeSize;
-		cbEnableFullCheckMode.Checked = MosaSettings.FullCheckMode;
+		cbEnableCheckMode.Checked = MosaSettings.CheckMode;
+		cbEnableStatistics.Checked = MosaSettings.Statistics;
+		cbIncludeFuzzyTests.Checked = MosaSettings.UnitTestFuzzy;
 
 		cbPlatform.SelectedIndex = MosaSettings.Platform.ToLowerInvariant() switch
 		{
@@ -1219,6 +1286,7 @@ public partial class MainForm : Form
 		MosaSettings.Devirtualization = cbEnableDevirtualization.Checked;
 		MosaSettings.BitTracker = cbEnableBitTracker.Checked;
 		MosaSettings.LoopRangeTracker = cbEnableLoopRangeTracker.Checked;
+		MosaSettings.LoopStrengthReduction = cbEnableLoopStrengthReduction.Checked;
 		MosaSettings.LoopInvariantCodeMotion = cbLoopInvariantCodeMotion.Checked;
 		MosaSettings.LongExpansion = cbEnableLongExpansion.Checked;
 		MosaSettings.TwoPassOptimization = cbEnableTwoPassOptimizations.Checked;
@@ -1226,19 +1294,30 @@ public partial class MainForm : Form
 		MosaSettings.InlineMethods = cbEnableInline.Checked;
 		MosaSettings.InlineExplicit = cbInlineExplicit.Checked;
 		MosaSettings.ReduceCodeSize = cbEnableCodeSizeReduction.Checked;
-		MosaSettings.FullCheckMode = cbEnableFullCheckMode.Checked;
-
+		MosaSettings.CheckMode = cbEnableCheckMode.Checked;
+		MosaSettings.Statistics = cbEnableStatistics.Checked;
+		MosaSettings.UnitTestFuzzy = cbIncludeFuzzyTests.Checked;
 		MosaSettings.TraceLevel = 10;
 		//MosaSettings.InlineMaximum = 12;
 		//MosaSettings.InlineAggressiveMaximum = 24;
 		MosaSettings.MultibootVersion = "v2";
 	}
 
-	private void UpdateSettings(string filename)
+	private bool UpdateSettings(string filename)
 	{
+		var fuzzyAssembly = MosaSettings.UnitTestFuzzy ? FuzzyTestAssembly.Find(filename) : null;
+		if (MosaSettings.UnitTestFuzzy && fuzzyAssembly == null)
+		{
+			SetStatus(FuzzyTestAssembly.MissingMessage);
+			MessageBox.Show(this, FuzzyTestAssembly.MissingMessage, "MOSA Explorer", MessageBoxButtons.OK, MessageBoxIcon.Error);
+			return false;
+		}
+
 		// Source Files
 		MosaSettings.ClearSourceFiles();
 		MosaSettings.AddSourceFile(filename);
+		if (fuzzyAssembly != null && !string.Equals(Path.GetFullPath(filename), fuzzyAssembly, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+			MosaSettings.AddSourceFile(fuzzyAssembly);
 
 		// Search Paths
 		MosaSettings.ClearSearchPaths();
@@ -1247,6 +1326,7 @@ public partial class MainForm : Form
 		MosaSettings.ResolveFileAndPathSettings();
 		MosaSettings.AddStandardPlugs();
 		MosaSettings.ExpandSearchPaths();
+		return true;
 	}
 
 	private void UpdateTransformLabels()

@@ -6,6 +6,9 @@ namespace Mosa.DeviceSystem.PCI;
 /// </summary>
 public struct PCIConfigurationHeader
 {
+	public const byte HeaderTypeLayoutMask = 0x7F;
+	public const byte MultifunctionDeviceMask = 0x80;
+
 	public const int VendorID = 0x00;
 	public const int DeviceID = 0x02;
 	public const int CommandRegister = 0x04;

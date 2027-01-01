@@ -12,18 +12,26 @@ namespace Mosa.Compiler.ARM32.Instructions;
 public sealed class Swi : ARM32Instruction
 {
 	internal Swi()
-		: base(1, 3)
+		: base(0, 1)
 	{
 	}
 
 	public override void Emit(Node node, OpcodeEncoder opcodeEncoder)
 	{
-		System.Diagnostics.Debug.Assert(node.ResultCount == 1);
-		System.Diagnostics.Debug.Assert(node.OperandCount == 3);
+		System.Diagnostics.Debug.Assert(node.ResultCount == 0);
+		System.Diagnostics.Debug.Assert(node.OperandCount == 1);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
-		opcodeEncoder.Append32Bits(0x00000000);
+		if (node.Operand1.IsResolvedConstant && node.Operand1.ConstantUnsigned32 >= 0 && node.Operand1.ConstantUnsigned32 <= 0xFFFFFF)
+		{
+			opcodeEncoder.Append4Bits(GetConditionCode(node.ConditionCode));
+			opcodeEncoder.Append4Bits(0b1111);
+			opcodeEncoder.Append24BitImmediate(node.Operand1);
 
-		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
+			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
+			return;
+		}
+
+		throw new Common.Exceptions.CompilerException($"Invalid Opcode: {node}");
 	}
 }

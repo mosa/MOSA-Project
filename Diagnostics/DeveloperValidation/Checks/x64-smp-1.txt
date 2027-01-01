@@ -1,0 +1,5 @@
+1, one processor online, contains "topology.started slots=1 started=1"
+2, boot completed, contains "##PASS##"
+3, no secondary scheduler, count "topology.idle slot=" == 0
+4, no fatal, not-contains "Fatal"
+5, no kill, not-contains "##KILL##"

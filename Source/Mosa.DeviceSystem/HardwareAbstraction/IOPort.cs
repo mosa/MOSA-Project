@@ -8,10 +8,11 @@ namespace Mosa.DeviceSystem.HardwareAbstraction;
 /// </summary>
 public struct IOPortRead
 {
-	public ushort Address { get; }
+	public ushort Address { [Mosa.Runtime.NoSafePoint] get; }
 
 	public IOPortRead(ushort address) => Address = address;
 
+	[Mosa.Runtime.NoSafePoint]
 	public byte Read8() => HAL.In8(Address);
 
 	public ushort Read16() => HAL.In16(Address);
@@ -42,16 +43,18 @@ public struct IOPortWrite
 /// </summary>
 public struct IOPortReadWrite
 {
-	public ushort Address { get; }
+	public ushort Address { [Mosa.Runtime.NoSafePoint] get; }
 
 	public IOPortReadWrite(ushort address) => Address = address;
 
+	[Mosa.Runtime.NoSafePoint]
 	public byte Read8() => HAL.In8(Address);
 
 	public ushort Read16() => HAL.In16(Address);
 
 	public uint Read32() => HAL.In32(Address);
 
+	[Mosa.Runtime.NoSafePoint]
 	public void Write8(byte data) => HAL.Out8(Address, data);
 
 	public void Write16(ushort data) => HAL.Out16(Address, data);

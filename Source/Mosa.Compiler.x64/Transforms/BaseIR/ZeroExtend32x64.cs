@@ -9,12 +9,14 @@ namespace Mosa.Compiler.x64.Transforms.BaseIR;
 /// </summary>
 public sealed class ZeroExtend32x64 : BaseIRTransform
 {
-	public ZeroExtend32x64() : base(IR.ZeroExtend32x64, TransformType.Manual | TransformType.Transform)
+	public static readonly ZeroExtend32x64 Instance = new();
+
+	private ZeroExtend32x64() : base(IR.ZeroExtend32x64, TransformType.Manual | TransformType.Transform)
 	{
 	}
 
 	public override void Transform(Context context, Transform transform)
 	{
-		context.ReplaceInstruction(X64.Movzx32To64);
+		ExtendInteger(context, transform, X64.Movzx32To64);
 	}
 }

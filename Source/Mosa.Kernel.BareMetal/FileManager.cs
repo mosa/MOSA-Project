@@ -1,69 +1,80 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System;
 using System.Collections.Generic;
+using System.IO;
 using Mosa.FileSystem.FAT;
 
 namespace Mosa.Kernel.BareMetal;
 
 public static class FileManager
 {
+	private static readonly object registryLock = new();
 	private static List<FatFileSystem> fileSystems;
+	private static int currentDrive;
 
-	public static int CurrentDrive { get; set; }
+	public static int CurrentDrive
+	{
+		get { lock (registryLock) return currentDrive; }
+		set { lock (registryLock) currentDrive = value; }
+	}
 
 	public static void Register(FatFileSystem fat)
 	{
-		fileSystems ??= new List<FatFileSystem>();
+		lock (registryLock)
+		{
+			fileSystems ??= new List<FatFileSystem>();
 
-		if (fat.IsValid)
-			fileSystems.Add(fat);
+			if (fat.IsValid)
+				fileSystems.Add(fat);
+		}
+	}
+
+	private static FatFileSystem GetCurrentFileSystem()
+	{
+		lock (registryLock)
+			return fileSystems[currentDrive];
 	}
 
 	public static byte[] ReadAllBytes(string path)
 	{
-		var fat = fileSystems[CurrentDrive];
+		var fat = GetCurrentFileSystem();
 		var entry = fat.FindEntry(path.ToUpper());
 
 		if (!entry.IsValid)
 			return null;
 
-		var stream = new FatFileStream(fat, entry);
+		using var stream = new FatFileStream(fat, entry);
 		var bytes = new byte[stream.Length];
 
-		stream.Read(bytes, 0, bytes.Length);
+		var offset = 0;
+		while (offset < bytes.Length)
+		{
+			var count = stream.Read(bytes, offset, bytes.Length - offset);
+			if (count == 0)
+				throw new IOException("Unable to read the entire FAT file.");
+			offset += count;
+		}
 
 		return bytes;
 	}
 
 	public static void WriteAllBytes(string path, byte[] bytes)
 	{
-		var fat = fileSystems[CurrentDrive];
+		var fat = GetCurrentFileSystem();
 
 		if (fat.IsReadOnly)
-			return;
+			throw new NotSupportedException("The FAT file system is read-only.");
 
-		var upper = path.ToUpper();
-		var existing = fat.FindEntry(upper);
-
-		var entry = existing.IsValid ? existing : fat.CreateFile(upper, FatFileAttributes.Unused);
-		var stream = new FatFileStream(fat, entry);
-
+		var entry = fat.CreateFile(path.ToUpper(), FatFileAttributes.Unused);
+		if (!entry.IsValid)
+			throw new IOException("Unable to create FAT file.");
+		using var stream = new FatFileStream(fat, entry);
 		stream.Write(bytes, 0, bytes.Length);
 	}
 
 	public static void WriteAllLines(string path, string[] lines)
 	{
-		var fat = fileSystems[CurrentDrive];
-
-		if (fat.IsReadOnly)
-			return;
-
-		var upper = path.ToUpper();
-		var existing = fat.FindEntry(upper);
-
-		var entry = existing.IsValid ? existing : fat.CreateFile(upper, FatFileAttributes.Unused);
-		var stream = new FatFileStream(fat, entry);
-
 		var list = new List<byte>();
 		foreach (var str in lines)
 		{
@@ -72,38 +83,23 @@ public static class FileManager
 			list.Add((byte)'\n');
 		}
 
-		var bytes = list.ToArray();
-
-		stream.Write(bytes, 0, bytes.Length);
+		WriteAllBytes(path, list.ToArray());
 	}
 
 	public static void WriteAllText(string path, string text)
 	{
-		var fat = fileSystems[CurrentDrive];
-
-		if (fat.IsReadOnly)
-			return;
-
-		var upper = path.ToUpper();
-		var existing = fat.FindEntry(upper);
-
-		var entry = existing.IsValid ? existing : fat.CreateFile(upper, FatFileAttributes.Unused);
-		var stream = new FatFileStream(fat, entry);
-
 		var list = new List<byte>();
 		foreach (var c in text)
 			list.Add((byte)c);
 
-		var bytes = list.ToArray();
-
-		stream.Write(bytes, 0, bytes.Length);
+		WriteAllBytes(path, list.ToArray());
 	}
 
-	public static bool Exists(string path) => fileSystems[CurrentDrive].FindEntry(path.ToUpper()).IsValid;
+	public static bool Exists(string path) => GetCurrentFileSystem().FindEntry(path.ToUpper()).IsValid;
 
 	public static void Create(string path)
 	{
-		var fat = fileSystems[CurrentDrive];
+		var fat = GetCurrentFileSystem();
 
 		if (fat.IsReadOnly)
 			return;

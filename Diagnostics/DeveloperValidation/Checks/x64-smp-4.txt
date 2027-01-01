@@ -1,0 +1,8 @@
+1, four processors online, contains "topology.started slots=4 started=4"
+2, first secondary scheduler running, contains "topology.idle slot=1 ticks="
+3, second secondary scheduler running, contains "topology.idle slot=2 ticks="
+4, third secondary scheduler running, contains "topology.idle slot=3 ticks="
+5, parallel workers ready, contains "topology.parallel_workers_ok"
+6, boot completed, contains "##PASS##"
+7, no fatal, not-contains "Fatal"
+8, no kill, not-contains "##KILL##"

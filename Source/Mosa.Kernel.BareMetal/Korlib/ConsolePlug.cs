@@ -1,4 +1,4 @@
-﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System;
 using Mosa.Runtime.Plug;
@@ -58,10 +58,14 @@ public static class ConsolePlug
 	[Plug("System.Console::ReadLine")]
 	public static string ReadLine()
 	{
+		var input = ScreenConsole.Input;
+		if (input != null)
+			return input.ReadLine();
+
 		var length = 0;
 		var buffer = new char[1024];
 
-		for (;;)
+		for (; ; )
 		{
 			var key = Kernel.Keyboard.GetKeyPressed(true);
 			if (key == null) continue;
@@ -69,27 +73,27 @@ public static class ConsolePlug
 			switch (key.Character)
 			{
 				case '\n': // Enter key
-				{
-					ScreenConsole.Write(ScreenConsole.Newline);
-					return new string(buffer, 0, length);
-				}
-				case '\b': // Backspace key
-				{
-					if (length > 0)
 					{
-						ScreenConsole.Write(ScreenConsole.Backspace);
-						ScreenConsole.Write(' ');
-						ScreenConsole.Write(ScreenConsole.Backspace);
-						length--;
+						ScreenConsole.Write(ScreenConsole.Newline);
+						return new string(buffer, 0, length);
 					}
-					break;
-				}
+				case '\b': // Backspace key
+					{
+						if (length > 0)
+						{
+							ScreenConsole.Write(ScreenConsole.Backspace);
+							ScreenConsole.Write(' ');
+							ScreenConsole.Write(ScreenConsole.Backspace);
+							length--;
+						}
+						break;
+					}
 				default: // Any other key
-				{
-					buffer[length++] = key.Character;
-					ScreenConsole.Write(key.Character);
-					break;
-				}
+					{
+						buffer[length++] = key.Character;
+						ScreenConsole.Write(key.Character);
+						break;
+					}
 			}
 		}
 	}

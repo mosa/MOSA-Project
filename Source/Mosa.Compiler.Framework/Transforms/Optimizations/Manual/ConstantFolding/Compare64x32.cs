@@ -1,10 +1,12 @@
-﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 namespace Mosa.Compiler.Framework.Transforms.Optimizations.Manual.ConstantFolding;
 
 public sealed class Compare64x32 : BaseTransform
 {
-	public Compare64x32() : base(IR.Compare64x32, TransformType.Manual | TransformType.Optimization, 100)
+	public static readonly Compare64x32 Instance = new();
+
+	private Compare64x32() : base(IR.Compare64x32, TransformType.Manual | TransformType.Optimization, 100)
 	{
 	}
 
@@ -21,7 +23,7 @@ public sealed class Compare64x32 : BaseTransform
 
 	public override void Transform(Context context, Transform transform)
 	{
-		var compare = Compare32(context.ConditionCode, context.Operand1, context.Operand2);
+		var compare = Compare64(context.ConditionCode, context.Operand1, context.Operand2);
 
 		var e1 = Operand.CreateConstant(BoolTo32(compare));
 

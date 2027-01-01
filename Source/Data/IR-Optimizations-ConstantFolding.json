@@ -36,7 +36,7 @@
 			"SubName": "",
 			"Expression": "IR.AddCarryIn## a b c",
 			"Filter": "IsResolvedConstant(a) & IsResolvedConstant(b) & IsResolvedConstant(c)",
-			"Result": "(IR.Move## [Add##(Add##(To##(a),To##(b)),BoolTo##(To##(c)))])",
+			"Result": "(IR.Move## [Add##(Add##(To##(a),To##(b)),To##(c))])",
 			"Priority": "100"
 		},
 		{
@@ -161,7 +161,7 @@
 			"Name": "RemSigned##",
 			"SubName": "",
 			"Expression": "IR.RemSigned## a b",
-			"Filter": "IsResolvedConstant(a) & IsResolvedConstant(b) & !IsZero(b)",
+			"Filter": "IsResolvedConstant(a) & IsResolvedConstant(b) & !IsZero(b) & !IsSignedDivisionOverflow##(ToSigned##(a),ToSigned##(b))",
 			"Result": "(IR.Move## [RemSigned##(ToSigned##(a),ToSigned##(b))])",
 			"Priority": "100"
 		},
@@ -198,7 +198,7 @@
 			"SubName": "",
 			"Expression": "IR.SubCarryIn## a b c",
 			"Filter": "IsResolvedConstant(a) & IsResolvedConstant(b) & IsResolvedConstant(c)",
-			"Result": "(IR.Move## [Sub##(Sub##(To##(a),To##(b)),BoolTo##(To##(c)))])",
+			"Result": "(IR.Move## [Sub##(Sub##(To##(a),To##(b)),To##(c))])",
 			"Priority": "100"
 		},
 		{
@@ -331,7 +331,7 @@
 			"Type": "ConstantFolding",
 			"Name": "ConvertU32ToR#",
 			"SubName": "",
-			"Expression": "IR.ConvertI32ToR# a",
+			"Expression": "IR.ConvertU32ToR# a",
 			"Filter": "IsResolvedConstant(a)",
 			"Result": "(IR.MoveR# [ToR#(To32(a))])",
 			"Priority": "100"
@@ -525,7 +525,7 @@
 			"SubName": "",
 			"Expression": "IR.Neg## a",
 			"Filter": "IsResolvedConstant(a)",
-			"Result": "(IR.Move32 [To32(a)])",
+			"Result": "(IR.Move## [Neg##(ToSigned##(a))])",
 			"Priority": "100"
 		}
 	]

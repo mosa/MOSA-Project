@@ -1,6 +1,6 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
-using Mosa.Compiler.Framework;
+using Mosa.Compiler.Platforms;
 
 namespace Mosa.Utility.UnitTests;
 
@@ -8,20 +8,22 @@ internal static class Program
 {
 	private static void Main(string[] args)
 	{
+		if (args.Length > 0 && args[0] == QemuSupervisor.Command)
+		{
+			Environment.ExitCode = QemuSupervisor.Run(args);
+			return;
+		}
+
 		RegisterPlatforms();
 
 		var unitTestSystem = new UnitTestSystem();
+		var returnCode = unitTestSystem.Start(args);
 
-		var returncode = unitTestSystem.Start(args);
-
-		Environment.Exit(returncode);
+		Environment.Exit(returnCode);
 	}
 
 	private static void RegisterPlatforms()
 	{
-		PlatformRegistry.Add(new Compiler.x86.Architecture());
-		PlatformRegistry.Add(new Compiler.x64.Architecture());
-		PlatformRegistry.Add(new Compiler.ARM32.Architecture());
-		//PlatformRegistry.Add(new Platform.ARM64.Architecture());
+		PlatformRegistrations.Register();
 	}
 }

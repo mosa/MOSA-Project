@@ -4,6 +4,13 @@ namespace Mosa.Kernel.BareMetal;
 
 public static class ScreenConsole
 {
+	private static IScreenConsoleOutput output;
+	private static IScreenConsoleInput input;
+	private static byte[] bootCapture;
+	private static int bootCaptureLength;
+	private static bool bootCaptureTruncated;
+	private static bool suppressBootPlatformOutput;
+
 	public const byte Escape = 0x1b;
 	public const byte Newline = 0x0A;
 	public const byte Formfeed = 0x0C;
@@ -11,25 +18,75 @@ public static class ScreenConsole
 
 	#region Public API
 
+	/// <summary>Starts a bounded capture before boot console writers run.</summary>
+	public static void StartBootCapture(int capacity, bool suppressPlatformOutput = false)
+	{
+		if (capacity <= 0)
+			throw new System.ArgumentOutOfRangeException(nameof(capacity));
+		bootCapture = new byte[capacity];
+		bootCaptureLength = 0;
+		bootCaptureTruncated = false;
+		suppressBootPlatformOutput = suppressPlatformOutput;
+	}
+
+	/// <summary>Replays and releases the boot capture. Call after boot writers have stopped.</summary>
+	public static void ReplayBootCapture(IScreenConsoleOutput target)
+	{
+		if (target == null)
+			throw new System.ArgumentNullException(nameof(target));
+		var capture = bootCapture;
+		bootCapture = null;
+		suppressBootPlatformOutput = false;
+		if (capture == null)
+			return;
+		for (var i = 0; i < bootCaptureLength; i++)
+			target.Write(capture[i]);
+		if (bootCaptureTruncated)
+			target.Write("\n[Boot console capture truncated.]\n");
+	}
+
+	/// <summary>
+	/// Selects a post-boot output sink, or restores platform output when null.
+	/// Callers must synchronize sink publication, lifetime and handoff with console writers.
+	/// The sink may be called concurrently and must not write back to ScreenConsole.
+	/// </summary>
+	public static void SetOutput(IScreenConsoleOutput value) => output = value;
+
+	/// <summary>
+	/// Selects a post-boot input provider, or restores platform keyboard input when null.
+	/// Callers must synchronize publication, lifetime and handoff with console readers.
+	/// </summary>
+	public static void SetInput(IScreenConsoleInput value) => input = value;
+
+	internal static IScreenConsoleInput Input => input;
+
 	public static void GotoTop()
 	{
 		Write(Escape);
-		Write("[0;0H");
+		Write("[1;1H");
 	}
 
 	public static void Goto(uint row, uint col)
 	{
 		Write(Escape);
 		Write("[");
-		WriteValue(col);
+		WriteValue((ulong)row + 1);
 		Write(";");
-		WriteValue(row);
+		WriteValue((ulong)col + 1);
 		Write("H");
 	}
 
 	public static void Write(byte c)
 	{
-		Platform.ConsoleWrite(c);
+		CaptureBootByte(c);
+		var sink = output;
+		if (sink == null)
+		{
+			if (!suppressBootPlatformOutput)
+				Platform.ConsoleWrite(c);
+		}
+		else
+			sink.Write(c);
 	}
 
 	public static void Write(char c)
@@ -39,6 +96,15 @@ public static class ScreenConsole
 
 	public static void Write(string s)
 	{
+		var sink = output;
+		if (sink != null)
+		{
+			if (bootCapture != null)
+				foreach (var c in s)
+					CaptureBootByte((byte)c);
+			sink.Write(s);
+			return;
+		}
 		foreach (var c in s)
 		{
 			Write((byte)c);
@@ -83,6 +149,7 @@ public static class ScreenConsole
 	{
 		Write(Escape);
 		Write("[2J");
+		GotoTop();
 	}
 
 	public static void SetForground(ScreenColor color)
@@ -130,6 +197,16 @@ public static class ScreenConsole
 	#endregion Public API
 
 	#region Private API
+
+	private static void CaptureBootByte(byte value)
+	{
+		if (bootCapture == null)
+			return;
+		if (bootCaptureLength < bootCapture.Length)
+			bootCapture[bootCaptureLength++] = value;
+		else
+			bootCaptureTruncated = true;
+	}
 
 	private static void WriteValue(ulong value, byte @base, int length)
 	{

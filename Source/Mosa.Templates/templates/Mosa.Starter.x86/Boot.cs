@@ -11,6 +11,9 @@ public static class Boot
 		Debug.WriteLine("Boot::Main()");
 		Debug.WriteLine("MOSA x86 Kernel");
 
-		Program.EntryPoint();
+		Scheduler.CreateThread(Program.EntryPoint, "MOSA Starter");
+		Scheduler.Start();
+		Debug.WriteLine("MOSA Starter scheduler stopped unexpectedly.");
+		Debug.Fatal();
 	}
 }

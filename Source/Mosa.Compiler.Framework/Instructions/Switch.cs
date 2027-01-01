@@ -10,7 +10,7 @@ namespace Mosa.Compiler.Framework.Instructions;
 public sealed class Switch : BaseIRInstruction
 {
 	public Switch()
-		: base(0, 0)
+		: base(1, 0)
 	{
 	}
 

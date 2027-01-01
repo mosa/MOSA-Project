@@ -10,7 +10,7 @@ namespace Mosa.Compiler.Framework.Instructions;
 public sealed class BranchManagedPointer : BaseIRInstruction
 {
 	public BranchManagedPointer()
-		: base(0, 2)
+		: base(2, 0)
 	{
 	}
 

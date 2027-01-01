@@ -1,13 +1,16 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
 	<Import Project="../Mosa.BareMetal.targets" />
+	<Import Project="../Mosa.UnitTests.FaultFixtures.targets" />
 
 	<PropertyGroup>
+		<WarningLevel>0</WarningLevel>
 		<NoWarn>$(NoWarn);CS0219;CS0168;CA1033</NoWarn>
 	</PropertyGroup>
 	
 	<ItemGroup>
 	  <ProjectReference Include="..\Mosa.Korlib\Mosa.Korlib.csproj" />
+	  <ProjectReference Include="..\Mosa.Windows\Mosa.Windows.csproj" />
 	</ItemGroup>
 
 	<ItemGroup>

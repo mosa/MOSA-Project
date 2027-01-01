@@ -10,7 +10,9 @@ namespace Mosa.Compiler.ARM32.Transforms.BaseIR;
 /// </summary>
 public sealed class AddressOf : BaseIRTransform
 {
-	public AddressOf() : base(IR.AddressOf, TransformType.Manual | TransformType.Transform)
+	public static readonly AddressOf Instance = new();
+
+	private AddressOf() : base(IR.AddressOf, TransformType.Manual | TransformType.Transform)
 	{
 	}
 
@@ -23,7 +25,7 @@ public sealed class AddressOf : BaseIRTransform
 
 		operand1 = MoveConstantToRegisterOrImmediate(transform, context, operand1);
 
-		if (operand1.IsStaticField)
+		if (context.Operand1.IsStaticField)
 		{
 			context.SetInstruction(ARM32.Mov, result, operand1);
 		}

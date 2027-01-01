@@ -6,7 +6,9 @@ namespace Mosa.Compiler.Framework.Transforms.Optimizations.Auto.Simplification;
 
 public sealed class Xor32Double : BaseTransform
 {
-	public Xor32Double() : base(IR.Xor32, TransformType.Auto | TransformType.Optimization)
+	public static readonly Xor32Double Instance = new();
+
+	private Xor32Double() : base(IR.Xor32, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 
@@ -18,7 +20,7 @@ public sealed class Xor32Double : BaseTransform
 		if (!context.Operand1.IsDefinedOnce)
 			return false;
 
-		if (context.Operand1.Definitions[0].Instruction != IR.Or32)
+		if (context.Operand1.Definitions[0].Instruction != IR.Xor32)
 			return false;
 
 		if (!AreSame(context.Operand1.Definitions[0].Operand1, context.Operand2))
@@ -39,7 +41,9 @@ public sealed class Xor32Double : BaseTransform
 
 public sealed class Xor32Double_v1 : BaseTransform
 {
-	public Xor32Double_v1() : base(IR.Xor32, TransformType.Auto | TransformType.Optimization)
+	public static readonly Xor32Double_v1 Instance = new();
+
+	private Xor32Double_v1() : base(IR.Xor32, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 
@@ -51,7 +55,7 @@ public sealed class Xor32Double_v1 : BaseTransform
 		if (!context.Operand2.IsDefinedOnce)
 			return false;
 
-		if (context.Operand2.Definitions[0].Instruction != IR.Or32)
+		if (context.Operand2.Definitions[0].Instruction != IR.Xor32)
 			return false;
 
 		if (!AreSame(context.Operand1, context.Operand2.Definitions[0].Operand1))
@@ -72,7 +76,9 @@ public sealed class Xor32Double_v1 : BaseTransform
 
 public sealed class Xor32Double_v2 : BaseTransform
 {
-	public Xor32Double_v2() : base(IR.Xor32, TransformType.Auto | TransformType.Optimization)
+	public static readonly Xor32Double_v2 Instance = new();
+
+	private Xor32Double_v2() : base(IR.Xor32, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 
@@ -84,7 +90,7 @@ public sealed class Xor32Double_v2 : BaseTransform
 		if (!context.Operand1.IsDefinedOnce)
 			return false;
 
-		if (context.Operand1.Definitions[0].Instruction != IR.Or32)
+		if (context.Operand1.Definitions[0].Instruction != IR.Xor32)
 			return false;
 
 		if (!AreSame(context.Operand1.Definitions[0].Operand2, context.Operand2))
@@ -105,7 +111,9 @@ public sealed class Xor32Double_v2 : BaseTransform
 
 public sealed class Xor32Double_v3 : BaseTransform
 {
-	public Xor32Double_v3() : base(IR.Xor32, TransformType.Auto | TransformType.Optimization)
+	public static readonly Xor32Double_v3 Instance = new();
+
+	private Xor32Double_v3() : base(IR.Xor32, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 
@@ -117,7 +125,7 @@ public sealed class Xor32Double_v3 : BaseTransform
 		if (!context.Operand2.IsDefinedOnce)
 			return false;
 
-		if (context.Operand2.Definitions[0].Instruction != IR.Or32)
+		if (context.Operand2.Definitions[0].Instruction != IR.Xor32)
 			return false;
 
 		if (!AreSame(context.Operand1, context.Operand2.Definitions[0].Operand2))

@@ -148,10 +148,10 @@ internal class GenericArgumentResolver
 			case ElementType.FnPtr:
 				var fnPtrSig = typeSig as FnPtrSig;
 
-				if (fnPtrSig?.Signature is null)
+				if (fnPtrSig?.MethodSig is null)
 					throw new InvalidOperationCompilerException("Function pointer signature is null");
 
-				result = new FnPtrSig(fnPtrSig.Signature);
+				result = new FnPtrSig(fnPtrSig.MethodSig);
 				break;
 
 			case ElementType.Array:

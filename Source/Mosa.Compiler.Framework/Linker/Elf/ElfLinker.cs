@@ -3,6 +3,7 @@
 using System.Diagnostics;
 using System.Text;
 using Mosa.Compiler.Common;
+using Mosa.Compiler.Common.Exceptions;
 using Mosa.Compiler.Framework.Linker.Elf.Dwarf;
 
 namespace Mosa.Compiler.Framework.Linker.Elf;
@@ -20,6 +21,7 @@ public sealed class ElfLinker
 
 	private readonly List<Section> sections = new List<Section>();
 	private readonly Dictionary<string, Section> sectionByName = new Dictionary<string, Section>();
+	private readonly List<LinkerSymbol> noteSymbols = new List<LinkerSymbol>();
 
 	public Section nullSection = new Section();
 	private readonly Section sectionHeaderStringSection = new Section();
@@ -31,6 +33,7 @@ public sealed class ElfLinker
 	private readonly List<byte> stringTable = new List<byte>(4096);
 
 	private readonly Dictionary<LinkerSymbol, uint> symbolTableOffset = new Dictionary<LinkerSymbol, uint>();
+	private readonly Dictionary<(LinkerSymbol Symbol, long Offset), uint> riscvLocalSymbolTableOffset = new Dictionary<(LinkerSymbol, long), uint>();
 
 	private static readonly string[] SectionNames = { ".text", ".data", ".rodata", ".bss" };
 
@@ -65,6 +68,17 @@ public sealed class ElfLinker
 	}
 
 	#region Helpers
+
+	internal void RegisterNoteSection(string name, LinkerSymbol symbol)
+	{
+		Debug.Assert(name != null);
+		Debug.Assert(symbol != null);
+		if (symbol.SectionKind == SectionKind.Unknown || symbol.SectionKind == SectionKind.BSS)
+			throw new NotSupportedException("ELF notes must reside in a loaded, file-backed section");
+		if (noteSymbols.Count != 0)
+			throw new InvalidOperationException("Only one PVH ELF note is supported per image");
+		noteSymbols.Add(symbol);
+	}
 
 	internal void RegisterSection(Section section)
 	{
@@ -240,6 +254,9 @@ public sealed class ElfLinker
 		if (!Linker.MosaSettings.EmitStaticRelocations)
 			return;
 
+		// ARM64 and RISC-V use RELA entries with explicit addends, including zero addends.
+		var forceAddend = MachineType is MachineType.AArch64 or MachineType.RISCV;
+
 		foreach (var kind in MosaLinker.SectionKinds)
 		{
 			var reloc = false;
@@ -258,10 +275,10 @@ public sealed class ElfLinker
 					if (patch.LinkType == LinkType.Size)
 						continue;
 
-					if (!patch.ReferenceSymbol.IsExternalSymbol)
+					if (!RequiresStaticRelocation(patch))
 						continue;
 
-					if (patch.ReferenceOffset == 0)
+					if (patch.ReferenceOffset == 0 && !forceAddend)
 						reloc = true;
 					else
 						relocAddend = true;
@@ -373,7 +390,7 @@ public sealed class ElfLinker
 
 		elfheader.Type = FileType.Executable;
 		elfheader.Machine = MachineType;
-		elfheader.EntryAddress = (uint)Linker.EntryPoint.VirtualAddress;
+		elfheader.EntryAddress = Linker.EntryPoint.VirtualAddress;
 		elfheader.CreateIdent(LinkerFormatType == LinkerFormatType.Elf32 ? IdentClass.Class32 : IdentClass.Class64, IdentData.Data2LSB);
 		elfheader.SectionHeaderNumber = (ushort)sections.Count;
 		elfheader.SectionHeaderStringIndex = sectionHeaderStringSection.Index;
@@ -391,25 +408,29 @@ public sealed class ElfLinker
 
 		foreach (var section in sections)
 		{
-			if (section.SectionKind == SectionKind.Unknown)
-				continue;
+			var programHeaderType = section.ProgramHeaderType;
+			if (!programHeaderType.HasValue)
+			{
+				if (section.SectionKind == SectionKind.Unknown || section.Address == 0)
+					continue;
+				programHeaderType = ProgramHeaderType.Load;
+			}
 
 			if (section.Size == 0 && section.SectionKind != SectionKind.BSS)
 				continue;
 
-			if (section.Address == 0)
-				continue;
-
+			var isNote = programHeaderType.Value == ProgramHeaderType.Note;
+			var alignment = isNote ? 4UL : SectionAlignment;
 			var programHeader = new ProgramHeader
 			{
-				Alignment = SectionAlignment,
-				FileSize = Alignment.AlignUp(section.Size, SectionAlignment),
-				MemorySize = Alignment.AlignUp(section.Size, SectionAlignment),
+				Alignment = alignment,
+				FileSize = section.SectionKind == SectionKind.BSS ? 0 : isNote ? section.Size : Alignment.AlignUp(section.Size, SectionAlignment),
+				MemorySize = isNote ? section.Size : Alignment.AlignUp(section.Size, SectionAlignment),
 				Offset = section.Offset,
 				VirtualAddress = section.Address,
 				PhysicalAddress = section.Address,
-				Type = ProgramHeaderType.Load,
-				Flags =
+				Type = programHeaderType.Value,
+				Flags = isNote ? ProgramHeaderFlags.Read :
 					section.SectionKind == SectionKind.Text ? ProgramHeaderFlags.Read | ProgramHeaderFlags.Execute :
 					section.SectionKind == SectionKind.ROData ? ProgramHeaderFlags.Read : ProgramHeaderFlags.Read | ProgramHeaderFlags.Write
 			};
@@ -417,6 +438,39 @@ public sealed class ElfLinker
 			programHeader.Write(LinkerFormatType, writer);
 
 			elfheader.ProgramHeaderNumber++;
+		}
+
+		foreach (var symbol in noteSymbols)
+		{
+			if (!symbol.IsResolved)
+				throw new CompilerException($"Linker: ELF note symbol not resolved: {symbol.Name}");
+
+			ValidatePvhEntryAddress(symbol);
+
+			var section = GetSection(symbol.SectionKind);
+			var programHeader = new ProgramHeader
+			{
+				Alignment = 4,
+				FileSize = symbol.Size,
+				MemorySize = symbol.Size,
+				Offset = checked(section.Offset + symbol.SectionOffset),
+				VirtualAddress = symbol.VirtualAddress,
+				PhysicalAddress = symbol.VirtualAddress,
+				Type = ProgramHeaderType.Note,
+				Flags = ProgramHeaderFlags.Read
+			};
+
+			programHeader.Write(LinkerFormatType, writer);
+			elfheader.ProgramHeaderNumber++;
+		}
+	}
+
+	private static void ValidatePvhEntryAddress(LinkerSymbol note)
+	{
+		foreach (var request in note.LinkRequests)
+		{
+			if (request.PatchOffset == PvhElfNote.Elf64EntryOffset && request.ReferenceSymbol.VirtualAddress > uint.MaxValue)
+				throw new CompilerException("Linker: PVH physical 32-bit entry address exceeds 4 GiB");
 		}
 	}
 
@@ -454,20 +508,63 @@ public sealed class ElfLinker
 
 		uint count = 1;
 
+		if (MachineType == MachineType.RISCV)
+		{
+			foreach (var symbol in Linker.Symbols)
+			{
+				if (symbol.IsExternalSymbol || symbol.IsReplaced)
+					continue;
+
+				foreach (var patch in symbol.LinkRequests)
+				{
+					if (!IsRISCV64LowerImmediate(patch))
+						continue;
+
+					var key = (patch.ReferenceSymbol, patch.ReferenceOffset);
+					if (riscvLocalSymbolTableOffset.ContainsKey(key))
+						continue;
+
+					var highRequest = FindRISCV64HighRequest(patch);
+					if (!highRequest.ReferenceSymbol.IsExternalSymbol)
+						continue;
+
+					var address = checked((ulong)((Int128)patch.ReferenceSymbol.VirtualAddress + patch.ReferenceOffset));
+					if (address == 0)
+						throw new CompilerException($"Linker: RISC-V AUIPC anchor is not resolved: {patch.ReferenceSymbol.Name}+{patch.ReferenceOffset}.");
+
+					var symbolEntry = new SymbolEntry
+					{
+						Name = 0,
+						Value = address,
+						Size = 0,
+						SymbolBinding = SymbolBinding.Local,
+						SymbolVisibility = SymbolVisibility.Default,
+						SymbolType = SymbolType.NotSpecified,
+						SectionHeaderTableIndex = GetSection(patch.ReferenceSymbol.SectionKind).Index
+					};
+
+					if (highRequest.PatchSymbol != symbol)
+						throw new CompilerException($"Linker: RISC-V LO12 relocation does not reference its local AUIPC site: {symbol.Name}+{patch.PatchOffset}.");
+
+					symbolEntry.Write(LinkerFormatType, writer);
+					riscvLocalSymbolTableOffset.Add(key, count);
+					count++;
+				}
+			}
+		}
+
+		if (MachineType == MachineType.RISCV)
+			symbolSection.InfoValue = checked((int)count);
+
 		foreach (var symbol in Linker.Symbols)
 		{
-			if (symbol.SectionKind == SectionKind.Unknown && symbol.LinkRequests.Count == 0)
+			if (symbol.SectionKind == SectionKind.Unknown && !symbol.IsExternalSymbol)
 				continue;
-
-			Debug.Assert(symbol.SectionKind != SectionKind.Unknown, "symbol.SectionKind != SectionKind.Unknown");
 
 			if (!(symbol.IsExternalSymbol || emitSymbols))
 				continue;
 
-			if (symbol.VirtualAddress == 0)
-				continue;
-
-			if (symbol.Size == 0)
+			if (!symbol.IsExternalSymbol && (symbol.VirtualAddress == 0 || symbol.Size == 0))
 				continue;
 
 			var name = GetFinalSymboName(symbol);
@@ -475,12 +572,12 @@ public sealed class ElfLinker
 			var symbolEntry = new SymbolEntry
 			{
 				Name = AddToStringTable(name),
-				Value = symbol.VirtualAddress,
-				Size = symbol.Size,
+				Value = symbol.IsExternalSymbol ? 0 : symbol.VirtualAddress,
+				Size = symbol.IsExternalSymbol ? 0 : symbol.Size,
 				SymbolBinding = SymbolBinding.Global,
 				SymbolVisibility = SymbolVisibility.Default,
 				SymbolType = symbol.SectionKind == SectionKind.Text ? SymbolType.Function : SymbolType.Object,
-				SectionHeaderTableIndex = GetSection(symbol.SectionKind).Index
+				SectionHeaderTableIndex = symbol.IsExternalSymbol ? 0 : GetSection(symbol.SectionKind).Index
 			};
 
 			symbolEntry.Write(LinkerFormatType, writer);
@@ -504,10 +601,10 @@ public sealed class ElfLinker
 
 			foreach (var patch in symbol.LinkRequests)
 			{
-				if (patch.ReferenceOffset != 0)
+				if (MachineType is MachineType.AArch64 or MachineType.RISCV || patch.ReferenceOffset != 0)
 					continue;
 
-				if (patch.ReferenceSymbol.SectionKind != kind)
+				if (symbol.SectionKind != kind)
 					continue;
 
 				if (patch.LinkType == LinkType.Size)
@@ -542,24 +639,24 @@ public sealed class ElfLinker
 
 			foreach (var patch in symbol.LinkRequests)
 			{
-				if (patch.ReferenceOffset == 0)
+				if (MachineType is not (MachineType.AArch64 or MachineType.RISCV) && patch.ReferenceOffset == 0)
 					continue;
 
-				if (patch.ReferenceSymbol.SectionKind != kind)
+				if (symbol.SectionKind != kind)
 					continue;
 
 				if (patch.LinkType == LinkType.Size)
 					continue;
 
-				if (!patch.ReferenceSymbol.IsExternalSymbol) // FUTURE: include relocations for static symbols, if option selected
-					continue;
+					if (!RequiresStaticRelocation(patch))
+						continue;
 
-				var relocationAddendEntry = new RelocationAddendEntry
-				{
-					RelocationType = ConvertType(MachineType, patch),
-					Symbol = symbolTableOffset[patch.ReferenceSymbol],
-					Offset = (ulong)(symbol.SectionOffset + patch.PatchOffset),
-					Addend = (ulong)patch.ReferenceOffset,
+					var relocationAddendEntry = new RelocationAddendEntry
+					{
+						RelocationType = ConvertType(MachineType, patch),
+						Symbol = GetRelocationSymbol(patch),
+						Offset = (ulong)(symbol.SectionOffset + patch.PatchOffset),
+						Addend = GetRelocationAddend(patch),
 				};
 
 				relocationAddendEntry.Write(LinkerFormatType, writer);
@@ -654,9 +751,62 @@ public sealed class ElfLinker
 		return shortname;
 	}
 
+	private static bool IsRISCV64LowerImmediate(LinkRequest patch)
+	{
+		return patch.LinkType is LinkType.RISCV64PCRelLo12I or LinkType.RISCV64PCRelLo12S;
+	}
+
+	private static LinkRequest FindRISCV64HighRequest(LinkRequest patch)
+	{
+		foreach (var request in patch.ReferenceSymbol.LinkRequests)
+		{
+			if (request.LinkType == LinkType.RISCV64PCRelHi20 && request.PatchSymbol == patch.PatchSymbol && request.PatchOffset == patch.ReferenceOffset)
+				return request;
+		}
+
+		throw new CompilerException($"Linker: Missing RISC-V HI20 relocation for local label {patch.ReferenceSymbol.Name}+{patch.ReferenceOffset}.");
+	}
+
+	private bool RequiresStaticRelocation(LinkRequest patch)
+	{
+		if (MachineType == MachineType.RISCV && IsRISCV64LowerImmediate(patch))
+			return FindRISCV64HighRequest(patch).ReferenceSymbol.IsExternalSymbol;
+
+		return patch.ReferenceSymbol.IsExternalSymbol;
+	}
+
+	private uint GetRelocationSymbol(LinkRequest patch)
+	{
+		if (MachineType == MachineType.RISCV && IsRISCV64LowerImmediate(patch))
+			return riscvLocalSymbolTableOffset[(patch.ReferenceSymbol, patch.ReferenceOffset)];
+
+		return symbolTableOffset[patch.ReferenceSymbol];
+	}
+
+	private static ulong GetRelocationAddend(LinkRequest patch)
+	{
+		return IsRISCV64LowerImmediate(patch) ? 0 : (ulong)patch.ReferenceOffset;
+	}
+
 	private static RelocationType ConvertType(MachineType machineType, LinkRequest linkRequest)
 	{
 		var linkType = linkRequest.LinkType;
+
+		if (machineType == MachineType.RISCV)
+		{
+			return linkType switch
+			{
+				LinkType.RISCV64Branch => RelocationType.R_RISCV_BRANCH,
+				LinkType.RISCV64Jump => RelocationType.R_RISCV_JAL,
+				LinkType.RISCV64Call => RelocationType.R_RISCV_CALL_PLT,
+				LinkType.RISCV64PCRelHi20 => RelocationType.R_RISCV_PCREL_HI20,
+				LinkType.RISCV64PCRelLo12I => RelocationType.R_RISCV_PCREL_LO12_I,
+				LinkType.RISCV64PCRelLo12S => RelocationType.R_RISCV_PCREL_LO12_S,
+				LinkType.AbsoluteAddress when linkRequest.PatchBitSize == 32 => RelocationType.R_RISCV_32,
+				LinkType.AbsoluteAddress when linkRequest.PatchBitSize == 64 => RelocationType.R_RISCV_64,
+				_ => throw new CompilerException($"Unsupported RISC-V relocation for {linkType} with a {linkRequest.PatchBitSize}-bit patch."),
+			};
+		}
 
 		if (machineType == MachineType.Intel386)
 		{
@@ -675,6 +825,43 @@ public sealed class ElfLinker
 				return RelocationType.R_ARM_PC24;
 			else if (linkType == LinkType.Size)
 				return RelocationType.R_ARM_COPY;
+		}
+		else if (machineType == MachineType.AArch64)
+		{
+			if (linkType == LinkType.RelativeOffset26x4)
+			{
+				if (linkRequest.PatchBitOffset != 0 || linkRequest.PatchBitSize != 26 || linkRequest.PatchValueShift != 2 || linkRequest.PatchContainerSize != 32)
+					throw new CompilerException("Invalid ARM64 branch relocation field layout.");
+
+				return RelocationType.R_AARCH64_CALL26;
+			}
+
+			if (linkRequest.PatchBitOffset != 0 || linkRequest.PatchValueShift != 0 || linkRequest.PatchContainerSize != 0)
+				throw new CompilerException("ARM64 data relocations require an unshifted, byte-aligned patch field.");
+
+			if (linkType == LinkType.AbsoluteAddress)
+			{
+				return linkRequest.PatchBitSize switch
+				{
+					16 => RelocationType.R_AARCH64_ABS16,
+					32 => RelocationType.R_AARCH64_ABS32,
+					64 => RelocationType.R_AARCH64_ABS64,
+					_ => throw new CompilerException($"Unsupported ARM64 absolute relocation width: {linkRequest.PatchBitSize}"),
+				};
+			}
+
+			if (linkType == LinkType.RelativeOffset)
+			{
+				return linkRequest.PatchBitSize switch
+				{
+					16 => RelocationType.R_AARCH64_PREL16,
+					32 => RelocationType.R_AARCH64_PREL32,
+					64 => RelocationType.R_AARCH64_PREL64,
+					_ => throw new CompilerException($"Unsupported ARM64 relative relocation width: {linkRequest.PatchBitSize}"),
+				};
+			}
+
+			throw new CompilerException($"Unsupported ARM64 relocation for {linkType} with a {linkRequest.PatchBitSize}-bit patch.");
 		}
 
 		return RelocationType.R_386_NONE;

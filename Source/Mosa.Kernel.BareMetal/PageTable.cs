@@ -11,7 +11,7 @@ public static class PageTable
 {
 	public static void Setup()
 	{
-		Debug.WriteLine("PageTable:Setup()");
+		Debug.WriteLineM1("D", "memory", "page_table.setup.begin");
 
 		Platform.PageTable.Setup();
 		Platform.PageTable.Initialize();
@@ -21,7 +21,7 @@ public static class PageTable
 
 		Platform.PageTable.Enable();
 
-		Debug.WriteLine("PageTable:Setup() [Exit]");
+		Debug.WriteLineM1("I", "memory", "page_table.setup.complete");
 	}
 
 	/// <summary>
@@ -34,6 +34,13 @@ public static class PageTable
 		Platform.PageTable.MapVirtualAddressToPhysical(virtualAddress, physicalAddress, present);
 	}
 
+	public static bool SetPageAccessible(Pointer virtualAddress, bool accessible)
+		=> Platform.PageTable.SetPageAccessible(virtualAddress, accessible);
+
+	// The snapshot can become stale as soon as this method returns; it cannot authorize a frame release.
+	public static bool TryGetPhysicalAliases(Pointer physicalAddress, ulong[] addresses, out int count)
+		=> Platform.PageTable.TryGetPhysicalAliases(physicalAddress, addresses, out count);
+
 	/// <summary>
 	/// Gets the physical memory.
 	/// </summary>
@@ -41,6 +48,6 @@ public static class PageTable
 	/// <returns></returns>
 	public static Pointer GetPhysicalAddressFromVirtual(Pointer virtualAddress)
 	{
-		return Pointer.Zero;
+		return Platform.PageTable.GetPhysicalAddressFromVirtual(virtualAddress);
 	}
 }

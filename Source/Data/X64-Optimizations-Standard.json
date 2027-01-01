@@ -56,7 +56,7 @@
 			"SubName": "ByOne",
 			"Expression": "X64.IMul## a 1",
 			"Filter": "!AreAnyStatusFlagsUsed(@, $Window)",
-			"Result": "(X64.Mov## 1)",
+			"Result": "(X64.Mov## a)",
 			"Variations": "No",
 			"Log": "No"
 		},
@@ -94,12 +94,66 @@
 			"Name": "And##Add##",
 			"SubName": "ToBlsr##",
 			"Expression": "X64.And## x (X64.Add## x -1)",
-			"Filter": "IsVirtualRegister(x) && !IsCarryFlagUsed(@, $Window)",
+			"Filter": "IsVirtualRegister(x) && !AreAnyStatusFlagsUsed(@, $Window)",
 			"Result": "(X64.Blsr## x)",
 			"Variations": "Yes"
 		},
 		{
-			"Type": "Simplication",
+			"Type": "Specific",
+			"Name": "And##Neg##",
+			"SubName": "ToBlsi##",
+			"Expression": "X64.And## x (X64.Neg## x)",
+			"Filter": "IsVirtualRegister(x) && !AreAnyStatusFlagsUsed(@, $Window)",
+			"Result": "(X64.Blsi## x)",
+			"Variations": "Yes"
+		},
+		{
+			"Type": "Specific",
+			"Name": "And##Sub##",
+			"SubName": "ToBlsr##",
+			"Expression": "X64.And## x (X64.Sub## x 1)",
+			"Filter": "IsVirtualRegister(x) && !AreAnyStatusFlagsUsed(@, $Window)",
+			"Result": "(X64.Blsr## x)",
+			"Variations": "Yes"
+		},
+		{
+			"Type": "Specific",
+			"Name": "And##Not##",
+			"SubName": "ToAndN##",
+			"Expression": "X64.And## (X64.Not## a) b",
+			"Filter": "IsVirtualRegister(a) && IsVirtualRegister(b) && !AreAnyStatusFlagsUsed(@, $Window)",
+			"Result": "(X64.AndN## a b)",
+			"Variations": "Yes"
+		},
+		{
+			"Type": "Specific",
+			"Name": "Shl##",
+			"SubName": "ToShlx##",
+			"Expression": "X64.Shl## a b",
+			"Filter": "IsVirtualRegister(a) && IsVirtualRegister(b) && !AreAnyStatusFlagsUsed(@, $Window)",
+			"Result": "(X64.Shlx## a b)",
+			"Variations": "No"
+		},
+		{
+			"Type": "Specific",
+			"Name": "Shr##",
+			"SubName": "ToShrx##",
+			"Expression": "X64.Shr## a b",
+			"Filter": "IsVirtualRegister(a) && IsVirtualRegister(b) && !AreAnyStatusFlagsUsed(@, $Window)",
+			"Result": "(X64.Shrx## a b)",
+			"Variations": "No"
+		},
+		{
+			"Type": "Specific",
+			"Name": "Sar##",
+			"SubName": "ToSarx##",
+			"Expression": "X64.Sar## a b",
+			"Filter": "IsVirtualRegister(a) && IsVirtualRegister(b) && !AreAnyStatusFlagsUsed(@, $Window)",
+			"Result": "(X64.Sarx## a b)",
+			"Variations": "No"
+		},
+		{
+			"Type": "Simplification",
 			"Name": "Sub##",
 			"SubName": "FromZero",
 			"Expression": "X64.Sub## 0 x",
@@ -120,11 +174,21 @@
 		},
 		{
 			"Type": "StrengthReduction",
-			"Name": "And##",
+			"Name": "And32",
 			"SubName": "ByMax",
-			"Expression": "X64.And## a 0xFFFFFFFF",
+			"Expression": "X64.And32 a 0xFFFFFFFF",
 			"Filter": "!AreAnyStatusFlagsUsed(@, $Window)",
-			"Result": "(X64.Mov## [To##(0xFFFFFFFF)])",
+			"Result": "(X64.Mov32 a)",
+			"Variations": "Yes",
+			"Log": "No"
+		},
+		{
+			"Type": "StrengthReduction",
+			"Name": "And64",
+			"SubName": "ByMax",
+			"Expression": "X64.And64 a 0xFFFFFFFFFFFFFFFF",
+			"Filter": "!AreAnyStatusFlagsUsed(@, $Window)",
+			"Result": "(X64.Mov64 a)",
 			"Variations": "Yes",
 			"Log": "No"
 		},

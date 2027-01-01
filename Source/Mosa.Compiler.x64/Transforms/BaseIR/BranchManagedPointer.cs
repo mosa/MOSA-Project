@@ -9,7 +9,9 @@ namespace Mosa.Compiler.x64.Transforms.BaseIR;
 /// </summary>
 public sealed class BranchManagedPointer : BaseIRTransform
 {
-	public BranchManagedPointer() : base(IR.BranchManagedPointer, TransformType.Manual | TransformType.Transform)
+	public static readonly BranchManagedPointer Instance = new();
+
+	private BranchManagedPointer() : base(IR.BranchManagedPointer, TransformType.Manual | TransformType.Transform)
 	{
 	}
 
@@ -22,7 +24,7 @@ public sealed class BranchManagedPointer : BaseIRTransform
 		var operand1 = context.Operand1;
 		var operand2 = context.Operand2;
 
-		context.SetInstruction(X64.Cmp32, null, operand1, operand2);
+		context.SetInstruction(X64.Cmp64, null, operand1, operand2);
 		context.AppendInstruction(X64.Branch, condition, target);
 	}
 }

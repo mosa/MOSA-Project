@@ -9,12 +9,14 @@ namespace Mosa.Compiler.x86.Transforms.BaseIR;
 /// </summary>
 public sealed class BitCopy32ToR4 : BaseIRTransform
 {
-	public BitCopy32ToR4() : base(IR.BitCopy32ToR4, TransformType.Manual | TransformType.Transform)
+	public static readonly BitCopy32ToR4 Instance = new();
+
+	private BitCopy32ToR4() : base(IR.BitCopy32ToR4, TransformType.Manual | TransformType.Transform)
 	{
 	}
 
 	public override void Transform(Context context, Transform transform)
 	{
-		context.ReplaceInstruction(X86.Movdi32ss);
+		context.ReplaceInstruction(X86.Movdssi32);
 	}
 }

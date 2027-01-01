@@ -10,7 +10,9 @@ namespace Mosa.Compiler.ARM32.Transforms.BaseIR;
 /// </summary>
 public sealed class LoadObject : BaseIRTransform
 {
-	public LoadObject() : base(IR.LoadObject, TransformType.Manual | TransformType.Transform)
+	public static readonly LoadObject Instance = new();
+
+	private LoadObject() : base(IR.LoadObject, TransformType.Manual | TransformType.Transform)
 	{
 	}
 
@@ -21,6 +23,6 @@ public sealed class LoadObject : BaseIRTransform
 
 		transform.OrderLoadStoreOperands(context);
 
-		TransformLoad(transform, context, ARM32.Ldr32, context.Result, transform.StackFrame, context.Operand1);
+		TransformLoad(transform, context, ARM32.Ldr32, context.Result, context.Operand1, context.Operand2);
 	}
 }

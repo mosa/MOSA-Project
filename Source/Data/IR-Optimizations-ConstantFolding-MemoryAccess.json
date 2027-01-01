@@ -381,9 +381,9 @@
 		},
 		{
 			"Type": "ConstantFolding",
-			"Name": "LoadParamManagedPointer",
+			"Name": "LoadManagedPointer",
 			"SubName": "AddressFold",
-			"Expression": "IR.LoadParamManagedPointer (IR.AddressOf parameter) 0",
+			"Expression": "IR.LoadManagedPointer (IR.AddressOf parameter) 0",
 			"Filter": "IsParameter(parameter) & !IsFloatingPoint(parameter)",
 			"Result": "(IR.LoadParamManagedPointer parameter)"
 		},

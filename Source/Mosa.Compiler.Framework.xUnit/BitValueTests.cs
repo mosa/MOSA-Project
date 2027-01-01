@@ -7,6 +7,60 @@ namespace Mosa.Compiler.Framework.xUnit;
 public class BitValueTests
 {
 	[Fact]
+	public void IsSame_ReturnsTrue_WhenAllTrackedFieldsMatch()
+	{
+		var a = new BitValue(true).NarrowSetBits(0b0010).NarrowMax(100).NarrowMin(2);
+		var b = new BitValue(true).NarrowSetBits(0b0010).NarrowMax(100).NarrowMin(2);
+
+		Assert.True(a.IsSame(b));
+	}
+
+	[Fact]
+	public void IsSame_ReturnsFalse_WhenOtherIsNull()
+	{
+		var a = new BitValue(true);
+
+		Assert.False(a.IsSame(null));
+	}
+
+	[Fact]
+	public void IsSame_ReturnsFalse_WhenAnyTrackedFieldDiffers()
+	{
+		var a = new BitValue(true).NarrowSetBits(0b0001).NarrowMax(100);
+		var b = new BitValue(true).NarrowSetBits(0b0010).NarrowMax(100);
+
+		Assert.False(a.IsSame(b));
+	}
+
+	[Theory]
+	[InlineData(true, -10L, -1L, 4294967286UL, 4294967295UL)]
+	[InlineData(false, -10L, -1L, 18446744073709551606UL, 18446744073709551615UL)]
+	[InlineData(true, -1L, -10L, 4294967286UL, 4294967295UL)]
+	[InlineData(true, 1L, 10L, 1UL, 10UL)]
+	public void NarrowSignRange_UsesEncodedOrderedBounds(bool is32Bit, long low, long high, ulong expectedMin, ulong expectedMax)
+	{
+		var value = new BitValue(is32Bit);
+
+		value.NarrowSignRange(low, high);
+
+		Assert.Equal(expectedMin, value.MinValue);
+		Assert.Equal(expectedMax, value.MaxValue);
+	}
+
+	[Theory]
+	[InlineData(true, 4294967295UL)]
+	[InlineData(false, 18446744073709551615UL)]
+	public void NarrowSignRange_SpanningZeroDoesNotNarrow(bool is32Bit, ulong expectedMax)
+	{
+		var value = new BitValue(is32Bit);
+
+		value.NarrowSignRange(-5, 10);
+
+		Assert.Equal(0UL, value.MinValue);
+		Assert.Equal(expectedMax, value.MaxValue);
+	}
+
+	[Fact]
 	public void NarrowMax1Then0()
 	{
 		var bitValue = new BitValue(true);

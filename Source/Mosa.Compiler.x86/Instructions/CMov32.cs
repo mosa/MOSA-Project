@@ -38,8 +38,7 @@ public sealed class CMov32 : X86Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append8Bits(0x0F);
-			opcodeEncoder.Append4Bits(0b0100);
+			opcodeEncoder.Append12Bits(0x0F4);
 			opcodeEncoder.Append4Bits(GetConditionCode(node.ConditionCode));
 			opcodeEncoder.Append2Bits(0b11);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);

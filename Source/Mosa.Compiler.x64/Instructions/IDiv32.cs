@@ -46,14 +46,10 @@ public sealed class IDiv32 : X64Instruction
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
 		opcodeEncoder.SuppressByte(0x40);
-		opcodeEncoder.Append4Bits(0b0100);
-		opcodeEncoder.Append1Bit(0b0);
-		opcodeEncoder.Append1Bit(0b0);
-		opcodeEncoder.Append1Bit(0b0);
+		opcodeEncoder.Append7Bits(0b0100000);
 		opcodeEncoder.Append1Bit(node.Operand3.Register.RegisterCode >> 3);
 		opcodeEncoder.Append8Bits(0xF7);
-		opcodeEncoder.Append2Bits(0b11);
-		opcodeEncoder.Append3Bits(0b111);
+		opcodeEncoder.Append5Bits(0b11111);
 		opcodeEncoder.Append3Bits(node.Operand3.Register.RegisterCode);
 
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());

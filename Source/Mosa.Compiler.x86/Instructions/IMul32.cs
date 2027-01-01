@@ -43,8 +43,7 @@ public sealed class IMul32 : X86Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append8Bits(0x0F);
-			opcodeEncoder.Append8Bits(0xAF);
+			opcodeEncoder.Append16Bits(0x0FAF);
 			opcodeEncoder.Append2Bits(0b11);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
 			opcodeEncoder.Append3Bits(node.Operand2.Register.RegisterCode);

@@ -9,7 +9,9 @@ namespace Mosa.Compiler.ARM32.Transforms.BaseIR;
 /// </summary>
 public sealed class Compare32x32 : BaseIRTransform
 {
-	public Compare32x32() : base(IR.Compare32x32, TransformType.Manual | TransformType.Transform)
+	public static readonly Compare32x32 Instance = new();
+
+	private Compare32x32() : base(IR.Compare32x32, TransformType.Manual | TransformType.Transform)
 	{
 	}
 
@@ -25,8 +27,7 @@ public sealed class Compare32x32 : BaseIRTransform
 		operand1 = MoveConstantToRegister(transform, context, operand1);
 		operand2 = MoveConstantToRegisterOrImmediate(transform, context, operand2);
 
-		context.SetInstruction(ARM32.Cmp, condition, null, operand1, operand2);
-		context.AppendInstruction(ARM32.Mov, condition, result, Operand.Constant32_1);
-		context.AppendInstruction(ARM32.Mov, condition.GetOpposite(), result, Operand.Constant32_0);
+		context.SetInstruction(ARM32.Cmp, ConditionCode.Always, null, operand1, operand2);
+		MaterializeCondition(context, transform, condition, result);
 	}
 }

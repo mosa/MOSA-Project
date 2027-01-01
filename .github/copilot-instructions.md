@@ -24,7 +24,24 @@ These rules apply to all Copilot/AI-assisted code changes in this repository:
   - `Mosa.Compiler.x64/Instructions/`
   - `Mosa.Compiler.ARM32/Instructions/`
   - `Mosa.Compiler.ARM64/Instructions/`
-- **Do not modify `Mosa.UnitTests` code**: Unit tests in the `Mosa.UnitTests` namespace are intentionally written to exercise specific compiler code paths and transformations. Their logic may appear unconventional or inefficient — that is by design. Preserve all unit test code as-is.
+- **Preserve the intent of `Mosa.UnitTests`**: These tests are designed to exercise specific compiler code paths and transformations, so do not change or remove existing test logic, inputs, or expectations merely to make a compiler change pass. It is okay to add new tests or expand existing tests with additional cases, provided their existing coverage and intent are preserved.
+- **Driver interrupt handlers**: Do not allocate managed memory on the device-driver IRQ path, including methods called by a handler. Defer allocation to worker context; an exception requires an explicit GC-coordination design.
+
+## Work order
+
+- Implement and validate code before updating documentation, CI configuration, or status/plan files.
+- Treat documentation as a separate, later pass; update it only when explicitly requested. Never pause implementation work to update documentation.
+- **Code first, docs later**: Default to implementing and validating code only. Do not update documentation, README/.rst files, CI workflows, or plan files as part of a code change unless the request explicitly asks for them. Note any docs/CI updates the change will eventually need in a short "Docs/CI to update later" list at the end of your summary. Documentation and CI updates happen in separate, later passes when requested. Tests that prove the code works are not deferred.
+
+## Fast compiler validation
+
+From the repository root, use PowerShell and the .NET SDK; QEMU is required for execution:
+
+- `./Diagnostics/DeveloperValidation/QuickValidation.ps1` builds the necessary projects, compiles one x86 method and runs its tests in QEMU. Set `-CompileFilter 'Type::Method'`, `-TestFilter 'Type.Method'` and `-Optimization 0` through `9` as needed.
+- `./Diagnostics/DeveloperValidation/QuickValidation.ps1 -CompileOnly -Platforms x86,x64,ARM32` checks compilation only. It does not link, run code or compile dependencies as a test; use a bootable entry assembly for direct `-compile-filter` calls.
+- `./Diagnostics/DeveloperValidation/DirectIRValidation.ps1` verifies the x86 direct-IR test extension, including failures. See `Source/Docs/unit-tests.rst` for custom stages and `-OutputRoot` isolation.
+- Test filters restrict execution, not full-image compilation. Unmatched filters fail. QuickValidation executes x86 only; its x64 and ARM32 compile checks are not execution tests. Separate experimental x64, ARM32, and ARM64 host-driven runners exist; see `Source/Docs/unit-tests.rst` for their requirements and limitations.
+- For generated code, run the source generator from `Source` with `--architecture x86` (or `IR`, `x64`, `ARM32`, `ARM64`) to limit changes to one target.
 
 ---
 
@@ -34,9 +51,9 @@ These rules apply to all Copilot/AI-assisted code changes in this repository:
 /
 ├── .github/workflows/   # CI definitions (builds.yml, docs.yml)
 ├── Demos/               # Demo project templates
+├── Mosa.sln             # Main solution (Windows + Linux)
+├── Mosa.Linux.sln       # Linux-specific solution
 ├── Source/              # All C# source code
-│   ├── Mosa.sln         # Main solution (Windows + Linux)
-│   ├── Mosa.Linux.sln   # Linux-specific solution
 │   ├── Directory.Build.props  # Shared build settings (TargetFramework, OutputPath, etc.)
 │   ├── Mosa.Compiler.*  # Compiler core libraries
 │   ├── Mosa.Kernel.BareMetal*  # Bare-metal kernel and platform-specific parts
@@ -48,7 +65,7 @@ These rules apply to all Copilot/AI-assisted code changes in this repository:
 │   ├── Mosa.Tool.*      # Developer tools (Launcher GUI, Explorer, Debugger, Compiler CLI)
 │   ├── Mosa.Utility.*   # Shared utility libraries
 │   ├── Mosa.UnitTests*  # Bare-metal unit test suites
-│   ├── Mosa.BareMetal.* # Demo OS images (CoolWorld, TestWorld, Starter, etc.)
+│   ├── Mosa.BareMetal.* # Demo OS images (Nova, TestWorld, Starter, etc.)
 │   └── Docs/            # reStructuredText documentation (Sphinx)
 ├── Tests/               # Test runner scripts
 ├── Tools/               # External tools (QEMU, 7-Zip, NASM, etc.) used at runtime
@@ -56,6 +73,12 @@ These rules apply to all Copilot/AI-assisted code changes in this repository:
 ```
 
 All projects output to `../../bin` (relative to `Source/`) via `Directory.Build.props`.
+
+---
+
+## Project Specifications
+
+Detailed subsystem specifications are maintained centrally under `Source/Specifications/` rather than in individual project folders. Before implementing or changing behavior, inspect the relevant specifications there and follow their requirements and invariants.
 
 ---
 
@@ -67,14 +90,16 @@ All projects output to `../../bin` (relative to `Source/`) via `Directory.Build.
 | `Mosa.Kernel.BareMetal*` | Platform-agnostic kernel + platform-specific parts (`Intel`, `x86`, `x64`, `ARM32`, `ARM64`) |
 | `Mosa.Runtime*` | Runtime primitives per platform |
 | `Mosa.Korlib` + `Mosa.Plug.Korlib*` | Standard library + intrinsics/plugs |
+| `Mosa.TinyCoreLib` + `Mosa.UnitTests.TinyCoreLib` | Alternative small core library and its bare-metal tests |
 | `Mosa.DeviceSystem` + `Mosa.DeviceDriver` | Abstraction + implementations |
 | `Mosa.Tool.Launcher` | Avalonia-based GUI launcher |
 | `Mosa.Tool.Launcher.Console` | CLI launcher (used in CI tests) |
 | `Mosa.Tool.Explorer` + `.Avalonia` | IR/code explorer |
 | `Mosa.Tool.Debugger` | QEMU-based GDB debugger |
 | `Mosa.Utility.UnitTests` | Unit test runner utility |
-| `Mosa.UnitTests` | Bare-metal unit tests (run via `Mosa.Utility.UnitTests`) |
-| `Mosa.BareMetal.*` | Demo images: `CoolWorld`, `TestWorld`, `Starter` per platform |
+| `Mosa.UnitTests` | Standard bare-metal unit tests (run via `Mosa.Utility.UnitTests`) |
+| `Mosa.UnitTests.Fuzzy` | Opt-in fuzzy bare-metal unit tests (`-fuzzy`) |
+| `Mosa.BareMetal.*` | Demo images: `Nova`, `TestWorld`, `Starter` per platform |
 | `Mosa.Workspace.*` | Experimental/playground projects |
 
 ---
@@ -83,7 +108,7 @@ All projects output to `../../bin` (relative to `Source/`) via `Directory.Build.
 
 ### Prerequisites
 
-- **.NET 10 SDK** (preferred) or .NET 9 SDK – the project targets `net10.0` with `<RollForward>major</RollForward>` in `Directory.Build.props`. For local development, install the .NET 10 SDK. The CI installs the .NET 9 SDK and relies on roll-forward to reach net10.0.
+- **.NET 10 SDK or a later compatible SDK**: the projects target `net10.0`. Runtime `RollForward` does not enable the .NET 9 SDK to build a .NET 10 target.
 - On Windows: MSBuild + NuGet CLI (for packaging/nuspec operations)
 - On Linux/macOS: `dotnet` CLI only
 
@@ -94,13 +119,13 @@ All projects output to `../../bin` (relative to `Source/`) via `Directory.Build.
 Compile.bat
 
 # Build using dotnet CLI (cross-platform)
-dotnet build Source/Mosa.sln
+dotnet build Mosa.sln
 
 # Linux-specific (excludes Windows-only tools)
-dotnet build Source/Mosa.Linux.sln
+dotnet build Mosa.Linux.sln
 
 # Restore packages first if needed
-dotnet restore Source/Mosa.sln
+dotnet restore Mosa.sln
 ```
 
 Build output goes to `bin/` at the repo root.
@@ -121,7 +146,7 @@ Build output goes to `bin/` at the repo root.
 Standard xUnit tests exist in `Mosa.Compiler.Common.xUnit` and `Mosa.Compiler.Framework.xUnit`:
 
 ```bash
-dotnet test Source/Mosa.sln
+dotnet test Mosa.sln
 ```
 
 ### Bare-Metal Unit Tests (CI-style)
@@ -161,7 +186,7 @@ Defined in `.github/workflows/builds.yml`. Key jobs:
 | `linux-x64-compile-test` / `linux-arm32-compile-test` | Linux | Compilation-only tests for x64 and ARM32 targets |
 | `windows-build-packaging` | Windows | Creates NuGet packages (only on push to `master`) |
 
-The CI uses `dotnet-version: "9.0.x"` with `RollForward=major` enabling net10.0.
+The workflow installs the .NET 10 SDK required to build the `net10.0` projects.
 
 ---
 
@@ -178,6 +203,9 @@ Defined in `Source/.editorconfig`:
 - **File header**: every `.cs` file must start with: `// Copyright (c) MOSA Project. Licensed under the New BSD License.`
 - **Nullable**: disabled project-wide
 - **ImplicitUsings**: enabled
+- **Naming**: Use PascalCase for namespaces, types, methods, and properties; use camelCase for parameters and local variables. Follow the surrounding code for fields and existing architecture or acronym spelling, and use descriptive names.
+
+For readability, group related variable declarations and assignments, then leave a blank line before the next logical step. Leave a blank line after a closing brace before the next statement or clause, except when an `else` follows. Follow the surrounding code's style when making changes.
 
 ---
 
@@ -201,6 +229,10 @@ Key namespaces/classes:
 - `Mosa.Compiler.Framework.Context` – represents a position in the instruction stream
 - `Mosa.Compiler.MosaTypeSystem` – MOSA's type system (wraps `dnlib`)
 - `Mosa.Compiler.Framework.IR` – IR instruction definitions
+- `Mosa.Compiler.Framework.Stages.BitTrackerStage` – per-method stage that propagates value range and known-bit information; see **BitTracker Stage** section below
+- `Mosa.Compiler.Framework.Stages.BitTrackerOperations` – stateless, node-free operation logic for BitTrackerStage; unit-tested in `Mosa.Compiler.Framework.xUnit/BitTrackerOperationsTests.cs`
+- `Mosa.Compiler.Framework.BitValue` – the value/bit-range lattice type used throughout the BitTracker subsystem
+- `Mosa.Compiler.Common.IntegerTwiddling` – carry/overflow predicate helpers used by BitTrackerOperations
 
 Optimization levels (set via `-oN`):
 - `-o0` = no optimizations
@@ -218,6 +250,12 @@ Plugs are decorated with `[MethodPlug]` attributes and live in `Mosa.Plug.Korlib
 
 ---
 
+## TinyCoreLib
+
+`Mosa.TinyCoreLib` is a separate, incomplete core library; it has not yet replaced `Mosa.Korlib`. Bare-metal projects disable implicit framework references, so do not assume desktop .NET APIs or behavior are available. Check the actual implementation and platform plugs before using or changing an API. Tests specific to this library belong in `Mosa.UnitTests.TinyCoreLib`; host tests and bare-metal execution validate different things. See `Source/Docs/create-core-library.rst` for existing limitations.
+
+---
+
 ## Adding New Code
 
 When adding new files to existing projects:
@@ -225,18 +263,280 @@ When adding new files to existing projects:
 1. Add the file to the appropriate `Source/Mosa.*` project directory — `.csproj` files usually include all `*.cs` files implicitly.
 2. Ensure the file header is present: `// Copyright (c) MOSA Project. Licensed under the New BSD License.`
 3. Use tabs for indentation, not spaces.
-4. Build with `dotnet build Source/Mosa.sln` to verify no compilation errors.
+4. Build with `dotnet build Mosa.sln` to verify no compilation errors.
 5. If adding a new compiler transform, inherit from `BaseTransform` and register it in the appropriate stage.
 6. If adding new unit tests (xUnit), add them to `Mosa.Compiler.Common.xUnit` or `Mosa.Compiler.Framework.xUnit`.
-7. If adding new bare-metal test cases, add them to `Mosa.UnitTests` following the existing pattern with `[MosaUnitTest]` attributes.
+7. If adding new bare-metal test cases, add them to `Mosa.UnitTests` following the existing pattern with `[MosaUnitTest]` attributes. Put slow fuzzy tests in `Mosa.UnitTests.Fuzzy`, which is built and run separately with `-fuzzy`.
+8. If adding a new setting to `MosaSettings` or `CommandLineArguments`, also add the corresponding entry to `Docs/command-line-arguments.rst`.
+
+---
+
+## BitTracker Stage
+
+`BitTrackerStage` (`Mosa.Compiler.Framework/Stages/BitTrackerStage.cs`) is a per-method optimization stage that propagates **value range and known-bit information** through the instruction stream. This extra knowledge enables downstream constant folding, branch elimination, and instruction simplification.
+
+### Architecture
+
+The stage is split across two files:
+
+| File | Role |
+|---|---|
+| `BitTrackerStage.cs` | Stage driver: iterates virtual registers, calls per-instruction visitors, folds constants, eliminates dead branches |
+| `BitTrackerOperations.cs` | Pure static operation logic: takes `BitValue` operands directly — no `Node` dependency — making it fully unit-testable in isolation |
+
+The stage runs iteratively (up to 10 passes) until all virtual registers are `IsStable`, to handle SSA phi-nodes and other circular dependencies.
+
+### `BitValue` — the information lattice
+
+`BitValue` (`Mosa.Compiler.Framework/BitValue.cs`) tracks what is known about a virtual register's value at compile time. All mutations are monotone — they can only **narrow** the range, never widen it.
+
+Key properties:
+
+| Property | Type | Meaning |
+|---|---|---|
+| `BitsSet` / `BitsSet32` | `ulong` / `uint` | Bits that are definitely 1 |
+| `BitsClear` / `BitsClear32` | `ulong` / `uint` | Bits that are definitely 0 |
+| `BitsKnown` | `ulong` | `BitsSet \| BitsClear` — union of all known bits |
+| `MinValue` / `MaxValue` | `ulong` | Inclusive unsigned value range |
+| `Is32Bit` / `Is64Bit` | `bool` | Whether this is a 32-bit or 64-bit register |
+| `IsResolved` | `bool` | True when `MinValue == MaxValue` or all bits are known |
+| `IsStable` | `bool` | True when no further narrowing is expected |
+| `AreLower32BitsKnown` | `bool` | All 32 low bits known |
+| `AreAll64BitsKnown` | `bool` | All 64 bits known |
+| `IsZero` / `IsOne` / `IsZeroOrOne` | `bool` | Convenience predicates |
+
+Key mutation methods (all return `this` for fluent chaining):
+
+```csharp
+result.SetValue(ulong value)          // Set exact known constant
+result.SetValue(bool value)           // Set 0 or 1
+result.NarrowMin(ulong min)           // Raise the lower bound
+result.NarrowMax(ulong max)           // Lower the upper bound
+result.NarrowSetBits(ulong bits)      // Intersect known-set bits
+result.NarrowClearBits(ulong bits)    // Intersect known-clear bits
+result.NarrowToBoolean()              // Constrain to {0, 1}: MaxValue=1, BitsClear=~1ul
+result.Narrow(BitValue other)         // Apply all narrowing from another BitValue
+result.SetStable()                    // Mark as stable (unconditionally)
+result.SetStable(BitValue a)          // Mark stable only if `a` is stable
+result.SetStable(BitValue a, b)       // Mark stable only if both are stable
+result.SetStable(BitValue a, b, c)    // Mark stable only if all three are stable
+```
+
+Constructors:
+```csharp
+new BitValue(bool is32Bit)              // Unresolved, unstable
+new BitValue(bool is32Bit, ulong value) // Fully known constant, stable
+```
+
+### `IntegerTwiddling` — overflow/carry predicates
+
+`IntegerTwiddling` (`Mosa.Compiler.Common/IntegerTwiddling.cs`) provides all carry/overflow detection used by `BitTrackerOperations`.
+
+| Method | Semantics |
+|---|---|
+| `IsAddUnsignedCarry(uint a, uint b)` | `a + b` overflows 32-bit unsigned |
+| `IsAddUnsignedCarry(ulong a, ulong b)` | `a + b` overflows 64-bit unsigned |
+| `IsAddUnsignedCarry(uint a, uint b, bool carry)` | `a + b + carry` overflows 32-bit unsigned |
+| `IsAddSignedOverflow(int a, int b)` | `a + b` overflows 32-bit signed |
+| `IsAddSignedOverflow(long a, long b)` | `a + b` overflows 64-bit signed |
+| `IsSubUnsignedCarry(uint a, uint b)` | `b > a` (borrow: unsigned subtraction underflows) |
+| `IsSubUnsignedCarry(ulong a, ulong b)` | `b > a` (borrow: 64-bit) |
+| `IsSubSignedOverflow(int a, int b)` | **`a + b` signed overflow** — note: despite the name, this checks signed overflow for the equivalent addition `a + b`, consistent with how x86/x64 OF is computed for SUB. Use it for `SubOverflowOut` instructions. |
+| `IsSubSignedOverflow(long a, long b)` | Same, 64-bit |
+
+> **Important gotcha**: `IsSubSignedOverflow(a, b)` does **not** test whether `a - b` overflows in the intuitive sense. It tests whether `a + b` overflows signed, which matches the hardware overflow flag for subtraction. So `IsSubSignedOverflow(int.MinValue, -1)` returns `true` (int.MinValue + (-1) underflows), while `IsSubSignedOverflow(int.MaxValue, -1)` returns `false`.
+
+### Dual-result instructions
+
+Instructions with two result operands (`result` = value, `result2` = flag) use a dedicated `BitTrackerOperations` method with signature:
+
+```csharp
+public static void XxxOut32(BitValue result, BitValue result2, BitValue value1, BitValue value2)
+```
+
+The handler in `BitTrackerStage` passes both result `BitValue`s:
+
+```csharp
+private static void AddCarryOut32(Node node)
+{
+    BitTrackerOperations.AddCarryOut32(node.Result.BitValue, node.Result2.BitValue,
+        node.Operand1.BitValue, node.Operand2.BitValue);
+}
+```
+
+The flag (`result2`) is modelled at three levels of precision:
+1. **Both operands fully known** → compute exact flag value with `result2.SetValue(bool)`
+2. **Range analysis proves flag impossible** → `result2.SetValue(0)`
+3. **Range analysis proves flag certain** → `result2.SetValue(1)`
+4. **Uncertain** → `result2.NarrowToBoolean().SetStable(value1, value2)`
+
+Currently registered dual-result instructions and their flag semantics:
+
+| Instruction | `result2` flag | Detection method |
+|---|---|---|
+| `AddCarryOut32/64` | Unsigned carry from addition | `IsAddUnsignedCarry` |
+| `AddOverflowOut32/64` | Signed overflow from addition | `IsAddSignedOverflow` |
+| `SubCarryOut32/64` | Unsigned borrow from subtraction (`op2 > op1`) | `IsSubUnsignedCarry` |
+| `SubOverflowOut32/64` | Signed overflow (via `IsSubSignedOverflow`, which checks `a+b` signed overflow) | `IsSubSignedOverflow` |
+
+### Adding a new `BitTrackerOperations` entry
+
+1. Add a `public static void` method to `BitTrackerOperations.cs`. Single-result instructions receive `(BitValue result, BitValue value1, ...)`. Dual-result instructions receive `(BitValue result, BitValue result2, BitValue value1, ...)`.
+2. Add a private static dispatch method in `BitTrackerStage.cs` that unpacks the `Node` and calls the operation.
+3. Register the dispatch method in `BitTrackerStage.Initialize()` with `Register(IR.InstructionName, MethodName)`.
+4. Add a corresponding xUnit test class to `Mosa.Compiler.Framework.xUnit/BitTrackerOperationsTests.cs`. Each class is named `BitTracker_<InstructionName>Tests`. Cover: both operands fully known (no-flag case and flag case), zero/identity operands, range provably no-flag, range always-flag, uncertain range, min/max narrowing.
+
+### Standard operation pattern
+
+```csharp
+public static void Add32(BitValue result, BitValue value1, BitValue value2)
+{
+    if (value1.AreLower32BitsKnown && value2.AreLower32BitsKnown)
+    {
+        result.SetValue(value1.BitsSet32 + value2.BitsSet32);  // exact constant
+    }
+    else if (value1.AreLower32BitsKnown && value1.BitsSet32 == 0)
+    {
+        result.Narrow(value2).SetStable(value2);               // identity: 0 + x = x
+    }
+    else if (!IntegerTwiddling.IsAddUnsignedCarry((uint)value1.MaxValue, (uint)value2.MaxValue))
+    {
+        result                                                  // range: no overflow possible
+            .NarrowMin(value1.MinValue + value2.MinValue)
+            .NarrowMax(value1.MaxValue + value2.MaxValue)
+            .SetStable(value1, value2);
+    }
+    else
+    {
+        result.SetStable(value1, value2);                      // unknown, just mark stable
+    }
+}
+```
 
 ---
 
 ## Known Caveats
 
+- **ARM64 status**: ARM64 compiler, runtime, and exception support are experimental and not at ARM32 parity. Its host-driven non-fuzzy tests can run in QEMU with UEFI, but do not imply a supported full kernel, Nova boot, or SMP path. `throw;` rethrows are not currently supported, and interrupt/scheduler preservation of floating-point and SIMD state remains unresolved. See `Source/Docs/unit-tests.rst` and `Diagnostics/DeveloperValidation/README.rst` for current validation scope.
 - **Mosa.sln vs Mosa.Linux.sln**: On Linux, use `Mosa.Linux.sln` because some Windows-only tools (e.g., WinForms-based tools) are excluded.
 - **QEMU required for functional/unit tests**: Bare-metal tests and demo tests require QEMU to be installed and in `PATH`.
 - **bin/ directory**: All build outputs land in the repo-root `bin/` directory. This is intentional and gitignored.
 - **Tools/ directory**: Contains pre-built third-party tools (QEMU, NASM, 7-zip, etc.) used by the launcher at runtime — do not confuse with `Mosa.Tool.*` source projects.
 - **Nullable disabled**: The project deliberately disables nullable reference type checks (`<Nullable>disable</Nullable>`). Do not enable it per-file without a broader plan.
-- **net10.0 targeting**: The project targets `net10.0` with `<RollForward>major</RollForward>` in `Directory.Build.props`. For local development, the .NET 10 SDK is preferred. The CI installs the .NET 9 SDK and relies on roll-forward.
+- **net10.0 targeting**: Use a .NET SDK that supports `net10.0`; runtime roll-forward does not change SDK target support.
+
+---
+
+## Linker Metadata Emission Pattern
+
+All runtime metadata tables are emitted as binary linker symbols using a consistent pattern. Every method that emits a table follows these rules:
+
+### Idempotency guard
+Symbols that may be requested multiple times (e.g., method definitions referenced from both a type table and an interface table) must check for an existing symbol before emitting:
+
+```csharp
+var symbol = Linker.GetSymbol(symbolName);
+if (symbol.Size != 0)
+    return symbol;
+```
+
+### Emitting a table
+1. Call `Linker.DefineSymbol(name, SectionKind.ROData, TypeLayout.NativePointerAlignment, size)` -- pass `0` for `size` when the total is not known up front (the stream grows dynamically).
+2. Wrap the symbol's stream in a `BinaryWriter`.
+3. Write each field in order, annotated with numbered comments (`// 1.`, `// 2.`, etc.) matching the layout in `Docs/runtime-tables.rst`.
+4. For **pointer fields**: always call `Linker.Link(...)` first (registers the fixup at the current stream position), then call `writer.WriteZeroBytes(NativePointerSize)` to advance the stream. The zero bytes are a placeholder -- the linker fills in the real address at link time.
+5. For **scalar fields** (counts, flags, sizes): call `writer.Write(value, NativePointerSize)` directly -- no `Linker.Link` needed.
+6. If a count field appears before the items it counts (and the count is not known in advance), write a zero placeholder, iterate the items, then seek back with `writer.SetPosition(offset)` and overwrite the count.
+
+### Linking to another symbol
+```csharp
+// Conditional pointer field -- null if condition not met, zero placeholder always written
+if (someCondition)
+{
+    Linker.Link(LinkType.AbsoluteAddress, NativePatchType, fromSymbol, writer.GetPosition(), toSymbolOrName, 0);
+}
+writer.WriteZeroBytes(NativePointerSize);
+```
+
+### Key types and members
+- `Linker.DefineSymbol(name, section, alignment, size)` -- creates or retrieves a writable symbol
+- `Linker.GetSymbol(name)` -- retrieves an existing symbol (size == 0 means not yet defined)
+- `Linker.Link(LinkType, PatchType, fromSymbol, offset, toSymbol/name, addend)` -- registers an address fixup
+- `NativePointerSize` -- pointer width in bytes for the current target (4 or 8)
+- `NativePatchType` -- the correct relocation type for the current target
+- `writer.GetPosition()` -- current byte offset into the symbol's stream (used as the fixup offset)
+- `writer.WriteZeroBytes(n)` -- advance stream by `n` zero bytes
+- `writer.SetPosition(offset)` -- seek to a specific offset for back-patching
+- Symbol name constants live in `Mosa.Compiler.Framework.Metadata` (e.g., `Metadata.TypeDefinition`, `Metadata.MethodDefinition`, `Metadata.ProtectedRegionTable`, `Metadata.GCData`)
+
+### Example skeleton
+```csharp
+private LinkerSymbol CreateFooTable(MosaFoo foo)
+{
+    var symbolName = Metadata.FooTable + foo.FullName;
+    var symbol = Linker.GetSymbol(symbolName);
+    if (symbol.Size != 0)
+        return symbol;
+
+    symbol = Linker.DefineSymbol(symbolName, SectionKind.ROData, TypeLayout.NativePointerAlignment, 0);
+    var writer = new BinaryWriter(symbol.Stream);
+
+    // 1. Count
+    writer.Write((uint)foo.Items.Count, NativePointerSize);
+
+    // 2. Pointer to Name
+    Linker.Link(LinkType.AbsoluteAddress, NativePatchType, symbol, writer.GetPosition(), nameSymbol, 0);
+    writer.WriteZeroBytes(NativePointerSize);
+
+    return symbol;
+}
+```
+
+---
+
+## Compiler Pipeline Extension Points
+
+The compiler has two nested pipelines, each with a distinct base class.
+
+### Per-application stages (`BaseCompilerStage`)
+Run once for the entire compilation (e.g., emitting global metadata tables, linking symbol tables). Override `Setup()`, `Finalization()`, or both. Register in `Compiler.ExtendCompilerPipeline()` in `Mosa.Compiler.Framework/Compiler.cs`.
+
+```csharp
+public sealed class MyCompilerStage : BaseCompilerStage
+{
+    protected override void Finalization()
+    {
+        // runs after all methods have been compiled
+    }
+}
+```
+
+### Per-method stages (`BaseMethodCompilerStage`)
+Run once per method. Override `Initialize()`, `Run()`, and `Finish()`. Register in `Compiler.ExtendMethodCompilerPipeline()` in `Compiler.cs`.
+
+```csharp
+public class MyMethodStage : BaseMethodCompilerStage
+{
+    protected override void Run()
+    {
+        // operates on BasicBlocks, MethodCompiler, etc.
+    }
+}
+```
+
+### Stage ordering
+- Method pipeline stages that need resolved native code offsets (e.g., safepoint table emission, protected region layout) must be placed **after** `CodeGenerationStage` in the pipeline. Instruction offsets are not valid before that point.
+- Use the existing stages as ordering anchors. In `ExtendMethodCompilerPipeline`, insert after `CodeGenerationStage` for post-codegen work:
+  ```csharp
+  pipeline.InsertAfterFirst<CodeGenerationStage>(new SafePointLayoutStage());
+  ```
+- Per-application stages that emit cross-method tables (e.g., `MetadataStage`) run in `Finalization()` after all per-method work is complete.
+
+### GC Safepoint infrastructure
+The safepoint system spans two stages:
+- `SafePointStage` (`BaseMethodCompilerStage`) -- inserts `IR.SafePoint` instructions at the prologue and every loop backedge, then annotates each with its live GC-root physical register operands via backward dataflow.
+- `SafePointLayoutStage` (`BaseMethodCompilerStage`, post-codegen) -- reads resolved offsets from the instruction stream, collects `SafePointEntry` records into `MethodData.SafePointEntries`, builds the whole-method GC stack map into `MethodData.GCStackEntries`, and emits the `$SafePointTable$`, `$GCStackData$`, and `$GCData$` linker symbols. `MetadataStage` then links the method definition's GC Data pointer to `$GCData$`.
+
+- @azure Rule - Use Azure Tools - When handling requests related to Azure, always use your tools.
+- @azure Rule - Use Azure Best Practices - When handling requests related to Azure, always invoke your `azmcp_bestpractices_get` tool first.
+- @azure Rule - Enable Best Practices - If you do not have an `azmcp_bestpractices_get` tool ask the user to enable it.

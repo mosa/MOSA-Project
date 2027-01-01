@@ -6,7 +6,9 @@ namespace Mosa.Compiler.Framework.Transforms.Optimizations.Auto.ConstantFolding;
 
 public sealed class Neg64 : BaseTransform
 {
-	public Neg64() : base(IR.Neg64, TransformType.Auto | TransformType.Optimization, 100)
+	public static readonly Neg64 Instance = new();
+
+	private Neg64() : base(IR.Neg64, TransformType.Auto | TransformType.Optimization, 100)
 	{
 	}
 
@@ -24,8 +26,8 @@ public sealed class Neg64 : BaseTransform
 
 		var t1 = context.Operand1;
 
-		var e1 = Operand.CreateConstant(To32(t1));
+		var e1 = Operand.CreateConstant(Neg64(ToSigned64(t1)));
 
-		context.SetInstruction(IR.Move32, result, e1);
+		context.SetInstruction(IR.Move64, result, e1);
 	}
 }

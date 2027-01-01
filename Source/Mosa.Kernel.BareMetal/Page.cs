@@ -4,6 +4,7 @@ using Mosa.Runtime;
 
 namespace Mosa.Kernel.BareMetal;
 
+[NoSafePoint]
 public static class Page
 {
 	public static uint Shift => Platform.PageTable.GetPageShift();
@@ -14,11 +15,9 @@ public static class Page
 
 	public static Pointer ClearPage(Pointer page)
 	{
-		var writes = Size / 4;
-
-		for (var i = 0u; i < writes; i += 4)
+		for (var offset = 0u; offset < Size; offset += sizeof(uint))
 		{
-			page.Store32(i, 0);
+			page.Store32(offset, 0);
 		}
 
 		return page;

@@ -25,8 +25,7 @@ public sealed class Xorps : X86Instruction
 		System.Diagnostics.Debug.Assert(node.Result.Register == node.Operand1.Register);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
-		opcodeEncoder.Append8Bits(0x66);
-		opcodeEncoder.Append8Bits(0x57);
+		opcodeEncoder.Append16Bits(0x6657);
 		opcodeEncoder.Append2Bits(0b11);
 		opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);
 		opcodeEncoder.Append3Bits(node.Operand2.Register.RegisterCode);

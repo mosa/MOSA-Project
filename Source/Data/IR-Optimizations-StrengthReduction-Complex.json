@@ -39,7 +39,7 @@
 			"SubName": "RemUnsigned",
 			"Expression": "IR.Compare32x## {==} (IR.RemUnsigned## a 2) 0",
 			"Filter": "",
-			"Result": "(IR.And## a [To##(1)])",
+			"Result": "(IR.And## (IR.Not## a) [To##(1)])",
 			"Variations": "Yes"
 		},
 		{
@@ -48,78 +48,60 @@
 			"SubName": "RemUnsigned",
 			"Expression": "IR.Compare64x## {==} (IR.RemUnsigned## a 2) 0",
 			"Filter": "",
-			"Result": "(IR.And## a [To##(1)])",
+			"Result": "(IR.And## (IR.Not## a) [To##(1)])",
 			"Variations": "Yes"
 		},
 		{
 			"Type": "StrengthReduction",
-			"Name": "Compare32x##",
-			"SubName": "DivUnsignedRange",
-			"Expression": "IR.Compare32x## {==} (IR.DivUnsigned## a X) Y",
-			"Filter": "IsResolvedConstant(Y) & IsResolvedConstant(X) & !IsZero(X)",
-			"Result": "(IR.Compare32x## {< u} (IR.Sub## a [MulUnsigned##(To##(X),To##(Y))]) X)",
-			"Variations": "Yes"
-		},
-		{
-			"Type": "StrengthReduction",
-			"Name": "Compare64x##",
-			"SubName": "DivUnsignedRange",
-			"Expression": "IR.Compare64x## {==} (IR.DivUnsigned## a X) Y",
-			"Filter": "IsResolvedConstant(Y) & IsResolvedConstant(X) & !IsZero(X)",
-			"Result": "(IR.Compare64x## {< u} (IR.Sub## a [MulUnsigned##(To##(X),To##(Y))]) X)",
-			"Variations": "Yes"
-		},
-		{
-			"Type": "StrengthReduction",
-			"Name": "UselessAnd##",
-			"SubName": "ShiftRight##",
+			"Name": "ShiftRight##",
+			"SubName": "UselessAnd##",
 			"Expression": "IR.ShiftRight## (IR.And## a X) N",
-			"Filter": "IsConstant(X) & IsConstant(N) & !IsZero(N) & IsLessOrEqual(GetHighestSetBitPosition(To##(X)),To##(N))",
+			"Filter": "IsResolvedConstant(X) & IsResolvedConstant(N) & IsLessThan(To64(N),##) & IsZero(ShiftRight##(Not##(To##(X)),ToSigned32(N)))",
 			"Result": "(IR.ShiftRight## a N)",
 			"Variations": "Yes"
 		},
 		{
 			"Type": "StrengthReduction",
-			"Name": "UselessOr##",
-			"SubName": "ShiftRight##",
+			"Name": "ShiftRight##",
+			"SubName": "UselessOr##",
 			"Expression": "IR.ShiftRight## (IR.Or## a X) N",
-			"Filter": "IsConstant(X) & IsConstant(N) & !IsZero(N) & IsLessOrEqual(GetHighestSetBitPosition(To##(X)),To##(N))",
+			"Filter": "IsResolvedConstant(X) & IsResolvedConstant(N) & IsLessThan(To64(N),##) & IsZero(ShiftRight##(To##(X),ToSigned32(N)))",
 			"Result": "(IR.ShiftRight## a N)",
 			"Variations": "Yes"
 		},
 		{
 			"Type": "StrengthReduction",
-			"Name": "UselessXor##",
-			"SubName": "ShiftRight##",
+			"Name": "ShiftRight##",
+			"SubName": "UselessXor##",
 			"Expression": "IR.ShiftRight## (IR.Xor## a X) N",
-			"Filter": "IsConstant(X) & IsConstant(N) & !IsZero(N) & IsLessOrEqual(GetHighestSetBitPosition(To##(X)),To##(N))",
+			"Filter": "IsResolvedConstant(X) & IsResolvedConstant(N) & IsLessThan(To64(N),##) & IsZero(ShiftRight##(To##(X),ToSigned32(N)))",
 			"Result": "(IR.ShiftRight## a N)",
 			"Variations": "Yes"
 		},
 		{
 			"Type": "StrengthReduction",
-			"Name": "UselessAnd##",
-			"SubName": "ShiftLeft##",
+			"Name": "ShiftLeft##",
+			"SubName": "UselessAnd##",
 			"Expression": "IR.ShiftLeft## (IR.And## a X) N",
-			"Filter": "IsConstant(X) & IsConstant(N) & !IsZero(N) & IsGreaterOrEqual(CountTrailingZeros(To##(X)),To##(N))",
+			"Filter": "IsResolvedConstant(X) & IsResolvedConstant(N) & IsLessThan(To64(N),##) & IsZero(ShiftLeft##(Not##(To##(X)),ToSigned32(N)))",
 			"Result": "(IR.ShiftLeft## a N)",
 			"Variations": "Yes"
 		},
 		{
 			"Type": "StrengthReduction",
-			"Name": "UselessOr##",
-			"SubName": "ShiftLeft##",
+			"Name": "ShiftLeft##",
+			"SubName": "UselessOr##",
 			"Expression": "IR.ShiftLeft## (IR.Or## a X) N",
-			"Filter": "IsConstant(X) & IsConstant(N) & !IsZero(N) & IsGreaterOrEqual(CountTrailingZeros(To##(X)),To##(N))",
+			"Filter": "IsResolvedConstant(X) & IsResolvedConstant(N) & IsLessThan(To64(N),##) & IsZero(ShiftLeft##(To##(X),ToSigned32(N)))",
 			"Result": "(IR.ShiftLeft## a N)",
 			"Variations": "Yes"
 		},
 		{
 			"Type": "StrengthReduction",
-			"Name": "UselessXor##",
-			"SubName": "ShiftLeft##",
+			"Name": "ShiftLeft##",
+			"SubName": "UselessXor##",
 			"Expression": "IR.ShiftLeft## (IR.Xor## a X) N",
-			"Filter": "IsConstant(X) & IsConstant(N) & !IsZero(N) & IsGreaterOrEqual(CountTrailingZeros(To##(X)),To##(N))",
+			"Filter": "IsResolvedConstant(X) & IsResolvedConstant(N) & IsLessThan(To64(N),##) & IsZero(ShiftLeft##(To##(X),ToSigned32(N)))",
 			"Result": "(IR.ShiftLeft## a N)",
 			"Variations": "Yes"
 		},
@@ -129,7 +111,7 @@
 			"SubName": "",
 			"Expression": "IR.Add32 (IR.ShiftRight32 (IR.ShiftLeft32 x 31) 31) 1",
 			"Filter": "",
-			"Result": "(IR.And32 (IR.Not32 x) [To32(1)])",
+			"Result": "(IR.Add32 (IR.And32 x [To32(1)]) [To32(1)])",
 			"Variations": "Yes"
 		},
 		{

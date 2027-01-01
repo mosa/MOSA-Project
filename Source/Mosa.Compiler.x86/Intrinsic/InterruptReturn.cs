@@ -17,10 +17,7 @@ internal static partial class IntrinsicMethods
 		var esp = transform.PhysicalRegisters.Allocate32(CPURegister.ESP);
 
 		context.SetInstruction(X86.Mov32, esp, v0);
-		context.AppendInstruction(X86.Popad);
-		context.AppendInstruction(X86.Add32, esp, esp, Operand.Constant32_8);
-		context.AppendInstruction(X86.Sti);
-		context.AppendInstruction(X86.IRetd);
+		var returnContext = new Context(context.Node);
 
 		// future - common code (refactor opportunity)
 		context.GotoNext();
@@ -43,5 +40,6 @@ internal static partial class IntrinsicMethods
 		}
 
 		nextBlocks.Clear();
+		AppendInterruptRestore(returnContext, transform);
 	}
 }

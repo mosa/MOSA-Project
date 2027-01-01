@@ -2,6 +2,7 @@
 using System.Diagnostics;
 using System.Text;
 using Avalonia.Controls;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
@@ -12,13 +13,14 @@ using Mosa.Compiler.Framework.Stages;
 using Mosa.Compiler.Framework.Stages.Diagnostic;
 using Mosa.Compiler.MosaTypeSystem;
 using Mosa.Compiler.MosaTypeSystem.CLR;
+using Mosa.Compiler.Platforms;
 using Mosa.Tool.Explorer.Common;
 using Mosa.Tool.Explorer.Common.CompilerStage;
 using Mosa.Tool.Explorer.Common.Stages;
 using Mosa.Utility.Configuration;
-using Timer = System.Timers.Timer;
 using ExplorerCompilerData = Mosa.Tool.Explorer.Common.CompilerInformation;
 using ExplorerMethodData = Mosa.Tool.Explorer.Common.MethodInformation;
+using Timer = System.Timers.Timer;
 
 namespace Mosa.Tool.Explorer.Avalonia;
 
@@ -68,10 +70,7 @@ public partial class MainWindow : Window
 
 		ClearAll();
 
-		PlatformRegistry.Add(new Compiler.x86.Architecture());
-		PlatformRegistry.Add(new Compiler.x64.Architecture());
-		PlatformRegistry.Add(new Compiler.ARM32.Architecture());
-		//PlatformRegistry.Add(new Compiler.ARM64.Architecture());
+		PlatformRegistrations.Register();
 	}
 
 	private void Control_OnLoaded(object _, RoutedEventArgs e)
@@ -84,7 +83,8 @@ public partial class MainWindow : Window
 		var fileName = Path.GetFullPath(mosaSettings.SourceFiles[0]);
 
 		lastOpenedFile = fileName;
-		UpdateSettings(fileName);
+		if (!UpdateSettings(fileName))
+			return;
 		LoadAssembly();
 
 		if (mosaSettings.ExplorerStart)
@@ -128,12 +128,14 @@ public partial class MainWindow : Window
 		ValueNumbering.IsChecked = mosaSettings.ValueNumbering;
 		BitTracker.IsChecked = mosaSettings.BitTracker;
 		LoopRangeTracker.IsChecked = mosaSettings.LoopRangeTracker;
+		LoopStrengthReduction.IsChecked = mosaSettings.LoopStrengthReduction;
 		BinaryCodeGeneration.IsChecked = mosaSettings.EmitBinary;
 		MethodScanner.IsChecked = mosaSettings.MethodScanner;
 		MultiThreading.IsChecked = mosaSettings.Multithreading;
 		TreeFilter.Text = mosaSettings.ExplorerFilter;
 		CodeSizeReduction.IsChecked = mosaSettings.ReduceCodeSize;
-		FullCheckMode.IsChecked = mosaSettings.FullCheckMode;
+		FullCheckMode.IsChecked = mosaSettings.CheckMode;
+		IncludeFuzzyTests.IsChecked = mosaSettings.UnitTestFuzzy;
 
 		Platform.SelectedIndex = mosaSettings.Platform.ToLowerInvariant() switch
 		{
@@ -208,6 +210,7 @@ public partial class MainWindow : Window
 		TwoOptimizationPasses.IsChecked = state;
 		BitTracker.IsChecked = state;
 		LoopRangeTracker.IsChecked = state;
+		LoopStrengthReduction.IsChecked = state;
 		LoopInvariantCodeMotion.IsChecked = state;
 		PlatformOptimizations.IsChecked = state;
 		Devirtualization.IsChecked = state;
@@ -622,7 +625,8 @@ public partial class MainWindow : Window
 		InstructionsStage.SelectedIndex = -1;
 
 		UpdateSettings();
-		UpdateSettings(lastOpenedFile);
+		if (!UpdateSettings(lastOpenedFile))
+			return;
 		LoadAssembly();
 	}
 
@@ -683,11 +687,12 @@ public partial class MainWindow : Window
 
 	private void NotifyEvent(CompilerEvent compilerEvent, string message, int threadID)
 	{
+		if (compilerEvent == CompilerEvent.Diagnostic && !mosaSettings.Diagnostic)
+			return;
+
 		if (compilerEvent != CompilerEvent.Counter)
 		{
-			var newStatus = compilerEvent.ToText();
-			if (!string.IsNullOrWhiteSpace(message))
-				newStatus += $": {message}";
+			var newStatus = CompilerHooks.GetStandardNotifyEventStatus(compilerEvent, message);
 
 			lock (statusLock)
 				status = newStatus;
@@ -1027,6 +1032,7 @@ public partial class MainWindow : Window
 		mosaSettings.Devirtualization = Devirtualization.IsChecked;
 		mosaSettings.BitTracker = BitTracker.IsChecked;
 		mosaSettings.LoopRangeTracker = LoopRangeTracker.IsChecked;
+		mosaSettings.LoopStrengthReduction = LoopStrengthReduction.IsChecked;
 		mosaSettings.LoopInvariantCodeMotion = LoopInvariantCodeMotion.IsChecked;
 		mosaSettings.LongExpansion = LongExpansion.IsChecked;
 		mosaSettings.TwoPassOptimization = TwoOptimizationPasses.IsChecked;
@@ -1034,7 +1040,8 @@ public partial class MainWindow : Window
 		mosaSettings.InlineMethods = Inline.IsChecked;
 		mosaSettings.InlineExplicit = InlineExplicit.IsChecked;
 		mosaSettings.ReduceCodeSize = CodeSizeReduction.IsChecked;
-		mosaSettings.FullCheckMode = FullCheckMode.IsChecked;
+		mosaSettings.CheckMode = FullCheckMode.IsChecked;
+		mosaSettings.UnitTestFuzzy = IncludeFuzzyTests.IsChecked;
 
 		mosaSettings.TraceLevel = 10;
 		//mosaSettings.InlineMaximum = 12;
@@ -1042,11 +1049,33 @@ public partial class MainWindow : Window
 		mosaSettings.MultibootVersion = "v2";
 	}
 
-	private void UpdateSettings(string path)
+	private bool UpdateSettings(string path)
 	{
+		var fuzzyAssembly = mosaSettings.UnitTestFuzzy ? FuzzyTestAssembly.Find(path) : null;
+		if (mosaSettings.UnitTestFuzzy && fuzzyAssembly == null)
+		{
+			SetStatus(FuzzyTestAssembly.MissingMessage);
+			new Window
+			{
+				Title = "MOSA Explorer",
+				SizeToContent = SizeToContent.WidthAndHeight,
+				MaxWidth = 600,
+				WindowStartupLocation = WindowStartupLocation.CenterOwner,
+				Content = new TextBlock
+				{
+					Text = FuzzyTestAssembly.MissingMessage,
+					TextWrapping = global::Avalonia.Media.TextWrapping.Wrap,
+					Margin = new global::Avalonia.Thickness(16)
+				}
+			}.Show(this);
+			return false;
+		}
+
 		// Source Files
 		mosaSettings.ClearSourceFiles();
 		mosaSettings.AddSourceFile(path);
+		if (fuzzyAssembly != null && !string.Equals(Path.GetFullPath(path), fuzzyAssembly, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+			mosaSettings.AddSourceFile(fuzzyAssembly);
 
 		// Search Paths
 		mosaSettings.ClearSearchPaths();
@@ -1055,6 +1084,7 @@ public partial class MainWindow : Window
 		mosaSettings.ResolveFileAndPathSettings();
 		mosaSettings.AddStandardPlugs();
 		mosaSettings.ExpandSearchPaths();
+		return true;
 	}
 
 	private void LoadAssembly()

@@ -15,14 +15,12 @@ internal static partial class IntrinsicMethods
 		var result = context.Result;
 		var operand1 = context.Operand1;
 
-		//transform.SplitOperand(result, out Operand resultLow, out Operand resultHigh);
-
 		var eax = transform.PhysicalRegisters.Allocate32(CPURegister.EAX);
 		var edx = transform.PhysicalRegisters.Allocate32(CPURegister.EDX);
 		var ecx = transform.PhysicalRegisters.Allocate32(CPURegister.ECX);
 
 		context.SetInstruction(X86.Mov32, ecx, operand1);
 		context.AppendInstruction2(X86.RdMSR, eax, edx, ecx);
-		context.AppendInstruction(IR.To64, result, edx, ecx);
+		context.AppendInstruction(IR.To64, result, eax, edx);
 	}
 }

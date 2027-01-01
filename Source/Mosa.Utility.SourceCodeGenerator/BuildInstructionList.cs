@@ -29,7 +29,7 @@ public class BuildInstructionList : BuildBaseTemplate
 		Lines.AppendLine("/// <summary>");
 		Lines.AppendLine($"/// {Platform} Instructions");
 		Lines.AppendLine("/// </summary>");
-		Lines.AppendLine($"public static class {Platform}");
+		Lines.AppendLine($"public static {(Platform == "ARM32" ? "partial " : string.Empty)}class {Platform}");
 		Lines.AppendLine("{");
 
 		foreach (var entry in Entries.Instructions)

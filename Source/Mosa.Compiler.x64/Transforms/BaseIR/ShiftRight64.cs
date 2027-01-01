@@ -9,12 +9,14 @@ namespace Mosa.Compiler.x64.Transforms.BaseIR;
 /// </summary>
 public sealed class ShiftRight64 : BaseIRTransform
 {
-	public ShiftRight64() : base(IR.ShiftRight64, TransformType.Manual | TransformType.Transform)
+	public static readonly ShiftRight64 Instance = new();
+
+	private ShiftRight64() : base(IR.ShiftRight64, TransformType.Manual | TransformType.Transform)
 	{
 	}
 
 	public override void Transform(Context context, Transform transform)
 	{
-		context.ReplaceInstruction(X64.Shr64);
+		context.ReplaceInstruction(context.Operand2.IsConstant || !CpuFeatures.Contains(transform.Compiler.CpuFeatures, CpuFeature.Bmi2) ? X64.Shr64 : X64.Shrx64);
 	}
 }

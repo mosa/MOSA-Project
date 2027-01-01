@@ -13,7 +13,17 @@ internal static partial class IntrinsicMethods
 	private static void Lgdt(Context context, Transform transform)
 	{
 		context.SetInstruction(X64.Lgdt, null, context.Operand1);
+	}
 
-		//context.AppendInstruction(X64.JmpFar);s
+	[IntrinsicMethod("Mosa.Compiler.x64.Intrinsic::Sgdt")]
+	private static void Sgdt(Context context, Transform transform)
+	{
+		context.SetInstruction(X64.Sgdt, null, context.Operand1);
+	}
+
+	[IntrinsicMethod("Mosa.Compiler.x64.Intrinsic::Ltr")]
+	private static void Ltr(Context context, Transform transform)
+	{
+		context.SetInstruction(X64.Ltr, null, context.Operand1);
 	}
 }

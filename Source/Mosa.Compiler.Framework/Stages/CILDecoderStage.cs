@@ -77,6 +77,7 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 			NoRangeCheck = false;
 			NoNullCheck = false;
 			ContrainedType = null;
+			Reset = false;
 		}
 	}
 
@@ -96,9 +97,11 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 
 	private SortedList<int, int> Targets;
 
+	private HashSet<int> ReachableOffsets;
+
 	private readonly Dictionary<MosaMethod, IntrinsicMethodDelegate> InstrinsicMap = new();
 
-	private TraceLog trace;
+	private TraceLog Trace;
 
 	private Operand ReturnOperand;
 
@@ -118,10 +121,10 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 
 	protected override void Run()
 	{
-		if (!MethodCompiler.HasCILStream)
+		if (HasPlatformInstructions || !MethodCompiler.RequiresCILDecoding)
 			return;
 
-		trace = CreateTraceLog(5);
+		Trace = CreateTraceLog(9);
 
 		var prologueBlock = BasicBlocks.CreatePrologueBlock();
 		var startBlock = BasicBlocks.CreateStartBlock();
@@ -135,10 +138,13 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 		CreateReturnOperand();
 
 		CollectTargets();
+		ReachableOffsets = CILReachability.FindReachableOffsets(Method.Code, Method.ExceptionHandlers);
 
 		CreateBasicBlocks();
 
 		CreateHandlersBlocks();
+		AssignExceptionFilterOwnership();
+		AssignProtectedRegionClauses();
 
 		CreateLocalVariables();
 
@@ -158,8 +164,9 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 	protected override void Finish()
 	{
 		Targets = null;
-		trace = null;
+		Trace = null;
 		ReturnOperand = null;
+		ReachableOffsets = null;
 	}
 
 	#endregion Overrides Methods
@@ -311,7 +318,51 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 	{
 		foreach (var target in Targets)
 		{
-			GetOrCreateBlock(target.Key);
+			if (ReachableOffsets.Contains(target.Key))
+				GetOrCreateBlock(target.Key);
+		}
+	}
+
+	private void AssignExceptionFilterOwnership()
+	{
+		foreach (var block in BasicBlocks)
+		{
+			block.ExceptionFilterOwnershipKnown = true;
+
+			for (var clauseIndex = 0; clauseIndex < Method.ExceptionHandlers.Count; clauseIndex++)
+			{
+				var clause = Method.ExceptionHandlers[clauseIndex];
+				if (clause.ExceptionHandlerType != ExceptionHandlerType.Filter
+					|| block.Label < clause.FilterStart.Value || block.Label >= clause.HandlerStart)
+					continue;
+
+				if (block.ExceptionFilterClauseIndex >= 0 && block.ExceptionFilterClauseIndex != clauseIndex)
+					throw new CompilerException($"Overlapping exception filter extents in {Method.FullName}");
+
+				block.ExceptionFilterClauseIndex = clauseIndex;
+			}
+		}
+	}
+
+	private void AssignProtectedRegionClauses()
+	{
+		var clauseCount = Method.ExceptionHandlers.Count;
+		if (clauseCount == 0)
+			return;
+
+		foreach (var block in BasicBlocks)
+		{
+			if (block.IsCompilerGenerated)
+				continue;
+
+			var clauses = ProtectedRegionClauseSet.Empty;
+			for (var clauseIndex = 0; clauseIndex < clauseCount; clauseIndex++)
+			{
+				if (Method.ExceptionHandlers[clauseIndex].IsLabelWithinTry(block.Label))
+					clauses = clauses.Add(clauseIndex);
+			}
+
+			block.ProtectedRegionClauses = clauses;
 		}
 	}
 
@@ -383,6 +434,9 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 	{
 		foreach (var block in BasicBlocks)
 		{
+			if (!ReachableOffsets.Contains(TraverseBackToNativeBlock(block).Label))
+				continue;
+
 			if (!block.HasPreviousBlocks && !block.IsHeadBlock)
 			{
 				// block was targeted (probably by an leave instruction within a protected region)
@@ -410,7 +464,7 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 
 			context = new Context(tryHandler);
 
-			if (handler.ExceptionHandlerType == ExceptionHandlerType.Finally)
+			if (handler.ExceptionHandlerType == ExceptionHandlerType.Finally || handler.ExceptionHandlerType == ExceptionHandlerType.Fault)
 			{
 				var exceptionObject = MethodCompiler.VirtualRegisters.AllocateObject();
 				var finallyOperand = Is32BitPlatform
@@ -515,7 +569,7 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 		var totalCode = code.Count;
 		InstructionCount.Set(totalCode);
 
-		trace?.Log($"Block => {block}");
+		Trace?.Log($"Block => {block}");
 
 		for (var index = 0; index < totalCode; index++)
 		{
@@ -523,16 +577,26 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 			var opcode = (CILOpCode)instruction.OpCode;
 			var label = instruction.Offset;
 
+			if (!ReachableOffsets.Contains(label))
+			{
+				prefixValues.ResetAll();
+				continue;
+			}
+
 			if (block == null)
 			{
 				block = BasicBlocks.GetByLabel(label);
+				if (block == null)
+					continue;
+
+				prefixValues.ResetAll();
 				stack = CreateIncomingStack(block);
 
 				context.Node = block.AfterFirst;
 				endNode = block.First;
 
-				trace?.Log($"Block => {block}");
-				trace?.Log($" Start Stack Size: {stack.Count}");
+				Trace?.Log($"Block => {block}");
+				Trace?.Log($" Start Stack Size: {stack.Count}");
 			}
 
 			var processed = Translate(stack, context, instruction, opcode, block, prefixValues, label);
@@ -552,10 +616,9 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 
 			var peekNextblock = index + 1 == totalCode ? null : BasicBlocks.GetByLabel(code[index + 1].Offset);
 
-			if (peekNextblock != null || index + 1 == totalCode)
+			if (peekNextblock != null || index + 1 == totalCode || IsUnconditionalControlFlow(opcode))
 			{
 				if (opcode != CILOpCode.Leave
-					&& opcode != CILOpCode.Leave
 					&& opcode != CILOpCode.Leave_s
 					&& opcode != CILOpCode.Endfilter
 					&& opcode != CILOpCode.Endfinally
@@ -564,6 +627,7 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 					&& opcode != CILOpCode.Br_s
 					&& opcode != CILOpCode.Ret
 					&& opcode != CILOpCode.Throw
+					&& opcode != CILOpCode.Rethrow
 					&& opcode != CILOpCode.Brfalse
 					&& opcode != CILOpCode.Brfalse_s
 					&& opcode != CILOpCode.Brtrue
@@ -577,14 +641,28 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 
 				OutgoingStacks.Add(block, arrayStack);
 
-				trace?.Log($" End Stack Size: {stack.Count}");
+				Trace?.Log($" End Stack Size: {stack.Count}");
 
-				trace?.Log($"");
+				Trace?.Log($"");
 
 				stack = null;
 				block = null;
 			}
 		}
+	}
+
+	private static bool IsUnconditionalControlFlow(CILOpCode opcode)
+	{
+		return opcode == CILOpCode.Leave
+			|| opcode == CILOpCode.Leave_s
+			|| opcode == CILOpCode.Endfilter
+			|| opcode == CILOpCode.Endfinally
+			|| opcode == CILOpCode.Jmp
+			|| opcode == CILOpCode.Br
+			|| opcode == CILOpCode.Br_s
+			|| opcode == CILOpCode.Ret
+			|| opcode == CILOpCode.Throw
+			|| opcode == CILOpCode.Rethrow;
 	}
 
 	private void PopulateEpilogueBlock()
@@ -648,7 +726,7 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 	{
 		prefixValues.Reset = true;
 
-		trace?.Log($"   {label:X5}: {opcode}");
+		//Trace?.Log($"   {label:X5}: {opcode}");
 
 		switch (opcode)
 		{
@@ -685,10 +763,10 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 			case CILOpCode.Brfalse_s: return Branch1(context, stack, ConditionCode.Equal, instruction);
 			case CILOpCode.Brtrue: return Branch1(context, stack, ConditionCode.NotEqual, instruction);
 			case CILOpCode.Brtrue_s: return Branch1(context, stack, ConditionCode.NotEqual, instruction);
-			case CILOpCode.Call: return Call(context, stack, instruction);
+			case CILOpCode.Call: return Call(context, stack, instruction, prefixValues);
 			case CILOpCode.Calli: return false; // TODO: Not implemented in v1 either
 			case CILOpCode.Callvirt: return Callvirt(context, stack, instruction, prefixValues);
-			case CILOpCode.Castclass: return Castclass(context, stack);
+			case CILOpCode.Castclass: return Castclass(context, stack, instruction);
 			case CILOpCode.Ceq: return Compare(context, stack, ConditionCode.Equal);
 			case CILOpCode.Cgt: return Compare(context, stack, ConditionCode.Greater);
 			case CILOpCode.Cgt_un: return Compare(context, stack, ConditionCode.UnsignedGreater);
@@ -733,7 +811,7 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 			case CILOpCode.Div: return Div(context, stack);
 			case CILOpCode.Div_un: return DivUnsigned(context, stack);
 			case CILOpCode.Dup: return Dup(context, stack);
-			case CILOpCode.Endfilter: return false; // TODO: Not implemented in v1 either
+			case CILOpCode.Endfilter: return Endfilter(context, stack);
 			case CILOpCode.Endfinally: return Endfinally(context);
 			case CILOpCode.Extop: return false; // TODO: Not implemented in v1 either
 			case CILOpCode.Initblk: return Initblk(context, stack);
@@ -831,7 +909,7 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 			case CILOpCode.Rem: return RemOperand(context, stack);
 			case CILOpCode.Rem_un: return RemUnsigned(context, stack);
 			case CILOpCode.Ret: return Ret(context, stack);
-			case CILOpCode.Rethrow: return Rethrow(context, stack);
+			case CILOpCode.Rethrow: return Rethrow(context, label);
 			case CILOpCode.Shl: return Shl(context, stack, instruction);
 			case CILOpCode.Shr: return Shr(context, stack, instruction);
 			case CILOpCode.Shr_un: return ShrU(context, stack, instruction);
@@ -1038,14 +1116,14 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 	{
 		var entry = stack.Pop();
 
-		trace?.Log($"     Pop  #{stack.Count}: {entry}");
+		Trace?.Log($"     Pop  #{stack.Count}: {entry}");
 
 		return entry;
 	}
 
 	private void PushStack(Stack<StackEntry> stack, StackEntry entry)
 	{
-		trace?.Log($"     Push #{stack.Count}: {entry}");
+		Trace?.Log($"     Push #{stack.Count}: {entry}");
 
 		stack.Push(entry);
 	}
@@ -1120,14 +1198,22 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 	private string EmitString(string data, uint token)
 	{
 		var symbolName = $"$ldstr${Method.Module.Name}${token}";
-		var linkerSymbol = Linker.DefineSymbol(symbolName, SectionKind.ROData, Architecture.NativeAlignment, (uint)(ObjectHeaderSize + Architecture.NativePointerSize + data.Length * 2));
-		var writer = new BinaryWriter(linkerSymbol.Stream);
+		var linkerSymbol = Linker.GetSymbol(symbolName);
+		lock (linkerSymbol)
+		{
+			if (linkerSymbol.Size != 0)
+				return symbolName;
 
-		Linker.Link(LinkType.AbsoluteAddress, PatchType.I32, linkerSymbol, Compiler.ObjectHeaderSize - Architecture.NativePointerSize, Metadata.TypeDefinition + "System.String", 0);
+			var definedSymbol = Linker.DefineSymbol(symbolName, SectionKind.ROData, Architecture.NativeAlignment, (uint)(ObjectHeaderSize + Architecture.NativePointerSize + data.Length * 2));
+			var writer = new BinaryWriter(definedSymbol.Stream);
 
-		writer.WriteZeroBytes(Compiler.ObjectHeaderSize);
-		writer.Write(data.Length, Architecture.NativePointerSize);
-		writer.Write(Encoding.Unicode.GetBytes(data));
+			var patchType = Architecture.NativePointerSize == 4 ? PatchType.I32 : PatchType.I64;
+			Linker.Link(LinkType.AbsoluteAddress, patchType, definedSymbol, Compiler.ObjectHeaderSize - Architecture.NativePointerSize, Metadata.TypeDefinition + "System.String", 0);
+
+			writer.WriteZeroBytes(Compiler.ObjectHeaderSize);
+			writer.Write(data.Length, Architecture.NativePointerSize);
+			writer.Write(Encoding.Unicode.GetBytes(data));
+		}
 		return symbolName;
 	}
 
@@ -1617,6 +1703,8 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 			return true;
 		}
 
+		MethodScanner.TypeAllocated(type, Method);
+
 		var methodTable = GetMethodTablePointer(type);
 
 		var underlyingType = MosaTypeLayout.GetUnderlyingType(type);
@@ -1740,9 +1828,16 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 		}
 	}
 
-	private bool Call(Context context, Stack<StackEntry> stack, MosaInstruction instruction)
+	private bool Call(Context context, Stack<StackEntry> stack, MosaInstruction instruction, PrefixValues prefixValues)
 	{
 		var method = (MosaMethod)instruction.Operand;
+
+		// A static abstract interface member is called with a constrained. prefix and a plain call.
+		// The prefix names the type that supplies the implementation.
+		if (prefixValues.Constrained && method.DeclaringType.IsInterface && method.IsStatic)
+		{
+			method = ResolveStaticAbstractMethod(prefixValues.ContrainedType, method);
+		}
 
 		var operands = GetOperandParameters(stack, method.Signature.Parameters.Count, method.HasThis && !method.HasExplicitThis);
 
@@ -1767,6 +1862,125 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 		return true;
 	}
 
+	/// <summary>
+	/// Resolves a static abstract (or static virtual) interface member against the type named by
+	/// the constrained. prefix.
+	/// </summary>
+	/// <remarks>
+	/// MOSA instantiates generics entirely at compile time, so a static abstract member is bound
+	/// directly to the implementing type's static method and needs no runtime dispatch. When the
+	/// constrained type is still a generic parameter, the declared constraints are searched for
+	/// the interface that declares the member.
+	/// </remarks>
+	private MosaMethod ResolveStaticAbstractMethod(MosaType constrainedType, MosaMethod interfaceMethod)
+	{
+		// A static virtual interface member with a body is its own implementation.
+		if (interfaceMethod.HasImplementation)
+			return interfaceMethod;
+
+		var declaringInterface = interfaceMethod.DeclaringType;
+
+		// The constrained type may still be an open generic parameter. Search its declared
+		// constraints for the interface that declares the member.
+		if (constrainedType.IsVar || constrainedType.IsMVar)
+		{
+			foreach (var constraint in GetGenericParameterConstraints(constrainedType))
+			{
+				foreach (var constraintType in constraint.Types)
+				{
+					if (!constraintType.IsInterface)
+						continue;
+
+					if (!MosaTypeLayout.IsInterfaceOrBaseInterface(constraintType, declaringInterface))
+						continue;
+
+					var resolved = FindStaticImplementation(constraintType, interfaceMethod);
+
+					if (resolved != null)
+						return resolved;
+				}
+			}
+
+			throw new CompilerException($"Failed to resolve static abstract interface method {interfaceMethod.FullName} for generic parameter {constrainedType.FullName}");
+		}
+
+		var implementation = FindStaticImplementation(constrainedType, interfaceMethod);
+
+		if (implementation != null)
+			return implementation;
+
+		throw new CompilerException($"Failed to find static implementation of interface method {interfaceMethod.FullName} for type {constrainedType.FullName}");
+	}
+
+	/// <summary>
+	/// Finds the static method on <paramref name="type" /> or one of its base types that
+	/// implements <paramref name="interfaceMethod" />.
+	/// </summary>
+	private static MosaMethod FindStaticImplementation(MosaType type, MosaMethod interfaceMethod)
+	{
+		for (var current = type; current != null; current = current.BaseType)
+		{
+			foreach (var method in current.Methods)
+			{
+				if (!method.IsStatic)
+					continue;
+
+				if (method.HasOpenGenericParams)
+					continue;
+
+				if (!method.Name.Equals(interfaceMethod.Name))
+					continue;
+
+				if (!interfaceMethod.SameSignature(method))
+					continue;
+
+				return method;
+			}
+		}
+
+		return null;
+	}
+
+	/// <summary>
+	/// Gets the constraints declared for a generic parameter type.
+	/// </summary>
+	private IEnumerable<MosaGenericParameterConstraint> GetGenericParameterConstraints(MosaType genericParameter)
+	{
+		var index = genericParameter.GenericParamIndex;
+
+		if (index == null)
+			yield break;
+
+		var position = index.Value;
+
+		// A type parameter is constrained by its declaring type or method.
+		var declaringMethod = Method;
+
+		if (declaringMethod != null
+			&& declaringMethod.GenericArguments.Count > position
+			&& declaringMethod.GenericArguments[position] == genericParameter
+			&& position < declaringMethod.GenericParameterConstraints.Count)
+		{
+			yield return declaringMethod.GenericParameterConstraints[position];
+			yield break;
+		}
+
+		var declaringType = Method?.DeclaringType;
+
+		while (declaringType != null)
+		{
+			if (declaringType.GenericArguments.Count > position
+				&& declaringType.GenericArguments[position] == genericParameter
+				&& position < declaringType.GenericParameterConstraints.Count)
+			{
+				yield return declaringType.GenericParameterConstraints[position];
+				yield break;
+			}
+
+			declaringType = declaringType.DeclaringType;
+		}
+	}
+
 	private bool Callvirt(Context context, Stack<StackEntry> stack, MosaInstruction instruction, PrefixValues prefixValues)
 	{
 		var method = (MosaMethod)instruction.Operand;
@@ -1787,6 +2001,18 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 		if (prefixValues.Constrained)
 		{
 			var type = prefixValues.ContrainedType;
+
+			// A static abstract interface member reached through callvirt resolves the same way as
+			// through call.
+			if (method.DeclaringType.IsInterface && method.IsStatic)
+			{
+				method = ResolveStaticAbstractMethod(type, method);
+
+				var staticSymbol = Operand.CreateLabel(method, Is32BitPlatform);
+				context.AppendInstruction(IR.CallStatic, result, staticSymbol, operands);
+
+				return true;
+			}
 
 			if (type.IsValueType)
 			{
@@ -1825,24 +2051,60 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 		return true;
 	}
 
-	private bool Castclass(Context context, Stack<StackEntry> stack)
+	private bool Castclass(Context context, Stack<StackEntry> stack, MosaInstruction instruction)
 	{
 		var entry = PopStack(stack);
 
 		var result = MethodCompiler.VirtualRegisters.AllocateObject();
 		PushStack(stack, new StackEntry(result));
 
-		// FUTURE: Check for valid cast
-		//var methodTable = GetMethodTablePointer(type);
+		if (entry.PrimitiveType != PrimitiveType.Object)
+			return false;
 
-		if (entry.PrimitiveType == PrimitiveType.Object)
+		var type = (MosaType)instruction.Operand;
+
+		// A cast to System.Object always succeeds for a non-null reference.
+		if (type.TypeCode == MosaTypeCode.Object)
 		{
-			// TODO: Do this right
 			context.AppendInstruction(IR.MoveObject, result, entry.Operand);
 			return true;
 		}
 
-		return false;
+		var method = type.IsInterface
+			? GetInternalRuntimeMethod("CastClassInterface")
+			: GetInternalRuntimeMethod("CastClass");
+
+		if (method == null)
+		{
+			// Runtime support unavailable; preserve the previous unchecked behavior.
+			context.AppendInstruction(IR.MoveObject, result, entry.Operand);
+			return true;
+		}
+
+		var symbol = Operand.CreateLabel(method, Is32BitPlatform);
+
+		var operands = new List<Operand>
+		{
+			type.IsInterface
+				? Operand.CreateConstant32(TypeLayout.GetInterfaceSlot(type))
+				: GetRuntimeTypeHandle(type),
+			entry.Operand,
+		};
+
+		context.AppendInstruction(IR.CallStatic, result, symbol, operands);
+
+		MethodScanner.MethodInvoked(method, Method);
+
+		return true;
+	}
+
+	/// <summary>
+	/// Finds a method on the runtime's Internal type by name.
+	/// </summary>
+	private MosaMethod GetInternalRuntimeMethod(string name)
+	{
+		return Compiler.InternalRuntimeType.FindMethodByName(name)
+			   ?? Compiler.PlatformInternalRuntimeType.FindMethodByName(name);
 	}
 
 	private bool Compare(Context context, Stack<StackEntry> stack, ConditionCode conditionCode)
@@ -3365,6 +3627,14 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 		return true;
 	}
 
+	private bool Endfilter(Context context, Stack<StackEntry> stack)
+	{
+		var result = PopStack(stack);
+		context.AppendInstruction(IR.FilterEnd, null, result.Operand);
+
+		return true;
+	}
+
 	private static bool Endfinally(Context context)
 	{
 		context.AppendInstruction(IR.FinallyEnd);
@@ -3743,10 +4013,8 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 
 		var methodData = MethodCompiler.Compiler.GetMethodData(method);
 
-		if (!methodData.IsReferenced)
+		if (methodData.MarkReferenced())
 		{
-			methodData.IsReferenced = true;
-
 			MethodScheduler.Add(methodData);
 		}
 
@@ -4137,8 +4405,7 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 			case PrimitiveType.R4:
 				{
 					var result = MethodCompiler.VirtualRegisters.AllocateR4();
-					var zero = Operand.CreateConstantR4(0);
-					context.AppendInstruction(IR.SubR4, result, zero, entry.Operand);
+					context.AppendInstruction(IR.NegR4, result, entry.Operand);
 					PushStack(stack, new StackEntry(result));
 					return true;
 				}
@@ -4146,8 +4413,7 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 			case PrimitiveType.R8:
 				{
 					var result = MethodCompiler.VirtualRegisters.AllocateR8();
-					var zero = Operand.CreateConstantR8(0);
-					context.AppendInstruction(IR.SubR8, result, zero, entry.Operand);
+					context.AppendInstruction(IR.NegR8, result, entry.Operand);
 					PushStack(stack, new StackEntry(result));
 					return true;
 				}
@@ -4155,7 +4421,7 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 			case PrimitiveType.Int32:
 				{
 					var result = MethodCompiler.VirtualRegisters.Allocate32();
-					context.AppendInstruction(IR.Sub32, result, Operand.Constant32_0, entry.Operand);
+					context.AppendInstruction(IR.Neg32, result, entry.Operand);
 					PushStack(stack, new StackEntry(result));
 					return true;
 				}
@@ -4163,7 +4429,7 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 			case PrimitiveType.Int64:
 				{
 					var result = MethodCompiler.VirtualRegisters.Allocate64();
-					context.AppendInstruction(IR.Sub64, result, Operand.Constant64_0, entry.Operand);
+					context.AppendInstruction(IR.Neg64, result, entry.Operand);
 					PushStack(stack, new StackEntry(result));
 					return true;
 				}
@@ -4179,12 +4445,7 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 
 		var arrayType = (MosaType)instruction.Operand;
 
-		var underlyingType = MosaTypeLayout.GetUnderlyingType(arrayType.ElementType);
-		var elementType = MethodCompiler.GetElementType(underlyingType);
-
-		var elementSize = elementType == ElementType.ValueType
-			? TypeLayout.GetTypeLayoutSize(underlyingType)
-			: MethodCompiler.GetSize(elementType);
+		var elementSize = TypeLayout.GetArrayElementSize(arrayType);
 
 		var methodTable = GetMethodTablePointer(arrayType);
 		var size = Operand.CreateConstant32(elementSize);
@@ -4544,11 +4805,35 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 		return true;
 	}
 
-	private bool Rethrow(Context context, Stack<StackEntry> stack)
+	private bool Rethrow(Context context, int label)
 	{
-		var entry = PopStack(stack);
+		MosaExceptionHandler handler = null;
+		var handlerSpan = int.MaxValue;
 
-		context.AppendInstruction(IR.Rethrow, entry.Operand);
+		foreach (var candidate in Method.ExceptionHandlers)
+		{
+			if (candidate.ExceptionHandlerType != ExceptionHandlerType.Exception
+				&& candidate.ExceptionHandlerType != ExceptionHandlerType.Filter)
+				continue;
+
+			if (!candidate.IsLabelWithinHandler(label))
+				continue;
+
+			var span = candidate.HandlerEnd - candidate.HandlerStart;
+			if (span >= handlerSpan)
+				continue;
+
+			handler = candidate;
+			handlerSpan = span;
+		}
+
+		if (handler == null
+			|| !ExceptionStackEntries.TryGetValue(BasicBlocks.GetByLabel(handler.HandlerStart), out var exception))
+			throw new CompilerException("Rethrow requires an active exception handler");
+
+		// ECMA-335 rethrow does not pop the evaluation stack. Use the exception
+		// captured at handler entry because a bare catch commonly pops it first.
+		context.AppendInstruction(IR.Throw, null, exception.Operand);
 
 		return true;
 	}
@@ -4727,6 +5012,11 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 
 		context.AppendInstruction(IR.CheckArrayBounds, null, array, index);
 
+		// Storing a reference into an array requires a runtime element type check so that
+		// array covariance cannot be used to violate type safety.
+		if (type.IsReferenceType)
+			EmitArrayStoreCheck(context, array, value);
+
 		var elementOffset = CalculateArrayElementOffset(context, size, index);
 		var totalElementOffset = CalculateTotalArrayOffset(context, elementOffset);
 
@@ -4758,6 +5048,11 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 
 		context.AppendInstruction(IR.CheckArrayBounds, null, array, index);
 
+		// Storing a reference into an array requires a runtime element type check so that
+		// array covariance cannot be used to violate type safety.
+		if (elementType == ElementType.Object)
+			EmitArrayStoreCheck(context, array, value);
+
 		var elementOffset = CalculateArrayElementOffset(context, MethodCompiler.GetSize(elementType), index);
 		var totalElementOffset = CalculateTotalArrayOffset(context, elementOffset);
 
@@ -4766,6 +5061,26 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 		context.AppendInstruction(storeInstruction, null, array, totalElementOffset, value);
 
 		return true;
+	}
+
+	/// <summary>
+	/// Emits a call to the runtime array store check. The array's element type is read from
+	/// its runtime type definition, so array covariance is honoured.
+	/// </summary>
+	private void EmitArrayStoreCheck(Context context, Operand array, Operand value)
+	{
+		var method = GetInternalRuntimeMethod("CheckArrayStore");
+
+		if (method == null)
+			return;
+
+		var symbol = Operand.CreateLabel(method, Is32BitPlatform);
+
+		var operands = new List<Operand> { array, value };
+
+		context.AppendInstruction(IR.CallStatic, null, symbol, operands);
+
+		MethodScanner.MethodInvoked(method, Method);
 	}
 
 	private bool Stfld(Context context, Stack<StackEntry> stack, MosaInstruction instruction)
@@ -5021,7 +5336,7 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 					var v1 = MethodCompiler.VirtualRegisters.Allocate64();
 					var result = MethodCompiler.VirtualRegisters.Allocate64();
 					context.AppendInstruction(IR.SignExtend32x64, v1, entry1.Operand);
-					context.AppendInstruction(IR.Sub64, result, v1, entry2.Operand);
+					context.AppendInstruction(IR.Sub64, result, entry2.Operand, v1);
 					PushStack(stack, new StackEntry(result));
 					return true;
 				}
@@ -5031,7 +5346,7 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 					var v1 = MethodCompiler.VirtualRegisters.Allocate64();
 					var result = MethodCompiler.VirtualRegisters.Allocate64();
 					context.AppendInstruction(IR.SignExtend32x64, v1, entry2.Operand);
-					context.AppendInstruction(IR.Sub64, result, entry1.Operand, v1);
+					context.AppendInstruction(IR.Sub64, result, v1, entry1.Operand);
 					PushStack(stack, new StackEntry(result));
 					return true;
 				}
@@ -5074,7 +5389,7 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 					var result = MethodCompiler.VirtualRegisters.AllocateManagedPointer();
 					var v1 = MethodCompiler.VirtualRegisters.Allocate64();
 					context.AppendInstruction(IR.SignExtend32x64, v1, entry1.Operand);
-					context.AppendInstruction(IR.Sub64, result, v1, entry2.Operand);
+					context.AppendInstruction(IR.Sub64, result, entry2.Operand, v1);
 					PushStack(stack, new StackEntry(result));
 					return true;
 				}
@@ -5084,7 +5399,7 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 					var result = MethodCompiler.VirtualRegisters.AllocateManagedPointer();
 					var v1 = MethodCompiler.VirtualRegisters.Allocate64();
 					context.AppendInstruction(IR.SignExtend32x64, v1, entry2.Operand);
-					context.AppendInstruction(IR.Sub64, result, entry1.Operand, v1);
+					context.AppendInstruction(IR.Sub64, result, v1, entry1.Operand);
 					PushStack(stack, new StackEntry(result));
 					return true;
 				}
@@ -5386,7 +5701,7 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 		if (type.IsReferenceType)
 		{
 			// treat as castclass, per spec
-			return Castclass(context, stack);
+			return Castclass(context, stack, instruction);
 		}
 
 		Debug.Assert(type.IsValueType);
@@ -5561,14 +5876,30 @@ public sealed class CILDecoderStage : BaseMethodCompilerStage
 		return intrinsic;
 	}
 
-	private static MosaMethod GetMethodOrOverride(MosaType type, MosaMethod method)
+	private MosaMethod GetMethodOrOverride(MosaType type, MosaMethod method)
 	{
+		if (method.DeclaringType.IsInterface && MosaTypeLayout.ImplementsInterface(type, method.DeclaringType))
+		{
+			var slot = TypeLayout.GetMethodSlot(method);
+			var table = TypeLayout.GetInterfaceTable(type, method.DeclaringType);
+
+			if (table != null && slot < table.Length && table[slot] != null)
+				return table[slot];
+		}
+
 		var implMethod = type.FindMethodBySignature(method.Name, method.Signature);
 
 		if (implMethod != null)
 			return implMethod;
 
-		return method;
+		// The type provides no override, so a default interface implementation is used when the
+		// interface method has a body.
+		if (method.HasImplementation)
+			return method;
+
+		// Binding an abstract interface method here would emit a call to a method that is never
+		// compiled, producing a dangling call target with no diagnostic.
+		throw new CompilerException($"Failed to find implementation of interface method {method.FullName} for constrained type {type.FullName}");
 	}
 
 	#region Array Helpers

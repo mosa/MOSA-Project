@@ -1,10 +1,12 @@
-﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 namespace Mosa.Compiler.Framework.Transforms.Expand;
 
 public sealed class CheckArrayBounds : BaseTransform
 {
-	public CheckArrayBounds() : base(IR.CheckArrayBounds, TransformType.Manual | TransformType.Transform)
+	public static readonly CheckArrayBounds Instance = new();
+
+	private CheckArrayBounds() : base(IR.CheckArrayBounds, TransformType.Manual | TransformType.Transform)
 	{
 	}
 
@@ -19,7 +21,7 @@ public sealed class CheckArrayBounds : BaseTransform
 		var index = context.Operand2;
 
 		// First create new block and split current block
-		var newBlock = transform.CreateNewBlockContexts(1, context.Label)[0];
+		var newBlock = transform.CreateNewBlockContexts(1, context.Label, context.Block)[0];
 		var nextBlock = transform.Split(context);
 
 		// Get array length

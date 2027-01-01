@@ -2,117 +2,78 @@
 Getting started
 ***************
 
+Want to see .NET code run without a conventional operating system? Build MOSA
+and boot Nova in QEMU. The supported x64 desktop offers windows, terminals,
+a taskbar, Threads Monitor and a read-only File Explorer. The x86 desktop remains
+experimental.
+
 Prerequisites
 =============
 
-Windows
-=======
+* The `.NET 10 SDK <https://dotnet.microsoft.com/download>`__ or a later compatible SDK.
+* `Git <https://git-scm.com/>`__ to clone the repository.
+* `QEMU <https://www.qemu.org/>`__ to run Nova. Windows builds can use the
+  QEMU executables bundled in ``Tools/qemu``; on Linux install QEMU through
+  your distribution.
 
-On Windows, you can either install `Visual Studio <https://visualstudio.microsoft.com/>`__, or use the command line. As
-MOSA currently targets .NET 8, you'll need Visual Studio 2022 17.9 or newer.
+You can use the command line on Windows or Linux, or open the solution in a
+version of `Visual Studio <https://visualstudio.microsoft.com/>`__ that supports
+the .NET 10 SDK.
 
-Linux
-=====
-
-On Linux, the following prerequisites are necessary:
-
-* `.NET 8 <https://dotnet.microsoft.com/>`__
-* `Git <https://git-scm.com/>`__ (only if you want to clone and build manually)
-* `QEMU <https://www.qemu.org/>`__
-
-If you're using Ubuntu 24.04, you can use the following commands to quickly set everything up:
-
-.. code-block:: bash
-
-	# Register Microsoft package repository
-	wget -q https://packages.microsoft.com/config/ubuntu/24.04/packages-microsoft-prod.deb -O packages-microsoft-prod.deb
-	sudo dpkg -i packages-microsoft-prod.deb
-
-	# Install the .NET Core SDK
-	sudo add-apt-repository universe
-	sudo apt-get update
-	sudo apt-get -y install dotnet-sdk-8.0
-
-	# Intall QEMU and GIT
-	sudo apt-get -y install qemu qemu-system qemu-system-x86 git
-
-All Platforms
-=============
-
-If you don't want to use any IDE, you can simply use the command line.
-
-.. tip:: This page will assume you're using the command line.
-
-Download
-========
-
-NuGet
-=====
-
-The easiest way to get started with MOSA is to install the NuGet templates:
-
-.. code-block:: bash
-
-   dotnet new install Mosa.Templates
-
-You can then create a new project based on one of the templates you've just installed:
-
-.. code-block:: bash
-
-   dotnet new mosakrnl -o MyMosaKernel
-   cd MyMosaKernel
-
-.. tip:: ``mosakrnl`` is a template for a cross-architecture kernel.
-
-You may now want to build your newly created kernel using the following command:
-
-.. code-block:: bash
-
-	dotnet build
-	cd bin
-
-Finally, you can build your kernel using the GUI launcher tool copied to the Tools directory!
-
-.. code-block:: bash
-
-	Tools/Mosa.Tool.Launcher MyMosaKernel.x86.dll
-
-Clone and build manually
+Get the source and build
 ========================
 
-The MOSA project is available on GitHub and can be cloned via Git:
+Clone the repository:
 
 .. code-block:: bash
 
    git clone https://github.com/mosa/MOSA-Project
    cd MOSA-Project
 
-In order to build the solution, you can execute the following command:
+On Windows, build the main solution:
 
-.. warning:: On Linux, you'd build the **Mosa.Linux.sln** solution instead of **Mosa.sln**. This is because some
-	Windows-only tools haven't been yet ported to other platforms.
+.. code-block:: powershell
 
-.. code-block:: bash
+   dotnet build Source/Mosa.sln
 
-	dotnet build Source/Mosa.sln
-
-If successful, it should show a message similar to the one below. Any warnings may be ignored.
+On Linux, use the solution that excludes Windows-only tools:
 
 .. code-block:: bash
 
-	[...compiler messages...]
+   dotnet build Source/Mosa.Linux.sln
 
-	Build succeeded.
-	0 Warning(s)
-	0 Error(s)
+Build outputs are placed in the repository's ``bin`` directory.
 
-	Time Elapsed 00:00:01.48
+Run Nova
+========
 
-Finally, to launch one of the demo applications, simply execute the GUI launcher tool in the bin directory:
+From the repository root, launch the supported x64 desktop:
+
+.. code-block:: text
+
+   Windows: Demos\Run-BareMetal.Nova.Graphical.SMP.x64.bat
+   Linux:   bash Demos/Linux/Run-BareMetal.Nova.Graphical.x64.sh
+
+For the experimental x86 desktop, use the corresponding ``x86`` scripts.
+The launcher compiles Nova into a bootable image and starts QEMU. The Windows
+script uses four processors and a procedural wallpaper; the Linux script defaults
+to one processor.
+Once the desktop appears, try **Threads**, **Files**, or a terminal from the
+Nova menu. See :doc:`demos` for the desktop's features and limitations, and
+for console launchers for x86, x64 and ARM32. An experimental ARM32 framebuffer
+preview is also available, but does not yet provide keyboard or mouse input.
+
+Create your own project
+=======================
+
+MOSA also provides NuGet templates. To install them and create a kernel project:
 
 .. code-block:: bash
 
-	bin/Mosa.Tool.Launcher
+   dotnet new install Mosa.Templates
+   dotnet new mosakrnl -o MyMosaKernel
+   cd MyMosaKernel
+   dotnet build
 
-You can then select the demo application of your choice as source, perhaps modify a few options, then build! You can
-learn more about this launcher tool :doc:`here<tool-launcher>`.
+The ``mosakrnl`` template targets multiple architectures. See the
+:doc:`launcher documentation <tool-launcher>` for building and running an image.

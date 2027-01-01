@@ -1,4 +1,4 @@
-﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using Mosa.Compiler.Framework;
 
@@ -11,7 +11,9 @@ namespace Mosa.Compiler.x64.Transforms.Optimizations.Manual.Rewrite;
 
 public sealed class Sub64ToLea64 : BaseTransform
 {
-	public Sub64ToLea64() : base(X64.Sub64, TransformType.Manual | TransformType.Optimization)
+	public static readonly Sub64ToLea64 Instance = new();
+
+	private Sub64ToLea64() : base(X64.Sub64, TransformType.Manual | TransformType.Optimization)
 	{
 	}
 
@@ -21,6 +23,9 @@ public sealed class Sub64ToLea64 : BaseTransform
 			return false;
 
 		if (!context.Operand2.IsResolvedConstant)
+			return false;
+
+		if (context.Operand2.ConstantSigned64 is < -(long)int.MaxValue or > -(long)int.MinValue)
 			return false;
 
 		if (context.Operand1.Register == CPURegister.RSP)

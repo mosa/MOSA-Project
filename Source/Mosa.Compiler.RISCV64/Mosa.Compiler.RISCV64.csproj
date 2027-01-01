@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<ItemGroup>
+		<InternalsVisibleTo Include="Mosa.Compiler.RISCV64.xUnit" />
+		<ProjectReference Include="..\Mosa.Compiler.Framework\Mosa.Compiler.Framework.csproj" />
+		<Compile Include="..\Mosa.Runtime\ExceptionDispatchLayout.cs" Link="ExceptionDispatchLayout.cs" />
+		<Compile Include="..\Mosa.Runtime.RISCV64\InitialLayout.cs" Link="InitialLayout.cs" />
+		<Compile Include="..\Mosa.Runtime.RISCV64\TrapFrame.cs" Link="TrapFrame.cs" />
+		<Compile Include="..\Mosa.Runtime.RISCV64\ThreadFrameLayout.cs" Link="ThreadFrameLayout.cs" />
+		<Compile Include="..\Mosa.Runtime.RISCV64\IRISCV64DeviceTreeReader.cs" Link="IRISCV64DeviceTreeReader.cs" />
+		<Compile Include="..\Mosa.Runtime.RISCV64\RISCV64DeviceTree.cs" Link="RISCV64DeviceTree.cs" />
+	</ItemGroup>
+
+</Project>

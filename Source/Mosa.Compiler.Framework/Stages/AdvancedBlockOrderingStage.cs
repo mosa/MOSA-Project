@@ -11,6 +11,9 @@ public class AdvancedBlockOrderingStage : BaseMethodCompilerStage
 {
 	protected override void Run()
 	{
+		if (HasPlatformInstructions)
+			return;
+
 		var blockOrderAnalysis = new LoopAwareBlockOrder();
 
 		blockOrderAnalysis.Analyze(BasicBlocks);

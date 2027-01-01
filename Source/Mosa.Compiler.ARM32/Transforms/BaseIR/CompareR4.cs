@@ -9,7 +9,9 @@ namespace Mosa.Compiler.ARM32.Transforms.BaseIR;
 /// </summary>
 public sealed class CompareR4 : BaseIRTransform
 {
-	public CompareR4() : base(IR.CompareR4, TransformType.Manual | TransformType.Transform)
+	public static readonly CompareR4 Instance = new();
+
+	private CompareR4() : base(IR.CompareR4, TransformType.Manual | TransformType.Transform)
 	{
 	}
 
@@ -18,7 +20,7 @@ public sealed class CompareR4 : BaseIRTransform
 		MoveConstantRightForComparison(context);
 
 		var result = context.Result;
-		var condition = context.ConditionCode;
+		var condition = FloatingPointCondition(context.ConditionCode);
 		var operand1 = context.Operand1;
 		var operand2 = context.Operand2;
 
@@ -27,7 +29,6 @@ public sealed class CompareR4 : BaseIRTransform
 
 		context.SetInstruction(ARM32.VCmp, null, operand1, operand2);
 		context.AppendInstruction(ARM32.VMrs_APSR);
-		context.AppendInstruction(ARM32.Mov, condition, result, Operand.Constant32_0);
-		context.AppendInstruction(ARM32.Mov, condition.GetOpposite(), result, Operand.Constant32_1);
+		MaterializeCondition(context, transform, condition, result);
 	}
 }

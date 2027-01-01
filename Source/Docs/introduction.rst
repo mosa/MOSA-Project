@@ -5,14 +5,32 @@
 Introduction
 ############
 
-MOSA is an open source software project that natively executes .NET applications within a virtual hypervisor or on bare metal hardware!
+MOSA is an open-source project for building systems in .NET that run natively
+on bare metal or inside a virtual machine. It brings a compiler, runtime,
+kernel and device drivers together so you can explore how managed code can
+power an operating system without a conventional host OS.
 
-The MOSA project consists of:
+.. figure:: images/nova-desktop.png
+   :alt: Nova's graphical desktop with its monitor windows and taskbar
+   :align: center
 
-- Compiler - a high quality, multi-threaded, cross-platform, optimizing .NET compiler
-- Kernel - a small kernel operating system
-- Device Drivers Framework - a modular, device drivers framework and device drivers
-- Debugger - QEMU-based debugger
+   Nova's x64 desktop, captured directly from the guest framebuffer.
+
+What you can explore
+********************
+
+* **Native compilation:** MOSA compiles .NET intermediate language into machine
+  code, with optimizations and support for multiple target architectures.
+* **A managed operating system:** the kernel, runtime, device framework and
+  drivers provide the foundation for bootable applications.
+* **Nova:** try a console or a supported x64 graphical desktop with windows,
+  terminals, a task manager and a file explorer. The x86 desktop remains experimental.
+* **Developer tools:** launch images in QEMU, inspect compiler output and debug
+  running code.
+
+Start with :doc:`getting-started` to build MOSA and launch Nova, or visit
+:doc:`demos` to learn what the desktop can do. MOSA is a work in progress,
+not a production operating system.
 
 **************
 Current Status
@@ -21,8 +39,8 @@ Current Status
 The target platforms are:
 
 - 32-bit x86
-- 64-bit x86 (x64; in development)
-- 32-bit ARMv8+ (in early development)
+- 64-bit x86 (x64; supported)
+- 32-bit ARM (ARMv6/ARMv7; in early development)
 - 64-bit ARMv8+ (in early development)
 
 The MOSA compiler supports most object and non-object oriented code, including but not limited to:

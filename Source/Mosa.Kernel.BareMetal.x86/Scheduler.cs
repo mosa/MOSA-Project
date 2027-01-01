@@ -1,16 +1,18 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Runtime.CompilerServices;
-using Mosa.Kernel.BareMetal.Intel;
+using System.Runtime.InteropServices;
 using Mosa.Runtime;
 using Mosa.Runtime.x86;
 
 namespace Mosa.Kernel.BareMetal.x86;
 
+[Mosa.Runtime.NoSafePoint]
 public static class Scheduler
 {
 	public static class IRQ
 	{
+		public const int Start = 251;
 		public const int SystemCall = 252;
 		public const int Clock = 0x20;
 		public const int ThreadYield = 253;
@@ -19,11 +21,15 @@ public static class Scheduler
 
 	public static void Start()
 	{
-		Native.Int(IRQ.Clock);
+		Native.Cli();
+		Native.Int(IRQ.Start);
 	}
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	public static void Yield()
+	public static void Yield() => Native.Int(IRQ.ThreadYield);
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	public static void Idle()
 	{
 		Native.Hlt();
 	}
@@ -38,13 +44,12 @@ public static class Scheduler
 	public static object SignalSystemCall()
 	{
 		Native.Int(IRQ.SystemCall);
-
-		return Native.GetEAX();
+		return null;
 	}
 
 	public static Pointer SetupThreadStack(Pointer stackTop, Pointer methodAddress, Pointer termAddress)
 	{
-		Debug.WriteLine("x86.Scheduler:SetupThreadStack()");
+		Debug.WriteLineM1("T", "scheduler", "x86_thread_stack.setup.begin");
 
 		// Setup stack state
 		stackTop.Store32(-4, 0);          // Zero Sentinel
@@ -66,15 +71,23 @@ public static class Scheduler
 		stackTop.Store32(-56, 0);     // ESI
 		stackTop.Store32(-60, 0);     // EDI
 
-		Debug.WriteLine("x86.Scheduler:SetupThreadStack() [Exit]");
+		var frame = stackTop - 60;
+		var extendedState = new Pointer((frame.ToUInt32() - 640) & 0xFFFFFFC0u);
 
-		return stackTop - 60;
+		for (var offset = 0u; offset < 576; offset += 4)
+			extendedState.Store32(offset, 0);
+
+		extendedState.Store16(0, 0x037F);
+		extendedState.Store32(24, 0x1F80);
+		extendedState.Store32(512, 3);
+
+		Debug.WriteLineM1("T", "scheduler", "x86_thread_stack.setup.complete");
+
+		return frame;
 	}
 
 	public static void SwitchToThread(Thread thread)
 	{
-		PIC.SendEndOfInterrupt(IRQ.Clock);
-
 		Native.InterruptReturn((uint)thread.StackStatePointer.ToInt32());
 	}
 
@@ -83,3 +96,11 @@ public static class Scheduler
 		stackTop.Store32(-32, ob.ToInt32());    // EAX
 	}
 }
+
+#pragma warning disable CA1060 // Compiler intrinsic, not an operating-system P/Invoke.
+internal static class SchedulerNativeMethods
+{
+	[DllImport("Mosa.Compiler.x86.Intrinsic::EnableInterruptsAndHalt")]
+	internal static extern void EnableInterruptsAndHalt();
+}
+#pragma warning restore CA1060

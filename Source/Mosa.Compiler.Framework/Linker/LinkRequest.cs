@@ -37,9 +37,14 @@ public sealed class LinkRequest
 	public byte PatchBitSize { get; }
 
 	/// <summary>
-	/// Gets the patch value shirt.
+	/// Gets the patch value shift.
 	/// </summary>
 	public byte PatchValueShift { get; }
+
+	/// <summary>
+	/// Gets the size of the container whose bits are patched, or zero for byte-aligned patches.
+	/// </summary>
+	public byte PatchContainerSize { get; }
 
 	/// <summary>
 	/// Gets the reference symbol.
@@ -73,6 +78,7 @@ public sealed class LinkRequest
 
 		PatchSymbol = patchSymbol;
 		PatchOffset = patchOffset;
+		PatchContainerSize = 0;
 
 		ReferenceSymbol = referenceSymbol;
 		ReferenceOffset = referenceOffset;
@@ -96,7 +102,8 @@ public sealed class LinkRequest
 	/// <param name="patchValueShift"></param>
 	/// <param name="referenceSymbol">The reference symbol.</param>
 	/// <param name="referenceOffset">The reference offset.</param>
-	public LinkRequest(LinkType linkType, LinkerSymbol patchSymbol, int patchOffset, byte patchBitOffset, byte patchBitSize, byte patchValueShift, LinkerSymbol referenceSymbol, long referenceOffset)
+	/// <param name="patchContainerSize">The size of the container whose bits are patched.</param>
+	public LinkRequest(LinkType linkType, LinkerSymbol patchSymbol, int patchOffset, byte patchBitOffset, byte patchBitSize, byte patchValueShift, LinkerSymbol referenceSymbol, long referenceOffset, byte patchContainerSize = 0)
 	{
 		Debug.Assert(patchSymbol != null);
 		Debug.Assert(referenceSymbol != null);
@@ -108,6 +115,7 @@ public sealed class LinkRequest
 		PatchBitOffset = patchBitOffset;
 		PatchBitSize = patchBitSize;
 		PatchValueShift = patchValueShift;
+		PatchContainerSize = patchContainerSize;
 
 		ReferenceSymbol = referenceSymbol;
 		ReferenceOffset = referenceOffset;

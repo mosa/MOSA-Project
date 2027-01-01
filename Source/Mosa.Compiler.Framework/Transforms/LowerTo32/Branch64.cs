@@ -1,12 +1,14 @@
-﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 namespace Mosa.Compiler.Framework.Transforms.LowerTo32;
 
 public sealed class Branch64 : BaseLowerTo32Transform
 {
-	private readonly Branch64Extends branch64Extends = new Branch64Extends(); // BUG?
+	public static readonly Branch64 Instance = new();
 
-	public Branch64() : base(IR.Branch64, TransformType.Manual | TransformType.Optimization)
+	private readonly Branch64Extends branch64Extends = Branch64Extends.Instance; // BUG?
+
+	private Branch64() : base(IR.Branch64, TransformType.Manual | TransformType.Optimization)
 	{
 	}
 
@@ -23,12 +25,18 @@ public sealed class Branch64 : BaseLowerTo32Transform
 
 	public override void Transform(Context context, Transform transform)
 	{
-		//Debug.Assert(context.ConditionCode != ConditionCode.Equal);
+		var target = context.BranchTarget1;
+
+		if (TryGetHighWordComparison(context, out var value, out var condition))
+		{
+			var high = transform.VirtualRegisters.Allocate32();
+			context.SetInstruction(IR.GetHigh32, high, value);
+			context.AppendInstruction(IR.Branch32, condition, null, high, Operand.Constant32_0, target);
+			return;
+		}
 
 		var operand1 = context.Operand1;
 		var operand2 = context.Operand2;
-		var target = context.BranchTarget1;
-
 		var branch = context.ConditionCode;
 		var branchUnsigned = context.ConditionCode.GetUnsigned();
 

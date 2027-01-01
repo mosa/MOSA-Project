@@ -9,7 +9,9 @@ MOSA has, and explain what they're for.
 Mosa.BareMetal.*
 ****************
 
-They're the demo projects using the **Mosa.Kernel.BareMetal** kernel.
+These are bare-metal applications and test images using the **Mosa.Kernel.BareMetal**
+kernel. Nova is the demo with launch scripts; TestWorld and Starter source projects
+remain available without their former demo launch scripts. See :doc:`demos`.
 
 ***************
 Mosa.Compiler.*
@@ -37,7 +39,10 @@ It is a dependency of **Mosa.DeviceDriver**.
 Mosa.FileSystem
 ***************
 
-It implements the file system used in MOSA. It currently only supports FAT12 and FAT16.
+It implements the FAT32 file system used by MOSA boot images. FAT12 and FAT16 remain available to the library for compatibility.
+Concurrent access to different files protects FAT allocation and directory updates when using the same partition object
+on a platform with working monitor locks. Callers must coordinate access to the same file, and close streams before formatting.
+ARM32 bare-metal monitor locks are not yet implemented, so this protection is not available there.
 
 *********************
 Mosa.Kernel.BareMetal
@@ -116,7 +121,10 @@ Mosa.UnitTests.*
 ****************
 
 They host the bare metal unit tests, which are automatically triggered in pull requests and main repository commits, but
-can also :doc:`be triggered manually<unit-tests>`.
+can also :doc:`be triggered manually<unit-tests>`. ``Mosa.UnitTests.Fuzzy`` contains the slower fuzzy tests. The Windows
+``Source\Compile-Debug.bat`` script builds it (also when invoked by ``Compile.bat``), but it is excluded from default
+solution builds; when building the solution directly, build ``Source\Mosa.UnitTests.Fuzzy\Mosa.UnitTests.Fuzzy.csproj``
+separately. Use the runner's ``-fuzzy`` option to include those tests.
 
 ****************
 Mosa.Workspace.*

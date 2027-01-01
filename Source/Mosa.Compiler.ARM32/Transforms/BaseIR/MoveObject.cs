@@ -9,12 +9,14 @@ namespace Mosa.Compiler.ARM32.Transforms.BaseIR;
 /// </summary>
 public sealed class MoveObject : BaseIRTransform
 {
-	public MoveObject() : base(IR.MoveObject, TransformType.Manual | TransformType.Transform)
+	public static readonly MoveObject Instance = new();
+
+	private MoveObject() : base(IR.MoveObject, TransformType.Manual | TransformType.Transform)
 	{
 	}
 
 	public override void Transform(Context context, Transform transform)
 	{
-		context.ReplaceInstruction(ARM32.Mov);
+		Translate(transform, context, ARM32.Mov, true);
 	}
 }

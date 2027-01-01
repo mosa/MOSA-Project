@@ -38,7 +38,7 @@ internal static class Multiplication
 		}
 		else
 		{
-			overflow = (b < 0 && a == long.MinValue) | (b != 0 && r / b != a);
+			overflow = (b < 0 && a == long.MinValue) || r / b != a;
 		}
 
 		return r;

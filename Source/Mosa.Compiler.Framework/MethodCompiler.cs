@@ -118,6 +118,11 @@ public sealed class MethodCompiler
 	public bool HasProtectedRegions { get; private set; }
 
 	/// <summary>
+	/// Gets or sets whether the method already contains allocated platform instructions.
+	/// </summary>
+	public bool HasPlatformInstructions { get; set; }
+
+	/// <summary>
 	/// The labels
 	/// </summary>
 	public Dictionary<int, int> Labels { get; set; }
@@ -143,9 +148,9 @@ public sealed class MethodCompiler
 	public bool IsExecutePipeline { get; set; }
 
 	/// <summary>
-	/// Gets or sets a value indicating whether this method requires CIL decoding .
+	/// Gets or sets a value indicating whether this method requires CIL decoding.
 	/// </summary>
-	public bool HasCILStream { get; set; }
+	public bool RequiresCILDecoding { get; set; }
 
 	/// <summary>
 	/// Gets or sets a value indicating whether this method is plugged.
@@ -230,6 +235,9 @@ public sealed class MethodCompiler
 	/// </summary>
 	public Operand LeaveTargetRegister { get; }
 
+	public Operand ExceptionDispatchContext { get; private set; }
+	public Operand ExceptionDispatchObject { get; private set; }
+
 	#endregion Properties - Operand
 
 	#region Construction
@@ -289,17 +297,26 @@ public sealed class MethodCompiler
 		IsStopped = false;
 		IsExecutePipeline = true;
 		IsMethodInlined = false;
-		HasCILStream = !Method.IsCompilerGenerated;
+		RequiresCILDecoding = !Method.IsCompilerGenerated;
 		HasProtectedRegions = Method.ExceptionHandlers.Count != 0;
+
+		if (Method.ExceptionHandlers.Count != 0)
+		{
+			ExceptionDispatchContext = LocalStack.AllocateManagedPointer(true);
+			ExceptionDispatchObject = LocalStack.AllocateObject(true);
+		}
 
 		MethodData = Compiler.GetMethodData(Method);
 
 		MethodData.Counters.Reset();
 		MethodData.HasCode = false;
+		MethodData.ExceptionFuncletRegions.Clear();
+		MethodData.ExceptionDispatchContextOffset = 0;
+		MethodData.ExceptionDispatchObjectOffset = 0;
 		MethodData.Version++;
 		MethodData.IsMethodImplementationReplaced = IsMethodPlugged;
 
-		IsStackFrameRequired = MethodData.StackFrameRequired;
+		IsStackFrameRequired = MethodData.StackFrameRequired || ExceptionDispatchContext != null;
 
 		if (Symbol == null)
 		{
@@ -422,7 +439,7 @@ public sealed class MethodCompiler
 
 				CreateInstructionTrace(stage);
 
-				if (Compiler.FullCheckMode)
+				if (Compiler.CheckMode)
 					stage.FullCheck(true);
 
 				stage.CleanUp();
@@ -519,7 +536,7 @@ public sealed class MethodCompiler
 		Compiler.MethodScanner.MethodInvoked(plugMethod, Method);
 
 		IsMethodPlugged = true;
-		HasCILStream = false;
+		RequiresCILDecoding = false;
 		IsExecutePipeline = false;
 		IsStackFrameRequired = false;
 
@@ -540,6 +557,11 @@ public sealed class MethodCompiler
 			return Compiler.IsTraceable(tracelevel);
 	}
 
+	public bool IsGlobalTraceable(int tracelevel)
+	{
+		return Compiler.IsTraceable(tracelevel);
+	}
+
 	private void PostTraceLog(TraceLog traceLog)
 	{
 		Compiler.PostTraceLog(traceLog);
@@ -556,7 +578,7 @@ public sealed class MethodCompiler
 		if (!DelegatePatcher.Patch(this))
 			return;
 
-		HasCILStream = false;
+		RequiresCILDecoding = false;
 		IsExecutePipeline = true;
 
 		if (IsTraceable(5))
@@ -572,7 +594,7 @@ public sealed class MethodCompiler
 		if (!Method.IsExternal)
 			return;
 
-		HasCILStream = false;
+		RequiresCILDecoding = false;
 		IsExecutePipeline = false;
 		IsStackFrameRequired = false;
 		MethodData.IsMethodImplementationReplaced = false;
@@ -606,7 +628,7 @@ public sealed class MethodCompiler
 		if (!Method.IsInternal)
 			return;
 
-		HasCILStream = false;
+		RequiresCILDecoding = false;
 		IsExecutePipeline = false;
 		IsStackFrameRequired = false;
 
@@ -631,7 +653,7 @@ public sealed class MethodCompiler
 		if (stub == null)
 			return;
 
-		HasCILStream = false;
+		RequiresCILDecoding = false;
 		IsExecutePipeline = true;
 
 		var prologueBlock = BasicBlocks.CreatePrologueBlock();
@@ -676,6 +698,14 @@ public sealed class MethodCompiler
 	{
 		Debug.Assert(Is32BitPlatform);
 
+		// Constants can be shared across compiler threads, so do not cache their halves on the operand.
+		if (operand.IsResolvedConstant && !operand.IsOnStack && operand.IsInt64)
+		{
+			operandLow = Operand.CreateLow(operand);
+			operandHigh = Operand.CreateHigh(operand);
+			return;
+		}
+
 		if (operand.Low != null)
 		{
 			operandLow = operand.Low;
@@ -719,12 +749,6 @@ public sealed class MethodCompiler
 			{
 				operandLow = operand;
 				operandHigh = Operand.Constant32_0;
-				return;
-			}
-			else if (operand.IsInt64)
-			{
-				operandLow = Operand.CreateLow(operand);
-				operandHigh = Operand.CreateHigh(operand);
 				return;
 			}
 		}
@@ -890,6 +914,12 @@ public sealed class MethodCompiler
 		else if (type.IsValueType)
 			return ElementType.ValueType;
 
+		// An unsubstituted generic parameter has no concrete representation. MOSA closes generics
+		// at compile time, so this is only reached while decoding a signature that has not been
+		// specialized yet; treat it as a value type, which is the conservative choice.
+		if (type.IsVar || type.IsMVar)
+			return ElementType.ValueType;
+
 		throw new CompilerException($"Cannot translate to ElementType from Type: {type}");
 	}
 
@@ -912,6 +942,12 @@ public sealed class MethodCompiler
 		else if (type.IsPointer)
 			return is32BitPlatform ? PrimitiveType.Int32 : PrimitiveType.Int64;
 		else if (type.IsValueType)
+			return PrimitiveType.ValueType;
+
+		// An unsubstituted generic parameter has no concrete representation. MOSA closes generics
+		// at compile time, so this is only reached while decoding a signature that has not been
+		// specialized yet; treat it as a value type, which is the conservative choice.
+		if (type.IsVar || type.IsMVar)
 			return PrimitiveType.ValueType;
 
 		throw new CompilerException($"Cannot translate to PrimitiveType from Type: {type}");

@@ -40,11 +40,47 @@ Transformation Stages
 Optimization Stages
 	Transforms instructions with the intention to make the code execute faster.
 
+Move coalescing may propagate a virtual-register copy only when both source and destination have a
+single definition. Otherwise a later source assignment can change the saved value, for example in
+post-increment array indexing when SSA is disabled.
+
 Register Allocation Stage
 	Allocates the virtual registers in the instruction stream to platform-specific physical registers.
 
 Platform-Specific Transformation Stages
 	Transforms the instructions in the stream into specific platform opcodes.
+
+x64 instruction encodings are generated from ``Data/X64-Instructions.json``. For instructions with an
+opcode extension in ModR/M.reg (such as immediate arithmetic, TEST and BT), REX.R must be zero and REX.B
+extends the ModR/M.r/m operand to select R8-R15. For SHRD/SHLD, ModR/M.reg contains the source register,
+so REX.R extends that register while REX.B extends the destination. Change the encoding data rather than
+the generated instruction files, then run the source generator with ``--architecture x64`` from ``Source``.
+
+Compiler-generated native entry stubs, such as Multiboot and Limine startup, set ``HasPlatformInstructions`` on their
+method compiler. They use the normal method pipeline, but stages that require IR or would alter preallocated startup
+code skip those methods. Code generation and metadata layout still run, and pipeline extensions must respect the flag
+when they cannot process allocated platform instructions. The compiler validates these stubs before running the pipeline;
+stub authors must provide complete control flow and preserve the intended block order.
+
+The normal x86 and x64 Multiboot and ARM32 startup paths initialize the runtime and invoke the managed
+assembly entry point through ``Mosa.Runtime.StartUp.StartApplication``. This selection uses assembly
+metadata rather than the input filename; these paths do not call ``LimineInitialize``.
+
+For x64 UEFI, the type containing the managed assembly entry point can declare a single non-generic
+``static void LimineInitialize(ulong request)`` method. The Limine stub passes it the address of the
+request block. The method is responsible for initializing the runtime and starting the application;
+it is not called by ordinary managed startup. If the entry-point type has no such method, the compiler
+uses ``Mosa.Kernel.BareMetal.x64.LimineBoot.Initialize``, which initializes Limine memory state and
+enters ``Mosa.Runtime.StartUp.Initialize`` to run normal kernel startup and the application entry point.
+An invalid or overloaded ``LimineInitialize`` is a compilation error.
+This selection does not depend on the input assembly filename.
+
+ARM64 UEFI uses the same Limine framebuffer request and response layout as x64, so GOP-backed
+framebuffers are exposed through ``Platform.GetBootFramebufferResponse``. The ARM64 Limine entry
+passes the request block to the application's ``static void LimineInitialize(ulong request)``
+method and initializes the framebuffer response first. ARM64 UEFI images currently require this
+custom entry because the standard ARM64 kernel memory-map and boot initialization path is not yet
+implemented.
 
 Intermediate Representations
 ----------------------------

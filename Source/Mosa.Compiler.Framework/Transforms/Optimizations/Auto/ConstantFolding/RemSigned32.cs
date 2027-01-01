@@ -6,7 +6,9 @@ namespace Mosa.Compiler.Framework.Transforms.Optimizations.Auto.ConstantFolding;
 
 public sealed class RemSigned32 : BaseTransform
 {
-	public RemSigned32() : base(IR.RemSigned32, TransformType.Auto | TransformType.Optimization, 100)
+	public static readonly RemSigned32 Instance = new();
+
+	private RemSigned32() : base(IR.RemSigned32, TransformType.Auto | TransformType.Optimization, 100)
 	{
 	}
 
@@ -19,6 +21,9 @@ public sealed class RemSigned32 : BaseTransform
 			return false;
 
 		if (IsZero(context.Operand2))
+			return false;
+
+		if (IsSignedDivisionOverflow32(ToSigned32(context.Operand1), ToSigned32(context.Operand2)))
 			return false;
 
 		return true;

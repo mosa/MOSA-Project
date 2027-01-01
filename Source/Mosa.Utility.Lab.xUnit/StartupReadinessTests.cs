@@ -1,0 +1,151 @@
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
+
+using System.Net;
+using System.Net.Sockets;
+using Xunit;
+
+namespace Mosa.Utility.Lab.xUnit;
+
+public class StartupReadinessTests
+{
+	private static string CreateHome()
+	{
+		var home = Path.Combine(Directory.GetCurrentDirectory(), "lab-startup-tests-" + Guid.NewGuid().ToString("N"));
+		Directory.CreateDirectory(home);
+		return home;
+	}
+
+	[Fact]
+	public async Task QueuedClientIsAcceptedOnlyAfterHomeScript()
+	{
+		var home = CreateHome();
+		using var client = new TcpClient();
+
+		try
+		{
+			File.WriteAllText(Path.Combine(home, "lab.script"), "register name=ready-vm kind=virtual-qemu platform=x86\n");
+			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true), listening =>
+			{
+				client.Connect(IPAddress.Loopback, listening.BoundPort);
+				Assert.True(client.Connected);
+				Assert.Empty(listening.Devices.Devices);
+				Assert.Equal(0, client.Available);
+				client.GetStream().Write(System.Text.Encoding.UTF8.GetBytes("list devices\n"));
+			});
+
+			using var reader = new StreamReader(client.GetStream());
+			Assert.StartsWith("* lab ready", await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
+			Assert.Contains("ready-vm", await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
+			Assert.StartsWith("OK", await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
+			Assert.NotNull(host.Devices.Find("ready-vm"));
+		}
+		finally
+		{
+			Directory.Delete(home, true);
+		}
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public void ShutdownDuringSetupDoesNotAcceptClients(bool handedScript)
+	{
+		var home = CreateHome();
+		using var client = new TcpClient();
+
+		try
+		{
+			var script = Path.Combine(home, handedScript ? "setup.script" : "lab.script");
+			File.WriteAllText(script, "shutdown\n");
+			if (handedScript)
+				File.WriteAllText(Path.Combine(home, "lab.script"), "register name=unexpected kind=virtual-qemu platform=x86\n");
+
+			using var host = LabHost.Start(new LabOptions(home, 0, null, handedScript ? script : null, true), listening =>
+				client.Connect(IPAddress.Loopback, listening.BoundPort));
+
+			Assert.True(host.Completion.IsCompleted);
+			Assert.Empty(host.Devices.Devices);
+			Assert.Equal(0, client.Available);
+			host.Dispose();
+			Assert.Null(new LabHome(home).LoadInstanceRecord());
+
+			var listener = new TcpListener(IPAddress.Loopback, host.BoundPort);
+			listener.Start();
+			listener.Stop();
+		}
+		finally
+		{
+			Directory.Delete(home, true);
+		}
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public void StartupShutdownAlwaysCompletesBeforeReturning(bool handedScript)
+	{
+		for (var iteration = 0; iteration < 30; iteration++)
+		{
+			var home = CreateHome();
+
+			try
+			{
+				var script = Path.Combine(home, handedScript ? "setup.script" : "lab.script");
+				File.WriteAllText(script, "shutdown\n");
+
+				if (handedScript)
+					File.WriteAllText(Path.Combine(home, "lab.script"), "register name=unexpected kind=virtual-qemu platform=x86\n");
+
+				using var host = LabHost.Start(new LabOptions(home, 0, null, handedScript ? script : null, true, NoTemplateLibrary: true, NoPowerRegistry: true));
+				Assert.True(host.Completion.IsCompleted);
+				Assert.Empty(host.Devices.Devices);
+			}
+			finally
+			{
+				Directory.Delete(home, true);
+			}
+		}
+	}
+
+	[Fact]
+	public void FailedStartupPreservesOtherLiveInstance()
+	{
+		var home = CreateHome();
+
+		try
+		{
+			using var owner = LabHost.Start(new LabOptions(home, 0, null, null, true));
+			var record = File.ReadAllText(new LabHome(home).InstanceRecordPath);
+			var failure = Assert.Throws<LabException>(() => LabHost.Start(new LabOptions(home, 0, null, null, true)));
+			Assert.Equal("home-locked", failure.Code);
+			Assert.Equal(record, File.ReadAllText(new LabHome(home).InstanceRecordPath));
+		}
+		finally
+		{
+			Directory.Delete(home, true);
+		}
+	}
+
+	[Fact]
+	public void FailedStartupReleasesOwnedRecordAndListener()
+	{
+		var home = CreateHome();
+		var occupied = new TcpListener(IPAddress.Loopback, 0);
+		occupied.Start();
+
+		try
+		{
+			var port = ((IPEndPoint)occupied.LocalEndpoint).Port;
+			Assert.Throws<SocketException>(() => LabHost.Start(new LabOptions(home, port, null, null, true)));
+			Assert.Null(new LabHome(home).LoadInstanceRecord());
+			occupied.Stop();
+			using var host = LabHost.Start(new LabOptions(home, port, null, null, true));
+			Assert.Equal(port, host.BoundPort);
+		}
+		finally
+		{
+			occupied.Stop();
+			Directory.Delete(home, true);
+		}
+	}
+}

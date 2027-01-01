@@ -1,4 +1,4 @@
-﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using Mosa.Compiler.Framework;
 
@@ -6,7 +6,9 @@ namespace Mosa.Compiler.x64.Transforms.Optimizations.Manual.Special;
 
 public sealed class Mov64Coalescing : BaseTransform
 {
-	public Mov64Coalescing() : base(X64.Mov64, TransformType.Manual | TransformType.Optimization)
+	public static readonly Mov64Coalescing Instance = new();
+
+	private Mov64Coalescing() : base(X64.Mov64, TransformType.Manual | TransformType.Optimization)
 	{
 	}
 
@@ -19,6 +21,9 @@ public sealed class Mov64Coalescing : BaseTransform
 			return false;
 
 		if (!context.Result.IsDefinedOnce)
+			return false;
+
+		if (!context.Operand1.IsDefinedOnce)
 			return false;
 
 		return true;

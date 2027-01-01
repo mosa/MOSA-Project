@@ -6,6 +6,7 @@
 	
 	<ItemGroup>
 		<ProjectReference Include="..\Mosa.Compiler.Common\Mosa.Compiler.Common.csproj" />
+		<InternalsVisibleTo Include="Mosa.Compiler.Framework.xUnit" />
 	</ItemGroup>
 
 </Project>

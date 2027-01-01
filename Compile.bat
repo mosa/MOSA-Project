@@ -1,4 +1,13 @@
 @ECHO OFF
-CD Source
-CALL Compile-Debug.bat
-CD ..
+PUSHD "%~dp0Source"
+IF ERRORLEVEL 1 EXIT /B 1
+
+CALL .\Compile-Debug.bat
+IF ERRORLEVEL 1 GOTO :failed
+
+POPD
+EXIT /B 0
+
+:failed
+POPD
+EXIT /B 1

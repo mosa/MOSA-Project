@@ -12,7 +12,10 @@ internal static partial class IntrinsicMethods
 	[IntrinsicMethod("Mosa.Compiler.x64.Intrinsic::Invlpg")]
 	private static void Invlpg(Context context, Transform transform)
 	{
-		//Debug.Assert(context.Operand1.IsConstant);
-		context.SetInstruction(X64.Invlpg, null, context.Operand1);
+		var address = context.Operand1;
+		var register = transform.PhysicalRegisters.Allocate64(CPURegister.RAX);
+
+		context.SetInstruction(X64.Mov64, register, address);
+		context.AppendInstruction(X64.Invlpg, null, register);
 	}
 }

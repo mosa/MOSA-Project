@@ -23,6 +23,11 @@ public enum MachineType : ushort
 	ARM = 40,
 
 	/// <summary>
+	/// ELF ABI identifier EM_AARCH64 for the ARM64 machine.
+	/// </summary>
+	AArch64 = 183,
+
+	/// <summary>
 	/// ESP32
 	/// </summary>
 	ESP32 = 999,    // FIXME
@@ -35,5 +40,10 @@ public enum MachineType : ushort
 	/// <summary>
 	/// Intel x86_64 processor architecture
 	/// </summary>
-	x86_64 = 62
+	x86_64 = 62,
+
+	/// <summary>
+	/// RISC-V processor architecture (EM_RISCV).
+	/// </summary>
+	RISCV = 243,
 }

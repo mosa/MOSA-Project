@@ -8,4 +8,8 @@
 		<ProjectReference Include="..\Mosa.Runtime.x86\Mosa.Runtime.x86.csproj" />
 	</ItemGroup>
 
+	<ItemGroup>
+		<Compile Include="..\Mosa.Kernel.BareMetal\SmbiosInventory.cs" Link="SmbiosInventory.cs" />
+	</ItemGroup>
+
 </Project>

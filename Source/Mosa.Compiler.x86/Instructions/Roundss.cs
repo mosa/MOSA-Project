@@ -27,10 +27,7 @@ public sealed class Roundss : X86Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand2.IsConstant)
 		{
-			opcodeEncoder.Append8Bits(0x66);
-			opcodeEncoder.Append8Bits(0x0F);
-			opcodeEncoder.Append8Bits(0x3A);
-			opcodeEncoder.Append8Bits(0x0A);
+			opcodeEncoder.Append32Bits(0x660F3A0A);
 			opcodeEncoder.Append2Bits(0b11);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
 			opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);

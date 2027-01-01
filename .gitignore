@@ -14,6 +14,8 @@
 [b]in - Copy/
 [b]in - Copy (2)/
 [b]in2/
+/[Tt]emp
+/[Tt]mp
 
 *.[Oo]bj
 *.suo
@@ -52,8 +54,23 @@ MigrationBackup/
 /Source/*/Properties/launchSettings.json
 stderr.txt
 stdout.txt
-
 /docs/CNAME
-
-# Launcher output
 false
+
+# Python bytecode
+__pycache__/
+*.py[cod]
+
+/.plan/
+/session-state/files
+
+# QEMU repackaging output
+/Tools/qemu-reduced/
+/Tools/qemu-reduced.staging/
+
+/artifacts
+/.images
+/.lab/
+
+/Source/.github/copilot-instructions.md
+

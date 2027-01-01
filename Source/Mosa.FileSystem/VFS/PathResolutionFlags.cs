@@ -1,11 +1,13 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System;
+
 namespace Mosa.FileSystem.VFS;
 
 /// <summary>
 /// Flags, which control the operation of the Mosa.Filesystem.VFS.PathResolver.
 /// </summary>
-[System.Flags]
+[Flags]
 public enum PathResolutionFlags
 {
 	/// <summary>

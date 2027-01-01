@@ -1,4 +1,4 @@
-﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Diagnostics;
 using Mosa.Compiler.Common;
@@ -45,7 +45,7 @@ public sealed class MosaLinker
 
 		LinkerFormatType = MosaSettings.LinkerFormat == "elf64" ? LinkerFormatType.Elf64 : LinkerFormatType.Elf32;
 
-		ElfLinker = new ElfLinker(this, LinkerFormatType, compiler.Architecture.ElfMachineType);
+		ElfLinker = new ElfLinker(this, LinkerFormatType, compiler.Architecture.GetElfMachineType(LinkerFormatType));
 
 		AddSection(new LinkerSection(SectionKind.Text));
 		AddSection(new LinkerSection(SectionKind.Data));
@@ -58,6 +58,13 @@ public sealed class MosaLinker
 		ElfLinker.Emit(stream);
 	}
 
+	public void RegisterElfNote(string name, LinkerSymbol symbol)
+	{
+		if (LinkerFormatType != LinkerFormatType.Elf64)
+			throw new NotSupportedException("PVH notes currently require ELF64");
+		ElfLinker.RegisterNoteSection(name, symbol);
+	}
+
 	private void AddSection(LinkerSection linkerSection)
 	{
 		Sections[(int)linkerSection.SectionKind] = linkerSection;
@@ -65,7 +72,12 @@ public sealed class MosaLinker
 
 	public void Link(LinkType linkType, LinkerSymbol patchSymbol, long patchOffset, LinkerSymbol referenceSymbol, long referenceOffset, byte patchBitOffset, byte patchBitSize, byte patchValueShift)
 	{
-		var linkRequest = new LinkRequest(linkType, patchSymbol, (int)patchOffset, patchBitOffset, patchBitSize, patchValueShift, referenceSymbol, referenceOffset);
+		Link(linkType, patchSymbol, patchOffset, referenceSymbol, referenceOffset, patchBitOffset, patchBitSize, patchValueShift, 0);
+	}
+
+	public void Link(LinkType linkType, LinkerSymbol patchSymbol, long patchOffset, LinkerSymbol referenceSymbol, long referenceOffset, byte patchBitOffset, byte patchBitSize, byte patchValueShift, byte patchContainerSize)
+	{
+		var linkRequest = new LinkRequest(linkType, patchSymbol, (int)patchOffset, patchBitOffset, patchBitSize, patchValueShift, referenceSymbol, referenceOffset, patchContainerSize);
 
 		patchSymbol.AddPatch(linkRequest);
 	}
@@ -79,10 +91,15 @@ public sealed class MosaLinker
 
 	public void Link(LinkType linkType, string patchSymbolName, long patchOffset, string referenceSymbolName, long referenceOffset, byte patchBitOffset, byte patchBitSize, byte patchValueShift)
 	{
+		Link(linkType, patchSymbolName, patchOffset, referenceSymbolName, referenceOffset, patchBitOffset, patchBitSize, patchValueShift, 0);
+	}
+
+	public void Link(LinkType linkType, string patchSymbolName, long patchOffset, string referenceSymbolName, long referenceOffset, byte patchBitOffset, byte patchBitSize, byte patchValueShift, byte patchContainerSize)
+	{
 		var referenceSymbol = GetSymbol(referenceSymbolName);
 		var patchSymbol = GetSymbol(patchSymbolName);
 
-		Link(linkType, patchSymbol, patchOffset, referenceSymbol, referenceOffset, patchBitOffset, patchBitSize, patchValueShift);
+		Link(linkType, patchSymbol, patchOffset, referenceSymbol, referenceOffset, patchBitOffset, patchBitSize, patchValueShift, patchContainerSize);
 	}
 
 	public void Link(LinkType linkType, PatchType patchType, string patchSymbolName, long patchOffset, string referenceSymbolName, long referenceOffset)
@@ -221,7 +238,7 @@ public sealed class MosaLinker
 		}
 	}
 
-	private static void ApplyPatch(LinkRequest linkRequest)
+	private void ApplyPatch(LinkRequest linkRequest)
 	{
 		ulong value;
 
@@ -232,7 +249,12 @@ public sealed class MosaLinker
 		else
 		{
 			if (linkRequest.ReferenceSymbol.VirtualAddress == 0)
-				throw new CompilerException($"Linker: ReferenceSymbol not resolved: {linkRequest.ReferenceSymbol}");
+			{
+				if (Compiler.Architecture.GetElfMachineType(LinkerFormatType) == MachineType.RISCV && MosaSettings.EmitStaticRelocations && linkRequest.ReferenceSymbol.IsExternalSymbol)
+					return;
+
+				throw new CompilerException($"Linker: ReferenceSymbol not resolved: {linkRequest.ReferenceSymbol}; referenced by {linkRequest.PatchSymbol}");
+			}
 
 			if (linkRequest.PatchSymbol.VirtualAddress == 0)
 				throw new CompilerException($"Linker: PatchSymbol not resolved: {linkRequest.PatchSymbol}");
@@ -240,21 +262,114 @@ public sealed class MosaLinker
 			Debug.Assert(linkRequest.ReferenceSymbol.VirtualAddress != 0);
 			Debug.Assert(linkRequest.PatchSymbol.VirtualAddress != 0);
 
-			value = linkRequest.ReferenceSymbol.VirtualAddress + (ulong)linkRequest.ReferenceOffset;
-
-			if (linkRequest.LinkType == LinkType.RelativeOffset)
+			if (linkRequest.LinkType == LinkType.RelativeOffset24x4)
 			{
-				// Change the absolute into a relative offset
-				value -= linkRequest.PatchSymbol.VirtualAddress + (ulong)linkRequest.PatchOffset;
+				var displacement = (Int128)linkRequest.ReferenceSymbol.VirtualAddress + linkRequest.ReferenceOffset
+					- linkRequest.PatchSymbol.VirtualAddress - linkRequest.PatchOffset - 8;
+				if ((displacement & 3) != 0 || displacement < -(1L << 25) || displacement >= (1L << 25))
+					throw new CompilerException("Linker: ARM32 branch displacement must be aligned and fit in a signed 24-bit word offset.");
+				value = unchecked((ulong)(long)displacement);
+			}
+			else if (linkRequest.LinkType == LinkType.RelativeOffset26x4)
+			{
+				var displacement = (Int128)linkRequest.ReferenceSymbol.VirtualAddress + linkRequest.ReferenceOffset
+					- linkRequest.PatchSymbol.VirtualAddress - linkRequest.PatchOffset;
+				if ((displacement & 3) != 0 || displacement < -(Int128.One << 27) || displacement >= (Int128.One << 27))
+					throw new CompilerException("Linker: ARM64 branch displacement must be aligned and fit in a signed 26-bit word offset.");
+				value = unchecked((ulong)(long)displacement);
+			}
+			else if (linkRequest.LinkType is LinkType.RISCV64Branch or LinkType.RISCV64Jump or LinkType.RISCV64PCRelHi20 or LinkType.RISCV64PCRelLo12I or LinkType.RISCV64PCRelLo12S or LinkType.RISCV64Call)
+			{
+				var displacement = (Int128)linkRequest.ReferenceSymbol.VirtualAddress + linkRequest.ReferenceOffset
+					- linkRequest.PatchSymbol.VirtualAddress - linkRequest.PatchOffset;
+				if (displacement < long.MinValue || displacement > long.MaxValue)
+					throw new CompilerException("Linker: RISC-V displacement exceeds the supported range.");
+				ApplyRISCV64Patch(linkRequest, (long)displacement);
+				return;
+			}
+			else
+			{
+				value = linkRequest.ReferenceSymbol.VirtualAddress + (ulong)linkRequest.ReferenceOffset;
+				if (linkRequest.LinkType == LinkType.RelativeOffset)
+				{
+					// Change the absolute into a relative offset
+					value -= linkRequest.PatchSymbol.VirtualAddress + (ulong)linkRequest.PatchOffset;
+				}
 			}
 		}
 
 		linkRequest.PatchSymbol.ApplyPatch(
 			linkRequest.PatchOffset,
 			value,
+			linkRequest.PatchBitOffset,
 			linkRequest.PatchBitSize,
-			linkRequest.PatchValueShift
+			linkRequest.PatchValueShift,
+			linkRequest.PatchContainerSize
 		);
+	}
+
+	private void ApplyRISCV64Patch(LinkRequest linkRequest, long displacement)
+	{
+		var stream = linkRequest.PatchSymbol.Stream;
+		stream.Position = linkRequest.PatchOffset;
+		var instruction = (uint)stream.Read32();
+		uint patched;
+
+		switch (linkRequest.LinkType)
+		{
+			case LinkType.RISCV64Branch:
+				patched = RISCV64Encoding.EncodeBranch(instruction, displacement);
+				break;
+			case LinkType.RISCV64Jump:
+				patched = RISCV64Encoding.EncodeJump(instruction, displacement);
+				break;
+			case LinkType.RISCV64PCRelHi20:
+				var upper = (displacement + 0x800) >> 12;
+				if (upper < -0x80000 || upper > 0x7FFFF)
+					throw new CompilerException("Linker: RISC-V PC-relative upper immediate is out of range.");
+				patched = (instruction & 0x00000FFF) | (((uint)upper & 0xFFFFF) << 12);
+				break;
+			case LinkType.RISCV64PCRelLo12I:
+			case LinkType.RISCV64PCRelLo12S:
+				var highRequest = FindRISCV64HighRequest(linkRequest);
+				if (highRequest.ReferenceSymbol.VirtualAddress == 0 && highRequest.ReferenceSymbol.IsExternalSymbol && MosaSettings.EmitStaticRelocations)
+					return;
+
+				var targetAddress = (Int128)highRequest.ReferenceSymbol.VirtualAddress + highRequest.ReferenceOffset;
+				var highAddress = (Int128)highRequest.PatchSymbol.VirtualAddress + highRequest.PatchOffset;
+				var targetDisplacement = targetAddress - highAddress;
+				var highPart = (targetDisplacement + 0x800) >> 12;
+				var lowPart = (long)(targetDisplacement - (highPart << 12));
+				if (lowPart is < -2048 or > 2047)
+					throw new CompilerException("Linker: RISC-V PC-relative low immediate is out of range.");
+				if (linkRequest.LinkType == LinkType.RISCV64PCRelLo12I)
+					patched = (instruction & 0x000FFFFF) | (((uint)lowPart & 0xFFF) << 20);
+				else
+					patched = (instruction & 0x01FFF07F) | (((uint)lowPart & 0x1F) << 7) | (((uint)lowPart & 0xFE0) << 20);
+				break;
+			case LinkType.RISCV64Call:
+				var (upperInstruction, lowerInstruction) = RISCV64Encoding.EncodeCall(displacement);
+				stream.Position = linkRequest.PatchOffset;
+				stream.Write32(upperInstruction);
+				stream.Write32(lowerInstruction);
+				return;
+			default:
+				throw new CompilerException($"Linker: Unsupported RISC-V relocation {linkRequest.LinkType}.");
+		}
+
+		stream.Position = linkRequest.PatchOffset;
+		stream.Write32(patched);
+	}
+
+	private LinkRequest FindRISCV64HighRequest(LinkRequest lowRequest)
+	{
+		foreach (var request in lowRequest.ReferenceSymbol.LinkRequests)
+		{
+			if (request.LinkType == LinkType.RISCV64PCRelHi20 && request.PatchSymbol == lowRequest.PatchSymbol &&
+				request.PatchOffset == lowRequest.ReferenceOffset)
+				return request;
+		}
+		throw new CompilerException($"Linker: Missing RISC-V HI20 relocation for local label {lowRequest.ReferenceSymbol.Name}+{lowRequest.ReferenceOffset}.");
 	}
 
 	private uint ResolveSymbolLocation(SectionKind section, ulong VirtualAddress)
@@ -275,10 +390,12 @@ public sealed class MosaLinker
 			if (symbol.Size == 0)
 				continue;
 
+			var alignedAddress = Alignment.AlignUp(VirtualAddress + position, symbol.Alignment);
+			position = checked((uint)(alignedAddress - VirtualAddress));
 			symbol.SectionOffset = position;
 			symbol.VirtualAddress = VirtualAddress + position;
 
-			position += symbol.Size;
+			position = checked(position + symbol.Size);
 		}
 
 		return position;

@@ -72,6 +72,7 @@ public static class IR
 	public static readonly BaseInstruction Epilogue = new Epilogue();
 	public static readonly BaseInstruction ExceptionEnd = new ExceptionEnd();
 	public static readonly BaseInstruction ExceptionStart = new ExceptionStart();
+	public static readonly BaseInstruction ExceptionFuncletReturn = new ExceptionFuncletReturn();
 	public static readonly BaseInstruction FilterEnd = new FilterEnd();
 	public static readonly BaseInstruction FilterStart = new FilterStart();
 	public static readonly BaseInstruction FinallyEnd = new FinallyEnd();
@@ -161,6 +162,8 @@ public static class IR
 	public static readonly BaseInstruction MulUnsigned64 = new MulUnsigned64();
 	public static readonly BaseInstruction MulUnsigned32 = new MulUnsigned32();
 	public static readonly BaseInstruction Neg32 = new Neg32();
+	public static readonly BaseInstruction NegR4 = new NegR4();
+	public static readonly BaseInstruction NegR8 = new NegR8();
 	public static readonly BaseInstruction Neg64 = new Neg64();
 	public static readonly BaseInstruction NewArray = new NewArray();
 	public static readonly BaseInstruction NewObject = new NewObject();
@@ -227,7 +230,6 @@ public static class IR
 	public static readonly BaseInstruction SafePoint = new SafePoint();
 	public static readonly BaseInstruction UnstableRegionStart = new UnstableRegionStart();
 	public static readonly BaseInstruction UnstableRegionEnd = new UnstableRegionEnd();
-	public static readonly BaseInstruction Rethrow = new Rethrow();
 	public static readonly BaseInstruction GetVirtualFunctionPtr = new GetVirtualFunctionPtr();
 	public static readonly BaseInstruction MemoryCopy = new MemoryCopy();
 	public static readonly BaseInstruction Box = new Box();

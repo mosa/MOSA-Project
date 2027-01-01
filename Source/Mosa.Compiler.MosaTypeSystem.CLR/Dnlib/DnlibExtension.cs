@@ -32,7 +32,7 @@ internal static class DnlibExtension
 
 			return result;
 
-		return ((MemberRef)method).ResolveMethodThrow();
+		return ((MemberRef)method).ResolveMethodOrThrow();
 	}
 
 	public static bool HasOpenGenericParameter(this TypeSig signature)
@@ -102,6 +102,11 @@ internal static class DnlibExtension
 	public static MethodSig GetMethodSig(this MosaMethod method)
 	{
 		return method.GetUnderlyingObject<UnitDesc<MethodDef, MethodSig>>()?.Signature ?? throw new InvalidOperationCompilerException("Method signature is null!");
+	}
+
+	public static MethodDef GetMethodDef(this MosaMethod method)
+	{
+		return method.GetUnderlyingObject<UnitDesc<MethodDef, MethodSig>>()?.Definition ?? throw new InvalidOperationCompilerException("Method definition is null!");
 	}
 
 	public static FieldSig GetFieldSig(this MosaField field)

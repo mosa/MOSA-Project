@@ -9,7 +9,9 @@ namespace Mosa.Compiler.x86.Transforms.BaseIR;
 /// </summary>
 public sealed class BitCopyR4To32 : BaseIRTransform
 {
-	public BitCopyR4To32() : base(IR.BitCopyR4To32, TransformType.Manual | TransformType.Transform)
+	public static readonly BitCopyR4To32 Instance = new();
+
+	private BitCopyR4To32() : base(IR.BitCopyR4To32, TransformType.Manual | TransformType.Transform)
 	{
 	}
 
@@ -20,6 +22,6 @@ public sealed class BitCopyR4To32 : BaseIRTransform
 
 		operand1 = MoveConstantToFloatRegister(transform, context, operand1);
 
-		context.SetInstruction(X86.Movdssi32, result, operand1);
+		context.SetInstruction(X86.Movdi32ss, result, operand1);
 	}
 }

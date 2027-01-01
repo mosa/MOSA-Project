@@ -337,7 +337,7 @@ public static class CPURegister
 	/// <summary>
 	/// Represents floating point register d31.
 	/// </summary>
-	public static readonly PhysicalRegister d31 = new PhysicalRegister(63, 15, "d31", false, true);
+	public static readonly PhysicalRegister d31 = new PhysicalRegister(63, 31, "d31", false, true);
 
 	#endregion Floating Point
 }

@@ -9,7 +9,9 @@ namespace Mosa.Compiler.ARM32.Transforms.BaseIR;
 /// </summary>
 public sealed class AddCarryOut32 : BaseIRTransform
 {
-	public AddCarryOut32() : base(IR.AddCarryOut32, TransformType.Manual | TransformType.Transform)
+	public static readonly AddCarryOut32 Instance = new();
+
+	private AddCarryOut32() : base(IR.AddCarryOut32, TransformType.Manual | TransformType.Transform)
 	{
 	}
 
@@ -24,7 +26,6 @@ public sealed class AddCarryOut32 : BaseIRTransform
 		operand2 = MoveConstantToRegisterOrImmediate(transform, context, operand2);
 
 		context.SetInstruction(ARM32.Add, InstructionOption.SetFlags, result, operand1, operand2);
-		context.AppendInstruction(ARM32.Mov, ConditionCode.Carry, result2, Operand.Constant32_1);
-		context.AppendInstruction(ARM32.Mov, ConditionCode.NoCarry, result2, Operand.Constant32_0);
+		MaterializeCondition(context, transform, ConditionCode.Carry, result2);
 	}
 }

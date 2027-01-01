@@ -24,9 +24,7 @@ public sealed class BochsDebug : X64Instruction
 		System.Diagnostics.Debug.Assert(node.OperandCount == 0);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
-		opcodeEncoder.Append8Bits(0x66);
-		opcodeEncoder.Append8Bits(0x87);
-		opcodeEncoder.Append8Bits(0xdb);
+		opcodeEncoder.Append24Bits(0x6687DB);
 
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 	}

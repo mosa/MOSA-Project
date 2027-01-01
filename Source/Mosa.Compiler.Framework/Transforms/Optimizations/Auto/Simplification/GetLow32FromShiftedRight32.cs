@@ -6,7 +6,9 @@ namespace Mosa.Compiler.Framework.Transforms.Optimizations.Auto.Simplification;
 
 public sealed class GetLow32FromShiftedRight32 : BaseTransform
 {
-	public GetLow32FromShiftedRight32() : base(IR.GetLow32, TransformType.Auto | TransformType.Optimization)
+	public static readonly GetLow32FromShiftedRight32 Instance = new();
+
+	private GetLow32FromShiftedRight32() : base(IR.GetLow32, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 
@@ -34,8 +36,8 @@ public sealed class GetLow32FromShiftedRight32 : BaseTransform
 	{
 		var result = context.Result;
 
-		var t1 = context.Operand1.Definitions[0].Operand1;
+		var e1 = Operand.Constant32_0;
 
-		context.SetInstruction(IR.Truncate64x32, result, t1);
+		context.SetInstruction(IR.Move32, result, e1);
 	}
 }

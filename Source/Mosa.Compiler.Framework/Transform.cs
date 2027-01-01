@@ -16,9 +16,9 @@ public sealed class Transform
 
 	public TypeSystem TypeSystem { get; private set; }
 
-	public TraceLog TraceLog { get; private set; }
+	public TraceLog Trace { get; private set; }
 
-	public TraceLog SpecialTraceLog { get; private set; }
+	public TraceLog TransformTrace { get; private set; }
 
 	public VirtualRegisters VirtualRegisters { get; private set; }
 
@@ -124,6 +124,8 @@ public sealed class Transform
 
 	private readonly Dictionary<Type, BaseTransformManager> Managers = new();
 
+	private BasicBlock transformSourceBlock;
+
 	#endregion Data
 
 	#region Set Contexts
@@ -151,7 +153,7 @@ public sealed class Transform
 
 		Options = TransformStageOption.None;
 
-		TraceLog = null;
+		Trace = null;
 		Managers.Clear();
 
 		// clear - just in case
@@ -160,6 +162,7 @@ public sealed class Transform
 		PhysicalRegisters = null;
 		LocalStack = null;
 		BasicBlocks = null;
+		transformSourceBlock = null;
 	}
 
 	public void SetMethodCompiler(MethodCompiler methodCompiler)
@@ -175,7 +178,7 @@ public sealed class Transform
 
 		IsTraceTransforms = methodCompiler.IsTraceTransforms;
 
-		TraceLog = null;
+		Trace = null;
 		Managers.Clear();
 
 		Stage = null;
@@ -216,31 +219,40 @@ public sealed class Transform
 
 	public void ClearLogs()
 	{
-		TraceLog = null;
-		SpecialTraceLog = null;
+		Trace = null;
+		TransformTrace = null;
 	}
 
 	public void SetLog(TraceLog traceLog)
 	{
-		TraceLog = traceLog;
+		Trace = traceLog;
 	}
 
 	public void SetLogs(TraceLog traceLog = null, TraceLog specialTraceLog = null)
 	{
-		TraceLog = traceLog;
-		SpecialTraceLog = specialTraceLog;
+		Trace = traceLog;
+		TransformTrace = specialTraceLog;
 	}
 
 	#endregion Logs
 
 	public bool ApplyTransform(Context context, BaseTransform transform)
 	{
-		if (!transform.Match(context, this))
+		if (!CpuFeatures.Contains(Compiler.CpuFeatures, transform.EffectiveRequiredFeatures) || !transform.Match(context, this))
 			return false;
 
 		TraceBefore(context.Node, transform);
 
-		transform.Transform(context, this);
+		var previousSourceBlock = transformSourceBlock;
+		transformSourceBlock = context.Block;
+		try
+		{
+			transform.Transform(context, this);
+		}
+		finally
+		{
+			transformSourceBlock = previousSourceBlock;
+		}
 
 		TraceAfter(context.Node);
 
@@ -256,12 +268,12 @@ public sealed class Transform
 		if (!IsTraceTransforms)
 			return;
 
-		TraceLog?.Log($"{TransformCount,-7}\t| {name ?? string.Empty}");
+		Trace?.Log($"{TransformCount,-7}\t| {name ?? string.Empty}");
 
 		if (log)
-			SpecialTraceLog?.Log($"{name ?? string.Empty}\t{Method.FullName} at {node}");
+			TransformTrace?.Log($"{name ?? string.Empty}\t{Method.FullName} at {node}");
 
-		TraceLog?.Log($"{node.Block}\t| {node}");
+		Trace?.Log($"{node.Block}\t| {node}");
 	}
 
 	public void TraceBefore(Node node, BaseTransform transformation)
@@ -276,8 +288,8 @@ public sealed class Transform
 
 		TraceInstructions();
 
-		TraceLog?.Log($"       \t| {node}");
-		TraceLog?.Log();
+		Trace?.Log($"       \t| {node}");
+		Trace?.Log();
 	}
 
 	public void TraceBefore(BaseBlockTransform transformation, BasicBlock block)
@@ -287,12 +299,12 @@ public sealed class Transform
 		if (!IsTraceTransforms)
 			return;
 
-		TraceLog?.Log($"{TransformCount,-7}\t| {transformation.Name}");
+		Trace?.Log($"{TransformCount,-7}\t| {transformation.Name}");
 
 		if (transformation.Log)
-			SpecialTraceLog?.Log($"{transformation.Name}\t{Method.FullName}");
+			TransformTrace?.Log($"{transformation.Name}\t{Method.FullName}");
 
-		TraceLog?.Log($"{block}\t| {transformation.Name}");
+		Trace?.Log($"{block}\t| {transformation.Name}");
 	}
 
 	public void TraceAfter(BaseBlockTransform transformation)
@@ -302,8 +314,8 @@ public sealed class Transform
 
 		TraceInstructions();
 
-		TraceLog?.Log($"       \t| {transformation.Name}");
-		TraceLog?.Log();
+		Trace?.Log($"       \t| {transformation.Name}");
+		Trace?.Log();
 	}
 
 	public void TraceInstructions()
@@ -336,6 +348,9 @@ public sealed class Transform
 	public BasicBlock Split(Node node)
 	{
 		var newblock = CreateNewBlock(-1, node.Label);
+		newblock.ExceptionFilterClauseIndex = node.Block.ExceptionFilterClauseIndex;
+		newblock.ExceptionFilterOwnershipKnown = node.Block.ExceptionFilterOwnershipKnown;
+		newblock.ProtectedRegionClauses = node.Block.ProtectedRegionClauses;
 
 		node.Split(newblock);
 
@@ -359,14 +374,14 @@ public sealed class Transform
 	/// <param name="blocks">The Blocks.</param>
 	/// <param name="instructionLabel">The instruction label.</param>
 	/// <returns></returns>
-	public Context[] CreateNewBlockContexts(int blocks, int instructionLabel)
+	public Context[] CreateNewBlockContexts(int blocks, int instructionLabel, BasicBlock sourceBlock = null)
 	{
 		// Allocate the context array
 		var result = new Context[blocks];
 
 		for (var index = 0; index < blocks; index++)
 		{
-			result[index] = CreateNewBlockContext(instructionLabel);
+			result[index] = CreateNewBlockContext(instructionLabel, sourceBlock);
 		}
 
 		return result;
@@ -376,10 +391,21 @@ public sealed class Transform
 	/// Create an empty block.
 	/// </summary>
 	/// <param name="instructionLabel">The instruction label.</param>
+	/// <param name="sourceBlock">The source block.</param>
 	/// <returns></returns>
-	private Context CreateNewBlockContext(int instructionLabel)
+	private Context CreateNewBlockContext(int instructionLabel, BasicBlock sourceBlock = null)
 	{
-		return new Context(CreateNewBlock(-1, instructionLabel));
+		var block = CreateNewBlock(-1, instructionLabel);
+		sourceBlock ??= transformSourceBlock;
+
+		if (sourceBlock != null)
+		{
+			block.ExceptionFilterClauseIndex = sourceBlock.ExceptionFilterClauseIndex;
+			block.ExceptionFilterOwnershipKnown = sourceBlock.ExceptionFilterOwnershipKnown;
+			block.ProtectedRegionClauses = sourceBlock.ProtectedRegionClauses;
+		}
+
+		return new Context(block);
 	}
 
 	#endregion Basic Block Helpers

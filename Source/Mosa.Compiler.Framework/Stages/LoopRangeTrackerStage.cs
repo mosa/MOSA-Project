@@ -1,6 +1,5 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
-using System.Diagnostics;
 using Mosa.Compiler.Framework.Analysis;
 
 namespace Mosa.Compiler.Framework.Stages;
@@ -12,21 +11,17 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 {
 	private readonly Counter RangeDetermined = new("LoopRangeTrackerStage.RangeDetermined");
 
-	private TraceLog trace;
+	private TraceLog Trace;
+	private TraceLog GlobalTrace;
 
 	protected override void Initialize()
 	{
 		Register(RangeDetermined);
 	}
 
-	protected override void Finish()
-	{
-		trace = null;
-	}
-
 	protected override void Run()
 	{
-		if (HasProtectedRegions)
+		if (HasPlatformInstructions || HasProtectedRegions)
 			return;
 
 		// Method is empty - must be a plugged method
@@ -39,7 +34,9 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 		if (!MethodCompiler.IsInSSAForm)
 			return;
 
-		trace = CreateTraceLog(5);
+		Trace = CreateTraceLog(5);
+
+		GlobalTrace = CreateTraceLog(TraceType.GlobalDebug, "Loop Range Tracker", 7);
 
 		var loops = LoopDetector.FindLoops(BasicBlocks);
 
@@ -47,6 +44,12 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 			return;
 
 		ProcessLoops(loops);
+	}
+
+	protected override void Finish()
+	{
+		Trace = null;
+		GlobalTrace = null;
 	}
 
 	private void ProcessLoops(List<Loop> loops)
@@ -73,16 +76,31 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 			if (node.OperandCount != 2)
 				continue;
 
-			if (node.Instruction == IR.Phi32)
-				ProcessNode(node, loop, true);
-			else if (node.Instruction == IR.Phi64)
-				ProcessNode(node, loop, false);
+			if (node.Instruction == IR.Phi32 || node.Instruction == IR.Phi64)
+				ProcessNode(node, loop);
 		}
 	}
 
-	private void ProcessNode(Node node, Loop loop, bool is32Bit)
+	private static BasicBlock GetPreHeaderBlock(Loop loop)
 	{
-		var headerblock = node.Block.PreviousBlocks[0];
+		foreach (var block in loop.Header.PreviousBlocks)
+		{
+			if (!loop.LoopBlocks.Contains(block))
+				return block;
+		}
+
+		return null;
+	}
+
+	private void ProcessNode(Node node, Loop loop)
+	{
+		var headerblock = GetPreHeaderBlock(loop);
+		if (headerblock == null)
+			return;
+
+		// early exits (break/return) bypass the header/backedge checks, so only analyze loops with a single exit
+		if (!HasSingleExit(loop))
+			return;
 
 		var result = node.Result;
 		var x = node.Operand1;
@@ -91,9 +109,10 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 		var b1 = node.PhiBlocks[0];
 		var b2 = node.PhiBlocks[1];
 
+		// headerblock is the pre-header (the phi input from outside the loop); the other input is the back-edge value
 		if (!x.IsResolvedConstant || b1 != headerblock)
 		{
-			// swap
+			// swap so that x is the start value and y is the back-edge value
 			(x, y, b1, b2) = (y, x, b2, b1);
 		}
 
@@ -114,10 +133,15 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 			|| d.Instruction == IR.Sub64))
 			return;
 
-		var direction = d.Instruction == IR.Add32 || d.Instruction == IR.Add64;
-
 		var incrementValueOperand = d.Operand2;
 		var incrementVariableOperand = d.Operand1;
+
+		if ((d.Instruction == IR.Add32 || d.Instruction == IR.Add64)
+			&& incrementVariableOperand.IsResolvedConstant
+			&& !incrementValueOperand.IsResolvedConstant)
+		{
+			(incrementVariableOperand, incrementValueOperand) = (incrementValueOperand, incrementVariableOperand);
+		}
 
 		if (d.Result != y)
 			return;
@@ -131,7 +155,8 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 		if (!loop.LoopBlocks.Contains(d.Block))
 			return;
 
-		if (incrementValueOperand.ConstantSigned64 == 0)
+		var increment = incrementValueOperand.IsInt32 ? incrementValueOperand.ConstantSigned32 : incrementValueOperand.ConstantSigned64;
+		if (increment == 0 || increment == long.MinValue)
 			return;
 
 		var signedAnalysis = DetermineSignUsage(incrementVariableOperand);
@@ -141,78 +166,97 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 
 		var signed = signedAnalysis == SignAnalysis.Signed;
 
-		if ((signed && incrementValueOperand.IsNegative)
-			|| (!signed && incrementValueOperand.IsNegative))
-		{
-			direction = !direction;
-		}
+		// effective per-iteration step (Sub subtracts the constant)
+		var step = (d.Instruction == IR.Sub32 || d.Instruction == IR.Sub64) ? -increment : increment;
+		if (step >= short.MaxValue - 1 || step <= short.MinValue + 1)
+			return;
 
-		var startOperand = x;
+		if (!signed && x.ConstantUnsigned64 > long.MaxValue)
+			return;
 
-		if (direction)
+		var start = signed
+			? (x.IsInt32 ? x.ConstantSigned32 : x.ConstantSigned64)
+			: (long)x.ConstantUnsigned64;
+		var minimum = signed ? (result.IsInt32 ? int.MinValue : long.MinValue) : 0;
+		var maximum = signed ? (result.IsInt32 ? int.MaxValue : long.MaxValue) : (result.IsInt32 ? uint.MaxValue : long.MaxValue);
+
+		// A backedge test may execute the first step before checking the bound.
+		if ((step > 0 && start > maximum - step) || (step < 0 && start < minimum - step))
+			return;
+
+		if (step > 0)
 		{
-			if (DetermineMaxOut(incrementVariableOperand, incrementValueOperand, loop, out var end))
+			if (DetermineMaxOut(incrementVariableOperand, step, loop, out var end))
 			{
-				if (!signed)
-				{
-					var start = startOperand.ConstantUnsigned64;
-
-					trace?.Log($"{result}");
-					result.BitValue.NarrowMin(start).NarrowMax((ulong)end);
-
-					trace?.Log($"{result} Start = {start}");
-					trace?.Log($"{result} End   = {end}");
-					trace?.Log($"{result.BitValue}");
-
-					RangeDetermined.Increment();
-				}
-				else
-				{
-					var start = startOperand.ConstantSigned64;
-
-					trace?.Log($"{result}");
-					result.BitValue.NarrowSignRange(start, end);
-
-					trace?.Log($"{result} Start = {start}");
-					trace?.Log($"{result} End   = {end}");
-					trace?.Log($"{result.BitValue}");
-
-					RangeDetermined.Increment();
-				}
+				// if the loop exits before the first increment, the variable only holds the start value
+				end = Math.Max(end, start);
+				ApplyRange(result, start, end, signed, upward: true);
 			}
 		}
 		else
 		{
-			if (DetermineMinOut(incrementVariableOperand, incrementValueOperand, loop, out var end))
+			if (DetermineMinOut(incrementVariableOperand, step, loop, out var end))
 			{
-				if (!signed)
-				{
-					var start = startOperand.ConstantUnsigned64;
-
-					trace?.Log($"{result}");
-					result.BitValue.NarrowMax(start).NarrowMin((ulong)end);
-
-					trace?.Log($"** Start = {start}");
-					trace?.Log($"** End   = {end}");
-					trace?.Log($"{result.BitValue}");
-
-					RangeDetermined.Increment();
-				}
-				else
-				{
-					var start = startOperand.ConstantSigned64;
-
-					trace?.Log($"{result}");
-					result.BitValue.NarrowSignRange(start, end);
-
-					trace?.Log($"** Start = {start}");
-					trace?.Log($"** End   = {end}");
-					trace?.Log($"{result.BitValue}");
-
-					RangeDetermined.Increment();
-				}
+				// if the loop exits before the first decrement, the variable only holds the start value
+				end = Math.Min(end, start);
+				ApplyRange(result, start, end, signed, upward: false);
 			}
 		}
+	}
+
+	/// <summary>
+	/// Narrows the result to the range between the start constant and the bound.
+	/// upward = true: values run from start up to end; false: from start down to end.
+	/// </summary>
+	private void ApplyRange(Operand result, long start, long end, bool signed, bool upward)
+	{
+		if (!signed)
+		{
+			if (end < 0)
+				return;
+
+			if (upward)
+			{
+				// unsigned increment: values run upward from start and are capped at end
+				result.BitValue.NarrowMin((ulong)start).NarrowMax((ulong)end);
+			}
+			else
+			{
+				// unsigned decrement: values run downward from start and are floored at end
+				result.BitValue.NarrowMax((ulong)start).NarrowMin((ulong)end);
+			}
+
+			LogRange(result, start, end);
+		}
+		else
+		{
+			// end is clamped to start by the caller, so the range is always ordered
+			var low = upward ? start : end;
+			var high = upward ? end : start;
+
+			if (low > high)
+				return;
+
+			result.BitValue.NarrowSignRange(low, high);
+
+			LogRange(result, low, high);
+		}
+	}
+
+	/// <summary>
+	/// Logs the determined range of a result and counts it.
+	/// </summary>
+	private void LogRange(Operand result, long start, long end)
+	{
+		Trace?.Log($"{result}");
+		Trace?.Log($"** Start = {start}");
+		Trace?.Log($"** End   = {end}");
+		Trace?.Log($"{result.BitValue}");
+
+		GlobalTrace?.Log($"Method: {Method}");
+		GlobalTrace?.Log($"  {result} range = {start} to {end}");
+
+		RangeDetermined.Increment();
 	}
 
 	private enum SignAnalysis
@@ -249,16 +293,42 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 		return signAnalysis;
 	}
 
-	private static bool DetermineMaxOut(Operand incrementVariable, Operand incrementValue, Loop loop, out long max)
+	/// <summary>
+	/// Computes the maximum value of the increment variable when the loop exits on
+	/// (variable condition constant), with the loop continuing while the condition is false.
+	/// </summary>
+	public static long ComputeMaxValue(ConditionCode condition, long constant, long step)
+	{
+		// the last value that stays in the loop is constant - 1 for '>=' and constant for '>'
+		var adj = condition == ConditionCode.GreaterOrEqual
+			|| condition == ConditionCode.UnsignedGreaterOrEqual ? -1 : 0;
+
+		return constant + step + adj;
+	}
+
+	private static bool HasSingleExit(Loop loop)
+	{
+		var exits = 0;
+
+		foreach (var block in loop.LoopBlocks)
+		{
+			foreach (var next in block.NextBlocks)
+			{
+				if (!loop.LoopBlocks.Contains(next))
+					exits++;
+			}
+		}
+
+		return exits == 1;
+	}
+
+	private static bool DetermineMaxOut(Operand incrementVariable, long step, Loop loop, out long max)
 	{
 		var determined = false;
 		max = long.MaxValue;
 
-		// limit to increament values that can not cause overflow
-		if (incrementValue.IsInt32 && (incrementValue.ConstantSigned32 >= short.MaxValue - 1 || incrementValue.ConstantSigned32 <= short.MinValue + 1))
-			return false;
-
-		if (!incrementValue.IsInt32 && (incrementValue.ConstantSigned64 >= short.MaxValue - 1 || incrementValue.ConstantSigned64 <= short.MinValue + 1))
+		// limit to increment values that can not cause overflow
+		if (step >= short.MaxValue - 1 || step <= short.MinValue + 1)
 			return false;
 
 		foreach (var use in incrementVariable.Uses)
@@ -270,6 +340,10 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 			if (!(use.Block == loop.Header || (loop.Backedges.Count == 1 && loop.Backedges.Contains(use.Block))))
 				continue;
 
+			// a conditional branch must have exactly two successors
+			if (use.Block.NextBlocks.Count != 2)
+				continue;
+
 			var x = use.Operand1;
 			var y = use.Operand2;
 			var condition = use.ConditionCode;
@@ -278,7 +352,7 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 				? use.Block.NextBlocks[0]
 				: use.Block.NextBlocks[1];
 
-			// form: x (variable) {>,>=,==} y (constant) -> where branch exits loop
+			// form: x (variable) {>,>=} y (constant) -> where branch exits loop
 
 			// change form - on branch
 			if (loop.LoopBlocks.Contains(target))
@@ -286,16 +360,13 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 				(condition, target, othertarget) = (condition.GetOpposite(), othertarget, target);
 			}
 
-			// change form - on constant to right
-			if (!y.IsResolvedConstant && (condition == ConditionCode.Equal || condition == ConditionCode.NotEqual))
-			{
-				(x, y) = (y, x);
-			}
+			if (loop.LoopBlocks.Contains(target) || !loop.LoopBlocks.Contains(othertarget))
+				continue;
 
 			// change form - on condition
 			if (!y.IsResolvedConstant)
 			{
-				(x, y, condition) = (y, x, condition.GetOpposite()); // swap
+				(x, y, condition) = (y, x, condition.GetReverse()); // swap operands
 			}
 
 			if (condition is not (
@@ -305,19 +376,14 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 				or ConditionCode.UnsignedGreaterOrEqual))
 				continue;
 
-			if (condition == ConditionCode.NotEqual && !incrementValue.IsConstantOne)
-				continue;
-
-			if (condition == ConditionCode.Equal)
-				continue;
-
 			if (x != incrementVariable)
 				continue;
 
 			if (!y.IsResolvedConstant)
 				continue;
 
-			Debug.Assert(y.IsInt32 == incrementValue.IsInt32);
+			if (condition.IsUnsigned() && (y.IsInt32 ? y.ConstantSigned32 < 0 : y.ConstantSigned64 < 0))
+				continue;
 
 			if (y.IsInt32 && (y.ConstantSigned32 >= short.MaxValue - 1 || y.ConstantSigned32 <= short.MinValue + 1))
 				continue;
@@ -325,12 +391,9 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 			if (!y.IsInt32 && (y.ConstantSigned64 >= short.MaxValue - 1 || y.ConstantSigned64 <= short.MinValue + 1))
 				continue;
 
-			var adj = condition == ConditionCode.GreaterOrEqual
-				|| condition == ConditionCode.UnsignedGreaterOrEqual ? 0 : 1;
-
-			var value = y.IsInt32
-				? y.ConstantSigned32 + incrementValue.ConstantSigned32 + adj
-				: y.ConstantSigned64 + incrementValue.ConstantSigned64 + adj;
+			// the loop continues while the comparison is false, so the last value that stays in the loop is
+			// y - 1 for '>=' and y for '>'; the exiting value can be one step beyond that
+			var value = ComputeMaxValue(condition, y.IsInt32 ? y.ConstantSigned32 : y.ConstantSigned64, step);
 
 			max = Math.Min(max, value);
 
@@ -340,16 +403,13 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 		return determined;
 	}
 
-	private static bool DetermineMinOut(Operand incrementVariable, Operand incrementValue, Loop loop, out long min)
+	private static bool DetermineMinOut(Operand incrementVariable, long step, Loop loop, out long min)
 	{
 		var determined = false;
 		min = long.MinValue;
 
-		// limit to increament values that can not cause overflow
-		if (incrementValue.IsInt32 && (incrementValue.ConstantSigned32 >= short.MaxValue - 1 || incrementValue.ConstantSigned32 <= short.MinValue + 1))
-			return false;
-
-		if (!incrementValue.IsInt32 && (incrementValue.ConstantSigned64 >= short.MaxValue - 1 || incrementValue.ConstantSigned64 <= short.MinValue + 1))
+		// limit to increment values that can not cause overflow
+		if (step >= short.MaxValue - 1 || step <= short.MinValue + 1)
 			return false;
 
 		foreach (var use in incrementVariable.Uses)
@@ -361,6 +421,10 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 			if (!(use.Block == loop.Header || (loop.Backedges.Count == 1 && loop.Backedges.Contains(use.Block))))
 				continue;
 
+			// a conditional branch must have exactly two successors
+			if (use.Block.NextBlocks.Count != 2)
+				continue;
+
 			var x = use.Operand1;
 			var y = use.Operand2;
 			var condition = use.ConditionCode;
@@ -369,7 +433,7 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 				? use.Block.NextBlocks[0]
 				: use.Block.NextBlocks[1];
 
-			// form: x (variable) {<,<=,==} y (constant) -> where branch exits the loop
+			// form: x (variable) {<,<=} y (constant) -> where branch exits the loop
 
 			// change form - on branch
 			if (loop.LoopBlocks.Contains(target))
@@ -377,16 +441,13 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 				(condition, target, othertarget) = (condition.GetOpposite(), othertarget, target); // swap
 			}
 
-			// change form - on constant to right
-			if (!y.IsResolvedConstant && (condition == ConditionCode.Equal || condition == ConditionCode.NotEqual))
-			{
-				(x, y) = (y, x);
-			}
+			if (loop.LoopBlocks.Contains(target) || !loop.LoopBlocks.Contains(othertarget))
+				continue;
 
 			// change form - on condition
 			if (!y.IsResolvedConstant)
 			{
-				(x, y, condition) = (y, x, condition.GetOpposite()); // swap
+				(x, y, condition) = (y, x, condition.GetReverse()); // swap operands
 			}
 
 			if (condition is not (
@@ -396,19 +457,14 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 				or ConditionCode.UnsignedLessOrEqual))
 				continue;
 
-			if (condition == ConditionCode.NotEqual && !incrementValue.IsConstantOne)
-				continue;
-
-			if (condition == ConditionCode.Equal)
-				continue;
-
 			if (x != incrementVariable)
 				continue;
 
 			if (!y.IsResolvedConstant)
 				continue;
 
-			Debug.Assert(y.IsInt32 == incrementValue.IsInt32);
+			if (condition.IsUnsigned() && (y.IsInt32 ? y.ConstantSigned32 < 0 : y.ConstantSigned64 < 0))
+				continue;
 
 			if (y.IsInt32 && (y.ConstantSigned32 >= short.MaxValue - 1 || y.ConstantSigned32 <= short.MinValue + 1))
 				continue;
@@ -419,9 +475,7 @@ public sealed class LoopRangeTrackerStage : BaseMethodCompilerStage
 			var adj = condition == ConditionCode.LessOrEqual
 				|| condition == ConditionCode.UnsignedLessOrEqual ? 1 : 0;
 
-			var value = y.IsInt32
-				? y.ConstantSigned32 + incrementValue.ConstantSigned32 + adj
-				: y.ConstantSigned64 + incrementValue.ConstantSigned64 + adj;
+			var value = (y.IsInt32 ? y.ConstantSigned32 : y.ConstantSigned64) + step + adj;
 
 			min = Math.Max(min, value);
 

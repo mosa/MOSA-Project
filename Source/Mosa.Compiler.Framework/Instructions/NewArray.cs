@@ -10,7 +10,7 @@ namespace Mosa.Compiler.Framework.Instructions;
 public sealed class NewArray : BaseIRInstruction
 {
 	public NewArray()
-		: base(2, 1)
+		: base(3, 1)
 	{
 	}
 

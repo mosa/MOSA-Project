@@ -3,6 +3,7 @@
 using System.Diagnostics;
 using Mosa.Compiler.Framework;
 using Mosa.Compiler.MosaTypeSystem.CLR;
+using Mosa.Compiler.Platforms;
 using Mosa.Utility.Configuration;
 
 namespace Mosa.Tool.Compiler;
@@ -39,9 +40,24 @@ public class Compiler
 
 		try
 		{
+			var arguments = args.ToList();
+			string compileFilter = null;
+			var filterIndex = arguments.IndexOf("-compile-filter");
+			if (filterIndex >= 0)
+			{
+				if (filterIndex + 1 >= arguments.Count || string.IsNullOrWhiteSpace(arguments[filterIndex + 1]) || arguments[filterIndex + 1].StartsWith('-') || arguments.LastIndexOf("-compile-filter") != filterIndex)
+				{
+					OutputStatus("ERROR: -compile-filter requires one non-empty method or type name substring.");
+					return 1;
+				}
+
+				compileFilter = arguments[filterIndex + 1];
+				arguments.RemoveRange(filterIndex, 2);
+			}
+
 			MosaSettings.LoadAppLocations();
 			MosaSettings.SetDefaultSettings();
-			MosaSettings.LoadArguments(args);
+			MosaSettings.LoadArguments(arguments.ToArray());
 			MosaSettings.NormalizeSettings();
 			MosaSettings.ResolveDefaults();
 			SetRequiredSettings(MosaSettings);
@@ -59,7 +75,7 @@ public class Compiler
 
 			var compiler = new MosaCompiler(MosaSettings, CreateCompilerHooks(), new ClrModuleLoader(), new ClrTypeResolver());
 
-			if (string.IsNullOrEmpty(compiler.MosaSettings.OutputFile))
+			if (compileFilter == null && string.IsNullOrEmpty(compiler.MosaSettings.OutputFile))
 			{
 				OutputStatus("ERROR: No output file specified.");
 				return 1;
@@ -75,15 +91,58 @@ public class Compiler
 			Debug.AutoFlush = true;
 
 			OutputStatus($"Input file(s): {string.Join(", ", new List<string>(compiler.MosaSettings.SourceFiles.ToArray()))}");
-			OutputStatus($"Search Folder(s): {string.Join(", ", new List<string>(compiler.MosaSettings.SearchPaths.ToArray()))}");
+			//OutputStatus($"Search Folder(s): {string.Join(", ", new List<string>(compiler.MosaSettings.SearchPaths.ToArray()))}");
 			OutputStatus($"Output file: {compiler.MosaSettings.OutputFile}");
-			OutputStatus($"Available CPU Cores: {Environment.ProcessorCount}");
-			OutputStatus($"Max Threads: {compiler.MosaSettings.MaxThreads}");
-			OutputStatus($"Platform: {compiler.MosaSettings.Platform}");
+			OutputStatus($"Available Cores: {Environment.ProcessorCount} | Max Threads: {compiler.MosaSettings.MaxThreads}");
+			WarnIfProcessAffinityRestricted();
+			OutputStatus($"Platform: {compiler.MosaSettings.Platform} | Optimization Level: {OptimizationLevel.GetDescription(compiler.MosaSettings)}");
 
-			compiler.Load();
+			try
+			{
+				compiler.Load();
 
-			compiler.Compile();
+				if (compileFilter == null)
+				{
+					compiler.Compile();
+				}
+				else
+				{
+					var methods = compiler.TypeSystem.AllTypes
+						.Where(type => !type.IsModule && !type.IsInterface && !type.HasOpenGenericParams && !type.IsPointer)
+						.SelectMany(type => type.Methods)
+						.Where(method => method.FullName.Contains(compileFilter, StringComparison.Ordinal)
+							&& (!method.IsAbstract || method.HasImplementation)
+							&& !method.HasOpenGenericParams && !method.IsCompilerGenerated)
+						.ToList();
+
+					if (methods.Count == 0)
+					{
+						OutputStatus($"ERROR: No compilable methods match '{compileFilter}'.");
+						return 1;
+					}
+
+					OutputStatus($"Compile-only mode: {methods.Count} method(s); no image is linked or executed.");
+					foreach (var method in methods)
+					{
+						OutputStatus($"Checking: {method.FullName}");
+						compiler.CompileSingleMethod(method);
+						if (!compiler.IsSuccess)
+							return 1;
+					}
+				}
+
+				if (!compiler.IsSuccess)
+					return 1;
+			}
+			finally
+			{
+				compiler.Dispose();
+			}
+		}
+		catch (FileNotFoundException ex)
+		{
+			OutputStatus($"ERROR: {ex.Message}");
+			return 1;
 		}
 		catch (Exception ex)
 		{
@@ -97,9 +156,7 @@ public class Compiler
 
 	private static void RegisterPlatforms()
 	{
-		PlatformRegistry.Add(new Mosa.Compiler.x86.Architecture());
-		PlatformRegistry.Add(new Mosa.Compiler.x64.Architecture());
-		PlatformRegistry.Add(new Mosa.Compiler.ARM32.Architecture());
+		PlatformRegistrations.Register();
 	}
 
 	#endregion Public Methods
@@ -109,6 +166,7 @@ public class Compiler
 	private static void SetRequiredSettings(MosaSettings mosaSettings)
 	{
 		mosaSettings.LauncherExit = false;
+		mosaSettings.ApplyLimineLinkerDefaults();
 	}
 
 	private CompilerHooks CreateCompilerHooks()
@@ -123,25 +181,43 @@ public class Compiler
 
 	private void NotifyEvent(CompilerEvent compilerEvent, string message, int threadID)
 	{
-		if (compilerEvent is CompilerEvent.MethodCompileEnd
-			or CompilerEvent.MethodCompileStart
-			or CompilerEvent.Counter
-			or CompilerEvent.SetupStageStart
-			or CompilerEvent.SetupStageEnd
-			or CompilerEvent.FinalizationStageStart
-			or CompilerEvent.FinalizationStageEnd)
+		if (!CompilerHooks.IsStandardNotifyEvent(compilerEvent))
 			return;
 
 		if (compilerEvent == CompilerEvent.Diagnostic && !MosaSettings.Diagnostic)
 			return;
 
-		message = string.IsNullOrWhiteSpace(message) ? string.Empty : $": {message}";
-		OutputStatus($"{compilerEvent.ToText()}{message}");
+		OutputStatus(CompilerHooks.GetStandardNotifyEventStatus(compilerEvent, message));
 	}
 
 	private void OutputStatus(string status)
 	{
 		Console.WriteLine($"{Stopwatch.Elapsed.TotalSeconds:00.00} | {status}");
+	}
+
+	private void WarnIfProcessAffinityRestricted()
+	{
+		var logicalCores = Environment.ProcessorCount;
+
+		if (!OperatingSystem.IsWindows() || logicalCores > 63)
+			return;
+
+		try
+		{
+			using var process = Process.GetCurrentProcess();
+
+			var affinity = (ulong)process.ProcessorAffinity.ToInt64();
+			var expectedMask = (1UL << logicalCores) - 1;
+
+			if (affinity != expectedMask)
+			{
+				OutputStatus($"WARNING: Process affinity appears restricted (0x{affinity:X} of 0x{expectedMask:X}).");
+			}
+		}
+		catch (Exception ex)
+		{
+			OutputStatus($"Process affinity check unavailable: {ex.Message}");
+		}
 	}
 
 	#endregion Private Methods

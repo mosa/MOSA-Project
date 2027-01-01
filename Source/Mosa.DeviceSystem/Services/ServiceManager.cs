@@ -2,7 +2,6 @@
 
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
-using Mosa.DeviceSystem.HardwareAbstraction;
 
 namespace Mosa.DeviceSystem.Services;
 
@@ -20,26 +19,18 @@ public sealed class ServiceManager
 
 	public void AddService(BaseService service)
 	{
-		HAL.DebugWriteLine("ServiceManager::AddService()");
-
 		lock (lockServices)
 			Services.Add(service);
 
 		service.Start(this);
-
-		HAL.DebugWriteLine("ServiceManager::AddService() [Exit]");
 	}
 
 	public void AddEvent(ServiceEvent serviceEvent)
 	{
-		HAL.DebugWriteLine("ServiceManager::AddEvent()");
-
 		lock (lockEvents)
 			Events.Add(serviceEvent);
 
 		SendEvents();
-
-		HAL.DebugWriteLine("ServiceManager::AddEvent() [Exit]");
 	}
 
 	public List<T> GetService<T>() where T : BaseService
@@ -80,8 +71,6 @@ public sealed class ServiceManager
 	[MethodImpl(MethodImplOptions.NoInlining)]
 	private void SendEvents()
 	{
-		HAL.DebugWriteLine("ServiceManager::SendEvents()");
-
 		while (true)
 		{
 			ServiceEvent serviceEvent;
@@ -97,15 +86,11 @@ public sealed class ServiceManager
 
 			DispatchEvents(serviceEvent);
 		}
-
-		HAL.DebugWriteLine("ServiceManager::SendEvents() [Exit]");
 	}
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
 	private void DispatchEvents(ServiceEvent serviceEvent)
 	{
-		HAL.DebugWriteLine("ServiceManager::DispatchEvents()");
-
 		var i = 0;
 
 		while (true)
@@ -124,7 +109,5 @@ public sealed class ServiceManager
 
 			service.PostEvent(serviceEvent);
 		}
-
-		HAL.DebugWriteLine("ServiceManager::DispatchEvents() [Exit]");
 	}
 }

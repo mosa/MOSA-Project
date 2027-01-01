@@ -7,23 +7,35 @@ using Mosa.Compiler.Framework;
 namespace Mosa.Compiler.ARM32.Instructions;
 
 /// <summary>
-/// Msr - Status register access
+/// Msr - Move ARM register to status register
 /// </summary>
 public sealed class Msr : ARM32Instruction
 {
 	internal Msr()
-		: base(1, 3)
+		: base(0, 3)
 	{
 	}
 
 	public override void Emit(Node node, OpcodeEncoder opcodeEncoder)
 	{
-		System.Diagnostics.Debug.Assert(node.ResultCount == 1);
+		System.Diagnostics.Debug.Assert(node.ResultCount == 0);
 		System.Diagnostics.Debug.Assert(node.OperandCount == 3);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
-		opcodeEncoder.Append32Bits(0x00000000);
+		if (node.Operand1.IsResolvedConstant && node.Operand1.ConstantUnsigned32 >= 0 && node.Operand1.ConstantUnsigned32 <= 1 && node.Operand2.IsResolvedConstant && node.Operand2.ConstantUnsigned32 >= 0 && node.Operand2.ConstantUnsigned32 <= 15 && node.Operand3.IsPhysicalRegister)
+		{
+			opcodeEncoder.Append4Bits(GetConditionCode(node.ConditionCode));
+			opcodeEncoder.Append5Bits(0b00010);
+			opcodeEncoder.Append1BitImmediate(node.Operand1);
+			opcodeEncoder.Append2Bits(0b10);
+			opcodeEncoder.Append4BitImmediate(node.Operand2);
+			opcodeEncoder.Append12Bits(0xF00);
+			opcodeEncoder.Append4Bits(node.Operand3.Register.RegisterCode);
 
-		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
+			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
+			return;
+		}
+
+		throw new Common.Exceptions.CompilerException($"Invalid Opcode: {node}");
 	}
 }

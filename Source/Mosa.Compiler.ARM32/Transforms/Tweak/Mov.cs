@@ -9,13 +9,18 @@ namespace Mosa.Compiler.ARM32.Transforms.Tweak;
 /// </summary>
 public sealed class Mov : BaseTransform
 {
-	public Mov() : base(ARM32.Mov, TransformType.Manual | TransformType.Transform)
+	public static readonly Mov Instance = new();
+
+	private Mov() : base(ARM32.Mov, TransformType.Manual | TransformType.Transform)
 	{
 	}
 
 	public override bool Match(Context context, Transform transform)
 	{
-		return context.Operand1.IsPhysicalRegister && context.Result.Register == context.Operand1.Register;
+		return context.Result.IsPhysicalRegister
+			&& context.Operand1.IsPhysicalRegister
+			&& context.Result.Primitive == context.Operand1.Primitive
+			&& context.Result.Register == context.Operand1.Register;
 	}
 
 	public override void Transform(Context context, Transform transform)

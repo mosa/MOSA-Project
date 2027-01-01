@@ -23,13 +23,11 @@ public sealed class Movsx8To32 : X64Instruction
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
 		opcodeEncoder.SuppressByte(0x40);
-		opcodeEncoder.Append4Bits(0b0100);
-		opcodeEncoder.Append1Bit(0b0);
+		opcodeEncoder.Append5Bits(0b01000);
 		opcodeEncoder.Append1Bit(node.Result.Register.RegisterCode >> 3);
 		opcodeEncoder.Append1Bit(0b0);
 		opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
-		opcodeEncoder.Append8Bits(0x0F);
-		opcodeEncoder.Append8Bits(0b10111110);
+		opcodeEncoder.Append16Bits(0x0FBE);
 		opcodeEncoder.Append2Bits(0b11);
 		opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
 		opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);

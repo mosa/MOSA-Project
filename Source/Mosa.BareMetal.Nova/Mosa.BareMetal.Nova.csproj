@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<Import Project="../Mosa.BareMetal.targets" />
+
+	<ItemGroup>
+		<ProjectReference Include="..\Mosa.Kernel.BareMetal\Mosa.Kernel.BareMetal.csproj" />
+		<ProjectReference Include="..\Mosa.Network\Mosa.Network.csproj" />
+		<ProjectReference Include="..\Mosa.Windows\Mosa.Windows.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<None Update="Assets\NOVA.BMP" CopyToOutputDirectory="PreserveNewest" TargetPath="NovaAssets\NOVA.BMP" />
+	</ItemGroup>
+
+</Project>

@@ -63,6 +63,7 @@
 								<Label>x86</Label>
 								<Label>x64</Label>
 								<Label>ARM32</Label>
+								<Label>RISCV64</Label>
 							</ComboBox>
 							<Label Margin="0,40, 0, 0">Image Format:</Label>
 							<ComboBox FontSize="12" SelectedIndex="0" HorizontalContentAlignment="Center" Name="ImgCmb" Margin="105,40, 0, 0" Width="195" BorderBrush="LightGray">
@@ -70,6 +71,7 @@
 								<Label>Microsoft (.vhd)</Label>
 								<Label>VirtualBox (.vdi)</Label>
 								<Label>VMware (.vmdk)</Label>
+								<Label>Direct kernel (.elf)</Label>
 							</ComboBox>
 							<Label Margin="0,80, 0, 0">Emulator:</Label>
 							<ComboBox FontSize="12" SelectedIndex="0" HorizontalContentAlignment="Center" Name="EmuCmb" Margin="105,80, 0, 0" Width="195" BorderBrush="LightGray">
@@ -81,7 +83,37 @@
 							<Label Margin="0,120, 0, 0">Memory:</Label>
 							<NumericUpDown FontSize="12" Name="MemVal" ParsingNumberStyle="None" Margin="105, 120, 0, 0" Width="195" BorderBrush="LightGray" HorizontalContentAlignment="Center" VerticalAlignment="Top" HorizontalAlignment="Left" Minimum="128" Value="128"></NumericUpDown>
 							<Label Margin="0,160, 0, 0">Cores:</Label>
-							<NumericUpDown FontSize="12" Name="CpuVal" ParsingNumberStyle="None" Margin="105, 160, 0, 0" Width="195" BorderBrush="LightGray" HorizontalContentAlignment="Center" VerticalAlignment="Top" HorizontalAlignment="Left" Minimum="1" Value="1" Maximum="4"></NumericUpDown>
+							<NumericUpDown FontSize="12" Name="CpuVal" ParsingNumberStyle="None" Margin="105, 160, 0, 0" Width="195" BorderBrush="LightGray" HorizontalContentAlignment="Center" VerticalAlignment="Top" HorizontalAlignment="Left" Minimum="1" Value="2" Maximum="4"></NumericUpDown>
+							<Label Margin="0,200, 0, 0">Network:</Label>
+							<ComboBox FontSize="12" SelectedIndex="0" HorizontalContentAlignment="Center" Name="NetworkCmb" Margin="105,200, 0, 0" Width="195" BorderBrush="LightGray">
+								<Label>None</Label>
+								<Label>Intel E1000 (82540EM)</Label>
+								<Label>Intel E1000 (82545EM)</Label>
+								<Label>Intel E1000E (82574L)</Label>
+								<Label>VirtIO-Net</Label>
+								<Label>VMware VMXNET3</Label>
+								<Label>VirtIO-Net MMIO</Label>
+							</ComboBox>
+						</Grid>
+					</Border>
+
+					<Border Name="RiscVBox" Margin="461,322" BorderBrush="LightGray" BorderThickness="1" CornerRadius="3" Padding="4" Width="315" Height="184" VerticalAlignment="Top" HorizontalAlignment="Left">
+						<Grid Margin="0,4,0,4">
+							<Label>RISC-V graphics:</Label>
+							<ComboBox FontSize="12" SelectedIndex="0" Name="RiscVGraphicsCmb" Margin="105,0,0,0" Width="195" BorderBrush="LightGray">
+								<Label>None (console)</Label>
+								<Label>ramfb (GUI)</Label>
+							</ComboBox>
+							<Label Margin="0,40,0,0">RISC-V input:</Label>
+							<ComboBox FontSize="12" SelectedIndex="0" Name="RiscVInputCmb" Margin="105,40,0,0" Width="195" BorderBrush="LightGray">
+								<Label>None</Label>
+								<Label>VirtIO keyboard/mouse</Label>
+							</ComboBox>
+							<Label Margin="0,80,0,0">Read-only data disk:</Label>
+							<TextBox FontSize="12" Name="RiscVDataDiskTxt" Margin="105,80,0,0" Width="150" BorderBrush="LightGray" />
+							<Button FontSize="12" Name="RiscVDataDiskBtn" Click="RiscVDataDiskBtn_OnClick" Margin="260,80,0,0" Width="45">...</Button>
+							<Label Margin="0,120,0,0">Guest boot options:</Label>
+							<TextBox FontSize="12" Name="RiscVBootOptionsTxt" Margin="105,120,0,0" Width="195" BorderBrush="LightGray" />
 						</Grid>
 					</Border>
 
@@ -141,9 +173,7 @@
 					<Border Name="ImgBox" Margin="0,328, 0, 0" BorderBrush="LightGray" BorderThickness="1" CornerRadius="3" Padding="4" VerticalAlignment="Top" HorizontalAlignment="Left" Height="180" Width="777">
 						<Grid Margin="0,4,0,4">
 							<Label>File System:</Label>
-							<ComboBox FontSize="12" SelectedIndex="1" HorizontalContentAlignment="Center" Name="FsCmb" Margin="85,0, 0, 0" Width="146" BorderBrush="LightGray">
-								<Label>FAT12</Label>
-								<Label>FAT16</Label>
+							<ComboBox FontSize="12" SelectedIndex="0" HorizontalContentAlignment="Center" Name="FsCmb" Margin="85,0, 0, 0" Width="146" BorderBrush="LightGray">
 								<Label>FAT32</Label>
 							</ComboBox>
 							<Label Margin="0,40, 0, 0">Boot Format:</Label>
@@ -154,6 +184,7 @@
 							<Label Margin="0,80, 0, 0">Firmware:</Label>
 							<ComboBox FontSize="12" SelectedIndex="0" HorizontalContentAlignment="Center" Name="FrmCmb" Margin="85,80, 0, 0" Width="146" BorderBrush="LightGray">
 								<Label>BIOS</Label>
+								<Label>None (OpenSBI)</Label>
 							</ComboBox>
 						</Grid>
 					</Border>

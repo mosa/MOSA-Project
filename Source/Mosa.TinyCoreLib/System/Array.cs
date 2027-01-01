@@ -586,4 +586,124 @@ public abstract class Array : ICollection, IEnumerable, IList, IStructuralCompar
 	{
 		throw null;
 	}
+
+	// The compiler attaches these generic methods to vector array types.
+	private sealed class SZArrayHelper
+	{
+		private SZArrayHelper()
+		{
+			throw new InvalidOperationException("Cannot instantiate this class");
+		}
+
+		private IEnumerator<T> GetEnumerator<T>()
+		{
+			throw null;
+		}
+
+		private void CopyTo<T>(T[] array, int index)
+		{
+			throw null;
+		}
+
+		private int get_Count<T>()
+		{
+			throw null;
+		}
+
+		private T get_Item<T>(int index)
+		{
+			throw null;
+		}
+
+		private void set_Item<T>(int index, T value)
+		{
+			throw null;
+		}
+
+		private void Add<T>(T value)
+		{
+			throw null;
+		}
+
+		private bool Contains<T>(T value)
+		{
+			throw null;
+		}
+
+		private bool get_IsReadOnly<T>()
+		{
+			throw null;
+		}
+
+		private void Clear<T>()
+		{
+			throw null;
+		}
+
+		private int IndexOf<T>(T value)
+		{
+			throw null;
+		}
+
+		private void Insert<T>(int index, T value)
+		{
+			throw null;
+		}
+
+		private bool Remove<T>(T value)
+		{
+			throw null;
+		}
+
+		private void RemoveAt<T>(int index)
+		{
+			throw null;
+		}
+
+		[Serializable]
+		private sealed class SZGenericArrayEnumerator<T> : IEnumerator<T>
+		{
+			private readonly T[] array;
+			private int currentPosition;
+			private readonly int length;
+
+			internal static readonly SZGenericArrayEnumerator<T> Empty = new SZGenericArrayEnumerator<T>(null, -1);
+
+			internal SZGenericArrayEnumerator(T[] array, int length)
+			{
+				this.array = array;
+				this.length = length;
+				currentPosition = -1;
+			}
+
+			public T Current
+			{
+				get { throw null; }
+			}
+
+			public bool MoveNext()
+			{
+				throw null;
+			}
+
+			public void Reset()
+			{
+				currentPosition = -1;
+			}
+
+			public void Dispose()
+			{
+			}
+
+			object IEnumerator.Current
+			{
+				get { return Current; }
+			}
+
+			void IEnumerator.Reset()
+			{
+				currentPosition = -1;
+			}
+		}
+	}
 }

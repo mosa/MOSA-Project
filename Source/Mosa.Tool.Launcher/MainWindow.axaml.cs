@@ -9,6 +9,7 @@ using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Mosa.Compiler.Common;
 using Mosa.Compiler.Framework;
+using Mosa.Compiler.Platforms;
 using Mosa.Utility.Configuration;
 using Mosa.Utility.Launcher;
 
@@ -112,9 +113,7 @@ public partial class MainWindow : Window
 		IncDirTxt.Text = MosaSettings.FileSystemRootInclude;
 		TitleLbl.Content += CompilerVersion.VersionString;
 
-		PlatformRegistry.Add(new Compiler.x86.Architecture());
-		PlatformRegistry.Add(new Compiler.x64.Architecture());
-		PlatformRegistry.Add(new Compiler.ARM32.Architecture());
+		PlatformRegistrations.Register();
 
 		UpdatePaths();
 		UpdateInterfaceAppLocations();
@@ -132,7 +131,8 @@ public partial class MainWindow : Window
 
 	private void SetRequiredSettings()
 	{
-		MosaSettings.EmulatorDisplay = true;
+		MosaSettings.EmulatorDisplay = !MosaSettings.Platform.Equals("RISCV64", StringComparison.OrdinalIgnoreCase) ||
+			MosaSettings.EmulatorGraphics.Equals("ramfb", StringComparison.OrdinalIgnoreCase);
 		MosaSettings.Launcher = true;
 		MosaSettings.LauncherExit = true;
 
@@ -215,15 +215,16 @@ public partial class MainWindow : Window
 			"VHD" => 1,
 			"VDI" => 2,
 			"VMDK" => 3,
+			"BIN" => 4,
 			_ => ImgCmb.SelectedIndex
 		};
 
-		EmuCmb.SelectedIndex = MosaSettings.Emulator switch
+		EmuCmb.SelectedIndex = MosaSettings.Emulator.ToLowerInvariant() switch
 		{
-			"Qemu" => 0,
-			"Bochs" => 1,
-			"VMware" => 2,
-			"VirtualBox" => 3,
+			"qemu" => 0,
+			"bochs" => 1,
+			"vmware" => 2,
+			"virtualbox" => 3,
 			_ => EmuCmb.SelectedIndex
 		};
 
@@ -236,13 +237,18 @@ public partial class MainWindow : Window
 			_ => CntCmb.SelectedIndex
 		};
 
-		FsCmb.SelectedIndex = MosaSettings.FileSystem.ToUpperInvariant() switch
+		NetworkCmb.SelectedIndex = MosaSettings.EmulatorNetwork.ToLowerInvariant() switch
 		{
-			"FAT12" => 0,
-			"FAT16" => 1,
-			"FAT32" => 2,
-			_ => FsCmb.SelectedIndex
+			"e1000" => 1,
+			"e1000-82545em" => 2,
+			"e1000e" => 3,
+			"virtio-net" => 4,
+			"vmxnet3" => 5,
+			"virtio-net-mmio" => 6,
+			_ => 0
 		};
+
+		FsCmb.SelectedIndex = 0;
 
 		FmtCmb.SelectedIndex = MosaSettings.MultibootVersion.ToLowerInvariant() switch
 		{
@@ -256,16 +262,22 @@ public partial class MainWindow : Window
 			"x86" => 0,
 			"x64" => 1,
 			"arm32" => 2,
-			//"arm64" => 3,
+			"riscv64" => 3,
 			_ => PltCmb.SelectedIndex
 		};
 
 		FrmCmb.SelectedIndex = MosaSettings.ImageFirmware.ToLowerInvariant() switch
 		{
 			"bios" => 0,
+			"none" => 1,
 			_ => FrmCmb.SelectedIndex
 		};
 
+		RiscVGraphicsCmb.SelectedIndex = MosaSettings.EmulatorGraphics.Equals("ramfb", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+		RiscVInputCmb.SelectedIndex = MosaSettings.EmulatorInput.Equals("virtio", StringComparison.OrdinalIgnoreCase) ? 1 : 0;
+		RiscVDataDiskTxt.Text = MosaSettings.EmulatorDataDisk ?? string.Empty;
+		RiscVBootOptionsTxt.Text = MosaSettings.OSBootOptions ?? string.Empty;
+		RiscVBox.IsVisible = MosaSettings.Platform.Equals("RISCV64", StringComparison.OrdinalIgnoreCase);
 		DstLbl.Content = MosaSettings.TemporaryFolder;
 	}
 
@@ -289,9 +301,9 @@ public partial class MainWindow : Window
 		MosaSettings.EmitStaticRelocations = EmtRelocs.IsChecked!.Value;
 		MosaSettings.EmitDwarf = EmtDwarf.IsChecked!.Value;
 
-		MosaSettings.BaseAddress = BaseAddrTxt.Text!.StartsWith("0x")
-			? uint.Parse(BaseAddrTxt.Text[2..], NumberStyles.HexNumber)
-			: uint.Parse(BaseAddrTxt.Text);
+		MosaSettings.BaseAddress = ulong.Parse(BaseAddrTxt.Text!.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
+			? BaseAddrTxt.Text[2..]
+			: BaseAddrTxt.Text, BaseAddrTxt.Text.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? NumberStyles.HexNumber : NumberStyles.Integer);
 
 		MosaSettings.NasmFile = NasmFile.IsChecked!.Value ? "%DEFAULT%" : string.Empty;
 		MosaSettings.AsmFile = AsmFile.IsChecked!.Value ? "%DEFAULT%" : string.Empty;
@@ -352,11 +364,20 @@ public partial class MainWindow : Window
 			_ => MosaSettings.EmulatorSerial
 		};
 
+		MosaSettings.EmulatorNetwork = NetworkCmb.SelectedIndex switch
+		{
+			1 => "e1000",
+			2 => "e1000-82545em",
+			3 => "e1000e",
+			4 => "virtio-net",
+			5 => "vmxnet3",
+			6 => "virtio-net-mmio",
+			_ => "none"
+		};
+
 		MosaSettings.FileSystem = FsCmb.SelectedIndex switch
 		{
-			0 => "FAT12",
-			1 => "FAT16",
-			2 => "FAT32",
+			0 => "FAT32",
 			_ => MosaSettings.FileSystem
 		};
 
@@ -372,14 +393,79 @@ public partial class MainWindow : Window
 			0 => "x86",
 			1 => "x64",
 			2 => "ARM32",
+			3 => "RISCV64",
 			_ => MosaSettings.Platform
+		};
+
+		MosaSettings.ImageFormat = ImgCmb.SelectedIndex switch
+		{
+			0 => "img",
+			1 => "vhd",
+			2 => "vdi",
+			3 => "vmdk",
+			4 => "bin",
+			_ => MosaSettings.ImageFormat
 		};
 
 		MosaSettings.ImageFirmware = FrmCmb.SelectedIndex switch
 		{
 			0 => "bios",
+			1 => "none",
 			_ => MosaSettings.ImageFirmware
 		};
+
+		if (MosaSettings.Platform == "RISCV64")
+			ApplyRISCV64Profile();
+		RiscVBox.IsVisible = MosaSettings.Platform == "RISCV64";
+	}
+
+	private void ApplyRISCV64Profile()
+	{
+		MosaSettings.Emulator = "qemu";
+		MosaSettings.EmulatorCores = 1;
+		MosaSettings.EmulatorGraphics = RiscVGraphicsCmb.SelectedIndex == 1 ? "ramfb" : "none";
+		MosaSettings.EmulatorInput = RiscVInputCmb.SelectedIndex == 1 ? "virtio" : "none";
+		MosaSettings.EmulatorDataDisk = string.IsNullOrWhiteSpace(RiscVDataDiskTxt.Text) ? null : RiscVDataDiskTxt.Text;
+		MosaSettings.EmulatorMemory = MosaSettings.EmulatorGraphics == "ramfb" ? 256 : 128;
+		MosaSettings.BaseAddress = 0x80200000;
+		MosaSettings.InitialStackLocation = 0x80000000L + (long)MosaSettings.EmulatorMemory * 1024 * 1024;
+		BaseAddrTxt.Text = "0x80200000";
+		MemVal.Value = MosaSettings.EmulatorMemory;
+		CpuVal.Value = 1;
+		EmuCmb.SelectedIndex = 0;
+		ImgCmb.SelectedIndex = 4;
+		FrmCmb.SelectedIndex = 1;
+		FmtCmb.SelectedIndex = 0;
+		MosaSettings.MultibootVersion = string.Empty;
+		MosaSettings.OSBootOptions = WithRISCV64BootOption(RiscVBootOptionsTxt.Text, "ui", MosaSettings.EmulatorGraphics == "ramfb" ? "gui" : "console");
+		MosaSettings.OSBootOptions = MosaSettings.EmulatorGraphics == "ramfb"
+			? WithRISCV64BootOption(MosaSettings.OSBootOptions, "windowsdisplay", "ramfb")
+			: WithoutRISCV64BootOption(MosaSettings.OSBootOptions, "windowsdisplay");
+		RiscVBootOptionsTxt.Text = MosaSettings.OSBootOptions;
+		MosaSettings.EmulatorDisplay = MosaSettings.EmulatorGraphics == "ramfb";
+	}
+
+	private static string WithRISCV64BootOption(string options, string name, string value)
+	{
+		var tokens = (options ?? string.Empty).Split(new[] { ',', ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+		var prefix = name + "=";
+		var result = new List<string>();
+		foreach (var token in tokens)
+			if (!token.StartsWith(prefix, StringComparison.Ordinal))
+				result.Add(token);
+		result.Add(prefix + value);
+		return string.Join(" ", result);
+	}
+
+	private static string WithoutRISCV64BootOption(string options, string name)
+	{
+		var tokens = (options ?? string.Empty).Split(new[] { ',', ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+		var prefix = name + "=";
+		var result = new List<string>();
+		foreach (var token in tokens)
+			if (!token.StartsWith(prefix, StringComparison.Ordinal))
+				result.Add(token);
+		return string.Join(" ", result);
 	}
 
 	private void UpdatePaths()
@@ -430,11 +516,17 @@ public partial class MainWindow : Window
 		if (!MosaSettings.Launcher)
 			return;
 
-		foreach (var line in Builder!.Counters) AddCounters(line);
+		foreach (var line in Builder!.Counters)
+		{
+			AddCounters(line);
+		}
 
 		var starter = new Starter(Builder.MosaSettings, CompilerHooks, Builder.Linker);
+		var launched = starter.Launch(true);
+		var validated = string.IsNullOrWhiteSpace(starter.MosaSettings.SerialValidateRules)
+			|| (starter.SerialLogCaptured && starter.ValidateSerialLog());
 
-		if (!starter.Launch(true))
+		if (!launched || !validated)
 			return;
 
 		if (MosaSettings.LauncherExit) Close();
@@ -446,18 +538,23 @@ public partial class MainWindow : Window
 	private void LnchBtn_OnClick(object sender, RoutedEventArgs e)
 	{
 		Tabs.SelectedIndex = 4;
-		UpdateSettings();
-
-		var result = CheckOptions.Verify(MosaSettings);
+		string result;
+		try
+		{
+			UpdateSettings();
+			MosaSettings.NormalizeSettings();
+			MosaSettings.ResolveDefaults();
+			result = CheckOptions.Verify(MosaSettings);
+		}
+		catch (Exception exception) when (exception is ArgumentException or FormatException or NotSupportedException or InvalidOperationException)
+		{
+			result = exception.Message;
+		}
 
 		if (string.IsNullOrEmpty(result))
-		{
 			CompileBuildAndStart();
-		}
 		else
-		{
 			OutputStatus($"ERROR: {result}");
-		}
 	}
 
 	private async void SrcBtn_OnClick(object sender, RoutedEventArgs e)
@@ -471,6 +568,18 @@ public partial class MainWindow : Window
 		if (files.Count == 0) return;
 
 		SrcLbl.Content = files[0].Path.LocalPath;
+	}
+
+	private async void RiscVDataDiskBtn_OnClick(object sender, RoutedEventArgs e)
+	{
+		var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+		{
+			Title = "Select the read-only RISC-V data disk",
+			AllowMultiple = false
+		});
+
+		if (files.Count != 0)
+			RiscVDataDiskTxt.Text = files[0].Path.LocalPath;
 	}
 
 	private async void DstBtn_OnClick(object sender, RoutedEventArgs e)

@@ -1,0 +1,116 @@
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
+
+using Mosa.Runtime.x64;
+
+namespace Mosa.Kernel.BareMetal.x64;
+
+internal static class ProcessorTopologyDiscovery
+{
+	private const uint TopologyLeafV2 = 0x1F;
+	private const uint TopologyLeaf = 0x0B;
+	private const uint CacheLeaf = 4;
+	private const uint CoreTypeLeaf = 0x1A;
+
+	internal static ProcessorTopologyInfo CaptureCurrentProcessor(int slot, uint expectedApicId)
+	{
+		var maxLeaf = (uint)Native.CpuIdRAX(0, 0);
+		var topology = new ProcessorTopologyDecoder();
+		var topologyValid = maxLeaf >= TopologyLeafV2 && TryReadTopology(TopologyLeafV2, expectedApicId, ref topology) &&
+			topology.TryGetTopology(expectedApicId, out _, out _, out _, out _, out _, out _);
+		if (!topologyValid && maxLeaf >= TopologyLeaf)
+		{
+			topology = default;
+			topologyValid = TryReadTopology(TopologyLeaf, expectedApicId, ref topology);
+		}
+
+		uint packageId;
+		uint coreId;
+		uint siblingGroup;
+		uint siblingIndex;
+		uint placementRank;
+		uint threadsPerCore;
+		if (!topologyValid || !topology.TryGetTopology(expectedApicId, out packageId, out coreId,
+			out siblingGroup, out siblingIndex, out placementRank, out threadsPerCore))
+		{
+			var unknown = ProcessorTopologyInfo.CreateUnknown(slot, expectedApicId);
+			packageId = unknown.PackageId;
+			coreId = unknown.CoreId;
+			siblingGroup = unknown.SiblingGroup;
+			siblingIndex = unknown.SiblingIndex;
+			placementRank = unknown.PlacementRank;
+			threadsPerCore = 1;
+		}
+
+		var coreType = maxLeaf >= CoreTypeLeaf ? (byte)(Native.CpuIdRAX(CoreTypeLeaf, 0) >> 24) : ProcessorTopologyInfo.UnknownCoreType;
+		if (coreType == 0)
+			coreType = ProcessorTopologyInfo.UnknownCoreType;
+		ReadPrivateCaches(maxLeaf, threadsPerCore, out var l1Data, out var l1Instruction, out var l2);
+		return new ProcessorTopologyInfo(slot, expectedApicId, packageId, coreId, siblingGroup,
+			siblingIndex, placementRank, coreType, l1Data, l1Instruction, l2);
+	}
+
+	internal static ulong CacheSizeBytes(uint eax, uint ebx, uint ecx)
+	{
+		if ((eax & 0x1F) == 0)
+			return 0;
+		var lineSize = (ebx & 0xFFF) + 1UL;
+		var partitions = ((ebx >> 12) & 0x3FF) + 1UL;
+		var ways = (ebx >> 22) + 1UL;
+		var sets = (ulong)ecx + 1;
+		if (lineSize > ulong.MaxValue / partitions || lineSize * partitions > ulong.MaxValue / ways ||
+			lineSize * partitions * ways > ulong.MaxValue / sets)
+			return 0;
+		return lineSize * partitions * ways * sets;
+	}
+
+	internal static bool IsPrivateCache(uint eax, uint threadsPerCore) =>
+		((eax >> 14) & 0xFFF) + 1 <= threadsPerCore;
+
+	private static bool TryReadTopology(uint leaf, uint expectedApicId, ref ProcessorTopologyDecoder topology)
+	{
+		var foundLevel = false;
+		for (ulong subleaf = 0; subleaf < 32; subleaf++)
+		{
+			var eax = (uint)Native.CpuIdRAX(leaf, subleaf);
+			var ebx = (uint)Native.CpuIdRBX(leaf, subleaf);
+			var ecx = (uint)Native.CpuIdRCX(leaf, subleaf);
+			var edx = (uint)Native.CpuIdRDX(leaf, subleaf);
+			var levelType = (ecx >> 8) & 0xFF;
+			if (levelType == 0 || (ebx & 0xFFFF) == 0)
+				return foundLevel;
+			if (edx != expectedApicId || !topology.AddLevel(levelType, eax & 0x1F, ebx & 0xFFFF))
+				return false;
+			foundLevel = true;
+		}
+		return false;
+	}
+
+	private static void ReadPrivateCaches(uint maxLeaf, uint threadsPerCore,
+		out ulong l1Data, out ulong l1Instruction, out ulong l2)
+	{
+		l1Data = l1Instruction = l2 = ProcessorTopologyInfo.UnknownCacheSize;
+		if (maxLeaf < CacheLeaf)
+			return;
+		for (ulong subleaf = 0; subleaf < 32; subleaf++)
+		{
+			var eax = (uint)Native.CpuIdRAX(CacheLeaf, subleaf);
+			var ebx = (uint)Native.CpuIdRBX(CacheLeaf, subleaf);
+			var ecx = (uint)Native.CpuIdRCX(CacheLeaf, subleaf);
+			var cacheType = eax & 0x1F;
+			if (cacheType == 0)
+				return;
+			if (!IsPrivateCache(eax, threadsPerCore))
+				continue;
+			var size = CacheSizeBytes(eax, ebx, ecx);
+			if (size == 0)
+				continue;
+			var level = (eax >> 5) & 7;
+			if (level == 1 && (cacheType == 1 || cacheType == 3))
+				l1Data = size;
+			else if (level == 1 && cacheType == 2)
+				l1Instruction = size;
+			else if (level == 2 && (cacheType == 1 || cacheType == 3))
+				l2 = size;
+		}
+	}
+}

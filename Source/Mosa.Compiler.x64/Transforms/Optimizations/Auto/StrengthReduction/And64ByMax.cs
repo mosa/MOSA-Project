@@ -8,7 +8,9 @@ namespace Mosa.Compiler.x64.Transforms.Optimizations.Auto.StrengthReduction;
 
 public sealed class And64ByMax : BaseTransform
 {
-	public And64ByMax() : base(X64.And64, TransformType.Auto | TransformType.Optimization)
+	public static readonly And64ByMax Instance = new();
+
+	private And64ByMax() : base(X64.And64, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 
@@ -17,7 +19,7 @@ public sealed class And64ByMax : BaseTransform
 		if (!context.Operand2.IsResolvedConstant)
 			return false;
 
-		if (context.Operand2.ConstantUnsigned64 != 0xFFFFFFFF)
+		if (context.Operand2.ConstantUnsigned64 != 0xFFFFFFFFFFFFFFFF)
 			return false;
 
 		if (AreAnyStatusFlagsUsed(context, transform.Window))
@@ -30,15 +32,17 @@ public sealed class And64ByMax : BaseTransform
 	{
 		var result = context.Result;
 
-		var e1 = Operand.CreateConstant(To64(0xFFFFFFFF));
+		var t1 = context.Operand1;
 
-		context.SetInstruction(X64.Mov64, result, e1);
+		context.SetInstruction(X64.Mov64, result, t1);
 	}
 }
 
 public sealed class And64ByMax_v1 : BaseTransform
 {
-	public And64ByMax_v1() : base(X64.And64, TransformType.Auto | TransformType.Optimization)
+	public static readonly And64ByMax_v1 Instance = new();
+
+	private And64ByMax_v1() : base(X64.And64, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 
@@ -47,7 +51,7 @@ public sealed class And64ByMax_v1 : BaseTransform
 		if (!context.Operand1.IsResolvedConstant)
 			return false;
 
-		if (context.Operand1.ConstantUnsigned64 != 0xFFFFFFFF)
+		if (context.Operand1.ConstantUnsigned64 != 0xFFFFFFFFFFFFFFFF)
 			return false;
 
 		if (AreAnyStatusFlagsUsed(context, transform.Window))
@@ -60,8 +64,8 @@ public sealed class And64ByMax_v1 : BaseTransform
 	{
 		var result = context.Result;
 
-		var e1 = Operand.CreateConstant(To64(0xFFFFFFFF));
+		var t1 = context.Operand2;
 
-		context.SetInstruction(X64.Mov64, result, e1);
+		context.SetInstruction(X64.Mov64, result, t1);
 	}
 }

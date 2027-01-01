@@ -27,6 +27,9 @@ public class ClrModuleLoader : IModuleLoader
 	{
 		var fullpath = FileFinder.Find(file, Resolver.PostSearchPaths);
 
+		if (fullpath == null)
+			throw new FileNotFoundException($"Assembly '{file}' was not found in the current directory or configured search paths.", file);
+
 		var module = ModuleDefMD.Load(fullpath, Resolver.DefaultModuleContext);
 		module.EnableTypeDefFindCache = true;
 
@@ -52,12 +55,21 @@ public class ClrModuleLoader : IModuleLoader
 
 	public void Dispose()
 	{
-		foreach (var module in Modules)
-		{
-			module.Dispose();
-		}
+		Dispose(true);
+		GC.SuppressFinalize(this);
+	}
 
-		Modules.Clear();
+	protected virtual void Dispose(bool disposing)
+	{
+		if (disposing)
+		{
+			foreach (var module in Modules)
+			{
+				module.Dispose();
+			}
+
+			Modules.Clear();
+		}
 	}
 
 	private void LoadDependencies(ModuleDefMD module)
@@ -84,7 +96,7 @@ public class ClrModuleLoader : IModuleLoader
 					LoadDependencies(subModule);
 			}
 
-			var assembly = Resolver.ResolveThrow(assemblyRef, null);
+			var assembly = Resolver.ResolveOrThrow(assemblyRef, null);
 
 			foreach (var moduleRef in assembly.Modules)
 			{

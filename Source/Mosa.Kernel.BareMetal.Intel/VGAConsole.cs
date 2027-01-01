@@ -206,10 +206,11 @@ public static class VGAConsole
 
 				case (byte)'H':
 					{
-						var x = GetParameter(1);
-						var y = GetParameter(2);
+						var row = GetParameter(1);
+						var column = GetParameter(2);
 
-						VGAText.Goto(x, y);
+						// ANSI coordinates are one-based; omitted or zero parameters mean 1.
+						VGAText.Goto(column > 0 ? column - 1 : 0, row > 0 ? row - 1 : 0);
 						break;
 					}
 			}

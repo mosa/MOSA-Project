@@ -15,6 +15,7 @@ public sealed class BasicBlock : IComparable<BasicBlock>
 	public const int EpilogueLabel = 0xFFFFF;
 	public const int CompilerBlockStartLabel = 0x10001;
 	public const int ReservedLabel = StartLabel - 1;
+	public const int EndLabelOffset = 0x0F000000;
 
 	#region Data Fields
 
@@ -102,13 +103,21 @@ public sealed class BasicBlock : IComparable<BasicBlock>
 	/// <value>
 	/// <c>true</c> if this instance is compiler block; otherwise, <c>false</c>.
 	/// </value>
-	public bool IsCompilerBlock => Label >= CompilerBlockStartLabel && Label != EpilogueLabel && Label != PrologueLabel;
+	public bool IsCompilerBlock => IsCompilerGenerated;
 
 	public bool IsHandlerHeadBlock { get; internal set; }
 
 	public bool IsTryHeadBlock { get; internal set; }
 
 	public bool IsHeadBlock { get; internal set; }
+
+	public int ExceptionFilterClauseIndex { get; set; } = -1;
+
+	public bool ExceptionFilterOwnershipKnown { get; set; }
+
+	public ProtectedRegionClauseSet ProtectedRegionClauses { get; set; } = ProtectedRegionClauseSet.Empty;
+
+	public bool IsCompilerGenerated { get; internal set; }
 
 	public Context ContextBeforeBranch => new(BeforeBranch);
 
@@ -134,6 +143,11 @@ public sealed class BasicBlock : IComparable<BasicBlock>
 	/// Gets if the block is completely empty.
 	/// </summary>
 	public bool IsCompletelyEmpty { get; private set; } = false;
+
+	/// <summary>
+	/// Gets the label that marks the end of this block's emitted code (set by <see cref="Stages.CodeGenerationStage"/>).
+	/// </summary>
+	public int EndLabel => Label + EndLabelOffset;
 
 	#endregion Properties
 

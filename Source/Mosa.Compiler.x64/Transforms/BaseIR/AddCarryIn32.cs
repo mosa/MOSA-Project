@@ -9,7 +9,9 @@ namespace Mosa.Compiler.x64.Transforms.BaseIR;
 /// </summary>
 public sealed class AddCarryIn32 : BaseIRTransform
 {
-	public AddCarryIn32() : base(IR.AddCarryIn32, TransformType.Manual | TransformType.Transform)
+	public static readonly AddCarryIn32 Instance = new();
+
+	private AddCarryIn32() : base(IR.AddCarryIn32, TransformType.Manual | TransformType.Transform)
 	{
 	}
 
@@ -22,7 +24,7 @@ public sealed class AddCarryIn32 : BaseIRTransform
 
 		var v1 = transform.VirtualRegisters.Allocate32();
 
-		context.SetInstruction(X64.Bt32, v1, operand3, Operand.Constant64_0);
-		context.AppendInstruction(X64.Adc32, result, operand1, operand2);
+		context.SetInstruction(X64.Add32, v1, operand1, operand2);
+		context.AppendInstruction(X64.Add32, result, v1, operand3);
 	}
 }

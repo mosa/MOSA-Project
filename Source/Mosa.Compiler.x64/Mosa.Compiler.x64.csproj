@@ -2,6 +2,8 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\Mosa.Compiler.Framework\Mosa.Compiler.Framework.csproj" />
+		<EmbeddedResource Include="..\Mosa.Kernel.BareMetal.x64\LimineApTrampoline.bin" LogicalName="Mosa.Compiler.x64.LimineApTrampoline.bin" />
+		<Compile Include="..\Mosa.Runtime\ExceptionDispatchLayout.cs" Link="ExceptionDispatchLayout.cs" />
 	</ItemGroup>
 
 </Project>

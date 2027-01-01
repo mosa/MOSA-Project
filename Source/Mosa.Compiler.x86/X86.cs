@@ -26,6 +26,7 @@ public static class X86
 	public static readonly BaseInstruction Cdq32 = new Cdq32();
 	public static readonly BaseInstruction Cli = new Cli();
 	public static readonly BaseInstruction Cmp32 = new Cmp32();
+	public static readonly BaseInstruction CmpXChgLoad64 = new CmpXChgLoad64();
 	public static readonly BaseInstruction CmpXChgLoad32 = new CmpXChgLoad32();
 	public static readonly BaseInstruction Comisd = new Comisd();
 	public static readonly BaseInstruction Comiss = new Comiss();
@@ -52,6 +53,12 @@ public static class X86
 	public static readonly BaseInstruction In32 = new In32();
 	public static readonly BaseInstruction Inc32 = new Inc32();
 	public static readonly BaseInstruction Int = new Int();
+	public static readonly BaseInstruction Fxsave = new Fxsave();
+	public static readonly BaseInstruction Fxrstor = new Fxrstor();
+	public static readonly BaseInstruction Xsave = new Xsave();
+	public static readonly BaseInstruction Xrstor = new Xrstor();
+	public static readonly BaseInstruction Xgetbv = new Xgetbv();
+	public static readonly BaseInstruction Xsetbv = new Xsetbv();
 	public static readonly BaseInstruction Invlpg = new Invlpg();
 	public static readonly BaseInstruction IRetd = new IRetd();
 	public static readonly BaseInstruction Jmp = new Jmp();
@@ -105,6 +112,7 @@ public static class X86
 	public static readonly BaseInstruction Out32 = new Out32();
 	public static readonly BaseInstruction Pause = new Pause();
 	public static readonly BaseInstruction Pextrd32 = new Pextrd32();
+	public static readonly BaseInstruction Pinsrd32 = new Pinsrd32();
 	public static readonly BaseInstruction Pop32 = new Pop32();
 	public static readonly BaseInstruction Popad = new Popad();
 	public static readonly BaseInstruction Push32 = new Push32();
@@ -128,6 +136,7 @@ public static class X86
 	public static readonly BaseInstruction Subsd = new Subsd();
 	public static readonly BaseInstruction Subss = new Subss();
 	public static readonly BaseInstruction Test32 = new Test32();
+	public static readonly BaseInstruction GCPoll = new GCPoll();
 	public static readonly BaseInstruction Ucomisd = new Ucomisd();
 	public static readonly BaseInstruction Ucomiss = new Ucomiss();
 	public static readonly BaseInstruction XAddLoad32 = new XAddLoad32();
@@ -140,9 +149,15 @@ public static class X86
 	public static readonly BaseInstruction BochsDebug = new BochsDebug();
 	public static readonly BaseInstruction RdMSR = new RdMSR();
 	public static readonly BaseInstruction WrMSR = new WrMSR();
+	public static readonly BaseInstruction Blsi32 = new Blsi32();
+	public static readonly BaseInstruction Bextr32 = new Bextr32();
 	public static readonly BaseInstruction Blsr32 = new Blsr32();
 	public static readonly BaseInstruction Popcnt32 = new Popcnt32();
 	public static readonly BaseInstruction Lzcnt32 = new Lzcnt32();
 	public static readonly BaseInstruction Tzcnt32 = new Tzcnt32();
+	public static readonly BaseInstruction RdSeed32 = new RdSeed32();
+	public static readonly BaseInstruction Sarx32 = new Sarx32();
+	public static readonly BaseInstruction Shlx32 = new Shlx32();
+	public static readonly BaseInstruction Shrx32 = new Shrx32();
 	public static readonly BaseInstruction Xorps = new Xorps();
 }

@@ -8,7 +8,9 @@ namespace Mosa.Compiler.x86.Transforms.Optimizations.Auto.StrengthReduction;
 
 public sealed class And32ByMax : BaseTransform
 {
-	public And32ByMax() : base(X86.And32, TransformType.Auto | TransformType.Optimization)
+	public static readonly And32ByMax Instance = new();
+
+	private And32ByMax() : base(X86.And32, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 
@@ -30,15 +32,17 @@ public sealed class And32ByMax : BaseTransform
 	{
 		var result = context.Result;
 
-		var e1 = Operand.Constant32_FFFFFFFF;
+		var t1 = context.Operand1;
 
-		context.SetInstruction(X86.Mov32, result, e1);
+		context.SetInstruction(X86.Mov32, result, t1);
 	}
 }
 
 public sealed class And32ByMax_v1 : BaseTransform
 {
-	public And32ByMax_v1() : base(X86.And32, TransformType.Auto | TransformType.Optimization)
+	public static readonly And32ByMax_v1 Instance = new();
+
+	private And32ByMax_v1() : base(X86.And32, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 
@@ -60,8 +64,8 @@ public sealed class And32ByMax_v1 : BaseTransform
 	{
 		var result = context.Result;
 
-		var e1 = Operand.Constant32_FFFFFFFF;
+		var t1 = context.Operand2;
 
-		context.SetInstruction(X86.Mov32, result, e1);
+		context.SetInstruction(X86.Mov32, result, t1);
 	}
 }

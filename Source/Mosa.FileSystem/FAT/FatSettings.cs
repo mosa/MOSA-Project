@@ -40,14 +40,14 @@ public class FatSettings : GenericFileSystemSettings
 	/// <summary>
 	/// Hidden Sectors
 	/// </summary>
-	public ushort HiddenSectors { get; set; }
+	public uint HiddenSectors { get; set; }
 
 	/// <summary>
 	/// Initializes a new instance of the <see cref="FatSettings"/> class.
 	/// </summary>
 	public FatSettings()
 	{
-		FATType = FatType.FAT16;   // default
+		FATType = FatType.FAT32;   // default
 		SerialID = new byte[0];
 		FloppyMedia = false;
 		OSBootCode = null;

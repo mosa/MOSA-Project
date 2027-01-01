@@ -9,7 +9,9 @@ namespace Mosa.Compiler.ARM32.Transforms.BaseIR;
 /// </summary>
 public sealed class AddOverflowOut32 : BaseIRTransform
 {
-	public AddOverflowOut32() : base(IR.AddOverflowOut32, TransformType.Manual | TransformType.Transform)
+	public static readonly AddOverflowOut32 Instance = new();
+
+	private AddOverflowOut32() : base(IR.AddOverflowOut32, TransformType.Manual | TransformType.Transform)
 	{
 	}
 
@@ -24,7 +26,6 @@ public sealed class AddOverflowOut32 : BaseIRTransform
 		operand2 = MoveConstantToRegisterOrImmediate(transform, context, operand2);
 
 		context.SetInstruction(ARM32.Add, InstructionOption.SetFlags, result, operand1, operand2);
-		context.AppendInstruction(ARM32.Mov, ConditionCode.Overflow, result2, Operand.Constant32_1);
-		context.AppendInstruction(ARM32.Mov, ConditionCode.NoOverflow, result2, Operand.Constant32_0);
+		MaterializeCondition(context, transform, ConditionCode.Overflow, result2);
 	}
 }

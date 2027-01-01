@@ -1,5 +1,7 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System;
+
 namespace Mosa.FileSystem.VFS;
 
 /// <summary>
@@ -234,7 +236,7 @@ public sealed class DirectoryEntry
 		set
 		{
 			if (value == null)
-				throw new System.ArgumentNullException("value");
+				throw new ArgumentNullException("value");
 
 			currentDirectory = value;
 		}
@@ -257,16 +259,16 @@ public sealed class DirectoryEntry
 	{
 		//#if VFS_NO_EXCEPTIONS
 		if (parent == null)
-			throw new System.ArgumentNullException(@"parent");
+			throw new ArgumentNullException(@"parent");
 
 		if (name == null)
-			throw new System.ArgumentNullException(@"name");
+			throw new ArgumentNullException(@"name");
 
 		if (node == null)
-			throw new System.ArgumentNullException(@"node");
+			throw new ArgumentNullException(@"node");
 
 		if (name.Length == 0)
-			throw new System.ArgumentException(@"Invalid directory entry name."); // , @"name"
+			throw new ArgumentException(@"Invalid directory entry name."); // , @"name"
 
 		// FIXME: Add precondition check for invalid characters
 		// FIXME: Localize exception messages

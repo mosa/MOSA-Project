@@ -6,13 +6,37 @@ namespace Mosa.Kernel.BareMetal.IPC;
 
 internal static class ServiceQueueRegistry
 {
-	public static List<MessageQueue> Queues = new();
+	private static readonly List<MessageQueue> Queues = new();
 
-	public static void Register(ServiceIdentification serviceID, MessageQueue queue)
+	public static bool TryRegister(MessageQueue queue)
 	{
 		lock (Queues)
 		{
+			foreach (var registered in Queues)
+			{
+				if (registered.ServiceID.ID == queue.ServiceID.ID)
+					return false;
+			}
 			Queues.Add(queue);
+			return true;
+		}
+	}
+
+	public static bool TryUnregister(MessageQueue queue, out SystemCallRequest[] requests)
+	{
+		lock (Queues)
+		{
+			for (var index = 0; index < Queues.Count; index++)
+			{
+				if (Queues[index] == queue)
+				{
+					Queues.RemoveAt(index);
+					requests = queue.Close();
+					return true;
+				}
+			}
+			requests = null;
+			return false;
 		}
 	}
 

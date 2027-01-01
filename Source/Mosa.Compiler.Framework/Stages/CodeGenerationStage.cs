@@ -1,6 +1,7 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Diagnostics;
+using Mosa.Compiler.Common.Exceptions;
 using Mosa.Compiler.Framework.Linker;
 
 namespace Mosa.Compiler.Framework.Stages;
@@ -8,6 +9,8 @@ namespace Mosa.Compiler.Framework.Stages;
 /// <summary>
 /// Base class for code generation stages.
 /// </summary>
+#pragma warning disable CA1001 // The generated stream is transferred to the linker symbol.
+
 public sealed class CodeGenerationStage : BaseMethodCompilerStage
 {
 	private readonly Counter GeneratedInstructionCount = new("CodeGeneration.Instructions");
@@ -19,8 +22,6 @@ public sealed class CodeGenerationStage : BaseMethodCompilerStage
 	/// Holds the stream, where code is emitted to.
 	/// </summary>
 	private MemoryStream codeStream;
-
-	//protected Stream codeStream;
 
 	#endregion Data Members
 
@@ -117,10 +118,10 @@ public sealed class CodeGenerationStage : BaseMethodCompilerStage
 					continue;
 				}
 
+				node.Offset = CodeEmitter.CurrentPosition;
+
 				if (node.Instruction.IgnoreDuringCodeGeneration)
 					continue;
-
-				node.Offset = CodeEmitter.CurrentPosition;
 
 				if (node.Instruction.IsPlatformInstruction)
 				{
@@ -146,7 +147,7 @@ public sealed class CodeGenerationStage : BaseMethodCompilerStage
 				}
 				else
 				{
-					PostEvent(CompilerEvent.Error, $"Missing Code Transformation: {node} in {Method}");
+					throw new CompilerException($"Missing Code Transformation: {node} in {Method}");
 				}
 			}
 
@@ -185,7 +186,7 @@ public sealed class CodeGenerationStage : BaseMethodCompilerStage
 	private void BlockEnd(BasicBlock block)
 	{
 		// TODO: Adjust BaseCodeEmitter interface to mark the end of label sections, rather than create this special label:
-		CodeEmitter.Label(block.Label + 0x0F000000);
+		CodeEmitter.Label(block.EndLabel);
 	}
 
 	/// <summary>

@@ -9,19 +9,22 @@ namespace Mosa.Compiler.ARM32.Transforms.BaseIR;
 /// </summary>
 public sealed class MulCarryOut32 : BaseIRTransform
 {
-	public MulCarryOut32() : base(IR.MulCarryOut32, TransformType.Manual | TransformType.Transform)
+	public static readonly MulCarryOut32 Instance = new();
+
+	private MulCarryOut32() : base(IR.MulCarryOut32, TransformType.Manual | TransformType.Transform)
 	{
 	}
 
 	public override void Transform(Context context, Transform transform)
 	{
-		var result2 = context.Result2;
+		var result = context.Result;
+		var carry = context.Result2;
+		var operand1 = MoveConstantToRegister(transform, context, context.Operand1);
+		var operand2 = MoveConstantToRegister(transform, context, context.Operand2);
+		var high = transform.VirtualRegisters.Allocate32();
 
-		Framework.Transform.MoveConstantRight(context);
-
-		Translate(transform, context, ARM32.Mul, false, InstructionOption.SetFlags);
-
-		context.AppendInstruction(ARM32.Mov, ConditionCode.Overflow, result2, Operand.Constant32_1);
-		context.AppendInstruction(ARM32.Mov, ConditionCode.NoOverflow, result2, Operand.Constant32_0);
+		context.SetInstruction2(ARM32.UMull, high, result, operand1, operand2);
+		context.AppendInstruction(ARM32.Cmp, null, high, Operand.Constant32_0);
+		MaterializeCondition(context, transform, ConditionCode.NotEqual, carry);
 	}
 }

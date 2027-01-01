@@ -10,6 +10,9 @@ public class EdgeSplitStage : BaseMethodCompilerStage
 {
 	protected override void Run()
 	{
+		if (HasPlatformInstructions)
+			return;
+
 		var worklist = new List<Tuple<BasicBlock, BasicBlock>>();
 
 		foreach (var from in BasicBlocks)
@@ -44,6 +47,18 @@ public class EdgeSplitStage : BaseMethodCompilerStage
 	{
 		// Create new block z
 		var ctx = CreateNewBlockContext(to.First.Label);
+
+		if (from.ExceptionFilterOwnershipKnown && to.ExceptionFilterOwnershipKnown
+			&& from.ExceptionFilterClauseIndex == to.ExceptionFilterClauseIndex)
+		{
+			ctx.Block.ExceptionFilterOwnershipKnown = true;
+			ctx.Block.ExceptionFilterClauseIndex = from.ExceptionFilterClauseIndex;
+		}
+
+		if (from.ProtectedRegionClauses.Equals(to.ProtectedRegionClauses))
+		{
+			ctx.Block.ProtectedRegionClauses = from.ProtectedRegionClauses;
+		}
 
 		InsertJumpInstruction(ctx, to);
 

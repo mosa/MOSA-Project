@@ -57,6 +57,28 @@ public static class DivisionTwiddling
 		return ((uint)M, (uint)s);
 	}
 
+	public static (ulong M, uint s, bool a) GetMagicNumber(ulong d)
+	{
+		if (d < 3 || System.Numerics.BitOperations.IsPow2(d))
+			throw new ArgumentOutOfRangeException(nameof(d));
+
+		var shift = System.Numerics.BitOperations.Log2(d);
+		var numerator = (UInt128)1 << (64 + shift);
+		var multiplier = numerator / d;
+		var remainder = (ulong)(numerator % d);
+		// If rounding the multiplier up is insufficient, use the additional correction step.
+		var add = d - remainder >= (1UL << shift);
+
+		if (add)
+		{
+			multiplier *= 2;
+			if ((UInt128)remainder * 2 >= d)
+				multiplier++;
+		}
+
+		return (unchecked((ulong)(multiplier + 1)), (uint)(shift + (add ? 1 : 0)), add);
+	}
+
 	public static (uint M, uint s, bool a) GetMagicNumber(uint d)
 	{
 		// Must have 1 <= d <= 2**32-1.

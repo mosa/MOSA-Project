@@ -9,6 +9,9 @@ public class NopRemovalStage : BaseTransformStage
 {
 	protected override void Run()
 	{
+		if (HasPlatformInstructions)
+			return;
+
 		foreach (var block in BasicBlocks)
 		{
 			block.RemoveNops();

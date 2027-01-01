@@ -25,8 +25,7 @@ public sealed class Mov32 : X64Instruction
 		if (node.Operand1.IsPhysicalRegister)
 		{
 			opcodeEncoder.SuppressByte(0x40);
-			opcodeEncoder.Append4Bits(0b0100);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append5Bits(0b01000);
 			opcodeEncoder.Append1Bit(node.Result.Register.RegisterCode >> 3);
 			opcodeEncoder.Append1Bit(0b0);
 			opcodeEncoder.Append1Bit(node.Operand1.Register.RegisterCode >> 3);
@@ -42,14 +41,10 @@ public sealed class Mov32 : X64Instruction
 		if (node.Operand1.IsConstant)
 		{
 			opcodeEncoder.SuppressByte(0x40);
-			opcodeEncoder.Append4Bits(0b0100);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
-			opcodeEncoder.Append1Bit(0b0);
+			opcodeEncoder.Append7Bits(0b0100000);
 			opcodeEncoder.Append1Bit(node.Result.Register.RegisterCode >> 3);
 			opcodeEncoder.Append8Bits(0xC7);
-			opcodeEncoder.Append2Bits(0b11);
-			opcodeEncoder.Append3Bits(0b000);
+			opcodeEncoder.Append5Bits(0b11000);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
 			opcodeEncoder.AppendInteger32(node.Operand1);
 

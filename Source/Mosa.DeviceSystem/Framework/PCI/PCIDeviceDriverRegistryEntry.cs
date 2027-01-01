@@ -29,4 +29,6 @@ public class PCIDeviceDriverRegistryEntry : DeviceDriverRegistryEntry
 	public byte SubClassCode { get; set; }
 
 	public PCIField PCIFields { get; set; }
+
+	public bool EnableDevice { get; set; } = true;
 }

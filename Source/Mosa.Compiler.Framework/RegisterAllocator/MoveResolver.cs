@@ -224,6 +224,7 @@ public sealed class MoveResolver
 					break;
 
 				case ResolvedMoveType.Exchange:
+					// TODO: Ensure exchange resolution uses only register exchanges; the current resolver doesn't account for stack-frame changes.
 					architecture.InsertExchangeInstruction(context, move.Destination, move.Source);
 					break;
 
@@ -234,7 +235,7 @@ public sealed class MoveResolver
 				case ResolvedMoveType.Load when move.From.Register.IsParamLoadOnly:
 					// Assumes that loads are three operands
 					var node = move.From.Register.ParamLoadNode;
-					context.AppendInstruction(node.Instruction, move.Destination, node.Operand1, node.Operand2);
+					context.AppendInstruction(node.Instruction, node.Options, move.Destination, node.Operand1, node.Operand2);
 					break;
 			}
 

@@ -457,6 +457,6 @@ public sealed class Thread : CriticalFinalizerObject
 
 	public static bool Yield()
 	{
-		throw null;
+		return false;
 	}
 }

@@ -7,7 +7,7 @@ using Mosa.Compiler.Common;
 
 namespace Mosa.Utility.Launcher;
 
-public class SimpleTCP
+public class SimpleTCP : IDisposable
 {
 	public delegate void OnDataAvailableHandler();
 
@@ -19,7 +19,9 @@ public class SimpleTCP
 
 	public OnStatusUpdateHandler OnStatusUpdate { get; set; }
 
-	public bool IsConnected => tcpClient is { Connected: true };
+	public bool IsConnected => !receiveClosed && tcpClient is { Connected: true };
+
+	internal Exception ReceiveError { get; private set; }
 
 	public bool HasData
 	{
@@ -55,6 +57,8 @@ public class SimpleTCP
 	private static readonly byte[] Empty = Array.Empty<byte>();
 
 	private volatile int lines;
+	private volatile bool receiveClosed;
+	private volatile bool disconnectRequested;
 
 	#endregion Private Members
 
@@ -87,6 +91,9 @@ public class SimpleTCP
 				NoDelay = true
 			};
 
+			disconnectRequested = false;
+			receiveClosed = false;
+			ReceiveError = null;
 			stream = tcpClient.GetStream();
 			SetReadCallBack();
 		}
@@ -156,20 +163,29 @@ public class SimpleTCP
 		return true;
 	}
 
-	public void Disconnect()
+	public void Dispose()
 	{
-		if (tcpClient != null)
-		{
-			tcpClient.Close();
-			tcpClient = null;
-		}
+		Dispose(true);
+		GC.SuppressFinalize(this);
+	}
 
-		if (tcpListener != null)
+	protected virtual void Dispose(bool disposing)
+	{
+		if (disposing)
 		{
-			tcpListener.Stop();
+			disconnectRequested = true;
+			receiveClosed = true;
+
+			stream?.Dispose();
+			stream = null;
+			tcpClient?.Dispose();
+			tcpClient = null;
+			((IDisposable)tcpListener)?.Dispose();
 			tcpListener = null;
 		}
 	}
+
+	public void Disconnect() => Dispose(true);
 
 	public void Send(byte[] data) => stream.Write(data);
 
@@ -251,7 +267,7 @@ public class SimpleTCP
 		if (!IsConnected)
 			return;
 
-		stream.BeginRead(receiveBuffer, 0, receiveBuffer.Length, ReadAsyncCallback, null);
+		stream.BeginRead(receiveBuffer, 0, receiveBuffer.Length, ReadAsyncCallback, stream);
 	}
 
 	private void ReadAsyncCallback(IAsyncResult ar)
@@ -260,7 +276,10 @@ public class SimpleTCP
 		{
 			lock (receivedData)
 			{
-				var bytes = stream.EndRead(ar);
+				var bytes = ((NetworkStream)ar.AsyncState).EndRead(ar);
+
+				if (bytes == 0)
+					receiveClosed = true;
 
 				for (var i = 0; i < bytes; i++)
 				{
@@ -272,9 +291,14 @@ public class SimpleTCP
 				}
 			}
 		}
-		catch (Exception)
+		catch (Exception exception) when (exception is IOException or SocketException or ObjectDisposedException)
 		{
-			Disconnect();
+			if (disconnectRequested)
+				return;
+
+			ReceiveError = exception;
+			receiveClosed = true;
+			Output($"Serial receive failed: {exception.Message}");
 		}
 		finally
 		{

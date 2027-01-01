@@ -10,7 +10,7 @@ namespace Mosa.Compiler.Framework.Instructions;
 public sealed class Branch64 : BaseIRInstruction
 {
 	public Branch64()
-		: base(0, 2)
+		: base(2, 0)
 	{
 	}
 

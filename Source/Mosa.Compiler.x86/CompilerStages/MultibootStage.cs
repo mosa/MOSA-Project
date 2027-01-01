@@ -12,6 +12,7 @@ public sealed class MultibootStage : Framework.Platform.BaseMultibootStage
 
 		var methodCompiler = new MethodCompiler(Compiler, MultibootMethod, basicBlocks, 0);
 		methodCompiler.MethodData.DoNotInline = true;
+		methodCompiler.HasPlatformInstructions = true;
 
 		var transform = new Transform();
 		transform.SetCompiler(Compiler);

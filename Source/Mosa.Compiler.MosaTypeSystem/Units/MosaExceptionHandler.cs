@@ -42,6 +42,10 @@ public class MosaExceptionHandler
 	/// </summary>
 	public int? FilterStart { get; private set; }
 
+	public int ParentClauseIndex { get; set; } = -1;
+
+	public int FuncletParentClauseIndex { get; set; } = -1;
+
 	public int? FilterEnd => ExceptionHandlerType == ExceptionHandlerType.Filter ? HandlerStart : null;
 
 	/// <summary>

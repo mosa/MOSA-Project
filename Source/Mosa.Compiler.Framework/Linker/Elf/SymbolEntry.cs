@@ -103,8 +103,6 @@ public class SymbolEntry
 	protected void Write64(BinaryWriter writer)
 	{
 		writer.Write(Name);
-		writer.Write((uint)Value);  // TODO
-		writer.Write((uint)Size);   // TODO
 		writer.Write(Info);
 		writer.Write(Other);
 		writer.Write((ushort)SectionHeaderTableIndex);

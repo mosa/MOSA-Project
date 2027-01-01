@@ -43,10 +43,7 @@ public sealed class Or32 : X86Instruction
 
 		if (node.Operand1.IsPhysicalRegister && node.Operand1.Register.RegisterCode == 0 && node.Operand2.IsResolvedConstant && node.Operand2.ConstantSigned32 >= -128 && node.Operand2.ConstantSigned32 <= 127)
 		{
-			opcodeEncoder.Append8Bits(0x83);
-			opcodeEncoder.Append2Bits(0b11);
-			opcodeEncoder.Append3Bits(0b001);
-			opcodeEncoder.Append3Bits(0b000);
+			opcodeEncoder.Append16Bits(0x83C8);
 			opcodeEncoder.AppendInteger8(node.Operand2);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
@@ -76,8 +73,7 @@ public sealed class Or32 : X86Instruction
 		if (node.Operand2.IsConstant)
 		{
 			opcodeEncoder.Append8Bits(0x81);
-			opcodeEncoder.Append2Bits(0b11);
-			opcodeEncoder.Append3Bits(0b001);
+			opcodeEncoder.Append5Bits(0b11001);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
 			opcodeEncoder.AppendInteger32(node.Operand2);
 

@@ -7,12 +7,14 @@ namespace Mosa.Compiler.Framework.Transforms.CheckedConversion;
 /// </summary>
 public sealed class CheckedConversionR4ToI32 : BaseCheckedConversionTransform
 {
-	public CheckedConversionR4ToI32() : base(IR.CheckedConversionR4ToI32, TransformType.Manual | TransformType.Transform)
+	public static readonly CheckedConversionR4ToI32 Instance = new();
+
+	private CheckedConversionR4ToI32() : base(IR.CheckedConversionR4ToI32, TransformType.Manual | TransformType.Transform)
 	{
 	}
 
 	public override void Transform(Context context, Transform transform)
 	{
-		CallCheckOverflow(transform, context, "R4ToI4");
+		CallCheckedConversion(transform, context, "R4ToI4");
 	}
 }

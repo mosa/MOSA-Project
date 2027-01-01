@@ -1,8 +1,10 @@
-﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using Mosa.Compiler.ARM64.CompilerStages;
 using Mosa.Compiler.ARM64.Stages;
 using Mosa.Compiler.Common.Exceptions;
 using Mosa.Compiler.Framework;
+using Mosa.Compiler.Framework.CompilerStages;
 using Mosa.Compiler.Framework.Linker.Elf;
 using Mosa.Compiler.Framework.Stages;
 using Mosa.Utility.Configuration;
@@ -17,7 +19,8 @@ public sealed class Architecture : BaseArchitecture
 	/// <summary>
 	/// Gets the type of the elf machine.
 	/// </summary>
-	public override MachineType ElfMachineType => MachineType.ARM;  // FIXME
+	// The ELF ABI identifies ARM64 as EM_AARCH64 (MachineType.AArch64).
+	public override MachineType ElfMachineType => MachineType.AArch64;
 
 	/// <summary>
 	/// Gets the name of the platform.
@@ -108,6 +111,8 @@ public sealed class Architecture : BaseArchitecture
 	/// <value>This property always returns 8.</value>
 	public override uint NativePointerSize => 8;
 
+	public override uint StackAlignment => 16;
+
 	/// <summary>
 	/// Retrieves the register set of the ARM64 platform.
 	/// </summary>
@@ -140,6 +145,10 @@ public sealed class Architecture : BaseArchitecture
 	/// </summary>
 	public override PhysicalRegister ReturnFloatingPointRegister => CPURegister.d0;
 
+	public override PhysicalRegister FloatingPointScratchRegister => CPURegister.d31;
+
+	public override PhysicalRegister IntegerScratchRegister => CPURegister.R16;
+
 	/// <summary>
 	/// Retrieves the exception register of the architecture.
 	/// </summary>
@@ -161,6 +170,8 @@ public sealed class Architecture : BaseArchitecture
 	/// <param name="settings">The settings.</param>
 	public override void UpdateSetting(MosaSettings settings)
 	{
+		// ARM64 relocations and ELF structures are only defined for ELF64.
+		settings.LinkerFormat = "elf64";
 	}
 
 	/// <summary>
@@ -177,6 +188,8 @@ public sealed class Architecture : BaseArchitecture
 	/// <param name="pipeline">The pipeline to extend.</param>
 	public override void ExtendCompilerPipeline(Pipeline<BaseCompilerStage> pipeline, MosaSettings mosaSettings)
 	{
+		if (mosaSettings.ImageFirmware == "uefi")
+			pipeline.InsertAfterFirst<TypeInitializerStage>(new LimineStage());
 	}
 
 	/// <summary>
@@ -190,8 +203,17 @@ public sealed class Architecture : BaseArchitecture
 			new RuntimeCallStage()
 		);
 
+		pipeline.InsertAfterFirst<StackLayoutStage>(
+			new StackFrameAlignmentStage()
+		);
+
+		pipeline.InsertAfterFirst<StackFrameAlignmentStage>(
+			new StackOffsetFixupStage()
+		);
+
 		pipeline.InsertAfterLast<PlatformIntrinsicStage>(
 		[
+			new AdvanceTransformStage(),
 			new IRTransformStage(),
 			mosaSettings.PlatformOptimizations ? new Stages.OptimizationStage() : null,
 			new PlatformTransformStage(),
@@ -217,34 +239,67 @@ public sealed class Architecture : BaseArchitecture
 	/// <exception cref="NotImplementCompilerException"></exception>
 	public override void InsertMoveInstruction(Context context, Operand destination, Operand source)
 	{
-		//var instruction = ARM64.Mov; // TODO
+		if (!destination.IsFloatingPoint && source.IsResolvedConstant && !source.IsOnStack)
+		{
+			var bits = source.ConstantUnsigned64;
+			var wide = !destination.IsInt32;
+			context.AppendInstruction(wide ? ARM64.Movw64 : ARM64.Movw32, destination, Operand.CreateConstant32((uint)(bits & 0xFFFF)));
+			if (!wide || (bits >> 16) != 0)
+				context.AppendInstruction(wide ? ARM64.Movt64 : ARM64.Movt32, destination, destination, Operand.CreateConstant32((uint)((bits >> 16) & 0xFFFF)));
+			if (wide && (bits >> 32) != 0)
+				context.AppendInstruction(ARM64.Movt64Lsl32, destination, destination, Operand.CreateConstant32((uint)((bits >> 32) & 0xFFFF)));
+			if (wide && (bits >> 48) != 0)
+				context.AppendInstruction(ARM64.Movt64Lsl48, destination, destination, Operand.CreateConstant32((uint)(bits >> 48)));
+			return;
+		}
 
-		//if (destination.IsR4)
-		//{
-		//	instruction = ARM64.Mvf;
-		//}
-		//else if (destination.IsR8)
-		//{
-		//	instruction = ARM64.Mvf;
-		//}
+		BaseInstruction instruction;
 
-		//context.AppendInstruction(instruction, destination, source);
+		if (destination.IsR4)
+			instruction = ARM64.FMov32;
+		else if (destination.IsR8)
+			instruction = ARM64.FMov64;
+		else
+			instruction = destination.IsInt32 ? ARM64.Mov32 : ARM64.Mov64;
+
+		context.AppendInstruction(instruction, destination, source);
 	}
 
 	public override void InsertStoreInstruction(Context context, Operand destination, Operand offset, Operand value)
 	{
-		//var instruction = ARM64.Str32; // TODO
+		BaseInstruction instruction;
 
-		//if (destination.IsR4)
-		//{
-		//	instruction = ARM64.Stf;
-		//}
-		//else if (destination.IsR8)
-		//{
-		//	instruction = ARM64.Stf;
-		//}
+		if (value.IsR4)
+			instruction = ARM64.FStr32;
+		else if (value.IsR8)
+			instruction = ARM64.FStr64;
+		else
+			instruction = value.IsInt32 ? ARM64.Str32 : ARM64.Str64;
 
-		//context.AppendInstruction(instruction, null, destination, offset, value);
+		context.AppendInstruction(instruction, null, destination, offset, value);
+	}
+
+	public override void InsertZeroStackReference(Context context, Operand stackFrame, int offset)
+	{
+		if (stackFrame == null || !stackFrame.IsPhysicalRegister || stackFrame.Register != StackFrameRegister && stackFrame.Register != StackPointerRegister)
+			throw new CompilerException($"ARM64 zero-reference store requires an FP or SP base: {context}");
+
+		var registers = new PhysicalRegisters(false);
+		var zero = registers.Allocate64(CPURegister.ZERO);
+		if (offset is >= -256 and <= 255 || offset >= 0 && offset % 8 == 0 && offset <= 32760)
+		{
+			context.AppendInstruction(ARM64.Str64, null, stackFrame, Operand.CreateConstant64(offset), zero);
+			return;
+		}
+
+		var scratch = registers.Allocate64(IntegerScratchRegister);
+		var bits = unchecked((ulong)(long)offset);
+		context.AppendInstruction(ARM64.Movw64, scratch, Operand.CreateConstant32((uint)(bits & 0xFFFF)));
+		context.AppendInstruction(ARM64.Movt64, scratch, scratch, Operand.CreateConstant32((uint)((bits >> 16) & 0xFFFF)));
+		context.AppendInstruction(ARM64.Movt64Lsl32, scratch, scratch, Operand.CreateConstant32((uint)((bits >> 32) & 0xFFFF)));
+		context.AppendInstruction(ARM64.Movt64Lsl48, scratch, scratch, Operand.CreateConstant32((uint)(bits >> 48)));
+		context.AppendInstruction(ARM64.AddExtended64, scratch, stackFrame, scratch);
+		context.AppendInstruction(ARM64.Str64, null, scratch, Operand.Constant64_0, zero);
 	}
 
 	/// <summary>
@@ -257,18 +312,16 @@ public sealed class Architecture : BaseArchitecture
 	/// <exception cref="NotImplementCompilerException"></exception>
 	public override void InsertLoadInstruction(Context context, Operand destination, Operand source, Operand offset)
 	{
-		//var instruction = ARM64.Ldr32; // TODO
+		BaseInstruction instruction;
 
-		//if (destination.IsR4)
-		//{
-		//	instruction = ARM64.Ldf;
-		//}
-		//else if (destination.IsR8)
-		//{
-		//	instruction = ARM64.Ldf;
-		//}
+		if (destination.IsR4)
+			instruction = ARM64.FLdr32;
+		else if (destination.IsR8)
+			instruction = ARM64.FLdr64;
+		else
+			instruction = destination.IsInt32 ? ARM64.Ldr32 : ARM64.Ldr64;
 
-		//context.AppendInstruction(instruction, destination, source, offset);
+		context.AppendInstruction(instruction, destination, source, offset);
 	}
 
 	/// <summary>
@@ -279,7 +332,32 @@ public sealed class Architecture : BaseArchitecture
 	/// <param name="source">The source.</param>
 	public override void InsertExchangeInstruction(Context context, Operand destination, Operand source)
 	{
-		// TODO
+		if (!destination.IsPhysicalRegister || !source.IsPhysicalRegister)
+			throw new CompilerException("Cannot exchange non-physical registers.");
+
+		if (destination.Register == source.Register)
+			return;
+
+		if (destination.IsFloatingPointRegister != source.IsFloatingPointRegister)
+			throw new CompilerException("Cannot exchange registers from different register classes.");
+
+		if (destination.IsFloatingPointRegister)
+		{
+			var physicalRegisters = new PhysicalRegisters(false);
+			var destinationScratch = physicalRegisters.Allocate(destination, FloatingPointScratchRegister);
+			var sourceScratch = physicalRegisters.Allocate(source, FloatingPointScratchRegister);
+			var destinationMove = destination.IsR4 ? ARM64.FMov32 : ARM64.FMov64;
+			var sourceMove = source.IsR4 ? ARM64.FMov32 : ARM64.FMov64;
+
+			context.AppendInstruction(destinationMove, destinationScratch, destination);
+			context.AppendInstruction(destinationMove, destination, source);
+			context.AppendInstruction(sourceMove, source, sourceScratch);
+			return;
+		}
+
+		context.AppendInstruction(ARM64.Eor64, destination, destination, source);
+		context.AppendInstruction(ARM64.Eor64, source, source, destination);
+		context.AppendInstruction(ARM64.Eor64, destination, destination, source);
 	}
 
 	/// <summary>
@@ -289,8 +367,7 @@ public sealed class Architecture : BaseArchitecture
 	/// <param name="destination">The destination.</param>
 	public override void InsertJumpInstruction(Context context, BasicBlock destination)
 	{
-		//context.AppendInstruction(ARM64.B, destination);
-		context.ConditionCode = ConditionCode.Always;
+		context.AppendInstruction(ARM64.B, destination);
 	}
 
 	/// <summary>
@@ -300,8 +377,10 @@ public sealed class Architecture : BaseArchitecture
 	/// <returns></returns>
 	public override bool IsInstructionMove(BaseInstruction instruction)
 	{
-		//return instruction == ARM64.Mov || instruction == ARM64.Mvf; // TODO
-		return false;
+		return instruction == ARM64.Mov32
+			|| instruction == ARM64.Mov64
+			|| instruction == ARM64.FMov32
+			|| instruction == ARM64.FMov64;
 	}
 
 	/// <summary>
@@ -313,9 +392,18 @@ public sealed class Architecture : BaseArchitecture
 	///   <c>true</c> if [is parameter store] [the specified context]; otherwise, <c>false</c>.</returns>
 	public override bool IsParameterStore(Node node, out Operand operand)
 	{
-		// TODO
 		operand = null;
-		return false;
+
+		if (node.ResultCount != 0
+			|| node.OperandCount != 3
+			|| !node.Instruction.IsMemoryWrite
+			|| !node.Operand1.IsPhysicalRegister
+			|| node.Operand1.Register != CPURegister.FP
+			|| !node.Operand2.IsParameter)
+			return false;
+
+		operand = node.Operand2;
+		return true;
 	}
 
 	/// <summary>
@@ -326,28 +414,28 @@ public sealed class Architecture : BaseArchitecture
 	///   <c>true</c> if [is parameter load] [the specified context]; otherwise, <c>false</c>.</returns>
 	public override bool IsParameterLoad(Node node, out Operand operand)
 	{
-		// TODO
 		operand = null;
 
 		if (node.ResultCount != 1
 			|| node.OperandCount != 2
 			|| !node.Instruction.IsMemoryRead
 			|| !node.Operand1.IsPhysicalRegister
-			|| node.Operand1.Register != CPURegister.FP)
+			|| node.Operand1.Register != CPURegister.FP
+			|| !node.Operand2.IsParameter)
 			return false;
 
-		// TODO
-		return false;
+		operand = node.Operand2;
+		return true;
 	}
 
 	public override bool IsConstantIntegerLoad(Node node, out Operand operand)
 	{
 		operand = null;
 
-		//if (node.Instruction != ARM64.Mov64)
-		return false;
+		if ((node.Instruction != ARM64.Mov32 && node.Instruction != ARM64.Mov64) || !node.Operand1.IsResolvedConstant)
+			return false;
 
-		//operand = node.Operand1;
-		//return true;
+		operand = node.Operand1;
+		return true;
 	}
 }

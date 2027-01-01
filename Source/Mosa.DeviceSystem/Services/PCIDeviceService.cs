@@ -1,5 +1,6 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System;
 using System.Collections.Generic;
 using Mosa.DeviceSystem.Framework;
 using Mosa.DeviceSystem.Framework.PCI;
@@ -17,32 +18,35 @@ public class PCIDeviceService : BaseService
 
 	protected override void Initialize()
 	{
-		HAL.DebugWriteLine("PCIDeviceService::Initialize()");
+		HAL.DebugWriteLine("M1 D pci initialize.begin");
 
 		deviceService = ServiceManager.GetFirstService<DeviceService>();
 
 		var controllerDevice = deviceService.GetFirstDevice<IPCIController>();
 		if (controllerDevice?.DeviceDriver is not IPCIController pciController)
+		{
+			HAL.DebugWriteLine("M1 W pci controller.unavailable");
 			return;
+		}
 
-		for (byte bus = 0; bus < byte.MaxValue; bus++)
-			for (byte slot = 0; slot < 16; slot++)
-				for (byte function = 0; function < 7; function++)
-					CreateDevice(bus, slot, function, controllerDevice, pciController);
+		for (var bus = 0; bus <= byte.MaxValue; bus++)
+			for (var slot = 0; slot < 32; slot++)
+				for (var function = 0; function < 8; function++)
+					CreateDevice((byte)bus, (byte)slot, (byte)function, controllerDevice, pciController);
 
-		HAL.DebugWriteLine("PCIDeviceService::Initialize() [Exit]");
+		HAL.DebugWriteLine("M1 D pci initialize.complete");
 	}
 
 	private void CreateDevice(byte bus, byte slot, byte function, Device pciControllerDevice, IPCIController pciController)
 	{
-		var configuration = new PCIDeviceConfiguration(pciControllerDevice.Name, pciController, bus, slot, function);
-		var value = pciController.ReadConfig32(configuration, 0);
+		var value = pciController.ReadConfig32(bus, slot, function, 0);
 
 		if (value == 0xFFFFFFFF)
 			return;
 
 		// TODO: Check for duplicates
 
+		var configuration = new PCIDeviceConfiguration(pciControllerDevice.Name, pciController, bus, slot, function);
 		configuration.Initialize();
 
 		// Find the best matching driver
@@ -71,36 +75,133 @@ public class PCIDeviceService : BaseService
 		var ioPortRegions = new List<IOPortRegion>();
 		var memoryRegions = new List<AddressRegion>();
 
-		foreach (var baseAddress in configuration.BaseAddresses)
-		{
-			if (baseAddress == null || baseAddress.Size == 0)
-				continue;
-
-			switch (baseAddress.Region)
+		if (driver == null || driver.RequiresLegacyResources)
+			foreach (var baseAddress in configuration.BaseAddresses)
 			{
-				case AddressType.PortIO: ioPortRegions.Add(new IOPortRegion((ushort)baseAddress.Address, (ushort)baseAddress.Size)); break;
-				case AddressType.Memory: memoryRegions.Add(new AddressRegion(baseAddress.Address, baseAddress.Size)); break;
-			}
-		}
+				if (baseAddress == null || !baseAddress.IsAssigned)
+					continue;
+				if (baseAddress.Size64 == 0)
+					throw new InvalidOperationException("Assigned PCI BAR has no size");
 
-		var hardwareResources = new HardwareResources(ioPortRegions, memoryRegions, configuration.IRQ);
+				switch (baseAddress.Region)
+				{
+					case AddressType.PortIO:
+						if (baseAddress.Address64 > ushort.MaxValue || baseAddress.Size64 == 0 || baseAddress.Size64 > ushort.MaxValue || baseAddress.Size64 - 1 > ushort.MaxValue - baseAddress.Address64)
+							throw new InvalidOperationException("PCI I/O BAR cannot be represented by legacy 16-bit port resources");
+						ioPortRegions.Add(new IOPortRegion((ushort)baseAddress.Address64, (ushort)baseAddress.Size64));
+						break;
+					case AddressType.Memory:
+						if (!baseAddress.IsLegacyRepresentable)
+							throw new InvalidOperationException("PCI memory BAR cannot be represented by legacy resource mappings");
+						memoryRegions.Add(new AddressRegion(new Mosa.Runtime.Pointer(baseAddress.Address64), (uint)baseAddress.Size64));
+						break;
+				}
+			}
+
+		var hardwareResources = driver != null && (driver.PollingOnly || !driver.HasIRQ)
+			? new HardwareResources(ioPortRegions, memoryRegions, (InterruptDescriptor?)null)
+			: new HardwareResources(ioPortRegions, memoryRegions, new InterruptDescriptor(configuration.IRQ, InterruptTrigger.Level, InterruptPolarity.ActiveLow));
+		LogPciDevice(configuration);
 
 		// No driver was found previously
 		if (driver == null)
 		{
-			HAL.DebugWriteLine(" > Unknown PCI Device: ");
-			HAL.DebugWriteLine(configuration.VendorID.ToString("x") + ":" + configuration.DeviceID.ToString("x"));
+			HAL.DebugWrite("M1 W pci driver.unmatched");
+			WriteLocation(configuration);
+			HAL.DebugWriteLine("");
 
 			// It must be set to auto start, or else the device isn't registered in the framework
 			deviceService.Initialize(null, parentDevice, true, configuration, hardwareResources, DeviceBusType.PCI);
 			return;
 		}
 
-		HAL.DebugWriteLine(" > PCI Device: ");
-		HAL.DebugWriteLine(driver.Name);
+		var bdf = ((uint)configuration.Bus << 8) | ((uint)configuration.Slot << 3) | configuration.Function;
+		HAL.DebugWriteLineM1Hex("I", "pci", "driver.matched", "name", driver.Name, "bdf", bdf);
 
-		configuration.EnableDevice();
-		deviceService.Initialize(driver, parentDevice, driver.AutoStart, configuration, hardwareResources, DeviceBusType.PCI);
+		if (driver.EnableDevice)
+			configuration.EnableDevice();
+		if (driver.PollingOnly)
+			configuration.CommandRegister = (ushort)(configuration.CommandRegister | PCICommand.InterruptDisable);
+
+		var device = deviceService.Initialize(driver, parentDevice, driver.AutoStart, configuration, hardwareResources, DeviceBusType.PCI);
+		if (driver.EnableDevice && device.Status != DeviceStatus.Online && device.Status != DeviceStatus.Initializing)
+		{
+			// DeviceService has already unwound driver initialization and performed
+			// its own error handling. Do not recursively call Stop from this layer.
+			configuration.DisableDevice();
+		}
+	}
+
+	private static void WriteHexField(string name, ulong value)
+	{
+		HAL.DebugWrite(name);
+		HAL.DebugWriteHex(value);
+	}
+
+	private static void WriteLocation(PCIDeviceConfiguration configuration)
+	{
+		WriteHexField(" bus=0x", configuration.Bus);
+		WriteHexField(" slot=0x", configuration.Slot);
+		WriteHexField(" function=0x", configuration.Function);
+	}
+
+	private static void LogPciDevice(PCIDeviceConfiguration configuration)
+	{
+		HAL.DebugWrite("M1 I pci device.discovered");
+		WriteLocation(configuration);
+		WriteHexField(" vendor=0x", configuration.VendorID);
+		WriteHexField(" device=0x", configuration.DeviceID);
+		WriteHexField(" class=0x", configuration.ClassCode);
+		WriteHexField(" subclass=0x", configuration.SubClassCode);
+		WriteHexField(" progif=0x", configuration.ProgIF);
+		WriteHexField(" revision=0x", configuration.RevisionID);
+		WriteHexField(" subsystem_vendor=0x", configuration.SubSystemVendorID);
+		WriteHexField(" subsystem=0x", configuration.SubSystemID);
+		WriteHexField(" irq=0x", configuration.IRQ);
+		HAL.DebugWriteLine("");
+
+		if (configuration.ClassCode == 1)
+		{
+			var mode = configuration.SubClassCode switch
+			{
+				1 => "ide",
+				4 => "raid",
+				6 when configuration.ProgIF == 1 => "ahci",
+				6 => "sata",
+				8 when configuration.ProgIF == 2 => "nvme",
+				_ => "other"
+			};
+
+			HAL.DebugWrite("M1 I pci storage.configuration");
+			WriteLocation(configuration);
+			HAL.DebugWrite(" mode=");
+			HAL.DebugWrite(mode);
+			WriteHexField(" class=0x", configuration.ClassCode);
+			WriteHexField(" subclass=0x", configuration.SubClassCode);
+			WriteHexField(" progif=0x", configuration.ProgIF);
+			WriteHexField(" command=0x", configuration.CommandRegister);
+			WriteHexField(" status=0x", configuration.StatusRegister);
+			HAL.DebugWriteLine("");
+		}
+
+		for (var i = 0; i < configuration.BaseAddresses.Length; i++)
+		{
+			var baseAddress = configuration.BaseAddresses[i];
+			if (baseAddress == null || baseAddress.Size == 0)
+				continue;
+
+			var kind = baseAddress.Region == AddressType.Memory ? "memory" : baseAddress.Region == AddressType.PortIO ? "io" : "undefined";
+
+			HAL.DebugWrite("M1 I pci bar.discovered");
+			WriteLocation(configuration);
+			WriteHexField(" index=0x", (ulong)i);
+			HAL.DebugWrite(" kind=");
+			HAL.DebugWrite(kind);
+			WriteHexField(" address=0x", baseAddress.Address.ToUInt64());
+			WriteHexField(" size=0x", baseAddress.Size);
+			WriteHexField(" prefetchable=0x", baseAddress.Prefetchable ? 1UL : 0UL);
+			HAL.DebugWriteLine("");
+		}
 	}
 
 	private static bool HasFlag(PCIField list, PCIField match) => (int)(list & match) != 0;

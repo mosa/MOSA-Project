@@ -24,8 +24,10 @@
    tool-compiler
    tool-launcher
    tool-launcher-console
+   tool-lab
    tool-explorer
    tool-debugger
+   hardware-services
 
 .. toctree::
    :caption: Utilities
@@ -33,9 +35,10 @@
    :maxdepth: 1
 
    unit-tests
+   baremetal-benchmarks
    create-core-library
    source-code-generator
-
+   
 .. toctree::
    :caption: Settings
    :hidden:
@@ -52,6 +55,11 @@
 
    project-structure
    a-dive-into-baremetal
+   baremetal-memory-map
+   network
+   virtio-block
+   software-graphics
+   serial-diagnostics
 
 .. toctree::
    :caption: Compiler
@@ -68,7 +76,14 @@
    :maxdepth: 1
 
    runtime-tables
+   exception-dispatch
+   
+.. toctree::
+   :caption: Development
+   :hidden:
+   :maxdepth: 2
 
+   development
 .. toctree::
    :caption: Contribute
    :hidden:

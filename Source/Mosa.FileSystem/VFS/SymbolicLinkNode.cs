@@ -1,5 +1,8 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System;
+using System.IO;
+
 namespace Mosa.FileSystem.VFS;
 
 /// <summary>
@@ -66,7 +69,7 @@ public sealed class SymbolicLinkNode : NodeBase
 	/// <param name="access"></param>
 	/// <param name="sharing"></param>
 	/// <returns></returns>
-	public override object Open(System.IO.FileAccess access, System.IO.FileShare sharing)
+	public override object Open(FileAccess access, FileShare sharing)
 	{
 		// FIXME:
 		// - Pass this request to the link target node?
@@ -83,7 +86,7 @@ public sealed class SymbolicLinkNode : NodeBase
 	public override void Delete(IVfsNode child, DirectoryEntry dentry)
 	{
 		// FIXME: Delete the symbolic link from the file system, after all names have been dropped.
-		throw new System.NotSupportedException();
+		throw new NotSupportedException();
 	}
 
 	#endregion IVfsNode Members

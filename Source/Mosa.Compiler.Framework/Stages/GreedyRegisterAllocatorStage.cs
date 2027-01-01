@@ -12,6 +12,9 @@ public sealed class GreedyRegisterAllocatorStage : BaseMethodCompilerStage
 {
 	protected override void Run()
 	{
+		if (HasPlatformInstructions)
+			return;
+
 		var allocator = new GreedyRegisterAllocator(Transform, StackFrame, CreateTraceLog);
 
 		allocator.Start();

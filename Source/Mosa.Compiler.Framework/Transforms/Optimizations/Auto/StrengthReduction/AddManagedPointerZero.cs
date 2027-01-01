@@ -6,7 +6,9 @@ namespace Mosa.Compiler.Framework.Transforms.Optimizations.Auto.StrengthReductio
 
 public sealed class AddManagedPointerZero : BaseTransform
 {
-	public AddManagedPointerZero() : base(IR.AddManagedPointer, TransformType.Auto | TransformType.Optimization, 80)
+	public static readonly AddManagedPointerZero Instance = new();
+
+	private AddManagedPointerZero() : base(IR.AddManagedPointer, TransformType.Auto | TransformType.Optimization, 80)
 	{
 	}
 
@@ -22,15 +24,17 @@ public sealed class AddManagedPointerZero : BaseTransform
 	{
 		var result = context.Result;
 
-		var e1 = Operand.Constant32_0;
+		var t1 = context.Operand1;
 
-		context.SetInstruction(IR.MoveManagedPointer, result, e1);
+		context.SetInstruction(IR.MoveManagedPointer, result, t1);
 	}
 }
 
 public sealed class AddManagedPointerZero_v1 : BaseTransform
 {
-	public AddManagedPointerZero_v1() : base(IR.AddManagedPointer, TransformType.Auto | TransformType.Optimization, 80)
+	public static readonly AddManagedPointerZero_v1 Instance = new();
+
+	private AddManagedPointerZero_v1() : base(IR.AddManagedPointer, TransformType.Auto | TransformType.Optimization, 80)
 	{
 	}
 
@@ -46,8 +50,8 @@ public sealed class AddManagedPointerZero_v1 : BaseTransform
 	{
 		var result = context.Result;
 
-		var e1 = Operand.Constant32_0;
+		var t1 = context.Operand2;
 
-		context.SetInstruction(IR.MoveManagedPointer, result, e1);
+		context.SetInstruction(IR.MoveManagedPointer, result, t1);
 	}
 }

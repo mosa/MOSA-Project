@@ -6,7 +6,9 @@ namespace Mosa.Compiler.Framework.Transforms.Optimizations.Auto.ConstantFolding;
 
 public sealed class SubCarryIn32Outside1 : BaseTransform
 {
-	public SubCarryIn32Outside1() : base(IR.SubCarryIn32, TransformType.Auto | TransformType.Optimization)
+	public static readonly SubCarryIn32Outside1 Instance = new();
+
+	private SubCarryIn32Outside1() : base(IR.SubCarryIn32, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 
@@ -26,10 +28,11 @@ public sealed class SubCarryIn32Outside1 : BaseTransform
 		var result = context.Result;
 
 		var t1 = context.Operand1;
-		var t2 = context.Operand3;
+		var t2 = context.Operand2;
+		var t3 = context.Operand3;
 
-		var e1 = Operand.CreateConstant(Sub32(To32(t1), BoolTo32(To32(t2))));
+		var e1 = Operand.CreateConstant(Sub32(To32(t1), To32(t3)));
 
-		context.SetInstruction(IR.Sub32, result, e1);
+		context.SetInstruction(IR.Sub32, result, e1, t2);
 	}
 }

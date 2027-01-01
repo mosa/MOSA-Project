@@ -10,7 +10,7 @@ namespace Mosa.Compiler.Framework.Instructions;
 public sealed class BranchObject : BaseIRInstruction
 {
 	public BranchObject()
-		: base(0, 2)
+		: base(2, 0)
 	{
 	}
 

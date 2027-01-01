@@ -37,8 +37,7 @@ public sealed class Shrd32 : X86Instruction
 
 		if (node.Operand3.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append8Bits(0x0F);
-			opcodeEncoder.Append8Bits(0xAD);
+			opcodeEncoder.Append16Bits(0x0FAD);
 			opcodeEncoder.Append2Bits(0b11);
 			opcodeEncoder.Append3Bits(node.Operand2.Register.RegisterCode);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
@@ -49,8 +48,7 @@ public sealed class Shrd32 : X86Instruction
 
 		if (node.Operand3.IsConstant)
 		{
-			opcodeEncoder.Append8Bits(0x0F);
-			opcodeEncoder.Append8Bits(0xAC);
+			opcodeEncoder.Append16Bits(0x0FAC);
 			opcodeEncoder.Append2Bits(0b11);
 			opcodeEncoder.Append3Bits(node.Operand2.Register.RegisterCode);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);

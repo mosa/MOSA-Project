@@ -38,8 +38,7 @@ public sealed class Bt32 : X86Instruction
 
 		if (node.Operand2.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append8Bits(0x0F);
-			opcodeEncoder.Append8Bits(0xA3);
+			opcodeEncoder.Append16Bits(0x0FA3);
 			opcodeEncoder.Append2Bits(0b11);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
 			opcodeEncoder.Append3Bits(node.Operand2.Register.RegisterCode);
@@ -50,10 +49,8 @@ public sealed class Bt32 : X86Instruction
 
 		if (node.Operand2.IsConstant)
 		{
-			opcodeEncoder.Append8Bits(0x0F);
-			opcodeEncoder.Append8Bits(0xBA);
-			opcodeEncoder.Append2Bits(0b11);
-			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.Append16Bits(0x0FBA);
+			opcodeEncoder.Append5Bits(0b11100);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
 			opcodeEncoder.AppendInteger8(node.Operand2);
 

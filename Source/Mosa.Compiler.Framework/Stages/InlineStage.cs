@@ -33,6 +33,9 @@ public class InlineStage : BaseMethodCompilerStage
 
 	protected override void Run()
 	{
+		if (HasPlatformInstructions)
+			return;
+
 		var trace = CreateTraceLog("Inlined", 5);
 
 		if (cache == null || cache.Count != 0)
@@ -116,6 +119,9 @@ public class InlineStage : BaseMethodCompilerStage
 		foreach (var block in blocks)
 		{
 			var newBlock = BasicBlocks.CreateBlock();
+			newBlock.ExceptionFilterOwnershipKnown = callSiteNode.Block.ExceptionFilterOwnershipKnown;
+			newBlock.ExceptionFilterClauseIndex = callSiteNode.Block.ExceptionFilterClauseIndex;
+			newBlock.ProtectedRegionClauses = callSiteNode.Block.ProtectedRegionClauses;
 			mapBlocks.Add(block, newBlock);
 		}
 
@@ -402,15 +408,19 @@ public class InlineStage : BaseMethodCompilerStage
 
 		map.Add(operand, mappedOperand);
 
+		// Shared operands do not need their children remapped.
+		if (ReferenceEquals(mappedOperand, operand))
+			return mappedOperand;
+
 		if (operand.IsParent)
 		{
 			Debug.Assert(operand.Low != null);
 			Debug.Assert(operand.High != null);
 
-			MethodCompiler.VirtualRegisters.SplitOperand(mappedOperand);
+			MethodCompiler.SplitOperand(mappedOperand, out var low, out var high);
 
-			map.AddIfNew(operand.Low, mappedOperand.Low);
-			map.AddIfNew(operand.High, mappedOperand.High);
+			map.AddIfNew(operand.Low, low);
+			map.AddIfNew(operand.High, high);
 		}
 
 		return mappedOperand;

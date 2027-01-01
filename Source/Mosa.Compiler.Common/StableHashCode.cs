@@ -113,7 +113,7 @@ public struct StableHashCode
 		Add(EqualityComparer<T>.Default.GetHashCode(value));
 	}
 
-	public void Add<T>(T value, IEqualityComparer<T>? comparer)
+	public void Add<T>(T value, [System.Diagnostics.CodeAnalysis.AllowNull] IEqualityComparer<T> comparer)
 	{
 		if (value is null)
 		{

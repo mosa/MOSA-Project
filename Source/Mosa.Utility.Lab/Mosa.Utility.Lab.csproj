@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<ItemGroup>
+		<PackageReference Include="System.IO.Ports" Version="11.0.1" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\Mosa.Utility.BootImage\Mosa.Utility.BootImage.csproj" />
+		<ProjectReference Include="..\Mosa.Utility.Composer\Mosa.Utility.Composer.csproj" />
+		<ProjectReference Include="..\Mosa.Utility.Configuration\Mosa.Utility.Configuration.csproj" />
+		<ProjectReference Include="..\Mosa.Utility.FileSystem\Mosa.Utility.FileSystem.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<Compile Include="..\Mosa.Utility.Launcher\WindowsHostDisplay.cs" Link="WindowsHostDisplay.cs" />
+	</ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Templates\*.txt" LogicalName="LabTemplate.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\Tools\limine\v4\BOOTX64.EFI" LogicalName="Pxe.BOOTX64.EFI" />
+    <EmbeddedResource Include="..\..\Tools\limine\v4\BOOTAA64.EFI" LogicalName="Pxe.BOOTAA64.EFI" />
+    <EmbeddedResource Include="..\..\Tools\limine\v12\limine-bios-pxe.bin" LogicalName="Pxe.limine-bios-pxe.bin" />
+    <EmbeddedResource Include="..\..\Tools\limine\v12\limine-bios.sys" LogicalName="Limine.limine-bios.sys" />
+    <EmbeddedResource Include="..\..\Tools\limine\v12\BOOTX64.EFI" LogicalName="Limine.BOOTX64.EFI" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Mosa.Utility.Lab.xUnit" />
+  </ItemGroup>
+</Project>

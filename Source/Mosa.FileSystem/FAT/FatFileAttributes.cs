@@ -1,11 +1,13 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System;
+
 namespace Mosa.FileSystem.FAT;
 
 /// <summary>
 /// FAT File Attributes
 /// </summary>
-[System.Flags]
+[Flags]
 public enum FatFileAttributes : byte
 {
 	/// <summary>

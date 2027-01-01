@@ -25,6 +25,6 @@ internal static partial class IntrinsicMethods
 		context.AppendInstruction(X64.Mov64, rcx, operand2);
 		context.AppendInstruction(X64.CpuId, rax, rax, rcx);
 		context.AppendInstruction(IR.Gen, rax, rbx, rcx, rdx);
-		context.AppendInstruction(X64.Mov64, result, rdx);
+		context.AppendInstruction(X64.Mov64, result, rcx);
 	}
 }

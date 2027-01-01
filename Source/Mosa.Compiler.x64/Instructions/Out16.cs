@@ -28,7 +28,7 @@ public sealed class Out16 : X64Instruction
 
 		if (node.Operand1.IsPhysicalRegister)
 		{
-			opcodeEncoder.Append8Bits(0xEF);
+			opcodeEncoder.Append16Bits(0x66EF);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 			return;
@@ -36,7 +36,7 @@ public sealed class Out16 : X64Instruction
 
 		if (node.Operand1.IsConstant)
 		{
-			opcodeEncoder.Append8Bits(0xE7);
+			opcodeEncoder.Append16Bits(0x66E7);
 			opcodeEncoder.AppendInteger8(node.Operand1);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());

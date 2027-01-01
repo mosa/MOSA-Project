@@ -137,7 +137,7 @@
 			"SubName": "Outside1",
 			"Expression": "IR.AddCarryIn## a b c",
 			"Filter": "IsResolvedConstant(a) & IsResolvedConstant(c)",
-			"Result": "(IR.Add## b [Add##(To##(a),BoolTo##(To##(c)))])])"
+			"Result": "(IR.Add## b [Add##(To##(a),To##(c))])"
 		},
 		{
 			"Type": "ConstantFolding",
@@ -145,7 +145,7 @@
 			"SubName": "Outside2",
 			"Expression": "IR.AddCarryIn## a b c",
 			"Filter": "IsResolvedConstant(b) & IsResolvedConstant(c)",
-			"Result": "(IR.Add## a [Add##(To##(b),BoolTo##(To##(c)))])])"
+			"Result": "(IR.Add## a [Add##(To##(b),To##(c))])"
 		},
 		{
 			"Type": "ConstantFolding",
@@ -185,7 +185,7 @@
 			"SubName": "Outside1",
 			"Expression": "IR.SubCarryIn## a b c",
 			"Filter": "IsResolvedConstant(a) & IsResolvedConstant(c)",
-			"Result": "(IR.Sub## [Sub##(To##(a),BoolTo##(To##(c)))])] b)"
+			"Result": "(IR.Sub## [Sub##(To##(a),To##(c))] b)"
 		},
 		{
 			"Type": "ConstantFolding",
@@ -193,7 +193,7 @@
 			"SubName": "Outside2",
 			"Expression": "IR.SubCarryIn## a b c",
 			"Filter": "IsResolvedConstant(b) & IsResolvedConstant(c)",
-			"Result": "(IR.Sub## a [Sub##(To##(b),BoolTo##(To##(c)))])])"
+			"Result": "(IR.Sub## a [Add##(To##(b),To##(c))])"
 		},
 		{
 			"Type": "ConstantFolding",

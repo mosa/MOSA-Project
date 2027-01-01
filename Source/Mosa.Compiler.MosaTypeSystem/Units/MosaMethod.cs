@@ -45,6 +45,14 @@ public sealed class MosaMethod : MosaUnit//, IEquatable<MosaMethod>
 
 	public IReadOnlyList<MosaType> GenericArguments { get; private set; }
 
+	private List<MosaGenericParameterConstraint> genericParameterConstraints;
+
+	/// <summary>
+	/// Gets the constraints declared for each generic method parameter, in declaration order.
+	/// Empty when the method declares no generic parameters.
+	/// </summary>
+	public IReadOnlyList<MosaGenericParameterConstraint> GenericParameterConstraints { get; private set; }
+
 	private List<MosaLocal> localVars;
 	private List<MosaInstruction> instructions;
 	private List<MosaExceptionHandler> exceptionHandlers;
@@ -77,6 +85,8 @@ public sealed class MosaMethod : MosaUnit//, IEquatable<MosaMethod>
 	{
 		GenericArguments = genericArguments = new GenericArgumentsCollection();
 
+		GenericParameterConstraints = (genericParameterConstraints = new List<MosaGenericParameterConstraint>()).AsReadOnly();
+
 		LocalVariables = (localVars = new List<MosaLocal>()).AsReadOnly();
 		Code = (instructions = new List<MosaInstruction>()).AsReadOnly();
 		ExceptionHandlers = (exceptionHandlers = new List<MosaExceptionHandler>()).AsReadOnly();
@@ -89,6 +99,8 @@ public sealed class MosaMethod : MosaUnit//, IEquatable<MosaMethod>
 		var result = (MosaMethod)base.Clone();
 
 		result.GenericArguments = result.genericArguments = new GenericArgumentsCollection(genericArguments);
+
+		result.GenericParameterConstraints = result.genericParameterConstraints = genericParameterConstraints.Select(x => x.Clone()).ToList();
 
 		result.LocalVariables = (result.localVars = new List<MosaLocal>(localVars)).AsReadOnly();
 		result.Code = (result.instructions = new List<MosaInstruction>(instructions)).AsReadOnly();
@@ -153,6 +165,8 @@ public sealed class MosaMethod : MosaUnit//, IEquatable<MosaMethod>
 
 		public GenericArgumentsCollection GenericArguments => method.genericArguments;
 
+		public IList<MosaGenericParameterConstraint> GenericParameterConstraints => method.genericParameterConstraints;
+
 		public MosaMethodAttributes MethodAttributes { set => method.MethodAttributes = value; }
 
 		public IList<MosaLocal> LocalVariables => method.localVars;
@@ -203,6 +217,7 @@ public class MosaMethodFullNameComparer : IEqualityComparer<MosaMethod>
 		return x?.FullName?.Equals(y?.FullName) == true;
 	}
 
+	#pragma warning disable CA1065 // An unnamed method violates this comparer's required invariant.
 	public int GetHashCode(MosaMethod obj)
 	{
 		if (obj.FullName == null)
@@ -210,4 +225,5 @@ public class MosaMethodFullNameComparer : IEqualityComparer<MosaMethod>
 
 		return obj.FullName.GetHashCode();
 	}
+#pragma warning restore CA1065
 }

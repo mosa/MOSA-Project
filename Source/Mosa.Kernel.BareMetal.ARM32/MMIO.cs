@@ -21,6 +21,7 @@ public static class MMIO
 		switch (boardType)
 		{
 			case BoardType.RaspberryPi1: return new Pointer(0x20000000);
+			case BoardType.RaspberryPi2: return new Pointer(0x3F000000);
 			case BoardType.RaspberryPi3: return new Pointer(0x3F000000);
 			case BoardType.RaspberryPi4: return new Pointer(0x3F000000);
 			case BoardType.RaspberryPi5: return new Pointer(0xFE000000);

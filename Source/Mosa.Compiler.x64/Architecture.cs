@@ -3,6 +3,7 @@
 using Mosa.Compiler.Common.Exceptions;
 using Mosa.Compiler.Framework;
 using Mosa.Compiler.Framework.CompilerStages;
+using Mosa.Compiler.Framework.Linker;
 using Mosa.Compiler.Framework.Linker.Elf;
 using Mosa.Compiler.Framework.Stages;
 using Mosa.Compiler.x64.CompilerStages;
@@ -20,6 +21,9 @@ public sealed class Architecture : BaseArchitecture
 	/// Gets the type of the elf machine.
 	/// </summary>
 	public override MachineType ElfMachineType => MachineType.Intel386;
+
+	public override MachineType GetElfMachineType(LinkerFormatType format)
+		=> format == LinkerFormatType.Elf64 ? MachineType.x86_64 : ElfMachineType;
 
 	/// <summary>
 	/// Defines the register set of the target architecture.
@@ -107,6 +111,8 @@ public sealed class Architecture : BaseArchitecture
 	/// </summary>
 	public override PhysicalRegister ReturnFloatingPointRegister => CPURegister.XMM0;
 
+	public override PhysicalRegister FloatingPointScratchRegister => null;
+
 	/// <summary>
 	/// Retrieves the exception register of the architecture.
 	/// </summary>
@@ -131,6 +137,14 @@ public sealed class Architecture : BaseArchitecture
 	/// Updates the setting.
 	/// </summary>
 	/// <param name="settings">The settings.</param>
+	public override CpuFeature GetTargetCpuFeatures(MosaSettings settings) => settings.CpuGeneration switch
+	{
+		"Core2" or "Base" => CpuFeature.Sse41,
+		"SandyBridge" => CpuFeature.Sse41 | CpuFeature.Popcnt | CpuFeature.Avx,
+		"Haswell" or "Modern" => CpuFeature.All,
+		_ => throw new ArgumentException($"Invalid CPU generation '{settings.CpuGeneration}'. Accepted values: Core2, SandyBridge, Haswell, Base, Modern.")
+	};
+
 	public override void UpdateSetting(MosaSettings settings)
 	{
 	}
@@ -149,7 +163,15 @@ public sealed class Architecture : BaseArchitecture
 	/// <param name="pipeline">The pipeline to extend.</param>
 	public override void ExtendCompilerPipeline(Pipeline<BaseCompilerStage> pipeline, MosaSettings mosaSettings)
 	{
-		if (!string.IsNullOrEmpty(mosaSettings.MultibootVersion))
+		if (mosaSettings.MultibootVersion == "pvh")
+			throw new NotSupportedException("The x64 PVH long-mode entry is not implemented; use the x86 PVH target");
+		if (mosaSettings.ImageFirmware == "uefi" || mosaSettings.LinkerFormat == "elf64")
+		{
+			pipeline.InsertAfterFirst<TypeInitializerStage>(
+				new LimineStage()
+			);
+		}
+		else if (!string.IsNullOrEmpty(mosaSettings.MultibootVersion))
 		{
 			pipeline.InsertAfterFirst<TypeInitializerStage>(
 				new MultibootStage()
@@ -173,6 +195,7 @@ public sealed class Architecture : BaseArchitecture
 
 		pipeline.InsertAfterLast<PlatformIntrinsicStage>(
 		[
+			new AdvanceTransformStage(),
 			new IRTransformStage(),
 			mosaSettings.PlatformOptimizations ? new Stages.OptimizationStage() : null,
 			new PlatformTransformStage(),
@@ -285,6 +308,12 @@ public sealed class Architecture : BaseArchitecture
 		context.AppendInstruction(X64.Jmp, destination);
 	}
 
+	public override bool InsertGCPollInstruction(Context context, Operand register, uint address)
+	{
+		context.AppendInstruction(X64.GCPoll, null, register, Operand.CreateConstant32(address));
+		return true;
+	}
+
 	/// <summary>
 	/// Determines whether [is instruction move] [the specified instruction].
 	/// </summary>
@@ -343,7 +372,8 @@ public sealed class Architecture : BaseArchitecture
 			|| node.OperandCount != 2
 			|| !node.Instruction.IsMemoryRead
 			|| !node.Operand1.IsPhysicalRegister
-			|| node.Operand1.Register != CPURegister.RBP)
+			|| node.Operand1.Register != CPURegister.RBP
+			|| !node.Operand2.IsParameter)
 			return false;
 
 		if (node.Instruction == X64.MovLoad64

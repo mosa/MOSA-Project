@@ -7,12 +7,14 @@ namespace Mosa.Compiler.Framework.Transforms.CheckedConversion;
 /// </summary>
 public sealed class CheckedConversionR8ToI8 : BaseCheckedConversionTransform
 {
-	public CheckedConversionR8ToI8() : base(IR.CheckedConversionR8ToI8, TransformType.Manual | TransformType.Transform)
+	public static readonly CheckedConversionR8ToI8 Instance = new();
+
+	private CheckedConversionR8ToI8() : base(IR.CheckedConversionR8ToI8, TransformType.Manual | TransformType.Transform)
 	{
 	}
 
 	public override void Transform(Context context, Transform transform)
 	{
-		CallCheckOverflow(transform, context, "R8ToI1");
+		CallCheckedConversion(transform, context, "R8ToI1");
 	}
 }

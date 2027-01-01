@@ -65,6 +65,12 @@ public static class X64
 	public static readonly BaseInstruction Inc32 = new Inc32();
 	public static readonly BaseInstruction Inc64 = new Inc64();
 	public static readonly BaseInstruction Int = new Int();
+	public static readonly BaseInstruction Fxsave = new Fxsave();
+	public static readonly BaseInstruction Fxrstor = new Fxrstor();
+	public static readonly BaseInstruction Xsave = new Xsave();
+	public static readonly BaseInstruction Xrstor = new Xrstor();
+	public static readonly BaseInstruction Xgetbv = new Xgetbv();
+	public static readonly BaseInstruction Xsetbv = new Xsetbv();
 	public static readonly BaseInstruction Invlpg = new Invlpg();
 	public static readonly BaseInstruction IRetd = new IRetd();
 	public static readonly BaseInstruction Jmp = new Jmp();
@@ -72,6 +78,8 @@ public static class X64
 	public static readonly BaseInstruction Lea32 = new Lea32();
 	public static readonly BaseInstruction Lea64 = new Lea64();
 	public static readonly BaseInstruction Leave = new Leave();
+	public static readonly BaseInstruction Sgdt = new Sgdt();
+	public static readonly BaseInstruction Ltr = new Ltr();
 	public static readonly BaseInstruction Lgdt = new Lgdt();
 	public static readonly BaseInstruction Lidt = new Lidt();
 	public static readonly BaseInstruction Lock = new Instructions.Lock();
@@ -170,6 +178,7 @@ public static class X64
 	public static readonly BaseInstruction Subss = new Subss();
 	public static readonly BaseInstruction Test32 = new Test32();
 	public static readonly BaseInstruction Test64 = new Test64();
+	public static readonly BaseInstruction GCPoll = new GCPoll();
 	public static readonly BaseInstruction Ucomisd = new Ucomisd();
 	public static readonly BaseInstruction Ucomiss = new Ucomiss();
 	public static readonly BaseInstruction XAddLoad32 = new XAddLoad32();
@@ -187,6 +196,26 @@ public static class X64
 	public static readonly BaseInstruction BochsDebug = new BochsDebug();
 	public static readonly BaseInstruction RdMSR = new RdMSR();
 	public static readonly BaseInstruction WrMSR = new WrMSR();
+	public static readonly BaseInstruction Blsi32 = new Blsi32();
+	public static readonly BaseInstruction Blsi64 = new Blsi64();
+	public static readonly BaseInstruction Bextr32 = new Bextr32();
+	public static readonly BaseInstruction Bextr64 = new Bextr64();
 	public static readonly BaseInstruction Blsr32 = new Blsr32();
 	public static readonly BaseInstruction Blsr64 = new Blsr64();
+	public static readonly BaseInstruction AndN32 = new AndN32();
+	public static readonly BaseInstruction AndN64 = new AndN64();
+	public static readonly BaseInstruction Popcnt32 = new Popcnt32();
+	public static readonly BaseInstruction Popcnt64 = new Popcnt64();
+	public static readonly BaseInstruction Lzcnt32 = new Lzcnt32();
+	public static readonly BaseInstruction Lzcnt64 = new Lzcnt64();
+	public static readonly BaseInstruction Tzcnt32 = new Tzcnt32();
+	public static readonly BaseInstruction Tzcnt64 = new Tzcnt64();
+	public static readonly BaseInstruction RdSeed32 = new RdSeed32();
+	public static readonly BaseInstruction RdSeed64 = new RdSeed64();
+	public static readonly BaseInstruction Sarx32 = new Sarx32();
+	public static readonly BaseInstruction Sarx64 = new Sarx64();
+	public static readonly BaseInstruction Shlx32 = new Shlx32();
+	public static readonly BaseInstruction Shlx64 = new Shlx64();
+	public static readonly BaseInstruction Shrx32 = new Shrx32();
+	public static readonly BaseInstruction Shrx64 = new Shrx64();
 }

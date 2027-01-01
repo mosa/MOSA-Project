@@ -14,6 +14,8 @@ public class BlockFileStreamDriver : BaseDeviceDriver, IDiskDevice, IDisposable
 {
 	public string Filename { get; }
 
+	private readonly object sync = new();
+
 	/// <summary>
 	/// The disk file
 	/// </summary>
@@ -22,7 +24,7 @@ public class BlockFileStreamDriver : BaseDeviceDriver, IDiskDevice, IDisposable
 	/// <summary>
 	/// The block offset
 	/// </summary>
-	public uint BlockOffset = 0;
+	public ulong BlockOffset = 0;
 
 	/// <summary>
 	/// Initializes a new instance of the <see cref="BlockFileStreamDriver" /> class.
@@ -53,7 +55,17 @@ public class BlockFileStreamDriver : BaseDeviceDriver, IDiskDevice, IDisposable
 	/// </summary>
 	public void Dispose()
 	{
-		diskFile.Close();
+		Dispose(true);
+		GC.SuppressFinalize(this);
+	}
+
+	protected virtual void Dispose(bool disposing)
+	{
+		if (disposing)
+		{
+			lock (sync)
+				diskFile.Dispose();
+		}
 	}
 
 	/// <summary>
@@ -66,7 +78,10 @@ public class BlockFileStreamDriver : BaseDeviceDriver, IDiskDevice, IDisposable
 	/// Gets the total blocks.
 	/// </summary>
 	/// <value>The total blocks.</value>
-	public uint TotalBlocks => (uint)(diskFile.Length / 512);
+	public ulong TotalBlocks
+	{
+		get { lock (sync) return (ulong)(diskFile.Length / 512); }
+	}
 
 	/// <summary>
 	/// Gets the size of the block.
@@ -80,10 +95,11 @@ public class BlockFileStreamDriver : BaseDeviceDriver, IDiskDevice, IDisposable
 	/// <param name="block">The block.</param>
 	/// <param name="count">The count.</param>
 	/// <returns></returns>
-	public byte[] ReadBlock(uint block, uint count)
+	public byte[] ReadBlock(ulong block, uint count)
 	{
-		var data = new byte[count * 512];
-		ReadBlock(block, count, data);
+		var data = new byte[checked((int)((ulong)count * 512))];
+		if (!ReadBlock(block, count, data))
+			throw new EndOfStreamException("The disk image does not contain the requested blocks.");
 		return data;
 	}
 
@@ -94,11 +110,22 @@ public class BlockFileStreamDriver : BaseDeviceDriver, IDiskDevice, IDisposable
 	/// <param name="count">The count.</param>
 	/// <param name="data">The data.</param>
 	/// <returns></returns>
-	public bool ReadBlock(uint block, uint count, byte[] data)
+	public bool ReadBlock(ulong block, uint count, byte[] data)
 	{
-		diskFile.Seek((block + BlockOffset) * 512, SeekOrigin.Begin);
-		diskFile.Read(data, 0, (int)(count * 512));
-		return true;
+		if (data == null || (ulong)data.Length < (ulong)count * 512)
+			return false;
+
+		lock (sync)
+		{
+			var absoluteBlock = block + BlockOffset;
+			var maxBlockCount = (ulong)(long.MaxValue / 512);
+			if (absoluteBlock < block || absoluteBlock > maxBlockCount || count > maxBlockCount - absoluteBlock)
+				return false;
+
+			var length = checked((int)((ulong)count * 512));
+			diskFile.Seek((long)(absoluteBlock * 512), SeekOrigin.Begin);
+			return diskFile.ReadAtLeast(data.AsSpan(0, length), length, throwOnEndOfStream: false) == length;
+		}
 	}
 
 	/// <summary>
@@ -108,10 +135,22 @@ public class BlockFileStreamDriver : BaseDeviceDriver, IDiskDevice, IDisposable
 	/// <param name="count">The count.</param>
 	/// <param name="data">The data.</param>
 	/// <returns></returns>
-	public bool WriteBlock(uint block, uint count, byte[] data)
+	public bool WriteBlock(ulong block, uint count, byte[] data)
 	{
-		diskFile.Seek((block + BlockOffset) * 512, SeekOrigin.Begin);
-		diskFile.Write(data, 0, (int)(count * 512));
-		return true;
+		if (data == null || (ulong)data.Length < (ulong)count * 512)
+			return false;
+
+		lock (sync)
+		{
+			var absoluteBlock = block + BlockOffset;
+			var maxBlockCount = (ulong)(long.MaxValue / 512);
+			if (absoluteBlock < block || absoluteBlock > maxBlockCount || count > maxBlockCount - absoluteBlock)
+				return false;
+
+			var length = checked((int)((ulong)count * 512));
+			diskFile.Seek((long)(absoluteBlock * 512), SeekOrigin.Begin);
+			diskFile.Write(data, 0, length);
+			return true;
+		}
 	}
 }

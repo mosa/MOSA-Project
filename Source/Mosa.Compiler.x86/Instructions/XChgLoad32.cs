@@ -16,7 +16,11 @@ public sealed class XChgLoad32 : X86Instruction
 	{
 	}
 
+	public override bool IsMemoryWrite => true;
+
 	public override bool IsMemoryRead => true;
+
+	public override bool HasUnspecifiedSideEffect => true;
 
 	public override void Emit(Node node, OpcodeEncoder opcodeEncoder)
 	{
@@ -41,9 +45,7 @@ public sealed class XChgLoad32 : X86Instruction
 			opcodeEncoder.Append8Bits(0x87);
 			opcodeEncoder.Append2Bits(0b00);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
-			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.Append8Bits(0x84);
 			opcodeEncoder.Append3Bits(0b100);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
@@ -55,9 +57,7 @@ public sealed class XChgLoad32 : X86Instruction
 			opcodeEncoder.Append8Bits(0x87);
 			opcodeEncoder.Append2Bits(0b01);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
-			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.Append2Bits(0b00);
-			opcodeEncoder.Append3Bits(0b100);
+			opcodeEncoder.Append8Bits(0x84);
 			opcodeEncoder.Append3Bits(0b100);
 			opcodeEncoder.AppendInteger8(node.Operand2);
 
@@ -70,8 +70,9 @@ public sealed class XChgLoad32 : X86Instruction
 			opcodeEncoder.Append8Bits(0x87);
 			opcodeEncoder.Append2Bits(0b10);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
+			opcodeEncoder.Append8Bits(0x84);
 			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.AppendInteger8(node.Operand2);
+			opcodeEncoder.AppendInteger32(node.Operand2);
 
 			System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 			return;
@@ -82,8 +83,7 @@ public sealed class XChgLoad32 : X86Instruction
 			opcodeEncoder.Append8Bits(0x87);
 			opcodeEncoder.Append2Bits(0b00);
 			opcodeEncoder.Append3Bits(node.Result.Register.RegisterCode);
-			opcodeEncoder.Append3Bits(0b100);
-			opcodeEncoder.Append2Bits(0b00);
+			opcodeEncoder.Append5Bits(0b10000);
 			opcodeEncoder.Append3Bits(node.Operand2.Register.RegisterCode);
 			opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);
 

@@ -1,10 +1,12 @@
-﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 namespace Mosa.Compiler.Framework.Transforms.Optimizations.Manual.Propagate;
 
 public sealed class Move32PropagateConstant : BaseTransform
 {
-	public Move32PropagateConstant() : base(IR.Move32, TransformType.Manual | TransformType.Optimization, 40)
+	public static readonly Move32PropagateConstant Instance = new();
+
+	private Move32PropagateConstant() : base(IR.Move32, TransformType.Manual | TransformType.Optimization, 40)
 	{
 	}
 
@@ -16,6 +18,10 @@ public sealed class Move32PropagateConstant : BaseTransform
 		if (!context.Operand1.IsResolvedConstant)
 			return false;
 
+		foreach (var use in context.Result.Uses)
+			if (use.Instruction.RequiresRegisterOperands)
+				return false;
+
 		return true;
 	}
 
@@ -25,9 +31,7 @@ public sealed class Move32PropagateConstant : BaseTransform
 		var operand1 = context.Operand1;
 
 		foreach (var use in result.Uses.ToArray())
-		{
 			use.ReplaceOperand(result, operand1);
-		}
 
 		context.SetNop();
 	}

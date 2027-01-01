@@ -6,7 +6,9 @@ namespace Mosa.Compiler.Framework.Transforms.Optimizations.Auto.Algebraic;
 
 public sealed class Unsigned32AAPlusBBMinus2AB : BaseTransform
 {
-	public Unsigned32AAPlusBBMinus2AB() : base(IR.Sub32, TransformType.Auto | TransformType.Optimization)
+	public static readonly Unsigned32AAPlusBBMinus2AB Instance = new();
+
+	private Unsigned32AAPlusBBMinus2AB() : base(IR.Sub32, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 
@@ -57,7 +59,7 @@ public sealed class Unsigned32AAPlusBBMinus2AB : BaseTransform
 		if (!context.Operand2.Definitions[0].Operand1.IsDefinedOnce)
 			return false;
 
-		if (context.Operand2.Definitions[0].Operand1.Definitions[0].Instruction != IR.MulSigned32)
+		if (context.Operand2.Definitions[0].Operand1.Definitions[0].Instruction != IR.MulUnsigned32)
 			return false;
 
 		if (!AreSame(context.Operand1.Definitions[0].Operand1.Definitions[0].Operand1, context.Operand1.Definitions[0].Operand1.Definitions[0].Operand2))
@@ -93,7 +95,9 @@ public sealed class Unsigned32AAPlusBBMinus2AB : BaseTransform
 
 public sealed class Unsigned32AAPlusBBMinus2AB_v1 : BaseTransform
 {
-	public Unsigned32AAPlusBBMinus2AB_v1() : base(IR.Sub32, TransformType.Auto | TransformType.Optimization)
+	public static readonly Unsigned32AAPlusBBMinus2AB_v1 Instance = new();
+
+	private Unsigned32AAPlusBBMinus2AB_v1() : base(IR.Sub32, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 
@@ -144,7 +148,7 @@ public sealed class Unsigned32AAPlusBBMinus2AB_v1 : BaseTransform
 		if (!context.Operand2.Definitions[0].Operand1.IsDefinedOnce)
 			return false;
 
-		if (context.Operand2.Definitions[0].Operand1.Definitions[0].Instruction != IR.MulSigned32)
+		if (context.Operand2.Definitions[0].Operand1.Definitions[0].Instruction != IR.MulUnsigned32)
 			return false;
 
 		if (!AreSame(context.Operand1.Definitions[0].Operand1.Definitions[0].Operand1, context.Operand1.Definitions[0].Operand1.Definitions[0].Operand2))
@@ -180,7 +184,9 @@ public sealed class Unsigned32AAPlusBBMinus2AB_v1 : BaseTransform
 
 public sealed class Unsigned32AAPlusBBMinus2AB_v2 : BaseTransform
 {
-	public Unsigned32AAPlusBBMinus2AB_v2() : base(IR.Sub32, TransformType.Auto | TransformType.Optimization)
+	public static readonly Unsigned32AAPlusBBMinus2AB_v2 Instance = new();
+
+	private Unsigned32AAPlusBBMinus2AB_v2() : base(IR.Sub32, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 
@@ -231,7 +237,7 @@ public sealed class Unsigned32AAPlusBBMinus2AB_v2 : BaseTransform
 		if (!context.Operand2.Definitions[0].Operand1.IsDefinedOnce)
 			return false;
 
-		if (context.Operand2.Definitions[0].Operand1.Definitions[0].Instruction != IR.MulSigned32)
+		if (context.Operand2.Definitions[0].Operand1.Definitions[0].Instruction != IR.MulUnsigned32)
 			return false;
 
 		if (!AreSame(context.Operand1.Definitions[0].Operand1.Definitions[0].Operand1, context.Operand1.Definitions[0].Operand1.Definitions[0].Operand2))
@@ -267,7 +273,9 @@ public sealed class Unsigned32AAPlusBBMinus2AB_v2 : BaseTransform
 
 public sealed class Unsigned32AAPlusBBMinus2AB_v3 : BaseTransform
 {
-	public Unsigned32AAPlusBBMinus2AB_v3() : base(IR.Sub32, TransformType.Auto | TransformType.Optimization)
+	public static readonly Unsigned32AAPlusBBMinus2AB_v3 Instance = new();
+
+	private Unsigned32AAPlusBBMinus2AB_v3() : base(IR.Sub32, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 
@@ -318,7 +326,7 @@ public sealed class Unsigned32AAPlusBBMinus2AB_v3 : BaseTransform
 		if (!context.Operand2.Definitions[0].Operand1.IsDefinedOnce)
 			return false;
 
-		if (context.Operand2.Definitions[0].Operand1.Definitions[0].Instruction != IR.MulSigned32)
+		if (context.Operand2.Definitions[0].Operand1.Definitions[0].Instruction != IR.MulUnsigned32)
 			return false;
 
 		if (!AreSame(context.Operand1.Definitions[0].Operand1.Definitions[0].Operand1, context.Operand1.Definitions[0].Operand1.Definitions[0].Operand2))

@@ -1,10 +1,12 @@
-﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 namespace Mosa.Compiler.Framework.Transforms.LowerTo32;
 
 public sealed class Compare64x32RestInSSA : BaseLowerTo32Transform
 {
-	public Compare64x32RestInSSA() : base(IR.Compare64x32, TransformType.Manual | TransformType.Optimization)
+	public static readonly Compare64x32RestInSSA Instance = new();
+
+	private Compare64x32RestInSSA() : base(IR.Compare64x32, TransformType.Manual | TransformType.Optimization)
 	{
 	}
 
@@ -27,6 +29,14 @@ public sealed class Compare64x32RestInSSA : BaseLowerTo32Transform
 		var result = context.Result;
 		var operand1 = context.Operand1;
 		var operand2 = context.Operand2;
+
+		if (TryGetHighWordComparison(context, out var value, out var highCondition))
+		{
+			var high = transform.VirtualRegisters.Allocate32();
+			context.SetInstruction(IR.GetHigh32, high, value);
+			context.AppendInstruction(IR.Compare32x32, highCondition, result, high, Operand.Constant32_0);
+			return;
+		}
 
 		var condition = context.ConditionCode;
 		var conditionUnsigned = context.ConditionCode.GetUnsigned();

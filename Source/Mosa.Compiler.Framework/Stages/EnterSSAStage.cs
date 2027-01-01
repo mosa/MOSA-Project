@@ -22,7 +22,7 @@ public sealed class EnterSSAStage : BaseMethodCompilerStage
 	private Dictionary<BasicBlock, HashSet<Operand>> liveIn;
 	private HashSet<(BasicBlock block, Operand operand)> placedPhi;
 
-	private TraceLog trace;
+	private TraceLog Trace;
 
 	#region Overrides
 
@@ -39,13 +39,13 @@ public sealed class EnterSSAStage : BaseMethodCompilerStage
 
 	protected override void Run()
 	{
-		if (!HasCode)
+		if (HasPlatformInstructions || !HasCode)
 			return;
 
 		if (HasProtectedRegions)
 			return;
 
-		trace = CreateTraceLog(8);
+		Trace = CreateTraceLog(8);
 
 		foreach (var headBlock in BasicBlocks.HeadBlocks)
 		{
@@ -69,7 +69,7 @@ public sealed class EnterSSAStage : BaseMethodCompilerStage
 	{
 		// Clean up
 		phiInstructions.Clear();
-		trace = null;
+		Trace = null;
 		stack = null;
 		counters = null;
 		ssaOperands = null;
@@ -136,9 +136,9 @@ public sealed class EnterSSAStage : BaseMethodCompilerStage
 
 	private void ComputeLiveIn()
 	{
-		var use = new Dictionary<BasicBlock, HashSet<Operand>>();
 		var def = new Dictionary<BasicBlock, HashSet<Operand>>();
-		var liveOut = new Dictionary<BasicBlock, HashSet<Operand>>();
+		var worklist = new Queue<BasicBlock>();
+		var queued = new HashSet<BasicBlock>();
 
 		foreach (var block in BasicBlocks)
 		{
@@ -174,44 +174,41 @@ public sealed class EnterSSAStage : BaseMethodCompilerStage
 				}
 			}
 
-			use.Add(block, useSet);
 			def.Add(block, defSet);
-			liveIn.Add(block, new HashSet<Operand>());
-			liveOut.Add(block, new HashSet<Operand>());
+			liveIn.Add(block, useSet);
 		}
 
-		var changed = true;
-
-		while (changed)
+		for (var i = BasicBlocks.Count - 1; i >= 0; i--)
 		{
-			changed = false;
+			var block = BasicBlocks[i];
+			worklist.Enqueue(block);
+			queued.Add(block);
+		}
 
-			for (var i = BasicBlocks.Count - 1; i >= 0; i--)
+		while (worklist.Count != 0)
+		{
+			var block = worklist.Dequeue();
+			queued.Remove(block);
+			var inSet = liveIn[block];
+			var defSet = def[block];
+			var changed = false;
+
+			foreach (var next in block.NextBlocks)
 			{
-				var block = BasicBlocks[i];
-
-				var outSet = new HashSet<Operand>();
-				foreach (var next in block.NextBlocks)
+				foreach (var operand in liveIn[next])
 				{
-					outSet.UnionWith(liveIn[next]);
+					if (!defSet.Contains(operand) && inSet.Add(operand))
+						changed = true;
 				}
+			}
 
-				var inSet = new HashSet<Operand>(use[block]);
-				var outMinusDef = new HashSet<Operand>(outSet);
-				outMinusDef.ExceptWith(def[block]);
-				inSet.UnionWith(outMinusDef);
+			if (!changed)
+				continue;
 
-				if (!liveOut[block].SetEquals(outSet))
-				{
-					liveOut[block] = outSet;
-					changed = true;
-				}
-
-				if (!liveIn[block].SetEquals(inSet))
-				{
-					liveIn[block] = inSet;
-					changed = true;
-				}
+			foreach (var previous in block.PreviousBlocks)
+			{
+				if (queued.Add(previous))
+					worklist.Enqueue(previous);
 			}
 		}
 	}
@@ -272,7 +269,7 @@ public sealed class EnterSSAStage : BaseMethodCompilerStage
 
 			if (block != null)
 			{
-				trace?.Log($"Processing: {block}");
+				Trace?.Log($"Processing: {block}");
 
 				UpdateOperands(block);
 				UpdatePHIsOnNextBlocks(block);
@@ -280,7 +277,7 @@ public sealed class EnterSSAStage : BaseMethodCompilerStage
 				worklist.Push(block);
 				worklist.Push(null);
 
-				trace?.Log($"  >Pushed: {block} (Return)");
+				Trace?.Log($"  >Pushed: {block} (Return)");
 
 				// Repeat for all children of the dominance block, if any
 				var children = dominanceAnalysis.GetChildren(block);
@@ -291,14 +288,14 @@ public sealed class EnterSSAStage : BaseMethodCompilerStage
 				foreach (var s in children)
 				{
 					worklist.Push(s);
-					trace?.Log($"  >Pushed: {s}");
+					Trace?.Log($"  >Pushed: {s}");
 				}
 			}
 			else
 			{
 				block = worklist.Pop();
 
-				trace?.Log($"Processing: {block} (Back)");
+				Trace?.Log($"Processing: {block} (Back)");
 				CaptureResultOperands(block);
 			}
 		}
@@ -414,7 +411,7 @@ public sealed class EnterSSAStage : BaseMethodCompilerStage
 			var operand = t.Key;
 			var blocks = t.Value;
 
-			trace?.Log($"Operand {operand}");
+			Trace?.Log($"Operand {operand}");
 
 			var definitionBlocks = new HashSet<BasicBlock>();
 			foreach (var block in blocks)
@@ -470,7 +467,7 @@ public sealed class EnterSSAStage : BaseMethodCompilerStage
 		if (!placedPhi.Add((block, variable)))
 			return null;
 
-		trace?.Log($"     Phi: {variable} into {block}");
+		Trace?.Log($"     Phi: {variable} into {block}");
 
 		var instruction = GetPhiInstruction(variable.Primitive);
 

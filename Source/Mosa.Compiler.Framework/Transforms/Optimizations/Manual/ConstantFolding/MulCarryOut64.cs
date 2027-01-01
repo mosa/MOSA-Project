@@ -9,7 +9,9 @@ namespace Mosa.Compiler.Framework.Transforms.Optimizations.Manual.ConstantFoldin
 /// </summary>
 public sealed class MulCarryOut64 : BaseTransform
 {
-	public MulCarryOut64() : base(IR.MulCarryOut64, TransformType.Auto | TransformType.Optimization, 100, true)
+	public static readonly MulCarryOut64 Instance = new();
+
+	private MulCarryOut64() : base(IR.MulCarryOut64, TransformType.Auto | TransformType.Optimization, 100, true)
 	{
 	}
 
@@ -19,9 +21,6 @@ public sealed class MulCarryOut64 : BaseTransform
 			return false;
 
 		if (!IsResolvedConstant(context.Operand2))
-			return false;
-
-		if (IntegerTwiddling.IsMultiplyUnsignedCarry(context.Operand1.ConstantUnsigned64, context.Operand2.ConstantUnsigned64))
 			return false;
 
 		return true;
@@ -36,8 +35,9 @@ public sealed class MulCarryOut64 : BaseTransform
 		var t2 = context.Operand2;
 
 		var e1 = Operand.CreateConstant(MulUnsigned64(To64(t1), To64(t2)));
+		var carry = IntegerTwiddling.IsMultiplyUnsignedCarry(t1.ConstantUnsigned64, t2.ConstantUnsigned64);
 
 		context.SetInstruction(IR.Move64, result, e1);
-		context.AppendInstruction(IR.Move64, result2, Operand.Constant64_1);
+		context.AppendInstruction(IR.Move64, result2, Operand.CreateConstant(carry ? 1u : 0u));
 	}
 }

@@ -70,6 +70,11 @@
 					Header="Loop Range Tracker"
 				/>
 				<MenuItem
+					Name="LoopStrengthReduction"
+					ToggleType="CheckBox"
+					Header="Loop Strength Reduction"
+				/>
+				<MenuItem
 					Name="TwoOptimizationPasses"
 					ToggleType="CheckBox"
 					Header="Two Optimization Passes"
@@ -143,6 +148,7 @@
 					Click="DumpAllMethodStages_OnClick"
 				/>
 				<MenuItem Name="FullCheckMode" ToggleType="CheckBox" Header="Full Check Mode" />
+				<MenuItem Name="IncludeFuzzyTests" ToggleType="CheckBox" Header="Include Fuzzy Tests (open or refresh)" />
 			</MenuItem>
 		</Menu>
 

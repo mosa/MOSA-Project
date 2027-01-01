@@ -1,0 +1,199 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<OutputType>Exe</OutputType>
+		<DefineConstants>$(DefineConstants);EXPLORER_TESTS</DefineConstants>
+		<!-- TinyCoreLib source links intentionally replace the corresponding host types. -->
+		<NoWarn>$(NoWarn);xUnit1031;CS0436;CS8632</NoWarn>
+	</PropertyGroup>
+	<Import Project="..\Mosa.Windows\FontResources.targets" />
+
+	<ItemGroup>
+		<MosaFontResource Include="..\Mosa.Windows\FontData\*.bin" />
+		<PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+		<PackageReference Include="xunit" Version="2.9.3" />
+		<PackageReference Include="xunit.analyzers" Version="2.4.0">
+			<PrivateAssets>all</PrivateAssets>
+			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+		</PackageReference>
+		<PackageReference Include="xunit.runner.visualstudio" Version="4.0.2">
+			<PrivateAssets>all</PrivateAssets>
+		</PackageReference>
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\Mosa.Kernel.BareMetal\Mosa.Kernel.BareMetal.csproj">
+			<ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+		</ProjectReference>
+		<ProjectReference Include="..\Mosa.Kernel.BareMetal.x86\Mosa.Kernel.BareMetal.x86.csproj">
+			<ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+		</ProjectReference>
+	</ItemGroup>
+
+	<ItemGroup>
+		<Compile Include="..\Mosa.TinyCoreLib\System.Threading\Mutex.cs" Link="TinyCoreLib\Mutex.cs" />
+		<Compile Include="..\Mosa.TinyCoreLib\System.Threading\WaitHandle.cs" Link="TinyCoreLib\WaitHandle.cs" />
+		<Compile Include="..\Mosa.Network\*.cs" Link="Network\%(Filename)%(Extension)" />
+		<Compile Include="..\Mosa.Network.API\*.cs" Link="NetworkAPI\%(Filename)%(Extension)" />
+		<Compile Include="..\Mosa.DeviceSystem\Network\INetworkDevice.cs" Link="Network\INetworkDevice.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\PCI\VirtIO\Devices\VirtIOBlockValidation.cs" Link="Storage\VirtIOBlockValidation.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Network\NetworkDeviceStatistics.cs" Link="Network\NetworkDeviceStatistics.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Framework\DeviceBusType.cs" Link="PCI\DeviceBusType.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Framework\DeviceDriverRegistryEntry.cs" Link="PCI\DeviceDriverRegistryEntry.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Framework\ISA\ISADeviceDriverRegistryEntry.cs" Link="PCI\ISADeviceDriverRegistryEntry.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Framework\PCI\PCIField.cs" Link="PCI\PCIField.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Framework\PCI\PCIDeviceDriverRegistryEntry.cs" Link="PCI\PCIDeviceDriverRegistryEntry.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\PCI\AddressType.cs" Link="PCI\AddressType.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\PCI\BaseAddress.cs" Link="PCI\BaseAddress.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\PCI\IPCIController.cs" Link="PCI\IPCIController.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\PCI\PCIBaseAddressRegister.cs" Link="PCI\PCIBaseAddressRegister.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\PCI\PCICapability.cs" Link="PCI\PCICapability.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\PCI\PCICapabilityList.cs" Link="PCI\PCICapabilityList.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\PCI\PCICardBusConfigurationHeader.cs" Link="PCI\PCICardBusConfigurationHeader.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\PCI\PCICommand.cs" Link="PCI\PCICommand.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\PCI\PCIConfigurationHeader.cs" Link="PCI\PCIConfigurationHeader.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\PCI\PCIDeviceConfiguration.cs" Link="PCI\PCIDeviceConfiguration.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\PCI\PCIHeaderType.cs" Link="PCI\PCIHeaderType.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\PCI\PCIStatus.cs" Link="PCI\PCIStatus.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\ISA\MouseMotion.cs" Link="Mouse\MouseMotion.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\PCI\Realtek\RTL8168Descriptors.cs" Link="Network\RTL8168Descriptors.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\PCI\Realtek\RTL8168Revision.cs" Link="Network\RTL8168Revision.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\PCI\Realtek\RTL8168Resources.cs" Link="Network\RTL8168Resources.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\PCI\Realtek\RTL8168Mdio.cs" Link="Network\RTL8168Mdio.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\PCI\Intel\IntelTCOWatchdogController.cs" Link="Watchdog\IntelTCOWatchdogController.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\PCI\Intel\IntelEthernetController82540EM.cs" Link="Network\IntelEthernetController82540EM.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\PCI\VMware\VMXNET3EventQueue.cs" Link="Network\VMXNET3EventQueue.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\PCI\VirtIO\Devices\VirtIOGPUResizeLimits.cs" Link="Graphics\VirtIOGPUResizeLimits.cs" />
+		<Compile Include="..\Mosa.Windows\*.cs" Link="Windows\%(Filename)%(Extension)" />
+		<Compile Include="..\Mosa.Windows\Graphics\*.cs" Link="Windows\Graphics\%(Filename)%(Extension)" />
+		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\NovaBitmap.cs" Link="Windows\NovaBitmap.cs" />
+		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\GraphicsDeviceDisplay.cs" Link="Windows\GraphicsDeviceDisplay.cs" />
+		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\WindowsConsoleOutput.cs" Link="Windows\WindowsConsoleOutput.cs" />
+		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\TaskManagerMetrics.cs" Link="Windows\TaskManagerMetrics.cs" />
+		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\CPUPerformanceMonitorApp.cs" Link="Windows\CPUPerformanceMonitorApp.cs" />
+		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\MemoryPerformanceMonitorApp.cs" Link="Windows\MemoryPerformanceMonitorApp.cs" />
+		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\TaskMonitorApp.cs" Link="Windows\TaskMonitorApp.cs" />
+		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\StressRandomCycle.cs" Link="Windows\StressRandomCycle.cs" />
+		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\StressTestApp.cs" Link="Windows\StressTestApp.cs" />
+		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\MandelbrotApp.cs" Link="Windows\MandelbrotApp.cs" />
+		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\DesktopStartupLayout.cs" Link="Windows\DesktopStartupLayout.cs" />
+		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\DesktopArchitectureLabel.cs" Link="Windows\DesktopArchitectureLabel.cs" />
+		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\WallpaperPresentation.cs" Link="Windows\WallpaperPresentation.cs" />
+		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\SystemConsoleLog.cs" Link="Windows\SystemConsoleLog.cs" />
+		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\AdditionalTerminals.cs" Link="Windows\AdditionalTerminals.cs" />
+		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\WindowSizing.cs" Link="Windows\WindowSizing.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\Alignment.cs" Link="Alignment.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\Time.cs" Link="Time.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.Intel\CmosClock.cs" Link="CmosClock.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.Intel\PIC.cs" Link="PIC.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.Intel\IoApicController.cs" Link="IoApicController.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.Intel\IoApicRoutingMap.cs" Link="IoApicRoutingMap.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.Intel\IoApicRouter.cs" Link="IoApicRouter.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\BootClockMath.cs" Link="BootClockMath.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\HardwareDelay.cs" Link="HardwareDelay.cs" />
+		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\BenchmarkResult.cs" Link="Windows\BenchmarkResult.cs" />
+		<Compile Include="..\Mosa.BareMetal.Nova\Graphical\FileExplorerApp.cs" Link="Windows\FileExplorerApp.cs" />
+		<Compile Include="..\Mosa.FileSystem\**\*.cs" Exclude="..\Mosa.FileSystem\obj\**;..\Mosa.FileSystem\bin\**;..\Mosa.FileSystem\FAT\FatFileSystemDevice.cs" Link="FileSystem\%(RecursiveDir)%(Filename)%(Extension)" />
+		<Compile Include="..\Mosa.DeviceSystem\Disks\IPartitionDevice.cs" Link="FileSystem\IPartitionDevice.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Misc\DataBlock.cs" Link="FileSystem\DataBlock.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Misc\PlatformArchitecture.cs" Link="PlatformArchitecture.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\IScreenConsoleOutput.cs" Link="Windows\IScreenConsoleOutput.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\IScreenConsoleInput.cs" Link="Windows\IScreenConsoleInput.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\ScreenConsole.cs" Link="Windows\ScreenConsole.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\ScreenColor.cs" Link="Windows\ScreenColor.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Graphics\IGraphicsDevice.cs" Link="Windows\IGraphicsDevice.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\HardwareAbstraction\InterruptSpinLock.cs" Link="InterruptSpinLock.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Keyboard\IKeyboard.cs" Link="Keyboard\IKeyboard.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Keyboard\IScanCodeMap.cs" Link="Keyboard\IScanCodeMap.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Keyboard\Key.cs" Link="Keyboard\Key.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Keyboard\KeyEvent.cs" Link="Keyboard\KeyEvent.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Keyboard\Keyboard.cs" Link="Keyboard\Keyboard.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Keyboard\KeyType.cs" Link="Keyboard\KeyType.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\ScanCodeMap\US.cs" Link="Keyboard\US.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.Intel\SerialController.cs" Link="SerialController.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\SchedulerDispatch.cs" Link="SchedulerDispatch.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\ProcessorAdmission.cs" Link="ProcessorAdmission.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\IdleWakeupState.cs" Link="IdleWakeupState.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\ParallelForWork.cs" Link="ParallelForWork.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\Korlib\EnvironmentPlug.cs" Link="EnvironmentPlug.cs" />
+		<Compile Include="..\Mosa.Runtime\Plug\PlugAttribute.cs" Link="PlugAttribute.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\Thread.cs" Link="Thread.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\LinearFramebufferInfo.cs" Link="LinearFramebufferInfo.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\ThreadSnapshot.cs" Link="ThreadSnapshot.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\ThreadRetirement.cs" Link="ThreadRetirement.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\SystemCallRequest.cs" Link="SystemCallRequest.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\IPC\Message.cs" Link="IPC\Message.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\IPC\MessageQueue.cs" Link="IPC\MessageQueue.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\IPC\ServiceIdentification.cs" Link="IPC\ServiceIdentification.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\IPC\ServiceQueueRegistry.cs" Link="IPC\ServiceQueueRegistry.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\IPC\ServiceEndpoint.cs" Link="IPC\ServiceEndpoint.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\VirtualPageAllocator.cs" Link="VirtualPageAllocator.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\TlbShootdownCounters.cs" Link="TlbShootdownCounters.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\InterruptQueue.cs" Link="InterruptQueue.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\DeferredIrqDiagnostics.cs" Link="DeferredIrqDiagnostics.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\VirtualMemory\MemoryHeap.cs" Link="VirtualMemory\MemoryHeap.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\VirtualMemory\MemoryHeapList.cs" Link="VirtualMemory\MemoryHeapList.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\GC\GCSafePoint.cs" Link="GC\GCSafePoint.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\GC\GCPollPage.cs" Link="GC\GCPollPage.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.ARM64\GicDistributor.cs" Link="ARM64\GicDistributor.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.ARM64\LimineBootMemory.cs" Link="ARM64\LimineBootMemory.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.ARM64\LimineBootState.cs" Link="ARM64\LimineBootState.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.ARM64\LimineMemoryMapImporter.cs" Link="ARM64\LimineMemoryMapImporter.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.ARM64\LimineMemoryRange.cs" Link="ARM64\LimineMemoryRange.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.ARM64\SecondaryProcessorClaims.cs" Link="ARM64\SecondaryProcessorClaims.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.x64\PageMappingVerifier.cs" Link="x64\PageMappingVerifier.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.x64\MtrrVerifier.cs" Link="x64\MtrrVerifier.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\ProcessorTopologyInfo.cs" Link="ProcessorTopologyInfo.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\ProcessorTopologyDecoder.cs" Link="ProcessorTopologyDecoder.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\ProcessorInformation.cs" Link="ProcessorInformation.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.x64\ProcessorTopologyDiscovery.cs" Link="x64\ProcessorTopologyDiscovery.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.x64\LimineProcessorValidator.cs" Link="x64\LimineProcessorValidator.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.x64\BootloaderMemoryRange.cs" Link="x64\BootloaderMemoryRange.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\SmbiosInventory.cs" Link="SmbiosInventory.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.x64\AcpiShutdownTables.cs" Link="x64\AcpiShutdownTables.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.x64\InterruptVector.cs" Link="x64\InterruptVector.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.x64\TlbShootdown.cs" Link="x64\TlbShootdown.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.x86\BiosInformation.cs" Link="x86\BiosInformation.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.x86\TrampolinePageSelector.cs" Link="TrampolinePageSelector.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.x86\StartupMappingVerifier.cs" Link="StartupMappingVerifier.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.x86\PageTableMappingRules.cs" Link="PageTableMappingRules.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.x86\InterruptVector.cs" Link="InterruptVector.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.x86\LocalAPIC.cs" Link="LocalAPIC.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.x86\TlbShootdown.cs" Link="TlbShootdown.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.x86\ApStartupTimer.cs" Link="ApStartupTimer.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.x86\FirmwarePerformanceTimer.cs" Link="FirmwarePerformanceTimer.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\MultibootSpecification\MultibootV2.cs" Link="MultibootV2.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\BootProtocol.cs" Link="BootProtocol.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\BootOptionToken.cs" Link="BootOptionToken.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\BootPhysicalRange.cs" Link="BootPhysicalRange.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\LimineFramebufferModes.cs" Link="LimineFramebufferModes.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\BootMemory\BootMemoryMapMath.cs" Link="BootMemoryMapMath.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\PvhStartInfo.cs" Link="PvhStartInfo.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\PvhMemoryMapEntry.cs" Link="PvhMemoryMapEntry.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\PvhModuleEntry.cs" Link="PvhModuleEntry.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\MultibootSpecification\MultibootV1.cs" Link="MultibootV1.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal\MultibootSpecification\MultibootV1MemoryMapEntry.cs" Link="MultibootV1MemoryMapEntry.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.Benchmark\BenchmarkWorkloads.cs" Link="Benchmarks\BenchmarkWorkloads.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.Benchmark\BenchmarkRunner.cs" Link="Benchmarks\BenchmarkRunner.cs" />
+		<Compile Include="..\Mosa.Kernel.BareMetal.Benchmark\BenchmarkBoot.cs" Link="Benchmarks\BenchmarkBoot.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\ACPI\ACPISDTHeader.cs" Link="Benchmarks\ACPISDTHeader.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\ACPI\MADTProcessorInventory.cs" Link="ACPI\MADTProcessorInventory.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\ISA\KeyboardScanCodeQueue.cs" Link="KeyboardScanCodeQueue.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\ISA\PCIController.cs" Link="PCIController.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\ISA\PS2ControllerLock.cs" Link="PS2ControllerLock.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\ISA\StandardKeyboard.cs" Link="StandardKeyboard.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\ISA\StandardMouse.cs" Link="StandardMouse.cs" />
+		<Compile Include="..\Mosa.DeviceDriver\ISA\IDEController.cs" Link="IDEController.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Disks\IDiskControllerDevice.cs" Link="Disks\IDiskControllerDevice.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Disks\IDiskDevice.cs" Link="Disks\IDiskDevice.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Disks\DiskDeviceConfiguration.cs" Link="Disks\DiskDeviceConfiguration.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Disks\DiskDeviceDriver.cs" Link="Disks\DiskDeviceDriver.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Disks\DiskIOStatistics.cs" Link="Disks\DiskIOStatistics.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Disks\DiskPartitionConfiguration.cs" Link="Disks\DiskPartitionConfiguration.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Disks\PartitionDeviceDriver.cs" Link="Disks\PartitionDeviceDriver.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Mouse\IMouseDevice.cs" Link="Mouse\IMouseDevice.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Mouse\MouseState.cs" Link="Mouse\MouseState.cs" />
+		<Compile Include="..\Mosa.DeviceSystem\Services\InterruptDispatch.cs" Link="InterruptDispatch.cs" />
+	</ItemGroup>
+
+</Project>

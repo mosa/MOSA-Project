@@ -1,0 +1,5 @@
+1, preflight failure observed, contains "x86_scheduler.apic_or_timer_unavailable"
+2, bootstrap processor online, contains "x86.topology.started slots=1 started=1"
+3, boot completed, contains "##PASS##"
+4, no fatal, not-contains "Fatal"
+5, no kill, not-contains "##KILL##"

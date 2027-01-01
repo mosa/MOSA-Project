@@ -6,7 +6,9 @@ namespace Mosa.Compiler.Framework.Transforms.Optimizations.Auto.StrengthReductio
 
 public sealed class IsolateAndFlipLeastSignificantBit32 : BaseTransform
 {
-	public IsolateAndFlipLeastSignificantBit32() : base(IR.Add32, TransformType.Auto | TransformType.Optimization)
+	public static readonly IsolateAndFlipLeastSignificantBit32 Instance = new();
+
+	private IsolateAndFlipLeastSignificantBit32() : base(IR.Add32, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 
@@ -58,14 +60,16 @@ public sealed class IsolateAndFlipLeastSignificantBit32 : BaseTransform
 
 		var e1 = Operand.Constant32_1;
 
-		context.SetInstruction(IR.Not32, v1, t1);
-		context.AppendInstruction(IR.And32, result, v1, e1);
+		context.SetInstruction(IR.And32, v1, t1, e1);
+		context.AppendInstruction(IR.Add32, result, v1, e1);
 	}
 }
 
 public sealed class IsolateAndFlipLeastSignificantBit32_v1 : BaseTransform
 {
-	public IsolateAndFlipLeastSignificantBit32_v1() : base(IR.Add32, TransformType.Auto | TransformType.Optimization)
+	public static readonly IsolateAndFlipLeastSignificantBit32_v1 Instance = new();
+
+	private IsolateAndFlipLeastSignificantBit32_v1() : base(IR.Add32, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 
@@ -117,7 +121,7 @@ public sealed class IsolateAndFlipLeastSignificantBit32_v1 : BaseTransform
 
 		var e1 = Operand.Constant32_1;
 
-		context.SetInstruction(IR.Not32, v1, t1);
-		context.AppendInstruction(IR.And32, result, v1, e1);
+		context.SetInstruction(IR.And32, v1, t1, e1);
+		context.AppendInstruction(IR.Add32, result, v1, e1);
 	}
 }

@@ -10,58 +10,37 @@ public class ProtectedRegion
 
 	public List<BasicBlock> HandlerBlocks { get; } = new List<BasicBlock>();
 
-	private readonly HashSet<BasicBlock> included = new();
-	private readonly HashSet<BasicBlock> excluded = new();
+	private readonly int clauseIndex;
 
-	public ProtectedRegion(BasicBlocks basicBlocks, MosaExceptionHandler exceptionHandler)
+	public ProtectedRegion(BasicBlocks basicBlocks, MosaExceptionHandler exceptionHandler, int clauseIndex)
 	{
 		Handler = exceptionHandler;
+		this.clauseIndex = clauseIndex;
 
 		foreach (var block in basicBlocks)
 		{
-			//if (block.Label >= exceptionHandler.TryStart && block.Label < exceptionHandler.TryEnd)
-			if (exceptionHandler.IsLabelWithinTry(block.Label))
-				included.Add(block);
-			else if (!block.IsCompilerBlock)
-				excluded.Add(block);
+			if (block.ProtectedRegionClauses.Contains(clauseIndex))
+				HandlerBlocks.Add(block);
 		}
 	}
 
 	public void Finalize(BasicBlocks basicBlocks)
 	{
-		foreach (var block in included)
+		HandlerBlocks.Clear();
+		foreach (var block in basicBlocks)
 		{
-			if (!basicBlocks.Contains(block))
-				continue;
-
-			Trace(block);
+			if (block.ProtectedRegionClauses.Contains(clauseIndex))
+				HandlerBlocks.Add(block);
 		}
-	}
-
-	private void Trace(BasicBlock block)
-	{
-		if (excluded.Contains(block))
-			return;
-
-		if (HandlerBlocks.Contains(block))
-			return;
-
-		HandlerBlocks.Add(block);
-
-		foreach (var next in block.NextBlocks)
-			Trace(next);
-
-		foreach (var prev in block.PreviousBlocks)
-			Trace(prev);
 	}
 
 	public static List<ProtectedRegion> CreateProtectedRegions(BasicBlocks basicBlocks, IList<MosaExceptionHandler> exceptionHandlers)
 	{
 		var protectedRegions = new List<ProtectedRegion>(exceptionHandlers.Count);
 
-		foreach (var handler in exceptionHandlers)
+		for (var clauseIndex = 0; clauseIndex < exceptionHandlers.Count; clauseIndex++)
 		{
-			var protectedRegion = new ProtectedRegion(basicBlocks, handler);
+			var protectedRegion = new ProtectedRegion(basicBlocks, exceptionHandlers[clauseIndex], clauseIndex);
 			protectedRegions.Add(protectedRegion);
 		}
 

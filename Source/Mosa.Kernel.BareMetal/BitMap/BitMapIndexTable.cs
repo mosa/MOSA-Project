@@ -4,6 +4,7 @@ using Mosa.Runtime;
 
 namespace Mosa.Kernel.BareMetal;
 
+[NoSafePoint]
 public readonly struct BitMapIndexTable
 {
 	private readonly Pointer Pointer;

@@ -17,5 +17,5 @@ public static class EnvironmentPlug
 	public static extern void FailFast(string message);
 
 	[Plug("System.Environment::GetProcessorCount")]
-	internal static int GetProcessorCount() => 1; // TODO: APIC
+	internal static int GetProcessorCount() => 1;
 }

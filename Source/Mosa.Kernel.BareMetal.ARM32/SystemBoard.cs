@@ -25,7 +25,7 @@ public static class SystemBoard
 
 	private static BoardType GetBoardType(uint register)
 	{
-		switch (register)
+		switch ((register >> 4) & 0xFFF)
 		{
 			case 0xB76: return BoardType.RaspberryPi1;
 			case 0xC07: return BoardType.RaspberryPi2;

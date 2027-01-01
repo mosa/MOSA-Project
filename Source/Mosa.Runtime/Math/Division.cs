@@ -80,6 +80,11 @@ internal static class Division
 	[MethodImpl(MethodImplOptions.NoInlining)]
 	public static int sdiv32(int a, int b)  // divsi3
 	{
+		if (b == 0)
+			throw new DivideByZeroException();
+		if (a == int.MinValue && b == -1)
+			throw new OverflowException();
+
 		int s_a = a >> 31;          // s_a = a < 0 ? -1 : 0
 		int s_b = b >> 31;          // s_b = b < 0 ? -1 : 0
 
@@ -89,7 +94,7 @@ internal static class Division
 
 		DivUMod((uint)a, (uint)b, out uint quotient, out _);
 
-		return (int)(quotient ^ s_a - s_a);   // negate if s_a == -1
+		return (int)((quotient ^ s_a) - s_a);   // negate if s_a == -1
 	}
 
 	/* Divides signed 32-bit N by signed 32-bit D and returns the remainder. */
@@ -129,8 +134,52 @@ internal static class Division
 		quotient = res;
 	}
 
+	private static void DivUMod(ulong dividend, uint divisor, out ulong quotient, out ulong remainder)
+	{
+		var high = (uint)(dividend >> 32);
+		var low = (uint)dividend;
+
+		if (high == 0)
+		{
+			DivUMod(low, divisor, out uint quotientLow, out uint remainderLow);
+			quotient = quotientLow;
+			remainder = remainderLow;
+			return;
+		}
+
+		DivUMod(high, divisor, out uint quotientHigh, out uint partialRemainder);
+		uint resultLow = 0;
+
+		for (var i = 0; i < 32; i++)
+		{
+			var carry = partialRemainder >> 31;
+			partialRemainder = (partialRemainder << 1) | (low >> 31);
+			low <<= 1;
+			resultLow <<= 1;
+
+			// Carry is the 33rd bit of the shifted remainder.
+			if (carry != 0 || partialRemainder >= divisor)
+			{
+				partialRemainder = unchecked(partialRemainder - divisor);
+				resultLow |= 1;
+			}
+		}
+
+		quotient = ((ulong)quotientHigh << 32) | resultLow;
+		remainder = partialRemainder;
+	}
+
 	private static void DivUMod(ulong dividend, ulong divisor, out ulong quotient, out ulong remainder)
 	{
+		if (divisor == 0)
+			throw new DivideByZeroException();
+
+		if (divisor <= uint.MaxValue)
+		{
+			DivUMod(dividend, (uint)divisor, out quotient, out remainder);
+			return;
+		}
+
 		bool isFlipped = false;
 		quotient = dividend;
 		remainder = 0;
@@ -157,8 +206,12 @@ internal static class Division
 
 	private static void DivMod(long dividend, long divisor, out long quotient, out long remainder)
 	{
-		// Catch divide by zero and just return zero
-		if (dividend == 0 || divisor == 0)
+		if (divisor == 0)
+			throw new DivideByZeroException();
+		if (dividend == long.MinValue && divisor == -1)
+			throw new OverflowException();
+
+		if (dividend == 0)
 		{
 			quotient = 0;
 			remainder = 0;
@@ -215,24 +268,32 @@ internal static class Division
 
 		quotientSign *= remainderSign;
 
-		for (int i = 0; i < 65; i++)
+		if (uDivisor <= uint.MaxValue)
 		{
-			uRemainder <<= 1;
-			if (isFlipped)
+			DivUMod(uQuotient, (uint)uDivisor, out uQuotient, out uRemainder);
+		}
+		else
+		{
+			for (int i = 0; i < 65; i++)
 			{
-				uRemainder |= 1;
-			}
+				uRemainder <<= 1;
+				if (isFlipped)
+				{
+					uRemainder |= 1;
+				}
 
-			isFlipped = (uQuotient & 0x8000000000000000) != 0;
+				isFlipped = (uQuotient & 0x8000000000000000) != 0;
 
-			uQuotient <<= 1;
+				uQuotient <<= 1;
 
-			if (uRemainder >= uDivisor)
-			{
-				uRemainder -= uDivisor;
-				uQuotient++;
+				if (uRemainder >= uDivisor)
+				{
+					uRemainder -= uDivisor;
+					uQuotient++;
+				}
 			}
 		}
+
 		unchecked
 		{
 			quotient = (long)uQuotient;

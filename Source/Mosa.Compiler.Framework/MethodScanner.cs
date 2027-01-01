@@ -28,8 +28,9 @@ public class MethodScanner
 	private readonly KeyedList<MosaType, uint> interfaceSlots = new KeyedList<MosaType, uint>();
 
 	private MosaMethod lastSource;
+	private bool reflectiveConstructorsScheduled;
 
-	private readonly TraceLog trace;
+	private readonly TraceLog Trace;
 
 	private readonly object _lock = new object();
 
@@ -42,7 +43,7 @@ public class MethodScanner
 
 		if (Compiler.IsTraceable(TraceLevel))
 		{
-			trace = new TraceLog(TraceType.GlobalDebug, null, null, "MethodScanner");
+			Trace = new TraceLog(TraceType.GlobalDebug, null, null, "MethodScanner");
 		}
 
 		Initialize();
@@ -57,8 +58,6 @@ public class MethodScanner
 			return;
 
 		MoreLogInfo();
-
-		Debug.WriteLine(trace?.ToString()); // REMOVE
 
 		var totalTypes = 0;
 		var totalMethods = 0;
@@ -88,23 +87,19 @@ public class MethodScanner
 		Compiler.GlobalCounters.Set("MethodScanner.AccessedFields", accessedFields.Count);
 		Compiler.GlobalCounters.Set("MethodScanner.InvokedInterfaceType", invokedInteraceTypes.Count);
 
-		Compiler.PostTraceLog(trace);
+		Compiler.PostTraceLog(Trace);
 	}
 
 	private void MarkMethodInvoked(MosaMethod method)
 	{
 		var methodData = Compiler.GetMethodData(method);
 
-		if (methodData.IsInvoked)
-			return;
-
-		methodData.IsInvoked = true;
-
 		var lockTimer = Stopwatch.StartNew();
 		lock (invokedMethods)
 		{
 			Compiler.LockMonitor.RecordLockWait(lockTimer, invokedMethods);
 
+			methodData.IsInvoked = true;
 			invokedMethods.Add(method);
 		}
 	}
@@ -125,19 +120,19 @@ public class MethodScanner
 			allocatedTypes.Add(type);
 		}
 
-		if (trace != null)
+		if (Trace != null)
 		{
 			var lockTimer2 = Stopwatch.StartNew();
-			lock (trace)
+			lock (Trace)
 			{
-				Compiler.LockMonitor.RecordLockWait(lockTimer2, trace);
+				Compiler.LockMonitor.RecordLockWait(lockTimer2, Trace);
 
 				if ((lastSource == null && source != null) || lastSource != source)
 				{
-					trace.Log($"> Method: {(source == null ? "[NULL]" : source.FullName)}");
+					Trace.Log($"> Method: {(source == null ? "[NULL]" : source.FullName)}");
 					lastSource = source;
 				}
-				trace.Log($" >>> Allocated: {type.FullName}");
+				Trace.Log($" >>> Allocated: {type.FullName}");
 			}
 		}
 
@@ -156,22 +151,28 @@ public class MethodScanner
 
 	private void ScheduleInterfaces(MosaType type)
 	{
-		if (type.Interfaces.Count == 0)
-			return;
-
-		// find all interfaces methods for this type
-		foreach (var interfaceType in type.Interfaces)
+		foreach (var interfaceType in invokedInteraceTypes)
 		{
-			if (!invokedInteraceTypes.Contains(interfaceType))
+			if (!MosaTypeLayout.ImplementsInterface(type, interfaceType))
 				continue;
 
 			var interfaceMethodTable = TypeLayout.GetInterfaceTable(type, interfaceType);
+
+			if (interfaceMethodTable == null)
+				continue;
 
 			var list = interfaceSlots.Get(interfaceType);
 
 			foreach (var slot in list)
 			{
+				if (slot >= interfaceMethodTable.Length)
+					continue;
+
 				var imethod = interfaceMethodTable[slot];
+
+				// A null entry is a non-dispatchable interface slot (static or body-less member).
+				if (imethod == null)
+					continue;
 
 				ScheduleMethod(imethod);
 			}
@@ -192,7 +193,6 @@ public class MethodScanner
 			return;
 
 		MethodInvoked(method, source, true);
-		ScheduleMethod(method);
 	}
 
 	public void InterfaceMethodInvoked(MosaMethod method, MosaMethod source)
@@ -202,20 +202,20 @@ public class MethodScanner
 
 		MarkMethodInvoked(method);
 
-		if (trace != null)
+		if (Trace != null)
 		{
 			var lockTimer1 = Stopwatch.StartNew();
-			lock (trace)
+			lock (Trace)
 			{
-				Compiler.LockMonitor.RecordLockWait(lockTimer1, trace);
+				Compiler.LockMonitor.RecordLockWait(lockTimer1, Trace);
 
 				if ((lastSource == null && source != null) || lastSource != source)
 				{
-					trace.Log($"> Method: {(source == null ? "[NONE]" : source.FullName)}");
+					Trace.Log($"> Method: {(source == null ? "[NONE]" : source.FullName)}");
 					lastSource = source;
 				}
 
-				trace.Log($" >> Invoked: {method.FullName}{(method.IsStatic ? " [Static]" : " [Virtual]")}");
+				Trace.Log($" >> Invoked: {method.FullName}{(method.IsStatic ? " [Static]" : " [Virtual]")}");
 			}
 		}
 
@@ -237,7 +237,7 @@ public class MethodScanner
 				if (type.IsInterface)
 					continue;
 
-				if (!type.Interfaces.Contains(interfaceType))
+				if (!MosaTypeLayout.ImplementsInterface(type, interfaceType))
 					continue;
 
 				var lockTimer3 = Stopwatch.StartNew();
@@ -251,7 +251,14 @@ public class MethodScanner
 
 				var interfaceMethodTable = TypeLayout.GetInterfaceTable(type, interfaceType); // this can be slow
 
+				if (interfaceMethodTable == null || slot >= interfaceMethodTable.Length)
+					continue;
+
 				var imethod = interfaceMethodTable[slot];
+
+				// A null entry is a non-dispatchable interface slot (static or body-less member).
+				if (imethod == null)
+					continue;
 
 				// schedule this type's interface method implementation
 				ScheduleMethod(imethod);
@@ -266,22 +273,32 @@ public class MethodScanner
 
 		MarkMethodInvoked(method);
 
-		if (trace != null)
+		if (Trace != null)
 		{
-			lock (trace)
+			lock (Trace)
 			{
 				if ((lastSource == null && source != null) || lastSource != source)
 				{
-					trace.Log($"> Method: {(source == null ? "[NONE]" : source.FullName)}");
+					Trace.Log($"> Method: {(source == null ? "[NONE]" : source.FullName)}");
 					lastSource = source;
 				}
 
-				trace.Log($" >> Invoked: {method.FullName}{(method.IsStatic ? " [Static]" : " [Virtual]")}");
+				Trace.Log($" >> Invoked: {method.FullName}{(method.IsStatic ? " [Static]" : " [Virtual]")}");
 			}
 		}
 
 		lock (_lock)
 		{
+			// A default interface implementation is dispatched directly from the interface method
+			// table, so the interface method itself is the compilation target. Interface types are
+			// never in allocatedTypes and have no derived types, so the virtual path below would
+			// never schedule it.
+			if (method.DeclaringType.IsInterface && method.HasImplementation)
+			{
+				ScheduleMethod(method);
+				return;
+			}
+
 			if (method.IsStatic || method.IsConstructor || method.DeclaringType.IsValueType || direct)
 			{
 				ScheduleMethod(method);
@@ -368,11 +385,11 @@ public class MethodScanner
 
 					slots[slot] = true;
 
-					ScheduleMethod(method);
+					ScheduleMethod(TypeLayout.GetMethodBySlot(type, slot));
 				}
 			}
 
-			currentType = currentType.BaseType; // EXPLORE: base types may not need to be considered
+			currentType = currentType.BaseType;
 		}
 	}
 
@@ -385,9 +402,42 @@ public class MethodScanner
 
 			scheduledMethods.Add(method);
 
-			trace?.Log($" ==> Scheduling: {method}{(method.IsStatic ? " [Static]" : " [Virtual]")}");
+			if (Trace != null)
+			{
+				lock (Trace)
+					Trace.Log($" ==> Scheduling: {method}{(method.IsStatic ? " [Static]" : " [Virtual]")}");
+			}
 
 			Compiler.MethodScheduler.Schedule(method);
+		}
+	}
+
+	public void ScheduleReflectiveConstructors(MosaMethod source)
+	{
+		if (!IsEnabled)
+			return;
+
+		lock (_lock)
+		{
+			if (reflectiveConstructorsScheduled)
+				return;
+
+			reflectiveConstructorsScheduled = true;
+
+			foreach (var type in TypeSystem.AllTypes)
+			{
+				if (type.IsModule || type.IsInterface || type.HasOpenGenericParams || type.IsPointer)
+					continue;
+
+				foreach (var method in type.Methods)
+				{
+					if (!method.IsConstructor || method.HasOpenGenericParams || method.Signature.Parameters.Count != 0)
+						continue;
+
+					TypeAllocated(type, source);
+					MethodDirectInvoked(method, source);
+				}
+			}
 		}
 	}
 
@@ -396,32 +446,15 @@ public class MethodScanner
 		if (!IsEnabled)
 			return;
 
-		var entryPoint = TypeSystem.EntryPoint;
+		ScheduleEntryPoint();
 
-		if (entryPoint != null)
-		{
-			MarkMethodInvoked(entryPoint);
-			ScheduleMethod(entryPoint);
-		}
+		ScheduleRequiredMethods();
 
-		var objectType = TypeSystem.GetType("System.Object");
-		allocatedTypes.Add(objectType);
+		ScheduleUnitTests();
+	}
 
-		var stringType = TypeSystem.GetType("System.String");
-		allocatedTypes.Add(stringType);
-
-		var typeType = TypeSystem.GetType("System.Type");
-		allocatedTypes.Add(typeType);
-
-		var exceptionType = TypeSystem.GetType("System.Exception");
-		allocatedTypes.Add(exceptionType);
-
-		var delegateType = TypeSystem.GetType("System.Delegate");
-		allocatedTypes.Add(delegateType);
-
-		//var arrayType = TypeSystem.GetTypeByName("System", "Array");
-		//allocatedTypes.Add(arrayType);
-
+	private void ScheduleUnitTests()
+	{
 		// Collect all unit tests methods
 		foreach (var type in TypeSystem.AllTypes)
 		{
@@ -450,6 +483,32 @@ public class MethodScanner
 		}
 	}
 
+	private void ScheduleEntryPoint()
+	{
+		var entryPoint = TypeSystem.EntryPoint;
+
+		if (entryPoint != null)
+		{
+			MarkMethodInvoked(entryPoint);
+			ScheduleMethod(entryPoint);
+		}
+	}
+
+	private void ScheduleRequiredMethods()
+	{
+		if (!Compiler.Architecture.ScheduleRuntimeRootTypes)
+			return;
+
+		TypeAllocated(TypeSystem.GetType("System.Object"), null);
+		TypeAllocated(TypeSystem.GetType("System.String"), null);
+		TypeAllocated(TypeSystem.GetType("System.Type"), null);
+		TypeAllocated(TypeSystem.GetType("System.Exception"), null);
+		TypeAllocated(TypeSystem.GetType("System.Delegate"), null);
+
+		//var arrayType = TypeSystem.GetTypeByName("System", "Array");
+		//allocatedTypes.Add(arrayType);
+	}
+
 	public void AccessedField(MosaField field)
 	{
 		if (!IsEnabled)
@@ -472,7 +531,8 @@ public class MethodScanner
 		if (!IsEnabled)
 			return true; // always
 
-		return accessedFields.Contains(field);
+		lock (accessedFields)
+			return accessedFields.Contains(field);
 	}
 
 	public bool IsTypeAllocated(MosaType type)
@@ -480,7 +540,8 @@ public class MethodScanner
 		if (!IsEnabled)
 			return true; // always
 
-		return allocatedTypes.Contains(type);
+		lock (allocatedTypes)
+			return allocatedTypes.Contains(type);
 	}
 
 	public bool IsMethodInvoked(MosaMethod method)
@@ -488,7 +549,8 @@ public class MethodScanner
 		if (!IsEnabled)
 			return true; // always
 
-		return invokedMethods.Contains(method);
+		lock (invokedMethods)
+			return invokedMethods.Contains(method);
 	}
 
 	public void MoreLogInfo()
@@ -500,14 +562,14 @@ public class MethodScanner
 
 			if (!IsTypeAllocated(type))
 			{
-				trace?.Log($"Type Excluded: {type.FullName}");
+				Trace?.Log($"Type Excluded: {type.FullName}");
 			}
 
 			foreach (var method in type.Methods)
 			{
 				if (!IsMethodInvoked(method))
 				{
-					trace?.Log($"Method Excluded: {method.FullName}");
+					Trace?.Log($"Method Excluded: {method.FullName}");
 				}
 			}
 		}

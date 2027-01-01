@@ -18,7 +18,7 @@ public static class CompilerVersion
 		if (version.Build == 0)
 		{
 			// Revision and build number are reversed by design
-			version = new Version(2, 6, 1, 1);
+			version = new Version(2, 6, 2, 1);
 		}
 
 		return version;

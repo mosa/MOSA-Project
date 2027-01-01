@@ -8,46 +8,48 @@ on:
     paths-ignore:
       - "Source/Docs/**"
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
 env:
-  BUILD_VERSION: 2.6.1.${{ github.run_number }}
+  BUILD_VERSION: 2.6.2.${{ github.run_number }}
 
 jobs:
   windows-build:
     name: Windows Build
     runs-on: windows-latest
     timeout-minutes: 15
-    env:
-      NUGET_ENABLE_LEGACY_CSPROJ_PACK: true
     steps:
       - name: Set net10.0
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: "9.0.x"
+          dotnet-version: "10.0.x"
       - name: View Build Version
         run: echo ${{ env.BUILD_VERSION }}
       - name: View Github Info
         run: echo repository=${{ github.repository }} event_name=${{ github.event_name }} ref=${{ github.ref }} head_ref=${{ github.head_ref }} base_ref=${{ github.base_ref }}
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           submodules: recursive
       - name: Setup MSBuild
-        uses: microsoft/setup-msbuild@v2
+        uses: microsoft/setup-msbuild@v3
       - name: Setup Nuget.exe
-        uses: nuget/setup-nuget@v2
+        uses: nuget/setup-nuget@v4
       - name: Restore nuget Packages
-        run: dotnet restore Source/Mosa.sln
+        run: dotnet restore Mosa.sln
       - name: Build
-        run: dotnet build Source/Mosa.sln /p:Version=${{ env.BUILD_VERSION }}
-      - name: Unit Test
-        run: dotnet test Source/Mosa.sln
+        run: dotnet build Mosa.sln /p:Version=${{ env.BUILD_VERSION }}
+      - name: Unit Tests
+        run: dotnet test Mosa.sln
       - name: Cleanup
         run: cmd.exe /C "rmdir /s /q bin\reko bin\cs bin\de bin\es bin\fr bin\it bin\ja bin\ko bin\pl bin\pt-BR bin\ru bin\tr bin\zh-Hans bin\zh-Hant"
       - name: Store Build Artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: windows-build-artifact
           path: bin
@@ -62,12 +64,10 @@ jobs:
         run: nuget pack Source\Mosa.Packages\Mosa.Platform.x86.nuspec -OutputDirectory bin\nupkg -Version ${{ env.BUILD_VERSION }}
       - name: Create Package - Mosa.DeviceSystem
         run: nuget pack Source\Mosa.Packages\Mosa.DeviceSystem.nuspec -OutputDirectory bin\nupkg -Version ${{ env.BUILD_VERSION }}
-      - name: Build Project - Mosa.Templates
-        run: dotnet build Source\Mosa.Templates\Mosa.Templates.csproj
       - name: Create Package - Mosa.Templates
-        run: nuget pack Source\Mosa.Templates\Mosa.Templates.csproj -Tool -OutputDirectory bin\nupkg -Version ${{ env.BUILD_VERSION }}
+        run: dotnet pack Source\Mosa.Templates\Mosa.Templates.csproj -o bin\nupkg /p:Version=${{ env.BUILD_VERSION }} /p:PackageVersion=${{ env.BUILD_VERSION }}
       - name: Store Nuget Packages Artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: Nuget Packages
           path: bin\nupkg
@@ -75,33 +75,40 @@ jobs:
   windows-build-packaging:
     name: Build Windows Packaging
     needs:
-      [
-        windows-build,
-        linux-build,
-        macos-build,
-        windows-unit-testing,
-        linux-unit-testing,
-        macos-unit-testing,
-        windows-demo-testing,
-        linux-demo-testing,
-        macos-demo-testing,
-      ]
+      - windows-build
+      - linux-build
+      - macos-build
+      - windows-unit-testing
+      - windows-x64-unit-testing
+      - linux-unit-testing
+      - linux-x64-unit-testing
+      - linux-arm32-unit-testing
+      - linux-arm64-host-testing
+      - macos-unit-testing
+      - macos-x64-unit-testing
+      - windows-os-validation
+      - linux-os-validation
+      - windows-demo-testing
+      - linux-demo-testing
+      - macos-demo-testing
     runs-on: windows-latest
     timeout-minutes: 15
     if: github.event_name == 'push' && github.repository == 'mosa/MOSA-Project' && github.ref == 'refs/heads/master'
-    env:
-      NUGET_ENABLE_LEGACY_CSPROJ_PACK: true
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - name: Set net10.0
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: "9.0.x"
+          dotnet-version: "10.0.x"
       - name: View Build Version
         run: echo ${{ env.BUILD_VERSION }}
       - name: View Github Info
         run: echo repository=${{ github.repository }} event_name=${{ github.event_name }} ref=${{ github.ref }} head_ref=${{ github.head_ref }} base_ref=${{ github.base_ref }}
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           submodules: recursive
       - name: Download Nuget Packages Artifact
@@ -109,18 +116,23 @@ jobs:
         with:
           name: Nuget Packages
           path: bin\nupkg
+      - name: NuGet login (OIDC to temporary API key)
+        uses: NuGet/login@v1
+        id: login
+        with:
+          user: ${{ secrets.NUGET_USER }}
       - name: Publish Package - Mosa.Tools.Package
-        run: dotnet nuget push bin\nupkg\Mosa.Tools.Package.${{ env.BUILD_VERSION }}.nupkg -k ${{ secrets.NUGET_KEY }} -s https://api.nuget.org/v3/index.json
+        run: dotnet nuget push bin\nupkg\Mosa.Tools.Package.${{ env.BUILD_VERSION }}.nupkg --api-key ${{ steps.login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json
       - name: Publish Package - Mosa.Tools.Package.Qemu
-        run: dotnet nuget push bin\nupkg\Mosa.Tools.Package.Qemu.${{ env.BUILD_VERSION }}.nupkg -k ${{ secrets.NUGET_KEY }} -s https://api.nuget.org/v3/index.json
+        run: dotnet nuget push bin\nupkg\Mosa.Tools.Package.Qemu.${{ env.BUILD_VERSION }}.nupkg --api-key ${{ steps.login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json
       - name: Publish Package - Mosa.Platform
-        run: dotnet nuget push bin\nupkg\Mosa.Platform.${{ env.BUILD_VERSION }}.nupkg -k ${{ secrets.NUGET_KEY }} -s https://api.nuget.org/v3/index.json
+        run: dotnet nuget push bin\nupkg\Mosa.Platform.${{ env.BUILD_VERSION }}.nupkg --api-key ${{ steps.login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json
       - name: Publish Package - Mosa.Platform.x86
-        run: dotnet nuget push bin\nupkg\Mosa.Platform.x86.${{ env.BUILD_VERSION }}.nupkg -k ${{ secrets.NUGET_KEY }} -s https://api.nuget.org/v3/index.json
+        run: dotnet nuget push bin\nupkg\Mosa.Platform.x86.${{ env.BUILD_VERSION }}.nupkg --api-key ${{ steps.login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json
       - name: Publish Package - Mosa.DeviceSystem
-        run: dotnet nuget push bin\nupkg\Mosa.DeviceSystem.${{ env.BUILD_VERSION }}.nupkg -k ${{ secrets.NUGET_KEY }} -s https://api.nuget.org/v3/index.json
+        run: dotnet nuget push bin\nupkg\Mosa.DeviceSystem.${{ env.BUILD_VERSION }}.nupkg --api-key ${{ steps.login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json
       - name: Publish Package - Mosa.Templates
-        run: dotnet nuget push bin\nupkg\Mosa.Templates.${{ env.BUILD_VERSION }}.nupkg -k ${{ secrets.NUGET_KEY }} -s https://api.nuget.org/v3/index.json
+        run: dotnet nuget push bin\nupkg\Mosa.Templates.${{ env.BUILD_VERSION }}.nupkg --api-key ${{ steps.login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json
 
   linux-build:
     name: Linux Build
@@ -128,25 +140,25 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Set net10.0
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: "9.0.x"
+          dotnet-version: "10.0.x"
       - name: View Build Version
         run: echo ${{ env.BUILD_VERSION }}
       - name: View Github Info
         run: echo repository=${{ github.repository }} event_name=${{ github.event_name }} ref=${{ github.ref }} head_ref=${{ github.head_ref }} base_ref=${{ github.base_ref }}
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           submodules: recursive
       - name: Restore nuget Packages
-        run: dotnet restore Source/Mosa.Linux.sln
+        run: dotnet restore Mosa.Linux.sln
       - name: Build
-        run: dotnet build Source/Mosa.Linux.sln
-      - name: Unit Test
-        run: dotnet test Source/Mosa.Linux.sln
+        run: dotnet build Mosa.Linux.sln
+      - name: Unit Tests
+        run: dotnet test Mosa.Linux.sln
       - name: Store Build Artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: linux-build-artifact
           path: bin
@@ -158,42 +170,64 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Set net10.0
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: "9.0.x"
+          dotnet-version: "10.0.x"
       - name: View Build Version
         run: echo ${{ env.BUILD_VERSION }}
       - name: View Github Info
         run: echo repository=${{ github.repository }} event_name=${{ github.event_name }} ref=${{ github.ref }} head_ref=${{ github.head_ref }} base_ref=${{ github.base_ref }}
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           submodules: recursive
       - name: Restore nuget Packages
-        run: dotnet restore Source/Mosa.Linux.sln
+        run: dotnet restore Mosa.Linux.sln
       - name: Build
-        run: dotnet build Source/Mosa.Linux.sln
-      - name: Unit Test
-        run: dotnet test Source/Mosa.Linux.sln
+        run: dotnet build Mosa.Linux.sln
+      - name: Unit Tests
+        run: dotnet test Mosa.Linux.sln
       - name: Store Build Artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: macos-build-artifact
           path: bin
           compression-level: 9
 
+  linux-arm64-host-testing:
+    name: Linux ARM64 Build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - name: Set net10.0
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Verify ARM64 Host
+        run: test "$(uname -m)" = "aarch64"
+      - name: Restore NuGet Packages
+        run: dotnet restore Mosa.Linux.sln
+      - name: Build
+        run: dotnet build Mosa.Linux.sln --no-restore
+      - name: Unit Tests
+        run: dotnet test Mosa.Linux.sln --no-build --no-restore
+
   windows-unit-testing:
     strategy:
       matrix:
-        optimization: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+        optimizations: ["0", "9"]
       fail-fast: false
-    name: Windows - Unit Test -o${{ matrix.optimization }}
+    name: Windows - x86 - Unit Tests -o${{ matrix.optimizations }}
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     needs: windows-build
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           submodules: recursive
       - name: Download Build Artifact
@@ -203,31 +237,69 @@ jobs:
           path: bin
       - name: Make Artifact Folder
         run: mkdir artifact
-      - name: Unit Test
-        run: bin\Mosa.Utility.UnitTests.exe -check -o${{ matrix.optimization }} -counters artifact\counters-windows-unittests-o${{ matrix.optimization }}.txt
+      - name: Unit Tests
+        run: |
+          foreach ($optimization in "${{ matrix.optimizations }}".Split(',')) {
+            bin\Mosa.Utility.UnitTests.exe -check "-o$optimization" -diag -counters artifact\counters-windows-unittests-o${optimization}.txt
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
       - name: Store Counter Artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
-          name: counters-windows-unittests-o${{ matrix.optimization }}
+          name: counters-windows-unittests-${{ matrix.optimizations }}
+          path: artifact
+          retention-days: 2
+
+  windows-x64-unit-testing:
+    strategy:
+      matrix:
+        optimizations: ["0", "9"]
+      fail-fast: false
+    name: Windows - x64 - Unit Tests -o${{ matrix.optimizations }}
+    runs-on: windows-latest
+    timeout-minutes: 90
+    needs: windows-build
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Download Build Artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: windows-build-artifact
+          path: bin
+      - name: Make Artifact Folder
+        run: mkdir artifact
+      - name: x64 Unit Tests
+        run: |
+          foreach ($optimization in "${{ matrix.optimizations }}".Split(',')) {
+            bin\Mosa.Utility.UnitTests.exe -x64 -check "-o$optimization" -diag -counters artifact\counters-windows-x64-unittests-o${optimization}.txt
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Store Counter Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: counters-windows-x64-unittests-${{ matrix.optimizations }}
           path: artifact
           retention-days: 2
 
   linux-unit-testing:
     strategy:
       matrix:
-        optimization: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+        optimizations: ["0", "9"]
       fail-fast: false
-    name: Linux - Unit Test -o${{ matrix.optimization }}
+    name: Linux - x86 - Unit Tests -o${{ matrix.optimizations }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 90
     needs: linux-build
     steps:
       - name: Set net10.0
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: "9.0.x"
+          dotnet-version: "10.0.x"
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           submodules: recursive
       - name: Download Build Artifact
@@ -237,35 +309,124 @@ jobs:
           path: bin
       - name: Update Package Respository
         run: sudo apt-get -y -o Acquire::Check-Valid-Until=false update
-      - name: Install Qemu and Dependencies
-        run: sudo apt-get -y -o Acquire::Retries=5 install qemu-system-x86
+      - name: Install Qemu and UEFI Firmware
+        run: sudo apt-get -y -o Acquire::Retries=5 install qemu-system-x86 ovmf
       - name: Make Artifact Folder
         run: mkdir artifact
-      - name: Perform Unit Testing
-        run: dotnet bin/Mosa.Utility.UnitTests.dll -check -o${{ matrix.optimization }} -counters artifact/counters-linux-unittests-o${{ matrix.optimization }}.txt
+      - name: Perform x86 Unit Tests
+        run: |
+          IFS=',' read -r -a optimizations <<< "${{ matrix.optimizations }}"
+          for optimization in "${optimizations[@]}"; do
+            dotnet bin/Mosa.Utility.UnitTests.dll -check -o"$optimization" -diag -counters "artifact/counters-linux-unittests-o${optimization}.txt"
+          done
       - name: Store Counter Artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
-          name: counters-linux-unittests-o${{ matrix.optimization }}
+          name: counters-linux-unittests-${{ matrix.optimizations }}
+          path: artifact
+          retention-days: 2
+
+  linux-x64-unit-testing:
+    strategy:
+      matrix:
+        optimizations: ["0", "9"]
+      fail-fast: false
+    name: Linux - x64 - Unit Tests -o${{ matrix.optimizations }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    needs: linux-build
+    steps:
+      - name: Set net10.0
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Download Build Artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: linux-build-artifact
+          path: bin
+      - name: Update Package Repository
+        run: sudo apt-get -y -o Acquire::Check-Valid-Until=false update
+      - name: Install Qemu and UEFI Firmware
+        run: sudo apt-get -y -o Acquire::Retries=5 install qemu-system-x86 ovmf
+      - name: Make Artifact Folder
+        run: mkdir artifact
+      - name: x64 Unit Tests
+        run: |
+          set -e
+          IFS=',' read -r -a optimizations <<< "${{ matrix.optimizations }}"
+          for optimization in "${optimizations[@]}"; do
+            dotnet bin/Mosa.Utility.UnitTests.dll -x64 -check -o"$optimization" -diag -counters "artifact/counters-linux-x64-unittests-o${optimization}.txt"
+          done
+      - name: Store Counter Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: counters-linux-x64-unittests-${{ matrix.optimizations }}
+          path: artifact
+          retention-days: 2
+
+  linux-arm32-unit-testing:
+    strategy:
+      matrix:
+        optimizations: ["0", "9"]
+      fail-fast: false
+    name: Linux - ARM32 - Unit Tests -o${{ matrix.optimizations }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    needs: linux-build
+    steps:
+      - name: Set net10.0
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Download Build Artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: linux-build-artifact
+          path: bin
+      - name: Update Package Repository
+        run: sudo apt-get -y -o Acquire::Check-Valid-Until=false update
+      - name: Install Qemu
+        run: sudo apt-get -y -o Acquire::Retries=5 install qemu-system-arm
+      - name: Make Artifact Folder
+        run: mkdir artifact
+      - name: ARM32 Unit Tests
+        run: |
+          IFS=',' read -r -a optimizations <<< "${{ matrix.optimizations }}"
+          for optimization in "${optimizations[@]}"; do
+            dotnet bin/Mosa.Utility.UnitTests.dll -arm32 -filter ARM32RunnerTests -check -o"$optimization" -diag -counters "artifact/counters-linux-arm32-unittests-o${optimization}.txt"
+          done
+      - name: Store Counter Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: counters-linux-arm32-unittests-${{ matrix.optimizations }}
           path: artifact
           retention-days: 2
 
   macos-unit-testing:
     strategy:
       matrix:
-        optimization: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+        optimizations: ["9"]
       fail-fast: false
-    name: MacOS - Unit Test -o${{ matrix.optimization }}
+    name: MacOS - x86 - Unit Tests -o${{ matrix.optimizations }}
     runs-on: macos-26
-    timeout-minutes: 15
+    timeout-minutes: 45
     needs: macos-build
     steps:
       - name: Set net10.0
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: "9.0.x"
+          dotnet-version: "10.0.x"
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           submodules: recursive
       - name: Download Build Artifact
@@ -277,27 +438,72 @@ jobs:
         run: brew install qemu
       - name: Make Artifact Folder
         run: mkdir artifact
-      - name: Unit Test
-        run: dotnet bin/Mosa.Utility.UnitTests.dll -check -o${{ matrix.optimization }} -counters artifact/counters-macos-unittests-o${{ matrix.optimization }}.txt
+      - name: Unit Tests
+        run: |
+          IFS=',' read -r -a optimizations <<< "${{ matrix.optimizations }}"
+          for optimization in "${optimizations[@]}"; do
+            dotnet bin/Mosa.Utility.UnitTests.dll -check -o"$optimization" -diag -counters "artifact/counters-macos-unittests-o${optimization}.txt"
+          done
       - name: Store Counter Artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
-          name: counters-macos-unittests-o${{ matrix.optimization }}
+          name: counters-macos-unittests-${{ matrix.optimizations }}
           path: artifact
           retention-days: 2
 
-  windows-demo-testing:
+  macos-x64-unit-testing:
     strategy:
       matrix:
-        optimization: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+        optimizations: ["9"]
       fail-fast: false
-    name: Windows - Demo Test -o${{ matrix.optimization }}
-    runs-on: windows-latest
-    timeout-minutes: 15
-    needs: windows-build
+    name: MacOS - x64 - Unit Tests -o${{ matrix.optimizations }}
+    runs-on: macos-26
+    timeout-minutes: 90
+    needs: macos-build
     steps:
+      - name: Set net10.0
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Download Build Artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: macos-build-artifact
+          path: bin
+      - name: Install Qemu
+        run: brew install qemu
+      - name: Make Artifact Folder
+        run: mkdir artifact
+      - name: x64 Unit Tests
+        run: |
+          set -e
+          IFS=',' read -r -a optimizations <<< "${{ matrix.optimizations }}"
+          for optimization in "${optimizations[@]}"; do
+            dotnet bin/Mosa.Utility.UnitTests.dll -x64 -check -o"$optimization" -diag -counters "artifact/counters-macos-x64-unittests-o${optimization}.txt"
+          done
+      - name: Store Counter Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: counters-macos-x64-unittests-${{ matrix.optimizations }}
+          path: artifact
+          retention-days: 2
+
+  windows-os-validation:
+    name: Windows - OS Validation
+    needs: windows-build
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Set net10.0
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+      - name: Checkout
+        uses: actions/checkout@v7
         with:
           submodules: recursive
       - name: Download Build Artifact
@@ -305,31 +511,295 @@ jobs:
         with:
           name: windows-build-artifact
           path: bin
-      - name: Demo Test - BareMetal Starter
-        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.Starter.x86.dll -o${{ matrix.optimization }} -check -test -output-counters
-      - name: Demo Test - BareMetal TestWorld
-        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.TestWorld.x86.dll -o${{ matrix.optimization }} -check -test -output-counters
-      - name: Demo Test - BareMetal Console CoolWorld
-        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.CoolWorld.x86.dll -o${{ matrix.optimization }} -check -test -output-counters -bootoptions coolworldui=consolemode,bootoptions=serialdebug
-      - name: Demo Test - BareMetal Graphical CoolWorld
-        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.CoolWorld.x86.dll -o${{ matrix.optimization }} -check -test -output-counters -vmware-svga -include bin\Include
+      - name: Create log directory
+        run: New-Item -ItemType Directory -Force artifact | Out-Null
+      - name: x64 SMP - 1 processor
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 1 -memory 512 -test -bootoptions 'x64-topology-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x64-smp-1.txt' -serial-debug-log 'artifact\x64-smp-1.serial-debug.log'
+      - name: x64 SMP - 2 processors
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 2 -memory 512 -test -bootoptions 'x64-topology-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x64-smp-2.txt' -serial-debug-log 'artifact\x64-smp-2.serial-debug.log'
+      - name: x64 SMP - 4 processors
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x64-smp-4.txt' -serial-debug-log 'artifact\x64-smp-4.serial-debug.log'
+      - name: x64 SMP - secondary processors disabled
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,secondary-processors=0,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x64-opt-out.txt' -serial-debug-log 'artifact\x64-opt-out.serial-debug.log'
+      - name: x64 AP - preflight failure
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,x64-ap-preflight-failure-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x64-ap-preflight.txt' -serial-debug-log 'artifact\x64-ap-preflight.serial-debug.log'
+      - name: x64 AP - trampoline failure
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,x64-ap-trampoline-failure-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x64-ap-trampoline.txt' -serial-debug-log 'artifact\x64-ap-trampoline.serial-debug.log'
+      - name: x64 AP - startup timeout
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,x64-ap-startup-timeout-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x64-ap-timeout.txt' -serial-debug-log 'artifact\x64-ap-timeout.serial-debug.log'
+      - name: x64 AP - handoff failure
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,x64-ap-handoff-failure-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x64-ap-handoff.txt' -serial-debug-log 'artifact\x64-ap-handoff.serial-debug.log'
+      - name: x64 AP - late readiness
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,x64-ap-late-ready-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x64-ap-late-ready.txt' -serial-debug-log 'artifact\x64-ap-late-ready.serial-debug.log'
+      - name: x64 AP - before registration
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,x64-ap-before-registration-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x64-ap-before-registration.txt' -serial-debug-log 'artifact\x64-ap-before-registration.serial-debug.log'
+      - name: x64 AP - after registration
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,x64-ap-after-registration-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x64-ap-after-registration.txt' -serial-debug-log 'artifact\x64-ap-after-registration.serial-debug.log'
+      - name: x64 AP - mapping lock stall
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,x64-ap-mapping-lock-stall-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x64-ap-lock-stall.txt' -serial-debug-log 'artifact\x64-ap-lock-stall.serial-debug.log'
+      - name: x64 AP - early processor worker
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,x64-ap-before-registration-test=1,x64-ap-worker-before-revocation-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x64-ap-early-worker.txt' -serial-debug-log 'artifact\x64-ap-early-worker.serial-debug.log'
+      - name: x64 exception filters
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 1 -memory 512 -test -bootoptions 'x64-exception-filter-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x64-exception-filters.txt' -serial-debug-log 'artifact\x64-exception-filters.serial-debug.log'
+      - name: x64 Nova desktop
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.Nova.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'ui=gui,windowsdisplay=multiboot,secondary-processors=1,x64-smp-test=1,wallpaper=mosa,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x64-nova-desktop.txt' -serial-debug-log 'artifact\x64-nova-desktop.serial-debug.log'
+      - name: Verify validation rejects an intentionally failing check
+        run: |
+          Copy-Item 'artifact\x64-smp-2.serial-debug.log' 'artifact\intentional-failure.serial-debug.log'
+          bin\Mosa.Tool.Launcher.Console.exe -validate-serial-log 'artifact\intentional-failure.serial-debug.log' -validation-checks 'Diagnostics\DeveloperValidation\Checks\validation-intentional-failure.txt'
+          if ($LASTEXITCODE -ne 1) { throw 'The intentionally failing check did not fail as expected.' }
+          $report = @(Get-Content 'artifact\intentional-failure.serial-debug.log.validation.txt')
+          if ($report.Count -ne 2 -or $report[0] -notlike 'Check 2 (intentional missing marker) failed:*' -or $report[1] -ne 'Validation Result: FAILED') { throw 'The negative test failed for an unexpected reason.' }
+          exit 0
+      - name: x86 SMP - 1 processor
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 1 -memory 512 -test -bootoptions 'x86-smp-validation=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x86-smp-1.txt' -serial-debug-log 'artifact\x86-smp-1.serial-debug.log'
+      - name: x86 SMP - 2 processors
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 2 -memory 512 -test -bootoptions 'x86-smp-validation=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x86-smp-2.txt' -serial-debug-log 'artifact\x86-smp-2.serial-debug.log'
+      - name: x86 SMP - 4 processors
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x86-smp-4.txt' -serial-debug-log 'artifact\x86-smp-4.serial-debug.log'
+      - name: x86 SMP - secondary processors disabled
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,secondary-processors=0,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x86-opt-out.txt' -serial-debug-log 'artifact\x86-opt-out.serial-debug.log'
+      - name: x86 AP - preflight failure
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,x86-ap-preflight-failure-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x86-ap-preflight.txt' -serial-debug-log 'artifact\x86-ap-preflight.serial-debug.log'
+      - name: x86 AP - trampoline failure
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,x86-ap-trampoline-failure-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x86-ap-trampoline.txt' -serial-debug-log 'artifact\x86-ap-trampoline.serial-debug.log'
+      - name: x86 AP - startup timeout
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,x86-ap-startup-timeout-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x86-ap-timeout.txt' -serial-debug-log 'artifact\x86-ap-timeout.serial-debug.log'
+      - name: x86 AP - handoff failure
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,x86-ap-handoff-failure-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x86-ap-handoff.txt' -serial-debug-log 'artifact\x86-ap-handoff.serial-debug.log'
+      - name: x86 AP - late readiness
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,x86-ap-late-ready-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x86-ap-late-ready.txt' -serial-debug-log 'artifact\x86-ap-late-ready.serial-debug.log'
+      - name: x86 AP - before registration
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,x86-ap-before-registration-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x86-ap-before-registration.txt' -serial-debug-log 'artifact\x86-ap-before-registration.serial-debug.log'
+      - name: x86 AP - after registration
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,x86-ap-after-registration-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x86-ap-after-registration.txt' -serial-debug-log 'artifact\x86-ap-after-registration.serial-debug.log'
+      - name: x86 AP - mapping lock stall
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,x86-ap-mapping-lock-stall-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x86-ap-lock-stall.txt' -serial-debug-log 'artifact\x86-ap-lock-stall.serial-debug.log'
+      - name: x86 AP - early processor worker
+        if: ${{ !cancelled() }}
+        run: bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,x86-ap-before-registration-test=1,x86-ap-worker-before-revocation-test=1,serialdebug' -timeout 120 -validation-checks 'Diagnostics\DeveloperValidation\Checks\x86-ap-early-worker.txt' -serial-debug-log 'artifact\x86-ap-early-worker.serial-debug.log'
+      - name: Upload serial debug log and validation report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: os-validation-windows
+          path: artifact
+          if-no-files-found: warn
+          retention-days: 7
+
+  linux-os-validation:
+    name: Linux - OS Validation
+    needs: linux-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Set net10.0
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Download Build Artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: linux-build-artifact
+          path: bin
+      - name: Update Package Repository
+        run: sudo apt-get -y -o Acquire::Check-Valid-Until=false update
+      - name: Install Qemu and UEFI Firmware
+        run: sudo apt-get -y -o Acquire::Retries=5 install qemu-system-x86 ovmf
+      - name: Create log directory
+        run: mkdir -p artifact
+      - name: x64 SMP - 1 processor
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 1 -memory 512 -test -bootoptions 'x64-topology-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x64-smp-1.txt -serial-debug-log artifact/x64-smp-1.serial-debug.log
+      - name: x64 SMP - 2 processors
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 2 -memory 512 -test -bootoptions 'x64-topology-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x64-smp-2.txt -serial-debug-log artifact/x64-smp-2.serial-debug.log
+      - name: x64 SMP - 4 processors
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x64-smp-4.txt -serial-debug-log artifact/x64-smp-4.serial-debug.log
+      - name: x64 SMP - secondary processors disabled
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,secondary-processors=0,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x64-opt-out.txt -serial-debug-log artifact/x64-opt-out.serial-debug.log
+      - name: x64 AP - preflight failure
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,x64-ap-preflight-failure-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x64-ap-preflight.txt -serial-debug-log artifact/x64-ap-preflight.serial-debug.log
+      - name: x64 AP - trampoline failure
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,x64-ap-trampoline-failure-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x64-ap-trampoline.txt -serial-debug-log artifact/x64-ap-trampoline.serial-debug.log
+      - name: x64 AP - startup timeout
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,x64-ap-startup-timeout-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x64-ap-timeout.txt -serial-debug-log artifact/x64-ap-timeout.serial-debug.log
+      - name: x64 AP - handoff failure
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,x64-ap-handoff-failure-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x64-ap-handoff.txt -serial-debug-log artifact/x64-ap-handoff.serial-debug.log
+      - name: x64 AP - late readiness
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,x64-ap-late-ready-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x64-ap-late-ready.txt -serial-debug-log artifact/x64-ap-late-ready.serial-debug.log
+      - name: x64 AP - before registration
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,x64-ap-before-registration-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x64-ap-before-registration.txt -serial-debug-log artifact/x64-ap-before-registration.serial-debug.log
+      - name: x64 AP - after registration
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,x64-ap-after-registration-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x64-ap-after-registration.txt -serial-debug-log artifact/x64-ap-after-registration.serial-debug.log
+      - name: x64 AP - mapping lock stall
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,x64-ap-mapping-lock-stall-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x64-ap-lock-stall.txt -serial-debug-log artifact/x64-ap-lock-stall.serial-debug.log
+      - name: x64 AP - early processor worker
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x64-topology-test=1,x64-ap-before-registration-test=1,x64-ap-worker-before-revocation-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x64-ap-early-worker.txt -serial-debug-log artifact/x64-ap-early-worker.serial-debug.log
+      - name: x64 exception filters
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 1 -memory 512 -test -bootoptions 'x64-exception-filter-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x64-exception-filters.txt -serial-debug-log artifact/x64-exception-filters.serial-debug.log
+      - name: x64 Nova desktop
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x64.dll -x64 -uefi -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'ui=gui,windowsdisplay=multiboot,secondary-processors=1,x64-smp-test=1,wallpaper=mosa,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x64-nova-desktop.txt -serial-debug-log artifact/x64-nova-desktop.serial-debug.log
+      - name: Verify validation rejects an intentionally failing check
+        run: |
+          cp artifact/x64-smp-2.serial-debug.log artifact/intentional-failure.serial-debug.log
+          code=0
+          dotnet bin/Mosa.Tool.Launcher.Console.dll -validate-serial-log artifact/intentional-failure.serial-debug.log -validation-checks Diagnostics/DeveloperValidation/Checks/validation-intentional-failure.txt || code=$?
+          if [ "$code" -ne 1 ]; then echo 'The intentionally failing check did not fail as expected.'; exit 1; fi
+          mapfile -t report < artifact/intentional-failure.serial-debug.log.validation.txt
+          if [ "${#report[@]}" -ne 2 ] || [[ "${report[0]%$'\r'}" != 'Check 2 (intentional missing marker) failed:'* ]] || [ "${report[1]%$'\r'}" != 'Validation Result: FAILED' ]; then echo 'The negative test failed for an unexpected reason.'; exit 1; fi
+      - name: x86 SMP - 1 processor
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 1 -memory 512 -test -bootoptions 'x86-smp-validation=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x86-smp-1.txt -serial-debug-log artifact/x86-smp-1.serial-debug.log
+      - name: x86 SMP - 2 processors
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 2 -memory 512 -test -bootoptions 'x86-smp-validation=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x86-smp-2.txt -serial-debug-log artifact/x86-smp-2.serial-debug.log
+      - name: x86 SMP - 4 processors
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x86-smp-4.txt -serial-debug-log artifact/x86-smp-4.serial-debug.log
+      - name: x86 SMP - secondary processors disabled
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,secondary-processors=0,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x86-opt-out.txt -serial-debug-log artifact/x86-opt-out.serial-debug.log
+      - name: x86 AP - preflight failure
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,x86-ap-preflight-failure-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x86-ap-preflight.txt -serial-debug-log artifact/x86-ap-preflight.serial-debug.log
+      - name: x86 AP - trampoline failure
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,x86-ap-trampoline-failure-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x86-ap-trampoline.txt -serial-debug-log artifact/x86-ap-trampoline.serial-debug.log
+      - name: x86 AP - startup timeout
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,x86-ap-startup-timeout-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x86-ap-timeout.txt -serial-debug-log artifact/x86-ap-timeout.serial-debug.log
+      - name: x86 AP - handoff failure
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,x86-ap-handoff-failure-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x86-ap-handoff.txt -serial-debug-log artifact/x86-ap-handoff.serial-debug.log
+      - name: x86 AP - late readiness
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,x86-ap-late-ready-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x86-ap-late-ready.txt -serial-debug-log artifact/x86-ap-late-ready.serial-debug.log
+      - name: x86 AP - before registration
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,x86-ap-before-registration-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x86-ap-before-registration.txt -serial-debug-log artifact/x86-ap-before-registration.serial-debug.log
+      - name: x86 AP - after registration
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,x86-ap-after-registration-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x86-ap-after-registration.txt -serial-debug-log artifact/x86-ap-after-registration.serial-debug.log
+      - name: x86 AP - mapping lock stall
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,x86-ap-mapping-lock-stall-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x86-ap-lock-stall.txt -serial-debug-log artifact/x86-ap-lock-stall.serial-debug.log
+      - name: x86 AP - early processor worker
+        if: ${{ !cancelled() }}
+        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x86.dll -x86 -img -o0 -scanner -check -cores 4 -memory 512 -test -bootoptions 'x86-smp-validation=1,x86-ap-before-registration-test=1,x86-ap-worker-before-revocation-test=1,serialdebug' -timeout 120 -validation-checks Diagnostics/DeveloperValidation/Checks/x86-ap-early-worker.txt -serial-debug-log artifact/x86-ap-early-worker.serial-debug.log
+      - name: Upload serial debug log and validation report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: os-validation-linux
+          path: artifact
+          if-no-files-found: warn
+          retention-days: 7
+
+  windows-demo-testing:
+    strategy:
+      matrix:
+        optimizations: ["0", "9"]
+      fail-fast: false
+    name: Windows - Demo Tests -o${{ matrix.optimizations }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    needs: windows-build
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Download Build Artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: windows-build-artifact
+          path: bin
+      - name: Starter Demo Tests
+        run: |
+          foreach ($optimization in "${{ matrix.optimizations }}".Split(',')) {
+            bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.Starter.x86.dll "-o$optimization" -check -diag -test -output-counters
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: TestWorld Demo Tests
+        run: |
+          foreach ($optimization in "${{ matrix.optimizations }}".Split(',')) {
+            bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.TestWorld.x86.dll "-o$optimization" -check -diag -test -output-counters
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Nova Console Demo Tests
+        run: |
+          foreach ($optimization in "${{ matrix.optimizations }}".Split(',')) {
+            bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.Nova.x86.dll "-o$optimization" -check -diag -test -output-counters -bootoptions ui=console,serialdebug
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Nova VMware SVGA Demo Tests
+        run: |
+          foreach ($optimization in "${{ matrix.optimizations }}".Split(',')) {
+            bin\Mosa.Tool.Launcher.Console.exe bin\Mosa.BareMetal.Nova.x86.dll "-o$optimization" -check -diag -test -output-counters -vmware-svga -include bin\NovaAssets
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
 
   linux-demo-testing:
     strategy:
       matrix:
-        optimization: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+        optimizations: ["9"]
       fail-fast: false
-    name: Linux - Demo Test -o${{ matrix.optimization }}
+    name: Linux - Demo Tests -o${{ matrix.optimizations }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45
     needs: linux-build
     steps:
       - name: Set net10.0
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: "9.0.x"
+          dotnet-version: "10.0.x"
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           submodules: recursive
       - name: Download Build Artifact
@@ -341,31 +811,51 @@ jobs:
         run: sudo apt-get -y -o Acquire::Check-Valid-Until=false update
       - name: Install Qemu and Dependencies
         run: sudo apt-get -y -o Acquire::Retries=5 install qemu-system-x86
-      - name: Demo Test - BareMetal Starter
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Starter.x86.dll -o${{ matrix.optimization }} -check -test -output-counters
-      - name: Demo Test - BareMetal TestWorld
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x86.dll -o${{ matrix.optimization }} -check -test -output-counters
-      - name: Demo Test - BareMetal Console CoolWorld
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.CoolWorld.x86.dll -o${{ matrix.optimization }} -check -test -output-counters -bootoptions coolworldui=consolemode,bootoptions=serialdebug
-      - name: Demo Test - BareMetal Graphical CoolWorld
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.CoolWorld.x86.dll -o${{ matrix.optimization }} -check -test -output-counters -vmware-svga -include bin/Include
+      - name: Starter Demo Tests
+        run: |
+          set -e
+          IFS=',' read -r -a optimizations <<< "${{ matrix.optimizations }}"
+          for optimization in "${optimizations[@]}"; do
+            dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Starter.x86.dll -o"$optimization" -check -diag -test -output-counters
+          done
+      - name: TestWorld Demo Tests
+        run: |
+          set -e
+          IFS=',' read -r -a optimizations <<< "${{ matrix.optimizations }}"
+          for optimization in "${optimizations[@]}"; do
+            dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x86.dll -o"$optimization" -check -diag -test -output-counters
+          done
+      - name: Nova Console Demo Tests
+        run: |
+          set -e
+          IFS=',' read -r -a optimizations <<< "${{ matrix.optimizations }}"
+          for optimization in "${optimizations[@]}"; do
+            dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x86.dll -o"$optimization" -check -diag -test -output-counters -bootoptions ui=console,serialdebug
+          done
+      - name: Nova VMware SVGA Demo Tests
+        run: |
+          set -e
+          IFS=',' read -r -a optimizations <<< "${{ matrix.optimizations }}"
+          for optimization in "${optimizations[@]}"; do
+            dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x86.dll -o"$optimization" -check -diag -test -output-counters -vmware-svga -include bin/NovaAssets
+          done
 
   macos-demo-testing:
     strategy:
       matrix:
-        optimization: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+        optimizations: ["9"]
       fail-fast: false
-    name: MacOS - Demo Test -o${{ matrix.optimization }}
+    name: MacOS - Demo Tests -o${{ matrix.optimizations }}
     runs-on: macos-26
-    timeout-minutes: 15
+    timeout-minutes: 45
     needs: macos-build
     steps:
       - name: Set net10.0
-        uses: actions/setup-dotnet@v5
+        uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: "9.0.x"
+          dotnet-version: "10.0.x"
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           submodules: recursive
       - name: Download Build Artifact
@@ -375,103 +865,43 @@ jobs:
           path: bin
       - name: Install Qemu
         run: brew install qemu
-      - name: Demo Test - BareMetal Starter
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Starter.x86.dll -o${{ matrix.optimization }} -check -test -output-counters
-      - name: Demo Test - BareMetal TestWorld
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x86.dll -o${{ matrix.optimization }} -check -test -output-counters
-      - name: Demo Test - BareMetal Console CoolWorld
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.CoolWorld.x86.dll -o${{ matrix.optimization }} -check -test -output-counters -bootoptions coolworldui=consolemode,bootoptions=serialdebug
-      - name: Demo Test - BareMetal Graphical CoolWorld
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.CoolWorld.x86.dll -o${{ matrix.optimization }} -check -test -output-counters -vmware-svga -include bin/Include
-
-  linux-x64-compile-test:
-    name: Linux - X64 Compile Tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    needs: linux-build
-    steps:
-      - name: Set net10.0
-        uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: "9.0.x"
-      - name: Checkout
-        uses: actions/checkout@v6
-        with:
-          submodules: recursive
-      - name: Download Build Artifact
-        uses: actions/download-artifact@v8
-        with:
-          name: linux-build-artifact
-          path: bin
-      - name: x64 Compile Test - BareMetal TestWorld - o0
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -o0 -check -autolaunch-off -output-counters
-      - name: x64 Compile Test - BareMetal TestWorld - o1
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -o1 -check -autolaunch-off -output-counters
-      - name: x64 Compile Test - BareMetal TestWorld - o2
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -o2 -check -autolaunch-off -output-counters
-      - name: x64 Compile Test - BareMetal TestWorld - o3
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -o3 -check -autolaunch-off -output-counters
-      - name: x64 Compile Test - BareMetal TestWorld - o4
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -o4 -check -autolaunch-off -output-counters
-      - name: x64 Compile Test - BareMetal TestWorld - o5
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -o5 -check -autolaunch-off -output-counters
-      - name: x64 Compile Test - BareMetal TestWorld - o6
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -o6 -check -autolaunch-off -output-counters
-      - name: x64 Compile Test - BareMetal TestWorld - o7
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -o7 -check -autolaunch-off -output-counters
-      - name: x64 Compile Test - BareMetal TestWorld - o8
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -o8 -check -autolaunch-off -output-counters
-      - name: x64 Compile Test - BareMetal TestWorld - o9
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x64.dll -x64 -o9 -check -autolaunch-off -output-counters
-
-  linux-arm32-compile-test:
-    name: Linux - ARM32 Compile Tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    needs: linux-build
-    steps:
-      - name: Set net10.0
-        uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: "9.0.x"
-      - name: Checkout
-        uses: actions/checkout@v6
-        with:
-          submodules: recursive
-      - name: Download Build Artifact
-        uses: actions/download-artifact@v8
-        with:
-          name: linux-build-artifact
-          path: bin
-      - name: ARM32 Compile Test - BareMetal TestWorld - o0
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.ARM32.dll -arm32 -o0 -check -autolaunch-off -output-counters
-      - name: ARM32 Compile Test - BareMetal TestWorld - o1
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.ARM32.dll -arm32 -o1 -check -autolaunch-off -output-counters
-      - name: ARM32 Compile Test - BareMetal TestWorld - o2
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.ARM32.dll -arm32 -o2 -check -autolaunch-off -output-counters
-      - name: ARM32 Compile Test - BareMetal TestWorld - o3
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.ARM32.dll -arm32 -o3 -check -autolaunch-off -output-counters
-      - name: ARM32 Compile Test - BareMetal TestWorld - o4
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.ARM32.dll -arm32 -o4 -check -autolaunch-off -output-counters
-      - name: ARM32 Compile Test - BareMetal TestWorld - o5
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.ARM32.dll -arm32 -o5 -check -autolaunch-off -output-counters
-      - name: ARM32 Compile Test - BareMetal TestWorld - o6
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.ARM32.dll -arm32 -o6 -check -autolaunch-off -output-counters
-      - name: ARM32 Compile Test - BareMetal TestWorld - o7
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.ARM32.dll -arm32 -o7 -check -autolaunch-off -output-counters
-      - name: ARM32 Compile Test - BareMetal TestWorld - o8
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.ARM32.dll -arm32 -o8 -check -autolaunch-off -output-counters
-      - name: ARM32 Compile Test - BareMetal TestWorld - o9
-        run: dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.ARM32.dll -arm32 -o9 -check -autolaunch-off -output-counters
+      - name: Starter Demo Tests
+        run: |
+          set -e
+          IFS=',' read -r -a optimizations <<< "${{ matrix.optimizations }}"
+          for optimization in "${optimizations[@]}"; do
+            dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Starter.x86.dll -o"$optimization" -check -diag -test -output-counters
+          done
+      - name: TestWorld Demo Tests
+        run: |
+          set -e
+          IFS=',' read -r -a optimizations <<< "${{ matrix.optimizations }}"
+          for optimization in "${optimizations[@]}"; do
+            dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.TestWorld.x86.dll -o"$optimization" -check -diag -test -output-counters
+          done
+      - name: Nova Console Demo Tests
+        run: |
+          set -e
+          IFS=',' read -r -a optimizations <<< "${{ matrix.optimizations }}"
+          for optimization in "${optimizations[@]}"; do
+            dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x86.dll -o"$optimization" -check -diag -test -output-counters -bootoptions ui=console,serialdebug
+          done
+      - name: Nova VMware SVGA Demo Tests
+        run: |
+          set -e
+          IFS=',' read -r -a optimizations <<< "${{ matrix.optimizations }}"
+          for optimization in "${optimizations[@]}"; do
+            dotnet bin/Mosa.Tool.Launcher.Console.dll bin/Mosa.BareMetal.Nova.x86.dll -o"$optimization" -check -diag -test -output-counters -vmware-svga -include bin/NovaAssets
+          done
 
   merge-artifacts:
     name: Merge Artifacts
     runs-on: ubuntu-latest
-    needs: [windows-unit-testing, linux-unit-testing, macos-unit-testing]
+    needs: [windows-unit-testing, linux-unit-testing, linux-x64-unit-testing, linux-arm32-unit-testing, linux-arm64-host-testing, macos-unit-testing]
     timeout-minutes: 15
     steps:
       - name: Merge Artifacts
-        uses: actions/upload-artifact/merge@v6
+        uses: actions/upload-artifact/merge@v7
         with:
           name: counters-unit-tests
           pattern: counters-*

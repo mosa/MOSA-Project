@@ -24,17 +24,14 @@ public class ExceptionTableStage : BaseCompilerStage
 		var writer = new BinaryWriter(exceptionMethodLookupTable.Stream);
 
 		// 1. Number of methods
-		var count = 0;
-		writer.Write(0);
+		var count = 0u;
+		writer.Write(count, NativePointerSize);
 
 		foreach (var module in TypeSystem.Modules)
 		{
 			foreach (var type in module.Types.Values)
 			{
 				if (type.IsModule)
-					continue;
-
-				if (!Compiler.MethodScanner.IsTypeAllocated(type))
 					continue;
 
 				var methodList = TypeLayout.GetMethodTable(type);
@@ -70,7 +67,7 @@ public class ExceptionTableStage : BaseCompilerStage
 		}
 
 		writer.SetPosition(0);
-		writer.Write(count);
+		writer.Write(count, NativePointerSize);
 
 		// emit null entry (FUTURE)
 		//writer.WriteZeroBytes(TypeLayout.NativePointerSize * 3);

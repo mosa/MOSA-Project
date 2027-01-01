@@ -111,7 +111,7 @@ public sealed class MetadataStage : BaseCompilerStage
 
 		// 4. Number of Types
 		uint count = 0;
-		writer.WriteZeroBytes(4);
+		writer.WriteZeroBytes(NativePointerSize);
 
 		// 5. Pointers to Types
 		foreach (var type in module.Types.Values)
@@ -160,13 +160,16 @@ public sealed class MetadataStage : BaseCompilerStage
 		// 3. Type Code & Attributes
 		writer.Write(((uint)type.TypeCode << 24) + (uint)type.TypeAttributes, NativePointerSize);
 
-		// 4. Size
+		// 4. Size (instance size; for array types, the size of one element)
 		var size =
 			type.HasOpenGenericParams
 			|| type.IsInterface
 			|| type.IsVoid
 			|| (!type.IsReferenceType && !type.IsValueType)
-			? 0 : TypeLayout.GetTypeLayoutSize(type);
+			? 0
+			: type.IsArray && type.ElementType != null
+				? TypeLayout.GetArrayElementSize(type)
+				: TypeLayout.GetTypeLayoutSize(type);
 
 		writer.Write(size, NativePointerSize);
 
@@ -230,7 +233,7 @@ public sealed class MetadataStage : BaseCompilerStage
 		}
 		writer.WriteZeroBytes(NativePointerSize);
 
-		var interfaces = type.IsInterface || type.HasOpenGenericParams ? null : GetInterfaces(type);
+		var interfaces = type.IsInterface || type.HasOpenGenericParams ? null : TypeLayout.GetInterfaces(type);
 
 		if (interfaces != null && interfaces.Count == 0)
 			interfaces = null;
@@ -251,12 +254,25 @@ public sealed class MetadataStage : BaseCompilerStage
 		}
 		writer.WriteZeroBytes(NativePointerSize);
 
+		// 14. Pointer to Variant Type Table
+		var variantTypes = type.IsInterface || type.HasOpenGenericParams ? null : TypeLayout.GetVariantTypes(type);
+
+		if (variantTypes != null && variantTypes.Count == 0)
+			variantTypes = null;
+
+		if (variantTypes != null)
+		{
+			var variantTypeTableSymbol = CreateVariantTypeTable(type, variantTypes);
+			Linker.Link(LinkType.AbsoluteAddress, NativePatchType, typeDefinitionSymbol, writer.GetPosition(), variantTypeTableSymbol, 0);
+		}
+		writer.WriteZeroBytes(NativePointerSize);
+
 		var methodList = TypeLayout.GetMethodTable(type);
 
-		// 14. Number of Methods
+		// 15. Number of Methods
 		writer.Write(methodList == null ? 0 : methodList.Count, NativePointerSize);
 
-		// 15. Method Table
+		// 16. Method Table
 		if (methodList != null)
 		{
 			foreach (var method in methodList)
@@ -271,7 +287,7 @@ public sealed class MetadataStage : BaseCompilerStage
 			}
 		}
 
-		// 16. Method Definition Table
+		// 17. Method Definition Table
 		if (!type.IsInterface && methodList != null)
 		{
 			foreach (var method in methodList)
@@ -288,6 +304,32 @@ public sealed class MetadataStage : BaseCompilerStage
 	}
 
 	#endregion Type Definition
+
+	#region Variant Type Table
+
+	/// <summary>
+	/// Emits the closed types this type converts to through variance (delegate variance and
+	/// array covariance). The runtime uses this table for class-to-class type checks.
+	/// </summary>
+	private LinkerSymbol CreateVariantTypeTable(MosaType type, List<MosaType> variantTypes)
+	{
+		var symbol = Linker.DefineSymbol(Metadata.VariantTypeTable + type.FullName, SectionKind.ROData, TypeLayout.NativePointerAlignment, 0);
+		var writer = new BinaryWriter(symbol.Stream);
+
+		// 1. Number of Variant Types
+		writer.Write((uint)variantTypes.Count, NativePointerSize);
+
+		// 2. Pointers to Type Definitions
+		foreach (var variantType in variantTypes)
+		{
+			Linker.Link(LinkType.AbsoluteAddress, NativePatchType, symbol, writer.GetPosition(), Metadata.TypeDefinition + variantType.FullName, 0);
+			writer.WriteZeroBytes(NativePointerSize);
+		}
+
+		return symbol;
+	}
+
+	#endregion Variant Type Table
 
 	#region Interface Bitmap
 
@@ -359,24 +401,6 @@ public sealed class MetadataStage : BaseCompilerStage
 		return interfaceSlotTableSymbol;
 	}
 
-	private static List<MosaType> GetInterfaces(MosaType type)
-	{
-		var interfaces = new List<MosaType>();
-		var baseType = type;
-
-		while (baseType != null)
-		{
-			foreach (var interfaceType in baseType.Interfaces)
-			{
-				interfaces.AddIfNew(interfaceType);
-			}
-
-			baseType = baseType.BaseType;
-		}
-
-		return interfaces;
-	}
-
 	private LinkerSymbol CreateInterfaceMethodTable(MosaType type, MosaType interfaceType)
 	{
 		// Emit interface method table
@@ -395,10 +419,15 @@ public sealed class MetadataStage : BaseCompilerStage
 		// 3. Pointers to Method Definitions
 		foreach (var method in interfaceMethodTable)
 		{
-			// Create definition and get the symbol
-			var methodDefinitionSymbol = CreateMethodDefinition(method);
+			// A null entry is a non-dispatchable interface slot (static or body-less member).
+			// The slot is preserved so existing slot indices do not shift.
+			if (method != null)
+			{
+				// Create definition and get the symbol
+				var methodDefinitionSymbol = CreateMethodDefinition(method);
 
-			Linker.Link(LinkType.AbsoluteAddress, NativePatchType, interfaceMethodTableSymbol, writer.GetPosition(), methodDefinitionSymbol, 0);
+				Linker.Link(LinkType.AbsoluteAddress, NativePatchType, interfaceMethodTableSymbol, writer.GetPosition(), methodDefinitionSymbol, 0);
+			}
 			writer.WriteZeroBytes(NativePointerSize);
 		}
 
@@ -521,30 +550,23 @@ public sealed class MetadataStage : BaseCompilerStage
 			Linker.Link(LinkType.AbsoluteAddress, NativePatchType, propertyDefSymbol, writer2.GetPosition(), Metadata.TypeDefinition + property.PropertyType.FullName, 0);
 			writer2.WriteZeroBytes(NativePointerSize);
 
-			// If the type is a interface then skip linking the methods
-			if (!type.IsInterface)
-			{
-				// TODO: Replace .HasImpelement with .HasCode
+			// Interface accessors are linked when they have an implementation, which is the case
+			// for default interface implementations. Accessors without a body stay null.
+			// TODO: Replace .HasImpelement with .HasCode
 
-				// 5. Pointer to Getter Method Definition
-				if (property.GetterMethod != null && property.GetterMethod.HasImplementation && !property.GetterMethod.HasOpenGenericParams)
-				{
-					Linker.Link(LinkType.AbsoluteAddress, NativePatchType, propertyDefSymbol, writer2.GetPosition(), Metadata.MethodDefinition + property.GetterMethod.FullName, 0);
-				}
-				writer2.WriteZeroBytes(NativePointerSize);
-
-				// 6. Pointer to Setter Method Definition
-				if (property.SetterMethod != null && property.SetterMethod.HasImplementation && !property.SetterMethod.HasOpenGenericParams)
-				{
-					Linker.Link(LinkType.AbsoluteAddress, NativePatchType, propertyDefSymbol, writer2.GetPosition(), Metadata.MethodDefinition + property.SetterMethod.FullName, 0);
-				}
-				writer2.WriteZeroBytes(NativePointerSize);
-			}
-			else
+			// 5. Pointer to Getter Method Definition
+			if (property.GetterMethod != null && property.GetterMethod.HasImplementation && !property.GetterMethod.HasOpenGenericParams)
 			{
-				// Fill 5 and 6 with zeros.
-				writer.WriteZeroBytes(NativePointerSize * 2);
+				Linker.Link(LinkType.AbsoluteAddress, NativePatchType, propertyDefSymbol, writer2.GetPosition(), Metadata.MethodDefinition + property.GetterMethod.FullName, 0);
 			}
+			writer2.WriteZeroBytes(NativePointerSize);
+
+			// 6. Pointer to Setter Method Definition
+			if (property.SetterMethod != null && property.SetterMethod.HasImplementation && !property.SetterMethod.HasOpenGenericParams)
+			{
+				Linker.Link(LinkType.AbsoluteAddress, NativePatchType, propertyDefSymbol, writer2.GetPosition(), Metadata.MethodDefinition + property.SetterMethod.FullName, 0);
+			}
+			writer2.WriteZeroBytes(NativePointerSize);
 
 			// Add pointer to properties table
 			Linker.Link(LinkType.AbsoluteAddress, NativePatchType, propertiesTableSymbol, writer.GetPosition(), propertyDefSymbol, 0);
@@ -570,7 +592,7 @@ public sealed class MetadataStage : BaseCompilerStage
 		var methodNameSymbol = EmitStringWithLength(Metadata.NameString + method.FullName, method.FullName);
 
 		// Emit method table
-		methodTableSymbol = Linker.DefineSymbol(symbolName, SectionKind.ROData, TypeLayout.NativePointerAlignment, ((uint)method.Signature.Parameters.Count + 9) * NativePointerSize);
+		methodTableSymbol = Linker.DefineSymbol(symbolName, SectionKind.ROData, TypeLayout.NativePointerAlignment, ((uint)method.Signature.Parameters.Count + 12) * NativePointerSize);
 		var writer = new BinaryWriter(methodTableSymbol.Stream);
 
 		// 1. Pointer to Name
@@ -611,14 +633,23 @@ public sealed class MetadataStage : BaseCompilerStage
 		}
 		writer.WriteZeroBytes(NativePointerSize);
 
-		// 8. Pointer to GC Tracking information
-		// TODO: This has yet to be designed.
+		// 8. Pointer to GC Data
+		if (targetMethodData.HasCode && (targetMethodData.SafePointEntries.Count > 0 || targetMethodData.GCStackEntries.Count > 0))
+		{
+			Linker.Link(LinkType.AbsoluteAddress, NativePatchType, methodTableSymbol, writer.GetPosition(), Metadata.GCData + targetMethodData.Method.FullName, 0);
+		}
 		writer.WriteZeroBytes(NativePointerSize);
 
 		// 9. Number of Parameters
 		writer.Write((uint)method.Signature.Parameters.Count, NativePointerSize);
 
-		// 10. Pointers to Parameter Definitions
+		// 10. Exception dispatch context slot offset
+		writer.Write(targetMethodData.ExceptionDispatchContextOffset, NativePointerSize);
+
+		// 11. Exception dispatch object slot offset
+		writer.Write(targetMethodData.ExceptionDispatchObjectOffset, NativePointerSize);
+
+		// 12. Pointers to Parameter Definitions
 		foreach (var parameter in method.Signature.Parameters)
 		{
 			// Create definition and get the symbol
@@ -628,6 +659,13 @@ public sealed class MetadataStage : BaseCompilerStage
 			Linker.Link(LinkType.AbsoluteAddress, NativePatchType, methodTableSymbol, writer.GetPosition(), parameterDefinitionSymbol, 0);
 			writer.WriteZeroBytes(NativePointerSize);
 		}
+
+		// 13. Pointer to exception funclet range table, after parameter definitions
+		if (targetMethodData.ExceptionFuncletRegions.Count > 0 && targetMethodData.HasCode)
+		{
+			Linker.Link(LinkType.AbsoluteAddress, NativePatchType, methodTableSymbol, writer.GetPosition(), Metadata.ExceptionFuncletTable + targetMethodData.Method.FullName, 0);
+		}
+		writer.WriteZeroBytes(NativePointerSize);
 
 		return methodTableSymbol;
 	}

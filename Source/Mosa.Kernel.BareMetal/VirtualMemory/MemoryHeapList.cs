@@ -8,6 +8,10 @@ public struct MemoryHeapList
 {
 	private readonly Pointer Pointer;
 
+	private static uint EntrySize => (uint)Pointer.Size + sizeof(uint) * 2;
+
+	public static uint MaximumHeaps => (Page.Size - sizeof(uint)) / EntrySize;
+
 	public MemoryHeapList(Pointer entry)
 	{
 		Pointer = entry;
@@ -21,6 +25,6 @@ public struct MemoryHeapList
 
 	public MemoryHeap GetHeapEntry(uint index)
 	{
-		return new MemoryHeap(Pointer + sizeof(uint) + Pointer.Size * 2 * index);
+		return new MemoryHeap(Pointer + sizeof(uint) + EntrySize * index);
 	}
 }

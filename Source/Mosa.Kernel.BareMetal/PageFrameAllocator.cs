@@ -1,11 +1,13 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System;
+using System.Threading;
 using Mosa.Kernel.BareMetal.BootMemory;
 using Mosa.Runtime;
 
 namespace Mosa.Kernel.BareMetal;
 
+[NoSafePoint]
 public static class PageFrameAllocator
 {
 	#region Public Members
@@ -14,13 +16,15 @@ public static class PageFrameAllocator
 
 	public static uint UsedPages { get; private set; }
 
+	public static uint FreePages { get; private set; }
+
 	#endregion Public Members
 
 	#region Private Members
 
 	private static BitMapIndexTable BitMapIndexTable;
 
-	private static Pointer AvailableMemory;
+	private static Pointer PhysicalMemoryEnd;
 
 	private static uint MinimumAvailablePage;
 	private static uint MaximumAvailablePage;
@@ -28,6 +32,7 @@ public static class PageFrameAllocator
 	private static uint MaximumReservedPage;
 
 	private static uint SearchNextStartPage;
+	private static int allocatorLock;
 
 	#endregion Private Members
 
@@ -35,15 +40,23 @@ public static class PageFrameAllocator
 
 	public static void Setup()
 	{
-		Debug.WriteLine("PageFrameAllocator:Setup()");
+		Debug.WriteLineM1("D", "memory", "page_frame_allocator.setup.begin");
 
 		var bitMapIndexPage = BootPageAllocator.AllocatePage();
 		BitMapIndexTable = new BitMapIndexTable(bitMapIndexPage);
 
-		AvailableMemory = BootMemoryMap.GetAvailableMemory();
+		PhysicalMemoryEnd = BootMemoryMap.GetPhysicalMemoryEnd();
 
-		TotalPages = (uint)(AvailableMemory.ToUInt64() / Page.Size);
-		var bitMapCount = TotalPages / (Page.Size * 8);
+		if (!BootMemoryMapMath.TryGetTotalPages(PhysicalMemoryEnd.ToUInt64(), Page.Size, out var totalPages))
+			Debug.Fatal();
+		TotalPages = totalPages;
+		var pagesPerBitMap = Page.Size * 8;
+		var bitMapCount = TotalPages / pagesPerBitMap;
+		if (TotalPages % pagesPerBitMap != 0)
+			bitMapCount++;
+
+		if (bitMapCount > Page.Size / (uint)Pointer.Size)
+			Debug.Fatal();
 
 		for (var i = 0u; i < bitMapCount; i++)
 		{
@@ -68,21 +81,16 @@ public static class PageFrameAllocator
 			if (!entry.IsAvailable)
 				continue;
 
-			var start = Alignment.AlignUp(entry.StartAddress.ToInt64(), Page.Size);
-			var end = Alignment.AlignDown(entry.EndAddress.ToInt64(), Page.Size);
-
-			var pages = (uint)(end - start) / Page.Size;
-
-			if (pages <= 0)
+			if (!BootMemoryMapMath.TryGetAvailablePageRange(entry.StartAddress.ToUInt64(), entry.Size, Page.Size, TotalPages,
+				out var startPage, out var pages))
 				continue;
 
-			var startPage = (uint)(start / Page.Size);
 			var endPage = startPage + pages - 1;
 
 			MinimumAvailablePage = Math.Min(MinimumAvailablePage, startPage);
 			MaximumAvailablePage = Math.Max(MaximumAvailablePage, endPage);
 
-			Debug.WriteLine(" > available: ", startPage, " - ", endPage);
+			Debug.WriteLineM1("D", "memory", "page_range.available", "start", startPage, "end", endPage);
 
 			SetPageBitMapEntry(startPage, pages, true);
 		}
@@ -95,33 +103,15 @@ public static class PageFrameAllocator
 			if (entry.IsAvailable)
 				continue;
 
-			var start = Alignment.AlignDown(entry.StartAddress.ToInt64(), Page.Size);
-			var end = Alignment.AlignUp(entry.EndAddress.ToInt64(), Page.Size);
-
-			var pages = (uint)(end - start) / Page.Size;
-
-			if (pages <= 0)
+			if (!BootMemoryMapMath.TryGetReservedPageRange(entry.StartAddress.ToUInt64(), entry.Size, Page.Size, TotalPages,
+				out var startPage, out var pages))
 				continue;
 
-			var startPage = (uint)(start / Page.Size);
 			var endPage = startPage + pages - 1;
-
 			MinimumReservedPage = Math.Min(MinimumReservedPage, startPage);
 			MaximumReservedPage = Math.Max(MaximumReservedPage, endPage);
 
-			if (MinimumAvailablePage >= startPage && MinimumAvailablePage <= endPage)
-				MinimumAvailablePage = endPage + 1;
-
-			if (MaximumAvailablePage >= startPage && MaximumAvailablePage <= endPage)
-				MaximumAvailablePage = startPage - 1;
-
-			if (startPage >= TotalPages)
-				continue;
-
-			if (endPage > TotalPages)
-				pages = TotalPages - startPage;
-
-			Debug.WriteLine(" > reserved: ", startPage, " - ", endPage);
+			Debug.WriteLineM1("D", "memory", "page_range.reserved", "start", startPage, "end", endPage);
 
 			SetPageBitMapEntry(startPage, pages, false);
 		}
@@ -129,12 +119,48 @@ public static class PageFrameAllocator
 		SearchNextStartPage = MinimumAvailablePage;
 
 		ReserveMemory();
+		FreePages = CountFreePages();
+		Debug.WriteLineM1("I", "memory", "page_frame_allocator.ready", "total_pages", TotalPages, "free_pages", FreePages);
 	}
 
 	public static void Release(Pointer page, uint count)
 	{
-		SetPageBitMapEntry((uint)page.ToInt64() / Page.Size, count, true);
-		UsedPages--;
+		var state = Lock();
+		try
+		{
+			ReleaseLocked(page, count);
+		}
+		finally
+		{
+			Unlock(state);
+		}
+	}
+
+	private static void ReleaseLocked(Pointer page, uint count)
+	{
+		if (page.IsNull || count == 0 || count > UsedPages || page.ToUInt64() % Page.Size != 0)
+			Debug.Fatal();
+
+		var start = ConvertToPageNumber(page);
+		if (start >= TotalPages || count > TotalPages - start)
+			Debug.Fatal();
+
+		if (Platform.IsPageFrameReleaseProtected(page, count))
+		{
+			Debug.WriteLine("PageFrameAllocator: refusing release of protected platform memory");
+			Debug.WriteLineM1("E", "memory", "page_frame.release_protected", "address", page, "pages", count);
+			Debug.Fatal();
+		}
+
+		for (var index = start; index < start + count; index++)
+		{
+			if (!IsPageAllocated(index))
+				Debug.Fatal();
+		}
+
+		SetPageBitMapEntry(start, count, true);
+		UsedPages -= count;
+		FreePages += count;
 	}
 
 	public static Pointer Allocate()
@@ -144,8 +170,8 @@ public static class PageFrameAllocator
 
 	public static Pointer Allocate(uint count, uint alignment = 1)
 	{
-		Debug.WriteLine("PageFrameAllocator::Allocate()");
-		Debug.WriteLine(" > Reserve Pages: ", count);
+		//Debug.WriteLine("PageFrameAllocator::Allocate()");
+		//Debug.WriteLine(" > Reserve Pages: ", count);
 
 		if (count == 0)
 			return Pointer.Zero;
@@ -153,11 +179,24 @@ public static class PageFrameAllocator
 		if (alignment == 0)
 			alignment = 1;
 
-		// TODO: Acquire lock
+		var state = Lock();
+		try
+		{
+			return AllocateLocked(count, alignment);
+		}
+		finally
+		{
+			Unlock(state);
+		}
+	}
 
+	private static Pointer AllocateLocked(uint count, uint alignment)
+	{
 		var start = SearchNextStartPage;
 		var at = start;
 		var wrap = false;
+		var alignmentMask = alignment - 1;
+		var powerOfTwoAlignment = (alignment & alignmentMask) == 0;
 
 		while (true)
 		{
@@ -165,23 +204,34 @@ public static class PageFrameAllocator
 
 			//Debug.WriteLine(" > @ ", at);
 
-			if (at % alignment != 0)
+			if (at > MaximumAvailablePage || count - 1 > MaximumAvailablePage - at)
 			{
-				// not aligned
+				restartAt = MaximumAvailablePage + 1;
+			}
+			else if (powerOfTwoAlignment ? (at & alignmentMask) != 0 : at % alignment != 0)
+			{
 				// todo - skip to next aligned address rather then just increment
 				restartAt = at + 1;
 			}
 			else if (CheckFreePage32(at, count, out restartAt))
 			{
 				// found space!
-				SetPageBitMapEntry(at, count, true);
+				if (UsedPages > TotalPages || count > TotalPages - UsedPages)
+					Debug.Fatal();
+
+				SetPageBitMapEntry(at, count, false);
 
 				SearchNextStartPage = restartAt;
-				UsedPages++;
+				UsedPages += count;
+				FreePages -= count;
 
-				Debug.WriteLine(" > Return: ", new Hex(at));
+				//Debug.WriteLine(" > Return: ", new Hex(at));
 
-				return new Pointer(at * Page.Size);
+				var address = (ulong)at * Page.Size;
+				if (address > ulong.MaxValue - (ulong)(count - 1) * Page.Size || address + (ulong)count * Page.Size > PhysicalMemoryEnd.ToUInt64() ||
+					Pointer.Size == 4 && address + (ulong)count * Page.Size > BootPhysicalRange.X86AddressSpaceSize)
+					Debug.Fatal();
+				return new Pointer(address);
 			}
 			else
 			{
@@ -190,12 +240,14 @@ public static class PageFrameAllocator
 
 			if (restartAt > MaximumAvailablePage || restartAt > TotalPages)
 			{
-				// warp around to the start of the bitmap
+				// Wrap around to the start of the bitmap.
 				restartAt = MinimumAvailablePage;
 
 				if (wrap)
 				{
-					Debug.Kill();
+					Debug.WriteLine("PageFrameAllocator: no suitable physical frames");
+					Debug.WriteLineM1("E", "memory", "page_frame.allocation_failed", "pages", count, "alignment", alignment);
+					Debug.Fatal();
 				}
 
 				wrap = true;
@@ -206,7 +258,7 @@ public static class PageFrameAllocator
 				// looped around in the search
 				// quit, as there are no free pages
 
-				Debug.WriteLine(" > return: Zero");
+				Debug.WriteLineM1("E", "memory", "page_frame.allocation_failed");
 				Debug.Fatal();
 
 				return Pointer.Zero;
@@ -218,17 +270,59 @@ public static class PageFrameAllocator
 
 	public static void ReservePage(uint page)
 	{
-		SetPageBitMapEntry(page, 1, false);
+		ReservePages(page, 1);
 	}
 
 	public static void ReservePages(uint pages, uint count)
 	{
-		SetPageBitMapEntry(pages, count, false);
+		var state = Lock();
+		try
+		{
+			if (count == 0)
+				return;
+			if (pages >= TotalPages || count > TotalPages - pages)
+				Debug.Fatal();
+
+			var newlyReserved = 0u;
+			for (var index = pages; index < pages + count; index++)
+			{
+				if (!IsPageAllocated(index))
+					newlyReserved++;
+			}
+
+			if (newlyReserved > FreePages)
+				Debug.Fatal();
+			SetPageBitMapEntry(pages, count, false);
+			FreePages -= newlyReserved;
+		}
+		finally
+		{
+			Unlock(state);
+		}
+	}
+
+	private static uint Lock()
+	{
+		var state = Platform.Interrupt.SaveAndDisable();
+		while (Interlocked.CompareExchange(ref allocatorLock, 1, 0) != 0)
+		{
+			Platform.Interrupt.ServicePendingShootdown();
+		}
+		return state;
+	}
+
+	private static void Unlock(uint state)
+	{
+		Interlocked.Exchange(ref allocatorLock, 0);
+		Platform.Interrupt.Restore(state);
 	}
 
 	public static uint ConvertToPageNumber(Pointer page)
 	{
-		return (uint)page.ToUInt64() % Page.Size;
+		var pageNumber = page.ToUInt64() / Page.Size;
+		if (pageNumber >= TotalPages || pageNumber > uint.MaxValue)
+			Debug.Fatal();
+		return (uint)pageNumber;
 	}
 
 	#endregion Public API
@@ -237,6 +331,12 @@ public static class PageFrameAllocator
 
 	private static void SetPageBitMapEntry(uint start, uint count, bool set)
 	{
+		if (count == 0)
+			return;
+
+		if (start >= TotalPages || count > TotalPages - start)
+			Debug.Fatal();
+
 		var at = start;
 
 		// TODO: Acquire lock
@@ -249,7 +349,7 @@ public static class PageFrameAllocator
 
 			var bitmap = BitMapIndexTable.GetBitMapEntry(index);
 
-			if (at % 64 == 0 && count >= 64 && bitoffset < (4096 - 64))
+			if (at % 64 == 0 && count >= 64 && bitoffset <= (32768 - 64))
 			{
 				// 64 bit update
 				bitmap.Store64(offset, set ? ulong.MaxValue : 0);
@@ -257,7 +357,7 @@ public static class PageFrameAllocator
 				at += 64;
 				count -= 64;
 			}
-			else if (at % 32 == 0 && count >= 32 && bitoffset < (4096 - 32))
+			else if (at % 32 == 0 && count >= 32 && bitoffset <= (32768 - 32))
 			{
 				// 32 bit update
 				bitmap.Store32(offset, set ? uint.MaxValue : 0);
@@ -265,7 +365,7 @@ public static class PageFrameAllocator
 				at += 32;
 				count -= 32;
 			}
-			else if (at % 8 == 0 && count >= 8 && bitoffset < (4096 - 8))
+			else if (at % 8 == 0 && count >= 8 && bitoffset <= (32768 - 8))
 			{
 				// 8 bit update
 				bitmap.Store8(offset, set ? byte.MaxValue : (byte)0);
@@ -291,6 +391,28 @@ public static class PageFrameAllocator
 		}
 	}
 
+	private static bool IsPageAllocated(uint page)
+	{
+		var index = page >> 15;
+		var bitoffset = page & 0x7FFF;
+		var bitmap = BitMapIndexTable.GetBitMapEntry(index);
+		var value = bitmap.Load8(bitoffset >> 3);
+		return (value & (1 << (int)(page & 0b111))) == 0;
+	}
+
+	private static uint CountFreePages()
+	{
+		var count = 0u;
+
+		for (var page = 0u; page < TotalPages; page++)
+		{
+			if (!IsPageAllocated(page))
+				count++;
+		}
+
+		return count;
+	}
+
 	private static bool CheckFreePage32(uint at, uint count, out uint next)
 	{
 		next = at;
@@ -306,7 +428,9 @@ public static class PageFrameAllocator
 
 			var startbit = at & 0b11111;       // 0x1F = 5 bits on
 
-			var bitlen = Math.Min(32 - startbit, count);    // NOTE: 32bit specific
+			// This search also runs in the page-fault handler; avoid safepoint-capable helpers on its normal path.
+			var availableBits = 32 - startbit;
+			var bitlen = availableBits <= count ? availableBits : count;
 			var mask = bitlen == 32 ? uint.MaxValue : (~(uint.MaxValue << (int)bitlen)) << (int)startbit; // NOTE: 32bit specific
 
 			var bitmap = BitMapIndexTable.GetBitMapEntry(index); // NOTE: 32bit specific
@@ -314,7 +438,8 @@ public static class PageFrameAllocator
 
 			var maskvalue = (~value) & mask;
 
-			Debug.Assert(bitlen != 0, "PhysicalPageAllocator::CheckFreePage32() -> bitlen != 0");
+			if (bitlen == 0)
+				Debug.Assert(false, "PhysicalPageAllocator::CheckFreePage32() -> bitlen != 0");
 
 			if (maskvalue == 0)
 			{
@@ -341,7 +466,11 @@ public static class PageFrameAllocator
 
 		// Reserve Boot Page Allocator
 		var region = Platform.GetBootReservedRegion();
-		SetPageBitMapEntry((uint)(region.Address.ToInt64() / Page.Size), ((uint)region.Size / Page.Size) + 1, false);
+		var startPage = (uint)(region.Address.ToUInt64() / Page.Size);
+		var pageCount = (uint)(region.Size / Page.Size);
+		if (startPage >= TotalPages || pageCount > TotalPages - startPage)
+			Debug.Fatal();
+		SetPageBitMapEntry(startPage, pageCount, false);
 
 		// Reserve first 24MB (wide enough to cover initial stack and kernel)
 		SetPageBitMapEntry(0, 24 * 1024 * 1024 / Page.Size, false);

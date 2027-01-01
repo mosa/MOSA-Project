@@ -9,15 +9,16 @@ namespace Mosa.Compiler.x86.Transforms.FixedRegisters;
 /// </summary>
 public sealed class Out16 : BaseTransform
 {
-	public Out16() : base(X86.Out16, TransformType.Manual | TransformType.Transform)
+	public static readonly Out16 Instance = new();
+
+	private Out16() : base(X86.Out16, TransformType.Manual | TransformType.Transform)
 	{
 	}
 
 	public override bool Match(Context context, Transform transform)
 	{
-		if (context.Operand1.IsPhysicalRegister
+		if (PortOperand.IsEncodable(context.Operand1)
 			&& context.Operand2.IsPhysicalRegister
-			&& (context.Operand1.Register == CPURegister.EDX || context.Operand1.IsConstant)
 			&& context.Operand2.Register == CPURegister.EAX)
 			return false;
 
@@ -30,10 +31,18 @@ public sealed class Out16 : BaseTransform
 		var operand2 = context.Operand2;
 
 		var eax = transform.PhysicalRegisters.Allocate32(CPURegister.EAX);
-		var edx = transform.PhysicalRegisters.Allocate32(CPURegister.EDX);
 
-		context.SetInstruction(X86.Mov32, edx, operand1);
-		context.AppendInstruction(X86.Mov32, eax, operand2);
-		context.AppendInstruction(X86.Out16, null, edx, eax);
+		if (PortOperand.IsImmediate(operand1))
+		{
+			context.SetInstruction(X86.Mov32, eax, operand2);
+			context.AppendInstruction(X86.Out16, null, operand1, eax);
+		}
+		else
+		{
+			var edx = transform.PhysicalRegisters.Allocate32(CPURegister.EDX);
+			context.SetInstruction(X86.Mov32, edx, operand1);
+			context.AppendInstruction(X86.Mov32, eax, operand2);
+			context.AppendInstruction(X86.Out16, null, edx, eax);
+		}
 	}
 }

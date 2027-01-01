@@ -1,5 +1,6 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System;
 using Mosa.DeviceSystem.Framework;
 using Mosa.DeviceSystem.HardwareAbstraction;
 using Mosa.DeviceSystem.Misc;
@@ -20,14 +21,15 @@ public class VirtIODevice
 	private readonly uint devOff;
 	private readonly ConstrainedPointer notifyCapabilityBar;
 	private readonly uint notifyCapabilityOffset;
+	private readonly uint notifyCapabilitySize;
 	private readonly uint notifyOffMultiplier;
-
-	private Pointer buffer;
-	private Pointer status;
+	private readonly uint commonConfigurationSize;
+	private ConstrainedPointer isrCapabilityBar;
+	private uint isrCapabilityOffset;
+	private bool isrCapabilityFound;
+	private readonly Pointer responseBuffer;
 
 	public bool Initialized { get; private set; }
-
-	public uint DeviceFeatures { get; private set; }
 
 	public VirtIOQueue[] VirtQueues { get; private set; }
 
@@ -35,18 +37,23 @@ public class VirtIODevice
 
 	public uint DeviceConfigurationOffset { get; private set; }
 
+	public uint DeviceConfigurationSize { get; private set; }
+
 	public VirtIODevice(Device device)
 	{
 		devName = device.Name;
 		configuration = (PCIDeviceConfiguration)device.Configuration;
+		pciController = configuration.Controller;
 
 		if (configuration.RevisionID < 1)
-		{
-			HAL.DebugWriteLine($"[{devName}] pci revision id mismatch; abort");
-			return;
-		}
+			throw new InvalidOperationException($"[{devName}] unsupported VirtIO PCI revision");
 
-		pciController = configuration.Controller;
+		if (configuration.Capabilities == null)
+			throw new InvalidOperationException($"[{devName}] VirtIO PCI capabilities are missing");
+
+		var commonFound = false;
+		var notifyFound = false;
+		var deviceFound = false;
 
 		foreach (var capability in configuration.Capabilities)
 		{
@@ -54,76 +61,74 @@ public class VirtIODevice
 				continue;
 
 			var configType = pciController.ReadConfig8(configuration, (byte)(capability.Offset + 3));
+			if (configType != VirtIOConfigurationCapabilities.Common && configType != VirtIOConfigurationCapabilities.Notify
+				&& configType != VirtIOConfigurationCapabilities.ISR && configType != VirtIOConfigurationCapabilities.Device)
+				continue;
 			var bar = pciController.ReadConfig8(configuration, (byte)(capability.Offset + 4));
 			var offset = pciController.ReadConfig32(configuration, (byte)(capability.Offset + 8));
 
+			if (bar >= configuration.BaseAddresses.Length)
+				throw new InvalidOperationException($"[{devName}] invalid VirtIO PCI BAR index");
+
+			var pciBar = configuration.BaseAddresses[bar];
+			if (pciBar == null || pciBar.Region != AddressType.Memory)
+				throw new InvalidOperationException($"[{devName}] VirtIO capability BAR is not memory-mapped");
+
 			switch (configType)
 			{
-				case VirtIOConfigurationCapabilities.Common:
-					{
-						var pciBar = configuration.BaseAddresses[bar];
-
-						if (pciBar.Region == AddressType.Memory)
-						{
-							devBar = HAL.GetPhysicalMemory(pciBar.Address, pciBar.Size);
-							devOff = offset;
-						}
-						else
-						{
-							HAL.DebugWriteLine("[" + devName + "] common configuration bar is io; abort");
-							return;
-						}
-
-						break;
-					}
-				case VirtIOConfigurationCapabilities.Notify:
-					{
-						var pciBar = configuration.BaseAddresses[bar];
-
-						if (pciBar.Region == AddressType.Memory)
-						{
-							notifyCapabilityBar = HAL.GetPhysicalMemory(pciBar.Address, pciBar.Size);
-							notifyCapabilityOffset = offset;
-						}
-						else
-						{
-							HAL.DebugWriteLine("[" + devName + "] notify configuration bar is io; abort");
-							return;
-						}
-
-						notifyOffMultiplier = pciController.ReadConfig32(configuration, (byte)(capability.Offset + 16));
-						break;
-					}
-				case VirtIOConfigurationCapabilities.ISR: break;
+			case VirtIOConfigurationCapabilities.Common:
+				var commonSize = pciController.ReadConfig32(configuration, (byte)(capability.Offset + 12));
+				if (offset > pciBar.Size || commonSize < 56 || commonSize > pciBar.Size - offset)
+					throw new InvalidOperationException($"[{devName}] invalid VirtIO common configuration range");
+				devBar = HAL.GetPhysicalMemory(pciBar.Address, pciBar.Size);
+				devOff = offset;
+				commonConfigurationSize = commonSize;
+				commonFound = true;
+				break;
+			case VirtIOConfigurationCapabilities.Notify:
+				var notifySize = pciController.ReadConfig32(configuration, (byte)(capability.Offset + 12));
+				if (offset > pciBar.Size || notifySize < 2 || notifySize > pciBar.Size - offset)
+					throw new InvalidOperationException($"[{devName}] invalid VirtIO notify configuration range");
+				notifyCapabilityBar = HAL.GetPhysicalMemory(pciBar.Address, pciBar.Size);
+				notifyCapabilityOffset = offset;
+				notifyCapabilitySize = notifySize;
+				notifyOffMultiplier = pciController.ReadConfig32(configuration, (byte)(capability.Offset + 16));
+				notifyFound = true;
+				break;
+				case VirtIOConfigurationCapabilities.ISR:
+					if (offset >= pciBar.Size)
+						throw new InvalidOperationException($"[{devName}] invalid VirtIO ISR capability offset");
+					isrCapabilityBar = HAL.GetPhysicalMemory(pciBar.Address, pciBar.Size);
+					isrCapabilityOffset = offset;
+					isrCapabilityFound = true;
+					break;
 				case VirtIOConfigurationCapabilities.Device:
-					{
-						var pciBar = configuration.BaseAddresses[bar];
-
-						if (pciBar.Region == AddressType.Memory)
-						{
-							DeviceConfigurationPointer = HAL.GetPhysicalMemory(pciBar.Address, pciBar.Size);
-							DeviceConfigurationOffset = offset;
-						}
-						else
-						{
-							HAL.DebugWriteLine("[" + devName + "] device configuration bar is io; abort");
-							return;
-						}
-
-						break;
-					}
-				case VirtIOConfigurationCapabilities.PCI: break;
-				case VirtIOConfigurationCapabilities.SharedMemory: break;
-				case VirtIOConfigurationCapabilities.Vendor: break;
+					var deviceConfigurationSize = pciController.ReadConfig32(configuration, (byte)(capability.Offset + 12));
+					if (offset > pciBar.Size || deviceConfigurationSize == 0 || deviceConfigurationSize > pciBar.Size - offset)
+						throw new InvalidOperationException($"[{devName}] invalid VirtIO device configuration range");
+					DeviceConfigurationPointer = HAL.GetPhysicalMemory(pciBar.Address, pciBar.Size);
+					DeviceConfigurationOffset = offset;
+					DeviceConfigurationSize = deviceConfigurationSize;
+					deviceFound = true;
+					break;
 			}
 		}
 
-		buffer = GC.AllocateObject(512); // FIXME - Not a GC object
-		status = GC.AllocateObject(1); // FIXME
+		if (!commonFound || !notifyFound || !deviceFound)
+			throw new InvalidOperationException($"[{devName}] required VirtIO PCI capabilities are missing");
 
-		Internal.MemorySet(buffer, 0, 512);
+		responseBuffer = HAL.AllocateDmaMemory(512, 16).Address;
+	}
 
-		status.Store8(0, 0);
+	[NoSafePoint]
+	public byte ReadInterruptStatus() => isrCapabilityFound ? isrCapabilityBar.Read8(isrCapabilityOffset) : (byte)0;
+
+	public byte ReadConfigurationGeneration()
+	{
+		if (commonConfigurationSize <= VirtIOPCICommonConfiguration.ConfigGeneration)
+			throw new InvalidOperationException($"[{devName}] VirtIO common configuration omits the generation field");
+
+		return devBar.Read8(devOff + VirtIOPCICommonConfiguration.ConfigGeneration);
 	}
 
 	public void StartInitialize()
@@ -132,21 +137,25 @@ public class VirtIODevice
 			return;
 
 		devBar.Write8(devOff + VirtIOPCICommonConfiguration.DeviceStatus, VirtIOFlags.Reset);
-
 		while (devBar.Read8(devOff + VirtIOPCICommonConfiguration.DeviceStatus) != VirtIOFlags.Reset) { }
 
-		devBar.Write8(devOff + VirtIOPCICommonConfiguration.DeviceStatus, (byte)(devBar.Read8(devOff + VirtIOPCICommonConfiguration.DeviceStatus) | VirtIOFlags.Acknowledge));
-		devBar.Write8(devOff + VirtIOPCICommonConfiguration.DeviceStatus, (byte)(devBar.Read8(devOff + VirtIOPCICommonConfiguration.DeviceStatus) | VirtIOFlags.Driver));
-
-		DeviceFeatures = devBar.Read32(devOff + VirtIOPCICommonConfiguration.DeviceFeature);
+		devBar.Write8(devOff + VirtIOPCICommonConfiguration.DeviceStatus, VirtIOFlags.Acknowledge);
+		devBar.Write8(devOff + VirtIOPCICommonConfiguration.DeviceStatus, VirtIOFlags.Acknowledge | VirtIOFlags.Driver);
 	}
 
-	public void SelectFeatures(uint features)
+	public uint ReadDeviceFeatures(uint featureSelect)
+	{
+		devBar.Write32(devOff + VirtIOPCICommonConfiguration.DeviceFeatureSelect, featureSelect);
+		return devBar.Read32(devOff + VirtIOPCICommonConfiguration.DeviceFeature);
+	}
+
+	public void SelectFeatures(uint featureSelect, uint features)
 	{
 		if (Initialized)
-			return;
+			throw new InvalidOperationException($"[{devName}] cannot change features after initialization");
 
-		devBar.Write32(devOff + VirtIOPCICommonConfiguration.DeviceFeatureSelect, features);
+		devBar.Write32(devOff + VirtIOPCICommonConfiguration.DriverFeatureSelect, featureSelect);
+		devBar.Write32(devOff + VirtIOPCICommonConfiguration.DriverFeature, features);
 	}
 
 	public void EndInitialize()
@@ -154,15 +163,12 @@ public class VirtIODevice
 		if (Initialized)
 			return;
 
-		var featuresOk = (byte)(devBar.Read8(devOff + 20) | VirtIOFlags.FeaturesOk);
+		var featuresOk = (byte)(devBar.Read8(devOff + VirtIOPCICommonConfiguration.DeviceStatus) | VirtIOFlags.FeaturesOk);
 
 		devBar.Write8(devOff + VirtIOPCICommonConfiguration.DeviceStatus, featuresOk);
 
 		if (devBar.Read8(devOff + VirtIOPCICommonConfiguration.DeviceStatus) != featuresOk)
-		{
-			HAL.DebugWriteLine("[" + devName + "] device does not support accepted features; abort");
-			return;
-		}
+			throw new InvalidOperationException($"[{devName}] device rejected negotiated features");
 
 		var queues = devBar.Read16(devOff + VirtIOPCICommonConfiguration.NumQueues);
 
@@ -185,7 +191,7 @@ public class VirtIODevice
 
 			devBar.Write64(devOff + VirtIOPCICommonConfiguration.QueueDesc, queueBufferAddress);
 			devBar.Write64(devOff + VirtIOPCICommonConfiguration.QueueDriver, queueBufferAddress + queue.DescriptorSize);
-			devBar.Write64(devOff + VirtIOPCICommonConfiguration.QueueDevice, queueBufferAddress + queue.AvailableSize);
+			devBar.Write64(devOff + VirtIOPCICommonConfiguration.QueueDevice, queueBufferAddress + queue.UsedOffset);
 			devBar.Write16(devOff + VirtIOPCICommonConfiguration.QueueEnable, 1);
 
 			VirtQueues[i] = queue;
@@ -205,36 +211,40 @@ public class VirtIODevice
 	public void NotifyQueue(ushort queue)
 	{
 		devBar.Write16(devOff + VirtIOPCICommonConfiguration.QueueSelect, queue);
-
 		var queueNotifyOff = devBar.Read16(devOff + VirtIOPCICommonConfiguration.QueueNotifyOff);
-		var offset = (byte)(notifyCapabilityOffset + queueNotifyOff * notifyOffMultiplier);
+		var relativeOffset = (ulong)queueNotifyOff * notifyOffMultiplier;
+		if (relativeOffset + 2 > notifyCapabilitySize || relativeOffset > uint.MaxValue - notifyCapabilityOffset)
+			throw new InvalidOperationException($"[{devName}] VirtIO queue notification is outside its capability");
 
-		notifyCapabilityBar.Write16(notifyCapabilityOffset + offset, queue);
+		var offset = notifyCapabilityOffset + (uint)relativeOffset;
+		if (offset > notifyCapabilityBar.Size || notifyCapabilityBar.Size - offset < 2)
+			throw new InvalidOperationException($"[{devName}] VirtIO queue notification is outside its BAR");
+
+		notifyCapabilityBar.Write16(offset, queue);
 	}
 
-	public void SendHeader(ushort queue, Pointer header, uint headerLength)
+	public uint SendRequest(ushort queue, Pointer request, uint requestLength)
 	{
+		if (!Initialized)
+			throw new InvalidOperationException($"[{devName}] VirtIO device is not started");
+
+		if (VirtQueues == null || queue >= VirtQueues.Length || VirtQueues[queue] == null)
+			throw new InvalidOperationException($"[{devName}] VirtIO queue {queue} is unavailable");
+
+		Internal.MemorySet(responseBuffer, 0, 512);
 		var virtQueue = VirtQueues[queue];
-
-		var descriptor = virtQueue.NextDescriptor();
-		virtQueue.DescriptorWrite64(descriptor, VirtIOQueueDescriptor.Phys, header.ToUInt64());
-		virtQueue.DescriptorWrite32(descriptor, VirtIOQueueDescriptor.Len, headerLength);
-		virtQueue.DescriptorWrite16(descriptor, VirtIOQueueDescriptor.Flags, VirtIOQueueDescriptorFlags.HasNext);
-
-		var descriptor2 = virtQueue.NextDescriptor();
-		virtQueue.DescriptorWrite64(descriptor2, VirtIOQueueDescriptor.Phys, buffer.ToUInt64());
-		virtQueue.DescriptorWrite32(descriptor2, VirtIOQueueDescriptor.Len, 512);
-		virtQueue.DescriptorWrite16(descriptor2, VirtIOQueueDescriptor.Flags, VirtIOQueueDescriptorFlags.HasNext | VirtIOQueueDescriptorFlags.Write);
-
-		var descriptor3 = virtQueue.NextDescriptor();
-		virtQueue.DescriptorWrite64(descriptor3, VirtIOQueueDescriptor.Phys, status.ToUInt64());
-		virtQueue.DescriptorWrite32(descriptor3, VirtIOQueueDescriptor.Len, 1);
-		virtQueue.DescriptorWrite16(descriptor3, VirtIOQueueDescriptor.Flags, VirtIOQueueDescriptorFlags.Write);
-
-		virtQueue.SetHead(descriptor);
-
+		var previousUsedIndex = virtQueue.Submit(request, requestLength, responseBuffer, 512);
 		NotifyQueue(queue);
+		virtQueue.WaitForCompletion(previousUsedIndex);
 
-		while (virtQueue.UsedRingRead16(VirtIOQueueUsedRing.Index) == 0) { }
+		return responseBuffer.Load32();
+	}
+
+	/// <summary>Read a field from the most recent synchronous response.</summary>
+	public uint ReadResponse32(uint offset)
+	{
+		if (offset > 508 || (offset & 3) != 0)
+			throw new ArgumentOutOfRangeException(nameof(offset));
+		return responseBuffer.Load32(offset);
 	}
 }

@@ -1,11 +1,17 @@
-﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System;
 using System.Collections.Generic;
+using Mosa.DeviceDriver.VirtIO;
+using Mosa.DeviceDriver.VirtIO.PCI;
 using Mosa.DeviceSystem.Framework;
 using Mosa.DeviceSystem.Framework.Generic;
 using Mosa.DeviceSystem.Framework.ISA;
+using Mosa.DeviceSystem.Framework.MMIO;
 using Mosa.DeviceSystem.Framework.PCI;
+using Mosa.DeviceSystem.HardwareAbstraction;
 using Mosa.DeviceSystem.Misc;
+using Mosa.DeviceDriver.VirtIO.Devices;
 
 namespace Mosa.DeviceDriver;
 
@@ -17,12 +23,156 @@ namespace Mosa.DeviceDriver;
 /// </summary>
 public static class Setup
 {
-	public static List<DeviceDriverRegistryEntry> GetDeviceDriverRegistryEntries() => new List<DeviceDriverRegistryEntry>
+	public static List<DeviceDriverRegistryEntry> GetDeviceDriverRegistryEntries() => CreateDeviceDriverRegistryEntries();
+
+	public static List<DeviceDriverRegistryEntry> GetDeviceDriverRegistryEntries(BaseHardwareAbstraction hal, IVirtIOInitializationWait wait, IVirtIOPciRegionMapper mapper)
+	{
+		if (hal == null)
+			throw new ArgumentNullException(nameof(hal));
+		if (wait == null)
+			throw new ArgumentNullException(nameof(wait));
+		if (mapper == null)
+			throw new ArgumentNullException(nameof(mapper));
+
+		var entries = CreateDeviceDriverRegistryEntries();
+		entries.Add(new PCIDeviceDriverRegistryEntry
+		{
+			Name = "VirtIONet",
+			Platform = hal.PlatformArchitecture,
+			VendorID = 0x1AF4,
+			DeviceID = 0x1041,
+			PCIFields = PCIField.VendorID | PCIField.DeviceID,
+			PollingOnly = true,
+			RequiresLegacyResources = false,
+			HasIRQ = false,
+			Factory = () => new VirtIO.Devices.VirtIONet(hal, wait, mapper)
+		});
+		entries.Add(new PCIDeviceDriverRegistryEntry
+		{
+			Name = "VirtIOGPU",
+			Platform = hal.PlatformArchitecture,
+			VendorID = 0x1AF4,
+			DeviceID = 0x1050,
+			PCIFields = PCIField.VendorID | PCIField.DeviceID,
+			PollingOnly = true,
+			RequiresLegacyResources = false,
+			HasIRQ = false,
+			Factory = () => new VirtIO.Devices.VirtIOGPU(hal, wait, mapper)
+		});
+		return entries;
+	}
+
+	public static List<DeviceDriverRegistryEntry> GetAlternatePciDeviceDriverRegistryEntries(BaseHardwareAbstraction hal, IVirtIOInitializationWait wait, bool includeGpu = false)
+	{
+		if (hal == null)
+			throw new ArgumentNullException(nameof(hal));
+		if (wait == null)
+			throw new ArgumentNullException(nameof(wait));
+
+		var entries = CreateDeviceDriverRegistryEntries();
+		entries.Add(new PCIDeviceDriverRegistryEntry
+		{
+			Name = "VirtIONet",
+			Platform = hal.PlatformArchitecture,
+			VendorID = 0x1AF4,
+			DeviceID = 0x1041,
+			PCIFields = PCIField.VendorID | PCIField.DeviceID,
+			PollingOnly = true,
+			RequiresLegacyResources = false,
+			HasIRQ = false,
+			Factory = () => new VirtIO.Devices.VirtIONet(hal, wait, true)
+		});
+		if (includeGpu)
+			entries.Add(new PCIDeviceDriverRegistryEntry
+			{
+				Name = "VirtIOGPU",
+				Platform = hal.PlatformArchitecture,
+				VendorID = 0x1AF4,
+				DeviceID = 0x1050,
+				PCIFields = PCIField.VendorID | PCIField.DeviceID,
+				PollingOnly = true,
+				RequiresLegacyResources = false,
+				HasIRQ = false,
+				Factory = () => new VirtIO.Devices.VirtIOGPU(hal, wait, true)
+			});
+		return entries;
+	}
+
+	public static List<DeviceDriverRegistryEntry> GetMMIODeviceDriverRegistryEntries(BaseHardwareAbstraction hal, IVirtIOInitializationWait wait, IVirtIODeviceRegisterAccess registerAccess, bool polling = true)
+	{
+		if (hal == null)
+			throw new ArgumentNullException(nameof(hal));
+		if (wait == null)
+			throw new ArgumentNullException(nameof(wait));
+		if (registerAccess == null)
+			throw new ArgumentNullException(nameof(registerAccess));
+
+		return new List<DeviceDriverRegistryEntry>
+		{
+			new MMIODeviceDriverRegistryEntry
+			{
+				Name = "VirtIONet-MMIO",
+				Platform = hal.PlatformArchitecture,
+				DeviceID = 1,
+				MatchVendorID = false,
+				PollingOnly = polling,
+				HasIRQ = !polling,
+				RequiresLegacyResources = false,
+				Factory = () => new VirtIO.Devices.VirtIONet(hal, wait, registerAccess)
+			},
+			new MMIODeviceDriverRegistryEntry
+			{
+				Name = "VirtIOBlock-MMIO",
+				Platform = hal.PlatformArchitecture,
+				DeviceID = 2,
+				MatchVendorID = false,
+				PollingOnly = polling,
+				HasIRQ = !polling,
+				RequiresLegacyResources = false,
+				Factory = () => new VirtIOBlock(hal, wait, registerAccess)
+			},
+			new MMIODeviceDriverRegistryEntry
+			{
+				Name = "VirtIOInput-MMIO",
+				Platform = hal.PlatformArchitecture,
+				DeviceID = 18,
+				MatchVendorID = false,
+				PollingOnly = polling,
+				HasIRQ = !polling,
+				RequiresLegacyResources = false,
+				ConfigurationFactory = configuration => CreateInputDriver(configuration, hal, wait, registerAccess)
+			}
+		};
+	}
+
+	private static BaseDeviceDriver CreateInputDriver(MMIODeviceConfiguration configuration, BaseHardwareAbstraction hal, IVirtIOInitializationWait wait, IVirtIODeviceRegisterAccess registerAccess)
+	{
+		var device = new Device { Configuration = configuration };
+		var runtime = VirtIOFrameworkRuntime.CreateMMIO(device, hal, wait, registerAccess, 18);
+		try
+		{
+			var role = VirtIOInputProtocol.QueryRole(runtime.Transport, out _, out _);
+			return role switch
+			{
+				VirtIOInputRole.Keyboard => new VirtIOInputKeyboard(runtime),
+				VirtIOInputRole.RelativePointer => new VirtIOInputMouse(runtime),
+				_ => throw new NotSupportedException("Unsupported VirtIO input capabilities"),
+			};
+		}
+		catch
+		{
+			runtime.TryDispose(out _);
+			throw;
+		}
+	}
+
+	private static List<DeviceDriverRegistryEntry> CreateDeviceDriverRegistryEntries() => new List<DeviceDriverRegistryEntry>
 	{
 		new GenericDeviceDriverRegistryEntry
 		{
 			Name = "ACPI",
 			Platform = PlatformArchitecture.X86AndX64 | PlatformArchitecture.ARM32,
+			HasIRQ = false,
 			Factory = () => new ACPI.ACPIDriver()
 		},
 
@@ -59,6 +209,7 @@ public static class Setup
 			AutoLoad = true,
 			BasePort = 0x0CF8,
 			PortRange = 8,
+			HasIRQ = false,
 			Factory = () => new ISA.PCIController()
 		},
 
@@ -71,6 +222,7 @@ public static class Setup
 			PortRange = 8,
 			AltBasePort = 0x3F6,
 			AltPortRange = 8,
+			HasIRQ = false,
 			Factory = () => new ISA.IDEController()
 		},
 
@@ -84,6 +236,7 @@ public static class Setup
 			AltBasePort = 0x376,
 			AltPortRange = 8,
 			ForceOption = "ide2",
+			HasIRQ = false,
 			Factory = () => new ISA.IDEController()
 		},
 
@@ -130,6 +283,46 @@ public static class Setup
 
 		new PCIDeviceDriverRegistryEntry
 		{
+			Name = "IntelEthernetController82545EM",
+			Platform = PlatformArchitecture.X86AndX64,
+			VendorID = 0x8086,
+			DeviceID = 0x100F,
+			PCIFields = PCIField.VendorID | PCIField.DeviceID,
+			Factory = () => new PCI.Intel.IntelEthernetController82545EM()
+		},
+
+		new PCIDeviceDriverRegistryEntry
+		{
+			Name = "IntelEthernetController82574L",
+			Platform = PlatformArchitecture.X86AndX64,
+			VendorID = 0x8086,
+			DeviceID = 0x10D3,
+			PCIFields = PCIField.VendorID | PCIField.DeviceID,
+			Factory = () => new PCI.Intel.IntelEthernetController82574L()
+		},
+
+		new PCIDeviceDriverRegistryEntry
+		{
+			Name = "VMwareVMXNET3",
+			Platform = PlatformArchitecture.X86AndX64,
+			VendorID = 0x15AD,
+			DeviceID = 0x07B0,
+			PCIFields = PCIField.VendorID | PCIField.DeviceID,
+			Factory = () => new PCI.VMware.VMwareVMXNET3()
+		},
+
+		new PCIDeviceDriverRegistryEntry
+		{
+			Name = "VirtIOBlock",
+			Platform = PlatformArchitecture.X86AndX64,
+			VendorID = 0x1AF4,
+			DeviceID = 0x1042,
+			PCIFields = PCIField.VendorID | PCIField.DeviceID,
+			Factory = () => new PCI.VirtIO.Devices.VirtIOBlock()
+		},
+
+		new PCIDeviceDriverRegistryEntry
+		{
 			Name = "Intel4SeriesChipsetPCIExpressRootPort",
 			Platform = PlatformArchitecture.X86AndX64,
 			VendorID = 0x8086,
@@ -146,6 +339,58 @@ public static class Setup
 			DeviceID = 0x2E10,
 			PCIFields = PCIField.VendorID | PCIField.DeviceID,
 			Factory = () => new PCI.Intel.Intel4SeriesChipsetPCIExpressRootPort()
+		},
+
+		new PCIDeviceDriverRegistryEntry
+		{
+			Name = "IntelTCOWatchdog",
+			Platform = PlatformArchitecture.X86AndX64,
+			VendorID = 0x8086,
+			DeviceID = 0x3A14,
+			ClassCode = 0x06,
+			SubClassCode = 0x01,
+			PCIFields = PCIField.VendorID | PCIField.DeviceID | PCIField.ClassCode | PCIField.SubClassCode,
+			EnableDevice = false,
+			Factory = () => new PCI.Intel.IntelTCOWatchdog()
+		},
+
+		new PCIDeviceDriverRegistryEntry
+		{
+			Name = "IntelTCOWatchdog",
+			Platform = PlatformArchitecture.X86AndX64,
+			VendorID = 0x8086,
+			DeviceID = 0x3A16,
+			ClassCode = 0x06,
+			SubClassCode = 0x01,
+			PCIFields = PCIField.VendorID | PCIField.DeviceID | PCIField.ClassCode | PCIField.SubClassCode,
+			EnableDevice = false,
+			Factory = () => new PCI.Intel.IntelTCOWatchdog()
+		},
+
+		new PCIDeviceDriverRegistryEntry
+		{
+			Name = "IntelTCOWatchdog",
+			Platform = PlatformArchitecture.X86AndX64,
+			VendorID = 0x8086,
+			DeviceID = 0x3A18,
+			ClassCode = 0x06,
+			SubClassCode = 0x01,
+			PCIFields = PCIField.VendorID | PCIField.DeviceID | PCIField.ClassCode | PCIField.SubClassCode,
+			EnableDevice = false,
+			Factory = () => new PCI.Intel.IntelTCOWatchdog()
+		},
+
+		new PCIDeviceDriverRegistryEntry
+		{
+			Name = "IntelTCOWatchdog",
+			Platform = PlatformArchitecture.X86AndX64,
+			VendorID = 0x8086,
+			DeviceID = 0x3A1A,
+			ClassCode = 0x06,
+			SubClassCode = 0x01,
+			PCIFields = PCIField.VendorID | PCIField.DeviceID | PCIField.ClassCode | PCIField.SubClassCode,
+			EnableDevice = false,
+			Factory = () => new PCI.Intel.IntelTCOWatchdog()
 		},
 
 		new PCIDeviceDriverRegistryEntry
@@ -155,6 +400,8 @@ public static class Setup
 			VendorID = 0x1234,
 			DeviceID = 0x1111,
 			PCIFields = PCIField.VendorID | PCIField.DeviceID,
+			HasIRQ = false,
+			EnableDevice = false,
 			Factory = () => new PCI.QEMU.QEMUStandardVGA()
 		},
 
@@ -229,16 +476,6 @@ public static class Setup
 			ProgIF = 0x80,
 			PCIFields = PCIField.VendorID | PCIField.DeviceID | PCIField.ClassCode | PCIField.SubClassCode | PCIField.ProgIF,
 			Factory = () => new PCI.Intel.PCIIDEInterface()
-		},
-
-		new PCIDeviceDriverRegistryEntry
-		{
-			Name = "VirtIOGPU",
-			Platform = PlatformArchitecture.X86AndX64 | PlatformArchitecture.ARM32,
-			VendorID = 0x1AF4,
-			DeviceID = 0x1050,
-			PCIFields = PCIField.VendorID | PCIField.DeviceID,
-			Factory = () => new PCI.VirtIO.Devices.VirtIOGPU()
 		},
 
 		new PCIDeviceDriverRegistryEntry

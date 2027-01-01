@@ -1,0 +1,50 @@
+<Project>
+	<UsingTask TaskName="GenerateMosaFontResources" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+		<ParameterGroup>
+			<Resources ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+			<OutputFile ParameterType="System.String" Required="true" />
+		</ParameterGroup>
+		<Task>
+			<Using Namespace="System" />
+			<Using Namespace="System.IO" />
+			<Using Namespace="System.Text" />
+			<Code Type="Fragment" Language="cs"><![CDATA[
+				Directory.CreateDirectory(Path.GetDirectoryName(OutputFile));
+				using (var writer = new StreamWriter(OutputFile, false, new UTF8Encoding(false)))
+				{
+					writer.WriteLine("// Generated from licensed MOSA raster font resources.");
+					writer.WriteLine("namespace Mosa.Windows; internal static class FontResources {");
+					foreach (var resource in Resources)
+					{
+						var name = Path.GetFileNameWithoutExtension(resource.ItemSpec);
+						foreach (var c in name)
+							if (!(char.IsLetterOrDigit(c) || c == '_'))
+								throw new InvalidOperationException("Invalid font resource name: " + name);
+						writer.Write("internal static byte[] " + name + "() => new byte[] {");
+						var data = File.ReadAllBytes(resource.ItemSpec);
+						for (var i = 0; i < data.Length; i++)
+						{
+							if ((i & 31) == 0) writer.WriteLine();
+							writer.Write(data[i]);
+							writer.Write(',');
+						}
+						writer.WriteLine("};");
+					}
+					writer.WriteLine("}");
+				}
+			]]></Code>
+		</Task>
+	</UsingTask>
+	<Target Name="PrepareMosaFontManifest">
+		<WriteLinesToFile File="$(IntermediateOutputPath)MosaFontResources.inputs" Lines="@(MosaFontResource->'%(FullPath)')" Overwrite="true" WriteOnlyWhenDifferent="true" />
+	</Target>
+	<Target Name="GenerateMosaFonts" DependsOnTargets="PrepareMosaFontManifest" Inputs="@(MosaFontResource);$(IntermediateOutputPath)MosaFontResources.inputs;$(MSBuildThisFileFullPath)" Outputs="$(IntermediateOutputPath)MosaFontResources.g.cs">
+		<GenerateMosaFontResources Resources="@(MosaFontResource)" OutputFile="$(IntermediateOutputPath)MosaFontResources.g.cs" />
+	</Target>
+	<Target Name="IncludeMosaFonts" BeforeTargets="CoreCompile" DependsOnTargets="GenerateMosaFonts">
+		<ItemGroup>
+			<Compile Include="$(IntermediateOutputPath)MosaFontResources.g.cs" />
+			<FileWrites Include="$(IntermediateOutputPath)MosaFontResources.g.cs;$(IntermediateOutputPath)MosaFontResources.inputs" />
+		</ItemGroup>
+	</Target>
+</Project>

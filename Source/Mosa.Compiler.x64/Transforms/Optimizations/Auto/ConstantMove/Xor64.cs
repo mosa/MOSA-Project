@@ -8,7 +8,9 @@ namespace Mosa.Compiler.x64.Transforms.Optimizations.Auto.ConstantMove;
 
 public sealed class Xor64 : BaseTransform
 {
-	public Xor64() : base(X64.Xor64, TransformType.Auto | TransformType.Optimization)
+	public static readonly Xor64 Instance = new();
+
+	private Xor64() : base(X64.Xor64, TransformType.Auto | TransformType.Optimization)
 	{
 	}
 
@@ -23,7 +25,7 @@ public sealed class Xor64 : BaseTransform
 		if (context.Operand2.Definitions[0].Instruction != X64.Mov64)
 			return false;
 
-		if (!IsConstant(context.Operand2.Definitions[0].Operand1))
+		if (!IsConstantInSigned32BitRange(context.Operand2.Definitions[0].Operand1))
 			return false;
 
 		if (AreAnyStatusFlagsUsed(context, transform.Window))

@@ -9,7 +9,9 @@ namespace Mosa.Compiler.ARM32.Transforms.BaseIR;
 /// </summary>
 public sealed class CallDirect : BaseIRTransform
 {
-	public CallDirect() : base(IR.CallDirect, TransformType.Manual | TransformType.Transform)
+	public static readonly CallDirect Instance = new();
+
+	private CallDirect() : base(IR.CallDirect, TransformType.Manual | TransformType.Transform)
 	{
 	}
 
@@ -20,9 +22,7 @@ public sealed class CallDirect : BaseIRTransform
 		if (operand1.IsPhysicalRegister || operand1.IsVirtualRegister || operand1.IsResolvedConstant)
 		{
 			operand1 = MoveConstantToRegister(transform, context, operand1);
-
-			context.SetInstruction(ARM32.Add, transform.LinkRegister, transform.ProgramCounter, Operand.Constant32_4);
-			context.AppendInstruction(ARM32.Mov, transform.ProgramCounter, operand1);
+			context.SetInstruction(BranchLinkRegister.Instance, null, operand1);
 		}
 		else
 		{

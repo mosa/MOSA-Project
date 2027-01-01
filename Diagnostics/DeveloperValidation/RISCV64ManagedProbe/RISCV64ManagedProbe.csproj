@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup><OutputType>Library</OutputType></PropertyGroup>
+	<Import Project="../../../Source/Directory.Build.props" />
+	<Import Project="../../../Source/Mosa.BareMetal.targets" />
+	<PropertyGroup><CodeAnalysisRuleSet>../../../Source/Common.ruleset</CodeAnalysisRuleSet></PropertyGroup>
+	<ItemGroup>
+		<ProjectReference Include="../../../Source/Mosa.Korlib/Mosa.Korlib.csproj" />
+		<ProjectReference Include="../../../Source/Mosa.Runtime.RISCV64/Mosa.Runtime.RISCV64.csproj" />
+		<ProjectReference Include="../../../Source/Mosa.Plug.Korlib.RISCV64/Mosa.Plug.Korlib.RISCV64.csproj" />
+	</ItemGroup>
+</Project>

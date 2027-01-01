@@ -30,7 +30,8 @@ internal static class Helper
 
 			var node = operand1.Definitions[0];
 
-			if ((node.Instruction == X64.Mov64 || node.Instruction == IR.Move64) && node.Operand1.IsConstant)
+			if ((node.Instruction == X64.Mov64 || node.Instruction == IR.Move64 ||
+				node.Instruction == X64.Mov32 || node.Instruction == IR.Move32) && node.Operand1.IsConstant)
 			{
 				operand1 = node.Operand1;
 				continue;

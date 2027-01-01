@@ -217,4 +217,19 @@ public static class FinallyTests
 
 		return c;
 	}
+
+	[MosaUnitTest(Series = "U8U8")]
+	public static int TryFinallyWideComparison(ulong left, ulong right)
+	{
+		var result = 0;
+		try
+		{
+			result = left < right ? 1 : 2;
+		}
+		finally
+		{
+			result += left >= right ? 4 : 8;
+		}
+		return result;
+	}
 }

@@ -9,7 +9,9 @@ namespace Mosa.Compiler.ARM32.Transforms.BaseIR;
 /// </summary>
 public sealed class SubCarryOut32 : BaseIRTransform
 {
-	public SubCarryOut32() : base(IR.SubCarryOut32, TransformType.Manual | TransformType.Transform)
+	public static readonly SubCarryOut32 Instance = new();
+
+	private SubCarryOut32() : base(IR.SubCarryOut32, TransformType.Manual | TransformType.Transform)
 	{
 	}
 
@@ -24,7 +26,7 @@ public sealed class SubCarryOut32 : BaseIRTransform
 		operand2 = MoveConstantToRegisterOrImmediate(transform, context, operand2);
 
 		context.SetInstruction(ARM32.Sub, InstructionOption.SetFlags, result, operand1, operand2);
-		context.AppendInstruction(ARM32.Mov, ConditionCode.Carry, result2, Operand.Constant32_1);
-		context.AppendInstruction(ARM32.Mov, ConditionCode.NoCarry, result2, Operand.Constant32_0);
+		// ARM sets C when subtraction does not borrow; IR reports the borrow.
+		MaterializeCondition(context, transform, ConditionCode.NoCarry, result2);
 	}
 }

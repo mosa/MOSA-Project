@@ -1,10 +1,12 @@
-﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 namespace Mosa.Compiler.Framework.Transforms.Optimizations.Manual.Propagate;
 
 public sealed class MoveManagedPointerPropagateConstant : BaseTransform
 {
-	public MoveManagedPointerPropagateConstant() : base(IR.MoveManagedPointer, TransformType.Manual | TransformType.Optimization, 40)
+	public static readonly MoveManagedPointerPropagateConstant Instance = new();
+
+	private MoveManagedPointerPropagateConstant() : base(IR.MoveManagedPointer, TransformType.Manual | TransformType.Optimization, 40)
 	{
 	}
 
@@ -16,6 +18,10 @@ public sealed class MoveManagedPointerPropagateConstant : BaseTransform
 		if (!context.Operand1.IsResolvedConstant)
 			return false;
 
+		foreach (var use in context.Result.Uses)
+			if (use.Instruction.RequiresRegisterOperands)
+				return false;
+
 		return true;
 	}
 
@@ -25,9 +31,7 @@ public sealed class MoveManagedPointerPropagateConstant : BaseTransform
 		var operand1 = context.Operand1;
 
 		foreach (var use in result.Uses.ToArray())
-		{
 			use.ReplaceOperand(result, operand1);
-		}
 
 		context.SetNop();
 	}

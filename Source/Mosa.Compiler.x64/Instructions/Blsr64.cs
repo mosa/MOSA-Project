@@ -38,6 +38,13 @@ public sealed class Blsr64 : X64Instruction
 		System.Diagnostics.Debug.Assert(node.OperandCount == 1);
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 
+		opcodeEncoder.Append8Bits(0xC4);
+		opcodeEncoder.Append2Bits(0b11);
+		opcodeEncoder.Append1BitNot(node.Operand1.Register.RegisterCode >> 3);
+		opcodeEncoder.Append6Bits(0b000101);
+		opcodeEncoder.Append4BitsNot(node.Result.Register.RegisterCode);
+		opcodeEncoder.Append16Bits(0x1E79);
+		opcodeEncoder.Append3Bits(node.Operand1.Register.RegisterCode);
 
 		System.Diagnostics.Debug.Assert(opcodeEncoder.CheckOpcodeAlignment());
 	}

@@ -9,7 +9,9 @@ namespace Mosa.Compiler.x86.Transforms.BaseIR;
 /// </summary>
 public sealed class BitCopy64ToR8 : BaseIRTransform
 {
-	public BitCopy64ToR8() : base(IR.BitCopy64ToR8, TransformType.Manual | TransformType.Transform)
+	public static readonly BitCopy64ToR8 Instance = new();
+
+	private BitCopy64ToR8() : base(IR.BitCopy64ToR8, TransformType.Manual | TransformType.Transform)
 	{
 	}
 
@@ -19,7 +21,7 @@ public sealed class BitCopy64ToR8 : BaseIRTransform
 
 		transform.SplitOperand(context.Operand1, out var op1L, out var op1H);
 
-		context.SetInstruction(X86.Movdssi32, result, op1L);    // FIXME
-		context.AppendInstruction(X86.Pextrd32, result, op1H, Operand.Constant32_1);
+		context.SetInstruction(X86.Movdssi32, result, op1L);
+		context.AppendInstruction(X86.Pinsrd32, result, result, op1H, Operand.Constant32_1);
 	}
 }

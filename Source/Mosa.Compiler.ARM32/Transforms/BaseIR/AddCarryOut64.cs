@@ -9,7 +9,9 @@ namespace Mosa.Compiler.ARM32.Transforms.BaseIR;
 /// </summary>
 public sealed class AddCarryOut64 : BaseIRTransform
 {
-	public AddCarryOut64() : base(IR.AddCarryOut64, TransformType.Manual | TransformType.Transform)
+	public static readonly AddCarryOut64 Instance = new();
+
+	private AddCarryOut64() : base(IR.AddCarryOut64, TransformType.Manual | TransformType.Transform)
 	{
 	}
 
@@ -23,7 +25,6 @@ public sealed class AddCarryOut64 : BaseIRTransform
 
 		context.SetInstruction(ARM32.Add, InstructionOption.SetFlags, resultLow, op1L, op2L);
 		context.AppendInstruction(ARM32.Adc, InstructionOption.SetFlags, resultHigh, op1H, op2H);
-		context.AppendInstruction(ARM32.Mov, ConditionCode.Carry, result2, Operand.Constant32_1);
-		context.AppendInstruction(ARM32.Mov, ConditionCode.NoCarry, result2, Operand.Constant32_0);
+		MaterializeCondition(context, transform, ConditionCode.Carry, result2);
 	}
 }

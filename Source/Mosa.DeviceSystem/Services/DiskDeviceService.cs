@@ -2,6 +2,7 @@
 
 using System.Runtime.CompilerServices;
 using Mosa.DeviceSystem.Disks;
+using Mosa.DeviceSystem.Framework;
 
 namespace Mosa.DeviceSystem.Services;
 
@@ -19,7 +20,7 @@ public class DiskDeviceService : BaseService
 
 		// This mounts everything detected
 
-		if (device?.DeviceDriver is not IDiskControllerDevice controller)
+		if (device?.Status != DeviceStatus.Online || device.DeviceDriver is not IDiskControllerDevice controller)
 			return;
 
 		var deviceService = device.DeviceService;
@@ -33,12 +34,12 @@ public class DiskDeviceService : BaseService
 				continue;
 
 			if (deviceService.CheckExists(device, drive)) // Don't mount twice
-				return;
+				continue;
 
 			var configuration = new DiskDeviceConfiguration
 			{
 				DriveNbr = drive,
-				ReadOnly = false
+				ReadOnly = !controller.CanWrite(drive)
 			};
 
 			deviceService.Initialize(new DiskDeviceDriver(), device, true, configuration);

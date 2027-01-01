@@ -14,6 +14,8 @@ public static class Boot
 	public static void Main()
 	{
 		Debug.WriteLine("Boot::Main()");
+		if (Mosa.BareMetal.TestWorld.HardwareSmoke.RunIfRequested("x86"))
+			return;
 
 		Console.BackgroundColor = ConsoleColor.Blue;
 		Console.ForegroundColor = ConsoleColor.White;
@@ -57,7 +59,7 @@ public static class Boot
 	{
 		Debug.WriteLine("Boot::StartThreadTest()");
 
-		Scheduler.CreateThread(Program.EntryPoint);
+		Scheduler.CreateThread(VerifyStartupAndRun);
 
 		Scheduler.CreateThread(Thread1);
 		Scheduler.CreateThread(Thread2);
@@ -68,6 +70,19 @@ public static class Boot
 		Scheduler.Start();
 
 		Debug.WriteLine("Boot::StartThreadTest() [Exit]");
+	}
+
+	private static void VerifyStartupAndRun()
+	{
+		if (Scheduler.StartedProcessorCount != Scheduler.ProcessorSlotCount ||
+			!VirtualPageAllocator.GetPhysicalAddress(new Mosa.Runtime.Pointer(1)).IsNull ||
+			VirtualPageAllocator.GetPhysicalAddress(new Mosa.Runtime.Pointer(Page.Size)) != new Mosa.Runtime.Pointer(Page.Size))
+		{
+			Debug.WriteLine("x86 startup processor or null page verification failed");
+			Debug.Fatal();
+		}
+
+		Program.EntryPoint();
 	}
 
 	private static readonly object spinlock = new();

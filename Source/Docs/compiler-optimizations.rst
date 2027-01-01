@@ -11,7 +11,8 @@ Constant Folding and Propagation
 
 Strength Reduction
 	Strength reduction is a compiler optimization where expensive operations are replaced with equivalent but less
-	expensive operations.
+	expensive operations. For example, on x86 an unsigned 64-bit division or remainder by a suitable constant can be
+	replaced by multiplication and shifts instead of a software division call.
 
 Dead Code Elimination
 	Dead code elimination is an optimization to remove instructions which does not affect the results of a program.

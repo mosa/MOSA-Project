@@ -10,7 +10,9 @@ namespace Mosa.Compiler.Framework.Transforms.Exception;
 /// </summary>
 public sealed class ExceptionEnd : BaseExceptionTransform
 {
-	public ExceptionEnd() : base(IR.ExceptionEnd, TransformType.Manual | TransformType.Transform)
+	public static readonly ExceptionEnd Instance = new();
+
+	private ExceptionEnd() : base(IR.ExceptionEnd, TransformType.Manual | TransformType.Transform)
 	{
 	}
 
@@ -24,7 +26,8 @@ public sealed class ExceptionEnd : BaseExceptionTransform
 		var immediate = FindImmediateExceptionHandler(transform, label);
 
 		Debug.Assert(immediate != null);
-		Debug.Assert(immediate.ExceptionHandlerType == ExceptionHandlerType.Exception);
+		Debug.Assert(immediate.ExceptionHandlerType == ExceptionHandlerType.Exception
+			|| immediate.ExceptionHandlerType == ExceptionHandlerType.Filter);
 
 		var handler = FindNextEnclosingFinallyHandler(transform, immediate);
 

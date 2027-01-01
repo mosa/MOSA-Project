@@ -8,10 +8,10 @@ public static class CheckOptions
 {
 	public static string Verify(MosaSettings settings)
 	{
-		if (settings.Platform != "x86" && settings.Platform != "x64")
-		{
+		if (settings.Platform is not ("x86" or "x64" or "ARM32" or "RISCV64"))
 			return $"Platform not supported: {settings.Platform}";
-		}
+		if (settings.Platform == "RISCV64" && !settings.Emulator.Equals("qemu", System.StringComparison.OrdinalIgnoreCase))
+			return "RISCV64 currently supports only QEMU";
 
 		return settings.Emulator switch
 		{

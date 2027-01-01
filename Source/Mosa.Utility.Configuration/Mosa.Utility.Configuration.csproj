@@ -4,4 +4,8 @@
 	  <ProjectReference Include="..\Mosa.Compiler.Common\Mosa.Compiler.Common.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+	  <InternalsVisibleTo Include="Mosa.Utility.Configuration.xUnit" />
+  </ItemGroup>
+
 </Project>

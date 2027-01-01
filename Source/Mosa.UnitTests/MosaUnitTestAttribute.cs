@@ -7,7 +7,23 @@ namespace Mosa.UnitTests;
 [AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
 public class MosaUnitTestAttribute : Attribute
 {
+	private int timeoutMilliseconds;
+
 	public String Series { get; set; }
+
+	public String Platform { get; set; }
+
+	/// <summary>Opts into exact observation on the unhandled-exception path before platform fail-fast.</summary>
+	public bool ExpectTermination { get; set; }
+
+	/// <summary>Expected packed cleanup trace for an opt-in unhandled-termination test.</summary>
+	public long ExpectedTerminationTrace { get; set; }
+
+	public int TimeoutMilliseconds
+	{
+		get => timeoutMilliseconds;
+		set => timeoutMilliseconds = value >= 0 ? value : throw new ArgumentOutOfRangeException(nameof(value));
+	}
 
 	public object Param1 { get; }
 

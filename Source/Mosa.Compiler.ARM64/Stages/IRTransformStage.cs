@@ -1,5 +1,7 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using Mosa.Compiler.ARM64.Transforms.BaseIR;
+
 namespace Mosa.Compiler.ARM64.Stages;
 
 /// <summary>
@@ -13,6 +15,6 @@ public sealed class IRTransformStage : Compiler.Framework.Stages.BaseTransformSt
 	public IRTransformStage()
 		: base()
 	{
-		//AddTranforms(IRTransforms.List);
+		AddTranforms(IRTransforms.List);
 	}
 }
