@@ -1,8 +1,10 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System.IO.Compression;
 using System.Text;
 using Mosa.Compiler.Common;
 using Mosa.Utility.BootImage;
+using Mosa.Utility.Composer;
 
 namespace Mosa.Utility.Lab;
 
@@ -15,11 +17,14 @@ public sealed class DeviceImage
 	// The loose-set kernel's name in a serve root (spec 13.2).
 	public const string LooseKernelName = "mosa.bin";
 
-	private DeviceImage(ImageManifest manifest, string artifactName, long size)
+	private DeviceImage(ImageManifest manifest, string artifactName, long size, string packagePath = null, bool isPackageImage = false, IReadOnlyList<string> warnings = null)
 	{
 		Manifest = manifest;
 		ArtifactName = artifactName;
 		Size = size;
+		ComposerPackagePath = packagePath;
+		IsPackageImage = isPackageImage;
+		Warnings = warnings ?? Array.Empty<string>();
 	}
 
 	public ImageManifest Manifest { get; }
@@ -28,7 +33,18 @@ public sealed class DeviceImage
 
 	public long Size { get; }
 
+	public string ComposerPackagePath { get; }
+
+	public bool IsComposerPackage => ComposerPackagePath != null;
+
+	public bool IsPackageImage { get; }
+
+	public IReadOnlyList<string> Warnings { get; }
+
 	public string Identity => Manifest.Identity;
+
+	internal DeviceImage WithWarnings(IReadOnlyList<string> warnings)
+		=> warnings == null || warnings.Count == 0 ? this : new DeviceImage(Manifest, ArtifactName, Size, ComposerPackagePath, IsPackageImage, warnings);
 
 	public static string ImageFolder(string deviceFolder) => Path.Combine(deviceFolder, "image");
 
@@ -36,6 +52,24 @@ public sealed class DeviceImage
 	public static DeviceImage Load(string deviceFolder)
 	{
 		var folder = ImageFolder(deviceFolder);
+		var packagePath = Path.Combine(folder, "package.zip");
+		var composerSpecificationPath = Path.Combine(folder, VirtualPackage.PackageSpecificationName);
+
+		if (File.Exists(composerSpecificationPath))
+		{
+			var specification = VirtualContainer.FromManifestText(File.ReadAllText(composerSpecificationPath));
+			var imageName = specification.GetValue("image");
+			if (imageName != null)
+			{
+				var imagePath = ResolveInsideFolder(folder, imageName);
+				if (File.Exists(imagePath))
+					return LoadComposerImage(folder, specification, imageName);
+			}
+		}
+
+		if (File.Exists(packagePath))
+			return LoadComposerPackage(packagePath);
+
 		var manifestPath = Path.Combine(folder, ImageManifest.FileName);
 
 		if (!File.Exists(manifestPath))
@@ -48,6 +82,54 @@ public sealed class DeviceImage
 			throw new LabException("bad-image", $"The filed image in {folder} has no artifact file.");
 
 		return new DeviceImage(manifest, artifactName, new FileInfo(Path.Combine(folder, artifactName)).Length);
+	}
+
+
+
+	private static string ResolveInsideFolder(string folder, string name)
+	{
+		if (string.IsNullOrWhiteSpace(name) || Path.IsPathRooted(name))
+			throw new LabException("bad-image", $"Composer package contains an invalid image path: {name}");
+		var root = Path.GetFullPath(folder);
+		var fullPath = Path.GetFullPath(Path.Combine(root, name));
+		if (!fullPath.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+			throw new LabException("bad-image", $"Composer image path escapes its folder: {name}");
+		return fullPath;
+	}
+
+	private static DeviceImage LoadComposerImage(string folder, VirtualContainer specification, string imageName)
+	{
+		var kernelName = specification.GetValue("kernel");
+		var platform = specification.GetValue("platform") ?? "unknown";
+		var imageNameWithoutExtension = Path.GetFileNameWithoutExtension(imageName);
+		var name = specification.GetValue("name") ?? imageNameWithoutExtension;
+		var manifest = new ImageManifest(name, platform, specification.GetValue("profile") ?? "Default", specification.GetValue("build") ?? string.Empty,
+			"image", imageName, Array.Empty<ImageManifest.FileEntry>())
+		{
+			KernelFile = kernelName,
+		};
+		return new DeviceImage(manifest, imageName, new FileInfo(ResolveInsideFolder(folder, imageName)).Length);
+	}
+
+	private static DeviceImage LoadComposerPackage(string packagePath)
+	{
+		using var package = new ZipVirtualPackage(packagePath);
+		var specification = VirtualContainer.FromManifestText(package.ReadSpecificationText());
+		var imageName = specification.GetValue("image");
+		var kernelName = specification.GetValue("kernel");
+		var platform = specification.GetValue("platform") ?? "unknown";
+		var packageName = specification.GetValue("name")
+			?? Path.GetFileNameWithoutExtension(kernelName ?? imageName ?? packagePath).Replace(' ', '-');
+		var manifest = new ImageManifest(packageName, platform, specification.GetValue("profile") ?? "Default", specification.GetValue("build") ?? string.Empty,
+			imageName == null ? "package" : "image", imageName ?? "package.zip", Array.Empty<ImageManifest.FileEntry>())
+		{
+			KernelFile = kernelName,
+		};
+
+		if (imageName != null && package.ResolveFile(imageName) == null)
+			throw new LabException("bad-image", $"Image package does not contain its image file '{imageName}'.");
+
+		return new DeviceImage(manifest, imageName ?? "package.zip", new FileInfo(packagePath).Length, packagePath, imageName != null);
 	}
 
 	private static string ResolveArtifactName(string imageFolder, ImageManifest manifest)
@@ -70,10 +152,10 @@ public sealed class DeviceImage
 	// The source is never modified or deleted.
 	public static DeviceImage FileInto(string deviceFolder, string imagePath, string manifestPath, string devicePlatform = null, string deviceFirmware = null)
 	{
-		// The standard composition (spec 13.3): a bare
-		// mosa.bin with no manifest is composed, not filed.
+		// The Composer creates the kernel/system package at filing;
+		// image creation is deferred until the selected device stages.
 		if (StandardImage.IsBareKernel(imagePath, manifestPath))
-			return StandardImage.ComposeAndFile(deviceFolder, imagePath, devicePlatform, deviceFirmware);
+			return ComposerIntegration.FileKernel(deviceFolder, imagePath);
 
 		// The script form (spec 13.3): the "image" is a build
 		// script - the image builder composes the disk image
@@ -195,7 +277,29 @@ public sealed class DeviceImage
 		}
 
 		var artifactTarget = Path.Combine(instanceFolder, ArtifactName);
-		File.Copy(Path.Combine(imageFolder, ArtifactName), artifactTarget);
+
+		if (IsPackageImage)
+		{
+			using var package = new ZipVirtualPackage(ComposerPackagePath);
+			var file = package.ResolveFile(ArtifactName)
+				?? throw new LabException("bad-image", $"Image package does not contain its image file '{ArtifactName}'.");
+			using var source = file.OpenRead();
+			using var target = File.Create(artifactTarget);
+			source.CopyTo(target);
+		}
+		else
+		{
+			File.Copy(Path.Combine(imageFolder, ArtifactName), artifactTarget);
+		}
+
+		if (!persistLimineConfig && !Manifest.IsLoose && Manifest.KernelFile != null)
+		{
+			var kernelName = Manifest.KernelFile;
+			var kernelTarget = Path.Combine(instanceFolder, LooseKernelName);
+			ComposerIntegration.ExtractKernelFromDisk(artifactTarget, kernelName, kernelTarget);
+			File.Delete(artifactTarget);
+			return new ImageInstance(instanceFolder, kernelTarget, false, 0, null, limineText);
+		}
 
 		if (!persistLimineConfig)
 			return new ImageInstance(instanceFolder, artifactTarget, false, 0, null, limineText);
@@ -222,9 +326,13 @@ public sealed class DeviceImage
 				if (ImageManifest.Load(candidate).Form == "build")
 					return candidate;
 			}
-			catch (Exception)
+			catch (LabException)
 			{
 				// Not a manifest at all - the ordinary path decides.
+			}
+			catch (IOException)
+			{
+				// An unreadable candidate cannot define the build path.
 			}
 		}
 

@@ -62,7 +62,7 @@ public class QemuRunTests
 
 			Assert.StartsWith("OK device=qemu-t", await Command("register device kind=virtual-qemu name=qemu-t platform=x64 qemu-extra=\"-device isa-debug-exit,iobase=0xf4,iosize=0x04\""));
 			Assert.Equal("OK selected=qemu-t", await Command("select qemu-t"));
-			Assert.StartsWith("OK device=qemu-t image=BootTest-x64-Raw", await Command($"file image={imagePath}"));
+			Assert.StartsWith("OK device=qemu-t image=BootTest-x64-Raw", await Command($"file image={imagePath} manifest={Path.Combine(Path.GetDirectoryName(imagePath), ImageManifest.FileName)}"));
 			Assert.Equal("OK device=qemu-t run=1 started", await Command($"run checks={checksPath} timeout=30"));
 
 			var deadline = DateTimeOffset.Now + TimeSpan.FromSeconds(30);
@@ -128,7 +128,7 @@ public class QemuRunTests
 			const string Registration = "register device name=qemu-t mac=52-54-00-aa-00-42 kind=virtual-qemu platform=x64 -override";
 			Assert.EndsWith("registered", await Command(Registration));
 			Assert.Equal("OK selected=qemu-t", await Command("select qemu-t"));
-			Assert.StartsWith("OK device=qemu-t image=", await Command($"file image={Channel.Quote(imagePath)}"));
+			Assert.StartsWith("OK device=qemu-t image=", await Command($"file image={Channel.Quote(imagePath)} manifest={Channel.Quote(Path.Combine(Path.GetDirectoryName(imagePath), ImageManifest.FileName))}"));
 			Assert.Equal("OK device=qemu-t power=on", await Command("power on"));
 			Assert.True(host.Devices.Find("qemu-t").Qemu.IsRunning);
 			Assert.StartsWith("ERR device-busy", await Command(Registration));

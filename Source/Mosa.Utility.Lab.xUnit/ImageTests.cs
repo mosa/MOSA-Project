@@ -220,8 +220,12 @@ public class ImageTests
 
 		try
 		{
-			var error = Assert.Throws<LabException>(() => DeviceImage.FileInto(Path.Combine(root, "device"), kernel, null, "riscv64"));
+			var deviceFolder = Path.Combine(root, "device");
+			var filed = ComposerIntegration.FileInto(deviceFolder, kernel, null, "riscv64", "bios");
+			Assert.Equal("unknown", filed.Manifest.Platform);
+			var error = Assert.Throws<LabException>(() => ComposerIntegration.ComposeForStage(deviceFolder, "riscv64", "bios", false));
 			Assert.Equal("bad-image", error.Code);
+			Assert.True(File.Exists(Path.Combine(deviceFolder, "image", "error.txt")));
 		}
 		finally
 		{
