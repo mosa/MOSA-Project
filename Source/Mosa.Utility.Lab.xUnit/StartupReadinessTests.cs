@@ -23,7 +23,7 @@ public class StartupReadinessTests
 
 		try
 		{
-			File.WriteAllText(Path.Combine(home, "lab.script"), "register name=ready-vm kind=virtual-qemu arch=x86\n");
+			File.WriteAllText(Path.Combine(home, "lab.script"), "register name=ready-vm kind=virtual-qemu platform=x86\n");
 			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true), listening =>
 			{
 				client.Connect(IPAddress.Loopback, listening.BoundPort);
@@ -58,7 +58,7 @@ public class StartupReadinessTests
 			var script = Path.Combine(home, handedScript ? "setup.script" : "lab.script");
 			File.WriteAllText(script, "shutdown\n");
 			if (handedScript)
-				File.WriteAllText(Path.Combine(home, "lab.script"), "register name=unexpected kind=virtual-qemu arch=x86\n");
+				File.WriteAllText(Path.Combine(home, "lab.script"), "register name=unexpected kind=virtual-qemu platform=x86\n");
 
 			using var host = LabHost.Start(new LabOptions(home, 0, null, handedScript ? script : null, true), listening =>
 				client.Connect(IPAddress.Loopback, listening.BoundPort));
@@ -94,7 +94,7 @@ public class StartupReadinessTests
 				File.WriteAllText(script, "shutdown\n");
 
 				if (handedScript)
-					File.WriteAllText(Path.Combine(home, "lab.script"), "register name=unexpected kind=virtual-qemu arch=x86\n");
+					File.WriteAllText(Path.Combine(home, "lab.script"), "register name=unexpected kind=virtual-qemu platform=x86\n");
 
 				using var host = LabHost.Start(new LabOptions(home, 0, null, handedScript ? script : null, true, NoTemplateLibrary: true, NoPowerRegistry: true));
 				Assert.True(host.Completion.IsCompleted);

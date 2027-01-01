@@ -4,7 +4,7 @@ using System.Globalization;
 
 namespace Mosa.Utility.Lab;
 
-// An image's identity (spec 13.1): name, arch, profile, and the
+// An image's identity (spec 13.1): name, platform, profile, and the
 // builder's build identifier when present, plus the payload file
 // list (relative path + size) that staging verifies against. The
 // lab computes no hashes; names and sizes are the fidelity check.
@@ -12,7 +12,7 @@ namespace Mosa.Utility.Lab;
 // key=value per line.
 public sealed record ImageManifest(
 	string Name,
-	string Arch,
+	string Platform,
 	string Profile,
 	string Build,
 	string Form,
@@ -45,7 +45,7 @@ public sealed record ImageManifest(
 	// payload files). Anything else is treated as a disk image.
 	public bool IsLoose => Form == "loose";
 
-	public string Identity => $"{Name}-{Arch}-{Profile}";
+	public string Identity => $"{Name}-{Platform}-{Profile}";
 
 	public static ImageManifest Load(string path)
 	{
@@ -94,17 +94,17 @@ public sealed record ImageManifest(
 		string Value(string key, string fallback) => values.TryGetValue(key, out var value) && value.Length > 0 ? value : fallback;
 
 		var name = Value("name", null);
-		var arch = Value("arch", null);
+		var platform = values.ContainsKey("platform") ? Value("platform", null) : Value("arch", null);
 
-		if (name == null || arch == null)
-			throw new LabException("bad-image", $"Manifest {path} must name the image and its arch.");
+		if (name == null || platform == null)
+			throw new LabException("bad-image", $"Manifest {path} must name the image and its platform.");
 
 		var blockCount = 0;
 
 		if (Value("blockCount", null) is { } blocks && !int.TryParse(blocks, NumberStyles.None, CultureInfo.InvariantCulture, out blockCount))
 			throw new LabException("bad-image", $"Manifest {path} is not valid: blockCount must be a number.");
 
-		return new ImageManifest(name, arch, Value("profile", ""), Value("build", ""), Value("form", "image"), Value("artifact", null), files)
+		return new ImageManifest(name, platform, Value("profile", ""), Value("build", ""), Value("form", "image"), Value("artifact", null), files)
 		{
 			Home = Value("home", null),
 			Firmware = Value("firmware", null),
@@ -122,7 +122,7 @@ public sealed record ImageManifest(
 		var lines = new List<string>
 		{
 			$"name={Name}",
-			$"arch={Arch}",
+			$"platform={Platform}",
 			$"profile={Profile}",
 			$"build={Build}",
 			$"form={Form}",

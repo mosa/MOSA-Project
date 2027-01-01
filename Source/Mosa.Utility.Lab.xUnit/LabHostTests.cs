@@ -50,7 +50,7 @@ public class LabHostTests
 				return await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5));
 			}
 
-			Assert.StartsWith("OK", await Command("register name=vm kind=virtual-qemu arch=x86"));
+			Assert.StartsWith("OK", await Command("register name=vm kind=virtual-qemu platform=x86"));
 			Assert.Equal("OK selected=vm", await Command("select vm"));
 			Assert.StartsWith("ERR unsupported", await Command("shutdown device=vm"));
 			Assert.StartsWith("ERR bad-command", await Command("shutdown unexpected"));
@@ -104,8 +104,8 @@ public class LabHostTests
 		Directory.CreateDirectory(home);
 
 		var handed = Path.Combine(home, "handed.script");
-		File.WriteAllText(handed, "register name=handed-vm kind=virtual-qemu arch=x86\n");
-		File.WriteAllText(Path.Combine(home, "lab.script"), "register name=home-vm kind=virtual-qemu arch=x86\n");
+		File.WriteAllText(handed, "register name=handed-vm kind=virtual-qemu platform=x86\n");
+		File.WriteAllText(Path.Combine(home, "lab.script"), "register name=home-vm kind=virtual-qemu platform=x86\n");
 
 		try
 		{
@@ -156,7 +156,7 @@ public class LabHostTests
 		try
 		{
 			var script = Path.Combine(home, "setup.script");
-			File.WriteAllText(script, "register name=vm kind=virtual-qemu arch=x86\n");
+			File.WriteAllText(script, "register name=vm kind=virtual-qemu platform=x86\n");
 			var called = false;
 
 			using var host = LabHost.Start(new LabOptions(home, 0, null, script, true), listening =>

@@ -215,7 +215,7 @@ public class PowerSwitchRegistryTests
 		internal Device Device(string name, string mac, string powerDevice, string url, bool shared = false)
 			=> Host.Devices.Register(new DeviceConfig
 			{
-				Name = name, Mac = mac, Kind = "physical", Arch = "x64", Power = "generic-webhook",
+				Name = name, Mac = mac, Kind = "physical", Platform = "x64", Power = "generic-webhook",
 				PowerDevice = powerDevice, PowerWebhookOn = url + "on", PowerWebhookOff = url + "off", PowerShared = shared,
 			});
 
@@ -262,19 +262,40 @@ public class PowerSwitchRegistryTests
 
 	private sealed class Webhook : IDisposable
 	{
-		private readonly HttpListener listener = new HttpListener();
+		private readonly HttpListener listener;
 		private readonly Task pump;
 		internal string Url { get; }
 		internal ConcurrentQueue<(string Method, string Path, string Body)> Requests { get; } = new ConcurrentQueue<(string Method, string Path, string Body)>();
 
 		internal Webhook(bool failOn = false)
 		{
-			var port = new TcpListener(IPAddress.Loopback, 0);
-			port.Start();
-			Url = $"http://127.0.0.1:{((IPEndPoint)port.LocalEndpoint).Port}/power/";
-			port.Stop();
-			listener.Prefixes.Add(Url);
-			listener.Start();
+			for (var attempt = 0; ; attempt++)
+			{
+				var port = new TcpListener(IPAddress.Loopback, 0);
+				port.Start();
+				var url = $"http://127.0.0.1:{((IPEndPoint)port.LocalEndpoint).Port}/power/";
+				port.Stop();
+				var candidate = new HttpListener();
+
+				try
+				{
+					candidate.Prefixes.Add(url);
+					candidate.Start();
+					listener = candidate;
+					Url = url;
+					break;
+				}
+				catch (HttpListenerException exception) when (attempt < 4 && exception.ErrorCode is 32 or 48 or 98 or 183 or 10048)
+				{
+					candidate.Close();
+				}
+				catch
+				{
+					candidate.Close();
+					throw;
+				}
+			}
+
 			pump = Task.Run(async () =>
 			{
 				try

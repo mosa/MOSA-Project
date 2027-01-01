@@ -87,7 +87,7 @@ public class ImageTests
 		try
 		{
 			using var lab = new Lab(new LabOptions(home, 0, null, null, true));
-			lab.Register("qemu-b", new Dictionary<string, string> { ["kind"] = "virtual-qemu", ["arch"] = "x64" });
+			lab.Register("qemu-b", new Dictionary<string, string> { ["kind"] = "virtual-qemu", ["platform"] = "x64" });
 			lab.FileImage("qemu-b", source);
 
 			string StagedCommandLine()
@@ -116,10 +116,81 @@ public class ImageTests
 	[InlineData("x86", "x64", false)]
 	[InlineData("arm64", "arm64", true)]
 	[InlineData("arm64", "arm32", false)]
-	public void ArchCeiling(string deviceArch, string imageArch, bool expected)
+	public void PlatformCeiling(string devicePlatform, string imagePlatform, bool expected)
 	{
-		var image = DeviceImage.FileInto(Path.Combine(Path.GetTempPath(), "MosaLabDev-" + Guid.NewGuid().ToString("N")), MakeLooseSource(imageArch), null);
-		Assert.Equal(expected, image.MatchesArch(deviceArch));
+		var image = DeviceImage.FileInto(Path.Combine(Path.GetTempPath(), "MosaLabDev-" + Guid.NewGuid().ToString("N")), MakeLooseSource(imagePlatform), null);
+		Assert.Equal(expected, image.MatchesPlatform(devicePlatform));
+	}
+
+	[Theory]
+	[InlineData("arch=x86\n", "x86")]
+	[InlineData("arch=x86\nplatform=x64\n", "x64")]
+	[InlineData("platform=x64\narch=x86\n", "x64")]
+	public void LegacyManifestArchMigratesOnlyWhenPlatformIsAbsent(string values, string expected)
+	{
+		var folder = Path.GetFullPath("MosaLabManifest-" + Guid.NewGuid().ToString("N"));
+		Directory.CreateDirectory(folder);
+		var path = Path.Combine(folder, "manifest.txt");
+
+		try
+		{
+			File.WriteAllText(path, "name=Test\n" + values + "profile=Debug\nform=loose\nartifact=kernel.bin\n");
+			var manifest = ImageManifest.Load(path);
+			Assert.Equal(expected, manifest.Platform);
+			manifest.Save(path);
+			var saved = File.ReadAllText(path);
+			Assert.Contains("platform=" + expected, saved);
+			Assert.DoesNotContain("arch=", saved);
+			Assert.Equal(expected, ImageManifest.Load(path).Platform);
+		}
+		finally
+		{
+			Directory.Delete(folder, true);
+		}
+	}
+
+	[Fact]
+	public void EmptyManifestPlatformDoesNotFallBackToLegacyArch()
+	{
+		var folder = Path.GetFullPath("MosaLabManifest-" + Guid.NewGuid().ToString("N"));
+		Directory.CreateDirectory(folder);
+		var path = Path.Combine(folder, "manifest.txt");
+
+		try
+		{
+			File.WriteAllText(path, "name=Test\narch=x86\nplatform=\n");
+			Assert.Throws<LabException>(() => ImageManifest.Load(path));
+		}
+		finally
+		{
+			Directory.Delete(folder, true);
+		}
+	}
+
+	[Fact]
+	public void PlatformMismatchIsRejectedBeforeStaging()
+	{
+		var root = Path.GetFullPath("MosaLabMismatch-" + Guid.NewGuid().ToString("N"));
+		var source = Path.Combine(root, "source");
+		var home = Path.Combine(root, "home");
+		Directory.CreateDirectory(source);
+		File.WriteAllText(Path.Combine(source, "kernel.bin"), "KERNEL");
+		new ImageManifest("Test", "x64", "Debug", "b1", "loose", "kernel.bin", Array.Empty<ImageManifest.FileEntry>())
+			.Save(Path.Combine(source, "manifest.txt"));
+
+		try
+		{
+			using var lab = new Lab(new LabOptions(home, 0, null, null, true));
+			lab.Register("vm", new Dictionary<string, string> { ["kind"] = "virtual-qemu", ["platform"] = "x86" });
+			lab.FileImage("vm", source);
+			var error = Assert.Throws<LabException>(() => lab.Stage("vm"));
+			Assert.Equal("platform-mismatch", error.Code);
+			Assert.Empty(Directory.GetDirectories(home, "instance", SearchOption.AllDirectories));
+		}
+		finally
+		{
+			Directory.Delete(root, true);
+		}
 	}
 
 	[Fact]

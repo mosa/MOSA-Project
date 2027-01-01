@@ -69,7 +69,7 @@ public sealed class PxeService : IDisposable
 		if (!Directory.Exists(pxe))
 			EmitStatics();
 
-		var programs = device.Config?.Arch == "arm64"
+		var programs = device.Config?.Platform == "arm64"
 			? new[] { "BOOTAA64.EFI" }
 			: new[] { "BOOTX64.EFI" };
 
@@ -97,8 +97,8 @@ public sealed class PxeService : IDisposable
 		var output = (string line) => host.Log.Write("pxe", line);
 
 		Available = true;
-		Watch(ProxyDhcpServer.RunAsync(address, 67, address, Targets, BootFileFor, output, token, OnPxeServed), "ProxyDHCP/67");
-		Watch(ProxyDhcpServer.RunAsync(address, 4011, address, Targets, BootFileFor, output, token, OnPxeServed), "ProxyDHCP/4011");
+		Watch(ProxyDhcpServer.RunAsyncWithArchitecture(address, 67, address, Targets, BootFileFor, output, token, OnPxeServed), "ProxyDHCP/67");
+		Watch(ProxyDhcpServer.RunAsyncWithArchitecture(address, 4011, address, Targets, BootFileFor, output, token, OnPxeServed), "ProxyDHCP/4011");
 		Watch(TftpServer.RunAsync(address, 69, host.Options.Home, line => host.Log.Write("tftp", line), token, null, OnTftpServed, OpenVirtualFile), "TFTP/69");
 		host.Log.Write("pxe", $"PXE services starting on {host.LabIp} (ProxyDHCP 67/4011, TFTP 69), serving {host.Options.Home}.");
 	}
@@ -136,7 +136,7 @@ public sealed class PxeService : IDisposable
 		if (device?.Config == null || device.LastInstance == null)
 			return null;
 
-		var program = BootProgramFor(device.Config.Arch, uefi);
+		var program = BootProgramFor(device.Config.Platform, uefi);
 
 		if (program != "limine-bios-pxe.bin" && !File.Exists(Path.Combine(device.InstanceFolder, program)))
 			return null;
@@ -158,7 +158,7 @@ public sealed class PxeService : IDisposable
 
 			var prefix = $"{Path.GetFileName(device.Folder)}/instance/";
 
-			if (path == prefix + "limine-bios-pxe.bin" && device.Config.Arch != "arm64")
+			if (path == prefix + "limine-bios-pxe.bin" && device.Config.Platform != "arm64")
 				return OpenBiosProgram();
 
 			if (path == prefix + "limine.conf" && instance.TftpLimineConfig != null)
@@ -176,7 +176,7 @@ public sealed class PxeService : IDisposable
 		=> typeof(PxeService).Assembly.GetManifestResourceStream("Limine.limine-bios.sys")
 			?? throw new LabException("internal", "The embedded Limine BIOS stage is missing.");
 
-	private void OnPxeServed(byte[] mac, string bootFile)
+	private void OnPxeServed(byte[] mac, string bootFile, int firmwareArchitecture)
 	{
 		var device = host.Devices.Find(MacAddress.Format(mac));
 
@@ -186,8 +186,11 @@ public sealed class PxeService : IDisposable
 		host.Log.Write("pxe", $"device {device.Name}: PXE request answered with {bootFile}.");
 
 		if (device.ActiveRun != null)
-			host.SendRunEvent(device.ActiveRun, $"pxe-request mac={device.Mac}");
+			host.SendRunEvent(device.ActiveRun, FormatPxeRequestEvent(device.Mac, firmwareArchitecture));
 	}
+
+	internal static string FormatPxeRequestEvent(string mac, int firmwareArchitecture)
+		=> $"pxe-request mac={mac} arch={firmwareArchitecture}";
 
 	private void OnTftpServed(string file, long bytes)
 	{

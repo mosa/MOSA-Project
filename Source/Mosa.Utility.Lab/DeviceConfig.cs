@@ -14,13 +14,15 @@ public sealed record DeviceConfig
 
 	public string Kind { get; init; }
 
-	public string Arch { get; init; }
+	public string Platform { get; init; }
 
 	public string Generation { get; init; }
 
 	public bool Enabled { get; init; } = true;
 
 	public string Power { get; init; }
+
+	public double? PowerOffAfter { get; init; } = 600;
 
 	public string PowerDevice { get; init; }
 
@@ -76,8 +78,8 @@ public sealed record DeviceConfig
 
 	internal static readonly HashSet<string> KnownKeys = new HashSet<string>(StringComparer.Ordinal)
 	{
-		"name", "mac", "kind", "arch", "generation", "enabled",
-		"power", "power-device", "power-shared", "power-webhook-on", "power-webhook-off",
+		"name", "mac", "kind", "platform", "generation", "enabled",
+		"power", "power-off-after", "power-device", "power-shared", "power-webhook-on", "power-webhook-off",
 		"power-address", "power-token-on", "power-token-off", "power-relay", "wol",
 		"serial", "serial-kind",
 		"qemu-exe", "qemu-machine", "qemu-cpu", "qemu-smp", "qemu-memory",
@@ -85,7 +87,7 @@ public sealed record DeviceConfig
 		"qemu-boot", "qemu-append",
 	};
 
-	// The protocol's enum constraints (3.1): kind and arch
+	// The protocol's enum constraints (3.1): kind and platform
 	// carry closed value sets. Returns the problem, or null
 	// when the value is acceptable (an absent value is the
 	// caller's own concern).
@@ -97,9 +99,25 @@ public sealed record DeviceConfig
 		return key switch
 		{
 			"kind" when value is not ("physical" or "virtual-qemu") => $"kind must be physical or virtual-qemu, got \"{value}\".",
-			"arch" when value is not ("x86" or "x64" or "arm32" or "arm64") => $"arch must be x86, x64, arm32, or arm64, got \"{value}\".",
+			"platform" when value is not ("x86" or "x64" or "arm32" or "arm64") => $"platform must be x86, x64, arm32, or arm64, got \"{value}\".",
+			"power-off-after" when !TryPowerOffSeconds(value, out _) => "power-off-after must be nonnegative seconds, no greater than 2147483647, or none.",
 			_ => null,
 		};
+	}
+
+	internal static bool TryPowerOffSeconds(string text, out double? seconds)
+	{
+		seconds = null;
+
+		if (text == "none")
+			return true;
+
+		if (!double.TryParse(text, System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var value)
+			|| !double.IsFinite(value) || value < 0 || value > int.MaxValue)
+			return false;
+
+		seconds = value;
+		return true;
 	}
 
 	public static bool TryParse(string text, out DeviceConfig config, out string error)
@@ -108,6 +126,11 @@ public sealed record DeviceConfig
 
 		if (!KeyValues.TryParse(text, out var values, out error))
 			return false;
+
+		if (!values.ContainsKey("platform") && values.TryGetValue("arch", out var legacyPlatform))
+			values["platform"] = legacyPlatform;
+
+		values.Remove("arch");
 
 		if (!values.TryGetValue("mac", out var macText) || MacAddress.Normalize(macText) == null)
 		{
@@ -134,11 +157,18 @@ public sealed record DeviceConfig
 		}
 
 		var kindError = ValidateValue("kind", values.TryGetValue("kind", out var kindValue) ? kindValue : null);
-		var archError = ValidateValue("arch", values.TryGetValue("arch", out var archValue) ? archValue : null);
+		var platformError = ValidateValue("platform", values.TryGetValue("platform", out var platformValue) ? platformValue : null);
+		double? powerOffAfter = 600;
 
-		if (kindError != null || archError != null)
+		if (values.TryGetValue("power-off-after", out var powerOffText) && !TryPowerOffSeconds(powerOffText, out powerOffAfter))
 		{
-			error = "device.txt: " + (kindError ?? archError);
+			error = "device.txt: " + ValidateValue("power-off-after", powerOffText);
+			return false;
+		}
+
+		if (kindError != null || platformError != null)
+		{
+			error = "device.txt: " + (kindError ?? platformError);
 			return false;
 		}
 
@@ -157,10 +187,11 @@ public sealed record DeviceConfig
 			Name = Get("name"),
 			Mac = MacAddress.Normalize(macText),
 			Kind = Get("kind"),
-			Arch = Get("arch"),
+			Platform = Get("platform"),
 			Generation = Get("generation"),
 			Enabled = enabled,
 			Power = Get("power"),
+			PowerOffAfter = powerOffAfter,
 			PowerDevice = Get("power-device"),
 			PowerWebhookOn = Get("power-webhook-on"),
 			PowerWebhookOff = Get("power-webhook-off"),
@@ -220,10 +251,11 @@ public sealed record DeviceConfig
 		Add("name", Name);
 		Add("mac", Mac);
 		Add("kind", Kind);
-		Add("arch", Arch);
+		Add("platform", Platform);
 		Add("generation", Generation);
 		Add("enabled", Enabled ? "true" : "false");
 		Add("power", Power);
+		Add("power-off-after", PowerOffAfter?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "none");
 		Add("power-device", PowerDevice);
 		Add("power-webhook-on", PowerWebhookOn);
 		Add("power-webhook-off", PowerWebhookOff);

@@ -69,7 +69,7 @@ public class TeardownTests
 		var run = fixture.Run(failed);
 		var second = fixture.Host.Devices.Register(new DeviceConfig
 		{
-			Name = "second", Mac = "00-11-22-33-44-66", Kind = "physical", Arch = "x64",
+			Name = "second", Mac = "00-11-22-33-44-66", Kind = "physical", Platform = "x64",
 			Power = "plug", PowerWebhookOn = power.Url, PowerWebhookOff = power.Url,
 		});
 		second.LastPowerAction = "on";
@@ -194,14 +194,14 @@ public class TeardownTests
 	[Fact]
 	public void LabShutdownEndsRunningQemuProcess()
 	{
-		var executable = QemuDevice.FindExecutable(new DeviceConfig { Arch = "x64" });
+		var executable = QemuDevice.FindExecutable(new DeviceConfig { Platform = "x64" });
 		if (!File.Exists(executable))
 			return;
 
 		using var fixture = new Fixture();
 		var device = fixture.Host.Devices.Register(new DeviceConfig
 		{
-			Name = "qemu", Mac = "52-54-00-aa-00-01", Kind = "virtual-qemu", Arch = "x64", QemuExe = executable,
+			Name = "qemu", Mac = "52-54-00-aa-00-01", Kind = "virtual-qemu", Platform = "x64", QemuExe = executable,
 		});
 		var image = new byte[512];
 		image[0] = 0xEB;
@@ -222,7 +222,7 @@ public class TeardownTests
 	[Fact]
 	public void DisposingRunningQemuWaitsForProcessAndReleasesImage()
 	{
-		var executable = QemuDevice.FindExecutable(new DeviceConfig { Arch = "x64" });
+		var executable = QemuDevice.FindExecutable(new DeviceConfig { Platform = "x64" });
 
 		if (!File.Exists(executable))
 			return;
@@ -230,7 +230,7 @@ public class TeardownTests
 		using var fixture = new Fixture();
 		var device = fixture.Host.Devices.Register(new DeviceConfig
 		{
-			Name = "qemu", Mac = "52-54-00-aa-00-01", Kind = "virtual-qemu", Arch = "x64", QemuExe = executable,
+			Name = "qemu", Mac = "52-54-00-aa-00-01", Kind = "virtual-qemu", Platform = "x64", QemuExe = executable,
 		});
 		var path = Path.Combine(fixture.Root, "boot.img");
 		File.WriteAllBytes(path, new byte[512]);
@@ -265,7 +265,7 @@ public class TeardownTests
 
 		public Device Device(string webhook) => Host.Devices.Register(new DeviceConfig
 		{
-			Name = "physical", Mac = "00-11-22-33-44-55", Kind = "physical", Arch = "x64",
+			Name = "physical", Mac = "00-11-22-33-44-55", Kind = "physical", Platform = "x64",
 			Power = "plug", PowerWebhookOn = webhook, PowerWebhookOff = webhook,
 		});
 

@@ -27,7 +27,7 @@ public class FacadeTests
 			var device = lab.Register("bench-1", new Dictionary<string, string>
 			{
 				["kind"] = "physical",
-				["arch"] = "x64",
+				["platform"] = "x64",
 				["mac"] = "18-03-73-4b-8e-1f",
 			});
 
@@ -47,12 +47,12 @@ public class FacadeTests
 			var replacement = lab.Register("bench-1", new Dictionary<string, string>
 			{
 				["kind"] = "physical",
-				["arch"] = "x86",
+				["platform"] = "x86",
 				["mac"] = "18-03-73-4b-8e-1f",
 			}, overrideExisting: true);
 
 			Assert.Equal(device.Mac, replacement.Mac);
-			Assert.Equal("x86", lab.Show("bench-1")["arch"]);
+			Assert.Equal("x86", lab.Show("bench-1")["platform"]);
 		}
 		finally
 		{
@@ -70,7 +70,7 @@ public class FacadeTests
 			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true));
 
 			var good = Path.Combine(home, "good.script");
-			File.WriteAllText(good, "register device kind=physical name=bench-2 arch=x64 mac=18-03-73-4b-8e-20\n");
+			File.WriteAllText(good, "register device kind=physical name=bench-2 platform=x64 mac=18-03-73-4b-8e-20\n");
 			Assert.Equal(0, ScriptRunner.Run(host, good));
 			Assert.NotNull(host.Devices.Find("bench-2"));
 

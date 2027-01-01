@@ -40,7 +40,7 @@ public class ServiceConsoleModeTests
 		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
 		var port = UnusedPort();
 		Directory.CreateDirectory(home);
-		File.WriteAllText(Path.Combine(home, "lab.script"), "register name=vm kind=virtual-qemu arch=x86\n");
+		File.WriteAllText(Path.Combine(home, "lab.script"), "register name=vm kind=virtual-qemu platform=x86\n");
 		var args = new List<string> { "-service", "-home", home, "-port", port.ToString(), "-bind", "127.0.0.1", "-no-template-library" };
 
 		if (noAutorun)
@@ -279,7 +279,7 @@ public class ServiceConsoleModeTests
 		try
 		{
 			var script = Path.Combine(root, "setup.script");
-			await File.WriteAllTextAsync(script, "register name=@name kind=virtual-qemu arch=x86\nexit\ninvalid-command\n");
+			await File.WriteAllTextAsync(script, "register name=@name kind=virtual-qemu platform=x86\nexit\ninvalid-command\n");
 			using var host = LabHost.Start(new LabOptions(Path.Combine(root, "home"), 0, null, null, false));
 			var args = new List<string> { "-port", host.BoundPort.ToString(), "-script", script, "-set", "name=vm" };
 

@@ -49,7 +49,7 @@ public sealed class QemuDevice : IDisposable
 		if (!string.IsNullOrEmpty(config.QemuExe))
 			return config.QemuExe;
 
-		var name = config.Arch?.ToLowerInvariant() switch
+		var name = config.Platform?.ToLowerInvariant() switch
 		{
 			"arm64" => "qemu-system-aarch64",
 			"arm32" => "qemu-system-arm",
@@ -57,7 +57,7 @@ public sealed class QemuDevice : IDisposable
 			_ => "qemu-system-x86_64",
 		};
 
-		return AppLocations.FindQemuExecutable(config.Arch) ?? name;
+		return AppLocations.FindQemuExecutable(config.Platform) ?? name;
 	}
 
 	private static int FreePort()
@@ -156,7 +156,7 @@ public sealed class QemuDevice : IDisposable
 			// Launcher's Starter shapes it: ide on x86/x64,
 			// virtio-blk on arm64's virt machine, the machine's
 			// default on arm32.
-			switch (device.Config.Arch)
+			switch (device.Config.Platform)
 			{
 				case "arm64":
 					args.Add("-drive");
@@ -249,7 +249,7 @@ public sealed class QemuDevice : IDisposable
 
 	internal static void AddDisplayDefaults(IList<string> args, DeviceConfig config, int width, int height)
 	{
-		if (config.Arch is not ("x86" or "x64"))
+		if (config.Platform is not ("x86" or "x64"))
 			return;
 
 		var extra = config.QemuExtra ?? string.Empty;

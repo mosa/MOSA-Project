@@ -89,7 +89,7 @@ public sealed class PartitionSpec
 public sealed class CompositionScript
 {
 	public string Name;
-	public string Arch;
+	public string Platform;
 	public string Profile = "Default";
 	public string Build = "";
 	public string Home;
@@ -99,7 +99,7 @@ public sealed class CompositionScript
 	public string BootSectorFile;
 	public List<PartitionSpec> Partitions = new();
 
-	public string Identity => Name + "-" + Arch + "-" + Profile;
+	public string Identity => Name + "-" + Platform + "-" + Profile;
 
 	public static CompositionScript Parse(string path)
 	{
@@ -145,7 +145,7 @@ public sealed class CompositionScript
 		if (Name == null)
 			throw new LabException("bad-image", "Build script has no 'name' line - every script names its image.");
 
-		if (Arch == null)
+		if (Platform == null)
 			throw new LabException("bad-image", "Build script has no 'arch' line - every script names its architecture.");
 
 		if (Partitions.Count == 0)
@@ -227,7 +227,7 @@ public sealed class CompositionScript
 						switch (verb)
 						{
 							case "name": script.Name = value; break;
-							case "arch": script.Arch = value; break;
+							case "arch": script.Platform = value; break;
 							case "profile": script.Profile = value; break;
 							default: script.Build = value; break;
 						}
@@ -399,7 +399,7 @@ public sealed class CompositionScript
 						switch (key)
 						{
 							case "name" when !fragment: script.Name = value; break;
-							case "arch" when !fragment: script.Arch = value; break;
+							case "arch" when !fragment: script.Platform = value; break;
 							case "profile" when !fragment: script.Profile = value; break;
 							case "build" when !fragment: script.Build = value; break;
 							case "size" when current == null && !fragment: script.ImageSize = SizeSpec.Parse(value, context); break;

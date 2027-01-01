@@ -44,7 +44,13 @@ public static class ProxyDhcpServer
 		}
 	}
 
-	public static async Task RunAsync(IPAddress address, int port, IPAddress bootServer, Func<IReadOnlyCollection<byte[]>> targetsProvider, Func<byte[], bool, string> bootFileFor, Action<string> output, CancellationToken token, Action<byte[], string> served = null, Action activity = null, bool raspberryPi = false)
+	public static Task RunAsync(IPAddress address, int port, IPAddress bootServer, Func<IReadOnlyCollection<byte[]>> targetsProvider, Func<byte[], bool, string> bootFileFor, Action<string> output, CancellationToken token, Action<byte[], string> served = null, Action activity = null, bool raspberryPi = false)
+		=> RunAsyncCore(address, port, bootServer, targetsProvider, bootFileFor, output, token, served, activity, raspberryPi, null);
+
+	internal static Task RunAsyncWithArchitecture(IPAddress address, int port, IPAddress bootServer, Func<IReadOnlyCollection<byte[]>> targetsProvider, Func<byte[], bool, string> bootFileFor, Action<string> output, CancellationToken token, Action<byte[], string, int> servedWithArchitecture)
+		=> RunAsyncCore(address, port, bootServer, targetsProvider, bootFileFor, output, token, null, null, false, servedWithArchitecture);
+
+	private static async Task RunAsyncCore(IPAddress address, int port, IPAddress bootServer, Func<IReadOnlyCollection<byte[]>> targetsProvider, Func<byte[], bool, string> bootFileFor, Action<string> output, CancellationToken token, Action<byte[], string> served, Action activity, bool raspberryPi, Action<byte[], string, int> servedWithArchitecture)
 	{
 		ArgumentNullException.ThrowIfNull(address);
 		ArgumentNullException.ThrowIfNull(bootServer);
@@ -83,7 +89,7 @@ public static class ProxyDhcpServer
 					continue;
 
 				activity?.Invoke();
-				var response = BuildResponse(request, address, bootServer, mac, (uefi, _) => bootFileFor(mac, uefi), port, out var destination, raspberryPi);
+				var response = BuildResponse(request, address, bootServer, mac, (uefi, _) => bootFileFor(mac, uefi), port, out var destination, out var firmwareArchitecture, raspberryPi);
 
 				if (response != null)
 				{
@@ -93,6 +99,7 @@ public static class ProxyDhcpServer
 					var protocol = raspberryPi ? "[PI]" : "[PXE]";
 					output($"{protocol} UDP {port}: boot {bootFile} via {bootServer}, target {new PhysicalAddress(mac)}");
 					served?.Invoke(mac, bootFile);
+					servedWithArchitecture?.Invoke(mac, bootFile, firmwareArchitecture);
 				}
 				else
 					output($"[PXE] UDP {port}: ignored (invalid or unsupported), target {new PhysicalAddress(mac)}");
@@ -121,8 +128,12 @@ public static class ProxyDhcpServer
 	}
 
 	internal static byte[] BuildResponse(byte[] request, IPAddress server, IPAddress bootServer, byte[] mac, Func<bool, bool, string> chooseBootFile, int port, out IPEndPoint destination, bool raspberryPi = false)
+		=> BuildResponse(request, server, bootServer, mac, chooseBootFile, port, out destination, out _, raspberryPi);
+
+	internal static byte[] BuildResponse(byte[] request, IPAddress server, IPAddress bootServer, byte[] mac, Func<bool, bool, string> chooseBootFile, int port, out IPEndPoint destination, out int firmwareArchitecture, bool raspberryPi = false)
 	{
 		destination = null;
+		firmwareArchitecture = 0;
 		if (request.Length < 240 || request[0] != 1 || request[1] != 1 || request[2] != 6 ||
 			request[236] != 99 || request[237] != 130 || request[238] != 83 || request[239] != 99)
 			return null;
@@ -184,14 +195,20 @@ public static class ProxyDhcpServer
 			if (vendorText.StartsWith(prefix, StringComparison.Ordinal))
 			{
 				if (vendorText.Length < prefix.Length + 5 || !int.TryParse(vendorText.AsSpan(prefix.Length, 5), out var value)) return null;
+				firmwareArchitecture = value;
 				bios = value == 0;
 				uefi = value == 7 || value == 9;
 			}
-			else bios = vendorText == "PXEClient";
+			else
+			{
+				firmwareArchitecture = 0;
+				bios = vendorText == "PXEClient";
+			}
 		}
 		else
 		{
 			if (architecture.Length == 0 || architecture.Length % 2 != 0) return null;
+			firmwareArchitecture = (architecture[0] << 8) | architecture[1];
 			for (var i = 0; i < architecture.Length; i += 2)
 			{
 				var value = (architecture[i] << 8) | architecture[i + 1];

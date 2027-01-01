@@ -19,7 +19,9 @@ public sealed class Session : IDisposable
 	private readonly WireReader wire;
 	private readonly object sendLock = new object();
 
-	private bool disposed;
+	private int disposeState;
+
+	private bool disposed => Volatile.Read(ref disposeState) != 0;
 
 	internal Session(LabHost host, TcpClient client, int id)
 		: this(host, client.GetStream(), client, id)
@@ -341,13 +343,9 @@ public sealed class Session : IDisposable
 
 	public void Dispose()
 	{
-		if (disposed)
+		if (Interlocked.Exchange(ref disposeState, 1) != 0)
 			return;
 
-		disposed = true;
-
-		// A dropped connection loses its selection, and with it
-		// every lease it held (spec 15.2).
 		host.ReleaseSession(this);
 		stream.Dispose();
 		connection.Dispose();

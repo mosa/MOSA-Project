@@ -130,9 +130,8 @@ lab -shutdown [--host <host>] [--port <tcp-port>]
 - Service startup sequence, in order:
   1. Open/create the home folder structure (§5.2).
   2. **Reconcile orphans** from any previous lab on this home (§16.3).
-  3. Prepare the embedded PXE statics: emit the UEFI programs into
-     `<home>/pxe/` and serve the BIOS PXE program from the lab binary
-     through a per-device virtual TFTP path (§13.2).
+  3. Emit the embedded PXE statics into `<home>/pxe/` if absent or
+     version-mismatched (§11.3).
   4. Bind the command port (local-only, §4.4) and the device-facing
      services (proxyDHCP UDP 67, TFTP UDP 69, BINL UDP 4011,
      connect-back listeners, §14.3).
@@ -210,7 +209,8 @@ home is deleted whole by the driving job).
 ```
 <home>/
   lab.script                  (optional; auto-run at startup, §17.2)
-  pxe/                        (emitted UEFI statics + shared serve material)
+  pxe/                        (emitted statics + shared serve material)
+    limine-bios-pxe.bin
     BOOTX64.EFI
     BOOTAA64.EFI
   lab.txt                     (lab-level config, key=value — §4.3)
@@ -227,9 +227,7 @@ home is deleted whole by the driving job).
                                original artifact + manifest.txt +
                                files/ — the manifest's payload, loose
                                form; absent for pure disk images)
-    instance/                 (the device's on-disk staged files; its
-                               PXE virtual folder also includes the
-                               in-memory config, §13.2)
+    instance/                 (the working copy the lab boots, §13.2)
     runs/
       <yyyymmdd-hhmmss>-<runid>/
         run.txt               (run record, §10.5)
@@ -306,13 +304,15 @@ entries above.
 name=optiplex-780
 mac=84-2b-2b-ad-30-b0
 kind=physical            ; physical | virtual-qemu
-arch=x64                 ; the device's capability ceiling:
+platform=x64                 ; the device's capability ceiling:
                          ; x86 | x64 | arm32 | arm64 (§13.4)
 generation=base          ; base | sandybridge | modern (compiler gen)
 enabled=true
 power=wol+plug           ; see 6.3
 power-device=MOSA Device Power 1
 power-shared=true
+power-off-after=600      ; auto timed power-off at boot:
+                         ; seconds | none; default 600 if absent
 wol=true                 ; bare Wake-on-LAN available (protocol `wake`)
 serial=com5              ; com<n> | tcp:<host>:<port> | udp | none
 serial-kind=rs232        ; rs232 | ttl | udp
@@ -320,11 +320,23 @@ serial-kind=rs232        ; rs232 | ttl | udp
 
 Unknown keys are ignored (forward compatibility).
 
+- **`power-off-after=`** — the device's automatic timed power-off.
+  At every lab-initiated power-on — a run start, a `power on`, or
+  the on-phase of a cycle or reset — the lab arms the timed
+  power-off (protocol §5.4) with this value: a number of seconds,
+  or `none` for no automatic countdown. **When the key is absent,
+  the default is 600 (10 minutes).** A manual `power off
+  [<seconds>|none]` command overrides the armed countdown for that
+  boot only (last set wins); the profile value is unchanged and
+  applies again at the next boot. The client updates the setting
+  with `config power-off-after=<seconds>|none`, like any other
+  profile key; the change takes effect at the next power-on.
+
 The `register` command's optional operation flags are not stored in
 this file (protocol §3.1):
 
 - `if-missing=true` creates a device when absent or reuses a matching
-  name, MAC, kind, and architecture without changing its metadata;
+  name, MAC, kind, and platform without changing its metadata;
   conflicting identities are refused. Apply additional settings with
   `config`.
 - `-override` requires an explicit MAC. It creates a device when absent
@@ -355,7 +367,7 @@ started with.
 name=optiplex-790
 mac=18-03-73-4b-8e-1f
 kind=physical
-arch=x64
+platform=x64
 generation=sandybridge
 enabled=true
 power=wol+plug
@@ -373,7 +385,7 @@ serial-kind=rs232
 name=qemu-bench-1
 mac=52-54-00-aa-10-01
 kind=virtual-qemu
-arch=x64
+platform=x64
 generation=modern
 enabled=true
 qemu-exe=C:\Program Files\qemu\qemu-system-x86_64.exe
@@ -478,7 +490,7 @@ HKCU\Software\MOSA\Lab
 - `enabled=false` devices reject commands with `ERR` (they are
   listed, with their state, by `list devices`).
 - There are **no device groups and no `all` selector**`, whose membership is exactly what the client wrote
-  (protocol §2.4). `kind`/`arch` remain descriptive metadata only).
+  (protocol §2.4). `kind`/`platform` remain descriptive metadata only).
   The one bulk form is `unregister`'s category parameter (protocol
   §3.5) — a filter on unregistering only, not a selector other
   commands can target.
@@ -531,10 +543,10 @@ instead of retyping the full key set at every registration.
   never fatal. The command-line flag `--no-template-library` skips
   seeding entirely. The standard set is:
 
-  - `qemu-base-x86` — `arch=x86`, `qemu-machine=q35`,
+  - `qemu-base-x86` — `platform=x86`, `qemu-machine=q35`,
     `qemu-cpu=Haswell`, `qemu-smp=4`, `qemu-memory=2048`,
     `qemu-nic=e1000e`, `qemu-firmware=bios`, one key per line.
-  - `qemu-base-x64` — the same, with `arch=x64`.
+  - `qemu-base-x64` — the same, with `platform=x64`.
   - `sdl-display` — `qemu-display=sdl`.
   - `gtk-display` — `qemu-display=gtk`.
   - `uefi` — `qemu-firmware=uefi`. A layer: the registering command
@@ -644,13 +656,13 @@ v2; log retrieval):
 ## 8. Command set (v1)
 
 **The full normative definition of every command, response, feedback
-event, and error code is in `lab-controller-protocol.md`**. The sketch below is retained as an index; where the two
+event, and error code is in `MOSA-Lab-Controller-Protocol-Spec.md`**. The sketch below is retained as an index; where the two
 differ, the protocol document governs.
 
 Configuration:
 
 ```
-register device mac=<mac> name=<name> [kind=…] [arch=…] [generation=…] [-override|if-missing=true]
+register device mac=<mac> name=<name> [kind=…] [platform=…] [generation=…] [-override|if-missing=true]
 config [device=<sel>] <key>=<value> [<key>=<value> …]
 unregister [device=<device>] | unregister all|virtual|qemu|physical
 list devices [state=…]
@@ -676,6 +688,10 @@ follow [device=<device>] | unfollow [device=<device>]
 serial [device=<device>] mode=milestones|hex|text
 send [device=<device>] <text>   (write text to the device's serial)
 power [device=<sel>] on|off|cycle|status
+power [device=<sel>|all] off [<seconds>|none]
+        (timed off: a service-held countdown, protocol §5.4)
+on-disconnect [device=<sel>|all] shutdown|keep
+        (per-device disconnect policy, protocol §5.12)
 wake [device=<sel>] | reboot [device=<sel>] [timeout=<s>]
 shutdown [device=<sel>] [timeout=<s>]   (guest request, protocol §5.6)
 reset [device=<sel>]            (power cycle via its method)
@@ -747,8 +763,8 @@ booting`, skipping `pxe-served` unless PXE-booted.)
   `count >= <n> <text>`, `regex <pattern>`; malformed lines are rejected
   before the run starts; an empty checks file is a failure to configure,
   never a pass.
-- The image's arch must be runnable on the device (§13.4), checked
-  before staging; a refusal is `arch-mismatch`, not a run.
+- The image's platform must be runnable on the device (§13.4), checked
+  before staging; a refusal is `platform-mismatch`, not a run.
 - Verdicts: `PASS` (all checks satisfied within the window), `FAIL`
   (a check definitively missed or a forbidden pattern seen), `TIMEOUT`,
   `ERROR` (lab-side failure, with stage).
@@ -930,7 +946,7 @@ A device's serial source is one of:
   cross-device sharing.
 - **No hashes.** The lab computes no content
   hashes anywhere — not for identity, not for verification. An
-  image's identity is its manifest (name, arch, profile, and the
+  image's identity is its manifest (name, platform, profile, and the
   builder's build identifier when present). Transfer integrity is
   the data blocks' counted framing (§8); copy fidelity is file name
   and size checked against the manifest's list.
@@ -946,44 +962,21 @@ At stage time the lab builds the device's `instance/` folder:
 3. For a disk boot, updates `limine.conf` **inside the instance
    copy's image**, using the MOSA BootImage/FileSystem FAT tools.
    An existing VFAT long filename is retained while its contents are
-   replaced. If the config cannot be embedded, it is written beside
-   the image in `instance/` instead. No other file is written.
-4. Verifies: for disk images, the instance image's file set differs
-   from the filed image's only in `limine.conf` (file names and sizes
-   checked against the manifest's list, recorded in the run record,
-   §10.5), and files the generated config as the run's `limine.conf`.
-5. For a PXE boot, keeps the generated config in the staged instance
-   record in memory; it does not write a `limine.conf` file to disk.
-   The run's config is retained until the staged instance is replaced
-   or the lab exits.
-6. Boots the instance copy (QEMU drive; physical PXE uses its own
-   virtual TFTP folder described below). The instance is rebuilt from
-   `image/` at every stage and discarded at teardown.
+   replaced. No other file is written.
+4. Verifies: the instance image's file set differs from the filed
+   image's only in `limine.conf` (file names and sizes checked
+   against the manifest's list, recorded in the run record, §10.5),
+   and files the generated config as the run's
+   `limine.conf`.
+5. Boots the instance copy (QEMU drive; the PXE serve root is the
+   instance folder for physical devices). The instance is rebuilt
+   from `image/` at every stage and discarded at teardown.
 
-For each staged physical PXE device, TFTP presents a **device-specific
-virtual folder** at `<device-folder>/instance/` relative to the lab's
-TFTP root. ProxyDHCP directs the device to its boot program in this
-folder. Each device has its own generated `limine.conf`, including its
-boot options and run token when present; concurrently staged devices do
-not share that configuration.
-
-The folder combines in-memory and on-disk files. Requests for
-`<device-folder>/instance/limine.conf` use that device's staged
-in-memory config. For staged physical x86/x64 devices, requests for
-`<device-folder>/instance/limine-bios-pxe.bin` stream the embedded BIOS
-PXE boot program from the lab binary, without emitting it to disk.
-Other files fall through to the on-disk serve root, including the
-staged kernel (loose sets use **`mosa.bin`**), payload files, and the
-UEFI boot program emitted into `<home>/pxe/` and copied into the
-instance. The virtual folder provides per-device naming and
-configuration, not TFTP access control; the service operates on a
-trusted LAN.
-
-The embedded BIOS program is the unmodified Limine v12.12.0 binary
-release file, covered by `Tools/limine/v12/LICENSE` and
-`Tools/limine/v12/3RDPARTY.md`. BIOS PXE also requires the matching
-`limine-bios.sys` and generated configuration to be available over TFTP;
-embedding the boot program alone does not establish a working boot.
+For a PXE boot there is no image to update: the serve root (the
+device's `instance/` folder, §11/§14) holds the loose set — statics
+emitted by the lab (the PXE boot programs are embedded in the lab
+binary and emitted into `<home>/pxe/`), the kernel as **`mosa.bin`**
+(v1 loose-set name), and the lab's `limine.conf`.
 
 ### 13.3 V2: build from scratch with the manifest
 
@@ -1009,7 +1002,7 @@ case-insensitive, and `file=` repeats once per payload file.
 
 ```text
 name=Nova
-arch=x64
+platform=x64
 profile=SMP
 build=b7
 form=build
@@ -1034,7 +1027,7 @@ staging; it is distinct from the disk artifact name. If absent,
 staging retains the existing fallback of using the artifact name.
 Loose sets use `mosa.bin` as their staged kernel name.
 
-`name` and `arch` are required; `profile` defaults to `Default`,
+`name` and `platform` are required; `profile` defaults to `Default`,
 `build` to empty, the image settings to BIOS/FAT32/"MOSA"/69632
 blocks. A payload path resolves against `home`; its in-image name
 is its file name (the builder's `IncludeFile` shape today is
@@ -1097,14 +1090,14 @@ it from `file` commands). **Size semantics:**
   commands compose the whole image and there are no `partition`
   blocks.
 
-### 13.4 Architecture compatibility
+### 13.4 Platform compatibility
 
-`arch=` in `device.txt` is the device's **capability ceiling**, not
-the only architecture it runs. Whether an image may run on a device
+`platform=` in `device.txt` is the device's **capability ceiling**, not
+the only platform it runs. Whether an image may run on a device
 is decided by this table, checked at stage time (a refusal is
-`ERR arch-mismatch`, before anything is staged or powered):
+`ERR platform-mismatch`, before anything is staged or powered):
 
-| Device `arch=` | May run images of arch |
+| Device `platform=` | May run images of platform |
 | --- | --- |
 | `x64` | `x64`, `x86` |
 | `x86` | `x86` |
@@ -1119,7 +1112,7 @@ images. ARM stays **exact-match by the ruling**: AArch32 execution
 on ARMv8 cores exists (the Pi 3s have it) but is not universal
 across ARM64 silicon, so the lab does not assume it. The generation
 check is separate and still applies: an x64 Haswell-profile image
-does not run on a Sandy Bridge device — arch says *can execute*,
+does not run on a Sandy Bridge device — platform says *can execute*,
 generation says *should*.
 
 ### 13.5 Remote filing by upload (v2)
@@ -1157,7 +1150,7 @@ stages and preserves the required root long filenames. The kernel enters
 under its boot name, `kernel.bin`; the filed manifest records
 `artifact=mosa.img` and `kernel=kernel.bin` so staging uses the kernel
 path rather than the disk filename. Filed identity is
-`mosa-<device arch>-Default`. Later, the compiler will output
+`mosa-<device platform>-Default`. Later, the compiler will output
 a real kernel package and a real system package will replace
 the statics; the script-driven builder is the sophisticated
 form this grows into. The composition code is
@@ -1251,7 +1244,7 @@ build manifest remains as the interim form alongside.
   Limine reads no cmdline from DHCP and passes no DHCP data to the
   kernel) — `limine.conf` is the only channel, which is why §13.2/§14.1
   exist. ProxyDHCP's per-MAC bootfile path steers each device to its
-  own virtual TFTP folder and its own in-memory `limine.conf` (§13.2).
+  own serve directory, and with it, its own `limine.conf`.
 
 ## 15. Clients, isolation, leases
 
@@ -1291,6 +1284,22 @@ build manifest remains as the interim form alongside.
   to the run and lasts until the run completes plus its grace
   period, even if the client that started it has disconnected.
 - All leases die at lab teardown, unconditionally.
+- **Disconnect policy (protocol §5.12):** each device carries a
+  runtime `on-disconnect` policy, default `keep`. Under `keep` a
+  disconnect has no effect beyond the lease drop above. Under
+  `shutdown`, the disconnect of the session holding the device
+  triggers that device's teardown sequence (§4.2 applied to one
+  device): abort its run, request guest shutdown (§5.6 delivery and
+  timeout), power off by its method if the guest does not comply;
+  a QEMU device's process is ended. The policy is per-device
+  runtime state, never persisted.
+- **Timed power-off (protocol §5.4):** a `power off <seconds>`
+  countdown is held by the service, not the arming session, so it
+  fires even if that client has disconnected. Re-arming restarts
+  it; `none`, an immediate `power off`, or the off itself clears
+  it. Runtime state only, cleared at lab teardown. At every
+  lab-initiated power-on the countdown is armed automatically
+  from the device's `power-off-after=` profile value (§6.2).
 - Shared power switches (§6.3) impose their own lock, independent of
   leases: a device may be leasable while its switch is not cyclable.
 
@@ -1505,7 +1514,7 @@ Error codes (the `<code>` of §7.2) include at least:
 
 ```
 unknown-device   device-busy      power-busy      absent
-arch-mismatch
+platform-mismatch
 unknown-image    bad-checks       bad-command     bad-block
 stage-failed     timeout          child-exited    token-unknown
 not-staged

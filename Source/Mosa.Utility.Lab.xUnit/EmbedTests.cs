@@ -40,11 +40,11 @@ public class EmbedTests
 			});
 
 			var manifest = Path.Combine(folder, "manifest.txt");
-			File.WriteAllText(manifest, "name=TestOS\narch=x64\nprofile=Raw\nbuild=g1\nform=image\nartifact=mosa.img\n");
+			File.WriteAllText(manifest, "name=TestOS\nplatform=x64\nprofile=Raw\nbuild=g1\nform=image\nartifact=mosa.img\n");
 
 			var home = Path.Combine(folder, "home");
 			using var lab = new Lab(new LabOptions(home, 0, null, null, true));
-			lab.Register("qemu-e", new Dictionary<string, string> { ["kind"] = "virtual-qemu", ["arch"] = "x64" });
+			lab.Register("qemu-e", new Dictionary<string, string> { ["kind"] = "virtual-qemu", ["platform"] = "x64" });
 			lab.FileImage("qemu-e", image, manifest);
 			lab.Stage("qemu-e");
 

@@ -326,7 +326,7 @@ public class ConsoleScriptTests
 		try
 		{
 			var path = Path.Combine(root, "setup.script");
-			await File.WriteAllTextAsync(path, "register name=vm kind=virtual-qemu arch=x86\nboot-options device=vm date=@date time=@time\n");
+			await File.WriteAllTextAsync(path, "register name=vm kind=virtual-qemu platform=x86\nboot-options device=vm date=@date time=@time\n");
 			using var host = LabHost.Start(new LabOptions(Path.Combine(root, "home"), 0, null, null, true));
 			using var connection = new TcpClient("127.0.0.1", host.BoundPort);
 			using var output = new StringWriter();
@@ -350,7 +350,7 @@ public class ConsoleScriptTests
 		try
 		{
 			var path = Path.Combine(root, "setup.script");
-			await File.WriteAllTextAsync(path, "register name=@name mac=@random-mac kind=virtual-qemu arch=x86\nexit\n");
+			await File.WriteAllTextAsync(path, "register name=@name mac=@random-mac kind=virtual-qemu platform=x86\nexit\n");
 			using var host = LabHost.Start(new LabOptions(Path.Combine(root, "home"), 0, null, null, true));
 			using var connection = new TcpClient("127.0.0.1", host.BoundPort);
 			using var output = new StringWriter();
@@ -376,7 +376,7 @@ public class ConsoleScriptTests
 		try
 		{
 			var path = Path.Combine(root, "setup.script");
-			await File.WriteAllTextAsync(path, "?run device=(missing1,missing2)\nregister name=vm kind=virtual-qemu arch=x86\n");
+			await File.WriteAllTextAsync(path, "?run device=(missing1,missing2)\nregister name=vm kind=virtual-qemu platform=x86\n");
 			using var host = LabHost.Start(new LabOptions(Path.Combine(root, "home"), 0, null, null, true));
 			using var connection = new TcpClient("127.0.0.1", host.BoundPort);
 			using var output = new StringWriter();

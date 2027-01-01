@@ -467,6 +467,12 @@ public abstract class LabClientBase : IDisposable
 	public void Power(string device, string action)
 		=> Command($"power device={Channel.Quote(device)} {action}");
 
+	public void SetPowerOff(string device, double? seconds)
+		=> Command($"power device={Channel.Quote(device)} off {seconds?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "none"}");
+
+	public void OnDisconnect(string device, string policy)
+		=> Command($"on-disconnect device={Channel.Quote(device)} {Channel.Quote(policy)}");
+
 	public string PowerStatus(string device)
 	{
 		foreach (var row in ReplyData(Command($"power device={Channel.Quote(device)} status")))
