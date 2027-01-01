@@ -179,11 +179,12 @@ namespace Mosa.Kernel.BareMetal.xUnit
 			Task<bool> interrupt = null;
 			try
 			{
-				interrupt = Task.Run(() =>
+				// A dedicated thread, so a busy thread pool cannot delay the start past the timeout.
+				interrupt = Task.Factory.StartNew(() =>
 				{
 					started.Set();
 					return keyboard.OnInterrupt();
-				});
+				}, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
 				Assert.True(started.Wait(TimeSpan.FromSeconds(5)));
 				Assert.False(interrupt.Wait(TimeSpan.FromMilliseconds(100)));
