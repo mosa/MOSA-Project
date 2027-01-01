@@ -20,6 +20,9 @@ public sealed class CommandDispatcher
 
 	public async Task ExecuteAsync(Session session, string line)
 	{
+		// A lapse is observed before this command could renew the lease.
+		host.ExpireActivities();
+
 		try
 		{
 			await ExecuteCoreAsync(session, line);
@@ -36,6 +39,8 @@ public sealed class CommandDispatcher
 		// Any command from the holding session is lease activity.
 		foreach (var device in host.Devices.Devices)
 			device.TouchLease(session);
+
+		host.ExpireActivities();
 	}
 
 	private async Task ExecuteCoreAsync(Session session, string line)
@@ -169,6 +174,11 @@ public sealed class CommandDispatcher
 				await PowerCommandAsync(session, pairs, bare);
 				return;
 
+			case "activity":
+				Channel.ParsePairs(tokens, 1, pairs, bare);
+				ActivityCommand(session, pairs, bare);
+				return;
+
 			case "on-disconnect":
 				Channel.ParsePairs(tokens, 1, pairs, bare);
 				OnDisconnectCommand(session, pairs, bare);
@@ -299,6 +309,30 @@ public sealed class CommandDispatcher
 			throw new LabException("device-busy", busyDetail);
 	}
 
+	private void ActivityCommand(Session session, Dictionary<string, string> pairs, List<string> bare)
+	{
+		var device = RequireTarget(session, pairs);
+		var clear = bare.Count == 1 && bare[0] == "clear";
+		var hasStatus = pairs.TryGetValue("status", out var status);
+		var hasDescription = pairs.TryGetValue("description", out var description);
+
+		if (pairs.Keys.Any(key => key is not ("device" or "status" or "description"))
+			|| (clear ? hasStatus || hasDescription : bare.Count > 0 || !hasStatus))
+			throw new LabException("bad-command", "activity takes [device=<selector>] status=<word> [description=\"<text>\"], or [device=<selector>] clear.");
+
+		if (!clear && !DeviceActivity.IsStatusWord(status))
+			throw new LabException("bad-value", $"Bad activity status \"{status}\": one word of letters, digits, and '-'.");
+
+		RequireLease(session, device);
+
+		if (clear)
+			host.ClearActivity(device);
+		else
+			host.SetActivity(device, new DeviceActivity(session, status, string.IsNullOrEmpty(description) ? null : description, DateTimeOffset.Now));
+
+		session.SendLine($"OK device={device.Name} activity={(clear ? "none" : status)}");
+	}
+
 	private void Select(Session session, Dictionary<string, string> pairs, List<string> bare)
 	{
 		string selector = null;
@@ -350,7 +384,8 @@ public sealed class CommandDispatcher
 				continue;
 
 			var image = device.TryLoadImage(out _);
-			session.SendLine($"# device={device.Name} mac={device.Mac} kind={device.Config?.Kind ?? "unknown"} state={deviceState} image={image?.Identity ?? "none"}");
+			var activity = device.Activity is { } current ? $" activity={current.Status}" : "";
+			session.SendLine($"# device={device.Name} mac={device.Mac} kind={device.Config?.Kind ?? "unknown"} state={deviceState} image={image?.Identity ?? "none"}{activity}");
 			count++;
 		}
 
@@ -399,6 +434,18 @@ public sealed class CommandDispatcher
 		{
 			session.SendLine($"# device={device.Name} options={device.BootOptions}");
 			keys++;
+		}
+
+		if (device.Activity is { } activity)
+		{
+			session.SendLine($"# device={device.Name} activity={activity.Status}");
+			keys++;
+
+			if (activity.Description != null)
+			{
+				session.SendLine($"# device={device.Name} activity-description={DeviceActivity.QuoteText(activity.Description)}");
+				keys++;
+			}
 		}
 
 		if (device.Qemu?.GdbEndpoint != null)
@@ -1063,7 +1110,19 @@ public sealed class CommandDispatcher
 		session.SendLine($"# lab instance={host.InstanceId} port={host.BoundPort} devices={host.Devices.Devices.Count}");
 
 		foreach (var device in host.Devices.Devices)
-			session.SendLine($"# device={device.Name} state={DeviceState(device)}");
+		{
+			var line = $"# device={device.Name} state={DeviceState(device)}";
+
+			if (device.Activity is { } activity)
+			{
+				line += $" activity={activity.Status}";
+
+				if (activity.Description != null)
+					line += $" activity-description={DeviceActivity.QuoteText(activity.Description)}";
+			}
+
+			session.SendLine(line);
+		}
 
 		session.SendLine("OK status");
 	}
@@ -1828,6 +1887,7 @@ public sealed class CommandDispatcher
 			"power [device=<sel>] on|cycle|status  control or report device power",
 			"power [device=<sel>|all] off [<seconds>|none]  power off, arm a countdown, or disarm it",
 			"on-disconnect [device=<sel>|all] shutdown|keep  set the runtime disconnect policy",
+			"activity [device=<sel>] status=<word> [description=\"<text>\"] | clear  say what the device is being used for",
 			"run, wake, send, follow, serial, qmp: not in this build yet (ERR unsupported)",
 		};
 

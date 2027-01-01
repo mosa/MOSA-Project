@@ -290,7 +290,7 @@ public class SwitchPowerHardwareTests
 
 	private sealed class SwitchServer : IDisposable
 	{
-		private readonly HttpListener listener = new HttpListener();
+		private readonly HttpListener listener;
 		private readonly Task pump;
 		private readonly ConcurrentQueue<Request> requests = new ConcurrentQueue<Request>();
 		internal string Address { get; }
@@ -298,12 +298,26 @@ public class SwitchPowerHardwareTests
 
 		internal SwitchServer()
 		{
-			var port = new TcpListener(IPAddress.Loopback, 0);
-			port.Start();
-			Address = $"127.0.0.1:{((IPEndPoint)port.LocalEndpoint).Port}";
-			port.Stop();
-			listener.Prefixes.Add(Url);
-			listener.Start();
+			// Another test can take the probed port before the listener does.
+			for (var attempt = 0; listener == null; attempt++)
+			{
+				var port = new TcpListener(IPAddress.Loopback, 0);
+				port.Start();
+				Address = $"127.0.0.1:{((IPEndPoint)port.LocalEndpoint).Port}";
+				port.Stop();
+				var candidate = new HttpListener();
+				candidate.Prefixes.Add(Url);
+				try
+				{
+					candidate.Start();
+					listener = candidate;
+				}
+				catch (HttpListenerException) when (attempt < 4)
+				{
+					candidate.Close();
+				}
+			}
+
 			pump = Task.Run(async () =>
 			{
 				try

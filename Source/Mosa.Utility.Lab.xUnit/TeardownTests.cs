@@ -234,12 +234,10 @@ public class TeardownTests
 		Assert.False(QemuDevice.CanUseUnixSocket(longPath));
 	}
 
-	[Fact]
+	[QemuFact]
 	public void LabShutdownEndsRunningQemuProcess()
 	{
 		var executable = QemuDevice.FindExecutable(new DeviceConfig { Platform = "x64" });
-		if (!File.Exists(executable))
-			return;
 
 		using var fixture = new Fixture();
 		var device = fixture.Host.Devices.Register(new DeviceConfig
@@ -262,13 +260,10 @@ public class TeardownTests
 		Assert.True(process.HasExited);
 	}
 
-	[Fact]
+	[QemuFact]
 	public void DisposingRunningQemuWaitsForProcessAndReleasesImage()
 	{
 		var executable = QemuDevice.FindExecutable(new DeviceConfig { Platform = "x64" });
-
-		if (!File.Exists(executable))
-			return;
 
 		using var fixture = new Fixture();
 		var device = fixture.Host.Devices.Register(new DeviceConfig
@@ -342,19 +337,33 @@ public class TeardownTests
 
 	private sealed class PowerWebhook : IDisposable
 	{
-		private readonly HttpListener listener = new HttpListener();
+		private readonly HttpListener listener;
 		private readonly Task pump;
 		public string Url { get; }
 		public List<string> Requests { get; } = new List<string>();
 
 		public PowerWebhook(int status = 200)
 		{
-			var port = new TcpListener(IPAddress.Loopback, 0);
-			port.Start();
-			Url = $"http://127.0.0.1:{((IPEndPoint)port.LocalEndpoint).Port}/power/";
-			port.Stop();
-			listener.Prefixes.Add(Url);
-			listener.Start();
+			// Another test can take the probed port before the listener does.
+			for (var attempt = 0; listener == null; attempt++)
+			{
+				var port = new TcpListener(IPAddress.Loopback, 0);
+				port.Start();
+				Url = $"http://127.0.0.1:{((IPEndPoint)port.LocalEndpoint).Port}/power/";
+				port.Stop();
+				var candidate = new HttpListener();
+				candidate.Prefixes.Add(Url);
+				try
+				{
+					candidate.Start();
+					listener = candidate;
+				}
+				catch (HttpListenerException) when (attempt < 4)
+				{
+					candidate.Close();
+				}
+			}
+
 			pump = Task.Run(async () =>
 			{
 				try

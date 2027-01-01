@@ -31,6 +31,8 @@ internal sealed class LabTransport : IDisposable
 	private TaskCompletionSource<bool> pendingReady;
 	private List<string> pendingLines;
 	private volatile bool disposed;
+	private bool closed;
+	private readonly TaskCompletionSource closedCompletion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
 	public LabTransport(Stream stream)
 	{
@@ -41,6 +43,8 @@ internal sealed class LabTransport : IDisposable
 	}
 
 	public string Greeting { get; }
+
+	public Task Closed => closedCompletion.Task;
 
 	// Lines that arrive outside a command's own response:
 	// feedback, and run verdicts (which are OK/ERR lines too,
@@ -116,6 +120,10 @@ internal sealed class LabTransport : IDisposable
 			if (pending != null)
 				throw new InvalidOperationException("Commands on one client are sequential; a command is already in flight.");
 
+			// With the pump gone nothing would ever answer.
+			if (closed)
+				throw new IOException("The connection to the lab closed.");
+
 			pending = completion;
 			pendingLines = new List<string>();
 
@@ -190,9 +198,12 @@ internal sealed class LabTransport : IDisposable
 		{
 			lock (sendLock)
 			{
+				closed = true;
 				pending?.TrySetException(new IOException("The connection to the lab closed."));
 				pending = null;
 			}
+
+			closedCompletion.TrySetResult();
 		}
 	}
 

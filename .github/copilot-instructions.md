@@ -78,7 +78,7 @@ All projects output to `../../bin` (relative to `Source/`) via `Directory.Build.
 
 ## Project Specifications
 
-Projects may contain a `Specifications/` subfolder with detailed subsystem specifications. Before implementing or changing behavior in a project, inspect the relevant specifications under that project and follow their requirements and invariants. Treat these documents as project-specific implementation guidance; do not assume specifications are stored in one repository-wide location.
+Detailed subsystem specifications are maintained centrally under `Source/Specifications/` rather than in individual project folders. Before implementing or changing behavior, inspect the relevant specifications there and follow their requirements and invariants.
 
 ---
 

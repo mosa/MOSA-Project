@@ -339,14 +339,12 @@ public class DevicePowerPolicyTests
 		Assert.NotEmpty(power.Requests);
 	}
 
-	[Theory]
+	[QemuTheory]
 	[InlineData("power on")]
 	[InlineData("run timeout=60")]
 	public async Task QemuStartsAndResetArmTheProfileCountdown(string command)
 	{
 		var executable = QemuDevice.FindExecutable(new DeviceConfig { Platform = "x64" });
-		if (!File.Exists(executable))
-			return;
 
 		using var fixture = new Fixture();
 		var device = fixture.Host.Devices.Register(new DeviceConfig
@@ -385,12 +383,10 @@ public class DevicePowerPolicyTests
 		Assert.Null(home.LoadInstanceRecord());
 	}
 
-	[Fact]
+	[QemuFact]
 	public async Task DisconnectShutdownStopsQemuAndReleasesImage()
 	{
 		var executable = QemuDevice.FindExecutable(new DeviceConfig { Platform = "x64" });
-		if (!File.Exists(executable))
-			return;
 
 		using var fixture = new Fixture();
 		var device = fixture.Host.Devices.Register(new DeviceConfig
@@ -418,6 +414,31 @@ public class DevicePowerPolicyTests
 		Assert.False(device.Qemu.IsRunning);
 		using var released = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
 		Assert.Equal(512, released.Length);
+	}
+
+	[QemuFact]
+	public void QemuReportsStoppedOnlyAfterReleasingImage()
+	{
+		var executable = QemuDevice.FindExecutable(new DeviceConfig { Platform = "x64" });
+
+		using var fixture = new Fixture();
+
+		// Extra guest memory lengthens process teardown, widening the window being tested.
+		var device = fixture.Host.Devices.Register(new DeviceConfig
+		{
+			Name = "qemu", Mac = "52-54-00-aa-00-01", Kind = "virtual-qemu", Platform = "x64", QemuExe = executable, QemuMemory = "2048",
+		});
+		var path = Path.Combine(fixture.Root, "boot.img");
+		File.WriteAllBytes(path, new byte[512]);
+		device.Qemu = new QemuDevice(device);
+		device.Qemu.Start(fixture.Host, path, Path.Combine(fixture.Root, "qemu-serial.log"));
+		Thread.Sleep(500);
+
+		using var process = System.Diagnostics.Process.GetProcessById(device.Qemu.Pid);
+		process.Kill();
+		Assert.True(SpinWait.SpinUntil(() => !device.Qemu.IsRunning, TimeSpan.FromSeconds(10)));
+
+		using var released = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
 	}
 
 	[Theory]

@@ -16,14 +16,14 @@ feedback event. No coding yet — specification only.
   counted data block (§6).
 - Command names and keys are lowercase ASCII, case-sensitive. Values
   are case-sensitive.
-- Outside counted data blocks, a `#` at the start of a command line or
-  preceded by whitespace begins a comment through the end of that line.
-  The comment is ignored before parsing the command; a comment-only
-  line is empty and produces no response. A `#` inside a double-quoted
-  value or glued to a value is data: `config name="Bench #790"` and
-  `image=mosa#2.bin` preserve the hash. For `send`, `boot-options`, and
-  `qmp`, everything after the optional leading `device=` argument is a
-  verbatim tail: once that tail begins, no comment is recognized in it.
+- Outside a data block, a command line may carry a **comment**: a
+  `#` preceded by whitespace (or at the start of the line) begins a
+  comment that runs to the end of the line, and the lab ignores it —
+  `run device=optiplex-790 image=mosa.bin  # first boot`. A line
+  holding only a comment is an empty line. Two exceptions: a `#`
+  inside a double-quoted value is data (§1.2), and the
+  verbatim-tail commands (`send`, `boot-options`, `qmp`) take their
+  tail as-is — no comment is recognized inside a tail.
 
 ### 1.2 Values and quoting
 
@@ -212,7 +212,7 @@ select [<selector> | none]
 
 ```
 register device mac=<mac> name=<name> [kind=physical|virtual-qemu]
-         [platform=x86|x64|arm32|arm64] [generation=…] … [-override|if-missing=true]
+         [platform=x86|x64|arm32|arm64|riscv64] [generation=…] … [-override|if-missing=true]
 ```
 
 Creates the device folder and `device.txt`. Any `device.txt` key
@@ -315,7 +315,9 @@ show [device=<device>]
   build identifier; and `# device=<name> options=<string>` when boot
   options are set (§5.1.1); and `# device=<name> on-disconnect=<shutdown|keep>`
   (§5.12) and `# device=<name> off-in=<seconds>` when a timed
-  power-off is armed (§5.4) — then:
+  power-off is armed (§5.4); and `# device=<name> activity=<word>`
+  and `# device=<name> activity-description="<text>"` when an
+  activity is set on the device (§5.13) — then:
 - `OK device=<name> keys=<n>`
 - This is also where image information lives in the protocol: there are no `list images` / `show image`
   commands — they were store-era browsing for a library that no
@@ -338,7 +340,7 @@ list devices [state=any|free|leased|running|absent]
 ```
 
 - One `#` line per device:
-  `# device=<name> mac=<mac> kind=<k> state=<free|leased|running|absent|disabled> image=<osname>-<platform>-<profile>|none [run=<id>]`
+  `# device=<name> mac=<mac> kind=<k> state=<free|leased|running|absent|disabled> image=<osname>-<platform>-<profile>|none [run=<id>] [activity=<word>]`
 - `OK devices=<n>`
 
 ### 3.5 `unregister`, `enable`, `disable`
@@ -407,15 +409,18 @@ file kernel=<path> [device=<device>]
 ```
 
 - `file kernel=` takes a bare compiler-produced kernel from the lab's
-  filesystem and composes the standard disk image described in the
-  implementation spec (§13.5). The kernel can have any filename. The
-  response names and sizes the composed image, not the kernel.
+  filesystem and files the package the Composer creates from it
+  (implementation spec §13.6): the package is what the device keeps,
+  and the image is created from it at stage time. The kernel can have
+  any filename. The response names the filed package's identity, and
+  sizes the package.
 - Specify exactly one of `image=` and `kernel=`. `kernel=` cannot be
   combined with `manifest=` and does not support `@upload`; use a
   local or shared path. The `Lab` and `LabClient` client surface exposes
   the same local-path operation as `FileKernel(device, kernelPath)`.
 - For compatibility, `file image=` still recognizes a bare file named
-  `mosa.bin` without an adjacent manifest and composes it as a kernel.
+  `mosa.bin` without an adjacent manifest and files it as a kernel,
+  as with `file kernel=`.
 - For `file image=`, the lab copies the image from `<path>` (on the
   lab's filesystem), reads the manifest (the one given, or the manifest
   beside the image), and files it as the device's current image
@@ -423,13 +428,18 @@ file kernel=<path> [device=<device>]
   deleted.
 - Filing **replaces** the device's previous image; the replaced
   binary is deleted (its identity — name and build, from the
-  manifest — survives in the run records).
+  manifest — survives in the run records). Filing a package
+  likewise **overwrites** the device's stored package whole:
+  packages never merge, and nothing marks a package as an
+  update — the next package replaces the previous one.
 - Filing while the device has an active run is refused:
   `ERR device-busy device=<name> run=<id>`.
 - `stage` and `run` (§5.1/§5.2) accept the same external path in
   their `image=` value: the lab files it to the device first, then
-  stages/runs — one command from build output to boot. With no
-  `image=` value, they use the device's current filed image.
+  stages/runs — one command from build output to boot. The value
+  may name a package, a disk image, or a kernel: the lab works the
+  form out from the file (implementation spec §13.6). With no
+  `image=` value, they use the device's current filed artifact.
 - **A path is always a path on the lab's filesystem.** The lab
   never reaches across the network for one; a path that does not
   exist there is a plain command error.
@@ -503,6 +513,25 @@ image-root-relative path (the artifact's own name, or
 `files/<path>`). A client that writes the blocks out under
 those names has exactly a filing source again. With no image
 filed: `ERR unknown-image`.
+
+### 4.3 `package` — create a package from the image
+
+```
+package [device=<device>]
+-> OK device=<name> package=<filename> size=<bytes>
+```
+
+Creates a zip **image package** from the device's current image
+— for a device holding an image package already, from the image
+inside it — and stores it in the device's folder, under the
+image's name with a `.zip` extension. The package holds the image
+and a `package-specification.txt` read back from it: the partition
+pairs from the image's partition table, `kernel=` from the first
+partition's root, and `platform=` from that kernel's ELF header
+(implementation spec §13.6). The specification is descriptive only —
+no build record is recoverable from a bare image. The filed
+image itself is unchanged. With no image filed:
+`ERR unknown-image`.
 
 
 ## 5. Execution commands
@@ -814,6 +843,56 @@ apply, §15.2 of the implementation spec).
 - With `device=all`: one `# device=<name> on-disconnect=<policy>`
   line per device, then `OK devices=<n>`.
 
+### 5.13 `activity`
+
+```
+activity [device=<sel>] status=<word> [description="<text>"]
+activity [device=<sel>] clear
+```
+
+Sets the device's **current activity**: a caller-provided account
+of what the work on this device *is* — a status word and a short
+description — so that other clients watching the lab (above all
+the interactive console, which displays it under the device) can
+see what a busy device is busy *doing*, not just that it is busy.
+
+- `status=<word>` is a single token (letters, digits, `-`),
+  given and displayed as written: `Debugging`, `Testing`, and
+  `Building` are the well-known values; the set is open — the
+  protocol does not enumerate it, and a client must display a
+  word it does not know as-is. The description is free text
+  (`description="Narrowing down why SchedulerInit crashed here"`),
+  quoted per §1.2, and may be omitted.
+- **Per-device runtime state, owned by the setting session.** It
+  is never persisted (not a `device.txt` key) and is not part of
+  any run record. Setting or clearing it is a mutating command:
+  lease rules apply (§15.2 of the implementation spec), so only
+  the session holding the device can set its activity; another
+  session's attempt fails `device-busy`.
+- **Updatable at any time.** The holding session may issue
+  `activity` again whenever its focus changes; the new values
+  replace the old wholesale. A caller doing extended work is
+  expected to update the description as the work narrows, not
+  set it once at the start.
+- **Lifetime.** The activity clears automatically when the
+  holding session disconnects or its lease lapses, and on lab
+  teardown. It does *not* clear when a run completes — a
+  debugging session spans many runs, and the activity describes
+  the session's work, not one run. `activity … clear` clears it
+  explicitly; clearing an unset activity is not an error.
+- **Published on purpose.** Unlike a run's internals (§9.1's
+  `owner=other` rule), the activity is meant to be seen: it is
+  reported to every client in `show` (§3.3), `list devices`
+  (§3.4), and `status` (§9.1), and every set/clear raises a
+  feedback event (§7) delivered to the owner and to `follow`
+  subscribers of the device.
+- The target is the explicit `device=` or the session target
+  (§2.5); with neither, `ERR no-target`. A malformed status word
+  is `ERR bad-value`.
+
+- Set: `OK device=<name> activity=<word>`
+- Clear: `OK device=<name> activity=none`
+
 ## 6. Data blocks
 
 ### 6.1 Grammar
@@ -882,6 +961,8 @@ appears on every run-scoped event):
 | Serial milestone | `* device=<name> run=<id> serial-milestone text="<matched check text>"` |
 | Check failed early | `* device=<name> run=<id> check-failed text="<forbidden text>"` |
 | Power action | `* device=<name> power=<on|off> method=<m> [run=<id>]` |
+| Activity set | `* device=<name> activity status=<word> description="<text>"` (description omitted when unset) |
+| Activity cleared | `* device=<name> activity=cleared` |
 | Lease granted | `* device=<name> lease=granted expires=<hh:mm:ss>` (to the holder) |
 | Lease lapsed | `* device=<name> lease=lapsed` (to the former holder, if connected) |
 | Device absent | `* device=<name> absent reason="<…>"` |
@@ -945,13 +1026,15 @@ run.
 
 ```
 # lab instance=<id> home="<path>" port=<n> uptime=<s> devices=<n> runs=<n>
-# device=<name> state=<…> [run=<id>]
+# device=<name> state=<…> [run=<id>] [activity=<word>] [activity-description="<text>"]
 # device=<name> run=<id> stage=<stage> started=<iso-time> owner=<this|other>
 OK
 ```
 
 (`owner=other` is the only information ever given about another
-client's run.)
+client's run — with one deliberate exception: a device's activity
+(§5.13) is published to every client, because announcing what
+the work is *for* is its entire purpose.)
 
 ### 9.2 `list runs`
 
@@ -1027,8 +1110,9 @@ prune [dry-run]
 Runs the retention policy (implementation spec §4.3) on demand.
 
 - `#` lines, one per item: `# prune run=<folder> action=delete|keep`
-  (runs and instance logs only — device images are not pruned; a
-  filed image is replaced, §4.1, not aged out).
+  (runs only — device images are not pruned; a
+  filed image is replaced, §4.1, not aged out. The lab's single
+  `lab.log` is recreated at each startup, never pruned.)
 - `OK pruned runs=<a> bytes=<n>` — with `dry-run`,
   `OK pruned runs=0 bytes=0 would-free=<n>` and the `#` lines carry
   `action=would-delete`.
@@ -1163,6 +1247,20 @@ with `ERR no-target` (§2.5) — the client sends them bare and lets
 the one rule apply to humans and scripts alike. Anything that is not an alias is sent verbatim — the full
 protocol is always one line away. Alias definitions are the client's
 fixed table (this section); user-defined aliases are out of scope.
+
+### 11.3 The interactive console
+
+The executable's `-interactive` mode is a full-screen console
+client — a live view of every registered device and its activity
+(§5.13), with the serial and lab logs, driven by arrow keys and
+single keys and a `/` command line. It is a client of this
+protocol like any other: it introduces no protocol commands, and
+everything it shows arrives over the surfaces defined here
+(`status`, `list devices`, `show`, `follow`, serial modes,
+feedback events). Its screen, keys, and colors are its own
+concern and are specified separately
+(`MOSA-Lab-Interactive-Console-Spec.md`), so that document can
+change without touching this one.
 
 ## 12. Versioning
 

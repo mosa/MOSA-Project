@@ -32,7 +32,11 @@ container in place and passes it on.
   into the container as a metadata file, replacing any earlier file
   of the same name. A manifest is created **when it is needed** —
   when an artifact is persisted — and a flow that persists nothing
-  may create none.
+  may create none. In a package the file is named
+  `package-specification.txt`; a specification carried into a
+  later package is stored under a numbered name
+  (`package-specification-1.txt`, `-2.txt`, …, in creation
+  order) — the Composer specification, §5.1 rule 4.
 - A **zip is one written output of the container** — a serialization,
   produced when a stage's delivery form calls for it (§4.4 of the
   Composer specification). It is not the working form.
@@ -93,7 +97,8 @@ files forward — the System Builder above all — never read the
 contents they carry.
 
 Manifests and specification files are files in this same sense: a
-container can carry the `kernel-manifest.txt` it received as a
+container can carry the kernel package's specification it received,
+under its numbered name, as a
 virtual file referencing the input zip's entry, unchanged, which is
 what "travels forward unchanged" means mechanically.
 
@@ -170,13 +175,13 @@ arrive. A stage's entry point takes:
 
 and manipulates that container in place. For Stage 3, the Image
 Builder, the entry point also writes the image itself, to a stream
-or a file; the image-manifest is created from the container when
+or a file; the image package's specification is created from the container when
 the artifact is persisted (§1).
 
 - **Stage 1, the Compiler** — in its final form, the compiler emits
   its output as a container: the kernel binary as a virtual file, its
   byproducts as metadata, its settings and command line as pairs —
-  the content §6.1's kernel manifest records; zipping that container
+  the content §6.1's kernel specification records; zipping that container
   is the kernel package. In the first build the compiler is
   unchanged, and the `Compiler` sub-namespace's handlers (§5, §7.5)
   produce that container from the loose kernel file instead.
@@ -184,9 +189,9 @@ the artifact is persisted (§1).
   its tool) — input: the
   kernel container and any component containers; the merge of §7 is
   `CopyFrom` and `Add` operations in the specified order (kernel
-  content first, then each component's, the renamed
-  component-specification files added as files); output: the system
-  container, whose adds are the system manifest.
+  content first, then each component's, the carried
+  specifications added as files under their numbered names); output: the system
+  container, whose adds are the system package's specification.
 - **Stage 3, the Image Builder** (the `Image` sub-namespace, plus
   its tool, with its own generator over the device and filesystem
   libraries, §7.7) — **v1 is limited to one
@@ -197,7 +202,7 @@ the artifact is persisted (§1).
   container's commands (including the layout optimization of §8
   step 4, which is a pass over the command list before anything is
   materialized), reads file contents through their streams only at
-  write time, and produces the image, with the image-manifest stored
+  write time, and produces the image, with the image package's specification stored
   in the final container. The Lab's injection (§8.5) is, mechanically, a set of
   adds applied to the input before this stage runs: the Lab holds
   the bootloader files and adds them to the container just before
@@ -212,13 +217,15 @@ the artifact is persisted (§1).
 
 **The runner.** A runner drives the chain: it calls the
 stage entry points in sequence, handing each stage's output
-container to the next stage. The runner can be started at the
+container to the next stage. The runner is a library class:
+the tool (§7.8) and the Lab are its two hosts, and neither
+holds sequencing logic of its own. The runner can be started at the
 Compiler Stage **from the Lab**, with the same output as a
 standalone run. When the Lab starts it, the Lab's injection (§8.5)
 joins the Image Builder's handler chain as the Lab's own handler,
 in the injection position — after the specification handler, just
 before the build handler finishes the container, before the
-image-manifest and the image file are written.
+image package's specification and the image file are written.
 
 ## 5. Handlers
 
@@ -236,9 +243,10 @@ last bit, living outside the compiler for now (in the library's
 `Compiler` sub-namespace, §3):
 
 - the **default handler** — used when only the kernel file is
-  provided, and optionally the platform type: it builds the kernel
-  container from the bare file (the first build takes the platform
-  from the filename);
+  provided: it builds the kernel container from the bare file,
+  determining the platform from the kernel file's ELF header; a
+  platform the caller supplies is advisory — a mismatch warns,
+  and the determined platform is used;
 - the **other default handler, the manifest handler** — used when
   there is a manifest file to import: it accepts the manifest file
   and inputs its contents into the virtual container.
@@ -271,7 +279,7 @@ order:
 4. the **build handler** (last) — resolves the layout over the
    final container — it is not until the build handler that sizes
    are resolved and fixed — then materializes the image and
-   records the image-manifest.
+   records the image package's specification.
 
 **Default handlers compose.** The Image Builder also carries the
 default handlers of the stages before it — the compiler head's
@@ -468,8 +476,13 @@ public sealed class KernelFileHandler : ContainerHandler
 {
     // The default handler. Adds kernel={filename} and platform= pairs
     // and the kernel as a file (a reference to the loose file).
-    // Platform: the explicit value when given, otherwise parsed from
-    // the kernel filename (x86/x64/arm32/arm64) — T1's temporary hack.
+    // Platform: determined from the kernel file's ELF header (the
+    // machine field: EM_386 x86, EM_X86_64 x64, EM_ARM arm32,
+    // EM_AARCH64 arm64, EM_RISCV riscv64). The explicit value when
+    // given is advisory: a mismatch warns, and the determined
+    // platform is used. When the header names no known platform, no
+    // platform= pair is placed; Stage 3's resolution fails there.
+    // Only the header is read; the content stays a reference.
     public KernelFileHandler(string kernelPath, string platform = null);
     public override void Apply(VirtualContainer container);
 }
@@ -489,7 +502,7 @@ public sealed class ManifestFileHandler : ContainerHandler
 ```csharp
 public sealed class SystemBuilderOptions
 {
-    public string Platform { get; set; }        // -platform; only meaningful with a loose kernel
+    public string Platform { get; set; }        // -platform; advisory — checked against the determined platform, never a source
     public string OutputFile { get; set; }      // -o / -output (the tool's concern)
 }
 
@@ -517,8 +530,8 @@ public sealed class ComponentHandler : ContainerHandler
 {
     // For each component package, in order: reads its container and
     // copies it in; the component's specification file is added
-    // renamed component-specification-{n}.txt (Composer
-    // specification §7). Mostly a test of the stage in v1.
+    // renamed package-specification-{n}.txt (Composer
+    // specification §5.1 rule 4). Mostly a test of the stage in v1.
     public ComponentHandler(IReadOnlyList<VirtualPackage> components);
     public override void Apply(VirtualContainer container);
 }
@@ -557,7 +570,7 @@ public sealed class PartitionLayout
 ```csharp
 public sealed class ImageBuilderOptions
 {
-    public string Platform { get; set; }        // -platform; required for a loose kernel, ignored with a package
+    public string Platform { get; set; }        // -platform; advisory — checked against the determined platform, never a source
     public string SpecificationFile { get; set; } // -specification
     public string OutputFile { get; set; }      // -o / -output (the tool's concern)
 }
@@ -607,7 +620,7 @@ public sealed class BuildHandler : ContainerHandler
     // once, compared case-insensitively) and hands the resolved
     // layout and files to the generator below. Records the build
     // into the container as built (the final pairs and the placed
-    // layout); the image-manifest file is created from the
+    // layout); the image package's specification file is created from the
     // container at persist time (CreateManifest, §7.2).
     public BuildHandler(Stream output);
     public ImageLayout Layout { get; }          // valid after Apply
@@ -644,7 +657,8 @@ only place content is materialized.
 ### 7.8 The tool
 
 `Mosa.Tool.Composer` is a `Program.Main` that parses the single-dash
-arguments (the Composer specification, §7.2), creates the container
+arguments (the Composer specification, §7.2) and hands them to the
+library's **runner** (§4). The runner creates the container
 and imports the `-kernel` input into it (a virtual package — zip or
 specification file — or a bare kernel file through the head
 handlers), places the `kernel=` and `platform=` pairs at the front,
@@ -654,11 +668,12 @@ produces exactly the outputs the parameters ask for: the image
 file when `-image` is given, the package when `-o` is given —
 creating the stage's manifest from the container (`CreateManifest`)
 before a package is written via `ZipPackageWriter`. On failure,
-the tool records the error in the container as an `error.txt`
+the runner records the error in the container as an `error.txt`
 metadata file, still writes any package `-o` asked for (so the
-failure travels with the record set), and exits 1 with the error
-on the console. Exit code 0 on success. No other logic lives in
-the tool.
+failure travels with the record set), and reports the error; the
+tool prints it and exits 1. Exit code 0 on success. No sequencing
+logic lives in the tool — the Lab hosts the same runner
+in-process, with its own inputs and output handling.
 
 ### 7.9 Unit tests (xUnit, repo pattern)
 
@@ -676,8 +691,11 @@ the tool.
   malformed); specification-relative resolution. Real files only
   here: temp folder, small, deleted on dispose.
 - `CompilerHandlerTests` — the default handler: platform from the
-  filename (all four names), explicit platform wins; the kernel
-  file carried as a reference (content not read). The manifest
+  kernel's ELF header (all five machine values); an explicit
+  platform that disagrees warns, and the determined platform is
+  placed; a kernel whose header names no known platform gets no
+  `platform=` pair; the kernel file carried as a reference (only
+  its header is read). The manifest
   handler: a manifest's items imported in order (pairs, commands,
   file and metadata lines), comments and blank lines ignored.
 - `SystemBuilderTests` — the chain: kernel-only in, TEST.TXT added
@@ -692,5 +710,6 @@ the tool.
   contents and size, label as specified.
 - Fixtures: `SeededKernel` (deterministic random bytes, known seed,
   configurable length up to the realistic 12–17 MB, produced as a
-  stream — never written to disk by default) and `TempFolder`
+  stream — never written to disk by default; an ELF-header variant
+  names a chosen machine value for the platform tests) and `TempFolder`
   (creates under `Path.GetTempPath()`, deletes on dispose).

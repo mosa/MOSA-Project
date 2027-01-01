@@ -2,8 +2,8 @@
 
 namespace Mosa.Utility.Lab;
 
-// The per-instance lab log: <home>/<instance-id>.log on disk, plus
-// an in-memory tail that the protocol's log command serves. One
+// The lab's log: <home>/lab.log on disk, recreated at each startup,
+// plus an in-memory tail that the protocol's log command serves. One
 // writer lock; every line is timestamped. Auto-prune and
 // reconciliation events are written here first (never silent).
 public sealed class LabLog : IDisposable
@@ -19,7 +19,7 @@ public sealed class LabLog : IDisposable
 	public LabLog(string path)
 	{
 		Path = path;
-		writer = new StreamWriter(new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.Read)) { AutoFlush = true };
+		writer = new StreamWriter(new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.Read)) { AutoFlush = true };
 	}
 
 	public string Path { get; }

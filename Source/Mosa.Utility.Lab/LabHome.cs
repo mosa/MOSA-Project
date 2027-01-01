@@ -23,7 +23,7 @@ public sealed class LabHome
 
 	public string PxeFolder => Path.Combine(Root, "pxe");
 
-	public string LogPath(string instanceId) => Path.Combine(Root, $"{instanceId}.log");
+	public string LogPath => Path.Combine(Root, "lab.log");
 
 	public string DeviceFolder(string mac, string name) => Path.Combine(Root, MacAddress.FolderName(mac, name));
 
@@ -73,6 +73,32 @@ public sealed class LabHome
 	{
 		var temp = path + ".tmp";
 		File.WriteAllText(temp, text);
-		File.Move(temp, path, true);
+		Retry(() => File.Move(temp, path, true));
+	}
+
+	internal static void ReplaceFolder(string staging, string folder)
+	{
+		if (Directory.Exists(folder))
+			Retry(() => Directory.Delete(folder, true));
+
+		Retry(() => Directory.Move(staging, folder));
+	}
+
+	// Windows refuses to rename or delete a file, or its folder, while a scanner,
+	// indexer or reader briefly holds it just after it was written.
+	internal static void Retry(Action action)
+	{
+		for (var attempt = 1; ; attempt++)
+		{
+			try
+			{
+				action();
+				return;
+			}
+			catch (Exception exception) when (attempt < 50 && exception is IOException or UnauthorizedAccessException)
+			{
+				Thread.Sleep(40);
+			}
+		}
 	}
 }

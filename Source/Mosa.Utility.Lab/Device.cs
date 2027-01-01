@@ -17,6 +17,8 @@ public sealed class Device
 	private Run activeRun;
 	private Session runLeaseHolder;
 	private DateTimeOffset runLeaseExpires;
+	private DeviceActivity activity;
+	private bool activityLapsed;
 
 	internal ITimer PowerOffTimer { get; set; }
 
@@ -222,6 +224,10 @@ public sealed class Device
 
 				if (!leaseBySelection && DateTimeOffset.Now - leaseLastActivity > LeaseWindow)
 				{
+					// Remembered so the same session re-acquiring cannot revive its activity.
+					if (activity?.Owner == leaseHolder)
+						activityLapsed = true;
+
 					leaseHolder = null;
 					return false;
 				}
@@ -230,6 +236,48 @@ public sealed class Device
 			}
 		}
 	}
+
+	// The activity set by the session holding this device, or null.
+	public DeviceActivity Activity
+	{
+		get
+		{
+			lock (LeaseLock)
+				return activity != null && !HasActivityLapsed() ? activity : null;
+		}
+	}
+
+	internal void SetActivity(DeviceActivity value)
+	{
+		lock (LeaseLock)
+		{
+			activity = value;
+			activityLapsed = false;
+		}
+	}
+
+	// Removes the activity, optionally only when owned by the given session.
+	internal DeviceActivity TakeActivity(Session owner = null)
+	{
+		lock (LeaseLock)
+		{
+			if (activity == null || (owner != null && activity.Owner != owner))
+				return null;
+
+			var taken = activity;
+			activity = null;
+			return taken;
+		}
+	}
+
+	internal DeviceActivity TakeLapsedActivity()
+	{
+		lock (LeaseLock)
+			return activity != null && HasActivityLapsed() ? TakeActivity() : null;
+	}
+
+	// LeaseHolder goes first: evaluating it is what observes an inactivity lapse.
+	private bool HasActivityLapsed() => LeaseHolder != activity.Owner || activityLapsed;
 
 	// Set by the host from lab.txt; one minute until then.
 	internal TimeSpan LeaseWindow { get; set; } = TimeSpan.FromMinutes(1);

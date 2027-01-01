@@ -30,6 +30,7 @@ public sealed class LabHost : IDisposable
 
 	private bool disposed;
 	private bool ownsInstanceRecord;
+	private Timer activityTimer;
 
 	internal int ShutdownTimeoutSeconds { get; set; } = 30;
 
@@ -85,6 +86,77 @@ public sealed class LabHost : IDisposable
 
 		lock (sessions)
 			sessions.Remove(session);
+
+		foreach (var device in registry.Devices)
+		{
+			if (device.TakeActivity(session) != null)
+				SendActivityEvent(device, null, "activity=cleared");
+		}
+	}
+
+	internal void SetActivity(Device device, DeviceActivity activity)
+	{
+		device.SetActivity(activity);
+
+		var description = activity.Description == null ? "" : $" description={DeviceActivity.QuoteText(activity.Description)}";
+		SendActivityEvent(device, activity.Owner, $"activity status={activity.Status}{description}");
+	}
+
+	internal void ClearActivity(Device device)
+	{
+		if (device.TakeActivity() is { } cleared)
+			SendActivityEvent(device, cleared.Owner, "activity=cleared");
+	}
+
+	// Clears the activity of every session whose lease has ended.
+	internal void ExpireActivities()
+	{
+		foreach (var device in registry?.Devices ?? Array.Empty<Device>())
+		{
+			if (device.TakeLapsedActivity() is { } lapsed)
+				SendActivityEvent(device, lapsed.Owner, "activity=cleared");
+		}
+	}
+
+	private void SweepActivities()
+	{
+		try
+		{
+			if (!disposed)
+				ExpireActivities();
+		}
+		catch (Exception exception) when (disposed && exception is ObjectDisposedException)
+		{
+			// Teardown overtook an in-flight sweep; it clears every activity itself.
+		}
+		catch (Exception exception)
+		{
+			log.Write("lab", $"activity sweep failed: {exception}");
+		}
+	}
+
+	// To the owner, even once it no longer holds the lease, and to followers.
+	private void SendActivityEvent(Device device, Session owner, string eventText)
+	{
+		var line = $"* device={device.Name} {eventText}";
+
+		lock (sessions)
+		{
+			foreach (var session in sessions)
+			{
+				if (session != owner && !session.IsFollowing(device))
+					continue;
+
+				try
+				{
+					session.SendLine(line);
+				}
+				catch (Exception exception) when (exception is IOException or ObjectDisposedException)
+				{
+					log.Write("session", $"session {session.Id}: could not send activity event: {exception.Message}");
+				}
+			}
+		}
 	}
 
 	internal void ArmProfilePowerOff(Device device) => SetPowerOff(device, device.Config is { } config ? config.PowerOffAfter : 600);
@@ -255,6 +327,7 @@ public sealed class LabHost : IDisposable
 	internal void ForgetDevice(Device device)
 	{
 		ClearPowerOff(device);
+		ClearActivity(device);
 		device.SerialSource?.Dispose();
 		device.SerialSource = null;
 		device.Qemu?.Dispose();
@@ -1199,9 +1272,6 @@ public sealed class LabHost : IDisposable
 
 		home = new LabHome(options.Home);
 
-		var instanceId = InstanceRecord.NewInstanceId();
-		log = new LabLog(home.LogPath(instanceId));
-
 		// The instance record is the home lock (spec 16.3): a record
 		// naming a live instance refuses the start; a stale record is
 		// a crash remnant, reconciled by the Reconciler - which shuts
@@ -1209,14 +1279,14 @@ public sealed class LabHost : IDisposable
 		// the lab's own orphan, and never on a PID match alone.
 		var previous = home.LoadInstanceRecord();
 
+		if (previous != null && previous.IsLive())
+			throw new LabException("home-locked", $"Home {options.Home} is held by live lab instance {previous.InstanceId} on port {previous.Port}.");
+
+		// Opening truncates lab.log, so only after the home is known to be free.
+		log = new LabLog(home.LogPath);
+
 		if (previous != null)
 		{
-			if (previous.IsLive())
-			{
-				log.Dispose();
-				throw new LabException("home-locked", $"Home {options.Home} is held by live lab instance {previous.InstanceId} on port {previous.Port}.");
-			}
-
 			log.Write("lab", $"stale instance record from {previous.InstanceId} (pid {previous.LabPid}) found; reconciling its {previous.Children.Count} recorded child(ren).");
 			Reconciler.Reconcile(home, previous, log);
 			home.ClearInstanceRecord();
@@ -1226,7 +1296,7 @@ public sealed class LabHost : IDisposable
 
 		record = new InstanceRecord
 		{
-			InstanceId = instanceId,
+			InstanceId = InstanceRecord.NewInstanceId(),
 			Port = options.Port,
 			LabPid = process.Id,
 			LabStarted = process.StartTime,
@@ -1248,6 +1318,10 @@ public sealed class LabHost : IDisposable
 			PowerDriver.ValidateRegistry(this, device);
 
 		ApplyLeaseWindow();
+
+		// Leases lapse lazily; this makes a lapse visible to followers as it happens.
+		activityTimer = new Timer(_ => SweepActivities(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+
 		Pxe = new PxeService(this);
 
 		// PXE serving exists for physical devices; a QEMU-only
@@ -1436,6 +1510,11 @@ public sealed class LabHost : IDisposable
 		{
 			disposed = true;
 		}
+
+		Attempt(() => activityTimer?.Dispose());
+
+		foreach (var device in registry?.Devices ?? Array.Empty<Device>())
+			Attempt(() => ClearActivity(device));
 
 		var runs = registry?.Devices.Select(device => device.ActiveRun).Where(run => run != null).ToArray() ?? Array.Empty<Run>();
 

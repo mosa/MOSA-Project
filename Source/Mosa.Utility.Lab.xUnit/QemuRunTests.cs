@@ -6,9 +6,8 @@ using Xunit;
 namespace Mosa.Utility.Lab.xUnit;
 
 // The end-to-end QEMU run: a 512-byte boot sector that writes
-// ##OK## to COM1 and leaves through isa-debug-exit. Skipped (by
-// early return) on machines without qemu-system-x86_64 - MOSA's
-// CI images have it, a bare dev box may not.
+// ##OK## to COM1 and leaves through isa-debug-exit. Skipped on
+// machines without qemu-system-x86_64.
 public class QemuRunTests
 {
 	private static readonly byte[] BootSector =
@@ -18,17 +17,9 @@ public class QemuRunTests
 		0xBA, 0xF4, 0x00, 0xB0, 0x00, 0xEE, 0xEB, 0xFE,
 	};
 
-	private static bool HasQemu()
-	{
-		return File.Exists(QemuDevice.FindExecutable(new DeviceConfig { Platform = "x64" }));
-	}
-
-	[Fact]
+	[QemuFact]
 	public async Task QemuRunPassesChecks()
 	{
-		if (!HasQemu())
-			return;
-
 		var root = Path.Combine(Path.GetTempPath(), "MosaLabQemu-" + Guid.NewGuid().ToString("N"));
 		Directory.CreateDirectory(root);
 
@@ -87,7 +78,7 @@ public class QemuRunTests
 			}
 
 			Assert.NotNull(terminal);
-			Assert.StartsWith("OK device=qemu-t run=1 result=PASS", terminal);
+			Assert.True(terminal.StartsWith("OK device=qemu-t run=1 result=PASS"), terminal);
 		}
 		finally
 		{
@@ -95,12 +86,9 @@ public class QemuRunTests
 		}
 	}
 
-	[Fact]
+	[QemuFact]
 	public async Task OverrideRefusesRunningQemu()
 	{
-		if (!HasQemu())
-			return;
-
 		var root = Path.Combine(Path.GetTempPath(), "MosaLabOverride-" + Guid.NewGuid().ToString("N"));
 		Directory.CreateDirectory(root);
 

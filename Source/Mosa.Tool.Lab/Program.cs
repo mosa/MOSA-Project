@@ -14,6 +14,9 @@ internal static class Program
 		if (args.Length > 0 && args[0] == "connect")
 			return ConnectClient.Run(args[1..]);
 
+		if (args.Length > 0 && args[0] == "-interactive")
+			return InteractiveConsole.Run(args[1..]);
+
 		var mode = "console";
 		var modeSpecified = false;
 		var home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "MosaLab");
@@ -120,7 +123,7 @@ internal static class Program
 
 	private static int Usage()
 	{
-		Console.Error.WriteLine("Usage: Mosa.Tool.Lab -service [-home folder] [-port n] [-bind address] [-no-autorun] [-no-template-library] [-no-power-registry] | [-console] [-host host] [-port n] [-script file] [-set name=value] [-exit-on-disconnect] | -shutdown [-host host] [-port n]");
+		Console.Error.WriteLine("Usage: Mosa.Tool.Lab -service [-home folder] [-port n] [-bind address] [-no-autorun] [-no-template-library] [-no-power-registry] | [-console] [-host host] [-port n] [-script file] [-set name=value] [-exit-on-disconnect] | -interactive [-host host] [-port n] | -shutdown [-host host] [-port n]");
 		return 2;
 	}
 
