@@ -35,35 +35,44 @@ public class QemuDiscoveryTests
 	[InlineData(false)]
 	public void SearchesBundledThenInstalledThenPath(bool isWindows)
 	{
-		var root = Path.Combine(Path.GetTempPath(), "mosa-qemu-discovery-" + Guid.NewGuid().ToString("N"));
+		var root = "mosa-qemu-discovery-" + Guid.NewGuid().ToString("N");
 		var current = Path.Combine(root, "repo");
 		var app = Path.Combine(root, "app");
 		var bundled = Path.Combine(current, "Tools", "qemu");
 		var installed = isWindows ? Path.Combine(root, "programs", "qemu") : Path.Combine(root, "system");
 		var onPath = Path.Combine(root, "path");
+		var secondPath = Path.Combine(root, "path2");
 		var fileName = isWindows ? "qemu-system-i386.exe" : "qemu-system-i386";
 
 		Directory.CreateDirectory(bundled);
 		Directory.CreateDirectory(installed);
 		Directory.CreateDirectory(onPath);
+		Directory.CreateDirectory(secondPath);
 
 		try
 		{
+			var path = string.Join(isWindows ? ';' : ':', onPath, secondPath);
 			var directories = AppLocations.GetQemuSearchDirectories(current, app, Path.Combine(root, "programs"), null,
-				isWindows ? Array.Empty<string>() : new[] { installed }, onPath, isWindows).ToArray();
+				isWindows ? Array.Empty<string>() : new[] { installed }, path, isWindows).ToArray();
 			var bundledFile = Path.Combine(bundled, fileName);
 			var installedFile = Path.Combine(installed, fileName);
 			var pathFile = Path.Combine(onPath, fileName);
+			var secondPathFile = Path.Combine(secondPath, fileName);
 			File.WriteAllText(bundledFile, "");
 			File.WriteAllText(installedFile, "");
 			File.WriteAllText(pathFile, "");
+			File.WriteAllText(secondPathFile, "");
 
-			Assert.Equal(bundledFile, AppLocations.FindQemuExecutable("x86", directories, isWindows));
+			Assert.Contains(onPath, directories);
+			Assert.Contains(secondPath, directories);
+			Assert.Equal(Path.GetFullPath(bundledFile), AppLocations.FindQemuExecutable("x86", directories, isWindows));
 			File.Delete(bundledFile);
-			Assert.Equal(installedFile, AppLocations.FindQemuExecutable("x86", directories, isWindows));
+			Assert.Equal(Path.GetFullPath(installedFile), AppLocations.FindQemuExecutable("x86", directories, isWindows));
 			File.Delete(installedFile);
-			Assert.Equal(pathFile, AppLocations.FindQemuExecutable("x86", directories, isWindows));
+			Assert.Equal(Path.GetFullPath(pathFile), AppLocations.FindQemuExecutable("x86", directories, isWindows));
 			File.Delete(pathFile);
+			Assert.Equal(Path.GetFullPath(secondPathFile), AppLocations.FindQemuExecutable("x86", directories, isWindows));
+			File.Delete(secondPathFile);
 			Assert.Null(AppLocations.FindQemuExecutable("x86", directories, isWindows));
 		}
 		finally

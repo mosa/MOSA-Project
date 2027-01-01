@@ -3,6 +3,7 @@
 using Mosa.Compiler.Framework.Transforms.Optimizations.Auto.ConstantFolding;
 using Mosa.Compiler.Framework.Transforms.Optimizations.Auto.Rewrite;
 using Mosa.Compiler.Framework.Transforms.Optimizations.Auto.Simplification;
+using Mosa.Compiler.Framework.Transforms.Optimizations.Auto.StrengthReduction;
 using Xunit;
 using X86 = Mosa.Compiler.x86.X86;
 using X64 = Mosa.Compiler.x64.X64;
@@ -11,6 +12,58 @@ namespace Mosa.Compiler.Framework.xUnit;
 
 public sealed class GeneratedOptimizationRuleTests
 {
+	[Theory]
+	[InlineData(false, false)]
+	[InlineData(false, true)]
+	[InlineData(true, false)]
+	[InlineData(true, true)]
+	public void BitwiseByNegativeOneRulesMatchAndRewrite(bool wide, bool swapped)
+	{
+		BaseInstruction[] originals = wide ? [IR.Or64, IR.And64, IR.Xor64] : [IR.Or32, IR.And32, IR.Xor32];
+		BaseInstruction[] replacements = wide ? [IR.Move64, IR.Move64, IR.Not64] : [IR.Move32, IR.Move32, IR.Not32];
+		BaseTransform[] rules = (wide, swapped) switch
+		{
+			(false, false) => [Or32ByNegative1.Instance, And32ByNegative1.Instance, Xor32ByNegative1.Instance],
+			(false, true) => [Or32ByNegative1_v1.Instance, And32ByNegative1_v1.Instance, Xor32ByNegative1_v1.Instance],
+			(true, false) => [Or64ByNegative1.Instance, And64ByNegative1.Instance, Xor64ByNegative1.Instance],
+			_ => [Or64ByNegative1_v1.Instance, And64ByNegative1_v1.Instance, Xor64ByNegative1_v1.Instance],
+		};
+
+		for (var index = 0; index < rules.Length; index++)
+		{
+			var registers = new VirtualRegisters(!wide);
+			var result = wide ? registers.Allocate64() : registers.Allocate32();
+			var value = wide ? registers.Allocate64() : registers.Allocate32();
+			var allOnes = wide ? Operand.CreateConstant64(ulong.MaxValue) : Operand.CreateConstant32(uint.MaxValue);
+			var zero = wide ? Operand.Constant64_0 : Operand.Constant32_0;
+			var context = new Context(new BasicBlocks().CreateBlock().AfterFirst);
+			context.SetInstruction(originals[index], result, swapped ? allOnes : value, swapped ? value : allOnes);
+			var rule = rules[index];
+
+			Assert.Equal(80, rule.Priority);
+			Assert.Contains(rule, Mosa.Compiler.Framework.Transforms.Optimizations.Auto.AutoTransforms.List);
+			Assert.True(rule.Match(context, null));
+			if (swapped)
+				context.Operand1 = zero;
+			else
+				context.Operand2 = zero;
+
+			Assert.False(rule.Match(context, null));
+			if (swapped)
+				context.Operand1 = allOnes;
+			else
+				context.Operand2 = allOnes;
+
+			rule.Transform(context, null);
+			Assert.Same(replacements[index], context.Instruction);
+			Assert.Same(result, context.Result);
+			if (index == 0)
+				Assert.Equal(wide ? ulong.MaxValue : uint.MaxValue, context.Operand1.ConstantUnsigned64);
+			else
+				Assert.Same(value, context.Operand1);
+		}
+	}
+
 	[Theory]
 	[InlineData(true)]
 	[InlineData(false)]

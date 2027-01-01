@@ -90,6 +90,7 @@ One executable, two modes:
 
 ```
 lab -service [--home <folder>] [--port <tcp-port>] [--no-autorun]
+             [--no-power-registry]
 lab [-console] [--host <host>] [--port <tcp-port>] [--script <file>]
 lab -shutdown [--host <host>] [--port <tcp-port>]
 ```
@@ -129,8 +130,9 @@ lab -shutdown [--host <host>] [--port <tcp-port>]
 - Service startup sequence, in order:
   1. Open/create the home folder structure (§5.2).
   2. **Reconcile orphans** from any previous lab on this home (§16.3).
-  3. Emit the embedded PXE statics into `<home>/pxe/` if absent or
-     version-mismatched (§11.3).
+  3. Prepare the embedded PXE statics: emit the UEFI programs into
+     `<home>/pxe/` and serve the BIOS PXE program from the lab binary
+     through a per-device virtual TFTP path (§13.2).
   4. Bind the command port (local-only, §4.4) and the device-facing
      services (proxyDHCP UDP 67, TFTP UDP 69, BINL UDP 4011,
      connect-back listeners, §14.3).
@@ -208,8 +210,7 @@ home is deleted whole by the driving job).
 ```
 <home>/
   lab.script                  (optional; auto-run at startup, §17.2)
-  pxe/                        (emitted statics + shared serve material)
-    limine-bios-pxe.bin
+  pxe/                        (emitted UEFI statics + shared serve material)
     BOOTX64.EFI
     BOOTAA64.EFI
   lab.txt                     (lab-level config, key=value — §4.3)
@@ -226,7 +227,9 @@ home is deleted whole by the driving job).
                                original artifact + manifest.txt +
                                files/ — the manifest's payload, loose
                                form; absent for pure disk images)
-    instance/                 (the working copy the lab boots, §13.2)
+    instance/                 (the device's on-disk staged files; its
+                               PXE virtual folder also includes the
+                               in-memory config, §13.2)
     runs/
       <yyyymmdd-hhmmss>-<runid>/
         run.txt               (run record, §10.5)
@@ -308,7 +311,7 @@ arch=x64                 ; the device's capability ceiling:
 generation=base          ; base | sandybridge | modern (compiler gen)
 enabled=true
 power=wol+plug           ; see 6.3
-power-device=MOSA Device Power Switch
+power-device=MOSA Device Power 1
 power-shared=true
 wol=true                 ; bare Wake-on-LAN available (protocol `wake`)
 serial=com5              ; com<n> | tcp:<host>:<port> | udp | none
@@ -356,7 +359,7 @@ arch=x64
 generation=sandybridge
 enabled=true
 power=wol+plug
-power-device=MOSA Device Power Switch
+power-device=MOSA Device Power 1
 power-shared=false
 wol=true
 serial=com3
@@ -388,7 +391,21 @@ The `power` value names a method; the lab implements these drivers:
 
 | Method | On | Off | Notes |
 | --- | --- | --- | --- |
-| `ha-webhook` | POST webhook action `on` | `off` / `cycle` | The existing MOSA Device Power webhook contract. `power-device` names the switch. |
+| `ha-webhook` | POST the constructed on-hook URL | POST the constructed off-hook URL | The lab constructs each URL from the switch's registry entry: `http://<address>:8123/api/webhook/<token-on>` / `<token-off>`. Separate hooks per direction, no cycle hook: the lab composes a cycle itself (off, wait, on). The payload carries only the switch name. `power-device` names the switch. |
+| `shelly-gen1` | GET `http://<address>/relay/<relay>?turn=on` | GET `http://<address>/relay/<relay>?turn=off` | First-generation Shelly HTTP API. Only the address (and optionally the relay channel, default 0) is stored; the lab constructs the URL. State and watts are read back from the device itself. |
+| `shelly-gen2` | RPC `Switch.Set` with `on=true` | RPC `Switch.Set` with `on=false` | Gen2+ Shelly RPC over HTTP at `http://<address>/rpc`. Only the address (and optionally the relay channel, default 0) is stored. State and watts are confirmed by `Switch.GetStatus`. |
+| `generic-webhook` | POST the stored on URL | POST the stored off URL | Full URLs stored per direction and used exactly as given; the payload carries only the switch name, as with `ha-webhook`. No cycle hook; the lab composes it. |
+| `tasmota` | GET `http://<address>/cm?cmnd=Power<relay> ON` | GET `http://<address>/cm?cmnd=Power<relay> OFF` | Tasmota-flashed plugs and relays (e.g. a Sonoff S31 running Tasmota). Only the address (and optionally the relay, 1-based as Tasmota numbers them, default 1) is stored. State and watts are read back from the device (`StatusSTS`, `Status 8`). |
+
+The shelly kinds cover each generation's relay devices.
+`shelly-gen1`: the first-generation Plug and Plug S, Shelly 1 and
+1PM, and the 2.5 (Relay selects the channel on multi-relay units).
+`shelly-gen2`: the Gen2 (Plus), Gen3, and Gen4 relay devices — the
+Plug S and Plug US lines, Plus 1 / 1PM / 2PM, the Pro 1 / 2 / 4PM
+DIN units, and their Gen3 and Gen4 successors; Relay is the
+device's Switch component id. Metering-only devices (the EM line)
+are not power switches and are not covered. On every kind, Relay
+uses the family's own channel numbering.
 | `wol+plug` | plug on, then Wake-on-LAN magic packet | plug off | For machines that don't power on with AC restore. |
 | `plug` | plug on (AC-restore BIOS setting does the rest) | plug off | |
 | `qmp` | launch the QEMU process | QMP `system_powerdown`; `quit`/kill as last resort | Virtual devices only; §11, §16. |
@@ -401,6 +418,60 @@ The `power` value names a method; the lab implements these drivers:
 - Power state is never inferred from network presence (ARP answers do
   not prove power state — existing MOSA tooling lesson); drivers report
   only what the method itself confirms.
+
+**The power-switch registry.** On a Windows host the service loads
+the power-switch registry at startup (`--no-power-registry` on
+`-service` skips the load):
+
+```
+HKCU\Software\MOSA\Lab
+  PowerSwitches\<name>     Kind    = ha-webhook | shelly-gen1 |
+                                      shelly-gen2 | generic-webhook |
+                                      tasmota
+                            Address = <IP address or DNS name>
+                                      (ha-webhook, shelly-gen1,
+                                      shelly-gen2, tasmota)
+                            TokenOn  = <on-hook webhook ID>
+                                      (ha-webhook)
+                            TokenOff = <off-hook webhook ID>
+                                      (ha-webhook)
+                            Relay    = <relay channel>
+                                      (shelly-gen1, shelly-gen2,
+                                      tasmota; optional, default
+                                      the family's first channel)
+                            UrlOn    = <full power-on URL>
+                                      (generic-webhook)
+                            UrlOff   = <full power-off URL>
+                                      (generic-webhook)
+                            Name     = <name the webhook payload
+                                      carries>
+  Devices\<mac>            PowerSwitch = <switch name>
+```
+
+- The fields a switch entry carries depend on its `Kind`. The lab
+  constructs the final URL for `ha-webhook` (address + per-direction
+  token) and for both shelly kinds (address + the generation's API
+  shape), so no stored value is a complete ha or shelly URL;
+  `generic-webhook` stores complete URLs, used as given.
+
+- The association is stored in exactly one direction: each device
+  names its switch. A device is plugged into one switch, so the
+  forward mapping is single-valued by construction.
+- The reverse — every device a switch feeds — is **derived** by
+  scanning `Devices`, never stored, so it cannot disagree with the
+  forward mapping. For a registry-backed device, sharing is that
+  derived set: the shared-switch lock above applies to it, and
+  `power-shared=` is not declared for such a device.
+- A device whose `power=` names a registry-backed method
+  (`ha-webhook`, `shelly-gen1`, `shelly-gen2`, `generic-webhook`,
+  `tasmota`)
+  with a registry entry gets its switch from the registry:
+  `Devices\<mac>` names it, `PowerSwitches` supplies its `Kind`,
+  the fields that kind uses, and its `Name`. The device's `power=`
+  and the switch's `Kind` must agree; a mismatch is a configuration
+  error, reported at startup. A device with no registry entry
+  uses its device.txt `power-device=`/`power-shared=` as before;
+  with the registry skipped, every device does.
 
 ### 6.4 Presence and enablement
 
@@ -875,21 +946,44 @@ At stage time the lab builds the device's `instance/` folder:
 3. For a disk boot, updates `limine.conf` **inside the instance
    copy's image**, using the MOSA BootImage/FileSystem FAT tools.
    An existing VFAT long filename is retained while its contents are
-   replaced. No other file is written.
-4. Verifies: the instance image's file set differs from the filed
-   image's only in `limine.conf` (file names and sizes checked
-   against the manifest's list, recorded in the run record, §10.5),
-   and files the generated config as the run's
-   `limine.conf`.
-5. Boots the instance copy (QEMU drive; the PXE serve root is the
-   instance folder for physical devices). The instance is rebuilt
-   from `image/` at every stage and discarded at teardown.
+   replaced. If the config cannot be embedded, it is written beside
+   the image in `instance/` instead. No other file is written.
+4. Verifies: for disk images, the instance image's file set differs
+   from the filed image's only in `limine.conf` (file names and sizes
+   checked against the manifest's list, recorded in the run record,
+   §10.5), and files the generated config as the run's `limine.conf`.
+5. For a PXE boot, keeps the generated config in the staged instance
+   record in memory; it does not write a `limine.conf` file to disk.
+   The run's config is retained until the staged instance is replaced
+   or the lab exits.
+6. Boots the instance copy (QEMU drive; physical PXE uses its own
+   virtual TFTP folder described below). The instance is rebuilt from
+   `image/` at every stage and discarded at teardown.
 
-For a PXE boot there is no image to update: the serve root (the
-device's `instance/` folder, §11/§14) holds the loose set — statics
-emitted by the lab (the PXE boot programs are embedded in the lab
-binary and emitted into `<home>/pxe/`), the kernel as **`mosa.bin`**
-(v1 loose-set name), and the lab's `limine.conf`.
+For each staged physical PXE device, TFTP presents a **device-specific
+virtual folder** at `<device-folder>/instance/` relative to the lab's
+TFTP root. ProxyDHCP directs the device to its boot program in this
+folder. Each device has its own generated `limine.conf`, including its
+boot options and run token when present; concurrently staged devices do
+not share that configuration.
+
+The folder combines in-memory and on-disk files. Requests for
+`<device-folder>/instance/limine.conf` use that device's staged
+in-memory config. For staged physical x86/x64 devices, requests for
+`<device-folder>/instance/limine-bios-pxe.bin` stream the embedded BIOS
+PXE boot program from the lab binary, without emitting it to disk.
+Other files fall through to the on-disk serve root, including the
+staged kernel (loose sets use **`mosa.bin`**), payload files, and the
+UEFI boot program emitted into `<home>/pxe/` and copied into the
+instance. The virtual folder provides per-device naming and
+configuration, not TFTP access control; the service operates on a
+trusted LAN.
+
+The embedded BIOS program is the unmodified Limine v12.12.0 binary
+release file, covered by `Tools/limine/v12/LICENSE` and
+`Tools/limine/v12/3RDPARTY.md`. BIOS PXE also requires the matching
+`limine-bios.sys` and generated configuration to be available over TFTP;
+embedding the boot program alone does not establish a working boot.
 
 ### 13.3 V2: build from scratch with the manifest
 
@@ -1157,7 +1251,7 @@ build manifest remains as the interim form alongside.
   Limine reads no cmdline from DHCP and passes no DHCP data to the
   kernel) — `limine.conf` is the only channel, which is why §13.2/§14.1
   exist. ProxyDHCP's per-MAC bootfile path steers each device to its
-  own serve directory, and with it, its own `limine.conf`.
+  own virtual TFTP folder and its own in-memory `limine.conf` (§13.2).
 
 ## 15. Clients, isolation, leases
 

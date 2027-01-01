@@ -809,7 +809,8 @@ public sealed class CommandDispatcher
 		var kernelFile = image.Manifest.IsLoose ? DeviceImage.LooseKernelName : image.Manifest.KernelFile ?? image.ArtifactName;
 		var bootOptions = device.BootOptions?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
 		var limine = LimineConfig.Generate(image.Manifest, new LimineOptions(host.LabIp, host.BoundPort, token, kernelFile, bootOptions));
-		var instance = image.Stage(device.Folder, limine);
+		var isPxeDevice = device.Config?.Kind == "physical";
+		var instance = image.Stage(device.Folder, limine, persistLimineConfig: !isPxeDevice);
 
 		if (checksText != null)
 			File.WriteAllText(Path.Combine(instance.Folder, "checks.txt"), checksText);
@@ -821,10 +822,7 @@ public sealed class CommandDispatcher
 
 		if (device.Config?.Kind == "physical")
 		{
-			// A staged physical device is a PXE device: its boot
-			// programs join the instance folder it will be served
-			// from, and the PXE services are running by the time
-			// anything can power it.
+			// Start PXE services and stage the UEFI program before power-on.
 			host.Pxe.EnsureStarted();
 			host.Pxe.CopyBootPrograms(device);
 		}
@@ -1218,7 +1216,8 @@ public sealed class CommandDispatcher
 
 			foreach (var each in host.Devices.Devices)
 			{
-				session.SendLine($"# device={each.Name} power={PowerState(each)} source={PowerSource(each)}");
+				var status = PowerStatus(each);
+				session.SendLine($"# device={each.Name} power={status.State} source={PowerSource(each)}{status.Watts}");
 				count++;
 			}
 
@@ -1231,8 +1230,9 @@ public sealed class CommandDispatcher
 		switch (action)
 		{
 			case "status":
-				session.SendLine($"# device={device.Name} power={PowerState(device)} source={PowerSource(device)}");
-				session.SendLine($"OK device={device.Name} power={PowerState(device)}");
+				var status = PowerStatus(device);
+				session.SendLine($"# device={device.Name} power={status.State} source={PowerSource(device)}{status.Watts}");
+				session.SendLine($"OK device={device.Name} power={status.State}");
 				return;
 
 			case "on":
@@ -1280,12 +1280,18 @@ public sealed class CommandDispatcher
 		}
 	}
 
-	private static string PowerState(Device device)
+	private (string State, string Watts) PowerStatus(Device device)
 	{
 		if (device.Config?.Kind == "virtual-qemu")
-			return device.Qemu != null && device.Qemu.IsRunning ? "on" : "off";
+			return (device.Qemu != null && device.Qemu.IsRunning ? "on" : "off", "");
 
-		return device.LastPowerAction ?? "unknown";
+		var measured = PowerDriver.Status(host, device);
+
+		if (measured == null)
+			return (device.LastPowerAction ?? "unknown", "");
+
+		var watts = measured.Watts.HasValue ? $" watts={measured.Watts.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}" : "";
+		return (measured.On ? "on" : "off", watts);
 	}
 
 	private static string PowerSource(Device device)

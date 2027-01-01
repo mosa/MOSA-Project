@@ -25,7 +25,7 @@ public static class TftpServer
 	private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(2);
 	private static readonly TimeSpan ProgressInterval = TimeSpan.FromSeconds(2);
 
-	public static async Task RunAsync(IPAddress address, int port, string root, Action<string> output, CancellationToken token, Action activity = null, Action<string, long> served = null)
+public static async Task RunAsync(IPAddress address, int port, string root, Action<string> output, CancellationToken token, Action activity = null, Action<string, long> served = null, Func<string, Stream> openVirtualFile = null)
 	{
 		ArgumentNullException.ThrowIfNull(address);
 		ArgumentException.ThrowIfNullOrEmpty(root);
@@ -60,7 +60,7 @@ public static class TftpServer
 					await SendErrorAsync(listener, request.RemoteEndPoint, 0, "Server busy", shutdown.Token).ConfigureAwait(false);
 					continue;
 				}
-				transfers.Add(ServeAsync(address, rootPath, request, slots, output, shutdown.Token, activity, served));
+transfers.Add(ServeAsync(address, rootPath, request, slots, output, shutdown.Token, activity, served, openVirtualFile));
 			}
 		}
 		catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -73,7 +73,7 @@ public static class TftpServer
 		}
 	}
 
-	private static async Task ServeAsync(IPAddress address, string root, UdpReceiveResult request, SemaphoreSlim slots, Action<string> output, CancellationToken token, Action activity, Action<string, long> served = null)
+private static async Task ServeAsync(IPAddress address, string root, UdpReceiveResult request, SemaphoreSlim slots, Action<string> output, CancellationToken token, Action activity, Action<string, long> served, Func<string, Stream> openVirtualFile)
 	{
 		try
 		{
@@ -132,10 +132,10 @@ public static class TftpServer
 				if (option.Equals("windowsize", StringComparison.OrdinalIgnoreCase)) windowSize = Math.Min(requested, MaxWindowSize);
 			}
 
-			FileStream file;
+			Stream file;
 			try
 			{
-				file = OpenFile(root, fields[0]);
+file = openVirtualFile?.Invoke(fields[0]) ?? OpenFile(root, fields[0]);
 			}
 			catch (FileNotFoundException)
 			{

@@ -38,7 +38,7 @@ public class TeardownTests
 
 		Assert.Equal(expectPowerOff ? 1 : 0, power.Requests.Count);
 		if (expectPowerOff)
-			Assert.Contains("\"action\":\"off\"", power.Requests.Single());
+			Assert.Equal("{\"device\":\"physical\"}", power.Requests.Single());
 
 		Assert.Equal("off", device.LastPowerAction);
 		Assert.True(run.Finished);
@@ -70,7 +70,7 @@ public class TeardownTests
 		var second = fixture.Host.Devices.Register(new DeviceConfig
 		{
 			Name = "second", Mac = "00-11-22-33-44-66", Kind = "physical", Arch = "x64",
-			Power = "plug", PowerWebhook = power.Url,
+			Power = "plug", PowerWebhookOn = power.Url, PowerWebhookOff = power.Url,
 		});
 		second.LastPowerAction = "on";
 		var port = fixture.Host.BoundPort;
@@ -239,7 +239,7 @@ public class TeardownTests
 		public Device Device(string webhook) => Host.Devices.Register(new DeviceConfig
 		{
 			Name = "physical", Mac = "00-11-22-33-44-55", Kind = "physical", Arch = "x64",
-			Power = "plug", PowerWebhook = webhook,
+			Power = "plug", PowerWebhookOn = webhook, PowerWebhookOff = webhook,
 		});
 
 		public Run Run(Device device)

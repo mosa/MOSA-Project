@@ -12,6 +12,8 @@ public sealed class DeviceRegistry
 	private readonly List<Device> devices = new List<Device>();
 	private readonly object registryLock = new object();
 
+	internal object SyncRoot => registryLock;
+
 	public DeviceRegistry(LabHome home, LabLog log)
 	{
 		this.home = home;
@@ -35,7 +37,7 @@ public sealed class DeviceRegistry
 
 			foreach (var folder in home.ScanDeviceFolders())
 			{
-				var device = new Device(folder);
+				var device = new Device(folder, registryLock);
 
 				if (!device.Load())
 					log.Write("registry", $"device folder {Path.GetFileName(folder)}: {device.ConfigError}");
@@ -74,7 +76,7 @@ public sealed class DeviceRegistry
 			Directory.CreateDirectory(folder);
 			LabHome.WriteAtomic(Path.Combine(folder, "device.txt"), config.ToText());
 
-			var device = new Device(folder);
+			var device = new Device(folder, registryLock);
 			device.Load();
 			devices.Add(device);
 			return device;

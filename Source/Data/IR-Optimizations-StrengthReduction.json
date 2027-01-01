@@ -94,6 +94,26 @@
 		},
 		{
 			"Type": "StrengthReduction",
+			"Name": "And32",
+			"SubName": "ByNegative1",
+			"Expression": "IR.And32 a 0xFFFFFFFF",
+			"Filter": "",
+			"Result": "(IR.Move32 a)",
+			"Priority": "80",
+			"Variations": "Yes"
+		},
+		{
+			"Type": "StrengthReduction",
+			"Name": "And64",
+			"SubName": "ByNegative1",
+			"Expression": "IR.And64 a -1",
+			"Filter": "",
+			"Result": "(IR.Move64 a)",
+			"Priority": "80",
+			"Variations": "Yes"
+		},
+		{
+			"Type": "StrengthReduction",
 			"Name": "Or32",
 			"SubName": "Max",
 			"Expression": "IR.Or32 a 0xFFFFFFFF",
@@ -107,6 +127,26 @@
 			"Name": "Or64",
 			"SubName": "Max",
 			"Expression": "IR.Or64 a 0xFFFFFFFFFFFFFFFF",
+			"Filter": "",
+			"Result": "(IR.Move64 [To64(0xFFFFFFFFFFFFFFFF)])",
+			"Priority": "80",
+			"Variations": "Yes"
+		},
+		{
+			"Type": "StrengthReduction",
+			"Name": "Or32",
+			"SubName": "ByNegative1",
+			"Expression": "IR.Or32 a 0xFFFFFFFF",
+			"Filter": "",
+			"Result": "(IR.Move32 [To32(0xFFFFFFFF)])",
+			"Priority": "80",
+			"Variations": "Yes"
+		},
+		{
+			"Type": "StrengthReduction",
+			"Name": "Or64",
+			"SubName": "ByNegative1",
+			"Expression": "IR.Or64 a -1",
 			"Filter": "",
 			"Result": "(IR.Move64 [To64(0xFFFFFFFFFFFFFFFF)])",
 			"Priority": "80",
@@ -147,6 +187,26 @@
 			"Name": "Xor64",
 			"SubName": "Max",
 			"Expression": "IR.Xor64 a 0xFFFFFFFFFFFFFFFF",
+			"Filter": "",
+			"Result": "(IR.Not64 a)",
+			"Priority": "80",
+			"Variations": "Yes"
+		},
+		{
+			"Type": "StrengthReduction",
+			"Name": "Xor32",
+			"SubName": "ByNegative1",
+			"Expression": "IR.Xor32 a 0xFFFFFFFF",
+			"Filter": "",
+			"Result": "(IR.Not32 a)",
+			"Priority": "80",
+			"Variations": "Yes"
+		},
+		{
+			"Type": "StrengthReduction",
+			"Name": "Xor64",
+			"SubName": "ByNegative1",
+			"Expression": "IR.Xor64 a -1",
 			"Filter": "",
 			"Result": "(IR.Not64 a)",
 			"Priority": "80",

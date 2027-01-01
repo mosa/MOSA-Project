@@ -21,6 +21,7 @@ internal static class Program
 		string script = null;
 		var noAutorun = false;
 		var noTemplateLibrary = false;
+		var noPowerRegistry = false;
 		var exitOnDisconnect = false;
 		var homeSpecified = false;
 		var hostSpecified = false;
@@ -61,6 +62,9 @@ internal static class Program
 				case "--no-template-library":
 					noTemplateLibrary = true;
 					break;
+				case "--no-power-registry":
+					noPowerRegistry = true;
+					break;
 				case "--exit-on-disconnect":
 					exitOnDisconnect = true;
 					break;
@@ -80,12 +84,12 @@ internal static class Program
 
 		if ((variables.Count > 0 && script == null)
 			|| (mode == "service" && (hostSpecified || script != null || exitOnDisconnect))
-			|| (mode != "service" && (homeSpecified || bind != null || noAutorun || noTemplateLibrary))
+			|| (mode != "service" && (homeSpecified || bind != null || noAutorun || noTemplateLibrary || noPowerRegistry))
 			|| (mode == "shutdown" && (script != null || exitOnDisconnect)))
 			return Usage();
 
 		if (mode == "service")
-			return RunService(new LabOptions(home, port, bind, null, false, NoTemplateLibrary: noTemplateLibrary, NoAutorun: noAutorun));
+			return RunService(new LabOptions(home, port, bind, null, false, NoTemplateLibrary: noTemplateLibrary, NoAutorun: noAutorun, NoPowerRegistry: noPowerRegistry));
 
 		if (mode == "shutdown")
 			return ShutdownAsync(host, port).GetAwaiter().GetResult();
@@ -103,7 +107,7 @@ internal static class Program
 
 	private static int Usage()
 	{
-		Console.Error.WriteLine("Usage: Mosa.Tool.Lab -service [--home folder] [--port n] [--no-autorun] | [-console] [--host host] [--port n] [--script file] [--set name=value] [--exit-on-disconnect] | -shutdown [--host host] [--port n]");
+		Console.Error.WriteLine("Usage: Mosa.Tool.Lab -service [--home folder] [--port n] [--no-autorun] [--no-power-registry] | [-console] [--host host] [--port n] [--script file] [--set name=value] [--exit-on-disconnect] | -shutdown [--host host] [--port n]");
 		return 2;
 	}
 

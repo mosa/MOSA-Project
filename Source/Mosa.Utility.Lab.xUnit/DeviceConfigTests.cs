@@ -48,6 +48,45 @@ public class DeviceConfigTests
 	}
 
 	[Fact]
+	public void PowerSharedIsWrittenOnlyWhenDeclaredOrTrue()
+	{
+		Assert.True(DeviceConfig.TryParse("mac=18-03-73-4b-8e-1f\n", out var omitted, out _));
+		Assert.DoesNotContain("power-shared=", omitted.ToText());
+		Assert.True(DeviceConfig.TryParse(Optiplex790, out var declared, out _));
+		Assert.Contains("power-shared=false", declared.ToText());
+		Assert.Contains("power-shared=true", (omitted with { PowerShared = true }).ToText());
+	}
+
+	[Fact]
+	public void SeparateWebhookEndpointsRoundTrip()
+	{
+		const string text = "mac=18-03-73-4b-8e-1f\npower-webhook-on=https://example.test/on\npower-webhook-off=https://example.test/off\n";
+		Assert.True(DeviceConfig.TryParse(text, out var config, out var error));
+		Assert.Null(error);
+		Assert.Equal("https://example.test/on", config.PowerWebhookOn);
+		Assert.Equal("https://example.test/off", config.PowerWebhookOff);
+		Assert.True(DeviceConfig.TryParse(config.ToText(), out var roundTrip, out error));
+		Assert.Null(error);
+		Assert.Equal(config.PowerWebhookOn, roundTrip.PowerWebhookOn);
+		Assert.Equal(config.PowerWebhookOff, roundTrip.PowerWebhookOff);
+	}
+
+	[Fact]
+	public void PerKindPowerSettingsRoundTrip()
+	{
+		const string text = "mac=18-03-73-4b-8e-1f\npower-address=127.0.0.1:8000\npower-token-on=one\npower-token-off=two\npower-relay=2\n";
+		Assert.True(DeviceConfig.TryParse(text, out var config, out var error));
+		Assert.Null(error);
+		Assert.True(DeviceConfig.TryParse(config.ToText(), out var parsed, out error));
+		Assert.Null(error);
+		Assert.Equal("127.0.0.1:8000", parsed.PowerAddress);
+		Assert.Equal("one", parsed.PowerTokenOn);
+		Assert.Equal("two", parsed.PowerTokenOff);
+		Assert.Equal(2, parsed.PowerRelay);
+		Assert.False(DeviceConfig.TryParse("mac=18-03-73-4b-8e-1f\npower-relay=-1\n", out _, out _));
+	}
+
+	[Fact]
 	public void MissingMacIsAnError()
 	{
 		Assert.False(DeviceConfig.TryParse("name=no-mac\n", out _, out var error));
