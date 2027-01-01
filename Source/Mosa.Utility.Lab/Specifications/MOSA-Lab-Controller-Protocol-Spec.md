@@ -16,6 +16,14 @@ feedback event. No coding yet — specification only.
   counted data block (§6).
 - Command names and keys are lowercase ASCII, case-sensitive. Values
   are case-sensitive.
+- Outside counted data blocks, a `#` at the start of a command line or
+  preceded by whitespace begins a comment through the end of that line.
+  The comment is ignored before parsing the command; a comment-only
+  line is empty and produces no response. A `#` inside a double-quoted
+  value or glued to a value is data: `config name="Bench #790"` and
+  `image=mosa#2.bin` preserve the hash. For `send`, `boot-options`, and
+  `qmp`, everything after the optional leading `device=` argument is a
+  verbatim tail: once that tail begins, no comment is recognized in it.
 
 ### 1.2 Values and quoting
 
