@@ -9,10 +9,8 @@ namespace Mosa.Utility.Lab.xUnit;
 // stale RUNNING record as ABORTED - and starts normally.
 public class ReconcileTests
 {
-	[Theory]
-	[InlineData("arch=x86\n", "x86")]
-	[InlineData("arch=x86\nplatform=x64\n", "x64")]
-	public void LegacyDeviceFileIsMigratedOnConfigSave(string platformLines, string expected)
+	[Fact]
+	public void DevicePlatformIsPreservedOnConfigSave()
 	{
 		var home = Path.GetFullPath("MosaLabMigration-" + Guid.NewGuid().ToString("N"));
 		var deviceFolder = Path.Combine(home, "52-54-00-aa-00-01-qemu-o");
@@ -21,12 +19,12 @@ public class ReconcileTests
 
 		try
 		{
-			File.WriteAllText(path, "name=qemu-o\nmac=52-54-00-aa-00-01\nkind=virtual-qemu\n" + platformLines);
+			File.WriteAllText(path, "name=qemu-o\nmac=52-54-00-aa-00-01\nkind=virtual-qemu\nplatform=x64\n");
 			using var lab = new Lab(new LabOptions(home, 0, null, null, true));
-			Assert.Equal(expected, lab.Show("qemu-o")["platform"]);
+			Assert.Equal("x64", lab.Show("qemu-o")["platform"]);
 			lab.Config("qemu-o", new Dictionary<string, string> { ["qemu-memory"] = "512" });
 			var saved = File.ReadAllText(path);
-			Assert.Contains("platform=" + expected, saved);
+			Assert.Contains("platform=x64", saved);
 			Assert.DoesNotContain("arch=", saved);
 		}
 		finally

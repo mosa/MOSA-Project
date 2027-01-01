@@ -94,7 +94,7 @@ public sealed record ImageManifest(
 		string Value(string key, string fallback) => values.TryGetValue(key, out var value) && value.Length > 0 ? value : fallback;
 
 		var name = Value("name", null);
-		var platform = values.ContainsKey("platform") ? Value("platform", null) : Value("arch", null);
+		var platform = Value("platform", null);
 
 		if (name == null || platform == null)
 			throw new LabException("bad-image", $"Manifest {path} must name the image and its platform.");

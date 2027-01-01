@@ -127,11 +127,6 @@ public sealed record DeviceConfig
 		if (!KeyValues.TryParse(text, out var values, out error))
 			return false;
 
-		if (!values.ContainsKey("platform") && values.TryGetValue("arch", out var legacyPlatform))
-			values["platform"] = legacyPlatform;
-
-		values.Remove("arch");
-
 		if (!values.TryGetValue("mac", out var macText) || MacAddress.Normalize(macText) == null)
 		{
 			error = "device.txt: a valid mac= is required.";

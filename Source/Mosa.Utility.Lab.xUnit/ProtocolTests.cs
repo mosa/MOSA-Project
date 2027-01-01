@@ -57,6 +57,8 @@ public class ProtocolTests
 			Assert.Contains("# device=qemu-a platform=x64", configured);
 			Assert.DoesNotContain(configured, line => line.Contains(" arch="));
 			Assert.Equal("x64", host.Devices.Find("qemu-a").Config.Platform);
+			Assert.StartsWith("ERR unknown-key", (await Command("config device=qemu-a arch=x86"))[0]);
+			Assert.Equal("x64", host.Devices.Find("qemu-a").Config.Platform);
 			Assert.StartsWith("OK device=qemu-a updated", (await Command("config device=qemu-a platform=x86"))[0]);
 			Assert.StartsWith("ERR already-registered", (await Command("register name=other mac=52-54-00-aa-00-20 kind=virtual-qemu platform=x86 if-missing=true"))[0]);
 			Assert.StartsWith("ERR already-registered", (await Command("register name=qemu-a mac=52-54-00-aa-00-21 kind=virtual-qemu platform=x86 if-missing=true"))[0]);

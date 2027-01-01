@@ -123,10 +123,9 @@ public class ImageTests
 	}
 
 	[Theory]
-	[InlineData("arch=x86\n", "x86")]
-	[InlineData("arch=x86\nplatform=x64\n", "x64")]
-	[InlineData("platform=x64\narch=x86\n", "x64")]
-	public void LegacyManifestArchMigratesOnlyWhenPlatformIsAbsent(string values, string expected)
+	[InlineData("arch=x86\n")]
+	[InlineData("arch=x86\nplatform=\n")]
+	public void ManifestRequiresPlatform(string values)
 	{
 		var folder = Path.GetFullPath("MosaLabManifest-" + Guid.NewGuid().ToString("N"));
 		Directory.CreateDirectory(folder);
@@ -134,32 +133,10 @@ public class ImageTests
 
 		try
 		{
-			File.WriteAllText(path, "name=Test\n" + values + "profile=Debug\nform=loose\nartifact=kernel.bin\n");
-			var manifest = ImageManifest.Load(path);
-			Assert.Equal(expected, manifest.Platform);
-			manifest.Save(path);
-			var saved = File.ReadAllText(path);
-			Assert.Contains("platform=" + expected, saved);
-			Assert.DoesNotContain("arch=", saved);
-			Assert.Equal(expected, ImageManifest.Load(path).Platform);
-		}
-		finally
-		{
-			Directory.Delete(folder, true);
-		}
-	}
-
-	[Fact]
-	public void EmptyManifestPlatformDoesNotFallBackToLegacyArch()
-	{
-		var folder = Path.GetFullPath("MosaLabManifest-" + Guid.NewGuid().ToString("N"));
-		Directory.CreateDirectory(folder);
-		var path = Path.Combine(folder, "manifest.txt");
-
-		try
-		{
-			File.WriteAllText(path, "name=Test\narch=x86\nplatform=\n");
-			Assert.Throws<LabException>(() => ImageManifest.Load(path));
+			File.WriteAllText(path, "name=Test\n" + values);
+			var error = Assert.Throws<LabException>(() => ImageManifest.Load(path));
+			Assert.Equal("bad-image", error.Code);
+			Assert.Contains("platform", error.Message);
 		}
 		finally
 		{

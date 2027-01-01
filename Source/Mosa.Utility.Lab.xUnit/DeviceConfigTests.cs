@@ -80,25 +80,21 @@ public class DeviceConfigTests
 	}
 
 	[Theory]
-	[InlineData("arch=x86\n", "x86")]
+	[InlineData("arch=x86\n", null)]
 	[InlineData("arch=x86\nplatform=x64\n", "x64")]
-	[InlineData("platform=x64\narch=x86\n", "x64")]
-	public void LegacyArchMigratesOnlyWhenPlatformIsAbsent(string values, string expected)
+	public void OnlyPlatformSetsDevicePlatform(string values, string expected)
 	{
 		Assert.True(DeviceConfig.TryParse("mac=18-03-73-4b-8e-1f\n" + values, out var config, out var error), error);
 		Assert.Equal(expected, config.Platform);
-		Assert.DoesNotContain("arch", config.Extra.Keys);
-		var saved = config.ToText();
-		Assert.Contains("platform=" + expected, saved);
-		Assert.DoesNotContain("arch=", saved);
-		Assert.True(DeviceConfig.TryParse(saved, out var roundTrip, out error), error);
+		Assert.Equal("x86", config.Extra["arch"]);
+		Assert.True(DeviceConfig.TryParse(config.ToText(), out var roundTrip, out error), error);
 		Assert.Equal(expected, roundTrip.Platform);
 	}
 
 	[Fact]
-	public void InvalidExplicitPlatformDoesNotFallBackToLegacyArch()
+	public void InvalidPlatformIsRejected()
 	{
-		Assert.False(DeviceConfig.TryParse("mac=18-03-73-4b-8e-1f\narch=x86\nplatform=invalid\n", out _, out _));
+		Assert.False(DeviceConfig.TryParse("mac=18-03-73-4b-8e-1f\nplatform=invalid\n", out _, out _));
 	}
 
 	[Fact]
