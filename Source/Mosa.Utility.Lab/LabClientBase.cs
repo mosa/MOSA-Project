@@ -473,6 +473,22 @@ public abstract class LabClientBase : IDisposable
 	public void OnDisconnect(string device, string policy)
 		=> Command($"on-disconnect device={Channel.Quote(device)} {Channel.Quote(policy)}");
 
+	// A null device means the session's selected target.
+	public void SetActivity(string device, string status, string description = null)
+	{
+		ArgumentNullException.ThrowIfNull(status);
+
+		// A line break would end the command and start another.
+		if (status.AsSpan().IndexOfAny('\r', '\n') >= 0 || description?.AsSpan().IndexOfAny('\r', '\n') >= 0)
+			throw new LabException("bad-value", "An activity status and description are single lines.");
+
+		Command("activity" + (device == null ? "" : $" device={Channel.Quote(device)}") + $" status={Channel.Quote(status)}"
+			+ (description == null ? "" : $" description={DeviceActivity.QuoteText(description)}"));
+	}
+
+	public void ClearActivity(string device)
+		=> Command("activity" + (device == null ? "" : $" device={Channel.Quote(device)}") + " clear");
+
 	public string PowerStatus(string device)
 	{
 		foreach (var row in ReplyData(Command($"power device={Channel.Quote(device)} status")))
