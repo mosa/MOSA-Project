@@ -11,7 +11,7 @@ public static class Program
 	{
 		try
 		{
-			var options = new ComposerRunOptions();
+			var options = new ComposerRunOptions { InputStage = ComposerInputStage.Kernel };
 
 			for (var index = 0; index < args.Length; index++)
 			{

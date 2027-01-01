@@ -10,7 +10,6 @@ namespace Mosa.Utility.Composer;
 /// <summary>Controls which stage consumes a package or specification supplied as the kernel input.</summary>
 public enum ComposerInputStage
 {
-	Auto,
 	Kernel,
 	System
 }
@@ -20,8 +19,8 @@ public sealed class ComposerRunOptions
 {
 	public string Kernel { get; set; }
 	public string Platform { get; set; }
-	/// <summary>Auto detects carried system provenance; ambiguous inputs default to Kernel.</summary>
-	public ComposerInputStage InputStage { get; set; } = ComposerInputStage.Auto;
+	/// <summary>The caller-declared input stage; defaults to Kernel.</summary>
+	public ComposerInputStage InputStage { get; set; } = ComposerInputStage.Kernel;
 	public string Image { get; set; }
 	public string Specification { get; set; }
 	public string Output { get; set; }
@@ -79,7 +78,7 @@ public sealed class ComposerRunner
 			if (options.InputStage == ComposerInputStage.System && options.Components.Count > 0)
 				throw new InvalidOperationException("Component inputs cannot be combined with InputStage.System; select Kernel to run the System Builder.");
 
-			var runsSystemStage = true;
+			var runsSystemStage = options.InputStage == ComposerInputStage.Kernel;
 			var kernel = options.Kernel;
 
 			if (options.InputStage == ComposerInputStage.System && kernel != null && !IsZip(kernel) && !IsSpecification(kernel))
@@ -94,23 +93,7 @@ public sealed class ComposerRunner
 				if (specification.GetValue("image") != null)
 					throw new InvalidOperationException("An image package cannot be used as a kernel or system package input.");
 
-				var packageContents = package.ReadContainer();
-				var hasKernelStageDetails = specification.NameValues.Any(pair =>
-					string.Equals(pair.Name, "cmdline", StringComparison.OrdinalIgnoreCase)
-					|| pair.Name.StartsWith("setting ", StringComparison.OrdinalIgnoreCase))
-					|| specification.Commands.OfType<MetadataCommand>().Any();
-				var hasSystemProvenance = packageContents.Files.Any(file =>
-					VirtualContainer.TryGetCarriedSpecificationNumber(file.Name, out _));
-
-				runsSystemStage = options.InputStage switch
-				{
-					ComposerInputStage.Kernel => true,
-					ComposerInputStage.System => false,
-					ComposerInputStage.Auto => options.Components.Count > 0 || hasKernelStageDetails || !hasSystemProvenance,
-					_ => throw new ArgumentOutOfRangeException(nameof(options.InputStage), options.InputStage, "Unknown Composer input stage.")
-				};
-
-				container.CopyFrom(packageContents);
+				container.CopyFrom(package.ReadContainer());
 
 				if (!VirtualContainer.NamesEqual(package.SpecificationName, VirtualPackage.PackageSpecificationName))
 				{

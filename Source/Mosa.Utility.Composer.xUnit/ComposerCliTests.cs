@@ -28,6 +28,32 @@ public class ComposerCliTests
 	}
 
 	[Fact]
+	public void KernelOptionDoesNotInferSystemStageFromNumberedFiles()
+	{
+		using var folder = new TempFolder();
+		var input = Path.Combine(folder.Path, "kernel.zip");
+		var output = Path.Combine(folder.Path, "system.zip");
+
+		using (var archive = ZipFile.Open(input, ZipArchiveMode.Create))
+		{
+			using (var writer = new StreamWriter(archive.CreateEntry("package-specification.txt").Open()))
+				writer.Write("kernel=kernel.bin\nplatform=x86\n");
+			using (var writer = new StreamWriter(archive.CreateEntry("package-specification-1.txt").Open()))
+				writer.Write("record=prior\n");
+			using var kernel = archive.CreateEntry("kernel.bin").Open();
+			kernel.Write(Fixtures.ElfKernel(1024, 3));
+		}
+
+		Assert.Equal(0, Mosa.Tool.Composer.Program.Main(["-kernel", input, "-o", output]));
+
+		using var result = ZipFile.OpenRead(output);
+		Assert.NotNull(result.GetEntry("TEST.TXT"));
+		Assert.NotNull(result.GetEntry("package-specification-2.txt"));
+		using var reader = new StreamReader(result.GetEntry("package-specification.txt").Open());
+		Assert.Equal("x86", VirtualContainer.FromManifestText(reader.ReadToEnd()).GetValue("platform"));
+	}
+
+	[Fact]
 	public void ImportedPackagePlatformMismatchIsPrintedAndRetained()
 	{
 		using var folder = new TempFolder();

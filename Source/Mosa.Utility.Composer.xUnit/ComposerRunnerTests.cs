@@ -145,6 +145,90 @@ public class ComposerRunnerTests
 		Assert.Contains("kernel=kernel.bin", ReadText(output, "package-specification.txt"));
 	}
 
+	[Theory]
+	[InlineData(false, false)]
+	[InlineData(true, false)]
+	[InlineData(false, true)]
+	[InlineData(true, true)]
+	public void NumberedKernelInputAlwaysRunsSystemStage(bool explicitKernel, bool withComponent)
+	{
+		using var folder = new TempFolder();
+		var input = Path.Combine(folder.Path, "kernel.zip");
+		var component = Path.Combine(folder.Path, "component.zip");
+		var specification = "kernel=kernel.bin\nplatform=x86\n";
+		WriteZip(input, ("package-specification.txt", specification), ("package-specification-1.txt", "record=prior\n"),
+			("kernel.bin", Fixtures.ElfKernel(1024, 3)));
+		WriteZip(component, ("package-specification.txt", "file payload.txt\n"), ("payload.txt", "component"));
+
+		using var output = new MemoryStream();
+		var options = new ComposerRunOptions { Kernel = input, Platform = "x64", PackageOutput = output };
+
+		if (explicitKernel)
+			options.InputStage = ComposerInputStage.Kernel;
+		if (withComponent)
+			options.Components.Add(component);
+
+		var result = new ComposerRunner().Run(options);
+
+		Assert.True(result.Success, result.Error?.ToString());
+		Assert.Contains("x86", Assert.Single(result.Warnings));
+		output.Position = 0;
+		using var archive = new ZipArchive(output, ZipArchiveMode.Read, leaveOpen: true);
+		Assert.Equal("record=prior\n", ReadText(archive, "package-specification-1.txt"));
+		Assert.Equal(specification, ReadText(archive, "package-specification-2.txt"));
+		Assert.Equal("This is a test file.", ReadText(archive, "TEST.TXT"));
+		Assert.Equal("x86", VirtualContainer.FromManifestText(ReadText(archive, "package-specification.txt")).GetValue("platform"));
+
+		if (withComponent)
+		{
+			Assert.Equal("component", ReadText(archive, "payload.txt"));
+			Assert.NotNull(archive.GetEntry("package-specification-3.txt"));
+		}
+	}
+
+	[Fact]
+	public void NumberedKernelInputStillRequiresItsOwnPlatform()
+	{
+		using var folder = new TempFolder();
+		var input = Path.Combine(folder.Path, "kernel.zip");
+		WriteZip(input, ("package-specification.txt", "kernel=kernel.bin\n"),
+			("package-specification-1.txt", "platform=x86\n"), ("kernel.bin", Fixtures.ElfKernel(1024, 3)));
+
+		var result = new ComposerRunner().Run(new() { Kernel = input, Platform = "x86" });
+
+		Assert.False(result.Success);
+		Assert.Contains("platform", result.Error.Message);
+	}
+
+	[Fact]
+	public void ExplicitSystemImageReuseDoesNotRunSystemBuilderEvenWithKernelDetails()
+	{
+		using var folder = new TempFolder();
+		var input = Path.Combine(folder.Path, "system.zip");
+		var specification = "kernel=kernel.bin\nplatform=x86\ncmdline=compiler\nfile TEST.TXT\n";
+		WriteZip(input, ("package-specification.txt", specification), ("package-specification-1.txt", "record=prior\n"),
+			("kernel.bin", Fixtures.ElfKernel(1024, 3)), ("TEST.TXT", "system content"));
+		using var image = new MemoryStream();
+		using var package = new MemoryStream();
+
+		var result = new ComposerRunner().Run(new() { Kernel = input, InputStage = ComposerInputStage.System,
+			Platform = "x64", Image = "image.img", ImageOutput = image, PackageOutput = package });
+
+		Assert.True(result.Success, result.Error?.ToString());
+		Assert.Contains("x86", Assert.Single(result.Warnings));
+		image.Position = 0;
+		using (var readBack = ImageReadBack.Open(image))
+			Assert.Equal(Encoding.UTF8.GetBytes("system content"), readBack.ReadFile("TEST.TXT"));
+
+		package.Position = 0;
+		using var archive = new ZipArchive(package, ZipArchiveMode.Read, leaveOpen: true);
+		Assert.Equal("record=prior\n", ReadText(archive, "package-specification-1.txt"));
+		Assert.Equal(specification, ReadText(archive, "package-specification-2.txt"));
+		var manifest = VirtualContainer.FromManifestText(ReadText(archive, "package-specification.txt"));
+		Assert.Equal("x86", manifest.GetValue("platform"));
+		Assert.Equal("mbr", manifest.GetValue("disktype"));
+	}
+
 	[Fact]
 	public void ExplicitSystemStagePreservesAnAmbiguousSystemSpecification()
 	{
