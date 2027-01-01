@@ -939,6 +939,9 @@ public sealed class LabHost : IDisposable
 		=> Start(options, onListening, PowerSwitchRegistry.Load);
 
 	internal static LabHost Start(LabOptions options, Action<LabHost> onListening, Func<PowerSwitchRegistry> loadPowerRegistry)
+		=> Start(options, onListening, loadPowerRegistry, null);
+
+	internal static LabHost Start(LabOptions options, Action<LabHost> onListening, Func<PowerSwitchRegistry> loadPowerRegistry, Action<int> beforeTalkbackBind)
 	{
 		ArgumentNullException.ThrowIfNull(options);
 
@@ -946,7 +949,7 @@ public sealed class LabHost : IDisposable
 
 		try
 		{
-			host.Startup();
+			host.Startup(beforeTalkbackBind);
 			onListening?.Invoke(host);
 			host.RunStartupScripts();
 
@@ -1180,7 +1183,7 @@ public sealed class LabHost : IDisposable
 		}
 	}
 
-	private void Startup()
+	private void Startup(Action<int> beforeTalkbackBind)
 	{
 		Directory.CreateDirectory(options.Home);
 
@@ -1248,10 +1251,32 @@ public sealed class LabHost : IDisposable
 			? System.Net.IPAddress.Loopback
 			: System.Net.IPAddress.Parse(options.BindAddress);
 
-		listener = new System.Net.Sockets.TcpListener(address, options.Port);
-		listener.Start();
-		BoundPort = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
-		Talkback = new TalkbackListener(this);
+		const int maxEphemeralAttempts = 32;
+
+		for (var attempt = 0; ; attempt++)
+		{
+			listener = new System.Net.Sockets.TcpListener(address, options.Port);
+			listener.Start();
+			BoundPort = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+			beforeTalkbackBind?.Invoke(BoundPort);
+
+			try
+			{
+				Talkback = new TalkbackListener(this);
+				break;
+			}
+			catch (System.Net.Sockets.SocketException exception) when (options.Port == 0
+				&& exception.SocketErrorCode == System.Net.Sockets.SocketError.AddressAlreadyInUse
+				&& attempt + 1 < maxEphemeralAttempts)
+			{
+				listener.Stop();
+				listener = null;
+				log.Write("lab", $"UDP port {BoundPort} is busy; retrying ephemeral port selection.");
+			}
+		}
+
+		record.Port = BoundPort;
+		home.SaveInstanceRecord(record);
 	}
 
 	private async Task AcceptLoop()

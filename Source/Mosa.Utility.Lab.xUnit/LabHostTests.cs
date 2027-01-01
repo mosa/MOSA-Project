@@ -7,6 +7,75 @@ namespace Mosa.Utility.Lab.xUnit;
 public class LabHostTests
 {
 	[Fact]
+	public void EphemeralPortRetriesWhenUdpIsOccupied()
+	{
+		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
+		var occupiedPorts = new List<System.Net.Sockets.UdpClient>();
+		var selectedPorts = new List<int>();
+
+		try
+		{
+			using (var host = LabHost.Start(new LabOptions(home, 0, null, null, true), null, PowerSwitchRegistry.Load, port =>
+			{
+				selectedPorts.Add(port);
+
+				if (selectedPorts.Count <= 2)
+					occupiedPorts.Add(new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Any, port)));
+			}))
+			{
+				Assert.True(selectedPorts.Count >= 3);
+				Assert.Equal(selectedPorts[^1], host.BoundPort);
+				Assert.DoesNotContain(host.BoundPort, selectedPorts.Take(2));
+				Assert.Equal(host.BoundPort, new LabHome(home).LoadInstanceRecord().Port);
+				using var client = new System.Net.Sockets.TcpClient("127.0.0.1", host.BoundPort);
+				using var reader = new StreamReader(client.GetStream());
+				Assert.StartsWith("* lab ready", reader.ReadLine());
+			}
+
+			foreach (var port in selectedPorts)
+			{
+				var tcp = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, port);
+				tcp.Start();
+				tcp.Stop();
+			}
+		}
+		finally
+		{
+			foreach (var socket in occupiedPorts)
+				socket.Dispose();
+
+			if (Directory.Exists(home))
+				Directory.Delete(home, true);
+		}
+	}
+
+	[Fact]
+	public void FixedPortDoesNotRetryWhenUdpIsOccupied()
+	{
+		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
+		var probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+		probe.Start();
+		var port = ((System.Net.IPEndPoint)probe.LocalEndpoint).Port;
+		probe.Stop();
+		using var occupied = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Any, port));
+
+		try
+		{
+			var error = Assert.Throws<System.Net.Sockets.SocketException>(() => LabHost.Start(new LabOptions(home, port, null, null, true)));
+			Assert.Equal(System.Net.Sockets.SocketError.AddressAlreadyInUse, error.SocketErrorCode);
+			Assert.Null(new LabHome(home).LoadInstanceRecord());
+			var tcp = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, port);
+			tcp.Start();
+			tcp.Stop();
+		}
+		finally
+		{
+			if (Directory.Exists(home))
+				Directory.Delete(home, true);
+		}
+	}
+
+	[Fact]
 	public async Task StartCreatesHomeAndShutsDown()
 	{
 		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
