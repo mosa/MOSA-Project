@@ -2,13 +2,14 @@
 
 using Mosa.Compiler.Common.Exceptions;
 using Mosa.Compiler.Framework;
-using Mosa.Compiler.RISCV64.Transforms;
 
 namespace Mosa.Compiler.RISCV64.Transforms.BaseIR;
 
 public sealed class FloatingPointMoveTransform : BaseRISCV64Transform
 {
-	public FloatingPointMoveTransform(BaseInstruction source) : base(source) { }
+	public FloatingPointMoveTransform(BaseInstruction source) : base(source)
+	{
+	}
 
 	public override void Transform(Context context, Transform transform)
 	{
@@ -165,22 +166,28 @@ public sealed class FloatingPointCompareTransform : BaseRISCV64Transform
 			case ConditionCode.Equal:
 				context.SetInstruction(equal, result, left, right);
 				return;
+
 			case ConditionCode.NotEqual:
 				context.SetInstruction(equal, result, left, right);
 				context.AppendInstruction(RISCV64.Xori, result, result, Operand.Constant64_1);
 				return;
+
 			case ConditionCode.Less:
 				context.SetInstruction(less, result, left, right);
 				return;
+
 			case ConditionCode.LessOrEqual:
 				context.SetInstruction(lessOrEqual, result, left, right);
 				return;
+
 			case ConditionCode.Greater:
 				context.SetInstruction(less, result, right, left);
 				return;
+
 			case ConditionCode.GreaterOrEqual:
 				context.SetInstruction(lessOrEqual, result, right, left);
 				return;
+
 			case ConditionCode.UnsignedLess:
 				// clt.un is ordered-less OR unordered.
 				context.SetInstruction(less, first, left, right);
@@ -191,6 +198,7 @@ public sealed class FloatingPointCompareTransform : BaseRISCV64Transform
 				context.AppendInstruction(RISCV64.Or, second, second, result);
 				context.AppendInstruction(RISCV64.Or, result, first, second);
 				return;
+
 			case ConditionCode.UnsignedLessOrEqual:
 				// ble.un is ordered-less-or-equal OR unordered.
 				context.SetInstruction(lessOrEqual, first, left, right);
@@ -201,6 +209,7 @@ public sealed class FloatingPointCompareTransform : BaseRISCV64Transform
 				context.AppendInstruction(RISCV64.Or, second, second, result);
 				context.AppendInstruction(RISCV64.Or, result, first, second);
 				return;
+
 			case ConditionCode.UnsignedGreater:
 				// cgt.un is ordered-greater OR unordered.
 				context.SetInstruction(less, first, right, left);
@@ -211,6 +220,7 @@ public sealed class FloatingPointCompareTransform : BaseRISCV64Transform
 				context.AppendInstruction(RISCV64.Or, second, second, result);
 				context.AppendInstruction(RISCV64.Or, result, first, second);
 				return;
+
 			case ConditionCode.UnsignedGreaterOrEqual:
 				// bge.un is ordered-greater-or-equal OR unordered.
 				context.SetInstruction(lessOrEqual, first, right, left);
@@ -221,6 +231,7 @@ public sealed class FloatingPointCompareTransform : BaseRISCV64Transform
 				context.AppendInstruction(RISCV64.Or, second, second, result);
 				context.AppendInstruction(RISCV64.Or, result, first, second);
 				return;
+
 			default:
 				throw new NotSupportedException($"Unsupported RISC-V floating-point condition {condition}");
 		}

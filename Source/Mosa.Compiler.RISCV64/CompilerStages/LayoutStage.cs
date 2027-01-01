@@ -3,8 +3,6 @@
 using Mosa.Compiler.Common;
 using Mosa.Compiler.Common.Exceptions;
 using Mosa.Compiler.Framework;
-using Mosa.Compiler.Framework.CompilerStages;
-using Mosa.Compiler.Framework.Linker;
 using Mosa.Runtime.RISCV64;
 
 namespace Mosa.Compiler.RISCV64.CompilerStages;
@@ -12,7 +10,7 @@ namespace Mosa.Compiler.RISCV64.CompilerStages;
 /// <summary>
 /// Validates the final RISC-V image layout and publishes its reserved boundary.
 /// </summary>
-public sealed class RISCV64LayoutStage : BaseCompilerStage
+public sealed class LayoutStage : BaseCompilerStage
 {
 	protected override void Finalization()
 	{

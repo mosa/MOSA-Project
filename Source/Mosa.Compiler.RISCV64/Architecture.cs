@@ -27,27 +27,45 @@ public sealed class Architecture : BaseArchitecture
 	];
 
 	public override MachineType ElfMachineType => MachineType.RISCV;
+
 	public override string PlatformName => "RISCV64";
+
 	public override uint NativePointerSize => 8;
+
 	public override uint StackAlignment => 16;
+
 	public override PhysicalRegister[] RegisterSet => registers;
+
 	public override PhysicalRegister StackFrameRegister => CPURegister.S0;
+
 	public override PhysicalRegister StackPointerRegister => CPURegister.SP;
+
 	public override PhysicalRegister ReturnRegister => CPURegister.A0;
+
 	public override PhysicalRegister ReturnHighRegister => CPURegister.A1;
+
 	public override PhysicalRegister ReturnFloatingPointRegister => CPURegister.FA0;
+
 	public override PhysicalRegister FloatingPointScratchRegister => CPURegister.FT11;
+
 	public override PhysicalRegister IntegerScratchRegister => CPURegister.T0;
+
 	public override PhysicalRegister ProgramCounter => null;
+
 	public override PhysicalRegister ExceptionRegister => CPURegister.T1;
+
 	public override PhysicalRegister LeaveTargetRegister => CPURegister.T2;
+
 	public override PhysicalRegister LinkRegister => CPURegister.RA;
+
 	public override bool ReserveExceptionRegisters => true;
+
 	// GP preserves the active trap frame across managed dispatch; TP owns the
 	// current stack top. Neither is in RegisterSet, so allocation cannot clobber them.
 	public override PhysicalRegister[] ReservedRegisters => [CPURegister.T3, CPURegister.GP, CPURegister.TP];
 
 	public override CpuFeature GetTargetCpuFeatures(MosaSettings settings) => CpuFeature.None;
+
 	public override bool ScheduleRuntimeRootTypes => false;
 
 	public override void UpdateSetting(MosaSettings settings)
@@ -59,8 +77,8 @@ public sealed class Architecture : BaseArchitecture
 
 	public override void ExtendCompilerPipeline(Pipeline<BaseCompilerStage> pipeline, MosaSettings mosaSettings)
 	{
-		pipeline.Add(new RISCV64BootStage());
-		pipeline.InsertAfterFirst<LinkerLayoutStage>(new RISCV64LayoutStage());
+		pipeline.Add(new BootStage());
+		pipeline.InsertAfterFirst<LinkerLayoutStage>(new LayoutStage());
 	}
 
 	public override void ExtendMethodCompilerPipeline(Pipeline<BaseMethodCompilerStage> pipeline, MosaSettings mosaSettings)

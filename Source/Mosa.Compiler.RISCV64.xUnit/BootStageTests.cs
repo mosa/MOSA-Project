@@ -16,7 +16,7 @@ public sealed class BootStageTests
 		var blocks = new BasicBlocks();
 		var block = blocks.CreateBlock();
 		var registers = new PhysicalRegisters(false);
-		RISCV64BootStage.EmitInitializationPrologue(block, registers, 0x1000);
+		BootStage.EmitInitializationPrologue(block, registers, 0x1000);
 
 		var instructions = new List<BaseInstruction>();
 		for (var node = block.First.Next; !node.IsBlockEndInstruction; node = node.Next)

@@ -1,6 +1,5 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
-using Mosa.Compiler.Framework;
 using Mosa.Compiler.Framework.Linker;
 using Mosa.Runtime.RISCV64;
 
@@ -10,7 +9,7 @@ namespace Mosa.Compiler.RISCV64.CompilerStages;
 /// Emits the raw S-mode trap entry. Each interrupted context keeps its frame at
 /// a fixed location on its own stack; managed dispatch uses the dedicated stack.
 /// </summary>
-internal static class RISCV64TrapEntry
+internal static class TrapEntry
 {
 	public const string SymbolName = "$RISCV64$TrapEntry";
 	public const string ContextRestoreSymbolName = "$RISCV64$ContextRestore";
@@ -157,10 +156,15 @@ internal static class RISCV64TrapEntry
 	}
 
 	private static uint EncodeAddi(int destination, int source, int immediate) => EncodeI(0x13, destination, 0, source, immediate);
+
 	private static uint EncodeLoad(int destination, int source, int offset) => EncodeI(0x03, destination, 3, source, offset);
+
 	private static uint EncodeStore(int value, int source, int offset) => EncodeS(0x23, 3, source, value, offset);
+
 	private static uint EncodeFloatingLoad(int destination, int source, int offset) => EncodeI(0x07, destination, 3, source, offset);
+
 	private static uint EncodeFloatingStore(int value, int source, int offset) => EncodeS(0x27, 3, source, value, offset);
+
 	private static uint EncodeCsr(int destination, int csr, int operation, int source = 0) => EncodeI(0x73, destination, operation, source, csr);
 
 	private static uint EncodeI(uint opcode, int destination, int function, int source, int immediate) =>

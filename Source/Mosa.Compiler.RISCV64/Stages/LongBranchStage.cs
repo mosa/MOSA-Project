@@ -2,7 +2,6 @@
 
 using Mosa.Compiler.Common.Exceptions;
 using Mosa.Compiler.Framework;
-using Mosa.Compiler.Framework.Stages;
 
 namespace Mosa.Compiler.RISCV64.Stages;
 

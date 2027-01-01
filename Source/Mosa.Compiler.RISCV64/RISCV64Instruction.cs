@@ -40,45 +40,59 @@ public abstract class RISCV64Instruction : BasePlatformInstruction
 			case RISCV64Format.R:
 				EmitR(node, opcodeEncoder, opcode, funct3, funct7);
 				break;
+
 			case RISCV64Format.I:
 				EmitI(node, opcodeEncoder, opcode, funct3);
 				break;
+
 			case RISCV64Format.IShift:
 				EmitIShift(node, opcodeEncoder, opcode, funct3, funct7, 63);
 				break;
+
 			case RISCV64Format.IShiftW:
 				EmitIShift(node, opcodeEncoder, opcode, funct3, funct7, 31);
 				break;
+
 			case RISCV64Format.S:
 				EmitS(node, opcodeEncoder, opcode, funct3);
 				break;
+
 			case RISCV64Format.B:
 				EmitB(node, opcodeEncoder, opcode, funct3);
 				break;
+
 			case RISCV64Format.U:
 				EmitU(node, opcodeEncoder, opcode);
 				break;
+
 			case RISCV64Format.J:
 				EmitJ(node, opcodeEncoder, opcode);
 				break;
+
 			case RISCV64Format.Address:
 				EmitAddress(node, opcodeEncoder);
 				break;
+
 			case RISCV64Format.Call:
 				EmitCall(node, opcodeEncoder);
 				break;
+
 			case RISCV64Format.CallRegister:
 				EmitCallRegister(node, opcodeEncoder);
 				break;
+
 			case RISCV64Format.System:
 				opcodeEncoder.Append32Bits(opcode);
 				break;
+
 			case RISCV64Format.CSR:
 				EmitCSR(node, opcodeEncoder, opcode, funct3);
 				break;
+
 			case RISCV64Format.FConvert:
 				EmitFConvert(node, opcodeEncoder, opcode, funct3, funct7, roundingMode);
 				break;
+
 			default:
 				throw new CompilerException($"Invalid RISC-V instruction format: {format}");
 		}
