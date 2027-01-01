@@ -32,7 +32,7 @@ internal static class DnlibExtension
 
 			return result;
 
-		return ((MemberRef)method).ResolveMethodThrow();
+		return ((MemberRef)method).ResolveMethodOrThrow();
 	}
 
 	public static bool HasOpenGenericParameter(this TypeSig signature)

@@ -567,7 +567,7 @@ internal class ClrMetadataLoader
 		if (method is MethodDef def)
 			methodDefinition = def;
 		else
-			methodDefinition = ((MemberRef)method).ResolveMethodThrow();
+			methodDefinition = ((MemberRef)method).ResolveMethodOrThrow();
 
 		var token = methodDefinition.MDToken;
 		var templateType = declaringType == null ? declType : GetType(methodDefinition.DeclaringType.ToTypeSig());

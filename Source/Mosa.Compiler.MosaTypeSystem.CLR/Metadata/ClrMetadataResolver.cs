@@ -837,7 +837,7 @@ internal class ClrMetadataResolver
 		if (operand is not FieldDef fieldDef)
 		{
 			var memberRef = (MemberRef)operand;
-			fieldDef = memberRef.ResolveFieldThrow();
+			fieldDef = memberRef.ResolveFieldOrThrow();
 			declType = memberRef.DeclaringType.ToTypeSig();
 		}
 		else
@@ -897,7 +897,7 @@ internal class ClrMetadataResolver
 		if (operand is not MethodDef methodDef)
 		{
 			var memberRef = (MemberRef)operand;
-			methodDef = memberRef.ResolveMethodThrow();
+			methodDef = memberRef.ResolveMethodOrThrow();
 			declType = memberRef.DeclaringType.ToTypeSig();
 		}
 		else

@@ -4,6 +4,8 @@
 		<OutputType>Exe</OutputType>
 		<IsPackable>false</IsPackable>
 		<IsTestProject>true</IsTestProject>
+		<!-- HostDrawing.cs deliberately shadows System.Drawing.Color for the linked FrameBuffer32 source. -->
+		<NoWarn>$(NoWarn);CS0436</NoWarn>
 	</PropertyGroup>
 
 	<ItemGroup>

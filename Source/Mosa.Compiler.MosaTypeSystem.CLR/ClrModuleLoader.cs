@@ -96,7 +96,7 @@ public class ClrModuleLoader : IModuleLoader
 					LoadDependencies(subModule);
 			}
 
-			var assembly = Resolver.ResolveThrow(assemblyRef, null);
+			var assembly = Resolver.ResolveOrThrow(assemblyRef, null);
 
 			foreach (var moduleRef in assembly.Modules)
 			{
