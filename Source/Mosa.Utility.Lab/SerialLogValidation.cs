@@ -29,6 +29,7 @@ public sealed class SerialLogValidation
 				continue;
 
 			var fields = line.Split(',', 3);
+
 			if (fields.Length != 3 || !int.TryParse(fields[0].Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var number) || number <= previous ||
 				string.IsNullOrWhiteSpace(fields[1]) || string.IsNullOrWhiteSpace(fields[2]))
 				throw new FormatException($"Checks file line {lineNumber}: expected an increasing number, name, and expression.");
@@ -50,6 +51,7 @@ public sealed class SerialLogValidation
 
 			var text = match.Groups[2].Value.Replace("\\\"", "\"");
 			var count = 0;
+
 			if (match.Groups[3].Success && !int.TryParse(match.Groups[4].Value, NumberStyles.None, CultureInfo.InvariantCulture, out count))
 				throw new FormatException($"Checks file line {lineNumber}: count is out of range.");
 

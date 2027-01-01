@@ -139,6 +139,11 @@ public class Compiler
 				compiler.Dispose();
 			}
 		}
+		catch (FileNotFoundException ex)
+		{
+			OutputStatus($"ERROR: {ex.Message}");
+			return 1;
+		}
 		catch (Exception ex)
 		{
 			OutputStatus($"Exception: {ex.Message}");

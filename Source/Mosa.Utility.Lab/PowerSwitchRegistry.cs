@@ -18,6 +18,7 @@ internal sealed class PowerSwitchRegistry
 			return new PowerSwitchRegistry();
 
 		using var root = Registry.CurrentUser.OpenSubKey(@"Software\MOSA\Lab");
+
 		return Load(root);
 	}
 

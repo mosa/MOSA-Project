@@ -34,7 +34,7 @@ public class QemuDisplayTests
 	public void DefaultResolutionIsProvidedAsOverridableQemuGlobals(string arch, string extra, string driver)
 	{
 		var args = new List<string>();
-		var config = new DeviceConfig { Arch = arch, QemuExtra = extra };
+		var config = new DeviceConfig { Platform = arch, QemuExtra = extra };
 
 		QemuDevice.AddDisplayDefaults(args, config, 1536, 864);
 
@@ -48,7 +48,7 @@ public class QemuDisplayTests
 	{
 		var args = new List<string>();
 
-		QemuDevice.AddDisplayDefaults(args, new DeviceConfig { Arch = arch }, 1536, 864);
+		QemuDevice.AddDisplayDefaults(args, new DeviceConfig { Platform = arch }, 1536, 864);
 
 		Assert.Empty(args);
 	}

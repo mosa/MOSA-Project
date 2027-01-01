@@ -26,6 +26,8 @@ public sealed class QmpClient : IDisposable
 	private StreamWriter writer;
 	private Task readLoop;
 	private volatile bool disposed;
+	private volatile bool ready;
+	private bool connectionClosed;
 
 	// With a socket path, the transport is a Unix domain socket
 	// inside the device's instance folder (the spec's own model:
@@ -55,7 +57,7 @@ public sealed class QmpClient : IDisposable
 
 	public int Port { get; }
 
-	public bool Connected => client != null && client.Connected;
+	public bool Connected => ready && client != null && client.Connected;
 
 	public event Action<string> EventReceived;
 
@@ -87,17 +89,25 @@ public sealed class QmpClient : IDisposable
 		reader = new StreamReader(stream);
 		writer = new StreamWriter(stream) { AutoFlush = true };
 
-		var greeting = ReadMessage();
+		var greetingLine = await reader.ReadLineAsync(cancel.Token).ConfigureAwait(false)
+			?? throw new IOException("QMP closed the connection.");
+		using var greeting = JsonDocument.Parse(greetingLine);
 
 		if (!greeting.RootElement.TryGetProperty("QMP", out _))
 			throw new IOException("QEMU monitor did not send a QMP greeting.");
 
-		greeting.Dispose();
-
 		// The read loop fulfills Execute's pending calls, so it
 		// starts before the capabilities handshake.
-		readLoop = Task.Run(ReadEvents);
-		Execute("qmp_capabilities");
+		readLoop = ReadEventsAsync();
+		await ExecuteCoreAsync("qmp_capabilities", null, true).WaitAsync(cancel.Token).ConfigureAwait(false);
+
+		lock (sendLock)
+		{
+			if (disposed || connectionClosed)
+				throw new IOException("QMP connection closed during capability negotiation.");
+
+			ready = true;
+		}
 	}
 
 	// After the handshake, Execute is called from the read loop's
@@ -108,6 +118,12 @@ public sealed class QmpClient : IDisposable
 	private int nextId;
 
 	public string Execute(string command, Dictionary<string, string> arguments = null)
+		=> ExecuteAsync(command, arguments).GetAwaiter().GetResult();
+
+	internal Task<string> ExecuteAsync(string command, Dictionary<string, string> arguments = null)
+		=> ExecuteCoreAsync(command, arguments, false);
+
+	private async Task<string> ExecuteCoreAsync(string command, Dictionary<string, string> arguments, bool negotiating)
 	{
 		var id = Interlocked.Increment(ref nextId);
 		var completion = new TaskCompletionSource<JsonDocument>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -116,33 +132,44 @@ public sealed class QmpClient : IDisposable
 		if (arguments != null)
 			payload["arguments"] = arguments;
 
-		lock (pending)
-			pending[id] = completion;
-
 		lock (sendLock)
 		{
-			if (disposed || writer == null)
-				throw new IOException("QMP is not connected.");
+			if (disposed || writer == null || (!negotiating && !ready))
+				throw new IOException("QMP is not ready.");
 
-			writer.WriteLine(JsonSerializer.Serialize(payload));
+			lock (pending)
+				pending[id] = completion;
+
+			try
+			{
+				writer.WriteLine(JsonSerializer.Serialize(payload));
+			}
+			catch
+			{
+				lock (pending)
+					pending.Remove(id);
+
+				throw;
+			}
 		}
 
-		using var message = completion.Task.GetAwaiter().GetResult();
+		using var message = await completion.Task.ConfigureAwait(false);
 
 		if (message.RootElement.TryGetProperty("error", out var error))
 			throw new IOException($"QMP command '{command}' failed: {error}");
 
 		var result = message.RootElement.GetProperty("return");
+
 		return result.ValueKind == JsonValueKind.String ? result.GetString() : result.GetRawText();
 	}
 
-	private void ReadEvents()
+	private async Task ReadEventsAsync()
 	{
 		try
 		{
 			while (!disposed)
 			{
-				var line = reader.ReadLine();
+				var line = await reader.ReadLineAsync().ConfigureAwait(false);
 
 				if (line == null)
 					return;
@@ -179,6 +206,12 @@ public sealed class QmpClient : IDisposable
 		}
 		finally
 		{
+			lock (sendLock)
+			{
+				connectionClosed = true;
+				ready = false;
+			}
+
 			FailPending();
 		}
 	}
@@ -194,16 +227,6 @@ public sealed class QmpClient : IDisposable
 		}
 	}
 
-	private JsonDocument ReadMessage()
-	{
-		var line = reader.ReadLine();
-
-		if (line == null)
-			throw new IOException("QMP closed the connection.");
-
-		return JsonDocument.Parse(line);
-	}
-
 	public string SendHumanMonitorCommand(string commandLine)
 		=> Execute("human-monitor-command", new Dictionary<string, string> { ["command-line"] = commandLine });
 
@@ -217,7 +240,12 @@ public sealed class QmpClient : IDisposable
 
 	public void Dispose()
 	{
-		disposed = true;
+		lock (sendLock)
+		{
+			disposed = true;
+			ready = false;
+		}
+
 		FailPending();
 		tcpListener?.Stop();
 		tcpListener?.Dispose();

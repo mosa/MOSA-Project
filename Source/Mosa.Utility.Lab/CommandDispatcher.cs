@@ -45,6 +45,9 @@ public sealed class CommandDispatcher
 		if (tokens.Count == 0)
 			return;
 
+		if (tokens.Skip(1).Contains("device=all") && tokens[0] is not ("power" or "on-disconnect"))
+			throw new LabException("bad-value", "device=all is supported only by power off and on-disconnect.");
+
 		var pairs = new Dictionary<string, string>(StringComparer.Ordinal);
 		var bare = new List<string>();
 
@@ -166,6 +169,11 @@ public sealed class CommandDispatcher
 				await PowerCommandAsync(session, pairs, bare);
 				return;
 
+			case "on-disconnect":
+				Channel.ParsePairs(tokens, 1, pairs, bare);
+				OnDisconnectCommand(session, pairs, bare);
+				return;
+
 			case "wake":
 				Channel.ParsePairs(tokens, 1, pairs, bare);
 				await WakeCommandAsync(session, pairs);
@@ -276,7 +284,11 @@ public sealed class CommandDispatcher
 	{
 		if (pairs.TryGetValue("device", out var selector))
 		{
+			if (selector == "all")
+				throw new LabException("bad-value", "device=all is supported only by power off and on-disconnect.");
+
 			var device = host.Devices.Find(selector) ?? throw new LabException("unknown-device", $"No device matches \"{selector}\".");
+
 			return device;
 		}
 
@@ -373,6 +385,15 @@ public sealed class CommandDispatcher
 				continue;
 
 			session.SendLine($"# device={device.Name} {line}");
+			keys++;
+		}
+
+		session.SendLine($"# device={device.Name} on-disconnect={device.OnDisconnectPolicy}");
+		keys++;
+
+		if (device.OffInSeconds is { } seconds)
+		{
+			session.SendLine($"# device={device.Name} off-in={seconds}");
 			keys++;
 		}
 
@@ -510,7 +531,7 @@ public sealed class CommandDispatcher
 			if (!File.Exists(kernelPath))
 				throw new LabException("bad-value", $"Kernel path does not exist on the lab's filesystem: {kernelPath}");
 
-			var composed = StandardImage.ComposeAndFile(device.Folder, kernelPath, device.Config?.Arch);
+			var composed = StandardImage.ComposeAndFile(device.Folder, kernelPath, device.Config?.Platform);
 			session.SendLine($"OK device={device.Name} image={composed.Identity} size={composed.Size}");
 			return;
 		}
@@ -751,8 +772,8 @@ public sealed class CommandDispatcher
 		var image = device.TryLoadImage(out var loadError)
 			?? throw new LabException("unknown-image", loadError ?? $"No image is filed for device {device.Name}.");
 
-		if (device.Config?.Arch is { } arch && !image.MatchesArch(arch))
-			throw new LabException("arch-mismatch", $"Image arch {image.Manifest.Arch} exceeds device {device.Name}'s ceiling {arch}.");
+		if (device.Config?.Platform is { } platform && !image.MatchesPlatform(platform))
+			throw new LabException("platform-mismatch", $"Image platform {image.Manifest.Platform} exceeds device {device.Name}'s ceiling {platform}.");
 
 		string checksText = null;
 
@@ -851,9 +872,9 @@ public sealed class CommandDispatcher
 		if (replace && !pairs.ContainsKey("mac"))
 			throw new LabException("bad-value", "register -override requires an explicit mac=.");
 
-		if (ifMissing && (!pairs.ContainsKey("mac") || !pairs.ContainsKey("kind") || !pairs.ContainsKey("arch")
-			|| pairs.Keys.Any(key => key is not ("name" or "mac" or "kind" or "arch" or "template"))))
-			throw new LabException("bad-value", "register if-missing=true requires name, mac, kind and arch only; use config for other settings.");
+		if (ifMissing && (!pairs.ContainsKey("mac") || !pairs.ContainsKey("kind") || !pairs.ContainsKey("platform")
+			|| pairs.Keys.Any(key => key is not ("name" or "mac" or "kind" or "platform" or "template"))))
+			throw new LabException("bad-value", "register if-missing=true requires name, mac, kind and platform only; use config for other settings.");
 
 		DeviceTemplates.Merge(host.Options.Home, pairs);
 
@@ -902,7 +923,7 @@ public sealed class CommandDispatcher
 			if (!ifMissing)
 				throw new LabException("already-registered", $"MAC {mac} is already registered; use config to change it.");
 
-			if (existing.Config == null || existing.Mac != mac || existing.Name != config.Name || existing.Config.Kind != config.Kind || existing.Config.Arch != config.Arch)
+			if (existing.Config == null || existing.Mac != mac || existing.Name != config.Name || existing.Config.Kind != config.Kind || existing.Config.Platform != config.Platform)
 				throw new LabException("already-registered", $"MAC {mac} belongs to a device with different or invalid identity.");
 
 			RequireLease(session, existing);
@@ -1206,9 +1227,101 @@ public sealed class CommandDispatcher
 		host.SendDeviceEvent(device, "power=on method=qemu");
 	}
 
+	private IReadOnlyList<Device> PowerPolicyTargets(Session session, Dictionary<string, string> pairs)
+	{
+		if (pairs.Keys.Any(key => key != "device"))
+			throw new LabException("bad-command", "Only device=<selector> is accepted by this command.");
+
+		return pairs.TryGetValue("device", out var selector) && selector == "all"
+			? host.Devices.Devices
+			: new[] { RequireTarget(session, pairs) };
+	}
+
+	private void OnDisconnectCommand(Session session, Dictionary<string, string> pairs, List<string> bare)
+	{
+		if (bare.Count != 1 || bare[0] is not ("shutdown" or "keep"))
+			throw new LabException("bad-command", "on-disconnect needs shutdown or keep.");
+
+		lock (host.Devices.SyncRoot)
+		{
+			var targets = PowerPolicyTargets(session, pairs);
+
+			foreach (var device in targets)
+				RequireLease(session, device);
+
+			foreach (var device in targets)
+			{
+				device.OnDisconnectPolicy = bare[0];
+				session.SendLine($"{(pairs.GetValueOrDefault("device") == "all" ? "#" : "OK")} device={device.Name} on-disconnect={bare[0]}");
+			}
+
+			if (pairs.GetValueOrDefault("device") == "all")
+				session.SendLine($"OK devices={targets.Count}");
+		}
+	}
+
+	private async Task PowerOffCommandAsync(Session session, Dictionary<string, string> pairs, List<string> bare)
+	{
+		if (bare.Count is < 1 or > 2)
+			throw new LabException("bad-command", "power off accepts one duration in seconds or none.");
+
+		double? seconds = null;
+
+		if (bare.Count == 2 && !DeviceConfig.TryPowerOffSeconds(bare[1], out seconds))
+			throw new LabException("bad-value", "The power-off duration must be nonnegative seconds, no greater than 2147483647, or none.");
+
+		IReadOnlyList<Device> targets;
+
+		lock (host.Devices.SyncRoot)
+		{
+			targets = PowerPolicyTargets(session, pairs);
+
+			foreach (var device in targets)
+				RequireLease(session, device);
+
+			if (bare.Count == 2)
+			{
+				foreach (var device in targets)
+				{
+					host.SetPowerOff(device, seconds);
+					var value = seconds?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "none";
+					session.SendLine($"{(pairs.GetValueOrDefault("device") == "all" ? "#" : "OK")} device={device.Name} off-in={value}");
+				}
+
+				if (pairs.GetValueOrDefault("device") == "all")
+					session.SendLine($"OK devices={targets.Count}");
+
+				return;
+			}
+
+			foreach (var device in targets)
+				host.ClearPowerOff(device);
+		}
+
+		foreach (var device in targets)
+		{
+			await host.PowerOffDeviceAsync(device);
+			session.SendLine($"{(pairs.GetValueOrDefault("device") == "all" ? "#" : "OK")} device={device.Name} power=off");
+		}
+
+		if (pairs.GetValueOrDefault("device") == "all")
+			session.SendLine($"OK devices={targets.Count}");
+	}
+
+	private static string OffInField(Device device) => device.OffInSeconds is { } seconds ? $" off-in={seconds}" : "";
+
 	private async Task PowerCommandAsync(Session session, Dictionary<string, string> pairs, List<string> bare)
 	{
 		var action = bare.Count > 0 ? bare[0] : throw new LabException("bad-command", "power needs on, off, cycle, or status.");
+
+		if (action == "off")
+		{
+			await PowerOffCommandAsync(session, pairs, bare);
+			return;
+		}
+
+		if (bare.Count != 1 || pairs.Keys.Any(key => key != "device"))
+			throw new LabException("bad-command", "power on, cycle, and status take no duration or extra parameters.");
 
 		if (action == "status" && !pairs.ContainsKey("device") && session.Selected == null)
 		{
@@ -1217,7 +1330,7 @@ public sealed class CommandDispatcher
 			foreach (var each in host.Devices.Devices)
 			{
 				var status = PowerStatus(each);
-				session.SendLine($"# device={each.Name} power={status.State} source={PowerSource(each)}{status.Watts}");
+				session.SendLine($"# device={each.Name} power={status.State} source={PowerSource(each)}{status.Watts}{OffInField(each)}");
 				count++;
 			}
 
@@ -1231,44 +1344,32 @@ public sealed class CommandDispatcher
 		{
 			case "status":
 				var status = PowerStatus(device);
-				session.SendLine($"# device={device.Name} power={status.State} source={PowerSource(device)}{status.Watts}");
+				session.SendLine($"# device={device.Name} power={status.State} source={PowerSource(device)}{status.Watts}{OffInField(device)}");
 				session.SendLine($"OK device={device.Name} power={status.State}");
 				return;
 
 			case "on":
-			case "off":
 			case "cycle":
 				RequireLease(session, device);
 
 				if (device.Config?.Kind == "physical")
 				{
-					switch (action)
-					{
-						case "on": PowerDriver.On(host, device); break;
-						case "off": PowerDriver.Off(host, device); break;
-						case "cycle": PowerDriver.Cycle(host, device); break;
-					}
+					if (action == "on")
+						PowerDriver.On(host, device);
+					else
+						PowerDriver.Cycle(host, device);
 
-					session.SendLine($"OK device={device.Name} power={(action == "off" ? "off" : "on")}");
+					session.SendLine($"OK device={device.Name} power=on");
 					return;
 				}
 
 				if (device.Config?.Kind != "virtual-qemu")
 					throw Unsupported("power for this device kind");
 
-				if (action == "off" || action == "cycle")
+				if (action == "cycle" && device.Qemu?.IsRunning == true)
 				{
-					if (device.Qemu != null && device.Qemu.IsRunning)
-					{
-						device.Qemu.StopAsync(false).GetAwaiter().GetResult();
-						host.SendDeviceEvent(device, "power=off method=qemu");
-					}
-
-					if (action == "off")
-					{
-						session.SendLine($"OK device={device.Name} power=off");
-						return;
-					}
+					await device.Qemu.StopAsync(false);
+					host.SendDeviceEvent(device, "power=off method=qemu");
 				}
 
 				await PowerOnQemuAsync(session, device);
@@ -1291,6 +1392,7 @@ public sealed class CommandDispatcher
 			return (device.LastPowerAction ?? "unknown", "");
 
 		var watts = measured.Watts.HasValue ? $" watts={measured.Watts.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}" : "";
+
 		return (measured.On ? "on" : "off", watts);
 	}
 
@@ -1336,6 +1438,7 @@ public sealed class CommandDispatcher
 			try
 			{
 				device.Qemu.Qmp.SystemReset();
+				host.ArmProfilePowerOff(device);
 			}
 			catch (IOException exception)
 			{
@@ -1742,7 +1845,10 @@ public sealed class CommandDispatcher
 			"prune [dry-run]                 apply run retention",
 			"cleanup                         remove unregistered device folders",
 			"shutdown                        shut the lab down",
-			"run, power, wake, send, follow, serial, qmp: not in this build yet (ERR unsupported)",
+			"power [device=<sel>] on|cycle|status  control or report device power",
+			"power [device=<sel>|all] off [<seconds>|none]  power off, arm a countdown, or disarm it",
+			"on-disconnect [device=<sel>|all] shutdown|keep  set the runtime disconnect policy",
+			"run, wake, send, follow, serial, qmp: not in this build yet (ERR unsupported)",
 		};
 
 		foreach (var line in lines)

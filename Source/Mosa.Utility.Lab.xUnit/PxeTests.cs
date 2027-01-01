@@ -13,7 +13,7 @@ public class PxeTests
 	private static readonly byte[] Mac = { 0x18, 0x03, 0x73, 0x4B, 0x8E, 0x1F };
 	private static readonly IPAddress Server = IPAddress.Parse("192.168.1.10");
 
-	private static byte[] Discover(byte[] mac, int arch)
+	private static byte[] Discover(byte[] mac, int arch, int? vendorArchitecture = null)
 	{
 		var packet = new byte[300];
 		packet[0] = 1;
@@ -30,7 +30,7 @@ public class PxeTests
 		packet[239] = 99;
 
 		var options = new List<byte> { 53, 1, 1 };
-		var vendor = System.Text.Encoding.ASCII.GetBytes($"PXEClient:Arch:{arch:D5}:UNDI:003000");
+		var vendor = System.Text.Encoding.ASCII.GetBytes($"PXEClient:Arch:{(vendorArchitecture ?? arch):D5}:UNDI:003000");
 		options.Add(60);
 		options.Add((byte)vendor.Length);
 		options.AddRange(vendor);
@@ -69,6 +69,30 @@ public class PxeTests
 
 		Assert.NotNull(response);
 		Assert.Equal("dev/instance/limine-bios-pxe.bin", BootFileOf(response));
+	}
+
+	[Theory]
+	[InlineData(0, false)]
+	[InlineData(7, true)]
+	public void FirmwareArchitectureOptionStillSelectsBootMode(int architecture, bool expectedUefi)
+	{
+		bool? observedUefi = null;
+		var response = ProxyDhcpServer.BuildResponse(Discover(Mac, architecture), Server, Server, Mac,
+			(uefi, _) => { observedUefi = uefi; return "boot.bin"; }, 67, out _);
+
+		Assert.NotNull(response);
+		Assert.Equal(expectedUefi, observedUefi);
+	}
+
+	[Fact]
+	public void PxeRequestEventReportsRawDhcpFirmwareArchitecture()
+	{
+		var response = ProxyDhcpServer.BuildResponse(Discover(Mac, 9, vendorArchitecture: 7), Server, Server, Mac,
+			(_, _) => "boot.efi", 67, out _, out var firmwareArchitecture);
+
+		Assert.NotNull(response);
+		Assert.Equal(9, firmwareArchitecture);
+		Assert.Equal("pxe-request mac=18-03-73-4b-8e-1f arch=9", PxeService.FormatPxeRequestEvent("18-03-73-4b-8e-1f", firmwareArchitecture));
 	}
 
 	[Fact]

@@ -53,6 +53,8 @@ public sealed class Run
 
 	internal bool ShutdownRequested { get; set; }
 
+	internal bool PowerOffManaged { get; set; }
+
 	internal string ShutdownReply { get; set; } = "";
 
 	internal Task FinishTask { get; set; }

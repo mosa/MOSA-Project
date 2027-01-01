@@ -23,8 +23,8 @@ public class TemplateTests
 				Assert.Equal("qemu-display=custom\n", File.ReadAllText(Path.Combine(templates, "sdl-display.txt")));
 				Assert.True(KeyValues.TryParse(File.ReadAllText(Path.Combine(templates, "qemu-base-x86.txt")), out var x86, out _));
 				Assert.True(KeyValues.TryParse(File.ReadAllText(Path.Combine(templates, "qemu-base-x64.txt")), out var x64, out _));
-				Assert.Equal("x86", x86["arch"]);
-				Assert.Equal("x64", x64["arch"]);
+				Assert.Equal("x86", x86["platform"]);
+				Assert.Equal("x64", x64["platform"]);
 				foreach (var pair in new Dictionary<string, string> { ["qemu-machine"] = "q35", ["qemu-cpu"] = "Haswell", ["qemu-smp"] = "4", ["qemu-memory"] = "2048", ["qemu-nic"] = "e1000e", ["qemu-firmware"] = "bios" })
 				{
 					Assert.Equal(pair.Value, x86[pair.Key]);
@@ -57,7 +57,7 @@ public class TemplateTests
 		{
 			using var lab = new Lab(new LabOptions(home, 0, null, null, true));
 			var folder = Path.Combine(home, "templates");
-			File.WriteAllText(Path.Combine(folder, "first.txt"), "kind=virtual-qemu\narch=x86\nqemu-memory=256\nqemu-display=gtk\n");
+			File.WriteAllText(Path.Combine(folder, "first.txt"), "kind=virtual-qemu\nplatform=x86\nqemu-memory=256\nqemu-display=gtk\n");
 			File.WriteAllText(Path.Combine(folder, "second.txt"), "qemu-memory=512\nqemu-display=sdl\n");
 			File.WriteAllText(Path.Combine(folder, "identity.txt"), "name=bad\n");
 			File.WriteAllText(Path.Combine(folder, "mac.txt"), "mac=52-54-00-aa-00-22\n");
@@ -95,7 +95,7 @@ public class TemplateTests
 			Assert.Contains("not-a-key", unknown.Message);
 			Assert.Equal("256", lab.Show("vm")["qemu-memory"]);
 
-			var reused = lab.Register("vm", new Dictionary<string, string> { ["mac"] = "52-54-00-aa-00-11", ["kind"] = "virtual-qemu", ["arch"] = "x86", ["template"] = "second", ["if-missing"] = "true" });
+			var reused = lab.Register("vm", new Dictionary<string, string> { ["mac"] = "52-54-00-aa-00-11", ["kind"] = "virtual-qemu", ["platform"] = "x86", ["template"] = "second", ["if-missing"] = "true" });
 			Assert.Equal("52-54-00-aa-00-11", reused.Mac);
 			Assert.Equal("256", lab.Show("vm")["qemu-memory"]);
 		}
@@ -132,7 +132,7 @@ public class TemplateTests
 				return await reader.ReadLineAsync();
 			}
 
-			Assert.StartsWith("OK", await Command("register name=vm mac=52-54-00-aa-00-11 kind=virtual-qemu arch=x86"));
+			Assert.StartsWith("OK", await Command("register name=vm mac=52-54-00-aa-00-11 kind=virtual-qemu platform=x86"));
 			Assert.StartsWith("ERR no-target", await Command("template first"));
 			Assert.Equal("OK selected=vm", await Command("select vm"));
 			Assert.Equal("OK device=vm updated keys=qemu-memory,qemu-display", await Command("template first, second"));
@@ -172,7 +172,7 @@ public class TemplateTests
 		try
 		{
 			using var lab = new Lab(new LabOptions(home, 0, null, null, true));
-			lab.Register("vm", new Dictionary<string, string> { ["mac"] = "52-54-00-aa-00-11", ["kind"] = "virtual-qemu", ["arch"] = "x86" });
+			lab.Register("vm", new Dictionary<string, string> { ["mac"] = "52-54-00-aa-00-11", ["kind"] = "virtual-qemu", ["platform"] = "x86" });
 			lab.Select("vm");
 			lab.Template(null, "sdl-display");
 			Assert.Equal("sdl", lab.Show("vm")["qemu-display"]);

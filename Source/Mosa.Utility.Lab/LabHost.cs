@@ -13,6 +13,10 @@ public sealed class LabHost : IDisposable
 	private readonly List<Session> sessions = new List<Session>();
 	private readonly CommandDispatcher dispatcher;
 	private readonly Func<PowerSwitchRegistry> loadPowerRegistry;
+	private readonly HashSet<Task> deviceActions = new();
+	private readonly object instanceRecordSync = new object();
+
+	internal TimeProvider PowerClock { get; set; } = TimeProvider.System;
 
 	private LabHome home;
 	private LabLog log;
@@ -22,6 +26,7 @@ public sealed class LabHost : IDisposable
 	private System.Net.Sockets.TcpListener listener;
 	private int nextSessionId;
 	private int runSequence;
+	private int shutdownRequested;
 
 	private bool disposed;
 	private bool ownsInstanceRecord;
@@ -38,6 +43,8 @@ public sealed class LabHost : IDisposable
 	}
 
 	public int BoundPort { get; private set; }
+
+	public event Action<int, string> ConnectionAccepted;
 
 	// The lab's LAN address, carried in limine.conf for the OS
 	// connect-back (spec 14.1): the first non-loopback IPv4 of this
@@ -59,8 +66,20 @@ public sealed class LabHost : IDisposable
 
 	internal void ReleaseSession(Session session)
 	{
-		foreach (var device in registry.Devices)
-			device.ReleaseLease(session);
+		lock (registry.SyncRoot)
+		{
+			foreach (var device in registry.Devices)
+			{
+				var shutDown = !disposed && device.OnDisconnectPolicy == "shutdown" && device.LeaseHolder == session;
+				device.ReleaseLease(session);
+
+				if (shutDown)
+				{
+					ClearPowerOff(device);
+					ScheduleDeviceAction(device, "session", "on-disconnect shutdown", () => ShutDownDeviceAsync(device, true));
+				}
+			}
+		}
 
 		session.Selected = null;
 
@@ -68,10 +87,174 @@ public sealed class LabHost : IDisposable
 			sessions.Remove(session);
 	}
 
+	internal void ArmProfilePowerOff(Device device) => SetPowerOff(device, device.Config is { } config ? config.PowerOffAfter : 600);
+
+	internal void SetPowerOff(Device device, double? seconds)
+	{
+		lock (registry.SyncRoot)
+			lock (device.LeaseLock)
+			{
+				if (disposed || Completion.IsCompleted)
+					throw new LabException("shutting-down", "The lab is shutting down.");
+
+				ClearPowerOff(device);
+
+				if (seconds == null)
+					return;
+
+				device.PowerClock = PowerClock;
+				device.PowerOffDeadline = PowerClock.GetUtcNow().AddSeconds(seconds.Value);
+				var version = device.PowerOffVersion;
+				var delay = TimeSpan.FromSeconds(Math.Min(seconds.Value, 86400));
+				device.PowerOffTimer = PowerClock.CreateTimer(_ => PowerOffExpired(device, version), null, delay, Timeout.InfiniteTimeSpan);
+			}
+	}
+
+	internal void ClearPowerOff(Device device)
+	{
+		lock (registry.SyncRoot)
+			lock (device.LeaseLock)
+			{
+				device.PowerOffVersion++;
+				device.PowerOffDeadline = null;
+				device.PowerOffTimer?.Dispose();
+				device.PowerOffTimer = null;
+			}
+	}
+
+	private void PowerOffExpired(Device device, long version)
+	{
+		lock (registry.SyncRoot)
+			lock (device.LeaseLock)
+			{
+				if (disposed || Completion.IsCompleted || device.Unregistered || version != device.PowerOffVersion
+					|| device.PowerOffDeadline is not { } deadline)
+					return;
+
+				var remaining = deadline - device.PowerClock.GetUtcNow();
+
+				if (remaining > TimeSpan.Zero)
+				{
+					device.PowerOffTimer.Change(remaining > TimeSpan.FromDays(1) ? TimeSpan.FromDays(1) : remaining, Timeout.InfiniteTimeSpan);
+					return;
+				}
+
+				ClearPowerOff(device);
+				ScheduleDeviceAction(device, "power", "timed power-off", () => PowerOffAndAbortAsync(device));
+			}
+	}
+
+	private void ScheduleDeviceAction(Device device, string scope, string description, Func<Task> action)
+	{
+		lock (registry.SyncRoot)
+		{
+			if (disposed || Completion.IsCompleted || device.Unregistered)
+				return;
+
+			var previous = device.PowerAction;
+			var task = Task.Run(async () =>
+			{
+				try
+				{
+					if (!previous.IsCompleted)
+						await previous;
+
+					await action();
+					log.Write(scope, $"device {device.Name}: {description} completed.");
+				}
+				catch (LabException exception) when (exception.Code == "power-busy")
+				{
+					log.Write(scope, $"device {device.Name}: {description} skipped: {exception.Message}");
+				}
+				catch (Exception exception)
+				{
+					log.Write(scope, $"device {device.Name}: {description} failed: {exception}");
+					throw;
+				}
+			});
+
+			device.PowerAction = task;
+			deviceActions.Add(task);
+			_ = task.ContinueWith(completed =>
+			{
+				lock (registry.SyncRoot)
+				{
+					if (!completed.IsFaulted)
+						deviceActions.Remove(completed);
+					else
+						_ = completed.Exception;
+				}
+			}, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+		}
+	}
+
+	internal async Task WaitForDeviceActionsAsync()
+	{
+		while (true)
+		{
+			Task[] pending;
+
+			lock (registry.SyncRoot)
+				pending = deviceActions.ToArray();
+
+			if (pending.Length == 0)
+				return;
+
+			await Task.WhenAll(pending);
+
+			lock (registry.SyncRoot)
+				deviceActions.RemoveWhere(task => task.IsCompletedSuccessfully);
+		}
+	}
+
+	internal async Task PowerOffDeviceAsync(Device device)
+	{
+		ClearPowerOff(device);
+
+		if (device.Config?.Kind == "physical")
+		{
+			PowerDriver.Off(this, device);
+		}
+		else if (device.Config?.Kind == "virtual-qemu")
+		{
+			if (device.Qemu?.IsRunning == true)
+				await device.Qemu.StopAsync(false);
+
+			device.LastPowerAction = "off";
+			SendDeviceEvent(device, "power=off method=qemu");
+		}
+		else
+		{
+			throw new LabException("unsupported", $"Device {device.Name} cannot be powered off by this device kind.");
+		}
+	}
+
+	private async Task PowerOffAndAbortAsync(Device device)
+	{
+		var run = device.ActiveRun;
+
+		if (run != null)
+		{
+			run.PowerOffManaged = true;
+			run.Aborted = true;
+		}
+
+		try
+		{
+			await PowerOffDeviceAsync(device);
+		}
+		finally
+		{
+			if (run != null)
+				await FinishRunAsync(run, run.ExitCode ?? -1);
+		}
+	}
+
 	public void SaveConfig() => home.SaveLabConfig(Config);
 
 	internal void ForgetDevice(Device device)
 	{
+		ClearPowerOff(device);
 		device.SerialSource?.Dispose();
 		device.SerialSource = null;
 		device.Qemu?.Dispose();
@@ -144,6 +327,7 @@ public sealed class LabHost : IDisposable
 		try
 		{
 			qemu.Start(this, device.LastInstance.ArtifactPath, serialLog);
+			ArmProfilePowerOff(device);
 		}
 		catch (LabException)
 		{
@@ -240,6 +424,10 @@ public sealed class LabHost : IDisposable
 				Talkback.Unregister(run);
 				throw;
 			}
+		}
+		else
+		{
+			ArmProfilePowerOff(device);
 		}
 
 		run.Stage = "powered";
@@ -407,7 +595,7 @@ public sealed class LabHost : IDisposable
 			// Power-down is attempted on every exit path - for
 			// a plug the lab can switch, and never for a shared
 			// plug, which may be feeding another device.
-			if (!disposed && PowerDriver.HasSwitch(device))
+			if (!disposed && !run.PowerOffManaged && PowerDriver.HasSwitch(device))
 			{
 				try
 				{
@@ -697,15 +885,24 @@ public sealed class LabHost : IDisposable
 
 	private void RegisterChild(Device device, QemuDevice qemu)
 	{
-		record.Children.RemoveAll(child => child.Device == device.Name);
-		record.Children.Add(new InstanceRecord.ChildEntry(device.Name, qemu.Pid, qemu.Started, qemu.Qmp.EndpointDescription, Path.Combine(device.InstanceFolder, "qemu.pid")));
-		home.SaveInstanceRecord(record);
+		lock (instanceRecordSync)
+		{
+			if (!ownsInstanceRecord)
+				throw new LabException("shutting-down", "The lab no longer owns its instance record.");
+
+			record.Children.RemoveAll(child => child.Device == device.Name);
+			record.Children.Add(new InstanceRecord.ChildEntry(device.Name, qemu.Pid, qemu.Started, qemu.Qmp.EndpointDescription, Path.Combine(device.InstanceFolder, "qemu.pid")));
+			home.SaveInstanceRecord(record);
+		}
 	}
 
 	private void UnregisterChild(Device device)
 	{
-		if (record.Children.RemoveAll(child => child.Device == device.Name) > 0)
-			home.SaveInstanceRecord(record);
+		lock (instanceRecordSync)
+		{
+			if (ownsInstanceRecord && record.Children.RemoveAll(child => child.Device == device.Name) > 0)
+				home.SaveInstanceRecord(record);
+		}
 	}
 
 	// A manually powered QEMU child (power on, outside a run)
@@ -724,6 +921,7 @@ public sealed class LabHost : IDisposable
 			}
 		};
 		qemu.Start(this, device.LastInstance.ArtifactPath, serialLogPath);
+		ArmProfilePowerOff(device);
 		RegisterChild(device, qemu);
 		return qemu;
 	}
@@ -751,6 +949,9 @@ public sealed class LabHost : IDisposable
 		=> Start(options, onListening, PowerSwitchRegistry.Load);
 
 	internal static LabHost Start(LabOptions options, Action<LabHost> onListening, Func<PowerSwitchRegistry> loadPowerRegistry)
+		=> Start(options, onListening, loadPowerRegistry, null);
+
+	internal static LabHost Start(LabOptions options, Action<LabHost> onListening, Func<PowerSwitchRegistry> loadPowerRegistry, Action<int> beforeTcpBind)
 	{
 		ArgumentNullException.ThrowIfNull(options);
 
@@ -758,7 +959,7 @@ public sealed class LabHost : IDisposable
 
 		try
 		{
-			host.Startup();
+			host.Startup(beforeTcpBind);
 			onListening?.Invoke(host);
 			host.RunStartupScripts();
 
@@ -802,6 +1003,8 @@ public sealed class LabHost : IDisposable
 				RequestShutdown("startup script failed");
 		}
 
+		WaitForRequestedShutdown();
+
 		if (disposed || Completion.IsCompleted)
 			return;
 
@@ -809,6 +1012,14 @@ public sealed class LabHost : IDisposable
 
 		if (File.Exists(homeScript))
 			ScriptRunner.Run(this, homeScript);
+
+		WaitForRequestedShutdown();
+	}
+
+	private void WaitForRequestedShutdown()
+	{
+		if (System.Threading.Volatile.Read(ref shutdownRequested) != 0)
+			Completion.GetAwaiter().GetResult();
 	}
 
 	public LabOptions Options => options;
@@ -874,23 +1085,35 @@ public sealed class LabHost : IDisposable
 
 	// Shutdown evidence for a connect-back guest: the stream
 	// disconnects and remains disconnected for a stable interval.
-	public async Task<bool> WaitGuestShutdownAsync(Device device, int timeoutSeconds)
+	public Task<bool> WaitGuestShutdownAsync(Device device, int timeoutSeconds)
+		=> WaitGuestShutdownAsync(device, timeoutSeconds, TimeProvider.System);
+
+	internal async Task<bool> WaitGuestShutdownAsync(Device device, int timeoutSeconds, TimeProvider clock)
 	{
 		var run = device.ActiveRun;
 
 		if (run == null)
 			return false;
 
-		var deadline = DateTimeOffset.Now + TimeSpan.FromSeconds(timeoutSeconds);
-		DateTimeOffset? disconnectedAt = null;
+		var started = clock.GetTimestamp();
+		var timeout = TimeSpan.FromSeconds(timeoutSeconds);
+		TimeSpan? disconnectedAt = null;
+		var acknowledgedBeforeDeadline = false;
 
-		while (DateTimeOffset.Now < deadline)
+		while (true)
 		{
+			var elapsed = clock.GetElapsedTime(started);
+
+			lock (run)
+				acknowledgedBeforeDeadline |= elapsed < timeout && run.GuestShutdownAcknowledged;
+
 			if (!Talkback.IsBound(run))
 			{
-				disconnectedAt ??= DateTimeOffset.Now;
+				disconnectedAt ??= elapsed;
 
-				if (run.GuestShutdownAcknowledged && DateTimeOffset.Now - disconnectedAt.Value >= TimeSpan.FromMilliseconds(500))
+				// A delayed continuation must still observe already-established compliance.
+				if (disconnectedAt.Value < timeout && acknowledgedBeforeDeadline
+					&& elapsed - disconnectedAt.Value >= TimeSpan.FromMilliseconds(500))
 					return true;
 			}
 			else
@@ -898,10 +1121,11 @@ public sealed class LabHost : IDisposable
 				disconnectedAt = null;
 			}
 
+			if (elapsed >= timeout)
+				return false;
+
 			await Task.Delay(100);
 		}
-
-		return false;
 	}
 
 	// A physical run has no child process whose exit finishes
@@ -929,36 +1153,47 @@ public sealed class LabHost : IDisposable
 
 	internal void RequestProtocolShutdown(Session requester)
 	{
+		System.Threading.Interlocked.Exchange(ref shutdownRequested, 1);
 		Session[] snapshot;
 
 		lock (sessions)
 			snapshot = sessions.ToArray();
 
-		// Mark completion before the requester can observe its acknowledgement
-		// and return from a startup script. Otherwise a following home script
-		// can run after shutdown was requested but before Completion was set.
-		RequestShutdown("protocol shutdown command");
-
-		foreach (var session in snapshot)
+		try
 		{
-			try
+			foreach (var session in snapshot)
 			{
-				session.SendLine(session == requester ? "OK lab shutting-down" : "* lab shutting-down");
+				try
+				{
+					session.SendLine(session == requester ? "OK lab shutting-down" : "* lab shutting-down");
+				}
+				catch (Exception exception) when (exception is IOException or ObjectDisposedException)
+				{
+					log.Write("session", $"session {session.Id}: could not send shutdown notification: {exception.Message}");
+				}
 			}
-			catch (Exception exception) when (exception is IOException or ObjectDisposedException)
-			{
-				log.Write("session", $"session {session.Id}: could not send shutdown notification: {exception.Message}");
-			}
+		}
+		finally
+		{
+			RequestShutdown("protocol shutdown command");
 		}
 	}
 
 	public void RequestShutdown(string reason)
 	{
-		log?.Write("lab", $"shutdown requested: {reason}");
-		completion.TrySetResult();
+		System.Threading.Interlocked.Exchange(ref shutdownRequested, 1);
+
+		try
+		{
+			log?.Write("lab", $"shutdown requested: {reason}");
+		}
+		finally
+		{
+			completion.TrySetResult();
+		}
 	}
 
-	private void Startup()
+	private void Startup(Action<int> beforeTcpBind)
 	{
 		Directory.CreateDirectory(options.Home);
 
@@ -1021,15 +1256,52 @@ public sealed class LabHost : IDisposable
 			Pxe.EnsureStarted();
 		LabIp = DetectLabIp();
 
-		// Bind (spec 4.4): loopback unless --bind says otherwise.
+		// Bind (spec 4.4): loopback unless -bind says otherwise.
 		var address = options.BindAddress == null
 			? System.Net.IPAddress.Loopback
 			: System.Net.IPAddress.Parse(options.BindAddress);
 
-		listener = new System.Net.Sockets.TcpListener(address, options.Port);
-		listener.Start();
-		BoundPort = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
-		Talkback = new TalkbackListener(this);
+		const int maxEphemeralAttempts = 32;
+
+		for (var attempt = 0; ; attempt++)
+		{
+			// TCP's ephemeral range can include ports excluded for UDP on Windows.
+			var udp = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Any, options.Port));
+			var transferred = false;
+
+			try
+			{
+				BoundPort = ((System.Net.IPEndPoint)udp.Client.LocalEndPoint).Port;
+				beforeTcpBind?.Invoke(BoundPort);
+				listener = new System.Net.Sockets.TcpListener(address, BoundPort);
+
+				try
+				{
+					listener.Start();
+				}
+				catch (System.Net.Sockets.SocketException exception) when (options.Port == 0
+					&& exception.SocketErrorCode is System.Net.Sockets.SocketError.AddressAlreadyInUse or System.Net.Sockets.SocketError.AccessDenied
+					&& attempt + 1 < maxEphemeralAttempts)
+				{
+					listener.Stop();
+					listener = null;
+					log.Write("lab", $"TCP port {BoundPort} unavailable ({exception.SocketErrorCode}); retrying ephemeral port selection.");
+					continue;
+				}
+
+				Talkback = new TalkbackListener(this, udp);
+				transferred = true;
+				break;
+			}
+			finally
+			{
+				if (!transferred)
+					udp.Dispose();
+			}
+		}
+
+		record.Port = BoundPort;
+		home.SaveInstanceRecord(record);
 	}
 
 	private async Task AcceptLoop()
@@ -1039,8 +1311,11 @@ public sealed class LabHost : IDisposable
 			while (!disposed)
 			{
 				var client = await listener.AcceptTcpClientAsync();
+				var remoteEndpoint = client.Client.RemoteEndPoint?.ToString() ?? "unknown";
 				var session = new Session(this, client, System.Threading.Interlocked.Increment(ref nextSessionId));
 				AdmitSession(session);
+				log.Write("session", $"connection accepted session={session.Id} from={remoteEndpoint}");
+				ConnectionAccepted?.Invoke(session.Id, remoteEndpoint);
 			}
 		}
 		catch (Exception exception) when (exception is System.Net.Sockets.SocketException or ObjectDisposedException)
@@ -1072,41 +1347,63 @@ public sealed class LabHost : IDisposable
 		return pipe.ClientEnd;
 	}
 
+	private async Task ShutDownDeviceAsync(Device device, bool abortRun)
+	{
+		var run = device.ActiveRun;
+
+		if (abortRun && run != null)
+		{
+			run.PowerOffManaged = true;
+			run.Aborted = true;
+		}
+
+		try
+		{
+			if (device.Config?.Kind == "physical"
+				&& (abortRun || run != null || device.LastPowerAction == "on" || GuestBound(device)))
+			{
+				var complied = false;
+
+				try
+				{
+					if (GuestBound(device) && SendGuestRequest(device, "shutdown"))
+						complied = await WaitGuestShutdownAsync(device, ShutdownTimeoutSeconds);
+				}
+				catch (Exception exception) when (exception is IOException or System.Net.Sockets.SocketException
+					or ObjectDisposedException or TimeoutException or OperationCanceledException)
+				{
+					log?.Write("teardown", $"device {device.Name}: guest request failed: {exception.Message}; attempting power-off.");
+				}
+
+				if (complied)
+				{
+					device.LastPowerAction = "off";
+					log?.Write("teardown", $"device {device.Name}: guest acknowledged shutdown and disconnected.");
+				}
+				else
+				{
+					await PowerOffDeviceAsync(device);
+				}
+			}
+			else if (device.Qemu?.IsRunning == true)
+			{
+				await PowerOffDeviceAsync(device);
+			}
+		}
+		finally
+		{
+			if (abortRun && run != null)
+				await FinishRunAsync(run, run.ExitCode ?? -1);
+		}
+	}
+
 	private async Task ShutDownDevicesAsync(List<Exception> failures)
 	{
 		foreach (var device in registry?.Devices.ToArray() ?? Array.Empty<Device>())
 		{
 			try
 			{
-				if (device.Config?.Kind == "physical"
-					&& (device.ActiveRun != null || device.LastPowerAction == "on" || GuestBound(device)))
-				{
-					var complied = false;
-					try
-					{
-						if (GuestBound(device) && SendGuestRequest(device, "shutdown"))
-							complied = await WaitGuestShutdownAsync(device, ShutdownTimeoutSeconds);
-					}
-					catch (Exception exception) when (exception is IOException or System.Net.Sockets.SocketException
-						or ObjectDisposedException or TimeoutException or OperationCanceledException)
-					{
-						log?.Write("teardown", $"device {device.Name}: guest request failed: {exception.Message}; attempting power-off.");
-					}
-
-					if (complied)
-					{
-						device.LastPowerAction = "off";
-						log?.Write("teardown", $"device {device.Name}: guest acknowledged shutdown and disconnected.");
-					}
-					else
-					{
-						PowerDriver.Off(this, device);
-					}
-				}
-				else if (device.Qemu?.IsRunning == true)
-				{
-					await device.Qemu.StopAsync(false);
-				}
+				await ShutDownDeviceAsync(device, false);
 			}
 			catch (Exception exception)
 			{
@@ -1121,8 +1418,25 @@ public sealed class LabHost : IDisposable
 		if (disposed)
 			return;
 
-		disposed = true;
 		var failures = new List<Exception>();
+
+		if (registry != null)
+		{
+			lock (registry.SyncRoot)
+			{
+				disposed = true;
+
+				foreach (var device in registry.Devices)
+					ClearPowerOff(device);
+			}
+
+			Attempt(() => WaitForDeviceActionsAsync().GetAwaiter().GetResult());
+		}
+		else
+		{
+			disposed = true;
+		}
+
 		var runs = registry?.Devices.Select(device => device.ActiveRun).Where(run => run != null).ToArray() ?? Array.Empty<Run>();
 
 		foreach (var run in runs)
@@ -1166,11 +1480,17 @@ public sealed class LabHost : IDisposable
 		{
 			Attempt(() =>
 			{
-				if (ownsInstanceRecord && home != null && record != null)
+				lock (instanceRecordSync)
 				{
-					var current = home.LoadInstanceRecord();
-					if (current != null && current.InstanceId == record.InstanceId)
-						home.ClearInstanceRecord();
+					if (ownsInstanceRecord && home != null && record != null)
+					{
+						var current = home.LoadInstanceRecord();
+
+						if (current != null && current.InstanceId == record.InstanceId)
+							home.ClearInstanceRecord();
+
+						ownsInstanceRecord = false;
+					}
 				}
 			});
 		}

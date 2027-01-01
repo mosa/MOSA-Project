@@ -7,6 +7,8 @@ namespace Mosa.Tool.Lab;
 
 internal static class Program
 {
+	internal const string DefaultHost = "127.0.0.1";
+
 	private static int Main(string[] args)
 	{
 		if (args.Length > 0 && args[0] == "connect")
@@ -15,7 +17,7 @@ internal static class Program
 		var mode = "console";
 		var modeSpecified = false;
 		var home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "MosaLab");
-		var host = "localhost";
+		var host = DefaultHost;
 		var port = 4100;
 		string bind = null;
 		string script = null;
@@ -38,37 +40,47 @@ internal static class Program
 					mode = args[i][1..];
 					modeSpecified = true;
 					break;
-				case "--home" when i + 1 < args.Length:
+
+				case "-home" when i + 1 < args.Length:
 					home = args[++i];
 					homeSpecified = true;
 					break;
-				case "--host" when i + 1 < args.Length:
+
+				case "-host" when i + 1 < args.Length:
 					host = args[++i];
 					hostSpecified = true;
 					break;
-				case "--port" when i + 1 < args.Length && int.TryParse(args[i + 1], out var parsed) && parsed is > 0 and <= 65535:
+
+				case "-port" when i + 1 < args.Length && int.TryParse(args[i + 1], out var parsed) && parsed is > 0 and <= 65535:
 					port = parsed;
 					i++;
 					break;
-				case "--bind" when i + 1 < args.Length:
+
+				case "-bind" when i + 1 < args.Length:
 					bind = args[++i];
 					break;
-				case "--script" when i + 1 < args.Length:
+
+				case "-script" when i + 1 < args.Length:
 					script = args[++i];
 					break;
-				case "--no-autorun":
+
+				case "-no-autorun":
 					noAutorun = true;
 					break;
-				case "--no-template-library":
+
+				case "-no-template-library":
 					noTemplateLibrary = true;
 					break;
-				case "--no-power-registry":
+
+				case "-no-power-registry":
 					noPowerRegistry = true;
 					break;
-				case "--exit-on-disconnect":
+
+				case "-exit-on-disconnect":
 					exitOnDisconnect = true;
 					break;
-				case "--set" when i + 1 < args.Length:
+
+				case "-set" when i + 1 < args.Length:
 					var assignment = args[++i];
 					var split = assignment.IndexOf('=');
 
@@ -77,6 +89,7 @@ internal static class Program
 
 					variables[assignment[..split]] = assignment[(split + 1)..];
 					break;
+
 				default:
 					return Usage();
 			}
@@ -97,17 +110,17 @@ internal static class Program
 		if (script != null)
 			return RunScriptAsync(host, port, script, variables).GetAwaiter().GetResult();
 
-		var connectArgs = new List<string> { "--host", host, "--port", port.ToString(System.Globalization.CultureInfo.InvariantCulture) };
+		var connectArgs = new List<string> { "-host", host, "-port", port.ToString(System.Globalization.CultureInfo.InvariantCulture) };
 
 		if (exitOnDisconnect)
-			connectArgs.Add("--exit-on-disconnect");
+			connectArgs.Add("-exit-on-disconnect");
 
 		return ConnectClient.Run(connectArgs.ToArray());
 	}
 
 	private static int Usage()
 	{
-		Console.Error.WriteLine("Usage: Mosa.Tool.Lab -service [--home folder] [--port n] [--no-autorun] [--no-power-registry] | [-console] [--host host] [--port n] [--script file] [--set name=value] [--exit-on-disconnect] | -shutdown [--host host] [--port n]");
+		Console.Error.WriteLine("Usage: Mosa.Tool.Lab -service [-home folder] [-port n] [-bind address] [-no-autorun] [-no-template-library] [-no-power-registry] | [-console] [-host host] [-port n] [-script file] [-set name=value] [-exit-on-disconnect] | -shutdown [-host host] [-port n]");
 		return 2;
 	}
 
@@ -124,7 +137,8 @@ internal static class Program
 			if (AlreadyRunning(options))
 				return 0;
 
-			using var lab = LabHost.Start(options);
+			using var lab = LabHost.Start(options, host => host.ConnectionAccepted += (session, endpoint) =>
+				Console.WriteLine($"Connection accepted: session={session} from={endpoint}"));
 			ConsoleCancelEventHandler cancel = (_, e) => { e.Cancel = true; lab.RequestShutdown("signal"); };
 			Console.CancelKeyPress += cancel;
 
@@ -151,13 +165,61 @@ internal static class Program
 		}
 	}
 
+	internal static async Task<TcpClient> ConnectAsync(string host, int port, CancellationToken cancellation)
+	{
+		if (string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase))
+		{
+			using var ipv4Timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+			ipv4Timeout.CancelAfter(TimeSpan.FromMilliseconds(500));
+
+			try
+			{
+				return await ConnectAddressAsync(System.Net.IPAddress.Loopback, port, ipv4Timeout.Token);
+			}
+			catch (Exception exception) when (Socket.OSSupportsIPv6 && !cancellation.IsCancellationRequested
+				&& exception is SocketException or OperationCanceledException)
+			{
+				return await ConnectAddressAsync(System.Net.IPAddress.IPv6Loopback, port, cancellation);
+			}
+		}
+
+		var client = new TcpClient();
+
+		try
+		{
+			await client.ConnectAsync(host, port, cancellation);
+			return client;
+		}
+		catch
+		{
+			client.Dispose();
+			throw;
+		}
+	}
+
+	private static async Task<TcpClient> ConnectAddressAsync(System.Net.IPAddress address, int port, CancellationToken cancellation)
+	{
+		var client = new TcpClient(address.AddressFamily);
+
+		try
+		{
+			await client.ConnectAsync(address, port, cancellation);
+			return client;
+		}
+		catch
+		{
+			client.Dispose();
+			throw;
+		}
+	}
+
 	internal static async Task<int> ShutdownAsync(string host, int port)
 	{
-		using var client = new TcpClient();
+		TcpClient client;
 		try
 		{
 			using var connectTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(1));
-			await client.ConnectAsync(host, port, connectTimeout.Token);
+			client = await ConnectAsync(host, port, connectTimeout.Token);
 		}
 		catch (SocketException exception) when (exception.SocketErrorCode == SocketError.ConnectionRefused)
 		{
@@ -170,6 +232,7 @@ internal static class Program
 			return 2;
 		}
 
+		using (client)
 		try
 		{
 			using var acknowledgementTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
@@ -205,12 +268,10 @@ internal static class Program
 
 		while (true)
 		{
-			using var client = new TcpClient();
-
 			try
 			{
 				using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-				await client.ConnectAsync(host, port, timeout.Token);
+				using var client = await ConnectAsync(host, port, timeout.Token);
 				var stream = client.GetStream();
 				var greeting = await ScriptRunner.ReadConsoleGreetingAsync(stream, timeout.Token, Console.WriteLine);
 				return ScriptRunner.RunConsole(stream, script, variables, Console.Out, greeting);

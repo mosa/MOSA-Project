@@ -97,6 +97,7 @@ public abstract class LabClientBase : IDisposable
 		var parts = line.Split(' ', 3);
 		var code = parts.Length > 1 && !parts[1].Contains('=') ? parts[1] : "internal";
 		var message = parts.Length > 2 ? parts[2] : line;
+
 		return new LabException(code, message);
 	}
 
@@ -465,6 +466,12 @@ public abstract class LabClientBase : IDisposable
 
 	public void Power(string device, string action)
 		=> Command($"power device={Channel.Quote(device)} {action}");
+
+	public void SetPowerOff(string device, double? seconds)
+		=> Command($"power device={Channel.Quote(device)} off {seconds?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "none"}");
+
+	public void OnDisconnect(string device, string policy)
+		=> Command($"on-disconnect device={Channel.Quote(device)} {Channel.Quote(policy)}");
 
 	public string PowerStatus(string device)
 	{

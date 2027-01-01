@@ -1,4 +1,4 @@
-arch=x86
+platform=x86
 qemu-machine=q35
 qemu-cpu=Haswell
 qemu-smp=4

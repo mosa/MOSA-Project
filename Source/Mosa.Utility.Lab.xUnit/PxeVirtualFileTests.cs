@@ -19,7 +19,7 @@ public class PxeVirtualFileTests
 		try
 		{
 			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true));
-			var device = host.Devices.Register(new DeviceConfig { Name = "physical", Mac = "18-03-73-4b-8e-1f", Kind = "physical", Arch = "x64" });
+			var device = host.Devices.Register(new DeviceConfig { Name = "physical", Mac = "18-03-73-4b-8e-1f", Kind = "physical", Platform = "x64" });
 			var mac = MacAddress.ParseBytes(device.Mac);
 			var bootPath = $"{Path.GetFileName(device.Folder)}/instance/limine-bios-pxe.bin";
 
@@ -27,7 +27,7 @@ public class PxeVirtualFileTests
 			Assert.Null(host.Pxe.OpenVirtualFile(bootPath));
 			Directory.CreateDirectory(device.InstanceFolder);
 			device.LastInstance = new ImageInstance(device.InstanceFolder, "kernel", false, 0, TftpLimineConfig: "first configuration");
-			var other = host.Devices.Register(new DeviceConfig { Name = "second", Mac = "18-03-73-4b-8e-20", Kind = "physical", Arch = "x64" });
+			var other = host.Devices.Register(new DeviceConfig { Name = "second", Mac = "18-03-73-4b-8e-20", Kind = "physical", Platform = "x64" });
 			Directory.CreateDirectory(other.InstanceFolder);
 			other.LastInstance = new ImageInstance(other.InstanceFolder, "kernel", false, 0, TftpLimineConfig: "second configuration");
 			host.Pxe.CopyBootPrograms(device);

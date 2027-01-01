@@ -20,8 +20,7 @@ public static class LimineConfig
 		ArgumentNullException.ThrowIfNull(manifest);
 		ArgumentNullException.ThrowIfNull(options);
 
-		var protocol = manifest.Arch is "x64" or "arm64" ? "limine" : "multiboot2";
-
+		var protocol = manifest.Platform is "x64" or "arm64" ? "limine" : "multiboot2";
 		var cmdline = $"lab-ip={options.LabIp} lab-port={options.LabPort}";
 
 		if (options.Token != null)

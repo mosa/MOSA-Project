@@ -26,7 +26,7 @@ public class PhysicalRunTests
 		File.WriteAllBytes(Path.Combine(folder, "kernel.bin"), Encoding.ASCII.GetBytes("MOSA-KERNEL-TEST-BYTES"));
 		File.WriteAllBytes(Path.Combine(folder, "files", "TEST.TXT"), Encoding.ASCII.GetBytes("This is a test file."));
 		File.WriteAllText(Path.Combine(folder, "manifest.txt"),
-			"name=Nova\narch=x64\nprofile=SMP\nbuild=b7\nform=loose\nartifact=kernel.bin\nfile=TEST.TXT,20\n");
+			"name=Nova\nplatform=x64\nprofile=SMP\nbuild=b7\nform=loose\nartifact=kernel.bin\nfile=TEST.TXT,20\n");
 		return folder;
 	}
 
@@ -41,7 +41,7 @@ public class PhysicalRunTests
 			lab.Register("laptop", new Dictionary<string, string>
 			{
 				["kind"] = "physical",
-				["arch"] = "x64",
+				["platform"] = "x64",
 				["mac"] = "00-11-22-33-44-55",
 				["serial"] = "udp",
 			});

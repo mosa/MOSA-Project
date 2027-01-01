@@ -18,9 +18,9 @@ public class RegistryCommandTests
 			using var client = await Connect(host.BoundPort);
 			using var other = await Connect(host.BoundPort);
 
-			Assert.Equal(new[] { "OK device=leased mac=52-54-00-aa-00-31 registered" }, await client.Command("register name=leased mac=52-54-00-aa-00-31 kind=virtual-qemu arch=x86"));
-			Assert.Equal(new[] { "OK device=free mac=52-54-00-aa-00-32 registered" }, await client.Command("register name=free mac=52-54-00-aa-00-32 kind=virtual-qemu arch=x86"));
-			Assert.Equal(new[] { "OK device=physical mac=18-03-73-4b-8e-32 registered" }, await client.Command("register name=physical mac=18-03-73-4b-8e-32 kind=physical arch=x64"));
+			Assert.Equal(new[] { "OK device=leased mac=52-54-00-aa-00-31 registered" }, await client.Command("register name=leased mac=52-54-00-aa-00-31 kind=virtual-qemu platform=x86"));
+			Assert.Equal(new[] { "OK device=free mac=52-54-00-aa-00-32 registered" }, await client.Command("register name=free mac=52-54-00-aa-00-32 kind=virtual-qemu platform=x86"));
+			Assert.Equal(new[] { "OK device=physical mac=18-03-73-4b-8e-32 registered" }, await client.Command("register name=physical mac=18-03-73-4b-8e-32 kind=physical platform=x64"));
 			Assert.Equal(new[] { "OK selected=leased" }, await other.Command("select leased"));
 
 			Assert.Equal(new[]
@@ -73,7 +73,7 @@ public class RegistryCommandTests
 		{
 			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true));
 			using var client = await Connect(host.BoundPort);
-			Assert.Equal(new[] { "OK device=registered mac=18-03-73-4b-8e-33 registered" }, await client.Command("register name=registered mac=18-03-73-4b-8e-33 kind=physical arch=x64"));
+			Assert.Equal(new[] { "OK device=registered mac=18-03-73-4b-8e-33 registered" }, await client.Command("register name=registered mac=18-03-73-4b-8e-33 kind=physical platform=x64"));
 
 			var orphan = Path.Combine(home, "18-03-73-4b-8e-34-orphan");
 			Directory.CreateDirectory(orphan);
@@ -106,7 +106,7 @@ public class RegistryCommandTests
 		try
 		{
 			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true));
-			Assert.True(DeviceConfig.TryParse("name=vm\nmac=52-54-00-aa-00-41\nkind=virtual-qemu\narch=x86\n", out var config, out var error), error);
+			Assert.True(DeviceConfig.TryParse("name=vm\nmac=52-54-00-aa-00-41\nkind=virtual-qemu\nplatform=x86\n", out var config, out var error), error);
 			var device = host.Devices.Register(config);
 			var owner = new Session(host, new MemoryStream(), new MemoryStream(), 1);
 			using var other = new Session(host, new MemoryStream(), new MemoryStream(), 2);
@@ -143,7 +143,7 @@ public class RegistryCommandTests
 			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true));
 			using var owner = await Connect(host.BoundPort);
 			using var other = await Connect(host.BoundPort);
-			Assert.StartsWith("OK", (await owner.Command("register name=vm kind=virtual-qemu arch=x86"))[^1]);
+			Assert.StartsWith("OK", (await owner.Command("register name=vm kind=virtual-qemu platform=x86"))[^1]);
 			Assert.StartsWith("OK", (await owner.Command(bySelection ? "select vm" : "boot-options device=vm test=1"))[^1]);
 			var device = host.Devices.Find("vm");
 			var session = device.LeaseHolder;
@@ -176,7 +176,7 @@ public class RegistryCommandTests
 		{
 			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true));
 			using var client = await Connect(host.BoundPort);
-			Assert.StartsWith("OK", (await client.Command("register name=vm kind=virtual-qemu arch=x86"))[^1]);
+			Assert.StartsWith("OK", (await client.Command("register name=vm kind=virtual-qemu platform=x86"))[^1]);
 			Assert.Equal(new[] { "OK selected=vm" }, await client.Command("select vm"));
 			Assert.StartsWith("OK", (await client.Command("follow device=vm"))[^1]);
 			var device = host.Devices.Find("vm");
@@ -210,7 +210,7 @@ public class RegistryCommandTests
 		{
 			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true));
 			using var client = await Connect(host.BoundPort);
-			Assert.StartsWith("OK", (await client.Command("register name=vm kind=virtual-qemu arch=x86"))[^1]);
+			Assert.StartsWith("OK", (await client.Command("register name=vm kind=virtual-qemu platform=x86"))[^1]);
 			Assert.StartsWith("OK", (await client.Command(leaseKind == "selection" ? "select vm" : "boot-options device=vm test=1"))[^1]);
 			var device = host.Devices.Find("vm");
 			var owner = device.LeaseHolder;
@@ -258,7 +258,7 @@ public class RegistryCommandTests
 		{
 			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true));
 			using var owner = new Session(host, new MemoryStream(), new MemoryStream(), 1);
-			Assert.True(DeviceConfig.TryParse("name=vm\nmac=52-54-00-aa-02-01\nkind=virtual-qemu\narch=x86\n", out var config, out var error), error);
+			Assert.True(DeviceConfig.TryParse("name=vm\nmac=52-54-00-aa-02-01\nkind=virtual-qemu\nplatform=x86\n", out var config, out var error), error);
 
 			for (var i = 0; i < 50; i++)
 			{
@@ -314,7 +314,7 @@ public class RegistryCommandTests
 
 			for (var i = 0; i < 50; i++)
 			{
-				Assert.True(DeviceConfig.TryParse($"name=vm-{i}\nmac=52-54-00-aa-01-{i:x2}\nkind=virtual-qemu\narch=x86\n", out var config, out var error), error);
+				Assert.True(DeviceConfig.TryParse($"name=vm-{i}\nmac=52-54-00-aa-01-{i:x2}\nkind=virtual-qemu\nplatform=x86\n", out var config, out var error), error);
 				var folder = new LabHome(home).DeviceFolder(config.Mac, config.Name);
 				Directory.CreateDirectory(folder);
 				using var start = new ManualResetEventSlim();
@@ -357,7 +357,7 @@ public class RegistryCommandTests
 		try
 		{
 			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true));
-			Assert.True(DeviceConfig.TryParse("name=vm\nmac=52-54-00-aa-00-51\nkind=virtual-qemu\narch=x86\n", out var config, out var error), error);
+			Assert.True(DeviceConfig.TryParse("name=vm\nmac=52-54-00-aa-00-51\nkind=virtual-qemu\nplatform=x86\n", out var config, out var error), error);
 			var device = host.Devices.Register(config);
 			var clock = new LeaseTestClock();
 			device.LeaseClock = clock;
@@ -407,7 +407,7 @@ public class RegistryCommandTests
 		try
 		{
 			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true));
-			Assert.True(DeviceConfig.TryParse("name=vm\nmac=52-54-00-aa-03-01\nkind=virtual-qemu\narch=x86\n", out var config, out var error), error);
+			Assert.True(DeviceConfig.TryParse("name=vm\nmac=52-54-00-aa-03-01\nkind=virtual-qemu\nplatform=x86\n", out var config, out var error), error);
 			var device = host.Devices.Register(config);
 			using var owner = new Session(host, new MemoryStream(), new MemoryStream(), 1);
 			using var other = new Session(host, new MemoryStream(), new MemoryStream(), 2);
@@ -437,11 +437,11 @@ public class RegistryCommandTests
 		try
 		{
 			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true));
-			Assert.True(DeviceConfig.TryParse("name=physical\nmac=52-54-00-aa-03-02\nkind=physical\narch=x86\nserial=tcp:invalid\n", out var config, out var error), error);
+			Assert.True(DeviceConfig.TryParse("name=physical\nmac=52-54-00-aa-03-02\nkind=physical\nplatform=x86\nserial=tcp:invalid\n", out var config, out var error), error);
 			var device = host.Devices.Register(config);
 			Directory.CreateDirectory(device.ImageFolder);
 			File.WriteAllBytes(Path.Combine(device.ImageFolder, "kernel.bin"), new byte[] { 1 });
-			File.WriteAllText(Path.Combine(device.ImageFolder, "manifest.txt"), "name=Test\narch=x86\nprofile=UP\nbuild=test\nform=loose\nartifact=kernel.bin\n");
+			File.WriteAllText(Path.Combine(device.ImageFolder, "manifest.txt"), "name=Test\nplatform=x86\nprofile=UP\nbuild=test\nform=loose\nartifact=kernel.bin\n");
 			var image = DeviceImage.Load(device.Folder);
 			using var owner = new Session(host, new MemoryStream(), new MemoryStream(), 1);
 			using var other = new Session(host, new MemoryStream(), new MemoryStream(), 2);

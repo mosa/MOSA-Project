@@ -30,11 +30,11 @@ public static class StandardImage
 			&& string.Equals(Path.GetFileName(imagePath), "mosa.bin", StringComparison.OrdinalIgnoreCase)
 			&& !File.Exists(Path.Combine(Path.GetDirectoryName(Path.GetFullPath(imagePath)), ImageManifest.FileName));
 
-	public static DeviceImage ComposeAndFile(string deviceFolder, string kernelPath, string deviceArch)
+	public static DeviceImage ComposeAndFile(string deviceFolder, string kernelPath, string devicePlatform)
 	{
-		var arch = deviceArch ?? "x64";
-		var identity = new ImageManifest("mosa", arch, "Default", "", "image", "mosa.img", Array.Empty<ImageManifest.FileEntry>()) { KernelFile = "kernel.bin" };
-		var uefi = arch == "arm64";
+		var platform = devicePlatform ?? "x64";
+		var identity = new ImageManifest("mosa", platform, "Default", "", "image", "mosa.img", Array.Empty<ImageManifest.FileEntry>()) { KernelFile = "kernel.bin" };
+		var uefi = platform == "arm64";
 		var kernelBytes = new FileInfo(kernelPath).Length;
 
 		var folder = DeviceImage.ImageFolder(deviceFolder);

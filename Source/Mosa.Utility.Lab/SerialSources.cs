@@ -53,6 +53,7 @@ internal sealed class PortSerialSource : ISerialSource
 			while (!stop.IsCancellationRequested)
 			{
 				var read = await port.BaseStream.ReadAsync(buffer, 0, buffer.Length, stop.Token);
+
 				if (read == 0)
 					return;
 
@@ -119,6 +120,7 @@ internal sealed class TcpSerialSource : ISerialSource
 			while (!stop.IsCancellationRequested)
 			{
 				var read = await stream.ReadAsync(buffer, 0, buffer.Length, stop.Token);
+
 				if (read == 0)
 					return;
 

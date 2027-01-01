@@ -309,7 +309,6 @@ public static class ImageComposer
 			"fat16" => FatType.FAT16,
 			_ => FatType.FAT32,
 		};
-
 		var guess = type switch
 		{
 			FatType.FAT32 => 69632L,
@@ -590,12 +589,14 @@ public static class ImageComposer
 	private static string ParentOf(string path)
 	{
 		var at = path.LastIndexOf('/');
+
 		return at < 0 ? "" : path[..at];
 	}
 
 	private static string NameOf(string path)
 	{
 		var at = path.LastIndexOf('/');
+
 		return at < 0 ? path : path[(at + 1)..];
 	}
 }
