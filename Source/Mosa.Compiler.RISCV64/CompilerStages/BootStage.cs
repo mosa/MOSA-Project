@@ -11,7 +11,7 @@ namespace Mosa.Compiler.RISCV64.CompilerStages;
 /// Emits a minimal OpenSBI-compatible entry that establishes a valid stack before
 /// entering the managed runtime. This is not a trap, scheduler, or SMP implementation.
 /// </summary>
-public sealed class RISCV64BootStage : BaseCompilerStage
+public sealed class BootStage : BaseCompilerStage
 {
 	public const string InitialHeapSymbol = InitialLayout.HeapSymbol;
 	public const uint InitialHeapSize = InitialLayout.HeapSize;
@@ -40,7 +40,7 @@ public sealed class RISCV64BootStage : BaseCompilerStage
 		{
 			Compiler.GetMethodData(dispatcher).DoNotInline = true;
 			MethodScanner.MethodInvoked(dispatcher, TypeSystem.EntryPoint);
-			RISCV64TrapEntry.Emit(Linker, dispatcher.FullName);
+			TrapEntry.Emit(Linker, dispatcher.FullName);
 		}
 
 		var initialStack = MosaSettings.InitialStackLocation;
@@ -101,5 +101,4 @@ public sealed class RISCV64BootStage : BaseCompilerStage
 		context.AppendInstruction(RISCV64.Addi, stackPointer, stackPointer, Operand.CreateConstant64(-16));
 		context.AppendInstruction(RISCV64.Sd, null, stackPointer, Operand.Constant64_0, stackFrame);
 	}
-
 }

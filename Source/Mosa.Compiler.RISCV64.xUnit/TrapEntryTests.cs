@@ -26,7 +26,7 @@ public sealed class TrapEntryTests
 	[Fact]
 	public void Entry_PreservesRegistersAndUsesManagedStackArguments()
 	{
-		var instructions = RISCV64TrapEntry.BuildInstructions();
+		var instructions = TrapEntry.BuildInstructions();
 		Assert.Equal(0x140292F3u, instructions[0]); // csrrw t0, sscratch, t0: preserve original t0
 		Assert.Equal(0x00028063u, instructions[1]); // nested dispatch halts before frame writes
 		Assert.Equal(0x140012F3u, instructions[2]); // csrrw t0, sscratch, zero: arm sentinel before stores
@@ -43,7 +43,7 @@ public sealed class TrapEntryTests
 	[Fact]
 	public void Return_RestoresSavedSPIEAndRestoresStackTop()
 	{
-		var instructions = RISCV64TrapEntry.BuildInstructions(out var restoreOffset);
+		var instructions = TrapEntry.BuildInstructions(out var restoreOffset);
 		Assert.Contains(0x02037313u, instructions); // andi t1, t1, sstatus.SPIE
 		Assert.Equal(0x10200073u, instructions[^1]);
 		var scratchRestore = instructions.FindIndex(word => word == 0x14031073u); // csrrw zero, sscratch, t1

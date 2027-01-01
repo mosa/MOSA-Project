@@ -26,7 +26,7 @@ internal static partial class IntrinsicMethods
 		var threadPointer = transform.PhysicalRegisters.Allocate64(CPURegister.TP);
 		var idleToken = transform.VirtualRegisters.Allocate64();
 		var zero = transform.PhysicalRegisters.Allocate64(CPURegister.Zero);
-		var entry = Operand.CreateLabel(RISCV64TrapEntry.SymbolName, false);
+		var entry = Operand.CreateLabel(TrapEntry.SymbolName, false);
 		var insertion = context.InsertBefore();
 		insertion.SetInstruction(RISCV64.LoadAddress, initialStack, Operand.CreateLabel(InitialLayout.BootInfoSymbol, false));
 		insertion.AppendInstruction(RISCV64.Ld, threadPointer, initialStack, Operand.CreateConstant64(24));
@@ -117,7 +117,7 @@ internal static partial class IntrinsicMethods
 		var zero = transform.PhysicalRegisters.Allocate64(CPURegister.Zero);
 		context.Empty();
 		new Architecture().InsertMoveInstruction(context, restoreFrame, frame);
-		context.AppendInstruction(RISCV64.LoadAddress, target, Operand.CreateLabel(RISCV64TrapEntry.ContextRestoreSymbolName, false));
+		context.AppendInstruction(RISCV64.LoadAddress, target, Operand.CreateLabel(TrapEntry.ContextRestoreSymbolName, false));
 		context.AppendInstruction(RISCV64.Jalr, zero, target, Operand.Constant64_0);
 		IntrinsicMethods.TerminateBlock(context);
 	}

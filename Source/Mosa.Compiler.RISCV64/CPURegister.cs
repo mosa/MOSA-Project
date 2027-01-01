@@ -73,35 +73,66 @@ public static class CPURegister
 	public static readonly PhysicalRegister F31 = new(37, 31, "ft11", false, true);
 
 	public static PhysicalRegister FT0 => F0;
+
 	public static PhysicalRegister FT1 => F1;
+
 	public static PhysicalRegister FT2 => F2;
+
 	public static PhysicalRegister FT3 => F3;
+
 	public static PhysicalRegister FT4 => F4;
+
 	public static PhysicalRegister FT5 => F5;
+
 	public static PhysicalRegister FT6 => F6;
+
 	public static PhysicalRegister FT7 => F7;
+
 	public static PhysicalRegister FS0 => F8;
+
 	public static PhysicalRegister FS1 => F9;
+
 	public static PhysicalRegister FA0 => F10;
+
 	public static PhysicalRegister FA1 => F11;
+
 	public static PhysicalRegister FA2 => F12;
+
 	public static PhysicalRegister FA3 => F13;
+
 	public static PhysicalRegister FA4 => F14;
+
 	public static PhysicalRegister FA5 => F15;
+
 	public static PhysicalRegister FA6 => F16;
+
 	public static PhysicalRegister FA7 => F17;
+
 	public static PhysicalRegister FS2 => F18;
+
 	public static PhysicalRegister FS3 => F19;
+
 	public static PhysicalRegister FS4 => F20;
+
 	public static PhysicalRegister FS5 => F21;
+
 	public static PhysicalRegister FS6 => F22;
+
 	public static PhysicalRegister FS7 => F23;
+
 	public static PhysicalRegister FS8 => F24;
+
 	public static PhysicalRegister FS9 => F25;
+
 	public static PhysicalRegister FS10 => F26;
+
 	public static PhysicalRegister FS11 => F27;
+
 	public static PhysicalRegister FT8 => F28;
+
 	public static PhysicalRegister FT9 => F29;
+
 	public static PhysicalRegister FT10 => F30;
+
 	public static PhysicalRegister FT11 => F31;
 }

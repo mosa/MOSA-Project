@@ -3,14 +3,16 @@
 using Mosa.Compiler.Common.Exceptions;
 using Mosa.Compiler.Framework;
 using Mosa.Compiler.RISCV64.Intrinsic;
-using Mosa.Compiler.RISCV64.Transforms;
 
 namespace Mosa.Compiler.RISCV64.Transforms.Stack;
 
 public sealed class PrologueTransform : BaseRISCV64Transform
 {
 	public static readonly PrologueTransform Instance = new();
-	private PrologueTransform() : base(IR.Prologue) { }
+
+	private PrologueTransform() : base(IR.Prologue)
+	{
+	}
 
 	public override bool Match(Context context, Transform transform) => transform.MethodCompiler.IsLocalStackFinalized;
 
@@ -47,7 +49,10 @@ public sealed class PrologueTransform : BaseRISCV64Transform
 public sealed class EpilogueTransform : BaseRISCV64Transform
 {
 	public static readonly EpilogueTransform Instance = new();
-	private EpilogueTransform() : base(IR.Epilogue) { }
+
+	private EpilogueTransform() : base(IR.Epilogue)
+	{
+	}
 
 	public override bool Match(Context context, Transform transform) => transform.MethodCompiler.IsLocalStackFinalized;
 
@@ -68,7 +73,10 @@ public sealed class EpilogueTransform : BaseRISCV64Transform
 public sealed class AddressOfTransform : BaseRISCV64Transform
 {
 	public static readonly AddressOfTransform Instance = new();
-	private AddressOfTransform() : base(IR.AddressOf) { }
+
+	private AddressOfTransform() : base(IR.AddressOf)
+	{
+	}
 
 	public override bool Match(Context context, Transform transform) => context.Operand1.IsOnStack && transform.MethodCompiler.IsLocalStackFinalized;
 
@@ -99,7 +107,10 @@ public sealed class AddressOfTransform : BaseRISCV64Transform
 public sealed class ExceptionFuncletReturnTransform : BaseRISCV64Transform
 {
 	public static readonly ExceptionFuncletReturnTransform Instance = new();
-	private ExceptionFuncletReturnTransform() : base(IR.ExceptionFuncletReturn) { }
+
+	private ExceptionFuncletReturnTransform() : base(IR.ExceptionFuncletReturn)
+	{
+	}
 
 	public override void Transform(Context context, Transform transform)
 	{

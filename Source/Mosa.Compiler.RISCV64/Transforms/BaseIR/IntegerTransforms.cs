@@ -1,7 +1,6 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using Mosa.Compiler.Framework;
-using Mosa.Compiler.RISCV64.Transforms;
 
 namespace Mosa.Compiler.RISCV64.Transforms.BaseIR;
 
@@ -57,6 +56,7 @@ public sealed class ShiftTransform : BaseRISCV64Transform
 {
 	private readonly BaseInstruction registerInstruction;
 	private readonly BaseInstruction immediateInstruction;
+
 	public ShiftTransform(BaseInstruction source, BaseInstruction register, BaseInstruction immediate) : base(source)
 	{
 		registerInstruction = register;
@@ -80,6 +80,7 @@ public sealed class ShiftTransform : BaseRISCV64Transform
 public sealed class Binary32Transform : BaseRISCV64Transform
 {
 	private readonly BaseInstruction instruction;
+
 	public Binary32Transform(BaseInstruction source, BaseInstruction target) : base(source) => instruction = target;
 
 	public override void Transform(Context context, Transform transform)
@@ -404,7 +405,9 @@ public sealed class MultiplyOverflowTransform : BaseRISCV64Transform
 
 public sealed class AddressOfTransform : BaseRISCV64Transform
 {
-	public AddressOfTransform() : base(IR.AddressOf) { }
+	public AddressOfTransform() : base(IR.AddressOf)
+	{
+	}
 
 	public override bool Match(Context context, Transform transform) => context.Operand1.IsLabel || context.Operand1.IsStaticField;
 
@@ -445,6 +448,7 @@ public sealed class UnaryTransform : BaseRISCV64Transform
 public sealed class MoveTransform : BaseRISCV64Transform
 {
 	private readonly bool canonical32;
+
 	public MoveTransform(BaseInstruction source, bool canonical32 = false) : base(source) => this.canonical32 = canonical32;
 
 	public override void Transform(Context context, Transform transform)
@@ -465,11 +469,13 @@ public sealed class LoadTransform : BaseRISCV64Transform
 {
 	private readonly BaseInstruction instruction;
 	private readonly bool canonical32;
+
 	public LoadTransform(BaseInstruction source, BaseInstruction target, bool canonical32 = false) : base(source)
 	{
 		this.instruction = target;
 		this.canonical32 = canonical32;
 	}
+
 	public override void Transform(Context context, Transform transform)
 	{
 		TransformLoad(transform, context, instruction);
@@ -481,7 +487,9 @@ public sealed class LoadTransform : BaseRISCV64Transform
 public sealed class StoreTransform : BaseRISCV64Transform
 {
 	private readonly BaseInstruction instruction;
+
 	public StoreTransform(BaseInstruction source, BaseInstruction target) : base(source) => instruction = target;
+
 	public override void Transform(Context context, Transform transform) => TransformStore(transform, context, instruction);
 }
 
@@ -489,11 +497,13 @@ public sealed class LoadParamTransform : BaseRISCV64Transform
 {
 	private readonly BaseInstruction instruction;
 	private readonly bool canonical32;
+
 	public LoadParamTransform(BaseInstruction source, BaseInstruction target, bool canonical32 = false) : base(source)
 	{
 		this.instruction = target;
 		this.canonical32 = canonical32;
 	}
+
 	public override void Transform(Context context, Transform transform)
 	{
 		var result = context.Result;
@@ -507,7 +517,9 @@ public sealed class LoadParamTransform : BaseRISCV64Transform
 public sealed class StoreParamTransform : BaseRISCV64Transform
 {
 	private readonly BaseInstruction instruction;
+
 	public StoreParamTransform(BaseInstruction source, BaseInstruction target) : base(source) => instruction = target;
+
 	public override void Transform(Context context, Transform transform)
 	{
 		var offset = context.Operand1;
@@ -524,23 +536,31 @@ public sealed class CompareTransform : BaseRISCV64Transform
 {
 	private readonly bool branch;
 	private readonly bool is32Bit;
+
 	public CompareTransform(BaseInstruction source, bool branch, bool is32Bit = false) : base(source)
 	{
 		this.branch = branch;
 		this.is32Bit = is32Bit;
 	}
+
 	public override void Transform(Context context, Transform transform) => Compare(transform, context, branch, is32Bit);
 }
 
 public sealed class JumpTransform : BaseRISCV64Transform
 {
-	public JumpTransform() : base(IR.Jmp) { }
+	public JumpTransform() : base(IR.Jmp)
+	{
+	}
+
 	public override void Transform(Context context, Transform transform) => context.SetInstruction(RISCV64.J, context.BranchTarget1);
 }
 
 public sealed class CallTransform : BaseRISCV64Transform
 {
-	public CallTransform() : base(IR.CallDirect) { }
+	public CallTransform() : base(IR.CallDirect)
+	{
+	}
+
 	public override void Transform(Context context, Transform transform)
 	{
 		var target = context.Operand1;
@@ -558,7 +578,10 @@ public sealed class CallTransform : BaseRISCV64Transform
 
 public sealed class NopTransform : BaseRISCV64Transform
 {
-	public NopTransform() : base(IR.Nop) { }
+	public NopTransform() : base(IR.Nop)
+	{
+	}
+
 	public override void Transform(Context context, Transform transform) => context.Empty();
 }
 
@@ -566,6 +589,7 @@ public sealed class ExtendTransform : BaseRISCV64Transform
 {
 	private readonly bool signed;
 	private readonly int bits;
+
 	public ExtendTransform(BaseInstruction source, bool signed, int bits) : base(source)
 	{
 		this.signed = signed;
@@ -583,7 +607,10 @@ public sealed class ExtendTransform : BaseRISCV64Transform
 
 public sealed class Canonical32Transform : BaseRISCV64Transform
 {
-	public Canonical32Transform(BaseInstruction source) : base(source) { }
+	public Canonical32Transform(BaseInstruction source) : base(source)
+	{
+	}
+
 	public override void Transform(Context context, Transform transform)
 	{
 		var operand = MoveConstantToRegister(transform, context, context.Operand1);
