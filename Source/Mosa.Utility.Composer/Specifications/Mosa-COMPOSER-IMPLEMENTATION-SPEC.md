@@ -5,8 +5,8 @@ build is implemented. The one-container redesign — one container,
 the manifest method, numbered partitions, comment attributes — was
 settled 2026-12-31 after the first build and is implemented as a
 clean refactor of it.** Companion to the Composer Specification
-(`Mosa-COMPOSER-SPEC.md`) and the Integration Specification
-(`Mosa-COMPOSER-INTEGRATION-SPEC.md`). The Composer specification
+(`MOSA-Composer-Spec.md`) and the Integration Specification
+(`MOSA-Composer-Integration-Spec.md`). The Composer specification
 defines the contract (packages, manifests, stages, rules); this
 document defines the internal shape of the code that implements it.
 The Composer specification is not changed by anything here.

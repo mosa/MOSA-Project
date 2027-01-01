@@ -1072,23 +1072,35 @@ public sealed class LabHost : IDisposable
 
 	// Shutdown evidence for a connect-back guest: the stream
 	// disconnects and remains disconnected for a stable interval.
-	public async Task<bool> WaitGuestShutdownAsync(Device device, int timeoutSeconds)
+	public Task<bool> WaitGuestShutdownAsync(Device device, int timeoutSeconds)
+		=> WaitGuestShutdownAsync(device, timeoutSeconds, TimeProvider.System);
+
+	internal async Task<bool> WaitGuestShutdownAsync(Device device, int timeoutSeconds, TimeProvider clock)
 	{
 		var run = device.ActiveRun;
 
 		if (run == null)
 			return false;
 
-		var deadline = DateTimeOffset.Now + TimeSpan.FromSeconds(timeoutSeconds);
-		DateTimeOffset? disconnectedAt = null;
+		var started = clock.GetTimestamp();
+		var timeout = TimeSpan.FromSeconds(timeoutSeconds);
+		TimeSpan? disconnectedAt = null;
+		var acknowledgedBeforeDeadline = false;
 
-		while (DateTimeOffset.Now < deadline)
+		while (true)
 		{
+			var elapsed = clock.GetElapsedTime(started);
+
+			lock (run)
+				acknowledgedBeforeDeadline |= elapsed < timeout && run.GuestShutdownAcknowledged;
+
 			if (!Talkback.IsBound(run))
 			{
-				disconnectedAt ??= DateTimeOffset.Now;
+				disconnectedAt ??= elapsed;
 
-				if (run.GuestShutdownAcknowledged && DateTimeOffset.Now - disconnectedAt.Value >= TimeSpan.FromMilliseconds(500))
+				// A delayed continuation must still observe already-established compliance.
+				if (disconnectedAt.Value < timeout && acknowledgedBeforeDeadline
+					&& elapsed - disconnectedAt.Value >= TimeSpan.FromMilliseconds(500))
 					return true;
 			}
 			else
@@ -1096,10 +1108,11 @@ public sealed class LabHost : IDisposable
 				disconnectedAt = null;
 			}
 
+			if (elapsed >= timeout)
+				return false;
+
 			await Task.Delay(100);
 		}
-
-		return false;
 	}
 
 	// A physical run has no child process whose exit finishes

@@ -1,8 +1,8 @@
 # MOSA Composer — Integration Specification
 
 Companion to the Composer Specification
-(`Mosa-COMPOSER-SPEC.md`), which defines the contract, and the
-Implementation Design (`Mosa-COMPOSER-IMPLEMENTATION-SPEC.md`),
+(`MOSA-Composer-Spec.md`), which defines the contract, and the
+Implementation Design (`MOSA-Composer-Implementation-Spec.md`),
 which defines the internal shape of the code. This document covers
 how the Composer is integrated into the existing codebase: what
 already exists, the first build's scope, and the temporary steps

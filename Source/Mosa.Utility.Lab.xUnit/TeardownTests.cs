@@ -50,6 +50,37 @@ public class TeardownTests
 		Assert.Null(device.ActiveRun);
 	}
 
+	[Theory]
+	[InlineData(true, true, true)]
+	[InlineData(false, true, false)]
+	[InlineData(true, false, false)]
+	public async Task ShutdownComplianceIsCheckedAfterPollingResumesPastTheDeadline(bool acknowledge, bool disconnect, bool expected)
+	{
+		using var fixture = new Fixture();
+		using var power = new PowerWebhook();
+		var device = fixture.Device(power.Url);
+		var run = fixture.Run(device);
+		fixture.Host.Talkback.Register(run);
+		Assert.True(fixture.Host.Talkback.TryClaimTcp(run.Token, _ => { }, out _));
+		run.GuestShutdownAcknowledged = acknowledge;
+
+		if (disconnect)
+			fixture.Host.Talkback.ReleaseTcp(run);
+
+		Assert.Equal(expected, await fixture.Host.WaitGuestShutdownAsync(device, 1, new DelayedPollingClock()));
+		run.GuestShutdownAcknowledged = false;
+		fixture.Host.Dispose();
+	}
+
+	private sealed class DelayedPollingClock : TimeProvider
+	{
+		private int reads;
+
+		public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+		public override long GetTimestamp() => Interlocked.Increment(ref reads) <= 2 ? 0 : TimeSpan.FromSeconds(2).Ticks;
+	}
+
 	[Fact]
 	public void IdlePhysicalDeviceIsNotPoweredOff()
 	{
