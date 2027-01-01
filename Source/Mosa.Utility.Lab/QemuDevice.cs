@@ -23,6 +23,7 @@ public sealed class QemuDevice : IDisposable
 	private QmpClient qmp;
 	private Socket serialSocket;
 	private NetworkStream serialStream;
+	private Task exitWatcher = Task.CompletedTask;
 	private bool disposed;
 
 	internal QemuDevice(Device device)
@@ -222,7 +223,7 @@ public sealed class QemuDevice : IDisposable
 
 		_ = AcceptQmpAsync(host);
 		_ = ConnectSerialAsync();
-		_ = WatchExitAsync();
+		exitWatcher = WatchExitAsync();
 
 		if (displaySize.HasValue)
 		{
@@ -411,9 +412,16 @@ public sealed class QemuDevice : IDisposable
 			process.WaitForExit();
 		}
 
-		qmp?.Dispose();
-		serialStream?.Dispose();
-		serialSocket?.Dispose();
-		process?.Dispose();
+		try
+		{
+			exitWatcher.GetAwaiter().GetResult();
+		}
+		finally
+		{
+			qmp?.Dispose();
+			serialStream?.Dispose();
+			serialSocket?.Dispose();
+			process?.Dispose();
+		}
 	}
 }

@@ -374,6 +374,15 @@ public class DevicePowerPolicyTests
 		Assert.Equal(600, device.OffInSeconds);
 		Assert.Equal(new[] { "OK device=qemu reset" }, await owner.Command("reset"));
 		Assert.Equal(75, device.OffInSeconds);
+
+		var home = new LabHome(fixture.Root);
+		Assert.Single(home.LoadInstanceRecord().Children);
+		var exitDelivered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		device.Qemu.Exited += _ => exitDelivered.TrySetResult();
+
+		fixture.Host.Dispose();
+		await exitDelivered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+		Assert.Null(home.LoadInstanceRecord());
 	}
 
 	[Fact]

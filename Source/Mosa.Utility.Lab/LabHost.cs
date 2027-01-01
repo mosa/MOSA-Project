@@ -14,6 +14,7 @@ public sealed class LabHost : IDisposable
 	private readonly CommandDispatcher dispatcher;
 	private readonly Func<PowerSwitchRegistry> loadPowerRegistry;
 	private readonly HashSet<Task> deviceActions = new();
+	private readonly object instanceRecordSync = new object();
 
 	internal TimeProvider PowerClock { get; set; } = TimeProvider.System;
 
@@ -884,15 +885,24 @@ public sealed class LabHost : IDisposable
 
 	private void RegisterChild(Device device, QemuDevice qemu)
 	{
-		record.Children.RemoveAll(child => child.Device == device.Name);
-		record.Children.Add(new InstanceRecord.ChildEntry(device.Name, qemu.Pid, qemu.Started, qemu.Qmp.EndpointDescription, Path.Combine(device.InstanceFolder, "qemu.pid")));
-		home.SaveInstanceRecord(record);
+		lock (instanceRecordSync)
+		{
+			if (!ownsInstanceRecord)
+				throw new LabException("shutting-down", "The lab no longer owns its instance record.");
+
+			record.Children.RemoveAll(child => child.Device == device.Name);
+			record.Children.Add(new InstanceRecord.ChildEntry(device.Name, qemu.Pid, qemu.Started, qemu.Qmp.EndpointDescription, Path.Combine(device.InstanceFolder, "qemu.pid")));
+			home.SaveInstanceRecord(record);
+		}
 	}
 
 	private void UnregisterChild(Device device)
 	{
-		if (record.Children.RemoveAll(child => child.Device == device.Name) > 0)
-			home.SaveInstanceRecord(record);
+		lock (instanceRecordSync)
+		{
+			if (ownsInstanceRecord && record.Children.RemoveAll(child => child.Device == device.Name) > 0)
+				home.SaveInstanceRecord(record);
+		}
 	}
 
 	// A manually powered QEMU child (power on, outside a run)
@@ -1470,12 +1480,17 @@ public sealed class LabHost : IDisposable
 		{
 			Attempt(() =>
 			{
-				if (ownsInstanceRecord && home != null && record != null)
+				lock (instanceRecordSync)
 				{
-					var current = home.LoadInstanceRecord();
+					if (ownsInstanceRecord && home != null && record != null)
+					{
+						var current = home.LoadInstanceRecord();
 
-					if (current != null && current.InstanceId == record.InstanceId)
-						home.ClearInstanceRecord();
+						if (current != null && current.InstanceId == record.InstanceId)
+							home.ClearInstanceRecord();
+
+						ownsInstanceRecord = false;
+					}
 				}
 			});
 		}

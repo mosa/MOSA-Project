@@ -274,6 +274,8 @@ public class PowerSwitchRegistryTests
 	{
 		private readonly HttpListener listener;
 		private readonly Task pump;
+		private bool stopping;
+
 		internal string Url { get; }
 		internal ConcurrentQueue<(string Method, string Path, string Body)> Requests { get; } = new ConcurrentQueue<(string Method, string Path, string Body)>();
 
@@ -325,13 +327,14 @@ public class PowerSwitchRegistryTests
 					context.Response.Close();
 				}
 			}
-			catch (Exception exception) when (!listener.IsListening && exception is HttpListenerException or ObjectDisposedException)
+			catch (Exception exception) when (Volatile.Read(ref stopping) && exception is HttpListenerException or ObjectDisposedException)
 			{
 			}
 		}
 
 		public void Dispose()
 		{
+			Volatile.Write(ref stopping, true);
 			listener.Stop();
 
 			try
