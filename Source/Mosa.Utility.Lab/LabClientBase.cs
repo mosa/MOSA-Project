@@ -75,6 +75,39 @@ public abstract class LabClientBase : IDisposable
 
 	public string Greeting => transport.Greeting;
 
+	// --- streams --------------------------------------------------
+
+	// For clients that present the whole connection rather than
+	// call single operations. Both events are raised on the
+	// transport's pump thread: handlers must only hand off, never
+	// issue a command.
+	public event Action<string> LineReceived
+	{
+		add => transport.LineReceived += value;
+		remove => transport.LineReceived -= value;
+	}
+
+	public event Action<DataBlock> BlockReceived
+	{
+		add => transport.BlockReceived += value;
+		remove => transport.BlockReceived -= value;
+	}
+
+	// Completes when the connection to the lab has closed.
+	public Task Closed => transport.Closed;
+
+	// Sends one command line as written and returns its whole
+	// reply; an ERR is returned, not thrown.
+	public IReadOnlyList<string> Execute(string line)
+	{
+		ArgumentNullException.ThrowIfNull(line);
+
+		if (line.AsSpan().IndexOfAny('\r', '\n') >= 0)
+			throw new LabException("bad-command", "A command is a single line.");
+
+		return transport.Transact(line);
+	}
+
 	// --- plumbing -------------------------------------------------
 
 	protected List<string> Command(string line)
