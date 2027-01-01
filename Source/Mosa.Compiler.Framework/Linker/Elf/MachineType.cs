@@ -40,5 +40,10 @@ public enum MachineType : ushort
 	/// <summary>
 	/// Intel x86_64 processor architecture
 	/// </summary>
-	x86_64 = 62
+	x86_64 = 62,
+
+	/// <summary>
+	/// RISC-V processor architecture (EM_RISCV).
+	/// </summary>
+	RISCV = 243,
 }

@@ -11,6 +11,7 @@ public class QemuDiscoveryTests
 	[InlineData("x64", "qemu-system-x86_64")]
 	[InlineData("ARM32", "qemu-system-arm")]
 	[InlineData("ARM64", "qemu-system-aarch64")]
+	[InlineData("RISCV64", "qemu-system-riscv64")]
 	public void FindsArchitectureSpecificExecutable(string arch, string name)
 	{
 		var directory = Path.Combine(Path.GetTempPath(), "mosa-qemu-discovery-" + Guid.NewGuid().ToString("N"));

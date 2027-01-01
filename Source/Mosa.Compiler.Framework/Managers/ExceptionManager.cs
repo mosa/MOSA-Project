@@ -1,6 +1,7 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using Mosa.Compiler.Common;
+using Mosa.Compiler.Common.Exceptions;
 using Mosa.Compiler.MosaTypeSystem;
 
 namespace Mosa.Compiler.Framework.Stages;
@@ -22,8 +23,13 @@ public class ExceptionManager : BaseTransformManager
 
 	public override void Initialize(Compiler compiler)
 	{
-		ExceptionHandler = compiler.PlatformInternalRuntimeType.FindMethodByName("ExceptionHandler");
-		ExceptionHandlerMethod = Operand.CreateLabel(ExceptionHandler, compiler.Architecture.Is32BitPlatform);
+		ExceptionHandler = compiler.PlatformInternalRuntimeType?.FindMethodByName("ExceptionHandler");
+		ExceptionHandlerMethod = ExceptionHandler == null ? null : Operand.CreateLabel(ExceptionHandler, compiler.Architecture.Is32BitPlatform);
+	}
+
+	public MosaMethod RequireExceptionHandler(Compiler compiler)
+	{
+		return ExceptionHandler ?? throw new NotImplementCompilerException($"Exception handling is not implemented for {compiler.Architecture.PlatformName}: Mosa.Runtime.{compiler.Architecture.PlatformName}.Internal.ExceptionHandler is missing.");
 	}
 
 	public override void Setup(MethodCompiler methodCompiler)

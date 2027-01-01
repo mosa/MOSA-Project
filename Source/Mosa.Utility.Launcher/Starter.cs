@@ -568,6 +568,8 @@ public class Starter : BaseLauncher
 	{
 		hostScreenSize = null;
 		positionQemuWindow = false;
+		if (MosaSettings.Platform.Equals("RISCV64", StringComparison.OrdinalIgnoreCase) && !MosaSettings.Emulator.Equals("qemu", StringComparison.OrdinalIgnoreCase))
+			throw new NotSupportedException("RISC-V Nova currently supports only QEMU.");
 		if ((MosaSettings.EmulatorHostScreen || MosaSettings.EmulatorFullScreen) && MosaSettings.Emulator != "qemu")
 			throw new InvalidOperationException("-host-screen and -fullscreen are supported only with QEMU.");
 
@@ -594,6 +596,8 @@ public class Starter : BaseLauncher
 		if (network == "none")
 			return true;
 
+		if (MosaSettings.Platform.Equals("RISCV64", StringComparison.OrdinalIgnoreCase))
+			return MosaSettings.Emulator.Equals("qemu", StringComparison.OrdinalIgnoreCase) && network == "virtio-net-mmio";
 		if (MosaSettings.Platform.Equals("ARM32", StringComparison.OrdinalIgnoreCase)
 			|| MosaSettings.Platform.Equals("ARM64", StringComparison.OrdinalIgnoreCase))
 			return false;
@@ -648,6 +652,9 @@ public class Starter : BaseLauncher
 	private Process LaunchQemu()
 	{
 		// OutputStatus("Launching QEMU");
+
+		if (MosaSettings.Platform.Equals("RISCV64", StringComparison.OrdinalIgnoreCase))
+			return LaunchRISCV64Qemu();
 
 		var microvm = QemuMicrovmSettings.IsMicrovm(MosaSettings);
 		QemuMicrovmSettings.Validate(MosaSettings);
@@ -912,6 +919,98 @@ public class Starter : BaseLauncher
 		}
 
 		return CreateApplicationProcess(qemuApp, sb.ToString());
+	}
+
+	private Process LaunchRISCV64Qemu()
+	{
+		if (MosaSettings.EmulatorMemory is not (128 or 256) || MosaSettings.EmulatorCores != 1)
+			throw new NotSupportedException("RISC-V Nova supports only QEMU virt with 128 or 256 MiB RAM and one hart.");
+		if (!MosaSettings.ImageFormat.Equals("bin", StringComparison.OrdinalIgnoreCase))
+			throw new NotSupportedException("RISC-V Nova requires direct ELF kernel output (Image.Format=bin).");
+		if (!MosaSettings.ImageFirmware.Equals("none", StringComparison.OrdinalIgnoreCase))
+			throw new NotSupportedException("RISC-V Nova uses OpenSBI supplied by QEMU and does not accept x86 BIOS/UEFI firmware settings.");
+		if (string.IsNullOrWhiteSpace(MosaSettings.QemuRISCV64App))
+			throw new FileNotFoundException("qemu-system-riscv64 was not found. Configure AppLocation.QemuRISCV64.");
+		if (!string.IsNullOrEmpty(MosaSettings.EmulatorMachine) && !MosaSettings.EmulatorMachine.Equals("virt", StringComparison.OrdinalIgnoreCase))
+			throw new NotSupportedException("RISC-V Nova currently supports only the QEMU virt machine.");
+		if (MosaSettings.EmulatorAcceleration)
+			throw new NotSupportedException("RISC-V Nova currently supports QEMU TCG only.");
+		var virtioNetwork = MosaSettings.EmulatorNetwork.Equals("virtio-net-mmio", StringComparison.OrdinalIgnoreCase);
+		var virtioInput = MosaSettings.EmulatorInput.Equals("virtio", StringComparison.OrdinalIgnoreCase);
+		var dataDisk = MosaSettings.EmulatorDataDisk;
+		var hasDataDisk = !string.IsNullOrWhiteSpace(dataDisk);
+		if (hasDataDisk && !File.Exists(dataDisk))
+			throw new FileNotFoundException("RISC-V read-only data disk was not found", dataDisk);
+		var deviceCount = (virtioNetwork ? 1 : 0) + (virtioInput ? 2 : 0) + (hasDataDisk ? 1 : 0);
+		if (deviceCount > 8)
+			throw new NotSupportedException("QEMU virt provides only eight VirtIO-MMIO buses.");
+		var ramfb = MosaSettings.EmulatorGraphics.Equals("ramfb", StringComparison.OrdinalIgnoreCase);
+		if (!ramfb && !MosaSettings.EmulatorGraphics.Equals("none", StringComparison.OrdinalIgnoreCase))
+			throw new NotSupportedException("RISC-V Nova supports only Emulator.Graphics=none or ramfb.");
+		if (ramfb && MosaSettings.EmulatorMemory != 256)
+			throw new NotSupportedException("RISC-V ramfb desktop requires 256 MiB RAM.");
+		if (MosaSettings.EmulatorFullScreen || MosaSettings.EmulatorHostScreen ||
+			!MosaSettings.EmulatorNetwork.Equals("none", StringComparison.OrdinalIgnoreCase) && !virtioNetwork ||
+			!MosaSettings.EmulatorInput.Equals("none", StringComparison.OrdinalIgnoreCase) && !virtioInput ||
+			!string.IsNullOrEmpty(MosaSettings.EmulatorKernelCommandLine))
+			throw new NotSupportedException("RISC-V Nova supports only validated VirtIO-MMIO devices and rejects full-screen, host-screen, or kernel append options.");
+		if (MosaSettings.EmulatorDisplay && !ramfb)
+			throw new NotSupportedException("RISC-V host display requires Emulator.Graphics=ramfb.");
+		if (hasDataDisk && dataDisk.IndexOfAny(new[] { '"', '\r', '\n' }) >= 0)
+			throw new ArgumentException("RISC-V data disk path contains an unsupported quote or newline", nameof(dataDisk));
+		if (MosaSettings.OutputFile.IndexOfAny(new[] { '"', '\r', '\n' }) >= 0)
+			throw new ArgumentException("RISC-V kernel path contains an unsupported quote or newline", nameof(MosaSettings.OutputFile));
+
+		var arguments = new StringBuilder();
+		arguments.Append("-M virt -m ").Append(MosaSettings.EmulatorMemory).Append("M -smp 1 -accel tcg,tb-size=64 -no-reboot");
+		if (deviceCount != 0)
+			arguments.Append(" -global virtio-mmio.force-legacy=off");
+		if (ramfb)
+			arguments.Append(" -device ramfb");
+		var bus = 0;
+		if (virtioNetwork)
+			arguments.Append(" -netdev user,id=mosa-net -device virtio-net-device,netdev=mosa-net,bus=virtio-mmio-bus.").Append(bus++);
+		if (virtioInput)
+		{
+			arguments.Append(" -device virtio-keyboard-device,id=mosa-kbd,bus=virtio-mmio-bus.").Append(bus++);
+			arguments.Append(" -device virtio-mouse-device,id=mosa-mouse,bus=virtio-mmio-bus.").Append(bus++);
+		}
+		if (hasDataDisk)
+		{
+			arguments.Append(" -drive if=none,id=mosa-data,format=raw,readonly=on,file=").Append(QuoteApplicationArgument(dataDisk, nameof(dataDisk)));
+			arguments.Append(" -device virtio-blk-device,drive=mosa-data,bus=virtio-mmio-bus.").Append(bus);
+		}
+		arguments.Append(MosaSettings.EmulatorDisplay && !MosaSettings.LauncherTest
+			? RuntimeInformation.IsOSPlatform(OSPlatform.OSX) ? " -display cocoa" : " -display sdl"
+			: " -display none");
+		var serial = MosaSettings.EmulatorSerial;
+		if (MosaSettings.LauncherSerial || MosaSettings.LauncherTest || !string.IsNullOrWhiteSpace(MosaSettings.SerialDebugLog))
+			serial = "tcpserver";
+		var console = !MosaSettings.OSBootOptions.Split(new[] { ',', ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries).Contains("ui=gui", StringComparer.Ordinal);
+		if (console && serial is not ("pipe" or "tcpserver" or "tcpclient"))
+			throw new NotSupportedException("RISC-V console input requires a pipe or TCP serial route.");
+		if (serial == "pipe" && MosaSettings.EmulatorSerialPipe.IndexOfAny(new[] { '"', '\r', '\n' }) >= 0)
+			throw new ArgumentException("Serial pipe path contains an unsupported quote or newline", nameof(MosaSettings.EmulatorSerialPipe));
+		switch (serial)
+		{
+			case "pipe":
+				arguments.Append(" -serial pipe:\"").Append(MosaSettings.EmulatorSerialPipe).Append('"');
+				break;
+			case "tcpserver":
+				arguments.Append(" -serial tcp:").Append(MosaSettings.EmulatorSerialHost).Append(':').Append(MosaSettings.EmulatorSerialPort);
+				arguments.Append(!string.IsNullOrWhiteSpace(MosaSettings.SerialDebugLog) ? ",server,wait" : ",server,nowait");
+				break;
+			case "tcpclient":
+				arguments.Append(" -serial tcp:").Append(MosaSettings.EmulatorSerialHost).Append(':').Append(MosaSettings.EmulatorSerialPort);
+				break;
+			default:
+				arguments.Append(" -serial null");
+				break;
+		}
+		if (MosaSettings.EmulatorGDB)
+			arguments.Append(" -S -gdb tcp::").Append(MosaSettings.GDBPort);
+		arguments.Append(" -kernel ").Append(QuoteApplicationArgument(MosaSettings.OutputFile, nameof(MosaSettings.OutputFile)));
+		return CreateApplicationProcess(MosaSettings.QemuRISCV64App, arguments.ToString());
 	}
 
 	private Process LaunchBochs()

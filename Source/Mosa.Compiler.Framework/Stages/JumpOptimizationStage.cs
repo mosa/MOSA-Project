@@ -21,6 +21,14 @@ public sealed class JumpOptimizationStage : BaseMethodCompilerStage
 	{
 		if (HasPlatformInstructions)
 			return;
+		foreach (var block in BasicBlocks)
+		{
+			for (var node = block.First; node != null; node = node.Next)
+			{
+				if (node.Instruction?.IsPlatformInstruction == true)
+					return;
+			}
+		}
 
 		for (var f = 0; f < BasicBlocks.Count - 1; f++)
 		{

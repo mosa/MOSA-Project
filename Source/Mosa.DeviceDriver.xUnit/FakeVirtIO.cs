@@ -33,11 +33,31 @@ internal sealed class FakeVirtIOMemory : IVirtIOMemory
 
 	public Action<uint, ushort> Write16Observer { get; set; }
 
+	public uint ThrowOnRead16Offset { get; set; } = uint.MaxValue;
+
+	public uint ThrowOnRead32Offset { get; set; } = uint.MaxValue;
+
 	public byte Read8(uint offset) => data[Check(offset, 1)];
 
-	public ushort Read16(uint offset) => (ushort)(Read8(offset) | Read8(offset + 1) << 8);
+	public ushort Read16(uint offset)
+	{
+		if (offset == ThrowOnRead16Offset)
+		{
+			ThrowOnRead16Offset = uint.MaxValue;
+			throw new InvalidOperationException("Injected 16-bit read failure");
+		}
+		return (ushort)(Read8(offset) | Read8(offset + 1) << 8);
+	}
 
-	public uint Read32(uint offset) => Read16(offset) | (uint)Read16(offset + 2) << 16;
+	public uint Read32(uint offset)
+	{
+		if (offset == ThrowOnRead32Offset)
+		{
+			ThrowOnRead32Offset = uint.MaxValue;
+			throw new InvalidOperationException("Injected 32-bit read failure");
+		}
+		return Read16(offset) | (uint)Read16(offset + 2) << 16;
+	}
 
 	public ulong Read64(uint offset) => Read32(offset) | (ulong)Read32(offset + 4) << 32;
 

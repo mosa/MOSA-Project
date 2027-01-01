@@ -212,7 +212,7 @@ select [<selector> | none]
 
 ```
 register device mac=<mac> name=<name> [kind=physical|virtual-qemu]
-         [platform=x86|x64|arm32|arm64] [generation=…] … [-override|if-missing=true]
+         [platform=x86|x64|arm32|arm64|riscv64] [generation=…] … [-override|if-missing=true]
 ```
 
 Creates the device folder and `device.txt`. Any `device.txt` key

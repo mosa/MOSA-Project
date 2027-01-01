@@ -46,6 +46,9 @@ public partial class MosaSettings
 	#endregion Constants
 
 	public readonly Settings Settings = new();
+	private readonly HashSet<string> suppliedSettings = new(StringComparer.Ordinal);
+	private readonly Dictionary<string, string> defaultValues = new(StringComparer.Ordinal);
+	private bool trackingSuppliedSettings;
 
 	#region Properties
 
@@ -173,6 +176,18 @@ public partial class MosaSettings
 	{
 		get => Settings.GetValue(Name.Emulator_Network, "none");
 		set => Settings.SetValue(Name.Emulator_Network, value);
+	}
+
+	public string EmulatorInput
+	{
+		get => Settings.GetValue(Name.Emulator_Input, "none");
+		set => Settings.SetValue(Name.Emulator_Input, value);
+	}
+
+	public string EmulatorDataDisk
+	{
+		get => Settings.GetValue(Name.Emulator_DataDisk, null);
+		set => Settings.SetValue(Name.Emulator_DataDisk, value);
 	}
 
 	public string EmulatorSerialHost
@@ -450,6 +465,12 @@ public partial class MosaSettings
 	{
 		get => Settings.GetValue(Name.AppLocation_QemuARM64, null);
 		set => Settings.SetValue(Name.AppLocation_QemuARM64, value);
+	}
+
+	public string QemuRISCV64App
+	{
+		get => Settings.GetValue(Name.AppLocation_QemuRISCV64, null);
+		set => Settings.SetValue(Name.AppLocation_QemuRISCV64, value);
 	}
 
 	public string QemuBIOS
@@ -918,10 +939,10 @@ public partial class MosaSettings
 		{
 			var options = Settings.GetValue(Name.OS_BootOptions, null);
 			var mode = OSUserInterface;
-			if (string.IsNullOrEmpty(mode) || (options ?? string.Empty).Split(',').Any(option => option.StartsWith("ui=", StringComparison.Ordinal)))
+			if (string.IsNullOrEmpty(mode) || SplitBootOptions(options).Any(option => option.StartsWith("ui=", StringComparison.Ordinal)))
 				return options;
 
-			return string.IsNullOrEmpty(options) ? "ui=" + mode : options.TrimEnd(',') + ",ui=" + mode;
+			return string.IsNullOrEmpty(options) ? "ui=" + mode : options.TrimEnd(',', ' ', '\t') + ",ui=" + mode;
 		}
 		set => Settings.SetValue(Name.OS_BootOptions, value);
 	}
@@ -938,9 +959,9 @@ public partial class MosaSettings
 		set => Settings.SetValue(Name.BootLoaderTimeout, value);
 	}
 
-	public int InitialStackLocation
+	public long InitialStackLocation
 	{
-		get => Settings.GetValue(Name.Compiler_InitialStackAddress, 0);
+		get => Settings.GetValue(Name.Compiler_InitialStackAddress, 0L);
 		set => Settings.SetValue(Name.Compiler_InitialStackAddress, value);
 	}
 
@@ -963,11 +984,38 @@ public partial class MosaSettings
 	public void Merge(Settings settings)
 	{
 		Settings.Merge(settings);
+		TrackSuppliedSettings(settings);
 	}
 
 	public void Merge(MosaSettings mosaSettings)
 	{
 		Settings.Merge(mosaSettings.Settings);
+		TrackSuppliedSettings(mosaSettings.Settings);
+		foreach (var name in mosaSettings.suppliedSettings)
+			suppliedSettings.Add(name);
+	}
+
+	private void TrackSuppliedSettings(Settings settings)
+	{
+		if (!trackingSuppliedSettings)
+			return;
+		foreach (var property in settings.Items)
+			suppliedSettings.Add(property.Name);
+	}
+
+	private bool WasSupplied(string name)
+	{
+		if (suppliedSettings.Contains(name))
+			return true;
+		var property = Settings.GetProperty(name);
+		return property != null && defaultValues.TryGetValue(name, out var defaultValue) && property.Value != defaultValue;
+	}
+
+	private void CaptureDefaultValues()
+	{
+		defaultValues.Clear();
+		foreach (var property in Settings.Items)
+			defaultValues[property.Name] = property.Value;
 	}
 
 	public void LoadAppLocations()
@@ -994,11 +1042,13 @@ public partial class MosaSettings
 
 		var settings = Import.RecursiveReader(argumentMap, args);
 
-		Settings.Merge(settings);
+		Merge(settings);
 	}
 
 	public void SetDefaultSettings()
 	{
+		trackingSuppliedSettings = false;
+		suppliedSettings.Clear();
 		TemporaryFolder = Path.Combine(Path.GetTempPath(), "MOSA");
 
 		MethodScanner = false;
@@ -1085,6 +1135,8 @@ public partial class MosaSettings
 		BisectorPairwise = false;
 
 		MaxThreads = Multithreading ? (int)Math.Ceiling(Environment.ProcessorCount * Constant.MultithreadingProcessorMultiplier) : 0;
+		CaptureDefaultValues();
+		trackingSuppliedSettings = true;
 	}
 
 	public void NormalizeSettings()
@@ -1099,6 +1151,7 @@ public partial class MosaSettings
 		var hasExplicitGraphics = Settings.GetProperty(Name.Emulator_Graphics) != null;
 		EmulatorMachine = ToLower(EmulatorMachine);
 		EmulatorNetwork = ToLower(EmulatorNetwork);
+		EmulatorInput = ToLower(EmulatorInput);
 		if (hasExplicitGraphics)
 			EmulatorGraphics = ToLower(EmulatorGraphics);
 
@@ -1116,6 +1169,45 @@ public partial class MosaSettings
 			case "x64": Platform = "x64"; break;
 			case "arm32": Platform = "ARM32"; break;
 			case "arm64": Platform = "ARM64"; break;
+			case "riscv64": Platform = "RISCV64"; break;
+		}
+
+		if (Platform == "RISCV64")
+		{
+			if (!WasSupplied(Name.Compiler_BaseAddress))
+				BaseAddress = 0x80200000;
+			if (!WasSupplied(Name.Image_Format))
+				ImageFormat = "bin";
+			if (!WasSupplied(Name.Image_Firmware))
+				ImageFirmware = "none";
+			if (!WasSupplied(Name.Emulator_Memory))
+				EmulatorMemory = 128;
+			if (!WasSupplied(Name.Emulator_Cores))
+				EmulatorCores = 1;
+			if (!WasSupplied(Name.Emulator_Machine))
+				EmulatorMachine = "virt";
+			if (!WasSupplied(Name.Emulator_Graphics))
+				EmulatorGraphics = "none";
+			if (EmulatorGraphics != "none" && EmulatorGraphics != "ramfb")
+				throw new NotSupportedException("RISC-V Nova supports only no graphics or the QEMU ramfb framebuffer.");
+			if (EmulatorGraphics == "ramfb" && !WasSupplied(Name.Emulator_Memory))
+				EmulatorMemory = 256;
+			if (!WasSupplied(Name.Compiler_InitialStackAddress))
+				InitialStackLocation = 0x80000000L + (long)EmulatorMemory * 1024 * 1024;
+			if (EmulatorMemory is not (128 or 256) || EmulatorCores != 1)
+				throw new NotSupportedException("RISC-V Nova supports QEMU virt with 128 MiB console RAM or 256 MiB ramfb RAM and one hart.");
+			if (EmulatorGraphics == "ramfb" && EmulatorMemory != 256)
+				throw new NotSupportedException("RISC-V ramfb requires 256 MiB RAM; the default 128 MiB profile is for console use.");
+			if (EmulatorNetwork != "none" && EmulatorNetwork != "virtio-net-mmio")
+				throw new NotSupportedException("RISC-V Nova supports only Emulator.Network=none or virtio-net-mmio.");
+			if (EmulatorInput != "none" && EmulatorInput != "virtio")
+				throw new NotSupportedException("RISC-V Nova supports only Emulator.Input=none or virtio.");
+			ValidateRISCV64Layout();
+			ValidateRISCV64BootProfile();
+			if (EmulatorNetwork == "virtio-net-mmio" || EmulatorInput == "virtio" || !string.IsNullOrEmpty(EmulatorDataDisk))
+				ConfigureRISCV64VirtIOOptions();
+			if (!ImageFormat.Equals("bin", StringComparison.OrdinalIgnoreCase) || !ImageFirmware.Equals("none", StringComparison.OrdinalIgnoreCase))
+				throw new NotSupportedException("RISC-V Nova requires direct ELF output and QEMU-supplied OpenSBI firmware.");
 		}
 
 		if (Platform == "ARM32" && Emulator == "qemu")
@@ -1129,6 +1221,61 @@ public partial class MosaSettings
 
 		if (MaxThreads <= 0)
 			MaxThreads = Multithreading ? (int)(Environment.ProcessorCount * Constant.MultithreadingProcessorMultiplier) : 1;
+	}
+
+	private void ValidateRISCV64Layout()
+	{
+		const ulong ramAddress = 0x80000000;
+		const ulong pageSize = 0x1000;
+		const ulong bootStackSize = 0x10000;
+		const ulong bootReservedSize = 0x100000;
+		var ramEnd = ramAddress + (ulong)EmulatorMemory * 1024 * 1024;
+		var stackAddress = InitialStackLocation;
+		if (BaseAddress < ramAddress || BaseAddress >= ramEnd || (BaseAddress & (pageSize - 1)) != 0 ||
+			stackAddress <= 0 || ((ulong)stackAddress & (pageSize - 1)) != 0)
+			throw new NotSupportedException("RISC-V image base and initial stack must be page-aligned within QEMU virt RAM.");
+		var stackTop = (ulong)stackAddress;
+		if (stackTop > ramEnd || stackTop < ramAddress + bootStackSize + bootReservedSize)
+			throw new NotSupportedException("RISC-V initial stack and boot reservation must fit within QEMU virt RAM.");
+		var bootArena = stackTop - bootStackSize - bootReservedSize;
+		if (BaseAddress >= bootArena)
+			throw new NotSupportedException("RISC-V image base overlaps the initial stack or boot reservation.");
+	}
+
+	private void ValidateRISCV64BootProfile()
+	{
+		var tokens = SplitBootOptions(OSBootOptions);
+		var uiValues = tokens.Where(token => token.StartsWith("ui=", StringComparison.Ordinal)).ToArray();
+		var displayValues = tokens.Where(token => token.StartsWith("windowsdisplay=", StringComparison.Ordinal)).ToArray();
+		if (uiValues.Distinct(StringComparer.Ordinal).Count() > 1 || displayValues.Distinct(StringComparer.Ordinal).Count() > 1)
+			throw new NotSupportedException("RISC-V boot options contain conflicting UI or display selections.");
+		var ui = uiValues.Length == 0 ? null : uiValues[0];
+		var display = displayValues.Length == 0 ? null : displayValues[0];
+		var ramfb = EmulatorGraphics == "ramfb";
+		if (ramfb && (ui != "ui=gui" || display != "windowsdisplay=ramfb") ||
+			!ramfb && (ui == "ui=gui" || display != null) ||
+			EmulatorInput == "virtio" && ui != "ui=gui" ||
+			ui != "ui=gui" && EmulatorInput != "none")
+			throw new NotSupportedException("RISC-V ramfb requires ui=gui windowsdisplay=ramfb; VirtIO input requires the GUI and console input requires Emulator.Input=none.");
+	}
+
+	private static string[] SplitBootOptions(string options) =>
+		(options ?? string.Empty).Split(new[] { ',', ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+
+	private void ConfigureRISCV64VirtIOOptions()
+	{
+		var options = Settings.GetValue(Name.OS_BootOptions, null) ?? string.Empty;
+		var tokens = SplitBootOptions(options);
+		if (tokens.Any(token => token.StartsWith("virtio=", StringComparison.Ordinal) && token != "virtio=mmio") ||
+			tokens.Any(token => token.StartsWith("virtio-dma=", StringComparison.Ordinal) && token != "virtio-dma=coherent"))
+			throw new NotSupportedException("RISC-V VirtIO requires virtio=mmio and virtio-dma=coherent without conflicting values.");
+		var additions = new List<string>();
+		if (!tokens.Contains("virtio=mmio", StringComparer.Ordinal))
+			additions.Add("virtio=mmio");
+		if (!tokens.Contains("virtio-dma=coherent", StringComparer.Ordinal))
+			additions.Add("virtio-dma=coherent");
+		if (additions.Count != 0)
+			Settings.SetValue(Name.OS_BootOptions, string.IsNullOrEmpty(options) ? string.Join(",", additions) : options.TrimEnd(',', ' ', '\t') + "," + string.Join(",", additions));
 	}
 
 	public void AdjustSettings()
@@ -1299,15 +1446,17 @@ public partial class MosaSettings
 
 	public void AddStandardPlugs()
 	{
+		var plugPlatform = Platform.Equals("RISCV64", StringComparison.OrdinalIgnoreCase) ? "riscv64" : Platform;
+		var kernelPlatform = Platform.Equals("RISCV64", StringComparison.OrdinalIgnoreCase) ? "RISCV64" : Platform;
 		if (PlugKorlib)
 		{
 			AddSourceFile("Mosa.Plug.Korlib.dll");
-			AddSourceFile($"Mosa.Plug.Korlib.{Platform}.dll");
+			AddSourceFile($"Mosa.Plug.Korlib.{plugPlatform}.dll");
 		}
 
 		if (PlugKernel)
 		{
-			AddSourceFile($"Mosa.Kernel.BareMetal.{Platform}.dll");
+			AddSourceFile($"Mosa.Kernel.BareMetal.{kernelPlatform}.dll");
 		}
 	}
 
@@ -1379,7 +1528,8 @@ public partial class MosaSettings
 
 	public void AddSourceFile(string filename)
 	{
-		Settings.AddPropertyListValue(Name.Compiler_SourceFiles, filename);
+		if (filename != null && SourceFiles?.Contains(filename, StringComparer.OrdinalIgnoreCase) != true)
+			Settings.AddPropertyListValue(Name.Compiler_SourceFiles, filename);
 	}
 
 	public void ClearSearchPaths()

@@ -14,6 +14,7 @@ public static class Name
 	public const string AppLocation_QemuX64 = "AppLocation.QemuX64";
 	public const string AppLocation_QemuARM32 = "AppLocation.QemuARM32";
 	public const string AppLocation_QemuARM64 = "AppLocation.QemuARM64";
+	public const string AppLocation_QemuRISCV64 = "AppLocation.QemuRISCV64";
 	public const string AppLocation_QemuBIOS = "AppLocation.QemuBIOS";
 	public const string AppLocation_QemuImg = "AppLocation.QemuImg";
 	public const string AppLocation_VmwarePlayer = "AppLocation.VmwarePlayer";
@@ -63,6 +64,8 @@ public static class Name
 	public const string Emulator_MaxRuntime = "Emulator.MaxRuntime";
 	public const string Emulator_Memory = "Emulator.Memory";
 	public const string Emulator_Network = "Emulator.Network";
+	public const string Emulator_Input = "Emulator.Input";
+	public const string Emulator_DataDisk = "Emulator.DataDisk";
 	public const string Emulator_Serial = "Emulator.Serial";
 	public const string Emulator_Serial_Host = "Emulator.Serial.Host";
 	public const string Emulator_Serial_Pipe = "Emulator.Serial.Pipe";

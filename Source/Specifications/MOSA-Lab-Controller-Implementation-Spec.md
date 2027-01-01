@@ -313,7 +313,7 @@ name=optiplex-780
 mac=84-2b-2b-ad-30-b0
 kind=physical            ; physical | virtual-qemu
 platform=x64                 ; the device's capability ceiling:
-                         ; x86 | x64 | arm32 | arm64 (§13.4)
+                         ; x86 | x64 | arm32 | arm64 | riscv64 (§13.4)
 generation=base          ; base | sandybridge | modern (compiler gen)
 enabled=true
 power=wol+plug           ; see 6.3
@@ -1123,7 +1123,9 @@ Base-profile x86 builds; the Core 2 OptiPlex 780 is not the only x86
 target), and one `qemu-system-x86_64` device covers both x86 and x64
 images. ARM stays **exact-match by the ruling**: AArch32 execution
 on ARMv8 cores exists (the Pi 3s have it) but is not universal
-across ARM64 silicon, so the lab does not assume it. The generation
+across ARM64 silicon, so the lab does not assume it. RISC-V is
+likewise exact-match: MOSA's port is 64-bit only, so there is no
+riscv32 row. The generation
 check is separate and still applies: an x64 Haswell-profile image
 does not run on a Sandy Bridge device — platform says *can execute*,
 generation says *should*.

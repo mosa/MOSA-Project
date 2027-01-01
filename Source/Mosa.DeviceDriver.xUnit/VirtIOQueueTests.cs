@@ -135,20 +135,147 @@ public sealed class VirtIOQueueTests
 	}
 
 	[Fact]
-	public void SecondSubmissionWaitsForCompletion()
+	public void MultipleSubmissionsCompleteOutOfOrderByDescriptorHead()
 	{
 		var allocator = new FakeVirtIOMemoryAllocator();
 		var queue = CreateDisposableQueue(8, allocator, new FakeVirtIOMemoryOrdering());
-		var buffer = new FakeVirtIOMemory(16, 0x1000);
-		var buffers = new[] { new VirtIOQueueBuffer(buffer, 0, 16, false) };
+		var first = new FakeVirtIOMemory(16, 0x1000);
+		var second = new FakeVirtIOMemory(16, 0x2000);
 
-		Assert.True(queue.TrySubmit(buffers, out _));
-		Assert.False(queue.TrySubmit(buffers, out _));
-		Assert.Equal(7, queue.FreeDescriptorCount);
+		Assert.True(queue.TrySubmit(new[] { new VirtIOQueueBuffer(first, 0, 16, true) }, out var firstToken));
+		var firstHead = allocator.Allocations[1].Read16(4);
+		Assert.True(queue.TrySubmit(new[] { new VirtIOQueueBuffer(second, 0, 16, true) }, out var secondToken));
+		var secondHead = allocator.Allocations[1].Read16(6);
+		Assert.Equal(2, queue.OutstandingCount);
+		Assert.Equal(6, queue.FreeDescriptorCount);
+		var used = allocator.Allocations[2];
+		used.Write32(4, secondHead);
+		used.Write32(8, 8);
+		used.Write32(12, firstHead);
+		used.Write32(16, 12);
+		used.Write16(2, 2);
+
+		Assert.True(queue.TryComplete(out var completion));
+		Assert.Equal(secondToken, completion.Token);
+		Assert.Equal(8u, completion.Length);
+		Assert.True(queue.TryComplete(out completion));
+		Assert.Equal(firstToken, completion.Token);
+		Assert.Equal(12u, completion.Length);
+		Assert.Equal(0, queue.OutstandingCount);
+		Assert.Equal(8, queue.FreeDescriptorCount);
 		queue.MarkQuiesced();
 		queue.MarkConfigured();
 		queue.Reset();
 		queue.Dispose();
+	}
+
+	[Fact]
+	public void CallerOwnedQueueSupportsMultipleOutstandingBuffers()
+	{
+		var allocator = new FakeVirtIOMemoryAllocator();
+		var template = new VirtIOQueue(8, allocator, new FakeVirtIOMemoryOrdering());
+		var queue = new VirtIOQueue(8, allocator.Allocations[0], allocator.Allocations[1], allocator.Allocations[2], new FakeVirtIOMemoryOrdering());
+		queue.MarkConfigured();
+		queue.MarkActive();
+		var first = new FakeVirtIOMemory(8, 0x1000);
+		var second = new FakeVirtIOMemory(8, 0x2000);
+
+		Assert.True(queue.TrySubmit(new[] { new VirtIOQueueBuffer(first, 0, 8, true) }, out _));
+		Assert.True(queue.TrySubmit(new[] { new VirtIOQueueBuffer(second, 0, 8, true) }, out _));
+		Assert.Equal(2, queue.OutstandingCount);
+		queue.MarkQuiesced();
+		queue.Reset();
+		queue.Dispose();
+		template.MarkQuiesced();
+		template.Reset();
+		template.Dispose();
+	}
+
+	[Fact]
+	public void DescriptorCapacityStillRejectsExcessSubmissions()
+	{
+		var allocator = new FakeVirtIOMemoryAllocator();
+		var queue = CreateDisposableQueue(2, allocator, new FakeVirtIOMemoryOrdering());
+		var first = new FakeVirtIOMemory(16, 0x1000);
+		var second = new FakeVirtIOMemory(16, 0x2000);
+		var third = new FakeVirtIOMemory(16, 0x3000);
+
+		Assert.True(queue.TrySubmit(new[] { new VirtIOQueueBuffer(first, 0, 16, false) }, out _));
+		Assert.True(queue.TrySubmit(new[] { new VirtIOQueueBuffer(second, 0, 16, false) }, out _));
+		Assert.False(queue.TrySubmit(new[] { new VirtIOQueueBuffer(third, 0, 16, false) }, out _));
+		Assert.Equal(0, queue.FreeDescriptorCount);
+		queue.MarkQuiesced();
+		queue.MarkConfigured();
+		queue.Reset();
+		queue.Dispose();
+	}
+
+	[Fact]
+	public void AvailableAndUsedIndicesWrapWithoutConfusingOutstandingHeads()
+	{
+		var allocator = new FakeVirtIOMemoryAllocator();
+		var queue = CreateDisposableQueue(2, allocator, new FakeVirtIOMemoryOrdering());
+		var available = allocator.Allocations[1];
+		var used = allocator.Allocations[2];
+		available.Write16(2, ushort.MaxValue);
+		used.Write16(2, ushort.MaxValue);
+		typeof(VirtIOQueue).GetField("availableIndex", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).SetValue(queue, ushort.MaxValue);
+		typeof(VirtIOQueue).GetField("lastUsedIndex", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).SetValue(queue, ushort.MaxValue);
+		var first = new FakeVirtIOMemory(8, 0x1000);
+		var second = new FakeVirtIOMemory(8, 0x2000);
+
+		Assert.True(queue.TrySubmit(new[] { new VirtIOQueueBuffer(first, 0, 8, true) }, out var firstToken, out var firstHead));
+		Assert.True(queue.TrySubmit(new[] { new VirtIOQueueBuffer(second, 0, 8, true) }, out var secondToken, out var secondHead));
+		Assert.Equal(1, queue.AvailableIndex);
+		used.Write32(4 + (uint)(ushort.MaxValue % 2) * 8, secondHead);
+		used.Write32(8 + (uint)(ushort.MaxValue % 2) * 8, 8);
+		used.Write32(4, firstHead);
+		used.Write32(8, 8);
+		used.Write16(2, 1);
+
+		Assert.True(queue.TryComplete(out var completion));
+		Assert.Equal(secondToken, completion.Token);
+		Assert.True(queue.TryComplete(out completion));
+		Assert.Equal(firstToken, completion.Token);
+		Assert.Equal(1, queue.LastUsedIndex);
+		queue.MarkQuiesced();
+		queue.Reset();
+		queue.Dispose();
+	}
+
+	[Fact]
+	public void PrePublicationFailureRestoresExactDescriptorOrder()
+	{
+		var allocator = new FakeVirtIOMemoryAllocator();
+		var template = new VirtIOQueue(8, allocator, new FakeVirtIOMemoryOrdering());
+		var available = new FaultInjectingVirtIOMemory(allocator.Allocations[1]);
+		var queue = new VirtIOQueue(8, allocator.Allocations[0], available, allocator.Allocations[2], new FakeVirtIOMemoryOrdering());
+		queue.MarkConfigured();
+		queue.MarkActive();
+		var first = new FakeVirtIOMemory(8, 0x1000);
+		var second = new FakeVirtIOMemory(8, 0x2000);
+		available.ThrowBeforeWriteOffset = 4;
+
+		Assert.Throws<InvalidOperationException>(() => queue.TrySubmit(new[] { new VirtIOQueueBuffer(first, 0, 8, true) }, out _));
+
+		Assert.Equal(8, queue.FreeDescriptorCount);
+		Assert.Equal(0, queue.AvailableIndex);
+		var freeDescriptors = (ushort[])typeof(VirtIOQueue).GetField("freeDescriptors", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(queue);
+		for (var index = 0; index < freeDescriptors.Length; index++)
+			Assert.Equal((ushort)(7 - index), freeDescriptors[index]);
+		available.ThrowBeforeWriteOffset = uint.MaxValue;
+		queue.MarkQuiesced();
+		queue.Reset();
+		queue.MarkConfigured();
+		queue.MarkActive();
+		Assert.True(queue.TrySubmit(new[] { new VirtIOQueueBuffer(second, 0, 8, true) }, out _, out var head));
+		Assert.Equal(0, head);
+		queue.MarkQuiesced();
+		queue.Reset();
+		queue.Dispose();
+		template.MarkQuiesced();
+		template.Reset();
+		template.Dispose();
 	}
 
 	[Fact]
@@ -268,7 +395,7 @@ public sealed class VirtIOQueueTests
 	}
 
 	[Fact]
-	public void MultipleCompletionAdvanceIsRejectedWithoutReleasingDescriptors()
+	public void ExcessiveCompletionAdvanceIsRejectedWithoutReleasingDescriptors()
 	{
 		var allocator = new FakeVirtIOMemoryAllocator();
 		var queue = CreateDisposableQueue(8, allocator, new FakeVirtIOMemoryOrdering());
@@ -410,6 +537,127 @@ public sealed class VirtIOQueueTests
 		queue.Dispose();
 	}
 
+	[Theory]
+	[InlineData(16, 2u)]
+	[InlineData(32, 4u)]
+	[InlineData(32, 8u)]
+	public void CompletionReadFailuresQuarantineWithoutReleasingDescriptors(int width, uint offset)
+	{
+		var allocator = new FakeVirtIOMemoryAllocator();
+		var queue = CreateQueueWithPendingCompletion(allocator, new FakeVirtIOMemoryOrdering(), out var used);
+		if (width == 16)
+			used.ThrowOnRead16Offset = offset;
+		else
+			used.ThrowOnRead32Offset = offset;
+
+		Assert.Throws<InvalidOperationException>(() => queue.TryComplete(out _));
+
+		AssertSingleCompletionQuarantined(queue);
+		queue.MarkQuiesced();
+		queue.Reset();
+		queue.Dispose();
+	}
+
+	[Fact]
+	public void CompletionAcquireFailureQuarantinesWithoutReleasingDescriptors()
+	{
+		var allocator = new FakeVirtIOMemoryAllocator();
+		var ordering = new FaultInjectingOrdering();
+		var queue = CreateQueueWithPendingCompletion(allocator, ordering, out _);
+		ordering.ThrowOnAcquire = true;
+
+		Assert.Throws<InvalidOperationException>(() => queue.TryComplete(out _));
+
+		AssertSingleCompletionQuarantined(queue);
+		queue.MarkQuiesced();
+		queue.Reset();
+		queue.Dispose();
+	}
+
+	[Theory]
+	[InlineData(0)]
+	[InlineData(1)]
+	[InlineData(2)]
+	public void CompletionSynchronizeFailuresQuarantineWithoutReleasingDescriptors(int call)
+	{
+		var allocator = new FakeVirtIOMemoryAllocator();
+		var ordering = new FaultInjectingOrdering();
+		var queue = CreateQueueWithPendingCompletion(allocator, ordering, out _);
+		ordering.ThrowOnSynchronizeCall = call;
+
+		Assert.Throws<InvalidOperationException>(() => queue.TryComplete(out _));
+
+		AssertSingleCompletionQuarantined(queue);
+		queue.MarkQuiesced();
+		queue.Reset();
+		queue.Dispose();
+	}
+
+	[Fact]
+	public void DistinctHeadsInOneObservedBatchCompleteNormally()
+	{
+		var allocator = new FakeVirtIOMemoryAllocator();
+		var queue = CreateDisposableQueue(2, allocator, new FakeVirtIOMemoryOrdering());
+		var first = new FakeVirtIOMemory(16, 0x1000);
+		var second = new FakeVirtIOMemory(16, 0x2000);
+		Assert.True(queue.TrySubmit(new[] { new VirtIOQueueBuffer(first, 0, 16, true) }, out var firstToken, out var firstHead));
+		Assert.True(queue.TrySubmit(new[] { new VirtIOQueueBuffer(second, 0, 16, true) }, out var secondToken, out var secondHead));
+		var used = allocator.Allocations[2];
+		used.Write32(4, firstHead);
+		used.Write32(8, 8);
+		used.Write32(12, secondHead);
+		used.Write32(16, 12);
+		used.Write16(2, 2);
+
+		Assert.True(queue.TryComplete(out var completion));
+		Assert.Equal(firstToken, completion.Token);
+		Assert.True(queue.TryComplete(out completion));
+		Assert.Equal(secondToken, completion.Token);
+		Assert.Equal(0, queue.OutstandingCount);
+		Assert.Equal(2, queue.FreeDescriptorCount);
+		queue.MarkQuiesced();
+		queue.Reset();
+		queue.Dispose();
+	}
+
+	[Fact]
+	public void DuplicateHeadCannotCompleteReusedDescriptorFromSameUsedBatch()
+	{
+		var allocator = new FakeVirtIOMemoryAllocator();
+		var queue = CreateDisposableQueue(2, allocator, new FakeVirtIOMemoryOrdering());
+		var first = new FakeVirtIOMemory(16, 0x1000);
+		var second = new FakeVirtIOMemory(16, 0x2000);
+		var replacement = new FakeVirtIOMemory(16, 0x3000);
+		Assert.True(queue.TrySubmit(new[] { new VirtIOQueueBuffer(first, 0, 16, true) }, out var firstToken, out var firstHead));
+		Assert.True(queue.TrySubmit(new[] { new VirtIOQueueBuffer(second, 0, 16, true) }, out _, out var secondHead));
+		Assert.NotEqual(firstHead, secondHead);
+		var used = allocator.Allocations[2];
+		used.Write32(4, firstHead);
+		used.Write32(8, 8);
+		used.Write32(12, firstHead);
+		used.Write32(16, 8);
+		used.Write16(2, 2);
+
+		Assert.True(queue.TryComplete(out var completion));
+		Assert.Equal(firstToken, completion.Token);
+		Assert.Equal((ushort)1, queue.LastUsedIndex);
+		Assert.True(queue.TrySubmit(new[] { new VirtIOQueueBuffer(replacement, 0, 16, true) }, out var replacementToken, out var replacementHead));
+		Assert.Equal(firstHead, replacementHead);
+		Assert.NotEqual(firstToken, replacementToken);
+
+		var error = Assert.Throws<InvalidOperationException>(() => queue.TryComplete(out _));
+		Assert.Contains("duplicate", error.Message, StringComparison.OrdinalIgnoreCase);
+
+		Assert.True(queue.IsFailed);
+		Assert.Equal(2, queue.OutstandingCount);
+		Assert.Equal(0, queue.FreeDescriptorCount);
+		Assert.Equal((ushort)1, queue.LastUsedIndex);
+		AssertResetRequired(queue);
+		queue.MarkQuiesced();
+		queue.Reset();
+		queue.Dispose();
+	}
+
 	[Fact]
 	public void DescriptorBufferEndpointOverflowIsRejectedWithoutUnderflow()
 	{
@@ -473,7 +721,35 @@ public sealed class VirtIOQueueTests
 		Assert.Equal(1, allocator.Allocations[2].DisposeAttempts);
 	}
 
-	private static VirtIOQueue CreateDisposableQueue(ushort size, FakeVirtIOMemoryAllocator allocator, FakeVirtIOMemoryOrdering ordering)
+	private static VirtIOQueue CreateQueueWithPendingCompletion(FakeVirtIOMemoryAllocator allocator, IVirtIOMemoryOrdering ordering, out FakeVirtIOMemory used)
+	{
+		var queue = CreateDisposableQueue(8, allocator, ordering);
+		var buffer = new FakeVirtIOMemory(16, 0x1000);
+		Assert.True(queue.TrySubmit(new[] { new VirtIOQueueBuffer(buffer, 0, 16, true) }, out _));
+		var head = allocator.Allocations[1].Read16(4);
+		used = allocator.Allocations[2];
+		used.Write32(4, head);
+		used.Write32(8, 16);
+		used.Write16(2, 1);
+		return queue;
+	}
+
+	private static void AssertSingleCompletionQuarantined(VirtIOQueue queue)
+	{
+		Assert.True(queue.IsFailed);
+		AssertResetRequired(queue);
+		Assert.Equal(1, queue.OutstandingCount);
+		Assert.Equal(7, queue.FreeDescriptorCount);
+		Assert.Equal((ushort)0, queue.LastUsedIndex);
+	}
+
+	private static void AssertResetRequired(VirtIOQueue queue)
+	{
+		var error = Assert.Throws<InvalidOperationException>(() => queue.TryComplete(out _));
+		Assert.Contains("reset", error.Message, StringComparison.OrdinalIgnoreCase);
+	}
+
+	private static VirtIOQueue CreateDisposableQueue(ushort size, FakeVirtIOMemoryAllocator allocator, IVirtIOMemoryOrdering ordering)
 	{
 		var queue = new VirtIOQueue(size, allocator, ordering);
 		queue.MarkConfigured();
@@ -496,7 +772,21 @@ public sealed class VirtIOQueueTests
 
 	private sealed class FaultInjectingOrdering : IVirtIOMemoryOrdering
 	{
+		private int throwOnSynchronizeCall = -1;
+		private int synchronizeCallCount;
+
 		public bool ThrowOnRelease { get; set; }
+
+		public bool ThrowOnAcquire { get; set; }
+
+		public int ThrowOnSynchronizeCall
+		{
+			set
+			{
+				throwOnSynchronizeCall = value;
+				synchronizeCallCount = 0;
+			}
+		}
 
 		public void Release()
 		{
@@ -506,8 +796,20 @@ public sealed class VirtIOQueueTests
 			throw new InvalidOperationException("Injected release failure");
 		}
 
-		public void Acquire() { }
+		public void Acquire()
+		{
+			if (!ThrowOnAcquire)
+				return;
+			ThrowOnAcquire = false;
+			throw new InvalidOperationException("Injected acquire failure");
+		}
 
-		public void Synchronize(IVirtIOMemory memory, VirtIODmaDirection direction) { }
+		public void Synchronize(IVirtIOMemory memory, VirtIODmaDirection direction)
+		{
+			if (throwOnSynchronizeCall < 0 || synchronizeCallCount++ != throwOnSynchronizeCall)
+				return;
+			throwOnSynchronizeCall = -1;
+			throw new InvalidOperationException("Injected synchronization failure");
+		}
 	}
 }

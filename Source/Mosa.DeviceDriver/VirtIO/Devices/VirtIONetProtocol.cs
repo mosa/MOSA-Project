@@ -6,7 +6,7 @@ namespace Mosa.DeviceDriver.VirtIO.Devices;
 
 /// <summary>
 /// Transport-neutral VirtIO network protocol with no offload features.
-/// TX is synchronous; RX uses one owned buffer at a time.
+/// TX is synchronous; RX uses a fixed pool of independently reposted buffers.
 /// </summary>
 public sealed class VirtIONetProtocol : IVirtIONetDeviceProtocol
 {
@@ -14,6 +14,7 @@ public sealed class VirtIONetProtocol : IVirtIONetDeviceProtocol
 	public const uint HeaderSize = 12;
 	public const uint MaximumPacketSize = 1514;
 	public const uint ReceiveBufferSize = HeaderSize + MaximumPacketSize;
+	public const ushort ReceiveBufferCount = 8;
 	private const ushort ReceiveQueueIndex = 0;
 	private const ushort TransmitQueueIndex = 1;
 
@@ -25,9 +26,12 @@ public sealed class VirtIONetProtocol : IVirtIONetDeviceProtocol
 	private readonly object sync = new object();
 	private VirtIODeviceQueue receiveQueue;
 	private VirtIODeviceQueue transmitQueue;
-	private IVirtIOMemory receiveMemory;
+	private readonly IVirtIOMemory[] receiveBuffers = new IVirtIOMemory[ReceiveBufferCount];
+	private readonly IVirtIOMemory[] headBuffers = new IVirtIOMemory[ReceiveBufferCount];
+	private readonly int[] headSlots = new int[ReceiveBufferCount];
+	private readonly uint[] receiveTokens = new uint[ReceiveBufferCount];
+	private readonly bool[] receivePending = new bool[ReceiveBufferCount];
 	private IVirtIOMemory transmitMemory;
-	private bool receivePending;
 	private bool initializationAttempted;
 	private bool initialized;
 	private bool disposed;
@@ -46,6 +50,8 @@ public sealed class VirtIONetProtocol : IVirtIONetDeviceProtocol
 		if (completionWaitIterations == 0)
 			throw new ArgumentOutOfRangeException(nameof(completionWaitIterations));
 		this.completionWaitIterations = completionWaitIterations;
+		for (var index = 0; index < ReceiveBufferCount; index++)
+			headSlots[index] = -1;
 	}
 
 	public byte[] MACAddress
@@ -81,7 +87,7 @@ public sealed class VirtIONetProtocol : IVirtIONetDeviceProtocol
 				features.Set(MacFeature);
 				device.Initialize(features, current =>
 				{
-					current.CreateQueue(ReceiveQueueIndex, allocator, ordering);
+					current.CreateQueue(ReceiveQueueIndex, allocator, ordering, ReceiveBufferCount);
 					current.CreateQueue(TransmitQueueIndex, allocator, ordering);
 					receiveQueue = FindQueue(current, ReceiveQueueIndex);
 					transmitQueue = FindQueue(current, TransmitQueueIndex);
@@ -89,20 +95,13 @@ public sealed class VirtIONetProtocol : IVirtIONetDeviceProtocol
 				var negotiatedMac = new byte[6];
 				if (!VirtIOConfiguration.TryReadBytes(device.Transport, 0, negotiatedMac))
 					throw new InvalidOperationException("VirtIO network MAC configuration did not stabilize");
-				receiveMemory = allocator.Allocate(ReceiveBufferSize, 16);
-				try
-				{
-					transmitMemory = allocator.Allocate(ReceiveBufferSize, 16);
-				}
-				catch
-				{
-					receiveMemory.Dispose();
-					receiveMemory = null;
-					throw;
-				}
+				for (var index = 0; index < ReceiveBufferCount; index++)
+					receiveBuffers[index] = allocator.Allocate(ReceiveBufferSize, 16);
+				transmitMemory = allocator.Allocate(ReceiveBufferSize, 16);
 				macAddress = negotiatedMac;
 				initialized = true;
-				PostReceiveBuffer();
+				for (var index = 0; index < ReceiveBufferCount; index++)
+					PostReceiveBuffer(index);
 			}
 			catch
 			{
@@ -110,6 +109,7 @@ public sealed class VirtIONetProtocol : IVirtIONetDeviceProtocol
 				transmitQueue = null;
 				macAddress = null;
 				initialized = false;
+				ClearReceiveAssociations();
 				device.Abort();
 				throw;
 			}
@@ -149,12 +149,20 @@ public sealed class VirtIONetProtocol : IVirtIONetDeviceProtocol
 			{
 				if (!receiveQueue.Queue.TryComplete(out var completion))
 					return 0;
-				receivePending = false;
-				var numBuffers = receiveMemory.Read16(10);
-				// Older QEMU versions leave num_buffers zero when mergeable RX is
-				// not negotiated. This driver posts one descriptor for the complete
-				// packet, so zero is equivalent to one only in this non-mergeable mode.
-				// Explicit multi-buffer counts remain invalid and quarantine the device.
+				var head = completion.DescriptorHead;
+				if (head >= ReceiveBufferCount)
+					throw new InvalidOperationException("VirtIO network completion has an invalid descriptor head");
+				var slot = headSlots[head];
+				var memory = headBuffers[head];
+				if (slot < 0 || memory == null || !receivePending[slot] || completion.Token != receiveTokens[slot])
+					throw new InvalidOperationException("VirtIO network completion does not match a posted receive buffer");
+				headBuffers[head] = null;
+				headSlots[head] = -1;
+				receivePending[slot] = false;
+				receiveTokens[slot] = 0;
+				var numBuffers = memory.Read16(10);
+				// Mergeable RX is not negotiated. Zero is accepted for older QEMU;
+				// explicit multi-buffer packets remain invalid.
 				if (numBuffers > 1)
 					throw new InvalidOperationException("VirtIO network packet used an unsupported number of receive buffers");
 				if (completion.Length < HeaderSize || completion.Length > ReceiveBufferSize)
@@ -163,8 +171,8 @@ public sealed class VirtIONetProtocol : IVirtIONetDeviceProtocol
 				var result = packetLength > (uint)packet.Length ? -1 : (int)packetLength;
 				if (result >= 0)
 					for (var index = 0u; index < packetLength; index++)
-						packet[index] = receiveMemory.Read8(HeaderSize + index);
-				PostReceiveBuffer();
+						packet[index] = memory.Read8(HeaderSize + index);
+				PostReceiveBuffer(slot);
 				return result;
 			}
 			catch
@@ -200,12 +208,13 @@ public sealed class VirtIONetProtocol : IVirtIONetDeviceProtocol
 			}
 
 			var success = true;
-			success &= TryDisposeMemory(ref receiveMemory, "receive", ref error);
+			for (var index = 0; index < ReceiveBufferCount; index++)
+				success &= TryDisposeMemory(ref receiveBuffers[index], "receive", ref error);
 			success &= TryDisposeMemory(ref transmitMemory, "transmit", ref error);
 			if (success)
 			{
 				disposed = true;
-				receivePending = false;
+				ClearReceiveAssociations();
 				initialized = false;
 			}
 			return success;
@@ -229,18 +238,22 @@ public sealed class VirtIONetProtocol : IVirtIONetDeviceProtocol
 		}
 	}
 
-	private void PostReceiveBuffer()
+	private void PostReceiveBuffer(int slot)
 	{
-		if (receivePending)
+		if (receivePending[slot])
 			throw new InvalidOperationException("VirtIO receive buffer is already pending");
-		receiveMemory.Clear();
-		var buffers = new[] { new VirtIOQueueBuffer(receiveMemory, 0, ReceiveBufferSize, true) };
+		var memory = receiveBuffers[slot];
+		memory.Clear();
+		var buffers = new[] { new VirtIOQueueBuffer(memory, 0, ReceiveBufferSize, true) };
 		try
 		{
-			if (!receiveQueue.Queue.TrySubmit(buffers, out _))
-				throw new InvalidOperationException("VirtIO receive queue cannot accept a buffer");
+			if (!receiveQueue.Queue.TrySubmit(buffers, out var token, out var head) || head >= ReceiveBufferCount || headBuffers[head] != null)
+				throw new InvalidOperationException("VirtIO receive queue cannot accept a buffer with a unique descriptor head");
+			headBuffers[head] = memory;
+			headSlots[head] = slot;
+			receiveTokens[slot] = token;
+			receivePending[slot] = true;
 			device.Notify(ReceiveQueueIndex);
-			receivePending = true;
 		}
 		catch
 		{
@@ -248,6 +261,17 @@ public sealed class VirtIONetProtocol : IVirtIONetDeviceProtocol
 			// the common device as well so no other queue reuses related resources.
 			device.Abort();
 			throw;
+		}
+	}
+
+	private void ClearReceiveAssociations()
+	{
+		for (var index = 0; index < ReceiveBufferCount; index++)
+		{
+			headBuffers[index] = null;
+			headSlots[index] = -1;
+			receiveTokens[index] = 0;
+			receivePending[index] = false;
 		}
 	}
 
@@ -261,8 +285,11 @@ public sealed class VirtIONetProtocol : IVirtIONetDeviceProtocol
 
 	private void EnsureActive()
 	{
-		if (!initialized || !device.IsActive || receiveQueue == null || transmitQueue == null || receiveMemory == null || transmitMemory == null)
+		if (!initialized || !device.IsActive || receiveQueue == null || transmitQueue == null || transmitMemory == null)
 			throw new InvalidOperationException("VirtIO network protocol is not active");
+		for (var index = 0; index < ReceiveBufferCount; index++)
+			if (receiveBuffers[index] == null)
+				throw new InvalidOperationException("VirtIO network protocol is not active");
 	}
 
 	private void ThrowIfDisposed()

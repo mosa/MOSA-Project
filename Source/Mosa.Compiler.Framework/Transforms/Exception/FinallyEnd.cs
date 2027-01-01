@@ -81,10 +81,11 @@ public sealed class FinallyEnd : BaseExceptionTransform
 		context.SetInstruction(IR.BranchObject, ConditionCode.NotEqual, null, exceptionVirtualRegister, Operand.NullObject, exceptionCallBlock.Block);
 		context.AppendInstruction(IR.Jmp, newBlocks[1].Block);
 
+		var exceptionHandler = exceptionManager.RequireExceptionHandler(transform.Compiler);
 		exceptionCallBlock.AppendInstruction(IR.MoveObject, transform.ExceptionRegister, exceptionVirtualRegister);
-		exceptionCallBlock.AppendInstruction(IR.CallStatic, null, Operand.CreateLabel(exceptionManager.ExceptionHandler, transform.Is32BitPlatform));
+		exceptionCallBlock.AppendInstruction(IR.CallStatic, null, Operand.CreateLabel(exceptionHandler, transform.Is32BitPlatform));
 
-		transform.MethodScanner.MethodInvoked(exceptionManager.ExceptionHandler, transform.Method);
+		transform.MethodScanner.MethodInvoked(exceptionHandler, transform.Method);
 
 		if (targets != null)
 		{

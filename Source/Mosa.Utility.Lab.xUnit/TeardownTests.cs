@@ -222,6 +222,18 @@ public class TeardownTests
 		}
 	}
 
+	[Fact]
+	public void UnixSocketFallbackHonorsPlatformPathLimit()
+	{
+		if (OperatingSystem.IsWindows())
+			return;
+
+		var shortPath = Path.Combine(Path.GetTempPath(), "m.sock");
+		var longPath = Path.Combine(Path.GetTempPath(), new string('x', 200), "qemu-qmp.sock");
+		Assert.True(QemuDevice.CanUseUnixSocket(shortPath));
+		Assert.False(QemuDevice.CanUseUnixSocket(longPath));
+	}
+
 	[QemuFact]
 	public void LabShutdownEndsRunningQemuProcess()
 	{

@@ -63,6 +63,7 @@
 								<Label>x86</Label>
 								<Label>x64</Label>
 								<Label>ARM32</Label>
+								<Label>RISCV64</Label>
 							</ComboBox>
 							<Label Margin="0,40, 0, 0">Image Format:</Label>
 							<ComboBox FontSize="12" SelectedIndex="0" HorizontalContentAlignment="Center" Name="ImgCmb" Margin="105,40, 0, 0" Width="195" BorderBrush="LightGray">
@@ -70,6 +71,7 @@
 								<Label>Microsoft (.vhd)</Label>
 								<Label>VirtualBox (.vdi)</Label>
 								<Label>VMware (.vmdk)</Label>
+								<Label>Direct kernel (.elf)</Label>
 							</ComboBox>
 							<Label Margin="0,80, 0, 0">Emulator:</Label>
 							<ComboBox FontSize="12" SelectedIndex="0" HorizontalContentAlignment="Center" Name="EmuCmb" Margin="105,80, 0, 0" Width="195" BorderBrush="LightGray">
@@ -90,7 +92,28 @@
 								<Label>Intel E1000E (82574L)</Label>
 								<Label>VirtIO-Net</Label>
 								<Label>VMware VMXNET3</Label>
+								<Label>VirtIO-Net MMIO</Label>
 							</ComboBox>
+						</Grid>
+					</Border>
+
+					<Border Name="RiscVBox" Margin="461,322" BorderBrush="LightGray" BorderThickness="1" CornerRadius="3" Padding="4" Width="315" Height="184" VerticalAlignment="Top" HorizontalAlignment="Left">
+						<Grid Margin="0,4,0,4">
+							<Label>RISC-V graphics:</Label>
+							<ComboBox FontSize="12" SelectedIndex="0" Name="RiscVGraphicsCmb" Margin="105,0,0,0" Width="195" BorderBrush="LightGray">
+								<Label>None (console)</Label>
+								<Label>ramfb (GUI)</Label>
+							</ComboBox>
+							<Label Margin="0,40,0,0">RISC-V input:</Label>
+							<ComboBox FontSize="12" SelectedIndex="0" Name="RiscVInputCmb" Margin="105,40,0,0" Width="195" BorderBrush="LightGray">
+								<Label>None</Label>
+								<Label>VirtIO keyboard/mouse</Label>
+							</ComboBox>
+							<Label Margin="0,80,0,0">Read-only data disk:</Label>
+							<TextBox FontSize="12" Name="RiscVDataDiskTxt" Margin="105,80,0,0" Width="150" BorderBrush="LightGray" />
+							<Button FontSize="12" Name="RiscVDataDiskBtn" Click="RiscVDataDiskBtn_OnClick" Margin="260,80,0,0" Width="45">...</Button>
+							<Label Margin="0,120,0,0">Guest boot options:</Label>
+							<TextBox FontSize="12" Name="RiscVBootOptionsTxt" Margin="105,120,0,0" Width="195" BorderBrush="LightGray" />
 						</Grid>
 					</Border>
 
@@ -161,6 +184,7 @@
 							<Label Margin="0,80, 0, 0">Firmware:</Label>
 							<ComboBox FontSize="12" SelectedIndex="0" HorizontalContentAlignment="Center" Name="FrmCmb" Margin="85,80, 0, 0" Width="146" BorderBrush="LightGray">
 								<Label>BIOS</Label>
+								<Label>None (OpenSBI)</Label>
 							</ComboBox>
 						</Grid>
 					</Border>

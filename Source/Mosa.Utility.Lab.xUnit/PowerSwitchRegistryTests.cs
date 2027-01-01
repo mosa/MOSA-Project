@@ -327,7 +327,8 @@ public class PowerSwitchRegistryTests
 					context.Response.Close();
 				}
 			}
-			catch (Exception exception) when (Volatile.Read(ref stopping) && exception is HttpListenerException or ObjectDisposedException)
+			catch (Exception exception) when (Volatile.Read(ref stopping)
+				&& exception is HttpListenerException or ObjectDisposedException or InvalidOperationException)
 			{
 			}
 		}

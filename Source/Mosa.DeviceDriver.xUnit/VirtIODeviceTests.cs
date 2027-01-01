@@ -184,6 +184,26 @@ public sealed class VirtIODeviceTests
 		Assert.All(transport.Allocations, allocation => Assert.True(allocation.Disposed));
 	}
 
+	[Fact]
+	public void ExplicitQueueSizeIsValidatedAgainstDeviceMaximum()
+	{
+		var transport = new FakeVirtIOTransport();
+		var wait = new FakeVirtIOInitializationWait();
+		var device = new VirtIODevice(transport, wait, 16);
+		device.Reset();
+		device.Initialize(CreateFeatures(VirtIODevice.Version1Feature), current =>
+			Assert.Equal(4, current.CreateQueue(0, new FakeVirtIOMemoryAllocator(), new FakeVirtIOMemoryOrdering(), 4).Size));
+		Assert.Contains("configure:0:4", transport.Operations);
+		device.Dispose();
+
+		var invalidTransport = new FakeVirtIOTransport();
+		var invalidDevice = new VirtIODevice(invalidTransport, new FakeVirtIOInitializationWait(), 16);
+		invalidDevice.Reset();
+		Assert.Throws<ArgumentOutOfRangeException>(() => invalidDevice.Initialize(CreateFeatures(VirtIODevice.Version1Feature), current =>
+			current.CreateQueue(0, new FakeVirtIOMemoryAllocator(), new FakeVirtIOMemoryOrdering(), 16)));
+		invalidDevice.Dispose();
+	}
+
 	private static VirtIODevice CreateInitializedDevice(FakeVirtIOTransport transport, FakeVirtIOInitializationWait wait)
 	{
 		var device = new VirtIODevice(transport, wait);
@@ -307,6 +327,12 @@ public sealed class VirtIODeviceTests
 		public uint ReadConfig32(uint offset) => 0;
 
 		public ulong ReadConfig64(uint offset) => 0;
+
+		public void WriteConfig8(uint offset, byte value) { }
+
+		public void WriteConfig16(uint offset, ushort value) { }
+
+		public void WriteConfig32(uint offset, uint value) { }
 
 		public uint ReadInterruptStatus() => 0;
 

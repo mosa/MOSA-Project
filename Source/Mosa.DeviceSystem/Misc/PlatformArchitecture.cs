@@ -14,5 +14,6 @@ public enum PlatformArchitecture
 	ARM32 = 1 << 2,
 	ARM64 = 1 << 3,
 	ARM = ARM32 | ARM64,
-	All = X86AndX64 | ARM
+	RISCV64 = 1 << 4,
+	All = X86AndX64 | ARM | RISCV64
 }

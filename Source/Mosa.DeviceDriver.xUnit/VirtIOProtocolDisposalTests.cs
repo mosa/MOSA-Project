@@ -26,7 +26,7 @@ public sealed class VirtIOProtocolDisposalTests
 	}
 
 	[Fact]
-	public void NetworkDisposalAttemptsBothBuffersAndRetriesOnlyFailedRelease()
+	public void NetworkDisposalAttemptsEveryPayloadBufferAndRetriesOnlyFailedRelease()
 	{
 		var fixture = new NetworkFixture();
 		fixture.Protocol.Initialize();
@@ -36,13 +36,14 @@ public sealed class VirtIOProtocolDisposalTests
 		Assert.False(fixture.Protocol.TryDispose(out var error));
 		Assert.Contains("receive", error, StringComparison.OrdinalIgnoreCase);
 		Assert.False(allocations[6].Disposed);
-		Assert.True(allocations[7].Disposed);
 		Assert.All(allocations.GetRange(0, 6), memory => Assert.True(memory.Disposed));
+		Assert.All(allocations.GetRange(7, allocations.Count - 7), memory => Assert.True(memory.Disposed));
 
 		Assert.True(fixture.Protocol.TryDispose(out error), error);
 		Assert.True(allocations[6].Disposed);
 		Assert.Equal(2, allocations[6].DisposeAttempts);
 		Assert.Equal(1, allocations[7].DisposeAttempts);
+		Assert.Equal(1, allocations[^1].DisposeAttempts);
 	}
 
 	[Fact]
@@ -75,8 +76,7 @@ public sealed class VirtIOProtocolDisposalTests
 		Assert.False(fixture.Protocol.TryDispose(out var error));
 
 		Assert.False(string.IsNullOrEmpty(error));
-		Assert.False(allocations[6].Disposed);
-		Assert.False(allocations[7].Disposed);
+		Assert.All(allocations.GetRange(6, allocations.Count - 6), memory => Assert.False(memory.Disposed));
 		Assert.True(fixture.Protocol.TryDispose(out error), error);
 		Assert.All(allocations, memory => Assert.True(memory.Disposed));
 		Assert.Equal(2, allocations[0].DisposeAttempts);

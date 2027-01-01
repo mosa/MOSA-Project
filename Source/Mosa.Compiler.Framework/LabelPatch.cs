@@ -1,6 +1,7 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using Mosa.Compiler.Common;
+using Mosa.Compiler.Framework.Linker;
 
 namespace Mosa.Compiler.Framework;
 
@@ -83,6 +84,31 @@ internal class LabelPatch
 				instruction = stream.Read32();
 				stream.Position = Position;
 				stream.Write32((instruction & unchecked((int)0xFF00001F)) | (((int)(relOffset >> 2) & 0x7FFFF) << 5));
+				break;
+
+			case LabelPatchType.Patch_RISCV64Branch:
+			case LabelPatchType.Patch_RISCV64Jump:
+				stream.Position = Position;
+				instruction = stream.Read32();
+				var patched = Type == LabelPatchType.Patch_RISCV64Branch
+					? RISCV64Encoding.EncodeBranch((uint)instruction, relOffset)
+					: RISCV64Encoding.EncodeJump((uint)instruction, relOffset);
+				stream.Position = Position;
+				stream.Write32(patched);
+				break;
+
+			case LabelPatchType.Patch_RISCV64PCRelHi20:
+				stream.Position = Position;
+				instruction = stream.Read32();
+				stream.Position = Position;
+				stream.Write32(RISCV64Encoding.EncodeUpperImmediate((uint)instruction, relOffset));
+				break;
+
+			case LabelPatchType.Patch_RISCV64PCRelLo12I:
+				stream.Position = Position;
+				instruction = stream.Read32();
+				stream.Position = Position;
+				stream.Write32(RISCV64Encoding.EncodeLowerImmediate((uint)instruction, labelPosition - BitPosition));
 				break;
 		}
 

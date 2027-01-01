@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup><AssemblyName>Mosa.Plug.Korlib.riscv64</AssemblyName></PropertyGroup>
+	<Import Project="../Mosa.BareMetal.targets" />
+	<ItemGroup>
+		<ProjectReference Include="..\Mosa.Runtime.RISCV64\Mosa.Runtime.RISCV64.csproj" />
+	</ItemGroup>
+</Project>

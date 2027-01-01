@@ -72,21 +72,41 @@ public sealed class QemuDevice : IDisposable
 		return port;
 	}
 
+	internal static bool CanUseUnixSocket(string path)
+	{
+		if (OperatingSystem.IsWindows())
+			return false;
+		try
+		{
+			_ = new UnixDomainSocketEndPoint(path);
+			return true;
+		}
+		catch (ArgumentOutOfRangeException)
+		{
+			return false;
+		}
+	}
+
 	public void Start(LabHost host, string artifactPath, string serialLogPath)
 	{
 		var config = device.Config ?? throw new LabException("bad-config", device.ConfigError ?? "The device has no usable configuration.");
 
 		Directory.CreateDirectory(device.InstanceFolder);
 
-		if (OperatingSystem.IsWindows())
+		var serialSocketPath = Path.Combine(device.InstanceFolder, "qemu-serial.sock");
+		var qmpSocketPath = Path.Combine(device.InstanceFolder, "qemu-qmp.sock");
+		if (!OperatingSystem.IsWindows() && CanUseUnixSocket(serialSocketPath) && CanUseUnixSocket(qmpSocketPath))
 		{
-			SerialPort = FreePort();
-			qmp = new QmpClient();
+			SerialSocketPath = serialSocketPath;
+			qmp = new QmpClient(qmpSocketPath);
 		}
 		else
 		{
-			SerialSocketPath = Path.Combine(device.InstanceFolder, "qemu-serial.sock");
-			qmp = new QmpClient(Path.Combine(device.InstanceFolder, "qemu-qmp.sock"));
+			// Unix domain socket paths are bounded (108 bytes including the
+			// terminator on Linux). Long lab homes must remain usable; TCP
+			// endpoints are recorded and understood by reconciliation too.
+			SerialPort = FreePort();
+			qmp = new QmpClient();
 		}
 
 		var gdbPort = config.QemuGdb switch

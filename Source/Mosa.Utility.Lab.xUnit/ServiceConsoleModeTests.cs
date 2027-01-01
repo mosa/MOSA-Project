@@ -166,8 +166,17 @@ public class ServiceConsoleModeTests
 		var clock = Stopwatch.StartNew();
 		using var process = Start("-shutdown", "-host", "127.0.0.1", "-port", UnusedPort().ToString());
 		await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(4));
-		Assert.Equal(0, process.ExitCode);
+		var error = await process.StandardError.ReadToEndAsync();
+		Assert.True(process.ExitCode == 0, $"Shutdown exited with {process.ExitCode}: {error}");
 		Assert.True(clock.Elapsed < TimeSpan.FromSeconds(4));
+	}
+
+	[Fact]
+	public async Task ShutdownTreatsConnectTimeoutAsAbsentService()
+	{
+		// TEST-NET-1 is reserved for documentation and does not provide a Lab
+		// service. The one-second connect budget must expire before this returns.
+		Assert.Equal(0, await Program.ShutdownAsync("192.0.2.1", 65000).WaitAsync(TimeSpan.FromSeconds(4)));
 	}
 
 	[Fact]
@@ -265,6 +274,91 @@ public class ServiceConsoleModeTests
 		{
 			if (Directory.Exists(home))
 				Directory.Delete(home, true);
+		}
+	}
+
+	[Fact]
+	public async Task ShutdownWaitsForDelayedAcknowledgement()
+	{
+		var listener = new TcpListener(IPAddress.Loopback, 0);
+		listener.Start();
+		var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+		var server = Task.Run(async () =>
+		{
+			using var client = await listener.AcceptTcpClientAsync();
+			var stream = client.GetStream();
+			await stream.WriteAsync("* lab ready tool=Lab version=1 instance=test home=home port=1\n"u8.ToArray());
+			using var reader = new StreamReader(stream);
+			Assert.Equal("shutdown", await reader.ReadLineAsync());
+			await Task.Delay(1500);
+			await stream.WriteAsync("OK lab shutting-down\n"u8.ToArray());
+		});
+
+		try
+		{
+			Assert.Equal(0, await Program.ShutdownAsync("127.0.0.1", port));
+			await server.WaitAsync(TimeSpan.FromSeconds(5));
+		}
+		finally
+		{
+			listener.Stop();
+		}
+	}
+
+	[Fact]
+	public async Task ShutdownRejectsConnectedServiceWithoutAcknowledgement()
+	{
+		var listener = new TcpListener(IPAddress.Loopback, 0);
+		listener.Start();
+		var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+		var server = Task.Run(async () =>
+		{
+			using var client = await listener.AcceptTcpClientAsync();
+			var stream = client.GetStream();
+			await stream.WriteAsync("* lab ready tool=Lab version=1 instance=test home=home port=1\n"u8.ToArray());
+			using var reader = new StreamReader(stream);
+			Assert.Equal("shutdown", await reader.ReadLineAsync());
+			await Task.Delay(TimeSpan.FromSeconds(6));
+		});
+
+		try
+		{
+			Assert.Equal(2, await Program.ShutdownAsync("127.0.0.1", port));
+		}
+		finally
+		{
+			listener.Stop();
+			await server.WaitAsync(TimeSpan.FromSeconds(10));
+		}
+	}
+
+	[Theory]
+	[InlineData("ERR shutdown rejected\n", 2)]
+	[InlineData("", 2)]
+	public async Task ShutdownRejectsErrorOrMissingAcknowledgement(string response, int expected)
+	{
+		var listener = new TcpListener(IPAddress.Loopback, 0);
+		listener.Start();
+		var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+		var server = Task.Run(async () =>
+		{
+			using var client = await listener.AcceptTcpClientAsync();
+			var stream = client.GetStream();
+			await stream.WriteAsync("* lab ready tool=Lab version=1 instance=test home=home port=1\n"u8.ToArray());
+			using var reader = new StreamReader(stream);
+			Assert.Equal("shutdown", await reader.ReadLineAsync());
+			if (response.Length != 0)
+				await stream.WriteAsync(System.Text.Encoding.ASCII.GetBytes(response));
+		});
+
+		try
+		{
+			Assert.Equal(expected, await Program.ShutdownAsync("127.0.0.1", port));
+			await server.WaitAsync(TimeSpan.FromSeconds(5));
+		}
+		finally
+		{
+			listener.Stop();
 		}
 	}
 

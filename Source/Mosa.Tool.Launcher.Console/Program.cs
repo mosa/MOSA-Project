@@ -97,7 +97,8 @@ internal static class Program
 	{
 		mosaSettings.LauncherExit = true;
 		mosaSettings.LauncherStart = true;
-		mosaSettings.EmulatorDisplay = true;
+		mosaSettings.EmulatorDisplay = !mosaSettings.Platform.Equals("RISCV64", StringComparison.OrdinalIgnoreCase) ||
+			mosaSettings.EmulatorGraphics.Equals("ramfb", StringComparison.OrdinalIgnoreCase) && !mosaSettings.LauncherTest;
 	}
 
 	private static void OutputStatus(string status)

@@ -8,12 +8,12 @@ public static class Program
 	{
 		if (args.Length != 0 && (args.Length != 2 || args[0] != "--architecture"))
 		{
-			Console.Error.WriteLine("Usage: Mosa.Utility.SourceCodeGenerator [--architecture IR|x86|x64|ARM32|ARM64]");
+			Console.Error.WriteLine("Usage: Mosa.Utility.SourceCodeGenerator [--architecture IR|x86|x64|ARM32|ARM64|RISCV64]");
 			return 1;
 		}
 
 		var architecture = args.Length == 0 ? "all" : args[1].ToLowerInvariant();
-		if (architecture is not ("all" or "ir" or "x86" or "x64" or "arm32" or "arm64") || (args.Length != 0 && architecture == "all"))
+		if (architecture is not ("all" or "ir" or "x86" or "x64" or "arm32" or "arm64" or "riscv64") || (args.Length != 0 && architecture == "all"))
 		{
 			Console.Error.WriteLine($"Unknown architecture: {args[1]}");
 			return 1;
@@ -27,6 +27,7 @@ public static class Program
 		if (architecture is "all" or "x64") GenerateX64(dataPath, targetPath);
 		if (architecture is "all" or "arm32") GenerateARM32(dataPath, targetPath);
 		if (architecture is "all" or "arm64") GenerateARM64(dataPath, targetPath);
+		if (architecture is "all" or "riscv64") GenerateRISCV64(dataPath, targetPath);
 		return 0;
 	}
 
@@ -309,6 +310,24 @@ public static class Program
 			Path.Combine(targetPath, @"Mosa.Compiler.ARM64/Instructions"),
 			"Mosa.Compiler.ARM64",
 			"ARM64Instruction")
+			.Execute();
+	}
+
+	private static void GenerateRISCV64(string dataPath, string targetPath)
+	{
+		new BuildInstructionList(
+			Path.Combine(dataPath, @"RISCV64-Instructions.json"),
+			Path.Combine(targetPath, @"Mosa.Compiler.RISCV64/"),
+			"RISCV64.cs",
+			"RISCV64",
+			"RISCV64")
+			.Execute();
+
+		new BuildInstructionFiles(
+			Path.Combine(dataPath, @"RISCV64-Instructions.json"),
+			Path.Combine(targetPath, @"Mosa.Compiler.RISCV64/Instructions"),
+			"Mosa.Compiler.RISCV64",
+			"RISCV64Instruction")
 			.Execute();
 	}
 }
