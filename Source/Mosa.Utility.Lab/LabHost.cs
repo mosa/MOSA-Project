@@ -22,6 +22,7 @@ public sealed class LabHost : IDisposable
 	private System.Net.Sockets.TcpListener listener;
 	private int nextSessionId;
 	private int runSequence;
+	private int shutdownRequested;
 
 	private bool disposed;
 	private bool ownsInstanceRecord;
@@ -804,6 +805,8 @@ public sealed class LabHost : IDisposable
 				RequestShutdown("startup script failed");
 		}
 
+		WaitForRequestedShutdown();
+
 		if (disposed || Completion.IsCompleted)
 			return;
 
@@ -811,6 +814,14 @@ public sealed class LabHost : IDisposable
 
 		if (File.Exists(homeScript))
 			ScriptRunner.Run(this, homeScript);
+
+		WaitForRequestedShutdown();
+	}
+
+	private void WaitForRequestedShutdown()
+	{
+		if (System.Threading.Volatile.Read(ref shutdownRequested) != 0)
+			Completion.GetAwaiter().GetResult();
 	}
 
 	public LabOptions Options => options;
@@ -931,30 +942,44 @@ public sealed class LabHost : IDisposable
 
 	internal void RequestProtocolShutdown(Session requester)
 	{
+		System.Threading.Interlocked.Exchange(ref shutdownRequested, 1);
 		Session[] snapshot;
 
 		lock (sessions)
 			snapshot = sessions.ToArray();
 
-		foreach (var session in snapshot)
+		try
 		{
-			try
+			foreach (var session in snapshot)
 			{
-				session.SendLine(session == requester ? "OK lab shutting-down" : "* lab shutting-down");
-			}
-			catch (Exception exception) when (exception is IOException or ObjectDisposedException)
-			{
-				log.Write("session", $"session {session.Id}: could not send shutdown notification: {exception.Message}");
+				try
+				{
+					session.SendLine(session == requester ? "OK lab shutting-down" : "* lab shutting-down");
+				}
+				catch (Exception exception) when (exception is IOException or ObjectDisposedException)
+				{
+					log.Write("session", $"session {session.Id}: could not send shutdown notification: {exception.Message}");
+				}
 			}
 		}
-
-		RequestShutdown("protocol shutdown command");
+		finally
+		{
+			RequestShutdown("protocol shutdown command");
+		}
 	}
 
 	public void RequestShutdown(string reason)
 	{
-		log?.Write("lab", $"shutdown requested: {reason}");
-		completion.TrySetResult();
+		System.Threading.Interlocked.Exchange(ref shutdownRequested, 1);
+
+		try
+		{
+			log?.Write("lab", $"shutdown requested: {reason}");
+		}
+		finally
+		{
+			completion.TrySetResult();
+		}
 	}
 
 	private void Startup()

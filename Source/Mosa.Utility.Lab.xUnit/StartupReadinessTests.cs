@@ -79,6 +79,34 @@ public class StartupReadinessTests
 		}
 	}
 
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public void StartupShutdownAlwaysCompletesBeforeReturning(bool handedScript)
+	{
+		for (var iteration = 0; iteration < 30; iteration++)
+		{
+			var home = CreateHome();
+
+			try
+			{
+				var script = Path.Combine(home, handedScript ? "setup.script" : "lab.script");
+				File.WriteAllText(script, "shutdown\n");
+
+				if (handedScript)
+					File.WriteAllText(Path.Combine(home, "lab.script"), "register name=unexpected kind=virtual-qemu arch=x86\n");
+
+				using var host = LabHost.Start(new LabOptions(home, 0, null, handedScript ? script : null, true, NoTemplateLibrary: true, NoPowerRegistry: true));
+				Assert.True(host.Completion.IsCompleted);
+				Assert.Empty(host.Devices.Devices);
+			}
+			finally
+			{
+				Directory.Delete(home, true);
+			}
+		}
+	}
+
 	[Fact]
 	public void FailedStartupPreservesOtherLiveInstance()
 	{

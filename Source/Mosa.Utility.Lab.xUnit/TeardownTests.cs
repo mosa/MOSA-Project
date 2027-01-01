@@ -219,6 +219,33 @@ public class TeardownTests
 		Assert.True(process.HasExited);
 	}
 
+	[Fact]
+	public void DisposingRunningQemuWaitsForProcessAndReleasesImage()
+	{
+		var executable = QemuDevice.FindExecutable(new DeviceConfig { Arch = "x64" });
+
+		if (!File.Exists(executable))
+			return;
+
+		using var fixture = new Fixture();
+		var device = fixture.Host.Devices.Register(new DeviceConfig
+		{
+			Name = "qemu", Mac = "52-54-00-aa-00-01", Kind = "virtual-qemu", Arch = "x64", QemuExe = executable,
+		});
+		var path = Path.Combine(fixture.Root, "boot.img");
+		File.WriteAllBytes(path, new byte[512]);
+		device.Qemu = new QemuDevice(device);
+		device.Qemu.Start(fixture.Host, path, Path.Combine(fixture.Root, "qemu-serial.log"));
+		using var process = System.Diagnostics.Process.GetProcessById(device.Qemu.Pid);
+		Assert.False(process.HasExited);
+
+		device.Qemu.Dispose();
+
+		Assert.True(process.HasExited);
+		using var image = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+		Assert.Equal(512, image.Length);
+	}
+
 	private sealed class Fixture : IDisposable
 	{
 		public string Root { get; } = Path.Combine(Directory.GetCurrentDirectory(), "lab-teardown-tests-" + Guid.NewGuid().ToString("N"));

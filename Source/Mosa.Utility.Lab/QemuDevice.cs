@@ -30,7 +30,7 @@ public sealed class QemuDevice : IDisposable
 		this.device = device;
 	}
 
-	public bool IsRunning => process != null && !process.HasExited;
+	public bool IsRunning => !disposed && process != null && !process.HasExited;
 
 	public int Pid => process?.Id ?? 0;
 
@@ -398,8 +398,18 @@ public sealed class QemuDevice : IDisposable
 
 		disposed = true;
 
-		if (IsRunning)
-			process.Kill(true);
+		if (process != null && !process.HasExited)
+		{
+			try
+			{
+				process.Kill(true);
+			}
+			catch (InvalidOperationException) when (process.HasExited)
+			{
+			}
+
+			process.WaitForExit();
+		}
 
 		qmp?.Dispose();
 		serialStream?.Dispose();
