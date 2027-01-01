@@ -7,10 +7,37 @@ namespace Mosa.Utility.Lab.xUnit;
 public class LabHostTests
 {
 	[Fact]
-	public void EphemeralPortRetriesWhenUdpIsOccupied()
+	public void UdpPortIsReservedBeforeTcpBinds()
 	{
 		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
-		var occupiedPorts = new List<System.Net.Sockets.UdpClient>();
+		var reservations = 0;
+
+		try
+		{
+			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true), null, PowerSwitchRegistry.Load, port =>
+			{
+				using var probe = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.InterNetwork,
+					System.Net.Sockets.SocketType.Dgram, System.Net.Sockets.ProtocolType.Udp);
+				probe.ExclusiveAddressUse = true;
+				Assert.Throws<System.Net.Sockets.SocketException>(() => probe.Bind(new System.Net.IPEndPoint(System.Net.IPAddress.Any, port)));
+				reservations++;
+			});
+
+			Assert.True(reservations > 0);
+			Assert.Equal(host.BoundPort, new LabHome(home).LoadInstanceRecord().Port);
+		}
+		finally
+		{
+			if (Directory.Exists(home))
+				Directory.Delete(home, true);
+		}
+	}
+
+	[Fact]
+	public void EphemeralPortRetriesWhenTcpIsOccupied()
+	{
+		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
+		var occupiedPorts = new List<System.Net.Sockets.TcpListener>();
 		var selectedPorts = new List<int>();
 
 		try
@@ -20,7 +47,11 @@ public class LabHostTests
 				selectedPorts.Add(port);
 
 				if (selectedPorts.Count <= 2)
-					occupiedPorts.Add(new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Any, port)));
+				{
+					var tcp = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, port);
+					tcp.Start();
+					occupiedPorts.Add(tcp);
+				}
 			}))
 			{
 				Assert.True(selectedPorts.Count >= 3);
@@ -32,17 +63,21 @@ public class LabHostTests
 				Assert.StartsWith("* lab ready", reader.ReadLine());
 			}
 
+			foreach (var socket in occupiedPorts)
+				socket.Stop();
+
 			foreach (var port in selectedPorts)
 			{
 				var tcp = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, port);
 				tcp.Start();
 				tcp.Stop();
+				using var udp = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Any, port));
 			}
 		}
 		finally
 		{
 			foreach (var socket in occupiedPorts)
-				socket.Dispose();
+				socket.Stop();
 
 			if (Directory.Exists(home))
 				Directory.Delete(home, true);
@@ -53,20 +88,17 @@ public class LabHostTests
 	public void FixedPortDoesNotRetryWhenUdpIsOccupied()
 	{
 		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
-		var probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
-		probe.Start();
-		var port = ((System.Net.IPEndPoint)probe.LocalEndpoint).Port;
-		probe.Stop();
-		using var occupied = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Any, port));
+		using var occupied = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Any, 0));
+		var port = ((System.Net.IPEndPoint)occupied.Client.LocalEndPoint).Port;
+		var tcpAttempts = 0;
 
 		try
 		{
-			var error = Assert.Throws<System.Net.Sockets.SocketException>(() => LabHost.Start(new LabOptions(home, port, null, null, true)));
+			var error = Assert.Throws<System.Net.Sockets.SocketException>(() => LabHost.Start(new LabOptions(home, port, null, null, true),
+				null, PowerSwitchRegistry.Load, _ => tcpAttempts++));
 			Assert.Equal(System.Net.Sockets.SocketError.AddressAlreadyInUse, error.SocketErrorCode);
 			Assert.Null(new LabHome(home).LoadInstanceRecord());
-			var tcp = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, port);
-			tcp.Start();
-			tcp.Stop();
+			Assert.Equal(0, tcpAttempts);
 		}
 		finally
 		{

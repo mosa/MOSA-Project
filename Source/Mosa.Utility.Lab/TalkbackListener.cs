@@ -32,10 +32,10 @@ internal sealed class TalkbackListener : IDisposable
 	private readonly Dictionary<string, Action<byte[]>> tcpWriters = new Dictionary<string, Action<byte[]>>(StringComparer.Ordinal);
 	private readonly object sync = new object();
 
-	public TalkbackListener(LabHost host)
+	public TalkbackListener(LabHost host, UdpClient udp)
 	{
 		this.host = host;
-		udp = new UdpClient(new IPEndPoint(IPAddress.Any, host.BoundPort));
+		this.udp = udp;
 		_ = UdpLoop();
 	}
 

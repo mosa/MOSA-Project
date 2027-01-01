@@ -13,6 +13,16 @@ namespace Mosa.Utility.Lab.xUnit;
 public class PowerSwitchRegistryTests
 {
 	[Fact]
+	public void WebhookCanBeDisposedImmediatelyAfterStartup()
+	{
+		for (var attempt = 0; attempt < 10; attempt++)
+		{
+			using var webhook = new Webhook();
+			Assert.Empty(webhook.Requests);
+		}
+	}
+
+	[Fact]
 	public void RegistryResolvesWebhookAndDerivedSharingBlocksBusyDevices()
 	{
 		if (!OperatingSystem.IsWindows())
@@ -296,32 +306,42 @@ public class PowerSwitchRegistryTests
 				}
 			}
 
-			pump = Task.Run(async () =>
+			pump = PumpAsync(failOn);
+		}
+
+		private async Task PumpAsync(bool failOn)
+		{
+			try
 			{
-				try
+				while (true)
 				{
-					while (true)
-					{
-						var context = await listener.GetContextAsync();
-						using var reader = new StreamReader(context.Request.InputStream);
-						Requests.Enqueue((context.Request.HttpMethod, context.Request.Url.AbsolutePath, await reader.ReadToEndAsync()));
+					var context = await listener.GetContextAsync();
+					using var reader = new StreamReader(context.Request.InputStream);
+					Requests.Enqueue((context.Request.HttpMethod, context.Request.Url.AbsolutePath, await reader.ReadToEndAsync()));
 
-						if (failOn && context.Request.Url.AbsolutePath == "/power/on")
-							context.Response.StatusCode = 500;
+					if (failOn && context.Request.Url.AbsolutePath == "/power/on")
+						context.Response.StatusCode = 500;
 
-						context.Response.Close();
-					}
+					context.Response.Close();
 				}
-				catch (Exception exception) when (exception is HttpListenerException or ObjectDisposedException)
-				{
-				}
-			});
+			}
+			catch (Exception exception) when (!listener.IsListening && exception is HttpListenerException or ObjectDisposedException)
+			{
+			}
 		}
 
 		public void Dispose()
 		{
-			listener.Close();
-			pump.GetAwaiter().GetResult();
+			listener.Stop();
+
+			try
+			{
+				pump.GetAwaiter().GetResult();
+			}
+			finally
+			{
+				listener.Close();
+			}
 		}
 	}
 }

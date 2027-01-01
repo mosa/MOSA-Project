@@ -941,7 +941,7 @@ public sealed class LabHost : IDisposable
 	internal static LabHost Start(LabOptions options, Action<LabHost> onListening, Func<PowerSwitchRegistry> loadPowerRegistry)
 		=> Start(options, onListening, loadPowerRegistry, null);
 
-	internal static LabHost Start(LabOptions options, Action<LabHost> onListening, Func<PowerSwitchRegistry> loadPowerRegistry, Action<int> beforeTalkbackBind)
+	internal static LabHost Start(LabOptions options, Action<LabHost> onListening, Func<PowerSwitchRegistry> loadPowerRegistry, Action<int> beforeTcpBind)
 	{
 		ArgumentNullException.ThrowIfNull(options);
 
@@ -949,7 +949,7 @@ public sealed class LabHost : IDisposable
 
 		try
 		{
-			host.Startup(beforeTalkbackBind);
+			host.Startup(beforeTcpBind);
 			onListening?.Invoke(host);
 			host.RunStartupScripts();
 
@@ -1183,7 +1183,7 @@ public sealed class LabHost : IDisposable
 		}
 	}
 
-	private void Startup(Action<int> beforeTalkbackBind)
+	private void Startup(Action<int> beforeTcpBind)
 	{
 		Directory.CreateDirectory(options.Home);
 
@@ -1255,23 +1255,38 @@ public sealed class LabHost : IDisposable
 
 		for (var attempt = 0; ; attempt++)
 		{
-			listener = new System.Net.Sockets.TcpListener(address, options.Port);
-			listener.Start();
-			BoundPort = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
-			beforeTalkbackBind?.Invoke(BoundPort);
+			// TCP's ephemeral range can include ports excluded for UDP on Windows.
+			var udp = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Any, options.Port));
+			var transferred = false;
 
 			try
 			{
-				Talkback = new TalkbackListener(this);
+				BoundPort = ((System.Net.IPEndPoint)udp.Client.LocalEndPoint).Port;
+				beforeTcpBind?.Invoke(BoundPort);
+				listener = new System.Net.Sockets.TcpListener(address, BoundPort);
+
+				try
+				{
+					listener.Start();
+				}
+				catch (System.Net.Sockets.SocketException exception) when (options.Port == 0
+					&& exception.SocketErrorCode is System.Net.Sockets.SocketError.AddressAlreadyInUse or System.Net.Sockets.SocketError.AccessDenied
+					&& attempt + 1 < maxEphemeralAttempts)
+				{
+					listener.Stop();
+					listener = null;
+					log.Write("lab", $"TCP port {BoundPort} unavailable ({exception.SocketErrorCode}); retrying ephemeral port selection.");
+					continue;
+				}
+
+				Talkback = new TalkbackListener(this, udp);
+				transferred = true;
 				break;
 			}
-			catch (System.Net.Sockets.SocketException exception) when (options.Port == 0
-				&& exception.SocketErrorCode == System.Net.Sockets.SocketError.AddressAlreadyInUse
-				&& attempt + 1 < maxEphemeralAttempts)
+			finally
 			{
-				listener.Stop();
-				listener = null;
-				log.Write("lab", $"UDP port {BoundPort} is busy; retrying ephemeral port selection.");
+				if (!transferred)
+					udp.Dispose();
 			}
 		}
 
