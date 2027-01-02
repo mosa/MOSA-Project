@@ -71,7 +71,9 @@ public sealed class PowerDriverFallbackTests : IDisposable
 		using var fixture = new Fixture();
 		var device = fixture.Device("first", "00-11-22-33-44-55", "fallback switch", webhook.Url);
 
-		Assert.Equal("internal", Assert.Throws<LabException>(() => PowerDriver.Cycle(fixture.Host, device)).Code);
+		var exception = Assert.Throws<LabException>(() => PowerDriver.Cycle(fixture.Host, device));
+		Assert.Equal("internal", exception.Code);
+		Assert.Contains("HTTP 500", exception.Message);
 		AssertPayload(webhook, "off", "fallback switch");
 		AssertPayload(webhook, "on", "fallback switch");
 		Assert.Equal("off", device.LastPowerAction);
