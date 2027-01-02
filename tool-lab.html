@@ -288,6 +288,13 @@ A device’s configured <code class="docutils literal notranslate"><span class="
 device can also run <code class="docutils literal notranslate"><span class="pre">x86</span></code>; the other supported platforms must match. A
 <code class="docutils literal notranslate"><span class="pre">platform=</span></code> supplied with <code class="docutils literal notranslate"><span class="pre">file</span></code>, <code class="docutils literal notranslate"><span class="pre">stage</span></code>, or <code class="docutils literal notranslate"><span class="pre">run</span></code> is advisory: a
 disagreement produces a warning and the determined platform is used.</p>
+<p>For an x86 or x64 QEMU device, an explicit <code class="docutils literal notranslate"><span class="pre">qemu-cpu=</span></code> takes priority.
+Otherwise the Lab uses the kernel generation recorded by Composer: <code class="docutils literal notranslate"><span class="pre">base</span></code>
+selects <code class="docutils literal notranslate"><span class="pre">core2duo</span></code>, <code class="docutils literal notranslate"><span class="pre">sandybridge</span></code> selects <code class="docutils literal notranslate"><span class="pre">SandyBridge</span></code>, and <code class="docutils literal notranslate"><span class="pre">modern</span></code>
+selects <code class="docutils literal notranslate"><span class="pre">Haswell</span></code>. If the generation is not known, it defaults to
+<code class="docutils literal notranslate"><span class="pre">Haswell</span></code>. Non-x86 QEMU devices keep their existing CPU defaults unless a
+model is explicitly configured. The Lab does not check generation compatibility
+with a device.</p>
 <p>For image boot, place one bootloader ZIP package per platform in
 <code class="docutils literal notranslate"><span class="pre">&lt;home&gt;/bootloaders/</span></code>. Each package’s root <code class="docutils literal notranslate"><span class="pre">package-specification.txt</span></code>
 must declare <code class="docutils literal notranslate"><span class="pre">platform=</span></code> and reference the complete bootloader file set for

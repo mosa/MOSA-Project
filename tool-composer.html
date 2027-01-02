@@ -61,6 +61,7 @@
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Composer</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="#creating-a-package-or-image">Creating a package or image</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#kernel-platform">Kernel platform</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#kernel-generation-and-build-id">Kernel generation and build ID</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#package-records">Package records</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#specification-format">Specification format</a></li>
 </ul>
@@ -176,6 +177,21 @@ optional image layout specification when building an image.</p>
 it disagrees with the determined platform, Composer prints a warning and uses
 the determined value. An unrecognized or missing platform cannot be used to
 build an image.</p>
+</section>
+<section id="kernel-generation-and-build-id">
+<h2>Kernel generation and build ID<a class="headerlink" href="#kernel-generation-and-build-id" title="Link to this heading"></a></h2>
+<p>Composer also reads CPU generation and build ID notes from the kernel file,
+including the file named by <code class="docutils literal notranslate"><span class="pre">kernel=</span></code> in a kernel or system package. When
+available, these are recorded as <code class="docutils literal notranslate"><span class="pre">generation=</span></code> and <code class="docutils literal notranslate"><span class="pre">buildid=</span></code> in output
+package specifications. The build ID is written as lowercase hexadecimal.</p>
+<p>For x86 and x64 kernels, the compiler’s <code class="docutils literal notranslate"><span class="pre">Core2</span></code>, <code class="docutils literal notranslate"><span class="pre">SandyBridge</span></code>, and
+<code class="docutils literal notranslate"><span class="pre">Haswell</span></code> generations appear as <code class="docutils literal notranslate"><span class="pre">base</span></code>, <code class="docutils literal notranslate"><span class="pre">sandybridge</span></code>, and <code class="docutils literal notranslate"><span class="pre">modern</span></code>.
+Older kernels may have no generation or build ID; either value can then be
+omitted without an error. For a package containing an older kernel, Composer
+uses the corresponding specification pair if the kernel has no such note.
+When a note and specification pair disagree, Composer warns and uses the note.
+An unrecognized generation or unsupported MOSA note version is not reported
+as a generation.</p>
 </section>
 <section id="package-records">
 <h2>Package records<a class="headerlink" href="#package-records" title="Link to this heading"></a></h2>
