@@ -163,15 +163,12 @@ when they are about one device.
 ### 3.5 Command line and key strip (bottom, 2 lines)
 
 The command line (§6.2) — empty and idle except while a command
-is being typed — and under it the key strip: compact, and built
-around the selected device's name. The name itself is the legend
-for the device keys (§6.2): a key whose letter appears in the
-name is shown by rendering that letter in the name in a bright
-color (its first occurrence) — in `optiplex-780`, the `o`, the
-`c`, and the `x` light up for on, clone, and reset. A device key
-whose letter does not appear in the name is appended after the
-name as `<key>:<Action>` with the key character bright — `r:Run`,
-`f:Off`. Keys that act on no device (quit, help) follow as plain
+is being typed — and under it the key strip. The selected device's
+name is unhighlighted, followed by every device action in lowercase,
+regardless of letters in the name. Each action's shortcut is yellow:
+`on` highlights `n`, and `off` highlights `o`. If the key is not in
+the action, it is shown as `<key>:<action>` (e.g. `x:reset`).
+Keys that act on no device (quit, help) follow as plain
 items. The strip is a reminder, not a menu; it changes with
 context (a command being typed replaces it with the command-mode
 hints, §6.2), and with no device selected it shows the global
@@ -248,8 +245,8 @@ and its result appears in the lab log pane:
 
 | Key | Action |
 | --- | --- |
-| `o` | `power on` |
-| `f` | `power off` (immediate; the timed form is a `/` command) |
+| `n` | `power on` |
+| `o` | `power off` (immediate; the timed form is a `/` command) |
 | `c` | `clone` the device under a derived name (below) |
 | `w` | `wake` |
 | `d` | Guest `shutdown` (protocol §5.6) |

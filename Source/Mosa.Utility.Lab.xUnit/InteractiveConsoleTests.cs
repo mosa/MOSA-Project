@@ -68,12 +68,23 @@ public sealed class InteractiveConsoleTests : IDisposable
 		model.Serial.Append("1", "hello serial\n");
 		model.AddLog("lab said");
 
-		var screen = Render(model);
+		var rendered = ScreenModel.Render(model, 100, 24);
+		var screen = rendered.Select(line => line.Text).ToList();
 
 		Assert.StartsWith("MOSA Lab — localhost:4100 · instance abc · ● connected", screen[0]);
 		Assert.StartsWith("DEVICES — filter: all · 4 registered", screen[1]);
-		Assert.Contains(screen, line => line.StartsWith("SERIAL — alpha · run 1 · live"));
+		var serialHeader = screen.FindIndex(line => line.StartsWith("SERIAL — alpha · run 1 · live"));
+		var logLine = screen.FindIndex(line => line.EndsWith("lab said", StringComparison.Ordinal));
+		var separators = rendered.Select((line, index) => (line, index))
+			.Where(item => item.line.Text == new string('=', 100))
+			.ToList();
+		Assert.True(serialHeader > 0);
+		Assert.Equal(2, separators.Count);
+		Assert.True(separators[0].index < serialHeader);
+		Assert.True(separators[1].index > serialHeader && separators[1].index < logLine);
+		Assert.All(separators, item => Assert.All(item.line.Spans, span => Assert.Equal(ScreenColor.Green, span.Color)));
 		Assert.Contains("hello serial", screen);
+		Assert.True(logLine > 0);
 		Assert.EndsWith("lab said", screen[^3]);
 		Assert.Equal("", screen[^2]);
 		Assert.StartsWith("alpha", screen[^1]);
@@ -85,18 +96,18 @@ public sealed class InteractiveConsoleTests : IDisposable
 	}
 
 	[Fact]
-	public void KeyStrip_HighlightsNameKeysAndAppendsMissingDeviceKeys()
+	public void KeyStrip_ShowsAllDeviceKeysWithoutHighlightingTheName()
 	{
 		var model = new ConsoleModel("localhost", 4100);
-		model.ApplyDeviceList(new[] { "# device=optiplex-780 state=free image=none" });
+		model.ApplyDeviceList(new[] { "# device=kernel-x64-core2 state=free image=none" });
 		model.EnsureSelection();
 
 		var strip = ScreenModel.Render(model, 200, 24)[^1];
 
-		Assert.Equal("optiplex-780 f:Off y:Cycle c:Clone w:Wake d:Shutdown b:Reboot r:Run a:Abort s:Refresh  Q:quit  ?:help  /:command  Tab:pane", strip.Text);
-		Assert.Contains(strip.Spans, span => span.Text == "o" && span.Color == ScreenColor.Bright);
-		Assert.Contains(strip.Spans, span => span.Text == "x" && span.Color == ScreenColor.Bright);
-		Assert.Contains(strip.Spans, span => span.Text == "c" && span.Color == ScreenColor.Bright);
+		Assert.Equal("kernel-x64-core2 on off cycle clone wake shutdown reboot x:reset run abort refresh  Q:quit  ?:help  /:command  Tab:pane", strip.Text);
+		Assert.Equal(new ScreenSpan("kernel-x64-core2", ScreenColor.Dim), strip.Spans[0]);
+		Assert.Equal("noycwdbxras", string.Concat(strip.Spans.Where(span => span.Color == ScreenColor.Yellow).Select(span => span.Text)));
+		Assert.Contains(" on off ", ScreenModel.Render(model, 110, 24)[^1].Text);
 	}
 
 	[Fact]
@@ -108,8 +119,8 @@ public sealed class InteractiveConsoleTests : IDisposable
 
 		var strip = ScreenModel.Render(model, 200, 24)[^1];
 
-		Assert.Equal("qemu-01 o:On f:Off y:Cycle c:Clone w:Wake d:Shutdown b:Reboot x:Reset r:Run a:Abort s:Refresh  Q:quit  ?:help  /:command  Tab:pane", strip.Text);
-		Assert.Equal(11, strip.Spans.Count(span => span.Color == ScreenColor.Bright));
+		Assert.Equal("qemu-01 on off cycle clone wake shutdown reboot x:reset run abort refresh  Q:quit  ?:help  /:command  Tab:pane", strip.Text);
+		Assert.Equal("noycwdbxras", string.Concat(strip.Spans.Where(span => span.Color == ScreenColor.Yellow).Select(span => span.Text)));
 	}
 
 	[Fact]
@@ -194,8 +205,8 @@ public sealed class InteractiveConsoleTests : IDisposable
 	}
 
 	[Theory]
-	[InlineData('o', "power device=alpha on")]
-	[InlineData('f', "power device=alpha off")]
+	[InlineData('n', "power device=alpha on")]
+	[InlineData('o', "power device=alpha off")]
 	[InlineData('y', "power device=alpha cycle")]
 	[InlineData('w', "wake device=alpha")]
 	[InlineData('d', "shutdown device=alpha")]
@@ -216,7 +227,7 @@ public sealed class InteractiveConsoleTests : IDisposable
 		var model = new ConsoleModel("localhost", 4100);
 		var keys = new KeyDispatcher(model);
 
-		foreach (var key in "ofycwdbxra")
+		foreach (var key in "noycwdbxra")
 			Assert.Equal(ConsoleAction.None, keys.Dispatch(Char(key)));
 
 		Assert.Equal(10, model.Log.Count);

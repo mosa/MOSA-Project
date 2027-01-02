@@ -24,8 +24,8 @@ internal static class ScreenModel
 
 	private static readonly (char Key, string Action)[] DeviceKeys =
 	{
-		('o', "On"), ('f', "Off"), ('y', "Cycle"), ('c', "Clone"), ('w', "Wake"),
-		('d', "Shutdown"), ('b', "Reboot"), ('x', "Reset"), ('r', "Run"), ('a', "Abort"), ('s', "Refresh"),
+		('n', "on"), ('o', "off"), ('y', "cycle"), ('c', "clone"), ('w', "wake"),
+		('d', "shutdown"), ('b', "reboot"), ('x', "reset"), ('r', "run"), ('a', "abort"), ('s', "refresh"),
 	};
 
 	public static IReadOnlyList<ScreenLine> Render(ConsoleModel model, int width, int height)
@@ -36,7 +36,8 @@ internal static class ScreenModel
 		// Fixed lines: header, devices header, serial header, command line, key strip.
 		var flexible = Math.Max(height - 5, 0);
 		var logLines = Math.Clamp(flexible - 3, 0, LogLines);
-		var available = flexible - logLines;
+		var separators = height >= 7 ? 2 : 0;
+		var available = Math.Max(flexible - logLines - separators, 0);
 
 		var visible = model.Visible;
 		var needed = visible.Count == 0 ? 1 : visible.Sum(EntryHeight);
@@ -52,8 +53,16 @@ internal static class ScreenModel
 		};
 
 		lines.AddRange(devices);
+
+		if (separators > 0)
+			lines.Add(ScreenLine.Of(new string('=', width), ScreenColor.Green));
+
 		lines.Add(SerialHeader(model));
 		lines.AddRange(RenderSerial(model, serialRows));
+
+		if (separators > 0)
+			lines.Add(ScreenLine.Of(new string('=', width), ScreenColor.Green));
+
 		lines.AddRange(RenderLog(model, logLines));
 		lines.Add(CommandLine(model, width));
 		lines.Add(KeyStrip(model));
@@ -301,30 +310,28 @@ internal static class ScreenModel
 
 		if (model.Selected is { } selected)
 		{
-			var name = selected.Name;
-			var highlighted = DeviceKeys
-				.Select(deviceKey => (deviceKey.Key, Index: name.IndexOf(deviceKey.Key.ToString(), StringComparison.OrdinalIgnoreCase)))
-				.Where(deviceKey => deviceKey.Index >= 0)
-				.ToDictionary(deviceKey => deviceKey.Index, deviceKey => deviceKey.Key);
-			var position = 0;
+			spans.Add(new ScreenSpan(selected.Name, ScreenColor.Dim));
 
-			foreach (var index in highlighted.Keys.OrderBy(index => index))
+			foreach (var (key, action) in DeviceKeys)
 			{
-				if (index > position)
-					spans.Add(new ScreenSpan(name[position..index], ScreenColor.Dim));
+				var index = action.IndexOf(key);
 
-				spans.Add(new ScreenSpan(name[index].ToString(), ScreenColor.Bright));
-				position = index + 1;
-			}
-
-			if (position < name.Length)
-				spans.Add(new ScreenSpan(name[position..], ScreenColor.Dim));
-
-			foreach (var (key, action) in DeviceKeys.Where(deviceKey => name.IndexOf(deviceKey.Key.ToString(), StringComparison.OrdinalIgnoreCase) < 0))
-			{
 				spans.Add(new ScreenSpan(" ", ScreenColor.Dim));
-				spans.Add(new ScreenSpan(key.ToString(), ScreenColor.Bright));
-				spans.Add(new ScreenSpan($":{action}", ScreenColor.Dim));
+
+				if (index < 0)
+				{
+					spans.Add(new ScreenSpan(key.ToString(), ScreenColor.Yellow));
+					spans.Add(new ScreenSpan($":{action}", ScreenColor.Dim));
+					continue;
+				}
+
+				if (index > 0)
+					spans.Add(new ScreenSpan(action[..index], ScreenColor.Dim));
+
+				spans.Add(new ScreenSpan(action[index].ToString(), ScreenColor.Yellow));
+
+				if (index + 1 < action.Length)
+					spans.Add(new ScreenSpan(action[(index + 1)..], ScreenColor.Dim));
 			}
 
 			spans.Add(new ScreenSpan("  ", ScreenColor.Dim));

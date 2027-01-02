@@ -89,7 +89,6 @@ internal sealed class TerminalScreen : IDisposable
 				ScreenColor.Cyan => 36,
 				ScreenColor.Magenta => 35,
 				ScreenColor.Red => 31,
-				ScreenColor.Bright => 97,
 				_ => 39,
 			};
 

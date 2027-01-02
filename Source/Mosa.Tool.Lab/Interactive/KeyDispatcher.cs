@@ -82,7 +82,7 @@ internal sealed class KeyDispatcher
 		if (key == 's')
 			return new ConsoleAction(ConsoleActionKind.Refresh);
 
-		if (key is not ('o' or 'f' or 'y' or 'c' or 'w' or 'd' or 'b' or 'x' or 'r' or 'a'))
+		if (key is not ('n' or 'o' or 'y' or 'c' or 'w' or 'd' or 'b' or 'x' or 'r' or 'a'))
 			return ConsoleAction.None;
 
 		var selected = model.Selected;
@@ -102,8 +102,8 @@ internal sealed class KeyDispatcher
 
 		var command = key switch
 		{
-			'o' => $"power {device} on",
-			'f' => $"power {device} off",
+			'n' => $"power {device} on",
+			'o' => $"power {device} off",
 			'y' => $"power {device} cycle",
 			'w' => $"wake {device}",
 			'd' => $"shutdown {device}",
