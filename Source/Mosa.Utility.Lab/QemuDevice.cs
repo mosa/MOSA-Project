@@ -18,6 +18,7 @@ public sealed class QemuDevice : IDisposable
 {
 	private readonly Device device;
 	private readonly object serialLock = new object();
+	private readonly object exitLock = new object();
 
 	private Process process;
 	private QmpClient qmp;
@@ -435,17 +436,21 @@ public sealed class QemuDevice : IDisposable
 	// Raises Exited once, whether the exit watcher or the lab's periodic check saw it first.
 	internal void ReportExit()
 	{
-		// The reported flag is tested first: a reported process may already be disposed.
-		if (!monitored || Volatile.Read(ref exitReported) != 0 || !process.WaitForExit(0) || Interlocked.Exchange(ref exitReported, 1) != 0)
-			return;
+		lock (exitLock)
+		{
+			// The reported flag is tested first: a reported process may already be disposed.
+			if (!monitored || exitReported != 0 || !process.WaitForExit(0))
+				return;
 
-		process.WaitForExit(); // The async wait can return before handles close (see IsRunning).
-		var code = process.ExitCode;
+			exitReported = 1;
+			process.WaitForExit(); // The async wait can return before handles close (see IsRunning).
+			var code = process.ExitCode;
 
-		qmp?.Dispose();
-		serialStream?.Dispose();
-		serialSocket?.Dispose();
-		Exited?.Invoke(code);
+			qmp?.Dispose();
+			serialStream?.Dispose();
+			serialSocket?.Dispose();
+			Exited?.Invoke(code);
+		}
 	}
 
 	// Lets tests stand in any child process for QEMU.
@@ -531,6 +536,7 @@ public sealed class QemuDevice : IDisposable
 		try
 		{
 			exitWatcher.GetAwaiter().GetResult();
+			ReportExit();
 		}
 		finally
 		{

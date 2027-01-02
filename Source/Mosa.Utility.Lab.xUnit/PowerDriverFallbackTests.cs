@@ -29,6 +29,20 @@ public sealed class PowerDriverFallbackTests : IDisposable
 	}
 
 	[Fact]
+	public async Task WebhookDisposalCancelsAnIncompleteRequest()
+	{
+		using var webhook = new Webhook(sockets);
+		using var client = new TcpClient();
+		var uri = new Uri(webhook.Url);
+		await client.ConnectAsync(IPAddress.Loopback, uri.Port);
+		await client.GetStream().WriteAsync("POST /power/on HTTP/1.1\r\nHost: localhost\r\nContent-Length: 100\r\n\r\n"u8.ToArray());
+		await webhook.RequestStarted.WaitAsync(TimeSpan.FromSeconds(5));
+
+		webhook.Dispose();
+		Assert.True(webhook.Completion.IsCompletedSuccessfully);
+	}
+
+	[Fact]
 	public void UnmappedDeviceUsesDeviceConfigurationAndLegacySharing()
 	{
 		using var webhook = new Webhook(sockets);
@@ -114,18 +128,19 @@ public sealed class PowerDriverFallbackTests : IDisposable
 
 	private sealed class Webhook : IDisposable
 	{
-		private readonly SocketTestSession sockets;
 		private readonly HttpListener listener;
 		private readonly Task pump;
-		private bool stopping;
+		private readonly CancellationTokenSource shutdown = new CancellationTokenSource();
+		private readonly TaskCompletionSource requestStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		private bool disposed;
 
 		internal string Url { get; }
+		internal Task RequestStarted => requestStarted.Task;
+		internal Task Completion => pump;
 		internal ConcurrentQueue<(string Method, string Path, string Body)> Requests { get; } = new ConcurrentQueue<(string Method, string Path, string Body)>();
 
 		internal Webhook(SocketTestSession sockets, bool failOn = false)
 		{
-			this.sockets = sockets;
-
 			for (var attempt = 0; ; attempt++)
 			{
 				var port = new TcpListener(IPAddress.Loopback, 0);
@@ -163,9 +178,11 @@ public sealed class PowerDriverFallbackTests : IDisposable
 			{
 				while (true)
 				{
-					var context = await listener.GetContextAsync();
+					var context = await listener.GetContextAsync().WaitAsync(shutdown.Token).ConfigureAwait(false);
+					using var registration = shutdown.Token.Register(context.Response.Abort);
 					using var reader = new StreamReader(context.Request.InputStream);
-					Requests.Enqueue((context.Request.HttpMethod, context.Request.Url.AbsolutePath, await reader.ReadToEndAsync()));
+					requestStarted.TrySetResult();
+					Requests.Enqueue((context.Request.HttpMethod, context.Request.Url.AbsolutePath, await reader.ReadToEndAsync(shutdown.Token).ConfigureAwait(false)));
 
 					if (failOn && context.Request.Url.AbsolutePath == "/power/on")
 						context.Response.StatusCode = 500;
@@ -173,24 +190,28 @@ public sealed class PowerDriverFallbackTests : IDisposable
 					context.Response.Close();
 				}
 			}
-			catch (Exception exception) when (Volatile.Read(ref stopping)
-				&& exception is HttpListenerException or ObjectDisposedException or InvalidOperationException)
+			catch (Exception exception) when (shutdown.IsCancellationRequested
+				&& exception is HttpListenerException or ObjectDisposedException or InvalidOperationException or OperationCanceledException or IOException)
 			{
 			}
 		}
 
 		public void Dispose()
 		{
-			Volatile.Write(ref stopping, true);
-			listener.Stop();
+			if (disposed)
+				return;
+
+			disposed = true;
+			shutdown.Cancel();
+			listener.Close();
 
 			try
 			{
-				sockets.RunAsync("webhook pump stop", token => pump.WaitAsync(token)).GetAwaiter().GetResult();
+				pump.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
 			}
 			finally
 			{
-				listener.Close();
+				shutdown.Dispose();
 			}
 		}
 	}

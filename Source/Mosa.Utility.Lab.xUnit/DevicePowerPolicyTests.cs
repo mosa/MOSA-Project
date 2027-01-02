@@ -424,10 +424,12 @@ public sealed class DevicePowerPolicyTests : IDisposable
 
 		var home = new LabHome(fixture.Root);
 		Assert.Single(home.LoadInstanceRecord().Children);
+		Assert.True(device.Qemu.IsRunning, "QEMU exited before the shutdown observer was attached.");
 		var exitDelivered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 		device.Qemu.Exited += _ => exitDelivered.TrySetResult();
 
 		fixture.Host.Dispose();
+		Assert.True(exitDelivered.Task.IsCompleted, "Host disposal returned before QEMU exit was reported.");
 		await sockets.RunAsync("event wait", token => exitDelivered.Task.WaitAsync(token));
 		Assert.Null(home.LoadInstanceRecord());
 	}

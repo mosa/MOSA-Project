@@ -3,7 +3,9 @@
 The complete client-facing protocol of `Mosa.Tool.Lab`, defined in full. This document is normative for the wire protocol;
 `MOSA-Lab-Controller-Implementation-Spec.md` §7 states the framing rules and
 this document enumerates every command, every response, and every
-feedback event. No coding yet — specification only.
+feedback event. The Lab is implemented against this
+specification (Plan 99); this document remains the normative
+contract for the wire protocol.
 
 ---
 
@@ -789,7 +791,7 @@ device the lab has not driven since startup reports `off`.
 
 **Switch-direct form.** `power switch=<name> …` operates a power
 switch itself (§3.7), outside any device's scope: no device is
-selected, no lease is required, and the shared-switch lock does not
+selected, no ownership is required, and the shared-switch lock does not
 apply — the command is the operator's override, and it lands even
 while a mapped device is running (that device's power is simply
 cut or restored under it; the lab does not abort its run or
@@ -940,7 +942,7 @@ follow [device=<device>]  |  unfollow [device=<device>]
 Subscribes this client to a device's feedback (§7) without owning a
 run on it — the one sanctioned way to watch another run's device; the
 *events* are the device's, and no information about the owning client
-is included. `follow` does not require or grant the lease.
+is included. `follow` does not require or grant ownership.
 
 - `OK device=<name> following=true|false`
 
