@@ -98,7 +98,7 @@ value takes priority over assignments in the script.
 For example::
 
   @name = test-@sequence
-  register name=@name kind=virtual-qemu arch=x86
+  register name=@name kind=virtual-qemu platform=x86
   file device=@name kernel="@scriptdir\mosa.bin"
   run device=@name
 
@@ -113,8 +113,10 @@ Common commands include:
 * ``register``: create or replace a device registration.
 * ``select``: set the console session's target device.
 * ``list devices``: list registered devices and their states.
-* ``file``: attach an image to a device.
+* ``file``: file a kernel, package, or image for a device.
+* ``stage``: prepare the device's current artifact without booting.
 * ``run``: stage and start a run.
+* ``package``: create an image package from a device's current image.
 * ``power``: control device power.
 * ``unregister all``: unregister every idle device.
 * ``unregister virtual``: unregister idle virtual devices of every virtual kind.
@@ -126,6 +128,44 @@ Common commands include:
 Category unregister commands ignore devices that are leased or running. They
 never report or forcibly stop those devices. A separate, registered device
 folder is never removed by ``cleanup``.
+
+Filing and staging
+------------------
+
+File a loose kernel or a Composer package for a registered device, then stage
+or run it::
+
+  file device=test-vm kernel="C:\build\kernel.bin"
+  stage device=test-vm
+  run device=test-vm
+
+``file kernel=`` stores a system package; it does not build an image yet.
+Alternatively, ``file image=`` accepts a package, disk image, or loose kernel.
+``stage`` and ``run`` also accept an ``image=`` path, which is filed first. A
+path refers to the lab service's filesystem. Filing a new package replaces the
+previous artifact rather than merging packages.
+
+For a stored kernel or system package, the Lab uses Composer to build an image
+for the selected device at stage time. An image package is unpacked instead.
+The filed image remains pristine; the Lab boots an instance copy. Composer's
+records, including ``package-specification.txt``, are kept alongside the image.
+If composition fails, the Lab records ``error.txt`` and does not start a boot.
+
+The platform comes from the kernel's ELF header or the package specification.
+A device's configured ``platform=`` is its capability ceiling: an ``x64``
+device can also run ``x86``; the other supported platforms must match. A
+``platform=`` supplied with ``file``, ``stage``, or ``run`` is advisory: a
+disagreement produces a warning and the determined platform is used.
+
+For image boot, the kernel package must supply the bootloader files required by
+the device. A loose kernel does not include them, so image-boot composition
+fails until they are supplied in a package. PXE devices use the Lab's embedded
+network boot programs and do not need those on-image files.
+
+After an image is available, ``package device=test-vm`` creates an image
+package in the device's folder. Its specification describes the partition
+layout and the kernel read back from the image; it is not the original build
+record. For Composer options and package names, see :doc:`tool-composer`.
 
 Leases and disconnects
 ----------------------

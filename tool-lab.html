@@ -58,6 +58,7 @@
 <p class="caption" role="heading"><span class="caption-text">Tools</span></p>
 <ul class="current">
 <li class="toctree-l1"><a class="reference internal" href="tool-compiler.html">Compiler</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tool-composer.html">Composer</a></li>
 <li class="toctree-l1"><a class="reference internal" href="tool-launcher.html">Launcher</a></li>
 <li class="toctree-l1"><a class="reference internal" href="tool-launcher-console.html">Console launcher</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Lab controller</a><ul>
@@ -66,6 +67,7 @@
 <li class="toctree-l2"><a class="reference internal" href="#running-a-script">Running a script</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#script-variables">Script variables</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#lab-commands">Lab commands</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#filing-and-staging">Filing and staging</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#leases-and-disconnects">Leases and disconnects</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#teardown">Teardown</a></li>
 </ul>
@@ -231,7 +233,7 @@ assignment such as <code class="docutils literal notranslate"><span class="pre">
 value takes priority over assignments in the script.</p>
 <p>For example:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="nd">@name</span> <span class="o">=</span> <span class="n">test</span><span class="o">-</span><span class="nd">@sequence</span>
-<span class="n">register</span> <span class="n">name</span><span class="o">=</span><span class="nd">@name</span> <span class="n">kind</span><span class="o">=</span><span class="n">virtual</span><span class="o">-</span><span class="n">qemu</span> <span class="n">arch</span><span class="o">=</span><span class="n">x86</span>
+<span class="n">register</span> <span class="n">name</span><span class="o">=</span><span class="nd">@name</span> <span class="n">kind</span><span class="o">=</span><span class="n">virtual</span><span class="o">-</span><span class="n">qemu</span> <span class="n">platform</span><span class="o">=</span><span class="n">x86</span>
 <span class="n">file</span> <span class="n">device</span><span class="o">=</span><span class="nd">@name</span> <span class="n">kernel</span><span class="o">=</span><span class="s2">"@scriptdir\mosa.bin"</span>
 <span class="n">run</span> <span class="n">device</span><span class="o">=</span><span class="nd">@name</span>
 </pre></div>
@@ -246,8 +248,10 @@ combinations such as <code class="docutils literal notranslate"><span class="pre
 <li><p><code class="docutils literal notranslate"><span class="pre">register</span></code>: create or replace a device registration.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">select</span></code>: set the console session’s target device.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">list</span> <span class="pre">devices</span></code>: list registered devices and their states.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">file</span></code>: attach an image to a device.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">file</span></code>: file a kernel, package, or image for a device.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">stage</span></code>: prepare the device’s current artifact without booting.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">run</span></code>: stage and start a run.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">package</span></code>: create an image package from a device’s current image.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">power</span></code>: control device power.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">unregister</span> <span class="pre">all</span></code>: unregister every idle device.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">unregister</span> <span class="pre">virtual</span></code>: unregister idle virtual devices of every virtual kind.</p></li>
@@ -259,6 +263,39 @@ combinations such as <code class="docutils literal notranslate"><span class="pre
 <p>Category unregister commands ignore devices that are leased or running. They
 never report or forcibly stop those devices. A separate, registered device
 folder is never removed by <code class="docutils literal notranslate"><span class="pre">cleanup</span></code>.</p>
+</section>
+<section id="filing-and-staging">
+<h2>Filing and staging<a class="headerlink" href="#filing-and-staging" title="Link to this heading"></a></h2>
+<p>File a loose kernel or a Composer package for a registered device, then stage
+or run it:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">file</span> <span class="n">device</span><span class="o">=</span><span class="n">test</span><span class="o">-</span><span class="n">vm</span> <span class="n">kernel</span><span class="o">=</span><span class="s2">"C:</span><span class="se">\b</span><span class="s2">uild\kernel.bin"</span>
+<span class="n">stage</span> <span class="n">device</span><span class="o">=</span><span class="n">test</span><span class="o">-</span><span class="n">vm</span>
+<span class="n">run</span> <span class="n">device</span><span class="o">=</span><span class="n">test</span><span class="o">-</span><span class="n">vm</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">file</span> <span class="pre">kernel=</span></code> stores a system package; it does not build an image yet.
+Alternatively, <code class="docutils literal notranslate"><span class="pre">file</span> <span class="pre">image=</span></code> accepts a package, disk image, or loose kernel.
+<code class="docutils literal notranslate"><span class="pre">stage</span></code> and <code class="docutils literal notranslate"><span class="pre">run</span></code> also accept an <code class="docutils literal notranslate"><span class="pre">image=</span></code> path, which is filed first. A
+path refers to the lab service’s filesystem. Filing a new package replaces the
+previous artifact rather than merging packages.</p>
+<p>For a stored kernel or system package, the Lab uses Composer to build an image
+for the selected device at stage time. An image package is unpacked instead.
+The filed image remains pristine; the Lab boots an instance copy. Composer’s
+records, including <code class="docutils literal notranslate"><span class="pre">package-specification.txt</span></code>, are kept alongside the image.
+If composition fails, the Lab records <code class="docutils literal notranslate"><span class="pre">error.txt</span></code> and does not start a boot.</p>
+<p>The platform comes from the kernel’s ELF header or the package specification.
+A device’s configured <code class="docutils literal notranslate"><span class="pre">platform=</span></code> is its capability ceiling: an <code class="docutils literal notranslate"><span class="pre">x64</span></code>
+device can also run <code class="docutils literal notranslate"><span class="pre">x86</span></code>; the other supported platforms must match. A
+<code class="docutils literal notranslate"><span class="pre">platform=</span></code> supplied with <code class="docutils literal notranslate"><span class="pre">file</span></code>, <code class="docutils literal notranslate"><span class="pre">stage</span></code>, or <code class="docutils literal notranslate"><span class="pre">run</span></code> is advisory: a
+disagreement produces a warning and the determined platform is used.</p>
+<p>For image boot, the kernel package must supply the bootloader files required by
+the device. A loose kernel does not include them, so image-boot composition
+fails until they are supplied in a package. PXE devices use the Lab’s embedded
+network boot programs and do not need those on-image files.</p>
+<p>After an image is available, <code class="docutils literal notranslate"><span class="pre">package</span> <span class="pre">device=test-vm</span></code> creates an image
+package in the device’s folder. Its specification describes the partition
+layout and the kernel read back from the image; it is not the original build
+record. For Composer options and package names, see <a class="reference internal" href="tool-composer.html"><span class="doc">Composer</span></a>.</p>
 </section>
 <section id="leases-and-disconnects">
 <h2>Leases and disconnects<a class="headerlink" href="#leases-and-disconnects" title="Link to this heading"></a></h2>

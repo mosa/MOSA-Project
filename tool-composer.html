@@ -1,0 +1,265 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="./">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Composer &mdash; MOSA Project  documentation</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="_static/graphviz.css?v=4ae1632d" />
+      <link rel="stylesheet" type="text/css" href="_static/css/sphinx_prompt_css.css?v=b8d0e3b8" />
+
+  
+      <script src="_static/jquery.js?v=5d32c60e"></script>
+      <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="_static/documentation_options.js?v=5929fcd5"></script>
+      <script src="_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Launcher" href="tool-launcher.html" />
+    <link rel="prev" title="Compiler" href="tool-compiler.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="index.html" class="icon icon-home">
+            MOSA Project
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Introduction</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="introduction.html">Introduction</a></li>
+<li class="toctree-l1"><a class="reference internal" href="faq.html">Frequently Asked Questions (FAQs)</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="getting-started.html">Getting started</a></li>
+<li class="toctree-l1"><a class="reference internal" href="usb-flash-drive-installation.html">Installing onto a USB flash drive</a></li>
+<li class="toctree-l1"><a class="reference internal" href="demos.html">Demos</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Tools</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="tool-compiler.html">Compiler</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Composer</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#creating-a-package-or-image">Creating a package or image</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#kernel-platform">Kernel platform</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#package-records">Package records</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#specification-format">Specification format</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="tool-launcher.html">Launcher</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tool-launcher-console.html">Console launcher</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tool-lab.html">Lab controller</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tool-explorer.html">Explorer</a></li>
+<li class="toctree-l1"><a class="reference internal" href="tool-debugger.html">Debugger</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hardware-services.html">Hardware lab services</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Utilities</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="unit-tests.html">Unit tests</a></li>
+<li class="toctree-l1"><a class="reference internal" href="baremetal-benchmarks.html">Bare-metal compiler benchmarks</a></li>
+<li class="toctree-l1"><a class="reference internal" href="create-core-library.html">Create core library</a></li>
+<li class="toctree-l1"><a class="reference internal" href="source-code-generator.html">Source code generator</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Settings</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="optimization-options.html">Optimization options</a></li>
+<li class="toctree-l1"><a class="reference internal" href="settings-options.html">Settings options</a></li>
+<li class="toctree-l1"><a class="reference internal" href="command-line-arguments.html">Command Line Arguments</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Internals</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="project-structure.html">Project structure</a></li>
+<li class="toctree-l1"><a class="reference internal" href="a-dive-into-baremetal.html">A dive into the BareMetal kernel</a></li>
+<li class="toctree-l1"><a class="reference internal" href="baremetal-memory-map.html">BareMetal memory and paging</a></li>
+<li class="toctree-l1"><a class="reference internal" href="network.html">Experimental IPv4 networking</a></li>
+<li class="toctree-l1"><a class="reference internal" href="virtio-block.html">VirtIO block storage</a></li>
+<li class="toctree-l1"><a class="reference internal" href="software-graphics.html">Software graphics architecture</a></li>
+<li class="toctree-l1"><a class="reference internal" href="serial-diagnostics.html">Serial diagnostic records</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Compiler</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="compiler-design.html">Compiler design</a></li>
+<li class="toctree-l1"><a class="reference internal" href="compiler-optimizations.html">Compiler optimizations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="compiler-transformations.html">Compiler transformations</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Runtime</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="runtime-tables.html">MOSA runtime tables</a></li>
+<li class="toctree-l1"><a class="reference internal" href="exception-dispatch.html">Exception dispatch</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Development</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="development.html">Development</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Contribute</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="get-involved.html">Get involved</a></li>
+<li class="toctree-l1"><a class="reference internal" href="authors.html">Authors</a></li>
+<li class="toctree-l1"><a class="reference internal" href="license.html">License</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">MOSA Project</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Composer</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="_sources/tool-composer.rst.txt" rel="nofollow"> View page source</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="composer">
+<h1>Composer<a class="headerlink" href="#composer" title="Link to this heading"></a></h1>
+<p>The MOSA Composer combines a kernel and optional components into a system
+package or a disk image. The Lab Controller also uses Composer when it stages
+a package for a device. See <a class="reference internal" href="tool-lab.html"><span class="doc">Lab controller</span></a> for the Lab workflow.</p>
+<section id="creating-a-package-or-image">
+<h2>Creating a package or image<a class="headerlink" href="#creating-a-package-or-image" title="Link to this heading"></a></h2>
+<p>For example, create a system package from a loose kernel and two components:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span><span class="o">/</span><span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">Composer</span><span class="o">.</span><span class="n">dll</span> <span class="o">-</span><span class="n">kernel</span> <span class="n">kernel</span><span class="o">.</span><span class="n">bin</span> <span class="o">-</span><span class="n">o</span> <span class="n">system</span><span class="o">.</span><span class="n">zip</span> <span class="n">component</span><span class="o">.</span><span class="n">txt</span> <span class="n">component</span><span class="o">.</span><span class="n">zip</span>
+</pre></div>
+</div>
+<p>A component can be a text specification or a zip package. Files referenced by
+a text specification are resolved relative to that specification. Components
+are processed in the order given.</p>
+<p>To build a loose disk image, use <code class="docutils literal notranslate"><span class="pre">-image</span></code> without <code class="docutils literal notranslate"><span class="pre">-o</span></code>:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span><span class="o">/</span><span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">Composer</span><span class="o">.</span><span class="n">dll</span> <span class="o">-</span><span class="n">kernel</span> <span class="n">kernel</span><span class="o">.</span><span class="n">bin</span> <span class="o">-</span><span class="n">image</span> <span class="n">system</span><span class="o">.</span><span class="n">img</span>
+</pre></div>
+</div>
+<p>To build an image package instead, supply both options:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span><span class="o">/</span><span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">Composer</span><span class="o">.</span><span class="n">dll</span> <span class="o">-</span><span class="n">kernel</span> <span class="n">kernel</span><span class="o">.</span><span class="n">bin</span> <span class="o">-</span><span class="n">image</span> <span class="n">system</span><span class="o">.</span><span class="n">img</span> <span class="o">-</span><span class="n">o</span> <span class="n">image</span><span class="o">.</span><span class="n">zip</span>
+</pre></div>
+</div>
+<p>In the last example, <code class="docutils literal notranslate"><span class="pre">system.img</span></code> is the image name <em>inside</em> <code class="docutils literal notranslate"><span class="pre">image.zip</span></code>;
+no separate image file is written. Without <code class="docutils literal notranslate"><span class="pre">-image</span></code>, <code class="docutils literal notranslate"><span class="pre">-o</span></code> writes a system
+package and no disk image is built. <code class="docutils literal notranslate"><span class="pre">-specification</span> <span class="pre">image.txt</span></code> supplies an
+optional image layout specification when building an image.</p>
+</section>
+<section id="kernel-platform">
+<h2>Kernel platform<a class="headerlink" href="#kernel-platform" title="Link to this heading"></a></h2>
+<p>For a loose ELF kernel, Composer reads the ELF header to determine <code class="docutils literal notranslate"><span class="pre">x86</span></code>,
+<code class="docutils literal notranslate"><span class="pre">x64</span></code>, <code class="docutils literal notranslate"><span class="pre">arm32</span></code>, <code class="docutils literal notranslate"><span class="pre">arm64</span></code>, or <code class="docutils literal notranslate"><span class="pre">riscv64</span></code>. For a kernel package, it reads
+<code class="docutils literal notranslate"><span class="pre">platform=</span></code> from the package specification. <code class="docutils literal notranslate"><span class="pre">-platform</span></code> is advisory: if
+it disagrees with the determined platform, Composer prints a warning and uses
+the determined value. An unrecognized or missing platform cannot be used to
+build an image.</p>
+</section>
+<section id="package-records">
+<h2>Package records<a class="headerlink" href="#package-records" title="Link to this heading"></a></h2>
+<p>A Composer package is a zip containing <code class="docutils literal notranslate"><span class="pre">package-specification.txt</span></code> at its
+package root. Earlier package specifications travel as numbered records, such
+as <code class="docutils literal notranslate"><span class="pre">package-specification-1.txt</span></code>. If an output package was requested and a
+run fails, Composer attempts to write the available records and an <code class="docutils literal notranslate"><span class="pre">error.txt</span></code>
+to that package. The tool reports the error and exits with a nonzero status.</p>
+<p>The command-line <code class="docutils literal notranslate"><span class="pre">-kernel</span></code> input is treated as a kernel-stage input, whether
+it is a loose kernel, a specification, or a kernel package. A program hosting
+Composer can explicitly identify a system-stage input when using the library.</p>
+</section>
+<section id="specification-format">
+<h2>Specification format<a class="headerlink" href="#specification-format" title="Link to this heading"></a></h2>
+<p>A specification is a text file containing settings and commands, one per line.
+Blank lines are ignored. A <code class="docutils literal notranslate"><span class="pre">#</span></code> at the start of a line or after whitespace
+starts a comment; quoted paths can contain spaces. Setting names are
+case-insensitive, and a setting is split at the first <code class="docutils literal notranslate"><span class="pre">=</span></code>.</p>
+<p>Common entries include:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">name=value</span></code> sets a value, such as <code class="docutils literal notranslate"><span class="pre">disktype=gpt</span></code>. The settings used
+depend on the kind of specification.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">file</span> <span class="pre">source</span> <span class="pre">[target]</span></code> includes a file. If the target is omitted, the
+source’s relative name is used. <code class="docutils literal notranslate"><span class="pre">file</span> <span class="pre">[0]</span> <span class="pre">source</span> <span class="pre">target</span></code> explicitly selects
+partition 0 for that file.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">mkdir</span> <span class="pre">path</span></code> creates a directory.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">attribute</span> <span class="pre">read-only</span> <span class="pre">path</span></code> sets a FAT attribute. <code class="docutils literal notranslate"><span class="pre">attrib</span></code> is a shorter
+spelling of <code class="docutils literal notranslate"><span class="pre">attribute</span></code>; supported attributes are <code class="docutils literal notranslate"><span class="pre">read-only</span></code>,
+<code class="docutils literal notranslate"><span class="pre">hidden</span></code>, <code class="docutils literal notranslate"><span class="pre">system</span></code>, and <code class="docutils literal notranslate"><span class="pre">archive</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">metadata</span> <span class="pre">filename</span></code> identifies a record carried with a package, rather
+than a file to place in the image. Kernel specifications can use this for
+files such as a compiler map.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">select</span> <span class="pre">0</span></code> selects partition 0 for subsequent file commands in an image
+specification.</p></li>
+</ul>
+<p>For example, place these two files in the same folder:</p>
+<p><code class="docutils literal notranslate"><span class="pre">component.txt</span></code>:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="c1"># Add a file to the system</span>
+<span class="n">file</span> <span class="n">hello</span><span class="o">.</span><span class="n">txt</span>
+</pre></div>
+</div>
+<p><code class="docutils literal notranslate"><span class="pre">hello.txt</span></code>:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>Hello from MOSA!
+</pre></div>
+</div>
+<p>Then run:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span><span class="o">/</span><span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">Composer</span><span class="o">.</span><span class="n">dll</span> <span class="o">-</span><span class="n">kernel</span> <span class="n">kernel</span><span class="o">.</span><span class="n">bin</span> <span class="o">-</span><span class="n">o</span> <span class="n">system</span><span class="o">.</span><span class="n">zip</span> <span class="n">component</span><span class="o">.</span><span class="n">txt</span>
+</pre></div>
+</div>
+<p>Composer reads <code class="docutils literal notranslate"><span class="pre">hello.txt</span></code> relative to <code class="docutils literal notranslate"><span class="pre">component.txt</span></code> and includes it in
+<code class="docutils literal notranslate"><span class="pre">system.zip</span></code>. The example uses only a component specification; an image
+specification can additionally describe the disk and partitions.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="tool-compiler.html" class="btn btn-neutral float-left" title="Compiler" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="tool-launcher.html" class="btn btn-neutral float-right" title="Launcher" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2008-2026, Mosa Project &amp; contributors.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>
