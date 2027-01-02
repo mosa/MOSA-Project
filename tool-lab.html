@@ -288,10 +288,21 @@ A device’s configured <code class="docutils literal notranslate"><span class="
 device can also run <code class="docutils literal notranslate"><span class="pre">x86</span></code>; the other supported platforms must match. A
 <code class="docutils literal notranslate"><span class="pre">platform=</span></code> supplied with <code class="docutils literal notranslate"><span class="pre">file</span></code>, <code class="docutils literal notranslate"><span class="pre">stage</span></code>, or <code class="docutils literal notranslate"><span class="pre">run</span></code> is advisory: a
 disagreement produces a warning and the determined platform is used.</p>
-<p>For image boot, the kernel package must supply the bootloader files required by
-the device. A loose kernel does not include them, so image-boot composition
-fails until they are supplied in a package. PXE devices use the Lab’s embedded
-network boot programs and do not need those on-image files.</p>
+<p>For image boot, place one bootloader ZIP package per platform in
+<code class="docutils literal notranslate"><span class="pre">&lt;home&gt;/bootloaders/</span></code>. Each package’s root <code class="docutils literal notranslate"><span class="pre">package-specification.txt</span></code>
+must declare <code class="docutils literal notranslate"><span class="pre">platform=</span></code> and reference the complete bootloader file set for
+that platform, including its BIOS and UEFI files. The Lab selects by that
+platform value, not the ZIP filename, and reads the folder at each composition.
+Replacing a package takes effect on the next compose without restarting the
+service. This lets a loose kernel compose for an image-boot device.</p>
+<p>If no home package covers the image’s determined platform, the Lab uses the
+bootloader files carried by the input package instead. Image boot fails at
+injection if neither source supplies the required files. A covering but
+incomplete home package does not fall back to the input.</p>
+<p>PXE devices compose without those on-image files. Their BIOS and UEFI network
+boot programs are served directly from embedded streams through each device’s
+virtual TFTP folder; serving them writes no boot-program files to <code class="docutils literal notranslate"><span class="pre">&lt;home&gt;/pxe</span></code>
+or the device’s instance folder. Other PXE files are left untouched.</p>
 <p>After an image is available, <code class="docutils literal notranslate"><span class="pre">package</span> <span class="pre">device=test-vm</span></code> creates an image
 package in the device’s folder. Its specification describes the partition
 layout and the kernel read back from the image; it is not the original build
