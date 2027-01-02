@@ -120,6 +120,10 @@ public static class ImageGenerator
 		foreach (var resolved in files)
 			WriteFile(fat, partitionDriver, directories, plans, folderAttributes, resolved);
 
+		// Limine's first sector is useless without its second stage; other boot code is written as given.
+		if (layout.BootCode != null && LimineV12.IsBootCode(layout.BootCode))
+			LimineV12.Deploy(output);
+
 		output.Flush();
 	}
 

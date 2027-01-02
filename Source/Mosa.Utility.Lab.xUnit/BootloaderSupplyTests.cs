@@ -1,5 +1,6 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
 using Mosa.Utility.Composer;
@@ -133,15 +134,40 @@ public sealed class BootloaderSupplyTests : IDisposable
 
 		var image = ComposerIntegration.ComposeForStage(device, "x86", "bios", true, homeFolder: home);
 		var specification = VirtualContainer.FromManifestText(File.ReadAllText(Path.Combine(device, "image", VirtualPackage.PackageSpecificationName)));
-		using var bootCode = BootloaderResources.Open("Limine.limine-bios-hdd.bin");
-		var expectedBootCode = new byte[440];
-		bootCode.ReadExactly(expectedBootCode);
 		var imageBytes = File.ReadAllBytes(Path.Combine(device, "image", image.ArtifactName));
 
 		Assert.True(File.Exists(Path.Combine(device, "image", image.ArtifactName)));
 		Assert.Equal("limine-bios-hdd.bin", specification.GetValue("bootcode"));
 		Assert.Contains(specification.Commands.OfType<Mosa.Utility.Composer.FileCommand>(), command => command.Source == "limine-bios.sys");
-		Assert.Equal(expectedBootCode, imageBytes[..440]);
+		AssertLimineInstalled(imageBytes, 4096);
+		Assert.Equal(0x80, imageBytes[446]);
+		Assert.Equal(2048u, BinaryPrimitives.ReadUInt32LittleEndian(imageBytes.AsSpan(454)));
+	}
+
+	[Fact]
+	public void BareX64BiosKernelInstallsLimineAfterTheGptEntries()
+	{
+		var home = Path.Combine(root, "home");
+		var device = Path.Combine(root, "device");
+		Directory.CreateDirectory(device);
+		ComposerIntegration.FileKernel(device, WriteKernel(62));
+
+		var image = ComposerIntegration.ComposeForStage(device, "x64", "bios", true, homeFolder: home);
+		var imageBytes = File.ReadAllBytes(Path.Combine(device, "image", image.ArtifactName));
+
+		Assert.Equal("EFI PART"u8.ToArray(), imageBytes[512..520]);
+		AssertLimineInstalled(imageBytes, 34 * 512);
+	}
+
+	private static void AssertLimineInstalled(byte[] image, int stageOffset)
+	{
+		using var resource = BootloaderResources.Open("Limine.limine-bios-hdd.bin");
+		var payload = new byte[resource.Length];
+		resource.ReadExactly(payload);
+
+		Assert.Equal(payload[..218], image[..218]);
+		Assert.Equal((ulong)stageOffset, BinaryPrimitives.ReadUInt64LittleEndian(image.AsSpan(0x1a4)));
+		Assert.Equal(payload[512..], image[stageOffset..(stageOffset + payload.Length - 512)]);
 	}
 
 	[Fact]
@@ -214,10 +240,7 @@ public sealed class BootloaderSupplyTests : IDisposable
 		}
 		else
 		{
-			using var bootCode = BootloaderResources.Open("Limine.limine-bios-hdd.bin");
-			var expected = new byte[440];
-			bootCode.ReadExactly(expected);
-			Assert.Equal(expected, image[..440]);
+			AssertLimineInstalled(image, 34 * 512);
 		}
 	}
 

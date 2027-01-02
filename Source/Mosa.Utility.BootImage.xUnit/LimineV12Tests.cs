@@ -47,6 +47,44 @@ public class LimineV12Tests
 	}
 
 	[Theory]
+	[InlineData(2048, true)]
+	[InlineData(40, false)]
+	public void DeployToGptPlacesStageTwoAfterTheEntryArray(uint partitionStart, bool fits)
+	{
+		var image = CreateImage(2048, 4096);
+		Array.Clear(image, SectorSize, 2048 * SectorSize - SectorSize);
+		image[450] = 0xee;
+		"EFI PART"u8.CopyTo(image.AsSpan(SectorSize));
+		BinaryPrimitives.WriteUInt64LittleEndian(image.AsSpan(SectorSize + 72), 2);
+		BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(SectorSize + 80), 128);
+		BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(SectorSize + 84), 128);
+		image[2 * SectorSize] = 1;
+		BinaryPrimitives.WriteUInt64LittleEndian(image.AsSpan(2 * SectorSize + 32), partitionStart);
+
+		using var stream = new MemoryStream();
+		stream.Write(image);
+
+		if (!fits)
+		{
+			Assert.Throws<InvalidDataException>(() => LimineV12.Deploy(stream));
+			Assert.Equal(image, stream.ToArray());
+			return;
+		}
+
+		LimineV12.Deploy(stream);
+
+		var result = stream.ToArray();
+		using var resource = typeof(LimineV12).Assembly.GetManifestResourceStream("Mosa.Utility.BootImage.limine-v12-bios-hdd.bin");
+		var payload = new byte[resource.Length];
+		resource.ReadExactly(payload);
+		var stageOffset = 34 * SectorSize;
+		Assert.Equal((ulong)stageOffset, BinaryPrimitives.ReadUInt64LittleEndian(result.AsSpan(0x1a4)));
+		Assert.Equal(payload[512..], result[stageOffset..(stageOffset + payload.Length - 512)]);
+		Assert.Equal(image[440..stageOffset], result[440..stageOffset]);
+		Assert.Equal(image[(2048 * SectorSize)..], result[(2048 * SectorSize)..]);
+	}
+
+	[Theory]
 	[InlineData("signature")]
 	[InlineData("gap")]
 	[InlineData("protective")]
