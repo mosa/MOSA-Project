@@ -29,6 +29,28 @@ no separate image file is written. Without ``-image``, ``-o`` writes a system
 package and no disk image is built. ``-specification image.txt`` supplies an
 optional image layout specification when building an image.
 
+BIOS boot code
+--------------
+
+A specification can select a container file with ``bootcode=filename``. This
+alone does not supply the kernel's bootloader files or configuration; include
+those files with the appropriate ``file`` commands. The Lab supplies its own
+bootloader material when it hosts Composer (see :doc:`tool-lab`).
+
+When the selected boot code exactly matches the embedded Limine v12 BIOS disk
+payload, Composer installs its complete bootloader after writing the
+filesystem: first-stage boot code, second-stage payload, and the pointer to
+that payload. On MBR images, the second stage uses reserved space before the
+partition. On GPT images, it follows the primary partition entry array.
+Installation preserves partition tables and filesystem contents and fails if
+the stage storage is occupied or overlaps a partition.
+
+Custom boot code is written as supplied; Composer does not deploy additional
+stages for it. UEFI boot files continue to be placed by the file commands and
+do not use this BIOS installation step. Merely including
+``limine-bios.sys`` without selecting the matching disk boot code does not
+install a BIOS bootloader.
+
 Kernel platform
 ---------------
 
