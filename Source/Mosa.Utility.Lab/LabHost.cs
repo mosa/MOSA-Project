@@ -1365,13 +1365,13 @@ public sealed class LabHost : IDisposable
 			PowerDriver.ValidateRegistry(this, device);
 		}
 
+		LabIp = DetectLabIp();
 		Pxe = new PxeService(this);
 
 		// PXE serving exists for physical devices; a QEMU-only
 		// lab never opens the ports.
 		if (registry.Devices.Any(device => device.Config is { Kind: "physical" }))
 			Pxe.EnsureStarted();
-		LabIp = DetectLabIp();
 
 		// Bind (spec 4.4): loopback unless -bind says otherwise.
 		var address = options.BindAddress == null

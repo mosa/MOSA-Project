@@ -116,6 +116,28 @@ public sealed class StartupReadinessTests : IDisposable
 	}
 
 	[Fact]
+	public void StartupWithRegisteredPhysicalDeviceInitializesLabIpBeforePxe()
+	{
+		var home = CreateHome();
+		var deviceFolder = new LabHome(home).DeviceFolder("00-11-22-33-44-55", "bench");
+		Directory.CreateDirectory(deviceFolder);
+		File.WriteAllText(Path.Combine(deviceFolder, "device.txt"), "name=bench\nmac=00-11-22-33-44-55\nkind=physical\nplatform=x64\n");
+
+		try
+		{
+			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true, NoTemplateLibrary: true));
+
+			Assert.True(IPAddress.TryParse(host.LabIp, out var address));
+			Assert.Equal(AddressFamily.InterNetwork, address.AddressFamily);
+			Assert.True(host.Pxe.Available);
+		}
+		finally
+		{
+			Directory.Delete(home, true);
+		}
+	}
+
+	[Fact]
 	public void FailedStartupPreservesOtherLiveInstance()
 	{
 		var home = CreateHome();
