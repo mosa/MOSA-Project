@@ -58,9 +58,14 @@ public class LabHostTests
 				Assert.Equal(selectedPorts[^1], host.BoundPort);
 				Assert.DoesNotContain(host.BoundPort, selectedPorts.Take(2));
 				Assert.Equal(host.BoundPort, new LabHome(home).LoadInstanceRecord().Port);
-				using var client = new System.Net.Sockets.TcpClient("127.0.0.1", host.BoundPort);
-				using var reader = new StreamReader(client.GetStream());
-				Assert.StartsWith("* lab ready", reader.ReadLine());
+
+				// A connection can leave TIME_WAIT state that prevents immediate rebinding on Linux.
+				using var probe = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.InterNetwork,
+					System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Tcp);
+				probe.ExclusiveAddressUse = true;
+				var error = Assert.Throws<System.Net.Sockets.SocketException>(() =>
+					probe.Bind(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, host.BoundPort)));
+				Assert.Equal(System.Net.Sockets.SocketError.AddressAlreadyInUse, error.SocketErrorCode);
 			}
 
 			foreach (var socket in occupiedPorts)

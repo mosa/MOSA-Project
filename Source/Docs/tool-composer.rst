@@ -51,3 +51,47 @@ to that package. The tool reports the error and exits with a nonzero status.
 The command-line ``-kernel`` input is treated as a kernel-stage input, whether
 it is a loose kernel, a specification, or a kernel package. A program hosting
 Composer can explicitly identify a system-stage input when using the library.
+
+Specification format
+--------------------
+
+A specification is a text file containing settings and commands, one per line.
+Blank lines are ignored. A ``#`` at the start of a line or after whitespace
+starts a comment; quoted paths can contain spaces. Setting names are
+case-insensitive, and a setting is split at the first ``=``.
+
+Common entries include:
+
+* ``name=value`` sets a value, such as ``disktype=gpt``. The settings used
+  depend on the kind of specification.
+* ``file source [target]`` includes a file. If the target is omitted, the
+  source's relative name is used. ``file [0] source target`` explicitly selects
+  partition 0 for that file.
+* ``mkdir path`` creates a directory.
+* ``attribute read-only path`` sets a FAT attribute. ``attrib`` is a shorter
+  spelling of ``attribute``; supported attributes are ``read-only``,
+  ``hidden``, ``system``, and ``archive``.
+* ``metadata filename`` identifies a record carried with a package, rather
+  than a file to place in the image. Kernel specifications can use this for
+  files such as a compiler map.
+* ``select 0`` selects partition 0 for subsequent file commands in an image
+  specification.
+
+For example, place these two files in the same folder:
+
+``component.txt``::
+
+  # Add a file to the system
+  file hello.txt
+
+``hello.txt``::
+
+  Hello from MOSA!
+
+Then run::
+
+  dotnet bin/Mosa.Tool.Composer.dll -kernel kernel.bin -o system.zip component.txt
+
+Composer reads ``hello.txt`` relative to ``component.txt`` and includes it in
+``system.zip``. The example uses only a component specification; an image
+specification can additionally describe the disk and partitions.
