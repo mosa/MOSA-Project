@@ -1251,15 +1251,24 @@ build manifest remains as the interim form alongside.
   platform supplied with a command that disagrees with the
   determined platform produces a warning; the determined
   platform is used, and the disagreement never fails a command.
-- **Bootloader supply.** In v1 the bootloader files come with
-  the kernel package — the input carries what the injection
-  needs for its platform. In v2 the lab home folder keeps
-  bootloader material as `package.zip` files, read at compose
-  time. The PXE boot programs stay embedded in the lab service,
-  served from memory. A loose kernel in v1 carries no
-  bootloader files: a device that boots from an image fails at
-  the injection point; a PXE device needs no on-image
-  bootloader files and composes.
+- **Bootloader supply.** The lab home keeps bootloader material
+  in `<home>/bootloaders/`: zip packages, one per platform, each
+  identified by the `platform=` in its own
+  `package-specification.txt` — never by filename — and each
+  carrying the full bootloader file set for its platform (BIOS
+  and UEFI). The folder is read at compose time, so replacing a
+  package takes effect on the next compose with no restart. At
+  the §8.5 injection, the files come from the first of three
+  sources that supplies them: the home package for the image's
+  determined platform; the files the input itself carries (the
+  v1 path); and the bootloader files embedded in the Composer
+  library — the lab's built-in supply, which also provides the
+  BIOS bootcode. Only a platform the built-in supply does not
+  cover can still fail at the injection point; a PXE device
+  needs no on-image bootloader files and composes. The PXE boot programs are a separate
+  matter: they stay embedded in the Composer library the lab
+  hosts, served from memory (Composer integration
+  specification, T4 — retired).
 - **A package from an image.** The `package` command (protocol
   §4.3) creates an image package from the device's current
   image, stored in the device's folder. Its `package-specification.txt`

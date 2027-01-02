@@ -73,13 +73,13 @@ its code go away.
   defaults are resolved in the build handler, over the final
   container (Implementation Design §7.7).
 - **T4 — PXE files served from streams (Lab-side, external to
-  this build).** The Lab's PXE/TFTP virtual folder presents the
-  boot programs from streams embedded in the Lab service, not from
-  files on disk. Partly landed: the BIOS boot program
-  (`limine-bios-pxe.bin`) is served from its embedded stream; the
-  UEFI boot programs (`BOOTX64.EFI`, `BOOTAA64.EFI`) still
-  materialize into a folder at first need. *Retires when:* all
-  three are served from streams.
+  this build).** **Retired.** All three PXE boot programs —
+  `limine-bios-pxe.bin`, `BOOTX64.EFI`, and `BOOTAA64.EFI` — are
+  embedded in the Composer library and served from memory through the
+  PXE/TFTP virtual folder; none is materialized into
+  `<home>/pxe/`. (Before this retired, the BIOS program was
+  already served from its stream while the UEFI programs were
+  emitted into `<home>/pxe/` at first need.)
 
 ## 4. What drives the chain: the runner
 
@@ -145,15 +145,20 @@ meet.
   so the removal changes nothing in the Lab. The Lab's integration
   surface is the Composer: it is a host of the runner, and nothing
   else stands between it and the devices.
-- **Bootloader supply.** In v1 the bootloader files come with the
-  kernel package — the input carries what the §8.5 injection needs
-  for its platform. In v2 the Lab home folder keeps bootloader
-  material as `package.zip` files, read at compose time. The PXE
-  boot programs stay embedded in the Lab service, served from
-  memory (T4). A loose kernel in v1 carries no bootloader files:
-  a device that boots from an image then fails at the injection
-  point, while a PXE device needs no on-image bootloader files
-  and composes.
+- **Bootloader supply.** The Lab home folder keeps bootloader
+  material as packages in `<home>/bootloaders/` — one package per
+  platform, identified by the `platform=` in its
+  `package-specification.txt`, read at compose time (Lab
+  implementation specification §13.6). The §8.5 injection draws
+  from the first source that supplies the files: the home
+  package for the image's platform, then files the input itself
+  carries, then the bootloader files embedded in the Composer
+  library (the built-in supply, BIOS bootcode included). Only a
+  platform the built-in supply does not cover can still fail at
+  the injection point. A PXE device
+  needs no on-image bootloader files and composes either way.
+  The PXE boot programs stay embedded in the Composer library,
+  served from memory (T4, retired).
 - **Filing.** A composed image files into the device's `<mac>/image/`
   folder as its current image, under the pristine rule, with the
   Composer record set filed alongside; the composed image's

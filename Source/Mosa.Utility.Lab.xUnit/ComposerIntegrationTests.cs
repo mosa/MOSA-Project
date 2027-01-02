@@ -83,7 +83,7 @@ public class ComposerIntegrationTests
 	}
 
 	[Fact]
-	public void DriveBootCompositionFailureFilesErrorPackageAndDoesNotStage()
+	public void DriveBootCompositionUsesBuiltInBootloaderAndStages()
 	{
 		var root = NewRoot();
 		var home = Path.Combine(root, "home");
@@ -97,22 +97,16 @@ public class ComposerIntegrationTests
 			lab.FileKernel("vm", kernel);
 			var deviceFolder = Directory.GetDirectories(home).Single(each => each.Contains("vm"));
 			var originalPackage = File.ReadAllBytes(Path.Combine(deviceFolder, "image", "package.zip"));
-			var error = Assert.Throws<LabException>(() => lab.Stage("vm"));
 
-			Assert.Equal("bad-image", error.Code);
-			Assert.Contains("bootloader", error.Message, StringComparison.OrdinalIgnoreCase);
-			Assert.Empty(Directory.GetDirectories(home, "instance", SearchOption.AllDirectories));
+			lab.Stage("vm");
+
 			Assert.Equal(originalPackage, File.ReadAllBytes(Path.Combine(deviceFolder, "image", "package.zip")));
 			Assert.True(File.Exists(Path.Combine(deviceFolder, "image", "package-specification.txt")));
-			Assert.True(File.Exists(Path.Combine(deviceFolder, "image", "error.txt")));
+			Assert.False(File.Exists(Path.Combine(deviceFolder, "image", "error.txt")));
 			Assert.False(File.Exists(Path.Combine(deviceFolder, "image", "kernel.bin")));
-			Assert.False(File.Exists(Path.Combine(deviceFolder, "image", "image.img")));
-
-			lab.Config("vm", new Dictionary<string, string> { ["qemu-boot"] = "kernel" });
-			lab.Stage("vm");
-			Assert.Equal(originalPackage, File.ReadAllBytes(Path.Combine(deviceFolder, "image", "package.zip")));
 			Assert.True(File.Exists(Path.Combine(deviceFolder, "image", "image.img")));
-			Assert.True(File.Exists(Path.Combine(deviceFolder, "instance", DeviceImage.LooseKernelName)));
+			Assert.True(Directory.Exists(Path.Combine(deviceFolder, "instance")));
+
 			lab.Stage("vm");
 			Assert.Equal(originalPackage, File.ReadAllBytes(Path.Combine(deviceFolder, "image", "package.zip")));
 			Assert.False(File.Exists(Path.Combine(deviceFolder, "image", "error.txt")));

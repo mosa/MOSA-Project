@@ -71,7 +71,7 @@ public class StandardImageTests
 	}
 
 	[Fact]
-	public void DiskBootRequiresTheUefiLoaderFromTheKernelPackage()
+	public void DiskBootUsesBuiltInUefiLoaderWhenKernelPackageHasNone()
 	{
 		var root = Path.GetFullPath("MosaLabUefi-" + Guid.NewGuid().ToString("N"));
 		var home = Path.Combine(root, "home");
@@ -84,10 +84,12 @@ public class StandardImageTests
 			using var lab = new Lab(new LabOptions(home, 0, null, null, true));
 			lab.Register("qemu-u", new Dictionary<string, string> { ["kind"] = "virtual-qemu", ["platform"] = "x64", ["qemu-firmware"] = "uefi" });
 			lab.FileKernel("qemu-u", kernel);
-			var error = Assert.Throws<LabException>(() => lab.Stage("qemu-u"));
-			Assert.Equal("bad-image", error.Code);
-			Assert.Contains("BOOTX64.EFI", error.Message);
-			Assert.Empty(Directory.GetDirectories(home, "instance", SearchOption.AllDirectories));
+			lab.Stage("qemu-u");
+
+			var deviceFolder = Directory.GetDirectories(home).Single(each => each.Contains("qemu-u"));
+			Assert.True(File.Exists(Path.Combine(deviceFolder, "image", "image.img")));
+			Assert.False(File.Exists(Path.Combine(deviceFolder, "image", "error.txt")));
+			Assert.True(Directory.Exists(Path.Combine(deviceFolder, "instance")));
 		}
 		finally
 		{

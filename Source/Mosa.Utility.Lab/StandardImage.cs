@@ -1,9 +1,9 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
-using System.Reflection;
 using System.Text;
 using Mosa.Compiler.Common;
 using Mosa.Utility.BootImage;
+using Mosa.Utility.Composer;
 
 namespace Mosa.Utility.Lab;
 
@@ -100,8 +100,7 @@ public static class StandardImage
 
 	internal static byte[] Resource(string logicalName)
 	{
-		using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(logicalName)
-			?? throw new LabException("internal", $"The lab's embedded boot resource {logicalName} is missing.");
+		using var stream = BootloaderResources.Open(logicalName);
 		using var memory = new MemoryStream();
 		stream.CopyTo(memory);
 		return memory.ToArray();

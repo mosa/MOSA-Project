@@ -102,25 +102,62 @@ public sealed class BootloaderSupplyTests : IDisposable
 	[Theory]
 	[InlineData(true)]
 	[InlineData(false)]
-	public void MissingBootloaderFailsOnlyForImageBoot(bool imageBoot)
+	public void UnsupportedBuiltInBootloaderFailsOnlyForImageBoot(bool imageBoot)
 	{
 		var home = Path.Combine(root, "home");
 		var device = Path.Combine(root, "device");
 		Directory.CreateDirectory(device);
-		ComposerIntegration.FileKernel(device, WriteKernel(62));
+		ComposerIntegration.FileKernel(device, WriteKernel(243));
 
 		if (imageBoot)
 		{
-			var error = Assert.Throws<LabException>(() => ComposerIntegration.ComposeForStage(device, "x64", "bios", true, homeFolder: home));
+			var error = Assert.Throws<LabException>(() => ComposerIntegration.ComposeForStage(device, "riscv64", "bios", true, homeFolder: home));
 			Assert.Contains("bootloader", error.Message);
 			Assert.True(File.Exists(Path.Combine(device, "image", "error.txt")));
 			Assert.False(File.Exists(Path.Combine(device, "image", "image.img")));
 		}
 		else
 		{
-			var image = ComposerIntegration.ComposeForStage(device, "x64", "bios", false, homeFolder: home);
+			var image = ComposerIntegration.ComposeForStage(device, "riscv64", "bios", false, homeFolder: home);
 			Assert.True(File.Exists(Path.Combine(device, "image", image.ArtifactName)));
 		}
+	}
+
+	[Fact]
+	public void BareX86KernelUsesBuiltInBiosBootloaderWhenHomePackageIsMissing()
+	{
+		var home = Path.Combine(root, "home");
+		var device = Path.Combine(root, "device");
+		Directory.CreateDirectory(device);
+		ComposerIntegration.FileKernel(device, WriteKernel(3));
+
+		var image = ComposerIntegration.ComposeForStage(device, "x86", "bios", true, homeFolder: home);
+		var specification = VirtualContainer.FromManifestText(File.ReadAllText(Path.Combine(device, "image", VirtualPackage.PackageSpecificationName)));
+		using var bootCode = BootloaderResources.Open("Limine.limine-bios-hdd.bin");
+		var expectedBootCode = new byte[440];
+		bootCode.ReadExactly(expectedBootCode);
+		var imageBytes = File.ReadAllBytes(Path.Combine(device, "image", image.ArtifactName));
+
+		Assert.True(File.Exists(Path.Combine(device, "image", image.ArtifactName)));
+		Assert.Equal("limine-bios-hdd.bin", specification.GetValue("bootcode"));
+		Assert.Contains(specification.Commands.OfType<Mosa.Utility.Composer.FileCommand>(), command => command.Source == "limine-bios.sys");
+		Assert.Equal(expectedBootCode, imageBytes[..440]);
+	}
+
+	[Fact]
+	public void BareX64KernelUsesBuiltInUefiBootloaderWhenHomePackageIsMissing()
+	{
+		var home = Path.Combine(root, "home");
+		var device = Path.Combine(root, "device");
+		Directory.CreateDirectory(device);
+		ComposerIntegration.FileKernel(device, WriteKernel(62));
+
+		var image = ComposerIntegration.ComposeForStage(device, "x64", "uefi", true, homeFolder: home);
+		var specification = VirtualContainer.FromManifestText(File.ReadAllText(Path.Combine(device, "image", VirtualPackage.PackageSpecificationName)));
+
+		Assert.True(File.Exists(Path.Combine(device, "image", image.ArtifactName)));
+		Assert.Contains(specification.Commands.OfType<Mosa.Utility.Composer.FileCommand>(), command =>
+			command.Source == "BOOTX64.EFI" && command.Target == "EFI\\BOOT\\BOOTX64.EFI");
 	}
 
 	[Fact]
