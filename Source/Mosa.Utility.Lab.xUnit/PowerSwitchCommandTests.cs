@@ -27,6 +27,29 @@ public sealed class PowerSwitchCommandTests : IDisposable
 		}
 	}
 
+	[Fact]
+	public async Task WebhookDisposalCancelsIncompleteRequestAndReleasesPort()
+	{
+		var webhook = new Webhook(sockets);
+		var endpoint = new IPEndPoint(IPAddress.Loopback, new Uri(webhook.Url).Port);
+		using var client = new TcpClient();
+
+		try
+		{
+			await sockets.ConnectAsync(client, endpoint);
+			await sockets.RunAsync("partial webhook request", token => client.GetStream().WriteAsync("GET /incomplete"u8.ToArray(), token).AsTask());
+			Assert.Empty(webhook.Requests);
+		}
+		finally
+		{
+			webhook.Dispose();
+		}
+
+		using var rebound = new TcpListener(endpoint);
+		rebound.Start();
+		Assert.Equal(endpoint, rebound.LocalEndpoint);
+	}
+
 	[Theory]
 	[InlineData("ha-webhook", "address=localhost token-on=secret-on token-off=secret-off payload-name=bench")]
 	[InlineData("generic-webhook", "url-on=http://localhost/on url-off=http://localhost/off")]
@@ -241,9 +264,9 @@ public sealed class PowerSwitchCommandTests : IDisposable
 	private sealed class Webhook : IDisposable
 	{
 		private readonly SocketTestSession sockets;
-		private readonly HttpListener listener = new HttpListener();
+		private readonly TcpListener listener = new(IPAddress.Loopback, 0);
+		private readonly CancellationTokenSource shutdown = new();
 		private readonly Task pump;
-		private bool stopping;
 
 		internal string Url { get; }
 		internal ConcurrentQueue<string> Requests { get; } = new ConcurrentQueue<string>();
@@ -251,42 +274,53 @@ public sealed class PowerSwitchCommandTests : IDisposable
 		internal Webhook(SocketTestSession sockets)
 		{
 			this.sockets = sockets;
-
-			using var socket = new TcpListener(IPAddress.Loopback, 0);
-			socket.Start();
-			Url = $"http://127.0.0.1:{((IPEndPoint)socket.LocalEndpoint).Port}/";
-			socket.Stop();
-			listener.Prefixes.Add(Url);
 			listener.Start();
+			Url = $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/";
 			pump = Pump();
 			sockets.Log($"[Test] Webhook listening on {Url}.");
 		}
 
 		private async Task Pump()
 		{
-			while (true)
+			try
 			{
-				HttpListenerContext context;
-
-				try
+				await sockets.RunAsync("webhook requests", async deadline =>
 				{
-					context = await listener.GetContextAsync();
-				}
-				catch (Exception exception) when (Volatile.Read(ref stopping)
-					&& exception is HttpListenerException or ObjectDisposedException or InvalidOperationException)
-				{
-					break;
-				}
+					using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(deadline, shutdown.Token);
+					var token = cancellation.Token;
 
-				Requests.Enqueue(context.Request.Url.AbsolutePath);
-				context.Response.Close();
+					while (true)
+					{
+						using var client = await listener.AcceptTcpClientAsync(token);
+						using var stream = client.GetStream();
+						using var reader = new StreamReader(stream, leaveOpen: true);
+						var request = await reader.ReadLineAsync(token);
+						Assert.NotNull(request);
+						var fields = request.Split(' ');
+						Assert.Equal(3, fields.Length);
+
+						while (true)
+						{
+							var header = await reader.ReadLineAsync(token);
+							Assert.NotNull(header);
+
+							if (header.Length == 0)
+								break;
+						}
+
+						Requests.Enqueue(new Uri(new Uri(Url), fields[1]).AbsolutePath);
+						await stream.WriteAsync("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray(), token);
+					}
+				});
+			}
+			catch (OperationCanceledException) when (shutdown.IsCancellationRequested)
+			{
 			}
 		}
 
 		public void Dispose()
 		{
-			Volatile.Write(ref stopping, true);
-			listener.Stop();
+			shutdown.Cancel();
 
 			try
 			{
@@ -294,7 +328,8 @@ public sealed class PowerSwitchCommandTests : IDisposable
 			}
 			finally
 			{
-				listener.Close();
+				listener.Stop();
+				shutdown.Dispose();
 			}
 		}
 	}
