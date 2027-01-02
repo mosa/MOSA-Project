@@ -261,8 +261,8 @@ On x86 BareMetal and supported x64 Limine boots, secondary processors are enable
 	Bisect:
 	-bisect,UnitTest.Bisector.Plan,disable-one
 	-bisect-stage,UnitTest.Bisector.Stage,{value}
-	-bisect-masking,UnitTest.Bisector.Masking,true
-	-bisect-masking-off,UnitTest.Bisector.Masking,false
+	-bisect-masking,UnitTest.Bisector.Plan,masking
+	-bisect-masking-off,UnitTest.Bisector.Plan,disable-one
 	-bisect-pairwise,UnitTest.Bisector.Pairwise,true
 	-bisect-pairwise-off,UnitTest.Bisector.Pairwise,false
 	-bisect-disabled-file,UnitTest.Bisector.DisabledTransformsFile,{value}
@@ -277,6 +277,7 @@ On x86 BareMetal and supported x64 Limine boots, secondary processors are enable
 	-bisect-worker-iteration,UnitTest.Bisector.WorkerIteration,true
 	-bisect-working-dir,UnitTest.Bisector.Supervisor.WorkingDirectory,{value}
 	-bisect-max-restarts,UnitTest.Bisector.Supervisor.MaxRestarts,{value}
+	-bisect-timeout-minutes,UnitTest.Bisector.Supervisor.TimeoutMinutes,{value}
 
     Optimization Levels:
     -o0,Optimizations.Basic,false

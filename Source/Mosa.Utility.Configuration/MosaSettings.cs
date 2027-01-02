@@ -30,6 +30,7 @@ public partial class MosaSettings
 		public const int BisectorIterations = 20;
 		public const int BisectorRandomSeed = 0;
 		public const int BisectorMaxRestarts = 5;
+		public const int BisectorTimeoutMinutes = 0;
 
 		public const int X86StackLocation = 0x30000;
 		public const int X64StackLocation = 0x30000;
@@ -719,6 +720,24 @@ public partial class MosaSettings
 		set => Settings.SetValue(Name.UnitTest_Bisector_Supervisor_MaxRestarts, value);
 	}
 
+	public int BisectorTimeoutMinutes
+	{
+		get => Settings.GetValue(Name.UnitTest_Bisector_Supervisor_TimeoutMinutes, Constant.BisectorTimeoutMinutes);
+		set => Settings.SetValue(Name.UnitTest_Bisector_Supervisor_TimeoutMinutes, value);
+	}
+
+	public string BisectorDisabledTransformsFile
+	{
+		get => Settings.GetValue(Name.UnitTest_Bisector_DisabledTransformsFile, null);
+		set => Settings.SetValue(Name.UnitTest_Bisector_DisabledTransformsFile, value);
+	}
+
+	public string BisectorWorkingDirectory
+	{
+		get => Settings.GetValue(Name.UnitTest_Bisector_Supervisor_WorkingDirectory, null);
+		set => Settings.SetValue(Name.UnitTest_Bisector_Supervisor_WorkingDirectory, value);
+	}
+
 	public bool UnitTestFailFast
 	{
 		get => Settings.GetValue(Name.UnitTest_FailFast, false);
@@ -1376,11 +1395,6 @@ public partial class MosaSettings
 		else
 		{
 			baseFilename = "MOSA";
-		}
-
-		if (!string.IsNullOrWhiteSpace(FilePostfix))
-		{
-			baseFilename = $"{baseFilename}-{FilePostfix}";
 		}
 
 		if (!string.IsNullOrWhiteSpace(FilePostfix))

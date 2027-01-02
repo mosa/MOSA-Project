@@ -509,6 +509,10 @@ public static class AppLocations
 		if (location != null)
 			return location;
 
+		location = TryFind("Mosa.Utility.UnitTestBisector", searchDirectories);
+		if (location != null)
+			return location;
+
 		return TryFind("Mosa.Utility.UnitTestBisector.dll", searchDirectories);
 	}
 }

@@ -234,8 +234,8 @@ public static class CommandLineArguments
 			new Argument { Name = "-test-workers", Setting = Name.UnitTest_Workers},
 			new Argument { Name = "-bisect", Setting = Name.UnitTest_Bisector_Plan, Value = "disable-one"},
 			new Argument { Name = "-bisect-stage", Setting = Name.UnitTest_Bisector_Stage},
-			new Argument { Name = "-bisect-masking", Setting = Name.UnitTest_Bisector_Masking, Value = "true"},
-			new Argument { Name = "-bisect-masking-off", Setting = Name.UnitTest_Bisector_Masking, Value = "false"},
+			new Argument { Name = "-bisect-masking", Setting = Name.UnitTest_Bisector_Plan, Value = "masking"},
+			new Argument { Name = "-bisect-masking-off", Setting = Name.UnitTest_Bisector_Plan, Value = "disable-one"},
 			new Argument { Name = "-bisect-pairwise", Setting = Name.UnitTest_Bisector_Pairwise, Value = "true"},
 			new Argument { Name = "-bisect-pairwise-off", Setting = Name.UnitTest_Bisector_Pairwise, Value = "false"},
 			new Argument { Name = "-bisect-disabled-file", Setting = Name.UnitTest_Bisector_DisabledTransformsFile},
@@ -248,6 +248,7 @@ public static class CommandLineArguments
 			new Argument { Name = "-bisect-worker-iteration", Setting = Name.UnitTest_Bisector_WorkerIteration, Value = "true"},
 			new Argument { Name = "-bisect-working-dir", Setting = Name.UnitTest_Bisector_Supervisor_WorkingDirectory},
 			new Argument { Name = "-bisect-max-restarts", Setting = Name.UnitTest_Bisector_Supervisor_MaxRestarts},
+			new Argument { Name = "-bisect-timeout-minutes", Setting = Name.UnitTest_Bisector_Supervisor_TimeoutMinutes},
 
 			// Optimization Levels:
 			new Argument { Name = "-o0", Setting = Name.Optimizations_Basic, Value = "false"},
