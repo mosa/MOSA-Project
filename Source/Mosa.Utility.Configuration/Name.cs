@@ -169,6 +169,7 @@ public static class Name
 	public const string UnitTest_Bisector_WorkerIteration = "UnitTest.Bisector.WorkerIteration";
 	public const string UnitTest_Bisector_Supervisor_WorkingDirectory = "UnitTest.Bisector.Supervisor.WorkingDirectory";
 	public const string UnitTest_Bisector_Supervisor_MaxRestarts = "UnitTest.Bisector.Supervisor.MaxRestarts";
+	public const string UnitTest_Bisector_Supervisor_TimeoutMinutes = "UnitTest.Bisector.Supervisor.TimeoutMinutes";
 	public const string UnitTest_FailFast = "UnitTest.FailFast";
 
 	public const string Image_DiskBlocks = "Image.DiskBlocks";

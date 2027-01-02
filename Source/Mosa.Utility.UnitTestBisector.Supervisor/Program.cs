@@ -6,10 +6,18 @@ internal static class Program
 {
 	private static void Main(string[] args)
 	{
-		var supervisor = new ProcessSupervisor();
+		try
+		{
+			var supervisor = new ProcessSupervisor();
 
-		var returnCode = supervisor.Start(args);
+			var returnCode = supervisor.Start(args);
 
-		Environment.Exit(returnCode);
+			Environment.Exit(returnCode);
+		}
+		catch (Exception ex)
+		{
+			Console.WriteLine($"Supervisor failed: {ex.Message}");
+			Environment.Exit(1);
+		}
 	}
 }
