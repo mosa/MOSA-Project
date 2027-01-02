@@ -31,6 +31,8 @@ internal sealed class ConsoleSession : IDisposable
 	private volatile LabClient client;
 	private volatile bool stopping;
 	private volatile string desired;
+	private volatile string serialSelected;
+	private volatile string pendingLogSeed;
 	private string applied;
 	private bool synced;
 	private bool refreshQueued;
@@ -98,6 +100,7 @@ internal sealed class ConsoleSession : IDisposable
 			followed.ExceptWith(serialFailed);
 			serialFailed.Clear();
 			Reload();
+			ApplySelection();
 		}
 		else
 		{
@@ -163,6 +166,8 @@ internal sealed class ConsoleSession : IDisposable
 
 		client = null;
 		applied = null;
+		serialSelected = null;
+		pendingLogSeed = null;
 		queries.Clear();
 		followed.Clear();
 		serialFailed.Clear();
@@ -195,6 +200,8 @@ internal sealed class ConsoleSession : IDisposable
 
 		followed.Clear();
 		serialFailed.Clear();
+		serialSelected = null;
+		pendingLogSeed = null;
 		applied = null;
 
 		post(() =>
@@ -245,6 +252,15 @@ internal sealed class ConsoleSession : IDisposable
 			var device = "device=" + Channel.Quote(name);
 
 			Show(name);
+			var serial = client.Execute($"serial {device} mode=milestones");
+
+			if (serial[^1].StartsWith("ERR", StringComparison.Ordinal))
+			{
+				serialFailed.Add(name);
+				PostLog(serial[^1], ScreenColor.Red);
+				continue;
+			}
+
 			var follow = client.Execute($"follow {device}");
 
 			if (follow[^1].StartsWith("ERR", StringComparison.Ordinal))
@@ -264,14 +280,8 @@ internal sealed class ConsoleSession : IDisposable
 				});
 			}
 
-			var serial = client.Execute($"serial {device} mode=text");
 			followed.Add(name);
-
-			if (serial[^1].StartsWith("ERR", StringComparison.Ordinal))
-			{
-				serialFailed.Add(name);
-				PostLog(serial[^1], ScreenColor.Red);
-			}
+			serialFailed.Remove(name);
 		}
 
 		client.Execute("status", reply => ApplySnapshot(reply, model.ApplyStatus));
@@ -295,18 +305,75 @@ internal sealed class ConsoleSession : IDisposable
 	{
 		var name = desired;
 
-		if (name == null || name == applied)
+		if (name != null && name != applied)
+		{
+			var reply = client.Execute($"select {Channel.Quote(name)}");
+
+			if (reply[^1].StartsWith("ERR", StringComparison.Ordinal))
+			{
+				PostLog(reply[^1], ScreenColor.Red);
+				return;
+			}
+
+			applied = name;
+		}
+
+		if (name == serialSelected)
 			return;
 
-		var reply = client.Execute($"select {Channel.Quote(name)}");
+		var previous = serialSelected;
+		serialSelected = null;
+
+		if (previous != null && followed.Contains(previous) && !SetSerialMode(previous, "milestones"))
+			return;
+
+		if (name == null || !followed.Contains(name))
+			return;
+
+		SeedSerialLog(name);
+		serialSelected = name;
+
+		if (!SetSerialMode(name, "text"))
+		{
+			serialSelected = null;
+			serialFailed.Add(name);
+			return;
+		}
+
+		serialFailed.Remove(name);
+	}
+
+	private bool SetSerialMode(string name, string mode)
+	{
+		var device = "device=" + Channel.Quote(name);
+		var reply = client.Execute($"serial {device} mode={mode}");
 
 		if (reply[^1].StartsWith("ERR", StringComparison.Ordinal))
 		{
 			PostLog(reply[^1], ScreenColor.Red);
-			return;
+			return false;
 		}
 
-		applied = name;
+		return true;
+	}
+
+	private void SeedSerialLog(string name)
+	{
+		pendingLogSeed = name;
+		var reply = client.Execute($"log device={Channel.Quote(name)}");
+
+		if (reply[^1].StartsWith("ERR", StringComparison.Ordinal))
+		{
+			pendingLogSeed = null;
+
+			if (!reply[^1].StartsWith("ERR unknown-run", StringComparison.Ordinal))
+				PostLog(reply[^1], ScreenColor.Red);
+		}
+		else if (pendingLogSeed == name)
+		{
+			pendingLogSeed = null;
+			PostLog($"ERR log for {name} completed without a serial data block", ScreenColor.Red);
+		}
 	}
 
 	private void Execute(string line, string selected)
@@ -423,6 +490,12 @@ internal sealed class ConsoleSession : IDisposable
 			followed.Remove(name);
 			serialFailed.Remove(name);
 
+			if (serialSelected == name)
+				serialSelected = null;
+
+			if (pendingLogSeed == name)
+				pendingLogSeed = null;
+
 			if (applied == name && change is ("registered" or "unregistered"))
 				applied = null;
 		}
@@ -469,7 +542,23 @@ internal sealed class ConsoleSession : IDisposable
 
 	private void OnBlock(DataBlock block)
 	{
-		if (block.Kind != "serial" || block.Device == null)
+		if (block.Kind == "log" && block.Device != null)
+		{
+			if (pendingLogSeed != block.Device)
+				return;
+
+			pendingLogSeed = null;
+			var text = EscapeSerial(block.Payload);
+
+			post(() =>
+			{
+				if (model.SelectedName == block.Device)
+					model.ScrollbackFor(block.Device).Replace(block.Run, text);
+			});
+			return;
+		}
+
+		if (block.Kind != "serial" || block.Device == null || block.Device != serialSelected)
 			return;
 
 		var payload = block.Payload;
@@ -477,13 +566,28 @@ internal sealed class ConsoleSession : IDisposable
 		if (block.Format == "hex")
 			payload = Convert.FromHexString(Encoding.ASCII.GetString(payload));
 
-		var text = Encoding.UTF8.GetString(payload);
+		var serialText = Encoding.UTF8.GetString(payload);
 
 		post(() =>
 		{
-			if (model.Find(block.Device) is { } device)
-				model.ScrollbackFor(device.Name).Append(block.Run, text);
+			if (model.SelectedName == block.Device && model.Find(block.Device) is { } device)
+				model.ScrollbackFor(device.Name).Append(block.Run, serialText);
 		});
+	}
+
+	private static string EscapeSerial(byte[] payload)
+	{
+		var builder = new StringBuilder(payload.Length);
+
+		foreach (var value in payload)
+		{
+			if (value is >= 0x20 and < 0x7F || value is (byte)'\n' or (byte)'\r' or (byte)'\t')
+				builder.Append((char)value);
+			else
+				builder.Append($"\\x{value:X2}");
+		}
+
+		return builder.ToString();
 	}
 
 	private void PostLog(string text, ScreenColor color) => post(() => model.AddLog(text, color));

@@ -38,7 +38,7 @@ public sealed class InteractiveConsoleSerialTests : IDisposable
 	}
 
 	[Fact]
-	public void PhysicalSerialStreamsWithoutARunEvenWhenAnotherDeviceIsSelected()
+	public void PhysicalSerialStreamsOnlyForTheSelectedDevice()
 	{
 		var home = Path.Combine(Path.GetTempPath(), "mosa-lab-serial-" + Guid.NewGuid().ToString("N"));
 		var serial = new TcpListener(IPAddress.Loopback, 0);
@@ -47,11 +47,11 @@ public sealed class InteractiveConsoleSerialTests : IDisposable
 		try
 		{
 			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true));
-			using var other = sockets.Run("lab client connect", host, () => new LabClient("127.0.0.1", host.BoundPort));
+			using var owner = sockets.Run("lab client connect", host, () => new LabClient("127.0.0.1", host.BoundPort));
 			var serialPort = ((IPEndPoint)serial.LocalEndpoint).Port;
 
-			other.Register("alpha", new Dictionary<string, string> { ["mac"] = "02:00:00:00:00:01" });
-			other.Register("bravo", new Dictionary<string, string>
+			owner.Register("alpha", new Dictionary<string, string> { ["mac"] = "02:00:00:00:00:01" });
+			owner.Register("bravo", new Dictionary<string, string>
 			{
 				["mac"] = "02:00:00:00:00:02",
 				["kind"] = "physical",
@@ -64,36 +64,142 @@ public sealed class InteractiveConsoleSerialTests : IDisposable
 
 			Assert.True(sockets.Run("console connect", host, console.TryConnect));
 			console.Start();
-			using var peer = sockets.RunAsync("serial connection", async token => await serial.AcceptTcpClientAsync(token)).GetAwaiter().GetResult();
 			Pump(updates, model, () => model.Find("bravo") != null && model.SelectedName == "alpha");
 			console.Select("alpha");
-
-			sockets.RunAsync("send serial", token => peer.GetStream().WriteAsync("hello from bravo\n"u8.ToArray(), token).AsTask()).GetAwaiter().GetResult();
-			Pump(updates, model, () => model.ScrollbackFor("bravo").Count > 0);
-
-			Assert.Equal("hello from bravo", model.ScrollbackFor("bravo")[0]);
-			Assert.Equal("alpha", model.SelectedName);
 			model.Select("bravo");
+			console.Select("bravo");
+
+			using var peer = sockets.RunAsync("selected serial connection", async token => await serial.AcceptTcpClientAsync(token)).GetAwaiter().GetResult();
+			sockets.RunAsync("send selected serial", token => peer.GetStream().WriteAsync("hello from bravo\n"u8.ToArray(), token).AsTask()).GetAwaiter().GetResult();
+			Pump(updates, model, () => model.Serial?.Count > 0);
+
 			Assert.Equal("hello from bravo", model.Serial[0]);
 
-			var laterUpdates = new ConcurrentQueue<Action>();
-			var later = new ConsoleModel("127.0.0.1", host.BoundPort);
-			using var laterConsole = new ConsoleSession(later, new KeyDispatcher(later), laterUpdates.Enqueue);
-			Assert.True(sockets.Run("second console connect", host, laterConsole.TryConnect));
-			laterConsole.Start();
-			laterConsole.Send("status", null);
-			Pump(laterUpdates, later, () => later.Log.Any(entry => entry.Text == "OK status"));
+			model.Select("alpha");
+			console.Select("alpha");
+			sockets.RunAsync("send unselected serial", token => peer.GetStream().WriteAsync("must not be retained\n"u8.ToArray(), token).AsTask()).GetAwaiter().GetResult();
+			console.Send("status", model.SelectedName);
+			Pump(updates, model, () => model.Log.Any(entry => entry.Text == "OK status"));
 
-			sockets.RunAsync("send more serial", token => peer.GetStream().WriteAsync("shared\n"u8.ToArray(), token).AsTask()).GetAwaiter().GetResult();
-			Pump(updates, model, () => model.ScrollbackFor("bravo").Count > 1);
-			Pump(laterUpdates, later, () => later.ScrollbackFor("bravo").Count > 0);
-			Assert.Equal("shared", model.ScrollbackFor("bravo")[1]);
-			Assert.Equal("shared", later.ScrollbackFor("bravo")[0]);
+			Assert.Equal(1, model.ScrollbackFor("bravo").Count);
 		}
 		finally
 		{
 			serial.Stop();
 			Directory.Delete(home, true);
+		}
+	}
+
+	[Fact]
+	public void SelectedRunningDeviceSeedsItsSerialPaneFromTheRunLogThenStreamsLive()
+	{
+		var root = Path.Combine(Path.GetTempPath(), "mosa-lab-serial-seed-" + Guid.NewGuid().ToString("N"));
+		var image = Path.Combine(root, "image");
+		Directory.CreateDirectory(Path.Combine(image, "files"));
+		File.WriteAllBytes(Path.Combine(image, "kernel.bin"), "MOSA-KERNEL-TEST-BYTES"u8.ToArray());
+		File.WriteAllText(Path.Combine(image, "files", "TEST.TXT"), "This is a test file.");
+		File.WriteAllText(Path.Combine(image, "manifest.txt"), "name=Nova\nplatform=x64\nprofile=SMP\nbuild=b7\nform=loose\nartifact=kernel.bin\nfile=TEST.TXT,20\n");
+
+		static string ReadLiveSerialLog(string path)
+		{
+			using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+			using var reader = new StreamReader(file);
+
+			return reader.ReadToEnd();
+		}
+
+		try
+		{
+			using var host = LabHost.Start(new LabOptions(Path.Combine(root, "home"), 0, null, null, true));
+			using var owner = sockets.Run("lab client connect", host, () => new LabClient("127.0.0.1", host.BoundPort));
+			owner.Register("alpha", new Dictionary<string, string> { ["mac"] = "02:00:00:00:00:01" });
+			owner.Register("bravo", new Dictionary<string, string>
+			{
+				["mac"] = "02:00:00:00:00:02",
+				["kind"] = "physical",
+				["platform"] = "x64",
+				["serial"] = "udp",
+			});
+			owner.FileImage("bravo", image);
+			owner.Execute("on-disconnect device=bravo keep");
+			owner.Run("bravo", timeoutSeconds: 120, serialMode: "milestones");
+
+			try
+			{
+				var home = Path.Combine(root, "home");
+				var runRecord = Directory.GetFiles(home, "run.txt", SearchOption.AllDirectories).Single();
+				var runFolder = Path.GetDirectoryName(runRecord);
+				var runToken = File.ReadAllLines(runRecord).Single(line => line.StartsWith("token=", StringComparison.Ordinal))["token=".Length..];
+				var serialLog = Path.Combine(runFolder, "serial.log");
+				using var guest = new TcpClient();
+				sockets.RunAsync("connect guest", token => guest.ConnectAsync("127.0.0.1", host.BoundPort, token).AsTask()).GetAwaiter().GetResult();
+				var stream = guest.GetStream();
+				var greeting = sockets.RunAsync("read guest greeting", async token =>
+				{
+					var bytes = new List<byte>();
+					var next = new byte[1];
+
+					while (await stream.ReadAsync(next, token) != 0 && next[0] != '\n')
+						bytes.Add(next[0]);
+
+					return System.Text.Encoding.ASCII.GetString(bytes.ToArray());
+				}).GetAwaiter().GetResult();
+				Assert.StartsWith("* lab ready", greeting);
+
+				sockets.RunAsync("send guest token", token => stream.WriteAsync(System.Text.Encoding.ASCII.GetBytes(runToken + "\n"), token).AsTask()).GetAwaiter().GetResult();
+				sockets.RunAsync("send earlier serial", token => stream.WriteAsync("before selection\n"u8.ToArray(), token).AsTask()).GetAwaiter().GetResult();
+				sockets.RunAsync("wait for earlier serial capture", async token =>
+				{
+					while (!ReadLiveSerialLog(serialLog).Contains("before selection", StringComparison.Ordinal))
+						await Task.Delay(10, token);
+				}).GetAwaiter().GetResult();
+
+				var updates = new ConcurrentQueue<Action>();
+				var model = new ConsoleModel("127.0.0.1", host.BoundPort);
+				using var console = new ConsoleSession(model, new KeyDispatcher(model), updates.Enqueue);
+				Assert.True(sockets.Run("console connect", host, console.TryConnect));
+				console.Start();
+				Pump(updates, model, () => model.Find("bravo")?.ActiveRun != null && model.SelectedName == "alpha");
+				console.Select("alpha");
+
+				owner.SetActivity("bravo", "Testing", "serial milestone");
+				Pump(updates, model, () => model.Log.Any(entry => entry.Text.Contains("activity status=Testing", StringComparison.Ordinal)));
+				sockets.RunAsync("send unselected serial", token => stream.WriteAsync("still unselected\n"u8.ToArray(), token).AsTask()).GetAwaiter().GetResult();
+				sockets.RunAsync("wait for unselected serial capture", async token =>
+				{
+					while (!ReadLiveSerialLog(serialLog).Contains("still unselected", StringComparison.Ordinal))
+						await Task.Delay(10, token);
+				}).GetAwaiter().GetResult();
+				console.Send("status", model.SelectedName);
+				Pump(updates, model, () => model.Log.Any(entry => entry.Text == "OK status"));
+
+				Assert.Equal(0, model.ScrollbackFor("bravo").Count);
+				model.Select("bravo");
+				console.Select("bravo");
+				Pump(updates, model, () => model.Serial?.Count >= 2);
+				Assert.Equal("before selection", model.Serial[0]);
+				Assert.Equal("still unselected", model.Serial[1]);
+
+				sockets.RunAsync("send selected live serial", token => stream.WriteAsync("live output\n"u8.ToArray(), token).AsTask()).GetAwaiter().GetResult();
+				Pump(updates, model, () => model.Serial.Count >= 3);
+				Assert.Equal("live output", model.Serial[2]);
+			}
+			finally
+			{
+				var device = host.Devices.Find("bravo");
+
+				if (device.ActiveRun != null)
+				{
+					host.AbortRun(device.ActiveRun);
+					SpinWait.SpinUntil(() => device.ActiveRun == null, TimeSpan.FromSeconds(5));
+				}
+
+				device.LastPowerAction = null;
+			}
+		}
+		finally
+		{
+			Directory.Delete(root, true);
 		}
 	}
 
@@ -122,6 +228,8 @@ public sealed class InteractiveConsoleSerialTests : IDisposable
 			using var console = new ConsoleSession(model, new KeyDispatcher(model), updates.Enqueue);
 			Assert.True(sockets.Run("console connect", host, console.TryConnect));
 			console.Start();
+			Pump(updates, model, () => model.SelectedName == "bench");
+			console.Select("bench");
 			Pump(updates, model, () => model.Log.Any(entry => entry.Text.StartsWith("ERR no-serial", StringComparison.Ordinal)));
 
 			listener = new TcpListener(IPAddress.Loopback, port);
@@ -222,6 +330,7 @@ public sealed class InteractiveConsoleSerialTests : IDisposable
 			console.Start();
 			console.Send("status", null);
 			Pump(updates, model, () => model.Find("vm")?.State == "off" && model.Log.Any(entry => entry.Text == "OK status"));
+			console.Select("vm");
 
 			Assert.StartsWith("OK", sockets.Run("power on", owner, () => owner.Execute("power device=vm on"))[^1]);
 			Pump(updates, model, () => model.Find("vm").State == "running" && model.Serial?.Count > 0 && model.Serial[0].Contains('X'));
@@ -248,7 +357,9 @@ public sealed class InteractiveConsoleSerialTests : IDisposable
 			using var laterConsole = new ConsoleSession(later, new KeyDispatcher(later), laterUpdates.Enqueue);
 			Assert.True(sockets.Run("second console connect", host, laterConsole.TryConnect));
 			laterConsole.Start();
-			Pump(laterUpdates, later, () => later.Find("vm")?.State == "running" && later.Serial?.Count > 0);
+			Pump(laterUpdates, later, () => later.Find("vm")?.State == "running" && later.SelectedName == "vm");
+			laterConsole.Select("vm");
+			Pump(laterUpdates, later, () => later.Serial?.Count > 0);
 
 			Assert.StartsWith("OK", sockets.Run("power off", owner, () => owner.Execute("power device=vm off"))[^1]);
 			Pump(updates, model, () => model.Find("vm").State == "off");

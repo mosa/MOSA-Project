@@ -12,7 +12,7 @@ internal enum PaneFocus
 { Devices, Serial }
 
 internal enum ScreenColor
-{ Default, Green, Dim, Yellow, Cyan, Magenta, Red }
+{ Default, Green, Dim, Yellow, Cyan, Magenta, Red, Bright }
 
 internal sealed record LogEntry(DateTimeOffset Time, string Text, ScreenColor Color);
 

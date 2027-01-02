@@ -1324,13 +1324,50 @@ public sealed partial class CommandDispatcher
 
 	private void Log(Session session, Dictionary<string, string> pairs)
 	{
-		var lines = pairs.TryGetValue("lines", out var text) && int.TryParse(text, out var parsed) ? parsed : 50;
-		var tail = host.Log.Tail(lines);
+		if (pairs.ContainsKey("lines") && !pairs.ContainsKey("device") && !pairs.ContainsKey("run"))
+		{
+			var lines = int.TryParse(pairs["lines"], out var parsed) ? parsed : 50;
+			var tail = host.Log.Tail(lines);
 
-		foreach (var line in tail)
-			session.SendLine("# " + line);
+			foreach (var line in tail)
+				session.SendLine("# " + line);
 
-		session.SendLine($"OK lines={tail.Count}");
+			session.SendLine($"OK lines={tail.Count}");
+			return;
+		}
+
+		if (pairs.Keys.Any(key => key is not ("device" or "run")))
+			throw new LabException("bad-command", "log takes [device=<selector>] [run=<id>].");
+
+		var device = RequireTarget(session, pairs);
+		var runsFolder = Path.Combine(device.Folder, "runs");
+		string folder = null;
+
+		if (Directory.Exists(runsFolder))
+		{
+			if (pairs.TryGetValue("run", out var runId))
+				folder = Directory.EnumerateDirectories(runsFolder).FirstOrDefault(name => name.EndsWith("-" + runId, StringComparison.Ordinal));
+			else if (device.ActiveRun != null)
+				folder = device.ActiveRun.Folder;
+			else
+				folder = Directory.EnumerateDirectories(runsFolder).OrderByDescending(name => name, StringComparer.Ordinal).FirstOrDefault();
+		}
+
+		if (folder == null)
+			throw new LabException("unknown-run", $"Device {device.Name} has no matching run log.");
+
+		var id = Path.GetFileName(folder).Split('-')[^1];
+		var path = Path.Combine(folder, "serial.log");
+
+		if (!File.Exists(path))
+			throw new LabException("unknown-run", $"Run {id} on device {device.Name} has no serial log.");
+
+		using var source = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+		using var destination = new MemoryStream();
+		source.CopyTo(destination);
+		var payload = destination.ToArray();
+		session.SendData("log", device.Name, id, "binary", payload);
+		session.SendLine($"OK device={device.Name} run={id} bytes={payload.Length}");
 	}
 
 	private void Prune(Session session, bool dryRun)
@@ -2149,7 +2186,7 @@ public sealed partial class CommandDispatcher
 			"unregister [device=<sel>] | unregister all|virtual|qemu|physical  remove idle devices",
 			"enable|disable [device=<sel>]   change device enablement",
 			"status                          lab and device states",
-			"log [lines=<n>]                 the lab log tail",
+			"log [device=<sel>] [run=<id>]   retrieve a run's serial log",
 			"prune [dry-run]                 apply run retention",
 			"cleanup                         remove unregistered device folders",
 			"shutdown                        shut the lab down",

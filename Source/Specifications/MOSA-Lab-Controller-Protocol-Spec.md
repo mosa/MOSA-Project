@@ -1204,13 +1204,13 @@ run.
 OK
 ```
 
-The `power` field is present for `virtual-qemu` devices and reports
-whether the QEMU child is running; it does not query physical power hardware.
-
 (`owner=other` is the only information ever given about another
 client's run — with one deliberate exception: a device's activity
 (§5.13) is published to every client, because announcing what
 the work is *for* is its entire purpose.)
+
+The `power` field is present for `virtual-qemu` devices and reports
+whether the QEMU child is running; it does not query physical power hardware.
 
 ### 9.2 `list runs`
 

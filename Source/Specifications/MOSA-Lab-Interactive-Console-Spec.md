@@ -70,11 +70,13 @@ lab is assembled from, and kept current by:
   dropping an unregistered one (its scrollback goes with it),
   and keeping the selection on the same device when it remains.
 - Serial streams (protocol §5.9) — the console sets `text` mode
-  for every registered device, retaining separate scrollback for
-  each. It displays the selected device's stream and retains bytes
-  observed for other devices. It does not backfill output emitted
-  before the console connected. An unavailable serial source is
-  reported; manual refresh, reconnect, or reconfiguration retries it.
+  for the selected device (§5) and `milestones` for the rest:
+  other devices contribute their events to the lab log pane, not
+  their raw serial.
+- `log` (protocol §9.4) — a newly selected device's current or
+  latest run log seeds its serial pane, so selecting a device
+  mid-run shows what it printed before the selection, not only
+  what it prints next.
 
 Whose work a run is: `status` reports `owner=this|other` and
 nothing more about another client. The screen therefore shows
@@ -161,11 +163,19 @@ when they are about one device.
 ### 3.5 Command line and key strip (bottom, 2 lines)
 
 The command line (§6.2) — empty and idle except while a command
-is being typed — and under it the compact key strip: the single
-keys currently available (§6.1). Device commands apply to the
-selected row. The strip is a reminder, not a menu; it changes
-with context (a command being typed replaces it with the
-command-mode hints, §6.2).
+is being typed — and under it the key strip: compact, and built
+around the selected device's name. The name itself is the legend
+for the device keys (§6.2): a key whose letter appears in the
+name is shown by rendering that letter in the name in a bright
+color (its first occurrence) — in `optiplex-780`, the `o`, the
+`c`, and the `x` light up for on, clone, and reset. A device key
+whose letter does not appear in the name is appended after the
+name as `<key>:<Action>` with the key character bright — `r:Run`,
+`f:Off`. Keys that act on no device (quit, help) follow as plain
+items. The strip is a reminder, not a menu; it changes with
+context (a command being typed replaces it with the command-mode
+hints, §6.2), and with no device selected it shows the global
+keys alone.
 
 ## 4. Selection and filters
 

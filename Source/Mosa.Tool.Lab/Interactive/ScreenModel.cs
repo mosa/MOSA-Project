@@ -22,6 +22,12 @@ internal static class ScreenModel
 {
 	private const int LogLines = 3;
 
+	private static readonly (char Key, string Action)[] DeviceKeys =
+	{
+		('o', "On"), ('f', "Off"), ('y', "Cycle"), ('c', "Clone"), ('w', "Wake"),
+		('d', "Shutdown"), ('b', "Reboot"), ('x', "Reset"), ('r', "Run"), ('a', "Abort"), ('s', "Refresh"),
+	};
+
 	public static IReadOnlyList<ScreenLine> Render(ConsoleModel model, int width, int height)
 	{
 		width = Math.Max(width, 1);
@@ -288,18 +294,44 @@ internal static class ScreenModel
 
 	private static ScreenLine KeyStrip(ConsoleModel model)
 	{
-		string text;
-
 		if (model.Editor.IsOpen)
-			text = "Enter send · Esc close · ↑↓ history · ←→ Home End edit";
-		else if (model.Focus == PaneFocus.Serial)
-			text = "↑↓ PgUp PgDn scroll · Home top · End live · Tab devices · / command · Q quit";
-		else if (model.Selected != null)
-			text = "Q:quit / Tab o:on f:off y:cyc c:cp w:wake d:shdn b:boot x:rst r:run a:stop s:upd";
-		else
-			text = "Q:quit /:cmd Tab ←→:filter s:sync";
+			return ScreenLine.Of("Enter send · Esc close · ↑↓ history · ←→ Home End edit", ScreenColor.Dim);
 
-		return ScreenLine.Of(text, ScreenColor.Dim);
+		var spans = new List<ScreenSpan>();
+
+		if (model.Selected is { } selected)
+		{
+			var name = selected.Name;
+			var highlighted = DeviceKeys
+				.Select(deviceKey => (deviceKey.Key, Index: name.IndexOf(deviceKey.Key.ToString(), StringComparison.OrdinalIgnoreCase)))
+				.Where(deviceKey => deviceKey.Index >= 0)
+				.ToDictionary(deviceKey => deviceKey.Index, deviceKey => deviceKey.Key);
+			var position = 0;
+
+			foreach (var index in highlighted.Keys.OrderBy(index => index))
+			{
+				if (index > position)
+					spans.Add(new ScreenSpan(name[position..index], ScreenColor.Dim));
+
+				spans.Add(new ScreenSpan(name[index].ToString(), ScreenColor.Bright));
+				position = index + 1;
+			}
+
+			if (position < name.Length)
+				spans.Add(new ScreenSpan(name[position..], ScreenColor.Dim));
+
+			foreach (var (key, action) in DeviceKeys.Where(deviceKey => name.IndexOf(deviceKey.Key.ToString(), StringComparison.OrdinalIgnoreCase) < 0))
+			{
+				spans.Add(new ScreenSpan(" ", ScreenColor.Dim));
+				spans.Add(new ScreenSpan(key.ToString(), ScreenColor.Bright));
+				spans.Add(new ScreenSpan($":{action}", ScreenColor.Dim));
+			}
+
+			spans.Add(new ScreenSpan("  ", ScreenColor.Dim));
+		}
+
+		spans.Add(new ScreenSpan("Q:quit  ?:help  /:command  Tab:pane", ScreenColor.Dim));
+		return new ScreenLine(spans);
 	}
 
 	// Strips control characters and cuts the line to the width.

@@ -76,12 +76,48 @@ public sealed class InteractiveConsoleTests : IDisposable
 		Assert.Contains("hello serial", screen);
 		Assert.EndsWith("lab said", screen[^3]);
 		Assert.Equal("", screen[^2]);
-		Assert.StartsWith("Q:quit / Tab", screen[^1]);
-		Assert.EndsWith("s:upd", Render(model, 80)[^1]);
+		Assert.StartsWith("alpha", screen[^1]);
+		Assert.StartsWith("alpha", Render(model, 80)[^1]);
 
 		model.Connected = false;
 
 		Assert.Contains("disconnected — retrying", Render(model)[0]);
+	}
+
+	[Fact]
+	public void KeyStrip_HighlightsNameKeysAndAppendsMissingDeviceKeys()
+	{
+		var model = new ConsoleModel("localhost", 4100);
+		model.ApplyDeviceList(new[] { "# device=optiplex-780 state=free image=none" });
+		model.EnsureSelection();
+
+		var strip = ScreenModel.Render(model, 200, 24)[^1];
+
+		Assert.Equal("optiplex-780 f:Off y:Cycle c:Clone w:Wake d:Shutdown b:Reboot r:Run a:Abort s:Refresh  Q:quit  ?:help  /:command  Tab:pane", strip.Text);
+		Assert.Contains(strip.Spans, span => span.Text == "o" && span.Color == ScreenColor.Bright);
+		Assert.Contains(strip.Spans, span => span.Text == "x" && span.Color == ScreenColor.Bright);
+		Assert.Contains(strip.Spans, span => span.Text == "c" && span.Color == ScreenColor.Bright);
+	}
+
+	[Fact]
+	public void KeyStrip_AppendsAllDeviceKeysWhenNameContainsNone()
+	{
+		var model = new ConsoleModel("localhost", 4100);
+		model.ApplyDeviceList(new[] { "# device=qemu-01 state=free image=none" });
+		model.EnsureSelection();
+
+		var strip = ScreenModel.Render(model, 200, 24)[^1];
+
+		Assert.Equal("qemu-01 o:On f:Off y:Cycle c:Clone w:Wake d:Shutdown b:Reboot x:Reset r:Run a:Abort s:Refresh  Q:quit  ?:help  /:command  Tab:pane", strip.Text);
+		Assert.Equal(11, strip.Spans.Count(span => span.Color == ScreenColor.Bright));
+	}
+
+	[Fact]
+	public void KeyStrip_WithoutSelectionShowsOnlyGlobalKeys()
+	{
+		var strip = ScreenModel.Render(new ConsoleModel("localhost", 4100), 100, 24)[^1];
+
+		Assert.Equal("Q:quit  ?:help  /:command  Tab:pane", strip.Text);
 	}
 
 	[Fact]
@@ -249,6 +285,14 @@ public sealed class InteractiveConsoleTests : IDisposable
 		keys.Dispatch(Char('/'));
 
 		Assert.Equal(ConsoleActionKind.None, keys.Dispatch(Char('Q', true)).Kind);
+	}
+
+	[Fact]
+	public void Keys_HelpIsGlobal()
+	{
+		var keys = new KeyDispatcher(new ConsoleModel("localhost", 4100));
+
+		Assert.Equal(new ConsoleAction(ConsoleActionKind.Send, "help"), keys.Dispatch(Char('?')));
 	}
 
 	[Fact]
