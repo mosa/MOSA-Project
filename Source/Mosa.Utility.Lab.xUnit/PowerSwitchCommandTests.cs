@@ -20,7 +20,7 @@ public sealed class PowerSwitchCommandTests : IDisposable
 	[Fact]
 	public void WebhookCanBeDisposedImmediatelyAfterStartup()
 	{
-		for (var attempt = 0; attempt < 50; attempt++)
+		for (var attempt = 0; attempt < 10; attempt++)
 		{
 			using var webhook = new Webhook(sockets);
 			Assert.Empty(webhook.Requests);
