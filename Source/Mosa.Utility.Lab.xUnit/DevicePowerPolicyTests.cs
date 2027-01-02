@@ -628,6 +628,30 @@ public sealed class DevicePowerPolicyTests : IDisposable
 		Assert.True(power.Completion.IsCompletedSuccessfully);
 	}
 
+	[Fact]
+	public async Task WebhookDisposalInterruptsIncompleteRequest()
+	{
+		var power = new PowerWebhook(sockets);
+		using var client = new TcpClient();
+		var address = new Uri(power.Url);
+
+		try
+		{
+			await sockets.ConnectAsync(client, new IPEndPoint(IPAddress.Loopback, address.Port));
+			var request = $"POST {address.AbsolutePath} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 100\r\n\r\npartial";
+			await sockets.RunAsync("partial webhook request", token => client.GetStream().WriteAsync(Encoding.ASCII.GetBytes(request), token).AsTask());
+			await sockets.RunAsync("webhook request started", token => power.RequestStarted.WaitAsync(token));
+			Assert.False(power.Completion.IsCompleted);
+		}
+		finally
+		{
+			await power.DisposeAsync();
+		}
+
+		Assert.True(power.Completion.IsCompletedSuccessfully);
+		Assert.Empty(power.Requests);
+	}
+
 	private static async Task Eventually(Func<bool> condition)
 	{
 		var deadline = DateTime.UtcNow.AddSeconds(5);
@@ -751,10 +775,12 @@ public sealed class DevicePowerPolicyTests : IDisposable
 		private readonly SocketTestSession sockets;
 		private readonly HttpListener listener;
 		private readonly Task pump;
-		private volatile bool stopping;
+		private readonly CancellationTokenSource shutdown = new CancellationTokenSource();
+		private readonly TaskCompletionSource requestStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 		public string Url { get; }
 		public ConcurrentQueue<string> Requests { get; } = new ConcurrentQueue<string>();
 		public Task Completion => pump;
+		public Task RequestStarted => requestStarted.Task;
 
 		public PowerWebhook(SocketTestSession sockets)
 		{
@@ -788,32 +814,43 @@ public sealed class DevicePowerPolicyTests : IDisposable
 			}
 
 			sockets.Log($"[Test] Power webhook listening on port {new Uri(Url).Port}.");
-			pump = Task.Factory.StartNew(() =>
+			pump = PumpAsync();
+		}
+
+		private async Task PumpAsync()
+		{
+			try
 			{
-				try
+				while (true)
 				{
-					while (true)
-					{
-						var context = listener.GetContext();
-						using var reader = new StreamReader(context.Request.InputStream);
-						Requests.Enqueue(reader.ReadToEnd());
-						context.Response.StatusCode = 200;
-						context.Response.Close();
-					}
+					var context = await listener.GetContextAsync().WaitAsync(shutdown.Token).ConfigureAwait(false);
+					using var registration = shutdown.Token.Register(context.Response.Abort);
+					using var reader = new StreamReader(context.Request.InputStream);
+					requestStarted.TrySetResult();
+					Requests.Enqueue(await reader.ReadToEndAsync(shutdown.Token).ConfigureAwait(false));
+					context.Response.StatusCode = 200;
+					context.Response.Close();
 				}
-				catch (Exception exception) when (stopping && (exception is HttpListenerException or ObjectDisposedException))
-				{
-				}
-			}, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+			}
+			catch (Exception exception) when (shutdown.IsCancellationRequested
+				&& exception is HttpListenerException or ObjectDisposedException or InvalidOperationException or OperationCanceledException or IOException)
+			{
+			}
 		}
 
 		public async ValueTask DisposeAsync()
 		{
-			stopping = true;
+			shutdown.Cancel();
 			listener.Close();
 
-			// A synchronous join can block the xUnit context needed by RunAsync's continuation.
-			await sockets.RunAsync("webhook pump stop", token => pump.WaitAsync(token));
+			try
+			{
+				await pump.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+			}
+			finally
+			{
+				shutdown.Dispose();
+			}
 		}
 	}
 

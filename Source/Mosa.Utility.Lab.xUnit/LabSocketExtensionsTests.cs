@@ -20,10 +20,11 @@ public sealed class LabSocketExtensionsTests
 		using var listener = new TcpListener(IPAddress.Loopback, 0);
 		listener.Start();
 		var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-		await using var session = new SocketTestSession(output.WriteLine, TimeSpan.FromMilliseconds(100));
+		using var cancellation = new CancellationTokenSource();
+		await using var setup = new SocketTestSession(output.WriteLine);
+		await using var session = new SocketTestSession(output.WriteLine, cancellation: cancellation.Token);
 		var finished = false;
-
-		await Assert.ThrowsAsync<TimeoutException>(() => session.RunBlockingAsync("silent greeting", listener, () =>
+		var operation = session.RunBlockingAsync("silent greeting", listener, () =>
 		{
 			try
 			{
@@ -33,9 +34,21 @@ public sealed class LabSocketExtensionsTests
 			{
 				finished = true;
 			}
-		}));
+		});
 
-		Assert.True(finished);
+		try
+		{
+			using var peer = await setup.AcceptAsync(listener);
+			using var registration = cancellation.Token.Register(peer.Dispose);
+			cancellation.Cancel();
+			await Assert.ThrowsAsync<TimeoutException>(() => operation);
+			Assert.True(finished);
+		}
+		finally
+		{
+			cancellation.Cancel();
+			listener.Stop();
+		}
 	}
 
 	[Fact]
@@ -50,10 +63,11 @@ public sealed class LabSocketExtensionsTests
 		using var peer = await accept;
 		await setup.RunAsync("greeting send", token => peer.GetStream().WriteAsync("* lab ready instance=test\n"u8.ToArray(), token).AsTask());
 		using var client = await setup.RunAsync("client greeting", token => connect.WaitAsync(token));
-		await using var session = new SocketTestSession(output.WriteLine, TimeSpan.FromMilliseconds(100));
+		using var cancellation = new CancellationTokenSource();
+		await using var session = new SocketTestSession(output.WriteLine, cancellation: cancellation.Token);
+		using var reader = new StreamReader(peer.GetStream());
 		var finished = false;
-
-		await Assert.ThrowsAsync<TimeoutException>(() => session.RunBlockingAsync("unanswered command", client, () =>
+		var operation = session.RunBlockingAsync("unanswered command", client, () =>
 		{
 			try
 			{
@@ -63,8 +77,19 @@ public sealed class LabSocketExtensionsTests
 			{
 				finished = true;
 			}
-		}));
+		});
 
-		Assert.True(finished);
+		try
+		{
+			Assert.Equal("status", await setup.ReadLineAsync(reader));
+			cancellation.Cancel();
+			await Assert.ThrowsAsync<TimeoutException>(() => operation);
+			Assert.True(finished);
+		}
+		finally
+		{
+			cancellation.Cancel();
+		}
+
 	}
 }

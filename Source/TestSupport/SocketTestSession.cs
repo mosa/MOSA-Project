@@ -16,10 +16,11 @@ internal sealed class SocketTestSession : IAsyncDisposable
 
 	public IPEndPoint EndPoint { get; private set; }
 
-	public SocketTestSession(Action<string> output = null, TimeSpan? timeout = null)
+	public SocketTestSession(Action<string> output = null, TimeSpan? timeout = null, CancellationToken cancellation = default)
 	{
 		this.output = output;
-		deadline = new CancellationTokenSource(timeout ?? TimeSpan.FromSeconds(10));
+		deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+		deadline.CancelAfter(timeout ?? TimeSpan.FromSeconds(10));
 	}
 
 	public void Log(string message)
