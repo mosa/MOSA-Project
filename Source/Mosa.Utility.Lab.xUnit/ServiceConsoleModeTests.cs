@@ -14,7 +14,7 @@ public sealed class ServiceConsoleModeTests : IDisposable
 {
 	private readonly SocketTestSession session;
 
-	public ServiceConsoleModeTests(ITestOutputHelper output) => session = new SocketTestSession(output.WriteLine);
+	public ServiceConsoleModeTests(ITestOutputHelper output) => session = new SocketTestSession(output.WriteLine, TimeSpan.FromSeconds(60));
 
 	public void Dispose() => session.DisposeAsync().AsTask().GetAwaiter().GetResult();
 

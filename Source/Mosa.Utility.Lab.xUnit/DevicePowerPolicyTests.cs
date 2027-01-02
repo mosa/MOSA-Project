@@ -14,7 +14,7 @@ public sealed class DevicePowerPolicyTests : IDisposable
 {
 	private readonly SocketTestSession sockets;
 
-	public DevicePowerPolicyTests(ITestOutputHelper output) => sockets = new SocketTestSession(output.WriteLine);
+	public DevicePowerPolicyTests(ITestOutputHelper output) => sockets = new SocketTestSession(output.WriteLine, TimeSpan.FromSeconds(60));
 
 	public void Dispose() => sockets.DisposeAsync().AsTask().GetAwaiter().GetResult();
 

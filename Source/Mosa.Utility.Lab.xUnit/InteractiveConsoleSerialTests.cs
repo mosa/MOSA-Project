@@ -14,13 +14,15 @@ public sealed class InteractiveConsoleSerialTests : IDisposable
 {
 	private readonly SocketTestSession sockets;
 
-	public InteractiveConsoleSerialTests(ITestOutputHelper output) => sockets = new SocketTestSession(output.WriteLine);
+	public InteractiveConsoleSerialTests(ITestOutputHelper output) => sockets = new SocketTestSession(output.WriteLine, TimeSpan.FromSeconds(60));
 
 	public void Dispose() => sockets.DisposeAsync().AsTask().GetAwaiter().GetResult();
 
 	private void Pump(ConcurrentQueue<Action> updates, ConsoleModel model, Func<bool> done)
-	{
-		sockets.RunAsync("console update", token =>
+		=> PumpAsync(updates, model, done).GetAwaiter().GetResult();
+
+	private Task PumpAsync(ConcurrentQueue<Action> updates, ConsoleModel model, Func<bool> done)
+		=> sockets.RunAsync("console update", async token =>
 		{
 			while (!done())
 			{
@@ -30,12 +32,9 @@ public sealed class InteractiveConsoleSerialTests : IDisposable
 					update();
 
 				model.EnsureSelection();
-				Thread.Sleep(10);
+				await Task.Delay(10, token).ConfigureAwait(false);
 			}
-
-			return Task.CompletedTask;
-		}).GetAwaiter().GetResult();
-	}
+		});
 
 	[Fact]
 	public void PhysicalSerialStreamsOnlyForTheSelectedDevice()
@@ -91,7 +90,7 @@ public sealed class InteractiveConsoleSerialTests : IDisposable
 	}
 
 	[Fact]
-	public void SelectedRunningDeviceSeedsItsSerialPaneFromTheRunLogThenStreamsLive()
+	public async Task SelectedRunningDeviceSeedsItsSerialPaneFromTheRunLogThenStreamsLive()
 	{
 		var root = Path.Combine(Path.GetTempPath(), "mosa-lab-serial-seed-" + Guid.NewGuid().ToString("N"));
 		var image = Path.Combine(root, "image");
@@ -111,7 +110,7 @@ public sealed class InteractiveConsoleSerialTests : IDisposable
 		try
 		{
 			using var host = LabHost.Start(new LabOptions(Path.Combine(root, "home"), 0, null, null, true));
-			using var owner = sockets.Run("lab client connect", host, () => new LabClient("127.0.0.1", host.BoundPort));
+			using var owner = await sockets.RunBlockingAsync("lab client connect", host, () => new LabClient("127.0.0.1", host.BoundPort));
 			owner.Register("alpha", new Dictionary<string, string> { ["mac"] = "02:00:00:00:00:01" });
 			owner.Register("bravo", new Dictionary<string, string>
 			{
@@ -132,9 +131,9 @@ public sealed class InteractiveConsoleSerialTests : IDisposable
 				var runToken = File.ReadAllLines(runRecord).Single(line => line.StartsWith("token=", StringComparison.Ordinal))["token=".Length..];
 				var serialLog = Path.Combine(runFolder, "serial.log");
 				using var guest = new TcpClient();
-				sockets.RunAsync("connect guest", token => guest.ConnectAsync("127.0.0.1", host.BoundPort, token).AsTask()).GetAwaiter().GetResult();
+				await sockets.RunAsync("connect guest", token => guest.ConnectAsync("127.0.0.1", host.BoundPort, token).AsTask());
 				var stream = guest.GetStream();
-				var greeting = sockets.RunAsync("read guest greeting", async token =>
+				var greeting = await sockets.RunAsync("read guest greeting", async token =>
 				{
 					var bytes = new List<byte>();
 					var next = new byte[1];
@@ -143,45 +142,50 @@ public sealed class InteractiveConsoleSerialTests : IDisposable
 						bytes.Add(next[0]);
 
 					return System.Text.Encoding.ASCII.GetString(bytes.ToArray());
-				}).GetAwaiter().GetResult();
+				});
 				Assert.StartsWith("* lab ready", greeting);
 
-				sockets.RunAsync("send guest token", token => stream.WriteAsync(System.Text.Encoding.ASCII.GetBytes(runToken + "\n"), token).AsTask()).GetAwaiter().GetResult();
-				sockets.RunAsync("send earlier serial", token => stream.WriteAsync("before selection\n"u8.ToArray(), token).AsTask()).GetAwaiter().GetResult();
-				sockets.RunAsync("wait for earlier serial capture", async token =>
+				await sockets.RunAsync("send guest token", token => stream.WriteAsync(System.Text.Encoding.ASCII.GetBytes(runToken + "\n"), token).AsTask());
+				await sockets.RunAsync("send earlier serial", token => stream.WriteAsync("before selection\n"u8.ToArray(), token).AsTask());
+				await sockets.RunAsync("wait for earlier serial capture", async token =>
 				{
 					while (!ReadLiveSerialLog(serialLog).Contains("before selection", StringComparison.Ordinal))
 						await Task.Delay(10, token);
-				}).GetAwaiter().GetResult();
+				});
 
 				var updates = new ConcurrentQueue<Action>();
 				var model = new ConsoleModel("127.0.0.1", host.BoundPort);
 				using var console = new ConsoleSession(model, new KeyDispatcher(model), updates.Enqueue);
-				Assert.True(sockets.Run("console connect", host, console.TryConnect));
+				Assert.True(await sockets.RunBlockingAsync("console connect", host, console.TryConnect));
 				console.Start();
-				Pump(updates, model, () => model.Find("bravo")?.ActiveRun != null && model.SelectedName == "alpha");
+				await PumpAsync(updates, model, () => model.Find("bravo")?.ActiveRun != null && model.SelectedName == "alpha");
 				console.Select("alpha");
 
+				// A queued command completes only after the initial reload has subscribed to every device.
+				console.Send("status", model.SelectedName);
+				await PumpAsync(updates, model, () => model.Log.Any(entry => entry.Text == "OK status"));
+				var statusReplies = model.Log.Count(entry => entry.Text == "OK status");
+
 				owner.SetActivity("bravo", "Testing", "serial milestone");
-				Pump(updates, model, () => model.Log.Any(entry => entry.Text.Contains("activity status=Testing", StringComparison.Ordinal)));
-				sockets.RunAsync("send unselected serial", token => stream.WriteAsync("still unselected\n"u8.ToArray(), token).AsTask()).GetAwaiter().GetResult();
-				sockets.RunAsync("wait for unselected serial capture", async token =>
+				await PumpAsync(updates, model, () => model.Log.Any(entry => entry.Text.Contains("activity status=Testing", StringComparison.Ordinal)));
+				await sockets.RunAsync("send unselected serial", token => stream.WriteAsync("still unselected\n"u8.ToArray(), token).AsTask());
+				await sockets.RunAsync("wait for unselected serial capture", async token =>
 				{
 					while (!ReadLiveSerialLog(serialLog).Contains("still unselected", StringComparison.Ordinal))
 						await Task.Delay(10, token);
-				}).GetAwaiter().GetResult();
+				});
 				console.Send("status", model.SelectedName);
-				Pump(updates, model, () => model.Log.Any(entry => entry.Text == "OK status"));
+				await PumpAsync(updates, model, () => model.Log.Count(entry => entry.Text == "OK status") > statusReplies);
 
 				Assert.Equal(0, model.ScrollbackFor("bravo").Count);
 				model.Select("bravo");
 				console.Select("bravo");
-				Pump(updates, model, () => model.Serial?.Count >= 2);
+				await PumpAsync(updates, model, () => model.Serial?.Count >= 2);
 				Assert.Equal("before selection", model.Serial[0]);
 				Assert.Equal("still unselected", model.Serial[1]);
 
-				sockets.RunAsync("send selected live serial", token => stream.WriteAsync("live output\n"u8.ToArray(), token).AsTask()).GetAwaiter().GetResult();
-				Pump(updates, model, () => model.Serial.Count >= 3);
+				await sockets.RunAsync("send selected live serial", token => stream.WriteAsync("live output\n"u8.ToArray(), token).AsTask());
+				await PumpAsync(updates, model, () => model.Serial.Count >= 3);
 				Assert.Equal("live output", model.Serial[2]);
 			}
 			finally

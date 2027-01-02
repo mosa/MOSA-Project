@@ -15,15 +15,25 @@ public sealed class SwitchPowerHardwareTests : IDisposable
 {
 	private readonly SocketTestSession sockets;
 
-	public SwitchPowerHardwareTests(ITestOutputHelper output) => sockets = new SocketTestSession(output.WriteLine);
+	public SwitchPowerHardwareTests(ITestOutputHelper output) => sockets = new SocketTestSession(output.WriteLine, TimeSpan.FromSeconds(60));
 
 	public void Dispose() => sockets.DisposeAsync().AsTask().GetAwaiter().GetResult();
 
-	[Fact]
-	public void ServerCanBeDisposedImmediatelyAfterStartup()
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task ServerCanBeDisposedImmediatelyAfterStartup(bool cancelTest)
 	{
-		using var server = new SwitchServer(sockets);
+		using var cancellation = new CancellationTokenSource();
+		await using var session = new SocketTestSession(cancellation: cancellation.Token);
+		var server = new SwitchServer(session);
 		Assert.StartsWith("http://127.0.0.1:", server.Url);
+
+		if (cancelTest)
+			cancellation.Cancel();
+
+		server.Dispose();
+		Assert.True(server.Completion.IsCompletedSuccessfully);
 	}
 
 	[Fact]
@@ -382,7 +392,6 @@ public sealed class SwitchPowerHardwareTests : IDisposable
 
 	private sealed class SwitchServer : IDisposable
 	{
-		private readonly SocketTestSession sockets;
 		private readonly HttpListener listener;
 		private readonly Task pump;
 		private readonly CancellationTokenSource shutdown = new();
@@ -397,12 +406,12 @@ public sealed class SwitchPowerHardwareTests : IDisposable
 		internal string Url => "http://" + Address + "/";
 		internal bool HasRequests => !requests.IsEmpty;
 		internal Task StatusRequestStarted => statusRequestStarted.Task;
+		internal Task Completion => pump;
 
 		internal SwitchServer(SocketTestSession sockets, bool? reportedStatus = null, bool holdStatus = false)
 		{
 			this.reportedStatus = reportedStatus;
 			this.holdStatus = holdStatus;
-			this.sockets = sockets;
 
 			// Another test can take the probed port before the listener does.
 			for (var attempt = 0; listener == null; attempt++)
@@ -435,7 +444,8 @@ public sealed class SwitchPowerHardwareTests : IDisposable
 			{
 				while (true)
 				{
-					var context = await listener.GetContextAsync().ConfigureAwait(false);
+					var context = await listener.GetContextAsync().WaitAsync(shutdown.Token).ConfigureAwait(false);
+					using var registration = shutdown.Token.Register(context.Response.Abort);
 					using var reader = new StreamReader(context.Request.InputStream);
 					var body = await reader.ReadToEndAsync(shutdown.Token).ConfigureAwait(false);
 					var target = context.Request.RawUrl;
@@ -507,7 +517,7 @@ public sealed class SwitchPowerHardwareTests : IDisposable
 
 			try
 			{
-				sockets.RunAsync("webhook pump stop", token => pump.WaitAsync(token)).GetAwaiter().GetResult();
+				pump.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
 			}
 			finally
 			{

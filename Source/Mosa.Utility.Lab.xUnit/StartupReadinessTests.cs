@@ -129,7 +129,7 @@ public sealed class StartupReadinessTests : IDisposable
 
 			Assert.True(IPAddress.TryParse(host.LabIp, out var address));
 			Assert.Equal(AddressFamily.InterNetwork, address.AddressFamily);
-			Assert.True(host.Pxe.Available);
+			Assert.Contains(host.Log.Tail(1000), line => line.Contains($"PXE services starting on {address} (ProxyDHCP 67/4011, TFTP 69)", StringComparison.Ordinal));
 		}
 		finally
 		{

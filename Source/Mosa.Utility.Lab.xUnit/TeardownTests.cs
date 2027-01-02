@@ -13,9 +13,21 @@ public sealed class TeardownTests : IDisposable
 {
 	private readonly SocketTestSession sockets;
 
-	public TeardownTests(ITestOutputHelper output) => sockets = new SocketTestSession(output.WriteLine);
+	public TeardownTests(ITestOutputHelper output) => sockets = new SocketTestSession(output.WriteLine, TimeSpan.FromSeconds(60));
 
 	public void Dispose() => sockets.DisposeAsync().AsTask().GetAwaiter().GetResult();
+
+	[Fact]
+	public async Task WebhookDisposalJoinsPumpAfterTestCancellation()
+	{
+		using var cancellation = new CancellationTokenSource();
+		await using var session = new SocketTestSession(cancellation: cancellation.Token);
+		var power = new PowerWebhook(session);
+		cancellation.Cancel();
+
+		power.Dispose();
+		Assert.True(power.Completion.IsCompletedSuccessfully);
+	}
 
 	[Theory]
 	[InlineData(true, true, false)]
@@ -345,16 +357,15 @@ public sealed class TeardownTests : IDisposable
 
 	private sealed class PowerWebhook : IDisposable
 	{
-		private readonly SocketTestSession sockets;
 		private readonly HttpListener listener;
 		private readonly Task pump;
+		private readonly CancellationTokenSource shutdown = new CancellationTokenSource();
 		public string Url { get; }
 		public List<string> Requests { get; } = new List<string>();
+		public Task Completion => pump;
 
 		public PowerWebhook(SocketTestSession sockets, int status = 200)
 		{
-			this.sockets = sockets;
-
 			// Another test can take the probed port before the listener does.
 			for (var attempt = 0; listener == null; attempt++)
 			{
@@ -376,29 +387,42 @@ public sealed class TeardownTests : IDisposable
 			}
 
 			sockets.Log($"[Test] Power webhook listening on {Url}.");
-			pump = Task.Run(async () =>
+			pump = PumpAsync(status);
+		}
+
+		private async Task PumpAsync(int status)
+		{
+			try
 			{
-				try
+				while (true)
 				{
-					while (true)
-					{
-						var context = await listener.GetContextAsync();
-						using var reader = new StreamReader(context.Request.InputStream);
-						Requests.Add(await reader.ReadToEndAsync());
-						context.Response.StatusCode = status;
-						context.Response.Close();
-					}
+					var context = await listener.GetContextAsync().WaitAsync(shutdown.Token).ConfigureAwait(false);
+					using var registration = shutdown.Token.Register(context.Response.Abort);
+					using var reader = new StreamReader(context.Request.InputStream);
+					Requests.Add(await reader.ReadToEndAsync(shutdown.Token).ConfigureAwait(false));
+					context.Response.StatusCode = status;
+					context.Response.Close();
 				}
-				catch (Exception exception) when (exception is HttpListenerException or ObjectDisposedException)
-				{
-				}
-			});
+			}
+			catch (Exception exception) when (shutdown.IsCancellationRequested
+				&& exception is HttpListenerException or ObjectDisposedException or InvalidOperationException or OperationCanceledException or IOException)
+			{
+			}
 		}
 
 		public void Dispose()
 		{
+			shutdown.Cancel();
 			listener.Close();
-			sockets.RunAsync("webhook pump stop", token => pump.WaitAsync(token)).GetAwaiter().GetResult();
+
+			try
+			{
+				pump.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+			}
+			finally
+			{
+				shutdown.Dispose();
+			}
 		}
 	}
 }
