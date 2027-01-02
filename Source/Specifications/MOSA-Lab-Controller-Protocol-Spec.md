@@ -200,13 +200,12 @@ select [<selector> | none]
   top; the connect client's `t` (§11.2) is simply shorthand that
   sends this command, so a human's selection and a script's follow
   exactly the same rule.
-- **Selection holds the lease**: a lease is
-  active while there is activity from the holding session *or* the
-  device is that session's selected target. Selecting a free device
-  takes its lease; selecting a device another session holds sets
-  the pointer only — commands against it still fail `device-busy`.
-  Moving or clearing the selection, or **dropping the connection,
-  ends the selection-hold at once** (implementation spec §15.2).
+- **Selection never leases**: the selection is a pointer only. It
+  takes no lease, holds none, and is always available — a device
+  owned by another session (§5 preamble) can be selected, read,
+  followed, and streamed like any other; only mutating commands
+  against it fail `device-busy`. A monitoring session therefore
+  observes freely without ever owning a device.
 
 ---
 
@@ -248,9 +247,11 @@ registers a new device using the supplied settings. **This permanently
 deletes the old configuration, filed image, staged instance, and run
 history.** Runtime state, including boot options, is also discarded.
 The response is `OK device=<name> mac=<mac> registered` in either case.
+In either case the registering session owns the device from that
+moment (§5 preamble).
 
-Replacement requires the device lease and is refused with `ERR device-busy`
-if another session holds the lease, a run is active, or QEMU is running.
+Replacement requires ownership and is refused with `ERR device-busy`
+if another session owns the device, a run is active, or QEMU is running.
 A name already belonging to a different device returns
 `ERR already-registered`. After replacement, sessions that selected the
 old device must select the new one. `-override` is an operation flag,
@@ -266,11 +267,12 @@ register device name=qemu-x86 mac=52-54-00-aa-00-01 kind=virtual-qemu platform=x
 This form requires explicit `name`, `mac`, `kind`, and `platform`, and
 accepts no other device keys; use `config` afterward for additional
 settings. If no device matches, it creates one and replies `registered`.
-If the MAC, name, kind, and platform match an existing device, it
-acquires the usual device lease and replies
+If the MAC, name, kind, and platform match an existing device, the
+registering session owns the device (a session that already owned
+it keeps it) and replies
 `OK device=<name> mac=<mac> existing` without changing the device.
 A conflicting name or MAC, or a different or invalid identity, returns
-`ERR already-registered`; a device leased by another session returns
+`ERR already-registered`; a device owned by another session returns
 `ERR device-busy`. `if-missing` is an operation flag, not a
 `device.txt` key. Without `-override`, omitting it or setting it to
 `false` retains ordinary registration behavior.
@@ -283,8 +285,9 @@ config [device=<sel>] <key>=<value> [<key>=<value> …]
 
 Sets device metadata; rewrites `device.txt`. `template=` (§3.1) is
 accepted here too, merging the named templates under the command's
-explicit keys. Requires the device's
-lease if it has an active run (§5.1); otherwise free.
+explicit keys. Requires ownership if the device
+has an active run (§5.1); otherwise the usual mutating-command
+rules apply (§5 preamble).
 
 - `OK device=<name> updated keys=<k1,k2>`
 - `ERR unknown-key <key>` — a key not in the device schema.
@@ -355,7 +358,9 @@ enable [device=<device>]      -> OK device=<name> enabled=true
 disable [device=<device>]     -> OK device=<name> enabled=false
 ```
 
-`unregister` on a leased/running device: `ERR device-busy …`.
+`unregister` on a device owned by another session, or running:
+`ERR device-busy …`. The owning session may unregister its own
+idle device.
 
 `unregister` also takes a category, unregistering every device in
 it:
@@ -367,7 +372,7 @@ unregister all|virtual|qemu|physical
 - `virtual` — every virtual device, of any virtual kind; `qemu` —
   only `virtual-qemu` devices; `physical` — only physical devices;
   `all` — every device.
-- A leased or running device in the category is **ignored** —
+- A device owned by another session, or running, is **ignored** —
   not unregistered, not reported, and never forced; the command
   unregisters the rest.
 - One `#` line per device unregistered,
@@ -464,6 +469,50 @@ a switch feeds is derived by scanning the devices'
 what the shared-switch lock applies to (implementation spec
 §6.3); `power-shared=` is not declared for a device whose switch
 is defined.
+
+### 3.8 `clone`
+
+```
+clone [device=<device>] name=<new-name> [mac=<mac>]
+```
+
+Creates a new device that is a copy of an existing one — the
+caller's answer to registering the same configuration twice. The
+source is the named device, or the session's selection. The clone
+is a fresh registration in its own right:
+
+- **Configuration**: the clone's `device.txt` is the source's,
+  key for key — kind, platform, power mapping, serial and QEMU
+  settings, `enabled=` state, all of it — except the identity
+  keys: `name=` is the given new name, and `mac=` is the given
+  MAC or, when none is given, one the lab assigns under §6.1 of
+  the implementation spec (a `virtual-qemu` source; any other
+  kind without `mac=` is refused the way `register` refuses a
+  MAC-less registration of that kind).
+- **A virtual clone gets a new MAC**: cloning a virtual device
+  never carries the source's MAC over. With no `mac=` given, the
+  lab assigns a fresh one from the QEMU `52:54:00` block, unused
+  by any registered device — each clone of the same source gets a
+  different MAC. An explicit `mac=` names the clone's MAC
+  instead; the source's own MAC as the value is a collision and
+  returns `ERR already-registered`, like any taken MAC.
+- **Filed image**: the source's `image/` folder is copied whole —
+  the clone is filed with the same image or kernel as the source.
+- **Nothing instance-bound crosses**: no staged instance, no run
+  history, no boot options, no runtime state. The clone has
+  never run.
+- **No lease**: cloning creates no lease and claims no
+  ownership — the clone starts unowned, and the cloning session's
+  first mutating command on it claims it like any unowned device
+  (§5 preamble). (This is the one registration-shaped act that
+  does not claim; `register` does.) The source is only read:
+  cloning needs no ownership of it and is allowed while it
+  runs — the filed image, not the running instance, is what
+  copies.
+
+- `OK device=<name> mac=<mac> cloned-from=<source>`
+- `ERR already-registered` — the new name (or MAC) already
+  belongs to a device.
 
 ---
 
@@ -612,15 +661,22 @@ image itself is unchanged. With no image filed:
 
 ## 5. Execution commands
 
-**Leases are implicit**: there are no `lease` /
-`release` commands. Any mutating command on a **free** device
-acquires that device's lease for the issuing session, and being the
-session's selected target holds it too (§2.5). A lease stays alive
-on activity or selection, and ends per implementation spec §15.2
-(run completion plus grace, selection moving, connection drop, or
-the inactivity lapse). A mutating command on a device leased to
-**another** session fails `ERR device-busy` — that is the only
-lease error a client ever sees.
+**Leases are ownership**: there are no `lease` /
+`release` commands. A device is owned by at most one session, and
+its lease is that ownership. A session comes to own a device by
+**registering** it (§3.1), or by issuing a **mutating command** on
+a device no session owns — activation. Cloning (§3.8) is the
+exception: it creates its device unowned and claims nothing. Ownership lasts for the
+session's whole connection: there is no inactivity lapse and no
+renewal, and it ends only when the session disconnects, the owner
+unregisters the device, or the lab stops (implementation spec
+§15.2). Observation never owns: selecting (§2.5), reading,
+`follow` (§5.8), and serial streaming (§5.9) claim nothing, on any
+device. A mutating command on a device owned by **another**
+session fails `ERR device-busy` — that is the only lease error a
+client ever sees. A run holds its own lease, independent of its
+session's ownership, until the run completes plus its grace
+period (§5.1).
 
 ### 5.1 `stage`
 
@@ -684,7 +740,8 @@ abort run=<id>  |  abort [device=<device>]
 
 Stops a run at its current stage; power-down is still attempted;
 the run's terminal response reports `result=ABORTED`. Aborting a run
-owned by another client requires that client's lease to have lapsed.
+owned by another client requires that client's session to have
+ended; while the owner is connected, only the owner aborts it.
 
 - `OK device=<name> run=<id> aborting`
 - `ERR unknown-run run=<id>`
@@ -886,8 +943,8 @@ send [device=<device>] <text>
 Writes to the device's serial input (physical/TTL/TCP-bridge devices;
 for `udp` devices, queued until the OS connects back, then delivered).
 Text escapes: `\n`, `\r`, `\t`, `\\`, `\xNN`. A mutating command:
-on a free device it takes the lease (§5 preamble); on a device
-leased to another session it fails `device-busy`.
+on an unowned device it claims ownership (§5 preamble); on a device
+owned by another session it fails `device-busy`.
 
 - `OK device=<name> sent bytes=<n>`
 - `ERR no-serial device=<name>` — the device has no serial channel.
@@ -973,7 +1030,7 @@ see what a busy device is busy *doing*, not just that it is busy.
   expected to update the description as the work narrows, not
   set it once at the start.
 - **Lifetime.** The activity clears automatically when the
-  holding session disconnects or its lease lapses, and on lab
+  holding session disconnects, and on lab
   teardown. It does *not* clear when a run completes — a
   debugging session spans many runs, and the activity describes
   the session's work, not one run. `activity … clear` clears it
@@ -1062,8 +1119,7 @@ appears on every run-scoped event):
 | Activity set | `* device=<name> activity status=<word> description="<text>"` (description omitted when unset) |
 | Activity cleared | `* device=<name> activity=cleared` |
 | Device changed | `* device=<name> device-changed change=<registered\|unregistered\|enabled\|disabled\|config>` |
-| Lease granted | `* device=<name> lease=granted expires=<hh:mm:ss>` (to the holder) |
-| Lease lapsed | `* device=<name> lease=lapsed` (to the former holder, if connected) |
+| Lease granted | `* device=<name> lease=granted` (to the holder) |
 | Device absent | `* device=<name> absent reason="<…>"` |
 | Connect-back bound | `* device=<name> run=<id> talkback=bound transport=<tcp|udp>` |
 | Unknown token | *(lab log only — never sent to a client)* |
@@ -1113,8 +1169,8 @@ made with the serial log and run record in hand.
 | `unknown-run` | Run ID not known (or already finished and forgotten by this session). |
 | `unknown-key` | `config` key not in the device schema. |
 | `unknown-template` | `register`/`config` naming a template file that does not exist. |
-| `already-registered` | `register` with an existing MAC. |
-| `device-busy` | Device is leased to another live session. Message includes `run=<id>` and lease expiry when applicable. |
+| `already-registered` | A `register` or `clone` whose MAC or name already belongs to a device. |
+| `device-busy` | Device is owned by another live session. Message includes `run=<id>` when a run is active. |
 | `power-busy` | The device's (shared) power switch serves another active device. |
 | `absent` | Device enabled but not present (no PXE/serial/power response). |
 | `not-staged` | Operation needs a staged device (e.g. `run` re-entry rules, `send` before boot where applicable). |

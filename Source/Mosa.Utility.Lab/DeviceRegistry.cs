@@ -83,6 +83,68 @@ public sealed class DeviceRegistry
 		}
 	}
 
+	// Clone (protocol 3.8): the source's configuration and filed image
+	// under a new name and MAC. The source's MAC is never inherited.
+	// powerDevice is the source's effective switch mapping, which may
+	// be keyed to its MAC rather than written in its device.txt.
+	public Device Clone(Device source, string name, string mac, string powerDevice)
+	{
+		lock (registryLock)
+		{
+			ArgumentNullException.ThrowIfNull(source);
+
+			var sourceConfig = source.Config
+				?? throw new LabException("bad-config", source.ConfigError ?? "The device has no usable configuration.");
+
+			if (Find(name) != null)
+				throw new LabException("already-registered", $"Device name {name} is already registered.");
+
+			if (mac == null)
+			{
+				if (sourceConfig.Kind != "virtual-qemu")
+					throw new LabException("bad-value", "clone requires mac= (only a kind=virtual-qemu source may omit it).");
+
+				mac = AssignMac();
+			}
+
+			if (Find(mac) != null)
+				throw new LabException("already-registered", $"MAC {mac} is already registered.");
+
+			var folder = home.DeviceFolder(mac, name);
+
+			if (Directory.Exists(folder))
+				throw new LabException("bad-value", $"Folder {Path.GetFileName(folder)} already exists; run cleanup first.");
+
+			try
+			{
+				Directory.CreateDirectory(folder);
+
+				if (Directory.Exists(source.ImageFolder))
+					CopyFolder(source.ImageFolder, Path.Combine(folder, "image"));
+
+				return Register(sourceConfig with { Name = name, Mac = mac, PowerDevice = powerDevice });
+			}
+			catch
+			{
+				if (Directory.Exists(folder))
+					Directory.Delete(folder, true);
+
+				throw;
+			}
+		}
+	}
+
+	private static void CopyFolder(string source, string destination)
+	{
+		Directory.CreateDirectory(destination);
+
+		foreach (var file in Directory.EnumerateFiles(source))
+			File.Copy(file, Path.Combine(destination, Path.GetFileName(file)));
+
+		foreach (var folder in Directory.EnumerateDirectories(source))
+			CopyFolder(folder, Path.Combine(destination, Path.GetFileName(folder)));
+	}
+
 	public void Unregister(Device device)
 	{
 		lock (registryLock)

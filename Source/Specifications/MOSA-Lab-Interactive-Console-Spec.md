@@ -60,6 +60,13 @@ lab is assembled from, and kept current by:
   every registered device (`follow`, protocol §5.8) so it
   receives events for work it did not start; following is not
   mutating and takes no lease.
+- `device-changed` events (protocol §7) — the registry changed
+  under the console: a device was registered, unregistered,
+  enabled, disabled, or reconfigured by any client. The console
+  answers with the same re-read it does on reconnect — `status`
+  and `list devices` — following a newly registered device,
+  dropping an unregistered one (its scrollback goes with it),
+  and keeping the selection on the same device when it remains.
 - Serial streams (protocol §5.9) — the console sets `text` mode
   for the selected device (§5) and `milestones` for the rest:
   other devices contribute their events to the lab log pane, not
@@ -233,7 +240,7 @@ and its result appears in the lab log pane:
 | --- | --- |
 | `o` | `power on` |
 | `f` | `power off` (immediate; the timed form is a `/` command) |
-| `c` | `power cycle` |
+| `c` | `clone` the device under a derived name (below) |
 | `w` | `wake` |
 | `d` | Guest `shutdown` (protocol §5.6) |
 | `b` | Guest `reboot` (protocol §5.6) |
@@ -241,6 +248,7 @@ and its result appears in the lab log pane:
 | `r` | `run` against the device's filed image (a repeat of the operator's last run on it, if any, as in protocol §11.2) |
 | `a` | `abort` its active run |
 | `s` | Refresh: re-read `status` and `list devices` |
+| `y` | `power cycle` |
 
 Guards, as in the trivial client (protocol §11.2): a bare
 `shutdown` is never sent — `d` is the *guest* request and names
@@ -249,6 +257,14 @@ nothing, with a note in the lab log pane, when the filtered
 list is empty. Keys never act on a device another session holds
 without the lab's own answer: the command is sent and the lab's
 `device-busy` is shown, exactly as a typed command's would be.
+
+**Cloning (`c`):** the console derives the clone's name from the
+selected device's — the first of `<name>-1`, `<name>-2`, … that
+no registered device uses — and sends `clone device=<name>
+name=<derived>`; the clone joins the device list when its
+`device-changed` event arrives, like any registration. If the
+command still answers `already-registered` (a race with another
+session), the console retries with the next suffix.
 
 ### 6.3 The `/` command line
 

@@ -134,6 +134,11 @@ public sealed partial class CommandDispatcher
 				Register(session, pairs, bare);
 				return;
 
+			case "clone":
+				Channel.ParsePairs(tokens, 1, pairs, bare);
+				Clone(session, pairs, bare);
+				return;
+
 			case "config":
 				if (tokens.Count > 1 && tokens[1] == "power-switch")
 				{
@@ -1066,6 +1071,28 @@ public sealed partial class CommandDispatcher
 
 		var device = host.Devices.Register(config);
 		session.SendLine($"OK device={device.Name} mac={device.Mac} registered");
+	}
+
+	private void Clone(Session session, Dictionary<string, string> pairs, List<string> bare)
+	{
+		if (bare.Count > 0 || pairs.Keys.Any(key => key is not ("device" or "name" or "mac")))
+			throw new LabException("bad-command", "clone takes [device=<selector>] name=<name> [mac=<mac>].");
+
+		var source = RequireTarget(session, pairs);
+
+		if (!pairs.TryGetValue("name", out var name) || name.Length == 0)
+			throw new LabException("bad-command", "clone requires name=<name>.");
+
+		if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+			throw new LabException("bad-value", $"name \"{name}\" is not usable as a device folder name.");
+
+		string mac = null;
+
+		if (pairs.TryGetValue("mac", out var macText))
+			mac = MacAddress.Normalize(macText) ?? throw new LabException("bad-value", $"mac \"{macText}\" is not a MAC address.");
+
+		var device = host.Devices.Clone(source, name, mac, host.PowerSwitchAssociation(source.Config));
+		session.SendLine($"OK device={device.Name} mac={device.Mac} cloned-from={source.Name}");
 	}
 
 	private void Config(Session session, Dictionary<string, string> pairs)
@@ -2080,6 +2107,8 @@ public sealed partial class CommandDispatcher
 			"list devices [state=<s>]        list registered devices",
 			"show [device=<sel>]             device metadata (and image, when filed)",
 			"register [device] <key>=<value>… [-override|if-missing=true]  register, replace, or reuse a device",
+			"clone [device=<sel>] name=<name> [mac=<mac>]  copy a device's configuration and filed image",
+
 			"file image=<path> [manifest=<path>] [device=<sel>]  file an image to a device",
 			"file kernel=<path> [device=<sel>]  create and file a system package",
 			"stage [device=<sel>|(<a>,<b>)] [image=<path>] [checks=<path>]  stage the instance copy",
