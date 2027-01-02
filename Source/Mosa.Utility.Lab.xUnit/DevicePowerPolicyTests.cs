@@ -678,6 +678,7 @@ public class DevicePowerPolicyTests
 	{
 		private readonly HttpListener listener;
 		private readonly Task pump;
+		private volatile bool stopping;
 		public string Url { get; }
 		public ConcurrentQueue<string> Requests { get; } = new ConcurrentQueue<string>();
 
@@ -710,27 +711,28 @@ public class DevicePowerPolicyTests
 				}
 			}
 
-			pump = Task.Run(async () =>
+			pump = Task.Factory.StartNew(() =>
 			{
 				try
 				{
 					while (true)
 					{
-						var context = await listener.GetContextAsync();
+						var context = listener.GetContext();
 						using var reader = new StreamReader(context.Request.InputStream);
-						Requests.Enqueue(await reader.ReadToEndAsync());
+						Requests.Enqueue(reader.ReadToEnd());
 						context.Response.StatusCode = 200;
 						context.Response.Close();
 					}
 				}
-				catch (Exception exception) when (exception is HttpListenerException or ObjectDisposedException)
+				catch (Exception exception) when (stopping && (exception is HttpListenerException or ObjectDisposedException))
 				{
 				}
-			});
+			}, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 		}
 
 		public void Dispose()
 		{
+			stopping = true;
 			listener.Close();
 			pump.GetAwaiter().GetResult();
 		}
