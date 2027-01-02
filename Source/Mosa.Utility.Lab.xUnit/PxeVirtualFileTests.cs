@@ -30,9 +30,8 @@ public class PxeVirtualFileTests
 			var other = host.Devices.Register(new DeviceConfig { Name = "second", Mac = "18-03-73-4b-8e-20", Kind = "physical", Platform = "x64" });
 			Directory.CreateDirectory(other.InstanceFolder);
 			other.LastInstance = new ImageInstance(other.InstanceFolder, "kernel", false, 0, TftpLimineConfig: "second configuration");
-			host.Pxe.CopyBootPrograms(device);
 			Assert.Equal(bootPath, host.Pxe.BootFileFor(mac, false));
-			Assert.True(File.Exists(Path.Combine(device.InstanceFolder, "BOOTX64.EFI")));
+			Assert.False(File.Exists(Path.Combine(device.InstanceFolder, "BOOTX64.EFI")));
 			Assert.Null(host.Pxe.OpenVirtualFile("other/instance/limine-bios-pxe.bin"));
 			Assert.Null(host.Pxe.OpenVirtualFile($"{Path.GetFileName(device.Folder)}/instance/../limine-bios-pxe.bin"));
 			Assert.False(File.Exists(Path.Combine(device.InstanceFolder, "limine-bios-pxe.bin")));
@@ -108,6 +107,125 @@ public class PxeVirtualFileTests
 				Assert.Equal(new byte[] { 0, 3, 0, 1 }, diskPacket.Buffer[..4]);
 				Assert.Equal(diskContent, diskPacket.Buffer[4..]);
 				await client.SendAsync(new byte[] { 0, 4, 0, 1 }, diskPacket.RemoteEndPoint);
+			}
+			finally
+			{
+				cancellation.Cancel();
+				await server.WaitAsync(TimeSpan.FromSeconds(5));
+			}
+		}
+		finally
+		{
+			Directory.Delete(home, true);
+		}
+	}
+
+	[SupportedLabTftpFact]
+	public async Task UefiDhcpAndTftpServeEmbeddedProgramsWithoutFiles()
+	{
+		var home = Path.Combine(Path.GetTempPath(), "mosa-pxe-uefi-" + Guid.NewGuid().ToString("N"));
+		Directory.CreateDirectory(home);
+
+		try
+		{
+			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true));
+			var x64 = host.Devices.Register(new DeviceConfig { Name = "x64", Mac = "18-03-73-4b-8e-1f", Kind = "physical", Platform = "x64" });
+			var arm64 = host.Devices.Register(new DeviceConfig { Name = "arm64", Mac = "18-03-73-4b-8e-20", Kind = "physical", Platform = "arm64" });
+			var mac = MacAddress.ParseBytes(x64.Mac);
+			var x64Path = $"{Path.GetFileName(x64.Folder)}/instance/BOOTX64.EFI";
+			var arm64Path = $"{Path.GetFileName(arm64.Folder)}/instance/BOOTAA64.EFI";
+			var pxeFolder = Path.Combine(home, "pxe");
+			Directory.CreateDirectory(pxeFolder);
+			File.WriteAllText(Path.Combine(pxeFolder, "other-material.txt"), "preserve me");
+
+			Assert.Null(host.Pxe.BootFileFor(mac, true));
+			Assert.Null(host.Pxe.OpenVirtualFile(x64Path));
+
+			foreach (var device in new[] { x64, arm64 })
+			{
+				Directory.CreateDirectory(device.InstanceFolder);
+				device.LastInstance = new ImageInstance(device.InstanceFolder, "kernel", false, 0);
+			}
+
+			Assert.Null(host.Pxe.OpenVirtualFile($"{Path.GetFileName(arm64.Folder)}/instance/BOOTX64.EFI"));
+			Assert.Null(host.Pxe.OpenVirtualFile($"{Path.GetFileName(x64.Folder)}/instance/BOOTAA64.EFI"));
+			Assert.Null(host.Pxe.OpenVirtualFile($"{Path.GetFileName(x64.Folder)}/instance/../BOOTX64.EFI"));
+			Assert.Equal(arm64Path, host.Pxe.BootFileFor(MacAddress.ParseBytes(arm64.Mac), true));
+
+			using var probe = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+			var port = ((IPEndPoint)probe.Client.LocalEndPoint).Port;
+			probe.Dispose();
+			using var cancellation = new CancellationTokenSource();
+			var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+			var server = TftpServer.RunAsync(IPAddress.Loopback, port, home, message =>
+			{
+				if (message.StartsWith("[TFTP] Listening on ", StringComparison.Ordinal))
+					ready.TrySetResult();
+			}, cancellation.Token, openVirtualFile: host.Pxe.OpenVirtualFile);
+
+			try
+			{
+				var startup = await Task.WhenAny(ready.Task, server).WaitAsync(TimeSpan.FromSeconds(5));
+
+				if (startup != ready.Task)
+					await server;
+
+				await ready.Task;
+				using var client = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+
+				async Task AssertTransfer(string path, string name)
+				{
+					using var expected = typeof(PxeService).Assembly.GetManifestResourceStream("Pxe." + name);
+					Assert.NotNull(expected);
+					using var expectedBytes = new MemoryStream();
+					await expected.CopyToAsync(expectedBytes);
+					var request = Encoding.ASCII.GetBytes($"\0\u0001{path}\0octet\0blksize\0" + "8192\0tsize\0" + "0\0");
+					await client.SendAsync(request, new IPEndPoint(IPAddress.Loopback, port));
+					var options = await client.ReceiveAsync().WaitAsync(TimeSpan.FromSeconds(5));
+					Assert.Equal(Encoding.ASCII.GetBytes($"\0\u0006blksize\0" + $"8192\0tsize\0{expectedBytes.Length}\0"), options.Buffer);
+					await client.SendAsync(new byte[] { 0, 4, 0, 0 }, options.RemoteEndPoint);
+					using var received = new MemoryStream();
+					ushort block = 1;
+
+					while (true)
+					{
+						var packet = await client.ReceiveAsync().WaitAsync(TimeSpan.FromSeconds(5));
+						Assert.Equal(new byte[] { 0, 3, (byte)(block >> 8), (byte)block }, packet.Buffer[..4]);
+						await received.WriteAsync(packet.Buffer.AsMemory(4));
+						await client.SendAsync(new byte[] { 0, 4, (byte)(block >> 8), (byte)block }, packet.RemoteEndPoint);
+
+						if (packet.Buffer.Length < 8196)
+							break;
+
+						block++;
+					}
+
+					Assert.Equal(expectedBytes.ToArray(), received.ToArray());
+				}
+
+				foreach (var architecture in new[] { 7, 9 })
+				{
+					var response = ProxyDhcpServer.BuildResponse(PxeTests.Discover(mac, architecture), IPAddress.Loopback, IPAddress.Loopback, mac,
+						(uefi, _) => host.Pxe.BootFileFor(mac, uefi), 67, out _);
+					Assert.NotNull(response);
+					Assert.Equal(x64Path, PxeTests.BootFileOf(response));
+					await AssertTransfer(PxeTests.BootFileOf(response), "BOOTX64.EFI");
+				}
+
+				await AssertTransfer(arm64Path, "BOOTAA64.EFI");
+				Assert.False(File.Exists(Path.Combine(pxeFolder, "BOOTX64.EFI")));
+				Assert.False(File.Exists(Path.Combine(pxeFolder, "BOOTAA64.EFI")));
+				Assert.False(File.Exists(Path.Combine(x64.InstanceFolder, "BOOTX64.EFI")));
+				Assert.False(File.Exists(Path.Combine(arm64.InstanceFolder, "BOOTAA64.EFI")));
+				Assert.Equal("preserve me", File.ReadAllText(Path.Combine(pxeFolder, "other-material.txt")));
+
+				var legacyHomeProgram = Path.Combine(pxeFolder, "BOOTX64.EFI");
+				var legacyInstanceProgram = Path.Combine(x64.InstanceFolder, "BOOTX64.EFI");
+				File.WriteAllText(legacyHomeProgram, "legacy home file");
+				File.WriteAllText(legacyInstanceProgram, "legacy instance file");
+				await AssertTransfer(x64Path, "BOOTX64.EFI");
+				Assert.Equal("legacy home file", File.ReadAllText(legacyHomeProgram));
+				Assert.Equal("legacy instance file", File.ReadAllText(legacyInstanceProgram));
 			}
 			finally
 			{
