@@ -3,6 +3,7 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
+using System.Text;
 using System.Text.Json;
 using Mosa.TestSupport;
 using Xunit;
@@ -35,7 +36,8 @@ public sealed class PowerDriverFallbackTests : IDisposable
 		using var client = new TcpClient();
 		var uri = new Uri(webhook.Url);
 		await client.ConnectAsync(IPAddress.Loopback, uri.Port);
-		await client.GetStream().WriteAsync("POST /power/on HTTP/1.1\r\nHost: localhost\r\nContent-Length: 100\r\n\r\n"u8.ToArray());
+		var request = Encoding.ASCII.GetBytes($"POST /power/on HTTP/1.1\r\nHost: {uri.Authority}\r\nContent-Length: 100\r\n\r\n");
+		await client.GetStream().WriteAsync(request);
 		await webhook.RequestStarted.WaitAsync(TimeSpan.FromSeconds(5));
 
 		webhook.Dispose();
