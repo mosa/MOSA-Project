@@ -215,10 +215,8 @@ internal static class ComposerIntegration
 
 			if (requiresOnImageBootloader)
 			{
-				if (bootloaderContent == null && !HasRequiredBootloader(container, detectedPlatform, firmware))
-					ImportBuiltInBootloader(container, detectedPlatform, firmware);
-
-				RequireBootloader(container, detectedPlatform, firmware, bootloaderContent ?? container);
+				ImportBuiltInBootloader(container, detectedPlatform, firmware);
+				RequireBootloader(container, detectedPlatform, firmware, bootloaderContent);
 			}
 
 			container.Add("platform", detectedPlatform);
@@ -299,21 +297,10 @@ internal static class ComposerIntegration
 
 		public void Dispose() => bootloaderPackage?.Dispose();
 
-		private static bool HasRequiredBootloader(VirtualContainer source, string platform, string firmware)
+		private static VirtualFile FindBootloaderFile(VirtualContainer source, string name)
 		{
-			var isUefi = platform.Equals("arm64", StringComparison.OrdinalIgnoreCase)
-				|| firmware?.Equals("uefi", StringComparison.OrdinalIgnoreCase) == true;
-
-			if (isUefi)
-			{
-				var bootFile = platform.Equals("arm64", StringComparison.OrdinalIgnoreCase) ? "BOOTAA64.EFI" : "BOOTX64.EFI";
-				return source.Files.Any(file => !file.IsMetadata && Path.GetFileName(file.Name).Equals(bootFile, StringComparison.OrdinalIgnoreCase));
-			}
-
-			var bootloader = source.Files.FirstOrDefault(file => !file.IsMetadata && Path.GetFileName(file.Name).Equals("limine-bios.sys", StringComparison.OrdinalIgnoreCase));
-			var bootCodeName = source.GetValue("bootcode");
-			var bootCode = string.IsNullOrWhiteSpace(bootCodeName) ? null : source.GetFile(bootCodeName);
-			return bootloader != null && bootCode != null && !bootCode.IsMetadata;
+			return source?.Files.FirstOrDefault(file => !file.IsMetadata
+				&& file.Name.Replace('\\', '/').Split('/').Last().Equals(name, StringComparison.OrdinalIgnoreCase));
 		}
 
 		private static void ImportBuiltInBootloader(VirtualContainer container, string platform, string firmware)
@@ -338,19 +325,28 @@ internal static class ComposerIntegration
 
 				if (bootCode == null || bootCode.IsMetadata)
 				{
-					const string builtInBootCodeName = "limine-bios-hdd.bin";
-					if (container.GetFile(builtInBootCodeName) == null)
-						container.Add(VirtualFile.FromStream(builtInBootCodeName, () => BootloaderResources.Open("Limine.limine-bios-hdd.bin")));
-
+					var builtInBootCodeName = AddBuiltInFile(container, "limine-bios-hdd.bin", "Limine.limine-bios-hdd.bin");
 					container.Add("bootcode", builtInBootCodeName);
 				}
 			}
 
 			foreach (var (fileName, resourceName) in resources)
 			{
-				if (container.GetFile(fileName) == null)
-					container.Add(VirtualFile.FromStream(fileName, () => BootloaderResources.Open(resourceName)));
+				if (FindBootloaderFile(container, fileName) == null)
+					AddBuiltInFile(container, fileName, resourceName);
 			}
+		}
+
+		private static string AddBuiltInFile(VirtualContainer container, string fileName, string resourceName)
+		{
+			var name = fileName;
+			var number = 0;
+
+			while (container.GetFile(name) != null)
+				name = $"lab-built-in-{++number}\\{fileName}";
+
+			container.Add(VirtualFile.FromStream(name, () => BootloaderResources.Open(resourceName)));
+			return name;
 		}
 
 		private static void RequireBootloader(VirtualContainer container, string platform, string firmware, VirtualContainer bootloaderSource)
@@ -361,21 +357,23 @@ internal static class ComposerIntegration
 			if (isUefi)
 			{
 				var bootFile = platform.Equals("arm64", StringComparison.OrdinalIgnoreCase) ? "BOOTAA64.EFI" : "BOOTX64.EFI";
-				var source = bootloaderSource.Files.FirstOrDefault(file => !file.IsMetadata && Path.GetFileName(file.Name).Equals(bootFile, StringComparison.OrdinalIgnoreCase));
+				var source = FindBootloaderFile(bootloaderSource, bootFile) ?? FindBootloaderFile(container, bootFile);
 
 				if (source == null)
-					throw new LabException("bad-image", $"The selected bootloader source does not contain the required image bootloader {bootFile}.");
+					throw new LabException("bad-image", $"The available bootloader sources do not contain the required image bootloader {bootFile}.");
 
 				container.Add(new Mosa.Utility.Composer.FileCommand(source.Name, "EFI\\BOOT\\" + bootFile));
 				return;
 			}
 
-			var bootloader = bootloaderSource.Files.FirstOrDefault(file => !file.IsMetadata && Path.GetFileName(file.Name).Equals("limine-bios.sys", StringComparison.OrdinalIgnoreCase));
+			var bootloader = FindBootloaderFile(bootloaderSource, "limine-bios.sys") ?? FindBootloaderFile(container, "limine-bios.sys");
 			if (bootloader == null)
-				throw new LabException("bad-image", "The selected bootloader source does not contain the required image bootloader limine-bios.sys.");
+				throw new LabException("bad-image", "The available bootloader sources do not contain the required image bootloader limine-bios.sys.");
 
-			if (string.IsNullOrWhiteSpace(bootloaderSource.GetValue("bootcode")))
-				throw new LabException("bad-image", "The selected bootloader source does not provide bootcode required for BIOS image boot.");
+			var bootCodeName = container.GetValue("bootcode");
+			var bootCode = string.IsNullOrWhiteSpace(bootCodeName) ? null : container.GetFile(bootCodeName);
+			if (bootCode == null || bootCode.IsMetadata)
+				throw new LabException("bad-image", "The available bootloader sources do not provide bootcode required for BIOS image boot.");
 
 			container.Add(new Mosa.Utility.Composer.FileCommand(bootloader.Name, "limine-bios.sys"));
 		}

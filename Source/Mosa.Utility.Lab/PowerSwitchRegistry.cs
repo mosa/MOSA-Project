@@ -67,6 +67,31 @@ internal sealed class PowerSwitchRegistry
 	private static string Read(RegistryKey key, string name)
 		=> key?.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames) as string;
 
+	internal IEnumerable<string> Names => switches.Keys.ToArray();
+
+	internal string Association(string mac) => devices.GetValueOrDefault(mac);
+
+	internal void ForgetAssociation(string mac) => devices.Remove(mac);
+
+	internal bool TryGet(string name, out PowerSwitch powerSwitch)
+	{
+		if (!switches.TryGetValue(name, out powerSwitch))
+			return false;
+
+		if (!Valid(powerSwitch))
+			throw new LabException("bad-config", $"Power switch {name} is invalid in the power registry.");
+
+		return true;
+	}
+
+	internal void Remove(string name)
+	{
+		switches.Remove(name);
+
+		foreach (var mac in devices.Where(pair => StringComparer.OrdinalIgnoreCase.Equals(pair.Value, name)).Select(pair => pair.Key).ToArray())
+			devices.Remove(mac);
+	}
+
 	internal bool TryResolve(string mac, out string switchName, out PowerSwitch powerSwitch)
 	{
 		powerSwitch = null;

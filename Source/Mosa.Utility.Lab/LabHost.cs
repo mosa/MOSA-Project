@@ -15,6 +15,7 @@ public sealed class LabHost : IDisposable
 	private readonly Func<PowerSwitchRegistry> loadPowerRegistry;
 	private readonly HashSet<Task> deviceActions = new();
 	private readonly object instanceRecordSync = new object();
+	private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> switchPowerStates = new System.Collections.Concurrent.ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
 	internal TimeProvider PowerClock { get; set; } = TimeProvider.System;
 
@@ -1220,6 +1221,37 @@ public sealed class LabHost : IDisposable
 
 	internal PowerSwitchRegistry PowerSwitches { get; private set; }
 
+	internal PowerSwitchStore HomePowerSwitches { get; private set; }
+
+	internal IReadOnlyList<string> PowerSwitchNames()
+		=> HomePowerSwitches.Names.Concat(PowerSwitches.Names).Distinct(StringComparer.OrdinalIgnoreCase)
+			.OrderBy(name => name, StringComparer.OrdinalIgnoreCase).ThenBy(name => name, StringComparer.Ordinal).ToArray();
+
+	internal string PowerSwitchAssociation(DeviceConfig config)
+		=> config == null ? null : config.PowerDevice ?? PowerSwitches.Association(config.Mac);
+
+	internal bool TryGetPowerSwitch(string name, out PowerSwitch powerSwitch)
+	{
+		powerSwitch = null;
+
+		if (string.IsNullOrWhiteSpace(name))
+			return false;
+
+		return HomePowerSwitches.TryGet(name, out powerSwitch) || PowerSwitches.TryGet(name, out powerSwitch);
+	}
+
+	internal bool TryResolvePowerSwitch(DeviceConfig config, out string name, out PowerSwitch powerSwitch)
+	{
+		name = PowerSwitchAssociation(config);
+		return TryGetPowerSwitch(name, out powerSwitch);
+	}
+
+	internal void RecordSwitchPower(string name, bool on) => switchPowerStates[name] = on ? "on" : "off";
+
+	internal string SwitchPowerState(string name) => switchPowerStates.TryGetValue(name, out var state) ? state : "unknown";
+
+	internal void ForgetSwitchPower(string name) => switchPowerStates.TryRemove(name, out _);
+
 	public LabLog Log => log;
 
 	public Task Completion => completion.Task;
@@ -1306,7 +1338,8 @@ public sealed class LabHost : IDisposable
 		ownsInstanceRecord = true;
 
 		Config = home.LoadLabConfig();
-		PowerSwitches = options.NoPowerRegistry ? new PowerSwitchRegistry() : loadPowerRegistry();
+		PowerSwitches = options.PowerRegistry && !options.NoPowerRegistry ? loadPowerRegistry() : new PowerSwitchRegistry();
+		HomePowerSwitches = new PowerSwitchStore(home, log);
 
 		if (!options.NoTemplateLibrary)
 			DeviceTemplates.Seed(home, log);
@@ -1315,7 +1348,22 @@ public sealed class LabHost : IDisposable
 		registry.Scan();
 
 		foreach (var device in registry.Devices)
+		{
+			var name = PowerSwitchAssociation(device.Config);
+
+			try
+			{
+				if (name != null)
+					HomePowerSwitches.TryGet(name, out _);
+			}
+			catch (LabException exception) when (exception.Code == "bad-config")
+			{
+				log.Write("power-switch", $"Device {device.Name} references an invalid switch {name}.");
+				continue;
+			}
+
 			PowerDriver.ValidateRegistry(this, device);
+		}
 
 		ApplyLeaseWindow();
 

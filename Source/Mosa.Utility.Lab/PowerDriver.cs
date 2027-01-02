@@ -27,19 +27,28 @@ internal static class PowerDriver
 
 	internal static bool HasSwitch(Device device) => Has(device, "plug") || RegistryKind(device) != null;
 
-	internal static void ValidateRegistry(LabHost host, Device device)
+	internal static void ValidateRegistry(LabHost host, Device device) => ValidateConfig(host, device.Config);
+
+	internal static void ValidateConfig(LabHost host, DeviceConfig config)
 	{
-		if (device.Config == null || !host.PowerSwitches.TryResolve(device.Mac, out _, out var powerSwitch))
+		if (config == null || !host.TryResolvePowerSwitch(config, out _, out var powerSwitch))
 			return;
 
-		var kind = RegistryKind(device);
+		ValidateSwitchConfig(config, powerSwitch.Kind);
+	}
 
-		if (!string.Equals(kind, powerSwitch.Kind, StringComparison.Ordinal) || RegistryKinds.Count(item => Has(device, item)) != 1)
-			throw new LabException("bad-config", $"Device {device.Name} power method does not match its registry switch kind.");
+	internal static void ValidateSwitchConfig(DeviceConfig config, string switchKind)
+	{
+		var methods = (config.Power ?? "").Split('+', StringSplitOptions.TrimEntries);
+		var kinds = methods.Where(RegistryKinds.Contains).ToArray();
+
+		if (kinds.Length != 1 || kinds[0] != switchKind || methods.Contains("plug") || config.PowerSharedDeclared || config.PowerShared)
+			throw new LabException("bad-config", $"Device {config.Name} power method or sharing declaration does not match its defined switch.");
 	}
 
 	internal static SwitchPowerStatus Status(LabHost host, Device device)
 	{
+		ValidateRegistry(host, device);
 		var kind = RegistryKind(device);
 
 		if (kind is not ("shelly-gen1" or "shelly-gen2" or "tasmota"))
@@ -52,6 +61,8 @@ internal static class PowerDriver
 	{
 		lock (host.Devices.SyncRoot)
 		{
+			ValidateRegistry(host, device);
+
 			if (HasSwitch(device))
 				CheckSharedSwitch(host, device);
 
@@ -129,8 +140,8 @@ internal static class PowerDriver
 
 	internal static bool IsShared(LabHost host, Device device)
 	{
-		if (RegistryKind(device) != null && host.PowerSwitches.TryResolve(device.Mac, out var switchName, out _))
-			return host.PowerSwitches.IsShared(switchName);
+		if (device.Config != null && host.TryResolvePowerSwitch(device.Config, out var switchName, out _))
+			return host.Devices.Devices.Count(other => StringComparer.OrdinalIgnoreCase.Equals(host.PowerSwitchAssociation(other.Config), switchName)) > 1;
 
 		return device.Config?.PowerShared == true;
 	}
@@ -138,25 +149,22 @@ internal static class PowerDriver
 	private static void CheckSharedSwitch(LabHost host, Device device)
 	{
 		ValidateRegistry(host, device);
-		var registryBacked = RegistryKind(device) != null && host.PowerSwitches.TryResolve(device.Mac, out _, out _);
-		string switchName = null;
+		var defined = device.Config != null && host.TryResolvePowerSwitch(device.Config, out _, out _);
+		var switchName = defined ? host.PowerSwitchAssociation(device.Config) : device.Config?.PowerDevice;
 
-		if (registryBacked)
-			host.PowerSwitches.TryResolve(device.Mac, out switchName, out _);
-		else if (device.Config?.PowerShared != true)
+		if (!defined && device.Config?.PowerShared != true)
 			return;
-		else if (string.IsNullOrWhiteSpace(device.Config.PowerDevice))
+
+		if (string.IsNullOrWhiteSpace(switchName))
 			throw new LabException("bad-config", $"Device {device.Name} declares a shared switch without power-device=.");
 
 		foreach (var other in host.Devices.Devices)
 		{
-			if (other == device)
+			if (other == device || other.Config == null)
 				continue;
 
-			var sameSwitch = registryBacked
-				? host.PowerSwitches.Feeds(other.Mac, switchName)
-				: !(RegistryKind(other) != null && host.PowerSwitches.Contains(other.Mac))
-					&& StringComparer.OrdinalIgnoreCase.Equals(device.Config.PowerDevice, other.Config?.PowerDevice);
+			var otherName = defined ? host.PowerSwitchAssociation(other.Config) : other.Config.PowerDevice;
+			var sameSwitch = StringComparer.OrdinalIgnoreCase.Equals(switchName, otherName);
 
 			if (sameSwitch && other.IsLeased)
 				throw new LabException("power-busy", $"Power switch for device {device.Name} also feeds busy device {other.Name}.");
@@ -168,6 +176,7 @@ internal static class PowerDriver
 		lock (host.Devices.SyncRoot)
 		{
 			var kind = RegistryKind(device);
+			ValidateRegistry(host, device);
 
 			if (kind == null && !Has(device, "plug"))
 				throw new LabException("unsupported", $"Device {device.Name} cannot be powered {action}: its power methods cannot switch it.");
@@ -204,13 +213,19 @@ internal static class PowerDriver
 	}
 
 	private static void SetSwitch(LabHost host, Device device, string kind, bool on)
-		=> SwitchPowerHardware.Set(ResolveSwitch(host, device, kind), on);
+	{
+		var powerSwitch = ResolveSwitch(host, device, kind);
+		SwitchPowerHardware.Set(powerSwitch, on);
+
+		if (host.TryResolvePowerSwitch(device.Config, out var switchName, out _))
+			host.RecordSwitchPower(switchName, on);
+	}
 
 	private static PowerSwitch ResolveSwitch(LabHost host, Device device, string kind)
 	{
 		ValidateRegistry(host, device);
 
-		if (host.PowerSwitches.TryResolve(device.Mac, out _, out var powerSwitch))
+		if (host.TryResolvePowerSwitch(device.Config, out _, out var powerSwitch))
 			return powerSwitch;
 
 		var config = device.Config;

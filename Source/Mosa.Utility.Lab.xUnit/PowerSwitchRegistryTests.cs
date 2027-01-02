@@ -37,11 +37,11 @@ public class PowerSwitchRegistryTests
 		Assert.Equal(webhook.Url + "on", powerSwitch.UrlOn);
 		Assert.Equal(webhook.Url + "off", powerSwitch.UrlOff);
 		Assert.Equal("registry payload name", powerSwitch.Name);
-		var first = fixture.Device("first", "00-11-22-33-44-55", "fallback", fallback.Url);
+		var first = fixture.Device("first", "00-11-22-33-44-55", null, fallback.Url);
 		Assert.DoesNotContain("power-shared=", File.ReadAllText(first.DeviceFilePath));
-		Assert.True(PowerDriver.IsShared(fixture.Host, first));
-		var second = fixture.Device("second", "00-11-22-33-44-66", "unrelated", webhook.Url);
+		var second = fixture.Device("second", "00-11-22-33-44-66", null, webhook.Url);
 		var unrelated = fixture.Device("third", "00-11-22-33-44-77", "fallback", webhook.Url);
+		Assert.True(PowerDriver.IsShared(fixture.Host, first));
 		using var connection = fixture.Host.CreateLocalSession(out var session);
 
 		Assert.True(second.TryAcquireLease(session, true, out _));
@@ -72,7 +72,7 @@ public class PowerSwitchRegistryTests
 		using var webhook = new Webhook();
 		using var registry = new RegistryFixture(webhook.Url);
 		using var fixture = new Fixture(registry.Load);
-		var device = fixture.Device("first", "00-11-22-33-44-55", "fallback", webhook.Url);
+		var device = fixture.Device("first", "00-11-22-33-44-55", null, webhook.Url);
 
 		var stopwatch = System.Diagnostics.Stopwatch.StartNew();
 		PowerDriver.Cycle(fixture.Host, device);
@@ -92,7 +92,7 @@ public class PowerSwitchRegistryTests
 		using var webhook = new Webhook();
 		using var registry = new RegistryFixture(webhook.Url);
 		using var fixture = new Fixture(registry.Load);
-		var device = fixture.Device("first", "00-11-22-33-44-55", "fallback", webhook.Url);
+		var device = fixture.Device("first", "00-11-22-33-44-55", null, webhook.Url);
 
 		PowerDriver.Off(fixture.Host, device);
 		AssertPayload(webhook, "off", "registry payload name");
@@ -108,7 +108,7 @@ public class PowerSwitchRegistryTests
 		using var webhook = new Webhook();
 		using var registry = new RegistryFixture(webhook.Url, "unknown");
 		using var fixture = new Fixture(registry.Load);
-		var device = fixture.Device("first", "00-11-22-33-44-55", "fallback", webhook.Url);
+		var device = fixture.Device("first", "00-11-22-33-44-55", null, webhook.Url);
 
 		Assert.Equal("bad-config", Assert.Throws<LabException>(() => PowerDriver.On(fixture.Host, device)).Code);
 		Assert.Empty(webhook.Requests);
@@ -125,7 +125,7 @@ public class PowerSwitchRegistryTests
 		using var webhook = new Webhook();
 		using var registry = new RegistryFixture(webhook.Url, missingValue: missingValue);
 		using var fixture = new Fixture(registry.Load);
-		var device = fixture.Device("first", "00-11-22-33-44-55", "fallback", webhook.Url);
+		var device = fixture.Device("first", "00-11-22-33-44-55", null, webhook.Url);
 
 		Assert.Equal("bad-config", Assert.Throws<LabException>(() => PowerDriver.On(fixture.Host, device)).Code);
 		Assert.Empty(webhook.Requests);
@@ -161,12 +161,40 @@ public class PowerSwitchRegistryTests
 		using var fixture = new Fixture(() => { calls++; throw new InvalidOperationException("Registry loader must not run."); }, true);
 		var device = fixture.Device("first", "00-11-22-33-44-55", "fallback switch", webhook.Url);
 
+		Assert.False(fixture.Host.TryGetPowerSwitch("registry-only", out _));
 		PowerDriver.On(fixture.Host, device);
 		Assert.Equal(0, calls);
 		AssertPayload(webhook, "on", "fallback switch");
 		PowerDriver.Off(fixture.Host, device);
 		AssertPayload(webhook, "off", "fallback switch");
 		Assert.Empty(webhook.Requests);
+	}
+
+	[Fact]
+	public void HomeDefinitionWinsOverRegistryAndDeviceAssociationWinsOverRegistryAssociation()
+	{
+		if (!OperatingSystem.IsWindows())
+			return;
+
+		using var registryWebhook = new Webhook();
+		using var homeWebhook = new Webhook();
+		using var registry = new RegistryFixture(registryWebhook.Url);
+		using var fixture = new Fixture(registry.Load);
+		fixture.Host.HomePowerSwitches.Register("bench", new Dictionary<string, string>
+		{
+			["kind"] = "generic-webhook", ["url-on"] = homeWebhook.Url + "on", ["url-off"] = homeWebhook.Url + "off",
+		});
+		var device = fixture.Device("first", "00-11-22-33-44-55", null, registryWebhook.Url);
+		PowerDriver.On(fixture.Host, device);
+		AssertPayload(homeWebhook, "on", "bench");
+		Assert.Empty(registryWebhook.Requests);
+		device.LastPowerAction = null;
+
+		device.ApplyConfig(device.Config with { PowerDevice = "undefined", PowerWebhookOn = homeWebhook.Url + "on" });
+		PowerDriver.On(fixture.Host, device);
+		AssertPayload(homeWebhook, "on", "undefined");
+		Assert.Empty(registryWebhook.Requests);
+		device.LastPowerAction = null;
 	}
 
 	[Fact]
@@ -219,7 +247,7 @@ public class PowerSwitchRegistryTests
 
 		internal Fixture(Func<PowerSwitchRegistry> load, bool skip = false)
 		{
-			Host = LabHost.Start(new LabOptions(home, 0, null, null, true, NoPowerRegistry: skip), null, load);
+			Host = LabHost.Start(new LabOptions(home, 0, null, null, true, PowerRegistry: !skip), null, load);
 		}
 
 		internal Device Device(string name, string mac, string powerDevice, string url, bool shared = false)

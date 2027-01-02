@@ -90,7 +90,7 @@ One executable, two modes:
 
 ```
 lab -service [--home <folder>] [--port <tcp-port>] [--no-autorun]
-             [--no-power-registry]
+             [--power-registry]
 lab [-console] [--host <host>] [--port <tcp-port>] [--script <file>]
 lab -interactive [--host <host>] [--port <tcp-port>]
 lab -shutdown [--host <host>] [--port <tcp-port>]
@@ -317,7 +317,7 @@ platform=x64                 ; the device's capability ceiling:
 generation=base          ; base | sandybridge | modern (compiler gen)
 enabled=true
 power=wol+plug           ; see 6.3
-power-device=MOSA Device Power 1
+power-device=power-1-ha
 power-shared=true
 power-off-after=600      ; auto timed power-off at boot:
                          ; seconds | none; default 600 if absent
@@ -379,7 +379,7 @@ platform=x64
 generation=sandybridge
 enabled=true
 power=wol+plug
-power-device=MOSA Device Power 1
+power-device=power-1-ha
 power-shared=false
 wol=true
 serial=com3
@@ -411,7 +411,7 @@ The `power` value names a method; the lab implements these drivers:
 
 | Method | On | Off | Notes |
 | --- | --- | --- | --- |
-| `ha-webhook` | POST the constructed on-hook URL | POST the constructed off-hook URL | The lab constructs each URL from the switch's registry entry: `http://<address>:8123/api/webhook/<token-on>` / `<token-off>`. Separate hooks per direction, no cycle hook: the lab composes a cycle itself (off, wait, on). The payload carries only the switch name. `power-device` names the switch. |
+| `ha-webhook` | POST the constructed on-hook URL | POST the constructed off-hook URL | The lab constructs each URL from the switch's definition: `http://<address>:8123/api/webhook/<token-on>` / `<token-off>`. Separate hooks per direction, no cycle hook: the lab composes a cycle itself (off, wait, on). The payload carries only the switch name. `power-device` names the switch. |
 | `shelly-gen1` | GET `http://<address>/relay/<relay>?turn=on` | GET `http://<address>/relay/<relay>?turn=off` | First-generation Shelly HTTP API. Only the address (and optionally the relay channel, default 0) is stored; the lab constructs the URL. State and watts are read back from the device itself. |
 | `shelly-gen2` | RPC `Switch.Set` with `on=true` | RPC `Switch.Set` with `on=false` | Gen2+ Shelly RPC over HTTP at `http://<address>/rpc`. Only the address (and optionally the relay channel, default 0) is stored. State and watts are confirmed by `Switch.GetStatus`. |
 | `generic-webhook` | POST the stored on URL | POST the stored off URL | Full URLs stored per direction and used exactly as given; the payload carries only the switch name, as with `ha-webhook`. No cycle hook; the lab composes it. |
@@ -439,9 +439,20 @@ uses the family's own channel numbering.
   not prove power state — existing MOSA tooling lesson); drivers report
   only what the method itself confirms.
 
-**The power-switch registry.** On a Windows host the service loads
-the power-switch registry at startup (`--no-power-registry` on
-`-service` skips the load):
+**Power-switch definitions.** A switch is defined by command
+(protocol §3.7) and stored in the lab home:
+`<home>/switches/<name>.txt`, key=value in the same style as
+`device.txt` (`kind=`, `address=`, `token-on=`, `token-off=`,
+`relay=`, `url-on=`, `url-off=`, `payload-name=`). The files are
+human-editable under the same ownership rules as `device.txt`
+(§6.2): the lab re-reads one when its modification time changes,
+and its own writes are atomic. Definitions load at startup; a
+definition that fails validation is logged and the switch is
+unusable until fixed.
+
+**The power-switch registry (legacy, opt-in).** The service does
+**not** read the Windows registry by default. Started with
+`--power-registry`, it also loads, at startup:
 
 ```
 HKCU\Software\MOSA\Lab
@@ -478,20 +489,22 @@ HKCU\Software\MOSA\Lab
   names its switch. A device is plugged into one switch, so the
   forward mapping is single-valued by construction.
 - The reverse — every device a switch feeds — is **derived** by
-  scanning `Devices`, never stored, so it cannot disagree with the
-  forward mapping. For a registry-backed device, sharing is that
-  derived set: the shared-switch lock above applies to it, and
+  scanning the devices' associations, never stored, so it cannot
+  disagree with the forward mapping. For a device whose switch
+  is defined (home or registry), sharing is that derived set:
+  the shared-switch lock above applies to it, and
   `power-shared=` is not declared for such a device.
-- A device whose `power=` names a registry-backed method
-  (`ha-webhook`, `shelly-gen1`, `shelly-gen2`, `generic-webhook`,
-  `tasmota`)
-  with a registry entry gets its switch from the registry:
-  `Devices\<mac>` names it, `PowerSwitches` supplies its `Kind`,
-  the fields that kind uses, and its `Name`. The device's `power=`
-  and the switch's `Kind` must agree; a mismatch is a configuration
-  error, reported at startup. A device with no registry entry
-  uses its device.txt `power-device=`/`power-shared=` as before;
-  with the registry skipped, every device does.
+- A device gets its switch from the first source that defines
+  it: a home definition (protocol §3.7) wins over a registry
+  entry of the same name. The device's association is its own
+  `power-device=` key; a registry `Devices\<mac>` entry
+  associates a device only when the device declares no
+  `power-device=` (and only when the registry is read at all).
+  The device's `power=` and the switch's `kind=` must agree; a
+  mismatch is a configuration error, reported at startup or at
+  the command that creates it. A device whose switch is defined
+  nowhere uses its device.txt `power-device=`/`power-shared=`
+  as before — the pre-registry fallback, unchanged.
 
 ### 6.4 Presence and enablement
 

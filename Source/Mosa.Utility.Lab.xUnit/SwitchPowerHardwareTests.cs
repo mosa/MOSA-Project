@@ -256,7 +256,7 @@ public class SwitchPowerHardwareTests
 			Directory.CreateDirectory(folder);
 			File.WriteAllText(Path.Combine(folder, "device.txt"), $"name=test\nmac=00-11-22-33-44-55\nkind=physical\npower={method}\n");
 			var snapshot = PowerSwitchRegistry.Load(root);
-			var error = Assert.Throws<LabException>(() => LabHost.Start(new LabOptions(home, 0, null, null, true), null, () => snapshot));
+			var error = Assert.Throws<LabException>(() => LabHost.Start(new LabOptions(home, 0, null, null, true, PowerRegistry: true), null, () => snapshot));
 			Assert.Equal("bad-config", error.Code);
 			Assert.Contains("does not match", error.Message);
 		}
