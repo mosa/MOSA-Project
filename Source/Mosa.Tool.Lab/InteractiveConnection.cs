@@ -21,6 +21,8 @@ internal sealed class InteractiveConnection : IDisposable
 	private readonly Func<string, bool> onLine;
 	private readonly Func<string> selectedTarget;
 	private readonly TimeSpan retryInterval;
+	private readonly TimeSpan startupWait;
+	private readonly TimeSpan connectionTimeout;
 
 	[System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2213:Disposable fields should be disposed", Justification = "The background reader may still be completing after disposal.")]
 	private readonly SemaphoreSlim gate = new SemaphoreSlim(1, 1);
@@ -40,7 +42,8 @@ internal sealed class InteractiveConnection : IDisposable
 	private bool outageReported;
 
 	public InteractiveConnection(string host, int port, bool exitOnDisconnect, TextReader input, TextWriter output,
-		Func<string, string> translate, Func<string, bool> onLine, Func<string> selectedTarget, TimeSpan? retryInterval = null)
+		Func<string, string> translate, Func<string, bool> onLine, Func<string> selectedTarget, TimeSpan? retryInterval = null,
+		TimeSpan? startupWait = null, TimeSpan? connectionTimeout = null)
 	{
 		this.host = host;
 		this.port = port;
@@ -51,6 +54,8 @@ internal sealed class InteractiveConnection : IDisposable
 		this.onLine = onLine;
 		this.selectedTarget = selectedTarget;
 		this.retryInterval = retryInterval ?? TimeSpan.FromSeconds(3);
+		this.startupWait = startupWait ?? TimeSpan.FromSeconds(5);
+		this.connectionTimeout = connectionTimeout ?? TimeSpan.FromSeconds(2);
 	}
 
 	public async Task<int> RunAsync()
@@ -59,7 +64,7 @@ internal sealed class InteractiveConnection : IDisposable
 
 		while (!await EnsureConnectedAsync(stop.Token))
 		{
-			if (deadline.Elapsed >= TimeSpan.FromSeconds(5))
+			if (deadline.Elapsed >= startupWait)
 			{
 				WriteLine("(service startup timed out)");
 				return 2;
@@ -146,7 +151,7 @@ internal sealed class InteractiveConnection : IDisposable
 			try
 			{
 				using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-				timeout.CancelAfter(TimeSpan.FromSeconds(2));
+				timeout.CancelAfter(connectionTimeout);
 				candidate = await Program.ConnectAsync(host, port, timeout.Token);
 				var stream = candidate.GetStream();
 				var reader = new StreamReader(stream);

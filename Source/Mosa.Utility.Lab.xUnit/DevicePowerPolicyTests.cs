@@ -25,7 +25,7 @@ public sealed class DevicePowerPolicyTests : IDisposable
 	[InlineData("none", null)]
 	public async Task ProfileCountdownArmsAtPowerOn(string setting, int? expected)
 	{
-		using var power = new PowerWebhook(sockets);
+		await using var power = new PowerWebhook(sockets);
 		using var fixture = new Fixture();
 		var device = fixture.Device("first", "00-11-22-33-44-01", power.Url);
 		using var client = fixture.Connect();
@@ -48,7 +48,7 @@ public sealed class DevicePowerPolicyTests : IDisposable
 	[InlineData(null, null)]
 	public async Task ManualPowerOffOverridesOnlyThisBoot(string duration, int? expected)
 	{
-		using var power = new PowerWebhook(sockets);
+		await using var power = new PowerWebhook(sockets);
 		using var fixture = new Fixture();
 		var device = fixture.Device("first", "00-11-22-33-44-01", power.Url);
 		using var client = fixture.Connect();
@@ -68,7 +68,7 @@ public sealed class DevicePowerPolicyTests : IDisposable
 	[Fact]
 	public async Task ConfigChangeAppliesOnlyAtTheNextPowerOn()
 	{
-		using var power = new PowerWebhook(sockets);
+		await using var power = new PowerWebhook(sockets);
 		using var fixture = new Fixture();
 		var device = fixture.Device("first", "00-11-22-33-44-01", power.Url);
 		using var client = fixture.Connect();
@@ -90,7 +90,7 @@ public sealed class DevicePowerPolicyTests : IDisposable
 	[Fact]
 	public async Task CycleRearmsTheProfileCountdown()
 	{
-		using var power = new PowerWebhook(sockets);
+		await using var power = new PowerWebhook(sockets);
 		using var fixture = new Fixture();
 		var device = fixture.Device("first", "00-11-22-33-44-01", power.Url);
 		using var client = fixture.Connect();
@@ -106,7 +106,7 @@ public sealed class DevicePowerPolicyTests : IDisposable
 	[Fact]
 	public async Task TimedOffRearmsFromTheLatestCommandAndCanBeDisarmed()
 	{
-		using var power = new PowerWebhook(sockets);
+		await using var power = new PowerWebhook(sockets);
 		using var fixture = new Fixture();
 		var device = fixture.Device("first", "00-11-22-33-44-01", power.Url);
 		using var client = fixture.Connect();
@@ -132,7 +132,7 @@ public sealed class DevicePowerPolicyTests : IDisposable
 	[Fact]
 	public async Task FractionalSecondsUseCeilingForStatusAndExpireAtTheDeadline()
 	{
-		using var power = new PowerWebhook(sockets);
+		await using var power = new PowerWebhook(sockets);
 		using var fixture = new Fixture();
 		var device = fixture.Device("first", "00-11-22-33-44-01", power.Url);
 		using var client = fixture.Connect();
@@ -153,7 +153,7 @@ public sealed class DevicePowerPolicyTests : IDisposable
 	[Fact]
 	public async Task ZeroSecondCountdownExpiresImmediately()
 	{
-		using var power = new PowerWebhook(sockets);
+		await using var power = new PowerWebhook(sockets);
 		using var fixture = new Fixture();
 		var device = fixture.Device("first", "00-11-22-33-44-01", power.Url);
 		using var client = fixture.Connect();
@@ -168,7 +168,7 @@ public sealed class DevicePowerPolicyTests : IDisposable
 	[Fact]
 	public async Task ImmediateOffClearsPendingCountdown()
 	{
-		using var power = new PowerWebhook(sockets);
+		await using var power = new PowerWebhook(sockets);
 		using var fixture = new Fixture();
 		var device = fixture.Device("first", "00-11-22-33-44-01", power.Url);
 		using var client = fixture.Connect();
@@ -183,7 +183,7 @@ public sealed class DevicePowerPolicyTests : IDisposable
 	[Fact]
 	public async Task CountdownSurvivesDisconnectAndAbortsActiveRun()
 	{
-		using var power = new PowerWebhook(sockets);
+		await using var power = new PowerWebhook(sockets);
 		using var fixture = new Fixture();
 		var device = fixture.Device("first", "00-11-22-33-44-01", power.Url);
 		using var client = fixture.Connect();
@@ -207,7 +207,7 @@ public sealed class DevicePowerPolicyTests : IDisposable
 	[Fact]
 	public async Task AllTargetsHavePerDeviceRepliesAndOtherCommandsRejectAll()
 	{
-		using var power = new PowerWebhook(sockets);
+		await using var power = new PowerWebhook(sockets);
 		using var fixture = new Fixture();
 		var first = fixture.Device("first", "00-11-22-33-44-01", power.Url);
 		var second = fixture.Device("second", "00-11-22-33-44-02", power.Url);
@@ -247,7 +247,7 @@ public sealed class DevicePowerPolicyTests : IDisposable
 	[InlineData("on-disconnect device=all shutdown")]
 	public async Task AllMutationsPreflightEveryDevicesLease(string command)
 	{
-		using var power = new PowerWebhook(sockets);
+		await using var power = new PowerWebhook(sockets);
 		using var fixture = new Fixture();
 		var first = fixture.Device("first", "00-11-22-33-44-01", power.Url);
 		var second = fixture.Device("second", "00-11-22-33-44-02", power.Url);
@@ -267,7 +267,7 @@ public sealed class DevicePowerPolicyTests : IDisposable
 	[Fact]
 	public async Task AnotherSessionsRunIsAbortableOnlyAfterItDisconnects()
 	{
-		using var power = new PowerWebhook(sockets);
+		await using var power = new PowerWebhook(sockets);
 		using var fixture = new Fixture();
 		var device = fixture.Device("first", "00-11-22-33-44-01", power.Url);
 		using var owner = fixture.Connect();
@@ -288,7 +288,7 @@ public sealed class DevicePowerPolicyTests : IDisposable
 	[Fact]
 	public async Task OnlyARunningSwitchMateLocksSharedPower()
 	{
-		using var power = new PowerWebhook(sockets);
+		await using var power = new PowerWebhook(sockets);
 		using var fixture = new Fixture();
 		fixture.Device("first", "00-11-22-33-44-01", power.Url, true);
 		var second = fixture.Device("second", "00-11-22-33-44-02", power.Url, true);
@@ -307,7 +307,7 @@ public sealed class DevicePowerPolicyTests : IDisposable
 	[Fact]
 	public async Task ExplicitKeepOverridesShutdownAndShowReportsRuntimeState()
 	{
-		using var power = new PowerWebhook(sockets);
+		await using var power = new PowerWebhook(sockets);
 		using var fixture = new Fixture();
 		var device = fixture.Device("first", "00-11-22-33-44-01", power.Url);
 		using var owner = fixture.Connect();
@@ -332,7 +332,7 @@ public sealed class DevicePowerPolicyTests : IDisposable
 	[Fact]
 	public async Task RepeatedSessionDisposalSchedulesShutdownOnlyOnce()
 	{
-		using var power = new PowerWebhook(sockets);
+		await using var power = new PowerWebhook(sockets);
 		using var fixture = new Fixture();
 		fixture.Device("first", "00-11-22-33-44-01", power.Url);
 		using var owner = fixture.Connect();
@@ -346,7 +346,7 @@ public sealed class DevicePowerPolicyTests : IDisposable
 	[Fact]
 	public async Task DefaultKeepLeavesRunAndPowerUntouchedOnDisconnect()
 	{
-		using var power = new PowerWebhook(sockets);
+		await using var power = new PowerWebhook(sockets);
 		using var fixture = new Fixture();
 		var device = fixture.Device("first", "00-11-22-33-44-01", power.Url);
 		using var client = fixture.Connect();
@@ -364,7 +364,7 @@ public sealed class DevicePowerPolicyTests : IDisposable
 	[Fact]
 	public async Task ShutdownOnlyRunsForTheSessionHoldingTheDevice()
 	{
-		using var power = new PowerWebhook(sockets);
+		await using var power = new PowerWebhook(sockets);
 		using var fixture = new Fixture();
 		var device = fixture.Device("first", "00-11-22-33-44-01", power.Url);
 		using var owner = fixture.Connect();
@@ -497,7 +497,7 @@ public sealed class DevicePowerPolicyTests : IDisposable
 	[InlineData(false, false, true)]
 	public async Task DisconnectShutdownRequestsGuestComplianceOrFallsBackToPowerOff(bool acknowledge, bool disconnect, bool expectPowerOff)
 	{
-		using var power = new PowerWebhook(sockets);
+		await using var power = new PowerWebhook(sockets);
 		using var fixture = new Fixture();
 		var device = fixture.Device("first", "00-11-22-33-44-01", power.Url);
 		using var owner = fixture.Connect();
@@ -565,7 +565,7 @@ public sealed class DevicePowerPolicyTests : IDisposable
 	[Fact]
 	public async Task SharedSwitchBlockedAtExpiryClearsCountdownAndLogsSkip()
 	{
-		using var power = new PowerWebhook(sockets);
+		await using var power = new PowerWebhook(sockets);
 		using var fixture = new Fixture();
 		var first = fixture.Device("first", "00-11-22-33-44-01", power.Url, true);
 		var second = fixture.Device("second", "00-11-22-33-44-02", power.Url, true);
@@ -595,7 +595,7 @@ public sealed class DevicePowerPolicyTests : IDisposable
 	[InlineData("on-disconnect device=first keep shutdown")]
 	public async Task MalformedParametersDoNotChangeRuntimeState(string command)
 	{
-		using var power = new PowerWebhook(sockets);
+		await using var power = new PowerWebhook(sockets);
 		using var fixture = new Fixture();
 		var device = fixture.Device("first", "00-11-22-33-44-01", power.Url);
 		using var client = fixture.Connect();
@@ -603,6 +603,29 @@ public sealed class DevicePowerPolicyTests : IDisposable
 		Assert.Null(device.OffInSeconds);
 		Assert.Equal("keep", device.OnDisconnectPolicy);
 		Assert.Empty(power.Requests);
+	}
+
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task WebhookDisposalJoinsIdlePump(bool sendRequest)
+	{
+		var power = new PowerWebhook(sockets);
+		await using (power)
+		{
+			if (sendRequest)
+			{
+				using var client = new HttpClient();
+				using var payload = new StringContent("test power request");
+				using var response = await sockets.RunAsync("webhook request", token => client.PostAsync(power.Url, payload, token));
+				Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+				Assert.Equal("test power request", Assert.Single(power.Requests));
+			}
+
+			Assert.False(power.Completion.IsCompleted);
+		}
+
+		Assert.True(power.Completion.IsCompletedSuccessfully);
 	}
 
 	private static async Task Eventually(Func<bool> condition)
@@ -723,7 +746,7 @@ public sealed class DevicePowerPolicyTests : IDisposable
 		}
 	}
 
-	private sealed class PowerWebhook : IDisposable
+	private sealed class PowerWebhook : IAsyncDisposable
 	{
 		private readonly SocketTestSession sockets;
 		private readonly HttpListener listener;
@@ -731,6 +754,7 @@ public sealed class DevicePowerPolicyTests : IDisposable
 		private volatile bool stopping;
 		public string Url { get; }
 		public ConcurrentQueue<string> Requests { get; } = new ConcurrentQueue<string>();
+		public Task Completion => pump;
 
 		public PowerWebhook(SocketTestSession sockets)
 		{
@@ -783,11 +807,13 @@ public sealed class DevicePowerPolicyTests : IDisposable
 			}, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 		}
 
-		public void Dispose()
+		public async ValueTask DisposeAsync()
 		{
 			stopping = true;
 			listener.Close();
-			sockets.RunAsync("webhook pump stop", token => pump.WaitAsync(token)).GetAwaiter().GetResult();
+
+			// A synchronous join can block the xUnit context needed by RunAsync's continuation.
+			await sockets.RunAsync("webhook pump stop", token => pump.WaitAsync(token));
 		}
 	}
 

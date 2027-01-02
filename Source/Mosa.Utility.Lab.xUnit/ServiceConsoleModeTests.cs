@@ -141,7 +141,35 @@ public sealed class ServiceConsoleModeTests : IDisposable
 	[InlineData("connect", "--host")]
 	[InlineData("connect", "--port")]
 	[InlineData("connect", "--exit-on-disconnect")]
-	public async Task DoubleDashOptionsAreRejected(string mode, string option)
+	public void DoubleDashOptionsAreRejected(string mode, string option)
+	{
+		using var output = new StringWriter();
+		var original = mode == "connect" ? Console.Out : Console.Error;
+
+		try
+		{
+			if (mode == "connect")
+				Console.SetOut(output);
+			else
+				Console.SetError(output);
+
+			Assert.Equal(2, Program.Main(new[] { mode, option, "unused" }));
+			Assert.Contains("Usage:", output.ToString());
+			Assert.DoesNotContain(option, output.ToString());
+		}
+		finally
+		{
+			if (mode == "connect")
+				Console.SetOut(original);
+			else
+				Console.SetError(original);
+		}
+	}
+
+	[Theory]
+	[InlineData("-console", "--host")]
+	[InlineData("connect", "--host")]
+	public async Task DoubleDashOptionsAreRejectedByProcess(string mode, string option)
 	{
 		using var process = Start(mode, option, "unused");
 		await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
@@ -203,12 +231,31 @@ public sealed class ServiceConsoleModeTests : IDisposable
 	[Fact]
 	public async Task ConsoleWaitsAtLeastFiveSecondsBeforeStartupTimeout()
 	{
-		var clock = Stopwatch.StartNew();
-		using var process = Start("-console", "-host", "127.0.0.1", "-port", UnusedPort().ToString());
-		await WaitForExitAsync(process);
-		Assert.Equal(2, process.ExitCode);
-		Assert.True(clock.Elapsed >= TimeSpan.FromSeconds(5));
-		Assert.Contains("timed out", await process.StandardOutput.ReadToEndAsync());
+		var port = UnusedPort().ToString();
+
+		async Task CheckModeAsync(bool script)
+		{
+			var clock = Stopwatch.StartNew();
+			using var process = script
+				? Start("-console", "-host", "127.0.0.1", "-port", port, "-script", "unused.script")
+				: Start("-console", "-host", "127.0.0.1", "-port", port);
+
+			try
+			{
+				await WaitForExitAsync(process);
+				Assert.Equal(2, process.ExitCode);
+				Assert.True(clock.Elapsed >= TimeSpan.FromSeconds(5));
+				var output = script ? await process.StandardError.ReadToEndAsync() : await process.StandardOutput.ReadToEndAsync();
+				Assert.Contains("timed out", output);
+			}
+			finally
+			{
+				if (!process.HasExited)
+					process.Kill(true);
+			}
+		}
+
+		await Task.WhenAll(CheckModeAsync(false), CheckModeAsync(true));
 	}
 
 	[Theory]
@@ -219,28 +266,41 @@ public sealed class ServiceConsoleModeTests : IDisposable
 		var listener = new TcpListener(IPAddress.Loopback, 0);
 		listener.Start();
 		var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-		var args = new List<string> { "-console", "-host", "127.0.0.1", "-port", port.ToString() };
-
-		if (script)
-			args.AddRange(new[] { "-script", "unused.script" });
-
-		using var process = Start(args.ToArray());
+		var startupWait = TimeSpan.FromMilliseconds(250);
+		var connectionTimeout = TimeSpan.FromMilliseconds(100);
+		using var output = new StringWriter();
+		var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		var server = session.RunAsync("ungreeted connection", async token =>
+		{
+			using var client = await listener.AcceptTcpClientAsync(token);
+			await release.Task.WaitAsync(token);
+		});
 
 		try
 		{
 			var clock = Stopwatch.StartNew();
-			await WaitForExitAsync(process);
-			Assert.Equal(2, process.ExitCode);
-			Assert.True(clock.Elapsed >= TimeSpan.FromSeconds(5));
-			var output = script ? await process.StandardError.ReadToEndAsync() : await process.StandardOutput.ReadToEndAsync();
-			Assert.Contains("timed out", output);
+			int result;
+
+			if (script)
+			{
+				result = await Program.RunScriptAsync("127.0.0.1", port, "unused.script", new Dictionary<string, string>(), startupWait, connectionTimeout, output);
+			}
+			else
+			{
+				using var console = new InteractiveConnection("127.0.0.1", port, false, TextReader.Null, output,
+					value => value, _ => true, () => null, startupWait: startupWait, connectionTimeout: connectionTimeout);
+				result = await console.RunAsync();
+			}
+
+			Assert.Equal(2, result);
+			Assert.True(clock.Elapsed >= startupWait);
+			Assert.Contains("timed out", output.ToString());
 		}
 		finally
 		{
+			release.TrySetResult();
 			listener.Stop();
-
-			if (!process.HasExited)
-				process.Kill(true);
+			await server;
 		}
 	}
 
@@ -253,7 +313,7 @@ public sealed class ServiceConsoleModeTests : IDisposable
 
 		try
 		{
-			await Task.Delay(500);
+			Assert.Contains("not connected", await ReadOutputLineAsync(process));
 			using var host = LabHost.Start(new LabOptions(home, port, null, null, false));
 			await process.StandardInput.WriteLineAsync("exit");
 			await WaitForExitAsync(process);
@@ -304,6 +364,8 @@ public sealed class ServiceConsoleModeTests : IDisposable
 		var listener = new TcpListener(IPAddress.Loopback, 0);
 		listener.Start();
 		var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+		var received = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		var acknowledge = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 		var server = session.RunAsync("fake lab service", async token =>
 		{
 			using var client = await listener.AcceptTcpClientAsync(token);
@@ -311,18 +373,25 @@ public sealed class ServiceConsoleModeTests : IDisposable
 			await stream.WriteAsync("* lab ready tool=Lab version=1 instance=test home=home port=1\n"u8.ToArray(), token);
 			using var reader = new StreamReader(stream);
 			Assert.Equal("shutdown", await reader.ReadLineAsync(token));
-			await Task.Delay(1500, token);
+			received.SetResult();
+			await acknowledge.Task.WaitAsync(token);
 			await stream.WriteAsync("OK lab shutting-down\n"u8.ToArray(), token);
 		});
 
 		try
 		{
-			Assert.Equal(0, await Program.ShutdownAsync("127.0.0.1", port));
+			var shutdown = Program.ShutdownAsync("127.0.0.1", port);
+			await session.RunAsync("shutdown request", token => received.Task.WaitAsync(token));
+			Assert.False(shutdown.IsCompleted);
+			acknowledge.SetResult();
+			Assert.Equal(0, await shutdown);
 			await server;
 		}
 		finally
 		{
+			acknowledge.TrySetResult();
 			listener.Stop();
+			await server;
 		}
 	}
 
@@ -332,6 +401,7 @@ public sealed class ServiceConsoleModeTests : IDisposable
 		var listener = new TcpListener(IPAddress.Loopback, 0);
 		listener.Start();
 		var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+		var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 		var server = session.RunAsync("fake lab service", async token =>
 		{
 			using var client = await listener.AcceptTcpClientAsync(token);
@@ -339,7 +409,7 @@ public sealed class ServiceConsoleModeTests : IDisposable
 			await stream.WriteAsync("* lab ready tool=Lab version=1 instance=test home=home port=1\n"u8.ToArray(), token);
 			using var reader = new StreamReader(stream);
 			Assert.Equal("shutdown", await reader.ReadLineAsync(token));
-			await Task.Delay(TimeSpan.FromSeconds(6), token);
+			await release.Task.WaitAsync(token);
 		});
 
 		try
@@ -348,6 +418,7 @@ public sealed class ServiceConsoleModeTests : IDisposable
 		}
 		finally
 		{
+			release.TrySetResult();
 			listener.Stop();
 			await server;
 		}

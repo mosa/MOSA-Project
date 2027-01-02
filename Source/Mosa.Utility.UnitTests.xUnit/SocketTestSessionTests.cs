@@ -131,10 +131,13 @@ public class SocketTestSessionTests
 	public async Task ConnectionRefusedPreservesSocketErrorInsteadOfTimingOut()
 	{
 		await using var session = new SocketTestSession();
-		using var reserved = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
-		reserved.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+		using var listener = new TcpListener(IPAddress.Loopback, 0);
+		listener.Start();
+		var endpoint = (IPEndPoint)listener.LocalEndpoint;
+
+		// A bound, non-listening socket may drop connection attempts on macOS.
+		listener.Stop();
 		using var client = new TcpClient();
-		var endpoint = (IPEndPoint)reserved.LocalEndPoint;
 		var exception = await Assert.ThrowsAsync<SocketException>(() => session.ConnectAsync(client, endpoint));
 
 		Assert.Equal(SocketError.ConnectionRefused, exception.SocketErrorCode);
