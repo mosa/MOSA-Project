@@ -56,6 +56,28 @@ At the prompt:
 
 Neither ``quit`` nor ``exit`` is a protocol command.
 
+Interactive dashboard
+---------------------
+
+To watch all registered devices in a full-screen terminal, start::
+
+  dotnet bin/Mosa.Tool.Lab.dll -interactive --host 127.0.0.1 --port 4100
+
+The device list updates from Lab events and refreshes about every 2.5 seconds
+while the connection and command worker are responsive. Select a device with
+Up and Down; its serial output appears below the list. The console follows
+available serial streams for all devices, so output received while another
+row is selected is available when you select that device. Output from before
+the console connected is not backfilled. If a serial connection cannot be
+opened, the error appears in the Lab log pane; press ``s`` to retry.
+
+The compact bottom bar shows shortcuts for the selected device: ``o`` power
+on, ``f`` power off, ``y`` power cycle, ``c`` clone, ``w`` wake, ``d`` guest
+shutdown, ``b`` reboot, ``x`` reset, ``r`` run, and ``a`` abort. Use ``s`` to
+refresh, ``Tab`` to switch between the devices and serial panes, and ``/`` to
+enter a Lab command. Uppercase ``Q`` (Shift+Q) closes the dashboard without
+stopping the service.
+
 Running a script
 ----------------
 
@@ -190,6 +212,11 @@ selects ``Haswell``. If the generation is not known, it defaults to
 ``Haswell``. Non-x86 QEMU devices keep their existing CPU defaults unless a
 model is explicitly configured. The Lab does not check generation compatibility
 with a device.
+
+Each QEMU window name includes the Lab instance, device name, and a launch
+sequence number, for example ``mosa-lab-ABC-123-test-vm-1``. The sequence
+increments for each QEMU launch in that Lab service and starts again when the
+service restarts.
 
 For image boot, place one bootloader ZIP package per platform in
 ``<home>/bootloaders/``. Each package's root ``package-specification.txt``

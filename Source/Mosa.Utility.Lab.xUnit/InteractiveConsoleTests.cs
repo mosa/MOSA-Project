@@ -76,7 +76,8 @@ public sealed class InteractiveConsoleTests : IDisposable
 		Assert.Contains("hello serial", screen);
 		Assert.EndsWith("lab said", screen[^3]);
 		Assert.Equal("", screen[^2]);
-		Assert.StartsWith("[alpha] o on", screen[^1]);
+		Assert.StartsWith("Q:quit / Tab", screen[^1]);
+		Assert.EndsWith("s:upd", Render(model, 80)[^1]);
 
 		model.Connected = false;
 

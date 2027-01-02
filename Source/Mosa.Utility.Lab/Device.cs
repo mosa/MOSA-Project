@@ -70,6 +70,8 @@ public sealed class Device
 
 	// The device's serial channel (physical devices), created
 	// and owned by the host on first need.
+	internal object SerialSourceLock { get; } = new object();
+
 	internal ISerialSource SerialSource { get; set; }
 
 	// The last power action the lab itself took on this device

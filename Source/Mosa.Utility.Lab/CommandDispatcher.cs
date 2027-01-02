@@ -1305,6 +1305,9 @@ public sealed partial class CommandDispatcher
 		{
 			var line = $"# device={device.Name} state={DeviceState(device)}";
 
+			if (device.Config?.Kind == "virtual-qemu")
+				line += $" power={(device.Qemu?.IsRunning == true ? "on" : "off")}";
+
 			if (device.Activity is { } activity)
 			{
 				line += $" activity={activity.Status}";
@@ -1912,6 +1915,10 @@ public sealed partial class CommandDispatcher
 			throw new LabException("bad-value", "serial needs mode=milestones, mode=hex, or mode=text.");
 
 		session.SetSerialMode(device, mode);
+
+		if (mode != "milestones" && device.Config?.Kind == "physical" && device.Config.Serial is { } serial && serial != "none")
+			host.EnsureSerialSource(device);
+
 		session.SendLine($"OK device={device.Name} serial-mode={mode}");
 	}
 

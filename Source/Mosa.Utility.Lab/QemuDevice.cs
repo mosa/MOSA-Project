@@ -147,7 +147,7 @@ public sealed class QemuDevice : IDisposable
 
 		var args = start.ArgumentList;
 		args.Add("-name");
-		args.Add($"mosa-lab-{host.InstanceId}-{device.Name}");
+		args.Add($"mosa-lab-{host.InstanceId}-{device.Name}-{host.NextQemuSequence()}");
 		args.Add("-display");
 		args.Add(string.IsNullOrEmpty(config.QemuDisplay) ? "none" : config.QemuDisplay);
 
@@ -240,8 +240,8 @@ public sealed class QemuDevice : IDisposable
 		args.Add($"user,model={(string.IsNullOrEmpty(config.QemuNic) ? "e1000" : config.QemuNic)},mac={device.Mac.Replace('-', ':')}");
 		args.Add("-chardev");
 		args.Add(SerialSocketPath != null
-			? $"socket,id=ser0,path={SerialSocketPath},server=on,wait=off,logfile={serialLogPath}"
-			: $"socket,id=ser0,host=127.0.0.1,port={SerialPort},server=on,wait=off,logfile={serialLogPath}");
+			? $"socket,id=ser0,path={SerialSocketPath},server=on,wait=on,logfile={serialLogPath}"
+			: $"socket,id=ser0,host=127.0.0.1,port={SerialPort},server=on,wait=on,logfile={serialLogPath}");
 		args.Add("-serial");
 		args.Add("chardev:ser0");
 		args.Add("-qmp");
@@ -277,7 +277,7 @@ public sealed class QemuDevice : IDisposable
 		}
 
 		_ = AcceptQmpAsync(host);
-		_ = ConnectSerialAsync();
+		_ = ConnectSerialAsync(host);
 		exitWatcher = WatchExitAsync();
 
 		if (displaySize.HasValue)
@@ -330,7 +330,7 @@ public sealed class QemuDevice : IDisposable
 		}
 	}
 
-	private async Task ConnectSerialAsync()
+	private async Task ConnectSerialAsync(LabHost host)
 	{
 		for (var attempt = 0; attempt < 50; attempt++)
 		{
@@ -358,7 +358,11 @@ public sealed class QemuDevice : IDisposable
 		}
 
 		if (serialSocket == null)
+		{
+			host.Log.Write("qemu", $"device {device.Name}: serial did not connect; stopping QEMU.");
+			await StopAsync(true);
 			return;
+		}
 
 		serialStream = new NetworkStream(serialSocket, true);
 

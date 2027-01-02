@@ -51,26 +51,47 @@ public sealed class Session : IDisposable
 	// Devices this session follows (protocol 5.8): their events
 	// arrive here without any lease or ownership.
 	private readonly HashSet<Device> following = new HashSet<Device>();
-
 	private readonly Dictionary<string, string> serialModes = new Dictionary<string, string>(StringComparer.Ordinal);
+	private readonly object subscriptionsLock = new object();
 
-	public bool IsFollowing(Device device) => following.Contains(device);
+	public bool IsFollowing(Device device)
+	{
+		lock (subscriptionsLock)
+			return following.Contains(device);
+	}
 
 	public void SetFollowing(Device device, bool on)
 	{
-		if (on)
-			following.Add(device);
-		else
-			following.Remove(device);
+		lock (subscriptionsLock)
+		{
+			if (on)
+				following.Add(device);
+			else
+				following.Remove(device);
+		}
 	}
 
-	public IReadOnlyCollection<Device> Following => following;
+	public IReadOnlyCollection<Device> Following
+	{
+		get
+		{
+			lock (subscriptionsLock)
+				return following.ToArray();
+		}
+	}
 
 	// This client's streaming mode for a device (protocol 5.9).
 	public string SerialModeFor(Device device)
-		=> serialModes.TryGetValue(device.Name, out var mode) ? mode : "milestones";
+	{
+		lock (subscriptionsLock)
+			return serialModes.TryGetValue(device.Name, out var mode) ? mode : "milestones";
+	}
 
-	public void SetSerialMode(Device device, string mode) => serialModes[device.Name] = mode;
+	public void SetSerialMode(Device device, string mode)
+	{
+		lock (subscriptionsLock)
+			serialModes[device.Name] = mode;
+	}
 
 	public DateTimeOffset LastActivity { get; private set; }
 

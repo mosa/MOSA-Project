@@ -26,6 +26,8 @@ internal sealed class DeviceView
 
 	public string Mac { get; set; }
 
+	public string Kind { get; set; }
+
 	// The lab's own state word.
 	public string ServiceState { get; set; } = "free";
 
@@ -59,7 +61,7 @@ internal sealed class DeviceView
 			if (ServiceState is "disabled" or "absent" or "staged" or "off" or "idle")
 				return ServiceState;
 
-			if (ActiveRun != null || ServiceState == "running")
+			if (ActiveRun != null || ServiceState == "running" || (Kind == "virtual-qemu" && Powered == true))
 				return "running";
 
 			if (LastResult != null && LastResult != "PASS")
@@ -275,6 +277,7 @@ internal sealed class ConsoleModel
 
 			var device = Devices.FirstOrDefault(known => known.Name == name) ?? new DeviceView { Name = name };
 			device.Mac = row.GetValueOrDefault("mac");
+			device.Kind = row.GetValueOrDefault("kind");
 			device.Image = row.GetValueOrDefault("image") is { } image && image != "none" ? image : null;
 			SetServiceState(device, row.GetValueOrDefault("state"));
 			SetActivityWord(device, row.GetValueOrDefault("activity"));
@@ -299,6 +302,9 @@ internal sealed class ConsoleModel
 				device.ActivityDescription = row.GetValueOrDefault("activity-description");
 			}
 
+			if (row.TryGetValue("power", out var power) && power is "on" or "off")
+				device.Powered = power == "on";
+
 			if (row.TryGetValue("run", out var run))
 			{
 				StartRun(device, run, row.GetValueOrDefault("started"));
@@ -306,6 +312,18 @@ internal sealed class ConsoleModel
 				if (row.TryGetValue("owner", out var owner))
 					device.OwnRun = owner == "this";
 			}
+		}
+	}
+
+	public void ApplyPowerStatus(string name, IEnumerable<string> lines)
+	{
+		if (Find(name) is not { } device)
+			return;
+
+		foreach (var row in Rows(lines))
+		{
+			if (row.TryGetValue("power", out var power) && power is "on" or "off")
+				device.Powered = power == "on";
 		}
 	}
 
@@ -455,6 +473,10 @@ internal sealed class ConsoleModel
 		else if (pairs.TryGetValue("power", out var power))
 		{
 			device.Powered = power == "on";
+		}
+		else if (device.Kind == "virtual-qemu" && line.Contains(" child-exited ", StringComparison.Ordinal))
+		{
+			device.Powered = false;
 		}
 		else if (pairs.TryGetValue("lease", out var lease))
 		{

@@ -878,6 +878,10 @@ the bundled QEMU distribution.
 | off (hard) | QMP `quit`, then process kill if it survives. |
 | present | Process alive **and** QMP answers. |
 
+The QEMU `-name` is `mosa-lab-<instance>-<device>-<sequence>`: a
+thread-safe sequence starts at 1 for each Lab instance and advances for each
+launch. The instance prefix remains available to crash reconciliation.
+
 On Windows, launching QEMU must not create a separate console window.
 For a configured GTK or SDL display, x86 and x64 default VGA or VirtIO VGA
 properties target approximately 80% of the primary display's work area;

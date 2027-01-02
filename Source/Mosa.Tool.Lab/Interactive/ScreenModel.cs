@@ -294,10 +294,10 @@ internal static class ScreenModel
 			text = "Enter send · Esc close · ↑↓ history · ←→ Home End edit";
 		else if (model.Focus == PaneFocus.Serial)
 			text = "↑↓ PgUp PgDn scroll · Home top · End live · Tab devices · / command · Q quit";
-		else if (model.Selected is { } selected)
-			text = $"[{selected.Name}] o on · f off · y cycle · c clone · w wake · d shutdown · b reboot · x reset · r run · a abort · s refresh · / command · Tab serial · Q quit";
+		else if (model.Selected != null)
+			text = "Q:quit / Tab o:on f:off y:cyc c:cp w:wake d:shdn b:boot x:rst r:run a:stop s:upd";
 		else
-			text = "←→ filter · s refresh · / command · Tab serial · Q quit";
+			text = "Q:quit /:cmd Tab ←→:filter s:sync";
 
 		return ScreenLine.Of(text, ScreenColor.Dim);
 	}

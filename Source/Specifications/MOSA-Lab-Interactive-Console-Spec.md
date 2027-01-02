@@ -53,7 +53,9 @@ lab is assembled from, and kept current by:
 
 - `status` and `list devices` (protocol §9.1, §3.4) — the device
   list, device states, active runs and their owners, and each
-  device's activity. Read at connect, and re-read on reconnect.
+  device's activity. Read at connect and reconnect, and refreshed
+  approximately every 2.5 seconds while the session worker and
+  service are responsive. QEMU power is included in `status`.
 - Feedback events (protocol §7) — run stage changes, power
   actions, check results, child exits, and activity set/cleared
   events update the screen as they happen. The console follows
@@ -68,13 +70,11 @@ lab is assembled from, and kept current by:
   dropping an unregistered one (its scrollback goes with it),
   and keeping the selection on the same device when it remains.
 - Serial streams (protocol §5.9) — the console sets `text` mode
-  for the selected device (§5) and `milestones` for the rest:
-  other devices contribute their events to the lab log pane, not
-  their raw serial.
-- `log` (protocol §9.4) — a newly selected device's current or
-  latest run log seeds its serial pane, so selecting a device
-  mid-run shows what it printed before the selection, not only
-  what it prints next.
+  for every registered device, retaining separate scrollback for
+  each. It displays the selected device's stream and retains bytes
+  observed for other devices. It does not backfill output emitted
+  before the console connected. An unavailable serial source is
+  reported; manual refresh, reconnect, or reconfiguration retries it.
 
 Whose work a run is: `status` reports `owner=this|other` and
 nothing more about another client. The screen therefore shows
@@ -161,9 +161,9 @@ when they are about one device.
 ### 3.5 Command line and key strip (bottom, 2 lines)
 
 The command line (§6.2) — empty and idle except while a command
-is being typed — and under it the key strip: the single keys
-currently available (§6.1), with the selected device's name where
-a key acts on it. The strip is a reminder, not a menu; it changes
+is being typed — and under it the compact key strip: the single
+keys currently available (§6.1). Device commands apply to the
+selected row. The strip is a reminder, not a menu; it changes
 with context (a command being typed replaces it with the
 command-mode hints, §6.2).
 
@@ -351,10 +351,9 @@ the serial pane.
 
 1. Started against a running lab, the console shows every
    registered device within its filter, with state, active run,
-   owner, and activity as the protocol reports them, and keeps
-   the picture current from feedback events alone (no polling
-   faster than the once-a-second elapsed-time redraw, which
-   issues no commands).
+   owner, and activity as the protocol reports them. Feedback
+   updates the picture immediately, and periodic snapshots reconcile
+   silent changes approximately every 2.5 seconds when responsive.
 2. A run started by another client appears, progresses, and
    completes on screen, with its activity line appearing,
    updating, and clearing as that client sets it — without the
@@ -378,7 +377,8 @@ the serial pane.
 - Not a GUI and not a dashboard application; no mouse, no
   windows beyond the one terminal screen.
 - No scripting and no batch mode — that is `-console --script`.
-- No new protocol surface (see the head of this document).
+- No console-specific protocol commands; QEMU power is an optional
+  field in the shared `status` response.
 - No editing of device configuration beyond what a `/` command
   sends; registration and configuration forms are future work
   for this spec, if they ever belong here.

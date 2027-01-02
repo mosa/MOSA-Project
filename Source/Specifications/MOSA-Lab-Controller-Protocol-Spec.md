@@ -1199,10 +1199,13 @@ run.
 
 ```
 # lab instance=<id> home="<path>" port=<n> uptime=<s> devices=<n> runs=<n>
-# device=<name> state=<…> [run=<id>] [activity=<word>] [activity-description="<text>"]
+# device=<name> state=<…> [power=on|off] [run=<id>] [activity=<word>] [activity-description="<text>"]
 # device=<name> run=<id> stage=<stage> started=<iso-time> owner=<this|other>
 OK
 ```
+
+The `power` field is present for `virtual-qemu` devices and reports
+whether the QEMU child is running; it does not query physical power hardware.
 
 (`owner=other` is the only information ever given about another
 client's run — with one deliberate exception: a device's activity

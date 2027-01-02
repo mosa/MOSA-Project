@@ -46,17 +46,17 @@ public sealed class ActivityTests : IDisposable
 		Assert.Contains("# device=vm activity=Debugging", show);
 		Assert.Contains("# device=vm activity-description=" + QuotedDescription, show);
 		Assert.EndsWith(" activity=Debugging", (await other.Command("list devices"))[0]);
-		Assert.Contains("# device=vm state=leased activity=Debugging activity-description=" + QuotedDescription, await other.Command("status"));
+		Assert.Contains("# device=vm state=leased power=off activity=Debugging activity-description=" + QuotedDescription, await other.Command("status"));
 
 		Assert.Equal("OK device=vm activity=re-Building-2", (await owner.Command("activity device=vm status=re-Building-2"))[^1]);
-		Assert.Contains("# device=vm state=leased activity=re-Building-2", await other.Command("status"));
+		Assert.Contains("# device=vm state=leased power=off activity=re-Building-2", await other.Command("status"));
 		Assert.DoesNotContain(await other.Command("show device=vm"), line => line.Contains("activity-description"));
 
 		Assert.Equal("OK device=vm activity=none", (await owner.Command("activity device=vm clear"))[^1]);
 		Assert.Equal("OK device=vm activity=none", (await owner.Command("activity device=vm clear"))[^1]);
 		Assert.DoesNotContain(await other.Command("show device=vm"), line => line.Contains("activity"));
 		Assert.DoesNotContain(await other.Command("list devices"), line => line.Contains("activity"));
-		Assert.Contains("# device=vm state=leased", await other.Command("status"));
+		Assert.Contains("# device=vm state=leased power=off", await other.Command("status"));
 	}
 
 	[Fact]

@@ -27,6 +27,7 @@ public sealed class LabHost : IDisposable
 	private System.Net.Sockets.TcpListener listener;
 	private int nextSessionId;
 	private int runSequence;
+	private int qemuSequence;
 	private int shutdownRequested;
 
 	private bool disposed;
@@ -322,8 +323,12 @@ public sealed class LabHost : IDisposable
 	{
 		ClearPowerOff(device);
 		ClearActivity(device);
-		device.SerialSource?.Dispose();
-		device.SerialSource = null;
+		lock (device.SerialSourceLock)
+		{
+			device.SerialSource?.Dispose();
+			device.SerialSource = null;
+		}
+
 		device.Qemu?.Dispose();
 		device.Qemu = null;
 
@@ -343,6 +348,8 @@ public sealed class LabHost : IDisposable
 	// run=12); the token's sequel is the same number in base 36,
 	// zero-padded to three (protocol 1.4).
 	internal int NextRunSequence() => System.Threading.Interlocked.Increment(ref runSequence);
+
+	internal int NextQemuSequence() => System.Threading.Interlocked.Increment(ref qemuSequence);
 
 	internal string TokenFor(int sequence)
 	{
@@ -512,6 +519,12 @@ public sealed class LabHost : IDisposable
 	// is filed only during runs - the rolling-log rule).
 	internal ISerialSource EnsureSerialSource(Device device)
 	{
+		lock (device.SerialSourceLock)
+			return EnsureSerialSourceCore(device);
+	}
+
+	private ISerialSource EnsureSerialSourceCore(Device device)
+	{
 		if (device.SerialSource != null)
 			return device.SerialSource;
 
@@ -544,6 +557,7 @@ public sealed class LabHost : IDisposable
 		catch (Exception exception)
 		{
 			device.SerialSource = null;
+			source.Dispose();
 			throw new LabException("no-serial", $"Could not open serial \"{serial}\" for device {device.Name}: {exception.Message}");
 		}
 
@@ -978,6 +992,7 @@ public sealed class LabHost : IDisposable
 	{
 		var qemu = new QemuDevice(device);
 		device.Qemu = qemu;
+		qemu.SerialReceived += chunk => OnDeviceSerial(device, chunk);
 		qemu.Exited += code =>
 		{
 			if (device.ActiveRun == null)
