@@ -502,6 +502,12 @@ HKCU\Software\MOSA\Lab
   The one bulk form is `unregister`'s category parameter (protocol
   §3.5) — a filter on unregistering only, not a selector other
   commands can target.
+- Registry mutations — a `register` that creates (including an
+  `-override` replacement), a `config` write, `enable`, `disable`,
+  and `unregister` — emit the `device-changed` feedback event
+  (protocol §7) to every connected session. Watching clients (the
+  interactive console above all) re-read the device set on it; the
+  event itself carries no state.
 - At the start of a multi-device operation, the lab sweeps for presence
   (PXE/DHCP history, serial liveness, QMP response, power-method
   query where available). An enabled-but-absent device is reported as
@@ -1212,7 +1218,12 @@ build manifest remains as the interim form alongside.
   device that already holds one **overwrites** the stored
   package: packages never merge, and nothing marks a package as
   an update — the next package replaces the previous one, as
-  filing an image replaces the previous image (§13.1).
+  filing an image replaces the previous image (§13.1). When the
+  lab hands a stored package to the runner it declares the
+  package's stage (Composer implementation specification §7.8):
+  what it stored is the runner's system package, and it says so —
+  the runner never infers a stored package's stage, and the
+  kernel-package default never applies to one.
 - **The image is created from the package.** At stage time the
   lab creates the device's image from its package: composing
   through the Composer from a kernel or system package (Stage 3,

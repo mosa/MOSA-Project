@@ -131,10 +131,13 @@ public sealed class Device
 
 	private Session RunLeaseHolder => activeRun?.Owner ?? (LeaseClock.GetUtcNow() < runLeaseExpires ? runLeaseHolder : null);
 
-	// Files an image to this device (protocol 4.1), replacing
-	// any previous image.
-	public DeviceImage FileImage(string imagePath, string manifestPath)
-		=> DeviceImage.FileInto(Folder, imagePath, manifestPath, Config?.Platform);
+	// Files an image or Composer package to this device (protocol 4.1), replacing
+	// any previous image or package.
+	public DeviceImage FileImage(string imagePath, string manifestPath, string suppliedPlatform = null)
+		=> ComposerIntegration.FileInto(Folder, imagePath, manifestPath, Config?.Platform, Config?.QemuFirmware, suppliedPlatform);
+
+	public DeviceImage FileKernel(string kernelPath, string suppliedPlatform = null)
+		=> ComposerIntegration.FileKernel(Folder, kernelPath, suppliedPlatform);
 
 	// The device's filed image, or null when none is filed (or the
 	// filed image is broken, in which case error says why).

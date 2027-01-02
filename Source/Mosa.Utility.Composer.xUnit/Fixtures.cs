@@ -20,6 +20,34 @@ internal static class Fixtures
 		return bytes;
 	}
 
+	public static byte[] ElfKernel(int length, ushort machine, bool bigEndian = false)
+	{
+		if (length < 20)
+			throw new ArgumentOutOfRangeException(nameof(length), "An ELF header must include the machine field.");
+
+		var bytes = SeededKernel(length);
+		bytes[0] = 0x7F;
+		bytes[1] = (byte)'E';
+		bytes[2] = (byte)'L';
+		bytes[3] = (byte)'F';
+		bytes[4] = machine is 3 or 40 ? (byte)1 : (byte)2;
+		bytes[5] = bigEndian ? (byte)2 : (byte)1;
+		bytes[6] = 1;
+
+		if (bigEndian)
+		{
+			bytes[18] = (byte)(machine >> 8);
+			bytes[19] = (byte)machine;
+		}
+		else
+		{
+			bytes[18] = (byte)machine;
+			bytes[19] = (byte)(machine >> 8);
+		}
+
+		return bytes;
+	}
+
 	public static string ReadAllText(VirtualFile file)
 	{
 		using var stream = file.OpenRead();

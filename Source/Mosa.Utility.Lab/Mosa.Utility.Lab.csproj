@@ -6,6 +6,7 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\Mosa.Utility.BootImage\Mosa.Utility.BootImage.csproj" />
+		<ProjectReference Include="..\Mosa.Utility.Composer\Mosa.Utility.Composer.csproj" />
 		<ProjectReference Include="..\Mosa.Utility.Configuration\Mosa.Utility.Configuration.csproj" />
 		<ProjectReference Include="..\Mosa.Utility.FileSystem\Mosa.Utility.FileSystem.csproj" />
 	</ItemGroup>
@@ -20,6 +21,7 @@
     <EmbeddedResource Include="..\..\Tools\limine\v4\BOOTAA64.EFI" LogicalName="Pxe.BOOTAA64.EFI" />
     <EmbeddedResource Include="..\..\Tools\limine\v12\limine-bios-pxe.bin" LogicalName="Pxe.limine-bios-pxe.bin" />
     <EmbeddedResource Include="..\..\Tools\limine\v12\limine-bios.sys" LogicalName="Limine.limine-bios.sys" />
+    <EmbeddedResource Include="..\..\Tools\limine\v12\BOOTX64.EFI" LogicalName="Limine.BOOTX64.EFI" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Mosa.Utility.Lab.xUnit" />

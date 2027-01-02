@@ -8,10 +8,10 @@ namespace Mosa.Utility.Composer.System;
 /// manipulates that container in place. Its work: take the stage's view
 /// of the input (the merge of §7 — the kernel and platform pairs, the
 /// file commands, and the files; the kernel manifest's other pairs and
-/// commands belong to Stage 1's record, not to the system manifest),
+/// commands belong to Stage 1's record, not to the system specification),
 /// then run the fixed chain: the stage's default handler, then the
 /// component handler (when component packages are given). The system
-/// manifest is created from the container when the artifact is
+/// package specification is created from the container when the artifact is
 /// persisted — the tool calls CreateManifest (Composer specification §5.1).
 /// </summary>
 public sealed class SystemBuilder
@@ -22,10 +22,12 @@ public sealed class SystemBuilder
 	{
 		ArgumentNullException.ThrowIfNull(container);
 
-		var hasKernelManifest = container.GetFile("kernel-manifest.txt") != null;
+		var hasKernelSpecification = container.GetFile(VirtualPackage.PackageSpecificationName) != null;
 
-		if (hasKernelManifest && string.IsNullOrWhiteSpace(container.GetValue("platform")))
-			throw new InvalidOperationException("The kernel manifest must specify a platform.");
+		if (hasKernelSpecification && string.IsNullOrWhiteSpace(container.GetValue("platform")))
+			throw new InvalidOperationException("The kernel package specification must specify a platform.");
+
+		container.CarryPackageSpecificationForward();
 
 		// The metadata commands have done their naming work once the
 		// files they name are marked; the pruning below removes the

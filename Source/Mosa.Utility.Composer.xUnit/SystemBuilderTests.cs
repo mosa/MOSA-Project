@@ -13,7 +13,7 @@ public class SystemBuilderTests
 {
 	private static VirtualContainer KernelContainer(TempFolder folder, string fileName = "kernel-x64.bin", int length = 256)
 	{
-		var path = folder.WriteFile(fileName, Fixtures.SeededKernel(length));
+		var path = folder.WriteFile(fileName, Fixtures.ElfKernel(length, 62));
 		var container = new VirtualContainer();
 		new KernelFileHandler(path).Apply(container);
 		return container;
@@ -68,7 +68,7 @@ public class SystemBuilderTests
 				writer.Write(content);
 			}
 
-			AddEntry("component-specification.txt", "disktype=gpt\n\nfile payload.bin\nfile extras\\resource.bin\n");
+			AddEntry("package-specification.txt", "disktype=gpt\n\nfile payload.bin\nfile extras\\resource.bin\n");
 			AddEntry("payload.bin", "PAYLOAD");
 			AddEntry("extras/resource.bin", "RESOURCE");
 		}
@@ -81,10 +81,10 @@ public class SystemBuilderTests
 		Assert.NotNull(system.GetFile("payload.bin"));
 		Assert.NotNull(system.GetFile("extras\\resource.bin"));
 
-		var renamed = system.GetFile("component-specification-1.txt");
+		var renamed = system.GetFile("package-specification-1.txt");
 		Assert.NotNull(renamed);
 		Assert.Contains("payload.bin", Fixtures.ReadAllText(renamed));
-		Assert.Null(system.GetFile("component-specification.txt"));
+		Assert.Null(system.GetFile("package-specification.txt"));
 
 		var sources = system.Commands.OfType<FileCommand>().Select(command => command.Source).ToArray();
 		Assert.Equal(["TEST.TXT", "payload.bin", "extras\\resource.bin"], sources);
@@ -96,7 +96,7 @@ public class SystemBuilderTests
 
 		using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
 		{
-			foreach (var (name, content) in files.Prepend(("component-specification.txt", specification)))
+			foreach (var (name, content) in files.Prepend(("package-specification.txt", specification)))
 			{
 				var entry = archive.CreateEntry(name);
 				using var writer = new StreamWriter(entry.Open(), new UTF8Encoding(false));
@@ -122,7 +122,7 @@ public class SystemBuilderTests
 		system.Add(VirtualFile.FromBytes("payload.bin", Encoding.UTF8.GetBytes("KERNEL")));
 
 		new SystemBuilder().Build(system, [first, second]);
-		system.CreateManifest("system-manifest.txt");
+		system.CreateManifest("package-specification.txt");
 
 		using var output = new MemoryStream();
 		ZipPackageWriter.Write(system, output);
@@ -146,8 +146,8 @@ public class SystemBuilderTests
 
 		output.Position = 0;
 		using var archive = new ZipArchive(output, ZipArchiveMode.Read, leaveOpen: true);
-		Assert.NotNull(archive.GetEntry("component-specification-1.txt"));
-		Assert.NotNull(archive.GetEntry("component-specification-2.txt"));
+		Assert.NotNull(archive.GetEntry("package-specification-1.txt"));
+		Assert.NotNull(archive.GetEntry("package-specification-2.txt"));
 	}
 
 	[Fact]
@@ -165,7 +165,7 @@ public class SystemBuilderTests
 
 		new SystemBuilder().Build(system, [first, second]);
 		using var packageStream = new MemoryStream();
-		system.CreateManifest("system-manifest.txt");
+		system.CreateManifest("package-specification.txt");
 		ZipPackageWriter.Write(system, packageStream);
 		packageStream.Position = 0;
 		using var package = new ZipVirtualPackage(packageStream);
@@ -210,7 +210,7 @@ public class SystemBuilderTests
 		system.Add(VirtualFile.FromBytes("kernel.bin", [1]));
 		system.Add(VirtualFile.FromBytes("linked.bin", [2]));
 		system.Add(VirtualFile.FromBytes("map.txt", [3]));
-		system.Add(VirtualFile.FromBytes("kernel-manifest.txt", Encoding.UTF8.GetBytes(kernelManifest)));
+		system.Add(VirtualFile.FromBytes("package-specification.txt", Encoding.UTF8.GetBytes(kernelManifest)));
 
 		new SystemBuilder().Build(system);
 
@@ -223,9 +223,9 @@ public class SystemBuilderTests
 		Assert.Null(system.GetValue("setting optimization"));
 		Assert.DoesNotContain(system.Commands, command => command is MetadataCommand);
 		Assert.Contains(system.Commands, command => command is FileCommand file && file.Source == "linked.bin");
-		Assert.Equal(kernelManifest, Fixtures.ReadAllText(system.GetFile("kernel-manifest.txt")));
+		Assert.Equal(kernelManifest, Fixtures.ReadAllText(system.GetFile("package-specification-1.txt")));
 		Assert.NotNull(system.GetFile("map.txt"));
-		Assert.True(system.GetFile("kernel-manifest.txt").IsMetadata);
+		Assert.True(system.GetFile("package-specification-1.txt").IsMetadata);
 		Assert.True(system.GetFile("map.txt").IsMetadata);
 	}
 
@@ -235,7 +235,7 @@ public class SystemBuilderTests
 
 		using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
 		{
-			foreach (var (name, content) in new[] { ("kernel-manifest.txt", manifest), ("kernel.bin", "KERNEL") })
+			foreach (var (name, content) in new[] { ("package-specification.txt", manifest), ("kernel.bin", "KERNEL") })
 			{
 				var entry = archive.CreateEntry(name);
 				using var writer = new StreamWriter(entry.Open(), new UTF8Encoding(false));
@@ -275,23 +275,25 @@ public class SystemBuilderTests
 		new SystemBuilder().Build(system);
 
 		Assert.Equal("x86", system.GetValue("platform"));
-		Assert.Equal(manifest, Fixtures.ReadAllText(system.GetFile("kernel-manifest.txt")));
+		Assert.Equal(manifest, Fixtures.ReadAllText(system.GetFile("package-specification-1.txt")));
 	}
 
 	[Fact]
-	public void LooseKernelKeepsExplicitAndInferredPlatform()
+	public void LooseKernelKeepsInferredPlatformAndReportsExplicitMismatch()
 	{
 		using var folder = new TempFolder();
-		var path = folder.WriteFile("kernel-x86.bin", [1]);
+		var path = folder.WriteFile("kernel-x86.bin", Fixtures.ElfKernel(64, 3));
 		var inferred = new VirtualContainer();
+		var explicitHandler = new KernelFileHandler(path, "x64");
 		var explicitPlatform = new VirtualContainer();
 		new KernelFileHandler(path).Apply(inferred);
-		new KernelFileHandler(path, "x64").Apply(explicitPlatform);
+		explicitHandler.Apply(explicitPlatform);
 
 		new SystemBuilder().Build(inferred);
 		new SystemBuilder().Build(explicitPlatform);
 
 		Assert.Equal("x86", inferred.GetValue("platform"));
-		Assert.Equal("x64", explicitPlatform.GetValue("platform"));
+		Assert.Equal("x86", explicitPlatform.GetValue("platform"));
+		Assert.Contains("does not match", Assert.Single(explicitHandler.Warnings));
 	}
 }

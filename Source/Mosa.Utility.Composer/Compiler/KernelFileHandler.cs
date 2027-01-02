@@ -1,21 +1,24 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using System.Buffers.Binary;
+
 namespace Mosa.Utility.Composer.Compiler;
 
 /// <summary>
-/// The head of the chain's default handler (temporary integration
-/// step T1): builds the kernel container from the loose kernel file —
-/// the kernel and platform pairs, and the kernel as a file, held as a
-/// reference to the loose file. The platform is the explicit value when
-/// given; otherwise it is taken from the kernel's filename, which
-/// contains the platform name (x86, x64, arm32, or arm64).
+/// The head of the chain's default handler: builds the kernel container
+/// from a loose kernel file, determining its platform from the ELF
+/// header. An explicitly supplied platform is advisory; a mismatch is
+/// reported as a warning and the ELF platform is used.
 /// </summary>
 public sealed class KernelFileHandler : ContainerHandler
 {
-	private static readonly string[] Platforms = ["arm32", "arm64", "x86", "x64"];
+	private const int ElfMachineOffset = 18;
+	private const int ElfHeaderBytesRequired = ElfMachineOffset + sizeof(ushort);
+	private static readonly byte[] ElfMagic = [0x7F, (byte)'E', (byte)'L', (byte)'F'];
 
 	private readonly string kernelPath;
 	private readonly string platform;
+	private IReadOnlyList<string> warnings = Array.Empty<string>();
 
 	public KernelFileHandler(string kernelPath, string platform = null)
 	{
@@ -28,32 +31,63 @@ public sealed class KernelFileHandler : ContainerHandler
 		this.platform = platform;
 	}
 
+	public IReadOnlyList<string> Warnings => warnings;
+
 	public override void Apply(VirtualContainer container)
 	{
 		var fileName = Path.GetFileName(kernelPath);
+		var detectedPlatform = PlatformFromElfHeader(kernelPath);
 
 		container.Add("kernel", fileName);
-		container.Add("platform", platform ?? PlatformFromFileName(fileName));
+
+		if (detectedPlatform != null)
+		{
+			container.Add("platform", detectedPlatform);
+
+			if (platform != null && !platform.Equals(detectedPlatform, StringComparison.OrdinalIgnoreCase))
+				warnings = [$"The supplied platform '{platform}' does not match the kernel ELF platform '{detectedPlatform}'; using '{detectedPlatform}'."];
+			else
+				warnings = Array.Empty<string>();
+		}
+		else
+		{
+			warnings = Array.Empty<string>();
+		}
+
 		container.Add(VirtualFile.FromFile(fileName, kernelPath));
 	}
 
-	internal static string PlatformFromFileName(string fileName)
+	private static string PlatformFromElfHeader(string path)
 	{
-		string found = null;
-		var foundAt = int.MaxValue;
+		using var stream = File.OpenRead(path);
+		Span<byte> header = stackalloc byte[ElfHeaderBytesRequired];
+		var bytesRead = 0;
 
-		foreach (var candidate in Platforms)
+		while (bytesRead < header.Length)
 		{
-			var at = fileName.IndexOf(candidate, StringComparison.OrdinalIgnoreCase);
+			var read = stream.Read(header[bytesRead..]);
 
-			if (at >= 0 && at < foundAt)
-			{
-				found = candidate;
-				foundAt = at;
-			}
+			if (read == 0)
+				return null;
+
+			bytesRead += read;
 		}
 
-		return found ?? throw new InvalidOperationException(
-			$"The platform cannot be determined from the kernel filename '{fileName}': it contains none of {string.Join(", ", Platforms)}. Provide the platform explicitly (the -platform option).");
+		if (!header[..ElfMagic.Length].SequenceEqual(ElfMagic) || header[5] is not (1 or 2))
+			return null;
+
+		var machine = header[5] == 1
+			? BinaryPrimitives.ReadUInt16LittleEndian(header[ElfMachineOffset..])
+			: BinaryPrimitives.ReadUInt16BigEndian(header[ElfMachineOffset..]);
+
+		return machine switch
+		{
+			3 => "x86",
+			62 => "x64",
+			40 => "arm32",
+			183 => "arm64",
+			243 => "riscv64",
+			_ => null
+		};
 	}
 }

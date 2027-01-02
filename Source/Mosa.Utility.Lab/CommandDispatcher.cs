@@ -164,6 +164,11 @@ public sealed class CommandDispatcher
 
 				throw new LabException("unknown-command", "get takes: get image.");
 
+			case "package":
+				Channel.ParsePairs(tokens, 1, pairs, bare);
+				PackageImage(session, pairs);
+				return;
+
 			case "abort":
 				Channel.ParsePairs(tokens, 1, pairs, bare);
 				AbortCommand(session, pairs);
@@ -507,11 +512,43 @@ public sealed class CommandDispatcher
 	// artifact (kind=image) or the loose set (kind=file blocks
 	// named by their image-root-relative paths). The mirror of
 	// the upload form in 4.1.
+	private void PackageImage(Session session, Dictionary<string, string> pairs)
+	{
+		if (pairs.Keys.Any(key => key != "device"))
+			throw new LabException("bad-command", "package accepts only [device=<selector>].");
+
+		var device = RequireTarget(session, pairs);
+		RequireLease(session, device);
+		var image = device.TryLoadImage(out var loadError)
+			?? throw new LabException("unknown-image", loadError ?? $"No image is filed for device {device.Name}.");
+		var (fileName, size) = ComposerIntegration.CreateReadbackPackage(device.Folder, image);
+		session.SendLine($"OK device={device.Name} package={fileName} size={size}");
+	}
+
 	private void GetImage(Session session, Dictionary<string, string> pairs)
 	{
 		var device = RequireTarget(session, pairs);
 		var image = device.TryLoadImage(out var loadError)
 			?? throw new LabException("unknown-image", loadError ?? $"No image is filed for device {device.Name}.");
+
+		if (image.IsComposerPackage)
+		{
+			if (!image.IsPackageImage)
+				throw new LabException("unknown-image", "The filed Composer package does not contain a finished image.");
+			session.SendDataFromFile("package", device.Name, "package.zip", image.ComposerPackagePath);
+			session.SendLine($"OK device={device.Name} image={image.Identity} size={new FileInfo(image.ComposerPackagePath).Length}");
+			return;
+		}
+
+		var imageFolder = DeviceImage.ImageFolder(device.Folder);
+		if (File.Exists(Path.Combine(imageFolder, "package-specification.txt")))
+		{
+			var readback = ComposerIntegration.CreateReadbackPackage(device.Folder, image);
+			var packagePath = Path.Combine(device.Folder, readback.FileName);
+			session.SendDataFromFile("package", device.Name, readback.FileName, packagePath);
+			session.SendLine($"OK device={device.Name} image={image.Identity} size={readback.Size}");
+			return;
+		}
 
 		var folder = DeviceImage.ImageFolder(device.Folder);
 		long total = 0;
@@ -544,8 +581,12 @@ public sealed class CommandDispatcher
 		var device = RequireTarget(session, pairs);
 		RequireLease(session, device);
 
+		if (pairs.Keys.Any(key => key is not ("device" or "image" or "kernel" or "manifest" or "platform")))
+			throw new LabException("bad-command", "file accepts image= or kernel=, optional manifest= and platform=, and optional device=.");
+
 		var hasImage = pairs.TryGetValue("image", out var imagePath);
 		var hasKernel = pairs.TryGetValue("kernel", out var kernelPath);
+		var suppliedPlatform = pairs.GetValueOrDefault("platform");
 
 		if (hasImage == hasKernel)
 			throw new LabException("bad-value", "file requires exactly one of image=<path> or kernel=<path>.");
@@ -558,8 +599,9 @@ public sealed class CommandDispatcher
 			if (!File.Exists(kernelPath))
 				throw new LabException("bad-value", $"Kernel path does not exist on the lab's filesystem: {kernelPath}");
 
-			var composed = StandardImage.ComposeAndFile(device.Folder, kernelPath, device.Config?.Platform);
-			session.SendLine($"OK device={device.Name} image={composed.Identity} size={composed.Size}");
+			var package = device.FileKernel(kernelPath, suppliedPlatform);
+			SendWarnings(session, package.Warnings);
+			session.SendLine($"OK device={device.Name} image={package.Identity} size={package.Size}");
 			return;
 		}
 
@@ -579,7 +621,8 @@ public sealed class CommandDispatcher
 				var uploaded = await ReceiveImageUploadAsync(session, gzip);
 				try
 				{
-					var uploadedImage = device.FileImage(uploaded, Path.Combine(uploaded, ImageManifest.FileName));
+					var uploadedImage = device.FileImage(uploaded, Path.Combine(uploaded, ImageManifest.FileName), suppliedPlatform);
+					SendWarnings(session, uploadedImage.Warnings);
 					session.SendLine($"OK device={device.Name} image={uploadedImage.Identity} size={uploadedImage.Size}");
 				}
 				finally
@@ -600,7 +643,8 @@ public sealed class CommandDispatcher
 
 			try
 			{
-				var image = device.FileImage(imagePath, manifestBlock.TempPath);
+				var image = device.FileImage(imagePath, manifestBlock.TempPath, suppliedPlatform);
+				SendWarnings(session, image.Warnings);
 				session.SendLine($"OK device={device.Name} image={image.Identity} size={image.Size}");
 			}
 			finally
@@ -611,8 +655,15 @@ public sealed class CommandDispatcher
 			return;
 		}
 
-		var filed = device.FileImage(imagePath, manifestPath);
+		var filed = device.FileImage(imagePath, manifestPath, suppliedPlatform);
+		SendWarnings(session, filed.Warnings);
 		session.SendLine($"OK device={device.Name} image={filed.Identity} size={filed.Size}");
+	}
+
+	private static void SendWarnings(Session session, IReadOnlyList<string> warnings)
+	{
+		foreach (var warning in warnings)
+			session.SendLine("# warning " + warning);
 	}
 
 	private static bool IsUpload(string value) => value != null && value.StartsWith("@upload");
@@ -782,7 +833,7 @@ public sealed class CommandDispatcher
 
 				try
 				{
-					device.FileImage(uploaded, Path.Combine(uploaded, ImageManifest.FileName));
+					device.FileImage(uploaded, Path.Combine(uploaded, ImageManifest.FileName), pairs.GetValueOrDefault("platform"));
 				}
 				finally
 				{
@@ -792,14 +843,32 @@ public sealed class CommandDispatcher
 			else
 			{
 				var manifestPath = pairs.TryGetValue("manifest", out var manifest) ? manifest : null;
-				device.FileImage(imagePath, manifestPath);
+				device.FileImage(imagePath, manifestPath, pairs.GetValueOrDefault("platform"));
 			}
 		}
 
-		var image = device.TryLoadImage(out var loadError)
+		var filedImage = device.TryLoadImage(out var loadError)
 			?? throw new LabException("unknown-image", loadError ?? $"No image is filed for device {device.Name}.");
 
-		if (device.Config?.Platform is { } platform && !image.MatchesPlatform(platform))
+		if (device.Config?.Platform is { } ceiling && filedImage.Manifest.Platform != "unknown" && !filedImage.MatchesPlatform(ceiling))
+			throw new LabException("platform-mismatch", $"Image platform {filedImage.Manifest.Platform} exceeds device {device.Name}'s ceiling {ceiling}.");
+
+		var isPxeDevice = device.Config?.Kind == "physical";
+		var isDirectKernelBoot = device.Config?.Kind == "virtual-qemu"
+			&& string.Equals(device.Config.QemuBoot, "kernel", StringComparison.OrdinalIgnoreCase);
+		var requiresOnImageBootloader = device.Config?.Kind == "virtual-qemu" && !isDirectKernelBoot;
+		var kernelFile = filedImage.Manifest.IsLoose
+			|| (isPxeDevice || isDirectKernelBoot) && (filedImage.Manifest.KernelFile != null || filedImage.IsComposerPackage || filedImage.IsPackageImage)
+			? DeviceImage.LooseKernelName
+			: filedImage.Manifest.KernelFile ?? filedImage.ArtifactName;
+		var bootOptions = device.BootOptions?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+		var limine = LimineConfig.Generate(filedImage.Manifest, new LimineOptions(host.LabIp, host.BoundPort, token, kernelFile, bootOptions));
+		var image = ComposerIntegration.ComposeForStage(device.Folder, device.Config?.Platform, device.Config?.QemuFirmware,
+			requiresOnImageBootloader, limine, pairs.GetValueOrDefault("platform")) ?? filedImage;
+
+		SendWarnings(session, image.Warnings);
+
+		if (device.Config?.Platform is { } platform && image.Manifest.Platform != "unknown" && !image.MatchesPlatform(platform))
 			throw new LabException("platform-mismatch", $"Image platform {image.Manifest.Platform} exceeds device {device.Name}'s ceiling {platform}.");
 
 		string checksText = null;
@@ -854,11 +923,7 @@ public sealed class CommandDispatcher
 			}
 		}
 
-		var kernelFile = image.Manifest.IsLoose ? DeviceImage.LooseKernelName : image.Manifest.KernelFile ?? image.ArtifactName;
-		var bootOptions = device.BootOptions?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-		var limine = LimineConfig.Generate(image.Manifest, new LimineOptions(host.LabIp, host.BoundPort, token, kernelFile, bootOptions));
-		var isPxeDevice = device.Config?.Kind == "physical";
-		var instance = image.Stage(device.Folder, limine, persistLimineConfig: !isPxeDevice);
+		var instance = image.Stage(device.Folder, limine, persistLimineConfig: !(isPxeDevice || isDirectKernelBoot));
 
 		if (checksText != null)
 			File.WriteAllText(Path.Combine(instance.Folder, "checks.txt"), checksText);
@@ -1870,8 +1935,9 @@ public sealed class CommandDispatcher
 			"show [device=<sel>]             device metadata (and image, when filed)",
 			"register [device] <key>=<value>… [-override|if-missing=true]  register, replace, or reuse a device",
 			"file image=<path> [manifest=<path>] [device=<sel>]  file an image to a device",
-			"file kernel=<path> [device=<sel>]  compose and file a kernel",
+			"file kernel=<path> [device=<sel>]  create and file a system package",
 			"stage [device=<sel>|(<a>,<b>)] [image=<path>] [checks=<path>]  stage the instance copy",
+			"package [device=<sel>]            create an image package from the filed image",
 			"boot-options [device=<sel>] <options…>  set (or clear) boot parameters for lab boots",
 			"config [device=<sel>] <key>=<value>…  update device metadata",
 			"template [device=<sel>] <name>[,<name>…]  apply device templates",

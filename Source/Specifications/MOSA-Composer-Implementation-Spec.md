@@ -675,6 +675,18 @@ tool prints it and exits 1. Exit code 0 on success. No sequencing
 logic lives in the tool — the Lab hosts the same runner
 in-process, with its own inputs and output handling.
 
+**The input's stage is the caller's declaration, never a package
+property.** Nothing in a package says which stage produced it: a
+minimal kernel package and a minimal system package can be
+identical in specification and contents, and no reader infers the
+stage from them. The runner therefore takes the input's stage
+from its caller — the tool from the input's position among its
+parameters, the Lab by declaring what it stored — and sequences
+from there. A caller that declares no stage hands the runner a
+kernel package: that is the default, and it is the only default.
+A host that stores packages (the Lab) always declares the stage
+of what it hands in.
+
 ### 7.9 Unit tests (xUnit, repo pattern)
 
 - `VirtualContainerTests` — add/copy order, case-insensitive names,

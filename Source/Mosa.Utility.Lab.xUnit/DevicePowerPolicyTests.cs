@@ -362,7 +362,7 @@ public class DevicePowerPolicyTests
 			.Save(Path.Combine(fixture.Root, "manifest.txt"));
 		using var owner = fixture.Connect();
 		Assert.Equal(new[] { "OK selected=qemu" }, await owner.Command("select qemu"));
-		Assert.StartsWith("OK", (await owner.Command("file image=" + Channel.Quote(path)))[^1]);
+		Assert.StartsWith("OK", (await owner.Command("file image=" + Channel.Quote(path) + " manifest=" + Channel.Quote(Path.Combine(fixture.Root, ImageManifest.FileName))))[^1]);
 
 		Assert.StartsWith("OK", (await owner.Command(command))[^1]);
 		Assert.Equal(600, device.OffInSeconds);

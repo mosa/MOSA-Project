@@ -37,7 +37,7 @@ public class LongFileNameTests
 		var kernelBytes = Fixtures.SeededKernel(1024);
 		var content = Encoding.UTF8.GetBytes("long file name content");
 		var container = ContainerWithKernel("kernel-x64.bin", kernelBytes);
-		AddFile(container, "component-specification-1.txt", content);
+		AddFile(container, "long-file-name-1.txt", content);
 
 		using var image = BuildImage(container);
 		var bytes = image.ToArray();
@@ -46,8 +46,8 @@ public class LongFileNameTests
 		// short name is the converted one the filesystem has always
 		// produced, and the file opens through it.
 		var root = ImageLongNameScan.Scan(new MemoryStream(bytes));
-		var entry = root.Entries.Single(candidate => candidate.LongName == "component-specification-1.txt");
-		Assert.Equal("COMPONENTXT", entry.ShortName);
+		var entry = root.Entries.Single(candidate => candidate.LongName == "long-file-name-1.txt");
+		Assert.Equal("LONG-FILTXT", entry.ShortName);
 		Assert.False(entry.IsDirectory);
 		Assert.Equal((uint)content.Length, entry.Size);
 
@@ -57,7 +57,7 @@ public class LongFileNameTests
 		Assert.Equal("KERNEL-XBIN", kernel.ShortName);
 
 		using var readBack = ImageReadBack.Open(new MemoryStream(bytes));
-		Assert.Equal(content, readBack.ReadFile("COMPONEN.TXT"));
+		Assert.Equal(content, readBack.ReadFile("LONG-FIL.TXT"));
 		Assert.Equal(kernelBytes, readBack.ReadFile("kernel-x64.bin"));
 	}
 

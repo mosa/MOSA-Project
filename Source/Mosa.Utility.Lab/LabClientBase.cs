@@ -338,11 +338,17 @@ public abstract class LabClientBase : IDisposable
 
 	// --- images and runs -------------------------------------------
 
-	public void FileImage(string device, string imagePath, string manifestPath = null)
-		=> Command($"file device={Channel.Quote(device)} image={Channel.Quote(imagePath)}" + (manifestPath == null ? "" : $" manifest={Channel.Quote(manifestPath)}"));
+	public void FileImage(string device, string imagePath, string manifestPath = null, string platform = null)
+		=> Command($"file device={Channel.Quote(device)} image={Channel.Quote(imagePath)}" + (manifestPath == null ? "" : $" manifest={Channel.Quote(manifestPath)}") + (platform == null ? "" : $" platform={Channel.Quote(platform)}"));
 
-	public void FileKernel(string device, string kernelPath)
-		=> Command($"file device={Channel.Quote(device)} kernel={Channel.Quote(kernelPath)}");
+	public void FileKernel(string device, string kernelPath, string platform = null)
+		=> Command($"file device={Channel.Quote(device)} kernel={Channel.Quote(kernelPath)}" + (platform == null ? "" : $" platform={Channel.Quote(platform)}"));
+
+	public string PackageImage(string device)
+	{
+		var line = Command($"package device={Channel.Quote(device)}")[^1];
+		return PairsOf(line).TryGetValue("package", out var package) ? package : null;
+	}
 
 	// Filing by upload (protocol 4.1, v2): the bytes travel
 	// over the connection instead of naming a path on the
@@ -406,20 +412,22 @@ public abstract class LabClientBase : IDisposable
 		return full;
 	}
 
-	public void Stage(string device, string imagePath = null, string checksPath = null)
+	public void Stage(string device, string imagePath = null, string checksPath = null, string platform = null)
 		=> Command($"stage device={Channel.Quote(device)}"
 			+ (imagePath == null ? "" : $" image={Channel.Quote(imagePath)}")
-			+ (checksPath == null ? "" : $" checks={Channel.Quote(checksPath)}"));
+			+ (checksPath == null ? "" : $" checks={Channel.Quote(checksPath)}")
+			+ (platform == null ? "" : $" platform={Channel.Quote(platform)}"));
 
 	// Starts a run and returns its handle. serialMode defaults
 	// to hex because that is the lossless stream: SerialReceived
 	// delivers the guest's raw bytes. milestones delivers no
 	// serial events; text delivers the lab's escaped text.
-	public RunHandle Run(string device, string checksPath = null, int? timeoutSeconds = null, string serialMode = "hex")
+	public RunHandle Run(string device, string checksPath = null, int? timeoutSeconds = null, string serialMode = "hex", string platform = null)
 	{
 		var line = $"run device={Channel.Quote(device)} serial={serialMode}"
 			+ (checksPath == null ? "" : $" checks={Channel.Quote(checksPath)}")
-			+ (timeoutSeconds == null ? "" : $" timeout={timeoutSeconds}");
+			+ (timeoutSeconds == null ? "" : $" timeout={timeoutSeconds}")
+			+ (platform == null ? "" : $" platform={Channel.Quote(platform)}");
 
 		// The handle is registered (as this device's pending
 		// run) before the command goes out: a guest that exits

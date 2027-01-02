@@ -10,6 +10,8 @@ namespace Mosa.Utility.Composer;
 /// </summary>
 public abstract class VirtualPackage
 {
+	public const string PackageSpecificationName = "package-specification.txt";
+
 	/// <summary>
 	/// The file name of the specification this package carries, at its root.
 	/// </summary>
@@ -30,7 +32,7 @@ public abstract class VirtualPackage
 	/// Reads the specification this package carries and returns the
 	/// container it describes: its pairs and commands, the specification
 	/// file itself, every file the specification references, and any
-	/// earlier stage's manifest carried in the package.
+	/// earlier package specifications carried in the package.
 	/// </summary>
 	public virtual VirtualContainer ReadContainer()
 	{
@@ -91,21 +93,16 @@ public abstract class VirtualPackage
 				AddFile(ResolveRequired(name));
 		}
 
-		// Earlier stages' manifests travel forward, unchanged (Composer
-		// specification §5.1). The package's own specification is already in.
-		foreach (var manifest in new[] { "kernel-manifest.txt", "system-manifest.txt", "image-manifest.txt" })
-		{
-			var file = ResolveFile(manifest);
-
-			if (file != null)
-			{
-				AddFile(file, metadata: true);
-				AddManifestMetadata(file);
-			}
-		}
-
+		// Earlier package specifications travel forward unchanged. Their
+		// metadata references remain records even after the current stage
+		// has replaced the package's own specification.
 		foreach (var file in AdditionalMetadataFiles())
 			AddFile(file, metadata: true);
+
+		foreach (var specification in container.Files.Where(file =>
+			VirtualContainer.IsPackageSpecificationName(file.Name)
+			|| VirtualContainer.NamesEqual(file.Name, SpecificationName)).ToList())
+			AddManifestMetadata(specification);
 
 		return container;
 	}

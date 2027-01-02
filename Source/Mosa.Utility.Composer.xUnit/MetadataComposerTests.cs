@@ -22,9 +22,9 @@ public class MetadataComposerTests
 		var imagePackage = Path.Combine(folder.Path, "result.zip");
 		var specificationPath = folder.WriteText("custom-layout.txt", imageSpecification);
 
-		WriteZip(kernelPackage, ("kernel-manifest.txt", Encoding.UTF8.GetBytes(kernelManifest)),
+		WriteZip(kernelPackage, ("package-specification.txt", Encoding.UTF8.GetBytes(kernelManifest)),
 			("kernel-x64.bin", kernelBytes), ("symbols/map.txt", Encoding.UTF8.GetBytes("symbol map")));
-		WriteZip(componentPackage, ("component-specification.txt", Encoding.UTF8.GetBytes(componentSpecification)),
+		WriteZip(componentPackage, ("package-specification.txt", Encoding.UTF8.GetBytes(componentSpecification)),
 			("payload.txt", Encoding.UTF8.GetBytes("payload")));
 
 		Assert.Equal(0, Mosa.Tool.Composer.Program.Main(["-kernel", kernelPackage, "-o", systemPackage, componentPackage]));
@@ -32,23 +32,23 @@ public class MetadataComposerTests
 		string systemManifest;
 		using (var system = ZipFile.OpenRead(systemPackage))
 		{
-			Assert.Equal(kernelManifest, ReadText(system, "kernel-manifest.txt"));
+			Assert.Equal(kernelManifest, ReadText(system, "package-specification-1.txt"));
 			Assert.Equal("symbol map", ReadText(system, "symbols/map.txt"));
-			Assert.Equal(componentSpecification, ReadText(system, "component-specification-1.txt"));
-			systemManifest = ReadText(system, "system-manifest.txt");
+			Assert.Equal(componentSpecification, ReadText(system, "package-specification-2.txt"));
+			systemManifest = ReadText(system, "package-specification.txt");
 			Assert.Contains("kernel=kernel-x64.bin", systemManifest);
 		}
 
 		Assert.Equal(0, Mosa.Tool.Composer.Program.Main(["-kernel", systemPackage, "-image", "result.img", "-specification", specificationPath, "-o", imagePackage]));
 
 		using var output = ZipFile.OpenRead(imagePackage);
-		Assert.Equal(kernelManifest, ReadText(output, "kernel-manifest.txt"));
-		Assert.Equal(systemManifest, ReadText(output, "system-manifest.txt"));
+		Assert.Equal(kernelManifest, ReadText(output, "package-specification-1.txt"));
+		Assert.Equal(componentSpecification, ReadText(output, "package-specification-2.txt"));
+		Assert.Equal(systemManifest, ReadText(output, "package-specification-3.txt"));
 		Assert.Equal("symbol map", ReadText(output, "symbols/map.txt"));
-		Assert.Equal(componentSpecification, ReadText(output, "component-specification-1.txt"));
 		Assert.Equal(imageSpecification, ReadText(output, "custom-layout.txt"));
 
-		var imageManifest = ReadText(output, "image-manifest.txt");
+		var imageManifest = ReadText(output, "package-specification.txt");
 		var manifest = VirtualContainer.FromManifestText(imageManifest);
 		Assert.Equal("result.img", manifest.GetValue("image"));
 		Assert.Equal("kernel-x64.bin", manifest.GetValue("kernel"));
@@ -64,7 +64,7 @@ public class MetadataComposerTests
 		Assert.Equal(kernelBytes, readBack.ReadFile("kernel-x64.bin"));
 		Assert.Equal("payload", Encoding.UTF8.GetString(readBack.ReadFile("payload.txt")));
 
-		foreach (var name in new[] { "kernel-manifest.txt", "system-manifest.txt", "image-manifest.txt", "symbols/map.txt", "component-specification-1.txt", "custom-layout.txt" })
+		foreach (var name in new[] { "package-specification.txt", "package-specification-1.txt", "package-specification-2.txt", "package-specification-3.txt", "symbols/map.txt", "custom-layout.txt" })
 			Assert.False(readBack.Exists(name), $"Metadata file '{name}' was placed on the image.");
 	}
 
@@ -77,7 +77,7 @@ public class MetadataComposerTests
 		var kernelPackage = Path.Combine(folder.Path, "kernel.zip");
 		var imagePackage = Path.Combine(folder.Path, "result.zip");
 
-		WriteZip(kernelPackage, ("kernel-manifest.txt", Encoding.UTF8.GetBytes(kernelManifest)),
+		WriteZip(kernelPackage, ("package-specification.txt", Encoding.UTF8.GetBytes(kernelManifest)),
 			("kernel-x64.bin", kernelBytes), ("map.txt", Encoding.UTF8.GetBytes("link map")));
 
 		Assert.Equal(0, Mosa.Tool.Composer.Program.Main(["-kernel", kernelPackage, "-image", "result.img", "-o", imagePackage]));
@@ -86,10 +86,15 @@ public class MetadataComposerTests
 
 		// The record set is in the package: the kernel manifest and the
 		// file its metadata entry names, unchanged.
-		Assert.Equal(kernelManifest, ReadText(output, "kernel-manifest.txt"));
+		Assert.Equal(kernelManifest, ReadText(output, "package-specification-1.txt"));
 		Assert.Equal("link map", ReadText(output, "map.txt"));
+		var systemSpecification = VirtualContainer.FromManifestText(ReadText(output, "package-specification-2.txt"));
+		Assert.Equal("kernel-x64.bin", systemSpecification.GetValue("kernel"));
+		Assert.Equal("x64", systemSpecification.GetValue("platform"));
+		Assert.Contains(systemSpecification.Commands.OfType<FileCommand>(), command => command.Source == "TEST.TXT");
+		Assert.Null(output.GetEntry("package-specification-3.txt"));
 
-		var imageManifest = ReadText(output, "image-manifest.txt");
+		var imageManifest = ReadText(output, "package-specification.txt");
 		var manifest = VirtualContainer.FromManifestText(imageManifest);
 		Assert.Equal("result.img", manifest.GetValue("image"));
 		Assert.Equal("kernel-x64.bin", manifest.GetValue("kernel"));
@@ -106,7 +111,7 @@ public class MetadataComposerTests
 		Assert.Equal(kernelBytes, readBack.ReadFile("kernel-x64.bin"));
 
 		// None of the record set is on the image.
-		foreach (var name in new[] { "kernel-manifest.txt", "image-manifest.txt", "map.txt" })
+		foreach (var name in new[] { "package-specification.txt", "package-specification-1.txt", "package-specification-2.txt", "map.txt" })
 			Assert.False(readBack.Exists(name), $"Metadata file '{name}' was placed on the image.");
 	}
 
@@ -116,8 +121,8 @@ public class MetadataComposerTests
 		using var folder = new TempFolder();
 		var path = Path.Combine(folder.Path, "system.zip");
 
-		WriteZip(path, ("system-manifest.txt", Encoding.UTF8.GetBytes("kernel=kernel.bin\nplatform=x64\n")),
-			("kernel-manifest.txt", Encoding.UTF8.GetBytes("kernel=kernel.bin\nplatform=x64\nmetadata missing.txt\n")),
+		WriteZip(path, ("package-specification.txt", Encoding.UTF8.GetBytes("kernel=kernel.bin\nplatform=x64\n")),
+			("package-specification-1.txt", Encoding.UTF8.GetBytes("kernel=kernel.bin\nplatform=x64\nmetadata missing.txt\n")),
 			("kernel.bin", [1]));
 
 		using var package = new ZipVirtualPackage(path);
@@ -138,18 +143,18 @@ public class MetadataComposerTests
 		new Mosa.Utility.Composer.System.SystemBuilder().Build(container);
 		Assert.True(container.GetFile("map.txt").IsMetadata);
 
-		container.CreateManifest("system-manifest.txt");
-		Assert.True(container.GetFile("system-manifest.txt").IsMetadata);
+		container.CreateManifest("package-specification.txt");
+		Assert.True(container.GetFile("package-specification.txt").IsMetadata);
 
 		container.Add(new FileCommand("*"));
 		using var image = new MemoryStream();
 		new Mosa.Utility.Composer.Image.ImageBuilder().Build(container, null, image);
 
-		container.CreateManifest("image-manifest.txt");
-		Assert.True(container.GetFile("image-manifest.txt").IsMetadata);
+		container.CreateManifest("package-specification.txt");
+		Assert.True(container.GetFile("package-specification.txt").IsMetadata);
 		using var readBack = ImageReadBack.Open(image);
 		Assert.False(readBack.Exists("map.txt"));
-		Assert.False(readBack.Exists("system-manifest.txt"));
+		Assert.False(readBack.Exists("package-specification.txt"));
 	}
 
 	[Theory]

@@ -13,14 +13,6 @@ namespace Mosa.Utility.Composer;
 /// </summary>
 public sealed class ZipVirtualPackage : VirtualPackage, IDisposable
 {
-	private static readonly string[] KnownSpecifications =
-	[
-		"system-manifest.txt",
-		"kernel-manifest.txt",
-		"component-specification.txt",
-		"image-manifest.txt"
-	];
-
 	private readonly ZipArchive archive;
 	private readonly Stream stream;
 	private readonly bool ownsStream;
@@ -29,16 +21,16 @@ public sealed class ZipVirtualPackage : VirtualPackage, IDisposable
 	public override string SpecificationName { get; }
 
 	public ZipVirtualPackage(string path)
-		: this(File.OpenRead(path ?? throw new ArgumentNullException(nameof(path))), null, ownsStream: true)
+		: this(File.OpenRead(path ?? throw new ArgumentNullException(nameof(path))), ownsStream: true)
 	{
 	}
 
-	public ZipVirtualPackage(Stream stream, string specificationName = null)
-		: this(stream, specificationName, ownsStream: false)
+	public ZipVirtualPackage(Stream stream)
+		: this(stream, ownsStream: false)
 	{
 	}
 
-	private ZipVirtualPackage(Stream stream, string specificationName, bool ownsStream)
+	private ZipVirtualPackage(Stream stream, bool ownsStream)
 	{
 		ArgumentNullException.ThrowIfNull(stream);
 
@@ -50,29 +42,9 @@ public sealed class ZipVirtualPackage : VirtualPackage, IDisposable
 		{
 			archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
 
-			if (specificationName != null)
-			{
-				SpecificationName = specificationName;
-				rootPrefix = FindRoot(specificationName)
-					?? throw new InvalidOperationException($"The package is malformed: the manifest '{specificationName}' was not found at the package root.");
-			}
-			else
-			{
-				foreach (var candidate in KnownSpecifications)
-				{
-					var root = FindRoot(candidate);
-
-					if (root != null)
-					{
-						SpecificationName = candidate;
-						rootPrefix = root;
-						break;
-					}
-				}
-
-				if (SpecificationName == null)
-					throw new InvalidOperationException($"The package is malformed: none of the known specifications ({string.Join(", ", KnownSpecifications)}) was found at the package root.");
-			}
+			SpecificationName = VirtualPackage.PackageSpecificationName;
+			rootPrefix = FindRoot(SpecificationName)
+				?? throw new InvalidOperationException($"The package is malformed: the specification '{SpecificationName}' was not found at the package root.");
 
 			initialized = true;
 		}
@@ -115,8 +87,7 @@ public sealed class ZipVirtualPackage : VirtualPackage, IDisposable
 
 	protected override IEnumerable<VirtualFile> AdditionalMetadataFiles()
 	{
-		const string prefix = "component-specification-";
-		const string suffix = ".txt";
+		var specifications = new List<(int Number, ZipArchiveEntry Entry)>();
 
 		foreach (var entry in archive.Entries)
 		{
@@ -125,12 +96,12 @@ public sealed class ZipVirtualPackage : VirtualPackage, IDisposable
 
 			var name = entry.FullName[rootPrefix.Length..];
 
-			if (name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
-				&& name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)
-				&& int.TryParse(name.AsSpan(prefix.Length, name.Length - prefix.Length - suffix.Length), out var number)
-				&& number > 0)
-				yield return VirtualFile.FromZipEntry(name, archive, entry.FullName);
+			if (VirtualContainer.TryGetCarriedSpecificationNumber(name, out var number))
+				specifications.Add((number, entry));
 		}
+
+		foreach (var (_, entry) in specifications.OrderBy(specification => specification.Number))
+			yield return VirtualFile.FromZipEntry(entry.FullName[rootPrefix.Length..], archive, entry.FullName);
 	}
 
 	public void Dispose()
