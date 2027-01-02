@@ -1,15 +1,16 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Net;
-using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
+using Mosa.TestSupport;
 using Mosa.Utility.Composer;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Mosa.Utility.Lab.xUnit;
 
-public class PxeVirtualFileTests
+public class PxeVirtualFileTests(ITestOutputHelper output)
 {
 	[SupportedLabTftpFact]
 	public async Task BiosProgramIsServedFromEmbeddedResourceThroughDevicePath()
@@ -43,40 +44,26 @@ public class PxeVirtualFileTests
 			Assert.Equal(25991, expected.Length);
 			Assert.Equal("33F630E288FCA9CE1BC341CA904F3D2986F89A2E9937F908F0E39FA0AD257953", Convert.ToHexString(SHA256.HashData(expected.ToArray())));
 
-			using var probe = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
-			var port = ((IPEndPoint)probe.Client.LocalEndPoint).Port;
-			probe.Dispose();
-			using var cancellation = new CancellationTokenSource();
-			var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-			var server = TftpServer.RunAsync(IPAddress.Loopback, port, home, message =>
-			{
-				if (message.StartsWith("[TFTP] Listening on ", StringComparison.Ordinal))
-					ready.TrySetResult();
-			}, cancellation.Token, openVirtualFile: host.Pxe.OpenVirtualFile);
+			var session = new SocketTestSession(output.WriteLine);
 
 			try
 			{
-				var startup = await Task.WhenAny(ready.Task, server).WaitAsync(TimeSpan.FromSeconds(5));
-
-				if (startup != ready.Task)
-					await server;
-
-				await ready.Task;
-				using var client = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+				await session.StartAsync((ready, log, token) => TftpServer.RunAsync(IPAddress.Loopback, 0, home, log, token,
+					openVirtualFile: host.Pxe.OpenVirtualFile, ready: ready));
+				using var client = new TftpTestClient(session);
 				var request = Encoding.ASCII.GetBytes($"\0\u0001{bootPath}\0octet\0tsize\0{0}\0");
-				await client.SendAsync(request, new IPEndPoint(IPAddress.Loopback, port));
-				var options = await client.ReceiveAsync().WaitAsync(TimeSpan.FromSeconds(5));
+				var options = await client.RequestAsync(request);
 				Assert.Equal(Encoding.ASCII.GetBytes($"\0\u0006tsize\0{expected.Length}\0"), options.Buffer);
-				await client.SendAsync(new byte[] { 0, 4, 0, 0 }, options.RemoteEndPoint);
+				await client.SendAsync(new byte[] { 0, 4, 0, 0 });
 				using var received = new MemoryStream();
 				ushort block = 1;
 
 				while (true)
 				{
-					var packet = await client.ReceiveAsync().WaitAsync(TimeSpan.FromSeconds(5));
+					var packet = await client.ReceiveAsync();
 					Assert.Equal(new byte[] { 0, 3, (byte)(block >> 8), (byte)block }, packet.Buffer[..4]);
 					await received.WriteAsync(packet.Buffer.AsMemory(4));
-					await client.SendAsync(new byte[] { 0, 4, (byte)(block >> 8), (byte)block }, packet.RemoteEndPoint);
+					await client.SendAsync(new byte[] { 0, 4, (byte)(block >> 8), (byte)block });
 
 					if (packet.Buffer.Length < 516)
 						break;
@@ -89,30 +76,29 @@ public class PxeVirtualFileTests
 
 				foreach (var staged in new[] { device, other })
 				{
+					using var configClient = new TftpTestClient(session);
 					var configPath = $"{Path.GetFileName(staged.Folder)}/instance/limine.conf";
 					Assert.False(File.Exists(Path.Combine(staged.InstanceFolder, "limine.conf")));
 					request = Encoding.ASCII.GetBytes($"\0\u0001{configPath}\0octet\0");
-					await client.SendAsync(request, new IPEndPoint(IPAddress.Loopback, port));
-					var configPacket = await client.ReceiveAsync().WaitAsync(TimeSpan.FromSeconds(5));
+					var configPacket = await configClient.RequestAsync(request);
 					Assert.Equal(new byte[] { 0, 3, 0, 1 }, configPacket.Buffer[..4]);
 					Assert.Equal(staged.LastInstance.TftpLimineConfig, Encoding.UTF8.GetString(configPacket.Buffer[4..]));
-					await client.SendAsync(new byte[] { 0, 4, 0, 1 }, configPacket.RemoteEndPoint);
+					await configClient.SendAsync(new byte[] { 0, 4, 0, 1 });
 				}
 
+				using var diskClient = new TftpTestClient(session);
 				var diskContent = Encoding.ASCII.GetBytes("kernel data");
 				File.WriteAllBytes(Path.Combine(device.InstanceFolder, "mosa.bin"), diskContent);
 				var kernelPath = $"{Path.GetFileName(device.Folder)}/instance/mosa.bin";
 				request = Encoding.ASCII.GetBytes($"\0\u0001{kernelPath}\0octet\0");
-				await client.SendAsync(request, new IPEndPoint(IPAddress.Loopback, port));
-				var diskPacket = await client.ReceiveAsync().WaitAsync(TimeSpan.FromSeconds(5));
+				var diskPacket = await diskClient.RequestAsync(request);
 				Assert.Equal(new byte[] { 0, 3, 0, 1 }, diskPacket.Buffer[..4]);
 				Assert.Equal(diskContent, diskPacket.Buffer[4..]);
-				await client.SendAsync(new byte[] { 0, 4, 0, 1 }, diskPacket.RemoteEndPoint);
+				await diskClient.SendAsync(new byte[] { 0, 4, 0, 1 });
 			}
 			finally
 			{
-				cancellation.Cancel();
-				await server.WaitAsync(TimeSpan.FromSeconds(5));
+				await session.DisposeAsync();
 			}
 		}
 		finally
@@ -153,46 +139,32 @@ public class PxeVirtualFileTests
 			Assert.Null(host.Pxe.OpenVirtualFile($"{Path.GetFileName(x64.Folder)}/instance/../BOOTX64.EFI"));
 			Assert.Equal(arm64Path, host.Pxe.BootFileFor(MacAddress.ParseBytes(arm64.Mac), true));
 
-			using var probe = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
-			var port = ((IPEndPoint)probe.Client.LocalEndPoint).Port;
-			probe.Dispose();
-			using var cancellation = new CancellationTokenSource();
-			var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-			var server = TftpServer.RunAsync(IPAddress.Loopback, port, home, message =>
-			{
-				if (message.StartsWith("[TFTP] Listening on ", StringComparison.Ordinal))
-					ready.TrySetResult();
-			}, cancellation.Token, openVirtualFile: host.Pxe.OpenVirtualFile);
+			var session = new SocketTestSession(output.WriteLine);
 
 			try
 			{
-				var startup = await Task.WhenAny(ready.Task, server).WaitAsync(TimeSpan.FromSeconds(5));
-
-				if (startup != ready.Task)
-					await server;
-
-				await ready.Task;
-				using var client = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+				await session.StartAsync((ready, log, token) => TftpServer.RunAsync(IPAddress.Loopback, 0, home, log, token,
+					openVirtualFile: host.Pxe.OpenVirtualFile, ready: ready));
 
 				async Task AssertTransfer(string path, string name)
 				{
+					using var client = new TftpTestClient(session);
 					using var expected = BootloaderResources.Open("Pxe." + name);
 					using var expectedBytes = new MemoryStream();
 					await expected.CopyToAsync(expectedBytes);
 					var request = Encoding.ASCII.GetBytes($"\0\u0001{path}\0octet\0blksize\0" + "8192\0tsize\0" + "0\0");
-					await client.SendAsync(request, new IPEndPoint(IPAddress.Loopback, port));
-					var options = await client.ReceiveAsync().WaitAsync(TimeSpan.FromSeconds(5));
+					var options = await client.RequestAsync(request);
 					Assert.Equal(Encoding.ASCII.GetBytes($"\0\u0006blksize\0" + $"8192\0tsize\0{expectedBytes.Length}\0"), options.Buffer);
-					await client.SendAsync(new byte[] { 0, 4, 0, 0 }, options.RemoteEndPoint);
+					await client.SendAsync(new byte[] { 0, 4, 0, 0 });
 					using var received = new MemoryStream();
 					ushort block = 1;
 
 					while (true)
 					{
-						var packet = await client.ReceiveAsync().WaitAsync(TimeSpan.FromSeconds(5));
+						var packet = await client.ReceiveAsync();
 						Assert.Equal(new byte[] { 0, 3, (byte)(block >> 8), (byte)block }, packet.Buffer[..4]);
 						await received.WriteAsync(packet.Buffer.AsMemory(4));
-						await client.SendAsync(new byte[] { 0, 4, (byte)(block >> 8), (byte)block }, packet.RemoteEndPoint);
+						await client.SendAsync(new byte[] { 0, 4, (byte)(block >> 8), (byte)block });
 
 						if (packet.Buffer.Length < 8196)
 							break;
@@ -229,8 +201,7 @@ public class PxeVirtualFileTests
 			}
 			finally
 			{
-				cancellation.Cancel();
-				await server.WaitAsync(TimeSpan.FromSeconds(5));
+				await session.DisposeAsync();
 			}
 		}
 		finally
@@ -261,40 +232,26 @@ public class PxeVirtualFileTests
 
 			Assert.Null(host.Pxe.OpenVirtualFile("other/limine-bios.sys"));
 			Assert.Null(host.Pxe.OpenVirtualFile("../limine-bios.sys"));
-			using var probe = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
-			var port = ((IPEndPoint)probe.Client.LocalEndPoint).Port;
-			probe.Dispose();
-			using var cancellation = new CancellationTokenSource();
-			var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-			var server = TftpServer.RunAsync(IPAddress.Loopback, port, home, message =>
-			{
-				if (message.StartsWith("[TFTP] Listening on ", StringComparison.Ordinal))
-					ready.TrySetResult();
-			}, cancellation.Token, openVirtualFile: host.Pxe.OpenVirtualFile);
+			var session = new SocketTestSession(output.WriteLine);
 
 			try
 			{
-				var startup = await Task.WhenAny(ready.Task, server).WaitAsync(TimeSpan.FromSeconds(5));
-
-				if (startup != ready.Task)
-					await server;
-
-				await ready.Task;
-				using var client = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+				await session.StartAsync((ready, log, token) => TftpServer.RunAsync(IPAddress.Loopback, 0, home, log, token,
+					openVirtualFile: host.Pxe.OpenVirtualFile, ready: ready));
+				using var client = new TftpTestClient(session);
 				var request = Encoding.ASCII.GetBytes("\0\u0001limine-bios.sys\0octet\0blksize\0" + "8192\0tsize\0" + "0\0");
-				await client.SendAsync(request, new IPEndPoint(IPAddress.Loopback, port));
-				var options = await client.ReceiveAsync().WaitAsync(TimeSpan.FromSeconds(5));
+				var options = await client.RequestAsync(request);
 				Assert.Equal(Encoding.ASCII.GetBytes("\0\u0006blksize\0" + "8192\0tsize\0" + "355740\0"), options.Buffer);
-				await client.SendAsync(new byte[] { 0, 4, 0, 0 }, options.RemoteEndPoint);
+				await client.SendAsync(new byte[] { 0, 4, 0, 0 });
 				using var received = new MemoryStream();
 				ushort block = 1;
 
 				while (true)
 				{
-					var packet = await client.ReceiveAsync().WaitAsync(TimeSpan.FromSeconds(5));
+					var packet = await client.ReceiveAsync();
 					Assert.Equal(new byte[] { 0, 3, (byte)(block >> 8), (byte)block }, packet.Buffer[..4]);
 					await received.WriteAsync(packet.Buffer.AsMemory(4));
-					await client.SendAsync(new byte[] { 0, 4, (byte)(block >> 8), (byte)block }, packet.RemoteEndPoint);
+					await client.SendAsync(new byte[] { 0, 4, (byte)(block >> 8), (byte)block });
 
 					if (packet.Buffer.Length < 8196)
 						break;
@@ -308,8 +265,7 @@ public class PxeVirtualFileTests
 			}
 			finally
 			{
-				cancellation.Cancel();
-				await server.WaitAsync(TimeSpan.FromSeconds(5));
+				await session.DisposeAsync();
 			}
 		}
 		finally

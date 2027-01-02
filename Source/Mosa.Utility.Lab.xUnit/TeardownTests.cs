@@ -4,11 +4,19 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using Xunit;
+using Xunit.Abstractions;
+using Mosa.TestSupport;
 
 namespace Mosa.Utility.Lab.xUnit;
 
-public class TeardownTests
+public sealed class TeardownTests : IDisposable
 {
+	private readonly SocketTestSession sockets;
+
+	public TeardownTests(ITestOutputHelper output) => sockets = new SocketTestSession(output.WriteLine);
+
+	public void Dispose() => sockets.DisposeAsync().AsTask().GetAwaiter().GetResult();
+
 	[Theory]
 	[InlineData(true, true, false)]
 	[InlineData(true, false, true)]
@@ -17,7 +25,7 @@ public class TeardownTests
 	public async Task PhysicalShutdownRequiresAcknowledgementAndCompliance(bool acknowledge, bool disconnect, bool expectPowerOff)
 	{
 		using var fixture = new Fixture();
-		using var power = new PowerWebhook();
+		using var power = new PowerWebhook(sockets);
 		var device = fixture.Device(power.Url);
 		var run = fixture.Run(device);
 		fixture.Host.Talkback.Register(run);
@@ -45,7 +53,7 @@ public class TeardownTests
 		Assert.True(run.FinishTask.IsCompletedSuccessfully);
 		Assert.Contains("result=ABORTED", File.ReadAllText(Path.Combine(run.Folder, "run.txt")));
 		Assert.Contains("ABORTED", File.ReadAllText(Path.Combine(run.Folder, "result.txt")));
-		var notification = await fixture.Reader.ReadToEndAsync().WaitAsync(TimeSpan.FromSeconds(5));
+		var notification = await sockets.RunAsync("console notification", token => fixture.Reader.ReadToEndAsync().WaitAsync(token));
 		Assert.Single(notification.Split('\n'), line => line.Contains("result=ABORTED"));
 		Assert.Null(device.ActiveRun);
 	}
@@ -57,7 +65,7 @@ public class TeardownTests
 	public async Task ShutdownComplianceIsCheckedAfterPollingResumesPastTheDeadline(bool acknowledge, bool disconnect, bool expected)
 	{
 		using var fixture = new Fixture();
-		using var power = new PowerWebhook();
+		using var power = new PowerWebhook(sockets);
 		var device = fixture.Device(power.Url);
 		var run = fixture.Run(device);
 		fixture.Host.Talkback.Register(run);
@@ -85,7 +93,7 @@ public class TeardownTests
 	public void IdlePhysicalDeviceIsNotPoweredOff()
 	{
 		using var fixture = new Fixture();
-		using var power = new PowerWebhook();
+		using var power = new PowerWebhook(sockets);
 		fixture.Device(power.Url);
 		fixture.Host.Dispose();
 		Assert.Empty(power.Requests);
@@ -95,7 +103,7 @@ public class TeardownTests
 	public async Task FailedPowerOffStillFinalizesRunsAndReleasesAllPorts()
 	{
 		using var fixture = new Fixture();
-		using var power = new PowerWebhook(500);
+		using var power = new PowerWebhook(sockets, 500);
 		var failed = fixture.Device(power.Url);
 		var run = fixture.Run(failed);
 		var second = fixture.Host.Devices.Register(new DeviceConfig
@@ -126,7 +134,7 @@ public class TeardownTests
 	public void FailedGuestTransportFallsBackToPowerOff()
 	{
 		using var fixture = new Fixture();
-		using var power = new PowerWebhook();
+		using var power = new PowerWebhook(sockets);
 		var device = fixture.Device(power.Url);
 		var run = fixture.Run(device);
 		fixture.Host.Talkback.Register(run);
@@ -140,7 +148,7 @@ public class TeardownTests
 	public async Task ConcurrentRunCompletionWritesOneTerminalNotification()
 	{
 		using var fixture = new Fixture();
-		using var power = new PowerWebhook();
+		using var power = new PowerWebhook(sockets);
 		var device = fixture.Device(power.Url);
 		var run = fixture.Run(device);
 		fixture.Host.Talkback.Register(run);
@@ -159,7 +167,7 @@ public class TeardownTests
 	public void UnexpectedGuestFailureIsSurfacedAfterCleanup()
 	{
 		using var fixture = new Fixture();
-		using var power = new PowerWebhook();
+		using var power = new PowerWebhook(sockets);
 		var device = fixture.Device(power.Url);
 		var run = fixture.Run(device);
 		fixture.Host.Talkback.Register(run);
@@ -177,7 +185,7 @@ public class TeardownTests
 	public async Task FailedSerialFlushStillPersistsAbortedRunAndNotifiesOwner()
 	{
 		using var fixture = new Fixture();
-		using var power = new PowerWebhook();
+		using var power = new PowerWebhook(sockets);
 		var device = fixture.Device(power.Url);
 		var run = fixture.Run(device);
 		run.SerialLogStream = new FailingSerialLog(Path.Combine(run.Folder, "serial.log"));
@@ -196,7 +204,7 @@ public class TeardownTests
 	public async Task FireAndForgetFinalizationFailureIsLoggedAndRemainsAwaitable()
 	{
 		using var fixture = new Fixture();
-		using var power = new PowerWebhook();
+		using var power = new PowerWebhook(sockets);
 		var device = fixture.Device(power.Url);
 		var run = fixture.Run(device);
 		run.SerialLogStream = new FailingSerialLog(Path.Combine(run.Folder, "serial.log"));
@@ -337,13 +345,16 @@ public class TeardownTests
 
 	private sealed class PowerWebhook : IDisposable
 	{
+		private readonly SocketTestSession sockets;
 		private readonly HttpListener listener;
 		private readonly Task pump;
 		public string Url { get; }
 		public List<string> Requests { get; } = new List<string>();
 
-		public PowerWebhook(int status = 200)
+		public PowerWebhook(SocketTestSession sockets, int status = 200)
 		{
+			this.sockets = sockets;
+
 			// Another test can take the probed port before the listener does.
 			for (var attempt = 0; listener == null; attempt++)
 			{
@@ -364,6 +375,7 @@ public class TeardownTests
 				}
 			}
 
+			sockets.Log($"[Test] Power webhook listening on {Url}.");
 			pump = Task.Run(async () =>
 			{
 				try
@@ -386,7 +398,7 @@ public class TeardownTests
 		public void Dispose()
 		{
 			listener.Close();
-			pump.GetAwaiter().GetResult();
+			sockets.RunAsync("webhook pump stop", token => pump.WaitAsync(token)).GetAwaiter().GetResult();
 		}
 	}
 }

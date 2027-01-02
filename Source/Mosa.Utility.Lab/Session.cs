@@ -7,7 +7,7 @@ namespace Mosa.Utility.Lab;
 // One client connection. Owns the send lock (all lines and data
 // blocks for this connection are serialized through it), the
 // session's selected target, and its activity timestamp. Selection
-// and leases die with the connection (spec 15.2).
+// and device ownership die with the connection (spec 15.2).
 public sealed class Session : IDisposable
 {
 	// The host owns the session, never the reverse.
@@ -42,6 +42,9 @@ public sealed class Session : IDisposable
 	}
 
 	public int Id { get; }
+
+	// The client has disconnected; its runs may then be aborted by others.
+	internal bool Ended => disposed;
 
 	public Device Selected { get; internal set; }
 

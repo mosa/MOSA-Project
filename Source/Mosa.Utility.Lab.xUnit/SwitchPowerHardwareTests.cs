@@ -7,11 +7,19 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Win32;
 using Xunit;
+using Xunit.Abstractions;
+using Mosa.TestSupport;
 
 namespace Mosa.Utility.Lab.xUnit;
 
-public class SwitchPowerHardwareTests
+public sealed class SwitchPowerHardwareTests : IDisposable
 {
+	private readonly SocketTestSession sockets;
+
+	public SwitchPowerHardwareTests(ITestOutputHelper output) => sockets = new SocketTestSession(output.WriteLine);
+
+	public void Dispose() => sockets.DisposeAsync().AsTask().GetAwaiter().GetResult();
+
 	[Fact]
 	public void HomeAssistantConstructsDirectionalUrls()
 	{
@@ -24,7 +32,7 @@ public class SwitchPowerHardwareTests
 	[Fact]
 	public void GenericWebhookUsesStoredUrlsAndNameOnlyPayload()
 	{
-		using var server = new SwitchServer();
+		using var server = new SwitchServer(sockets);
 		var powerSwitch = new PowerSwitch("generic-webhook", server.Url + "custom/on?token=1", server.Url + "other/off", "bench");
 
 		SwitchPowerHardware.Set(powerSwitch, true);
@@ -40,7 +48,7 @@ public class SwitchPowerHardwareTests
 	[Fact]
 	public void ShellyGen2SetsAndReadsStatus()
 	{
-		using var server = new SwitchServer();
+		using var server = new SwitchServer(sockets);
 		var powerSwitch = new PowerSwitch("shelly-gen2", null, null, "bench", server.Address, Relay: 2);
 
 		SwitchPowerHardware.Set(powerSwitch, true);
@@ -56,7 +64,7 @@ public class SwitchPowerHardwareTests
 	[Fact]
 	public void ShellyGen1UsesRelayAndReadsStateAndPower()
 	{
-		using var server = new SwitchServer();
+		using var server = new SwitchServer(sockets);
 		var powerSwitch = new PowerSwitch("shelly-gen1", null, null, "bench", server.Address, Relay: 1);
 
 		SwitchPowerHardware.Set(powerSwitch, true);
@@ -74,7 +82,7 @@ public class SwitchPowerHardwareTests
 	[InlineData("shelly-gen2")]
 	public void ShellyDefaultsToRelayZero(string kind)
 	{
-		using var server = new SwitchServer();
+		using var server = new SwitchServer(sockets);
 		var powerSwitch = new PowerSwitch(kind, null, null, "bench", server.Address);
 		SwitchPowerHardware.Set(powerSwitch, true);
 		var request = server.Next();
@@ -90,7 +98,7 @@ public class SwitchPowerHardwareTests
 	[InlineData(2, 2)]
 	public void TasmotaUsesOneBasedRelayAndReadsStatus(int? relay, int expected)
 	{
-		using var server = new SwitchServer();
+		using var server = new SwitchServer(sockets);
 		var powerSwitch = new PowerSwitch("tasmota", null, null, "bench", server.Address, Relay: relay);
 
 		SwitchPowerHardware.Set(powerSwitch, true);
@@ -110,7 +118,7 @@ public class SwitchPowerHardwareTests
 	[InlineData("tasmota")]
 	public void HardwareCycleSendsOffThenOn(string kind)
 	{
-		using var server = new SwitchServer();
+		using var server = new SwitchServer(sockets);
 		var home = Path.Combine(Path.GetTempPath(), "MosaLabCycle-" + Guid.NewGuid().ToString("N"));
 
 		try
@@ -152,7 +160,7 @@ public class SwitchPowerHardwareTests
 	[Fact]
 	public async Task PowerStatusReportsMeasuredStateAndWatts()
 	{
-		using var server = new SwitchServer();
+		using var server = new SwitchServer(sockets);
 		var home = Path.Combine(Path.GetTempPath(), "MosaLabStatus-" + Guid.NewGuid().ToString("N"));
 
 		try
@@ -163,13 +171,13 @@ public class SwitchPowerHardwareTests
 				Name = "bench", Mac = "00-11-22-33-44-55", Kind = "physical", Power = "shelly-gen2", PowerAddress = server.Address,
 			});
 			using var client = new TcpClient();
-			await client.ConnectAsync("127.0.0.1", host.BoundPort);
+			await sockets.ConnectLabAsync(client, host.BoundPort);
 			using var reader = new StreamReader(client.GetStream());
 			using var writer = new StreamWriter(client.GetStream()) { AutoFlush = true };
-			Assert.StartsWith("* lab ready", await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
-			await writer.WriteLineAsync("power status device=bench");
-			Assert.Equal("# device=bench power=on source=shelly-gen2 watts=12.5", await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
-			Assert.Equal("OK device=bench power=on", await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
+			Assert.StartsWith("* lab ready", await sockets.ReadLineAsync(reader));
+			await sockets.WriteLineAsync(writer, "power status device=bench");
+			Assert.Equal("# device=bench power=on source=shelly-gen2 watts=12.5", await sockets.ReadLineAsync(reader));
+			Assert.Equal("OK device=bench power=on", await sockets.ReadLineAsync(reader));
 			AssertRpc(server.Next(), "Switch.GetStatus", 0, null);
 		}
 		finally
@@ -290,6 +298,7 @@ public class SwitchPowerHardwareTests
 
 	private sealed class SwitchServer : IDisposable
 	{
+		private readonly SocketTestSession sockets;
 		private readonly HttpListener listener;
 		private readonly Task pump;
 		private readonly ConcurrentQueue<Request> requests = new ConcurrentQueue<Request>();
@@ -297,8 +306,10 @@ public class SwitchPowerHardwareTests
 		internal string Address { get; }
 		internal string Url => "http://" + Address + "/";
 
-		internal SwitchServer()
+		internal SwitchServer(SocketTestSession sockets)
 		{
+			this.sockets = sockets;
+
 			// Another test can take the probed port before the listener does.
 			for (var attempt = 0; listener == null; attempt++)
 			{
@@ -348,6 +359,8 @@ public class SwitchPowerHardwareTests
 				{
 				}
 			}, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+			sockets.Log($"[Test] Power switch server listening on {Address}.");
 		}
 
 		internal Request Next()
@@ -360,7 +373,7 @@ public class SwitchPowerHardwareTests
 		{
 			stopping = true;
 			listener.Close();
-			pump.GetAwaiter().GetResult();
+			sockets.RunAsync("webhook pump stop", token => pump.WaitAsync(token)).GetAwaiter().GetResult();
 		}
 	}
 }

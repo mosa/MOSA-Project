@@ -1,14 +1,15 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Net;
-using System.Net.Sockets;
 using System.Text;
+using Mosa.TestSupport;
 using Mosa.Utility.HardwareDebugger;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Mosa.Utility.UnitTests.xUnit;
 
-public class TftpServerTests
+public class TftpServerTests(ITestOutputHelper output)
 {
 	[SupportedTftpTheory]
 	[InlineData("bootcode.bin")]
@@ -24,37 +25,22 @@ public class TftpServerTests
 		Directory.CreateDirectory(root);
 		var content = Encoding.ASCII.GetBytes($"content:{fileName}");
 		File.WriteAllBytes(System.IO.Path.Combine(root, fileName), content);
-		using var probe = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
-		var port = ((IPEndPoint)probe.Client.LocalEndPoint).Port;
-		probe.Dispose();
 
-		using var cancellation = new CancellationTokenSource();
-		var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-		var server = TftpServer.RunAsync(IPAddress.Loopback, port, root, message =>
-		{
-			if (message.StartsWith("[TFTP] Listening on ", StringComparison.Ordinal))
-				ready.TrySetResult();
-		}, cancellation.Token);
 		try
 		{
-			var startup = await Task.WhenAny(ready.Task, server).WaitAsync(TimeSpan.FromSeconds(5));
-			if (startup != ready.Task)
-				await server;
-			await ready.Task;
-
-			using var client = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+			await using var session = new SocketTestSession(output.WriteLine);
+			await session.StartAsync((ready, log, token) =>
+				TftpServer.RunAsync(IPAddress.Loopback, 0, root, log, token, ready: ready));
+			using var client = new TftpTestClient(session);
 			var request = Encoding.ASCII.GetBytes($"\0\u0001{fileName}\0octet\0");
-			await client.SendAsync(request, new IPEndPoint(IPAddress.Loopback, port));
-			var response = await client.ReceiveAsync().WaitAsync(TimeSpan.FromSeconds(5));
+			var response = await client.RequestAsync(request);
 
 			Assert.Equal(new byte[] { 0, 3, 0, 1 }, response.Buffer[..4]);
 			Assert.Equal(content, response.Buffer[4..]);
-			await client.SendAsync(new byte[] { 0, 4, 0, 1 }, response.RemoteEndPoint);
+			await client.SendAsync(new byte[] { 0, 4, 0, 1 });
 		}
 		finally
 		{
-			cancellation.Cancel();
-			await server.WaitAsync(TimeSpan.FromSeconds(5));
 			Directory.Delete(root, true);
 		}
 	}

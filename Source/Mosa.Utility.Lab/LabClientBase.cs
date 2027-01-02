@@ -282,6 +282,18 @@ public abstract class LabClientBase : IDisposable
 		return new DeviceInfo(name, mac, kind, "free", null, null);
 	}
 
+	public DeviceInfo Clone(string device, string name, string mac = null)
+	{
+		var command = $"clone device={Channel.Quote(device)} name={Channel.Quote(name)}"
+			+ (mac == null ? "" : $" mac={Channel.Quote(mac)}");
+
+		var cloned = PairsOf(Command(command)[^1]);
+		var address = cloned.TryGetValue("mac", out var assigned) ? assigned : "";
+		var kind = Show(name).TryGetValue("kind", out var actual) ? actual : "physical";
+
+		return new DeviceInfo(name, address, kind, "free", null, null);
+	}
+
 	public void Unregister(string device) => Command($"unregister device={Channel.Quote(device)}");
 
 	public void Enable(string device) => Command($"enable device={Channel.Quote(device)}");

@@ -1,12 +1,20 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Net.Sockets;
+using Mosa.TestSupport;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Mosa.Utility.Lab.xUnit;
 
-public class ProtocolTests
+public sealed class ProtocolTests : IDisposable
 {
+	private readonly SocketTestSession session;
+
+	public ProtocolTests(ITestOutputHelper output) => session = new SocketTestSession(output.WriteLine);
+
+	public void Dispose() => session.DisposeAsync().AsTask().GetAwaiter().GetResult();
+
 	[Theory]
 	[InlineData(false)]
 	[InlineData(true)]
@@ -21,30 +29,31 @@ public class ProtocolTests
 		{
 			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true));
 			using var client = new TcpClient();
-			await client.ConnectAsync("127.0.0.1", host.BoundPort);
+			await session.ConnectLabAsync(client, host.BoundPort);
 			using var reader = new StreamReader(client.GetStream());
 			using var writer = new StreamWriter(client.GetStream()) { AutoFlush = true };
 
-			Assert.StartsWith("* lab ready", await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
-			await writer.WriteLineAsync($"register device name=bench mac=00-11-22-33-44-55 kind=physical platform=x86 serial=tcp:127.0.0.1:{serialPort}");
-			Assert.Equal("OK device=bench mac=00-11-22-33-44-55 registered", await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
+			Assert.StartsWith("* lab ready", await session.ReadLineAsync(reader));
+			await session.WriteLineAsync(writer, $"register device name=bench mac=00-11-22-33-44-55 kind=physical platform=x86 serial=tcp:127.0.0.1:{serialPort}");
+			Assert.Equal("OK device=bench mac=00-11-22-33-44-55 registered", await ReadReply(reader));
 
 			if (!explicitTarget)
 			{
-				await writer.WriteLineAsync("select bench");
-				Assert.Equal("OK selected=bench", await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
+				await session.WriteLineAsync(writer, "select bench");
+				Assert.Equal("OK selected=bench", await ReadReply(reader));
 			}
 
 			const string Tail = "text=\"Bench #790\"  # literal device=other\\n";
 			var expected = System.Text.Encoding.UTF8.GetBytes("text=\"Bench #790\"  # literal device=other\n");
 
-			await writer.WriteLineAsync("send " + (explicitTarget ? "device=bench " : "") + Tail);
-			using var peer = await serial.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(5));
+			await session.WriteLineAsync(writer, "send " + (explicitTarget ? "device=bench " : "") + Tail);
+			using var peer = await session.AcceptAsync(serial);
+			session.Log($"[Test] Peer connected on {serial.LocalEndpoint}.");
 			var received = new byte[expected.Length];
-			await peer.GetStream().ReadExactlyAsync(received).AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+			await session.RunAsync("serial receive", token => peer.GetStream().ReadExactlyAsync(received, token).AsTask());
 
 			Assert.Equal(expected, received);
-			Assert.Equal($"OK device=bench sent bytes={expected.Length}", await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
+			Assert.Equal($"OK device=bench sent bytes={expected.Length}", await ReadReply(reader));
 		}
 		finally
 		{
@@ -62,23 +71,23 @@ public class ProtocolTests
 		{
 			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true));
 			using var client = new TcpClient();
-			await client.ConnectAsync("127.0.0.1", host.BoundPort);
+			await session.ConnectLabAsync(client, host.BoundPort);
 
 			var reader = new StreamReader(client.GetStream());
 			var writer = new StreamWriter(client.GetStream()) { AutoFlush = true };
 
-			var greeting = await reader.ReadLineAsync();
+			var greeting = await session.ReadLineAsync(reader);
 			Assert.StartsWith("* lab ready tool=Mosa.Tool.Lab", greeting);
 			Assert.Contains("instance=" + host.InstanceId, greeting);
 
 			async Task<string[]> Command(string line)
 			{
-				await writer.WriteLineAsync(line);
+				await session.WriteLineAsync(writer, line);
 				var lines = new List<string>();
 
 				while (true)
 				{
-					var reply = await reader.ReadLineAsync();
+					var reply = await ReadReply(reader);
 					Assert.NotNull(reply);
 					lines.Add(reply);
 
@@ -87,8 +96,8 @@ public class ProtocolTests
 				}
 			}
 
-			await writer.WriteLineAsync("# comment only \"unterminated");
-			await writer.WriteLineAsync(" \t# another comment");
+			await session.WriteLineAsync(writer, "# comment only \"unterminated");
+			await session.WriteLineAsync(writer, " \t# another comment");
 			Assert.StartsWith("OK local-time=", Assert.Single(await Command("clock # ignored \"unterminated")));
 			Assert.Equal(new[] { "OK tool=Mosa.Tool.Lab version=" + LabHost.ToolVersion + " protocol=1" }, await Command("version"));
 			Assert.Equal(new[] { "ERR no-target No target: select a device or pass device=<selector>." }, await Command("show"));
@@ -163,14 +172,14 @@ public class ProtocolTests
 			File.WriteAllText(history, "old history");
 
 			using var other = new TcpClient();
-			await other.ConnectAsync("127.0.0.1", host.BoundPort);
+			await session.ConnectLabAsync(other, host.BoundPort);
 			var otherReader = new StreamReader(other.GetStream());
 			var otherWriter = new StreamWriter(other.GetStream()) { AutoFlush = true };
-			Assert.StartsWith("* lab ready", await otherReader.ReadLineAsync());
-			await otherWriter.WriteLineAsync("select qemu-a");
-			Assert.Equal("OK selected=qemu-a", await otherReader.ReadLineAsync());
-			await otherWriter.WriteLineAsync(Replacement);
-			Assert.StartsWith("ERR device-busy", await otherReader.ReadLineAsync());
+			Assert.StartsWith("* lab ready", await session.ReadLineAsync(otherReader));
+			await session.WriteLineAsync(otherWriter, "select qemu-a");
+			Assert.Equal("OK selected=qemu-a", await ReadReply(otherReader));
+			await session.WriteLineAsync(otherWriter, Replacement);
+			Assert.StartsWith("ERR device-busy", await ReadReply(otherReader));
 
 			Assert.StartsWith("ERR bad-value", (await Command("register device name=qemu-a kind=virtual-qemu -override"))[0]);
 			Assert.StartsWith("ERR bad-value", (await Command(Replacement + " if-missing=true"))[0]);
@@ -183,8 +192,8 @@ public class ProtocolTests
 			Assert.False(File.Exists(history));
 			Assert.NotSame(original, host.Devices.Find("qemu-a"));
 			Assert.Equal(new[] { "ERR no-target No target: select a device or pass device=<selector>." }, await Command("show"));
-			await otherWriter.WriteLineAsync("show");
-			Assert.StartsWith("ERR no-target", await otherReader.ReadLineAsync());
+			await session.WriteLineAsync(otherWriter, "show");
+			Assert.StartsWith("ERR no-target", await ReadReply(otherReader));
 			var replaced = await Command("show device=qemu-a");
 			Assert.Contains("# device=qemu-a platform=x64", replaced);
 			Assert.DoesNotContain(replaced, line => line.Contains("qemu-memory=") || line.Contains(" options="));
@@ -193,6 +202,18 @@ public class ProtocolTests
 		{
 			if (Directory.Exists(home))
 				Directory.Delete(home, true);
+		}
+	}
+
+	// Asynchronous events are not part of a reply.
+	private async Task<string> ReadReply(StreamReader reader)
+	{
+		while (true)
+		{
+			var line = await session.ReadLineAsync(reader);
+
+			if (line?.StartsWith('*') != true)
+				return line;
 		}
 	}
 }

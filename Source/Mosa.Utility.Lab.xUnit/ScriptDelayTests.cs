@@ -35,7 +35,7 @@ public class ScriptDelayTests
 	}
 
 	[Fact]
-	public void LongDelayKeepsTheScriptLeaseAlive()
+	public void LongDelayKeepsTheScriptConnectionActive()
 	{
 		var home = Path.Combine(Path.GetTempPath(), "MosaDelay-" + Guid.NewGuid().ToString("N"));
 

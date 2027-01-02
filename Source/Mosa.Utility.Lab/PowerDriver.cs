@@ -166,7 +166,7 @@ internal static class PowerDriver
 			var otherName = defined ? host.PowerSwitchAssociation(other.Config) : other.Config.PowerDevice;
 			var sameSwitch = StringComparer.OrdinalIgnoreCase.Equals(switchName, otherName);
 
-			if (sameSwitch && other.IsLeased)
+			if (sameSwitch && other.ActiveRun != null)
 				throw new LabException("power-busy", $"Power switch for device {device.Name} also feeds busy device {other.Name}.");
 		}
 	}

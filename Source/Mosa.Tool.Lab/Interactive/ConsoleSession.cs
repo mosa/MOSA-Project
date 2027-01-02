@@ -98,6 +98,8 @@ internal sealed class ConsoleSession : IDisposable
 
 	public void Send(string line, string device) => Enqueue(() => Execute(line, device));
 
+	public void Clone(string source) => Enqueue(() => ExecuteClone(source));
+
 	private void Enqueue(Action job)
 	{
 		if (!stopping)
@@ -291,6 +293,29 @@ internal sealed class ConsoleSession : IDisposable
 		Reload();
 	}
 
+	private void ExecuteClone(string source)
+	{
+		if (!EnsureConnected())
+		{
+			PostLog("ERR not-connected", ScreenColor.Red);
+			return;
+		}
+
+		var taken = client.Execute("list devices")
+			.Where(line => line.StartsWith("# ", StringComparison.Ordinal))
+			.Select(line => ConsoleModel.PairsOf(line[2..]).GetValueOrDefault("device"))
+			.ToHashSet(StringComparer.Ordinal);
+
+		CloneNaming.Clone(source, taken, line =>
+		{
+			post(() => model.AddLog("> " + line));
+			var reply = client.Execute(line, lines => post(() => ApplyReply(line, Channel.Split(line), source, lines)));
+			return reply[^1];
+		});
+
+		Reload();
+	}
+
 	private void ApplyReply(string line, List<string> tokens, string selected, IReadOnlyList<string> reply)
 	{
 		foreach (var text in reply)
@@ -323,10 +348,18 @@ internal sealed class ConsoleSession : IDisposable
 	{
 		var query = model.ApplyLine(line);
 		var verdict = !line.StartsWith("* ", StringComparison.Ordinal);
-		var name = ConsoleModel.PairsOf(verdict ? line : line[2..]).GetValueOrDefault("device");
+		var pairs = ConsoleModel.PairsOf(verdict ? line : line[2..]);
+		var name = pairs.GetValueOrDefault("device");
 
 		if (query != null)
 			Enqueue(() => queries.Add((DateTime.UtcNow + QueryDelay, query, 1)));
+
+		if (!verdict && name != null && line.Contains(" device-changed ", StringComparison.Ordinal))
+		{
+			var change = pairs.GetValueOrDefault("change");
+			Enqueue(() => DeviceChanged(name, change));
+			return;
+		}
 
 		// Verdicts change leases, and an unknown name is a new registration.
 		if ((verdict || (name != null && model.Find(name) == null)) && !refreshQueued)
@@ -341,6 +374,29 @@ internal sealed class ConsoleSession : IDisposable
 			});
 		}
 	});
+
+	private void DeviceChanged(string name, string change)
+	{
+		// A replaced or removed device takes its follow and serial mode with it.
+		if (change is "registered" or "unregistered")
+		{
+			followed.Remove(name);
+
+			if (applied == name)
+				applied = null;
+		}
+
+		if (change == "unregistered")
+			post(() => model.DropScrollback(name));
+
+		if (client == null)
+			return;
+
+		Reload();
+
+		if (desired != null && followed.Contains(desired))
+			ApplySelection();
+	}
 
 	private void RunDueQueries()
 	{

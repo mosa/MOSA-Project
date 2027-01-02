@@ -1,15 +1,23 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Net.Sockets;
+using Mosa.TestSupport;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Mosa.Utility.Lab.xUnit;
 
 // The end-to-end QEMU run: a 512-byte boot sector that writes
 // ##OK## to COM1 and leaves through isa-debug-exit. Skipped on
 // machines without qemu-system-x86_64.
-public class QemuRunTests
+public sealed class QemuRunTests : IDisposable
 {
+	private readonly SocketTestSession session;
+
+	public QemuRunTests(ITestOutputHelper output) => session = new SocketTestSession(output.WriteLine);
+
+	public void Dispose() => session.DisposeAsync().AsTask().GetAwaiter().GetResult();
+
 	private static readonly byte[] BootSector =
 	{
 		0xBE, 0x20, 0x7C, 0xAC, 0x84, 0xC0, 0x74, 0x10, 0x50, 0xBA, 0xFD, 0x03,
@@ -40,19 +48,19 @@ public class QemuRunTests
 
 			using var host = LabHost.Start(new LabOptions(Path.Combine(root, "home"), 0, null, null, true));
 			using var client = new TcpClient();
-			await client.ConnectAsync("127.0.0.1", host.BoundPort);
+			await session.ConnectLabAsync(client, host.BoundPort);
 
 			var reader = new StreamReader(client.GetStream());
 			var writer = new StreamWriter(client.GetStream()) { AutoFlush = true };
-			_ = await reader.ReadLineAsync();
+			_ = await session.ReadLineAsync(reader);
 
 			async Task<string> Command(string line)
 			{
-				await writer.WriteLineAsync(line);
+				await session.WriteLineAsync(writer, line);
 
 				while (true)
 				{
-					var reply = await reader.ReadLineAsync();
+					var reply = await session.ReadLineAsync(reader);
 					Assert.NotNull(reply);
 
 					if (reply.StartsWith("OK") || reply.StartsWith("ERR"))
@@ -70,7 +78,7 @@ public class QemuRunTests
 
 			while (DateTimeOffset.Now < deadline && terminal == null)
 			{
-				var line = await reader.ReadLineAsync();
+				var line = await session.ReadLineAsync(reader);
 				Assert.NotNull(line);
 
 				if (line.Contains("run=1 result="))
@@ -106,18 +114,18 @@ public class QemuRunTests
 
 			using var host = LabHost.Start(new LabOptions(Path.Combine(root, "home"), 0, null, null, true));
 			using var client = new TcpClient();
-			await client.ConnectAsync("127.0.0.1", host.BoundPort);
+			await session.ConnectLabAsync(client, host.BoundPort);
 			var reader = new StreamReader(client.GetStream());
 			var writer = new StreamWriter(client.GetStream()) { AutoFlush = true };
-			_ = await reader.ReadLineAsync();
+			_ = await session.ReadLineAsync(reader);
 
 			async Task<string> Command(string line)
 			{
-				await writer.WriteLineAsync(line);
+				await session.WriteLineAsync(writer, line);
 
 				while (true)
 				{
-					var reply = await reader.ReadLineAsync();
+					var reply = await session.ReadLineAsync(reader);
 					Assert.NotNull(reply);
 
 					if (reply.StartsWith("OK") || reply.StartsWith("ERR"))

@@ -1,7 +1,9 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Net.Sockets;
+using Mosa.TestSupport;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Mosa.Utility.Lab.xUnit;
 
@@ -12,14 +14,19 @@ public sealed class CloneCommandTests : IDisposable
 	private readonly string home = Path.GetFullPath(Path.Combine("bin", "MosaLab-" + Guid.NewGuid().ToString("N")));
 	private readonly LabHost host;
 
-	public CloneCommandTests()
+	private readonly SocketTestSession session;
+
+	public CloneCommandTests(ITestOutputHelper output)
 	{
+		session = new SocketTestSession(output.WriteLine);
 		host = LabHost.Start(new LabOptions(home, 0, null, null, true));
+		session.Log($"[Test] Lab host listening on port {host.BoundPort}.");
 	}
 
 	public void Dispose()
 	{
 		host.Dispose();
+		session.DisposeAsync().AsTask().GetAwaiter().GetResult();
 
 		if (Directory.Exists(home))
 			Directory.Delete(home, true);
@@ -109,6 +116,102 @@ public sealed class CloneCommandTests : IDisposable
 			Assert.Single(await client.Command("clone device=source name=copy mac=18-03-73-4b-8e-41")));
 	}
 
+	[Fact]
+	public async Task CloneStartsUnownedAndLeavesSourceOwnership()
+	{
+		using var owner = await Connect();
+		using var cloner = await Connect();
+		await Register(owner, "source", SourceMac, "virtual-qemu");
+
+		Assert.StartsWith("OK ", Assert.Single(await cloner.Command("clone device=source name=one")));
+		Assert.StartsWith("OK ", Assert.Single(await cloner.Command("clone device=source name=two")));
+		Assert.Null(host.Devices.Find("one").LeaseHolder);
+		Assert.Equal("OK device=one unregistered", Assert.Single(await cloner.Command("unregister device=one")));
+		Assert.StartsWith("OK ", Assert.Single(await owner.Command("disable device=two")));
+		Assert.StartsWith("ERR device-busy ", Assert.Single(await cloner.Command("enable device=two")));
+		Assert.StartsWith("ERR device-busy ", Assert.Single(await cloner.Command("disable device=source")));
+	}
+
+	[Fact]
+	public async Task CloneIsIndependentOfItsSource()
+	{
+		using var client = await Connect();
+		await Register(client, "source", SourceMac, "virtual-qemu");
+		var source = host.Devices.Find("source");
+		var sourceText = File.ReadAllText(source.DeviceFilePath);
+
+		await client.Command("clone device=source name=copy");
+		Assert.StartsWith("OK ", Assert.Single(await client.Command("config device=copy qemu-memory=1024")));
+
+		Assert.Equal(sourceText, File.ReadAllText(source.DeviceFilePath));
+		Assert.False(Directory.Exists(source.InstanceFolder));
+	}
+
+	[Fact]
+	public async Task StagingACloneDoesNotTouchItsSource()
+	{
+		using var client = await Connect();
+		await Register(client, "source", SourceMac, "virtual-qemu");
+		var source = host.Devices.Find("source");
+		var image = new byte[512];
+		image[510] = 0x55;
+		image[511] = 0xAA;
+		var imagePath = Path.Combine(home, "boot.img");
+		var manifestPath = Path.Combine(home, ImageManifest.FileName);
+		File.WriteAllBytes(imagePath, image);
+		new ImageManifest("BootTest", "x86", "Raw", "t1", "image", "boot.img", Array.Empty<ImageManifest.FileEntry>()).Save(manifestPath);
+		Assert.StartsWith("OK ", (await client.Command($"file device=source image={Channel.Quote(imagePath)} manifest={Channel.Quote(manifestPath)}"))[^1]);
+		var filed = Snapshot(source.Folder);
+
+		await client.Command("clone device=source name=copy");
+		var clone = host.Devices.Find("copy");
+		var reply = await client.Command("stage device=copy");
+
+		Assert.StartsWith("OK ", reply[^1]);
+		Assert.True(Directory.Exists(clone.InstanceFolder));
+		Assert.Equal(filed, Snapshot(source.Folder));
+
+		static string[] Snapshot(string folder) => Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+			.Order()
+			.Select(file => $"{file}:{Convert.ToBase64String(File.ReadAllBytes(file))}")
+			.ToArray();
+	}
+
+	[Fact]
+	public async Task CloningARunningDeviceLeavesItsRunAlone()
+	{
+		using var owner = await Connect();
+		using var cloner = await Connect();
+		await Register(owner, "source", SourceMac, "virtual-qemu");
+		var source = host.Devices.Find("source");
+		var run = new Run { Id = "7", Device = source, Owner = source.LeaseHolder };
+		source.ActiveRun = run;
+
+		Assert.StartsWith("OK ", Assert.Single(await cloner.Command("clone device=source name=copy")));
+		Assert.Same(run, source.ActiveRun);
+		Assert.Null(host.Devices.Find("copy").ActiveRun);
+
+		source.ActiveRun = null;
+	}
+
+	[Fact]
+	public async Task RegistryChangesAreAnnouncedToEverySession()
+	{
+		using var watcher = await Connect();
+		using var client = await Connect();
+		await Register(client, "source", SourceMac, "virtual-qemu");
+		await client.Command("clone device=source name=copy");
+		await client.Command("disable device=copy");
+		await client.Command("enable device=copy");
+		await client.Command("unregister device=copy");
+
+		foreach (var expected in new[] { "source registered", "copy registered", "copy disabled", "copy enabled", "copy unregistered" })
+		{
+			var parts = expected.Split(' ');
+			Assert.Equal($"* device={parts[0]} device-changed change={parts[1]}", await watcher.ReadLine());
+		}
+	}
+
 	private static async Task Register(Client client, string name, string mac, string kind)
 	{
 		var reply = await client.Command($"register name={name} mac={mac} kind={kind} platform=x86 qemu-memory=512");
@@ -119,30 +222,32 @@ public sealed class CloneCommandTests : IDisposable
 	private async Task<Client> Connect()
 	{
 		var tcp = new TcpClient();
-		await tcp.ConnectAsync("127.0.0.1", host.BoundPort);
-		var client = new Client(tcp);
+		await session.ConnectLabAsync(tcp, host.BoundPort);
+		var client = new Client(session, tcp);
 		Assert.StartsWith("* lab ready", await client.ReadLine());
 		return client;
 	}
 
 	private sealed class Client : IDisposable
 	{
+		private readonly SocketTestSession session;
 		private readonly TcpClient tcp;
 		private readonly StreamReader reader;
 		private readonly StreamWriter writer;
 
-		public Client(TcpClient tcp)
+		public Client(SocketTestSession session, TcpClient tcp)
 		{
+			this.session = session;
 			this.tcp = tcp;
 			reader = new StreamReader(tcp.GetStream());
 			writer = new StreamWriter(tcp.GetStream()) { AutoFlush = true };
 		}
 
-		public Task<string> ReadLine() => reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5));
+		public Task<string> ReadLine() => session.ReadLineAsync(reader);
 
 		public async Task<string[]> Command(string line)
 		{
-			await writer.WriteLineAsync(line);
+			await session.WriteLineAsync(writer, line);
 			var lines = new List<string>();
 
 			while (true)

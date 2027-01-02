@@ -5,11 +5,19 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using Xunit;
+using Xunit.Abstractions;
+using Mosa.TestSupport;
 
 namespace Mosa.Utility.Lab.xUnit;
 
-public class DevicePowerPolicyTests
+public sealed class DevicePowerPolicyTests : IDisposable
 {
+	private readonly SocketTestSession sockets;
+
+	public DevicePowerPolicyTests(ITestOutputHelper output) => sockets = new SocketTestSession(output.WriteLine);
+
+	public void Dispose() => sockets.DisposeAsync().AsTask().GetAwaiter().GetResult();
+
 	[Theory]
 	[InlineData(null, 600)]
 	[InlineData("45", 45)]
@@ -17,7 +25,7 @@ public class DevicePowerPolicyTests
 	[InlineData("none", null)]
 	public async Task ProfileCountdownArmsAtPowerOn(string setting, int? expected)
 	{
-		using var power = new PowerWebhook();
+		using var power = new PowerWebhook(sockets);
 		using var fixture = new Fixture();
 		var device = fixture.Device("first", "00-11-22-33-44-01", power.Url);
 		using var client = fixture.Connect();
@@ -40,7 +48,7 @@ public class DevicePowerPolicyTests
 	[InlineData(null, null)]
 	public async Task ManualPowerOffOverridesOnlyThisBoot(string duration, int? expected)
 	{
-		using var power = new PowerWebhook();
+		using var power = new PowerWebhook(sockets);
 		using var fixture = new Fixture();
 		var device = fixture.Device("first", "00-11-22-33-44-01", power.Url);
 		using var client = fixture.Connect();
@@ -60,7 +68,7 @@ public class DevicePowerPolicyTests
 	[Fact]
 	public async Task ConfigChangeAppliesOnlyAtTheNextPowerOn()
 	{
-		using var power = new PowerWebhook();
+		using var power = new PowerWebhook(sockets);
 		using var fixture = new Fixture();
 		var device = fixture.Device("first", "00-11-22-33-44-01", power.Url);
 		using var client = fixture.Connect();
@@ -82,7 +90,7 @@ public class DevicePowerPolicyTests
 	[Fact]
 	public async Task CycleRearmsTheProfileCountdown()
 	{
-		using var power = new PowerWebhook();
+		using var power = new PowerWebhook(sockets);
 		using var fixture = new Fixture();
 		var device = fixture.Device("first", "00-11-22-33-44-01", power.Url);
 		using var client = fixture.Connect();
@@ -98,7 +106,7 @@ public class DevicePowerPolicyTests
 	[Fact]
 	public async Task TimedOffRearmsFromTheLatestCommandAndCanBeDisarmed()
 	{
-		using var power = new PowerWebhook();
+		using var power = new PowerWebhook(sockets);
 		using var fixture = new Fixture();
 		var device = fixture.Device("first", "00-11-22-33-44-01", power.Url);
 		using var client = fixture.Connect();
@@ -117,14 +125,14 @@ public class DevicePowerPolicyTests
 		Assert.Equal(new[] { "OK device=first off-in=none" }, await client.Command("power off none"));
 		Assert.Null(device.OffInSeconds);
 		fixture.Clock.Advance(TimeSpan.FromSeconds(20));
-		await fixture.Host.WaitForDeviceActionsAsync().WaitAsync(TimeSpan.FromSeconds(5));
+		await sockets.RunAsync("device power actions", token => fixture.Host.WaitForDeviceActionsAsync().WaitAsync(token));
 		Assert.Empty(power.Requests);
 	}
 
 	[Fact]
 	public async Task FractionalSecondsUseCeilingForStatusAndExpireAtTheDeadline()
 	{
-		using var power = new PowerWebhook();
+		using var power = new PowerWebhook(sockets);
 		using var fixture = new Fixture();
 		var device = fixture.Device("first", "00-11-22-33-44-01", power.Url);
 		using var client = fixture.Connect();
@@ -137,7 +145,7 @@ public class DevicePowerPolicyTests
 		Assert.Empty(power.Requests);
 		fixture.Clock.Advance(TimeSpan.FromMilliseconds(999));
 		await Eventually(() => !power.Requests.IsEmpty);
-		await fixture.Host.WaitForDeviceActionsAsync().WaitAsync(TimeSpan.FromSeconds(5));
+		await sockets.RunAsync("device power actions", token => fixture.Host.WaitForDeviceActionsAsync().WaitAsync(token));
 		Assert.Null(device.OffInSeconds);
 		Assert.Single(power.Requests);
 	}
@@ -145,14 +153,14 @@ public class DevicePowerPolicyTests
 	[Fact]
 	public async Task ZeroSecondCountdownExpiresImmediately()
 	{
-		using var power = new PowerWebhook();
+		using var power = new PowerWebhook(sockets);
 		using var fixture = new Fixture();
 		var device = fixture.Device("first", "00-11-22-33-44-01", power.Url);
 		using var client = fixture.Connect();
 		await fixture.Arm(client, "power device=first off 0", "OK device=first off-in=0");
 
 		fixture.Clock.Advance(TimeSpan.Zero);
-		await fixture.Host.WaitForDeviceActionsAsync().WaitAsync(TimeSpan.FromSeconds(5));
+		await sockets.RunAsync("device power actions", token => fixture.Host.WaitForDeviceActionsAsync().WaitAsync(token));
 		Assert.Null(device.OffInSeconds);
 		Assert.Single(power.Requests);
 	}
@@ -160,7 +168,7 @@ public class DevicePowerPolicyTests
 	[Fact]
 	public async Task ImmediateOffClearsPendingCountdown()
 	{
-		using var power = new PowerWebhook();
+		using var power = new PowerWebhook(sockets);
 		using var fixture = new Fixture();
 		var device = fixture.Device("first", "00-11-22-33-44-01", power.Url);
 		using var client = fixture.Connect();
@@ -168,14 +176,14 @@ public class DevicePowerPolicyTests
 		Assert.Equal(new[] { "OK device=first power=off" }, await client.Command("power device=first off"));
 		Assert.Null(device.OffInSeconds);
 		fixture.Clock.Advance(TimeSpan.FromSeconds(10));
-		await fixture.Host.WaitForDeviceActionsAsync().WaitAsync(TimeSpan.FromSeconds(5));
+		await sockets.RunAsync("device power actions", token => fixture.Host.WaitForDeviceActionsAsync().WaitAsync(token));
 		Assert.Single(power.Requests);
 	}
 
 	[Fact]
 	public async Task CountdownSurvivesDisconnectAndAbortsActiveRun()
 	{
-		using var power = new PowerWebhook();
+		using var power = new PowerWebhook(sockets);
 		using var fixture = new Fixture();
 		var device = fixture.Device("first", "00-11-22-33-44-01", power.Url);
 		using var client = fixture.Connect();
@@ -188,8 +196,8 @@ public class DevicePowerPolicyTests
 
 		fixture.Clock.Advance(TimeSpan.FromSeconds(3));
 		await Eventually(() => run.FinishTask != null && run.FinishTask.IsCompleted && !power.Requests.IsEmpty);
-		await run.FinishTask.WaitAsync(TimeSpan.FromSeconds(5));
-		await fixture.Host.WaitForDeviceActionsAsync().WaitAsync(TimeSpan.FromSeconds(5));
+		await sockets.RunAsync("run completion", token => run.FinishTask.WaitAsync(token));
+		await sockets.RunAsync("device power actions", token => fixture.Host.WaitForDeviceActionsAsync().WaitAsync(token));
 		Assert.True(run.Aborted);
 		Assert.Contains("result=ABORTED", File.ReadAllText(Path.Combine(run.Folder, "run.txt")));
 		Assert.Null(device.ActiveRun);
@@ -199,7 +207,7 @@ public class DevicePowerPolicyTests
 	[Fact]
 	public async Task AllTargetsHavePerDeviceRepliesAndOtherCommandsRejectAll()
 	{
-		using var power = new PowerWebhook();
+		using var power = new PowerWebhook(sockets);
 		using var fixture = new Fixture();
 		var first = fixture.Device("first", "00-11-22-33-44-01", power.Url);
 		var second = fixture.Device("second", "00-11-22-33-44-02", power.Url);
@@ -239,15 +247,16 @@ public class DevicePowerPolicyTests
 	[InlineData("on-disconnect device=all shutdown")]
 	public async Task AllMutationsPreflightEveryDevicesLease(string command)
 	{
-		using var power = new PowerWebhook();
+		using var power = new PowerWebhook(sockets);
 		using var fixture = new Fixture();
 		var first = fixture.Device("first", "00-11-22-33-44-01", power.Url);
 		var second = fixture.Device("second", "00-11-22-33-44-02", power.Url);
 		using var owner = fixture.Connect();
 		using var other = fixture.Connect();
-		Assert.Equal(new[] { "OK selected=second" }, await other.Command("select second"));
+		Assert.Equal(new[] { "OK device=second on-disconnect=keep" }, await other.Command("on-disconnect device=second keep"));
 
 		Assert.StartsWith("ERR device-busy", (await owner.Command(command))[^1]);
+		Assert.Null(first.LeaseHolder);
 		Assert.Null(first.OffInSeconds);
 		Assert.Null(second.OffInSeconds);
 		Assert.Equal("keep", first.OnDisconnectPolicy);
@@ -256,9 +265,49 @@ public class DevicePowerPolicyTests
 	}
 
 	[Fact]
+	public async Task AnotherSessionsRunIsAbortableOnlyAfterItDisconnects()
+	{
+		using var power = new PowerWebhook(sockets);
+		using var fixture = new Fixture();
+		var device = fixture.Device("first", "00-11-22-33-44-01", power.Url);
+		using var owner = fixture.Connect();
+		using var other = fixture.Connect();
+		var run = fixture.Run(device, owner.Session);
+
+		var refused = (await other.Command("abort device=first"))[^1];
+		Assert.StartsWith("ERR device-busy", refused);
+		Assert.Contains("run=1", refused);
+		Assert.False(run.Aborted);
+
+		owner.Disconnect();
+		Assert.Equal("OK device=first run=1 aborting", (await other.Command("abort device=first"))[^1]);
+		await sockets.RunAsync("run completion", token => run.FinishTask.WaitAsync(token));
+		Assert.True(run.Aborted);
+	}
+
+	[Fact]
+	public async Task OnlyARunningSwitchMateLocksSharedPower()
+	{
+		using var power = new PowerWebhook(sockets);
+		using var fixture = new Fixture();
+		fixture.Device("first", "00-11-22-33-44-01", power.Url, true);
+		var second = fixture.Device("second", "00-11-22-33-44-02", power.Url, true);
+		using var owner = fixture.Connect();
+		using var other = fixture.Connect();
+		Assert.StartsWith("OK", (await other.Command("on-disconnect device=second keep"))[^1]);
+		Assert.True(second.IsLeased);
+
+		Assert.StartsWith("OK", (await owner.Command("power device=first on"))[^1]);
+
+		fixture.Run(second, other.Session);
+		Assert.StartsWith("ERR power-busy", (await owner.Command("power device=first off"))[^1]);
+		second.ActiveRun = null;
+	}
+
+	[Fact]
 	public async Task ExplicitKeepOverridesShutdownAndShowReportsRuntimeState()
 	{
-		using var power = new PowerWebhook();
+		using var power = new PowerWebhook(sockets);
 		using var fixture = new Fixture();
 		var device = fixture.Device("first", "00-11-22-33-44-01", power.Url);
 		using var owner = fixture.Connect();
@@ -273,7 +322,7 @@ public class DevicePowerPolicyTests
 		var run = fixture.Run(device, owner.Session);
 
 		owner.Disconnect();
-		await fixture.Host.WaitForDeviceActionsAsync().WaitAsync(TimeSpan.FromSeconds(5));
+		await sockets.RunAsync("device power actions", token => fixture.Host.WaitForDeviceActionsAsync().WaitAsync(token));
 		Assert.Same(run, device.ActiveRun);
 		Assert.False(run.Aborted);
 		Assert.Equal(60, device.OffInSeconds);
@@ -283,21 +332,21 @@ public class DevicePowerPolicyTests
 	[Fact]
 	public async Task RepeatedSessionDisposalSchedulesShutdownOnlyOnce()
 	{
-		using var power = new PowerWebhook();
+		using var power = new PowerWebhook(sockets);
 		using var fixture = new Fixture();
 		fixture.Device("first", "00-11-22-33-44-01", power.Url);
 		using var owner = fixture.Connect();
 		Assert.Equal(new[] { "OK device=first on-disconnect=shutdown" }, await owner.Command("on-disconnect device=first shutdown"));
 
 		await Task.WhenAll(Task.Run(owner.Session.Dispose), Task.Run(owner.Session.Dispose));
-		await fixture.Host.WaitForDeviceActionsAsync().WaitAsync(TimeSpan.FromSeconds(5));
+		await sockets.RunAsync("device power actions", token => fixture.Host.WaitForDeviceActionsAsync().WaitAsync(token));
 		Assert.Single(power.Requests);
 	}
 
 	[Fact]
 	public async Task DefaultKeepLeavesRunAndPowerUntouchedOnDisconnect()
 	{
-		using var power = new PowerWebhook();
+		using var power = new PowerWebhook(sockets);
 		using var fixture = new Fixture();
 		var device = fixture.Device("first", "00-11-22-33-44-01", power.Url);
 		using var client = fixture.Connect();
@@ -306,7 +355,7 @@ public class DevicePowerPolicyTests
 		var run = fixture.Run(device, client.Session);
 
 		client.Disconnect();
-		await fixture.Host.WaitForDeviceActionsAsync().WaitAsync(TimeSpan.FromSeconds(5));
+		await sockets.RunAsync("device power actions", token => fixture.Host.WaitForDeviceActionsAsync().WaitAsync(token));
 		Assert.False(run.Finished);
 		Assert.Same(run, device.ActiveRun);
 		Assert.Empty(power.Requests);
@@ -315,7 +364,7 @@ public class DevicePowerPolicyTests
 	[Fact]
 	public async Task ShutdownOnlyRunsForTheSessionHoldingTheDevice()
 	{
-		using var power = new PowerWebhook();
+		using var power = new PowerWebhook(sockets);
 		using var fixture = new Fixture();
 		var device = fixture.Device("first", "00-11-22-33-44-01", power.Url);
 		using var owner = fixture.Connect();
@@ -325,14 +374,14 @@ public class DevicePowerPolicyTests
 		var run = fixture.Run(device, owner.Session);
 		Assert.Equal(new[] { "OK selected=first" }, await other.Command("select first"));
 		other.Disconnect();
-		await fixture.Host.WaitForDeviceActionsAsync().WaitAsync(TimeSpan.FromSeconds(5));
+		await sockets.RunAsync("device power actions", token => fixture.Host.WaitForDeviceActionsAsync().WaitAsync(token));
 		Assert.False(run.Finished);
 		Assert.Empty(power.Requests);
 
 		owner.Disconnect();
-		await fixture.Host.WaitForDeviceActionsAsync().WaitAsync(TimeSpan.FromSeconds(5));
+		await sockets.RunAsync("device power actions", token => fixture.Host.WaitForDeviceActionsAsync().WaitAsync(token));
 		Assert.True(run.Finished);
-		await run.FinishTask.WaitAsync(TimeSpan.FromSeconds(5));
+		await sockets.RunAsync("run completion", token => run.FinishTask.WaitAsync(token));
 		Assert.True(run.Aborted);
 		Assert.Contains("result=ABORTED", File.ReadAllText(Path.Combine(run.Folder, "run.txt")));
 		Assert.Null(device.ActiveRun);
@@ -379,7 +428,7 @@ public class DevicePowerPolicyTests
 		device.Qemu.Exited += _ => exitDelivered.TrySetResult();
 
 		fixture.Host.Dispose();
-		await exitDelivered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+		await sockets.RunAsync("event wait", token => exitDelivered.Task.WaitAsync(token));
 		Assert.Null(home.LoadInstanceRecord());
 	}
 
@@ -409,7 +458,7 @@ public class DevicePowerPolicyTests
 		Assert.Equal(new[] { "OK device=qemu on-disconnect=shutdown" }, await owner.Command("on-disconnect shutdown"));
 
 		owner.Disconnect();
-		await fixture.Host.WaitForDeviceActionsAsync().WaitAsync(TimeSpan.FromSeconds(10));
+		await sockets.RunAsync("device power actions", token => fixture.Host.WaitForDeviceActionsAsync().WaitAsync(token));
 		Assert.True(process.HasExited);
 		Assert.False(device.Qemu.IsRunning);
 		using var released = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
@@ -448,7 +497,7 @@ public class DevicePowerPolicyTests
 	[InlineData(false, false, true)]
 	public async Task DisconnectShutdownRequestsGuestComplianceOrFallsBackToPowerOff(bool acknowledge, bool disconnect, bool expectPowerOff)
 	{
-		using var power = new PowerWebhook();
+		using var power = new PowerWebhook(sockets);
 		using var fixture = new Fixture();
 		var device = fixture.Device("first", "00-11-22-33-44-01", power.Url);
 		using var owner = fixture.Connect();
@@ -471,7 +520,7 @@ public class DevicePowerPolicyTests
 		}, out _));
 
 		owner.Disconnect();
-		await fixture.Host.WaitForDeviceActionsAsync().WaitAsync(TimeSpan.FromSeconds(5));
+		await sockets.RunAsync("device power actions", token => fixture.Host.WaitForDeviceActionsAsync().WaitAsync(token));
 		Assert.Equal(new[] { "shutdown\n" }, requests.ToArray());
 		Assert.Equal(expectPowerOff ? 1 : 0, power.Requests.Count);
 		if (expectPowerOff)
@@ -508,7 +557,7 @@ public class DevicePowerPolicyTests
 		Assert.Null(reloaded.OffInSeconds);
 		Assert.Equal("keep", reloaded.OnDisconnectPolicy);
 		fixture.Clock.Advance(TimeSpan.FromSeconds(120));
-		await fixture.Host.WaitForDeviceActionsAsync().WaitAsync(TimeSpan.FromSeconds(5));
+		await sockets.RunAsync("device power actions", token => fixture.Host.WaitForDeviceActionsAsync().WaitAsync(token));
 		Assert.Null(reloaded.OffInSeconds);
 		Assert.Equal("keep", reloaded.OnDisconnectPolicy);
 	}
@@ -516,18 +565,18 @@ public class DevicePowerPolicyTests
 	[Fact]
 	public async Task SharedSwitchBlockedAtExpiryClearsCountdownAndLogsSkip()
 	{
-		using var power = new PowerWebhook();
+		using var power = new PowerWebhook(sockets);
 		using var fixture = new Fixture();
 		var first = fixture.Device("first", "00-11-22-33-44-01", power.Url, true);
-		fixture.Device("second", "00-11-22-33-44-02", power.Url, true);
+		var second = fixture.Device("second", "00-11-22-33-44-02", power.Url, true);
 		using var owner = fixture.Connect();
 		using var other = fixture.Connect();
 		await fixture.Arm(owner, "power device=first off 3", "OK device=first off-in=3");
-		Assert.Equal(new[] { "OK selected=second" }, await other.Command("select second"));
+		fixture.Run(second, other.Session);
 
 		fixture.Clock.Advance(TimeSpan.FromSeconds(3));
 		await Eventually(() => fixture.Host.Log.Tail(100).Any(line => line.Contains("first") && (line.Contains("power-busy") || line.Contains("skip", StringComparison.OrdinalIgnoreCase))));
-		await fixture.Host.WaitForDeviceActionsAsync().WaitAsync(TimeSpan.FromSeconds(5));
+		await sockets.RunAsync("device power actions", token => fixture.Host.WaitForDeviceActionsAsync().WaitAsync(token));
 		Assert.Null(first.OffInSeconds);
 		Assert.Empty(power.Requests);
 	}
@@ -546,7 +595,7 @@ public class DevicePowerPolicyTests
 	[InlineData("on-disconnect device=first keep shutdown")]
 	public async Task MalformedParametersDoNotChangeRuntimeState(string command)
 	{
-		using var power = new PowerWebhook();
+		using var power = new PowerWebhook(sockets);
 		using var fixture = new Fixture();
 		var device = fixture.Device("first", "00-11-22-33-44-01", power.Url);
 		using var client = fixture.Connect();
@@ -676,14 +725,17 @@ public class DevicePowerPolicyTests
 
 	private sealed class PowerWebhook : IDisposable
 	{
+		private readonly SocketTestSession sockets;
 		private readonly HttpListener listener;
 		private readonly Task pump;
 		private volatile bool stopping;
 		public string Url { get; }
 		public ConcurrentQueue<string> Requests { get; } = new ConcurrentQueue<string>();
 
-		public PowerWebhook()
+		public PowerWebhook(SocketTestSession sockets)
 		{
+			this.sockets = sockets;
+
 			for (var attempt = 0; ; attempt++)
 			{
 				var port = new TcpListener(IPAddress.Loopback, 0);
@@ -711,6 +763,7 @@ public class DevicePowerPolicyTests
 				}
 			}
 
+			sockets.Log($"[Test] Power webhook listening on port {new Uri(Url).Port}.");
 			pump = Task.Factory.StartNew(() =>
 			{
 				try
@@ -734,7 +787,7 @@ public class DevicePowerPolicyTests
 		{
 			stopping = true;
 			listener.Close();
-			pump.GetAwaiter().GetResult();
+			sockets.RunAsync("webhook pump stop", token => pump.WaitAsync(token)).GetAwaiter().GetResult();
 		}
 	}
 

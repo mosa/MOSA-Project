@@ -3,13 +3,23 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using Mosa.TestSupport;
 using Mosa.Tool.Lab;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Mosa.Utility.Lab.xUnit;
 
-public class ServiceConsoleModeTests
+public sealed class ServiceConsoleModeTests : IDisposable
 {
+	private readonly SocketTestSession session;
+
+	public ServiceConsoleModeTests(ITestOutputHelper output) => session = new SocketTestSession(output.WriteLine);
+
+	public void Dispose() => session.DisposeAsync().AsTask().GetAwaiter().GetResult();
+
+	private Task WaitForExitAsync(Process process) => session.RunAsync("lab process exit", token => process.WaitForExitAsync(token));
+
 	private static int UnusedPort()
 	{
 		var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -53,23 +63,23 @@ public class ServiceConsoleModeTests
 
 		try
 		{
-			Assert.StartsWith("Mosa.Tool.Lab home=", await process.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(15)));
+			Assert.StartsWith("Mosa.Tool.Lab home=", await session.RunAsync("lab process output", token => process.StandardOutput.ReadLineAsync().WaitAsync(token)));
 			Assert.False(process.HasExited);
-			using (var client = new TcpClient("127.0.0.1", port))
+			using (var client = new TcpClient())
 			using (var reader = new StreamReader(client.GetStream()))
 			using (var writer = new StreamWriter(client.GetStream()) { AutoFlush = true })
 			{
-				Assert.StartsWith("* lab ready", await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
-				var acknowledgement = await process.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5));
+				Assert.StartsWith("* lab ready", await session.ReadLineAsync(reader));
+				var acknowledgement = await session.RunAsync("lab process output", token => process.StandardOutput.ReadLineAsync().WaitAsync(token));
 				Assert.StartsWith("Connection accepted: session=", acknowledgement);
 				Assert.Contains(" from=127.0.0.1:", acknowledgement);
-				await writer.WriteLineAsync("list devices");
+				await session.WriteLineAsync(writer, "list devices");
 				var lines = new List<string>();
 				string line;
 
 				do
 				{
-					line = await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5));
+					line = await session.ReadLineAsync(reader);
 					Assert.NotNull(line);
 					lines.Add(line);
 				}
@@ -80,9 +90,9 @@ public class ServiceConsoleModeTests
 
 			Assert.False(process.HasExited);
 			using var shutdown = Start("-shutdown", "-host", "127.0.0.1", "-port", port.ToString());
-			await shutdown.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+			await WaitForExitAsync(shutdown);
 			Assert.Equal(0, shutdown.ExitCode);
-			await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
+			await WaitForExitAsync(process);
 			Assert.Equal(0, process.ExitCode);
 		}
 		finally
@@ -136,22 +146,23 @@ public class ServiceConsoleModeTests
 	public async Task SecondServiceStartIsANoop()
 	{
 		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
-		var port = UnusedPort();
 
 		try
 		{
-			using var host = LabHost.Start(new LabOptions(home, port, null, null, false));
+			using var host = LabHost.Start(new LabOptions(home, 0, null, null, false));
+			var port = host.BoundPort;
 			var record = File.ReadAllText(new LabHome(home).InstanceRecordPath);
 			var files = Directory.GetFiles(home).OrderBy(path => path).ToArray();
 			using var process = Start("-service", "-home", home, "-port", port.ToString());
-			await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+			await WaitForExitAsync(process);
 			Assert.Equal(0, process.ExitCode);
 			Assert.Equal(record, File.ReadAllText(new LabHome(home).InstanceRecordPath));
 			Assert.Equal(files, Directory.GetFiles(home).OrderBy(path => path).ToArray());
 			Assert.False(host.Completion.IsCompleted);
-			using var client = new TcpClient("127.0.0.1", port);
+			using var client = new TcpClient();
+			await session.ConnectLabAsync(client, port);
 			using var reader = new StreamReader(client.GetStream());
-			Assert.StartsWith("* lab ready", await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
+			Assert.StartsWith("* lab ready", await session.ReadLineAsync(reader));
 		}
 		finally
 		{
@@ -184,7 +195,7 @@ public class ServiceConsoleModeTests
 	{
 		var clock = Stopwatch.StartNew();
 		using var process = Start("-console", "-host", "127.0.0.1", "-port", UnusedPort().ToString());
-		await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
+		await WaitForExitAsync(process);
 		Assert.Equal(2, process.ExitCode);
 		Assert.True(clock.Elapsed >= TimeSpan.FromSeconds(5));
 		Assert.Contains("timed out", await process.StandardOutput.ReadToEndAsync());
@@ -208,7 +219,7 @@ public class ServiceConsoleModeTests
 		try
 		{
 			var clock = Stopwatch.StartNew();
-			await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(15));
+			await WaitForExitAsync(process);
 			Assert.Equal(2, process.ExitCode);
 			Assert.True(clock.Elapsed >= TimeSpan.FromSeconds(5));
 			var output = script ? await process.StandardError.ReadToEndAsync() : await process.StandardOutput.ReadToEndAsync();
@@ -235,7 +246,7 @@ public class ServiceConsoleModeTests
 			await Task.Delay(500);
 			using var host = LabHost.Start(new LabOptions(home, port, null, null, false));
 			await process.StandardInput.WriteLineAsync("exit");
-			await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+			await WaitForExitAsync(process);
 			Assert.Equal(0, process.ExitCode);
 			Assert.Contains("(connected)", await process.StandardOutput.ReadToEndAsync());
 			Assert.False(host.Completion.IsCompleted);
@@ -266,9 +277,9 @@ public class ServiceConsoleModeTests
 				args.AddRange(new[] { "-host", "localhost" });
 
 			using var process = Start(args.ToArray());
-			await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+			await WaitForExitAsync(process);
 			Assert.Equal(0, process.ExitCode);
-			await host.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+			await session.RunAsync("lab host shutdown", token => host.Completion.WaitAsync(token));
 		}
 		finally
 		{
@@ -283,21 +294,21 @@ public class ServiceConsoleModeTests
 		var listener = new TcpListener(IPAddress.Loopback, 0);
 		listener.Start();
 		var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-		var server = Task.Run(async () =>
+		var server = session.RunAsync("fake lab service", async token =>
 		{
-			using var client = await listener.AcceptTcpClientAsync();
+			using var client = await listener.AcceptTcpClientAsync(token);
 			var stream = client.GetStream();
-			await stream.WriteAsync("* lab ready tool=Lab version=1 instance=test home=home port=1\n"u8.ToArray());
+			await stream.WriteAsync("* lab ready tool=Lab version=1 instance=test home=home port=1\n"u8.ToArray(), token);
 			using var reader = new StreamReader(stream);
-			Assert.Equal("shutdown", await reader.ReadLineAsync());
-			await Task.Delay(1500);
-			await stream.WriteAsync("OK lab shutting-down\n"u8.ToArray());
+			Assert.Equal("shutdown", await reader.ReadLineAsync(token));
+			await Task.Delay(1500, token);
+			await stream.WriteAsync("OK lab shutting-down\n"u8.ToArray(), token);
 		});
 
 		try
 		{
 			Assert.Equal(0, await Program.ShutdownAsync("127.0.0.1", port));
-			await server.WaitAsync(TimeSpan.FromSeconds(5));
+			await server;
 		}
 		finally
 		{
@@ -311,14 +322,14 @@ public class ServiceConsoleModeTests
 		var listener = new TcpListener(IPAddress.Loopback, 0);
 		listener.Start();
 		var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-		var server = Task.Run(async () =>
+		var server = session.RunAsync("fake lab service", async token =>
 		{
-			using var client = await listener.AcceptTcpClientAsync();
+			using var client = await listener.AcceptTcpClientAsync(token);
 			var stream = client.GetStream();
-			await stream.WriteAsync("* lab ready tool=Lab version=1 instance=test home=home port=1\n"u8.ToArray());
+			await stream.WriteAsync("* lab ready tool=Lab version=1 instance=test home=home port=1\n"u8.ToArray(), token);
 			using var reader = new StreamReader(stream);
-			Assert.Equal("shutdown", await reader.ReadLineAsync());
-			await Task.Delay(TimeSpan.FromSeconds(6));
+			Assert.Equal("shutdown", await reader.ReadLineAsync(token));
+			await Task.Delay(TimeSpan.FromSeconds(6), token);
 		});
 
 		try
@@ -328,7 +339,7 @@ public class ServiceConsoleModeTests
 		finally
 		{
 			listener.Stop();
-			await server.WaitAsync(TimeSpan.FromSeconds(10));
+			await server;
 		}
 	}
 
@@ -340,21 +351,21 @@ public class ServiceConsoleModeTests
 		var listener = new TcpListener(IPAddress.Loopback, 0);
 		listener.Start();
 		var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-		var server = Task.Run(async () =>
+		var server = session.RunAsync("fake lab service", async token =>
 		{
-			using var client = await listener.AcceptTcpClientAsync();
+			using var client = await listener.AcceptTcpClientAsync(token);
 			var stream = client.GetStream();
-			await stream.WriteAsync("* lab ready tool=Lab version=1 instance=test home=home port=1\n"u8.ToArray());
+			await stream.WriteAsync("* lab ready tool=Lab version=1 instance=test home=home port=1\n"u8.ToArray(), token);
 			using var reader = new StreamReader(stream);
-			Assert.Equal("shutdown", await reader.ReadLineAsync());
+			Assert.Equal("shutdown", await reader.ReadLineAsync(token));
 			if (response.Length != 0)
-				await stream.WriteAsync(System.Text.Encoding.ASCII.GetBytes(response));
+				await stream.WriteAsync(System.Text.Encoding.ASCII.GetBytes(response), token);
 		});
 
 		try
 		{
 			Assert.Equal(expected, await Program.ShutdownAsync("127.0.0.1", port));
-			await server.WaitAsync(TimeSpan.FromSeconds(5));
+			await server;
 		}
 		finally
 		{
@@ -381,7 +392,7 @@ public class ServiceConsoleModeTests
 				args.AddRange(new[] { "-host", "localhost" });
 
 			using var process = Start(args.ToArray());
-			await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+			await WaitForExitAsync(process);
 			Assert.Equal(0, process.ExitCode);
 			Assert.Contains("registered", await process.StandardOutput.ReadToEndAsync());
 			Assert.NotNull(host.Devices.Find("vm"));
@@ -410,7 +421,7 @@ public class ServiceConsoleModeTests
 			using var host = LabHost.Start(new LabOptions(Path.Combine(root, "home"), 0, "::1", null, false));
 			using var process = Start("-console", "-host", "localhost", "-port", host.BoundPort.ToString(), "-script", script);
 
-			await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+			await WaitForExitAsync(process);
 			Assert.Equal(0, process.ExitCode);
 			Assert.Contains("OK devices=0", await process.StandardOutput.ReadToEndAsync());
 		}
@@ -436,17 +447,17 @@ public class ServiceConsoleModeTests
 
 		try
 		{
-			using var socket = await listener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(10));
+			using var socket = await session.AcceptAsync(listener);
 			using var reader = new StreamReader(socket.GetStream());
 			using var writer = new StreamWriter(socket.GetStream()) { AutoFlush = true };
-			await writer.WriteLineAsync("* lab ready tool=Lab version=1 instance=test home=home port=" + port);
-			Assert.Equal("run device=vm", await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
+			await session.WriteLineAsync(writer, "* lab ready tool=Lab version=1 instance=test home=home port=" + port);
+			Assert.Equal("run device=vm", await session.ReadLineAsync(reader));
 
 			if (expected != 2)
-				await writer.WriteLineAsync("OK device=vm run=1 started");
+				await session.WriteLineAsync(writer, "OK device=vm run=1 started");
 
-			await writer.WriteLineAsync(response);
-			await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+			await session.WriteLineAsync(writer, response);
+			await WaitForExitAsync(process);
 			Assert.Equal(expected, process.ExitCode);
 			Assert.Contains(response, await process.StandardOutput.ReadToEndAsync());
 		}
@@ -480,7 +491,7 @@ public class ServiceConsoleModeTests
 
 			using var process = Start(args.ToArray());
 			await process.StandardInput.WriteLineAsync(command);
-			await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+			await WaitForExitAsync(process);
 			Assert.Equal(0, process.ExitCode);
 			Assert.Contains("(connected)", await process.StandardOutput.ReadToEndAsync());
 			Assert.False(host.Completion.IsCompleted);

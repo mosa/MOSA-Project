@@ -1,12 +1,20 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Net.Sockets;
+using Mosa.TestSupport;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Mosa.Utility.Lab.xUnit;
 
-public class RegistryCommandTests
+public sealed class RegistryCommandTests : IDisposable
 {
+	private readonly SocketTestSession session;
+
+	public RegistryCommandTests(ITestOutputHelper output) => session = new SocketTestSession(output.WriteLine);
+
+	public void Dispose() => session.DisposeAsync().AsTask().GetAwaiter().GetResult();
+
 	[Fact]
 	public async Task CategoryUnregisterRemovesOnlyIdleMatchingDevices()
 	{
@@ -18,10 +26,9 @@ public class RegistryCommandTests
 			using var client = await Connect(host.BoundPort);
 			using var other = await Connect(host.BoundPort);
 
-			Assert.Equal(new[] { "OK device=leased mac=52-54-00-aa-00-31 registered" }, await client.Command("register name=leased mac=52-54-00-aa-00-31 kind=virtual-qemu platform=x86"));
+			Assert.Equal("OK device=leased mac=52-54-00-aa-00-31 registered", (await other.Command("register name=leased mac=52-54-00-aa-00-31 kind=virtual-qemu platform=x86"))[^1]);
 			Assert.Equal(new[] { "OK device=free mac=52-54-00-aa-00-32 registered" }, await client.Command("register name=free mac=52-54-00-aa-00-32 kind=virtual-qemu platform=x86"));
 			Assert.Equal(new[] { "OK device=physical mac=18-03-73-4b-8e-32 registered" }, await client.Command("register name=physical mac=18-03-73-4b-8e-32 kind=physical platform=x64"));
-			Assert.Equal(new[] { "OK selected=leased" }, await other.Command("select leased"));
 
 			Assert.Equal(new[]
 			{
@@ -110,19 +117,19 @@ public class RegistryCommandTests
 			var device = host.Devices.Register(config);
 			var owner = new Session(host, new MemoryStream(), new MemoryStream(), 1);
 			using var other = new Session(host, new MemoryStream(), new MemoryStream(), 2);
-			Assert.True(device.TryAcquireLease(owner, false, out _));
+			Assert.True(device.TryAcquireLease(owner, out _));
 
 			device.ActiveRun = new Run { Id = "run-1", Device = device, Owner = owner };
 			owner.Dispose();
 
 			Assert.True(device.IsLeased);
 			Assert.Same(owner, device.LeaseHolder);
-			Assert.False(device.TryAcquireLease(other, false, out var busyDetail));
+			Assert.False(device.TryAcquireLease(other, out var busyDetail));
 			Assert.Contains("run-1", busyDetail);
 
 			device.ActiveRun = null;
 			Assert.False(device.IsLeased);
-			Assert.True(device.TryAcquireLease(other, false, out _));
+			Assert.True(device.TryAcquireLease(other, out _));
 		}
 		finally
 		{
@@ -134,7 +141,7 @@ public class RegistryCommandTests
 	[Theory]
 	[InlineData(true)]
 	[InlineData(false)]
-	public async Task TcpDisconnectImmediatelyReleasesSessionLease(bool bySelection)
+	public async Task TcpDisconnectImmediatelyReleasesSessionLease(bool byRegistration)
 	{
 		var home = Path.GetFullPath(Path.Combine("bin", "MosaLab-" + Guid.NewGuid().ToString("N")));
 
@@ -143,15 +150,19 @@ public class RegistryCommandTests
 			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true));
 			using var owner = await Connect(host.BoundPort);
 			using var other = await Connect(host.BoundPort);
-			Assert.StartsWith("OK", (await owner.Command("register name=vm kind=virtual-qemu platform=x86"))[^1]);
-			Assert.StartsWith("OK", (await owner.Command(bySelection ? "select vm" : "boot-options device=vm test=1"))[^1]);
+			DeviceConfig.TryParse("name=vm\nmac=52-54-00-aa-00-61\nkind=virtual-qemu\nplatform=x86\n", out var config, out _);
+
+			if (!byRegistration)
+				host.Devices.Register(config);
+
+			Assert.StartsWith("OK", (await owner.Command(byRegistration ? "register name=vm kind=virtual-qemu platform=x86" : "boot-options device=vm test=1"))[^1]);
 			var device = host.Devices.Find("vm");
 			var session = device.LeaseHolder;
 			Assert.NotNull(session);
 			Assert.StartsWith("ERR device-busy", (await other.Command("boot-options device=vm blocked=1"))[^1]);
 
 			owner.Client.Client.Shutdown(SocketShutdown.Send);
-			Assert.Null(await owner.Reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
+			Assert.Null(await this.session.ReadLineAsync(owner.Reader));
 
 			Assert.Null(session.Selected);
 			Assert.Null(device.LeaseHolder);
@@ -182,7 +193,6 @@ public class RegistryCommandTests
 			var device = host.Devices.Find("vm");
 			var session = device.LeaseHolder;
 			Assert.True(session.IsFollowing(device));
-			device.ReleaseLease(session);
 
 			Assert.StartsWith("OK", (await client.Command(command))[^1]);
 
@@ -198,11 +208,9 @@ public class RegistryCommandTests
 	}
 
 	[Theory]
-	[InlineData("selection")]
-	[InlineData("activity")]
 	[InlineData("run")]
 	[InlineData("grace")]
-	public async Task SingleDeviceUnregisterRejectsOwnLease(string leaseKind)
+	public async Task UnregisterRejectsAnotherSessionsRunLease(string leaseKind)
 	{
 		var home = Path.GetFullPath(Path.Combine("bin", "MosaLab-" + Guid.NewGuid().ToString("N")));
 
@@ -210,28 +218,23 @@ public class RegistryCommandTests
 		{
 			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true));
 			using var client = await Connect(host.BoundPort);
+			using var other = await Connect(host.BoundPort);
 			Assert.StartsWith("OK", (await client.Command("register name=vm kind=virtual-qemu platform=x86"))[^1]);
-			Assert.StartsWith("OK", (await client.Command(leaseKind == "selection" ? "select vm" : "boot-options device=vm test=1"))[^1]);
 			var device = host.Devices.Find("vm");
 			var owner = device.LeaseHolder;
 			var clock = new LeaseTestClock();
 			device.LeaseClock = clock;
+			device.ActiveRun = new Run { Id = "test-run", Device = device, Owner = owner };
 
-			if (leaseKind is "run" or "grace")
+			if (leaseKind == "grace")
 			{
-				device.ActiveRun = new Run { Id = "test-run", Device = device, Owner = owner };
-
-				if (leaseKind == "grace")
-				{
-					device.ActiveRun.Finished = true;
-					device.CompleteRunLease(device.ActiveRun);
-					device.ActiveRun = null;
-					device.ReleaseLease(owner);
-				}
+				device.ActiveRun.Finished = true;
+				device.CompleteRunLease(device.ActiveRun);
+				device.ActiveRun = null;
+				device.ReleaseLease(owner);
 			}
 
-			Assert.Same(owner, device.LeaseHolder);
-			Assert.StartsWith("ERR device-busy", (await client.Command("unregister device=vm"))[^1]);
+			Assert.StartsWith("ERR device-busy", (await other.Command("unregister device=vm"))[^1]);
 			Assert.Same(device, host.Devices.Find("vm"));
 			Assert.True(File.Exists(device.DeviceFilePath));
 
@@ -239,7 +242,7 @@ public class RegistryCommandTests
 			device.ReleaseLease(owner);
 			clock.Advance(device.RunLeaseGracePeriod);
 
-			Assert.Equal(new[] { "OK device=vm unregistered" }, await client.Command("unregister device=vm"));
+			Assert.Equal("OK device=vm unregistered", (await other.Command("unregister device=vm"))[^1]);
 			Assert.Null(host.Devices.Find("vm"));
 		}
 		finally
@@ -258,6 +261,7 @@ public class RegistryCommandTests
 		{
 			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true));
 			using var owner = new Session(host, new MemoryStream(), new MemoryStream(), 1);
+			using var other = new Session(host, new MemoryStream(), new MemoryStream(), 2);
 			Assert.True(DeviceConfig.TryParse("name=vm\nmac=52-54-00-aa-02-01\nkind=virtual-qemu\nplatform=x86\n", out var config, out var error), error);
 
 			for (var i = 0; i < 50; i++)
@@ -267,12 +271,12 @@ public class RegistryCommandTests
 				var acquire = Task.Run(() =>
 				{
 					start.Wait();
-					return device.TryAcquireLease(owner, true, out _);
+					return device.TryAcquireLease(owner, out _);
 				});
 				var unregister = Task.Run(() =>
 				{
 					start.Wait();
-					return host.Devices.UnregisterCategory("all");
+					return host.Devices.UnregisterCategory("all", other);
 				});
 
 				start.Set();
@@ -286,13 +290,13 @@ public class RegistryCommandTests
 					Assert.Same(device, host.Devices.Find("vm"));
 					Assert.True(File.Exists(device.DeviceFilePath));
 					device.ReleaseLease(owner);
-					Assert.True(host.Devices.TryUnregisterIdle(device));
+					Assert.True(host.Devices.TryUnregisterIdle(device, other));
 				}
 				else
 				{
 					Assert.Same(device, Assert.Single(removed));
 					Assert.Null(host.Devices.Find("vm"));
-					Assert.False(device.TryAcquireLease(owner, true, out _));
+					Assert.False(device.TryAcquireLease(owner, out _));
 				}
 			}
 		}
@@ -364,7 +368,7 @@ public class RegistryCommandTests
 			device.RunLeaseGracePeriod = TimeSpan.FromSeconds(5);
 			using var owner = new Session(host, new MemoryStream(), new MemoryStream(), 1);
 			using var other = new Session(host, new MemoryStream(), new MemoryStream(), 2);
-			Assert.True(device.TryAcquireLease(owner, false, out _));
+			Assert.True(device.TryAcquireLease(owner, out _));
 			var run = new Run { Id = "completed-run", Device = device, Owner = owner };
 			device.ActiveRun = run;
 
@@ -380,9 +384,9 @@ public class RegistryCommandTests
 
 			Assert.True(device.IsLeased);
 			Assert.Same(owner, device.LeaseHolder);
-			Assert.False(device.TryAcquireLease(other, false, out var detail));
+			Assert.False(device.TryAcquireLease(other, out var detail));
 			Assert.Contains("completion grace", detail);
-			Assert.Empty(host.Devices.UnregisterCategory("all"));
+			Assert.Empty(host.Devices.UnregisterCategory("all", other));
 			clock.Advance(TimeSpan.FromSeconds(4));
 			Assert.True(device.IsLeased);
 
@@ -390,7 +394,7 @@ public class RegistryCommandTests
 
 			Assert.False(device.IsLeased);
 			Assert.Null(device.LeaseHolder);
-			Assert.True(device.TryAcquireLease(other, false, out _));
+			Assert.True(device.TryAcquireLease(other, out _));
 		}
 		finally
 		{
@@ -411,7 +415,7 @@ public class RegistryCommandTests
 			var device = host.Devices.Register(config);
 			using var owner = new Session(host, new MemoryStream(), new MemoryStream(), 1);
 			using var other = new Session(host, new MemoryStream(), new MemoryStream(), 2);
-			Assert.True(device.TryAcquireLease(owner, false, out _));
+			Assert.True(device.TryAcquireLease(owner, out _));
 			device.ActiveRun = new Run { Id = "failed-start", Device = device, Owner = owner };
 
 			device.ActiveRun.Finished = true;
@@ -420,7 +424,7 @@ public class RegistryCommandTests
 
 			Assert.False(device.IsLeased);
 			Assert.Null(device.LeaseHolder);
-			Assert.True(device.TryAcquireLease(other, false, out _));
+			Assert.True(device.TryAcquireLease(other, out _));
 		}
 		finally
 		{
@@ -445,7 +449,7 @@ public class RegistryCommandTests
 			var image = DeviceImage.Load(device.Folder);
 			using var owner = new Session(host, new MemoryStream(), new MemoryStream(), 1);
 			using var other = new Session(host, new MemoryStream(), new MemoryStream(), 2);
-			Assert.True(device.TryAcquireLease(owner, false, out _));
+			Assert.True(device.TryAcquireLease(owner, out _));
 
 			var exception = Assert.Throws<LabException>(() => host.BeginRun(owner, device, "failed-start", "token", 30, null, null, image));
 			Assert.Equal("bad-config", exception.Code);
@@ -454,7 +458,7 @@ public class RegistryCommandTests
 
 			Assert.False(device.IsLeased);
 			Assert.Null(device.LeaseHolder);
-			Assert.True(device.TryAcquireLease(other, false, out _));
+			Assert.True(device.TryAcquireLease(other, out _));
 		}
 		finally
 		{
@@ -472,15 +476,15 @@ public class RegistryCommandTests
 		public void Advance(TimeSpan duration) => now += duration;
 	}
 
-	private static async Task<LabConnection> Connect(int port)
+	private async Task<LabConnection> Connect(int port)
 	{
 		var client = new TcpClient();
 
 		try
 		{
-			await client.ConnectAsync("127.0.0.1", port);
-			var connection = new LabConnection(client);
-			Assert.StartsWith("* lab ready", await connection.Reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
+			await session.ConnectLabAsync(client, port);
+			var connection = new LabConnection(session, client);
+			Assert.StartsWith("* lab ready", await session.ReadLineAsync(connection.Reader));
 			return connection;
 		}
 		catch
@@ -492,8 +496,11 @@ public class RegistryCommandTests
 
 	private sealed class LabConnection : IDisposable
 	{
-		public LabConnection(TcpClient client)
+		private readonly SocketTestSession session;
+
+		public LabConnection(SocketTestSession session, TcpClient client)
 		{
+			this.session = session;
 			Client = client;
 			Reader = new StreamReader(client.GetStream());
 			Writer = new StreamWriter(client.GetStream()) { AutoFlush = true };
@@ -507,13 +514,18 @@ public class RegistryCommandTests
 
 		public async Task<string[]> Command(string line)
 		{
-			await Writer.WriteLineAsync(line);
+			await session.WriteLineAsync(Writer, line);
 			var lines = new List<string>();
 
 			while (true)
 			{
-				var reply = await Reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5));
+				var reply = await session.ReadLineAsync(Reader);
 				Assert.NotNull(reply);
+
+				// Asynchronous events are not part of the reply.
+				if (reply.StartsWith('*'))
+					continue;
+
 				lines.Add(reply);
 
 				if (reply.StartsWith("OK") || reply.StartsWith("ERR"))

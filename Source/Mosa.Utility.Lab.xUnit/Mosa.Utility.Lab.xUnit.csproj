@@ -25,6 +25,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<Compile Include="..\TestSupport\*.cs" Link="TestSupport\%(Filename)%(Extension)" />
 		<ProjectReference Include="..\Mosa.Utility.Lab\Mosa.Utility.Lab.csproj" />
 		<ProjectReference Include="..\Mosa.Tool.Lab\Mosa.Tool.Lab.csproj" />
 	</ItemGroup>

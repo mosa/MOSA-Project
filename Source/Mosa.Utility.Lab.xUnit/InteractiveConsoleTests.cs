@@ -1,13 +1,21 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using Mosa.TestSupport;
 using Mosa.Tool.Lab;
 using Mosa.Utility.Lab;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Mosa.Utility.Lab.xUnit;
 
-public class InteractiveConsoleTests
+public sealed class InteractiveConsoleTests : IDisposable
 {
+	private readonly SocketTestSession sockets;
+
+	public InteractiveConsoleTests(ITestOutputHelper output) => sockets = new SocketTestSession(output.WriteLine);
+
+	public void Dispose() => sockets.DisposeAsync().AsTask().GetAwaiter().GetResult();
+
 	private static readonly string[] Devices =
 	{
 		"# device=alpha mac=02:00:00:00:00:01 kind=physical state=running image=mosa-x64 activity=Debugging",
@@ -151,7 +159,7 @@ public class InteractiveConsoleTests
 	[Theory]
 	[InlineData('o', "power device=alpha on")]
 	[InlineData('f', "power device=alpha off")]
-	[InlineData('c', "power device=alpha cycle")]
+	[InlineData('y', "power device=alpha cycle")]
 	[InlineData('w', "wake device=alpha")]
 	[InlineData('d', "shutdown device=alpha")]
 	[InlineData('b', "reboot device=alpha")]
@@ -171,11 +179,52 @@ public class InteractiveConsoleTests
 		var model = new ConsoleModel("localhost", 4100);
 		var keys = new KeyDispatcher(model);
 
-		foreach (var key in "ofcwdbxra")
+		foreach (var key in "ofycwdbxra")
 			Assert.Equal(ConsoleAction.None, keys.Dispatch(Char(key)));
 
-		Assert.Equal(9, model.Log.Count);
+		Assert.Equal(10, model.Log.Count);
 		Assert.Equal(ConsoleActionKind.Refresh, keys.Dispatch(Char('s')).Kind);
+	}
+
+	[Fact]
+	public void Keys_CloneAsksForTheSelectedDevice()
+	{
+		var action = new KeyDispatcher(CreateModel()).Dispatch(Char('c'));
+
+		Assert.Equal(new ConsoleAction(ConsoleActionKind.Clone, "alpha"), action);
+	}
+
+	[Theory]
+	[InlineData("", "alpha-1")]
+	[InlineData("alpha-1", "alpha-2")]
+	[InlineData("alpha-1 alpha-2", "alpha-3")]
+	public void CloneNaming_PicksTheFirstUnusedSuffix(string existing, string expected)
+	{
+		var sent = new List<string>();
+		var taken = existing.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
+
+		CloneNaming.Clone("alpha", taken, line =>
+		{
+			sent.Add(line);
+			return "OK";
+		});
+
+		Assert.Equal($"clone device=alpha name={expected}", Assert.Single(sent));
+	}
+
+	[Fact]
+	public void CloneNaming_RetriesPastANameTakenMidClone()
+	{
+		var sent = new List<string>();
+
+		var reply = CloneNaming.Clone("alpha", new HashSet<string>(), line =>
+		{
+			sent.Add(line);
+			return sent.Count == 1 ? "ERR already-registered Device name alpha-1 is already registered." : "OK";
+		});
+
+		Assert.Equal("OK", reply);
+		Assert.Equal(new[] { "clone device=alpha name=alpha-1", "clone device=alpha name=alpha-2" }, sent);
 	}
 
 	[Fact]
@@ -394,34 +443,36 @@ public class InteractiveConsoleTests
 
 		try
 		{
-			var server = Task.Run(() =>
+			var server = sockets.RunAsync("scripted lab server", async token =>
 			{
-				var connection = listener.AcceptTcpClient();
+				var connection = await sockets.AcceptAsync(listener);
+				sockets.Log($"[Test] Peer connected on {listener.LocalEndpoint}.");
 				var stream = connection.GetStream();
-				stream.Write("* lab ready instance=test\n"u8);
-				new StreamReader(stream).ReadLine();
-				stream.Write("OK status\n* device=alpha activity=cleared\n"u8);
+				await stream.WriteAsync("* lab ready instance=test\n"u8.ToArray(), token);
+				await sockets.ReadLineAsync(new StreamReader(stream));
+				await stream.WriteAsync("OK status\n* device=alpha activity=cleared\n"u8.ToArray(), token);
 				return connection;
 			});
 
-			using var client = new LabClient("127.0.0.1", ((System.Net.IPEndPoint)listener.LocalEndpoint).Port);
+			var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+			using var client = await sockets.RunBlockingAsync("lab client connect", () => new LabClient("127.0.0.1", port));
 			var order = new System.Collections.Concurrent.ConcurrentQueue<string>();
-			using var raised = new ManualResetEventSlim();
+			var raised = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
 			client.LineReceived += line =>
 			{
 				order.Enqueue(line);
-				raised.Set();
+				raised.TrySetResult();
 			};
 
-			client.Execute("status", reply =>
+			await sockets.RunBlockingAsync("status command", () => client.Execute("status", reply =>
 			{
 				// Give a wrongly ordered event every chance to overtake.
 				Thread.Sleep(50);
 				order.Enqueue(reply[^1]);
-			});
+			}));
 
-			Assert.True(raised.Wait(TimeSpan.FromSeconds(10)));
+			await sockets.RunAsync("event after reply", token => raised.Task.WaitAsync(token));
 			Assert.Equal(new[] { "OK status", "* device=alpha activity=cleared" }, order.ToArray());
 			(await server).Dispose();
 		}
@@ -443,43 +494,50 @@ public class InteractiveConsoleTests
 
 		void Pump(Func<bool> done)
 		{
-			var deadline = DateTime.UtcNow.AddSeconds(20);
-
-			while (!done())
+			sockets.RunAsync($"console update on port {port}", token =>
 			{
-				Assert.True(DateTime.UtcNow < deadline, string.Join("\n", model.Log.Select(entry => entry.Text)));
+				while (!done())
+				{
+					if (token.IsCancellationRequested)
+						sockets.Log(string.Join("\n", model.Log.Select(entry => entry.Text)));
 
-				while (updates.TryDequeue(out var update))
-					update();
+					token.ThrowIfCancellationRequested();
 
-				model.EnsureSelection();
-				Thread.Sleep(10);
-			}
+					while (updates.TryDequeue(out var update))
+						update();
+
+					model.EnsureSelection();
+					Thread.Sleep(10);
+				}
+
+				return Task.CompletedTask;
+			}).GetAwaiter().GetResult();
 		}
 
 		try
 		{
-			using var other = new LabClient("127.0.0.1", port);
+			sockets.Log($"[Test] Lab host listening on port {port}.");
+			using var other = sockets.Run("lab client connect", () => new LabClient("127.0.0.1", port));
 
-			other.Register("alpha", new Dictionary<string, string> { ["mac"] = "02:00:00:00:00:01" });
+			sockets.Run("device registration", () => other.Register("alpha", new Dictionary<string, string> { ["mac"] = "02:00:00:00:00:01" }));
 
 			using var session = new ConsoleSession(model, keys, updates.Enqueue);
 
-			Assert.True(session.TryConnect());
+			Assert.True(sockets.Run("console connect", () => session.TryConnect()));
 			session.Start();
 			Pump(() => model.Connected && model.Find("alpha") != null);
 			session.Select(model.SelectedName);
 			session.Send("status", model.SelectedName);
 			Pump(() => model.Log.Any(entry => entry.Text == "OK status"));
 
-			other.Select(null);
+			sockets.Run("deselect", () => other.Select(null));
 			session.Send("select none", model.SelectedName);
 			Pump(() => model.Log.Any(entry => entry.Text == "OK selected=none"));
 
-			other.SetActivity("alpha", "Testing", "from elsewhere");
+			sockets.Run("set activity", () => other.SetActivity("alpha", "Testing", "from elsewhere"));
 			Pump(() => model.Find("alpha").ActivityDescription == "from elsewhere");
 
-			other.ClearActivity("alpha");
+			sockets.Run("clear activity", () => other.ClearActivity("alpha"));
 			Pump(() => model.Find("alpha").Activity == null);
 
 			host.Dispose();

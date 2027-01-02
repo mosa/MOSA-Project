@@ -102,6 +102,10 @@ internal static class InteractiveConsole
 						session.Send(action.Command, model.SelectedName);
 						break;
 
+					case ConsoleActionKind.Clone:
+						session.Clone(action.Command);
+						break;
+
 					case ConsoleActionKind.Refresh:
 						session.Refresh();
 						break;

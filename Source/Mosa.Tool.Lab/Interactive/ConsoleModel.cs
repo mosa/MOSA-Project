@@ -127,6 +127,8 @@ internal sealed class ConsoleModel
 		=> Devices.FirstOrDefault(device => device.Name == name)
 			?? Devices.FirstOrDefault(device => string.Equals(device.Mac, name, StringComparison.OrdinalIgnoreCase));
 
+	public void DropScrollback(string device) => scrollbacks.Remove(device);
+
 	public Scrollback ScrollbackFor(string device)
 	{
 		if (!scrollbacks.TryGetValue(device, out var scrollback))
@@ -458,8 +460,6 @@ internal sealed class ConsoleModel
 		{
 			if (lease == "granted" && device.ServiceState == "free")
 				device.ServiceState = "leased";
-			else if (lease == "lapsed" && device.ServiceState == "leased")
-				device.ServiceState = "free";
 		}
 		else if (line.Contains($" absent reason=", StringComparison.Ordinal))
 		{

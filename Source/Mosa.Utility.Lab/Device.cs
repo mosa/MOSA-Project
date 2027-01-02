@@ -12,13 +12,10 @@ public sealed class Device
 	private DateTime deviceFileWriteTime;
 
 	private Session leaseHolder;
-	private DateTimeOffset leaseLastActivity;
-	private bool leaseBySelection;
 	private Run activeRun;
 	private Session runLeaseHolder;
 	private DateTimeOffset runLeaseExpires;
 	private DeviceActivity activity;
-	private bool activityLapsed;
 
 	internal ITimer PowerOffTimer { get; set; }
 
@@ -200,16 +197,24 @@ public sealed class Device
 		deviceFileWriteTime = File.GetLastWriteTimeUtc(DeviceFilePath);
 	}
 
-	// Lease state (spec 15.2): alive while the holding session is
-	// active or the device is its selected target. An activity-held
-	// lease lapses after the inactivity window; a selection-held
-	// lease ends when the selection moves or the connection drops.
+	// The session that owns this device (spec 15.2): claimed by registering
+	// or first mutating use, held until that session disconnects.
+	internal Session Owner
+	{
+		get
+		{
+			lock (LeaseLock)
+				return leaseHolder;
+		}
+	}
+
+	// The owner, or the session a run's own lease belongs to.
 	public Session LeaseHolder
 	{
 		get
 		{
 			lock (LeaseLock)
-				return RunLeaseHolder ?? (IsLeased ? leaseHolder : null);
+				return RunLeaseHolder ?? leaseHolder;
 		}
 	}
 
@@ -218,25 +223,7 @@ public sealed class Device
 		get
 		{
 			lock (LeaseLock)
-			{
-				if (!PowerAction.IsCompleted || ActiveRun != null || RunLeaseHolder != null)
-					return true;
-
-				if (leaseHolder == null)
-					return false;
-
-				if (!leaseBySelection && DateTimeOffset.Now - leaseLastActivity > LeaseWindow)
-				{
-					// Remembered so the same session re-acquiring cannot revive its activity.
-					if (activity?.Owner == leaseHolder)
-						activityLapsed = true;
-
-					leaseHolder = null;
-					return false;
-				}
-
-				return true;
-			}
+				return !PowerAction.IsCompleted || ActiveRun != null || LeaseHolder != null;
 		}
 	}
 
@@ -246,17 +233,14 @@ public sealed class Device
 		get
 		{
 			lock (LeaseLock)
-				return activity != null && !HasActivityLapsed() ? activity : null;
+				return activity;
 		}
 	}
 
 	internal void SetActivity(DeviceActivity value)
 	{
 		lock (LeaseLock)
-		{
 			activity = value;
-			activityLapsed = false;
-		}
 	}
 
 	// Removes the activity, optionally only when owned by the given session.
@@ -273,69 +257,44 @@ public sealed class Device
 		}
 	}
 
-	internal DeviceActivity TakeLapsedActivity()
+	// Why the session may not mutate this device, or null when it may.
+	internal string BusyDetail(Session session)
 	{
 		lock (LeaseLock)
-			return activity != null && HasActivityLapsed() ? TakeActivity() : null;
+		{
+			if (Unregistered)
+				return $"device {Name} is no longer registered.";
+
+			if (!PowerAction.IsCompleted)
+				return $"device {Name} is shutting down.";
+
+			var runHolder = RunLeaseHolder;
+
+			if (runHolder != null && runHolder != session)
+			{
+				return ActiveRun is { } run
+					? $"device {Name} is busy: run={run.Id}."
+					: $"device {Name} is busy in its run completion grace period.";
+			}
+
+			return leaseHolder != null && leaseHolder != session ? $"device {Name} is owned by another session." : null;
+		}
 	}
 
-	// LeaseHolder goes first: evaluating it is what observes an inactivity lapse.
-	private bool HasActivityLapsed() => LeaseHolder != activity.Owner || activityLapsed;
-
-	// Set by the host from lab.txt; one minute until then.
-	internal TimeSpan LeaseWindow { get; set; } = TimeSpan.FromMinutes(1);
-
-	public bool TryAcquireLease(Session holder, bool bySelection, out string busyDetail)
+	public bool TryAcquireLease(Session holder, out string busyDetail)
 	{
 		lock (powerLock)
 			lock (LeaseLock)
 			{
-				busyDetail = null;
+				// A command still in flight after its disconnect must not claim.
+				busyDetail = holder.Ended ? "the session has ended." : BusyDetail(holder);
 
-				if (Unregistered)
-				{
-					busyDetail = $"device {Name} is no longer registered.";
+				if (busyDetail != null)
 					return false;
-				}
-
-				if (!PowerAction.IsCompleted)
-				{
-					busyDetail = $"device {Name} is shutting down.";
-					return false;
-				}
-
-				var runHolder = RunLeaseHolder;
-
-				if (runHolder != null && runHolder != holder)
-				{
-					busyDetail = ActiveRun is { } run
-						? $"device {Name} is running run {run.Id}."
-						: $"device {Name} is busy; its run completion grace lapses at {runLeaseExpires:HH:mm:ss}.";
-					return false;
-				}
-
-				if (IsLeased && leaseHolder != holder && runHolder != holder)
-				{
-					busyDetail = leaseBySelection
-						? $"device {Name} is held by another session's selection."
-						: $"device {Name} is busy; its lease lapses at {leaseLastActivity + LeaseWindow:HH:mm:ss}.";
-					return false;
-				}
 
 				leaseHolder = holder;
-				leaseBySelection = bySelection;
-				leaseLastActivity = DateTimeOffset.Now;
 				return true;
 			}
-	}
-
-	public void TouchLease(Session holder)
-	{
-		lock (LeaseLock)
-		{
-			if (leaseHolder == holder)
-				leaseLastActivity = DateTimeOffset.Now;
-		}
 	}
 
 	public void ReleaseLease(Session holder)
@@ -343,17 +302,6 @@ public sealed class Device
 		lock (LeaseLock)
 		{
 			if (leaseHolder == holder)
-				leaseHolder = null;
-		}
-	}
-
-	// Releases only a selection-held lease (the selection moved);
-	// an activity-held lease survives reselection.
-	public void ReleaseSelectionLease(Session holder)
-	{
-		lock (LeaseLock)
-		{
-			if (leaseHolder == holder && leaseBySelection)
 				leaseHolder = null;
 		}
 	}

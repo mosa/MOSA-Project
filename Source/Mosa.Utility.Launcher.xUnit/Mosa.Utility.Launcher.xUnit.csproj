@@ -20,5 +20,6 @@
 	</ItemGroup>
 	<ItemGroup>
 		<Compile Include="..\Mosa.Utility.Launcher\QemuMicrovmSettings.cs" Link="QemuMicrovmSettings.cs" />
+		<Compile Include="..\TestSupport\*.cs" Link="TestSupport\%(Filename)%(Extension)" />
 	</ItemGroup>
 </Project>

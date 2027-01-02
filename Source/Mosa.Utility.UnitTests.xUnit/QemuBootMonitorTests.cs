@@ -1,16 +1,23 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Diagnostics;
+using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
 using System.Text.Json;
+using Mosa.TestSupport;
 using Mosa.Utility.UnitTests;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Mosa.Utility.UnitTests.xUnit;
 
 public class QemuBootMonitorTests
 {
+	private readonly ITestOutputHelper output;
+
+	public QemuBootMonitorTests(ITestOutputHelper output) => this.output = output;
+
 	private static readonly Type MonitorType = typeof(UnitTestEngine).Assembly.GetType("Mosa.Utility.UnitTests.QemuBootMonitor", throwOnError: true);
 
 	[Fact]
@@ -35,20 +42,22 @@ public class QemuBootMonitorTests
 		MonitorType.GetMethod("Configure").Invoke(monitor, [startInfo]);
 		Assert.StartsWith("-snapshot -qmp tcp:127.0.0.1:", startInfo.Arguments);
 		var port = int.Parse(startInfo.Arguments[(startInfo.Arguments.LastIndexOf(':') + 1)..]);
-		using var client = new TcpClient { ReceiveTimeout = 5000, SendTimeout = 5000 };
-		client.Connect("127.0.0.1", port);
+		await using var session = new SocketTestSession(output.WriteLine);
+		using var client = new TcpClient();
+		await session.ConnectAsync(client, new IPEndPoint(IPAddress.Loopback, port));
+		session.Log($"[Test] QMP client connected to {client.Client.RemoteEndPoint}.");
 		using var stream = client.GetStream();
 		using var reader = new StreamReader(stream);
 		using var writer = new StreamWriter(stream) { AutoFlush = true };
-		writer.WriteLine("{\"QMP\":{}}");
-		using var finalResponseWritten = new ManualResetEventSlim();
+		await WriteLine(session, writer, "{\"QMP\":{}}");
+		var finalResponseWritten = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 		var messages = new List<string>();
 		var report = Task.Factory.StartNew(() => MonitorType.GetMethod("Report").Invoke(monitor, [(OutputStatusDelegate)(message =>
 		{
 			messages.Add(message);
 			var isFinalResponse = (!hasVgaConsole && message == "  EIP=00501234") || (hasVgaConsole && message == "  Boot");
-			if (isFinalResponse && !finalResponseWritten.Wait(TimeSpan.FromSeconds(5)))
-				throw new TimeoutException("Timed out waiting for the final QMP response to be written");
+			if (isFinalResponse)
+				session.RunAsync("final QMP response write", token => finalResponseWritten.Task.WaitAsync(token)).GetAwaiter().GetResult();
 		})]), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 		var commands = new List<string>();
 		var monitorCommands = new List<string>();
@@ -56,17 +65,17 @@ public class QemuBootMonitorTests
 		for (var index = 0; index < (hasVgaConsole ? 4 : 3); index++)
 		{
 			var response = responses[index];
-			var command = reader.ReadLine();
+			var command = await session.ReadLineAsync(reader);
 			using var json = JsonDocument.Parse(command);
 			commands.Add(json.RootElement.GetProperty("execute").GetString());
 			if (json.RootElement.GetProperty("arguments").TryGetProperty("command-line", out var monitorCommand))
 				monitorCommands.Add(monitorCommand.GetString());
-			writer.WriteLine("{\"event\":\"RESUME\"}");
-			writer.WriteLine(JsonSerializer.Serialize(new Dictionary<string, object> { ["return"] = response }));
+			await WriteLine(session, writer, "{\"event\":\"RESUME\"}");
+			await WriteLine(session, writer, JsonSerializer.Serialize(new Dictionary<string, object> { ["return"] = response }));
 			if (index == (hasVgaConsole ? 3 : 2))
-				finalResponseWritten.Set();
+				finalResponseWritten.SetResult();
 		}
-		await report.WaitAsync(TimeSpan.FromSeconds(5));
+		await session.RunAsync("monitor report", token => report.WaitAsync(token));
 
 		Assert.Equal(new[] { "qmp_capabilities", "query-status", "human-monitor-command", "human-monitor-command" }.Take(hasVgaConsole ? 4 : 3), commands);
 		Assert.Equal(new[] { "info registers", "xp /2000xh 0xb8000" }.Take(hasVgaConsole ? 2 : 1), monitorCommands);
@@ -77,6 +86,9 @@ public class QemuBootMonitorTests
 		else
 			Assert.DoesNotContain("QEMU VGA console:", messages);
 	}
+
+	private static Task WriteLine(SocketTestSession session, StreamWriter writer, string line)
+		=> session.RunAsync("QMP send", token => writer.WriteLineAsync(line.AsMemory(), token));
 
 	[Fact]
 	public void MissingMonitorConnectionReportsAnError()

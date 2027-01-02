@@ -149,6 +149,20 @@ Standard xUnit tests exist in `Mosa.Compiler.Common.xUnit` and `Mosa.Compiler.Fr
 dotnet test Mosa.sln
 ```
 
+### TCP/UDP host-test reliability
+
+Apply these rules to all host unit tests that open TCP or UDP sockets, not just TFTP tests:
+
+- Reuse `Source\TestSupport\SocketTestSession.cs` instead of duplicating socket deadlines and readiness logic. Link `..\TestSupport\*.cs` into the test project's `Compile` items with `Link="TestSupport\%(Filename)%(Extension)"`; do not add test helpers to production projects.
+- Keep listeners bound to loopback port `0` and use their actual bound endpoints. Never reserve a port by opening a probe socket, closing it, and rebinding it. Preserve deliberate occupied-port and same-port reconnection tests.
+- Synchronize on actual readiness: a started TCP listener, a host's explicit readiness API, or `SocketTestSession.StartAsync` with a bound-endpoint callback. Do not parse log strings or use sleeps to infer readiness.
+- Use the session's cancellable `ConnectAsync`, `AcceptAsync`, `ReceiveAsync`, and `ReadLineAsync`, or `RunAsync` for other I/O and event waits. Pass its token into the underlying operation; `ReceiveAsync().WaitAsync(timeout)` alone does not cancel the receive. Keep explicit cancellation and timeout behavior in tests designed to verify it.
+- The session has a 10-second overall deadline and separately bounded server shutdown. Capture server/transport diagnostics and endpoints with `Log`, forwarding to `ITestOutputHelper.WriteLine` when available. Never log credentials, secret URLs, or sensitive payloads.
+- Dispose owned sockets and asynchronously dispose the session before deleting temporary server files. Observe server faults and cancel/finish pending operations; do not leave background receives or accepts alive after failure.
+- For TFTP, use `TftpTestClient` with a new client per transfer. It retransmits only the initial read request within the session deadline and pins the chosen transfer endpoint. Preserve packet, ordering, and content assertions; do not retry entire tests or TCP assertions.
+- Keep parsing and state-machine coverage socket-free where possible. Leave independent dynamic-port integration tests parallel; serialize only genuinely shared resources. Increasing timeouts or disabling parallelism is not a substitute for fixing lifecycle races.
+- Validate both success and failure paths when changing shared support, including cancellation of underlying I/O, startup/server faults, cleanup, and bounded UDP request retransmission.
+
 ### Bare-Metal Unit Tests (CI-style)
 
 The bare-metal unit tests are run by `Mosa.Utility.UnitTests.dll` which compiles and runs code in QEMU:

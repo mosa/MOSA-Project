@@ -4,17 +4,25 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 using Xunit;
+using Xunit.Abstractions;
+using Mosa.TestSupport;
 
 namespace Mosa.Utility.Lab.xUnit;
 
-public class PowerSwitchCommandTests
+public sealed class PowerSwitchCommandTests : IDisposable
 {
+	private readonly SocketTestSession sockets;
+
+	public PowerSwitchCommandTests(ITestOutputHelper output) => sockets = new SocketTestSession(output.WriteLine);
+
+	public void Dispose() => sockets.DisposeAsync().AsTask().GetAwaiter().GetResult();
+
 	[Fact]
 	public void WebhookCanBeDisposedImmediatelyAfterStartup()
 	{
 		for (var attempt = 0; attempt < 50; attempt++)
 		{
-			using var webhook = new Webhook();
+			using var webhook = new Webhook(sockets);
 			Assert.Empty(webhook.Requests);
 		}
 	}
@@ -83,7 +91,7 @@ public class PowerSwitchCommandTests
 	[Fact]
 	public async Task RemovedMappingUsesDeviceFallback()
 	{
-		using var webhook = new Webhook();
+		using var webhook = new Webhook(sockets);
 		using var fixture = new Fixture();
 		using var client = fixture.Connect();
 		await client.Command($"register power-switch name=bench kind=generic-webhook url-on={webhook.Url}switch-on url-off={webhook.Url}switch-off");
@@ -121,7 +129,7 @@ public class PowerSwitchCommandTests
 	[Fact]
 	public async Task DerivedMappingLocksDevicePowerButDirectPowerBypassesRuns()
 	{
-		using var webhook = new Webhook();
+		using var webhook = new Webhook(sockets);
 		using var fixture = new Fixture();
 		using var client = fixture.Connect();
 		Assert.StartsWith("OK", (await client.Command($"register power-switch name=bench kind=generic-webhook url-on={webhook.Url}on url-off={webhook.Url}off"))[^1]);
@@ -151,7 +159,7 @@ public class PowerSwitchCommandTests
 	[Fact]
 	public async Task DirectAllIncludesUnmappedSwitchesAndContinuesAfterFailure()
 	{
-		using var webhook = new Webhook();
+		using var webhook = new Webhook(sockets);
 		using var fixture = new Fixture();
 		using var client = fixture.Connect();
 		await client.Command("register power-switch name=a kind=generic-webhook url-on=http://127.0.0.1:1/on url-off=http://127.0.0.1:1/off");
@@ -232,6 +240,7 @@ public class PowerSwitchCommandTests
 
 	private sealed class Webhook : IDisposable
 	{
+		private readonly SocketTestSession sockets;
 		private readonly HttpListener listener = new HttpListener();
 		private readonly Task pump;
 		private bool stopping;
@@ -239,8 +248,10 @@ public class PowerSwitchCommandTests
 		internal string Url { get; }
 		internal ConcurrentQueue<string> Requests { get; } = new ConcurrentQueue<string>();
 
-		internal Webhook()
+		internal Webhook(SocketTestSession sockets)
 		{
+			this.sockets = sockets;
+
 			using var socket = new TcpListener(IPAddress.Loopback, 0);
 			socket.Start();
 			Url = $"http://127.0.0.1:{((IPEndPoint)socket.LocalEndpoint).Port}/";
@@ -248,6 +259,7 @@ public class PowerSwitchCommandTests
 			listener.Prefixes.Add(Url);
 			listener.Start();
 			pump = Pump();
+			sockets.Log($"[Test] Webhook listening on {Url}.");
 		}
 
 		private async Task Pump()
@@ -278,7 +290,7 @@ public class PowerSwitchCommandTests
 
 			try
 			{
-				pump.GetAwaiter().GetResult();
+				sockets.RunAsync("webhook pump stop", token => pump.WaitAsync(token)).GetAwaiter().GetResult();
 			}
 			finally
 			{

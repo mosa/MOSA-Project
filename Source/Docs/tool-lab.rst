@@ -117,6 +117,7 @@ Common commands include:
 * ``stage``: prepare the device's current artifact without booting.
 * ``run``: stage and start a run.
 * ``package``: create an image package from a device's current image.
+* ``clone``: copy a device registration and filed image under a new name.
 * ``power``: control device power.
 * ``unregister all``: unregister every idle device.
 * ``unregister virtual``: unregister idle virtual devices of every virtual kind.
@@ -125,9 +126,34 @@ Common commands include:
 * ``cleanup``: remove device folders that are not registered with the service.
 * ``shutdown``: stop the lab service and shut down running devices.
 
-Category unregister commands ignore devices that are leased or running. They
-never report or forcibly stop those devices. A separate, registered device
+Category unregister commands skip devices owned by another session and all
+running devices. They unregister every other idle device in the category,
+including devices owned by the issuing session. A separate, registered device
 folder is never removed by ``cleanup``.
+
+Cloning a device
+----------------
+
+Clone a selected device with::
+
+  clone name=test-vm-copy
+
+Or name the source explicitly::
+
+  clone device=test-vm name=test-vm-copy
+
+The clone copies the source's configuration and its whole filed ``image/``
+folder under a new name and MAC. A virtual QEMU clone receives a fresh unused
+``52:54:00`` MAC when ``mac=`` is omitted. Physical devices require an explicit
+``mac=``. Staged instances, run history, boot options, and runtime state are not
+copied. Running or changing the source does not affect an existing clone.
+
+Cloning does not claim or lease the new device. The cloning session's first
+mutating command on the clone claims it like any unowned device. A taken name
+or MAC is rejected as already registered.
+
+In the interactive console's devices view, ``c`` clones the selected device
+using a derived ``-n`` name. ``y`` performs a power cycle.
 
 Filing and staging
 ------------------
@@ -188,16 +214,30 @@ package in the device's folder. Its specification describes the partition
 layout and the kernel read back from the image; it is not the original build
 record. For Composer options and package names, see :doc:`tool-composer`.
 
-Leases and disconnects
-----------------------
+Ownership and disconnects
+-------------------------
 
-Device leases are implicit. Selecting a device or issuing a mutating command can
-lease it for the session. A session that disconnects drops its leases and
-selection immediately. A run retains its own lease until the run completes and
-its grace period ends, even if the console disconnects.
+A device is owned by at most one connected session. Registering a device makes
+the registering session its owner, including replacement and
+``if-missing=true`` registration of an existing device. The first mutating
+command on an unowned device also claims it for the issuing session. Selecting,
+reading, following a device, and streaming serial never claim ownership.
 
-A session that remains connected is subject to inactivity expiry if it stays
-silent; normal commands keep its leases active.
+Ownership lasts until the owner disconnects, the owner unregisters the idle
+device, or the lab stops. It does not lapse after inactivity and requires no
+renewal. A reconnected session owns no devices until it registers or mutates
+one again. A monitoring session can select, follow, and stream a device owned
+by someone else without taking ownership; its own mutating command for that
+device is refused as ``ERR device-busy``.
+
+A run's lease is separate from device ownership. It belongs to the run until
+completion plus its grace period, independent of the session that started it.
+Connected owner rules still apply to registration, replacement, unregister,
+and abort operations. A shared-switch power lock is active only for running
+devices; an idle owned device does not lock a switch mate.
+
+Scripts that stay idle may issue lightweight reads to confirm connection
+liveness. Those reads do not renew device ownership.
 
 Teardown
 --------

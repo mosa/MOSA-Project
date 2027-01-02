@@ -1,7 +1,9 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Net.Sockets;
+using Mosa.TestSupport;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Mosa.Utility.Lab.xUnit;
 
@@ -13,14 +15,19 @@ public sealed class ActivityTests : IDisposable
 	private readonly string home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
 	private readonly LabHost host;
 
-	public ActivityTests()
+	private readonly SocketTestSession session;
+
+	public ActivityTests(ITestOutputHelper output)
 	{
+		session = new SocketTestSession(output.WriteLine);
 		host = LabHost.Start(new LabOptions(home, 0, null, null, true));
+		session.Log($"[Test] Lab host listening on port {host.BoundPort}.");
 	}
 
 	public void Dispose()
 	{
 		host.Dispose();
+		session.DisposeAsync().AsTask().GetAwaiter().GetResult();
 
 		if (Directory.Exists(home))
 			Directory.Delete(home, true);
@@ -106,25 +113,6 @@ public sealed class ActivityTests : IDisposable
 	}
 
 	[Fact]
-	public async Task LeaseLapseClearsAndTheOwnerCannotReviveIt()
-	{
-		using var owner = await ConnectAndRegister();
-		using var follower = await Follow();
-		await owner.Command(Set);
-		await follower.ReadLine();
-
-		var device = host.Devices.Find("vm");
-		device.LeaseWindow = TimeSpan.FromMilliseconds(50);
-
-		Assert.Equal("* device=vm activity=cleared", await follower.ReadLine());
-		Assert.Equal("* device=vm activity=cleared", await owner.ReadLine());
-
-		device.LeaseWindow = TimeSpan.FromMinutes(1);
-		Assert.DoesNotContain(await owner.Command("boot-options device=vm a=1"), line => line.Contains("activity"));
-		Assert.Null(device.Activity);
-	}
-
-	[Fact]
 	public async Task RunCompletionDoesNotClear()
 	{
 		using var owner = await ConnectAndRegister();
@@ -162,13 +150,18 @@ public sealed class ActivityTests : IDisposable
 		await owner.Command("disable device=vm");
 		owner.Dispose();
 
-		await Task.Run(() =>
+		await session.RunAsync("lab client activity commands", token => Task.Run(() =>
 		{
 			using var client = new LabClient("127.0.0.1", host.BoundPort);
 			using var other = new LabClient("127.0.0.1", host.BoundPort);
 
-			// The disconnect that frees the first session's lease is asynchronous.
-			Assert.True(SpinWait.SpinUntil(() => !host.Devices.Find("vm").IsLeased, TimeSpan.FromSeconds(5)));
+			// The disconnect that frees the first session's ownership is asynchronous.
+			while (host.Devices.Find("vm").IsLeased)
+			{
+				token.ThrowIfCancellationRequested();
+				Thread.Sleep(10);
+			}
+
 
 			client.SetActivity("vm", "Testing", "quoted \"text\" \\ here");
 			Assert.Equal("Testing", other.Show("vm")["activity"]);
@@ -180,12 +173,12 @@ public sealed class ActivityTests : IDisposable
 
 			client.ClearActivity("vm");
 			Assert.False(other.Show("vm").ContainsKey("activity"));
-		}).WaitAsync(TimeSpan.FromSeconds(30));
+		}, token).WaitAsync(token));
 	}
 
 	private async Task<Connection> Connect()
 	{
-		var connection = new Connection(host.BoundPort);
+		var connection = await Connection.OpenAsync(session, host.BoundPort);
 		Assert.StartsWith("* lab ready", await connection.ReadLine());
 		return connection;
 	}
@@ -206,22 +199,41 @@ public sealed class ActivityTests : IDisposable
 
 	private sealed class Connection : IDisposable
 	{
+		private readonly SocketTestSession session;
 		private readonly TcpClient client;
 		private readonly StreamReader reader;
 		private readonly StreamWriter writer;
 
-		public Connection(int port)
+		public static async Task<Connection> OpenAsync(SocketTestSession session, int port)
 		{
-			client = new TcpClient("127.0.0.1", port);
+			var client = new TcpClient();
+			await session.ConnectLabAsync(client, port);
+			return new Connection(session, client);
+		}
+
+		private Connection(SocketTestSession session, TcpClient client)
+		{
+			this.session = session;
+			this.client = client;
 			reader = new StreamReader(client.GetStream());
 			writer = new StreamWriter(client.GetStream()) { AutoFlush = true };
 		}
 
-		public Task<string> ReadLine() => reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5));
+		// Registry and lease events are not what these tests observe.
+		public async Task<string> ReadLine()
+		{
+			while (true)
+			{
+				var line = await session.ReadLineAsync(reader);
+
+				if (line == null || (!line.Contains(" device-changed ") && !line.EndsWith(" lease=granted")))
+					return line;
+			}
+		}
 
 		public async Task<List<string>> Command(string line)
 		{
-			await writer.WriteLineAsync(line);
+			await session.WriteLineAsync(writer, line);
 			var lines = new List<string>();
 
 			do

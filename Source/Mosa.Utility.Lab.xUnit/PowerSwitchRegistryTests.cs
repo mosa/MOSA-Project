@@ -7,17 +7,25 @@ using System.Runtime.Versioning;
 using System.Text.Json;
 using Microsoft.Win32;
 using Xunit;
+using Xunit.Abstractions;
+using Mosa.TestSupport;
 
 namespace Mosa.Utility.Lab.xUnit;
 
-public class PowerSwitchRegistryTests
+public sealed class PowerSwitchRegistryTests : IDisposable
 {
+	private readonly SocketTestSession sockets;
+
+	public PowerSwitchRegistryTests(ITestOutputHelper output) => sockets = new SocketTestSession(output.WriteLine);
+
+	public void Dispose() => sockets.DisposeAsync().AsTask().GetAwaiter().GetResult();
+
 	[Fact]
 	public void WebhookCanBeDisposedImmediatelyAfterStartup()
 	{
 		for (var attempt = 0; attempt < 10; attempt++)
 		{
-			using var webhook = new Webhook();
+			using var webhook = new Webhook(sockets);
 			Assert.Empty(webhook.Requests);
 		}
 	}
@@ -28,8 +36,8 @@ public class PowerSwitchRegistryTests
 		if (!OperatingSystem.IsWindows())
 			return;
 
-		using var webhook = new Webhook();
-		using var fallback = new Webhook();
+		using var webhook = new Webhook(sockets);
+		using var fallback = new Webhook(sockets);
 		using var registry = new RegistryFixture(webhook.Url);
 		using var fixture = new Fixture(registry.Load);
 		Assert.True(fixture.Host.PowerSwitches.TryResolve("00-11-22-33-44-55", out var switchName, out var powerSwitch));
@@ -44,18 +52,16 @@ public class PowerSwitchRegistryTests
 		Assert.True(PowerDriver.IsShared(fixture.Host, first));
 		using var connection = fixture.Host.CreateLocalSession(out var session);
 
-		Assert.True(second.TryAcquireLease(session, true, out _));
+		second.ActiveRun = new Run { Device = second, Owner = session };
 		var busy = Assert.Throws<LabException>(() => PowerDriver.On(fixture.Host, first));
 		Assert.Equal("power-busy", busy.Code);
 		Assert.Empty(webhook.Requests);
-		second.ReleaseLease(session);
 
-		second.ActiveRun = new Run { Device = second, Owner = session };
 		busy = Assert.Throws<LabException>(() => PowerDriver.Cycle(fixture.Host, first));
 		Assert.Equal("power-busy", busy.Code);
 		second.ActiveRun = null;
 
-		Assert.True(unrelated.TryAcquireLease(session, true, out _));
+		Assert.True(unrelated.TryAcquireLease(session, out _));
 		PowerDriver.On(fixture.Host, first);
 		AssertPayload(webhook, "on", "registry payload name");
 		Assert.Empty(webhook.Requests);
@@ -69,7 +75,7 @@ public class PowerSwitchRegistryTests
 		if (!OperatingSystem.IsWindows())
 			return;
 
-		using var webhook = new Webhook();
+		using var webhook = new Webhook(sockets);
 		using var registry = new RegistryFixture(webhook.Url);
 		using var fixture = new Fixture(registry.Load);
 		var device = fixture.Device("first", "00-11-22-33-44-55", null, webhook.Url);
@@ -89,7 +95,7 @@ public class PowerSwitchRegistryTests
 		if (!OperatingSystem.IsWindows())
 			return;
 
-		using var webhook = new Webhook();
+		using var webhook = new Webhook(sockets);
 		using var registry = new RegistryFixture(webhook.Url);
 		using var fixture = new Fixture(registry.Load);
 		var device = fixture.Device("first", "00-11-22-33-44-55", null, webhook.Url);
@@ -105,7 +111,7 @@ public class PowerSwitchRegistryTests
 		if (!OperatingSystem.IsWindows())
 			return;
 
-		using var webhook = new Webhook();
+		using var webhook = new Webhook(sockets);
 		using var registry = new RegistryFixture(webhook.Url, "unknown");
 		using var fixture = new Fixture(registry.Load);
 		var device = fixture.Device("first", "00-11-22-33-44-55", null, webhook.Url);
@@ -122,7 +128,7 @@ public class PowerSwitchRegistryTests
 		if (!OperatingSystem.IsWindows())
 			return;
 
-		using var webhook = new Webhook();
+		using var webhook = new Webhook(sockets);
 		using var registry = new RegistryFixture(webhook.Url, missingValue: missingValue);
 		using var fixture = new Fixture(registry.Load);
 		var device = fixture.Device("first", "00-11-22-33-44-55", null, webhook.Url);
@@ -137,17 +143,17 @@ public class PowerSwitchRegistryTests
 		if (!OperatingSystem.IsWindows())
 			return;
 
-		using var webhook = new Webhook();
+		using var webhook = new Webhook(sockets);
 		using var registry = new RegistryFixture(webhook.Url);
 		using var fixture = new Fixture(registry.Load);
 		var first = fixture.Device("first", "00-11-22-33-44-77", "legacy switch", webhook.Url, true);
 		var second = fixture.Device("second", "00-11-22-33-44-88", "legacy switch", webhook.Url);
 		using var connection = fixture.Host.CreateLocalSession(out var session);
 
-		Assert.True(second.TryAcquireLease(session, true, out _));
+		second.ActiveRun = new Run { Device = second, Owner = session };
 		Assert.Equal("power-busy", Assert.Throws<LabException>(() => PowerDriver.Off(fixture.Host, first)).Code);
 		Assert.Empty(webhook.Requests);
-		second.ReleaseLease(session);
+		second.ActiveRun = null;
 		PowerDriver.On(fixture.Host, first);
 		AssertPayload(webhook, "on", "legacy switch");
 		first.LastPowerAction = null;
@@ -156,7 +162,7 @@ public class PowerSwitchRegistryTests
 	[Fact]
 	public void NoPowerRegistrySkipsLoaderAndUsesDeviceConfiguration()
 	{
-		using var webhook = new Webhook();
+		using var webhook = new Webhook(sockets);
 		var calls = 0;
 		using var fixture = new Fixture(() => { calls++; throw new InvalidOperationException("Registry loader must not run."); }, true);
 		var device = fixture.Device("first", "00-11-22-33-44-55", "fallback switch", webhook.Url);
@@ -176,8 +182,8 @@ public class PowerSwitchRegistryTests
 		if (!OperatingSystem.IsWindows())
 			return;
 
-		using var registryWebhook = new Webhook();
-		using var homeWebhook = new Webhook();
+		using var registryWebhook = new Webhook(sockets);
+		using var homeWebhook = new Webhook(sockets);
 		using var registry = new RegistryFixture(registryWebhook.Url);
 		using var fixture = new Fixture(registry.Load);
 		fixture.Host.HomePowerSwitches.Register("bench", new Dictionary<string, string>
@@ -200,7 +206,7 @@ public class PowerSwitchRegistryTests
 	[Fact]
 	public void PlugUsesDirectionalHooksAndNameOnlyPayload()
 	{
-		using var webhook = new Webhook();
+		using var webhook = new Webhook(sockets);
 		using var fixture = new Fixture(() => new PowerSwitchRegistry(), true);
 		var device = fixture.Host.Devices.Register(new DeviceConfig
 		{
@@ -218,7 +224,7 @@ public class PowerSwitchRegistryTests
 	[Fact]
 	public void FailedCycleOnLeavesLastActionOff()
 	{
-		using var webhook = new Webhook(failOn: true);
+		using var webhook = new Webhook(sockets, failOn: true);
 		using var fixture = new Fixture(() => new PowerSwitchRegistry(), true);
 		var device = fixture.Device("first", "00-11-22-33-44-55", "fallback switch", webhook.Url);
 
@@ -300,6 +306,7 @@ public class PowerSwitchRegistryTests
 
 	private sealed class Webhook : IDisposable
 	{
+		private readonly SocketTestSession sockets;
 		private readonly HttpListener listener;
 		private readonly Task pump;
 		private bool stopping;
@@ -307,8 +314,10 @@ public class PowerSwitchRegistryTests
 		internal string Url { get; }
 		internal ConcurrentQueue<(string Method, string Path, string Body)> Requests { get; } = new ConcurrentQueue<(string Method, string Path, string Body)>();
 
-		internal Webhook(bool failOn = false)
+		internal Webhook(SocketTestSession sockets, bool failOn = false)
 		{
+			this.sockets = sockets;
+
 			for (var attempt = 0; ; attempt++)
 			{
 				var port = new TcpListener(IPAddress.Loopback, 0);
@@ -337,6 +346,7 @@ public class PowerSwitchRegistryTests
 			}
 
 			pump = PumpAsync(failOn);
+			sockets.Log($"[Test] Webhook listening on {Url}.");
 		}
 
 		private async Task PumpAsync(bool failOn)
@@ -368,7 +378,7 @@ public class PowerSwitchRegistryTests
 
 			try
 			{
-				pump.GetAwaiter().GetResult();
+				sockets.RunAsync("webhook pump stop", token => pump.WaitAsync(token)).GetAwaiter().GetResult();
 			}
 			finally
 			{

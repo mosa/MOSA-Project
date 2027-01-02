@@ -66,7 +66,8 @@ public sealed class DeviceRegistry
 		}
 	}
 
-	public Device Register(DeviceConfig config)
+	// The owner, if any, is set before the device becomes visible.
+	public Device Register(DeviceConfig config, Session owner = null)
 	{
 		lock (registryLock)
 		{
@@ -78,6 +79,10 @@ public sealed class DeviceRegistry
 
 			var device = new Device(folder, registryLock);
 			device.Load();
+
+			if (owner != null)
+				device.TryAcquireLease(owner, out _);
+
 			devices.Add(device);
 			return device;
 		}
@@ -164,13 +169,14 @@ public sealed class DeviceRegistry
 		}
 	}
 
-	public bool TryUnregisterIdle(Device device)
+	// Removes a device that is not running and that no other session owns.
+	public bool TryUnregisterIdle(Device device, Session session = null)
 	{
 		lock (registryLock)
 		{
 			lock (device.LeaseLock)
 			{
-				if (!devices.Contains(device) || device.IsLeased || device.ActiveRun != null || (device.Qemu != null && device.Qemu.IsRunning))
+				if (!devices.Contains(device) || device.BusyDetail(session) != null || device.ActiveRun != null || (device.Qemu != null && device.Qemu.IsRunning))
 					return false;
 
 				Unregister(device);
@@ -179,7 +185,7 @@ public sealed class DeviceRegistry
 		}
 	}
 
-	public IReadOnlyList<Device> UnregisterCategory(string category)
+	public IReadOnlyList<Device> UnregisterCategory(string category, Session session = null)
 	{
 		lock (registryLock)
 		{
@@ -199,7 +205,7 @@ public sealed class DeviceRegistry
 					_ => false,
 				};
 
-				if (matches && TryUnregisterIdle(device))
+				if (matches && TryUnregisterIdle(device, session))
 					removed.Add(device);
 			}
 

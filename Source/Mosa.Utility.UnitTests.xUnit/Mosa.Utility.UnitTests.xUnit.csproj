@@ -32,6 +32,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<Compile Include="..\TestSupport\*.cs" Link="TestSupport\%(Filename)%(Extension)" />
 		<Compile Include="..\Mosa.BareMetal.TestWorld.x64\ExceptionFilterSerialProbe.cs" Link="ExceptionFilterSerialProbe.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\ProcessorInformation.cs" Link="ProcessorInformation.cs" />
 		<Compile Include="..\Mosa.Kernel.BareMetal\ProcessorTopologyInfo.cs" Link="ProcessorTopologyInfo.cs" />

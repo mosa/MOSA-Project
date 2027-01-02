@@ -1,11 +1,19 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using Mosa.TestSupport;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Mosa.Utility.Lab.xUnit;
 
-public class TemplateTests
+public sealed class TemplateTests : IDisposable
 {
+	private readonly SocketTestSession session;
+
+	public TemplateTests(ITestOutputHelper output) => session = new SocketTestSession(output.WriteLine);
+
+	public void Dispose() => session.DisposeAsync().AsTask().GetAwaiter().GetResult();
+
 	[Fact]
 	public void StandardTemplatesAreSeededWithoutReplacingEditsAndCanBeDisabled()
 	{
@@ -149,15 +157,20 @@ public class TemplateTests
 			File.WriteAllText(Path.Combine(folder, "mac.txt"), "mac=52-54-00-aa-00-22\n");
 
 			using var connection = new System.Net.Sockets.TcpClient();
-			await connection.ConnectAsync("127.0.0.1", host.BoundPort);
+			await session.ConnectLabAsync(connection, host.BoundPort);
 			using var reader = new StreamReader(connection.GetStream());
 			using var writer = new StreamWriter(connection.GetStream()) { AutoFlush = true };
-			Assert.StartsWith("* lab ready", await reader.ReadLineAsync());
+			Assert.StartsWith("* lab ready", await session.ReadLineAsync(reader));
 
 			async Task<string> Command(string line)
 			{
-				await writer.WriteLineAsync(line);
-				return await reader.ReadLineAsync();
+				await session.WriteLineAsync(writer, line);
+				var reply = await session.ReadLineAsync(reader);
+
+				while (reply?.StartsWith('*') == true)
+					reply = await session.ReadLineAsync(reader);
+
+				return reply;
 			}
 
 			Assert.StartsWith("OK", await Command("register name=vm mac=52-54-00-aa-00-11 kind=virtual-qemu platform=x86"));
@@ -180,8 +193,8 @@ public class TemplateTests
 			Assert.StartsWith("ERR bad-command", await Command("template device=vm qemu-memory=4 first"));
 			Assert.Equal(beforeErrors, File.ReadAllText(device.DeviceFilePath));
 
-			using var other = new LabClient("127.0.0.1", host.BoundPort);
-			var busy = Assert.Throws<LabException>(() => other.Template("vm", "second"));
+			using var other = await session.RunBlockingAsync("lab client connect", () => new LabClient("127.0.0.1", host.BoundPort));
+			var busy = await Assert.ThrowsAsync<LabException>(() => session.RunBlockingAsync("template request", () => { other.Template("vm", "second"); }));
 			Assert.Equal("device-busy", busy.Code);
 			Assert.Equal(beforeErrors, File.ReadAllText(device.DeviceFilePath));
 		}

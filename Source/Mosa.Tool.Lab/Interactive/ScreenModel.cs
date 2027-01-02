@@ -295,7 +295,7 @@ internal static class ScreenModel
 		else if (model.Focus == PaneFocus.Serial)
 			text = "↑↓ PgUp PgDn scroll · Home top · End live · Tab devices · / command · Q quit";
 		else if (model.Selected is { } selected)
-			text = $"[{selected.Name}] o on · f off · c cycle · w wake · d shutdown · b reboot · x reset · r run · a abort · s refresh · / command · Tab serial · Q quit";
+			text = $"[{selected.Name}] o on · f off · y cycle · c clone · w wake · d shutdown · b reboot · x reset · r run · a abort · s refresh · / command · Tab serial · Q quit";
 		else
 			text = "←→ filter · s refresh · / command · Tab serial · Q quit";
 
