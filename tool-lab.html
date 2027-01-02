@@ -64,11 +64,13 @@
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Lab controller</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="#starting-a-service">Starting a service</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#using-the-console">Using the console</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#interactive-dashboard">Interactive dashboard</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#running-a-script">Running a script</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#script-variables">Script variables</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#lab-commands">Lab commands</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#cloning-a-device">Cloning a device</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#filing-and-staging">Filing and staging</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#leases-and-disconnects">Leases and disconnects</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#ownership-and-disconnects">Ownership and disconnects</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#teardown">Teardown</a></li>
 </ul>
 </li>
@@ -196,6 +198,26 @@ does not stop the lab.</p>
 </ul>
 <p>Neither <code class="docutils literal notranslate"><span class="pre">quit</span></code> nor <code class="docutils literal notranslate"><span class="pre">exit</span></code> is a protocol command.</p>
 </section>
+<section id="interactive-dashboard">
+<h2>Interactive dashboard<a class="headerlink" href="#interactive-dashboard" title="Link to this heading"></a></h2>
+<p>To watch all registered devices in a full-screen terminal, start:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">dotnet</span> <span class="nb">bin</span><span class="o">/</span><span class="n">Mosa</span><span class="o">.</span><span class="n">Tool</span><span class="o">.</span><span class="n">Lab</span><span class="o">.</span><span class="n">dll</span> <span class="o">-</span><span class="n">interactive</span> <span class="o">--</span><span class="n">host</span> <span class="mf">127.0.0.1</span> <span class="o">--</span><span class="n">port</span> <span class="mi">4100</span>
+</pre></div>
+</div>
+<p>The device list updates from Lab events and refreshes about every 2.5 seconds
+while the connection and command worker are responsive. Select a device with
+Up and Down; its serial output appears below the list. The console follows
+available serial streams for all devices, so output received while another
+row is selected is available when you select that device. Output from before
+the console connected is not backfilled. If a serial connection cannot be
+opened, the error appears in the Lab log pane; press <code class="docutils literal notranslate"><span class="pre">s</span></code> to retry.</p>
+<p>The compact bottom bar shows shortcuts for the selected device: <code class="docutils literal notranslate"><span class="pre">o</span></code> power
+on, <code class="docutils literal notranslate"><span class="pre">f</span></code> power off, <code class="docutils literal notranslate"><span class="pre">y</span></code> power cycle, <code class="docutils literal notranslate"><span class="pre">c</span></code> clone, <code class="docutils literal notranslate"><span class="pre">w</span></code> wake, <code class="docutils literal notranslate"><span class="pre">d</span></code> guest
+shutdown, <code class="docutils literal notranslate"><span class="pre">b</span></code> reboot, <code class="docutils literal notranslate"><span class="pre">x</span></code> reset, <code class="docutils literal notranslate"><span class="pre">r</span></code> run, and <code class="docutils literal notranslate"><span class="pre">a</span></code> abort. Use <code class="docutils literal notranslate"><span class="pre">s</span></code> to
+refresh, <code class="docutils literal notranslate"><span class="pre">Tab</span></code> to switch between the devices and serial panes, and <code class="docutils literal notranslate"><span class="pre">/</span></code> to
+enter a Lab command. Uppercase <code class="docutils literal notranslate"><span class="pre">Q</span></code> (Shift+Q) closes the dashboard without
+stopping the service.</p>
+</section>
 <section id="running-a-script">
 <h2>Running a script<a class="headerlink" href="#running-a-script" title="Link to this heading"></a></h2>
 <p>Pass <code class="docutils literal notranslate"><span class="pre">--script</span></code> to run a script as a client and exit when the script finishes:</p>
@@ -252,6 +274,7 @@ combinations such as <code class="docutils literal notranslate"><span class="pre
 <li><p><code class="docutils literal notranslate"><span class="pre">stage</span></code>: prepare the device’s current artifact without booting.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">run</span></code>: stage and start a run.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">package</span></code>: create an image package from a device’s current image.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">clone</span></code>: copy a device registration and filed image under a new name.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">power</span></code>: control device power.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">unregister</span> <span class="pre">all</span></code>: unregister every idle device.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">unregister</span> <span class="pre">virtual</span></code>: unregister idle virtual devices of every virtual kind.</p></li>
@@ -260,9 +283,31 @@ combinations such as <code class="docutils literal notranslate"><span class="pre
 <li><p><code class="docutils literal notranslate"><span class="pre">cleanup</span></code>: remove device folders that are not registered with the service.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">shutdown</span></code>: stop the lab service and shut down running devices.</p></li>
 </ul>
-<p>Category unregister commands ignore devices that are leased or running. They
-never report or forcibly stop those devices. A separate, registered device
+<p>Category unregister commands skip devices owned by another session and all
+running devices. They unregister every other idle device in the category,
+including devices owned by the issuing session. A separate, registered device
 folder is never removed by <code class="docutils literal notranslate"><span class="pre">cleanup</span></code>.</p>
+</section>
+<section id="cloning-a-device">
+<h2>Cloning a device<a class="headerlink" href="#cloning-a-device" title="Link to this heading"></a></h2>
+<p>Clone a selected device with:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">clone</span> <span class="n">name</span><span class="o">=</span><span class="n">test</span><span class="o">-</span><span class="n">vm</span><span class="o">-</span><span class="n">copy</span>
+</pre></div>
+</div>
+<p>Or name the source explicitly:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">clone</span> <span class="n">device</span><span class="o">=</span><span class="n">test</span><span class="o">-</span><span class="n">vm</span> <span class="n">name</span><span class="o">=</span><span class="n">test</span><span class="o">-</span><span class="n">vm</span><span class="o">-</span><span class="n">copy</span>
+</pre></div>
+</div>
+<p>The clone copies the source’s configuration and its whole filed <code class="docutils literal notranslate"><span class="pre">image/</span></code>
+folder under a new name and MAC. A virtual QEMU clone receives a fresh unused
+<code class="docutils literal notranslate"><span class="pre">52:54:00</span></code> MAC when <code class="docutils literal notranslate"><span class="pre">mac=</span></code> is omitted. Physical devices require an explicit
+<code class="docutils literal notranslate"><span class="pre">mac=</span></code>. Staged instances, run history, boot options, and runtime state are not
+copied. Running or changing the source does not affect an existing clone.</p>
+<p>Cloning does not claim or lease the new device. The cloning session’s first
+mutating command on the clone claims it like any unowned device. A taken name
+or MAC is rejected as already registered.</p>
+<p>In the interactive console’s devices view, <code class="docutils literal notranslate"><span class="pre">c</span></code> clones the selected device
+using a derived <code class="docutils literal notranslate"><span class="pre">-n</span></code> name. <code class="docutils literal notranslate"><span class="pre">y</span></code> performs a power cycle.</p>
 </section>
 <section id="filing-and-staging">
 <h2>Filing and staging<a class="headerlink" href="#filing-and-staging" title="Link to this heading"></a></h2>
@@ -295,6 +340,10 @@ selects <code class="docutils literal notranslate"><span class="pre">Haswell</sp
 <code class="docutils literal notranslate"><span class="pre">Haswell</span></code>. Non-x86 QEMU devices keep their existing CPU defaults unless a
 model is explicitly configured. The Lab does not check generation compatibility
 with a device.</p>
+<p>Each QEMU window name includes the Lab instance, device name, and a launch
+sequence number, for example <code class="docutils literal notranslate"><span class="pre">mosa-lab-ABC-123-test-vm-1</span></code>. The sequence
+increments for each QEMU launch in that Lab service and starts again when the
+service restarts.</p>
 <p>For image boot, place one bootloader ZIP package per platform in
 <code class="docutils literal notranslate"><span class="pre">&lt;home&gt;/bootloaders/</span></code>. Each package’s root <code class="docutils literal notranslate"><span class="pre">package-specification.txt</span></code>
 must declare <code class="docutils literal notranslate"><span class="pre">platform=</span></code> and reference the complete bootloader file set for
@@ -315,14 +364,26 @@ package in the device’s folder. Its specification describes the partition
 layout and the kernel read back from the image; it is not the original build
 record. For Composer options and package names, see <a class="reference internal" href="tool-composer.html"><span class="doc">Composer</span></a>.</p>
 </section>
-<section id="leases-and-disconnects">
-<h2>Leases and disconnects<a class="headerlink" href="#leases-and-disconnects" title="Link to this heading"></a></h2>
-<p>Device leases are implicit. Selecting a device or issuing a mutating command can
-lease it for the session. A session that disconnects drops its leases and
-selection immediately. A run retains its own lease until the run completes and
-its grace period ends, even if the console disconnects.</p>
-<p>A session that remains connected is subject to inactivity expiry if it stays
-silent; normal commands keep its leases active.</p>
+<section id="ownership-and-disconnects">
+<h2>Ownership and disconnects<a class="headerlink" href="#ownership-and-disconnects" title="Link to this heading"></a></h2>
+<p>A device is owned by at most one connected session. Registering a device makes
+the registering session its owner, including replacement and
+<code class="docutils literal notranslate"><span class="pre">if-missing=true</span></code> registration of an existing device. The first mutating
+command on an unowned device also claims it for the issuing session. Selecting,
+reading, following a device, and streaming serial never claim ownership.</p>
+<p>Ownership lasts until the owner disconnects, the owner unregisters the idle
+device, or the lab stops. It does not lapse after inactivity and requires no
+renewal. A reconnected session owns no devices until it registers or mutates
+one again. A monitoring session can select, follow, and stream a device owned
+by someone else without taking ownership; its own mutating command for that
+device is refused as <code class="docutils literal notranslate"><span class="pre">ERR</span> <span class="pre">device-busy</span></code>.</p>
+<p>A run’s lease is separate from device ownership. It belongs to the run until
+completion plus its grace period, independent of the session that started it.
+Connected owner rules still apply to registration, replacement, unregister,
+and abort operations. A shared-switch power lock is active only for running
+devices; an idle owned device does not lock a switch mate.</p>
+<p>Scripts that stay idle may issue lightweight reads to confirm connection
+liveness. Those reads do not renew device ownership.</p>
 </section>
 <section id="teardown">
 <h2>Teardown<a class="headerlink" href="#teardown" title="Link to this heading"></a></h2>
