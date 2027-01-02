@@ -17,11 +17,6 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Templates\*.txt" LogicalName="LabTemplate.%(Filename)%(Extension)" />
-    <EmbeddedResource Include="..\..\Tools\limine\v4\BOOTX64.EFI" LogicalName="Pxe.BOOTX64.EFI" />
-    <EmbeddedResource Include="..\..\Tools\limine\v4\BOOTAA64.EFI" LogicalName="Pxe.BOOTAA64.EFI" />
-    <EmbeddedResource Include="..\..\Tools\limine\v12\limine-bios-pxe.bin" LogicalName="Pxe.limine-bios-pxe.bin" />
-    <EmbeddedResource Include="..\..\Tools\limine\v12\limine-bios.sys" LogicalName="Limine.limine-bios.sys" />
-    <EmbeddedResource Include="..\..\Tools\limine\v12\BOOTX64.EFI" LogicalName="Limine.BOOTX64.EFI" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Mosa.Utility.Lab.xUnit" />

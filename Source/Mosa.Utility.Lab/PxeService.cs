@@ -1,6 +1,7 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Net;
+using Mosa.Utility.Composer;
 
 namespace Mosa.Utility.Lab;
 
@@ -124,12 +125,10 @@ public sealed class PxeService : IDisposable
 	}
 
 	private static Stream OpenBootProgram(string name)
-		=> typeof(PxeService).Assembly.GetManifestResourceStream("Pxe." + name)
-			?? throw new LabException("internal", $"The embedded PXE boot program {name} is missing.");
+		=> BootloaderResources.Open("Pxe." + name);
 
 	private static Stream OpenBiosStage()
-		=> typeof(PxeService).Assembly.GetManifestResourceStream("Limine.limine-bios.sys")
-			?? throw new LabException("internal", "The embedded Limine BIOS stage is missing.");
+		=> BootloaderResources.Open("Limine.limine-bios.sys");
 
 	private void OnPxeServed(byte[] mac, string bootFile, int firmwareArchitecture)
 	{

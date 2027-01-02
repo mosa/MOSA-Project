@@ -795,8 +795,9 @@ The image package's `package-specification.txt` (§8.6) reflects the build after
 
 The injected material, in detail:
 
-- **PXE boot program** — embedded in the Lab service executable and
-  served from memory: UEFI `BOOTX64.EFI` or `BOOTAA64.EFI`; BIOS
+- **PXE boot program** — embedded in the Composer library (which
+  the Lab hosts) and served from memory: UEFI `BOOTX64.EFI` or
+  `BOOTAA64.EFI`; BIOS
   `limine-bios-pxe.bin`. Which one a device gets is decided by that
   device's firmware. The Lab's PXE/TFTP presents each device with a
   **virtual folder** — the boot program, the kernel, and the

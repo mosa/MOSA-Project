@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
+using Mosa.Utility.Composer;
 using Xunit;
 
 namespace Mosa.Utility.Lab.xUnit;
@@ -175,8 +176,7 @@ public class PxeVirtualFileTests
 
 				async Task AssertTransfer(string path, string name)
 				{
-					using var expected = typeof(PxeService).Assembly.GetManifestResourceStream("Pxe." + name);
-					Assert.NotNull(expected);
+					using var expected = BootloaderResources.Open("Pxe." + name);
 					using var expectedBytes = new MemoryStream();
 					await expected.CopyToAsync(expectedBytes);
 					var request = Encoding.ASCII.GetBytes($"\0\u0001{path}\0octet\0blksize\0" + "8192\0tsize\0" + "0\0");
