@@ -17,7 +17,7 @@ public sealed class DeviceImage
 	// The loose-set kernel's name in a serve root (spec 13.2).
 	public const string LooseKernelName = "mosa.bin";
 
-	private DeviceImage(ImageManifest manifest, string artifactName, long size, string packagePath = null, bool isPackageImage = false, IReadOnlyList<string> warnings = null)
+	private DeviceImage(ImageManifest manifest, string artifactName, long size, string packagePath = null, bool isPackageImage = false, IReadOnlyList<string> warnings = null, string generation = null)
 	{
 		Manifest = manifest;
 		ArtifactName = artifactName;
@@ -25,6 +25,7 @@ public sealed class DeviceImage
 		ComposerPackagePath = packagePath;
 		IsPackageImage = isPackageImage;
 		Warnings = warnings ?? Array.Empty<string>();
+		Generation = generation;
 	}
 
 	public ImageManifest Manifest { get; }
@@ -41,10 +42,12 @@ public sealed class DeviceImage
 
 	public IReadOnlyList<string> Warnings { get; }
 
+	public string Generation { get; }
+
 	public string Identity => Manifest.Identity;
 
 	internal DeviceImage WithWarnings(IReadOnlyList<string> warnings)
-		=> warnings == null || warnings.Count == 0 ? this : new DeviceImage(Manifest, ArtifactName, Size, ComposerPackagePath, IsPackageImage, warnings);
+		=> warnings == null || warnings.Count == 0 ? this : new DeviceImage(Manifest, ArtifactName, Size, ComposerPackagePath, IsPackageImage, warnings, Generation);
 
 	public static string ImageFolder(string deviceFolder) => Path.Combine(deviceFolder, "image");
 
@@ -108,7 +111,7 @@ public sealed class DeviceImage
 		{
 			KernelFile = kernelName,
 		};
-		return new DeviceImage(manifest, imageName, new FileInfo(ResolveInsideFolder(folder, imageName)).Length);
+		return new DeviceImage(manifest, imageName, new FileInfo(ResolveInsideFolder(folder, imageName)).Length, generation: specification.GetValue("generation"));
 	}
 
 	private static DeviceImage LoadComposerPackage(string packagePath)
@@ -129,7 +132,7 @@ public sealed class DeviceImage
 		if (imageName != null && package.ResolveFile(imageName) == null)
 			throw new LabException("bad-image", $"Image package does not contain its image file '{imageName}'.");
 
-		return new DeviceImage(manifest, imageName ?? "package.zip", new FileInfo(packagePath).Length, packagePath, imageName != null);
+		return new DeviceImage(manifest, imageName ?? "package.zip", new FileInfo(packagePath).Length, packagePath, imageName != null, generation: specification.GetValue("generation"));
 	}
 
 	private static string ResolveArtifactName(string imageFolder, ImageManifest manifest)
