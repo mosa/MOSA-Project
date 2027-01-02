@@ -455,7 +455,7 @@ public sealed class InteractiveConsoleTests : IDisposable
 			});
 
 			var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
-			using var client = await sockets.RunBlockingAsync("lab client connect", () => new LabClient("127.0.0.1", port));
+			using var client = await sockets.RunBlockingAsync("lab client connect", listener, () => new LabClient("127.0.0.1", port));
 			var order = new System.Collections.Concurrent.ConcurrentQueue<string>();
 			var raised = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -465,7 +465,7 @@ public sealed class InteractiveConsoleTests : IDisposable
 				raised.TrySetResult();
 			};
 
-			await sockets.RunBlockingAsync("status command", () => client.Execute("status", reply =>
+			await sockets.RunBlockingAsync("status command", client, () => client.Execute("status", reply =>
 			{
 				// Give a wrongly ordered event every chance to overtake.
 				Thread.Sleep(50);
@@ -517,27 +517,27 @@ public sealed class InteractiveConsoleTests : IDisposable
 		try
 		{
 			sockets.Log($"[Test] Lab host listening on port {port}.");
-			using var other = sockets.Run("lab client connect", () => new LabClient("127.0.0.1", port));
+			using var other = sockets.Run("lab client connect", host, () => new LabClient("127.0.0.1", port));
 
-			sockets.Run("device registration", () => other.Register("alpha", new Dictionary<string, string> { ["mac"] = "02:00:00:00:00:01" }));
+			sockets.Run("device registration", other, () => other.Register("alpha", new Dictionary<string, string> { ["mac"] = "02:00:00:00:00:01" }));
 
 			using var session = new ConsoleSession(model, keys, updates.Enqueue);
 
-			Assert.True(sockets.Run("console connect", () => session.TryConnect()));
+			Assert.True(sockets.Run("console connect", host, () => session.TryConnect()));
 			session.Start();
 			Pump(() => model.Connected && model.Find("alpha") != null);
 			session.Select(model.SelectedName);
 			session.Send("status", model.SelectedName);
 			Pump(() => model.Log.Any(entry => entry.Text == "OK status"));
 
-			sockets.Run("deselect", () => other.Select(null));
+			sockets.Run("deselect", other, () => other.Select(null));
 			session.Send("select none", model.SelectedName);
 			Pump(() => model.Log.Any(entry => entry.Text == "OK selected=none"));
 
-			sockets.Run("set activity", () => other.SetActivity("alpha", "Testing", "from elsewhere"));
+			sockets.Run("set activity", other, () => other.SetActivity("alpha", "Testing", "from elsewhere"));
 			Pump(() => model.Find("alpha").ActivityDescription == "from elsewhere");
 
-			sockets.Run("clear activity", () => other.ClearActivity("alpha"));
+			sockets.Run("clear activity", other, () => other.ClearActivity("alpha"));
 			Pump(() => model.Find("alpha").Activity == null);
 
 			host.Dispose();

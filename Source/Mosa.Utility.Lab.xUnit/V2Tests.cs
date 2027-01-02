@@ -47,8 +47,8 @@ public class V2Tests
 			using var lab = new Lab(new LabOptions(home, 0, null, null, true));
 			await using var session = new SocketTestSession(output.WriteLine);
 			session.Log($"[Test] Lab host listening on port {lab.BoundPort}.");
-			using var client = await session.RunBlockingAsync("lab client connect", () => new LabClient("127.0.0.1", lab.BoundPort));
-			await session.RunBlockingAsync("device registration", () => { client.Register("lap", new Dictionary<string, string>
+			using var client = await session.RunBlockingAsync("lab client connect", lab, () => new LabClient("127.0.0.1", lab.BoundPort));
+			await session.RunBlockingAsync("device registration", client, () => { client.Register("lap", new Dictionary<string, string>
 			{
 				["kind"] = "physical",
 				["platform"] = "x64",
@@ -56,9 +56,9 @@ public class V2Tests
 				["serial"] = "udp",
 			}); });
 
-			await session.RunBlockingAsync("image upload", () => { client.UploadImage("lap", source.Folder, gzip: true); });
+			await session.RunBlockingAsync("image upload", client, () => { client.UploadImage("lap", source.Folder, gzip: true); });
 
-			var identity = await session.RunBlockingAsync("image download", () => client.DownloadImage("lap", retrieved));
+			var identity = await session.RunBlockingAsync("image download", client, () => client.DownloadImage("lap", retrieved));
 			Assert.Equal("Nova-x64-SMP", identity);
 			Assert.Equal(File.ReadAllBytes(Path.Combine(source.Folder, "kernel.bin")), File.ReadAllBytes(Path.Combine(retrieved, "kernel.bin")));
 			Assert.Equal(File.ReadAllBytes(Path.Combine(source.Folder, "files", "TEST.TXT")), File.ReadAllBytes(Path.Combine(retrieved, "files", "TEST.TXT")));

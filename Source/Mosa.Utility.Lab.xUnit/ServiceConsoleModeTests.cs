@@ -20,6 +20,15 @@ public sealed class ServiceConsoleModeTests : IDisposable
 
 	private Task WaitForExitAsync(Process process) => session.RunAsync("lab process exit", token => process.WaitForExitAsync(token));
 
+	// A pending pipe read may ignore its token, so the deadline also ends the process to close the pipe.
+	private Task<string> ReadOutputLineAsync(Process process) => session.RunAsync("lab process output", async token =>
+	{
+		using var registration = token.Register(() => process.Kill(true));
+		var line = await process.StandardOutput.ReadLineAsync(token).AsTask();
+		token.ThrowIfCancellationRequested();
+		return line;
+	});
+
 	private static int UnusedPort()
 	{
 		var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -63,14 +72,15 @@ public sealed class ServiceConsoleModeTests : IDisposable
 
 		try
 		{
-			Assert.StartsWith("Mosa.Tool.Lab home=", await session.RunAsync("lab process output", token => process.StandardOutput.ReadLineAsync().WaitAsync(token)));
+			Assert.StartsWith("Mosa.Tool.Lab home=", await ReadOutputLineAsync(process));
 			Assert.False(process.HasExited);
 			using (var client = new TcpClient())
-			using (var reader = new StreamReader(client.GetStream()))
-			using (var writer = new StreamWriter(client.GetStream()) { AutoFlush = true })
 			{
+				await session.ConnectLabAsync(client, port);
+				using var reader = new StreamReader(client.GetStream());
+				using var writer = new StreamWriter(client.GetStream()) { AutoFlush = true };
 				Assert.StartsWith("* lab ready", await session.ReadLineAsync(reader));
-				var acknowledgement = await session.RunAsync("lab process output", token => process.StandardOutput.ReadLineAsync().WaitAsync(token));
+				var acknowledgement = await ReadOutputLineAsync(process);
 				Assert.StartsWith("Connection accepted: session=", acknowledgement);
 				Assert.Contains(" from=127.0.0.1:", acknowledgement);
 				await session.WriteLineAsync(writer, "list devices");

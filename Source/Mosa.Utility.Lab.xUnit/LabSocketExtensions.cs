@@ -16,18 +16,39 @@ internal static class LabSocketExtensions
 		session.Log($"[Test] Connected to {endpoint}.");
 	}
 
-	/// <summary>Bounds a blocking socket operation by the session deadline.</summary>
-	public static Task<T> RunBlockingAsync<T>(this SocketTestSession session, string operation, Func<T> action)
-		=> session.RunAsync(operation, token => Task.Run(action, token).WaitAsync(token));
+	/// <summary>
+	/// Runs a blocking socket call. At the deadline, abort is disposed to close the connection,
+	/// and the call is observed to completion before the timeout is reported.
+	/// </summary>
+	public static Task<T> RunBlockingAsync<T>(this SocketTestSession session, string operation, IDisposable abort, Func<T> action)
+		=> session.RunAsync(operation, async token =>
+		{
+			using var registration = token.Register(abort.Dispose);
 
-	public static Task RunBlockingAsync(this SocketTestSession session, string operation, Action action)
-		=> session.RunAsync(operation, token => Task.Run(action, token).WaitAsync(token));
+			try
+			{
+				var result = await Task.Run(action, token);
+				token.ThrowIfCancellationRequested();
+				return result;
+			}
+			catch (Exception exception) when (token.IsCancellationRequested && exception is not OperationCanceledException)
+			{
+				throw new OperationCanceledException(operation, exception, token);
+			}
+		});
 
-	public static T Run<T>(this SocketTestSession session, string operation, Func<T> action)
-		=> session.RunBlockingAsync(operation, action).GetAwaiter().GetResult();
+	public static Task RunBlockingAsync(this SocketTestSession session, string operation, IDisposable abort, Action action)
+		=> session.RunBlockingAsync(operation, abort, () =>
+		{
+			action();
+			return true;
+		});
 
-	public static void Run(this SocketTestSession session, string operation, Action action)
-		=> session.RunBlockingAsync(operation, action).GetAwaiter().GetResult();
+	public static T Run<T>(this SocketTestSession session, string operation, IDisposable abort, Func<T> action)
+		=> session.RunBlockingAsync(operation, abort, action).GetAwaiter().GetResult();
+
+	public static void Run(this SocketTestSession session, string operation, IDisposable abort, Action action)
+		=> session.RunBlockingAsync(operation, abort, action).GetAwaiter().GetResult();
 
 	public static Task WriteLineAsync(this SocketTestSession session, StreamWriter writer, string line)
 		=> session.RunAsync("TCP line send", token => writer.WriteLineAsync(line.AsMemory(), token));

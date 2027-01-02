@@ -193,8 +193,8 @@ public sealed class TemplateTests : IDisposable
 			Assert.StartsWith("ERR bad-command", await Command("template device=vm qemu-memory=4 first"));
 			Assert.Equal(beforeErrors, File.ReadAllText(device.DeviceFilePath));
 
-			using var other = await session.RunBlockingAsync("lab client connect", () => new LabClient("127.0.0.1", host.BoundPort));
-			var busy = await Assert.ThrowsAsync<LabException>(() => session.RunBlockingAsync("template request", () => { other.Template("vm", "second"); }));
+			using var other = await session.RunBlockingAsync("lab client connect", host, () => new LabClient("127.0.0.1", host.BoundPort));
+			var busy = await Assert.ThrowsAsync<LabException>(() => session.RunBlockingAsync("template request", other, () => { other.Template("vm", "second"); }));
 			Assert.Equal("device-busy", busy.Code);
 			Assert.Equal(beforeErrors, File.ReadAllText(device.DeviceFilePath));
 		}
