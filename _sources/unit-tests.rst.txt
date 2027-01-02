@@ -109,7 +109,7 @@ Use ``Mosa.Utility.UnitTestBisector`` to run bisector plans that can resume afte
 
 ``-bisect`` is an alias for ``-bisect-plan disable-one``.
 
-The ``-bisect-stage`` option specifies which compiler stage to bisect. The most common stage — and the default — is ``OptimizationStage``. You can override it with any ``BaseTransformStage`` subclass name (short or fully qualified).
+The ``-bisect-stage`` option specifies which compiler stage to bisect. There is no default stage: omitting it bisects the transforms of all stages that report transforms together. The value matches the stage's short name: a bare name such as ``OptimizationStage`` matches every stage whose name ends with it (the framework stage and the platform stage), while a prefixed name such as ``x86.OptimizationStage`` selects only that one stage. Only stages that report transforms participate — in practice the ``OptimizationStage`` classes and ``BitTrackerStage`` (whose entries are IR instruction names).
 
 Supported plans:
 
@@ -119,20 +119,21 @@ Supported plans:
 - ``-bisect-plan failure-inducing``: bisect to identify transforms that induce failing runs
 - ``-bisect-plan masking``: bisect to identify transforms whose removal induces failures
 
-Failure-inducing and masking analysis first verify that the failure/pass changes when all transforms are disabled. They then check individual transforms and, when enabled, every remaining pair. This catches interactions that cross the initial reduction partitions. Pairwise checking is quadratic in the number of unresolved transforms. Failure-inducing analysis can enable it with ``-bisect-pairwise`` (it is off by default); masking analysis always enables it. If the all-disabled configuration still fails, the session reports the result as inconclusive rather than attributing the failure to a transform.
+Failure-inducing and masking analysis first verify that the failure/pass changes when all transforms are disabled. They then check individual transforms and, when enabled, every remaining pair. This catches interactions that cross the initial reduction partitions. Pairwise checking is quadratic in the number of unresolved transforms. Failure-inducing analysis can enable it with ``-bisect-pairwise`` (it is off by default); masking analysis always enables it. If the all-disabled configuration still fails, the session completes with no transforms confirmed and the result is inconclusive — the failure is not attributable to a transform.
 
-Observation scoping with ``-filter``:
+Scoping with ``-filter``:
 
-- when ``-filter`` is provided, observed transforms are limited to methods selected by that filter
-- without ``-filter``, observed transforms come from all compiled methods
+- ``-filter`` is a case-sensitive substring match on the full unit test name. It defines which tests run in each iteration — the oracle every iteration is judged by.
+- It does not limit which transforms are registered: transforms are registered when the transform stages initialize, so the bisected transform list is the stages' full catalog regardless of the filter.
+- The filter is part of the session's identity: a state file can only be resumed with the same filter.
 
-With ``-filter``, continued passes can still surface additional transforms from the same filtered methods as optimization state changes across iterations.
+``-bisect-state`` is required when running the worker directly (the supervisor supplies a default when it is omitted). ``-bisect-masking`` is an alias for ``-bisect-plan masking``. ``-bisect-disabled-file <path>`` names a text file (one transform name per line, ``#`` comments allowed) whose transforms are disabled in every iteration, including the baseline.
 
 Quick usage examples for the new plans:
 
 .. code-block:: bash
 
-	# Failure-inducing analysis (uses default OptimizationStage)
+	# Failure-inducing analysis (all stages)
 	dotnet bin/Mosa.Utility.UnitTestBisector.exe -bisect-plan failure-inducing -filter <UnitTestFilter>
 
 	# Failure-inducing analysis with an explicit stage
@@ -143,16 +144,15 @@ Quick usage examples for the new plans:
 
 Optional ordering for deterministic plans:
 
-- ``-bisect-order original``: discovery order (default)
-- ``-bisect-order count``: prioritize lower-observed transforms first
+- ``-bisect-order original``: sorted by transform name (default)
 - ``-bisect-order random``: randomized order (seeded via ``-bisect-seed``)
 
-For ``random``, use ``-bisect-iterations <N>`` (default 20) to control how many iterations are run per invocation.
+For ``random``, use ``-bisect-iterations <N>`` (default 20) to control the total number of iterations in the session.
 
 Supervisor
 ----------
 
-Use ``Mosa.Utility.UnitTestBisector.Supervisor`` to run one bisector worker iteration per child process and automatically restart until completion.
+Use ``Mosa.Utility.UnitTestBisector.Supervisor`` to run one bisector worker iteration per child process and automatically restart until completion. ``-bisect-timeout-minutes <N>`` sets a per-iteration wall-clock limit for the worker (default 0 = no timeout); on timeout the supervisor kills the worker's whole process tree and counts the launch as an abnormal exit under ``-bisect-max-restarts``. ``-bisect-working-dir <path>`` sets the worker's working directory. The supervisor's exit code 0 means the state file reports the session completed — verify completion in the state file itself.
 
 .. code-block:: bash
 

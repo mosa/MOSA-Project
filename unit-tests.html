@@ -221,7 +221,7 @@ All unit tests passed successfully!
 </pre></div>
 </div>
 <p><code class="docutils literal notranslate"><span class="pre">-bisect</span></code> is an alias for <code class="docutils literal notranslate"><span class="pre">-bisect-plan</span> <span class="pre">disable-one</span></code>.</p>
-<p>The <code class="docutils literal notranslate"><span class="pre">-bisect-stage</span></code> option specifies which compiler stage to bisect. The most common stage — and the default — is <code class="docutils literal notranslate"><span class="pre">OptimizationStage</span></code>. You can override it with any <code class="docutils literal notranslate"><span class="pre">BaseTransformStage</span></code> subclass name (short or fully qualified).</p>
+<p>The <code class="docutils literal notranslate"><span class="pre">-bisect-stage</span></code> option specifies which compiler stage to bisect. There is no default stage: omitting it bisects the transforms of all stages that report transforms together. The value matches the stage’s short name: a bare name such as <code class="docutils literal notranslate"><span class="pre">OptimizationStage</span></code> matches every stage whose name ends with it (the framework stage and the platform stage), while a prefixed name such as <code class="docutils literal notranslate"><span class="pre">x86.OptimizationStage</span></code> selects only that one stage. Only stages that report transforms participate — in practice the <code class="docutils literal notranslate"><span class="pre">OptimizationStage</span></code> classes and <code class="docutils literal notranslate"><span class="pre">BitTrackerStage</span></code> (whose entries are IR instruction names).</p>
 <p>Supported plans:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">-bisect-plan</span> <span class="pre">disable-one</span></code>: disable one transform at a time</p></li>
@@ -230,15 +230,16 @@ All unit tests passed successfully!
 <li><p><code class="docutils literal notranslate"><span class="pre">-bisect-plan</span> <span class="pre">failure-inducing</span></code>: bisect to identify transforms that induce failing runs</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">-bisect-plan</span> <span class="pre">masking</span></code>: bisect to identify transforms whose removal induces failures</p></li>
 </ul>
-<p>Failure-inducing and masking analysis first verify that the failure/pass changes when all transforms are disabled. They then check individual transforms and, when enabled, every remaining pair. This catches interactions that cross the initial reduction partitions. Pairwise checking is quadratic in the number of unresolved transforms. Failure-inducing analysis can enable it with <code class="docutils literal notranslate"><span class="pre">-bisect-pairwise</span></code> (it is off by default); masking analysis always enables it. If the all-disabled configuration still fails, the session reports the result as inconclusive rather than attributing the failure to a transform.</p>
-<p>Observation scoping with <code class="docutils literal notranslate"><span class="pre">-filter</span></code>:</p>
+<p>Failure-inducing and masking analysis first verify that the failure/pass changes when all transforms are disabled. They then check individual transforms and, when enabled, every remaining pair. This catches interactions that cross the initial reduction partitions. Pairwise checking is quadratic in the number of unresolved transforms. Failure-inducing analysis can enable it with <code class="docutils literal notranslate"><span class="pre">-bisect-pairwise</span></code> (it is off by default); masking analysis always enables it. If the all-disabled configuration still fails, the session completes with no transforms confirmed and the result is inconclusive — the failure is not attributable to a transform.</p>
+<p>Scoping with <code class="docutils literal notranslate"><span class="pre">-filter</span></code>:</p>
 <ul class="simple">
-<li><p>when <code class="docutils literal notranslate"><span class="pre">-filter</span></code> is provided, observed transforms are limited to methods selected by that filter</p></li>
-<li><p>without <code class="docutils literal notranslate"><span class="pre">-filter</span></code>, observed transforms come from all compiled methods</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">-filter</span></code> is a case-sensitive substring match on the full unit test name. It defines which tests run in each iteration — the oracle every iteration is judged by.</p></li>
+<li><p>It does not limit which transforms are registered: transforms are registered when the transform stages initialize, so the bisected transform list is the stages’ full catalog regardless of the filter.</p></li>
+<li><p>The filter is part of the session’s identity: a state file can only be resumed with the same filter.</p></li>
 </ul>
-<p>With <code class="docutils literal notranslate"><span class="pre">-filter</span></code>, continued passes can still surface additional transforms from the same filtered methods as optimization state changes across iterations.</p>
+<p><code class="docutils literal notranslate"><span class="pre">-bisect-state</span></code> is required when running the worker directly (the supervisor supplies a default when it is omitted). <code class="docutils literal notranslate"><span class="pre">-bisect-masking</span></code> is an alias for <code class="docutils literal notranslate"><span class="pre">-bisect-plan</span> <span class="pre">masking</span></code>. <code class="docutils literal notranslate"><span class="pre">-bisect-disabled-file</span> <span class="pre">&lt;path&gt;</span></code> names a text file (one transform name per line, <code class="docutils literal notranslate"><span class="pre">#</span></code> comments allowed) whose transforms are disabled in every iteration, including the baseline.</p>
 <p>Quick usage examples for the new plans:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="c1"># Failure-inducing analysis (uses default OptimizationStage)</span>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="c1"># Failure-inducing analysis (all stages)</span>
 dotnet<span class="w"> </span>bin/Mosa.Utility.UnitTestBisector.exe<span class="w"> </span>-bisect-plan<span class="w"> </span>failure-inducing<span class="w"> </span>-filter<span class="w"> </span>&lt;UnitTestFilter&gt;
 
 <span class="c1"># Failure-inducing analysis with an explicit stage</span>
@@ -250,15 +251,14 @@ dotnet<span class="w"> </span>bin/Mosa.Utility.UnitTestBisector.exe<span class="
 </div>
 <p>Optional ordering for deterministic plans:</p>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">-bisect-order</span> <span class="pre">original</span></code>: discovery order (default)</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">-bisect-order</span> <span class="pre">count</span></code>: prioritize lower-observed transforms first</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">-bisect-order</span> <span class="pre">original</span></code>: sorted by transform name (default)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">-bisect-order</span> <span class="pre">random</span></code>: randomized order (seeded via <code class="docutils literal notranslate"><span class="pre">-bisect-seed</span></code>)</p></li>
 </ul>
-<p>For <code class="docutils literal notranslate"><span class="pre">random</span></code>, use <code class="docutils literal notranslate"><span class="pre">-bisect-iterations</span> <span class="pre">&lt;N&gt;</span></code> (default 20) to control how many iterations are run per invocation.</p>
+<p>For <code class="docutils literal notranslate"><span class="pre">random</span></code>, use <code class="docutils literal notranslate"><span class="pre">-bisect-iterations</span> <span class="pre">&lt;N&gt;</span></code> (default 20) to control the total number of iterations in the session.</p>
 </section>
 <section id="supervisor">
 <h2>Supervisor<a class="headerlink" href="#supervisor" title="Link to this heading"></a></h2>
-<p>Use <code class="docutils literal notranslate"><span class="pre">Mosa.Utility.UnitTestBisector.Supervisor</span></code> to run one bisector worker iteration per child process and automatically restart until completion.</p>
+<p>Use <code class="docutils literal notranslate"><span class="pre">Mosa.Utility.UnitTestBisector.Supervisor</span></code> to run one bisector worker iteration per child process and automatically restart until completion. <code class="docutils literal notranslate"><span class="pre">-bisect-timeout-minutes</span> <span class="pre">&lt;N&gt;</span></code> sets a per-iteration wall-clock limit for the worker (default 0 = no timeout); on timeout the supervisor kills the worker’s whole process tree and counts the launch as an abnormal exit under <code class="docutils literal notranslate"><span class="pre">-bisect-max-restarts</span></code>. <code class="docutils literal notranslate"><span class="pre">-bisect-working-dir</span> <span class="pre">&lt;path&gt;</span></code> sets the worker’s working directory. The supervisor’s exit code 0 means the state file reports the session completed — verify completion in the state file itself.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>dotnet<span class="w"> </span>bin/Mosa.Utility.UnitTestBisector.Supervisor.exe<span class="w"> </span>-bisect<span class="w"> </span>-bisect-state<span class="w"> </span>artifact/bisect-state.json<span class="w"> </span>-bisect-worker-iteration
 </pre></div>
 </div>

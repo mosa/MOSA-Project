@@ -946,16 +946,16 @@ corresponding setting; see <a class="reference internal" href="unit-tests.html">
 <td><p>Number of x86 QEMU workers, 0, or auto (default: 0; 0 and auto use available processors up to eight; at most one worker per 1,000 queued tests is used)</p></td>
 </tr>
 <tr class="row-odd"><td><p>UnitTest.Bisector.Stage</p></td>
-<td><p>Specifies the transform stage name (short or full type name) used by the unit test bisector</p></td>
+<td><p>Specifies the transform stage name used by the unit test bisector: a bare name matches every stage whose name ends with it, a prefixed name (e.g. x86.OptimizationStage) matches only that stage; no value means all stages</p></td>
 </tr>
 <tr class="row-even"><td><p>UnitTest.Bisector.Masking</p></td>
-<td><p>If true, enables masking analysis mode in the unit test bisector</p></td>
+<td><p>Legacy setting name; -bisect-masking is an alias for -bisect-plan masking</p></td>
 </tr>
 <tr class="row-odd"><td><p>UnitTest.Bisector.Pairwise</p></td>
 <td><p>If true, enables pairwise bisector analysis mode</p></td>
 </tr>
 <tr class="row-even"><td><p>UnitTest.Bisector.DisabledTransformsFile</p></td>
-<td><p>Path to a text file listing transform names to force-disable (one per line) during bisector runs</p></td>
+<td><p>Path to a text file listing transform names to force-disable (one per line) in every bisector iteration, including the baseline</p></td>
 </tr>
 <tr class="row-odd"><td><p>UnitTest.Bisector.StateFile</p></td>
 <td><p>Path to the bisector state file used to resume interrupted runs</p></td>
@@ -964,10 +964,10 @@ corresponding setting; see <a class="reference internal" href="unit-tests.html">
 <td><p>Bisector plan: disable-one, enable-one, random, failure-inducing, or masking</p></td>
 </tr>
 <tr class="row-odd"><td><p>UnitTest.Bisector.Order</p></td>
-<td><p>Iteration order for bisector plans: original, count, or random</p></td>
+<td><p>Iteration order for bisector plans: original or random</p></td>
 </tr>
 <tr class="row-even"><td><p>UnitTest.Bisector.Iterations</p></td>
-<td><p>Number of random iterations to execute per run</p></td>
+<td><p>Total number of iterations in a random-plan session</p></td>
 </tr>
 <tr class="row-odd"><td><p>UnitTest.Bisector.RandomSeed</p></td>
 <td><p>Optional random seed for deterministic random ordering/combinations (0 = auto)</p></td>
@@ -981,8 +981,11 @@ corresponding setting; see <a class="reference internal" href="unit-tests.html">
 <tr class="row-even"><td><p>UnitTest.Bisector.Supervisor.MaxRestarts</p></td>
 <td><p>Maximum retries after abnormal worker exits; 0 allows unlimited retries (default: 5)</p></td>
 </tr>
-<tr class="row-odd"><td><p>UnitTest.Bisector.Supervisor.WorkingDirectory</p></td>
-<td><p>Accepted by -bisect-working-dir but not currently used</p></td>
+<tr class="row-odd"><td><p>UnitTest.Bisector.Supervisor.TimeoutMinutes</p></td>
+<td><p>Per-iteration worker timeout in minutes under the supervisor; 0 disables the timeout (default: 0)</p></td>
+</tr>
+<tr class="row-even"><td><p>UnitTest.Bisector.Supervisor.WorkingDirectory</p></td>
+<td><p>Working directory the supervisor starts the worker in (set by -bisect-working-dir)</p></td>
 </tr>
 </tbody>
 </table>
