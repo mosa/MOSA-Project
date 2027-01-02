@@ -53,6 +53,19 @@ public class ImageTests
 	}
 
 	[Fact]
+	public void Arm64UsesTheLimineV4Configuration()
+	{
+		var manifest = new ImageManifest("MOSA", "arm64", "Default", string.Empty, "image", "image.img", Array.Empty<ImageManifest.FileEntry>());
+		var config = LimineConfig.Generate(manifest, new LimineOptions("192.168.1.5", 4100, "K7Q-3XD-001", "kernel.bin", null));
+		var lines = config.Split('\n').Select(line => line.Trim()).ToArray();
+
+		Assert.Equal("limine.cfg", LimineConfig.FileNameFor(config));
+		Assert.Contains("TIMEOUT=0", lines);
+		Assert.Contains("KERNEL_PATH=boot:///kernel.bin", lines);
+		Assert.Contains("CMDLINE=lab-ip=192.168.1.5 lab-port=4100 lab-token=K7Q-3XD-001", lines);
+	}
+
+	[Fact]
 	public void StageCanKeepLimineConfigInMemoryForPxe()
 	{
 		var source = MakeLooseSource("x64");

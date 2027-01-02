@@ -274,7 +274,7 @@ public sealed class DeviceImage
 
 			File.Copy(Path.Combine(imageFolder, ArtifactName), Path.Combine(instanceFolder, LooseKernelName));
 			if (persistLimineConfig)
-				File.WriteAllText(Path.Combine(instanceFolder, "limine.conf"), limineText);
+				File.WriteAllText(Path.Combine(instanceFolder, LimineConfig.FileNameFor(limineText)), limineText);
 
 			return new ImageInstance(instanceFolder, Path.Combine(instanceFolder, LooseKernelName), persistLimineConfig, verified, null, persistLimineConfig ? null : limineText);
 		}
@@ -310,8 +310,9 @@ public sealed class DeviceImage
 		if (DiskImageLimine.TryEmbed(artifactTarget, limineText, out var note))
 			return new ImageInstance(instanceFolder, artifactTarget, true, 0);
 
-		File.WriteAllText(Path.Combine(instanceFolder, "limine.conf"), limineText);
-		return new ImageInstance(instanceFolder, artifactTarget, false, 0, $"limine.conf could not be embedded ({note}); it travels beside the image copy.");
+		var configName = LimineConfig.FileNameFor(limineText);
+		File.WriteAllText(Path.Combine(instanceFolder, configName), limineText);
+		return new ImageInstance(instanceFolder, artifactTarget, false, 0, $"{configName} could not be embedded ({note}); it travels beside the image copy.");
 	}
 
 	// A build manifest, when either the image path or the
@@ -390,7 +391,7 @@ public sealed class DeviceImage
 			includes.Add(new IncludeFile(payloadPath));
 		}
 
-		includes.Add(new IncludeFile("limine.conf", Encoding.UTF8.GetBytes(limine)));
+		includes.Add(new IncludeFile(LimineConfig.FileNameFor(limine), Encoding.UTF8.GetBytes(limine)));
 
 		var folder = ImageFolder(deviceFolder);
 		var staging = folder + ".new";
@@ -429,9 +430,10 @@ public sealed class DeviceImage
 		var artifactName = Sanitize(script.Name) + ".img";
 		var identity = new ImageManifest(script.Name, script.Platform, script.Profile, script.Build, "image", artifactName, Array.Empty<ImageManifest.FileEntry>()) { KernelFile = "kernel.bin" };
 
+		var limine = LimineConfig.Generate(identity, new LimineOptions("0.0.0.0", 0, null, "kernel.bin", null));
 		var injections = new Dictionary<string, byte[]>
 		{
-			["limine.conf"] = Encoding.UTF8.GetBytes(LimineConfig.Generate(identity, new LimineOptions("0.0.0.0", 0, null, "kernel.bin", null))),
+			[LimineConfig.FileNameFor(limine)] = Encoding.UTF8.GetBytes(limine),
 		};
 
 		switch (script.Boot)

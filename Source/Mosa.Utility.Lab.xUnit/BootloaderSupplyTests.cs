@@ -43,6 +43,8 @@ public sealed class BootloaderSupplyTests : IDisposable
 		Assert.Equal(platform, specification.GetValue("platform"));
 		Assert.Contains(specification.Commands.OfType<Mosa.Utility.Composer.FileCommand>(), command =>
 			firmware == "bios" ? command.Source == "limine-bios.sys" : command.Target == "EFI\\BOOT\\" + (platform == "arm64" ? "BOOTAA64.EFI" : "BOOTX64.EFI"));
+		Assert.Contains(specification.Commands.OfType<Mosa.Utility.Composer.FileCommand>(), command =>
+			command.Source == (platform == "arm64" ? "limine.cfg" : "limine.conf"));
 	}
 
 	[Fact]

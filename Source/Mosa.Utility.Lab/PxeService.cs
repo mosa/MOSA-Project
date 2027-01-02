@@ -117,7 +117,7 @@ public sealed class PxeService : IDisposable
 			if (path == prefix + uefiProgram)
 				return OpenBootProgram(uefiProgram);
 
-			if (path == prefix + "limine.conf" && instance.TftpLimineConfig != null)
+			if (instance.TftpLimineConfig != null && path == prefix + LimineConfig.FileNameFor(instance.TftpLimineConfig))
 				return new MemoryStream(System.Text.Encoding.UTF8.GetBytes(instance.TftpLimineConfig), writable: false);
 		}
 

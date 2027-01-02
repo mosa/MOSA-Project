@@ -398,14 +398,14 @@ internal static class ScreenModel
 				if (index >= 0)
 					AddWord(action, index);
 				else
-					AddKeyAction(key, action);
+					AddKeyAction(key.ToString(), char.ToUpperInvariant(action[0]) + action[1..]);
 			}
 		}
 
 		AddWord("quit", 0);
-		AddFixedKeyAction("?", "Help");
-		AddFixedKeyAction("/", "Command");
-		AddFixedKeyAction("Tab", "Pane");
+		AddKeyAction("?", "Help");
+		AddKeyAction("/", "Command");
+		AddKeyAction("Tab", "Pane");
 		return new ScreenLine(spans);
 
 		void AddWord(string word, int brightIndex)
@@ -413,20 +413,18 @@ internal static class ScreenModel
 			AddSeparator();
 
 			for (var index = 0; index < word.Length; index++)
-				spans.Add(new ScreenSpan(word[index].ToString(), ScreenColor.Dim, index == brightIndex));
+			{
+				// Bold alone is invisible on dim text in many terminals, so the key is colored too.
+				var isKey = index == brightIndex;
+				spans.Add(new ScreenSpan(word[index].ToString(), isKey ? ScreenColor.Yellow : ScreenColor.Dim, isKey));
+			}
 		}
 
-		void AddKeyAction(char key, string action)
+		void AddKeyAction(string key, string action)
 		{
 			AddSeparator();
-			spans.Add(new ScreenSpan(key.ToString(), ScreenColor.Yellow, Bright: true));
-			spans.Add(new ScreenSpan(":" + char.ToUpperInvariant(action[0]) + action[1..], ScreenColor.Dim));
-		}
-
-		void AddFixedKeyAction(string key, string action)
-		{
-			AddSeparator();
-			spans.Add(new ScreenSpan(key + ":" + action, ScreenColor.Dim));
+			spans.Add(new ScreenSpan(key, ScreenColor.Yellow, Bright: true));
+			spans.Add(new ScreenSpan(":" + action, ScreenColor.Dim));
 		}
 
 		void AddSeparator()

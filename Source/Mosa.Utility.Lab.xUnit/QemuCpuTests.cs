@@ -38,6 +38,14 @@ public class QemuCpuTests
 	}
 
 	[Theory]
+	[InlineData("arm64", "virt", "virt,gic-version=3")]
+	[InlineData("arm64", "virt,gic-version=2", "virt,gic-version=2")]
+	[InlineData("arm64", "raspi3b", "raspi3b")]
+	[InlineData("riscv64", "virt", "virt")]
+	public void Arm64VirtMachineDefaultsToGicVersion3(string platform, string machine, string expected)
+		=> Assert.Equal(expected, QemuDevice.MachineFor(platform, machine));
+
+	[Theory]
 	[InlineData(false)]
 	[InlineData(true)]
 	public void FiledComposerImagePreservesGeneration(bool zipped)

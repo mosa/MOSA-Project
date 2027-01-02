@@ -108,11 +108,8 @@ public sealed class InteractiveConsoleTests : IDisposable
 		var name = Assert.Single(strip.Spans, span => span.Text == "kernel-x64-core2");
 		Assert.Equal(ScreenColor.Cyan, name.Color);
 		Assert.False(name.Bright);
-		Assert.Contains(strip.Spans, span => span.Text == "o" && span.Color == ScreenColor.Dim && span.Bright);
-		Assert.Contains(strip.Spans, span => span.Text == "f" && span.Color == ScreenColor.Dim && span.Bright);
-		Assert.Contains(strip.Spans, span => span.Text == "c" && span.Color == ScreenColor.Dim && span.Bright);
-		Assert.Contains(strip.Spans, span => span.Text == "r" && span.Color == ScreenColor.Dim && span.Bright);
-		Assert.Contains(strip.Spans, span => span.Text == "q" && span.Color == ScreenColor.Dim && span.Bright);
+		foreach (var key in new[] { "o", "f", "c", "r", "q", "x", "?", "/", "Tab" })
+			Assert.Contains(strip.Spans, span => span.Text == key && span.Color == ScreenColor.Yellow && span.Bright);
 	}
 
 	[Fact]

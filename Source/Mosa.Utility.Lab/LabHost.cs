@@ -14,6 +14,8 @@ public sealed class LabHost : IDisposable
 	private readonly CommandDispatcher dispatcher;
 	private readonly HashSet<Task> deviceActions = new();
 	private readonly object instanceRecordSync = new object();
+	private readonly object powerExitSync = new object();
+	private System.Threading.Timer childMonitor;
 	private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> switchPowerStates = new System.Collections.Concurrent.ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
 	internal TimeProvider PowerClock { get; set; } = TimeProvider.System;
@@ -403,7 +405,11 @@ public sealed class LabHost : IDisposable
 		var qemu = new QemuDevice(device);
 		device.Qemu = qemu;
 		qemu.SerialReceived += chunk => RouteSerial(run, chunk);
-		qemu.Exited += code => _ = FinishRunAsync(run, code);
+		qemu.Exited += code =>
+		{
+			ReconcileQemuPower(device);
+			_ = FinishRunAsync(run, code);
+		};
 
 		BeginPowerTransition(device, "starting", "qemu");
 
@@ -904,6 +910,44 @@ public sealed class LabHost : IDisposable
 		}
 	}
 
+	// A powered QEMU device whose process is gone is off, however it ended.
+	private void ReconcileQemuPower(Device device)
+	{
+		lock (powerExitSync)
+		{
+			if (device.Qemu == null || device.Qemu.IsRunning || device.PowerStage != "on")
+				return;
+
+			ClearPowerOff(device);
+			CompletePowerTransition(device, "off", "qemu");
+		}
+	}
+
+	// Periodic safety net: the process is asked directly, so a missed exit notification cannot leave a device on.
+	internal void CheckQemuChildren()
+	{
+		if (disposed)
+			return;
+
+		foreach (var device in registry.Devices.ToArray())
+		{
+			try
+			{
+				var qemu = device.Qemu;
+
+				if (qemu == null)
+					continue;
+
+				ReconcileQemuPower(device);
+				qemu.ReportExit();
+			}
+			catch (Exception exception) when (exception is IOException or InvalidOperationException or ObjectDisposedException or System.ComponentModel.Win32Exception)
+			{
+				log.Write("qemu", $"device {device.Name}: child check failed: {exception.Message}");
+			}
+		}
+	}
+
 	internal void BeginPowerTransition(Device device, string stage, string method)
 	{
 		var current = device.PowerState;
@@ -1035,6 +1079,8 @@ public sealed class LabHost : IDisposable
 		qemu.SerialReceived += chunk => OnDeviceSerial(device, chunk);
 		qemu.Exited += code =>
 		{
+			ReconcileQemuPower(device);
+
 			if (device.ActiveRun == null)
 			{
 				Log.Write("qemu", $"device {device.Name}: child exited code={code} (manual power).");
@@ -1453,6 +1499,8 @@ public sealed class LabHost : IDisposable
 
 		record.Port = BoundPort;
 		home.SaveInstanceRecord(record);
+
+		childMonitor = new System.Threading.Timer(_ => CheckQemuChildren(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
 	}
 
 	private async Task AcceptLoop()
@@ -1570,6 +1618,8 @@ public sealed class LabHost : IDisposable
 			return;
 
 		var failures = new List<Exception>();
+
+		childMonitor?.Dispose();
 
 		if (registry != null)
 		{
