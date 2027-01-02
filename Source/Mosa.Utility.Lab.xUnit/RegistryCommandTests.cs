@@ -18,7 +18,7 @@ public sealed class RegistryCommandTests : IDisposable
 	[Fact]
 	public async Task CategoryUnregisterRemovesOnlyIdleMatchingDevices()
 	{
-		var home = Path.GetFullPath(Path.Combine("bin", "MosaLab-" + Guid.NewGuid().ToString("N")));
+		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
 
 		try
 		{
@@ -50,7 +50,7 @@ public sealed class RegistryCommandTests : IDisposable
 	[Fact]
 	public async Task HelpListsCleanupAndCategoryUnregisterWithoutQuitOrExit()
 	{
-		var home = Path.GetFullPath(Path.Combine("bin", "MosaLab-" + Guid.NewGuid().ToString("N")));
+		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
 
 		try
 		{
@@ -74,7 +74,7 @@ public sealed class RegistryCommandTests : IDisposable
 	[Fact]
 	public async Task CleanupDeletesOnlyUnregisteredDeviceFolders()
 	{
-		var home = Path.GetFullPath(Path.Combine("bin", "MosaLab-" + Guid.NewGuid().ToString("N")));
+		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
 
 		try
 		{
@@ -108,7 +108,7 @@ public sealed class RegistryCommandTests : IDisposable
 	[Fact]
 	public void DisconnectReleasesSessionLeaseButActiveRunKeepsItsLease()
 	{
-		var home = Path.GetFullPath(Path.Combine("bin", "MosaLab-" + Guid.NewGuid().ToString("N")));
+		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
 
 		try
 		{
@@ -143,7 +143,7 @@ public sealed class RegistryCommandTests : IDisposable
 	[InlineData(false)]
 	public async Task TcpDisconnectImmediatelyReleasesSessionLease(bool byRegistration)
 	{
-		var home = Path.GetFullPath(Path.Combine("bin", "MosaLab-" + Guid.NewGuid().ToString("N")));
+		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
 
 		try
 		{
@@ -181,7 +181,7 @@ public sealed class RegistryCommandTests : IDisposable
 	[InlineData("unregister device=vm")]
 	public async Task UnregisterForgetsDeviceSelectionAndFollowing(string command)
 	{
-		var home = Path.GetFullPath(Path.Combine("bin", "MosaLab-" + Guid.NewGuid().ToString("N")));
+		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
 
 		try
 		{
@@ -212,7 +212,7 @@ public sealed class RegistryCommandTests : IDisposable
 	[InlineData("grace")]
 	public async Task UnregisterRejectsAnotherSessionsRunLease(string leaseKind)
 	{
-		var home = Path.GetFullPath(Path.Combine("bin", "MosaLab-" + Guid.NewGuid().ToString("N")));
+		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
 
 		try
 		{
@@ -255,7 +255,7 @@ public sealed class RegistryCommandTests : IDisposable
 	[Fact]
 	public async Task CategoryUnregisterCannotRemoveConcurrentlyAcquiredLease()
 	{
-		var home = Path.GetFullPath(Path.Combine("bin", "MosaLab-" + Guid.NewGuid().ToString("N")));
+		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
 
 		try
 		{
@@ -310,7 +310,7 @@ public sealed class RegistryCommandTests : IDisposable
 	[Fact]
 	public async Task ConcurrentCleanupCannotDeleteNewlyRegisteredFolders()
 	{
-		var home = Path.GetFullPath(Path.Combine("bin", "MosaLab-" + Guid.NewGuid().ToString("N")));
+		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
 
 		try
 		{
@@ -356,7 +356,7 @@ public sealed class RegistryCommandTests : IDisposable
 	[InlineData(false)]
 	public void CompletedRunRetainsGraceLeaseAcrossDisconnect(bool disconnectBeforeCompletion)
 	{
-		var home = Path.GetFullPath(Path.Combine("bin", "MosaLab-" + Guid.NewGuid().ToString("N")));
+		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
 
 		try
 		{
@@ -406,7 +406,7 @@ public sealed class RegistryCommandTests : IDisposable
 	[Fact]
 	public void FailedStartMarkedFinishedDoesNotGrantCompletionGrace()
 	{
-		var home = Path.GetFullPath(Path.Combine("bin", "MosaLab-" + Guid.NewGuid().ToString("N")));
+		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
 
 		try
 		{
@@ -436,7 +436,7 @@ public sealed class RegistryCommandTests : IDisposable
 	[Fact]
 	public void PhysicalSerialStartFailureDoesNotGrantRunGrace()
 	{
-		var home = Path.GetFullPath(Path.Combine("bin", "MosaLab-" + Guid.NewGuid().ToString("N")));
+		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
 
 		try
 		{

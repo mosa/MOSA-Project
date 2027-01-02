@@ -26,7 +26,7 @@ public class StandardImageTests
 	[Fact]
 	public void BareKernelFilesSystemPackageAndBuildsImageOnlyAtStage()
 	{
-		var root = Path.GetFullPath("MosaLabKernel-" + Guid.NewGuid().ToString("N"));
+		var root = Path.Combine(Path.GetTempPath(), "MosaLabKernel-" + Guid.NewGuid().ToString("N"));
 		var home = Path.Combine(root, "home");
 		Directory.CreateDirectory(root);
 		var kernel = Path.Combine(root, "nova test.bin");
@@ -73,7 +73,7 @@ public class StandardImageTests
 	[Fact]
 	public void DiskBootUsesBuiltInUefiLoaderWhenKernelPackageHasNone()
 	{
-		var root = Path.GetFullPath("MosaLabUefi-" + Guid.NewGuid().ToString("N"));
+		var root = Path.Combine(Path.GetTempPath(), "MosaLabUefi-" + Guid.NewGuid().ToString("N"));
 		var home = Path.Combine(root, "home");
 		Directory.CreateDirectory(root);
 		var kernel = Path.Combine(root, "mosa.bin");
@@ -100,7 +100,7 @@ public class StandardImageTests
 	[Fact]
 	public void LegacyImageCommandAcceptsBareMosaBinAsKernel()
 	{
-		var root = Path.GetFullPath("MosaLabMosaBin-" + Guid.NewGuid().ToString("N"));
+		var root = Path.Combine(Path.GetTempPath(), "MosaLabMosaBin-" + Guid.NewGuid().ToString("N"));
 		var home = Path.Combine(root, "home");
 		Directory.CreateDirectory(root);
 		var kernel = Path.Combine(root, "mosa.bin");
@@ -125,7 +125,7 @@ public class StandardImageTests
 	[Fact]
 	public void AnyLooseKernelFilenameIsRecognizedByItsContents()
 	{
-		var root = Path.GetFullPath("MosaLabArbitraryKernel-" + Guid.NewGuid().ToString("N"));
+		var root = Path.Combine(Path.GetTempPath(), "MosaLabArbitraryKernel-" + Guid.NewGuid().ToString("N"));
 		var home = Path.Combine(root, "home");
 		Directory.CreateDirectory(root);
 		var kernel = Path.Combine(root, "arbitrary-name.bin");

@@ -11,7 +11,7 @@ public sealed class CloneCommandTests : IDisposable
 {
 	private const string SourceMac = "52-54-00-aa-00-01";
 
-	private readonly string home = Path.GetFullPath(Path.Combine("bin", "MosaLab-" + Guid.NewGuid().ToString("N")));
+	private readonly string home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
 	private readonly LabHost host;
 
 	private readonly SocketTestSession session;

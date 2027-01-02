@@ -253,7 +253,7 @@ public sealed class ConsoleScriptTests : IDisposable
 	[Fact]
 	public async Task UnexpectedOutputFailureFromPumpPropagates()
 	{
-		var path = Path.Combine(Directory.GetCurrentDirectory(), "console-failure-" + Guid.NewGuid().ToString("N") + ".txt");
+		var path = Path.Combine(Path.GetTempPath(), "console-failure-" + Guid.NewGuid().ToString("N") + ".txt");
 		await File.WriteAllTextAsync(path, "show lab\n");
 		var listener = new TcpListener(IPAddress.Loopback, 0);
 		listener.Start();
@@ -295,7 +295,7 @@ public sealed class ConsoleScriptTests : IDisposable
 	[Fact]
 	public async Task GreetingCanBeReadBeforeScriptWithoutLosingProtocolBytes()
 	{
-		var path = Path.Combine(Directory.GetCurrentDirectory(), "console-handshake-" + Guid.NewGuid().ToString("N") + ".txt");
+		var path = Path.Combine(Path.GetTempPath(), "console-handshake-" + Guid.NewGuid().ToString("N") + ".txt");
 		await File.WriteAllTextAsync(path, "show lab\n");
 		var listener = new TcpListener(IPAddress.Loopback, 0);
 		listener.Start();
@@ -331,7 +331,7 @@ public sealed class ConsoleScriptTests : IDisposable
 	[Fact]
 	public async Task ServiceClockCommandSupportsConsoleDateAndTime()
 	{
-		var root = Path.Combine(Directory.GetCurrentDirectory(), "console-clock-" + Guid.NewGuid().ToString("N"));
+		var root = Path.Combine(Path.GetTempPath(), "console-clock-" + Guid.NewGuid().ToString("N"));
 		Directory.CreateDirectory(root);
 
 		try
@@ -356,7 +356,7 @@ public sealed class ConsoleScriptTests : IDisposable
 	[Fact]
 	public async Task ConsoleRunsAgainstRealHostAndLeavesServiceRunning()
 	{
-		var root = Path.Combine(Directory.GetCurrentDirectory(), "console-host-" + Guid.NewGuid().ToString("N"));
+		var root = Path.Combine(Path.GetTempPath(), "console-host-" + Guid.NewGuid().ToString("N"));
 		Directory.CreateDirectory(root);
 
 		try
@@ -383,7 +383,7 @@ public sealed class ConsoleScriptTests : IDisposable
 	[Fact]
 	public async Task BestEffortMultiRunDrainsRealDispatcherErrors()
 	{
-		var root = Path.Combine(Directory.GetCurrentDirectory(), "console-multirun-" + Guid.NewGuid().ToString("N"));
+		var root = Path.Combine(Path.GetTempPath(), "console-multirun-" + Guid.NewGuid().ToString("N"));
 		Directory.CreateDirectory(root);
 
 		try
@@ -418,7 +418,7 @@ public sealed class ConsoleScriptTests : IDisposable
 
 	private async Task RunScript(string script, Func<StreamReader, StreamWriter, Task> server, int expected, Action<string> check = null)
 	{
-		var path = Path.Combine(Directory.GetCurrentDirectory(), "console-script-" + Guid.NewGuid().ToString("N") + ".txt");
+		var path = Path.Combine(Path.GetTempPath(), "console-script-" + Guid.NewGuid().ToString("N") + ".txt");
 		await File.WriteAllTextAsync(path, script);
 		var listener = new TcpListener(IPAddress.Loopback, 0);
 		listener.Start();

@@ -18,7 +18,7 @@ public sealed class StartupReadinessTests : IDisposable
 
 	private static string CreateHome()
 	{
-		var home = Path.Combine(Directory.GetCurrentDirectory(), "lab-startup-tests-" + Guid.NewGuid().ToString("N"));
+		var home = Path.Combine(Path.GetTempPath(), "lab-startup-tests-" + Guid.NewGuid().ToString("N"));
 		Directory.CreateDirectory(home);
 		return home;
 	}

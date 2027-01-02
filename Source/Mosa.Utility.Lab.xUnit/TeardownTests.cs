@@ -294,7 +294,7 @@ public sealed class TeardownTests : IDisposable
 
 	private sealed class Fixture : IDisposable
 	{
-		public string Root { get; } = Path.Combine(Directory.GetCurrentDirectory(), "lab-teardown-tests-" + Guid.NewGuid().ToString("N"));
+		public string Root { get; } = Path.Combine(Path.GetTempPath(), "lab-teardown-tests-" + Guid.NewGuid().ToString("N"));
 		public LabHost Host { get; }
 		public StreamReader Reader { get; }
 		private readonly Stream client;

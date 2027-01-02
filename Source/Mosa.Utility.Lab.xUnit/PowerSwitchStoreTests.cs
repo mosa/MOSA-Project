@@ -125,7 +125,7 @@ public class PowerSwitchStoreTests
 
 	private sealed class Fixture : IDisposable
 	{
-		private readonly string path = Path.Combine(Environment.CurrentDirectory, ".MosaPowerSwitchStore-" + Guid.NewGuid().ToString("N"));
+		private readonly string path = Path.Combine(Path.GetTempPath(), ".MosaPowerSwitchStore-" + Guid.NewGuid().ToString("N"));
 		private LabLog log;
 
 		internal LabHome Home { get; }

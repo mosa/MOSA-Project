@@ -617,7 +617,7 @@ public sealed class DevicePowerPolicyTests : IDisposable
 
 	private sealed class Fixture : IDisposable
 	{
-		public string Root { get; } = Path.Combine(Directory.GetCurrentDirectory(), "lab-power-policy-tests-" + Guid.NewGuid().ToString("N"));
+		public string Root { get; } = Path.Combine(Path.GetTempPath(), "lab-power-policy-tests-" + Guid.NewGuid().ToString("N"));
 		public TestClock Clock { get; } = new TestClock();
 		public LabHost Host { get; private set; }
 

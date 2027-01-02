@@ -42,6 +42,7 @@ public sealed class PhysicalRunTests : IDisposable
 	public async Task UdpSerialRunPassesWhenTheGuestConnectsBack()
 	{
 		var home = TempFolder("MosaLabHome");
+		string source = null;
 
 		try
 		{
@@ -53,7 +54,8 @@ public sealed class PhysicalRunTests : IDisposable
 				["mac"] = "00-11-22-33-44-55",
 				["serial"] = "udp",
 			});
-			lab.FileImage("laptop", LooseSet());
+			source = LooseSet();
+			lab.FileImage("laptop", source);
 
 			var checks = Path.Combine(home, "ok.checks");
 			File.WriteAllText(checks, "1,BootOK,contains \"##OK##\"\n");
@@ -90,6 +92,8 @@ public sealed class PhysicalRunTests : IDisposable
 		finally
 		{
 			Directory.Delete(home, true);
+			if (source != null && Directory.Exists(source))
+				Directory.Delete(source, true);
 		}
 	}
 }

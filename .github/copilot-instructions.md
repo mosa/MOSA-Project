@@ -149,6 +149,14 @@ Standard xUnit tests exist in `Mosa.Compiler.Common.xUnit` and `Mosa.Compiler.Fr
 dotnet test Mosa.sln
 ```
 
+### Host-test storage isolation
+
+- Prefer `MemoryStream`, byte arrays, and existing stream-based APIs when a test only writes data to read it back. Serialization, archive, parsing, and image-building tests should not create files merely to transfer bytes between APIs that already support streams.
+- Keep real filesystem tests when persistence is the behavior under test: filing, replacement, staging, filename/path handling, permissions, locking, cleanup, or command-line file input/output. Do not substitute memory and lose that coverage, or add production APIs solely to avoid necessary test files.
+- Place required scratch files under `Path.GetTempPath()` (the OS temporary directory, including Windows `%TEMP%`), never the repository, current working directory, or shared `bin` output directory. Use a unique GUID-based filename or `Directory.CreateTempSubdirectory` per test/fixture; required fixed filenames belong inside that unique temporary directory.
+- Dispose streams, archives, sockets, and services before deleting temporary files/directories in `finally` or fixture disposal. Clean up only paths owned by the test; never delete shared temporary roots or suppress cleanup failures.
+- Preserve deliberate relative-path, missing-file, and inaccessible-path cases. Isolate their scratch data without changing the path semantics or assertions they are intended to exercise.
+
 ### TCP/UDP host-test reliability
 
 Apply these rules to all host unit tests that open TCP or UDP sockets, not just TFTP tests:
@@ -162,6 +170,12 @@ Apply these rules to all host unit tests that open TCP or UDP sockets, not just 
 - For TFTP, use `TftpTestClient` with a new client per transfer. It retransmits only the initial read request within the session deadline and pins the chosen transfer endpoint. Preserve packet, ordering, and content assertions; do not retry entire tests or TCP assertions.
 - Keep parsing and state-machine coverage socket-free where possible. Leave independent dynamic-port integration tests parallel; serialize only genuinely shared resources. Increasing timeouts or disabling parallelism is not a substitute for fixing lifecycle races.
 - Validate both success and failure paths when changing shared support, including cancellation of underlying I/O, startup/server faults, cleanup, and bounded UDP request retransmission.
+
+### Local-only Lab stress testing
+
+- Long-running Lab stress/load tests intended to find failures under sustained load run locally only, never in GitHub Actions. Keep ordinary bounded correctness and regression tests in CI.
+- Make Lab stress testing explicitly opt-in through a separate local runner or an opt-in suite excluded from default test discovery/execution. A trait alone does not exclude a test from `dotnet test`.
+- Do not add sustained-load loops or stress retries to ordinary unit tests, extend their default deadlines for stress, or add Lab stress jobs to GitHub workflows. Run local stress with isolated temporary storage and guaranteed service/process cleanup.
 
 ### Bare-Metal Unit Tests (CI-style)
 
