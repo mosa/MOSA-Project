@@ -864,7 +864,7 @@ public sealed class CommandDispatcher
 		var bootOptions = device.BootOptions?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
 		var limine = LimineConfig.Generate(filedImage.Manifest, new LimineOptions(host.LabIp, host.BoundPort, token, kernelFile, bootOptions));
 		var image = ComposerIntegration.ComposeForStage(device.Folder, device.Config?.Platform, device.Config?.QemuFirmware,
-			requiresOnImageBootloader, limine, pairs.GetValueOrDefault("platform")) ?? filedImage;
+			requiresOnImageBootloader, limine, pairs.GetValueOrDefault("platform"), host.Options.Home) ?? filedImage;
 
 		SendWarnings(session, image.Warnings);
 
@@ -935,9 +935,8 @@ public sealed class CommandDispatcher
 
 		if (device.Config?.Kind == "physical")
 		{
-			// Start PXE services and stage the UEFI program before power-on.
+			// Start PXE services before power-on; boot programs are served over TFTP.
 			host.Pxe.EnsureStarted();
-			host.Pxe.CopyBootPrograms(device);
 		}
 
 		return new StagedImage(image, checks, checksName, checksAllContains);

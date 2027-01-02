@@ -157,10 +157,23 @@ device can also run ``x86``; the other supported platforms must match. A
 ``platform=`` supplied with ``file``, ``stage``, or ``run`` is advisory: a
 disagreement produces a warning and the determined platform is used.
 
-For image boot, the kernel package must supply the bootloader files required by
-the device. A loose kernel does not include them, so image-boot composition
-fails until they are supplied in a package. PXE devices use the Lab's embedded
-network boot programs and do not need those on-image files.
+For image boot, place one bootloader ZIP package per platform in
+``<home>/bootloaders/``. Each package's root ``package-specification.txt``
+must declare ``platform=`` and reference the complete bootloader file set for
+that platform, including its BIOS and UEFI files. The Lab selects by that
+platform value, not the ZIP filename, and reads the folder at each composition.
+Replacing a package takes effect on the next compose without restarting the
+service. This lets a loose kernel compose for an image-boot device.
+
+If no home package covers the image's determined platform, the Lab uses the
+bootloader files carried by the input package instead. Image boot fails at
+injection if neither source supplies the required files. A covering but
+incomplete home package does not fall back to the input.
+
+PXE devices compose without those on-image files. Their BIOS and UEFI network
+boot programs are served directly from embedded streams through each device's
+virtual TFTP folder; serving them writes no boot-program files to ``<home>/pxe``
+or the device's instance folder. Other PXE files are left untouched.
 
 After an image is available, ``package device=test-vm`` creates an image
 package in the device's folder. Its specification describes the partition

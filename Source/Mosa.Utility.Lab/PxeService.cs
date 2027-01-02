@@ -8,7 +8,7 @@ namespace Mosa.Utility.Lab;
 // TFTP on 69, all on the lab's LAN address, serving the home
 // folder itself - the per-device boot file path in the DHCP
 // answer identifies the instance directory, combining staged
-// files with the virtual BIOS boot program and per-device config.
+// files with virtual boot programs and per-device config.
 // Started lazily: a lab with no physical devices never opens the ports.
 public sealed class PxeService : IDisposable
 {
@@ -33,64 +33,16 @@ public sealed class PxeService : IDisposable
 		(_, false) => "limine-bios-pxe.bin",
 	};
 
-	// UEFI boot programs are emitted into <home>/pxe at first need.
-	// The BIOS PXE program is served directly from the embedded resource.
-	public void EmitStatics()
-	{
-		var folder = Path.Combine(host.Options.Home, "pxe");
-		Directory.CreateDirectory(folder);
-
-		foreach (var name in new[] { "BOOTX64.EFI", "BOOTAA64.EFI" })
-		{
-			var path = Path.Combine(folder, name);
-
-			if (File.Exists(path))
-				continue;
-
-			using var resource = typeof(PxeService).Assembly.GetManifestResourceStream("Pxe." + name);
-
-			if (resource == null)
-			{
-				host.Log.Write("pxe", $"embedded resource Pxe.{name} is missing; {name} was not emitted.");
-				continue;
-			}
-
-			using var file = File.Create(path);
-			resource.CopyTo(file);
-			host.Log.Write("pxe", $"emitted {name} into the pxe folder.");
-		}
-	}
-
-	// Stage the UEFI program beside the kernel; the PXE config stays in memory.
-	public void CopyBootPrograms(Device device)
-	{
-		var pxe = Path.Combine(host.Options.Home, "pxe");
-
-		if (!Directory.Exists(pxe))
-			EmitStatics();
-
-		var programs = device.Config?.Platform == "arm64"
-			? new[] { "BOOTAA64.EFI" }
-			: new[] { "BOOTX64.EFI" };
-
-		foreach (var program in programs)
-		{
-			var source = Path.Combine(pxe, program);
-
-			if (File.Exists(source))
-				File.Copy(source, Path.Combine(device.InstanceFolder, program), true);
-		}
-	}
-
 	public void EnsureStarted()
 	{
 		if (started)
 			return;
 
-		using var biosProgram = OpenBiosProgram();
+		using var biosProgram = OpenBootProgram("limine-bios-pxe.bin");
+		using var x64Program = OpenBootProgram("BOOTX64.EFI");
+		using var arm64Program = OpenBootProgram("BOOTAA64.EFI");
 		using var biosStage = OpenBiosStage();
 		started = true;
-		EmitStatics();
 
 		var address = IPAddress.Parse(host.LabIp);
 		var token = shutdown.Token;
@@ -138,9 +90,6 @@ public sealed class PxeService : IDisposable
 
 		var program = BootProgramFor(device.Config.Platform, uefi);
 
-		if (program != "limine-bios-pxe.bin" && !File.Exists(Path.Combine(device.InstanceFolder, program)))
-			return null;
-
 		return $"{Path.GetFileName(device.Folder)}/instance/{program}";
 	}
 
@@ -158,8 +107,14 @@ public sealed class PxeService : IDisposable
 
 			var prefix = $"{Path.GetFileName(device.Folder)}/instance/";
 
-			if (path == prefix + "limine-bios-pxe.bin" && device.Config.Platform != "arm64")
-				return OpenBiosProgram();
+			var biosProgram = BootProgramFor(device.Config.Platform, false);
+			var uefiProgram = BootProgramFor(device.Config.Platform, true);
+
+			if (path == prefix + biosProgram)
+				return OpenBootProgram(biosProgram);
+
+			if (path == prefix + uefiProgram)
+				return OpenBootProgram(uefiProgram);
 
 			if (path == prefix + "limine.conf" && instance.TftpLimineConfig != null)
 				return new MemoryStream(System.Text.Encoding.UTF8.GetBytes(instance.TftpLimineConfig), writable: false);
@@ -168,9 +123,9 @@ public sealed class PxeService : IDisposable
 		return null;
 	}
 
-	private static Stream OpenBiosProgram()
-		=> typeof(PxeService).Assembly.GetManifestResourceStream("Pxe.limine-bios-pxe.bin")
-			?? throw new LabException("internal", "The embedded BIOS PXE boot program is missing.");
+	private static Stream OpenBootProgram(string name)
+		=> typeof(PxeService).Assembly.GetManifestResourceStream("Pxe." + name)
+			?? throw new LabException("internal", $"The embedded PXE boot program {name} is missing.");
 
 	private static Stream OpenBiosStage()
 		=> typeof(PxeService).Assembly.GetManifestResourceStream("Limine.limine-bios.sys")

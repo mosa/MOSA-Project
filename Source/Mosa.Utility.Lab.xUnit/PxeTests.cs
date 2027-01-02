@@ -13,7 +13,7 @@ public class PxeTests
 	private static readonly byte[] Mac = { 0x18, 0x03, 0x73, 0x4B, 0x8E, 0x1F };
 	private static readonly IPAddress Server = IPAddress.Parse("192.168.1.10");
 
-	private static byte[] Discover(byte[] mac, int arch, int? vendorArchitecture = null)
+	internal static byte[] Discover(byte[] mac, int arch, int? vendorArchitecture = null)
 	{
 		var packet = new byte[300];
 		packet[0] = 1;
@@ -43,7 +43,7 @@ public class PxeTests
 		return packet;
 	}
 
-	private static string BootFileOf(byte[] response)
+	internal static string BootFileOf(byte[] response)
 	{
 		var end = Array.IndexOf(response, (byte)0, 108);
 		return System.Text.Encoding.ASCII.GetString(response, 108, end - 108);
@@ -74,6 +74,7 @@ public class PxeTests
 	[Theory]
 	[InlineData(0, false)]
 	[InlineData(7, true)]
+	[InlineData(9, true)]
 	public void FirmwareArchitectureOptionStillSelectsBootMode(int architecture, bool expectedUefi)
 	{
 		bool? observedUefi = null;

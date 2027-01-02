@@ -103,7 +103,7 @@ internal static class ComposerIntegration
 		}
 	}
 
-	public static DeviceImage ComposeForStage(string deviceFolder, string devicePlatform, string deviceFirmware, bool requiresOnImageBootloader, string limineConfig = null, string suppliedPlatform = null)
+	public static DeviceImage ComposeForStage(string deviceFolder, string devicePlatform, string deviceFirmware, bool requiresOnImageBootloader, string limineConfig = null, string suppliedPlatform = null, string homeFolder = null)
 	{
 		var folder = DeviceImage.ImageFolder(deviceFolder);
 		var packagePath = Path.Combine(folder, PackageFileName);
@@ -152,7 +152,7 @@ internal static class ComposerIntegration
 			using (var packageStream = File.Create(outputPackage))
 			using (var imageStream = File.Create(outputImage))
 			{
-				var injection = new LabImageInjection(deviceFirmware, requiresOnImageBootloader, limineConfig);
+				using var injection = new LabImageInjection(deviceFirmware, requiresOnImageBootloader, limineConfig, homeFolder);
 				result = new ComposerRunner().Run(new ComposerRunOptions
 				{
 					Kernel = inputPath,
@@ -187,17 +187,21 @@ internal static class ComposerIntegration
 		}
 	}
 
-	private sealed class LabImageInjection : ContainerHandler
+	private sealed class LabImageInjection : ContainerHandler, IDisposable
 	{
 		private readonly string firmware;
 		private readonly bool requiresOnImageBootloader;
 		private readonly string limineConfig;
+		private readonly string homeFolder;
+		private ZipVirtualPackage bootloaderPackage;
+		private VirtualContainer bootloaderContent;
 
-		public LabImageInjection(string firmware, bool requiresOnImageBootloader, string limineConfig)
+		public LabImageInjection(string firmware, bool requiresOnImageBootloader, string limineConfig, string homeFolder)
 		{
 			this.firmware = firmware;
 			this.requiresOnImageBootloader = requiresOnImageBootloader;
 			this.limineConfig = limineConfig;
+			this.homeFolder = homeFolder;
 		}
 
 		public override void Apply(VirtualContainer container)
@@ -207,8 +211,10 @@ internal static class ComposerIntegration
 			var detectedPlatform = container.GetValue("platform")
 				?? throw new LabException("bad-image", "The kernel platform could not be determined from its ELF header or package specification.");
 
+			ImportHomeBootloader(container, detectedPlatform);
+
 			if (requiresOnImageBootloader)
-				RequireBootloader(container, detectedPlatform, firmware);
+				RequireBootloader(container, detectedPlatform, firmware, bootloaderContent ?? container);
 
 			container.Add("platform", detectedPlatform);
 			container.RemoveFile("limine.conf");
@@ -216,7 +222,79 @@ internal static class ComposerIntegration
 			container.Add(new Mosa.Utility.Composer.FileCommand("limine.conf"));
 		}
 
-		private static void RequireBootloader(VirtualContainer container, string platform, string firmware)
+		private void ImportHomeBootloader(VirtualContainer container, string platform)
+		{
+			if (homeFolder == null)
+				return;
+
+			var folder = Path.Combine(homeFolder, "bootloaders");
+
+			if (!Directory.Exists(folder))
+				return;
+
+			foreach (var path in Directory.EnumerateFiles(folder).Where(path => Path.GetExtension(path).Equals(".zip", StringComparison.OrdinalIgnoreCase)).OrderBy(path => path, StringComparer.Ordinal))
+			{
+				var package = new ZipVirtualPackage(path);
+				var retained = false;
+
+				try
+				{
+					var specification = VirtualContainer.FromManifestText(package.ReadSpecificationText());
+					var packagePlatform = specification.GetValue("platform");
+
+					if (string.IsNullOrWhiteSpace(packagePlatform))
+						throw new LabException("bad-image", $"Bootloader package '{path}' does not declare platform= in its specification.");
+
+					if (!packagePlatform.Equals(platform, StringComparison.OrdinalIgnoreCase))
+						continue;
+
+					if (bootloaderPackage != null)
+						throw new LabException("bad-image", $"More than one home bootloader package declares platform '{platform}'.");
+
+					bootloaderPackage = package;
+					retained = true;
+				}
+				finally
+				{
+					if (!retained)
+						package.Dispose();
+				}
+			}
+
+			if (bootloaderPackage == null)
+				return;
+
+			var source = bootloaderPackage.ReadContainer();
+			bootloaderContent = source;
+
+			foreach (var file in source.Files)
+			{
+				var name = file.Name;
+
+				if (name.Equals(VirtualPackage.PackageSpecificationName, StringComparison.OrdinalIgnoreCase))
+				{
+					var number = 1;
+
+					while (container.GetFile($"package-specification-{number}.txt") != null)
+						number++;
+
+					name = $"package-specification-{number}.txt";
+				}
+
+				container.RemoveFile(name);
+				container.Add(name == file.Name ? file : VirtualFile.FromStream(name, file.OpenRead).AsMetadata());
+			}
+
+			foreach (var pair in source.NameValues.Where(pair => pair.Name.Equals("bootcode", StringComparison.OrdinalIgnoreCase)))
+				container.Add(pair.Name, pair.Value, pair.Comment);
+
+			foreach (var command in source.Commands.Where(command => command is Mosa.Utility.Composer.FileCommand or Mosa.Utility.Composer.MkdirCommand or AttribCommand))
+				container.Add(command);
+		}
+
+		public void Dispose() => bootloaderPackage?.Dispose();
+
+		private static void RequireBootloader(VirtualContainer container, string platform, string firmware, VirtualContainer bootloaderSource)
 		{
 			var isUefi = platform.Equals("arm64", StringComparison.OrdinalIgnoreCase)
 				|| firmware?.Equals("uefi", StringComparison.OrdinalIgnoreCase) == true;
@@ -224,21 +302,21 @@ internal static class ComposerIntegration
 			if (isUefi)
 			{
 				var bootFile = platform.Equals("arm64", StringComparison.OrdinalIgnoreCase) ? "BOOTAA64.EFI" : "BOOTX64.EFI";
-				var source = container.Files.FirstOrDefault(file => !file.IsMetadata && Path.GetFileName(file.Name).Equals(bootFile, StringComparison.OrdinalIgnoreCase));
+				var source = bootloaderSource.Files.FirstOrDefault(file => !file.IsMetadata && Path.GetFileName(file.Name).Equals(bootFile, StringComparison.OrdinalIgnoreCase));
 
 				if (source == null)
-					throw new LabException("bad-image", $"The kernel package does not contain the required image bootloader {bootFile}.");
+					throw new LabException("bad-image", $"The selected bootloader source does not contain the required image bootloader {bootFile}.");
 
 				container.Add(new Mosa.Utility.Composer.FileCommand(source.Name, "EFI\\BOOT\\" + bootFile));
 				return;
 			}
 
-			var bootloader = container.Files.FirstOrDefault(file => !file.IsMetadata && Path.GetFileName(file.Name).Equals("limine-bios.sys", StringComparison.OrdinalIgnoreCase));
+			var bootloader = bootloaderSource.Files.FirstOrDefault(file => !file.IsMetadata && Path.GetFileName(file.Name).Equals("limine-bios.sys", StringComparison.OrdinalIgnoreCase));
 			if (bootloader == null)
-				throw new LabException("bad-image", "The kernel package does not contain the required image bootloader limine-bios.sys.");
+				throw new LabException("bad-image", "The selected bootloader source does not contain the required image bootloader limine-bios.sys.");
 
-			if (string.IsNullOrWhiteSpace(container.GetValue("bootcode")))
-				throw new LabException("bad-image", "The kernel package does not provide bootcode required for BIOS image boot.");
+			if (string.IsNullOrWhiteSpace(bootloaderSource.GetValue("bootcode")))
+				throw new LabException("bad-image", "The selected bootloader source does not provide bootcode required for BIOS image boot.");
 
 			container.Add(new Mosa.Utility.Composer.FileCommand(bootloader.Name, "limine-bios.sys"));
 		}
