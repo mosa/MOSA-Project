@@ -214,7 +214,12 @@ internal static class ComposerIntegration
 			ImportHomeBootloader(container, detectedPlatform);
 
 			if (requiresOnImageBootloader)
+			{
+				if (bootloaderContent == null && !HasRequiredBootloader(container, detectedPlatform, firmware))
+					ImportBuiltInBootloader(container, detectedPlatform, firmware);
+
 				RequireBootloader(container, detectedPlatform, firmware, bootloaderContent ?? container);
+			}
 
 			container.Add("platform", detectedPlatform);
 			container.RemoveFile("limine.conf");
@@ -293,6 +298,60 @@ internal static class ComposerIntegration
 		}
 
 		public void Dispose() => bootloaderPackage?.Dispose();
+
+		private static bool HasRequiredBootloader(VirtualContainer source, string platform, string firmware)
+		{
+			var isUefi = platform.Equals("arm64", StringComparison.OrdinalIgnoreCase)
+				|| firmware?.Equals("uefi", StringComparison.OrdinalIgnoreCase) == true;
+
+			if (isUefi)
+			{
+				var bootFile = platform.Equals("arm64", StringComparison.OrdinalIgnoreCase) ? "BOOTAA64.EFI" : "BOOTX64.EFI";
+				return source.Files.Any(file => !file.IsMetadata && Path.GetFileName(file.Name).Equals(bootFile, StringComparison.OrdinalIgnoreCase));
+			}
+
+			var bootloader = source.Files.FirstOrDefault(file => !file.IsMetadata && Path.GetFileName(file.Name).Equals("limine-bios.sys", StringComparison.OrdinalIgnoreCase));
+			var bootCodeName = source.GetValue("bootcode");
+			var bootCode = string.IsNullOrWhiteSpace(bootCodeName) ? null : source.GetFile(bootCodeName);
+			return bootloader != null && bootCode != null && !bootCode.IsMetadata;
+		}
+
+		private static void ImportBuiltInBootloader(VirtualContainer container, string platform, string firmware)
+		{
+			var isUefi = platform.Equals("arm64", StringComparison.OrdinalIgnoreCase)
+				|| firmware?.Equals("uefi", StringComparison.OrdinalIgnoreCase) == true;
+			var resources = new List<(string FileName, string ResourceName)>();
+
+			if (isUefi)
+			{
+				if (platform.Equals("arm64", StringComparison.OrdinalIgnoreCase))
+					resources.Add(("BOOTAA64.EFI", "Pxe.BOOTAA64.EFI"));
+				else if (platform.Equals("x64", StringComparison.OrdinalIgnoreCase))
+					resources.Add(("BOOTX64.EFI", "Limine.BOOTX64.EFI"));
+			}
+			else if (platform.Equals("x86", StringComparison.OrdinalIgnoreCase) || platform.Equals("x64", StringComparison.OrdinalIgnoreCase))
+			{
+				resources.Add(("limine-bios.sys", "Limine.limine-bios.sys"));
+
+				var bootCodeName = container.GetValue("bootcode");
+				var bootCode = string.IsNullOrWhiteSpace(bootCodeName) ? null : container.GetFile(bootCodeName);
+
+				if (bootCode == null || bootCode.IsMetadata)
+				{
+					const string builtInBootCodeName = "limine-bios-hdd.bin";
+					if (container.GetFile(builtInBootCodeName) == null)
+						container.Add(VirtualFile.FromStream(builtInBootCodeName, () => BootloaderResources.Open("Limine.limine-bios-hdd.bin")));
+
+					container.Add("bootcode", builtInBootCodeName);
+				}
+			}
+
+			foreach (var (fileName, resourceName) in resources)
+			{
+				if (container.GetFile(fileName) == null)
+					container.Add(VirtualFile.FromStream(fileName, () => BootloaderResources.Open(resourceName)));
+			}
+		}
 
 		private static void RequireBootloader(VirtualContainer container, string platform, string firmware, VirtualContainer bootloaderSource)
 		{

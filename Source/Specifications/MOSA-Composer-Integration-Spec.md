@@ -150,10 +150,12 @@ meet.
   platform, identified by the `platform=` in its
   `package-specification.txt`, read at compose time (Lab
   implementation specification §13.6). The §8.5 injection draws
-  from the home package for the image's platform; files the input
-  itself carries are the fallback when no home package covers the
-  platform, and only when neither supplies them does an
-  image-boot device fail at the injection point. A PXE device
+  from the first source that supplies the files: the home
+  package for the image's platform, then files the input itself
+  carries, then the bootloader files embedded in the Composer
+  library (the built-in supply, BIOS bootcode included). Only a
+  platform the built-in supply does not cover can still fail at
+  the injection point. A PXE device
   needs no on-image bootloader files and composes either way.
   The PXE boot programs stay embedded in the Composer library,
   served from memory (T4, retired).

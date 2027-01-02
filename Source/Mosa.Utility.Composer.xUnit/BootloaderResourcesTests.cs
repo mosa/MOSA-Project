@@ -12,6 +12,7 @@ public sealed class BootloaderResourcesTests
 	[InlineData("Pxe.limine-bios-pxe.bin", 25991)]
 	[InlineData("Limine.limine-bios.sys", 355740)]
 	[InlineData("Limine.BOOTX64.EFI", 409600)]
+	[InlineData("Limine.limine-bios-hdd.bin", 26391)]
 	public void OpensEachEmbeddedBootloaderResource(string logicalName, long expectedLength)
 	{
 		using var stream = BootloaderResources.Open(logicalName);

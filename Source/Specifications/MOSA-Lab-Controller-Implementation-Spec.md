@@ -1258,13 +1258,14 @@ build manifest remains as the interim form alongside.
   carrying the full bootloader file set for its platform (BIOS
   and UEFI). The folder is read at compose time, so replacing a
   package takes effect on the next compose with no restart. At
-  the §8.5 injection, the files come from the home package for
-  the image's determined platform. When no home package covers
-  the platform, the files the input itself carries are used
-  (the v1 path, retained as the fallback). When neither
-  supplies them, a device that boots from an image fails at the
-  injection point; a PXE device needs no on-image bootloader
-  files and composes. The PXE boot programs are a separate
+  the §8.5 injection, the files come from the first of three
+  sources that supplies them: the home package for the image's
+  determined platform; the files the input itself carries (the
+  v1 path); and the bootloader files embedded in the Composer
+  library — the lab's built-in supply, which also provides the
+  BIOS bootcode. Only a platform the built-in supply does not
+  cover can still fail at the injection point; a PXE device
+  needs no on-image bootloader files and composes. The PXE boot programs are a separate
   matter: they stay embedded in the Composer library the lab
   hosts, served from memory (Composer integration
   specification, T4 — retired).
