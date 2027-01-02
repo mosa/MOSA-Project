@@ -45,7 +45,11 @@ jobs:
       - name: Build
         run: dotnet build Mosa.sln /p:Version=${{ env.BUILD_VERSION }}
       - name: Unit Tests
-        run: dotnet test Mosa.sln
+        run: |
+          $assemblies = @(Get-ChildItem bin -Filter '*.xUnit.dll' -File)
+          if ($assemblies.Count -eq 0) { throw 'No host test assemblies were built.' }
+          dotnet vstest $assemblies.FullName --Parallel --Settings:Source\HostTests.runsettings
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Cleanup
         run: cmd.exe /C "rmdir /s /q bin\reko bin\cs bin\de bin\es bin\fr bin\it bin\ja bin\ko bin\pl bin\pt-BR bin\ru bin\tr bin\zh-Hans bin\zh-Hant"
       - name: Store Build Artifact
@@ -156,7 +160,7 @@ jobs:
       - name: Build
         run: dotnet build Mosa.Linux.sln
       - name: Unit Tests
-        run: dotnet test Mosa.Linux.sln
+        run: dotnet vstest bin/*.xUnit.dll --Parallel --Settings:Source/HostTests.runsettings
       - name: Store Build Artifact
         uses: actions/upload-artifact@v7
         with:
@@ -186,7 +190,7 @@ jobs:
       - name: Build
         run: dotnet build Mosa.Linux.sln
       - name: Unit Tests
-        run: dotnet test Mosa.Linux.sln
+        run: dotnet vstest bin/*.xUnit.dll --Parallel --Settings:Source/HostTests.runsettings
       - name: Store Build Artifact
         uses: actions/upload-artifact@v7
         with:
@@ -214,7 +218,7 @@ jobs:
       - name: Build
         run: dotnet build Mosa.Linux.sln --no-restore
       - name: Unit Tests
-        run: dotnet test Mosa.Linux.sln --no-build --no-restore
+        run: dotnet vstest bin/*.xUnit.dll --Parallel --Settings:Source/HostTests.runsettings
 
   windows-unit-testing:
     strategy:

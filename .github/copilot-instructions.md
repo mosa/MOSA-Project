@@ -149,6 +149,10 @@ Standard xUnit tests exist in `Mosa.Compiler.Common.xUnit` and `Mosa.Compiler.Fr
 dotnet test Mosa.sln
 ```
 
+Host xUnit projects use `Source\HostTests.runsettings`, beside `Directory.Build.props`: four assemblies at a time under VSTest, with four xUnit parallel workers per assembly and the `conservative` scheduling algorithm. CI runs the already-built `bin/*.xUnit.dll` assemblies together with `dotnet vstest --Parallel --Settings:Source/HostTests.runsettings`, avoiding concurrent rebuilds into shared output. `dotnet test` on a project uses the shared settings through `RunSettingsFilePath`; cross-assembly concurrency requires a multi-assembly runner invocation. Explicit settings overrides remain supported.
+
+Keep shared-state tests in the same collection or explicitly nonparallel. Split slow classes only when their tests and fixtures are independent and timing evidence justifies it; do not use unlimited workers, parallel builds/test commands against the same outputs, or stress workloads to increase CI concurrency. Aggressive scheduling was rejected after local multi-assembly validation caused socket deadline failures; do not enable it without new reliability evidence. Preserve the ten-second socket deadline and intentional negative-test timings.
+
 ### Host-test storage isolation
 
 - Prefer `MemoryStream`, byte arrays, and existing stream-based APIs when a test only writes data to read it back. Serialization, archive, parsing, and image-building tests should not create files merely to transfer bytes between APIs that already support streams.

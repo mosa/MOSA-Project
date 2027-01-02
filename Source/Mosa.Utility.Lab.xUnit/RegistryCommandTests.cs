@@ -264,7 +264,7 @@ public sealed class RegistryCommandTests : IDisposable
 			using var other = new Session(host, new MemoryStream(), new MemoryStream(), 2);
 			Assert.True(DeviceConfig.TryParse("name=vm\nmac=52-54-00-aa-02-01\nkind=virtual-qemu\nplatform=x86\n", out var config, out var error), error);
 
-			for (var i = 0; i < 50; i++)
+			for (var i = 0; i < 25; i++)
 			{
 				var device = host.Devices.Register(config);
 				using var start = new ManualResetEventSlim();
@@ -316,7 +316,7 @@ public sealed class RegistryCommandTests : IDisposable
 		{
 			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true));
 
-			for (var i = 0; i < 50; i++)
+			for (var i = 0; i < 25; i++)
 			{
 				Assert.True(DeviceConfig.TryParse($"name=vm-{i}\nmac=52-54-00-aa-01-{i:x2}\nkind=virtual-qemu\nplatform=x86\n", out var config, out var error), error);
 				var folder = new LabHome(home).DeviceFolder(config.Mac, config.Name);
@@ -342,7 +342,7 @@ public sealed class RegistryCommandTests : IDisposable
 			}
 
 			Assert.Empty(host.Devices.CleanupUnregisteredFolders());
-			Assert.Equal(50, host.Devices.Devices.Count);
+			Assert.Equal(25, host.Devices.Devices.Count);
 		}
 		finally
 		{

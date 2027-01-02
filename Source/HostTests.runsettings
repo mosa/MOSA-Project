@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RunSettings>
+	<RunConfiguration>
+		<MaxCpuCount>4</MaxCpuCount>
+	</RunConfiguration>
+	<xUnit>
+		<ParallelizeTestCollections>true</ParallelizeTestCollections>
+		<MaxParallelThreads>4</MaxParallelThreads>
+		<ParallelAlgorithm>conservative</ParallelAlgorithm>
+	</xUnit>
+</RunSettings>

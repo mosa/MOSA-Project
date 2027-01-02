@@ -21,6 +21,13 @@ public sealed class SwitchPowerHardwareTests : IDisposable
 	public void Dispose() => sockets.DisposeAsync().AsTask().GetAwaiter().GetResult();
 
 	[Fact]
+	public void ServerCanBeDisposedImmediatelyAfterStartup()
+	{
+		using var server = new SwitchServer(sockets);
+		Assert.StartsWith("http://127.0.0.1:", server.Url);
+	}
+
+	[Fact]
 	public void HomeAssistantConstructsDirectionalUrls()
 	{
 		var powerSwitch = new PowerSwitch("ha-webhook", null, null, "bench", "home.example", "on token", "off-token");
@@ -301,6 +308,7 @@ public sealed class SwitchPowerHardwareTests : IDisposable
 		private readonly SocketTestSession sockets;
 		private readonly HttpListener listener;
 		private readonly Task pump;
+		private readonly CancellationTokenSource shutdown = new();
 		private readonly ConcurrentQueue<Request> requests = new ConcurrentQueue<Request>();
 		private volatile bool stopping;
 		internal string Address { get; }
@@ -330,37 +338,39 @@ public sealed class SwitchPowerHardwareTests : IDisposable
 				}
 			}
 
-			pump = Task.Factory.StartNew(() =>
-			{
-				try
-				{
-					while (true)
-					{
-						var context = listener.GetContext();
-						using var reader = new StreamReader(context.Request.InputStream);
-						var body = reader.ReadToEnd();
-						var target = context.Request.RawUrl;
-						requests.Enqueue(new Request(context.Request.HttpMethod, target, body));
-						var response = target switch
-						{
-							"/rpc" when body.Contains("Switch.GetStatus") => "{\"result\":{\"output\":true,\"apower\":12.5}}",
-							"/rpc" => "{\"result\":{}}",
-							"/status" => "{\"relays\":[{\"ison\":false},{\"ison\":true}],\"meters\":[{\"power\":0},{\"power\":8.5}]}",
-							"/cm?cmnd=Status%2011" => "{\"StatusSTS\":{\"POWER\":\"ON\",\"POWER2\":\"ON\"}}",
-							"/cm?cmnd=Status%208" => "{\"StatusSNS\":{\"ENERGY\":{\"Power\":42}}}",
-							_ => "{}",
-						};
-						var bytes = Encoding.UTF8.GetBytes(response);
-						context.Response.OutputStream.Write(bytes);
-						context.Response.Close();
-					}
-				}
-				catch (Exception exception) when (stopping && (exception is HttpListenerException or ObjectDisposedException))
-				{
-				}
-			}, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+			pump = PumpAsync();
 
 			sockets.Log($"[Test] Power switch server listening on {Address}.");
+		}
+
+		private async Task PumpAsync()
+		{
+			try
+			{
+				while (true)
+				{
+					var context = await listener.GetContextAsync().ConfigureAwait(false);
+					using var reader = new StreamReader(context.Request.InputStream);
+					var body = await reader.ReadToEndAsync(shutdown.Token).ConfigureAwait(false);
+					var target = context.Request.RawUrl;
+					requests.Enqueue(new Request(context.Request.HttpMethod, target, body));
+					var response = target switch
+					{
+						"/rpc" when body.Contains("Switch.GetStatus") => "{\"result\":{\"output\":true,\"apower\":12.5}}",
+						"/rpc" => "{\"result\":{}}",
+						"/status" => "{\"relays\":[{\"ison\":false},{\"ison\":true}],\"meters\":[{\"power\":0},{\"power\":8.5}]}",
+						"/cm?cmnd=Status%2011" => "{\"StatusSTS\":{\"POWER\":\"ON\",\"POWER2\":\"ON\"}}",
+						"/cm?cmnd=Status%208" => "{\"StatusSNS\":{\"ENERGY\":{\"Power\":42}}}",
+						_ => "{}",
+					};
+					var bytes = Encoding.UTF8.GetBytes(response);
+					await context.Response.OutputStream.WriteAsync(bytes, shutdown.Token).ConfigureAwait(false);
+					context.Response.Close();
+				}
+			}
+			catch (Exception exception) when (stopping && exception is HttpListenerException or ObjectDisposedException or InvalidOperationException or OperationCanceledException)
+			{
+			}
 		}
 
 		internal Request Next()
@@ -372,8 +382,17 @@ public sealed class SwitchPowerHardwareTests : IDisposable
 		public void Dispose()
 		{
 			stopping = true;
+			shutdown.Cancel();
 			listener.Close();
-			sockets.RunAsync("webhook pump stop", token => pump.WaitAsync(token)).GetAwaiter().GetResult();
+
+			try
+			{
+				sockets.RunAsync("webhook pump stop", token => pump.WaitAsync(token)).GetAwaiter().GetResult();
+			}
+			finally
+			{
+				shutdown.Dispose();
+			}
 		}
 	}
 }
