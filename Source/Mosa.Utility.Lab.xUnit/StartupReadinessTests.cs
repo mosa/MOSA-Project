@@ -104,7 +104,7 @@ public sealed class StartupReadinessTests : IDisposable
 				if (handedScript)
 					File.WriteAllText(Path.Combine(home, "lab.script"), "register name=unexpected kind=virtual-qemu platform=x86\n");
 
-				using var host = LabHost.Start(new LabOptions(home, 0, null, handedScript ? script : null, true, NoTemplateLibrary: true, NoPowerRegistry: true));
+				using var host = LabHost.Start(new LabOptions(home, 0, null, handedScript ? script : null, true, NoTemplateLibrary: true));
 				Assert.True(host.Completion.IsCompleted);
 				Assert.Empty(host.Devices.Devices);
 			}
@@ -112,6 +112,28 @@ public sealed class StartupReadinessTests : IDisposable
 			{
 				Directory.Delete(home, true);
 			}
+		}
+	}
+
+	[Fact]
+	public void StartupWithRegisteredPhysicalDeviceInitializesLabIpBeforePxe()
+	{
+		var home = CreateHome();
+		var deviceFolder = new LabHome(home).DeviceFolder("00-11-22-33-44-55", "bench");
+		Directory.CreateDirectory(deviceFolder);
+		File.WriteAllText(Path.Combine(deviceFolder, "device.txt"), "name=bench\nmac=00-11-22-33-44-55\nkind=physical\nplatform=x64\n");
+
+		try
+		{
+			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true, NoTemplateLibrary: true));
+
+			Assert.True(IPAddress.TryParse(host.LabIp, out var address));
+			Assert.Equal(AddressFamily.InterNetwork, address.AddressFamily);
+			Assert.Contains(host.Log.Tail(1000), line => line.Contains($"PXE services starting on {address} (ProxyDHCP 67/4011, TFTP 69)", StringComparison.Ordinal));
+		}
+		finally
+		{
+			Directory.Delete(home, true);
 		}
 	}
 

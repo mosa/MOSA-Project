@@ -4,14 +4,15 @@ Status: **settled 2026-12-30**. No open items.
 
 Placement: this specification covers the build tooling chain — the compiler
 (`Mosa.Tool.Compiler`), the system builder, the image builder, and the hardware
-lab (`Mosa.Tool.Lab`). Its intended home is alongside the other MOSA
-specifications; the Lab-related sections belong with the Lab's own
-specifications in `Source/Specs/`.
+lab (`Mosa.Tool.Lab`). Its home is alongside the other MOSA specifications
+in `Source/Specifications/`.
 
-Companion documents: the Boot Specification (bootloader contracts, boot
-options, the Lab/PXE boot path) and the Mosa.Tool.Lab design (device folders,
-composition specifications, run protocol). This specification defines the artifact
-chain that feeds those; it does not restate them.
+Companion documents: `MOSA-Boot-Spec.md` (bootloader contracts, boot
+options, the Lab/PXE boot path) and the Lab controller specifications —
+`MOSA-Lab-Controller-Protocol-Spec.md` and
+`MOSA-Lab-Controller-Implementation-Spec.md` (device folders, composition,
+the run protocol). This specification defines the artifact chain that feeds
+those; it does not restate them.
 
 ## 1. Purpose
 
@@ -118,7 +119,7 @@ to `attrib`.
 
 | Input | Format |
 |---|---|
-| Compiler settings, boot options (Stage 1) | The existing forms — compiler settings and the baked-in boot-options string (Boot Specification §7). Referenced, not redefined here |
+| Compiler settings, boot options (Stage 1) | The existing forms — compiler settings and the baked-in boot-options string (`MOSA-Boot-Spec.md` §7). Referenced, not redefined here |
 | `package-specification.txt` in a component package (Stage 2) | The component specification format (§8.4): name=value lines plus the `file` / `mkdir` / `attribute` layout commands. It lives inside a component package and identifies the files that component contributes (§7) |
 | Image specification (Stage 3) | The **image specification**: the format defined in §8.2 of this specification — image settings (**`disktype=`**, **`disksize=`**, **`bootcode=`**), numbered partition pairs (§8.2), and the `file` / `mkdir` / `attribute` layout commands. (Its starting point was the Lab specification's §13.3 form.) It is a specification, not a script. The composition module executes it standalone, without the Lab services — that module is what Stage 3 runs |
 | Checks file (Stage 4) | The existing checks-file format (Launcher validation, Plan 24; consumed by the Lab). Referenced, not redefined here |
@@ -236,7 +237,7 @@ the image package's in §8.
 
 **Process:**
 1. Compile and link.
-2. Bake the boot options into the binary (per the Boot Specification: baked-in
+2. Bake the boot options into the binary (per `MOSA-Boot-Spec.md`: baked-in
    options are read first at boot and cannot be overridden by a command line).
 3. Write the kernel package's `package-specification.txt` (§6.1), recording inputs and outputs.
 4. Emit the artifact as a zip package (§4.4), or as the loose kernel
@@ -817,7 +818,7 @@ The injected material, in detail:
   device's firmware. The Lab's PXE/TFTP presents each device with a
   **virtual folder** — the boot program, the kernel, and the
   Lab-generated configuration, assembled for that device — not a
-  physical staging folder. This supersedes the Boot Specification
+  physical staging folder. This supersedes `MOSA-Boot-Spec.md`
   §11 description of the boot program as a file to be placed in a
   `pxe` folder.
 - **PXE network services** — the Lab's own environment: the device's

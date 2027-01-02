@@ -220,9 +220,11 @@ internal static class ComposerIntegration
 			}
 
 			container.Add("platform", detectedPlatform);
-			container.RemoveFile("limine.conf");
-			container.Add(VirtualFile.FromBytes("limine.conf", Encoding.UTF8.GetBytes(limineConfig)));
-			container.Add(new Mosa.Utility.Composer.FileCommand("limine.conf"));
+			var configName = LimineConfig.FileNameFor(limineConfig);
+			container.RemoveFile(LimineConfig.FileName);
+			container.RemoveFile(LimineConfig.V4FileName);
+			container.Add(VirtualFile.FromBytes(configName, Encoding.UTF8.GetBytes(limineConfig)));
+			container.Add(new Mosa.Utility.Composer.FileCommand(configName));
 		}
 
 		private void ImportHomeBootloader(VirtualContainer container, string platform)

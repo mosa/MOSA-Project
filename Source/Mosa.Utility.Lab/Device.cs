@@ -25,6 +25,32 @@ public sealed class Device
 
 	internal TimeProvider PowerClock { get; set; } = TimeProvider.System;
 
+	private readonly object powerStateLock = new object();
+	private string powerStage = "off";
+	private DateTimeOffset? powerSince;
+
+	internal (string Stage, DateTimeOffset? Since) PowerState
+	{
+		get
+		{
+			lock (powerStateLock)
+				return (powerStage, powerSince);
+		}
+	}
+
+	public string PowerStage => PowerState.Stage;
+
+	public DateTimeOffset? PowerSince => PowerState.Since;
+
+	internal void SetPowerState(string stage, DateTimeOffset? since)
+	{
+		lock (powerStateLock)
+		{
+			powerStage = stage;
+			powerSince = since;
+		}
+	}
+
 	internal Task PowerAction { get; set; } = Task.CompletedTask;
 
 	public string OnDisconnectPolicy { get; internal set; } = "keep";

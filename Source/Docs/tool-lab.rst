@@ -66,12 +66,15 @@ To watch all registered devices in a full-screen terminal, start::
 The device list updates from Lab events and refreshes about every 2.5 seconds
 while the connection and command worker are responsive. Select a device with
 Up and Down; its serial output appears below the list. The console follows
-available serial streams for all devices, so output received while another
-row is selected is available when you select that device. Output from before
-the console connected is not backfilled. If a serial connection cannot be
-opened, the error appears in the Lab log pane; press ``s`` to retry.
+boot milestones for all devices but streams full serial text only for the
+selected device. Selecting a device with a run log first loads that log, then
+streams new text. Without a run log, only live selected-device text is shown;
+unselected full serial text is not retained by the dashboard. If a serial
+connection cannot be opened, the error appears in the Lab log pane; press
+``s`` to retry.
 
-The compact bottom bar shows shortcuts for the selected device: ``o`` power
+The compact bottom bar shows the selected device's name and highlights the
+shortcut letters. The selected-device shortcuts are ``o`` power
 on, ``f`` power off, ``y`` power cycle, ``c`` clone, ``w`` wake, ``d`` guest
 shutdown, ``b`` reboot, ``x`` reset, ``r`` run, and ``a`` abort. Use ``s`` to
 refresh, ``Tab`` to switch between the devices and serial panes, and ``/`` to
@@ -216,20 +219,42 @@ with a device.
 Each QEMU window name includes the Lab instance, device name, and a launch
 sequence number, for example ``mosa-lab-ABC-123-test-vm-1``. The sequence
 increments for each QEMU launch in that Lab service and starts again when the
-service restarts.
+service restarts. The Lab waits for QEMU's management connection to confirm
+startup; a failed connection is reported and the child is stopped. Window
+positioning runs separately so it does not delay power-on confirmation. If
+QEMU exits, the Lab clears the device's powered-on state, including through a
+periodic child-process check.
 
-For image boot, place one bootloader ZIP package per platform in
-``<home>/bootloaders/``. Each package's root ``package-specification.txt``
-must declare ``platform=`` and reference the complete bootloader file set for
-that platform, including its BIOS and UEFI files. The Lab selects by that
-platform value, not the ZIP filename, and reads the folder at each composition.
-Replacing a package takes effect on the next compose without restarting the
-service. This lets a loose kernel compose for an image-boot device.
+ARM64 QEMU devices using ``qemu-machine=virt`` receive ``gic-version=3`` unless
+an explicit GIC version is already present. The Lab disables the NIC's x86
+boot ROM for ARM64. These launch defaults do not imply a supported ARM64 Nova
+kernel or SMP path.
 
-If no home package covers the image's determined platform, the Lab uses the
-bootloader files carried by the input package instead. Image boot fails at
-injection if neither source supplies the required files. A covering but
-incomplete home package does not fall back to the input.
+Image boot uses embedded bootloader files when the input does not supply them.
+For x86 and x64 BIOS images these are Limine v12's disk boot code and
+``limine-bios.sys``; x64 UEFI uses ``BOOTX64.EFI``. ARM64 UEFI uses the existing
+Limine v4 ``BOOTAA64.EFI`` and ``limine.cfg`` configuration. The x86 and x64
+configuration file is ``limine.conf``. The Lab generates the configuration,
+including its connect-back options, for the selected platform.
+
+To override bootloader files, place one ZIP package per platform in
+``<home>/bootloaders/``. Its root ``package-specification.txt`` must declare
+``platform=`` and reference the files it supplies. The Lab selects by that
+value, not the ZIP filename, and reads the folder at each composition. For each
+required file, home-package material takes priority, then input-package
+material, then the embedded fallback. A partial home package can therefore be
+completed from the input or embedded files. More than one home package for the
+same platform is an error. Replacing a package takes effect on the next compose
+without restarting the service; image boot fails if required material is still
+unavailable.
+
+For the embedded Limine BIOS disk boot code, Composer installs both the first
+stage and the second stage with its pointer, preserving the partition table
+and filesystem. Already filed disk images or image packages are not repaired
+by this step. To replace an image composed by an older Lab, re-stage its stored
+kernel or system package after updating and restarting the service. If you
+filed only the old disk image or image package, file the source kernel or system
+package again before staging.
 
 PXE devices compose without those on-image files. Their BIOS and UEFI network
 boot programs are served directly from embedded streams through each device's
@@ -240,6 +265,15 @@ After an image is available, ``package device=test-vm`` creates an image
 package in the device's folder. Its specification describes the partition
 layout and the kernel read back from the image; it is not the original build
 record. For Composer options and package names, see :doc:`tool-composer`.
+
+Power state
+-----------
+
+The dashboard and ``status`` report tracked power stages: ``starting``, ``on``,
+``stopping``, and ``off``. A non-off episode can include ``power-since``. These
+fields describe the Lab's power transition, not a fresh physical hardware
+measurement. Use ``power status device=test-vm`` when you need a measurement
+from a configured physical power controller.
 
 Ownership and disconnects
 -------------------------

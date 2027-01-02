@@ -22,7 +22,7 @@ public sealed class LabHostTests : IDisposable
 
 		try
 		{
-			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true), null, PowerSwitchRegistry.Load, port =>
+			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true), null, port =>
 			{
 				using var probe = new System.Net.Sockets.Socket(System.Net.Sockets.AddressFamily.InterNetwork,
 					System.Net.Sockets.SocketType.Dgram, System.Net.Sockets.ProtocolType.Udp);
@@ -50,7 +50,7 @@ public sealed class LabHostTests : IDisposable
 
 		try
 		{
-			using (var host = LabHost.Start(new LabOptions(home, 0, null, null, true), null, PowerSwitchRegistry.Load, port =>
+			using (var host = LabHost.Start(new LabOptions(home, 0, null, null, true), null, port =>
 			{
 				selectedPorts.Add(port);
 
@@ -108,7 +108,7 @@ public sealed class LabHostTests : IDisposable
 		try
 		{
 			var error = Assert.Throws<System.Net.Sockets.SocketException>(() => LabHost.Start(new LabOptions(home, port, null, null, true),
-				null, PowerSwitchRegistry.Load, _ => tcpAttempts++));
+				null, _ => tcpAttempts++));
 			Assert.Equal(System.Net.Sockets.SocketError.AddressAlreadyInUse, error.SocketErrorCode);
 			Assert.Null(new LabHome(home).LoadInstanceRecord());
 			Assert.Equal(0, tcpAttempts);

@@ -14,7 +14,7 @@ public sealed class DevicePowerPolicyTests : IDisposable
 {
 	private readonly SocketTestSession sockets;
 
-	public DevicePowerPolicyTests(ITestOutputHelper output) => sockets = new SocketTestSession(output.WriteLine);
+	public DevicePowerPolicyTests(ITestOutputHelper output) => sockets = new SocketTestSession(output.WriteLine, TimeSpan.FromSeconds(60));
 
 	public void Dispose() => sockets.DisposeAsync().AsTask().GetAwaiter().GetResult();
 
@@ -424,10 +424,12 @@ public sealed class DevicePowerPolicyTests : IDisposable
 
 		var home = new LabHome(fixture.Root);
 		Assert.Single(home.LoadInstanceRecord().Children);
+		Assert.True(device.Qemu.IsRunning, "QEMU exited before the shutdown observer was attached.");
 		var exitDelivered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 		device.Qemu.Exited += _ => exitDelivered.TrySetResult();
 
 		fixture.Host.Dispose();
+		Assert.True(exitDelivered.Task.IsCompleted, "Host disposal returned before QEMU exit was reported.");
 		await sockets.RunAsync("event wait", token => exitDelivered.Task.WaitAsync(token));
 		Assert.Null(home.LoadInstanceRecord());
 	}
@@ -629,6 +631,23 @@ public sealed class DevicePowerPolicyTests : IDisposable
 	}
 
 	[Fact]
+	public async Task WebhookAcceptsRepeatedUtf8Requests()
+	{
+		await using var power = new PowerWebhook(sockets);
+		using var client = new HttpClient();
+		var messages = new[] { "first", "caf\u00e9" };
+
+		foreach (var message in messages)
+		{
+			using var payload = new StringContent(message, Encoding.UTF8);
+			using var response = await sockets.RunAsync("webhook request", token => client.PostAsync(power.Url, payload, token));
+			Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+		}
+
+		Assert.Equal(messages, power.Requests.ToArray());
+	}
+
+	[Fact]
 	public async Task WebhookDisposalInterruptsIncompleteRequest()
 	{
 		var power = new PowerWebhook(sockets);
@@ -638,7 +657,7 @@ public sealed class DevicePowerPolicyTests : IDisposable
 		try
 		{
 			await sockets.ConnectAsync(client, new IPEndPoint(IPAddress.Loopback, address.Port));
-			var request = $"POST {address.AbsolutePath} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 100\r\n\r\npartial";
+			var request = $"POST {address.AbsolutePath} HTTP/1.1\r\nHost: {address.Authority}\r\nContent-Length: 100\r\n\r\npartial";
 			await sockets.RunAsync("partial webhook request", token => client.GetStream().WriteAsync(Encoding.ASCII.GetBytes(request), token).AsTask());
 			await sockets.RunAsync("webhook request started", token => power.RequestStarted.WaitAsync(token));
 			Assert.False(power.Completion.IsCompleted);
@@ -672,7 +691,7 @@ public sealed class DevicePowerPolicyTests : IDisposable
 
 		public void Restart()
 		{
-			Host = LabHost.Start(new LabOptions(Root, 0, null, null, true, NoPowerRegistry: true));
+			Host = LabHost.Start(new LabOptions(Root, 0, null, null, true));
 			Host.PowerClock = Clock;
 			Host.ShutdownTimeoutSeconds = 1;
 		}
@@ -772,8 +791,7 @@ public sealed class DevicePowerPolicyTests : IDisposable
 
 	private sealed class PowerWebhook : IAsyncDisposable
 	{
-		private readonly SocketTestSession sockets;
-		private readonly HttpListener listener;
+		private readonly TcpListener listener = new TcpListener(IPAddress.Loopback, 0);
 		private readonly Task pump;
 		private readonly CancellationTokenSource shutdown = new CancellationTokenSource();
 		private readonly TaskCompletionSource requestStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -784,56 +802,51 @@ public sealed class DevicePowerPolicyTests : IDisposable
 
 		public PowerWebhook(SocketTestSession sockets)
 		{
-			this.sockets = sockets;
-
-			for (var attempt = 0; ; attempt++)
-			{
-				var port = new TcpListener(IPAddress.Loopback, 0);
-				port.Start();
-				var number = ((IPEndPoint)port.LocalEndpoint).Port;
-				port.Stop();
-				var candidate = new HttpListener();
-				var url = $"http://127.0.0.1:{number}/power-{Guid.NewGuid():N}/";
-				try
-				{
-					candidate.Prefixes.Add(url);
-					candidate.Start();
-					listener = candidate;
-					Url = url;
-					break;
-				}
-				catch (HttpListenerException exception) when (attempt < 4 && exception.ErrorCode is 32 or 48 or 98 or 183 or 10048)
-				{
-					candidate.Close();
-				}
-				catch
-				{
-					candidate.Close();
-					throw;
-				}
-			}
-
-			sockets.Log($"[Test] Power webhook listening on port {new Uri(Url).Port}.");
-			pump = PumpAsync();
+			listener.Start();
+			var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+			Url = $"http://127.0.0.1:{port}/power-{Guid.NewGuid():N}/";
+			pump = Task.Factory.StartNew(Pump, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+			sockets.Log($"[Test] Power webhook listening on port {port}.");
 		}
 
-		private async Task PumpAsync()
+		private void Pump()
 		{
 			try
 			{
 				while (true)
 				{
-					var context = await listener.GetContextAsync().WaitAsync(shutdown.Token).ConfigureAwait(false);
-					using var registration = shutdown.Token.Register(context.Response.Abort);
-					using var reader = new StreamReader(context.Request.InputStream);
+					using var client = listener.AcceptTcpClient();
+					using var registration = shutdown.Token.Register(client.Dispose);
+					using var stream = client.GetStream();
+					using var headers = new MemoryStream();
+					var last = 0u;
+
+					while (last != 0x0d0a0d0a)
+					{
+						var value = stream.ReadByte();
+
+						if (value < 0 || headers.Length >= 32768)
+							throw new IOException("Incomplete or oversized webhook request headers.");
+
+						headers.WriteByte((byte)value);
+						last = (last << 8) | (byte)value;
+					}
+
+					var lines = Encoding.ASCII.GetString(headers.ToArray()).Split("\r\n");
+					var lengths = lines.Where(line => line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase)).ToArray();
+
+					if (lengths.Length != 1 || !int.TryParse(lengths[0][15..].Trim(), out var length) || length < 0 || length > 1048576)
+						throw new IOException("Invalid webhook request content length.");
+
 					requestStarted.TrySetResult();
-					Requests.Enqueue(await reader.ReadToEndAsync(shutdown.Token).ConfigureAwait(false));
-					context.Response.StatusCode = 200;
-					context.Response.Close();
+					var body = new byte[length];
+					stream.ReadExactly(body);
+					Requests.Enqueue(Encoding.UTF8.GetString(body));
+					stream.Write("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8);
 				}
 			}
 			catch (Exception exception) when (shutdown.IsCancellationRequested
-				&& exception is HttpListenerException or ObjectDisposedException or InvalidOperationException or OperationCanceledException or IOException)
+				&& exception is SocketException or ObjectDisposedException or InvalidOperationException or IOException)
 			{
 			}
 		}
@@ -841,7 +854,7 @@ public sealed class DevicePowerPolicyTests : IDisposable
 		public async ValueTask DisposeAsync()
 		{
 			shutdown.Cancel();
-			listener.Close();
+			listener.Stop();
 
 			try
 			{

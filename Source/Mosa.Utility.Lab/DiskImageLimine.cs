@@ -48,13 +48,14 @@ internal static class DiskImageLimine
 			partition.Start();
 
 			var fat = new FatFileSystem(partition);
-			var location = FatLongNameLookup.FindLimineConfig(fat, partition);
+			var configName = LimineConfig.FileNameFor(limineText);
+			var location = configName == LimineConfig.FileName ? FatLongNameLookup.FindLimineConfig(fat, partition) : new FatFileLocation();
 
 			if (!location.IsValid)
-				location = fat.FindEntry("limine.conf");
+				location = fat.FindEntry(configName);
 
 			if (!location.IsValid)
-				location = fat.CreateFile("limine.conf", FatFileAttributes.Archive);
+				location = fat.CreateFile(configName, FatFileAttributes.Archive);
 
 			if (!location.IsValid)
 				throw new IOException("Unable to create the Limine configuration file.");

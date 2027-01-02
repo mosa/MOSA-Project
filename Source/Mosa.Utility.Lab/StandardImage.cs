@@ -61,13 +61,17 @@ public static class StandardImage
 		var includes = new List<IncludeFile>
 		{
 			new IncludeFile(kernelCopy),
-			new IncludeFile("limine.conf", Encoding.UTF8.GetBytes(limine)),
+			new IncludeFile(LimineConfig.FileNameFor(limine), Encoding.UTF8.GetBytes(limine)),
 			new IncludeFile("TEST.TXT", Encoding.ASCII.GetBytes("This is a test file.")),
 		};
 
-		if (uefi)
+		if (platform == "arm64")
 		{
-			includes.Add(new IncludeFile("EFI\\BOOT\\BOOTX64.EFI", Resource(platform == "x64" ? "Limine.BOOTX64.EFI" : "Pxe.BOOTX64.EFI")));
+			includes.Add(new IncludeFile("EFI\\BOOT\\BOOTAA64.EFI", Resource("Pxe.BOOTAA64.EFI")));
+		}
+		else if (uefi)
+		{
+			includes.Add(new IncludeFile("EFI\\BOOT\\BOOTX64.EFI", Resource("Limine.BOOTX64.EFI")));
 		}
 		else
 		{

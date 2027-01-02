@@ -4,7 +4,6 @@
 		<MaxCpuCount>4</MaxCpuCount>
 	</RunConfiguration>
 	<xUnit>
-		<ParallelizeTestCollections>true</ParallelizeTestCollections>
 		<MaxParallelThreads>4</MaxParallelThreads>
 		<ParallelAlgorithm>conservative</ParallelAlgorithm>
 	</xUnit>

@@ -5,7 +5,6 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
-using Microsoft.Win32;
 using Xunit;
 using Xunit.Abstractions;
 using Mosa.TestSupport;
@@ -16,15 +15,25 @@ public sealed class SwitchPowerHardwareTests : IDisposable
 {
 	private readonly SocketTestSession sockets;
 
-	public SwitchPowerHardwareTests(ITestOutputHelper output) => sockets = new SocketTestSession(output.WriteLine);
+	public SwitchPowerHardwareTests(ITestOutputHelper output) => sockets = new SocketTestSession(output.WriteLine, TimeSpan.FromSeconds(60));
 
 	public void Dispose() => sockets.DisposeAsync().AsTask().GetAwaiter().GetResult();
 
-	[Fact]
-	public void ServerCanBeDisposedImmediatelyAfterStartup()
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task ServerCanBeDisposedImmediatelyAfterStartup(bool cancelTest)
 	{
-		using var server = new SwitchServer(sockets);
+		using var cancellation = new CancellationTokenSource();
+		await using var session = new SocketTestSession(cancellation: cancellation.Token);
+		var server = new SwitchServer(session);
 		Assert.StartsWith("http://127.0.0.1:", server.Url);
+
+		if (cancelTest)
+			cancellation.Cancel();
+
+		server.Dispose();
+		Assert.True(server.Completion.IsCompletedSuccessfully);
 	}
 
 	[Fact]
@@ -61,7 +70,7 @@ public sealed class SwitchPowerHardwareTests : IDisposable
 		SwitchPowerHardware.Set(powerSwitch, true);
 		SwitchPowerHardware.Set(powerSwitch, false);
 		var status = SwitchPowerHardware.GetStatus(powerSwitch);
-		Assert.True(status.On);
+		Assert.False(status.On);
 		Assert.Equal(12.5, status.Watts);
 		AssertRpc(server.Next(), "Switch.Set", 2, true);
 		AssertRpc(server.Next(), "Switch.Set", 2, false);
@@ -77,7 +86,7 @@ public sealed class SwitchPowerHardwareTests : IDisposable
 		SwitchPowerHardware.Set(powerSwitch, true);
 		SwitchPowerHardware.Set(powerSwitch, false);
 		var status = SwitchPowerHardware.GetStatus(powerSwitch);
-		Assert.True(status.On);
+		Assert.False(status.On);
 		Assert.Equal(8.5, status.Watts);
 		Assert.Equal(("GET", "/relay/1?turn=on"), server.Next().Pair);
 		Assert.Equal(("GET", "/relay/1?turn=off"), server.Next().Pair);
@@ -111,7 +120,7 @@ public sealed class SwitchPowerHardwareTests : IDisposable
 		SwitchPowerHardware.Set(powerSwitch, true);
 		SwitchPowerHardware.Set(powerSwitch, false);
 		var status = SwitchPowerHardware.GetStatus(powerSwitch);
-		Assert.True(status.On);
+		Assert.False(status.On);
 		Assert.Equal(42, status.Watts);
 		Assert.Equal($"/cm?cmnd=Power{expected}%20ON", server.Next().Target);
 		Assert.Equal($"/cm?cmnd=Power{expected}%20OFF", server.Next().Target);
@@ -130,29 +139,48 @@ public sealed class SwitchPowerHardwareTests : IDisposable
 
 		try
 		{
-			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true, NoPowerRegistry: true));
+			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true));
 			var device = host.Devices.Register(new DeviceConfig
 			{
 				Name = "bench", Mac = "00-11-22-33-44-55", Kind = "physical", Power = kind, PowerAddress = server.Address,
 			});
 			PowerDriver.Cycle(host, device);
 			var off = server.Next();
-			var on = server.Next();
 
 			if (kind == "shelly-gen2")
 			{
 				AssertRpc(off, "Switch.Set", 0, false);
-				AssertRpc(on, "Switch.Set", 0, true);
+				AssertRpc(server.Next(), "Switch.GetStatus", 0, null);
 			}
 			else if (kind == "shelly-gen1")
 			{
 				Assert.Equal("/relay/0?turn=off", off.Target);
-				Assert.Equal("/relay/0?turn=on", on.Target);
+				Assert.Equal("/status", server.Next().Target);
 			}
 			else
 			{
 				Assert.Equal("/cm?cmnd=Power1%20OFF", off.Target);
+				Assert.Equal("/cm?cmnd=Status%2011", server.Next().Target);
+				Assert.Equal("/cm?cmnd=Status%208", server.Next().Target);
+			}
+
+			var on = server.Next();
+
+			if (kind == "shelly-gen2")
+			{
+				AssertRpc(on, "Switch.Set", 0, true);
+				AssertRpc(server.Next(), "Switch.GetStatus", 0, null);
+			}
+			else if (kind == "shelly-gen1")
+			{
+				Assert.Equal("/relay/0?turn=on", on.Target);
+				Assert.Equal("/status", server.Next().Target);
+			}
+			else
+			{
 				Assert.Equal("/cm?cmnd=Power1%20ON", on.Target);
+				Assert.Equal("/cm?cmnd=Status%2011", server.Next().Target);
+				Assert.Equal("/cm?cmnd=Status%208", server.Next().Target);
 			}
 
 			device.LastPowerAction = null;
@@ -165,14 +193,163 @@ public sealed class SwitchPowerHardwareTests : IDisposable
 	}
 
 	[Fact]
-	public async Task PowerStatusReportsMeasuredStateAndWatts()
+	public async Task PowerStages_ReportAcceptanceConfirmationAndLiveFields()
+	{
+		using var server = new SwitchServer(sockets, holdStatus: true);
+		var home = Path.Combine(Path.GetTempPath(), "MosaLabPowerStages-" + Guid.NewGuid().ToString("N"));
+
+		try
+		{
+			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true));
+			var device = host.Devices.Register(new DeviceConfig
+			{
+				Name = "bench", Mac = "00-11-22-33-44-55", Kind = "physical", Power = "shelly-gen2", PowerAddress = server.Address,
+			});
+			Directory.CreateDirectory(device.ImageFolder);
+			const string imageName = "nova-x64-Default.img";
+			File.WriteAllBytes(Path.Combine(device.ImageFolder, imageName), new byte[512]);
+			new ImageManifest("Nova", "x64", "Raw", "Default", "image", imageName, Array.Empty<ImageManifest.FileEntry>())
+				.Save(Path.Combine(device.ImageFolder, ImageManifest.FileName));
+
+			using var client = new TcpClient();
+			await sockets.ConnectLabAsync(client, host.BoundPort);
+			using var reader = new StreamReader(client.GetStream());
+			using var writer = new StreamWriter(client.GetStream()) { AutoFlush = true };
+			Assert.StartsWith("* lab ready", await sockets.ReadLineAsync(reader));
+
+			async Task<string> Until(Func<string, bool> predicate)
+			{
+				while (true)
+				{
+					var line = await sockets.ReadLineAsync(reader);
+					Assert.NotNull(line);
+
+					if (predicate(line))
+						return line;
+				}
+			}
+
+			async Task<string[]> Command(string command)
+			{
+				await sockets.WriteLineAsync(writer, command);
+				var lines = new List<string>();
+
+				while (true)
+				{
+					var line = await sockets.ReadLineAsync(reader);
+					Assert.NotNull(line);
+
+					if (line.StartsWith("* ", StringComparison.Ordinal))
+						continue;
+
+					lines.Add(line);
+
+					if (line.StartsWith("OK", StringComparison.Ordinal) || line.StartsWith("ERR", StringComparison.Ordinal))
+						return lines.ToArray();
+				}
+			}
+
+			Assert.Equal("OK selected=bench", (await Command("select bench"))[^1]);
+			await sockets.WriteLineAsync(writer, "power on");
+			Assert.Equal("* device=bench power=starting method=shelly-gen2", await Until(line => line.Contains("power=starting", StringComparison.Ordinal)));
+			await server.StatusRequestStarted.WaitAsync(TimeSpan.FromSeconds(5));
+			Assert.Equal("starting", device.PowerStage);
+			var since = Assert.IsType<DateTimeOffset>(device.PowerSince);
+			server.ReleaseStatus();
+			Assert.Equal("* device=bench power=on method=shelly-gen2", await Until(line => line.Contains("power=on", StringComparison.Ordinal)));
+			Assert.Equal("OK device=bench power=on", await sockets.ReadLineAsync(reader));
+
+			var status = await Command("status");
+			Assert.Contains(status, line => line == $"# device=bench state=leased power=on power-since={since:O}");
+			var powerStatus = await Command("power status");
+			Assert.Contains(powerStatus, line => line.StartsWith($"# device=bench power=on source=shelly-gen2 power-since={since:O}", StringComparison.Ordinal));
+			var devices = await Command("list devices");
+			Assert.Contains(devices, line => line.Contains($"image={imageName} power-stage=on power-since={since:O}", StringComparison.Ordinal));
+			var show = await Command("show device=bench");
+			Assert.Contains(show, line => line == $"# device=bench image={imageName}");
+			Assert.Contains(show, line => line == "# device=bench power-stage=on");
+			Assert.Contains(show, line => line == $"# device=bench power-since={since:O}");
+
+			await sockets.WriteLineAsync(writer, "power off");
+			Assert.Contains("power=stopping", await Until(line => line.Contains("power=stopping", StringComparison.Ordinal)));
+			Assert.Contains("power=off", await Until(line => line.Contains("power=off", StringComparison.Ordinal)));
+			Assert.Equal("OK device=bench power=off", await sockets.ReadLineAsync(reader));
+			Assert.Equal("off", device.PowerStage);
+			Assert.Null(device.PowerSince);
+
+			var offStatus = await Command("status");
+			Assert.Contains(offStatus, line => line == "# device=bench state=leased power=off");
+			var offDevices = await Command("list devices");
+			Assert.DoesNotContain(offDevices, line => line.Contains("power-stage=", StringComparison.Ordinal));
+			Assert.DoesNotContain(offDevices, line => line.Contains("power-since=", StringComparison.Ordinal));
+			var offShow = await Command("show device=bench");
+			Assert.DoesNotContain(offShow, line => line.Contains("power-stage=", StringComparison.Ordinal));
+			Assert.DoesNotContain(offShow, line => line.Contains("power-since=", StringComparison.Ordinal));
+		}
+		finally
+		{
+			server.ReleaseStatus();
+			if (Directory.Exists(home))
+				Directory.Delete(home, true);
+		}
+	}
+
+	[Fact]
+	public async Task FailedSwitchReadbackReturnsStageToOffAndCompletesEventWithError()
+	{
+		using var server = new SwitchServer(sockets, reportedStatus: false);
+		var home = Path.Combine(Path.GetTempPath(), "MosaLabPowerFailure-" + Guid.NewGuid().ToString("N"));
+
+		try
+		{
+			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true));
+			var device = host.Devices.Register(new DeviceConfig
+			{
+				Name = "bench", Mac = "00-11-22-33-44-55", Kind = "physical", Power = "shelly-gen2", PowerAddress = server.Address,
+			});
+			using var client = new TcpClient();
+			await sockets.ConnectLabAsync(client, host.BoundPort);
+			using var reader = new StreamReader(client.GetStream());
+			using var writer = new StreamWriter(client.GetStream()) { AutoFlush = true };
+			Assert.StartsWith("* lab ready", await sockets.ReadLineAsync(reader));
+			await sockets.WriteLineAsync(writer, "select bench");
+			Assert.Equal("OK selected=bench", await sockets.ReadLineAsync(reader));
+			await sockets.WriteLineAsync(writer, "power on");
+
+			async Task<string> Until(string marker)
+			{
+				while (true)
+				{
+					var line = await sockets.ReadLineAsync(reader);
+					Assert.NotNull(line);
+
+					if (line.Contains(marker, StringComparison.Ordinal))
+						return line;
+				}
+			}
+
+			Assert.Contains("power=starting", await Until("power=starting"));
+			Assert.Contains("power=off method=shelly-gen2 error=internal", await Until("power=off method=shelly-gen2"));
+			Assert.StartsWith("ERR internal", await sockets.ReadLineAsync(reader));
+			Assert.Equal("off", device.PowerStage);
+			Assert.Null(device.PowerSince);
+		}
+		finally
+		{
+			if (Directory.Exists(home))
+				Directory.Delete(home, true);
+		}
+	}
+
+	[Fact]
+	public async Task PowerStatusReportsTrackedStageWithoutProbingHardware()
 	{
 		using var server = new SwitchServer(sockets);
 		var home = Path.Combine(Path.GetTempPath(), "MosaLabStatus-" + Guid.NewGuid().ToString("N"));
 
 		try
 		{
-			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true, NoPowerRegistry: true));
+			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true));
 			host.Devices.Register(new DeviceConfig
 			{
 				Name = "bench", Mac = "00-11-22-33-44-55", Kind = "physical", Power = "shelly-gen2", PowerAddress = server.Address,
@@ -183,102 +360,12 @@ public sealed class SwitchPowerHardwareTests : IDisposable
 			using var writer = new StreamWriter(client.GetStream()) { AutoFlush = true };
 			Assert.StartsWith("* lab ready", await sockets.ReadLineAsync(reader));
 			await sockets.WriteLineAsync(writer, "power status device=bench");
-			Assert.Equal("# device=bench power=on source=shelly-gen2 watts=12.5", await sockets.ReadLineAsync(reader));
-			Assert.Equal("OK device=bench power=on", await sockets.ReadLineAsync(reader));
-			AssertRpc(server.Next(), "Switch.GetStatus", 0, null);
+			Assert.Equal("# device=bench power=off source=shelly-gen2", await sockets.ReadLineAsync(reader));
+			Assert.Equal("OK device=bench power=off", await sockets.ReadLineAsync(reader));
+			Assert.False(server.HasRequests);
 		}
 		finally
 		{
-			if (Directory.Exists(home))
-				Directory.Delete(home, true);
-		}
-	}
-
-	[Theory]
-	[InlineData("ha-webhook")]
-	[InlineData("shelly-gen1")]
-	[InlineData("shelly-gen2")]
-	[InlineData("tasmota")]
-	[InlineData("generic-webhook")]
-	public void RegistryLoadsPerKindFields(string kind)
-	{
-		if (!OperatingSystem.IsWindows())
-			return;
-
-		var path = @"Software\MOSA\LabTests\" + Guid.NewGuid().ToString("N");
-
-		try
-		{
-			using var root = Registry.CurrentUser.CreateSubKey(path);
-			using (var key = root.CreateSubKey(@"PowerSwitches\bench"))
-			{
-				key.SetValue("Kind", kind);
-				key.SetValue("Name", "bench name");
-				key.SetValue("Address", "example.test");
-				key.SetValue("TokenOn", "on-token");
-				key.SetValue("TokenOff", "off-token");
-				key.SetValue("Relay", 2, RegistryValueKind.DWord);
-				key.SetValue("UrlOn", "http://example.test/on");
-				key.SetValue("UrlOff", "http://example.test/off");
-			}
-
-			using (var key = root.CreateSubKey(@"Devices\00-11-22-33-44-55"))
-				key.SetValue("PowerSwitch", "bench");
-
-			var registry = PowerSwitchRegistry.Load(root);
-			Assert.True(registry.TryResolve("00-11-22-33-44-55", out _, out var powerSwitch));
-			Assert.Equal(kind, powerSwitch.Kind);
-			Assert.Equal("example.test", powerSwitch.Address);
-			Assert.Equal("on-token", powerSwitch.TokenOn);
-			Assert.Equal("off-token", powerSwitch.TokenOff);
-			Assert.Equal(2, powerSwitch.Relay);
-			Assert.Equal("http://example.test/on", powerSwitch.UrlOn);
-			Assert.Equal("http://example.test/off", powerSwitch.UrlOff);
-			Assert.Equal("bench name", powerSwitch.Name);
-		}
-		finally
-		{
-			Registry.CurrentUser.DeleteSubKeyTree(path);
-		}
-	}
-
-	[Theory]
-	[InlineData("shelly-gen2")]
-	[InlineData("plug")]
-	[InlineData("none")]
-	public void MismatchedRegistryKindFailsAtStartup(string method)
-	{
-		if (!OperatingSystem.IsWindows())
-			return;
-
-		var path = @"Software\MOSA\LabTests\" + Guid.NewGuid().ToString("N");
-		var home = Path.Combine(Path.GetTempPath(), "MosaLabMismatch-" + Guid.NewGuid().ToString("N"));
-
-		try
-		{
-			using var root = Registry.CurrentUser.CreateSubKey(path);
-			using (var key = root.CreateSubKey(@"PowerSwitches\bench"))
-			{
-				key.SetValue("Kind", "shelly-gen1");
-				key.SetValue("Address", "localhost");
-				key.SetValue("Name", "bench");
-			}
-
-			using (var key = root.CreateSubKey(@"Devices\00-11-22-33-44-55"))
-				key.SetValue("PowerSwitch", "bench");
-
-			var folder = Path.Combine(home, "00-11-22-33-44-55-test");
-			Directory.CreateDirectory(folder);
-			File.WriteAllText(Path.Combine(folder, "device.txt"), $"name=test\nmac=00-11-22-33-44-55\nkind=physical\npower={method}\n");
-			var snapshot = PowerSwitchRegistry.Load(root);
-			var error = Assert.Throws<LabException>(() => LabHost.Start(new LabOptions(home, 0, null, null, true, PowerRegistry: true), null, () => snapshot));
-			Assert.Equal("bad-config", error.Code);
-			Assert.Contains("does not match", error.Message);
-		}
-		finally
-		{
-			Registry.CurrentUser.DeleteSubKeyTree(path);
-
 			if (Directory.Exists(home))
 				Directory.Delete(home, true);
 		}
@@ -305,18 +392,26 @@ public sealed class SwitchPowerHardwareTests : IDisposable
 
 	private sealed class SwitchServer : IDisposable
 	{
-		private readonly SocketTestSession sockets;
 		private readonly HttpListener listener;
 		private readonly Task pump;
 		private readonly CancellationTokenSource shutdown = new();
 		private readonly ConcurrentQueue<Request> requests = new ConcurrentQueue<Request>();
+		private readonly bool? reportedStatus;
+		private readonly bool holdStatus;
+		private bool stateOn;
+		private readonly TaskCompletionSource statusRequestStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		private readonly TaskCompletionSource statusRelease = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 		private volatile bool stopping;
 		internal string Address { get; }
 		internal string Url => "http://" + Address + "/";
+		internal bool HasRequests => !requests.IsEmpty;
+		internal Task StatusRequestStarted => statusRequestStarted.Task;
+		internal Task Completion => pump;
 
-		internal SwitchServer(SocketTestSession sockets)
+		internal SwitchServer(SocketTestSession sockets, bool? reportedStatus = null, bool holdStatus = false)
 		{
-			this.sockets = sockets;
+			this.reportedStatus = reportedStatus;
+			this.holdStatus = holdStatus;
 
 			// Another test can take the probed port before the listener does.
 			for (var attempt = 0; listener == null; attempt++)
@@ -349,20 +444,53 @@ public sealed class SwitchPowerHardwareTests : IDisposable
 			{
 				while (true)
 				{
-					var context = await listener.GetContextAsync().ConfigureAwait(false);
+					var context = await listener.GetContextAsync().WaitAsync(shutdown.Token).ConfigureAwait(false);
+					using var registration = shutdown.Token.Register(context.Response.Abort);
 					using var reader = new StreamReader(context.Request.InputStream);
 					var body = await reader.ReadToEndAsync(shutdown.Token).ConfigureAwait(false);
 					var target = context.Request.RawUrl;
 					requests.Enqueue(new Request(context.Request.HttpMethod, target, body));
-					var response = target switch
+					string response;
+
+					if (target == "/rpc" && body.Contains("Switch.Set", StringComparison.Ordinal))
 					{
-						"/rpc" when body.Contains("Switch.GetStatus") => "{\"result\":{\"output\":true,\"apower\":12.5}}",
-						"/rpc" => "{\"result\":{}}",
-						"/status" => "{\"relays\":[{\"ison\":false},{\"ison\":true}],\"meters\":[{\"power\":0},{\"power\":8.5}]}",
-						"/cm?cmnd=Status%2011" => "{\"StatusSTS\":{\"POWER\":\"ON\",\"POWER2\":\"ON\"}}",
-						"/cm?cmnd=Status%208" => "{\"StatusSNS\":{\"ENERGY\":{\"Power\":42}}}",
-						_ => "{}",
-					};
+						using var json = JsonDocument.Parse(body);
+						stateOn = json.RootElement.GetProperty("params").GetProperty("on").GetBoolean();
+						response = "{\"result\":{}}";
+					}
+					else if (target.StartsWith("/relay/", StringComparison.Ordinal))
+					{
+						stateOn = target.EndsWith("turn=on", StringComparison.Ordinal);
+						response = "{}";
+					}
+					else if (target.StartsWith("/cm?cmnd=Power", StringComparison.Ordinal))
+					{
+						stateOn = target.EndsWith("%20ON", StringComparison.Ordinal);
+						response = "{}";
+					}
+					else if (target == "/rpc" && body.Contains("Switch.GetStatus", StringComparison.Ordinal))
+					{
+						statusRequestStarted.TrySetResult();
+
+						if (holdStatus)
+							await statusRelease.Task.WaitAsync(shutdown.Token).ConfigureAwait(false);
+
+						response = $"{{\"result\":{{\"output\":{(reportedStatus ?? stateOn).ToString().ToLowerInvariant()},\"apower\":12.5}}}}";
+					}
+					else
+					{
+						var observed = reportedStatus ?? stateOn;
+						var relayState = observed.ToString().ToLowerInvariant();
+						var powerState = observed ? "ON" : "OFF";
+						response = target switch
+						{
+							"/rpc" => "{\"result\":{}}",
+							"/status" => $"{{\"relays\":[{{\"ison\":{relayState}}},{{\"ison\":{relayState}}}],\"meters\":[{{\"power\":0}},{{\"power\":8.5}}]}}",
+							"/cm?cmnd=Status%2011" => $"{{\"StatusSTS\":{{\"POWER\":\"{powerState}\",\"POWER2\":\"{powerState}\"}}}}",
+							"/cm?cmnd=Status%208" => "{\"StatusSNS\":{\"ENERGY\":{\"Power\":42}}}",
+							_ => "{}",
+						};
+					}
 					var bytes = Encoding.UTF8.GetBytes(response);
 					await context.Response.OutputStream.WriteAsync(bytes, shutdown.Token).ConfigureAwait(false);
 					context.Response.Close();
@@ -379,6 +507,8 @@ public sealed class SwitchPowerHardwareTests : IDisposable
 			return request;
 		}
 
+		internal void ReleaseStatus() => statusRelease.TrySetResult();
+
 		public void Dispose()
 		{
 			stopping = true;
@@ -387,7 +517,7 @@ public sealed class SwitchPowerHardwareTests : IDisposable
 
 			try
 			{
-				sockets.RunAsync("webhook pump stop", token => pump.WaitAsync(token)).GetAwaiter().GetResult();
+				pump.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
 			}
 			finally
 			{

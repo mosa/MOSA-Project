@@ -12,9 +12,10 @@ public sealed class LabHost : IDisposable
 	private readonly TaskCompletionSource completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 	private readonly List<Session> sessions = new List<Session>();
 	private readonly CommandDispatcher dispatcher;
-	private readonly Func<PowerSwitchRegistry> loadPowerRegistry;
 	private readonly HashSet<Task> deviceActions = new();
 	private readonly object instanceRecordSync = new object();
+	private readonly object powerExitSync = new object();
+	private System.Threading.Timer childMonitor;
 	private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> switchPowerStates = new System.Collections.Concurrent.ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
 	internal TimeProvider PowerClock { get; set; } = TimeProvider.System;
@@ -37,10 +38,9 @@ public sealed class LabHost : IDisposable
 
 	public static string ToolVersion => typeof(LabHost).Assembly.GetName().Version?.ToString() ?? "0.0.0";
 
-	private LabHost(LabOptions options, Func<PowerSwitchRegistry> loadPowerRegistry)
+	private LabHost(LabOptions options)
 	{
 		this.options = options;
-		this.loadPowerRegistry = loadPowerRegistry;
 		dispatcher = new CommandDispatcher(this);
 	}
 
@@ -284,11 +284,20 @@ public sealed class LabHost : IDisposable
 		}
 		else if (device.Config?.Kind == "virtual-qemu")
 		{
-			if (device.Qemu?.IsRunning == true)
-				await device.Qemu.StopAsync(false);
+			BeginPowerTransition(device, "stopping", "qemu");
 
-			device.LastPowerAction = "off";
-			SendDeviceEvent(device, "power=off method=qemu");
+			try
+			{
+				if (device.Qemu?.IsRunning == true)
+					await device.Qemu.StopAsync(false);
+
+				CompletePowerTransition(device, "off", "qemu");
+			}
+			catch (Exception exception) when (exception is IOException or InvalidOperationException or ObjectDisposedException or System.ComponentModel.Win32Exception)
+			{
+				CompletePowerTransition(device, "off", "qemu", "internal");
+				throw new LabException("internal", $"Could not confirm power-off for device {device.Name}: {exception.Message}");
+			}
 		}
 		else
 		{
@@ -396,15 +405,24 @@ public sealed class LabHost : IDisposable
 		var qemu = new QemuDevice(device);
 		device.Qemu = qemu;
 		qemu.SerialReceived += chunk => RouteSerial(run, chunk);
-		qemu.Exited += code => _ = FinishRunAsync(run, code);
+		qemu.Exited += code =>
+		{
+			ReconcileQemuPower(device);
+			_ = FinishRunAsync(run, code);
+		};
+
+		BeginPowerTransition(device, "starting", "qemu");
 
 		try
 		{
 			qemu.Start(this, device.LastInstance.ArtifactPath, serialLog);
+			CompletePowerTransition(device, "on", "qemu");
 			ArmProfilePowerOff(device);
 		}
-		catch (LabException)
+		catch (LabException exception)
 		{
+			CompletePowerTransition(device, "off", "qemu", exception.Code);
+
 			// No child exists, so no exit will ever finish this
 			// run: close its record as an ERROR here, or it would
 			// sit in RUNNING forever and hold the device.
@@ -892,6 +910,72 @@ public sealed class LabHost : IDisposable
 		}
 	}
 
+	// A powered QEMU device whose process is gone is off, however it ended.
+	private void ReconcileQemuPower(Device device)
+	{
+		lock (powerExitSync)
+		{
+			if (device.Qemu == null || device.Qemu.IsRunning || device.PowerStage != "on")
+				return;
+
+			ClearPowerOff(device);
+			CompletePowerTransition(device, "off", "qemu");
+		}
+	}
+
+	// Periodic safety net: the process is asked directly, so a missed exit notification cannot leave a device on.
+	internal void CheckQemuChildren()
+	{
+		if (disposed)
+			return;
+
+		foreach (var device in registry.Devices.ToArray())
+		{
+			try
+			{
+				var qemu = device.Qemu;
+
+				if (qemu == null)
+					continue;
+
+				ReconcileQemuPower(device);
+				qemu.ReportExit();
+			}
+			catch (Exception exception) when (exception is IOException or InvalidOperationException or ObjectDisposedException or System.ComponentModel.Win32Exception)
+			{
+				log.Write("qemu", $"device {device.Name}: child check failed: {exception.Message}");
+			}
+		}
+	}
+
+	internal void BeginPowerTransition(Device device, string stage, string method)
+	{
+		var current = device.PowerState;
+		var since = stage == "starting" ? PowerClock.GetUtcNow() : current.Since;
+		device.SetPowerState(stage, since);
+		SendPowerEvent(device, $"power={stage} method={method}");
+	}
+
+	internal void CompletePowerTransition(Device device, string stage, string method, string error = null)
+	{
+		var since = stage == "off" ? null : device.PowerState.Since;
+		device.SetPowerState(stage, since);
+
+		if (stage is "on" or "off")
+			device.LastPowerAction = stage;
+
+		var errorField = error == null ? "" : $" error={error}";
+		SendPowerEvent(device, $"power={stage} method={method}{errorField}");
+	}
+
+	private void SendPowerEvent(Device device, string eventText)
+	{
+		if (device.ActiveRun is { } run)
+			SendRunEvent(run, eventText);
+		else
+			SendDeviceEvent(device, eventText);
+	}
+
 	// Serial bytes from a device: counted for the run, then
 	// streamed to the owner and followers per each client's mode
 	// for the device. hex/text cross only as labeled data blocks
@@ -995,6 +1079,8 @@ public sealed class LabHost : IDisposable
 		qemu.SerialReceived += chunk => OnDeviceSerial(device, chunk);
 		qemu.Exited += code =>
 		{
+			ReconcileQemuPower(device);
+
 			if (device.ActiveRun == null)
 			{
 				Log.Write("qemu", $"device {device.Name}: child exited code={code} (manual power).");
@@ -1002,7 +1088,20 @@ public sealed class LabHost : IDisposable
 				UnregisterChild(device);
 			}
 		};
-		qemu.Start(this, device.LastInstance.ArtifactPath, serialLogPath);
+
+		BeginPowerTransition(device, "starting", "qemu");
+
+		try
+		{
+			qemu.Start(this, device.LastInstance.ArtifactPath, serialLogPath);
+		}
+		catch (LabException exception)
+		{
+			CompletePowerTransition(device, "off", "qemu", exception.Code);
+			throw;
+		}
+
+		CompletePowerTransition(device, "on", "qemu");
 		ArmProfilePowerOff(device);
 		RegisterChild(device, qemu);
 		return qemu;
@@ -1020,16 +1119,13 @@ public sealed class LabHost : IDisposable
 	}
 
 	public static LabHost Start(LabOptions options, Action<LabHost> onListening = null)
-		=> Start(options, onListening, PowerSwitchRegistry.Load);
+		=> Start(options, onListening, null);
 
-	internal static LabHost Start(LabOptions options, Action<LabHost> onListening, Func<PowerSwitchRegistry> loadPowerRegistry)
-		=> Start(options, onListening, loadPowerRegistry, null);
-
-	internal static LabHost Start(LabOptions options, Action<LabHost> onListening, Func<PowerSwitchRegistry> loadPowerRegistry, Action<int> beforeTcpBind)
+	internal static LabHost Start(LabOptions options, Action<LabHost> onListening, Action<int> beforeTcpBind)
 	{
 		ArgumentNullException.ThrowIfNull(options);
 
-		var host = new LabHost(options, loadPowerRegistry);
+		var host = new LabHost(options);
 
 		try
 		{
@@ -1219,30 +1315,19 @@ public sealed class LabHost : IDisposable
 
 	public DeviceRegistry Devices => registry;
 
-	internal PowerSwitchRegistry PowerSwitches { get; private set; }
-
 	internal PowerSwitchStore HomePowerSwitches { get; private set; }
 
-	internal IReadOnlyList<string> PowerSwitchNames()
-		=> HomePowerSwitches.Names.Concat(PowerSwitches.Names).Distinct(StringComparer.OrdinalIgnoreCase)
-			.OrderBy(name => name, StringComparer.OrdinalIgnoreCase).ThenBy(name => name, StringComparer.Ordinal).ToArray();
-
-	internal string PowerSwitchAssociation(DeviceConfig config)
-		=> config == null ? null : config.PowerDevice ?? PowerSwitches.Association(config.Mac);
+	internal IReadOnlyList<string> PowerSwitchNames() => HomePowerSwitches.Names;
 
 	internal bool TryGetPowerSwitch(string name, out PowerSwitch powerSwitch)
 	{
 		powerSwitch = null;
-
-		if (string.IsNullOrWhiteSpace(name))
-			return false;
-
-		return HomePowerSwitches.TryGet(name, out powerSwitch) || PowerSwitches.TryGet(name, out powerSwitch);
+		return !string.IsNullOrWhiteSpace(name) && HomePowerSwitches.TryGet(name, out powerSwitch);
 	}
 
 	internal bool TryResolvePowerSwitch(DeviceConfig config, out string name, out PowerSwitch powerSwitch)
 	{
-		name = PowerSwitchAssociation(config);
+		name = config?.PowerDevice;
 		return TryGetPowerSwitch(name, out powerSwitch);
 	}
 
@@ -1338,7 +1423,6 @@ public sealed class LabHost : IDisposable
 		ownsInstanceRecord = true;
 
 		Config = home.LoadLabConfig();
-		PowerSwitches = options.PowerRegistry && !options.NoPowerRegistry ? loadPowerRegistry() : new PowerSwitchRegistry();
 		HomePowerSwitches = new PowerSwitchStore(home, log);
 
 		if (!options.NoTemplateLibrary)
@@ -1349,29 +1433,25 @@ public sealed class LabHost : IDisposable
 
 		foreach (var device in registry.Devices)
 		{
-			var name = PowerSwitchAssociation(device.Config);
+			var name = device.Config?.PowerDevice;
 
 			try
 			{
-				if (name != null)
-					HomePowerSwitches.TryGet(name, out _);
+				PowerDriver.ValidateConfig(this, device.Config);
 			}
 			catch (LabException exception) when (exception.Code == "bad-config")
 			{
 				log.Write("power-switch", $"Device {device.Name} references an invalid switch {name}.");
-				continue;
 			}
-
-			PowerDriver.ValidateRegistry(this, device);
 		}
 
+		LabIp = DetectLabIp();
 		Pxe = new PxeService(this);
 
 		// PXE serving exists for physical devices; a QEMU-only
 		// lab never opens the ports.
 		if (registry.Devices.Any(device => device.Config is { Kind: "physical" }))
 			Pxe.EnsureStarted();
-		LabIp = DetectLabIp();
 
 		// Bind (spec 4.4): loopback unless -bind says otherwise.
 		var address = options.BindAddress == null
@@ -1419,6 +1499,8 @@ public sealed class LabHost : IDisposable
 
 		record.Port = BoundPort;
 		home.SaveInstanceRecord(record);
+
+		childMonitor = new System.Threading.Timer(_ => CheckQemuChildren(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
 	}
 
 	private async Task AcceptLoop()
@@ -1536,6 +1618,8 @@ public sealed class LabHost : IDisposable
 			return;
 
 		var failures = new List<Exception>();
+
+		childMonitor?.Dispose();
 
 		if (registry != null)
 		{

@@ -47,6 +47,9 @@ internal sealed class KeyDispatcher
 			return ConsoleAction.None;
 		}
 
+		if (key.KeyChar == '?')
+			return new ConsoleAction(ConsoleActionKind.Send, "help");
+
 		if (key.Key == ConsoleKey.Tab)
 		{
 			model.Focus = model.Focus == PaneFocus.Devices ? PaneFocus.Serial : PaneFocus.Devices;

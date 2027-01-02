@@ -29,7 +29,7 @@ public sealed partial class CommandDispatcher
 
 		lock (host.Devices.SyncRoot)
 		{
-			var exists = host.PowerSwitchNames().Contains(name, StringComparer.OrdinalIgnoreCase);
+			var exists = host.HomePowerSwitches.Names.Contains(name, StringComparer.OrdinalIgnoreCase);
 
 			if (!(exists && ifMissing))
 			{
@@ -52,22 +52,17 @@ public sealed partial class CommandDispatcher
 
 		lock (host.Devices.SyncRoot)
 		{
-			if (!host.TryGetPowerSwitch(name, out var current))
+			if (!host.HomePowerSwitches.TryGet(name, out _))
 				throw new LabException("unknown-switch", $"Power switch {name} is not defined.");
 
-			var isHome = host.HomePowerSwitches.TryGet(name, out _);
-			var fields = isHome ? new Dictionary<string, string>(host.HomePowerSwitches.GetDefinitionFields(name), StringComparer.Ordinal) : RegistryFields(current);
+			var fields = new Dictionary<string, string>(host.HomePowerSwitches.GetDefinitionFields(name), StringComparer.Ordinal);
 
 			foreach (var pair in pairs)
 				fields[pair.Key] = pair.Value;
 
 			var updated = PowerSwitchStore.ParseDefinition(name, fields);
 			ValidateMappedDevices(name, updated.Kind);
-
-			if (isHome)
-				host.HomePowerSwitches.Update(name, pairs);
-			else
-				host.HomePowerSwitches.Register(name, fields);
+			host.HomePowerSwitches.Update(name, pairs);
 		}
 
 		session.SendLine($"OK power-switch={name} updated");
@@ -82,10 +77,10 @@ public sealed partial class CommandDispatcher
 
 		lock (host.Devices.SyncRoot)
 		{
-			if (!host.TryGetPowerSwitch(name, out var powerSwitch))
+			if (!host.HomePowerSwitches.TryGet(name, out var powerSwitch))
 				throw new LabException("unknown-switch", $"Power switch {name} is not defined.");
 
-			var fields = host.HomePowerSwitches.TryGet(name, out _) ? host.HomePowerSwitches.GetDefinitionFields(name) : RegistryFields(powerSwitch);
+			var fields = host.HomePowerSwitches.GetDefinitionFields(name);
 
 			foreach (var pair in fields)
 			{
@@ -116,10 +111,10 @@ public sealed partial class CommandDispatcher
 			{
 				try
 				{
-					if (!host.TryGetPowerSwitch(name, out var powerSwitch))
+					if (!host.HomePowerSwitches.TryGet(name, out var powerSwitch))
 						continue;
 
-					var count = host.Devices.Devices.Count(device => StringComparer.OrdinalIgnoreCase.Equals(host.PowerSwitchAssociation(device.Config), name));
+					var count = host.Devices.Devices.Count(device => StringComparer.OrdinalIgnoreCase.Equals(device.Config?.PowerDevice, name));
 					session.SendLine($"# switch={name} kind={powerSwitch.Kind} devices={count}");
 				}
 				catch (LabException exception) when (exception.Code == "bad-config")
@@ -150,17 +145,13 @@ public sealed partial class CommandDispatcher
 
 			foreach (var name in names)
 			{
-				foreach (var device in host.Devices.Devices.Where(device => StringComparer.OrdinalIgnoreCase.Equals(host.PowerSwitchAssociation(device.Config), name)))
+				foreach (var device in host.Devices.Devices.Where(device => StringComparer.OrdinalIgnoreCase.Equals(device.Config?.PowerDevice, name)))
 				{
-					if (device.Config.PowerDevice != null)
-						device.ApplyConfig(device.Config with { PowerDevice = null });
-
-					host.PowerSwitches.ForgetAssociation(device.Mac);
+					device.ApplyConfig(device.Config with { PowerDevice = null });
 					session.SendLine($"# device={device.Name} power-device=none");
 				}
 
 				host.HomePowerSwitches.Remove(name);
-				host.PowerSwitches.Remove(name);
 				host.ForgetSwitchPower(name);
 
 				if (all)
@@ -178,39 +169,8 @@ public sealed partial class CommandDispatcher
 	{
 		foreach (var device in host.Devices.Devices)
 		{
-			if (StringComparer.OrdinalIgnoreCase.Equals(host.PowerSwitchAssociation(device.Config), name))
+			if (StringComparer.OrdinalIgnoreCase.Equals(device.Config?.PowerDevice, name))
 				PowerDriver.ValidateSwitchConfig(device.Config, kind);
 		}
-	}
-
-	private static Dictionary<string, string> RegistryFields(PowerSwitch powerSwitch)
-	{
-		var fields = new Dictionary<string, string>(StringComparer.Ordinal) { ["kind"] = powerSwitch.Kind };
-
-		void Add(string name, string value)
-		{
-			if (value != null)
-				fields[name] = value;
-		}
-
-		if (powerSwitch.Kind == "ha-webhook")
-		{
-			Add("address", powerSwitch.Address);
-			Add("token-on", powerSwitch.TokenOn);
-			Add("token-off", powerSwitch.TokenOff);
-			Add("payload-name", powerSwitch.Name);
-		}
-		else if (powerSwitch.Kind == "generic-webhook")
-		{
-			Add("url-on", powerSwitch.UrlOn);
-			Add("url-off", powerSwitch.UrlOff);
-		}
-		else
-		{
-			Add("address", powerSwitch.Address);
-			Add("relay", powerSwitch.Relay?.ToString(System.Globalization.CultureInfo.InvariantCulture));
-		}
-
-		return fields;
 	}
 }

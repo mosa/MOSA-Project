@@ -18,6 +18,7 @@ public sealed class QemuDevice : IDisposable
 {
 	private readonly Device device;
 	private readonly object serialLock = new object();
+	private readonly object exitLock = new object();
 
 	private Process process;
 	private QmpClient qmp;
@@ -25,6 +26,8 @@ public sealed class QemuDevice : IDisposable
 	private NetworkStream serialStream;
 	private Task exitWatcher = Task.CompletedTask;
 	private bool disposed;
+	private volatile bool monitored;
+	private int exitReported;
 
 	internal QemuDevice(Device device)
 	{
@@ -63,6 +66,12 @@ public sealed class QemuDevice : IDisposable
 
 		return AppLocations.FindQemuExecutable(config.Platform) ?? name;
 	}
+
+	// The MOSA ARM64 kernel needs GICv3; QEMU's virt machine defaults to GICv2.
+	internal static string MachineFor(string platform, string machine)
+		=> platform == "arm64" && (machine == "virt" || machine.StartsWith("virt,", StringComparison.Ordinal)) && !machine.Contains("gic-version=", StringComparison.Ordinal)
+			? machine + ",gic-version=3"
+			: machine;
 
 	internal static void AddCpuArgument(ICollection<string> args, DeviceConfig config, string generation)
 	{
@@ -167,7 +176,7 @@ public sealed class QemuDevice : IDisposable
 			}
 		}
 
-		if (!string.IsNullOrEmpty(config.QemuMachine)) { args.Add("-machine"); args.Add(config.QemuMachine); }
+		if (!string.IsNullOrEmpty(config.QemuMachine)) { args.Add("-machine"); args.Add(MachineFor(config.Platform, config.QemuMachine)); }
 
 		string generation = null;
 
@@ -236,8 +245,17 @@ public sealed class QemuDevice : IDisposable
 		{
 			throw new LabException("bad-value", $"qemu-boot \"{config.QemuBoot}\" is not \"drive\" or \"kernel\".");
 		}
+		var nic = string.IsNullOrEmpty(config.QemuNic) ? "e1000" : config.QemuNic;
 		args.Add("-nic");
-		args.Add($"user,model={(string.IsNullOrEmpty(config.QemuNic) ? "e1000" : config.QemuNic)},mac={device.Mac.Replace('-', ':')}");
+		args.Add($"user,model={nic},mac={device.Mac.Replace('-', ':')}");
+
+		// QEMU's network boot ROMs are x86 only; ARM64 firmware just complains about them.
+		if (config.Platform == "arm64")
+		{
+			args.Add("-global");
+			args.Add($"{nic}.romfile=");
+		}
+
 		args.Add("-chardev");
 		args.Add(SerialSocketPath != null
 			? $"socket,id=ser0,path={SerialSocketPath},server=on,wait=on,logfile={serialLogPath}"
@@ -273,23 +291,54 @@ public sealed class QemuDevice : IDisposable
 		}
 		catch (Exception exception)
 		{
+			qmp?.Dispose();
+			qmp = null;
 			throw new LabException("internal", $"Could not start {start.FileName}: {exception.Message}");
 		}
 
-		_ = AcceptQmpAsync(host);
+		// The serial chardev uses wait=on, so connect before waiting for QMP.
 		_ = ConnectSerialAsync(host);
-		exitWatcher = WatchExitAsync();
 
-		if (displaySize.HasValue)
+		try
 		{
+			qmp.AcceptAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
+		}
+		catch (Exception exception) when (exception is OperationCanceledException or SocketException or IOException or System.Text.Json.JsonException or ObjectDisposedException)
+		{
+			host.Log.Write("qemu", $"device {device.Name}: QMP did not confirm startup: {exception.Message}");
+
 			try
 			{
-				WindowsHostDisplay.PositionWindow(process, displaySize.Value.Width, displaySize.Value.Height, positionBeforeResize: true);
+				StopAsync(true).GetAwaiter().GetResult();
 			}
-			catch (Exception exception) when (exception is InvalidOperationException or TimeoutException or System.ComponentModel.Win32Exception)
+			catch (Exception cleanupException) when (cleanupException is IOException or InvalidOperationException or ObjectDisposedException or System.ComponentModel.Win32Exception)
 			{
-				host.Log.Write("qemu", $"device {device.Name}: unable to position the QEMU window: {exception.Message}");
+				host.Log.Write("qemu", $"device {device.Name}: failed to stop QEMU after QMP startup failure: {cleanupException.Message}");
 			}
+
+			qmp?.Dispose();
+			qmp = null;
+			throw new LabException("internal", $"QEMU did not confirm startup for device {device.Name}.");
+		}
+
+		monitored = true;
+		exitWatcher = WatchExitAsync();
+
+		// Positioning waits on the guest's display mode, so it must not delay the power-on confirmation.
+		if (displaySize.HasValue)
+			_ = Task.Run(() => PositionWindow(host, process, displaySize.Value));
+	}
+
+	private void PositionWindow(LabHost host, Process child, (int Width, int Height) size)
+	{
+		try
+		{
+			WindowsHostDisplay.PositionWindow(child, size.Width, size.Height, positionBeforeResize: true);
+		}
+		catch (Exception exception) when (exception is InvalidOperationException or TimeoutException or System.ComponentModel.Win32Exception)
+		{
+			if (!disposed)
+				host.Log.Write("qemu", $"device {device.Name}: unable to position the QEMU window: {exception.Message}");
 		}
 	}
 
@@ -316,18 +365,6 @@ public sealed class QemuDevice : IDisposable
 		args.Add($"{driver}.xres={width}");
 		args.Add("-global");
 		args.Add($"{driver}.yres={height}");
-	}
-
-	private async Task AcceptQmpAsync(LabHost host)
-	{
-		try
-		{
-			await qmp.AcceptAsync(TimeSpan.FromSeconds(10));
-		}
-		catch (Exception exception)
-		{
-			host.Log.Write("qemu", $"device {device.Name}: QMP did not connect: {exception.Message}");
-		}
 	}
 
 	private async Task ConnectSerialAsync(LabHost host)
@@ -393,13 +430,34 @@ public sealed class QemuDevice : IDisposable
 	private async Task WatchExitAsync()
 	{
 		await process.WaitForExitAsync();
-		process.WaitForExit(); // The async wait can return before handles close (see IsRunning).
-		var code = process.ExitCode;
+		ReportExit();
+	}
 
-		qmp?.Dispose();
-		serialStream?.Dispose();
-		serialSocket?.Dispose();
-		Exited?.Invoke(code);
+	// Raises Exited once, whether the exit watcher or the lab's periodic check saw it first.
+	internal void ReportExit()
+	{
+		lock (exitLock)
+		{
+			// The reported flag is tested first: a reported process may already be disposed.
+			if (!monitored || exitReported != 0 || !process.WaitForExit(0))
+				return;
+
+			exitReported = 1;
+			process.WaitForExit(); // The async wait can return before handles close (see IsRunning).
+			var code = process.ExitCode;
+
+			qmp?.Dispose();
+			serialStream?.Dispose();
+			serialSocket?.Dispose();
+			Exited?.Invoke(code);
+		}
+	}
+
+	// Lets tests stand in any child process for QEMU.
+	internal void Attach(Process child)
+	{
+		process = child;
+		monitored = true;
 	}
 
 	public void SendSerial(byte[] bytes)
@@ -478,6 +536,7 @@ public sealed class QemuDevice : IDisposable
 		try
 		{
 			exitWatcher.GetAwaiter().GetResult();
+			ReportExit();
 		}
 		finally
 		{

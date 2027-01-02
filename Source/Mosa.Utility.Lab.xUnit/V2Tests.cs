@@ -88,7 +88,7 @@ public class V2Tests
 			lab.FileImage("qemu-c", buildManifest);
 
 			var show = lab.Show("qemu-c");
-			Assert.Equal("Composed-x64-SMP", show["image"]);
+			Assert.Equal("Composed.img", show["image"]);
 
 			var deviceFolder = Directory.GetDirectories(home).Single(each => each.Contains("qemu-c"));
 			Assert.True(File.Exists(Path.Combine(deviceFolder, "image", "Composed.img")));
