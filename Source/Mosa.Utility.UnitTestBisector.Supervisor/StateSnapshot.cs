@@ -2,7 +2,7 @@
 
 namespace Mosa.Utility.UnitTestBisector.Supervisor;
 
-internal readonly struct StateSnapshot(bool found, bool completed, int iterationNumber, int totalIterationCount, int passCount, int nextIndex, string lastExitKind, int lastExitCode)
+internal readonly struct StateSnapshot(bool found, bool completed, int iterationNumber, int totalIterationCount, int passCount, int nextIndex, string lastExitKind, int lastExitCode, string stageName, int plan, string unitTestFilter)
 {
 	public bool Found { get; } = found;
 
@@ -19,4 +19,10 @@ internal readonly struct StateSnapshot(bool found, bool completed, int iteration
 	public string LastExitKind { get; } = lastExitKind;
 
 	public int LastExitCode { get; } = lastExitCode;
+
+	public string StageName { get; } = stageName;
+
+	public int Plan { get; } = plan;
+
+	public string UnitTestFilter { get; } = unitTestFilter;
 }

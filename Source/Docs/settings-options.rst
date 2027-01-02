@@ -345,19 +345,20 @@ corresponding setting; see :doc:`unit-tests` for its requirements.
 	UnitTest.MaxErrors,Maximum number of errors before aborting the unit testing
 	UnitTest.FailFast,"If true, aborts unit test execution after the first failed unit test"
 	UnitTest.Workers,"Number of x86 QEMU workers, 0, or auto (default: 0; 0 and auto use available processors up to eight; at most one worker per 1,000 queued tests is used)"
-	UnitTest.Bisector.Stage,Specifies the transform stage name (short or full type name) used by the unit test bisector
-	UnitTest.Bisector.Masking,"If true, enables masking analysis mode in the unit test bisector"
+	UnitTest.Bisector.Stage,"Specifies the transform stage name used by the unit test bisector: a bare name matches every stage whose name ends with it, a prefixed name (e.g. x86.OptimizationStage) matches only that stage; no value means all stages"
+	UnitTest.Bisector.Masking,"Legacy setting name; -bisect-masking is an alias for -bisect-plan masking"
 	UnitTest.Bisector.Pairwise,"If true, enables pairwise bisector analysis mode"
-	UnitTest.Bisector.DisabledTransformsFile,Path to a text file listing transform names to force-disable (one per line) during bisector runs
+	UnitTest.Bisector.DisabledTransformsFile,"Path to a text file listing transform names to force-disable (one per line) in every bisector iteration, including the baseline"
 	UnitTest.Bisector.StateFile,Path to the bisector state file used to resume interrupted runs
 	UnitTest.Bisector.Plan,"Bisector plan: disable-one, enable-one, random, failure-inducing, or masking"
-	UnitTest.Bisector.Order,"Iteration order for bisector plans: original, count, or random"
-	UnitTest.Bisector.Iterations,Number of random iterations to execute per run
+	UnitTest.Bisector.Order,"Iteration order for bisector plans: original or random"
+	UnitTest.Bisector.Iterations,Total number of iterations in a random-plan session
 	UnitTest.Bisector.RandomSeed,Optional random seed for deterministic random ordering/combinations (0 = auto)
 	UnitTest.Bisector.ResetState,"If true, deletes existing state before starting"
 	UnitTest.Bisector.WorkerIteration,"If true, executes only one bisector iteration per process run"
 	UnitTest.Bisector.Supervisor.MaxRestarts,"Maximum retries after abnormal worker exits; 0 allows unlimited retries (default: 5)"
-	UnitTest.Bisector.Supervisor.WorkingDirectory,Accepted by -bisect-working-dir but not currently used
+	UnitTest.Bisector.Supervisor.TimeoutMinutes,"Per-iteration worker timeout in minutes under the supervisor; 0 disables the timeout (default: 0)"
+	UnitTest.Bisector.Supervisor.WorkingDirectory,"Working directory the supervisor starts the worker in (set by -bisect-working-dir)"
 
 Compiler X86 Settings
 ---------------------

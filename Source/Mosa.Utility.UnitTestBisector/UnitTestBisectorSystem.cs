@@ -23,6 +23,9 @@ public sealed partial class UnitTestBisectorSystem
 
 	private string unitTestFilter;
 	private string stageName;
+	private string platformName;
+
+	private readonly HashSet<string> forcedDisabledTransformNames = new(StringComparer.Ordinal);
 
 	private readonly object registerTransformLock = new();
 
@@ -38,6 +41,10 @@ public sealed partial class UnitTestBisectorSystem
 			OutputStatusBisector($"Bisector started");
 
 			MosaSettings.LoadArguments(args);
+
+			if (string.IsNullOrEmpty(MosaSettings.BisectorStateFile))
+				MosaSettings.BisectorStateFile = "%DEFAULT%";
+
 			MosaSettings.ResolveDefaults();
 			UnitTestRunner.ValidatePlatform(MosaSettings);
 			MosaSettings.ResolveFileAndPathSettings();
@@ -45,6 +52,9 @@ public sealed partial class UnitTestBisectorSystem
 
 			unitTestFilter = MosaSettings.UnitTestFilter;
 			stageName = MosaSettings.BisectorStage;
+			platformName = MosaSettings.Platform;
+
+			LoadForcedDisabledTransforms();
 
 			hasCompilationFailure = false;
 			hasRestartsExceeded = false;
@@ -69,7 +79,7 @@ public sealed partial class UnitTestBisectorSystem
 			OutputStatusBisector($"Stage: {stageDisplay} | Plan: {plan} | Order: {order}");
 
 			OutputStatus("Discovering Unit Tests...");
-			var discoveredUnitTests = UnitTestRunner.Discover(unitTestFilter);
+			var discoveredUnitTests = UnitTestRunner.Discover(unitTestFilter, MosaSettings.UnitTestFuzzy);
 			OutputStatus($"Found Tests: {discoveredUnitTests.Count} in {stopwatch.ElapsedMilliseconds / 1000.0:F1} secs");
 
 			if (discoveredUnitTests.Count == 0)
@@ -630,15 +640,43 @@ public sealed partial class UnitTestBisectorSystem
 
 			unitTestEngine.Terminate();
 
-			var passed = true;
+			var passedCount = 0;
+			var failedCount = 0;
+			var crashedCount = 0;
+			var pendingCount = 0;
+			var skippedCount = 0;
+
 			foreach (var unitTest in unitTests)
 			{
-				if (unitTest.Status is UnitTestStatus.Failed or UnitTestStatus.FailedByCrash or UnitTestStatus.Pending)
+				switch (unitTest.Status)
 				{
-					passed = false;
-					break;
+					case UnitTestStatus.Passed: passedCount++; break;
+					case UnitTestStatus.Failed: failedCount++; break;
+					case UnitTestStatus.FailedByCrash: crashedCount++; break;
+					case UnitTestStatus.Pending: pendingCount++; break;
+					case UnitTestStatus.Skipped: skippedCount++; break;
 				}
 			}
+
+			OutputStatusBisector($"Tests: Passed={passedCount} Failed={failedCount} Crashed={crashedCount} Pending={pendingCount} Skipped={skippedCount}");
+
+			if (pendingCount > 0)
+			{
+				OutputStatusBisector($"Pending tests (treated as FAIL): {pendingCount}");
+				foreach (var unitTest in unitTests)
+				{
+					if (unitTest.Status == UnitTestStatus.Pending)
+						OutputStatusBisector($"  Pending: {unitTest.FullMethodName}");
+				}
+			}
+
+			if (passedCount == 0 && failedCount == 0 && crashedCount == 0 && pendingCount == 0)
+			{
+				OutputStatusBisector("ERROR: all tests were skipped; treating iteration as FAIL.");
+				return new IterationResult(false);
+			}
+
+			var passed = failedCount == 0 && crashedCount == 0 && pendingCount == 0;
 
 			return new IterationResult(passed);
 		}
@@ -664,9 +702,21 @@ public sealed partial class UnitTestBisectorSystem
 		};
 	}
 
+	private bool StageMatches(string reportedStageName)
+	{
+		if (string.IsNullOrEmpty(stageName))
+			return true;
+
+		if (!stageName.Contains('.'))
+			return string.Equals(reportedStageName, stageName, StringComparison.Ordinal)
+				|| reportedStageName.EndsWith("." + stageName, StringComparison.Ordinal);
+
+		return string.Equals(reportedStageName, stageName, StringComparison.Ordinal);
+	}
+
 	private void RegisterTransform(string stageName, string transformName)
 	{
-		if (!string.IsNullOrEmpty(this.stageName) && !string.Equals(stageName, this.stageName, StringComparison.Ordinal))
+		if (!StageMatches(stageName))
 			return;
 
 		lock (registerTransformLock)
@@ -677,10 +727,36 @@ public sealed partial class UnitTestBisectorSystem
 
 	private bool IsTransformDisabled(string stageName, string transformName)
 	{
-		if (!string.IsNullOrEmpty(this.stageName) && !string.Equals(stageName, this.stageName, StringComparison.Ordinal))
+		if (!StageMatches(stageName))
 			return false;
 
+		if (forcedDisabledTransformNames.Contains(transformName))
+			return true;
+
 		return effectiveDisabledTransformNames.Contains(transformName);
+	}
+
+	private void LoadForcedDisabledTransforms()
+	{
+		forcedDisabledTransformNames.Clear();
+
+		var file = MosaSettings.BisectorDisabledTransformsFile;
+		if (string.IsNullOrEmpty(file))
+			return;
+
+		if (!File.Exists(file))
+			throw new InvalidOperationException($"Bisector disabled transforms file not found: {file}");
+
+		foreach (var line in File.ReadAllLines(file))
+		{
+			var name = line.Trim();
+			if (name.Length == 0 || name.StartsWith('#'))
+				continue;
+
+			forcedDisabledTransformNames.Add(name);
+		}
+
+		OutputStatusBisector($"Forced-disabled transforms loaded from {file}: {forcedDisabledTransformNames.Count}");
 	}
 
 	#endregion Iteration Execution
@@ -696,14 +772,25 @@ public sealed partial class UnitTestBisectorSystem
 				Plan = plan,
 				StageName = stageName,
 				UnitTestFilter = unitTestFilter,
+				Platform = platformName,
+				Pairwise = MosaSettings.BisectorPairwise,
 				IterationNumber = Constant.BaselineIterationNumber,
 				LastExitKind = Constant.ExitKindUnknown,
 				LastExitCode = 0,
 			};
 		}
 
-		var content = File.ReadAllText(stateFile);
-		var state = JsonSerializer.Deserialize<BisectorState>(content);
+		BisectorState state;
+		try
+		{
+			var content = File.ReadAllText(stateFile);
+			state = JsonSerializer.Deserialize<BisectorState>(content);
+		}
+		catch (Exception ex) when (ex is JsonException or IOException)
+		{
+			throw new InvalidOperationException($"State file is corrupt and cannot be loaded: {stateFile}. Delete it or re-run with -bisect-reset to start over.", ex);
+		}
+
 		if (state == null)
 			throw new InvalidOperationException($"Unable to deserialize state file: {stateFile}");
 
@@ -742,7 +829,9 @@ public sealed partial class UnitTestBisectorSystem
 		RecalculateCounters(state);
 
 		var json = JsonSerializer.Serialize(state, jsonSerializerOptions);
-		File.WriteAllText(stateFile, json);
+		var tempFile = stateFile + ".tmp";
+		File.WriteAllText(tempFile, json);
+		File.Move(tempFile, stateFile, overwrite: true);
 	}
 
 	private static void SetLastExit(BisectorState state, string exitKind, int exitCode)
@@ -761,6 +850,12 @@ public sealed partial class UnitTestBisectorSystem
 
 		if (!string.Equals(state.UnitTestFilter, unitTestFilter, StringComparison.Ordinal))
 			throw new InvalidOperationException($"State file UnitTest filter does not match current {Constant.OptionFilter}.");
+
+		if (state.Platform != null && !string.Equals(state.Platform, platformName, StringComparison.Ordinal))
+			throw new InvalidOperationException("State file platform does not match current platform.");
+
+		if (state.Pairwise != MosaSettings.BisectorPairwise)
+			throw new InvalidOperationException("State file pairwise setting does not match current -bisect-pairwise.");
 
 		if (state.Order == OrderKind.Unspecified)
 			state.Order = order;

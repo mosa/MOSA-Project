@@ -77,6 +77,7 @@ internal sealed class DwarfSections
 		var cu = new DwarfCompilationUnit
 		{
 			Producer = "Mosa Compiler",
+			CompilationDirectory = ".", // the directory table is relative to the compilation directory; never bake the build machine's absolute path into the output
 			ProgramCounterLow = (uint)textSection.VirtualAddress,
 			ProgramCounterHigh = (uint)textSection.VirtualAddress + textSection.Size
 		};

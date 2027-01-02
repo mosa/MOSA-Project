@@ -304,6 +304,64 @@ public class BisectorTests
 		Assert.Empty(session.ConfirmedBadPairs);
 	}
 
+	[Fact]
+	public void ThreeWayInteractionIsNotDetected()
+	{
+		// Documents a known limit of the algorithm: interactions of three or
+		// more items are never searched, so the session completes with nothing
+		// confirmed and every item still a suspect.
+		var items = new[] { "A", "B", "C" };
+		var session = new Bisector<string>(items);
+
+		RunUntilComplete(session, disabledItems => disabledItems.Count != 0);
+
+		Assert.True(session.IsComplete);
+		Assert.False(session.EmptyBaselineFailed);
+		Assert.Empty(session.ConfirmedBadItems);
+		Assert.Empty(session.ConfirmedBadPairs);
+		Assert.True(session.RemainingSuspectItems.SetEquals(items));
+	}
+
+	[Fact]
+	public void CustomComparerPairIsStoredWithOriginalCasing()
+	{
+		var items = new[] { "alpha", "beta", "gamma", "delta" };
+		var session = new Bisector<string>(items, StringComparer.OrdinalIgnoreCase);
+
+		RunUntilComplete(session, disabledItems =>
+		{
+			var enabledItems = GetEnabledItems(new HashSet<string>(items, StringComparer.OrdinalIgnoreCase), disabledItems);
+			return !(enabledItems.Contains("alpha") && enabledItems.Contains("beta"));
+		});
+
+		Assert.Empty(session.ConfirmedBadItems);
+		Assert.Contains(new Bisector<string>.Pair("alpha", "beta"), session.ConfirmedBadPairs);
+	}
+
+	[Fact]
+	public void SingleItemSessionConfirmsBadItem()
+	{
+		var session = new Bisector<string>(new[] { "A" });
+
+		RunUntilComplete(session, disabledItems => disabledItems.Contains("A"));
+
+		Assert.Equal(new HashSet<string> { "A" }, session.ConfirmedBadItems);
+		Assert.Empty(session.RemainingSuspectItems);
+	}
+
+	[Fact]
+	public void SingleBadItemIsConfirmedWhenPairwiseDisabled()
+	{
+		var items = new HashSet<string> { "A", "B", "C", "D", "E", "F" };
+		var session = new Bisector<string>(items, enablePairwise: false);
+
+		RunUntilComplete(session, disabledItems => !IsFailingSingle(disabledItems, "E"));
+
+		Assert.Equal(new HashSet<string> { "E" }, session.ConfirmedBadItems);
+		Assert.Empty(session.ConfirmedBadPairs);
+		Assert.Empty(session.RemainingSuspectItems);
+	}
+
 	private static void RunUntilComplete(Bisector<string> session, Func<IReadOnlySet<string>, bool> passEvaluator)
 	{
 		while (!session.IsComplete)

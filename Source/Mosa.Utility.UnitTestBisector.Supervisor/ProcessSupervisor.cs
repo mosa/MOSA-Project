@@ -10,16 +10,29 @@ internal sealed partial class ProcessSupervisor
 {
 	private const int RestartDelayMs = 1000;
 	private const int WorkerContinueExitCode = 2;
+	private const int MaxContinueWithoutProgress = 10;
 
 	private const string OptionBisectWorkerIteration = "-bisect-worker-iteration";
 	private const string OptionBisectState = "-bisect-state";
 
+	// Options stripped from the forwarded arguments. Options in BisectValueOptions
+	// also consume the token that follows them; the rest are value-less flags.
 	private static readonly HashSet<string> BisectOptions = new(StringComparer.Ordinal)
 	{
 		"-bisect-worker-iteration",
 		"-bisect-state",
 		"-bisect-max-restarts",
+		"-bisect-timeout-minutes",
+		"-bisect-working-dir",
 		"-bisect-reset"
+	};
+
+	private static readonly HashSet<string> BisectValueOptions = new(StringComparer.Ordinal)
+	{
+		"-bisect-state",
+		"-bisect-max-restarts",
+		"-bisect-timeout-minutes",
+		"-bisect-working-dir"
 	};
 
 	private readonly Stopwatch Stopwatch = new();
@@ -27,6 +40,7 @@ internal sealed partial class ProcessSupervisor
 
 	private string[] args;
 	private int restartCount;
+	private int continueWithoutProgressCount;
 
 	public ProcessSupervisor()
 	{
@@ -47,6 +61,12 @@ internal sealed partial class ProcessSupervisor
 		MosaSettings.AddStandardPlugs();
 		MosaSettings.ExpandSearchPaths();
 
+		if (MosaSettings.BisectorMaxRestarts < 0)
+			MosaSettings.BisectorMaxRestarts = 0;
+
+		if (MosaSettings.BisectorTimeoutMinutes < 0)
+			MosaSettings.BisectorTimeoutMinutes = 0;
+
 		var targetArguments = BuildTargetArguments(MosaSettings.BisectorStateFile);
 		var supervisorIteration = 0;
 
@@ -56,6 +76,16 @@ internal sealed partial class ProcessSupervisor
 		OutputStatus("Supervisor started");
 		OutputStatus($"Target Arguments: {targetArguments}");
 
+		if (MosaSettings.BisectorMaxRestarts == 0)
+			OutputStatus("WARNING: -bisect-max-restarts 0 means unlimited restarts.");
+
+		if (MosaSettings.BisectorTimeoutMinutes == 0)
+			OutputStatus("WARNING: no worker timeout set (-bisect-timeout-minutes 0). A hung worker will hang the supervisor.");
+		else
+			OutputStatus($"Worker timeout: {MosaSettings.BisectorTimeoutMinutes} minute(s) per iteration.");
+
+		StateSnapshot? previous = null;
+
 		while (true)
 		{
 			supervisorIteration++;
@@ -64,46 +94,105 @@ internal sealed partial class ProcessSupervisor
 			var before = ReadStateSnapshot(MosaSettings.BisectorStateFile, $"Supervisor iteration {supervisorIteration} pre-launch state");
 			if (before.Found && before.Completed)
 			{
-				OutputStatus("State indicates completed=true before launch. Exiting supervisor.");
 				if (before.LastExitCode != 0)
-					OutputStatus($"WARNING: completed state has non-zero last exit code {before.LastExitCode} ({before.LastExitKind}). Treating as complete.");
+				{
+					OutputStatus($"State indicates completed=true but with a non-zero last exit code {before.LastExitCode} ({before.LastExitKind}). Exiting supervisor with that code.");
+					return before.LastExitCode;
+				}
 
+				OutputStatus("State indicates completed=true before launch. Exiting supervisor.");
 				return 0;
 			}
 
 			using var process = StartTarget(MosaSettings.BisectorApp, targetArguments);
-			process.WaitForExit();
-			var exitCode = process.ExitCode;
+
+			var timedOut = false;
+			if (MosaSettings.BisectorTimeoutMinutes > 0)
+			{
+				if (!process.WaitForExit(MosaSettings.BisectorTimeoutMinutes * 60 * 1000))
+				{
+					timedOut = true;
+					OutputStatus($"worker-timeout after {MosaSettings.BisectorTimeoutMinutes} minutes. Killing process tree.");
+					process.Kill(entireProcessTree: true);
+					process.WaitForExit();
+				}
+			}
+			else
+			{
+				process.WaitForExit();
+			}
+
+			var exitCode = timedOut ? 1 : process.ExitCode;
 
 			var after = ReadStateSnapshot(MosaSettings.BisectorStateFile, $"Supervisor iteration {supervisorIteration} post-exit state");
 
-			if (after.Found && after.Completed)
+			// Progress resets the abnormal-restart budget and the continue guard.
+			if (previous.HasValue && after.Found && previous.Value.Found
+				&& (after.NextIndex > previous.Value.NextIndex || after.TotalIterationCount > previous.Value.TotalIterationCount))
 			{
-				if (exitCode != 0)
-					OutputStatus($"WARNING: target exited with non-zero code {exitCode} but state reports completed=true. Treating as complete.");
-
-				OutputStatus("completed-from-state");
-				return 0;
+				restartCount = 0;
 			}
 
-			if (exitCode == WorkerContinueExitCode)
+			if (!timedOut)
 			{
-				OutputStatus("continue-iteration");
-				continue;
+				if (after.Found && after.Completed)
+				{
+					if (after.LastExitCode != 0)
+					{
+						OutputStatus($"State indicates completed=true but with a non-zero last exit code {after.LastExitCode} ({after.LastExitKind}). Exiting supervisor with that code.");
+						return after.LastExitCode;
+					}
+
+					if (exitCode != 0)
+						OutputStatus($"WARNING: target exited with non-zero code {exitCode} but state reports completed=true. Treating as complete.");
+
+					OutputStatus("completed-from-state");
+					return 0;
+				}
+
+				if (exitCode == WorkerContinueExitCode)
+				{
+					var progressed = previous.HasValue && after.Found && previous.Value.Found
+						&& (after.NextIndex > previous.Value.NextIndex
+							|| after.TotalIterationCount > previous.Value.TotalIterationCount
+							|| after.IterationNumber > previous.Value.IterationNumber);
+
+					if (progressed)
+					{
+						continueWithoutProgressCount = 0;
+					}
+					else
+					{
+						continueWithoutProgressCount++;
+						if (continueWithoutProgressCount > MaxContinueWithoutProgress)
+						{
+							OutputStatus("Worker is returning continue without making progress. Exiting supervisor.");
+							return 1;
+						}
+					}
+
+					previous = after;
+					OutputStatus("continue-iteration");
+					continue;
+				}
+
+				if (exitCode == 0)
+				{
+					OutputStatus("Target exited 0 but state is not completed. Treating as abnormal exit.");
+				}
+				else if (after.Found && string.Equals(after.LastExitKind, "Failure", StringComparison.Ordinal))
+				{
+					OutputStatus($"abnormal-exit-code: {exitCode}");
+					OutputStatus("State indicates a terminal failure (non-retriable). Exiting supervisor.");
+					return exitCode;
+				}
+			}
+			else
+			{
+				OutputStatus($"abnormal-exit-code: {exitCode} (worker timeout)");
 			}
 
-			if (exitCode == 0)
-			{
-				OutputStatus("Target exited successfully.");
-				return 0;
-			}
-
-			if (after.Found && string.Equals(after.LastExitKind, "Failure", StringComparison.Ordinal))
-			{
-				OutputStatus($"abnormal-exit-code: {exitCode}");
-				OutputStatus("State indicates a terminal failure (non-retriable). Exiting supervisor.");
-				return exitCode;
-			}
+			previous = after;
 
 			var verifiedExitCode = !after.Found || after.LastExitCode == 0 || after.LastExitCode == exitCode;
 			if (verifiedExitCode)
@@ -146,7 +235,12 @@ internal sealed partial class ProcessSupervisor
 			var arg = args[i];
 
 			if (BisectOptions.Contains(arg))
+			{
+				if (BisectValueOptions.Contains(arg))
+					i++;    // also skip the option's value
+
 				continue;
+			}
 
 			forwarded.Add(QuoteIfNeeded(arg));
 		}
@@ -171,7 +265,7 @@ internal sealed partial class ProcessSupervisor
 	private StateSnapshot ReadStateSnapshot(string stateFile, string context)
 	{
 		if (!File.Exists(stateFile))
-			return new StateSnapshot(false, false, 0, 0, 0, 0, "Unknown", 0);
+			return new StateSnapshot(false, false, 0, 0, 0, 0, "Unknown", 0, null, 0, null);
 
 		try
 		{
@@ -186,13 +280,16 @@ internal sealed partial class ProcessSupervisor
 			var nextIndex = ReadInt32(root, "NextIndex");
 			var lastExitKind = ReadString(root, "LastExitKind") ?? "Unknown";
 			var lastExitCode = ReadInt32(root, "LastExitCode");
+			var stageName = ReadString(root, "StageName");
+			var plan = ReadInt32(root, "Plan");
+			var unitTestFilter = ReadString(root, "UnitTestFilter");
 
-			return new StateSnapshot(true, completed, iterationNumber, totalIterations, passCount, nextIndex, lastExitKind, lastExitCode);
+			return new StateSnapshot(true, completed, iterationNumber, totalIterations, passCount, nextIndex, lastExitKind, lastExitCode, stageName, plan, unitTestFilter);
 		}
 		catch (Exception ex)
 		{
-			OutputStatus($"WARNING: failed to read state file: {ex.Message}");
-			return new StateSnapshot(false, false, 0, 0, 0, 0, "Unknown", 0);
+			OutputStatus($"WARNING: failed to read state file ({context}): {ex.Message}");
+			return new StateSnapshot(false, false, 0, 0, 0, 0, "Unknown", 0, null, 0, null);
 		}
 	}
 
@@ -234,12 +331,20 @@ internal sealed partial class ProcessSupervisor
 
 	private Process StartTarget(string targetPath, string targetArguments)
 	{
+		if (string.IsNullOrEmpty(targetPath))
+			throw new InvalidOperationException("UnitTestBisector executable not found. Build Mosa.Utility.UnitTestBisector and place it next to the supervisor, in the current directory, in ..\\bin, or on PATH.");
+
+		var isDll = targetPath.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
+
 		var startInfo = new ProcessStartInfo
 		{
-			FileName = targetPath,
-			Arguments = targetArguments,
+			FileName = isDll ? "dotnet" : targetPath,
+			Arguments = isDll ? $"{QuoteIfNeeded(targetPath)} {targetArguments}" : targetArguments,
 			UseShellExecute = false,
 		};
+
+		if (!string.IsNullOrEmpty(MosaSettings.BisectorWorkingDirectory))
+			startInfo.WorkingDirectory = MosaSettings.BisectorWorkingDirectory;
 
 		var process = Process.Start(startInfo);
 		if (process == null)

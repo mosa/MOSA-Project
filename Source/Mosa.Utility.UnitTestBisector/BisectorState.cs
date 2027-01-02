@@ -12,6 +12,10 @@ internal sealed class BisectorState
 
 	public string UnitTestFilter { get; set; }
 
+	public string Platform { get; set; }
+
+	public bool Pairwise { get; set; }
+
 	public List<string> Transforms { get; set; } = [];
 
 	public bool BaselineCompleted { get; set; }
@@ -52,7 +56,7 @@ internal sealed class BisectorState
 
 	public bool MaskingPreCheckPassed { get; set; }
 
-	// Bisector algorithm status — populated via ApplyStatus() before and after each test run
+	// Bisector algorithm status -- populated via ApplyStatus() before and after each test run
 	public string BisectorLevel { get; set; }
 
 	public string BisectorPhase { get; set; }
