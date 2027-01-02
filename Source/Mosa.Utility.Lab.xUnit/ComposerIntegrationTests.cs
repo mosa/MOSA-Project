@@ -99,7 +99,6 @@ public class ComposerIntegrationTests
 			var originalPackage = File.ReadAllBytes(Path.Combine(deviceFolder, "image", "package.zip"));
 
 			lab.Stage("vm");
-
 			Assert.Equal(originalPackage, File.ReadAllBytes(Path.Combine(deviceFolder, "image", "package.zip")));
 			Assert.True(File.Exists(Path.Combine(deviceFolder, "image", "package-specification.txt")));
 			Assert.False(File.Exists(Path.Combine(deviceFolder, "image", "error.txt")));
@@ -107,6 +106,11 @@ public class ComposerIntegrationTests
 			Assert.True(File.Exists(Path.Combine(deviceFolder, "image", "image.img")));
 			Assert.True(Directory.Exists(Path.Combine(deviceFolder, "instance")));
 
+			lab.Config("vm", new Dictionary<string, string> { ["qemu-boot"] = "kernel" });
+			lab.Stage("vm");
+			Assert.Equal(originalPackage, File.ReadAllBytes(Path.Combine(deviceFolder, "image", "package.zip")));
+			Assert.True(File.Exists(Path.Combine(deviceFolder, "image", "image.img")));
+			Assert.True(File.Exists(Path.Combine(deviceFolder, "instance", DeviceImage.LooseKernelName)));
 			lab.Stage("vm");
 			Assert.Equal(originalPackage, File.ReadAllBytes(Path.Combine(deviceFolder, "image", "package.zip")));
 			Assert.False(File.Exists(Path.Combine(deviceFolder, "image", "error.txt")));
@@ -281,7 +285,6 @@ public class ComposerIntegrationTests
 		}
 	}
 
-
 	[Fact]
 	public void FileKernelRunnerFailureFilesItsErrorRecordAndReturnsFailure()
 	{
@@ -333,5 +336,4 @@ public class ComposerIntegrationTests
 			Directory.Delete(root, true);
 		}
 	}
-
 }
