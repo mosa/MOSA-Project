@@ -1,6 +1,7 @@
 ﻿// Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Text;
 using Mosa.Compiler.Common;
 using Mosa.Compiler.Common.Exceptions;
@@ -21,7 +22,10 @@ public sealed class ElfLinker
 
 	private readonly List<Section> sections = new List<Section>();
 	private readonly Dictionary<string, Section> sectionByName = new Dictionary<string, Section>();
-	private readonly List<LinkerSymbol> noteSymbols = new List<LinkerSymbol>();
+	private readonly Dictionary<string, LinkerSymbol> noteSymbols = new Dictionary<string, LinkerSymbol>();
+	private readonly Dictionary<Section, LinkerSymbol> noteSections = new Dictionary<Section, LinkerSymbol>();
+
+	internal LinkerSymbol BuildIdSymbol { get; set; }
 
 	public Section nullSection = new Section();
 	private readonly Section sectionHeaderStringSection = new Section();
@@ -75,9 +79,8 @@ public sealed class ElfLinker
 		Debug.Assert(symbol != null);
 		if (symbol.SectionKind == SectionKind.Unknown || symbol.SectionKind == SectionKind.BSS)
 			throw new NotSupportedException("ELF notes must reside in a loaded, file-backed section");
-		if (noteSymbols.Count != 0)
-			throw new InvalidOperationException("Only one PVH ELF note is supported per image");
-		noteSymbols.Add(symbol);
+		if (!noteSymbols.TryAdd(name, symbol))
+			throw new InvalidOperationException($"ELF note section '{name}' is already registered");
 	}
 
 	internal void RegisterSection(Section section)
@@ -125,6 +128,13 @@ public sealed class ElfLinker
 
 		// Write ELF header
 		WriteElfHeader(writer);
+
+		writer.Flush();
+		stream.Position = 0;
+		var hash = SHA1.HashData(stream);
+		var buildIdSection = GetSection(BuildIdSymbol.SectionKind);
+		stream.Position = checked(buildIdSection.Offset + BuildIdSymbol.SectionOffset + KernelElfNotes.BuildIdDescriptorOffset);
+		stream.Write(hash);
 	}
 
 	private void RegisterSections()
@@ -132,6 +142,8 @@ public sealed class ElfLinker
 		RegisterNullSection();
 
 		RegisterStandardSections();
+
+		RegisterNoteSections();
 
 		RegisterSymbolSection();
 
@@ -149,6 +161,18 @@ public sealed class ElfLinker
 		if (Linker.MosaSettings.EmitDwarf)
 		{
 			var dwarf = new DwarfSections(Linker.Compiler, this);
+		}
+	}
+
+	private void RegisterNoteSections()
+	{
+		foreach (var (name, symbol) in noteSymbols)
+		{
+			var section = new Section { Name = name, Type = SectionType.Note, Flags = SectionAttribute.Alloc, Address = symbol.VirtualAddress };
+			section.AddDependency(GetSection(symbol.SectionKind));
+			RegisterSection(section);
+			section.AddressAlignment = name == ".note.gnu.property" && LinkerFormatType == LinkerFormatType.Elf64 ? 8u : 4u;
+			noteSections.Add(section, symbol);
 		}
 	}
 
@@ -363,6 +387,13 @@ public sealed class ElfLinker
 		if (section.Type == SectionType.Null)
 			return;
 
+		if (noteSections.TryGetValue(section, out var symbol))
+		{
+			section.Offset = checked(GetSection(symbol.SectionKind).Offset + symbol.SectionOffset);
+			section.Size = symbol.Size;
+			return;
+		}
+
 		section.Offset = Math.Max(BaseFileOffset, Alignment.AlignUp((uint)writer.BaseStream.Length, SectionAlignment));
 
 		if (section.Type == SectionType.NoBits)
@@ -408,6 +439,9 @@ public sealed class ElfLinker
 
 		foreach (var section in sections)
 		{
+			if (noteSections.ContainsKey(section))
+				continue;
+
 			var programHeaderType = section.ProgramHeaderType;
 			if (!programHeaderType.HasValue)
 			{
@@ -440,8 +474,11 @@ public sealed class ElfLinker
 			elfheader.ProgramHeaderNumber++;
 		}
 
-		foreach (var symbol in noteSymbols)
+		foreach (var (name, symbol) in noteSymbols)
 		{
+			if (name != ".note.Xen")
+				continue;
+
 			if (!symbol.IsResolved)
 				throw new CompilerException($"Linker: ELF note symbol not resolved: {symbol.Name}");
 

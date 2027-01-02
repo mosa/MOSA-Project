@@ -7,7 +7,7 @@ namespace Mosa.Utility.Lab;
 // (OK/ERR) to the commanding session, preceded by any '#' reply
 // data. Capabilities that are specced but not yet built answer
 // ERR unsupported, never a parse failure (protocol 2.1).
-public sealed class CommandDispatcher
+public sealed partial class CommandDispatcher
 {
 	private readonly LabHost host;
 
@@ -50,8 +50,8 @@ public sealed class CommandDispatcher
 		if (tokens.Count == 0)
 			return;
 
-		if (tokens.Skip(1).Contains("device=all") && tokens[0] is not ("power" or "on-disconnect"))
-			throw new LabException("bad-value", "device=all is supported only by power off and on-disconnect.");
+		if (tokens.Skip(1).Contains("device=all") && tokens[0] is not ("power" or "on-disconnect" or "config"))
+			throw new LabException("bad-value", "device=all is not supported by this command.");
 
 		var pairs = new Dictionary<string, string>(StringComparer.Ordinal);
 		var bare = new List<string>();
@@ -79,6 +79,13 @@ public sealed class CommandDispatcher
 				return;
 
 			case "list":
+				if (tokens.Count > 1 && tokens[1] == "power-switches")
+				{
+					Channel.ParsePairs(tokens, 2, pairs, bare);
+					ListPowerSwitches(session, pairs, bare);
+					return;
+				}
+
 				if (tokens.Count > 1 && tokens[1] == "runs")
 				{
 					Channel.ParsePairs(tokens, 2, pairs, bare);
@@ -91,6 +98,13 @@ public sealed class CommandDispatcher
 				return;
 
 			case "show":
+				if (tokens.Count > 1 && tokens[1] == "power-switch")
+				{
+					Channel.ParsePairs(tokens, 2, pairs, bare);
+					ShowPowerSwitch(session, pairs, bare);
+					return;
+				}
+
 				if (tokens.Count > 1 && tokens[1] == "run")
 				{
 					Channel.ParsePairs(tokens, 2, pairs, bare);
@@ -109,11 +123,25 @@ public sealed class CommandDispatcher
 				return;
 
 			case "register":
+				if (tokens.Count > 1 && tokens[1] == "power-switch")
+				{
+					Channel.ParsePairs(tokens, 2, pairs, bare);
+					RegisterPowerSwitch(session, pairs, bare);
+					return;
+				}
+
 				Channel.ParsePairs(tokens, 1, pairs, bare);
 				Register(session, pairs, bare);
 				return;
 
 			case "config":
+				if (tokens.Count > 1 && tokens[1] == "power-switch")
+				{
+					Channel.ParsePairs(tokens, 2, pairs, bare);
+					ConfigPowerSwitch(session, pairs, bare);
+					return;
+				}
+
 				if (tokens.Count > 1 && tokens[1] == "lab")
 				{
 					Channel.ParsePairs(tokens, 2, pairs, bare);
@@ -224,6 +252,13 @@ public sealed class CommandDispatcher
 				return;
 
 			case "unregister":
+				if (tokens.Count > 1 && tokens[1] == "power-switch")
+				{
+					Channel.ParsePairs(tokens, 2, pairs, bare);
+					UnregisterPowerSwitch(session, pairs, bare);
+					return;
+				}
+
 				Channel.ParsePairs(tokens, 1, pairs, bare);
 
 				if (bare.Count > 0)
@@ -987,9 +1022,13 @@ public sealed class CommandDispatcher
 
 		var mac = MacAddress.Normalize(macText) ?? throw new LabException("bad-value", $"mac \"{macText}\" is not a MAC address.");
 
+		if (pairs.GetValueOrDefault("power-device") == "none")
+			pairs.Remove("power-device");
+
 		if (!DeviceConfig.TryParse(TextOf(pairs), out var config, out var error))
 			throw new LabException("bad-value", error);
 
+		PowerDriver.ValidateConfig(host, config);
 		var existing = host.Devices.Find(mac);
 		var sameName = host.Devices.Find(nameText);
 
@@ -1031,6 +1070,33 @@ public sealed class CommandDispatcher
 
 	private void Config(Session session, Dictionary<string, string> pairs)
 	{
+		if (pairs.GetValueOrDefault("device") == "all")
+		{
+			if (pairs.Count != 2 || pairs.GetValueOrDefault("power-device") != "none")
+				throw new LabException("bad-value", "config device=all only accepts power-device=none.");
+
+			lock (host.Devices.SyncRoot)
+			{
+				var targets = host.Devices.Devices.Where(device => host.PowerSwitchAssociation(device.Config) != null).ToArray();
+
+				foreach (var target in targets)
+					RequireLease(session, target);
+
+				foreach (var target in targets)
+				{
+					if (target.Config.PowerDevice != null)
+						target.ApplyConfig(target.Config with { PowerDevice = null });
+
+					host.PowerSwitches.ForgetAssociation(target.Mac);
+					session.SendLine($"# device={target.Name} power-device=none");
+				}
+
+				session.SendLine($"OK devices={targets.Length}");
+			}
+
+			return;
+		}
+
 		var device = RequireTarget(session, pairs);
 		RequireLease(session, device);
 
@@ -1059,14 +1125,26 @@ public sealed class CommandDispatcher
 			if (!DeviceConfig.KnownKeys.Contains(pair.Key))
 				throw new LabException("unknown-key", $"Unknown device key \"{pair.Key}\".");
 
-			merged[pair.Key] = pair.Value;
+			if (pair.Key == "power-device" && pair.Value == "none")
+				merged.Remove(pair.Key);
+			else
+				merged[pair.Key] = pair.Value;
+
 			keys.Add(pair.Key);
 		}
 
 		if (!DeviceConfig.TryParse(TextOf(merged), out var config, out var error))
 			throw new LabException("bad-value", error);
 
+		var clearMapping = pairs.GetValueOrDefault("power-device") == "none";
+
+		if (!clearMapping)
+			PowerDriver.ValidateConfig(host, config);
+
 		device.ApplyConfig(config);
+
+		if (clearMapping)
+			host.PowerSwitches.ForgetAssociation(device.Mac);
 
 		// The folder suffix follows name= when the device is idle.
 		host.Devices.RenameFolderIfIdle(device);
@@ -1417,6 +1495,12 @@ public sealed class CommandDispatcher
 	{
 		var action = bare.Count > 0 ? bare[0] : throw new LabException("bad-command", "power needs on, off, cycle, or status.");
 
+		if (pairs.ContainsKey("switch"))
+		{
+			PowerSwitchCommand(session, pairs, bare);
+			return;
+		}
+
 		if (action == "off")
 		{
 			await PowerOffCommandAsync(session, pairs, bare);
@@ -1482,6 +1566,69 @@ public sealed class CommandDispatcher
 			default:
 				throw new LabException("bad-command", $"power \"{action}\" is not on, off, cycle, or status.");
 		}
+	}
+
+	private void PowerSwitchCommand(Session session, Dictionary<string, string> pairs, List<string> bare)
+	{
+		if (pairs.Count != 1 || bare.Count != 1 || bare[0] is not ("on" or "off" or "cycle" or "status"))
+			throw new LabException("bad-command", "power switch=<name|all> requires on, off, cycle, or status.");
+
+		var selector = pairs["switch"];
+		var all = selector == "all";
+		var names = all ? host.PowerSwitchNames() : new[] { selector };
+
+		foreach (var name in names)
+		{
+			try
+			{
+				if (!host.TryGetPowerSwitch(name, out var powerSwitch))
+					throw new LabException("unknown-switch", $"No power switch matches {name}.");
+
+				var state = DrivePowerSwitch(name, powerSwitch, bare[0]);
+
+				if (all || bare[0] == "status")
+					session.SendLine($"# switch={name} power={state}");
+				else
+					session.SendLine($"OK switch={name} power={state}");
+			}
+			catch (LabException exception) when (all)
+			{
+				session.SendLine($"# switch={name} error={exception.Code}");
+			}
+		}
+
+		if (all)
+			session.SendLine($"OK switches={names.Count}");
+		else if (bare[0] == "status")
+			session.SendLine("OK");
+	}
+
+	private string DrivePowerSwitch(string name, PowerSwitch powerSwitch, string action)
+	{
+		if (action == "status")
+		{
+			if (powerSwitch.Kind is "shelly-gen1" or "shelly-gen2" or "tasmota")
+				return SwitchPowerHardware.GetStatus(powerSwitch).On ? "on" : "off";
+
+			return host.SwitchPowerState(name);
+		}
+
+		void Set(bool on)
+		{
+			SwitchPowerHardware.Set(powerSwitch, on);
+			host.RecordSwitchPower(name, on);
+		}
+
+		if (action == "cycle")
+		{
+			Set(false);
+			Thread.Sleep(TimeSpan.FromSeconds(3));
+			Set(true);
+		}
+		else
+			Set(action == "on");
+
+		return action == "off" ? "off" : "on";
 	}
 
 	private (string State, string Watts) PowerStatus(Device device)

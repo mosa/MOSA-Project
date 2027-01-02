@@ -26,7 +26,7 @@ internal static class Program
 		string script = null;
 		var noAutorun = false;
 		var noTemplateLibrary = false;
-		var noPowerRegistry = false;
+		var powerRegistry = false;
 		var exitOnDisconnect = false;
 		var homeSpecified = false;
 		var hostSpecified = false;
@@ -75,8 +75,8 @@ internal static class Program
 					noTemplateLibrary = true;
 					break;
 
-				case "-no-power-registry":
-					noPowerRegistry = true;
+				case "--power-registry":
+					powerRegistry = true;
 					break;
 
 				case "-exit-on-disconnect":
@@ -100,12 +100,12 @@ internal static class Program
 
 		if ((variables.Count > 0 && script == null)
 			|| (mode == "service" && (hostSpecified || script != null || exitOnDisconnect))
-			|| (mode != "service" && (homeSpecified || bind != null || noAutorun || noTemplateLibrary || noPowerRegistry))
+			|| (mode != "service" && (homeSpecified || bind != null || noAutorun || noTemplateLibrary || powerRegistry))
 			|| (mode == "shutdown" && (script != null || exitOnDisconnect)))
 			return Usage();
 
 		if (mode == "service")
-			return RunService(new LabOptions(home, port, bind, null, false, NoTemplateLibrary: noTemplateLibrary, NoAutorun: noAutorun, NoPowerRegistry: noPowerRegistry));
+			return RunService(new LabOptions(home, port, bind, null, false, NoTemplateLibrary: noTemplateLibrary, NoAutorun: noAutorun, PowerRegistry: powerRegistry));
 
 		if (mode == "shutdown")
 			return ShutdownAsync(host, port).GetAwaiter().GetResult();
@@ -123,7 +123,7 @@ internal static class Program
 
 	private static int Usage()
 	{
-		Console.Error.WriteLine("Usage: Mosa.Tool.Lab -service [-home folder] [-port n] [-bind address] [-no-autorun] [-no-template-library] [-no-power-registry] | [-console] [-host host] [-port n] [-script file] [-set name=value] [-exit-on-disconnect] | -interactive [-host host] [-port n] | -shutdown [-host host] [-port n]");
+		Console.Error.WriteLine("Usage: Mosa.Tool.Lab -service [-home folder] [-port n] [-bind address] [-no-autorun] [-no-template-library] [--power-registry] | [-console] [-host host] [-port n] [-script file] [-set name=value] [-exit-on-disconnect] | -interactive [-host host] [-port n] | -shutdown [-host host] [-port n]");
 		return 2;
 	}
 

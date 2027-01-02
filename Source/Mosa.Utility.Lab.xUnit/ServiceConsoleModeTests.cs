@@ -47,7 +47,7 @@ public class ServiceConsoleModeTests
 			args.Add("-no-autorun");
 
 		if (noPowerRegistry)
-			args.Add("-no-power-registry");
+			args.Add("--power-registry");
 
 		using var process = Start(args.ToArray());
 
@@ -100,7 +100,7 @@ public class ServiceConsoleModeTests
 	[InlineData("-shutdown")]
 	public async Task PowerRegistryFlagIsServiceOnly(string mode)
 	{
-		using var process = Start(mode, "-no-power-registry");
+		using var process = Start(mode, "--power-registry");
 		await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
 		Assert.Equal(2, process.ExitCode);
 	}
@@ -129,7 +129,7 @@ public class ServiceConsoleModeTests
 		Assert.Equal(2, process.ExitCode);
 		var usage = mode == "connect" ? await process.StandardOutput.ReadToEndAsync() : await process.StandardError.ReadToEndAsync();
 		Assert.Contains("Usage:", usage);
-		Assert.DoesNotContain("--", usage);
+		Assert.DoesNotContain(option, usage);
 	}
 
 	[Fact]

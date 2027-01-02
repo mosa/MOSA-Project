@@ -12,4 +12,5 @@ public sealed record LabOptions(
 	bool NoTemplateLibrary = false,
 	bool LaunchConsole = false,
 	bool NoAutorun = false,
-	bool NoPowerRegistry = false);
+	bool NoPowerRegistry = false,
+	bool PowerRegistry = false);

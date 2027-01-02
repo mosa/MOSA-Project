@@ -261,6 +261,9 @@ the kernel itself, command-like lines for its files:
   the bootloader loads).
 - **`platform={platform}`** — **required**: platform type (for example
   `x86`, `x64`).
+- **`generation={generation}`** and **`buildid={hex}`** — optional kernel
+  metadata. The ELF notes take precedence when present; these pairs are
+  fallbacks for kernels that do not carry the corresponding notes (§8.1).
 - `file {source} {target} # comment` — the same `file` command as in
   every other specification — the `file` command is
   handled the same for every stage: an additional file that belongs
@@ -318,16 +321,17 @@ kernel: which file to load, and for which platform.
    package's specification identifies is included.** Optional components
    are deferred to v2. If no component packages are provided at all, the
    Builder falls back to the kernel-only case (§7.1): the system
-   package's specification carries forward the kernel, the platform, and the kernel
-   specification's file entries. Only when the kernel itself is a loose
-   file — no kernel specification exists — does the system package's specification
-   contain only **`kernel={kernel filename}`**.
+   package's specification carries forward the kernel, the platform, any
+   determined generation and build ID, and the kernel specification's file
+   entries. For a loose kernel, the specification names the kernel and its
+   determined platform and optional metadata (§8.1).
    There is **no compatibility check**: everything is processed in
    order — component packages in the order they are provided, each
    specification read top to bottom, files in order.
 3. Merge: the **kernel** and the **platform** carry over from the
-   kernel package's specification — both are required — and the kernel specification's
-   `file` entries carry into the system package's specification as well, first;
+   kernel package's specification — both are required — along with the
+   resolved generation and build ID when available (§8.1). The kernel
+   specification's `file` entries carry into the system specification first;
    then all the `file`, `mkdir`, and `attribute` entries from the
    component specifications are combined in. The component specifications'
    **`disktype=`** / **`disksize=`** / **`bootcode=`** pairs (§8.4) are carried
@@ -369,6 +373,8 @@ command-like lines for its files:
   exists: platform type, carried over from the kernel package's specification.
   For a loose kernel file, it is the platform determined from the
   kernel file itself (§8.1).
+- **`generation={generation}`**, **`buildid={hex}`** — optional values
+  resolved from the kernel notes or, if absent, the input specification (§8.1).
 - **`disktype={mbr|gpt}`**, **`disksize={size}`**, **`bootcode={file}`** — the
   component specifications' pairs (§8.4), carried in by the merge
   (§7 step 3) when any component sets them. At Stage 3, the Image
@@ -407,11 +413,9 @@ the System Builder packages just the kernel. The
 `package-specification.txt` it writes carries forward the kernel, the
 platform, and the kernel specification's file entries — everything the
 merge (§7 step 3) would carry, with no component entries added.
-Only when the kernel is a loose file, so no kernel specification exists,
-does the system package's specification contain just the one entry
-**`kernel={kernel filename}`** — plus **`platform={platform}`** as
-determined from the kernel file itself (§8.1) — and in that case the **`kernel=`**
-line alone names the package's only file.
+For a loose kernel, the specification contains **`kernel={kernel filename}`**,
+**`platform={platform}`**, and any generation and build ID determined from the
+kernel file (§8.1). The **`kernel=`** line names the package's only kernel file.
 
 ### 7.2 Command line
 
@@ -546,6 +550,17 @@ specification, or the kernel file itself. It is never taken from the
 command line: a `-platform` value (§7.2) that disagrees with the
 determined platform produces a warning, and the run proceeds with
 the determined platform. The disagreement never fails the run.
+
+Composer also reads optional `generation=` and `buildid=` values from the
+kernel's ELF notes, including the file named by `kernel=` inside a package.
+The generation names Core2, SandyBridge, and Haswell map to `base`,
+`sandybridge`, and `modern`; the build ID is lowercase hexadecimal. A package
+specification pair is used only when its corresponding kernel note is absent.
+When both disagree, the note wins with a warning. A missing note and pair,
+an unrecognized generation, or a MOSA note version newer than 1 produces no
+generation value and no error. Missing build IDs likewise produce no pair.
+Resolved values travel into system and image package specifications; component
+and image specifications do not override them.
 
 The kernel file always goes to the **root of the first partition's
 filesystem** (in v1 the first partition is the boot partition). The
@@ -924,8 +939,8 @@ as well:
 2. If none is provided, the shortcut applies the **same defaults and
    behavior as the System Builder's kernel-only case** (§7.1, §7): the
    system package is just the kernel, with a `package-specification.txt`
-   carrying forward what the kernel-only case carries — or, for a
-   loose kernel file, only **`kernel={kernel filename}`**. The Lab has no
+   carrying forward what the kernel-only case carries, including any
+   generation and build ID determined from a loose kernel. The Lab has no
    separate system defaults of its own.
 3. From there the shortcut goes through the Image Builder stage — the same
    pattern again: the image is built by Stage 3's defaults and behavior
@@ -977,9 +992,9 @@ to one obtained through the full chain.
     kernel file and places it at the root of the system package, as-is.
 11. If no component packages are provided, the system package is
     kernel-only: its `package-specification.txt` carries forward the
-    kernel, the platform, and the kernel specification's file entries —
-    or, for a loose kernel file, only **`kernel={kernel filename}`**,
-    plus **`platform=`** as determined from the kernel file (§8.1).
+    kernel, the platform, any determined generation and build ID, and the
+    kernel specification's file entries. For a loose kernel, the metadata is
+    determined from the kernel file (§8.1).
 12. The Lab shortcut (§10) starts from a kernel image and optionally accepts
     a system package. With no system package, it uses the System Builder's
     kernel-only defaults and behavior — the Lab defines no defaults of its
@@ -1002,9 +1017,11 @@ to one obtained through the full chain.
   contain. Further checks:
   - Stage 2, kernel-only: a kernel package with no component
     packages produces a system specification carrying **`kernel=`**,
-    **`platform=`**, and the kernel's file entries; a loose kernel
-    file produces **`kernel=`** alone, plus **`platform=`** as
-    determined from the kernel file.
+    **`platform=`**, optional kernel generation and build ID, and the kernel's
+    file entries; a loose kernel produces **`kernel=`**, **`platform=`**, and
+    any generation and build ID found in the file.
+  - ELF metadata: test all supported generations and aliases, build IDs,
+    package fallbacks and disagreement warnings, and newer MOSA note versions.
   - Stage 3 platform resolution: a build fails when the platform
     cannot be determined (a package whose specification lacks
     **`platform=`**; a kernel file whose ELF header names no known

@@ -9,7 +9,7 @@ namespace Mosa.Utility.Lab.xUnit;
 
 public sealed class BootloaderSupplyTests : IDisposable
 {
-	private readonly string root = Path.Combine(Path.GetTempPath(), "MosaLabBootloaders-" + Guid.NewGuid().ToString("N"));
+	private readonly string root = Path.GetFullPath("MosaLabBootloaders-" + Guid.NewGuid().ToString("N"));
 
 	public BootloaderSupplyTests() => Directory.CreateDirectory(root);
 
@@ -160,27 +160,104 @@ public sealed class BootloaderSupplyTests : IDisposable
 			command.Source == "BOOTX64.EFI" && command.Target == "EFI\\BOOT\\BOOTX64.EFI");
 	}
 
-	[Fact]
-	public void IncompleteCoveringPackageDoesNotFallBackToInputBootloader()
+	[Theory]
+	[InlineData(true, false, false, true)]
+	[InlineData(false, true, true, false)]
+	[InlineData(true, true, true, true)]
+	[InlineData(false, false, true, true)]
+	public void BiosFilesAreSelectedIndependentlyFromHomeThenInput(bool homeSystem, bool homeCode, bool inputSystem, bool inputCode)
 	{
 		var home = Path.Combine(root, "home");
-		var package = WriteBootloaderPackage(home, "material.zip", "x64", "home selected bootloader");
-		var input = WriteBootloaderPackage(root, "input.zip", "x64", "input carried bootloader", includeKernel: true);
-
-		using (var archive = ZipFile.Open(package, ZipArchiveMode.Update))
-		{
-			archive.GetEntry("package-specification.txt").Delete();
-			WriteEntry(archive, "package-specification.txt", Encoding.UTF8.GetBytes("platform=x64\nbootcode=bootcode.bin\nfile bootcode.bin\n"));
-		}
-
+		WritePartialPackage(Path.Combine(home, "bootloaders", "home.zip"), false, homeSystem, homeCode, false, "home");
+		var input = WritePartialPackage(Path.Combine(root, "input.zip"), true, inputSystem, inputCode, false, "input");
 		var device = Path.Combine(root, "device");
 		Directory.CreateDirectory(device);
 		ComposerIntegration.FileInto(device, input, null, "x64", "bios");
 
-		var error = Assert.Throws<LabException>(() => ComposerIntegration.ComposeForStage(device, "x64", "bios", true, homeFolder: home));
-		Assert.Contains("limine-bios.sys", error.Message);
-		Assert.True(File.Exists(Path.Combine(device, "image", "error.txt")));
-		Assert.False(File.Exists(Path.Combine(device, "image", "image.img")));
+		var result = ComposerIntegration.ComposeForStage(device, "x64", "bios", true, homeFolder: home);
+		var image = File.ReadAllBytes(Path.Combine(device, "image", result.ArtifactName));
+		var specification = VirtualContainer.FromManifestText(File.ReadAllText(Path.Combine(device, "image", VirtualPackage.PackageSpecificationName)));
+		var expectedSystem = homeSystem ? "home system" : "input system";
+		var expectedCode = homeCode ? "home code" : "input code";
+		var selected = specification.Commands.OfType<Mosa.Utility.Composer.FileCommand>().Last(command => command.Target == "limine-bios.sys");
+		Assert.Equal((homeSystem ? "home" : "input") + "/limine-bios.sys", selected.Source.Replace('\\', '/'));
+		Assert.Contains(Encoding.ASCII.GetBytes(expectedSystem), image);
+		Assert.Equal(Encoding.ASCII.GetBytes(expectedCode), image[..expectedCode.Length]);
+	}
+
+	[Theory]
+	[InlineData(true, false, false, false)]
+	[InlineData(false, true, false, false)]
+	[InlineData(false, false, true, false)]
+	[InlineData(false, false, false, true)]
+	[InlineData(false, false, false, false)]
+	public void BuiltInBiosSupplyTopsUpOnlyMissingFiles(bool homeSystem, bool homeCode, bool inputSystem, bool inputCode)
+	{
+		var home = Path.Combine(root, "home");
+		WritePartialPackage(Path.Combine(home, "bootloaders", "home.zip"), false, homeSystem, homeCode, false, "home");
+		var input = WritePartialPackage(Path.Combine(root, "input.zip"), true, inputSystem, inputCode, false, "input");
+		var device = Path.Combine(root, "device");
+		Directory.CreateDirectory(device);
+		ComposerIntegration.FileInto(device, input, null, "x64", "bios");
+
+		var result = ComposerIntegration.ComposeForStage(device, "x64", "bios", true, homeFolder: home);
+		var image = File.ReadAllBytes(Path.Combine(device, "image", result.ArtifactName));
+		var specification = VirtualContainer.FromManifestText(File.ReadAllText(Path.Combine(device, "image", VirtualPackage.PackageSpecificationName)));
+		if (homeSystem || inputSystem)
+			Assert.Contains(Encoding.ASCII.GetBytes(homeSystem ? "home system" : "input system"), image);
+		else
+			Assert.Contains(specification.Commands.OfType<Mosa.Utility.Composer.FileCommand>(), command => command.Source == "limine-bios.sys");
+		if (homeCode || inputCode)
+		{
+			var expected = homeCode ? "home code" : "input code";
+			Assert.Equal(Encoding.ASCII.GetBytes(expected), image[..expected.Length]);
+		}
+		else
+		{
+			using var bootCode = BootloaderResources.Open("Limine.limine-bios-hdd.bin");
+			var expected = new byte[440];
+			bootCode.ReadExactly(expected);
+			Assert.Equal(expected, image[..440]);
+		}
+	}
+
+	[Fact]
+	public void HomeUefiFileOverridesInputAtAnotherPath()
+	{
+		var home = Path.Combine(root, "home");
+		WritePartialPackage(Path.Combine(home, "bootloaders", "home.zip"), false, false, false, true, "home");
+		var input = WritePartialPackage(Path.Combine(root, "input.zip"), true, false, false, true, "input");
+		var device = Path.Combine(root, "device");
+		Directory.CreateDirectory(device);
+		ComposerIntegration.FileInto(device, input, null, "x64", "uefi");
+
+		ComposerIntegration.ComposeForStage(device, "x64", "uefi", true, homeFolder: home);
+		var specification = VirtualContainer.FromManifestText(File.ReadAllText(Path.Combine(device, "image", VirtualPackage.PackageSpecificationName)));
+		var selected = specification.Commands.OfType<Mosa.Utility.Composer.FileCommand>().Last(command => command.Target == "EFI\\BOOT\\BOOTX64.EFI");
+		Assert.Equal("home/BOOTX64.EFI", selected.Source.Replace('\\', '/'));
+	}
+
+	[Theory]
+	[InlineData(true)]
+	[InlineData(false)]
+	public void IncompleteHomePackageFallsBackToInputOrBuiltInUefi(bool inputUefi)
+	{
+		var home = Path.Combine(root, "home");
+		WritePartialPackage(Path.Combine(home, "bootloaders", "home.zip"), false, false, true, false, "home");
+		var input = WritePartialPackage(Path.Combine(root, "input.zip"), true, false, false, inputUefi, "input");
+		var device = Path.Combine(root, "device");
+		Directory.CreateDirectory(device);
+		ComposerIntegration.FileInto(device, input, null, "x64", "uefi");
+
+		var result = ComposerIntegration.ComposeForStage(device, "x64", "uefi", true, homeFolder: home);
+		var image = File.ReadAllBytes(Path.Combine(device, "image", result.ArtifactName));
+		if (inputUefi)
+			Assert.Contains(Encoding.ASCII.GetBytes("input uefi"), image);
+		else
+		{
+			var specification = VirtualContainer.FromManifestText(File.ReadAllText(Path.Combine(device, "image", VirtualPackage.PackageSpecificationName)));
+			Assert.Contains(specification.Commands.OfType<Mosa.Utility.Composer.FileCommand>(), command => command.Source == "BOOTX64.EFI" && command.Target == "EFI\\BOOT\\BOOTX64.EFI");
+		}
 	}
 
 	[Fact]
@@ -248,6 +325,38 @@ public sealed class BootloaderSupplyTests : IDisposable
 			WriteEntry(archive, bootFile, Encoding.ASCII.GetBytes(marker));
 		if (includeKernel)
 			WriteEntry(archive, "kernel.bin", KernelBytes(62));
+		return path;
+	}
+
+	private static string WritePartialPackage(string path, bool includeKernel, bool system, bool code, bool uefi, string marker)
+	{
+		Directory.CreateDirectory(Path.GetDirectoryName(path));
+		using var stream = File.Create(path);
+		using var archive = new ZipArchive(stream, ZipArchiveMode.Create);
+		var specification = "platform=x64\n";
+		if (includeKernel)
+		{
+			specification += "kernel=kernel.bin\nfile kernel.bin\n";
+			WriteEntry(archive, "kernel.bin", KernelBytes(62));
+		}
+		if (system)
+		{
+			specification += $"file {marker}/limine-bios.sys\n";
+			WriteEntry(archive, $"{marker}/limine-bios.sys", Encoding.ASCII.GetBytes(marker + " system"));
+		}
+		if (code)
+		{
+			specification += $"bootcode={marker}-code.bin\n";
+			var bytes = new byte[440];
+			Encoding.ASCII.GetBytes(marker + " code").CopyTo(bytes, 0);
+			WriteEntry(archive, $"{marker}-code.bin", bytes);
+		}
+		if (uefi)
+		{
+			specification += $"file {marker}/BOOTX64.EFI\n";
+			WriteEntry(archive, $"{marker}/BOOTX64.EFI", Encoding.ASCII.GetBytes(marker + " uefi"));
+		}
+		WriteEntry(archive, "package-specification.txt", Encoding.UTF8.GetBytes(specification));
 		return path;
 	}
 

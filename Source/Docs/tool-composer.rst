@@ -39,6 +39,23 @@ it disagrees with the determined platform, Composer prints a warning and uses
 the determined value. An unrecognized or missing platform cannot be used to
 build an image.
 
+Kernel generation and build ID
+------------------------------
+
+Composer also reads CPU generation and build ID notes from the kernel file,
+including the file named by ``kernel=`` in a kernel or system package. When
+available, these are recorded as ``generation=`` and ``buildid=`` in output
+package specifications. The build ID is written as lowercase hexadecimal.
+
+For x86 and x64 kernels, the compiler's ``Core2``, ``SandyBridge``, and
+``Haswell`` generations appear as ``base``, ``sandybridge``, and ``modern``.
+Older kernels may have no generation or build ID; either value can then be
+omitted without an error. For a package containing an older kernel, Composer
+uses the corresponding specification pair if the kernel has no such note.
+When a note and specification pair disagree, Composer warns and uses the note.
+An unrecognized generation or unsupported MOSA note version is not reported
+as a generation.
+
 Package records
 ---------------
 

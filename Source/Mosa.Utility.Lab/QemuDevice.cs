@@ -64,6 +64,27 @@ public sealed class QemuDevice : IDisposable
 		return AppLocations.FindQemuExecutable(config.Platform) ?? name;
 	}
 
+	internal static void AddCpuArgument(ICollection<string> args, DeviceConfig config, string generation)
+	{
+		var cpu = config.QemuCpu;
+
+		if (string.IsNullOrEmpty(cpu) && config.Platform?.ToLowerInvariant() is null or "" or "x86" or "x64")
+		{
+			cpu = generation?.ToLowerInvariant() switch
+			{
+				"base" => "core2duo",
+				"sandybridge" => "SandyBridge",
+				_ => "Haswell"
+			};
+		}
+
+		if (!string.IsNullOrEmpty(cpu))
+		{
+			args.Add("-cpu");
+			args.Add(cpu);
+		}
+	}
+
 	private static int FreePort()
 	{
 		var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -147,7 +168,17 @@ public sealed class QemuDevice : IDisposable
 		}
 
 		if (!string.IsNullOrEmpty(config.QemuMachine)) { args.Add("-machine"); args.Add(config.QemuMachine); }
-		if (!string.IsNullOrEmpty(config.QemuCpu)) { args.Add("-cpu"); args.Add(config.QemuCpu); }
+
+		string generation = null;
+
+		if (string.IsNullOrEmpty(config.QemuCpu) && config.Platform?.ToLowerInvariant() is null or "" or "x86" or "x64")
+		{
+			var run = device.ActiveRun;
+			generation = run != null ? run.Image?.Generation : DeviceImage.Load(device.Folder)?.Generation;
+		}
+
+		AddCpuArgument(args, config, generation);
+
 		if (!string.IsNullOrEmpty(config.QemuSmp)) { args.Add("-smp"); args.Add(config.QemuSmp); }
 		if (!string.IsNullOrEmpty(config.QemuMemory)) { args.Add("-m"); args.Add(config.QemuMemory); }
 

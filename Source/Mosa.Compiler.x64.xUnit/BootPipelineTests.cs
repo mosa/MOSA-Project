@@ -19,6 +19,7 @@ public sealed class BootPipelineTests
 		var settings = new MosaSettings { ImageFirmware = firmware, LinkerFormat = format, MultibootVersion = "v2" };
 		var pipeline = new Pipeline<BaseCompilerStage>();
 		pipeline.Add(new TypeInitializerStage());
+		pipeline.Add(new LinkerLayoutStage());
 
 		new Architecture().ExtendCompilerPipeline(pipeline, settings);
 

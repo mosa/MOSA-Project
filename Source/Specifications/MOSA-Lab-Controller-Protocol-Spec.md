@@ -50,10 +50,14 @@ the client did not name. Most commands name one device; `run` and
 from `run` being asynchronous (§2.2), never from implicit
 membership.
 
-Two exceptions, each deliberate: `unregister`'s category form
-(§3.5), and `device=all` on `power … off` and `on-disconnect`
+The exceptions, each deliberate: `unregister`'s category form
+(§3.5); `device=all` on `power … off` and `on-disconnect`
 (§5.4, §5.12) — a bench-wide timed power-off is exactly what those
-forms exist for. No other command accepts `all`.
+forms exist for; and the power-switch bulk forms — `switch=all`
+on `power` (§5.4), `device=all` on the mapping-clearing `config`,
+and `unregister power-switch all` (§3.7) — which act on switch
+definitions and mappings, never on devices themselves. No other
+command accepts `all`.
 
 ### 1.4 Line classes (lab → client)
 
@@ -389,6 +393,78 @@ Here `lab` is a bare word naming the lab itself — the one place a
 bare word follows `config`. A device actually named `lab` is
 configured the named way, like everything else: `config device=lab …`.
 
+### 3.7 Power switches
+
+A power switch is defined by command and stored in the lab home
+(implementation spec §6.3). The Windows registry is not a switch
+source unless the service was started with `--power-registry`
+(implementation spec §6.3).
+
+```
+register power-switch name=<name> kind=<kind> [fields…] [-override|if-missing=true]
+config power-switch name=<name> <key>=<value> …
+show power-switch name=<name>
+list power-switches
+unregister power-switch name=<name>
+```
+
+`kind=` is one of the switch kinds (implementation spec §6.3):
+`ha-webhook`, `shelly-gen1`, `shelly-gen2`, `generic-webhook`,
+`tasmota`. The fields are the ones the kind uses: `address=`
+(ha-webhook, shelly-gen1, shelly-gen2, tasmota), `token-on=` /
+`token-off=` (ha-webhook), `relay=` (shelly-gen1, shelly-gen2,
+tasmota; optional, default the family's first channel),
+`url-on=` / `url-off=` (generic-webhook), and `payload-name=`
+(ha-webhook — the name the webhook payload carries; default the
+switch's own name).
+
+`register power-switch` creates the switch (`kind=` required).
+Registering a name that already exists is not an error: the new
+definition replaces the stored one, and the reply is the same
+`OK` (`-override` is accepted, with no effect, for symmetry with
+device `register`; `if-missing=true` instead keeps the existing
+definition). Replacement never touches mappings — if the new
+definition's kind disagrees with a mapped device's `power=`, the
+§6.3 agreement check fails that device's power operations until
+one side is corrected. `config power-switch` updates fields on an
+existing switch — `kind=` included — and the whole definition is
+re-validated. Replies follow the family pattern:
+`OK power-switch=<name> registered` / `updated` / `removed`.
+`show power-switch` returns the definition as `#` lines, with the
+token fields reported as `token-on=set|unset` — token values are
+never read back. `list power-switches` returns one `#` line per
+switch with its kind and how many devices map to it.
+`unregister power-switch` removes the definition and, with it,
+every mapping to it: each mapped device's `power-device=` key is
+dropped — one `# device=<name> power-device=none` line per
+device unmapped, before the `OK` — and an unmapped device falls
+back to its device.txt plug keys (implementation spec §6.3).
+(Replacing a definition by re-registering is not an unregister:
+the mappings survive it.) `unregister power-switch all` does
+the same for every defined switch: one `# switch=<name>
+removed` line per switch, plus the unmapping lines, then
+`OK switches=<n>`. A defined switch is operated
+directly — outside any device's scope — with the switch form of
+`power` (§5.4).
+
+**Mapping.** A device maps to a switch through its own
+`power-device=` key, set at `register` or by `config` like any
+device key — there is no separate mapping command.
+`config device=<name> power-device=none` removes the mapping
+(the key is dropped from device.txt); at `register`,
+`power-device=none` is the same as omitting it. An unmapped
+device whose `power=` names a plug method is governed by the
+device.txt fallback keys (implementation spec §6.3). Every
+mapping clears at once with `config device=all
+power-device=none` — the only `device=all` form `config`
+accepts: one `# device=<name> power-device=none` line per device
+that had a mapping, then `OK devices=<n>`. Which devices
+a switch feeds is derived by scanning the devices'
+`power-device=` values, never stored, and that derived set is
+what the shared-switch lock applies to (implementation spec
+§6.3); `power-shared=` is not declared for a device whose switch
+is defined.
+
 ---
 
 ## 4. Image commands
@@ -618,6 +694,7 @@ owned by another client requires that client's lease to have lapsed.
 ```
 power [device=<sel>] on|off|cycle|status
 power [device=<sel>|all] off [<seconds>|none]
+power switch=<name|all> on|off|cycle|status
 ```
 
 Direct power control via the device's configured method
@@ -625,6 +702,27 @@ Direct power control via the device's configured method
 for the method's settle time, on. Subject to the shared-switch lock:
 `ERR power-busy device=<other>` when the switch serves another active
 device.
+
+**Switch-direct form.** `power switch=<name> …` operates a power
+switch itself (§3.7), outside any device's scope: no device is
+selected, no lease is required, and the shared-switch lock does not
+apply — the command is the operator's override, and it lands even
+while a mapped device is running (that device's power is simply
+cut or restored under it; the lab does not abort its run or
+reconcile its state, and the device's own `power status` re-syncs
+at its next power operation). This is also the only way to operate
+a switch no device maps to. `cycle` is composed by the lab as for
+devices (off, the kind's settle time, on). Replies:
+`OK switch=<name> power=on|off`; for status, one
+`# switch=<name> power=<on|off|unknown>` line then `OK` — the
+state the lab last drove the switch to, `unknown` until it first
+does (a switch that can report its own state, such as a Shelly,
+reports that instead). An undefined name returns
+`ERR unknown-switch`. With `switch=all` the operation applies to
+every defined switch, in name order: one `# switch=<name>
+power=<on|off|unknown>` line per switch, then `OK switches=<n>`;
+a switch whose operation fails reports its line as
+`# switch=<name> error=<code>` and does not stop the rest.
 
 - `OK device=<name> power=on|off`
 - `power status`:
@@ -963,6 +1061,7 @@ appears on every run-scoped event):
 | Power action | `* device=<name> power=<on|off> method=<m> [run=<id>]` |
 | Activity set | `* device=<name> activity status=<word> description="<text>"` (description omitted when unset) |
 | Activity cleared | `* device=<name> activity=cleared` |
+| Device changed | `* device=<name> device-changed change=<registered\|unregistered\|enabled\|disabled\|config>` |
 | Lease granted | `* device=<name> lease=granted expires=<hh:mm:ss>` (to the holder) |
 | Lease lapsed | `* device=<name> lease=lapsed` (to the former holder, if connected) |
 | Device absent | `* device=<name> absent reason="<…>"` |
@@ -970,6 +1069,23 @@ appears on every run-scoped event):
 | Unknown token | *(lab log only — never sent to a client)* |
 | Child exited | `* device=<name> child-exited code=<n> [run=<id>]` |
 | Reconciliation | *(console + lab log only)* `* lab reconcile orphan=<desc> action=<shutdown|ignored> reason="<…>"` |
+
+The **device-changed** event is the one lab-wide event: it goes to
+**every connected session**, owner and follower alike — it is not
+follow-gated, because a client cannot follow a device that does not
+exist yet, or one that has just ceased to. It is emitted when the
+registry itself changes: a `register` that creates a device
+(including the creation path of `if-missing=true` and an `-override`
+replacement, both reported as `registered`), a `config` that writes
+a device (`config`), an `enable` or `disable`, and an `unregister`
+— the bulk form emitting one event per device actually
+unregistered. A `register if-missing=true` that finds the device
+already present emits nothing; nothing changed. The event is a
+nudge, not a state transfer: it carries no device state beyond the
+name and the kind of change, and a client that tracks the device
+set answers it by re-reading `status` and `list devices` (§9.1,
+§3.4), following devices it has not seen and dropping devices that
+are gone.
 
 Serial streaming in `hex`/`text` modes is delivered as data blocks
 (§6), not feedback lines.
@@ -992,6 +1108,7 @@ made with the serial log and run record in hand.
 | `bad-command` | Unparseable line, unknown command, or missing required parameter. |
 | `bad-value` | A parameter value fails its format (MAC, duration, enum…). |
 | `unknown-device` | Selector matches no registered device. |
+| `unknown-switch` | `power switch=` or a power-switch command naming no defined switch. |
 | `unknown-image` | The device has no image filed (and none was given to file). |
 | `unknown-run` | Run ID not known (or already finished and forgotten by this session). |
 | `unknown-key` | `config` key not in the device schema. |
@@ -1044,7 +1161,7 @@ list runs [device=<name>] [owner=any]
 
 Default: this client's runs (active and finished this session).
 `owner=any`: every client's runs, with `owner=` as in `status`.
-(The word `all` appears nowhere in this protocol — §1.3.)
+(For the few forms that accept `all`, see §1.3.)
 
 - `# device=<name> run=<id> state=<active|done> [result=<…>] stage=<stage>`
 - `OK runs=<n>`

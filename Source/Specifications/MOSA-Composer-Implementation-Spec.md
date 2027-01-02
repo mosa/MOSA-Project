@@ -244,9 +244,9 @@ last bit, living outside the compiler for now (in the library's
 
 - the **default handler** — used when only the kernel file is
   provided: it builds the kernel container from the bare file,
-  determining the platform from the kernel file's ELF header; a
-  platform the caller supplies is advisory — a mismatch warns,
-  and the determined platform is used;
+  determining the platform from the kernel file's ELF header and reading
+  generation and build ID notes when present; a platform the caller supplies
+  is advisory — a mismatch warns, and the determined platform is used;
 - the **other default handler, the manifest handler** — used when
   there is a manifest file to import: it accepts the manifest file
   and inputs its contents into the virtual container.
@@ -471,6 +471,29 @@ order is visible in one place.)
 
 ### 7.5 `Compiler` sub-namespace — the Composer's head
 
+For x86 and x64, the linked ELF has a `.note.gnu.property` note owned by
+`GNU`, type 5, with `GNU_PROPERTY_X86_FEATURE_2_NEEDED` (`0xc0008001`).
+Its 32-bit value is `1 << 1` for Core2, `1 << 2` for SandyBridge, or
+`1 << 3` for Haswell. `Base` and `Modern` resolve to Core2 and Haswell.
+The V2 value is the closest floor for SandyBridge, not a complete list of
+its CPU features. ELF64 property entries are padded to eight bytes.
+
+A `.note.mosa` section carries ELF notes owned by `MOSA`: type 0 has the
+32-bit format version 1, and type 1 is the exact generation name `Core2`,
+`SandyBridge`, or `Haswell`. Each note has the usual four-byte name and
+descriptor padding. Other targets do not currently emit these two sections.
+All targets emit a `.note.gnu.build-id` note owned by `GNU`, type 3, with
+20 SHA-1 bytes calculated over the final ELF with that descriptor zeroed.
+
+Composer scans `SHT_NOTE` sections in the actual kernel, including the file
+named by a package's `kernel=`. It maps those generation names to `base`,
+`sandybridge`, and `modern`, and writes the build ID as lowercase hex. A
+package's `generation=` or `buildid=` is a fallback only if the corresponding
+note is absent; a disagreement warns and the note wins. Unknown generation
+names and MOSA versions newer than 1 yield no generation, without an error;
+unknown MOSA note types are ignored. Both pairs travel to output package
+specifications and cannot be supplied by components or image specifications.
+
 ```csharp
 public sealed class KernelFileHandler : ContainerHandler
 {
@@ -482,7 +505,8 @@ public sealed class KernelFileHandler : ContainerHandler
     // given is advisory: a mismatch warns, and the determined
     // platform is used. When the header names no known platform, no
     // platform= pair is placed; Stage 3's resolution fails there.
-    // Only the header is read; the content stays a reference.
+    // ELF note sections supply optional generation= and buildid= pairs;
+    // the kernel content itself stays a reference.
     public KernelFileHandler(string kernelPath, string platform = null);
     public override void Apply(VirtualContainer container);
 }

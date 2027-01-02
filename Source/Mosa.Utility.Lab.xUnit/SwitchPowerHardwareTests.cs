@@ -256,7 +256,7 @@ public class SwitchPowerHardwareTests
 			Directory.CreateDirectory(folder);
 			File.WriteAllText(Path.Combine(folder, "device.txt"), $"name=test\nmac=00-11-22-33-44-55\nkind=physical\npower={method}\n");
 			var snapshot = PowerSwitchRegistry.Load(root);
-			var error = Assert.Throws<LabException>(() => LabHost.Start(new LabOptions(home, 0, null, null, true), null, () => snapshot));
+			var error = Assert.Throws<LabException>(() => LabHost.Start(new LabOptions(home, 0, null, null, true, PowerRegistry: true), null, () => snapshot));
 			Assert.Equal("bad-config", error.Code);
 			Assert.Contains("does not match", error.Message);
 		}
@@ -293,6 +293,7 @@ public class SwitchPowerHardwareTests
 		private readonly HttpListener listener;
 		private readonly Task pump;
 		private readonly ConcurrentQueue<Request> requests = new ConcurrentQueue<Request>();
+		private volatile bool stopping;
 		internal string Address { get; }
 		internal string Url => "http://" + Address + "/";
 
@@ -318,15 +319,15 @@ public class SwitchPowerHardwareTests
 				}
 			}
 
-			pump = Task.Run(async () =>
+			pump = Task.Factory.StartNew(() =>
 			{
 				try
 				{
 					while (true)
 					{
-						var context = await listener.GetContextAsync();
+						var context = listener.GetContext();
 						using var reader = new StreamReader(context.Request.InputStream);
-						var body = await reader.ReadToEndAsync();
+						var body = reader.ReadToEnd();
 						var target = context.Request.RawUrl;
 						requests.Enqueue(new Request(context.Request.HttpMethod, target, body));
 						var response = target switch
@@ -339,14 +340,14 @@ public class SwitchPowerHardwareTests
 							_ => "{}",
 						};
 						var bytes = Encoding.UTF8.GetBytes(response);
-						await context.Response.OutputStream.WriteAsync(bytes);
+						context.Response.OutputStream.Write(bytes);
 						context.Response.Close();
 					}
 				}
-				catch (Exception exception) when (exception is HttpListenerException or ObjectDisposedException)
+				catch (Exception exception) when (stopping && (exception is HttpListenerException or ObjectDisposedException))
 				{
 				}
-			});
+			}, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 		}
 
 		internal Request Next()
@@ -357,6 +358,7 @@ public class SwitchPowerHardwareTests
 
 		public void Dispose()
 		{
+			stopping = true;
 			listener.Close();
 			pump.GetAwaiter().GetResult();
 		}

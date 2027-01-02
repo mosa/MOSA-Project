@@ -157,6 +157,14 @@ device can also run ``x86``; the other supported platforms must match. A
 ``platform=`` supplied with ``file``, ``stage``, or ``run`` is advisory: a
 disagreement produces a warning and the determined platform is used.
 
+For an x86 or x64 QEMU device, an explicit ``qemu-cpu=`` takes priority.
+Otherwise the Lab uses the kernel generation recorded by Composer: ``base``
+selects ``core2duo``, ``sandybridge`` selects ``SandyBridge``, and ``modern``
+selects ``Haswell``. If the generation is not known, it defaults to
+``Haswell``. Non-x86 QEMU devices keep their existing CPU defaults unless a
+model is explicitly configured. The Lab does not check generation compatibility
+with a device.
+
 For image boot, place one bootloader ZIP package per platform in
 ``<home>/bootloaders/``. Each package's root ``package-specification.txt``
 must declare ``platform=`` and reference the complete bootloader file set for
