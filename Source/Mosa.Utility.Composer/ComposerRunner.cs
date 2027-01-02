@@ -95,6 +95,16 @@ public sealed class ComposerRunner
 
 				container.CopyFrom(package.ReadContainer());
 
+				var kernelName = container.GetValue("kernel");
+				var kernelFile = kernelName == null ? null : container.GetFile(kernelName);
+				var previousGeneration = container.GetValue("generation");
+				var previousBuildId = container.GetValue("buildid");
+
+				if (kernelFile != null)
+					KernelFileHandler.ApplyNotes(container, kernelFile, warnings);
+
+				var metadataChanged = previousGeneration != container.GetValue("generation") || previousBuildId != container.GetValue("buildid");
+
 				if (!VirtualContainer.NamesEqual(package.SpecificationName, VirtualPackage.PackageSpecificationName))
 				{
 					var inputSpecification = container.GetFile(package.SpecificationName);
@@ -110,6 +120,12 @@ public sealed class ComposerRunner
 				}
 
 				PlaceKernelAndPlatformFirst(container);
+
+				if (!runsSystemStage && metadataChanged)
+				{
+					container.CarryPackageSpecificationForward();
+					container.CreateManifest(VirtualPackage.PackageSpecificationName);
+				}
 
 				var importedPlatform = container.GetValue("platform");
 

@@ -37,6 +37,9 @@ public sealed class ImageBuilder
 		if (string.IsNullOrWhiteSpace(container.GetValue("platform")))
 			throw new InvalidOperationException("The platform cannot be resolved: the input carries no platform= value (Composer specification §8.1).");
 
+		var kernelMetadata = container.NameValues.Where(pair => pair.Name.Equals("generation", StringComparison.OrdinalIgnoreCase)
+			|| pair.Name.Equals("buildid", StringComparison.OrdinalIgnoreCase)).ToArray();
+
 		ContainerHandler layoutHandler = specification != null
 			? new SpecificationHandler(specification)
 			: new DefaultImageHandler();
@@ -56,6 +59,12 @@ public sealed class ImageBuilder
 		}
 
 		injection?.Apply(container);
+		container.RemoveNameValue("generation");
+		container.RemoveNameValue("buildid");
+
+		foreach (var pair in kernelMetadata)
+			container.Add(pair.Name, pair.Value, pair.Comment);
+
 		container.MarkReferencedMetadata(container.Commands.OfType<MetadataCommand>());
 		container.MarkManifestMetadata();
 

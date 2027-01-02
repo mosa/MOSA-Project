@@ -60,8 +60,6 @@ public sealed class MosaLinker
 
 	public void RegisterElfNote(string name, LinkerSymbol symbol)
 	{
-		if (LinkerFormatType != LinkerFormatType.Elf64)
-			throw new NotSupportedException("PVH notes currently require ELF64");
 		ElfLinker.RegisterNoteSection(name, symbol);
 	}
 
@@ -191,6 +189,9 @@ public sealed class MosaLinker
 
 	public void FinalizeLayout()
 	{
+		if (ElfLinker.BuildIdSymbol == null)
+			ElfLinker.BuildIdSymbol = KernelElfNotes.DefineBuildId(this);
+
 		LayoutObjectsAndSections();
 
 		ApplyPatches();

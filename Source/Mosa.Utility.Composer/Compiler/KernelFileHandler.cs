@@ -54,7 +54,39 @@ public sealed class KernelFileHandler : ContainerHandler
 			warnings = Array.Empty<string>();
 		}
 
-		container.Add(VirtualFile.FromFile(fileName, kernelPath));
+		var file = VirtualFile.FromFile(fileName, kernelPath);
+		container.Add(file);
+		var noteWarnings = warnings.ToList();
+		ApplyNotes(container, file, noteWarnings);
+		warnings = noteWarnings;
+	}
+
+	internal static void ApplyNotes(VirtualContainer container, VirtualFile file, ICollection<string> warnings)
+	{
+		using var stream = file.OpenRead();
+		var notes = ElfKernelNotes.Read(stream);
+
+		Apply("generation", notes.HasGenerationNote, notes.Generation);
+		Apply("buildid", notes.HasBuildId, notes.BuildId);
+
+		void Apply(string key, bool present, string value)
+		{
+			if (!present)
+				return;
+
+			var supplied = container.GetValue(key);
+
+			if (value == null)
+			{
+				container.RemoveNameValue(key);
+				return;
+			}
+
+			if (supplied != null && !supplied.Equals(value, StringComparison.OrdinalIgnoreCase))
+				warnings.Add($"The package {key} '{supplied}' does not match the kernel ELF {key} '{value}'; using '{value}'.");
+
+			container.Add(key, value);
+		}
 	}
 
 	private static string PlatformFromElfHeader(string path)

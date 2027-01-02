@@ -142,6 +142,8 @@ public sealed class Architecture : BaseArchitecture
 	/// <param name="pipeline">The pipeline to extend.</param>
 	public override void ExtendCompilerPipeline(Pipeline<BaseCompilerStage> pipeline, MosaSettings mosaSettings)
 	{
+		pipeline.InsertBefore<LinkerLayoutStage>(new X86ElfNoteStage());
+
 		if (mosaSettings.MultibootVersion == "pvh")
 		{
 			if (mosaSettings.LinkerFormat != "elf64")

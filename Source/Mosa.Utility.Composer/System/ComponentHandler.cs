@@ -63,6 +63,9 @@ public sealed class ComponentHandler : ContainerHandler
 
 			foreach (var pair in source.NameValues)
 			{
+				if (pair.Name.Equals("generation", StringComparison.OrdinalIgnoreCase) || pair.Name.Equals("buildid", StringComparison.OrdinalIgnoreCase))
+					continue;
+
 				var value = pair.Value;
 
 				if (string.Equals(pair.Name, "bootcode", StringComparison.OrdinalIgnoreCase)

@@ -893,8 +893,12 @@ platforms retain their existing behavior.
 
 ### 11.4 Emulated-hardware fidelity
 
-QEMU CPU models present the MOSA generations (Core2 = base,
-SandyBridge, Haswell = modern). NIC/storage/firmware vary per §11.1.
+For x86 and x64, an explicit `qemu-cpu=` wins. Otherwise the kernel's
+resolved `generation=` selects `core2duo` for `base`, `SandyBridge` for
+`sandybridge`, or `Haswell` for `modern`. If no generation is determined,
+the model defaults to `Haswell`. Other platforms keep QEMU's default unless
+`qemu-cpu=` is configured. This selection does not enforce the generation
+compatibility check in §13.4. NIC/storage/firmware vary per §11.1.
 QEMU devices are idealized spec models; there is no QEMU twin for the
 82579LM or RTL8168. This is why §10.4 keeps virtual and physical
 results distinct.

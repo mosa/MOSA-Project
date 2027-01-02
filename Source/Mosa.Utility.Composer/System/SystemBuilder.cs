@@ -6,9 +6,9 @@ namespace Mosa.Utility.Composer.System;
 /// Stage 2, the System Builder (Composer specification §7). The caller
 /// owns the one container and has imported the input into it; the stage
 /// manipulates that container in place. Its work: take the stage's view
-/// of the input (the merge of §7 — the kernel and platform pairs, the
-/// file commands, and the files; the kernel manifest's other pairs and
-/// commands belong to Stage 1's record, not to the system specification),
+/// of the input (the kernel, platform, generation and build ID pairs,
+/// file commands, and files; other kernel manifest pairs and commands
+/// belong to Stage 1's record, not the system specification),
 /// then run the fixed chain: the stage's default handler, then the
 /// component handler (when component packages are given). The system
 /// package specification is created from the container when the artifact is
@@ -45,7 +45,7 @@ public sealed class SystemBuilder
 
 	/// <summary>
 	/// Reduces the container to the System Builder's view of its input:
-	/// of the pairs, only kernel= and platform= carry in; of the
+	/// kernel=, platform=, generation= and buildid= carry in; of the
 	/// commands, only the file commands. The files all stay — the
 	/// metadata among them now flagged, as marked above.
 	/// </summary>
@@ -54,7 +54,9 @@ public sealed class SystemBuilder
 		foreach (var pair in container.NameValues.ToList())
 		{
 			if (!string.Equals(pair.Name, "kernel", StringComparison.OrdinalIgnoreCase)
-				&& !string.Equals(pair.Name, "platform", StringComparison.OrdinalIgnoreCase))
+				&& !string.Equals(pair.Name, "platform", StringComparison.OrdinalIgnoreCase)
+				&& !string.Equals(pair.Name, "generation", StringComparison.OrdinalIgnoreCase)
+				&& !string.Equals(pair.Name, "buildid", StringComparison.OrdinalIgnoreCase))
 				container.RemoveNameValue(pair.Name);
 		}
 
