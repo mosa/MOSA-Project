@@ -90,7 +90,6 @@ One executable, two modes:
 
 ```
 lab -service [--home <folder>] [--port <tcp-port>] [--no-autorun]
-             [--power-registry]
 lab [-console] [--host <host>] [--port <tcp-port>] [--script <file>]
 lab -interactive [--host <host>] [--port <tcp-port>]
 lab -shutdown [--host <host>] [--port <tcp-port>]
@@ -448,6 +447,19 @@ uses the family's own channel numbering.
 - Power state is never inferred from network presence (ARP answers do
   not prove power state — existing MOSA tooling lesson); drivers report
   only what the method itself confirms.
+- **Power stages (protocol §5.4).** The device record carries its
+  power stage (`off` / `starting` / `on` / `stopping`) and
+  `power-since`. Both are set in the one power path every power-up
+  travels — the `power` command and a run's power-up alike: the
+  stage moves to `starting` and `power-since` is stamped at
+  acceptance, before the method is invoked; the method's
+  completion (QMP answering for `qmp`, the driver's own read-back
+  for the switch kinds, the method's settle for the rest) moves it
+  to `on` and emits the confirming event; a failed confirmation
+  returns the stage to `off`, clears `power-since`, and reports
+  the failure. Power-off mirrors it through `stopping`. The stage
+  is runtime state, never persisted; a service restart finds
+  every device `off`, which is the truth the lab can state.
 
 **Power-switch definitions.** A switch is defined by command
 (protocol §3.7) and stored in the lab home:
@@ -460,61 +472,21 @@ and its own writes are atomic. Definitions load at startup; a
 definition that fails validation is logged and the switch is
 unusable until fixed.
 
-**The power-switch registry (legacy, opt-in).** The service does
-**not** read the Windows registry by default. Started with
-`--power-registry`, it also loads, at startup:
-
-```
-HKCU\Software\MOSA\Lab
-  PowerSwitches\<name>     Kind    = ha-webhook | shelly-gen1 |
-                                      shelly-gen2 | generic-webhook |
-                                      tasmota
-                            Address = <IP address or DNS name>
-                                      (ha-webhook, shelly-gen1,
-                                      shelly-gen2, tasmota)
-                            TokenOn  = <on-hook webhook ID>
-                                      (ha-webhook)
-                            TokenOff = <off-hook webhook ID>
-                                      (ha-webhook)
-                            Relay    = <relay channel>
-                                      (shelly-gen1, shelly-gen2,
-                                      tasmota; optional, default
-                                      the family's first channel)
-                            UrlOn    = <full power-on URL>
-                                      (generic-webhook)
-                            UrlOff   = <full power-off URL>
-                                      (generic-webhook)
-                            Name     = <name the webhook payload
-                                      carries>
-  Devices\<mac>            PowerSwitch = <switch name>
-```
-
-- The fields a switch entry carries depend on its `Kind`. The lab
-  constructs the final URL for `ha-webhook` (address + per-direction
-  token) and for both shelly kinds (address + the generation's API
-  shape), so no stored value is a complete ha or shelly URL;
-  `generic-webhook` stores complete URLs, used as given.
-
 - The association is stored in exactly one direction: each device
   names its switch. A device is plugged into one switch, so the
   forward mapping is single-valued by construction.
 - The reverse — every device a switch feeds — is **derived** by
   scanning the devices' associations, never stored, so it cannot
   disagree with the forward mapping. For a device whose switch
-  is defined (home or registry), sharing is that derived set:
+  is defined, sharing is that derived set:
   the shared-switch lock above applies to it, and
   `power-shared=` is not declared for such a device.
-- A device gets its switch from the first source that defines
-  it: a home definition (protocol §3.7) wins over a registry
-  entry of the same name. The device's association is its own
-  `power-device=` key; a registry `Devices\<mac>` entry
-  associates a device only when the device declares no
-  `power-device=` (and only when the registry is read at all).
-  The device's `power=` and the switch's `kind=` must agree; a
-  mismatch is a configuration error, reported at startup or at
-  the command that creates it. A device whose switch is defined
-  nowhere uses its device.txt `power-device=`/`power-shared=`
-  as before — the pre-registry fallback, unchanged.
+- A device's association is its own `power-device=` key,
+  naming a switch defined in the home. The device's `power=`
+  and the switch's `kind=` must agree; a mismatch is a
+  configuration error, reported at startup or at the command
+  that creates it. A device whose `power-device=` names no
+  defined switch uses its device.txt fallback keys, as before.
 
 ### 6.4 Presence and enablement
 

@@ -273,11 +273,36 @@ public sealed class QemuDevice : IDisposable
 		}
 		catch (Exception exception)
 		{
+			qmp?.Dispose();
+			qmp = null;
 			throw new LabException("internal", $"Could not start {start.FileName}: {exception.Message}");
 		}
 
-		_ = AcceptQmpAsync(host);
+		// The serial chardev uses wait=on, so connect before waiting for QMP.
 		_ = ConnectSerialAsync(host);
+
+		try
+		{
+			qmp.AcceptAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
+		}
+		catch (Exception exception) when (exception is OperationCanceledException or SocketException or IOException or System.Text.Json.JsonException or ObjectDisposedException)
+		{
+			host.Log.Write("qemu", $"device {device.Name}: QMP did not confirm startup: {exception.Message}");
+
+			try
+			{
+				StopAsync(true).GetAwaiter().GetResult();
+			}
+			catch (Exception cleanupException) when (cleanupException is IOException or InvalidOperationException or ObjectDisposedException or System.ComponentModel.Win32Exception)
+			{
+				host.Log.Write("qemu", $"device {device.Name}: failed to stop QEMU after QMP startup failure: {cleanupException.Message}");
+			}
+
+			qmp?.Dispose();
+			qmp = null;
+			throw new LabException("internal", $"QEMU did not confirm startup for device {device.Name}.");
+		}
+
 		exitWatcher = WatchExitAsync();
 
 		if (displaySize.HasValue)
@@ -316,18 +341,6 @@ public sealed class QemuDevice : IDisposable
 		args.Add($"{driver}.xres={width}");
 		args.Add("-global");
 		args.Add($"{driver}.yres={height}");
-	}
-
-	private async Task AcceptQmpAsync(LabHost host)
-	{
-		try
-		{
-			await qmp.AcceptAsync(TimeSpan.FromSeconds(10));
-		}
-		catch (Exception exception)
-		{
-			host.Log.Write("qemu", $"device {device.Name}: QMP did not connect: {exception.Message}");
-		}
 	}
 
 	private async Task ConnectSerialAsync(LabHost host)

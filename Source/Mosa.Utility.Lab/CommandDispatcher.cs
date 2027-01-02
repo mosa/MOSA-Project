@@ -450,8 +450,10 @@ public sealed partial class CommandDispatcher
 				continue;
 
 			var image = device.TryLoadImage(out _);
+			var power = device.PowerState;
+			var powerFields = power.Stage != "off" && power.Since is { } since ? $" power-stage={power.Stage} power-since={since:O}" : "";
 			var activity = device.Activity is { } current ? $" activity={current.Status}" : "";
-			session.SendLine($"# device={device.Name} mac={device.Mac} kind={device.Config?.Kind ?? "unknown"} state={deviceState} image={image?.Identity ?? "none"}{activity}");
+			session.SendLine($"# device={device.Name} mac={device.Mac} kind={device.Config?.Kind ?? "unknown"} state={deviceState} image={image?.ArtifactName ?? "none"}{powerFields}{activity}");
 			count++;
 		}
 
@@ -489,6 +491,15 @@ public sealed partial class CommandDispatcher
 
 		session.SendLine($"# device={device.Name} on-disconnect={device.OnDisconnectPolicy}");
 		keys++;
+
+		var power = device.PowerState;
+
+		if (power.Stage != "off" && power.Since is { } powerSince)
+		{
+			session.SendLine($"# device={device.Name} power-stage={power.Stage}");
+			session.SendLine($"# device={device.Name} power-since={powerSince:O}");
+			keys += 2;
+		}
 
 		if (device.OffInSeconds is { } seconds)
 		{
@@ -529,7 +540,7 @@ public sealed partial class CommandDispatcher
 
 		if (image != null)
 		{
-			session.SendLine($"# device={device.Name} image={image.Identity}");
+			session.SendLine($"# device={device.Name} image={image.ArtifactName}");
 			session.SendLine($"# device={device.Name} image-size={image.Size}");
 			session.SendLine($"# device={device.Name} image-forms={image.Manifest.Form}");
 			keys += 3;
@@ -1116,7 +1127,7 @@ public sealed partial class CommandDispatcher
 		if (pairs.TryGetValue("mac", out var macText))
 			mac = MacAddress.Normalize(macText) ?? throw new LabException("bad-value", $"mac \"{macText}\" is not a MAC address.");
 
-		var device = host.Devices.Clone(source, name, mac, host.PowerSwitchAssociation(source.Config));
+		var device = host.Devices.Clone(source, name, mac, source.Config.PowerDevice);
 		host.SendDeviceChanged(device.Name, "registered");
 		session.SendLine($"OK device={device.Name} mac={device.Mac} cloned-from={source.Name}");
 	}
@@ -1130,7 +1141,7 @@ public sealed partial class CommandDispatcher
 
 			lock (host.Devices.SyncRoot)
 			{
-				var targets = host.Devices.Devices.Where(device => host.PowerSwitchAssociation(device.Config) != null).ToArray();
+				var targets = host.Devices.Devices.Where(device => device.Config?.PowerDevice != null).ToArray();
 
 				RequireLeases(session, targets);
 
@@ -1139,7 +1150,6 @@ public sealed partial class CommandDispatcher
 					if (target.Config.PowerDevice != null)
 						target.ApplyConfig(target.Config with { PowerDevice = null });
 
-					host.PowerSwitches.ForgetAssociation(target.Mac);
 					host.SendDeviceChanged(target.Name, "config");
 					session.SendLine($"# device={target.Name} power-device=none");
 				}
@@ -1195,9 +1205,6 @@ public sealed partial class CommandDispatcher
 			PowerDriver.ValidateConfig(host, config);
 
 		device.ApplyConfig(config);
-
-		if (clearMapping)
-			host.PowerSwitches.ForgetAssociation(device.Mac);
 
 		// The folder suffix follows name= when the device is idle.
 		host.Devices.RenameFolderIfIdle(device);
@@ -1305,8 +1312,14 @@ public sealed partial class CommandDispatcher
 		{
 			var line = $"# device={device.Name} state={DeviceState(device)}";
 
-			if (device.Config?.Kind == "virtual-qemu")
-				line += $" power={(device.Qemu?.IsRunning == true ? "on" : "off")}";
+			if (PowerDriver.HasPowerMethod(device))
+			{
+				var power = device.PowerState;
+				line += $" power={power.Stage}";
+
+				if (power.Stage != "off" && power.Since is { } since)
+					line += $" power-since={since:O}";
+			}
 
 			if (device.Activity is { } activity)
 			{
@@ -1496,7 +1509,6 @@ public sealed partial class CommandDispatcher
 			await StageOneAsync(session, device, new Dictionary<string, string>(), null);
 
 		host.StartQemuManually(device, Path.Combine(device.InstanceFolder, "serial-live.log"));
-		host.SendDeviceEvent(device, "power=on method=qemu");
 	}
 
 	private IReadOnlyList<Device> PowerPolicyTargets(Session session, Dictionary<string, string> pairs)
@@ -1606,7 +1618,7 @@ public sealed partial class CommandDispatcher
 			foreach (var each in host.Devices.Devices)
 			{
 				var status = PowerStatus(each);
-				session.SendLine($"# device={each.Name} power={status.State} source={PowerSource(each)}{status.Watts}{OffInField(each)}");
+				session.SendLine($"# device={each.Name} power={status.State} source={PowerSource(each)}{status.Since}{OffInField(each)}");
 				count++;
 			}
 
@@ -1620,7 +1632,7 @@ public sealed partial class CommandDispatcher
 		{
 			case "status":
 				var status = PowerStatus(device);
-				session.SendLine($"# device={device.Name} power={status.State} source={PowerSource(device)}{status.Watts}{OffInField(device)}");
+				session.SendLine($"# device={device.Name} power={status.State} source={PowerSource(device)}{status.Since}{OffInField(device)}");
 				session.SendLine($"OK device={device.Name} power={status.State}");
 				return;
 
@@ -1643,10 +1655,7 @@ public sealed partial class CommandDispatcher
 					throw Unsupported("power for this device kind");
 
 				if (action == "cycle" && device.Qemu?.IsRunning == true)
-				{
-					await device.Qemu.StopAsync(false);
-					host.SendDeviceEvent(device, "power=off method=qemu");
-				}
+					await host.PowerOffDeviceAsync(device);
 
 				await PowerOnQemuAsync(session, device);
 				session.SendLine($"OK device={device.Name} power=on");
@@ -1720,19 +1729,15 @@ public sealed partial class CommandDispatcher
 		return action == "off" ? "off" : "on";
 	}
 
-	private (string State, string Watts) PowerStatus(Device device)
+	private static (string State, string Since) PowerStatus(Device device)
 	{
-		if (device.Config?.Kind == "virtual-qemu")
-			return (device.Qemu != null && device.Qemu.IsRunning ? "on" : "off", "");
+		if (!PowerDriver.HasPowerMethod(device))
+			return ("unknown", "");
 
-		var measured = PowerDriver.Status(host, device);
+		var power = device.PowerState;
+		var since = power.Stage != "off" && power.Since is { } timestamp ? $" power-since={timestamp:O}" : "";
 
-		if (measured == null)
-			return (device.LastPowerAction ?? "unknown", "");
-
-		var watts = measured.Watts.HasValue ? $" watts={measured.Watts.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}" : "";
-
-		return (measured.On ? "on" : "off", watts);
+		return (power.Stage, since);
 	}
 
 	private static string PowerSource(Device device)

@@ -95,7 +95,7 @@ public class CompositionTests
 			lab.FileImage("qemu-c", scriptPath);
 
 			var show = lab.Show("qemu-c");
-			Assert.Equal("Scripted-x64-Default", show["image"]);
+			Assert.Equal("Scripted.img", show["image"]);
 
 			var deviceFolder = Directory.GetDirectories(home).Single(each => each.Contains("qemu-c"));
 			Assert.True(File.Exists(Path.Combine(deviceFolder, "image", "build.script")));

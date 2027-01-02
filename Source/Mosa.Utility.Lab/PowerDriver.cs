@@ -21,13 +21,11 @@ internal static class PowerDriver
 		return false;
 	}
 
-	private static readonly string[] RegistryKinds = ["ha-webhook", "generic-webhook", "shelly-gen1", "shelly-gen2", "tasmota"];
+	private static readonly string[] SwitchKinds = ["ha-webhook", "generic-webhook", "shelly-gen1", "shelly-gen2", "tasmota"];
 
-	private static string RegistryKind(Device device) => RegistryKinds.FirstOrDefault(kind => Has(device, kind));
+	private static string SwitchKind(Device device) => SwitchKinds.FirstOrDefault(kind => Has(device, kind));
 
-	internal static bool HasSwitch(Device device) => Has(device, "plug") || RegistryKind(device) != null;
-
-	internal static void ValidateRegistry(LabHost host, Device device) => ValidateConfig(host, device.Config);
+	internal static bool HasSwitch(Device device) => Has(device, "plug") || SwitchKind(device) != null;
 
 	internal static void ValidateConfig(LabHost host, DeviceConfig config)
 	{
@@ -40,37 +38,70 @@ internal static class PowerDriver
 	internal static void ValidateSwitchConfig(DeviceConfig config, string switchKind)
 	{
 		var methods = (config.Power ?? "").Split('+', StringSplitOptions.TrimEntries);
-		var kinds = methods.Where(RegistryKinds.Contains).ToArray();
+		var kinds = methods.Where(SwitchKinds.Contains).ToArray();
 
 		if (kinds.Length != 1 || kinds[0] != switchKind || methods.Contains("plug") || config.PowerSharedDeclared || config.PowerShared)
 			throw new LabException("bad-config", $"Device {config.Name} power method or sharing declaration does not match its defined switch.");
 	}
 
-	internal static SwitchPowerStatus Status(LabHost host, Device device)
+	internal static bool HasPowerMethod(Device device)
+		=> device.Config?.Kind == "virtual-qemu" || PowerMethodName(device).Length > 0;
+
+	private static string PowerMethodName(Device device)
 	{
-		ValidateRegistry(host, device);
-		var kind = RegistryKind(device);
+		if (device.Config?.Kind == "virtual-qemu")
+			return "qemu";
 
-		if (kind is not ("shelly-gen1" or "shelly-gen2" or "tasmota"))
-			return null;
+		var methods = new List<string>();
 
-		return SwitchPowerHardware.GetStatus(ResolveSwitch(host, device, kind));
+		if (Has(device, "wol"))
+			methods.Add("wol");
+		if (Has(device, "plug"))
+			methods.Add("plug");
+		if (SwitchKind(device) is { } kind)
+			methods.Add(kind);
+
+		return string.Join("+", methods);
 	}
 
 	public static void On(LabHost host, Device device)
 	{
 		lock (host.Devices.SyncRoot)
 		{
-			ValidateRegistry(host, device);
+			ValidateConfig(host, device.Config);
 
 			if (HasSwitch(device))
 				CheckSharedSwitch(host, device);
 
-			OnCore(host, device);
+			var method = PowerMethodName(device);
+
+			if (method.Length == 0)
+				throw new LabException("unsupported", $"Device {device.Name} has no power method configured (power= in device.txt).");
+
+			host.BeginPowerTransition(device, "starting", method);
+			string methods;
+
+			try
+			{
+				methods = OnCore(host, device);
+			}
+			catch (LabException exception)
+			{
+				host.CompletePowerTransition(device, "off", method, exception.Code);
+				throw;
+			}
+			catch (Exception exception)
+			{
+				host.CompletePowerTransition(device, "off", method, "internal");
+				throw new LabException("internal", $"Power-on failed for device {device.Name}: {exception.Message}");
+			}
+
+			host.CompletePowerTransition(device, "on", methods);
+			host.ArmProfilePowerOff(device);
 		}
 	}
 
-	private static void OnCore(LabHost host, Device device)
+	private static string OnCore(LabHost host, Device device)
 	{
 		// Each configured method is its own channel: one
 		// failing (an unreachable webhook, a blocked broadcast)
@@ -105,7 +136,7 @@ internal static class PowerDriver
 			}
 		}
 
-		var kind = RegistryKind(device);
+		var kind = SwitchKind(device);
 
 		if (kind != null)
 		{
@@ -129,9 +160,7 @@ internal static class PowerDriver
 		foreach (var failure in failures)
 			host.Log.Write("power", $"device {device.Name}: power-on via {failure} (the other method carried it).");
 
-		device.LastPowerAction = "on";
-		host.ArmProfilePowerOff(device);
-		host.SendDeviceEvent(device, $"power=on method={string.Join("+", methods)}");
+		return string.Join("+", methods);
 	}
 
 	public static void Off(LabHost host, Device device) => Switch(host, device, "off");
@@ -141,16 +170,16 @@ internal static class PowerDriver
 	internal static bool IsShared(LabHost host, Device device)
 	{
 		if (device.Config != null && host.TryResolvePowerSwitch(device.Config, out var switchName, out _))
-			return host.Devices.Devices.Count(other => StringComparer.OrdinalIgnoreCase.Equals(host.PowerSwitchAssociation(other.Config), switchName)) > 1;
+			return host.Devices.Devices.Count(other => StringComparer.OrdinalIgnoreCase.Equals(other.Config?.PowerDevice, switchName)) > 1;
 
 		return device.Config?.PowerShared == true;
 	}
 
 	private static void CheckSharedSwitch(LabHost host, Device device)
 	{
-		ValidateRegistry(host, device);
+		ValidateConfig(host, device.Config);
 		var defined = device.Config != null && host.TryResolvePowerSwitch(device.Config, out _, out _);
-		var switchName = defined ? host.PowerSwitchAssociation(device.Config) : device.Config?.PowerDevice;
+		var switchName = device.Config?.PowerDevice;
 
 		if (!defined && device.Config?.PowerShared != true)
 			return;
@@ -163,7 +192,7 @@ internal static class PowerDriver
 			if (other == device || other.Config == null)
 				continue;
 
-			var otherName = defined ? host.PowerSwitchAssociation(other.Config) : other.Config.PowerDevice;
+			var otherName = other.Config.PowerDevice;
 			var sameSwitch = StringComparer.OrdinalIgnoreCase.Equals(switchName, otherName);
 
 			if (sameSwitch && other.ActiveRun != null)
@@ -175,13 +204,14 @@ internal static class PowerDriver
 	{
 		lock (host.Devices.SyncRoot)
 		{
-			var kind = RegistryKind(device);
-			ValidateRegistry(host, device);
+			var kind = SwitchKind(device);
+			ValidateConfig(host, device.Config);
 
 			if (kind == null && !Has(device, "plug"))
 				throw new LabException("unsupported", $"Device {device.Name} cannot be powered {action}: its power methods cannot switch it.");
 
 			CheckSharedSwitch(host, device);
+			var method = kind ?? "plug";
 
 			void Set(bool on)
 			{
@@ -193,22 +223,42 @@ internal static class PowerDriver
 
 			if (action == "cycle")
 			{
-				Set(false);
-				device.LastPowerAction = "off";
-				Thread.Sleep(TimeSpan.FromSeconds(3));
-				Set(true);
-			}
-			else
-				Set(action == "on");
-
-			device.LastPowerAction = action == "off" ? "off" : "on";
-
-			if (action == "off")
+				Transition(host, device, "stopping", "off", method, () => Set(false));
 				host.ClearPowerOff(device);
-			else
+				Thread.Sleep(TimeSpan.FromSeconds(3));
+				Transition(host, device, "starting", "on", method, () => Set(true));
 				host.ArmProfilePowerOff(device);
+				return;
+			}
 
-			host.SendDeviceEvent(device, $"power={action} method={kind ?? "plug"}");
+			var isOn = action == "on";
+			Transition(host, device, isOn ? "starting" : "stopping", isOn ? "on" : "off", method, () => Set(isOn));
+
+			if (isOn)
+				host.ArmProfilePowerOff(device);
+			else
+				host.ClearPowerOff(device);
+		}
+	}
+
+	private static void Transition(LabHost host, Device device, string stage, string completedStage, string method, Action operation)
+	{
+		host.BeginPowerTransition(device, stage, method);
+
+		try
+		{
+			operation();
+			host.CompletePowerTransition(device, completedStage, method);
+		}
+		catch (LabException exception)
+		{
+			host.CompletePowerTransition(device, "off", method, exception.Code);
+			throw;
+		}
+		catch (Exception exception)
+		{
+			host.CompletePowerTransition(device, "off", method, "internal");
+			throw new LabException("internal", $"Power action failed for device {device.Name}: {exception.Message}");
 		}
 	}
 
@@ -217,13 +267,21 @@ internal static class PowerDriver
 		var powerSwitch = ResolveSwitch(host, device, kind);
 		SwitchPowerHardware.Set(powerSwitch, on);
 
+		if (kind is "shelly-gen1" or "shelly-gen2" or "tasmota")
+		{
+			var measured = SwitchPowerHardware.GetStatus(powerSwitch);
+
+			if (measured.On != on)
+				throw new LabException("internal", $"Power switch did not confirm {(on ? "on" : "off")} for device {device.Name}.");
+		}
+
 		if (host.TryResolvePowerSwitch(device.Config, out var switchName, out _))
 			host.RecordSwitchPower(switchName, on);
 	}
 
 	private static PowerSwitch ResolveSwitch(LabHost host, Device device, string kind)
 	{
-		ValidateRegistry(host, device);
+		ValidateConfig(host, device.Config);
 
 		if (host.TryResolvePowerSwitch(device.Config, out _, out var powerSwitch))
 			return powerSwitch;
@@ -232,7 +290,7 @@ internal static class PowerDriver
 		powerSwitch = new PowerSwitch(kind, config.PowerWebhookOn, config.PowerWebhookOff, config.PowerDevice ?? device.Name,
 			config.PowerAddress, config.PowerTokenOn, config.PowerTokenOff, config.PowerRelay);
 
-		if (!PowerSwitchRegistry.Valid(powerSwitch))
+		if (!PowerSwitchStore.IsValid(powerSwitch))
 			throw new LabException("bad-config", $"Device {device.Name} has invalid {kind} power configuration.");
 
 		return powerSwitch;

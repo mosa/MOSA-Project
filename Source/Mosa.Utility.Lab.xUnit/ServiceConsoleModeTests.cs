@@ -50,11 +50,9 @@ public sealed class ServiceConsoleModeTests : IDisposable
 	}
 
 	[Theory]
-	[InlineData(false, false)]
-	[InlineData(true, false)]
-	[InlineData(false, true)]
-	[InlineData(true, true)]
-	public async Task ServiceRunsUntilShutdownAndHonorsAutorun(bool noAutorun, bool noPowerRegistry)
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task ServiceRunsUntilShutdownAndHonorsAutorun(bool noAutorun)
 	{
 		var home = Path.Combine(Path.GetTempPath(), "MosaLab-" + Guid.NewGuid().ToString("N"));
 		var port = UnusedPort();
@@ -64,9 +62,6 @@ public sealed class ServiceConsoleModeTests : IDisposable
 
 		if (noAutorun)
 			args.Add("-no-autorun");
-
-		if (noPowerRegistry)
-			args.Add("--power-registry");
 
 		using var process = Start(args.ToArray());
 
@@ -116,22 +111,11 @@ public sealed class ServiceConsoleModeTests : IDisposable
 	}
 
 	[Theory]
-	[InlineData("-console")]
-	[InlineData("-shutdown")]
-	public async Task PowerRegistryFlagIsServiceOnly(string mode)
-	{
-		using var process = Start(mode, "--power-registry");
-		await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
-		Assert.Equal(2, process.ExitCode);
-	}
-
-	[Theory]
 	[InlineData("-service", "--home")]
 	[InlineData("-service", "--port")]
 	[InlineData("-service", "--bind")]
 	[InlineData("-service", "--no-autorun")]
 	[InlineData("-service", "--no-template-library")]
-	[InlineData("-service", "--no-power-registry")]
 	[InlineData("-console", "--host")]
 	[InlineData("-console", "--port")]
 	[InlineData("-console", "--script")]

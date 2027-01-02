@@ -431,12 +431,15 @@ internal sealed class ConsoleSession : IDisposable
 			if (text.StartsWith("* ", StringComparison.Ordinal))
 				continue;
 
-			model.AddLog(text, text.StartsWith("ERR", StringComparison.Ordinal) ? ScreenColor.Red : ScreenColor.Default);
+			var pairs = ConsoleModel.PairsOf(text);
+			var deviceName = pairs.GetValueOrDefault("device");
+			var color = text.StartsWith("ERR", StringComparison.Ordinal)
+				? ScreenColor.Red
+				: text == "OK" || text.StartsWith("OK ", StringComparison.Ordinal) ? ScreenColor.Green : ScreenColor.Default;
+			model.AddLog(text, color, deviceName);
 
 			if (!text.StartsWith("OK ", StringComparison.Ordinal))
 				continue;
-
-			var pairs = ConsoleModel.PairsOf(text);
 
 			if (tokens[0] == "run" && text.EndsWith(" started", StringComparison.Ordinal)
 				&& pairs.TryGetValue("device", out var name) && pairs.TryGetValue("run", out var run))

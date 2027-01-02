@@ -316,10 +316,13 @@ show [device=<device>]
 ```
 
 - One `#` line per metadata key; then, when the device has an image
-  filed, its summary lines — `# device=<name> image=<osname>-<platform>-<profile>`,
+  filed, its summary lines — `# device=<name> image=<filename>`
+  (the filed image's full filename, extension included),
   `# device=<name> image-size=<bytes>`, `# device=<name> image-forms=<image|loose|image,loose>`,
   and `# device=<name> image-build=<id>` when the manifest carries a
-  build identifier; and `# device=<name> options=<string>` when boot
+  build identifier; and `# device=<name> power-stage=<starting|on|stopping>`
+  and `# device=<name> power-since=<iso-time>` while a power
+  episode is live (§5.4); and `# device=<name> options=<string>` when boot
   options are set (§5.1.1); and `# device=<name> on-disconnect=<shutdown|keep>`
   (§5.12) and `# device=<name> off-in=<seconds>` when a timed
   power-off is armed (§5.4); and `# device=<name> activity=<word>`
@@ -347,8 +350,14 @@ list devices [state=any|free|leased|running|absent]
 ```
 
 - One `#` line per device:
-  `# device=<name> mac=<mac> kind=<k> state=<free|leased|running|absent|disabled> image=<osname>-<platform>-<profile>|none [run=<id>] [activity=<word>]`
+  `# device=<name> mac=<mac> kind=<k> state=<free|leased|running|absent|disabled> image=<filename>|none [run=<id>] [power-stage=<starting|on|stopping>] [power-since=<iso-time>] [activity=<word>]`
 - `OK devices=<n>`
+
+`image=` is the filed image's full filename, extension included
+(e.g. `nova-x64-Default.img`), or `none`. `power-stage` and
+`power-since` (§5.4) appear together while a power episode is
+live — stage `starting`, `on`, or `stopping` — and are absent
+when the device is off.
 
 ### 3.5 `unregister`, `enable`, `disable`
 
@@ -401,9 +410,8 @@ configured the named way, like everything else: `config device=lab …`.
 ### 3.7 Power switches
 
 A power switch is defined by command and stored in the lab home
-(implementation spec §6.3). The Windows registry is not a switch
-source unless the service was started with `--power-registry`
-(implementation spec §6.3).
+(implementation spec §6.3) — the only source of switch
+definitions; the Windows registry plays no part.
 
 ```
 register power-switch name=<name> kind=<kind> [fields…] [-override|if-missing=true]
@@ -760,6 +768,25 @@ for the method's settle time, on. Subject to the shared-switch lock:
 `ERR power-busy device=<other>` when the switch serves another active
 device.
 
+**Power stages.** The lab tracks every device's power as a stage —
+`off`, `starting`, `on`, `stopping` — and reports it everywhere
+power is reported (`power status`, `show`, `list devices`,
+`status`). A power-on the lab accepts moves the device to
+`starting` **at acceptance**, before the method has finished its
+work, and to `on` only when the method confirms: the QEMU child is
+up and its QMP answers, a switch reports on, or the method's own
+confirmation for the rest. A power-off passes through `stopping`
+the same way. If confirmation fails, the stage returns to `off`
+and the failure is reported in the completion event (§7) and to
+the commanding client. Alongside the stage the lab records
+`power-since`: the instant the current power-on was accepted,
+kept while the stage is `starting`, `on`, or `stopping`, and
+cleared when `off` is reached — clients derive the elapsed
+power-on time from it; the lab does not report durations. The
+stage is the lab's *driven* state, never a probe of the machine:
+it says what the lab has done and what has confirmed, and a
+device the lab has not driven since startup reports `off`.
+
 **Switch-direct form.** `power switch=<name> …` operates a power
 switch itself (§3.7), outside any device's scope: no device is
 selected, no lease is required, and the shared-switch lock does not
@@ -783,7 +810,7 @@ a switch whose operation fails reports its line as
 
 - `OK device=<name> power=on|off`
 - `power status`:
-  `# device=<name> power=<on|off|unknown> source=<method>`
+  `# device=<name> power=<on|off|starting|stopping|unknown> source=<method>`
   then `OK devices=<n>`. `unknown` is a first-class answer — the lab
   never infers power state from network presence.
 
@@ -1115,7 +1142,7 @@ appears on every run-scoped event):
 | File served | `* device=<name> run=<id> tftp-served file=<name> bytes=<n>` |
 | Serial milestone | `* device=<name> run=<id> serial-milestone text="<matched check text>"` |
 | Check failed early | `* device=<name> run=<id> check-failed text="<forbidden text>"` |
-| Power action | `* device=<name> power=<on|off> method=<m> [run=<id>]` |
+| Power action | `* device=<name> power=<starting|on|stopping|off> method=<m> [run=<id>] [error=<code>]` |
 | Activity set | `* device=<name> activity status=<word> description="<text>"` (description omitted when unset) |
 | Activity cleared | `* device=<name> activity=cleared` |
 | Device changed | `* device=<name> device-changed change=<registered\|unregistered\|enabled\|disabled\|config>` |
@@ -1142,6 +1169,12 @@ name and the kind of change, and a client that tracks the device
 set answers it by re-reading `status` and `list devices` (§9.1,
 §3.4), following devices it has not seen and dropping devices that
 are gone.
+
+The **power action** event fires twice per transition (§5.4):
+`starting` (or `stopping`) at acceptance, then `on` (or `off`) at
+confirmation — so a watching client sees a start the moment it
+begins, not when it lands. A confirmation that fails completes the
+pair with `power=off` and `error=<code>` instead of `power=on`.
 
 Serial streaming in `hex`/`text` modes is delivered as data blocks
 (§6), not feedback lines.
@@ -1199,7 +1232,7 @@ run.
 
 ```
 # lab instance=<id> home="<path>" port=<n> uptime=<s> devices=<n> runs=<n>
-# device=<name> state=<…> [power=on|off] [run=<id>] [activity=<word>] [activity-description="<text>"]
+# device=<name> state=<…> [power=<on|off|starting|stopping>] [power-since=<iso-time>] [run=<id>] [activity=<word>] [activity-description="<text>"]
 # device=<name> run=<id> stage=<stage> started=<iso-time> owner=<this|other>
 OK
 ```
@@ -1209,8 +1242,11 @@ client's run — with one deliberate exception: a device's activity
 (§5.13) is published to every client, because announcing what
 the work is *for* is its entire purpose.)
 
-The `power` field is present for `virtual-qemu` devices and reports
-whether the QEMU child is running; it does not query physical power hardware.
+The `power` field reports the device's tracked power stage
+(§5.4) — `starting` and `stopping` included — with `power-since`
+beside it while an episode is live. It is the stage the lab last
+drove and saw confirmed; it does not query physical power
+hardware.
 
 ### 9.2 `list runs`
 

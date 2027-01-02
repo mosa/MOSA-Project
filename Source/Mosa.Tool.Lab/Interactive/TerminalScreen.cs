@@ -87,12 +87,15 @@ internal sealed class TerminalScreen : IDisposable
 				ScreenColor.Dim => 90,
 				ScreenColor.Yellow => 33,
 				ScreenColor.Cyan => 36,
+				ScreenColor.Blue => 34,
 				ScreenColor.Magenta => 35,
 				ScreenColor.Red => 31,
 				_ => 39,
 			};
 
-			builder.Append("\u001b[").Append(color).Append('m').Append(span.Text);
+			builder.Append("\u001b[").Append(color).Append('m');
+			builder.Append(span.Bright ? "\u001b[1m" : line.Bold ? "\u001b[1m" : "\u001b[22m");
+			builder.Append(span.Text);
 		}
 
 		return builder.ToString();

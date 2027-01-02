@@ -104,7 +104,7 @@ public sealed class StartupReadinessTests : IDisposable
 				if (handedScript)
 					File.WriteAllText(Path.Combine(home, "lab.script"), "register name=unexpected kind=virtual-qemu platform=x86\n");
 
-				using var host = LabHost.Start(new LabOptions(home, 0, null, handedScript ? script : null, true, NoTemplateLibrary: true, NoPowerRegistry: true));
+				using var host = LabHost.Start(new LabOptions(home, 0, null, handedScript ? script : null, true, NoTemplateLibrary: true));
 				Assert.True(host.Completion.IsCompleted);
 				Assert.Empty(host.Devices.Devices);
 			}

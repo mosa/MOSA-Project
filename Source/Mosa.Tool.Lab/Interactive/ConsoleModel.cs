@@ -12,9 +12,9 @@ internal enum PaneFocus
 { Devices, Serial }
 
 internal enum ScreenColor
-{ Default, Green, Dim, Yellow, Cyan, Magenta, Red }
+{ Default, Green, Dim, Yellow, Cyan, Blue, Magenta, Red }
 
-internal sealed record LogEntry(DateTimeOffset Time, string Text, ScreenColor Color);
+internal sealed record LogEntry(DateTimeOffset Time, string Text, ScreenColor Color, string DeviceName = null);
 
 // A run whose record must be read, because no event carries what is needed.
 // Ending: the run is finishing, so its verdict is what is wanted.
@@ -51,6 +51,10 @@ internal sealed class DeviceView
 
 	public bool? Powered { get; set; }
 
+	public string PowerStage { get; set; } = "off";
+
+	public DateTimeOffset? PowerSince { get; set; }
+
 	// The state as of the last change check.
 	public string ShownState { get; set; }
 
@@ -58,6 +62,9 @@ internal sealed class DeviceView
 	{
 		get
 		{
+			if (PowerStage is "starting" or "stopping")
+				return PowerStage;
+
 			if (ServiceState is "disabled" or "absent" or "staged" or "off" or "idle")
 				return ServiceState;
 
@@ -208,9 +215,9 @@ internal sealed class ConsoleModel
 		}
 	}
 
-	public void AddLog(string text, ScreenColor color = ScreenColor.Default)
+	public void AddLog(string text, ScreenColor color = ScreenColor.Default, string deviceName = null)
 	{
-		Log.Add(new LogEntry(Clock(), text, color));
+		Log.Add(new LogEntry(Clock(), text, color, deviceName));
 
 		if (Log.Count > LogCapacity)
 			Log.RemoveAt(0);
@@ -233,6 +240,8 @@ internal sealed class ConsoleModel
 			device.LastRun = null;
 			device.LastResult = null;
 			device.Powered = null;
+			device.PowerStage = "off";
+			device.PowerSince = null;
 			device.GdbPort = null;
 			device.ShownState = null;
 		}
@@ -265,6 +274,26 @@ internal sealed class ConsoleModel
 	private static IEnumerable<Dictionary<string, string>> Rows(IEnumerable<string> lines)
 		=> lines.Where(line => line.StartsWith("# ", StringComparison.Ordinal)).Select(line => PairsOf(line[2..]));
 
+	private void ApplyPowerState(DeviceView device, string stage, string timestamp)
+	{
+		if (stage is not ("off" or "starting" or "on" or "stopping"))
+			return;
+
+		device.PowerStage = stage;
+		device.Powered = stage != "off";
+
+		if (stage == "off")
+		{
+			device.PowerSince = null;
+			return;
+		}
+
+		if (timestamp != null && DateTimeOffset.TryParse(timestamp, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var since))
+			device.PowerSince = since;
+		else if (stage == "starting" && device.PowerSince == null)
+			device.PowerSince = Clock();
+	}
+
 	// `list devices`: the registered devices, in registration order.
 	public void ApplyDeviceList(IEnumerable<string> lines)
 	{
@@ -279,6 +308,19 @@ internal sealed class ConsoleModel
 			device.Mac = row.GetValueOrDefault("mac");
 			device.Kind = row.GetValueOrDefault("kind");
 			device.Image = row.GetValueOrDefault("image") is { } image && image != "none" ? image : null;
+
+			if (row.TryGetValue("power-stage", out var stage))
+				ApplyPowerState(device, stage, row.GetValueOrDefault("power-since"));
+			else
+			{
+				var wasPowered = device.PowerStage != "off" || device.PowerSince.HasValue;
+				device.PowerStage = "off";
+				device.PowerSince = null;
+
+				if (wasPowered)
+					device.Powered = false;
+			}
+
 			SetServiceState(device, row.GetValueOrDefault("state"));
 			SetActivityWord(device, row.GetValueOrDefault("activity"));
 			devices.Add(device);
@@ -302,8 +344,8 @@ internal sealed class ConsoleModel
 				device.ActivityDescription = row.GetValueOrDefault("activity-description");
 			}
 
-			if (row.TryGetValue("power", out var power) && power is "on" or "off")
-				device.Powered = power == "on";
+			if (row.TryGetValue("power", out var power))
+				ApplyPowerState(device, power, row.GetValueOrDefault("power-since"));
 
 			if (row.TryGetValue("run", out var run))
 			{
@@ -322,8 +364,8 @@ internal sealed class ConsoleModel
 
 		foreach (var row in Rows(lines))
 		{
-			if (row.TryGetValue("power", out var power) && power is "on" or "off")
-				device.Powered = power == "on";
+			if (row.TryGetValue("power", out var power))
+				ApplyPowerState(device, power, row.GetValueOrDefault("power-since"));
 		}
 	}
 
@@ -383,6 +425,9 @@ internal sealed class ConsoleModel
 			if (row.TryGetValue("image", out var image))
 				device.Image = image;
 
+			if (row.TryGetValue("power-stage", out var stage))
+				ApplyPowerState(device, stage, row.GetValueOrDefault("power-since"));
+
 			if (row.TryGetValue("gdb", out var gdb) && int.TryParse(gdb[(gdb.LastIndexOf(':') + 1)..], out var port))
 				device.GdbPort = port;
 		}
@@ -417,7 +462,7 @@ internal sealed class ConsoleModel
 			return;
 
 		FinishRun(device, run, result);
-		AddLog($"{name}: run {run} finished: {result}", result == "PASS" ? ScreenColor.Green : ScreenColor.Red);
+		AddLog($"{name}: run {run} finished: {result}", result == "PASS" ? ScreenColor.Green : ScreenColor.Red, name);
 	}
 
 	// A line that arrived on its own: a feedback event or a run
@@ -434,7 +479,7 @@ internal sealed class ConsoleModel
 		if (name != null && text.StartsWith($"device={name} ", StringComparison.Ordinal))
 			text = $"{name}: {text[(name.Length + 8)..]}";
 
-		AddLog(text, ColorOf(line, pairs, isEvent));
+		AddLog(text, ColorOf(line, pairs, isEvent), name);
 
 		if (!isEvent)
 		{
@@ -472,11 +517,13 @@ internal sealed class ConsoleModel
 		}
 		else if (pairs.TryGetValue("power", out var power))
 		{
-			device.Powered = power == "on";
+			ApplyPowerState(device, power, pairs.GetValueOrDefault("power-since"));
 		}
 		else if (device.Kind == "virtual-qemu" && line.Contains(" child-exited ", StringComparison.Ordinal))
 		{
 			device.Powered = false;
+			device.PowerStage = "off";
+			device.PowerSince = null;
 		}
 		else if (pairs.TryGetValue("lease", out var lease))
 		{
@@ -510,7 +557,7 @@ internal sealed class ConsoleModel
 			|| (isEvent && (line.Contains(" child-exited ", StringComparison.Ordinal) || line.Contains(" check-failed ", StringComparison.Ordinal))))
 			return ScreenColor.Red;
 
-		if (pairs.GetValueOrDefault("result") == "PASS")
+		if ((line == "OK" || line.StartsWith("OK ", StringComparison.Ordinal)) || pairs.GetValueOrDefault("result") == "PASS")
 			return ScreenColor.Green;
 
 		return isEvent && (IsActivitySet(line, pairs) || pairs.GetValueOrDefault("activity") == "cleared")

@@ -118,6 +118,7 @@ public sealed class QemuRunTests : IDisposable
 			var reader = new StreamReader(client.GetStream());
 			var writer = new StreamWriter(client.GetStream()) { AutoFlush = true };
 			_ = await session.ReadLineAsync(reader);
+			var events = new List<string>();
 
 			async Task<string> Command(string line)
 			{
@@ -127,6 +128,12 @@ public sealed class QemuRunTests : IDisposable
 				{
 					var reply = await session.ReadLineAsync(reader);
 					Assert.NotNull(reply);
+
+					if (reply.StartsWith("* ", StringComparison.Ordinal))
+					{
+						events.Add(reply);
+						continue;
+					}
 
 					if (reply.StartsWith("OK") || reply.StartsWith("ERR"))
 						return reply;
@@ -138,10 +145,21 @@ public sealed class QemuRunTests : IDisposable
 			Assert.Equal("OK selected=qemu-t", await Command("select qemu-t"));
 			Assert.StartsWith("OK device=qemu-t image=", await Command($"file image={Channel.Quote(imagePath)} manifest={Channel.Quote(Path.Combine(Path.GetDirectoryName(imagePath), ImageManifest.FileName))}"));
 			Assert.Equal("OK device=qemu-t power=on", await Command("power on"));
-			Assert.True(host.Devices.Find("qemu-t").Qemu.IsRunning);
+			var device = host.Devices.Find("qemu-t");
+			Assert.True(device.Qemu.IsRunning);
+			Assert.Equal("on", device.PowerStage);
+			Assert.NotNull(device.PowerSince);
+			var startingEvent = events.FindIndex(line => line.Contains("power=starting method=qemu", StringComparison.Ordinal));
+			var onEvent = events.FindIndex(line => line.Contains("power=on method=qemu", StringComparison.Ordinal));
+			Assert.True(startingEvent >= 0 && onEvent > startingEvent, string.Join(Environment.NewLine, events));
+
 			Assert.StartsWith("ERR device-busy", await Command(Registration));
-			Assert.True(host.Devices.Find("qemu-t").Qemu.IsRunning);
+			Assert.True(device.Qemu.IsRunning);
 			Assert.Equal("OK device=qemu-t power=off", await Command("power off"));
+			Assert.Equal("off", device.PowerStage);
+			Assert.Null(device.PowerSince);
+			Assert.Contains(events, line => line.Contains("power=stopping method=qemu", StringComparison.Ordinal));
+			Assert.Contains(events, line => line.Contains("power=off method=qemu", StringComparison.Ordinal));
 			Assert.EndsWith("registered", await Command(Registration));
 		}
 		finally

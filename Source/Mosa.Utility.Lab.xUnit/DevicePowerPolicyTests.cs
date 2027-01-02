@@ -672,7 +672,7 @@ public sealed class DevicePowerPolicyTests : IDisposable
 
 		public void Restart()
 		{
-			Host = LabHost.Start(new LabOptions(Root, 0, null, null, true, NoPowerRegistry: true));
+			Host = LabHost.Start(new LabOptions(Root, 0, null, null, true));
 			Host.PowerClock = Clock;
 			Host.ShutdownTimeoutSeconds = 1;
 		}

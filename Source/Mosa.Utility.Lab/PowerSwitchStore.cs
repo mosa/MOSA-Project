@@ -2,6 +2,8 @@
 
 namespace Mosa.Utility.Lab;
 
+internal sealed record PowerSwitch(string Kind, string UrlOn, string UrlOff, string Name, string Address = null, string TokenOn = null, string TokenOff = null, int? Relay = null);
+
 internal sealed class PowerSwitchStore
 {
 	private static readonly HashSet<string> AllFields = new HashSet<string>(StringComparer.Ordinal)
@@ -234,6 +236,22 @@ internal sealed class PowerSwitchStore
 		var normalized = NormalizeFields(fields);
 		ValidateDefinition(name, normalized, false);
 		return CreatePowerSwitch(name, normalized);
+	}
+
+	internal static bool IsValid(PowerSwitch powerSwitch)
+	{
+		if (string.IsNullOrWhiteSpace(powerSwitch.Name))
+			return false;
+
+		return powerSwitch.Kind switch
+		{
+			"generic-webhook" => IsWebhookUrl(powerSwitch.UrlOn) && IsWebhookUrl(powerSwitch.UrlOff),
+			"ha-webhook" => SwitchPowerHardware.IsAddress(powerSwitch.Address, false)
+				&& !string.IsNullOrWhiteSpace(powerSwitch.TokenOn) && !string.IsNullOrWhiteSpace(powerSwitch.TokenOff),
+			"shelly-gen1" or "shelly-gen2" => SwitchPowerHardware.IsAddress(powerSwitch.Address, true) && powerSwitch.Relay.GetValueOrDefault() >= 0,
+			"tasmota" => SwitchPowerHardware.IsAddress(powerSwitch.Address, true) && powerSwitch.Relay.GetValueOrDefault(1) >= 1,
+			_ => false,
+		};
 	}
 
 	private static Dictionary<string, string> NormalizeFields(IReadOnlyDictionary<string, string> fields)

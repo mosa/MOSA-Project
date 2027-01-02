@@ -350,7 +350,7 @@ public sealed class InteractiveConsoleSerialTests : IDisposable
 			}
 
 			Assert.Equal($"mosa-lab-{host.InstanceId}-vm-1", QemuName());
-			Assert.Contains(owner.Execute("status"), line => line == "# device=vm state=leased power=on");
+			Assert.Contains(owner.Execute("status"), line => line.StartsWith("# device=vm state=leased power=on power-since=", StringComparison.Ordinal));
 
 			var laterUpdates = new ConcurrentQueue<Action>();
 			var later = new ConsoleModel("127.0.0.1", host.BoundPort);

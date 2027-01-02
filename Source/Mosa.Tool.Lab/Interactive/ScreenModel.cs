@@ -4,7 +4,7 @@ using System.Text;
 
 namespace Mosa.Tool.Lab;
 
-internal sealed record ScreenSpan(string Text, ScreenColor Color = ScreenColor.Default);
+internal sealed record ScreenSpan(string Text, ScreenColor Color = ScreenColor.Default, bool Bright = false);
 
 internal sealed record ScreenLine(IReadOnlyList<ScreenSpan> Spans, bool Reverse = false, bool Bold = false)
 {
@@ -22,9 +22,12 @@ internal static class ScreenModel
 {
 	private const int LogLines = 3;
 
+	private const int DeviceStateWidth = 8;
+	private const int PowerDurationWidth = 5;
+
 	private static readonly (char Key, string Action)[] DeviceKeys =
 	{
-		('n', "on"), ('o', "off"), ('y', "cycle"), ('c', "clone"), ('w', "wake"),
+		('o', "on"), ('f', "off"), ('y', "cycle"), ('c', "clone"), ('w', "wake"),
 		('d', "shutdown"), ('b', "reboot"), ('x', "reset"), ('r', "run"), ('a', "abort"), ('s', "refresh"),
 	};
 
@@ -169,21 +172,25 @@ internal static class ScreenModel
 	private static ScreenLine DeviceLine(ConsoleModel model, DeviceView device, int nameWidth)
 	{
 		var state = device.State;
+		var powerColor = state is "starting" or "stopping" ? ScreenColor.Yellow : ScreenColor.Default;
 
 		var spans = new List<ScreenSpan>
 		{
 			new ScreenSpan($"{(device.Name == model.SelectedName ? "▸" : " ")} {device.Name.PadRight(nameWidth)}  "),
-			new ScreenSpan(state.PadRight(8), state switch
+			new ScreenSpan(state.PadRight(DeviceStateWidth), state switch
 			{
 				"running" => ScreenColor.Green,
 				"off" or "idle" => ScreenColor.Dim,
-				"staged" => ScreenColor.Yellow,
+				"starting" or "stopping" or "staged" => ScreenColor.Yellow,
 				"failed" => ScreenColor.Red,
 				_ => ScreenColor.Default,
 			}),
 		};
 
-		var separator = " ";
+		var duration = device.PowerSince is { } since ? PowerDuration(model.Clock() - since) : "";
+		spans.Add(new ScreenSpan(" "));
+		spans.Add(new ScreenSpan(duration.PadRight(PowerDurationWidth), powerColor));
+		var separator = " · ";
 
 		void Add(string text, ScreenColor color = ScreenColor.Default)
 		{
@@ -195,12 +202,14 @@ internal static class ScreenModel
 		if (device.ActiveRun != null)
 		{
 			Add($"run {device.ActiveRun}");
-			Add(Elapsed(model.Clock() - device.RunStarted));
 			Add(device.OwnRun ? "this" : "other", device.OwnRun ? ScreenColor.Default : ScreenColor.Magenta);
 		}
 
 		if (device.Image != null)
-			Add($"image {device.Image}");
+		{
+			spans.Add(new ScreenSpan(separator));
+			spans.Add(new ScreenSpan(device.Image, ScreenColor.Cyan));
+		}
 
 		if (device.GdbPort != null)
 			Add($"gdb :{device.GdbPort}");
@@ -224,14 +233,21 @@ internal static class ScreenModel
 		return new ScreenLine(spans);
 	}
 
-	private static string Elapsed(TimeSpan elapsed)
+	private static string PowerDuration(TimeSpan elapsed)
 	{
 		if (elapsed < TimeSpan.Zero)
 			elapsed = TimeSpan.Zero;
 
-		return elapsed.TotalHours >= 1
-			? $"{(int)elapsed.TotalHours}:{elapsed.Minutes:D2}:{elapsed.Seconds:D2}"
-			: $"{elapsed.Minutes}:{elapsed.Seconds:D2}";
+		if (elapsed.TotalDays >= 1)
+			return $"{(int)elapsed.TotalDays}d {elapsed.Hours}h";
+
+		if (elapsed.TotalHours >= 1)
+			return $"{(int)elapsed.TotalHours}h {elapsed.Minutes}m";
+
+		if (elapsed.TotalMinutes >= 1)
+			return $"{(int)elapsed.TotalMinutes}m {elapsed.Seconds}s";
+
+		return $"{(int)elapsed.TotalSeconds}s";
 	}
 
 	private static ScreenLine SerialHeader(ConsoleModel model)
@@ -250,7 +266,7 @@ internal static class ScreenModel
 		{
 			new ScreenSpan(text, color),
 			serial.Following
-				? new ScreenSpan("live", color)
+				? new ScreenSpan("live", ScreenColor.Green, Bright: true)
 				: new ScreenSpan($"scrolled up · {serial.NewLines} new line{(serial.NewLines == 1 ? "" : "s")}", ScreenColor.Yellow),
 		});
 	}
@@ -264,7 +280,57 @@ internal static class ScreenModel
 		var first = Math.Max(bottom - rows + 1, 0);
 
 		for (var i = 0; i < rows; i++)
-			yield return first + i <= bottom ? ScreenLine.Of(serial[first + i]) : ScreenLine.Empty;
+			yield return first + i <= bottom ? RenderSerialLine(serial[first + i]) : ScreenLine.Empty;
+	}
+
+	private static ScreenLine RenderSerialLine(string text)
+	{
+		if (!TryGetLevelMarker(text, out var markerLength, out var level))
+			return ScreenLine.Of(text);
+
+		var markerColor = level switch
+		{
+			'T' or 'D' => ScreenColor.Blue,
+			'I' => ScreenColor.Green,
+			'W' => ScreenColor.Yellow,
+			'E' => ScreenColor.Red,
+			_ => ScreenColor.Default,
+		};
+		var textColor = level switch
+		{
+			'T' => ScreenColor.Dim,
+			'W' => ScreenColor.Yellow,
+			'E' => ScreenColor.Red,
+			_ => ScreenColor.Default,
+		};
+
+		return new ScreenLine(new[]
+		{
+			new ScreenSpan(text[..markerLength], markerColor),
+			new ScreenSpan(text[markerLength..], textColor, Bright: level == 'I'),
+		});
+	}
+
+	private static bool TryGetLevelMarker(string text, out int markerLength, out char level)
+	{
+		markerLength = 0;
+		level = '\0';
+
+		if (text.Length < 4 || text[0] != 'M')
+			return false;
+
+		var index = 1;
+
+		while (index < text.Length && char.IsAsciiDigit(text[index]))
+			index++;
+
+		if (index == 1 || index + 1 >= text.Length || text[index] != ' ' || text[index + 1] is not ('T' or 'D' or 'I' or 'W' or 'E'))
+			return false;
+
+		level = text[index + 1];
+		markerLength = index + 2;
+
+		return markerLength == text.Length || text[markerLength] == ' ';
 	}
 
 	private static IEnumerable<ScreenLine> RenderLog(ConsoleModel model, int rows)
@@ -280,12 +346,24 @@ internal static class ScreenModel
 			}
 
 			var entry = model.Log[i];
+			var spans = new List<ScreenSpan> { new ScreenSpan($"{entry.Time:HH:mm:ss} ", ScreenColor.Dim) };
 
-			yield return new ScreenLine(new[]
+			if (entry.DeviceName != null && entry.Text.StartsWith(entry.DeviceName + ": ", StringComparison.Ordinal))
 			{
-				new ScreenSpan($"{entry.Time:HH:mm:ss} ", ScreenColor.Dim),
-				new ScreenSpan(entry.Text, entry.Color),
-			});
+				spans.Add(new ScreenSpan(entry.DeviceName, ScreenColor.Cyan));
+				spans.Add(new ScreenSpan(entry.Text[(entry.DeviceName.Length)..], entry.Color));
+			}
+			else if (entry.DeviceName != null && entry.Text.IndexOf("device=" + entry.DeviceName, StringComparison.Ordinal) is var deviceIndex && deviceIndex >= 0)
+			{
+				var nameIndex = deviceIndex + "device=".Length;
+				spans.Add(new ScreenSpan(entry.Text[..nameIndex], entry.Color));
+				spans.Add(new ScreenSpan(entry.DeviceName, ScreenColor.Cyan));
+				spans.Add(new ScreenSpan(entry.Text[(nameIndex + entry.DeviceName.Length)..], entry.Color));
+			}
+			else
+				spans.Add(new ScreenSpan(entry.Text, entry.Color));
+
+			yield return new ScreenLine(spans);
 		}
 	}
 
@@ -307,38 +385,55 @@ internal static class ScreenModel
 			return ScreenLine.Of("Enter send · Esc close · ↑↓ history · ←→ Home End edit", ScreenColor.Dim);
 
 		var spans = new List<ScreenSpan>();
+		var selected = model.Selected;
 
-		if (model.Selected is { } selected)
+		if (selected != null)
 		{
-			spans.Add(new ScreenSpan(selected.Name, ScreenColor.Dim));
+			spans.Add(new ScreenSpan(selected.Name, ScreenColor.Cyan));
 
 			foreach (var (key, action) in DeviceKeys)
 			{
-				var index = action.IndexOf(key);
+				var index = action.IndexOf(key.ToString(), StringComparison.OrdinalIgnoreCase);
 
-				spans.Add(new ScreenSpan(" ", ScreenColor.Dim));
-
-				if (index < 0)
-				{
-					spans.Add(new ScreenSpan(key.ToString(), ScreenColor.Yellow));
-					spans.Add(new ScreenSpan($":{action}", ScreenColor.Dim));
-					continue;
-				}
-
-				if (index > 0)
-					spans.Add(new ScreenSpan(action[..index], ScreenColor.Dim));
-
-				spans.Add(new ScreenSpan(action[index].ToString(), ScreenColor.Yellow));
-
-				if (index + 1 < action.Length)
-					spans.Add(new ScreenSpan(action[(index + 1)..], ScreenColor.Dim));
+				if (index >= 0)
+					AddWord(action, index);
+				else
+					AddKeyAction(key, action);
 			}
-
-			spans.Add(new ScreenSpan("  ", ScreenColor.Dim));
 		}
 
-		spans.Add(new ScreenSpan("Q:quit  ?:help  /:command  Tab:pane", ScreenColor.Dim));
+		AddWord("quit", 0);
+		AddFixedKeyAction("?", "Help");
+		AddFixedKeyAction("/", "Command");
+		AddFixedKeyAction("Tab", "Pane");
 		return new ScreenLine(spans);
+
+		void AddWord(string word, int brightIndex)
+		{
+			AddSeparator();
+
+			for (var index = 0; index < word.Length; index++)
+				spans.Add(new ScreenSpan(word[index].ToString(), ScreenColor.Dim, index == brightIndex));
+		}
+
+		void AddKeyAction(char key, string action)
+		{
+			AddSeparator();
+			spans.Add(new ScreenSpan(key.ToString(), ScreenColor.Yellow, Bright: true));
+			spans.Add(new ScreenSpan(":" + char.ToUpperInvariant(action[0]) + action[1..], ScreenColor.Dim));
+		}
+
+		void AddFixedKeyAction(string key, string action)
+		{
+			AddSeparator();
+			spans.Add(new ScreenSpan(key + ":" + action, ScreenColor.Dim));
+		}
+
+		void AddSeparator()
+		{
+			if (spans.Count > 0)
+				spans.Add(new ScreenSpan(" ", ScreenColor.Dim));
+		}
 	}
 
 	// Strips control characters and cuts the line to the width.
