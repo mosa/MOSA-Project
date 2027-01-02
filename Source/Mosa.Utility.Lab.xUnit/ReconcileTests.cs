@@ -12,7 +12,7 @@ public class ReconcileTests
 	[Fact]
 	public void DevicePlatformIsPreservedOnConfigSave()
 	{
-		var home = Path.GetFullPath("MosaLabMigration-" + Guid.NewGuid().ToString("N"));
+		var home = Path.Combine(Path.GetTempPath(), "MosaLabMigration-" + Guid.NewGuid().ToString("N"));
 		var deviceFolder = Path.Combine(home, "52-54-00-aa-00-01-qemu-o");
 		Directory.CreateDirectory(deviceFolder);
 		var path = Path.Combine(deviceFolder, "device.txt");

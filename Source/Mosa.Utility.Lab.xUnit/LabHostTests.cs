@@ -1,11 +1,19 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
+using Mosa.TestSupport;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Mosa.Utility.Lab.xUnit;
 
-public class LabHostTests
+public sealed class LabHostTests : IDisposable
 {
+	private readonly SocketTestSession session;
+
+	public LabHostTests(ITestOutputHelper output) => session = new SocketTestSession(output.WriteLine);
+
+	public void Dispose() => session.DisposeAsync().AsTask().GetAwaiter().GetResult();
+
 	[Fact]
 	public void UdpPortIsReservedBeforeTcpBinds()
 	{
@@ -203,18 +211,31 @@ public class LabHostTests
 		{
 			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true));
 			var port = host.BoundPort;
-			using var requester = new System.Net.Sockets.TcpClient("127.0.0.1", port);
-			using var observer = new System.Net.Sockets.TcpClient("127.0.0.1", port);
+			using var requester = new System.Net.Sockets.TcpClient();
+			await session.ConnectLabAsync(requester, port);
+			using var observer = new System.Net.Sockets.TcpClient();
+			await session.ConnectLabAsync(observer, port);
 			using var reader = new StreamReader(requester.GetStream());
 			using var writer = new StreamWriter(requester.GetStream()) { AutoFlush = true };
 			using var observerReader = new StreamReader(observer.GetStream());
-			Assert.StartsWith("* lab ready", await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
-			Assert.StartsWith("* lab ready", await observerReader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
+			Assert.StartsWith("* lab ready", await session.ReadLineAsync(reader));
+			Assert.StartsWith("* lab ready", await session.ReadLineAsync(observerReader));
 
 			async Task<string> Command(string line)
 			{
-				await writer.WriteLineAsync(line);
-				return await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5));
+				await session.WriteLineAsync(writer, line);
+				return await NextLine(reader);
+			}
+
+			async Task<string> NextLine(StreamReader source)
+			{
+				while (true)
+				{
+					var next = await session.ReadLineAsync(source);
+
+					if (next == null || (!next.Contains(" device-changed ") && !next.EndsWith(" lease=granted")))
+						return next;
+				}
 			}
 
 			Assert.StartsWith("OK", await Command("register name=vm kind=virtual-qemu platform=x86"));
@@ -223,8 +244,8 @@ public class LabHostTests
 			Assert.StartsWith("ERR bad-command", await Command("shutdown unexpected"));
 			Assert.False(host.Completion.IsCompleted);
 			Assert.Equal("OK lab shutting-down", await Command("shutdown"));
-			Assert.Equal("* lab shutting-down", await observerReader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
-			await host.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+			Assert.Equal("* lab shutting-down", await NextLine(observerReader));
+			await session.RunAsync("lab shutdown", token => host.Completion.WaitAsync(token));
 			host.Dispose();
 			Assert.Null(new LabHome(home).LoadInstanceRecord());
 
@@ -249,12 +270,13 @@ public class LabHostTests
 		try
 		{
 			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true));
-			using var client = new System.Net.Sockets.TcpClient("127.0.0.1", host.BoundPort);
+			using var client = new System.Net.Sockets.TcpClient();
+			await session.ConnectLabAsync(client, host.BoundPort);
 			using var reader = new StreamReader(client.GetStream());
 			using var writer = new StreamWriter(client.GetStream()) { AutoFlush = true };
-			Assert.StartsWith("* lab ready", await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
-			await writer.WriteLineAsync(command);
-			Assert.StartsWith("ERR unknown-command", await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
+			Assert.StartsWith("* lab ready", await session.ReadLineAsync(reader));
+			await session.WriteLineAsync(writer, command);
+			Assert.StartsWith("ERR unknown-command", await session.ReadLineAsync(reader));
 			Assert.False(host.Completion.IsCompleted);
 		}
 		finally
@@ -328,7 +350,8 @@ public class LabHostTests
 
 			using var host = LabHost.Start(new LabOptions(home, 0, null, script, true), listening =>
 			{
-				using var client = new System.Net.Sockets.TcpClient("127.0.0.1", listening.BoundPort);
+				using var client = new System.Net.Sockets.TcpClient();
+				session.ConnectLabAsync(client, listening.BoundPort).GetAwaiter().GetResult();
 				Assert.True(client.Connected);
 				Assert.Empty(listening.Devices.Devices);
 				called = true;

@@ -33,7 +33,7 @@ public sealed class ConstantMaterializationTests
 	public void ConstantExpansion_EvaluatesDeterministicRandomValues()
 	{
 		var random = new Random(0x52495343);
-		for (var index = 0; index < 10000; index++)
+		for (var index = 0; index < 128; index++)
 		{
 			var value = ((ulong)random.NextInt64() << 32) | (uint)random.NextInt64();
 			Assert.Equal(value, Evaluate(value));

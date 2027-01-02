@@ -66,7 +66,8 @@ public sealed class DeviceRegistry
 		}
 	}
 
-	public Device Register(DeviceConfig config)
+	// The owner, if any, is set before the device becomes visible.
+	public Device Register(DeviceConfig config, Session owner = null)
 	{
 		lock (registryLock)
 		{
@@ -78,9 +79,75 @@ public sealed class DeviceRegistry
 
 			var device = new Device(folder, registryLock);
 			device.Load();
+
+			if (owner != null)
+				device.TryAcquireLease(owner, out _);
+
 			devices.Add(device);
 			return device;
 		}
+	}
+
+	// Clone (protocol 3.8): the source's configuration and filed image
+	// under a new name and MAC. The source's MAC is never inherited.
+	// powerDevice is the source's effective switch mapping, which may
+	// be keyed to its MAC rather than written in its device.txt.
+	public Device Clone(Device source, string name, string mac, string powerDevice)
+	{
+		lock (registryLock)
+		{
+			ArgumentNullException.ThrowIfNull(source);
+
+			var sourceConfig = source.Config
+				?? throw new LabException("bad-config", source.ConfigError ?? "The device has no usable configuration.");
+
+			if (Find(name) != null)
+				throw new LabException("already-registered", $"Device name {name} is already registered.");
+
+			if (mac == null)
+			{
+				if (sourceConfig.Kind != "virtual-qemu")
+					throw new LabException("bad-value", "clone requires mac= (only a kind=virtual-qemu source may omit it).");
+
+				mac = AssignMac();
+			}
+
+			if (Find(mac) != null)
+				throw new LabException("already-registered", $"MAC {mac} is already registered.");
+
+			var folder = home.DeviceFolder(mac, name);
+
+			if (Directory.Exists(folder))
+				throw new LabException("bad-value", $"Folder {Path.GetFileName(folder)} already exists; run cleanup first.");
+
+			try
+			{
+				Directory.CreateDirectory(folder);
+
+				if (Directory.Exists(source.ImageFolder))
+					CopyFolder(source.ImageFolder, Path.Combine(folder, "image"));
+
+				return Register(sourceConfig with { Name = name, Mac = mac, PowerDevice = powerDevice });
+			}
+			catch
+			{
+				if (Directory.Exists(folder))
+					Directory.Delete(folder, true);
+
+				throw;
+			}
+		}
+	}
+
+	private static void CopyFolder(string source, string destination)
+	{
+		Directory.CreateDirectory(destination);
+
+		foreach (var file in Directory.EnumerateFiles(source))
+			File.Copy(file, Path.Combine(destination, Path.GetFileName(file)));
+
+		foreach (var folder in Directory.EnumerateDirectories(source))
+			CopyFolder(folder, Path.Combine(destination, Path.GetFileName(folder)));
 	}
 
 	public void Unregister(Device device)
@@ -102,13 +169,14 @@ public sealed class DeviceRegistry
 		}
 	}
 
-	public bool TryUnregisterIdle(Device device)
+	// Removes a device that is not running and that no other session owns.
+	public bool TryUnregisterIdle(Device device, Session session = null)
 	{
 		lock (registryLock)
 		{
 			lock (device.LeaseLock)
 			{
-				if (!devices.Contains(device) || device.IsLeased || device.ActiveRun != null || (device.Qemu != null && device.Qemu.IsRunning))
+				if (!devices.Contains(device) || device.BusyDetail(session) != null || device.ActiveRun != null || (device.Qemu != null && device.Qemu.IsRunning))
 					return false;
 
 				Unregister(device);
@@ -117,7 +185,7 @@ public sealed class DeviceRegistry
 		}
 	}
 
-	public IReadOnlyList<Device> UnregisterCategory(string category)
+	public IReadOnlyList<Device> UnregisterCategory(string category, Session session = null)
 	{
 		lock (registryLock)
 		{
@@ -137,7 +205,7 @@ public sealed class DeviceRegistry
 					_ => false,
 				};
 
-				if (matches && TryUnregisterIdle(device))
+				if (matches && TryUnregisterIdle(device, session))
 					removed.Add(device);
 			}
 

@@ -2,15 +2,23 @@
 
 using System.Net;
 using System.Net.Sockets;
+using Mosa.TestSupport;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Mosa.Utility.Lab.xUnit;
 
-public class StartupReadinessTests
+public sealed class StartupReadinessTests : IDisposable
 {
+	private readonly SocketTestSession session;
+
+	public StartupReadinessTests(ITestOutputHelper output) => session = new SocketTestSession(output.WriteLine);
+
+	public void Dispose() => session.DisposeAsync().AsTask().GetAwaiter().GetResult();
+
 	private static string CreateHome()
 	{
-		var home = Path.Combine(Directory.GetCurrentDirectory(), "lab-startup-tests-" + Guid.NewGuid().ToString("N"));
+		var home = Path.Combine(Path.GetTempPath(), "lab-startup-tests-" + Guid.NewGuid().ToString("N"));
 		Directory.CreateDirectory(home);
 		return home;
 	}
@@ -26,17 +34,17 @@ public class StartupReadinessTests
 			File.WriteAllText(Path.Combine(home, "lab.script"), "register name=ready-vm kind=virtual-qemu platform=x86\n");
 			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true), listening =>
 			{
-				client.Connect(IPAddress.Loopback, listening.BoundPort);
+				session.ConnectLabAsync(client, listening.BoundPort).GetAwaiter().GetResult();
 				Assert.True(client.Connected);
 				Assert.Empty(listening.Devices.Devices);
 				Assert.Equal(0, client.Available);
-				client.GetStream().Write(System.Text.Encoding.UTF8.GetBytes("list devices\n"));
+				session.RunAsync("queued command send", token => client.GetStream().WriteAsync(System.Text.Encoding.UTF8.GetBytes("list devices\n"), token).AsTask()).GetAwaiter().GetResult();
 			});
 
 			using var reader = new StreamReader(client.GetStream());
-			Assert.StartsWith("* lab ready", await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
-			Assert.Contains("ready-vm", await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
-			Assert.StartsWith("OK", await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
+			Assert.StartsWith("* lab ready", await session.ReadLineAsync(reader));
+			Assert.Contains("ready-vm", await session.ReadLineAsync(reader));
+			Assert.StartsWith("OK", await session.ReadLineAsync(reader));
 			Assert.NotNull(host.Devices.Find("ready-vm"));
 		}
 		finally
@@ -61,7 +69,7 @@ public class StartupReadinessTests
 				File.WriteAllText(Path.Combine(home, "lab.script"), "register name=unexpected kind=virtual-qemu platform=x86\n");
 
 			using var host = LabHost.Start(new LabOptions(home, 0, null, handedScript ? script : null, true), listening =>
-				client.Connect(IPAddress.Loopback, listening.BoundPort));
+				session.ConnectLabAsync(client, listening.BoundPort).GetAwaiter().GetResult());
 
 			Assert.True(host.Completion.IsCompleted);
 			Assert.Empty(host.Devices.Devices);

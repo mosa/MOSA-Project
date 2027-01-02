@@ -20,9 +20,6 @@ public sealed partial class CommandDispatcher
 
 	public async Task ExecuteAsync(Session session, string line)
 	{
-		// A lapse is observed before this command could renew the lease.
-		host.ExpireActivities();
-
 		try
 		{
 			await ExecuteCoreAsync(session, line);
@@ -35,12 +32,6 @@ public sealed partial class CommandDispatcher
 		{
 			session.SendLine($"ERR internal {exception.Message}");
 		}
-
-		// Any command from the holding session is lease activity.
-		foreach (var device in host.Devices.Devices)
-			device.TouchLease(session);
-
-		host.ExpireActivities();
 	}
 
 	private async Task ExecuteCoreAsync(Session session, string line)
@@ -132,6 +123,11 @@ public sealed partial class CommandDispatcher
 
 				Channel.ParsePairs(tokens, 1, pairs, bare);
 				Register(session, pairs, bare);
+				return;
+
+			case "clone":
+				Channel.ParsePairs(tokens, 1, pairs, bare);
+				Clone(session, pairs, bare);
 				return;
 
 			case "config":
@@ -343,10 +339,46 @@ public sealed partial class CommandDispatcher
 		return session.Selected ?? throw new LabException("no-target", "No target: select a device or pass device=<selector>.");
 	}
 
+	// Every mutating command passes here; on an unowned device it claims ownership.
 	private void RequireLease(Session session, Device device)
 	{
-		if (!device.TryAcquireLease(session, false, out var busyDetail))
+		var claims = device.Owner != session;
+
+		if (!device.TryAcquireLease(session, out var busyDetail))
 			throw new LabException("device-busy", busyDetail);
+
+		if (claims)
+			SendLeaseGranted(session, device);
+	}
+
+	// All or nothing: a refused command claims none of its targets.
+	private void RequireLeases(Session session, IReadOnlyList<Device> devices)
+	{
+		var claimed = new List<Device>();
+
+		foreach (var device in devices)
+		{
+			var claims = device.Owner != session;
+
+			if (!device.TryAcquireLease(session, out var busyDetail))
+			{
+				foreach (var taken in claimed)
+					taken.ReleaseLease(session);
+
+				throw new LabException("device-busy", busyDetail);
+			}
+
+			if (claims)
+				claimed.Add(device);
+		}
+
+		foreach (var device in claimed)
+			SendLeaseGranted(session, device);
+	}
+
+	private static void SendLeaseGranted(Session session, Device device)
+	{
+		session.SendLine($"* device={device.Name} lease=granted");
 	}
 
 	private void ActivityCommand(Session session, Dictionary<string, string> pairs, List<string> bare)
@@ -390,9 +422,6 @@ public sealed partial class CommandDispatcher
 			return;
 		}
 
-		if (session.Selected != null && session.Selected.Name != selector)
-			session.Selected.ReleaseSelectionLease(session);
-
 		if (selector == "none")
 		{
 			session.Selected = null;
@@ -402,11 +431,8 @@ public sealed partial class CommandDispatcher
 
 		var device = host.Devices.Find(selector) ?? throw new LabException("unknown-device", $"No device matches \"{selector}\".");
 
+		// A pointer only: selecting never claims (protocol 2.5).
 		session.Selected = device;
-
-		// Selecting a free device takes its lease; selecting one
-		// another session holds is a pointer only (protocol 2.5).
-		device.TryAcquireLease(session, true, out _);
 
 		session.SendLine($"OK selected={selector}");
 	}
@@ -1037,7 +1063,9 @@ public sealed partial class CommandDispatcher
 
 		if (existing != null && replace)
 		{
-			RequireLease(session, existing);
+			// Claimed so no other session can take it while it is replaced.
+			if (!existing.TryAcquireLease(session, out var busyDetail))
+				throw new LabException("device-busy", busyDetail);
 
 			if (existing.ActiveRun != null || (existing.Qemu != null && existing.Qemu.IsRunning))
 				throw new LabException("device-busy", $"device {existing.Name} is running; stop it before overriding registration.");
@@ -1064,8 +1092,33 @@ public sealed partial class CommandDispatcher
 		if (ifMissing && host.Devices.Find(nameText) != null)
 			throw new LabException("already-registered", $"Device name {nameText} is already registered with a different MAC.");
 
-		var device = host.Devices.Register(config);
+		var device = host.Devices.Register(config, session);
+		SendLeaseGranted(session, device);
+		host.SendDeviceChanged(device.Name, "registered");
 		session.SendLine($"OK device={device.Name} mac={device.Mac} registered");
+	}
+
+	private void Clone(Session session, Dictionary<string, string> pairs, List<string> bare)
+	{
+		if (bare.Count > 0 || pairs.Keys.Any(key => key is not ("device" or "name" or "mac")))
+			throw new LabException("bad-command", "clone takes [device=<selector>] name=<name> [mac=<mac>].");
+
+		var source = RequireTarget(session, pairs);
+
+		if (!pairs.TryGetValue("name", out var name) || name.Length == 0)
+			throw new LabException("bad-command", "clone requires name=<name>.");
+
+		if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+			throw new LabException("bad-value", $"name \"{name}\" is not usable as a device folder name.");
+
+		string mac = null;
+
+		if (pairs.TryGetValue("mac", out var macText))
+			mac = MacAddress.Normalize(macText) ?? throw new LabException("bad-value", $"mac \"{macText}\" is not a MAC address.");
+
+		var device = host.Devices.Clone(source, name, mac, host.PowerSwitchAssociation(source.Config));
+		host.SendDeviceChanged(device.Name, "registered");
+		session.SendLine($"OK device={device.Name} mac={device.Mac} cloned-from={source.Name}");
 	}
 
 	private void Config(Session session, Dictionary<string, string> pairs)
@@ -1079,8 +1132,7 @@ public sealed partial class CommandDispatcher
 			{
 				var targets = host.Devices.Devices.Where(device => host.PowerSwitchAssociation(device.Config) != null).ToArray();
 
-				foreach (var target in targets)
-					RequireLease(session, target);
+				RequireLeases(session, targets);
 
 				foreach (var target in targets)
 				{
@@ -1088,6 +1140,7 @@ public sealed partial class CommandDispatcher
 						target.ApplyConfig(target.Config with { PowerDevice = null });
 
 					host.PowerSwitches.ForgetAssociation(target.Mac);
+					host.SendDeviceChanged(target.Name, "config");
 					session.SendLine($"# device={target.Name} power-device=none");
 				}
 
@@ -1148,6 +1201,7 @@ public sealed partial class CommandDispatcher
 
 		// The folder suffix follows name= when the device is idle.
 		host.Devices.RenameFolderIfIdle(device);
+		host.SendDeviceChanged(device.Name, "config");
 
 		session.SendLine($"OK device={device.Name} updated keys={string.Join(",", keys)}");
 	}
@@ -1164,13 +1218,7 @@ public sealed partial class CommandDispatcher
 					host.Config.KeepRuns = keepRuns;
 					break;
 
-				case "lease-inactivity-minutes" when int.TryParse(pair.Value, out var minutes) && minutes > 0:
-					host.Config.LeaseInactivityMinutes = minutes;
-					host.ApplyLeaseWindow();
-					break;
-
 				case "keep-runs":
-				case "lease-inactivity-minutes":
 					throw new LabException("bad-value", $"Bad value for {pair.Key}: \"{pair.Value}\".");
 
 				default:
@@ -1204,10 +1252,11 @@ public sealed partial class CommandDispatcher
 		switch (command)
 		{
 			case "unregister":
-				if (!host.Devices.TryUnregisterIdle(device))
-					throw new LabException("device-busy", $"device {device.Name} is leased or running.");
+				if (!host.Devices.TryUnregisterIdle(device, session))
+					throw new LabException("device-busy", device.BusyDetail(session) ?? $"device {device.Name} is running.");
 
 				host.ForgetDevice(device);
+				host.SendDeviceChanged(device.Name, "unregistered");
 
 				session.SendLine($"OK device={device.Name} unregistered");
 				return;
@@ -1240,6 +1289,7 @@ public sealed partial class CommandDispatcher
 						throw new LabException("bad-value", error);
 
 					device.ApplyConfig(config);
+					host.SendDeviceChanged(device.Name, enabled ? "enabled" : "disabled");
 				}
 
 				session.SendLine($"OK device={device.Name} enabled={(enabled ? "true" : "false")}");
@@ -1254,6 +1304,9 @@ public sealed partial class CommandDispatcher
 		foreach (var device in host.Devices.Devices)
 		{
 			var line = $"# device={device.Name} state={DeviceState(device)}";
+
+			if (device.Config?.Kind == "virtual-qemu")
+				line += $" power={(device.Qemu?.IsRunning == true ? "on" : "off")}";
 
 			if (device.Activity is { } activity)
 			{
@@ -1298,11 +1351,12 @@ public sealed partial class CommandDispatcher
 
 	private void UnregisterCategory(Session session, string category)
 	{
-		var removed = host.Devices.UnregisterCategory(category);
+		var removed = host.Devices.UnregisterCategory(category, session);
 
 		foreach (var device in removed)
 		{
 			host.ForgetDevice(device);
+			host.SendDeviceChanged(device.Name, "unregistered");
 			session.SendLine($"# device={device.Name} unregistered");
 		}
 
@@ -1347,7 +1401,7 @@ public sealed partial class CommandDispatcher
 		RequireLease(session, device);
 
 		if (device.ActiveRun != null)
-			throw new LabException("device-busy", $"device {device.Name} is already running run {device.ActiveRun.Id}.");
+			throw new LabException("device-busy", $"device {device.Name} is already running run={device.ActiveRun.Id}.");
 
 		if (pairs.TryGetValue("serial", out var mode))
 		{
@@ -1389,8 +1443,8 @@ public sealed partial class CommandDispatcher
 			run = device.ActiveRun ?? throw new LabException("unknown-run", $"Device {device.Name} has no active run.");
 		}
 
-		if (run.Owner != session)
-			throw new LabException("device-busy", $"Run {run.Id} belongs to another session; abort needs its lease to have lapsed.");
+		if (run.Owner != session && !run.Owner.Ended)
+			throw new LabException("device-busy", $"run={run.Id} belongs to another session; only its owner aborts it while connected.");
 
 		host.AbortRun(run);
 		session.SendLine($"OK device={run.Device.Name} run={run.Id} aborting");
@@ -1427,8 +1481,7 @@ public sealed partial class CommandDispatcher
 		{
 			var targets = PowerPolicyTargets(session, pairs);
 
-			foreach (var device in targets)
-				RequireLease(session, device);
+			RequireLeases(session, targets);
 
 			foreach (var device in targets)
 			{
@@ -1457,8 +1510,7 @@ public sealed partial class CommandDispatcher
 		{
 			targets = PowerPolicyTargets(session, pairs);
 
-			foreach (var device in targets)
-				RequireLease(session, device);
+			RequireLeases(session, targets);
 
 			if (bare.Count == 2)
 			{
@@ -1658,9 +1710,10 @@ public sealed partial class CommandDispatcher
 	{
 		var device = RequireTarget(session, pairs);
 
+		RequireLease(session, device);
+
 		if (device.Config?.Kind == "virtual-qemu")
 		{
-			RequireLease(session, device);
 			await PowerOnQemuAsync(session, device);
 		}
 		else if (device.Config != null && device.Config.Wol)
@@ -1706,6 +1759,7 @@ public sealed partial class CommandDispatcher
 	private async Task GuestRebootAsync(Session session, Dictionary<string, string> pairs)
 	{
 		var device = RequireTarget(session, pairs);
+		RequireLease(session, device);
 		var timeout = pairs.TryGetValue("timeout", out var timeoutText) && int.TryParse(timeoutText, out var parsed) && parsed > 0 ? parsed : 30;
 
 		if (device.Config?.Kind == "virtual-qemu" && device.Qemu != null && device.Qemu.IsRunning)
@@ -1763,6 +1817,7 @@ public sealed partial class CommandDispatcher
 	private async Task GuestShutdownAsync(Session session, Dictionary<string, string> pairs)
 	{
 		var device = RequireTarget(session, pairs);
+		RequireLease(session, device);
 
 		var timeout = pairs.TryGetValue("timeout", out var timeoutText) && int.TryParse(timeoutText, out var parsed) && parsed > 0 ? parsed : 30;
 
@@ -1770,9 +1825,6 @@ public sealed partial class CommandDispatcher
 		{
 			if (device.ActiveRun != null)
 			{
-				if (device.ActiveRun.Owner != session)
-					throw new LabException("device-busy", $"device {device.Name} is running run {device.ActiveRun.Id} for another session.");
-
 				device.ActiveRun.GuestShutdown = true;
 
 				try
@@ -1827,9 +1879,6 @@ public sealed partial class CommandDispatcher
 		// with QEMU above.
 		if (device.ActiveRun != null && host.GuestBound(device))
 		{
-			if (device.ActiveRun.Owner != session)
-				throw new LabException("device-busy", $"device {device.Name} is running run {device.ActiveRun.Id} for another session.");
-
 			device.ActiveRun.GuestShutdown = true;
 
 			if (!host.SendGuestRequest(device, "shutdown"))
@@ -1866,12 +1915,17 @@ public sealed partial class CommandDispatcher
 			throw new LabException("bad-value", "serial needs mode=milestones, mode=hex, or mode=text.");
 
 		session.SetSerialMode(device, mode);
+
+		if (mode != "milestones" && device.Config?.Kind == "physical" && device.Config.Serial is { } serial && serial != "none")
+			host.EnsureSerialSource(device);
+
 		session.SendLine($"OK device={device.Name} serial-mode={mode}");
 	}
 
 	private void SendCommand(Session session, Dictionary<string, string> pairs, string tail)
 	{
 		var device = RequireTarget(session, pairs);
+		RequireLease(session, device);
 		var bytes = System.Text.Encoding.UTF8.GetBytes(ExpandEscapes(tail));
 
 		if (device.Qemu != null && device.Qemu.IsRunning)
@@ -1958,6 +2012,7 @@ public sealed partial class CommandDispatcher
 	private void QmpCommand(Session session, Dictionary<string, string> pairs, string tail)
 	{
 		var device = RequireTarget(session, pairs);
+		RequireLease(session, device);
 
 		if (device.Config?.Kind != "virtual-qemu" || device.Qemu == null || !device.Qemu.IsRunning)
 			throw Unsupported("qmp needs a running QEMU device");
@@ -2080,6 +2135,8 @@ public sealed partial class CommandDispatcher
 			"list devices [state=<s>]        list registered devices",
 			"show [device=<sel>]             device metadata (and image, when filed)",
 			"register [device] <key>=<value>… [-override|if-missing=true]  register, replace, or reuse a device",
+			"clone [device=<sel>] name=<name> [mac=<mac>]  copy a device's configuration and filed image",
+
 			"file image=<path> [manifest=<path>] [device=<sel>]  file an image to a device",
 			"file kernel=<path> [device=<sel>]  create and file a system package",
 			"stage [device=<sel>|(<a>,<b>)] [image=<path>] [checks=<path>]  stage the instance copy",

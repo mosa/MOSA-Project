@@ -3,13 +3,21 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Threading.Channels;
+using Mosa.TestSupport;
 using Mosa.Tool.Lab;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Mosa.Utility.Lab.xUnit;
 
-public class ConnectConsoleTests
+public sealed class ConnectConsoleTests : IDisposable
 {
+	private readonly SocketTestSession session;
+
+	public ConnectConsoleTests(ITestOutputHelper output) => session = new SocketTestSession(output.WriteLine);
+
+	public void Dispose() => session.DisposeAsync().AsTask().GetAwaiter().GetResult();
+
 	private sealed class Input : TextReader
 	{
 		private readonly Channel<string> lines = System.Threading.Channels.Channel.CreateUnbounded<string>();
@@ -41,18 +49,12 @@ public class ConnectConsoleTests
 		}
 	}
 
-	private static async Task WaitFor(Func<bool> predicate)
-	{
-		var deadline = DateTime.UtcNow.AddSeconds(5);
-
-		while (!predicate())
+	private Task WaitFor(Func<bool> predicate)
+		=> session.RunAsync("console state", async token =>
 		{
-			if (DateTime.UtcNow >= deadline)
-				throw new TimeoutException("Timed out waiting for console state.");
-
-			await Task.Delay(20);
-		}
-	}
+			while (!predicate())
+				await Task.Delay(20, token);
+		});
 
 	[Theory]
 	[InlineData(true)]
@@ -82,11 +84,12 @@ public class ConnectConsoleTests
 			var output = new Output();
 			using var console = new InteractiveConnection("127.0.0.1", port, true, input, output, value => value, _ => true, () => null, TimeSpan.FromMilliseconds(50));
 			var running = console.RunAsync();
-			using var socket = await listener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(5));
-			await socket.GetStream().WriteAsync(System.Text.Encoding.UTF8.GetBytes("* lab ready\n"));
+			using var socket = await session.AcceptAsync(listener);
+			session.Log($"[Test] Peer connected on {listener.LocalEndpoint}.");
+			await session.RunAsync("greeting send", token => socket.GetStream().WriteAsync(System.Text.Encoding.UTF8.GetBytes("* lab ready\n"), token).AsTask());
 			await WaitFor(() => output.ToString().Contains("(connected)"));
 			socket.Dispose();
-			Assert.Equal(1, await running.WaitAsync(TimeSpan.FromSeconds(5)));
+			Assert.Equal(1, await session.RunAsync("running completion", token => running.WaitAsync(token)));
 			Assert.Contains("connection dropped", output.ToString());
 		}
 		finally
@@ -116,16 +119,16 @@ public class ConnectConsoleTests
 		try
 		{
 			Assert.NotNull(process);
-			using (var socket = await listener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(10)))
+			using (var socket = await session.AcceptAsync(listener))
 			using (var writer = new StreamWriter(socket.GetStream()) { AutoFlush = true })
 			{
-				await writer.WriteLineAsync("* lab ready");
+				await session.WriteLineAsync(writer, "* lab ready");
 				await Task.Delay(100);
 			}
 
-			await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+			await session.RunAsync("console process exit", token => process.WaitForExitAsync(token));
 			Assert.Equal(1, process.ExitCode);
-			Assert.Contains("connection dropped", await process.StandardOutput.ReadToEndAsync());
+			Assert.Contains("connection dropped", await session.RunAsync("console output", token => process.StandardOutput.ReadToEndAsync(token)));
 		}
 		finally
 		{
@@ -152,14 +155,14 @@ public class ConnectConsoleTests
 
 		try
 		{
-			using (var first = await listener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(5)))
+			using (var first = await session.AcceptAsync(listener))
 			{
 				var firstReader = new StreamReader(first.GetStream());
 				var firstWriter = new StreamWriter(first.GetStream()) { AutoFlush = true };
-				await firstWriter.WriteLineAsync("* lab ready");
+				await session.WriteLineAsync(firstWriter, "* lab ready");
 				input.Send("select vm");
-				Assert.Equal("select vm", await firstReader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
-				await firstWriter.WriteLineAsync("OK selected=vm");
+				Assert.Equal("select vm", await session.ReadLineAsync(firstReader));
+				await session.WriteLineAsync(firstWriter, "OK selected=vm");
 				await WaitFor(() => selected == "vm");
 				listener.Stop();
 			}
@@ -170,17 +173,18 @@ public class ConnectConsoleTests
 
 			listener = new TcpListener(IPAddress.Loopback, port);
 			listener.Start();
-			using var second = await listener.AcceptTcpClientAsync().WaitAsync(TimeSpan.FromSeconds(5));
+			using var second = await session.AcceptAsync(listener);
+			session.Log($"[Test] Peer connected on {listener.LocalEndpoint}.");
 			var reader = new StreamReader(second.GetStream());
 			var writer = new StreamWriter(second.GetStream()) { AutoFlush = true };
-			await writer.WriteLineAsync("* lab ready");
-			Assert.Equal("select vm", await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
-			await writer.WriteLineAsync("OK selected=vm");
+			await session.WriteLineAsync(writer, "* lab ready");
+			Assert.Equal("select vm", await session.ReadLineAsync(reader));
+			await session.WriteLineAsync(writer, "OK selected=vm");
 			input.Send("status");
-			Assert.Equal("status", await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
+			Assert.Equal("status", await session.ReadLineAsync(reader));
 			Assert.Contains("new session", output.ToString());
 			input.Send("q");
-			Assert.Equal(0, await running.WaitAsync(TimeSpan.FromSeconds(5)));
+			Assert.Equal(0, await session.RunAsync("running completion", token => running.WaitAsync(token)));
 		}
 		finally
 		{

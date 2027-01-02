@@ -121,8 +121,20 @@ public class ImageTests
 	[InlineData("x64", "riscv64", false)]
 	public void PlatformCeiling(string devicePlatform, string imagePlatform, bool expected)
 	{
-		var image = DeviceImage.FileInto(Path.Combine(Path.GetTempPath(), "MosaLabDev-" + Guid.NewGuid().ToString("N")), MakeLooseSource(imagePlatform), null);
-		Assert.Equal(expected, image.MatchesPlatform(devicePlatform));
+		var source = MakeLooseSource(imagePlatform);
+		var deviceFolder = Path.Combine(Path.GetTempPath(), "MosaLabDev-" + Guid.NewGuid().ToString("N"));
+
+		try
+		{
+			var image = DeviceImage.FileInto(deviceFolder, source, null);
+			Assert.Equal(expected, image.MatchesPlatform(devicePlatform));
+		}
+		finally
+		{
+			Directory.Delete(source, true);
+			if (Directory.Exists(deviceFolder))
+				Directory.Delete(deviceFolder, true);
+		}
 	}
 
 	[Theory]
@@ -130,7 +142,7 @@ public class ImageTests
 	[InlineData("arch=x86\nplatform=\n")]
 	public void ManifestRequiresPlatform(string values)
 	{
-		var folder = Path.GetFullPath("MosaLabManifest-" + Guid.NewGuid().ToString("N"));
+		var folder = Path.Combine(Path.GetTempPath(), "MosaLabManifest-" + Guid.NewGuid().ToString("N"));
 		Directory.CreateDirectory(folder);
 		var path = Path.Combine(folder, "manifest.txt");
 
@@ -150,7 +162,7 @@ public class ImageTests
 	[Fact]
 	public void PlatformMismatchIsRejectedBeforeStaging()
 	{
-		var root = Path.GetFullPath("MosaLabMismatch-" + Guid.NewGuid().ToString("N"));
+		var root = Path.Combine(Path.GetTempPath(), "MosaLabMismatch-" + Guid.NewGuid().ToString("N"));
 		var source = Path.Combine(root, "source");
 		var home = Path.Combine(root, "home");
 		Directory.CreateDirectory(source);
@@ -179,7 +191,7 @@ public class ImageTests
 	[InlineData("riscv64", "x64", false)]
 	public void RiscV64StagesOnlyOnRiscV64(string devicePlatform, string imagePlatform, bool accepted)
 	{
-		var root = Path.GetFullPath("MosaLabRiscV-" + Guid.NewGuid().ToString("N"));
+		var root = Path.Combine(Path.GetTempPath(), "MosaLabRiscV-" + Guid.NewGuid().ToString("N"));
 		var source = Path.Combine(root, "source");
 		var home = Path.Combine(root, "home");
 		Directory.CreateDirectory(source);
@@ -213,7 +225,7 @@ public class ImageTests
 	[Fact]
 	public void BareKernelIsNotComposedForRiscV64()
 	{
-		var root = Path.GetFullPath("MosaLabRiscVBare-" + Guid.NewGuid().ToString("N"));
+		var root = Path.Combine(Path.GetTempPath(), "MosaLabRiscVBare-" + Guid.NewGuid().ToString("N"));
 		Directory.CreateDirectory(root);
 		var kernel = Path.Combine(root, "mosa.bin");
 		File.WriteAllText(kernel, "KERNEL");

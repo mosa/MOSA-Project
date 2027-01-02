@@ -9,7 +9,7 @@ internal static class Program
 {
 	internal const string DefaultHost = "127.0.0.1";
 
-	private static int Main(string[] args)
+	internal static int Main(string[] args)
 	{
 		if (args.Length > 0 && args[0] == "connect")
 			return ConnectClient.Run(args[1..]);
@@ -270,15 +270,19 @@ internal static class Program
 		}
 	}
 
-	private static async Task<int> RunScriptAsync(string host, int port, string script, IReadOnlyDictionary<string, string> variables)
+	internal static async Task<int> RunScriptAsync(string host, int port, string script, IReadOnlyDictionary<string, string> variables,
+		TimeSpan? startupWait = null, TimeSpan? connectionTimeout = null, TextWriter error = null)
 	{
 		var elapsed = System.Diagnostics.Stopwatch.StartNew();
+		var wait = startupWait ?? TimeSpan.FromSeconds(5);
+		var attemptTimeout = connectionTimeout ?? TimeSpan.FromSeconds(2);
+		error ??= Console.Error;
 
 		while (true)
 		{
 			try
 			{
-				using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+				using var timeout = new CancellationTokenSource(attemptTimeout);
 				using var client = await ConnectAsync(host, port, timeout.Token);
 				var stream = client.GetStream();
 				var greeting = await ScriptRunner.ReadConsoleGreetingAsync(stream, timeout.Token, Console.WriteLine);
@@ -286,9 +290,9 @@ internal static class Program
 			}
 			catch (Exception exception) when (exception is SocketException or OperationCanceledException or IOException or LabException)
 			{
-				if (elapsed.Elapsed >= TimeSpan.FromSeconds(5))
+				if (elapsed.Elapsed >= wait)
 				{
-					Console.Error.WriteLine($"ERR connection timed out: {exception.Message}");
+					error.WriteLine($"ERR connection timed out: {exception.Message}");
 					return 2;
 				}
 			}

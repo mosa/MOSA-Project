@@ -1,6 +1,7 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net.Sockets;
 using System.Text;
 using Mosa.Utility.Lab;
@@ -16,6 +17,7 @@ internal sealed class ConsoleSession : IDisposable
 
 	private static readonly TimeSpan RetryInterval = TimeSpan.FromSeconds(2);
 	private static readonly TimeSpan QueryDelay = TimeSpan.FromSeconds(1);
+	private static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(2.5);
 
 	private readonly ConsoleModel model;
 	private readonly KeyDispatcher keys;
@@ -23,16 +25,17 @@ internal sealed class ConsoleSession : IDisposable
 	private readonly BlockingCollection<Action> jobs = new BlockingCollection<Action>();
 	private readonly List<(DateTime Due, RunQuery Query, int Attempt)> queries = new List<(DateTime, RunQuery, int)>();
 	private readonly HashSet<string> followed = new HashSet<string>(StringComparer.Ordinal);
+	private readonly HashSet<string> serialFailed = new HashSet<string>(StringComparer.Ordinal);
 
 	private Thread worker;
 	private volatile LabClient client;
 	private volatile bool stopping;
 	private volatile string desired;
 	private string applied;
-	private DataBlock seed;
 	private bool synced;
 	private bool refreshQueued;
 	private DateTime nextRetry;
+	private long lastRefresh;
 
 	// The model is only touched from actions handed to post.
 	public ConsoleSession(ConsoleModel model, KeyDispatcher keys, Action<Action> post)
@@ -91,12 +94,20 @@ internal sealed class ConsoleSession : IDisposable
 	public void Refresh() => Enqueue(() =>
 	{
 		if (EnsureConnected())
+		{
+			followed.ExceptWith(serialFailed);
+			serialFailed.Clear();
 			Reload();
+		}
 		else
+		{
 			PostLog("ERR not-connected", ScreenColor.Red);
+		}
 	});
 
 	public void Send(string line, string device) => Enqueue(() => Execute(line, device));
+
+	public void Clone(string source) => Enqueue(() => ExecuteClone(source));
 
 	private void Enqueue(Action job)
 	{
@@ -110,6 +121,9 @@ internal sealed class ConsoleSession : IDisposable
 		{
 			if (client != null && !synced)
 				Guard(Sync);
+
+			if (client != null && synced && Stopwatch.GetElapsedTime(lastRefresh) >= RefreshInterval)
+				Guard(() => Reload());
 
 			if (jobs.TryTake(out var job, 100))
 				Guard(job);
@@ -151,6 +165,7 @@ internal sealed class ConsoleSession : IDisposable
 		applied = null;
 		queries.Clear();
 		followed.Clear();
+		serialFailed.Clear();
 		lost.Dispose();
 		nextRetry = DateTime.UtcNow + RetryInterval;
 
@@ -179,6 +194,7 @@ internal sealed class ConsoleSession : IDisposable
 		var instance = greeting.GetValueOrDefault("instance") ?? "?";
 
 		followed.Clear();
+		serialFailed.Clear();
 		applied = null;
 
 		post(() =>
@@ -200,10 +216,14 @@ internal sealed class ConsoleSession : IDisposable
 
 	private void Reload(bool allRuns = false)
 	{
+		lastRefresh = Stopwatch.GetTimestamp();
+
 		// Snapshots are posted as they arrive, so that a later event
 		// is never overwritten by an older reply.
-		var list = client.Execute("list devices", reply => post(() => model.ApplyDeviceList(reply)));
-		client.Execute("status", reply => post(() => model.ApplyStatus(reply)));
+		var list = client.Execute("list devices", reply => ApplySnapshot(reply, model.ApplyDeviceList));
+
+		if (list[^1].StartsWith("ERR", StringComparison.Ordinal))
+			return;
 
 		var rows = list.Where(line => line.StartsWith("# ", StringComparison.Ordinal))
 			.Select(line => ConsoleModel.PairsOf(line[2..]))
@@ -212,22 +232,57 @@ internal sealed class ConsoleSession : IDisposable
 
 		if (allRuns || rows.Any(row => row.GetValueOrDefault("state") == "running"))
 		{
-			client.Execute("list runs owner=any", reply => post(() => model.ApplyRuns(reply)));
+			client.Execute("list runs owner=any", reply => ApplySnapshot(reply, model.ApplyRuns));
 		}
 
 		foreach (var row in rows)
 		{
 			var name = row["device"];
 
-			if (!followed.Add(name))
+			if (followed.Contains(name))
 				continue;
 
 			var device = "device=" + Channel.Quote(name);
 
 			Show(name);
-			client.Execute($"follow {device}");
-			client.Execute($"serial {device} mode={(name == applied ? "text" : "milestones")}");
+			var follow = client.Execute($"follow {device}");
+
+			if (follow[^1].StartsWith("ERR", StringComparison.Ordinal))
+			{
+				PostLog(follow[^1], ScreenColor.Red);
+				continue;
+			}
+
+			if (row.GetValueOrDefault("kind") == "virtual-qemu")
+			{
+				client.Execute($"power {device} status", reply =>
+				{
+					if (reply[^1].StartsWith("ERR", StringComparison.Ordinal))
+						PostLog(reply[^1], ScreenColor.Red);
+					else
+						post(() => model.ApplyPowerStatus(name, reply));
+				});
+			}
+
+			var serial = client.Execute($"serial {device} mode=text");
+			followed.Add(name);
+
+			if (serial[^1].StartsWith("ERR", StringComparison.Ordinal))
+			{
+				serialFailed.Add(name);
+				PostLog(serial[^1], ScreenColor.Red);
+			}
 		}
+
+		client.Execute("status", reply => ApplySnapshot(reply, model.ApplyStatus));
+	}
+
+	private void ApplySnapshot(IReadOnlyList<string> reply, Action<IEnumerable<string>> apply)
+	{
+		if (reply[^1].StartsWith("ERR", StringComparison.Ordinal))
+			PostLog(reply[^1], ScreenColor.Red);
+		else
+			post(() => apply(reply));
 	}
 
 	private void Show(string name) => client.Execute("show device=" + Channel.Quote(name), reply =>
@@ -243,28 +298,15 @@ internal sealed class ConsoleSession : IDisposable
 		if (name == null || name == applied)
 			return;
 
-		if (applied != null)
-			client.Execute($"serial device={Channel.Quote(applied)} mode=milestones");
+		var reply = client.Execute($"select {Channel.Quote(name)}");
 
-		var device = "device=" + Channel.Quote(name);
-
-		client.Execute($"select {Channel.Quote(name)}");
-		client.Execute($"serial {device} mode=text");
-		applied = name;
-
-		seed = null;
-		client.Execute($"log {device}", reply =>
+		if (reply[^1].StartsWith("ERR", StringComparison.Ordinal))
 		{
-			var block = seed;
+			PostLog(reply[^1], ScreenColor.Red);
+			return;
+		}
 
-			if (block == null)
-				return;
-
-			var run = block.Run ?? ConsoleModel.PairsOf(reply[^1]).GetValueOrDefault("run");
-			var text = Encoding.UTF8.GetString(block.Payload);
-
-			post(() => model.ScrollbackFor(name).Replace(run, text));
-		});
+		applied = name;
 	}
 
 	private void Execute(string line, string selected)
@@ -287,6 +329,29 @@ internal sealed class ConsoleSession : IDisposable
 		}
 
 		client.Execute(line, reply => post(() => ApplyReply(line, tokens, selected, reply)));
+
+		Reload();
+	}
+
+	private void ExecuteClone(string source)
+	{
+		if (!EnsureConnected())
+		{
+			PostLog("ERR not-connected", ScreenColor.Red);
+			return;
+		}
+
+		var taken = client.Execute("list devices")
+			.Where(line => line.StartsWith("# ", StringComparison.Ordinal))
+			.Select(line => ConsoleModel.PairsOf(line[2..]).GetValueOrDefault("device"))
+			.ToHashSet(StringComparer.Ordinal);
+
+		CloneNaming.Clone(source, taken, line =>
+		{
+			post(() => model.AddLog("> " + line));
+			var reply = client.Execute(line, lines => post(() => ApplyReply(line, Channel.Split(line), source, lines)));
+			return reply[^1];
+		});
 
 		Reload();
 	}
@@ -323,10 +388,18 @@ internal sealed class ConsoleSession : IDisposable
 	{
 		var query = model.ApplyLine(line);
 		var verdict = !line.StartsWith("* ", StringComparison.Ordinal);
-		var name = ConsoleModel.PairsOf(verdict ? line : line[2..]).GetValueOrDefault("device");
+		var pairs = ConsoleModel.PairsOf(verdict ? line : line[2..]);
+		var name = pairs.GetValueOrDefault("device");
 
 		if (query != null)
 			Enqueue(() => queries.Add((DateTime.UtcNow + QueryDelay, query, 1)));
+
+		if (!verdict && name != null && line.Contains(" device-changed ", StringComparison.Ordinal))
+		{
+			var change = pairs.GetValueOrDefault("change");
+			Enqueue(() => DeviceChanged(name, change));
+			return;
+		}
 
 		// Verdicts change leases, and an unknown name is a new registration.
 		if ((verdict || (name != null && model.Find(name) == null)) && !refreshQueued)
@@ -341,6 +414,30 @@ internal sealed class ConsoleSession : IDisposable
 			});
 		}
 	});
+
+	private void DeviceChanged(string name, string change)
+	{
+		// A replacement or configuration change may require serial setup again.
+		if (change is "registered" or "unregistered" or "config")
+		{
+			followed.Remove(name);
+			serialFailed.Remove(name);
+
+			if (applied == name && change is ("registered" or "unregistered"))
+				applied = null;
+		}
+
+		if (change == "unregistered")
+			post(() => model.DropScrollback(name));
+
+		if (client == null)
+			return;
+
+		Reload();
+
+		if (desired != null && followed.Contains(desired))
+			ApplySelection();
+	}
 
 	private void RunDueQueries()
 	{
@@ -372,12 +469,6 @@ internal sealed class ConsoleSession : IDisposable
 
 	private void OnBlock(DataBlock block)
 	{
-		if (block.Kind == "log")
-		{
-			seed = block;
-			return;
-		}
-
 		if (block.Kind != "serial" || block.Device == null)
 			return;
 

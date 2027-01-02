@@ -27,11 +27,11 @@ public sealed class LabHost : IDisposable
 	private System.Net.Sockets.TcpListener listener;
 	private int nextSessionId;
 	private int runSequence;
+	private int qemuSequence;
 	private int shutdownRequested;
 
 	private bool disposed;
 	private bool ownsInstanceRecord;
-	private Timer activityTimer;
 
 	internal int ShutdownTimeoutSeconds { get; set; } = 30;
 
@@ -109,34 +109,28 @@ public sealed class LabHost : IDisposable
 			SendActivityEvent(device, cleared.Owner, "activity=cleared");
 	}
 
-	// Clears the activity of every session whose lease has ended.
-	internal void ExpireActivities()
+	// The one lab-wide event: a nudge to every session that the device set changed.
+	internal void SendDeviceChanged(string name, string change)
 	{
-		foreach (var device in registry?.Devices ?? Array.Empty<Device>())
+		var line = $"* device={name} device-changed change={change}";
+
+		lock (sessions)
 		{
-			if (device.TakeLapsedActivity() is { } lapsed)
-				SendActivityEvent(device, lapsed.Owner, "activity=cleared");
+			foreach (var session in sessions)
+			{
+				try
+				{
+					session.SendLine(line);
+				}
+				catch (Exception exception) when (exception is IOException or ObjectDisposedException)
+				{
+					log.Write("session", $"session {session.Id}: could not send device-changed event: {exception.Message}");
+				}
+			}
 		}
 	}
 
-	private void SweepActivities()
-	{
-		try
-		{
-			if (!disposed)
-				ExpireActivities();
-		}
-		catch (Exception exception) when (disposed && exception is ObjectDisposedException)
-		{
-			// Teardown overtook an in-flight sweep; it clears every activity itself.
-		}
-		catch (Exception exception)
-		{
-			log.Write("lab", $"activity sweep failed: {exception}");
-		}
-	}
-
-	// To the owner, even once it no longer holds the lease, and to followers.
+	// To the session that set the activity, and to followers.
 	private void SendActivityEvent(Device device, Session owner, string eventText)
 	{
 		var line = $"* device={device.Name} {eventText}";
@@ -329,8 +323,12 @@ public sealed class LabHost : IDisposable
 	{
 		ClearPowerOff(device);
 		ClearActivity(device);
-		device.SerialSource?.Dispose();
-		device.SerialSource = null;
+		lock (device.SerialSourceLock)
+		{
+			device.SerialSource?.Dispose();
+			device.SerialSource = null;
+		}
+
 		device.Qemu?.Dispose();
 		device.Qemu = null;
 
@@ -350,6 +348,8 @@ public sealed class LabHost : IDisposable
 	// run=12); the token's sequel is the same number in base 36,
 	// zero-padded to three (protocol 1.4).
 	internal int NextRunSequence() => System.Threading.Interlocked.Increment(ref runSequence);
+
+	internal int NextQemuSequence() => System.Threading.Interlocked.Increment(ref qemuSequence);
 
 	internal string TokenFor(int sequence)
 	{
@@ -519,6 +519,12 @@ public sealed class LabHost : IDisposable
 	// is filed only during runs - the rolling-log rule).
 	internal ISerialSource EnsureSerialSource(Device device)
 	{
+		lock (device.SerialSourceLock)
+			return EnsureSerialSourceCore(device);
+	}
+
+	private ISerialSource EnsureSerialSourceCore(Device device)
+	{
 		if (device.SerialSource != null)
 			return device.SerialSource;
 
@@ -551,6 +557,7 @@ public sealed class LabHost : IDisposable
 		catch (Exception exception)
 		{
 			device.SerialSource = null;
+			source.Dispose();
 			throw new LabException("no-serial", $"Could not open serial \"{serial}\" for device {device.Name}: {exception.Message}");
 		}
 
@@ -985,6 +992,7 @@ public sealed class LabHost : IDisposable
 	{
 		var qemu = new QemuDevice(device);
 		device.Qemu = qemu;
+		qemu.SerialReceived += chunk => OnDeviceSerial(device, chunk);
 		qemu.Exited += code =>
 		{
 			if (device.ActiveRun == null)
@@ -1009,14 +1017,6 @@ public sealed class LabHost : IDisposable
 		}
 
 		return null;
-	}
-
-	public void ApplyLeaseWindow()
-	{
-		var window = TimeSpan.FromMinutes(Config.LeaseInactivityMinutes);
-
-		foreach (var device in registry.Devices)
-			device.LeaseWindow = window;
 	}
 
 	public static LabHost Start(LabOptions options, Action<LabHost> onListening = null)
@@ -1365,11 +1365,6 @@ public sealed class LabHost : IDisposable
 			PowerDriver.ValidateRegistry(this, device);
 		}
 
-		ApplyLeaseWindow();
-
-		// Leases lapse lazily; this makes a lapse visible to followers as it happens.
-		activityTimer = new Timer(_ => SweepActivities(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
-
 		Pxe = new PxeService(this);
 
 		// PXE serving exists for physical devices; a QEMU-only
@@ -1559,7 +1554,6 @@ public sealed class LabHost : IDisposable
 			disposed = true;
 		}
 
-		Attempt(() => activityTimer?.Dispose());
 
 		foreach (var device in registry?.Devices ?? Array.Empty<Device>())
 			Attempt(() => ClearActivity(device));

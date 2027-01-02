@@ -36,7 +36,7 @@ public class QemuDiscoveryTests
 	[InlineData(false)]
 	public void SearchesBundledThenInstalledThenPath(bool isWindows)
 	{
-		var root = "mosa-qemu-discovery-" + Guid.NewGuid().ToString("N");
+		var root = Path.Combine(Path.GetTempPath(), "mosa-qemu-discovery-" + Guid.NewGuid().ToString("N"));
 		var current = Path.Combine(root, "repo");
 		var app = Path.Combine(root, "app");
 		var bundled = Path.Combine(current, "Tools", "qemu");
@@ -52,9 +52,19 @@ public class QemuDiscoveryTests
 
 		try
 		{
-			var path = string.Join(isWindows ? ';' : ':', onPath, secondPath);
+			// A Windows drive colon cannot be represented in a simulated Unix PATH entry.
+			var simulatedUnixOnWindows = !isWindows && OperatingSystem.IsWindows();
+			var firstPathEntry = simulatedUnixOnWindows ? "first-path-entry" : onPath;
+			var secondPathEntry = simulatedUnixOnWindows ? "second-path-entry" : secondPath;
+			var path = string.Join(isWindows ? ';' : ':', firstPathEntry, secondPathEntry);
 			var directories = AppLocations.GetQemuSearchDirectories(current, app, Path.Combine(root, "programs"), null,
 				isWindows ? Array.Empty<string>() : new[] { installed }, path, isWindows).ToArray();
+			Assert.Contains(firstPathEntry, directories);
+			Assert.Contains(secondPathEntry, directories);
+
+			if (simulatedUnixOnWindows)
+				directories = directories.Select(directory => directory == firstPathEntry ? onPath : directory == secondPathEntry ? secondPath : directory).ToArray();
+
 			var bundledFile = Path.Combine(bundled, fileName);
 			var installedFile = Path.Combine(installed, fileName);
 			var pathFile = Path.Combine(onPath, fileName);

@@ -9,7 +9,7 @@ namespace Mosa.Utility.Lab.xUnit;
 
 public sealed class BootloaderSupplyTests : IDisposable
 {
-	private readonly string root = Path.GetFullPath("MosaLabBootloaders-" + Guid.NewGuid().ToString("N"));
+	private readonly string root = Path.Combine(Path.GetTempPath(), "MosaLabBootloaders-" + Guid.NewGuid().ToString("N"));
 
 	public BootloaderSupplyTests() => Directory.CreateDirectory(root);
 

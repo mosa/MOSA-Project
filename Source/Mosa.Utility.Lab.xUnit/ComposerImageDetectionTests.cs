@@ -11,7 +11,7 @@ public class ComposerImageDetectionTests
 	[Fact]
 	public void LooseDiskWithPartitionTableIsFiledAsImagePackage()
 	{
-		var root = Path.GetFullPath("MosaLabLooseDisk-" + Guid.NewGuid().ToString("N"));
+		var root = Path.Combine(Path.GetTempPath(), "MosaLabLooseDisk-" + Guid.NewGuid().ToString("N"));
 		Directory.CreateDirectory(root);
 		var kernel = Path.Combine(root, "kernel.bin");
 		var diskPath = Path.Combine(root, "opaque-extension.data");
@@ -49,7 +49,7 @@ public class ComposerImageDetectionTests
 	[Fact]
 	public void FilingAnotherPackageReplacesTheWholePreviousPackage()
 	{
-		var root = Path.GetFullPath("MosaLabReplacePackage-" + Guid.NewGuid().ToString("N"));
+		var root = Path.Combine(Path.GetTempPath(), "MosaLabReplacePackage-" + Guid.NewGuid().ToString("N"));
 		Directory.CreateDirectory(root);
 		var deviceFolder = Path.Combine(root, "device");
 		Directory.CreateDirectory(deviceFolder);
@@ -102,7 +102,7 @@ public class ComposerImageDetectionTests
 	[Fact]
 	public void PartitionedDiskFilingDoesNotReadKernelOrCreateSyntheticPackage()
 	{
-		var root = Path.GetFullPath("MosaLabPartitionedDisk-" + Guid.NewGuid().ToString("N"));
+		var root = Path.Combine(Path.GetTempPath(), "MosaLabPartitionedDisk-" + Guid.NewGuid().ToString("N"));
 		Directory.CreateDirectory(root);
 		var diskPath = Path.Combine(root, "partitioned.bin");
 		var disk = new byte[4096];
@@ -134,7 +134,7 @@ public class ComposerImageDetectionTests
 	[Fact]
 	public void WrappedRootImagePackageUnpacksImageAndMetadataWithoutReplacingStoredPackage()
 	{
-		var root = Path.GetFullPath("MosaLabWrappedImagePackage-" + Guid.NewGuid().ToString("N"));
+		var root = Path.Combine(Path.GetTempPath(), "MosaLabWrappedImagePackage-" + Guid.NewGuid().ToString("N"));
 		Directory.CreateDirectory(root);
 		var deviceFolder = Path.Combine(root, "device");
 		Directory.CreateDirectory(deviceFolder);

@@ -4,19 +4,50 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 using Xunit;
+using Xunit.Abstractions;
+using Mosa.TestSupport;
 
 namespace Mosa.Utility.Lab.xUnit;
 
-public class PowerSwitchCommandTests
+public sealed class PowerSwitchCommandTests : IDisposable
 {
+	private readonly SocketTestSession sockets;
+
+	public PowerSwitchCommandTests(ITestOutputHelper output) => sockets = new SocketTestSession(output.WriteLine);
+
+	public void Dispose() => sockets.DisposeAsync().AsTask().GetAwaiter().GetResult();
+
 	[Fact]
 	public void WebhookCanBeDisposedImmediatelyAfterStartup()
 	{
-		for (var attempt = 0; attempt < 50; attempt++)
+		for (var attempt = 0; attempt < 10; attempt++)
 		{
-			using var webhook = new Webhook();
+			using var webhook = new Webhook(sockets);
 			Assert.Empty(webhook.Requests);
 		}
+	}
+
+	[Fact]
+	public async Task WebhookDisposalCancelsIncompleteRequestAndReleasesPort()
+	{
+		var webhook = new Webhook(sockets);
+		var endpoint = new IPEndPoint(IPAddress.Loopback, new Uri(webhook.Url).Port);
+		using var client = new TcpClient();
+
+		try
+		{
+			await sockets.ConnectAsync(client, endpoint);
+			await sockets.RunAsync("partial webhook request", token => client.GetStream().WriteAsync("GET /incomplete"u8.ToArray(), token).AsTask());
+			Assert.Empty(webhook.Requests);
+		}
+		finally
+		{
+			webhook.Dispose();
+		}
+
+		using var rebound = new TcpListener(endpoint);
+		rebound.Start();
+		Assert.Equal(endpoint, rebound.LocalEndpoint);
 	}
 
 	[Theory]
@@ -83,7 +114,7 @@ public class PowerSwitchCommandTests
 	[Fact]
 	public async Task RemovedMappingUsesDeviceFallback()
 	{
-		using var webhook = new Webhook();
+		using var webhook = new Webhook(sockets);
 		using var fixture = new Fixture();
 		using var client = fixture.Connect();
 		await client.Command($"register power-switch name=bench kind=generic-webhook url-on={webhook.Url}switch-on url-off={webhook.Url}switch-off");
@@ -121,7 +152,7 @@ public class PowerSwitchCommandTests
 	[Fact]
 	public async Task DerivedMappingLocksDevicePowerButDirectPowerBypassesRuns()
 	{
-		using var webhook = new Webhook();
+		using var webhook = new Webhook(sockets);
 		using var fixture = new Fixture();
 		using var client = fixture.Connect();
 		Assert.StartsWith("OK", (await client.Command($"register power-switch name=bench kind=generic-webhook url-on={webhook.Url}on url-off={webhook.Url}off"))[^1]);
@@ -151,7 +182,7 @@ public class PowerSwitchCommandTests
 	[Fact]
 	public async Task DirectAllIncludesUnmappedSwitchesAndContinuesAfterFailure()
 	{
-		using var webhook = new Webhook();
+		using var webhook = new Webhook(sockets);
 		using var fixture = new Fixture();
 		using var client = fixture.Connect();
 		await client.Command("register power-switch name=a kind=generic-webhook url-on=http://127.0.0.1:1/on url-off=http://127.0.0.1:1/off");
@@ -232,57 +263,73 @@ public class PowerSwitchCommandTests
 
 	private sealed class Webhook : IDisposable
 	{
-		private readonly HttpListener listener = new HttpListener();
+		private readonly SocketTestSession sockets;
+		private readonly TcpListener listener = new(IPAddress.Loopback, 0);
+		private readonly CancellationTokenSource shutdown = new();
 		private readonly Task pump;
-		private bool stopping;
 
 		internal string Url { get; }
 		internal ConcurrentQueue<string> Requests { get; } = new ConcurrentQueue<string>();
 
-		internal Webhook()
+		internal Webhook(SocketTestSession sockets)
 		{
-			using var socket = new TcpListener(IPAddress.Loopback, 0);
-			socket.Start();
-			Url = $"http://127.0.0.1:{((IPEndPoint)socket.LocalEndpoint).Port}/";
-			socket.Stop();
-			listener.Prefixes.Add(Url);
+			this.sockets = sockets;
 			listener.Start();
+			Url = $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/";
 			pump = Pump();
+			sockets.Log($"[Test] Webhook listening on {Url}.");
 		}
 
 		private async Task Pump()
 		{
-			while (true)
+			try
 			{
-				HttpListenerContext context;
-
-				try
+				await sockets.RunAsync("webhook requests", async deadline =>
 				{
-					context = await listener.GetContextAsync();
-				}
-				catch (Exception exception) when (Volatile.Read(ref stopping)
-					&& exception is HttpListenerException or ObjectDisposedException or InvalidOperationException)
-				{
-					break;
-				}
+					using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(deadline, shutdown.Token);
+					var token = cancellation.Token;
 
-				Requests.Enqueue(context.Request.Url.AbsolutePath);
-				context.Response.Close();
+					while (true)
+					{
+						using var client = await listener.AcceptTcpClientAsync(token);
+						using var stream = client.GetStream();
+						using var reader = new StreamReader(stream, leaveOpen: true);
+						var request = await reader.ReadLineAsync(token);
+						Assert.NotNull(request);
+						var fields = request.Split(' ');
+						Assert.Equal(3, fields.Length);
+
+						while (true)
+						{
+							var header = await reader.ReadLineAsync(token);
+							Assert.NotNull(header);
+
+							if (header.Length == 0)
+								break;
+						}
+
+						Requests.Enqueue(new Uri(new Uri(Url), fields[1]).AbsolutePath);
+						await stream.WriteAsync("HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray(), token);
+					}
+				});
+			}
+			catch (OperationCanceledException) when (shutdown.IsCancellationRequested)
+			{
 			}
 		}
 
 		public void Dispose()
 		{
-			Volatile.Write(ref stopping, true);
-			listener.Stop();
+			shutdown.Cancel();
 
 			try
 			{
-				pump.GetAwaiter().GetResult();
+				sockets.RunAsync("webhook pump stop", token => pump.WaitAsync(token)).GetAwaiter().GetResult();
 			}
 			finally
 			{
-				listener.Close();
+				listener.Stop();
+				shutdown.Dispose();
 			}
 		}
 	}

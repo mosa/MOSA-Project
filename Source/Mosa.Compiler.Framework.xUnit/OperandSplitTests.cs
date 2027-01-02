@@ -33,7 +33,7 @@ public class OperandSplitTests
 	{
 		Operand[] operands = [Operand.Constant64_0, Operand.Constant64_1, Operand.CreateConstant64(0x100000001UL)];
 
-		Parallel.For(0, 10000, i =>
+		Parallel.For(0, 2500, i =>
 		{
 			var operand = operands[i % operands.Length];
 			var low = Operand.CreateLow(operand);

@@ -11,6 +11,7 @@
 		<LangVersion>14.0</LangVersion>
 		<Nullable>disable</Nullable>
 		<ImplicitUsings>enable</ImplicitUsings>
+		<RunSettingsFilePath Condition="'$(RunSettingsFilePath)' == '' and $([System.String]::Copy('$(MSBuildProjectName)').EndsWith('.xUnit'))">$(MSBuildThisFileDirectory)HostTests.runsettings</RunSettingsFilePath>
 		<!--		<WarningsAsErrors>nullable</WarningsAsErrors>-->
 		<AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
 		<AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>

@@ -5,15 +5,21 @@ using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using Mosa.TestSupport;
 using Mosa.Utility.Configuration;
 using Mosa.Utility.UnitTests;
 using Mosa.Utility.UnitTests.DebugEngine;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Mosa.Utility.UnitTests.xUnit;
 
 public class UnitTestRecoveryTests
 {
+	private readonly ITestOutputHelper output;
+
+	public UnitTestRecoveryTests(ITestOutputHelper output) => this.output = output;
+
 	[Fact]
 	public void RetiringWorkerTransfersOutstandingTestsWithoutAbortingHealthyWorkers()
 	{
@@ -172,35 +178,36 @@ public class UnitTestRecoveryTests
 		}).ToArray();
 		((Dictionary<int, UnitTest>)GetField(worker, "Active")).Add(1, tests[0]);
 
+		await using var session = new SocketTestSession(output.WriteLine);
 		using var listener = new TcpListener(IPAddress.Loopback, 0);
 		listener.Start();
 		using var client = new TcpClient();
-		await client.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port);
-		using var peer = await listener.AcceptTcpClientAsync();
-		using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+		await session.ConnectAsync(client, (IPEndPoint)listener.LocalEndpoint);
+		using var peer = await session.AcceptAsync(listener);
+		session.Log($"[Test] Peer connected on {listener.LocalEndpoint}.");
 		transport.Stream = new DebugNetworkStream(client.Client, true);
 		try
 		{
 			var stream = peer.GetStream();
-			await stream.WriteAsync(new byte[] { 0, 0, 0, 0, 0x4D, 0x4F, 0x55, 0x4E, 0x49, 0x54, 0x36, 0x34 }, timeout.Token);
+			await Write(session, stream, new byte[] { 0, 0, 0, 0, 0x4D, 0x4F, 0x55, 0x4E, 0x49, 0x54, 0x36, 0x34 });
 			var acknowledgment = new byte[5];
-			await stream.ReadExactlyAsync(acknowledgment, timeout.Token);
+			await session.RunAsync("ready acknowledgment", token => stream.ReadExactlyAsync(acknowledgment, token).AsTask());
 			Assert.Equal(new byte[5], acknowledgment);
 			transport.Send([tests[0]]);
 			transport.Send([tests[1]]);
-			await stream.ReadExactlyAsync(new byte[18], timeout.Token);
+			await session.RunAsync("test batch receive", token => stream.ReadExactlyAsync(new byte[18], token).AsTask());
 
 			using var frame = new MemoryStream();
 			using var writer = new BinaryWriter(frame);
 			writer.Write(responseId);
 			writer.Write(42ul);
 			var bytes = frame.ToArray();
-			await stream.WriteAsync(bytes.AsMemory(0, 3), timeout.Token);
-			await stream.WriteAsync(bytes.AsMemory(3), timeout.Token);
-			await disconnected.Task.WaitAsync(timeout.Token);
+			await Write(session, stream, bytes.AsMemory(0, 3));
+			await Write(session, stream, bytes.AsMemory(3));
+			await session.RunAsync("response disconnect", token => disconnected.Task.WaitAsync(token));
 
 			Assert.Null(transport.Stream);
-			Assert.Equal(0, await stream.ReadAsync(new byte[18], timeout.Token));
+			Assert.Equal(0, await session.RunAsync("disconnect EOF", token => stream.ReadAsync(new byte[18], token).AsTask()));
 			Assert.Same(tests[0], ((Dictionary<int, UnitTest>)GetField(worker, "Active"))[1]);
 			Assert.Equal(UnitTestStatus.Pending, tests[0].Status);
 			var state = GetField(worker, "State");
@@ -214,6 +221,9 @@ public class UnitTestRecoveryTests
 			transport.Disconnect();
 		}
 	}
+
+	private static Task Write(SocketTestSession session, Stream stream, ReadOnlyMemory<byte> bytes)
+		=> session.RunAsync("peer send", token => stream.WriteAsync(bytes, token).AsTask());
 
 	[Fact]
 	public void DuplicateResponseDoesNotCountCompletedTestAgain()

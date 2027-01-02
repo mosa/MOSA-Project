@@ -1,0 +1,266 @@
+// Copyright (c) MOSA Project. Licensed under the New BSD License.
+
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Sockets;
+using Mosa.TestSupport;
+using Mosa.Tool.Lab;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace Mosa.Utility.Lab.xUnit;
+
+public sealed class InteractiveConsoleSerialTests : IDisposable
+{
+	private readonly SocketTestSession sockets;
+
+	public InteractiveConsoleSerialTests(ITestOutputHelper output) => sockets = new SocketTestSession(output.WriteLine);
+
+	public void Dispose() => sockets.DisposeAsync().AsTask().GetAwaiter().GetResult();
+
+	private void Pump(ConcurrentQueue<Action> updates, ConsoleModel model, Func<bool> done)
+	{
+		sockets.RunAsync("console update", token =>
+		{
+			while (!done())
+			{
+				token.ThrowIfCancellationRequested();
+
+				while (updates.TryDequeue(out var update))
+					update();
+
+				model.EnsureSelection();
+				Thread.Sleep(10);
+			}
+
+			return Task.CompletedTask;
+		}).GetAwaiter().GetResult();
+	}
+
+	[Fact]
+	public void PhysicalSerialStreamsWithoutARunEvenWhenAnotherDeviceIsSelected()
+	{
+		var home = Path.Combine(Path.GetTempPath(), "mosa-lab-serial-" + Guid.NewGuid().ToString("N"));
+		var serial = new TcpListener(IPAddress.Loopback, 0);
+		serial.Start();
+
+		try
+		{
+			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true));
+			using var other = sockets.Run("lab client connect", host, () => new LabClient("127.0.0.1", host.BoundPort));
+			var serialPort = ((IPEndPoint)serial.LocalEndpoint).Port;
+
+			other.Register("alpha", new Dictionary<string, string> { ["mac"] = "02:00:00:00:00:01" });
+			other.Register("bravo", new Dictionary<string, string>
+			{
+				["mac"] = "02:00:00:00:00:02",
+				["kind"] = "physical",
+				["serial"] = $"tcp:127.0.0.1:{serialPort}",
+			});
+
+			var updates = new ConcurrentQueue<Action>();
+			var model = new ConsoleModel("127.0.0.1", host.BoundPort);
+			using var console = new ConsoleSession(model, new KeyDispatcher(model), updates.Enqueue);
+
+			Assert.True(sockets.Run("console connect", host, console.TryConnect));
+			console.Start();
+			using var peer = sockets.RunAsync("serial connection", async token => await serial.AcceptTcpClientAsync(token)).GetAwaiter().GetResult();
+			Pump(updates, model, () => model.Find("bravo") != null && model.SelectedName == "alpha");
+			console.Select("alpha");
+
+			sockets.RunAsync("send serial", token => peer.GetStream().WriteAsync("hello from bravo\n"u8.ToArray(), token).AsTask()).GetAwaiter().GetResult();
+			Pump(updates, model, () => model.ScrollbackFor("bravo").Count > 0);
+
+			Assert.Equal("hello from bravo", model.ScrollbackFor("bravo")[0]);
+			Assert.Equal("alpha", model.SelectedName);
+			model.Select("bravo");
+			Assert.Equal("hello from bravo", model.Serial[0]);
+
+			var laterUpdates = new ConcurrentQueue<Action>();
+			var later = new ConsoleModel("127.0.0.1", host.BoundPort);
+			using var laterConsole = new ConsoleSession(later, new KeyDispatcher(later), laterUpdates.Enqueue);
+			Assert.True(sockets.Run("second console connect", host, laterConsole.TryConnect));
+			laterConsole.Start();
+			laterConsole.Send("status", null);
+			Pump(laterUpdates, later, () => later.Log.Any(entry => entry.Text == "OK status"));
+
+			sockets.RunAsync("send more serial", token => peer.GetStream().WriteAsync("shared\n"u8.ToArray(), token).AsTask()).GetAwaiter().GetResult();
+			Pump(updates, model, () => model.ScrollbackFor("bravo").Count > 1);
+			Pump(laterUpdates, later, () => later.ScrollbackFor("bravo").Count > 0);
+			Assert.Equal("shared", model.ScrollbackFor("bravo")[1]);
+			Assert.Equal("shared", later.ScrollbackFor("bravo")[0]);
+		}
+		finally
+		{
+			serial.Stop();
+			Directory.Delete(home, true);
+		}
+	}
+
+	[Fact]
+	public void UnavailablePhysicalSerialIsReportedInTheConsole()
+	{
+		var home = Path.Combine(Path.GetTempPath(), "mosa-lab-serial-error-" + Guid.NewGuid().ToString("N"));
+		var listener = new TcpListener(IPAddress.Loopback, 0);
+		listener.Start();
+		var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+		listener.Stop();
+
+		try
+		{
+			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true));
+			using var other = sockets.Run("lab client connect", host, () => new LabClient("127.0.0.1", host.BoundPort));
+			other.Register("bench", new Dictionary<string, string>
+			{
+				["mac"] = "02:00:00:00:00:03",
+				["kind"] = "physical",
+				["serial"] = $"tcp:127.0.0.1:{port}",
+			});
+
+			var updates = new ConcurrentQueue<Action>();
+			var model = new ConsoleModel("127.0.0.1", host.BoundPort);
+			using var console = new ConsoleSession(model, new KeyDispatcher(model), updates.Enqueue);
+			Assert.True(sockets.Run("console connect", host, console.TryConnect));
+			console.Start();
+			Pump(updates, model, () => model.Log.Any(entry => entry.Text.StartsWith("ERR no-serial", StringComparison.Ordinal)));
+
+			listener = new TcpListener(IPAddress.Loopback, port);
+			listener.Start();
+			console.Refresh();
+			using var peer = sockets.RunAsync("retry serial connection", async token => await listener.AcceptTcpClientAsync(token)).GetAwaiter().GetResult();
+			sockets.RunAsync("send recovered serial", token => peer.GetStream().WriteAsync("recovered\n"u8.ToArray(), token).AsTask()).GetAwaiter().GetResult();
+			Pump(updates, model, () => model.ScrollbackFor("bench").Count > 0);
+			Assert.Equal("recovered", model.ScrollbackFor("bench")[0]);
+		}
+		finally
+		{
+			listener.Stop();
+			Directory.Delete(home, true);
+		}
+	}
+
+	[Fact]
+	public void VirtualPowerEventsUpdateStateWithoutClaimingPhysicalDevicesAreRunning()
+	{
+		var model = new ConsoleModel("localhost", 4100);
+		model.ApplyDeviceList(new[] { "# device=vm kind=virtual-qemu state=free", "# device=bench kind=physical state=free" });
+		model.ApplyStatus(new[] { "# device=vm state=free power=on" });
+		Assert.Equal("running", model.Find("vm").State);
+
+		model.ApplyLine("* device=vm child-exited code=1");
+		Assert.Equal("off", model.Find("vm").State);
+		model.ApplyLine("* device=vm power=on method=qemu");
+		model.ApplyLine("* device=bench power=on method=plug");
+		Assert.Equal("running", model.Find("vm").State);
+		Assert.Equal("idle", model.Find("bench").State);
+	}
+
+	[Fact]
+	public void PeriodicRefreshFindsSilentDeviceChangesWithinThreeSeconds()
+	{
+		var home = Path.Combine(Path.GetTempPath(), "mosa-lab-refresh-" + Guid.NewGuid().ToString("N"));
+
+		try
+		{
+			using var host = LabHost.Start(new LabOptions(home, 0, null, null, true));
+			using var owner = sockets.Run("lab client connect", host, () => new LabClient("127.0.0.1", host.BoundPort));
+			owner.Register("alpha", new Dictionary<string, string> { ["mac"] = "02:00:00:00:00:11" });
+			owner.Register("bravo", new Dictionary<string, string> { ["mac"] = "02:00:00:00:00:12" });
+
+			var updates = new ConcurrentQueue<Action>();
+			var model = new ConsoleModel("127.0.0.1", host.BoundPort);
+			using var console = new ConsoleSession(model, new KeyDispatcher(model), updates.Enqueue);
+			Assert.True(sockets.Run("console connect", host, console.TryConnect));
+			console.Start();
+			console.Send("status", null);
+			Pump(updates, model, () => model.Devices.Count == 2 && model.Log.Any(entry => entry.Text == "OK status"));
+
+			foreach (var name in new[] { "alpha", "bravo" })
+			{
+				var device = host.Devices.Find(name);
+				var text = device.Config.ToText().Replace("enabled=true", "enabled=false", StringComparison.Ordinal);
+				Assert.True(DeviceConfig.TryParse(text, out var config, out var error), error);
+				device.ApplyConfig(config);
+			}
+
+			var timer = System.Diagnostics.Stopwatch.StartNew();
+			Pump(updates, model, () => model.Find("alpha").State == "disabled" && model.Find("bravo").State == "disabled");
+			Assert.True(timer.Elapsed < TimeSpan.FromSeconds(3), $"Refresh took {timer.Elapsed}.");
+		}
+		finally
+		{
+			Directory.Delete(home, true);
+		}
+	}
+
+	[QemuFact]
+	public void ManualQemuStreamsSerialAndUpdatesBothExistingAndNewConsoles()
+	{
+		var root = Path.Combine(Path.GetTempPath(), "mosa-lab-console-qemu-" + Guid.NewGuid().ToString("N"));
+		Directory.CreateDirectory(root);
+
+		try
+		{
+			var image = new byte[512];
+			new byte[] { 0xBA, 0xF8, 0x03, 0xB0, 0x41, 0xEE, 0xB0, 0x58, 0xEE, 0xB9, 0xFF, 0xFF, 0xE2, 0xFE, 0xEB, 0xF8 }.CopyTo(image, 0);
+			image[510] = 0x55;
+			image[511] = 0xAA;
+			var imagePath = Path.Combine(root, "boot.img");
+			File.WriteAllBytes(imagePath, image);
+			new ImageManifest("BootTest", "x64", "Raw", "t1", "image", "boot.img", Array.Empty<ImageManifest.FileEntry>())
+				.Save(Path.Combine(root, "manifest.txt"));
+
+			using var host = LabHost.Start(new LabOptions(Path.Combine(root, "home"), 0, null, null, true));
+			using var owner = sockets.Run("lab client connect", host, () => new LabClient("127.0.0.1", host.BoundPort));
+			owner.Register("vm", new Dictionary<string, string> { ["kind"] = "virtual-qemu", ["platform"] = "x64" });
+			owner.FileImage("vm", imagePath, Path.Combine(root, "manifest.txt"));
+
+			var updates = new ConcurrentQueue<Action>();
+			var model = new ConsoleModel("127.0.0.1", host.BoundPort);
+			using var console = new ConsoleSession(model, new KeyDispatcher(model), updates.Enqueue);
+			Assert.True(sockets.Run("console connect", host, console.TryConnect));
+			console.Start();
+			console.Send("status", null);
+			Pump(updates, model, () => model.Find("vm")?.State == "off" && model.Log.Any(entry => entry.Text == "OK status"));
+
+			Assert.StartsWith("OK", sockets.Run("power on", owner, () => owner.Execute("power device=vm on"))[^1]);
+			Pump(updates, model, () => model.Find("vm").State == "running" && model.Serial?.Count > 0 && model.Serial[0].Contains('X'));
+			Assert.StartsWith("AX", model.Serial[0]);
+
+			string QemuName()
+			{
+				var qemu = host.Devices.Find("vm").Qemu;
+				sockets.RunAsync("wait for QMP", async token =>
+				{
+					while (!qemu.Qmp.Connected)
+						await Task.Delay(10, token);
+				}).GetAwaiter().GetResult();
+
+				using var name = System.Text.Json.JsonDocument.Parse(qemu.Qmp.Execute("query-name"));
+				return name.RootElement.GetProperty("name").GetString();
+			}
+
+			Assert.Equal($"mosa-lab-{host.InstanceId}-vm-1", QemuName());
+			Assert.Contains(owner.Execute("status"), line => line == "# device=vm state=leased power=on");
+
+			var laterUpdates = new ConcurrentQueue<Action>();
+			var later = new ConsoleModel("127.0.0.1", host.BoundPort);
+			using var laterConsole = new ConsoleSession(later, new KeyDispatcher(later), laterUpdates.Enqueue);
+			Assert.True(sockets.Run("second console connect", host, laterConsole.TryConnect));
+			laterConsole.Start();
+			Pump(laterUpdates, later, () => later.Find("vm")?.State == "running" && later.Serial?.Count > 0);
+
+			Assert.StartsWith("OK", sockets.Run("power off", owner, () => owner.Execute("power device=vm off"))[^1]);
+			Pump(updates, model, () => model.Find("vm").State == "off");
+			Pump(laterUpdates, later, () => later.Find("vm").State == "off");
+
+			Assert.StartsWith("OK", sockets.Run("power on again", owner, () => owner.Execute("power device=vm on"))[^1]);
+			Assert.Equal($"mosa-lab-{host.InstanceId}-vm-2", QemuName());
+			Assert.StartsWith("OK", sockets.Run("power off again", owner, () => owner.Execute("power device=vm off"))[^1]);
+		}
+		finally
+		{
+			Directory.Delete(root, true);
+		}
+	}
+}

@@ -5,12 +5,18 @@ using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
 using System.Text;
+using Mosa.TestSupport;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Mosa.Utility.Launcher.xUnit;
 
 public class SerialCaptureTests
 {
+	private readonly ITestOutputHelper output;
+
+	public SerialCaptureTests(ITestOutputHelper output) => this.output = output;
+
 	private static readonly MethodInfo CaptureMethod = typeof(Starter)
 		.GetMethod("CaptureSerial", BindingFlags.NonPublic | BindingFlags.Static);
 	private static readonly MethodInfo CaptureLogMethod = typeof(Starter)
@@ -37,24 +43,26 @@ public class SerialCaptureTests
 		using var listener = new TcpListener(IPAddress.Loopback, 0);
 		listener.Start();
 		using var client = new SimpleTCP();
+		await using var session = new SocketTestSession(output.WriteLine);
 
-		Assert.True(client.Connect("127.0.0.1", (ushort)((IPEndPoint)listener.LocalEndpoint).Port));
+		await ConnectAsync(session, client, (IPEndPoint)listener.LocalEndpoint);
 
-		using var server = await listener.AcceptTcpClientAsync();
+		using var server = await session.AcceptAsync(listener);
+		session.Log($"[Test] Peer connected on {listener.LocalEndpoint}.");
 		var send = Task.Run(async () =>
 		{
-			await server.GetStream().WriteAsync(Encoding.UTF8.GetBytes("before ##PA"));
+			await WriteAsync(session, server, "before ##PA");
 			await Task.Delay(100);
-			await server.GetStream().WriteAsync(Encoding.UTF8.GetBytes("SS##\n"));
+			await WriteAsync(session, server, "SS##\n");
 			await Task.Delay(100);
-			await server.GetStream().WriteAsync(Encoding.UTF8.GetBytes("after"));
+			await WriteAsync(session, server, "after");
 			await Task.Delay(1000);
 		});
 		var serial = new StringBuilder();
 		var errors = new List<string>();
 		using var process = Process.GetCurrentProcess();
 		CaptureMethod.Invoke(null, new object[] { process, client, 3, serial, errors });
-		await send;
+		await session.RunAsync("serial sender", token => send.WaitAsync(token));
 
 		Assert.Empty(errors);
 		Assert.Equal("before ##PASS##\nafter", serial.ToString());
@@ -66,11 +74,13 @@ public class SerialCaptureTests
 		using var listener = new TcpListener(IPAddress.Loopback, 0);
 		listener.Start();
 		using var client = new SimpleTCP();
+		await using var session = new SocketTestSession(output.WriteLine);
 
-		Assert.True(client.Connect("127.0.0.1", (ushort)((IPEndPoint)listener.LocalEndpoint).Port));
+		await ConnectAsync(session, client, (IPEndPoint)listener.LocalEndpoint);
 
-		using var server = await listener.AcceptTcpClientAsync();
-		await server.GetStream().WriteAsync(Encoding.UTF8.GetBytes("partial"));
+		using var server = await session.AcceptAsync(listener);
+		session.Log($"[Test] Peer connected on {listener.LocalEndpoint}.");
+		await WriteAsync(session, server, "partial");
 		var serial = new StringBuilder();
 		var errors = new List<string>();
 		using var process = Process.GetCurrentProcess();
@@ -86,14 +96,16 @@ public class SerialCaptureTests
 		using var listener = new TcpListener(IPAddress.Loopback, 0);
 		listener.Start();
 		using var client = new SimpleTCP();
+		await using var session = new SocketTestSession(output.WriteLine);
 
-		Assert.True(client.Connect("127.0.0.1", (ushort)((IPEndPoint)listener.LocalEndpoint).Port));
+		await ConnectAsync(session, client, (IPEndPoint)listener.LocalEndpoint);
 
-		using var server = await listener.AcceptTcpClientAsync();
-		await server.GetStream().WriteAsync(Encoding.UTF8.GetBytes("completed without a marker"));
+		using var server = await session.AcceptAsync(listener);
+		session.Log($"[Test] Peer connected on {listener.LocalEndpoint}.");
+		await WriteAsync(session, server, "completed without a marker");
 		server.Client.Shutdown(SocketShutdown.Send);
 		using var process = Process.Start(new ProcessStartInfo("dotnet", "--version") { RedirectStandardOutput = true, CreateNoWindow = true });
-		await process.WaitForExitAsync();
+		await session.RunAsync("process exit", token => process.WaitForExitAsync(token));
 		Assert.Equal(0, process.ExitCode);
 		var serial = new StringBuilder();
 		var errors = new List<string>();
@@ -111,18 +123,23 @@ public class SerialCaptureTests
 		listener.Start();
 
 		using var client = new SimpleTCP();
+		await using var session = new SocketTestSession(output.WriteLine);
 
-		Assert.True(client.Connect("127.0.0.1", (ushort)((IPEndPoint)listener.LocalEndpoint).Port));
+		await ConnectAsync(session, client, (IPEndPoint)listener.LocalEndpoint);
 
-		using var server = await listener.AcceptTcpClientAsync();
+		using var server = await session.AcceptAsync(listener);
+		session.Log($"[Test] Peer connected on {listener.LocalEndpoint}.");
 
-		await server.GetStream().WriteAsync(Encoding.UTF8.GetBytes("first\nsecond\npartial"));
+		await WriteAsync(session, server, "first\nsecond\npartial");
 		server.Client.Shutdown(SocketShutdown.Send);
 
 		var timer = Stopwatch.StartNew();
 
-		while (client.IsConnected && timer.Elapsed < TimeSpan.FromSeconds(3))
-			await Task.Delay(10);
+		await session.RunAsync("serial disconnect", async token =>
+		{
+			while (client.IsConnected && timer.Elapsed < TimeSpan.FromSeconds(3))
+				await Task.Delay(10, token);
+		});
 
 		Assert.False(client.IsConnected);
 		Assert.True(client.HasLine);
@@ -140,12 +157,14 @@ public class SerialCaptureTests
 		listener.Start();
 
 		using var client = new SimpleTCP();
+		await using var session = new SocketTestSession(output.WriteLine);
 
-		Assert.True(client.Connect("127.0.0.1", (ushort)((IPEndPoint)listener.LocalEndpoint).Port));
+		await ConnectAsync(session, client, (IPEndPoint)listener.LocalEndpoint);
 
-		using var server = await listener.AcceptTcpClientAsync();
+		using var server = await session.AcceptAsync(listener);
+		session.Log($"[Test] Peer connected on {listener.LocalEndpoint}.");
 
-		await server.GetStream().WriteAsync(Encoding.UTF8.GetBytes("partial"));
+		await WriteAsync(session, server, "partial");
 		server.Client.Shutdown(SocketShutdown.Send);
 
 		var serial = new StringBuilder();
@@ -181,17 +200,19 @@ public class SerialCaptureTests
 		using var process = StartProcess(OperatingSystem.IsWindows() ? "cmd.exe" : "/bin/sh",
 			OperatingSystem.IsWindows() ? ["/c", "ping -n 3 127.0.0.1 >nul"] : ["-c", "sleep 2"]);
 		using var listener = new TcpListener(IPAddress.Loopback, port);
+		await using var session = new SocketTestSession(output.WriteLine);
 		var listenerTask = Task.Run(async () =>
 		{
 			await Task.Delay(300);
 			listener.Start();
-			using var server = await listener.AcceptTcpClientAsync();
-			await server.GetStream().WriteAsync(Encoding.UTF8.GetBytes("##PASS##\n"));
+			using var server = await session.AcceptAsync(listener);
+			session.Log($"[Test] Peer connected on {listener.LocalEndpoint}.");
+			await WriteAsync(session, server, "##PASS##\n");
 			await Task.Delay(3000);
 		});
 		var errors = CaptureLog(process, port, 5000, out _);
 		listener.Stop();
-		await listenerTask;
+		await session.RunAsync("delayed listener", token => listenerTask.WaitAsync(token));
 
 		Assert.Empty(errors);
 	}
@@ -224,6 +245,15 @@ public class SerialCaptureTests
 	{
 		Assert.Equal(expected, RetryStartupMethod.Invoke(null, new object[] { successful, listenerOpened }));
 	}
+
+	private static async Task ConnectAsync(SocketTestSession session, SimpleTCP client, IPEndPoint endpoint)
+	{
+		Assert.True(await session.RunAsync($"serial connect to {endpoint}",
+			token => Task.Run(() => client.Connect(endpoint.Address.ToString(), (ushort)endpoint.Port), token).WaitAsync(token)));
+	}
+
+	private static Task WriteAsync(SocketTestSession session, TcpClient server, string text)
+		=> session.RunAsync("serial send", token => server.GetStream().WriteAsync(Encoding.UTF8.GetBytes(text), token).AsTask());
 
 	private static List<string> CaptureLog(Process process, ushort port, int connectionTimeout, out List<string> output,
 		List<string> diagnostics = null)

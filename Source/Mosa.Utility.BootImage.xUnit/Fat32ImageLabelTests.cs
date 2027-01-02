@@ -16,7 +16,7 @@ public class Fat32ImageLabelTests
 	[InlineData(ImageFirmware.Uefi, null)]
 	public void EmptyOrNullFat32LabelUsesDefaultBpbLabelWithoutRootEntry(ImageFirmware firmware, string label)
 	{
-		var path = $"mosa-fat32-empty-label-{Guid.NewGuid():N}.img";
+		var path = Path.Combine(Path.GetTempPath(), $"mosa-fat32-empty-label-{Guid.NewGuid():N}.img");
 		try
 		{
 			Generator.Create(new BootImageOptions

@@ -22,7 +22,7 @@ public class Fat32ImageAcceptanceTests
 	[InlineData(ImageFirmware.Uefi)]
 	public void DefaultFat32ImagesHaveValidLayoutsAndReadBackPayload(ImageFirmware firmware)
 	{
-		var path = $"mosa-fat32-default-{Guid.NewGuid():N}.img";
+		var path = Path.Combine(Path.GetTempPath(), $"mosa-fat32-default-{Guid.NewGuid():N}.img");
 		var payloadFiles = new[]
 		{
 			(FileName: "limine.cfg", ShortName: "LIMINE  CFG", Content: CreatePayload(4097, 11)),
@@ -156,7 +156,7 @@ public class Fat32ImageAcceptanceTests
 	[InlineData(ImageFirmware.Uefi)]
 	public void ExplicitMinimumFat32ImageSizeIsAccepted(ImageFirmware firmware)
 	{
-		var path = $"mosa-fat32-minimum-{Guid.NewGuid():N}.img";
+		var path = Path.Combine(Path.GetTempPath(), $"mosa-fat32-minimum-{Guid.NewGuid():N}.img");
 		try
 		{
 			var options = new BootImageOptions
@@ -192,7 +192,7 @@ public class Fat32ImageAcceptanceTests
 	[InlineData(ImageFirmware.Uefi)]
 	public void ExplicitlyUndersizedFat32PartitionIsRejected(ImageFirmware firmware)
 	{
-		var path = $"mosa-fat32-undersized-{Guid.NewGuid():N}.img";
+		var path = Path.Combine(Path.GetTempPath(), $"mosa-fat32-undersized-{Guid.NewGuid():N}.img");
 		try
 		{
 			var options = new BootImageOptions

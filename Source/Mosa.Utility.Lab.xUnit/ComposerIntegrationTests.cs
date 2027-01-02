@@ -12,7 +12,7 @@ public class ComposerIntegrationTests
 {
 	private static string NewRoot()
 	{
-		var root = Path.GetFullPath("MosaLabComposer-" + Guid.NewGuid().ToString("N"));
+		var root = Path.Combine(Path.GetTempPath(), "MosaLabComposer-" + Guid.NewGuid().ToString("N"));
 		Directory.CreateDirectory(root);
 		return root;
 	}

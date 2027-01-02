@@ -1,14 +1,16 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Net;
+using Mosa.TestSupport;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Mosa.Utility.Lab.xUnit;
 
 // The ProxyDHCP adaptation, verified at the packet level: the
 // response builder is a pure function of the request, so the
 // per-device boot-file steering is testable without a network.
-public class PxeTests
+public class PxeTests(ITestOutputHelper output)
 {
 	private static readonly byte[] Mac = { 0x18, 0x03, 0x73, 0x4B, 0x8E, 0x1F };
 	private static readonly IPAddress Server = IPAddress.Parse("192.168.1.10");
@@ -128,38 +130,23 @@ public class PxeTests
 		Directory.CreateDirectory(root);
 		var fileName = "device/instance/limine.conf";
 		var content = System.Text.Encoding.UTF8.GetBytes("memory configuration");
-		using var probe = new System.Net.Sockets.UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
-		var port = ((IPEndPoint)probe.Client.LocalEndPoint).Port;
-		probe.Dispose();
-		using var cancellation = new CancellationTokenSource();
-		var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-		var server = TftpServer.RunAsync(IPAddress.Loopback, port, root, message =>
-		{
-			if (message.StartsWith("[TFTP] Listening on ", StringComparison.Ordinal))
-				ready.TrySetResult();
-		}, cancellation.Token, openVirtualFile: name => name == fileName ? new MemoryStream(content, writable: false) : null);
 
 		try
 		{
-			var startup = await Task.WhenAny(ready.Task, server).WaitAsync(TimeSpan.FromSeconds(5));
-			if (startup != ready.Task)
-				await server;
-			await ready.Task;
-
-			using var client = new System.Net.Sockets.UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+			await using var session = new SocketTestSession(output.WriteLine);
+			await session.StartAsync((ready, log, token) => TftpServer.RunAsync(IPAddress.Loopback, 0, root, log, token,
+				openVirtualFile: name => name == fileName ? new MemoryStream(content, writable: false) : null, ready: ready));
+			using var client = new TftpTestClient(session);
 			var request = System.Text.Encoding.ASCII.GetBytes($"\0\u0001{fileName}\0octet\0");
-			await client.SendAsync(request, new IPEndPoint(IPAddress.Loopback, port));
-			var response = await client.ReceiveAsync().WaitAsync(TimeSpan.FromSeconds(5));
+			var response = await client.RequestAsync(request);
 
 			Assert.Equal(new byte[] { 0, 3, 0, 1 }, response.Buffer[..4]);
 			Assert.Equal(content, response.Buffer[4..]);
 			Assert.False(File.Exists(Path.Combine(root, "device", "instance", "limine.conf")));
-			await client.SendAsync(new byte[] { 0, 4, 0, 1 }, response.RemoteEndPoint);
+			await client.SendAsync(new byte[] { 0, 4, 0, 1 });
 		}
 		finally
 		{
-			cancellation.Cancel();
-			await server.WaitAsync(TimeSpan.FromSeconds(5));
 			Directory.Delete(root, true);
 		}
 	}

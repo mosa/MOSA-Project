@@ -14,7 +14,12 @@ public class VirtualPackageTests
 	private static void WriteZip(string path, params (string Name, string Content)[] entries)
 	{
 		using var stream = File.Create(path);
-		using var archive = new ZipArchive(stream, ZipArchiveMode.Create);
+		WriteZip(stream, entries);
+	}
+
+	private static void WriteZip(Stream stream, params (string Name, string Content)[] entries)
+	{
+		using var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true);
 
 		foreach (var (name, content) in entries)
 		{
@@ -46,14 +51,14 @@ public class VirtualPackageTests
 	[Fact]
 	public void ZipBackingReadsTheSameSpecificationToTheSameContainer()
 	{
-		using var folder = new TempFolder();
-		var zipPath = Path.Combine(folder.Path, "component.zip");
-		WriteZip(zipPath,
+		using var stream = new MemoryStream();
+		WriteZip(stream,
 			("package-specification.txt", ComponentSpecification),
 			("payload.bin", "abc"),
 			("extras/resource.bin", "de"));
 
-		using var package = new ZipVirtualPackage(zipPath);
+		stream.Position = 0;
+		using var package = new ZipVirtualPackage(stream);
 		var container = package.ReadContainer();
 
 		Assert.Equal("package-specification.txt", package.SpecificationName);
@@ -66,14 +71,14 @@ public class VirtualPackageTests
 	[Fact]
 	public void ZipRootRuleAcceptsASingleWrappingSubfolder()
 	{
-		using var folder = new TempFolder();
-		var zipPath = Path.Combine(folder.Path, "wrapped.zip");
-		WriteZip(zipPath,
+		using var stream = new MemoryStream();
+		WriteZip(stream,
 			("component/package-specification.txt", ComponentSpecification),
 			("component/payload.bin", "abc"),
 			("component/extras/resource.bin", "de"));
 
-		using var package = new ZipVirtualPackage(zipPath);
+		stream.Position = 0;
+		using var package = new ZipVirtualPackage(stream);
 		var container = package.ReadContainer();
 
 		Assert.NotNull(container.GetFile("payload.bin"));
@@ -149,7 +154,7 @@ public class VirtualPackageTests
 	[Fact]
 	public void ZipPackageWriterRoundTripsThroughTheZipBacking()
 	{
-		using var folder = new TempFolder();
+		using var stream = new MemoryStream();
 
 		var container = new VirtualContainer();
 		container.Add("kernel", "mosa.bin");
@@ -158,11 +163,10 @@ public class VirtualPackageTests
 		container.Add(VirtualFile.FromBytes("mosa.bin", Fixtures.SeededKernel(1024)));
 		container.Add(VirtualFile.FromBytes("package-specification.txt", Encoding.UTF8.GetBytes(container.ToManifestText())));
 
-		var zipPath = Path.Combine(folder.Path, "kernel.zip");
-		using (var stream = File.Create(zipPath))
-			ZipPackageWriter.Write(container, stream);
+		ZipPackageWriter.Write(container, stream);
+		stream.Position = 0;
 
-		using var package = new ZipVirtualPackage(zipPath);
+		using var package = new ZipVirtualPackage(stream);
 		var read = package.ReadContainer();
 
 		Assert.Equal("package-specification.txt", package.SpecificationName);

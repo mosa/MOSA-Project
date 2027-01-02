@@ -43,7 +43,7 @@ The lab creates no part of the artifact under test. It creates staging
   (§13.2).
 - Per-run token, lab IP, and lab port passed to the OS via `limine.conf`
   `cmdline:`; OS connect-back presenting the token (§14).
-- Client isolation, device leases with activity-based auto-renewal (§15).
+- Client isolation, device ownership (§15).
 - Process supervision and crash reconciliation (§16).
 
 ### 2.2 Version 2 (designed, not required for v1)
@@ -76,7 +76,7 @@ The lab creates no part of the artifact under test. It creates staging
 - **Run** — one execution of the pipeline on one device with one image.
 - **Stage** (verb) — preparing a device + image for a run (serve root,
   staged image, generated `limine.conf`).
-- **Lease** — a client's timed, activity-renewed hold on a device (§15).
+- **Lease** — a connection's ownership of a device: claimed by registering it or by first mutating use, held for the connection's lifetime (§15).
 - **Token** — the per-run identification value (§14.2).
 - **Checks file** — the serial-validation grammar already used by the
   MOSA Launcher (contains / not-contains / count / regex).
@@ -305,6 +305,16 @@ entries above.
   the run to end; the run's paths never move under it). A folder
   suffix that disagrees with `device.txt` is corrected the same way
   at the next idle moment, and the correction is logged.
+- **Cloning (protocol §3.8):** `clone` creates the new device's
+  folder the way `register` does, writes a `device.txt` copied
+  from the source's with `name=` and `mac=` replaced, and copies
+  the source's `image/` folder. `instance/` and `runs/` are not
+  created — the clone starts with no staged instance and no
+  history. The copy is a snapshot: later changes to the source do
+  not reach the clone. A virtual clone's MAC is new: with no
+  `mac=` given it is assigned from the QEMU `52:54:00` block by
+  the MAC-assignment rule above, so repeated clones of one source
+  all differ; the source's MAC is never inherited.
 
 ### 6.2 Device metadata (`device.txt`, key=value text)
 
@@ -350,8 +360,8 @@ this file (protocol §3.1):
 - `-override` requires an explicit MAC. It creates a device when absent
   or deletes and recreates the device registered to that MAC. The old
   device folder, including its image, staged instance, and run history,
-  and its runtime state are lost. Replacement requires the device lease,
-  is refused during an active run or while QEMU is running, and rejects
+  and its runtime state are lost. Replacement requires ownership of
+  the device, is refused during an active run or while QEMU is running, and rejects
   a name belonging to a different device. The removal is logged, and
   sessions selecting the removed device must select the new one.
   `-override` cannot be combined with `if-missing=true`.
@@ -433,7 +443,7 @@ uses the family's own channel numbering.
 
 - Switches are shared resources: if `power-shared=true`, a power action
   on the switch is **locked** while any *other* device on the same
-  switch has an active run or lease. A conflicting power request fails
+  switch has an active run. A conflicting power request fails
   with `ERR power-busy` rather than cycling a busy machine.
 - Power state is never inferred from network presence (ARP answers do
   not prove power state — existing MOSA tooling lesson); drivers report
@@ -634,7 +644,7 @@ log in the home and to no client.
 Established feedback events (non-exhaustive): run stage transitions,
 PXE request received, TFTP transfer completed, serial milestones
 (checks matched/missed as they happen), power actions taken, lease
-granted/lapsed, orphan-reconciliation findings (§16.3).
+granted, orphan-reconciliation findings (§16.3).
 
 ### 7.4 Serial streaming modes
 
@@ -695,6 +705,7 @@ unregister [device=<device>] | unregister all|virtual|qemu|physical
 list devices [state=…]
 show [device=<device>]
 enable [device=<device>] | disable [device=<device>]
+clone [device=<device>] name=<name> [mac=<mac>]
 ```
 
 Images:
@@ -738,9 +749,9 @@ shutdown                        (lab teardown, §4.2)
 ```
 
 Selectors: a device name or a MAC — exactly one device (protocol
-§1.3). Leases are implicit (§15.2): a mutating command on a
-free device takes its lease; on another session's device it fails
-`device-busy`.
+§1.3). Leases are ownership (§15.2): registering a device claims
+it, as does a mutating command on an unowned device; a mutating
+command on another session's device fails `device-busy`.
 
 ## 9. Reserved
 
@@ -867,6 +878,10 @@ the bundled QEMU distribution.
 | off (hard) | QMP `quit`, then process kill if it survives. |
 | present | Process alive **and** QMP answers. |
 
+The QEMU `-name` is `mosa-lab-<instance>-<device>-<sequence>`: a
+thread-safe sequence starts at 1 for each Lab instance and advances for each
+launch. The instance prefix remains available to crash reconciliation.
+
 On Windows, launching QEMU must not create a separate console window.
 For a configured GTK or SDL display, x86 and x64 default VGA or VirtIO VGA
 properties target approximately 80% of the primary display's work area;
@@ -893,12 +908,8 @@ platforms retain their existing behavior.
 
 ### 11.4 Emulated-hardware fidelity
 
-For x86 and x64, an explicit `qemu-cpu=` wins. Otherwise the kernel's
-resolved `generation=` selects `core2duo` for `base`, `SandyBridge` for
-`sandybridge`, or `Haswell` for `modern`. If no generation is determined,
-the model defaults to `Haswell`. Other platforms keep QEMU's default unless
-`qemu-cpu=` is configured. This selection does not enforce the generation
-compatibility check in §13.4. NIC/storage/firmware vary per §11.1.
+QEMU CPU models present the MOSA generations (Core2 = base,
+SandyBridge, Haswell = modern). NIC/storage/firmware vary per §11.1.
 QEMU devices are idealized spec models; there is no QEMU twin for the
 82579LM or RTL8168. This is why §10.4 keeps virtual and physical
 results distinct.
@@ -1377,36 +1388,34 @@ build manifest remains as the interim form alongside.
 - Clients do not see each other. Responses go to the commanding client;
   feedback goes to the owner of the run/device it describes (§7.3).
   There is **no broadcast**.
-- The single point of contact is contention: a request for a leased
-  device returns `ERR device-busy` with the lease's run ID and its
-  current inactivity expiry — never the holder's identity or activity.
+- The single point of contact is contention: a request for a device
+  owned by another session returns `ERR device-busy` with the run
+  ID when a run is active — never the owner's identity or activity.
 
 ### 15.2 Leases
 
-- **Leases are implicit only**: there are no
-  `lease`/`release` commands. Any mutating command on a *free*
-  device acquires its lease for the issuing session (`run` and
-  `stage` included — the common case); a mutating command on a
-  device leased to another session fails `device-busy`, the only
-  lease error. A lease is released by the run completing plus its
-  grace period, by the session ending, or by the inactivity lapse
-  below. (`follow` is not mutating: it neither requires nor grants
-  a lease.)
-- **What keeps a lease alive:** a lease is active while **either** there
-  is activity from the holding session **or** the device is that
-  session's selected target (protocol §2.5). Selecting a device
-  therefore takes its lease (a device another session holds is
-  selected as a pointer only and grants no lease — its commands
-  still fail `device-busy`). No explicit renew command exists.
-- **How a lease ends:** a session's leases — selection-held and
-  activity-held alike — are **dropped the moment its client
-  disconnects**. The selection-hold also ends the moment the
-  selection moves or clears. The inactivity lapse (no commands
-  from the session for a fixed default 30 minutes, recorded in the
-  lab's config) governs only a session that stays connected but
-  silent. A run's lease is independent of all of this: it belongs
-  to the run and lasts until the run completes plus its grace
-  period, even if the client that started it has disconnected.
+- **Leases are ownership**: there are no `lease`/`release`
+  commands. A device is owned by at most one session at a time,
+  and the lease is that ownership. A session comes to own a device
+  by **registering** it (protocol §3.1), or by issuing a mutating
+  command on a device no session owns — activation (`run` and
+  `stage` are the common case). Cloning (protocol §3.8) claims
+  nothing: a clone starts unowned. A mutating command on a device
+  owned by another session fails `device-busy`, the only lease
+  error. Observation never owns: selecting (protocol §2.5),
+  reading, `follow`, and serial streaming claim nothing, on any
+  device — a monitoring session cannot take a lease.
+- **What keeps a lease alive:** the connection. Ownership lasts
+  from the claim until the session disconnects; there is no
+  inactivity lapse and no renewal, and activity changes nothing.
+  A reconnected session owns nothing until it registers or mutates
+  again — ownership is never silently re-taken.
+- **How a lease ends:** a session's ownership is **dropped the
+  moment its client disconnects**, and when the owner unregisters
+  the device. A run's lease is independent of all of this: it
+  belongs to the run and lasts until the run completes plus its
+  grace period, even if the client that started it has
+  disconnected.
 - All leases die at lab teardown, unconditionally.
 - **Disconnect policy (protocol §5.12):** each device carries a
   runtime `on-disconnect` policy, default `keep`. Under `keep` a
@@ -1484,8 +1493,8 @@ with the device, beside the `on-disconnect` policy (§15.2):
 - Set and clear go through the ordinary lease check: the issuing
   session must hold the device, exactly as for any mutating
   command. There is no separate permission.
-- Cleared automatically when the owning session disconnects or
-  its lease lapses (the same moments its leases drop, §15.2),
+- Cleared automatically when the owning session disconnects
+  (the same moment its ownership drops, §15.2),
   and at teardown. Run completion does not clear it.
 - Set/clear raises the protocol §7 feedback event, so followers
   — the interactive console above all — see the change as it
@@ -1680,10 +1689,11 @@ wire — a client sending `delay` as a command gets
   seconds. Substitution (§17.4) applies first, so `delay @pause`
   works.
 - **Keepalive:** a delay makes the script's session look idle to
-  the lab, and leases lapse on inactivity (§15.2) — during any
-  delay longer than a minute the runner issues a lightweight
-  command (a `show lab` read) roughly once a minute, so a long
-  delay does not silently cost the script its leases.
+  the lab. Ownership does not lapse (§15.2), so no keepalive is
+  needed to hold devices; during any delay longer than a minute
+  the runner still issues a lightweight command (a `show lab`
+  read) roughly once a minute, so a dead connection is detected
+  during the delay rather than after it.
 
 ## 18. Errors
 
@@ -1891,8 +1901,11 @@ design record until he says to integrate it.
   about devices, homes, filing, or manifests. Lab filing is
   a caller of the composer, never a part of it.
 
-- ~~The lease inactivity definition~~ — **settled**: a lease lives on activity or on being the session's
-  selected target; a dropped connection loses its selection (§15.2).
+- ~~The lease inactivity definition~~ — **superseded** by the ownership model (§15.2): a lease no
+  longer lives on activity or on being the session's selected target.
+- **Lease model: settled — ownership** (§15.2): a device is owned by the session that registered
+  it, or that first mutates an unowned device; ownership is connection-lifetime, with no
+  inactivity lapse and no selection-hold; observation never owns.
 - **Retention / home teardown policy: settled —
   auto-prune** (§4.3): last N runs per device (N defaults to 1);
   images are not pruned — a device's one current image is replaced

@@ -2,7 +2,9 @@
 
 using System.Net.Sockets;
 using System.Text;
+using Mosa.TestSupport;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Mosa.Utility.Lab.xUnit;
 
@@ -10,8 +12,14 @@ namespace Mosa.Utility.Lab.xUnit;
 // is the connect-back stream. The test plays the guest - it
 // connects to the lab's port, presents the run's token from
 // the run record, and speaks the serial the checks wait for.
-public class PhysicalRunTests
+public sealed class PhysicalRunTests : IDisposable
 {
+	private readonly SocketTestSession session;
+
+	public PhysicalRunTests(ITestOutputHelper output) => session = new SocketTestSession(output.WriteLine);
+
+	public void Dispose() => session.DisposeAsync().AsTask().GetAwaiter().GetResult();
+
 	private static string TempFolder(string name)
 	{
 		var folder = Path.Combine(Path.GetTempPath(), name + "-" + Guid.NewGuid().ToString("N"));
@@ -34,6 +42,7 @@ public class PhysicalRunTests
 	public async Task UdpSerialRunPassesWhenTheGuestConnectsBack()
 	{
 		var home = TempFolder("MosaLabHome");
+		string source = null;
 
 		try
 		{
@@ -45,7 +54,8 @@ public class PhysicalRunTests
 				["mac"] = "00-11-22-33-44-55",
 				["serial"] = "udp",
 			});
-			lab.FileImage("laptop", LooseSet());
+			source = LooseSet();
+			lab.FileImage("laptop", source);
 
 			var checks = Path.Combine(home, "ok.checks");
 			File.WriteAllText(checks, "1,BootOK,contains \"##OK##\"\n");
@@ -56,27 +66,34 @@ public class PhysicalRunTests
 			var token = runRecord.Split('\n').First(line => line.StartsWith("token="))["token=".Length..].Trim();
 
 			using var guest = new TcpClient();
-			await guest.ConnectAsync("127.0.0.1", lab.BoundPort);
+			await session.ConnectLabAsync(guest, lab.BoundPort);
 			var stream = guest.GetStream();
 
 			// The greeting line, read byte-wise so nothing else
 			// is consumed.
-			while (stream.ReadByte() is var value && value >= 0 && value != '\n')
+			var received = new byte[1];
+
+			await session.RunAsync("guest greeting receive", async token =>
 			{
-			}
+				while (await stream.ReadAsync(received, token) > 0 && received[0] != '\n')
+				{
+				}
+			});
 
 			var tokenBytes = Encoding.ASCII.GetBytes(token + "\n");
-			await stream.WriteAsync(tokenBytes, 0, tokenBytes.Length);
+			await session.RunAsync("guest token send", token => stream.WriteAsync(tokenBytes, token).AsTask());
 			var serial = Encoding.ASCII.GetBytes("##OK##\r\n");
-			await stream.WriteAsync(serial, 0, serial.Length);
+			await session.RunAsync("guest serial send", token => stream.WriteAsync(serial, token).AsTask());
 
-			var result = await handle.Completion.WaitAsync(TimeSpan.FromSeconds(15));
+			var result = await session.RunAsync("physical run completion", token => handle.Completion.WaitAsync(token));
 			Assert.Equal("PASS", result.Result);
 			Assert.Equal(8, result.SerialBytes);
 		}
 		finally
 		{
 			Directory.Delete(home, true);
+			if (source != null && Directory.Exists(source))
+				Directory.Delete(source, true);
 		}
 	}
 }

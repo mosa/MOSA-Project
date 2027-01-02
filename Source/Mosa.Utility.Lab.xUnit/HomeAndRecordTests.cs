@@ -52,6 +52,5 @@ public class HomeAndRecordTests
 	{
 		var config = LabConfig.FromValues(new Dictionary<string, string>());
 		Assert.Equal(1, config.KeepRuns);
-		Assert.Equal(30, config.LeaseInactivityMinutes);
 	}
 }

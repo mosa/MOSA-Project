@@ -25,7 +25,7 @@ public static class TftpServer
 	private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(2);
 	private static readonly TimeSpan ProgressInterval = TimeSpan.FromSeconds(2);
 
-	public static async Task RunAsync(IPAddress address, int port, string root, Action<string> output, CancellationToken token, Action activity = null)
+	public static async Task RunAsync(IPAddress address, int port, string root, Action<string> output, CancellationToken token, Action activity = null, Action<IPEndPoint> ready = null)
 	{
 		ArgumentNullException.ThrowIfNull(address);
 		ArgumentException.ThrowIfNullOrEmpty(root);
@@ -44,9 +44,12 @@ public static class TftpServer
 		using var slots = new SemaphoreSlim(MaxTransfers);
 		using var shutdown = CancellationTokenSource.CreateLinkedTokenSource(token);
 		var transfers = new HashSet<Task>();
-		output($"[TFTP] Listening on {address}:{port}, serving {rootPath} read-only.");
+		var endpoint = (IPEndPoint)listener.Client.LocalEndPoint;
 		try
 		{
+			output($"[TFTP] Listening on {endpoint}, serving {rootPath} read-only.");
+			ready?.Invoke(endpoint);
+
 			while (true)
 			{
 				var request = await listener.ReceiveAsync(shutdown.Token).ConfigureAwait(false);

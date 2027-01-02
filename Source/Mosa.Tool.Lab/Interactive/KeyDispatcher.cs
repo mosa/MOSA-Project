@@ -5,7 +5,7 @@ using Mosa.Utility.Lab;
 namespace Mosa.Tool.Lab;
 
 internal enum ConsoleActionKind
-{ None, Quit, Send, Refresh }
+{ None, Quit, Send, Refresh, Clone }
 
 // What a key asks of the outside world; screen-only effects are already applied to the model.
 internal sealed record ConsoleAction(ConsoleActionKind Kind, string Command = null)
@@ -79,7 +79,7 @@ internal sealed class KeyDispatcher
 		if (key == 's')
 			return new ConsoleAction(ConsoleActionKind.Refresh);
 
-		if (key is not ('o' or 'f' or 'c' or 'w' or 'd' or 'b' or 'x' or 'r' or 'a'))
+		if (key is not ('o' or 'f' or 'y' or 'c' or 'w' or 'd' or 'b' or 'x' or 'r' or 'a'))
 			return ConsoleAction.None;
 
 		var selected = model.Selected;
@@ -93,11 +93,15 @@ internal sealed class KeyDispatcher
 		// Every command names its device: a bare `shutdown` would stop the lab.
 		var device = "device=" + Channel.Quote(selected.Name);
 
+		// The session derives the clone's name when it sends the command.
+		if (key == 'c')
+			return new ConsoleAction(ConsoleActionKind.Clone, selected.Name);
+
 		var command = key switch
 		{
 			'o' => $"power {device} on",
 			'f' => $"power {device} off",
-			'c' => $"power {device} cycle",
+			'y' => $"power {device} cycle",
 			'w' => $"wake {device}",
 			'd' => $"shutdown {device}",
 			'b' => $"reboot {device}",

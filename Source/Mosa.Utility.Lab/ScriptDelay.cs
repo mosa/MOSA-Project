@@ -58,6 +58,7 @@ internal static class ScriptDelay
 		}
 	}
 
+	// The keepalive is a lightweight read that detects a lost connection during long delays.
 	public static void Wait(TimeSpan duration, Action<TimeSpan> sleep, Action keepalive)
 	{
 		if (duration <= TimeSpan.FromMinutes(1))

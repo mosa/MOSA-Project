@@ -1,7 +1,9 @@
 // Copyright (c) MOSA Project. Licensed under the New BSD License.
 
 using System.Text;
+using Mosa.TestSupport;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Mosa.Utility.Lab.xUnit;
 
@@ -12,6 +14,10 @@ namespace Mosa.Utility.Lab.xUnit;
 // the wire, which is the point.
 public class V2Tests
 {
+	private readonly ITestOutputHelper output;
+
+	public V2Tests(ITestOutputHelper output) => this.output = output;
+
 	private static string TempFolder(string name)
 	{
 		var folder = Path.Combine(Path.GetTempPath(), name + "-" + Guid.NewGuid().ToString("N"));
@@ -30,7 +36,7 @@ public class V2Tests
 	}
 
 	[Fact]
-	public void UploadThenDownloadRoundTripsALooseSet()
+	public async Task UploadThenDownloadRoundTripsALooseSet()
 	{
 		var home = TempFolder("MosaLabHome");
 		var source = LooseSet(TempFolder("MosaLabSource"));
@@ -39,18 +45,20 @@ public class V2Tests
 		try
 		{
 			using var lab = new Lab(new LabOptions(home, 0, null, null, true));
-			using var client = new LabClient("127.0.0.1", lab.BoundPort);
-			client.Register("lap", new Dictionary<string, string>
+			await using var session = new SocketTestSession(output.WriteLine);
+			session.Log($"[Test] Lab host listening on port {lab.BoundPort}.");
+			using var client = await session.RunBlockingAsync("lab client connect", lab, () => new LabClient("127.0.0.1", lab.BoundPort));
+			await session.RunBlockingAsync("device registration", client, () => { client.Register("lap", new Dictionary<string, string>
 			{
 				["kind"] = "physical",
 				["platform"] = "x64",
 				["mac"] = "00-11-22-33-44-77",
 				["serial"] = "udp",
-			});
+			}); });
 
-			client.UploadImage("lap", source.Folder, gzip: true);
+			await session.RunBlockingAsync("image upload", client, () => { client.UploadImage("lap", source.Folder, gzip: true); });
 
-			var identity = client.DownloadImage("lap", retrieved);
+			var identity = await session.RunBlockingAsync("image download", client, () => client.DownloadImage("lap", retrieved));
 			Assert.Equal("Nova-x64-SMP", identity);
 			Assert.Equal(File.ReadAllBytes(Path.Combine(source.Folder, "kernel.bin")), File.ReadAllBytes(Path.Combine(retrieved, "kernel.bin")));
 			Assert.Equal(File.ReadAllBytes(Path.Combine(source.Folder, "files", "TEST.TXT")), File.ReadAllBytes(Path.Combine(retrieved, "files", "TEST.TXT")));
