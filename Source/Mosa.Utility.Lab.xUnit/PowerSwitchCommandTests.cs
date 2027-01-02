@@ -9,6 +9,16 @@ namespace Mosa.Utility.Lab.xUnit;
 
 public class PowerSwitchCommandTests
 {
+	[Fact]
+	public void WebhookCanBeDisposedImmediatelyAfterStartup()
+	{
+		for (var attempt = 0; attempt < 50; attempt++)
+		{
+			using var webhook = new Webhook();
+			Assert.Empty(webhook.Requests);
+		}
+	}
+
 	[Theory]
 	[InlineData("ha-webhook", "address=localhost token-on=secret-on token-off=secret-off payload-name=bench")]
 	[InlineData("generic-webhook", "url-on=http://localhost/on url-off=http://localhost/off")]
@@ -224,6 +234,8 @@ public class PowerSwitchCommandTests
 	{
 		private readonly HttpListener listener = new HttpListener();
 		private readonly Task pump;
+		private bool stopping;
+
 		internal string Url { get; }
 		internal ConcurrentQueue<string> Requests { get; } = new ConcurrentQueue<string>();
 
@@ -240,13 +252,19 @@ public class PowerSwitchCommandTests
 
 		private async Task Pump()
 		{
-			while (listener.IsListening)
+			while (true)
 			{
 				HttpListenerContext context;
 
-				try { context = await listener.GetContextAsync(); }
-				catch (HttpListenerException) when (!listener.IsListening) { break; }
-				catch (ObjectDisposedException) when (!listener.IsListening) { break; }
+				try
+				{
+					context = await listener.GetContextAsync();
+				}
+				catch (Exception exception) when (Volatile.Read(ref stopping)
+					&& exception is HttpListenerException or ObjectDisposedException or InvalidOperationException)
+				{
+					break;
+				}
 
 				Requests.Enqueue(context.Request.Url.AbsolutePath);
 				context.Response.Close();
@@ -255,9 +273,17 @@ public class PowerSwitchCommandTests
 
 		public void Dispose()
 		{
+			Volatile.Write(ref stopping, true);
 			listener.Stop();
-			pump.GetAwaiter().GetResult();
-			listener.Close();
+
+			try
+			{
+				pump.GetAwaiter().GetResult();
+			}
+			finally
+			{
+				listener.Close();
+			}
 		}
 	}
 }
